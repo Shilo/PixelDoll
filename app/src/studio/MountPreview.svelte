@@ -45,6 +45,7 @@
 	import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pause, Pencil, Play } from './icons.ts';
 	import {
 		DEMO,
+		activeStoredProject,
 		doc,
 		openingProjectId,
 		saveMountSeatOffsets,
@@ -82,7 +83,10 @@
 			? { id: doc.id, project: view.project, items: view.items }
 			: demo && { id: DEMO, ...demo }
 	);
-	const availability = $derived(rider && buildPresentation(rider.project));
+	const availability = $derived(
+		rider &&
+			buildPresentation(rider.project, { bodyFitting: activeStoredProject(rider.id)?.bodyFitting })
+	);
 	const facings = $derived(availability?.directions.length ? availability.directions : DIRECTIONS);
 	const facing = $derived(facings.includes(chosenFacing) ? chosenFacing : facings[0]);
 	const grounding = $derived(rider ? previewBounds(rider.project) : null);

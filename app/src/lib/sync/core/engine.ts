@@ -79,6 +79,8 @@ export interface Library {
 	/** Whether a structurally valid merge preserves the relationships between fields in its two parents. */
 	checkMerge?(body: unknown, a: unknown, b: unknown): boolean;
 	checkOutfitSlots?(body: unknown): boolean;
+	/** Validate an edited or synthesized body against its verified artwork before publishing it. */
+	checkMergeArtwork?(body: unknown, load: () => Promise<Map<string, Uint8Array>>): Promise<boolean>;
 	/** Compare live bodies from unrelated histories while preserving their stored metadata. */
 	independentContent?(body: unknown): unknown;
 	policy: MergePolicy;
@@ -327,6 +329,7 @@ export class Engine {
 		)
 			return false;
 		if (next !== expected) {
+			if (next !== undefined && !(await this.checkMergeArtwork(next))) return false;
 			const art =
 				next === undefined
 					? new Map()
@@ -855,7 +858,8 @@ export class Engine {
 			independentConflict ||
 			(body !== undefined &&
 				(this.library.check(body) !== 'ok' ||
-					this.library.checkMerge?.(body, left, right) === false))
+					this.library.checkMerge?.(body, left, right) === false ||
+					(body !== left && body !== right && !(await this.checkMergeArtwork(body)))))
 		) {
 			// Keep both versions whole when a field merge cannot preserve their intent.
 			found.length = 0;
@@ -1052,6 +1056,17 @@ export class Engine {
 		}
 		state.records[record] = nextMeta;
 		if (changed || saved?.applying) await this.save();
+	}
+
+	private async checkMergeArtwork(body: unknown) {
+		return (
+			this.library.checkMergeArtwork?.(body, async () => {
+				const art = await this.download(this.library.refs(body), true);
+				if (!art)
+					throw new IncompleteRecord('A character in the cloud has missing or damaged artwork.');
+				return art;
+			}) ?? true
+		);
 	}
 
 	/** Verified artwork to store with an applied revision, or undefined when a required image is unavailable. */

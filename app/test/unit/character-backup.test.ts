@@ -1,11 +1,19 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { LABELS } from '../../src/lib/rig/poses.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { shopCandidateKey, type ShopBatch } from '../../src/lib/store/shop-batches.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import { cellHash, type Sha256 } from '../../src/lib/rig/rig.ts';
+import { editStandingJoint } from '../../src/lib/rig/standing-correction.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import {
+	applyStandingRevision,
+	prepareStandingRevision
+} from '../../src/lib/rig/standing-revision.ts';
+import {
+	characterFingerprint,
 	downloadArchivedBackup,
 	exportBackup,
 	listArchiveDownloads,
@@ -128,6 +136,180 @@ beforeEach(async () => {
 
 const backup = async () => (await exportBackup(['secret-key'])).bytes;
 const restored = (id: string) => saved.projects.get(id) as StoredProject;
+
+test('Library backup preserves adjacent anchors and restores an indexed absence', async () => {
+	const { rig } = character.manifest;
+	const move = rig.animations[0];
+	move.cells = 3;
+	move.frames = Array.from({ length: move.cells }, (_, cell) => ({ cell, ms: 100 }));
+	for (const item of character.manifest.items) {
+		const row = item.layers[0].cells![move.id].south!;
+		row.push(row[0], row[0]);
+	}
+	const points: [number, number][] = [
+		[20, 34],
+		[20, 35],
+		[21, 36]
+	];
+	delete points[1];
+	rig.anchors = { hip: { [move.id]: { south: points } } };
+	const bytes = await backup();
+	const source = await readRestoreSource(bytes);
+
+	expect(source.unreadable).toBe(0);
+	expect(await characterFingerprint(source.characters.get(character.id)!)).toEqual(
+		await characterFingerprint(character)
+	);
+	saved.projects.clear();
+	saved.blobs.clear();
+	await restoreCharacters(await planRestore(source));
+	const restoredPoints = restored(character.id).manifest.rig.anchors!.hip![move.id].south!;
+	expect(restoredPoints).toStrictEqual(points);
+	expect(Object.hasOwn(restoredPoints, 1)).toBe(false);
+});
+
+test('Library backups keep live mirror ownership and ignore stale marks in restore comparisons', async () => {
+	const { manifest } = character;
+	manifest.rig.directions.push({ id: 'east' }, { id: 'west', mirrorOf: 'east' });
+	const layer = manifest.items[1].layers[0];
+	layer.cells!.rest.west = [null];
+	layer.independentMirrors = { 'rest/west/0': null, 'absent/west/0': null };
+	const source = await readRestoreSource(await backup());
+
+	expect(source.unreadable).toBe(0);
+	expect(
+		source.characters.get(character.id)?.manifest.items[1].layers[0].independentMirrors
+	).toEqual({ 'rest/west/0': null });
+	expect((await planRestore(source)).entries[0].action).toBe('skip');
+});
+
+function addStandingRevision() {
+	const hex = [...artwork.keys()].at(-1)!;
+	const image = `sha256:${hex}` as Sha256;
+	const { rig } = character.manifest;
+	const keypoints = LABELS.map((label, index) => ({
+		label,
+		x: 0.25,
+		y: 0.5,
+		depth: 100 + index
+	}));
+	rig.rest = { south: { image, keypoints } };
+	const target = { projectId: character.id, direction: 'south' } as const;
+	const input = { rig, target, image };
+	const draft = prepareStandingRevision(input)!;
+	const correction = editStandingJoint(rig, draft.correction, 'NOSE', { x: 0.75 })!;
+	const result = applyStandingRevision(input, { ...draft, correction }, 'standing-edit');
+	if (result.status !== 'applied') throw new Error(`Fixture revision failed: ${result.status}`);
+	character.standingRevisions = { south: result.revision };
+	character.character = { id: 'provider-character', looks: 'Provider appearance' };
+	character.skeletons = { 'rest/south/0': { NOSE: { x: 48, y: 32, z: 0 } } };
+	return result.revision;
+}
+
+test('backup and workspace copy preserve the standing reference, and restore only rebinds a conflict copy', async () => {
+	const head = addStandingRevision();
+	character.directionVersions = [
+		{
+			manifest: structuredClone(character.manifest),
+			standingRevisions: structuredClone(character.standingRevisions),
+			savedAt: character.savedAt
+		}
+	];
+	const bytes = await backup();
+	const source = await readRestoreSource(bytes);
+	const copy = await readBackupCopy(bytes);
+	expect(source.unreadable).toBe(0);
+	expect(copy.projects.get(character.id)).toEqual(source.characters.get(character.id));
+	const hex = head.image.slice(7);
+	const standing = await artwork.get(hex)!.arrayBuffer();
+	expect(await copy.blobs.get(hex)!.arrayBuffer()).toEqual(standing);
+
+	saved.projects.clear();
+	saved.blobs.clear();
+	await restoreCharacters(await planRestore(source));
+	const restoredRecord = restored(character.id);
+	expect(restoredRecord).toMatchObject({
+		id: character.id,
+		standingRevisions: character.standingRevisions,
+		manifest: character.manifest,
+		character: character.character,
+		skeletons: character.skeletons
+	});
+	expect(await saved.blobs.get(hex)!.arrayBuffer()).toEqual(standing);
+	restoredRecord.manifest.name = 'Changed here';
+	const original = structuredClone(restoredRecord);
+	const plan = await planRestore(source);
+	expect(plan.entries).toMatchObject([{ action: 'copy' }]);
+	const [{ id }] = (await restoreCharacters(plan)).added;
+	expect(id).not.toBe(character.id);
+	expect(restored(character.id)).toEqual(original);
+	expect(restored(id)).toMatchObject({
+		id,
+		standingRevisions: { south: { ...head, target: { ...head.target, projectId: id } } },
+		manifest: character.manifest,
+		character: character.character,
+		skeletons: character.skeletons
+	});
+	expect(restored(id).directionVersions?.[0].standingRevisions?.south?.target.projectId).toBe(id);
+	expect(readStandingInput(restored(id), 'south')).toEqual(readStandingInput(character, 'south'));
+	expect(await characterFingerprint(restored(id))).toBe(plan.entries[0].fingerprint);
+	expect((await planRestore(source)).entries).toMatchObject([{ action: 'skip', match: id }]);
+});
+
+test('backup restore and workspace copy omit records carrying invalid standing heads', async () => {
+	const head = addStandingRevision();
+	const unaffected = structuredClone(character);
+	unaffected.id = 'rig-other';
+	delete unaffected.standingRevisions;
+	delete unaffected.manifest.rig.rest;
+	saved.projects.set(unaffected.id, unaffected);
+	const files = await unzip(await backup());
+	const index = JSON.parse(new TextDecoder().decode(files.get('backup.json')));
+	const record = index.characters[0][1] as StoredProject;
+	for (const invalid of [
+		{ ...head, target: { ...head.target, projectId: unaffected.id } },
+		{ ...head, measurement: 'different provider measurement' },
+		{ ...head, image: `sha256:${[...artwork.keys()][0]}` as Sha256 }
+	]) {
+		record.standingRevisions = { south: invalid };
+		files.set('backup.json', new TextEncoder().encode(JSON.stringify(index)));
+		const archive = await zip([...files].map(([name, data]) => ({ name, data })));
+		const source = await readRestoreSource(archive);
+		const copy = await readBackupCopy(archive);
+		expect(source).toMatchObject({ unreadable: 1, missing: [] });
+		expect(copy).toMatchObject({ omitted: 1, missing: [] });
+		expect([...source.characters.keys()]).toEqual([unaffected.id]);
+		expect([...copy.projects.keys()]).toEqual([unaffected.id]);
+		expect(source.blobs.has(head.image.slice(7))).toBe(false);
+	}
+
+	const stale = { ...head, target: { ...head.target, projectId: unaffected.id } };
+	character.standingRevisions = { south: stale };
+	const packed = await exportBackup([]);
+	expect(packed).toMatchObject({ characters: 1, hasOmissions: true });
+	expect(restored(character.id).standingRevisions).toEqual({ south: stale });
+});
+
+test('missing standing artwork uses backup restore’s existing artwork recovery', async () => {
+	const head = addStandingRevision();
+	const hex = head.image.slice(7);
+	saved.blobs.delete(hex);
+	const file = await exportBackup([]);
+	expect(file).toMatchObject({ hasOmissions: true, characters: 1 });
+	const source = await readRestoreSource(file.bytes);
+	const copy = await readBackupCopy(file.bytes);
+	expect(source).toMatchObject({ unreadable: 0, missing: [hex] });
+	expect(copy.missing).toEqual([hex]);
+	expect(copy.blobs.has(hex)).toBe(false);
+	saved.projects.clear();
+	const blocked = await planRestore(source);
+	expect(blocked.blockers).toEqual([{ code: 'missingArtwork', id: character.id, count: 1 }]);
+	saved.blobs.set(hex, artwork.get(hex)!);
+	const recoverable = await planRestore(source);
+	expect(recoverable.entries).toMatchObject([{ action: 'add' }]);
+	await restoreCharacters(recoverable);
+	expect(restored(character.id).standingRevisions).toEqual({ south: head });
+});
 
 test('completed Try on artwork survives both backup readers and a renamed restore collision', async () => {
 	const frames = await Promise.all(

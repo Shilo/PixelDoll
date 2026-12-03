@@ -19,7 +19,7 @@ import { encodePngBytes, decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { zip, unzip } from '../../src/lib/store/zip.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
-import type { StoredProject } from '../../src/lib/store/project.ts';
+import type { DressedRecord, StoredProject } from '../../src/lib/store/project.ts';
 import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
 import { splitBase } from '../../src/lib/dress/regions.ts';
 import { composeCell } from '../../src/lib/compose/compose.ts';
@@ -2039,7 +2039,10 @@ test('standing state updates retain the preview, optional moves, edited names an
 			await expect(dialog.getByRole('status')).toContainText('Updating preview');
 			await expect(dialog.getByRole('img', { name: 'Character import preview' })).toBeVisible();
 			await expect(dialog.getByRole('region', { name: 'Character ZIP drop area' })).toHaveCount(0);
-			await expect(dialog.locator('.sheet-foot').getByRole('button')).toBeDisabled();
+			await expect(
+				dialog.getByRole('button', { name: 'Import and edit', exact: true })
+			).toBeDisabled();
+			await expect(dialog.getByRole('button', { name: 'Working…', exact: true })).toBeDisabled();
 			expect(await dialog.boundingBox()).toEqual(bounds);
 		} finally {
 			await page.evaluate(() =>
@@ -2238,43 +2241,90 @@ test('PixelLab link import initially selects all compatible states and sibling m
 	expect(requests).toEqual(['GET']);
 });
 
-test('a character picked from PixelLab gains its equipment items from the Equipment spritesheets ZIP', async ({
+test('a paper doll picked from PixelLab brings its equipment, and a failed equipment download can be retried', async ({
 	page,
 	context
 }) => {
+	await page.addInitScript(() =>
+		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key')
+	);
 	const body = makeImg(48, 48),
-		cap = makeImg(48, 48);
-	body.data.set([180, 100, 80, 255], (30 * 48 + 24) * 4);
-	cap.data.set([40, 160, 60, 255], (29 * 48 + 24) * 4);
+		cap = makeImg(48, 48),
+		wave = makeImg(48, 48),
+		waveCap = makeImg(48, 48);
+	for (let y = 15; y < 44; y++) {
+		body.data.set([180, 100, 80, 255], (y * 48 + 24) * 4);
+		wave.data.set([180, 100, 80, 255], (y * 48 + 25) * 4);
+	}
+	cap.data.set([40, 160, 60, 255], (14 * 48 + 24) * 4);
+	waveCap.data.set([40, 160, 60, 255], (14 * 48 + 25) * 4);
+	const bodyPng = await encodePngBytes(body);
 	const character = await zip([
 		{
 			name: 'metadata.json',
-			data: new TextEncoder().encode(JSON.stringify({ name: 'Paper hero', view: 'high top-down' }))
-		},
-		{ name: 'rotations/south.png', data: await encodePngBytes(body) }
-	]);
-	const equipment = await zip([
-		{
-			name: 'layers/paperdoll.json',
 			data: new TextEncoder().encode(
 				JSON.stringify({
-					size: { width: 48, height: 48 },
-					directions: ['south'],
-					slots: [{ name: 'head', variants: [{ description: 'Cap', folder: 'head/1_Cap' }] }],
-					poses: [{ name: 'Base', description: null, folder: 'base' }],
-					animations: []
+					states: [
+						{
+							character: { id: ID, name: 'Paper hero', view: 'high top-down' },
+							folder: 'Idle',
+							frames: { rotations: { south: 'Idle/rotations/south.png' } }
+						}
+					]
 				})
 			)
 		},
-		{ name: 'layers/poses/base/south.png', data: await encodePngBytes(body) },
-		{ name: 'layers/layers/head/1_Cap/base/south.png', data: await encodePngBytes(cap) }
+		{ name: 'Idle/rotations/south.png', data: bodyPng }
 	]);
-	await context.route('https://api.pixellab.ai/**', (route) =>
-		route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) })
-	);
-	await context.route('https://www.pixellab.ai/**', (route) =>
-		route.fulfill({ contentType: 'text/html', body: '' })
-	);
+	const equipment = await zip([
+		{
+			name: 'outfit.json',
+			data: new TextEncoder().encode(
+				JSON.stringify({
+					character: 'Paper hero',
+					canvas: { width: 48, height: 48 },
+					directions: ['south'],
+					draw_order: ['head'],
+					items: [{ slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-1' }],
+					// A move only the equipment has: it comes in with the retried download.
+					animations: [{ name: 'wave', folder: 'wave-1', framing: {} }]
+				})
+			)
+		},
+		{ name: 'bare/rotations/south.png', data: bodyPng },
+		{ name: 'items/head-cap-1/rotations/south.png', data: await encodePngBytes(cap) },
+		{ name: 'bare/animations/wave-1/south/frame_000.png', data: await encodePngBytes(wave) },
+		{
+			name: 'items/head-cap-1/animations/wave-1/south/frame_000.png',
+			data: await encodePngBytes(waveCap)
+		}
+	]);
+	let equipmentCalls = 0;
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		const req = route.request(),
+			path = new URL(req.url()).pathname;
+		if (req.method() !== 'GET') return route.abort();
+		if (path.endsWith('/equipment/export')) {
+			expect(req.headers().authorization).toBe('Bearer test-only-not-a-real-key');
+			// The first download fails; Try again gets it.
+			return ++equipmentCalls === 1
+				? route.fulfill({ status: 500, json: { detail: 'Server error' } })
+				: route.fulfill({ contentType: 'application/zip', body: Buffer.from(equipment) });
+		}
+		if (path.endsWith('/zip')) {
+			expect(req.headers().authorization).toBeUndefined();
+			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) });
+		}
+		if (path === '/v2/characters') return route.fulfill({ json: { total: 0, characters: [] } });
+		if (path === '/v2/balance')
+			return route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+				}
+			});
+		return route.abort();
+	});
 	await openStudio(page, '/');
 	await page.locator('.project-btn').click();
 	await page
@@ -2285,49 +2335,16 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
 	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
 	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
-	await expect(dialog.locator('.import-preview')).toContainText('1 direction');
+	// The body still comes in, with the reason and a way to get the items.
+	const notice = dialog.getByRole('status').filter({ hasText: 'equipment items for now' });
+	await expect(notice).toContainText('PixelLab’s equipment download failed (500).');
 	await expect(dialog.locator('.import-preview')).not.toContainText('equipment item');
-	const step = dialog.getByRole('region', {
-		name: 'Separate equipment items (optional)',
-		exact: true
-	});
-	const popup = page.waitForEvent('popup');
-	await step.getByRole('link', { name: 'Open character in PixelLab', exact: true }).click();
-	expect((await popup).url()).toContain(`pixellab.ai/create-character/${ID}`);
-	// Closing the file picker fires a bubbling cancel; it must not ask to discard the review.
-	await step
-		.getByLabel('Equipment ZIP', { exact: true })
-		.evaluate((input) => input.dispatchEvent(new Event('cancel', { bubbles: true })));
-	await expect(page.getByRole('alertdialog', { name: 'Discard changes?' })).toHaveCount(0);
-	// A ZIP dropped anywhere on the dialog is read as equipment: the body-only ZIP is refused.
-	await dialog.getByRole('heading', { name: 'Import from PixelLab' }).evaluate((target, bytes) => {
-		const files = new DataTransfer();
-		files.items.add(new File([new Uint8Array(bytes)], 'Hero.zip', { type: 'application/zip' }));
-		for (const type of ['dragenter', 'dragover', 'drop'])
-			target.dispatchEvent(
-				new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: files })
-			);
-	}, Array.from(character));
-	await expect(dialog).toContainText('This ZIP has no PixelLab items.');
-	const chooser = page.waitForEvent('filechooser');
-	await step
-		.getByRole('button', { name: 'Drop the ZIP here or choose a file', exact: true })
-		.click();
-	await (
-		await chooser
-	).setFiles({
-		name: 'Paper_hero.zip',
-		mimeType: 'application/zip',
-		buffer: Buffer.from(equipment)
-	});
-	await expect(dialog).toContainText('Added 1 equipment item.');
+	await notice.getByRole('button', { name: 'Try again', exact: true }).click();
 	await expect(dialog.locator('.import-preview')).toContainText('1 equipment item');
-	await expect(step).toHaveCount(0);
-	await expect(dialog.getByLabel('Character name', { exact: true })).toHaveValue('Paper hero');
-	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
+	await expect(notice).toHaveCount(0);
+	await dialog.getByLabel('Character name', { exact: true }).fill('Paper hero');
 	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Paper hero');
-	// The matching artwork keeps the picked character's camera and PixelLab registration.
 	await expect
 		.poll(() =>
 			page.evaluate(
@@ -2342,7 +2359,15 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 								resolve(
 									q.result
 										.filter((value) => value?.manifest?.name === 'Paper hero')
-										.map((value) => [value.manifest.rig.view, value.character?.id])
+										.map((value) => [
+											value.manifest.rig.view,
+											value.character?.id,
+											value.manifest.items
+												.filter((item: { slot: string }) => item.slot !== 'body')
+												.map((item: { name: string }) => item.name),
+											Object.keys(value.manifest.presets[0].items),
+											value.manifest.rig.animations.map((clip: { id: string }) => clip.id)
+										])
 								);
 							};
 							q.onerror = () => reject(q.error);
@@ -2350,9 +2375,8 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 					})
 			)
 		)
-		.toEqual([['high top-down', ID]]);
-	await expect(dialog).toHaveCount(0);
-	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
+		.toEqual([['high top-down', ID, ['Cap'], ['body', 'head'], ['default', 'wave']]]);
+	expect(equipmentCalls).toBe(2);
 });
 
 test('a canceled library error cannot affect a newly opened device ZIP preview', async ({
@@ -2452,6 +2476,319 @@ test('import can be canceled before choosing a file and reopened', async ({ page
 	}
 });
 
+test('Character details opens measured animation joints without a Standing measurement', async ({
+	page
+}, info) => {
+	await page.addInitScript(() => localStorage.setItem('pixeldoll.agentKey', 'off'));
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	await page.evaluate(async () => {
+		const state = (await import(
+			'/src/studio/state.svelte.ts' as string
+		)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(
+			'/src/lib/store/db.ts' as string
+		)) as typeof import('../../src/lib/store/db.ts');
+		const { LABELS } = (await import(
+			'/src/lib/rig/poses.ts' as string
+		)) as typeof import('../../src/lib/rig/poses.ts');
+		const id = await state.copyDemo();
+		await db.update<StoredProject>('projects', id, (record) => {
+			if (!record) throw new Error('Expected a saved fixture.');
+			const { rig, items } = record.manifest;
+			delete rig.rest;
+			const walk = rig.animations.find(({ id }) => id === 'walk')!;
+			const east = items.find(({ id }) => id === rig.baseItem)!.layers[0].cells!.walk!.east!;
+			const cell = walk.frames[2].cell;
+			const points = LABELS.map((label) => ({ label, x: 0.5, y: 0.5 }));
+			(walk.sources ??= {}).east = {
+				route: 'import',
+				reference: east[cell]!,
+				measured: east.map((_, index) => (index === cell ? points : [])),
+				keypoints: east.map(() => points),
+				provenance: []
+			};
+			return record;
+		});
+		await state.openProject(id);
+		state.showFrame('walk', 'west', 2);
+	});
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	const character = page.locator('dialog.character-window[open]');
+	await openItemSection(character, 'Frame & directions');
+	await expect(character.getByRole('button', { name: 'Edit standing joints' })).toHaveCount(0);
+	await expect(character.getByRole('button', { name: 'Edit body frames', exact: true })).toHaveText(
+		'Edit body frames'
+	);
+	const trigger = character.getByRole('button', { name: 'Edit joints', exact: true });
+	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
+	await trigger.click();
+
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	await expect
+		.poll(() =>
+			editor.evaluate((node) => {
+				const theme = getComputedStyle(node);
+				return ['surface-solid', 'label', 'accent'].every((token) =>
+					Boolean(theme.getPropertyValue(`--pixiful-${token}`).trim())
+				);
+			})
+		)
+		.toBe(true);
+	await expect(
+		editor.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
+	).toHaveText('Walk');
+	await expect(
+		editor.getByRole('combobox', { name: 'Facing' }).locator('option:checked')
+	).toHaveText('East');
+	const editorState = await editor.evaluate(async (node) => {
+		const editor = node as import('pixiful').PixelEditorElement;
+		const { activeOccurrence, hostTool } = (await editor.getController()).getState();
+		return { activeOccurrence, hostTool };
+	});
+	expect(editorState).toEqual({ activeOccurrence: 2, hostTool: 'Joints' });
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(trigger).toBeFocused();
+	await character.getByRole('button', { name: 'Close', exact: true }).click();
+
+	await page.evaluate(async () => {
+		const state = (await import(
+			'/src/studio/state.svelte.ts' as string
+		)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(
+			'/src/lib/store/db.ts' as string
+		)) as typeof import('../../src/lib/store/db.ts');
+		const other = state.doc.id;
+		await state.openProject(state.DEMO);
+		await db.update<DressedRecord>('projects', other, (record) => {
+			if (!record) throw new Error('Expected a saved fixture.');
+			const helmet = record.manifest.items.find(({ name }) => name === 'Steel helmet')!;
+			record.manifest.presets[0].items[helmet.slot] = helmet.id;
+			record.dress = { current: { items: {}, variants: {} } };
+			return record;
+		});
+		Object.assign(state.ui, { anim: 'walk', details: other, sheet: 'details' });
+	});
+	await character.getByRole('button', { name: /^More options for .* facing South$/ }).click();
+	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await expect(editor.getByRole('combobox', { name: 'Facing' })).toBeVisible();
+	expect(
+		await editor.evaluate(async (node) => {
+			const { layers } = (
+				await (node as import('pixiful').PixelEditorElement).getController()
+			).getState();
+			return layers.find(({ name }) => name === 'Steel helmet')?.visible;
+		})
+	).toBe(false);
+});
+
+test('Character details edit and recover Standing joints on the drawn facing without equipment', async ({
+	page,
+	context
+}, info) => {
+	await context.route('https://api.pixellab.ai/**', (route) => route.abort());
+	await page.addInitScript(() => localStorage.setItem('pixeldoll.developerMode', '1'));
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	const id = await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			dbPath = '/src/lib/store/db.ts',
+			posesPath = '/src/lib/rig/poses.ts';
+		const state = await import(statePath);
+		const db = await import(dbPath);
+		const { LABELS } = await import(posesPath);
+		const id = await state.copyDemo();
+		const rec: StoredProject = await db.get('projects', id);
+		const { rig } = rec.manifest;
+		const body = rec.manifest.items.find(({ id }) => id === rig.baseItem)!;
+		rec.manifest.items = [body];
+		rec.manifest.presets = [];
+		rig.rest = {
+			east: {
+				image: body.layers[0].cells!.default!.east![0]!,
+				keypoints: LABELS.map((label: string, index: number) => ({
+					label,
+					x: 0.5,
+					y: (index + 1) / 20
+				}))
+			}
+		};
+		await db.put('projects', id, rec);
+		await state.openProject(id);
+		return id;
+	});
+	const read = () =>
+		page.evaluate(async (id): Promise<StoredProject> => {
+			const dbPath = '/src/lib/store/db.ts';
+			return (await import(dbPath)).get('projects', id);
+		}, id);
+	const before = await read();
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	const character = page.locator('dialog.character-window[open]');
+	await openItemSection(character, 'Frame & directions');
+	const direction = character.getByRole('combobox', { name: 'Direction', exact: true });
+	await expect(direction.getByRole('option')).toHaveText(['East', 'West direction · Mirrors East']);
+	await direction.selectOption('west');
+	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
+	const trigger = character.getByRole('button', { name: 'Edit standing joints', exact: true });
+	await expect(trigger).toHaveAccessibleDescription(/Standing reference · East/);
+	await trigger.click();
+
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	const host = editor.locator('pixiful-editor');
+	const close = host.getByRole('button', { name: 'Close', exact: true });
+	const save = host.getByRole('button', { name: 'Save', exact: true });
+	await expect(
+		host.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
+	).toHaveText('Standing reference');
+	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
+		'East'
+	);
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await expect(editor).toHaveCSS('width', '1600px');
+	await expect(editor).toHaveCSS('height', '900px');
+	await page.setViewportSize({ width: 390, height: 844 });
+	const options = host.getByRole('button', { name: /^(Options|Tool options|More options)$/ });
+	await expect(options).toBeInViewport();
+	await expect(save).toBeInViewport();
+	await expect(close).toBeInViewport();
+	await options.click();
+	const tools = host.getByRole('dialog', { name: 'Tool options' });
+	await tools.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
+	const position = editor.locator('[data-joint-position]');
+	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
+	await tools.getByRole('button', { name: 'Right', exact: true }).click();
+	await expect(position).toHaveText('Nose. X 33 · Y 3.2 px');
+	await page.keyboard.press('Escape');
+	await expect(tools).toBeHidden();
+	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
+	await close.click();
+	await expect(editor).toBeHidden();
+	await expect(trigger).toBeFocused();
+	expect((await read()).standingRevisions).toEqual(before.standingRevisions);
+
+	const countDrafts = (seed = false) =>
+		page.evaluate(
+			async ({ id, seed }) => {
+				const storePath = '/src/lib/frames/unified-draft.ts';
+				const dbPath = '/src/lib/store/db.ts';
+				const { unifiedDraftBinding, unifiedDraftStore } = await import(storePath);
+				const db = await import(dbPath);
+				const binding = await unifiedDraftBinding(await db.get('projects', id));
+				const store = unifiedDraftStore(id);
+				const entries = await store.list(binding);
+				if (!seed) return entries.length;
+				const existing = await store.resume(binding, entries[0]);
+				for (let i = 0; i < 7; i++) await store.write(binding, existing);
+				return (await store.list(binding)).length;
+			},
+			{ id, seed }
+		);
+	expect(await countDrafts(true)).toBe(8);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await trigger.click();
+	await host.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
+	await host.getByRole('button', { name: 'Right', exact: true }).click();
+	await save.click();
+	await expect(save).toHaveAccessibleDescription(/This edit is too large to recover automatically/);
+	await host.getByRole('button', { name: /^Document:/ }).click();
+	await host
+		.getByText(/^Discard draft from /)
+		.first()
+		.click();
+	const discard = page.getByRole('alertdialog', { name: 'Discard changes?' });
+	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(discard).toBeHidden();
+	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
+
+	await host.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
+	const hideBody = host.getByRole('button', { name: 'Hide Body', exact: true });
+	if (!(await hideBody.isVisible())) await host.getByRole('button', { name: 'Layers' }).click();
+	await hideBody.click();
+	await close.click();
+	await expect(editor).toBeHidden();
+	await expect.poll(() => countDrafts()).toBe(7);
+
+	await trigger.click();
+	await host.getByRole('button', { name: /^Document:/ }).click();
+	await host
+		.getByText(/^Restore draft from /)
+		.first()
+		.click();
+	await save.click();
+	await expect(host.getByRole('button', { name: 'Save', exact: true })).toHaveAccessibleDescription(
+		/Saved to /
+	);
+	const after = await read();
+	expect(after.standingRevisions?.east?.after).toEqual([
+		{ label: 'NOSE', x: 0.5 + 1 / before.manifest.rig.cell.w, y: 0.05 }
+	]);
+	expect(after.standingRevisions?.west).toBeUndefined();
+	expect(after.manifest.items).toEqual(before.manifest.items);
+	expect(after.manifest.rig.rest).toEqual(before.manifest.rig.rest);
+	await host.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
+	await host.getByRole('button', { name: 'Right', exact: true }).click();
+	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
+	await page.evaluate(async (id) => {
+		const storePath = '/src/lib/frames/unified-draft.ts';
+		const dbPath = '/src/lib/store/db.ts';
+		const { unifiedDraftBinding, unifiedDraftStore } = await import(storePath);
+		const db = await import(dbPath);
+		const binding = await unifiedDraftBinding(await db.get('projects', id));
+		const peer = unifiedDraftStore(id);
+		const draft = (await peer.list(binding)).find((entry: { stale: boolean }) => !entry.stale)!;
+		await peer.discard(draft);
+	}, id);
+	await close.click();
+	await expect(discard).toBeVisible();
+	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(editor).toBeHidden();
+	await expect(trigger).toBeFocused();
+	await character.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'Undo Frame edit', exact: true }).click();
+	await expect.poll(async () => (await read()).standingRevisions).toEqual(before.standingRevisions);
+
+	await page.evaluate(async (projectId) => {
+		const dbPath = '/src/lib/store/db.ts',
+			statePath = '/src/studio/state.svelte.ts';
+		const db = await import(dbPath);
+		const state = await import(statePath);
+		const rec: StoredProject = await db.get('projects', projectId);
+		const { rig, items } = rec.manifest;
+		const cells = items.find(({ id }) => id === rig.baseItem)!.layers[0].cells!;
+		// Two displayed facings per move exceed 256 native move contexts using existing pixels.
+		for (let i = 0; i < 129; i++) {
+			const clip = `extra-move-${i}`;
+			rig.animations.push({ id: clip, cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] });
+			cells[clip] = { east: [rig.rest!.east!.image] };
+		}
+		await db.put('projects', projectId, rec);
+		await state.openProject(projectId);
+	}, id);
+	await page.locator('.project-btn').click();
+	await currentCharacterAction(page, 'View and edit…');
+	await openItemSection(character, 'Frame & directions');
+	await direction.selectOption('west');
+	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
+	await trigger.click();
+	await expect(
+		editor.getByRole('alert').filter({ hasText: 'This character is too large to open in Pixiful.' })
+	).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Edit standing joints', exact: true })).toHaveCount(
+		0
+	);
+	await expect(host.getByRole('application')).toBeHidden();
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(trigger).toBeFocused();
+});
+
 test('suspicious imported walking joints plan a priced frozen-frame alternative before any API request', async ({
 	page,
 	context
@@ -2527,7 +2864,7 @@ test('suspicious imported walking joints plan a priced frozen-frame alternative 
 		);
 		for (const layer of vest.layers) delete layer.cells.walk.south;
 		await db.put('projects', s.doc.id, rec);
-		s.store.project = { ...s.store.project, manifest: rec.manifest };
+		await s.openProject(s.doc.id);
 		const plansPath = '/src/studio/apiPlans.ts',
 			{ itemPlan, movePlan } = await import(plansPath);
 		const createPath = '/src/studio/create.ts',
@@ -3259,6 +3596,13 @@ test('PixelLab library connection, pagination and direct import use only free re
 				}
 			});
 		}
+		if (url.pathname.endsWith('/equipment/export')) {
+			expect(req.headers().authorization).toBe('Bearer test-only-not-a-real-key');
+			return route.fulfill({
+				status: 404,
+				json: { detail: 'This character has no equipment yet' }
+			});
+		}
 		if (url.pathname.endsWith('/zip')) {
 			expect(req.headers().authorization).toBeUndefined();
 			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(data) });
@@ -3399,6 +3743,8 @@ test('PixelLab library connection, pagination and direct import use only free re
 			.locator('.bu-notice[data-size="compact"]')
 			.filter({ hasText: 'Clothes drawn on the body' })
 	).toBeVisible();
+	// No equipment is the routine answer, not a problem.
+	await expect(dialog).not.toContainText('equipment items for now');
 	// Back drops the staged review, so it asks first.
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
 	await page
@@ -3413,7 +3759,10 @@ test('PixelLab library connection, pagination and direct import use only free re
 		.locator('.api-peek:popover-open')
 		.getByRole('button', { name: 'Preview Page two hero', exact: true })
 		.click();
-	await expect(page.locator('.peek-call')).toContainText(`/characters/${ID}/zip`);
+	await expect(page.locator('.peek-call')).toContainText([
+		`/characters/${ID}/zip`,
+		`/characters/${ID}/equipment/export`
+	]);
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /Page two hero/ }).click();
 	await expect(page.getByRole('img', { name: 'Character import preview' })).toBeVisible();
@@ -3475,6 +3824,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(page.getByRole('alert')).toContainText('pending generation work');
 	expect(calls.every((c) => c.startsWith('GET '))).toBe(true);
 	expect(calls).toContain(`GET /v2/characters/${ID}/zip`);
+	expect(calls).toContain(`GET /v2/characters/${ID}/equipment/export`);
 	expect(calls).toContain(`GET /v2/characters/${ID}`);
 });
 

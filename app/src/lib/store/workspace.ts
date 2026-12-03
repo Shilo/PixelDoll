@@ -1,24 +1,21 @@
-import { layerFrame } from '../compose/compose.ts';
 import { pngSize } from '../image/png.ts';
 import { decodePngBytes } from '../image/pngraw.ts';
 import { sha256 } from '../image/hash.ts';
-import { cellHash, pinnedArtwork } from '../rig/rig.ts';
+import { cellHash } from '../rig/rig.ts';
 import { readWorkspaceSnapshot } from './db.ts';
+import { validateBodyFitting } from './body-fitting-archive.ts';
 import { manifestShape } from './import.ts';
-import { replayable } from '../frames/history.ts';
-import {
-	supportedFormat,
-	type ItemFrameEdit,
-	type ItemPaletteRepair,
-	type Manifest
-} from './manifest.ts';
+import { artworkHashPattern as hashPattern, artworkRefs, pruneHistory } from './artwork.ts';
+import { supportedFormat, type Project } from './manifest.ts';
 import type { StoredProject } from './project.ts';
+import { validateStandingRevisions } from './standing-archive.ts';
+import { validAnimationJointObservations } from './animation-joint-archive.ts';
 import { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, zip } from './zip.ts';
 import { LocalizedError } from '../message.ts';
 import type { JobRec } from '../pixellab/queue.ts';
 import { backupLooks, lookArtworkRefs } from './backup-looks.ts';
 
-const hashPattern = /^(?:sha256:)?([a-f0-9]{64})$/;
+export { artworkRefs, pruneHistory } from './artwork.ts';
 const maxRecords = 500;
 const maxPixels = 64 * 1024 * 1024;
 /** Thrown past the artwork budget: each archive reports it in its own words. */
@@ -45,11 +42,6 @@ export interface CopyArchive {
 	omitted?: number;
 }
 
-const object = (value: unknown): Record<string, unknown> | undefined =>
-	value !== null && typeof value === 'object' && !Array.isArray(value)
-		? (value as Record<string, unknown>)
-		: undefined;
-
 /** A saved Studio character (developer rigs stay out of every archive). */
 export const studioCharacter = (key: string, value: unknown) =>
 	key.startsWith('rig-') && (value as Partial<StoredProject> | undefined)?.origin === 'studio';
@@ -70,93 +62,9 @@ type ArtworkRef = { frame?: FrameSize; pixelHash?: true; fileHash?: true };
 /** Characters an archive left out because they failed validation. */
 type Omitted = { characters: number };
 
-/** Every artwork reference of a character, Undo history included, with the frame size it must have when the reference fixes
- *  one. */
-export function* artworkRefs(manifest: Manifest): Generator<[unknown, FrameSize | undefined]> {
-	for (const pose of Object.values(manifest.rig.rest ?? {})) yield [pose?.image, manifest.rig.cell];
-	for (const hash of pinnedArtwork(manifest.rig)) yield [hash, manifest.rig.cell];
-	for (const item of manifest.items) {
-		for (const hash of Object.values(item.dressed ?? {})) yield [hash, undefined];
-		for (const layer of item.layers) {
-			const frame = layerFrame(manifest.rig, layer);
-			for (const dirs of Object.values(layer.cells ?? {}))
-				for (const cells of Object.values(dirs ?? {}))
-					for (const hash of cells ?? []) yield [hash, frame];
-		}
-		for (const edit of item.frameEdits ?? [])
-			for (const frame of edit.frames) {
-				if (frame.rest) yield [frame.rest, manifest.rig.cell];
-				for (const layer of frame.layers) {
-					if (layer.before) yield [layer.before, undefined];
-					if (layer.after) yield [layer.after, undefined];
-				}
-			}
-		for (const repair of item.paletteRepairs ?? [])
-			for (const frame of repair.frames)
-				for (const layer of frame.layers) {
-					yield [layer.before, undefined];
-					yield [layer.after, undefined];
-				}
-	}
-}
-
 export function* characterArtworkRefs(record: StoredProject) {
 	yield* artworkRefs(record.manifest);
 	for (const { manifest } of record.directionVersions ?? []) yield* artworkRefs(manifest);
-}
-
-/** Drop the Undo history (Fix frames edits and palette repairs) that is malformed or whose artwork `has` lacks, frame by frame.
- *  Compose and export never read it, so a character stays whole without it, while a reference to absent artwork would leave
- *  every later archive of the character incomplete. Returns whether anything was dropped. */
-export function pruneHistory(manifest: Manifest, has: (hex: string) => boolean): boolean {
-	const available = (hash: unknown) => {
-		const hex = typeof hash === 'string' && hashPattern.exec(hash)?.[1];
-		return !!hex && has(hex);
-	};
-	const optional = (hash: unknown) => hash == null || available(hash);
-	const layers = (value: unknown, kept: (layer: Record<string, unknown>) => boolean) =>
-		Array.isArray(value) && value.every((layer) => !!object(layer) && kept(object(layer)!));
-	let dropped = false;
-	function prune<T extends { frames: unknown[] }>(
-		list: unknown,
-		valid: (entry: T) => boolean,
-		keep: (frame: T['frames'][number]) => boolean
-	): T[] | undefined {
-		if (list === undefined) return undefined;
-		const entries = Array.isArray(list) ? (list as unknown[]) : [];
-		const out: T[] = [];
-		for (const value of entries) {
-			const entry = value as T;
-			if (!object(value) || !Array.isArray(entry.frames) || !valid(entry)) continue;
-			const frames = entry.frames.filter(keep);
-			if (frames.length)
-				out.push(frames.length === entry.frames.length ? entry : { ...entry, frames });
-		}
-		dropped ||=
-			!Array.isArray(list) ||
-			out.length !== entries.length ||
-			out.some((entry, index) => entry !== entries[index]);
-		return out;
-	}
-	for (const item of manifest.items) {
-		const edits = prune<ItemFrameEdit>(
-			item.frameEdits,
-			replayable,
-			(frame) =>
-				optional(frame.rest) &&
-				layers(frame.layers, (layer) => optional(layer.before) && optional(layer.after))
-		);
-		const repairs = prune<ItemPaletteRepair>(
-			item.paletteRepairs,
-			() => true,
-			(frame) =>
-				!!object(frame) &&
-				layers(frame.layers, (layer) => available(layer.before) && available(layer.after))
-		);
-		if (edits) item.frameEdits = edits;
-		if (repairs) item.paletteRepairs = repairs;
-	}
-	return dropped;
 }
 
 function recoverRecords(
@@ -193,13 +101,31 @@ function recoverRecords(
 				throw new Error('Unsupported character record.');
 			for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
 			manifestShape(manifest);
+			if (record.standingRevisions !== undefined) {
+				const heads = validateStandingRevisions(record.standingRevisions, manifest.rig, id);
+				if (!heads) throw new Error('Invalid standing revisions.');
+				record.standingRevisions = heads;
+			}
+			if (!validAnimationJointObservations(manifest, record.bodyFitting))
+				throw new Error('Invalid animation joint observations.');
 			if (pruneHistory(manifest, () => true)) trimmed.add(key);
+			// A valid head cites the rig's current standing artwork, which follows the same verification and missing-file path.
 			if (record.directionVersions !== undefined) {
 				const previous = record.directionVersions;
 				record.directionVersions = Array.isArray(previous)
 					? previous.filter((version) => {
 							try {
 								manifestShape(version.manifest);
+								if (version.standingRevisions !== undefined) {
+									const heads = validateStandingRevisions(
+										version.standingRevisions,
+										version.manifest.rig,
+										id
+									);
+									if (!heads) return false;
+									version.standingRevisions = heads;
+								}
+								if (!validAnimationJointObservations(version.manifest, undefined)) return false;
 								return (
 									typeof version.savedAt === 'string' &&
 									Number.isFinite(Date.parse(version.savedAt))
@@ -227,11 +153,31 @@ function recoverRecords(
 	return { found, discardedLooks };
 }
 
-/** Prune the history of each validated character to the artwork `has` holds: every hash the characters still reference, and
- *  how many characters lost history. */
-function prunedReferences(
+export async function fittingValid(
+	{ manifest, bodyFitting }: Pick<StoredProject, 'manifest' | 'bodyFitting'>,
+	verified: (hash: string) => Uint8Array | undefined
+) {
+	if (bodyFitting === undefined) return true;
+	try {
+		const images: Project['images'] = new Map();
+		for (const [ref] of artworkRefs(manifest)) {
+			const hash = typeof ref === 'string' && hashPattern.exec(ref)?.[1];
+			const bytes = hash ? verified(hash) : undefined;
+			if (hash && bytes && !images.has(`sha256:${hash}`))
+				images.set(`sha256:${hash}`, await decodePngBytes(bytes));
+		}
+		return !!(await validateBodyFitting(bodyFitting, { manifest, images }));
+	} catch {
+		// A malformed fitting proof causes the corresponding record to be omitted.
+		return false;
+	}
+}
+
+/** Validate fitting against verified artwork and collect the remaining characters' references. */
+async function prunedReferences(
 	projects: Map<string, unknown>,
-	has: (hash: string) => boolean,
+	verified: (hash: string) => Uint8Array | undefined,
+	omitted: Omitted,
 	trimmed = new Set<string>()
 ) {
 	const refs = new Set<string>();
@@ -239,6 +185,7 @@ function prunedReferences(
 		if (!key.startsWith('rig-')) continue;
 		const record = value as StoredProject;
 		const { manifest } = record;
+		const has = (hash: string) => !!verified(hash);
 		if (pruneHistory(manifest, has)) trimmed.add(key);
 		if (record.directionVersions) {
 			const previous = record.directionVersions;
@@ -252,10 +199,19 @@ function prunedReferences(
 			if (record.directionVersions.length !== previous.length) trimmed.add(key);
 			if (!record.directionVersions.length) delete record.directionVersions;
 		}
+		const local = new Set<string>();
 		for (const [hash] of characterArtworkRefs(record)) {
 			const hex = typeof hash === 'string' && hashPattern.exec(hash)?.[1];
-			if (hex) refs.add(hex);
+			if (hex) local.add(hex);
 		}
+		// Dropping only the fitting proof would make unresolved gear look safe.
+		if (!(await fittingValid(record, verified))) {
+			projects.delete(key);
+			trimmed.delete(key);
+			omitted.characters++;
+			continue;
+		}
+		for (const hash of local) refs.add(hash);
 		for (const [hash] of lookArtworkRefs(record)) refs.add(hash);
 	}
 	return refs;
@@ -321,7 +277,7 @@ export async function packArchive(
 			0
 		);
 	const earlier = previousCount();
-	const kept = prunedReferences(projects, (hash) => verified.has(hash));
+	const kept = await prunedReferences(projects, (hash) => verified.get(hash), omitted);
 	const artwork: { name: string; data: Uint8Array }[] = [];
 	let artworkBytes = 0;
 	for (const [hash, bytes] of verified) {
@@ -483,7 +439,15 @@ export async function readArchiveFiles(
 			blobs.set(hash, new Blob([data as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
 		}
 	}
-	const refs = prunedReferences(projects, (hash) => blobs.has(hash), trimmed);
+	const beforeFitting = omitted.characters;
+	const refs = await prunedReferences(
+		projects,
+		(hash) => (blobs.has(hash) ? files.get(`blobs/${hash}`) : undefined),
+		omitted,
+		trimmed
+	);
+	if (omitted.characters !== beforeFitting)
+		for (const hash of blobs.keys()) if (!refs.has(hash)) blobs.delete(hash);
 	return {
 		projects,
 		blobs,

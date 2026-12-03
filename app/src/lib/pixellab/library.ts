@@ -1,4 +1,5 @@
-// Read-only character library. The ZIP endpoint is public; never send an account token to an artwork URL.
+// Read-only character library. The character ZIP is public; never send an account token to an artwork URL. Only the
+// equipment export, on the same fixed API origin, takes the token.
 import { api, API_BASE } from './client.ts';
 import { MAX_ZIP_BYTES } from '../store/zip.ts';
 import { beginActivityCall, finishActivityCall, type ActivityContext } from './activity.ts';
@@ -74,55 +75,39 @@ export function previewUrls(url: string): string[] {
 	);
 }
 
-/** The character's page on PixelLab. Its Export → Equipment spritesheets (ZIP) is the only download of a paper doll's
- *  separate items: the API and the character ZIP carry the body alone. */
+/** The character's page on PixelLab. */
 export const pixelLabCharacterPage = (id: string) =>
 	`https://www.pixellab.ai/create-character/${characterId(id)}`;
 
-export async function downloadCharacter(
-	id: string,
-	signal?: AbortSignal,
-	context: ActivityContext = {}
-): Promise<Uint8Array> {
-	const safe = characterId(id);
+/** A ZIP download read in full, refused past the import limit and logged in Activity. */
+async function downloadZip(
+	url: string,
+	/** Only for the token-protected equipment export; the public ZIP sends no headers at all. */
+	headers: Record<string, string> | undefined,
+	signal: AbortSignal | undefined,
+	context: ActivityContext,
+	/** The error for a refused response (its status and text), or null when it means there is nothing to download. */
+	refused: (status: number, text: string) => Error | null
+): Promise<Uint8Array | null> {
 	const timeout = AbortSignal.timeout(120_000);
-	const url = `${API_BASE}/characters/${safe}/zip`;
-	const activityId = beginActivityCall(
-		'GET',
-		url,
-		undefined,
-		{ label: 'Import character', background: false, ...context },
-		'download'
-	);
+	const activityId = beginActivityCall('GET', url, undefined, context, 'download');
 	let status: number | null = null;
 	try {
 		const response = await fetch(url, {
 			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
 			credentials: 'omit',
-			cache: 'no-store'
+			// A token must not follow an unexpected redirect; the public ZIP may be redirected as before.
+			redirect: headers ? 'error' : 'follow',
+			cache: 'no-store',
+			...(headers && { headers })
 		});
 		status = response.status;
-		if (!response.ok)
-			throw response.status === 423
-				? new LocalizedError(
-						'PixelLab is still generating this character. Try importing again when it finishes.',
-						'import.error.pixelLabPending'
-					)
-				: response.status === 404
-					? new LocalizedError(
-							'PixelLab could not find this character.',
-							'import.error.pixelLabNotFound'
-						)
-					: response.status === 422
-						? new LocalizedError(
-								'PixelLab could not finish generating this character, so there is nothing to import.',
-								'import.error.pixelLabFailed'
-							)
-						: new LocalizedError(
-								`PixelLab export failed (${response.status}). Try again later.`,
-								'import.error.pixelLabExport',
-								{ status: response.status }
-							);
+		if (!response.ok) {
+			const error = refused(response.status, await response.text().catch(() => ''));
+			if (error) throw error;
+			finishActivityCall(activityId, status, true);
+			return null;
+		}
 		if (Number(response.headers.get('content-length')) > MAX_ZIP_BYTES)
 			throw new LocalizedError(
 				'This character ZIP exceeds the 64 MB import limit.',
@@ -160,4 +145,91 @@ export async function downloadCharacter(
 		finishActivityCall(activityId, status, false);
 		throw e;
 	}
+}
+
+export async function downloadCharacter(
+	id: string,
+	signal?: AbortSignal,
+	context: ActivityContext = {}
+): Promise<Uint8Array> {
+	const safe = characterId(id);
+	return (await downloadZip(
+		`${API_BASE}/characters/${safe}/zip`,
+		undefined,
+		signal,
+		{ label: 'Import character', background: false, ...context },
+		(status) =>
+			status === 423
+				? new LocalizedError(
+						'PixelLab is still generating this character. Try importing again when it finishes.',
+						'import.error.pixelLabPending'
+					)
+				: status === 404
+					? new LocalizedError(
+							'PixelLab could not find this character.',
+							'import.error.pixelLabNotFound'
+						)
+					: status === 422
+						? new LocalizedError(
+								'PixelLab could not finish generating this character, so there is nothing to import.',
+								'import.error.pixelLabFailed'
+							)
+						: new LocalizedError(
+								`PixelLab export failed (${status}). Try again later.`,
+								'import.error.pixelLabExport',
+								{ status }
+							)
+	))!;
+}
+
+/** One character state's equipment export (outfit.json with its bare body and every item as a layer), or null when it has
+ *  no equipment: PixelLab answers 404 for that, and the character itself was found by its ZIP first. Free; needs the
+ *  account's token, unlike the public character ZIP. */
+export async function downloadEquipment(
+	key: string,
+	id: string,
+	signal?: AbortSignal,
+	context: ActivityContext = {}
+): Promise<Uint8Array | null> {
+	const safe = characterId(id);
+	// PixelLab answers 404 both when the character has no equipment ("…no equipment yet") and when another account owns
+	// it ("Character <id> not found"); any other answer stays a failure that can be tried again.
+	const detail = (text: string) => {
+		try {
+			const value: unknown = JSON.parse(text);
+			return typeof value === 'object' &&
+				value &&
+				'detail' in value &&
+				typeof value.detail === 'string'
+				? value.detail
+				: '';
+		} catch {
+			return ''; // Not JSON: an unrecognized answer, reported below as a failed download.
+		}
+	};
+	return downloadZip(
+		`${API_BASE}/characters/${safe}/equipment/export`,
+		{ authorization: `Bearer ${key}` },
+		signal,
+		{ label: 'Import equipment', background: false, ...context },
+		(status, text) =>
+			status === 404 && /no equipment/i.test(detail(text))
+				? null
+				: status === 404 &&
+					  detail(text).toLowerCase() === `character ${safe} not found`.toLowerCase()
+					? new LocalizedError(
+							'PixelLab shares a character’s equipment only with the account that made it.',
+							'import.error.equipmentNotYours'
+						)
+					: status === 409 || status === 423
+						? new LocalizedError(
+								'PixelLab is still making this character’s equipment. Try again when it finishes.',
+								'import.error.equipmentPending'
+							)
+						: new LocalizedError(
+								`PixelLab’s equipment download failed (${status}). Try again later.`,
+								'import.error.equipmentExport',
+								{ status }
+							)
+	);
 }

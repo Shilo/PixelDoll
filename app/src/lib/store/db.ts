@@ -434,20 +434,36 @@ async function characterBatch(
 	});
 }
 
-/** Publish a completed rig without a gap between new image blobs and their project references. `stored`: blobs the record
- *  references that are already stored; they are checked in the same transaction, so a concurrent cleanup cannot sweep them
- *  between the check and the write. */
+export interface CharacterCheckpoint {
+	readonly key: string;
+	/** Synchronous read-modify-write against the side record as it exists at commit. */
+	readonly update: (record: unknown) => unknown;
+}
+
+interface RequiredCharacterBlobs {
+	keys: Iterable<string>;
+	missing: (key: string) => Error;
+}
+
+/** Publish a completed rig without a gap between new image blobs and their project references. Check any required stored
+ *  blobs and update the checkpoint's side record in the same transaction. */
 export async function updateCharacter<T>(
 	id: string,
 	blobs: Map<string, Blob>,
 	fn: (record: T | undefined) => T,
-	stored?: { keys: Iterable<string>; missing: (key: string) => Error }
+	stored?: RequiredCharacterBlobs,
+	checkpoint?: CharacterCheckpoint
 ): Promise<void> {
+	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
 	if (copy) {
 		for (const key of stored?.keys ?? []) if (!copy.blobs.has(key)) throw stored!.missing(key);
 		const saved = structuredClone(fn(structuredClone(copy.projects.get(id)) as T | undefined));
+		const side =
+			checkpoint &&
+			structuredClone(checkpoint.update(structuredClone(copy.projects.get(checkpoint.key))));
 		for (const [hash, blob] of blobs) copy.blobs.set(hash, blob);
 		copy.projects.set(id, saved);
+		if (checkpoint) copy.projects.set(checkpoint.key, side);
 		return;
 	}
 	const db = await open();
@@ -455,23 +471,27 @@ export async function updateCharacter<T>(
 		const t = writable(db, ['projects', 'blobs']),
 			projects = t.objectStore('projects'),
 			read = projects.get(id),
+			side = checkpoint && projects.get(checkpoint.key),
 			keys = [...(stored?.keys ?? [])];
 		let error: unknown,
-			pending = keys.length + 1,
+			pending = keys.length + (side ? 2 : 1),
 			missing: string | undefined;
 		const write = () => {
 			if (--pending) return;
 			try {
 				if (missing) throw stored!.missing(missing);
 				const record = fn(read.result);
+				const nextSide = checkpoint?.update(side?.result);
 				for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
 				projects.put(record, id);
+				if (checkpoint) projects.put(nextSide, checkpoint.key);
 			} catch (e) {
 				error = e;
 				t.abort();
 			}
 		};
 		read.onsuccess = write;
+		if (side) side.onsuccess = write;
 		for (const key of keys) {
 			const count = t.objectStore('blobs').count(key);
 			count.onsuccess = () => {
@@ -480,7 +500,8 @@ export async function updateCharacter<T>(
 			};
 		}
 		t.oncomplete = () => res();
-		t.onerror = t.onabort = () => rej(error ?? t.error);
+		t.onerror = (event) => (error ??= (event.target as IDBRequest).error);
+		t.onabort = () => rej(error ?? t.error);
 	});
 }
 
@@ -543,58 +564,87 @@ type IdleAction =
 	| 'change directions for'
 	| 'replace body frames of'
 	| 'change the frame of'
-	| 'import moves into';
+	| 'import moves into'
+	| 'calibrate';
+
+export class IdleCharacterWorkError extends Error {}
 
 export async function editIdleCharacter(
 	id: string,
 	action: IdleAction,
+	/** Return false before making any project writes to decline publication of the blobs and checkpoint. */
 	edit: (
 		projects: { delete(key: string): void; put(value: unknown, key: string): void },
 		records: any[]
-	) => void,
+	) => void | false,
 	blobs?: Map<string, Blob>,
 	/** Adjust frame from a stopped move's review: that failed move of this character waits for the resize and continues on
 	 *  it, so it does not hold the edit. Any other stopped or running work still does. */
-	stoppedMove = false
+	stoppedMove = false,
+	checkpoint?: CharacterCheckpoint,
+	stored?: RequiredCharacterBlobs
 ): Promise<void> {
 	if (!id.startsWith('rig-')) throw new Error(`You can only ${action} a saved character.`);
+	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
+	// Stopped work waits for the user and holds only its own character.
+	const holds = (r: FlowRecord) =>
+		runningFlow(r) ||
+		r.projectId === id ||
+		r.spec?.projectId === id ||
+		!!r.queued?.some((queued) => queued.projectId === id);
+	const waits = (r: { id?: string; status?: string; projectId?: string; queued?: unknown[] }) =>
+		stoppedMove &&
+		r.id === 'studio-move' &&
+		r.status === 'failed' &&
+		r.projectId === id &&
+		!r.queued?.length;
 	if (copy) {
+		for (const key of stored?.keys ?? []) if (!copy.blobs.has(key)) throw stored!.missing(key);
 		const projects = new Map(copy.projects);
-		edit(
-			{
-				delete: (key) => projects.delete(key),
-				put: (value, key) => projects.set(key, structuredClone(value))
-			},
-			[...projects.values()]
-		);
+		const records = [...projects.values()];
+		if (action === 'calibrate' && generationWork(records, [...copy.jobs.values()], holds))
+			throw new IdleCharacterWorkError();
+		if (
+			edit(
+				{
+					delete: (key) => projects.delete(key),
+					put: (value, key) => projects.set(key, structuredClone(value))
+				},
+				records
+			) === false
+		)
+			return;
+		if (checkpoint)
+			projects.set(
+				checkpoint.key,
+				structuredClone(checkpoint.update(structuredClone(copy.projects.get(checkpoint.key))))
+			);
 		for (const [hash, blob] of blobs ?? []) copy.blobs.set(hash, blob);
 		copy.projects = projects;
 		return;
 	}
 	const db = await open();
 	return new Promise((res, rej) => {
-		const t = writable(db, blobs?.size ? ['projects', 'jobs', 'blobs'] : ['projects', 'jobs']),
+		const required = [...(stored?.keys ?? [])];
+		const t = writable(
+				db,
+				blobs?.size || required.length ? ['projects', 'jobs', 'blobs'] : ['projects', 'jobs']
+			),
 			projects = t.objectStore('projects');
 		const records = projects.getAll(),
+			side = checkpoint && projects.get(checkpoint.key),
 			jobs = t.objectStore('jobs').getAll();
-		let error: unknown;
-		jobs.onsuccess = () => {
-			// Stopped work waits for the user and holds only its own character.
-			const holds = (r: FlowRecord) =>
-				runningFlow(r) ||
-				r.projectId === id ||
-				r.spec?.projectId === id ||
-				!!r.queued?.some((queued) => queued.projectId === id);
-			const waits = (r: { id?: string; status?: string; projectId?: string; queued?: unknown[] }) =>
-				stoppedMove &&
-				r.id === 'studio-move' &&
-				r.status === 'failed' &&
-				r.projectId === id &&
-				!r.queued?.length;
+		let error: unknown,
+			missing: string | undefined,
+			pending = required.length + 1;
+		const write = () => {
+			if (--pending) return;
 			try {
+				if (missing) throw stored!.missing(missing);
 				if (
 					generationWork(records.result, jobs.result, (record) => holds(record) && !waits(record))
-				)
+				) {
+					if (action === 'calibrate') throw new IdleCharacterWorkError();
 					throw action === 'delete'
 						? new LocalizedError(
 								'Finish or dismiss pending generation work before moving a character to the Trash.',
@@ -624,15 +674,26 @@ export async function editIdleCharacter(
 												'Finish or dismiss pending generation work before changing directions.',
 												'state.finishBeforeDirectionRemoval'
 											);
-				edit(projects, records.result);
+				}
+				if (edit(projects, records.result) === false) return;
+				if (checkpoint) projects.put(checkpoint.update(side?.result), checkpoint.key);
 				for (const [hash, blob] of blobs ?? []) t.objectStore('blobs').put(blob, hash);
 			} catch (failure) {
 				error = failure;
 				t.abort();
 			}
 		};
+		jobs.onsuccess = write;
+		for (const key of required) {
+			const count = t.objectStore('blobs').count(key);
+			count.onsuccess = () => {
+				if (!count.result) missing ??= key;
+				write();
+			};
+		}
 		t.oncomplete = () => res();
-		t.onerror = t.onabort = () => rej(error ?? t.error);
+		t.onerror = (event) => (error ??= (event.target as IDBRequest).error);
+		t.onabort = () => rej(error ?? t.error);
 	});
 }
 
@@ -675,9 +736,15 @@ export async function saveIdleCharacter(
 	original: StoredProject,
 	next: StoredProject,
 	blobs: Map<string, Blob>,
-	action: Exclude<IdleAction, 'delete'>,
+	action: Exclude<IdleAction, 'delete' | 'calibrate'>,
 	stoppedMove = false
 ): Promise<void> {
+	// These legacy writers cannot rebind review evidence to changed artwork or geometry.
+	if (original.bodyFitting && action !== 'restore')
+		throw new LocalizedError(
+			'This change would invalidate the saved body fitting review.',
+			'frameEditor.fittingChangeBlocked'
+		);
 	const { id } = original;
 	const version = stableStringify(original);
 	const frames = action === 'replace body frames of',

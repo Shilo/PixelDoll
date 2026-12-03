@@ -1,3 +1,5 @@
+import { validAnimationJointObservations } from '../store/animation-joint-archive.ts';
+import { validateStandingRevisions } from '../store/standing-archive.ts';
 // The only part of sync that knows PixelDoll's data: which records sync, which fields stay on this device, how a
 // character's artwork is found and verified, and how a remote change is written (through the same idle-character write
 // as local edits, refused while generation work holds the character).
@@ -29,6 +31,7 @@ import {
 } from '../store/recently-deleted.ts';
 import {
 	characterArtworkRefs,
+	fittingValid,
 	DEVICE_LOCAL_CHARACTER_FIELDS,
 	studioCharacter
 } from '../store/workspace.ts';
@@ -148,6 +151,7 @@ function moveArt(record: StoredProject) {
 				clip.cells,
 				clip.source,
 				clip.sources,
+				clip.jointObservations,
 				base?.layers.map((layer) => [layer.id, layer.cells?.[clip.id]]),
 				Object.fromEntries(
 					Object.entries(rig.anchors ?? {}).map(([name, track]) => [name, track?.[clip.id]])
@@ -338,12 +342,26 @@ export const pixeldollLibrary: Library = {
 				manifest.rig.animations.some((clip) => typeof clip.id !== 'string')
 			)
 				return 'invalid';
+			const validStandingHeads = (
+				heads: StoredProject['standingRevisions'],
+				rig: StoredProject['manifest']['rig']
+			) => heads === undefined || !!validateStandingRevisions(heads, rig, record.id);
+			if (
+				!validStandingHeads(record.standingRevisions, manifest.rig) ||
+				!validAnimationJointObservations(manifest, record.bodyFitting)
+			)
+				return 'invalid';
 			if (record.directionVersions !== undefined) {
 				if (!Array.isArray(record.directionVersions)) return 'invalid';
 				for (const version of record.directionVersions) {
 					if (typeof version?.savedAt !== 'string' || !Number.isFinite(Date.parse(version.savedAt)))
 						return 'invalid';
 					manifestShape(version.manifest);
+					if (
+						!validStandingHeads(version.standingRevisions, version.manifest.rig) ||
+						!validAnimationJointObservations(version.manifest, undefined)
+					)
+						return 'invalid';
 				}
 			}
 			for (const [hash] of characterArtworkRefs(record as StoredProject))
@@ -393,6 +411,12 @@ export const pixeldollLibrary: Library = {
 		return checkOutfitSlots(record);
 	},
 	checkOutfitSlots,
+	async checkMergeArtwork(body, load) {
+		const record = body as StoredProject;
+		if (record.bodyFitting === undefined) return true;
+		const art = await load();
+		return fittingValid(record, (hash) => art.get(hash));
+	},
 	policy: {
 		// What a character wears right now: the latest pick wins, it is never worth a question.
 		quiet: (path: Path) => path.length === 1 && path[0] === 'dress'

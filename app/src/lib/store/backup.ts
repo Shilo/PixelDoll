@@ -11,7 +11,13 @@ import {
 	packIncompatible
 } from './incompatible-archive.ts';
 import { supportedFormat } from './manifest.ts';
+import { itemsWithValidMirrorOwnership } from './import.ts';
 import type { RestoredFrom, StoredProject } from './project.ts';
+import {
+	rebindCharacterStandingRevisions,
+	rebindStandingRevisions,
+	validateStandingRevisions
+} from './standing-archive.ts';
 import {
 	archiveBuild,
 	characterArtworkRefs,
@@ -279,15 +285,34 @@ function canonical(
 		restoredFrom: _restoredFrom,
 		dress: _dress,
 		origin: _origin,
+		standingRevisions,
 		...content
 	} = record;
 	for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete content[field];
-	const items = content.manifest.items.map(
-		({ frameEdits: _frameEdits, paletteRepairs: _paletteRepairs, ...item }) => item
-	);
+	const canonicalManifest = (manifest: StoredProject['manifest']) => ({
+		...manifest,
+		items: itemsWithValidMirrorOwnership(manifest).map(
+			({ frameEdits: _frameEdits, paletteRepairs: _paletteRepairs, ...item }) => item
+		)
+	});
+	const normalizedHeads = (
+		revisions: StoredProject['standingRevisions'],
+		rig: StoredProject['manifest']['rig']
+	) => {
+		if (revisions === undefined) return;
+		const heads = validateStandingRevisions(revisions, rig, record.id);
+		// The character's own ID changes on a fork. A stale binding remains distinct.
+		return heads ? { bound: rebindStandingRevisions(heads, '') } : { stale: revisions };
+	};
 	const normalized = {
 		...content,
-		manifest: { ...content.manifest, items },
+		manifest: canonicalManifest(content.manifest),
+		standingRevisions: normalizedHeads(standingRevisions, content.manifest.rig),
+		directionVersions: content.directionVersions?.map((version) => ({
+			...version,
+			manifest: canonicalManifest(version.manifest),
+			standingRevisions: normalizedHeads(version.standingRevisions, version.manifest.rig)
+		})),
 		itemVariations: backupLooks(record, jobs ?? new Map()).batches
 	};
 	if (normalized.itemVariations) {
@@ -500,6 +525,7 @@ export async function restoreCharacters(
 						do id = `rig-${crypto.randomUUID()}`;
 						while (records.has(id) || out.records.has(id));
 					const record = structuredClone(source.characters.get(from)!);
+					if (id !== from) rebindCharacterStandingRevisions(record, id);
 					retargetShopBatches(record, id);
 					const renamed = renamedCopies.get(from);
 					if (renamed) record.manifest.name = renamed.name;

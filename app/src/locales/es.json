@@ -842,7 +842,6 @@
 		"faceShortcut": "Mirar hacia {direction} ({shortcut})",
 		"directionUnavailable": "Esta animación no tiene vista {direction}",
 		"loading": "Cargando",
-		"showIdOnly": "Mostrar solo {id}",
 		"previewControls": "Controles de vista previa",
 		"titlePlayPauseSpace": "Reproducir / pausar (Espacio)",
 		"previousFrame": "Fotograma anterior",
@@ -1264,6 +1263,7 @@
 		"resetColors": "Restablecer colores",
 		"randomItem": "Objeto aleatorio de {name}",
 		"saveOutfit": "Guardar atuendo",
+		"frameEdit": "Edición de fotogramas",
 		"deleteOutfit": "Mover atuendo a la papelera",
 		"deleteDemoOutfit": "Eliminar atuendo",
 		"renameOutfit": "Cambiar nombre del atuendo",
@@ -1503,6 +1503,8 @@
 			"missingOtherMoves": "Faltan en los ajustes algunas animaciones de otro personaje.",
 			"missingNamedMoves": "Faltan en los ajustes algunas animaciones de {name}.",
 			"staleItem": "{item}: se omitió porque ya no coincide con el cuerpo.",
+			"pendingBodyFitting": "{item}: Se excluye de los archivos del juego hasta que se revise el ajuste al cuerpo editado.",
+			"fullEditableMove": "La copia editable de PixelDoll incluye el personaje completo y la revisión de ajuste. Los archivos del juego incluyen el movimiento seleccionado y sus movimientos de referencia necesarios.",
 			"unfittedItem": "{item}: se lleva tal como se dibujó para otro cuerpo, sin ajustarlo a este personaje.",
 			"noBodyFrames": "{move}: no hay fotogramas del cuerpo que reproducir.",
 			"emptyFrames": {
@@ -1612,10 +1614,12 @@
 			"semiAlpha": "Los bordes semitransparentes se convirtieron a transparencia de pixel art.",
 			"upscaledBase": "El arte de pie parece una ampliación de {scale}x. Se mantiene tal cual: los objetos hechos a partir de él usan más píxeles, mezclan tamaños de píxel y se recolorean con menos limpieza. Importa el arte original de 1x si lo tienes.",
 			"detailsDropped": "Algunos datos guardados del personaje estaban dañados y se omitieron. Vuelve a configurar su rig de pose si hace falta.",
+			"historyDropped": "No se pudo conservar parte del historial de edición. Esto puede limitar la restauración de los gráficos originales.",
 			"compressedBase": "El arte de pie parece comprimido o reescalado: muchos de sus colores aparecen una sola vez. Se mantiene tal cual: los objetos hechos a partir de él son más difíciles de recortar, recolorear y alinear. Importa el arte original si puedes.",
 			"stateMovesLeftOut": "Se omitieron las animaciones de «{state}»: ese estado usa otro tamaño de personaje u otra vista de cámara. Impórtalo como un personaje aparte.",
 			"paperDollPoses": "Solo se importó la pose base. Se omitieron las demás poses del muñeco recortable.",
 			"paperDollVariant": "Se omitió «{item}»: no tiene imágenes en esta exportación.",
+			"equipmentMismatch": "El equipo de PixelLab de este personaje muestra otro cuerpo, así que se omitieron sus objetos.",
 			"paperDollLayers": "Se omitieron algunos fotogramas de «{item}»: no encajan en los fotogramas del personaje.",
 			"tooManyMoves": "Solo se importaron las primeras {kept} animaciones; se omitieron {left} más. Un personaje admite hasta 99 animaciones además de la pose de pie.",
 			"obliqueView": "PixelLab dibujó este personaje en vista oblicua. Su imagen se conserva tal cual; los objetos y animaciones nuevos usan la cámara cenital alta, así que revisa cómo encajan.",
@@ -1672,7 +1676,7 @@
 			"cutPixels": "{path} perdería {cut} píxeles visibles en una celda de {frame} px. Importa un personaje más pequeño; el arte nunca se reescala.",
 			"emptyFrame": "{path} es un fotograma vacío.",
 			"nameLength": "Escribe un nombre de personaje de 1 a 60 caracteres.",
-			"paperDollShape": "Esta exportación de muñeco recortable tiene un paperdoll.json no válido. Descárgala de nuevo desde PixelLab.",
+			"paperDollShape": "Esta exportación de muñeco recortable tiene un {file} no válido. Descárgala de nuevo desde PixelLab.",
 			"paperDollFile": "A esta exportación de muñeco recortable le falta {path}. Descárgala de nuevo desde PixelLab.",
 			"pixelLabPending": "PixelLab todavía está generando este personaje. Vuelve a importarlo cuando termine.",
 			"pixelLabNotFound": "PixelLab no encontró este personaje.",
@@ -1680,35 +1684,17 @@
 			"pixelLabExport": "Falló la exportación de PixelLab ({status}). Inténtalo de nuevo más tarde.",
 			"pixelLabTooLarge": "Este ZIP de personaje supera el límite de importación de 64 MB.",
 			"pixelLabEmpty": "PixelLab devolvió una exportación vacía.",
-			"noEquipment": "Este ZIP no tiene objetos de PixelLab. En PixelLab, elige Export → Equipment spritesheets (ZIP)."
+			"equipmentPending": "PixelLab todavía está creando el equipo de este personaje. Vuelve a intentarlo cuando termine.",
+			"equipmentExport": "La descarga del equipo de PixelLab falló ({status}). Vuelve a intentarlo más tarde.",
+			"equipmentNotYours": "PixelLab solo comparte el equipo de un personaje con la cuenta que lo creó."
 		},
 		"titleFile": "Importar desde archivo",
 		"movesLeftOut": "Se omiten las animaciones y los estados sin imagen en estas direcciones: {moves}.",
 		"movesMismatch": "Estas animaciones usan otro tamaño de personaje u otra vista de cámara. Importa ese estado como un personaje aparte.",
 		"equipment": {
-			"title": "Objetos de equipo por separado (opcional)",
-			"hint": "Para un paper doll, exporta su ZIP de Equipment spritesheets desde PixelLab y suéltalo aquí para añadir su equipo como objetos separados.",
-			"instructions": "Instrucciones",
-			"steps": {
-				"open": "Selecciona {open} en PixelLab.",
-				"export": "En la página del personaje, selecciona {export} arriba y luego {equipment}.",
-				"drop": "Suelta el ZIP descargado en cualquier parte aquí o selecciona {drop}."
-			},
-			"example": "Ejemplo de PixelLab",
-			"menuImage": "Menú Export de PixelLab con Equipment spritesheets (ZIP) resaltado",
-			"open": "Abrir personaje en PixelLab",
-			"openName": "Abrir personaje",
-			"zip": "ZIP de equipo",
-			"drop": "Suelta aquí el ZIP o elige un archivo",
-			"release": "Suelta para añadir el equipo",
-			"added": {
-				"one": "Se añadió {count} objeto de equipo.",
-				"other": "Se añadieron {count} objetos de equipo."
-			},
-			"mismatch": {
-				"one": "Este ZIP muestra otro cuerpo. Comprueba que sea el mismo personaje. Se añadió {count} objeto de equipo.",
-				"other": "Este ZIP muestra otro cuerpo. Comprueba que sea el mismo personaje. Se añadieron {count} objetos de equipo."
-			}
+			"withoutItems": "Por ahora se importa sin sus objetos de equipo.",
+			"connect": "Conecta PixelLab para traer también los objetos de equipo de un muñeco recortable.",
+			"loading": "Obteniendo el equipo de PixelLab…"
 		}
 	},
 	"incompatible": {
@@ -2129,6 +2115,8 @@
 			"listCharactersNote": "Lectura autorizada por la cuenta; sin generaciones. Las miniaturas de vista previa también pueden descargarse desde las URL de arte devueltas, sin tu token.",
 			"downloadZip": "Descargar ZIP del personaje",
 			"downloadZipNote": "Requiere un UUID de personaje válido o un enlace del creador de PixelLab. Descarga pública sin token de la cuenta; sin generaciones. El ZIP se inspecciona y se guarda en local.",
+			"downloadEquipment": "Descargar ZIP de equipo",
+			"downloadEquipmentNote": "Lectura autorizada por la cuenta; sin generaciones. Añade los objetos de un muñeco recortable como capas separadas. PixelLab responde 404 cuando el personaje no tiene equipo.",
 			"createBase": "Crear personaje base",
 			"facingRotation": "Crear giro leve · {direction}",
 			"dressFrozen": {
@@ -3436,6 +3424,104 @@
 		"noArtworkResized": "No queda arte visible tras cambiar el tamaño. Elige otra imagen.",
 		"noArtwork": "Esta imagen no tiene arte visible. Elige otro archivo."
 	},
+	"frameEditor": {
+		"unified": {
+			"title": "Pixiful",
+			"enlarge": "Ampliar",
+			"edit": "Editar",
+			"openBody": "Editar fotogramas del cuerpo",
+			"openItem": "Editar fotogramas del objeto",
+			"alignItem": "Ajustar la alineación",
+			"editJoints": "Editar articulaciones",
+			"importAndEdit": "Importar y editar",
+			"saved": "Guardado en {name}.",
+			"standing": "Referencia de pose de pie",
+			"context": "Animación",
+			"direction": "Dirección",
+			"range": "Fotogramas de la animación",
+			"rangeStart": "Primer fotograma de reproducción",
+			"rangeEnd": "Último fotograma de reproducción",
+			"rangeSingle": "Fotograma actual",
+			"rangeSelected": "Intervalo seleccionado",
+			"rangeAll": "Todos los fotogramas de esta orientación",
+			"rangeOutside": "Selecciona un fotograma dentro del intervalo de la animación.",
+			"rangeCount": {
+				"one": "{n} fotograma de origen",
+				"other": "{n} fotogramas de origen"
+			},
+			"noJoints": "Este fotograma no tiene mediciones de articulaciones que se puedan editar.",
+			"jointTool": "Articulaciones",
+			"jointEdit": "Ajustar articulación",
+			"jointPosition": "X {x} · Y {y} px",
+			"jointHelp": "Corrige la posición medida de las articulaciones en este fotograma.",
+			"draftConflict": "El borrador guardado en el editor ha cambiado.",
+			"draftLimit": "Esta edición es demasiado grande para recuperarla automáticamente.",
+			"projectLimit": "Este personaje es demasiado grande para abrirlo en Pixiful.",
+			"unavailable": "Este dibujo no está disponible para editarlo.",
+			"loading": "Abriendo el dibujo del personaje…",
+			"recover": "Recuperar borrador de {when}",
+			"discardStale": "Descartar borrador desactualizado de {when}",
+			"discardDraft": "Descartar borrador del {when}",
+			"discardDraftBody": "Se eliminará el borrador seleccionado.",
+			"effect": "Los cambios en el cuerpo pueden ocultar el equipo hasta revisar el ajuste.",
+
+			"titleFor": "Pixiful · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "Parte trasera",
+			"frontPiece": "Parte delantera",
+			"palette": "Elige un color del dibujo seleccionado.",
+			"jointConflict": "Antes de guardar, deshaz el cambio en el dibujo o la corrección de la articulación del fotograma afectado."
+		},
+		"fitting": {
+			"pending": "Ajuste pendiente de revisión",
+			"review": "Revisar ajuste",
+			"detail": "Se oculta en los fotogramas cuyo ajuste está pendiente de revisión.",
+			"inspect": "Comprueba cómo encaja {name} en el cuerpo editado en el fotograma seleccionado.",
+			"pendingFrame": "Fotograma para revisar",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Ajuste confirmado",
+			"unavailable": "El dibujo original de este fotograma no está disponible para su revisión.",
+			"changed": "Este fotograma ha cambiado. Cierra y vuelve a abrir la revisión de ajuste.",
+			"saved": "Revisión de ajuste guardada."
+		},
+		"body": {
+			"empty": "Deja al menos un píxel visible del cuerpo."
+		},
+		"fittingChangeBlocked": "Este cambio invalidaría la revisión de ajuste guardada.",
+		"standing": {
+			"edit": "Editar articulaciones de pie",
+			"context": "Referencia de pie · {dir}",
+			"chooseJoint": "Elige una articulación",
+			"nose": "Nariz",
+			"neck": "Cuello",
+			"rightShoulder": "Hombro derecho",
+			"rightElbow": "Codo derecho",
+			"rightWrist": "Muñeca derecha",
+			"leftShoulder": "Hombro izquierdo",
+			"leftElbow": "Codo izquierdo",
+			"leftWrist": "Muñeca izquierda",
+			"rightHip": "Cadera derecha",
+			"rightKnee": "Rodilla derecha",
+			"rightAnkle": "Tobillo derecho",
+			"leftHip": "Cadera izquierda",
+			"leftKnee": "Rodilla izquierda",
+			"leftAnkle": "Tobillo izquierdo",
+			"rightEye": "Ojo derecho",
+			"leftEye": "Ojo izquierdo",
+			"rightEar": "Oreja derecha",
+			"leftEar": "Oreja izquierda"
+		},
+		"draftSaved": "Borrador guardado.",
+		"conflict": "Estos fotogramas cambiaron después de abrir el editor. Tu borrador sigue disponible.",
+		"open": "Editar fotograma {n} de {dir}",
+		"loading": "Abriendo fotograma…",
+		"unavailable": "No se puede editar este fotograma del equipo.",
+		"left": "Izquierda",
+		"right": "Derecha",
+		"up": "Arriba",
+		"down": "Abajo",
+		"saving": "Guardando…"
+	},
 	"fixFrames": {
 		"open": "Corregir fotogramas",
 		"title": "Corregir fotogramas",
@@ -3823,10 +3909,6 @@
 		"title": "Importar objetos",
 		"intro": "Un ZIP de PixelDoll, una copia de seguridad, un personaje compartido o el ZIP de Equipment spritesheets de un paper doll de PixelLab. Gratis si sus objetos encajan con este personaje.",
 		"drop": "Suelta un ZIP aquí",
-		"steps": {
-			"open": "Abre el personaje en PixelLab.",
-			"drop": "Suelta aquí el ZIP descargado o selecciona {choose}."
-		},
 		"empty": "Este ZIP no tiene objetos terminados.",
 		"skipped": {
 			"one": "No se pudo leer {count} objeto.",

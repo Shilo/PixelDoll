@@ -1,5 +1,4 @@
-import type { Manifest } from '../store/manifest.ts';
-import type { Item } from '../store/manifest.ts';
+import type { CellKey, Item, Manifest } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import { retainItemQa } from '../items/qa-summary.ts';
 import { baseHashOf, storedCellHashes } from './rig.ts';
@@ -9,9 +8,15 @@ import { assignNewClipExportId } from '../store/identity.ts';
 /** Drop every row of one item that belongs to a clip `ids` does not keep. A restored item uses this to meet the moves the
  *  character still has, instead of bringing back frames for moves deleted since. */
 export function retainItemMoves(item: Item, ids: ReadonlySet<string>): void {
-	for (const layer of item.layers)
+	for (const layer of item.layers) {
 		for (const key of ['cells', 'sheets', 'sourceSheets'] as const)
 			for (const id of Object.keys(layer[key] ?? {})) if (!ids.has(id)) delete layer[key]![id];
+		const marks = layer.independentMirrors;
+		if (!marks) continue;
+		for (const key of Object.keys(marks) as CellKey[])
+			if (!ids.has(key.split('/')[0])) delete marks[key];
+		if (!Object.keys(marks).length) delete layer.independentMirrors;
+	}
 	for (const id of Object.keys(item.baseCut ?? {})) if (!ids.has(id)) delete item.baseCut![id];
 	for (const key of ['coverage', 'pending'] as const)
 		if (item[key]) item[key] = item[key].filter((cell) => ids.has(cell.split('/')[0]));
@@ -105,6 +110,15 @@ export async function restoreMove(
 				if (saved === undefined || layer[key]?.[moveId] !== undefined) continue;
 				const target = (layer[key] ??= {}) as Record<string, unknown>;
 				target[moveId] = structuredClone(saved);
+				if (key !== 'cells' || !old.independentMirrors) continue;
+				for (const { id: facing, mirrorOf } of m.rig.directions) {
+					if (!mirrorOf) continue;
+					layer.cells?.[moveId]?.[facing]?.forEach((hash, index) => {
+						const cell: CellKey = `${moveId}/${facing}/${index}`;
+						if (index < clip.cells && hash !== undefined && old.independentMirrors?.[cell] === hash)
+							(layer.independentMirrors ??= {})[cell] = hash;
+					});
+				}
 			}
 		}
 		const cut = was.baseCut?.[moveId];

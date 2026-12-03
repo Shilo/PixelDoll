@@ -21,13 +21,14 @@
 	import { tick, untrack } from 'svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { buildExport } from '../lib/export/build.ts';
+	import { projectBodyFittingForExport } from '../lib/export/body-fitting.ts';
 	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
 	import { ROWS as RPG_ROWS, walkMoves } from '../lib/export/rpg-maker.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { coverageGaps, missingFrames, moveDirs } from '../lib/dress/dress.ts';
-	import { listProjects, type StoredProject } from '../lib/store/project.ts';
+	import { listProjects, readStoredImage, type StoredProject } from '../lib/store/project.ts';
 	import {
 		exportAnimationCatalog,
 		InvalidAnimationNames,
@@ -349,17 +350,26 @@
 				? t('export.outfits.saved')
 				: t('export.outfits.current')
 	);
+	const fittingWarnings = $derived(
+		result?.warnings.filter(
+			(warning) =>
+				result?.warningMessages?.get(warning)?.key === 'export.warnings.pendingBodyFitting'
+		) ?? []
+	);
+	const engineManifest = $derived(
+		m && projectBodyFittingForExport(m, store.exportRecord?.bodyFitting).manifest
+	);
 	const items = $derived(
-		m && exportView
+		engineManifest && exportView
 			? [
-					...m.items.filter((i) => i.slot !== 'body' && !outfitOnlyItem(i)),
-					...usedOutfitItems(m, exportView.look)
+					...engineManifest.items.filter((i) => i.slot !== 'body' && !outfitOnlyItem(i)),
+					...usedOutfitItems(engineManifest, exportView.look)
 				]
 			: []
 	);
 	// Studio also flags saved reviews whose findings cannot be attributed to exact artwork in this package.
 	const reviewItems = $derived(
-		(m?.items ?? [])
+		(engineManifest?.items ?? [])
 			.filter((item) => item.designWarnings?.length || (item.qa && item.qa.status !== 'pass'))
 			.map((item) => item.name)
 	);
@@ -557,6 +567,7 @@
 	// The layered export supplies its own coverage notes. RPG Maker needs the Studio estimate for the selected
 	// standing and walking views, since it bakes only parts of those clips.
 	const gaps = $derived.by(() => {
+		const m = engineManifest;
 		if (!m || !rpg) return [];
 		const out: Message[] = [],
 			walk = rpgWalk;
@@ -645,7 +656,8 @@
 					directionStrips: exportPreferences?.directionStrips,
 					look,
 					settings: exportPreferences!,
-					projectData: editable ? editableData(rec) : undefined,
+					projectData: editableData(rec),
+					readFrameArtwork: rec && readStoredImage,
 					rpgWalk: w,
 					actionLayering
 				})),
@@ -1127,6 +1139,12 @@
 						</p>
 					{/if}
 					{#if m && result?.kind === 'requested'}
+						{#if fittingWarnings.length}
+							<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+								<TriangleAlert size={14} aria-hidden="true" />
+								<span>{fittingWarnings.map(displayWarning).join(' ')}</span>
+							</p>
+						{/if}
 						{#if sharedNames.length}<p class="bu-notice" data-size="compact" data-tone="info">
 								{t('export.includesShared', { names: formatList(sharedNames) })}
 							</p>{/if}

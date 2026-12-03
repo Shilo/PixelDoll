@@ -39,6 +39,7 @@
 	} from './replaceMove.ts';
 	import { formDrafts } from './formDrafts.ts';
 	import {
+		activeStoredProject,
 		doc,
 		generationPurchase,
 		moveReviewBlocked,
@@ -48,13 +49,15 @@
 		refreshMoveReviews,
 		saveReviewedMove,
 		store,
+		toast,
 		ui,
 		withKey
 	} from './state.svelte.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
-	import { displayNestedMessage } from '../lib/i18n.ts';
+	import { displayNestedMessage, errorMessage } from '../lib/i18n.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
+	import { loadProject } from '../lib/store/project.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import type { ImageReference } from '../lib/image/reference.ts';
 	import type { DirectionName, ItemDrawing } from '../lib/rig/rig.ts';
@@ -66,6 +69,7 @@
 	);
 	const project = $derived(doc.id === projectId ? store.project : null);
 	const manifest = $derived(project?.manifest);
+	const record = $derived(activeStoredProject(projectId));
 	const name = $derived(displayMove(id, [...(manifest?.rig.animations ?? []), id]));
 	const directions = $derived.by(() => {
 		if (!manifest || !candidate) return [];
@@ -136,7 +140,8 @@
 					seed: candidate.spec.seed,
 					dirs: candidate.dirs,
 					reviewedMoveItems: true,
-					redo: setupRedoMoves(store.exportRecord),
+					redo: setupRedoMoves(record),
+					record,
 					images: project.images
 				});
 				return { item, fits, offer: fits[overrides[item.id] ?? choice] };
@@ -156,7 +161,7 @@
 		return entry ? [entry.note] : [];
 	});
 	const { chosen, gens: total, specs, reviewsInTurn } = $derived(pickedOffers(equipment, selected));
-	const access = $derived(itemOfferAccess(manifest, specs));
+	const access = $derived(itemOfferAccess(manifest, specs, record));
 
 	onMount(() => {
 		if (!candidate) return;
@@ -250,7 +255,8 @@
 			if (
 				changed ||
 				equipment.some(
-					({ fits }) => fits && Object.values(fits).some((offer) => offer?.specs.length)
+					({ fits }) =>
+						fits && Object.values(fits).some((offer) => offer?.specs.length || offer?.error)
 				) ||
 				unposedNotes.length
 			)
@@ -267,35 +273,58 @@
 		}
 	}
 	function animate() {
-		if (busy || ui.waitingForTab || !specs.length || access.error) return;
+		if (!candidate || busy || ui.waitingForTab || !specs.length || access.error) return;
 		const approved = $state.snapshot(specs);
 		const items = chosen.map(({ item }) => item.id);
 		const approvedChoice = choice;
 		const approvedOverrides = $state.snapshot(overrides);
 		const tier = access.minimumTier;
-		withKey(
-			() => {
+		const proceed = async () => {
+			if (doc.id !== projectId || busy) return;
+			const { rec, project } = await loadProject(projectId);
+			if (doc.id !== projectId || busy) return;
+			const pending = pendingClipItems(projectId, id);
+			const options = {
+				seed: candidate.spec.seed,
+				dirs: candidate.dirs,
+				reviewedMoveItems: true,
+				redo: setupRedoMoves(rec),
+				record: rec,
+				images: project.images
+			};
+			const rows = project.manifest.items
+				.filter((item) => items.includes(item.id) && !pending.has(item.id))
+				.map((item) => {
+					const fits = clipFitOffers(project.manifest, item.id, id, options);
+					return { item, offer: fits[approvedOverrides[item.id] ?? approvedChoice] };
+				});
+			const fresh = pickedOffers(rows, items);
+			const freshAccess = itemOfferAccess(project.manifest, fresh.specs, rec);
+			if (
+				moveCandidateInput(rec, id) !== acceptedInput ||
+				stableStringify(fresh.specs) !== stableStringify(approved) ||
+				freshAccess.minimumTier !== tier ||
+				freshAccess.error
+			) {
+				await openProject(projectId, { quiet: true });
 				if (doc.id !== projectId || busy) return;
-				if (
-					stableStringify(specs) !== stableStringify(approved) ||
-					access.minimumTier !== tier ||
-					access.error
-				) {
-					formDrafts.itemGeneration = {
-						projectId,
-						clipId: id,
-						selected: items,
-						choice: approvedChoice,
-						overrides: approvedOverrides
-					};
-					ui.returnTo = null;
-					openItemGeneration(id, items);
-					return;
-				}
-				busy = true;
-				void queueMoves(projectId, approved);
-				ui.sheet = 'move';
-			},
+				formDrafts.itemGeneration = {
+					projectId,
+					clipId: id,
+					selected: items,
+					choice: approvedChoice,
+					overrides: approvedOverrides
+				};
+				ui.returnTo = null;
+				openItemGeneration(id, items);
+				return;
+			}
+			busy = true;
+			ui.sheet = 'move';
+			await queueMoves(projectId, approved);
+		};
+		withKey(
+			() => void proceed().catch((error) => toast(errorMessage(error), { tone: 'warning', error })),
 			tier,
 			generationPurchase(`${formatList(chosen.map(({ item }) => item.name))} · ${name}`, total)
 		);

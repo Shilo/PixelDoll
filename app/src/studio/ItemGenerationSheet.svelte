@@ -16,17 +16,20 @@
 	import { savedClipItemGeneration } from './savedClipItemGeneration.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import {
+		activeStoredProject,
 		doc,
 		generationPurchase,
 		openItemGeneration,
+		openProject,
 		queueMoves,
 		store,
 		toast,
 		ui,
 		withKey
 	} from './state.svelte.ts';
-	import { displayNestedMessage } from '../lib/i18n.ts';
+	import { displayNestedMessage, errorMessage } from '../lib/i18n.ts';
 	import type { ItemDrawing } from '../lib/rig/rig.ts';
+	import { loadProject } from '../lib/store/project.ts';
 	import { message } from '../lib/message.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 
@@ -64,7 +67,7 @@
 	);
 	const { available, unposedNote, unavailableReason } = $derived(generation);
 	const { chosen, gens: total, specs, reviewsInTurn } = $derived(pickedOffers(rows, selected));
-	const access = $derived(itemOfferAccess(manifest, specs));
+	const access = $derived(itemOfferAccess(manifest, specs, activeStoredProject(projectId)));
 
 	function generate() {
 		if (ui.waitingForTab || !specs.length || access.error) return;
@@ -73,34 +76,39 @@
 		const options = { choice, overrides: $state.snapshot(overrides), refitItems };
 		const minimumTier = access.minimumTier;
 		const back = ui.returnTo;
-		withKey(
-			() => {
+		const proceed = async () => {
+			if (doc.id !== projectId) return;
+			const { rec, project } = await loadProject(projectId);
+			if (doc.id !== projectId) return;
+			const fresh = pickedOffers(
+				savedClipItemGeneration(project, projectId, clipId, options, rec).rows,
+				ids
+			);
+			const freshAccess = itemOfferAccess(project.manifest, fresh.specs, rec);
+			if (
+				stableStringify(fresh.specs) !== approved ||
+				freshAccess.minimumTier !== minimumTier ||
+				freshAccess.error
+			) {
+				await openProject(projectId, { quiet: true });
 				if (doc.id !== projectId) return;
-				const fresh = pickedOffers(
-					savedClipItemGeneration(store.project, projectId, clipId, options).rows,
-					ids
-				);
-				const freshAccess = itemOfferAccess(store.project?.manifest, fresh.specs);
-				if (
-					stableStringify(fresh.specs) !== approved ||
-					freshAccess.minimumTier !== minimumTier ||
-					freshAccess.error
-				) {
-					formDrafts.itemGeneration = {
-						projectId,
-						clipId,
-						selected: ids,
-						choice: options.choice,
-						overrides: options.overrides
-					};
-					ui.returnTo = back;
-					openItemGeneration(clipId, refitItems ?? ids, refit);
-					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
-					return;
-				}
-				void queueMoves(projectId, seeded(fresh.specs));
-				ui.sheet = 'move';
-			},
+				formDrafts.itemGeneration = {
+					projectId,
+					clipId,
+					selected: ids,
+					choice: options.choice,
+					overrides: options.overrides
+				};
+				ui.returnTo = back;
+				openItemGeneration(clipId, refitItems ?? ids, refit);
+				toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+				return;
+			}
+			ui.sheet = 'move';
+			await queueMoves(projectId, seeded(fresh.specs));
+		};
+		withKey(
+			() => void proceed().catch((error) => toast(errorMessage(error), { tone: 'warning', error })),
 			minimumTier,
 			generationPurchase(`${formatList(chosen.map(({ item }) => item.name))} · ${name}`, total)
 		);

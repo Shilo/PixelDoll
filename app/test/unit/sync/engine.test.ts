@@ -105,6 +105,28 @@ describe('sync engine', () => {
 		}
 	});
 
+	it('keeps both complete versions when their synthesized artwork bindings fail validation', async () => {
+		const { desktop, phone } = await pair();
+		edit(desktop, (c) => (c.manifest.name = 'Edited on desktop'));
+		edit(phone, (c) => (item(c, 'boots').color = 'red'));
+		const desktopBody = desktop.library.get(C);
+		const phoneBody = phone.library.get(C);
+		const checkMergeArtwork = vi.fn(
+			async (body: Character, load: () => Promise<Map<string, Uint8Array>>) => {
+				const artwork = await load();
+				expect([...artwork.keys()]).toEqual([...new Set(phone.library.refs(body))]);
+				return false;
+			}
+		);
+		Object.assign(phone.library, { checkMergeArtwork });
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('conflict');
+		expect(checkMergeArtwork).toHaveBeenCalledTimes(1);
+		const [note] = (await phone.engine.conflicts()).get(C)!;
+		expect(note.path).toEqual([]);
+		expect([note.a, note.b]).toEqual(expect.arrayContaining([desktopBody, phoneBody]));
+	});
+
 	it('T4 keeps both versions of one item, converges, and syncs the resolution', async () => {
 		const { desktop, phone } = await pair();
 		const gold = await desktop.library.art('gold helmet');

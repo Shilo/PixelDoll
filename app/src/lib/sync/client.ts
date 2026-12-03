@@ -22,6 +22,7 @@ import { readDownloadedFolder } from './downloaded-folder.ts';
 import { LocalizedError } from '../message.ts';
 import { projectWrites } from '../store/db.ts';
 import type { StoredProject } from '../store/project.ts';
+import { rebindCharacterStandingRevisions } from '../store/standing-archive.ts';
 import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks } from './connection.ts';
 
 export interface CloudState {
@@ -578,7 +579,9 @@ export const resolve = (
 export const keepBothCharacters = (record: string, note: ConflictNote) =>
 	resolve(record, note, {
 		copy(body, id): StoredProject {
-			return { ...(body as StoredProject), id };
+			const copy = { ...(body as StoredProject), id };
+			rebindCharacterStandingRevisions(copy, id);
+			return copy;
 		}
 	});
 

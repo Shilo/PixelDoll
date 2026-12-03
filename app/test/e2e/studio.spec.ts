@@ -92,7 +92,7 @@ test.describe("What's new", () => {
 			if (path === 'banner.png')
 				return route.fulfill({ body: Buffer.from(banner), contentType: 'image/png' });
 			const [version, file] = path.split('/');
-			const entry = [latest, previous].find((release) => release.version === version);
+			const entry = [...entries(), latest, previous].find((release) => release.version === version);
 			if (!entry) return route.fulfill({ status: 404 });
 			if (file === 'banner.png' && entry.banner)
 				return route.fulfill({ body: Buffer.from(banner), contentType: 'image/png' });
@@ -131,6 +131,9 @@ test.describe("What's new", () => {
 		page
 	}) => {
 		let releases = [previous];
+		const deployed = await page.request.get('/release.json');
+		expect(deployed.ok()).toBe(true);
+		const next = { ...latest, version: (await deployed.json()).version as string };
 		const requests = await routeReleases(page, () => releases);
 		await page.addInitScript(() => {
 			localStorage.setItem('pixeldoll.tips', '["customize","new-character"]');
@@ -142,14 +145,14 @@ test.describe("What's new", () => {
 		// Startup reads only the tiny latest.json: no release text or images until the window opens.
 		expect(requests).toEqual(['latest.json']);
 
-		releases = [latest, previous];
+		releases = [next, previous];
 		await page.reload();
 		await closePreview(page);
 		await expect(sheet.getByRole('heading', { name: 'A fresh look' })).toBeVisible();
-		await expect.poll(() => seen(page)).toBe(latest.version);
+		await expect.poll(() => seen(page)).toBe(next.version);
 		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
 
-		const notes = `${latest.version}/notes.en.json`;
+		const notes = `${next.version}/notes.en.json`;
 		await page.reload();
 		await closePreview(page);
 		await expect.poll(() => requests.filter((path) => path === 'latest.json').length).toBe(3);
@@ -2158,7 +2161,9 @@ async function expectDirectionGrid(page: Page, directions: (string | null)[], co
 		await cell.scrollIntoViewIfNeeded();
 		if (direction) {
 			await expect(
-				cell.getByRole('button', { name: `Show ${direction} only`, exact: true })
+				cell.getByRole('button', {
+					name: new RegExp(`^(Enlarge|More options for) .+ facing ${direction}$`, 'i')
+				})
 			).toBeVisible();
 			await expect(cell.locator('canvas')).toHaveCount(1);
 		} else {
@@ -4262,7 +4267,12 @@ test('studio demo: move views offer only their directions, call out items withou
 	);
 	await page.getByRole('button', { name: 'All directions', exact: true }).click();
 	await expectDirectionGrid(page, ['south'], 1);
-	await page.getByRole('button', { name: 'Show south only', exact: true }).click();
+	await page.getByRole('button', { name: 'Enlarge Cross punch facing South', exact: true }).click();
+	const enlargedPunch = page.locator('dialog.image-viewer[open]');
+	await expect(enlargedPunch.locator('.viewer-canvas')).toBeVisible();
+	await expect(enlargedPunch.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+	await enlargedPunch.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'All directions', exact: true }).click();
 	await page.locator('.canvas-bar select').selectOption('walk');
 	await page.locator('.canvas-bar').getByRole('button', { name: 'Face north' }).click();
 	await page.locator('.stage-note', { hasText: 'Wizard hat' }).waitFor();
@@ -4609,11 +4619,17 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 		expect(new Set(pixels).size).toBeGreaterThan(1);
 	}
 	await checkFrames();
-	const southView = inspector.getByRole('button', { name: 'Enlarge Red cape facing South' });
+	const southView = inspector.getByRole('button', {
+		name: 'More options for Red cape facing South'
+	});
 	await southView.focus();
 	await page.keyboard.press('Enter');
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).press('Enter');
 	const spritePreview = page.locator('dialog.image-viewer');
 	await expect(spritePreview.locator('canvas')).toBeVisible();
+	const itemPlayback = () =>
+		southView.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+	const invokingFrame = await itemPlayback();
 	// The move and the direction are pickers in the header; its moves menu opens over the viewer.
 	const movePicker = spritePreview.getByRole('button', { name: /^Move: Walk/ });
 	await movePicker.click();
@@ -4647,15 +4663,20 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	const previewBox = (await spritePreview.boundingBox())!;
 	expect(Math.round(previewBox.width)).toBe(viewport.width);
 	expect(Math.round(previewBox.height)).toBe(viewport.height);
+	expect(await itemPlayback()).toEqual(invokingFrame);
 	await page.keyboard.press('Escape');
 	await expect(spritePreview).toHaveCount(0);
 	await expect(southView).toBeFocused();
+	await expect.poll(itemPlayback).not.toBe(invokingFrame);
 	await southView.click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	await expect(spritePreview).toBeVisible();
 	await spritePreview.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(spritePreview).toHaveCount(0);
 	await expect(southView).toBeFocused();
 	await southView.click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	await expect(spritePreview).toBeVisible();
 	await page.goBack();
 	await expect(spritePreview).toHaveCount(0);
 	await expect(southView).toBeFocused();
@@ -4753,12 +4774,17 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 			3
 		);
 	}
-	await page.getByRole('button', { name: 'Show east only', exact: true }).click();
-	await expect(page.locator('.all-dirs')).toHaveCount(0);
-	await expect(page.locator('.stage-art [role="img"]')).toHaveAttribute(
-		'aria-label',
-		/facing east/
-	);
+	const east = page.getByRole('button', { name: 'More options for Walk facing East', exact: true });
+	await east.click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	const enlargedEast = page.locator('dialog.image-viewer[open]');
+	await expect(enlargedEast.getByRole('application')).toHaveAccessibleName(/East/);
+	await enlargedEast.locator('.sheet-title').press('Control+Alt+i');
+	await expect(enlargedEast).toBeVisible();
+	await enlargedEast.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(east).toBeFocused();
+	await expect(page.locator('.all-dirs')).toBeVisible();
+	await page.getByRole('button', { name: 'All directions', exact: true }).click();
 	// At the smallest desktop breakpoint both sidebars leave only 476px for the stage.
 	// The toolbar itself fitted before this fix, but its Move label collapsed and overlapped the directions.
 	await page.setViewportSize({ width: 900, height: 768 });
@@ -4790,7 +4816,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	await expect(warning).toBeVisible();
 	const warningBox = (await warning.boundingBox())!;
 	const firstView = (await page
-		.getByRole('button', { name: 'Show north-west only', exact: true })
+		.getByRole('button', { name: 'More options for Walk facing North-west', exact: true })
 		.boundingBox())!;
 	expect(firstView.y).toBeGreaterThanOrEqual(warningBox.y + warningBox.height);
 	const art = page.locator('.stage-art');
@@ -4800,7 +4826,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	await expect
 		.poll(async () => {
 			const lastView = (await page
-				.getByRole('button', { name: 'Show south-east only', exact: true })
+				.getByRole('button', { name: 'More options for Walk facing South-east', exact: true })
 				.boundingBox())!;
 			return lastView.y + lastView.height;
 		})
@@ -9880,7 +9906,7 @@ async function oversizedItemFixture(page: Page, itemId: string) {
 				for (const [dir, cells] of Object.entries(dirs) as [string, (string | null)[]][])
 					dirs[dir] = await Promise.all(cells.map((hash) => (hash ? pad(hash) : null)));
 		}
-		for (const [dir, hash] of Object.entries(item.dressed) as [string, string][])
+		for (const [dir, hash] of Object.entries(item.dressed ?? {}) as [string, string][])
 			item.dressed[dir] = await pad(hash);
 		await db.put('projects', s.doc.id, ctx.rec);
 		await s.openProject(s.doc.id);
@@ -15438,6 +15464,23 @@ test('item details names what hides an item and shows it again', async ({ page }
 	await hideHairWithHelmet(page);
 	await pickItem(page, 'Red cape');
 	const cape = await selectedItemDetails(page);
+	await cape
+		.getByRole('button', { name: 'More options for Red cape facing South', exact: true })
+		.click();
+	await cape.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	await expect
+		.poll(() =>
+			editor.evaluate(async (node) => {
+				const { layers } = (
+					await (node as import('pixiful').PixelEditorElement).getController()
+				).getState();
+				const hair = layers.filter(({ name }) => name.startsWith('Messy brown hair'));
+				return [hair.length > 0, hair.some(({ visible }) => visible)];
+			})
+		)
+		.toEqual([true, false]);
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
 	await openItemSection(cape, 'Outfit');
 	await cape.getByRole('switch', { name: 'Hair', exact: true }).check();
 	await cape.getByRole('button', { name: 'Close', exact: true }).click();
@@ -15463,6 +15506,45 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	await editableCopy(page, devBaseURL(info));
 	const details = await openItemDetails(page, 'Wizard hat');
 	const layerSection = await openItemSection(details, 'Outfit');
+	const outfitButton = details.locator('[data-trail="itemPane.openOutfit"]');
+	await outfitButton.click();
+	const outfitMenu = details.getByRole('menu', { name: /^Open .+ in the outfit full size$/ });
+	await expect(outfitMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
+	await outfitMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	const expectHatAndOutfit = () =>
+		expect
+			.poll(() =>
+				editor.evaluate(async (node) => {
+					const { layers, target } = (
+						await (node as import('pixiful').PixelEditorElement).getController()
+					).getState();
+					return {
+						selected: layers.find(({ id }) => id === target.layerId)?.name,
+						hatVisible: layers.some(({ name, visible }) => name === 'Wizard hat' && visible),
+						vestVisible: layers.some(({ name, visible }) => name === 'Leather vest' && visible),
+						helmetVisible: layers.some(({ name, visible }) => name === 'Steel helmet' && visible)
+					};
+				})
+			)
+			.toEqual({
+				selected: 'Wizard hat',
+				hatVisible: true,
+				vestVisible: true,
+				helmetVisible: false
+			});
+	await expectHatAndOutfit();
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(outfitButton).toBeFocused();
+	const hat = details.getByRole('button', {
+		name: 'More options for Wizard hat facing South',
+		exact: true
+	});
+	await hat.click();
+	await details.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await expectHatAndOutfit();
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(hat).toBeFocused();
 	const forward = details.getByRole('button', { name: 'Bring forward', exact: true });
 	const backward = details.getByRole('button', { name: 'Send backward', exact: true });
 	// The hat is not worn; it is placed as if worn, so Backward works among the worn layers.
@@ -15489,7 +15571,9 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	// Framed once for every facing, the outfit preview keeps its size as it turns, and opens full size in the viewer.
 	const eastBox = (await outfitArt.boundingBox())!;
 	expect([eastBox.width, eastBox.height]).toEqual([southBox.width, southBox.height]);
-	await details.getByRole('button', { name: /^Open .+ in the outfit full size$/ }).click();
+	await outfitButton.click();
+	await expect(outfitMenu.getByRole('menuitem', { name: 'Enlarge', exact: true })).toBeVisible();
+	await outfitMenu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	const outfitViewer = page.locator('dialog.image-viewer');
 	await expect(outfitViewer.getByRole('combobox', { name: 'Direction', exact: true })).toHaveValue(
 		'east'
@@ -16214,6 +16298,20 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 	await expect(page.locator('.header-redo')).toHaveAccessibleName('Redo Fix frames');
 	await page.locator('.header-redo').click();
 	await expect.poll(() => pixels('walk', 'helmet_steel')).not.toEqual(original);
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const exportSheet = page.getByRole('dialog', { name: 'Export', exact: true });
+	await exportSheet.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+	await exportSheet.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
+	const [editedZip] = await Promise.all([
+		page.waitForEvent('download'),
+		exportSheet.getByRole('button', { name: /^Download ZIP/ }).click()
+	]);
+	const { readCharacterZip } = await import('../../src/lib/store/import.ts');
+	const editable = await readCharacterZip(new Uint8Array(readFileSync((await editedZip.path())!)));
+	expect(
+		editable.project.manifest.items.find(({ id }) => id === 'helmet_steel')?.frameEdits
+	).toHaveLength(1);
+	await expect(exportSheet).toHaveCount(0);
 	await page.locator('.header-undo').click();
 	await expect.poll(() => pixels('walk', 'helmet_steel')).toEqual(original);
 	await openItemFixFrames();
@@ -16414,6 +16512,940 @@ test('studio demo: Not shown keeps its header steady while toggling', async ({
 		steady(collapsed, await measure());
 	}
 	finish();
+});
+
+test('enlarged previews keep padded artwork and can edit an accepted empty item cel', async ({
+	page
+}, info) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await editableCopy(page, devBaseURL(info));
+	const vest = await page.evaluate(async () => {
+		const { store } = await import('/src/studio/state.svelte.ts' as string);
+		return store.project.manifest.items.find(
+			({ name }: { name: string }) => name === 'Leather vest'
+		).id as string;
+	});
+	await oversizedItemFixture(page, vest);
+	await page.evaluate(async (id) => {
+		const s = await import('/src/studio/state.svelte.ts' as string);
+		const db = await import('/src/lib/store/db.ts' as string);
+		const { loadProject } = await import('/src/lib/store/project.ts' as string);
+		const { cellHash } = await import('/src/lib/rig/rig.ts' as string);
+		const { encodePngBytes } = await import('/src/lib/image/pngraw.ts' as string);
+		const { rec, project } = await loadProject(s.doc.id);
+		const item = rec.manifest.items.find((entry: { id: string }) => entry.id === id);
+		const [layer] = item.layers;
+		const src = project.images.get(layer.cells.walk.south[0]);
+		const image = { ...src, data: src.data.slice() };
+		image.data.set([1, 254, 3, 255], (48 * image.w + 3) * 4);
+		const hash = await cellHash(image);
+		await db.put('blobs', hash.slice(7), new Blob([await encodePngBytes(image)]));
+		layer.cells.walk.south[0] = hash;
+		for (const part of item.layers) part.cells.walk.south[1] = null;
+		item.coverage = undefined;
+		const walk = rec.manifest.rig.animations.find(({ id }: { id: string }) => id === 'walk');
+		walk.frames.splice(2, 0, { ...walk.frames[1], ms: 179 });
+		for (const part of item.layers) {
+			(part.cells.walk.west ??= Array(walk.cells).fill(null))[1] = null;
+			(part.independentMirrors ??= {})['walk/west/1'] = null;
+		}
+		await db.put('projects', s.doc.id, rec);
+		await s.openProject(s.doc.id);
+		Object.assign(s.ui, { anim: 'walk', dir: 'south', frame: 0, playing: false });
+		const helmet = rec.manifest.items.find(({ name }: { name: string }) => name === 'Steel helmet');
+		s.doc.items[helmet.slot] = helmet.id;
+		s.doc.drafts[helmet.slot] = 'pending-head';
+	}, vest);
+
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const clip = page
+		.locator('dialog[open]')
+		.filter({ has: page.getByRole('heading', { name: 'Walk', exact: true }) });
+	await clip
+		.getByRole('button', { name: 'More options for Walk facing South', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	const viewer = page.locator('dialog.image-viewer[open]');
+	const hasPaddedPixel = () =>
+		viewer.locator('.viewer-canvas').evaluate((canvas: HTMLCanvasElement) => {
+			const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+			for (let i = 0; i < pixels.length; i += 4)
+				if (
+					pixels[i] === 1 &&
+					pixels[i + 1] === 254 &&
+					pixels[i + 2] === 3 &&
+					pixels[i + 3] === 255
+				)
+					return true;
+			return false;
+		});
+	await expect.poll(hasPaddedPixel).toBe(true);
+	const host = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await expect(host.getByRole('combobox', { name: 'Facing' })).toBeVisible();
+	expect(
+		await host.evaluate(async (node) => {
+			const { layers } = (
+				await (node as import('pixiful').PixelEditorElement).getController()
+			).getState();
+			return layers.find(({ name }) => name === 'Steel helmet')?.visible;
+		})
+	).toBe(true);
+	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await viewer.getByRole('button', { name: 'Close', exact: true }).click();
+	await clip.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.evaluate(async () => {
+		const { doc } = await import('/src/studio/state.svelte.ts' as string);
+		for (const [slot, id] of Object.entries(doc.drafts))
+			if (id === 'pending-head') delete doc.drafts[slot];
+	});
+
+	const details = await openItemDetails(page, 'Leather vest');
+	await openItemSection(details, 'Outfit');
+	await details.locator('[data-trail="itemPane.openOutfit"]').click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	await expect.poll(hasPaddedPixel).toBe(true);
+	await viewer.getByRole('button', { name: 'Close', exact: true }).click();
+
+	await details
+		.getByRole('button', { name: 'More options for Leather vest facing South', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	await viewer.locator('.sheet-title').press('.');
+	await viewer.locator('.sheet-title').press('.');
+	await expect(viewer.locator('.viewer-missing')).toBeVisible();
+	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	const readTarget = () =>
+		host.evaluate(async (node) => {
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
+			const { activeOccurrence, layers, target } = controller.getState();
+			const cel = controller.readCel(target);
+			return {
+				occurrence: activeOccurrence,
+				layer: layers.find(({ id }) => id === target.layerId)?.name,
+				writable: cel?.writable,
+				data: cel?.data.toString(),
+				empty: !cel?.data.some((value, i) => i % 4 === 3 && value > 0)
+			};
+		});
+	await expect
+		.poll(readTarget)
+		.toMatchObject({ occurrence: 2, layer: 'Leather vest', writable: true, empty: true });
+	const canvas = host.getByRole('application');
+	await canvas.press('Enter');
+	await canvas.press('Enter');
+	await expect.poll(async () => (await readTarget()).empty).toBe(false);
+	const painted = await readTarget();
+	const save = host.getByRole('button', { name: 'Save', exact: true });
+	await save.click();
+	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
+	const close = host.getByRole('button', { name: 'Close', exact: true });
+	await close.click();
+	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await expect.poll(readTarget).toEqual(painted);
+
+	const facing = host.getByRole('combobox', { name: 'Facing' });
+	await facing.selectOption({ label: 'East' });
+	const east = await readTarget();
+	await facing.selectOption({ label: 'West' });
+	const frames = host.getByRole('listbox', { name: /frames$/i });
+	if (!(await frames.isVisible())) await host.getByRole('button', { name: 'Animate' }).click();
+	await frames.getByRole('option').nth(2).click();
+	await expect
+		.poll(readTarget)
+		.toMatchObject({ occurrence: 2, layer: 'Leather vest', writable: true, empty: true });
+	await canvas.press('Enter');
+	await canvas.press('Enter');
+	await expect.poll(async () => (await readTarget()).empty).toBe(false);
+	const west = await readTarget();
+	await facing.selectOption({ label: 'East' });
+	await expect.poll(readTarget).toEqual(east);
+	await save.click();
+	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
+	await close.click();
+	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await facing.selectOption({ label: 'West' });
+	if (!(await frames.isVisible())) await host.getByRole('button', { name: 'Animate' }).click();
+	await frames.getByRole('option').nth(2).click();
+	await expect.poll(readTarget).toEqual(west);
+});
+
+test('a saved character opens Pixiful on mobile without Developer mode', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await editableCopy(page);
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const details = page.locator('dialog[open]').filter({
+		has: page.getByRole('heading', { name: 'Walk', exact: true })
+	});
+	await details.getByRole('heading', { name: 'Frames & quality', exact: true }).click();
+	const editBody = details.getByRole('button', { name: 'Edit body frames', exact: true });
+	await expect(editBody).toHaveText('Edit body frames');
+	await editBody.click();
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	await expect(
+		editor.locator('pixiful-editor').getByRole('combobox', { name: 'Facing' })
+	).toBeVisible();
+	await editor
+		.locator('pixiful-editor')
+		.getByRole('button', { name: 'Close', exact: true })
+		.click();
+
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	const south = details.getByRole('button', {
+		name: 'More options for Walk facing South',
+		exact: true
+	});
+	await south.click();
+	const menu = page.getByRole('menu', { name: 'More options for Walk facing South', exact: true });
+	await expect(menu.getByRole('menuitem', { name: 'Enlarge', exact: true })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(south).toBeFocused();
+	await south.click();
+	await expect(menu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
+	await menu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await expect(
+		editor
+			.locator('pixiful-editor')
+			.getByRole('combobox', { name: 'Facing' })
+			.locator('option:checked')
+	).toHaveText('South');
+	await editor
+		.locator('pixiful-editor')
+		.getByRole('button', { name: 'Close', exact: true })
+		.click();
+	await expect(south).toBeFocused();
+	await south.click();
+	await menu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	const preview = page.locator('dialog.image-viewer[open]');
+	await preview.locator('.sheet-title').press('.');
+	const target = preview.getByRole('button', { name: 'Edit', exact: true });
+	await target.click();
+	const host = editor.locator('pixiful-editor');
+	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
+		'South'
+	);
+	const editTarget = await host.evaluate(async (node) => {
+		const editor = node as import('pixiful').PixelEditorElement;
+		const { activeOccurrence, layers, target } = (await editor.getController()).getState();
+		return {
+			occurrence: activeOccurrence,
+			layer: layers.find(({ id }) => id === target.layerId)?.name,
+			gearVisible: layers.some(({ name, visible }) => name.startsWith('Steel longsword') && visible)
+		};
+	});
+	expect(editTarget).toEqual({ occurrence: 1, layer: 'Body', gearVisible: true });
+	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(target).toBeFocused();
+	await preview.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(south).toBeFocused();
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+
+	await inspectStage(page);
+	const inspection = page.locator('dialog.inspection-sheet');
+	const bar = inspection.getByRole('toolbar', { name: 'Preview controls' });
+	await bar.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
+	await bar.getByRole('button', { name: 'Next frame', exact: true }).click();
+	await bar.getByRole('button', { name: 'All directions', exact: true }).click();
+	const west = inspection.getByRole('button', {
+		name: 'More options for Walk facing West',
+		exact: true
+	});
+	await west.click();
+	const westMenu = inspection.getByRole('menu', {
+		name: 'More options for Walk facing West',
+		exact: true
+	});
+	await expect(westMenu.getByRole('menuitem', { name: 'Enlarge', exact: true })).toBeFocused();
+	await page.keyboard.press('.');
+	await expect(bar.getByText('Frame 2 of 8', { exact: true })).toBeVisible();
+	await expect(westMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
+	await westMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
+		'West'
+	);
+	await expect
+		.poll(() =>
+			host.evaluate(async (node) => {
+				const editor = node as import('pixiful').PixelEditorElement;
+				return (await editor.getController()).getState().activeOccurrence;
+			})
+		)
+		.toBe(1);
+	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(west).toBeFocused();
+
+	await west.click();
+	await westMenu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	const enlarged = page.locator('dialog.image-viewer[open]');
+	const enlargedEdit = enlarged.getByRole('button', { name: 'Edit', exact: true });
+	await enlargedEdit.click();
+	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
+		'West'
+	);
+	await expect
+		.poll(() =>
+			host.evaluate(async (node) => {
+				const { activeOccurrence, layers, target } = (
+					await (node as import('pixiful').PixelEditorElement).getController()
+				).getState();
+				return {
+					occurrence: activeOccurrence,
+					layer: layers.find(({ id }) => id === target.layerId)?.name
+				};
+			})
+		)
+		.toEqual({ occurrence: 1, layer: 'Body' });
+	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(enlargedEdit).toBeFocused();
+	await enlarged.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(west).toBeFocused();
+	await expect(bar.getByText('Frame 2 of 8', { exact: true })).toBeVisible();
+});
+
+test('Fix frames opens the selected source cell in Pixiful', async ({ page }, info) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+	});
+	await editableCopy(
+		page,
+		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+	);
+	await page.evaluate(async () => {
+		const state = await import('/src/studio/state.svelte.ts' as string);
+		const db = await import('/src/lib/store/db.ts' as string);
+		const id = state.doc.id;
+		await db.update(
+			'projects',
+			id,
+			(record: import('../../src/lib/store/project.ts').StoredProject) => {
+				const walk = record.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+				walk.frames.unshift({ ...walk.frames[0] });
+				return record;
+			}
+		);
+		await state.openProject(id);
+	});
+	const stageFrames = await page.evaluateHandle(() => {
+		const count = { value: 0 };
+		const request = window.requestAnimationFrame;
+		window.requestAnimationFrame = (frame) => {
+			if (frame.name !== 'animate' || !frame.toString().includes('paint.commit()'))
+				return request(frame);
+			return request((time) => {
+				count.value++;
+				frame(time);
+			});
+		};
+		return count;
+	});
+	const countStageFrames = () => stageFrames.evaluate(({ value }) => value);
+	await expect.poll(countStageFrames).toBeGreaterThan(0);
+	const details = await openItemDetails(page, 'Steel helmet');
+	await openItemSection(details, 'Quality');
+	await expect(details.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+	await details.getByRole('button', { name: /^Fix frames/ }).click();
+	const frames = page.getByRole('dialog', { name: 'Fix frames' });
+	await frames.getByRole('combobox', { name: 'Move' }).selectOption('walk');
+	const opener = frames.getByRole('button', { name: /^Edit east frame 4$/i });
+	await opener.click();
+
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	const host = editor.locator('pixiful-editor');
+	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
+		'East'
+	);
+	await expect
+		.poll(() =>
+			host.evaluate(async (node) => {
+				const controller = await (node as import('pixiful').PixelEditorElement).getController();
+				const { target, tool, frames, layers, activeOccurrence } = controller.getState();
+				return {
+					frame: frames.find(({ id }) => id === target.frameId)?.key,
+					layer: layers.find(({ id }) => id === target.layerId)?.name,
+					activeOccurrence,
+					tool
+				};
+			})
+		)
+		.toEqual({
+			frame: JSON.stringify([false, 'walk', 'east', 3]),
+			layer: 'Steel helmet',
+			activeOccurrence: 4,
+			tool: 'move'
+		});
+	const suspendedAt = await countStageFrames();
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+			)
+	);
+	expect(await countStageFrames()).toBe(suspendedAt);
+	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(editor).toHaveCount(0);
+	await expect(opener).toBeFocused();
+	await expect.poll(countStageFrames).toBeGreaterThan(suspendedAt);
+});
+
+test('unified Studio editor publishes range Move, body pixels and a measured joint together', async ({
+	page,
+	context
+}, info) => {
+	const apiCalls: string[] = [];
+	await context.route('https://*.pixellab.ai/**', (route) => {
+		apiCalls.push(route.request().url());
+		return route.abort();
+	});
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+	});
+	await editableCopy(
+		page,
+		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+	);
+	const fixture = await page.evaluate(async () => {
+		const state = (await import(
+			'/src/studio/state.svelte.ts' as string
+		)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(
+			'/src/lib/store/db.ts' as string
+		)) as typeof import('../../src/lib/store/db.ts');
+		const { LABELS } = (await import(
+			'/src/lib/rig/poses.ts' as string
+		)) as typeof import('../../src/lib/rig/poses.ts');
+		const { unifiedDraftStore } = (await import(
+			'/src/lib/frames/unified-draft.ts' as string
+		)) as typeof import('../../src/lib/frames/unified-draft.ts');
+		const id = state.doc.id;
+		const record = await db.update<import('../../src/lib/store/project.ts').StoredProject>(
+			'projects',
+			id,
+			(saved) => {
+				if (!saved) throw new Error('Expected a saved fixture.');
+				const { rig } = saved.manifest;
+				const walk = rig.animations.find((clip) => clip.id === 'walk')!;
+				const layer = saved.manifest.items.find(({ id }) => id === rig.baseItem)!.layers[0];
+				const east = layer.cells!.walk!.east!;
+				layer.cells!['cross-punch'].east = [...layer.cells!['cross-punch'].south!];
+				const first = east[0]!;
+				const points = LABELS.map((label) => ({
+					label,
+					x: label === 'RIGHT ARM' ? 0.6 : 0.5,
+					y: 0.5
+				}));
+				(walk.sources ??= {}).east = {
+					route: 'import',
+					reference: first,
+					measured: east.map(() => points),
+					keypoints: east.map(() => points),
+					provenance: []
+				};
+				walk.frames.push({ cell: walk.frames[0].cell, ms: 179 });
+				(rig.rest ??= {}).east = { image: first, keypoints: points };
+				rig.animations.push({
+					id: 'qa-state',
+					name: 'Ready pose',
+					kind: 'state',
+					cells: 1,
+					frames: [{ cell: 0, ms: 100 }],
+					loop: false
+				});
+				layer.cells!['qa-state'] = { east: [east.find((hash) => hash && hash !== first)!] };
+				return saved;
+			}
+		);
+		state.showFrame('walk', 'east', 0);
+		for (let i = 0; i < 8; i++)
+			await unifiedDraftStore(id).write('outdated artwork', { edits: [], joints: {} });
+		return {
+			id,
+			items: record.manifest.items,
+			walk: record.manifest.rig.animations.find(({ id }) => id === 'walk')!
+		};
+	});
+	const details = await openItemDetails(page, 'Steel longsword');
+	await openItemSection(details, 'Quality');
+	await expect(details.getByRole('button', { name: 'Edit item frames', exact: true })).toHaveText(
+		'Edit item frames'
+	);
+	const opener = details.getByRole('button', { name: 'Adjust alignment', exact: true });
+	await expect(opener).toHaveText('Adjust alignment');
+	await opener.press('Enter');
+	const dialog = page.getByRole('dialog', { name: /Pixiful/ });
+	const editor = dialog.locator('pixiful-editor');
+	const canvas = editor.getByRole('application');
+	const artwork = editor.getByRole('combobox', { name: 'Animation' });
+	const facing = editor.getByRole('combobox', { name: 'Facing' });
+	const facingLabel = () => facing.locator('option:checked');
+	const close = editor.getByRole('button', { name: 'Close', exact: true });
+	const options = editor
+		.getByRole('button', { name: /^(Tool )?Options$/i })
+		.filter({ visible: true });
+	const moveScope = editor.getByRole('combobox', { name: 'Move frames' });
+	const chooseJoint = editor.getByRole('combobox', { name: 'Choose a joint' });
+	const nudgeRight = editor.getByRole('button', { name: 'Right', exact: true });
+	const save = editor.getByRole('button', { name: 'Save', exact: true });
+	const draftSaved = /Draft saved\./;
+	const showOptions = async (control: Locator) => {
+		if (!(await control.isVisible())) await options.click();
+		await expect(control).toBeVisible();
+	};
+	const expectFullscreen = async () => {
+		await expect
+			.poll(() =>
+				dialog.evaluate((node) => {
+					const { x, y, width, height } = node.getBoundingClientRect();
+					const style = getComputedStyle(node);
+					const host = node.querySelector('pixiful-editor')!.getBoundingClientRect();
+					return {
+						dialog: [x, y, width - innerWidth, height - innerHeight],
+						editor: [host.x, host.y, host.width - innerWidth, host.height - innerHeight],
+						border: [
+							style.borderTopWidth,
+							style.borderRightWidth,
+							style.borderBottomWidth,
+							style.borderLeftWidth
+						],
+						hasStudioHeader: node.querySelector('.sheet-head') !== null
+					};
+				})
+			)
+			.toEqual({
+				dialog: [0, 0, 0, 0],
+				editor: [0, 0, 0, 0],
+				border: ['0px', '0px', '0px', '0px'],
+				hasStudioHeader: false
+			});
+	};
+	await expect(facingLabel()).toHaveText('East');
+	await expectFullscreen();
+	await expect(close).toBeInViewport();
+	for (const control of [close, artwork, facing])
+		expect(await control.evaluate((node) => node.getRootNode() instanceof ShadowRoot)).toBe(true);
+	await expect(editor.getByRole('listbox', { name: 'Frames' })).toBeVisible();
+	await expect(artwork.locator('xpath=ancestor::section')).toHaveClass(/timeline/);
+	const editorStatus = () =>
+		editor.evaluate(async (node) => {
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
+			const s = c.getState();
+			return {
+				session: s.sessionId,
+				occurrence: s.activeOccurrence,
+				clip: s.activeClip,
+				layer: s.layers.find(({ id }) => id === s.target.layerId)?.name,
+				writable: c.readCel(s.target)?.writable ?? false,
+				sequence: s.sequence,
+				undo: s.undoLabel
+			};
+		});
+	const session = (await editorStatus()).session;
+	const swordLayer = (await editorStatus()).layer;
+	expect(swordLayer).toMatch(/^Steel longsword/);
+	const jointsTool = editor.getByRole('button', { name: 'Joints', exact: true });
+	await expect(jointsTool).toHaveCount(0);
+	await artwork.selectOption({ label: 'Ready pose' });
+	await expect(facingLabel()).toHaveText('East');
+	await expect.poll(async () => (await editorStatus()).clip).toContain('qa-state');
+	await artwork.selectOption({ label: 'Walk' });
+	await artwork.selectOption({ label: 'Standing reference' });
+	await expect.poll(async () => (await editorStatus()).layer).toBe('Body');
+	await artwork.selectOption({ label: 'Walk' });
+	await expect.poll(async () => (await editorStatus()).layer).toBe(swordLayer);
+	await editor.getByRole('button', { name: /^Document: Adventurer/ }).click();
+	await editor
+		.getByText(/^Discard out-of-date draft/)
+		.first()
+		.click();
+	await page
+		.getByRole('alertdialog', { name: 'Discard changes?' })
+		.getByRole('button', { name: 'Discard' })
+		.click();
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+	const walkSwordHashes = (dx: number) =>
+		editor.evaluate(async (node, dx) => {
+			const { translate } = (await import(
+				'/src/lib/items/items.ts' as string
+			)) as typeof import('../../src/lib/items/items.ts');
+			const { cellHash } = (await import(
+				'/src/lib/rig/rig.ts' as string
+			)) as typeof import('../../src/lib/rig/rig.ts');
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
+			const { frames, layers } = c.getState();
+			return Promise.all(
+				['Back', 'Front'].map(async (piece) => {
+					const rows = layers.filter(({ name }) => name === 'Steel longsword · ' + piece);
+					return Promise.all(
+						frames
+							.filter(({ key }) => key?.startsWith('[false,"walk","east",'))
+							.sort((a, b) => JSON.parse(a.key!)[3] - JSON.parse(b.key!)[3])
+							.map(async ({ id: frameId }) => {
+								const cel = rows
+									.map(({ id: layerId }) => c.readCel({ frameId, layerId }))
+									.find((part) => part?.data.some((byte, i) => i % 4 === 3 && byte));
+								if (!cel) return null;
+								const image = { w: cel.width, h: cel.height, data: cel.data };
+								return cellHash(dx ? translate(image, dx, 0) : image);
+							})
+					);
+				})
+			);
+		}, dx);
+	const originalSwordHashes = await walkSwordHashes(0);
+	const onceLeft = await walkSwordHashes(-1);
+	expect(originalSwordHashes[0]).toHaveLength(fixture.walk.cells);
+	expect(onceLeft[0][0]).not.toBe(originalSwordHashes[0][0]);
+	const flip = editor
+		.getByRole('button', { name: 'Flip horizontally', exact: true })
+		.filter({ visible: true });
+	const layers = editor.getByRole('list', { name: 'Layers' });
+	if (!(await layers.isVisible())) await editor.getByRole('button', { name: 'Layers' }).click();
+	await layers.getByRole('button', { name: 'Body', exact: true }).click();
+	const activePixels = () =>
+		editor.evaluate(async (node) => {
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
+			return c.readCel(c.getState().target)?.data.toString();
+		});
+	const beforeFlip = await activePixels();
+	await showOptions(flip);
+	await flip.click();
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Flip horizontally');
+	expect(await activePixels()).not.toEqual(beforeFlip);
+	await canvas.press('Control+z');
+	expect(await activePixels()).toEqual(beforeFlip);
+	await layers.getByRole('button', { name: swordLayer, exact: true }).click();
+	await showOptions(moveScope);
+	await expect(moveScope).toHaveValue('current');
+	await moveScope.selectOption('all');
+	await canvas.press('Space');
+	await showOptions(moveScope);
+	await expect(moveScope).toHaveValue('all');
+	await editor
+		.getByRole('button', { name: 'More options', exact: true })
+		.filter({ visible: true })
+		.click();
+	await expect(
+		editor.getByText(fixture.walk.cells + ' source frames', { exact: true })
+	).toBeVisible();
+	await canvas.press('Escape');
+	await canvas.press('ArrowLeft');
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Move');
+	expect(await walkSwordHashes(0)).toEqual(onceLeft);
+	await canvas.press('Control+z');
+	expect(await walkSwordHashes(0)).toEqual(originalSwordHashes);
+
+	await facing.selectOption({ label: 'West' });
+	await expect(editor.getByRole('button', { name: 'Edit East artwork' })).toHaveCount(0);
+	await expect(editor.getByRole('button', { name: 'Onion skin' })).toHaveCount(0);
+	await showOptions(moveScope);
+	await moveScope.selectOption('all');
+	await canvas.press('ArrowRight');
+	expect(await walkSwordHashes(0)).toEqual(onceLeft);
+	await facing.selectOption({ label: 'East' });
+	await canvas.press('Control+z');
+	expect(await walkSwordHashes(0)).toEqual(originalSwordHashes);
+
+	await showOptions(moveScope);
+	await moveScope.selectOption('range');
+	await editor.getByRole('combobox', { name: 'First playback frame' }).selectOption({ value: '0' });
+	await editor.getByRole('combobox', { name: 'Last playback frame' }).selectOption({ value: '2' });
+	await canvas.press('Space');
+	await showOptions(moveScope);
+	await expect(moveScope).toHaveValue('range');
+	await expect(editor.getByRole('combobox', { name: 'Last playback frame' })).toHaveValue('2');
+	await editor
+		.getByRole('button', { name: 'More options', exact: true })
+		.filter({ visible: true })
+		.click();
+	await expect(editor.getByText('3 source frames', { exact: true })).toBeVisible();
+	await canvas.press('Escape');
+	await canvas.press('ArrowLeft');
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Move');
+	await artwork.selectOption({ label: 'Cross punch' });
+	await facing.selectOption({ label: 'South' });
+	await artwork.selectOption({ label: 'Walk' });
+	await facing.selectOption({ label: 'East' });
+	await showOptions(moveScope);
+	await expect(moveScope).toHaveValue('current');
+	await artwork.selectOption({ label: 'Cross punch' });
+	await expect(facingLabel()).toHaveText('East');
+	// The fixture's new State has body artwork and deliberately has no equipment rows.
+	await artwork.selectOption({ label: 'Ready pose' });
+	await expect.poll(editorStatus).toMatchObject({ layer: swordLayer, writable: false });
+	await expect(
+		editor.getByRole('status').filter({ hasText: 'This artwork isn’t available to edit.' })
+	).toBeVisible();
+
+	const body = editor.getByRole('button', { name: 'Body', exact: true });
+	const eraser = editor.locator('button[data-tool="eraser"]');
+	await expect(body).toBeVisible();
+	await eraser.click();
+	const bodyPixel = () =>
+		editor.evaluate(async (node) => {
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
+			const { target, layers } = c.getState();
+			const layerId = layers.find(({ name }) => name === 'Body')!.id;
+			const cel = c.readCel({ frameId: target.frameId, layerId })!;
+			const i = cel.data.findIndex((value, offset) => offset % 4 === 3 && value !== 0) >> 2;
+			if (i < 0 || !cel.writable) throw new Error('The body cel must be editable when selected.');
+			const { cellHash } = (await import(
+				'/src/lib/rig/rig.ts' as string
+			)) as typeof import('../../src/lib/rig/rig.ts');
+			cel.data.fill(0, i * 4, (i + 1) * 4);
+			return {
+				...c.documentToClient({
+					x: cel.x + (i % cel.width) + 0.5,
+					y: cel.y + Math.floor(i / cel.width) + 0.5
+				}),
+				erasedHash: await cellHash({ w: cel.width, h: cel.height, data: cel.data })
+			};
+		});
+	const protectedPixel = await bodyPixel();
+	const beforeRefusal = (await editorStatus()).sequence;
+	await page.mouse.click(protectedPixel.x, protectedPixel.y);
+	expect((await editorStatus()).sequence).toBe(beforeRefusal);
+
+	await artwork.selectOption({ label: 'Cross punch' });
+	await facing.selectOption({ label: 'South' });
+	await body.click();
+	await expect.poll(editorStatus).toMatchObject({ layer: 'Body', writable: true });
+	await expect(jointsTool).toHaveCount(0);
+	const point = await bodyPixel();
+	await editor.locator('button[data-tool="pencil"]').click();
+	await editor.evaluate((node) =>
+		(node as import('pixiful').PixelEditorElement).setColor('#01fe02')
+	);
+	await page.mouse.move(point.x, point.y);
+	await page.mouse.down();
+	await expect(editor.locator('.notice')).toHaveText('Pick a color from the selected artwork.');
+	const rejectedSequence = (await editorStatus()).sequence;
+	await page.mouse.up();
+	expect((await editorStatus()).sequence).toBe(rejectedSequence);
+
+	await eraser.click();
+	await page.mouse.click(point.x, point.y);
+	await expect.poll(async () => (await editorStatus()).undo).toMatch(/Erase/i);
+	await artwork.selectOption({ label: 'Walk' });
+	await facing.selectOption({ label: 'East' });
+	await editor
+		.getByRole('option', {
+			name: new RegExp(
+				`${fixture.walk.frames.length} of ${fixture.walk.frames.length}:.*same frame as 1`
+			)
+		})
+		.click();
+	await expect
+		.poll(async () => (await editorStatus()).occurrence)
+		.toBe(fixture.walk.frames.length - 1);
+	await jointsTool.click();
+	await showOptions(chooseJoint);
+	await chooseJoint.selectOption('RIGHT ARM');
+	await nudgeRight.click();
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Adjust joint');
+	await artwork.selectOption({ label: 'Standing reference' });
+	await expect.poll(async () => (await editorStatus()).clip).toBeNull();
+	await artwork.selectOption({ label: 'Walk' });
+	await expect
+		.poll(async () => (await editorStatus()).occurrence)
+		.toBe(fixture.walk.frames.length - 1);
+	expect((await editorStatus()).session).toBe(session);
+	await canvas.press('Control+z');
+	await expect.poll(async () => (await editorStatus()).undo).toMatch(/Erase/i);
+	await canvas.press('Control+z');
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Move');
+	await canvas.press('Control+Shift+z');
+	await canvas.press('Control+Shift+z');
+	await expect.poll(async () => (await editorStatus()).undo).toBe('Adjust joint');
+	await expect(save).toHaveAccessibleDescription(draftSaved);
+
+	// Native compact chrome leaves the save control reachable at both phone sizes. Use Chromium
+	// touch input so the platform owns real pointer capture during pinch and cancellation.
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expectFullscreen();
+	await expect(close).toBeInViewport();
+	await expect(save).toBeInViewport();
+	await expect(options).toBeInViewport();
+	await options.click();
+	await expect(chooseJoint).toBeInViewport();
+	await page.goBack();
+	await expect(chooseJoint).toBeHidden();
+	await expect(dialog).toBeVisible();
+	await page.setViewportSize({ width: 844, height: 390 });
+	await expectFullscreen();
+	await expect(save).toBeInViewport();
+	await expect(close).toBeInViewport();
+	const compactJointOptions = !(await chooseJoint.isVisible());
+	await showOptions(chooseJoint);
+	await expect(chooseJoint).toBeInViewport();
+	if (compactJointOptions) {
+		await canvas.press('Escape');
+		await expect(dialog).toBeVisible();
+	}
+	await canvas.focus();
+	const gestureState = () =>
+		editor.evaluate(async (node) => {
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
+			const s = c.getState();
+			return { zoom: s.zoom, sequence: s.sequence, wrist: c.documentToClient({ x: 39.4, y: 32 }) };
+		});
+	const cdp = await context.newCDPSession(page);
+	const touch = (
+		type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+		points: { x: number; y: number; id: number }[]
+	) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+	const beforeTouch = await gestureState();
+	const { x, y } = beforeTouch.wrist;
+	await touch('touchStart', [
+		{ x: x - 14, y, id: 1 },
+		{ x: x + 14, y, id: 2 }
+	]);
+	await touch('touchMove', [
+		{ x: x - 35, y: y + 8, id: 1 },
+		{ x: x + 35, y: y + 8, id: 2 }
+	]);
+	await touch('touchEnd', []);
+	await expect.poll(async () => (await gestureState()).zoom).toBeGreaterThan(beforeTouch.zoom);
+	const { wrist } = await gestureState();
+	await touch('touchStart', [{ ...wrist, id: 1 }]);
+	await touch('touchMove', [{ x: wrist.x + 14, y: wrist.y, id: 1 }]);
+	await touch('touchCancel', []);
+	expect((await gestureState()).sequence).toBe(beforeTouch.sequence);
+	await cdp.detach();
+	await page.setViewportSize({ width: 1440, height: 900 });
+
+	const editedBlobKeys = [
+		point.erasedHash,
+		...onceLeft.flatMap((row, piece) =>
+			row.slice(0, 3).filter((hash, cell) => hash && hash !== originalSwordHashes[piece][cell])
+		)
+	].map((hash) => hash!.slice(7));
+	const read = () =>
+		page.evaluate(
+			async ({ id, blobKeys }) => {
+				const db = (await import(
+					'/src/lib/store/db.ts' as string
+				)) as typeof import('../../src/lib/store/db.ts');
+				const rec = (await db.get<import('../../src/lib/store/project.ts').StoredProject>(
+					'projects',
+					id
+				))!;
+				const blobs = await Promise.all(blobKeys.map(async (key) => !!(await db.getBlob(key))));
+				return { rec, blobs };
+			},
+			{ id: fixture.id, blobKeys: editedBlobKeys }
+		);
+	const beforeSave = await read();
+	expect(beforeSave.blobs[0]).toBe(false);
+	await page.evaluate((bodyBlobKey) => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (value, key) {
+			const request = put.call(this, value, key);
+			if (
+				this.name === 'blobs' &&
+				key === bodyBlobKey &&
+				this.transaction.objectStoreNames.contains('projects')
+			) {
+				IDBObjectStore.prototype.put = put;
+				throw new Error('Synthetic artwork write failure');
+			}
+			return request;
+		};
+	}, editedBlobKeys[0]);
+	await save.click();
+	await expect(save).toHaveAccessibleDescription(/These frames changed/);
+	expect(await read()).toEqual(beforeSave);
+	await expect(save).toHaveAccessibleDescription(draftSaved);
+	await canvas.press('Control+s');
+	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
+	const { rec: saved, blobs } = await read();
+	expect(blobs.every(Boolean)).toBe(true);
+	const bodyEdit = saved.manifest.items.find(({ id }) => id === 'base')?.frameEdits?.at(-1);
+	expect(bodyEdit).toMatchObject({
+		anim: 'cross-punch',
+		frames: [expect.objectContaining({ dir: 'south', cell: 0 })]
+	});
+	const bodyRow = saved.manifest.items.find(({ id }) => id === 'base')!.layers[0].cells!;
+	const originalBodyRow = fixture.items.find(({ id }) => id === 'base')!.layers[0].cells!;
+	expect(bodyRow).toEqual({
+		...originalBodyRow,
+		'cross-punch': {
+			...originalBodyRow['cross-punch'],
+			south: [point.erasedHash, ...originalBodyRow['cross-punch'].south!.slice(1)]
+		}
+	});
+	const savedSword = saved.manifest.items.find(({ id }) => id === 'sword_steel')!;
+	const oldSword = fixture.items.find(({ id }) => id === 'sword_steel')!;
+	const swordRow = (sword: typeof savedSword, piece: 'fg' | 'bg') =>
+		sword.layers.find(({ id }) => id === piece)!.cells!.walk!.east!;
+	for (const [index, piece] of (['bg', 'fg'] as const).entries()) {
+		expect(swordRow(savedSword, piece)).toEqual([
+			...onceLeft[index].slice(0, 3),
+			...swordRow(oldSword, piece).slice(3)
+		]);
+	}
+	const walk = saved.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	expect(walk.jointObservations?.east?.[0]?.edits).toEqual([
+		{ label: 'RIGHT ARM', x: 0.6 + 1 / saved.manifest.rig.cell.w, y: 0.5 }
+	]);
+	expect(walk.sources?.east?.measured).toEqual(fixture.walk.sources?.east?.measured);
+	const archive = await page.evaluate(async (id) => {
+		const { loadProject, readStoredImage } = (await import(
+			'/src/lib/store/project.ts' as string
+		)) as typeof import('../../src/lib/store/project.ts');
+		const { buildExport } = (await import(
+			'/src/lib/export/build.ts' as string
+		)) as typeof import('../../src/lib/export/build.ts');
+		const { readCharacterZip } = (await import(
+			'/src/lib/store/import.ts' as string
+		)) as typeof import('../../src/lib/store/import.ts');
+		const { defaultExportSettings } = (await import(
+			'/src/lib/store/export-settings.ts' as string
+		)) as typeof import('../../src/lib/store/export-settings.ts');
+		const { rec, project } = await loadProject(id);
+		const built = await buildExport(project, {
+			engine: 'generic',
+			baked: false,
+			look: project.manifest.presets[0],
+			settings: defaultExportSettings(),
+			includeEditable: true,
+			projectData: { bodyFitting: rec.bodyFitting },
+			readFrameArtwork: readStoredImage
+		});
+		if (built.kind !== 'requested') throw new Error(built.problem);
+		const portable = await readCharacterZip(built.zip!);
+		const manifest = JSON.parse(
+			new TextDecoder().decode(built.entries.find(({ name }) => name === 'manifest.json')!.data)
+		);
+		const portableRig = portable.project.manifest.rig;
+		return {
+			bodyHash: portableRig.baseHash,
+			points: portableRig.animations.find(({ id }) => id === 'walk')?.jointObservations,
+			engineExposesJoints: manifest.rig.animations.some(
+				(clip: object) => 'jointObservations' in clip
+			)
+		};
+	}, fixture.id);
+	expect(archive).toEqual({
+		bodyHash: saved.manifest.rig.baseHash,
+		points: walk.jointObservations,
+		engineExposesJoints: false
+	});
+	await page.goBack();
+	await expect(dialog).toHaveCount(0);
+	await expect(opener).toBeFocused();
+	await page.goForward();
+	await expect.poll(() => page.evaluate(() => history.state?.frameEditor === true)).toBe(false);
+	await expect(dialog).toHaveCount(0);
+	await expect(opener).toBeVisible();
+	await expect(details.getByRole('button', { name: /^Review fitting/ })).toBeVisible();
+	await page.reload();
+	const reopened = await read();
+	expect(reopened.rec.manifest).toEqual(saved.manifest);
+	expect(reopened.blobs).toEqual(blobs);
+	expect(apiCalls).toEqual([]);
 });
 
 test.describe('bulk Wardrobe Edit on touch', () => {

@@ -819,7 +819,6 @@
 		"faceShortcut": "{direction} 방향 보기({shortcut})",
 		"directionUnavailable": "이 동작에는 {direction} 뷰가 없어요",
 		"loading": "불러오는 중",
-		"showIdOnly": "{id} 방향만 표시",
 		"previewControls": "미리보기 컨트롤",
 		"titlePlayPauseSpace": "재생 / 일시 정지 (Space)",
 		"previousFrame": "이전 프레임",
@@ -1228,6 +1227,7 @@
 		"resetColors": "색상 초기화",
 		"randomItem": "무작위 {name} 아이템",
 		"saveOutfit": "코디 저장",
+		"frameEdit": "프레임 편집",
 		"deleteOutfit": "코디를 휴지통으로 이동",
 		"deleteDemoOutfit": "코디 삭제",
 		"renameOutfit": "코디 이름 변경",
@@ -1459,6 +1459,8 @@
 			"missingOtherMoves": "다른 캐릭터의 일부 동작이 설정에서 빠져 있어요.",
 			"missingNamedMoves": "{name} 쪽 동작 일부가 설정에서 빠져 있어요.",
 			"staleItem": "{item}: 더 이상 몸체와 일치하지 않아 제외했어요.",
+			"pendingBodyFitting": "{item}: 편집한 몸과의 맞춤을 검토할 때까지 게임 파일에서 제외됩니다.",
+			"fullEditableMove": "편집 가능한 PixelDoll 사본에는 전체 캐릭터와 장비 맞춤 검토가 포함됩니다. 게임 파일에는 선택한 동작과 필요한 참조 동작이 포함됩니다.",
 			"unfittedItem": "{item}: 다른 몸체용으로 그려진 대로 착용되어 이 캐릭터에 맞춰지지 않았어요.",
 			"noBodyFrames": "{move}: 재생할 몸체 프레임이 없어요.",
 			"emptyFrames": {
@@ -1562,10 +1564,12 @@
 			"semiAlpha": "부분적으로 투명한 가장자리를 픽셀 아트 투명도로 변환했어요.",
 			"upscaledBase": "서 있는 그림이 {scale}배 확대된 것 같습니다. 그대로 유지됩니다. 여기서 만든 아이템은 픽셀이 더 많이 들고 픽셀 크기가 섞이며 색상 교체도 덜 깔끔합니다. 가능하면 원본 1x 이미지를 가져오세요.",
 			"detailsDropped": "저장된 캐릭터 정보 일부가 손상되어 제외했어요. 필요하면 자세 리그를 다시 설정하세요.",
+			"historyDropped": "편집 기록 일부를 유지할 수 없었어요. 일부 원본 이미지를 복원하지 못할 수 있어요.",
 			"compressedBase": "서 있는 그림이 압축되거나 다시 조정된 것 같습니다. 많은 색이 한 번만 쓰였습니다. 그대로 가져오지만, 여기서 만든 아이템은 잘라내기, 색 변경, 정렬이 더 어렵습니다. 가능하면 원본을 가져오세요.",
 			"stateMovesLeftOut": "“{state}” 상태의 동작은 제외됐어요. 이 상태는 다른 캐릭터 크기나 카메라 뷰를 사용해요. 별도의 캐릭터로 가져오세요.",
 			"paperDollPoses": "기본 포즈만 가져왔어요. 종이 인형의 다른 포즈는 제외됐어요.",
 			"paperDollVariant": "“{item}” 항목은 제외됐어요. 이 내보내기에 이미지가 없어요.",
+			"equipmentMismatch": "이 캐릭터의 PixelLab 장비가 다른 몸을 보여 줘서 아이템을 제외했어요.",
 			"paperDollLayers": "“{item}” 항목의 일부 프레임이 제외됐어요. 캐릭터 프레임에 맞지 않아요.",
 			"tooManyMoves": "처음 {kept}개의 동작만 가져왔어요. 나머지 {left}개는 제외됐어요. 캐릭터에는 서 있기 외에 동작을 최대 99개까지 넣을 수 있어요.",
 			"obliqueView": "PixelLab이 이 캐릭터를 사선 투영으로 그렸어요. 이미지는 그대로 유지돼요. 새 아이템과 동작은 높은 탑다운 카메라를 사용하니 잘 맞는지 확인하세요.",
@@ -1622,7 +1626,7 @@
 			"cutPixels": "{path} 파일은 {frame}px 셀에서 표시 픽셀 {cut}개를 잃게 돼요. 더 작은 캐릭터를 가져오세요. 아트워크 크기는 조정되지 않아요.",
 			"emptyFrame": "{path} 파일은 빈 프레임이에요.",
 			"nameLength": "캐릭터 이름은 1–60자로 입력하세요.",
-			"paperDollShape": "이 종이 인형 내보내기의 paperdoll.json이 올바르지 않아요. PixelLab에서 다시 다운로드하세요.",
+			"paperDollShape": "이 종이 인형 내보내기의 {file}이 올바르지 않아요. PixelLab에서 다시 다운로드하세요.",
 			"paperDollFile": "이 종이 인형 내보내기에 {path} 파일이 없어요. PixelLab에서 다시 다운로드하세요.",
 			"pixelLabPending": "PixelLab이 아직 이 캐릭터를 만드는 중이에요. 완료된 후 다시 가져오세요.",
 			"pixelLabNotFound": "PixelLab에서 이 캐릭터를 찾을 수 없어요.",
@@ -1630,33 +1634,17 @@
 			"pixelLabExport": "PixelLab 내보내기에 실패했어요({status}). 나중에 다시 시도하세요.",
 			"pixelLabTooLarge": "이 캐릭터 ZIP이 가져오기 한도인 64 MB를 넘어요.",
 			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요.",
-			"noEquipment": "이 ZIP에는 PixelLab 아이템이 없어요. PixelLab에서 Export → Equipment spritesheets (ZIP)를 선택하세요."
+			"equipmentPending": "PixelLab이 아직 이 캐릭터의 장비를 만드는 중이에요. 완료된 후 다시 시도하세요.",
+			"equipmentExport": "PixelLab 장비 다운로드에 실패했어요({status}). 나중에 다시 시도하세요.",
+			"equipmentNotYours": "PixelLab은 캐릭터를 만든 계정에만 그 캐릭터의 장비를 공유해요."
 		},
 		"titleFile": "파일에서 가져오기",
 		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",
 		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요.",
 		"equipment": {
-			"title": "개별 장비 아이템(선택)",
-			"hint": "페이퍼 돌이라면 PixelLab에서 Equipment spritesheets ZIP을 내보낸 뒤 여기에 놓아 장비를 개별 아이템으로 추가하세요.",
-			"instructions": "안내",
-			"steps": {
-				"open": "PixelLab에서 {open}를 선택하세요.",
-				"export": "캐릭터 페이지 위쪽의 {export}를 선택한 다음 {equipment}을 선택하세요.",
-				"drop": "내려받은 ZIP을 여기 아무 곳에나 놓거나 {drop}을 선택하세요."
-			},
-			"example": "PixelLab 예시",
-			"menuImage": "Equipment spritesheets (ZIP)이 강조된 PixelLab의 Export 메뉴",
-			"open": "PixelLab에서 캐릭터 열기",
-			"openName": "캐릭터 열기",
-			"zip": "장비 ZIP",
-			"drop": "ZIP을 여기에 놓거나 파일을 선택하세요",
-			"release": "놓으면 장비를 추가해요",
-			"added": {
-				"other": "장비 아이템 {count}개를 추가했어요."
-			},
-			"mismatch": {
-				"other": "이 ZIP은 다른 몸을 보여 줘요. 같은 캐릭터인지 확인하세요. 장비 아이템 {count}개를 추가했어요."
-			}
+			"withoutItems": "지금은 장비 아이템 없이 가져와요.",
+			"connect": "종이 인형의 장비 아이템도 가져오려면 PixelLab에 연결하세요.",
+			"loading": "PixelLab에서 장비를 가져오는 중…"
 		}
 	},
 	"incompatible": {
@@ -2066,6 +2054,8 @@
 			"listCharactersNote": "계정 인증 읽기이며 생성은 없어요. 미리보기 썸네일은 반환된 아트워크 URL에서 토큰 없이 다운로드될 수도 있어요.",
 			"downloadZip": "캐릭터 ZIP 다운로드",
 			"downloadZipNote": "유효한 캐릭터 UUID나 PixelLab 크리에이터 링크가 필요해요. 계정 토큰 없이 공개 다운로드하며 생성은 없어요. ZIP은 검사 후 로컬에 저장돼요.",
+			"downloadEquipment": "장비 ZIP 다운로드",
+			"downloadEquipmentNote": "계정 인증 읽기이며 생성은 없어요. 종이 인형의 아이템을 별도 레이어로 추가해요. 캐릭터에 장비가 없으면 PixelLab이 404로 응답해요.",
 			"createBase": "기본 캐릭터 생성",
 			"facingRotation": "살짝 돌린 모습 그리기 · {direction}",
 			"dressFrozen": {
@@ -3349,6 +3339,103 @@
 		"noArtworkResized": "크기를 줄인 뒤 남은 보이는 그림이 없어요. 다른 이미지를 선택하세요.",
 		"noArtwork": "이 이미지에는 보이는 그림이 없어요. 다른 파일을 선택하세요."
 	},
+	"frameEditor": {
+		"unified": {
+			"title": "Pixiful",
+			"enlarge": "확대",
+			"edit": "편집",
+			"openBody": "기본 몸체 프레임 편집",
+			"openItem": "아이템 프레임 편집",
+			"alignItem": "정렬 조정",
+			"editJoints": "관절 편집",
+			"importAndEdit": "가져와서 편집",
+			"saved": "‘{name}’ 캐릭터에 저장했어요.",
+			"standing": "서 있는 자세 참조",
+			"context": "애니메이션",
+			"direction": "방향",
+			"range": "프레임 이동",
+			"rangeStart": "재생 범위의 첫 프레임",
+			"rangeEnd": "재생 범위의 마지막 프레임",
+			"rangeSingle": "현재 프레임",
+			"rangeSelected": "선택한 범위",
+			"rangeAll": "이 방향의 모든 프레임",
+			"rangeOutside": "이동 범위 안의 프레임을 선택하세요.",
+			"rangeCount": {
+				"other": "원본 프레임 {n}개"
+			},
+			"noJoints": "이 프레임에는 편집할 수 있는 관절 측정값이 없어요.",
+			"jointTool": "관절",
+			"jointEdit": "관절 조정",
+			"jointPosition": "X {x} · Y {y} px",
+			"jointHelp": "이 프레임에서 측정한 관절 위치를 보정하세요.",
+			"draftConflict": "저장된 편집 초안이 변경됐어요.",
+			"draftLimit": "편집 내용이 너무 커서 자동으로 복구할 수 없어요.",
+			"projectLimit": "이 캐릭터는 용량이 너무 커서 Pixiful에서 열 수 없어요.",
+			"unavailable": "이 이미지는 편집할 수 없어요.",
+			"loading": "캐릭터 이미지 여는 중…",
+			"recover": "초안 복구 · {when}",
+			"discardStale": "오래된 초안 삭제 · {when}",
+			"discardDraft": "{when}에 저장된 초안 삭제",
+			"discardDraftBody": "선택한 초안이 삭제됩니다.",
+			"effect": "몸체를 편집하면 착용 상태를 검토할 때까지 장비가 숨겨질 수 있어요.",
+
+			"titleFor": "Pixiful · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "뒤쪽",
+			"frontPiece": "앞쪽",
+			"palette": "선택한 이미지에서 색상을 고르세요.",
+			"jointConflict": "저장하기 전에 해당 프레임의 이미지 편집이나 관절 보정을 실행 취소하세요."
+		},
+		"fitting": {
+			"pending": "착용 상태 검토 필요",
+			"review": "착용 상태 검토",
+			"detail": "착용 상태를 검토해야 하는 프레임에서는 숨겨져요.",
+			"inspect": "선택한 프레임에서 편집한 몸체와 ‘{name}’의 착용 상태를 확인하세요.",
+			"pendingFrame": "검토할 프레임",
+			"frameLabel": "{move} · {view}",
+			"compatible": "착용 상태 확인 완료",
+			"unavailable": "이 프레임의 원본 그림을 검토할 수 없어요.",
+			"changed": "이 프레임이 변경됐어요. 착용 상태 검토를 닫았다가 다시 여세요.",
+			"saved": "착용 상태 검토를 저장했어요."
+		},
+		"body": {
+			"empty": "몸의 픽셀을 하나 이상 보이게 남겨 두세요."
+		},
+		"fittingChangeBlocked": "이 변경을 적용하면 저장된 몸과 장비의 맞춤 검토가 무효화됩니다.",
+		"standing": {
+			"edit": "서 있는 자세의 관절 편집",
+			"context": "서 있는 자세 참조 · {dir}",
+			"chooseJoint": "관절 선택",
+			"nose": "코",
+			"neck": "목",
+			"rightShoulder": "오른쪽 어깨",
+			"rightElbow": "오른쪽 팔꿈치",
+			"rightWrist": "오른쪽 손목",
+			"leftShoulder": "왼쪽 어깨",
+			"leftElbow": "왼쪽 팔꿈치",
+			"leftWrist": "왼쪽 손목",
+			"rightHip": "오른쪽 고관절",
+			"rightKnee": "오른쪽 무릎",
+			"rightAnkle": "오른쪽 발목",
+			"leftHip": "왼쪽 고관절",
+			"leftKnee": "왼쪽 무릎",
+			"leftAnkle": "왼쪽 발목",
+			"rightEye": "오른쪽 눈",
+			"leftEye": "왼쪽 눈",
+			"rightEar": "오른쪽 귀",
+			"leftEar": "왼쪽 귀"
+		},
+		"draftSaved": "초안을 저장했습니다.",
+		"conflict": "편집기를 연 뒤 이 프레임이 변경되었습니다. 초안은 남아 있습니다.",
+		"open": "{dir} 프레임 {n} 편집",
+		"loading": "프레임 여는 중…",
+		"unavailable": "이 장비 프레임은 편집할 수 없습니다.",
+		"left": "왼쪽",
+		"right": "오른쪽",
+		"up": "위",
+		"down": "아래",
+		"saving": "저장 중…"
+	},
 	"fixFrames": {
 		"open": "프레임 수정",
 		"title": "프레임 수정",
@@ -3716,10 +3803,6 @@
 		"title": "아이템 가져오기",
 		"intro": "PixelDoll ZIP, 백업, 공유된 캐릭터 또는 PixelLab 페이퍼 돌의 Equipment spritesheets ZIP. 아이템이 이 캐릭터에 맞으면 무료예요.",
 		"drop": "여기에 ZIP을 놓으세요",
-		"steps": {
-			"open": "PixelLab에서 캐릭터를 여세요.",
-			"drop": "내려받은 ZIP을 여기에 놓거나 {choose}을 선택하세요."
-		},
 		"empty": "이 ZIP에는 완성된 아이템이 없어요.",
 		"skipped": {
 			"other": "아이템 {count}개를 읽을 수 없어요."

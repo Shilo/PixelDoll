@@ -1,5 +1,6 @@
 import * as db from './db.ts';
 import { characterDeletionKey } from './character-deletion.ts';
+import { rebindCharacterStandingRevisions } from './standing-archive.ts';
 import { outfitOnlyItem } from '../equipment/outfit-items.ts';
 import { sameSlotDefinition } from '../equipment/compatibility.ts';
 import { putItem } from '../items/items.ts';
@@ -442,6 +443,7 @@ export async function restoreCharacter(
 		// The key is a fresh one, so the character is a copy from here on: it says so, and its name says why.
 		if (taken) {
 			retargetShopBatches(record, next);
+			rebindCharacterStandingRevisions(record, next);
 			record.manifest.name = options.copyName(record.manifest.name);
 			record.restoredFrom = {
 				id: e.lineageId,

@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest';
-import type { Project, Slot } from '../../src/lib/store/manifest.ts';
+import { makeImg } from '../../src/lib/image/png.ts';
+import { cellHash } from '../../src/lib/rig/rig.ts';
+import { readCharacterZip } from '../../src/lib/store/import.ts';
+import { zip } from '../../src/lib/store/zip.ts';
+import type { Manifest, Project, Slot } from '../../src/lib/store/manifest.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { spriteFramesTres } from '../../src/lib/export/godot.ts';
@@ -64,6 +68,61 @@ test('export rejects archive-path IDs and malformed layer geometry before buildi
 		expect(validate(p).some((e) => e.includes('pivot inside the cell'))).toBe(true);
 	}
 	expect(validate(project())).toEqual([]);
+});
+
+test('sparse anchors remain editable and feed action sheets before portable projection', async () => {
+	const p = project();
+	const body = makeImg(64, 64);
+	for (let y = 14; y < 51; y++)
+		for (let x = 26; x < 38; x++) body.data.set([70, 0, 0, 255], (y * 64 + x) * 4);
+	const hash = await cellHash(body);
+	p.images.set(hash, body);
+	p.manifest.items[0].layers[0].cells = {
+		walk: { south: [hash, hash, hash] },
+		slash: { south: [hash] }
+	};
+	const { rig } = p.manifest;
+	rig.animations = [
+		{
+			id: 'walk',
+			cells: 3,
+			loop: true,
+			frames: [
+				{ cell: 0, ms: 100 },
+				{ cell: 2, ms: 100 }
+			]
+		},
+		{ id: 'slash', cells: 1, loop: false, frames: [{ cell: 0, ms: 100 }] }
+	];
+	const walk: [number, number][] = [
+		[32, 32],
+		[32, 32],
+		[32, 32]
+	];
+	delete walk[1];
+	rig.anchors = { hip: { walk: { south: walk }, slash: { south: [[32, 32]] } } };
+
+	const out = await exportFiles(p, {
+		engines: ['phaser'],
+		baked: false,
+		includeEditable: true,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	expect(out.errors).toEqual([]);
+	const json = (name: string) =>
+		JSON.parse(new TextDecoder().decode(out.entries.find((file) => file.name === name)!.data));
+	const portable = json('manifest.json') as Manifest;
+	expect(portable.rig.anchors?.hip?.walk?.south).toBeUndefined();
+	expect(portable.rig.anchors?.hip?.slash?.south).toEqual([[32, 32]]);
+	expect(portable.actionLayers?.planes[0].anchors[0].cells).toEqual([[33, 33], null, [33, 33]]);
+	expect(Object.hasOwn(walk, 1)).toBe(false);
+
+	const editable = json('source/project.json').manifest as Manifest;
+	expect(editable.rig.anchors?.hip?.walk?.south).toEqual([[32, 32], null, [32, 32]]);
+	const imported = await readCharacterZip(await zip(out.entries));
+	const row = imported.project.manifest.rig.anchors!.hip!.walk.south!;
+	expect(Object.hasOwn(row, 1)).toBe(false);
+	expect(row).toStrictEqual(walk);
 });
 
 test('playlist cell references and counts must be integers', () => {

@@ -28,19 +28,54 @@ describe('Live views roles', () => {
 			clip('sword-slash'),
 			clip('big-leap')
 		];
-		// Idle and Walk keep their exact IDs, as before Live views settings.
-		expect(automaticClip(animations, 'walk')).toBeUndefined();
+		expect(automaticClip(animations, 'walk')).toBe('walk-cycle');
 		expect(automaticClip([...animations, clip('walk')], 'walk')).toBe('walk');
 		expect(automaticClip(animations, 'attack')).toBe('cross-punch');
-		// A State never stands in for an action, and whole words only.
+		// Moves come before States.
 		expect(automaticClip(animations, 'jump')).toBe('big-leap');
 		expect(automaticClip([...animations, clip('attack')], 'attack')).toBe('attack');
-		expect(automaticClip([clip('rune-blast'), clip('hopscotch')], 'jump')).toBeUndefined();
+		expect(automaticClip([clip('rune-blast')], 'jump')).toBeUndefined();
 		expect(automaticClip([clip('attack', 'state')], 'attack')).toBe('attack');
 		expect(automaticClip(animations, 'attackUp')).toBeUndefined();
 		// Run names a sustained gait only: a dash is a burst, not a sprint.
 		expect(automaticClip([clip('dash'), clip('sprint-loop')], 'run')).toBe('sprint-loop');
 		expect(automaticClip([clip('dash')], 'run')).toBeUndefined();
+	});
+
+	test('Automatic reads common move names and display names for every role', () => {
+		const animations = [
+			clip('default', 'state'),
+			clip('walk_attack'),
+			clip('idle_breathing'),
+			clip('running'),
+			clip('cross_punch'),
+			clip('walking'),
+			{ ...clip('thrust-the'), name: 'Slash 2' },
+			{ ...clip('move-3'), name: 'Jumping' }
+		];
+		expect(liveClips(animations)).toMatchObject({
+			idle: ['idle_breathing', 'default'],
+			// A combined move never stands in for the gait.
+			walk: ['walking', 'idle_breathing', 'default'],
+			run: ['running', 'walking', 'idle_breathing', 'default'],
+			attack: ['walk_attack'],
+			jump: ['move-3']
+		});
+		expect(automaticClip([clip('IdleLoop'), clip('StrollSlow')], 'walk')).toBe('StrollSlow');
+		expect(automaticClip([clip('IdleLoop')], 'idle')).toBe('IdleLoop');
+		expect(automaticClip([{ ...clip('fast'), name: 'Sword thrust' }], 'attack')).toBe('fast');
+		// Role words match as prefixes; stab matches whole so "stable" never attacks.
+		expect(automaticClip([clip('walkcycle'), clip('idleloop')], 'walk')).toBe('walkcycle');
+		expect(automaticClip([clip('runner_loop')], 'run')).toBe('runner_loop');
+		expect(automaticClip([clip('stable'), clip('Attacks')], 'attack')).toBe('Attacks');
+		expect(automaticClip([clip('hopping'), clip('casting')], 'jump')).toBe('hopping');
+		expect(automaticClip([clip('idly_sway')], 'idle')).toBe('idly_sway');
+		// Moves come first; States are then searched the same way, exact ID before words.
+		expect(automaticClip([clip('walk', 'state'), clip('walking')], 'walk')).toBe('walking');
+		expect(automaticClip([clip('walk', 'state')], 'walk')).toBe('walk');
+		expect(automaticClip([clip('walk_pose', 'state')], 'walk')).toBe('walk_pose');
+		expect(automaticClip([clip('jump-pose', 'state'), clip('jump', 'state')], 'jump')).toBe('jump');
+		expect(automaticClip([clip('default', 'state')], 'idle')).toBeUndefined();
 	});
 
 	test('chains fall back Run to Walk to Idle to Standing, and Attack up and down to Attack', () => {

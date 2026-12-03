@@ -3,8 +3,10 @@
 import { decodePng, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { copyMissingArtwork } from './workspace-mode.ts';
+import type { BodyFitting } from '../frames/body-fit-record.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
-import { pinnedArtwork } from '../rig/rig.ts';
+import type { StandingRevision } from '../rig/standing-revision.ts';
+import { pinnedArtwork, type DirectionName } from '../rig/rig.ts';
 import * as db from './db.ts';
 import type { Item, Manifest, Preset, Project, Sha256, Slot } from './manifest.ts';
 import { supportedFormat } from './manifest.ts';
@@ -29,6 +31,7 @@ export interface StoredProject {
 		manifest: Manifest;
 		skeletons?: Record<string, Skeleton>;
 		savedAt: string;
+		standingRevisions?: StoredProject['standingRevisions'];
 	}[];
 	/** The current Trash entry for each archived Shop folder. */
 	shopTrashFolders?: Record<string, string>;
@@ -42,6 +45,9 @@ export interface StoredProject {
 	}; // internal atomic body-publication receipt; never exported
 	manifest: Manifest;
 	skeletons?: Record<string, Skeleton>; // cell key -> keypoints (mirrored cells flipped)
+	/** Internal accepted Standing calibration heads, keyed by drawn facing. */
+	standingRevisions?: Partial<Record<DirectionName, StandingRevision>>;
+	bodyFitting?: BodyFitting;
 	rigQa?: unknown;
 	character?: { id: string; looks: string; verifyStanding?: true };
 	/** Set by a restore: the backup's character ID and content fingerprint, so restoring that backup again can tell an
@@ -219,7 +225,8 @@ export async function saveItem(
 	ladder: Slot[],
 	check?: (rec: StoredProject) => void,
 	stored?: Parameters<typeof db.updateCharacter>[3],
-	encoded?: Map<string, Blob>
+	encoded?: Map<string, Blob>,
+	checkpoint?: db.CharacterCheckpoint
 ): Promise<void> {
 	await db.updateCharacter<StoredProject>(
 		id,
@@ -237,7 +244,8 @@ export async function saveItem(
 			rec.savedAt = new Date().toISOString();
 			return rec;
 		},
-		stored
+		stored,
+		checkpoint
 	);
 }
 

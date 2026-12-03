@@ -51,6 +51,7 @@
 	import {
 		ui,
 		doc,
+		activeStoredProject,
 		store,
 		creates,
 		openProject,
@@ -1235,7 +1236,14 @@
 							selected={ui.anim}
 							compact={g.compactPlayback}
 							thumbnail={(key) =>
-								view.project && lookClipThumbnail(view.project, view.items, key, ui.dir)}
+								view.project &&
+								lookClipThumbnail(
+									view.project,
+									view.items,
+									key,
+									ui.dir,
+									activeStoredProject()?.bodyFitting
+								)}
 							onselect={(clip) => {
 								ui.anim = clip;
 								ui.frame = 0;

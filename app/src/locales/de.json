@@ -842,7 +842,6 @@
 		"faceShortcut": "Nach {direction} blicken ({shortcut})",
 		"directionUnavailable": "Für diese Animation fehlt die Ansicht in Blickrichtung {direction}",
 		"loading": "Wird geladen",
-		"showIdOnly": "Nur {id} anzeigen",
 		"previewControls": "Vorschausteuerung",
 		"titlePlayPauseSpace": "Abspielen/Pausieren (Leertaste)",
 		"previousFrame": "Vorheriger Frame",
@@ -1264,6 +1263,7 @@
 		"resetColors": "Farben zurücksetzen",
 		"randomItem": "Zufälliger Gegenstand: {name}",
 		"saveOutfit": "Outfit speichern",
+		"frameEdit": "Frame-Bearbeitung",
 		"deleteOutfit": "Outfit in den Papierkorb",
 		"deleteDemoOutfit": "Outfit löschen",
 		"renameOutfit": "Outfit umbenennen",
@@ -1503,6 +1503,8 @@
 			"missingOtherMoves": "Einige Animationen einer anderen Figur fehlen in den Einstellungen.",
 			"missingNamedMoves": "Einige Animationen von {name} fehlen in den Einstellungen.",
 			"staleItem": "{item}: Ausgelassen, weil der Gegenstand nicht mehr auf den Grundkörper passt.",
+			"pendingBodyFitting": "{item}: Bleibt aus den Spieldateien ausgeschlossen, bis der Sitz am bearbeiteten Körper geprüft wurde.",
+			"fullEditableMove": "Die bearbeitbare PixelDoll-Kopie enthält den vollständigen Charakter und seine Passformprüfung. Die Spieldateien enthalten die gewählte Bewegung und ihre erforderlichen Referenzbewegungen.",
 			"unfittedItem": "{item}: Wie für einen anderen Grundkörper gezeichnet angelegt, nicht an diese Figur angepasst.",
 			"noBodyFrames": "{move}: Keine Frames des Grundkörpers zum Abspielen vorhanden.",
 			"emptyFrames": {
@@ -1612,10 +1614,12 @@
 			"semiAlpha": "Teiltransparente Kanten wurden in harte Pixelgrafik-Transparenz umgewandelt.",
 			"upscaledBase": "Die Standbilder sehen wie eine {scale}x-Vergrößerung aus. Sie bleiben unverändert: Gegenstände daraus brauchen mehr Pixel, mischen Pixelgrößen und lassen sich weniger sauber umfärben. Importiere nach Möglichkeit die Originalgrafik in 1x.",
 			"detailsDropped": "Einige gespeicherte Angaben zur Figur waren beschädigt und wurden ausgelassen. Richte bei Bedarf ihr Posen-Rig erneut ein.",
+			"historyDropped": "Ein Teil des Bearbeitungsverlaufs konnte nicht übernommen werden. Dadurch lassen sich manche Originalgrafiken möglicherweise nicht wiederherstellen.",
 			"compressedBase": "Die Standbilder sehen komprimiert oder neu skaliert aus: Viele Farben kommen nur einmal vor. Sie bleiben unverändert: Gegenstände daraus lassen sich schlechter freistellen, umfärben und ausrichten. Importiere nach Möglichkeit das Original.",
 			"stateMovesLeftOut": "Animationen aus „{state}“ wurden weggelassen: Dieser Zustand verwendet eine andere Figurengröße oder Perspektive. Importiere ihn als eigene Figur.",
 			"paperDollPoses": "Nur die Grundpose wurde importiert. Weitere Posen der Anziehfigur wurden weggelassen.",
 			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
+			"equipmentMismatch": "Die PixelLab-Ausrüstung dieser Figur zeigt einen anderen Körper, daher wurden ihre Gegenstände weggelassen.",
 			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Sie passen nicht zu den Frames der Figur.",
 			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben.",
 			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen.",
@@ -1672,7 +1676,7 @@
 			"cutPixels": "Bei {path} gingen in einer Zelle mit {frame} px Seitenlänge {cut} sichtbare Pixel verloren. Importiere eine kleinere Figur. Grafiken werden nie skaliert.",
 			"emptyFrame": "{path} ist ein leerer Frame.",
 			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein.",
-			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige paperdoll.json. Lade ihn erneut von PixelLab herunter.",
+			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige {file}. Lade ihn erneut von PixelLab herunter.",
 			"paperDollFile": "In diesem Anziehfigur-Export fehlt {path}. Lade ihn erneut von PixelLab herunter.",
 			"pixelLabPending": "PixelLab erstellt diese Figur noch. Versuche den Import erneut, wenn sie fertig ist.",
 			"pixelLabNotFound": "PixelLab konnte diese Figur nicht finden.",
@@ -1680,35 +1684,17 @@
 			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut.",
 			"pixelLabTooLarge": "Diese Figuren-ZIP überschreitet das Importlimit von 64 MB.",
 			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert.",
-			"noEquipment": "Dieses ZIP enthält keine PixelLab-Gegenstände. Wähle in PixelLab Export → Equipment spritesheets (ZIP)."
+			"equipmentPending": "PixelLab erstellt die Ausrüstung dieser Figur noch. Versuche es erneut, wenn sie fertig ist.",
+			"equipmentExport": "Der Ausrüstungs-Download von PixelLab ist fehlgeschlagen ({status}). Versuche es später erneut.",
+			"equipmentNotYours": "PixelLab teilt die Ausrüstung einer Figur nur mit dem Konto, das sie erstellt hat."
 		},
 		"titleFile": "Aus Datei importieren",
 		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
 		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur.",
 		"equipment": {
-			"title": "Separate Ausrüstungsgegenstände (optional)",
-			"hint": "Exportiere für eine Paper Doll das Equipment-spritesheets-ZIP aus PixelLab und lege es hier ab, um ihre Ausrüstung als separate Gegenstände hinzuzufügen.",
-			"instructions": "Anleitung",
-			"steps": {
-				"open": "Wähle {open}.",
-				"export": "Wähle auf der Seite der Figur oben {export} und dann {equipment}.",
-				"drop": "Lege das heruntergeladene ZIP irgendwo hier ab oder wähle {drop}."
-			},
-			"example": "Beispiel aus PixelLab",
-			"menuImage": "Das Export-Menü von PixelLab mit hervorgehobenem Equipment spritesheets (ZIP)",
-			"open": "Figur in PixelLab öffnen",
-			"openName": "Figur in PixelLab öffnen",
-			"zip": "Ausrüstungs-ZIP",
-			"drop": "ZIP hier ablegen oder Datei auswählen",
-			"release": "Loslassen, um Ausrüstung hinzuzufügen",
-			"added": {
-				"one": "{count} Ausrüstungsgegenstand hinzugefügt.",
-				"other": "{count} Ausrüstungsgegenstände hinzugefügt."
-			},
-			"mismatch": {
-				"one": "Dieses ZIP zeigt einen anderen Körper. Prüfe, ob es dieselbe Figur ist. {count} Ausrüstungsgegenstand hinzugefügt.",
-				"other": "Dieses ZIP zeigt einen anderen Körper. Prüfe, ob es dieselbe Figur ist. {count} Ausrüstungsgegenstände hinzugefügt."
-			}
+			"withoutItems": "Sie wird vorerst ohne ihre Ausrüstungsgegenstände importiert.",
+			"connect": "Verbinde PixelLab, um auch die Ausrüstungsgegenstände einer Anziehfigur zu übernehmen.",
+			"loading": "Ausrüstung wird von PixelLab geladen …"
 		}
 	},
 	"incompatible": {
@@ -2129,6 +2115,8 @@
 			"listCharactersNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Vorschaubilder können ohne deinen Token von den zurückgegebenen Bild-URLs geladen werden.",
 			"downloadZip": "Figuren-ZIP herunterladen",
 			"downloadZipNote": "Benötigt eine gültige Figuren-UUID oder einen Link zum PixelLab-Editor. Öffentlicher Download ohne Konto-Token und ohne Generierungen. Das ZIP wird geprüft und lokal gespeichert.",
+			"downloadEquipment": "Ausrüstungs-ZIP herunterladen",
+			"downloadEquipmentNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Fügt die Gegenstände einer Anziehfigur als eigene Ebenen hinzu. PixelLab antwortet mit 404, wenn die Figur keine Ausrüstung hat.",
 			"createBase": "Grundfigur erstellen",
 			"facingRotation": "Leichte Drehung zeichnen · {direction}",
 			"dressFrozen": {
@@ -3436,6 +3424,104 @@
 		"noArtworkResized": "Nach der Größenänderung ist keine sichtbare Grafik übrig. Wähle ein anderes Bild.",
 		"noArtwork": "Dieses Bild enthält keine sichtbare Grafik. Wähle eine andere Datei."
 	},
+	"frameEditor": {
+		"unified": {
+			"title": "Pixiful",
+			"enlarge": "Vergrößern",
+			"edit": "Bearbeiten",
+			"openBody": "Körperframes bearbeiten",
+			"openItem": "Gegenstandsframes bearbeiten",
+			"alignItem": "Ausrichtung anpassen",
+			"editJoints": "Gelenke bearbeiten",
+			"importAndEdit": "Importieren und bearbeiten",
+			"saved": "In „{name}“ gespeichert.",
+			"standing": "Standreferenz",
+			"context": "Animation",
+			"direction": "Blickrichtung",
+			"range": "Animationsframes",
+			"rangeStart": "Erster Frame der Wiedergabe",
+			"rangeEnd": "Letzter Frame der Wiedergabe",
+			"rangeSingle": "Aktueller Frame",
+			"rangeSelected": "Ausgewählter Bereich",
+			"rangeAll": "Alle Frames in dieser Blickrichtung",
+			"rangeOutside": "Wähle einen Frame innerhalb des Animationsbereichs.",
+			"rangeCount": {
+				"one": "{n} Quellframe",
+				"other": "{n} Quellframes"
+			},
+			"noJoints": "Dieser Frame enthält keine bearbeitbaren Gelenkmesswerte.",
+			"jointTool": "Gelenke",
+			"jointEdit": "Gelenk anpassen",
+			"jointPosition": "X {x} · Y {y} px",
+			"jointHelp": "Korrigiere die gemessenen Gelenkpositionen in diesem Frame.",
+			"draftConflict": "Der gespeicherte Editorentwurf wurde geändert.",
+			"draftLimit": "Diese Bearbeitung ist zu umfangreich für die automatische Wiederherstellung.",
+			"projectLimit": "Dieser Charakter ist zu groß für Pixiful.",
+			"unavailable": "Diese Grafik kann nicht bearbeitet werden.",
+			"loading": "Charaktergrafik wird geöffnet…",
+			"recover": "Entwurf vom {when} wiederherstellen",
+			"discardStale": "Veralteten Entwurf vom {when} verwerfen",
+			"discardDraft": "Entwurf vom {when} verwerfen",
+			"discardDraftBody": "Der ausgewählte Entwurf wird gelöscht.",
+			"effect": "Körperänderungen können Ausrüstung bis zur Passformprüfung ausblenden.",
+
+			"titleFor": "Pixiful · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "Hinterer Teil",
+			"frontPiece": "Vorderer Teil",
+			"palette": "Wähle eine Farbe aus der ausgewählten Grafik.",
+			"jointConflict": "Mache vor dem Speichern die Grafikänderung oder die Gelenkkorrektur im betroffenen Frame rückgängig."
+		},
+		"fitting": {
+			"pending": "Passform prüfen",
+			"review": "Passform überprüfen",
+			"detail": "In Frames mit ausstehender Passformprüfung ausgeblendet.",
+			"inspect": "Prüfe im ausgewählten Frame, wie {name} zum bearbeiteten Körper passt.",
+			"pendingFrame": "Frame zur Prüfung",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Passform bestätigt",
+			"unavailable": "Das Originalbild dieses Frames ist für die Prüfung nicht verfügbar.",
+			"changed": "Dieser Frame hat sich geändert. Schließe die Passformprüfung und öffne sie erneut.",
+			"saved": "Passformprüfung gespeichert."
+		},
+		"body": {
+			"empty": "Lass mindestens ein Körperpixel sichtbar."
+		},
+		"fittingChangeBlocked": "Diese Änderung würde die gespeicherte Passformprüfung ungültig machen.",
+		"standing": {
+			"edit": "Gelenke der Standpose bearbeiten",
+			"context": "Standreferenz · {dir}",
+			"chooseJoint": "Gelenk auswählen",
+			"nose": "Nase",
+			"neck": "Hals",
+			"rightShoulder": "Rechte Schulter",
+			"rightElbow": "Rechter Ellbogen",
+			"rightWrist": "Rechtes Handgelenk",
+			"leftShoulder": "Linke Schulter",
+			"leftElbow": "Linker Ellbogen",
+			"leftWrist": "Linkes Handgelenk",
+			"rightHip": "Rechte Hüfte",
+			"rightKnee": "Rechtes Knie",
+			"rightAnkle": "Rechter Knöchel",
+			"leftHip": "Linke Hüfte",
+			"leftKnee": "Linkes Knie",
+			"leftAnkle": "Linker Knöchel",
+			"rightEye": "Rechtes Auge",
+			"leftEye": "Linkes Auge",
+			"rightEar": "Rechtes Ohr",
+			"leftEar": "Linkes Ohr"
+		},
+		"draftSaved": "Entwurf gespeichert.",
+		"conflict": "Diese Frames wurden nach dem Öffnen des Editors geändert. Dein Entwurf ist noch verfügbar.",
+		"open": "Frame {n} für {dir} bearbeiten",
+		"loading": "Frame wird geöffnet…",
+		"unavailable": "Dieser Ausrüstungsframe kann nicht bearbeitet werden.",
+		"left": "Links",
+		"right": "Rechts",
+		"up": "Oben",
+		"down": "Unten",
+		"saving": "Wird gespeichert…"
+	},
 	"fixFrames": {
 		"open": "Frames korrigieren",
 		"title": "Frames korrigieren",
@@ -3823,10 +3909,6 @@
 		"title": "Gegenstände importieren",
 		"intro": "Ein PixelDoll-ZIP, eine Sicherung, eine geteilte Figur oder das Equipment-spritesheets-ZIP einer Paper Doll aus PixelLab. Kostenlos, wenn die Gegenstände zu dieser Figur passen.",
 		"drop": "ZIP hier ablegen",
-		"steps": {
-			"open": "Öffne die Figur in PixelLab.",
-			"drop": "Lege das heruntergeladene ZIP hier ab oder wähle {choose}."
-		},
 		"empty": "Dieses ZIP enthält keine fertigen Gegenstände.",
 		"skipped": {
 			"one": "{count} Gegenstand konnte nicht gelesen werden.",

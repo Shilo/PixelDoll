@@ -842,7 +842,6 @@
 		"faceShortcut": "{direction} yönüne dönün ({shortcut})",
 		"directionUnavailable": "Bu animasyonda {direction} yönü yok",
 		"loading": "Yükleniyor",
-		"showIdOnly": "Yalnızca {id} yönünü gösterin",
 		"previewControls": "Önizleme kontrolleri",
 		"titlePlayPauseSpace": "Oynatın / duraklatın (Space)",
 		"previousFrame": "Önceki kare",
@@ -1264,6 +1263,7 @@
 		"resetColors": "Renkleri sıfırlama",
 		"randomItem": "{name} için rastgele eşya",
 		"saveOutfit": "Kıyafet kaydetme",
+		"frameEdit": "Kare düzenleme",
 		"deleteOutfit": "Kıyafeti çöp kutusuna taşı",
 		"deleteDemoOutfit": "Kıyafeti sil",
 		"renameOutfit": "Kıyafeti yeniden adlandırma",
@@ -1503,6 +1503,8 @@
 			"missingOtherMoves": "Başka bir karakterin bazı animasyonları ayarlarda bulunamadı.",
 			"missingNamedMoves": "{name} karakterinin bazı animasyonları ayarlarda bulunamadı.",
 			"staleItem": "{item}: Artık gövdeyle eşleşmediği için dahil edilmedi.",
+			"pendingBodyFitting": "{item}: Düzenlenen gövdeye uyumu incelenene kadar oyun dosyalarına eklenmez.",
+			"fullEditableMove": "Düzenlenebilir PixelDoll kopyasında karakterin tamamı ve uyum incelemesi bulunur. Oyun dosyalarında seçilen hareket ve gerekli referans hareketleri bulunur.",
 			"unfittedItem": "{item}: Bu karaktere uyarlanmadı; başka bir gövde için çizildiği hâliyle giydirildi.",
 			"noBodyFrames": "{move}: Oynatılacak gövde karesi yok.",
 			"emptyFrames": {
@@ -1612,10 +1614,12 @@
 			"semiAlpha": "Kısmen şeffaf kenarlar piksel sanatına uygun şeffaflığa dönüştürüldü.",
 			"upscaledBase": "Ayakta duran görsel {scale}x büyütülmüş gibi görünüyor. Olduğu gibi tutulur: ondan yapılan eşyalar daha fazla piksel kullanır, piksel boyutlarını karıştırır ve renk değişimi daha az temiz olur. Mümkünse özgün 1x görseli içe aktarın.",
 			"detailsDropped": "Kayıtlı bazı karakter bilgileri bozuktu ve dahil edilmedi. Gerekirse poz rig’ini yeniden kurun.",
+			"historyDropped": "Düzenleme geçmişinin bir bölümü korunamadı. Bu durum özgün görselleri geri yüklemeyi sınırlayabilir.",
 			"compressedBase": "Ayakta duran görsel sıkıştırılmış veya yeniden ölçeklenmiş görünüyor: birçok rengi yalnızca bir kez geçiyor. Olduğu gibi tutulur: ondan yapılan eşyaları kesmek, renklendirmek ve hizalamak zorlaşır. Mümkünse özgün görseli içe aktarın.",
 			"stateMovesLeftOut": "“{state}” durumundaki animasyonlar dışarıda bırakıldı: bu durum farklı karakter boyutu veya kamera açısı kullanıyor. Ayrı bir karakter olarak içe aktarın.",
 			"paperDollPoses": "Yalnızca temel poz içe aktarıldı. Kâğıt bebeğin diğer pozları dışarıda bırakıldı.",
 			"paperDollVariant": "“{item}” dışarıda bırakıldı: bu dışa aktarımda görseli yok.",
+			"equipmentMismatch": "Bu karakterin PixelLab ekipmanı farklı bir gövde gösteriyor, bu yüzden eşyaları dahil edilmedi.",
 			"paperDollLayers": "“{item}” eşyasının bazı kareleri dışarıda bırakıldı: karakterin karelerine sığmıyor.",
 			"tooManyMoves": "Yalnızca ilk {kept} animasyon içe aktarıldı; {left} animasyon daha dışarıda bırakıldı. Bir karakter, duruş dışında en fazla 99 animasyon içerebilir.",
 			"obliqueView": "PixelLab bu karakteri eğik görünümde çizdi. Görseli olduğu gibi korunur; yeni eşyalar ve animasyonlar yüksek yukarıdan bakış kamerasını kullanır, uyumlarını kontrol edin.",
@@ -1672,7 +1676,7 @@
 			"cutPixels": "{path} dosyası {frame} px boyutundaki bir hücrede {cut} görünür piksel kaybeder. Daha küçük bir karakter içe aktarın; görseller yeniden ölçeklenmez.",
 			"emptyFrame": "{path} boş bir kare.",
 			"nameLength": "1–60 karakter uzunluğunda bir karakter adı girin.",
-			"paperDollShape": "Bu kâğıt bebek dışa aktarımında geçersiz bir paperdoll.json var. PixelLab’den yeniden indirin.",
+			"paperDollShape": "Bu kâğıt bebek dışa aktarımında geçersiz bir {file} var. PixelLab’den yeniden indirin.",
 			"paperDollFile": "Bu kâğıt bebek dışa aktarımında {path} eksik. PixelLab’den yeniden indirin.",
 			"pixelLabPending": "PixelLab bu karakteri hâlâ oluşturuyor. Bittiğinde yeniden içe aktarmayı deneyin.",
 			"pixelLabNotFound": "PixelLab bu karakteri bulamadı.",
@@ -1680,35 +1684,17 @@
 			"pixelLabExport": "PixelLab dışa aktarımı başarısız oldu ({status}). Daha sonra yeniden deneyin.",
 			"pixelLabTooLarge": "Bu karakter ZIP dosyası 64 MB içe aktarma sınırını aşıyor.",
 			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü.",
-			"noEquipment": "Bu ZIP dosyasında PixelLab eşyası yok. PixelLab’de Export → Equipment spritesheets (ZIP) seçeneğini seçin."
+			"equipmentPending": "PixelLab bu karakterin ekipmanını hâlâ oluşturuyor. Bittiğinde yeniden deneyin.",
+			"equipmentExport": "PixelLab ekipman indirmesi başarısız oldu ({status}). Daha sonra yeniden deneyin.",
+			"equipmentNotYours": "PixelLab bir karakterin ekipmanını yalnızca onu oluşturan hesapla paylaşır."
 		},
 		"titleFile": "Dosyadan içe aktar",
 		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
 		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın.",
 		"equipment": {
-			"title": "Ayrı ekipman eşyaları (isteğe bağlı)",
-			"hint": "Paper doll için PixelLab’den Equipment spritesheets ZIP dosyasını dışa aktarın ve ekipmanını ayrı eşyalar olarak eklemek için buraya bırakın.",
-			"instructions": "Talimatlar",
-			"steps": {
-				"open": "{open} seçeneğini seçin.",
-				"export": "Karakterin sayfasında üstteki {export} seçeneğini, ardından {equipment} seçeneğini seçin.",
-				"drop": "İndirilen ZIP dosyasını buraya herhangi bir yere bırakın veya {drop} seçeneğini seçin."
-			},
-			"example": "PixelLab’den örnek",
-			"menuImage": "Equipment spritesheets (ZIP) vurgulanmış PixelLab Export menüsü",
-			"open": "Karakteri PixelLab’de aç",
-			"openName": "Karakteri PixelLab’de aç",
-			"zip": "Ekipman ZIP dosyası",
-			"drop": "ZIP dosyasını buraya bırakın veya bir dosya seçin",
-			"release": "Ekipmanı eklemek için bırakın",
-			"added": {
-				"one": "{count} ekipman eşyası eklendi.",
-				"other": "{count} ekipman eşyası eklendi."
-			},
-			"mismatch": {
-				"one": "Bu ZIP farklı bir beden gösteriyor. Aynı karakter olduğundan emin olun. {count} ekipman eşyası eklendi.",
-				"other": "Bu ZIP farklı bir beden gösteriyor. Aynı karakter olduğundan emin olun. {count} ekipman eşyası eklendi."
-			}
+			"withoutItems": "Şimdilik ekipman eşyaları olmadan içe aktarılır.",
+			"connect": "Bir kâğıt bebeğin ekipman eşyalarını da almak için PixelLab hesabınızı bağlayın.",
+			"loading": "Ekipman PixelLab’den alınıyor…"
 		}
 	},
 	"incompatible": {
@@ -2129,6 +2115,8 @@
 			"listCharactersNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Önizleme küçük resimleri de belirteciniz olmadan dönen görsel adreslerinden indirilebilir.",
 			"downloadZip": "Karakter ZIP dosyasını indirin",
 			"downloadZipNote": "Geçerli bir karakter UUID değeri veya PixelLab oluşturucu bağlantısı gerekir. Hesap belirteci olmadan herkese açık indirme yapılır; üretim hakkı kullanılmaz. ZIP incelenir ve yerel olarak kaydedilir.",
+			"downloadEquipment": "Ekipman ZIP dosyasını indir",
+			"downloadEquipmentNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Bir kâğıt bebeğin eşyalarını ayrı katmanlar olarak ekler. Karakterin ekipmanı yoksa PixelLab 404 yanıtı verir.",
 			"createBase": "Temel karakteri oluşturun",
 			"facingRotation": "Hafif dönüş çiz · {direction}",
 			"dressFrozen": {
@@ -3436,6 +3424,104 @@
 		"noArtworkResized": "Küçültmeden sonra görünür bir çizim kalmadı. Farklı bir görsel seçin.",
 		"noArtwork": "Bu görselde görünür bir çizim yok. Farklı bir dosya seçin."
 	},
+	"frameEditor": {
+		"unified": {
+			"title": "Pixiful",
+			"enlarge": "Büyüt",
+			"edit": "Düzenle",
+			"openBody": "Gövde karelerini düzenle",
+			"openItem": "Eşya karelerini düzenle",
+			"alignItem": "Hizalamayı ayarla",
+			"editJoints": "Eklemleri düzenle",
+			"importAndEdit": "İçe aktar ve düzenle",
+			"saved": "“{name}” için kaydedildi.",
+			"standing": "Ayakta duruş referansı",
+			"context": "Animasyon",
+			"direction": "Yön",
+			"range": "Animasyon kareleri",
+			"rangeStart": "Oynatılacak ilk kare",
+			"rangeEnd": "Oynatılacak son kare",
+			"rangeSingle": "Geçerli kare",
+			"rangeSelected": "Seçili aralık",
+			"rangeAll": "Bu yöndeki tüm kareler",
+			"rangeOutside": "Animasyon aralığından bir kare seçin.",
+			"rangeCount": {
+				"one": "{n} kaynak kare",
+				"other": "{n} kaynak kare"
+			},
+			"noJoints": "Bu karede düzenlenebilecek eklem ölçümü yok.",
+			"jointTool": "Eklemler",
+			"jointEdit": "Eklemi ayarla",
+			"jointPosition": "X {x} · Y {y} px",
+			"jointHelp": "Bu karede ölçülen eklem konumlarını düzeltin.",
+			"draftConflict": "Düzenleyicide kaydedilen taslak değişti.",
+			"draftLimit": "Bu düzenleme otomatik olarak geri yüklenemeyecek kadar büyük.",
+			"projectLimit": "Bu karakter Pixiful’da açılamayacak kadar büyük.",
+			"unavailable": "Bu çizim düzenlenemiyor.",
+			"loading": "Karakter çizimi açılıyor…",
+			"recover": "Taslağı geri yükle ({when})",
+			"discardStale": "Güncel olmayan taslağı sil ({when})",
+			"discardDraft": "{when} tarihli taslağı sil",
+			"discardDraftBody": "Seçili taslak silinecek.",
+			"effect": "Gövde düzenlemeleri, uyum kontrolüne kadar ekipmanı gizleyebilir.",
+
+			"titleFor": "Pixiful · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "Arka parça",
+			"frontPiece": "Ön parça",
+			"palette": "Seçili çizimden bir renk seçin.",
+			"jointConflict": "Kaydetmeden önce ilgili karedeki çizim değişikliğini veya eklem düzeltmesini geri alın."
+		},
+		"fitting": {
+			"pending": "Uyum incelemesi gerekiyor",
+			"review": "Uyumu incele",
+			"detail": "Uyum incelemesi bekleyen karelerde gizlenir.",
+			"inspect": "Seçili karede “{name}” adlı eşyanın düzenlenen gövdeye uyumunu kontrol edin.",
+			"pendingFrame": "İncelenecek kare",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Uyumu onayla",
+			"unavailable": "Bu karenin özgün çizimi inceleme için kullanılamıyor.",
+			"changed": "Bu kare değişti. Uyum incelemesini kapatıp yeniden açın.",
+			"saved": "Uyum incelemesi kaydedildi."
+		},
+		"body": {
+			"empty": "En az bir gövde pikselini görünür bırakın."
+		},
+		"fittingChangeBlocked": "Bu değişiklik kaydedilen gövde uyumu incelemesini geçersiz kılar.",
+		"standing": {
+			"edit": "Ayakta duruş eklemlerini düzenle",
+			"context": "Ayakta duruş referansı · {dir}",
+			"chooseJoint": "Bir eklem seç",
+			"nose": "Burun",
+			"neck": "Boyun",
+			"rightShoulder": "Sağ omuz",
+			"rightElbow": "Sağ dirsek",
+			"rightWrist": "Sağ el bileği",
+			"leftShoulder": "Sol omuz",
+			"leftElbow": "Sol dirsek",
+			"leftWrist": "Sol el bileği",
+			"rightHip": "Sağ kalça",
+			"rightKnee": "Sağ diz",
+			"rightAnkle": "Sağ ayak bileği",
+			"leftHip": "Sol kalça",
+			"leftKnee": "Sol diz",
+			"leftAnkle": "Sol ayak bileği",
+			"rightEye": "Sağ göz",
+			"leftEye": "Sol göz",
+			"rightEar": "Sağ kulak",
+			"leftEar": "Sol kulak"
+		},
+		"draftSaved": "Taslak kaydedildi.",
+		"conflict": "Düzenleyiciyi açtıktan sonra bu kareler değişti. Taslağın hâlâ kullanılabilir.",
+		"open": "{dir} yönünde {n}. kareyi düzenle",
+		"loading": "Kare açılıyor…",
+		"unavailable": "Bu ekipman karesi düzenlenemiyor.",
+		"left": "Sol",
+		"right": "Sağ",
+		"up": "Yukarı",
+		"down": "Aşağı",
+		"saving": "Kaydediliyor…"
+	},
 	"fixFrames": {
 		"open": "Kareleri düzeltin",
 		"title": "Kareleri düzeltin",
@@ -3823,10 +3909,6 @@
 		"title": "Eşyaları içe aktarın",
 		"intro": "Bir PixelDoll ZIP dosyası, yedek, paylaşılan karakter veya PixelLab’den bir paper doll’un Equipment spritesheets ZIP dosyası. Eşyaları bu karaktere uyarsa ücretsizdir.",
 		"drop": "ZIP dosyasını buraya bırakın",
-		"steps": {
-			"open": "Karakteri PixelLab’de açın.",
-			"drop": "İndirilen ZIP dosyasını buraya bırakın veya {choose} seçeneğini seçin."
-		},
 		"empty": "Bu ZIP dosyasında tamamlanmış eşya yok.",
 		"skipped": {
 			"one": "{count} eşya okunamadı.",

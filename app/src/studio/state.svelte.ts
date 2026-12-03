@@ -48,6 +48,7 @@ import {
 	storeVariants
 } from '../lib/dress/dress.ts';
 import {
+	bakedFrame,
 	composeCell,
 	cellImg,
 	drawList,
@@ -76,6 +77,8 @@ import {
 } from '../lib/store/project.ts';
 import * as db from '../lib/store/db.ts';
 import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
+import type { ExactFittingReceipt } from '../lib/frames/body-fit-record.ts';
+import type { BodySaveChange } from '../lib/frames/body-save.ts';
 import {
 	deletedEntry,
 	listEntries,
@@ -206,6 +209,7 @@ import { knownErrorName, onceShown, type Problem } from '../lib/report/report.ts
 import { track } from '../lib/report/trail.ts';
 import { captureProblem } from './problemCapture.svelte.ts';
 import type { FramesFile, PreparedFrames } from '../lib/frames/save.ts';
+import { restoreFrameEdit } from '../lib/frames/restore-frame-edit.ts';
 import { mountSeatOffset, validMountSeatOffset } from '../lib/rig/riderSeat.ts';
 import type { Img } from '../lib/image/png.ts';
 import { stableStringify } from '../lib/image/hash.ts';
@@ -919,6 +923,11 @@ class Store {
 	resultsUnread = $state.raw<Record<string, true>>({});
 }
 export const store = new Store();
+
+export function activeStoredProject(projectId = doc.id) {
+	const record = store.exportRecord;
+	return doc.id === projectId && record?.id === projectId ? record : undefined;
+}
 /** Entries in Recently deleted, newest first: one per deletion, each restorable after a reload. */
 class DeletedList {
 	entries = $state.raw<RecentlyDeleted[]>([]);
@@ -1851,7 +1860,11 @@ const historyChanged = () =>
 		'history.changed'
 	);
 type ArtworkAction =
-	'change the frame of' | 'change directions for' | 'replace body frames of' | 'restore';
+	| 'change the frame of'
+	| 'change directions for'
+	| 'replace body frames of'
+	| 'calibrate'
+	| 'restore';
 /** Why the edit `action` names cannot be written again now: the same checks as the edit itself. */
 const artworkBlocked = (action: ArtworkAction, id: string) =>
 	action === 'change the frame of'
@@ -1874,7 +1887,7 @@ export async function prepareArtworkStep(
 		action?: ArtworkAction;
 		itemId?: string;
 	},
-	written: Map<string, Blob>
+	written: ReadonlyMap<string, Blob>
 ): Promise<UndoStep | undefined> {
 	const { projectId, before, after, action, itemId } = o;
 	// The artwork itself, not every hash-like string (a body hash or rig version names no stored image).
@@ -1912,9 +1925,14 @@ export async function prepareArtworkStep(
 				if (!current?.manifest || artworkOf(current) !== artworkOf(expect)) throw historyChanged();
 				const blocked = artworkBlocked(action, projectId);
 				if (blocked) throw blocked;
-				await duringCharacterEdit(() =>
-					db.saveIdleCharacter(current, withLiveParts(target, expect, current), blobs, action)
-				);
+				await duringCharacterEdit(async () => {
+					const replacement = withLiveParts(target, expect, current);
+					if (action === 'calibrate') {
+						const restored = await restoreFrameEdit(current, replacement, blobs);
+						if (restored === 'active-work') throw standingSaveHeld();
+						if (restored === 'conflict') throw historyChanged();
+					} else await db.saveIdleCharacter(current, replacement, blobs, action);
+				});
 			} else
 				await db.updateCharacter<StoredProject>(projectId, blobs, (stored) => {
 					const current = db.asLoaded(stored);
@@ -3568,7 +3586,7 @@ export function toggleTwoHanded(itemId: string) {
 
 /** The project with the item worn. An unworn item is placed as if it were worn, even when a worn item hides its category,
  *  so its order can be set and seen before it is worn. The manifest is lent only for this draw: saved hides stay as they are. */
-function placedOutfit(p: Project, itemId: string) {
+export function placedOutfit(p: Project, itemId: string) {
 	const m = p.manifest,
 		it = m.items.find((entry) => entry.id === itemId);
 	if (!it) return null;
@@ -3595,12 +3613,14 @@ export function placedOutfitFrames(itemId: string, animId = ui.anim): Img[][] {
 	const placed = p && anim?.frames.length ? placedOutfit(p, itemId) : null;
 	if (!p || !placed || !anim) return [];
 	const dirs = p.manifest.rig.directions;
+	const manifest = placed.project.manifest;
+	const bounds = bakedFrame({ ...manifest, items: equipped(manifest, placed.items) });
 	const byCell = new Map<number, Img[]>();
 	for (const { cell } of anim.frames)
 		if (!byCell.has(cell))
 			byCell.set(
 				cell,
-				dirs.map((dir) => composeCell(placed.project, placed.items, animId, dir.id, cell))
+				dirs.map((dir) => composeCell(placed.project, placed.items, animId, dir.id, cell, bounds))
 			);
 	const cropped = cropAll(anim.frames.flatMap(({ cell }) => byCell.get(cell)!));
 	return anim.frames.map((_, index) =>
@@ -3990,9 +4010,15 @@ export function openFrames(itemId = '', anim = '', back?: 'item' | 'clip') {
 		anim || (m.rig.animations.some((a) => a.id === ui.anim) ? ui.anim : m.rig.animations[0].id);
 	ui.sheet = 'frames';
 }
-export function framesBlocked(): LocalizedError | '' {
-	if (!doc.id.startsWith('rig-')) return '';
-	return characterEditBlocked('fix frames of', doc.id);
+export function pausePreview() {
+	const playing = ui.playing;
+	ui.playing = false;
+	return () => (ui.playing = playing);
+}
+
+export function framesBlocked(projectId = doc.id): LocalizedError | '' {
+	if (!projectId.startsWith('rig-')) return '';
+	return characterEditBlocked('fix frames of', projectId);
 }
 export async function prepareFrames(
 	projectId: string,
@@ -4033,7 +4059,11 @@ async function withItemStep<T>(
 }
 /** Save a reviewed import as one history step, which the notice's Undo also reverses. `name` is how the sheet calls the
  *  target. */
-export async function replaceFrames(prepared: PreparedFrames, name: string) {
+export async function replaceFrames(
+	prepared: PreparedFrames,
+	name: string,
+	onCommitted?: () => void
+) {
 	const request = openRequest,
 		{ projectId, plan } = prepared;
 	assertSetupIdle(projectId);
@@ -4046,6 +4076,7 @@ export async function replaceFrames(prepared: PreparedFrames, name: string) {
 			return frames.saveFrames(prepared, beforeWrite);
 		})
 	);
+	onCommitted?.();
 	await refreshSaved(projectId, request);
 	if (step)
 		toast(message('fixFrames.replaced', { count: plan.changed.length, name }), {
@@ -4055,6 +4086,107 @@ export async function replaceFrames(prepared: PreparedFrames, name: string) {
 			actionLabel: message('fixFrames.undo')
 		});
 }
+const standingSaveHeld = () =>
+	new LocalizedError(
+		'Wait for the current generation work to finish before fixing frames.',
+		'state.finishBeforeFixFrames'
+	);
+
+/** Workspace copies allow body-frame editing without a PixelLab key. */
+export const bodyEditorEnabled = () => workspaceCopy && !app.key;
+
+export const bodyFittingReviewEnabled = () => !workspaceCopy || bodyEditorEnabled();
+
+function assertBodyEditorAccess(enabled = bodyEditorEnabled) {
+	if (!enabled())
+		throw new LocalizedError(
+			'Could not save these frames. Nothing was changed. Try again.',
+			'fixFrames.errors.saveFailed'
+		);
+}
+
+function assertBodyEditorTarget(projectId: string, request: number, enabled = bodyEditorEnabled) {
+	if (doc.id !== projectId || request !== openRequest)
+		throw new LocalizedError('This item or move no longer exists.', 'fixFrames.errors.targetGone');
+	assertBodyEditorAccess(enabled);
+	const blocked = framesBlocked();
+	if (blocked) throw blocked;
+	assertSetupIdle(projectId);
+}
+
+async function recordBodyEditorStep(
+	projectId: string,
+	{ before, after, blobs }: BodySaveChange,
+	label: Message,
+	notice: Message,
+	enabled = bodyEditorEnabled
+) {
+	const step = await prepareArtworkStep(
+		{ projectId, label, before, after, action: 'calibrate' },
+		blobs
+	);
+	const apply = step?.edit;
+	if (step && apply)
+		step.edit = (redo) => {
+			assertBodyEditorAccess(enabled);
+			return apply(redo);
+		};
+	recordArtworkStep(projectId, step);
+	if (step)
+		toast(notice, {
+			tone: 'success',
+			duration: 10000,
+			action: () => undoStep(projectId, step),
+			actionLabel: message('fixFrames.undo')
+		});
+}
+
+export async function finishUnifiedFrameSave(
+	projectId: string,
+	{ before, after, blobs }: BodySaveChange
+) {
+	const request = openRequest;
+	const step = await prepareArtworkStep(
+		{ projectId, label: message('history.frameEdit'), before, after, action: 'calibrate' },
+		blobs
+	);
+	recordArtworkStep(projectId, step);
+	await refreshSaved(projectId, request);
+}
+
+export async function saveEditorFittingReview(
+	baseline: StoredProject,
+	images: Project['images'],
+	receipt: ExactFittingReceipt
+) {
+	const { id: projectId } = baseline;
+	const request = openRequest;
+	const changed = () =>
+		new LocalizedError(
+			'This fitting changed. Open the review again.',
+			'frameEditor.fitting.changed'
+		);
+	await flushSave();
+	assertBodyEditorTarget(projectId, request, bodyFittingReviewEnabled);
+	const { prepareBodyFittingReviewSave } =
+		await import('../lib/frames/body-fitting-review-save.ts');
+	const prepared = await prepareBodyFittingReviewSave(baseline, images, receipt);
+	if (prepared.status !== 'ready') throw changed();
+	assertBodyEditorTarget(projectId, request, bodyFittingReviewEnabled);
+	const result = await prepared.publish();
+	if (result.status === 'active-work') throw standingSaveHeld();
+	if (result.status !== 'applied' && result.status !== 'already-applied') throw changed();
+	if (result.status === 'applied')
+		await recordBodyEditorStep(
+			projectId,
+			result.change,
+			message('frameEditor.fitting.review'),
+			message('frameEditor.fitting.saved'),
+			bodyFittingReviewEnabled
+		);
+	await refreshSaved(projectId, request);
+}
+
 /** Put a State saved before States were matched to the body's colors onto those colors: free and local, one history step
  *  that the notice's Undo (or Restore originals in Fix frames) reverses. `name` is how the Studio shows the State. */
 export async function matchStateColors(anim: string, name: string) {
@@ -5611,6 +5743,7 @@ interface ItemAttemptConsent {
 	rig?: string;
 	keyRevision?: number;
 	joints?: ItemJointQuote;
+	standingInputs?: Draft['standingInputs'];
 	replaces?: { id: string; reviewed: string };
 }
 export async function startItem(input: NewItemInput, consent?: ItemAttemptConsent) {
@@ -5651,9 +5784,12 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		if (shown) toast(shown);
 	}
 	await flushSave();
+	const routes = await lazy(() => import('./itemRoute.ts'));
+	const route = routes.itemRoute;
+	const { assertItemStanding, reviewItemStanding, ItemStandingChangedError } =
+		await import('../lib/items/run.ts');
 	let ctx = await loadProject(projectId);
 	assertRedrawSlot(ctx.rec, input);
-	const route = await itemFlow();
 	// Taking over another tab rehydrates drafts. Match reviewed content, not the old in-memory object.
 	const replaced = consent?.replaces && gens.find((g) => g.draft.spec.id === consent.replaces!.id);
 	if (
@@ -5676,6 +5812,17 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		return false;
 	}
 	const plan = route.plan(ctx.rec.manifest.rig, ctx, input);
+	let standingInputs = consent?.standingInputs;
+	if (replaced) {
+		assertItemStanding(replaced.draft, ctx.rec);
+	} else if (consent) {
+		const reviewed = reviewItemStanding(ctx.rec, {
+			...routes.newItemSpec(ctx, input),
+			method: plan.method
+		});
+		if (stableStringify(standingInputs) !== stableStringify(reviewed))
+			throw new ItemStandingChangedError();
+	}
 	if (
 		consent &&
 		(!Number.isFinite(consent.gens) ||
@@ -5694,7 +5841,13 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 				'The source or quote changed. Check the cost again before generating.',
 				'stateGeneration.changed'
 			);
-		ctx = await fitItemStanding(ctx, input, plan, consent.joints, consent.keyRevision);
+		({ ctx, standingInputs } = await fitItemStanding(
+			ctx,
+			input,
+			plan,
+			consent.joints,
+			consent.keyRevision
+		));
 		const fitted = route.plan(ctx.rec.manifest.rig, ctx, input);
 		if (fitted.jointViews.length || fitted.gens !== plan.gens || fitted.method !== plan.method)
 			throw new LocalizedError(
@@ -5703,9 +5856,16 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 			);
 	}
 	const taken = gens.map((g) => g.draft.spec.id); // read and claimed with no await between: concurrent starts get distinct ids
+	const draft = route.draft(ctx, input, taken);
+	if (replaced) {
+		if (draft.standingInputs)
+			assertItemStanding({ ...draft, standingInputs: replaced.draft.standingInputs }, ctx.rec);
+	} else if (consent && stableStringify(draft.standingInputs) !== stableStringify(standingInputs)) {
+		throw new ItemStandingChangedError();
+	}
 	// The runner and the list must share a proxy so mutations persist and identity checks recognize this draft.
 	const g = $state<Gen>({
-		draft: route.draft(ctx, input, taken),
+		draft,
 		input,
 		phase: 'running',
 		status: GENERATION_PHASES.starting,
@@ -5779,15 +5939,22 @@ async function fitItemStanding(
 	const { applyStandingItemJoints, itemJointImage, measureItemJoints } =
 		await import('./itemJointFit.ts');
 	const { newItemSpec } = await import('./itemRoute.ts');
-	const { itemReferenceFrame } = await import('../lib/items/run.ts');
-	const spec = newItemSpec(ctx, input);
+	const { itemReferenceFrame, reviewItemStanding } = await import('../lib/items/run.ts');
+	const spec = { ...newItemSpec(ctx, input), method: plan.method };
+	const standingReview = (rec: StoredProject) => reviewItemStanding(rec, spec);
 	const version = (rec: StoredProject) =>
 		stableStringify({
 			rig: rec.manifest.rig,
 			body: rec.manifest.items.find((item) => item.id === rec.manifest.rig.baseItem)?.layers,
-			slot: rec.manifest.slots.find((slot) => slot.id === spec.slot)
+			slot: rec.manifest.slots.find((slot) => slot.id === spec.slot),
+			standingInputs: standingReview(rec)
 		});
 	const approved = version(ctx.rec);
+	const verifyRecord = (record: StoredProject | undefined) => {
+		verify();
+		if (!record || version(record) !== approved) throw changed();
+		return record;
+	};
 	const hashes = plan.jointViews.map(({ hash }) => hash);
 	const base = ctx.rec.manifest.items.find((item) => item.id === ctx.rec.manifest.rig.baseItem);
 	const artwork = new Set(hashes);
@@ -5819,9 +5986,7 @@ async function fitItemStanding(
 			);
 		if (!allowsTier(plan.minimumTier)) throw changed();
 	}
-	const current = await db.get<StoredProject>('projects', projectId);
-	verify();
-	if (!current || version(current) !== approved) throw changed();
+	verifyRecord(await db.get<StoredProject>('projects', projectId));
 	const measured = await measureItemJoints(
 		ctx.project,
 		hashes,
@@ -5833,9 +5998,8 @@ async function fitItemStanding(
 		{
 			projectId,
 			admit: (record) => {
-				verify();
 				assertRedrawSlot(record, input);
-				if (!record || version(record) !== approved) throw changed();
+				verifyRecord(record);
 			}
 		}
 	);
@@ -5843,16 +6007,19 @@ async function fitItemStanding(
 		const joint = measured.get(view.hash);
 		return joint ? [{ ...view, ...joint }] : [];
 	});
+	// The approved fitting can fill missing views. Pin exactly what this transaction saves.
+	let fittedVersion = approved;
 	if (fits.length) {
 		await flushSave();
 		await db.updateCharacter<StoredProject>(
 			projectId,
 			new Map(),
-			(rec) => {
-				verify();
-				if (!rec || version(rec) !== approved) throw changed();
+			(record) => {
+				const rec = verifyRecord(record);
 				rec.savedAt = new Date().toISOString();
-				return applyStandingItemJoints(rec, spec.standing!, fits);
+				const fitted = applyStandingItemJoints(rec, spec.standing!, fits);
+				fittedVersion = version(fitted);
+				return fitted;
 			},
 			{ keys: [...artwork].map((hash) => hash.slice(7)), missing: changed }
 		);
@@ -5864,7 +6031,8 @@ async function fitItemStanding(
 	if (fits.length !== plan.jointViews.length) throw unavailable();
 	const fitted = await loadProject(projectId);
 	verify();
-	return fitted;
+	if (version(fitted.rec) !== fittedVersion) throw changed();
+	return { ctx: fitted, standingInputs: standingReview(fitted.rec) };
 }
 async function runGen(g: Gen, ctx?: Awaited<ReturnType<typeof loadProject>>, announce = false) {
 	const id = g.draft.spec.id;
@@ -6298,6 +6466,7 @@ export function retryGen(
 	minimumTier = requestTier({ method: 'POST', endpoint: '/edit-animation-v2', params: null })
 ) {
 	const input = { ...structuredClone($state.snapshot(g.input)), ...(key ? { key } : {}) };
+	const reviewedDraft = structuredClone($state.snapshot(g.draft));
 	const consent = {
 		projectId: g.draft.rigId,
 		gens: reviewedGens,
@@ -6306,12 +6475,31 @@ export function retryGen(
 			: {}),
 		replaces: {
 			id: g.draft.spec.id,
-			reviewed: stableStringify($state.snapshot({ draft: g.draft, input: g.input, phase: g.phase }))
+			reviewed: stableStringify({
+				draft: reviewedDraft,
+				input: $state.snapshot(g.input),
+				phase: g.phase
+			})
 		}
 	};
 	withKey(
 		() =>
-			void startItem(input, consent).catch((error) =>
+			void (async () => {
+				const { assertItemStanding, ItemStandingChangedError } =
+					await import('../lib/items/run.ts');
+				const { rec } = await loadProject(consent.projectId);
+				try {
+					assertItemStanding(reviewedDraft, rec);
+				} catch (error) {
+					if (!(error instanceof ItemStandingChangedError)) throw error;
+					toast(message('state.thisCharacterOrItemChangedReopenIt'), {
+						tone: 'warning',
+						report: false
+					});
+					return;
+				}
+				await startItem(input, consent);
+			})().catch((error) =>
 				toast(
 					error instanceof Error || (typeof error === 'string' && error)
 						? errorMessage(error)
@@ -7216,6 +7404,11 @@ export function queueQuickFit(
 			});
 			return;
 		}
+		const {
+			rec,
+			project: { manifest, images }
+		} = await loadProject(projectId);
+		if (doc.id !== projectId || !store.project) return;
 		if (
 			pendingMoves(projectId).some(
 				(spec) => spec.id === clip && spec.items.some((id) => ids.includes(id))
@@ -7224,21 +7417,23 @@ export function queueQuickFit(
 			toast(message('moveSheet.alreadyQueued', { move }), { tone: 'warning', report: false });
 			return;
 		}
-		const { manifest, images } = store.project;
 		const fresh = quickFitOffer(manifest, ids, clip, currentItemDrawing(), {
-			redo: setupRedoMoves(store.exportRecord),
-			images
+			redo: setupRedoMoves(rec),
+			images,
+			record: rec
 		});
-		const access = itemOfferAccess(manifest, fresh?.specs ?? []);
+		const access = itemOfferAccess(manifest, fresh?.specs ?? [], rec);
 		if (
 			!fresh ||
 			fingerprint(fresh.specs) !== approved ||
 			access.minimumTier !== minimumTier ||
 			access.error
 		) {
+			await openProject(projectId, { quiet: true });
+			if (doc.id !== projectId) return;
 			ui.returnTo = null;
 			openItemGeneration(clip, ids);
-			toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
+			toast(fresh?.error || message('stateGeneration.changed'), { tone: 'warning', report: false });
 			return;
 		}
 		ui.sheet = 'move';
@@ -7398,9 +7593,16 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 				if (current() && moving.spec) moving.spec.appearance = spec.appearance;
 			}
 		}
-		if (spec.itemReview || spec.reviewedMoveItems) {
+		if (
+			spec.itemReview ||
+			spec.reviewedMoveItems ||
+			spec.itemPoseApproval ||
+			spec.itemFitStanding
+		) {
 			const { rec } = await loadProject(projectId);
-			if (!(await createFlow()).itemMoveReviewMatches(rec.manifest, spec)) {
+			if (
+				!(await createFlow()).itemMoveReviewMatches(rec.manifest, spec, setupRedoMoves(rec), rec)
+			) {
 				throw new LocalizedError(
 					'This character, item or price changed. Reopen the item and review its current estimate before generating. No paid request was made.',
 					'create.errors.characterItemPriceChanged'

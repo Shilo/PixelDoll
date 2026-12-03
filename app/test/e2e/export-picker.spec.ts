@@ -1,6 +1,8 @@
 import {
 	enterStudio,
+	equipmentMode,
 	noDisabledHover,
+	openItemSection,
 	openStudio,
 	selectPlaybackClip
 } from './immersive-helpers.ts';
@@ -520,6 +522,93 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	await looksHeader.getByRole('button', { name: 'Close', exact: true }).click();
 	expect(await readSettings()).toEqual(originalSettings);
 	expect(requests).toEqual([]);
+	// Exercise the packaged canvas on a body frame before giving this copy a test key.
+	const bodyProject = await copy.evaluate(async () => {
+		const state = await import('/src/studio/state.svelte.ts' as string);
+		const id = state.doc.id;
+		state.openFrames('', 'walk');
+		return id as string;
+	});
+	const savedBody = async () =>
+		(await captureWorkspaceStore(copy, [bodyProject], [])).projects[0][1] as StoredProject;
+	const beforeBody = await savedBody();
+	const frames = copy.getByRole('dialog', { name: 'Fix frames', exact: true });
+	await frames.getByRole('button', { name: 'Edit South frame 2', exact: true }).click();
+	const editor = copy.getByRole('dialog', { name: /^Pixiful/ });
+	const host = editor.locator('pixiful-editor');
+	await expect(host.getByRole('application')).toBeVisible();
+	await expect(host.getByRole('button', { name: 'Joints', exact: true })).toHaveCount(0);
+	expect(
+		await host.evaluate(async (node) => {
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
+			const { layers } = controller.getState();
+			const writable = controller.capture().cels.filter(({ writable }) => writable);
+			return [
+				...new Set(
+					writable.map(({ address }) => layers.find(({ id }) => id === address.layerId)?.name)
+				)
+			];
+		})
+	).toEqual(['Body']);
+	await host.getByRole('application').press('ArrowRight');
+	const saveBody = host.getByRole('button', { name: 'Save', exact: true });
+	await expect(saveBody).toBeEnabled();
+	const fileActions: string[] = [];
+	const downloadStarted = () => fileActions.push('download');
+	const pickerOpened = () => fileActions.push('file chooser');
+	copy.on('download', downloadStarted);
+	copy.on('filechooser', pickerOpened);
+	try {
+		await saveBody.click();
+		await expect(
+			host.getByRole('button', { name: 'Save', exact: true })
+		).toHaveAccessibleDescription(/Saved to /);
+		const afterBody = await savedBody();
+		expect(afterBody.manifest.rig.baseHash).not.toBe(beforeBody.manifest.rig.baseHash);
+		expect(afterBody.bodyFitting?.guideDenials).toEqual(
+			expect.arrayContaining([expect.objectContaining({ key: 'walk/south/1' })])
+		);
+		expect(fileActions).toEqual([]);
+		await host.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(editor).toBeHidden();
+	} finally {
+		copy.off('download', downloadStarted);
+		copy.off('filechooser', pickerOpened);
+	}
+	await frames.getByRole('button', { name: 'Close', exact: true }).click();
+	await enterStudio(copy);
+	await equipmentMode(copy, 'Wardrobe');
+	await copy
+		.getByRole('button', { name: 'More options for Steel helmet', exact: true })
+		.first()
+		.click();
+	await copy.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const helmet = copy.locator('dialog.item-detail[open]');
+	await openItemSection(helmet, 'Quality');
+	const afterBody = await savedBody();
+	await helmet.getByRole('button', { name: /^Review fitting/ }).click();
+	const reviewFit = copy.getByRole('dialog', { name: 'Review fitting', exact: true });
+	await reviewFit.getByRole('button', { name: 'Reviewed compatible', exact: true }).click();
+	await expect(
+		reviewFit.getByRole('button', { name: 'Reviewed compatible', exact: true })
+	).toBeHidden();
+	await reviewFit.getByRole('button', { name: 'Close', exact: true }).click();
+	const approvedFit = await savedBody();
+	expect(approvedFit.manifest).toEqual(afterBody.manifest);
+	expect(
+		approvedFit.bodyFitting?.carried.find(({ itemId }) => itemId === 'helmet_steel')?.reviews
+	).toEqual([expect.objectContaining({ key: 'walk/south/1', kind: 'exact-compatible' })]);
+	expect(requests).toEqual([]);
+	await helmet.getByRole('button', { name: 'Close', exact: true }).click();
+	await copy.locator('.header-undo').click();
+	await expect.poll(savedBody).toEqual({ ...afterBody, savedAt: expect.any(String) });
+	await copy.locator('.header-redo').click();
+	await expect.poll(savedBody).toEqual({ ...approvedFit, savedAt: expect.any(String) });
+	await copy.locator('.header-undo').click();
+	await expect.poll(savedBody).toEqual({ ...afterBody, savedAt: expect.any(String) });
+	await copy.locator('.header-undo').click();
+	await expect.poll(savedBody).toEqual({ ...beforeBody, savedAt: expect.any(String) });
+	expect(await captureWorkspaceStore(page, recipientKeys, artworkKeys)).toEqual(recipient);
 	const copyKey = 'synthetic-workspace-tab-key';
 	const savedKey = 'fake-workspace-test-key-no-network';
 	let expectedCopyKey = copyKey;
