@@ -4643,7 +4643,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 
 	// Disposable layout fixture: duplicate stored east artwork into the extra directions, without generation.
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await download).path())!)));
@@ -5841,7 +5841,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await openStudio(page, '/');
 	await page.locator('.world-actors').first().waitFor();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await downloading).path())!)));

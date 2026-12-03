@@ -1097,7 +1097,7 @@ test('experimental native attack imports with warnings and exact frame stepping 
 		.getByRole('dialog')
 		.getByRole('button', { name: 'Back to Export', exact: true })
 		.click();
-	await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const exported = await unzip(await readFile((await (await downloading).path())!)),
@@ -2876,7 +2876,7 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await openStudio(page, '/');
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);
@@ -2996,7 +2996,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await openStudio(page, '/');
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);
