@@ -1,7 +1,7 @@
 import { installApprovals } from './approvals.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
 import { checkDesktopRendererAbi, IncompatibleDesktopRenderer, invoke } from './native.ts';
-import { desktopDispatcherFailure } from '../lib/renderer.ts';
+import { desktopDispatcherFailure } from './studioWork.ts';
 
 interface Call {
 	id: string;

@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
-	import { desktopDispatcherFailure } from '../../lib/renderer.ts';
 	import { repository } from '../../lib/repository.ts';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
 	import SettingsItemButton from '../../studio/SettingsItemButton.svelte';
 	import { checkDesktopUpdate, type DesktopBuild } from '../desktopUpdates.ts';
 	import { invoke, selectDesktopRendererAbi, type DesktopRendererBuild } from '../native.ts';
+	import { desktopDispatcherFailure } from '../studioWork.ts';
 
 	let { disabled = false }: { disabled?: boolean } = $props();
 	const uid = $props.id();

@@ -92,6 +92,8 @@ for (const rel of readdirSync(dist, { recursive: true })) {
 			// Setup is compiled only into the isolated desktop fixture, so no shipped root chunk may carry it.
 			if (!desktop && NATIVE_SETTINGS_COMMANDS.some((command) => text.includes(command)))
 				bad.push(`${file}: native settings command in the shipped root build`);
+			if (!desktop && text.includes('PixelDoll: WebMCP did not register'))
+				bad.push(`${file}: WebMCP browser adapter in the shipped root build`);
 			if (isDesktopFile && text.includes('desktop_next')) hasDesktopHandler = true;
 		}
 		if (category === 'asset' && name.startsWith('startup-update-') && name.endsWith('.js')) {

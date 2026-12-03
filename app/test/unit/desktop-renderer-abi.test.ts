@@ -2,7 +2,7 @@ import { get } from 'svelte/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import { selectDesktopRendererAbi } from '../../src/desktop/native.ts';
 import { startDesktop } from '../../src/desktop/start.ts';
-import { desktopDispatcherFailure } from '../../src/lib/renderer.ts';
+import { desktopDispatcherFailure } from '../../src/desktop/studioWork.ts';
 
 vi.mock('../../src/desktop/approvals.ts', () => ({ installApprovals: () => () => {} }));
 vi.mock('../../src/desktop/downloadFeedback.ts', () => ({

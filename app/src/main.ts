@@ -3,7 +3,7 @@ import { workspaceCopy } from './lib/store/workspace-mode.ts';
 import { installDebugLog } from './lib/debug/log.ts';
 import { studioPwaAvailable } from './lib/renderer.ts';
 /* @automation-only */
-import { desktopDispatcherFailure, isBrowserAutomation, isDesktop } from './lib/renderer.ts';
+import { isDesktop } from './lib/renderer.ts';
 /* @end-automation-only */
 
 export {};
@@ -22,10 +22,14 @@ if (window.top === window) {
 				void import('./desktop/start.ts')
 					.then(({ startDesktop }) => startDesktop())
 					.catch((error) => {
-						desktopDispatcherFailure.set('disconnected');
 						console.error('PixelDoll could not load the desktop tool dispatcher.', error);
+						void import('./desktop/studioWork.ts')
+							.then(({ desktopDispatcherFailure }) => desktopDispatcherFailure.set('disconnected'))
+							.catch((statusError) =>
+								console.warn('PixelDoll could not show the AI app connection status.', statusError)
+							);
 					});
-			else if (isBrowserAutomation())
+			else if (import.meta.env.MODE === 'webmcp')
 				void import('./studio/automation/bridge.ts')
 					.then(async ({ installAutomation }) => {
 						const { installApprovals } = await import('./desktop/approvals.ts');

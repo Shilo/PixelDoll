@@ -7,7 +7,7 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 import { agentApiBase, localSameOrigin, resolveAgentKey } from './agent-key.ts';
 import { appVersion } from './version.ts';
 import { randomUUID } from 'node:crypto';
-import { copyReleaseFiles, isDesktopSource, pwaBuild } from './pwa-build.ts';
+import { copyReleaseFiles, pwaBuild } from './pwa-build.ts';
 import { distDir } from './dist-dir.ts';
 
 // Dev-only fixtures (s1, s4rig, s5): served at /fixtures/<name>/... by the dev server, never copied into dist.
@@ -135,6 +135,7 @@ const DEBUG_LOG = ['log', 'flags', 'sanitize'].map((name) =>
 const STARTUP_UPDATE = normalizePath(
 	fileURLToPath(new URL('./src/lib/startup-update.ts', import.meta.url))
 );
+const RENDERER = normalizePath(fileURLToPath(new URL('./src/lib/renderer.ts', import.meta.url)));
 function startupChunk() {
 	let startup: Set<string> | undefined;
 	return (
@@ -154,6 +155,8 @@ function startupChunk() {
 // trip after the last. modulepreload only fetches and compiles: nothing runs until main.ts imports it, so the frame guard and
 // the startup-update order hold. The hints go in the body so they do not compete with the parser-blocking head scripts, which
 // on slow networks delayed the static startup message's first paint.
+const STARTUP_ENTRY_NAMES = new Set(['workspace-entry', 'startup-update', 'bootstrap']);
+
 function startupPreload(): Plugin {
 	return {
 		name: 'pixeldoll-startup-preload',
@@ -169,18 +172,10 @@ function startupPreload(): Plugin {
 					files.add(file);
 					next.imports.forEach(add);
 				};
-				// Desktop graphs load only after the Tauri bridge is detected; preloading any chunk in one
-				// (including Rolldown's re-export facades) would make an ordinary browser fetch desktop-only code.
-				const desktopGraph = (file: string, seen = new Set<string>()): boolean => {
-					const entry = bundle[file];
-					if (!entry || entry.type !== 'chunk' || seen.has(file)) return false;
-					seen.add(file);
-					if (entry.moduleIds.some((id) => isDesktopSource(id))) return true;
-					return entry.imports.some((next) => desktopGraph(next, seen));
-				};
+				// Only preload Studio startup. Optional imports can live in source-less Rolldown facades.
 				for (const file of chunk.dynamicImports) {
-					if (desktopGraph(file)) continue;
-					add(file);
+					const entry = bundle[file];
+					if (entry?.type === 'chunk' && STARTUP_ENTRY_NAMES.has(entry.name)) add(file);
 				}
 				chunk.imports.forEach((file) => files.delete(file)); // Vite already preloads the entry's static imports
 				return [...files].map((file) => ({
@@ -258,6 +253,7 @@ export default defineConfig(({ command, mode }) => {
 					codeSplitting: {
 						groups: [
 							{ name: 'workspace-mode', test: (id) => id === WORKSPACE_MODE, priority: 2 },
+							{ name: 'renderer', test: (id) => id === RENDERER, priority: 2 },
 							{ name: 'startup-update', test: (id) => id === STARTUP_UPDATE, priority: 2 },
 							{ name: 'debug-log', test: (id) => DEBUG_LOG.includes(id), priority: 2 },
 							{ name: 'preload-helper', test: /vite\/preload-helper/, priority: 1 },

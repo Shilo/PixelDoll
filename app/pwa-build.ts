@@ -24,7 +24,7 @@ const SHARED_DESKTOP_SOURCE =
 	/\/src\/(?:locales\/desktop\/runtime(?:\.svelte)?\.ts|desktop\/studioWork\.ts)$/;
 
 /** Modules that exist only for the packaged or hosted desktop app, never for an ordinary browser. */
-export function isDesktopSource(id: string) {
+function isDesktopSource(id: string) {
 	const path = id.split('?')[0]!.replaceAll('\\', '/');
 	if (SHARED_DESKTOP_SOURCE.test(path)) return false;
 	return /\/src\/(?:desktop\/|locales\/desktop\/|studio\/automation\/)/.test(path);
@@ -196,12 +196,14 @@ export function emitPwa(
 
 export function pwaBuild(release: PwaRelease): Plugin {
 	let outDir: string;
+	let splitDesktopFiles: boolean;
 	return {
 		name: 'pixeldoll-pwa',
 		apply: 'build',
 		enforce: 'post',
 		configResolved: (config) => {
 			outDir = resolve(config.root, config.build.outDir);
+			splitDesktopFiles = config.mode !== 'webmcp';
 		},
 		transformIndexHtml: {
 			order: 'post',
@@ -245,7 +247,14 @@ export function pwaBuild(release: PwaRelease): Plugin {
 			// unrelated test; release tests serve their own fixtures (scripts/e2e.mjs sets E2E_QUEUED).
 			if (process.env.E2E_QUEUED !== '1')
 				copyReleaseFiles(fileURLToPath(new URL('../releases/', import.meta.url)), outDir);
-			emitPwa(outDir, release, locales, audio.fileName, desktopFiles(bundle));
+			// The explicit WebMCP build includes its browser automation in the normal offline inventory.
+			emitPwa(
+				outDir,
+				release,
+				locales,
+				audio.fileName,
+				splitDesktopFiles ? desktopFiles(bundle) : undefined
+			);
 		}
 	};
 }
