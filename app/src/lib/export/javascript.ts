@@ -1,7 +1,9 @@
 import { runtimeSources, runtimeTypes } from '../runtime/sources.ts';
 import type { OutFile } from './generic.ts';
+import { generatedHeader } from '../repository.ts';
 
 const runtime =
+	generatedHeader +
 	`/*
 MIT License
 
@@ -297,7 +299,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 3,
+	revision: 4,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },

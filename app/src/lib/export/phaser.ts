@@ -2,8 +2,10 @@
 import type { Manifest } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
 import { runtimeSources, runtimeTypes } from '../runtime/sources.ts';
+import { generatedHeader } from '../repository.ts';
 
 export const PAPERDOLL_JS =
+	generatedHeader +
 	Object.values(runtimeSources).join('\n') +
 	'\n' +
 	`// PixelDoll runtime for Phaser 3.80+ and Phaser 4 (pixeldoll/3). No Phaser import: works with the global or a bundled Phaser.
@@ -329,7 +331,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 10,
+	revision: 11,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }
