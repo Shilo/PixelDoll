@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Claude } from '../../scripts/release/claude.ts';
 import type { Asset, Release } from '../../scripts/release/github.ts';
 import { publicNotes, type CitedNotes } from '../../scripts/release/notes.ts';
-import { updateRelease } from '../../scripts/release/update.ts';
+import { editedVersions, updateRelease } from '../../scripts/release/update.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 
 const version = '1.2.3';
@@ -100,6 +100,14 @@ async function setUp() {
 	};
 	return { folder, dir, github };
 }
+
+it('ignores desktop feed edits when selecting published notes updates', async () => {
+	const { folder } = await setUp();
+	expect(editedVersions(folder, ['releases/desktop.json'])).toEqual([]);
+	expect(
+		editedVersions(folder, ['releases/desktop.json', `releases/${version}/notes.en.json`])
+	).toEqual([version]);
+});
 
 it('re-publishes an edited banner and body without translating unchanged English notes', async () => {
 	const { folder, github } = await setUp();
