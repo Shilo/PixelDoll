@@ -102,3 +102,67 @@ it('does not recreate the copy when a stale device resolves after the published 
 	expect(await phone.sync()).toBe('synced');
 	expect(phone.library.records.has(copyId)).toBe(false);
 });
+
+it('keeps the conflict open if the published copy revision is missing', async () => {
+	const id = 'rig-guard';
+	const remote = new SimProvider();
+	const desktop = new Device(remote);
+	const phone = new Device(remote);
+	desktop.library.save(id, await character(desktop, 'Red guard'));
+	phone.library.save(id, await character(phone, 'Blue guard'));
+	expect(await desktop.sync()).toBe('synced');
+	expect(await phone.sync()).toBe('conflict');
+	expect(await desktop.sync()).toBe('conflict');
+	const [note] = (await desktop.engine.conflicts()).get(id)!;
+	const choice = { copy: (body: unknown) => body };
+	expect(await desktop.engine.resolve(id, note, choice)).toBe(true);
+	const copyId = [...desktop.library.records.keys()].find((key) => key !== id)!;
+	expect(await desktop.sync()).toBe('synced');
+	const revision = [...remote.files.keys()].find((key) => key.startsWith(`revs/${copyId}/`))!;
+	expect(remote.files.delete(revision)).toBe(true);
+
+	expect(await phone.engine.resolve(id, note, choice)).toBe(false);
+	expect((await phone.engine.conflicts()).get(id)).toEqual([note]);
+	expect(phone.library.records.has(copyId)).toBe(false);
+});
+
+it('preserves displaced conflict artwork through an interrupted upload and local cleanup', async () => {
+	const id = 'rig-guard';
+	for (const [first, second] of [
+		['Red guard', 'Blue guard'],
+		['Blue guard', 'Red guard']
+	]) {
+		const remote = new SimProvider();
+		const publisher = new Device(remote);
+		const local = new Device(remote);
+		publisher.library.save(id, await character(publisher, first));
+		const input = await character(local, second);
+		local.library.save(id, input);
+		expect(await publisher.sync()).toBe('synced');
+		const apply = local.library.apply.bind(local.library);
+		let applied = false;
+		vi.spyOn(local.library, 'apply').mockImplementationOnce(async (...args) => {
+			applied = await apply(...args);
+			if (applied) remote.failAfter = 0;
+			return applied;
+		});
+		const status = await local.sync();
+		if (!applied) {
+			expect(status).toBe('conflict');
+			continue;
+		}
+		expect(status).toBe('offline');
+		expect(local.library.get(id).manifest.name).toBe(first);
+		for (const hash of local.library.refs(input)) local.library.blobs.delete(hash);
+		local.reload();
+		expect(await local.sync()).toBe('conflict');
+		const [note] = (await local.engine.conflicts()).get(id)!;
+		expect(await local.engine.resolve(id, note, { copy: (body) => body })).toBe(true);
+		const copy = [...local.library.records.values()].find(
+			(body) => (body as Character).manifest.name === second
+		);
+		expect(copy).toEqual(input);
+		return;
+	}
+	throw new Error('The fixtures did not displace an unpublished local revision.');
+});

@@ -78,6 +78,7 @@ export interface Library {
 	check(body: unknown): 'ok' | 'invalid' | 'newer';
 	/** Whether a structurally valid merge preserves the relationships between fields in its two parents. */
 	checkMerge?(body: unknown, a: unknown, b: unknown): boolean;
+	checkOutfitSlots?(body: unknown): boolean;
 	/** Compare live bodies from unrelated histories while preserving their stored metadata. */
 	independentContent?(body: unknown): unknown;
 	policy: MergePolicy;
@@ -305,7 +306,10 @@ export class Engine {
 			if (!bodies.has(id) && !deleted.has(id)) {
 				await this.remote.refresh?.();
 				const published = await this.pull();
-				if (!published.has(id)) {
+				const copyHeads = published.get(id);
+				if (copyHeads) {
+					for (const head of copyHeads) if (!(await this.rev(id, head))) return false;
+				} else {
 					target = id;
 					expected = undefined;
 					next = keep.copy(structuredClone(other), id);
@@ -316,7 +320,10 @@ export class Engine {
 		else if (keep === 'other') next = setAt(current, saved.path, conflictChoices(saved).other);
 		if (
 			next === invalidPath ||
-			(next !== undefined && (next === null || this.library.check(next) !== 'ok'))
+			(next !== undefined &&
+				(next === null ||
+					this.library.check(next) !== 'ok' ||
+					(next !== expected && this.library.checkOutfitSlots?.(next) === false)))
 		)
 			return false;
 		if (next !== expected) {
@@ -524,21 +531,24 @@ export class Engine {
 			heads = new Map<string, Set<string>>();
 		const listed = await this.remote.list('devices/');
 		const mine = `devices/${state.device}.json`;
-		// Our own heads file vanished: a whole folder gone asks first; otherwise (a restored older copy of the folder)
-		// re-upload what we have. A lagging listing is ruled out by reading the file itself.
+		// A delayed listing can hide our last successful write, including a lost first receipt.
+		let unlisted: Uint8Array | null | undefined;
 		if (
 			this.writes &&
-			state.devices[mine] &&
-			!listed.some((entry) => entry.path === mine) &&
-			!(await this.remote.get(mine))
+			(state.devices[mine] || state.pending.length) &&
+			!listed.some((entry) => entry.path === mine)
 		) {
-			if (!(await this.remote.get(MARKER))) throw folderGone();
-			this.forgetRemote();
+			unlisted = await this.remote.get(mine);
+			if (unlisted) listed.push({ path: mine, etag: '', size: unlisted.byteLength });
+			else if (state.devices[mine]) {
+				if (!(await this.remote.get(MARKER))) throw folderGone();
+				this.forgetRemote();
+			}
 		}
 		for (const entry of listed) {
 			let file = state.devices[entry.path];
-			if (!file || file.etag !== entry.etag) {
-				const bytes = await this.remote.get(entry.path);
+			if (!file || file.etag !== entry.etag || (entry.path === mine && unlisted)) {
+				const bytes = (entry.path === mine && unlisted) || (await this.remote.get(entry.path));
 				if (!bytes) continue; // listed but gone: next time
 				try {
 					const json = JSON.parse(dec.decode(bytes));
@@ -1012,6 +1022,10 @@ export class Engine {
 			...(merged.length ? { seen: merged } : {})
 		};
 		if (changed) {
+			if (local !== undefined && input.base && state.pending.includes(input.base)) {
+				const displaced = await this.rev(record, input.base);
+				if (displaced) await this.stageArt(displaced);
+			}
 			// Save both sides and the pending queue before the working copy can overwrite the local input.
 			state.records[record] = {
 				...baseline,

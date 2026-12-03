@@ -3468,6 +3468,20 @@ const draftGen = (id: string, rigId: string, phase = 'running') => ({
 	status: ''
 });
 
+test('a cloud deletion removes archived drafts from Activity without clearing other drafts', async () => {
+	const state = await import('../../src/studio/state.svelte.ts');
+	const { studioHooks } = await import('../../src/lib/sync/connection.ts');
+	const archived = draftGen('archived', 'rig-deleted', 'failed') as unknown as Gen;
+	const retained = draftGen('retained', 'rig-other', 'failed') as unknown as Gen;
+	draftStorage.record = { id: DRAFTS_KEY, gens: [archived, retained] };
+	await state.loadGens();
+	expect(state.gens).toHaveLength(2);
+
+	draftStorage.record = { id: DRAFTS_KEY, gens: [retained] };
+	studioHooks.applied(['rig-deleted']);
+	await vi.waitFor(() => expect(state.gens.map((g) => g.draft.spec.id)).toEqual(['retained']));
+});
+
 test('a worn draft overlays the outfit but never reaches autosave, undo or saved outfits; a saved item and discard clear it', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	s.store.project = { manifest: fixtureManifest(), images: new Map() };

@@ -305,6 +305,7 @@ test('layered ZIP and Project folder carry the same scoped accepted artwork find
 	);
 	const entry = (await unzip(zip.zip!)).get('Export notes.txt');
 	const folderEntry = folder.entries.find(({ name }) => name === 'Export notes.txt');
+	expect(zip.withoutEditable?.find(({ name }) => name === 'Export notes.txt')?.data).toEqual(entry);
 	expect(folderEntry?.data).toEqual(entry);
 	expect(folder.retime?.('2026-02-02T00:00:00.000Z')?.at(-1)).toEqual(folderEntry);
 	expect(new TextDecoder().decode(entry)).toBe(

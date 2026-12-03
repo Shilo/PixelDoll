@@ -356,7 +356,7 @@ export const pixeldollLibrary: Library = {
 	checkMerge(body, a, b) {
 		if (body === a || body === b) return true;
 		const record = body as DressedRecord;
-		const { manifest: merged, dress } = record;
+		const { manifest: merged } = record;
 		const parents = [a as StoredProject | undefined, b as StoredProject | undefined];
 		const previousArt = parents.map((parent) => parent && moveArt(parent));
 		for (const [clip, art] of moveArt(record))
@@ -381,9 +381,13 @@ export const pixeldollLibrary: Library = {
 					return false;
 			}
 		}
+		return this.checkOutfitSlots!(record);
+	},
+	checkOutfitSlots(body) {
 		// Cross-slot moves and outfit edits can both be valid in isolation but incompatible together.
-		const slots = new Map(merged.items.map(({ id, slot }) => [id, slot]));
-		return [...merged.presets, dress?.current].every((outfit) =>
+		const { manifest, dress } = body as DressedRecord;
+		const slots = new Map(manifest.items.map(({ id, slot }) => [id, slot]));
+		return [...manifest.presets, dress?.current].every((outfit) =>
 			Object.entries(outfit?.items ?? {}).every(([slot, id]) => !id || slots.get(id) === slot)
 		);
 	},

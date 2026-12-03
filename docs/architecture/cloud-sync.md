@@ -71,7 +71,8 @@ for local batches. PixelLab links retain main’s account-access checks, and a c
 reviews. Jobs, drafts, flow records, settings, and credentials stay local. A deliberate character deletion on a connected
 profile records local sync intent in the same transaction as the delete. The intent survives Trash cleanup and contains no artwork.
 A destination acts on the deletion when the device has shared revision history with it, and tracks the intent it has
-reconciled independently of other destinations. A cloud deletion creates a recoverable Trash entry. Delete local work
+reconciled independently of other destinations while the character is absent. If a concurrent edit wins and restores the
+working character, switching destinations syncs the live character. A cloud deletion creates a recoverable Trash entry. Delete local work
 removes local intent, so a later sync can restore cloud copies. If a same-ID character returns from a destination before
 this device has shared history with it, Studio explains that the deletion was local.
 

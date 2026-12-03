@@ -125,6 +125,11 @@ describe('sync engine', () => {
 		expect(await desktop.engine.resolve(C, note, 'other', () => invalid)).toBe(false);
 		expect(desktop.library.get(C)).toEqual(working);
 		expect((await desktop.engine.conflicts()).get(C)).toEqual([note]);
+		const slots = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+		Object.assign(desktop.library, { checkOutfitSlots: slots });
+		expect(await desktop.engine.resolve(C, note, 'other')).toBe(false);
+		expect(desktop.library.get(C)).toEqual(working);
+		expect((await desktop.engine.conflicts()).get(C)).toEqual([note]);
 		expect(await desktop.engine.resolve(C, note, 'other')).toBe(true);
 		const chosen = item(desktop.library.get(C), 'helmet');
 		expect(await desktop.sync()).toBe('synced');
@@ -608,7 +613,10 @@ describe('sync engine', () => {
 			const put = remote.put.bind(remote);
 			const publish = vi.spyOn(remote, 'put').mockImplementation(async (path, bytes) => {
 				if (!path.startsWith('devices/')) return put(path, bytes);
-				if (landed) await put(path, bytes);
+				if (landed) {
+					remote.listLag = 1;
+					await put(path, bytes);
+				}
 				remote.failAfter = 0;
 				return put(path, bytes);
 			});
@@ -620,8 +628,11 @@ describe('sync engine', () => {
 				phone.library.save(C, await character(phone, 'Independent knight', []));
 				expect(await phone.sync()).toBe('synced');
 			}
+			// The provider can read its accepted file by path before the listing catches up.
+			if (landed) remote.listLag = 1;
 			desktop.reload();
 			expect(await desktop.sync()).toBe('synced');
+			remote.listLag = 0;
 			expect(await phone.sync()).toBe('synced');
 			expect(phone.library.get(D).manifest.name).toBe('Paladin');
 			if (landed) expect(phone.library.get(C)).toBeUndefined();

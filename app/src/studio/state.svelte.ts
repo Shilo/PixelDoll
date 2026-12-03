@@ -547,7 +547,7 @@ export function initUi() {
 				libraryChangedHere(
 					touched ? doc.id : typeof data.projectId === 'string' ? data.projectId : undefined
 				);
-				if (Array.isArray(data.projectIds)) noticeRestoredDrafts(data.projectIds);
+				if (Array.isArray(data.projectIds)) refreshSyncedDrafts(data.projectIds);
 				return;
 			}
 			if (
@@ -2833,7 +2833,7 @@ studioHooks.mayWrite = (id) => doc.id !== id || (!pendingSave && edits === saved
 studioHooks.applied = (ids) => {
 	identityChannel?.postMessage({ libraryChanged: true, projectIds: ids });
 	libraryChangedHere(ids.includes(doc.id) ? doc.id : undefined);
-	noticeRestoredDrafts(ids);
+	refreshSyncedDrafts(ids);
 };
 studioHooks.restoredLocalDeletions = (names) => {
 	toast(names.map((name) => message('cloudSync.restoredLocalDeletion', { name })));
@@ -5355,22 +5355,35 @@ function setGens(list: Gen[]) {
 	gens.splice(0, gens.length, ...uniq);
 	takeOffGone();
 }
-/** Bring cloud-revived drafts into tabs that already loaded the shared list. */
-function noticeRestoredDrafts(projectIds: readonly string[]) {
+/** Refresh drafts moved to or from Trash by cloud sync without replacing unrelated in-memory edits. */
+function refreshSyncedDrafts(projectIds: readonly string[]) {
 	if (!gensReady) return;
-	void readGens().then(
-		(saved) => {
-			const known = new Set(gens.map((g) => g.draft.spec.id));
+	void readGens()
+		.then(async (saved) => {
+			const savedIds = new Set(saved.map((g) => g.draft.spec.id));
+			const candidates = new Set(
+				gens.filter((g) => projectIds.includes(g.draft.rigId) && !savedIds.has(g.draft.spec.id))
+			);
+			const missing = new Set(
+				(
+					await Promise.all(
+						projectIds.map(async (id) =>
+							(await db.get<StoredProject>('projects', id)) ? undefined : id
+						)
+					)
+				).filter(Boolean)
+			);
+			const retained = gens.filter((g) => !candidates.has(g) || !missing.has(g.draft.rigId));
+			const known = new Set(retained.map((g) => g.draft.spec.id));
 			const added = saved.filter(
 				(g) => projectIds.includes(g.draft.rigId) && !known.has(g.draft.spec.id)
 			);
-			if (!added.length) return;
-			setGens([...gens, ...added]);
+			if (!added.length && retained.length === gens.length) return;
+			setGens([...retained, ...added]);
 			for (const g of gens)
 				if (g.phase === 'review' && !store.results[g.draft.spec.id]) void readGenReview(g);
-		},
-		(error: unknown) => console.error('restored drafts', error)
-	);
+		})
+		.catch((error: unknown) => console.error('cloud sync draft refresh', error));
 }
 /** A worn draft that failed or is gone (saved or discarded in another tab) comes off, so the item under it shows again. */
 function takeOffGone() {
