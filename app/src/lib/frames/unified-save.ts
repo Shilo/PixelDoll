@@ -413,7 +413,23 @@ export async function publishUnifiedFrameEdit(
 			} else grouped.set(key, plan);
 			for (const [hash, image] of plan.images) added.set(hash, image);
 		}
-		for (const plan of grouped.values()) equipment.push({ plan, revision: namespace + part++ });
+		for (const plan of grouped.values()) {
+			const frames = new Map<string, FramesPlan['changed'][number]>();
+			// A linked piece and a separately edited piece can land in the same stored frame.
+			for (const change of plan.changed) {
+				const key = `${change.dir}/${change.cell}`;
+				const prior = frames.get(key);
+				if (!prior) {
+					frames.set(key, change);
+					continue;
+				}
+				if (change.layers.some(({ id }) => prior.layers.some((layer) => layer.id === id)))
+					throw new Error('A native equipment layer can only be saved once per frame.');
+				prior.layers.push(...change.layers);
+			}
+			plan.changed = [...frames.values()];
+			equipment.push({ plan, revision: namespace + part++ });
+		}
 
 		const reviewed = structuredClone(baseline);
 		const reviewedImages = new Map(images);

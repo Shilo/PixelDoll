@@ -387,6 +387,19 @@ test('keeps independent mirror ownership through reopening, draft recovery, and 
 
 	const latest = await read();
 	const latestImages = new Map([...acceptedImages, ...second.images]);
+	const mirroredBackground = flipH(background);
+	const backgroundHash = await cellHash(mirroredBackground);
+	latestImages.set(backgroundHash, mirroredBackground);
+	rows(latest)[1].north = [backgroundHash, backgroundHash];
+	await db.updateCharacter(
+		latest.id,
+		await pngBlobs(new Map([[backgroundHash, mirroredBackground]])),
+		() => latest
+	);
+	const changedBackground = structuredClone(background);
+	changedBackground.data.set([40, 50, 60, 255], 4);
+	const sourceEdit = paint(newHat)[1];
+	sourceEdit.pieces.set('bg', changedBackground);
 	const separateEdit = {
 		...gear,
 		facing: 'north' as const,
@@ -394,12 +407,16 @@ test('keeps independent mirror ownership through reopening, draft recovery, and 
 		pieces: new Map([['main', flipH(images.get(hatHash)!)]])
 	};
 	const mixed = () =>
-		publishUnifiedFrameEdit(latest, latestImages, [paint(newHat)[1], separateEdit], 'both-facings');
+		publishUnifiedFrameEdit(latest, latestImages, [sourceEdit, separateEdit], 'both-facings');
 	const result = await mixed();
-	expect(result.status).toBe('applied');
+	if (result.status !== 'applied')
+		throw new Error(result.status, {
+			cause: result.status === 'conflict' ? result.cause : undefined
+		});
 	const edited = await read();
 	expect(rows(edited)[0].south![1]).toBe(await cellHash(newHat));
 	expect(rows(edited)[0].north![1]).toBe(linkedHash);
+	expect(rows(edited)[1].north![1]).toBe(await cellHash(flipH(changedBackground)));
 	expect(edited.manifest.items[1].layers[0].independentMirrors?.['walk/north/1']).toBe(linkedHash);
 	expect((await mixed()).status).toBe('already-applied');
 });
