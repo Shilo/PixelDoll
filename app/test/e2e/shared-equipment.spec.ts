@@ -429,6 +429,8 @@ test('a shared custom category appears before adoption and stays after wearing a
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Settings…', exact: true })).toBeFocused();
 	await page.keyboard.press('Tab');
+	await expect(page.getByRole('button', { name: 'AI apps', exact: true })).toBeFocused();
+	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Language', exact: true })).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(settings).toBeFocused();
