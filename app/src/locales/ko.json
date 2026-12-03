@@ -3001,6 +3001,7 @@
 	"bulkEdit": {
 		"keepCount": "{n}개 보관",
 		"finishNeeded": "마무리 필요",
+		"noSelectableItems": "선택할 수 있는 아이템이 없습니다",
 		"selectAllScope": "모두 선택에는 필터로 숨겨진 아이템과 닫힌 폴더의 룩도 포함돼요.",
 		"keepAll": "모두 보관",
 		"keepReady": "준비된 룩 보관",

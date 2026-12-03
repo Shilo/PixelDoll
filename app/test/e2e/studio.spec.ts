@@ -16443,22 +16443,26 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const headDot = headTitle.locator('.color-tile-dot');
 		await expect(slots.getByRole('checkbox')).toHaveCount(0);
 		await expect(headSlot).toHaveAccessibleName('Head items');
+		await expect(headSlot).toHaveAccessibleDescription('Head: Wizard hat');
 		await expect(headSlot.locator('.color-tile-dot')).toHaveCount(0);
 		await expect(headDot).toHaveCount(0);
-		await expect(slots.getByRole('button', { name: 'Face items', exact: true })).toBeDisabled();
+		const face = slots.getByRole('button', { name: 'Face items', exact: true });
+		await expect(face).toBeDisabled();
+		await expect(face).toHaveAccessibleDescription('No selectable items');
 		await headSlot.press('Enter');
 		const picker = page.getByRole('dialog', { name: 'Head items', exact: true });
 		const pickerHat = picker.getByRole('checkbox', { name: /^Wizard hat/ });
 		const pickerHelmet = picker.getByRole('checkbox', { name: /^Steel helmet/ });
 		await expect(headSlot).toHaveAttribute('aria-expanded', 'true');
 		await expect(pickerHelmet).toBeFocused();
+		await expect(pickerHat).toHaveAccessibleName(/wearing/i);
 		await expect(trash).toBeDisabled();
 		await expect(hatBox).not.toBeChecked();
 		await pickerHat.tap();
 		await expect(pickerHat).toBeChecked();
 		await expect(hatBox).toBeChecked();
 		await expect(headSlot.locator('.color-tile-dot')).toBeVisible();
-		await expect(headSlot).toHaveAccessibleDescription('1 selected');
+		await expect(headSlot).toHaveAccessibleDescription('Head: Wizard hat. 1 selected');
 		await expect(headDot).toBeVisible();
 		await expect(headTitle).toHaveAccessibleDescription('1 selected');
 		await expect(
@@ -16473,7 +16477,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await helmetBox.tap();
 		await page.locator('[data-rail-equipped]').tap();
 		await expect(headSlot).not.toHaveAttribute('data-selected');
-		await expect(headSlot).toHaveAccessibleDescription('2 selected');
+		await expect(headSlot).toHaveAccessibleDescription('Head: Wizard hat. 2 selected');
 		await expect(headTitle).toHaveAccessibleDescription('2 selected');
 		await headSlot.tap();
 		await expect(pickerHat).toBeChecked();
@@ -16523,6 +16527,67 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await notice.getByRole('button', { name: 'Undo', exact: true }).tap();
 		await expect(hat).toHaveAttribute('aria-pressed', 'true');
 		await expect(helmet).toHaveAttribute('aria-pressed', 'false');
+
+		await page.setViewportSize({ width: 1280, height: 800 });
+		const back = section(page, 'Back');
+		const offsetInList = (locator: typeof back) =>
+			locator.evaluate(
+				(node) =>
+					node.getBoundingClientRect().top -
+					node.closest('#wardrobe-list')!.getBoundingClientRect().top
+			);
+		await page.locator('[data-rail="back"]').tap();
+		await expect.poll(async () => Math.abs(await offsetInList(back))).toBeLessThan(3);
+		const cape = back.locator('[data-tile="cape_red"]');
+		await back.getByRole('button', { name: 'More actions for Back', exact: true }).tap();
+		const beforeEdit = await offsetInList(cape);
+		await edit.tap();
+		await expect
+			.poll(async () => Math.abs((await offsetInList(cape)) - beforeEdit))
+			.toBeLessThan(3);
+		await done.tap();
+		await expect
+			.poll(async () => Math.abs((await offsetInList(cape)) - beforeEdit))
+			.toBeLessThan(3);
+
+		await page.setViewportSize({ width: 320, height: 568 });
+		await cape.evaluate((node) => {
+			const list = node.closest('#wardrobe-list')!;
+			list.scrollTop += node.getBoundingClientRect().top - list.getBoundingClientRect().top - 94;
+		});
+		await back.getByRole('button', { name: 'More options for Red cape', exact: true }).tap();
+		await edit.tap();
+		await expect(cape).toBeInViewport();
+		const viewportHeight = await page
+			.locator('#wardrobe-list')
+			.evaluate((list) => list.clientHeight);
+		await expect
+			.poll(async () => Math.abs((await offsetInList(cape)) - (viewportHeight - 44)))
+			.toBeLessThan(3);
+		const compactOffset = await offsetInList(cape);
+		await done.tap();
+		await expect
+			.poll(async () => Math.abs((await offsetInList(cape)) - compactOffset))
+			.toBeLessThan(3);
+
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.locator('[data-rail="back"]').tap();
+		await expect.poll(async () => Math.abs(await offsetInList(back))).toBeLessThan(3);
+		await back.getByRole('button', { name: 'More options for Red cape', exact: true }).tap();
+		await page.getByRole('menuitem', { name: 'Add to favorites', exact: true }).tap();
+		await page.getByRole('button', { name: 'Favorites', exact: true }).tap();
+		await page.locator('[data-rail-equipped]').tap();
+		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).tap();
+		await edit.tap();
+		await editBar.getByRole('button', { name: 'Select all', exact: true }).tap();
+		await expect(head).toHaveCount(0);
+		await headSlot.tap();
+		await expect(pickerHat).toBeChecked();
+		await expect(pickerHelmet).toBeChecked();
+		await pickerHat.tap();
+		await expect(headSlot).toHaveAccessibleDescription('Head: Wizard hat. 1 selected');
+		await pickerHat.press('Escape');
+		await done.tap();
 	});
 
 	test('touch Edit keeps another tab’s outfit through Trash and Undo', async ({ page }, info) => {
@@ -16812,13 +16877,30 @@ test.describe('bulk Try on Edit on touch', () => {
 		await expect(head).not.toBeInViewport();
 		await done.tap();
 		await expect(back).toBeFocused();
+		await expect(section(page, 'Back')).toBeInViewport();
 
 		const notShown = page.getByRole('button', { name: 'More actions for Not shown', exact: true });
+		const hiddenOffset = () =>
+			page
+				.locator('.not-shown')
+				.evaluate(
+					(node) =>
+						node.getBoundingClientRect().top -
+						node.closest('#wardrobe-list')!.getBoundingClientRect().top
+				);
+		await page.locator('[data-not-shown]').tap();
+		await expect.poll(async () => Math.abs(await hiddenOffset())).toBeLessThan(3);
 		await notShown.tap();
+		const beforeEdit = await hiddenOffset();
 		await edit.tap();
 		await expect(bar).toContainText('0 selected');
+		await expect.poll(async () => Math.abs((await hiddenOffset()) - beforeEdit)).toBeLessThan(3);
 		await done.tap();
-		await page.locator('[data-trail="wardrobe.notShown"]').tap();
+		await expect.poll(async () => Math.abs((await hiddenOffset()) - beforeEdit)).toBeLessThan(3);
+		await expect(page.locator('[data-trail="wardrobe.notShown"]')).toHaveAttribute(
+			'aria-expanded',
+			'true'
+		);
 		const hidden = page.locator('.not-shown-list [data-show-slot]');
 		expect(await hidden.count()).toBeGreaterThan(0);
 		await hidden.first().scrollIntoViewIfNeeded();

@@ -83,7 +83,7 @@
 	import { app } from '../lib/app.svelte.ts';
 	import { generationStatus } from './generationStatus.ts';
 	import { openGenerationReview } from './state.svelte.ts';
-	import { watchListSpacer } from './listSpacer.ts';
+	import { listSpacerHeight, watchListSpacer } from './listSpacer.ts';
 	import Thumb from './Thumb.svelte';
 	import VariationMockup from './VariationMockup.svelte';
 	import VariationFolderMockup from './VariationFolderMockup.svelte';
@@ -223,6 +223,9 @@
 	let query = $state('');
 	const favoritesOnly = $derived.by(() => searchVisibility.active);
 	let spacer = $state(0);
+	const lastWardrobeSection = (scroller: HTMLElement) =>
+		scroller.querySelector<HTMLElement>('.not-shown') ??
+		scroller.querySelector<HTMLElement>('section[data-group]:last-of-type');
 	let notShownCurrent = $state(false);
 	/** Equipped, above the first slot, is what the list shows at its top: its rail entry is current until a slot is. */
 	let equippedCurrent = $state(false);
@@ -711,22 +714,104 @@
 	const editable = $derived(new Set([...editableItems, ...editableLooks.keys()]));
 	const worn = $derived(new Set(Object.values(view.items).filter((id): id is string => !!id)));
 	let editProject = '';
+	const editAnchorItem =
+		'[data-trail="wardrobe.item"], .equipped-section :is([data-tile], [data-equipped-slot]), [data-show-slot]';
+	let editScrollAnchor: HTMLElement | undefined;
 	$effect(() => {
-		if (edit.active && doc.id !== editProject) edit.end();
+		if (edit.active && doc.id !== editProject) {
+			editScrollAnchor = undefined;
+			edit.end();
+		}
 	});
+	function changeEditMode(change: () => void, source?: HTMLElement | null) {
+		const scroller = list;
+		const project = doc.id;
+		const tab = tryingOn;
+		let anchor: HTMLElement | undefined;
+		let offset = 0;
+		if (scroller?.scrollTop) {
+			const viewport = scroller.getBoundingClientRect();
+			const isVisible = (node: HTMLElement) => {
+				const box = node.getBoundingClientRect();
+				return (
+					!node.closest('[inert]') &&
+					box.height > 0 &&
+					box.bottom > viewport.top &&
+					box.top < viewport.bottom
+				);
+			};
+			// Empty, New, and generation tiles leave the grid in Edit. Use a tile that survives
+			// the switch, or the section itself when the viewport only shows a heading or empty row.
+			anchor =
+				source && scroller.contains(source) && isVisible(source)
+					? source
+					: (Array.from(scroller.querySelectorAll<HTMLElement>(editAnchorItem)).find(isVisible) ??
+						Array.from(
+							scroller.querySelectorAll<HTMLElement>(':scope > :is(.slot-section, .not-shown)')
+						).find(isVisible));
+			if (anchor) {
+				const top = anchor.getBoundingClientRect().top - viewport.top;
+				// If the visible rows disappear entirely, land on their heading instead of the next slot.
+				offset = anchor.matches(editAnchorItem) ? top : Math.max(0, top);
+			}
+		}
+		change();
+		if (!scroller || !anchor) return;
+		const element = anchor;
+		const editing = edit.active;
+		const stillCurrent = () =>
+			list === scroller &&
+			doc.id === project &&
+			tryingOn === tab &&
+			edit.active === editing &&
+			scroller.contains(element);
+		void tick().then(async () => {
+			if (!stillCurrent()) return;
+			const last = lastWardrobeSection(scroller);
+			if (last) {
+				const height = listSpacerHeight(scroller, last);
+				if (spacer !== height) {
+					// Update the bottom scroll limit before restoring an anchor near the end of the list.
+					spacer = height;
+					await tick();
+					if (!stillCurrent()) return;
+				}
+			}
+			const viewport = scroller.getBoundingClientRect();
+			const bounds = element.getBoundingClientRect();
+			// The toolbar shortens the list. Keep a touch target visible even if the old offset no longer fits.
+			const visibleOffset = Math.min(
+				offset,
+				viewport.height - Math.min(44, bounds.height, viewport.height)
+			);
+			scroller.scrollTo({
+				top: scroller.scrollTop + bounds.top - viewport.top - visibleOffset,
+				behavior: 'instant'
+			});
+		});
+		return element;
+	}
 	function beginEdit(opener: HTMLElement | null) {
 		if (isDemo() || edit.active) return;
 		closePicker();
 		editProject = doc.id;
 		const section = opener?.closest<HTMLElement>('section[data-group]');
 		const tile = opener?.closest<HTMLElement>('.tile-wrap');
-		edit.start(() =>
-			opener?.isConnected
-				? opener
-				: opener?.id
-					? document.getElementById(opener.id)
-					: (tile?.querySelector<HTMLElement>('.tile-more') ??
-						section?.querySelector<HTMLElement>('.section-more'))
+		const source =
+			opener?.closest<HTMLElement>(editAnchorItem) ??
+			tile?.querySelector<HTMLElement>(editAnchorItem) ??
+			opener?.closest<HTMLElement>('.not-shown');
+		editScrollAnchor = changeEditMode(
+			() =>
+				edit.start(() =>
+					opener?.isConnected
+						? opener
+						: opener?.id
+							? document.getElementById(opener.id)
+							: (tile?.querySelector<HTMLElement>('.tile-more') ??
+								section?.querySelector<HTMLElement>('.section-more'))
+				),
+			source
 		);
 	}
 	async function trashSelected(ids: readonly string[]) {
@@ -779,10 +864,9 @@
 			})
 			.filter((s) => s.items.length + s.pending.length + s.others.length > 0);
 	});
+	// Select all reaches beyond Favorites, so the picker can still review those selections.
 	const pickerSections = $derived(
-		edit.active
-			? filteredSections.filter((s) => s.items.some((item) => editableItems.has(item.id)))
-			: own
+		edit.active ? own.filter((s) => s.items.some((item) => editableItems.has(item.id))) : own
 	);
 	const pickerEntry = $derived(pickerSections.find((s) => s.key === pickerFor));
 	$effect(() => {
@@ -1063,10 +1147,9 @@
 			suppressSpy = false;
 			scrolled();
 		}
-		const last =
-			list?.querySelector<HTMLElement>('.not-shown') ??
-			list?.querySelector<HTMLElement>('section[data-group]:last-of-type');
-		return list && last ? watchListSpacer(list, last, (height) => (spacer = height)) : undefined;
+		if (!list) return;
+		const last = lastWardrobeSection(list);
+		if (last) return watchListSpacer(list, last, (height) => (spacer = height));
 	});
 	onMount(() => {
 		const group = ui.group;
@@ -1635,6 +1718,7 @@
 					aria-label={tileName(
 						it.name,
 						marks,
+						editing && on ? wornMark.label : undefined,
 						away ? t('wardrobe.notShownInMove') : undefined,
 						job?.status === 'drawing'
 							? t('wardrobe.itemDrawing', {
@@ -1940,7 +2024,8 @@
 				ontrash={trashSelected}
 				ondone={() => {
 					closePicker();
-					void edit.finish(focusAfterEdit);
+					changeEditMode(() => void edit.finish(focusAfterEdit), editScrollAnchor);
+					editScrollAnchor = undefined;
 				}}
 			/>
 		{/if}
@@ -2128,6 +2213,18 @@
 									{@const canBrowse = pickerSections.some((section) => section.key === s.key)}
 									{@const selectedCount = selectedBySlot.get(s.key)}
 									{@const selectionStatus = `${uid}-equipped-${s.key}-selection`}
+									{@const wornName =
+										on && t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })}
+									{@const unavailable = !canBrowse ? t('bulkEdit.noSelectableItems') : undefined}
+									{@const description = edit.active
+										? [
+												wornName,
+												unavailable,
+												selectedCount && t('bulkEdit.selected', { n: formatNumber(selectedCount) })
+											]
+												.filter(Boolean)
+												.join('. ')
+										: undefined}
 									<li>
 										<button
 											class="bu-tile item-tile equipped-slot"
@@ -2138,13 +2235,11 @@
 											aria-haspopup={canBrowse ? 'dialog' : undefined}
 											aria-expanded={canBrowse ? pickerOpen && pickerFor === s.key : undefined}
 											disabled={!canBrowse}
-											aria-describedby={selectedCount ? selectionStatus : undefined}
+											aria-describedby={description ? selectionStatus : undefined}
 											aria-label={edit.active
 												? t('wardrobe.labelItems', { label: s.label })
-												: on
-													? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
-													: t('wardrobe.equippedSlotEmpty', { label: s.label })}
-											title={!edit.active && on ? on.name : undefined}
+												: wornName || t('wardrobe.equippedSlotEmpty', { label: s.label })}
+											title={unavailable ?? on?.name}
 											onclick={() => {
 												fitPicker();
 												// The same cell toggles the picker closed; another cell reopens it for its slot.
@@ -2156,9 +2251,8 @@
 												>{#if !tryingOn}{@render wornArt(on, s.key)}{/if}</span
 											>{@render tileCaption(s.label, false)}{#if selectedCount}
 												<span class="color-tile-dot" aria-hidden="true"></span>
-												<span class="sr" id={selectionStatus}
-													>{t('bulkEdit.selected', { n: formatNumber(selectedCount) })}</span
-												>
+											{/if}{#if description}
+												<span class="sr" id={selectionStatus}>{description}</span>
 											{/if}</button
 										>
 									</li>

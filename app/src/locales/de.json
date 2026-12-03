@@ -3086,6 +3086,7 @@
 	"bulkEdit": {
 		"keepCount": "{n} behalten",
 		"finishNeeded": "Fertigstellen nötig",
+		"noSelectableItems": "Keine auswählbaren Gegenstände",
 		"selectAllScope": "Alle auswählen erfasst auch ausgefilterte Gegenstände und Looks in geschlossenen Ordnern.",
 		"keepAll": "Alle behalten",
 		"keepReady": "Fertige Looks behalten",

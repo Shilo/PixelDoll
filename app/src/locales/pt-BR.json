@@ -3094,6 +3094,7 @@
 	"bulkEdit": {
 		"keepCount": "Manter {n}",
 		"finishNeeded": "Precisa finalizar",
+		"noSelectableItems": "Nenhum item selecionável",
 		"selectAllScope": "Selecionar tudo inclui itens ocultos pelos filtros e visuais de pastas fechadas.",
 		"keepAll": "Manter todos",
 		"keepReady": "Manter os visuais prontos",

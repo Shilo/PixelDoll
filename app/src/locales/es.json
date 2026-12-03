@@ -3086,6 +3086,7 @@
 	"bulkEdit": {
 		"keepCount": "Conservar {n}",
 		"finishNeeded": "Falta finalizar",
+		"noSelectableItems": "No hay objetos que se puedan seleccionar",
 		"selectAllScope": "Seleccionar todo incluye objetos ocultos por filtros y looks en carpetas cerradas.",
 		"keepAll": "Conservar todo",
 		"keepReady": "Conservar los looks listos",

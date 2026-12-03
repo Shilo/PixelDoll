@@ -3001,6 +3001,7 @@
 	"bulkEdit": {
 		"keepCount": "保留 {n} 个",
 		"finishNeeded": "需要完善",
+		"noSelectableItems": "没有可选择的物品",
 		"selectAllScope": "全选也会选中被筛选条件隐藏的物品和未打开的文件夹中的造型。",
 		"keepAll": "全部保留",
 		"keepReady": "保留已就绪的造型",
