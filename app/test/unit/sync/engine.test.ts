@@ -51,6 +51,39 @@ describe('sync engine', () => {
 			expect(phone.library.blobs.get(hash)).toEqual(desktop.library.blobs.get(hash));
 	});
 
+	it.each([false, true])(
+		'handles independent histories with different content: %s',
+		async (different) => {
+			const remote = new SimProvider();
+			const desktop = new Device(remote);
+			const browser = new Device(remote);
+			const a = await character(desktop, 'Knight');
+			const b = await character(browser, 'Knight');
+			desktop.library.save(C, a);
+			if (different) {
+				b.manifest.name = 'Guard';
+				item(b, 'boots').color = 'red';
+			}
+			browser.library.save(C, b);
+			expect(await desktop.sync()).toBe('synced');
+			const status = different ? 'conflict' : 'synced';
+			expect(await browser.sync()).toBe(status);
+			expect(await desktop.sync()).toBe(status);
+			const notes = (await desktop.engine.conflicts()).get(C) ?? [];
+			expect(notes).toEqual((await browser.engine.conflicts()).get(C) ?? []);
+			expect(desktop.library.get(C)).toEqual(browser.library.get(C));
+			if (!different) {
+				expect(notes).toEqual([]);
+				expect(browser.library.get(C)).toEqual(a);
+				return;
+			}
+			expect(notes).toHaveLength(1);
+			expect(notes[0].path).toEqual([]);
+			expect([notes[0].a, notes[0].b]).toEqual(expect.arrayContaining([a, b]));
+			expect(browser.library.get(C)).toEqual(notes[0].a);
+		}
+	);
+
 	it('T2 brings an edit from the phone to the desktop', async () => {
 		const { desktop, phone } = await pair();
 		edit(phone, (c) => (item(c, 'boots').color = 'red'));

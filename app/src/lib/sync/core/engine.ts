@@ -791,13 +791,24 @@ export class Engine {
 		const base = await this.lca(record, a, b);
 		const value = (r: Rev | undefined) => (r && !r.deleted ? r.body : undefined);
 		const found: Conflict[] = [];
-		let body = merge3(value(base), value(a), value(b), this.library.policy, [], found);
+		const left = value(a);
+		const right = value(b);
+		// With no common history, neither version can tell us which fields the other intentionally changed.
+		const independent =
+			!base &&
+			left !== undefined &&
+			right !== undefined &&
+			stableStringify(left) !== stableStringify(right);
+		let body = independent
+			? left
+			: merge3(value(base), left, right, this.library.policy, [], found);
 		if (
-			body !== undefined &&
-			(this.library.check(body) !== 'ok' ||
-				this.library.checkMerge?.(body, value(a), value(b)) === false)
+			independent ||
+			(body !== undefined &&
+				(this.library.check(body) !== 'ok' ||
+					this.library.checkMerge?.(body, left, right) === false))
 		) {
-			// Keep both versions whole when a field merge breaks a dependency between them.
+			// Keep both versions whole when a field merge cannot preserve their intent.
 			found.length = 0;
 			found.push({ path: [], base: value(base), a: value(a), b: value(b) });
 			body = value(a) ?? value(b);
