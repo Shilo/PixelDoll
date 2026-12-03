@@ -51,6 +51,7 @@
 	import PixelLabSettings from './PixelLabSettings.svelte';
 	import LibrarySettings from './LibrarySettings.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
+	import AiAppsSetup from './AiAppsSetup.svelte';
 	import {
 		closeSettings,
 		settingsLabels,
@@ -61,7 +62,8 @@
 		type SettingsSection
 	} from './settingsNavigation.svelte.ts';
 	import Plug from '@lucide/svelte/icons/plug';
-	import { isDesktop, isHostedDesktop } from '../lib/renderer.ts';
+	import { isDesktop } from '../lib/renderer.ts';
+
 	import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
@@ -127,8 +129,9 @@
 				{ id: 'pixellab-website', label: 'settings.pixelLabWebsite' }
 			]
 		},
-		...(isDesktop() && !workspaceCopy
-			? [
+		...(workspaceCopy
+			? []
+			: [
 					{
 						id: 'ai-apps',
 						label: 'desktop.aiApps',
@@ -136,13 +139,13 @@
 						entries: [
 							{
 								id: 'connect-ai-apps',
-								label: isHostedDesktop() ? 'desktop.openAiSettings' : 'desktop.connectAiApps',
-								names: ['MCP']
+								label: isDesktop() ? 'desktop.connectAiApps' : 'aiApps.install',
+								terms: isDesktop() ? [] : (['aiApps.firstPrompt'] satisfies WhisperKey[]),
+								names: isDesktop() ? ['MCP'] : ['MCP', 'WebMCP', 'Claude Code', 'Codex']
 							}
 						]
 					} as const
-				]
-			: []),
+				]),
 		{
 			id: 'general',
 			label: settingsLabels.general,
@@ -387,7 +390,6 @@
 	}[];
 	const available = $derived(
 		sections.filter((section) => {
-			if (section.id === 'ai-apps') return isDesktop();
 			return (
 				!workspaceCopy ||
 				(!isCreationSection(section.id) &&
@@ -707,7 +709,9 @@
 					>
 				{/if}
 			{:else if active.id === 'ai-apps'}
-				{#if import.meta.env.MODE === 'desktop'}
+				{#if !isDesktop()}
+					<AiAppsSetup disabled={busy} />
+				{:else if import.meta.env.MODE === 'desktop'}
 					{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
 						<ConnectAiApps disabled={busy} />
 					{/await}

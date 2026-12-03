@@ -31,6 +31,7 @@
 	"aiAccessWorkPending": "Tunggu aplikasi AI yang terhubung selesai membuat perubahan, lalu coba perbarui lagi.",
 	"openAiSettings": "Buka pengaturan aplikasi AI",
 	"openAiSettingsFailed": "PixelDoll tidak dapat membuka pengaturan aplikasi AI. Coba lagi.",
+	"aiAppsUnavailable": "Aplikasi AI tidak dapat terhubung saat ini. Mulai ulang PixelDoll untuk mencoba lagi.",
 	"addApp": "Tambahkan",
 	"removeApp": "Hapus setelan",
 	"addNamedApp": "Tambahkan {app}",

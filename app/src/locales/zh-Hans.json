@@ -4125,5 +4125,23 @@
 		},
 		"keptFrames": "无法匹配保留的 {count} 帧。",
 		"removePicture": "移除图片后才能使用此模型。"
+	},
+	"aiApps": {
+		"tip": "打开设置 → AI 应用，将助手连接到 PixelDoll。",
+		"browserTools": "在此浏览器标签页使用 AI",
+		"browserConsent": "已连接的助手可以读取和编辑此图库。请只批准你在此标签页中确认过的请求费用。",
+		"browserFailed": "此标签页无法注册 AI 工具。请关闭访问权限后重新开启。",
+		"browserUnsupported": "在浏览器中使用 AI 需要兼容的浏览器和助手。",
+		"browserSetup": "设置浏览器支持",
+		"title": "AI 应用",
+		"desktop": "Claude Code、Codex 等 AI 应用通过 PixelDoll Desktop 连接。安装后，在它的“AI 应用”设置中完成连接。",
+		"library": "Desktop 使用独立的角色库。可以用角色库备份把角色转移过去。",
+		"install": "安装 PixelDoll Desktop",
+		"tab": {
+			"other": "此标签页向这个浏览器中的 AI 提供 {count} 个 PixelDoll 工具。工作时请保持打开。"
+		},
+		"firstPrompt": "免费的第一个提示词",
+		"prompt": "用 PixelDoll 列出我的角色，并给我看演示角色的预览。",
+		"help": "已连接的 AI 应用可以读取和编辑你的角色库，并可能把预览发送给其 AI 服务提供商。PixelLab 生成会使用你的额度，并需要你在 PixelDoll 中批准。"
 	}
 }

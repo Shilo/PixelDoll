@@ -31,6 +31,7 @@
 	"aiAccessWorkPending": "Bağlı yapay zekâ uygulamalarının değişiklikleri tamamlamasını bekleyin ve tekrar güncellemeyi deneyin.",
 	"openAiSettings": "Yapay zekâ uygulaması ayarlarını aç",
 	"openAiSettingsFailed": "PixelDoll yapay zekâ uygulaması ayarlarını açamadı. Tekrar deneyin.",
+	"aiAppsUnavailable": "Yapay zekâ uygulamaları şu anda bağlanamıyor. Tekrar denemek için PixelDoll’u yeniden başlatın.",
 	"addApp": "Ekle",
 	"removeApp": "Kurulumu kaldır",
 	"addNamedApp": "{app} uygulamasını ekle",

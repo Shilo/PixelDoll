@@ -4125,5 +4125,23 @@
 		},
 		"keptFrames": "유지한 {count}개 프레임에 맞출 수 없어요.",
 		"removePicture": "이 모델을 쓰려면 그림을 제거하세요."
+	},
+	"aiApps": {
+		"tip": "설정 → AI 앱에서 어시스턴트를 PixelDoll에 연결하세요.",
+		"browserTools": "이 브라우저 탭에서 AI 사용",
+		"browserConsent": "연결된 어시스턴트가 이 라이브러리를 읽고 편집할 수 있습니다. 이 탭에서 알고 있는 요청의 비용만 승인하세요.",
+		"browserFailed": "이 탭에서 AI 도구를 등록하지 못했습니다. 액세스를 껐다가 다시 켜세요.",
+		"browserUnsupported": "브라우저에서 AI를 사용하려면 호환되는 브라우저와 어시스턴트가 필요합니다.",
+		"browserSetup": "브라우저 지원 설정",
+		"title": "AI 앱",
+		"desktop": "Claude Code, Codex 같은 AI 앱은 PixelDoll Desktop에 연결해요. 설치한 다음 그 앱의 AI 앱 설정에서 연결하세요.",
+		"library": "Desktop은 별도의 라이브러리를 사용해요. 라이브러리 백업으로 캐릭터를 옮길 수 있어요.",
+		"install": "PixelDoll Desktop 설치",
+		"tab": {
+			"other": "이 탭은 이 브라우저의 AI에 PixelDoll 도구 {count}개를 제공해요. 작업하는 동안 열어 두세요."
+		},
+		"firstPrompt": "무료 첫 프롬프트",
+		"prompt": "PixelDoll로 내 캐릭터 목록을 보여 주고 데모 미리보기를 보여 줘.",
+		"help": "연결된 AI 앱은 라이브러리를 읽고 편집할 수 있으며 미리보기를 AI 제공업체에 보낼 수 있어요. PixelLab 생성은 크레딧을 사용하며 PixelDoll에서 승인해야 진행돼요."
 	}
 }

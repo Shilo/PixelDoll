@@ -4236,5 +4236,24 @@
 		},
 		"keptFrames": "Incompatible avec les {count} images conservées.",
 		"removePicture": "Retirez l’image pour utiliser ce modèle."
+	},
+	"aiApps": {
+		"tip": "Ouvrez Paramètres → Applications d’IA pour connecter un assistant à PixelDoll.",
+		"browserTools": "Utiliser l’IA dans cet onglet",
+		"browserConsent": "Les assistants connectés peuvent lire et modifier cette bibliothèque. N’approuvez que les dépenses liées aux demandes que vous reconnaissez dans cet onglet.",
+		"browserFailed": "Cet onglet n’a pas pu enregistrer les outils d’IA. Désactivez puis réactivez l’accès.",
+		"browserUnsupported": "Il faut un navigateur et un assistant compatibles pour utiliser l’IA dans le navigateur.",
+		"browserSetup": "Configurer le navigateur",
+		"title": "Applications d’IA",
+		"desktop": "Les applications d’IA comme Claude Code et Codex se connectent à PixelDoll Desktop. Installez-le, puis configurez-les dans ses réglages Applications d’IA.",
+		"library": "Desktop a sa propre bibliothèque. Transférez vos personnages avec une sauvegarde de la bibliothèque.",
+		"install": "Installer PixelDoll Desktop",
+		"tab": {
+			"one": "Cet onglet propose {count} outil PixelDoll à l’IA de ce navigateur. Gardez-le ouvert pendant que vous travaillez.",
+			"other": "Cet onglet propose {count} outils PixelDoll à l’IA de ce navigateur. Gardez-le ouvert pendant que vous travaillez."
+		},
+		"firstPrompt": "Premier prompt gratuit",
+		"prompt": "Utilise PixelDoll pour lister mes personnages et me montrer un aperçu de la démo.",
+		"help": "Les applications d’IA connectées peuvent lire et modifier votre bibliothèque et envoyer des aperçus à leur fournisseur d’IA. Les générations PixelLab utilisent vos crédits et attendent votre approbation dans PixelDoll."
 	}
 }

@@ -24,6 +24,8 @@ For Cursor, VS Code and Copilot, Gemini CLI, Windsurf, or Zed, use the setup off
 
 Ask the client to call `pixeldoll_overview`, `list_characters`, then `render_frames` for a small preview. These operations use the local desktop library and need no PixelLab key. Continue listing with `nextCursor` if there are more characters. Use `imageIndex` to fetch another preview page with the same arguments. If a page is too large to return, request fewer frames or directions, or a smaller scale. For item review, inspect the draft and pass the returned `candidateId` with the review decision.
 
+To start from an image, ask the assistant to use `prepare_character_reference` with a description of the new character. In Studio, choose the image, review the thumbnail, name, and estimate, then choose **Create** if you want to spend the shown generations. Keep the image in a local file you can select. The tool opens the form and leaves submission to you.
+
 For a large character, `inspect_character` provides a `pagination` entry for each incomplete list. Use its section name and `nextOffset` to continue. If an individual entry is split, use `entry.nextPart` to retrieve its remaining JSON fragments in order before advancing to the next entry.
 
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
@@ -56,7 +58,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Open or copy | `open_character`, `copy_demo_character` |
 | Dress and recolor | `set_outfit`, `set_color`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
 | Approve and follow work | `request_budget`, `get_activity` |
-| Generate | `create_character`, `create_item`, `add_move`, `pose_equipment` |
+| Generate | `prepare_character_reference`, `create_character`, `create_item`, `add_move`, `pose_equipment` |
 | Review | `accept_draft`, `discard_draft`, `cancel_draft`, `accept_move`, `discard_move` |
 | Import and link | `import_local_character`, `list_pixellab_characters`, `import_pixellab_character`, `link_pixellab_character` |
 | Transfer items, Moves, and States | `export_item`, `export_move`, `import_assets_from_zip` |
@@ -68,7 +70,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Workflow | Integration needed |
 | --- | --- |
 | Transfer full outfits and customize character import | Use Studio for outfit ZIPs and for custom standing, State, or direction choices during character import. |
-| Expand generation | Use Studio for reference images, rig setup, States, and artwork repairs. |
+| Expand generation | Use Studio for outfit references, rig setup, States, and artwork repairs. |
 | Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
 
 ## Use your phone through the desktop host
@@ -78,6 +80,16 @@ Test a free PixelDoll tool locally before setting up the phone. Keep the Windows
 - **Claude Remote Control.** In an eligible local Claude Code session with PixelDoll configured, run `/remote-control`. Follow the session link or scan its QR code with the Claude mobile app. Continue in that local session. [Claude Remote Control](https://code.claude.com/docs/en/remote-control)
 - **Codex mobile.** On the host, enable remote access in **Settings > Connections > Control this Mac or PC** in the ChatGPT desktop app, where available. Scan the QR code, complete pairing in ChatGPT on your phone, and select the host in Codex. Use a host thread with PixelDoll configured. [Codex Remote connections](https://learn.chatgpt.com/docs/remote-connections)
 
-## Optional browser automation build
+## Use AI with a browser tab
 
-The `webmcp` Vite mode is for browser automation development. From `app/`, build it with `npx vite build --mode webmcp`. It targets `desktop/dist-webmcp/` and includes the WebMCP adapter and the `window.pixeldoll` script interface. WebMCP discovery requires a compatible browser. The default `pixeldoll.app` and PWA builds exclude these adapters. [Build modes](architecture/desktop-mcp.md#build-modes)
+On a compatible Chrome build, enable **WebMCP for testing** at `chrome://flags/#enable-webmcp-testing` and relaunch Chrome. Open PixelDoll, go to **Settings > AI apps**, and turn on **Use AI with this browser tab**. Point a WebMCP-compatible browser assistant at that tab and try “Show me the demo character from the back.” Keep the tab open while it works. [Chrome WebMCP setup](https://developer.chrome.com/docs/ai/webmcp)
+
+The tools use this browser’s library. Spending approvals apply to the current tab and can be used by any assistant connected to it. Approve requests you recognize. Turning off the setting or leaving the page revokes unused approvals. Automatic spending approval is part of desktop AI apps settings.
+
+For development, `npx vite build --mode webmcp` creates `desktop/dist-webmcp/` and adds a separate `window.pixeldoll` console API. The console API has no spending grant. [Build modes](architecture/desktop-mcp.md#build-modes)
+
+## In-app assistant groundwork
+
+The future **Ask PixelDoll** interface can open one direct Studio tool session per chat. It can list and preview the demo without a PixelLab key. Generation uses the existing queue and approval dialog. Closing a chat cancels its pending approval and revokes its authority to send more paid requests. Submitted requests can finish, and a retained request ID and matching arguments can recover a receipt without resending.
+
+Before offering chat in Settings, qualify a model provider's sign-in, browser and phone support, and pricing. Explain which prompts and previews reach the provider, how its chat charges work, and that PixelLab generation charges separately. Keep provider credentials out of tool input, results, and Library backups.

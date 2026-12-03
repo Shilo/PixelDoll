@@ -1654,7 +1654,8 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const nav = settings.getByRole('navigation', { name: 'Settings', exact: true });
-	await expect(nav.getByRole('button', { name: 'AI apps', exact: true })).toHaveCount(0);
+	// The browser page offers desktop install guidance; the WebMCP tab route needs the webmcp build.
+	await expect(nav.getByRole('button', { name: 'AI apps', exact: true })).toHaveCount(1);
 	const pageReset = settings.getByRole('button', { name: 'Reset this page', exact: true });
 	// Reset all is the last row of the index at every size, never a header button.
 	const resetAll = settings.getByRole('button', { name: 'Reset all settings…', exact: true });
@@ -1696,6 +1697,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 	const sizes = new Set<string>();
 	for (const name of [
 		'PixelLab',
+		'AI apps',
 		'Appearance',
 		'Wardrobe',
 		'Export',
@@ -1708,6 +1710,14 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		await expect(settings.getByRole('heading', { name, exact: true, level: 3 })).toBeVisible();
 		if (name === 'PixelLab')
 			await expect(settings.getByText(longPlan, { exact: true })).toBeVisible();
+		if (name === 'AI apps') {
+			await expect(
+				settings.getByRole('button', { name: 'Install PixelDoll Desktop' })
+			).toBeVisible();
+			await expect(
+				settings.getByText('Use PixelDoll to list my characters', { exact: false })
+			).toBeVisible();
+		}
 		if (name === 'Export')
 			await expect(settings.getByRole('combobox', { name: 'Default export target' })).toBeVisible();
 		await fits(name);

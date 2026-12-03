@@ -31,6 +31,7 @@
 	"aiAccessWorkPending": "Aguarde os aplicativos de IA conectados concluírem as alterações e tente atualizar novamente.",
 	"openAiSettings": "Abrir configurações de apps de IA",
 	"openAiSettingsFailed": "O PixelDoll não conseguiu abrir as configurações de apps de IA. Tente novamente.",
+	"aiAppsUnavailable": "Os apps de IA não conseguem se conectar agora. Reinicie o PixelDoll para tentar novamente.",
 	"addApp": "Adicionar",
 	"removeApp": "Remover configuração",
 	"addNamedApp": "Adicionar {app}",

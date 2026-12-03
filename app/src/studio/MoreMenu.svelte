@@ -11,6 +11,7 @@
 	import { app } from '../lib/app.svelte.ts';
 	import { repository } from '../lib/repository.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import Plug from '@lucide/svelte/icons/plug';
 	import { popoverFocus } from './experience/focus.ts';
 	import { experience } from './experience/state.svelte.ts';
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
@@ -285,6 +286,21 @@
 			<PopoverArrow />
 			<div class="menu-surface bu-popover-surface bu-floating">
 				{#if !workspaceCopy}
+					<button
+						class="row bu-action"
+						data-variant="quiet"
+						data-ai-apps-help
+						aria-haspopup="dialog"
+						onclick={() => {
+							document.getElementById('help-options')?.hidePopover();
+							closeOptions();
+							openSettings('ai-apps');
+						}}
+					>
+						<Plug size={18} aria-hidden="true" />
+						<span class="row-name">{t('aiApps.title')}</span>
+						<SurfaceChevron />
+					</button>
 					<button
 						class="row bu-action"
 						data-variant="quiet"

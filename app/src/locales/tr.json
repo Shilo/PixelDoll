@@ -4236,5 +4236,24 @@
 		},
 		"keptFrames": "Saklanan kare sayısıyla eşleşemez: {count}.",
 		"removePicture": "Bu modeli kullanmak için görseli kaldırın."
+	},
+	"aiApps": {
+		"tip": "PixelDoll’a bir asistan bağlamak için Ayarlar → Yapay zekâ uygulamaları bölümünü açın.",
+		"browserTools": "Bu tarayıcı sekmesinde yapay zekâyı kullan",
+		"browserConsent": "Bağlı asistanlar bu kitaplığı okuyabilir ve düzenleyebilir. Yalnızca bu sekmede tanıdığınız isteklerin harcamalarını onaylayın.",
+		"browserFailed": "Bu sekme yapay zekâ araçlarını kaydedemedi. Erişimi kapatıp yeniden açın.",
+		"browserUnsupported": "Yapay zekâ özellikleri uyumlu bir tarayıcı ve asistan gerektirir.",
+		"browserSetup": "Tarayıcı desteğini ayarla",
+		"title": "Yapay zekâ uygulamaları",
+		"desktop": "Claude Code ve Codex gibi yapay zekâ uygulamaları PixelDoll Desktop’a bağlanır. Yükleyin, ardından oradaki Yapay zekâ uygulamaları ayarlarından kurun.",
+		"library": "Desktop’ın kendi kitaplığı vardır. Karakterlerinizi kitaplık yedeğiyle taşıyın.",
+		"install": "PixelDoll Desktop’ı yükle",
+		"tab": {
+			"one": "Bu sekme, bu tarayıcıdaki yapay zekâya {count} PixelDoll aracı sunuyor. Çalışırken açık tutun.",
+			"other": "Bu sekme, bu tarayıcıdaki yapay zekâya {count} PixelDoll aracı sunuyor. Çalışırken açık tutun."
+		},
+		"firstPrompt": "Ücretsiz ilk istem",
+		"prompt": "PixelDoll ile karakterlerimi listele ve demonun önizlemesini göster.",
+		"help": "Bağlı yapay zekâ uygulamaları kitaplığınızı okuyup düzenleyebilir ve önizlemeleri yapay zekâ sağlayıcılarına gönderebilir. PixelLab üretimleri kredilerinizi kullanır ve PixelDoll’da onayınızı bekler."
 	}
 }

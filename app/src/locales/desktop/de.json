@@ -31,6 +31,7 @@
 	"aiAccessWorkPending": "Warte, bis verbundene KI-Apps ihre Änderungen abgeschlossen haben, und versuche dann die Aktualisierung erneut.",
 	"openAiSettings": "KI-App-Einstellungen öffnen",
 	"openAiSettingsFailed": "PixelDoll konnte die KI-App-Einstellungen nicht öffnen. Versuche es erneut.",
+	"aiAppsUnavailable": "KI-Apps können sich gerade nicht verbinden. Starte PixelDoll neu, um es erneut zu versuchen.",
 	"addApp": "Hinzufügen",
 	"removeApp": "Einrichtung entfernen",
 	"addNamedApp": "{app} hinzufügen",

@@ -52,10 +52,11 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build:pages
-      - name: Verify root build and desktop detection
+      - name: Verify root build, Desktop, and browser tools
         run: |
           npx playwright install chromium --only-shell
           node scripts/desktop-live-smoke.mjs
+          node scripts/browser-ai-smoke.mjs
         timeout-minutes: 4
       - uses: actions/upload-artifact@v7
         with:

@@ -31,6 +31,7 @@
 	"aiAccessWorkPending": "Wait for connected AI apps to finish their changes, then try updating again.",
 	"openAiSettings": "Open AI app settings",
 	"openAiSettingsFailed": "PixelDoll couldn’t open AI app settings. Try again.",
+	"aiAppsUnavailable": "AI apps can’t connect right now. Restart PixelDoll to try again.",
 	"addApp": "Add",
 	"removeApp": "Remove setup",
 	"addNamedApp": "Add {app}",
