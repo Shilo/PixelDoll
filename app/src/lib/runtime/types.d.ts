@@ -292,6 +292,7 @@ export type Engine = (readonly [
 	'unity',
 	'phaser',
 	'phaser-ae',
+	'javascript',
 	'gdevelop',
 	'aseprite',
 	'rpg-maker',

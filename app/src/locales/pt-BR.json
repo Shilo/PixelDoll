@@ -1363,6 +1363,10 @@
 				"sub": "Integração personalizada",
 				"detail": "Folhas de sprites por camada com tempos, pivôs, equipamento e dados de paleta. Seu motor precisa de código para ler essas regras."
 			},
+			"javascript": {
+				"sub": "Runtime independente",
+				"detail": "Folhas de sprites em camadas, um player JavaScript sem dependências e um exemplo para navegador. Use seu próprio renderizador."
+			},
 			"rpgMaker": {
 				"sub": "Folhas de caminhada",
 				"detail": "Uma folha de caminhada por traje, no tamanho original do personagem. Copie os PNGs para img/characters (MZ, MV) ou Graphics/Characters (VX Ace, VX). Precisa de vistas de frente, de lado e de costas."

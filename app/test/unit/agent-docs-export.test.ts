@@ -113,6 +113,7 @@ const ENGINE_FILES: Record<string, string[]> = {
 	unity: ['unity/Runtime/Paperdoll.cs', 'unity/Editor/PixelDollImporter.cs'],
 	phaser: ['phaser/PaperdollContainer.js', 'phaser/types.d.ts'],
 	'phaser-ae': ['phaser-ae/paperdoll.js', 'phaser-ae/paperdoll.d.ts', 'phaser-ae/assets.json'],
+	javascript: ['javascript/paperdoll.mjs', 'javascript/paperdoll.d.mts', 'javascript/example.html'],
 	gdevelop: ['gdevelop/game.json', 'gdevelop/Paperdoll.js'],
 	aseprite: ['aseprite/README.txt']
 };

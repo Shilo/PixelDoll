@@ -1325,6 +1325,10 @@
 				"sub": "自定义集成",
 				"detail": "分图层的精灵图集，附带时序、轴点、装备和调色板数据。游戏引擎需要通过代码读取这些规则。"
 			},
+			"javascript": {
+				"sub": "独立运行时",
+				"detail": "包含分层精灵表、零依赖 JavaScript 播放器和浏览器示例。可使用自己的渲染器绘制。"
+			},
 			"rpgMaker": {
 				"sub": "行走图集",
 				"detail": "按角色原始尺寸、每个套装一张行走图。将 PNG 文件复制到 img/characters（MZ、MV）或 Graphics/Characters（VX Ace、VX）。需要前、侧、后视图。"

@@ -3,12 +3,14 @@
 import type { Manifest } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
 import { runtimeSources, runtimeTypes } from '../runtime/sources.ts';
+import { generatedHeader } from '../repository.ts';
 
 /** The folder the README suggests inside the AE game's `game/` folder. */
 export const aeFolder = (m: Manifest) =>
 	`pixeldoll/${m.exportId ?? m.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}/`;
 
 export const PAPERDOLL_AE_JS =
+	generatedHeader +
 	Object.values(runtimeSources).join('\n') +
 	'\n' +
 	`// PixelDoll runtime for Phaser AE (kernel 3). No engine import: pass the game object from './engine.js'.
@@ -562,7 +564,7 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
 `;
 
 export const phaserAeRuntime = {
-	revision: 9,
+	revision: 11,
 	files: [
 		{ name: 'paperdoll.js', data: PAPERDOLL_AE_JS },
 		{ name: 'paperdoll.d.ts', data: PAPERDOLL_AE_DTS },
