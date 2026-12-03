@@ -103,10 +103,8 @@
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
-	/* @automation-only */
 	import { isHostedDesktop } from '../../lib/renderer.ts';
 	import { desktopLocale } from '../../locales/desktop/runtime.svelte.ts';
-	/* @end-automation-only */
 	let { restoringCharacter }: { restoringCharacter: boolean } = $props();
 	let search = $state('');
 	let rows = $state<HTMLDivElement>();
@@ -1132,13 +1130,11 @@
 						>
 					</CharacterActions>
 				{/each}
-				<!-- @automation-only -->
 				{#if isHostedDesktop() && !workspaceCopy && desktopLocale() && saved.length === 1 && saved[0]?.demo}
 					{#await import('../../desktop/ui/DesktopLibraryHint.svelte') then { default: DesktopLibraryHint }}
 						<DesktopLibraryHint />
 					{/await}
 				{/if}
-				<!-- @end-automation-only -->
 			</div>
 			<button
 				class="bu-action customize-action"

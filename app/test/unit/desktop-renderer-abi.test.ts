@@ -21,7 +21,7 @@ it('keeps ABI 1 available and picks the highest overlap for newer shells', () =>
 	expect(selectDesktopRendererAbi({ rendererAbiMin: 3, rendererAbiMax: 50 })).toBeUndefined();
 });
 
-it('retries a transient build probe before starting the dispatcher', async () => {
+it('backs off across repeated transient build probe failures before starting the dispatcher', async () => {
 	vi.useFakeTimers();
 	vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
 	const invoke = vi
@@ -29,13 +29,17 @@ it('retries a transient build probe before starting the dispatcher', async () =>
 			if (command === 'desktop_build') return { rendererAbi: 1, rendererGeneration: '2' };
 			throw 'disconnected';
 		})
+		.mockRejectedValueOnce(new Error('Bridge temporarily unavailable'))
 		.mockRejectedValueOnce(new Error('Bridge temporarily unavailable'));
 	vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
 	vi.stubGlobal('addEventListener', vi.fn());
 	startDesktop();
-	await vi.advanceTimersByTimeAsync(1_000);
+	await vi.advanceTimersByTimeAsync(2_999);
+	expect(invoke).toHaveBeenCalledTimes(2);
+	await vi.advanceTimersByTimeAsync(1);
 	await vi.waitFor(() => expect(get(desktopDispatcherFailure)).toBe('disconnected'));
 	expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+		'desktop_build',
 		'desktop_build',
 		'desktop_build',
 		'desktop_next'

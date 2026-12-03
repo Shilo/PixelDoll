@@ -42,7 +42,12 @@
     ClearErrors
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --mcp-unregister' $0
     ${If} ${Errors}
-    ${OrIf} $0 != 0
+      SetErrorLevel 1
+      Abort "$(unableToUninstall)"
+    ${ElseIf} $0 == 2
+      DetailPrint "$(pixelDollRegistrationRemains)"
+      MessageBox MB_ICONEXCLAMATION "$(pixelDollRegistrationRemains)" /SD IDOK
+    ${ElseIf} $0 != 0
       SetErrorLevel 1
       Abort "$(unableToUninstall)"
     ${EndIf}

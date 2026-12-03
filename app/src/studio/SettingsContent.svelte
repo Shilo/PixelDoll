@@ -60,11 +60,9 @@
 		type SettingsLabel,
 		type SettingsSection
 	} from './settingsNavigation.svelte.ts';
-	/* @automation-only */
 	import Plug from '@lucide/svelte/icons/plug';
 	import { isDesktop, isHostedDesktop } from '../lib/renderer.ts';
 	import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
-	/* @end-automation-only */
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -129,7 +127,6 @@
 				{ id: 'pixellab-website', label: 'settings.pixelLabWebsite' }
 			]
 		},
-		/* @automation-only */
 		...(isDesktop() && !workspaceCopy
 			? [
 					{
@@ -146,7 +143,6 @@
 					} as const
 				]
 			: []),
-		/* @end-automation-only */
 		{
 			id: 'general',
 			label: settingsLabels.general,
@@ -391,9 +387,7 @@
 	}[];
 	const available = $derived(
 		sections.filter((section) => {
-			/* @automation-only */
-			if (section.id === 'ai-apps') return !!desktopLocale();
-			/* @end-automation-only */
+			if (section.id === 'ai-apps') return isDesktop();
 			return (
 				!workspaceCopy ||
 				(!isCreationSection(section.id) &&
@@ -402,11 +396,7 @@
 		})
 	);
 	const groups: SettingsSection[][] = [
-		[
-			'pixellab',
-			/* @automation-only */ 'ai-apps'
-			/* @end-automation-only */
-		],
+		['pixellab', 'ai-apps'],
 		['general', 'audio', 'wardrobe', 'mount', 'live'],
 		['characters', 'moves', 'states', 'items'],
 		['export', 'library', 'trash'],
@@ -716,7 +706,6 @@
 						></SettingsItemButton
 					>
 				{/if}
-				<!-- @automation-only -->
 			{:else if active.id === 'ai-apps'}
 				{#if import.meta.env.MODE === 'desktop'}
 					{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
@@ -731,7 +720,6 @@
 						</p>
 					{/await}
 				{/if}
-				<!-- @end-automation-only -->
 			{:else if active.id === 'audio'}
 				<AudioSettings />
 			{:else if active.id === 'wardrobe'}

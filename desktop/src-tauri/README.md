@@ -16,6 +16,6 @@ Use the desktop build script's isolated mode for both binaries. It passes the `t
 
 ## Packages
 
-Windows uses a current-user NSIS installer. A normal uninstall checks that the GUI is closed, invokes native registration cleanup while both executables still exist, and stops if cleanup reports an error. The NSIS `/UPDATE` path retains registrations and consent. Choosing to uninstall an old copy in the interactive installer performs a normal uninstall. Removing the app data is a separate installer choice.
+Windows uses a current-user NSIS installer. A normal uninstall checks that the GUI is closed, invokes native registration cleanup while both executables still exist, and warns if any AI app setup remains. If access cannot be revoked, uninstall stops. The NSIS `/UPDATE` path retains registrations and consent. Choosing to uninstall an old copy in the interactive installer performs a normal uninstall. Removing the app data is a separate installer choice.
 
 macOS is configured for app and DMG output with macOS 14 or later. Linux is configured for a Debian package so the launcher can use the installed executable's persistent absolute path. Both platforms remain unverified, including packaged IPC, client discovery, WebKit storage and background execution, and package removal.

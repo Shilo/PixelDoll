@@ -1,7 +1,5 @@
 // Character creation freezes standing art. Generation measures missing joints for the exact source it uses.
-/* @automation-only */
 import { automationEnabled } from '../lib/renderer.ts';
-/* @end-automation-only */
 import {
 	canReuseActivity,
 	live,
@@ -6150,19 +6148,15 @@ export async function resolveMoveCandidate(
 	accept: boolean
 ) {
 	const id = reviewed.spec.id;
-	/* @automation-only */
 	const verifyArtwork = (candidate: MoveCandidate) => {
 		if (automationEnabled() && stableStringify(candidate.cells) !== stableStringify(reviewed.cells))
 			throw changedMoveCandidate();
 	};
-	/* @end-automation-only */
 	if (!accept) {
 		await db.update<StoredProject>('projects', projectId, (current) => {
 			if (!current) throw changedMoveCandidate();
 			currentMoveCandidate(current, reviewed.spec);
-			/* @automation-only */
 			verifyArtwork(currentMoveCandidate(current, reviewed.spec));
-			/* @end-automation-only */
 			delete current.moveReviews![id];
 			return current;
 		});
@@ -6170,9 +6164,7 @@ export async function resolveMoveCandidate(
 	}
 	const { rec, project } = await loadProject(projectId);
 	const candidate = currentMoveCandidate(rec, reviewed.spec);
-	/* @automation-only */
 	verifyArtwork(candidate);
-	/* @end-automation-only */
 	const source = candidate.spec.startFrom;
 	if (
 		moveCandidateInput(rec, id) !== candidate.input ||
@@ -6225,9 +6217,7 @@ export async function resolveMoveCandidate(
 			)
 				throw changedMoveCandidate();
 			currentMoveCandidate(current, reviewed.spec);
-			/* @automation-only */
 			verifyArtwork(currentMoveCandidate(current, reviewed.spec));
-			/* @end-automation-only */
 			const manifest = current.manifest;
 			const currentBase = manifest.items.find((item) => item.id === rig.baseItem)!;
 			if (currentBase.provenance.length !== provenanceStart) throw changedMoveCandidate();

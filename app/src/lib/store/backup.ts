@@ -464,9 +464,7 @@ export async function restoreCharacters(
 		keepArchived: boolean;
 		keys: readonly string[];
 		copyName: (name: string) => string;
-		/* @automation-only */
 		beforeWrite?: () => void;
-		/* @end-automation-only */
 	}
 ): Promise<RestoreResult> {
 	const { source, basis } = plan;
@@ -536,9 +534,7 @@ export async function restoreCharacters(
 					const blob = source.blobs.get(hash);
 					if (blob && !stored.has(hash)) out.blobs.set(hash, blob);
 				}
-				/* @automation-only */
 				options?.beforeWrite?.();
-				/* @end-automation-only */
 				return out;
 			},
 			opaque,

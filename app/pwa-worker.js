@@ -388,6 +388,8 @@ self.addEventListener('message', (event) => {
 			(async () => {
 				try {
 					await rememberClient(event);
+					if (message.build && message.build !== RELEASE.build)
+						throw new Error('The update changed. Try again.');
 					const warmed = await warmDesktop();
 					port?.postMessage({ warmed });
 				} catch (error) {

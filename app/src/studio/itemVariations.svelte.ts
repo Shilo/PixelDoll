@@ -657,16 +657,11 @@ export async function startItemVariations(
 	quote: Quote,
 	onAdmitted?: (id: string) => void,
 	onPreparing?: (preparing: boolean) => void,
-	/* @automation-only */
 	automation?: { activityScope: string; characterId: string; batchId: string }
-	/* @end-automation-only */
 ) {
 	const projectId = doc.id;
-	/* @automation-only */
 	if (automation && (automation.characterId !== projectId || openingProjectId())) throw error();
-	/* @end-automation-only */
-	const id =
-		/* @automation-only */ automation?.batchId ?? /* @end-automation-only */ crypto.randomUUID();
+	const id = automation?.batchId ?? crypto.randomUUID();
 	const seed = newSeed();
 	const { reference, ...batchInput } = input;
 	if (
@@ -704,14 +699,11 @@ export async function startItemVariations(
 					label: input.name,
 					minimumTier: plan.minimumTier,
 					// An approved automation run bills under its receipt's paid scope, which the queue gates.
-					activityScope:
-						/* @automation-only */ automation?.activityScope ?? /* @end-automation-only */ id,
+					activityScope: automation?.activityScope ?? id,
 					projectAdmission: {
 						projectId,
 						admit(rec, _, record) {
-							/* @automation-only */
 							if (automation && (doc.id !== projectId || openingProjectId())) throw error();
-							/* @end-automation-only */
 							assertPurchaseAccount(revision);
 							if (!rec || itemVariantVersionInput(rec, input.slot) !== version) throw error();
 							rec.itemVariations ??= {};
@@ -1062,9 +1054,7 @@ export async function finishItemVariation(
 	candidateId: string,
 	offer: FinishOffer,
 	onAdmitted?: () => void,
-	/* @automation-only */
 	automation?: { activityScope: string; characterId: string }
-	/* @end-automation-only */
 ) {
 	if (activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
 	if (offer.gens === 0) {
@@ -1075,9 +1065,7 @@ export async function finishItemVariation(
 		return true;
 	}
 	const projectId = doc.id;
-	/* @automation-only */
 	if (automation && (automation.characterId !== projectId || openingProjectId())) throw error();
-	/* @end-automation-only */
 	return paid(offer.name, offer.gens, offer.tier, async (revision) => {
 		if (doc.id !== projectId || activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
 		activeFinishes.add(reviewKey(projectId, candidateId));
@@ -1092,14 +1080,10 @@ export async function finishItemVariation(
 			const activityId = current.batch.savedSource
 				? reviewKey(projectId, candidateId)
 				: candidateId;
-			planned.activityScope =
-				/* @automation-only */ automation?.activityScope ??
-				/* @end-automation-only */ 'item-variation:' + activityId;
+			planned.activityScope = automation?.activityScope ?? 'item-variation:' + activityId;
 			await db.update<StoredProject>('projects', projectId, (rec) =>
 				replaceBatch(rec, batchId, (value) => {
-					/* @automation-only */
 					if (automation && (doc.id !== projectId || openingProjectId())) throw error();
-					/* @end-automation-only */
 					assertPurchaseAccount(revision);
 					if (
 						!rec ||
@@ -1141,9 +1125,7 @@ export async function finishItemVariation(
 						return replaceBatch(rec, batchId, (value) => {
 							const attempt = value.finishes[candidateId];
 							const call = attempt?.draft.calls[index];
-							const scope =
-								/* @automation-only */ automation?.activityScope ??
-								/* @end-automation-only */ finishedScope(activityId, index);
+							const scope = automation?.activityScope ?? finishedScope(activityId, index);
 							assertPurchaseAccount(revision);
 							if (
 								!rec ||
@@ -1155,10 +1137,9 @@ export async function finishItemVariation(
 								candidate.activityScope !== scope ||
 								jobs.some(
 									(job) =>
-										job.activityScope === scope /* @automation-only */ &&
+										job.activityScope === scope &&
 										// Every call of an approved finish shares its paid scope, so identity is the request.
-										(!automation ||
-											job.requestHash === candidate.requestHash) /* @end-automation-only */
+										(!automation || job.requestHash === candidate.requestHash)
 								)
 							)
 								throw error();
@@ -1349,8 +1330,8 @@ export async function trashItemVariationBatches(batchIds: readonly string[]) {
 
 export async function acceptItemVariation(
 	batchId: string,
-	candidateId: string /* @automation-only */,
-	beforeCommit?: () => void /* @end-automation-only */
+	candidateId: string,
+	beforeCommit?: () => void
 ) {
 	const projectId = doc.id;
 	if (!(await keepVariation(projectId, batchId, candidateId, beforeCommit))) return false;
@@ -1438,8 +1419,8 @@ async function saveVariation(
 	ctx: RigCtx,
 	batch: StoredVariationBatch,
 	{ draft, result }: Review,
-	onlyCandidate: boolean /* @automation-only */,
-	beforeCommit?: () => void /* @end-automation-only */
+	onlyCandidate: boolean,
+	beforeCommit?: () => void
 ) {
 	const candidateId = draft.spec.id;
 	if (savingVariations.has(reviewKey(ctx.rec.id, candidateId))) return false;
@@ -1448,9 +1429,7 @@ async function saveVariation(
 		const pixels = await assertUsableSource(ctx, draft, batch);
 		const lastCandidateSnapshot = onlyCandidate ? stableStringify(batch) : undefined;
 		await acceptItem(draft, ctx, result, false, (rec) => {
-			/* @automation-only */
 			beforeCommit?.();
-			/* @end-automation-only */
 			consumeVariation(rec, batch.id, candidateId, pixels, lastCandidateSnapshot);
 		});
 		if (currentPreview?.projectId === ctx.rec.id && currentPreview.item === candidateId)

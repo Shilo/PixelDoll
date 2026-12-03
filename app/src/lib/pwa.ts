@@ -1,9 +1,7 @@
 import { flushSync } from 'svelte';
 import { get, writable } from 'svelte/store';
 import { errorText, errorTranslation, LocalizedError, message, type Message } from './message.ts';
-/* @automation-only */
 import { isHostedDesktop } from './renderer.ts';
-/* @end-automation-only */
 
 export interface Release {
 	build: string;
@@ -29,7 +27,8 @@ export function readRelease(value: unknown): Release {
 export function workerMessage(
 	worker: ServiceWorker,
 	type: string,
-	build?: string
+	build?: string,
+	timeoutMs = 15_000
 ): Promise<Record<string, unknown>> {
 	return new Promise((resolve, reject) => {
 		const channel = new MessageChannel();
@@ -41,7 +40,7 @@ export function workerMessage(
 		};
 		const timer = setTimeout(
 			() => done(new LocalizedError('The update did not respond. Try again.', 'pwa.noResponse')),
-			15_000
+			timeoutMs
 		);
 		channel.port1.onmessage = ({ data }: MessageEvent<unknown>) => {
 			if (!data || typeof data !== 'object')
@@ -217,6 +216,12 @@ function inspectWorker(): Promise<void> {
 	return result;
 }
 
+async function warmDesktopRelease(worker: ServiceWorker, build: string) {
+	const reply = await workerMessage(worker, 'WARM_DESKTOP', build, 90_000);
+	if (typeof reply.warmed !== 'number')
+		throw new LocalizedError('The downloaded app is incomplete.', 'pwa.downloadIncomplete');
+}
+
 async function inspectRelease(worker: ServiceWorker, build: string | undefined) {
 	const targetStillPreferred = () =>
 		!stopped && worker === preferredWorker() && worker.state !== 'redundant';
@@ -244,12 +249,17 @@ async function inspectRelease(worker: ServiceWorker, build: string | undefined) 
 			throw new LocalizedError('The downloaded app is incomplete.', 'pwa.downloadIncomplete');
 		if (release.build === __APP_BUILD__) pwa.update((s) => ({ ...s, offlineReady: true }));
 		if (worker === preferredWorker()) cacheLocale(worker);
-		// Stage optional Desktop assets for the current and next releases without delaying Studio.
 		if (isHostedDesktop()) {
-			try {
-				worker.postMessage({ type: 'WARM_DESKTOP', clientBuild: __APP_BUILD__ });
-			} catch (error) {
-				console.warn('PixelDoll could not request offline AI apps tools.', error);
+			// Studio can start while its own tools warm. The next release needs its tools before reload.
+			if (release.build === __APP_BUILD__) {
+				try {
+					worker.postMessage({ type: 'WARM_DESKTOP', clientBuild: __APP_BUILD__ });
+				} catch (error) {
+					console.warn('PixelDoll could not request offline AI apps tools.', error);
+				}
+			} else {
+				await warmDesktopRelease(worker, release.build);
+				if (!relevant()) return;
 			}
 		}
 	} catch (e) {
@@ -502,8 +512,8 @@ interface StartupUpdate {
 
 export async function applyUpdate(
 	prepare: () => Promise<void>,
-	automatic?: StartupUpdate /* @automation-only */,
-	navigation?: 'fresh-navigation' /* @end-automation-only */
+	automatic?: StartupUpdate,
+	navigation?: 'fresh-navigation'
 ) {
 	await activateUpdate(
 		prepare,
@@ -513,15 +523,14 @@ export async function applyUpdate(
 			try {
 				pwa.update((s) => ({ ...s, reloading: true }));
 				flushSync();
-				/* @automation-only */
 				if (navigation === 'fresh-navigation') location.replace(base.href);
-				else /* @end-automation-only */ location.reload();
+				else location.reload();
 			} catch (error) {
 				pwa.update((s) => ({ ...s, reloading: false }));
 				throw error;
 			}
-		} /* @automation-only */,
-		navigation /* @end-automation-only */
+		},
+		navigation
 	);
 }
 
@@ -534,8 +543,8 @@ export async function prepareUpdateInNewTab() {
 async function activateUpdate(
 	prepare?: () => Promise<void>,
 	automatic?: StartupUpdate,
-	commitReload?: () => void /* @automation-only */,
-	navigation?: 'fresh-navigation' /* @end-automation-only */
+	commitReload?: () => void,
+	navigation?: 'fresh-navigation'
 ) {
 	const target = get(pwa).available;
 	if (!target || !registration) throw new LocalizedError('No update is ready yet.', 'pwa.notReady');
@@ -552,11 +561,9 @@ async function activateUpdate(
 		prepare &&
 		bounded(
 			prepare(),
-			/* @automation-only */
 			isHostedDesktop()
 				? new LocalizedError('Saving your work took too long.', 'pwa.noResponse')
-				: /* @end-automation-only */
-					new LocalizedError(
+				: new LocalizedError(
 						'Saving your work took too long. Open the update in a new tab to keep your work open.',
 						'pwa.saveTimeout'
 					)
@@ -579,6 +586,7 @@ async function activateUpdate(
 				'The update is incomplete. Reconnect and try again.',
 				'pwa.incomplete'
 			);
+		if (isHostedDesktop()) await warmDesktopRelease(worker, target.build);
 	} catch (error) {
 		if (worker === preferredWorker() && get(pwa).available?.build === target.build) {
 			forgetVerifiedWorker();
@@ -599,14 +607,11 @@ async function activateUpdate(
 		);
 		validate();
 	}
-	/* @automation-only */
 	// A fresh Desktop navigation uses the active worker even if the current document has not switched controllers.
-	/* @end-automation-only */
 	// First-time/uncontrolled tabs use the active worker on their next navigation.
 	const servingWorker = () =>
-		(prepare /* @automation-only */ && navigation !== 'fresh-navigation' /* @end-automation-only */
-			? navigator.serviceWorker.controller
-			: null) ?? registration?.active;
+		(prepare && navigation !== 'fresh-navigation' ? navigator.serviceWorker.controller : null) ??
+		registration?.active;
 	const active = servingWorker();
 	if (!active || readRelease(await workerMessage(active, 'GET_RELEASE')).build !== target.build)
 		throw new LocalizedError(
@@ -614,17 +619,16 @@ async function activateUpdate(
 			'pwa.otherVersion'
 		);
 	validate();
-	/* @automation-only */
 	const releaseReloadFence =
 		commitReload && isHostedDesktop()
-			? await import('../desktop/native.ts')
-					.then(({ fenceDesktopPageReload }) => fenceDesktopPageReload())
-					.catch((error: unknown) => {
-						console.warn('PixelDoll could not pause AI app requests for the update.', error);
-					})
+			? await bounded(
+					import('../desktop/native.ts').then(({ fenceDesktopPageReload }) =>
+						fenceDesktopPageReload()
+					),
+					new LocalizedError('The update did not respond. Try again.', 'pwa.noResponse')
+				)
 			: undefined;
 	try {
-		/* @end-automation-only */
 		await prepareToReload();
 		validate();
 		if (active !== servingWorker() || active.state === 'redundant')
@@ -633,16 +637,17 @@ async function activateUpdate(
 				'pwa.otherVersion'
 			);
 		commitReload?.();
-		/* @automation-only */
 	} catch (error) {
 		if (releaseReloadFence) {
 			try {
-				await releaseReloadFence();
+				await bounded(
+					releaseReloadFence(),
+					new LocalizedError('The update did not respond. Try again.', 'pwa.noResponse')
+				);
 			} catch (fenceError) {
 				console.warn('PixelDoll could not clear the MCP reload fence.', fenceError);
 			}
 		}
 		throw error;
 	}
-	/* @end-automation-only */
 }

@@ -1315,8 +1315,7 @@ async function pixelLab(
 export async function saveImportedCharacter(
 	imported: ImportedCharacter,
 	name: string,
-	/* @automation-only */ beforeCommit?: () => void
-	/* @end-automation-only */
+	beforeCommit?: () => void
 ): Promise<string> {
 	if (!name.trim() || name.trim().length > 60)
 		throw new LocalizedError(
@@ -1340,12 +1339,7 @@ export async function saveImportedCharacter(
 		...imported.extra,
 		origin: 'studio'
 	};
-	await db.putCharacter(
-		id,
-		rec,
-		blobs /* @automation-only */,
-		beforeCommit /* @end-automation-only */
-	);
+	await db.putCharacter(id, rec, blobs, beforeCommit);
 	db.askPersist();
 	return id;
 }

@@ -70,12 +70,12 @@ export function startDesktop() {
 
 	const listen = async () => {
 		let renderer: Awaited<ReturnType<typeof checkDesktopRendererAbi>> | undefined;
-		let retrying = false;
+		let retryDelay = 0;
 		let firstPoll = true;
 		while (!closed) {
 			let call: Call | null;
 			try {
-				if (renderer === undefined || retrying) {
+				if (renderer === undefined || retryDelay) {
 					const negotiated = await checkDesktopRendererAbi();
 					if (
 						renderer &&
@@ -107,8 +107,7 @@ export function startDesktop() {
 				if (
 					error instanceof IncompatibleDesktopRenderer ||
 					error === 'incompatible' ||
-					error === 'disconnected' ||
-					(renderer === undefined && retrying)
+					error === 'disconnected'
 				) {
 					desktopDispatcherFailure.set(
 						error instanceof IncompatibleDesktopRenderer || error === 'incompatible'
@@ -118,16 +117,16 @@ export function startDesktop() {
 					if (!firstPoll) await revokeSession();
 					break;
 				}
-				if (!retrying) {
+				if (!retryDelay) {
 					console.warn('PixelDoll could not poll for MCP tools. Retrying.', error);
 					// An interrupted poll may have carried a revocation notice.
 					if (!firstPoll) await revokeSession();
 				}
-				retrying = true;
-				await new Promise<void>((resolve) => setTimeout(resolve, POLL_RETRY_DELAY));
+				retryDelay = retryDelay ? Math.min(retryDelay * 2, 30_000) : POLL_RETRY_DELAY;
+				await new Promise<void>((resolve) => setTimeout(resolve, retryDelay));
 				continue;
 			}
-			retrying = false;
+			retryDelay = 0;
 			firstPoll = false;
 			if (closed) break;
 			if (!call) continue;

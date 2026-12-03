@@ -21,14 +21,18 @@ pub struct Desktop {
 }
 
 #[tauri::command]
-pub fn desktop_build(app: AppHandle, state: State<'_, Desktop>) -> Value {
+pub fn desktop_build(app: AppHandle) -> Value {
+    let generation = app
+        .try_state::<Desktop>()
+        .map(|state| state.renderer.borrow().to_string());
     serde_json::json!({
         "version": app.package_info().version.to_string(),
         "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
         "rendererAbi": RENDERER_ABI_MIN,
         "rendererAbiMin": RENDERER_ABI_MIN,
         "rendererAbiMax": RENDERER_ABI,
-        "rendererGeneration": state.renderer.borrow().to_string(),
+        "rendererGeneration": generation,
+        "brokerAvailable": generation.is_some(),
         "rendererReloadFence": true,
         "rendererFeatures": ["reload-fence"],
         "testIsolation": cfg!(feature = "test-isolation")
@@ -116,7 +120,6 @@ fn registration() -> Result<Registration, Box<dyn std::error::Error>> {
 
 pub fn unregister() -> Result<(), Box<dyn std::error::Error>> {
     let registration = registration()?;
-    pixeldoll_mcp::set_enabled(false)?;
     registration.unregister().map_err(std::io::Error::other)?;
     Ok(())
 }
@@ -143,7 +146,7 @@ pub async fn desktop_next(
 }
 
 #[tauri::command]
-pub fn desktop_prepare_reload(
+pub async fn desktop_prepare_reload(
     state: State<'_, Desktop>,
     renderer_generation: String,
     pending: bool,

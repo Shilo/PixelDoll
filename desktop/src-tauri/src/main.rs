@@ -20,6 +20,8 @@ use tauri::{
     webview::{DownloadEvent, NewWindowResponse, PageLoadEvent},
 };
 
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
 const MAIN: &str = "main";
 const SETTINGS: &str = "ai-settings";
 #[cfg(not(feature = "test-isolation"))]
@@ -44,9 +46,13 @@ fn main() {
         .nth(1)
         .is_some_and(|arg| arg == UNREGISTER_ARG)
     {
+        if let Err(error) = pixeldoll_mcp::set_enabled(false) {
+            eprintln!("PixelDoll could not revoke AI access: {error}");
+            std::process::exit(1);
+        }
         if let Err(error) = commands::unregister() {
             eprintln!("PixelDoll cleanup: {error}");
-            std::process::exit(1);
+            std::process::exit(2);
         }
         return;
     }
@@ -76,29 +82,52 @@ fn main() {
             commands::desktop_setup
         ])
         .setup(move |app| {
-            #[cfg(all(windows, feature = "test-isolation"))]
-            eprintln!("Isolated Studio: claiming profile");
-            app.manage(own_profile(app)?);
-            native_update::start(app.handle());
-            #[cfg(all(windows, feature = "test-isolation"))]
-            eprintln!("Isolated Studio: starting MCP IPC");
-            app.manage(commands::Desktop::start()?);
-            #[cfg(all(windows, feature = "test-isolation"))]
-            eprintln!("Isolated Studio: creating tray");
-            create_tray(app)?;
-            #[cfg(all(windows, feature = "test-isolation"))]
-            eprintln!("Isolated Studio: creating WebView2 window");
+            match own_profile(app) {
+                Ok(profile) => app.manage(profile),
+                Err(error) => {
+                    eprintln!("PixelDoll profile: {error}");
+                    let handle = app.handle().clone();
+                    let message = if error.downcast_ref::<std::io::Error>()
+                        .is_some_and(|error| error.kind() == std::io::ErrorKind::WouldBlock) {
+                        "PixelDoll’s library is in use by another session. Close that session and try again."
+                    } else {
+                        "PixelDoll could not open its library profile."
+                    };
+                    app.dialog().message(message).title("PixelDoll Desktop")
+                        .kind(MessageDialogKind::Error).show(move |_| handle.exit(1));
+                    return Ok(());
+                }
+            };
             let live = live_studio_url()?;
             let window = create_window(app, live.as_ref())?;
-            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-            if let Some(url) = live {
-                start_live_window(&window, url)?;
-            }
-            #[cfg(all(windows, feature = "test-isolation"))]
-            eprintln!("Isolated Studio: WebView2 window created");
-            if show_on_start.load(Ordering::Relaxed) {
+            let show_studio = show_on_start.load(Ordering::Relaxed);
+            if show_studio {
                 show(&window)?;
             }
+            let broker_available = match commands::Desktop::start() {
+                Ok(desktop) => app.manage(desktop),
+                Err(error) => {
+                    eprintln!("PixelDoll AI apps: {error}");
+                    false
+                }
+            };
+            let tray_available = create_tray(app).map_err(|error| {
+                eprintln!("PixelDoll tray: {error}");
+            }).is_ok();
+            if !show_studio && (!broker_available || !tray_available) {
+                show(&window)?;
+            }
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+            if let Some(url) = live {
+                let retry = url.clone();
+                if let Err(error) = start_live_window(&window, url) {
+                    eprintln!("PixelDoll offline recovery: {error}");
+                    if let Err(error) = window.navigate(retry) {
+                        eprintln!("PixelDoll Studio navigation: {error}");
+                    }
+                }
+            }
+            native_update::start(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {
@@ -112,6 +141,7 @@ fn main() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == MAIN
+                && window.app_handle().tray_by_id("pixeldoll").is_some()
             {
                 match window.hide() {
                     Ok(()) => api.prevent_close(),
@@ -144,8 +174,7 @@ fn own_profile(app: &App) -> Result<std::fs::File, Box<dyn std::error::Error>> {
         .create(true)
         .truncate(false)
         .open(state.join("profile.lock"))?;
-    lock.try_lock()
-        .map_err(|_| std::io::Error::other("PixelDoll's library is in use by another session."))?;
+    lock.try_lock().map_err(std::io::Error::from)?;
     Ok(lock)
 }
 
@@ -562,7 +591,9 @@ mod macos_recovery {
 }
 
 async fn show_settings(app: &AppHandle) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let desktop = app.state::<commands::Desktop>();
+    let desktop = app
+        .try_state::<commands::Desktop>()
+        .ok_or("AI apps unavailable")?;
     let _opening = desktop.settings_window.lock().await;
     if let Some(window) = app.get_webview_window(SETTINGS) {
         return Ok(show(&window)?);
@@ -603,14 +634,8 @@ async fn show_settings(app: &AppHandle) -> Result<(), Box<dyn std::error::Error 
 }
 
 fn open_product_link(url: &Url) {
-    if url.scheme() == "https"
-        && url.port().is_none()
-        && url.username().is_empty()
-        && url.password().is_none()
-        && matches!(
-            url.host_str(),
-            Some("pixeldoll.app" | "pixellab.ai" | "www.pixellab.ai" | "github.com")
-        )
+    if (url.scheme() == "mailto"
+        || (url.scheme() == "https" && url.username().is_empty() && url.password().is_none()))
         && let Err(error) = open::that_detached(url.as_str())
     {
         eprintln!("PixelDoll browser: {error}");
@@ -624,14 +649,11 @@ fn create_tray(app: &App) -> tauri::Result<()> {
     let quit_text = PredefinedMenuItem::quit(app, None)?.text()?;
     let quit_item = MenuItem::with_id(app, "quit", quit_text, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&reopen_item, &ai_apps, &quit_item])?;
-    let icon = app
-        .default_window_icon()
-        .expect("Bundled PixelDoll icon")
-        .clone();
-
-    TrayIconBuilder::with_id("pixeldoll")
-        .icon(icon)
-        .tooltip(product)
+    let mut tray = TrayIconBuilder::with_id("pixeldoll");
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.tooltip(product)
         .menu(&menu)
         .show_menu_on_left_click(cfg!(target_os = "linux"))
         .on_menu_event(|app, event| match event.id().as_ref() {

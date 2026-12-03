@@ -28,6 +28,7 @@ const MIN_RENDERER_ABI = 1;
 const MAX_RENDERER_ABI = 2;
 
 export interface DesktopRendererBuild {
+	brokerAvailable?: boolean;
 	rendererAbi?: number;
 	rendererAbiMin?: number;
 	rendererAbiMax?: number;
@@ -60,6 +61,7 @@ export async function fenceDesktopPageReload() {
 		'desktop_build'
 	);
 	if (
+		build.brokerAvailable === false ||
 		!(build.rendererFeatures?.includes('reload-fence') || build.rendererReloadFence) ||
 		typeof build.rendererGeneration !== 'string'
 	)
@@ -71,6 +73,7 @@ export async function fenceDesktopPageReload() {
 
 export async function checkDesktopRendererAbi() {
 	const build = await invoke<DesktopRendererBuild>('desktop_build');
+	if (build.brokerAvailable === false) throw 'disconnected';
 	const abi = selectDesktopRendererAbi(build);
 	if (abi === undefined || typeof build.rendererGeneration !== 'string')
 		throw new IncompatibleDesktopRenderer(

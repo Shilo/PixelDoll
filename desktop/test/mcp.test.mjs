@@ -657,6 +657,9 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 	);
 	let online = false;
 	let deployment;
+	const desktopAsset = Promise.withResolvers();
+	const releaseDesktopAsset = Promise.withResolvers();
+	t.after(() => releaseDesktopAsset.resolve());
 	const types = new Map([
 		['.html', 'text/html'], ['.js', 'text/javascript'], ['.css', 'text/css'],
 		['.json', 'application/json'], ['.webmanifest', 'application/manifest+json']
@@ -669,6 +672,10 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 			const file = join(dist, name);
 			const scoped = relative(dist, file);
 			if (scoped.startsWith('..') || isAbsolute(scoped)) return response.writeHead(404).end();
+			if (deployment && name === next.desktopPaths[0].split('?')[0]) {
+				desktopAsset.resolve();
+				await releaseDesktopAsset.promise;
+			}
 			const bytes = deployment?.get(name) ?? await readFile(file);
 			response.writeHead(200, {
 				'Content-Type': types.get(extname(file)) ?? 'application/octet-stream',
@@ -801,6 +808,13 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 		const button = notice?.querySelector('.bu-notice-activate');
 		return button?.getClientRects().length && !button.disabled ? button : null;
 	})()`;
+	await desktopAsset.promise;
+	assert.equal(
+		await studio.evaluate(`Boolean(${readyUpdateButton})`),
+		false,
+		'Studio waits to offer the update while an offline AI tools file is missing.'
+	);
+	releaseDesktopAsset.resolve();
 	await until('the hosted update notice to become actionable', () => studio.evaluate(`Boolean(${readyUpdateButton})`));
 	t.diagnostic('The second hosted release is verified and ready.');
 	let renderSettled = false;
@@ -921,7 +935,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(await cdp.invoke('desktop_enabled'), false, 'Opening a manual guide does not grant consent.');
 	await cdp.evaluate(`document.querySelector('[data-ai-app="Claude Code"] button').click()`);
 	await until('the app to be added', () => cdp.evaluate(
-		`document.querySelector('[data-ai-app="Claude Code"] button')?.textContent.trim() === 'Remove'`
+		`document.querySelector('[data-ai-app="Claude Code"] button')?.textContent.trim() === 'Remove setup'`
 	));
 	assert.equal(await cdp.invoke('desktop_enabled'), false, 'Adding an app does not grant consent.');
 	errorMatching(await runTool(a, 'list_characters'), accessOff);

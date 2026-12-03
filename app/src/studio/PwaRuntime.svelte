@@ -21,9 +21,7 @@
 	import { claimSheetExit } from './sheetExit.ts';
 	import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 	import { app } from '../lib/app.svelte.ts';
-	/* @automation-only */
 	import { isHostedDesktop } from '../lib/renderer.ts';
-	/* @end-automation-only */
 	import {
 		openStartupUpdateWindow,
 		claimStartupUpdate,
@@ -39,9 +37,7 @@
 	let updateUrl = $state(''),
 		updateLink = $state<HTMLAnchorElement>();
 	let from: HTMLElement | null = null;
-	/* @automation-only */
 	let prepareDesktopRecovery = prepareForUpdate;
-	/* @end-automation-only */
 	const ios =
 		/iPad|iPhone|iPod/.test(navigator.userAgent) ||
 		(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -64,9 +60,7 @@
 		if (next === 'update') {
 			const allowAbout = () =>
 				source === 'about' && updateNotice.aboutOpen && !settingsNavigation.fromExport;
-			/* @automation-only */
 			if (isHostedDesktop()) prepareDesktopRecovery = () => prepareForUpdate(allowAbout);
-			/* @end-automation-only */
 			const reason = updateBlocked(allowAbout);
 			if (reason) {
 				error = reason;
@@ -89,9 +83,7 @@
 		if (busy) return;
 		dialog.close();
 		mode = null;
-		/* @automation-only */
 		if (isHostedDesktop()) prepareDesktopRecovery = prepareForUpdate;
-		/* @end-automation-only */
 		restoreTrigger(from);
 	}
 	$effect(() => (mode ? claimSheetExit({ alert: true, close }) : undefined));
@@ -100,12 +92,10 @@
 		busy = true;
 		error = '';
 		try {
-			/* @automation-only */
 			if (isHostedDesktop()) {
 				await applyUpdate(prepareDesktopRecovery, undefined, 'fresh-navigation');
 				return;
 			}
-			/* @end-automation-only */
 			const url = await prepareUpdateInNewTab();
 			// Some browsers expire the click permission while preparing the release. Offer a direct link in that case.
 			const tab = navigator.userActivation?.isActive === false ? null : window.open(url, '_blank');
@@ -264,13 +254,9 @@
 				>
 			{:else if error}
 				<p role="alert">{displayNestedMessage(error)}</p>
-				<!-- @automation-only -->
 				{#if !isHostedDesktop()}
-					<!-- @end-automation-only -->
 					<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
-					<!-- @automation-only -->
 				{/if}
-				<!-- @end-automation-only -->
 				<button
 					type="button"
 					class="bu-action"

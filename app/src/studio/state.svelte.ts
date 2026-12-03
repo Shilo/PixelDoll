@@ -14,11 +14,9 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
-/* @automation-only */
 import { desktopStudioWorkPending } from '../desktop/studioWork.ts';
 import { automationEnabled, isDesktop } from '../lib/renderer.ts';
 import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
-/* @end-automation-only */
 import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
@@ -1591,49 +1589,37 @@ function bump() {
 }
 /** A delete is undone by its recovery entry, not by a dress snapshot: it is the last step, so every older step is only
  *  reachable after the thing is back. Redo is cleared rather than replaying a deletion. */
-export async function undo(
-	/* @automation-only */ onApplied?: () => void /* @end-automation-only */
-) {
+export async function undo(onApplied?: () => void) {
 	const e = doc.undo.at(-1);
 	if (!e || waitForStep()) return;
 	if (e.trash) {
 		const id = doc.id;
 		// The step stays on its stack while the restore runs; a restore drops it (dropTrashSteps), a refusal keeps it.
 		await whileStepping(async () => {
-			if (await restoreDeleted(e.trash!)) /* @automation-only */ {
-				/* @end-automation-only */
+			if (await restoreDeleted(e.trash!)) {
 				historyOf(id).redo = [];
-				/* @automation-only */
 				onApplied?.();
-			} /* @end-automation-only */
+			}
 		});
 		return;
 	}
-	if (e.edit)
-		return applyEdit(e, false /* @automation-only */, onApplied /* @end-automation-only */);
+	if (e.edit) return applyEdit(e, false, onApplied);
 	const back = snap();
 	doc.undo = doc.undo.slice(0, -1);
 	restore(e);
 	doc.redo = [...doc.redo, { label: e.label, snap: back, from: slotsNow() }];
-	/* @automation-only */
 	onApplied?.();
-	/* @end-automation-only */
 }
-export async function redo(
-	/* @automation-only */ onApplied?: () => void /* @end-automation-only */
-) {
+export async function redo(onApplied?: () => void) {
 	const e = doc.redo.at(-1);
 	if (!e || waitForStep()) return;
-	if (e.edit)
-		return applyEdit(e, true /* @automation-only */, onApplied /* @end-automation-only */);
+	if (e.edit) return applyEdit(e, true, onApplied);
 	if (!e.snap) return;
 	const back = snap();
 	doc.redo = doc.redo.slice(0, -1);
 	restore(e);
 	doc.undo = [...doc.undo, { label: e.label, snap: back, from: slotsNow() }];
-	/* @automation-only */
 	onApplied?.();
-	/* @end-automation-only */
 }
 /** A step that writes the saved record is running: the next Undo or Redo waits for it instead of overtaking it. */
 let stepping = false;
@@ -1686,11 +1672,7 @@ function clearRedo(id: string) {
  *  the write lands, so a write that fails or never finishes never loses it. A finished Redo always rejoins Undo; a finished
  *  Undo joins Redo unless a new action cleared Redo meanwhile. The history is the character's own, also when another
  *  character was opened meanwhile. */
-function applyEdit(
-	e: UndoStep,
-	redoing: boolean /* @automation-only */,
-	onApplied?: () => void /* @end-automation-only */
-) {
+function applyEdit(e: UndoStep, redoing: boolean, onApplied?: () => void) {
 	const id = doc.id,
 		[from, to] = redoing ? (['redo', 'undo'] as const) : (['undo', 'redo'] as const),
 		clears = redoClears.get(id) ?? 0;
@@ -1700,9 +1682,7 @@ function applyEdit(
 			without(id, from, e)();
 			const history = historyOf(id);
 			if (redoing || (redoClears.get(id) ?? 0) === clears) history[to] = [...history[to], e];
-			/* @automation-only */
 			onApplied?.();
-			/* @end-automation-only */
 		},
 		without(id, from, e)
 	);
@@ -2539,9 +2519,7 @@ function savedWorkLoadBlocker(): LocalizedError | undefined {
 
 /** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
  *  says nothing about unsaved forms or local writes. */
-function updateBlocker(
-	allowAbout?: () => boolean
-): LocalizedError | undefined /* @automation-only */ | Error /* @end-automation-only */ {
+function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined | Error {
 	const load = savedWorkLoadBlocker();
 	if (load) return load;
 	// Standalone About has no editable form. Export and a suspended creator still own their work.
@@ -2565,7 +2543,6 @@ function updateBlocker(
 			'Finish or dismiss pending generation work in Activity before updating.',
 			'state.update.activity'
 		);
-	/* @automation-only */
 	if (isDesktop() && desktopStudioWorkPending()) {
 		const text = desktopLocale();
 		return text
@@ -2575,7 +2552,6 @@ function updateBlocker(
 					'state.update.processing'
 				);
 	}
-	/* @end-automation-only */
 	if (
 		!generationSettled() ||
 		creates.some((run) => !run.projectId && !run.error) ||
@@ -2589,15 +2565,11 @@ function updateBlocker(
 			'state.update.processing'
 		);
 }
-export function updateBlocked(
-	allowAbout?: () => boolean
-): Message | '' /* @automation-only */ | string /* @end-automation-only */ {
-	/* @automation-only */
+export function updateBlocked(allowAbout?: () => boolean): Message | '' | string {
 	if (isDesktop()) {
 		const blocker = updateBlocker(allowAbout);
 		return blocker ? errorMessage(blocker) : '';
 	}
-	/* @end-automation-only */
 	return (updateBlocker(allowAbout) as LocalizedError | undefined)?.translation ?? '';
 }
 
@@ -3062,11 +3034,9 @@ export function clearSlots(slots: string[]) {
 		});
 	if (hadItem || hadDraft) playAudioCue('unequip');
 }
-/* @automation-only */
 export function reconcileWornPreview(slot: string) {
 	displaceSharedPreviews(slot, doc.items);
 }
-/* @end-automation-only */
 export function setVariant(matId: string, name: string | null) {
 	const changed = (doc.variants[matId] ?? null) !== name;
 	commit(message('history.changeColor'), () => {
@@ -3261,26 +3231,19 @@ function namedPreset(m: Manifest, name: string, look: Pick<Preset, 'items' | 'va
 
 export async function savePreset(
 	name: string,
-	/* @automation-only */ onSaved?: (
-		outfitId: string,
-		characterId: string
-	) => void /* @end-automation-only */
+	onSaved?: (outfitId: string, characterId: string) => void
 ) {
 	const p = store.project;
 	if (!p) return false;
 	const snapshot = lookWithSharedPreviews(p);
 	if (!snapshot.copies.length) {
-		/* @automation-only */
 		if (onSaved && dressUnread === doc.id) return false;
-		/* @end-automation-only */
 		commit(message('history.saveOutfit'), () => {
 			p.manifest.presets = [
 				...p.manifest.presets,
 				namedPreset(p.manifest, name, currentLook(p.manifest))
 			];
-			/* @automation-only */
 			onSaved?.(p.manifest.presets.at(-1)!.id, doc.id);
-			/* @end-automation-only */
 		});
 		return true;
 	}
@@ -3363,9 +3326,7 @@ export async function savePreset(
 		});
 		notifyLibraryChanged(id);
 		if (viewing(id)) await openProject(id, { quiet: true });
-		/* @automation-only */
 		onSaved?.(saved!.id, id);
-		/* @end-automation-only */
 		return true;
 	} catch (error) {
 		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
@@ -4619,13 +4580,8 @@ function refreshSharedSoon() {
 	clearTimeout(sharedSoon);
 	sharedSoon = setTimeout(() => void refreshShared(), 1500);
 }
-export async function addShared(
-	entry: SharedItem /* @automation-only */,
-	assertPreview?: () => void /* @end-automation-only */
-) {
-	/* @automation-only */
+export async function addShared(entry: SharedItem, assertPreview?: () => void) {
 	assertPreview?.();
-	/* @end-automation-only */
 	if (shared.adding) return;
 	if (isDemo()) return copyDemoAndAdd(entry);
 	const id = doc.id,
@@ -4647,9 +4603,7 @@ export async function addShared(
 		const { copy } = preview;
 		let item = copy.item;
 		await db.updateCharacter<StoredProject>(id, blobs, (record) => {
-			/* @automation-only */
 			assertPreview?.();
-			/* @end-automation-only */
 			if (!record) throw new Error('This character was removed.');
 			const existing = record.manifest.items.find(
 				(it) =>
@@ -4663,9 +4617,7 @@ export async function addShared(
 			return record;
 		});
 		notifyLibraryChanged(id);
-		/* @automation-only */
 		if (assertPreview && (request !== openRequest || !viewing(id))) return item;
-		/* @end-automation-only */
 		if (request !== openRequest || !viewing(id)) return;
 		const stillWorn = sharedPreviews.slots[slot] === selected;
 		if (stillWorn) discardSharedPreview(slot);
@@ -4675,11 +4627,9 @@ export async function addShared(
 		if (viewing(id) && stillWorn && previewSequence === sequence && doc.items[slot] === savedWear)
 			announceSharedKeep(entry, item);
 		void refreshShared();
-		if (/* @automation-only */ assertPreview || /* @end-automation-only */ viewing(id)) return item;
+		if (assertPreview || viewing(id)) return item;
 	} catch (error) {
-		/* @automation-only */
 		if (assertPreview) throw error;
-		/* @end-automation-only */
 		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
 			error,
 			tone: 'danger'
@@ -5222,10 +5172,8 @@ function assertRedrawSlot(record: StoredProject | undefined, input: NewItemInput
 const runningGens = new SvelteSet<string>();
 const generationControllers = new Map<string, AbortController>();
 const generationRuns = new Map<string, Promise<void>>();
-/* @automation-only */
 export const paidItemCompletion = (id: string) =>
 	automationEnabled() ? generationRuns.get(id) : undefined;
-/* @end-automation-only */
 const cancellationRequested = new Set<string>();
 let loading: Promise<void> | null = null,
 	gensReady = false,
@@ -5243,10 +5191,8 @@ let studioStartup = $state<'unmounted' | 'loading' | 'ready' | 'failed'>('unmoun
 export function startupBegan() {
 	studioStartup = 'loading';
 }
-/* @automation-only */
 export const paidStudioReady = () =>
 	automationEnabled() && !hmrReloading && !savedWorkLoadBlocker();
-/* @end-automation-only */
 // A failed read rejects: an empty list would let the next save overwrite the stored drafts and cleanUp prune their records.
 const readGens = async () =>
 	uniqueBy(
@@ -5488,9 +5434,7 @@ interface ItemAttemptConsent {
 	keyRevision?: number;
 	joints?: ItemJointQuote;
 	replaces?: { id: string; reviewed: string };
-	/* @automation-only */
 	paidScope?: string;
-	/* @end-automation-only */
 }
 export async function startItem(input: NewItemInput, consent?: ItemAttemptConsent) {
 	if (hmrReloading) return false;
@@ -5542,10 +5486,8 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		(consent?.replaces &&
 			(!replaced ||
 				replaced.phase === 'running' ||
-				/* @automation-only */
 				settling.has(replaced.draft.spec.id) ||
 				replaced.draft.acceptedAt ||
-				/* @end-automation-only */
 				stableStringify({ draft: replaced.draft, input: replaced.input, phase: replaced.phase }) !==
 					consent.replaces.reviewed ||
 				stableStringify({ ...replaced.input, ...(input.key ? { key: input.key } : {}) }) !==
@@ -5594,9 +5536,7 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		status: GENERATION_PHASES.starting,
 		requestText: REQUEST_TEXT
 	});
-	/* @automation-only */
 	if (automationEnabled() && consent?.paidScope) g.draft.activityScope = consent.paidScope;
-	/* @end-automation-only */
 	const index = replaced ? gens.indexOf(replaced) : -1;
 	if (replaced) gens.splice(index, 1, g);
 	else gens.push(g);
@@ -5957,9 +5897,7 @@ async function autoSave(g: Gen): Promise<boolean> {
 /** Read a review draft's paid frames again. A failed read is recorded, never left as "Checking the frames" forever. */
 export async function readGenReview(g: Gen) {
 	const id = g.draft.spec.id;
-	/* @automation-only */
 	const expected = { draft: g.draft, phase: g.phase };
-	/* @end-automation-only */
 	const { [id]: _, ...unread } = store.resultsUnread;
 	store.resultsUnread = unread;
 	try {
@@ -5967,15 +5905,11 @@ export async function readGenReview(g: Gen) {
 		// Spread after the await: concurrent evaluations (every review draft after a reload) otherwise overwrite each other's
 		// results, leaving a card on "Checking the frames" forever (2026-11-07 live test).
 		const result = await (await itemRun()).evaluateItem(g.draft, ctx);
-		/* @automation-only */
 		if (expected.phase === 'review' && !draftDecisionCurrent(g, expected)) return;
-		/* @end-automation-only */
 		store.results = { ...store.results, [id]: result };
 	} catch (error) {
 		console.error('item review frames', error);
-		/* @automation-only */
 		if (expected.phase === 'review' && !draftDecisionCurrent(g, expected)) return;
-		/* @end-automation-only */
 		store.resultsUnread = { ...store.resultsUnread, [id]: true };
 	}
 }
@@ -6048,7 +5982,6 @@ function withDrafts(p: Project): Project {
 // Keep it / Discard in flight for a draft: the other click is ignored (R6 P1-6: Discard during Keep it, then
 // splice(indexOf(g) = -1) removed an unrelated, still-running draft).
 const settling = new SvelteSet<string>();
-/* @automation-only */
 type DraftDecision = Pick<Gen, 'draft' | 'phase'>;
 const draftDecisionCurrent = (g: Gen, expected: DraftDecision) =>
 	gens.includes(g) &&
@@ -6056,7 +5989,6 @@ const draftDecisionCurrent = (g: Gen, expected: DraftDecision) =>
 	g.phase === expected.phase &&
 	!g.draft.acceptedAt &&
 	!g.cancelSaveFailed;
-/* @end-automation-only */
 const drop = (g: Gen) => {
 	const i = gens.findIndex((x) => x.draft.spec.id === g.draft.spec.id);
 	if (i >= 0) gens.splice(i, 1);
@@ -6066,16 +5998,14 @@ const drop = (g: Gen) => {
 export async function acceptGen(
 	g: Gen,
 	auto = false,
-	keep?: 'finished' | 'available' /* @automation-only */,
+	keep?: 'finished' | 'available',
 	guardNavigation?: boolean,
-	expected?: DraftDecision /* @end-automation-only */
+	expected?: DraftDecision
 ): Promise<boolean> {
 	const id = g.draft.spec.id;
 	// A background auto-save never pops Activity open in a follower tab; the draft stays ready to review there.
 	if ((auto ? queue.role === 'follower' : follower()) || settling.has(id)) return false;
-	/* @automation-only */
 	if (expected && !draftDecisionCurrent(g, expected)) return false;
-	/* @end-automation-only */
 	settling.add(id);
 	try {
 		const ctx = await loadProject(g.draft.rigId);
@@ -6106,11 +6036,7 @@ export async function acceptGen(
 		const worn = doc.drafts[item.slot] === id;
 		await saveGens();
 		// a draft saving itself never cancels the open of another character the user just started
-		if (
-			auto /* @automation-only */ || guardNavigation /* @end-automation-only */
-				? viewing(g.draft.rigId)
-				: doc.id === g.draft.rigId
-		) {
+		if (auto || guardNavigation ? viewing(g.draft.rigId) : doc.id === g.draft.rigId) {
 			if (ui.selected === `gen:${id}`) ui.selected = item.id;
 			await openProject(
 				doc.id,
@@ -6127,8 +6053,8 @@ export async function acceptGen(
 			// The open character updates its live outfit too; a closed one changes only in its stored record.
 			if (
 				doc.id === g.draft.rigId &&
-				itemById(replaced.id) /* @automation-only */ &&
-				(!guardNavigation || viewing(g.draft.rigId)) /* @end-automation-only */
+				itemById(replaced.id) &&
+				(!guardNavigation || viewing(g.draft.rigId))
 			)
 				await removeItem(replaced.id, item.slot);
 			else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name, undefined, item.slot);
@@ -6187,15 +6113,10 @@ export async function cancelGen(g: Gen): Promise<boolean> {
 		settling.delete(id);
 	}
 }
-export async function discardGen(
-	g: Gen /* @automation-only */,
-	expected?: DraftDecision /* @end-automation-only */
-): Promise<boolean> {
+export async function discardGen(g: Gen, expected?: DraftDecision): Promise<boolean> {
 	const id = g.draft.spec.id;
 	if (follower() || settling.has(id)) return false;
-	/* @automation-only */
 	if (expected && !draftDecisionCurrent(g, expected)) return false;
-	/* @end-automation-only */
 	settling.add(id);
 	try {
 		drop(g);
@@ -6266,11 +6187,9 @@ export function rerollGen(g: Gen, calls: number[], reviewedGens: number, minimum
 					toast(message('state.rerollPriceChanged'), { tone: 'warning', report: false });
 					return;
 				}
-				/* @automation-only */
 				// This is a new, user-approved purchase. The old receipt still owns its original job records.
 				if (automationEnabled() && next.draft.activityScope?.startsWith('paid:'))
 					delete next.draft.activityScope;
-				/* @end-automation-only */
 				const before = {
 					draft: g.draft,
 					phase: g.phase,
@@ -6760,9 +6679,7 @@ function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	spec: T,
 	kind: string
 ): T {
-	/* @automation-only */
 	if (automationEnabled() && spec.activityScope?.startsWith('paid:')) return { ...spec };
-	/* @end-automation-only */
 	const prefix = `${kind}:${spec.seed}:`;
 	return {
 		...spec,
@@ -7571,6 +7488,8 @@ export async function retryMoveMeasurements(
 	}
 	const next = {
 		...$state.snapshot(spec),
+		// This is a new purchase approved in Studio. Reviewed receipts still bind the recovered work.
+		activityScope: spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope,
 		moveReplay: undefined,
 		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
 		measurementRecovery: {
@@ -7678,6 +7597,7 @@ export async function matchMoveBodyColors(
 	}
 	await startMove(projectId, {
 		...$state.snapshot(spec),
+		activityScope: spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope,
 		measurementRecovery: undefined,
 		moveReplay: undefined,
 		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },

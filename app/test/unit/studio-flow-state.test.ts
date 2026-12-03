@@ -894,6 +894,7 @@ test('a fresh attempt of a failed move waits while one of its requests is still 
 });
 
 test('explicit joint-check recovery preserves the body identity and persists one reviewed intent before work', async () => {
+	const paidSpec = { ...recoverySpec, activityScope: 'paid:expired-fixture' };
 	const persisted = pending<void>();
 	mocks.put.mockImplementationOnce(() => persisted.promise);
 	mocks.recovery.mockResolvedValue(recoveryPlan);
@@ -901,11 +902,11 @@ test('explicit joint-check recovery preserves the body identity and persists one
 	const s = await import('../../src/studio/state.svelte.ts');
 	Object.assign(s.moving, {
 		projectId: 'project',
-		spec: structuredClone(recoverySpec),
+		spec: structuredClone(paidSpec),
 		error: 'Unknown joint check',
 		done: false
 	});
-	const run = s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan);
+	const run = s.retryMoveMeasurements('project', structuredClone(paidSpec), recoveryPlan);
 	await vi.waitFor(() => expect(mocks.put).toHaveBeenCalledOnce());
 	expect(mocks.move).not.toHaveBeenCalled();
 	const stored = mocks.put.mock.calls[0][2];
@@ -920,6 +921,7 @@ test('explicit joint-check recovery preserves the body identity and persists one
 			}
 		}
 	});
+	expect(stored.spec.activityScope).toMatch(/^move:2438:/);
 	expect(stored.spec.measurementRecovery.id).toMatch(/^[a-f0-9-]{36}$/);
 	expect(s.moving.error).toBe('');
 	persisted.resolve();

@@ -1,9 +1,7 @@
 import { doc, ui } from './state.svelte.ts';
 import { t, type WhisperKey } from 'svelte-whisper';
 import type { CreationSection } from './creationSettings.ts';
-/* @automation-only */
 import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
-/* @end-automation-only */
 
 type StandardSettingsSection =
 	| 'general'
@@ -37,27 +35,21 @@ export const settingsLabels = {
 	about: 'settings.about'
 } satisfies Record<StandardSettingsSection, WhisperKey>;
 
-// prettier-ignore
-export type SettingsSection = StandardSettingsSection /* @automation-only */ | 'ai-apps'; /* @end-automation-only */
+export type SettingsSection = StandardSettingsSection | 'ai-apps';
 
-// prettier-ignore
-export type SettingsLabel = WhisperKey /* @automation-only */ | 'desktop.aiApps' | 'desktop.connectAiApps' | 'desktop.openAiSettings'; /* @end-automation-only */
+export type SettingsLabel =
+	WhisperKey | 'desktop.aiApps' | 'desktop.connectAiApps' | 'desktop.openAiSettings';
 
 export function settingsText(label: SettingsLabel) {
-	/* @automation-only */
-	if (label === 'desktop.aiApps') return desktopLocale()?.('aiApps') ?? t('export.sheet.settings');
-	if (label === 'desktop.connectAiApps')
-		return desktopLocale()?.('title') ?? t('export.sheet.settings');
+	if (label === 'desktop.aiApps') return desktopLocale()?.('aiApps') ?? 'AI apps';
+	if (label === 'desktop.connectAiApps') return desktopLocale()?.('title') ?? 'Connect AI apps';
 	if (label === 'desktop.openAiSettings')
-		return desktopLocale()?.('openAiSettings') ?? t('export.sheet.settings');
-	/* @end-automation-only */
+		return desktopLocale()?.('openAiSettings') ?? 'Open AI app settings';
 	return t(label);
 }
 
 export function settingsPageTitle(section: SettingsSection) {
-	/* @automation-only */
 	if (section === 'ai-apps') return settingsText('desktop.aiApps');
-	/* @end-automation-only */
 	return t(settingsLabels[section]);
 }
 

@@ -84,7 +84,7 @@ struct RendererState {
     catalog: Option<RendererCatalog>,
     polling: bool,
     last_poll: Option<Instant>,
-    reload_from: Option<u64>,
+    reload_from: Option<(u64, Instant)>,
 }
 
 impl RendererState {
@@ -225,7 +225,10 @@ impl Broker {
                 drop(current);
                 renderer.send_modify(|current| {
                     current.catalog = Some(catalog);
-                    if current.reload_from != Some(generation) {
+                    if !current
+                        .reload_from
+                        .is_some_and(|(from, _)| from == generation)
+                    {
                         current.reload_from = None;
                     }
                 });
@@ -299,10 +302,26 @@ impl Broker {
             return Err(BridgeError::Disconnected);
         }
         drop(current);
+        let fence = pending.then(|| (generation, Instant::now() + Duration::from_secs(45)));
         state.renderer.0.send_modify(|current| {
-            current.reload_from = pending.then_some(generation);
+            current.reload_from = fence;
         });
-        if pending {
+        if let Some(fence) = fence {
+            let shared = Arc::downgrade(&self.state);
+            tokio::spawn(async move {
+                sleep_until(fence.1).await;
+                if let Some(shared) = shared.upgrade()
+                    && let Ok(state) = shared.lock()
+                {
+                    state.renderer.0.send_if_modified(|current| {
+                        if current.reload_from != Some(fence) {
+                            return false;
+                        }
+                        current.reload_from = None;
+                        true
+                    });
+                }
+            });
             for reply in state.pending.values_mut().filter(|reply| !reply.delivered) {
                 if let Some(sender) = reply.sender.take() {
                     let _ = sender.send(Err(RemoteError::Reloading));
@@ -389,6 +408,8 @@ enum TimeoutClass {
     Standard,
     Interactive,
     PickerDelivery,
+    #[serde(other)]
+    Unknown,
 }
 
 impl ToolPolicy {
@@ -1149,6 +1170,29 @@ mod tests {
         assert!(admit(oneshot::channel().0).is_ok());
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn abandoned_reload_fence_expires() {
+        let (broker, _) = test_broker();
+        broker.fence_reload(0, true).unwrap();
+        assert!(matches!(
+            ready_catalog(&broker.state).await,
+            Err(RemoteError::Reloading)
+        ));
+        tokio::time::advance(Duration::from_secs(46)).await;
+        tokio::task::yield_now().await;
+        assert!(
+            broker
+                .state
+                .lock()
+                .unwrap()
+                .renderer
+                .0
+                .borrow()
+                .reload_from
+                .is_none()
+        );
+    }
+
     #[tokio::test]
     async fn replies_require_a_call_delivered_to_the_current_renderer() {
         let (broker, _) = test_broker();
@@ -1345,7 +1389,6 @@ mod tests {
         ));
         for metadata in [
             json!({"timeout": 600}),
-            json!({"timeout": "unlimited"}),
             json!({"clientName": "true"}),
             Value::Null,
         ] {
@@ -1377,6 +1420,9 @@ mod tests {
         }, {
             "name": "export_library_backup",
             "inputSchema": {"type": "object"},
+            "annotations": {
+                "desktop": {"timeout": "futureClass"},
+            },
         }]);
         broker
             .renderer_ready(0, 1, Some(definitions.clone()))

@@ -57,3 +57,7 @@ A prior disposable current-user fixture passed a silent install, a 0.1.0 to 0.1.
 3. Set `PIXELDOLL_DESKTOP_TEST_ROOT` to a fresh absolute directory under ignored `work/desktop-mcp/`. Install to a child of that root with `/S /NS /D=<absolute install path>`, keeping `/D` last. Seed a synthetic client config and its matching ownership record under that root. Exercise the locked and unlocked `/S /NS /UPDATE /D=<same path>` cases, then unlock and run the installed `uninstall.exe /S`. The run retained both generated scripts, fixture overrides, helper, and logs under `work/desktop-mcp/installer-qualification-a9d2/`.
 
 The prior run used installed WebView2 and disposable client config files. Shortcut creation was suppressed with `/NS` because the machine's Desktop folder is synced by OneDrive. The prior Tauri template defaulted to uninstalling the old version first during an interactive upgrade, which invoked normal registration cleanup.
+
+## Locked AI app configuration
+
+On December 3, an isolated current-user Windows NSIS install owned a synthetic Claude Code entry. With the config file held open exclusively, silent uninstall returned 0, revoked AI access, removed both binaries, and left the locked config byte-for-byte intact. This exercised the nonfatal cleanup path. The visible warning in interactive uninstall was reviewed in the NSIS script.

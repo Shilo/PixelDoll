@@ -31,6 +31,10 @@
 		checking = true;
 		try {
 			const build = await invoke<DesktopRendererBuild & DesktopBuild>('desktop_build');
+			if (build.brokerAvailable === false) {
+				status = 'accessUnknown';
+				return;
+			}
 			if (
 				$desktopDispatcherFailure === 'incompatible' ||
 				selectDesktopRendererAbi(build) === undefined ||

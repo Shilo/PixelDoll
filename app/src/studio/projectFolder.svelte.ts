@@ -86,13 +86,11 @@ export type FolderStatus =
 	| { kind: 'overlap'; unity: boolean }
 	| { kind: 'failed'; reason: FailureReason };
 
-/* @automation-only */
 /** What one observed publish ended as (see Request.observe): a status, or that its link was stopped or replaced. */
 export type PublishObservation =
 	| Exclude<FolderStatus, { kind: 'done' }>
 	| { kind: 'done'; kept: number; already: boolean; written?: number }
 	| { kind: 'superseded' };
-/* @end-automation-only */
 
 class FolderState {
 	support = $state<FolderSupport | 'checking'>('checking');
@@ -157,12 +155,10 @@ type Request = {
 	overwrite?: ReadonlyMap<string, string>;
 	keep?: readonly string[];
 	release?: boolean;
-	/* @automation-only */
 	/** Set only by publishObserved (an agent's call): told how this very request ended. Such a request never merges with
 	 *  another, and `signal` stops it before its first write. */
 	observe?: (end: PublishObservation) => void;
 	signal?: AbortSignal;
-	/* @end-automation-only */
 };
 
 const RW = { mode: 'readwrite' } as const;
@@ -525,15 +521,11 @@ async function stillLinked(link: FolderLink): Promise<FolderLink | null | 'unkno
 async function publish(link: FolderLink, request: Request) {
 	const id = link.characterId;
 	const report = (status: FolderStatus) => {
-		/* @automation-only */
 		request.observe?.(status);
-		/* @end-automation-only */
 		return setStatus(id, status, link.linkedAt);
 	};
 	await exclusive(link, async () => {
-		/* @automation-only */
 		if (request.signal?.aborted) return report({ kind: 'idle' });
-		/* @end-automation-only */
 		// Taken once this publish holds the folder, so it is as fresh as it can be: one that waited behind another tab's
 		// publish never writes the look from before that wait. Only a saved character is published.
 		const settings = await readExportSettings();
@@ -549,9 +541,7 @@ async function publish(link: FolderLink, request: Request) {
 		// Without a fresh read this tab cannot know whether the folder was stopped elsewhere, so it waits.
 		if (checked === 'unknown') return unreadable();
 		if (!checked) {
-			/* @automation-only */
 			request.observe?.({ kind: 'superseded' });
-			/* @end-automation-only */
 			return superseded(id, readAt, link.linkedAt);
 		}
 		link = checked;
@@ -563,11 +553,7 @@ async function publish(link: FolderLink, request: Request) {
 			return;
 		}
 		if ((await permission(link)) !== 'granted')
-			return lostAccess(
-				link,
-				request.manual /* @automation-only */,
-				request.observe /* @end-automation-only */
-			);
+			return lostAccess(link, request.manual, request.observe);
 		const seen = behind.get(id) ?? 0;
 		let input: Snapshot | null;
 		try {
@@ -581,9 +567,7 @@ async function publish(link: FolderLink, request: Request) {
 			return;
 		}
 		if (!input) {
-			/* @automation-only */
 			request.observe?.({ kind: 'unavailable' });
-			/* @end-automation-only */
 			return;
 		}
 		// A problem this character's folder reported must be rechecked on disk, never cleared unseen.
@@ -611,12 +595,7 @@ async function publish(link: FolderLink, request: Request) {
 			: null;
 		if (runtime) {
 			const floor = await readFloor(runtime.key);
-			if (floor > runtime.revision)
-				return reportOutdated(
-					link,
-					request.manual /* @automation-only */,
-					request.observe /* @end-automation-only */
-				);
+			if (floor > runtime.revision) return reportOutdated(link, request.manual, request.observe);
 			// A runtime file kept against an older runtime is asked about again once a newer one arrives.
 			if (floor < runtime.revision) await setKept(runtime.key, [], false);
 		}
@@ -716,9 +695,7 @@ async function publish(link: FolderLink, request: Request) {
 		const recheck = await stillLinked(link);
 		if (recheck === 'unknown') return unreadable();
 		if (!recheck) {
-			/* @automation-only */
 			request.observe?.({ kind: 'superseded' });
-			/* @end-automation-only */
 			return superseded(id, readAt, link.linkedAt);
 		}
 		showLink(id, recheck, readAt);
@@ -734,9 +711,7 @@ async function publish(link: FolderLink, request: Request) {
 			onRecord: (path, hash) => recordAt(scopes, path, hash),
 			// Planning reads every file, which takes a moment: the last chance to notice a stop before anything is written.
 			proceed: async (writes) => {
-				/* @automation-only */
 				if (request.signal?.aborted) return false;
-				/* @end-automation-only */
 				if (!store.projects.some((p) => p.id === id)) return false; // deleted meanwhile
 				const latest = await stillLinked(link);
 				lastCheckFailed = latest === 'unknown';
@@ -745,7 +720,7 @@ async function publish(link: FolderLink, request: Request) {
 				const runtimePrefix = `${runtimeDir(link.engine)}/`;
 				if (go && runtime && writes.some((w) => w.path.startsWith(runtimePrefix)))
 					await raiseFloor(runtime.key, runtime.revision);
-				return go /* @automation-only */ && !request.signal?.aborted; /* @end-automation-only */
+				return go && !request.signal?.aborted;
 			}
 		});
 		// A kept runtime file the user had lost and approved restoring is no longer kept once it really holds PixelDoll's
@@ -787,9 +762,7 @@ async function publish(link: FolderLink, request: Request) {
 				if (lastCheckFailed) return unreadable();
 				readAt = changesOf(id);
 				const latest = await stillLinked(link);
-				/* @automation-only */
 				if (!latest) request.observe?.({ kind: 'superseded' });
-				/* @end-automation-only */
 				return typeof latest === 'object' && latest
 					? report({ kind: 'idle' })
 					: superseded(id, readAt, link.linkedAt);
@@ -797,14 +770,12 @@ async function publish(link: FolderLink, request: Request) {
 			case 'published':
 			case 'unchanged':
 				{
-					/* @automation-only */
 					request.observe?.({
 						kind: 'done',
 						kept: outcome.kept - unkept,
 						already: request.manual && outcome.kind === 'unchanged',
 						written: outcome.kind === 'published' ? outcome.written : 0
 					});
-					/* @end-automation-only */
 					const produced = Object.fromEntries(await hashFiles(files));
 					await remember(
 						outcome.kind === 'published'
@@ -827,17 +798,9 @@ async function publish(link: FolderLink, request: Request) {
 			case 'failed':
 				console.warn('Project folder publish failed', outcome.error);
 				if (newerStorage(outcome.error))
-					return reportOutdated(
-						link,
-						request.manual /* @automation-only */,
-						request.observe /* @end-automation-only */
-					);
+					return reportOutdated(link, request.manual, request.observe);
 				if (outcome.reason === 'permission')
-					return lostAccess(
-						link,
-						request.manual /* @automation-only */,
-						request.observe /* @end-automation-only */
-					);
+					return lostAccess(link, request.manual, request.observe);
 				if (outcome.reason === 'missing') {
 					report({ kind: 'missing' });
 					return notify(link, 'missing', request.manual, () =>
@@ -863,14 +826,8 @@ async function publish(link: FolderLink, request: Request) {
 
 /** A newer PixelDoll in another tab got ahead of this one (its runtime, or its project folder storage): this tab must
  *  reload before it may write this folder again. */
-function reportOutdated(
-	link: FolderLink,
-	manual: boolean,
-	/* @automation-only */ observe?: Request['observe'] /* @end-automation-only */
-) {
-	/* @automation-only */
+function reportOutdated(link: FolderLink, manual: boolean, observe?: Request['observe']) {
 	observe?.({ kind: 'outdated' });
-	/* @end-automation-only */
 	setStatus(link.characterId, { kind: 'outdated' }, link.linkedAt);
 	notify(link, 'outdated', manual, () =>
 		notice(link, message('projectFolder.toast.outdated', { folder: link.handle.name }), {
@@ -885,14 +842,8 @@ function reportOutdated(
 const newerStorage = (error: unknown) =>
 	error instanceof DOMException && error.name === 'VersionError';
 
-function lostAccess(
-	link: FolderLink,
-	manual: boolean,
-	/* @automation-only */ observe?: Request['observe'] /* @end-automation-only */
-) {
-	/* @automation-only */
+function lostAccess(link: FolderLink, manual: boolean, observe?: Request['observe']) {
 	observe?.({ kind: 'reconnect' });
-	/* @end-automation-only */
 	setStatus(link.characterId, { kind: 'reconnect' }, link.linkedAt);
 	notify(link, 'reconnect', manual, () =>
 		notice(link, message('projectFolder.toast.reconnect', { folder: link.handle.name }), {
@@ -937,16 +888,9 @@ function run(request: Request): Promise<void> {
 					await publish(link, current);
 				} catch (error) {
 					console.warn('Project folder publish stopped', error);
-					if (newerStorage(error))
-						reportOutdated(
-							link,
-							current.manual /* @automation-only */,
-							current.observe /* @end-automation-only */
-						);
+					if (newerStorage(error)) reportOutdated(link, current.manual, current.observe);
 					else {
-						/* @automation-only */
 						current.observe?.({ kind: 'failed', reason: 'unknown' });
-						/* @end-automation-only */
 						setStatus(link.characterId, { kind: 'failed', reason: 'unknown' }, link.linkedAt);
 						notify(link, 'failed:unknown', current.manual, () =>
 							notice(link, message('projectFolder.toast.failed', { folder: link.handle.name }), {
@@ -1006,7 +950,6 @@ export function publishProjectFolder(overwrite?: ReadonlyMap<string, string>, li
 	return link ? run({ manual: true, linkedAt: link.linkedAt, link, overwrite }) : Promise.resolve();
 }
 
-/* @automation-only */
 /** One publish for `link` that is exactly this call's: it waits for any publish already running or waiting for the link
  *  (a Studio approval included) instead of merging with it, never replaces a file, and resolves with how it ended, or null
  *  when nothing ran (folders unsupported, or canceled first). `signal` stops it before its first write. */
@@ -1029,7 +972,6 @@ export async function publishObserved(
 	});
 	return end;
 }
-/* @end-automation-only */
 
 /** Keep mine: PixelDoll stops writing these files of the link `linkedAt` names, and publishes the rest. */
 export function keepProjectFolderFiles(paths: readonly string[], linkedAt: string) {
