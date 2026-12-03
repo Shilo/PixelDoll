@@ -47,6 +47,7 @@ export function startDesktop() {
 		if (!closed) openSettings('ai-apps');
 	};
 	let unlistenSettings: (() => void) | undefined;
+	let unlistenLocale: (() => void) | undefined;
 	const showAiApps = () =>
 		void openAiApps().catch((error) =>
 			console.warn('PixelDoll could not open AI apps settings.', error)
@@ -60,6 +61,15 @@ export function startDesktop() {
 			void invoke<DesktopRendererBuild>('desktop_build')
 				.then(async (build) => {
 					if (closed) return;
+					if (build.rendererFeatures?.includes('native-locale')) {
+						const { locale } = await import('svelte-whisper');
+						if (closed) return;
+						unlistenLocale = locale.subscribe((value) => {
+							void invoke('desktop_set_locale', { locale: value }).catch((error) =>
+								console.warn('PixelDoll could not set the native menu language.', error)
+							);
+						});
+					}
 					if (build.rendererFeatures?.includes('hosted-ai-settings')) {
 						void listenDesktop('pixeldoll-open-ai-apps', showAiApps)
 							.then((unlisten) => {
@@ -90,6 +100,7 @@ export function startDesktop() {
 			unsubscribe();
 			void downloads.then((unlisten) => unlisten?.());
 			unlistenSettings?.();
+			unlistenLocale?.();
 			void updates.then((unlisten) => unlisten?.());
 		},
 		{ once: true }

@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod commands;
+mod i18n;
 mod native_update;
 mod spending;
 
@@ -15,12 +16,13 @@ use std::{
 use tauri::{
     App, AppHandle, Emitter, EventTarget, Manager, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     utils::config::BackgroundThrottlingPolicy,
     webview::{DownloadEvent, NewWindowResponse, PageLoadEvent},
 };
 
+use i18n::Text;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 const MAIN: &str = "main";
@@ -65,6 +67,7 @@ fn main() {
     let show_on_duplicate = Arc::clone(&show_on_start);
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(i18n::Language::new())
         .plugin(tauri_plugin_single_instance::init(move |app, args, _| {
             if !args.iter().skip(1).any(|arg| arg == HIDDEN_ARG) {
                 show_on_duplicate.store(true, Ordering::Relaxed);
@@ -87,7 +90,8 @@ fn main() {
             commands::desktop_spending,
             commands::desktop_set_enabled,
             commands::desktop_register_client,
-            commands::desktop_setup
+            commands::desktop_setup,
+            i18n::desktop_set_locale
         ])
         .setup(move |app| {
             match own_profile(app) {
@@ -95,14 +99,20 @@ fn main() {
                 Err(error) => {
                     eprintln!("PixelDoll profile: {error}");
                     let handle = app.handle().clone();
-                    let message = if error.downcast_ref::<std::io::Error>()
-                        .is_some_and(|error| error.kind() == std::io::ErrorKind::WouldBlock) {
-                        "PixelDoll’s library is in use by another session. Close that session and try again."
+                    let text = if error
+                        .downcast_ref::<std::io::Error>()
+                        .is_some_and(|error| error.kind() == std::io::ErrorKind::WouldBlock)
+                    {
+                        Text::ProfileInUse
                     } else {
-                        "PixelDoll could not open its library profile."
+                        Text::ProfileUnavailable
                     };
-                    app.dialog().message(message).title("PixelDoll Desktop")
-                        .kind(MessageDialogKind::Error).show(move |_| handle.exit(1));
+                    let message = i18n::current(app.handle()).text(text);
+                    app.dialog()
+                        .message(message)
+                        .title("PixelDoll Desktop")
+                        .kind(MessageDialogKind::Error)
+                        .show(move |_| handle.exit(1));
                     return Ok(());
                 }
             };
@@ -116,9 +126,11 @@ fn main() {
             if show_studio {
                 show(&window)?;
             }
-            let tray_available = create_tray(app).map_err(|error| {
-                eprintln!("PixelDoll tray: {error}");
-            }).is_ok();
+            let tray_available = create_tray(app)
+                .map_err(|error| {
+                    eprintln!("PixelDoll tray: {error}");
+                })
+                .is_ok();
             if !show_studio && (!broker_available || !tray_available) {
                 show(&window)?;
             }
@@ -636,7 +648,7 @@ async fn turn_off_ai_access(app: AppHandle) {
         Err(error) => {
             eprintln!("PixelDoll could not revoke AI access: {error}");
             app.dialog()
-                .message("PixelDoll could not turn off AI access. Try again.")
+                .message(i18n::current(&app).text(Text::TurnOffAiAccessFailed))
                 .title("PixelDoll Desktop")
                 .kind(MessageDialogKind::Error)
                 .show(|_| {});
@@ -655,12 +667,29 @@ fn open_product_link(url: &Url) {
 
 fn create_tray(app: &App) -> tauri::Result<()> {
     let product = &app.package_info().name;
+    let locale = i18n::current(app.handle());
     let reopen_item = MenuItem::with_id(app, "reopen", product, true, None::<&str>)?;
-    let ai_apps = MenuItem::with_id(app, "ai-apps", "AI apps", true, None::<&str>)?;
-    let ai_off = MenuItem::with_id(app, "ai-off", "Turn off AI access", true, None::<&str>)?;
-    let quit_text = PredefinedMenuItem::quit(app, None)?.text()?;
-    let quit_item = MenuItem::with_id(app, "quit", quit_text, true, None::<&str>)?;
+    let ai_apps = MenuItem::with_id(
+        app,
+        "ai-apps",
+        locale.text(Text::AiApps),
+        true,
+        None::<&str>,
+    )?;
+    let ai_off = MenuItem::with_id(
+        app,
+        "ai-off",
+        locale.text(Text::TurnOffAiAccess),
+        true,
+        None::<&str>,
+    )?;
+    let quit_item = MenuItem::with_id(app, "quit", locale.text(Text::Quit), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&reopen_item, &ai_apps, &ai_off, &quit_item])?;
+    app.state::<i18n::Language>().attach_tray(i18n::TrayText {
+        ai_apps: ai_apps.clone(),
+        ai_off: ai_off.clone(),
+        quit: quit_item.clone(),
+    });
     let mut tray = TrayIconBuilder::with_id("pixeldoll");
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());

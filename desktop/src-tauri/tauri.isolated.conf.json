@@ -18,7 +18,8 @@
             "allow-desktop-restart-to-update", "allow-desktop-show",
             "allow-desktop-take-ai-apps-request", "allow-desktop-clients", "allow-desktop-enabled",
             "allow-desktop-session-active", "allow-desktop-spending", "allow-desktop-set-enabled",
-            "allow-desktop-register-client", "allow-desktop-setup"
+            "allow-desktop-register-client", "allow-desktop-setup",
+            "allow-desktop-set-locale"
           ]
         },
         {
@@ -34,7 +35,8 @@
             "allow-desktop-reply",
             "allow-desktop-show", "allow-desktop-take-ai-apps-request", "allow-desktop-clients",
             "allow-desktop-enabled", "allow-desktop-spending", "allow-desktop-session-active",
-            "allow-desktop-set-enabled", "allow-desktop-register-client", "allow-desktop-setup"
+            "allow-desktop-set-enabled", "allow-desktop-register-client", "allow-desktop-setup",
+            "allow-desktop-set-locale"
           ]
         }
       ]

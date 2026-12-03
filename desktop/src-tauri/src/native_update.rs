@@ -534,12 +534,17 @@ async fn authorize_restart(window: WebviewWindow, fixture: bool) -> Result<(), &
     let selected = staged_version(&state).ok_or("update_unavailable")?;
     if !fixture {
         let mut confirmation = desktop.confirmation.try_lock().map_err(|_| "update_busy")?;
+        let locale = crate::i18n::current(app);
         crate::commands::confirm(
             &desktop,
             &mut confirmation,
             &window,
-            format!("Restart PixelDoll to install version {selected}?"),
-            "Restart to update",
+            locale.format(
+                crate::i18n::Text::RestartPrompt,
+                "{version}",
+                &selected.to_string(),
+            ),
+            locale.text(crate::i18n::Text::RestartToUpdate),
         )
         .await?;
     }

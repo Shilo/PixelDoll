@@ -4,7 +4,7 @@
 	import { Copy } from '../../studio/icons.ts';
 	import SettingsItemToggle from '../../studio/SettingsItemToggle.svelte';
 	import SurfaceChevron from '../../studio/SurfaceChevron.svelte';
-	import { invoke } from '../native.ts';
+	import { invoke, listenDesktop } from '../native.ts';
 
 	type ClientRow = {
 		id: string;
@@ -94,14 +94,17 @@
 	);
 	const busy = $derived(disabled || operation);
 
+	let accessRevision = 0;
 	function refresh() {
 		if (scan) return scan;
+		const revision = accessRevision;
 		scan = Promise.allSettled([
 			invoke<boolean>('desktop_enabled'),
 			invoke<ClientRow[]>('desktop_clients')
 		])
 			.then(([enabled, rows]) => {
-				access = enabled.status === 'fulfilled' ? enabled.value : null;
+				if (revision === accessRevision)
+					access = enabled.status === 'fulfilled' ? enabled.value : null;
 				if (rows.status === 'fulfilled' && !rows.value.some(({ id }) => id === 'registration')) {
 					clients = rows.value;
 					loaded = true;
@@ -116,15 +119,23 @@
 		if (!operation) void refresh();
 	}
 
-	onMount(() => void refresh());
+	onMount(() => {
+		const listener = listenDesktop<boolean>('pixeldoll-ai-access-changed', (enabled) => {
+			accessRevision++;
+			access = enabled;
+		}).catch((error) => console.warn('PixelDoll could not listen for AI access changes.', error));
+		void refresh();
+		return () => void listener.then((unlisten) => unlisten?.());
+	});
 
 	async function setAccess(enabled: boolean) {
 		if (busy || access === null || access === enabled) return;
 		operation = true;
 		try {
 			await scan;
+			const revision = accessRevision;
 			await invoke('desktop_set_enabled', { enabled });
-			access = enabled;
+			if (revision === accessRevision) access = enabled;
 			notice = undefined;
 		} catch (error) {
 			if (error === 'user_cancelled') return;

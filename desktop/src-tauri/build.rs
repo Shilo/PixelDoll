@@ -16,6 +16,7 @@ fn main() {
         "desktop_set_enabled",
         "desktop_register_client",
         "desktop_setup",
+        "desktop_set_locale",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("Build PixelDoll desktop command manifest");

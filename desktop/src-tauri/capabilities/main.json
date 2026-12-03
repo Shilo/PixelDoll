@@ -22,6 +22,7 @@
     "allow-desktop-session-active",
     "allow-desktop-set-enabled",
     "allow-desktop-register-client",
-    "allow-desktop-setup"
+    "allow-desktop-setup",
+    "allow-desktop-set-locale"
   ]
 }

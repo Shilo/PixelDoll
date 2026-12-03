@@ -1,3 +1,4 @@
+use crate::i18n::Text;
 use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI, RENDERER_ABI_MIN};
 use pixeldoll_registration::Registration;
 use serde_json::Value;
@@ -34,7 +35,7 @@ pub fn desktop_build(app: AppHandle) -> Value {
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
         "rendererReloadFence": true,
-        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings"],
+        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale"],
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })
@@ -310,7 +311,9 @@ pub(super) async fn confirm(
         .parent(window)
         .buttons(MessageDialogButtons::OkCancelCustom(
             action.into(),
-            "Cancel".into(),
+            crate::i18n::current(window.app_handle())
+                .text(crate::i18n::Text::Cancel)
+                .into(),
         ))
         .show(move |approved| {
             let _ = answer.send(approved);
@@ -433,12 +436,13 @@ pub async fn desktop_set_enabled(
         .consent_revision
         .lock()
         .map_err(|_| "connection_unavailable")?;
+    let locale = crate::i18n::current(window.app_handle());
     confirm(
         &state,
         &mut operation,
         &window,
-        "Allow AI apps on this device to read and edit your PixelDoll library?".into(),
-        "Allow access",
+        locale.text(Text::AllowAccessPrompt).into(),
+        locale.text(Text::AllowAccess),
     )
     .await?;
     state.set_enabled(Some(revision)).await
@@ -459,12 +463,25 @@ pub async fn desktop_register_client(
         registration.prepare_client(&client_id, add)
     })
     .await?;
-    let action = if add { "Add" } else { "Remove" };
-    let mut message = format!("{action} PixelDoll setup for {}?\n", change.name);
+    let locale = crate::i18n::current(window.app_handle());
+    let (prompt, action) = if add {
+        (Text::AddSetupPrompt, Text::Add)
+    } else {
+        (Text::RemoveSetupPrompt, Text::Remove)
+    };
+    let mut message = locale.format(prompt, "{name}", &change.name);
+    message.push('\n');
     for path in &change.config_paths {
         message.push_str(&format!("\n{}", path.display()));
     }
-    confirm(&state, &mut operation, &window, message, action).await?;
+    confirm(
+        &state,
+        &mut operation,
+        &window,
+        message,
+        locale.text(action),
+    )
+    .await?;
     register_action(&state, move |registration| {
         let outcome = registration.apply_client(&change)?;
         serde_json::to_value(outcome).map_err(|_| "registration_unavailable")

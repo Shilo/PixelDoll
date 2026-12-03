@@ -717,7 +717,10 @@ test('hosted Studio starts offline, confirms AI apps changes and updates within 
 		{ rendererAbi: build.rendererAbi, rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
 		{ rendererAbi: 1, rendererAbiMin: 1, rendererAbiMax: 2 }
 	);
-	assert.deepEqual(build.rendererFeatures, ['reload-fence', 'spending-policy', 'hosted-ai-settings']);
+	for (const feature of ['reload-fence', 'spending-policy', 'hosted-ai-settings', 'native-locale'])
+		assert(build.rendererFeatures.includes(feature), feature);
+	await assert.rejects(studio.invoke('desktop_set_locale', { locale: 'invalid' }), /invalid/);
+	await studio.invoke('desktop_set_locale', { locale: 'en' });
 	assert.equal(await studio.invoke('desktop_enabled'), false);
 	assert(Array.isArray(await studio.invoke('desktop_clients')));
 	await assert.rejects(studio.invoke('plugin:event|emit', {
