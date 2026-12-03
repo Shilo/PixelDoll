@@ -118,11 +118,11 @@ jobs:
           node --test desktop/test/pages-compatibility-baseline.test.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node desktop/test/pages-compatibility-baseline.mjs
-      # Freeze the first native package source that loaded Studio from the shared Pages root.
+      # Freeze the qualified ABI 2 shell until the first public installer becomes the floor.
       - if: steps.baseline.outputs.source == 'fixture'
         uses: actions/checkout@v7
         with:
-          ref: fc26602fc01d17767e7b335bfec1d026babe552e
+          ref: 53200df76e0cdc8fb4a0009f7b5c837e547151bd
           path: baseline
           persist-credentials: false
       - name: Package the pinned pre-release fixture
