@@ -539,9 +539,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	await expect(host.getByRole('button', { name: 'Joints', exact: true })).toHaveCount(0);
 	expect(
 		await host.evaluate(async (node) => {
-			const controller = await (
-				node as import('@pixeldoll/editor').PixelEditorElement
-			).getController();
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
 			const { layers } = controller.getState();
 			const writable = controller.capture().cels.filter(({ writable }) => writable);
 			return [

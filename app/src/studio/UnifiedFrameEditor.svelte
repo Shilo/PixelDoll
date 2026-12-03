@@ -8,7 +8,7 @@
 		type ViewportInteraction,
 		type HostEditorState,
 		type OverlayRenderContext
-	} from '@pixeldoll/editor';
+	} from 'pixiful';
 	import { tick, untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { displayMessage } from '../lib/i18n.ts';
@@ -371,7 +371,7 @@
 
 	function mountEditor(container: HTMLDivElement) {
 		const target = untrack(() => intent);
-		const Editor = definePixelEditor();
+		const Editor = definePixelEditor('pixel-editor');
 		const host = new Editor();
 		host.inert = true;
 		host.setAttribute('safe-area', '');

@@ -11,10 +11,9 @@ Read [product/UX](README.md), [data and safety](data-and-safety.md), [research/s
 
 ## Internal equipment milestone
 
-The local development branch uses the verified `@pixeldoll/editor` tarball built from `847fe89`
+This milestone used a local tarball built from editor commit `847fe89`
 (SHA-256 `d92f795992d59a0e304f87cb2d409021b7123fbc295a45825dec3868c54c156a`).
-The package reference is a workstation file path. When the editor is available publicly, replace it
-with the pinned GitHub release tarball and regenerate the npm lockfile with its integrity hash.
+The [integration decisions](unified-integration-decisions.md) describe the current Pixiful dependency and update process.
 
 For the internal flow, enable Developer mode on the dev server. In an accepted item's **Quality**
 section, **Edit frame** opens the preview's stored cell for the selected move and facing. Use the

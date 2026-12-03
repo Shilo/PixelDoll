@@ -8,7 +8,7 @@ import type {
 	HostSessionInput,
 	HostSessionMapping,
 	SourceCelCopy
-} from '@pixeldoll/editor';
+} from 'pixiful';
 import {
 	compareDraws,
 	hidesOf,

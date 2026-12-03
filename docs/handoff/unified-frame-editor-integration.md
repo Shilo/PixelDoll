@@ -2,7 +2,7 @@
 
 ## Assignment for the receiving session
 
-Embed the existing `pixeldoll-image-editor` package, starting from the tested `dbab40c` tarball below. Use its canvas, tools, layers, timeline, and history as the Studio editing surface for **pixels, frames, layers and layer movement, and skeleton joints**. Adapt the controls through the package's host APIs. PixelDoll supplies the selected artwork, the Joints interaction, and direct Save back to the correct character, item, Move, State, or other supported asset. “Frame Editor” is the name of the existing board card for this work.
+Embed Pixiful as the Studio editing surface for **pixels, frames, layers and layer movement, and skeleton joints**. Adapt its canvas, tools, layers, timeline, and history through the package's host APIs. PixelDoll supplies the selected artwork, the Joints interaction, and direct Save back to the correct character, item, Move, State, or other supported asset. “Frame Editor” is the name of the existing board card for this work. The [integration decisions](../design/frame-editor/unified-integration-decisions.md) describe the current GitHub dependency. The tarball below was the original integration baseline.
 
 Use **GPT-6.2 Sol, medium reasoning effort** for every subagent. Use as many subagents as needed. Give implementation agents distinct file ownership and dedicated worktrees where needed. The coordinator owns the integration. Read each checkout's repository instructions before editing. Track the work on the existing Frame Editor card.
 
@@ -25,7 +25,7 @@ Everyone on the team, including the coordinator and implementation agents, must 
 | Editor package | `C:/Programming_Files/Shilocity/pixeldoll-image-editor`. The verified integration baseline is `dbab40cbe64523b9b3246c22a5ce543c8b97963d` on local branch `feat/host-clips-and-tools`. Recheck and establish a dedicated implementation worktree before editing the package. |
 | Current local tarball | `C:/Programming_Files/Shilocity/pixeldoll-editor-dbab40c/pixeldoll-editor-0.1.0.tgz`, SHA-256 `efc488dcb8cdc9c7b6ab2c4a0aaaf1c1d576f609f047c35202f5d13a0c34846c`. Update the implementation checkout to this artifact or a requalified successor. The `96f7d8f` and earlier packs are superseded. |
 
-Use the named frame-editor checkout. The main `PixelDoll` checkout is shared with other sessions. The editor source checkout and the pinned tarball are different snapshots. Inspect the current API and coordinate any pending changes before selecting the source commit for a new pack. Verify the archive and hash against Studio's stock build guard. Keep the dependency local for development. The pinned public GitHub release asset is a separate release step when the owner publishes the package.
+Use the named frame-editor checkout. The main `PixelDoll` checkout is shared with other sessions. The local artifacts in the table document the original integration test runs.
 
 - [Frame Editor roadmap](../design/frame-editor/delivery-plan.md)
 - [Frame Editor user model](../design/frame-editor/README.md)

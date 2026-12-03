@@ -23,7 +23,7 @@ The scoped Chromium run passed with `npm run e2e -- studio --workers=1 -g 'unifi
 
 An independent review of the whole branch traced five faults. A full bucket now has a recovery path through an explicit, confirmed discard of the exact stale draft revision. The scoped regression fills all eight slots, discards one and publishes through the native Save handler from a focused joint control. It also verifies that returning from Standing restores the selected equipment layer. Native clip occurrences retain durations from 1 through 65,535 ms, including a 5 ms cel and a 12-second hold. Longer holds use the native maximum. Adjust frame carries valid animation observations through the same lossless coordinate transform as the source art and measurements. The original correction identity survives the rebind, and an editable ZIP retains the adjusted observation.
 
-The unified entry points are available for eligible saved characters in Studio. Deployment still requires the pinned public package and the remaining qualification checks. Reviewed PNG replacement and pre-acceptance editing remain on their existing workflows.
+The unified entry points are available for eligible saved characters in Studio. Deployment still requires the remaining qualification checks. Reviewed PNG replacement and pre-acceptance editing remain on their existing workflows.
 
 ## Immersive workspace
 
@@ -34,7 +34,9 @@ The unified entry points are available for eligible saved characters in Studio. 
 - The council evaluated a combined timeline across clips and a separate State picker. Clip-scoped playback preserves meaningful order and timing, and the same artwork picker already lists Moves and States. Source review and browser tests challenged long localized controls, missing gear cels, repeat occurrences, tool-option focus, Back and draft ownership.
 - Standing has no playback filmstrip. On short landscape screens, native Options opens beside the artwork when space permits. The compact Save button keeps the localized action visible and retains the full character destination in its accessible name and tooltip.
 
-The immersive package is built from `a9466ff` on `feat/immersive-host-chrome`. The local tarball has SHA-256 `add1f64fae69869a4785c2e260c114a0853e8d11cf2b97aaf96a3f24f79d58b1`. The published package remains a rollout prerequisite.
+PixelDoll installs [Pixiful](https://github.com/Shilo/pixiful) from GitHub. The dependency follows Pixiful's `main` branch, and the lockfile records the exact commit for repeatable local installs with `npm ci`. From `app/`, run `npm update pixiful` to refresh the lockfile.
+
+The CI and Pages workflow resolves Pixiful's `main` once per run. The build and every browser-test shard install that same commit. Pixiful builds its library when npm installs it from Git. The deployed editor ships with the PixelDoll build and picks up a newer Pixiful commit on the next qualifying deployment.
 
 Offline screenshots cover desktop Move in dark mode, the linked-facing portrait layout at 320×568, and Standing Joints beside the art in light mode at 844×390. The native package host suite passed on Chromium, Firefox, and WebKit, with focused reruns for the final landscape placement. The first-interaction gzip size is about 85 KiB against an 80 KiB soft target. The previous package was about 81.5 KiB, and the GIF encoder remains lazy.
 

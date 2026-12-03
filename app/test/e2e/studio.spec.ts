@@ -15248,7 +15248,7 @@ test('item details names what hides an item and shows it again', async ({ page }
 		.poll(() =>
 			editor.evaluate(async (node) => {
 				const { layers } = (
-					await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+					await (node as import('pixiful').PixelEditorElement).getController()
 				).getState();
 				const hair = layers.filter(({ name }) => name.startsWith('Messy brown hair'));
 				return [hair.length > 0, hair.some(({ visible }) => visible)];
@@ -15292,7 +15292,7 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 			.poll(() =>
 				editor.evaluate(async (node) => {
 					const { layers, target } = (
-						await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+						await (node as import('pixiful').PixelEditorElement).getController()
 					).getState();
 					return {
 						selected: layers.find(({ id }) => id === target.layerId)?.name,
@@ -16362,7 +16362,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	expect(
 		await host.evaluate(async (node) => {
 			const { layers } = (
-				await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+				await (node as import('pixiful').PixelEditorElement).getController()
 			).getState();
 			return layers.find(({ name }) => name === 'Steel helmet')?.visible;
 		})
@@ -16393,9 +16393,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
 	const readTarget = () =>
 		host.evaluate(async (node) => {
-			const controller = await (
-				node as import('@pixeldoll/editor').PixelEditorElement
-			).getController();
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
 			const { activeOccurrence, layers, target } = controller.getState();
 			const cel = controller.readCel(target);
 			return {
@@ -16501,7 +16499,7 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 		'South'
 	);
 	const editTarget = await host.evaluate(async (node) => {
-		const editor = node as import('@pixeldoll/editor').PixelEditorElement;
+		const editor = node as import('pixiful').PixelEditorElement;
 		const { activeOccurrence, layers, target } = (await editor.getController()).getState();
 		return {
 			occurrence: activeOccurrence,
@@ -16542,7 +16540,7 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 	await expect
 		.poll(() =>
 			host.evaluate(async (node) => {
-				const editor = node as import('@pixeldoll/editor').PixelEditorElement;
+				const editor = node as import('pixiful').PixelEditorElement;
 				return (await editor.getController()).getState().activeOccurrence;
 			})
 		)
@@ -16562,7 +16560,7 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 		.poll(() =>
 			host.evaluate(async (node) => {
 				const { activeOccurrence, layers, target } = (
-					await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+					await (node as import('pixiful').PixelEditorElement).getController()
 				).getState();
 				return {
 					occurrence: activeOccurrence,
@@ -16635,9 +16633,7 @@ test('Fix frames opens the selected source cell in the unified Frame Editor', as
 	await expect
 		.poll(() =>
 			host.evaluate(async (node) => {
-				const controller = await (
-					node as import('@pixeldoll/editor').PixelEditorElement
-				).getController();
+				const controller = await (node as import('pixiful').PixelEditorElement).getController();
 				const { target, tool, frames, layers, activeOccurrence } = controller.getState();
 				return {
 					frame: frames.find(({ id }) => id === target.frameId)?.key,
@@ -16806,7 +16802,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await expect(artwork.locator('xpath=ancestor::section')).toHaveClass(/timeline/);
 	const editorStatus = () =>
 		editor.evaluate(async (node) => {
-			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
 			const s = c.getState();
 			return {
 				session: s.sessionId,
@@ -16849,7 +16845,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 			const { cellHash } = (await import(
 				'/src/lib/rig/rig.ts' as string
 			)) as typeof import('../../src/lib/rig/rig.ts');
-			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
 			const { frames, layers } = c.getState();
 			return Promise.all(
 				['Back', 'Front'].map(async (piece) => {
@@ -16882,7 +16878,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await layers.getByRole('button', { name: 'Body', exact: true }).click();
 	const activePixels = () =>
 		editor.evaluate(async (node) => {
-			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
 			return c.readCel(c.getState().target)?.data.toString();
 		});
 	const beforeFlip = await activePixels();
@@ -16961,7 +16957,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await eraser.click();
 	const bodyPixel = () =>
 		editor.evaluate(async (node) => {
-			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
 			const { target, layers } = c.getState();
 			const layerId = layers.find(({ name }) => name === 'Body')!.id;
 			const cel = c.readCel({ frameId: target.frameId, layerId })!;
@@ -16992,7 +16988,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const point = await bodyPixel();
 	await editor.locator('button[data-tool="pencil"]').click();
 	await editor.evaluate((node) =>
-		(node as import('@pixeldoll/editor').PixelEditorElement).setColor('#01fe02')
+		(node as import('pixiful').PixelEditorElement).setColor('#01fe02')
 	);
 	await page.mouse.move(point.x, point.y);
 	await page.mouse.down();
@@ -17063,7 +17059,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await canvas.focus();
 	const gestureState = () =>
 		editor.evaluate(async (node) => {
-			const c = await (node as import('@pixeldoll/editor').PixelEditorElement).getController();
+			const c = await (node as import('pixiful').PixelEditorElement).getController();
 			const s = c.getState();
 			return { zoom: s.zoom, sequence: s.sequence, wrist: c.documentToClient({ x: 39.4, y: 32 }) };
 		});

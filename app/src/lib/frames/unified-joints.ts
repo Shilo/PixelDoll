@@ -9,7 +9,7 @@ import type {
 	PassiveOverlay,
 	SnapshotToken,
 	ViewportInteraction
-} from '@pixeldoll/editor';
+} from 'pixiful';
 import { stableStringify } from '../image/hash.ts';
 import { fromApi } from '../rig/poses.ts';
 import type { DirectionName, Keypoint } from '../rig/rig.ts';

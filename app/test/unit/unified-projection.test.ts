@@ -1,4 +1,4 @@
-import type { HostSessionMapping, SourceCelCopy } from '@pixeldoll/editor';
+import type { HostSessionMapping, SourceCelCopy } from 'pixiful';
 import { expect, test } from 'vitest';
 import {
 	projectUnifiedEditor,

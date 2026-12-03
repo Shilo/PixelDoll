@@ -4,7 +4,7 @@ import type {
 	HostEditorCommand,
 	PointerSample,
 	SnapshotToken
-} from '@pixeldoll/editor';
+} from 'pixiful';
 import { expect, test, vi } from 'vitest';
 import { animationJointObservation } from '../../src/lib/frames/animation-joints.ts';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';

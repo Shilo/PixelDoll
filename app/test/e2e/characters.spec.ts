@@ -2491,7 +2491,7 @@ test('Character details opens measured animation joints without a Standing measu
 		editor.getByRole('combobox', { name: 'Facing' }).locator('option:checked')
 	).toHaveText('East');
 	const editorState = await editor.evaluate(async (node) => {
-		const editor = node as import('@pixeldoll/editor').PixelEditorElement;
+		const editor = node as import('pixiful').PixelEditorElement;
 		const { activeOccurrence, hostTool } = (await editor.getController()).getState();
 		return { activeOccurrence, hostTool };
 	});
@@ -2524,7 +2524,7 @@ test('Character details opens measured animation joints without a Standing measu
 	expect(
 		await editor.evaluate(async (node) => {
 			const { layers } = (
-				await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+				await (node as import('pixiful').PixelEditorElement).getController()
 			).getState();
 			return layers.find(({ name }) => name === 'Steel helmet')?.visible;
 		})
