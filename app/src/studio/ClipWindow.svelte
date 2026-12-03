@@ -41,7 +41,7 @@
 		openPendingWork,
 		blockedByWork
 	} from './state.svelte.ts';
-	import { composeCell } from '../lib/compose/compose.ts';
+	import { bakedFrame, composeCell, equipped } from '../lib/compose/compose.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import { clipItemCoverage, clipMissingItems } from './itemGeneration.ts';
 	import { savedClipItemGeneration } from './savedClipItemGeneration.ts';
@@ -111,9 +111,11 @@
 		void doc.rev;
 		const project = view.project;
 		if (!project || !clip || !m) return [];
+		const items = view.items;
+		const bounds = bakedFrame({ ...project.manifest, items: equipped(project.manifest, items) });
 		const cells = clip.frames.flatMap((frame) =>
 			m.rig.directions.map((direction) =>
-				composeCell(project, view.items, clip.id, direction.id, frame.cell)
+				composeCell(project, items, clip.id, direction.id, frame.cell, bounds)
 			)
 		);
 		const cropped = cropAll(cells),

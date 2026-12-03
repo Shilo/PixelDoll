@@ -4591,6 +4591,9 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).press('Enter');
 	const spritePreview = page.locator('dialog.image-viewer');
 	await expect(spritePreview.locator('canvas')).toBeVisible();
+	const itemPlayback = () =>
+		southView.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+	const invokingFrame = await itemPlayback();
 	// The move and the direction are pickers in the header; its moves menu opens over the viewer.
 	const movePicker = spritePreview.getByRole('button', { name: /^Move: Walk/ });
 	await movePicker.click();
@@ -4624,9 +4627,11 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	const previewBox = (await spritePreview.boundingBox())!;
 	expect(Math.round(previewBox.width)).toBe(viewport.width);
 	expect(Math.round(previewBox.height)).toBe(viewport.height);
+	expect(await itemPlayback()).toEqual(invokingFrame);
 	await page.keyboard.press('Escape');
 	await expect(spritePreview).toHaveCount(0);
 	await expect(southView).toBeFocused();
+	await expect.poll(itemPlayback).not.toBe(invokingFrame);
 	await southView.click();
 	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	await expect(spritePreview).toBeVisible();
@@ -9786,7 +9791,7 @@ async function oversizedItemFixture(page: Page, itemId: string) {
 				for (const [dir, cells] of Object.entries(dirs) as [string, (string | null)[]][])
 					dirs[dir] = await Promise.all(cells.map((hash) => (hash ? pad(hash) : null)));
 		}
-		for (const [dir, hash] of Object.entries(item.dressed) as [string, string][])
+		for (const [dir, hash] of Object.entries(item.dressed ?? {}) as [string, string][])
 			item.dressed[dir] = await pad(hash);
 		await db.put('projects', s.doc.id, ctx.rec);
 		await s.openProject(s.doc.id);
@@ -15234,6 +15239,23 @@ test('item details names what hides an item and shows it again', async ({ page }
 	await hideHairWithHelmet(page);
 	await pickItem(page, 'Red cape');
 	const cape = await selectedItemDetails(page);
+	await cape
+		.getByRole('button', { name: 'More options for Red cape facing South', exact: true })
+		.click();
+	await cape.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
+	await expect
+		.poll(() =>
+			editor.evaluate(async (node) => {
+				const { layers } = (
+					await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+				).getState();
+				const hair = layers.filter(({ name }) => name.startsWith('Messy brown hair'));
+				return [hair.length > 0, hair.some(({ visible }) => visible)];
+			})
+		)
+		.toEqual([true, false]);
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
 	await openItemSection(cape, 'Outfit');
 	await cape.getByRole('switch', { name: 'Hair', exact: true }).check();
 	await cape.getByRole('button', { name: 'Close', exact: true }).click();
@@ -16264,6 +16286,102 @@ test('studio demo: Not shown keeps its header steady while toggling', async ({
 		steady(collapsed, await measure());
 	}
 	finish();
+});
+
+test('enlarged previews keep padded artwork and can edit an accepted empty item cel', async ({
+	page
+}, info) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await editableCopy(page, devBaseURL(info));
+	const vest = await page.evaluate(async () => {
+		const { store } = await import('/src/studio/state.svelte.ts' as string);
+		return store.project.manifest.items.find(
+			({ name }: { name: string }) => name === 'Leather vest'
+		).id as string;
+	});
+	await oversizedItemFixture(page, vest);
+	await page.evaluate(async (id) => {
+		const s = await import('/src/studio/state.svelte.ts' as string);
+		const db = await import('/src/lib/store/db.ts' as string);
+		const { loadProject } = await import('/src/lib/store/project.ts' as string);
+		const { cellHash } = await import('/src/lib/rig/rig.ts' as string);
+		const { encodePngBytes } = await import('/src/lib/image/pngraw.ts' as string);
+		const { rec, project } = await loadProject(s.doc.id);
+		const item = rec.manifest.items.find((entry: { id: string }) => entry.id === id);
+		const [layer] = item.layers;
+		const src = project.images.get(layer.cells.walk.south[0]);
+		const image = { ...src, data: src.data.slice() };
+		image.data.set([1, 254, 3, 255], (48 * image.w + 3) * 4);
+		const hash = await cellHash(image);
+		await db.put('blobs', hash.slice(7), new Blob([await encodePngBytes(image)]));
+		layer.cells.walk.south[0] = hash;
+		for (const part of item.layers) part.cells.walk.south[1] = null;
+		item.coverage = undefined;
+		await db.put('projects', s.doc.id, rec);
+		await s.openProject(s.doc.id);
+		Object.assign(s.ui, { anim: 'walk', dir: 'south', frame: 0, playing: false });
+	}, vest);
+
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const clip = page
+		.locator('dialog[open]')
+		.filter({ has: page.getByRole('heading', { name: 'Walk', exact: true }) });
+	await clip
+		.getByRole('button', { name: 'More options for Walk facing South', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	const viewer = page.locator('dialog.image-viewer[open]');
+	const hasPaddedPixel = () =>
+		viewer.locator('.viewer-canvas').evaluate((canvas: HTMLCanvasElement) => {
+			const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+			for (let i = 0; i < pixels.length; i += 4)
+				if (
+					pixels[i] === 1 &&
+					pixels[i + 1] === 254 &&
+					pixels[i + 2] === 3 &&
+					pixels[i + 3] === 255
+				)
+					return true;
+			return false;
+		});
+	await expect.poll(hasPaddedPixel).toBe(true);
+	await viewer.getByRole('button', { name: 'Close', exact: true }).click();
+	await clip.getByRole('button', { name: 'Close', exact: true }).click();
+
+	const details = await openItemDetails(page, 'Leather vest');
+	await openItemSection(details, 'Outfit');
+	await details.locator('[data-trail="itemPane.openOutfit"]').click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	await expect.poll(hasPaddedPixel).toBe(true);
+	await viewer.getByRole('button', { name: 'Close', exact: true }).click();
+
+	await details
+		.getByRole('button', { name: 'More options for Leather vest facing South', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	await viewer.locator('.sheet-title').press('.');
+	await expect(viewer.locator('.viewer-missing')).toBeVisible();
+	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	const host = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
+	await expect
+		.poll(() =>
+			host.evaluate(async (node) => {
+				const controller = await (
+					node as import('@pixeldoll/editor').PixelEditorElement
+				).getController();
+				const { activeOccurrence, layers, target } = controller.getState();
+				const cel = controller.readCel(target);
+				return {
+					occurrence: activeOccurrence,
+					layer: layers.find(({ id }) => id === target.layerId)?.name,
+					writable: cel?.writable,
+					empty: !cel?.data.some(Boolean)
+				};
+			})
+		)
+		.toEqual({ occurrence: 1, layer: 'Leather vest', writable: true, empty: true });
 });
 
 test('a saved character opens the Frame Editor on mobile without Developer mode', async ({

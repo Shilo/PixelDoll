@@ -260,17 +260,32 @@
 		view: string;
 		frame: number;
 	} | null>(null);
+	let resumeViewerPlayback: (() => void) | undefined;
+	$effect(() => () => resumeViewerPlayback?.());
+	function showViewer(shown: NonNullable<typeof viewer>) {
+		resumeViewerPlayback = pausePreview();
+		viewer = shown;
+	}
+	function closeViewer() {
+		viewer = null;
+		resumeViewerPlayback?.();
+		resumeViewerPlayback = undefined;
+	}
 	function openViewer(directionId: string) {
 		const shown = { kind: 'item' as const, anim: animId, view: directionId, frame: frameIndex };
-		return () => (viewer = shown);
+		return () => showViewer(shown);
 	}
 	let outfitActions = $state<PreviewActions>();
-	function outfitEditIntent(clip: string, facing: string, occurrence: number) {
+	function outfitEditIntent(clip: string, facing: string, occurrence: number, isolated = false) {
 		const placed = view.project && !framesBlocked() ? placedOutfit(view.project, id) : null;
 		if (!placed) return;
 		return unifiedCompositeFrameIntent(
 			store.project,
-			{ ...placed, revealSlot: doc.items[placed.it.slot] === id ? undefined : placed.it.slot },
+			{
+				...placed,
+				isolatedItem: isolated ? placed.it : undefined,
+				revealSlot: isolated || doc.items[placed.it.slot] !== id ? placed.it.slot : undefined
+			},
 			{ projectId: doc.id, clip, facing, occurrence, tool: 'pencil' },
 			store.exportRecord,
 			id
@@ -533,20 +548,7 @@
 			ui.playing = false;
 	}
 	function itemEditIntent(clip: string, facing: string, occurrence: number) {
-		const project = view.project;
-		if (!project || !it || framesBlocked()) return;
-		const intent = unifiedCompositeFrameIntent(
-			store.project,
-			{
-				project: { ...project, manifest: { ...project.manifest, items: [it] } },
-				items: { [it.slot]: it.id }
-			},
-			{ projectId: doc.id, clip, facing, occurrence, tool: 'pencil' },
-			store.exportRecord
-		);
-		// Resolve the isolated artwork, then open it against the current outfit.
-		delete intent?.outfit;
-		return intent;
+		return outfitEditIntent(clip, facing, occurrence, true);
 	}
 	function repairSpecFor(
 		manifest: Manifest | undefined,
@@ -1892,7 +1894,7 @@
 										const label = t('itemPane.openOutfit', { name: it.name });
 										outfitActions?.show(event.currentTarget, {
 											label,
-											enlarge: () => (viewer = shown),
+											enlarge: () => showViewer(shown),
 											intent: outfitIntent,
 											pause: pausePreview
 										});
@@ -2228,7 +2230,7 @@
 						const resolve = viewer.kind === 'outfit' ? outfitEditIntent : itemEditIntent;
 						return resolve(viewer.anim, facing, occurrence);
 					}}
-			onclose={() => (viewer = null)}
+			onclose={closeViewer}
 		/>
 	{/if}
 </ObjectWindow>

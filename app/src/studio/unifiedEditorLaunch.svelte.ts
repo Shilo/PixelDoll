@@ -5,7 +5,7 @@ import { bodyEditorFrame } from '../lib/frames/body-editor.ts';
 import { canEditEquipmentFrame, withCarriedEditorArtwork } from '../lib/frames/editor.ts';
 import { animationJointBaseline } from '../lib/frames/unified-joints.ts';
 import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
-import type { DirectionName, Preset, Project, RigDirection } from '../lib/store/manifest.ts';
+import type { DirectionName, Item, Preset, Project, RigDirection } from '../lib/store/manifest.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
@@ -170,7 +170,7 @@ export function firstUnifiedClipFrame(
 /** A composite preview can open saved artwork that contributes nontransparent pixels to the draw stack. */
 export function unifiedCompositeFrameIntent(
 	project: Project | null | undefined,
-	preview: { project: Project; items: Preset['items']; revealSlot?: string },
+	preview: { project: Project; items: Preset['items']; revealSlot?: string; isolatedItem?: Item },
 	intent: Omit<UnifiedEditorIntent, 'itemId' | 'facing'> & { facing: string },
 	record?: StoredProject,
 	preferredItem?: string
@@ -182,10 +182,15 @@ export function unifiedCompositeFrameIntent(
 		intent.occurrence
 	]?.cell;
 	if (!facing || cell === undefined) return;
+	const { isolatedItem } = preview;
+	const drawnProject = isolatedItem
+		? { ...preview.project, manifest: { ...preview.project.manifest, items: [isolatedItem] } }
+		: preview.project;
+	const drawnItems = isolatedItem ? { [isolatedItem.slot]: isolatedItem.id } : preview.items;
 	const shown = new Map<string, Set<string>>();
 	for (const { item, image, layer } of dollPixels(
-		preview.project,
-		preview.items,
+		drawnProject,
+		drawnItems,
 		intent.clip,
 		facing.id,
 		cell
@@ -196,6 +201,12 @@ export function unifiedCompositeFrameIntent(
 		layers.add(layer.id);
 		shown.set(id, layers);
 	}
+	// An item viewer can also open an intentionally empty saved cel for painting.
+	if (isolatedItem && !shown.size)
+		shown.set(
+			isolatedItem.variantOf ?? isolatedItem.id,
+			new Set(isolatedItem.layers.map(({ id }) => id))
+		);
 	const preferredSource =
 		preview.project.manifest.items.find(({ id }) => id === preferredItem)?.variantOf ??
 		preferredItem;

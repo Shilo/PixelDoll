@@ -44,6 +44,7 @@ import {
 	storeVariants
 } from '../lib/dress/dress.ts';
 import {
+	bakedFrame,
 	composeCell,
 	cellImg,
 	drawList,
@@ -3407,12 +3408,14 @@ export function placedOutfitFrames(itemId: string, animId = ui.anim): Img[][] {
 	const placed = p && anim?.frames.length ? placedOutfit(p, itemId) : null;
 	if (!p || !placed || !anim) return [];
 	const dirs = p.manifest.rig.directions;
+	const manifest = placed.project.manifest;
+	const bounds = bakedFrame({ ...manifest, items: equipped(manifest, placed.items) });
 	const byCell = new Map<number, Img[]>();
 	for (const { cell } of anim.frames)
 		if (!byCell.has(cell))
 			byCell.set(
 				cell,
-				dirs.map((dir) => composeCell(placed.project, placed.items, animId, dir.id, cell))
+				dirs.map((dir) => composeCell(placed.project, placed.items, animId, dir.id, cell, bounds))
 			);
 	const cropped = cropAll(anim.frames.flatMap(({ cell }) => byCell.get(cell)!));
 	return anim.frames.map((_, index) =>

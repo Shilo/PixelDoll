@@ -143,7 +143,7 @@
 		});
 	});
 	const canCycle = $derived(views.length > 1 || sequence.length > 1);
-	const editIntent = $derived(image && current ? edit?.(current.id, shown) : undefined);
+	const editIntent = $derived(current ? edit?.(current.id, shown) : undefined);
 
 	function openEditor(intent: UnifiedEditorIntent | undefined, trigger: HTMLElement) {
 		if (!intent) return;
@@ -182,7 +182,7 @@
 			}
 		: undefined}
 	ontap={count > 1 ? () => (playing = !playing) : undefined}
-	corner={count > 1 || (edit && image) ? frameControls : undefined}
+	corner={count > 1 || edit ? frameControls : undefined}
 	onkeydown={(event) => {
 		// Left and Right walk the views, , and . step frames and Space plays or pauses, anywhere but the pickers (and the
 		// image, where the arrows pan).
@@ -225,7 +225,7 @@
 </ImageViewer>
 
 {#snippet frameControls()}
-	{#if edit && image}
+	{#if edit}
 		<div class="viewer-edit bu-floating">
 			<button
 				class="bu-action btn"
