@@ -3406,6 +3406,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "Frame-Editor",
+			"enlarge": "Vergrößern",
+			"editFrame": "Frame bearbeiten",
+			"editArtwork": "{name} bearbeiten",
 			"openBody": "Körperframes bearbeiten",
 			"openItem": "Gegenstandsframes bearbeiten",
 			"alignItem": "Ausrichtung anpassen",

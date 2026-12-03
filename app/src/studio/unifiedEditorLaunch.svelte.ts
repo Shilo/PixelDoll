@@ -1,16 +1,14 @@
 import { tick } from 'svelte';
-import { drawList } from '../lib/compose/compose.ts';
+import { t } from 'svelte-whisper';
+import { displayMessage } from '../lib/i18n.ts';
+import { slotLabelMessage } from './slots.ts';
+import { dollPixels } from '../lib/runtime/paperdoll.js';
+import { mirrorFollowsSource } from '../lib/frames/mirror-ownership.ts';
 import { bodyEditorFrame } from '../lib/frames/body-editor.ts';
 import { canEditEquipmentFrame, withCarriedEditorArtwork } from '../lib/frames/editor.ts';
 import { animationJointBaseline } from '../lib/frames/unified-joints.ts';
 import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
-import type {
-	DirectionName,
-	Manifest,
-	Preset,
-	Project,
-	RigDirection
-} from '../lib/store/manifest.ts';
+import type { DirectionName, Preset, Project, RigDirection } from '../lib/store/manifest.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
@@ -127,6 +125,31 @@ export function unifiedFrameLaunchIntent(
 	return intent.tool === 'joints' ? { ...chosen, facing: source } : chosen;
 }
 
+/** A displayed mirror layer is editable only if those pixels still follow the drawn source. */
+export function unifiedPreviewFrameIntent(
+	project: Project | null | undefined,
+	intent: Omit<UnifiedEditorIntent, 'facing'> & { facing: string; layerId: string },
+	record?: StoredProject | null
+) {
+	const chosen = unifiedFrameLaunchIntent(project, intent, record);
+	if (!project || !chosen?.source || chosen.source.facing === chosen.facing) return chosen;
+	const layer = project.manifest.items
+		.find(({ id }) => id === chosen.itemId)
+		?.layers.find(({ id }) => id === intent.layerId);
+	if (
+		layer &&
+		mirrorFollowsSource(
+			layer,
+			project.images,
+			chosen.clip,
+			chosen.source.facing,
+			chosen.facing,
+			chosen.source.cell
+		)
+	)
+		return chosen;
+}
+
 /** Find an eligible occurrence in this clip, starting with the visible facing and frame. */
 export function firstUnifiedClipFrame(
 	project: Project,
@@ -147,10 +170,10 @@ export function firstUnifiedClipFrame(
 	}
 }
 
-/** A composite preview can open any displayed item with editable source artwork. */
+/** A composite preview can open saved artwork that contributes nontransparent pixels to the draw stack. */
 export function unifiedCompositeFrameIntents(
 	project: Project | null | undefined,
-	preview: { manifest: Manifest; items: Preset['items'] },
+	preview: { project: Project; items: Preset['items'] },
 	intent: Omit<UnifiedEditorIntent, 'itemId' | 'facing'> & { facing: string },
 	record?: StoredProject
 ) {
@@ -161,14 +184,50 @@ export function unifiedCompositeFrameIntents(
 		intent.occurrence
 	]?.cell;
 	if (!facing || cell === undefined) return [];
-	const shown = new Set(
-		drawList(preview.manifest, preview.items, intent.clip, facing.id, cell).map(
-			({ item }) => item.id
-		)
-	);
-	return manifest.items.flatMap((item) => {
-		if (!shown.has(item.id)) return [];
-		const target = unifiedFrameLaunchIntent(project, { ...intent, itemId: item.id }, record);
-		return target ? [{ item, intent: target }] : [];
+	const shown = new Map<string, Set<string>>();
+	for (const { item, image, layer } of dollPixels(
+		preview.project,
+		preview.items,
+		intent.clip,
+		facing.id,
+		cell
+	)) {
+		if (!image.data.some((value, index) => index % 4 === 3 && value !== 0)) continue;
+		const id = item.variantOf ?? item.id;
+		const layers = shown.get(id) ?? new Set<string>();
+		layers.add(layer.id);
+		shown.set(id, layers);
+	}
+	const targets = manifest.items.flatMap((item) => {
+		const layers = shown.get(item.id);
+		if (!layers) return [];
+		const visible = item.layers.filter(
+			({ id }) => layers.has(id) && (item.id !== manifest.rig.baseItem || id === 'main')
+		);
+		const preferred = visible.find(({ role }) => role === 'fg');
+		for (const layer of preferred
+			? [preferred, ...visible.filter((layer) => layer !== preferred)]
+			: visible) {
+			const target = unifiedPreviewFrameIntent(
+				project,
+				{ ...intent, itemId: item.id, layerId: layer.id },
+				record
+			);
+			if (target) return [{ item, intent: target }];
+		}
+		return [];
 	});
+	const names = targets.map(({ item }) =>
+		item.id === manifest.rig.baseItem ? t('fixFrames.body') : item.name
+	);
+	return targets.map(({ item, intent: target }, index) => ({
+		intent: target,
+		label:
+			names.indexOf(names[index]) !== names.lastIndexOf(names[index])
+				? t('itemPane.layerWithSlot', {
+						name: names[index],
+						slot: displayMessage(slotLabelMessage(manifest, item.slot))
+					})
+				: names[index]
+	}));
 }

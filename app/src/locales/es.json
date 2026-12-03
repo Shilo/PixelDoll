@@ -3406,6 +3406,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "Editor de fotogramas",
+			"enlarge": "Ampliar",
+			"editFrame": "Editar fotograma",
+			"editArtwork": "Editar {name}",
 			"openBody": "Editar fotogramas del cuerpo",
 			"openItem": "Editar fotogramas del objeto",
 			"alignItem": "Ajustar la alineación",

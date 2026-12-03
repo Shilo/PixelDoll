@@ -3320,6 +3320,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "帧编辑器",
+			"enlarge": "放大",
+			"editFrame": "编辑帧",
+			"editArtwork": "编辑{name}",
 			"openBody": "编辑基础身体帧",
 			"openItem": "编辑装备帧",
 			"alignItem": "调整对齐",

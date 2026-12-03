@@ -3380,7 +3380,7 @@ export function toggleTwoHanded(itemId: string) {
 
 /** The project with the item worn. An unworn item is placed as if it were worn, even when a worn item hides its category,
  *  so its order can be set and seen before it is worn. The manifest is lent only for this draw: saved hides stay as they are. */
-function placedOutfit(p: Project, itemId: string) {
+export function placedOutfit(p: Project, itemId: string) {
 	const m = p.manifest,
 		it = m.items.find((entry) => entry.id === itemId);
 	if (!it) return null;
@@ -3795,6 +3795,12 @@ export function openFrames(itemId = '', anim = '', back?: 'item' | 'clip') {
 		anim || (m.rig.animations.some((a) => a.id === ui.anim) ? ui.anim : m.rig.animations[0].id);
 	ui.sheet = 'frames';
 }
+export function pausePreview() {
+	const playing = ui.playing;
+	ui.playing = false;
+	return () => (ui.playing = playing);
+}
+
 export function framesBlocked(): LocalizedError | '' {
 	if (!doc.id.startsWith('rig-')) return '';
 	return characterEditBlocked('fix frames of', doc.id);

@@ -3406,6 +3406,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "Frame Editor",
+			"enlarge": "Enlarge",
+			"editFrame": "Edit frame",
+			"editArtwork": "Edit {name}",
 			"openBody": "Edit body frames",
 			"openItem": "Edit item frames",
 			"alignItem": "Adjust alignment",

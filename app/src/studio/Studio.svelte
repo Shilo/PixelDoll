@@ -535,7 +535,7 @@
 			return;
 		}
 		if (mod || e.altKey || !m) return;
-		if (ui.sheet !== 'inspect') return;
+		if (ui.sheet !== 'inspect' || t.closest('[role=menu], [popover]')) return;
 		if (e.key === ' ' && !t.closest('button, a')) {
 			e.preventDefault();
 			ui.playing = !ui.playing;

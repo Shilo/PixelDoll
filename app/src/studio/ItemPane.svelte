@@ -77,7 +77,12 @@
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import Sprite from './Sprite.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
-	import { launchUnifiedEditor, unifiedFrameLaunchIntent } from './unifiedEditorLaunch.svelte.ts';
+	import {
+		launchUnifiedEditor,
+		unifiedFrameLaunchIntent,
+		unifiedCompositeFrameIntents
+	} from './unifiedEditorLaunch.svelte.ts';
+	import PreviewActions from './PreviewActions.svelte';
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import ToolRow from './ToolRow.svelte';
 	import BodyFittingReview from './BodyFittingReview.svelte';
@@ -112,6 +117,8 @@
 		moveLayer,
 		itemLayerNeighbors,
 		itemLayerPosition,
+		placedOutfit,
+		pausePreview,
 		placedOutfitFrames,
 		resetLayer,
 		removeItem,
@@ -147,6 +154,7 @@
 		ChevronLeft,
 		ChevronRight,
 		CopyPlus,
+		Ellipsis,
 		EyeOff,
 		Frame,
 		Grid2x2,
@@ -252,8 +260,20 @@
 		view: string;
 		frame: number;
 	} | null>(null);
-	function openViewer(directionId: string, frame = frameIndex) {
-		viewer = { kind: 'item', anim: animId, view: directionId, frame };
+	function openViewer(directionId: string) {
+		const shown = { kind: 'item' as const, anim: animId, view: directionId, frame: frameIndex };
+		return () => (viewer = shown);
+	}
+	let outfitActions = $state<PreviewActions>();
+	function outfitEditTargets(clip: string, facing: string, occurrence: number) {
+		const placed = view.project && !framesBlocked() ? placedOutfit(view.project, id) : null;
+		if (!placed) return [];
+		return unifiedCompositeFrameIntents(
+			store.project,
+			placed,
+			{ projectId: doc.id, clip, facing, occurrence, tool: 'pencil' },
+			store.exportRecord
+		);
 	}
 	const viewerViews = $derived.by((): SpriteView[] => {
 		if (!viewer || !m || !it || !view.project) return [];
@@ -511,20 +531,18 @@
 		)
 			ui.playing = false;
 	}
-	function viewerEditIntent(facing: string, occurrence: number) {
-		if (!viewer || framesBlocked()) return;
-		return unifiedFrameLaunchIntent(
+	function itemEditIntent(clip: string, facing: string, occurrence: number) {
+		const project = view.project;
+		if (!project || !it || framesBlocked()) return;
+		return unifiedCompositeFrameIntents(
 			store.project,
 			{
-				projectId: doc.id,
-				itemId: id,
-				clip: viewer.anim,
-				facing,
-				occurrence,
-				tool: 'pencil'
+				project: { ...project, manifest: { ...project.manifest, items: [it] } },
+				items: { [it.slot]: it.id }
 			},
+			{ projectId: doc.id, clip, facing, occurrence, tool: 'pencil' },
 			store.exportRecord
-		);
+		)[0]?.intent;
 	}
 	function repairSpecFor(
 		manifest: Manifest | undefined,
@@ -963,9 +981,13 @@
 		void doc.rev;
 		return it && open.outfit ? placedOutfitFrames(it.id, animId) : [];
 	});
+	const outfitOccurrence = $derived(outfitFrames.length ? witness % outfitFrames.length : 0);
+	const outfitTargets = $derived(
+		open.outfit ? outfitEditTargets(animId, outfitFacing, outfitOccurrence) : []
+	);
 	const outfitCell = $derived(
 		outfitFrames.length && m
-			? (outfitFrames[witness % outfitFrames.length]?.[
+			? (outfitFrames[outfitOccurrence]?.[
 					m.rig.directions.findIndex((direction) => direction.id === outfitFacing)
 				] ?? null)
 			: null
@@ -1175,6 +1197,13 @@
 				{k}
 				empty={t('itemPane.previewUnavailable')}
 				onopen={openViewer}
+				pause={pausePreview}
+				edits={isDemo()
+					? undefined
+					: (facing) => {
+							const intent = itemEditIntent(animId, facing, frameIndex);
+							return intent ? [{ label: it.name, intent }] : [];
+						}}
 			/>
 
 			{#if hiders.length}
@@ -1841,21 +1870,37 @@
 							</section>
 						{/if}
 						<section class="layer-order" aria-labelledby="layer-order-{it.id}">
+							<PreviewActions bind:this={outfitActions} />
 							<div class="layer-preview">
 								<button
 									class="layer-art bu-action"
 									data-variant="quiet"
-									aria-haspopup="dialog"
-									aria-label={t('itemPane.openOutfit', { name: it.name })}
+									aria-haspopup={outfitTargets.length ? 'menu' : 'dialog'}
+									aria-label={outfitTargets.length
+										? t('wardrobe.moreOptionsForName', {
+												name: t('itemPane.openOutfit', { name: it.name })
+											})
+										: t('itemPane.openOutfit', { name: it.name })}
 									data-trail="itemPane.openOutfit"
 									disabled={!outfitCell}
-									onclick={() =>
-										(viewer = {
-											kind: 'outfit',
+									onclick={(event) => {
+										const shown = {
+											kind: 'outfit' as const,
 											anim: animId,
 											view: outfitFacing,
-											frame: witness
-										})}
+											frame: outfitOccurrence
+										};
+										const label = t('itemPane.openOutfit', { name: it.name });
+										outfitActions?.show(event.currentTarget, {
+											label,
+											preview: {
+												label: t('frameEditor.unified.enlarge'),
+												run: () => (viewer = shown)
+											},
+											edits: outfitTargets,
+											pause: pausePreview
+										});
+									}}
 								>
 									<span class="layer-checker" aria-hidden="true"></span>
 									{#if outfitCell}<Sprite
@@ -1872,7 +1917,11 @@
 														direction: directionName(outfitFacing)
 													})}
 										/>{/if}
-									<span class="view-enlarge" aria-hidden="true"><Maximize size={14} /></span>
+									<span class="view-enlarge" aria-hidden="true"
+										>{#if outfitTargets.length}<Ellipsis size={14} />{:else}<Maximize
+												size={14}
+											/>{/if}</span
+									>
 								</button>
 								{#if m.rig.directions.length > 1}
 									<div class="layer-turn">
@@ -2177,7 +2226,17 @@
 				}
 			}}
 			edit={!isDemo()
-				? { label: t('frameEditor.unified.openItem'), intent: viewerEditIntent }
+				? viewer.kind === 'outfit'
+					? {
+							label: t('frameEditor.unified.editFrame'),
+							targets: (facing, occurrence) =>
+								viewer ? outfitEditTargets(viewer.anim, facing, occurrence) : []
+						}
+					: {
+							label: t('frameEditor.unified.openItem'),
+							intent: (facing, occurrence) =>
+								viewer ? itemEditIntent(viewer.anim, facing, occurrence) : undefined
+						}
 				: undefined}
 			onclose={() => (viewer = null)}
 		/>

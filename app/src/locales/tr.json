@@ -3406,6 +3406,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "Kare düzenleyici",
+			"enlarge": "Büyüt",
+			"editFrame": "Kareyi düzenle",
+			"editArtwork": "{name} düzenle",
 			"openBody": "Gövde karelerini düzenle",
 			"openItem": "Eşya karelerini düzenle",
 			"alignItem": "Hizalamayı ayarla",

@@ -3406,6 +3406,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "Éditeur d’images",
+			"enlarge": "Agrandir",
+			"editFrame": "Modifier l’image",
+			"editArtwork": "Modifier {name}",
 			"openBody": "Modifier les images du corps",
 			"openItem": "Modifier les images de l’objet",
 			"alignItem": "Ajuster l’alignement",

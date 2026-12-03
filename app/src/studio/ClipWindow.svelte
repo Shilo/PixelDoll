@@ -35,6 +35,7 @@
 		store,
 		view,
 		isDemo,
+		framesBlocked,
 		openFrames,
 		openItemGeneration,
 		openPendingWork,
@@ -141,16 +142,13 @@
 		);
 	}
 	function viewerEditTargets(facing: string, occurrence: number) {
-		if (doc.id !== projectId || !view.project) return [];
+		if (doc.id !== projectId || !view.project || framesBlocked()) return [];
 		return unifiedCompositeFrameIntents(
 			store.project,
-			{ manifest: view.project.manifest, items: view.items },
+			{ project: view.project, items: view.items },
 			{ projectId, clip: id, facing, occurrence, tool: 'pencil' },
 			store.exportRecord
-		).map(({ item, intent }) => ({
-			label: item.id === base?.id ? t('fixFrames.body') : item.name,
-			intent
-		}));
+		);
 	}
 	const frameIntent = $derived(firstEditIntent('pencil'));
 	const jointsIntent = $derived(firstEditIntent('joints'));
@@ -282,7 +280,8 @@
 				{tile}
 				{k}
 				empty={t('itemPane.previewUnavailable')}
-				onopen={(direction) => (viewerView = direction)}
+				onopen={(direction) => () => (viewerView = direction)}
+				edits={isDemo() ? undefined : (facing) => viewerEditTargets(facing, 0)}
 			/>
 			<div class="window-sections">
 				<WindowSection
@@ -459,7 +458,7 @@
 			view={viewerView}
 			durations={clip.frames.map((frame) => frame.ms)}
 			edit={!isDemo()
-				? { label: t('frameEditor.unified.title'), targets: viewerEditTargets }
+				? { label: t('frameEditor.unified.editFrame'), targets: viewerEditTargets }
 				: undefined}
 			onclose={() => (viewerView = null)}
 		/>

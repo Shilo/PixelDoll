@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import {
 		displayDirection,
@@ -6,9 +7,19 @@
 		displayDirectionShort
 	} from './displayDirection.ts';
 	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import type { DirectionName } from '../lib/store/manifest.ts';
 	import Sprite from './Sprite.svelte';
-	import { ui, doc, store, view, stepPreviewFrame, framesBlocked } from './state.svelte.ts';
+	import PreviewActions, { type PreviewEdit } from './PreviewActions.svelte';
+	import {
+		ui,
+		doc,
+		store,
+		view,
+		stepPreviewFrame,
+		framesBlocked,
+		pausePreview
+	} from './state.svelte.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { displayMove } from './displayMove.ts';
 	import {
@@ -25,6 +36,7 @@
 		Minus,
 		Pause,
 		Play,
+		Pencil,
 		Plus
 	} from './icons.ts';
 
@@ -171,24 +183,53 @@
 		view.project && view.anim
 			? composeCell(view.project, view.items, ui.anim, d, view.cell, frame)
 			: null;
-	const editTargets = $derived.by(() => {
-		if (!view.project || !view.anim || ui.all || framesBlocked()) return [];
-		const occurrence = ui.frame % view.anim.frames.length;
-		return unifiedCompositeFrameIntents(
-			store.project,
-			{ manifest: view.project.manifest, items: view.items },
-			{ projectId: doc.id, clip: ui.anim, facing: ui.dir, occurrence, tool: 'pencil' },
-			store.exportRecord
-		);
+	let actions: PreviewActions;
+	const inspectedTargets = $derived.by(() => {
+		void getLocale();
+		const project = store.project;
+		const preview = view.project;
+		const items = view.items;
+		const frames = view.anim?.frames.length ?? 0;
+		const projectId = doc.id;
+		const clip = ui.anim;
+		const record = store.exportRecord;
+		if (!project || !preview || !frames || framesBlocked()) return () => [];
+		// Playback revisits the same cells. Resolve menu entries once per displayed outfit and clip.
+		const cache = new Map<string, PreviewEdit[]>();
+		return (facing: DirectionName, occurrence: number) => {
+			const key = `${facing}/${occurrence}`;
+			const cached = cache.get(key);
+			if (cached) return cached;
+			const targets = unifiedCompositeFrameIntents(
+				project,
+				{ project: preview, items },
+				{ projectId, clip, facing, occurrence, tool: 'pencil' },
+				record
+			);
+			cache.set(key, targets);
+			return targets;
+		};
 	});
+	const occurrence = $derived(view.anim?.frames.length ? ui.frame % view.anim.frames.length : 0);
+	const editTargets = $derived(ui.all ? [] : inspectedTargets(ui.dir, occurrence));
 
-	function editInspected(assetId: string, trigger: HTMLElement) {
-		const intent = editTargets.find(({ item }) => item.id === assetId)?.intent;
-		if (!intent) return;
+	function showOnly(facing: DirectionName) {
+		ui.dir = facing;
+		ui.all = false;
+		void tick().then(() =>
+			bar?.querySelector<HTMLElement>('[data-all-directions]')?.focus({ preventScroll: true })
+		);
+	}
+
+	function editInspected(intent: UnifiedEditorIntent, trigger: HTMLElement) {
 		const { playing, frame } = ui;
 		if (
 			launchUnifiedEditor(intent, trigger, () => {
-				if (doc.id !== intent.projectId || ui.anim !== intent.clip || ui.dir !== intent.facing)
+				if (
+					doc.id !== intent.projectId ||
+					ui.anim !== intent.clip ||
+					(!ui.all && ui.dir !== intent.facing)
+				)
 					return;
 				ui.frame = frame;
 				ui.playing = playing;
@@ -198,6 +239,7 @@
 	}
 </script>
 
+<PreviewActions bind:this={actions} />
 <div
 	class="stage"
 	bind:this={box}
@@ -215,16 +257,29 @@
 				<div class="all-dirs" bind:this={directionGrid} style:--cols={cols}>
 					{#each grid as d, i (i)}
 						{#if d}
+							{@const targets = inspectedTargets(d.id, occurrence)}
+							{@const showFacing = t('stage.showIdOnly', { id: displayDirectionInSentence(d.id) })}
 							<figure>
 								<button
 									class="bu-action btn plain"
 									data-variant="quiet"
 									style="height:auto;padding:0"
-									onclick={() => {
-										ui.dir = d.id;
-										ui.all = false;
+									onclick={(event) => {
+										actions.show(event.currentTarget, {
+											label: showFacing,
+											preview: {
+												label: showFacing,
+												run: () => showOnly(d.id)
+											},
+											edits: targets,
+											edit: editInspected,
+											pause: pausePreview
+										});
 									}}
-									aria-label={t('stage.showIdOnly', { id: displayDirectionInSentence(d.id) })}
+									aria-haspopup={targets.length ? 'menu' : undefined}
+									aria-label={targets.length
+										? t('wardrobe.moreOptionsForName', { name: displayDirection(d.id) })
+										: showFacing}
 								>
 									<Sprite
 										img={cellImg(d.id)}
@@ -359,34 +414,23 @@
 				title={t('stage.titleAllDirections0')}
 				onclick={() => (ui.all = !ui.all)}><Grid2x2 size={16} /></button
 			>
-			{#if editTargets.length === 1 && editTargets[0].item.id === m.rig.baseItem}
+			{#if editTargets.length}
 				<button
 					type="button"
 					class="bu-action btn sm"
-					onclick={(event) => m && editInspected(m.rig.baseItem, event.currentTarget)}
-					>{t('frameEditor.unified.openBody')}</button
+					aria-haspopup={editTargets.length > 1 ? 'menu' : 'dialog'}
+					onclick={(event) => {
+						actions.show(event.currentTarget, {
+							label: t('frameEditor.unified.editFrame'),
+							edits: editTargets,
+							edit: editInspected,
+							pause: pausePreview
+						});
+					}}
+					><Pencil size={16} aria-hidden="true" />{editTargets.length === 1
+						? t('frameEditor.unified.editArtwork', { name: editTargets[0].label })
+						: t('frameEditor.unified.editFrame')}</button
 				>
-			{:else if editTargets.length}
-				<label class="select-wrap move-select">
-					<span class="sr">{t('frameEditor.unified.title')}</span>
-					<select
-						class="bu-select select"
-						value=""
-						onchange={(event) => {
-							const select = event.currentTarget;
-							editInspected(select.value, select);
-							select.value = '';
-						}}
-					>
-						<option value="" disabled>{t('frameEditor.unified.title')}</option>
-						{#each editTargets as { item } (item.id)}
-							<option value={item.id}
-								>{item.id === m.rig.baseItem ? t('fixFrames.body') : item.name}</option
-							>
-						{/each}
-					</select>
-					<ChevronDown size={12} />
-				</label>
 			{/if}
 
 			{#if !phone}

@@ -3320,6 +3320,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "フレームエディター",
+			"enlarge": "拡大",
+			"editFrame": "フレームを編集",
+			"editArtwork": "{name}を編集",
 			"openBody": "素体のフレームを編集",
 			"openItem": "アイテムのフレームを編集",
 			"alignItem": "位置合わせを調整",

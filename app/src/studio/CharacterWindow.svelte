@@ -48,7 +48,8 @@
 		firstUnifiedBodyFrame,
 		firstUnifiedClipFrame,
 		launchUnifiedEditor,
-		unifiedFrameLaunchIntent
+		unifiedFrameLaunchIntent,
+		unifiedPreviewFrameIntent
 	} from './unifiedEditorLaunch.svelte.ts';
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
@@ -238,9 +239,11 @@
 			}));
 	});
 
-	function bodyEditIntent(clip: string, facing: string, occurrence: number) {
+	function bodyEditIntent(clip: string, facing: string, occurrence: number, preview = false) {
 		if (!base) return;
-		return unifiedFrameLaunchIntent(project, {
+		const resolve = preview ? unifiedPreviewFrameIntent : unifiedFrameLaunchIntent;
+		return resolve(project, {
+			layerId: 'main',
 			projectId: id,
 			itemId: base.id,
 			clip,
@@ -399,7 +402,16 @@
 					{tile}
 					{k}
 					empty={t('itemPane.previewUnavailable')}
-					onopen={(view) => (viewer = { anim: animId, view })}
+					onopen={(view) => {
+						const anim = animId;
+						return () => (viewer = { anim, view });
+					}}
+					edits={editable
+						? (facing) => {
+								const intent = bodyEditIntent(animId, facing, 0, true);
+								return intent ? [{ label: t('fixFrames.body'), intent }] : [];
+							}
+						: undefined}
 				/>{:else if !previewError}<p class="faint small" role="status">
 					{t('common.loading')}
 				</p>{/if}
@@ -591,7 +603,7 @@
 				? {
 						label: t('frameEditor.unified.openBody'),
 						intent: (facing, occurrence) =>
-							viewer ? bodyEditIntent(viewer.anim, facing, occurrence) : undefined
+							viewer ? bodyEditIntent(viewer.anim, facing, occurrence, true) : undefined
 					}
 				: undefined}
 			onclose={() => (viewer = null)}

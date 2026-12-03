@@ -12,6 +12,7 @@
 	import { t } from 'svelte-whisper';
 	import type { playbackClips } from '../lib/runtime/timeline.js';
 	import ImageViewer from './ImageViewer.svelte';
+	import PreviewActions from './PreviewActions.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import type { MoveRef } from './model.ts';
 	import { Pause, Pencil, Play } from './icons.ts';
@@ -158,6 +159,7 @@
 		edit && 'intent' in edit && image && current ? edit.intent(current.id, shown) : undefined
 	);
 
+	let actions = $state<PreviewActions>();
 	function openEditor(intent: UnifiedEditorIntent | undefined, trigger: HTMLElement) {
 		if (!intent) return;
 		const stage = trigger.closest('dialog')?.querySelector<HTMLElement>('.viewer-stage');
@@ -241,24 +243,29 @@
 	{#if edit && image}
 		<div class="viewer-edit bu-floating">
 			{#if 'targets' in edit}
-				<select
-					class="bu-input viewer-direction"
-					aria-label={edit.label}
+				<PreviewActions bind:this={actions} />
+				<button
+					class="bu-action btn"
+					data-variant="quiet"
+					aria-haspopup={editTargets.length > 1 ? 'menu' : 'dialog'}
 					disabled={!editTargets.length}
 					title={editTargets.length ? undefined : t('frameEditor.unified.unavailable')}
-					value=""
-					onchange={(event) => {
-						const select = event.currentTarget;
-						const target = editTargets.find(({ intent }) => intent.itemId === select.value);
-						select.value = '';
-						openEditor(target?.intent, select);
+					onclick={(event) => {
+						actions?.show(event.currentTarget, {
+							label: edit.label,
+							edits: editTargets,
+							edit: openEditor,
+							pause: () => {
+								const wasPlaying = playing;
+								playing = false;
+								return () => (playing = wasPlaying);
+							}
+						});
 					}}
+					><Pencil size={16} aria-hidden="true" />{editTargets.length === 1
+						? t('frameEditor.unified.editArtwork', { name: editTargets[0].label })
+						: edit.label}</button
 				>
-					<option value="" disabled>{edit.label}</option>
-					{#each editTargets as target (target.intent.itemId)}
-						<option value={target.intent.itemId}>{target.label}</option>
-					{/each}
-				</select>
 			{:else}
 				<button
 					class="bu-action btn"
@@ -317,10 +324,6 @@
 		bottom: calc(100% + 8px);
 		inline-size: max-content;
 		max-inline-size: calc(100vw - 24px);
-	}
-	.viewer-edit select {
-		max-inline-size: 100%;
-		min-block-size: 44px;
 	}
 	.viewer-edit .btn {
 		min-block-size: 44px;

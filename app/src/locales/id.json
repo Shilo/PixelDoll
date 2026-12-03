@@ -3320,6 +3320,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "Editor frame",
+			"enlarge": "Perbesar",
+			"editFrame": "Edit bingkai",
+			"editArtwork": "Edit {name}",
 			"openBody": "Edit frame tubuh dasar",
 			"openItem": "Edit frame item",
 			"alignItem": "Sesuaikan posisi",

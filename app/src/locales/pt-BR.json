@@ -3414,6 +3414,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "Editor de quadros",
+			"enlarge": "Ampliar",
+			"editFrame": "Editar quadro",
+			"editArtwork": "Editar {name}",
 			"openBody": "Editar quadros do corpo",
 			"openItem": "Editar quadros do item",
 			"alignItem": "Ajustar alinhamento",

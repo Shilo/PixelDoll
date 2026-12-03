@@ -3320,6 +3320,9 @@
 	"frameEditor": {
 		"unified": {
 			"title": "프레임 편집기",
+			"enlarge": "확대",
+			"editFrame": "프레임 편집",
+			"editArtwork": "{name} 편집",
 			"openBody": "기본 몸체 프레임 편집",
 			"openItem": "아이템 프레임 편집",
 			"alignItem": "정렬 조정",
