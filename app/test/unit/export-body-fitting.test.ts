@@ -535,6 +535,25 @@ test.each([
 	}
 });
 
+test.each([undefined, { itemId: 'hat' }, { outfitId: 'body-look' }, { moveId: 'rest' }])(
+	'lean ZIP with body fitting reads no edit history for %o',
+	async (scope) => {
+		const fixture = await appendedFittingFixture();
+		const { project } = fixture;
+		const options = { ...fixture.options, exportedAt: '2026-01-01T00:00:00.000Z' };
+		const editable = await buildExport(project, { ...options, scope });
+		options.readFrameArtwork.mockClear();
+		const lean = await buildExport(project, { ...options, includeEditable: false, scope });
+		expect(lean.kind).toBe('requested');
+		expect(lean.errors).toEqual([]);
+		expect(options.readFrameArtwork).not.toHaveBeenCalled();
+		expect(lean.entries.some(({ name }) => name.startsWith('source/'))).toBe(false);
+		const engineFiles = (result: typeof lean) =>
+			result.entries.filter(({ name }) => !name.startsWith('source/') && name !== 'README.txt');
+		expect(engineFiles(lean)).toEqual(engineFiles(editable));
+	}
+);
+
 test.each([
 	'append remaps',
 	'excluded receipt',
