@@ -1,4 +1,3 @@
-import catalog from './catalog.json';
 import { beginDesktopStudioWork } from '../../desktop/studioWork.ts';
 import { isDesktop } from '../../lib/renderer.ts';
 import {
@@ -7,13 +6,12 @@ import {
 	serial,
 	validate,
 	type ToolHandler,
-	type ToolMetadata,
 	type ToolResult
 } from './contract.ts';
+import { assertToolSupported, type ToolTransport } from './toolCatalog.ts';
 
 export type { Json, ToolResult } from './contract.ts';
 
-const metadata = new Map((catalog as ToolMetadata[]).map((tool) => [tool.name, tool]));
 const line = serial();
 
 function extraTool(name: string): Promise<ToolHandler> | undefined {
@@ -49,15 +47,19 @@ export async function callTool(
 	args: unknown,
 	signal: AbortSignal,
 	session?: string,
-	clientName?: string
+	clientName?: string,
+	transport: ToolTransport = 'desktop'
 ): Promise<ToolResult> {
+	checkAbort(signal);
+	const raw = args === undefined ? {} : args;
+	const tool = assertToolSupported(transport, name, raw);
+	const input = structuredClone(raw) as Record<string, unknown>;
+	validate(tool.inputSchema, input);
 	// Read-only tools may finish or receive a retryable error during a page reload.
 	const finish =
-		isDesktop() && metadata.get(name)?.annotations?.readOnlyHint !== true
-			? beginDesktopStudioWork()
-			: undefined;
+		isDesktop() && tool.annotations.readOnlyHint !== true ? beginDesktopStudioWork() : undefined;
 	try {
-		return await dispatchTool(name, args, signal, session, clientName);
+		return await dispatchTool(name, input, signal, session, clientName);
 	} finally {
 		finish?.();
 	}
@@ -65,19 +67,11 @@ export async function callTool(
 
 async function dispatchTool(
 	name: string,
-	args: unknown,
+	input: Record<string, unknown>,
 	signal: AbortSignal,
 	session?: string,
 	clientName?: string
 ): Promise<ToolResult> {
-	checkAbort(signal);
-	const tool = metadata.get(name);
-	if (!tool)
-		throw new AgentError(`No tool "${name}". Use tool discovery for the list.`, 'not_found');
-	const raw = args === undefined ? {} : args;
-	validate(tool.inputSchema, raw);
-	const input = structuredClone(raw) as Record<string, unknown>;
-	validate(tool.inputSchema, input);
 	if (name === 'get_activity') {
 		const { getActivity } = await import('./activity.ts');
 		return getActivity(input, signal, session);

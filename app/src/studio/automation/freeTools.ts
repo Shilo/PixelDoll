@@ -472,9 +472,12 @@ const GUIDE = [
 	'Start with list_characters and inspect_character. Copy the demo to get an editable character.',
 	'Use render_frames for PNG evidence and inspect_item for quality details.',
 	'Open the character before editing its outfit and pass its id with every edit.',
-	'Run a dry run to price paid work, request a budget, then follow its activityId with get_activity.',
-	'Pass a requestId to paid calls so a retained receipt can be replayed. Check Activity before retrying an unknown outcome.',
+	'Use prepare_character_reference to open a character draft for a person to pick an image and review the price.',
 	'Review item drafts with inspect_item and move candidates with render_frames review true before making a decision.'
+].join('\n');
+const PAID_GUIDE = [
+	'Run a dry run to price paid work, request a budget, then follow its activityId with get_activity.',
+	'Pass a requestId to paid calls so a retained receipt can be replayed. Check Activity before retrying an unknown outcome.'
 ].join('\n');
 export const freeTools: Record<string, ToolHandler> = {
 	async pixeldoll_overview(_args, signal, session) {
@@ -483,7 +486,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			data: {
 				app: 'PixelDoll',
 				version: __APP_VERSION__,
-				guide: GUIDE,
+				guide: session ? `${GUIDE}\n${PAID_GUIDE}` : GUIDE,
 				connection: { connected: !!app.key && !app.keyRejected, tier: accountTier(app.balance) },
 				openCharacter: doc.id ? { id: doc.id, name: view.project?.manifest.name ?? '' } : null,
 				budget: (await (await import('./paid/index.ts')).paidActivity(session)).budget,
