@@ -535,7 +535,7 @@
 	function itemEditIntent(clip: string, facing: string, occurrence: number) {
 		const project = view.project;
 		if (!project || !it || framesBlocked()) return;
-		return unifiedCompositeFrameIntent(
+		const intent = unifiedCompositeFrameIntent(
 			store.project,
 			{
 				project: { ...project, manifest: { ...project.manifest, items: [it] } },
@@ -544,6 +544,9 @@
 			{ projectId: doc.id, clip, facing, occurrence, tool: 'pencil' },
 			store.exportRecord
 		);
+		// Resolve the isolated artwork, then open it against the current outfit.
+		delete intent?.outfit;
+		return intent;
 	}
 	function repairSpecFor(
 		manifest: Manifest | undefined,

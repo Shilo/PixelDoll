@@ -15265,23 +15265,39 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	await expect(outfitMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
 	await outfitMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
 	const editor = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
-	await expect
-		.poll(() =>
-			editor.evaluate(async (node) => {
-				const { layers, target } = (
-					await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
-				).getState();
-				return {
-					selected: layers.find(({ id }) => id === target.layerId)?.name,
-					hatVisible: layers.some(({ name, visible }) => name === 'Wizard hat' && visible),
-					vestVisible: layers.some(({ name, visible }) => name === 'Leather vest' && visible),
-					helmetVisible: layers.some(({ name, visible }) => name === 'Steel helmet' && visible)
-				};
-			})
-		)
-		.toEqual({ selected: 'Wizard hat', hatVisible: true, vestVisible: true, helmetVisible: false });
+	const expectHatAndOutfit = () =>
+		expect
+			.poll(() =>
+				editor.evaluate(async (node) => {
+					const { layers, target } = (
+						await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+					).getState();
+					return {
+						selected: layers.find(({ id }) => id === target.layerId)?.name,
+						hatVisible: layers.some(({ name, visible }) => name === 'Wizard hat' && visible),
+						vestVisible: layers.some(({ name, visible }) => name === 'Leather vest' && visible),
+						helmetVisible: layers.some(({ name, visible }) => name === 'Steel helmet' && visible)
+					};
+				})
+			)
+			.toEqual({
+				selected: 'Wizard hat',
+				hatVisible: true,
+				vestVisible: true,
+				helmetVisible: false
+			});
+	await expectHatAndOutfit();
 	await editor.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(outfitButton).toBeFocused();
+	const hat = details.getByRole('button', {
+		name: 'More options for Wizard hat facing South',
+		exact: true
+	});
+	await hat.click();
+	await details.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await expectHatAndOutfit();
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(hat).toBeFocused();
 	const forward = details.getByRole('button', { name: 'Bring forward', exact: true });
 	const backward = details.getByRole('button', { name: 'Send backward', exact: true });
 	// The hat is not worn; it is placed as if worn, so Backward works among the worn layers.
@@ -16351,6 +16367,33 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 		.toBe(1);
 	await host.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(west).toBeFocused();
+
+	await west.click();
+	await westMenu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	const enlarged = page.locator('dialog.image-viewer[open]');
+	const enlargedEdit = enlarged.getByRole('button', { name: 'Edit', exact: true });
+	await enlargedEdit.click();
+	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
+		'West'
+	);
+	await expect
+		.poll(() =>
+			host.evaluate(async (node) => {
+				const { activeOccurrence, layers, target } = (
+					await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+				).getState();
+				return {
+					occurrence: activeOccurrence,
+					layer: layers.find(({ id }) => id === target.layerId)?.name
+				};
+			})
+		)
+		.toEqual({ occurrence: 1, layer: 'Body' });
+	await host.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(enlargedEdit).toBeFocused();
+	await enlarged.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(west).toBeFocused();
+	await expect(bar.getByText('Frame 2 of 8', { exact: true })).toBeVisible();
 });
 
 test('Fix frames opens the selected source cell in the unified Frame Editor', async ({

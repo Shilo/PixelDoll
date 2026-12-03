@@ -196,8 +196,11 @@ export function unifiedCompositeFrameIntent(
 		layers.add(layer.id);
 		shown.set(id, layers);
 	}
+	const preferredSource =
+		preview.project.manifest.items.find(({ id }) => id === preferredItem)?.variantOf ??
+		preferredItem;
 	for (const itemId of new Set([
-		preferredItem ?? manifest.rig.baseItem,
+		preferredSource ?? manifest.rig.baseItem,
 		manifest.rig.baseItem,
 		...shown.keys()
 	])) {
