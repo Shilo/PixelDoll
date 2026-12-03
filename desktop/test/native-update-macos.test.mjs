@@ -110,7 +110,15 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 	await once(feed, 'listening');
 	t.after(() => { feed.closeAllConnections(); feed.close(); });
 	const reports = [];
-	t.after(() => t.diagnostic(JSON.stringify(reports)));
+	const requests = [];
+	t.after(async () => {
+		t.diagnostic(JSON.stringify({ reports, requests }));
+		const processes = spawnSync('/bin/ps', ['-ax', '-o', 'pid=,command='], { encoding: 'utf8' });
+		const fixtureProcesses = processes.stdout?.split('\n').filter((line) => line.includes(root));
+		if (fixtureProcesses?.length) t.diagnostic(fixtureProcesses.join('\n'));
+		const log = await readFile(join(root, 'launch.stderr'), 'utf8').catch(() => undefined);
+		if (log) t.diagnostic(log);
+	});
 	let command = '';
 	const html = (await readFile(join(app, 'dist/index.html'), 'utf8'))
 		.replace('</head>', '<script src="/__probe.js"></script></head>');
@@ -118,14 +126,20 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 		name: 'mac-updater-fixture',
 		configurePreviewServer(server) {
 			server.middlewares.use((request, response, next) => {
-				if (request.url === '/') return response.writeHead(200, { 'Content-Type': 'text/html' }).end(html);
-				if (request.url === '/__probe.js') return response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(`(${browserProbe.toString()})();`);
-				if (request.url === '/__command') {
+				const path = request.url?.split('?')[0];
+				if (path === '/' || path === '/index.html') {
+					requests.push(request.url);
+					return response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(html);
+				}
+				// This fixture injects a probe into the document, so the Pages worker's index hash does not match.
+				if (path === '/sw.js') return response.writeHead(404).end();
+				if (path === '/__probe.js') return response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(`(${browserProbe.toString()})();`);
+				if (path === '/__command') {
 					response.end(command);
 					command = '';
 					return;
 				}
-				if (request.url !== '/__report') return next();
+				if (path !== '/__report') return next();
 				let body = '';
 				request.on('data', (chunk) => { body += chunk; });
 				request.on('end', () => { reports.push(JSON.parse(body)); response.writeHead(204).end(); });
@@ -173,15 +187,18 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 	command = handoff === 'restart' ? 'restart' : 'quit';
 	await until('old process to exit', () => original.exitCode !== null);
 	assert.equal(original.exitCode, 0);
+	if (handoff !== 'deferred') {
+		assert.equal(version(), '0.0.92');
+		assert(!execFileSync('xattr', ['-r', bundle], { encoding: 'utf8' }).includes('com.apple.quarantine'));
+	}
 	if (handoff === 'deferred') {
 		assert.equal(await readFile(join(root, 'native-update.deferred'), 'utf8'), '0.0.92');
 		assert.equal(version(), '0.0.91');
 		unavailable = false;
 		spawn(shell, { env, stdio: ['ignore', 'ignore', 'inherit'] });
 	} else if (handoff === 'quit') {
-		assert.equal(version(), '0.0.92');
 		assert.equal(report(({ version }) => version === '0.0.92'), undefined);
-		execFileSync('/usr/bin/open', ['-n', ...Object.entries(fixtureEnv).flatMap(([key, value]) => ['--env', `${key}=${value}`]), bundle]);
+		execFileSync('/usr/bin/open', ['-n', '--stderr', join(root, 'launch.stderr'), ...Object.entries(fixtureEnv).flatMap(([key, value]) => ['--env', `${key}=${value}`]), bundle]);
 	}
 	const updated = await until('updated bundle to open hosted Studio', () => report(({ version }) => version === '0.0.92'));
 	assert.equal(updated.profile, 'kept');
