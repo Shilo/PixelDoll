@@ -11,6 +11,11 @@ One schema serves two files:
 
 The API key never appears in either file.
 
+Items reassigned in Studio retain their full layer layout even when the destination normally uses a different layout.
+Editable projects record original drawing settings in `Item.drawnFor` and preserve a held item's two-handed setting
+while it lives outside a hand slot. These authoring fields stay in `project.json`. Exported layers carry their own frame
+geometry and depths.
+
 Projects use `pixeldoll/3`, and the app reads no other version: data saved by earlier previews is deleted or rejected. Every item has independent materials: material IDs remain globally unique, while source RGB ramps need only be disjoint within the same owner. Two items may therefore share both original pixels and RGB values and still recolor independently. Engines must apply material swaps to the owning item, including its tucked variants.
 
 `Material.defaultVariant` is the approved baseline when an outfit has no explicit color selection. For affected items, canonical `Layer.sheets` render that baseline for all supplied engine runtimes, while optional `Layer.sourceSheets` point to the original source-ramp PNGs under `sprites/palettes/`. Palette-aware consumers must start from `sourceSheets` when present. Original material ramps remain disjoint even when two selected variants share a color. Editable `project.json` always retains original raw cells and the complete material definitions.
@@ -1182,7 +1187,7 @@ Host renderers can consume the ordered draws directly from a manifest, sharing t
 
 ## 7. Editable import copy
 
-ZIPs with **Reopen in PixelDoll** contain `source/project.json` and
+ZIPs with **Include PixelDoll project** contain `source/project.json` and
 `source/cells/<rgba-sha256>.png`. Scoped quick downloads include those files. Engine
 readers use `manifest.json` and the files it references. Linked project folders omit editable source files.
 

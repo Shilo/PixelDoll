@@ -418,7 +418,7 @@ export async function sharedFit(
 function retargetDepth(item: Item, plan: SlotCopyPlan) {
 	const { from, to } = plan;
 	for (const layer of item.layers) {
-		if (layer.role === 'bg' && to.bgZ == null)
+		if (layer.role === 'bg' && from.bgZ != null && to.bgZ == null)
 			throw new Error(
 				`This character’s “${to.label ?? to.id}” category has no back layer for ${item.name}. Change the category’s behavior or delete it, then try again.`
 			);

@@ -880,7 +880,6 @@
 		"characterView": "角色视图",
 		"mountSettings": "坐骑设置",
 		"titleMountSettingsMounted": "坐骑设置（已骑乘）",
-		"titleRandomLookItemsAndColors": "随机外观（装备和颜色）",
 		"shareCharacter": "分享角色",
 		"export": "导出",
 		"moreOptions": "更多选项",
@@ -930,6 +929,10 @@
 		"favoriteSaveFailed": "无法保存收藏。请重试。",
 		"moveItemTo": "移至槽位",
 		"dragItem": "正在拖动{name}。请放到其他槽位。",
+
+		"moveItemBack": "返回物品操作",
+		"moveItemTookOff": "已卸下{names}。",
+
 		"itemMoved": "已将{name}移至{label}。",
 		"itemMoveBusy": "请先完成或丢弃相关生成，再移动此装备。",
 		"itemMoveChanged": "装备或槽位已变更。请重试。",
@@ -938,6 +941,10 @@
 		"notShownInMove": "此动作中不显示",
 		"notShownInMoveNote": "物品已穿戴，但此动作的所有朝向都缺少帧，因此不会显示。",
 		"randomLowerItem": "随机{lower}装备",
+		"randomLowerItemAndColor": "随机{lower}装备和颜色",
+		"randomLookAndColors": "随机外观和颜色",
+		"tryRandomLook": "试穿随机外观",
+		"tryRandomLookAndColors": "试穿随机外观和颜色",
 		"newLowerItem": "新建{lower}装备",
 		"noMatchingItems": "没有匹配的装备",
 		"labelItems": "{label}装备",
@@ -1260,8 +1267,8 @@
 			"noZip": "无可用 ZIP",
 			"readyNotes": "就绪 ·",
 			"seeNotes": "查看导出说明",
-			"editableSource": "在 PixelDoll 中重新打开",
-			"editableSourceHint": "包含原始图像和编辑数据，方便以后导入此 ZIP。",
+			"editableSource": "包含 PixelDoll 项目",
+			"editableSourceHint": "将原始图像和编辑数据保存到 ZIP 中，以便日后重新导入 PixelDoll。",
 			"downloadArtwork": "下载图像 ZIP",
 			"downloadSize": "下载 ZIP · {size} KB",
 			"description": "{name}：{detail}"
@@ -1582,7 +1589,7 @@
 			"tooManyPixels": "此角色包含过多图像像素，包括重复的帧引用。请减少导出的装备或动作。",
 			"tooManyPixelsStates": "此角色包含过多图像像素，包括重复的帧引用。请选择更少的状态或减少导出的动作。",
 			"multipleFolders": "此 ZIP 包含多个角色文件夹。请选择只含一个角色文件夹的 ZIP；支持一个 metadata.json 内的 PixelLab 状态。",
-			"unsupportedArchive": "此 ZIP 需要 PixelLab 的 metadata.json 或 PixelDoll 的 project.json。任意 PNG 文件夹和精灵图集 ZIP 需要朝向与帧布局；目前尚不支持。 要重新打开 PixelDoll 导出文件，请在下载前启用“在 PixelDoll 中重新打开”。",
+			"unsupportedArchive": "此 ZIP 需要 PixelLab 的 metadata.json 或 PixelDoll 的 project.json。任意 PNG 文件夹和精灵图集 ZIP 需要朝向与帧布局；目前尚不支持。 要重新打开 PixelDoll 导出文件，请在下载前启用“包含 PixelDoll 项目”。",
 			"incompatible": "角色不兼容：{details}",
 			"noVisibleBase": "角色没有可见的基础帧。",
 			"archivePixels": "此归档包含过多图像像素。请导出更小的角色或更少的动作。",
@@ -2992,23 +2999,28 @@
 			"variantSource": "先为角色添加站立视图，再创建设计款式。",
 			"variantOutput": "此预览缺少帧或包含无效帧。",
 			"savedFrameMissing": "此装备的一个已保存帧在存储中缺失。",
+			"canvasWouldCutArtwork": "动画画布会裁掉已绘制的像素。已保存的图像保持原样，未请求生成装备。",
 			"itemSheetChanged": "计算图集价格后，此装备或动作已更改。请重新打开该装备再检查一次。未请求任何生成。",
 			"itemSheetNoView": "PixelLab 没有在任何视图中绘制装备，因此没有保留任何内容。图集仍保留在活动中。"
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "保留 {n} 个",
+		"finishNeeded": "需要完善",
+		"noSelectableItems": "没有可选择的物品",
+		"selectAllScope": "全选也会选中被筛选条件隐藏的物品和未打开的文件夹中的造型。",
+		"keepAll": "全部保留",
+		"keepReady": "保留已就绪的造型",
+		"selectAll": "全选",
+		"clearSelection": "清除选择",
 		"edit": "编辑",
 		"selected": "已选 {n} 项",
 		"trash": "移到废纸篓…",
-		"from": "{name}中的{selection}",
 		"restore": "可在“设置 → 废纸篓”中恢复所选内容。",
-		"restoreWorn": "当前装备的物品会被卸下。可在“设置 → 废纸篓”中恢复所选内容。",
+		"restoreWorn": "所选物品中已装备的物品会被卸下。可在“设置 → 废纸篓”中恢复所选内容。",
 		"changed": "所选内容已发生变化。请检查后重试。",
 		"itemCount": {
 			"other": "{n} 件装备"
-		},
-		"lookCount": {
-			"other": "{n} 个试穿效果"
 		},
 		"folderCount": {
 			"other": "{n} 个文件夹"

@@ -18,6 +18,10 @@ A slot is an independently swappable visual asset category for one frozen charac
 
 The base body is a required system layer. Pets, mounts and independently animated companions are separate entities, not equipment slots. A decorative animal painted into an equipment sheet is still ordinary artwork.
 
+Saved equipment can move to any other equipment slot through its menu or by dragging onto a visible slot. The destination's draw order, visibility rules, and action layers apply. Existing artwork keeps its frames, layer IDs, and pivots, including painted back layers. A worn item takes its destination in the current look. Saved outfits keep their existing destination item when occupied. Undo restores the selections affected by the move.
+
+When the drawing profile changes, the saved artwork can still be worn, edited locally, copied, and exported. Generate more frames by making a new version for the destination or moving the item back to a matching profile. This keeps paid requests from using saved art with an incompatible attachment, canvas, or layer layout. The wardrobe menu describes the move next to its destinations, and item details explain the generation limit.
+
 Use 64 px as a discussion baseline and check 48, 64, 96 and 128 px before making production promises. No measured pixel-width threshold currently justifies automatically excluding jewelry or combining limbs.
 
 ### Inclusion rule

@@ -880,7 +880,6 @@
 		"characterView": "Tampilan karakter",
 		"mountSettings": "Pengaturan tunggangan",
 		"titleMountSettingsMounted": "Pengaturan tunggangan (sedang menunggang)",
-		"titleRandomLookItemsAndColors": "Acak penampilan (item dan warna)",
 		"shareCharacter": "Bagikan karakter",
 		"export": "Ekspor",
 		"moreOptions": "Opsi lainnya",
@@ -930,6 +929,10 @@
 		"favoriteSaveFailed": "Favorit tidak dapat disimpan. Coba lagi.",
 		"moveItemTo": "Pindahkan ke slot",
 		"dragItem": "Menyeret {name}. Lepaskan di slot lain.",
+
+		"moveItemBack": "Kembali ke tindakan item",
+		"moveItemTookOff": "Melepas {names}.",
+
 		"itemMoved": "{name} dipindahkan ke {label}.",
 		"itemMoveBusy": "Selesaikan atau buang generasi terkait sebelum memindahkan item ini.",
 		"itemMoveChanged": "Item atau slot berubah. Coba lagi.",
@@ -938,6 +941,10 @@
 		"notShownInMove": "Tidak terlihat dalam gerakan ini",
 		"notShownInMoveNote": "Item sedang dipakai, tetapi tidak terlihat karena tidak memiliki bingkai di semua tampilan gerakan ini.",
 		"randomLowerItem": "Acak item {lower}",
+		"randomLowerItemAndColor": "Acak item {lower} dan warnanya",
+		"randomLookAndColors": "Acak penampilan dan warna",
+		"tryRandomLook": "Coba penampilan acak",
+		"tryRandomLookAndColors": "Coba penampilan dan warna acak",
 		"newLowerItem": "Item {lower} baru",
 		"noMatchingItems": "Tidak ada item yang cocok",
 		"labelItems": "Item {label}",
@@ -1260,8 +1267,8 @@
 			"noZip": "ZIP tidak tersedia",
 			"readyNotes": "Siap ·",
 			"seeNotes": "Lihat catatan ekspor",
-			"editableSource": "Buka kembali di PixelDoll",
-			"editableSourceHint": "Menyertakan gambar asli dan data pengeditan agar kamu dapat mengimpor ZIP ini nanti.",
+			"editableSource": "Sertakan proyek PixelDoll",
+			"editableSourceHint": "Menyimpan gambar asli dan data pengeditan di ZIP agar kamu bisa mengimpornya kembali ke PixelDoll nanti.",
 			"downloadArtwork": "Unduh ZIP gambar",
 			"downloadSize": "Unduh ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1582,7 +1589,7 @@
 			"tooManyPixels": "Jumlah piksel gambar karakter ini terlalu banyak, termasuk referensi frame yang berulang. Ekspor lebih sedikit item atau animasi.",
 			"tooManyPixelsStates": "Jumlah piksel gambar karakter ini terlalu banyak, termasuk referensi frame yang berulang. Pilih lebih sedikit varian atau ekspor lebih sedikit animasi.",
 			"multipleFolders": "ZIP ini berisi beberapa folder karakter. Pilih ZIP dengan satu folder karakter. Varian PixelLab dalam satu metadata.json didukung.",
-			"unsupportedArchive": "ZIP ini memerlukan metadata.json dari PixelLab atau project.json dari PixelDoll. Folder PNG biasa dan ZIP sprite sheet memerlukan tata letak arah dan frame, sehingga belum didukung. Untuk membuka kembali ekspor PixelDoll, aktifkan “Buka kembali di PixelDoll” sebelum mengunduh.",
+			"unsupportedArchive": "ZIP ini memerlukan metadata.json dari PixelLab atau project.json dari PixelDoll. Folder PNG biasa dan ZIP sprite sheet memerlukan tata letak arah dan frame, sehingga belum didukung. Untuk membuka kembali ekspor PixelDoll, aktifkan “Sertakan proyek PixelDoll” sebelum mengunduh.",
 			"incompatible": "Karakter tidak kompatibel: {details}",
 			"noVisibleBase": "Karakter tidak memiliki frame dasar yang terlihat.",
 			"archivePixels": "Arsip ini berisi terlalu banyak piksel gambar. Ekspor karakter yang lebih kecil atau lebih sedikit animasi.",
@@ -2992,23 +2999,28 @@
 			"variantSource": "Karakter ini perlu tampak berdiri sebelum Anda bisa membuat desain.",
 			"variantOutput": "Frame pada pratinjau ini hilang atau tidak valid.",
 			"savedFrameMissing": "Sebuah frame tersimpan dari item ini tidak ada di penyimpanan.",
+			"canvasWouldCutArtwork": "Kanvas animasi akan memotong piksel yang digambar. Gambar tersimpan tetap utuh dan tidak ada permintaan untuk membuat item.",
 			"itemSheetChanged": "Item atau animasi ini berubah sejak harga sheet-nya dihitung. Buka kembali item untuk memeriksanya lagi. Tidak ada pembuatan yang diminta.",
 			"itemSheetNoView": "PixelLab tidak menggambar item di tampilan mana pun, jadi tidak ada yang disimpan. Sheet tetap ada di Aktivitas."
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "Simpan {n}",
+		"finishNeeded": "Perlu diselesaikan",
+		"noSelectableItems": "Tidak ada item yang dapat dipilih",
+		"selectAllScope": "Pilih semua mencakup item yang tersembunyi oleh filter dan tampilan di folder tertutup.",
+		"keepAll": "Simpan semua",
+		"keepReady": "Simpan tampilan yang siap",
+		"selectAll": "Pilih semua",
+		"clearSelection": "Hapus pilihan",
 		"edit": "Edit",
 		"selected": "{n} dipilih",
 		"trash": "Sampah…",
-		"from": "{selection} dari {name}",
 		"restore": "Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
-		"restoreWorn": "Item yang dipakai akan dilepas. Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
+		"restoreWorn": "Item pilihan yang sedang dipakai akan dilepas. Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
 		"changed": "Pilihan berubah. Periksa dan coba lagi.",
 		"itemCount": {
 			"other": "{n} item"
-		},
-		"lookCount": {
-			"other": "{n} tampilan"
 		},
 		"folderCount": {
 			"other": "{n} folder"

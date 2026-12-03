@@ -904,7 +904,6 @@
 		"characterView": "Karakter görünümü",
 		"mountSettings": "Binek ayarları",
 		"titleMountSettingsMounted": "Binek ayarları (binek üzerinde)",
-		"titleRandomLookItemsAndColors": "Rastgele görünüm (eşya ve renkler)",
 		"shareCharacter": "Karakteri paylaşın",
 		"export": "Dışa aktarın",
 		"moreOptions": "Diğer seçenekler",
@@ -955,6 +954,10 @@
 		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
+
+		"moveItemBack": "Eşya işlemlerine dön",
+		"moveItemTookOff": "{names} çıkarıldı.",
+
 		"itemMoved": "{name}, {label} yuvasına taşındı.",
 		"itemMoveBusy": "Bu eşyayı taşımadan önce ilgili üretimi tamamla veya iptal et.",
 		"itemMoveChanged": "Eşya veya yuva değişti. Tekrar dene.",
@@ -963,6 +966,10 @@
 		"notShownInMove": "Bu harekette görünmüyor",
 		"notShownInMoveNote": "Eşya takılı ancak bu hareketin hiçbir görünümünde kareleri olmadığı için görünmüyor.",
 		"randomLowerItem": "{lower} için rastgele eşya",
+		"randomLowerItemAndColor": "{lower} için rastgele eşya ve renk",
+		"randomLookAndColors": "Rastgele görünüm ve renkler",
+		"tryRandomLook": "Rastgele bir görünüm dene",
+		"tryRandomLookAndColors": "Rastgele görünüm ve renkler dene",
 		"newLowerItem": "{lower} için yeni eşya",
 		"noMatchingItems": "Eşleşen eşya yok",
 		"labelItems": "{label} eşyaları",
@@ -1296,8 +1303,8 @@
 			"noZip": "ZIP yok",
 			"readyNotes": "Hazır ·",
 			"seeNotes": "Dışa aktarım notlarını okuyun",
-			"editableSource": "PixelDoll’da yeniden aç",
-			"editableSourceHint": "Bu ZIP’i daha sonra içe aktarabilmen için özgün görselleri ve düzenleme verilerini içerir.",
+			"editableSource": "PixelDoll projesini ekle",
+			"editableSourceHint": "Özgün görselleri ve düzenleme verilerini ZIP’e kaydeder, böylece dosyayı daha sonra PixelDoll’a yeniden aktarabilirsin.",
 			"downloadArtwork": "Görsellerin ZIP dosyasını indirin",
 			"downloadSize": "ZIP indirin · {size} KB",
 			"description": "{name}: {detail}"
@@ -1632,7 +1639,7 @@
 			"tooManyPixels": "Yinelenen kare referansları dahil, bu karakterde çok fazla görsel pikseli var. Daha az eşya veya animasyon dışa aktarın.",
 			"tooManyPixelsStates": "Yinelenen kare referansları dahil, bu karakterde çok fazla görsel pikseli var. Daha az durum seçin veya daha az animasyon dışa aktarın.",
 			"multipleFolders": "Bu ZIP birden fazla karakter klasörü içeriyor. Tek karakter klasörü içeren bir ZIP seçin. Tek metadata.json dosyasındaki PixelLab durumları desteklenir.",
-			"unsupportedArchive": "Bu ZIP için PixelLab metadata.json veya PixelDoll project.json dosyası gerekir. Diğer PNG klasörleri ve sprite sayfası ZIP dosyaları yön ve kare düzeni gerektirir; henüz desteklenmez. Bir PixelDoll dışa aktarımını yeniden açmak için indirmeden önce “PixelDoll’da yeniden aç” seçeneğini aç.",
+			"unsupportedArchive": "Bu ZIP için PixelLab metadata.json veya PixelDoll project.json dosyası gerekir. Diğer PNG klasörleri ve sprite sayfası ZIP dosyaları yön ve kare düzeni gerektirir; henüz desteklenmez. Bir PixelDoll dışa aktarımını yeniden açmak için indirmeden önce “PixelDoll projesini ekle” seçeneğini aç.",
 			"incompatible": "Karakter uyumlu değil: {details}",
 			"noVisibleBase": "Karakterin görünür temel gövde karesi yok.",
 			"archivePixels": "Bu arşivde çok fazla görsel pikseli var. Daha küçük bir karakter veya daha az animasyon dışa aktarın.",
@@ -3076,25 +3083,29 @@
 			"variantSource": "Tasarım oluşturmak için karakterin ayakta durduğu bir görünüm gerekli.",
 			"variantOutput": "Bu önizlemede eksik veya geçersiz bir kare var.",
 			"savedFrameMissing": "Bu eşyanın kayıtlı bir karesi depolamada yok.",
+			"canvasWouldCutArtwork": "Animasyon tuvali çizilmiş pikselleri keser. Kayıtlı çizim olduğu gibi duruyor ve eşya üretimi istenmedi.",
 			"itemSheetChanged": "Sayfanın fiyatı hesaplandıktan sonra bu eşya veya animasyon değişti. Yeniden incelemek için eşyayı tekrar açın. Oluşturma istenmedi.",
 			"itemSheetNoView": "PixelLab hiçbir görünümde eşya çizmedi, bu yüzden hiçbir şey tutulmadı. Sayfa Etkinlik bölümünde kalır."
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "{n} tane sakla",
+		"finishNeeded": "Tamamlama gerekli",
+		"noSelectableItems": "Seçilebilecek eşya yok",
+		"selectAllScope": "Tümünü seç, filtrelerin gizlediği eşyaları ve kapalı klasörlerdeki görünümleri de kapsar.",
+		"keepAll": "Tümünü sakla",
+		"keepReady": "Hazır görünümleri sakla",
+		"selectAll": "Tümünü seç",
+		"clearSelection": "Seçimi temizle",
 		"edit": "Düzenle",
 		"selected": "{n} seçili",
 		"trash": "Çöp Kutusuna…",
-		"from": "{name} · {selection}",
 		"restore": "Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
-		"restoreWorn": "Takılı eşya çıkarılacak. Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
+		"restoreWorn": "Seçimdeki takılı eşyalar çıkarılacak. Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
 		"changed": "Seçim değişti. Kontrol edip tekrar deneyin.",
 		"itemCount": {
 			"one": "{n} eşya",
 			"other": "{n} eşya"
-		},
-		"lookCount": {
-			"one": "{n} görünüm",
-			"other": "{n} görünüm"
 		},
 		"folderCount": {
 			"one": "{n} klasör",

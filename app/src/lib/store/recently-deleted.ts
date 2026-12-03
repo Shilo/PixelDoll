@@ -39,6 +39,12 @@ export interface DeletedScope {
 	shopBatchIds?: string[];
 	shopCandidateIds?: string[];
 	shopArt?: string | string[];
+	shopLooks?: Record<string, DeletedLooks>;
+}
+
+interface DeletedLooks {
+	ids: string[];
+	art: string[];
 }
 
 /** One removed draft entry, with the shared list it came from. */
@@ -107,7 +113,9 @@ export function draftCallIds(entry: RecentlyDeleted): string[] {
 }
 
 export const shopBatchIds = (scope: DeletedScope) =>
-	scope.shopBatchIds ?? (scope.shopBatchId ? [scope.shopBatchId] : []);
+	scope.shopLooks
+		? Object.keys(scope.shopLooks)
+		: (scope.shopBatchIds ?? (scope.shopBatchId ? [scope.shopBatchId] : []));
 export const shopArtHashes = (scope: DeletedScope) =>
 	typeof scope.shopArt === 'string' ? [scope.shopArt] : (scope.shopArt ?? []);
 
@@ -134,8 +142,26 @@ export function deletedEntry(o: {
 			o.kind === 'character' ? structuredClone(o.record) : trimBefore(o.record, o.kind, o.scope),
 		...(o.drafts?.length ? { drafts: structuredClone(o.drafts) } : {})
 	};
-	if (isShopKind(entry.kind) && !readShopBatches(entry)) throw shopConflict();
+	if ((isShopKind(entry.kind) || entry.scope.shopLooks) && !readShopBatches(entry))
+		throw shopConflict();
 	return entry;
+}
+
+function snapshotShopBatches(record: StoredProject, kind: DeletedKind, scope: DeletedScope) {
+	const itemVariations: StoredProject['itemVariations'] = {};
+	for (const id of shopBatchIds(scope)) {
+		const batch = record.itemVariations?.[id];
+		if (!batch) continue;
+		const snapshot = structuredClone(batch);
+		if (kind !== 'shop-folder') {
+			const ids = new Set(scope.shopLooks?.[id]?.ids ?? scope.shopCandidateIds);
+			snapshot.finishes = Object.fromEntries(
+				Object.entries(snapshot.finishes).filter(([id]) => ids.has(id))
+			);
+		}
+		itemVariations[batch.id] = snapshot;
+	}
+	return itemVariations;
 }
 
 /** Keep only what this kind's inverse reads, so an entry does not pin the frame history of everything else on the
@@ -144,25 +170,13 @@ function trimBefore(record: StoredProject, kind: DeletedKind, scope: DeletedScop
 	if (isShopKind(kind)) {
 		const { id, savedAt, origin, restoredFrom, manifest } = record;
 		const { format, name, app, rig } = manifest;
-		const itemVariations: StoredProject['itemVariations'] = {};
-		for (const id of shopBatchIds(scope)) {
-			const batch = record.itemVariations?.[id];
-			if (!batch) continue;
-			const snapshot = structuredClone(batch);
-			if (kind === 'shop-draft') {
-				const ids = new Set(scope.shopCandidateIds);
-				snapshot.finishes = Object.fromEntries(
-					Object.entries(snapshot.finishes).filter(([id]) => ids.has(id))
-				);
-			}
-			itemVariations[batch.id] = snapshot;
-		}
+
 		return {
 			id,
 			savedAt,
 			origin,
 			restoredFrom,
-			itemVariations,
+			itemVariations: snapshotShopBatches(record, kind, scope),
 			manifest: {
 				format,
 				name,
@@ -185,7 +199,8 @@ function trimBefore(record: StoredProject, kind: DeletedKind, scope: DeletedScop
 	const trimmed = structuredClone(record),
 		m = trimmed.manifest,
 		ids = new Set(scope.itemIds ?? []);
-	delete trimmed.itemVariations;
+	if (scope.shopLooks) trimmed.itemVariations = snapshotShopBatches(record, kind, scope);
+	else delete trimmed.itemVariations;
 	delete trimmed.shopTrashFolders;
 	if (kind === 'outfit') {
 		m.presets = m.presets.filter((preset) => preset.id === scope.presetId);
@@ -311,7 +326,9 @@ export function readEntry(value: unknown): RecentlyDeleted | undefined {
 	)
 		return undefined;
 	const entry = e as RecentlyDeleted;
-	return !isShopKind(entry.kind) || readShopBatches(entry) ? entry : undefined;
+	return (!isShopKind(entry.kind) && entry.scope.shopLooks === undefined) || readShopBatches(entry)
+		? entry
+		: undefined;
 }
 
 export function readShopBatches(entry: RecentlyDeleted): ShopBatch[] | undefined {
@@ -332,11 +349,26 @@ export function readShopBatches(entry: RecentlyDeleted): ShopBatch[] | undefined
 		snapshots.push(batch);
 	}
 	if (entry.kind === 'shop-folder') return snapshots;
+	if (entry.scope.shopLooks !== undefined) {
+		if (entry.kind !== 'items' || !entry.scope.shopLooks || Array.isArray(entry.scope.shopLooks))
+			return;
+		return snapshots.every((batch) => {
+			const group = entry.scope.shopLooks?.[batch.id];
+			return group && validDeletedLooks(batch, group.ids, group.art);
+		})
+			? snapshots
+			: undefined;
+	}
 	const [batch] = snapshots;
-	const candidates = entry.scope.shopCandidateIds;
-	const art = shopArtHashes(entry.scope);
 	if (
 		ids.length === 1 &&
+		validDeletedLooks(batch, entry.scope.shopCandidateIds, shopArtHashes(entry.scope))
+	)
+		return snapshots;
+}
+
+function validDeletedLooks(batch: ShopBatch, candidates: unknown, art: unknown) {
+	return (
 		stringList(candidates) &&
 		candidates.length > 0 &&
 		new Set(candidates).size === candidates.length &&
@@ -349,8 +381,7 @@ export function readShopBatches(entry: RecentlyDeleted): ShopBatch[] | undefined
 				!batch.discarded?.includes(candidate)
 		) &&
 		Object.keys(batch.finishes).every((candidate) => candidates.includes(candidate))
-	)
-		return snapshots;
+	);
 }
 
 export const expired = (e: RecentlyDeleted, now = Date.now()) =>

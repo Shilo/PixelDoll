@@ -1,4 +1,5 @@
 import { specSlot } from '../lib/items/slots.ts';
+import { itemMoveFrame } from '../lib/items/move-frame.ts';
 // Offline explanations only. These never encode images, submit work or invent dependent payloads.
 import { png, routes, type Req } from '../lib/pixellab/routes.ts';
 import {
@@ -638,7 +639,7 @@ export function movePlan(
 							method: 'POST',
 							path: '/edit-animation-v2',
 							label: `${item.name} · ${call.cells.join(', ')}`,
-							generations: planGens([call], m.rig.cell),
+							generations: planGens([call], itemMoveFrame(m.rig, item)),
 							note: `Edits only frozen equipment frames, with the saved standing design as the first reference frame. Its returned reference is discarded. Coverage: ${call.cells.join(', ')}. No body or skeleton requests. Each planned batch runs once; paid retries need another request.`
 						},
 						({ t }) =>
@@ -651,7 +652,7 @@ export function movePlan(
 		for (const direction of missingDirs) {
 			if (spec.itemMethod === 'grid') {
 				for (const batch of repairGridPlan(
-					item.layers[0]?.cell ?? m.rig.cell,
+					itemMoveFrame(m.rig, item),
 					frames,
 					spec.preferTierOneRepair,
 					spec.redrawItem
@@ -721,7 +722,7 @@ export function movePlan(
 								method: 'POST',
 								path: grid ? '/inpaint-v3' : '/animate-with-skeleton-v3',
 								label: `${item.name} ${direction} · frames ${start + 1}–${start + count}`,
-								generations: itemPoseBatchGens(call, item.layers[0]?.cell ?? m.rig.cell),
+								generations: itemPoseBatchGens(call, itemMoveFrame(m.rig, item)),
 								note: grid
 									? 'Dresses the frozen body frames instead of following suspicious imported joints. Protected standing references and garment masks preserve the design. One attempt per planned batch; any paid retry requires your action.'
 									: 'Sends this item’s dressed reference, stored base rest keypoints and selected move poses, appearance, action, direction and seed. One attempt per planned batch; any paid retry or repair requires your action.'

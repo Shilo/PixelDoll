@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	// An item's actions, the same rows in the same order wherever its ⋮ opens: its Wardrobe tile (with View and edit
 	// first) and its View and edit window (without). Everyday changes first (free, then priced in the sheet that opens),
 	// then Move to slot; like every object's menu it ends with Rename, Download ZIP and Move to Trash. Rare setup and frame
@@ -11,6 +12,8 @@
 	import DeleteRow from './DeleteRow.svelte';
 	import RenameRow from './RenameRow.svelte';
 	import { downloadItemZip } from './download.svelte.ts';
+	import { navigateMenu } from './experience/focus.ts';
+	import GroupIcon from './GroupIcon.svelte';
 	import { HEALTH_LABEL, healthOf, missingFramesNote } from './model.ts';
 	import { extendable } from './movePricing.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -50,7 +53,8 @@
 		onmove,
 		favorite,
 		ontogglefavorite,
-		ondelete
+		ondelete,
+		beforeTrash
 	}: {
 		m: Manifest;
 		it: Item;
@@ -68,6 +72,7 @@
 		favorite?: boolean;
 		ontogglefavorite?: () => void;
 		ondelete: () => void;
+		beforeTrash?: Snippet;
 	} = $props();
 
 	let root = $state<HTMLElement>();
@@ -97,11 +102,15 @@
 <div class="item-actions" bind:this={root}>
 	{#if picking}
 		<div
+			class="move-targets"
 			role="menu"
 			aria-label={t('wardrobe.moveItemTo')}
 			tabindex="-1"
 			onkeydown={(event) => {
-				if (event.key !== 'Escape') return;
+				if (event.key !== 'Escape') {
+					navigateMenu(event.currentTarget, event);
+					return;
+				}
 				event.preventDefault();
 				event.stopPropagation();
 				void showTargets(false);
@@ -111,21 +120,24 @@
 				class="row bu-action"
 				data-variant="quiet"
 				role="menuitem"
+				tabindex={-1}
 				data-trail="itemActions.moveBack"
 				onclick={() => void showTargets(false)}
 			>
-				<ChevronLeft size={16} aria-hidden="true" />{t('export.sheet.back')}
+				<ChevronLeft size={16} aria-hidden="true" />{t('wardrobe.moveItemBack')}
 			</button>
 			{#each targets as target (target.key)}
 				<button
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
+					tabindex={-1}
 					data-move-target
 					data-trail="itemActions.moveTo"
 					onclick={() => act(() => onmove(target.key))}
 				>
-					{displayMessage(slotLabelMessage(m, target.key))}
+					<GroupIcon group={target.key} surface="inline" />
+					<span class="move-target-name">{displayMessage(slotLabelMessage(m, target.key))}</span>
 				</button>
 			{/each}
 		</div>
@@ -232,6 +244,7 @@
 				onclick={() => act(() => void downloadItemZip(it.id))}
 				><Download size={16} aria-hidden="true" />{t('common.downloadZip')}</button
 			>
+			{@render beforeTrash?.()}
 			<hr class="bu-separator" />
 			<DeleteRow
 				opens
@@ -248,6 +261,18 @@
 <style>
 	.item-actions {
 		display: contents;
+	}
+	.move-targets {
+		max-block-size: min(48dvh, 22rem);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.move-target-name {
+		flex: 1;
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	/* Same 6px dot as the Wardrobe tabs and More, in the tile badge's warning color, at the trailing edge just before the
 	   chevron (the dot takes the chevron's auto margin). */

@@ -1781,6 +1781,8 @@ test('item review binds artwork and cost while unrelated queued clips and playba
 	expect(reviewItemMove(m, spec).itemReview!.artwork).not.toBe(reviewed.artwork);
 	// a larger canvas re-prices the review (96 px now packs 4 frames + 1 reference into a 10-gen 288x192 grid, so use 128 px)
 	item.layers[0].cell = { w: 128, h: 128 };
+	const pad = (128 - m.rig.cell.w) / 2;
+	item.layers[0].pivot = { x: m.rig.pivot.x + pad, y: m.rig.pivot.y + pad };
 	expect(reviewItemMove(m, spec).itemReview!.gens).toBe(15);
 });
 

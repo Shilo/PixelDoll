@@ -31,7 +31,7 @@ export function rememberActivation(event: Event | HTMLElement) {
 export function openingTrigger(): HTMLElement | null {
 	return trigger?.isConnected ? trigger : (document.activeElement as HTMLElement | null);
 }
-function visibleInViewport(target: HTMLElement | null): target is HTMLElement {
+export function visibleInViewport(target: HTMLElement | null | undefined): target is HTMLElement {
 	if (
 		!target?.isConnected ||
 		!target.getClientRects().length ||

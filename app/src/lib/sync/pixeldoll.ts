@@ -381,12 +381,10 @@ export const pixeldollLibrary: Library = {
 					return false;
 			}
 		}
-		// Deleting the last saved outfit can prune shared gear that another device has just equipped.
-		return Object.values(dress?.current?.items ?? {}).every(
-			(id) =>
-				!id ||
-				merged.items.some((item) => item.id === id) ||
-				!parents.some((parent) => parent?.manifest.items.some((item) => item.id === id))
+		// Cross-slot moves and outfit edits can both be valid in isolation but incompatible together.
+		const slots = new Map(merged.items.map(({ id, slot }) => [id, slot]));
+		return [...merged.presets, dress?.current].every((outfit) =>
+			Object.entries(outfit?.items ?? {}).every(([slot, id]) => !id || slots.get(id) === slot)
 		);
 	},
 	policy: {

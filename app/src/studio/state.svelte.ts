@@ -14,7 +14,7 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
-import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper';
+import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
@@ -510,9 +510,10 @@ let identityChannel: BroadcastChannel | undefined;
 function libraryChangedHere(projectId?: string) {
 	void refreshProjects();
 	void refreshRecentlyDeleted();
-	if (projectId && projectId === doc.id)
+	if (projectId && viewing(projectId))
 		void db.get<StoredProject>('projects', projectId).then(
 			async (record) => {
+				if (!viewing(projectId)) return;
 				if (record?.manifest) await openProject(projectId, { quiet: true });
 				else if (doc.id === projectId) {
 					await refreshProjects();
@@ -1362,10 +1363,23 @@ export async function openProject(
 			doc.items = { ...current.items };
 			reconcileItemSlots(doc.items, new Map(m.items.map((it) => [it.id, it.slot])));
 			doc.variants = { ...current.variants };
-		} else if (dressBase?.id === id)
-			// In place: keep the live outfit, but take back any slot or color it had not changed since its last save: a pull
-			// or a restore may have replaced them, and keeping the stale value would let the next autosave write it back.
-			adoptOutfit(pr, dressBase.current);
+		} else {
+			const before = { ...doc.items };
+			if (dressBase?.id === id) adoptOutfit(pr, dressBase.current);
+			if (
+				m.items.some((item) => {
+					const oldSlot = itemById(item.id)?.slot;
+					return oldSlot !== undefined && oldSlot !== item.slot;
+				})
+			) {
+				reconcileItemSlots(doc.items, new Map(m.items.map((item) => [item.id, item.slot])));
+				for (const slot of Object.keys({ ...before, ...doc.items })) {
+					if ((before[slot] ?? null) === (doc.items[slot] ?? null)) continue;
+					delete doc.drafts[slot];
+					discardSharedPreview(slot);
+				}
+			}
+		}
 		if (id !== doc.id) {
 			doc.drafts = {};
 			discardSharedPreviews();
@@ -2937,21 +2951,32 @@ async function restoreDeletedEntry(
 		}
 		if (entry.kind !== 'character') {
 			const out = await restoreParts(id);
-			await refreshRecentlyDeleted();
-			notifyLibraryChanged(out.projectId);
-			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
-			if (doc.id === out.projectId) {
-				// The quiet reload preserves the live outfit. Wear the restored item only in an empty slot.
+			const savedParts = out.items || entry.kind === 'category';
+			if (savedParts && viewing(out.projectId)) await openProject(out.projectId, { quiet: true });
+			if (savedParts && viewing(out.projectId)) {
+				// The quiet reload preserves the live outfit. Restore only the choices this transaction recovered.
 				let changed = false;
 				for (const { slot, item } of out.worn)
-					if (!doc.items[slot]) {
+					if (!doc.items[slot] && itemById(item)) {
 						doc.items[slot] = item;
 						delete doc.drafts[slot];
 						changed = true;
 					}
-				// The restore already saved the outfit. Saving this view could overwrite another tab's changes.
+				for (const [material, variant] of Object.entries(out.variants))
+					if (doc.variants[material] == null) {
+						doc.variants[material] = variant;
+						changed = true;
+					}
+				// The restore already saved these choices. Saving this view could overwrite another tab's changes.
 				if (changed) bump();
 			}
+			if (entry.scope.shopLooks) {
+				const { refreshShopAfterTrash } = await import('./itemVariations.svelte.ts');
+				await refreshShopAfterTrash(out.projectId);
+			}
+			await refreshRecentlyDeleted();
+			if (!entry.scope.shopLooks || entry.scope.itemIds?.length)
+				notifyLibraryChanged(out.projectId);
 			toast(
 				message(out.skipped ? 'recentlyDeleted.restoredPartly' : 'recentlyDeleted.restored', {
 					name: out.name,
@@ -3182,33 +3207,42 @@ export function resetColors(matIds?: string[], label = message('history.resetCol
 	if (changed && store.project) playAudioCue('recolor');
 }
 /** Items a category's Random can switch to: every item of the category except the one worn now. */
-export function groupRandomChoices(groupId: string) {
+export function groupRandomChoices(groupId: string, withColors = false) {
 	const m = store.project?.manifest;
 	if (!m) return [];
 	const items = m.items.filter((i) => i.slot === groupId && !outfitOnlyItem(i)),
 		others = items.filter((i) => doc.items[i.slot] !== i.id);
-	if (others.length) return others;
+	if (others.length || !withColors) return others;
 	// Nothing else to switch to: the worn item stays and only its colors re-roll (when it has any).
-	return items.filter((i) => m.materials.some((x) => x.owner === i.id));
+	return items.filter((i) => m.materials.some((x) => x.owner === i.id && !x.linkTo));
 }
-/** Category Random: a different item of that category, worn in its own slot, with new colors; when the worn item is the
- *  only one, just its colors re-roll. One undo step. */
-export function randomizeGroup(groupId: string) {
+/** Equip a different item in this category, optionally changing its colors in the same undo step. */
+export function randomizeGroup(groupId: string, withColors = false) {
 	const m = store.project?.manifest,
-		choices = groupRandomChoices(groupId);
+		choices = groupRandomChoices(groupId, withColors);
 	if (!m || !choices.length) return;
 	const it = choices[Math.floor(Math.random() * choices.length)];
 	discardSharedPreview(groupId);
 	const wearing = doc.items[it.slot] !== it.id;
-	const variants = randomVariants(
-		m,
-		m.materials.filter((x) => x.owner === it.id),
-		Math.random,
-		1,
-		doc.variants
-	);
+	const variants = withColors
+		? randomVariants(
+				m,
+				m.materials.filter((x) => x.owner === it.id),
+				Math.random,
+				1,
+				doc.variants
+			)
+		: {};
 	const recolored = Object.entries(variants).some(([id, color]) => doc.variants[id] !== color);
-	commit(message('history.randomItem', { name: slotLabel(m, groupId).toLowerCase() }), () => {
+	const locale = getLocale();
+	const lower =
+		!locale || locale === 'en'
+			? slotLabel(m, groupId).toLowerCase()
+			: displayMessage(slotLabelMessage(m, groupId));
+	const label = withColors
+		? message('wardrobe.randomLowerItemAndColor', { lower })
+		: message('history.randomItem', { name: lower });
+	commit(label, () => {
 		doc.items[it.slot] = it.id;
 		Object.assign(doc.variants, variants);
 	});
@@ -3283,17 +3317,22 @@ function wearLook(m: Manifest, items: Preset['items'], variants: Preset['variant
 	]);
 }
 
-export function randomize() {
+export function randomize(withColors = false) {
 	discardSharedPreviews();
 	const manifest = store.project?.manifest;
 	if (!manifest) return;
-	const r = randomOutfit({
-		...manifest,
-		items: manifest.items.filter((item) => !outfitOnlyItem(item))
-	});
+	const r = randomOutfit(
+		{ ...manifest, items: manifest.items.filter((item) => !outfitOnlyItem(item)) },
+		Math.random,
+		withColors
+	);
+	const items = { ...r.items, body: manifest.rig.baseItem };
 	commit(
-		message('common.randomLook'),
-		() => wearLook(manifest, { ...r.items, body: manifest.rig.baseItem }, r.variants),
+		withColors ? message('wardrobe.randomLookAndColors') : message('common.randomLook'),
+		() => {
+			if (withColors) wearLook(manifest, items, r.variants);
+			else doc.items = items;
+		},
 		{ keepHand: 'main_hand', quiet: true }
 	);
 	playAudioCue('recolor');
@@ -4079,14 +4118,18 @@ async function trashStoredItem(
 	projectId: string,
 	itemId: string,
 	name: string,
-	beforeToast?: () => void
+	beforeToast?: () => void,
+	expectedSlot?: string
 ) {
 	let kept: RecentlyDeleted | undefined;
+	const shifted = expectedSlot ? historyChanged() : undefined;
 	try {
 		kept = await deleteItem<RecentlyDeleted>(projectId, itemId, (rec) => {
 			if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
 			// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
-			if (!rec.manifest.items.some((item) => item.id === itemId)) return undefined;
+			const live = rec.manifest.items.find((item) => item.id === itemId);
+			if (shifted && live?.slot !== expectedSlot) throw shifted;
+			if (!live) return undefined;
 			const entry = deletedEntry({
 				kind: 'items',
 				record: rec,
@@ -4097,6 +4140,7 @@ async function trashStoredItem(
 			return { key: entry.id, entry };
 		});
 	} catch (error) {
+		if (shifted && error === shifted) return undefined;
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
 	}
@@ -4112,16 +4156,23 @@ async function trashStoredItem(
 		});
 	return kept;
 }
-export async function removeItem(itemId: string) {
+export async function removeItem(itemId: string, expectedSlot?: string) {
 	const it = itemById(itemId);
 	if (!it || isDemo()) return;
 	const projectId = doc.id,
 		request = openRequest;
 	await flushSave();
 	// The deleted item cannot be inspected any more: close its pane first, so the notice that offers Undo is on screen.
-	const kept = await trashStoredItem(projectId, itemId, it.name, () => {
-		if (ui.sheet === 'item' && ui.selected === itemId) ui.sheet = null;
-	});
+	const kept = await trashStoredItem(
+		projectId,
+		itemId,
+		it.name,
+		() => {
+			if (ui.sheet === 'item' && ui.selected === itemId) ui.sheet = null;
+		},
+		expectedSlot
+	);
+	if (expectedSlot && !kept) return;
 	if (doc.id === projectId && request === openRequest) {
 		// Quietly: the delete stays undoable, and only the slot it held is cleared from the live outfit.
 		await openProject(projectId, { quiet: true });
@@ -4133,7 +4184,10 @@ export async function removeItem(itemId: string) {
 	}
 }
 
-export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
+export async function trashWardrobeSelection(
+	ids: readonly string[],
+	looks: ReadonlyMap<string, string[]>
+) {
 	const projectId = doc.id;
 	const request = openRequest;
 	const m = store.project?.manifest;
@@ -4144,7 +4198,13 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 	const changed = () =>
 		new LocalizedError('The selection changed. Review it and try again.', 'bulkEdit.changed');
 	const items = ids.map((id) => itemById(id));
-	if (!ids.length || isDemo() || !m || items.some((item) => item?.slot !== slot)) throw changed();
+	if (
+		(!ids.length && !looks.size) ||
+		isDemo() ||
+		!m ||
+		items.some((item) => !item || outfitOnlyItem(item))
+	)
+		throw changed();
 	const startingEdits = edits;
 	await flushSave();
 	if (savedEdits < startingEdits)
@@ -4154,6 +4214,16 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 		);
 	const stillCurrent = () => doc.id === projectId && request === openRequest;
 	if (!stillCurrent()) throw changed();
+	const shop = looks.size ? await import('./itemVariations.svelte.ts') : undefined;
+	const prepared = new Map(
+		await Promise.all(
+			[...looks].map(
+				async ([batch, ids]) => [batch, await shop!.prepareTrashItemVariations(batch, ids)] as const
+			)
+		)
+	);
+	if (!stillCurrent()) throw changed();
+	const count = ids.length + [...looks.values()].reduce((sum, group) => sum + group.length, 0);
 	let entry: RecentlyDeleted | undefined;
 	try {
 		entry = await deleteItems<RecentlyDeleted>(
@@ -4163,6 +4233,9 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 				const moves = related<QueuedMove & { queued?: QueuedMove[] }>(MOVE_KEY);
 				if (
 					!stillCurrent() ||
+					characterItemJobs(projectId, queue.snapshot().jobs).some(({ item }) =>
+						ids.includes(item)
+					) ||
 					[moves, ...(moves?.queued ?? [])].some(
 						(move) =>
 							move?.projectId === projectId && move.spec?.items?.some((id) => ids.includes(id))
@@ -4170,6 +4243,7 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 				)
 					throw changed();
 				if (!rec.dress?.current) rec.dress = initialDress(rec);
+				for (const group of prepared.values()) group.remove(rec);
 			},
 			(rec) => {
 				if (ids.some((id) => rec.appearanceEdits?.[id])) throw appearanceReviewHold();
@@ -4177,7 +4251,7 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 					ids.some(
 						(id) =>
 							pendingMoves(projectId, id).length ||
-							!rec.manifest.items.some((item) => item.id === id && item.slot === slot)
+							!rec.manifest.items.some((item) => item.id === id && !outfitOnlyItem(item))
 					)
 				)
 					throw changed();
@@ -4185,13 +4259,20 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 					kind: 'items',
 					record: rec.dress?.current ? rec : { ...rec, dress: initialDress(rec) },
 					name:
-						ids.length === 1
-							? items[0]!.name
-							: displayMessage(
-									message('bulkEdit.itemCount', { count: ids.length, n: formatNumber(ids.length) })
-								),
+						count === 1
+							? (items[0]?.name ?? [...prepared.values()][0].name)
+							: displayMessage(message('bulkEdit.itemCount', { count, n: formatNumber(count) })),
 					context: rec.manifest.name,
-					scope: { itemIds: [...ids] }
+					scope: {
+						itemIds: [...ids],
+						...(prepared.size
+							? {
+									shopLooks: Object.fromEntries(
+										[...prepared].map(([batch, group]) => [batch, group.looks])
+									)
+								}
+							: {})
+					}
 				});
 				return { key: entry.id, entry };
 			},
@@ -4201,20 +4282,22 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
 	}
+	if (entry && viewing(projectId)) {
+		if (ids.length) await openProject(projectId, { quiet: true });
+		const current = store.exportRecord as DressedRecord | undefined;
+		// The transaction already stored this outfit. A second save could overwrite a newer outfit in another tab.
+		if (viewing(projectId) && current?.id === projectId) {
+			for (const [slot, worn] of Object.entries(doc.items))
+				if (worn && ids.includes(worn) && !itemById(worn))
+					doc.items[slot] = current.dress?.current?.items[slot] ?? null;
+			pushRecovery(message('history.deleteItem', { name: entry.name }), entry.id);
+		}
+	}
+	await shop?.refreshShopAfterTrash(projectId);
 	await refreshRecentlyDeleted();
-	notifyLibraryChanged(projectId);
+	if (ids.length) notifyLibraryChanged(projectId);
 	if (entry) {
 		const id = entry.id;
-		if (stillCurrent()) {
-			await openProject(projectId, { quiet: true });
-			const worn = doc.items[slot];
-			// The transaction already stored this outfit. A second save could overwrite a newer outfit in another tab.
-			const current = store.exportRecord as DressedRecord | undefined;
-			if (current?.id === projectId && worn && ids.includes(worn) && !itemById(worn))
-				doc.items[slot] = current.dress?.current?.items[slot] ?? null;
-			if (doc.id === projectId)
-				pushRecovery(message('history.deleteItem', { name: entry.name }), id);
-		}
 		toast(message('state.removedName', { name: entry.name }), {
 			duration: 10000,
 			actionLabel: message('common.undo'),
@@ -4225,6 +4308,55 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 
 let relocating = $state(false);
 
+type RelocatedSelections = {
+	before: Preset['items'];
+	after: Preset['items'];
+};
+
+function relocationChanges(before: Preset['items'], after: Preset['items']) {
+	const slots = Object.keys({ ...before, ...after }).filter((slot) => before[slot] !== after[slot]);
+	const pick = (items: Preset['items']) =>
+		Object.fromEntries(
+			slots.filter((slot) => Object.hasOwn(items, slot)).map((slot) => [slot, items[slot]])
+		);
+	return { before: pick(before), after: pick(after) };
+}
+
+function applyRelocatedSelections(
+	items: Preset['items'],
+	change: RelocatedSelections,
+	redo: boolean,
+	manifest?: Manifest
+) {
+	const [from, to] = redo ? [change.before, change.after] : [change.after, change.before];
+	const slots = Object.keys({ ...from, ...to });
+	if (slots.some((slot) => (items[slot] ?? null) !== (from[slot] ?? null))) {
+		if (manifest) throw historyChanged();
+		return false;
+	}
+	if (
+		manifest &&
+		Object.entries(to).some(
+			([slot, id]) => id && !manifest.items.some((item) => item.id === id && item.slot === slot)
+		)
+	)
+		throw historyChanged();
+	for (const slot of slots) {
+		if (Object.hasOwn(to, slot)) items[slot] = to[slot];
+		else delete items[slot];
+	}
+	return true;
+}
+
+type RelocationSettings = Pick<Item, 'hides' | 'untucks' | 'twoHandedOutsideSlot'>;
+type RelocationHistory = {
+	redo: boolean;
+	current: RelocatedSelections;
+	presets: Map<string, RelocatedSelections>;
+	before: RelocationSettings;
+	after: RelocationSettings;
+};
+
 export function itemSlotTargets(manifest: Manifest, item: Item) {
 	if (isDemo() || relocating || !canRelocateItem(manifest, item)) return [];
 	return categories(manifest).filter((category) => {
@@ -4233,18 +4365,20 @@ export function itemSlotTargets(manifest: Manifest, item: Item) {
 	});
 }
 
-/** Move a saved item to another category, as one history step unless Undo or Redo is the one moving it back
- *  (`history: false`): then every refusal throws why instead of returning false, for the step to report it. */
+/** Move saved equipment and its selections atomically. A history replay throws refusals for Undo/Redo to report. */
 export async function moveItemToSlot(
 	itemId: string,
 	targetId: string,
-	{ showDestination = false, history = true } = {}
+	{
+		showDestination = false,
+		replay
+	}: { showDestination?: boolean; replay?: RelocationHistory } = {}
 ): Promise<boolean> {
 	const item = itemById(itemId),
 		projectId = doc.id,
 		request = openRequest;
 	const refuse = (why: () => LocalizedError) => {
-		if (history) return false;
+		if (!replay) return false;
 		throw why();
 	};
 	if (!item || isDemo()) return refuse(historyChanged);
@@ -4278,6 +4412,9 @@ export async function moveItemToSlot(
 						'history.saveFailed'
 					)
 			);
+		const localSlots = structuredClone(store.project!.manifest.slots);
+		const localPresets = structuredClone(store.project!.manifest.presets);
+		let move!: Omit<RelocationHistory, 'redo'>;
 		const record = await db.update<DressedRecord>(
 			'projects',
 			projectId,
@@ -4308,6 +4445,7 @@ export async function moveItemToSlot(
 					target = manifest && slotDef(manifest, targetId),
 					current =
 						rec?.dress?.current ?? (manifest?.presets[0] && structuredClone(manifest.presets[0]));
+				if (rec?.appearanceEdits?.[itemId]) throw appearanceReviewHold();
 				// Being made or waiting for review is temporary: the move (or its Undo) can run once the item is saved.
 				if (live && (live.status !== 'accepted' || live.pending?.length))
 					throw new LocalizedError(
@@ -4320,17 +4458,60 @@ export async function moveItemToSlot(
 					!live ||
 					live.slot !== item.slot ||
 					!target ||
-					!relocateItem(manifest, live, target)
+					!canRelocateItem(manifest, live, target)
 				)
 					throw new LocalizedError(
 						'The item or slot changed. Try again.',
 						'wardrobe.itemMoveChanged'
 					);
-				if (
-					current &&
-					relocateWornItem(current.items, itemId, item.slot, targetId, { replace: true })
-				)
-					rec.dress = { current: { items: current.items, variants: current.variants } };
+				const settings = ({ hides, untucks, twoHandedOutsideSlot }: Item): RelocationSettings => ({
+					hides,
+					untucks,
+					twoHandedOutsideSlot
+				});
+				const before = settings(live);
+				const presets = new Map(manifest.presets.map((outfit) => [outfit.id, { ...outfit.items }]));
+				const moved = relocateItem(manifest, live, target)!;
+				if (replay) {
+					const [from, to] = replay.redo
+						? [replay.before, replay.after]
+						: [replay.after, replay.before];
+					if (stableStringify(before) !== stableStringify(from)) throw historyChanged();
+					Object.assign(moved, to);
+				}
+				for (const outfit of manifest.presets) {
+					const change = replay?.presets.get(outfit.id);
+					if (change) {
+						outfit.items = { ...presets.get(outfit.id)! };
+						applyRelocatedSelections(outfit.items, change, replay!.redo, manifest);
+					} else if (outfit.items[targetId] === itemId) {
+						outfit.items = settleHands(manifest, outfit.items, targetId).items;
+					}
+				}
+				const currentBefore = { ...current?.items };
+				if (current) {
+					let changed = false;
+					if (replay)
+						applyRelocatedSelections(current.items, replay.current, replay.redo, manifest);
+					if (relocateWornItem(current.items, itemId, item.slot, targetId, { replace: true })) {
+						current.items = settleHands(manifest, current.items, targetId).items;
+						changed = true;
+					}
+					if (changed || replay) rec.dress = { current };
+				}
+				move = {
+					before,
+					after: settings(moved),
+					current: relocationChanges(currentBefore, current?.items ?? {}),
+					presets: new Map(
+						manifest.presets.flatMap((outfit) => {
+							const change = relocationChanges(presets.get(outfit.id)!, outfit.items);
+							return Object.keys({ ...change.before, ...change.after }).length
+								? [[outfit.id, change]]
+								: [];
+						})
+					)
+				};
 				rec.savedAt = new Date().toISOString();
 				return rec;
 			},
@@ -4338,44 +4519,71 @@ export async function moveItemToSlot(
 		);
 		if (doc.id === projectId && openRequest === request && store.project) {
 			const manifest = store.project.manifest,
-				moved = record.manifest.items.find((entry) => entry.id === itemId)!,
-				target = record.manifest.slots.find((slot) => slot.id === targetId)!;
+				moved = record.manifest.items.find((entry) => entry.id === itemId)!;
 			manifest.items = manifest.items.map((entry) => (entry.id === itemId ? moved : entry));
-			if (!manifest.slots.some((slot) => slot.id === targetId))
-				insertSlotInLadder(manifest.slots, target, record.manifest.slots);
+			manifest.slots = mergeSlotEdits(
+				localSlots,
+				manifest.slots,
+				record.manifest.slots,
+				busySlots(manifest)
+			);
+			manifest.presets = mergePresetEdits(localPresets, manifest.presets, record.manifest.presets);
 			for (const outfit of manifest.presets)
 				relocateWornItem(outfit.items, itemId, item.slot, targetId);
-			if (relocateWornItem(doc.items, itemId, item.slot, targetId, { replace: true }))
-				delete doc.drafts[targetId];
-			for (const step of [...doc.undo, ...doc.redo]) {
-				// A delete step holds a recovery entry, not a dress snapshot: relocating an item cannot touch it.
-				if (!step.snap) continue;
-				const dress = JSON.parse(step.snap) as DressState;
-				for (const outfit of [...dress.presets, ...(dress.current ? [dress.current] : [])])
-					relocateWornItem(outfit.items, itemId, item.slot, targetId);
-				step.snap = JSON.stringify(dress);
+			const before = { ...doc.items };
+			if (
+				!applyRelocatedSelections(doc.items, move.current, true) &&
+				relocateWornItem(doc.items, itemId, item.slot, targetId, { replace: true })
+			)
+				doc.items = settleHands(manifest, doc.items, targetId).items;
+			for (const slot of Object.keys({ ...before, ...doc.items })) {
+				if ((before[slot] ?? null) === (doc.items[slot] ?? null)) continue;
+				delete doc.drafts[slot];
+				discardSharedPreview(slot);
 			}
+			dressBase = {
+				id: projectId,
+				slots: structuredClone(record.manifest.slots),
+				presets: structuredClone(record.manifest.presets),
+				hides: structuredClone(itemHides(record.manifest.items)),
+				materials: structuredClone(record.manifest.materials),
+				current: structuredClone(
+					record.dress?.current ?? record.manifest.presets[0] ?? { items: {}, variants: {} }
+				)
+			};
 			store.exportRecord = record;
 			if (showDestination) ui.group = targetId;
 			bump();
 			if (edits !== startingEdits) save();
+			void refreshShared();
 			// Moving it back runs the same checks, so a busy or changed category refuses the step and says why.
-			if (history)
+			if (!replay)
 				pushStep(projectId, {
 					label: message('history.moveItem', { name: item.name }),
-					edit: (redo) => moveItemToSlot(itemId, redo ? targetId : item.slot, { history: false })
+					edit: (redo) =>
+						moveItemToSlot(itemId, redo ? targetId : item.slot, { replay: { ...move, redo } })
 				});
 		}
-		toast(
+		notifyLibraryChanged(projectId);
+		const displaced = new Set(Object.values(move.current.before));
+		for (const id of Object.values(move.current.after)) displaced.delete(id);
+		displaced.delete(itemId);
+		const names = record.manifest.items
+			.filter(({ id }) => displaced.has(id))
+			.map(({ name }) => name);
+		const notices: Message[] = [
 			message('wardrobe.itemMoved', {
 				name: item.name,
 				label: slotLabelMessage(record.manifest, targetId)
 			})
-		);
+		];
+		if (names.length)
+			notices.push(message('wardrobe.moveItemTookOff', { names: names.join(', ') }));
+		toast(notices.length === 1 ? notices[0] : notices);
 		return true;
 	});
 	const handled = work.catch((error: unknown) => {
-		if (!history) throw error;
+		if (replay) throw error;
 		const reason = errorMessage(error);
 		if (typeof reason !== 'string' && reason.key === 'wardrobe.itemMoveBusy')
 			toast(reason, {
@@ -5059,7 +5267,11 @@ export const gens = $state<Gen[]>([]);
 const GENS_KEY = 'studio-drafts'; // projects store, no `manifest` -> ignored by project listings
 // A saved draft stays visible until the accepted project is published, but must not resume after a reload.
 /** Save the drafts this operation touched. A synced character revival may have restored other drafts meanwhile. */
-function saveGens(ids: readonly string[], fresh?: string) {
+function saveGens(
+	ids: readonly string[],
+	fresh?: string,
+	redraw?: { projectId: string; input: NewItemInput }
+) {
 	const changed = new Set(ids);
 	const next = new Map<string, Gen>();
 	for (const g of $state.snapshot(gens)) {
@@ -5068,20 +5280,40 @@ function saveGens(ids: readonly string[], fresh?: string) {
 		if (g.draft.acceptedAt) changed.add(id);
 		else if (changed.has(id)) next.set(id, g);
 	}
-	return db.update<{ id: string; gens: Gen[] }>('projects', GENS_KEY, (saved) => {
-		const live = new Map((saved?.gens ?? []).map((g) => [g.draft.spec.id, g]));
-		if (fresh && live.has(fresh))
-			throw new LocalizedError(
-				'This character or item changed. Reopen it and try again.',
-				'state.thisCharacterOrItemChangedReopenIt'
-			);
-		for (const id of changed) {
-			const g = next.get(id);
-			if (g) live.set(id, g);
-			else live.delete(id);
-		}
-		return { id: GENS_KEY, gens: [...live.values()] };
-	});
+	return db.update<{ id: string; gens: Gen[] }>(
+		'projects',
+		GENS_KEY,
+		(saved, related) => {
+			if (redraw) assertRedrawSlot(related<StoredProject>(redraw.projectId), redraw.input);
+			const live = new Map((saved?.gens ?? []).map((g) => [g.draft.spec.id, g]));
+			if (fresh && live.has(fresh))
+				throw new LocalizedError(
+					'This character or item changed. Reopen it and try again.',
+					'state.thisCharacterOrItemChangedReopenIt'
+				);
+			for (const id of changed) {
+				const g = next.get(id);
+				if (g) live.set(id, g);
+				else live.delete(id);
+			}
+			return { id: GENS_KEY, gens: [...live.values()] };
+		},
+		redraw ? [redraw.projectId] : []
+	);
+}
+
+function assertRedrawSlot(record: StoredProject | undefined, input: NewItemInput) {
+	if (!input.supersedes) return;
+	if (
+		!record?.manifest.items.some(
+			({ id, slot, status }) =>
+				id === input.supersedes && slot === input.slot && status === 'accepted'
+		)
+	)
+		throw new LocalizedError(
+			'This character or item changed. Reopen it and try again.',
+			'state.thisCharacterOrItemChangedReopenIt'
+		);
 }
 
 // One runner per draft: a second runItem on the same draft (e.g. the Studio remounting and loading the drafts again)
@@ -5407,6 +5639,7 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 	}
 	await flushSave();
 	let ctx = await loadProject(projectId);
+	assertRedrawSlot(ctx.rec, input);
 	const route = await itemFlow();
 	// Taking over another tab rehydrates drafts. Match reviewed content, not the old in-memory object.
 	const replaced = consent?.replaces && gens.find((g) => g.draft.spec.id === consent.replaces!.id);
@@ -5474,7 +5707,11 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 	try {
 		const next = g.draft.spec.id,
 			previous = replaced?.draft.spec.id;
-		await saveGens(previous ? [previous, next] : [next], next === previous ? undefined : next);
+		await saveGens(
+			previous ? [previous, next] : [next],
+			next === previous ? undefined : next,
+			input.supersedes ? { projectId, input } : undefined
+		);
 	} catch (error) {
 		const nextIndex = gens.indexOf(g);
 		if (nextIndex >= 0) {
@@ -5584,6 +5821,7 @@ async function fitItemStanding(
 			projectId,
 			admit: (record) => {
 				verify();
+				assertRedrawSlot(record, input);
 				if (!record || version(record) !== approved) throw changed();
 			}
 		}
@@ -5961,12 +6199,15 @@ export async function acceptGen(
 		} else if (!viewing(g.draft.rigId)) void syncStoredProject(g.draft.rigId);
 		// A redraw replaces the item it was made for: outfits move to the new one and the old one goes to Trash (undoable).
 		const old = g.input.supersedes,
-			replaced = old && old !== item.id && ctx.rec.manifest.items.find((it) => it.id === old);
-		if (replaced) {
-			await repointItem(g.draft.rigId, replaced.id, item.id);
+			replaced =
+				old &&
+				old !== item.id &&
+				ctx.rec.manifest.items.find((it) => it.id === old && it.slot === item.slot);
+		if (replaced && (await repointItem(g.draft.rigId, replaced.id, item.id))) {
 			// The open character updates its live outfit too; a closed one changes only in its stored record.
-			if (doc.id === g.draft.rigId && itemById(replaced.id)) await removeItem(replaced.id);
-			else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name);
+			if (doc.id === g.draft.rigId && itemById(replaced.id))
+				await removeItem(replaced.id, item.slot);
+			else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name, undefined, item.slot);
 		}
 		if (doc.id !== g.draft.rigId) {
 			drop(g);
@@ -6164,10 +6405,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(await db.get('projects', MOVE_KEY)) ||
 		(await db.get('projects', SETUP_KEY))
 	);
-	const shopArchives = entries.filter(
-		(entry) =>
-			entry.kind === 'character' || entry.kind === 'shop-draft' || entry.kind === 'shop-folder'
-	);
+	const shopArchives = entries.filter((entry) => entry.before.itemVariations);
 	for (const project of [...projects, ...shopArchives.map((entry) => entry.before)])
 		for (const batch of Object.values(
 			(project as Partial<StoredProject> | null)?.itemVariations ?? {}

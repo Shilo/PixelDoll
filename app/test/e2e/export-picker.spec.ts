@@ -2030,7 +2030,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			await expect(dialog.getByRole('radio', { name: 'RPG Maker', exact: true })).toBeChecked();
 			continue;
 		}
-		await dialog.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
+		await dialog.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 		await expect(button).toBeEnabled();
 		const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
 		await download.saveAs(info.outputPath(`${engine}.pixeldoll.zip`));
@@ -2353,7 +2353,7 @@ test('Export settings persist explicit None, list and All choices, and toggle co
 	await back();
 	await expect(summary).toHaveText(['None', 'Current look + saved outfits']);
 	await expect(strips).toHaveCount(0);
-	await dialog.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
+	await dialog.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	await dialog.getByText('Files included', { exact: true }).click();
 	await expect(dialog.locator('pre')).toContainText('sprites/outfits/current/');
 	const on = await downloadZip();
@@ -4131,7 +4131,7 @@ test('Share resets to Standing when switching characters', async ({ page, contex
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);

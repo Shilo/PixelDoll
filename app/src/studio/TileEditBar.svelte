@@ -1,83 +1,141 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
-	import { Trash2 } from './icons.ts';
+	import { ListChecks, ListMinus, Trash2 } from './icons.ts';
 	import type { TileSelection } from './tileSelection.svelte.ts';
 	import TrashDialog from './TrashDialog.svelte';
 
 	let {
 		selection,
-		kind,
-		name,
 		eligible,
+		looks,
+		keepable,
+		keeping,
+		onkeep,
 		worn,
 		ontrash,
 		ondone
 	}: {
 		selection: TileSelection;
-		kind: 'items' | 'looks' | 'folders';
-		name?: string;
-		eligible: readonly string[];
-		worn?: string | null;
+		eligible: ReadonlySet<string>;
+		looks: ReadonlyMap<string, string>;
+		keepable: ReadonlyMap<string, string>;
+		keeping: boolean;
+		onkeep: (ids: readonly string[]) => Promise<void>;
+		worn: ReadonlySet<string>;
 		ontrash: (ids: readonly string[]) => Promise<void>;
 		ondone: () => void;
 	} = $props();
 
 	let target = $state.raw<string[]>();
+	let fromSelectAll = $state(false);
 	$effect(() => {
 		const available = eligible;
-		untrack(() => selection.retain(available));
+		if (!keeping) untrack(() => selection.retain(available));
 	});
-	const chosen = $derived(eligible.filter((id) => selection.ids.has(id)));
-	const countKey = $derived(
-		kind === 'items'
-			? 'bulkEdit.itemCount'
-			: kind === 'looks'
-				? 'bulkEdit.lookCount'
-				: 'bulkEdit.folderCount'
+	const chosen = $derived([...selection.ids].filter((id) => keeping || eligible.has(id)));
+	const chosenLooks = $derived(chosen.filter((id) => looks.has(id) || keepable.has(id)));
+	const ready = $derived(chosenLooks.filter((id) => keepable.has(id)));
+	const onlySomeReady = $derived(ready.length > 0 && ready.length < chosen.length);
+	const keepShort = $derived(
+		onlySomeReady
+			? t('bulkEdit.keepCount', { n: formatNumber(ready.length) })
+			: t('itemDrafts.keep')
 	);
-	const scopeName = $derived(
-		t(countKey, { count: target?.length ?? 0, n: formatNumber(target?.length ?? 0) })
+	const keepLabel = $derived(
+		keeping ? t('directionsSheet.saving') : ready.length ? keepShort : t('bulkEdit.keepReady')
 	);
-	const title = $derived(name ? t('bulkEdit.from', { selection: scopeName, name }) : scopeName);
-	const locked = $derived(
-		target?.some((id) => !eligible.includes(id)) ? t('bulkEdit.changed') : ''
+
+	const title = $derived(
+		t('bulkEdit.itemCount', { count: target?.length ?? 0, n: formatNumber(target?.length ?? 0) })
 	);
+	const locked = $derived(target?.some((id) => !eligible.has(id)) ? t('bulkEdit.changed') : '');
+	const allSelected = $derived(eligible.size > 0 && chosen.length === eligible.size);
+	const selectLabel = $derived(t(allSelected ? 'bulkEdit.clearSelection' : 'bulkEdit.selectAll'));
+	const countNumber = $derived(formatNumber(chosen.length));
+	const countLabel = $derived(t('bulkEdit.selected', { n: countNumber }));
+	function toggleAll() {
+		fromSelectAll = !allSelected;
+		if (allSelected) selection.ids.clear();
+		else for (const id of eligible) selection.ids.add(id);
+	}
+	let done = $state<HTMLButtonElement>();
 
 	function focusDone(node: HTMLButtonElement) {
 		node.focus({ preventScroll: true });
-		node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	}
+
+	async function keep() {
+		await onkeep(ready);
+		await tick();
+		if (done) focusDone(done);
 	}
 
 	async function confirm() {
 		if (!target?.length || locked) return;
-		const done = ondone;
-		await ontrash(target);
+		const ids = target;
+		await ontrash(ids);
+		for (const id of ids) selection.ids.delete(id);
+		if (!selection.ids.size) fromSelectAll = false;
 		target = undefined;
 		await tick();
-		done();
+		if (done) focusDone(done);
 	}
 </script>
 
 <div class="edit-bar" role="group" aria-label={t('bulkEdit.edit')}>
-	<span role="status">{t('bulkEdit.selected', { n: formatNumber(chosen.length) })}</span>
-	<div class="edit-actions">
+	<div class="edit-selection">
+		<span class="edit-count" role="status" title={countLabel}>
+			<span class="count-text">{countLabel}</span>
+			<span class="count-number" aria-hidden="true">{countNumber}</span>
+		</span>
 		<button
-			class="bu-action"
+			class="bu-action selection-toggle"
 			data-variant="quiet"
 			type="button"
-			{@attach focusDone}
-			onclick={ondone}>{t('common.done')}</button
+			disabled={!eligible.size || keeping}
+			aria-label={selectLabel}
+			title={allSelected ? selectLabel : t('bulkEdit.selectAllScope')}
+			onclick={toggleAll}
 		>
+			<span class="selection-icon" aria-hidden="true">
+				{#if allSelected}<ListMinus size={18} />{:else}<ListChecks size={18} />{/if}
+			</span>
+			<span class="action-label">{selectLabel}</span>
+		</button>
+	</div>
+	<div class="edit-actions">
+		{#if chosenLooks.length}
+			<button
+				class="bu-btn"
+				data-variant="primary"
+				type="button"
+				aria-label={keepLabel}
+				title={keepLabel}
+				aria-busy={keeping || undefined}
+				disabled={!ready.length || keeping}
+				onclick={keep}><span class="keep-label">{keeping ? keepLabel : keepShort}</span></button
+			>
+		{/if}
 		<button
 			class="bu-btn"
 			data-variant="danger"
 			type="button"
 			aria-label={t('bulkEdit.trash')}
-			disabled={!chosen.length}
+			title={t('bulkEdit.trash')}
+			disabled={!chosen.length || keeping}
 			onclick={() => (target = chosen)}
-			><Trash2 size={16} aria-hidden="true" /><span class="trash-label">{t('bulkEdit.trash')}</span
+			><Trash2 size={16} aria-hidden="true" /><span class="action-label">{t('bulkEdit.trash')}</span
 			></button
+		>
+		<button
+			class="bu-action done"
+			data-variant="quiet"
+			type="button"
+			disabled={keeping}
+			bind:this={done}
+			{@attach focusDone}
+			onclick={ondone}>{t('common.done')}</button
 		>
 	</div>
 </div>
@@ -85,7 +143,8 @@
 {#if target}
 	<TrashDialog
 		name={title}
-		body={t(worn && target.includes(worn) ? 'bulkEdit.restoreWorn' : 'bulkEdit.restore')}
+		body={t(target.some((id) => worn.has(id)) ? 'bulkEdit.restoreWorn' : 'bulkEdit.restore') +
+			(fromSelectAll ? ' ' + t('bulkEdit.selectAllScope') : '')}
 		{locked}
 		onconfirm={confirm}
 		oncancel={() => (target = undefined)}
@@ -94,37 +153,82 @@
 
 <style>
 	.edit-bar,
+	.edit-selection,
 	.edit-actions {
 		display: flex;
 		align-items: center;
-		gap: 4px 8px;
-		flex-wrap: wrap;
+		gap: 4px;
 	}
 	.edit-bar {
-		justify-content: space-between;
+		container: edit-bar / inline-size;
 		padding-block: 4px;
-		padding-inline: 4px;
 	}
+	.edit-selection {
+		container: edit-selection / inline-size;
+		flex: 1;
+		min-inline-size: 0;
+	}
+	.edit-count,
+	.keep-label,
+	.action-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.edit-selection button,
 	.edit-actions {
-		margin-inline-start: auto;
+		flex: none;
 	}
-	@media (max-width: 420px), (max-width: 1000px) and (max-height: 540px) {
-		.edit-bar {
-			padding-inline: 0;
+	.selection-icon {
+		display: none;
+	}
+	.count-number {
+		display: none;
+	}
+	.done {
+		margin-inline-start: 4px;
+	}
+	button {
+		min-inline-size: 44px;
+		min-block-size: 44px;
+		white-space: nowrap;
+	}
+	.selection-toggle .action-label {
+		display: block;
+		max-inline-size: 100px;
+	}
+	.keep-label {
+		max-inline-size: 90px;
+	}
+	@container edit-bar (max-width: 420px) {
+		button {
+			padding-inline: 6px;
 		}
-		.edit-bar,
-		.edit-actions {
-			column-gap: 4px;
-		}
-		.trash-label {
-			display: none;
-		}
+		.selection-toggle,
 		button[data-variant='danger'] {
+			display: inline-grid;
+			place-items: center;
 			inline-size: 44px;
 			padding-inline: 0;
 		}
+		.selection-icon {
+			display: inline-flex;
+		}
+		.selection-toggle .action-label,
+		.action-label {
+			display: none;
+		}
 	}
-	button {
-		min-block-size: 44px;
+	@container edit-selection (max-width: 118px) {
+		.count-text {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		.count-number {
+			display: inline;
+		}
 	}
 </style>

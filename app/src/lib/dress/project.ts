@@ -494,6 +494,12 @@ export async function saveDress(
 			live = new Set(manifest.items.map((it) => it.id));
 		const known = new Set([...d.itemIds, ...d.materials.map((mat) => mat.owner)]);
 		const retained = rec.dress?.current ?? manifest.presets[0];
+		const localSlots = new Map(m.items.map((item) => [item.id, item.slot]));
+		const moved = manifest.items.filter(
+			(item) => localSlots.has(item.id) && localSlots.get(item.id) !== item.slot
+		);
+		// A stale tab does not own hiding rules transformed by a concurrent slot move.
+		for (const item of moved) delete hides[item.id];
 		// A fit accepted after this snapshot owns its new materials and current equipped slot/variant selection.
 		const carried = outfitOver(retained);
 		const newSlots = Object.entries(retained?.items ?? {}).filter(
