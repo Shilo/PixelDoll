@@ -125,6 +125,7 @@ export interface JobRec {
 	autoCanceledAttempts?: number[]; // known automatic pre-submit cancellation; only a distinct explicit attempt may reopen
 	gens: number; // reported charges only; with costUnknown they are a known part, never the whole cost
 	usd: number;
+	paidRefusal?: true; // provider response proves this automated POST did not start paid work
 	costUnknown?: true; // settled without a usage report for every job: the cost is unknown, never $0
 	saving?: true; // snapshot only: finished in this tab, its result is still being stored (shown in progress, no Stop)
 }
@@ -496,7 +497,7 @@ class ResultNotStored extends Error {
 const paidScopes = automationEnabled()
 	? new Map<
 			string,
-			{ approved: () => boolean; verify?: () => Promise<boolean>; postInvoked: boolean }
+			{ approved: () => boolean; verify?: () => Promise<boolean>; postCount: number }
 		>()
 	: undefined;
 
@@ -512,11 +513,11 @@ export function authorizePaidScope(
 ) {
 	if (!paidScopes || !scope.startsWith('paid:') || paidScopes.has(scope))
 		throw new Error('This spending approval is unavailable.');
-	const approval = { approved, verify, postInvoked: false };
+	const approval = { approved, verify, postCount: 0 };
 	paidScopes.set(scope, approval);
 	return () => {
 		if (paidScopes.get(scope) === approval) paidScopes.delete(scope);
-		return { postInvoked: approval.postInvoked };
+		return { postInvoked: approval.postCount > 0, postCount: approval.postCount };
 	};
 }
 
@@ -2267,7 +2268,7 @@ export class Queue {
 					return;
 				}
 				// A missing or refused response cannot justify refunding a POST we invoked.
-				approval.postInvoked = true;
+				approval.postCount++;
 			}
 			const response = this.deps.api<SubmitResponse>(
 				key,
@@ -2321,6 +2322,7 @@ export class Queue {
 				r.error = `PixelLab returned job evidence with an error (${err.message}). The request may have run and been charged; not resent.`;
 				this.finish(r, 'lost'); // unknown cost unless the error body reported usage
 			} else if (paid && paidRequestRejected(r.endpoint, err.status, err.body)) {
+				r.paidRefusal = true;
 				if (currentCredential && (err.kind === 'auth' || err.kind === 'credits'))
 					this.paused = err.kind;
 				r.state = 'failed';

@@ -30,6 +30,15 @@ import {
 } from './ledger.ts';
 import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
 
+import {
+	AutomaticGrant,
+	chargedForOperation,
+	completeApprovedTotal,
+	markSpendingAuditIncomplete,
+	requestSpending,
+	type SpendingRequest
+} from '../../../desktop/spending.ts';
+
 type Args = Record<string, unknown>;
 type Request = {
 	activityId: string;
@@ -39,6 +48,7 @@ type Request = {
 };
 type Session = {
 	grant?: Grant;
+	automatic?: AutomaticGrant;
 	request?: Request;
 	pending?: AbortController;
 	refusals: number;
@@ -59,6 +69,7 @@ export function revokePaidSession(id: string) {
 	const session = sessions.get(id);
 	sessions.delete(id);
 	session?.pending?.abort();
+	session?.automatic?.close();
 }
 
 export function revokeAllPaidSessions() {
@@ -77,7 +88,11 @@ function sessionFor(id: string) {
 function budgetView(session?: Session) {
 	const grant = session?.grant;
 	return {
-		...(grant && grant.revision === getKeyRevision() && app.key && !app.keyRejected
+		...(grant &&
+		!session?.automatic?.closed &&
+		grant.revision === getKeyRevision() &&
+		app.key &&
+		!app.keyRejected
 			? grant.view()
 			: { active: false, approved: 0, remaining: 0, expiresAt: null }),
 		request: session?.request ?? null
@@ -132,43 +147,109 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			controller.abort();
 	});
 	scope.pending = controller;
+	const approvalSignal = AbortSignal.any([signal, controller.signal]);
+	const valid = () =>
+		sessions.get(id) === scope &&
+		!approvalSignal.aborted &&
+		grant.revision === getKeyRevision() &&
+		!!app.key &&
+		!app.keyRejected;
+	const finish = () => {
+		stopWatching();
+		scope.pending = undefined;
+	};
+	const activate = (automatic?: SpendingRequest) => {
+		scope.automatic?.close();
+		grant.activate();
+		scope.grant = grant;
+		scope.automatic = automatic && new AutomaticGrant(automatic, grant);
+	};
+	const clientLabel = cleanClientName(clientName) ?? 'AI app';
+	let spending: SpendingRequest | undefined;
 	try {
+		if (session && isDesktop()) {
+			try {
+				spending = await requestSpending(
+					id,
+					request.activityId,
+					generations,
+					clientLabel,
+					grant.revision,
+					app.key
+				);
+			} catch (error) {
+				console.warn('PixelDoll could not check the automatic spending policy.', error);
+			}
+		}
+		scope.request = request;
+		if (!valid() || spending?.result.automatic) {
+			request.answer = valid() ? 'allowed' : 'canceled';
+			if (request.answer === 'allowed') activate(spending);
+			else if (spending) {
+				const cleanup = spending.result.automatic ? spending.settle(0) : spending.cancel();
+				void cleanup.catch(() => console.warn('PixelDoll could not release an unused approval.'));
+			}
+			finish();
+			return { data: { ...request, budget: budgetView(scope) } };
+		}
+		const pendingSpending = spending;
 		const decision = askApproval(
 			{
 				id: request.activityId,
 				purpose,
 				generations,
 				usd: accountTier(app.balance) == null ? undefined : request.approxUsd,
-				clientLabel: cleanClientName(clientName) ?? 'AI app'
+				clientLabel,
+				...(pendingSpending && {
+					autoApproval: {
+						...pendingSpending.result,
+						approvedToday: completeApprovedTotal(pendingSpending.result.approvedToday),
+						blocked: pendingSpending.result.enabled
+					}
+				})
 			},
-			AbortSignal.any([signal, controller.signal])
+			approvalSignal,
+			pendingSpending &&
+				(async (limit) => {
+					if (!valid()) return;
+					try {
+						const result = await pendingSpending.approve(limit);
+						if (limit !== undefined && !result.policySaved)
+							throw new Error('The spending policy changed.');
+					} catch (error) {
+						console.warn('PixelDoll could not save AI spending policy or activity.', error);
+						if (limit !== undefined && valid()) {
+							void Promise.all([
+								import('../../../locales/desktop/index.ts'),
+								import('../../state.svelte.ts')
+							])
+								.then(([{ desktopText }, { toast }]) =>
+									toast(desktopText('autoApprovalSaveFailed'), { tone: 'warning', report: false })
+								)
+								.catch(() => console.warn('PixelDoll could not show the auto-approval notice.'));
+						}
+					}
+				})
 		);
-		scope.request = request;
 		void decision
 			.then((answer) => {
-				const valid =
-					sessions.get(id) === scope &&
-					!controller.signal.aborted &&
-					!signal.aborted &&
-					grant.revision === getKeyRevision() &&
-					!!app.key &&
-					!app.keyRejected;
-				request.answer = valid ? answer : 'canceled';
+				request.answer = valid() ? answer : 'canceled';
 				if (request.answer === 'allowed') {
-					grant.activate();
-					scope.grant = grant;
-				}
+					if (session && isDesktop() && !pendingSpending) markSpendingAuditIncomplete();
+					activate();
+				} else if (pendingSpending)
+					void pendingSpending
+						.cancel()
+						.catch(() => console.warn('PixelDoll could not clear an unused approval.'));
 				if (request.answer === 'denied' || request.answer === 'timeout') scope.refusals++;
 			})
-			.finally(() => {
-				stopWatching();
-				scope.pending = undefined;
-			});
+			.finally(finish);
 		return { data: { ...request, budget: budgetView(scope) } };
 	} catch (error) {
 		stopWatching();
 		scope.pending = undefined;
 		if (error instanceof AgentError) throw error;
+		if (scope.request === request) request.answer = 'failed';
 		throw new AgentError('A spending prompt could not open. Check PixelDoll.', 'needs_user');
 	}
 };
@@ -411,6 +492,7 @@ export async function paidActivity(
 	const id = sessionId(session);
 	if (!id) return { agentWork: [], budget: budgetView() };
 	const scope = sessions.get(id);
+	if (scope?.automatic && scope.grant?.active) await scope.automatic.verify();
 	const owner = await sha256(id);
 	// Filter for presentation only. The stored keys still prevent duplicate paid requests.
 	const rows = Object.entries(requireReceiptRecords(await readReceipts()))
@@ -503,12 +585,23 @@ function handler(
 		const grant = scope?.grant;
 		if (!grant?.active || grant.revision !== revision || getKeyRevision() !== revision)
 			throw new AgentError('Call request_budget and wait for approval before starting.', 'budget');
+		const automatic = scope?.automatic;
+		if (automatic && !(await automatic.verify()))
+			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
+		checkAbort(signal);
+		if (sessions.get(id!) !== scope || scope?.grant !== grant || getKeyRevision() !== revision)
+			throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
 		const refund = grant.reserve(plan.maximum);
 		if (!refund)
 			throw new AgentError(
 				`This can use up to ${plan.maximum} generations. The current budget is too small.`,
 				'budget'
 			);
+		const finishAutomatic = automatic?.begin();
+		if (automatic && !finishAutomatic) {
+			refund();
+			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
+		}
 		const receipt: StoredReceipt = {
 			owner,
 			fingerprint,
@@ -535,11 +628,13 @@ function handler(
 		} catch (error) {
 			active.delete(receipt.activityId);
 			refund();
+			finishAutomatic?.();
 			throw error;
 		}
 		if (claimed.activityId !== receipt.activityId) {
 			active.delete(receipt.activityId);
 			refund();
+			finishAutomatic?.();
 			verifyReplay(claimed, owner, fingerprint);
 			return startView(key, claimed, scope || undefined);
 		}
@@ -566,18 +661,21 @@ function handler(
 				);
 				active.delete(receipt.activityId);
 				refund();
+				finishAutomatic?.();
 				return {
 					data: { ...publicReceipt(canceled), budget: budgetView(scope || undefined) }
 				};
 			}
 			const verify =
 				session && isDesktop()
-					? () => invoke<boolean>('desktop_session_active', { session }).catch(() => false)
+					? (automatic?.verify ??
+						(() => invoke<boolean>('desktop_session_active', { session }).catch(() => false)))
 					: undefined;
 			closeScope = authorizePaidScope(receipt.activityId, approved, verify);
 		} catch (error) {
 			active.delete(receipt.activityId);
 			refund();
+			finishAutomatic?.();
 			throw error;
 		}
 		const complete = async () => {
@@ -591,8 +689,16 @@ function handler(
 					}
 				});
 			} finally {
-				if (!closeScope().postInvoked) refund();
-				active.delete(receipt.activityId);
+				const { postInvoked, postCount } = closeScope();
+				if (!postInvoked) refund();
+				const jobs = queue
+					.snapshot()
+					.jobs.filter((job) => job.activityScope === receipt.activityId);
+				try {
+					finishAutomatic?.(chargedForOperation(plan.maximum, postCount, jobs));
+				} finally {
+					active.delete(receipt.activityId);
+				}
 				const records = requireReceiptRecords(await readReceipts());
 				const current = requireReceipt(records[key]);
 				if (current.activityId !== receipt.activityId) throw damagedReceipt();

@@ -6,12 +6,14 @@ export interface Approval {
 	generations: number;
 	usd?: number;
 	clientLabel: string;
+	autoApproval?: { limit: number; enabled: boolean; blocked: boolean; approvedToday?: number };
 }
 
 type Listener = (approval: Approval | null) => void;
 export type ApprovalAnswer = 'allowed' | 'denied' | 'timeout' | 'canceled';
 const listeners = new Set<Listener>();
-let pending: { approval: Approval; answer: (approved: boolean) => void } | undefined;
+let pending:
+	{ approval: Approval; answer: (approved: boolean, dailyLimit?: number) => void } | undefined;
 
 function publish() {
 	for (const listener of listeners) {
@@ -29,13 +31,17 @@ export function subscribeApproval(listener: Listener): () => void {
 	return () => listeners.delete(listener);
 }
 
-export function answerApproval(id: string, approved: boolean): boolean {
+export function answerApproval(id: string, approved: boolean, dailyLimit?: number): boolean {
 	if (pending?.approval.id !== id) return false;
-	pending.answer(approved === true);
+	pending.answer(approved === true, dailyLimit);
 	return true;
 }
 
-export function askApproval(approval: Approval, signal: AbortSignal): Promise<ApprovalAnswer> {
+export function askApproval(
+	approval: Approval,
+	signal: AbortSignal,
+	record?: (dailyLimit?: number) => Promise<void>
+): Promise<ApprovalAnswer> {
 	if (pending)
 		throw new AgentError(
 			'Another spending approval is open in PixelDoll. Wait for it to close.',
@@ -44,8 +50,12 @@ export function askApproval(approval: Approval, signal: AbortSignal): Promise<Ap
 	if (signal.aborted) return Promise.resolve('canceled');
 	if (!listeners.size) throw new Error('Open PixelDoll to review spending.');
 	return new Promise((resolve) => {
+		let settled = false;
+		let answering = false;
 		const cancel = () => settle('canceled');
 		const settle = (result: ApprovalAnswer) => {
+			if (settled) return;
+			settled = true;
 			clearTimeout(timer);
 			signal.removeEventListener('abort', cancel);
 			pending = undefined;
@@ -54,7 +64,24 @@ export function askApproval(approval: Approval, signal: AbortSignal): Promise<Ap
 		};
 		const timer = setTimeout(() => settle('timeout'), 5 * 60_000);
 		signal.addEventListener('abort', cancel, { once: true });
-		pending = { approval, answer: (approved) => settle(approved ? 'allowed' : 'denied') };
+		pending = {
+			approval,
+			answer(approved, dailyLimit) {
+				if (answering || settled) return;
+				if (!approved || !record) {
+					settle(approved ? 'allowed' : 'denied');
+					return;
+				}
+				answering = true;
+				void record(dailyLimit).then(
+					() => settle('allowed'),
+					(error) => {
+						console.error('PixelDoll could not record the spending approval.', error);
+						settle('allowed');
+					}
+				);
+			}
+		};
 		publish();
 	});
 }

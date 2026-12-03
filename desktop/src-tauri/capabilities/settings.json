@@ -6,6 +6,7 @@
   "permissions": [
     "allow-desktop-clients",
     "allow-desktop-enabled",
+    "allow-desktop-spending",
     "allow-desktop-set-enabled",
     "allow-desktop-register-client",
     "allow-desktop-setup"

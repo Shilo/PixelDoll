@@ -16,6 +16,7 @@ const INVALID_REQUEST: &str = "spending_invalid_request";
 const INVALID_GRANT: &str = "spending_invalid_grant";
 const FULL: &str = "spending_journal_full";
 const MAX_AMOUNT: u64 = 50_000;
+const MAX_DAILY_LIMIT: u64 = 9_007_199_254_740_991;
 const MAX_ENTRIES: usize = 4096;
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_PENDING: usize = 128;
@@ -35,6 +36,7 @@ pub(crate) enum Action {
         id: String,
         maximum: f64,
         client: String,
+        credential: String,
     },
     Manual {
         id: String,
@@ -63,12 +65,14 @@ struct Runtime {
     loaded: bool,
     reset_required: bool,
     pending: HashMap<String, Pending>,
+    policy_revision: u64,
     issued: HashMap<String, Instant>,
 }
 
 struct Pending {
     approval: Approval,
     created: Instant,
+    policy_revision: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -79,6 +83,8 @@ struct Journal {
     enabled: bool,
     limit: u64,
     epoch: u64,
+    #[serde(default)]
+    credential: Option<String>,
     entries: Vec<Entry>,
 }
 
@@ -139,14 +145,18 @@ impl Reading {
     }
 }
 
+fn credential_id(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn valid_text(value: &str, max_bytes: usize) -> bool {
     !value.trim().is_empty() && value.len() <= max_bytes && !value.chars().any(char::is_control)
 }
 
-fn amount(value: f64) -> Result<u64, &'static str> {
+fn amount(value: f64, ceiling: u64) -> Result<u64, &'static str> {
     let cents = value * 100.0;
     let whole = cents.round();
-    if !(0.0..=MAX_AMOUNT as f64).contains(&cents)
+    if !(0.0..=ceiling as f64).contains(&cents)
         || (cents - whole).abs() > 1e-8
         || (whole == 0.0 && value != 0.0)
     {
@@ -169,7 +179,7 @@ impl Approval {
         valid_text(&self.id, 128)
             && valid_text(&self.client, 256)
             && valid_text(&self.session, 128)
-            && self.maximum <= MAX_AMOUNT
+            && (1..=MAX_AMOUNT).contains(&self.maximum)
     }
 
     fn belongs_to(&self, session: Option<&str>, renderer: Option<u64>) -> bool {
@@ -230,13 +240,18 @@ impl Journal {
             enabled: false,
             limit: 10_000,
             epoch: 0,
+            credential: None,
             entries: Vec::new(),
         }
     }
 
     fn valid(&self) -> bool {
         if self.version != 1
-            || self.limit > MAX_AMOUNT
+            || self
+                .credential
+                .as_deref()
+                .is_some_and(|value| !credential_id(value))
+            || self.limit > MAX_DAILY_LIMIT
             || self.entries.len() > MAX_ENTRIES
             || (self.enabled && self.entries.len() == MAX_ENTRIES)
         {
@@ -266,7 +281,7 @@ impl Journal {
                     return false;
                 }
                 Event::Settings { enabled, limit } => {
-                    if *limit > MAX_AMOUNT {
+                    if *limit > MAX_DAILY_LIMIT {
                         return false;
                     }
                     last_settings = Some((*enabled, *limit));
@@ -460,8 +475,9 @@ impl Spending {
         match action {
             Action::Status => Ok(journal.status()),
             Action::Settings { enabled, limit } => {
-                journal.settings(now.at, enabled, amount(limit)?)?;
+                journal.settings(now.at, enabled, amount(limit, MAX_DAILY_LIMIT)?)?;
                 self.save(&journal)?;
+                runtime.policy_revision += 1;
                 Ok(journal.status())
             }
             Action::Reset => {
@@ -474,13 +490,28 @@ impl Spending {
                 id,
                 maximum,
                 client,
+                credential,
             } => {
+                if !credential_id(&credential) {
+                    return Err(INVALID_REQUEST);
+                }
+                let policy_changed = journal.credential.as_ref() != Some(&credential);
+                if policy_changed {
+                    if journal.credential.is_some() {
+                        // A new connection must opt in again, even if the renderer that changed it exited.
+                        journal.settings(now.at, false, journal.limit)?;
+                        runtime.pending.clear();
+                        runtime.issued.clear();
+                        runtime.policy_revision += 1;
+                    }
+                    journal.credential = Some(credential);
+                }
                 let approval = Approval {
                     id: id.clone(),
                     client,
                     session: session.ok_or(INVALID_REQUEST)?.to_owned(),
                     renderer: renderer.ok_or(INVALID_REQUEST)?,
-                    maximum: amount(maximum)?,
+                    maximum: amount(maximum, MAX_AMOUNT)?,
                 };
                 if !approval.valid()
                     || runtime.pending.contains_key(&id)
@@ -492,7 +523,8 @@ impl Spending {
                     return Err(INVALID_REQUEST);
                 }
                 let (used, _) = journal.totals();
-                let automatic = journal.enabled && used + approval.maximum <= journal.limit;
+                let automatic = journal.enabled
+                    && (journal.limit == 0 || used + approval.maximum <= journal.limit);
                 if automatic {
                     journal.append(
                         now.at,
@@ -508,11 +540,16 @@ impl Spending {
                     if runtime.pending.len() >= MAX_PENDING {
                         return Err("spending_pending_full");
                     }
+                    if policy_changed {
+                        self.save(&journal)?;
+                    }
+                    let policy_revision = runtime.policy_revision;
                     runtime.pending.insert(
                         id,
                         Pending {
                             approval,
                             created: now.instant,
+                            policy_revision,
                         },
                     );
                 }
@@ -530,13 +567,20 @@ impl Spending {
                 {
                     return Err(INVALID_REQUEST);
                 }
-                if let Some(limit) = limit {
-                    journal.settings(now.at, true, amount(limit)?)?;
+                let policy_saved =
+                    limit.is_some() && pending.policy_revision == runtime.policy_revision;
+                if policy_saved {
+                    journal.settings(now.at, true, amount(limit.unwrap(), MAX_DAILY_LIMIT)?)?;
                 }
                 journal.append(now.at, Event::Manual(pending.approval.clone()))?;
                 self.save(&journal)?;
                 runtime.pending.remove(&id);
-                Ok(journal.status())
+                if policy_saved {
+                    runtime.policy_revision += 1;
+                }
+                let mut result = journal.status();
+                result["policySaved"] = json!(policy_saved);
+                Ok(result)
             }
             Action::Cancel { id } => {
                 if let Some(pending) = runtime.pending.get(&id) {
@@ -548,7 +592,7 @@ impl Spending {
                 Ok(Value::Null)
             }
             Action::Settle { id, used } => {
-                let used = amount(used)?;
+                let used = amount(used, MAX_AMOUNT)?;
                 let entry = journal.entry_mut(&id)?;
                 let Event::Auto {
                     approval,
@@ -643,6 +687,7 @@ mod tests {
             id: id.into(),
             maximum,
             client: "Test AI app".into(),
+            credential: "1".repeat(64),
         }
     }
 
@@ -826,9 +871,10 @@ mod tests {
         let fixture = Fixture::new();
         fixture.settings(true, 0.0);
         assert_eq!(
-            fixture.run(request("zero", 0.0)).unwrap()["automatic"],
+            fixture.run(request("unlimited", 500.0)).unwrap()["automatic"],
             true
         );
+        assert_eq!(fixture.run(request("zero", 0.0)), Err(INVALID_REQUEST));
         for invalid in [
             f64::NAN,
             f64::INFINITY,
@@ -846,6 +892,49 @@ mod tests {
         assert_eq!(fixture.run(request("corrupt", 0.0)), Err(UNAVAILABLE));
         fs::remove_file(&fixture.spending.path).unwrap();
         assert_eq!(fixture.run(Action::Status), Err(UNAVAILABLE));
+    }
+
+    #[test]
+    fn spending_policy_does_not_follow_a_replaced_credential_after_restart() {
+        let fixture = Fixture::new();
+        fixture.settings(true, 100.0);
+        assert_eq!(
+            fixture.run(request("before", 60.0)).unwrap()["automatic"],
+            true
+        );
+
+        let reloaded = Spending::new(fixture.spending.path.clone());
+        let result = reloaded
+            .dispatch_with(
+                Action::Request {
+                    id: "after".into(),
+                    maximum: 40.0,
+                    client: "Other AI app".into(),
+                    credential: "2".repeat(64),
+                },
+                Some("session"),
+                Some(7),
+                || fixture.now,
+            )
+            .unwrap();
+        assert_eq!(result["automatic"], false);
+        assert_eq!(result["enabled"], false);
+        assert_eq!(result["usedToday"], 60.0);
+    }
+
+    #[test]
+    fn spending_a_stale_prompt_cannot_turn_policy_back_on() {
+        let fixture = Fixture::new();
+        assert_eq!(
+            fixture.run(request("earlier", 12.0)).unwrap()["automatic"],
+            false
+        );
+        fixture.settings(true, 100.0);
+        fixture.settings(false, 100.0);
+        let result = fixture.run(manual("earlier", Some(0.0))).unwrap();
+        assert_eq!(result["policySaved"], false);
+        assert_eq!(result["enabled"], false);
+        assert_eq!(result["approvedToday"], 12.0);
     }
 
     #[test]

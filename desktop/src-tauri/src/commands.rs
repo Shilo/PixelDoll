@@ -13,6 +13,7 @@ use tokio::sync::{Mutex as AsyncMutex, watch};
 
 pub struct Desktop {
     broker: Arc<Broker>,
+    spending: crate::spending::Spending,
     polling: AsyncMutex<()>,
     renderer: watch::Sender<u64>,
     registration: Arc<Mutex<Registration>>,
@@ -34,17 +35,26 @@ pub fn desktop_build(app: AppHandle) -> Value {
         "rendererGeneration": generation,
         "brokerAvailable": generation.is_some(),
         "rendererReloadFence": true,
-        "rendererFeatures": ["reload-fence"],
+        "rendererFeatures": ["reload-fence", "spending-policy"],
         "testIsolation": cfg!(feature = "test-isolation")
     })
 }
 
 impl Desktop {
-    pub fn start() -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn start(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
         let registration = registration()?;
+        #[cfg(feature = "test-isolation")]
+        let spending_root = {
+            let _ = app;
+            test_root()?
+        };
+        #[cfg(not(feature = "test-isolation"))]
+        let spending_root = app.path().app_local_data_dir()?;
+        let spending = crate::spending::Spending::new(spending_root.join("spending-v1.json"));
         let broker = async_runtime::block_on(async { Broker::new() })?;
         Ok(Self {
             broker: Arc::new(broker),
+            spending,
             polling: AsyncMutex::new(()),
             renderer: watch::channel(0).0,
             registration: Arc::new(Mutex::new(registration)),
@@ -244,6 +254,36 @@ pub async fn desktop_enabled(state: State<'_, Desktop>) -> Result<bool, &'static
         pixeldoll_mcp::is_enabled().map_err(|_| "connection_unavailable")
     })
     .await
+}
+
+#[tauri::command]
+pub fn desktop_spending(
+    window: WebviewWindow,
+    state: State<'_, Desktop>,
+    action: crate::spending::Action,
+    session: Option<String>,
+    renderer_generation: Option<String>,
+) -> Result<Value, &'static str> {
+    use crate::spending::Action;
+    let local = window.label() == crate::SETTINGS;
+    let main = window.label() == crate::MAIN;
+    let generation = state.renderer.borrow();
+    match &action {
+        Action::Status if main || local => {}
+        Action::Settings { .. } if local => {}
+        Action::Request { .. } | Action::Manual { .. } | Action::Verify { .. }
+            if main
+                && renderer_generation.as_deref() == Some(generation.to_string().as_str())
+                && session
+                    .as_deref()
+                    .is_some_and(|id| state.broker.session_is_active(id)) => {}
+        Action::Cancel { .. } | Action::Settle { .. } | Action::Reset
+            if main && renderer_generation.as_deref() == Some(generation.to_string().as_str()) => {}
+        _ => return Err("spending_unavailable"),
+    }
+    state
+        .spending
+        .dispatch(action, session.as_deref(), Some(*generation))
 }
 
 #[tauri::command]

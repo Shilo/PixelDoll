@@ -1,0 +1,184 @@
+import { writable } from 'svelte/store';
+import { sha256 } from '../lib/image/hash.ts';
+import { invoke, type DesktopRendererBuild } from './native.ts';
+import { GRANT_DURATION_MS, type Grant } from '../studio/automation/paid/ledger.ts';
+import type { JobRec } from '../lib/pixellab/queue.ts';
+
+export type SpendingAudit =
+	| { kind: 'auto' | 'manual'; at: number; client: string; maximum: number; used: number }
+	| { kind: 'settings'; at: number; enabled: boolean; limit: number };
+
+export interface SpendingStatus {
+	enabled: boolean;
+	limit: number;
+	usedToday: number;
+	approvedToday: number;
+	audit: SpendingAudit[];
+}
+
+async function withSpendingBridge() {
+	const build = await invoke<DesktopRendererBuild>('desktop_build');
+	if (!build.rendererFeatures?.includes('spending-policy') || !build.rendererGeneration) return;
+	const rendererGeneration = build.rendererGeneration;
+	return <T>(action: object, session?: string) =>
+		invoke<T>('desktop_spending', { action, session, rendererGeneration });
+}
+
+export const spendingChanged = writable(0);
+let incompleteDay: string | undefined;
+
+export function markSpendingAuditIncomplete() {
+	incompleteDay = new Date().toDateString();
+}
+
+export function completeApprovedTotal(total: number) {
+	return incompleteDay === new Date().toDateString() ? undefined : total;
+}
+
+const changed = <T>(value: T) => {
+	spendingChanged.update((revision) => revision + 1);
+	return value;
+};
+
+export const spendingStatus = () =>
+	invoke<SpendingStatus>('desktop_spending', { action: { kind: 'status' } });
+
+let reset: Promise<void> | undefined;
+let lastResetRevision = 0;
+let resetRequested = 0;
+
+export function resetSpendingForCredential(revision: number) {
+	resetRequested = Math.max(resetRequested, revision);
+	if (lastResetRevision >= resetRequested) return;
+	if (!reset) {
+		reset = (async () => {
+			const bridge = await withSpendingBridge();
+			while (bridge && lastResetRevision < resetRequested) {
+				const revision = resetRequested;
+				await bridge({ kind: 'reset' }).then(changed);
+				lastResetRevision = revision;
+			}
+		})().finally(() => {
+			reset = undefined;
+		});
+	}
+	return reset;
+}
+
+export async function requestSpending(
+	session: string,
+	id: string,
+	maximum: number,
+	client: string,
+	revision: number,
+	key: string
+) {
+	const bridge = await withSpendingBridge();
+	if (!bridge) return;
+	await resetSpendingForCredential(revision);
+	const saltKey = 'pixeldoll.desktopSpendingSalt';
+	const salt = localStorage.getItem(saltKey) ?? crypto.randomUUID();
+	localStorage.setItem(saltKey, salt);
+	const credential = await sha256(`pixelDoll:spending:${salt}:${key}`);
+	const result = await bridge<SpendingStatus & { automatic: boolean }>(
+		{ kind: 'request', id, maximum, client, credential },
+		session
+	);
+	if (result.automatic) changed(result);
+	return {
+		result,
+		approve: (limit?: number) =>
+			bridge<{ policySaved: boolean }>({ kind: 'manual', id, limit }, session).then(
+				changed,
+				(error) => {
+					markSpendingAuditIncomplete();
+					throw error;
+				}
+			),
+		cancel: () => bridge({ kind: 'cancel', id }, session),
+		verify: () =>
+			bridge({ kind: 'verify', id }, session).then(
+				() => true,
+				() => false
+			),
+		settle: (used: number) => bridge({ kind: 'settle', id, used }, session).then(changed)
+	};
+}
+
+export type SpendingRequest = NonNullable<Awaited<ReturnType<typeof requestSpending>>>;
+
+/** Only release the unused part after admission has closed and every in-flight operation has a known bound. */
+export class AutomaticGrant {
+	#closed = false;
+	get closed() {
+		return this.#closed;
+	}
+	#settled = false;
+	#active = 0;
+	#used = 0;
+	#timer: ReturnType<typeof setTimeout>;
+	constructor(
+		readonly request: SpendingRequest,
+		readonly grant: Grant
+	) {
+		this.#timer = setTimeout(() => this.close(), GRANT_DURATION_MS);
+	}
+
+	verify = async () => {
+		if (this.#closed) return false;
+		const allowed = await this.request.verify();
+		if (!allowed) this.close();
+		return !this.#closed && allowed;
+	};
+
+	begin() {
+		if (this.#closed) return;
+		this.#active++;
+		let finished = false;
+		return (used = 0) => {
+			if (finished) return;
+			finished = true;
+			this.#active--;
+			if (used > 0) this.#used += Math.ceil(used * 100 - 1e-9);
+			this.#settle();
+		};
+	}
+
+	close() {
+		if (this.#closed) return;
+		this.#closed = true;
+		clearTimeout(this.#timer);
+		this.#settle();
+	}
+
+	#settle() {
+		if (!this.#closed || this.#active || this.#settled) return;
+		this.#settled = true;
+		void this.request
+			.settle(Math.min(this.grant.limit, this.#used) / 100)
+			.catch((error) =>
+				console.warn(
+					'PixelDoll kept the reservation because AI spending could not be settled.',
+					error
+				)
+			);
+	}
+}
+
+export function chargedForOperation(maximum: number, postCount: number, jobs: readonly JobRec[]) {
+	if (!postCount) return 0;
+	const submitted = jobs.filter((job) => job.method === 'POST' && job.submittedAt != null);
+	if (
+		submitted.length !== postCount ||
+		submitted.some(
+			(job) =>
+				job.costUnknown ||
+				!['done', 'failed', 'canceled'].includes(job.state) ||
+				(job.state !== 'done' && job.gens === 0 && !job.paidRefusal)
+		)
+	)
+		return maximum;
+	// Amounts exchanged with the durable ledger are exact hundredths.
+	const used = submitted.reduce((total, job) => total + job.gens, 0);
+	return used === 0 ? 0 : Math.min(maximum, Math.ceil(used * 100 - 1e-9) / 100);
+}

@@ -12,6 +12,7 @@
 	import { closeSettingsActivity, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import Sheet from './Sheet.svelte';
+	import { isDesktop } from '../lib/renderer.ts';
 	import PixelLabUsage from './PixelLabUsage.svelte';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { balancePlan, cancelPlan, queuedPlan } from './apiPlans.ts';
@@ -436,6 +437,13 @@
 		{#if !ui.waitingForTab && !running.length && !queued.length && !flowsPending}<p class="muted">
 				{t('activity.nothing')}
 			</p>{/if}
+		{#if isDesktop()}
+			{#await import('../desktop/ui/SpendingActivity.svelte') then { default: SpendingActivity }}
+				<SpendingActivity />
+			{:catch error}
+				{console.warn('PixelDoll could not load the AI spending activity view.', error) ?? ''}
+			{/await}
+		{/if}
 		<PixelLabUsage>
 			{#snippet actions()}
 				{#if app.key}<span class="api-action"

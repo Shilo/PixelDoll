@@ -127,7 +127,7 @@ test('a grant expiring after the send marker is saved still prevents the POST', 
 	await queue.tick();
 	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
 	expect(api).not.toHaveBeenCalled();
-	expect(revoke()).toEqual({ postInvoked: false });
+	expect(revoke()).toEqual({ postInvoked: false, postCount: 0 });
 });
 
 test('a closed native session blocks the POST before the renderer receives revocation', async () => {
@@ -141,7 +141,7 @@ test('a closed native session blocks the POST before the renderer receives revoc
 	expect(verify).toHaveBeenCalledOnce();
 	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
 	expect(api).not.toHaveBeenCalled();
-	expect(revoke()).toEqual({ postInvoked: false });
+	expect(revoke()).toEqual({ postInvoked: false, postCount: 0 });
 });
 
 test.each([
@@ -170,7 +170,7 @@ test.each([
 		h.forward();
 		await queue.tick();
 		expect(posts()).toHaveLength(1);
-		expect(revoke()).toEqual({ postInvoked: true });
+		expect(revoke()).toEqual({ postInvoked: true, postCount: 1 });
 		const studio = await queue.enqueue({ ...request, path, body: { seed: 43 } });
 		await queue.tick();
 		expect(h.records.get(studio.id)).toMatchObject({ state: 'queued', requestStarted: false });

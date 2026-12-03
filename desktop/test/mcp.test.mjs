@@ -566,15 +566,15 @@ async function expectInterruption(call) {
 	else errorMatching(outcome.result, /disconnected during the call/i);
 }
 
-async function answerBudget(client, cdp, { generations, purpose }, approve) {
-	const request = data(await runTool(client, 'request_budget', { generations, purpose }));
-	assert.equal(request.answer, 'pending');
-	assert(request.activityId, 'The budget request must return an activity ID.');
+function budgetDialog(purpose) {
+	return `[...document.querySelectorAll('dialog[open][role="alertdialog"]')]
+		.find((element) => element.textContent.includes(${JSON.stringify(purpose)}))`;
+}
+
+async function resolveBudget(client, cdp, purpose, request, approve) {
 	const selector = approve ? 'button[data-variant="primary"]' : 'button[data-trail="confirm.cancel"]';
 	await until('the budget approval dialog', () => cdp.evaluate(`(() => {
-		const dialog = [...document.querySelectorAll('dialog[open][role="alertdialog"]')]
-			.find((element) => element.textContent.includes(${JSON.stringify(purpose)}));
-		const button = dialog?.querySelector(${JSON.stringify(selector)});
+		const button = (${budgetDialog(purpose)})?.querySelector(${JSON.stringify(selector)});
 		if (!button || button.disabled) return false;
 		button.click();
 		return true;
@@ -585,6 +585,14 @@ async function answerBudget(client, cdp, { generations, purpose }, approve) {
 		return entry.answer !== 'pending' && entry.answer;
 	});
 	assert.equal(answer, approve ? 'allowed' : 'denied');
+}
+
+async function answerBudget(client, cdp, budget, approve, configure) {
+	const request = data(await runTool(client, 'request_budget', budget));
+	assert.equal(request.answer, 'pending');
+	assert(request.activityId, 'The budget request must return an activity ID.');
+	if (configure) await configure(budgetDialog(budget.purpose));
+	await resolveBudget(client, cdp, budget.purpose, request, approve);
 }
 
 async function nextHostedRelease(dist) {
@@ -708,7 +716,7 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 		{ rendererAbi: build.rendererAbi, rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
 		{ rendererAbi: 1, rendererAbiMin: 1, rendererAbiMax: 2 }
 	);
-	assert.deepEqual(build.rendererFeatures, ['reload-fence']);
+	assert.deepEqual(build.rendererFeatures, ['reload-fence', 'spending-policy']);
 	assert.equal(await studio.invoke('desktop_enabled'), false);
 	for (const [command, args] of [
 		['desktop_clients', {}],
@@ -719,6 +727,11 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 	]) {
 		await assert.rejects(studio.invoke(command, args), /not allowed|denied/i, command);
 	}
+	const settingsAction = { kind: 'settings', enabled: true, limit: 0 };
+	await assert.rejects(studio.invoke('desktop_spending', {
+		action: settingsAction, rendererGeneration: build.rendererGeneration
+	}), /spending_unavailable/);
+	assert.equal((await studio.invoke('desktop_spending', { action: { kind: 'status' } })).enabled, false);
 	assert.equal(await readFile(f.config, 'utf8'), f.original);
 	await studio.invoke('desktop_show');
 	await studio.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
@@ -1293,4 +1306,71 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		Object.values(storageUrls).map((url) => `GET ${url}`).sort());
 	assert.deepEqual(cdp.mocks.unexpected, [], 'Only declared mock routes were requested.');
 	t.diagnostic('Closing the Studio window kept MCP available. After the submitting companion exited, hidden Studio saved the character and another session recovered its receipt.');
+
+	const spendingStatus = () => cdp.invoke('desktop_spending', { action: { kind: 'status' } });
+	const toggleAutoApproval = async (dialog) => {
+		await until('the automatic approval checkbox', () => cdp.evaluate(`(() => {
+			const checkbox = (${dialog})?.querySelector('input[type="checkbox"]');
+			if (!checkbox || checkbox.checked) return false;
+			checkbox.click();
+			return true;
+		})()`));
+	};
+	await answerBudget(observer, cdp, { generations: 1, purpose: 'Cancel automatic approval opt-in' }, false, toggleAutoApproval);
+	assert.equal((await spendingStatus()).enabled, false, 'Canceling leaves automatic approval off.');
+
+	await answerBudget(observer, cdp, { generations: 1, purpose: 'Save automatic approval opt-in' }, true, async (dialog) => {
+		await toggleAutoApproval(dialog);
+		const input = `(${dialog}).querySelector('input[inputmode="decimal"]')`;
+		const button = `(${dialog}).querySelector('button[data-variant="primary"]')`;
+		const setLimit = (value) => cdp.evaluate(`(() => {
+			const input = ${input};
+			input.value = ${JSON.stringify(value)};
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+		})()`);
+		assert.equal(await cdp.evaluate(`${input}.value`), '100');
+		const pricedLabel = await cdp.evaluate(`${button}.textContent.trim()`);
+		assert.match(pricedLabel, /\b1 generation\b/);
+		await setLimit('');
+		assert.equal(await cdp.evaluate(`${button}.disabled`), true, 'Blank is invalid.');
+		assert.equal(await cdp.evaluate(`${button}.textContent.trim()`), pricedLabel);
+		await setLimit('0');
+		assert.equal(await cdp.evaluate(`${button}.disabled`), false);
+		assert.match(await cdp.evaluate(`(${dialog}).textContent`), /No daily limit/);
+		await setLimit('100');
+		assert.equal(await cdp.evaluate(`${button}.textContent.trim()`), pricedLabel);
+	});
+
+	const beforePolicyReload = (await cdp.invoke('desktop_build')).rendererGeneration;
+	await cdp.send('Page.reload');
+	await until('the reloaded Studio and mock account', async () => {
+		try {
+			const current = await cdp.invoke('desktop_build');
+			if (current.rendererGeneration === beforePolicyReload) return false;
+		} catch (error) {
+			if (/TAURI_INTERNALS|Cannot find context|Execution context was destroyed/i.test(error.message)) return false;
+			throw error;
+		}
+		const result = await runTool(observer, 'pixeldoll_overview');
+		return !result.isError && data(result).connection.connected;
+	});
+	const { enabled, limit } = await spendingStatus();
+	assert.deepEqual({ enabled, limit }, { enabled: true, limit: 100 });
+
+	const contender = await f.connect('Second automatic budget requester');
+	const competingBudgets = [observer, contender].map((client, index) => ({
+		client, budget: { generations: 60, purpose: `Competing automatic budget ${index + 1}` }
+	}));
+	const decisions = await Promise.all(competingBudgets.map(async ({ client, budget }) => ({
+		client, budget, request: data(await runTool(client, 'request_budget', budget))
+	})));
+	assert.deepEqual(decisions.map(({ request }) => request.answer).sort(), ['allowed', 'pending']);
+	const admitted = decisions.find(({ request }) => request.answer === 'allowed');
+	assert.equal(admitted.request.budget.remaining, 60);
+	assert.equal(await cdp.evaluate(`Boolean(${budgetDialog(admitted.budget.purpose)})`), false);
+	const blocked = decisions.find(({ request }) => request.answer === 'pending');
+	await resolveBudget(blocked.client, cdp, blocked.budget.purpose, blocked.request, false);
+	assert.equal(cdp.mocks.creates, 2, 'Budget admission alone did not submit a generation.');
+	assert.deepEqual(cdp.mocks.unexpected, []);
+	t.diagnostic('The saved policy survived reload and two MCP clients could not reserve more than the shared limit.');
 });

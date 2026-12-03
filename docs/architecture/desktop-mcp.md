@@ -23,6 +23,14 @@ Studio applies website releases through the PWA page reload. The broker fences n
 
 Paid tools quote the work first. Studio brings up approval, reserves the cost, and records the receipt before dispatch. Desktop rechecks the companion lease at each paid POST boundary. A closed lease revokes pending approvals and stops unsent work once detected. Already submitted jobs can finish and charge. Receipt recovery accepts the original activity ID or an exact request replay with its retained random v4 UUID. A transport error after dispatch is ambiguous and never triggers a resend. [MCP tool security](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#security-considerations)
 
+### Automatic spending approvals
+
+Automatic approvals start off. One device-wide policy covers the connected AI apps. A user can turn it on in the bundled AI apps settings or opt in when approving a spending request in Studio. The first-use limit is 100 gens per local day. An explicit zero removes the daily limit. The current request still requires manual approval and can exceed that limit. Future requests above the available allowance return to the ordinary approval dialog.
+
+Each automatic grant reserves its full maximum in the native journal before Studio can use it. Once a grant closes and its work settles, the journal returns unused capacity to the day that held the reservation. Ambiguous work retains its reserved amount, and an interrupted renderer leaves its outstanding reservations in the journal. Manual approvals add context in Activity without consuming the automatic allowance. Disabling the policy invalidates existing automatic grants. The paid queue still checks the credential revision and the native client lease before sending each request.
+
+The hosted Studio can ask the native shell to enable the policy only as part of answering a tracked, pending request. The bundled settings window has a separate settings action. A device-salted credential fingerprint prevents an earlier account’s policy from carrying over when the key changes. The policy and Activity journal are outside the library, preferences, backups and MCP tool catalog. The hosted renderer already answers spending approvals. A compromised deployment could also persist automatic approval through this command, and that policy may survive a later healthy deployment.
+
 ### Hosted tool results
 
 A hosted Studio compromise could send misleading tool results to connected AI apps, which may have permission to run commands or edit files. Relevant paths include a malicious dependency, takeover of a GitHub account or the CI pipeline, and DNS or domain hijacking.

@@ -8,6 +8,7 @@ fn main() {
         "desktop_clients",
         "desktop_enabled",
         "desktop_session_active",
+        "desktop_spending",
         "desktop_set_enabled",
         "desktop_register_client",
         "desktop_setup",

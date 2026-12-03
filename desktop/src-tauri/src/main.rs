@@ -2,6 +2,7 @@
 
 mod commands;
 mod native_update;
+mod spending;
 
 use std::{
     collections::HashMap,
@@ -77,6 +78,7 @@ fn main() {
             commands::desktop_clients,
             commands::desktop_enabled,
             commands::desktop_session_active,
+            commands::desktop_spending,
             commands::desktop_set_enabled,
             commands::desktop_register_client,
             commands::desktop_setup
@@ -104,7 +106,7 @@ fn main() {
             if show_studio {
                 show(&window)?;
             }
-            let broker_available = match commands::Desktop::start() {
+            let broker_available = match commands::Desktop::start(app.handle()) {
                 Ok(desktop) => app.manage(desktop),
                 Err(error) => {
                     eprintln!("PixelDoll AI apps: {error}");

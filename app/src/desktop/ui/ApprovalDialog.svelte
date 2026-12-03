@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
+	import { refreshBalance } from '../../lib/app.svelte.ts';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
 	import type { Approval } from '../../studio/automation/paid/approval.ts';
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
@@ -24,12 +26,14 @@
 	const approvedToday = $derived(approval.autoApproval?.approvedToday ?? 0);
 	const requester = $derived(approval.clientLabel?.trim());
 	const gens = $derived(
-		text('upToGens', {
-			gens: text(approval.generations === 1 ? 'generation' : 'generations', {
-				count: formatNumber(approval.generations)
-			})
+		text(approval.generations === 1 ? 'generation' : 'generations', {
+			count: formatNumber(approval.generations)
 		})
 	);
+
+	onMount(() => {
+		void refreshBalance();
+	});
 	const cost = $derived(
 		approval.usd === undefined
 			? gens
@@ -73,8 +77,6 @@
 			<bdi>{approval.purpose}</bdi>
 		</p>
 		<p>{text('budgetScope')}</p>
-		<p>{text('budgetReplacement')}</p>
-		<p>{text('budgetRevocation')}</p>
 		<div class="spending">
 			<PixelLabUsage detailed />
 			{#if approvedToday > 0}

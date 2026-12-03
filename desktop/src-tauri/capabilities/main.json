@@ -13,6 +13,7 @@
     "allow-desktop-reply",
     "allow-desktop-show",
     "allow-desktop-enabled",
+    "allow-desktop-spending",
     "allow-desktop-session-active"
   ]
 }
