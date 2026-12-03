@@ -1,4 +1,7 @@
 {
+	"downloadSaved": "Download salvo como {name}.",
+	"downloadDone": "Download salvo.",
+	"downloadFile": "o arquivo",
 	"studioVersion": "Studio {version}",
 	"desktopVersion": "Desktop {version}",
 	"desktopUpdateAvailable": "Atualização do aplicativo para desktop disponível: {version}",

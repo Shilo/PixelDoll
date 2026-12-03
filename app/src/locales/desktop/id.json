@@ -1,4 +1,7 @@
 {
+	"downloadSaved": "Unduhan disimpan sebagai {name}.",
+	"downloadDone": "Unduhan disimpan.",
+	"downloadFile": "file",
 	"studioVersion": "Studio {version}",
 	"desktopVersion": "Desktop {version}",
 	"desktopUpdateAvailable": "Pembaruan desktop tersedia: {version}",

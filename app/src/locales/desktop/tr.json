@@ -1,4 +1,7 @@
 {
+	"downloadSaved": "İndirilen dosya {name} adıyla kaydedildi.",
+	"downloadDone": "İndirilen dosya kaydedildi.",
+	"downloadFile": "dosya",
 	"studioVersion": "Stüdyo {version}",
 	"desktopVersion": "Masaüstü {version}",
 	"desktopUpdateAvailable": "Masaüstü güncellemesi var: {version}",

@@ -1,4 +1,5 @@
 import { installApprovals } from './approvals.ts';
+import { listenForDownloads } from './downloadFeedback.ts';
 import { invoke } from './native.ts';
 
 interface Call {
@@ -28,11 +29,15 @@ async function respond(call: Call, signal: AbortSignal) {
 export function startDesktop() {
 	const active = new Map<string, AbortController>();
 	const unsubscribe = installApprovals(() => invoke('desktop_show'));
+	const downloads = listenForDownloads().catch((error) =>
+		console.warn('PixelDoll could not listen for download results.', error)
+	);
 	addEventListener(
 		'pagehide',
 		() => {
 			for (const request of active.values()) request.abort();
 			unsubscribe();
+			void downloads.then((unlisten) => unlisten?.());
 		},
 		{ once: true }
 	);

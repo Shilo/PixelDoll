@@ -4,6 +4,8 @@
   "local": true,
   "webviews": ["main"],
   "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "allow-desktop-build",
     "allow-desktop-next",
     "allow-desktop-reply",

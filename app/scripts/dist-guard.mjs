@@ -32,6 +32,7 @@ const DEV_UI = ['data-local-developer-rigs', '8-dir held dress: every direction 
 const AUTOMATION = [
 	'desktop_next',
 	'desktop_build',
+	'pixeldoll-download-finished',
 	'https://pixeldoll.app/releases/desktop.json',
 	'__TAURI__',
 	'__TAURI_INTERNALS__',

@@ -1,4 +1,7 @@
 {
+	"downloadSaved": "下载已保存为 {name}。",
+	"downloadDone": "下载已保存。",
+	"downloadFile": "文件",
 	"studioVersion": "工作室 {version}",
 	"desktopVersion": "桌面版 {version}",
 	"desktopUpdateAvailable": "桌面版有可用更新：{version}",

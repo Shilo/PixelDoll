@@ -2,16 +2,21 @@
 
 mod commands;
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use tauri::{
-    App, AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    App, AppHandle, Emitter, EventTarget, Manager, Url, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     utils::config::BackgroundThrottlingPolicy,
-    webview::{NewWindowResponse, PageLoadEvent},
+    webview::{DownloadEvent, NewWindowResponse, PageLoadEvent},
 };
 
 const MAIN: &str = "main";
@@ -145,6 +150,7 @@ fn create_window(app: &App) -> Result<WebviewWindow, Box<dyn std::error::Error>>
         WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
             .data_store_identifier(identifier)
     };
+    let downloads = Mutex::new(HashMap::new());
     Ok(window
         .title(&app.package_info().name)
         .inner_size(1120.0, 760.0)
@@ -163,7 +169,40 @@ fn create_window(app: &App) -> Result<WebviewWindow, Box<dyn std::error::Error>>
             open_product_link(&url);
             NewWindowResponse::Deny
         })
+        .on_download(move |webview, event| {
+            match event {
+                DownloadEvent::Requested { url, destination } if url.scheme() == "blob" => {
+                    // Wry already resolved collisions. macOS omits the final path at completion.
+                    let mut pending = downloads.lock().unwrap_or_else(|error| error.into_inner());
+                    pending.insert(url, download_name(destination));
+                }
+                DownloadEvent::Finished { url, path, success } => {
+                    let started = downloads
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .remove(&url);
+                    if let Some(started) = started {
+                        let name = path.as_deref().and_then(download_name).or(started);
+                        let payload = serde_json::json!({ "name": name, "success": success });
+                        if let Err(error) = webview.emit_to(
+                            EventTarget::webview(MAIN),
+                            "pixeldoll-download-finished",
+                            payload,
+                        ) {
+                            eprintln!("PixelDoll download feedback: {error}");
+                        }
+                    }
+                }
+                _ => {}
+            }
+            true
+        })
         .build()?)
+}
+
+fn download_name(path: &Path) -> Option<String> {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
 }
 
 fn is_studio_origin(url: &Url) -> bool {
