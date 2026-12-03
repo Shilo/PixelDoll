@@ -47,7 +47,7 @@ public static class StudioWindow {
 	[DllImport("user32.dll", SetLastError = true)]
 	private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 	[DllImport("user32.dll")]
-	private static extern bool SetForegroundWindow(IntPtr hwnd);
+	private static extern int GetDlgCtrlID(IntPtr hwnd);
 
 	public static bool Close(IntPtr hwnd) {
 		const uint closeMessage = 0x0010;
@@ -70,11 +70,10 @@ public static class StudioWindow {
 				GetWindowText(child, button, button.Capacity);
 				var label = button.ToString().Replace("&", "");
 				if (label != action && !(action == "Allow access" && label == "OK")) return true;
-				// BM_CLICK can be ignored when the dialog loses focus on a shared desktop.
-				SetForegroundWindow(hwnd);
+				// Send the dialog's button notification directly so a shared desktop need not grant focus.
 				clicked = action == "Cancel"
 					? Close(hwnd)
-					: PostMessage(child, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+					: PostMessage(hwnd, 0x0111, new IntPtr(GetDlgCtrlID(child)), child);
 				return !clicked;
 			}, IntPtr.Zero);
 			return !clicked;
