@@ -149,6 +149,8 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	// NSIS expects /D= last and unquoted, even if the installation directory contains spaces.
 	const setup = spawn(oldInstaller, ['/S', '/NS', `/D=${installPath}`], { windowsVerbatimArguments: true, env });
 	assert.deepEqual(await once(setup, 'exit'), [0, null], 'the first version installed');
+	const companionPath = join(installPath, 'pixeldoll-mcp.exe');
+	const originalCompanion = await readFile(companionPath);
 	const app = spawn(join(installPath, 'pixeldoll.exe'), { env, stdio: ['ignore', 'ignore', 'pipe'] });
 	let diagnostics = '';
 	app.stderr.on('data', (chunk) => { diagnostics = (diagnostics + chunk).slice(-4096); });
@@ -222,12 +224,12 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	assert.equal((await retry()).kind, 'checking');
 	await until('the restored offer to stage again', async () => (await status()).kind === 'ready');
 
-	const companion = spawn(join(installPath, 'pixeldoll-mcp.exe'), { env, stdio: ['pipe', 'ignore', 'ignore'] });
+	const companion = spawn(companionPath, { env, stdio: ['pipe', 'ignore', 'ignore'] });
 	t.after(() => companion.kill());
 	await once(companion, 'spawn');
 	const blockedInstaller = spawn(newInstaller, ['/S', '/UPDATE', '/PIXELDOLLNATIVERESTART'], { env });
 	const [blockedExit] = await once(blockedInstaller, 'exit');
-	assert.notEqual(blockedExit, 0, 'the installer independently refuses a busy companion at takeover');
+	assert.notEqual(blockedExit, 0, 'the installer independently refuses a running installation');
 	assert.equal((await studio.invoke('desktop_build')).version, '0.0.91');
 	await studio.invoke('desktop_show', { settings: true });
 	await clickButton(settings, 'Restart to update');
@@ -237,6 +239,8 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	assert.equal(app.exitCode, null, 'Studio stays open when a companion is busy');
 	companion.stdin.end();
 	await once(companion, 'exit');
+	await until('the previous restart notice to clear', () =>
+		studio.evaluate('!document.querySelector(".studio-toast")?.textContent.includes("Close connected AI apps")'));
 
 	await clickButton(studio, 'Open desktop update settings');
 	await clickButton(settings, 'Restart to update');
@@ -255,6 +259,7 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	assert.equal(newBuild.version, '0.0.92');
 	assert.equal(newBuild.testIsolation, true);
 	assert.equal(newBuild.nativeUpdater, true);
+	assert.equal((await readFile(companionPath)).equals(originalCompanion), false, 'the new companion was installed with Studio');
 	assert.equal(await upgraded.evaluate("localStorage.getItem('pixeldoll.native-update-qualification')"), 'kept');
 	await until('the new build to recognize it is current', async () =>
 		(await upgraded.invoke('desktop_native_update', { retry: false })).kind === 'current');
