@@ -9,16 +9,33 @@ vi.mock('../../src/desktop/downloadFeedback.ts', () => ({
 	listenForDownloads: async () => () => {}
 }));
 
+const supportedBuild = { rendererAbiMin: 2, rendererAbiMax: 2, rendererGeneration: '2' };
+
 afterEach(() => {
 	desktopDispatcherFailure.set(undefined);
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
 });
 
-it('keeps ABI 1 available and picks the highest overlap for newer shells', () => {
-	expect(selectDesktopRendererAbi({ rendererAbi: 1 })).toBe(1);
+it('requires an ABI range including ABI 2 and picks the highest overlap', () => {
+	const scalarOnly = { rendererAbi: 2, rendererGeneration: '2' };
+	expect(selectDesktopRendererAbi(scalarOnly)).toBeUndefined();
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 1 })).toBeUndefined();
+	expect(selectDesktopRendererAbi({ rendererAbiMin: 2 })).toBeUndefined();
+	expect(selectDesktopRendererAbi(supportedBuild)).toBe(2);
 	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 50 })).toBe(2);
 	expect(selectDesktopRendererAbi({ rendererAbiMin: 3, rendererAbiMax: 50 })).toBeUndefined();
+});
+
+it('requires the reload fence in the advertised renderer features', async () => {
+	const invoke = vi.fn().mockResolvedValueOnce({
+		...supportedBuild,
+		rendererReloadFence: true
+	});
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
+
+	expect(await fenceDesktopPageReload()).toBeUndefined();
+	expect(invoke.mock.calls).toEqual([['desktop_build', undefined]]);
 });
 
 it('fences an update in the hosted settings shell even if the MCP broker could not start', async () => {
@@ -44,7 +61,7 @@ it('backs off across repeated transient build probe failures before starting the
 	vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
 	const invoke = vi
 		.fn(async (command: string) => {
-			if (command === 'desktop_build') return { rendererAbi: 1, rendererGeneration: '2' };
+			if (command === 'desktop_build') return supportedBuild;
 			throw 'disconnected';
 		})
 		.mockRejectedValueOnce(new Error('Bridge temporarily unavailable'))
@@ -69,7 +86,7 @@ it.each(['incompatible', 'disconnected'] as const)(
 	async (failure) => {
 		vi.useFakeTimers();
 		const invoke = vi.fn(async (command: string) => {
-			if (command === 'desktop_build') return { rendererAbi: 1, rendererGeneration: '2' };
+			if (command === 'desktop_build') return supportedBuild;
 			throw failure;
 		});
 		vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });

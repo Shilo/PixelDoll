@@ -1,7 +1,6 @@
 import { doc, ui } from './state.svelte.ts';
 import { t, type WhisperKey } from 'svelte-whisper';
 import type { CreationSection } from './creationSettings.ts';
-import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
 
 type StandardSettingsSection =
 	| 'general'
@@ -37,19 +36,8 @@ export const settingsLabels = {
 
 export type SettingsSection = StandardSettingsSection | 'ai-apps';
 
-export type SettingsLabel =
-	WhisperKey | 'desktop.aiApps' | 'desktop.connectAiApps' | 'desktop.openAiSettings';
-
-export function settingsText(label: SettingsLabel) {
-	if (label === 'desktop.aiApps') return desktopLocale()?.('aiApps') ?? t('aiApps.title');
-	if (label === 'desktop.connectAiApps') return desktopLocale()?.('title') ?? 'Connect AI apps';
-	if (label === 'desktop.openAiSettings')
-		return desktopLocale()?.('openAiSettings') ?? 'Open AI app settings';
-	return t(label);
-}
-
 export function settingsPageTitle(section: SettingsSection) {
-	if (section === 'ai-apps') return settingsText('desktop.aiApps');
+	if (section === 'ai-apps') return t('aiApps.title');
 	return t(settingsLabels[section]);
 }
 

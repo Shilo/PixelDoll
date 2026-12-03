@@ -3,30 +3,28 @@
 	import { t } from 'svelte-whisper';
 	import { ExternalLink, RefreshCw } from '../../studio/icons.ts';
 	import SettingsItemButton from '../../studio/SettingsItemButton.svelte';
-	import { desktopText as text } from '../../locales/desktop/index.ts';
-	import { invoke, listenDesktop, type DesktopRendererBuild } from '../native.ts';
+	import { invoke, listenDesktop } from '../native.ts';
+	import { desktopRestarting } from '../restartUpdate.ts';
 	import {
 		checkDesktopUpdate,
 		type DesktopBuild,
 		type DesktopUpdateResult
 	} from '../desktopUpdates.ts';
 
-	let { build }: { build: DesktopBuild & DesktopRendererBuild } = $props();
-	// Newer shells restart from here; older ones only offer it in their separate settings window.
-	const hosted = $derived(build.rendererFeatures?.includes('hosted-ai-settings') === true);
+	let { build }: { build: DesktopBuild } = $props();
 	let status = $state<'current' | 'unavailable' | 'failed'>();
 	let checking = $state(false);
 	let update = $state<{ version: string; url: string }>();
 	let ready = $state<string>();
-	let settingsError = $state(false);
-	let restarting = $state(false);
+	let authorizingRestart = $state(false);
+	const restarting = $derived(authorizingRestart || $desktopRestarting);
 	let restartFailed = $state(false);
 	let pending: Promise<DesktopUpdateResult> | undefined;
 	let poll: ReturnType<typeof setTimeout> | undefined;
 	const lifetime = new AbortController();
 	onMount(() => {
 		void check(true);
-		const subscription = hosted
+		const subscription = build.nativeUpdater
 			? listenDesktop('pixeldoll-native-update-status', () => {
 					if (!checking) void check(true);
 				}).catch((error) => console.warn('PixelDoll could not listen for desktop updates.', error))
@@ -97,56 +95,42 @@
 
 	async function restart() {
 		if (restarting) return;
-		restarting = true;
+		authorizingRestart = true;
 		restartFailed = false;
 		try {
 			// The shell rechecks the staged update, then asks this window to save and restart.
 			await invoke('desktop_authorize_update_restart');
 		} catch (error) {
+			if (error === 'user_cancelled') return;
 			restartFailed = true;
 			if (error === 'update_changed' || error === 'update_unavailable') await check(true);
 		} finally {
-			restarting = false;
-		}
-	}
-
-	async function openUpdateSettings() {
-		settingsError = false;
-		try {
-			await invoke('desktop_show', { settings: true });
-		} catch {
-			settingsError = true;
+			authorizingRestart = false;
 		}
 	}
 </script>
 
 {#if ready}
-	<span role="status" class="bu-muted">{text('desktopUpdateAvailable', { version: ready })}</span>
-	{#if hosted}
-		<SettingsItemButton aria-disabled={restarting || undefined} onclick={restart}>
-			<RefreshCw size={18} aria-hidden="true" />
-			{text(restarting ? 'desktopCheckingForUpdates' : 'desktopRestartToUpdate')}
-		</SettingsItemButton>
-		{#if restartFailed}<span role="alert">{text('desktopRestartFailed')}</span>{/if}
-	{:else}
-		<SettingsItemButton onclick={openUpdateSettings}>
-			<RefreshCw size={18} aria-hidden="true" />
-			{text('desktopOpenUpdateSettings')}
-		</SettingsItemButton>
-		{#if settingsError}<span role="alert">{text('openAiSettingsFailed')}</span>{/if}
-	{/if}
+	<span role="status" class="bu-muted"
+		>{t('desktop.desktopUpdateAvailable', { version: ready })}</span
+	>
+	<SettingsItemButton aria-disabled={restarting || undefined} onclick={restart}>
+		<RefreshCw size={18} aria-hidden="true" />
+		{t(restarting ? 'desktop.desktopRestarting' : 'desktop.desktopRestartToUpdate')}
+	</SettingsItemButton>
+	{#if restartFailed}<span role="alert">{t('desktop.desktopRestartFailed')}</span>{/if}
 {:else}
 	<SettingsItemButton aria-disabled={checking || undefined} onclick={() => check()}>
 		<RefreshCw size={18} aria-hidden="true" />
-		{text(checking ? 'desktopCheckingForUpdates' : 'desktopCheckForUpdates')}
+		{t(checking ? 'desktop.desktopCheckingForUpdates' : 'desktop.desktopCheckForUpdates')}
 	</SettingsItemButton>
 	<span role="status" class={['bu-muted', { sr: !update && !status }]}>
 		{#if update}
-			{text('desktopUpdateAvailable', { version: update.version })}
+			{t('desktop.desktopUpdateAvailable', { version: update.version })}
 		{:else if status === 'current'}
 			{t('versionRow.upToDate')}
 		{:else if status === 'unavailable'}
-			{text('desktopUpdateUnavailable')}
+			{t('desktop.desktopUpdateUnavailable')}
 		{:else if status === 'failed'}
 			{t('versionRow.updateFailed')}
 		{/if}
@@ -154,7 +138,7 @@
 	{#if update}
 		<SettingsItemButton onclick={openRelease}>
 			<ExternalLink size={18} aria-hidden="true" />
-			{text('desktopUpdateDownload')}
+			{t('desktop.desktopUpdateDownload')}
 		</SettingsItemButton>
 	{/if}
 {/if}

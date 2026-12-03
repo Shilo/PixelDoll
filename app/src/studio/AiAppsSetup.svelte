@@ -67,10 +67,6 @@
 	</SettingsItemButton>
 	<span id="{uid}-external" hidden>{t('noticeLink.opensInANewTab')}</span>
 	<p class="bu-muted small" id="{uid}-library">{t('aiApps.library')}</p>
-	<div class="first-prompt">
-		<p class="small">{t('aiApps.firstPrompt')}</p>
-		<PromptLine text={t('aiApps.prompt')} />
-	</div>
 	<div class="browser-tools">
 		{#if supported}
 			<SettingsItemToggle
@@ -83,8 +79,12 @@
 				<strong>{t('aiApps.browserTools')}</strong>
 			</SettingsItemToggle>
 			<p class="bu-muted" id="{uid}-browser">{t('aiApps.browserConsent')}</p>
-			{#if registered}
+			{#if enabled && registered}
 				<p role="status">{t('aiApps.tab', { count: registered })}</p>
+				<div class="first-prompt">
+					<p class="small">{t('aiApps.firstPrompt')}</p>
+					<PromptLine text={t('aiApps.prompt')} />
+				</div>
 			{:else if failed}
 				<p role="status">{t('aiApps.browserFailed')}</p>
 			{/if}

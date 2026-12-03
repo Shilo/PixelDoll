@@ -14,6 +14,7 @@
             "core:event:allow-listen", "core:event:allow-unlisten",
             "allow-desktop-build", "allow-desktop-next", "allow-desktop-reply",
             "allow-desktop-prepare-reload",
+            "allow-desktop-close-response",
             "allow-desktop-native-update", "allow-desktop-authorize-update-restart",
             "allow-desktop-restart-to-update", "allow-desktop-show",
             "allow-desktop-take-ai-apps-request", "allow-desktop-clients", "allow-desktop-enabled",
@@ -30,6 +31,7 @@
           "permissions": [
             "core:event:allow-listen", "core:event:allow-unlisten",
             "allow-desktop-build", "allow-desktop-next", "allow-desktop-prepare-reload",
+            "allow-desktop-close-response",
             "allow-desktop-native-update", "allow-desktop-authorize-update-restart",
             "allow-desktop-restart-to-update",
             "allow-desktop-reply",

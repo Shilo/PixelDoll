@@ -1,6 +1,5 @@
-use crate::i18n::Text;
 use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI, RENDERER_ABI_MIN};
-use pixeldoll_registration::Registration;
+use pixeldoll_registration::{Registration, Status};
 use serde_json::Value;
 #[cfg(feature = "test-isolation")]
 use std::path::PathBuf;
@@ -8,8 +7,8 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager, State, WebviewWindow, async_runtime};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow, async_runtime};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 
 pub struct Desktop {
@@ -17,11 +16,27 @@ pub struct Desktop {
     spending: Arc<crate::spending::Spending>,
     polling: AsyncMutex<()>,
     renderer: watch::Sender<u64>,
+    close: Mutex<WindowClose>,
     fallback_fence: Mutex<Option<(u64, Instant)>>,
     registration: Option<Arc<Mutex<Registration>>>,
     pub(super) confirmation: AsyncMutex<Option<Instant>>,
-    consent_revision: Arc<Mutex<u64>>,
+    consent_revision: Mutex<u64>,
 }
+
+#[derive(Default)]
+struct WindowClose {
+    last_id: u64,
+    pending: Option<CloseRequest>,
+}
+
+struct CloseRequest {
+    id: u64,
+    generation: u64,
+    deadline: Instant,
+    accepted: bool,
+}
+
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[tauri::command]
 pub fn desktop_build(app: AppHandle) -> Value {
@@ -29,13 +44,11 @@ pub fn desktop_build(app: AppHandle) -> Value {
     serde_json::json!({
         "version": app.package_info().version.to_string(),
         "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
-        "rendererAbi": RENDERER_ABI_MIN,
         "rendererAbiMin": RENDERER_ABI_MIN,
         "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
-        "rendererReloadFence": true,
-        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale"],
+        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "safe-window-close"],
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })
@@ -104,10 +117,11 @@ impl Desktop {
             spending: Arc::new(spending),
             polling: AsyncMutex::new(()),
             renderer: watch::channel(0).0,
+            close: Mutex::default(),
             fallback_fence: Mutex::new(None),
             registration,
             confirmation: AsyncMutex::new(None),
-            consent_revision: Arc::new(Mutex::new(0)),
+            consent_revision: Mutex::new(0),
         })
     }
 
@@ -120,36 +134,138 @@ impl Desktop {
         });
     }
 
-    pub(super) async fn set_enabled(
+    pub(super) fn request_window_close(&self, app: &AppHandle) {
+        let generation = self.renderer_generation();
+        let id = {
+            let mut close = self.close.lock().unwrap();
+            if close
+                .pending
+                .as_ref()
+                .is_some_and(|request| request.accepted || request.generation == generation)
+            {
+                return;
+            }
+            close.last_id = close.last_id.wrapping_add(1);
+            let id = close.last_id;
+            close.pending = Some(CloseRequest {
+                id,
+                generation,
+                deadline: Instant::now() + CLOSE_TIMEOUT,
+                accepted: false,
+            });
+            id
+        };
+        let emitted = app.emit_to(
+            EventTarget::webview(crate::MAIN),
+            "pixeldoll-close-requested",
+            serde_json::json!({
+                "requestId": id.to_string(),
+                "rendererGeneration": generation.to_string(),
+            }),
+        );
+        let app = app.clone();
+        async_runtime::spawn(async move {
+            match emitted {
+                Ok(()) => tokio::time::sleep(CLOSE_TIMEOUT).await,
+                Err(error) => eprintln!("PixelDoll window close request: {error}"),
+            }
+            let state = app.state::<Desktop>();
+            let expired = state
+                .close
+                .lock()
+                .unwrap()
+                .pending
+                .take_if(|request| request.id == id && !request.accepted);
+            if expired.is_some() && state.renderer_generation() == generation {
+                app.dialog()
+                    .message(crate::i18n::current(&app).text(crate::i18n::Text::CloseUnconfirmed))
+                    .title("PixelDoll Desktop")
+                    .kind(MessageDialogKind::Warning)
+                    .show(|_| {});
+            }
+        });
+    }
+
+    fn allow_revision(&self) -> Result<u64, &'static str> {
+        self.consent_revision
+            .lock()
+            .map(|revision| *revision)
+            .map_err(|_| "connection_unavailable")
+    }
+
+    fn set_enabled(
         &self,
+        app: &AppHandle,
         allow_revision: Option<u64>,
     ) -> Result<(), &'static str> {
-        let broker = self.broker.clone();
-        let consent_revision = Arc::clone(&self.consent_revision);
-        async_runtime::spawn_blocking(move || {
-            let mut revision = consent_revision
-                .lock()
-                .map_err(|_| "connection_unavailable")?;
-            if let Some(expected) = allow_revision
-                && expected != *revision
-            {
-                return Err("connection_busy");
-            }
-            let enabled = allow_revision.is_some();
-            if !enabled {
-                // An offline or in-app revoke supersedes any enable prompt already open.
-                *revision = revision.wrapping_add(1);
-            }
-            match &broker {
-                Some(broker) => broker.set_enabled(enabled),
-                None if !enabled => pixeldoll_mcp::set_enabled(false),
-                None => return Err("connection_unavailable"),
-            }
-            .map_err(|_| "connection_unavailable")
-        })
+        let mut revision = self
+            .consent_revision
+            .lock()
+            .map_err(|_| "connection_unavailable")?;
+        if let Some(expected) = allow_revision
+            && expected != *revision
+        {
+            return Err("connection_busy");
+        }
+        let enabled = allow_revision.is_some();
+        if !enabled {
+            // A revoke supersedes an enable that is waiting on a registration write.
+            *revision = revision.wrapping_add(1);
+        }
+        match &self.broker {
+            Some(broker) => broker.set_enabled(enabled),
+            None if !enabled => pixeldoll_mcp::set_enabled(false),
+            None => return Err("connection_unavailable"),
+        }
+        .map_err(|_| "connection_unavailable")?;
+        crate::ai_access_changed(app, enabled);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn desktop_close_response(
+    window: WebviewWindow,
+    state: State<'_, Desktop>,
+    request_id: String,
+    renderer_generation: String,
+    ready: bool,
+) -> Result<(), &'static str> {
+    if window.label() != crate::MAIN {
+        return Err("close_request_expired");
+    }
+    {
+        let renderer = state.renderer.borrow();
+        let mut close = state.close.lock().unwrap();
+        let request = close
+            .pending
+            .as_mut()
+            .filter(|request| {
+                !request.accepted
+                    && request.deadline > Instant::now()
+                    && request.generation == *renderer
+                    && request.id.to_string() == request_id
+                    && request.generation.to_string() == renderer_generation
+            })
+            .ok_or("close_request_expired")?;
+        if ready {
+            request.accepted = true;
+        } else {
+            close.pending = None;
+            return Ok(());
+        }
+    }
+    crate::native_update::quit(window.app_handle());
+    Ok(())
+}
+
+pub(super) async fn set_ai_access(
+    app: AppHandle,
+    allow_revision: Option<u64>,
+) -> Result<(), &'static str> {
+    async_runtime::spawn_blocking(move || app.state::<Desktop>().set_enabled(&app, allow_revision))
         .await
         .map_err(|_| "connection_unavailable")?
-    }
 }
 
 #[cfg(feature = "test-isolation")]
@@ -292,7 +408,7 @@ pub(super) async fn confirm(
     message: String,
     action: &str,
 ) -> Result<(), &'static str> {
-    // The test fixture drives registration through the app commands without OS UI.
+    // The bundled updater fixture drives native commands without OS UI.
     if cfg!(feature = "test-isolation") && crate::live_studio_url().is_ok_and(|url| url.is_none()) {
         return Ok(());
     }
@@ -422,30 +538,8 @@ pub async fn desktop_set_enabled(
     if window.label() != crate::MAIN {
         return Err("window_unavailable");
     }
-    if !enabled {
-        return state.set_enabled(None).await;
-    }
-    if !state.broker_available() {
-        return Err("connection_unavailable");
-    }
-    let mut operation = state
-        .confirmation
-        .try_lock()
-        .map_err(|_| "connection_busy")?;
-    let revision = *state
-        .consent_revision
-        .lock()
-        .map_err(|_| "connection_unavailable")?;
-    let locale = crate::i18n::current(window.app_handle());
-    confirm(
-        &state,
-        &mut operation,
-        &window,
-        locale.text(Text::AllowAccessPrompt).into(),
-        locale.text(Text::AllowAccess),
-    )
-    .await?;
-    state.set_enabled(Some(revision)).await
+    let revision = enabled.then(|| state.allow_revision()).transpose()?;
+    set_ai_access(window.app_handle().clone(), revision).await
 }
 
 #[tauri::command]
@@ -455,35 +549,24 @@ pub async fn desktop_register_client(
     client_id: String,
     add: bool,
 ) -> Result<Value, &'static str> {
-    let mut operation = state
-        .confirmation
-        .try_lock()
-        .map_err(|_| "connection_busy")?;
-    let change = register_action(&state, move |registration| {
-        registration.prepare_client(&client_id, add)
-    })
-    .await?;
-    let locale = crate::i18n::current(window.app_handle());
-    let (prompt, action) = if add {
-        (Text::AddSetupPrompt, Text::Add)
-    } else {
-        (Text::RemoveSetupPrompt, Text::Remove)
-    };
-    let mut message = locale.format(prompt, "{name}", &change.name);
-    message.push('\n');
-    for path in &change.config_paths {
-        message.push_str(&format!("\n{}", path.display()));
+    if window.label() != crate::MAIN {
+        return Err("window_unavailable");
     }
-    confirm(
-        &state,
-        &mut operation,
-        &window,
-        message,
-        locale.text(action),
-    )
-    .await?;
+    let app = window.app_handle().clone();
+    // Client setup is still available if the broker could not start.
+    let revision = (add && state.broker_available())
+        .then(|| state.allow_revision())
+        .transpose()?;
     register_action(&state, move |registration| {
+        let change = registration.prepare_client(&client_id, add)?;
         let outcome = registration.apply_client(&change)?;
+        if let Some(revision) = revision
+            && outcome.row.status == Status::Connected
+            && let Err(error) = app.state::<Desktop>().set_enabled(&app, Some(revision))
+        {
+            eprintln!("PixelDoll AI access after adding client setup: {error}");
+            return Err("access_enable_failed");
+        }
         serde_json::to_value(outcome).map_err(|_| "registration_unavailable")
     })
     .await

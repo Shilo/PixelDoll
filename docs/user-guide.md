@@ -23,21 +23,23 @@ For a verified copy blocked by its download flag, the following Terminal command
 xattr -dr com.apple.quarantine "/Applications/PixelDoll.app"
 ```
 
-## Use the Windows desktop app with AI apps
+## Use PixelDoll Desktop with AI apps
 
-The desktop preview uses a per-user Windows installer. After [installing PixelDoll](#install-pixeldoll-desktop), open it from the Start menu. If you're building the installer from source, follow the [desktop build instructions](architecture/desktop-mcp.md#build-the-windows-installer).
+After [installing PixelDoll](#install-pixeldoll-desktop) on Windows, macOS or Linux, open it from your app launcher.
 
-1. Open **Settings > AI apps**. Choose **Add** for the app you want, or **Set up** for manual instructions. Turn on **Allow AI apps to access PixelDoll**.
+1. Open **Settings > AI apps**. Choose **Add** for the app you want. For manual setup, choose **Set up**, follow the instructions, and turn on **Allow AI apps to access PixelDoll**.
 2. Reload the client's MCP configuration or start a fresh session. Ask, “Use PixelDoll to list my characters and show me a preview of the demo.” The desktop connection is designed to open PixelDoll on demand, including when its window is closed. [Client setup and troubleshooting](agent-integration.md)
 3. For generation, connect your PixelLab key in desktop PixelDoll and review the spending request there. If the AI app loses its connection during a job, check PixelDoll **Activity** before asking it to retry. A request already sent to PixelLab may finish and charge your account.
 
 Desktop PixelDoll has its own local library. To bring over characters from the website or PWA, export a Library backup there and restore it in the desktop app. Connected apps can read and edit the desktop library and may send tool results, including previews, to their AI provider. [Library backups](#library-backups)
 
-When setup offers an upgrade, keep **Update in place and keep MCP connections** to preserve the registered companion path and local access. Close AI client sessions that are using PixelDoll and choose **Quit** from the PixelDoll tray menu before running setup.
+To let connected AI apps spend without asking each time, turn on **Auto-approve future requests** in **Settings > AI apps** or when approving a request. The default is 100 gens per day. Enter 0 for no daily limit.
 
-For phone access, first try a PixelDoll tool on the Windows host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
+Windows and supported Mac builds can stage signed native updates in the background and apply them on a safe quit or launch. Choose **Restart to update** to apply one sooner. Website updates reload Studio in the same window. On Linux, or if the built-in updater is unavailable, download the new installer from About. Quit PixelDoll and close connected AI apps before installing. On Windows, choose **Update in place and keep MCP connections** when offered.
 
-To stop access immediately, turn off **Allow AI apps to access PixelDoll**. Setup stays in each app. To remove an app’s setup, choose **Remove** or delete the entry you added by hand, then restart that app. Closing the Studio window keeps PixelDoll in the Windows notification area. To uninstall, quit from the tray, end AI client sessions using PixelDoll, and back up the characters you want to keep. Then uninstall **PixelDoll** from Windows **Settings > Apps > Installed apps**. If uninstall reports that an AI app configuration needs attention, remove its `pixeldoll` entry in the affected app and retry uninstall. If Windows setup reports a missing `PixelDoll.exe`, reinstall to the same folder and run uninstall again. **Delete app data** keeps MCP configuration recovery backups. [Desktop verification status](known-issues.md#desktop-app-and-mcp) · [Recovery backup locations](research/2026-11-29-desktop-mcp/installer-qualification.md#what-delete-app-data-retains)
+For phone access, first try a PixelDoll tool on the desktop host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
+
+To stop access immediately, use **Turn off AI access** in the tray or turn off **Allow AI apps to access PixelDoll** in Settings. Setup stays in each app. To remove an app’s setup, choose **Remove** or delete the entry you added by hand, then restart that app. Closing the Studio window keeps PixelDoll in the tray while access is on. To uninstall on Windows, quit from the tray, end AI client sessions using PixelDoll, and back up the characters you want to keep. Then uninstall **PixelDoll** from Windows **Settings > Apps > Installed apps**. If uninstall reports that an AI app configuration needs attention, remove its `pixeldoll` entry in the affected app and retry uninstall. If Windows setup reports a missing `PixelDoll.exe`, reinstall to the same folder and run uninstall again. **Delete app data** keeps MCP configuration recovery backups. [Desktop verification status](known-issues.md#desktop-app-and-mcp) · [Recovery backup locations](research/2026-11-29-desktop-mcp/installer-qualification.md#what-delete-app-data-retains)
 
 ## Try the demo
 

@@ -38,6 +38,8 @@ const OFFLINE_URL: &str = "tauri://localhost/offline.html";
 #[derive(Default)]
 struct AiAppsRequest(AtomicBool);
 
+struct AiAccessTray(MenuItem<tauri::Wry>);
+
 fn main() {
     let context = tauri::generate_context!();
     let expected_identifier = if cfg!(feature = "test-isolation") {
@@ -78,6 +80,7 @@ fn main() {
             commands::desktop_build,
             commands::desktop_next,
             commands::desktop_prepare_reload,
+            commands::desktop_close_response,
             native_update::desktop_native_update,
             native_update::desktop_authorize_update_restart,
             native_update::desktop_restart_to_update,
@@ -158,11 +161,25 @@ fn main() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == MAIN
-                && window.app_handle().tray_by_id("pixeldoll").is_some()
             {
-                match window.hide() {
-                    Ok(()) => api.prevent_close(),
-                    Err(error) => eprintln!("PixelDoll window: {error}"),
+                api.prevent_close();
+                let app = window.app_handle();
+                if ai_access_enabled() == Some(true) && app.tray_by_id("pixeldoll").is_some() {
+                    match window.hide() {
+                        Ok(()) => return,
+                        Err(error) => eprintln!("PixelDoll window: {error}"),
+                    }
+                }
+                let Some(webview) = app.get_webview_window(MAIN) else {
+                    return;
+                };
+                if webview
+                    .url()
+                    .is_ok_and(|url| is_offline(&url) || url.as_str() == "about:blank")
+                {
+                    native_update::quit(app);
+                } else if let Some(state) = app.try_state::<commands::Desktop>() {
+                    state.request_window_close(app);
                 }
             }
         })
@@ -633,26 +650,44 @@ fn open_ai_apps(app: &AppHandle) -> Result<(), &'static str> {
     Ok(())
 }
 
-async fn turn_off_ai_access(app: AppHandle) {
-    let desktop = app.state::<commands::Desktop>();
-    match desktop.set_enabled(None).await {
-        Ok(()) => {
-            if let Err(error) = app.emit_to(
-                EventTarget::webview(MAIN),
-                "pixeldoll-ai-access-changed",
-                false,
-            ) {
-                eprintln!("PixelDoll AI access status: {error}");
-            }
-        }
+fn ai_access_enabled() -> Option<bool> {
+    match pixeldoll_mcp::is_enabled() {
+        Ok(enabled) => Some(enabled),
         Err(error) => {
-            eprintln!("PixelDoll could not revoke AI access: {error}");
-            app.dialog()
-                .message(i18n::current(&app).text(Text::TurnOffAiAccessFailed))
-                .title("PixelDoll Desktop")
-                .kind(MessageDialogKind::Error)
-                .show(|_| {});
+            eprintln!("PixelDoll AI access status: {error}");
+            None
         }
+    }
+}
+
+fn ai_access_changed(app: &AppHandle, enabled: bool) {
+    let handle = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || {
+        if let Some(item) = handle.try_state::<AiAccessTray>()
+            && let Err(error) = item.0.set_enabled(enabled)
+        {
+            eprintln!("PixelDoll AI access tray: {error}");
+        }
+        if let Err(error) = handle.emit_to(
+            EventTarget::webview(MAIN),
+            "pixeldoll-ai-access-changed",
+            enabled,
+        ) {
+            eprintln!("PixelDoll AI access status: {error}");
+        }
+    }) {
+        eprintln!("PixelDoll AI access notification: {error}");
+    }
+}
+
+async fn turn_off_ai_access(app: AppHandle) {
+    if let Err(error) = commands::set_ai_access(app.clone(), None).await {
+        eprintln!("PixelDoll could not revoke AI access: {error}");
+        app.dialog()
+            .message(i18n::current(&app).text(Text::TurnOffAiAccessFailed))
+            .title("PixelDoll Desktop")
+            .kind(MessageDialogKind::Error)
+            .show(|_| {});
     }
 }
 
@@ -680,7 +715,8 @@ fn create_tray(app: &App) -> tauri::Result<()> {
         app,
         "ai-off",
         locale.text(Text::TurnOffAiAccess),
-        true,
+        // Keep revoke available if the access marker cannot be read.
+        ai_access_enabled().unwrap_or(true),
         None::<&str>,
     )?;
     let quit_item = MenuItem::with_id(app, "quit", locale.text(Text::Quit), true, None::<&str>)?;
@@ -723,6 +759,7 @@ fn create_tray(app: &App) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    app.manage(AiAccessTray(ai_off));
     Ok(())
 }
 

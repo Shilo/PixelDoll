@@ -4,7 +4,7 @@ This guide describes the Windows desktop preview's setup. For recorded results b
 
 ## Register the local MCP server
 
-Install PixelDoll and open **Settings > AI apps**. Select **Add** beside the app you want to set up, or choose **Set up** for manual instructions. Turn on **Allow AI apps to access PixelDoll** and restart the client. While access is on, programs running under your sign-in can use the companion to read and edit the local library. AI providers may receive tool results. PixelLab spending requires a budget you approve in PixelDoll. [Desktop installation](user-guide.md#use-the-windows-desktop-app-with-ai-apps)
+Install PixelDoll and open **Settings > AI apps**. Select **Add** beside the app you want to set up, or choose **Set up** for manual instructions and turn on **Allow AI apps to access PixelDoll**. Restart the client. While access is on, programs running under your sign-in can use the companion to read and edit the local library. AI providers may receive tool results. PixelLab spending requires a budget you approve in PixelDoll. [Desktop installation](user-guide.md#use-pixeldoll-desktop-with-ai-apps)
 
 For manual setup, register a **stdio** server named `pixeldoll` in the configuration the client actually uses. Set its command to the absolute path of the installed `pixeldoll-mcp.exe`, alongside `pixeldoll.exe`, with an empty argument list. Pass the path as a single value. JSON strings require escaped backslashes, as in `"C:\\Path To\\PixelDoll\\pixeldoll-mcp.exe"`. Leave credentials out of the command and config.
 
@@ -40,13 +40,15 @@ To restore a library backup, select its ZIP through `preview_library_backup` and
 
 For paid work, connect PixelLab in PixelDoll. Ask for a `dryRun` estimate, then have the AI app call `request_budget` with the proposed generations and purpose. Review the reason and cap in PixelDoll on the host. The AI app can check the approval with `get_activity`. When it starts approved work, keep the returned `activityId` and use `get_activity` to follow the job and receipt. PixelLab account charges are separate from your AI app subscription.
 
+A desktop budget belongs to the requesting AI app's MCP connection. If the app uses one connection for several chats, those chats share the budget. MCP gives PixelDoll no trusted chat identity within that connection.
+
 Have the client generate a random v4 UUID for `requestId` before any paid start and retain it with the exact tool arguments. If it loses its connection, it can call `get_activity` with the original activity ID, or repeat that exact request and UUID to recover the retained receipt. A paid request already sent can finish or charge. If neither recovery identifier is available, check **Activity** in PixelDoll before asking for new work. Follow-up requests with a different ID can start new paid work and need a current budget.
 
 If PixelDoll reports a damaged receipt, check **Activity** for the original job and charge before asking for new work. PixelDoll retains the request key to prevent duplicate submission and keeps queue records when it cannot reconcile their charges.
 
 If tools are missing, open a fresh client session and verify the active configuration and the absolute executable path. If the catalog appears but a call fails, check that the desktop connection is enabled. Open PixelDoll directly to check the installation, then try a free tool again. Inspect the client's MCP output if the problem persists. [Client diagnostics](research/2026-11-29-desktop-mcp/notes/clients.md#registration-isolation-and-diagnostics)
 
-To stop all access immediately, turn off **Allow AI apps to access PixelDoll**. This ends current sessions and preserves setup. To clean up a client’s configuration, choose **Remove** for that app or delete an entry you added manually, then restart that client. [Uninstall and backup](user-guide.md#use-the-windows-desktop-app-with-ai-apps)
+To stop all access immediately, turn off **Allow AI apps to access PixelDoll**. This ends current sessions and preserves setup. To clean up a client’s configuration, choose **Remove** for that app or delete an entry you added manually, then restart that client. [Uninstall and backup](user-guide.md#use-pixeldoll-desktop-with-ai-apps)
 
 ## Tool coverage
 

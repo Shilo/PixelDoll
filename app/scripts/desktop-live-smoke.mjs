@@ -56,7 +56,11 @@ try {
 					invoke(command, args) {
 						switch (command) {
 							case 'desktop_build':
-								return Promise.resolve({ rendererAbi: 1, rendererGeneration: '1' });
+								return Promise.resolve({
+									rendererAbiMin: 2,
+									rendererAbiMax: 2,
+									rendererGeneration: '1'
+								});
 							case 'desktop_next':
 								window.desktopSmokePoll = args;
 								return new Promise(() => {});
@@ -71,14 +75,13 @@ try {
 		await studio.goto(`${origin}/`);
 		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.length > 0);
 		const poll = await studio.evaluate(() => window.desktopSmokePoll);
-		assert.equal(poll.abi, 1);
+		assert.equal(poll.abi, 2);
 		assert.equal(poll.rendererGeneration, '1');
 		assert(poll.catalog.some(({ name }) => name === 'render_frames'));
-		for (const tool of poll.catalog)
-			assert(
-				!Object.hasOwn(tool.annotations ?? {}, 'desktop'),
-				`${tool.name} kept desktop metadata`
-			);
+		assert.equal(
+			poll.catalog.find(({ name }) => name === 'request_budget')?.annotations.desktop?.clientName,
+			true
+		);
 
 		assert.equal(
 			await studio.evaluate(() => navigator.serviceWorker.ready.then((r) => r.scope)),

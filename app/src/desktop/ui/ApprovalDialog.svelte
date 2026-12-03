@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { refreshBalance } from '../../lib/app.svelte.ts';
-	import { desktopText as text } from '../../locales/desktop/index.ts';
 	import type { Approval } from '../../studio/automation/paid/approval.ts';
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
 	import PixelLabUsage from '../../studio/PixelLabUsage.svelte';
@@ -25,29 +24,22 @@
 	const blocked = $derived(canOptIn && optIn && dailyLimit === undefined);
 	const approvedToday = $derived(approval.autoApproval?.approvedToday ?? 0);
 	const requester = $derived(approval.clientLabel?.trim());
+	// Isolate the untrusted app name inside each translated sentence, regardless of its direction.
+	const app = $derived(
+		requester && requester !== 'AI app'
+			? String.fromCodePoint(0x2068) + requester + String.fromCodePoint(0x2069)
+			: t('desktop.genericRequester')
+	);
 	const gens = $derived(
-		text(approval.generations === 1 ? 'generation' : 'generations', {
-			count: formatNumber(approval.generations)
+		t('desktop.generations', {
+			count: approval.generations,
+			n: formatNumber(approval.generations)
 		})
 	);
 
 	onMount(() => {
 		void refreshBalance();
 	});
-	const cost = $derived(
-		approval.usd === undefined
-			? gens
-			: text('costWithUsd', {
-					gens,
-					usd: formatNumber(approval.usd, {
-						style: 'currency',
-						currency: 'USD',
-						currencyDisplay: 'code',
-						maximumFractionDigits: 4
-					})
-				})
-	);
-
 	function respond(approved: boolean) {
 		if (answered || (approved && blocked)) return;
 		answered = true;
@@ -56,42 +48,46 @@
 </script>
 
 <ConfirmDialog
-	title={text(approval.singleUse ? 'approveRequestTitle' : 'approveTitle')}
-	action={text('approve', { cost })}
+	title={t(approval.singleUse ? 'desktop.approveRequestTitle' : 'desktop.approveTitle')}
+	action={t('desktop.approve', { gens })}
 	cancel={t('common.cancel')}
 	{blocked}
 	onconfirm={() => respond(true)}
 	oncancel={() => respond(false)}
 >
 	<div class="approval-details">
-		<p>
-			{#if requester && requester !== 'AI app'}
-				<strong>{text('clientReported')}</strong>
-				<bdi>{requester}</bdi>
-			{:else}
-				{text('requestFrom', { app: text('genericRequester') })}
-			{/if}
-		</p>
+		<p>{t('desktop.requestFrom', { app })}</p>
 		<p class="purpose">
-			<strong>{text('purposeProvided')}</strong>
+			<strong>{t('desktop.purposeProvided')}</strong>
 			<bdi>{approval.purpose}</bdi>
 		</p>
-		{#if !approval.singleUse}<p>{text('budgetScope')}</p>{/if}
+		{#if !approval.singleUse}<p>{t('desktop.budgetScope', { app })}</p>{/if}
+		{#if approval.usd !== undefined}
+			<p>
+				{t('desktop.usdEstimate', {
+					usd: formatNumber(approval.usd, {
+						style: 'currency',
+						currency: 'USD',
+						maximumFractionDigits: 2
+					})
+				})}
+			</p>
+		{/if}
 		<div class="spending">
 			<PixelLabUsage detailed />
 			{#if approvedToday > 0}
-				<p>{text('approvedForAiToday', { gens: formatNumber(approvedToday) })}</p>
+				<p>{t('desktop.approvedForAiToday', { gens: formatNumber(approvedToday) })}</p>
 			{/if}
 			{#if approval.autoApproval?.blocked}
-				<p>{text('autoApprovalBlocked')}</p>
+				<p>{t('desktop.autoApprovalBlocked')}</p>
 			{/if}
 			{#if canOptIn}
 				<div class="auto-approval">
 					<label class="bu-check">
 						<input type="checkbox" bind:checked={optIn} aria-describedby="{id}-scope" />
-						<strong>{text('autoApproveFuture')}</strong>
+						<strong>{t('desktop.autoApproveFuture')}</strong>
 					</label>
-					<p id="{id}-scope" class="bu-small">{text('autoApproveScope')}</p>
+					<p id="{id}-scope" class="bu-small">{t('desktop.autoApproveScope')}</p>
 					{#if optIn}<DailyLimitField bind:value={limitInput} />{/if}
 				</div>
 			{/if}

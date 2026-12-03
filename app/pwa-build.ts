@@ -19,15 +19,10 @@ export interface PwaFile {
 export const studioMusicAsset = /^assets\/studio-ambient-[^/]+\.flac$/;
 const AUDIO_PLAYBACK_MODULE = /[\\/]src[\\/]studio[\\/]audioPlayback\.ts$/;
 const APP_SOURCE = fileURLToPath(new URL('./src/', import.meta.url)).replaceAll('\\', '/');
-// These tiny shims are deliberately part of the web graph: a lazy dictionary loader and a pending-work flag.
-const SHARED_DESKTOP_SOURCE =
-	/\/src\/(?:locales\/desktop\/runtime(?:\.svelte)?\.ts|desktop\/studioWork\.ts)$/;
-
 /** Modules that exist only for the packaged or hosted desktop app, never for an ordinary browser. */
 function isDesktopSource(id: string) {
 	const path = id.split('?')[0]!.replaceAll('\\', '/');
-	if (SHARED_DESKTOP_SOURCE.test(path)) return false;
-	return /\/src\/(?:desktop\/|locales\/desktop\/|studio\/automation\/)/.test(path);
+	return /\/src\/(?:desktop\/|studio\/automation\/)/.test(path);
 }
 
 /**

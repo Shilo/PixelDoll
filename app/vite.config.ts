@@ -188,7 +188,6 @@ function startupPreload(): Plugin {
 	};
 }
 
-const DESKTOP_DIST = fileURLToPath(new URL('../desktop/dist/', import.meta.url));
 const WEBMCP_DIST = fileURLToPath(new URL('../desktop/dist-webmcp/', import.meta.url));
 function desktopBuild(): Plugin {
 	let output: string;
@@ -246,7 +245,7 @@ export default defineConfig(({ command, mode }) => {
 		server: { watch: { ignored: ['**/test-results*/**', '**/.svelte-check/**'] } },
 		// Early observation must not import the chunk that mounts Studio or connects its generation queue.
 		build: {
-			outDir: desktop ? DESKTOP_DIST : mode === 'webmcp' ? WEBMCP_DIST : distDir(),
+			outDir: desktop ? '../desktop/dist-isolated' : mode === 'webmcp' ? WEBMCP_DIST : distDir(),
 			emptyOutDir: desktop || mode === 'webmcp' ? true : undefined,
 			rolldownOptions: {
 				output: {

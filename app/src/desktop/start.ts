@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/message.ts';
 import { installApprovals } from './approvals.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
 import {
@@ -15,6 +16,11 @@ interface Call {
 	client_name?: string;
 	name: string;
 	arguments: unknown;
+}
+
+interface CloseRequest {
+	requestId: string;
+	rendererGeneration: string;
 }
 
 const MAX_ACTIVE_CALLS = 16;
@@ -52,7 +58,88 @@ export function startDesktop() {
 		void openAiApps().catch((error) =>
 			console.warn('PixelDoll could not open AI apps settings.', error)
 		);
+	let preparingClose = false;
+	let preparedClose: CloseRequest | undefined;
+	const prepareClose = async (request: CloseRequest) => {
+		if (closed || preparingClose || preparedClose) return;
+		preparingClose = true;
+		const { rendererGeneration } = request;
+		let fenced = false;
+		let locked = false;
+		let unlock: (() => void) | undefined;
+		try {
+			const [{ prepareForUpdate, toast, ui, updateBlocked }, { settingsNavigation }] =
+				await Promise.all([
+					import('../studio/state.svelte.ts'),
+					import('../studio/settingsNavigation.svelte.ts')
+				]);
+			const allowSettings = () => !settingsNavigation.fromExport;
+			const blocked = updateBlocked(allowSettings);
+			if (blocked) {
+				await invoke('desktop_close_response', { ...request, ready: false });
+				toast(blocked, { tone: 'warning' });
+				return;
+			}
+			await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
+			fenced = true;
+			if (closed) return;
+			// Freeze local input while checking and flushing the final set of changes.
+			const interactive = document.querySelectorAll<HTMLElement>(
+				'body:not([inert]), dialog[open]:not([inert])'
+			);
+			for (const element of interactive) element.inert = true;
+			unlock = () => {
+				if (locked) ui.sheetBusy = false;
+				for (const element of interactive) element.inert = false;
+			};
+			const timeout = AbortSignal.timeout(7_000);
+			try {
+				await Promise.race([
+					prepareForUpdate(allowSettings),
+					new Promise<never>((_, reject) =>
+						timeout.addEventListener('abort', () => reject(timeout.reason), { once: true })
+					)
+				]);
+			} catch (error) {
+				if (closed || timeout.aborted) return;
+				await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
+				fenced = false;
+				await invoke('desktop_close_response', { ...request, ready: false });
+				toast(errorMessage(error), { tone: 'warning' });
+				return;
+			}
+			if (closed) return;
+			// Block reloads too while native Quit checks for a staged update.
+			ui.sheetBusy = locked = true;
+			preparedClose = request;
+			try {
+				await invoke('desktop_close_response', { ...request, ready: true });
+			} catch (error) {
+				preparedClose = undefined;
+				throw error;
+			}
+		} finally {
+			preparingClose = false;
+			if (!preparedClose) {
+				unlock?.();
+				if (fenced) await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
+			}
+		}
+	};
+	const closeRequests = listenDesktop<CloseRequest>('pixeldoll-close-requested', (request) => {
+		void prepareClose(request).catch((error) =>
+			console.warn('PixelDoll could not prepare to close.', error)
+		);
+	}).catch((error) => console.warn('PixelDoll could not listen for window close requests.', error));
 	const updates = listenDesktop<boolean | null>('pixeldoll-native-update-restart', (quiet) => {
+		if (quiet === true && preparedClose) {
+			// Quit can reuse the close fence and the saved, locked renderer for its installer handoff.
+			const { rendererGeneration } = preparedClose;
+			void invoke('desktop_restart_to_update', { rendererGeneration }).catch((error) =>
+				console.warn('PixelDoll could not install its update while closing.', error)
+			);
+			return;
+		}
 		void import('./restartUpdate.ts')
 			.then(({ restartDesktopForUpdate }) => restartDesktopForUpdate(quiet === true))
 			.catch((error) => console.warn('PixelDoll could not prepare its restart.', error));
@@ -101,6 +188,7 @@ export function startDesktop() {
 			void downloads.then((unlisten) => unlisten?.());
 			unlistenSettings?.();
 			unlistenLocale?.();
+			void closeRequests.then((unlisten) => unlisten?.());
 			void updates.then((unlisten) => unlisten?.());
 		},
 		{ once: true }
@@ -148,14 +236,7 @@ export function startDesktop() {
 				let catalog: unknown;
 				if (firstPoll) {
 					const { listTools } = await import('../studio/automation/toolCatalog.ts');
-					const definitions = listTools('desktop');
-					catalog =
-						renderer.abi === 1
-							? definitions.map((tool) => {
-									const { desktop: _desktop, ...annotations } = tool.annotations;
-									return { ...tool, annotations };
-								})
-							: definitions;
+					catalog = listTools('desktop');
 				}
 				if (closed) break;
 				call = await invoke<Call | null>('desktop_next', {

@@ -117,7 +117,7 @@ test.each([
 	{ type: 'reload', opener: null, retained: true }
 ])('stored WebMCP consent on $type with opener $opener is retained: $retained', (scenario) => {
 	const key = 'pixeldoll.webmcp';
-		const storage = new Map<string, string>();
+	const storage = new Map<string, string>();
 	const browser = { opener: null as object | null };
 	vi.stubGlobal('window', browser);
 	vi.stubGlobal('performance', { getEntriesByType: () => [{ type: scenario.type }] });

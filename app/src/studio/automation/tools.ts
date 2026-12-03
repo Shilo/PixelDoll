@@ -1,5 +1,4 @@
-import { beginDesktopStudioWork } from '../../desktop/studioWork.ts';
-import { isDesktop } from '../../lib/renderer.ts';
+import { beginDesktopStudioWork, isDesktop } from '../../lib/renderer.ts';
 import {
 	AgentError,
 	checkAbort,

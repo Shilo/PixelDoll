@@ -3,6 +3,7 @@ fn main() {
         "desktop_build",
         "desktop_next",
         "desktop_prepare_reload",
+        "desktop_close_response",
         "desktop_native_update",
         "desktop_authorize_update_restart",
         "desktop_restart_to_update",

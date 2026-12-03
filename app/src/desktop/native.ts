@@ -24,13 +24,12 @@ export function invoke<T>(command: string, args?: Record<string, unknown>): Prom
 	return bridge.invoke<T>(command, args);
 }
 
-const MIN_RENDERER_ABI = 1;
+const MIN_RENDERER_ABI = 2;
 const MAX_RENDERER_ABI = 2;
 
 export interface DesktopRendererBuild {
 	brokerAvailable?: boolean;
 	nativeUpdater?: boolean;
-	rendererAbi?: number;
 	rendererAbiMin?: number;
 	rendererAbiMax?: number;
 	rendererGeneration?: string;
@@ -40,9 +39,7 @@ export interface DesktopRendererBuild {
 export class IncompatibleDesktopRenderer extends Error {}
 
 export function selectDesktopRendererAbi(build: DesktopRendererBuild | null | undefined) {
-	const { rendererAbi, rendererAbiMin, rendererAbiMax } = build ?? {};
-	if (rendererAbiMin === undefined && rendererAbiMax === undefined)
-		return rendererAbi === MIN_RENDERER_ABI ? rendererAbi : undefined;
+	const { rendererAbiMin, rendererAbiMax } = build ?? {};
 	if (
 		typeof rendererAbiMin !== 'number' ||
 		typeof rendererAbiMax !== 'number' ||
@@ -58,12 +55,9 @@ export function selectDesktopRendererAbi(build: DesktopRendererBuild | null | un
 }
 
 export async function fenceDesktopPageReload() {
-	const build = await invoke<DesktopRendererBuild & { rendererReloadFence?: boolean }>(
-		'desktop_build'
-	);
+	const build = await invoke<DesktopRendererBuild>('desktop_build');
 	if (
-		(build.brokerAvailable === false && !build.rendererFeatures?.includes('hosted-ai-settings')) ||
-		!(build.rendererFeatures?.includes('reload-fence') || build.rendererReloadFence) ||
+		!build.rendererFeatures?.includes('reload-fence') ||
 		typeof build.rendererGeneration !== 'string'
 	)
 		return;

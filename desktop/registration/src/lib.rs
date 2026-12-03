@@ -51,11 +51,10 @@ pub struct RecoveryStatus {
     pub detail_code: &'static str,
 }
 
-/// The exact config files one client change will write, resolved for confirmation.
+/// The exact config files selected for one client change.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ClientChange {
     pub id: String,
-    pub name: &'static str,
     pub add: bool,
     pub config_paths: Vec<PathBuf>,
 }
@@ -107,10 +106,9 @@ impl Registration {
         self.apply_client(&self.prepare_client(id, false)?)
     }
 
-    /// Resolve the config files an Add or Remove would write so the user can
-    /// confirm them before [`Registration::apply_client`] runs.
+    /// Resolve the config files an Add or Remove will target.
     pub fn prepare_client(&self, id: &str, add: bool) -> Result<ClientChange, &'static str> {
-        let client = client(id).ok_or("client_not_found")?;
+        client(id).ok_or("client_not_found")?;
         let roots = add.then(|| self.roots()).transpose()?;
         let tasks = self.plan(roots.as_ref(), &self.records()?, Some(id));
         if tasks.is_empty() {
@@ -121,13 +119,12 @@ impl Registration {
         }
         Ok(ClientChange {
             id: id.into(),
-            name: client.name,
             add,
             config_paths: config_paths(&tasks),
         })
     }
 
-    /// Apply a confirmed change only while it still targets the same files.
+    /// Apply a planned change only while it still targets the same files.
     pub fn apply_client(&self, change: &ClientChange) -> Result<ClientOutcome, &'static str> {
         let selection = (change.id.as_str(), change.config_paths.as_slice());
         let mut outcomes = self

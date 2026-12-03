@@ -5,7 +5,6 @@ import { toast } from '../../src/studio/state.svelte.ts';
 
 vi.mock('../../src/desktop/native.ts', () => ({ listenDesktop: vi.fn() }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({ toast: vi.fn() }));
-vi.mock('svelte-whisper', () => ({ getLocale: () => 'en' }));
 
 test('reports the name chosen after a collision and a failure for an interrupted download', async () => {
 	await listenForDownloads();
@@ -14,7 +13,10 @@ test('reports the name chosen after a collision and a failure for an interrupted
 
 	finished({ name: 'library (1).backup.zip', success: true });
 	await vi.waitFor(() =>
-		expect(toast).toHaveBeenCalledWith('Download saved as library (1).backup.zip.')
+		expect(toast).toHaveBeenCalledWith({
+			key: 'desktop.downloadSaved',
+			vars: { name: 'library (1).backup.zip' }
+		})
 	);
 
 	finished({ name: 'library (2).backup.zip', success: false });

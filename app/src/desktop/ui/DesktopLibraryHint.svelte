@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { t } from 'svelte-whisper';
-	import { desktopText } from '../../locales/desktop/index.ts';
 	import { openSettings } from '../../studio/settingsNavigation.svelte.ts';
 </script>
 
 <div class="library-hint">
-	<p class="bu-muted">{desktopText('firstRunSeparateLibrary')}</p>
+	<p class="bu-muted">{t('desktop.firstRunSeparateLibrary')}</p>
 	<button
 		class="bu-action btn sm"
 		data-variant="outline"

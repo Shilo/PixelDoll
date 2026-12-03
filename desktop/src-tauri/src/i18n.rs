@@ -33,18 +33,13 @@ pub enum Locale {
 #[derive(Clone, Copy)]
 pub enum Text {
     Cancel,
-    AllowAccessPrompt,
-    AllowAccess,
-    AddSetupPrompt,
-    Add,
-    RemoveSetupPrompt,
-    Remove,
     RestartPrompt,
     RestartToUpdate,
     AiApps,
     TurnOffAiAccess,
     TurnOffAiAccessFailed,
     Quit,
+    CloseUnconfirmed,
     ProfileInUse,
     ProfileUnavailable,
 }
@@ -64,78 +59,6 @@ impl Text {
                 "Cancelar",
                 "İptal",
                 "取消",
-            ],
-            Text::AllowAccessPrompt => [
-                "Allow AI apps on this device to read and edit your PixelDoll library?",
-                "KI-Apps auf diesem Gerät erlauben, deine PixelDoll-Bibliothek zu lesen und zu bearbeiten?",
-                "¿Permitir que las aplicaciones de IA de este dispositivo lean y editen tu biblioteca de PixelDoll?",
-                "Autoriser les applications d’IA de cet appareil à lire et modifier votre bibliothèque PixelDoll\u{202F}?",
-                "Izinkan aplikasi AI di perangkat ini membaca dan mengedit pustaka PixelDoll Anda?",
-                "このデバイスのAIアプリに、PixelDollライブラリの読み取りと編集を許可しますか？",
-                "이 기기의 AI 앱이 PixelDoll 라이브러리를 읽고 편집하도록 허용할까요?",
-                "Permitir que apps de IA neste dispositivo leiam e editem sua biblioteca do PixelDoll?",
-                "Bu cihazdaki yapay zekâ uygulamalarının PixelDoll kitaplığınızı okumasına ve düzenlemesine izin verilsin mi?",
-                "允许此设备上的 AI 应用读取和编辑你的 PixelDoll 库吗？",
-            ],
-            Text::AllowAccess => [
-                "Allow access",
-                "Zugriff erlauben",
-                "Permitir acceso",
-                "Autoriser l’accès",
-                "Izinkan akses",
-                "アクセスを許可",
-                "액세스 허용",
-                "Permitir acesso",
-                "Erişime izin ver",
-                "允许访问",
-            ],
-            Text::AddSetupPrompt => [
-                "Add PixelDoll setup for {name}?",
-                "PixelDoll-Einrichtung für {name} hinzufügen?",
-                "¿Añadir la configuración de PixelDoll para {name}?",
-                "Ajouter la configuration PixelDoll pour {name}\u{202F}?",
-                "Tambahkan setelan PixelDoll untuk {name}?",
-                "{name} にPixelDollの設定を追加しますか？",
-                "{name}에 PixelDoll 설정을 추가할까요?",
-                "Adicionar a configuração do PixelDoll para {name}?",
-                "{name} için PixelDoll kurulumu eklensin mi?",
-                "为 {name} 添加 PixelDoll 配置？",
-            ],
-            Text::Add => [
-                "Add",
-                "Hinzufügen",
-                "Añadir",
-                "Ajouter",
-                "Tambahkan",
-                "追加",
-                "추가",
-                "Adicionar",
-                "Ekle",
-                "添加",
-            ],
-            Text::RemoveSetupPrompt => [
-                "Remove PixelDoll setup for {name}?",
-                "PixelDoll-Einrichtung für {name} entfernen?",
-                "¿Quitar la configuración de PixelDoll para {name}?",
-                "Retirer la configuration PixelDoll pour {name}\u{202F}?",
-                "Hapus setelan PixelDoll untuk {name}?",
-                "{name} からPixelDollの設定を削除しますか？",
-                "{name}에서 PixelDoll 설정을 제거할까요?",
-                "Remover a configuração do PixelDoll para {name}?",
-                "{name} için PixelDoll kurulumu kaldırılsın mı?",
-                "移除 {name} 的 PixelDoll 配置？",
-            ],
-            Text::Remove => [
-                "Remove",
-                "Entfernen",
-                "Quitar",
-                "Retirer",
-                "Hapus",
-                "削除",
-                "제거",
-                "Remover",
-                "Kaldır",
-                "移除",
             ],
             Text::RestartPrompt => [
                 "Restart PixelDoll to install version {version}?",
@@ -167,7 +90,7 @@ impl Text {
                 "Aplicaciones de IA",
                 "Applications d’IA",
                 "Aplikasi AI",
-                "AIアプリ",
+                "AI アプリ",
                 "AI 앱",
                 "Apps de IA",
                 "Yapay zekâ uygulamaları",
@@ -200,6 +123,18 @@ impl Text {
             Text::Quit => [
                 "Quit", "Beenden", "Salir", "Quitter", "Keluar", "終了", "종료", "Sair", "Çık",
                 "退出",
+            ],
+            Text::CloseUnconfirmed => [
+                "PixelDoll could not confirm that your work was saved. Wait for Studio to respond, then try closing again. To exit anyway, choose Quit.",
+                "PixelDoll konnte nicht bestätigen, dass deine Arbeit gespeichert wurde. Warte, bis Studio antwortet, und versuche dann erneut, das Fenster zu schließen. Wähle Beenden, um die App trotzdem zu schließen.",
+                "PixelDoll no pudo confirmar que se guardara tu trabajo. Espera a que Studio responda e intenta cerrar de nuevo. Para salir de todas formas, elige Salir.",
+                "PixelDoll n’a pas pu confirmer l’enregistrement de votre travail. Attendez que Studio réponde, puis réessayez de fermer la fenêtre. Pour quitter quand même, choisissez Quitter.",
+                "PixelDoll tidak dapat memastikan bahwa pekerjaan Anda telah tersimpan. Tunggu Studio merespons, lalu coba tutup lagi. Untuk tetap keluar, pilih Keluar.",
+                "作業が保存されたか確認できませんでした。Studioの応答を待ってから、もう一度閉じてください。そのまま終了するには「終了」を選んでください。",
+                "PixelDoll에서 작업이 저장되었는지 확인하지 못했어요. Studio가 응답하면 다시 닫아 보세요. 그래도 앱을 종료하려면 종료를 선택하세요.",
+                "O PixelDoll não conseguiu confirmar se o seu trabalho foi salvo. Aguarde o Studio responder e tente fechar novamente. Para sair mesmo assim, escolha Sair.",
+                "PixelDoll çalışmanızın kaydedildiğini doğrulayamadı. Studio yanıt verdikten sonra kapatmayı yeniden deneyin. Yine de çıkmak için Çık'ı seçin.",
+                "PixelDoll 无法确认你的工作是否已保存。请等待 Studio 响应后再尝试关闭。若仍要退出，请选择“退出”。",
             ],
             Text::ProfileInUse => [
                 "PixelDoll’s library is in use by another session. Close that session and try again.",
@@ -434,10 +369,10 @@ mod tests {
 
     #[test]
     fn inserts_resolved_values_verbatim() {
-        let name = "Odd {version} App";
+        let version = "1.2.3 {version}";
         assert_eq!(
-            Locale::De.format(Text::AddSetupPrompt, "{name}", name),
-            "PixelDoll-Einrichtung für Odd {version} App hinzufügen?"
+            Locale::En.format(Text::RestartPrompt, "{version}", version),
+            "Restart PixelDoll to install version 1.2.3 {version}?"
         );
         for locale in [
             Locale::En,
@@ -451,8 +386,6 @@ mod tests {
             Locale::Tr,
             Locale::ZhHans,
         ] {
-            assert!(locale.text(Text::AddSetupPrompt).contains("{name}"));
-            assert!(locale.text(Text::RemoveSetupPrompt).contains("{name}"));
             assert!(locale.text(Text::RestartPrompt).contains("{version}"));
         }
     }

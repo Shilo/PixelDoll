@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { open, readFile } from 'node:fs/promises';
 import { createServer as createTlsServer } from 'node:https';
@@ -156,7 +156,8 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	assert.deepEqual(await once(setup, 'exit'), [0, null], 'the first version installed');
 	const companionPath = join(installPath, 'pixeldoll-mcp.exe');
 	const originalCompanion = await readFile(companionPath);
-	const app = spawn(join(installPath, 'pixeldoll.exe'), { env, stdio: ['ignore', 'ignore', 'pipe'] });
+	const executable = join(installPath, 'pixeldoll.exe');
+	const app = spawn(executable, { env, stdio: ['ignore', 'ignore', 'pipe'] });
 	let diagnostics = '';
 	app.stderr.on('data', (chunk) => { diagnostics = (diagnostics + chunk).slice(-4096); });
 	t.after(() => {
@@ -240,7 +241,13 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 		await handoffRequest('restart');
 	} else {
 		unavailable = handoff === 'deferred';
-		await handoffRequest('quit');
+		assert.equal(await studio.invoke('desktop_enabled'), false);
+		execFileSync('powershell.exe', [
+			'-NoProfile', '-NonInteractive', '-Command',
+			`$app = Get-Process -Id ${app.pid} -ErrorAction Stop; ` +
+			`if ($app.Path -ine '${executable.replaceAll("'", "''")}') { throw 'Unexpected desktop fixture executable.' }; ` +
+			"if (!$app.CloseMainWindow()) { throw 'The Studio window did not receive the close request.' }"
+		], { windowsHide: true, timeout: 10_000 });
 	}
 	await until('Studio to exit for the installer', async () => app.exitCode !== null ||
 		(await studio.evaluate('document.querySelector("[role=alert]")?.textContent')

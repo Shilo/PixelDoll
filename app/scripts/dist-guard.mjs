@@ -40,10 +40,8 @@ const NATIVE_SETTINGS_COMMANDS = [
 ];
 const bad = [];
 let startupPolicies = 0;
-const isolatedDesktop = process.argv.includes('--desktop-isolated');
-const desktop = isolatedDesktop || process.argv.includes('--desktop');
-const webDist = distDir();
-const dist = desktop ? `../desktop/dist${isolatedDesktop ? '-isolated' : ''}` : webDist;
+const desktop = process.argv.includes('--desktop-isolated');
+const dist = desktop ? '../desktop/dist-isolated' : distDir();
 
 function inventory(source, name) {
 	const value = new RegExp(`^const ${name} = (.*);$`, 'm').exec(source)?.[1];

@@ -17,16 +17,20 @@
 </script>
 
 <script lang="ts">
-	import { desktopText as text } from '../../locales/desktop/index.ts';
+	import { t } from 'svelte-whisper';
 
-	let { value = $bindable(), disabled = false }: { value: string; disabled?: boolean } = $props();
+	let {
+		value = $bindable(),
+		disabled = false,
+		oncommit
+	}: { value: string; disabled?: boolean; oncommit?: () => void } = $props();
 	const id = $props.id();
 	const limit = $derived(parseDailyLimit(value));
 	const invalid = $derived(limit === undefined);
 </script>
 
 <div class="daily-limit">
-	<label for={id}>{text('dailyLimit')}</label>
+	<label for={id}>{t('desktop.dailyLimit')}</label>
 	<div class="limit-value">
 		<input
 			{id}
@@ -37,11 +41,24 @@
 			{disabled}
 			aria-invalid={invalid}
 			aria-describedby="{id}-hint"
+			onblur={oncommit}
+			onkeydown={(event) => {
+				if (oncommit && event.key === 'Enter' && !event.isComposing) {
+					event.preventDefault();
+					oncommit();
+				}
+			}}
 		/>
-		<span class="bu-muted">{text('gensUnit')}</span>
+		<span class="bu-muted">{t('desktop.gensUnit')}</span>
 	</div>
 	<span id="{id}-hint" class="bu-small bu-muted">
-		{text(invalid ? 'invalidDailyLimit' : limit === 0 ? 'noDailyLimit' : 'dailyLimitHint')}
+		{t(
+			invalid
+				? 'desktop.invalidDailyLimit'
+				: limit === 0
+					? 'desktop.noDailyLimit'
+					: 'desktop.dailyLimitHint'
+		)}
 	</span>
 </div>
 

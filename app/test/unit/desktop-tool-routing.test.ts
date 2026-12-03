@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { desktopStudioWorkPending } from '../../src/desktop/studioWork.ts';
+import { desktopStudioWorkPending } from '../../src/lib/renderer.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import { listTools } from '../../src/studio/automation/toolCatalog.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';

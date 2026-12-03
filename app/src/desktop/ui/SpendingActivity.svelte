@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatNumber } from 'svelte-whisper';
-	import { desktopText as text } from '../../locales/desktop/index.ts';
+	import { formatNumber, t } from 'svelte-whisper';
 	import { spendingChanged, spendingStatus, type SpendingAudit } from '../spending.ts';
 
 	let entries = $state<SpendingAudit[]>([]);
@@ -24,15 +23,18 @@
 
 	function describe(entry: SpendingAudit) {
 		if (entry.kind !== 'settings')
-			return text(entry.kind === 'manual' ? 'spendingActivityManual' : 'spendingActivityAuto', {
-				app: entry.client,
-				maximum: formatNumber(entry.maximum)
-			});
-		if (!entry.enabled) return text('spendingActivityDisabled');
+			return t(
+				entry.kind === 'manual' ? 'desktop.spendingActivityManual' : 'desktop.spendingActivityAuto',
+				{
+					app: entry.client,
+					maximum: formatNumber(entry.maximum)
+				}
+			);
+		if (!entry.enabled) return t('desktop.spendingActivityDisabled');
 		const limit = entry.limit
-			? text('spendingActivityLimit', { limit: formatNumber(entry.limit) })
-			: text('spendingActivityUnlimited');
-		return text('spendingActivityEnabled', { limit });
+			? t('desktop.spendingActivityLimit', { limit: formatNumber(entry.limit) })
+			: t('desktop.spendingActivityUnlimited');
+		return t('desktop.spendingActivityEnabled', { limit });
 	}
 
 	onMount(() => {
@@ -48,9 +50,9 @@
 
 {#if entries.length || unavailable}
 	<section aria-labelledby="{uid}-heading">
-		<h3 id="{uid}-heading">{text('spendingActivity')}</h3>
+		<h3 id="{uid}-heading">{t('desktop.spendingActivity')}</h3>
 		{#if unavailable}
-			<p class="bu-muted" role="status">{text('spendingActivityUnavailable')}</p>
+			<p class="bu-muted" role="status">{t('desktop.spendingActivityUnavailable')}</p>
 		{:else}
 			<ul>
 				{#each entries as entry, index (`${entry.at}:${index}`)}

@@ -35,50 +35,17 @@ public static class StudioWindow {
 	[DllImport("user32.dll")]
 	private static extern bool EnumWindows(WindowVisitor visit, IntPtr param);
 	[DllImport("user32.dll")]
-	private static extern bool EnumChildWindows(IntPtr parent, WindowVisitor visit, IntPtr param);
-	[DllImport("user32.dll")]
 	private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
 	private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int capacity);
-	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
-	private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int capacity);
 	[DllImport("user32.dll")]
 	public static extern bool IsWindowVisible(IntPtr hwnd);
 	[DllImport("user32.dll", SetLastError = true)]
 	private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
-	[DllImport("user32.dll")]
-	private static extern int GetDlgCtrlID(IntPtr hwnd);
 
 	public static bool Close(IntPtr hwnd) {
 		const uint closeMessage = 0x0010;
 		return PostMessage(hwnd, closeMessage, IntPtr.Zero, IntPtr.Zero);
-	}
-
-	public static bool Answer(uint owner, string action) {
-		bool clicked = false;
-		EnumWindows((hwnd, ignored) => {
-			uint processId;
-			GetWindowThreadProcessId(hwnd, out processId);
-			var title = new StringBuilder(128);
-			GetWindowText(hwnd, title, title.Capacity);
-			if (processId != owner || !IsWindowVisible(hwnd) || title.ToString() != "PixelDoll Desktop") return true;
-			EnumChildWindows(hwnd, (child, _) => {
-				var kind = new StringBuilder(64);
-				GetClassName(child, kind, kind.Capacity);
-				if (kind.ToString() != "Button") return true;
-				var button = new StringBuilder(64);
-				GetWindowText(child, button, button.Capacity);
-				var label = button.ToString().Replace("&", "");
-				if (label != action && !(action == "Allow access" && label == "OK")) return true;
-				// Send the dialog's button notification directly so a shared desktop need not grant focus.
-				clicked = action == "Cancel"
-					? Close(hwnd)
-					: PostMessage(hwnd, 0x0111, new IntPtr(GetDlgCtrlID(child)), child);
-				return !clicked;
-			}, IntPtr.Zero);
-			return !clicked;
-		}, IntPtr.Zero);
-		return clicked;
 	}
 
 	public static IntPtr Find(uint owner) {
@@ -347,28 +314,11 @@ async function fixture(t, liveUrl) {
 		return stdout.trim() === 'True';
 	}
 
-	async function answerNativeConfirmation(button) {
-		const processes = await appProcesses();
-		assert.equal(processes.length, 1, 'One owned fixture can show a confirmation.');
-		const { ProcessId } = processes[0];
-		assert(['Cancel', 'Allow access', 'Add'].includes(button));
-		await exec('powershell.exe', [
-			'-NoProfile', '-NonInteractive', '-Command',
-			`$app = Get-Process -Id ${ProcessId} -ErrorAction Stop; ` +
-			`if ($app.Path -ine '${gui.replaceAll("'", "''")}') { throw 'Unexpected desktop fixture executable.' }; ` +
-			`Add-Type -TypeDefinition @'\n${studioWindowApi}\n'@\n` +
-			'$until = (Get-Date).AddSeconds(7); do { ' +
-			`if ([StudioWindow]::Answer($app.Id, '${button}')) { exit 0 }; ` +
-			'Start-Sleep -Milliseconds 100 } while ((Get-Date) -lt $until); ' +
-			'throw "Fixture confirmation button was not found."'
-		], { windowsHide: true, timeout: 12_000 });
-	}
-
 	const lastBridgeError = () => readFile(join(root, 'mcp', 'last-error.log'), 'utf8').catch((error) => {
 		if (error.code !== 'ENOENT') throw error;
 		return '';
 	});
-	return { answerNativeConfirmation, appProcesses, attach, config, connect, killCompanion, lastBridgeError, launcher, openApp, original, root, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
+	return { appProcesses, attach, config, connect, killCompanion, lastBridgeError, launcher, openApp, original, root, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
 }
 
 class Cdp {
@@ -647,7 +597,7 @@ async function nextHostedRelease(dist) {
 		previousDesktopPaths: desktop.map(({ path }) => path), previousBuild: current.build };
 }
 
-test('hosted Studio starts offline, confirms AI apps changes and updates within the MCP session', {
+test('hosted Studio starts offline, configures AI access and updates within the MCP session', {
 	skip: !windows || !process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST,
 	timeout: 180_000
 }, async (t) => {
@@ -714,10 +664,10 @@ test('hosted Studio starts offline, confirms AI apps changes and updates within 
 	await until('hosted Studio', () => studio.evaluate(studioMounted));
 	const build = await studio.invoke('desktop_build');
 	assert.deepEqual(
-		{ rendererAbi: build.rendererAbi, rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
-		{ rendererAbi: 1, rendererAbiMin: 1, rendererAbiMax: 2 }
+		{ rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
+		{ rendererAbiMin: 2, rendererAbiMax: 2 }
 	);
-	for (const feature of ['reload-fence', 'spending-policy', 'hosted-ai-settings', 'native-locale'])
+	for (const feature of ['reload-fence', 'spending-policy', 'hosted-ai-settings', 'native-locale', 'safe-window-close'])
 		assert(build.rendererFeatures.includes(feature), feature);
 	await assert.rejects(studio.invoke('desktop_set_locale', { locale: 'invalid' }), /invalid/);
 	await studio.invoke('desktop_set_locale', { locale: 'en' });
@@ -732,34 +682,19 @@ test('hosted Studio starts offline, confirms AI apps changes and updates within 
 	await until('AI apps on the main hosted window', () =>
 		studio.evaluate('Boolean(document.querySelector("[data-setting=connect-ai-apps]"))')
 	);
-	const beginConfirmation = (command, args) => studio.evaluate(
-		`void (window.fixtureConfirmation = window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})
-			.then(() => 'approved', (error) => String(error)))`
-	);
-	await beginConfirmation('desktop_register_client', { clientId: 'claude-code', add: true });
-	await f.answerNativeConfirmation('Cancel');
-	assert.equal(await studio.evaluate('window.fixtureConfirmation'), 'user_cancelled');
+	const added = await studio.invoke('desktop_register_client', { clientId: 'claude-code', add: true });
+	assert(added.changed);
+	assert.equal(await studio.invoke('desktop_enabled'), true, 'Adding an app enables AI access.');
+	const removed = await studio.invoke('desktop_register_client', { clientId: 'claude-code', add: false });
+	assert(removed.changed);
 	assert.equal(await readFile(f.config, 'utf8'), f.original);
 
-	await new Promise((resolve) => setTimeout(resolve, 2100)); // Native confirmation cooldown.
-	await studio.invoke('desktop_show');
-	await until('focus returned to hosted Studio after dismissing the native dialog', () =>
-		studio.evaluate('document.hasFocus()')
-	);
-	await beginConfirmation('desktop_set_enabled', { enabled: true });
-	try {
-		await f.answerNativeConfirmation('Allow access');
-	} catch (error) {
-		t.diagnostic(await studio.evaluate(`Promise.race([
-			window.fixtureConfirmation,
-			new Promise((resolve) => setTimeout(() => resolve('confirmation still pending'), 300))
-		])`));
-		throw error;
-	}
-	assert.equal(await studio.evaluate('window.fixtureConfirmation'), 'approved');
+	await studio.invoke('desktop_set_enabled', { enabled: false });
+	assert.equal(await studio.invoke('desktop_enabled'), false);
+	await studio.invoke('desktop_set_enabled', { enabled: true });
 	assert.equal(await studio.invoke('desktop_enabled'), true);
 	await studio.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
-	t.diagnostic('Hosted AI settings and native consent confirmed.');
+	t.diagnostic('Hosted Studio added and removed app setup and changed AI access without native prompts.');
 	const client = await f.connect('Hosted Studio fixture');
 	const catalog = await client.listTools({}, { timeout: childTimeout });
 	assert(catalog.tools.some(({ name }) => name === 'render_frames'));
@@ -812,14 +747,10 @@ test('hosted Studio starts offline, confirms AI apps changes and updates within 
 		return button?.getClientRects().length && !button.disabled ? button : null;
 	})()`;
 	await desktopAsset.promise;
-	assert.equal(
-		await studio.evaluate(`Boolean(${readyUpdateButton})`),
-		false,
-		'Studio waits to offer the update while an offline AI tools file is missing.'
+	await until('the hosted update notice while an optional chunk is stalled', () =>
+		studio.evaluate(`Boolean(${readyUpdateButton})`)
 	);
-	releaseDesktopAsset.resolve();
-	await until('the hosted update notice to become actionable', () => studio.evaluate(`Boolean(${readyUpdateButton})`));
-	t.diagnostic('The second hosted release is verified and ready.');
+	t.diagnostic('The second hosted release is ready without the optional offline files.');
 	let renderSettled = false;
 	const held = runTool(client, 'render_frames', renderArgs).then(
 		(result) => { renderSettled = true; return { result }; },
@@ -845,6 +776,7 @@ test('hosted Studio starts offline, confirms AI apps changes and updates within 
 			throw error;
 		}
 	}, 30_000);
+	releaseDesktopAsset.resolve();
 	const outcome = await held;
 	if (outcome.error) throw outcome.error;
 	if (outcome.result.isError) {
@@ -894,7 +826,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.match(build.version, /^\d+\.\d+\.\d+$/);
 	assert.equal(build.version, a.getServerVersion()?.version);
 	assert.match(build.platform, /^windows-(x86_64|aarch64|x86)$/);
-	assert.equal(build.rendererAbi, 1);
+	assert.equal(build.rendererAbiMin, 2);
+	assert.equal(build.rendererAbiMax, 2);
 	assert.match(build.rendererGeneration, /^\d+$/);
 	assert.equal(build.testIsolation, true, 'Isolated builds must never check for public updates.');
 	await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
@@ -940,33 +873,95 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	await until('the app to be added', () => cdp.evaluate(
 		`document.querySelector('[data-ai-app="Claude Code"] button')?.textContent.trim() === 'Remove setup'`
 	));
-	assert.equal(await cdp.invoke('desktop_enabled'), false, 'Adding an app does not grant consent.');
-	errorMatching(await runTool(a, 'list_characters'), accessOff);
+	assert.equal(await cdp.invoke('desktop_enabled'), true, 'Adding an app enables AI access.');
 	assert.equal((await cdp.invoke('desktop_clients')).find(({ id }) => id === 'claude-code')?.status, 'connected');
 	const registered = JSON.parse(await readFile(f.config, 'utf8'));
 	assert.equal(registered.mcpServers.pixeldoll.command, f.launcher);
 	assert.equal(registered.mcpServers['fixture-other'].command, 'fixture-only');
 	assert(!(await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: true })).changed);
-	await cdp.evaluate(`[...document.querySelectorAll('[data-ai-app="Claude Code"] button')]
-		.find(button => button.textContent.trim() === 'Turn on access').click()`);
-	await until('the access switch to turn on', () => cdp.evaluate(
-		`document.querySelector('[data-setting="connect-ai-apps"] [role="switch"]')?.checked`
-	));
 	data(await runTool(a, 'list_characters'));
-	await cdp.evaluate(`document.querySelector('[data-setting="connect-ai-apps"] [role="switch"]').click()`);
-	await until('the access switch to turn off', () => cdp.evaluate(
-		`document.querySelector('[data-setting="connect-ai-apps"] [role="switch"]')?.checked === false`
-	));
+	const toggleAccess = () => cdp.evaluate(`document.querySelector('[data-setting="connect-ai-apps"] [role="switch"]').click()`);
+	const waitForAccess = (enabled) => until(`the access switch to turn ${enabled ? 'on' : 'off'}`, () =>
+		cdp.evaluate(`document.querySelector('[data-setting="connect-ai-apps"] [role="switch"]')?.checked === ${enabled}`)
+	);
+	await toggleAccess();
+	await waitForAccess(false);
+	errorMatching(await runTool(a, 'list_characters'), accessOff);
+	await toggleAccess();
+	await waitForAccess(true);
+	data(await runTool(a, 'list_characters'));
+	await toggleAccess();
+	await waitForAccess(false);
 	errorMatching(await runTool(a, 'list_characters'), accessOff);
 	assert.deepEqual(JSON.parse(await readFile(f.config, 'utf8')), registered, 'Turning off access keeps app setup.');
 	const removed = await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: false });
 	assert(removed.changed);
 	assert.equal(await readFile(f.config, 'utf8'), f.original, 'Remove restores the fixture bytes.');
 	assert.equal(await cdp.invoke('desktop_enabled'), false, 'Removing an app does not grant consent.');
+	const [disabledOwner] = await f.appProcesses();
+	assert(disabledOwner, 'Studio is running with AI access off.');
+	const { rendererGeneration } = await cdp.invoke('desktop_build');
+	await assert.rejects(cdp.invoke('desktop_close_response', {
+		requestId: '1', rendererGeneration, ready: true
+	}), /close_request_expired/);
+	await cdp.evaluate(`document.querySelector('dialog.settings-sheet[open]')?.requestClose()`);
+	await until('Settings to close', () => cdp.evaluate(`!document.querySelector('dialog.settings-sheet[open]')`));
+	await cdp.evaluate(`document.querySelector('#customization-tab-outfits').click()`);
+	const outfitForm = '[data-update-draft]';
+	await until('the Save current look button', () => cdp.evaluate(
+		`Boolean(document.querySelector('[data-trail="outfits.saveCurrentLook"]'))`
+	));
+	await cdp.evaluate(`document.querySelector('[data-trail="outfits.saveCurrentLook"]').click()`);
+	await until('the outfit name form', () => cdp.evaluate(`Boolean(document.querySelector('${outfitForm}'))`));
+	assert.equal(await f.studioWindow(disabledOwner.ProcessId, true), true, 'Try to close with an outfit draft.');
+	await until('the actionable close blocker', () => cdp.evaluate(
+		`document.body.textContent.includes('Save or cancel your outfit name')`
+	));
+	assert.equal(await f.studioWindow(disabledOwner.ProcessId), true);
+	await cdp.evaluate(`(() => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (record, ...args) {
+			const request = put.call(this, record, ...args);
+			if ((record?.manifest?.presets ?? record?.presets)?.some(({ name }) => name === 'Close fixture outfit')) {
+				IDBObjectStore.prototype.put = put;
+				const transaction = this.transaction;
+				const complete = transaction.oncomplete;
+				transaction.oncomplete = (event) => {
+					window.resumeCloseSave = () => complete.call(transaction, event);
+				};
+			}
+			return request;
+		};
+		const form = document.querySelector('${outfitForm}');
+		const name = form.querySelector('input');
+		name.value = 'Close fixture outfit';
+		name.dispatchEvent(new Event('input', { bubbles: true }));
+		form.requestSubmit();
+	})()`);
+	await until('the outfit save completion gate', () => cdp.evaluate('Boolean(window.resumeCloseSave)'));
+	await cdp.invoke('desktop_show', { settings: true });
+	await until('standalone Settings to open during the save', () => cdp.evaluate(
+		`Boolean(document.querySelector('dialog.settings-sheet[open]'))`
+	));
+	await cdp.evaluate(`window.__TAURI__.event.listen('pixeldoll-close-requested', ({ payload }) => {
+		window.fixtureCloseRequest = payload;
+	}, { target: { kind: 'Webview', label: 'main' } })`);
+	assert.equal(await f.studioWindow(disabledOwner.ProcessId, true), true, 'Close Studio during a save from Settings.');
+	const closeRequest = await until('the native close request', () => cdp.evaluate('window.fixtureCloseRequest'));
+	await assert.rejects(cdp.invoke('desktop_close_response', {
+		...closeRequest, rendererGeneration: String(BigInt(closeRequest.rendererGeneration) + 1n), ready: true
+	}), /close_request_expired/);
+	await until('Studio to wait for the save before closing', () => cdp.evaluate('document.body.inert'));
+	await cdp.evaluate('setTimeout(window.resumeCloseSave, 0)');
+	cdp.close();
+	await f.waitForAppExit();
+	errorMatching(await runTool(a, 'list_characters'), accessOff);
+	assert.deepEqual(await f.appProcesses(), [], 'Disabled calls leave Studio closed.');
+
+	await f.openApp();
+	cdp = await f.attach();
 	await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: true });
-	await cdp.invoke('desktop_set_enabled', { enabled: true });
-	await cdp.evaluate(`document.querySelector('dialog.settings-sheet[open]')
-		.dispatchEvent(new Event('cancel', { cancelable: true }))`);
+	assert.equal(await cdp.invoke('desktop_enabled'), true);
 	cdp.close();
 	await f.stopApp();
 	await f.waitForAppExit();
@@ -987,7 +982,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	for (const name of [
 		'list_characters', 'inspect_character', 'render_frames', 'copy_demo_character', 'request_budget',
 		'import_local_character', 'list_pixellab_characters', 'import_pixellab_character',
-		'link_pixellab_character', 'get_project_folder', 'publish_project_folder', 'share_media',
+		'link_pixellab_character', 'get_project_folder', 'share_media',
 		'list_shared_items', 'preview_shared_item', 'keep_shared_item', 'list_try_on_candidates',
 		'inspect_try_on_candidate', 'create_item_variations', 'finish_item_variation',
 		'accept_try_on_candidate', 'preview_library_backup', 'restore_library_backup', 'export_library_backup',
@@ -1043,6 +1038,12 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	t.diagnostic('Two clients shared one Studio and received the demo PNG.');
 
 	cdp = await f.attach();
+	assert.equal(names.has('publish_project_folder'), await cdp.evaluate(`
+		isSecureContext && self === top && typeof showDirectoryPicker === 'function' &&
+		typeof globalThis.FileSystemHandle?.prototype.queryPermission === 'function' &&
+		typeof globalThis.FileSystemHandle?.prototype.requestPermission === 'function' &&
+		Boolean(navigator.locks)
+	`), 'Project folder publishing requires a usable directory picker.');
 	// Capture the requested archive before WebView2 can open its save UI.
 	await cdp.evaluate(`(() => {
 		const originalUrl = URL.createObjectURL;

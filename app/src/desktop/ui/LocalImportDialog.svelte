@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { t } from 'svelte-whisper';
-	import { desktopText as text } from '../../locales/desktop/index.ts';
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
 	import type { ImportKind } from '../../studio/state.svelte.ts';
 
@@ -30,7 +29,7 @@
 	onconfirm={() => input.click()}
 	oncancel={() => answer(null)}
 >
-	<p>{text('requestFrom', { app: text('genericRequester') })}</p>
+	<p>{t('desktop.requestFrom', { app: t('desktop.genericRequester') })}</p>
 	{#if kind === 'backup'}
 		<p>{t('librarySettings.restoreHint')}</p>
 	{:else if kind === 'character'}

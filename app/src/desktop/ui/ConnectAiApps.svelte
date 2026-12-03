@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { desktopText as text } from '../../locales/desktop/index.ts';
+	import { t } from 'svelte-whisper';
 	import { Copy } from '../../studio/icons.ts';
+	import PromptLine from '../../studio/PromptLine.svelte';
 	import SettingsItemToggle from '../../studio/SettingsItemToggle.svelte';
 	import SurfaceChevron from '../../studio/SurfaceChevron.svelte';
 	import { invoke, listenDesktop } from '../native.ts';
@@ -27,11 +28,11 @@
 		{ name: 'Devin Desktop', ids: ['devin'] }
 	];
 	const labels = {
-		codex: 'codexLabel',
-		't3-claude': 't3ClaudeLabel',
-		't3-codex': 't3CodexLabel',
-		'vscode-native': 'vsCodeCopilotLabel',
-		'vscode-legacy': 'vsCodeLocalLabel'
+		codex: 'desktop.codexLabel',
+		't3-claude': 'desktop.t3ClaudeLabel',
+		't3-codex': 'desktop.t3CodexLabel',
+		'vscode-native': 'desktop.vsCodeCopilotLabel',
+		'vscode-legacy': 'desktop.vsCodeLocalLabel'
 	} as const;
 	const setupFiles: Record<string, string> = {
 		'claude-desktop': 'claude_desktop_config.json',
@@ -44,18 +45,21 @@
 		windsurf: 'mcp_config.json',
 		devin: 'mcp_config.json'
 	};
-	const details: Partial<Record<string, Parameters<typeof text>[0]>> = {
-		malformed_config: 'invalidConfigHelp',
-		invalid_section: 'invalidConfigHelp',
-		duplicate_key: 'invalidConfigHelp',
-		entry_changed: 'changedEntryHelp',
-		entry_layout_changed: 'changedEntryHelp',
-		entry_not_owned: 'conflictHelp',
-		config_changed: 'changedEntryHelp',
-		launcher_changed: 'changedEntryHelp'
+	const details: Partial<Record<string, Parameters<typeof t>[0]>> = {
+		malformed_config: 'desktop.invalidConfigHelp',
+		invalid_section: 'desktop.invalidConfigHelp',
+		duplicate_key: 'desktop.invalidConfigHelp',
+		entry_changed: 'desktop.changedEntryHelp',
+		entry_layout_changed: 'desktop.changedEntryHelp',
+		entry_not_owned: 'desktop.conflictHelp',
+		config_changed: 'desktop.changedEntryHelp',
+		launcher_changed: 'desktop.changedEntryHelp'
 	};
 
-	let { disabled = false }: { disabled?: boolean } = $props();
+	let {
+		disabled = false,
+		connectionAvailable
+	}: { disabled?: boolean; connectionAvailable: boolean } = $props();
 	const uid = $props.id();
 	let clients = $state.raw<ClientRow[]>([]);
 	let access = $state<boolean | null>(null);
@@ -64,7 +68,6 @@
 	let operation = $state(false);
 	type Notice = { message: string; warning?: boolean; app?: string };
 	let notice = $state<Notice>();
-	let lastAdded = $state<string>();
 	let scan: Promise<void> | undefined;
 	let guide = $state<{ group: string; client: string; setup?: string; feedback?: string }>();
 
@@ -72,7 +75,7 @@
 		const groups = new Map<string, Group>();
 		for (const row of clients) {
 			const family = families.find(({ ids }) => ids.includes(row.id));
-			const name = family?.name ?? (row.id === 'codex' ? text('codexLabel') : row.name);
+			const name = family?.name ?? (row.id === 'codex' ? t('desktop.codexLabel') : row.name);
 			let group = groups.get(name);
 			if (!group) {
 				group = { name, ids: family?.ids ?? [row.id], rows: [] };
@@ -87,10 +90,6 @@
 	});
 	const other = $derived(
 		manualApps.filter((app) => !detected.some(({ name }) => name === app.name))
-	);
-	const turnOnFor = $derived(
-		clients.find((client) => client.managed && client.id === lastAdded)?.id ??
-			clients.find((client) => client.managed && client.status === 'connected')?.id
 	);
 	const busy = $derived(disabled || operation);
 
@@ -129,7 +128,7 @@
 	});
 
 	async function setAccess(enabled: boolean) {
-		if (busy || access === null || access === enabled) return;
+		if (busy || access === null || access === enabled || (enabled && !connectionAvailable)) return;
 		operation = true;
 		try {
 			await scan;
@@ -137,9 +136,8 @@
 			await invoke('desktop_set_enabled', { enabled });
 			if (revision === accessRevision) access = enabled;
 			notice = undefined;
-		} catch (error) {
-			if (error === 'user_cancelled') return;
-			notice = { message: text('accessChangeFailed'), warning: true };
+		} catch {
+			notice = { message: t('desktop.accessChangeFailed'), warning: true };
 			await refresh();
 		} finally {
 			operation = false;
@@ -148,7 +146,7 @@
 
 	function issue(row: ClientRow) {
 		const key = row.detailCode && details[row.detailCode];
-		return text(key || (row.status === 'conflict' ? 'conflictHelp' : 'errorHelp'));
+		return t(key || (row.status === 'conflict' ? 'desktop.conflictHelp' : 'desktop.errorHelp'));
 	}
 
 	async function register(row: ClientRow, name: string, add: boolean) {
@@ -158,17 +156,18 @@
 			await scan;
 			const result = await invoke<Outcome>('desktop_register_client', { clientId: row.id, add });
 			if ((add && result.status === 'connected') || (!add && result.status === 'ready')) {
-				if (add) lastAdded = row.id;
 				notice = {
 					app: name,
-					message: text(add ? 'addedAppHelp' : 'removedAppHelp', { app: name })
+					message: t(add ? 'desktop.addedAppHelp' : 'desktop.removedAppHelp', { app: name })
 				};
 			} else notice = { app: name, message: issue(result), warning: true };
 		} catch (error) {
-			if (error === 'user_cancelled') return;
 			notice = {
 				app: name,
-				message: text(add ? 'addAppFailed' : 'removalFailed', { app: name }),
+				message:
+					error === 'access_enable_failed'
+						? t('desktop.accessChangeFailed')
+						: t(add ? 'desktop.addAppFailed' : 'desktop.removalFailed', { app: name }),
 				warning: true
 			};
 		} finally {
@@ -180,7 +179,7 @@
 	function variantName(group: Group, id: string) {
 		const key = labels[id as keyof typeof labels];
 		return key
-			? text(key)
+			? t(key)
 			: (group.rows.find((row) => row.id === id)?.name ??
 					(id.startsWith('opencode-') ? `OpenCode ${id.slice(9)}` : group.name));
 	}
@@ -193,7 +192,7 @@
 			if (guide?.group === group.name && guide.client === client) guide.setup = setup;
 		} catch {
 			if (guide?.group === group.name && guide.client === client)
-				guide.feedback = text('setupFailed', { app: group.name });
+				guide.feedback = t('desktop.setupFailed', { app: group.name });
 		}
 	}
 
@@ -202,9 +201,9 @@
 		if (!target?.setup) return;
 		try {
 			await navigator.clipboard.writeText(target.setup);
-			target.feedback = text('copied', { app });
+			target.feedback = t('desktop.copied', { app });
 		} catch {
-			target.feedback = text('copyFailed', { app });
+			target.feedback = t('desktop.copyFailed', { app });
 		}
 	}
 </script>
@@ -215,7 +214,7 @@
 	<div>
 		<SettingsItemToggle
 			checked={access === true}
-			disabled={busy || access === null}
+			disabled={busy || access === null || (!connectionAvailable && access === false)}
 			aria-describedby="{uid}-access-help"
 			onchange={(event) => {
 				const input = event.currentTarget;
@@ -224,27 +223,27 @@
 				void setAccess(enabled);
 			}}
 		>
-			<strong>{text('allowAiAccess')}</strong>
+			<strong>{t('desktop.allowAiAccess')}</strong>
 		</SettingsItemToggle>
-		<p class="bu-muted" id="{uid}-access-help">{text('aiAccessHelp')}</p>
+		<p class="bu-muted" id="{uid}-access-help">{t('desktop.aiAccessHelp')}</p>
 		{@render feedback(notice?.app ? undefined : notice)}
 		{#if access === null && (loaded || scanFailed)}
-			<p class="bu-muted" role="status">{text('accessUnknown')}</p>
+			<p class="bu-muted" role="status">{t('desktop.accessUnknown')}</p>
 		{/if}
 		<details class="disclosure bu-details">
-			<summary>{text('whatAccessAllows')}<SurfaceChevron /></summary>
-			<p class="bu-muted">{text('aiAccessDetails')}</p>
+			<summary>{t('desktop.whatAccessAllows')}<SurfaceChevron /></summary>
+			<p class="bu-muted">{t('desktop.aiAccessDetails')}</p>
 		</details>
 	</div>
 
 	<section aria-labelledby="{uid}-apps">
-		<h4 id="{uid}-apps" class="settings-label">{text('appsOnDevice')}</h4>
+		<h4 id="{uid}-apps" class="settings-label">{t('desktop.appsOnDevice')}</h4>
 		{#if scanFailed}
-			<p class="bu-muted" role="status">{text('scanFailed')}</p>
+			<p class="bu-muted" role="status">{t('desktop.scanFailed')}</p>
 		{:else if !loaded}
-			<p class="bu-muted" role="status">{text('scanning')}</p>
+			<p class="bu-muted" role="status">{t('desktop.scanning')}</p>
 		{:else if !detected.length}
-			<p class="bu-muted">{text('noDetectedApps')}</p>
+			<p class="bu-muted">{t('desktop.noDetectedApps')}</p>
 		{/if}
 		{#if detected.length}
 			<ul class="app-list" role="list">
@@ -255,7 +254,7 @@
 		{/if}
 		{#if other.length}
 			<details class="disclosure bu-details">
-				<summary>{text('otherAiApps')}<SurfaceChevron /></summary>
+				<summary>{t('desktop.otherAiApps')}<SurfaceChevron /></summary>
 				<ul class="app-list" role="list">
 					{#each other as app (app.name)}
 						{@render appRow({ ...app, rows: [] })}
@@ -264,6 +263,12 @@
 			</details>
 		{/if}
 	</section>
+	{#if connectionAvailable && access === true}
+		<div class="first-prompt">
+			<p class="small"><strong>{t('aiApps.firstPrompt')}</strong></p>
+			<PromptLine text={t('aiApps.prompt')} />
+		</div>
+	{/if}
 </div>
 
 {#snippet feedback(result: Notice | undefined)}
@@ -291,13 +296,13 @@
 				<strong>{group.name}</strong>
 				{#if prepared}
 					<p class="bu-muted">
-						{text(
+						{t(
 							row?.detailCode === 'previous_profile_registered'
-								? 'registeredInPreviousProfile'
-								: 'appAdded'
+								? 'desktop.registeredInPreviousProfile'
+								: 'desktop.appAdded'
 						)}
 						{#if access === false}
-							· {text('aiAccessOff')}{/if}
+							· {t('desktop.aiAccessOff')}{/if}
 					</p>
 				{/if}
 			</div>
@@ -305,16 +310,18 @@
 				<button
 					type="button"
 					class="bu-btn"
-					aria-label={text(row.managed ? 'removeNamedApp' : 'addNamedApp', { app: group.name })}
+					aria-label={t(row.managed ? 'desktop.removeNamedApp' : 'desktop.addNamedApp', {
+						app: group.name
+					})}
 					aria-disabled={busy}
 					onclick={() => register(row, group.name, !row.managed)}
-					>{text(row.managed ? 'removeApp' : 'addApp')}</button
+					>{t(row.managed ? 'desktop.removeApp' : 'desktop.addApp')}</button
 				>
 			{:else if group.ids.length}
 				<button
 					type="button"
 					class="bu-btn"
-					aria-label={text('setUpNamedApp', { app: group.name })}
+					aria-label={t('desktop.setUpNamedApp', { app: group.name })}
 					aria-expanded={guide?.group === group.name}
 					aria-disabled={busy}
 					onclick={() => {
@@ -323,22 +330,17 @@
 						else void loadGuide(group, group.ids[0]);
 					}}
 				>
-					{text('setUpApp')}<SurfaceChevron />
+					{t('desktop.setUpApp')}<SurfaceChevron />
 				</button>
 			{/if}
 		</div>
 		{@render feedback(notice?.app === group.name ? notice : undefined)}
 		{#if problem}<p class="bu-muted">{issue(problem)}</p>{/if}
-		{#if prepared && access === false && row?.id === turnOnFor}
-			<button type="button" class="bu-btn" aria-disabled={busy} onclick={() => setAccess(true)}>
-				{text('turnOnAiAccess')}
-			</button>
-		{/if}
 		{#if guide?.group === group.name}
 			<div class="manual-guide">
 				{#if group.ids.length > 1}
 					<label>
-						<span>{text('setupVariant')}</span>
+						<span>{t('desktop.setupVariant')}</span>
 						<select
 							class="bu-input"
 							value={guide.client}
@@ -352,23 +354,23 @@
 				{/if}
 				<p class="bu-muted">
 					{setupFiles[guide.client]
-						? text('setupInFile', { file: setupFiles[guide.client] })
-						: text('setupInSettings', { app: group.name })}
+						? t('desktop.setupInFile', { file: setupFiles[guide.client] })
+						: t('desktop.setupInSettings', { app: group.name })}
 				</p>
 				{#if guide.setup}
 					<textarea
 						class="bu-input setup"
-						aria-label={text('setupText', { app: group.name })}
+						aria-label={t('desktop.setupText', { app: group.name })}
 						rows="5"
 						readonly
 						value={guide.setup}></textarea>
 					<button type="button" class="bu-btn" onclick={() => copyGuide(group.name)}>
 						<Copy size={16} aria-hidden="true" />
-						{text('copySetup')}
+						{t('desktop.copySetup')}
 					</button>
-					<p class="bu-muted">{text('addedAppHelp', { app: group.name })}</p>
+					<p class="bu-muted">{t('desktop.addedAppHelp', { app: group.name })}</p>
 				{:else if !guide.feedback}
-					<p class="bu-muted" role="status">{text('loadingSetup')}</p>
+					<p class="bu-muted" role="status">{t('desktop.loadingSetup')}</p>
 				{/if}
 				{#if guide.feedback}<p class="bu-muted" role="status">{guide.feedback}</p>{/if}
 			</div>
@@ -380,6 +382,10 @@
 	.ai-settings {
 		display: grid;
 		gap: 1.25rem;
+	}
+	.first-prompt {
+		display: grid;
+		gap: var(--bu-space-2);
 	}
 	.settings-label,
 	p,
@@ -428,8 +434,7 @@
 		min-inline-size: 0;
 		overflow-wrap: anywhere;
 	}
-	.app-row > p,
-	.app-row > button {
+	.app-row > p {
 		margin-block-start: 0.5rem;
 	}
 	.manual-guide {

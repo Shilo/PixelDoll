@@ -40,7 +40,7 @@ pub struct Call {
     pub session: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_name: Option<String>,
-    // Older brokers ignore this wire field. Take it before forwarding the call to Studio.
+    // Keep the reported client name private unless this tool requests it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) reported_client_name: Option<String>,
     pub name: String,
@@ -437,34 +437,6 @@ enum TimeoutClass {
 }
 
 impl ToolPolicy {
-    // Deployed ABI-1 catalogs carried no dispatcher policy.
-    pub(crate) fn legacy(name: &str) -> Self {
-        let timeout = match name {
-            "import_local_character"
-            | "import_assets_from_zip"
-            | "preview_library_backup"
-            | "export_library_backup"
-            | "export_item"
-            | "export_move"
-            | "share_media" => TimeoutClass::Interactive,
-            "export_character" => TimeoutClass::PickerDelivery,
-            _ => TimeoutClass::Standard,
-        };
-        let client_name = matches!(
-            name,
-            "request_budget"
-                | "export_character"
-                | "export_item"
-                | "export_move"
-                | "share_media"
-                | "export_library_backup"
-        );
-        Self {
-            timeout,
-            client_name,
-        }
-    }
-
     fn deadline(self, arguments: &Value) -> Duration {
         match self.timeout {
             TimeoutClass::Interactive => MAX_CALL_TIMEOUT,
@@ -491,16 +463,12 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
     let mut tools = Vec::with_capacity(definitions.len());
     let mut policies = HashMap::new();
     for definition in definitions {
-        let policy = if abi == 1 {
-            ToolPolicy::default()
-        } else {
-            definition["annotations"]
-                .get("desktop")
-                .map(|metadata| serde_json::from_value(metadata.clone()))
-                .transpose()
-                .map_err(|_| BridgeError::InvalidMessage)?
-                .unwrap_or_default()
-        };
+        let policy = definition["annotations"]
+            .get("desktop")
+            .map(|metadata| serde_json::from_value(metadata.clone()))
+            .transpose()
+            .map_err(|_| BridgeError::InvalidMessage)?
+            .unwrap_or_default();
         let hints = ["consequentialHint", "untrustedContentHint"]
             .into_iter()
             .filter_map(|name| {
@@ -588,19 +556,12 @@ fn mark_delivered(
     let Some(lease) = sessions.get_mut(&reply.session) else {
         return false;
     };
-    let policy = if catalog.abi == 1 {
-        ToolPolicy::legacy(&call.name)
-    } else {
-        catalog
-            .policies
-            .get(&call.name)
-            .copied()
-            .unwrap_or_default()
-    };
-    let reported = call
-        .reported_client_name
-        .take()
-        .or_else(|| call.client_name.take());
+    let policy = catalog
+        .policies
+        .get(&call.name)
+        .copied()
+        .unwrap_or_default();
+    let reported = call.reported_client_name.take();
     call.client_name = reported
         .filter(|_| policy.client_name)
         .as_deref()
@@ -1294,6 +1255,10 @@ mod tests {
                     "annotations": {"consequentialHint": true}
                 }]);
                 assert!(matches!(
+                    broker.renderer_ready(generation, 1, Some(catalog.clone())),
+                    Err(BridgeError::Incompatible)
+                ));
+                assert!(matches!(
                     broker.renderer_ready(generation, RENDERER_ABI + 1, Some(catalog.clone())),
                     Err(BridgeError::Incompatible)
                 ));
@@ -1462,25 +1427,17 @@ mod tests {
             },
         }]);
         broker
-            .renderer_ready(0, 1, Some(definitions.clone()))
+            .renderer_ready(0, RENDERER_ABI, Some(definitions.clone()))
             .unwrap();
         assert!(matches!(
-            broker.renderer_ready(0, RENDERER_ABI, None),
+            broker.renderer_ready(0, RENDERER_ABI_MIN - 1, None),
             Err(BridgeError::Incompatible)
         ));
 
         let session = uuid::Uuid::new_v4().to_string();
         let (lease, _stream, _task) = peers.open(&session).await;
         for (generation, name, with_picker, expected_name, expected_deadline) in [
-            (0, "hosted_tool", true, None, STANDARD_CALL_TIMEOUT),
-            (
-                0,
-                "export_library_backup",
-                false,
-                Some("Fixture"),
-                MAX_CALL_TIMEOUT,
-            ),
-            (1, "hosted_tool", true, Some("Fixture"), MAX_CALL_TIMEOUT),
+            (0, "hosted_tool", true, Some("Fixture"), MAX_CALL_TIMEOUT),
             (
                 1,
                 "hosted_tool",
@@ -1541,7 +1498,7 @@ mod tests {
         let state = State::default();
         state.renderer.0.send_replace(RendererState {
             catalog: Some(RendererCatalog {
-                abi: 1,
+                abi: RENDERER_ABI,
                 packet: Vec::new(),
                 policies: HashMap::new(),
             }),

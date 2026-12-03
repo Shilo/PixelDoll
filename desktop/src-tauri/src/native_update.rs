@@ -43,15 +43,12 @@ const MAX_INSTALLER_BYTES: usize = 256 * 1024 * 1024;
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
-fn platform_target() -> &'static str {
-    if cfg!(target_os = "macos") {
-        if cfg!(target_arch = "aarch64") {
-            "macos-aarch64"
-        } else {
-            "macos-x86_64"
-        }
-    } else {
-        "windows-x86_64"
+fn platform_target() -> Option<&'static str> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => Some("macos-aarch64"),
+        ("macos", "x86_64") => Some("macos-x86_64"),
+        ("windows", "x86_64") => Some("windows-x86_64"),
+        _ => None,
     }
 }
 
@@ -59,6 +56,7 @@ struct NativeUpdate {
     status: Mutex<Status>,
     authorization: Mutex<Option<Authorization>>,
     renderer_ready: AtomicBool,
+    resume_attempted: AtomicBool,
     quitting: AtomicBool,
     updater: std::sync::Arc<Updater>,
     client: Client,
@@ -113,7 +111,11 @@ pub(super) fn start(app: &AppHandle) {
     let supported = (cfg!(all(windows, target_arch = "x86_64"))
         && bundle_type() == Some(BundleType::Nsis))
         || (cfg!(target_os = "macos") && bundle_type() == Some(BundleType::App));
-    if cfg!(debug_assertions) || !supported || !app.config().plugins.0.contains_key("updater") {
+    if cfg!(debug_assertions)
+        || !supported
+        || platform_target().is_none()
+        || !app.config().plugins.0.contains_key("updater")
+    {
         return;
     }
 
@@ -158,6 +160,7 @@ fn notify_status(app: &AppHandle) {
 }
 
 fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
+    let target = platform_target().ok_or("native update unavailable on this platform")?;
     #[cfg(target_os = "macos")]
     writable_mac_bundle(app)?;
     let endpoint = Url::parse(CHANNEL.manifest_url)?;
@@ -186,7 +189,7 @@ fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
     let builder = app
         .updater_builder()
         .endpoints(vec![endpoint])?
-        .target(platform_target());
+        .target(target);
     #[cfg(windows)]
     let builder = builder
         // Let the installer wait for this process. A failed launch leaves Studio visible.
@@ -231,6 +234,7 @@ fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
         status: Mutex::new(Status::Checking),
         authorization: Mutex::new(None),
         renderer_ready: AtomicBool::new(false),
+        resume_attempted: AtomicBool::new(false),
         quitting: AtomicBool::new(false),
     })
 }
@@ -275,6 +279,7 @@ fn allowed_installer(url: &Url) -> bool {
 }
 
 fn native_manifest(manifest: &[u8]) -> UpdateResult<serde_json::Value> {
+    let target = platform_target().ok_or("native update unavailable on this platform")?;
     let manifest: serde_json::Value = serde_json::from_slice(manifest)?;
     if manifest["schema"] != 1 {
         return Err("unsupported desktop release manifest".into());
@@ -282,7 +287,7 @@ fn native_manifest(manifest: &[u8]) -> UpdateResult<serde_json::Value> {
     // Other platforms may have manual release links without updater signatures.
     manifest
         .get("platforms")
-        .and_then(|platforms| platforms.get(platform_target()))
+        .and_then(|platforms| platforms.get(target))
         .cloned()
         .ok_or_else(|| "the desktop release manifest has no updater entry for this platform".into())
 }
@@ -341,6 +346,7 @@ async fn stage(
                 .and_then(reqwest::Error::status);
             if status.is_some_and(|status| matches!(status.as_u16(), 404 | 410)) {
                 clear_cache(cache)?;
+                clear_cache(&cache.with_extension("deferred"))?;
                 return Ok(None);
             }
             if error.downcast_ref::<reqwest::Error>().is_none()
@@ -356,6 +362,7 @@ async fn stage(
         Some(bytes) => {
             let Some(update) = updater.restore_update(native_manifest(bytes)?)? else {
                 clear_cache(cache)?;
+                clear_cache(&cache.with_extension("deferred"))?;
                 return Ok(None);
             };
             if !allowed_installer(&update.download_url) {
@@ -606,10 +613,12 @@ fn authorize(
         })
         .ok_or("update_unavailable")?;
     let mut authorization = state.authorization.try_lock().map_err(|_| "update_busy")?;
-    if authorization.as_ref().is_some_and(|pending| {
-        (pending.handoff == Handoff::Quit || pending.generation == generation)
-            && pending.deadline > Instant::now()
-    }) {
+    if handoff != Handoff::Quit
+        && (state.quitting.load(Ordering::Acquire)
+            || authorization.as_ref().is_some_and(|pending| {
+                pending.generation == generation && pending.deadline > Instant::now()
+            }))
+    {
         return Err("update_busy");
     }
     *authorization = Some(Authorization {
@@ -646,12 +655,11 @@ fn resume_if_ready(app: &AppHandle, state: &NativeUpdate) {
     {
         return;
     }
-    let marker = state.cache.with_extension("deferred");
-    let (Some(version), Ok(deferred)) = (staged_version(state), fs::read_to_string(&marker)) else {
+    let Some(version) = staged_version(state) else {
         return;
     };
-    match fs::remove_file(marker) {
-        Ok(()) if version == deferred => {
+    match claim_deferred_resume(&state.cache, &version, &state.resume_attempted) {
+        Ok(true) => {
             if let Err(error) = authorize(
                 app,
                 state,
@@ -663,10 +671,17 @@ fn resume_if_ready(app: &AppHandle, state: &NativeUpdate) {
                 eprintln!("PixelDoll deferred update: {error}");
             }
         }
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            eprintln!("PixelDoll deferred update: {error}")
-        }
-        _ => {}
+        Ok(false) => {}
+        Err(error) => eprintln!("PixelDoll deferred update: {error}"),
+    }
+}
+
+fn claim_deferred_resume(cache: &Path, version: &str, attempted: &AtomicBool) -> io::Result<bool> {
+    // Keep the marker through a busy launch. The next launch must pass the same safety checks.
+    match fs::read_to_string(cache.with_extension("deferred")) {
+        Ok(deferred) => Ok(deferred == version && !attempted.swap(true, Ordering::AcqRel)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -702,7 +717,7 @@ pub(super) fn quit(app: &AppHandle) {
                 })),
             Err(error) => {
                 if error.downcast_ref::<reqwest::Error>().is_some_and(|error| error.status().is_none() || error.status().is_some_and(|status| status.is_server_error())) {
-                    defer(&state, &version);
+                    defer(&state.cache, &version);
                 }
                 false
             }
@@ -712,8 +727,9 @@ pub(super) fn quit(app: &AppHandle) {
             return;
         }
         let timeout = Duration::from_secs(8);
-        if let Err(error) = authorize(&app, &state, version, Handoff::Quit, timeout, None) {
+        if let Err(error) = authorize(&app, &state, version.clone(), Handoff::Quit, timeout, None) {
             eprintln!("PixelDoll update on quit: {error}");
+            defer(&state.cache, &version);
             app.exit(0);
             return;
         }
@@ -725,14 +741,14 @@ pub(super) fn quit(app: &AppHandle) {
             if expired { pending.take() } else { None }
         });
         if let Some(request) = expired {
-            defer(&state, &request.version);
+            defer(&state.cache, &request.version);
             app.exit(0);
         }
     });
 }
 
-fn defer(state: &NativeUpdate, version: &str) {
-    if let Err(error) = fs::write(state.cache.with_extension("deferred"), version) {
+fn defer(cache: &Path, version: &str) {
+    if let Err(error) = fs::write(cache.with_extension("deferred"), version) {
         eprintln!("PixelDoll deferred update: {error}");
     }
 }
@@ -752,12 +768,18 @@ pub(super) async fn desktop_restart_to_update(
         let state = app
             .try_state::<NativeUpdate>()
             .ok_or("update_unavailable")?;
-        let mut authorization = state.authorization.try_lock().map_err(|_| "update_busy")?;
-        if authorization.as_ref().is_some_and(|pending| {
-            pending.handoff == Handoff::Quit && pending.generation == generation
-        }) {
-            *authorization = None;
-            app.exit(0);
+        let declined = state
+            .authorization
+            .lock()
+            .map_err(|_| "update_busy")?
+            .take_if(|pending| {
+                pending.handoff != Handoff::Restart && pending.generation == generation
+            });
+        if let Some(authorization) = declined {
+            if authorization.handoff == Handoff::Quit {
+                defer(&state.cache, &authorization.version);
+                app.exit(0);
+            }
         }
         return Ok(());
     }
@@ -775,6 +797,7 @@ pub(super) async fn desktop_restart_to_update(
                 pending.version == candidate.update.version
                     && pending.generation == generation
                     && pending.deadline > Instant::now()
+                    && (!state.quitting.load(Ordering::Acquire) || pending.handoff == Handoff::Quit)
             }) {
                 return Err("update_confirmation_required");
             }
@@ -795,9 +818,7 @@ pub(super) async fn desktop_restart_to_update(
         if authorization.handoff == Handoff::Quit {
             if let Err(error) = result {
                 eprintln!("PixelDoll update deferred at quit: {error}");
-                if error == "update_failed" {
-                    defer(&state, &authorization.version);
-                }
+                defer(&state.cache, &authorization.version);
             }
             app.exit(0);
         }
@@ -883,4 +904,36 @@ fn install(app: &AppHandle, candidate: &Staged, handoff: Handoff) -> UpdateResul
 #[cfg(not(any(windows, target_os = "macos")))]
 fn install(_app: &AppHandle, _candidate: &Staged, _handoff: Handoff) -> UpdateResult<()> {
     Err("native update unavailable".into())
+}
+
+#[cfg(all(test, feature = "test-isolation"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deferred_resume_is_version_bound_and_can_retry_on_a_later_launch() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = directory.path().join("native-update.stage");
+        let launch = AtomicBool::new(false);
+        assert!(!claim_deferred_resume(&cache, "0.0.92", &launch).unwrap());
+
+        defer(&cache, "0.0.92");
+        assert_eq!(
+            fs::read_to_string(directory.path().join("native-update.deferred")).unwrap(),
+            "0.0.92"
+        );
+        assert!(!claim_deferred_resume(&cache, "0.0.93", &launch).unwrap());
+        assert!(claim_deferred_resume(&cache, "0.0.92", &launch).unwrap());
+        assert!(!claim_deferred_resume(&cache, "0.0.92", &launch).unwrap());
+
+        let next_launch = AtomicBool::new(false);
+        assert!(claim_deferred_resume(&cache, "0.0.92", &next_launch).unwrap());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_has_no_signed_updater_target() {
+        assert_eq!(platform_target(), None);
+        assert!(native_manifest(br#"{"schema":1,"platforms":{"windows-x86_64":{}}}"#).is_err());
+    }
 }

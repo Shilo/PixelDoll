@@ -25,9 +25,6 @@
 	import { isDesktop } from '../lib/renderer.ts';
 	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
 	import type { DesktopRendererBuild } from '../desktop/native.ts';
-	import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
-
-	const desktopText = $derived(desktopLocale());
 	let desktopBuild = $state.raw<DesktopBuild & DesktopRendererBuild>();
 	onMount(() => {
 		if (!isDesktop() || workspaceCopy) return;
@@ -82,12 +79,8 @@
 			await navigator.clipboard.writeText(
 				[
 					'PixelDoll',
-					desktopBuild && desktopText
-						? desktopText('studioVersion', { version: __APP_VERSION__ })
-						: version,
-					desktopBuild && desktopText
-						? desktopText('desktopVersion', { version: desktopBuild.version })
-						: undefined,
+					desktopBuild ? t('desktop.studioVersion', { version: __APP_VERSION__ }) : version,
+					desktopBuild ? t('desktop.desktopVersion', { version: desktopBuild.version }) : undefined,
 					mode,
 					repository,
 					hasCommit ? commitUrl : undefined
@@ -105,11 +98,9 @@
 <div class="about-details" data-setting="about" tabindex="-1">
 	<div class="build-summary">
 		<strong>PixelDoll</strong>
-		{#if desktopBuild && desktopText}
-			<span class="bu-muted"
-				>{desktopText('desktopVersion', { version: desktopBuild.version })}</span
-			>
-			<span class="bu-muted">{desktopText('studioVersion', { version: __APP_VERSION__ })}</span>
+		{#if desktopBuild}
+			<span class="bu-muted">{t('desktop.desktopVersion', { version: desktopBuild.version })}</span>
+			<span class="bu-muted">{t('desktop.studioVersion', { version: __APP_VERSION__ })}</span>
 		{:else}
 			<span class="bu-muted">{version}</span>
 		{/if}
@@ -118,7 +109,7 @@
 	<p class="settings-description about-description">{t('versionRow.description')}</p>
 	<AffiliationNotice />
 	<div class="about-actions">
-		{#if desktopBuild && desktopText && (!desktopBuild.testIsolation || desktopBuild.nativeUpdater)}
+		{#if desktopBuild && (!desktopBuild.testIsolation || desktopBuild.nativeUpdater)}
 			{#await import('../desktop/ui/DesktopUpdate.svelte') then { default: DesktopUpdate }}
 				<DesktopUpdate build={desktopBuild} />
 			{/await}

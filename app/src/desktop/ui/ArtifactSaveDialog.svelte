@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { desktopText as text } from '../../locales/desktop/index.ts';
+	import { t } from 'svelte-whisper';
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
 
 	let {
@@ -19,8 +19,8 @@
 </script>
 
 <ConfirmDialog
-	title={text('artifactSaveTitle')}
-	action={text('artifactChooseLocation')}
+	title={t('desktop.artifactSaveTitle')}
+	action={t('desktop.artifactChooseLocation')}
 	busy={choosing}
 	onconfirm={() => {
 		choosing = true;
@@ -30,11 +30,11 @@
 >
 	<p><strong><bdi>{filename}</bdi></strong></p>
 	{#if clientName && clientName !== 'AI app'}
-		<p>{text('clientReported')} <bdi>{clientName}</bdi></p>
+		<p>{t('desktop.clientReported')} <bdi>{clientName}</bdi></p>
 	{:else}
-		<p>{text('requestFrom', { app: text('genericRequester') })}</p>
+		<p>{t('desktop.requestFrom', { app: t('desktop.genericRequester') })}</p>
 	{/if}
-	{#if recovery}<p>{text('artifactRecovery')}</p>{/if}
+	{#if recovery}<p>{t('desktop.artifactRecovery')}</p>{/if}
 	{#snippet actionButton(label, disabled, activate)}
 		<button
 			type="button"

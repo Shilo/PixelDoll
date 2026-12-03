@@ -1,23 +1,26 @@
+import { get, writable } from 'svelte/store';
 import { errorMessage } from '../lib/i18n.ts';
-import { desktopText as text } from '../locales/desktop/index.ts';
+import { message } from '../lib/message.ts';
 import { settingsNavigation } from '../studio/settingsNavigation.svelte.ts';
-import { prepareForUpdate, toast, ui } from '../studio/state.svelte.ts';
+import { prepareForUpdate, toast, ui, updateBlocked } from '../studio/state.svelte.ts';
 import { updateNotice } from '../studio/updateNotice.svelte.ts';
 import { fenceDesktopPageReload, invoke, type DesktopRendererBuild } from './native.ts';
 
-let restarting = false;
+export const desktopRestarting = writable(false);
 
 export async function restartDesktopForUpdate(quiet = false) {
-	if (restarting) return;
-	restarting = true;
+	if (get(desktopRestarting)) return;
+	desktopRestarting.set(true);
 	let release: (() => Promise<unknown>) | undefined;
 	let locked = false;
 	let rendererGeneration: string | undefined;
 	try {
 		({ rendererGeneration } = await invoke<DesktopRendererBuild>('desktop_build'));
+		const allowAbout = () => updateNotice.aboutOpen && !settingsNavigation.fromExport;
+		if (!rendererGeneration || (quiet && updateBlocked(allowAbout))) throw 'update_busy';
 		release = await fenceDesktopPageReload();
-		if (!release || !rendererGeneration) throw 'update_busy';
-		await prepareForUpdate(() => updateNotice.aboutOpen && !settingsNavigation.fromExport);
+		if (!release) throw 'update_busy';
+		await prepareForUpdate(allowAbout);
 		ui.sheetBusy = locked = true;
 		await invoke('desktop_restart_to_update', { rendererGeneration });
 	} catch (error) {
@@ -28,15 +31,15 @@ export async function restartDesktopForUpdate(quiet = false) {
 				);
 			return;
 		}
-		const message =
+		const notice =
 			error === 'update_companion_running'
-				? text('desktopUpdateCompanionRunning')
+				? message('desktop.desktopUpdateCompanionRunning')
 				: error === 'update_busy'
-					? text('aiAccessWorkPending')
+					? message('desktop.aiAccessWorkPending')
 					: typeof error === 'string' && error.startsWith('update_')
-						? text('desktopRestartFailed')
+						? message('desktop.desktopRestartFailed')
 						: errorMessage(error);
-		toast(message, { tone: 'warning' });
+		toast(notice, { tone: 'warning' });
 	} finally {
 		try {
 			await release?.();
@@ -44,6 +47,6 @@ export async function restartDesktopForUpdate(quiet = false) {
 			console.warn('PixelDoll could not release the desktop reload fence.', error);
 		}
 		if (locked) ui.sheetBusy = false;
-		restarting = false;
+		desktopRestarting.set(false);
 	}
 }

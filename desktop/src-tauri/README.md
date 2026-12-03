@@ -2,13 +2,13 @@
 
 The shell opens hosted Studio at `https://pixeldoll.app/` and keeps every path on that exact origin inside the window. Windows keeps its WebView2 profile under `%LOCALAPPDATA%\app.pixeldoll.desktop\webview`. Studio hosts AI apps settings. The native bundle contains a first-launch recovery page. The executable `pixeldoll-mcp` is bundled beside `pixeldoll` and launches the GUI with `--mcp-hidden`.
 
-Closing the main window hides it and leaves Studio available. Opening PixelDoll again or using its tray menu restores the same window. Use the tray Quit command to close it completely. An MCP launch leaves an already running window in its current state.
+Closing the main window saves and quits when AI access is off and Studio is idle. While access is on, closing hides Studio in the tray so AI apps can still connect. Tray **Quit** closes Studio completely. The tray also opens **Settings > AI apps** and can turn off access while Studio is offline. An MCP launch leaves an already running window in its current state.
 
 ## Studio commands
 
-Use `window.__TAURI__.core.invoke` from the hosted Studio. Read the ABI and renderer generation through `desktop_build`. Supply them to each `desktop_next` poll and include the tool catalog on the first poll. Keep one outstanding poll. It returns `{ id, session, name, arguments }` or `null` after 20 seconds. Send the MCP result using `desktop_reply` with `{ id, value }`. Use `desktop_show` to restore Studio or pass `{ settings: true }` to open the trusted AI apps window.
+Use `window.__TAURI__.core.invoke` from the hosted Studio. Read the ABI and renderer generation through `desktop_build`. Supply them to each `desktop_next` poll and include the tool catalog on the first poll. Keep one outstanding poll. It returns `{ id, session, name, arguments }` or `null` after 20 seconds. Send the MCP result using `desktop_reply` with `{ id, value }`. Use `desktop_show` to restore Studio or pass `{ settings: true }` to open **Settings > AI apps** in Studio.
 
-`desktop_clients` returns discovered and previously managed rows. `desktop_enabled` reads the persisted access choice, and `desktop_set_enabled` takes `{ enabled }`. Turning off access revokes active sessions and keeps app setup. `desktop_register_client` takes `{ clientId, add }` and edits the selected client’s configuration. `desktop_setup` takes `{ clientId }` and returns the setup text. Setup commands leave the access choice as it was.
+`desktop_clients` returns discovered and previously managed rows. `desktop_enabled` reads the persisted access choice, and `desktop_set_enabled` takes `{ enabled }`. Turning off access revokes active sessions and keeps app setup. `desktop_register_client` takes `{ clientId, add }` and edits the selected client’s configuration. Add also enables AI access. `desktop_setup` takes `{ clientId }` and returns the setup text. Remove leaves the global access switch unchanged.
 
 ## Isolated integration
 

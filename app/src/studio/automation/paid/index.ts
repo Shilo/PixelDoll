@@ -1,5 +1,6 @@
 import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
+import { message } from '../../../lib/message.ts';
 import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
 import { authorizePaidScope, live, queue, type JobRec } from '../../../lib/pixellab/queue.ts';
 import { invoke } from '../../../desktop/native.ts';
@@ -236,12 +237,12 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 						if (error === 'spending_invalid_request') return 'canceled';
 						console.warn('PixelDoll could not save AI spending policy or activity.', error);
 						if (limit !== undefined && valid()) {
-							void Promise.all([
-								import('../../../locales/desktop/index.ts'),
-								import('../../state.svelte.ts')
-							])
-								.then(([{ desktopText }, { toast }]) =>
-									toast(desktopText('autoApprovalSaveFailed'), { tone: 'warning', report: false })
+							void import('../../state.svelte.ts')
+								.then(({ toast }) =>
+									toast(message('desktop.autoApprovalSaveFailed'), {
+										tone: 'warning',
+										report: false
+									})
 								)
 								.catch(() => console.warn('PixelDoll could not show the auto-approval notice.'));
 						}

@@ -1,5 +1,4 @@
 import { message } from '../lib/message.ts';
-import { desktopText } from '../locales/desktop/index.ts';
 import { listenDesktop } from './native.ts';
 
 export function listenForDownloads() {
@@ -9,11 +8,16 @@ export function listenForDownloads() {
 			void import('../studio/state.svelte.ts')
 				.then(({ toast }) => {
 					if (success)
-						toast(name ? desktopText('downloadSaved', { name }) : desktopText('downloadDone'));
+						toast(
+							name ? message('desktop.downloadSaved', { name }) : message('desktop.downloadDone')
+						);
 					else
-						toast(message('download.failedRetry', { label: name ?? desktopText('downloadFile') }), {
-							tone: 'danger'
-						});
+						toast(
+							message('download.failedRetry', { label: name ?? message('desktop.downloadFile') }),
+							{
+								tone: 'danger'
+							}
+						);
 				})
 				.catch((error) => console.warn('PixelDoll could not show the download result.', error));
 		}

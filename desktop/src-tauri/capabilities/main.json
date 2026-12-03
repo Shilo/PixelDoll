@@ -10,6 +10,7 @@
     "allow-desktop-build",
     "allow-desktop-next",
     "allow-desktop-prepare-reload",
+    "allow-desktop-close-response",
     "allow-desktop-native-update",
     "allow-desktop-authorize-update-restart",
     "allow-desktop-restart-to-update",

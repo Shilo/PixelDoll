@@ -1716,7 +1716,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 			).toBeVisible();
 			await expect(
 				settings.getByText('Use PixelDoll to list my characters', { exact: false })
-			).toBeVisible();
+			).toHaveCount(0);
 		}
 		if (name === 'Export')
 			await expect(settings.getByRole('combobox', { name: 'Default export target' })).toBeVisible();

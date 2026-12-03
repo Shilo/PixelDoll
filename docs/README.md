@@ -9,7 +9,7 @@ For the Studio workflow, see the [user guide](user-guide.md). For local setup, t
 
 The [shared JavaScript runtime and cross-engine API contract](architecture/javascript-runtime.md) documents canonical application/JavaScript behavior, native-port responsibilities and required parity checks. The [cross-engine audit](testing/cross-engine-api-contract-2026-11-12.md) records the challenged fixes and verification.
 
-For the Windows desktop preview, see [installation and first use](user-guide.md#use-the-windows-desktop-app-with-ai-apps), [AI client setup](agent-integration.md), and [desktop and MCP architecture](architecture/desktop-mcp.md).
+For PixelDoll Desktop, see [installation and first use](user-guide.md#use-pixeldoll-desktop-with-ai-apps), [AI client setup](agent-integration.md), and [desktop and MCP architecture](architecture/desktop-mcp.md).
 
 The [export style guide](architecture/export-style-guide.md) defines the character package layout, optional files and native entry points shared by ZIPs and linked project folders.
 

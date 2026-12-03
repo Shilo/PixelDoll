@@ -14,9 +14,7 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
-import { desktopStudioWorkPending } from '../desktop/studioWork.ts';
-import { automationEnabled, isDesktop } from '../lib/renderer.ts';
-import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
+import { automationEnabled, desktopStudioWorkPending, isDesktop } from '../lib/renderer.ts';
 import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
@@ -2561,15 +2559,11 @@ function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined |
 			'Finish or dismiss pending generation work in Activity before updating.',
 			'state.update.activity'
 		);
-	if (isDesktop() && desktopStudioWorkPending()) {
-		const text = desktopLocale();
-		return text
-			? new Error(text('aiAccessWorkPending'))
-			: new LocalizedError(
-					'Wait for connected AI apps to finish their changes, then try updating again.',
-					'state.update.processing'
-				);
-	}
+	if (isDesktop() && desktopStudioWorkPending())
+		return new LocalizedError(
+			'Wait for connected AI apps to finish their changes, then try updating again.',
+			'desktop.aiAccessWorkPending'
+		);
 	if (
 		!generationSettled() ||
 		creates.some((run) => !run.projectId && !run.error) ||

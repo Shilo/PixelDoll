@@ -10,6 +10,15 @@ export function isDesktop() {
 export const studioPwaAvailable = import.meta.env?.MODE !== 'desktop';
 export const isHostedDesktop = () => studioPwaAvailable && isDesktop();
 
+const desktopWrites = new Set<symbol>();
+export const desktopStudioWorkPending = () => desktopWrites.size > 0;
+
+export function beginDesktopStudioWork() {
+	const call = Symbol();
+	desktopWrites.add(call);
+	return () => desktopWrites.delete(call);
+}
+
 const BROWSER_TOOLS_KEY = 'pixeldoll.webmcp';
 let inheritedBrowserToolsBlocked = false;
 export function browserModelContext() {

@@ -56,15 +56,13 @@
 		closeSettings,
 		settingsLabels,
 		settingsNavigation,
-		settingsText,
 		takeSettingsReturnFocus,
-		type SettingsLabel,
 		type SettingsSection
 	} from './settingsNavigation.svelte.ts';
 	import Plug from '@lucide/svelte/icons/plug';
-	import { isDesktop, isHostedDesktop } from '../lib/renderer.ts';
+	import { isDesktop } from '../lib/renderer.ts';
 	import type { DesktopRendererBuild } from '../desktop/native.ts';
-	import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
+	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -104,34 +102,16 @@
 	function setPanelSide(side: PanelSide) {
 		if (!setPanelSettings({ side })) toast(message('studioPanel.notSaved'), { tone: 'warning' });
 	}
-	// Shells that advertise hosted AI settings serve them here; older shells keep their separate window.
-	let desktopAiShell = $state<'hosted' | 'separate'>();
-	let aiBrokerAvailable = $state(true);
-	onMount(() => {
-		if (!isDesktop() || workspaceCopy) return;
-		void import('../desktop/native.ts')
-			.then(({ invoke }) => invoke<DesktopRendererBuild>('desktop_build'))
-			.then((build) => {
-				aiBrokerAvailable = build.brokerAvailable !== false;
-				desktopAiShell = build.rendererFeatures?.includes('hosted-ai-settings')
-					? 'hosted'
-					: 'separate';
-			})
-			.catch((error) => {
-				console.warn('PixelDoll desktop build is unavailable.', error);
-				desktopAiShell = 'separate';
-			});
-	});
+	async function loadDesktopAiSettings() {
+		const [{ default: HostedAiSettings }, { invoke }] = await Promise.all([
+			import('../desktop/ui/HostedAiSettings.svelte'),
+			import('../desktop/native.ts')
+		]);
+		const build = await invoke<DesktopRendererBuild & DesktopBuild>('desktop_build');
+		return { HostedAiSettings, build };
+	}
 	const mayLinkFolders =
 		!workspaceCopy && ('showDirectoryPicker' in globalThis || 'brave' in navigator);
-	// Older desktop shells still open their installed AI settings window; current shells host the page in Studio.
-	const aiAppsEntryLabel = $derived<SettingsLabel>(
-		!isDesktop()
-			? 'aiApps.install'
-			: desktopAiShell === 'separate' || (!desktopAiShell && isHostedDesktop())
-				? 'desktop.openAiSettings'
-				: 'desktop.connectAiApps'
-	);
 	const sections = [
 		{
 			id: 'pixellab',
@@ -160,15 +140,13 @@
 			: [
 					{
 						id: 'ai-apps',
-						label: 'desktop.aiApps',
+						label: 'aiApps.title',
 						icon: Plug,
 						entries: [
 							{
 								id: 'connect-ai-apps',
-								get label() {
-									return aiAppsEntryLabel;
-								},
-								terms: isDesktop() ? [] : (['aiApps.firstPrompt'] satisfies WhisperKey[]),
+								label: isDesktop() ? 'desktop.title' : 'aiApps.install',
+								terms: isDesktop() ? [] : (['aiApps.browserTools'] satisfies WhisperKey[]),
 								names: isDesktop() ? ['MCP'] : ['MCP', 'WebMCP', 'Claude Code', 'Codex']
 							}
 						]
@@ -407,11 +385,11 @@
 		}
 	] satisfies {
 		id: SettingsSection;
-		label: SettingsLabel;
+		label: WhisperKey;
 		icon: typeof Settings2;
 		entries: readonly {
 			id: string;
-			label: SettingsLabel;
+			label: WhisperKey;
 			terms?: WhisperKey[];
 			names?: readonly string[];
 		}[];
@@ -500,9 +478,9 @@
 		return searchable.filter(({ section, entry }) => {
 			const text = normalize(
 				[
-					settingsText(entry.label),
+					t(entry.label),
 					...('terms' in entry ? (entry.terms ?? []).map((key) => t(key)) : []),
-					...(entry.id === 'reset' ? [] : [settingsText(section.label)]),
+					...(entry.id === 'reset' ? [] : [t(section.label)]),
 					...(entry.id === 'about' && $pwa.enabled ? [t('versionRow.checkForUpdates')] : []),
 					...('names' in entry ? (entry.names ?? []) : [])
 				].join(' '),
@@ -619,7 +597,7 @@
 							onclick={() => show(section.id)}
 						>
 							<section.icon size={18} aria-hidden="true" />
-							<span class="row-name">{settingsText(section.label)}</span>
+							<span class="row-name">{t(section.label)}</span>
 							<SurfaceChevron />
 						</button>
 					{/each}
@@ -643,7 +621,7 @@
 		aria-label={query.trim()
 			? t('settings.search')
 			: active
-				? settingsText(active.label)
+				? t(active.label)
 				: t('export.sheet.settings')}
 		bind:this={panel}
 	>
@@ -657,9 +635,9 @@
 					onclick={() => show(section.id, entry.id)}
 				>
 					<span class="row-name"
-						>{#if entry.id === 'reset'}{openerLabel(settingsText(entry.label))}{:else}{settingsText(
-								entry.label
-							)}<small class="bu-muted">{settingsText(section.label)}</small>{/if}</span
+						>{#if entry.id === 'reset'}{openerLabel(t(entry.label))}{:else}{t(entry.label)}<small
+								class="bu-muted">{t(section.label)}</small
+							>{/if}</span
 					>
 					<SurfaceChevron />
 				</button>
@@ -668,7 +646,7 @@
 			{/each}
 		{:else if active}
 			<div class="settings-panel-heading">
-				<h3 class="settings-heading" tabindex="-1">{settingsText(active.label)}</h3>
+				<h3 class="settings-heading" tabindex="-1">{t(active.label)}</h3>
 				{#if active.id === 'pixellab'}
 					<div class="wide-reset">
 						<SettingsResetButton
@@ -739,26 +717,12 @@
 			{:else if active.id === 'ai-apps'}
 				{#if !isDesktop()}
 					<AiAppsSetup disabled={busy} />
-				{:else if !desktopAiShell}
-					<!-- The shell answers within a moment; avoid flashing the wrong controls. -->
-				{:else if desktopAiShell === 'hosted'}
-					{#await import('../desktop/ui/HostedAiSettings.svelte') then { default: HostedAiSettings }}
-						<HostedAiSettings disabled={busy} brokerAvailable={aiBrokerAvailable} />
-					{:catch}
-						<p class="bu-muted" role="status">
-							{desktopLocale()?.('accessUnknown') ?? t('pwa.downloadIncomplete')}
-						</p>
-					{/await}
-				{:else if import.meta.env.MODE === 'desktop'}
-					{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
-						<ConnectAiApps disabled={busy} />
-					{/await}
 				{:else}
-					{#await import('../desktop/ui/AiAccessStatus.svelte') then { default: AiAccessStatus }}
-						<AiAccessStatus disabled={busy} />
+					{#await loadDesktopAiSettings() then { HostedAiSettings, build }}
+						<HostedAiSettings disabled={busy} {build} />
 					{:catch}
 						<p class="bu-muted" role="status">
-							{desktopLocale()?.('accessUnknown') ?? t('pwa.downloadIncomplete')}
+							{t('desktop.accessUnknown')}
 						</p>
 					{/await}
 				{/if}

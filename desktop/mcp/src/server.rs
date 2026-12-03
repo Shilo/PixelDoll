@@ -20,7 +20,7 @@ use tokio::{
 
 use crate::{
     BridgeError,
-    broker::{Call, ToolPolicy, sanitize_client_name},
+    broker::{Call, sanitize_client_name},
     ipc,
     stdio::Stdio,
 };
@@ -90,11 +90,7 @@ impl ServerHandler for PixelDoll {
         let call = Call {
             id: uuid::Uuid::new_v4().to_string(),
             session: self.session.id.clone(),
-            client_name: if ToolPolicy::legacy(&request.name).client_name {
-                reported_client_name.clone()
-            } else {
-                None
-            },
+            client_name: None,
             reported_client_name,
             name: request.name.into_owned(),
             arguments: serde_json::Value::Object(request.arguments.unwrap_or_default()),
