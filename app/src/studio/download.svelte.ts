@@ -146,7 +146,6 @@ async function zipOf({ project, look, record }: DownloadSource, mark: MarkStep, 
 }
 
 const pending = new Set<string>();
-const reportDownloadResult = automationEnabled();
 
 function downloadFailed(
 	action: DownloadAction,
@@ -181,6 +180,7 @@ async function download(
 	signal?: AbortSignal,
 	deliver?: CharacterZipDelivery
 ) {
+	const reportDownloadResult = automationEnabled();
 	const key = `${action}:${id}`;
 	if (pending.has(key)) return reportDownloadResult ? 'pending' : undefined;
 	pending.add(key);

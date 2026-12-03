@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { desktopStudioWorkPending } from '../../src/desktop/studioWork.ts';
-import catalog from '../../src/studio/automation/catalog.json';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
+import { listTools } from '../../src/studio/automation/toolCatalog.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
 const { handlers, activity, paidHandler } = vi.hoisted(() => ({
@@ -58,17 +58,21 @@ test('discovers the shared catalog and reports registrations without loading a h
 		pixeldoll?: { tools(): { name: string; inputSchema: { type: string } }[] };
 	};
 	const dataset = {};
+	const browserTools = listTools('browser');
+	const webmcpTools = listTools('webmcp');
 	vi.stubGlobal('window', browser);
 	vi.stubGlobal('document', { modelContext: { registerTool }, documentElement: { dataset } });
 	const uninstall = installAutomation();
 	try {
 		expect(browser.pixeldoll!.tools().map(({ name }) => name)).toEqual(
-			catalog.map(({ name }) => name)
+			browserTools.map(({ name }) => name)
 		);
 		browser.pixeldoll!.tools()[0].inputSchema.type = 'altered';
 		expect(browser.pixeldoll!.tools()[0].inputSchema.type).toBe('object');
-		await vi.waitFor(() => expect(dataset).toEqual({ webmcp: String(catalog.length) }));
-		expect(new Set(registerTool.mock.calls.map(([tool]) => tool.name)).size).toBe(catalog.length);
+		await vi.waitFor(() => expect(dataset).toEqual({ webmcp: String(webmcpTools.length) }));
+		expect(registerTool.mock.calls.map(([tool]) => tool.name)).toEqual(
+			webmcpTools.map(({ name }) => name)
+		);
 		expect(registerTool.mock.calls[0][1].signal.aborted).toBe(false);
 		expect(handlers.open_character).not.toHaveBeenCalled();
 		await expect(callTool('constructor', {}, signal)).rejects.toMatchObject({ code: 'not_found' });

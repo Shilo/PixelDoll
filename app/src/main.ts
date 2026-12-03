@@ -1,7 +1,7 @@
 // Do not initialize credentials, queues, or API clients inside another page's frame.
 import { workspaceCopy } from './lib/store/workspace-mode.ts';
 import { installDebugLog } from './lib/debug/log.ts';
-import { isDesktop } from './lib/renderer.ts';
+import { browserModelContext, isDesktop } from './lib/renderer.ts';
 
 export {};
 if (window.top === window) {
@@ -25,13 +25,9 @@ if (window.top === window) {
 								console.warn('PixelDoll could not show the AI app connection status.', statusError)
 							);
 					});
-			else if (import.meta.env.MODE === 'webmcp')
-				void import('./studio/automation/bridge.ts')
-					.then(async ({ installAutomation }) => {
-						const { installApprovals } = await import('./desktop/approvals.ts');
-						installApprovals();
-						installAutomation();
-					})
+			else if (import.meta.env.MODE === 'webmcp' || browserModelContext())
+				void import('./studio/browserAiApps.ts')
+					.then(({ startBrowserAiApps }) => startBrowserAiApps())
 					.catch((error) => console.error('PixelDoll could not start browser automation.', error));
 		}
 	} catch (error) {

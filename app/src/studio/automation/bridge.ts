@@ -1,13 +1,12 @@
-import catalog from './catalog.json';
 import type { ToolMetadata } from './contract.ts';
+import { browserModelContext } from '../../lib/renderer.ts';
+import { listTools, type ToolTransport } from './toolCatalog.ts';
 
-const TOOLS = catalog as ToolMetadata[];
 const MAX_IMAGE_DATA = 4 * 1024 * 1024;
 const HELP = `PixelDoll agent API. Start with await pixeldoll.call('pixeldoll_overview').
 pixeldoll.tools() lists tool schemas and pixeldoll.status() reports WebMCP registration.
 Calls return {ok, data, images}. Use a screenshot to see contact sheets, or add imageData: true
-to return base64 PNGs. Use the arrows to view more sheets and pixeldoll.hide() to close them.
-Paid calls require an approved budget. Price the work with dryRun and poll get_activity for its receipt.`;
+to return base64 PNGs. Use the arrows to view more sheets and pixeldoll.hide() to close them.`;
 
 type WebTool = Pick<ToolMetadata, 'name' | 'title' | 'description' | 'inputSchema'> & {
 	annotations: Pick<
@@ -20,13 +19,13 @@ type ModelContext = {
 	registerTool(tool: WebTool, options?: { signal?: AbortSignal }): Promise<void> | void;
 };
 
-/** Opt-in browser adapter. Tool discovery loads only metadata. Studio handlers and PNG work load on demand. */
-export function installAutomation(): () => void {
+/** Opt-in browser adapter. Studio handlers and PNG work load on demand. */
+export function installAutomation(exposeConsole = true): () => void {
 	const controller = new AbortController();
+	const session = `webmcp:${crypto.randomUUID()}`;
+	const tools = listTools('browser');
 	const browser = window as Window & { pixeldoll?: unknown };
-	const modelContext =
-		(document as Document & { modelContext?: ModelContext }).modelContext ??
-		(navigator as Navigator & { modelContext?: ModelContext }).modelContext;
+	const modelContext = browserModelContext() as ModelContext | undefined;
 	const webmcp = {
 		available: !!modelContext,
 		state: 'pending' as 'pending' | 'done',
@@ -36,6 +35,7 @@ export function installAutomation(): () => void {
 	let panel: ReturnType<(typeof import('./panel.ts'))['createEvidencePanel']> | undefined;
 
 	async function respond(
+		transport: Extract<ToolTransport, 'browser' | 'webmcp'>,
 		name: string,
 		args: unknown,
 		imageData: boolean,
@@ -44,7 +44,14 @@ export function installAutomation(): () => void {
 		const { AgentError, errorData } = await import('./contract.ts');
 		try {
 			const { callTool } = await import('./tools.ts');
-			const result = await callTool(name, args, signal);
+			const result = await callTool(
+				name,
+				args,
+				signal,
+				transport === 'webmcp' ? session : undefined,
+				undefined,
+				transport
+			);
 			const images = result.images ?? [];
 			if (!images.length) return { ok: true, data: result.data, images: [] };
 			const { createEvidencePanel } = await import('./panel.ts');
@@ -96,7 +103,7 @@ export function installAutomation(): () => void {
 		version: 2,
 		help: () => HELP,
 		tools: () =>
-			TOOLS.map(({ annotations, ...tool }) => ({
+			tools.map(({ annotations, ...tool }) => ({
 				...structuredClone(tool),
 				readOnly: annotations.readOnlyHint,
 				consequential: annotations.consequentialHint,
@@ -104,22 +111,23 @@ export function installAutomation(): () => void {
 			})),
 		status: () => ({
 			version: __APP_VERSION__,
-			tools: TOOLS.length,
+			tools: tools.length,
 			webmcp: { ...webmcp, failed: [...webmcp.failed] }
 		}),
 		call(name: string, args?: unknown) {
 			if (!args || typeof args !== 'object' || Array.isArray(args))
-				return respond(name, args, false);
+				return respond('browser', name, args, false);
 			const { imageData, ...input } = args as Record<string, unknown>;
-			return respond(name, input, imageData === true);
+			return respond('browser', name, input, imageData === true);
 		},
 		hide: () => panel?.hide()
 	});
-	Object.defineProperty(browser, 'pixeldoll', { value: api, configurable: true });
+	if (exposeConsole)
+		Object.defineProperty(browser, 'pixeldoll', { value: api, configurable: true });
 
 	void (async () => {
 		if (modelContext) {
-			for (const { name, title, description, inputSchema, annotations } of TOOLS) {
+			for (const { name, title, description, inputSchema, annotations } of listTools('webmcp')) {
 				if (controller.signal.aborted) break;
 				try {
 					await modelContext.registerTool(
@@ -135,6 +143,7 @@ export function installAutomation(): () => void {
 							},
 							execute: (input, options) =>
 								respond(
+									'webmcp',
 									name,
 									input,
 									false,
@@ -153,16 +162,19 @@ export function installAutomation(): () => void {
 			}
 		}
 		webmcp.state = 'done';
-		if (webmcp.registered && !controller.signal.aborted)
+		if (modelContext && !controller.signal.aborted)
 			document.documentElement.dataset.webmcp = String(webmcp.registered);
 	})();
 
 	return () => {
 		controller.abort();
+		void import('./paid/index.ts')
+			.then(({ revokePaidSession }) => revokePaidSession(session))
+			.catch(() => console.warn('PixelDoll could not clear the browser tool session.'));
 		panel?.hide();
+		delete document.documentElement.dataset.webmcp;
 		if (browser.pixeldoll === api) {
 			delete browser.pixeldoll;
-			delete document.documentElement.dataset.webmcp;
 		}
 	};
 }

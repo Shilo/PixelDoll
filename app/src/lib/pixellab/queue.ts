@@ -8,7 +8,6 @@
 // Only a leader marks orphaned `submitting` records lost, so another live tab's in-flight jobs are never touched.
 // Credentials stay in the connected tab. BroadcastChannel is origin-wide (including sibling Pages sites), so it carries
 // only ledger notifications and a credential-free forget signal; keys are never broadcast or accepted from messages.
-import { automationEnabled } from '../renderer.ts';
 import {
 	api as realApi,
 	ApiError,
@@ -494,15 +493,13 @@ class ResultNotStored extends Error {
 	}
 }
 
-const paidScopes = automationEnabled()
-	? new Map<
-			string,
-			{ approved: () => boolean; verify?: () => Promise<boolean>; postCount: number }
-		>()
-	: undefined;
+const paidScopes = new Map<
+	string,
+	{ approved: () => boolean; verify?: () => Promise<boolean>; postCount: number }
+>();
 
 function paidPostScope(method: JobRec['method'], scope?: string) {
-	return paidScopes && method === 'POST' && scope?.startsWith('paid:') ? scope : undefined;
+	return method === 'POST' && scope?.startsWith('paid:') ? scope : undefined;
 }
 
 /** Automation approvals live in the current renderer. Restoring a ledger can poll its jobs but cannot buy more work. */
@@ -511,7 +508,7 @@ export function authorizePaidScope(
 	approved: () => boolean,
 	verify?: () => Promise<boolean>
 ) {
-	if (!paidScopes || !scope.startsWith('paid:') || paidScopes.has(scope))
+	if (!scope.startsWith('paid:') || paidScopes.has(scope))
 		throw new Error('This spending approval is unavailable.');
 	const approval = { approved, verify, postCount: 0 };
 	paidScopes.set(scope, approval);
@@ -1582,7 +1579,7 @@ export class Queue {
 		assertConnected();
 		const paid = paidPostScope(req.method, meta.activityScope);
 		const assertPaidAdmission = () => {
-			if (paid && !paidScopes?.get(paid)?.approved())
+			if (paid && !paidScopes.get(paid)?.approved())
 				throw new Error('The spending approval ended. No request was made.');
 		};
 		const assertPaidReusable = (r: JobRec) => {
@@ -2202,7 +2199,7 @@ export class Queue {
 				this.submitScopes.delete(r.id);
 				await this.save(r);
 			};
-			if (paid && !paidScopes?.get(paid)?.approved()) {
+			if (paid && !paidScopes.get(paid)?.approved()) {
 				await cancelBeforeSend();
 				return;
 			}
@@ -2240,7 +2237,7 @@ export class Queue {
 				r.requestStarted = false;
 				throw new Error('request could not be saved; nothing was sent');
 			}
-			const verify = paid ? paidScopes?.get(paid)?.verify : undefined;
+			const verify = paid ? paidScopes.get(paid)?.verify : undefined;
 			if (verify && !(await verify())) {
 				await cancelBeforeSend();
 				return;
@@ -2261,7 +2258,7 @@ export class Queue {
 			// Once invoked, HTTP may have left the browser. Scope cancellation never aborts it or changes uncertainty handling.
 			r.submittedAt = this.deps.now();
 			if (paid) {
-				const approval = paidScopes?.get(paid);
+				const approval = paidScopes.get(paid);
 				if (!approval?.approved()) {
 					delete r.submittedAt;
 					await cancelBeforeSend();
