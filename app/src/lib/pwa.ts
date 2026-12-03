@@ -542,7 +542,7 @@ async function activateUpdate(
 		bounded(
 			prepare(),
 			/* @automation-only */
-			__DESKTOP_LIVE__
+			typeof __DESKTOP_LIVE__ !== 'undefined' && __DESKTOP_LIVE__
 				? new LocalizedError('Saving your work took too long.', 'pwa.noResponse')
 				: /* @end-automation-only */
 					new LocalizedError(
