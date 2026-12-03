@@ -960,8 +960,8 @@ queue.subscribe((snapshot) => {
 	queueMicrotask(() => void refreshItemVariations(doc.id));
 });
 
-async function currentDraft(batchId: string, candidateId: string) {
-	const ctx = await loadProject(doc.id);
+async function currentDraft(batchId: string, candidateId: string, projectId = doc.id) {
+	const ctx = await loadProject(projectId);
 	const batch = ctx.rec.itemVariations?.[batchId];
 	const index = Number(candidateId.split('_').at(-1));
 	if (
@@ -1168,7 +1168,23 @@ async function moveShopToTrash(
 export const trashItemVariation = (batchId: string, candidateId: string) =>
 	trashItemVariations(batchId, [candidateId]);
 
-export async function trashItemVariations(batchId: string, candidateIds: readonly string[]) {
+async function trashItemVariations(batchId: string, candidateIds: readonly string[]) {
+	const prepared = await prepareTrashItemVariations(batchId, candidateIds);
+	const entry = deletedEntry({
+		kind: 'shop-draft',
+		record: prepared.record,
+		name: prepared.name,
+		context: prepared.record.manifest.name,
+		scope: {
+			shopBatchId: batchId,
+			shopCandidateIds: prepared.looks.ids,
+			shopArt: prepared.looks.art
+		}
+	});
+	await moveShopToTrash(entry, prepared.remove);
+}
+
+export async function prepareTrashItemVariations(batchId: string, candidateIds: readonly string[]) {
 	const [candidateId] = candidateIds;
 	const blocked = (id: string) =>
 		activeFinishes.has(reviewKey(doc.id, id)) || savingVariations.has(reviewKey(doc.id, id));
@@ -1213,54 +1229,43 @@ export async function trashItemVariations(batchId: string, candidateIds: readonl
 	);
 	const paidJobs = await Promise.all(finishReceipts.map((id) => db.get<JobRec>('jobs', id)));
 	if (paidJobs.some((job) => !job || running(job))) throw error();
-	const entry = deletedEntry({
-		kind: 'shop-draft',
+	return {
 		record: ctx.rec,
-		name:
-			candidateIds.length === 1
-				? draft.spec.name
-				: displayMessage(
-						message('bulkEdit.lookCount', {
-							count: candidateIds.length,
-							n: formatNumber(candidateIds.length)
-						})
-					),
-		context: ctx.rec.manifest.name,
-		scope: { shopBatchId: batchId, shopCandidateIds: discarded, shopArt: [...pixels] }
-	});
-	await moveShopToTrash(entry, (rec) =>
-		replaceBatch(rec, batchId, (current) => {
-			if (
-				!rec ||
-				doc.id !== projectId ||
-				itemVariantVersionInput(rec, current.input.slot) !== version ||
-				stableStringify(current) !== snapshot ||
-				possiblyAffected.some(
-					(id) =>
-						activeFinishes.has(reviewKey(projectId, id)) ||
-						savingVariations.has(reviewKey(projectId, id))
-				) ||
-				discarded.some(
-					(id) =>
-						activeFinishes.has(reviewKey(projectId, id)) ||
-						savingVariations.has(reviewKey(projectId, id)) ||
-						rec.manifest.items.some((item) => item.id === id)
+		name: draft.spec.name,
+		looks: { ids: discarded, art: [...pixels] },
+		remove: (rec: StoredProject | undefined) =>
+			replaceBatch(rec, batchId, (current) => {
+				if (
+					!rec ||
+					doc.id !== projectId ||
+					itemVariantVersionInput(rec, current.input.slot) !== version ||
+					stableStringify(current) !== snapshot ||
+					possiblyAffected.some(
+						(id) =>
+							activeFinishes.has(reviewKey(projectId, id)) ||
+							savingVariations.has(reviewKey(projectId, id))
+					) ||
+					discarded.some(
+						(id) =>
+							activeFinishes.has(reviewKey(projectId, id)) ||
+							savingVariations.has(reviewKey(projectId, id)) ||
+							rec.manifest.items.some((item) => item.id === id)
+					)
 				)
-			)
-				throw error();
-			(current.discarded ??= []).push(...discarded);
-			(current.discardedArt ??= []).push(...pixels);
-			for (const id of discarded) delete current.finishes[id];
-			// Duplicates of already consumed art can still occupy positions in the original paid grid.
-			if (
-				!remainingCount(current) ||
-				(allAccountedFor &&
-					Object.keys(current.finishes).length === 0 &&
-					[...art.values()].every((hash) => removedArt(current, hash)))
-			)
-				delete rec.itemVariations![batchId];
-		})
-	);
+					throw error();
+				(current.discarded ??= []).push(...discarded);
+				(current.discardedArt ??= []).push(...pixels);
+				for (const id of discarded) delete current.finishes[id];
+				// Duplicates of already consumed art can still occupy positions in the original paid grid.
+				if (
+					!remainingCount(current) ||
+					(allAccountedFor &&
+						Object.keys(current.finishes).length === 0 &&
+						[...art.values()].every((hash) => removedArt(current, hash)))
+				)
+					delete rec.itemVariations![batchId];
+			})
+	};
 }
 
 export const trashItemVariationBatch = (batchId: string) => trashItemVariationBatches([batchId]);
@@ -1312,19 +1317,60 @@ export async function trashItemVariationBatches(batchIds: readonly string[]) {
 }
 
 export async function acceptItemVariation(batchId: string, candidateId: string) {
-	const { ctx, batch, draft } = await currentDraft(batchId, candidateId);
-	if (activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
+	const projectId = doc.id;
+	if (!(await keepVariation(projectId, batchId, candidateId))) return;
+	clearItemVariationPreview();
+	await refreshKeptLooks(projectId, true);
+}
+
+export const canBulkKeepLook = (candidate: BatchView['candidates'][number]) =>
+	candidate.phase === 'complete' && !itemVariationSaving(candidate.id);
+
+export async function keepItemVariations(looks: ReadonlyMap<string, string>) {
+	const projectId = doc.id;
+	const kept: string[] = [];
+	const failures: unknown[] = [];
+	for (const [candidateId, batchId] of looks) {
+		try {
+			if (!(await keepVariation(projectId, batchId, candidateId))) throw error();
+			kept.push(candidateId);
+		} catch (cause) {
+			failures.push(
+				cause instanceof LocalizedError &&
+					cause.translation.key === 'itemRoute.errors.variantChanged'
+					? new LocalizedError(
+							'The selection changed. Review it and try again.',
+							'bulkEdit.changed'
+						)
+					: cause
+			);
+		}
+	}
+	await refreshKeptLooks(projectId, kept.length > 0);
+	return { kept, failures };
+}
+
+async function refreshKeptLooks(projectId: string, saved: boolean) {
+	await refreshAfterSaving(projectId);
+	await refreshItemVariations(projectId);
+	if (saved) {
+		draftChanges?.postMessage(projectId);
+		notifyLibraryChanged(projectId);
+	}
+}
+
+async function keepVariation(projectId: string, batchId: string, candidateId: string) {
+	const { ctx, batch, draft } = await currentDraft(batchId, candidateId, projectId);
+	if (batch.directionSource || activeFinishes.has(reviewKey(projectId, candidateId))) throw error();
 	const full = await planFinish(ctx, draft);
+	// Re-price the candidate from storage. Bulk Keep must never admit a paid request.
 	if (offerFor(full, ctx)?.gens !== 0) throw error();
 	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
 	const remaining = await readBatch(ctx, batch, jobs);
 	const onlyCandidate =
 		remaining.candidates.length === 1 && remaining.candidates[0].id === candidateId;
 	const result = await evaluateItem(full, ctx);
-	if (!(await saveVariation(ctx, batch, { draft: full, result }, onlyCandidate))) return;
-	clearItemVariationPreview();
-	await refreshAfterSaving(ctx.rec.id);
-	await refreshItemVariations(ctx.rec.id);
+	return saveVariation(ctx, batch, { draft: full, result }, onlyCandidate);
 }
 
 function consumeVariation(

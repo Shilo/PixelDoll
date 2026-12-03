@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	// An item's actions, the same rows in the same order wherever its ⋮ opens: its Wardrobe tile (with View and edit
 	// first) and its View and edit window (without). Everyday changes first (free, then priced in the sheet that opens),
 	// then Move to slot; like every object's menu it ends with Rename, Download ZIP and Move to Trash. Rare setup and frame
@@ -50,7 +51,8 @@
 		onmove,
 		favorite,
 		ontogglefavorite,
-		ondelete
+		ondelete,
+		beforeTrash
 	}: {
 		m: Manifest;
 		it: Item;
@@ -68,6 +70,7 @@
 		favorite?: boolean;
 		ontogglefavorite?: () => void;
 		ondelete: () => void;
+		beforeTrash?: Snippet;
 	} = $props();
 
 	let root = $state<HTMLElement>();
@@ -232,6 +235,7 @@
 				onclick={() => act(() => void downloadItemZip(it.id))}
 				><Download size={16} aria-hidden="true" />{t('common.downloadZip')}</button
 			>
+			{@render beforeTrash?.()}
 			<hr class="bu-separator" />
 			<DeleteRow
 				opens

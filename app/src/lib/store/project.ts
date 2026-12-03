@@ -321,6 +321,7 @@ export function restoreRemoved(
 	outfits: number;
 	skipped: number;
 	worn: { slot: string; item: string }[];
+	variants: Preset['variants'];
 	refused: 'geometry' | '';
 } {
 	const m = rec.manifest,
@@ -333,7 +334,14 @@ export function restoreRemoved(
 		stableStringify(m.rig.pivot) !== stableStringify(b.rig.pivot) ||
 		stableStringify(m.rig.directions) !== stableStringify(b.rig.directions)
 	)
-		return { items: 0, outfits: 0, skipped: wanted.length, worn: [], refused: 'geometry' };
+		return {
+			items: 0,
+			outfits: 0,
+			skipped: wanted.length,
+			worn: [],
+			variants: {},
+			refused: 'geometry'
+		};
 	// The category first: its definition, its place in the ladder, and the references other categories had to it.
 	const categories = new Set<string>(
 		scope.slot ? [scope.slot] : wanted.map((id) => b.items.find((it) => it.id === id)!.slot)
@@ -408,6 +416,7 @@ export function restoreRemoved(
 	type Outfit = Pick<Preset, 'items' | 'variants'>;
 	let outfits = 0,
 		worn: { slot: string; item: string }[] = [];
+	const variants: Preset['variants'] = {};
 	const presets: [Outfit | undefined, Outfit | undefined][] = [
 		...m.presets.map((preset): [Outfit | undefined, Outfit] => [
 			b.presets.find((x) => x.id === preset.id),
@@ -437,13 +446,14 @@ export function restoreRemoved(
 			const variant = was?.variants[mat.id];
 			if (variant != null) {
 				now.variants[mat.id] = variant;
+				if (now === nowCurrent) variants[mat.id] = variant;
 				changed = true;
 			}
 		}
 		if (changed) outfits++;
 	}
 	rec.savedAt = new Date().toISOString();
-	return { items, outfits, skipped, worn, refused: '' };
+	return { items, outfits, skipped, worn, variants, refused: '' };
 }
 
 export async function deleteItem<T>(

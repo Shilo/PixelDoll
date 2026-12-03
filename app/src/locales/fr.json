@@ -3084,20 +3084,22 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "Garder {n}",
+		"finishNeeded": "À finaliser",
+		"selectAllScope": "Tout sélectionner inclut les objets masqués par les filtres et les looks des dossiers fermés.",
+		"keepAll": "Tout garder",
+		"keepReady": "Garder les looks prêts",
+		"selectAll": "Tout sélectionner",
+		"clearSelection": "Effacer la sélection",
 		"edit": "Modifier",
 		"selected": "Sélection : {n}",
 		"trash": "Corbeille…",
-		"from": "{selection} de {name}",
 		"restore": "Vous pouvez restaurer la sélection depuis Paramètres → Corbeille.",
-		"restoreWorn": "L’objet équipé sera retiré. Vous pouvez restaurer la sélection depuis Paramètres → Corbeille.",
+		"restoreWorn": "Les objets équipés de la sélection seront retirés. Vous pouvez restaurer la sélection depuis Paramètres → Corbeille.",
 		"changed": "La sélection a changé. Vérifiez-la et réessayez.",
 		"itemCount": {
 			"one": "{n} objet",
 			"other": "{n} objets"
-		},
-		"lookCount": {
-			"one": "{n} aperçu",
-			"other": "{n} aperçus"
 		},
 		"folderCount": {
 			"one": "{n} dossier",

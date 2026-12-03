@@ -3092,20 +3092,22 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "Manter {n}",
+		"finishNeeded": "Precisa finalizar",
+		"selectAllScope": "Selecionar tudo inclui itens ocultos pelos filtros e visuais de pastas fechadas.",
+		"keepAll": "Manter todos",
+		"keepReady": "Manter os visuais prontos",
+		"selectAll": "Selecionar tudo",
+		"clearSelection": "Limpar seleção",
 		"edit": "Editar",
 		"selected": "Seleção: {n}",
 		"trash": "Lixeira…",
-		"from": "{selection} de {name}",
 		"restore": "Você pode restaurar a seleção em Configurações → Lixeira.",
-		"restoreWorn": "O item equipado será removido. Você pode restaurar a seleção em Configurações → Lixeira.",
+		"restoreWorn": "Os itens equipados na seleção serão removidos. Você pode restaurar a seleção em Configurações → Lixeira.",
 		"changed": "A seleção mudou. Confira e tente novamente.",
 		"itemCount": {
 			"one": "{n} item",
 			"other": "{n} itens"
-		},
-		"lookCount": {
-			"one": "{n} prévia",
-			"other": "{n} prévias"
 		},
 		"folderCount": {
 			"one": "{n} pasta",

@@ -9,7 +9,21 @@
 	import { categories, shownCategories } from './slots.ts';
 	import { busySlots, doc, isDemo, store } from './state.svelte.ts';
 
-	let { visible }: { visible: boolean } = $props();
+	import type { TileSelection } from './tileSelection.svelte.ts';
+
+	let {
+		visible,
+		edit,
+		onedit,
+		onkeep,
+		keeping
+	}: {
+		visible: boolean;
+		edit: TileSelection;
+		onedit: (opener: HTMLElement | null) => void;
+		onkeep: (ids: readonly string[]) => Promise<void>;
+		keeping: boolean;
+	} = $props();
 	const savedForms = (formDrafts.newLooks ??= new Map());
 	const projectId = doc.id; // Wardrobe keys this component by the current character.
 	let form: NewLooksDraft = $state(
@@ -27,8 +41,6 @@
 	let drafts = $state<ReturnType<typeof ItemDrafts>>();
 	export const headerState = () => drafts?.headerState();
 	export const toggleCreate = (opener: HTMLButtonElement) => drafts?.toggleCreate(opener);
-	export const exitEdit = (restoreFocus?: boolean) => drafts?.exitEdit(restoreFocus) ?? false;
-	export const editFolders = (opener: HTMLElement | null) => drafts?.editFolders(opener);
 	export const shuffleLook = (withColors: boolean) => drafts?.shuffleLook(withColors);
 	export const revealShuffledLook = (scroll: boolean) => drafts?.revealShuffledLook(scroll);
 	export const takeOffLook = () => drafts?.takeOffLook();
@@ -54,6 +66,10 @@
 			bind:this={drafts}
 			bind:form
 			{visible}
+			{edit}
+			{onedit}
+			{onkeep}
+			{keeping}
 			slot={active?.key ?? ''}
 			label={active?.label ?? ''}
 		>

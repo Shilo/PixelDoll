@@ -3,13 +3,13 @@
 	import { formatNumber, t } from 'svelte-whisper';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import Thumb from './Thumb.svelte';
-	import { popoverFocus } from './experience/focus.ts';
+	import { openingTrigger, popoverFocus } from './experience/focus.ts';
 	import { swallowTilePress } from './tilePress.ts';
 	import { displayMove } from './displayMove.ts';
 	import { wearClip } from './model.ts';
 	import { clipFitOffers, fitMethodLabel } from './itemFitLabels.ts';
 	import { itemOfferAccess } from './itemOfferAccess.ts';
-	import { Circle, CircleCheck, Sparkles } from './icons.ts';
+	import { Circle, CircleCheck, Pencil, Sparkles } from './icons.ts';
 	import {
 		doc,
 		openItemGeneration,
@@ -29,11 +29,13 @@
 	// draw it there (priced) or to wear it anyway, instead of quietly switching Preview back to Standing.
 	let {
 		itemId = $bindable(''),
-		open = $bindable(false)
+		open = $bindable(false),
+		onedit
 	}: {
 		/** The item the menu is for. */
 		itemId?: string;
 		open?: boolean;
+		onedit?: (opener: HTMLElement | null) => void;
 	} = $props();
 	let menu = $state<HTMLElement>();
 	/** The character and move or State the menu was opened for: its price and action never follow a later change. */
@@ -170,6 +172,19 @@
 							? t('itemGeneration.wearOn', { move: displayMove(shownIn, m.rig.animations) })
 							: t('common.wear')}{/if}</button
 				>
+				{#if onedit}
+					<button
+						class="row bu-action"
+						data-variant="quiet"
+						type="button"
+						role="menuitem"
+						onclick={() => {
+							const opener = openingTrigger();
+							close();
+							onedit?.(opener);
+						}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
+					>
+				{/if}
 			</div>
 			{#if access.error}<p
 					class="bu-notice item-choice-note"

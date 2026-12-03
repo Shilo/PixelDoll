@@ -3084,20 +3084,22 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "Conservar {n}",
+		"finishNeeded": "Falta finalizar",
+		"selectAllScope": "Seleccionar todo incluye objetos ocultos por filtros y looks en carpetas cerradas.",
+		"keepAll": "Conservar todo",
+		"keepReady": "Conservar los looks listos",
+		"selectAll": "Seleccionar todo",
+		"clearSelection": "Borrar selección",
 		"edit": "Editar",
 		"selected": "Selección: {n}",
 		"trash": "Papelera…",
-		"from": "{selection} de {name}",
 		"restore": "Puedes recuperar la selección en Ajustes → Papelera.",
-		"restoreWorn": "Se quitará el objeto equipado. Puedes recuperar la selección en Ajustes → Papelera.",
+		"restoreWorn": "Se quitarán los objetos equipados que hayas seleccionado. Puedes recuperar la selección en Ajustes → Papelera.",
 		"changed": "La selección cambió. Revísala y vuelve a intentarlo.",
 		"itemCount": {
 			"one": "{n} objeto",
 			"other": "{n} objetos"
-		},
-		"lookCount": {
-			"one": "{n} variante",
-			"other": "{n} variantes"
 		},
 		"folderCount": {
 			"one": "{n} carpeta",

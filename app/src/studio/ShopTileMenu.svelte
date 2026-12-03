@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t } from 'svelte-whisper';
 	import DeleteRow from './DeleteRow.svelte';
-	import { popoverFocus } from './experience/focus.ts';
+	import { openingTrigger, popoverFocus } from './experience/focus.ts';
 	import { Pencil, Plus } from './icons.ts';
 	import ItemTileMore from './ItemTileMore.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -12,6 +12,7 @@
 		id,
 		name,
 		add,
+		keepAll,
 		marks = [],
 		onedit,
 		ontrash
@@ -19,9 +20,10 @@
 		id?: string;
 		name: string;
 		add?: { label: string; run: () => void };
+		keepAll?: { label: string; disabled: boolean; run: () => void };
 		marks?: Mark[];
 		ontrash: () => void;
-		onedit?: () => void;
+		onedit?: (opener: HTMLElement | null) => void;
 	} = $props();
 	const menuId = $props.id();
 	let expanded = $state(false);
@@ -66,6 +68,20 @@
 					}}><Plus size={16} aria-hidden="true" />{add.label}</button
 				>
 			{/if}
+			{#if keepAll}
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					type="button"
+					role="menuitem"
+					aria-disabled={keepAll.disabled || undefined}
+					onclick={() => {
+						if (!keepAll || keepAll.disabled) return;
+						menu.hidePopover();
+						keepAll.run();
+					}}><Plus size={16} aria-hidden="true" />{keepAll.label}</button
+				>
+			{/if}
 			{#if onedit}
 				<button
 					class="row bu-action"
@@ -73,12 +89,13 @@
 					type="button"
 					role="menuitem"
 					onclick={() => {
+						const opener = openingTrigger();
 						menu.hidePopover();
-						onedit?.();
+						onedit?.(opener);
 					}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
 				>
 			{/if}
-			{#if add || onedit}
+			{#if add || keepAll || onedit}
 				<hr class="bu-separator" />
 			{/if}
 			<DeleteRow
