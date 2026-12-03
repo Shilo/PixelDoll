@@ -8,7 +8,7 @@ export const SYNC_DATABASE = 'pixeldoll-sync';
 export const CONNECTED_HINT = 'pixeldoll.cloudSync';
 export const CLOUD_SYNC_USED = 'pixeldoll.cloudSyncUsed';
 
-function connectedHint() {
+export function connectedHint() {
 	try {
 		return localStorage.getItem(CONNECTED_HINT) === '1';
 	} catch {

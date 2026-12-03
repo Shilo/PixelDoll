@@ -10,6 +10,7 @@ import {
 } from '../../src/lib/store/recently-deleted.ts';
 import { deleteForever, restoreCharacter } from '../../src/lib/store/trash-recovery.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
+import { CONNECTED_HINT } from '../../src/lib/sync/connection.ts';
 import { pixeldollLibrary, syncedBody } from '../../src/lib/sync/pixeldoll.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
@@ -32,6 +33,9 @@ db.installWorkspaceCopy(new Map(), new Map());
 
 let record: StoredProject;
 beforeEach(async () => {
+	vi.stubGlobal('localStorage', {
+		getItem: (key: string) => (key === CONNECTED_HINT ? '1' : null)
+	});
 	await db.clear('projects');
 	const { manifest } = await equipmentFixture();
 	record = { id: 'rig-test', origin: 'studio', savedAt: new Date().toISOString(), manifest };
@@ -54,6 +58,14 @@ async function trashCharacter(at = Date.now()) {
 	});
 	return entry!;
 }
+
+test('a never-connected profile retains its Trash entry without writing a sync intent', async () => {
+	vi.stubGlobal('localStorage', { getItem: () => null });
+	const entry = await trashCharacter();
+	expect(await db.get('projects', entry.id)).toBeDefined();
+	expect(await db.get('projects', characterDeletionKey(record.id))).toBeUndefined();
+	expect((await pixeldollLibrary.read()).deleted.size).toBe(0);
+});
 
 test.each(['permanent deletion', 'expiration', 'cap'])(
 	'a deliberate character deletion survives Trash %s',

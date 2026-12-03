@@ -970,7 +970,8 @@ export class Engine {
 		if (base) candidates.set(base.id, base);
 		let input = meta;
 		const acknowledgesDeletion = locallyDeleted && !!base;
-		const removed = acknowledgesDeletion && deletion !== meta.acknowledgedDeletion && !base.deleted;
+		const removed =
+			acknowledgesDeletion && deletion !== meta.acknowledgedDeletion && base?.deleted === false;
 		if (local !== undefined || removed) {
 			const digest = await digestOf(local, meta.conflicts);
 			if (digest !== meta.digest) {
