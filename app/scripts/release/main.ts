@@ -30,10 +30,10 @@ import { liveBuilds } from './deployments.ts';
 import { planHistoryRepair, reachable, writeHistoryRepair } from './history.ts';
 import { GitHub } from './github.ts';
 import { commitReleaseFiles, fetchMain, git } from './git.ts';
-import { publishRelease } from './publish.ts';
+import { checkReleaseTarget, publishRelease } from './publish.ts';
 import { editedVersions, updateRelease } from './update.ts';
 import { bannerProblem, emptyNotes, publicNotes } from './notes.ts';
-import { cutoffs } from './schedule.ts';
+import { cutoffs, manualCutoffs, requireManualRelease } from './schedule.ts';
 
 const cwd = fileURLToPath(new URL('../../../', import.meta.url));
 const folder = join(cwd, 'releases');
@@ -103,9 +103,10 @@ async function drawBanner(scene: string | undefined, version: string) {
 	}
 }
 
-function options() {
+async function options() {
 	const { values } = parseArgs({
 		options: {
+			'release-now': { type: 'boolean' },
 			'dry-run': { type: 'boolean' },
 			notes: { type: 'boolean' },
 			until: { type: 'string' },
@@ -115,6 +116,16 @@ function options() {
 	});
 	// The workflow passes its inputs as RELEASE_* variables; command-line flags work the same for local runs.
 	values['dry-run'] ||= process.env.RELEASE_DRY_RUN === 'true';
+	const releaseNow = !!values['release-now'] || process.env.RELEASE_NOW === 'true';
+	if (releaseNow && process.env.GITHUB_ACTIONS === 'true') {
+		const { GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_TOKEN } = process.env;
+		if (!GITHUB_REPOSITORY || !GITHUB_RUN_ID || !GITHUB_TOKEN)
+			throw new Error('Release now requires the GitHub workflow run identity and token');
+		// A rerun uses the same GitHub run ID and its original creation time.
+		values.until = await new GitHub(GITHUB_REPOSITORY, GITHUB_TOKEN).workflowRunCreatedAt(
+			GITHUB_RUN_ID
+		);
+	}
 	values.max ??= process.env.RELEASE_MAX || undefined;
 	values.update ??= process.env.RELEASE_UPDATE?.split(/\s+/).filter(Boolean);
 	const key = process.env.ANTHROPIC_API_KEY;
@@ -129,7 +140,7 @@ function options() {
 			!Number.isFinite(+until))
 	)
 		throw new Error('--until must be an ISO timestamp with a time zone');
-	const max = values.max === undefined ? Infinity : Number(values.max);
+	const max = values.max === undefined ? (releaseNow ? 1 : Infinity) : Number(values.max);
 	if (
 		values.max !== undefined &&
 		(!/^\d+$/.test(values.max) || !Number.isSafeInteger(max) || max < 1)
@@ -140,7 +151,11 @@ function options() {
 		throw new Error('--update takes release versions such as 1.4.12');
 	// A push of edited release files only ever updates releases, even when no listed release is affected.
 	const editsSince = process.env.RELEASE_EDITS_SINCE || undefined;
-	return { dryRun, notes: !!values.notes, until, max, key, update, editsSince };
+	if (releaseNow && (max !== 1 || update.length || editsSince))
+		throw new Error('Release now publishes one release and cannot be combined with notes updates.');
+	if (releaseNow && !dryRun && +until > Date.now())
+		throw new Error('A publishing cutoff cannot be in the future.');
+	return { dryRun, notes: !!values.notes, until, max, key, update, editsSince, releaseNow };
 }
 
 // A test repository can read the real site's Pages history while publishing only to itself, without deploying.
@@ -172,7 +187,16 @@ async function deployIndex(actions: GitHub, deployments: GitHub) {
 }
 
 async function main() {
-	const { dryRun, notes: showNotes, until, max, key, update, editsSince } = options();
+	const {
+		dryRun,
+		notes: showNotes,
+		until,
+		max,
+		key,
+		update,
+		editsSince,
+		releaseNow
+	} = await options();
 	const token = process.env.GITHUB_TOKEN;
 	// Releases and tags use RELEASE_TOKEN when set: the workflow token may not tag an old commit whose workflow files
 	// differ from today's. Git pushes keep the workflow token, so the bot's own commits never trigger workflows.
@@ -256,19 +280,36 @@ async function main() {
 	const previous = index.releases[0] && sourceOf(index.releases[0].version);
 	const staged = readStaged(folder, index);
 	const stagedDate = staged && new Date(staged.cutoff);
-	const after = stagedDate ?? (previous && new Date(previous.cutoff));
+	const previousDate = previous && new Date(previous.cutoff);
+	const after = stagedDate ?? previousDate;
 	const schedule = readJson<Parameters<typeof cutoffs>[0]>(schedulePath);
-	const due = [
-		...(stagedDate && stagedDate <= until ? [stagedDate] : []),
-		...cutoffs(schedule, after, until)
-	];
-	if (!due.length) console.log('No release cutoffs are due.');
+	const scheduled = cutoffs(schedule, after, until);
+	let due = [...(stagedDate && stagedDate <= until ? [stagedDate] : []), ...scheduled];
 	const builds = new Map<number, string | undefined>();
-	for await (const { date, sha } of liveBuilds(
-		deployments,
-		due.filter((date) => date !== stagedDate)
-	))
-		builds.set(+date, sha);
+	const lookups = due.filter((date) => date !== stagedDate);
+	if (
+		releaseNow &&
+		(!previousDate || +until !== +previousDate) &&
+		!lookups.some((date) => +date === +until)
+	)
+		lookups.push(until);
+	for await (const { date, sha } of liveBuilds(deployments, lookups)) builds.set(+date, sha);
+	if (releaseNow) {
+		const listed = new Set(index.releases.map((entry) => entry.version));
+		due = manualCutoffs(
+			scheduled,
+			until,
+			previousDate,
+			staged && stagedDate ? { date: stagedDate, sha: staged.sha } : undefined,
+			(date) => {
+				const sha = builds.get(+date);
+				return sha ? { sha, version: appVersion(cwd, sha).version } : undefined;
+			},
+			(version) =>
+				!listed.has(version) && (!previous || compareVersions(version, previous.version) > 0)
+		);
+	}
+	if (!due.length) console.log('No release cutoffs are due.');
 	let previousSha = previous?.sha;
 	let previousVersion = previous?.version;
 	const skipped = new Map<number, string>();
@@ -331,6 +372,10 @@ async function main() {
 	// when it lists a release.
 	// An index pushed by an earlier run must reach the site even if this run's release later fails.
 	if (!dryRun && previous) await deployIndex(actions, deployments);
+	if (releaseNow && !plans.length) {
+		const sha = builds.get(+until);
+		requireManualRelease(until, previous, sha ? appVersion(cwd, sha).version : undefined);
+	}
 	let indexInRun = 0;
 	let listed = 0;
 	let failure: unknown;
@@ -362,6 +407,7 @@ async function main() {
 				continue;
 			}
 			if (!key) throw new Error('Publishing requires ANTHROPIC_API_KEY');
+			if (releaseNow) await checkReleaseTarget(github, version, sha);
 			let source;
 			let notes;
 			if (resumed) {
