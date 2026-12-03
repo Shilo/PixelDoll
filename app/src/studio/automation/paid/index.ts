@@ -259,8 +259,10 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 		kind === 'variation' && receipt.targetId ? rec?.itemVariations?.[receipt.targetId] : undefined;
 	// A finish is recorded on its batch once its first call is admitted; its candidate id is the receipt target.
 	const finish =
-		kind === 'variationFinish' && receipt.targetId
-			? Object.values(rec?.itemVariations ?? {}).find((batch) => batch.finishes[receipt.targetId!])
+		kind === 'variationFinish' && targetId
+			? Object.values(rec?.itemVariations ?? {})
+					.map((batch) => batch.finishes[targetId]?.draft)
+					.find((draft) => draft?.activityScope === activityId)
 			: undefined;
 	const body = m?.items.find((item) => item.id === m.rig.baseItem);
 	const recorded = (hash: string, jobId?: string) =>
@@ -271,7 +273,13 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	const directions = (receipt.price.directions ?? []) as DirectionName[];
 	let outcome: Outcome = receipt.outcome;
 	if (kind === 'character' && m) outcome = 'created';
-	else if ((kind === 'item' || kind === 'variationFinish') && item) outcome = 'saved';
+	else if (
+		item &&
+		(kind === 'item' ||
+			(kind === 'variationFinish' &&
+				item.provenance.some((source) => recorded(source.requestHash, source.jobId))))
+	)
+		outcome = 'saved';
 	else if (kind === 'move' && review && review.spec.activityScope === activityId)
 		outcome = 'review';
 	else if (
@@ -305,20 +313,28 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	else if (kind === 'variation' && variation && jobs.some((job) => job.state === 'done'))
 		outcome = 'review';
 	else if (
-		kind === 'variationFinish' &&
 		finish &&
 		submitted.length &&
-		submitted.every((job) => job.state === 'done')
-	)
-		outcome = 'review';
-	else if (
+		submitted.every((job) => job.state === 'done') &&
+		!active.has(activityId)
+	) {
+		const { itemVariantWork } = await import('../../../lib/items/run.ts');
+		const byId = new Map([...queue.snapshot().jobs, ...submitted].map((job) => [job.id, job]));
+		outcome = itemVariantWork(finish).every(
+			(call) => (call.savedResult ?? byId.get(call.recId ?? ''))?.state === 'done'
+		)
+			? 'review'
+			: 'stopped';
+	} else if (
 		(kind === 'variation' || kind === 'variationFinish') &&
+		!active.has(activityId) &&
 		jobs.length &&
 		jobs.every((job) => job.state === 'failed')
 	)
 		outcome = 'failed';
 	else if (
 		(kind === 'variation' || kind === 'variationFinish') &&
+		!active.has(activityId) &&
 		jobs.length &&
 		jobs.every((job) => job.state === 'canceled')
 	)

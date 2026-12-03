@@ -60,7 +60,7 @@ const batch = (id: string, candidates: unknown[], status = 'ready', extra = {}) 
 
 beforeEach(() => {
 	h.quote.mockReset();
-	h.accept.mockReset().mockResolvedValue(undefined);
+	h.accept.mockReset().mockResolvedValue(true);
 	h.poses.mockReset().mockReturnValue([]);
 	h.doc.id = 'rig-one';
 	h.doc.error = '';
@@ -266,5 +266,5 @@ test('keeps a finished look with the Studio save and refuses an unfinished one',
 		signal()
 	);
 	expect(result.data).toMatchObject({ accepted: true, candidateId: 'draft_a_0' });
-	expect(h.accept).toHaveBeenCalledExactlyOnceWith('batch-a', 'draft_a_0');
+	expect(h.accept).toHaveBeenCalledExactlyOnceWith('batch-a', 'draft_a_0', expect.any(Function));
 });

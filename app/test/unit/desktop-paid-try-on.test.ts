@@ -275,20 +275,39 @@ test('an approved finish sends under its exact paid scope and records the outcom
 	expect(fixture.finish.mock.calls[0].slice(0, 3)).toEqual(['batch-1', 'cand-1', offer]);
 	expect(scope).toMatch(/^paid:/);
 	await vi.waitFor(() => expect(fixture.listeners.size).toBe(1));
-	fixture.jobs = [
-		{ activityScope: scope, state: 'done', method: 'POST', gens: 4, jobs: [], requestHash: 'h' }
-	];
+	const first = {
+		id: 'draw-first',
+		activityScope: scope,
+		state: 'done',
+		method: 'POST',
+		gens: 2,
+		jobs: [],
+		requestHash: 'h'
+	} as const;
+	fixture.jobs = [{ ...first, jobs: [] }];
+	const draft = {
+		activityScope: scope,
+		spec: { anims: ['rest'], dirs: ['south', 'north'] },
+		calls: [
+			{ recId: 'preview', cells: ['rest/south/0'] },
+			{ recId: first.id, cells: ['rest/south/0'] },
+			{ recId: '', cells: ['rest/north/0'] }
+		]
+	};
 	fixture.records.set(characterId, {
 		manifest: { items: [], rig: {} },
-		itemVariations: { 'batch-1': { finishes: { 'cand-1': {} } } }
+		itemVariations: { 'batch-1': { finishes: { 'cand-1': { draft } } } }
 	});
+	const finishReceipt = async () =>
+		(await paidActivity('client-a')).agentWork.find(
+			(row) => (row as { kind?: string }).kind === 'variationFinish'
+		);
+	expect(await finishReceipt()).toMatchObject({ outcome: 'running', reportedGenerations: 2 });
+	fixture.jobs.push({ ...first, id: 'draw-second', jobs: [], requestHash: 'second' });
+	draft.calls[2].recId = 'draw-second';
 	for (const listener of fixture.listeners) listener({});
 	await vi.waitFor(async () =>
-		expect(
-			(await paidActivity('client-a')).agentWork.find(
-				(row) => (row as { kind?: string }).kind === 'variationFinish'
-			)
-		).toMatchObject({ outcome: 'review', reportedGenerations: 4 })
+		expect(await finishReceipt()).toMatchObject({ outcome: 'review', reportedGenerations: 4 })
 	);
 });
 

@@ -1285,7 +1285,11 @@ export async function trashItemVariationBatches(batchIds: readonly string[]) {
 	});
 }
 
-export async function acceptItemVariation(batchId: string, candidateId: string) {
+export async function acceptItemVariation(
+	batchId: string,
+	candidateId: string /* @automation-only */,
+	beforeCommit?: () => void /* @end-automation-only */
+) {
 	const { ctx, batch, draft } = await currentDraft(batchId, candidateId);
 	if (activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
 	const full = await planFinish(ctx, draft);
@@ -1295,10 +1299,22 @@ export async function acceptItemVariation(batchId: string, candidateId: string) 
 	const onlyCandidate =
 		remaining.candidates.length === 1 && remaining.candidates[0].id === candidateId;
 	const result = await evaluateItem(full, ctx);
-	if (!(await saveVariation(ctx, batch, { draft: full, result }, onlyCandidate))) return;
+	if (
+		!(await saveVariation(
+			ctx,
+			batch,
+			{ draft: full, result },
+			onlyCandidate /* @automation-only */,
+			beforeCommit /* @end-automation-only */
+		))
+	)
+		return /* @automation-only */ false; /* @end-automation-only */
 	clearItemVariationPreview();
 	await refreshAfterSaving(ctx.rec.id);
 	await refreshItemVariations(ctx.rec.id);
+	/* @automation-only */
+	return true;
+	/* @end-automation-only */
 }
 
 function consumeVariation(
@@ -1325,7 +1341,8 @@ async function saveVariation(
 	ctx: RigCtx,
 	batch: StoredVariationBatch,
 	{ draft, result }: Review,
-	onlyCandidate: boolean
+	onlyCandidate: boolean /* @automation-only */,
+	beforeCommit?: () => void /* @end-automation-only */
 ) {
 	const candidateId = draft.spec.id;
 	if (savingVariations.has(reviewKey(ctx.rec.id, candidateId))) return false;
@@ -1334,6 +1351,9 @@ async function saveVariation(
 		const pixels = await assertUsableSource(ctx, draft, batch);
 		const lastCandidateSnapshot = onlyCandidate ? stableStringify(batch) : undefined;
 		await acceptItem(draft, ctx, result, false, (rec) => {
+			/* @automation-only */
+			beforeCommit?.();
+			/* @end-automation-only */
 			consumeVariation(rec, batch.id, candidateId, pixels, lastCandidateSnapshot);
 		});
 		if (currentPreview?.projectId === ctx.rec.id && currentPreview.item === candidateId)

@@ -233,7 +233,12 @@ const accept_try_on_candidate: ToolHandler = async (args, signal) => {
 		);
 	checkAbort(signal);
 	try {
-		await acceptItemVariation(batchId, candidateId);
+		const saved = await acceptItemVariation(batchId, candidateId, () => {
+			checkAbort(signal);
+			openEditable(characterId);
+		});
+		if (!saved)
+			throw new AgentError('PixelDoll is already saving this look. Check the wardrobe.', 'busy');
 	} catch (error) {
 		if (error instanceof LocalizedError) throw new AgentError(error.message, 'busy');
 		throw error;
