@@ -64,7 +64,16 @@ describe('Live views roles', () => {
 		expect(automaticClip([clip('IdleLoop'), clip('StrollSlow')], 'walk')).toBe('StrollSlow');
 		expect(automaticClip([clip('IdleLoop')], 'idle')).toBe('IdleLoop');
 		expect(automaticClip([{ ...clip('fast'), name: 'Sword thrust' }], 'attack')).toBe('fast');
-		expect(automaticClip([clip('walkway')], 'walk')).toBeUndefined();
+		// Role words match as prefixes; short words that begin unrelated ones match whole.
+		expect(automaticClip([clip('walkcycle'), clip('idleloop')], 'walk')).toBe('walkcycle');
+		expect(automaticClip([clip('runner_loop')], 'run')).toBe('runner_loop');
+		expect(automaticClip([clip('stable'), clip('castle'), clip('Attacks')], 'attack')).toBe(
+			'Attacks'
+		);
+		// Moves come first; a State plays only by its exact ID, never by its words.
+		expect(automaticClip([clip('walk', 'state'), clip('walking')], 'walk')).toBe('walking');
+		expect(automaticClip([clip('walk', 'state')], 'walk')).toBe('walk');
+		expect(automaticClip([clip('walk_pose', 'state')], 'walk')).toBeUndefined();
 	});
 
 	test('chains fall back Run to Walk to Idle to Standing, and Attack up and down to Attack', () => {
