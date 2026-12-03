@@ -10,15 +10,15 @@ type SavePicker = (options: {
 	excludeAcceptAllOption: boolean;
 }) => Promise<FileSystemFileHandle>;
 
+const pickerUnavailable =
+	'Confirmed Save As is unavailable here. Ask the user to download from Studio.';
+
 export function savePicker(): SavePicker {
 	if (isDesktop() && window.isSecureContext) {
 		const host = window as Window & { showSaveFilePicker?: SavePicker };
 		if (typeof host.showSaveFilePicker === 'function') return host.showSaveFilePicker.bind(host);
 	}
-	throw new AgentError(
-		'Confirmed saves need a save picker in the PixelDoll desktop app.',
-		'unsupported'
-	);
+	throw new AgentError(pickerUnavailable, 'unsupported');
 }
 
 const canceled = () => new AgentError('The user canceled the save in PixelDoll.', 'canceled');
@@ -63,9 +63,7 @@ export async function saveArtifact(
 								error instanceof DOMException &&
 								['SecurityError', 'NotSupportedError'].includes(error.name)
 							)
-								reject(
-									new AgentError('This desktop window cannot open a save picker.', 'unsupported')
-								);
+								reject(new AgentError(pickerUnavailable, 'unsupported'));
 							else reject(new AgentError('PixelDoll could not open the save picker.', 'failed'));
 						}
 					},
@@ -76,7 +74,7 @@ export async function saveArtifact(
 	);
 	checkAbort(signal);
 	if (typeof handle.createWritable !== 'function')
-		throw new AgentError('This desktop window cannot write to the selected file.', 'unsupported');
+		throw new AgentError(pickerUnavailable, 'unsupported');
 	let stream: FileSystemWritableFileStream | undefined;
 	try {
 		stream = await handle.createWritable();

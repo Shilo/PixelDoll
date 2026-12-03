@@ -133,6 +133,9 @@ const shown = (link: FolderLink) => ({
 	publishedAt: link.publishedAt ?? null
 });
 
+const folderUnavailable =
+	'Use Export in Studio for a ZIP, or use Project folder in a supported browser with your character loaded there.';
+
 async function access(link: FolderLink) {
 	try {
 		return await link.handle.queryPermission({ mode: 'readwrite' });
@@ -146,7 +149,9 @@ export const folderTools: Record<string, ToolHandler> = {
 		const id = await openCharacter(args, signal);
 		const link = await linkOf(id, signal);
 		if (link === 'unsupported')
-			return { data: { characterId: id, supported: false, linked: false } };
+			return {
+				data: { characterId: id, supported: false, linked: false, next: folderUnavailable }
+			};
 		if (!link)
 			return {
 				data: {
@@ -177,7 +182,8 @@ export const folderTools: Record<string, ToolHandler> = {
 	async publish_project_folder(args, signal): Promise<ToolResult> {
 		const id = await openCharacter(args, signal);
 		const link = await linkOf(id, signal);
-		if (link === 'unsupported') return { data: { characterId: id, result: 'unsupported' } };
+		if (link === 'unsupported')
+			return { data: { characterId: id, result: 'unsupported', next: folderUnavailable } };
 		if (!link)
 			return {
 				data: {
