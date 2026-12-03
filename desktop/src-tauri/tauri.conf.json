@@ -21,6 +21,9 @@
     "publisher": "Shilo",
     "homepage": "https://pixeldoll.app/",
     "category": "GraphicsAndDesign",
-    "license": "MIT"
+    "license": "MIT",
+    "macOS": {
+      "signingIdentity": "-"
+    }
   }
 }

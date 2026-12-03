@@ -144,13 +144,13 @@ OpenCode 2.2.6 and Gemini CLI 0.52.0 each cold-launched the rebuilt app and sent
 
 The default web build matched main's 257 output paths and 11,052,648 raw bytes, the startup references, the 169 required and 11 optional precache entries, and all 168 stable checksums. The optional WebMCP build also compiled. Both Rust suites passed, with 13 MCP and 27 registration tests.
 
-The production Windows NSIS build generated the x64 installer. Authenticode reports the local artifact as unsigned. The production companion advertised the 46 catalog entries over stdio without launching Studio. Installation and signing of the production release artifact still require a release run.
+The production Windows NSIS build generated the x64 installer. Authenticode reports the local artifact as unsigned. The production companion advertised the 46 catalog entries over stdio without launching Studio. Installation of a browser-downloaded release candidate and its first-run prompts still need qualification.
 
 The final app check passed. Vitest passed 4,192 tests, with four expected failures and two skips. All 519 browser cases passed across the full run and retries. The first run overlapped a Studio source edit that invalidated the dev server's module state. A fresh server passed 173 of the 177 affected cases. The remaining four passed without code changes at one worker.
 
 ### Not verified
 
-- The production installer in a fresh Windows profile with WebView2 bootstrap, release signing, shortcuts, downgrades, WiX migration, and display scaling. The NSIS runs used a separate test identifier and the installed WebView2 runtime.
+- The production installer in a fresh Windows profile with WebView2 bootstrap, SmartScreen, shortcuts, downgrades, WiX migration, and display scaling. The NSIS runs used a separate test identifier and the installed WebView2 runtime.
 - Claude Desktop, Codex Desktop and IDE UI workflows, and T3 Code with both providers. The work used isolated profiles and left the owner's configurations and processes alone. OpenCode and Gemini hosted visual inference remain unverified. Cursor, VS Code, Windsurf, Devin and Zed have no recorded live image calls. [Configuration and versions](notes/clients.md)
 - Debian dependency resolution on a clean graphical host and uninstall, Linux native registration and launch from each supported host's environment, macOS packaging and runtime, phone-to-host operation, and all native window sizes, themes and keyboard behavior.
 - Windows host job objects can terminate the GUI they launched if they forbid breakaway. Opening Studio independently avoids that launch relationship. A companion can still exit between the final lease check and the browser starting a POST. Work sent to PixelLab can finish and charge. [Windows job objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)

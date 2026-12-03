@@ -3,9 +3,27 @@
 PixelDoll makes a pixel-art character you can dress up. Every hat, top or weapon is its own layer, so your game can swap
 them at runtime. The pictures are drawn by [PixelLab](https://pixellab.ai) using your PixelLab account.
 
+## Install PixelDoll Desktop
+
+Download your platform's installer from [PixelDoll on GitHub](https://github.com/Shilo/PixelDoll/releases). Verify the file against `SHA256SUMS` from the same release before you open it. On Windows, run `Get-FileHash -Algorithm SHA256` with the installer path in PowerShell. On macOS, run `shasum -a 256` with the disk image path in Terminal.
+
+- **Windows.** Open the unsigned setup `.exe`. If SmartScreen shows **Windows protected your PC**, select **More info**, then **Run anyway** if Windows offers it. If Smart App Control or your organization's policy blocks the installer, use PixelDoll in your browser. [Microsoft SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+- **macOS.** Open the `.dmg`, copy **PixelDoll** into **Applications**, and try opening it there. The Mac app uses an ad hoc signature without Apple notarization. If macOS can't verify the developer, go to **System Settings → Privacy & Security** and use **Open Anyway** under Security. If the panel first offers **Open**, select it and then confirm **Open Anyway**. [Apple's first-open instructions](https://support.apple.com/en-us/102445)
+- **Linux.** On a supported Ubuntu version, install the downloaded `.deb` with your package manager so it can install the dependencies, then open **PixelDoll** from the application launcher.
+
+### If macOS says the app is damaged
+
+This message can also mean the file was corrupted or changed. Download a fresh copy and check the disk image's SHA-256. If it matches, copy the app into Applications again and verify the installed bundle with `codesign --verify --deep --strict "/Applications/PixelDoll.app"`. Stop if either check fails or if macOS identifies malware. [Apple's warning guide](https://support.apple.com/en-us/102445)
+
+For a verified copy blocked by its download flag, the following Terminal command removes that flag from this PixelDoll bundle only. Open the app again afterward. If your Mac is managed or the app still fails to open, use PixelDoll in your browser or ask your administrator.
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/PixelDoll.app"
+```
+
 ## Use the Windows desktop app with AI apps
 
-The desktop preview targets a per-user Windows installer. Run the PixelDoll setup `.exe` and open **PixelDoll** from the Start menu. If you're building the installer from source, follow the [desktop build instructions](architecture/desktop-mcp.md#build-the-windows-installer).
+The desktop preview uses a per-user Windows installer. After [installing PixelDoll](#install-pixeldoll-desktop), open it from the Start menu. If you're building the installer from source, follow the [desktop build instructions](architecture/desktop-mcp.md#build-the-windows-installer).
 
 1. Open **Settings > Appearance > Connect AI apps**. Select **Connect** to set up the detected apps marked **Ready to connect**. If an app needs manual setup, use **Copy setup** and follow that client's configuration instructions. If the list is empty, open the AI app once and select **Check again**.
 2. Reload the client's MCP configuration or start a fresh session. Ask, “Use PixelDoll to list my characters and show me a preview of the demo.” The desktop connection is designed to open PixelDoll on demand, including when its window is closed. [Client setup and troubleshooting](agent-integration.md)
