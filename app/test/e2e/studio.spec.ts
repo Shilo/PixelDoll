@@ -16441,6 +16441,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const headSlot = slots.locator('[data-equipped-slot="head"]');
 		await expect(slots.getByRole('checkbox')).toHaveCount(0);
 		await expect(headSlot).toHaveAccessibleName('Head items');
+		await expect(headSlot.locator('.color-tile-dot')).toHaveCount(0);
 		await expect(slots.getByRole('button', { name: 'Face items', exact: true })).toBeDisabled();
 		await headSlot.press('Enter');
 		const picker = page.getByRole('dialog', { name: 'Head items', exact: true });
@@ -16453,12 +16454,15 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await pickerHat.tap();
 		await expect(pickerHat).toBeChecked();
 		await expect(hatBox).toBeChecked();
+		await expect(headSlot.locator('.color-tile-dot')).toBeVisible();
+		await expect(headSlot).toHaveAccessibleDescription('1 selected');
 		await pickerHat.press('Escape');
 		await expect(picker).toBeHidden();
 		await expect(headSlot).toBeFocused();
 		await helmetBox.tap();
 		await page.locator('[data-rail-equipped]').tap();
 		await expect(headSlot).not.toHaveAttribute('data-selected');
+		await expect(headSlot).toHaveAccessibleDescription('2 selected');
 		await headSlot.tap();
 		await expect(pickerHat).toBeChecked();
 		await expect(pickerHelmet).toBeChecked();
@@ -16468,6 +16472,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await expect(picker).toBeHidden();
 		await expect(helmetBox).toBeChecked();
 		await done.tap();
+		await expect(headSlot.locator('.color-tile-dot')).toHaveCount(0);
 
 		async function start() {
 			await more.tap();
@@ -16696,9 +16701,13 @@ test.describe('bulk Try on Edit on touch', () => {
 		await tile(folders[0]).tap();
 		await checkbox('Travel hats 2').tap();
 		await expect(checkbox('Travel hats 2').locator('[data-checked]')).toBeVisible();
+		await expect(tile(folders[0]).locator('.color-tile-dot')).toBeVisible();
+		await expect(tile(folders[0])).toHaveAccessibleDescription('2 looks 1 selected');
+		await expect(tile(folders[1]).locator('.color-tile-dot')).toHaveCount(0);
 		await confirm('Move 1 item to Trash?');
 		await expect(checkbox('Travel hats 2')).toHaveCount(0);
 		await expect(checkbox('Travel hats 1')).toBeVisible();
+		await expect(tile(folders[0]).locator('.color-tile-dot')).toHaveCount(0);
 		await undo('Travel hats 2');
 		await expect(checkbox('Travel hats 2')).not.toBeChecked();
 
@@ -16753,6 +16762,7 @@ test.describe('bulk Try on Edit on touch', () => {
 		// Select all reaches the closed folders and every eligible saved item.
 		await bar.getByRole('button', { name: 'Select all', exact: true }).tap();
 		await expect(hat).toBeChecked();
+		for (const name of folders) await expect(tile(name).locator('.color-tile-dot')).toBeVisible();
 		await tile(folders[0]).tap();
 		await expect(checkbox('Travel hats 2')).toBeChecked();
 		await trash.tap();
@@ -16763,6 +16773,7 @@ test.describe('bulk Try on Edit on touch', () => {
 		await allConfirm.getByRole('button', { name: 'Cancel', exact: true }).tap();
 		await bar.getByRole('button', { name: 'Clear selection', exact: true }).tap();
 		await expect(trash).toBeDisabled();
+		for (const name of folders) await expect(tile(name).locator('.color-tile-dot')).toHaveCount(0);
 		await checkbox('Travel hats 2').tap();
 		await equipmentMode(page, 'Colors');
 		await expect(bar).toHaveCount(0);

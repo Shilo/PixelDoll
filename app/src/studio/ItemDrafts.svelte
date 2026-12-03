@@ -949,6 +949,13 @@
 				{@render folderPanel(entry.item)}
 			{:else}
 				{@const item = entry.item}
+				{@const selectedCount = edit.active
+					? item.candidates.filter(
+							(candidate) => editableLook(candidate) && edit.ids.has(candidate.id)
+						).length
+					: 0}
+				{@const statusId = folderId(item.id) + '-status'}
+				{@const selectionStatus = folderId(item.id) + '-selection'}
 				{@const working = item.status === 'generating'}
 				{@const job = working ? $queue.jobs.find((job) => job.id === item.receiptId) : undefined}
 				{@const stopped =
@@ -994,17 +1001,14 @@
 						title={slotLabel(store.project?.manifest, item.slot)}
 					>
 						{#if caption}
-							<span
-								class="generation-time bu-muted small"
-								id={stopped ? folderId(item.id) + '-status' : undefined}
-							>
+							<span class="generation-time bu-muted small" id={stopped ? statusId : undefined}>
 								{caption}
 							</span>
 						{/if}
 						<span class="bu-tile-label tile-name">{item.name}</span>
 						{#if !stopped}
 							<span class="case-count bu-muted" aria-hidden="true">{count}</span>
-							<span class="sr" id={folderId(item.id) + '-status'}>
+							<span class="sr" id={statusId}>
 								{draftCount(working ? item.count : item.candidates.length)}
 							</span>
 						{/if}
@@ -1024,7 +1028,7 @@
 						data-item-draft-case
 						data-selected={activeId === item.id || undefined}
 						aria-label={item.name}
-						aria-describedby={folderId(item.id) + '-status'}
+						aria-describedby={selectedCount ? `${statusId} ${selectionStatus}` : statusId}
 						aria-expanded={activeId === item.id}
 						aria-disabled={working || undefined}
 						title={working ? caption : undefined}
@@ -1044,6 +1048,12 @@
 							{/each}
 						</span>
 						{#if !working}{@render caseCaption()}{/if}
+						{#if selectedCount}
+							<span class="color-tile-dot" aria-hidden="true"></span>
+							<span class="sr" id={selectionStatus}
+								>{t('bulkEdit.selected', { n: formatNumber(selectedCount) })}</span
+							>
+						{/if}
 					</button>
 					{#if working}
 						{@render caseCaption()}

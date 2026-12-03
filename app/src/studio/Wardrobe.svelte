@@ -2117,6 +2117,11 @@
 								{#each own as s (s.key)}
 									{@const on = tryingOn ? null : wornIn(s.key)}
 									{@const canBrowse = pickerSections.some((section) => section.key === s.key)}
+									{@const selectedCount = edit.active
+										? s.items.filter((item) => editableItems.has(item.id) && edit.ids.has(item.id))
+												.length
+										: 0}
+									{@const selectionStatus = `${uid}-equipped-${s.key}-selection`}
 									<li>
 										<button
 											class="bu-tile item-tile equipped-slot"
@@ -2127,6 +2132,7 @@
 											aria-haspopup={canBrowse ? 'dialog' : undefined}
 											aria-expanded={canBrowse ? pickerOpen && pickerFor === s.key : undefined}
 											disabled={!canBrowse}
+											aria-describedby={selectedCount ? selectionStatus : undefined}
 											aria-label={edit.active
 												? t('wardrobe.labelItems', { label: s.label })
 												: on
@@ -2142,7 +2148,12 @@
 											}}
 											><span class="bu-tile-art tile-art" aria-hidden="true"
 												>{#if !tryingOn}{@render wornArt(on, s.key)}{/if}</span
-											>{@render tileCaption(s.label, false)}</button
+											>{@render tileCaption(s.label, false)}{#if selectedCount}
+												<span class="color-tile-dot" aria-hidden="true"></span>
+												<span class="sr" id={selectionStatus}
+													>{t('bulkEdit.selected', { n: formatNumber(selectedCount) })}</span
+												>
+											{/if}</button
 										>
 									</li>
 								{/each}
