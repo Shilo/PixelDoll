@@ -1637,7 +1637,7 @@
 			"pixelLabEmpty": "PixelLab 返回了空的导出。",
 			"equipmentPending": "PixelLab 仍在制作此角色的装备。完成后请重试。",
 			"equipmentExport": "PixelLab 装备下载失败（{status}）。请稍后重试。",
-			"equipmentNotYours": "PixelLab 只向创建角色的账户提供该角色的装备。"
+			"equipmentNotYours": "你的 PixelLab 账户不拥有此角色，因此其装备物品（如有）及穿着它们绘制的动作都不会导入。"
 		},
 		"titleFile": "从文件导入",
 		"movesLeftOut": "这些朝向中没有图像的动作和状态将被略过：{moves}。",
@@ -1646,6 +1646,8 @@
 			"withoutItems": "本次将不含装备物品导入。",
 			"withoutStateItems": "本次“{state}”状态将不含装备物品导入。",
 			"withoutSomeItems": "本次部分状态将不含装备物品导入。",
+			"notYoursState": "你的 PixelLab 账户不拥有“{state}”状态，因此该状态将不含装备物品导入。",
+			"notYoursSome": "你的 PixelLab 账户不拥有其中一些状态，因此它们将不含装备物品导入。",
 			"connect": "连接 PixelLab，即可一并导入纸娃娃的装备物品。",
 			"loading": "正在从 PixelLab 获取装备…"
 		}
@@ -2058,7 +2060,7 @@
 			"downloadZip": "下载角色 ZIP",
 			"downloadZipNote": "需要有效的角色 UUID 或 PixelLab 角色创建器链接。公开下载无需账户令牌；不消耗生成次数。ZIP 会经过检查并保存在本地。",
 			"downloadEquipment": "下载装备 ZIP",
-			"downloadEquipmentNote": "经账户授权的读取；不消耗生成次数。将纸娃娃的物品添加为独立图层。角色没有装备时，PixelLab 会返回 404。",
+			"downloadEquipmentNote": "经账户授权的读取；不消耗生成次数。将纸娃娃的物品添加为独立图层。角色没有装备时，PixelLab 会返回 404。“未找到”的拒绝对其他账户的角色和不存在的角色都一样，因此会免费读取该角色来确认是哪种情况。",
 			"createBase": "创建基础角色",
 			"facingRotation": "绘制略微转向 · {direction}",
 			"dressFrozen": {

@@ -1692,7 +1692,7 @@
 			"pixelLabEmpty": "O PixelLab retornou uma exportação vazia.",
 			"equipmentPending": "O PixelLab ainda está criando o equipamento deste personagem. Tente novamente quando terminar.",
 			"equipmentExport": "O download do equipamento do PixelLab falhou ({status}). Tente novamente mais tarde.",
-			"equipmentNotYours": "O PixelLab só compartilha o equipamento de um personagem com a conta que o criou."
+			"equipmentNotYours": "Sua conta do PixelLab não é dona deste personagem, então os itens de equipamento que ele tiver e as animações desenhadas com eles ficam de fora."
 		},
 		"titleFile": "Importar do arquivo",
 		"movesLeftOut": "As animações e os estados sem imagem nessas direções ficam de fora: {moves}.",
@@ -1701,6 +1701,8 @@
 			"withoutItems": "Por enquanto, ele é importado sem os itens de equipamento.",
 			"withoutStateItems": "Por enquanto, o estado “{state}” é importado sem os itens de equipamento.",
 			"withoutSomeItems": "Por enquanto, alguns dos estados são importados sem os itens de equipamento.",
+			"notYoursState": "Sua conta do PixelLab não é dona do estado “{state}”, então esse estado é importado sem os itens de equipamento.",
+			"notYoursSome": "Sua conta do PixelLab não é dona de alguns dos estados, então eles são importados sem os itens de equipamento.",
 			"connect": "Conecte-se ao PixelLab para trazer também os itens de equipamento de um boneco de papel.",
 			"loading": "Obtendo o equipamento do PixelLab…"
 		}
@@ -2126,7 +2128,7 @@
 			"downloadZip": "Baixar ZIP do personagem",
 			"downloadZipNote": "Requer um UUID de personagem válido ou link do criador do PixelLab. Download público sem token da conta e sem usar gerações. O ZIP é inspecionado e salvo neste dispositivo.",
 			"downloadEquipment": "Baixar ZIP de equipamento",
-			"downloadEquipmentNote": "Leitura autorizada pela conta, sem usar gerações. Adiciona os itens de um boneco de papel como camadas separadas. O PixelLab responde 404 quando o personagem não tem equipamento.",
+			"downloadEquipmentNote": "Leitura autorizada pela conta, sem usar gerações. Adiciona os itens de um boneco de papel como camadas separadas. O PixelLab responde 404 quando o personagem não tem equipamento. Uma recusa “não encontrado” é igual para o personagem de outra conta e para um que não existe, então uma leitura gratuita do personagem verifica qual é.",
 			"createBase": "Criar personagem base",
 			"facingRotation": "Criar giro leve · {direction}",
 			"dressFrozen": {

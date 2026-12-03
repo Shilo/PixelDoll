@@ -1,6 +1,6 @@
 // Read-only character library. The character ZIP is public; never send an account token to an artwork URL. Only the
 // equipment export, on the same fixed API origin, takes the token.
-import { api, API_BASE } from './client.ts';
+import { api, ApiError, API_BASE } from './client.ts';
 import { MAX_ZIP_BYTES } from '../store/zip.ts';
 import { beginActivityCall, finishActivityCall, type ActivityContext } from './activity.ts';
 import { LocalizedError } from '../message.ts';
@@ -182,6 +182,40 @@ export async function downloadCharacter(
 	))!;
 }
 
+// PixelLab's whole answer to this account for another account's character (GET /characters/{id}, 403).
+const OTHERS_CHARACTER = /^you don['’]t have permission to view this character\.?$/i;
+
+/** Whether PixelLab says another account owns this character: its details answer 403 with exactly that refusal, where a
+ *  character that does not exist answers 404. Free; any other answer, or none before `timeout`, is no. */
+async function othersCharacter(
+	key: string,
+	id: string,
+	signal: AbortSignal | undefined,
+	timeout: AbortSignal,
+	context: ActivityContext
+) {
+	try {
+		await api(
+			key,
+			'GET',
+			`/characters/${id}`,
+			undefined,
+			signal ? AbortSignal.any([signal, timeout]) : timeout,
+			{ label: 'Check character owner', background: false, ...context }
+		);
+		return false;
+	} catch (e) {
+		if (signal?.aborted) throw e;
+		const detail = e instanceof ApiError && (e.body as { detail?: unknown } | null)?.detail;
+		return (
+			e instanceof ApiError &&
+			e.status === 403 &&
+			typeof detail === 'string' &&
+			OTHERS_CHARACTER.test(detail.trim())
+		);
+	}
+}
+
 /** One character state's equipment export (outfit.json with its bare body and every item as a layer), or null when it has
  *  no equipment: PixelLab answers 404 for that, and the character itself was found by its ZIP first. Free; needs the
  *  account's token, unlike the public character ZIP. */
@@ -191,9 +225,9 @@ export async function downloadEquipment(
 	signal?: AbortSignal,
 	context: ActivityContext = {}
 ): Promise<Uint8Array | null> {
-	const safe = characterId(id);
-	// PixelLab answers 404 both when the character has no equipment ("…no equipment yet") and when another account owns
-	// it ("Character <id> not found"); any other answer stays a failure that can be tried again.
+	const safe = characterId(id),
+		// The download and the check that may follow it share one time limit.
+		timeout = AbortSignal.timeout(120_000);
 	const detail = (text: string) => {
 		try {
 			const value: unknown = JSON.parse(text);
@@ -207,29 +241,39 @@ export async function downloadEquipment(
 			return ''; // Not JSON: an unrecognized answer, reported below as a failed download.
 		}
 	};
-	return downloadZip(
-		`${API_BASE}/characters/${safe}/equipment/export`,
-		{ authorization: `Bearer ${key}` },
-		signal,
-		{ label: 'Import equipment', background: false, ...context },
-		(status, text) =>
-			status === 404 && /no equipment/i.test(detail(text))
-				? null
-				: status === 404 &&
-					  detail(text).toLowerCase() === `character ${safe} not found`.toLowerCase()
-					? new LocalizedError(
-							'PixelLab shares a character’s equipment only with the account that made it.',
-							'import.error.equipmentNotYours'
-						)
-					: status === 409 || status === 423
-						? new LocalizedError(
-								'PixelLab is still making this character’s equipment. Try again when it finishes.',
-								'import.error.equipmentPending'
-							)
-						: new LocalizedError(
-								`PixelLab’s equipment download failed (${status}). Try again later.`,
-								'import.error.equipmentExport',
-								{ status }
-							)
-	);
+	// PixelLab answers "Character <id> not found" both for another account's character and for one it does not have.
+	let unclear = false;
+	try {
+		return await downloadZip(
+			`${API_BASE}/characters/${safe}/equipment/export`,
+			{ authorization: `Bearer ${key}` },
+			signal ? AbortSignal.any([signal, timeout]) : timeout,
+			{ label: 'Import equipment', background: false, ...context },
+			(status, text) => {
+				if (status === 404 && /no equipment/i.test(detail(text))) return null;
+				if (status === 409 || status === 423)
+					return new LocalizedError(
+						'PixelLab is still making this character’s equipment. Try again when it finishes.',
+						'import.error.equipmentPending'
+					);
+				unclear =
+					status === 404 &&
+					detail(text).toLowerCase() === `character ${safe} not found`.toLowerCase();
+				return new LocalizedError(
+					`PixelLab’s equipment download failed (${status}). Try again later.`,
+					'import.error.equipmentExport',
+					{ status }
+				);
+			}
+		);
+	} catch (e) {
+		// Only the character's own answer tells them apart: another account is named only when PixelLab says so, within the
+		// download's time limit; anything else stays a failed download that can be tried again.
+		if (unclear && (await othersCharacter(key, safe, signal, timeout, context)))
+			throw new LocalizedError(
+				'Your PixelLab account doesn’t own this character, so any items and the moves drawn with them are left out.',
+				'import.error.equipmentNotYours'
+			);
+		throw e;
+	}
 }

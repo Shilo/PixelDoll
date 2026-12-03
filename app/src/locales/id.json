@@ -1637,7 +1637,7 @@
 			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong.",
 			"equipmentPending": "PixelLab masih membuat perlengkapan karakter ini. Coba lagi setelah selesai.",
 			"equipmentExport": "Unduhan perlengkapan PixelLab gagal ({status}). Coba lagi nanti.",
-			"equipmentNotYours": "PixelLab hanya membagikan perlengkapan karakter kepada akun yang membuatnya."
+			"equipmentNotYours": "Akun PixelLab Anda tidak memiliki karakter ini, jadi item perlengkapan apa pun dan animasi yang digambar dengannya tidak diimpor."
 		},
 		"titleFile": "Impor dari file",
 		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",
@@ -1646,6 +1646,8 @@
 			"withoutItems": "Untuk sementara karakter diimpor tanpa item perlengkapannya.",
 			"withoutStateItems": "Untuk sementara varian “{state}” diimpor tanpa item perlengkapannya.",
 			"withoutSomeItems": "Untuk sementara beberapa variannya diimpor tanpa item perlengkapannya.",
+			"notYoursState": "Akun PixelLab Anda tidak memiliki varian “{state}”, jadi varian itu diimpor tanpa item perlengkapannya.",
+			"notYoursSome": "Akun PixelLab Anda tidak memiliki beberapa variannya, jadi varian tersebut diimpor tanpa item perlengkapannya.",
 			"connect": "Hubungkan PixelLab untuk juga membawa item perlengkapan boneka kertas.",
 			"loading": "Mengambil perlengkapan dari PixelLab…"
 		}
@@ -2058,7 +2060,7 @@
 			"downloadZip": "Unduh ZIP karakter",
 			"downloadZipNote": "Memerlukan UUID karakter yang valid atau tautan pembuat karakter PixelLab. Unduhan publik tanpa token akun dan tanpa generasi. ZIP diperiksa dan disimpan secara lokal.",
 			"downloadEquipment": "Unduh ZIP perlengkapan",
-			"downloadEquipmentNote": "Pembacaan diotorisasi oleh akun, tanpa generasi. Menambahkan item boneka kertas sebagai lapisan terpisah. PixelLab menjawab 404 jika karakter tidak memiliki perlengkapan.",
+			"downloadEquipmentNote": "Pembacaan diotorisasi oleh akun, tanpa generasi. Menambahkan item boneka kertas sebagai lapisan terpisah. PixelLab menjawab 404 jika karakter tidak memiliki perlengkapan. Penolakan “tidak ditemukan” sama untuk karakter milik akun lain dan karakter yang tidak ada, jadi pembacaan karakter gratis lalu memeriksa yang mana.",
 			"createBase": "Buat karakter dasar",
 			"facingRotation": "Buat putaran kecil · {direction}",
 			"dressFrozen": {

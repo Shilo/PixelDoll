@@ -1687,7 +1687,7 @@
 			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert.",
 			"equipmentPending": "PixelLab erstellt die Ausrüstung dieser Figur noch. Versuche es erneut, wenn sie fertig ist.",
 			"equipmentExport": "Der Ausrüstungs-Download von PixelLab ist fehlgeschlagen ({status}). Versuche es später erneut.",
-			"equipmentNotYours": "PixelLab teilt die Ausrüstung einer Figur nur mit dem Konto, das sie erstellt hat."
+			"equipmentNotYours": "Dein PixelLab-Konto besitzt diese Figur nicht, daher werden etwaige Ausrüstungsgegenstände und die damit gezeichneten Animationen nicht importiert."
 		},
 		"titleFile": "Aus Datei importieren",
 		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
@@ -1696,6 +1696,8 @@
 			"withoutItems": "Sie wird vorerst ohne ihre Ausrüstungsgegenstände importiert.",
 			"withoutStateItems": "Der Zustand „{state}“ wird vorerst ohne seine Ausrüstungsgegenstände importiert.",
 			"withoutSomeItems": "Einige ihrer Zustände werden vorerst ohne ihre Ausrüstungsgegenstände importiert.",
+			"notYoursState": "Dein PixelLab-Konto besitzt ihren Zustand „{state}“ nicht, daher wird dieser Zustand ohne seine Ausrüstungsgegenstände importiert.",
+			"notYoursSome": "Dein PixelLab-Konto besitzt einige ihrer Zustände nicht, daher werden sie ohne ihre Ausrüstungsgegenstände importiert.",
 			"connect": "Verbinde PixelLab, um auch die Ausrüstungsgegenstände einer Anziehfigur zu übernehmen.",
 			"loading": "Ausrüstung wird von PixelLab geladen …"
 		}
@@ -2119,7 +2121,7 @@
 			"downloadZip": "Figuren-ZIP herunterladen",
 			"downloadZipNote": "Benötigt eine gültige Figuren-UUID oder einen Link zum PixelLab-Editor. Öffentlicher Download ohne Konto-Token und ohne Generierungen. Das ZIP wird geprüft und lokal gespeichert.",
 			"downloadEquipment": "Ausrüstungs-ZIP herunterladen",
-			"downloadEquipmentNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Fügt die Gegenstände einer Anziehfigur als eigene Ebenen hinzu. PixelLab antwortet mit 404, wenn die Figur keine Ausrüstung hat.",
+			"downloadEquipmentNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Fügt die Gegenstände einer Anziehfigur als eigene Ebenen hinzu. PixelLab antwortet mit 404, wenn die Figur keine Ausrüstung hat. Eine „nicht gefunden“-Antwort ist für die Figur eines anderen Kontos und eine fehlende gleich, daher prüft ein kostenloser Abruf der Figur, welcher Fall vorliegt.",
 			"createBase": "Grundfigur erstellen",
 			"facingRotation": "Leichte Drehung zeichnen · {direction}",
 			"dressFrozen": {

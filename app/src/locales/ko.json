@@ -1637,7 +1637,7 @@
 			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요.",
 			"equipmentPending": "PixelLab이 아직 이 캐릭터의 장비를 만드는 중이에요. 완료된 후 다시 시도하세요.",
 			"equipmentExport": "PixelLab 장비 다운로드에 실패했어요({status}). 나중에 다시 시도하세요.",
-			"equipmentNotYours": "PixelLab은 캐릭터를 만든 계정에만 그 캐릭터의 장비를 공유해요."
+			"equipmentNotYours": "연결된 PixelLab 계정이 이 캐릭터의 소유자가 아니라서 장비 아이템이 있다면 그 아이템과 그것을 착용하고 그린 동작은 가져오지 않아요."
 		},
 		"titleFile": "파일에서 가져오기",
 		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",
@@ -1646,6 +1646,8 @@
 			"withoutItems": "지금은 장비 아이템 없이 가져와요.",
 			"withoutStateItems": "지금은 “{state}” 상태를 장비 아이템 없이 가져와요.",
 			"withoutSomeItems": "지금은 일부 상태를 장비 아이템 없이 가져와요.",
+			"notYoursState": "연결된 PixelLab 계정이 “{state}” 상태의 소유자가 아니라서 이 상태는 장비 아이템 없이 가져와요.",
+			"notYoursSome": "연결된 PixelLab 계정이 일부 상태의 소유자가 아니라서 그 상태들은 장비 아이템 없이 가져와요.",
 			"connect": "종이 인형의 장비 아이템도 가져오려면 PixelLab에 연결하세요.",
 			"loading": "PixelLab에서 장비를 가져오는 중…"
 		}
@@ -2058,7 +2060,7 @@
 			"downloadZip": "캐릭터 ZIP 다운로드",
 			"downloadZipNote": "유효한 캐릭터 UUID나 PixelLab 크리에이터 링크가 필요해요. 계정 토큰 없이 공개 다운로드하며 생성은 없어요. ZIP은 검사 후 로컬에 저장돼요.",
 			"downloadEquipment": "장비 ZIP 다운로드",
-			"downloadEquipmentNote": "계정 인증 읽기이며 생성은 없어요. 종이 인형의 아이템을 별도 레이어로 추가해요. 캐릭터에 장비가 없으면 PixelLab이 404로 응답해요.",
+			"downloadEquipmentNote": "계정 인증 읽기이며 생성은 없어요. 종이 인형의 아이템을 별도 레이어로 추가해요. 캐릭터에 장비가 없으면 PixelLab이 404로 응답해요. “찾을 수 없음” 거부는 다른 계정의 캐릭터와 없는 캐릭터에서 똑같아서, 캐릭터를 무료로 읽어 어느 쪽인지 확인해요.",
 			"createBase": "기본 캐릭터 생성",
 			"facingRotation": "살짝 돌린 모습 그리기 · {direction}",
 			"dressFrozen": {

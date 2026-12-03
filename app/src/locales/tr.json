@@ -1687,7 +1687,7 @@
 			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü.",
 			"equipmentPending": "PixelLab bu karakterin ekipmanını hâlâ oluşturuyor. Bittiğinde yeniden deneyin.",
 			"equipmentExport": "PixelLab ekipman indirmesi başarısız oldu ({status}). Daha sonra yeniden deneyin.",
-			"equipmentNotYours": "PixelLab bir karakterin ekipmanını yalnızca onu oluşturan hesapla paylaşır."
+			"equipmentNotYours": "PixelLab hesabınız bu karakterin sahibi değil, bu yüzden varsa ekipman eşyaları ve onlarla çizilen animasyonlar içe aktarılmaz."
 		},
 		"titleFile": "Dosyadan içe aktar",
 		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
@@ -1696,6 +1696,8 @@
 			"withoutItems": "Şimdilik ekipman eşyaları olmadan içe aktarılır.",
 			"withoutStateItems": "Şimdilik “{state}” durumu ekipman eşyaları olmadan içe aktarılır.",
 			"withoutSomeItems": "Şimdilik bazı durumları ekipman eşyaları olmadan içe aktarılır.",
+			"notYoursState": "PixelLab hesabınız “{state}” durumunun sahibi değil, bu yüzden bu durum ekipman eşyaları olmadan içe aktarılır.",
+			"notYoursSome": "PixelLab hesabınız bazı durumların sahibi değil, bu yüzden bunlar ekipman eşyaları olmadan içe aktarılır.",
 			"connect": "Bir kâğıt bebeğin ekipman eşyalarını da almak için PixelLab hesabınızı bağlayın.",
 			"loading": "Ekipman PixelLab’den alınıyor…"
 		}
@@ -2119,7 +2121,7 @@
 			"downloadZip": "Karakter ZIP dosyasını indirin",
 			"downloadZipNote": "Geçerli bir karakter UUID değeri veya PixelLab oluşturucu bağlantısı gerekir. Hesap belirteci olmadan herkese açık indirme yapılır; üretim hakkı kullanılmaz. ZIP incelenir ve yerel olarak kaydedilir.",
 			"downloadEquipment": "Ekipman ZIP dosyasını indir",
-			"downloadEquipmentNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Bir kâğıt bebeğin eşyalarını ayrı katmanlar olarak ekler. Karakterin ekipmanı yoksa PixelLab 404 yanıtı verir.",
+			"downloadEquipmentNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Bir kâğıt bebeğin eşyalarını ayrı katmanlar olarak ekler. Karakterin ekipmanı yoksa PixelLab 404 yanıtı verir. “Bulunamadı” reddi başka bir hesabın karakteri ve var olmayan bir karakter için aynıdır, bu yüzden karakterin ücretsiz okunması hangisi olduğunu kontrol eder.",
 			"createBase": "Temel karakteri oluşturun",
 			"facingRotation": "Hafif dönüş çiz · {direction}",
 			"dressFrozen": {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import Sheet from './Sheet.svelte';
 	import { fileDrop, preventFileNavigation } from './fileDrop.ts';
 	import DirectionCompass from './DirectionCompass.svelte';
@@ -165,6 +165,9 @@
 	// PixelLab exports a paper doll's items per State, with the account's token, so every imported State's equipment is
 	// fetched and layered onto the character's ZIP. A State whose download fails comes in without its items, with a note.
 	const equipmentFetches = new Map<string, Promise<Uint8Array | null>>();
+	// The States PixelLab says another account owns: asked again only with another connection.
+	const refused = new Set<string>();
+	const notYours = (e: unknown) => errorTranslation(e)?.key === 'import.error.equipmentNotYours';
 	// The connection the cached downloads were made with: another account's equipment is never reused.
 	let equipmentRevision = -1;
 	// Moves the person turned off, kept off when a retry or another standing State brings in more.
@@ -174,18 +177,36 @@
 		// What the failure left out: every item, or only some States' (named when it is one).
 		equipmentLoss = $state.raw<{ state?: string; some?: boolean }>({});
 	const equipmentProblem = $derived(errorTranslation(equipmentError)?.key);
+	// The connection the shown equipment failure was met with.
+	let errorRevision = -1;
+	// Whose character it is depends on the connection: none (or a refused key) shows how to connect, another one asks
+	// PixelLab again.
+	$effect(() => {
+		const connected = !!app.key && !app.keyRejected;
+		untrack(() => {
+			if (!notYours(equipmentError)) return;
+			if (!connected) equipmentError = undefined;
+			else if (errorRevision !== getKeyRevision()) void retryEquipment();
+		});
+	});
 	/** One State's equipment download, logged with the character's other calls (`scope`, its standing State). */
 	function equipmentFor(id: string, scope: string) {
 		if (equipmentRevision !== getKeyRevision()) {
 			equipmentFetches.clear();
+			refused.clear();
 			equipmentRevision = getKeyRevision();
 		}
 		let work = equipmentFetches.get(id);
 		if (!work) {
 			work = downloadEquipment(app.key, id, reads.signal, { activityScope: zipScope(scope) });
 			equipmentFetches.set(id, work);
-			// A failure is tried again on the next request instead of kept.
-			work.catch(() => equipmentFetches.get(id) === work && equipmentFetches.delete(id));
+			// A failure is tried again on the next request instead of kept, except another account's character: that stays
+			// until the connection changes.
+			work.catch((e) => {
+				if (equipmentFetches.get(id) !== work) return;
+				if (notYours(e)) refused.add(id);
+				else equipmentFetches.delete(id);
+			});
 		}
 		return work;
 	}
@@ -245,6 +266,7 @@
 	function reset() {
 		picked = '';
 		equipmentFetches.clear();
+		refused.clear();
 		deselected.clear();
 		equipmentError = undefined;
 		equipmentLoss = {};
@@ -322,8 +344,9 @@
 		previewValid = false;
 		let equipmentFailure: unknown,
 			equipped = false;
-		// Other States whose download failed: the standing State's failure leaves every item out instead.
-		let failedStates: string[] = [];
+		// Other States whose download failed, and why: the standing State's failure leaves every item out instead.
+		let failedStates: string[] = [],
+			stateFailures = new Map<string, unknown>();
 		// Equipment read while the connection changed belongs to the previous account: prepare again with the new one.
 		const revision = getKeyRevision();
 		const stale = () => fromLibrary && revision !== getKeyRevision();
@@ -377,7 +400,7 @@
 							equipmentFailure = standingFailure[1];
 							return new Map<string, Uint8Array>();
 						}
-						equipmentFailure = [...failures.values()][0];
+						stateFailures = failures;
 						failedStates = [...failures.keys()];
 						equipped = found.size > 0;
 						return found;
@@ -422,7 +445,15 @@
 				(s) => missed.length === 1 && s.id.toLowerCase() === missed[0].toLowerCase()
 			);
 			if (!others && failedStates.length && !missed.length) equipmentFailure = undefined;
+			// Named for the States this import takes, one that trying again may fix first.
+			if (!others && missed.length) {
+				const reasons = missed.map((id) => stateFailures.get(id));
+				equipmentFailure = reasons.find((e) => !notYours(e)) ?? reasons[0];
+			}
+			// Whose character it is means nothing once the connection is gone or refused (lost while this preview ran).
+			if (notYours(equipmentFailure) && (!app.key || app.keyRejected)) equipmentFailure = undefined;
 			equipmentError = equipmentFailure;
+			errorRevision = revision;
 			equipmentLoss = others
 				? { some: true }
 				: missedState
@@ -498,8 +529,10 @@
 	}
 	async function retryEquipment() {
 		if (!bytes || busy || !stateId) return;
-		// Every download again, a damaged one too.
-		equipmentFetches.clear();
+		// Every download again, a damaged one too, but not one PixelLab keeps to another account: trying again with the same
+		// connection cannot change whose it is.
+		for (const id of [...equipmentFetches.keys()])
+			if (!refused.has(id)) equipmentFetches.delete(id);
 		fail(undefined);
 		busy = true;
 		try {
@@ -1030,9 +1063,20 @@
 					})}
 				</p>{/if}
 		</div>
-		<!-- Another account's character still imports; PixelLab keeps its equipment to its owner. -->
-		{#if equipmentProblem === 'import.error.equipmentNotYours'}<p class="faint small">
-				{displayMessage(errorMessage(equipmentError))}
+		<!-- Another account's character still imports; PixelLab keeps its equipment to its owner, so trying again cannot help. -->
+		{#if notYours(equipmentError)}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="status"
+			>
+				<TriangleAlert size={16} aria-hidden="true" /><span
+					>{equipmentLoss.state
+						? t('import.equipment.notYoursState', { state: equipmentLoss.state })
+						: equipmentLoss.some
+							? t('import.equipment.notYoursSome')
+							: displayMessage(errorMessage(equipmentError))}</span
+				>
 			</p>
 		{:else if equipmentError !== undefined && !busy}<p
 				class="bu-notice"

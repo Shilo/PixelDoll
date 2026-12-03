@@ -2419,6 +2419,237 @@ test('a paper doll picked from PixelLab brings its equipment, and a failed equip
 	expect(equipmentCalls).toBe(2);
 });
 
+// PixelLab refuses another account's equipment with the same 404 as a character it does not have; only the character's
+// own answer (403, "You don't have permission to view this character") says whose it is, so nothing else is called
+// another account's.
+const NOT_YOURS =
+	'Your PixelLab account doesn’t own this character, so any items and the moves drawn with them are left out.';
+for (const [owner, answer] of [
+	[
+		'another account',
+		{ status: 403, json: { detail: "You don't have permission to view this character" } }
+	],
+	['nobody PixelLab knows', { status: 404, json: { detail: 'Character not found' } }],
+	[
+		'a refusal not about this character',
+		{ status: 403, json: { detail: 'This API token lacks permission to read character details' } }
+	]
+] as const)
+	test(`equipment PixelLab refuses names another account only when PixelLab says so: ${owner}`, async ({
+		page,
+		context
+	}) => {
+		await page.addInitScript(() =>
+			localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key')
+		);
+		const body = makeImg(48, 48);
+		for (let y = 15; y < 44; y++) body.data.set([180, 100, 80, 255], (y * 48 + 24) * 4);
+		const character = await zip([
+			{
+				name: 'metadata.json',
+				data: new TextEncoder().encode(
+					JSON.stringify({
+						states: [
+							{
+								character: { id: ID, name: 'Borrowed hero', view: 'high top-down' },
+								folder: 'Idle',
+								frames: { rotations: { south: 'Idle/rotations/south.png' } }
+							}
+						]
+					})
+				)
+			},
+			{ name: 'Idle/rotations/south.png', data: await encodePngBytes(body) }
+		]);
+		const asked: string[] = [];
+		await context.route('https://api.pixellab.ai/**', (route) => {
+			const req = route.request(),
+				path = new URL(req.url()).pathname;
+			if (req.method() !== 'GET') return route.abort();
+			asked.push(path);
+			if (path.endsWith('/equipment/export'))
+				return route.fulfill({ status: 404, json: { detail: `Character ${ID} not found` } });
+			if (path === `/v2/characters/${ID}`) {
+				expect(req.headers().authorization).toBe('Bearer test-only-not-a-real-key');
+				return route.fulfill(answer);
+			}
+			if (path.endsWith('/zip'))
+				return route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) });
+			if (path === '/v2/characters') return route.fulfill({ json: { total: 0, characters: [] } });
+			if (path === '/v2/balance')
+				return route.fulfill({
+					json: {
+						credits: { type: 'usd', usd: 0 },
+						subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+					}
+				});
+			return route.abort();
+		});
+		await openStudio(page, '/');
+		await page.locator('.project-btn').click();
+		await page
+			.locator('#project-menu')
+			.getByRole('button', { name: 'Add character', exact: true })
+			.click();
+		await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+		const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
+		await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
+		await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
+		await expect(dialog.locator('.import-preview')).toBeVisible();
+		const checks = () => asked.filter((path) => path === `/v2/characters/${ID}`).length;
+		if (owner === 'another account') {
+			const notice = dialog.getByRole('status').filter({ hasText: NOT_YOURS });
+			await expect(notice).toBeVisible();
+			// Trying again cannot change whose character it is.
+			await expect(notice.getByRole('button')).toHaveCount(0);
+			expect(checks()).toBe(1);
+			// Forgotten in another tab: whose it is no longer applies, and connecting is offered instead.
+			const peer = await context.newPage();
+			await peer.goto(new URL('/__auth-peer', page.url()).href);
+			await peer.evaluate(() => localStorage.setItem('pixellabAuthForget', crypto.randomUUID()));
+			await expect(notice).toHaveCount(0);
+			await expect(dialog).toContainText(
+				'Connect PixelLab to bring a paper doll’s equipment items too.'
+			);
+			await peer.close();
+		} else {
+			const notice = dialog.getByRole('status').filter({ hasText: 'equipment items for now' });
+			await expect(notice).toContainText('PixelLab’s equipment download failed (404).');
+			await expect(notice.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+			await expect(dialog).not.toContainText(NOT_YOURS);
+			expect(checks()).toBe(1);
+		}
+		// The body imports either way.
+		await dialog.getByLabel('Character name', { exact: true }).fill('Borrowed hero');
+		await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
+		await expect(page.locator('.project-btn')).toContainText('Borrowed hero');
+	});
+
+test('another State PixelLab keeps to another account is named for that State, after one trying again can fix', async ({
+	page,
+	context
+}) => {
+	await page.addInitScript(() =>
+		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key')
+	);
+	const WAVE = '0b8f6a3e-9c2d-4e71-8a55-3d6f1c2b7e90',
+		JUMP = '6c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d4e5';
+	const figure = (x: number) => {
+		const im = makeImg(48, 48);
+		for (let y = 15; y < 44; y++) im.data.set([180, 100, 80, 255], (y * 48 + x) * 4);
+		return im;
+	};
+	const cap = (x: number) => {
+		const im = makeImg(48, 48);
+		im.data.set([40, 160, 60, 255], (14 * 48 + x) * 4);
+		return im;
+	};
+	const idle = await encodePngBytes(figure(24)),
+		jump = await encodePngBytes(figure(28));
+	const state = (id: string, name: string) => ({
+		character: { id, name, view: 'high top-down' },
+		folder: name,
+		frames: { rotations: { south: `${name}/rotations/south.png` } }
+	});
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: new TextEncoder().encode(
+				JSON.stringify({
+					states: [state(ID, 'Idle'), state(WAVE, 'Wave'), state(JUMP, 'Jump')]
+				})
+			)
+		},
+		{ name: 'Idle/rotations/south.png', data: idle },
+		{ name: 'Wave/rotations/south.png', data: await encodePngBytes(figure(26)) },
+		{ name: 'Jump/rotations/south.png', data: jump }
+	]);
+	const equipment = async (body: Uint8Array, x: number) =>
+		zip([
+			{
+				name: 'outfit.json',
+				data: new TextEncoder().encode(
+					JSON.stringify({
+						character: 'Paper hero',
+						canvas: { width: 48, height: 48 },
+						directions: ['south'],
+						draw_order: ['head'],
+						items: [{ slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-1' }],
+						animations: []
+					})
+				)
+			},
+			{ name: 'bare/rotations/south.png', data: body },
+			{ name: 'items/head-cap-1/rotations/south.png', data: await encodePngBytes(cap(x)) }
+		]);
+	const idleEquipment = await equipment(idle, 24),
+		jumpEquipment = await equipment(jump, 28);
+	const asked: string[] = [];
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		const req = route.request(),
+			path = new URL(req.url()).pathname;
+		if (req.method() !== 'GET') return route.abort();
+		asked.push(path);
+		if (path.endsWith('/equipment/export')) {
+			if (path.includes(ID))
+				return route.fulfill({ contentType: 'application/zip', body: Buffer.from(idleEquipment) });
+			if (path.includes(WAVE))
+				return route.fulfill({ status: 404, json: { detail: `Character ${WAVE} not found` } });
+			// Jump's first download fails; Try again gets it.
+			return asked.filter((call) => call === path).length === 1
+				? route.fulfill({ status: 500, json: { detail: 'Server error' } })
+				: route.fulfill({ contentType: 'application/zip', body: Buffer.from(jumpEquipment) });
+		}
+		if (path === `/v2/characters/${WAVE}`)
+			return route.fulfill({
+				status: 403,
+				json: { detail: "You don't have permission to view this character" }
+			});
+		if (path.endsWith('/zip'))
+			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) });
+		if (path === '/v2/characters') return route.fulfill({ json: { total: 0, characters: [] } });
+		if (path === '/v2/balance')
+			return route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+				}
+			});
+		return route.abort();
+	});
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
+	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
+	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
+	// The failure trying again can fix is named first, with Try again.
+	const failed = dialog.getByRole('status').filter({ hasText: 'equipment items for now' });
+	await expect(failed).toContainText('PixelLab’s equipment download failed (500).');
+	await expect(failed).toContainText(
+		'Some of its States import without their equipment items for now.'
+	);
+	await expect(dialog).not.toContainText('doesn’t own this character');
+	const checks = () => asked.filter((path) => path === `/v2/characters/${WAVE}`).length;
+	expect(checks()).toBe(1);
+	await failed.getByRole('button', { name: 'Try again', exact: true }).click();
+	// Jump's cap comes in; Wave's refusal is named for Wave alone, without asking PixelLab whose it is again.
+	const wave = dialog.getByRole('status').filter({
+		hasText:
+			'Your PixelLab account doesn’t own its “Wave” State, so that State imports without its equipment items.'
+	});
+	await expect(wave).toBeVisible();
+	await expect(wave.getByRole('button')).toHaveCount(0);
+	await expect(failed).toHaveCount(0);
+	await expect(dialog).not.toContainText('doesn’t own this character');
+	expect(checks()).toBe(1);
+	expect(asked.filter((path) => path.endsWith(`${WAVE}/equipment/export`))).toHaveLength(1);
+});
+
 test('a failed equipment download of another State keeps the standing items and names that State', async ({
 	page,
 	context

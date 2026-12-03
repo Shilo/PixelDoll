@@ -1687,7 +1687,7 @@
 			"pixelLabEmpty": "PixelLab devolvió una exportación vacía.",
 			"equipmentPending": "PixelLab todavía está creando el equipo de este personaje. Vuelve a intentarlo cuando termine.",
 			"equipmentExport": "La descarga del equipo de PixelLab falló ({status}). Vuelve a intentarlo más tarde.",
-			"equipmentNotYours": "PixelLab solo comparte el equipo de un personaje con la cuenta que lo creó."
+			"equipmentNotYours": "Tu cuenta de PixelLab no es dueña de este personaje, así que se omiten los objetos de equipo que tenga y las animaciones dibujadas con ellos."
 		},
 		"titleFile": "Importar desde archivo",
 		"movesLeftOut": "Se omiten las animaciones y los estados sin imagen en estas direcciones: {moves}.",
@@ -1696,6 +1696,8 @@
 			"withoutItems": "Por ahora se importa sin sus objetos de equipo.",
 			"withoutStateItems": "Por ahora, su estado «{state}» se importa sin sus objetos de equipo.",
 			"withoutSomeItems": "Por ahora, algunos de sus estados se importan sin sus objetos de equipo.",
+			"notYoursState": "Tu cuenta de PixelLab no es dueña de su estado «{state}», así que ese estado se importa sin sus objetos de equipo.",
+			"notYoursSome": "Tu cuenta de PixelLab no es dueña de algunos de sus estados, así que se importan sin sus objetos de equipo.",
 			"connect": "Conecta PixelLab para traer también los objetos de equipo de un muñeco recortable.",
 			"loading": "Obteniendo el equipo de PixelLab…"
 		}
@@ -2119,7 +2121,7 @@
 			"downloadZip": "Descargar ZIP del personaje",
 			"downloadZipNote": "Requiere un UUID de personaje válido o un enlace del creador de PixelLab. Descarga pública sin token de la cuenta; sin generaciones. El ZIP se inspecciona y se guarda en local.",
 			"downloadEquipment": "Descargar ZIP de equipo",
-			"downloadEquipmentNote": "Lectura autorizada por la cuenta; sin generaciones. Añade los objetos de un muñeco recortable como capas separadas. PixelLab responde 404 cuando el personaje no tiene equipo.",
+			"downloadEquipmentNote": "Lectura autorizada por la cuenta; sin generaciones. Añade los objetos de un muñeco recortable como capas separadas. PixelLab responde 404 cuando el personaje no tiene equipo. Una negativa «no encontrado» es igual para el personaje de otra cuenta y para uno que no existe, así que una lectura gratuita del personaje comprueba cuál es.",
 			"createBase": "Crear personaje base",
 			"facingRotation": "Crear giro leve · {direction}",
 			"dressFrozen": {

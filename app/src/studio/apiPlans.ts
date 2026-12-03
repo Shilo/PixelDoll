@@ -226,7 +226,7 @@ export function equipmentZipPlan(value: string): PeekCall[] {
 					? `/characters/${id}/equipment/export`
 					: '/characters/{character_id}/equipment/export',
 				label: 'Download equipment ZIP',
-				note: 'Account-authorized read; no generations. Adds a paper doll’s items as separate layers. PixelLab answers 404 when the character has no equipment.'
+				note: 'Account-authorized read; no generations. Adds a paper doll’s items as separate layers. PixelLab answers 404 when the character has no equipment. A “not found” refusal is the same for another account’s character and a missing one, so a free read of the character then checks which.'
 			},
 			({ t }) => t('apiPeek.plan.downloadEquipment'),
 			({ t }) => t('apiPeek.plan.downloadEquipmentNote')
