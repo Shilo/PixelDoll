@@ -954,7 +954,6 @@
 		"favoriteSaveFailed": "Impossible d’enregistrer les favoris. Réessayez.",
 		"moveItemTo": "Déplacer vers un emplacement",
 		"dragItem": "Déplacement de {name}. Déposez-le dans un autre emplacement.",
-		"moveItemArtwork": "Les images existantes gardent leur position. L’ordre des calques suit le nouvel emplacement.",
 
 		"moveItemBack": "Retour aux actions de l’objet",
 		"moveItemTookOff": "Équipement retiré : {names}.",

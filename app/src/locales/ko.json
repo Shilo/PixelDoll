@@ -929,7 +929,6 @@
 		"favoriteSaveFailed": "즐겨찾기를 저장하지 못했어요. 다시 시도해 주세요.",
 		"moveItemTo": "슬롯으로 이동",
 		"dragItem": "{name}을(를) 드래그 중입니다. 다른 슬롯에 놓으세요.",
-		"moveItemArtwork": "기존 프레임은 그려진 위치를 유지합니다. 레이어 순서는 새 슬롯을 따릅니다.",
 
 		"moveItemBack": "아이템 작업으로 돌아가기",
 		"moveItemTookOff": "{names} 장착을 해제했습니다.",

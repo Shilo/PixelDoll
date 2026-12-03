@@ -954,7 +954,6 @@
 		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
-		"moveItemArtwork": "Mevcut kareler çizildikleri konumda kalır. Katman sırası yeni yuvaya göre belirlenir.",
 
 		"moveItemBack": "Eşya işlemlerine dön",
 		"moveItemTookOff": "{names} çıkarıldı.",

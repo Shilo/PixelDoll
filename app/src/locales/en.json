@@ -954,7 +954,6 @@
 		"favoriteSaveFailed": "Could not save favorites. Try again.",
 		"moveItemTo": "Move to slot",
 		"dragItem": "Dragging {name}. Drop it on another slot.",
-		"moveItemArtwork": "Existing frames stay where they were drawn. Layering follows the new slot.",
 
 		"moveItemBack": "Back to item actions",
 		"moveItemTookOff": "Took off {names}.",

@@ -929,7 +929,6 @@
 		"favoriteSaveFailed": "无法保存收藏。请重试。",
 		"moveItemTo": "移至槽位",
 		"dragItem": "正在拖动{name}。请放到其他槽位。",
-		"moveItemArtwork": "现有帧保留绘制时的位置。图层顺序按新槽位调整。",
 
 		"moveItemBack": "返回物品操作",
 		"moveItemTookOff": "已卸下{names}。",

@@ -101,14 +101,10 @@
 
 <div class="item-actions" bind:this={root}>
 	{#if picking}
-		<p class="bu-notice" data-size="compact" data-tone="neutral" id={attentionId}>
-			{t('wardrobe.moveItemArtwork')}
-		</p>
 		<div
 			class="move-targets"
 			role="menu"
 			aria-label={t('wardrobe.moveItemTo')}
-			aria-describedby={attentionId}
 			tabindex="-1"
 			onkeydown={(event) => {
 				if (event.key !== 'Escape') {
@@ -136,7 +132,6 @@
 					data-variant="quiet"
 					role="menuitem"
 					tabindex={-1}
-					aria-describedby={attentionId}
 					data-move-target
 					data-trail="itemActions.moveTo"
 					onclick={() => act(() => onmove(target.key))}

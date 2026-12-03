@@ -929,7 +929,6 @@
 		"favoriteSaveFailed": "Favorit tidak dapat disimpan. Coba lagi.",
 		"moveItemTo": "Pindahkan ke slot",
 		"dragItem": "Menyeret {name}. Lepaskan di slot lain.",
-		"moveItemArtwork": "Bingkai yang ada tetap di posisi semula. Urutan lapisan mengikuti slot baru.",
 
 		"moveItemBack": "Kembali ke tindakan item",
 		"moveItemTookOff": "Melepas {names}.",

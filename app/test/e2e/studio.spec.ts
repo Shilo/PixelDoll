@@ -2727,9 +2727,8 @@ test('dev server: a saved item moves between slots by mouse, keyboard menu and t
 	const targets = page.getByRole('menu', { name: 'Move to slot' });
 	const legs = targets.getByRole('menuitem', { name: 'Legs', exact: true });
 	const back = targets.getByRole('menuitem', { name: 'Back to item actions', exact: true });
-	await expect(targets).toHaveAccessibleDescription(/Layering follows the new slot/);
+	await expect(page.getByText(/Existing frames stay where they were drawn/)).toHaveCount(0);
 	await expect(targets.getByRole('menuitem', { name: 'Back', exact: true })).toHaveCount(1);
-	await expect(legs).toHaveAccessibleDescription(/Existing frames stay where they were drawn/);
 	await page.keyboard.press('End');
 	await expect(targets.getByRole('menuitem').last()).toBeFocused();
 	await page.keyboard.press('Home');

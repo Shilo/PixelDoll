@@ -954,7 +954,6 @@
 		"favoriteSaveFailed": "Die Favoriten konnten nicht gespeichert werden. Versuch es erneut.",
 		"moveItemTo": "In Slot verschieben",
 		"dragItem": "{name} wird gezogen. Lege den Gegenstand in einem anderen Slot ab.",
-		"moveItemArtwork": "Vorhandene Bilder bleiben an ihrer gezeichneten Position. Die Ebenenreihenfolge folgt dem neuen Platz.",
 
 		"moveItemBack": "Zurück zu den Aktionen",
 		"moveItemTookOff": "{names} abgelegt.",

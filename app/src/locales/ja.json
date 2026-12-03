@@ -929,7 +929,6 @@
 		"favoriteSaveFailed": "お気に入りを保存できませんでした。もう一度お試しください。",
 		"moveItemTo": "スロットに移動",
 		"dragItem": "{name} をドラッグ中です。別のスロットにドロップしてください。",
-		"moveItemArtwork": "既存のフレームは描画時の位置を保ちます。重なり順は新しいスロットに従います。",
 
 		"moveItemBack": "アイテムの操作に戻る",
 		"moveItemTookOff": "{names} を外しました。",

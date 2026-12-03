@@ -954,7 +954,6 @@
 		"favoriteSaveFailed": "No se pudieron guardar los favoritos. Inténtalo de nuevo.",
 		"moveItemTo": "Mover a ranura",
 		"dragItem": "Estás arrastrando {name}. Suéltalo en otra ranura.",
-		"moveItemArtwork": "Los fotogramas conservan su posición. El orden de las capas sigue la nueva ranura.",
 
 		"moveItemBack": "Volver a las acciones",
 		"moveItemTookOff": "Se quitó {names}.",
