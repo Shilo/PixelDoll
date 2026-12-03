@@ -41,6 +41,8 @@ npm run build
 
 The desktop script builds the Studio frontend, compiles the companion for the Rust target, and invokes the Tauri NSIS bundler. Use the setup `.exe` path printed by the bundler. For MCP configuration, use the companion installed by that setup. [Desktop build script](../../desktop/scripts/build.mjs)
 
+For proposed public packages, release scheduling, signing and download discovery, see [Desktop distribution](desktop-distribution.md).
+
 ### Checks before merging or releasing
 
 1. Update the feature branch from main. Require **CI and Pages** and **Windows desktop MCP** to pass for the same PR head. Check that the normal web build still excludes desktop code and that the PWA precache is unchanged by desktop additions. [Windows workflow](../../.github/workflows/desktop.yml) · [Parity comparison](../research/2026-11-29-desktop-mcp/README.md#web-baseline)

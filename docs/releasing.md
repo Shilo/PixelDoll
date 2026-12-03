@@ -2,6 +2,8 @@
 
 Releases are fully automatic: a scheduled workflow tags the build that was live at each release cutoff, writes notes with Claude, translates them, draws a banner with PixelLab and publishes a GitHub Release. The app shows the same notes in What's new. Nobody edits versions or publishes anything by hand.
 
+The [desktop distribution plan](architecture/desktop-distribution.md) describes how installer packaging and the proposed **Release now** action would extend this workflow.
+
 ## Pieces
 
 - `app/version.ts` stays the only version source. A release's version is the shipped-commit count at the tagged commit.
