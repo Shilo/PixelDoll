@@ -3,6 +3,7 @@ import { browserModelContext, browserToolsEnabled, requestBrowserTools } from '.
 let revision = 0;
 let cleanup: (() => void) | undefined;
 let active = false;
+let started = false;
 
 function stop() {
 	revision++;
@@ -54,6 +55,8 @@ async function refresh() {
 }
 
 export function startBrowserAiApps() {
+	if (started) return;
+	started = true;
 	if (import.meta.env.MODE === 'webmcp') requestBrowserTools(true);
 	const resume = () => {
 		active = true;
@@ -69,5 +72,6 @@ export function startBrowserAiApps() {
 
 export function setBrowserToolsEnabled(enabled: boolean) {
 	requestBrowserTools(enabled);
+	if (!started) return startBrowserAiApps();
 	return refresh();
 }

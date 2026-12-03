@@ -38,17 +38,29 @@ try {
 		});
 		const page = await context.newPage();
 		await page.goto(url);
-		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		await page.getByRole('button', { name: 'Help…', exact: true }).click();
-		await page
-			.getByRole('group', { name: 'Help', exact: true })
-			.getByRole('button', { name: 'AI apps' })
-			.click();
+		async function openAiApps() {
+			await page.getByRole('button', { name: 'More options', exact: true }).click();
+			await page.locator('[data-ai-apps-help]').click();
+		}
+		await openAiApps();
 		const toggle = page.getByRole('switch', { name: 'Use AI with this browser tab' });
 		await toggle.waitFor();
 		assert.deepEqual(await page.webmcp.tools(), []);
 		await toggle.check();
 		await page.waitForFunction(() => Number(document.documentElement.dataset.webmcp) > 0);
+		const otherTab = await context.newPage();
+		await otherTab.goto(url);
+		await otherTab.waitForFunction(() => !document.querySelector('#startup-message'));
+		assert.deepEqual(await otherTab.webmcp.tools(), []);
+		await otherTab.close();
+		const popup = page.waitForEvent('popup');
+		await page.evaluate(() => void window.open(location.href, '_blank', 'opener'));
+		const openedTab = await popup;
+		await openedTab.waitForFunction(
+			() => document.readyState === 'complete' && !document.querySelector('#startup-message')
+		);
+		assert.deepEqual(await openedTab.webmcp.tools(), []);
+		await openedTab.close();
 		await toggle.uncheck();
 		await page.waitForFunction(() => document.documentElement.dataset.webmcp === undefined);
 		assert.deepEqual(await page.webmcp.tools(), []);
@@ -60,15 +72,33 @@ try {
 		const names = (await page.webmcp.tools()).map(({ name }) => name);
 		assert(names.includes('render_frames'));
 		assert(names.includes('prepare_character_reference'));
-		assert(names.includes('request_budget'));
+		assert(!names.includes('request_budget'));
+		assert(names.includes('create_character'));
 		assert(!names.includes('import_local_character'));
-		const requested = await page.webmcp.callTool('request_budget', {
-			generations: 2,
-			purpose: 'Preview the browser spending prompt'
+		const requested = page.webmcp.callTool('create_character', {
+			details: 'A green knight with short dark hair',
+			acceptWarnings: true
 		});
-		assert.equal(requested.ok, true, JSON.stringify(requested));
-		await page.getByRole('button', { name: /^Approve 2/ }).click();
-		assert.equal((await page.webmcp.callTool('get_activity', {})).data.budget.active, true);
+		const dialog = page.getByRole('alertdialog', { name: 'Approve this PixelLab request?' });
+		await dialog.getByRole('button', { name: /^Approve/ }).waitFor();
+		await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+		assert.equal((await requested).data.code, 'canceled');
+		await page.waitForFunction(async () => {
+			const worker = (await navigator.serviceWorker.getRegistration())?.active;
+			const cached = await caches.keys();
+			if (!worker || !cached.some((key) => key.startsWith('pixeldoll-static:'))) return false;
+			const source = await (await fetch(worker.scriptURL)).text();
+			const optional = JSON.parse(/^const DESKTOP_FILES = (.*);$/m.exec(source)[1]);
+			for (const { path } of optional) {
+				if (!(await caches.match(new URL(path, location.href).href))) return false;
+			}
+			return true;
+		});
+		// The first visit can be uncontrolled until the next navigation. Check adoption online before going offline.
+		await page.reload();
+		await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+		await page.waitForFunction(() => Number(document.documentElement.dataset.webmcp) > 0);
+		await context.setOffline(true);
 		await page.reload();
 		await page.waitForFunction(() => Number(document.documentElement.dataset.webmcp) > 0);
 		assert.equal((await page.webmcp.callTool('get_activity', {})).data.budget.active, false);

@@ -11,6 +11,7 @@ export const studioPwaAvailable = import.meta.env?.MODE !== 'desktop';
 export const isHostedDesktop = () => studioPwaAvailable && isDesktop();
 
 const BROWSER_TOOLS_KEY = 'pixeldoll.webmcp';
+let inheritedBrowserToolsBlocked = false;
 export function browserModelContext() {
 	if (typeof window === 'undefined' || typeof document === 'undefined' || isDesktop()) return;
 	type Host = { modelContext?: { registerTool?: unknown } };
@@ -19,6 +20,7 @@ export function browserModelContext() {
 }
 
 export function browserToolsEnabled() {
+	if (inheritedBrowserToolsBlocked) return false;
 	try {
 		return sessionStorage.getItem(BROWSER_TOOLS_KEY) === '1';
 	} catch {
@@ -27,9 +29,24 @@ export function browserToolsEnabled() {
 }
 
 export const requestBrowserTools = (enabled: boolean) => {
-	if (enabled) sessionStorage.setItem(BROWSER_TOOLS_KEY, '1');
-	else sessionStorage.removeItem(BROWSER_TOOLS_KEY);
+	if (enabled) {
+		sessionStorage.setItem(BROWSER_TOOLS_KEY, '1');
+		window.opener = null;
+		inheritedBrowserToolsBlocked = false;
+	} else sessionStorage.removeItem(BROWSER_TOOLS_KEY);
 };
+
+/** A window with an opener can inherit a copy of its tab's storage. Detach it so its own consent
+ * can survive later reloads without carrying the opener's opt-in. */
+export function isolateBrowserToolsFromOpener() {
+	if (!window.opener || !browserToolsEnabled()) return;
+	inheritedBrowserToolsBlocked = true;
+	try {
+		requestBrowserTools(false);
+	} catch (error) {
+		console.warn('PixelDoll could not clear copied browser consent.', error);
+	}
+}
 
 export const isBrowserAutomation = () =>
 	!isDesktop() &&
