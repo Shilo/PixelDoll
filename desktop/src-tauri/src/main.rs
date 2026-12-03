@@ -446,7 +446,7 @@ fn install_gtk_recovery(webview: webkit2gtk::WebView, live: Url) {
 mod macos_recovery {
     use super::{OFFLINE_URL, Url, is_hosted_studio};
     use objc2::{
-        MainThreadOnly, define_class,
+        DefinedClass, MainThreadOnly, define_class,
         ffi::{OBJC_ASSOCIATION_RETAIN_NONATOMIC, objc_setAssociatedObject},
         msg_send,
         rc::{Retained, Weak},
