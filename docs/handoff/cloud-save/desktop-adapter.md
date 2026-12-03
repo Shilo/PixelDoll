@@ -1,6 +1,6 @@
 # Desktop Cloud Sync adapter contract
 
-The desktop library remains local to its storage profile. Cloud Sync exchanges saved characters between profiles that connect to the same library. Connecting can upload the existing local characters. Jobs, drafts, settings, and credentials stay in each profile. Browser tabs in one profile share a database. Different browser profiles, browsers, and desktop installations sync as separate devices.
+The desktop window loads the live PixelDoll site at `https://pixeldoll.app` in its own WebView profile. That profile has its own local library and sync device identity. Cloud Sync exchanges saved characters between profiles that connect to the same library. Connecting can upload the existing local characters. Jobs, drafts, settings, and credentials stay in each profile. Browser tabs in one profile share a database. Different browser profiles, browsers, and desktop installations sync as separate devices.
 
 ## Authorization boundary
 
@@ -11,7 +11,7 @@ The desktop integration will supply the authorize step. Shared code owns the att
 3. Bind provider, OAuth client ID and exact redirect URI to the pending attempt. Keep the single-use state and supersession checks. Redeem against the recorded URI after checking that the returned URI matches. Associate the grant with its provider and client ID so refresh uses the client that issued it.
 4. Bind any native HTTP listener only to loopback, before browser launch. Match its path and state and close it on success, cancellation, timeout or quit. Refresh the initiating window's connection state after commit. Keep credentials out of cross-window notifications.
 
-The Worker currently allows fixed website redirects and one credential pair per provider. The desktop follow-up must choose the actual window origin, measure the Origin header, and configure the Worker and CSP by the chosen transport. A WebView may deliver an opaque origin. Do not use a general allow rule for opaque origins.
+The Worker currently allows fixed website redirects and one credential pair per provider. Requests made from the live desktop window use the existing website origin in the Worker's allow-list and the site's CSP. The loopback callback is separate from that window origin. The Worker still needs to validate the desktop callback according to the provider's registered redirect rules and select the matching client for exchange and refresh.
 
 ## Provider evidence and release checks
 
