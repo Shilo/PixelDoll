@@ -1,7 +1,13 @@
 import { compareVersions } from '../lib/releases.ts';
 import { repository } from '../lib/repository.ts';
 
-export type DesktopBuild = { version: string; platform: string; testIsolation?: boolean };
+export type DesktopBuild = {
+	version: string;
+	platform: string;
+	testIsolation?: boolean;
+	nativeUpdater?: boolean;
+	rendererGeneration?: string;
+};
 
 export type DesktopUpdateResult =
 	{ kind: 'unavailable' | 'current' } | { kind: 'available'; version: string; url: string };

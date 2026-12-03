@@ -1,0 +1,40 @@
+name: Signed desktop update qualification
+
+on:
+  push:
+    branches: [qualification/signed-native-updater]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-upgrade:
+    if: github.repository == 'Shilo/pixeldoll-desktop-release-test'
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - name: Ensure WebView2 Runtime is installed
+        shell: pwsh
+        run: ./desktop/scripts/ensure-webview2.ps1
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - name: Build two isolated installers with one disposable updater key
+        run: node desktop/scripts/build-signed-updater.mjs rehearsal
+      - name: Generate loopback TLS identity and exercise signed upgrade
+        shell: bash
+        run: |
+          export PIXELDOLL_UPDATER_TEST_ROOT="$(cygpath -w "$RUNNER_TEMP")\pd-updater-fixture"
+          test_root="$(cygpath -u "$PIXELDOLL_UPDATER_TEST_ROOT")"
+          mkdir -p "$test_root"
+          MSYS2_ARG_CONV_EXCL='*' openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=PixelDoll Updater Rehearsal' -addext 'subjectAltName=IP:127.0.0.1' -addext 'basicConstraints=critical,CA:FALSE' -keyout "$PIXELDOLL_UPDATER_TEST_ROOT/localhost.key" -out "$PIXELDOLL_UPDATER_TEST_ROOT/updater-test-ca.pem"
+          node --test desktop/test/native-update.test.mjs

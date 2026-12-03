@@ -6,9 +6,9 @@ use std::{
     time::Duration,
 };
 
-use reqwest::redirect::Policy;
+use reqwest::{Client, redirect::Policy};
 use tauri::{
-    AppHandle, Manager, Runtime, Url,
+    AppHandle, Manager, Runtime, Url, WebviewWindow,
     plugin::{Plugin, TauriPlugin},
     utils::{config::BundleType, platform::bundle_type},
 };
@@ -19,19 +19,40 @@ type UpdateResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 struct Channel {
     manifest_url: &'static str,
     hosts: &'static [&'static str],
-    bundles: &'static [BundleType],
 }
 
-// Enable only after the private signed upgrade rehearsal qualifies the channel and
-// safe restart path. Hosted Studio release links do not authorize native updates.
-const CHANNEL: Option<Channel> = None;
+#[cfg(not(feature = "test-isolation"))]
+const CHANNEL: Channel = Channel {
+    manifest_url: "https://pixeldoll.app/releases/desktop.json",
+    hosts: &[
+        "pixeldoll.app",
+        "github.com",
+        "release-assets.githubusercontent.com",
+    ],
+};
+#[cfg(feature = "test-isolation")]
+const CHANNEL: Channel = Channel {
+    manifest_url: "https://127.0.0.1:43179/desktop.json",
+    hosts: &["127.0.0.1"],
+};
 const MAX_MANIFEST_BYTES: usize = 256 * 1024;
 const MAX_INSTALLER_BYTES: usize = 256 * 1024 * 1024;
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
-#[derive(Default)]
-struct NativeUpdate(Mutex<Option<Staged>>);
+struct NativeUpdate {
+    status: Mutex<Status>,
+    updater: std::sync::Arc<Updater>,
+    client: Client,
+    cache: PathBuf,
+}
+
+enum Status {
+    Checking,
+    Current,
+    Failed,
+    Ready(Box<Staged>),
+}
 
 struct Staged {
     update: Update,
@@ -57,42 +78,44 @@ impl<R: Runtime> Plugin<R> for NativeUpdaterPlugin<R> {
 }
 
 pub(super) fn start(app: &AppHandle) {
-    if cfg!(any(debug_assertions, feature = "test-isolation")) {
-        return;
-    }
-    let Some(channel) = CHANNEL.as_ref() else {
-        return;
-    };
-    let Some(bundle) = bundle_type() else {
-        return;
-    };
-    if !channel.bundles.contains(&bundle) {
+    if cfg!(debug_assertions)
+        || !cfg!(all(windows, target_arch = "x86_64"))
+        || bundle_type() != Some(BundleType::Nsis)
+        || !app.config().plugins.0.contains_key("updater")
+    {
         return;
     }
 
-    match prepare(app, channel) {
-        Ok((updater, cache)) => {
-            app.manage(NativeUpdate::default());
-            let app = app.clone();
-            let hosts = channel.hosts;
-            tauri::async_runtime::spawn(async move {
-                match stage(updater, &cache, hosts).await {
-                    Ok(staged) => {
-                        *app.state::<NativeUpdate>().0.lock().unwrap() = staged;
-                    }
-                    Err(error) => eprintln!("PixelDoll native update: {error}"),
-                }
-            });
+    match prepare(app) {
+        Ok(state) => {
+            app.manage(state);
+            check(app.clone());
         }
         Err(error) => eprintln!("PixelDoll native updater setup: {error}"),
     }
 }
 
-fn prepare(app: &AppHandle, channel: &Channel) -> UpdateResult<(Updater, PathBuf)> {
-    let endpoint = Url::parse(channel.manifest_url)?;
-    if !allowed_url(&endpoint, channel.hosts) {
-        return Err("the manifest URL is outside the native update allowlist".into());
-    }
+pub(super) fn enabled(app: &AppHandle) -> bool {
+    app.try_state::<NativeUpdate>().is_some()
+}
+
+fn check(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<NativeUpdate>();
+        let status = match stage(&state.updater, &state.client, &state.cache).await {
+            Ok(Some(staged)) => Status::Ready(Box::new(staged)),
+            Ok(None) => Status::Current,
+            Err(error) => {
+                eprintln!("PixelDoll native update: {error}");
+                Status::Failed
+            }
+        };
+        *state.status.lock().unwrap() = status;
+    });
+}
+
+fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
+    let endpoint = Url::parse(CHANNEL.manifest_url)?;
     let raw = app
         .config()
         .plugins
@@ -115,82 +138,149 @@ fn prepare(app: &AppHandle, channel: &Channel) -> UpdateResult<(Updater, PathBuf
     app.plugin(NativeUpdaterPlugin(
         tauri_plugin_updater::Builder::new().build(),
     ))?;
-    let hosts = channel.hosts;
     let updater = app
         .updater_builder()
         .endpoints(vec![endpoint])?
-        .timeout(CHECK_TIMEOUT)
-        .version_comparator(|current, release| release.version.cmp_precedence(&current).is_gt())
-        .configure_client(move |client| {
-            client
-                .https_only(true)
-                .redirect(Policy::custom(move |attempt| {
-                    if allowed_url(attempt.url(), hosts) && attempt.previous().len() < 5 {
-                        attempt.follow()
-                    } else {
-                        attempt.error("blocked native updater redirect")
-                    }
-                }))
+        .target("windows-x86_64")
+        // Let the installer wait for this process. A failed launch leaves Studio visible.
+        .on_before_exit(|| {})
+        .installer_arg("/PIXELDOLLNATIVERESTART")
+        .version_comparator(|current, release| {
+            release.version.pre.is_empty()
+                && release.version.build.is_empty()
+                && release.version.cmp_precedence(&current).is_gt()
         })
         .build()?;
-    let cache = app.path().app_local_data_dir()?.join("native-update.stage");
-    Ok((updater, cache))
+    let client = Client::builder()
+        .https_only(true)
+        .redirect(Policy::custom(|attempt| {
+            if allowed_url(attempt.url()) && attempt.previous().len() < 5 {
+                attempt.follow()
+            } else {
+                attempt.error("blocked native updater redirect")
+            }
+        }));
+    #[cfg(feature = "test-isolation")]
+    let directory = crate::commands::test_root()?;
+    #[cfg(feature = "test-isolation")]
+    let client = client
+        .no_proxy()
+        .tls_certs_only([reqwest::Certificate::from_pem(&fs::read(
+            directory.join("updater-test-ca.pem"),
+        )?)?]);
+    #[cfg(not(feature = "test-isolation"))]
+    let directory = app.path().app_local_data_dir()?;
+    Ok(NativeUpdate {
+        updater: std::sync::Arc::new(updater),
+        client: client.build()?,
+        cache: directory.join("native-update.stage"),
+        status: Mutex::new(Status::Checking),
+    })
 }
 
-fn allowed_url(url: &Url, hosts: &[&str]) -> bool {
+fn allowed_url(url: &Url) -> bool {
+    #[cfg(feature = "test-isolation")]
+    let valid_port = url.port() == Some(43179);
+    #[cfg(not(feature = "test-isolation"))]
+    let valid_port = url.port().is_none();
     url.scheme() == "https"
-        && url.port().is_none()
+        && valid_port
         && url.username().is_empty()
         && url.password().is_none()
         && url.fragment().is_none()
-        && url.host_str().is_some_and(|host| hosts.contains(&host))
+        && url
+            .host_str()
+            .is_some_and(|host| CHANNEL.hosts.contains(&host))
+}
+
+fn allowed_installer(url: &Url) -> bool {
+    #[cfg(feature = "test-isolation")]
+    let valid_path = url.path() == "/setup.exe";
+    #[cfg(not(feature = "test-isolation"))]
+    let valid_path = url.host_str() == Some("github.com")
+        && url
+            .path()
+            .starts_with("/Shilo/PixelDoll/releases/download/")
+        && url.path().ends_with("-setup.exe");
+    allowed_url(url) && valid_path && url.query().is_none()
+}
+
+async fn fetch(
+    client: &Client,
+    url: Url,
+    limit: usize,
+    timeout: Duration,
+) -> UpdateResult<Vec<u8>> {
+    let mut response = client
+        .get(url)
+        .timeout(timeout)
+        .send()
+        .await?
+        .error_for_status()?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit as u64)
+    {
+        return Err("native update response exceeds the staging limit".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if chunk.len() > limit - bytes.len() {
+            return Err("native update response exceeds the staging limit".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 async fn stage(
-    updater: Updater,
+    updater: &std::sync::Arc<Updater>,
+    client: &Client,
     cache: &Path,
-    hosts: &'static [&'static str],
 ) -> UpdateResult<Option<Staged>> {
     let cache_path = cache.to_owned();
-    let (updater, restored) = tauri::async_runtime::spawn_blocking(move || {
-        let restored = restore(&updater, &cache_path, hosts);
-        (updater, restored)
-    })
-    .await?;
+    let cached_updater = updater.clone();
+    let restored =
+        tauri::async_runtime::spawn_blocking(move || restore(&cached_updater, &cache_path)).await?;
     match restored {
         Ok(Some(staged)) => return Ok(Some(staged)),
         Ok(None) => {}
         Err(error) => eprintln!("PixelDoll cached native update: {error}"),
     }
 
-    let Some(mut update) = updater.check().await? else {
+    let manifest = fetch(
+        client,
+        Url::parse(CHANNEL.manifest_url)?,
+        MAX_MANIFEST_BYTES,
+        CHECK_TIMEOUT,
+    )
+    .await?;
+    let Some(update) = updater.restore_update(serde_json::from_slice(&manifest)?)? else {
         return Ok(None);
     };
-    if !allowed_url(&update.download_url, hosts) {
+    if !allowed_installer(&update.download_url) {
         return Err("the installer URL is outside the native update allowlist".into());
     }
-    let manifest = serde_json::to_vec(&update.raw_json)?;
-    if manifest.len() > MAX_MANIFEST_BYTES {
-        return Err("native update manifest exceeds the staging limit".into());
-    }
-    update.timeout = Some(DOWNLOAD_TIMEOUT);
-    let bytes = update.download(|_, _| {}, || {}).await?;
-    if bytes.len() > MAX_INSTALLER_BYTES {
-        return Err("native installer exceeds the staging limit".into());
-    }
+    let bytes = fetch(
+        client,
+        update.download_url.clone(),
+        MAX_INSTALLER_BYTES,
+        DOWNLOAD_TIMEOUT,
+    )
+    .await?;
 
     let cache = cache.to_owned();
     tauri::async_runtime::spawn_blocking(move || {
+        update.verify(&bytes)?;
         if let Err(error) = save(&cache, &manifest, &bytes) {
             eprintln!("PixelDoll native update cache write: {error}");
         }
-        Some(Staged { update, bytes })
+        Ok(Some(Staged { update, bytes }))
     })
-    .await
-    .map_err(Into::into)
+    .await?
 }
 
-fn restore(updater: &Updater, cache: &Path, hosts: &[&str]) -> UpdateResult<Option<Staged>> {
+fn restore(updater: &Updater, cache: &Path) -> UpdateResult<Option<Staged>> {
     let file = match File::open(cache) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -210,7 +300,7 @@ fn restore(updater: &Updater, cache: &Path, hosts: &[&str]) -> UpdateResult<Opti
         fs::remove_file(cache)?;
         return Ok(None);
     };
-    if !allowed_url(&update.download_url, hosts) {
+    if !allowed_installer(&update.download_url) {
         return Err("the cached installer URL is outside the native update allowlist".into());
     }
     let mut bytes = Vec::new();
@@ -236,18 +326,84 @@ fn save(cache: &Path, manifest: &[u8], bytes: &[u8]) -> UpdateResult<()> {
     Ok(())
 }
 
-/// Call only from the approved native restart path after Studio and companions have drained.
-/// Windows exits on a successful launch of NSIS. Other platforms return true for the caller to restart.
-#[expect(dead_code, reason = "the native restart gate is pending qualification")]
-pub(super) fn install_at_safe_restart(app: &AppHandle) -> UpdateResult<bool> {
+#[tauri::command]
+pub(super) fn desktop_native_update(app: AppHandle, retry: bool) -> serde_json::Value {
+    use serde_json::json;
     let Some(state) = app.try_state::<NativeUpdate>() else {
-        return Ok(false);
+        return json!({ "kind": "unavailable" });
     };
-    let mut staged = state.0.lock().unwrap();
-    let Some(candidate) = staged.as_ref() else {
-        return Ok(false);
+    // Installer verification can briefly hold this lock while restarting.
+    let Ok(mut status) = state.status.try_lock() else {
+        return json!({ "kind": "checking" });
     };
-    candidate.update.install(&candidate.bytes)?;
-    *staged = None;
-    Ok(true)
+    if retry && matches!(*status, Status::Current | Status::Failed) {
+        *status = Status::Checking;
+        check(app.clone());
+    }
+    match &*status {
+        Status::Checking => json!({ "kind": "checking" }),
+        Status::Current => json!({ "kind": "current" }),
+        Status::Failed => json!({ "kind": "failed" }),
+        Status::Ready(staged) => json!({ "kind": "ready", "version": staged.update.version }),
+    }
+}
+
+#[tauri::command]
+pub(super) async fn desktop_restart_to_update(
+    window: WebviewWindow,
+    renderer_generation: String,
+) -> Result<(), &'static str> {
+    if window.label() != crate::MAIN {
+        return Err("update_unavailable");
+    }
+    let generation = renderer_generation.parse().map_err(|_| "update_busy")?;
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app
+            .try_state::<NativeUpdate>()
+            .ok_or("update_unavailable")?;
+        let status = state.status.try_lock().map_err(|_| "update_busy")?;
+        let Status::Ready(candidate) = &*status else {
+            return Err("update_unavailable");
+        };
+        let desktop = app
+            .try_state::<crate::commands::Desktop>()
+            .ok_or("update_busy")?;
+        desktop.with_idle_restart(generation, || {
+            companion_stopped()?;
+            // On Windows the plugin exits only after a successful installer launch.
+            candidate.update.install(&candidate.bytes).map_err(|error| {
+                eprintln!("PixelDoll native update launch: {error}");
+                "update_failed"
+            })
+        })
+    })
+    .await
+    .map_err(|_| "update_failed")?
+}
+
+#[cfg(windows)]
+fn companion_stopped() -> Result<(), &'static str> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let launcher = std::env::current_exe()
+        .map_err(|_| "update_failed")?
+        .with_file_name("pixeldoll-mcp.exe");
+    // An active MCP host owns its stdio process. Ask the user to close it.
+    File::options()
+        .write(true)
+        .share_mode(0)
+        .open(launcher)
+        .map(|_| ())
+        .map_err(|error| match error.raw_os_error() {
+            Some(5 | 32 | 33 | 1224) => "update_companion_running",
+            _ => {
+                eprintln!("PixelDoll native update companion: {error}");
+                "update_failed"
+            }
+        })
+}
+
+#[cfg(not(windows))]
+fn companion_stopped() -> Result<(), &'static str> {
+    Err("update_unavailable")
 }

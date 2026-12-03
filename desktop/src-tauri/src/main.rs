@@ -72,6 +72,8 @@ fn main() {
             commands::desktop_build,
             commands::desktop_next,
             commands::desktop_prepare_reload,
+            native_update::desktop_native_update,
+            native_update::desktop_restart_to_update,
             commands::desktop_reply,
             commands::desktop_show,
             commands::desktop_clients,
@@ -117,6 +119,7 @@ fn main() {
             if !show_studio && (!broker_available || !tray_available) {
                 show(&window)?;
             }
+            native_update::start(app.handle());
             #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             if let Some(url) = live {
                 let retry = url.clone();
@@ -127,7 +130,6 @@ fn main() {
                     }
                 }
             }
-            native_update::start(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {

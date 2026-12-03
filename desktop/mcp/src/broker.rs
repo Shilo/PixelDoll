@@ -331,6 +331,26 @@ impl Broker {
         Ok(())
     }
 
+    /// Keep admission and renderer navigation fenced through the native installer handoff.
+    pub fn with_idle_restart<T>(
+        &self,
+        generation: u64,
+        restart: impl FnOnce() -> Result<T, &'static str>,
+    ) -> Result<T, &'static str> {
+        let state = self.state.lock().map_err(|_| "update_busy")?;
+        let renderer = state.renderer.0.borrow();
+        if renderer.generation != generation
+            || !renderer.reload_from.is_some_and(|(origin, deadline)| {
+                origin == generation && deadline > Instant::now()
+            })
+            || state.pending.values().any(|reply| reply.delivered && reply.sender.is_some())
+        {
+            return Err("update_busy");
+        }
+        drop(renderer);
+        restart()
+    }
+
     pub fn renderer_loading(&self, generation: u64) {
         if let Ok(mut state) = self.state.lock() {
             let reload_from = state.renderer.0.borrow().reload_from;

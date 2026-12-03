@@ -35,11 +35,22 @@ pub fn desktop_build(app: AppHandle) -> Value {
         "brokerAvailable": generation.is_some(),
         "rendererReloadFence": true,
         "rendererFeatures": ["reload-fence"],
+        "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })
 }
 
 impl Desktop {
+    pub(super) fn with_idle_restart<T>(
+        &self,
+        generation: u64,
+        restart: impl FnOnce() -> Result<T, &'static str>,
+    ) -> Result<T, &'static str> {
+        let _confirmation = self.confirmation.try_lock().map_err(|_| "update_busy")?;
+        let _registration = self.registration.try_lock().map_err(|_| "update_busy")?;
+        self.broker.with_idle_restart(generation, restart)
+    }
+
     pub fn start() -> Result<Self, Box<dyn std::error::Error>> {
         let registration = registration()?;
         let broker = async_runtime::block_on(async { Broker::new() })?;

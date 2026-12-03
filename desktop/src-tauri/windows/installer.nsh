@@ -25,6 +25,24 @@
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
+  ${If} $NativeRestart = 1
+    ; The updater launches NSIS just before exiting Studio. Wait for the executable
+    ; to unlock without terminating Studio or a process owned by an AI app.
+    Push $0
+    Push $1
+    StrCpy $1 100
+    ${DoWhile} $1 > 0
+      System::Call 'kernel32::CreateFileW(w "$INSTDIR\${MAINBINARYNAME}.exe", i 0x40000000, i 0, p 0, i 3, i 128, p 0) p.r0'
+      ${If} $0 P<> -1
+        System::Call 'kernel32::CloseHandle(p r0)'
+        ${ExitDo}
+      ${EndIf}
+      Sleep 100
+      IntOp $1 $1 - 1
+    ${Loop}
+    Pop $1
+    Pop $0
+  ${EndIf}
   !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
   !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
 !macroend

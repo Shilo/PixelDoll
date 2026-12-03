@@ -75,6 +75,7 @@ ${StrLoc}
 
 Var PassiveMode
 Var UpdateMode
+Var NativeRestart
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
@@ -567,6 +568,12 @@ Function .onInit
     StrCpy $UpdateMode 1
   ${EndIf}
 
+  ${GetOptions} $CMDLINE "/PIXELDOLLNATIVERESTART" $NativeRestart
+  ${IfNot} ${Errors}
+  ${AndIf} $UpdateMode = 1
+    StrCpy $NativeRestart 1
+  ${EndIf}
+
   !if "${DISPLAYLANGUAGESELECTOR}" == "true"
     !insertmacro MUI_LANGDLL_DISPLAY
   !endif
@@ -731,7 +738,9 @@ Section Install
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  ${If} $NativeRestart <> 1
+    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  ${EndIf}
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -837,7 +846,12 @@ Function .onInstSuccess
     ${GetOptions} $CMDLINE "/R" $R0
     ${IfNot} ${Errors}
       ${GetOptions} $CMDLINE "/ARGS" $R0
-      nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
+      ${If} $NativeRestart = 1
+        ; The per-user native installer runs in Studio's session and inherits its environment.
+        Exec '"$INSTDIR\${MAINBINARYNAME}.exe" $R0'
+      ${Else}
+        nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 FunctionEnd

@@ -1,0 +1,39 @@
+name: Prepare signed Windows desktop release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'Shilo/PixelDoll' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    environment: desktop-release
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci --prefix app
+      - run: npm ci --prefix desktop
+      - name: Stage Windows installer and candidate feed
+        run: node desktop/scripts/build-signed-updater.mjs production
+        env:
+          PIXELDOLL_UPDATER_PUBLIC_KEY: ${{ vars.PIXELDOLL_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-desktop-windows-x64
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 7
