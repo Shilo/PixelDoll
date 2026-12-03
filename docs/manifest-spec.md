@@ -1187,7 +1187,7 @@ Host renderers can consume the ordered draws directly from a manifest, sharing t
 
 ## 7. Editable import copy
 
-ZIPs with **Reopen in PixelDoll** contain `source/project.json` and
+ZIPs with **Include PixelDoll project** contain `source/project.json` and
 `source/cells/<rgba-sha256>.png`. Scoped quick downloads include those files. Engine
 readers use `manifest.json` and the files it references. Linked project folders omit editable source files.
 

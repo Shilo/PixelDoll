@@ -904,7 +904,6 @@
 		"characterView": "Figurenansicht",
 		"mountSettings": "Reittier-Einstellungen",
 		"titleMountSettingsMounted": "Reittier-Einstellungen (aufgesessen)",
-		"titleRandomLookItemsAndColors": "Zufallslook (Gegenstände und Farben)",
 		"shareCharacter": "Figur teilen",
 		"export": "Exportieren",
 		"moreOptions": "Weitere Optionen",
@@ -955,7 +954,6 @@
 		"favoriteSaveFailed": "Die Favoriten konnten nicht gespeichert werden. Versuch es erneut.",
 		"moveItemTo": "In Slot verschieben",
 		"dragItem": "{name} wird gezogen. Lege den Gegenstand in einem anderen Slot ab.",
-		"moveItemArtwork": "Vorhandene Bilder bleiben an ihrer gezeichneten Position. Die Ebenenreihenfolge folgt dem neuen Platz.",
 
 		"moveItemBack": "Zurück zu den Aktionen",
 		"moveItemTookOff": "{names} abgelegt.",
@@ -968,6 +966,10 @@
 		"notShownInMove": "In dieser Bewegung nicht sichtbar",
 		"notShownInMoveNote": "Der Gegenstand wird getragen, hat aber in keiner Ansicht dieser Bewegung Bilder und bleibt deshalb unsichtbar.",
 		"randomLowerItem": "Zufälliger Gegenstand: {lower}",
+		"randomLowerItemAndColor": "Zufälliger Gegenstand mit zufälliger Farbe: {lower}",
+		"randomLookAndColors": "Zufallslook mit zufälligen Farben",
+		"tryRandomLook": "Zufallslook anprobieren",
+		"tryRandomLookAndColors": "Zufallslook mit zufälligen Farben anprobieren",
 		"newLowerItem": "Neuer Gegenstand: {lower}",
 		"noMatchingItems": "Keine passenden Gegenstände",
 		"labelItems": "Gegenstände: {label}",
@@ -1301,8 +1303,8 @@
 			"noZip": "Kein ZIP verfügbar",
 			"readyNotes": "Bereit ·",
 			"seeNotes": "siehe Exporthinweise",
-			"editableSource": "In PixelDoll erneut öffnen",
-			"editableSourceHint": "Enthält Originalgrafiken und Bearbeitungsdaten, damit du diese ZIP-Datei später importieren kannst.",
+			"editableSource": "PixelDoll-Projekt einschließen",
+			"editableSourceHint": "Speichert die Originalgrafiken und Bearbeitungsdaten in der ZIP-Datei, damit du sie später wieder in PixelDoll importieren kannst.",
 			"downloadArtwork": "Grafiken als ZIP herunterladen",
 			"downloadSize": "ZIP herunterladen · {size} KB",
 			"description": "{name}: {detail}"
@@ -1637,7 +1639,7 @@
 			"tooManyPixels": "Diese Figur enthält zu viele Bildpixel, einschließlich mehrfach referenzierter Frames. Exportiere weniger Gegenstände oder Animationen.",
 			"tooManyPixelsStates": "Diese Figur enthält zu viele Bildpixel, einschließlich mehrfach referenzierter Frames. Wähle weniger Zustände oder exportiere weniger Animationen.",
 			"multipleFolders": "Dieses ZIP enthält mehrere Figurenordner. Wähle ein ZIP mit genau einem Figurenordner. PixelLab-Zustände innerhalb einer einzigen metadata.json werden unterstützt.",
-			"unsupportedArchive": "Dieses ZIP benötigt eine PixelLab-Datei metadata.json oder eine PixelDoll-Datei project.json. Beliebige PNG-Ordner und ZIPs mit Spritesheets brauchen ein Layout für Blickrichtungen und Frames und werden noch nicht unterstützt. Aktiviere vor dem Download „In PixelDoll erneut öffnen“, um einen PixelDoll-Export erneut zu öffnen.",
+			"unsupportedArchive": "Dieses ZIP benötigt eine PixelLab-Datei metadata.json oder eine PixelDoll-Datei project.json. Beliebige PNG-Ordner und ZIPs mit Spritesheets brauchen ein Layout für Blickrichtungen und Frames und werden noch nicht unterstützt. Aktiviere vor dem Download „PixelDoll-Projekt einschließen“, um einen PixelDoll-Export erneut zu öffnen.",
 			"incompatible": "Die Figur ist nicht kompatibel: {details}",
 			"noVisibleBase": "Die Figur hat keine sichtbaren Frames für den Grundkörper.",
 			"archivePixels": "Dieses Archiv enthält zu viele Bildpixel. Exportiere eine kleinere Figur oder weniger Animationen.",
@@ -3087,20 +3089,23 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "{n} behalten",
+		"finishNeeded": "Fertigstellen nötig",
+		"noSelectableItems": "Keine auswählbaren Gegenstände",
+		"selectAllScope": "Alle auswählen erfasst auch ausgefilterte Gegenstände und Looks in geschlossenen Ordnern.",
+		"keepAll": "Alle behalten",
+		"keepReady": "Fertige Looks behalten",
+		"selectAll": "Alle auswählen",
+		"clearSelection": "Auswahl aufheben",
 		"edit": "Bearbeiten",
 		"selected": "{n} ausgewählt",
 		"trash": "Papierkorb…",
-		"from": "{selection} aus {name}",
 		"restore": "Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
-		"restoreWorn": "Der ausgerüstete Gegenstand wird abgelegt. Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
+		"restoreWorn": "Ausgerüstete Gegenstände in der Auswahl werden abgelegt. Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
 		"changed": "Die Auswahl hat sich geändert. Überprüfe sie und versuche es erneut.",
 		"itemCount": {
 			"one": "{n} Gegenstand",
 			"other": "{n} Gegenstände"
-		},
-		"lookCount": {
-			"one": "{n} Look",
-			"other": "{n} Looks"
 		},
 		"folderCount": {
 			"one": "{n} Ordner",

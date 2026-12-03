@@ -1465,7 +1465,7 @@ test('shared preview stays out of Wardrobe while the current look and saved outf
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 		const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
 		await expect(sheet).toContainText('Includes shared artwork for Traveling wizard hat.');
-		const source = sheet.getByRole('checkbox', { name: 'Reopen in PixelDoll' });
+		const source = sheet.getByRole('checkbox', { name: 'Include PixelDoll project' });
 		await expect(source).not.toBeChecked();
 		if (editable) await source.check();
 		const [download] = await Promise.all([

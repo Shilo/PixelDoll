@@ -904,7 +904,6 @@
 		"characterView": "Vista del personaje",
 		"mountSettings": "Ajustes de montura",
 		"titleMountSettingsMounted": "Ajustes de montura (montado)",
-		"titleRandomLookItemsAndColors": "Look aleatorio (objetos y colores)",
 		"shareCharacter": "Compartir personaje",
 		"export": "Exportar",
 		"moreOptions": "Más opciones",
@@ -955,7 +954,6 @@
 		"favoriteSaveFailed": "No se pudieron guardar los favoritos. Inténtalo de nuevo.",
 		"moveItemTo": "Mover a ranura",
 		"dragItem": "Estás arrastrando {name}. Suéltalo en otra ranura.",
-		"moveItemArtwork": "Los fotogramas conservan su posición. El orden de las capas sigue la nueva ranura.",
 
 		"moveItemBack": "Volver a las acciones",
 		"moveItemTookOff": "Se quitó {names}.",
@@ -968,6 +966,10 @@
 		"notShownInMove": "No se muestra en este movimiento",
 		"notShownInMoveNote": "El objeto está equipado, pero no se muestra porque le faltan fotogramas en todas las vistas de este movimiento.",
 		"randomLowerItem": "Objeto aleatorio de {lower}",
+		"randomLowerItemAndColor": "Objeto de {lower} y color al azar",
+		"randomLookAndColors": "Look y colores al azar",
+		"tryRandomLook": "Probar un look al azar",
+		"tryRandomLookAndColors": "Probar un look al azar con colores al azar",
 		"newLowerItem": "Nuevo objeto de {lower}",
 		"noMatchingItems": "No hay objetos que coincidan",
 		"labelItems": "Objetos de {label}",
@@ -1301,8 +1303,8 @@
 			"noZip": "No hay ZIP disponible",
 			"readyNotes": "Listo ·",
 			"seeNotes": "consulta las notas de exportación",
-			"editableSource": "Volver a abrir en PixelDoll",
-			"editableSourceHint": "Incluye los gráficos originales y los datos de edición para que puedas importar este ZIP más adelante.",
+			"editableSource": "Incluir proyecto de PixelDoll",
+			"editableSourceHint": "Guarda los gráficos originales y los datos de edición en el ZIP para que puedas volver a importarlo en PixelDoll más adelante.",
 			"downloadArtwork": "Descargar ZIP de imágenes",
 			"downloadSize": "Descargar ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1637,7 +1639,7 @@
 			"tooManyPixels": "Este personaje contiene demasiados píxeles de imagen, contando las referencias repetidas a fotogramas. Exporta menos objetos o animaciones.",
 			"tooManyPixelsStates": "Este personaje contiene demasiados píxeles de imagen, contando las referencias repetidas a fotogramas. Selecciona menos estados o exporta menos animaciones.",
 			"multipleFolders": "Este ZIP contiene varias carpetas de personaje. Elige un ZIP con una sola carpeta de personaje; se admiten los estados de PixelLab dentro de un mismo metadata.json.",
-			"unsupportedArchive": "Este ZIP necesita un metadata.json de PixelLab o un project.json de PixelDoll. Las carpetas de PNG arbitrarias y los ZIP de hojas de sprites necesitan un diseño de direcciones y fotogramas; aún no se admiten. Para volver a abrir una exportación de PixelDoll, activa «Volver a abrir en PixelDoll» antes de descargarla.",
+			"unsupportedArchive": "Este ZIP necesita un metadata.json de PixelLab o un project.json de PixelDoll. Las carpetas de PNG arbitrarias y los ZIP de hojas de sprites necesitan un diseño de direcciones y fotogramas; aún no se admiten. Para volver a abrir una exportación de PixelDoll, activa «Incluir proyecto de PixelDoll» antes de descargarla.",
 			"incompatible": "El personaje no es compatible: {details}",
 			"noVisibleBase": "El personaje no tiene fotogramas base visibles.",
 			"archivePixels": "Este archivo contiene demasiados píxeles de imagen. Exporta un personaje más pequeño o menos animaciones.",
@@ -3087,20 +3089,23 @@
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "Conservar {n}",
+		"finishNeeded": "Falta finalizar",
+		"noSelectableItems": "No hay objetos que se puedan seleccionar",
+		"selectAllScope": "Seleccionar todo incluye objetos ocultos por filtros y looks en carpetas cerradas.",
+		"keepAll": "Conservar todo",
+		"keepReady": "Conservar los looks listos",
+		"selectAll": "Seleccionar todo",
+		"clearSelection": "Borrar selección",
 		"edit": "Editar",
 		"selected": "Selección: {n}",
 		"trash": "Papelera…",
-		"from": "{selection} de {name}",
 		"restore": "Puedes recuperar la selección en Ajustes → Papelera.",
-		"restoreWorn": "Se quitará el objeto equipado. Puedes recuperar la selección en Ajustes → Papelera.",
+		"restoreWorn": "Se quitarán los objetos equipados que hayas seleccionado. Puedes recuperar la selección en Ajustes → Papelera.",
 		"changed": "La selección cambió. Revísala y vuelve a intentarlo.",
 		"itemCount": {
 			"one": "{n} objeto",
 			"other": "{n} objetos"
-		},
-		"lookCount": {
-			"one": "{n} variante",
-			"other": "{n} variantes"
 		},
 		"folderCount": {
 			"one": "{n} carpeta",

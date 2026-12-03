@@ -14,7 +14,7 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
-import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper';
+import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
@@ -521,13 +521,15 @@ export function initUi() {
 				void refreshRecentlyDeleted();
 				// A restore or delete touched this character's record: re-read it quietly so a stale outfit or outfit list is
 				// never saved over it. If it is gone, switch away instead of reporting that it could not be opened.
-				if (typeof data.projectId === 'string' && data.projectId === doc.id)
+				if (typeof data.projectId === 'string' && viewing(data.projectId))
 					void db.get<StoredProject>('projects', data.projectId).then(
 						async (record) => {
+							if (!viewing(data.projectId)) return;
 							if (record?.manifest) await openProject(data.projectId, { quiet: true });
-							else if (doc.id === data.projectId) {
+							else {
 								await refreshProjects();
-								await openProject(store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO);
+								if (viewing(data.projectId))
+									await openProject(store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO);
 							}
 						},
 						(error: unknown) => {
@@ -2791,21 +2793,32 @@ async function restoreDeletedEntry(
 		}
 		if (entry.kind !== 'character') {
 			const out = await restoreParts(id);
-			await refreshRecentlyDeleted();
-			notifyLibraryChanged(out.projectId);
-			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
-			if (doc.id === out.projectId) {
-				// The quiet reload preserves the live outfit. Wear the restored item only in an empty slot.
+			const savedParts = out.items || entry.kind === 'category';
+			if (savedParts && viewing(out.projectId)) await openProject(out.projectId, { quiet: true });
+			if (savedParts && viewing(out.projectId)) {
+				// The quiet reload preserves the live outfit. Restore only the choices this transaction recovered.
 				let changed = false;
 				for (const { slot, item } of out.worn)
-					if (!doc.items[slot]) {
+					if (!doc.items[slot] && itemById(item)) {
 						doc.items[slot] = item;
 						delete doc.drafts[slot];
 						changed = true;
 					}
-				// The restore already saved the outfit. Saving this view could overwrite another tab's changes.
+				for (const [material, variant] of Object.entries(out.variants))
+					if (doc.variants[material] == null) {
+						doc.variants[material] = variant;
+						changed = true;
+					}
+				// The restore already saved these choices. Saving this view could overwrite another tab's changes.
 				if (changed) bump();
 			}
+			if (entry.scope.shopLooks) {
+				const { refreshShopAfterTrash } = await import('./itemVariations.svelte.ts');
+				await refreshShopAfterTrash(out.projectId);
+			}
+			await refreshRecentlyDeleted();
+			if (!entry.scope.shopLooks || entry.scope.itemIds?.length)
+				notifyLibraryChanged(out.projectId);
 			toast(
 				message(out.skipped ? 'recentlyDeleted.restoredPartly' : 'recentlyDeleted.restored', {
 					name: out.name,
@@ -3035,33 +3048,42 @@ export function resetColors(matIds?: string[], label = message('history.resetCol
 	if (changed && store.project) playAudioCue('recolor');
 }
 /** Items a category's Random can switch to: every item of the category except the one worn now. */
-export function groupRandomChoices(groupId: string) {
+export function groupRandomChoices(groupId: string, withColors = false) {
 	const m = store.project?.manifest;
 	if (!m) return [];
 	const items = m.items.filter((i) => i.slot === groupId && !outfitOnlyItem(i)),
 		others = items.filter((i) => doc.items[i.slot] !== i.id);
-	if (others.length) return others;
+	if (others.length || !withColors) return others;
 	// Nothing else to switch to: the worn item stays and only its colors re-roll (when it has any).
-	return items.filter((i) => m.materials.some((x) => x.owner === i.id));
+	return items.filter((i) => m.materials.some((x) => x.owner === i.id && !x.linkTo));
 }
-/** Category Random: a different item of that category, worn in its own slot, with new colors; when the worn item is the
- *  only one, just its colors re-roll. One undo step. */
-export function randomizeGroup(groupId: string) {
+/** Equip a different item in this category, optionally changing its colors in the same undo step. */
+export function randomizeGroup(groupId: string, withColors = false) {
 	const m = store.project?.manifest,
-		choices = groupRandomChoices(groupId);
+		choices = groupRandomChoices(groupId, withColors);
 	if (!m || !choices.length) return;
 	const it = choices[Math.floor(Math.random() * choices.length)];
 	discardSharedPreview(groupId);
 	const wearing = doc.items[it.slot] !== it.id;
-	const variants = randomVariants(
-		m,
-		m.materials.filter((x) => x.owner === it.id),
-		Math.random,
-		1,
-		doc.variants
-	);
+	const variants = withColors
+		? randomVariants(
+				m,
+				m.materials.filter((x) => x.owner === it.id),
+				Math.random,
+				1,
+				doc.variants
+			)
+		: {};
 	const recolored = Object.entries(variants).some(([id, color]) => doc.variants[id] !== color);
-	commit(message('history.randomItem', { name: slotLabel(m, groupId).toLowerCase() }), () => {
+	const locale = getLocale();
+	const lower =
+		!locale || locale === 'en'
+			? slotLabel(m, groupId).toLowerCase()
+			: displayMessage(slotLabelMessage(m, groupId));
+	const label = withColors
+		? message('wardrobe.randomLowerItemAndColor', { lower })
+		: message('history.randomItem', { name: lower });
+	commit(label, () => {
 		doc.items[it.slot] = it.id;
 		Object.assign(doc.variants, variants);
 	});
@@ -3136,17 +3158,22 @@ function wearLook(m: Manifest, items: Preset['items'], variants: Preset['variant
 	]);
 }
 
-export function randomize() {
+export function randomize(withColors = false) {
 	discardSharedPreviews();
 	const manifest = store.project?.manifest;
 	if (!manifest) return;
-	const r = randomOutfit({
-		...manifest,
-		items: manifest.items.filter((item) => !outfitOnlyItem(item))
-	});
+	const r = randomOutfit(
+		{ ...manifest, items: manifest.items.filter((item) => !outfitOnlyItem(item)) },
+		Math.random,
+		withColors
+	);
+	const items = { ...r.items, body: manifest.rig.baseItem };
 	commit(
-		message('common.randomLook'),
-		() => wearLook(manifest, { ...r.items, body: manifest.rig.baseItem }, r.variants),
+		withColors ? message('wardrobe.randomLookAndColors') : message('common.randomLook'),
+		() => {
+			if (withColors) wearLook(manifest, items, r.variants);
+			else doc.items = items;
+		},
 		{ keepHand: 'main_hand', quiet: true }
 	);
 	playAudioCue('recolor');
@@ -3992,7 +4019,10 @@ export async function removeItem(itemId: string, expectedSlot?: string) {
 	}
 }
 
-export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
+export async function trashWardrobeSelection(
+	ids: readonly string[],
+	looks: ReadonlyMap<string, string[]>
+) {
 	const projectId = doc.id;
 	const request = openRequest;
 	const m = store.project?.manifest;
@@ -4003,7 +4033,13 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 	const changed = () =>
 		new LocalizedError('The selection changed. Review it and try again.', 'bulkEdit.changed');
 	const items = ids.map((id) => itemById(id));
-	if (!ids.length || isDemo() || !m || items.some((item) => item?.slot !== slot)) throw changed();
+	if (
+		(!ids.length && !looks.size) ||
+		isDemo() ||
+		!m ||
+		items.some((item) => !item || outfitOnlyItem(item))
+	)
+		throw changed();
 	const startingEdits = edits;
 	await flushSave();
 	if (savedEdits < startingEdits)
@@ -4013,6 +4049,16 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 		);
 	const stillCurrent = () => doc.id === projectId && request === openRequest;
 	if (!stillCurrent()) throw changed();
+	const shop = looks.size ? await import('./itemVariations.svelte.ts') : undefined;
+	const prepared = new Map(
+		await Promise.all(
+			[...looks].map(
+				async ([batch, ids]) => [batch, await shop!.prepareTrashItemVariations(batch, ids)] as const
+			)
+		)
+	);
+	if (!stillCurrent()) throw changed();
+	const count = ids.length + [...looks.values()].reduce((sum, group) => sum + group.length, 0);
 	let entry: RecentlyDeleted | undefined;
 	try {
 		entry = await deleteItems<RecentlyDeleted>(
@@ -4022,6 +4068,9 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 				const moves = related<QueuedMove & { queued?: QueuedMove[] }>(MOVE_KEY);
 				if (
 					!stillCurrent() ||
+					characterItemJobs(projectId, queue.snapshot().jobs).some(({ item }) =>
+						ids.includes(item)
+					) ||
 					[moves, ...(moves?.queued ?? [])].some(
 						(move) =>
 							move?.projectId === projectId && move.spec?.items?.some((id) => ids.includes(id))
@@ -4029,6 +4078,7 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 				)
 					throw changed();
 				if (!rec.dress?.current) rec.dress = initialDress(rec);
+				for (const group of prepared.values()) group.remove(rec);
 			},
 			(rec) => {
 				if (ids.some((id) => rec.appearanceEdits?.[id])) throw appearanceReviewHold();
@@ -4036,7 +4086,7 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 					ids.some(
 						(id) =>
 							pendingMoves(projectId, id).length ||
-							!rec.manifest.items.some((item) => item.id === id && item.slot === slot)
+							!rec.manifest.items.some((item) => item.id === id && !outfitOnlyItem(item))
 					)
 				)
 					throw changed();
@@ -4044,13 +4094,20 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 					kind: 'items',
 					record: rec.dress?.current ? rec : { ...rec, dress: initialDress(rec) },
 					name:
-						ids.length === 1
-							? items[0]!.name
-							: displayMessage(
-									message('bulkEdit.itemCount', { count: ids.length, n: formatNumber(ids.length) })
-								),
+						count === 1
+							? (items[0]?.name ?? [...prepared.values()][0].name)
+							: displayMessage(message('bulkEdit.itemCount', { count, n: formatNumber(count) })),
 					context: rec.manifest.name,
-					scope: { itemIds: [...ids] }
+					scope: {
+						itemIds: [...ids],
+						...(prepared.size
+							? {
+									shopLooks: Object.fromEntries(
+										[...prepared].map(([batch, group]) => [batch, group.looks])
+									)
+								}
+							: {})
+					}
 				});
 				return { key: entry.id, entry };
 			},
@@ -4060,20 +4117,22 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
 	}
+	if (entry && viewing(projectId)) {
+		if (ids.length) await openProject(projectId, { quiet: true });
+		const current = store.exportRecord as DressedRecord | undefined;
+		// The transaction already stored this outfit. A second save could overwrite a newer outfit in another tab.
+		if (viewing(projectId) && current?.id === projectId) {
+			for (const [slot, worn] of Object.entries(doc.items))
+				if (worn && ids.includes(worn) && !itemById(worn))
+					doc.items[slot] = current.dress?.current?.items[slot] ?? null;
+			pushRecovery(message('history.deleteItem', { name: entry.name }), entry.id);
+		}
+	}
+	await shop?.refreshShopAfterTrash(projectId);
 	await refreshRecentlyDeleted();
-	notifyLibraryChanged(projectId);
+	if (ids.length) notifyLibraryChanged(projectId);
 	if (entry) {
 		const id = entry.id;
-		if (stillCurrent()) {
-			await openProject(projectId, { quiet: true });
-			const worn = doc.items[slot];
-			// The transaction already stored this outfit. A second save could overwrite a newer outfit in another tab.
-			const current = store.exportRecord as DressedRecord | undefined;
-			if (current?.id === projectId && worn && ids.includes(worn) && !itemById(worn))
-				doc.items[slot] = current.dress?.current?.items[slot] ?? null;
-			if (doc.id === projectId)
-				pushRecovery(message('history.deleteItem', { name: entry.name }), id);
-		}
 		toast(message('state.removedName', { name: entry.name }), {
 			duration: 10000,
 			actionLabel: message('common.undo'),
@@ -6128,10 +6187,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(await db.get('projects', MOVE_KEY)) ||
 		(await db.get('projects', SETUP_KEY))
 	);
-	const shopArchives = entries.filter(
-		(entry) =>
-			entry.kind === 'character' || entry.kind === 'shop-draft' || entry.kind === 'shop-folder'
-	);
+	const shopArchives = entries.filter((entry) => entry.before.itemVariations);
 	for (const project of [...projects, ...shopArchives.map((entry) => entry.before)])
 		for (const batch of Object.values(
 			(project as Partial<StoredProject> | null)?.itemVariations ?? {}

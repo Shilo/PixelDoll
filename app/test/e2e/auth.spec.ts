@@ -97,7 +97,13 @@ test('More keeps the original PixelLab usage meter and opens the local sheet', a
 	await page.route('https://api.pixellab.ai/v2/balance', (route) =>
 		route.fulfill({
 			json: {
-				subscription: { type: 'generations', status: 'active', generations: remaining, total },
+				subscription: {
+					type: 'generations',
+					status: 'active',
+					plan: 'Tier 2: Pixel Artisan',
+					generations: remaining,
+					total
+				},
 				credits: { type: 'usd', usd: 3.06 }
 			}
 		})
@@ -125,6 +131,14 @@ test('More keeps the original PixelLab usage meter and opens the local sheet', a
 		.toBe('1');
 	await expect(account.getByText('58 / 100', { exact: true })).toBeVisible();
 	await expect(account.getByText('58% used')).toBeVisible();
+	await expect(account.getByText('Tier 2: Pixel Artisan', { exact: true })).toBeVisible();
+	await expect(account.getByRole('progressbar', { name: 'Generations' })).toHaveAttribute(
+		'value',
+		'58'
+	);
+	await expect(account.getByText('Remaining: 42', { exact: true })).toBeVisible();
+	await expect(account.getByText('Credit balance', { exact: true })).toBeVisible();
+	await expect(account.getByText('$3.06', { exact: true })).toBeVisible();
 	await expect(account.getByLabel('Paste your Secret API key', { exact: true })).toHaveCount(0);
 	const external = account.getByRole('link', { name: 'Open PixelLab account' });
 	await expect(external).toHaveAttribute('href', 'https://www.pixellab.ai/account');
@@ -180,7 +194,9 @@ test('More keeps the original PixelLab usage meter and opens the local sheet', a
 	await expectInlineCredits(usage);
 	await usage.click();
 	await expect(account.getByText('50,000 / 50,000', { exact: true })).toBeVisible();
-	await expectInlineCredits(account);
+	await expect(account.getByText('100% used', { exact: true })).toBeVisible();
+	await expect(account.getByText('Remaining: 0', { exact: true })).toBeVisible();
+	await expect(account.getByText('$3.06', { exact: true })).toBeVisible();
 	await account.getByRole('button', { name: 'Close', exact: true }).click();
 	// Settings shows its shortcut in More, and Ctrl+, opens it.
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
