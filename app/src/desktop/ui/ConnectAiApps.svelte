@@ -62,7 +62,8 @@
 	let loaded = $state(false);
 	let scanFailed = $state(false);
 	let operation = $state(false);
-	let notice = $state<{ message: string; warning?: boolean }>();
+	type Notice = { message: string; warning?: boolean; app?: string };
+	let notice = $state<Notice>();
 	let lastAdded = $state<string>();
 	let scan: Promise<void> | undefined;
 	let guide = $state<{ group: string; client: string; setup?: string; feedback?: string }>();
@@ -79,6 +80,9 @@
 			}
 			group.rows.push(row);
 		}
+		// Removing a previous profile can make the app disappear from discovery.
+		if (notice?.app && !groups.has(notice.app))
+			groups.set(notice.app, { name: notice.app, ids: [], rows: [] });
 		return [...groups.values()];
 	});
 	const other = $derived(
@@ -144,10 +148,14 @@
 			const result = await invoke<Outcome>('desktop_register_client', { clientId: row.id, add });
 			if ((add && result.status === 'connected') || (!add && result.status === 'ready')) {
 				if (add) lastAdded = row.id;
-				notice = { message: text(add ? 'addedAppHelp' : 'removedAppHelp', { app: name }) };
-			} else notice = { message: issue(result), warning: true };
+				notice = {
+					app: name,
+					message: text(add ? 'addedAppHelp' : 'removedAppHelp', { app: name })
+				};
+			} else notice = { app: name, message: issue(result), warning: true };
 		} catch {
 			notice = {
+				app: name,
 				message: text(add ? 'addAppFailed' : 'removalFailed', { app: name }),
 				warning: true
 			};
@@ -207,6 +215,7 @@
 			<strong>{text('allowAiAccess')}</strong>
 		</SettingsItemToggle>
 		<p class="bu-muted" id="{uid}-access-help">{text('aiAccessHelp')}</p>
+		{@render feedback(notice?.app ? undefined : notice)}
 		{#if access === null && (loaded || scanFailed)}
 			<p class="bu-muted" role="status">{text('accessUnknown')}</p>
 		{/if}
@@ -218,16 +227,6 @@
 
 	<section aria-labelledby="{uid}-apps">
 		<h4 id="{uid}-apps" class="settings-label">{text('appsOnDevice')}</h4>
-		{#if notice}
-			<p
-				class="bu-notice"
-				data-size="compact"
-				data-tone={notice.warning ? 'warning' : undefined}
-				role="status"
-			>
-				{notice.message}
-			</p>
-		{/if}
 		{#if scanFailed}
 			<p class="bu-muted" role="status">{text('scanFailed')}</p>
 		{:else if !loaded}
@@ -254,6 +253,16 @@
 		{/if}
 	</section>
 </div>
+
+{#snippet feedback(result: Notice | undefined)}
+	<div class="result" role="status">
+		{#if result}
+			<p class="bu-notice" data-size="compact" data-tone={result.warning ? 'warning' : undefined}>
+				{result.message}
+			</p>
+		{/if}
+	</div>
+{/snippet}
 
 {#snippet appRow(group: Group)}
 	{@const row =
@@ -289,7 +298,7 @@
 					onclick={() => register(row, group.name, !row.managed)}
 					>{text(row.managed ? 'removeApp' : 'addApp')}</button
 				>
-			{:else}
+			{:else if group.ids.length}
 				<button
 					type="button"
 					class="bu-btn"
@@ -300,10 +309,13 @@
 						if (busy) return;
 						if (guide?.group === group.name) guide = undefined;
 						else void loadGuide(group, group.ids[0]);
-					}}>{text('setUpApp')}</button
+					}}
 				>
+					{text('setUpApp')}<SurfaceChevron />
+				</button>
 			{/if}
 		</div>
+		{@render feedback(notice?.app === group.name ? notice : undefined)}
 		{#if problem}<p class="bu-muted">{issue(problem)}</p>{/if}
 		{#if prepared && access === false && row?.id === turnOnFor}
 			<button type="button" class="bu-btn" aria-disabled={busy} onclick={() => setAccess(true)}>
@@ -376,8 +388,12 @@
 		cursor: pointer;
 		padding-block: 0.55rem;
 	}
-	.disclosure[open] > summary :global(svg[data-surface-chevron]) {
+	.disclosure[open] > summary :global(svg[data-surface-chevron]),
+	button[aria-expanded='true'] :global(svg[data-surface-chevron]) {
 		transform: rotate(90deg);
+	}
+	.result > p {
+		margin-block-start: 0.5rem;
 	}
 	.app-list {
 		list-style: none;
