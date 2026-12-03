@@ -1,6 +1,12 @@
 export type Deployment = { id: number; sha: string; created_at: string };
 export type DeploymentStatus = { state: string; created_at: string; environment_url: string };
-export type Release = { id: number; draft: boolean; tag_name: string; upload_url: string };
+export type Release = {
+	id: number;
+	draft: boolean;
+	tag_name: string;
+	upload_url: string;
+	target_commitish?: string;
+};
 export type Asset = {
 	id: number;
 	name: string;
