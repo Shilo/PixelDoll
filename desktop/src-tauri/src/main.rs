@@ -61,6 +61,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::desktop_build,
             commands::desktop_next,
+            commands::desktop_prepare_reload,
             commands::desktop_reply,
             commands::desktop_show,
             commands::desktop_clients,

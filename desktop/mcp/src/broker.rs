@@ -79,12 +79,16 @@ struct RendererState {
     catalog: Option<Vec<u8>>,
     polling: bool,
     last_poll: Option<Instant>,
+    reload_from: Option<u64>,
 }
 
 impl RendererState {
     fn is_ready(&self) -> bool {
         self.catalog.is_some()
-            && (self.polling || self.last_poll.is_some_and(|last| last.elapsed() < POLL_GRACE))
+            && (self.polling
+                || self
+                    .last_poll
+                    .is_some_and(|last| last.elapsed() < POLL_GRACE))
     }
 }
 
@@ -210,7 +214,12 @@ impl Broker {
             (Some(registered), Some(retried)) if *registered == retried => Ok(()),
             (None, Some(catalog)) => {
                 drop(current);
-                renderer.send_modify(|current| current.catalog = Some(catalog));
+                renderer.send_modify(|current| {
+                    current.catalog = Some(catalog);
+                    if current.reload_from != Some(generation) {
+                        current.reload_from = None;
+                    }
+                });
                 Ok(())
             }
             _ => Err(BridgeError::InvalidMessage),
@@ -274,15 +283,41 @@ impl Broker {
         }
     }
 
+    pub fn fence_reload(&self, generation: u64, pending: bool) -> Result<(), BridgeError> {
+        let mut state = self.state.lock().map_err(|_| BridgeError::State)?;
+        let current = state.renderer.0.borrow();
+        if current.generation != generation {
+            return Err(BridgeError::Disconnected);
+        }
+        drop(current);
+        state.renderer.0.send_modify(|current| {
+            current.reload_from = pending.then_some(generation);
+        });
+        if pending {
+            for reply in state.pending.values_mut().filter(|reply| !reply.delivered) {
+                if let Some(sender) = reply.sender.take() {
+                    let _ = sender.send(Err(RemoteError::Reloading));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn renderer_loading(&self, generation: u64) {
         if let Ok(mut state) = self.state.lock() {
+            let reload_from = state.renderer.0.borrow().reload_from;
             state.renderer.0.send_replace(RendererState {
                 generation,
+                reload_from,
                 ..RendererState::default()
             });
             for reply in state.pending.values_mut().filter(|reply| reply.delivered) {
                 if let Some(sender) = reply.sender.take() {
-                    let _ = sender.send(Err(RemoteError::Disconnected));
+                    let _ = sender.send(Err(if reload_from.is_some() {
+                        RemoteError::Reloading
+                    } else {
+                        RemoteError::Disconnected
+                    }));
                 }
             }
         }
@@ -540,9 +575,12 @@ async fn ready_catalog(state: &Shared) -> Reply {
         .0
         .subscribe();
     let ready = renderer
-        .wait_for(RendererState::is_ready)
+        .wait_for(|current| current.reload_from.is_some() || current.is_ready())
         .await
         .map_err(|_| RemoteError::Disconnected)?;
+    if ready.reload_from.is_some() {
+        return Err(RemoteError::Reloading);
+    }
     ready.catalog.clone().ok_or(RemoteError::Disconnected)
 }
 
@@ -763,6 +801,9 @@ impl PendingCall {
             if active != Some(lease) {
                 return Err(RemoteError::LeaseExpired);
             }
+            if state.renderer.0.borrow().reload_from.is_some() {
+                return Err(RemoteError::Reloading);
+            }
             let Entry::Vacant(slot) = state.pending.entry(id.clone()) else {
                 return Err(RemoteError::InvalidMessage);
             };
@@ -889,6 +930,88 @@ mod tests {
             call_slots: Arc::new(Semaphore::new(MAX_CALLS)),
         };
         (broker, peers)
+    }
+
+    #[tokio::test]
+    async fn site_reload_fences_calls_until_the_next_renderer_registers() {
+        let (broker, peers) = test_broker();
+        let definitions = json!([{ "name": "inspect", "inputSchema": { "type": "object" } }]);
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(definitions.clone()))
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        let call = test_call(session.clone());
+        let (sender, receiver) = oneshot::channel();
+        let _pending = PendingCall::insert(
+            broker.state.clone(),
+            &call,
+            &lease,
+            0,
+            sender,
+            peers.outgoing.cancellations.clone(),
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+        broker.fence_reload(0, true).unwrap();
+        assert!(matches!(
+            receiver.await.unwrap(),
+            Err(RemoteError::Reloading)
+        ));
+        assert!(matches!(
+            ready_catalog(&broker.state).await,
+            Err(RemoteError::Reloading)
+        ));
+        broker.fence_reload(0, false).unwrap();
+
+        let call = test_call(session.clone());
+        let (sender, mut receiver) = oneshot::channel();
+        let _pending = PendingCall::insert(
+            broker.state.clone(),
+            &call,
+            &lease,
+            0,
+            sender,
+            peers.outgoing.cancellations.clone(),
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+        assert!(mark_delivered(&broker.state, &call.id, 0, 0));
+        broker.fence_reload(0, true).unwrap();
+        assert!(matches!(
+            receiver.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        broker.renderer_loading(1);
+        assert!(matches!(
+            receiver.await.unwrap(),
+            Err(RemoteError::Reloading)
+        ));
+        assert!(matches!(
+            broker.fence_reload(0, false),
+            Err(BridgeError::Disconnected)
+        ));
+        assert!(matches!(
+            ready_catalog(&broker.state).await,
+            Err(RemoteError::Reloading)
+        ));
+        let call = test_call(session);
+        let admit = |sender| {
+            PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                peers.outgoing.cancellations.clone(),
+            )
+        };
+        assert!(matches!(
+            admit(oneshot::channel().0),
+            Err(RemoteError::Reloading)
+        ));
+        broker
+            .renderer_ready(1, RENDERER_ABI, Some(definitions))
+            .unwrap();
+        assert!(admit(oneshot::channel().0).is_ok());
     }
 
     #[tokio::test]

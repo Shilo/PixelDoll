@@ -13,6 +13,7 @@
           "permissions": [
             "core:event:allow-listen", "core:event:allow-unlisten",
             "allow-desktop-build", "allow-desktop-next", "allow-desktop-reply",
+            "allow-desktop-prepare-reload",
             "allow-desktop-show", "allow-desktop-clients", "allow-desktop-enabled",
             "allow-desktop-session-active", "allow-desktop-set-enabled",
             "allow-desktop-register-client", "allow-desktop-setup"
@@ -26,7 +27,8 @@
           "webviews": ["main"],
           "permissions": [
             "core:event:allow-listen", "core:event:allow-unlisten",
-            "allow-desktop-build", "allow-desktop-next", "allow-desktop-reply",
+            "allow-desktop-build", "allow-desktop-next", "allow-desktop-prepare-reload",
+            "allow-desktop-reply",
             "allow-desktop-show", "allow-desktop-enabled", "allow-desktop-session-active"
           ]
         }

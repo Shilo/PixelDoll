@@ -24,6 +24,16 @@ export function invoke<T>(command: string, args?: Record<string, unknown>): Prom
 
 export const DESKTOP_RENDERER_ABI = 1;
 
+export async function fenceDesktopPageReload() {
+	const build = await invoke<{ rendererGeneration?: string; rendererReloadFence?: boolean }>(
+		'desktop_build'
+	);
+	if (!build.rendererReloadFence || typeof build.rendererGeneration !== 'string') return;
+	const rendererGeneration = build.rendererGeneration;
+	await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
+	return () => invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
+}
+
 export async function checkDesktopRendererAbi() {
 	const build = await invoke<{ rendererAbi?: number; rendererGeneration?: string }>(
 		'desktop_build'

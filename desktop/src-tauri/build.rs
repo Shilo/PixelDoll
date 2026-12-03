@@ -3,6 +3,7 @@ fn main() {
     let manifest = tauri_build::AppManifest::new().commands(&[
         "desktop_build",
         "desktop_next",
+        "desktop_prepare_reload",
         "desktop_reply",
         "desktop_show",
         "desktop_clients",

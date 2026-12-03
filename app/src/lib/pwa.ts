@@ -603,12 +603,31 @@ async function activateUpdate(
 			'pwa.otherVersion'
 		);
 	validate();
-	await prepareToReload();
-	validate();
-	if (active !== servingWorker() || active.state === 'redundant')
-		throw new LocalizedError(
-			'Another version activated. Review the update and try again.',
-			'pwa.otherVersion'
-		);
-	commitReload?.();
+	/* @automation-only */
+	const releaseReloadFence =
+		commitReload && typeof __DESKTOP_LIVE__ !== 'undefined' && __DESKTOP_LIVE__
+			? await (await import('../desktop/native.ts')).fenceDesktopPageReload()
+			: undefined;
+	try {
+		/* @end-automation-only */
+		await prepareToReload();
+		validate();
+		if (active !== servingWorker() || active.state === 'redundant')
+			throw new LocalizedError(
+				'Another version activated. Review the update and try again.',
+				'pwa.otherVersion'
+			);
+		commitReload?.();
+		/* @automation-only */
+	} catch (error) {
+		if (releaseReloadFence) {
+			try {
+				await releaseReloadFence();
+			} catch (fenceError) {
+				console.warn('PixelDoll could not clear the MCP reload fence.', fenceError);
+			}
+		}
+		throw error;
+	}
+	/* @end-automation-only */
 }

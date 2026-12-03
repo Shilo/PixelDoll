@@ -90,6 +90,7 @@ const MARKERS = [
 const DEV_UI = ['data-local-developer-rigs', '8-dir held dress: every direction dressed once'];
 const AUTOMATION = [
 	'desktop_next',
+	'desktop_prepare_reload',
 	'desktop_build',
 	'pixeldoll-download-finished',
 	'https://pixeldoll.app/releases/desktop.json',

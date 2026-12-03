@@ -9,6 +9,7 @@
     "core:event:allow-unlisten",
     "allow-desktop-build",
     "allow-desktop-next",
+    "allow-desktop-prepare-reload",
     "allow-desktop-reply",
     "allow-desktop-show",
     "allow-desktop-enabled",

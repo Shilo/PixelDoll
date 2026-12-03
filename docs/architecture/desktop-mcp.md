@@ -11,7 +11,9 @@ The Windows preview ships a Tauri 2 shell and a sibling `pixeldoll-mcp.exe` in a
 
 The desktop library and remembered PixelLab key use the `https://pixeldoll.app` origin in the desktop webview profile. That profile is separate from the browser or installed PWA. PixelLab calls go directly from Studio to PixelLab. Earlier private installers used a local origin. Use Library backup and restore for test data from those installers. No public desktop versions require migration. Future Cloud Sync sign-in must open the system browser.
 
-The production main window grants the hosted Desktop route `desktop_build`, `desktop_next`, `desktop_reply`, `desktop_session_active`, `desktop_show`, and `desktop_enabled`, plus event listen and unlisten for download feedback. The native window restricts navigation to the product's hosted Desktop path and local recovery page. The bridge checks the renderer ABI and generation before dispatch. Unsupported shell versions can still run Studio.
+The production main window grants the hosted Desktop route `desktop_build`, `desktop_next`, `desktop_prepare_reload`, `desktop_reply`, `desktop_session_active`, `desktop_show`, and `desktop_enabled`, plus event listen and unlisten for download feedback. The native window restricts navigation to the product's hosted Desktop path and local recovery page. The bridge checks the renderer ABI and generation before dispatch. Unsupported shell versions can still run Studio.
+
+Studio applies website releases through the PWA page reload. The broker fences new calls before the final save check. Calls already running can reply until navigation begins. During the gap, discovery and interrupted calls receive a retryable reload error. Paid calls may already have submitted work, so the error directs clients to Activity before retrying. The new page registers its catalog with the same shell and active MCP sessions.
 
 ## Consent, spending, and recovery
 

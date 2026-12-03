@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
@@ -582,12 +583,58 @@ async function answerBudget(client, cdp, { generations, purpose }, approve) {
 	assert.equal(answer, approve ? 'allowed' : 'denied');
 }
 
-test('hosted Studio starts offline and isolates native AI settings', {
+async function nextHostedRelease(dist) {
+	const [metadata, worker] = await Promise.all([
+		readFile(join(dist, 'release.json'), 'utf8'),
+		readFile(join(dist, 'sw.js'), 'utf8')
+	]);
+	const current = JSON.parse(metadata);
+	assert.match(current.version, /^\d+\.\d+\.\d+$/);
+	const [major, minor, patch] = current.version.split('.').map(Number);
+	const next = { ...current, build: randomUUID(), version: `${major}.${minor}.${patch + 1}` };
+	const filesLine = /^const FILES = (.*);$/m;
+	const inventory = JSON.parse(worker.match(filesLine)?.[1] ?? 'null');
+	assert(Array.isArray(inventory), 'The hosted production worker must have an offline inventory.');
+	// Derive a second release from the hosted build while preserving its worker and optional file metadata.
+	const renamed = new Map(inventory.filter(({ path }) => path.startsWith('assets/')).map(({ path }) => {
+		const name = path.slice('assets/'.length);
+		return [name, `${next.build}-${name}`];
+	}));
+	const assetNames = new RegExp([...renamed.keys()].map((name) => RegExp.escape(name)).join('|'), 'g');
+	const files = new Map();
+	const updated = await Promise.all(inventory.map(async (entry) => {
+		const [path] = entry.path.split('?');
+		const asset = path.startsWith('assets/') && renamed.get(path.slice('assets/'.length));
+		const target = asset ? `assets/${asset}` : path;
+		let bytes = await readFile(join(dist, path));
+		if (/\.(?:html|js|css|json|webmanifest|svg)$/.test(path)) {
+			const source = bytes.toString()
+				.replaceAll(current.build, next.build)
+				.replaceAll(JSON.stringify(current.version), JSON.stringify(next.version))
+				.replace(assetNames, (name) => renamed.get(name));
+			bytes = Buffer.from(source);
+		}
+		files.set(target, bytes);
+		return {
+			...entry,
+			path: asset ? target : entry.path.replaceAll(current.build, next.build),
+			hash: createHash('sha256').update(bytes).digest('hex')
+		};
+	}));
+	files.set('release.json', JSON.stringify(next));
+	files.set('sw.js', worker
+		.replace(/^const RELEASE = .*;$/m, () => `const RELEASE = ${JSON.stringify(next)};`)
+		.replace(filesLine, () => `const FILES = ${JSON.stringify(updated)};`));
+	return { ...next, files };
+}
+
+test('hosted Studio starts offline, isolates native AI settings and updates within the MCP session', {
 	skip: !windows || !process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST,
-	timeout: 150_000
+	timeout: 180_000
 }, async (t) => {
 	const dist = process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST;
 	assert(isAbsolute(dist));
+	const next = await nextHostedRelease(dist);
 	const readConfig = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
 	const remote = await readConfig('../src-tauri/capabilities/main.json');
 	const isolated = await readConfig('../src-tauri/tauri.isolated.conf.json');
@@ -599,6 +646,7 @@ test('hosted Studio starts offline and isolates native AI settings', {
 		remote.permissions
 	);
 	let online = false;
+	let deployment;
 	const types = new Map([
 		['.html', 'text/html'], ['.js', 'text/javascript'], ['.css', 'text/css'],
 		['.json', 'application/json'], ['.webmanifest', 'application/manifest+json']
@@ -608,10 +656,11 @@ test('hosted Studio starts offline and isolates native AI settings', {
 		try {
 			const path = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
 			if (!path.startsWith('/desktop/')) return response.writeHead(404).end();
-			const file = join(dist, path.slice('/desktop/'.length) || 'index.html');
+			const name = path.slice('/desktop/'.length) || 'index.html';
+			const file = join(dist, name);
 			const scoped = relative(dist, file);
 			if (scoped.startsWith('..') || isAbsolute(scoped)) return response.writeHead(404).end();
-			const bytes = await readFile(file);
+			const bytes = deployment?.get(name) ?? await readFile(file);
 			response.writeHead(200, {
 				'Content-Type': types.get(extname(file)) ?? 'application/octet-stream',
 				'Cache-Control': 'no-store'
@@ -669,6 +718,7 @@ test('hosted Studio starts offline and isolates native AI settings', {
 	await f.answerNativeConfirmation('Allow access');
 	assert.equal(await settings.evaluate('window.fixtureConfirmation'), 'approved');
 	assert.equal(await studio.invoke('desktop_enabled'), true);
+	t.diagnostic('Hosted permission split and native consent confirmed.');
 	const client = await f.connect('Hosted Studio fixture');
 	const catalog = await client.listTools({}, { timeout: childTimeout });
 	assert(catalog.tools.some(({ name }) => name === 'render_frames'));
@@ -685,6 +735,84 @@ test('hosted Studio starts offline and isolates native AI settings', {
 		`!window.fixtureBeforeReload && location.href === ${JSON.stringify(url)} && ${studioMounted}`
 	));
 	assert.equal(await studio.evaluate('Boolean(navigator.serviceWorker.controller)'), true);
+	t.diagnostic('Hosted Studio reloaded from the offline cache.');
+
+	const [owner] = await f.appProcesses();
+	assert(owner, 'The hosted Studio must have an owned shell process.');
+	await studio.invoke('desktop_show');
+	// Trusted input closes the startup update opportunity so the new deployment waits for the notice click.
+	const shift = { key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 };
+	await studio.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...shift });
+	await studio.send('Input.dispatchKeyEvent', { type: 'keyUp', ...shift });
+	const listed = data(await runTool(client, 'list_characters'));
+	const demo = listed.characters.find(({ demo }) => demo);
+	assert(demo, 'The hosted demo must be available through MCP.');
+	const inspected = data(await runTool(client, 'inspect_character', { characterId: demo.id }));
+	const renderArgs = {
+		characterId: demo.id,
+		move: inspected.moves[0].id,
+		directions: [inspected.directions[0].id],
+		frames: [0],
+		scale: 1
+	};
+	await holdRender(studio, png(await runTool(client, 'render_frames', renderArgs)));
+	online = true;
+	deployment = next.files;
+	await studio.evaluate("window.dispatchEvent(new Event('online'))");
+	const readyUpdateButton = `(() => {
+		const notice = [...document.querySelectorAll('.bu-toast')].find((element) =>
+			element.querySelector('strong')?.textContent === ${JSON.stringify(`Update to v${next.version}`)});
+		const button = notice?.querySelector('.bu-notice-activate');
+		return button?.getClientRects().length && !button.disabled ? button : null;
+	})()`;
+	await until('the hosted update notice to become actionable', () => studio.evaluate(`Boolean(${readyUpdateButton})`));
+	t.diagnostic('The second hosted release is verified and ready.');
+	let renderSettled = false;
+	const held = runTool(client, 'render_frames', renderArgs).then(
+		(result) => { renderSettled = true; return { result }; },
+		(error) => { renderSettled = true; return { error }; }
+	);
+	await until('the hosted MCP call at the PNG encoder', () => studio.evaluate('window.__desktopTestRender.held'));
+	assert.equal(renderSettled, false, 'The MCP call was still held when the update started.');
+	await studio.evaluate(`${readyUpdateButton}.click()`);
+	const reloadingMessage = /PixelDoll is reloading\. Try again shortly\./;
+	const nextScript = `script[type="module"][src*="${next.build}"]`;
+	await until('the updated hosted Studio document', async () => {
+		// Observe the new document without waking the outgoing service worker during activation.
+		try {
+			const status = await studio.evaluate(`({
+				loaded: Boolean(document.querySelector(${JSON.stringify(nextScript)}) && ${studioMounted}
+					&& navigator.serviceWorker.controller),
+				error: document.querySelector('.pwa-dialog[open] [role="alert"]')?.textContent
+			})`);
+			assert(!status.error, status.error);
+			return status.loaded;
+		} catch (error) {
+			if (/Cannot find context|Execution context was destroyed|Inspected target navigated/i.test(error.message)) return false;
+			throw error;
+		}
+	}, 30_000);
+	const outcome = await held;
+	if (outcome.error) throw outcome.error;
+	if (outcome.result.isError) {
+		errorMatching(outcome.result, reloadingMessage);
+		t.diagnostic('The interrupted render received the retryable reload error.');
+	} else {
+		assert.equal(data(outcome.result).characterId, demo.id);
+		png(outcome.result);
+	}
+	const recovered = await until('the same MCP client to query the updated Studio', async () => {
+		const result = await runTool(client, 'list_characters');
+		if (!result.isError) return data(result);
+		errorMatching(result, reloadingMessage);
+		return false;
+	});
+	assert.deepEqual(recovered.characters, listed.characters);
+	assert.deepEqual((await client.listTools({}, { timeout: childTimeout })).tools, catalog.tools);
+	assert.deepEqual((await f.appProcesses()).map(({ ProcessId }) => ProcessId), [owner.ProcessId]);
+	t.diagnostic('The hosted update loaded a new release in the same shell and MCP session.');
+
+	online = false;
 	await client.close();
 	await f.stopApp();
 	await f.waitForAppExit();

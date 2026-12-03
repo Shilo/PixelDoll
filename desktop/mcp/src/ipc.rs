@@ -126,6 +126,7 @@ pub(crate) enum Request {
 pub(crate) enum RemoteError {
     Disabled,
     Disconnected,
+    Reloading,
     LeaseExpired,
     Busy,
     TooLarge,
@@ -140,6 +141,7 @@ impl From<RemoteError> for BridgeError {
         match error {
             RemoteError::Disabled => Self::Disabled,
             RemoteError::Disconnected | RemoteError::LeaseExpired => Self::Disconnected,
+            RemoteError::Reloading => Self::Reloading,
             RemoteError::Busy => Self::Busy,
             RemoteError::TooLarge => Self::TooLarge,
             RemoteError::InvalidMessage => Self::InvalidMessage,

@@ -27,6 +27,7 @@ pub fn desktop_build(app: AppHandle, state: State<'_, Desktop>) -> Value {
         "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
         "rendererAbi": RENDERER_ABI,
         "rendererGeneration": state.renderer.borrow().to_string(),
+        "rendererReloadFence": true,
         "updates": !cfg!(feature = "test-isolation")
             && option_env!("PIXELDOLL_DESKTOP_UPDATE_CHECK") == Some("1")
     })
@@ -137,6 +138,18 @@ pub async fn desktop_next(
         _ = renderer.changed() => None,
         call = tokio::time::timeout(Duration::from_secs(20), state.broker.next(generation)) => call.unwrap_or(None),
     })
+}
+
+#[tauri::command]
+pub fn desktop_prepare_reload(
+    state: State<'_, Desktop>,
+    renderer_generation: String,
+    pending: bool,
+) -> Result<(), BridgeError> {
+    let generation = renderer_generation
+        .parse()
+        .map_err(|_| BridgeError::InvalidMessage)?;
+    state.broker.fence_reload(generation, pending)
 }
 
 #[tauri::command]

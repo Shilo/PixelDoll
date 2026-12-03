@@ -32,6 +32,10 @@ pub enum BridgeError {
         "PixelDoll disconnected during the call. Check Activity for its outcome before retrying."
     )]
     Disconnected,
+    #[error(
+        "PixelDoll is reloading. Try again shortly. For paid work, check Activity before retrying."
+    )]
+    Reloading,
     #[error("PixelDoll did not answer in time. Check Activity for its outcome before retrying.")]
     CallTimeout,
     #[error("PixelDoll is handling too many calls. Try again shortly.")]
