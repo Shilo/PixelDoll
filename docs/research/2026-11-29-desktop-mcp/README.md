@@ -134,6 +134,16 @@ Compared with main at `220a749bb`, the standard web build matched all 257 normal
 
 Template registration is available in Studio. The current MCP move planner uses verified links where available and can quote standalone motion separately. Extending it to offer registration would need a combined quote and charge receipt under one explicit approval.
 
+### Expanded desktop workflows
+
+The branch includes main through `e097853a0`. The 46 MCP tools add direct PixelLab import and link, desktop ZIP selection, Try On previews and finishes, confirmed artifact and backup saves, and publishing to existing project folder links. Imports, review actions, and approved paid work use the existing Studio storage and generation paths. [Tool inventory](../../agent-integration.md#tool-coverage)
+
+The isolated Windows SDK scenario passed in 51.4 seconds. It verified a Godot ZIP, imported it through the desktop file input, and confirmed the saved library entry. The Share flow wrote a complete PNG through WebView2 to an origin-private test file. The fixture confirmed that WebView2 exposes the save picker. Selecting a real OS destination remains a release check. The existing lifecycle and mocked spending checks passed in the same run. [Test procedure](../../../desktop/test/README.md)
+
+OpenCode 2.2.6 cold-launched the rebuilt app and sent the 574 × 146 PNG to its loopback provider in 5.6 seconds. The Codex Desktop app-server returned the same 13,308 bytes through direct MCP RPC with a clean exit. Its diagnostic came from the Responses WebSocket probing the blocked test provider, while MCP discovery and rendering both succeeded.
+
+The default web build matched main's 257 output paths and 11,052,648 raw bytes, the startup references, the 169 required and 11 optional precache entries, and all 168 stable checksums. The optional WebMCP build also compiled. Both Rust suites passed, with 12 MCP and 27 registration tests.
+
 ### Not verified
 
 - The production installer in a fresh Windows profile with WebView2 bootstrap, release signing, shortcuts, downgrades, WiX migration, and display scaling. The NSIS runs used a separate test identifier and the installed WebView2 runtime.

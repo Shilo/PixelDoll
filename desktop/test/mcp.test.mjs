@@ -299,7 +299,7 @@ async function fixture(t) {
 		if (error.code !== 'ENOENT') throw error;
 		return '';
 	});
-	return { appProcesses, attach, config, connect, killCompanion, lastBridgeError, launcher, openApp, original, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
+	return { appProcesses, attach, config, connect, killCompanion, lastBridgeError, launcher, openApp, original, root, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
 }
 
 class Cdp {
@@ -530,6 +530,16 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	for (const name of ['list_characters', 'inspect_character', 'render_frames', 'copy_demo_character', 'request_budget']) {
 		assert(names.has(name), `Missing MCP tool ${name}.`);
 	}
+	for (const name of [
+		'import_local_character', 'list_pixellab_characters', 'import_pixellab_character',
+		'link_pixellab_character', 'get_project_folder', 'publish_project_folder', 'share_media',
+		'list_shared_items', 'preview_shared_item', 'keep_shared_item', 'list_try_on_candidates',
+		'inspect_try_on_candidate', 'create_item_variations', 'finish_item_variation',
+		'accept_try_on_candidate', 'preview_library_backup', 'restore_library_backup', 'export_library_backup',
+		'export_item', 'export_move', 'import_assets_from_zip'
+	]) {
+		assert(names.has(name), `Missing MCP tool ${name}.`);
+	}
 	errorMatching(await runTool(a, 'list_characters'), /disabled/i);
 	assert.deepEqual(await f.appProcesses(), [], 'Discovery and disabled calls leave the desktop app closed.');
 
@@ -619,6 +629,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			const blob = archives.get(this.href);
 			if (!blob) return originalClick.call(this);
 			const filename = this.download;
+			window.__desktopTestArchive = blob;
 			window.__desktopTestExport = blob.arrayBuffer().then((data) => ({
 				filename,
 				magic: new DataView(data).getUint32(0, true),
@@ -642,6 +653,90 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		await cdp.evaluate('window.__restoreDesktopTestExport()');
 	}
 	t.diagnostic('The Godot MCP export prepared an engine ZIP and requested its download.');
+	const projectFolder = data(await runTool(b, 'get_project_folder', { characterId }));
+	assert.equal(projectFolder.linked, false, 'A new copy has no linked project folder.');
+	errorMatching(await runTool(b, 'import_local_character', { path: 'forbidden.zip' }), /unknown property/i);
+	const archiveBytes = await cdp.evaluate(`new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result.split(',')[1]);
+		reader.onerror = () => reject(reader.error);
+		reader.readAsDataURL(window.__desktopTestArchive);
+	})`);
+	const selectedZip = join(f.root, 'selected.pixeldoll.zip');
+	await writeFile(selectedZip, Buffer.from(archiveBytes, 'base64'));
+	const importResult = runTool(b, 'import_local_character').then(
+		(result) => ({ result }),
+		(error) => ({ error })
+	);
+	const inputObject = await until('the local character ZIP selector', async () => {
+		const { result } = await cdp.send('Runtime.evaluate', {
+			expression: 'document.querySelector(\'dialog[open] input[type="file"]\')'
+		});
+		return result.objectId;
+	});
+	const captureDirectory = process.env.PIXELDOLL_DESKTOP_TEST_CAPTURE;
+	if (captureDirectory) {
+		await mkdir(captureDirectory, { recursive: true });
+		const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+		await writeFile(join(captureDirectory, 'desktop-import-zip.png'), Buffer.from(screenshot.data, 'base64'));
+	}
+	await cdp.send('DOM.setFileInputFiles', { files: [selectedZip], objectId: inputObject });
+	const imported = await importResult;
+	if (imported.error) throw imported.error;
+	const importedId = data(imported.result).characterId;
+	assert.notEqual(importedId, characterId);
+	const afterImport = data(await runTool(b, 'list_characters'));
+	assert(afterImport.characters.some(({ id }) => id === importedId));
+	assert.equal(afterImport.open, characterId, 'Import keeps the current character open.');
+	t.diagnostic('MCP imported a ZIP selected through WebView2 and the saved character appeared in the library.');
+	// Substitute only the selection. The renderer writes bytes through WebView2's actual file stream.
+	const realPicker = await cdp.evaluate(`(async () => {
+		const root = await navigator.storage.getDirectory();
+		const file = await root.getFileHandle('mcp-share-test.png', { create: true });
+		const exposed = typeof window.showSaveFilePicker === 'function';
+		const picker = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
+		window.__desktopTestSavedFile = file;
+		Object.defineProperty(window, 'showSaveFilePicker', {
+			configurable: true, value: async () => file
+		});
+		window.__restoreDesktopTestPicker = () => {
+			if (picker) Object.defineProperty(window, 'showSaveFilePicker', picker);
+			else delete window.showSaveFilePicker;
+		};
+		return exposed;
+	})()`);
+	try {
+		const share = runTool(b, 'share_media', { characterId, format: 'png' }).then(
+			(result) => ({ result }),
+			(error) => ({ error })
+		);
+		const { x, y } = await until('the Share save confirmation', () => cdp.evaluate(`(() => {
+			const button = document.querySelector('dialog[open] button[data-variant="primary"]');
+			if (!button) return null;
+			const box = button.getBoundingClientRect();
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		})()`));
+		if (captureDirectory) {
+			const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+			await writeFile(join(captureDirectory, 'desktop-save-share.png'), Buffer.from(screenshot.data, 'base64'));
+		}
+		await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+		await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+		const shared = await share;
+		if (shared.error) throw shared.error;
+		const saved = data(shared.result);
+		assert.equal(saved.result, 'saved');
+		assert.equal(saved.filename, 'mcp-share-test.png');
+		const file = await cdp.evaluate(`(async () => {
+			const file = await window.__desktopTestSavedFile.getFile();
+			return { size: file.size, magic: new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0) };
+		})()`);
+		assert.equal(saved.sizeBytes, file.size);
+		assert.equal(file.magic, 0x89504e47);
+	} finally {
+		await cdp.evaluate('window.__restoreDesktopTestPicker()');
+	}
+	t.diagnostic(`Share completed a real WebView2 file write after a test-selected destination. Native save picker exposed: ${realPicker}.`);
 	const callRender = () => runTool(b, 'render_frames', renderArgs).then(
 		(result) => ({ result }),
 		(error) => ({ error })
