@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { afterEach, expect, it, vi } from 'vitest';
-import { selectDesktopRendererAbi } from '../../src/desktop/native.ts';
+import { fenceDesktopPageReload, selectDesktopRendererAbi } from '../../src/desktop/native.ts';
 import { startDesktop } from '../../src/desktop/start.ts';
 import { desktopDispatcherFailure } from '../../src/desktop/studioWork.ts';
 
@@ -19,6 +19,24 @@ it('keeps ABI 1 available and picks the highest overlap for newer shells', () =>
 	expect(selectDesktopRendererAbi({ rendererAbi: 1 })).toBe(1);
 	expect(selectDesktopRendererAbi({ rendererAbiMin: 1, rendererAbiMax: 50 })).toBe(2);
 	expect(selectDesktopRendererAbi({ rendererAbiMin: 3, rendererAbiMax: 50 })).toBeUndefined();
+});
+
+it('fences an update in the hosted settings shell even if the MCP broker could not start', async () => {
+	const invoke = vi.fn().mockResolvedValueOnce({
+		brokerAvailable: false,
+		rendererGeneration: '4',
+		rendererFeatures: ['reload-fence', 'hosted-ai-settings']
+	});
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
+
+	const release = await fenceDesktopPageReload();
+	expect(release).toBeTypeOf('function');
+	await release?.();
+	expect(invoke.mock.calls).toEqual([
+		['desktop_build', undefined],
+		['desktop_prepare_reload', { rendererGeneration: '4', pending: true }],
+		['desktop_prepare_reload', { rendererGeneration: '4', pending: false }]
+	]);
 });
 
 it('backs off across repeated transient build probe failures before starting the dispatcher', async () => {
