@@ -894,6 +894,7 @@ test('a fresh attempt of a failed move waits while one of its requests is still 
 });
 
 test('explicit joint-check recovery preserves the body identity and persists one reviewed intent before work', async () => {
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
 	const paidSpec = { ...recoverySpec, activityScope: 'paid:expired-fixture' };
 	const persisted = pending<void>();
 	mocks.put.mockImplementationOnce(() => persisted.promise);
