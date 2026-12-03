@@ -1,6 +1,7 @@
 import { installApprovals } from './approvals.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
-import { checkDesktopRendererAbi, DESKTOP_RENDERER_ABI, invoke } from './native.ts';
+import { checkDesktopRendererAbi, IncompatibleDesktopRenderer, invoke } from './native.ts';
+import { desktopDispatcherFailure } from '../lib/renderer.ts';
 
 interface Call {
 	id: string;
@@ -68,28 +69,55 @@ export function startDesktop() {
 	};
 
 	const listen = async () => {
-		let rendererGeneration: string | undefined;
+		let renderer: Awaited<ReturnType<typeof checkDesktopRendererAbi>> | undefined;
 		let retrying = false;
 		let firstPoll = true;
 		while (!closed) {
 			let call: Call | null;
 			try {
-				if (rendererGeneration === undefined || retrying) {
-					const generation = await checkDesktopRendererAbi();
-					if (rendererGeneration !== undefined && generation !== rendererGeneration) break;
-					rendererGeneration = generation;
+				if (renderer === undefined || retrying) {
+					const negotiated = await checkDesktopRendererAbi();
+					if (
+						renderer &&
+						(negotiated.rendererGeneration !== renderer.rendererGeneration ||
+							negotiated.abi !== renderer.abi)
+					)
+						throw 'disconnected';
+					renderer = negotiated;
 				}
-				const catalog = firstPoll
-					? (await import('../studio/automation/catalog.json')).default
-					: undefined;
+				let catalog: unknown;
+				if (firstPoll) {
+					const definitions = (await import('../studio/automation/catalog.json')).default;
+					catalog =
+						renderer.abi === 1
+							? definitions.map((tool) => {
+									const { desktop: _desktop, ...annotations } = tool.annotations;
+									return { ...tool, annotations };
+								})
+							: definitions;
+				}
 				if (closed) break;
 				call = await invoke<Call | null>('desktop_next', {
-					abi: DESKTOP_RENDERER_ABI,
-					rendererGeneration,
+					abi: renderer.abi,
+					rendererGeneration: renderer.rendererGeneration,
 					...(firstPoll ? { catalog } : {})
 				});
 			} catch (error) {
 				if (closed) break;
+				if (
+					error instanceof IncompatibleDesktopRenderer ||
+					error === 'incompatible' ||
+					error === 'disconnected' ||
+					(renderer === undefined && retrying)
+				) {
+					desktopDispatcherFailure.set(
+						error instanceof IncompatibleDesktopRenderer || error === 'incompatible'
+							? 'incompatible'
+							: 'disconnected'
+					);
+					if (!firstPoll) await revokeSession();
+					break;
+				}
 				if (!retrying) {
 					console.warn('PixelDoll could not poll for MCP tools. Retrying.', error);
 					// An interrupted poll may have carried a revocation notice.

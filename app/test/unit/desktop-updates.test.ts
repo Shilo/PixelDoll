@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { checkDesktopUpdate } from '../../src/desktop/desktopUpdates.ts';
 
-const build = { version: '0.1.0', platform: 'windows-x86_64', updates: true };
+const build = { version: '0.1.0', platform: 'windows-x86_64' };
 const manifest = (version: string, tag = `desktop-v${version}`) =>
 	Response.json({
 		schema: 1,
@@ -13,7 +13,8 @@ afterEach(() => vi.unstubAllGlobals());
 it('offers a newer package for the installed target using a fixed release origin', async () => {
 	const fetcher = vi.fn(async () => manifest('0.2.0', 'v1.8.12'));
 	vi.stubGlobal('fetch', fetcher);
-	await expect(checkDesktopUpdate(build)).resolves.toEqual({
+	const olderShell = { ...build, updates: false };
+	await expect(checkDesktopUpdate(olderShell)).resolves.toEqual({
 		kind: 'available',
 		version: '0.2.0',
 		url: 'https://github.com/Shilo/PixelDoll/releases/tag/v1.8.12'
@@ -24,13 +25,21 @@ it('offers a newer package for the installed target using a fixed release origin
 	);
 });
 
-it('keeps disabled builds off the network and handles missing or older platform packages', async () => {
+it('keeps isolated builds and unsupported targets off the network', async () => {
 	const fetcher = vi.fn(async () => manifest('0.0.99'));
 	vi.stubGlobal('fetch', fetcher);
-	await expect(checkDesktopUpdate({ ...build, updates: false })).resolves.toEqual({
+	await expect(checkDesktopUpdate({ ...build, testIsolation: true })).resolves.toEqual({
+		kind: 'unavailable'
+	});
+	await expect(checkDesktopUpdate({ ...build, platform: 'freebsd-x86_64' })).resolves.toEqual({
 		kind: 'unavailable'
 	});
 	expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('handles an unpublished feed or missing or older platform packages', async () => {
+	const fetcher = vi.fn(async () => manifest('0.0.99'));
+	vi.stubGlobal('fetch', fetcher);
 	await expect(checkDesktopUpdate({ ...build, platform: 'linux-x86_64' })).resolves.toEqual({
 		kind: 'unavailable'
 	});

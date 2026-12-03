@@ -104,8 +104,8 @@
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
 	/* @automation-only */
-	import { isDesktop } from '../../desktop/native.ts';
-	import DesktopLibraryHint from '../../desktop/ui/DesktopLibraryHint.svelte';
+	import { isHostedDesktop } from '../../lib/renderer.ts';
+	import { desktopLocale } from '../../locales/desktop/runtime.svelte.ts';
 	/* @end-automation-only */
 	let { restoringCharacter }: { restoringCharacter: boolean } = $props();
 	let search = $state('');
@@ -1133,8 +1133,10 @@
 					</CharacterActions>
 				{/each}
 				<!-- @automation-only -->
-				{#if __DESKTOP_LIVE__ && isDesktop() && !workspaceCopy && saved.length === 1 && saved[0]?.demo}
-					<DesktopLibraryHint />
+				{#if isHostedDesktop() && !workspaceCopy && desktopLocale() && saved.length === 1 && saved[0]?.demo}
+					{#await import('../../desktop/ui/DesktopLibraryHint.svelte') then { default: DesktopLibraryHint }}
+						<DesktopLibraryHint />
+					{/await}
 				{/if}
 				<!-- @end-automation-only -->
 			</div>

@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 test('waits for Desktop edits before updating and leaves read-only calls cancelable', async () => {
-	vi.stubEnv('MODE', 'desktop');
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
 	const reading = deferred<{ data: string }>();
 	const writing = deferred<{ data: string }>();
 	activity.mockReturnValue(reading.promise);

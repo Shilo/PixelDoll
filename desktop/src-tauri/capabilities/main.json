@@ -2,7 +2,7 @@
   "identifier": "desktop-main",
   "description": "The live Studio webview can use the broker and open native settings.",
   "local": false,
-  "remote": { "urls": ["https://pixeldoll.app/desktop/*"] },
+  "remote": { "urls": ["https://pixeldoll.app/*"] },
   "webviews": ["main"],
   "permissions": [
     "core:event:allow-listen",

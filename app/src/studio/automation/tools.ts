@@ -1,5 +1,6 @@
 import catalog from './catalog.json';
 import { beginDesktopStudioWork } from '../../desktop/studioWork.ts';
+import { isDesktop } from '../../lib/renderer.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -48,7 +49,7 @@ export async function callTool(
 ): Promise<ToolResult> {
 	// Read-only tools may finish or receive a retryable error during a page reload.
 	const finish =
-		import.meta.env.MODE === 'desktop' && metadata.get(name)?.annotations?.readOnlyHint !== true
+		isDesktop() && metadata.get(name)?.annotations?.readOnlyHint !== true
 			? beginDesktopStudioWork()
 			: undefined;
 	try {

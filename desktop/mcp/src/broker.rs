@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     future::poll_fn,
     sync::{Arc, Mutex},
     task::Poll,
@@ -13,14 +13,15 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::{Mutex as AsyncMutex, Semaphore, mpsc, oneshot, watch},
     task::{JoinHandle, JoinSet},
-    time::{Instant, sleep, timeout},
+    time::{Instant, sleep, sleep_until, timeout},
 };
 
 use crate::{
-    BridgeError, RENDERER_ABI,
+    BridgeError, RENDERER_ABI, RENDERER_ABI_MIN,
     ipc::{
-        self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, REPLY_LIMIT, REQUEST_LIMIT, RemoteError,
-        Request, Response, STARTUP_TIMEOUT, platform,
+        self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, MAX_CALL_TIMEOUT, REPLY_LIMIT,
+        REQUEST_LIMIT, RemoteError, Request, Response, STANDARD_CALL_TIMEOUT, STARTUP_TIMEOUT,
+        platform,
     },
 };
 
@@ -39,6 +40,9 @@ pub struct Call {
     pub session: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_name: Option<String>,
+    // Older brokers ignore this wire field. Take it before forwarding the call to Studio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) reported_client_name: Option<String>,
     pub name: String,
     pub arguments: Value,
 }
@@ -49,6 +53,7 @@ impl Call {
             id,
             session,
             client_name: None,
+            reported_client_name: None,
             name: name.into(),
             arguments: Value::Object(Default::default()),
         }
@@ -76,7 +81,7 @@ impl Default for Renderer {
 #[derive(Default)]
 struct RendererState {
     generation: u64,
-    catalog: Option<Vec<u8>>,
+    catalog: Option<RendererCatalog>,
     polling: bool,
     last_poll: Option<Instant>,
     reload_from: Option<u64>,
@@ -117,6 +122,7 @@ struct PendingReply {
     generation: u64,
     sender: Option<oneshot::Sender<Reply>>,
     delivered: bool,
+    timeout: Option<oneshot::Sender<Duration>>,
 }
 
 struct LeaseEntry {
@@ -198,10 +204,12 @@ impl Broker {
         abi: u32,
         catalog: Option<Value>,
     ) -> Result<(), BridgeError> {
-        if abi != RENDERER_ABI {
+        if !(RENDERER_ABI_MIN..=RENDERER_ABI).contains(&abi) {
             return Err(BridgeError::Incompatible);
         }
-        let catalog = catalog.map(catalog_packet).transpose()?;
+        let catalog = catalog
+            .map(|value| catalog_packet(abi, value))
+            .transpose()?;
         let state = self.state.lock().map_err(|_| BridgeError::State)?;
         let renderer = &state.renderer.0;
         let current = renderer.borrow();
@@ -209,6 +217,7 @@ impl Broker {
             return Err(BridgeError::Disconnected);
         }
         match (&current.catalog, catalog) {
+            (Some(registered), _) if registered.abi != abi => Err(BridgeError::Incompatible),
             (Some(_), None) => Ok(()),
             // A renderer may retry its first poll if it loses the IPC reply.
             (Some(registered), Some(retried)) if *registered == retried => Ok(()),
@@ -251,7 +260,7 @@ impl Broker {
             cancellations,
         } = &mut *incoming;
         loop {
-            let call = tokio::select! {
+            let mut call = tokio::select! {
                 biased;
                 _ = renderer.wait_for(|current| current.generation != renderer_generation) => return None,
                 call = poll_fn(|cx| {
@@ -276,7 +285,7 @@ impl Broker {
             }
             let generation = *self.revocation.borrow();
             if crate::is_enabled().is_ok_and(|enabled| enabled)
-                && mark_delivered(&self.state, &call.id, generation, renderer_generation)
+                && mark_delivered(&self.state, &mut call, generation, renderer_generation)
             {
                 return Some(call);
             }
@@ -359,7 +368,72 @@ impl Broker {
     }
 }
 
-fn catalog_packet(value: Value) -> Result<Vec<u8>, BridgeError> {
+#[derive(PartialEq, Eq)]
+struct RendererCatalog {
+    abi: u32,
+    packet: Vec<u8>,
+    policies: HashMap<String, ToolPolicy>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct ToolPolicy {
+    timeout: TimeoutClass,
+    pub(crate) client_name: bool,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum TimeoutClass {
+    #[default]
+    Standard,
+    Interactive,
+    PickerDelivery,
+}
+
+impl ToolPolicy {
+    // Deployed ABI-1 catalogs carried no dispatcher policy.
+    pub(crate) fn legacy(name: &str) -> Self {
+        let timeout = match name {
+            "import_local_character"
+            | "import_assets_from_zip"
+            | "preview_library_backup"
+            | "export_library_backup"
+            | "export_item"
+            | "export_move"
+            | "share_media" => TimeoutClass::Interactive,
+            "export_character" => TimeoutClass::PickerDelivery,
+            _ => TimeoutClass::Standard,
+        };
+        let client_name = matches!(
+            name,
+            "request_budget"
+                | "export_character"
+                | "export_item"
+                | "export_move"
+                | "share_media"
+                | "export_library_backup"
+        );
+        Self {
+            timeout,
+            client_name,
+        }
+    }
+
+    fn deadline(self, arguments: &Value) -> Duration {
+        match self.timeout {
+            TimeoutClass::Interactive => MAX_CALL_TIMEOUT,
+            TimeoutClass::PickerDelivery if arguments["delivery"] == "picker" => MAX_CALL_TIMEOUT,
+            _ => STANDARD_CALL_TIMEOUT,
+        }
+    }
+}
+
+pub(crate) fn sanitize_client_name(name: &str) -> String {
+    name.chars().filter(|c| !c.is_control()).take(80).collect()
+}
+
+fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError> {
     // Bound the raw definitions as well as the MCP response, including fields
     // the SDK drops when decoding web-only annotations.
     ipc::encode(&value, CATALOG_LIMIT)?;
@@ -369,9 +443,19 @@ fn catalog_packet(value: Value) -> Result<Vec<u8>, BridgeError> {
     if definitions.is_empty() {
         return Err(BridgeError::InvalidMessage);
     }
-    let mut names = HashSet::new();
     let mut tools = Vec::with_capacity(definitions.len());
+    let mut policies = HashMap::new();
     for definition in definitions {
+        let policy = if abi == 1 {
+            ToolPolicy::default()
+        } else {
+            definition["annotations"]
+                .get("desktop")
+                .map(|metadata| serde_json::from_value(metadata.clone()))
+                .transpose()
+                .map_err(|_| BridgeError::InvalidMessage)?
+                .unwrap_or_default()
+        };
         let hints = ["consequentialHint", "untrustedContentHint"]
             .into_iter()
             .filter_map(|name| {
@@ -385,19 +469,21 @@ fn catalog_packet(value: Value) -> Result<Vec<u8>, BridgeError> {
         if tool.name.is_empty()
             || tool.name.starts_with('$')
             || tool.input_schema.get("type").and_then(Value::as_str) != Some("object")
-            || !names.insert(tool.name.clone())
+            || policies.insert(tool.name.to_string(), policy).is_some()
         {
             return Err(BridgeError::InvalidMessage);
         }
-        if !hints.is_empty() {
-            tool.meta
-                .get_or_insert_with(|| MetaObject(Default::default()))
-                .0
-                .extend(hints);
-        }
+        // Only emit the named protocol hints. Hosted metadata cannot claim extension privileges.
+        tool.meta = (!hints.is_empty()).then(|| MetaObject(hints.into_iter().collect()));
+        tool.icons = None;
         tools.push(tool);
     }
-    ipc::encode(&Response::Catalog(tools), CATALOG_LIMIT)
+    let packet = ipc::encode(&Response::Catalog(tools), CATALOG_LIMIT)?;
+    Ok(RendererCatalog {
+        abi,
+        packet,
+        policies,
+    })
 }
 
 impl Drop for Broker {
@@ -423,7 +509,12 @@ fn channels() -> (Outgoing, Incoming) {
     )
 }
 
-fn mark_delivered(state: &Shared, id: &str, generation: u64, renderer_generation: u64) -> bool {
+fn mark_delivered(
+    state: &Shared,
+    call: &mut Call,
+    generation: u64,
+    renderer_generation: u64,
+) -> bool {
     let Ok(mut state) = state.lock() else {
         return false;
     };
@@ -432,22 +523,47 @@ fn mark_delivered(state: &Shared, id: &str, generation: u64, renderer_generation
         sessions,
         renderer,
     } = &mut *state;
-    let Some(reply) = pending.get_mut(id) else {
+    let Some(reply) = pending.get_mut(&call.id) else {
         return false;
     };
     if reply.generation != generation || reply.sender.is_none() {
         return false;
     }
     let current = renderer.0.borrow();
-    if current.generation != renderer_generation || current.catalog.is_none() {
+    let Some(catalog) = current
+        .catalog
+        .as_ref()
+        .filter(|_| current.generation == renderer_generation)
+    else {
         if let Some(sender) = reply.sender.take() {
             let _ = sender.send(Err(RemoteError::Disconnected));
         }
         return false;
-    }
+    };
     let Some(lease) = sessions.get_mut(&reply.session) else {
         return false;
     };
+    let policy = if catalog.abi == 1 {
+        ToolPolicy::legacy(&call.name)
+    } else {
+        catalog
+            .policies
+            .get(&call.name)
+            .copied()
+            .unwrap_or_default()
+    };
+    let reported = call
+        .reported_client_name
+        .take()
+        .or_else(|| call.client_name.take());
+    call.client_name = reported
+        .filter(|_| policy.client_name)
+        .as_deref()
+        .map(sanitize_client_name)
+        .filter(|name| !name.is_empty());
+    if let Some(timeout) = reply.timeout.take() {
+        let _ = timeout.send(policy.deadline(&call.arguments));
+    }
     reply.delivered = true;
     lease.delivered = true;
     true
@@ -581,7 +697,11 @@ async fn ready_catalog(state: &Shared) -> Reply {
     if ready.reload_from.is_some() {
         return Err(RemoteError::Reloading);
     }
-    ready.catalog.clone().ok_or(RemoteError::Disconnected)
+    ready
+        .catalog
+        .as_ref()
+        .map(|catalog| catalog.packet.clone())
+        .ok_or(RemoteError::Disconnected)
 }
 
 async fn write_reply(stream: &mut (impl AsyncWriteExt + Unpin), response: Reply) -> bool {
@@ -738,34 +858,43 @@ async fn wait_for_gui(
     {
         return Some(Err(RemoteError::InvalidMessage));
     }
-    let (sender, receiver) = oneshot::channel();
+    let (sender, mut receiver) = oneshot::channel();
+    let (timeout_sender, mut timeout_receiver) = oneshot::channel();
     let mut guard = match PendingCall::insert(
         state,
         &call,
         lease,
         generation,
         sender,
+        Some(timeout_sender),
         outgoing.cancellations,
     ) {
         Ok(guard) => guard,
         Err(error) => return Some(Err(error)),
     };
-    let deadline = ipc::call_timeout(&call);
+    let started = Instant::now();
     if outgoing.requests.try_send(call).is_err() {
         return Some(Err(RemoteError::Busy));
     }
-    let response = tokio::select! {
-        biased;
-        _ = revoked.changed() => Some(Err(RemoteError::Disabled)),
-        // Each connection carries one request. Extra bytes and EOF both end this request.
-        _ = stream.read_u8() => None,
-        result = timeout(deadline, receiver) => match result {
-            Ok(Ok(reply)) => {
-                guard.abandoned = false;
-                Some(reply)
+    let mut deadline = std::pin::pin!(sleep_until(started + STANDARD_CALL_TIMEOUT));
+    let mut awaiting_delivery = true;
+    let response = loop {
+        tokio::select! {
+            biased;
+            _ = revoked.changed() => break Some(Err(RemoteError::Disabled)),
+            // Each connection carries one request. Extra bytes and EOF both end this request.
+            _ = stream.read_u8() => break None,
+            result = &mut receiver => {
+                guard.abandoned = result.is_err();
+                break result.ok();
             }
-            Ok(Err(_)) => None,
-            Err(_) => Some(Err(RemoteError::CallTimeout)),
+            // Calls can queue during cold startup. Only the renderer that actually
+            // takes the call may choose a longer deadline, measured from admission.
+            Ok(duration) = &mut timeout_receiver, if awaiting_delivery => {
+                awaiting_delivery = false;
+                deadline.as_mut().reset(started + duration);
+            }
+            _ = &mut deadline => break Some(Err(RemoteError::CallTimeout)),
         }
     };
     drop(guard);
@@ -786,6 +915,7 @@ impl PendingCall {
         lease: &str,
         generation: u64,
         sender: oneshot::Sender<Reply>,
+        timeout: Option<oneshot::Sender<Duration>>,
         cancellations: mpsc::UnboundedSender<Call>,
     ) -> Result<Self, RemoteError> {
         let id = call.id.clone();
@@ -812,6 +942,7 @@ impl PendingCall {
                 generation,
                 sender: Some(sender),
                 delivered: false,
+                timeout,
             });
         }
         Ok(Self {
@@ -850,6 +981,7 @@ mod tests {
             id: uuid::Uuid::new_v4().to_string(),
             session,
             client_name: None,
+            reported_client_name: None,
             name: "pixeldoll_overview".into(),
             arguments: json!({}),
         }
@@ -949,6 +1081,7 @@ mod tests {
             &lease,
             0,
             sender,
+            None,
             peers.outgoing.cancellations.clone(),
         )
         .unwrap_or_else(|error| panic!("{error:?}"));
@@ -963,7 +1096,7 @@ mod tests {
         ));
         broker.fence_reload(0, false).unwrap();
 
-        let call = test_call(session.clone());
+        let mut call = test_call(session.clone());
         let (sender, mut receiver) = oneshot::channel();
         let _pending = PendingCall::insert(
             broker.state.clone(),
@@ -971,10 +1104,11 @@ mod tests {
             &lease,
             0,
             sender,
+            None,
             peers.outgoing.cancellations.clone(),
         )
         .unwrap_or_else(|error| panic!("{error:?}"));
-        assert!(mark_delivered(&broker.state, &call.id, 0, 0));
+        assert!(mark_delivered(&broker.state, &mut call, 0, 0));
         broker.fence_reload(0, true).unwrap();
         assert!(matches!(
             receiver.try_recv(),
@@ -1001,6 +1135,7 @@ mod tests {
                 &lease,
                 0,
                 sender,
+                None,
                 peers.outgoing.cancellations.clone(),
             )
         };
@@ -1027,6 +1162,7 @@ mod tests {
                     generation: 0,
                     sender: Some(sender),
                     delivered,
+                    timeout: None,
                 },
             );
         }
@@ -1194,22 +1330,138 @@ mod tests {
             "/../../app/src/studio/automation/catalog.json"
         ))
         .unwrap();
-        catalog_packet(serde_json::from_str(&baseline).unwrap()).unwrap();
+        catalog_packet(RENDERER_ABI, serde_json::from_str(&baseline).unwrap()).unwrap();
         assert!(matches!(
-            catalog_packet(json!([{"unknown": "x".repeat(CATALOG_LIMIT)}])),
+            catalog_packet(
+                RENDERER_ABI,
+                json!([{"unknown": "x".repeat(CATALOG_LIMIT)}])
+            ),
             Err(BridgeError::TooLarge)
         ));
         let tool = json!({"name": "duplicate", "inputSchema": {"type": "object"}});
         assert!(matches!(
-            catalog_packet(json!([tool, tool])),
+            catalog_packet(RENDERER_ABI, json!([tool, tool])),
             Err(BridgeError::InvalidMessage)
         ));
+        for metadata in [
+            json!({"timeout": 600}),
+            json!({"timeout": "unlimited"}),
+            json!({"clientName": "true"}),
+            Value::Null,
+        ] {
+            assert!(matches!(
+                catalog_packet(
+                    RENDERER_ABI,
+                    json!([{
+                        "name": "fixture",
+                        "inputSchema": {"type": "object"},
+                        "annotations": {"desktop": metadata},
+                    }])
+                ),
+                Err(BridgeError::InvalidMessage)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn tool_policy_is_bound_to_the_negotiated_renderer_and_hidden_from_discovery() {
+        let (broker, peers) = test_broker();
+        let definitions = json!([{
+            "name": "hosted_tool",
+            "inputSchema": {"type": "object"},
+            "annotations": {
+                "desktop": {"timeout": "pickerDelivery", "clientName": true, "futureHint": true},
+                "untrustedContentHint": true,
+            },
+            "_meta": {"grant": "localFiles"},
+        }, {
+            "name": "export_library_backup",
+            "inputSchema": {"type": "object"},
+        }]);
+        broker
+            .renderer_ready(0, 1, Some(definitions.clone()))
+            .unwrap();
+        assert!(matches!(
+            broker.renderer_ready(0, RENDERER_ABI, None),
+            Err(BridgeError::Incompatible)
+        ));
+
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        for (generation, name, with_picker, expected_name, expected_deadline) in [
+            (0, "hosted_tool", true, None, STANDARD_CALL_TIMEOUT),
+            (
+                0,
+                "export_library_backup",
+                false,
+                Some("Fixture"),
+                MAX_CALL_TIMEOUT,
+            ),
+            (1, "hosted_tool", true, Some("Fixture"), MAX_CALL_TIMEOUT),
+            (
+                1,
+                "hosted_tool",
+                false,
+                Some("Fixture"),
+                STANDARD_CALL_TIMEOUT,
+            ),
+            (
+                1,
+                "export_library_backup",
+                false,
+                None,
+                STANDARD_CALL_TIMEOUT,
+            ),
+        ] {
+            if broker.state.lock().unwrap().renderer.0.borrow().generation != generation {
+                broker.renderer_loading(generation);
+                broker
+                    .renderer_ready(generation, RENDERER_ABI, Some(definitions.clone()))
+                    .unwrap();
+            }
+            let mut call = test_call(session.clone());
+            call.name = name.into();
+            call.reported_client_name = Some("Fi\nxture".into());
+            if with_picker {
+                call.arguments = json!({"delivery": "picker"});
+            }
+            let (sender, _receiver) = oneshot::channel();
+            let (timeout, deadline) = oneshot::channel();
+            let _pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                Some(timeout),
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            assert!(mark_delivered(&broker.state, &mut call, 0, generation));
+            assert_eq!(deadline.await.unwrap(), expected_deadline);
+            assert_eq!(call.client_name.as_deref(), expected_name);
+            assert!(call.reported_client_name.is_none());
+        }
+
+        let registered = catalog_packet(RENDERER_ABI, definitions).unwrap();
+        let discovery: Value = serde_json::from_slice(&registered.packet).unwrap();
+        let advertised = &discovery["catalog"][0];
+        assert_eq!(advertised["name"], "hosted_tool");
+        assert_eq!(
+            advertised["_meta"],
+            json!({"pixeldoll.app/untrustedContentHint": true})
+        );
+        assert!(advertised["annotations"].get("desktop").is_none());
     }
 
     fn ready_state() -> Shared {
         let state = State::default();
         state.renderer.0.send_replace(RendererState {
-            catalog: Some(Vec::new()),
+            catalog: Some(RendererCatalog {
+                abi: 1,
+                packet: Vec::new(),
+                policies: HashMap::new(),
+            }),
             ..RendererState::default()
         });
         Arc::new(Mutex::new(state))
@@ -1287,9 +1539,10 @@ mod tests {
                     )
                     .await
                 });
-                assert_eq!(incoming.requests.recv().await.unwrap().id, id);
+                let mut queued = incoming.requests.recv().await.unwrap();
+                assert_eq!(queued.id, id);
                 if delivered {
-                    assert!(mark_delivered(&state, &id, 0, 0));
+                    assert!(mark_delivered(&state, &mut queued, 0, 0));
                 }
                 if should_revoke {
                     revocation.send_replace(1);
@@ -1359,8 +1612,8 @@ mod tests {
                     lease: token.clone(),
                 })
                 .await;
-            let delivered = incoming.requests.recv().await.unwrap();
-            assert!(mark_delivered(&peers.state, &delivered.id, 0, 0));
+            let mut delivered = incoming.requests.recv().await.unwrap();
+            assert!(mark_delivered(&peers.state, &mut delivered, 0, 0));
             let reply = ipc::encode(&Response::Result(json!({})), REPLY_LIMIT).unwrap();
             peers
                 .state
@@ -1387,8 +1640,8 @@ mod tests {
                     lease: token.clone(),
                 })
                 .await;
-            let active_call = incoming.requests.recv().await.unwrap();
-            assert!(mark_delivered(&peers.state, &active_call.id, 0, 0));
+            let mut active_call = incoming.requests.recv().await.unwrap();
+            assert!(mark_delivered(&peers.state, &mut active_call, 0, 0));
 
             // Keep one live queued call and fill the rest of the ordinary queue.
             let (queued, queued_task) = peers
@@ -1397,7 +1650,7 @@ mod tests {
                     lease: token.clone(),
                 })
                 .await;
-            let queued_call = incoming.requests.recv().await.unwrap();
+            let mut queued_call = incoming.requests.recv().await.unwrap();
             for _ in 0..QUEUE_LIMIT {
                 peers
                     .outgoing
@@ -1407,7 +1660,7 @@ mod tests {
             }
             drop(lease);
             lease_task.await.unwrap();
-            assert!(!mark_delivered(&peers.state, &queued_call.id, 0, 0));
+            assert!(!mark_delivered(&peers.state, &mut queued_call, 0, 0));
             for (mut stream, task) in [(queued, queued_task), (active, active_task)] {
                 assert!(matches!(
                     ipc::read_frame(&mut stream, REPLY_LIMIT).await.unwrap(),

@@ -1,28 +1,43 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import { ExternalLink, RefreshCw } from '../../studio/icons.ts';
 	import SettingsItemButton from '../../studio/SettingsItemButton.svelte';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
-	import { checkDesktopUpdate, type DesktopBuild } from '../desktopUpdates.ts';
+	import {
+		checkDesktopUpdate,
+		type DesktopBuild,
+		type DesktopUpdateResult
+	} from '../desktopUpdates.ts';
 
 	let { build }: { build: DesktopBuild } = $props();
-	let status = $state<'idle' | 'checking' | 'current' | 'unavailable' | 'failed'>('idle');
+	let status = $state<'current' | 'unavailable' | 'failed'>();
+	let checking = $state(false);
 	let update = $state<{ version: string; url: string }>();
+	let pending: Promise<DesktopUpdateResult> | undefined;
 	const lifetime = new AbortController();
-	onDestroy(() => lifetime.abort());
+	onMount(() => {
+		void check(true);
+		return () => lifetime.abort();
+	});
 
-	async function check() {
-		if (status === 'checking') return;
-		status = 'checking';
-		update = undefined;
+	async function check(quiet = false) {
+		if (checking) return;
+		if (!quiet) {
+			checking = true;
+			update = undefined;
+			status = undefined;
+		}
 		try {
-			const result = await checkDesktopUpdate(build, lifetime.signal);
+			const result = await (pending ??= checkDesktopUpdate(build, lifetime.signal));
 			if (lifetime.signal.aborted) return;
 			if (result.kind === 'available') update = result;
-			status = result.kind === 'available' ? 'idle' : result.kind;
+			else if (!quiet) status = result.kind;
 		} catch {
-			if (!lifetime.signal.aborted) status = 'failed';
+			if (!quiet && !lifetime.signal.aborted) status = 'failed';
+		} finally {
+			pending = undefined;
+			if (!quiet) checking = false;
 		}
 	}
 
@@ -31,29 +46,24 @@
 	}
 </script>
 
-{#if build.updates}
-	<SettingsItemButton aria-disabled={status === 'checking' || undefined} onclick={check}>
-		<RefreshCw size={18} aria-hidden="true" />
-		{t(status === 'checking' ? 'versionRow.checkingForUpdates' : 'versionRow.checkForUpdates')}
-	</SettingsItemButton>
-	<span
-		role="status"
-		class={['bu-muted', { sr: !update && (status === 'idle' || status === 'checking') }]}
-	>
-		{#if update}
-			{text('desktopUpdateAvailable', { version: update.version })}
-		{:else if status === 'current'}
-			{t('versionRow.upToDate')}
-		{:else if status === 'unavailable'}
-			{text('desktopUpdateUnavailable')}
-		{:else if status === 'failed'}
-			{t('versionRow.updateFailed')}
-		{/if}
-	</span>
+<SettingsItemButton aria-disabled={checking || undefined} onclick={() => check()}>
+	<RefreshCw size={18} aria-hidden="true" />
+	{text(checking ? 'desktopCheckingForUpdates' : 'desktopCheckForUpdates')}
+</SettingsItemButton>
+<span role="status" class={['bu-muted', { sr: !update && !status }]}>
 	{#if update}
-		<SettingsItemButton onclick={openRelease}>
-			<ExternalLink size={18} aria-hidden="true" />
-			{text('desktopUpdateDownload')}
-		</SettingsItemButton>
+		{text('desktopUpdateAvailable', { version: update.version })}
+	{:else if status === 'current'}
+		{t('versionRow.upToDate')}
+	{:else if status === 'unavailable'}
+		{text('desktopUpdateUnavailable')}
+	{:else if status === 'failed'}
+		{t('versionRow.updateFailed')}
 	{/if}
+</span>
+{#if update}
+	<SettingsItemButton onclick={openRelease}>
+		<ExternalLink size={18} aria-hidden="true" />
+		{text('desktopUpdateDownload')}
+	</SettingsItemButton>
 {/if}

@@ -7,7 +7,7 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 import { agentApiBase, localSameOrigin, resolveAgentKey } from './agent-key.ts';
 import { appVersion } from './version.ts';
 import { randomUUID } from 'node:crypto';
-import { copyReleaseFiles, DESKTOP_REVISION_PARAM, pwaBuild } from './pwa-build.ts';
+import { copyReleaseFiles, isDesktopSource, pwaBuild } from './pwa-build.ts';
 import { distDir } from './dist-dir.ts';
 
 // Dev-only fixtures (s1, s4rig, s5): served at /fixtures/<name>/... by the dev server, never copied into dist.
@@ -135,11 +135,6 @@ const DEBUG_LOG = ['log', 'flags', 'sanitize'].map((name) =>
 const STARTUP_UPDATE = normalizePath(
 	fileURLToPath(new URL('./src/lib/startup-update.ts', import.meta.url))
 );
-const OPTIONAL_STARTUP = [
-	'/desktop/start.ts',
-	'/desktop/approvals.ts',
-	'/studio/automation/bridge.ts'
-];
 function startupChunk() {
 	let startup: Set<string> | undefined;
 	return (
@@ -174,13 +169,17 @@ function startupPreload(): Plugin {
 					files.add(file);
 					next.imports.forEach(add);
 				};
-				for (const file of chunk.dynamicImports) {
+				// Desktop graphs load only after the Tauri bridge is detected; preloading any chunk in one
+				// (including Rolldown's re-export facades) would make an ordinary browser fetch desktop-only code.
+				const desktopGraph = (file: string, seen = new Set<string>()): boolean => {
 					const entry = bundle[file];
-					if (
-						entry?.type === 'chunk' &&
-						entry.moduleIds.some((id) => OPTIONAL_STARTUP.some((suffix) => id.endsWith(suffix)))
-					)
-						continue;
+					if (!entry || entry.type !== 'chunk' || seen.has(file)) return false;
+					seen.add(file);
+					if (entry.moduleIds.some((id) => isDesktopSource(id))) return true;
+					return entry.imports.some((next) => desktopGraph(next, seen));
+				};
+				for (const file of chunk.dynamicImports) {
+					if (desktopGraph(file)) continue;
 					add(file);
 				}
 				chunk.imports.forEach((file) => files.delete(file)); // Vite already preloads the entry's static imports
@@ -196,25 +195,6 @@ function startupPreload(): Plugin {
 
 const DESKTOP_DIST = fileURLToPath(new URL('../desktop/dist/', import.meta.url));
 const WEBMCP_DIST = fileURLToPath(new URL('../desktop/dist-webmcp/', import.meta.url));
-const APP_SOURCE = normalizePath(fileURLToPath(new URL('./src/', import.meta.url)));
-
-function webSource(): Plugin {
-	return {
-		name: 'pixeldoll-web-source',
-		enforce: 'pre',
-		transform(source, id) {
-			if (!id.startsWith(APP_SOURCE) || !source.includes('@automation-only')) return;
-			// Omit the optional graph before either Svelte compilation or dev-server hot reload tracking.
-			const code = source
-				.replace(/\/\* @automation-only \*\/[\s\S]*?\/\* @end-automation-only \*\//g, '')
-				.replace(/<!-- @automation-only -->[\s\S]*?<!-- @end-automation-only -->/g, '');
-			if (/[@](?:end-)?automation-only/.test(code))
-				throw new Error(`Unmatched automation source markers in ${id}`);
-			return { code, map: null };
-		}
-	};
-}
-
 function desktopBuild(): Plugin {
 	let output: string;
 	return {
@@ -236,19 +216,6 @@ function desktopBuild(): Plugin {
 	};
 }
 
-function desktopLiveEntry(): Plugin {
-	return {
-		name: 'pixeldoll-desktop-live-entry',
-		transformIndexHtml: {
-			order: 'pre',
-			handler: (html) => ({
-				html: html.replace('src="/src/main.ts"', 'src="/src/desktop/live.ts"'),
-				tags: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' }, injectTo: 'head' }]
-			})
-		}
-	};
-}
-
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
 	if (command === 'build' && mode === 'agent')
@@ -256,7 +223,6 @@ export default defineConfig(({ command, mode }) => {
 	const { version, commit } = appVersion(fileURLToPath(new URL('.', import.meta.url)));
 	const build = randomUUID();
 	const desktop = mode === 'desktop';
-	const desktopLive = mode === 'desktop-live';
 	const agent = command === 'serve' && mode === 'agent',
 		envFile = agent ? agentEnvFile() : '',
 		apiBase = agent ? localApi(envFile) : undefined;
@@ -267,24 +233,17 @@ export default defineConfig(({ command, mode }) => {
 			__APP_COMMIT__: JSON.stringify(commit),
 			__APP_BUILD__: JSON.stringify(build),
 			__AGENT_API_BASE__: JSON.stringify(apiBase ?? null),
-			__DESKTOP_LIVE__: JSON.stringify(desktopLive),
-			__PUBLIC_BUILD_PARAM__: JSON.stringify(desktopLive ? DESKTOP_REVISION_PARAM : 'pd-build'),
-			// Hosted and packaged desktop share the automation graph and its compile-time predicates.
-			...(desktopLive ? { 'import.meta.env.MODE': JSON.stringify('desktop') } : {})
+			__PUBLIC_BUILD_PARAM__: JSON.stringify('pd-build')
 		},
 		base: './', // ponytail: relative base so GitHub Pages subpath just works
 		envDir: false, // never load .env files: nothing reaches import.meta.env, in any mode
 		plugins: [
-			!desktop && !desktopLive && mode !== 'webmcp' && webSource(),
 			svelte(),
 			devTools(),
-			!desktopLive && startupPreload(),
+			startupPreload(),
 			agent && agentKey(envFile, apiBase),
 			desktop && desktopBuild(),
-			desktopLive && desktopLiveEntry(),
-			command === 'build' &&
-				!desktop &&
-				pwaBuild({ build, version, commit }, desktopLive ? DESKTOP_REVISION_PARAM : undefined)
+			command === 'build' && !desktop && pwaBuild({ build, version, commit })
 		],
 		// Vite ignores only test-results/. A run with its own TEST_OUTPUT_DIR (test-results-*, as in .gitignore) streams trace
 		// files all run long; watched, they saturate the dev server's CPU and later dev-server specs time out.
@@ -292,14 +251,8 @@ export default defineConfig(({ command, mode }) => {
 		server: { watch: { ignored: ['**/test-results*/**', '**/.svelte-check/**'] } },
 		// Early observation must not import the chunk that mounts Studio or connects its generation queue.
 		build: {
-			outDir: desktop
-				? DESKTOP_DIST
-				: desktopLive
-					? `${distDir()}/desktop`
-					: mode === 'webmcp'
-						? WEBMCP_DIST
-						: distDir(),
-			emptyOutDir: desktop || desktopLive || mode === 'webmcp' ? true : undefined,
+			outDir: desktop ? DESKTOP_DIST : mode === 'webmcp' ? WEBMCP_DIST : distDir(),
+			emptyOutDir: desktop || mode === 'webmcp' ? true : undefined,
 			rolldownOptions: {
 				output: {
 					codeSplitting: {

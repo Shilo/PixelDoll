@@ -3,6 +3,7 @@ import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
 import { authorizePaidScope, live, queue, type JobRec } from '../../../lib/pixellab/queue.ts';
 import { invoke } from '../../../desktop/native.ts';
+import { isBrowserAutomation, isDesktop } from '../../../lib/renderer.ts';
 import * as db from '../../../lib/store/db.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
 import { hasCompleteCells } from '../../../lib/dress/dress.ts';
@@ -51,7 +52,7 @@ const rateUsd = (generations: number) =>
 	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
 
 function sessionId(session?: string) {
-	return session || (import.meta.env.MODE === 'webmcp' ? BROWSER_SESSION : undefined);
+	return session || (isBrowserAutomation() ? BROWSER_SESSION : undefined);
 }
 
 export function revokePaidSession(id: string) {
@@ -570,7 +571,7 @@ function handler(
 				};
 			}
 			const verify =
-				session && import.meta.env.MODE === 'desktop'
+				session && isDesktop()
 					? () => invoke<boolean>('desktop_session_active', { session }).catch(() => false)
 					: undefined;
 			closeScope = authorizePaidScope(receipt.activityId, approved, verify);

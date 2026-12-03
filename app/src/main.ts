@@ -1,6 +1,10 @@
 // Do not initialize credentials, queues, or API clients inside another page's frame.
 import { workspaceCopy } from './lib/store/workspace-mode.ts';
 import { installDebugLog } from './lib/debug/log.ts';
+import { studioPwaAvailable } from './lib/renderer.ts';
+/* @automation-only */
+import { desktopDispatcherFailure, isBrowserAutomation, isDesktop } from './lib/renderer.ts';
+/* @end-automation-only */
 
 export {};
 if (window.top === window) {
@@ -10,17 +14,25 @@ if (window.top === window) {
 		// Keep these imports inside the frame guard: bundlers can share their chunks with credential-bearing Studio modules.
 		if (workspaceCopy) await import('./workspace-entry.ts');
 		else {
-			// prettier-ignore
-			if (/* @automation-only */ (__DESKTOP_LIVE__ || import.meta.env.MODE !== 'desktop') && /* @end-automation-only */ import.meta.env.PROD && window.isSecureContext)
+			if (studioPwaAvailable && import.meta.env.PROD && window.isSecureContext)
 				(await import('./lib/startup-update.ts')).observeStartupUpdate();
 			await (await import('./bootstrap.ts')).launchStudio();
 			/* @automation-only */
-			if (import.meta.env.MODE === 'desktop' && '__TAURI__' in window)
-				(await import('./desktop/start.ts')).startDesktop();
-			if (import.meta.env.MODE === 'webmcp') {
-				(await import('./studio/automation/bridge.ts')).installAutomation();
-				(await import('./desktop/approvals.ts')).installApprovals();
-			}
+			if (isDesktop())
+				void import('./desktop/start.ts')
+					.then(({ startDesktop }) => startDesktop())
+					.catch((error) => {
+						desktopDispatcherFailure.set('disconnected');
+						console.error('PixelDoll could not load the desktop tool dispatcher.', error);
+					});
+			else if (isBrowserAutomation())
+				void import('./studio/automation/bridge.ts')
+					.then(async ({ installAutomation }) => {
+						const { installApprovals } = await import('./desktop/approvals.ts');
+						installApprovals();
+						installAutomation();
+					})
+					.catch((error) => console.error('PixelDoll could not start browser automation.', error));
 			/* @end-automation-only */
 		}
 	} catch (error) {

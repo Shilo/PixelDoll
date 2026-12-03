@@ -1,4 +1,7 @@
 // Character creation freezes standing art. Generation measures missing joints for the exact source it uses.
+/* @automation-only */
+import { automationEnabled } from '../lib/renderer.ts';
+/* @end-automation-only */
 import {
 	canReuseActivity,
 	live,
@@ -6147,10 +6150,7 @@ export async function resolveMoveCandidate(
 	const id = reviewed.spec.id;
 	/* @automation-only */
 	const verifyArtwork = (candidate: MoveCandidate) => {
-		if (
-			(import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp') &&
-			stableStringify(candidate.cells) !== stableStringify(reviewed.cells)
-		)
+		if (automationEnabled() && stableStringify(candidate.cells) !== stableStringify(reviewed.cells))
 			throw changedMoveCandidate();
 	};
 	/* @end-automation-only */

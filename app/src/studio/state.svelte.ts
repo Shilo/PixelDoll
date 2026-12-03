@@ -16,7 +16,8 @@ import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
 /* @automation-only */
 import { desktopStudioWorkPending } from '../desktop/studioWork.ts';
-import { desktopText } from '../locales/desktop/index.ts';
+import { automationEnabled, isDesktop } from '../lib/renderer.ts';
+import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
 /* @end-automation-only */
 import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
@@ -2545,8 +2546,15 @@ function updateBlocker(
 			'state.update.activity'
 		);
 	/* @automation-only */
-	if (import.meta.env.MODE === 'desktop' && desktopStudioWorkPending())
-		return new Error(desktopText('aiAccessWorkPending'));
+	if (isDesktop() && desktopStudioWorkPending()) {
+		const text = desktopLocale();
+		return text
+			? new Error(text('aiAccessWorkPending'))
+			: new LocalizedError(
+					'Wait for connected AI apps to finish their changes, then try updating again.',
+					'state.update.processing'
+				);
+	}
 	/* @end-automation-only */
 	if (
 		!generationSettled() ||
@@ -2565,7 +2573,7 @@ export function updateBlocked(
 	allowAbout?: () => boolean
 ): Message | '' /* @automation-only */ | string /* @end-automation-only */ {
 	/* @automation-only */
-	if (import.meta.env.MODE === 'desktop') {
+	if (isDesktop()) {
 		const blocker = updateBlocker(allowAbout);
 		return blocker ? errorMessage(blocker) : '';
 	}
@@ -4979,9 +4987,7 @@ const generationControllers = new Map<string, AbortController>();
 const generationRuns = new Map<string, Promise<void>>();
 /* @automation-only */
 export const paidItemCompletion = (id: string) =>
-	import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp'
-		? generationRuns.get(id)
-		: undefined;
+	automationEnabled() ? generationRuns.get(id) : undefined;
 /* @end-automation-only */
 const cancellationRequested = new Set<string>();
 let loading: Promise<void> | null = null,
@@ -5002,9 +5008,7 @@ export function startupBegan() {
 }
 /* @automation-only */
 export const paidStudioReady = () =>
-	(import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp') &&
-	!hmrReloading &&
-	!savedWorkLoadBlocker();
+	automationEnabled() && !hmrReloading && !savedWorkLoadBlocker();
 /* @end-automation-only */
 // A failed read rejects: an empty list would let the next save overwrite the stored drafts and cleanUp prune their records.
 const readGens = async () =>
@@ -5353,11 +5357,7 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		requestText: REQUEST_TEXT
 	});
 	/* @automation-only */
-	if (
-		(import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp') &&
-		consent?.paidScope
-	)
-		g.draft.activityScope = consent.paidScope;
+	if (automationEnabled() && consent?.paidScope) g.draft.activityScope = consent.paidScope;
 	/* @end-automation-only */
 	const index = replaced ? gens.indexOf(replaced) : -1;
 	if (replaced) gens.splice(index, 1, g);
@@ -6027,10 +6027,7 @@ export function rerollGen(g: Gen, calls: number[], reviewedGens: number, minimum
 				}
 				/* @automation-only */
 				// This is a new, user-approved purchase. The old receipt still owns its original job records.
-				if (
-					(import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp') &&
-					next.draft.activityScope?.startsWith('paid:')
-				)
+				if (automationEnabled() && next.draft.activityScope?.startsWith('paid:'))
 					delete next.draft.activityScope;
 				/* @end-automation-only */
 				const before = {
@@ -6526,11 +6523,7 @@ function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	kind: string
 ): T {
 	/* @automation-only */
-	if (
-		(import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp') &&
-		spec.activityScope?.startsWith('paid:')
-	)
-		return { ...spec };
+	if (automationEnabled() && spec.activityScope?.startsWith('paid:')) return { ...spec };
 	/* @end-automation-only */
 	const prefix = `${kind}:${spec.seed}:`;
 	return {

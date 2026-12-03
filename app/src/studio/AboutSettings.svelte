@@ -23,14 +23,16 @@
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
 	/* @automation-only */
-	import { invoke, isDesktop } from '../desktop/native.ts';
+	import { isDesktop } from '../lib/renderer.ts';
 	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
-	import { desktopText } from '../locales/desktop/index.ts';
+	import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
 
+	const desktopText = $derived(desktopLocale());
 	let desktopBuild = $state<DesktopBuild>();
 	onMount(() => {
 		if (!isDesktop() || workspaceCopy) return;
-		void invoke<DesktopBuild>('desktop_build')
+		void import('../desktop/native.ts')
+			.then(({ invoke }) => invoke<DesktopBuild>('desktop_build'))
 			.then((build) => (desktopBuild = build))
 			.catch(() => console.warn('PixelDoll desktop version is unavailable.'));
 	});
@@ -82,12 +84,12 @@
 				[
 					'PixelDoll',
 					/* @automation-only */
-					desktopBuild
+					desktopBuild && desktopText
 						? desktopText('studioVersion', { version: __APP_VERSION__ })
 						: /* @end-automation-only */
 							version,
 					/* @automation-only */
-					desktopBuild
+					desktopBuild && desktopText
 						? desktopText('desktopVersion', { version: desktopBuild.version })
 						: undefined,
 					/* @end-automation-only */
@@ -109,7 +111,7 @@
 	<div class="build-summary">
 		<strong>PixelDoll</strong>
 		<!-- @automation-only -->
-		{#if desktopBuild}
+		{#if desktopBuild && desktopText}
 			<span class="bu-muted"
 				>{desktopText('desktopVersion', { version: desktopBuild.version })}</span
 			>
@@ -126,7 +128,7 @@
 	<AffiliationNotice />
 	<div class="about-actions">
 		<!-- @automation-only -->
-		{#if desktopBuild?.updates}
+		{#if desktopBuild && desktopText && !desktopBuild.testIsolation}
 			{#await import('../desktop/ui/DesktopUpdate.svelte') then { default: DesktopUpdate }}
 				<DesktopUpdate build={desktopBuild} />
 			{/await}

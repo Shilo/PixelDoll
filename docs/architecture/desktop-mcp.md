@@ -1,6 +1,6 @@
 # Desktop and MCP architecture
 
-The Windows preview ships a Tauri 2 shell and a sibling `pixeldoll-mcp.exe` in a per-user NSIS installer. Studio loads from `https://pixeldoll.app/desktop/` and updates through its service worker. Track packaging and client qualification in the [desktop research record](../research/2026-11-29-desktop-mcp/README.md).
+The Windows preview ships a Tauri 2 shell and a sibling `pixeldoll-mcp.exe` in a per-user NSIS installer. Studio loads from `https://pixeldoll.app/` and updates through the site's service worker. Track packaging and client qualification in the [desktop research record](../research/2026-11-29-desktop-mcp/README.md).
 
 ## Tool calls and local data
 
@@ -9,9 +9,11 @@ The Windows preview ships a Tauri 2 shell and a sibling `pixeldoll-mcp.exe` in a
 3. The broker uses an authenticated lease to track each active companion and routes bounded requests by session. On Windows it uses a logon-scoped named pipe, rejects remote connections, and checks the peer executable path. OS checks protect the GUI-to-companion link. The connection setting grants access to local clients that can run the companion under the same logon.
 4. Studio validates arguments and runs the TypeScript handlers against the existing library and job queue. Activity polling can run alongside serialized Studio operations. Results include JSON and, when it fits, an MCP PNG content block. Larger outputs belong in Studio's export workflow.
 
+With ABI 2, the hosted catalog declares which tools need the AI app's display name and which need an interactive timeout. The broker keeps those annotations private, validates them against its fixed deadlines, and uses the original policy when speaking ABI 1.
+
 The desktop library and remembered PixelLab key use the `https://pixeldoll.app` origin in the desktop webview profile. That profile is separate from the browser or installed PWA. PixelLab calls go directly from Studio to PixelLab. Earlier private installers used a local origin. Use Library backup and restore for test data from those installers. No public desktop versions require migration. Future Cloud Sync sign-in must open the system browser.
 
-The production main window grants the hosted Desktop route `desktop_build`, `desktop_next`, `desktop_prepare_reload`, `desktop_reply`, `desktop_session_active`, `desktop_show`, and `desktop_enabled`, plus event listen and unlisten for download feedback. The native window restricts navigation to the product's hosted Desktop path and local recovery page. The bridge checks the renderer ABI and generation before dispatch. Unsupported shell versions can still run Studio.
+The production main window grants the PixelDoll HTTPS origin `desktop_build`, `desktop_next`, `desktop_prepare_reload`, `desktop_reply`, `desktop_session_active`, `desktop_show`, and `desktop_enabled`, plus event listen and unlisten for download feedback. Native navigation allows the exact HTTPS origin and the bundled local recovery page. The renderer and shell select a shared ABI (currently 1–2), and the broker binds each catalog to the page generation. The shell advertises optional features separately. Additive features keep existing call envelopes valid. Unsupported shell versions can still run Studio and see a desktop update notice in AI apps.
 
 Studio applies website releases through the PWA page reload. The broker fences new calls before the final save check. Calls already running can reply until navigation begins. During the gap, discovery and interrupted calls receive a retryable reload error. Paid calls may already have submitted work, so the error directs clients to Activity before retrying. The new page registers its catalog with the same shell and active MCP sessions.
 
@@ -25,14 +27,13 @@ Paid tools quote the work first. Studio brings up approval, reserves the cost, a
 
 A hosted Studio compromise could send misleading tool results to connected AI apps, which may have permission to run commands or edit files. Relevant paths include a malicious dependency, takeover of a GitHub account or the CI pipeline, and DNS or domain hijacking.
 
-The lockfile pins the dependency tree, and CI checks the Pages build and tests the native command boundary. The shell limits the remote bridge to the PixelDoll HTTPS origin and Desktop route. The broker accepts one reply of up to 2 MiB for each outstanding call delivered to the current page and invalidates delivered calls on navigation. AI apps receive results only for calls they made. These controls limit where replies can come from and where they go. The contents of a reply remain untrusted.
+The lockfile pins the dependency tree, and CI checks the Pages build and tests the native command boundary. The shell limits the remote bridge to the exact PixelDoll HTTPS origin in the main webview. The broker accepts one reply of up to 2 MiB for each outstanding call delivered to the current page and invalidates delivered calls on navigation. AI apps receive results only for calls they made. These controls limit where replies can come from and where they go. The contents of a reply remain untrusted.
 
 ## Build modes
 
 | Mode | Output and entry points |
 | --- | --- |
-| Default web | Pages and PWA build. Desktop and browser automation entry points are excluded from its module graph and precache. |
-| `desktop-live` | `app/dist/desktop/` on Pages. A Tauri-only entry loads Studio and automation from the same source as the web build. Its worker and inventory are scoped to `/desktop/`. |
+| Default web | One Pages build serves desktop, browser, and PWA. Desktop detects the native bridge before loading its optional chunks, which stay out of ordinary browser startup and precache. |
 | `desktop` | `desktop/dist-isolated/`, an offline renderer for the native test harness. |
 | `webmcp` | `desktop/dist-webmcp/`, an optional browser build with WebMCP and `window.pixeldoll` adapters for the same Studio operations. |
 
@@ -50,13 +51,13 @@ npm ci
 npm run build
 ```
 
-The desktop script builds the trusted settings window and offline recovery page, compiles the companion for the Rust target, and invokes the Tauri NSIS bundler. Publish the matching hosted Desktop route before testing production-mode installers. Use the setup `.exe` printed by the bundler and the companion installed by that setup. [Desktop build script](../../desktop/scripts/build.mjs)
+The desktop script builds the trusted settings window and offline recovery page, compiles the companion for the Rust target, and invokes the Tauri NSIS bundler. Test candidate Pages builds with the oldest supported desktop installer once public distribution starts. Before the first public installer, CI exercises the ABI-1 contract and the current native pair. Use the setup `.exe` printed by the bundler and the companion installed by that setup for installer qualification. [Desktop build script](../../desktop/scripts/build.mjs)
 
 For proposed public packages, release scheduling, signing and download discovery, see [Desktop distribution](desktop-distribution.md).
 
 ### Checks before merging or releasing
 
-1. Update the feature branch from main. Require **CI and Pages** and **Windows desktop MCP** to pass for the same PR head. Check that the normal web build still excludes desktop code and that the PWA precache is unchanged by desktop additions. [Windows workflow](../../.github/workflows/desktop.yml) · [Parity comparison](../research/2026-11-29-desktop-mcp/README.md#web-baseline)
+1. Update the feature branch from main. Require **CI and Pages** and **Windows desktop MCP** to pass for the same PR head. Check that ordinary browsers skip Desktop asset requests and that Desktop works offline after the shared service worker has cached its assets. [Windows workflow](../../.github/workflows/desktop.yml)
 2. Install the candidate Windows package in a disposable user profile. With Studio closed, launch it from one clean client session, list characters, and render a demo frame. Connect a second client, close the first, and confirm the second still works. Upgrade in place, then verify that Disconnect and uninstall remove owned registrations while preserving manual configuration and library data.
 3. Verify each client and platform named in release materials using its actual setup route. If a trial needs a subscription, a device, or a sign-in, record which verification it blocks. Treat provider availability and app defects as separate results. Verify the SHA-256 checksum, first-open prompts and installer bootstrap on the package intended for distribution.
 

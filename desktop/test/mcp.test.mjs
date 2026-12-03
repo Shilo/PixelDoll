@@ -593,8 +593,12 @@ async function nextHostedRelease(dist) {
 	const [major, minor, patch] = current.version.split('.').map(Number);
 	const next = { ...current, build: randomUUID(), version: `${major}.${minor}.${patch + 1}` };
 	const filesLine = /^const FILES = (.*);$/m;
-	const inventory = JSON.parse(worker.match(filesLine)?.[1] ?? 'null');
-	assert(Array.isArray(inventory), 'The hosted production worker must have an offline inventory.');
+	const desktopLine = /^const DESKTOP_FILES = (.*);$/m;
+	const precache = JSON.parse(worker.match(filesLine)?.[1] ?? 'null');
+	const desktop = JSON.parse(worker.match(desktopLine)?.[1] ?? 'null');
+	assert(Array.isArray(precache), 'The hosted production worker must have an offline inventory.');
+	assert(Array.isArray(desktop) && desktop.length, 'Desktop must have an optional offline inventory.');
+	const inventory = [...precache, ...desktop];
 	// Derive a second release from the hosted build while preserving its worker and optional file metadata.
 	const renamed = new Map(inventory.filter(({ path }) => path.startsWith('assets/')).map(({ path }) => {
 		const name = path.slice('assets/'.length);
@@ -624,8 +628,10 @@ async function nextHostedRelease(dist) {
 	files.set('release.json', JSON.stringify(next));
 	files.set('sw.js', worker
 		.replace(/^const RELEASE = .*;$/m, () => `const RELEASE = ${JSON.stringify(next)};`)
-		.replace(filesLine, () => `const FILES = ${JSON.stringify(updated)};`));
-	return { ...next, files };
+		.replace(filesLine, () => `const FILES = ${JSON.stringify(updated.slice(0, precache.length))};`)
+		.replace(desktopLine, () => `const DESKTOP_FILES = ${JSON.stringify(updated.slice(precache.length))};`));
+	return { ...next, files, desktopPaths: updated.slice(precache.length).map(({ path }) => path),
+		previousDesktopPaths: desktop.map(({ path }) => path), previousBuild: current.build };
 }
 
 test('hosted Studio starts offline, isolates native AI settings and updates within the MCP session', {
@@ -640,7 +646,7 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 	const isolated = await readConfig('../src-tauri/tauri.isolated.conf.json');
 	assert.equal(remote.local, false);
 	assert.deepEqual(remote.webviews, ['main']);
-	assert.deepEqual(remote.remote.urls, ['https://pixeldoll.app/desktop/*']);
+	assert.deepEqual(remote.remote.urls, ['https://pixeldoll.app/*']);
 	assert.deepEqual(
 		isolated.app.security.capabilities.find(({ identifier }) => identifier === 'desktop-isolated-live').permissions,
 		remote.permissions
@@ -655,8 +661,7 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 		if (!online) return response.destroy();
 		try {
 			const path = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
-			if (!path.startsWith('/desktop/')) return response.writeHead(404).end();
-			const name = path.slice('/desktop/'.length) || 'index.html';
+			const name = path.slice(1) || 'index.html';
 			const file = join(dist, name);
 			const scoped = relative(dist, file);
 			if (scoped.startsWith('..') || isAbsolute(scoped)) return response.writeHead(404).end();
@@ -670,7 +675,7 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 			response.writeHead(404).end();
 		}
 	});
-	const url = `http://127.0.0.1:${await listen(server)}/desktop/`;
+	const url = `http://127.0.0.1:${await listen(server)}/`;
 	t.after(() => {
 		server.close();
 		server.closeAllConnections();
@@ -680,13 +685,19 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 	await f.openApp();
 	const offline = await f.attach(`${origin}/offline.html`);
 	assert.match(await offline.evaluate('document.body.textContent'), /Connect to load PixelDoll/);
+	assert.equal(await offline.evaluate('document.querySelector("main a").href'), 'https://pixeldoll.app/');
 
 	online = true;
 	await offline.send('Page.navigate', { url });
 	const studio = await f.attach(url);
 	const studioMounted = 'Boolean(document.querySelector("#app")?.children.length && !document.querySelector("#startup-message"))';
 	await until('hosted Studio', () => studio.evaluate(studioMounted));
-	assert.equal((await studio.invoke('desktop_build')).rendererAbi, 1);
+	const build = await studio.invoke('desktop_build');
+	assert.deepEqual(
+		{ rendererAbi: build.rendererAbi, rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
+		{ rendererAbi: 1, rendererAbiMin: 1, rendererAbiMax: 2 }
+	);
+	assert.deepEqual(build.rendererFeatures, ['reload-fence']);
 	assert.equal(await studio.invoke('desktop_enabled'), false);
 	for (const [command, args] of [
 		['desktop_clients', {}],
@@ -698,7 +709,22 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 		await assert.rejects(studio.invoke(command, args), /not allowed|denied/i, command);
 	}
 	assert.equal(await readFile(f.config, 'utf8'), f.original);
-	await studio.invoke('desktop_show', { settings: true });
+	await studio.invoke('desktop_show');
+	await studio.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
+		key: ',', ctrlKey: true, cancelable: true
+	}))`);
+	await until('AI apps in hosted Settings', () => studio.evaluate(`(() => {
+		const row = document.querySelector('[data-setting-section="ai-apps"]');
+		if (!row) return false;
+		row.click();
+		return true;
+	})()`));
+	await until('the hosted AI app settings action', () => studio.evaluate(`(() => {
+		const button = document.querySelector('[data-setting="connect-ai-apps"]');
+		if (!button || button.disabled) return false;
+		button.click();
+		return true;
+	})()`));
 	const settings = await f.attach(`${origin}/settings.html`);
 	await until('trusted AI settings', () =>
 		settings.evaluate('Boolean(document.querySelector("[data-setting=connect-ai-apps]"))')
@@ -718,6 +744,7 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 	await f.answerNativeConfirmation('Allow access');
 	assert.equal(await settings.evaluate('window.fixtureConfirmation'), 'approved');
 	assert.equal(await studio.invoke('desktop_enabled'), true);
+	await studio.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
 	t.diagnostic('Hosted permission split and native consent confirmed.');
 	const client = await f.connect('Hosted Studio fixture');
 	const catalog = await client.listTools({}, { timeout: childTimeout });
@@ -726,6 +753,11 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 	await until('hosted worker and offline inventory', () => studio.evaluate(
 		'navigator.serviceWorker.getRegistration().then((entry) => Boolean(entry?.active))'
 	));
+	const waitForDesktopCache = (build, paths) => until('the optional Desktop assets to be cached', () => studio.evaluate(
+		`caches.open(${JSON.stringify(`pixeldoll-static:${url}:${build}`)}).then(async (cache) =>
+			(await Promise.all(${JSON.stringify(paths)}.map((path) => cache.match(path)))).every(Boolean))`
+	), 35_000);
+	await waitForDesktopCache(next.previousBuild, next.previousDesktopPaths);
 	await studio.send('Page.reload');
 	await until('hosted worker control', () => studio.evaluate('Boolean(navigator.serviceWorker.controller)'));
 	online = false;
@@ -812,6 +844,7 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 	assert.deepEqual((await f.appProcesses()).map(({ ProcessId }) => ProcessId), [owner.ProcessId]);
 	t.diagnostic('The hosted update loaded a new release in the same shell and MCP session.');
 
+	await waitForDesktopCache(next.build, next.desktopPaths);
 	online = false;
 	await client.close();
 	await f.stopApp();
@@ -842,7 +875,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.match(build.platform, /^windows-(x86_64|aarch64|x86)$/);
 	assert.equal(build.rendererAbi, 1);
 	assert.match(build.rendererGeneration, /^\d+$/);
-	assert.equal(build.updates, false, 'Isolated builds must never advertise public updates.');
+	assert.equal(build.testIsolation, true, 'Isolated builds must never check for public updates.');
 	await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
 		key: ',', ctrlKey: true, cancelable: true
 	}))`);

@@ -1,6 +1,9 @@
 import { flushSync } from 'svelte';
 import { get, writable } from 'svelte/store';
 import { errorText, errorTranslation, LocalizedError, message, type Message } from './message.ts';
+/* @automation-only */
+import { isHostedDesktop } from './renderer.ts';
+/* @end-automation-only */
 
 export interface Release {
 	build: string;
@@ -241,6 +244,14 @@ async function inspectRelease(worker: ServiceWorker, build: string | undefined) 
 			throw new LocalizedError('The downloaded app is incomplete.', 'pwa.downloadIncomplete');
 		if (release.build === __APP_BUILD__) pwa.update((s) => ({ ...s, offlineReady: true }));
 		if (worker === preferredWorker()) cacheLocale(worker);
+		// Stage optional Desktop assets for the current and next releases without delaying Studio.
+		if (isHostedDesktop()) {
+			try {
+				worker.postMessage({ type: 'WARM_DESKTOP', clientBuild: __APP_BUILD__ });
+			} catch (error) {
+				console.warn('PixelDoll could not request offline AI apps tools.', error);
+			}
+		}
 	} catch (e) {
 		if (!relevant()) return;
 		if (worker === verifiedWorker) forgetVerifiedWorker();
@@ -542,7 +553,7 @@ async function activateUpdate(
 		bounded(
 			prepare(),
 			/* @automation-only */
-			typeof __DESKTOP_LIVE__ !== 'undefined' && __DESKTOP_LIVE__
+			isHostedDesktop()
 				? new LocalizedError('Saving your work took too long.', 'pwa.noResponse')
 				: /* @end-automation-only */
 					new LocalizedError(
@@ -589,7 +600,7 @@ async function activateUpdate(
 		validate();
 	}
 	/* @automation-only */
-	// Fresh Desktop navigation matches the Desktop registration even if the root worker still controls this page.
+	// A fresh Desktop navigation uses the active worker even if the current document has not switched controllers.
 	/* @end-automation-only */
 	// First-time/uncontrolled tabs use the active worker on their next navigation.
 	const servingWorker = () =>
@@ -605,8 +616,12 @@ async function activateUpdate(
 	validate();
 	/* @automation-only */
 	const releaseReloadFence =
-		commitReload && typeof __DESKTOP_LIVE__ !== 'undefined' && __DESKTOP_LIVE__
-			? await (await import('../desktop/native.ts')).fenceDesktopPageReload()
+		commitReload && isHostedDesktop()
+			? await import('../desktop/native.ts')
+					.then(({ fenceDesktopPageReload }) => fenceDesktopPageReload())
+					.catch((error: unknown) => {
+						console.warn('PixelDoll could not pause AI app requests for the update.', error);
+					})
 			: undefined;
 	try {
 		/* @end-automation-only */

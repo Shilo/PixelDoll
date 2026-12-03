@@ -7,6 +7,7 @@ import { loadProjectRecord, type StoredProject } from '../lib/store/project.ts';
 import type { Manifest, Project } from '../lib/store/manifest.ts';
 /* @automation-only */
 import type { Engine } from '../lib/store/manifest.ts';
+import { automationEnabled } from '../lib/renderer.ts';
 /* @end-automation-only */
 import { itemExportId, moveExportId } from '../lib/store/identity.ts';
 import { exportSlotName } from '../lib/items/slots.ts';
@@ -154,8 +155,7 @@ async function zipOf(
 
 const pending = new Set<string>();
 /* @automation-only */
-const reportDownloadResult =
-	import.meta.env.MODE === 'desktop' || import.meta.env.MODE === 'webmcp';
+const reportDownloadResult = automationEnabled();
 /* @end-automation-only */
 
 function downloadFailed(

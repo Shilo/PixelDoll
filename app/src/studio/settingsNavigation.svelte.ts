@@ -2,7 +2,7 @@ import { doc, ui } from './state.svelte.ts';
 import { t, type WhisperKey } from 'svelte-whisper';
 import type { CreationSection } from './creationSettings.ts';
 /* @automation-only */
-import { desktopText } from '../locales/desktop/index.ts';
+import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
 /* @end-automation-only */
 
 type StandardSettingsSection =
@@ -45,9 +45,11 @@ export type SettingsLabel = WhisperKey /* @automation-only */ | 'desktop.aiApps'
 
 export function settingsText(label: SettingsLabel) {
 	/* @automation-only */
-	if (label === 'desktop.aiApps') return desktopText('aiApps');
-	if (label === 'desktop.connectAiApps') return desktopText('title');
-	if (label === 'desktop.openAiSettings') return desktopText('openAiSettings');
+	if (label === 'desktop.aiApps') return desktopLocale()?.('aiApps') ?? t('export.sheet.settings');
+	if (label === 'desktop.connectAiApps')
+		return desktopLocale()?.('title') ?? t('export.sheet.settings');
+	if (label === 'desktop.openAiSettings')
+		return desktopLocale()?.('openAiSettings') ?? t('export.sheet.settings');
 	/* @end-automation-only */
 	return t(label);
 }

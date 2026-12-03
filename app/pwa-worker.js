@@ -14,6 +14,13 @@ const FILE_URLS = FILES.map((file) => ({ ...file, url: new URL(file.path, SCOPE)
 const CURRENT_FILES = new Map(FILE_URLS.map((file) => [file.url, file]));
 const REQUIRED_FILES = FILE_URLS.filter((file) => !file.optional);
 const LOCALES = new Map(FILE_URLS.filter((file) => file.locale).map((file) => [file.locale, file]));
+// Desktop-only chunks and styles. They never block install and stay out of the web precache; the shell warms them
+// into this release's cache after it detects the native bridge, so its workspace still opens offline.
+// Older test fixtures and recovery payloads may predate the desktop inventory; warming then has nothing to do.
+const DESKTOP_URLS = (typeof DESKTOP_FILES === 'undefined' ? [] : DESKTOP_FILES).map((file) => ({
+	...file,
+	url: new URL(file.path, SCOPE).href
+}));
 const optionalDownloads = new Map();
 const INDEX = new URL(`index.html?pd-build=${encodeURIComponent(RELEASE.build)}`, SCOPE).href;
 
@@ -229,6 +236,23 @@ async function verify(repair = true) {
 	return true;
 }
 
+let desktopWarm;
+/** Copy every desktop-only file into this release's cache, verifying it, so the shell works offline after one visit. */
+function warmDesktop() {
+	desktopWarm ??= (async () => {
+		const cache = await caches.open(CACHE);
+		let warmed = 0;
+		for (const file of DESKTOP_URLS) {
+			if (!(await verified(await cache.match(file.url), file))) await download(file, cache);
+			warmed++;
+		}
+		return warmed;
+	})().finally(() => {
+		desktopWarm = undefined;
+	});
+	return desktopWarm;
+}
+
 async function savePartial(cache) {
 	const requests = await cache.keys();
 	if (!requests.length) return;
@@ -356,6 +380,26 @@ self.addEventListener('message', (event) => {
 					console.warn('PixelDoll could not prepare a language for offline use:', error);
 				})
 			);
+		return;
+	}
+	if (message?.type === 'WARM_DESKTOP') {
+		const port = event.ports[0];
+		event.waitUntil(
+			(async () => {
+				try {
+					await rememberClient(event);
+					const warmed = await warmDesktop();
+					port?.postMessage({ warmed });
+				} catch (error) {
+					const message =
+						error instanceof Error
+							? error.message
+							: 'The desktop files could not be cached for offline use.';
+					if (port) port.postMessage({ error: message });
+					else console.warn('PixelDoll could not cache the desktop files for offline use:', error);
+				}
+			})()
+		);
 		return;
 	}
 	const port = event.ports[0];
@@ -517,12 +561,14 @@ async function staticResponse(request) {
 			);
 		}
 	}
+	// Match by URL: a module request can carry an Origin the stored response varies on, while the cached
+	// download kept none. Verified bytes are keyed by URL only, as currentResponse already does.
 	const own = await caches.open(CACHE);
-	const match = await own.match(request);
+	const match = await own.match(request.url);
 	if (match) return match;
 	for (const name of await caches.keys()) {
 		if (!name.startsWith(PREFIX) || name === CACHE) continue;
-		const response = await (await caches.open(name)).match(request);
+		const response = await (await caches.open(name)).match(request.url);
 		if (response) return response;
 	}
 	// Fetching an old public path from today's deploy would silently substitute another release's bytes.

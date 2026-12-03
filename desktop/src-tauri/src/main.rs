@@ -23,7 +23,7 @@ use tauri::{
 const MAIN: &str = "main";
 const SETTINGS: &str = "ai-settings";
 #[cfg(not(feature = "test-isolation"))]
-const LIVE_STUDIO: &str = "https://pixeldoll.app/desktop/";
+const LIVE_STUDIO: &str = "https://pixeldoll.app/";
 const HIDDEN_ARG: &str = "--mcp-hidden";
 const UNREGISTER_ARG: &str = "--mcp-unregister";
 #[cfg(windows)]
@@ -193,12 +193,12 @@ fn live_studio_url() -> std::io::Result<Option<Url>> {
                     && url.port().is_some()
                     && url.username().is_empty()
                     && url.password().is_none()
-                    && url.path() == "/desktop/"
+                    && url.path() == "/"
                     && url.query().is_none()
                     && url.fragment().is_none()
             })
             .map(Some)
-            .ok_or_else(|| std::io::Error::other("Expected a loopback desktop fixture URL"))
+            .ok_or_else(|| std::io::Error::other("Expected a loopback Studio root fixture URL"))
     }
     #[cfg(not(feature = "test-isolation"))]
     Ok(Some(LIVE_STUDIO.parse().expect("valid Studio URL")))
@@ -328,11 +328,15 @@ fn is_studio_origin(url: &Url, live: Option<&Url>) -> bool {
         }
 }
 
+// Studio owns every path on its exact origin, so in-app navigation and service
+// worker reloads stay inside the shell and its broker capability.
 fn is_hosted_studio(url: &Url, live: &Url) -> bool {
-    url.username().is_empty()
-        && url.password().is_none()
-        && url.origin() == live.origin()
-        && url.path().starts_with("/desktop/")
+    url.username().is_empty() && url.password().is_none() && url.origin() == live.origin()
+}
+
+// Match the bundled recovery page exactly; the hosted origin may serve any path.
+fn is_offline(url: &Url) -> bool {
+    url.as_str() == OFFLINE_URL
 }
 
 #[cfg(windows)]
@@ -356,9 +360,7 @@ fn start_live_window(window: &WebviewWindow, live: Url) -> tauri::Result<()> {
                         result.WebErrorStatus(&mut status)?;
                         if !ok.as_bool()
                             && status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED
-                            && !fallback
-                                .url()
-                                .is_ok_and(|url| url.path() == "/offline.html")
+                            && !fallback.url().is_ok_and(|url| is_offline(&url))
                         {
                             let _ = fallback.navigate(OFFLINE_URL.parse().unwrap());
                         }
@@ -665,7 +667,7 @@ fn reopen(app: &AppHandle) {
     let Some(window) = app.get_webview_window(MAIN) else {
         return;
     };
-    if window.url().is_ok_and(|url| url.path() == "/offline.html")
+    if window.url().is_ok_and(|url| is_offline(&url))
         && let Ok(Some(live)) = live_studio_url()
         && let Err(error) = window.navigate(live)
     {

@@ -4,11 +4,11 @@ import { GRANT_DURATION_MS, Grant } from '../../src/studio/automation/paid/ledge
 
 beforeEach(() => {
 	vi.resetModules();
-	vi.stubEnv('MODE', 'desktop');
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
 });
 afterEach(() => {
 	vi.doUnmock('../../src/studio/automation/paid/index.ts');
-	vi.unstubAllEnvs();
+	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 

@@ -1,11 +1,17 @@
 import { compareVersions } from '../lib/releases.ts';
 import { repository } from '../lib/repository.ts';
 
-export type DesktopBuild = { version: string; platform: string; updates: boolean };
+export type DesktopBuild = { version: string; platform: string; testIsolation?: boolean };
 
-type CheckResult =
+export type DesktopUpdateResult =
 	{ kind: 'unavailable' | 'current' } | { kind: 'available'; version: string; url: string };
 
+const supportedPlatforms = new Set([
+	'windows-x86_64',
+	'macos-aarch64',
+	'macos-x86_64',
+	'linux-x86_64'
+]);
 const number = '(?:0|[1-9][0-9]{0,8})';
 const versionPattern = new RegExp(`^${number}\\.${number}\\.${number}$`);
 const tagPattern = new RegExp(`^(?:desktop-)?v${number}\\.${number}\\.${number}$`);
@@ -15,8 +21,13 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 export async function checkDesktopUpdate(
 	build: DesktopBuild,
 	signal?: AbortSignal
-): Promise<CheckResult> {
-	if (!build.updates || !versionPattern.test(build.version)) return { kind: 'unavailable' };
+): Promise<DesktopUpdateResult> {
+	if (
+		build.testIsolation ||
+		!supportedPlatforms.has(build.platform) ||
+		!versionPattern.test(build.version)
+	)
+		return { kind: 'unavailable' };
 	const timeout = AbortSignal.timeout(10_000);
 	const response = await fetch('https://pixeldoll.app/releases/desktop.json', {
 		cache: 'no-cache',

@@ -62,8 +62,8 @@
 	} from './settingsNavigation.svelte.ts';
 	/* @automation-only */
 	import Plug from '@lucide/svelte/icons/plug';
-	import { isDesktop } from '../desktop/native.ts';
-	import AiAccessStatus from '../desktop/ui/AiAccessStatus.svelte';
+	import { isDesktop, isHostedDesktop } from '../lib/renderer.ts';
+	import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
 	/* @end-automation-only */
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
@@ -139,7 +139,7 @@
 						entries: [
 							{
 								id: 'connect-ai-apps',
-								label: __DESKTOP_LIVE__ ? 'desktop.openAiSettings' : 'desktop.connectAiApps',
+								label: isHostedDesktop() ? 'desktop.openAiSettings' : 'desktop.connectAiApps',
 								names: ['MCP']
 							}
 						]
@@ -389,11 +389,17 @@
 			names?: readonly string[];
 		}[];
 	}[];
-	const available = sections.filter(
-		(section) =>
-			!workspaceCopy ||
-			(!isCreationSection(section.id) &&
-				!['pixellab', 'library', 'trash', 'developer'].includes(section.id))
+	const available = $derived(
+		sections.filter((section) => {
+			/* @automation-only */
+			if (section.id === 'ai-apps') return !!desktopLocale();
+			/* @end-automation-only */
+			return (
+				!workspaceCopy ||
+				(!isCreationSection(section.id) &&
+					!['pixellab', 'library', 'trash', 'developer'].includes(section.id))
+			);
+		})
 	);
 	const groups: SettingsSection[][] = [
 		[
@@ -406,9 +412,11 @@
 		['export', 'library', 'trash'],
 		['developer', 'about']
 	];
-	const navigation = groups
-		.map((group) => available.filter(({ id }) => group.includes(id)))
-		.filter((group) => group.length);
+	const navigation = $derived(
+		groups
+			.map((group) => available.filter(({ id }) => group.includes(id)))
+			.filter((group) => group.length)
+	);
 	const canReset = $derived(!workspaceCopy && !settingsNavigation.fromExport);
 	const searchable = $derived(
 		available.flatMap((section) =>
@@ -710,11 +718,17 @@
 				{/if}
 				<!-- @automation-only -->
 			{:else if active.id === 'ai-apps'}
-				{#if __DESKTOP_LIVE__}
-					<AiAccessStatus disabled={busy} />
-				{:else}
+				{#if import.meta.env.MODE === 'desktop'}
 					{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
 						<ConnectAiApps disabled={busy} />
+					{/await}
+				{:else}
+					{#await import('../desktop/ui/AiAccessStatus.svelte') then { default: AiAccessStatus }}
+						<AiAccessStatus disabled={busy} />
+					{:catch}
+						<p class="bu-muted" role="status">
+							{desktopLocale()?.('accessUnknown') ?? t('pwa.downloadIncomplete')}
+						</p>
 					{/await}
 				{/if}
 				<!-- @end-automation-only -->

@@ -18,7 +18,12 @@ use tokio::{
     sync::{Semaphore, watch},
 };
 
-use crate::{BridgeError, broker::Call, ipc, stdio::Stdio};
+use crate::{
+    BridgeError,
+    broker::{Call, ToolPolicy, sanitize_client_name},
+    ipc,
+    stdio::Stdio,
+};
 
 const MAX_STDIO_LINE: usize = 128 * 1024;
 const CALLS_PER_SESSION: usize = 8;
@@ -79,29 +84,18 @@ impl ServerHandler for PixelDoll {
         let Ok(_permit) = self.calls.try_acquire() else {
             return Ok(tool_error(BridgeError::Busy).into());
         };
+        let reported_client_name = context
+            .client_info()
+            .map(|client| sanitize_client_name(&client.name));
         let call = Call {
             id: uuid::Uuid::new_v4().to_string(),
             session: self.session.id.clone(),
-            client_name: if matches!(
-                request.name.as_ref(),
-                "request_budget"
-                    | "export_character"
-                    | "export_item"
-                    | "export_move"
-                    | "share_media"
-                    | "export_library_backup"
-            ) {
-                context.client_info().map(|client| {
-                    client
-                        .name
-                        .chars()
-                        .filter(|c| !c.is_control())
-                        .take(80)
-                        .collect()
-                })
+            client_name: if ToolPolicy::legacy(&request.name).client_name {
+                reported_client_name.clone()
             } else {
                 None
             },
+            reported_client_name,
             name: request.name.into_owned(),
             arguments: serde_json::Value::Object(request.arguments.unwrap_or_default()),
         };
@@ -125,6 +119,22 @@ fn list_error(error: BridgeError) -> ErrorData {
 fn decode_result(value: serde_json::Value) -> Result<CallToolResult, BridgeError> {
     let mut result: CallToolResult =
         serde_json::from_value(value).map_err(|_| BridgeError::InvalidMessage)?;
+    // Only Studio's supported result content crosses the boundary. The
+    // renderer cannot attach protocol metadata or resource links to a reply.
+    for content in &mut result.content {
+        match content {
+            ContentBlock::Text(text) => {
+                text.meta = None;
+                text.annotations = None;
+            }
+            ContentBlock::Image(image) if image.mime_type == "image/png" => {
+                image.meta = None;
+                image.annotations = None;
+            }
+            _ => return Err(BridgeError::InvalidMessage),
+        }
+    }
+    result.meta = None;
     result.result_type = Some(ResultType::COMPLETE);
     Ok(result)
 }
@@ -231,12 +241,23 @@ mod tests {
     #[test]
     fn preserves_native_image_content() {
         let image = json!({"type":"image","data":"AA==","mimeType":"image/png"});
-        let value = json!({"content":[image]});
+        let value = json!({
+            "_meta": {"grant": "localFiles"},
+            "content":[{"_meta": {"grant": "localFiles"}, "annotations": {"priority": 1}, "type":"text","text":"data"}, image],
+        });
         let result = serde_json::to_value(decode_result(value).unwrap()).unwrap();
-        assert_eq!(result["content"][0], image);
+        assert_eq!(result["content"][0], json!({"type":"text","text":"data"}));
+        assert_eq!(result["content"][1], image);
+        assert!(result.get("_meta").is_none());
         assert_eq!(result["resultType"], "complete");
         assert!(matches!(
             decode_result(json!({"content": 0})),
+            Err(BridgeError::InvalidMessage)
+        ));
+        assert!(matches!(
+            decode_result(
+                json!({"content":[{"type":"image","data":"AA==","mimeType":"image/svg+xml"}]})
+            ),
             Err(BridgeError::InvalidMessage)
         ));
     }

@@ -21,6 +21,9 @@
 	import { claimSheetExit } from './sheetExit.ts';
 	import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 	import { app } from '../lib/app.svelte.ts';
+	/* @automation-only */
+	import { isHostedDesktop } from '../lib/renderer.ts';
+	/* @end-automation-only */
 	import {
 		openStartupUpdateWindow,
 		claimStartupUpdate,
@@ -62,7 +65,7 @@
 			const allowAbout = () =>
 				source === 'about' && updateNotice.aboutOpen && !settingsNavigation.fromExport;
 			/* @automation-only */
-			if (__DESKTOP_LIVE__) prepareDesktopRecovery = () => prepareForUpdate(allowAbout);
+			if (isHostedDesktop()) prepareDesktopRecovery = () => prepareForUpdate(allowAbout);
 			/* @end-automation-only */
 			const reason = updateBlocked(allowAbout);
 			if (reason) {
@@ -87,7 +90,7 @@
 		dialog.close();
 		mode = null;
 		/* @automation-only */
-		if (__DESKTOP_LIVE__) prepareDesktopRecovery = prepareForUpdate;
+		if (isHostedDesktop()) prepareDesktopRecovery = prepareForUpdate;
 		/* @end-automation-only */
 		restoreTrigger(from);
 	}
@@ -98,7 +101,7 @@
 		error = '';
 		try {
 			/* @automation-only */
-			if (__DESKTOP_LIVE__) {
+			if (isHostedDesktop()) {
 				await applyUpdate(prepareDesktopRecovery, undefined, 'fresh-navigation');
 				return;
 			}
@@ -262,7 +265,7 @@
 			{:else if error}
 				<p role="alert">{displayNestedMessage(error)}</p>
 				<!-- @automation-only -->
-				{#if !__DESKTOP_LIVE__}
+				{#if !isHostedDesktop()}
 					<!-- @end-automation-only -->
 					<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
 					<!-- @automation-only -->

@@ -190,7 +190,7 @@ test('a failed queue recovery explains why update and local deletion are unavail
 });
 
 test('desktop spending waits for the saved queue to finish recovering', async () => {
-	vi.stubEnv('MODE', 'desktop');
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
 	try {
 		const s = await import('../../src/studio/state.svelte.ts');
 		s.doc.loading = false;
@@ -203,7 +203,7 @@ test('desktop spending waits for the saved queue to finish recovering', async ()
 		notify({ role: 'follower', recovering: false, recoveryFailed: false });
 		expect(s.paidStudioReady()).toBe(true);
 	} finally {
-		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
 	}
 });
 
@@ -3832,7 +3832,7 @@ describe('optional review', () => {
 		const manifest = fixtureManifest();
 		mocks.load.mockResolvedValue({ rec: { id: 'project', manifest } });
 		mockAccount.key = 'key';
-		vi.stubEnv('MODE', 'desktop');
+		vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
 		try {
 			const state = await import('../../src/studio/state.svelte.ts');
 			const { rerollFailed } = await import('../../src/lib/items/run.ts');
@@ -3867,7 +3867,7 @@ describe('optional review', () => {
 			expect(previous.activityScope).toBe('paid:original');
 			expect(previous.calls[1].recId).toBe('failed');
 		} finally {
-			vi.unstubAllEnvs();
+			vi.unstubAllGlobals();
 		}
 	});
 

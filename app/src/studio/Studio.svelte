@@ -78,6 +78,7 @@
 	import LibraryBackupButton from './LibraryBackupButton.svelte';
 	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
+	import { studioPwaAvailable } from '../lib/renderer.ts';
 	import { offerReleaseNews, releaseNews, startReleaseNews } from './releaseNews.svelte.ts';
 	import TipsHost from './tips/TipsHost.svelte';
 
@@ -542,8 +543,7 @@
 />
 
 <div class="studio-app" onclickcapture={rememberActivation}>
-	{#if /* @automation-only */ (__DESKTOP_LIVE__ || import.meta.env.MODE !== 'desktop') && /* @end-automation-only */ !workspaceCopy}<PwaRuntime
-		/>{/if}
+	{#if studioPwaAvailable && !workspaceCopy}<PwaRuntime />{/if}
 	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. -->
 	{#if !workspaceCopy && 'showDirectoryPicker' in window}<Lazy
 			load={parts.projectFolder}

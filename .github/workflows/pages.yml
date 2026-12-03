@@ -52,7 +52,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build:pages
-      - name: Verify hosted Desktop route
+      - name: Verify root build and desktop detection
         run: |
           npx playwright install chromium --only-shell
           node scripts/desktop-live-smoke.mjs

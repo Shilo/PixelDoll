@@ -1,4 +1,4 @@
-use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI};
+use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI, RENDERER_ABI_MIN};
 use pixeldoll_registration::Registration;
 use serde_json::Value;
 #[cfg(feature = "test-isolation")]
@@ -25,11 +25,13 @@ pub fn desktop_build(app: AppHandle, state: State<'_, Desktop>) -> Value {
     serde_json::json!({
         "version": app.package_info().version.to_string(),
         "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
-        "rendererAbi": RENDERER_ABI,
+        "rendererAbi": RENDERER_ABI_MIN,
+        "rendererAbiMin": RENDERER_ABI_MIN,
+        "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": state.renderer.borrow().to_string(),
         "rendererReloadFence": true,
-        "updates": !cfg!(feature = "test-isolation")
-            && option_env!("PIXELDOLL_DESKTOP_UPDATE_CHECK") == Some("1")
+        "rendererFeatures": ["reload-fence"],
+        "testIsolation": cfg!(feature = "test-isolation")
     })
 }
 
@@ -133,11 +135,11 @@ pub async fn desktop_next(
         return Err(BridgeError::Disconnected);
     }
     state.broker.renderer_ready(generation, abi, catalog)?;
-    Ok(tokio::select! {
+    tokio::select! {
         biased;
-        _ = renderer.changed() => None,
-        call = tokio::time::timeout(Duration::from_secs(20), state.broker.next(generation)) => call.unwrap_or(None),
-    })
+        _ = renderer.changed() => Err(BridgeError::Disconnected),
+        call = tokio::time::timeout(Duration::from_secs(20), state.broker.next(generation)) => Ok(call.unwrap_or(None)),
+    }
 }
 
 #[tauri::command]

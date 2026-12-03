@@ -8,6 +8,9 @@
 // Only a leader marks orphaned `submitting` records lost, so another live tab's in-flight jobs are never touched.
 // Credentials stay in the connected tab. BroadcastChannel is origin-wide (including sibling Pages sites), so it carries
 // only ledger notifications and a credential-free forget signal; keys are never broadcast or accepted from messages.
+/* @automation-only */
+import { automationEnabled } from '../renderer.ts';
+/* @end-automation-only */
 import {
 	api as realApi,
 	ApiError,
@@ -493,13 +496,12 @@ class ResultNotStored extends Error {
 }
 
 /* @automation-only */
-const paidScopes =
-	import.meta.env?.MODE === 'desktop' || import.meta.env?.MODE === 'webmcp'
-		? new Map<
-				string,
-				{ approved: () => boolean; verify?: () => Promise<boolean>; postInvoked: boolean }
-			>()
-		: undefined;
+const paidScopes = automationEnabled()
+	? new Map<
+			string,
+			{ approved: () => boolean; verify?: () => Promise<boolean>; postInvoked: boolean }
+		>()
+	: undefined;
 
 function paidPostScope(method: JobRec['method'], scope?: string) {
 	return paidScopes && method === 'POST' && scope?.startsWith('paid:') ? scope : undefined;
@@ -2792,9 +2794,15 @@ export class Queue {
 							const jobs = [...this.recs.values()].filter((job) => job.activityScope === scope);
 							let saved = false;
 							if (jobs.every((job) => !live(job) && !this.unsaved(job.id))) {
-								const { reconcilePaidActivity } =
-									await import('../../studio/automation/paid/index.ts');
-								saved = await reconcilePaidActivity(scope, jobs);
+								const paid = await import('../../studio/automation/paid/index.ts').catch(
+									(error: unknown) => {
+										console.warn(
+											'PixelDoll kept paid Activity while AI app tools were unavailable.',
+											error
+										);
+									}
+								);
+								if (paid) saved = await paid.reconcilePaidActivity(scope, jobs);
 							}
 							reconciled.set(scope, saved);
 						}

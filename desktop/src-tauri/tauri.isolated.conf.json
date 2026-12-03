@@ -23,7 +23,7 @@
         {
           "identifier": "desktop-isolated-live",
           "local": false,
-          "remote": { "urls": ["http://127.0.0.1:*/desktop/*"] },
+          "remote": { "urls": ["http://127.0.0.1:*/*"] },
           "webviews": ["main"],
           "permissions": [
             "core:event:allow-listen", "core:event:allow-unlisten",

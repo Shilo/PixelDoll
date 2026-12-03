@@ -22,8 +22,8 @@ struct Channel {
     bundles: &'static [BundleType],
 }
 
-// Adding a channel requires a qualified native release and the matching public key
-// in the local bundle config. Pages never supplies any updater configuration.
+// Enable only after the private signed upgrade rehearsal qualifies the channel and
+// safe restart path. Hosted Studio release links do not authorize native updates.
 const CHANNEL: Option<Channel> = None;
 const MAX_MANIFEST_BYTES: usize = 256 * 1024;
 const MAX_INSTALLER_BYTES: usize = 256 * 1024 * 1024;

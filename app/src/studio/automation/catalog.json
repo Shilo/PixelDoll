@@ -526,6 +526,7 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": { "clientName": true },
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": false,
@@ -782,6 +783,7 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": { "timeout": "pickerDelivery", "clientName": true },
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -1078,6 +1080,7 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": { "timeout": "interactive" },
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -1171,6 +1174,7 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": { "timeout": "interactive", "clientName": true },
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -1417,6 +1421,7 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": { "timeout": "interactive" },
 			"readOnlyHint": true,
 			"consequentialHint": false,
 			"untrustedContentHint": true,
@@ -1458,6 +1463,7 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": { "timeout": "interactive", "clientName": true },
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -1569,6 +1575,7 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": { "timeout": "interactive", "clientName": true },
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -1598,6 +1605,7 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": { "timeout": "interactive", "clientName": true },
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -1626,6 +1634,7 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": { "timeout": "interactive" },
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,

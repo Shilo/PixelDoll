@@ -8,6 +8,9 @@ import { workspaceCopy } from './lib/store/workspace-mode.ts';
 import { displayError, setupI18n } from './lib/i18n.ts';
 import { errorKey, errorText } from './lib/message.ts';
 import { startupBegan } from './studio/state.svelte.ts';
+/* @automation-only */
+import { isDesktop } from './lib/renderer.ts';
+/* @end-automation-only */
 
 export async function launchStudio() {
 	startupBegan();
@@ -86,4 +89,10 @@ export async function launchStudio() {
 
 	mount(App, { target });
 	startup?.remove();
+	/* @automation-only */
+	if (!workspaceCopy && isDesktop())
+		void import('./locales/desktop/runtime.svelte.ts')
+			.then(({ loadDesktopText }) => loadDesktopText())
+			.catch((error) => console.warn('PixelDoll could not load desktop translations.', error));
+	/* @end-automation-only */
 }
