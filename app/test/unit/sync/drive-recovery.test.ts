@@ -311,3 +311,42 @@ it('stops a split Drive root after both roots become visible', async () => {
 		now.mockRestore();
 	}
 });
+
+it('pauses sync once concurrent devices folders under one root become visible', async () => {
+	const { fake, open, named } = drive();
+	await open().put('pixeldoll-sync.json', Uint8Array.of(1));
+	let isolate = true;
+	const connect = () => {
+		let ownFolder: string | undefined;
+		return open(async (input, init) => {
+			const url = new URL(String(input));
+			if (isolate && url.searchParams.get('q')?.startsWith("name = 'devices' and"))
+				return json(200, { files: ownFolder ? [{ id: ownFolder }] : [] });
+			const response = await fake.fetch(input, init);
+			if (init?.method === 'POST' && typeof init.body === 'string') {
+				const metadata = JSON.parse(init.body);
+				if (metadata.name === 'devices') ownFolder = metadata.id;
+			}
+			return response;
+		});
+	};
+	const left = connect();
+	const right = connect();
+	await Promise.all([
+		left.put('devices/a.json', Uint8Array.of(1)),
+		right.put('devices/b.json', Uint8Array.of(2))
+	]);
+	expect(named('PixelDoll')).toHaveLength(1);
+	expect(named('devices')).toHaveLength(2);
+	isolate = false;
+	const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+	try {
+		await expect(left.put('devices/a.json', Uint8Array.of(3))).rejects.toThrow('duplicate');
+		await expect(right.list('devices/')).rejects.toThrow('duplicate');
+		await expect(open().list('devices/')).rejects.toThrow('duplicate');
+		expect(named('a.json')).toHaveLength(1);
+		expect(named('b.json')).toHaveLength(1);
+	} finally {
+		now.mockRestore();
+	}
+});
