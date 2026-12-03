@@ -19,7 +19,11 @@ export function installApprovals(focus?: () => Promise<unknown>): () => void {
 				if (current !== revision) return;
 				displayed = mount(Dialog, {
 					target: document.body,
-					props: { approval, answer: (approved: boolean) => answerApproval(approval.id, approved) }
+					props: {
+						approval,
+						answer: (approved: boolean, dailyLimit?: number) =>
+							answerApproval(approval.id, approved, dailyLimit)
+					}
 				});
 				await focus?.();
 			} catch {

@@ -1,23 +1,27 @@
 <script lang="ts">
 	import { formatNumber, t } from 'svelte-whisper';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
+	import type { Approval } from '../../studio/automation/paid/approval.ts';
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
+	import PixelLabUsage from '../../studio/PixelLabUsage.svelte';
+	import DailyLimitField, { formatDailyLimit, parseDailyLimit } from './DailyLimitField.svelte';
 
 	let {
 		approval,
 		answer
 	}: {
-		approval: {
-			id: string;
-			purpose: string;
-			generations: number;
-			usd?: number;
-			clientLabel?: string;
-		};
-		answer: (approved: boolean) => void;
+		approval: Approval;
+		answer: (approved: boolean, dailyLimit?: number) => void;
 	} = $props();
 
 	let answered = false;
+	const id = $props.id();
+	let optIn = $state(false);
+	let limitInput = $derived(formatDailyLimit(approval.autoApproval?.limit ?? 100));
+	const canOptIn = $derived(!!approval.autoApproval && !approval.autoApproval.enabled);
+	const dailyLimit = $derived(parseDailyLimit(limitInput));
+	const blocked = $derived(canOptIn && optIn && dailyLimit === undefined);
+	const approvedToday = $derived(approval.autoApproval?.approvedToday ?? 0);
 	const requester = $derived(approval.clientLabel?.trim());
 	const gens = $derived(
 		text('upToGens', {
@@ -41,9 +45,9 @@
 	);
 
 	function respond(approved: boolean) {
-		if (answered) return;
+		if (answered || (approved && blocked)) return;
 		answered = true;
-		answer(approved);
+		answer(approved, approved && canOptIn && optIn ? dailyLimit : undefined);
 	}
 </script>
 
@@ -51,6 +55,7 @@
 	title={text('approveTitle')}
 	action={text('approve', { cost })}
 	cancel={t('common.cancel')}
+	{blocked}
 	onconfirm={() => respond(true)}
 	oncancel={() => respond(false)}
 >
@@ -70,6 +75,25 @@
 		<p>{text('budgetScope')}</p>
 		<p>{text('budgetReplacement')}</p>
 		<p>{text('budgetRevocation')}</p>
+		<div class="spending">
+			<PixelLabUsage detailed />
+			{#if approvedToday > 0}
+				<p>{text('approvedForAiToday', { gens: formatNumber(approvedToday) })}</p>
+			{/if}
+			{#if approval.autoApproval?.blocked}
+				<p>{text('autoApprovalBlocked')}</p>
+			{/if}
+			{#if canOptIn}
+				<div class="auto-approval">
+					<label class="bu-check">
+						<input type="checkbox" bind:checked={optIn} aria-describedby="{id}-scope" />
+						<strong>{text('autoApproveFuture')}</strong>
+					</label>
+					<p id="{id}-scope" class="bu-small">{text('autoApproveScope')}</p>
+					{#if optIn}<DailyLimitField bind:value={limitInput} />{/if}
+				</div>
+			{/if}
+		</div>
 	</div>
 	{#snippet actionButton(label, disabled, activate)}
 		<button type="button" class="bu-btn" data-variant="primary" {disabled} onclick={activate}>
@@ -88,5 +112,15 @@
 	}
 	.purpose bdi {
 		display: block;
+	}
+	.spending,
+	.auto-approval {
+		display: grid;
+		gap: var(--bu-space-2);
+		border-block-start: 1px solid var(--bu-line);
+		padding-block-start: var(--bu-space-2);
+	}
+	.auto-approval label {
+		min-block-size: 24px;
 	}
 </style>
