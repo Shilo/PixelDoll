@@ -181,6 +181,7 @@ test('the actual inpaint request enables lower clothing and keeps reference cell
 	const manifest = {
 		rig: {
 			cell: { w: 64, h: 64 },
+			pivot: { x: 32, y: 56 },
 			baseItem: 'base',
 			baseHash: hash,
 			directions: [{ id: 'south' }],

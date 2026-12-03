@@ -955,11 +955,11 @@
 		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
-		"moveItemArtwork": "Mevcut kareler çizildikleri konumda kalır. Katman sırası yeni yuvaya göre belirlenir. İşaretli yuvalarda daha fazla kare için yeni bir sürüm gerekir.",
-		"moveItemNeedsVersion": "Daha fazla kare için yeni bir sürüm gerekir.",
+		"moveItemArtwork": "Mevcut kareler çizildikleri konumda kalır. Katman sırası yeni yuvaya göre belirlenir.",
+
 		"moveItemBack": "Eşya işlemlerine dön",
 		"moveItemTookOff": "{names} çıkarıldı.",
-		"itemMovedDrawing": "Bu eşya başka bir yuva için çizildi. Daha fazla kare üretmek için bu yuvada yeni bir sürüm oluşturun.",
+
 		"itemMoved": "{name}, {label} yuvasına taşındı.",
 		"itemMoveBusy": "Bu eşyayı taşımadan önce ilgili üretimi tamamla veya iptal et.",
 		"itemMoveChanged": "Eşya veya yuva değişti. Tekrar dene.",

@@ -930,11 +930,11 @@
 		"favoriteSaveFailed": "无法保存收藏。请重试。",
 		"moveItemTo": "移至槽位",
 		"dragItem": "正在拖动{name}。请放到其他槽位。",
-		"moveItemArtwork": "现有帧保留绘制时的位置。图层顺序按新槽位调整。标记的槽位需要创建新版本才能生成更多帧。",
-		"moveItemNeedsVersion": "需要创建新版本才能生成更多帧。",
+		"moveItemArtwork": "现有帧保留绘制时的位置。图层顺序按新槽位调整。",
+
 		"moveItemBack": "返回物品操作",
 		"moveItemTookOff": "已卸下{names}。",
-		"itemMovedDrawing": "此物品是为其他槽位绘制的。要生成更多帧，请在此槽位中创建新版本。",
+
 		"itemMoved": "已将{name}移至{label}。",
 		"itemMoveBusy": "请先完成或丢弃相关生成，再移动此装备。",
 		"itemMoveChanged": "装备或槽位已变更。请重试。",

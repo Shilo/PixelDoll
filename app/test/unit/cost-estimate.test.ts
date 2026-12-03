@@ -440,6 +440,7 @@ describe('cost estimate', () => {
 			items: [{ id: 'sword', slot: 'main_hand' }]
 		});
 		m.items[1].layers[0].cell = { w: 96, h: 96 };
+		m.items[1].layers[0].pivot = { x: m.rig.pivot.x + 16, y: m.rig.pivot.y + 16 };
 		const c = characterOf('rig-test', m, { ...defaults, itemDrawing: 'anchor' });
 		const seed = firstPass(seedInputs(c));
 		expect(characterCost(c, seed).items.toGo).toBe(15);

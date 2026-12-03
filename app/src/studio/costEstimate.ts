@@ -29,7 +29,8 @@ import {
 	type Method,
 	type StandingItemModel
 } from '../lib/items/items.ts';
-import { requireSlot } from '../lib/items/slots.ts';
+import { itemAnimationSlot, requireSlot } from '../lib/items/slots.ts';
+import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
 import { errorKey } from '../lib/message.ts';
 import {
@@ -682,7 +683,7 @@ export function characterCost(
 	const noFit = { gens: 0, keptGens: 0, checks: [] as string[] };
 	const fitCost = (item: Item, index: number, dirs: DirectionName[]) => {
 		const method = methodOf(item),
-			slot = requireSlot(original, item.slot),
+			slot = item.route ? itemAnimationSlot(original, item) : requireSlot(original, item.slot),
 			pad = padOf(slot, method, rig.cell);
 		const made: Item = item.route
 			? item
@@ -697,7 +698,8 @@ export function characterCost(
 							id: 'main',
 							role: 'fg',
 							z: 0,
-							cell: { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad }
+							cell: { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad },
+							pivot: { x: rig.pivot.x + pad, y: rig.pivot.y + pad }
 						}
 					]
 				};
@@ -742,7 +744,7 @@ export function characterCost(
 			if (held)
 				return (
 					sum +
-					repairGridPlan(made.layers[0]?.cell ?? rig.cell, frames, preferTierOneRepair).reduce(
+					repairGridPlan(itemMoveFrame(rig, made), frames, preferTierOneRepair).reduce(
 						(total, batch) => total + batch.gens,
 						0
 					)
@@ -750,16 +752,10 @@ export function characterCost(
 			return (
 				sum +
 				planGens(
-					planAnchoredMove(
-						rig,
-						{
-							standing,
-							dressed: { [dir]: 'sha256:cost' }
-						},
-						anim,
-						[dir]
-					),
-					rig.cell
+					planAnchoredMove(rig, { ...made, standing, dressed: { [dir]: 'sha256:cost' } }, anim, [
+						dir
+					]),
+					itemMoveFrame(rig, made)
 				)
 			);
 		}, 0);

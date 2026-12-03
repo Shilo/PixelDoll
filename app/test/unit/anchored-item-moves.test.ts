@@ -7,9 +7,11 @@ import {
 	type RigCtx
 } from '../../src/lib/items/run.ts';
 import { anchorable, itemDrawingFor, planAnchoredMove } from '../../src/lib/items/items.ts';
+import { relocateItem } from '../../src/lib/items/relocate.ts';
+import { requireSlot } from '../../src/lib/items/slots.ts';
 import { missingItemMoves, itemMoveOffer } from '../../src/studio/create.ts';
 import { movePlan } from '../../src/studio/apiPlans.ts';
-import { bytesToBase64 } from '../../src/lib/image/png.ts';
+import { bytesToBase64, makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { encodePngBytes, decodePngBytes } from '../../src/lib/image/pngraw.ts';
@@ -104,7 +106,9 @@ async function fixture(frames = 18): Promise<RigCtx> {
 				const image = await decodePngBytes(
 					Uint8Array.from(atob(frame.image.base64), (ch) => ch.charCodeAt(0))
 				);
-				if (!ledger.transparent || i === 0) image.data.set([180, 20, 30, 255], (18 * 64 + 20) * 4);
+				const pad = (image.w - 64) / 2;
+				if (!ledger.transparent || i === 0)
+					image.data.set([180, 20, 30, 255], ((18 + pad) * image.w + 20 + pad) * 4);
 				const paint = i > 0 && ledger.colors[i - 1];
 				if (paint) for (let x = 20; x < 24; x++) image.data.set(paint, (18 * 64 + x) * 4);
 				const bytes = await encodePngBytes(image),
@@ -181,6 +185,89 @@ test('two-view unrigged imports extend just the chosen sparse move, reusing thei
 		});
 	}
 	expect(ledger.billed).toBe(2);
+});
+
+test('a Face item reassigned to Legs uses its saved design and normal quote', async () => {
+	const ctx = await fixture(3),
+		m = ctx.rec.manifest,
+		item = m.items[1];
+	const face = requireSlot(m, 'face_acc');
+	m.slots.push(face);
+	item.slot = face.id;
+	const moved = relocateItem(m, item, requireSlot(m, 'legs'))!;
+	const [spec] = missingItemMoves(m, moved.id, 'anchor', 77);
+	expect(spec).toMatchObject({ id: 'custom_18', itemMethod: 'anchor', dirs: ['east'] });
+	expect(itemMoveOffer(m, [spec]).gens).toBe(10);
+	await animateAnchoredItem(ctx, moved, spec.id, spec.dirs!, spec.seed);
+	const saved = vi.mocked(saveItem).mock.calls[0][1];
+	expect(saved.slot).toBe('legs');
+	expect(saved.dressed).toEqual(item.dressed);
+	expect(saved.layers[0].cells?.stand_any_name).toEqual(item.layers[0].cells?.stand_any_name);
+	expect(saved.layers[0].cells?.custom_18?.east).toHaveLength(3);
+});
+
+test('extension pads a split item and its saved frame history around the same pivot', async () => {
+	const ctx = await fixture(3),
+		m = ctx.rec.manifest,
+		item = m.items[1];
+	const back = requireSlot(m, 'back');
+	m.slots.push(back);
+	item.slot = back.id;
+	const standing = makeImg(64, 64);
+	standing.data.set([17, 31, 53, 127], (18 * 64 + 20) * 4);
+	const hash = await cellHash(standing);
+	ctx.project.images.set(hash, standing);
+	const { x, y } = m.rig.pivot;
+	item.layers = [
+		{ id: 'fg', role: 'fg', z: back.z, cells: { stand_any_name: { east: [hash] } } },
+		{
+			id: 'bg',
+			role: 'bg',
+			z: back.bgZ!,
+			cell: { w: 96, h: 96 },
+			pivot: { x: x + 16, y: y + 16 },
+			cells: { stand_any_name: { east: [null] } }
+		}
+	];
+	item.frameEdits = [
+		{
+			version: 'frames-v1',
+			id: 'edited',
+			anim: 'stand_any_name',
+			frames: [
+				{
+					dir: 'east',
+					cell: 0,
+					layers: [{ id: 'fg', before: null, after: hash }],
+					cut: { before: null, after: null }
+				}
+			]
+		}
+	];
+	const moved = relocateItem(m, item, requireSlot(m, 'legs'))!;
+	const [spec] = missingItemMoves(m, moved.id, 'anchor', 77);
+	expect(spec.itemMethod).toBe('anchor');
+	await animateAnchoredItem(ctx, moved, spec.id, spec.dirs!, spec.seed);
+	const [, saved, images] = vi.mocked(saveItem).mock.calls[0];
+	const [fg, bg] = saved.layers;
+	expect(fg.cell).toEqual(bg.cell);
+	expect(fg.pivot).toEqual(bg.pivot);
+	expect(fg.pivot).toEqual({ x: x + 16, y: y + 16 });
+	const newHash = fg.cells!.stand_any_name.east![0]!;
+	expect(saved.frameEdits![0].frames[0].layers[0].after).toBe(newHash);
+	const resized = images.get(newHash)!;
+	expect([...resized.data.subarray((34 * 96 + 36) * 4, (34 * 96 + 36) * 4 + 4)]).toEqual([
+		17, 31, 53, 127
+	]);
+	expect(bg.cells?.custom_18?.east).toHaveLength(3);
+	const [request] = vi.mocked(queue.enqueue).mock.calls[0];
+	const { frames } = request.body as { frames: { image: { base64: string } }[] };
+	for (const frame of frames) {
+		const image = await decodePngBytes(
+			Uint8Array.from(atob(frame.image.base64), (ch) => ch.charCodeAt(0))
+		);
+		expect([image.w, image.h]).toEqual([96, 96]);
+	}
 });
 
 /** The fixture's item as one made by posing: the anchored route is a choice, not its own route. */

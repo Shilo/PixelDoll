@@ -320,12 +320,10 @@
 				text: t('wardrobe.copiedFree', { from })
 			},
 			!!st.unfit && unfitMark(st.unfit),
-			(!!st.look || !!it.drawnFor) && {
+			!!st.look && {
 				kind: 'check',
-				label: st.look || t('wardrobe.moveItemNeedsVersion'),
-				text: st.look
-					? t('wardrobe.statusNote', { status: st.look })
-					: t('wardrobe.itemMovedDrawing')
+				label: st.look,
+				text: t('wardrobe.statusNote', { status: st.look })
 			},
 			missingMark(st.missing),
 			hiddenForTryOn

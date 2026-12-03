@@ -422,9 +422,9 @@
 		!!m &&
 			!!it &&
 			!isDemo() &&
-			(!!incomplete || !!it.drawnFor) &&
+			!!incomplete &&
 			!!it.prompt &&
-			(!it.copiedFrom || !!it.drawnFor) &&
+			!it.copiedFrom &&
 			!extendable(m, it.id)
 	);
 
@@ -1122,11 +1122,6 @@
 			{/if}
 
 			<div class="item-sections">
-				{#if it.drawnFor}
-					<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
-						{t('wardrobe.itemMovedDrawing')}
-					</p>
-				{/if}
 				<!-- Moves & States: what artwork the item has, and adding what it lacks. -->
 				{#if clips.length}
 					<WindowSection

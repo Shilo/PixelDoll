@@ -6,7 +6,6 @@
 	import { tick } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import type { Item, Manifest } from '../lib/store/manifest.ts';
-	import { changesItemDrawing } from '../lib/items/relocate.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { canEditItemAppearance } from './appearanceSource.ts';
 	import DeleteRow from './DeleteRow.svelte';
@@ -18,7 +17,7 @@
 	import { extendable } from './movePricing.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import { canRecolor, recolorItem } from './recolorItem.ts';
-	import { slotDef, slotLabelMessage } from './slots.ts';
+	import { slotLabelMessage } from './slots.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import {
 		doc,
@@ -38,8 +37,7 @@
 		Palette,
 		RefreshCw,
 		Sparkles,
-		Star,
-		TriangleAlert
+		Star
 	} from './icons.ts';
 
 	let {
@@ -77,10 +75,6 @@
 	let root = $state<HTMLElement>();
 	const back = $derived(inDetails ? ('item' as const) : undefined);
 	const targets = $derived(itemSlotTargets(m, it));
-	const differentDrawing = (key: string) => {
-		const slot = slotDef(m, key);
-		return !!slot && changesItemDrawing(m, it, slot);
-	};
 	const recolorable = $derived(canRecolor(m, it.id));
 	const appearanceEditable = $derived(canEditItemAppearance(m, it));
 	const remakeOnly = $derived(!!it.copiedFrom && !extendable(m, it.id));
@@ -97,7 +91,6 @@
 		const health = healthOf(m, it);
 		if (health === 'look' || health === 'stale' || health === 'unfitted')
 			return displayMessage(HEALTH_LABEL[health]);
-		if (it.drawnFor) return t('wardrobe.itemMovedDrawing');
 		const missing = missingFramesNote(m, it);
 		return missing ? displayMessage(missing) : '';
 	});
@@ -108,7 +101,6 @@
 		<p class="bu-notice" data-size="compact" data-tone="neutral" id={attentionId}>
 			{t('wardrobe.moveItemArtwork')}
 		</p>
-		<span id="{attentionId}-drawing" hidden>{t('wardrobe.moveItemNeedsVersion')}</span>
 		<div
 			class="move-targets"
 			role="menu"
@@ -141,16 +133,13 @@
 					data-variant="quiet"
 					role="menuitem"
 					tabindex={-1}
-					aria-describedby={differentDrawing(target.key)
-						? `${attentionId} ${attentionId}-drawing`
-						: attentionId}
+					aria-describedby={attentionId}
 					data-move-target
 					data-trail="itemActions.moveTo"
 					onclick={() => act(() => onmove(target.key))}
 				>
 					<GroupIcon group={target.key} surface="inline" />
 					<span class="move-target-name">{displayMessage(slotLabelMessage(m, target.key))}</span>
-					{#if differentDrawing(target.key)}<TriangleAlert size={15} aria-hidden="true" />{/if}
 				</button>
 			{/each}
 		</div>

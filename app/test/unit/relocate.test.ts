@@ -2,9 +2,17 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { drawList, resolvePreset } from '../../src/lib/runtime/paperdoll.js';
 import { hasCompleteCells, missingFrames } from '../../src/lib/dress/dress.ts';
-import { canAnchor, canPoseItem } from '../../src/lib/items/items.ts';
+import { canPoseItem } from '../../src/lib/items/items.ts';
+import { alignItemFrame, itemMoveFrame } from '../../src/lib/items/move-frame.ts';
+import { makeImg } from '../../src/lib/image/png.ts';
 import { canRelocateItem, relocateItem } from '../../src/lib/items/relocate.ts';
-import { createSlot, requireSlot, slotLadder } from '../../src/lib/items/slots.ts';
+import {
+	behaviorOf,
+	createSlot,
+	itemAnimationSlot,
+	requireSlot,
+	slotLadder
+} from '../../src/lib/items/slots.ts';
 import { buildExport } from '../../src/lib/export/build.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
@@ -36,6 +44,14 @@ test('saved equipment can be reassigned between every pair of equipment slots', 
 			}
 			const moved = relocateItem(manifest, item, target);
 			expect(moved?.slot, `${source.id} to ${target.id}`).toBe(target.id);
+			const drawing = itemAnimationSlot(manifest, moved!);
+			const keepsAttachment =
+				(source.class === 'held' || target.class === 'held') &&
+				(source.class !== target.class || source.anchor !== target.anchor);
+			expect(drawing.anchor).toBe(
+				keepsAttachment ? source.anchor : target.band ? source.anchor : target.anchor
+			);
+			expect(drawing.bgZ != null).toBe(item.layers.some(({ role }) => role === 'bg'));
 			expect(moved?.layers.map(({ z: _z, ...layer }) => layer)).toEqual(
 				item.layers.map(({ z: _z, ...layer }) => layer)
 			);
@@ -111,7 +127,7 @@ test('Face to Hair preserves IDs, coverage and outfit conflict rules without cre
 	expect(relocateItem(manifest, moved, face)?.drawnFor).toBeUndefined();
 });
 
-test('padded and painted layers survive a hand change and a move to Legs, with incompatible paid work blocked', () => {
+test('padded and painted layers survive a hand change and a move to Legs and remain animatable', () => {
 	const manifest: Manifest = JSON.parse(
 		readFileSync(new URL('../../public/fixtures/s2/fixture.json', import.meta.url), 'utf8')
 	);
@@ -131,19 +147,37 @@ test('padded and painted layers survive a hand change and a move to Legs, with i
 	expect(canPoseItem(manifest, padded, ['east'])).toBe(true);
 	const left = relocateItem(manifest, padded, requireSlot(manifest, 'off_hand'))!;
 	expect(left.hides).toEqual(['main_hand']);
+	expect(itemAnimationSlot(manifest, left).anchor).toBe(hand.anchor);
 	const legs = relocateItem(manifest, left, requireSlot(manifest, 'legs'))!;
 	expect(legs.hides).toEqual([]);
+	expect(behaviorOf(itemAnimationSlot(manifest, legs))).toBe('main_hand');
+	expect(itemMoveFrame(manifest.rig, legs)).toEqual(itemMoveFrame(manifest.rig, padded));
 	expect(legs.layers.map(({ id, cell, pivot, sheets }) => ({ id, cell, pivot, sheets }))).toEqual(
 		padded.layers.map(({ id, cell, pivot, sheets }) => ({ id, cell, pivot, sheets }))
 	);
-	expect(canPoseItem(manifest, legs, ['east'])).toBe(false);
-	expect(canAnchor(manifest, legs, ['east'])).toBe(false);
+	expect(canPoseItem(manifest, legs, ['east'])).toBe(true);
 	expect(() =>
 		moveMinimumTier(manifest, { id: 'walk', frames: 8, items: [legs.id], seed: 1 })
-	).toThrow('drawn for another slot');
+	).not.toThrow();
 	const returned = relocateItem(manifest, legs, hand)!;
 	expect(returned.hides).toEqual(['off_hand']);
 	expect(canPoseItem(manifest, returned, ['east'])).toBe(true);
+});
+
+test('asymmetric transparent margins can grow or shrink without changing painted pixels relative to the pivot', () => {
+	const small = { w: 8, h: 7, x: 2, y: 5 };
+	const large = { w: 13, h: 15, x: 6, y: 7 };
+	const art = makeImg(small.w, small.h);
+	art.data.set([8, 129, 251, 1], (2 * small.w + 1) * 4);
+	art.data.set([254, 20, 90, 255], (6 * small.w + 7) * 4);
+	const padded = alignItemFrame(art, small, large);
+	expect([...padded.data.slice((4 * large.w + 5) * 4, (4 * large.w + 6) * 4)]).toEqual([
+		8, 129, 251, 1
+	]);
+	expect(alignItemFrame(padded, large, small)).toEqual(art);
+	expect(alignItemFrame(art, small, small)).toBe(art);
+	expect(() => alignItemFrame(art, small, { ...small, w: 7 })).toThrow('cut painted pixels');
+	expect(() => alignItemFrame(art, small, { ...small, x: 2.5 })).toThrow('whole pixels');
 });
 
 test('a moved split item exports through every engine and reopens with both original layers', async () => {

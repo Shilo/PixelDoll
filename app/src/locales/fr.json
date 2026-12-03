@@ -955,11 +955,11 @@
 		"favoriteSaveFailed": "Impossible d’enregistrer les favoris. Réessayez.",
 		"moveItemTo": "Déplacer vers un emplacement",
 		"dragItem": "Déplacement de {name}. Déposez-le dans un autre emplacement.",
-		"moveItemArtwork": "Les images existantes gardent leur position. L’ordre des calques suit le nouvel emplacement. Les emplacements marqués exigent une nouvelle version pour générer plus d’images.",
-		"moveItemNeedsVersion": "Une nouvelle version est nécessaire pour générer plus d’images.",
+		"moveItemArtwork": "Les images existantes gardent leur position. L’ordre des calques suit le nouvel emplacement.",
+
 		"moveItemBack": "Retour aux actions de l’objet",
 		"moveItemTookOff": "Équipement retiré : {names}.",
-		"itemMovedDrawing": "Cet objet a été dessiné pour un autre emplacement. Créez une nouvelle version dans cet emplacement pour générer plus d’images.",
+
 		"itemMoved": "{name} a été déplacé vers {label}.",
 		"itemMoveBusy": "Terminez ou abandonnez la génération associée avant de déplacer cet objet.",
 		"itemMoveChanged": "L’objet ou l’emplacement a changé. Réessayez.",

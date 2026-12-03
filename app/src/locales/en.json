@@ -955,11 +955,11 @@
 		"favoriteSaveFailed": "Could not save favorites. Try again.",
 		"moveItemTo": "Move to slot",
 		"dragItem": "Dragging {name}. Drop it on another slot.",
-		"moveItemArtwork": "Existing frames stay where they were drawn. Layering follows the new slot. Marked slots require a new version for more frames.",
-		"moveItemNeedsVersion": "Requires a new version for more frames.",
+		"moveItemArtwork": "Existing frames stay where they were drawn. Layering follows the new slot.",
+
 		"moveItemBack": "Back to item actions",
 		"moveItemTookOff": "Took off {names}.",
-		"itemMovedDrawing": "This item was drawn for another slot. Make a new version in this slot to generate more frames.",
+
 		"itemMoved": "Moved {name} to {label}.",
 		"itemMoveBusy": "Finish or discard the related generation before moving this item.",
 		"itemMoveChanged": "The item or slot changed. Try again.",

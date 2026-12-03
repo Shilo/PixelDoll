@@ -930,11 +930,11 @@
 		"favoriteSaveFailed": "즐겨찾기를 저장하지 못했어요. 다시 시도해 주세요.",
 		"moveItemTo": "슬롯으로 이동",
 		"dragItem": "{name}을(를) 드래그 중입니다. 다른 슬롯에 놓으세요.",
-		"moveItemArtwork": "기존 프레임은 그려진 위치를 유지합니다. 레이어 순서는 새 슬롯을 따릅니다. 표시된 슬롯에서 프레임을 추가하려면 새 버전이 필요합니다.",
-		"moveItemNeedsVersion": "프레임을 추가하려면 새 버전이 필요합니다.",
+		"moveItemArtwork": "기존 프레임은 그려진 위치를 유지합니다. 레이어 순서는 새 슬롯을 따릅니다.",
+
 		"moveItemBack": "아이템 작업으로 돌아가기",
 		"moveItemTookOff": "{names} 장착을 해제했습니다.",
-		"itemMovedDrawing": "이 아이템은 다른 슬롯용으로 그려졌습니다. 프레임을 더 생성하려면 이 슬롯에서 새 버전을 만드세요.",
+
 		"itemMoved": "{name}을(를) {label}(으)로 옮겼습니다.",
 		"itemMoveBusy": "이 아이템을 옮기기 전에 관련 생성을 완료하거나 폐기하세요.",
 		"itemMoveChanged": "아이템 또는 슬롯이 변경되었습니다. 다시 시도하세요.",

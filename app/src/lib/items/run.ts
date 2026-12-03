@@ -1,4 +1,5 @@
-import { handOf, requireSlot, specSlot } from './slots.ts';
+import { handOf, itemAnimationSlot, requireSlot, specSlot } from './slots.ts';
+import { alignItemFrame, itemMoveFrame, itemMovePad } from './move-frame.ts';
 // Item runner (architecture §3): drafts -> calls through the queue -> extraction + QA from the ledger -> player review or accept.
 // UI-free; ui/M3.svelte and the Studio use this. A Draft is mutated in place (pass a Svelte $state proxy to get reactivity)
 // and persisted through the `persist` hook. Everything is re-derived from the job ledger, so reloads resume.
@@ -204,6 +205,8 @@ export interface Draft {
 	log: (string | LoggedMessage)[];
 	acceptedAt?: string;
 	activityScope?: string;
+	/** Padding of an accepted item's canvas, reused when editing frozen move frames. */
+	movePad?: number;
 	/** Each call's Activity title, when the call draws one view of a move (else "request k of n"). */
 	titles?: Message[];
 	/** Call 0 is an indexed result in the set's shared paid receipt. */
@@ -365,7 +368,7 @@ export function newDraft(
 }
 
 const draftPad = (d: Draft, rig: Rig, slot = specSlot(d.spec)) =>
-	d.variation?.plan.pad ?? padOf(slot, d.spec.method, rig.cell);
+	d.movePad ?? d.variation?.plan.pad ?? padOf(slot, d.spec.method, rig.cell);
 
 export function draftMinimumTier(draft: Draft, rig: Rig): number {
 	const pad = draftPad(draft, rig);
@@ -720,7 +723,7 @@ async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
 				key: k,
 				call: 0,
 				base: padImg(standing.body, pad),
-				out: await img(item.dressed![d]!.slice(7)),
+				out: await moveReference(ctx, item.dressed![d]!, pad),
 				route: item.key!,
 				band: bandOf(requireSlot(ctx.rec.manifest, item.slot), pad ? undefined : standing.pose, H),
 				cut: cutFor(ctx, item.slot, k, false, {}, true)
@@ -730,6 +733,37 @@ async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
 		cells.push(c);
 	}
 	return { keys, cuts, hidden: hiddenViews(cells, keys, requireSlot(ctx.rec.manifest, item.slot)) };
+}
+
+/** Only this request sees the drawing rules. The stored slot still owns wardrobe placement and depth. */
+function itemAnimationContext(ctx: RigCtx, item: Item): RigCtx {
+	const { manifest } = ctx.rec,
+		slot = itemAnimationSlot(manifest, item);
+	if (requireSlot(manifest, item.slot) === slot) return ctx;
+	const slots = (manifest.slots ?? []).map((entry) => (entry.id === slot.id ? slot : entry));
+	if (!slots.some(({ id }) => id === slot.id)) slots.push(slot);
+	return { ...ctx, rec: { ...ctx.rec, manifest: { ...manifest, slots } } };
+}
+
+/** Dressed references are centered on their body, including any older transparent margin. */
+async function moveReference(ctx: RigCtx, hash: Sha256, pad: number, original?: Img) {
+	const { rig } = ctx.rec.manifest;
+	const image = original ?? ctx.project.images.get(hash) ?? (await img(hash.slice(7)));
+	const from = {
+		w: image.w,
+		h: image.h,
+		x: rig.pivot.x + (image.w - rig.cell.w) / 2,
+		y: rig.pivot.y + (image.h - rig.cell.h) / 2
+	};
+	return alignItemFrame(image, from, itemMoveFrame(rig, { layers: [] }, pad));
+}
+
+async function moveReferenceB64(ctx: RigCtx, hash: Sha256, pad: number) {
+	const original = ctx.project.images.get(hash) ?? (await img(hash.slice(7)));
+	const reference = await moveReference(ctx, hash, pad, original);
+	return reference === original
+		? blobB64(hash.slice(7))
+		: bytesToBase64(await encodePngBytes(reference));
 }
 
 /** Older anchored artwork may use its own drawn standing view instead of the registered rest image. */
@@ -1002,7 +1036,12 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 	} else {
 		const frames: string[] = [];
 		const cell = { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad };
-		if (c.reference) frames.push(await blobB64(c.reference.image.slice(7)));
+		if (c.reference)
+			frames.push(
+				d.movePad == null
+					? await blobB64(c.reference.image.slice(7))
+					: await moveReferenceB64(ctx, c.reference.image, pad)
+			);
 		else if (c.concept) {
 			frames.push(
 				bytesToBase64(await encodePngBytes(await itemReferenceFrame(d.spec.reference, cell)))
@@ -2242,7 +2281,9 @@ export async function animateAnchoredItem(
 		title?: ItemViewTitle;
 	} = {}
 ) {
+	ctx = itemAnimationContext(ctx, item);
 	const rig = ctx.rec.manifest.rig;
+	const pad = itemMovePad(rig, item);
 	const calls = planAnchoredMove(rig, item, anim, options.plannedDirs ?? dirs)
 		.map((call, i) => ({
 			...call,
@@ -2252,19 +2293,25 @@ export async function animateAnchoredItem(
 		}))
 		.filter((call) => dirs.includes(call.reference.cell.split('/')[1] as DirectionName));
 	if (!calls.length) throw new Error('Choose missing item frames before generating.');
-	for (const call of calls)
-		for (const im of [
-			ctx.project.images.get(call.reference.image),
-			...call.cells.map((key) => baseCell(ctx, key))
-		]) {
-			if (!im || im.w !== rig.cell.w || im.h !== rig.cell.h)
-				throw new Error(
-					'The saved standing design and move frames must use the same frame size. No generation was requested.'
-				);
+	for (const call of calls) {
+		const reference = ctx.project.images.get(call.reference.image);
+		if (
+			!reference ||
+			call.cells.some((key) => {
+				const im = baseCell(ctx, key);
+				return im.w !== rig.cell.w || im.h !== rig.cell.h;
+			})
+		) {
+			throw new Error(
+				'The saved standing design and move frames must use the same frame size. No generation was requested.'
+			);
 		}
+		await moveReference(ctx, call.reference.image, pad, reference);
+	}
 	const draft: Draft = {
 		rigId: ctx.rec.id,
 		activityScope: options.activityScope,
+		movePad: pad,
 		spec: {
 			id: item.id,
 			name: item.name,
@@ -2347,7 +2394,7 @@ export async function animateAnchoredItem(
 		snapped.cells,
 		draftProvenance(finished).provenance,
 		result.qa,
-		0,
+		pad,
 		snapped.materials,
 		kept
 	);
@@ -2540,10 +2587,11 @@ export async function poseItemClip(
 	title?: ItemViewTitle,
 	replacementSeed?: number
 ): Promise<QaResult> {
+	ctx = itemAnimationContext(ctx, item);
 	const { rig } = ctx.rec.manifest,
 		slot = requireSlot(ctx.rec.manifest, item.slot),
 		key = item.key!,
-		pad = ((item.layers[0].cell?.w ?? rig.cell.w) - rig.cell.w) / 2;
+		pad = itemMovePad(rig, item);
 	const available = rig.directions
 		.filter((d) => !d.mirrorOf && item.dressed?.[d.id])
 		.map((d) => d.id);
@@ -2582,7 +2630,7 @@ export async function poseItemClip(
 		};
 	const minimumTier = itemPlanMinimumTier(
 		plan.filter((call) => !call.kept),
-		item.layers[0]?.cell ?? rig.cell,
+		itemMoveFrame(rig, item, pad),
 		true
 	);
 	const keys: Partial<Record<DirectionName, Img>> = {};
@@ -2635,7 +2683,7 @@ export async function poseItemClip(
 					}
 					posed.push({ kind: 'pose', cells });
 					const req = itemRoute.pose({
-						keyframePngB64: await blobB64(item.dressed![dir]!.slice(7)),
+						keyframePngB64: await moveReferenceB64(ctx, item.dressed![dir]!, pad),
 						rest,
 						poses,
 						item: item.prompt,
@@ -2879,7 +2927,7 @@ async function prepareClip(
 	kept: ReadonlySet<string> = new Set()
 ) {
 	const { rig } = ctx.rec.manifest,
-		slot = requireSlot(ctx.rec.manifest, item.slot),
+		slot = itemAnimationSlot(ctx.rec.manifest, item),
 		key = item.key!;
 	const version = rigArtworkVersion(rig, ctx.rec.character),
 		originalItem = clipArtwork(item);
@@ -2913,7 +2961,7 @@ async function prepareClip(
 		method: 'skel'
 	};
 	const built = await buildItem({ spec, rig, cells, route: key, provenance: [], qa: q.qa, pad });
-	const out: Item = structuredClone(item);
+	const out = await alignSavedLayers(ctx, item, itemMoveFrame(rig, item, pad), built.images);
 	out.coverage = [
 		...new Set([
 			...(item.coverage ?? []).filter((key) => !expected.has(key)),
@@ -2925,17 +2973,16 @@ async function prepareClip(
 		(row ?? Array<T | null>(count).fill(null)).map((entry, i) =>
 			kept.has(`${anim}/${d}/${i}`) ? (old?.[i] ?? null) : entry
 		);
-	out.layers.forEach((l, j) => {
-		const rows = built.item.layers[j].cells![anim];
+	out.layers.forEach((l) => {
+		const nextLayer = built.item.layers.find(({ role }) => role === l.role)!;
+		const rows = nextLayer.cells![anim];
+		const oldRows = l.cells?.[anim];
 		l.cells = {
 			...l.cells,
 			[anim]: {
 				...l.cells?.[anim],
 				...Object.fromEntries(
-					Object.entries(rows).map(([d, row]) => [
-						d,
-						merge(row, item.layers[j].cells?.[anim]?.[d as DirectionName], d)
-					])
+					Object.entries(rows).map(([d, row]) => [d, merge(row, oldRows?.[d as DirectionName], d)])
 				)
 			}
 		};
@@ -2984,6 +3031,57 @@ async function prepareClip(
 		}
 	out.qa = mergeQa(item, next, qaCells);
 	return { out, images: built.images, originalItem, version, ladder: slotLadder(rig) };
+}
+
+/** If a layer had a tighter frame, expand its entire saved history before merging frames on the shared grid. */
+async function alignSavedLayers(
+	ctx: RigCtx,
+	item: Item,
+	to: ReturnType<typeof layerFrame>,
+	images: Map<Sha256, Img>
+) {
+	const out = structuredClone(item);
+	for (const layer of out.layers) {
+		const from = layerFrame(ctx.rec.manifest.rig, layer);
+		if (from.w === to.w && from.h === to.h && from.x === to.x && from.y === to.y) continue;
+		const moved = new Map<Sha256, Promise<Sha256>>();
+		const align = (hash: Sha256) => {
+			let pending = moved.get(hash);
+			if (!pending) {
+				pending = (async () => {
+					const image = ctx.project.images.get(hash) ?? (await img(hash.slice(7)));
+					const resized = alignItemFrame(image, from, to);
+					const key = await cellHash(resized);
+					images.set(key, resized);
+					return key;
+				})();
+				moved.set(hash, pending);
+			}
+			return pending;
+		};
+		for (const rows of Object.values(layer.cells ?? {}))
+			for (const [dir, row] of Object.entries(rows))
+				rows[dir as DirectionName] = await Promise.all(
+					row.map((hash: Sha256 | null) => hash && align(hash))
+				);
+		for (const edit of out.frameEdits ?? [])
+			for (const frame of edit.frames)
+				for (const change of frame.layers)
+					if (change.id === layer.id) {
+						if (change.before) change.before = await align(change.before);
+						if (change.after) change.after = await align(change.after);
+					}
+		for (const repair of out.paletteRepairs ?? [])
+			for (const frame of repair.frames)
+				for (const change of frame.layers)
+					if (change.id === layer.id) {
+						change.before = await align(change.before);
+						change.after = await align(change.after);
+					}
+		layer.cell = { w: to.w, h: to.h };
+		layer.pivot = { x: to.x, y: to.y };
+	}
+	return out;
 }
 /** QA statuses from best to worst. */
 const STATUS_ORDER = ['pass', 'accepted', 'warn', 'fail'];
@@ -3135,13 +3233,15 @@ export function restorableViews(m: Manifest, item: Item): CellKey[] {
 }
 /** Free: rebuild those frames from the saved designs and save them with their checks. Returns the frames restored. */
 export async function restoreStandingViews(projectId: string, itemId: string): Promise<CellKey[]> {
-	const ctx = await loadProject(projectId),
-		{ rig } = ctx.rec.manifest,
-		saved = ctx.rec.manifest.items.find((i) => i.id === itemId),
-		views = saved ? restorableViews(ctx.rec.manifest, saved) : [];
+	const loaded = await loadProject(projectId),
+		ctxRecord = loaded.rec,
+		{ rig } = ctxRecord.manifest,
+		saved = ctxRecord.manifest.items.find((i) => i.id === itemId),
+		views = saved ? restorableViews(ctxRecord.manifest, saved) : [];
 	if (!saved || !views.length) return [];
+	const ctx = itemAnimationContext(loaded, saved);
 	const slot = requireSlot(ctx.rec.manifest, saved.slot),
-		pad = ((saved.layers[0].cell?.w ?? rig.cell.w) - rig.cell.w) / 2;
+		pad = itemMovePad(rig, saved);
 	const { keys, cuts, hidden } = await dressedKeys(ctx, saved, pad),
 		bodies = referenceBodies(rig, ctx.project.images);
 	let item = saved;
@@ -3156,7 +3256,7 @@ export async function restoreStandingViews(projectId: string, itemId: string): P
 					key: c,
 					call: k,
 					base: padImg(baseCell(ctx, c), pad),
-					out: await img(saved.dressed![dir]!.slice(7)),
+					out: await moveReference(ctx, saved.dressed![dir]!, pad),
 					route: saved.key!,
 					band: bandOf(slot, pad ? undefined : skelOf(ctx, c), rig.cell.h + 2 * pad),
 					posed: true,
@@ -3332,6 +3432,7 @@ export async function gridRepairRequest(
 	selectedCells?: string[],
 	repairCols?: number
 ): Promise<Req> {
+	ctx = itemAnimationContext(ctx, item);
 	const { rig } = ctx.rec.manifest;
 	if (
 		!item.key ||
@@ -3368,23 +3469,8 @@ export async function gridRepairRequest(
 			'Equipment layers do not match this slot. No generation was requested.',
 			'itemRoute.errors.layersMismatch'
 		);
-	const pad = ((item.layers[0].cell?.w ?? rig.cell.w) - rig.cell.w) / 2;
-	if (
-		!Number.isInteger(pad) ||
-		pad < 0 ||
-		item.layers.some(
-			(l) =>
-				(l.cell?.w ?? rig.cell.w) !== rig.cell.w + 2 * pad ||
-				(l.cell?.h ?? rig.cell.h) !== rig.cell.h + 2 * pad
-		)
-	)
-		throw new Error('Equipment layers use incompatible repair dimensions.');
-	const refs = await Promise.all(
-		(Object.entries(item.dressed) as [DirectionName, string][]).map(async ([d, h]) => ({
-			dir: d,
-			im: await img(h.slice(7))
-		}))
-	);
+	const pad = itemMovePad(rig, item);
+	const refs = [{ dir, im: await moveReference(ctx, item.dressed[dir], pad) }];
 	return gridReq(
 		ctx,
 		{
@@ -3428,9 +3514,10 @@ async function gridItemClip(
 ): Promise<
 	{ cells: CellOut[]; prov: Provenance; registrationIssue?: string } | { blocked: string }
 > {
+	ctx = itemAnimationContext(ctx, item);
 	const { rig } = ctx.rec.manifest,
 		slot = requireSlot(ctx.rec.manifest, item.slot),
-		pad = ((item.layers[0].cell?.w ?? rig.cell.w) - rig.cell.w) / 2;
+		pad = itemMovePad(rig, item);
 	const cells =
 			selectedCells ??
 			Array.from(
@@ -3530,12 +3617,13 @@ export async function regridClip(
 	redraw = false,
 	title?: ItemViewTitle
 ): Promise<{ qa: QaResult; saved: boolean; cells: CellOut[]; review?: RepairReview }> {
+	ctx = itemAnimationContext(ctx, item);
 	const { rig } = ctx.rec.manifest,
 		slot = requireSlot(ctx.rec.manifest, item.slot),
 		key = item.key!;
 	if (!item.key || !item.dressed?.[dir])
 		throw new Error(`${item.name}: no grid reference for this item`);
-	const pad = ((item.layers[0].cell?.w ?? rig.cell.w) - rig.cell.w) / 2;
+	const pad = itemMovePad(rig, item);
 	const { keys, cuts, hidden } = await dressedKeys(ctx, item, pad);
 	const frames = rig.animations.find((a) => a.id === anim)?.cells;
 	if (!frames)
@@ -3543,7 +3631,7 @@ export async function regridClip(
 			'Choose an existing move before repairing its equipment.',
 			'create.errors.chooseExistingMoveRepairing'
 		);
-	const batches = repairGridPlan(item.layers[0].cell ?? rig.cell, frames, preferTierOne, redraw);
+	const batches = repairGridPlan(itemMoveFrame(rig, item, pad), frames, preferTierOne, redraw);
 	const requests = await Promise.all(
 		batches.map(async (batch) => {
 			const cells = Array.from(
@@ -3576,7 +3664,7 @@ export async function regridClip(
 						);
 					}
 				const image_size = { width: batch.w, height: batch.h };
-				const reference = await img(item.dressed![dir]!.slice(7));
+				const reference = await moveReference(ctx, item.dressed![dir]!, pad);
 				const padding =
 					source.w !== batch.w || source.h !== batch.h
 						? ` The described grid occupies the top-left ${source.w}x${source.h} px of the ${batch.w}x${batch.h} px sheet. The remaining margin is solid background; leave it empty.`
@@ -3725,6 +3813,7 @@ export async function itemSheetRequest(
 	seed: number,
 	cell: { w: number; h: number }
 ) {
+	ctx = itemAnimationContext(ctx, item);
 	const m = ctx.rec.manifest,
 		frames = m.rig.animations.find((a) => a.id === anim)?.cells ?? 0,
 		design = itemDesignClip(m.rig, item, dirs),
@@ -3773,6 +3862,7 @@ export async function readItemSheet(
 	anim: string,
 	sheet: { sent: Img; got: Img; cell: { w: number; h: number }; plan: ItemSheetCell[] }
 ) {
+	ctx = itemAnimationContext(ctx, item);
 	const m = ctx.rec.manifest,
 		{ rig } = m,
 		slot = requireSlot(m, item.slot),
@@ -3849,6 +3939,7 @@ export async function sheetItemMove(
 	cell: { w: number; h: number },
 	options: { savedOnly?: boolean; activityScope?: string; title?: Message } = {}
 ): Promise<RepairReview> {
+	ctx = itemAnimationContext(ctx, item);
 	const { req, sent, plan } = await itemSheetRequest(ctx, item, anim, dirs, seed, cell);
 	if (!options.savedOnly) {
 		const blocked = queue.planBlocks(req, 1);

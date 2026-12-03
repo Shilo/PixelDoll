@@ -4,7 +4,7 @@ import type { Item, Manifest, Slot } from '../store/manifest.ts';
 import { putItem } from './items.ts';
 import { behaviorOf, retargetLayerDepth, slotLadder } from './slots.ts';
 
-/** Drawing settings that must agree before the saved design can be used in another paid request. */
+/** Drawing settings used to preserve grip and clipping behavior when fitting new frames. */
 const drawingProfile = (slot: Slot) =>
 	stableStringify({
 		behavior: behaviorOf(slot),
@@ -18,11 +18,6 @@ const drawnForSlot = (item: Item, source: Slot, target: Slot) => {
 	const profile = item.drawnFor ?? drawingProfile(source);
 	return profile === drawingProfile(target) ? undefined : profile;
 };
-
-export function changesItemDrawing(manifest: Manifest, item: Item, target: Slot) {
-	const source = manifest.slots.find(({ id }) => id === item.slot);
-	return !!source && !!drawnForSlot(item, source, target);
-}
 
 export function canRelocateItem(manifest: Manifest, item: Item, target?: Slot) {
 	const source = manifest.slots.find((slot) => slot.id === item.slot);

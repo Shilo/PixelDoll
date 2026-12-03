@@ -955,11 +955,11 @@
 		"favoriteSaveFailed": "Die Favoriten konnten nicht gespeichert werden. Versuch es erneut.",
 		"moveItemTo": "In Slot verschieben",
 		"dragItem": "{name} wird gezogen. Lege den Gegenstand in einem anderen Slot ab.",
-		"moveItemArtwork": "Vorhandene Bilder bleiben an ihrer gezeichneten Position. Die Ebenenreihenfolge folgt dem neuen Platz. Markierte Plätze benötigen für weitere Bilder eine neue Version.",
-		"moveItemNeedsVersion": "Weitere Bilder benötigen eine neue Version.",
+		"moveItemArtwork": "Vorhandene Bilder bleiben an ihrer gezeichneten Position. Die Ebenenreihenfolge folgt dem neuen Platz.",
+
 		"moveItemBack": "Zurück zu den Aktionen",
 		"moveItemTookOff": "{names} abgelegt.",
-		"itemMovedDrawing": "Dieses Ausrüstungsteil wurde für einen anderen Platz gezeichnet. Erstelle hier eine neue Version, um weitere Bilder zu generieren.",
+
 		"itemMoved": "{name} wurde nach {label} verschoben.",
 		"itemMoveBusy": "Schließe die zugehörige Generierung ab oder verwirf sie, bevor du den Gegenstand verschiebst.",
 		"itemMoveChanged": "Der Gegenstand oder Slot hat sich geändert. Versuche es erneut.",

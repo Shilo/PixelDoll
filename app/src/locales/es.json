@@ -955,11 +955,11 @@
 		"favoriteSaveFailed": "No se pudieron guardar los favoritos. Inténtalo de nuevo.",
 		"moveItemTo": "Mover a ranura",
 		"dragItem": "Estás arrastrando {name}. Suéltalo en otra ranura.",
-		"moveItemArtwork": "Los fotogramas conservan su posición. El orden de las capas sigue la nueva ranura. Las ranuras marcadas requieren una versión nueva para generar más fotogramas.",
-		"moveItemNeedsVersion": "Para generar más fotogramas se requiere una versión nueva.",
+		"moveItemArtwork": "Los fotogramas conservan su posición. El orden de las capas sigue la nueva ranura.",
+
 		"moveItemBack": "Volver a las acciones",
 		"moveItemTookOff": "Se quitó {names}.",
-		"itemMovedDrawing": "Este objeto se dibujó para otra ranura. Crea una versión nueva en esta ranura para generar más fotogramas.",
+
 		"itemMoved": "{name} se movió a {label}.",
 		"itemMoveBusy": "Termina o descarta la generación relacionada antes de mover este objeto.",
 		"itemMoveChanged": "El objeto o la ranura cambió. Inténtalo de nuevo.",

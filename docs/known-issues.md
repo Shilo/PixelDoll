@@ -395,7 +395,8 @@ can lose unexported work.
 - **Move saved equipment as drawn.** Use Wardrobe drag or Move to slot to correct any equipment category. The destination
   controls overlap and clipping. Existing pixels, pivots, and front/back layers stay where they were drawn, including the
   painted grip when moving between hands. A worn item takes its destination in the current look. Saved outfits keep an
-  existing item in that destination. A different drawing profile requires a new version before generating more frames.
+  existing item in that destination. New moves reuse the standing artwork and preserve its authored grip. The generation
+  canvas can add transparent margin, with a matching pivot offset that keeps painted pixels in place.
 
 - On a 390 px phone with the equipment panel expanded, the character sprite overlaps the Preview / Top-down /
   Side-scroller labels (Later card "Keep the phone character clear of the view tabs").

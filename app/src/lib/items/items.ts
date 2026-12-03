@@ -3,6 +3,7 @@ import {
 	creativePrompt,
 	handOf,
 	insertSlotInLadder,
+	itemAnimationSlot,
 	requireSlot,
 	slotOf,
 	specSlot,
@@ -35,6 +36,7 @@ import { diffLayer, type Rect } from '../image/diff.ts';
 import { makeImg, type Img } from '../image/png.ts';
 import { cutBase, over } from '../compose/compose.ts';
 import { splitFgBg } from '../compose/split.ts';
+import { itemMoveFrame, itemMovePad } from './move-frame.ts';
 import {
 	cellHash,
 	cellKey,
@@ -902,7 +904,6 @@ export function itemPosePlan(
 export function canPoseItem(m: Manifest, item: Item, dirs: readonly DirectionName[] = []) {
 	if (
 		item.slot === 'body' ||
-		item.drawnFor ||
 		!item.key ||
 		!item.dressed ||
 		item.baseHash !== m.rig.baseHash ||
@@ -937,7 +938,7 @@ export function itemPoseBatches(
 	replacementSeed?: number
 ) {
 	const { rig } = m;
-	const slot = requireSlot(m, item.slot);
+	const slot = itemAnimationSlot(m, item);
 	const calls = itemPosePlan(rig, { ...item, slotConfig: slot }, anim, frames, dirs);
 	const move = rig.animations.find((a) => a.id === anim);
 	if (poseBatches(frames).length < 2 || move?.cells !== frames)
@@ -977,7 +978,7 @@ export function itemPoseBatches(
 					band: !!slot.band,
 					split: slot.bgZ != null
 				},
-				pad: ((item.layers[0]?.cell?.w ?? rig.cell.w) - rig.cell.w) / 2
+				pad: itemMovePad(rig, item)
 			});
 		// A receipt fingerprints its request, but cannot prove which frozen body and joints the old extraction read.
 		// The continuation action cannot review replacements of these ranges, so keep the saved art and withhold the quote.
@@ -1043,17 +1044,13 @@ export function itemDesignClip(
 		return 'rest';
 }
 
-/** Can the item's saved standing design be drawn straight onto a move's own frames (the anchored route, planAnchoredMove) in
- *  `dirs`? Anchored items always can; a skeleton-pose item can too when it is on the rig cell, since a padded held layer is
- *  larger than the move's frames. */
+/** Can the saved standing design be drawn onto the frozen move frames in these views? */
 export const canAnchor = (m: Manifest, i: Item, dirs: readonly DirectionName[] = []) =>
 	i.slot !== 'body' &&
-	!i.drawnFor &&
 	(i.route === 'ea2-anchor' || i.route === 'skeleton-pose') &&
 	!!i.key &&
 	!!itemDesignClip(m.rig, i, dirs) &&
 	i.baseHash === m.rig.baseHash &&
-	i.layers.every((l) => !l.cell || (l.cell.w === m.rig.cell.w && l.cell.h === m.rig.cell.h)) &&
 	!!i.dressed &&
 	dirs.every((dir) => !!i.dressed?.[dir]);
 export const anchorable = (m: Manifest) => m.items.filter((i) => canAnchor(m, i));
@@ -1096,7 +1093,8 @@ export const ITEM_SHEET_CHANGED =
 export const canSheet = (m: Manifest, i: Item, dirs: readonly DirectionName[]) =>
 	dirs.length > 0 &&
 	canAnchor(m, i, dirs) &&
-	requireSlot(m, i.slot).class !== 'held' &&
+	itemAnimationSlot(m, i).class !== 'held' &&
+	itemMovePad(m.rig, i) === 0 &&
 	[m.rig.cell.w, m.rig.cell.h].every((s) => s >= ITEM_SHEET.minCell && s <= ITEM_SHEET.maxCell) &&
 	m.rig.directions.every((d) => !!d.mirrorOf || CARDINAL.includes(d.id)) &&
 	dirs.every((d) => CARDINAL.includes(d));
@@ -1331,7 +1329,7 @@ export function itemPoseGens(
 	dirs: DirectionName[],
 	slots?: SlotSource | { savedMove: Manifest; replacementSeed?: number }
 ): number {
-	const cell = item.layers[0]?.cell ?? rig.cell;
+	const cell = itemMoveFrame(rig, item);
 	if (slots && 'savedMove' in slots)
 		return itemPoseBatches(slots.savedMove, item, anim, frames, dirs, slots.replacementSeed).reduce(
 			(sum, call) => sum + (call.kept ? 0 : itemPoseBatchGens(call, cell)),
@@ -1339,7 +1337,7 @@ export function itemPoseGens(
 		);
 	return itemPosePlan(
 		rig,
-		{ ...item, slotConfig: requireSlot(slots ?? [], item.slot) },
+		{ ...item, slotConfig: itemAnimationSlot(slots ?? [], item) },
 		anim,
 		frames,
 		dirs
@@ -1380,17 +1378,18 @@ function planCalls(
 /** Frozen-frame extension also works without joints, including two-view and sparse imported characters. */
 export function planAnchoredMove(
 	rig: Rig,
-	item: Pick<Item, 'standing' | 'dressed' | 'route'>,
+	item: Pick<Item, 'standing' | 'dressed' | 'route'> & Partial<Pick<Item, 'layers'>>,
 	anim: string,
 	dirs: DirectionName[]
 ) {
 	const design = itemDesignClip(rig, item, dirs);
 	if (!design || !rig.animations.some((a) => a.id === anim))
 		throw new Error('This item needs a saved standing design and an existing move.');
+	const planRig = item.layers ? { ...rig, cell: itemMoveFrame(rig, { layers: item.layers }) } : rig;
 	return dirs.flatMap((dir) => {
 		const image = item.dressed?.[dir];
 		if (!image) throw new Error(`No saved standing design for ${dir}.`);
-		return planCalls(rig, { anims: [anim], dirs: [dir] }, true).map((cells) => ({
+		return planCalls(planRig, { anims: [anim], dirs: [dir] }, true).map((cells) => ({
 			kind: 'edit' as const,
 			cells,
 			reference: { image, cell: cellKey(design, dir, 0) as CellKey }

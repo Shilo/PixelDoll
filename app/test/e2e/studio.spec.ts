@@ -2729,7 +2729,7 @@ test('dev server: a saved item moves between slots by mouse, keyboard menu and t
 	const back = targets.getByRole('menuitem', { name: 'Back to item actions', exact: true });
 	await expect(targets).toHaveAccessibleDescription(/Layering follows the new slot/);
 	await expect(targets.getByRole('menuitem', { name: 'Back', exact: true })).toHaveCount(1);
-	await expect(legs).toHaveAccessibleDescription(/Requires a new version for more frames/);
+	await expect(legs).toHaveAccessibleDescription(/Existing frames stay where they were drawn/);
 	await page.keyboard.press('End');
 	await expect(targets.getByRole('menuitem').last()).toBeFocused();
 	await page.keyboard.press('Home');
@@ -14053,7 +14053,7 @@ test('move review gates item selection and shows live estimates without spending
 	expect(posts).toEqual([]);
 });
 
-test('reviewed move animates the chosen item and exports layered frames using offline artwork', async ({
+test('reviewed move animates a reassigned item and exports layered frames using offline artwork', async ({
 	page,
 	context
 }, info) => {
@@ -14094,7 +14094,7 @@ test('reviewed move animates the chosen item and exports layered frames using of
 	await targetedRepairFixture(page, true);
 	images = await page.evaluate(async () => {
 		const load = (path: string) => import(path);
-		const { doc } = await load('/src/studio/state.svelte.ts');
+		const { doc, moveItemToSlot } = await load('/src/studio/state.svelte.ts');
 		const { loadProject } = await load('/src/lib/store/project.ts');
 		const db = await load('/src/lib/store/db.ts');
 		const { cellHash } = await load('/src/lib/rig/rig.ts');
@@ -14102,6 +14102,8 @@ test('reviewed move animates the chosen item and exports layered frames using of
 		const { encodePngBytes } = await load('/src/lib/image/pngraw.ts');
 		const { bytesToBase64 } = await load('/src/lib/image/png.ts');
 		const { moveCandidateInput } = await load('/src/studio/replaceMove.ts');
+		if (!(await moveItemToSlot('helmet_steel', 'face_acc')))
+			throw new Error('Fixture item could not be reassigned');
 		const { rec, project } = await loadProject(doc.id);
 		const { rig, items } = rec.manifest;
 		const body = items.find((item: { id: string }) => item.id === rig.baseItem);
@@ -14194,6 +14196,7 @@ test('reviewed move animates the chosen item and exports layered frames using of
 		cells: 8
 	});
 	const exportedHelmet = manifest.items.find((item) => item.id === 'helmet_steel');
+	expect(exportedHelmet?.slot).toBe('face');
 	expect(exportedHelmet?.coverage).toEqual(
 		expect.arrayContaining(images.map((_, index) => `walk/east/${index}`))
 	);

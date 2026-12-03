@@ -1,5 +1,5 @@
 import type { DirectionName, Rig } from '../rig/rig.ts';
-import type { Layer, Manifest, Slot, SlotProfile } from '../store/manifest.ts';
+import type { Item, Layer, Manifest, Slot, SlotProfile } from '../store/manifest.ts';
 
 export type SlotSource = readonly Slot[] | Pick<Manifest, 'slots'>;
 export type SlotRef = string | Slot;
@@ -206,6 +206,42 @@ export function behaviorOf(slot: SlotRef): SlotProfile {
 	if (!profile || !Object.hasOwn(LABELS, profile))
 		throw new Error(`Slot ${resolved.id} has no supported behavior profile.`);
 	return profile as SlotProfile;
+}
+
+/** Use the destination for ordinary category corrections. Keep an authored grip or a less restrictive drawing region
+ * when the new category would otherwise ask the provider to reattach or crop the saved design. */
+export function itemAnimationSlot(
+	source: SlotSource,
+	item: Pick<Item, 'slot' | 'drawnFor' | 'layers'>
+): Slot {
+	const slot = requireSlot(source, item.slot);
+	let effective = slot;
+	if (item.drawnFor) {
+		const drawn: Pick<Slot, 'class' | 'anchor' | 'band'> & {
+			behavior: SlotProfile;
+			back: boolean;
+		} = JSON.parse(item.drawnFor);
+		if (
+			((drawn.class === 'held' || slot.class === 'held') &&
+				(drawn.class !== slot.class || drawn.anchor !== slot.anchor)) ||
+			(slot.band && drawn.behavior !== behaviorOf(slot))
+		) {
+			const defaults = BUILTINS.find(({ id }) => id === drawn.behavior);
+			effective = {
+				...slot,
+				profile: drawn.behavior,
+				class: drawn.class,
+				anchor: drawn.anchor,
+				band: drawn.band,
+				promptTemplate: undefined,
+				bgZ: drawn.back ? (defaults?.bgZ ?? 0) : undefined
+			};
+		}
+	}
+	// A clip is merged into the item's existing channels. Moving slots cannot create or discard a painted channel.
+	const back = item.layers.some(({ role }) => role === 'bg');
+	if (back === (effective.bgZ != null)) return effective;
+	return { ...effective, bgZ: back ? 0 : undefined };
 }
 
 export function createSlot(

@@ -12,7 +12,7 @@ One schema serves two files:
 The API key never appears in either file.
 
 Items reassigned in Studio retain their full layer layout even when the destination normally uses a different layout.
-Editable projects record incompatible drawing settings in `Item.drawnFor` and preserve a held item's two-handed setting
+Editable projects record original drawing settings in `Item.drawnFor` and preserve a held item's two-handed setting
 while it lives outside a hand slot. These authoring fields stay in `project.json`. Exported layers carry their own frame
 geometry and depths.
 
