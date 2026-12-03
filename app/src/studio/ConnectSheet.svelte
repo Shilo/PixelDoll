@@ -259,7 +259,7 @@
 	{/snippet}
 
 	{#if !showForm}
-		<PixelLabUsage label={t('usage.generations')}>
+		<PixelLabUsage detailed hideHeading>
 			{#snippet actions()}
 				<span class="api-action">
 					<button
