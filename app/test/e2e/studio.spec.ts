@@ -11140,6 +11140,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const editBar = page.getByRole('group', { name: 'Edit', exact: true });
 	const bulkTrash = editBar.getByRole('button', { name: 'Trash…', exact: true });
 	const looksInEdit = drafts.getByRole('checkbox');
+	const editedLook = (index: number) =>
+		drafts.getByRole('checkbox', { name: new RegExp(`^${batchName} ${index}\\b`) });
 	await expect(looksInEdit).toHaveCount(3);
 	await expect(bulkTrash).toBeDisabled();
 	await looksInEdit.nth(0).press('Space');
@@ -11155,14 +11157,14 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await bulkTrash.click();
 	await bulkConfirm.getByRole('button', { name: 'Move to Trash', exact: true }).click();
 	await expect(looksInEdit).toHaveCount(1);
-	await expect(first).toHaveCount(0);
-	await expect(second).toHaveCount(0);
-	await expect(third).toBeVisible();
+	await expect(editedLook(1)).toHaveCount(0);
+	await expect(editedLook(3)).toHaveCount(0);
+	await expect(editedLook(5)).toBeVisible();
 	const bulkNotice = page.locator('.bu-toast').filter({ hasText: /2 items/ });
 	await bulkNotice.getByRole('button', { name: 'Undo', exact: true }).click();
-	await expect(first).toBeVisible();
-	await expect(second).toBeVisible();
-	await expect(third).toBeVisible();
+	await expect(editedLook(1)).toBeVisible();
+	await expect(editedLook(3)).toBeVisible();
+	await expect(editedLook(5)).toBeVisible();
 	await expect(bulkTrash).toBeDisabled();
 	await editBar.getByRole('button', { name: 'Done', exact: true }).click();
 	await first.click();
