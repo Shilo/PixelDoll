@@ -121,8 +121,7 @@ type MarkStep = (step: DownloadStep) => void;
 async function zipOf(
 	{ project, look, record }: DownloadSource,
 	mark: MarkStep,
-	engine?: Engine,
-	scope?: Parameters<typeof buildExport>[1]['scope']
+	{ engine, scope }: { engine?: Engine; scope?: Parameters<typeof buildExport>[1]['scope'] } = {}
 ) {
 	mark('builder');
 	const { buildExport } = await loadExportBuild();
@@ -257,7 +256,7 @@ export function downloadCharacterZip(
 		async (mark) => {
 			const snapshot = await exportSource(projectId, true);
 			return {
-				...(await zipOf(snapshot, mark, engine)),
+				...(await zipOf(snapshot, mark, { engine })),
 				name:
 					engine && engine !== 'generic'
 						? `${characterZipId(snapshot.project.manifest)}-${engine}`
@@ -315,7 +314,7 @@ export function downloadItemZip(itemId: string, confirmed?: ScopedZipDelivery) {
 			const snapshot = confirmed?.source ?? (await exportSource(projectId));
 			const source = confirmed ? snapshot : { ...snapshot, look: { ...snapshot.look, variants } };
 			return {
-				...(await zipOf(source, mark, undefined, { itemId })),
+				...(await zipOf(source, mark, { scope: { itemId } })),
 				name: `${characterZipId(snapshot.project.manifest)}-${itemExportId(it)}`
 			};
 		},
@@ -331,7 +330,7 @@ export function downloadOutfitZip(outfitId: string) {
 	return download('outfit', `${projectId}/${outfitId}`, outfit.name, async (mark) => {
 		const snapshot = await exportSource(projectId);
 		return {
-			...(await zipOf(snapshot, mark, { outfitId })),
+			...(await zipOf(snapshot, mark, { scope: { outfitId } })),
 			name: `${characterZipId(snapshot.project.manifest)}-${fileSlug(outfit.name)}`
 		};
 	});
@@ -352,7 +351,7 @@ export function downloadMoveZip(moveId: string, confirmed?: ScopedZipDelivery) {
 		async (mark) => {
 			const snapshot = confirmed?.source ?? (await exportSource(projectId));
 			return {
-				...(await zipOf(snapshot, mark, undefined, { moveId })),
+				...(await zipOf(snapshot, mark, { scope: { moveId } })),
 				name: `${characterZipId(snapshot.project.manifest)}-${fileSlug(move ? moveExportId(move, moves) : moveId)}`
 			};
 		},
