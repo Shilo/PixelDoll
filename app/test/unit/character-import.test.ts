@@ -2507,6 +2507,19 @@ test('Import from PixelLab brings every state’s equipment, one item per piece 
 		key: 'import.warning.stateEquipmentLeftOut',
 		vars: { state: 'Fish' }
 	});
+	// A damaged picture of that State's own body: the same.
+	const badBody = await read(
+		{ exclude: [] },
+		await zip(
+			[...(await unzip(fishEquipment))].map(([name, data]) => ({
+				name,
+				data: name === 'bare/rotations/east.png' ? data.slice(0, 40) : data
+			}))
+		)
+	);
+	expect(
+		badBody.project.manifest.items.filter((item) => item.slot !== 'body').map((item) => item.name)
+	).toEqual(['Brown rod', 'Glove', 'Glove', helm, 'Hood']);
 	// A damaged picture of one piece loses only that frame of it.
 	const broken = await zip(
 		[...(await unzip(fishEquipment))].map(([name, data]) => ({

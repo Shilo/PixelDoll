@@ -306,10 +306,10 @@
 			)
 		];
 	}
-	function stateLabel(state: CharacterImportState) {
+	function stateLabel(state: CharacterImportState, all = states) {
 		const label = state.name || t('import.untitledState');
-		return states.filter((s) => (s.name || t('import.untitledState')) === label).length > 1
-			? `${label} (${states.indexOf(state) + 1})`
+		return all.filter((s) => (s.name || t('import.untitledState')) === label).length > 1
+			? `${label} (${all.indexOf(state) + 1})`
 			: label;
 	}
 	async function prepare(
@@ -345,7 +345,10 @@
 			fromLibrary && selected && app.key && !app.keyRejected
 				? async (ids: readonly string[]) => {
 						const queue = ids
-							.filter((id) => takes(id, states))
+							// What fits was measured against the last preview's standing State: another one may fit others.
+							.filter((id) =>
+								takes(id, prepared?.stateId?.toLowerCase() === standing ? states : [])
+							)
 							.sort(
 								(a, b) =>
 									Number(b.toLowerCase() === standing) - Number(a.toLowerCase() === standing)
@@ -391,10 +394,7 @@
 						? undefined
 						: scope === 'all'
 							? equipment
-							: async (ids) =>
-									new Map(
-										[...(await equipment(ids))].filter(([id]) => id.toLowerCase() === standing)
-									)
+							: async (ids) => equipment(ids.filter((id) => id.toLowerCase() === standing))
 				);
 			let result: ImportedCharacter,
 				others = false;
@@ -426,7 +426,7 @@
 			equipmentLoss = others
 				? { some: true }
 				: missedState
-					? { state: missedState.name || t('import.untitledState') }
+					? { state: stateLabel(missedState, result.states) }
 					: missed.length
 						? { some: true }
 						: {};

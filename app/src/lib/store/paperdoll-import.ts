@@ -369,27 +369,25 @@ export function readOutfitExport(files: Map<string, Uint8Array>, root: string): 
 	}[];
 	listed.sort((a, b) => rank(a.item.slot) - rank(b.item.slot) || a.index - b.index);
 	// PixelLab draws each State's gear as its own items, so the same piece on two States is recognized by its slot, its full
-	// description (name holds it whole; description is cut short) and whether it covers the hair (a missing flag is
-	// PixelLab's default, off). A piece without a name is never taken for another State's: its folder is this export's own.
+	// description (name holds it whole; description is cut short) and whether it covers the hair (said or not: an unsaid
+	// flag keeps the hair as it is, a false one shows all of it). A piece without a name is never taken for another's.
 	const gearKey = (
 		item: (typeof listed)[number]['item'],
 		label: string | undefined,
-		folder: string
+		index: number
 	) =>
 		label
-			? [
-					item.slot,
-					label.toLowerCase().replace(/\s+/g, ' ').trim(),
-					String(item.covers_hair === true)
-				].join('\n')
-			: `\0${folder}`;
+			? [item.slot, label.toLowerCase().replace(/\s+/g, ' ').trim(), String(item.covers_hair)].join(
+					'\n'
+				)
+			: `\0${index}`;
 	const gear = new Map<string, number>();
 	const variants: PaperDollVariant[] = [];
-	for (const { item } of listed) {
+	for (const [index, { item }] of listed.entries()) {
 		const folder = item.folder.replace(/^\/+|\/+$/g, '');
 		const label = [item.name, item.description].find((value) => text(value) && value.trim());
 		const name = (label as string | undefined)?.trim().slice(0, 60) || item.slot;
-		const key = gearKey(item, label as string | undefined, folder);
+		const key = gearKey(item, label as string | undefined, index);
 		gear.set(key, (gear.get(key) ?? 0) + 1);
 		const layers = new Map<string, string>();
 		for (const dir of views) {
@@ -641,7 +639,7 @@ export async function mergeOutfitExports(
 			layered = await layerState(state, exported(state)!);
 		} catch (error) {
 			// The standing state's unreadable export fails as before; another state's only loses its own items.
-			if (isStanding || !(error instanceof LocalizedError)) throw error;
+			if (isStanding) throw error;
 			layered = undefined;
 		}
 		if (!layered) {
@@ -670,8 +668,11 @@ export async function mergeOutfitExports(
 				standing?.gear?.get(key) === 1 && layered.gear?.get(key) === 1
 					? combined.find((other) => other.key === key && standing!.variants.includes(other))
 					: undefined;
-			if (twin) for (const [base, layer] of variant.layers) twin.layers.set(base, layer);
-			else {
+			// A frame both States draw on (the same picture) keeps the standing State's art.
+			if (twin) {
+				for (const [base, layer] of variant.layers)
+					if (!twin.layers.has(base)) twin.layers.set(base, layer);
+			} else {
 				// Its own item, worn only by the outfit it came with: the standing state's outfit stays the starting look.
 				combined.push({ ...variant, name: stateItemName(variant.name), worn: false });
 			}
