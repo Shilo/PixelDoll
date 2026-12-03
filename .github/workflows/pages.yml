@@ -57,12 +57,84 @@ jobs:
           npx playwright install chromium --only-shell
           node scripts/desktop-live-smoke.mjs
         timeout-minutes: 4
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-pages-candidate
+          path: app/dist
+          if-no-files-found: error
+          retention-days: 1
       - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
         uses: actions/configure-pages@v6
       - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
         uses: actions/upload-pages-artifact@v5
         with:
           path: app/dist
+
+  oldest-desktop:
+    name: Pages with oldest Windows installer
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            app/package-lock.json
+      - name: Resolve the baseline installer
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Set this to the supported floor at first release, and advance it when retiring old versions.
+          OLDEST_WINDOWS_RELEASE: ${{ vars.PIXELDOLL_OLDEST_WINDOWS_RELEASE }}
+        run: |
+          node --test desktop/test/pages-compatibility-baseline.test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node desktop/test/pages-compatibility-baseline.mjs
+      # Freeze the first native package source that loaded Studio from the shared Pages root.
+      - if: steps.baseline.outputs.source == 'fixture'
+        uses: actions/checkout@v7
+        with:
+          ref: fc26602fc01d17767e7b335bfec1d026babe552e
+          path: baseline
+          persist-credentials: false
+      - name: Package the pinned pre-release fixture
+        if: steps.baseline.outputs.source == 'fixture'
+        shell: pwsh
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix baseline/app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix baseline/desktop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:CARGO_TARGET_DIR = "$env:RUNNER_TEMP/pixeldoll-baseline-target"
+          npm run build --prefix baseline/desktop -- --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bundle = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/bundle/nsis"
+          Copy-Item -LiteralPath "$bundle/PixelDoll_0.1.0_x64-setup.exe" -Destination "$env:RUNNER_TEMP/pixeldoll-baseline.exe"
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-pages-candidate
+          path: app/dist
+      - run: npm ci
+        working-directory: app
+      - run: npm ci
+        working-directory: desktop
+      - name: Ensure WebView2 Runtime is installed
+        shell: pwsh
+        run: ./desktop/scripts/ensure-webview2.ps1
+      - name: Install the baseline and exercise MCP on candidate Pages
+        timeout-minutes: 4
+        shell: pwsh
+        env:
+          BASELINE_VERSION: ${{ steps.baseline.outputs.version }}
+        run: ./desktop/test/pages-compatibility-run.ps1
 
   # Sixteen one-worker shards on separate 4-vCPU runners, in parallel with build (Playwright's CI advice: shard, don't overload).
   # Benchmarked 2026-10-25: 16x1 = 147-151 s, 8x1 = 175-182 s, 8x2 = 128-200 s with a load flake (docs/testing/test-performance.md).
@@ -110,7 +182,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
-    needs: [build, e2e]
+    needs: [build, e2e, oldest-desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

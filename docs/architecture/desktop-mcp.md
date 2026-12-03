@@ -61,7 +61,9 @@ npm ci
 npm run build
 ```
 
-The desktop script builds the trusted settings window and offline recovery page, compiles the companion for the Rust target, and invokes the Tauri NSIS bundler. Test candidate Pages builds with the oldest supported desktop installer once public distribution starts. Before the first public installer, CI exercises the ABI-1 contract and the current native pair. Use the setup `.exe` printed by the bundler and the companion installed by that setup for installer qualification. [Desktop build script](../../desktop/scripts/build.mjs)
+The desktop script builds the trusted settings window and offline recovery page, compiles the companion for the Rust target, and invokes the Tauri NSIS bundler. Use the setup `.exe` printed by the bundler and the companion installed by that setup for installer qualification. [Desktop build script](../../desktop/scripts/build.mjs)
+
+Pages CI installs the Windows x64 support floor on a clean runner and checks MCP discovery and `pixeldoll_overview` against the exact candidate Pages artifact. It builds a pinned pre-release installer until a public Windows x64 installer exists, then verifies the downloaded installer against its GitHub SHA-256 digest. The default support floor is the oldest published Windows x64 package. Set the repository variable `PIXELDOLL_OLDEST_WINDOWS_RELEASE` to the supported release tag when retiring older packages. The Pages deploy requires the compatibility job to pass. [Pages workflow](../../.github/workflows/pages.yml)
 
 For proposed public packages, release scheduling, signing and download discovery, see [Desktop distribution](desktop-distribution.md).
 
