@@ -75,7 +75,11 @@ impl PixelDoll {
 impl ServerHandler for PixelDoll {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
-            Implementation::new("pixeldoll", env!("CARGO_PKG_VERSION")).with_title("PixelDoll"),
+            Implementation::new(
+                "pixeldoll",
+                option_env!("PIXELDOLL_DESKTOP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
+            )
+            .with_title("PixelDoll"),
         )
     }
 

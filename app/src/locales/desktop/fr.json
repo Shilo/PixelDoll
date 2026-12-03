@@ -1,4 +1,9 @@
 {
+	"studioVersion": "Studio {version}",
+	"desktopVersion": "Application de bureau {version}",
+	"desktopUpdateAvailable": "Mise à jour de l’application de bureau disponible : {version}",
+	"desktopUpdateUnavailable": "Aucune version de bureau vérifiée n’est disponible pour cette plateforme.",
+	"desktopUpdateDownload": "Ouvrir la page de la version de bureau",
 	"title": "Connecter des applications d’IA",
 	"intro": "Tant que l’accès est autorisé, les programmes exécutés sous votre compte sur cet appareil peuvent lire et modifier votre bibliothèque locale. Votre fournisseur d’IA peut recevoir les résultats des outils. Les dépenses dans PixelLab nécessitent votre accord dans PixelDoll. La connexion ajoute une entrée PixelDoll aux réglages des applications compatibles et sauvegarde les fichiers d’origine.",
 	"clientReported": "Nom indiqué par l’application demandeuse",

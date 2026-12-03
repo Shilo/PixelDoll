@@ -22,6 +22,19 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
+	/* @automation-only */
+	import { invoke, isDesktop } from '../desktop/native.ts';
+	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
+	import { desktopText } from '../locales/desktop/index.ts';
+
+	let desktopBuild = $state<DesktopBuild>();
+	onMount(() => {
+		if (!isDesktop() || workspaceCopy) return;
+		void invoke<DesktopBuild>('desktop_build')
+			.then((build) => (desktopBuild = build))
+			.catch(() => console.warn('PixelDoll desktop version is unavailable.'));
+	});
+	/* @end-automation-only */
 
 	const hasCommit = /^[a-f0-9]{7,40}$/i.test(__APP_COMMIT__);
 	const commitUrl = `${repository}/commit/${__APP_COMMIT__}`;
@@ -66,7 +79,22 @@
 	async function copyDetails() {
 		try {
 			await navigator.clipboard.writeText(
-				['PixelDoll', version, mode, repository, hasCommit ? commitUrl : undefined]
+				[
+					'PixelDoll',
+					/* @automation-only */
+					desktopBuild
+						? desktopText('studioVersion', { version: __APP_VERSION__ })
+						: /* @end-automation-only */
+							version,
+					/* @automation-only */
+					desktopBuild
+						? desktopText('desktopVersion', { version: desktopBuild.version })
+						: undefined,
+					/* @end-automation-only */
+					mode,
+					repository,
+					hasCommit ? commitUrl : undefined
+				]
 					.filter(Boolean)
 					.join('\n')
 			);
@@ -80,12 +108,30 @@
 <div class="about-details" data-setting="about" tabindex="-1">
 	<div class="build-summary">
 		<strong>PixelDoll</strong>
-		<span class="bu-muted">{version}</span>
+		<!-- @automation-only -->
+		{#if desktopBuild}
+			<span class="bu-muted"
+				>{desktopText('desktopVersion', { version: desktopBuild.version })}</span
+			>
+			<span class="bu-muted">{desktopText('studioVersion', { version: __APP_VERSION__ })}</span>
+		{:else}
+			<!-- @end-automation-only -->
+			<span class="bu-muted">{version}</span>
+			<!-- @automation-only -->
+		{/if}
+		<!-- @end-automation-only -->
 		{#if mode}<span class="bu-muted">{mode}</span>{/if}
 	</div>
 	<p class="settings-description about-description">{t('versionRow.description')}</p>
 	<AffiliationNotice />
 	<div class="about-actions">
+		<!-- @automation-only -->
+		{#if desktopBuild?.updates}
+			{#await import('../desktop/ui/DesktopUpdate.svelte') then { default: DesktopUpdate }}
+				<DesktopUpdate build={desktopBuild} />
+			{/await}
+		{/if}
+		<!-- @end-automation-only -->
 		{#if $pwa.enabled}
 			<SettingsItemButton
 				aria-labelledby={statusId + '-action'}

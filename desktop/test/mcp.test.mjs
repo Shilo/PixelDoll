@@ -545,6 +545,11 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 
 	await f.openApp();
 	let cdp = await f.attach();
+	const build = await cdp.invoke('desktop_build');
+	assert.match(build.version, /^\d+\.\d+\.\d+$/);
+	assert.equal(build.version, a.getServerVersion()?.version);
+	assert.match(build.platform, /^windows-(x86_64|aarch64|x86)$/);
+	assert.equal(build.updates, false, 'Isolated builds must never advertise public updates.');
 	assert.deepEqual((await cdp.invoke('desktop_clients')).map(({ id, status }) => ({ id, status })), [
 		{ id: 'claude-code', status: 'ready' }
 	]);

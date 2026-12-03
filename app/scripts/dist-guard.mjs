@@ -29,7 +29,14 @@ const MARKERS = [
 	'Verifying the PixelDoll update'
 ];
 const DEV_UI = ['data-local-developer-rigs', '8-dir held dress: every direction dressed once'];
-const AUTOMATION = ['desktop_next', '__TAURI__', '__TAURI_INTERNALS__', 'pixeldoll_overview'];
+const AUTOMATION = [
+	'desktop_next',
+	'desktop_build',
+	'https://pixeldoll.app/releases/desktop.json',
+	'__TAURI__',
+	'__TAURI_INTERNALS__',
+	'pixeldoll_overview'
+];
 const bad = [];
 let startupPolicies = 0;
 const isolatedDesktop = process.argv.includes('--desktop-isolated');

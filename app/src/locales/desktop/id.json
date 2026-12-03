@@ -1,4 +1,9 @@
 {
+	"studioVersion": "Studio {version}",
+	"desktopVersion": "Desktop {version}",
+	"desktopUpdateAvailable": "Pembaruan desktop tersedia: {version}",
+	"desktopUpdateUnavailable": "Belum ada rilis desktop terverifikasi untuk platform ini.",
+	"desktopUpdateDownload": "Buka rilis desktop",
 	"title": "Hubungkan aplikasi AI",
 	"intro": "Selama akses aktif, program yang berjalan dengan akun pengguna Anda di perangkat ini dapat membaca dan mengedit pustaka lokal Anda. Penyedia AI Anda dapat menerima hasil dari alat. Pengeluaran PixelLab memerlukan persetujuan Anda di PixelDoll. Tombol Hubungkan menambahkan entri PixelDoll ke pengaturan aplikasi yang didukung dan mencadangkan berkas aslinya.",
 	"clientReported": "Nama yang dilaporkan aplikasi peminta",

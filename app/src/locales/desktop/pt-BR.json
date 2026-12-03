@@ -1,4 +1,9 @@
 {
+	"studioVersion": "Studio {version}",
+	"desktopVersion": "Desktop {version}",
+	"desktopUpdateAvailable": "Atualização do aplicativo para desktop disponível: {version}",
+	"desktopUpdateUnavailable": "Não há uma versão verificada para desktop nesta plataforma.",
+	"desktopUpdateDownload": "Abrir a versão para desktop",
 	"title": "Conectar apps de IA",
 	"intro": "Enquanto o acesso estiver ativado, programas executados com sua conta de usuário neste dispositivo podem ler e editar sua biblioteca local. Seu provedor de IA pode receber os resultados das ferramentas. Gastos no PixelLab exigem sua aprovação no PixelDoll. Ao conectar, o PixelDoll adiciona uma entrada às configurações dos apps compatíveis e faz uma cópia dos arquivos originais.",
 	"clientReported": "Nome informado pelo app solicitante",

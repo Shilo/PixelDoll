@@ -1,4 +1,9 @@
 {
+	"studioVersion": "工作室 {version}",
+	"desktopVersion": "桌面版 {version}",
+	"desktopUpdateAvailable": "桌面版有可用更新：{version}",
+	"desktopUpdateUnavailable": "此平台暂无经过验证的桌面版。",
+	"desktopUpdateDownload": "打开桌面版发布页面",
 	"title": "连接 AI 应用",
 	"intro": "访问权限开启时，在此设备上以你的用户账户运行的程序可以读取和编辑本地素材库。你的 AI 服务提供商可能会收到工具输出。PixelLab 支出需要你在 PixelDoll 中批准。 连接会在符合条件的应用设置中添加 PixelDoll 条目，并备份原始文件。",
 	"clientReported": "请求应用提供的名称",

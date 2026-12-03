@@ -1,4 +1,9 @@
 {
+	"studioVersion": "Stüdyo {version}",
+	"desktopVersion": "Masaüstü {version}",
+	"desktopUpdateAvailable": "Masaüstü güncellemesi var: {version}",
+	"desktopUpdateUnavailable": "Bu platform için doğrulanmış bir masaüstü sürümü yok.",
+	"desktopUpdateDownload": "Masaüstü sürümünü aç",
 	"title": "Yapay zekâ uygulamalarını bağla",
 	"intro": "Erişim açıkken bu cihazda kullanıcı hesabınız altında çalışan programlar yerel kitaplığınızı okuyabilir ve düzenleyebilir. Yapay zekâ sağlayıcınız araç çıktılarını alabilir. PixelLab harcamalarını PixelDoll’da onaylamanız gerekir. Bağlan düğmesi, uygun uygulamaların ayarlarına bir PixelDoll girdisi ekler ve özgün dosyaları yedekler.",
 	"clientReported": "İstekte bulunan uygulamanın bildirdiği ad",

@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tauri::{State, WebviewWindow, async_runtime};
+use tauri::{AppHandle, State, WebviewWindow, async_runtime};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 
 pub struct Desktop {
@@ -15,6 +15,16 @@ pub struct Desktop {
     polling: AsyncMutex<()>,
     renderer: watch::Sender<u64>,
     registration: Arc<Mutex<Registration>>,
+}
+
+#[tauri::command]
+pub fn desktop_build(app: AppHandle) -> Value {
+    serde_json::json!({
+        "version": app.package_info().version.to_string(),
+        "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+        "updates": !cfg!(feature = "test-isolation")
+            && option_env!("PIXELDOLL_DESKTOP_UPDATE_CHECK") == Some("1")
+    })
 }
 
 impl Desktop {

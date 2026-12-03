@@ -4,6 +4,7 @@
   "local": true,
   "webviews": ["main"],
   "permissions": [
+    "allow-desktop-build",
     "allow-desktop-next",
     "allow-desktop-reply",
     "allow-desktop-show",

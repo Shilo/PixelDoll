@@ -12,6 +12,12 @@ const node = (args, cwd, env) => run(process.execPath, args, cwd, env);
 const args = process.argv.slice(2);
 const isolated = args.includes('--isolated');
 const bundleArgs = args.filter((arg) => arg !== '--isolated');
+const { version } = JSON.parse(readFileSync(join(desktop, 'src-tauri/tauri.conf.json'), 'utf8'));
+if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
+	throw new Error('Expected a stable desktop package version in tauri.conf.json.');
+// Local installer fixtures can override the bundle version independently of the companion.
+const hasConfigOverride = bundleArgs.some((arg) => arg === '--config' || arg.startsWith('--config='));
+const companionEnv = { ...process.env, PIXELDOLL_DESKTOP_VERSION: hasConfigOverride ? undefined : version };
 const explicitTarget = bundleArgs.find((arg) => arg.startsWith('--target='))?.slice('--target='.length);
 const targetIndex = bundleArgs.indexOf('--target');
 const target =
@@ -40,7 +46,7 @@ run('cargo', [
 	'--target-dir',
 	output,
 	...(isolated ? ['--features', 'test-isolation'] : [])
-]);
+], desktop, companionEnv);
 const bin = join(desktop, isolated ? 'bin-isolated' : 'bin');
 mkdirSync(bin, { recursive: true });
 copyFileSync(

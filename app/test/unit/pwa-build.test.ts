@@ -268,6 +268,7 @@ describe('PWA release construction', () => {
 			expect(existsSync(join(directory, 'releases'))).toBe(false);
 			mkdirSync(join(source, release.version), { recursive: true });
 			writeFileSync(join(source, 'index.json'), '{"releases":[]}');
+			writeFileSync(join(source, 'desktop.json'), '{"schema":1,"platforms":{}}');
 			writeFileSync(join(source, 'schedule.json'), '{}');
 			writeFileSync(join(source, release.version, 'source.json'), '{}');
 			writeFileSync(join(source, release.version, 'notes.en.json'), '{}');
@@ -279,6 +280,7 @@ describe('PWA release construction', () => {
 			expect(existsSync(join(directory, 'releases', release.version, 'notes.en.json'))).toBe(true);
 			expect(existsSync(join(directory, 'releases', release.version, 'source.json'))).toBe(false);
 			expect(existsSync(join(directory, 'releases', 'schedule.json'))).toBe(false);
+			expect(existsSync(join(directory, 'releases', 'desktop.json'))).toBe(true);
 			expect(pwaCategory('releases/index.json')).toBe('releases');
 			expect(revisionPath('releases/index.json', release.build)).toBe('releases/index.json');
 			const result = emitPwa(directory, release, undefined, chunk);
