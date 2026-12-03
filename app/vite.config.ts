@@ -7,7 +7,7 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 import { agentApiBase, localSameOrigin, resolveAgentKey } from './agent-key.ts';
 import { appVersion } from './version.ts';
 import { randomUUID } from 'node:crypto';
-import { copyReleaseFiles, pwaBuild } from './pwa-build.ts';
+import { copyReleaseFiles, DESKTOP_REVISION_PARAM, pwaBuild } from './pwa-build.ts';
 import { distDir } from './dist-dir.ts';
 
 // Dev-only fixtures (s1, s4rig, s5): served at /fixtures/<name>/... by the dev server, never copied into dist.
@@ -236,6 +236,19 @@ function desktopBuild(): Plugin {
 	};
 }
 
+function desktopLiveEntry(): Plugin {
+	return {
+		name: 'pixeldoll-desktop-live-entry',
+		transformIndexHtml: {
+			order: 'pre',
+			handler: (html) => ({
+				html: html.replace('src="/src/main.ts"', 'src="/src/desktop/live.ts"'),
+				tags: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' }, injectTo: 'head' }]
+			})
+		}
+	};
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
 	if (command === 'build' && mode === 'agent')
@@ -243,6 +256,7 @@ export default defineConfig(({ command, mode }) => {
 	const { version, commit } = appVersion(fileURLToPath(new URL('.', import.meta.url)));
 	const build = randomUUID();
 	const desktop = mode === 'desktop';
+	const desktopLive = mode === 'desktop-live';
 	const agent = command === 'serve' && mode === 'agent',
 		envFile = agent ? agentEnvFile() : '',
 		apiBase = agent ? localApi(envFile) : undefined;
@@ -252,18 +266,25 @@ export default defineConfig(({ command, mode }) => {
 			__APP_VERSION__: JSON.stringify(command === 'serve' ? `${version}-dev` : version),
 			__APP_COMMIT__: JSON.stringify(commit),
 			__APP_BUILD__: JSON.stringify(build),
-			__AGENT_API_BASE__: JSON.stringify(apiBase ?? null)
+			__AGENT_API_BASE__: JSON.stringify(apiBase ?? null),
+			__DESKTOP_LIVE__: JSON.stringify(desktopLive),
+			__PUBLIC_BUILD_PARAM__: JSON.stringify(desktopLive ? DESKTOP_REVISION_PARAM : 'pd-build'),
+			// Hosted and packaged desktop share the automation graph and its compile-time predicates.
+			...(desktopLive ? { 'import.meta.env.MODE': JSON.stringify('desktop') } : {})
 		},
 		base: './', // ponytail: relative base so GitHub Pages subpath just works
 		envDir: false, // never load .env files: nothing reaches import.meta.env, in any mode
 		plugins: [
-			!desktop && mode !== 'webmcp' && webSource(),
+			!desktop && !desktopLive && mode !== 'webmcp' && webSource(),
 			svelte(),
 			devTools(),
-			startupPreload(),
+			!desktopLive && startupPreload(),
 			agent && agentKey(envFile, apiBase),
 			desktop && desktopBuild(),
-			command === 'build' && !desktop && pwaBuild({ build, version, commit })
+			desktopLive && desktopLiveEntry(),
+			command === 'build' &&
+				!desktop &&
+				pwaBuild({ build, version, commit }, desktopLive ? DESKTOP_REVISION_PARAM : undefined)
 		],
 		// Vite ignores only test-results/. A run with its own TEST_OUTPUT_DIR (test-results-*, as in .gitignore) streams trace
 		// files all run long; watched, they saturate the dev server's CPU and later dev-server specs time out.
@@ -271,8 +292,14 @@ export default defineConfig(({ command, mode }) => {
 		server: { watch: { ignored: ['**/test-results*/**', '**/.svelte-check/**'] } },
 		// Early observation must not import the chunk that mounts Studio or connects its generation queue.
 		build: {
-			outDir: desktop ? DESKTOP_DIST : mode === 'webmcp' ? WEBMCP_DIST : distDir(),
-			emptyOutDir: desktop || mode === 'webmcp' ? true : undefined,
+			outDir: desktop
+				? DESKTOP_DIST
+				: desktopLive
+					? `${distDir()}/desktop`
+					: mode === 'webmcp'
+						? WEBMCP_DIST
+						: distDir(),
+			emptyOutDir: desktop || desktopLive || mode === 'webmcp' ? true : undefined,
 			rolldownOptions: {
 				output: {
 					codeSplitting: {

@@ -10,6 +10,7 @@ use tokio::{
 };
 
 use crate::{BridgeError, broker::Call, is_enabled, sibling};
+use rmcp::model::Tool;
 
 #[cfg(unix)]
 #[path = "ipc/unix.rs"]
@@ -18,11 +19,12 @@ pub(crate) mod platform;
 #[path = "ipc/windows.rs"]
 pub(crate) mod platform;
 
-pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 2\n";
+pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 3\n";
 pub(crate) const REQUEST_LIMIT: usize = 64 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
+pub(crate) const CATALOG_LIMIT: usize = 128 * 1024;
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub(crate) fn call_timeout(call: &Call) -> Duration {
     let interactive_file = matches!(
@@ -108,6 +110,7 @@ pub(crate) enum Response {
     Result(serde_json::Value),
     Error(RemoteError),
     LeaseOpened { token: String },
+    Catalog(Vec<Tool>),
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -115,6 +118,7 @@ pub(crate) enum Response {
 pub(crate) enum Request {
     Call { call: Call, lease: String },
     OpenSession { session: String },
+    ListTools,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -127,6 +131,7 @@ pub(crate) enum RemoteError {
     TooLarge,
     InvalidMessage,
     CallTimeout,
+    StartupTimeout,
     State,
 }
 
@@ -139,6 +144,7 @@ impl From<RemoteError> for BridgeError {
             RemoteError::TooLarge => Self::TooLarge,
             RemoteError::InvalidMessage => Self::InvalidMessage,
             RemoteError::CallTimeout => Self::CallTimeout,
+            RemoteError::StartupTimeout => Self::StartupTimeout,
             RemoteError::State => Self::State,
         }
     }
@@ -165,6 +171,17 @@ impl Session {
             biased;
             _ = closed.changed() => Err(BridgeError::Disconnected),
             result = self.send_call(call) => result,
+        }
+    }
+
+    pub async fn list_tools(&self) -> Result<Vec<Tool>, BridgeError> {
+        let mut closed = self.closed.clone();
+        tokio::select! {
+            biased;
+            _ = closed.changed() => Err(BridgeError::Disconnected),
+            result = timeout(STARTUP_TIMEOUT, list_tools()) => {
+                result.map_err(|_| BridgeError::StartupTimeout)?
+            }
         }
     }
 
@@ -200,7 +217,7 @@ impl Session {
                 }
                 Response::Result(result) => return Ok(result),
                 Response::Error(error) => return Err(error.into()),
-                Response::LeaseOpened { .. } => return Err(BridgeError::InvalidMessage),
+                _ => return Err(BridgeError::InvalidMessage),
             }
         }
         Err(BridgeError::Disconnected)
@@ -241,6 +258,21 @@ impl Session {
             monitor,
         });
         Ok(token)
+    }
+}
+
+async fn list_tools() -> Result<Vec<Tool>, BridgeError> {
+    if !is_enabled()? {
+        return Err(BridgeError::Disabled);
+    }
+    let gui = sibling("pixeldoll").map_err(|_| BridgeError::Launch)?;
+    let mut stream = connect(&gui).await?;
+    let request = encode(&Request::ListTools, REQUEST_LIMIT)?;
+    write_frame(&mut stream, &request).await?;
+    match read_frame(&mut stream, CATALOG_LIMIT).await? {
+        Response::Catalog(tools) => Ok(tools),
+        Response::Error(error) => Err(error.into()),
+        _ => Err(BridgeError::InvalidMessage),
     }
 }
 
@@ -293,6 +325,9 @@ async fn connect(gui: &Path) -> Result<platform::Client, BridgeError> {
         };
         // Give another companion already starting the GUI a chance to publish its endpoint.
         if absent && !spawned && start.elapsed() >= Duration::from_millis(250) {
+            if !is_enabled()? {
+                return Err(BridgeError::Disabled);
+            }
             if !gui.is_file() {
                 return Err(BridgeError::Launch);
             }

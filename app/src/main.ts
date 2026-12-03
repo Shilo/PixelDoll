@@ -11,7 +11,7 @@ if (window.top === window) {
 		if (workspaceCopy) await import('./workspace-entry.ts');
 		else {
 			// prettier-ignore
-			if (/* @automation-only */ import.meta.env.MODE !== 'desktop' && /* @end-automation-only */ import.meta.env.PROD && window.isSecureContext)
+			if (/* @automation-only */ (__DESKTOP_LIVE__ || import.meta.env.MODE !== 'desktop') && /* @end-automation-only */ import.meta.env.PROD && window.isSecureContext)
 				(await import('./lib/startup-update.ts')).observeStartupUpdate();
 			await (await import('./bootstrap.ts')).launchStudio();
 			/* @automation-only */

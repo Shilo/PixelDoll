@@ -1,19 +1,21 @@
 # Desktop and MCP architecture
 
-The Windows preview bundles Tauri 2 Studio and a sibling `pixeldoll-mcp.exe` in a per-user NSIS installer. This page describes the branch design. Track packaging and client qualification in the [desktop research record](../research/2026-11-29-desktop-mcp/README.md).
+The Windows preview ships a Tauri 2 shell and a sibling `pixeldoll-mcp.exe` in a per-user NSIS installer. Studio loads from `https://pixeldoll.app/desktop/` and updates through its service worker. Track packaging and client qualification in the [desktop research record](../research/2026-11-29-desktop-mcp/README.md).
 
 ## Tool calls and local data
 
-1. The AI client launches the installed companion over MCP stdio. Rust `rmcp` serves a stable catalog sourced from the TypeScript automation registry's `catalog.json`. Discovery can run with Studio closed. The companion reserves stdout for MCP protocol messages.
+1. The AI client launches the installed companion over MCP stdio. With access enabled, discovery can start Studio in the background and waits up to 20 seconds for the current renderer to announce its tool catalog. The broker bounds the catalog to 128 KiB and replaces it on navigation. The companion reserves stdout for MCP protocol messages.
 2. For tool calls, the companion checks local consent and connects to the desktop broker over private OS IPC. If Studio is closed, the companion requests a hidden launch and waits with a deadline. Tauri arbitrates a single app instance, so clients use one Studio webview and one desktop profile per user.
 3. The broker uses an authenticated lease to track each active companion and routes bounded requests by session. On Windows it uses a logon-scoped named pipe, rejects remote connections, and checks the peer executable path. OS checks protect the GUI-to-companion link. The connection setting grants access to local clients that can run the companion under the same logon.
 4. Studio validates arguments and runs the TypeScript handlers against the existing library and job queue. Activity polling can run alongside serialized Studio operations. Results include JSON and, when it fits, an MCP PNG content block. Larger outputs belong in Studio's export workflow.
 
-The desktop library and remembered PixelLab key use the desktop webview profile. Keep the Windows origin `http://tauri.localhost` stable so its IndexedDB and web storage stay reachable. PixelLab calls go directly from Studio to PixelLab. AI apps handle their own sign-in. The desktop integration exposes only local MCP stdio and OS IPC. [Desktop credential and IPC research](../research/2026-11-29-desktop-mcp/notes/security.md)
+The desktop library and remembered PixelLab key use the `https://pixeldoll.app` origin in the desktop webview profile. That profile is separate from the browser or installed PWA. PixelLab calls go directly from Studio to PixelLab. Earlier private installers used a local origin. Use Library backup and restore for test data from those installers. No public desktop versions require migration. Future Cloud Sync sign-in must open the system browser.
+
+The production main window grants the hosted Desktop route `desktop_build`, `desktop_next`, `desktop_reply`, `desktop_session_active`, `desktop_show`, and `desktop_enabled`, plus event listen and unlisten for download feedback. The native window restricts navigation to the product's hosted Desktop path and local recovery page. The bridge checks the renderer ABI and generation before dispatch. Unsupported shell versions can still run Studio.
 
 ## Consent, spending, and recovery
 
-**Settings > AI apps** controls local consent separately from setup. Turning access off revokes active sessions and remaining budgets and preserves client configuration. Add writes the selected eligible client’s `pixeldoll` entry, backs up the original file, and records ownership for Remove and the Windows uninstall hook. Ambiguous profiles use manual setup. [Registration contract](../../desktop/registration/README.md)
+**Settings → AI apps → Open AI app settings** opens a locally bundled window. The **AI apps** tray item opens the same window without loading Studio. Only that window has the consent and registration commands. Enabling access, Add, and Remove show a native confirmation. Turning access off revokes active sessions and remaining budgets and preserves client configuration. Add writes the selected eligible client’s `pixeldoll` entry, backs up the original file, and records ownership for Remove and the Windows uninstall hook. Ambiguous profiles use manual setup. [Registration contract](../../desktop/registration/README.md)
 
 Paid tools quote the work first. Studio brings up approval, reserves the cost, and records the receipt before dispatch. Desktop rechecks the companion lease at each paid POST boundary. A closed lease revokes pending approvals and stops unsent work once detected. Already submitted jobs can finish and charge. Receipt recovery accepts the original activity ID or an exact request replay with its retained random v4 UUID. A transport error after dispatch is ambiguous and never triggers a resend. [MCP tool security](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#security-considerations)
 
@@ -22,7 +24,8 @@ Paid tools quote the work first. Studio brings up approval, reserves the cost, a
 | Mode | Output and entry points |
 | --- | --- |
 | Default web | Pages and PWA build. Desktop and browser automation entry points are excluded from its module graph and precache. |
-| `desktop` | `desktop/dist/`, packaged by Tauri. `app/src/desktop/` loads for the Tauri runtime and dispatches to `app/src/studio/automation/` on demand. The web PWA worker is excluded. |
+| `desktop-live` | `app/dist/desktop/` on Pages. A Tauri-only entry loads Studio and automation from the same source as the web build. Its worker and inventory are scoped to `/desktop/`. |
+| `desktop` | `desktop/dist-isolated/`, an offline renderer for the native test harness. |
 | `webmcp` | `desktop/dist-webmcp/`, an optional browser build with WebMCP and `window.pixeldoll` adapters for the same Studio operations. |
 
 ### Build the Windows installer
@@ -39,7 +42,7 @@ npm ci
 npm run build
 ```
 
-The desktop script builds the Studio frontend, compiles the companion for the Rust target, and invokes the Tauri NSIS bundler. Use the setup `.exe` path printed by the bundler. For MCP configuration, use the companion installed by that setup. [Desktop build script](../../desktop/scripts/build.mjs)
+The desktop script builds the trusted settings window and offline recovery page, compiles the companion for the Rust target, and invokes the Tauri NSIS bundler. Publish the matching hosted Desktop route before testing production-mode installers. Use the setup `.exe` printed by the bundler and the companion installed by that setup. [Desktop build script](../../desktop/scripts/build.mjs)
 
 For proposed public packages, release scheduling, signing and download discovery, see [Desktop distribution](desktop-distribution.md).
 

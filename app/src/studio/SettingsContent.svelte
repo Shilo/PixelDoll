@@ -63,6 +63,7 @@
 	/* @automation-only */
 	import Plug from '@lucide/svelte/icons/plug';
 	import { isDesktop } from '../desktop/native.ts';
+	import AiAccessStatus from '../desktop/ui/AiAccessStatus.svelte';
 	/* @end-automation-only */
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
@@ -135,7 +136,13 @@
 						id: 'ai-apps',
 						label: 'desktop.aiApps',
 						icon: Plug,
-						entries: [{ id: 'connect-ai-apps', label: 'desktop.connectAiApps', names: ['MCP'] }]
+						entries: [
+							{
+								id: 'connect-ai-apps',
+								label: __DESKTOP_LIVE__ ? 'desktop.openAiSettings' : 'desktop.connectAiApps',
+								names: ['MCP']
+							}
+						]
 					} as const
 				]
 			: []),
@@ -703,9 +710,13 @@
 				{/if}
 				<!-- @automation-only -->
 			{:else if active.id === 'ai-apps'}
-				{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
-					<ConnectAiApps disabled={busy} />
-				{/await}
+				{#if __DESKTOP_LIVE__}
+					<AiAccessStatus disabled={busy} />
+				{:else}
+					{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
+						<ConnectAiApps disabled={busy} />
+					{/await}
+				{/if}
 				<!-- @end-automation-only -->
 			{:else if active.id === 'audio'}
 				<AudioSettings />

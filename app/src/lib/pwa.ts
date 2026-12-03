@@ -489,18 +489,29 @@ interface StartupUpdate {
 	beforeReload: () => void;
 }
 
-export async function applyUpdate(prepare: () => Promise<void>, automatic?: StartupUpdate) {
-	await activateUpdate(prepare, automatic, () => {
-		automatic?.beforeReload();
-		try {
-			pwa.update((s) => ({ ...s, reloading: true }));
-			flushSync();
-			location.reload();
-		} catch (error) {
-			pwa.update((s) => ({ ...s, reloading: false }));
-			throw error;
-		}
-	});
+export async function applyUpdate(
+	prepare: () => Promise<void>,
+	automatic?: StartupUpdate /* @automation-only */,
+	navigation?: 'fresh-navigation' /* @end-automation-only */
+) {
+	await activateUpdate(
+		prepare,
+		automatic,
+		() => {
+			automatic?.beforeReload();
+			try {
+				pwa.update((s) => ({ ...s, reloading: true }));
+				flushSync();
+				/* @automation-only */
+				if (navigation === 'fresh-navigation') location.replace(base.href);
+				else /* @end-automation-only */ location.reload();
+			} catch (error) {
+				pwa.update((s) => ({ ...s, reloading: false }));
+				throw error;
+			}
+		} /* @automation-only */,
+		navigation /* @end-automation-only */
+	);
 }
 
 /** The existing Studio stays open. Verify the active worker that will serve the next navigation. */
@@ -512,7 +523,8 @@ export async function prepareUpdateInNewTab() {
 async function activateUpdate(
 	prepare?: () => Promise<void>,
 	automatic?: StartupUpdate,
-	commitReload?: () => void
+	commitReload?: () => void /* @automation-only */,
+	navigation?: 'fresh-navigation' /* @end-automation-only */
 ) {
 	const target = get(pwa).available;
 	if (!target || !registration) throw new LocalizedError('No update is ready yet.', 'pwa.notReady');
@@ -529,10 +541,14 @@ async function activateUpdate(
 		prepare &&
 		bounded(
 			prepare(),
-			new LocalizedError(
-				'Saving your work took too long. Open the update in a new tab to keep your work open.',
-				'pwa.saveTimeout'
-			)
+			/* @automation-only */
+			__DESKTOP_LIVE__
+				? new LocalizedError('Saving your work took too long.', 'pwa.noResponse')
+				: /* @end-automation-only */
+					new LocalizedError(
+						'Saving your work took too long. Open the update in a new tab to keep your work open.',
+						'pwa.saveTimeout'
+					)
 		);
 	validate();
 	await prepareToReload();
@@ -572,9 +588,14 @@ async function activateUpdate(
 		);
 		validate();
 	}
+	/* @automation-only */
+	// Fresh Desktop navigation matches the Desktop registration even if the root worker still controls this page.
+	/* @end-automation-only */
 	// First-time/uncontrolled tabs use the active worker on their next navigation.
 	const servingWorker = () =>
-		(prepare ? navigator.serviceWorker.controller : null) ?? registration?.active;
+		(prepare /* @automation-only */ && navigation !== 'fresh-navigation' /* @end-automation-only */
+			? navigator.serviceWorker.controller
+			: null) ?? registration?.active;
 	const active = servingWorker();
 	if (!active || readRelease(await workerMessage(active, 'GET_RELEASE')).build !== target.build)
 		throw new LocalizedError(

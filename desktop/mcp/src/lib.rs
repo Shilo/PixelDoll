@@ -10,6 +10,9 @@ pub use broker::{Broker, Call};
 pub use server::serve_stdio;
 pub use state::{is_enabled, set_enabled, state_directory};
 
+/// Version of the desktop webview's dispatcher commands and payloads.
+pub const RENDERER_ABI: u32 = 1;
+
 #[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BridgeError {

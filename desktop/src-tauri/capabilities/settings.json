@@ -1,0 +1,13 @@
+{
+  "identifier": "desktop-settings",
+  "description": "Only the bundled AI app settings window may change consent or client configuration.",
+  "local": true,
+  "webviews": ["ai-settings"],
+  "permissions": [
+    "allow-desktop-clients",
+    "allow-desktop-enabled",
+    "allow-desktop-set-enabled",
+    "allow-desktop-register-client",
+    "allow-desktop-setup"
+  ]
+}

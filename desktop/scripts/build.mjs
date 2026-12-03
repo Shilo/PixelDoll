@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,11 +28,16 @@ if (!target || !/^[a-z0-9_-]+$/.test(target)) throw new Error('Expected a Rust p
 const suffix = target.includes('windows') ? '.exe' : '';
 
 node(['scripts/sync-runtime.mjs', '--check'], app);
-node([
-	'node_modules/vite/bin/vite.js', 'build', '--mode', 'desktop',
-	...(isolated ? ['--outDir', '../desktop/dist-isolated'] : [])
-], app);
-node(['scripts/dist-guard.mjs', isolated ? '--desktop-isolated' : '--desktop'], app);
+node(['node_modules/vite/bin/vite.js', 'build', '--config', 'vite.native-settings.config.ts'], app);
+copyFileSync(join(desktop, 'src-tauri/offline.html'), join(desktop, 'dist-native/offline.html'));
+if (isolated) {
+	node([
+		'node_modules/vite/bin/vite.js', 'build', '--mode', 'desktop',
+		'--outDir', '../desktop/dist-isolated'
+	], app);
+	node(['scripts/dist-guard.mjs', '--desktop-isolated'], app);
+	cpSync(join(desktop, 'dist-native'), join(desktop, 'dist-isolated'), { recursive: true });
+}
 
 const output = join(desktop, 'target', isolated ? 'mcp-isolated' : 'mcp');
 run('cargo', [

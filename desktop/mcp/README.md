@@ -7,7 +7,10 @@ use pixeldoll_mcp::{Broker, BridgeError, Call};
 
 // Start on the GUI's Tokio runtime, after single-instance arbitration.
 let broker = Broker::new()?; // Result<Broker, BridgeError>
-let call = broker.next().await; // Option<Call>
+let generation = 0; // Advance on main WebView navigation.
+// The renderer supplies the current catalog as a serde_json::Value.
+broker.renderer_ready(generation, pixeldoll_mcp::RENDERER_ABI, Some(catalog))?;
+let call = broker.next(generation).await; // Option<Call>
 // Call has public String fields id, session, name and a serde_json::Value arguments field.
 if let Some(call) = call {
     broker.reply(&call.id, result).await?; // result is a serde_json::Value
@@ -26,7 +29,7 @@ The renderer should poll continuously and dispatch ordinary calls asynchronously
 
 The shell builds a GUI executable named `pixeldoll.exe` on Windows and `pixeldoll` elsewhere, installed as a sibling of the console executable. The companion invokes it directly with `--mcp-hidden`. The shell owns instance arbitration and decides how to handle a duplicate hidden launch without changing a visible window. Both binaries should run as the installing user.
 
-The console binary uses `pixeldoll_mcp::serve_stdio().await -> Result<(), BridgeError>`. Catalog discovery works while the GUI is closed and before consent is granted. Calls require consent and a compatible broker.
+The console binary uses `pixeldoll_mcp::serve_stdio().await -> Result<(), BridgeError>`. Discovery requires consent and can start the GUI hidden. After the renderer registers its catalog, the companion fetches it from the broker. The broker clears the catalog on navigation. Ship both binaries with the same IPC protocol revision (currently 3).
 
 ## Transport and trust
 

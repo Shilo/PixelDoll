@@ -55,7 +55,8 @@
 		launcher_changed: 'changedEntryHelp'
 	};
 
-	let { disabled = false }: { disabled?: boolean } = $props();
+	let { disabled = false, standalone = false }: { disabled?: boolean; standalone?: boolean } =
+		$props();
 	const uid = $props.id();
 	let clients = $state.raw<ClientRow[]>([]);
 	let access = $state<boolean | null>(null);
@@ -121,12 +122,13 @@
 	async function setAccess(enabled: boolean) {
 		if (busy || access === null || access === enabled) return;
 		operation = true;
-		notice = undefined;
 		try {
 			await scan;
 			await invoke('desktop_set_enabled', { enabled });
 			access = enabled;
-		} catch {
+			notice = undefined;
+		} catch (error) {
+			if (error === 'user_cancelled') return;
 			notice = { message: text('accessChangeFailed'), warning: true };
 			await refresh();
 		} finally {
@@ -142,7 +144,6 @@
 	async function register(row: ClientRow, name: string, add: boolean) {
 		if (busy) return;
 		operation = true;
-		notice = undefined;
 		try {
 			await scan;
 			const result = await invoke<Outcome>('desktop_register_client', { clientId: row.id, add });
@@ -153,7 +154,8 @@
 					message: text(add ? 'addedAppHelp' : 'removedAppHelp', { app: name })
 				};
 			} else notice = { app: name, message: issue(result), warning: true };
-		} catch {
+		} catch (error) {
+			if (error === 'user_cancelled') return;
 			notice = {
 				app: name,
 				message: text(add ? 'addAppFailed' : 'removalFailed', { app: name }),
@@ -226,7 +228,9 @@
 	</div>
 
 	<section aria-labelledby="{uid}-apps">
-		<h4 id="{uid}-apps" class="settings-label">{text('appsOnDevice')}</h4>
+		<svelte:element this={standalone ? 'h2' : 'h4'} id="{uid}-apps" class="settings-label">
+			{text('appsOnDevice')}
+		</svelte:element>
 		{#if scanFailed}
 			<p class="bu-muted" role="status">{text('scanFailed')}</p>
 		{:else if !loaded}
@@ -369,12 +373,12 @@
 		display: grid;
 		gap: 1.25rem;
 	}
-	h4,
+	.settings-label,
 	p,
 	ul {
 		margin: 0;
 	}
-	h4 {
+	.settings-label {
 		margin-block-end: 0.5rem;
 	}
 	.disclosure {

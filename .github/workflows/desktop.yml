@@ -46,10 +46,14 @@ jobs:
       - name: Build isolated desktop pair
         run: npm run build:isolated -- --no-bundle
         working-directory: desktop
+      - name: Build hosted Studio fixture
+        run: npm run build:pages
+        working-directory: app
       - name: Test isolated MCP with WebView2
         shell: pwsh
         working-directory: desktop
         run: |
           $env:PIXELDOLL_DESKTOP_TEST_GUI = (Resolve-Path 'target/shell-isolated/release/pixeldoll.exe').Path
           $env:PIXELDOLL_DESKTOP_TEST_MCP = (Resolve-Path 'target/shell-isolated/release/pixeldoll-mcp.exe').Path
+          $env:PIXELDOLL_DESKTOP_TEST_LIVE_DIST = (Resolve-Path '../app/dist/desktop').Path
           npm run test:mcp

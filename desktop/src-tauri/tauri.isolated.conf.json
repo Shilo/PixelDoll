@@ -3,6 +3,36 @@
   "build": {
     "frontendDist": "../dist-isolated"
   },
+  "app": {
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "desktop-isolated",
+          "local": true,
+          "webviews": ["main"],
+          "permissions": [
+            "core:event:allow-listen", "core:event:allow-unlisten",
+            "allow-desktop-build", "allow-desktop-next", "allow-desktop-reply",
+            "allow-desktop-show", "allow-desktop-clients", "allow-desktop-enabled",
+            "allow-desktop-session-active", "allow-desktop-set-enabled",
+            "allow-desktop-register-client", "allow-desktop-setup"
+          ]
+        },
+        "desktop-settings",
+        {
+          "identifier": "desktop-isolated-live",
+          "local": false,
+          "remote": { "urls": ["http://127.0.0.1:*/desktop/*"] },
+          "webviews": ["main"],
+          "permissions": [
+            "core:event:allow-listen", "core:event:allow-unlisten",
+            "allow-desktop-build", "allow-desktop-next", "allow-desktop-reply",
+            "allow-desktop-show", "allow-desktop-enabled", "allow-desktop-session-active"
+          ]
+        }
+      ]
+    }
+  },
   "bundle": {
     "active": false,
     "externalBin": ["../bin-isolated/pixeldoll-mcp"]

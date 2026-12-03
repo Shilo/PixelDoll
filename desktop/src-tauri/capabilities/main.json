@@ -1,7 +1,8 @@
 {
   "identifier": "desktop-main",
-  "description": "The bundled Studio webview can use the desktop connection commands.",
-  "local": true,
+  "description": "The live Studio webview can use the broker and open native settings.",
+  "local": false,
+  "remote": { "urls": ["https://pixeldoll.app/desktop/*"] },
   "webviews": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -10,11 +11,7 @@
     "allow-desktop-next",
     "allow-desktop-reply",
     "allow-desktop-show",
-    "allow-desktop-clients",
     "allow-desktop-enabled",
-    "allow-desktop-session-active",
-    "allow-desktop-set-enabled",
-    "allow-desktop-register-client",
-    "allow-desktop-setup"
+    "allow-desktop-session-active"
   ]
 }

@@ -542,7 +542,7 @@
 />
 
 <div class="studio-app" onclickcapture={rememberActivation}>
-	{#if /* @automation-only */ import.meta.env.MODE !== 'desktop' && /* @end-automation-only */ !workspaceCopy}<PwaRuntime
+	{#if /* @automation-only */ (__DESKTOP_LIVE__ || import.meta.env.MODE !== 'desktop') && /* @end-automation-only */ !workspaceCopy}<PwaRuntime
 		/>{/if}
 	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. -->
 	{#if !workspaceCopy && 'showDirectoryPicker' in window}<Lazy

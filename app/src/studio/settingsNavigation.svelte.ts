@@ -41,12 +41,13 @@ export const settingsLabels = {
 export type SettingsSection = StandardSettingsSection /* @automation-only */ | 'ai-apps'; /* @end-automation-only */
 
 // prettier-ignore
-export type SettingsLabel = WhisperKey /* @automation-only */ | 'desktop.aiApps' | 'desktop.connectAiApps'; /* @end-automation-only */
+export type SettingsLabel = WhisperKey /* @automation-only */ | 'desktop.aiApps' | 'desktop.connectAiApps' | 'desktop.openAiSettings'; /* @end-automation-only */
 
 export function settingsText(label: SettingsLabel) {
 	/* @automation-only */
 	if (label === 'desktop.aiApps') return desktopText('aiApps');
 	if (label === 'desktop.connectAiApps') return desktopText('title');
+	if (label === 'desktop.openAiSettings') return desktopText('openAiSettings');
 	/* @end-automation-only */
 	return t(label);
 }

@@ -36,6 +36,9 @@
 	let updateUrl = $state(''),
 		updateLink = $state<HTMLAnchorElement>();
 	let from: HTMLElement | null = null;
+	/* @automation-only */
+	let prepareDesktopRecovery = prepareForUpdate;
+	/* @end-automation-only */
 	const ios =
 		/iPad|iPhone|iPod/.test(navigator.userAgent) ||
 		(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -58,6 +61,9 @@
 		if (next === 'update') {
 			const allowAbout = () =>
 				source === 'about' && updateNotice.aboutOpen && !settingsNavigation.fromExport;
+			/* @automation-only */
+			if (__DESKTOP_LIVE__) prepareDesktopRecovery = () => prepareForUpdate(allowAbout);
+			/* @end-automation-only */
 			const reason = updateBlocked(allowAbout);
 			if (reason) {
 				error = reason;
@@ -80,6 +86,9 @@
 		if (busy) return;
 		dialog.close();
 		mode = null;
+		/* @automation-only */
+		if (__DESKTOP_LIVE__) prepareDesktopRecovery = prepareForUpdate;
+		/* @end-automation-only */
 		restoreTrigger(from);
 	}
 	$effect(() => (mode ? claimSheetExit({ alert: true, close }) : undefined));
@@ -88,6 +97,12 @@
 		busy = true;
 		error = '';
 		try {
+			/* @automation-only */
+			if (__DESKTOP_LIVE__) {
+				await applyUpdate(prepareDesktopRecovery, undefined, 'fresh-navigation');
+				return;
+			}
+			/* @end-automation-only */
 			const url = await prepareUpdateInNewTab();
 			// Some browsers expire the click permission while preparing the release. Offer a direct link in that case.
 			const tab = navigator.userActivation?.isActive === false ? null : window.open(url, '_blank');
@@ -246,7 +261,13 @@
 				>
 			{:else if error}
 				<p role="alert">{displayNestedMessage(error)}</p>
-				<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
+				<!-- @automation-only -->
+				{#if !__DESKTOP_LIVE__}
+					<!-- @end-automation-only -->
+					<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
+					<!-- @automation-only -->
+				{/if}
+				<!-- @end-automation-only -->
 				<button
 					type="button"
 					class="bu-action"

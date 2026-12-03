@@ -22,6 +22,19 @@ export function invoke<T>(command: string, args?: Record<string, unknown>): Prom
 	return bridge.invoke<T>(command, args);
 }
 
+export const DESKTOP_RENDERER_ABI = 1;
+
+export async function checkDesktopRendererAbi() {
+	const build = await invoke<{ rendererAbi?: number; rendererGeneration?: string }>(
+		'desktop_build'
+	);
+	if (build?.rendererAbi !== DESKTOP_RENDERER_ABI || typeof build.rendererGeneration !== 'string')
+		throw new Error(
+			'This PixelDoll desktop shell is incompatible with the Studio tool dispatcher.'
+		);
+	return build.rendererGeneration;
+}
+
 export function listenDesktop<T>(event: string, handle: (payload: T) => void) {
 	const bridge = runtime()?.event;
 	if (!isDesktop() || !bridge)

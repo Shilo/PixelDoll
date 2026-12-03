@@ -1,4 +1,4 @@
-use pixeldoll_mcp::{BridgeError, Broker, Call};
+use pixeldoll_mcp::{BridgeError, Broker, Call, RENDERER_ABI};
 use pixeldoll_registration::Registration;
 use serde_json::Value;
 #[cfg(feature = "test-isolation")]
@@ -7,7 +7,8 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tauri::{AppHandle, State, WebviewWindow, async_runtime};
+use tauri::{AppHandle, Manager, State, WebviewWindow, async_runtime};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 
 pub struct Desktop {
@@ -15,13 +16,17 @@ pub struct Desktop {
     polling: AsyncMutex<()>,
     renderer: watch::Sender<u64>,
     registration: Arc<Mutex<Registration>>,
+    confirmation: AsyncMutex<()>,
+    pub(crate) settings_window: AsyncMutex<()>,
 }
 
 #[tauri::command]
-pub fn desktop_build(app: AppHandle) -> Value {
+pub fn desktop_build(app: AppHandle, state: State<'_, Desktop>) -> Value {
     serde_json::json!({
         "version": app.package_info().version.to_string(),
         "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+        "rendererAbi": RENDERER_ABI,
+        "rendererGeneration": state.renderer.borrow().to_string(),
         "updates": !cfg!(feature = "test-isolation")
             && option_env!("PIXELDOLL_DESKTOP_UPDATE_CHECK") == Some("1")
     })
@@ -36,13 +41,16 @@ impl Desktop {
             polling: AsyncMutex::new(()),
             renderer: watch::channel(0).0,
             registration: Arc::new(Mutex::new(registration)),
+            confirmation: AsyncMutex::new(()),
+            settings_window: AsyncMutex::new(()),
         })
     }
 
     pub fn renderer_loading(&self) {
-        self.renderer
-            .send_modify(|revision| *revision = revision.wrapping_add(1));
-        self.broker.renderer_loading();
+        self.renderer.send_modify(|revision| {
+            *revision = revision.wrapping_add(1);
+            self.broker.renderer_loading(*revision);
+        });
     }
 }
 
@@ -111,13 +119,23 @@ pub fn unregister() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[tauri::command]
-pub async fn desktop_next(state: State<'_, Desktop>) -> Result<Option<Call>, &'static str> {
+pub async fn desktop_next(
+    state: State<'_, Desktop>,
+    abi: u32,
+    renderer_generation: String,
+    catalog: Option<Value>,
+) -> Result<Option<Call>, BridgeError> {
     let mut renderer = state.renderer.subscribe();
+    let generation = *renderer.borrow_and_update();
     let _poll = state.polling.lock().await;
+    if renderer_generation != generation.to_string() {
+        return Err(BridgeError::Disconnected);
+    }
+    state.broker.renderer_ready(generation, abi, catalog)?;
     Ok(tokio::select! {
         biased;
         _ = renderer.changed() => None,
-        call = tokio::time::timeout(Duration::from_secs(20), state.broker.next()) => call.unwrap_or(None),
+        call = tokio::time::timeout(Duration::from_secs(20), state.broker.next(generation)) => call.unwrap_or(None),
     })
 }
 
@@ -134,8 +152,48 @@ pub async fn desktop_reply(
 }
 
 #[tauri::command]
-pub fn desktop_show(window: WebviewWindow) -> Result<(), &'static str> {
+pub async fn desktop_show(
+    window: WebviewWindow,
+    settings: Option<bool>,
+) -> Result<(), &'static str> {
+    if settings == Some(true) {
+        return crate::show_settings(window.app_handle())
+            .await
+            .map_err(|_| "window_unavailable");
+    }
     crate::show(&window).map_err(|_| "window_unavailable")
+}
+
+async fn confirm(
+    window: &WebviewWindow,
+    message: String,
+    action: &str,
+) -> Result<(), &'static str> {
+    // The test fixture drives registration through the app commands without OS UI.
+    if cfg!(feature = "test-isolation") && crate::live_studio_url().is_ok_and(|url| url.is_none()) {
+        return Ok(());
+    }
+    if window.label() != crate::SETTINGS {
+        return Err("settings_window_required");
+    }
+    let (answer, received) = tokio::sync::oneshot::channel();
+    window
+        .dialog()
+        .message(message)
+        .title("PixelDoll Desktop")
+        .parent(window)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            action.into(),
+            "Cancel".into(),
+        ))
+        .show(move |approved| {
+            let _ = answer.send(approved);
+        });
+    if received.await.unwrap_or(false) {
+        Ok(())
+    } else {
+        Err("user_cancelled")
+    }
 }
 
 async fn register_action<T: Send + 'static>(
@@ -177,9 +235,28 @@ pub fn desktop_session_active(state: State<'_, Desktop>, session: String) -> boo
 
 #[tauri::command]
 pub async fn desktop_set_enabled(
+    window: WebviewWindow,
     state: State<'_, Desktop>,
     enabled: bool,
 ) -> Result<(), &'static str> {
+    if window.label() != crate::SETTINGS
+        && !(cfg!(feature = "test-isolation")
+            && crate::live_studio_url().is_ok_and(|url| url.is_none()))
+    {
+        return Err("settings_window_required");
+    }
+    let _operation = state
+        .confirmation
+        .try_lock()
+        .map_err(|_| "connection_busy")?;
+    if enabled {
+        confirm(
+            &window,
+            "Allow AI apps on this device to read and edit your PixelDoll library?".into(),
+            "Allow access",
+        )
+        .await?;
+    }
     register_action(&state, move |_, broker| {
         broker
             .set_enabled(enabled)
@@ -190,10 +267,32 @@ pub async fn desktop_set_enabled(
 
 #[tauri::command]
 pub async fn desktop_register_client(
+    window: WebviewWindow,
     state: State<'_, Desktop>,
     client_id: String,
     add: bool,
 ) -> Result<Value, &'static str> {
+    let _operation = state
+        .confirmation
+        .try_lock()
+        .map_err(|_| "connection_busy")?;
+    let selected = client_id.clone();
+    let name = register_action(&state, move |registration, _| {
+        registration
+            .detect()
+            .into_iter()
+            .find(|row| row.id == selected)
+            .map(|row| row.name)
+            .ok_or("client_not_found")
+    })
+    .await?;
+    let action = if add { "Add" } else { "Remove" };
+    confirm(
+        &window,
+        format!("{action} PixelDoll setup for {name}?"),
+        action,
+    )
+    .await?;
     register_action(&state, move |registration, _| {
         let outcome = if add {
             registration.add_client(&client_id)

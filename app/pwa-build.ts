@@ -16,6 +16,7 @@ export interface PwaFile {
 	locale?: string;
 }
 export const studioMusicAsset = /^assets\/studio-ambient-[^/]+\.flac$/;
+export const DESKTOP_REVISION_PARAM = 'pd-desktop-build';
 const AUDIO_PLAYBACK_MODULE = /[\\/]src[\\/]studio[\\/]audioPlayback\.ts$/;
 
 export function pwaCategory(path: string) {
@@ -34,18 +35,21 @@ export function copyReleaseFiles(source: string, outDir: string) {
 }
 
 /** Public URLs need a release identity too: unlike Vite chunks their names do not contain a content hash. */
-export function revisionPath(path: string, build: string) {
-	return pwaCategory(path) === 'public' ? `${path}?pd-build=${encodeURIComponent(build)}` : path;
+export function revisionPath(path: string, build: string, param = 'pd-build') {
+	return pwaCategory(path) === 'public' ? `${path}?${param}=${encodeURIComponent(build)}` : path;
 }
 
-export function revisionHtml(html: string, build: string) {
+export function revisionHtml(html: string, build: string, param?: string) {
 	return html
 		.replace(
 			/\b(src|href)=(['"])((?:\.\/)?(?:appearance\.js|favicon\.(?:svg|ico)|manifest\.webmanifest|icons\/pwa\/[^'"?#]+))\2/g,
 			(_, attribute: string, quote: string, path: string) =>
-				`${attribute}=${quote}${revisionPath(path, build)}${quote}`
+				`${attribute}=${quote}${revisionPath(path, build, param)}${quote}`
 		)
-		.replace('</head>', `<script src="./${revisionPath('install.js', build)}"></script>\n</head>`);
+		.replace(
+			'</head>',
+			`<script src="./${revisionPath('install.js', build, param)}"></script>\n</head>`
+		);
 }
 
 /** Keep lazy locales and audio in the verified inventory so they can be cached on demand. */
@@ -53,12 +57,13 @@ export function emitPwa(
 	outDir: string,
 	release: PwaRelease,
 	locales = new Map<string, string>(),
-	audioChunk?: string
+	audioChunk?: string,
+	param?: string
 ) {
 	const manifestPath = join(outDir, 'manifest.webmanifest');
 	const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { icons: { src: string }[] };
 	for (const icon of manifest.icons)
-		icon.src = revisionPath(icon.src.split('?')[0]!, release.build);
+		icon.src = revisionPath(icon.src.split('?')[0]!, release.build, param);
 	writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 
 	const files: PwaFile[] = [];
@@ -72,7 +77,7 @@ export function emitPwa(
 			else {
 				const locale = locales.get(path);
 				files.push({
-					path: revisionPath(path, release.build),
+					path: revisionPath(path, release.build, param),
 					hash: createHash('sha256').update(readFileSync(absolute)).digest('hex'),
 					...(locale || studioMusicAsset.test(path) || path === audioChunk
 						? { optional: true }
@@ -83,18 +88,21 @@ export function emitPwa(
 		}
 	}
 	walk(outDir);
-	if (!files.some((file) => file.path === revisionPath('index.html', release.build)))
+	if (!files.some((file) => file.path === revisionPath('index.html', release.build, param)))
 		throw new Error('PWA: index.html is missing');
 	const source = readFileSync(new URL('./pwa-worker.js', import.meta.url), 'utf8');
+	// The root worker may control the first desktop navigation until the more specific worker installs.
+	// Its revision checks must not intercept the desktop build's public resources in the meantime.
+	const worker = param ? source.replaceAll('pd-build', param) : source;
 	writeFileSync(
 		join(outDir, 'sw.js'),
-		`const RELEASE = ${JSON.stringify(release)};\nconst FILES = ${JSON.stringify(files)};\n${source}`
+		`const RELEASE = ${JSON.stringify(release)};\nconst FILES = ${JSON.stringify(files)};\n${worker}`
 	);
 	writeFileSync(join(outDir, 'release.json'), JSON.stringify(release) + '\n');
 	return files;
 }
 
-export function pwaBuild(release: PwaRelease): Plugin {
+export function pwaBuild(release: PwaRelease, param?: string): Plugin {
 	let outDir: string;
 	return {
 		name: 'pixeldoll-pwa',
@@ -103,7 +111,10 @@ export function pwaBuild(release: PwaRelease): Plugin {
 		configResolved: (config) => {
 			outDir = resolve(config.root, config.build.outDir);
 		},
-		transformIndexHtml: { order: 'post', handler: (html) => revisionHtml(html, release.build) },
+		transformIndexHtml: {
+			order: 'post',
+			handler: (html) => revisionHtml(html, release.build, param)
+		},
 		writeBundle: (_, bundle) => {
 			const chunks = Object.values(bundle).filter((entry) => entry.type === 'chunk');
 			const imported = new Set(chunks.flatMap((chunk) => chunk.imports));
@@ -142,7 +153,7 @@ export function pwaBuild(release: PwaRelease): Plugin {
 			// unrelated test; release tests serve their own fixtures (scripts/e2e.mjs sets E2E_QUEUED).
 			if (process.env.E2E_QUEUED !== '1')
 				copyReleaseFiles(fileURLToPath(new URL('../releases/', import.meta.url)), outDir);
-			emitPwa(outDir, release, locales, audio.fileName);
+			emitPwa(outDir, release, locales, audio.fileName, param);
 		}
 	};
 }

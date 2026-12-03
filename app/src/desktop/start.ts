@@ -1,6 +1,6 @@
 import { installApprovals } from './approvals.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
-import { invoke } from './native.ts';
+import { checkDesktopRendererAbi, DESKTOP_RENDERER_ABI, invoke } from './native.ts';
 
 interface Call {
 	id: string;
@@ -11,6 +11,7 @@ interface Call {
 }
 
 const MAX_ACTIVE_CALLS = 16;
+const POLL_RETRY_DELAY = 1_000;
 
 async function respond(call: Call, signal: AbortSignal) {
 	const { mcpResult, mcpError } = await import('./mcp-result.ts');
@@ -28,6 +29,7 @@ async function respond(call: Call, signal: AbortSignal) {
 
 export function startDesktop() {
 	const active = new Map<string, AbortController>();
+	let closed = false;
 	const unsubscribe = installApprovals(() => invoke('desktop_show'));
 	const downloads = listenForDownloads().catch((error) =>
 		console.warn('PixelDoll could not listen for download results.', error)
@@ -35,6 +37,7 @@ export function startDesktop() {
 	addEventListener(
 		'pagehide',
 		() => {
+			closed = true;
 			for (const request of active.values()) request.abort();
 			unsubscribe();
 			void downloads.then((unlisten) => unlisten?.());
@@ -42,33 +45,80 @@ export function startDesktop() {
 		{ once: true }
 	);
 
+	const revokeSession = async (session?: string) => {
+		if (session === undefined) {
+			for (const request of active.values()) request.abort();
+		}
+		const results = await Promise.allSettled([
+			import('../studio/automation/paid/index.ts').then(
+				({ revokeAllPaidSessions, revokePaidSession }) => {
+					if (session === undefined) revokeAllPaidSessions();
+					else revokePaidSession(session);
+				}
+			),
+			import('../studio/automation/backupTools.ts').then(({ revokeBackupPlans }) =>
+				revokeBackupPlans(session)
+			)
+		]);
+		for (const result of results) {
+			if (result.status === 'rejected') {
+				console.warn('PixelDoll could not clear MCP session state.', result.reason);
+			}
+		}
+	};
+
 	const listen = async () => {
-		for (;;) {
-			const call = await invoke<Call | null>('desktop_next');
+		let rendererGeneration: string | undefined;
+		let retrying = false;
+		let firstPoll = true;
+		while (!closed) {
+			let call: Call | null;
+			try {
+				if (rendererGeneration === undefined || retrying) {
+					const generation = await checkDesktopRendererAbi();
+					if (rendererGeneration !== undefined && generation !== rendererGeneration) break;
+					rendererGeneration = generation;
+				}
+				const catalog = firstPoll
+					? (await import('../studio/automation/catalog.json')).default
+					: undefined;
+				if (closed) break;
+				call = await invoke<Call | null>('desktop_next', {
+					abi: DESKTOP_RENDERER_ABI,
+					rendererGeneration,
+					...(firstPoll ? { catalog } : {})
+				});
+			} catch (error) {
+				if (closed) break;
+				if (!retrying) {
+					console.warn('PixelDoll could not poll for MCP tools. Retrying.', error);
+					// An interrupted poll may have carried a revocation notice.
+					if (!firstPoll) await revokeSession();
+				}
+				retrying = true;
+				await new Promise<void>((resolve) => setTimeout(resolve, POLL_RETRY_DELAY));
+				continue;
+			}
+			retrying = false;
+			firstPoll = false;
+			if (closed) break;
 			if (!call) continue;
 			if (call.name === '$cancel') {
 				active.get(call.id)?.abort();
 				continue;
 			}
 			if (call.name === '$session.closed' || call.name === '$disconnected') {
-				const { revokeAllPaidSessions, revokePaidSession } =
-					await import('../studio/automation/paid/index.ts');
-				if (call.name === '$disconnected') {
-					for (const request of active.values()) request.abort();
-					revokeAllPaidSessions();
-				} else revokePaidSession(call.session);
-				const { revokeBackupPlans } = await import('../studio/automation/backupTools.ts');
-				revokeBackupPlans(call.name === '$disconnected' ? undefined : call.session);
+				await revokeSession(call.name === '$disconnected' ? undefined : call.session);
 				continue;
 			}
 			if (active.size >= MAX_ACTIVE_CALLS) {
-				await invoke('desktop_reply', {
+				void invoke('desktop_reply', {
 					id: call.id,
 					value: {
 						content: [{ type: 'text', text: 'PixelDoll is busy. Try again shortly.' }],
 						isError: true
 					}
-				});
+				}).catch(() => console.warn('PixelDoll could not reply to the MCP client.'));
 				continue;
 			}
 			const request = new AbortController();
@@ -78,7 +128,7 @@ export function startDesktop() {
 				.finally(() => active.delete(call.id));
 		}
 	};
-	void listen().catch(() =>
-		console.error('PixelDoll could not start the desktop tool dispatcher.')
+	void listen().catch((error: unknown) =>
+		console.error('PixelDoll could not start the desktop tool dispatcher.', error)
 	);
 }

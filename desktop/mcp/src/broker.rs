@@ -1,22 +1,26 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
+    future::poll_fn,
     sync::{Arc, Mutex},
+    task::Poll,
+    time::Duration,
 };
 
+use rmcp::model::{MetaObject, Tool};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::{Mutex as AsyncMutex, Semaphore, mpsc, oneshot, watch},
     task::{JoinHandle, JoinSet},
-    time::{sleep, timeout},
+    time::{Instant, sleep, timeout},
 };
 
 use crate::{
-    BridgeError,
+    BridgeError, RENDERER_ABI,
     ipc::{
-        self, GREETING, HANDSHAKE_TIMEOUT, REPLY_LIMIT, REQUEST_LIMIT, RemoteError, Request,
-        Response, platform,
+        self, CATALOG_LIMIT, GREETING, HANDSHAKE_TIMEOUT, REPLY_LIMIT, REQUEST_LIMIT, RemoteError,
+        Request, Response, STARTUP_TIMEOUT, platform,
     },
 };
 
@@ -26,6 +30,8 @@ const MAX_LEASES: usize = 8;
 // listener reserves its own additional instance for accepting connections.
 pub(crate) const MAX_PEERS: usize = MAX_CALLS + MAX_LEASES + 1;
 const QUEUE_LIMIT: usize = 8;
+// The shell holds a poll for up to 20 seconds. Allow a short gap for the next IPC request.
+const POLL_GRACE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Call {
@@ -56,6 +62,50 @@ type Shared = Arc<Mutex<State>>;
 struct State {
     pending: HashMap<String, PendingReply>,
     sessions: HashMap<String, LeaseEntry>,
+    renderer: Renderer,
+}
+
+struct Renderer(watch::Sender<RendererState>);
+
+impl Default for Renderer {
+    fn default() -> Self {
+        Self(watch::channel(RendererState::default()).0)
+    }
+}
+
+#[derive(Default)]
+struct RendererState {
+    generation: u64,
+    catalog: Option<Vec<u8>>,
+    polling: bool,
+    last_poll: Option<Instant>,
+}
+
+impl RendererState {
+    fn is_ready(&self) -> bool {
+        self.catalog.is_some()
+            && (self.polling || self.last_poll.is_some_and(|last| last.elapsed() < POLL_GRACE))
+    }
+}
+
+struct RendererPoll<'a> {
+    state: &'a Shared,
+    generation: u64,
+}
+
+impl Drop for RendererPoll<'_> {
+    fn drop(&mut self) {
+        if let Ok(state) = self.state.lock() {
+            state.renderer.0.send_if_modified(|current| {
+                if current.generation != self.generation {
+                    return false;
+                }
+                current.polling = false;
+                current.last_poll = Some(Instant::now());
+                true
+            });
+        }
+    }
 }
 
 struct PendingReply {
@@ -136,8 +186,57 @@ impl Broker {
             })
     }
 
-    pub async fn next(&self) -> Option<Call> {
+    /// Register the catalog on a renderer's first poll. Subsequent polls verify
+    /// that the same renderer generation is still ready.
+    pub fn renderer_ready(
+        &self,
+        generation: u64,
+        abi: u32,
+        catalog: Option<Value>,
+    ) -> Result<(), BridgeError> {
+        if abi != RENDERER_ABI {
+            return Err(BridgeError::Incompatible);
+        }
+        let catalog = catalog.map(catalog_packet).transpose()?;
+        let state = self.state.lock().map_err(|_| BridgeError::State)?;
+        let renderer = &state.renderer.0;
+        let current = renderer.borrow();
+        if current.generation != generation {
+            return Err(BridgeError::Disconnected);
+        }
+        match (&current.catalog, catalog) {
+            (Some(_), None) => Ok(()),
+            // A renderer may retry its first poll if it loses the IPC reply.
+            (Some(registered), Some(retried)) if *registered == retried => Ok(()),
+            (None, Some(catalog)) => {
+                drop(current);
+                renderer.send_modify(|current| current.catalog = Some(catalog));
+                Ok(())
+            }
+            _ => Err(BridgeError::InvalidMessage),
+        }
+    }
+
+    pub async fn next(&self, renderer_generation: u64) -> Option<Call> {
         let mut incoming = self.incoming.lock().await;
+        let mut renderer = {
+            let state = self.state.lock().ok()?;
+            let renderer = &state.renderer.0;
+            if !renderer.send_if_modified(|current| {
+                if current.generation != renderer_generation || current.catalog.is_none() {
+                    return false;
+                }
+                current.polling = true;
+                true
+            }) {
+                return None;
+            }
+            renderer.subscribe()
+        };
+        let _poll = RendererPoll {
+            state: &self.state,
+            generation: renderer_generation,
+        };
         let Incoming {
             requests,
             cancellations,
@@ -145,25 +244,42 @@ impl Broker {
         loop {
             let call = tokio::select! {
                 biased;
-                Some(control) = cancellations.recv() => {
-                    if control.name == "$session.closed" && let Ok(mut state) = self.state.lock() {
-                        state.sessions.remove(&control.session);
+                _ = renderer.wait_for(|current| current.generation != renderer_generation) => return None,
+                call = poll_fn(|cx| {
+                    // Check the generation and dequeue under the same lock as navigation.
+                    let Ok(mut state) = self.state.lock() else {
+                        return Poll::Ready(None);
+                    };
+                    if state.renderer.0.borrow().generation != renderer_generation {
+                        return Poll::Ready(None);
                     }
-                    return Some(control);
-                }
-                call = requests.recv() => call?,
+                    if let Poll::Ready(Some(control)) = cancellations.poll_recv(cx) {
+                        if control.name == "$session.closed" {
+                            state.sessions.remove(&control.session);
+                        }
+                        return Poll::Ready(Some(control));
+                    }
+                    requests.poll_recv(cx)
+                }) => call?,
             };
+            if call.name.starts_with('$') {
+                return Some(call);
+            }
             let generation = *self.revocation.borrow();
             if crate::is_enabled().is_ok_and(|enabled| enabled)
-                && mark_delivered(&self.state, &call.id, generation)
+                && mark_delivered(&self.state, &call.id, generation, renderer_generation)
             {
                 return Some(call);
             }
         }
     }
 
-    pub fn renderer_loading(&self) {
+    pub fn renderer_loading(&self, generation: u64) {
         if let Ok(mut state) = self.state.lock() {
+            state.renderer.0.send_replace(RendererState {
+                generation,
+                ..RendererState::default()
+            });
             for reply in state.pending.values_mut().filter(|reply| reply.delivered) {
                 if let Some(sender) = reply.sender.take() {
                     let _ = sender.send(Err(RemoteError::Disconnected));
@@ -207,6 +323,47 @@ impl Broker {
     }
 }
 
+fn catalog_packet(value: Value) -> Result<Vec<u8>, BridgeError> {
+    // Bound the raw definitions as well as the MCP response, including fields
+    // the SDK drops when decoding web-only annotations.
+    ipc::encode(&value, CATALOG_LIMIT)?;
+    let Value::Array(definitions) = value else {
+        return Err(BridgeError::InvalidMessage);
+    };
+    if definitions.is_empty() {
+        return Err(BridgeError::InvalidMessage);
+    }
+    let mut names = HashSet::new();
+    let mut tools = Vec::with_capacity(definitions.len());
+    for definition in definitions {
+        let hints = ["consequentialHint", "untrustedContentHint"]
+            .into_iter()
+            .filter_map(|name| {
+                definition["annotations"][name]
+                    .as_bool()
+                    .map(|hint| (format!("pixeldoll.app/{name}"), hint.into()))
+            })
+            .collect::<Vec<_>>();
+        let mut tool: Tool =
+            serde_json::from_value(definition).map_err(|_| BridgeError::InvalidMessage)?;
+        if tool.name.is_empty()
+            || tool.name.starts_with('$')
+            || tool.input_schema.get("type").and_then(Value::as_str) != Some("object")
+            || !names.insert(tool.name.clone())
+        {
+            return Err(BridgeError::InvalidMessage);
+        }
+        if !hints.is_empty() {
+            tool.meta
+                .get_or_insert_with(|| MetaObject(Default::default()))
+                .0
+                .extend(hints);
+        }
+        tools.push(tool);
+    }
+    ipc::encode(&Response::Catalog(tools), CATALOG_LIMIT)
+}
+
 impl Drop for Broker {
     fn drop(&mut self) {
         self.listener.abort();
@@ -230,15 +387,26 @@ fn channels() -> (Outgoing, Incoming) {
     )
 }
 
-fn mark_delivered(state: &Shared, id: &str, generation: u64) -> bool {
+fn mark_delivered(state: &Shared, id: &str, generation: u64, renderer_generation: u64) -> bool {
     let Ok(mut state) = state.lock() else {
         return false;
     };
-    let State { pending, sessions } = &mut *state;
+    let State {
+        pending,
+        sessions,
+        renderer,
+    } = &mut *state;
     let Some(reply) = pending.get_mut(id) else {
         return false;
     };
     if reply.generation != generation || reply.sender.is_none() {
+        return false;
+    }
+    let current = renderer.0.borrow();
+    if current.generation != renderer_generation || current.catalog.is_none() {
+        if let Some(sender) = reply.sender.take() {
+            let _ = sender.send(Err(RemoteError::Disconnected));
+        }
         return false;
     }
     let Some(lease) = sessions.get_mut(&reply.session) else {
@@ -287,7 +455,7 @@ async fn handle_peer(
     state: Shared,
     revoked: watch::Receiver<u64>,
     call_slots: Arc<Semaphore>,
-    is_enabled: impl FnOnce() -> Result<bool, BridgeError>,
+    is_enabled: impl Fn() -> Result<bool, BridgeError>,
 ) {
     let request = timeout(HANDSHAKE_TIMEOUT, async {
         stream
@@ -324,11 +492,57 @@ async fn handle_peer(
                 Err(error) => Err(error),
             }
         }
+        Ok(Ok(Request::ListTools)) => {
+            let Ok(_slot) = call_slots.try_acquire() else {
+                send_reply(&mut stream, Err(RemoteError::Busy)).await;
+                return;
+            };
+            let mut revoked = revoked;
+            revoked.borrow_and_update();
+            if let Err(error) = check_enabled(&is_enabled) {
+                send_reply(&mut stream, Err(error)).await;
+                return;
+            }
+            let catalog = tokio::select! {
+                biased;
+                _ = revoked.changed() => Err(RemoteError::Disabled),
+                _ = stream.read_u8() => return,
+                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state)) => {
+                    result.unwrap_or(Err(RemoteError::StartupTimeout))
+                }
+            };
+            send_reply(
+                &mut stream,
+                catalog.and_then(|packet| {
+                    if revoked.has_changed().unwrap_or(true) {
+                        return Err(RemoteError::Disabled);
+                    }
+                    check_enabled(is_enabled)?;
+                    Ok(packet)
+                }),
+            )
+            .await;
+            return;
+        }
         Ok(Err(BridgeError::TooLarge)) => Err(RemoteError::TooLarge),
         Ok(Err(BridgeError::InvalidMessage)) => Err(RemoteError::InvalidMessage),
         _ => return,
     };
     send_reply(&mut stream, response).await;
+}
+
+async fn ready_catalog(state: &Shared) -> Reply {
+    let mut renderer = state
+        .lock()
+        .map_err(|_| RemoteError::State)?
+        .renderer
+        .0
+        .subscribe();
+    let ready = renderer
+        .wait_for(RendererState::is_ready)
+        .await
+        .map_err(|_| RemoteError::Disconnected)?;
+    ready.catalog.clone().ok_or(RemoteError::Disconnected)
 }
 
 async fn write_reply(stream: &mut (impl AsyncWriteExt + Unpin), response: Reply) -> bool {
@@ -586,7 +800,7 @@ impl Drop for PendingCall {
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::time::Duration;
+    use std::task::{Context, Waker};
     use tokio::io::{DuplexStream, duplex};
 
     fn test_call(session: String) -> Call {
@@ -609,6 +823,14 @@ mod tests {
 
     impl TestPeers {
         async fn request(&self, request: Request) -> (DuplexStream, JoinHandle<()>) {
+            self.request_with_access(request, true).await
+        }
+
+        async fn request_with_access(
+            &self,
+            request: Request,
+            enabled: bool,
+        ) -> (DuplexStream, JoinHandle<()>) {
             let (mut client, peer) = duplex(1024);
             let Self {
                 outgoing,
@@ -622,7 +844,7 @@ mod tests {
                 state,
                 revoked,
                 call_slots,
-                || Ok(true),
+                move || Ok(enabled),
             ));
             let mut greeting = [0; GREETING.len()];
             client.read_exact(&mut greeting).await.unwrap();
@@ -646,6 +868,190 @@ mod tests {
             };
             (token, stream, task)
         }
+    }
+
+    fn test_broker() -> (Broker, TestPeers) {
+        let (outgoing, incoming) = channels();
+        let (revocation, revoked) = watch::channel(0);
+        let broker = Broker {
+            listener: tokio::spawn(std::future::pending()),
+            incoming: AsyncMutex::new(incoming),
+            state: Shared::default(),
+            controls: outgoing.cancellations.clone(),
+            revocation,
+            consent_update: Mutex::new(()),
+        };
+        let peers = TestPeers {
+            outgoing,
+            state: broker.state.clone(),
+            revoked,
+            call_slots: Arc::new(Semaphore::new(MAX_CALLS)),
+        };
+        (broker, peers)
+    }
+
+    #[tokio::test]
+    async fn discovery_waits_for_current_renderer_and_requires_consent() {
+        timeout(Duration::from_secs(5), async {
+            let (broker, peers) = test_broker();
+            let (mut disabled, task) = peers.request_with_access(Request::ListTools, false).await;
+            assert!(matches!(
+                ipc::read_frame(&mut disabled, CATALOG_LIMIT).await.unwrap(),
+                Response::Error(RemoteError::Disabled)
+            ));
+            drop(disabled);
+            task.await.unwrap();
+
+            for (generation, name) in [(0, "first"), (1, "second")] {
+                broker.renderer_loading(generation);
+                let (mut cold, task) = peers.request(Request::ListTools).await;
+                assert!(
+                    timeout(Duration::from_millis(30), cold.read_u8())
+                        .await
+                        .is_err()
+                );
+                let catalog = json!([{
+                    "name": name,
+                    "inputSchema": {"type": "object", "properties": {"facing": {"type": "string"}}},
+                    "annotations": {"consequentialHint": true}
+                }]);
+                assert!(matches!(
+                    broker.renderer_ready(generation, RENDERER_ABI + 1, Some(catalog.clone())),
+                    Err(BridgeError::Incompatible)
+                ));
+                assert!(matches!(
+                    broker.renderer_ready(
+                        generation.wrapping_sub(1),
+                        RENDERER_ABI,
+                        Some(catalog.clone())
+                    ),
+                    Err(BridgeError::Disconnected)
+                ));
+                broker
+                    .renderer_ready(generation, RENDERER_ABI, Some(catalog))
+                    .unwrap();
+                broker
+                    .renderer_ready(generation, RENDERER_ABI, None)
+                    .unwrap();
+                let mut poll = std::pin::pin!(broker.next(generation));
+                assert!(
+                    poll.as_mut()
+                        .poll(&mut Context::from_waker(Waker::noop()))
+                        .is_pending()
+                );
+                let Response::Catalog(tools) =
+                    ipc::read_frame(&mut cold, CATALOG_LIMIT).await.unwrap()
+                else {
+                    panic!("discovery did not return the renderer catalog");
+                };
+                assert_eq!(tools.len(), 1);
+                assert_eq!(tools[0].name, name);
+                assert_eq!(
+                    tools[0].input_schema["properties"]["facing"]["type"],
+                    "string"
+                );
+                assert_eq!(
+                    tools[0].meta.as_ref().unwrap().0["pixeldoll.app/consequentialHint"],
+                    true
+                );
+                drop(cold);
+                task.await.unwrap();
+            }
+            assert!(broker.state.lock().unwrap().sessions.is_empty());
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn renderer_catalog_requires_live_polls_and_recovers_after_an_interruption() {
+        let (broker, peers) = test_broker();
+        let catalog = json!([{"name": "overview", "inputSchema": {"type": "object"}}]);
+        let cx = &mut Context::from_waker(Waker::noop());
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state));
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(catalog.clone()))
+            .unwrap();
+        assert!(discovery.as_mut().poll(cx).is_pending());
+
+        {
+            let mut poll = std::pin::pin!(broker.next(0));
+            assert!(poll.as_mut().poll(cx).is_pending());
+            assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
+        }
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state));
+        assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
+        broker
+            .state
+            .lock()
+            .unwrap()
+            .renderer
+            .0
+            .send_modify(|renderer| renderer.last_poll = Some(Instant::now() - POLL_GRACE));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state));
+        assert!(discovery.as_mut().poll(cx).is_pending());
+
+        broker
+            .renderer_ready(0, RENDERER_ABI, Some(catalog.clone()))
+            .unwrap();
+        assert!(discovery.as_mut().poll(cx).is_pending());
+        let mut old_poll = Box::pin(broker.next(0));
+        assert!(old_poll.as_mut().poll(cx).is_pending());
+        assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
+
+        broker.renderer_loading(1);
+        broker
+            .renderer_ready(1, RENDERER_ABI, Some(catalog))
+            .unwrap();
+        peers
+            .outgoing
+            .cancellations
+            .send(Call::notification(
+                "notice".into(),
+                String::new(),
+                "$disconnected",
+            ))
+            .unwrap();
+        assert!(matches!(old_poll.as_mut().poll(cx), Poll::Ready(None)));
+        assert!(matches!(
+            std::pin::pin!(broker.next(0)).poll(cx),
+            Poll::Ready(None)
+        ));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state));
+        assert!(discovery.as_mut().poll(cx).is_pending());
+        let mut current_poll = std::pin::pin!(broker.next(1));
+        assert!(matches!(
+            current_poll.as_mut().poll(cx),
+            Poll::Ready(Some(call)) if call.id == "notice"
+        ));
+    }
+
+    #[test]
+    fn renderer_catalog_bounds_and_validates_definitions() {
+        let baseline = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../app/src/studio/automation/catalog.json"
+        ))
+        .unwrap();
+        catalog_packet(serde_json::from_str(&baseline).unwrap()).unwrap();
+        assert!(matches!(
+            catalog_packet(json!([{"unknown": "x".repeat(CATALOG_LIMIT)}])),
+            Err(BridgeError::TooLarge)
+        ));
+        let tool = json!({"name": "duplicate", "inputSchema": {"type": "object"}});
+        assert!(matches!(
+            catalog_packet(json!([tool, tool])),
+            Err(BridgeError::InvalidMessage)
+        ));
+    }
+
+    fn ready_state() -> Shared {
+        let state = State::default();
+        state.renderer.0.send_replace(RendererState {
+            catalog: Some(Vec::new()),
+            ..RendererState::default()
+        });
+        Arc::new(Mutex::new(state))
     }
 
     #[tokio::test]
@@ -687,7 +1093,7 @@ mod tests {
     #[tokio::test]
     async fn dropped_and_revoked_calls_leave_no_pending_replies() {
         timeout(std::time::Duration::from_secs(5), async {
-            let state = Shared::default();
+            let state = ready_state();
             let (outgoing, mut incoming) = channels();
             let (revocation, revoked) = watch::channel(0);
             let session = uuid::Uuid::new_v4().to_string();
@@ -722,7 +1128,7 @@ mod tests {
                 });
                 assert_eq!(incoming.requests.recv().await.unwrap().id, id);
                 if delivered {
-                    assert!(mark_delivered(&state, &id, 0));
+                    assert!(mark_delivered(&state, &id, 0, 0));
                 }
                 if should_revoke {
                     revocation.send_replace(1);
@@ -781,7 +1187,7 @@ mod tests {
             let peers = TestPeers {
                 outgoing,
                 revoked,
-                state: Shared::default(),
+                state: ready_state(),
                 call_slots: Arc::new(Semaphore::new(MAX_CALLS)),
             };
             let session = uuid::Uuid::new_v4().to_string();
@@ -793,7 +1199,7 @@ mod tests {
                 })
                 .await;
             let delivered = incoming.requests.recv().await.unwrap();
-            assert!(mark_delivered(&peers.state, &delivered.id, 0));
+            assert!(mark_delivered(&peers.state, &delivered.id, 0, 0));
             let reply = ipc::encode(&Response::Result(json!({})), REPLY_LIMIT).unwrap();
             peers
                 .state
@@ -821,7 +1227,7 @@ mod tests {
                 })
                 .await;
             let active_call = incoming.requests.recv().await.unwrap();
-            assert!(mark_delivered(&peers.state, &active_call.id, 0));
+            assert!(mark_delivered(&peers.state, &active_call.id, 0, 0));
 
             // Keep one live queued call and fill the rest of the ordinary queue.
             let (queued, queued_task) = peers
@@ -840,7 +1246,7 @@ mod tests {
             }
             drop(lease);
             lease_task.await.unwrap();
-            assert!(!mark_delivered(&peers.state, &queued_call.id, 0));
+            assert!(!mark_delivered(&peers.state, &queued_call.id, 0, 0));
             for (mut stream, task) in [(queued, queued_task), (active, active_task)] {
                 assert!(matches!(
                     ipc::read_frame(&mut stream, REPLY_LIMIT).await.unwrap(),

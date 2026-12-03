@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
-import { isAbsolute, join, relative } from 'node:path';
+import { extname, isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -33,9 +34,13 @@ public static class StudioWindow {
 	[DllImport("user32.dll")]
 	private static extern bool EnumWindows(WindowVisitor visit, IntPtr param);
 	[DllImport("user32.dll")]
+	private static extern bool EnumChildWindows(IntPtr parent, WindowVisitor visit, IntPtr param);
+	[DllImport("user32.dll")]
 	private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
 	private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int capacity);
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int capacity);
 	[DllImport("user32.dll")]
 	public static extern bool IsWindowVisible(IntPtr hwnd);
 	[DllImport("user32.dll", SetLastError = true)]
@@ -44,6 +49,30 @@ public static class StudioWindow {
 	public static bool Close(IntPtr hwnd) {
 		const uint closeMessage = 0x0010;
 		return PostMessage(hwnd, closeMessage, IntPtr.Zero, IntPtr.Zero);
+	}
+
+	public static bool Answer(uint owner, string action) {
+		bool clicked = false;
+		EnumWindows((hwnd, ignored) => {
+			uint processId;
+			GetWindowThreadProcessId(hwnd, out processId);
+			var title = new StringBuilder(128);
+			GetWindowText(hwnd, title, title.Capacity);
+			if (processId != owner || title.ToString() != "PixelDoll Desktop") return true;
+			EnumChildWindows(hwnd, (child, _) => {
+				var kind = new StringBuilder(64);
+				GetClassName(child, kind, kind.Capacity);
+				if (kind.ToString() != "Button") return true;
+				var button = new StringBuilder(64);
+				GetWindowText(child, button, button.Capacity);
+				var label = button.ToString().Replace("&", "");
+				if (label != action && !(action == "Allow access" && label == "OK")) return true;
+				clicked = PostMessage(child, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+				return !clicked;
+			}, IntPtr.Zero);
+			return !clicked;
+		}, IntPtr.Zero);
+		return clicked;
 	}
 
 	public static IntPtr Find(uint owner) {
@@ -89,7 +118,7 @@ async function listen(server) {
 	return server.address().port;
 }
 
-async function fixture(t) {
+async function fixture(t, liveUrl) {
 	const [guiSource, mcpSource] = await Promise.all([
 		binary('PIXELDOLL_DESKTOP_TEST_GUI', 'app.pixeldoll.desktop-test'),
 		binary('PIXELDOLL_DESKTOP_TEST_MCP', 'pixeldoll-mcp-v1-test-')
@@ -176,7 +205,8 @@ async function fixture(t) {
 	await new Promise((resolve, reject) => portReservation.close((error) => error ? reject(error) : resolve()));
 	const env = {
 		PIXELDOLL_DESKTOP_TEST_ROOT: root,
-		PIXELDOLL_DESKTOP_TEST_WEBVIEW_PORTS: `${debugPort},${proxyPort}`
+		PIXELDOLL_DESKTOP_TEST_WEBVIEW_PORTS: `${debugPort},${proxyPort}`,
+		...(liveUrl ? { PIXELDOLL_DESKTOP_TEST_LIVE_URL: liveUrl } : {})
 	};
 
 	async function connect(name = 'PixelDoll desktop integration') {
@@ -231,7 +261,7 @@ async function fixture(t) {
 			.find((fields) => fields[1] === `127.0.0.1:${debugPort}` && fields[2] === '0.0.0.0:0');
 	}
 
-	async function attach() {
+	async function attach(prefix = `${origin}/`) {
 		const endpoint = `http://127.0.0.1:${debugPort}/json/list`;
 		let waitingFor = 'a response from the debug port';
 		const targets = await until('the Studio CDP endpoint', async () => {
@@ -252,9 +282,9 @@ async function fixture(t) {
 			assert(response.ok, `Unexpected CDP HTTP status ${response.status}.`);
 			const discovered = await response.json();
 			const pages = discovered.filter((entry) =>
-				entry.type === 'page' && entry.url.startsWith(`${origin}/`) && entry.webSocketDebuggerUrl
+				entry.type === 'page' && entry.url.startsWith(prefix) && entry.webSocketDebuggerUrl
 			);
-			waitingFor = `the Studio page (${discovered.length} debug targets)`;
+		waitingFor = `the page at ${prefix} (${discovered.map(({ url }) => url).join(', ')})`;
 			if (!pages.length) return false;
 			assert(pages.length < 2, 'One WebView2 process should have one Studio page.');
 			const listener = await cdpListener();
@@ -311,11 +341,28 @@ async function fixture(t) {
 		return stdout.trim() === 'True';
 	}
 
+	async function answerNativeConfirmation(button) {
+		const processes = await appProcesses();
+		assert.equal(processes.length, 1, 'One owned fixture can show a confirmation.');
+		const { ProcessId } = processes[0];
+		assert(['Cancel', 'Allow access', 'Add'].includes(button));
+		await exec('powershell.exe', [
+			'-NoProfile', '-NonInteractive', '-Command',
+			`$app = Get-Process -Id ${ProcessId} -ErrorAction Stop; ` +
+			`if ($app.Path -ine '${gui.replaceAll("'", "''")}') { throw 'Unexpected desktop fixture executable.' }; ` +
+			`Add-Type -TypeDefinition @'\n${studioWindowApi}\n'@\n` +
+			'$until = (Get-Date).AddSeconds(7); do { ' +
+			`if ([StudioWindow]::Answer($app.Id, '${button}')) { exit 0 }; ` +
+			'Start-Sleep -Milliseconds 100 } while ((Get-Date) -lt $until); ' +
+			'throw "Fixture confirmation button was not found."'
+		], { windowsHide: true, timeout: 12_000 });
+	}
+
 	const lastBridgeError = () => readFile(join(root, 'mcp', 'last-error.log'), 'utf8').catch((error) => {
 		if (error.code !== 'ENOENT') throw error;
 		return '';
 	});
-	return { appProcesses, attach, config, connect, killCompanion, lastBridgeError, launcher, openApp, original, root, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
+	return { answerNativeConfirmation, appProcesses, attach, config, connect, killCompanion, lastBridgeError, launcher, openApp, original, root, stopApp: () => stopOwned(gui), studioWindow, waitForAppExit };
 }
 
 class Cdp {
@@ -373,7 +420,7 @@ class Cdp {
 		const { result, exceptionDetails } = await this.send('Runtime.evaluate', {
 			expression, awaitPromise: true, returnByValue: true
 		});
-		if (exceptionDetails) throw new Error(result.description ?? exceptionDetails.text);
+		if (exceptionDetails) throw new Error(result.description ?? result.value ?? exceptionDetails.text);
 		return result.value;
 	}
 
@@ -535,27 +582,127 @@ async function answerBudget(client, cdp, { generations, purpose }, approve) {
 	assert.equal(answer, approve ? 'allowed' : 'denied');
 }
 
+test('hosted Studio starts offline and isolates native AI settings', {
+	skip: !windows || !process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST,
+	timeout: 150_000
+}, async (t) => {
+	const dist = process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST;
+	assert(isAbsolute(dist));
+	const readConfig = async (path) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
+	const remote = await readConfig('../src-tauri/capabilities/main.json');
+	const isolated = await readConfig('../src-tauri/tauri.isolated.conf.json');
+	assert.equal(remote.local, false);
+	assert.deepEqual(remote.webviews, ['main']);
+	assert.deepEqual(remote.remote.urls, ['https://pixeldoll.app/desktop/*']);
+	assert.deepEqual(
+		isolated.app.security.capabilities.find(({ identifier }) => identifier === 'desktop-isolated-live').permissions,
+		remote.permissions
+	);
+	let online = false;
+	const types = new Map([
+		['.html', 'text/html'], ['.js', 'text/javascript'], ['.css', 'text/css'],
+		['.json', 'application/json'], ['.webmanifest', 'application/manifest+json']
+	]);
+	const server = createHttpServer(async (request, response) => {
+		if (!online) return response.destroy();
+		try {
+			const path = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
+			if (!path.startsWith('/desktop/')) return response.writeHead(404).end();
+			const file = join(dist, path.slice('/desktop/'.length) || 'index.html');
+			const scoped = relative(dist, file);
+			if (scoped.startsWith('..') || isAbsolute(scoped)) return response.writeHead(404).end();
+			const bytes = await readFile(file);
+			response.writeHead(200, {
+				'Content-Type': types.get(extname(file)) ?? 'application/octet-stream',
+				'Cache-Control': 'no-store'
+			}).end(bytes);
+		} catch (error) {
+			if (error.code !== 'ENOENT') t.diagnostic(String(error));
+			response.writeHead(404).end();
+		}
+	});
+	const url = `http://127.0.0.1:${await listen(server)}/desktop/`;
+	t.after(() => {
+		server.close();
+		server.closeAllConnections();
+	});
+
+	const f = await fixture(t, url);
+	await f.openApp();
+	const offline = await f.attach(`${origin}/offline.html`);
+	assert.match(await offline.evaluate('document.body.textContent'), /Connect to load PixelDoll/);
+
+	online = true;
+	await offline.send('Page.navigate', { url });
+	const studio = await f.attach(url);
+	const studioMounted = 'Boolean(document.querySelector("#app")?.children.length && !document.querySelector("#startup-message"))';
+	await until('hosted Studio', () => studio.evaluate(studioMounted));
+	assert.equal((await studio.invoke('desktop_build')).rendererAbi, 1);
+	assert.equal(await studio.invoke('desktop_enabled'), false);
+	for (const [command, args] of [
+		['desktop_clients', {}],
+		['desktop_set_enabled', { enabled: true }],
+		['desktop_register_client', { clientId: 'claude-code', add: true }],
+		['desktop_setup', { clientId: 'claude-code' }],
+		['plugin:event|emit', { event: 'fixture-denied', payload: null }]
+	]) {
+		await assert.rejects(studio.invoke(command, args), /not allowed|denied/i, command);
+	}
+	assert.equal(await readFile(f.config, 'utf8'), f.original);
+	await studio.invoke('desktop_show', { settings: true });
+	const settings = await f.attach(`${origin}/settings.html`);
+	await until('trusted AI settings', () =>
+		settings.evaluate('Boolean(document.querySelector("[data-setting=connect-ai-apps]"))')
+	);
+	assert(Array.isArray(await settings.invoke('desktop_clients')));
+	await assert.rejects(settings.invoke('desktop_build'), /not allowed|denied/i);
+	const beginConfirmation = (command, args) => settings.evaluate(
+		`void (window.fixtureConfirmation = window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})
+			.then(() => 'approved', (error) => String(error)))`
+	);
+	await beginConfirmation('desktop_register_client', { clientId: 'claude-code', add: true });
+	await f.answerNativeConfirmation('Cancel');
+	assert.equal(await settings.evaluate('window.fixtureConfirmation'), 'user_cancelled');
+	assert.equal(await readFile(f.config, 'utf8'), f.original);
+
+	await beginConfirmation('desktop_set_enabled', { enabled: true });
+	await f.answerNativeConfirmation('Allow access');
+	assert.equal(await settings.evaluate('window.fixtureConfirmation'), 'approved');
+	assert.equal(await studio.invoke('desktop_enabled'), true);
+	const client = await f.connect('Hosted Studio fixture');
+	const catalog = await client.listTools({}, { timeout: childTimeout });
+	assert(catalog.tools.some(({ name }) => name === 'render_frames'));
+
+	await until('hosted worker and offline inventory', () => studio.evaluate(
+		'navigator.serviceWorker.getRegistration().then((entry) => Boolean(entry?.active))'
+	));
+	await studio.send('Page.reload');
+	await until('hosted worker control', () => studio.evaluate('Boolean(navigator.serviceWorker.controller)'));
+	online = false;
+	await studio.evaluate('window.fixtureBeforeReload = true');
+	await studio.send('Page.reload');
+	await until('offline hosted Studio', () => studio.evaluate(
+		`!window.fixtureBeforeReload && location.href === ${JSON.stringify(url)} && ${studioMounted}`
+	));
+	assert.equal(await studio.evaluate('Boolean(navigator.serviceWorker.controller)'), true);
+	await client.close();
+	await f.stopApp();
+	await f.waitForAppExit();
+	const offlineClient = await f.connect('Cached Studio cold-start fixture');
+	const cachedCatalog = await offlineClient.listTools({}, { timeout: childTimeout });
+	assert.deepEqual(cachedCatalog.tools, catalog.tools);
+});
+
 test('isolated desktop MCP cold start, shared Studio, recovery, registration and hidden generation', {
 	skip: windows ? false : 'WebView2 CDP and owned-process checks require Windows.',
 	timeout: 300_000
 }, async (t) => {
 	const f = await fixture(t);
 	const a = await f.connect();
-	const catalog = await a.listTools();
-	const names = new Set(catalog.tools.map(({ name }) => name));
-	for (const name of ['list_characters', 'inspect_character', 'render_frames', 'copy_demo_character', 'request_budget']) {
-		assert(names.has(name), `Missing MCP tool ${name}.`);
-	}
-	for (const name of [
-		'import_local_character', 'list_pixellab_characters', 'import_pixellab_character',
-		'link_pixellab_character', 'get_project_folder', 'publish_project_folder', 'share_media',
-		'list_shared_items', 'preview_shared_item', 'keep_shared_item', 'list_try_on_candidates',
-		'inspect_try_on_candidate', 'create_item_variations', 'finish_item_variation',
-		'accept_try_on_candidate', 'preview_library_backup', 'restore_library_backup', 'export_library_backup',
-		'export_item', 'export_move', 'import_assets_from_zip'
-	]) {
-		assert(names.has(name), `Missing MCP tool ${name}.`);
-	}
+	await assert.rejects(
+		a.listTools(undefined, { timeout: childTimeout }),
+		/Turn on AI access in PixelDoll/
+	);
 	errorMatching(await runTool(a, 'list_characters'), accessOff);
 	assert.deepEqual(await f.appProcesses(), [], 'Discovery and disabled calls leave the desktop app closed.');
 
@@ -565,6 +712,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.match(build.version, /^\d+\.\d+\.\d+$/);
 	assert.equal(build.version, a.getServerVersion()?.version);
 	assert.match(build.platform, /^windows-(x86_64|aarch64|x86)$/);
+	assert.equal(build.rendererAbi, 1);
+	assert.match(build.rendererGeneration, /^\d+$/);
 	assert.equal(build.updates, false, 'Isolated builds must never advertise public updates.');
 	await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
 		key: ',', ctrlKey: true, cancelable: true
@@ -639,19 +788,43 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	cdp.close();
 	await f.stopApp();
 	await f.waitForAppExit();
-	t.diagnostic('Registration, disconnection, and closed-app discovery passed.');
+	t.diagnostic('Registration, disconnection, and disabled discovery passed.');
 
 	const b = await f.connect('PixelDoll media fixture');
-	const cold = await Promise.all([runTool(a, 'list_characters'), runTool(b, 'list_characters')]).catch(async (error) => {
+	const cold = await Promise.all([
+		a.listTools(undefined, { timeout: childTimeout }),
+		b.listTools(undefined, { timeout: childTimeout })
+	]).catch(async (error) => {
 		const appCount = (await f.appProcesses()).length;
 		t.diagnostic(`Cold launch left ${appCount} fixture GUI process(es). Last bridge status: ${(await f.lastBridgeError()).trim()}`);
 		throw error;
 	});
-	const [listA, listB] = cold.map(data);
+	const [catalogA, catalogB] = cold;
+	assert.deepEqual(catalogA.tools, catalogB.tools);
+	const names = new Set(catalogA.tools.map(({ name }) => name));
+	for (const name of [
+		'list_characters', 'inspect_character', 'render_frames', 'copy_demo_character', 'request_budget',
+		'import_local_character', 'list_pixellab_characters', 'import_pixellab_character',
+		'link_pixellab_character', 'get_project_folder', 'publish_project_folder', 'share_media',
+		'list_shared_items', 'preview_shared_item', 'keep_shared_item', 'list_try_on_candidates',
+		'inspect_try_on_candidate', 'create_item_variations', 'finish_item_variation',
+		'accept_try_on_candidate', 'preview_library_backup', 'restore_library_backup', 'export_library_backup',
+		'export_item', 'export_move', 'import_assets_from_zip'
+	]) {
+		assert(names.has(name), `Missing MCP tool ${name}.`);
+	}
+	assert.equal(
+		catalogA.tools.find(({ name }) => name === 'render_frames')?.inputSchema.properties.characterId.type,
+		'string'
+	);
+	const [listA, listB] = (await Promise.all([
+		runTool(a, 'list_characters'),
+		runTool(b, 'list_characters')
+	])).map(data);
 	assert.deepEqual(listA.characters, listB.characters);
 	const demo = listA.characters.find(({ demo }) => demo);
 	assert(demo, 'The packaged demo must be available from both clients.');
-	const [owner] = await until('one app for both concurrent cold calls', async () => {
+	const [owner] = await until('one app for both concurrent discovery requests', async () => {
 		const apps = await f.appProcesses();
 		return apps.length === 1 && apps;
 	});

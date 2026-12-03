@@ -1,5 +1,4 @@
 use std::{
-    collections::HashSet,
     io,
     pin::Pin,
     task::{Context, Poll},
@@ -8,9 +7,8 @@ use std::{
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
     model::{
-        CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock,
-        Implementation, ListToolsResult, MetaObject, PaginatedRequestParams, ResultType,
-        ServerCapabilities, ServerConfig, Tool,
+        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
+        ListToolsResult, PaginatedRequestParams, ResultType, ServerCapabilities, ServerConfig,
     },
     service::RequestContext,
     transport::async_rw::AsyncRwTransport,
@@ -22,53 +20,24 @@ use tokio::{
 
 use crate::{BridgeError, broker::Call, ipc, stdio::Stdio};
 
-const CATALOG: &str = include_str!("../../../app/src/studio/automation/catalog.json");
 const MAX_STDIO_LINE: usize = 128 * 1024;
 const CALLS_PER_SESSION: usize = 8;
 
 struct PixelDoll {
-    tools: Vec<Tool>,
     session: ipc::Session,
     calls: Semaphore,
+    #[cfg(test)]
+    fixture_catalog: Option<Vec<rmcp::model::Tool>>,
 }
 
 impl PixelDoll {
-    fn new(closed: watch::Receiver<()>) -> Result<Self, BridgeError> {
-        let definitions: Vec<serde_json::Value> =
-            serde_json::from_str(CATALOG).map_err(|_| BridgeError::Protocol)?;
-        let tools: Vec<Tool> = definitions
-            .into_iter()
-            .map(|definition| {
-                // Preserve the registry's browser hints as vendor metadata in native MCP.
-                let hints = ["consequentialHint", "untrustedContentHint"]
-                    .into_iter()
-                    .filter_map(|name| {
-                        definition["annotations"][name]
-                            .as_bool()
-                            .map(|hint| (format!("pixeldoll.app/{name}"), hint.into()))
-                    })
-                    .collect::<serde_json::Map<_, _>>();
-                let mut tool: Tool = serde_json::from_value(definition)?;
-                if !hints.is_empty() {
-                    tool = tool.with_meta(MetaObject(hints));
-                }
-                Ok::<_, serde_json::Error>(tool)
-            })
-            .collect::<Result<_, _>>()
-            .map_err(|_| BridgeError::Protocol)?;
-        let mut names = HashSet::new();
-        if tools.is_empty()
-            || !tools
-                .iter()
-                .all(|tool| !tool.name.is_empty() && names.insert(tool.name.as_ref()))
-        {
-            return Err(BridgeError::Protocol);
-        }
-        Ok(Self {
-            tools,
+    fn new(closed: watch::Receiver<()>) -> Self {
+        Self {
             session: ipc::Session::new(closed),
             calls: Semaphore::new(CALLS_PER_SESSION),
-        })
+            #[cfg(test)]
+            fixture_catalog: None,
+        }
     }
 }
 
@@ -86,15 +55,20 @@ impl ServerHandler for PixelDoll {
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(self.tools.clone())
-            .with_ttl_ms(60_000)
-            .with_cache_scope(CacheScope::Public))
-    }
-
-    fn get_tool(&self, name: &str) -> Option<Tool> {
-        self.tools.iter().find(|tool| tool.name == name).cloned()
+        #[cfg(test)]
+        if let Some(tools) = &self.fixture_catalog {
+            return Ok(ListToolsResult::with_all_items(tools.clone()));
+        }
+        let Ok(_permit) = self.calls.try_acquire() else {
+            return Err(list_error(BridgeError::Busy));
+        };
+        tokio::select! {
+            biased;
+            _ = context.ct.cancelled() => Err(ErrorData::internal_error("Tool discovery was canceled.", None)),
+            result = self.session.list_tools() => result.map(ListToolsResult::with_all_items).map_err(list_error),
+        }
     }
 
     async fn call_tool(
@@ -102,9 +76,6 @@ impl ServerHandler for PixelDoll {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if self.get_tool(&request.name).is_none() {
-            return Err(ErrorData::invalid_params("Unknown PixelDoll tool.", None));
-        }
         let Ok(_permit) = self.calls.try_acquire() else {
             return Ok(tool_error(BridgeError::Busy).into());
         };
@@ -144,6 +115,11 @@ impl ServerHandler for PixelDoll {
                 .unwrap_or_else(tool_error).into()),
         }
     }
+}
+
+fn list_error(error: BridgeError) -> ErrorData {
+    crate::log_error(&error);
+    ErrorData::internal_error(error.to_string(), None)
 }
 
 fn decode_result(value: serde_json::Value) -> Result<CallToolResult, BridgeError> {
@@ -186,7 +162,22 @@ mod tests {
             timeout(std::time::Duration::from_secs(5), async {
                 let (client, server) = duplex(MAX_STDIO_LINE);
                 let (read, write) = split(server);
-                let server = tokio::spawn(serve(read, write));
+                let (_close, closed) = watch::channel(());
+                let mut handler = PixelDoll::new(closed);
+                let tools = serde_json::from_value(json!([{
+                    "name": "live_fixture",
+                    "inputSchema": {"type": "object", "properties": {"facing": {"type": "string"}}}
+                }]))
+                .unwrap();
+                handler.fixture_catalog = Some(tools);
+                let server = tokio::spawn(async move {
+                    handler
+                        .serve(Stdio::new(AsyncRwTransport::new_server(read, write)))
+                        .await
+                        .unwrap()
+                        .waiting()
+                        .await
+                });
                 let (read, write) = split(client);
                 let lifecycle = if version == ProtocolVersion::LATEST {
                     ClientLifecycleMode::Discover {
@@ -202,15 +193,18 @@ mod tests {
                     .unwrap();
                 assert_eq!(client.peer_info().unwrap().protocol_version, version);
                 let list = client.list_tools(None).await.unwrap();
-                let (_close, closed) = watch::channel(());
-                assert_eq!(list.tools, PixelDoll::new(closed).unwrap().tools);
+                assert_eq!(list.tools[0].name, "live_fixture");
+                assert_eq!(
+                    list.tools[0].input_schema["properties"]["facing"]["type"],
+                    "string"
+                );
                 assert_eq!(
                     list.result_type.is_some(),
                     version == ProtocolVersion::LATEST
                 );
                 assert_eq!(
                     list.ttl_ms,
-                    (version == ProtocolVersion::LATEST).then_some(60_000)
+                    (version == ProtocolVersion::LATEST).then_some(0)
                 );
                 client.cancel().await.unwrap();
                 server.await.unwrap().unwrap();
@@ -259,7 +253,7 @@ async fn serve(
     };
     let transport =
         AsyncRwTransport::new_server(input, output).with_max_line_length(MAX_STDIO_LINE);
-    let server = PixelDoll::new(closed)?;
+    let server = PixelDoll::new(closed);
     let service = server
         .serve(Stdio::new(transport))
         .await
