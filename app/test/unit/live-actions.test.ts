@@ -14,7 +14,11 @@ import {
 	launch,
 	stepJump
 } from '../../src/studio/experience/jump.ts';
-import { ATTACK_GAP_MS, LiveActions } from '../../src/studio/experience/liveActions.ts';
+import {
+	ATTACK_GAP_MS,
+	JUMP_BUFFER_MS,
+	LiveActions
+} from '../../src/studio/experience/liveActions.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
 import type {
 	BodySequence,
@@ -226,6 +230,31 @@ describe('live actions', () => {
 		// Each landing bounced straight back up: never a frame on the floor.
 		expect(landings).toBe(0);
 		expect(actions.grounded).toBe(false);
+		actions.letGo();
+		for (let i = 0; i < 60; i++) actions.step(16);
+		expect(actions.grounded).toBe(true);
+	});
+
+	test('a jump asked for just before landing takes off on landing; asked too early, it is dropped', () => {
+		const flightMs = FLIGHT_SECONDS * 1000;
+		const landsWithin = (askedBeforeLanding: number) => {
+			const actions = new LiveActions();
+			actions.takeOff();
+			let t = 0;
+			for (; t + 10 <= flightMs - askedBeforeLanding; t += 10) actions.step(10);
+			// A tap: asked and let go at once, in the air.
+			actions.holdJump('button');
+			actions.releaseJump('button');
+			for (; t <= flightMs + 50; t += 10) actions.step(10);
+			return !actions.grounded;
+		};
+		expect(landsWithin(100)).toBe(true);
+		expect(landsWithin(JUMP_BUFFER_MS + 60)).toBe(false);
+		// Letting go of everything (lost focus) drops a buffered jump too.
+		const actions = new LiveActions();
+		actions.takeOff();
+		actions.step(200);
+		actions.holdJump('key');
 		actions.letGo();
 		for (let i = 0; i < 60; i++) actions.step(16);
 		expect(actions.grounded).toBe(true);

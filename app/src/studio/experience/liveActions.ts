@@ -8,6 +8,8 @@ import type { BodySequence } from './presentation.ts';
 
 /** A held attack starts the next one only after the last has finished and at least this long after it started. */
 export const ATTACK_GAP_MS = 200;
+/** A jump asked for in the air this long before landing still takes off on landing, so a press a moment early counts. */
+export const JUMP_BUFFER_MS = 150;
 
 export class LiveActions {
 	jump: JumpState = GROUNDED;
@@ -23,6 +25,8 @@ export class LiveActions {
 	#holds = new Map<string, () => Vector>();
 	/** Held jump inputs (key, button): each landing takes off again while any is held. */
 	#jumps = new Set<string>();
+	/** Time left on a jump asked for in the air (JUMP_BUFFER_MS). */
+	#buffered = 0;
 	#sinceStart = Infinity;
 
 	/** One attack. Ignored while one plays, so extra taps never queue up. */
@@ -52,10 +56,12 @@ export class LiveActions {
 	takeOff() {
 		this.jump = launch(this.jump);
 	}
-	/** Jumps now if on the floor, and again on every landing until released, so a quick tap still jumps once. */
+	/** Jumps now if on the floor, and again on every landing until released, so a quick tap still jumps once. Asked in
+	 *  the air, it jumps on landing if that comes within JUMP_BUFFER_MS, even if already let go. */
 	holdJump(source: string) {
 		this.#jumps.add(source);
-		this.takeOff();
+		if (this.grounded) this.takeOff();
+		else this.#buffered = JUMP_BUFFER_MS;
 	}
 	releaseJump(source: string) {
 		this.#jumps.delete(source);
@@ -67,6 +73,7 @@ export class LiveActions {
 	letGo() {
 		this.#holds.clear();
 		this.#jumps.clear();
+		this.#buffered = 0;
 		this.#pending = null;
 	}
 	reset() {
@@ -81,6 +88,11 @@ export class LiveActions {
 		const dt = Number.isFinite(deltaMs) ? Math.max(0, deltaMs) : 0;
 		this.#sinceStart += dt;
 		this.jump = stepJump(this.jump, dt / 1000);
+		this.#buffered = Math.max(0, this.#buffered - dt);
+		if (this.#buffered > 0 && this.grounded) {
+			this.#buffered = 0;
+			this.takeOff();
+		}
 		if (this.#jumps.size) this.takeOff();
 		if (this.attack) {
 			this.attack.elapsed += dt;
