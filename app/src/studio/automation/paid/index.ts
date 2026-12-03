@@ -1,13 +1,12 @@
 import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
-import { accountTier, tierDecision } from '../../../lib/pixellab/plans.ts';
+import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
 import { authorizePaidScope, live, queue, type JobRec } from '../../../lib/pixellab/queue.ts';
 import { invoke } from '../../../desktop/native.ts';
 import * as db from '../../../lib/store/db.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
 import { hasCompleteCells } from '../../../lib/dress/dress.ts';
 import type { DirectionName } from '../../../lib/store/manifest.ts';
-import { planRate, usdOf } from '../../costEstimate.ts';
 import { creates, gens, moving, paidStudioReady } from '../../state.svelte.ts';
 import {
 	AgentError,
