@@ -2538,6 +2538,23 @@ test('Import from PixelLab brings every state’s equipment, one item per piece 
 	expect(
 		badBody.project.manifest.items.filter((item) => item.slot !== 'body').map((item) => item.name)
 	).toEqual(['Brown rod', 'Glove', 'Glove', helm, 'Hood']);
+	// A damaged frame of a move only that State's export has: the same.
+	const badMove = await read(
+		{ exclude: [] },
+		await zip(
+			[...(await unzip(fishEquipment))].map(([name, data]) => ({
+				name,
+				data: name === 'bare/animations/reel-2/east/frame_000.png' ? data.slice(0, 40) : data
+			}))
+		)
+	);
+	expect(
+		badMove.project.manifest.items.filter((item) => item.slot !== 'body').map((item) => item.name)
+	).toEqual(['Brown rod', 'Glove', 'Glove', helm, 'Hood']);
+	expect(badMove.warningKeys).toContainEqual({
+		key: 'import.warning.stateEquipmentLeftOut',
+		vars: { state: 'Fish' }
+	});
 	// A damaged picture of one piece loses only that frame of it.
 	const broken = await zip(
 		[...(await unzip(fishEquipment))].map(([name, data]) => ({

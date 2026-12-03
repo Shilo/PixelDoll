@@ -383,7 +383,8 @@ export function readOutfitExport(files: Map<string, Uint8Array>, root: string): 
 		const folder = item.folder.replace(/^\/+|\/+$/g, '');
 		const label = [item.name, item.description].find((value) => text(value) && value.trim());
 		const name = (label as string | undefined)?.trim().slice(0, 60) || item.slot;
-		const key = gearKey(item, label as string | undefined);
+		// Only a full name tells a piece apart (its description is cut short).
+		const key = gearKey(item, text(item.name) && item.name.trim() ? item.name : undefined);
 		if (key) gear.set(key, (gear.get(key) ?? 0) + 1);
 		const layers = new Map<string, string>();
 		for (const dir of views) {
@@ -578,7 +579,11 @@ export async function mergeOutfitExports(
 				.map(([name]) => clips[name] as Record<string, string[]>);
 			if (!matched.length) {
 				// A move PixelLab's character ZIP does not have: its bare frames join the state as a move of its own, placed
-				// against the state's standing view as the export frames them.
+				// against the state's standing view as the export frames them. Each must be a picture: a damaged one leaves out
+				// only this state's equipment.
+				for (const frames of dirs.values())
+					for (const frame of frames)
+						await picture(`${prefix}${frame}`, exportedState.files.get(frame)!);
 				const clip: Record<string, string[]> = (added[uniqueName(move, names)] = {});
 				for (const [dir, frames] of dirs)
 					clip[dir] = frames.map((frame) => {
