@@ -3928,13 +3928,15 @@
 		"actions": "Oyun eylemleri",
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Boşluk",
+		"jumpKeysSide": "Boşluk, W veya ↑",
 		"noAttack": "Saldırı seçilmedi. Oyun modu ayarlarını açın.",
 		"noAttackDirection": "{move} için {direction} karesi yok.",
 		"hintTopDown": "WASD ile veya tıklamayı basılı tutarak hareket edin",
-		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin",
+		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin, W ile zıplayın",
 		"hintTouch": "Hareket etmek için sürükleyin",
+		"hintTouchSide": "Hareket etmek için sürükleyin, zıplamak için yukarı kaydırın",
 		"stageTopDown": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir.",
-		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir."
+		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk, W veya yukarı ok zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir."
 	},
 	"search": {
 		"placeholder": "Arayın ({total})",
