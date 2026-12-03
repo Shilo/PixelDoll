@@ -107,6 +107,7 @@ async function fixture(t) {
 	const proxy = createServer((socket) => socket.destroy());
 	const portReservation = createServer();
 	let cleanupPromise;
+	let startup;
 
 	async function processSnapshot() {
 		const { stdout } = await exec(
@@ -221,8 +222,12 @@ async function fixture(t) {
 	async function openApp() {
 		assert(!cleanupPromise, 'The desktop fixture is shutting down.');
 		const child = spawn(gui, ['--mcp-hidden'], {
-			cwd: root, env: { ...getDefaultEnvironment(), ...env }, stdio: 'ignore'
+			cwd: root, env: { ...getDefaultEnvironment(), ...env }, stdio: ['ignore', 'ignore', 'pipe']
 		});
+		const launch = { child, stderr: '' };
+		startup = launch;
+		child.stderr.setEncoding('utf8');
+		child.stderr.on('data', (chunk) => { launch.stderr = (launch.stderr + chunk).slice(-2048); });
 		await once(child, 'spawn');
 	}
 
@@ -234,24 +239,36 @@ async function fixture(t) {
 
 	async function attach() {
 		const endpoint = `http://127.0.0.1:${debugPort}/json/list`;
+		let waitingFor = 'a response from the debug port';
 		const targets = await until('the Studio CDP endpoint', async () => {
+			if (startup && (startup.child.exitCode !== null || startup.child.signalCode !== null)) {
+				const status = startup.child.exitCode ?? startup.child.signalCode;
+				throw new Error(`The isolated Studio exited before CDP attached (${status}). ${startup.stderr.trim()}`);
+			}
 			let response;
 			try {
 				response = await fetch(endpoint, { redirect: 'error', signal: AbortSignal.timeout(1000) });
 			} catch (error) {
-				if (error.cause?.code === 'ECONNREFUSED' || error.name === 'TimeoutError') return false;
+				if (error.cause?.code === 'ECONNREFUSED' || error.name === 'TimeoutError') {
+					waitingFor = `a response from the debug port (${error.cause?.code ?? error.name})`;
+					return false;
+				}
 				throw error;
 			}
 			assert(response.ok, `Unexpected CDP HTTP status ${response.status}.`);
-			const pages = (await response.json()).filter((entry) =>
+			const discovered = await response.json();
+			const pages = discovered.filter((entry) =>
 				entry.type === 'page' && entry.url.startsWith(`${origin}/`) && entry.webSocketDebuggerUrl
 			);
+			waitingFor = `the Studio page (${discovered.length} debug targets)`;
 			if (!pages.length) return false;
 			assert(pages.length < 2, 'One WebView2 process should have one Studio page.');
 			const listener = await cdpListener();
+			waitingFor = 'the loopback listener in netstat';
 			if (!listener) return false;
 			const processes = await processSnapshot();
 			const owner = processes.find((entry) => entry.ProcessId === Number(listener.at(-1)));
+			waitingFor = 'the listener owner in the Windows process list';
 			if (!owner) return false;
 			assert(owner.ExecutablePath?.toLowerCase().endsWith('\\msedgewebview2.exe'), 'CDP listener is not WebView2.');
 			const seen = new Set();
@@ -262,13 +279,17 @@ async function fixture(t) {
 			}
 			assert(ancestor && owns(ancestor, gui), 'CDP listener is not a child of this fixture.');
 			return pages;
-		}, 45_000);
+		}, 45_000).catch((error) => {
+			t.diagnostic(`CDP startup stage: ${waitingFor}.`);
+			throw error;
+		});
 		const target = new URL(targets[0].webSocketDebuggerUrl);
 		assert.equal(target.host, `127.0.0.1:${debugPort}`);
 		assert.equal(target.protocol, 'ws:');
 		const cdp = new Cdp(target);
 		devtools.add(cdp);
 		await cdp.ready;
+		startup = undefined;
 		return cdp;
 	}
 
