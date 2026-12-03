@@ -1684,37 +1684,11 @@
 			"pixelLabFailed": "O PixelLab não conseguiu terminar de gerar este personagem, então não há nada para importar.",
 			"pixelLabExport": "A exportação do PixelLab falhou ({status}). Tente novamente mais tarde.",
 			"pixelLabTooLarge": "Este ZIP de personagem passa do limite de importação de 64 MB.",
-			"pixelLabEmpty": "O PixelLab retornou uma exportação vazia.",
-			"noEquipment": "Este ZIP não tem itens do PixelLab. No PixelLab, escolha Export → Equipment spritesheets (ZIP)."
+			"pixelLabEmpty": "O PixelLab retornou uma exportação vazia."
 		},
 		"titleFile": "Importar do arquivo",
 		"movesLeftOut": "As animações e os estados sem imagem nessas direções ficam de fora: {moves}.",
-		"movesMismatch": "Estas animações usam outro tamanho de personagem ou outra vista de câmera. Importe esse estado como um personagem separado.",
-		"equipment": {
-			"title": "Itens de equipamento separados (opcional)",
-			"hint": "Para um paper doll, exporte o ZIP de Equipment spritesheets no PixelLab e solte-o aqui para adicionar o equipamento como itens separados.",
-			"instructions": "Instruções",
-			"steps": {
-				"open": "Selecione {open} no PixelLab.",
-				"export": "Na página do personagem, selecione {export} no topo e depois {equipment}.",
-				"drop": "Solte o ZIP baixado em qualquer lugar aqui ou selecione {drop}."
-			},
-			"example": "Exemplo do PixelLab",
-			"menuImage": "Menu Export do PixelLab com Equipment spritesheets (ZIP) em destaque",
-			"open": "Abrir personagem no PixelLab",
-			"openName": "Abrir personagem",
-			"zip": "ZIP de equipamentos",
-			"drop": "Solte o ZIP aqui ou escolha um arquivo",
-			"release": "Solte para adicionar o equipamento",
-			"added": {
-				"one": "{count} item de equipamento adicionado.",
-				"other": "{count} itens de equipamento adicionados."
-			},
-			"mismatch": {
-				"one": "Este ZIP mostra outro corpo. Confira se é o mesmo personagem. {count} item de equipamento adicionado.",
-				"other": "Este ZIP mostra outro corpo. Confira se é o mesmo personagem. {count} itens de equipamento adicionados."
-			}
-		}
+		"movesMismatch": "Estas animações usam outro tamanho de personagem ou outra vista de câmera. Importe esse estado como um personagem separado."
 	},
 	"incompatible": {
 		"error": {
@@ -3831,10 +3805,6 @@
 		"title": "Importar itens",
 		"intro": "Um ZIP do PixelDoll, um backup, um personagem compartilhado ou o ZIP de Equipment spritesheets de um paper doll do PixelLab. Grátis quando os itens servem neste personagem.",
 		"drop": "Solte um ZIP aqui",
-		"steps": {
-			"open": "Abra o personagem no PixelLab.",
-			"drop": "Solte aqui o ZIP baixado ou selecione {choose}."
-		},
 		"empty": "Este ZIP não tem itens prontos.",
 		"skipped": {
 			"one": "Não foi possível ler {count} item.",

@@ -8,11 +8,7 @@ import { readCharacterZip } from '../../src/lib/store/import.ts';
 import * as db from '../../src/lib/store/db.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { zip } from '../../src/lib/store/zip.ts';
-import {
-	isEquipmentZip,
-	registrationOffsets,
-	sameStandingArt
-} from '../../src/studio/equipmentZip.ts';
+import { registrationOffsets } from '../../src/studio/equipmentZip.ts';
 import {
 	linkPixelLabCharacter,
 	managedMoveAccess
@@ -35,7 +31,7 @@ const characterZip = async (im: Img) =>
 		{ name: 'metadata.json', data: enc.encode(JSON.stringify({ name: 'Hero' })) },
 		await png('rotations/east.png', im)
 	]);
-/** PixelLab's Equipment spritesheets ZIP for the same body (here drawn on a larger canvas) with one item. */
+/** PixelLab's website paper-doll ZIP for the same body (here drawn on a larger canvas) with one item. */
 const equipmentZip = async (im: Img) =>
 	zip([
 		{
@@ -57,24 +53,6 @@ const equipmentZip = async (im: Img) =>
 test('the character page link only takes a PixelLab character ID', () => {
 	expect(pixelLabCharacterPage(id)).toBe(`https://www.pixellab.ai/create-character/${id}`);
 	expect(() => pixelLabCharacterPage('../account')).toThrow();
-});
-
-test('an equipment ZIP is recognized and matched to the picked character by its body art', async () => {
-	const picked = (await readCharacterZip(await characterZip(body(100)))).project;
-	const same = await equipmentZip(body(100));
-	expect(await isEquipmentZip(same)).toBe(true);
-	expect(await isEquipmentZip(await characterZip(body(100)))).toBe(false);
-	expect(sameStandingArt(picked, (await readCharacterZip(same)).project)).toBe(true);
-	// The same body on a wider PixelLab canvas still matches: the art is compared, not the cell.
-	const wider = makeImg(96, 96);
-	for (let y = 0; y < 48; y++)
-		wider.data.set(body(100).data.subarray(y * 48 * 4, (y + 1) * 48 * 4), ((y + 24) * 96 + 24) * 4);
-	expect(sameStandingArt(picked, (await readCharacterZip(await equipmentZip(wider))).project)).toBe(
-		true
-	);
-	expect(
-		sameStandingArt(picked, (await readCharacterZip(await equipmentZip(body(200)))).project)
-	).toBe(false);
 });
 
 test('a PixelLab link follows matching artwork through padding, and requires every independent view', async () => {

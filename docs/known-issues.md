@@ -303,12 +303,10 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 Verified on 2026-11-30 against every character on the owner's accounts and live website downloads (PR 10). These are
 limits of what PixelLab provides:
 
-- **Separate equipment needs one manual download.** PixelLab's API, its character ZIP and an import by ID or from the
-  library carry the body only (a paper-doll base comes in bare). Items are handed out only by the website's Export →
-  **Equipment spritesheets (ZIP)**, the same file as the Equipment section's **Download everything**
-  (`layers/paperdoll.json`). Import from PixelLab therefore offers **Open character in
-  PixelLab** plus a drop for that ZIP. It is not picked up from the Downloads folder automatically: Chrome and Edge
-  refuse to share the Downloads folder itself (folders inside it work), and browsers save there by default.
+- **Separate equipment comes only from a downloaded ZIP.** PixelLab's character ZIP and an import by ID or from the
+  library carry the body only (a paper-doll base comes in bare). Items come from the website's Export → **Equipment
+  spritesheets (ZIP)** (`layers/paperdoll.json`), imported from this device or with Import items. Import from PixelLab
+  no longer walks through that manual download.
 - **Worn outfit comes from the outfit sheet.** `paperdoll.json` does not say which variant is worn. PixelDoll matches each
   slot against the download's "with the outfit" standing sheet; without that sheet it falls back to the variant drawn on
   the most frames.

@@ -74,8 +74,7 @@ export function previewUrls(url: string): string[] {
 	);
 }
 
-/** The character's page on PixelLab. Its Export → Equipment spritesheets (ZIP) is the only download of a paper doll's
- *  separate items: the API and the character ZIP carry the body alone. */
+/** The character's page on PixelLab. */
 export const pixelLabCharacterPage = (id: string) =>
 	`https://www.pixellab.ai/create-character/${characterId(id)}`;
 

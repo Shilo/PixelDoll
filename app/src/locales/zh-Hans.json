@@ -1629,35 +1629,11 @@
 			"pixelLabFailed": "PixelLab 未能完成此角色的生成，因此没有可导入的内容。",
 			"pixelLabExport": "PixelLab 导出失败（{status}）。请稍后重试。",
 			"pixelLabTooLarge": "此角色 ZIP 超过了 64 MB 的导入上限。",
-			"pixelLabEmpty": "PixelLab 返回了空的导出。",
-			"noEquipment": "此 ZIP 不含 PixelLab 装备。请在 PixelLab 中选择 Export → Equipment spritesheets (ZIP)。"
+			"pixelLabEmpty": "PixelLab 返回了空的导出。"
 		},
 		"titleFile": "从文件导入",
 		"movesLeftOut": "这些朝向中没有图像的动作和状态将被略过：{moves}。",
-		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。",
-		"equipment": {
-			"title": "独立装备物品（可选）",
-			"hint": "对于纸娃娃，请从 PixelLab 导出 Equipment spritesheets ZIP 并拖放到这里，即可将其装备添加为独立物品。",
-			"instructions": "操作说明",
-			"steps": {
-				"open": "选择{open}。",
-				"export": "在角色页面顶部选择 {export}，然后选择 {equipment}。",
-				"drop": "将下载的 ZIP 拖放到这里的任意位置，或选择{drop}。"
-			},
-			"example": "PixelLab 中的示例",
-			"menuImage": "PixelLab 的 Export 菜单，其中 Equipment spritesheets (ZIP) 已高亮",
-			"open": "在 PixelLab 中打开角色",
-			"openName": "在 PixelLab 中打开角色",
-			"zip": "装备 ZIP",
-			"drop": "将 ZIP 拖放到这里或选择文件",
-			"release": "松开以添加装备",
-			"added": {
-				"other": "已添加 {count} 件装备物品。"
-			},
-			"mismatch": {
-				"other": "此 ZIP 显示的是不同的身体。请确认是同一个角色。已添加 {count} 件装备物品。"
-			}
-		}
+		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。"
 	},
 	"incompatible": {
 		"error": {
@@ -3716,10 +3692,6 @@
 		"title": "导入装备",
 		"intro": "PixelDoll ZIP、备份、共享角色，或 PixelLab 纸娃娃的 Equipment spritesheets ZIP。物品适合此角色时免费。",
 		"drop": "将 ZIP 拖放到这里",
-		"steps": {
-			"open": "在 PixelLab 中打开角色。",
-			"drop": "将下载的 ZIP 拖放到这里，或选择{choose}。"
-		},
 		"empty": "此 ZIP 中没有已完成的装备。",
 		"skipped": {
 			"other": "有 {count} 件装备无法读取。"

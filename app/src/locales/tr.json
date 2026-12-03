@@ -1679,37 +1679,11 @@
 			"pixelLabFailed": "PixelLab bu karakteri oluşturmayı bitiremedi, bu yüzden içe aktarılacak bir şey yok.",
 			"pixelLabExport": "PixelLab dışa aktarımı başarısız oldu ({status}). Daha sonra yeniden deneyin.",
 			"pixelLabTooLarge": "Bu karakter ZIP dosyası 64 MB içe aktarma sınırını aşıyor.",
-			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü.",
-			"noEquipment": "Bu ZIP dosyasında PixelLab eşyası yok. PixelLab’de Export → Equipment spritesheets (ZIP) seçeneğini seçin."
+			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü."
 		},
 		"titleFile": "Dosyadan içe aktar",
 		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
-		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın.",
-		"equipment": {
-			"title": "Ayrı ekipman eşyaları (isteğe bağlı)",
-			"hint": "Paper doll için PixelLab’den Equipment spritesheets ZIP dosyasını dışa aktarın ve ekipmanını ayrı eşyalar olarak eklemek için buraya bırakın.",
-			"instructions": "Talimatlar",
-			"steps": {
-				"open": "{open} seçeneğini seçin.",
-				"export": "Karakterin sayfasında üstteki {export} seçeneğini, ardından {equipment} seçeneğini seçin.",
-				"drop": "İndirilen ZIP dosyasını buraya herhangi bir yere bırakın veya {drop} seçeneğini seçin."
-			},
-			"example": "PixelLab’den örnek",
-			"menuImage": "Equipment spritesheets (ZIP) vurgulanmış PixelLab Export menüsü",
-			"open": "Karakteri PixelLab’de aç",
-			"openName": "Karakteri PixelLab’de aç",
-			"zip": "Ekipman ZIP dosyası",
-			"drop": "ZIP dosyasını buraya bırakın veya bir dosya seçin",
-			"release": "Ekipmanı eklemek için bırakın",
-			"added": {
-				"one": "{count} ekipman eşyası eklendi.",
-				"other": "{count} ekipman eşyası eklendi."
-			},
-			"mismatch": {
-				"one": "Bu ZIP farklı bir beden gösteriyor. Aynı karakter olduğundan emin olun. {count} ekipman eşyası eklendi.",
-				"other": "Bu ZIP farklı bir beden gösteriyor. Aynı karakter olduğundan emin olun. {count} ekipman eşyası eklendi."
-			}
-		}
+		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın."
 	},
 	"incompatible": {
 		"error": {
@@ -3823,10 +3797,6 @@
 		"title": "Eşyaları içe aktarın",
 		"intro": "Bir PixelDoll ZIP dosyası, yedek, paylaşılan karakter veya PixelLab’den bir paper doll’un Equipment spritesheets ZIP dosyası. Eşyaları bu karaktere uyarsa ücretsizdir.",
 		"drop": "ZIP dosyasını buraya bırakın",
-		"steps": {
-			"open": "Karakteri PixelLab’de açın.",
-			"drop": "İndirilen ZIP dosyasını buraya bırakın veya {choose} seçeneğini seçin."
-		},
 		"empty": "Bu ZIP dosyasında tamamlanmış eşya yok.",
 		"skipped": {
 			"one": "{count} eşya okunamadı.",

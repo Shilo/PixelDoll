@@ -1679,37 +1679,11 @@
 			"pixelLabFailed": "PixelLab konnte diese Figur nicht fertig erstellen, daher gibt es nichts zu importieren.",
 			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut.",
 			"pixelLabTooLarge": "Diese Figuren-ZIP überschreitet das Importlimit von 64 MB.",
-			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert.",
-			"noEquipment": "Dieses ZIP enthält keine PixelLab-Gegenstände. Wähle in PixelLab Export → Equipment spritesheets (ZIP)."
+			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert."
 		},
 		"titleFile": "Aus Datei importieren",
 		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
-		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur.",
-		"equipment": {
-			"title": "Separate Ausrüstungsgegenstände (optional)",
-			"hint": "Exportiere für eine Paper Doll das Equipment-spritesheets-ZIP aus PixelLab und lege es hier ab, um ihre Ausrüstung als separate Gegenstände hinzuzufügen.",
-			"instructions": "Anleitung",
-			"steps": {
-				"open": "Wähle {open}.",
-				"export": "Wähle auf der Seite der Figur oben {export} und dann {equipment}.",
-				"drop": "Lege das heruntergeladene ZIP irgendwo hier ab oder wähle {drop}."
-			},
-			"example": "Beispiel aus PixelLab",
-			"menuImage": "Das Export-Menü von PixelLab mit hervorgehobenem Equipment spritesheets (ZIP)",
-			"open": "Figur in PixelLab öffnen",
-			"openName": "Figur in PixelLab öffnen",
-			"zip": "Ausrüstungs-ZIP",
-			"drop": "ZIP hier ablegen oder Datei auswählen",
-			"release": "Loslassen, um Ausrüstung hinzuzufügen",
-			"added": {
-				"one": "{count} Ausrüstungsgegenstand hinzugefügt.",
-				"other": "{count} Ausrüstungsgegenstände hinzugefügt."
-			},
-			"mismatch": {
-				"one": "Dieses ZIP zeigt einen anderen Körper. Prüfe, ob es dieselbe Figur ist. {count} Ausrüstungsgegenstand hinzugefügt.",
-				"other": "Dieses ZIP zeigt einen anderen Körper. Prüfe, ob es dieselbe Figur ist. {count} Ausrüstungsgegenstände hinzugefügt."
-			}
-		}
+		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur."
 	},
 	"incompatible": {
 		"error": {
@@ -3823,10 +3797,6 @@
 		"title": "Gegenstände importieren",
 		"intro": "Ein PixelDoll-ZIP, eine Sicherung, eine geteilte Figur oder das Equipment-spritesheets-ZIP einer Paper Doll aus PixelLab. Kostenlos, wenn die Gegenstände zu dieser Figur passen.",
 		"drop": "ZIP hier ablegen",
-		"steps": {
-			"open": "Öffne die Figur in PixelLab.",
-			"drop": "Lege das heruntergeladene ZIP hier ab oder wähle {choose}."
-		},
 		"empty": "Dieses ZIP enthält keine fertigen Gegenstände.",
 		"skipped": {
 			"one": "{count} Gegenstand konnte nicht gelesen werden.",
