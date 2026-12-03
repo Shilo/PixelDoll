@@ -38,6 +38,8 @@ public static class StudioWindow {
 	private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
 	private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int capacity);
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int capacity);
 	[DllImport("user32.dll")]
 	public static extern bool IsWindowVisible(IntPtr hwnd);
 	[DllImport("user32.dll", SetLastError = true)]
@@ -62,6 +64,21 @@ public static class StudioWindow {
 		}, IntPtr.Zero);
 		if (windows.Count != 1) throw new InvalidOperationException("Expected one native PixelDoll window, found " + windows.Count);
 		return windows[0];
+	}
+
+	public static bool Dialog(uint owner, bool dismiss) {
+		var dialogs = new List<IntPtr>();
+		EnumWindows((hwnd, _) => {
+			uint processId;
+			GetWindowThreadProcessId(hwnd, out processId);
+			var name = new StringBuilder(16);
+			GetClassName(hwnd, name, name.Capacity);
+			if (processId == owner && name.ToString() == "#32770" && IsWindowVisible(hwnd)) dialogs.Add(hwnd);
+			return true;
+		}, IntPtr.Zero);
+		if (dialogs.Count > 1) throw new InvalidOperationException("Expected at most one native dialog, found " + dialogs.Count);
+		// Closing a message dialog picks its cancel button.
+		return dialogs.Count == 1 && (!dismiss || Close(dialogs[0]));
 	}
 }
 `;
@@ -321,7 +338,7 @@ async function fixture(t, liveUrl) {
 		);
 	}
 
-	async function studioWindow(processId, close = false) {
+	async function studioWindow(processId, close = false, dialog = undefined) {
 		const assembly = join(root, 'StudioWindow.dll').replaceAll("'", "''");
 		windowApi ??= exec(
 			'powershell.exe',
@@ -340,7 +357,9 @@ async function fixture(t, liveUrl) {
 				`if ($app.Path -ine '${gui.replaceAll("'", "''")}') { throw 'Unexpected desktop fixture executable.' }; ` +
 				`Add-Type -Path '${assembly}'; ` +
 				'$window = [StudioWindow]::Find($app.Id); ' +
-				(close ? '[StudioWindow]::Close($window)' : '[StudioWindow]::IsWindowVisible($window)')
+				(dialog !== undefined
+					? `[StudioWindow]::Dialog($app.Id, $${dialog === 'dismiss'})`
+					: close ? '[StudioWindow]::Close($window)' : '[StudioWindow]::IsWindowVisible($window)')
 			],
 			{ windowsHide: true, timeout: 10_000 }
 		);
@@ -701,7 +720,7 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 		{ rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
 		{ rendererAbiMin: 2, rendererAbiMax: 2 }
 	);
-	for (const feature of ['reload-fence', 'spending-policy', 'hosted-ai-settings', 'native-locale', 'safe-window-close'])
+	for (const feature of ['reload-fence', 'spending-policy', 'hosted-ai-settings', 'native-locale'])
 		assert(build.rendererFeatures.includes(feature), feature);
 	await assert.rejects(studio.invoke('desktop_set_locale', { locale: 'invalid' }), /invalid/);
 	await studio.invoke('desktop_set_locale', { locale: 'en' });
@@ -955,10 +974,11 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	await cdp.evaluate(`document.querySelector('[data-trail="outfits.saveCurrentLook"]').click()`);
 	await until('the outfit name form', () => cdp.evaluate(`Boolean(document.querySelector('${outfitForm}'))`));
 	assert.equal(await f.studioWindow(disabledOwner.ProcessId, true), true, 'Try to close with an outfit draft.');
-	await until('the actionable close blocker', () => cdp.evaluate(
-		`document.body.textContent.includes('Save or cancel your outfit name')`
-	));
+	await until('the Quit anyway dialog for open work', () => f.studioWindow(disabledOwner.ProcessId, false, 'find'));
+	assert.equal(await f.studioWindow(disabledOwner.ProcessId, false, 'dismiss'), true, 'Keep Studio open.');
+	await until('the dialog to close', async () => !(await f.studioWindow(disabledOwner.ProcessId, false, 'find')));
 	assert.equal(await f.studioWindow(disabledOwner.ProcessId), true);
+	assert(await cdp.evaluate(`Boolean(document.querySelector('${outfitForm}'))`), 'Keep open leaves the outfit draft.');
 	await cdp.evaluate(`(() => {
 		const put = IDBObjectStore.prototype.put;
 		IDBObjectStore.prototype.put = function (record, ...args) {

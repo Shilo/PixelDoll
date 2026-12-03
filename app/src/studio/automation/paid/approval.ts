@@ -1,8 +1,9 @@
+import type { Message } from '../../../lib/message.ts';
 import { AgentError } from '../contract.ts';
 
 export interface Approval {
 	id: string;
-	purpose: string;
+	purpose: Message | string;
 	generations: number;
 	usd?: number;
 	clientLabel: string;

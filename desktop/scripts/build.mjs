@@ -42,6 +42,7 @@ const nativeDist = join(desktop, 'dist-native');
 rmSync(nativeDist, { recursive: true, force: true });
 mkdirSync(nativeDist, { recursive: true });
 copyFileSync(join(desktop, 'src-tauri/offline.html'), join(nativeDist, 'offline.html'));
+copyFileSync(join(desktop, 'src-tauri/offline.js'), join(nativeDist, 'offline.js'));
 if (isolated) {
 	node([
 		'node_modules/vite/bin/vite.js', 'build', '--mode', 'desktop',

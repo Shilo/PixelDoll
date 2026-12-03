@@ -609,7 +609,7 @@ function handler(
 			const answer = await askApproval(
 				{
 					id: crypto.randomUUID(),
-					purpose: plan.name,
+					purpose: plan.purpose,
 					generations: maximum,
 					usd: rateUsd(maximum),
 					clientLabel: 'AI app',

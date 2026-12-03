@@ -651,12 +651,16 @@ impl Spending {
                 }
                 let epoch = journal.epoch;
                 let entry = journal.entry_mut(&id)?;
+                // Check the session last: it may have ended while this waited for the journal.
                 match &entry.event {
                     Event::Auto {
                         approval,
                         reservation: Reservation::Reserved,
                         epoch: granted_epoch,
-                    } if *granted_epoch == epoch && approval.belongs_to(session, renderer) => {
+                    } if *granted_epoch == epoch
+                        && approval.belongs_to(session, renderer)
+                        && session_active() =>
+                    {
                         Ok(Value::Null)
                     }
                     _ => Err(INVALID_GRANT),
@@ -848,6 +852,16 @@ mod tests {
         assert_eq!(fixture.run(verify("held")), Ok(Value::Null));
         assert_eq!(
             fixture.as_owner(verify("held"), "session", 8),
+            Err(INVALID_GRANT)
+        );
+        assert_eq!(
+            fixture.spending.dispatch_with(
+                verify("held"),
+                Some("session"),
+                Some(7),
+                || fixture.now,
+                || false,
+            ),
             Err(INVALID_GRANT)
         );
         fixture.spending = Spending::new(fixture.spending.path.clone());

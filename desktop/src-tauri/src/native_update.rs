@@ -654,6 +654,15 @@ fn claim_deferred_resume(cache: &Path, version: &str, attempted: &AtomicBool) ->
     }
 }
 
+pub(super) fn quit_without_studio(app: &AppHandle) {
+    if let Some(state) = app.try_state::<NativeUpdate>()
+        && let Some(version) = staged_version(&state)
+    {
+        defer(&state.cache, &version);
+    }
+    app.exit(0);
+}
+
 pub(super) fn quit(app: &AppHandle) {
     let Some(state) = app.try_state::<NativeUpdate>() else {
         app.exit(0);

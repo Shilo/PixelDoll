@@ -10,6 +10,7 @@
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
 	import { repository } from '../lib/repository.ts';
+	import { browserModelContext, isDesktop } from '../lib/renderer.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import Plug from '@lucide/svelte/icons/plug';
 	import { popoverFocus } from './experience/focus.ts';
@@ -194,7 +195,7 @@
 				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
 			/></button
 		>
-		{#if !workspaceCopy}
+		{#if !workspaceCopy && (isDesktop() || browserModelContext())}
 			<button
 				class="row bu-action"
 				data-variant="quiet"

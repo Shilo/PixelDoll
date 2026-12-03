@@ -26,9 +26,8 @@ function isDesktopSource(id: string) {
 }
 
 /**
- * Emitted files that only the desktop graph reaches. A chunk counts when every one of its app modules is a
- * desktop source; vendor-only chunks and mixed chunks stay in the web precache because a browser may need them.
- * CSS and assets imported by those chunks are included unless a web chunk also imports them.
+ * Emitted files that only the desktop graph reaches. Desktop source chunks and their entry facades seed the
+ * inventory. Shared vendor chunks, CSS, and assets stay in the web precache.
  */
 export function desktopFiles(bundle: OutputBundle) {
 	const chunks = Object.values(bundle).filter((entry) => entry.type === 'chunk');
@@ -38,11 +37,14 @@ export function desktopFiles(bundle: OutputBundle) {
 			.filter((id) => id.startsWith(APP_SOURCE));
 	const desktopChunks = new Set<OutputChunk>();
 	for (const chunk of chunks)
-		if (appSources(chunk).length && appSources(chunk).every(isDesktopSource))
+		if (
+			(appSources(chunk).length && appSources(chunk).every(isDesktopSource)) ||
+			(appSources(chunk).length === 0 &&
+				chunk.facadeModuleId &&
+				isDesktopSource(chunk.facadeModuleId))
+		)
 			desktopChunks.add(chunk);
-	// Rolldown emits a re-export facade when a module is both statically imported and dynamically imported.
-	// A facade with no source modules that plugs into a desktop chunk (or that only desktop chunks import) belongs
-	// to the desktop graph too, so a warmed shell can load its dynamic entry offline and no browser preloads it.
+	// Follow source-less chunks only when all of their importers are in the desktop graph.
 	const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
 	const importers = new Map<string, string[]>();
 	const dynamicImporters = new Map<string, string[]>();
@@ -65,13 +67,12 @@ export function desktopFiles(bundle: OutputBundle) {
 			// sources stays in the web precache even when today its only static importer is a desktop chunk.
 			const facade = appSources(chunk).length === 0;
 			if (!facade) continue;
-			const importedByDesktop = chunk.imports.some(isDesktopChunk);
 			const imported = importers.get(chunk.fileName) ?? [];
 			const dynamicallyImported = dynamicImporters.get(chunk.fileName) ?? [];
 			const onlyDesktopImporters =
 				imported.length + dynamicallyImported.length > 0 &&
 				[...imported, ...dynamicallyImported].every(isDesktopChunk);
-			if (importedByDesktop || onlyDesktopImporters) {
+			if (onlyDesktopImporters) {
 				desktopChunks.add(chunk);
 				changed = true;
 			}
@@ -81,9 +82,7 @@ export function desktopFiles(bundle: OutputBundle) {
 	// minifier can hide the edge from the string-based dist guard. Assert it on the actual bundle graph.
 	for (const chunk of chunks) {
 		if (desktopChunks.has(chunk)) continue;
-		const leak = chunk.imports.find(
-			(file) => byName.has(file) && desktopChunks.has(byName.get(file)!)
-		);
+		const leak = chunk.imports.find(isDesktopChunk);
 		if (leak)
 			throw new Error(
 				`PWA: web chunk ${chunk.fileName} statically imports desktop chunk ${leak}; split the module instead`

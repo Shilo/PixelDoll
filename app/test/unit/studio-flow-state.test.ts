@@ -743,7 +743,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		kind === 'create' ? s.creates[0] : kind === 'move' ? s.moving : s.settingUp;
 	const start = (
 		s: typeof import('../../src/studio/state.svelte.ts'),
-		next = spec,
+		next: typeof spec & { activityScope?: string } = spec,
 		retry = false
 	) =>
 		kind === 'create'
@@ -768,7 +768,8 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		mocks.all.mockImplementation(async () => [...records.values()]);
 		mocks[kind].mockRejectedValue(new Error('Known terminal failure'));
 		const first = await import('../../src/studio/state.svelte.ts');
-		await start(first);
+		const activityScope = 'paid:expired-grant';
+		await start(first, kind === 'setup' ? spec : { ...spec, activityScope });
 		const failed = structuredClone(records.get(key));
 		expect(failed).toMatchObject({ status: 'failed', error: 'Known terminal failure', spec });
 		expect(stateOf(first).error).toBe('Known terminal failure');
@@ -790,6 +791,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			error: 'Known terminal failure',
 			progress: null
 		});
+		if (kind !== 'setup') expect(stateOf(restored).spec?.activityScope).toBe(activityScope);
 		const { queue } = await import('../../src/lib/pixellab/queue.ts');
 		expect(queue.canYield()).toBe(false);
 		await expect(restored.prepareForUpdate()).resolves.toBeUndefined();
@@ -800,9 +802,16 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			expect(records.get(key)).toEqual(failed);
 		}
 		mocks[kind].mockReturnValueOnce(retry.promise);
-		const running = start(restored, { ...failed.spec, seed: 2 }, true);
+		const fresh = { ...failed.spec, seed: 2 };
+		const running = start(
+			restored,
+			kind === 'setup' ? fresh : restored.studioRetrySpec(fresh),
+			true
+		);
 		await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
 		expect(records.get(key)).toMatchObject({ status: 'running', spec: { seed: 2 } });
+		if (kind !== 'setup')
+			expect(records.get(key).spec.activityScope).toMatch(new RegExp(`^${kind}:2:`));
 		expect(records.get(key).error).toBeUndefined();
 		expect(stateOf(restored).error).toBe('');
 		retry.reject(new Error('Explicit retry stopped'));
@@ -815,7 +824,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			const s = await import('../../src/studio/state.svelte.ts');
 			const record = {
 				id: key,
-				spec,
+				spec: kind === 'setup' ? spec : { ...spec, activityScope: 'paid:interrupted' },
 				projectId: 'project',
 				requestText: s.REQUEST_TEXT,
 				...(status ? { status } : {})
@@ -826,6 +835,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			mocks[kind].mockReturnValue(wait.promise);
 			await resume(s);
 			await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
+			if (kind !== 'setup') expect(stateOf(s).spec?.activityScope).toBe('paid:interrupted');
 			if (kind === 'move') expect(mocks.move.mock.calls[0][1]).not.toHaveProperty('poseStyle');
 			wait.reject(new Error('Interrupted recovery stopped'));
 			await vi.waitFor(() => expect(stateOf(s).error).toBe('Interrupted recovery stopped'));

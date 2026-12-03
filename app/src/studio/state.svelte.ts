@@ -7089,6 +7089,11 @@ async function persistFlowFailure(
 }
 
 // ---------- create character ----------
+/** An explicitly approved Studio retry buys work independently of the AI app's original grant. */
+export function studioRetrySpec<T extends { activityScope?: string }>(spec: T): T {
+	return spec.activityScope?.startsWith('paid:') ? { ...spec, activityScope: undefined } : spec;
+}
+
 // Persist the inspector identity with the resumable spec. A new seed starts a distinct run.
 function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	spec: T,

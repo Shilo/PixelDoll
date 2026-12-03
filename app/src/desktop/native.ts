@@ -56,11 +56,8 @@ export function selectDesktopRendererAbi(build: DesktopRendererBuild | null | un
 
 export async function fenceDesktopPageReload() {
 	const build = await invoke<DesktopRendererBuild>('desktop_build');
-	if (
-		!build.rendererFeatures?.includes('reload-fence') ||
-		typeof build.rendererGeneration !== 'string'
-	)
-		return;
+	if (typeof build.rendererGeneration !== 'string')
+		throw new IncompatibleDesktopRenderer('PixelDoll could not identify the current Studio page.');
 	const rendererGeneration = build.rendererGeneration;
 	await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
 	return () => invoke('desktop_prepare_reload', { rendererGeneration, pending: false });

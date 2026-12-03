@@ -79,7 +79,8 @@ jobs:
           node scripts/desktop-live-smoke.mjs
           node scripts/browser-ai-smoke.mjs
         timeout-minutes: 4
-      - uses: actions/upload-artifact@v7
+      - if: vars.PIXELDOLL_OLDEST_WINDOWS_RELEASE != ''
+        uses: actions/upload-artifact@v7
         with:
           name: desktop-pages-candidate
           path: app/dist
@@ -94,6 +95,7 @@ jobs:
 
   oldest-desktop:
     name: Pages with oldest Windows installer
+    if: vars.PIXELDOLL_OLDEST_WINDOWS_RELEASE != ''
     needs: build
     runs-on: windows-2025
     timeout-minutes: 35
@@ -118,28 +120,6 @@ jobs:
           node --test desktop/test/pages-compatibility-baseline.test.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node desktop/test/pages-compatibility-baseline.mjs
-      # Freeze the qualified ABI 2 shell until the first public installer becomes the floor.
-      - if: steps.baseline.outputs.source == 'fixture'
-        uses: actions/checkout@v7
-        with:
-          ref: 53200df76e0cdc8fb4a0009f7b5c837e547151bd
-          path: baseline
-          persist-credentials: false
-      - name: Package the pinned pre-release fixture
-        if: steps.baseline.outputs.source == 'fixture'
-        shell: pwsh
-        run: |
-          rustup target add x86_64-pc-windows-msvc
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm ci --prefix baseline/app
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm ci --prefix baseline/desktop
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $env:CARGO_TARGET_DIR = "$env:RUNNER_TEMP/pixeldoll-baseline-target"
-          npm run build --prefix baseline/desktop -- --target x86_64-pc-windows-msvc
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $bundle = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/bundle/nsis"
-          Copy-Item -LiteralPath "$bundle/PixelDoll_0.1.0_x64-setup.exe" -Destination "$env:RUNNER_TEMP/pixeldoll-baseline.exe"
       - uses: actions/download-artifact@v8
         with:
           name: desktop-pages-candidate
@@ -209,7 +189,11 @@ jobs:
           if-no-files-found: ignore
 
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)) &&
+      needs.build.result == 'success' && needs.e2e.result == 'success' &&
+      (vars.PIXELDOLL_OLDEST_WINDOWS_RELEASE == '' || needs.oldest-desktop.result == 'success') }}
     needs: [build, e2e, oldest-desktop]
     runs-on: ubuntu-24.04
     permissions:

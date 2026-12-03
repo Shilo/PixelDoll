@@ -1,4 +1,5 @@
 import { supportsFolderPublishing } from '../../lib/project-folder/support.ts';
+import { supportsArtifactSave } from '../../desktop/artifactSaveSupport.ts';
 import catalog from './catalog.json';
 import { AgentError, validate, type ToolMetadata } from './contract.ts';
 
@@ -75,9 +76,23 @@ function canDiscover(name: string) {
 	return name !== 'publish_project_folder' || supportsFolderPublishing();
 }
 
+// These tools return only after the user confirms a save destination, so they need the picker.
+const pickerOnly = new Set(['share_media', 'export_item', 'export_move', 'export_library_backup']);
+
+function desktopTools() {
+	const save = supportsArtifactSave();
+	return desktop
+		.filter(({ name }) => canDiscover(name) && (save || !pickerOnly.has(name)))
+		.map((tool) =>
+			!save && tool.name === 'export_character' ? withoutNativeDelivery(tool) : tool
+		);
+}
+
 export function listTools(transport: ToolTransport) {
 	return structuredClone(
-		[...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
+		transport === 'desktop'
+			? desktopTools()
+			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
 	);
 }
 

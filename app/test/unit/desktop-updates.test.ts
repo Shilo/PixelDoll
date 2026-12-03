@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { checkDesktopUpdate } from '../../src/desktop/desktopUpdates.ts';
+import { browserDesktopPlatforms, desktopRelease } from '../../src/lib/desktopReleases.ts';
 
 const build = { version: '0.1.0', platform: 'windows-x86_64' };
 const manifest = (version: string, tag = `desktop-v${version}`) =>
@@ -9,6 +10,26 @@ const manifest = (version: string, tag = `desktop-v${version}`) =>
 	});
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('offers only a matching desktop OS and skips the feed on mobile and ChromeOS', async () => {
+	const fetcher = vi.fn(async () => manifest('0.2.0'));
+	vi.stubGlobal('fetch', fetcher);
+	for (const device of [
+		{ userAgent: 'Android Linux Mobile', platform: 'Linux', maxTouchPoints: 5 },
+		{ userAgent: 'Macintosh', platform: 'MacIntel', maxTouchPoints: 5 },
+		{ userAgent: 'CrOS Linux', platform: 'Linux', maxTouchPoints: 0 }
+	])
+		await expect(desktopRelease(browserDesktopPlatforms(device))).resolves.toBeUndefined();
+	expect(fetcher).not.toHaveBeenCalled();
+
+	const windows = { userAgent: 'Windows NT 10.0', platform: 'Win32', maxTouchPoints: 0 };
+	await expect(desktopRelease(browserDesktopPlatforms(windows))).resolves.toMatchObject({
+		url: 'https://github.com/Shilo/PixelDoll/releases/tag/desktop-v0.2.0'
+	});
+	await expect(
+		desktopRelease(browserDesktopPlatforms({ ...windows, userAgent: 'Linux x86_64' }))
+	).resolves.toBeUndefined();
+});
 
 it('offers a newer package for the installed target using a fixed release origin', async () => {
 	const fetcher = vi.fn(async () => manifest('0.2.0', 'v1.8.12'));

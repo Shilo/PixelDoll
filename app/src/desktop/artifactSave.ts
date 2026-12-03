@@ -1,6 +1,6 @@
 import { mount } from 'svelte';
 import { requestFilePicker } from './filePickerPrompt.ts';
-import { isDesktop } from './native.ts';
+import { supportsArtifactSave } from './artifactSaveSupport.ts';
 import { AgentError, checkAbort, cleanClientName } from '../studio/automation/contract.ts';
 import ArtifactSaveDialog from './ui/ArtifactSaveDialog.svelte';
 
@@ -14,7 +14,7 @@ const pickerUnavailable =
 	'Confirmed Save As is unavailable here. Ask the user to download from Studio.';
 
 export function savePicker(): SavePicker {
-	if (isDesktop() && window.isSecureContext) {
+	if (supportsArtifactSave()) {
 		const host = window as Window & { showSaveFilePicker?: SavePicker };
 		if (typeof host.showSaveFilePicker === 'function') return host.showSaveFilePicker.bind(host);
 	}

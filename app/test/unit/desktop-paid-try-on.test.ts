@@ -70,10 +70,14 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	gens: [],
 	moving: {}
 }));
-vi.mock('../../src/lib/items/slots.ts', () => ({
+vi.mock('../../src/lib/items/slots.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../src/lib/items/slots.ts')>()),
 	requireSlot: (_: unknown, slot: string) => ({ class: slot === 'body' ? 'base' : 'wear' })
 }));
-vi.mock('../../src/studio/model.ts', () => ({ nameFrom: (text: string) => text.slice(0, 8) }));
+vi.mock('../../src/studio/model.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../src/studio/model.ts')>()),
+	nameFrom: (text: string) => text.slice(0, 8)
+}));
 vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
 	itemVariationQuote: fixture.quote,
 	startItemVariations: fixture.startVariations,
@@ -93,7 +97,7 @@ vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 		changed: () => new AgentError('The character or price changed. Review a new dry run.', 'busy'),
 		characterTarget: async (args: { characterId?: string }) => ({
 			id: args.characterId,
-			rec: { manifest: {} }
+			rec: { manifest: { name: 'Ranger', slots: [{ id: 'head', label: 'Hats' }] } }
 		})
 	};
 });
@@ -115,7 +119,13 @@ beforeEach(() => {
 	fixture.startVariations.mockReset().mockResolvedValue(true);
 	fixture.finishQuote.mockReset().mockResolvedValue(offer);
 	fixture.finish.mockReset().mockResolvedValue(true);
-	fixture.batches = [{ id: 'batch-1', candidates: [{ id: 'cand-1', phase: 'preview' }] }];
+	fixture.batches = [
+		{
+			id: 'batch-1',
+			slot: 'head',
+			candidates: [{ id: 'cand-1', name: 'Hood 2', phase: 'preview' }]
+		}
+	];
 	fixture.authorize
 		.mockReset()
 		.mockImplementation(() => () => ({ postInvoked: fixture.postInvoked }));
@@ -234,6 +244,46 @@ test('a replayed request returns its receipt and cannot buy again', async () => 
 const finishArgs = { characterId, batchId: 'batch-1', candidateId: 'cand-1' };
 const finishTool = (extra = {}, requestId = 'finish-1') =>
 	paidTools.finish_item_variation({ requestId, ...finishArgs, ...extra }, signal(), 'client-a');
+
+test('one-time Try On approvals name the preview or exact candidate and the resolved slot', async () => {
+	vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
+	vi.stubGlobal('sessionStorage', { getItem: () => '1' });
+	const session = 'webmcp:tab-fixture';
+	const preview = paidTools.create_item_variations({ ...args, name: 'Hood' }, signal(), session);
+	await vi.waitFor(() =>
+		expect(visible).toMatchObject({
+			singleUse: true,
+			generations: 3,
+			purpose: {
+				key: 'desktop.generationPurpose.variation',
+				vars: { character: 'Ranger', item: 'Hood', slot: 'Hats' }
+			}
+		})
+	);
+	answerApproval(visible!.id, false);
+	await expect(preview).rejects.toMatchObject({ code: 'canceled' });
+
+	const dry = (await finishTool({ dryRun: true })).data as { quote: string };
+	const finish = paidTools.finish_item_variation(
+		{ ...finishArgs, expectedQuote: dry.quote },
+		signal(),
+		session
+	);
+	await vi.waitFor(() =>
+		expect(visible).toMatchObject({
+			singleUse: true,
+			generations: 4,
+			purpose: {
+				key: 'desktop.generationPurpose.finishVariation',
+				vars: { character: 'Ranger', candidate: 'Hood 2', slot: 'Hats' }
+			}
+		})
+	);
+	answerApproval(visible!.id, false);
+	await expect(finish).rejects.toMatchObject({ code: 'canceled' });
+	expect(fixture.startVariations).not.toHaveBeenCalled();
+	expect(fixture.finish).not.toHaveBeenCalled();
+});
 
 test('a finish dry run quotes the look and reports the quote to approve', async () => {
 	const result = await finishTool({ dryRun: true });

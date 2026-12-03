@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow, async_runtime};
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 
 pub struct Desktop {
@@ -26,6 +26,9 @@ pub struct Desktop {
 struct WindowClose {
     last_id: u64,
     pending: Option<CloseRequest>,
+    /// The renderer generation whose page listens for close requests.
+    listener: Option<u64>,
+    prompting: bool,
 }
 
 struct CloseRequest {
@@ -47,7 +50,7 @@ pub fn desktop_build(app: AppHandle) -> Value {
         "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
-        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "safe-window-close"],
+        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale"],
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })
@@ -135,11 +138,18 @@ impl Desktop {
         let generation = self.renderer_generation();
         let id = {
             let mut close = self.close.lock().unwrap();
-            if close
-                .pending
-                .as_ref()
-                .is_some_and(|request| request.accepted || request.generation == generation)
+            if close.prompting
+                || close
+                    .pending
+                    .as_ref()
+                    .is_some_and(|request| request.accepted || request.generation == generation)
             {
+                return;
+            }
+            // A page that never listens, such as one that failed to load, has no work to save and would never answer.
+            if close.listener != Some(generation) {
+                drop(close);
+                crate::native_update::quit_without_studio(app);
                 return;
             }
             close.last_id = close.last_id.wrapping_add(1);
@@ -173,12 +183,56 @@ impl Desktop {
                 .unwrap()
                 .pending
                 .take_if(|request| request.id == id && !request.accepted);
-            if expired.is_some() && state.renderer_generation() == generation {
-                app.dialog()
-                    .message(crate::i18n::current(&app).text(crate::i18n::Text::CloseUnconfirmed))
-                    .title("PixelDoll Desktop")
-                    .kind(MessageDialogKind::Warning)
-                    .show(|_| {});
+            if expired.is_some() {
+                state.confirm_quit(&app, generation, crate::i18n::Text::CloseUnconfirmed);
+            }
+        });
+    }
+
+    /// Asks whether to quit a page that could not confirm its work is saved. The answer applies only to that page:
+    /// after a reload the new page gets its own chance to save first.
+    fn confirm_quit(&self, app: &AppHandle, generation: u64, text: crate::i18n::Text) {
+        if self.renderer_generation() != generation {
+            self.request_window_close(app);
+            return;
+        }
+        {
+            let mut close = self.close.lock().unwrap();
+            if close.prompting {
+                return;
+            }
+            close.prompting = true;
+        }
+        let window = app.get_webview_window(crate::MAIN);
+        if let Some(window) = &window
+            && let Err(error) = crate::show(window)
+        {
+            eprintln!("PixelDoll could not show the work blocking quit: {error}");
+        }
+        let locale = crate::i18n::current(app);
+        let mut dialog = app
+            .dialog()
+            .message(locale.text(text))
+            .title("PixelDoll Desktop")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                locale.text(crate::i18n::Text::QuitAnyway).into(),
+                locale.text(crate::i18n::Text::KeepOpen).into(),
+            ));
+        if let Some(window) = &window {
+            dialog = dialog.parent(window);
+        }
+        let app = app.clone();
+        dialog.show(move |quit| {
+            let state = app.state::<Desktop>();
+            state.close.lock().unwrap().prompting = false;
+            if !quit {
+                return;
+            }
+            if state.renderer_generation() == generation {
+                crate::native_update::quit_without_studio(&app);
+            } else {
+                state.request_window_close(&app);
             }
         });
     }
@@ -231,7 +285,7 @@ pub fn desktop_close_response(
     if window.label() != crate::MAIN {
         return Err("close_request_expired");
     }
-    {
+    let generation = {
         let renderer = state.renderer.borrow();
         let mut close = state.close.lock().unwrap();
         let request = close
@@ -245,17 +299,35 @@ pub fn desktop_close_response(
                     && request.generation.to_string() == renderer_generation
             })
             .ok_or("close_request_expired")?;
+        let generation = request.generation;
         if ready {
             request.accepted = true;
         } else {
             close.pending = None;
         }
-    }
+        generation
+    };
+    let app = window.app_handle();
     if ready {
-        crate::native_update::quit(window.app_handle());
-    } else if let Err(error) = crate::show(&window) {
-        eprintln!("PixelDoll could not show the work blocking quit: {error}");
+        crate::native_update::quit(app);
+    } else {
+        state.confirm_quit(app, generation, crate::i18n::Text::CloseBusy);
     }
+    Ok(())
+}
+
+/// Records that the current page listens for close requests and can save its work before quitting.
+#[tauri::command]
+pub fn desktop_close_listener(
+    window: WebviewWindow,
+    state: State<'_, Desktop>,
+    renderer_generation: String,
+) -> Result<(), &'static str> {
+    let renderer = state.renderer.borrow();
+    if window.label() != crate::MAIN || renderer.to_string() != renderer_generation {
+        return Err("close_request_expired");
+    }
+    state.close.lock().unwrap().listener = Some(*renderer);
     Ok(())
 }
 

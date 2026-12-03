@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { message } from '../../src/lib/message.ts';
 import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
 import {
 	answerApproval,
@@ -73,6 +74,7 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 			kind,
 			characterId: 'rig-fixture',
 			name: 'Fixture',
+			purpose: message('desktop.generationPurpose.character', { character: 'Fixture' }),
 			maximum: 2,
 			tier: 0,
 			...(kind === 'equipment'
@@ -157,7 +159,13 @@ test('two WebMCP calls from the same tab cannot share a generation approval', as
 	vi.stubGlobal('sessionStorage', { getItem: () => (allowed ? '1' : null) });
 	const session = 'webmcp:tab-fixture';
 	const first = start(session, 'first');
-	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true, generations: 2 }));
+	await vi.waitFor(() =>
+		expect(visible).toMatchObject({
+			singleUse: true,
+			generations: 2,
+			purpose: message('desktop.generationPurpose.character', { character: 'Fixture' })
+		})
+	);
 	await expect(start(session, 'second')).rejects.toMatchObject({ code: 'busy' });
 	expect(answerApproval(visible!.id, true)).toBe(true);
 	expect(await first).toMatchObject({ data: { started: true, budget: { active: false } } });

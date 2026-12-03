@@ -18,7 +18,8 @@ export interface SpendingStatus {
 
 async function withSpendingBridge() {
 	const build = await invoke<DesktopRendererBuild>('desktop_build');
-	if (!build.rendererFeatures?.includes('spending-policy') || !build.rendererGeneration) return;
+	if (!build.rendererGeneration)
+		throw new Error('PixelDoll could not identify the current Studio page.');
 	const rendererGeneration = build.rendererGeneration;
 	return <T>(action: object, session?: string) =>
 		invoke<T>('desktop_spending', { action, session, rendererGeneration });
@@ -42,7 +43,7 @@ const changed = <T>(value: T) => {
 
 export async function spendingStatus() {
 	const bridge = await withSpendingBridge();
-	return bridge?.<SpendingStatus>({ kind: 'status' });
+	return bridge<SpendingStatus>({ kind: 'status' });
 }
 
 let reset: Promise<void> | undefined;
@@ -62,7 +63,7 @@ export function resetSpendingForCredential(revision: number, key: string) {
 	if (!reset) {
 		reset = (async () => {
 			const bridge = await withSpendingBridge();
-			while (bridge && lastResetRevision < resetRequested.revision) {
+			while (lastResetRevision < resetRequested.revision) {
 				const { revision, key } = resetRequested;
 				const credential = key ? await credentialFingerprint(key) : undefined;
 				await bridge({ kind: 'reset', credential }).then(changed);
@@ -85,7 +86,6 @@ export async function requestSpending(
 	signal: AbortSignal
 ) {
 	const bridge = await withSpendingBridge();
-	if (!bridge) return;
 	await resetSpendingForCredential(revision, key);
 	const credential = await credentialFingerprint(key);
 	if (signal.aborted) return;

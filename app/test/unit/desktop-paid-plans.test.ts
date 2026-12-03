@@ -107,6 +107,10 @@ test('character automation quotes the current V3 standing draw and forwards its 
 	const result = characterPlan({ details: 'A green knight', name: 'Knight', acceptWarnings: true });
 	expect(result).toHaveProperty('plan');
 	if (!('plan' in result)) return;
+	expect(result.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.character',
+		vars: { character: 'Knight' }
+	});
 	await result.plan.start(launch('character'));
 	const spec = fixture.startCreate.mock.calls[0][0] as CreateSpec;
 	expect(result.plan.maximum).toBe(estimate(spec).maxGens);
@@ -125,6 +129,10 @@ test('item automation passes the current standing quote and its credential revis
 	if (!('plan' in result)) return;
 	await result.plan.start(launch('item'));
 	const [[input, consent]] = fixture.startItem.mock.calls;
+	expect(result.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.item',
+		vars: { character: 'Fixture', item: input.name, slot: { key: 'studioSlots.labels.head' } }
+	});
 	const ctx = { rec: fixture.record!, project: fixture.project! };
 	expect(result.plan.maximum).toBe(itemRoute.plan(ctx.rec.manifest.rig, ctx, input).gens);
 	expect(result.plan.price).toMatchObject({
@@ -174,6 +182,10 @@ test('move automation stages a body review and retains the priced starting views
 	);
 	expect(result).toHaveProperty('plan');
 	if (!('plan' in result)) return;
+	expect(result.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.addMove',
+		vars: { character: 'Fixture', move: 'Jump forward' }
+	});
 	await result.plan.start(launch('move'));
 	const [[target, spec]] = fixture.startMove.mock.calls as [string, MoveSpec][];
 	expect(target).toBe(characterId);
@@ -186,6 +198,16 @@ test('move automation stages a body review and retains the priced starting views
 		approvedStartImages: { south: expect.stringMatching(/^sha256:/) },
 		items: []
 	});
+	fixture.record!.manifest.rig.animations.find((move) => move.id === 'walk')!.name = 'Scout walk';
+	const redraw = await movePlan(
+		{ characterId, redraw: 'walk', model: 'v3', acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in redraw)) throw new Error('Expected a redraw quote.');
+	expect(redraw.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.redrawMove',
+		vars: { character: 'Fixture', move: 'Scout walk' }
+	});
 });
 
 test('equipment automation runs the current missing-frame offer with review intact', async () => {
@@ -193,6 +215,10 @@ test('equipment automation runs the current missing-frame offer with review inta
 	expect(result).toHaveProperty('plan');
 	if (!('plan' in result)) return;
 	const quote = clipItemOffer(fixture.record!.manifest, 'hat', 'walk', 'anchor');
+	expect(result.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.equipment',
+		vars: { character: 'Fixture', item: 'hat', slot: { key: 'studioSlots.labels.head' } }
+	});
 	expect(result.plan.maximum).toBe(quote!.gens);
 	await result.plan.start(launch('equipment'));
 	expect(fixture.startMove).toHaveBeenCalledWith(

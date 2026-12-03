@@ -4417,6 +4417,15 @@
 		"artifactChooseLocation": "Choisir où enregistrer",
 		"artifactRecovery": "Ce fichier ZIP contient uniquement les images récupérées.",
 		"purposeProvided": "Motif indiqué par le demandeur",
+		"generationPurpose": {
+			"character": "Créer le personnage « {character} »",
+			"item": "Créer « {item} » dans l’emplacement {slot} de « {character} »",
+			"addMove": "Ajouter l’animation « {move} » à « {character} »",
+			"redrawMove": "Redessiner l’animation « {move} » de « {character} »",
+			"equipment": "Adapter « {item} » ({slot}) à l’animation « {move} » de « {character} »",
+			"variation": "Prévisualiser les variantes de « {item} » dans l’emplacement {slot} de « {character} »",
+			"finishVariation": "Finaliser l’essai « {candidate} » dans l’emplacement {slot} de « {character} »"
+		},
 		"approve": "Autoriser {gens}",
 		"generations": {
 			"one": "{n} génération",

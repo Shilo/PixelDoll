@@ -14,13 +14,13 @@ const release = (tag, assets = [], draft = false) => ({
 	published_at: draft ? null : '2026-12-01T00:00:00Z'
 });
 
-test('uses the fixture before a package is public and chooses the oldest public Windows version afterward', () => {
+test('finds no baseline before publication and honors the published support floor', () => {
 	const notes = release('v2.0.0');
 	const draft = release('desktop-draft', [asset('0.1.0')], true);
-	assert.equal(selectBaseline([notes, draft]), null);
+	assert.throws(() => selectBaseline([notes, draft]), /published Windows support floor/);
 	const older = release('v1.1.0', [asset('0.2.0')]);
 	const newer = release('v1.0.0', [{ ...asset('0.10.0'), name: 'PixelDoll_0.10.0_windows_x64_setup.exe' }]);
-	assert.equal(selectBaseline([notes, draft, newer, older]).tag, older.tag_name);
+	assert.equal(selectBaseline([notes, draft, newer, older], older.tag_name).tag, older.tag_name);
 	assert.equal(selectBaseline([notes, draft, newer, older], newer.tag_name).tag, newer.tag_name);
 });
 

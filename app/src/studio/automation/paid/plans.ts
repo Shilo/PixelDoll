@@ -4,7 +4,7 @@ import { setupRedoMoves } from '../../../lib/rig/setup.ts';
 import { loadProject, type StoredProject } from '../../../lib/store/project.ts';
 import * as db from '../../../lib/store/db.ts';
 import { requireSlot } from '../../../lib/items/slots.ts';
-import { PreflightWarning } from '../../../lib/message.ts';
+import { message, PreflightWarning, type Message } from '../../../lib/message.ts';
 import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
 import { moveLooks } from '../../appearanceDescription.ts';
 import {
@@ -43,6 +43,7 @@ import { moveFrameCounts, moveTemplatePrompt, templateLoops } from '../../moveAn
 import {
 	dirsToCheckStart,
 	estimate,
+	extendable,
 	genDirs,
 	isAuthoredAction,
 	moveEstimate,
@@ -52,11 +53,12 @@ import {
 	retainedTemplateRoutes
 } from '../../movePricing.ts';
 import { moveReferenceView, moveStartImages, savedReplacementSource } from '../../moveSource.ts';
-import { nameFrom } from '../../model.ts';
+import { moveName, nameFrom } from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
 import { currentItemDrawing } from '../../settingsDefaults.svelte.ts';
+import { slotLabelMessage } from '../../slots.ts';
 import {
 	doc,
 	flushSave,
@@ -80,6 +82,7 @@ type Start = {
 export interface Plan {
 	kind: Kind;
 	name: string;
+	purpose: Message;
 	characterId: string;
 	moveId?: string;
 	targetId?: string;
@@ -143,6 +146,7 @@ export function characterPlan(args: Args): Planned {
 		plan: {
 			kind: 'character',
 			name: spec.name,
+			purpose: message('desktop.generationPurpose.character', { character: spec.name }),
 			characterId: `rig-${crypto.randomUUID()}`,
 			maximum: quote.maxGens,
 			tier: 0,
@@ -203,6 +207,11 @@ export async function itemPlan(args: Args): Promise<Planned> {
 			kind: 'item',
 			characterId: id,
 			name: input.name,
+			purpose: message('desktop.generationPurpose.item', {
+				character: manifest.name,
+				item: input.name,
+				slot: slotLabelMessage(manifest, input.slot)
+			}),
 			maximum: gens,
 			tier: minimumTier,
 			price,
@@ -375,6 +384,10 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			characterId,
 			moveId: id,
 			name: id,
+			purpose: message(
+				redraw ? 'desktop.generationPurpose.redrawMove' : 'desktop.generationPurpose.addMove',
+				{ character: manifest.name, move: moveName(id, manifest.rig.animations) }
+			),
 			maximum,
 			tier: minimumTier,
 			price,
@@ -401,13 +414,14 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 	const { manifest } = rec;
 	const itemId = text(args.itemId);
 	const moveId = text(args.moveId);
+	const item = extendable(manifest, itemId);
 	const seed = freshSeed();
 	const offer = clipItemOffer(manifest, itemId, moveId, currentItemDrawing(), {
 		seed,
 		images: project.images,
 		redo: setupRedoMoves(rec)
 	});
-	if (offer?.gens == null || !offer.specs.length)
+	if (!item || offer?.gens == null || !offer.specs.length)
 		throw new AgentError(
 			'There are no priced missing frames to pose for this item and move.',
 			'unsupported'
@@ -430,6 +444,12 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 			moveId,
 			targetId: itemId,
 			name: moveId,
+			purpose: message('desktop.generationPurpose.equipment', {
+				character: manifest.name,
+				item: item.name,
+				slot: slotLabelMessage(manifest, item.slot),
+				move: moveName(moveId, manifest.rig.animations)
+			}),
 			maximum: offer.gens,
 			tier: minimumTier,
 			price,

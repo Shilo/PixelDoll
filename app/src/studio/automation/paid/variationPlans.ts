@@ -1,7 +1,9 @@
 import { requireSlot } from '../../../lib/items/slots.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { live, queue } from '../../../lib/pixellab/queue.ts';
+import { message } from '../../../lib/message.ts';
 import { nameFrom } from '../../model.ts';
+import { slotLabelMessage } from '../../slots.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
 import {
 	finishItemVariation,
@@ -71,6 +73,11 @@ export async function variationPlan(args: Args): Promise<Planned> {
 			kind: 'variation',
 			characterId,
 			name,
+			purpose: message('desktop.generationPurpose.variation', {
+				character: rec.manifest.name,
+				item: name,
+				slot: slotLabelMessage(rec.manifest, slot)
+			}),
 			targetId: batchId,
 			maximum: quote.gens,
 			tier: quote.tier,
@@ -93,7 +100,7 @@ export async function variationPlan(args: Args): Promise<Planned> {
 
 /** Stage two of Try On: finish one previewed look. The approved quote is the exact one the Studio prices now. */
 export async function finishPlan(args: Args): Promise<Planned> {
-	const { id: characterId } = await characterTarget(args);
+	const { id: characterId, rec } = await characterTarget(args);
 	if (doc.id !== characterId || openingProjectId()) throw changed();
 	const batchId = text(args.batchId);
 	const candidateId = text(args.candidateId);
@@ -123,6 +130,11 @@ export async function finishPlan(args: Args): Promise<Planned> {
 			kind: 'variationFinish',
 			characterId,
 			name: offer.name,
+			purpose: message('desktop.generationPurpose.finishVariation', {
+				character: rec.manifest.name,
+				candidate: candidate.name,
+				slot: slotLabelMessage(rec.manifest, batch.slot)
+			}),
 			targetId: candidateId,
 			maximum: offer.gens,
 			tier: offer.tier,

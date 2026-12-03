@@ -27,14 +27,11 @@ it('requires an ABI range including ABI 2 and picks the highest overlap', () => 
 	expect(selectDesktopRendererAbi({ rendererAbiMin: 3, rendererAbiMax: 50 })).toBeUndefined();
 });
 
-it('requires the reload fence in the advertised renderer features', async () => {
-	const invoke = vi.fn().mockResolvedValueOnce({
-		...supportedBuild,
-		rendererReloadFence: true
-	});
+it('refuses to reload when the shell did not supply a page generation', async () => {
+	const invoke = vi.fn().mockResolvedValueOnce({});
 	vi.stubGlobal('window', { __TAURI__: { core: { invoke } } });
 
-	expect(await fenceDesktopPageReload()).toBeUndefined();
+	await expect(fenceDesktopPageReload()).rejects.toThrow('current Studio page');
 	expect(invoke.mock.calls).toEqual([['desktop_build', undefined]]);
 });
 

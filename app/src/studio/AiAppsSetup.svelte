@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import { repository } from '../lib/repository.ts';
+	import { browserDesktopPlatforms, desktopRelease } from '../lib/desktopReleases.ts';
 	import { browserModelContext, browserToolsEnabled } from '../lib/renderer.ts';
 	import Help from './Help.svelte';
 	import PromptLine from './PromptLine.svelte';
@@ -16,9 +17,19 @@
 	let enabled = $state(browserToolsEnabled());
 	let failed = $state(false);
 	let saving = $state(false);
+	let installUrl = $state<string>();
 	const supported = !!browserModelContext();
 
 	onMount(() => {
+		const controller = new AbortController();
+		void desktopRelease(browserDesktopPlatforms(navigator), controller.signal)
+			.then((release) => {
+				if (!controller.signal.aborted) installUrl = release?.url;
+			})
+			.catch((error) => {
+				if (!controller.signal.aborted)
+					console.warn('PixelDoll could not load the desktop download.', error);
+			});
 		const update = () => {
 			registered = Number(document.documentElement.dataset.webmcp) || 0;
 			enabled = browserToolsEnabled();
@@ -27,7 +38,10 @@
 		const observer = new MutationObserver(update);
 		observer.observe(document.documentElement, { attributeFilter: ['data-webmcp'] });
 		update();
-		return () => observer.disconnect();
+		return () => {
+			controller.abort();
+			observer.disconnect();
+		};
 	});
 
 	async function changeTools(next: boolean) {
@@ -50,23 +64,20 @@
 		<p class="bu-muted" id="{uid}-desktop">{t('aiApps.desktop')}</p>
 		<Help title={t('aiApps.title')} text={t('aiApps.help')} iconOnly />
 	</div>
-	<SettingsItemButton
-		data-setting="connect-ai-apps"
-		aria-describedby="{uid}-desktop {uid}-library {uid}-external"
-		{disabled}
-		onclick={() =>
-			window.open(
-				`${repository}/blob/main/docs/user-guide.md#install-pixeldoll-desktop`,
-				'_blank',
-				'noopener,noreferrer'
-			)}
-	>
-		<Download size={18} aria-hidden="true" />
-		<span class="row-name">{t('aiApps.install')}</span>
-		<ExternalLink size={16} aria-hidden="true" />
-	</SettingsItemButton>
-	<span id="{uid}-external" hidden>{t('noticeLink.opensInANewTab')}</span>
-	<p class="bu-muted small" id="{uid}-library">{t('aiApps.library')}</p>
+	{#if installUrl}
+		<SettingsItemButton
+			data-setting="connect-ai-apps"
+			aria-describedby="{uid}-desktop {uid}-library {uid}-external"
+			{disabled}
+			onclick={() => window.open(installUrl, '_blank', 'noopener,noreferrer')}
+		>
+			<Download size={18} aria-hidden="true" />
+			<span class="row-name">{t('aiApps.install')}</span>
+			<ExternalLink size={16} aria-hidden="true" />
+		</SettingsItemButton>
+		<span id="{uid}-external" hidden>{t('noticeLink.opensInANewTab')}</span>
+		<p class="bu-muted small" id="{uid}-library">{t('aiApps.library')}</p>
+	{/if}
 	<div class="browser-tools">
 		{#if supported}
 			<SettingsItemToggle

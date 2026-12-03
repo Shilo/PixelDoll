@@ -81,6 +81,7 @@ fn main() {
             commands::desktop_next,
             commands::desktop_prepare_reload,
             commands::desktop_close_response,
+            commands::desktop_close_listener,
             native_update::desktop_native_update,
             native_update::desktop_authorize_update_restart,
             native_update::desktop_restart_to_update,
@@ -198,9 +199,11 @@ fn request_quit(app: &AppHandle) {
             .url()
             .is_ok_and(|url| is_offline(&url) || url.as_str() == "about:blank")
     }) {
-        native_update::quit(app);
+        native_update::quit_without_studio(app);
     } else if let Some(state) = app.try_state::<commands::Desktop>() {
         state.request_window_close(app);
+    } else {
+        native_update::quit_without_studio(app);
     }
 }
 

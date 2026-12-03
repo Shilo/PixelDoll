@@ -1558,6 +1558,9 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 }, info) => {
 	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
 	const longPlan = 'EnterpriseWorkspace'.repeat(8);
+	await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+		route.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' } })
+	);
 	await page.route('https://api.pixellab.ai/v2/balance', (route) =>
 		route.fulfill({
 			json: {
@@ -1651,10 +1654,11 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 	expect(await saved()).toEqual(changed);
 
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await expect(page.locator('[data-ai-apps-help]')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const nav = settings.getByRole('navigation', { name: 'Settings', exact: true });
-	// The browser page offers desktop install guidance; the WebMCP tab route needs the webmcp build.
+	// The Settings destination remains discoverable without a compatible browser assistant.
 	await expect(nav.getByRole('button', { name: 'AI apps', exact: true })).toHaveCount(1);
 	const pageReset = settings.getByRole('button', { name: 'Reset this page', exact: true });
 	// Reset all is the last row of the index at every size, never a header button.
@@ -1711,9 +1715,9 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 		if (name === 'PixelLab')
 			await expect(settings.getByText(longPlan, { exact: true })).toBeVisible();
 		if (name === 'AI apps') {
-			await expect(
-				settings.getByRole('button', { name: 'Install PixelDoll Desktop' })
-			).toBeVisible();
+			await expect(settings.getByRole('button', { name: 'Install PixelDoll Desktop' })).toHaveCount(
+				0
+			);
 			await expect(
 				settings.getByText('Use PixelDoll to list my characters', { exact: false })
 			).toHaveCount(0);
@@ -7613,6 +7617,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 		};
 		const spec = {
 			projectId: 'prior-attempt-identity',
+			activityScope: 'paid:prior-attempt',
 			description: 'Retry body',
 			name: 'Retry fixture',
 			size: 48,
@@ -7650,6 +7655,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 			const { spec } = s.creates[0];
 			return {
 				projectId: spec.projectId,
+				activityScope: spec.activityScope,
 				seed: spec.seed,
 				directions: spec.directions
 			};
@@ -7657,6 +7663,7 @@ test('character retry preserves the direction plan and allocates a fresh publica
 		expect(retry.projectId).toBeTruthy();
 		expect(retry.projectId).not.toBe('prior-attempt-identity');
 		expect(retry.seed).not.toBe(0);
+		expect(retry.activityScope).toMatch(new RegExp(`^create:${retry.seed}:`));
 		expect(retry.directions).toEqual([
 			{ id: 'south' },
 			{ id: 'east' },

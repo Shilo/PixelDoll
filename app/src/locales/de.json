@@ -4417,6 +4417,15 @@
 		"artifactChooseLocation": "Speicherort auswählen",
 		"artifactRecovery": "Diese ZIP-Datei enthält nur wiederhergestellte Grafiken.",
 		"purposeProvided": "Vom Anfragenden angegebener Zweck",
+		"generationPurpose": {
+			"character": "Figur „{character}“ erstellen",
+			"item": "„{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",
+			"addMove": "Animation „{move}“ zu „{character}“ hinzufügen",
+			"redrawMove": "Animation „{move}“ für „{character}“ neu zeichnen",
+			"equipment": "„{item}“ ({slot}) an die Animation „{move}“ von „{character}“ anpassen",
+			"variation": "Vorschau der Varianten von „{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",
+			"finishVariation": "Anprobe „{candidate}“ für „{character}“ im Ausrüstungsplatz {slot} fertigstellen"
+		},
 		"approve": "{gens} genehmigen",
 		"generations": {
 			"one": "{n} Generierung",

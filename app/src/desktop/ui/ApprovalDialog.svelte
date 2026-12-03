@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { refreshBalance } from '../../lib/app.svelte.ts';
+	import { displayNestedMessage } from '../../lib/i18n.ts';
 	import type { Approval } from '../../studio/automation/paid/approval.ts';
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
 	import PixelLabUsage from '../../studio/PixelLabUsage.svelte';
@@ -58,8 +59,8 @@
 	<div class="approval-details">
 		<p>{t('desktop.requestFrom', { app })}</p>
 		<p class="purpose">
-			<strong>{t('desktop.purposeProvided')}</strong>
-			<bdi>{approval.purpose}</bdi>
+			{#if !approval.singleUse}<strong>{t('desktop.purposeProvided')}</strong>{/if}
+			<bdi>{displayNestedMessage(approval.purpose)}</bdi>
 		</p>
 		{#if !approval.singleUse}<p>{t('desktop.budgetScope', { app })}</p>{/if}
 		{#if approval.usd !== undefined}

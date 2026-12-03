@@ -135,7 +135,9 @@ async function setup({
 	});
 	const window = {
 		isSecureContext: true,
-		...(desktop ? { __TAURI__: { core: { invoke: async () => ({}) } } } : {}),
+		...(desktop
+			? { __TAURI__: { core: { invoke: async () => ({ rendererGeneration: '1' }) } } }
+			: {}),
 		top: undefined as unknown,
 		addEventListener,
 		removeEventListener,

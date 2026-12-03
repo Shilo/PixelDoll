@@ -1,12 +1,12 @@
 # Connect AI apps to PixelDoll
 
-This guide describes the Windows desktop preview's setup. For recorded results by client and platform, see the [desktop research and verification notes](research/2026-11-29-desktop-mcp/README.md).
+This guide describes setup for PixelDoll Desktop on Windows, macOS, and Linux, plus browser assistants through WebMCP. For recorded results by client and platform, see the [desktop research and verification notes](research/2026-11-29-desktop-mcp/README.md).
 
 ## Register the local MCP server
 
-Install PixelDoll and open **Settings > AI apps**. Select **Add** beside the app you want to set up, or choose **Set up** for manual instructions and turn on **Allow AI apps to access PixelDoll**. Restart the client. While access is on, programs running under your sign-in can use the companion to read and edit the local library. AI providers may receive tool results. PixelLab spending requires a budget you approve in PixelDoll. [Desktop installation](user-guide.md#use-pixeldoll-desktop-with-ai-apps)
+Install PixelDoll and open **Settings > AI apps**. Select **Add** beside the app you want to set up, or choose **Set up** for manual instructions and turn on **Allow AI apps to access PixelDoll**. Restart the client. While access is on, programs running under your sign-in can use the companion to read and edit the local library. AI providers may receive tool results. Approve PixelLab spending in Studio or turn on **Auto-approve future requests** to approve future desktop requests up to your chosen daily limit. [Desktop installation](user-guide.md#use-pixeldoll-desktop-with-ai-apps)
 
-For manual setup, register a **stdio** server named `pixeldoll` in the configuration the client actually uses. Set its command to the absolute path of the installed `pixeldoll-mcp.exe`, alongside `pixeldoll.exe`, with an empty argument list. Pass the path as a single value. JSON strings require escaped backslashes, as in `"C:\\Path To\\PixelDoll\\pixeldoll-mcp.exe"`. Leave credentials out of the command and config.
+For manual setup, register a **stdio** server named `pixeldoll` in the configuration the client actually uses. Copy the installed companion's absolute path from **Set up** and use an empty argument list. Pass the path as a single value and leave credentials out of the command and config. Windows paths in JSON require escaped backslashes.
 
 In the examples below, replace `EXE` with that path. Merge the new entry into the existing configuration.
 
@@ -87,6 +87,8 @@ Test a free PixelDoll tool locally before setting up the phone. Keep the Windows
 Browser AI tools use the Chrome WebMCP developer preview. On a compatible Chrome build, enable **WebMCP for testing** at `chrome://flags/#enable-webmcp-testing` and relaunch Chrome. Open PixelDoll, go to **Settings > AI apps**, and turn on **Use AI with this browser tab**. Point a compatible client, such as Chrome’s example agentic extension, at that tab and try “Show me the demo character from the back.” Keep the tab open while it works. [Chrome WebMCP setup and example client](https://developer.chrome.com/docs/ai/webmcp)
 
 The tools use this browser’s library. Approve each generation request in PixelDoll. Each approval applies only to the request shown. Turning off access or leaving the page revokes permission to send work that is still queued. A reload keeps tool access in the same tab, and a separate tab has its own setting. The first online opt-in caches the optional tools for offline use in that release. Automatic spending approval is part of desktop AI apps settings.
+
+WebMCP preview tools return metadata to the browser assistant. Open Studio to view the image. The current WebMCP API serializes tool results as text and has no standard way to deliver a PNG to the model. [WebMCP specification](https://webmachinelearning.github.io/webmcp/) · [Multimodal tool results proposal](https://github.com/webmachinelearning/webmcp/issues/86)
 
 For development, `npx vite build --mode webmcp` creates `desktop/dist-webmcp/` and adds a separate `window.pixeldoll` console API. The console API has no spending grant. [Build modes](architecture/desktop-mcp.md#build-modes)
 

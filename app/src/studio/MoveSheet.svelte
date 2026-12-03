@@ -123,6 +123,7 @@
 		moving,
 		settingUp,
 		startMove,
+		studioRetrySpec,
 		queueMoves,
 		keepMoveBody,
 		matchMoveBodyColors,
@@ -1411,7 +1412,7 @@
 			return;
 		}
 		const spec: MoveSpec = {
-			...approved,
+			...studioRetrySpec(approved),
 			templateRegistration: resumeRegistration ? retrySpec.templateRegistration : undefined,
 			attempt: undefined,
 			seed:

@@ -4306,6 +4306,15 @@
 		"artifactChooseLocation": "选择保存位置",
 		"artifactRecovery": "此 ZIP 文件只包含恢复的图像。",
 		"purposeProvided": "请求方提供的用途",
+		"generationPurpose": {
+			"character": "创建角色“{character}”",
+			"item": "为“{character}”的{slot}装备栏创建“{item}”",
+			"addMove": "为“{character}”添加“{move}”动作",
+			"redrawMove": "重绘“{character}”的“{move}”动作",
+			"equipment": "将“{item}”（{slot}）适配到“{character}”的“{move}”动作",
+			"variation": "在“{character}”的{slot}装备栏中预览“{item}”的变体",
+			"finishVariation": "完成“{character}”在{slot}装备栏中试穿的“{candidate}”"
+		},
 		"approve": "批准 {gens}",
 		"generations": {
 			"other": "{n} 次生成"

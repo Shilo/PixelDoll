@@ -4306,6 +4306,15 @@
 		"artifactChooseLocation": "Pilih lokasi penyimpanan",
 		"artifactRecovery": "ZIP ini hanya berisi gambar yang dipulihkan.",
 		"purposeProvided": "Tujuan yang diberikan oleh pemohon",
+		"generationPurpose": {
+			"character": "Buat karakter “{character}”",
+			"item": "Buat “{item}” di slot {slot} untuk “{character}”",
+			"addMove": "Tambahkan animasi “{move}” ke “{character}”",
+			"redrawMove": "Gambar ulang animasi “{move}” untuk “{character}”",
+			"equipment": "Sesuaikan “{item}” ({slot}) dengan animasi “{move}” untuk “{character}”",
+			"variation": "Pratinjau variasi “{item}” di slot {slot} untuk “{character}”",
+			"finishVariation": "Selesaikan hasil uji pakai “{candidate}” di slot {slot} untuk “{character}”"
+		},
 		"approve": "Setujui {gens}",
 		"generations": {
 			"other": "{n} generasi"

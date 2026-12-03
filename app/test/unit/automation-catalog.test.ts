@@ -32,6 +32,11 @@ afterEach(() => {
 });
 
 test('preserves desktop metadata and restricts discovery by connection', () => {
+	vi.stubGlobal('window', {
+		__TAURI__: { core: { invoke: vi.fn() } },
+		isSecureContext: true,
+		showSaveFilePicker: vi.fn()
+	});
 	expect(listTools('desktop')).toEqual(
 		catalog.filter(({ name }) => name !== 'publish_project_folder')
 	);
@@ -93,11 +98,46 @@ test('publishing discovery requires folder support while folder status remains v
 		prototype: { queryPermission: vi.fn(), requestPermission: vi.fn() }
 	});
 	vi.stubGlobal('navigator', { locks: {} });
+	vi.stubGlobal('window', {
+		__TAURI__: { core: { invoke: vi.fn() } },
+		isSecureContext: true,
+		showSaveFilePicker: vi.fn()
+	});
 	expect(listTools('desktop')).toEqual(catalog);
 	for (const transport of transports) {
 		expect(listTools(transport).map(({ name }) => name)).toContain(publish);
 		expect(assertToolSupported(transport, publish, args).name).toBe(publish);
 	}
+});
+
+test('desktop discovery hides picker-only tools and keeps the download route without a save picker', () => {
+	const desktop = {
+		__TAURI__: { core: { invoke: vi.fn() } },
+		isSecureContext: true
+	};
+	vi.stubGlobal('window', desktop);
+	const names = listTools('desktop').map(({ name }) => name);
+	for (const name of ['share_media', 'export_item', 'export_move', 'export_library_backup']) {
+		expect(names).not.toContain(name);
+		// Existing desktop clients may still call these by name; the handler reports the missing picker.
+		expect(assertToolSupported('desktop', name).name).toBe(name);
+	}
+	const exported = listTools('desktop').find(({ name }) => name === 'export_character')!;
+	expect(exported.inputSchema.properties?.delivery?.enum).toEqual(['download']);
+	expect(exported.description).toBe('Download an editable PixelDoll or engine-specific ZIP.');
+	expect(exported.annotations).not.toHaveProperty('desktop');
+	expect(assertToolSupported('desktop', 'export_character', { delivery: 'picker' }).name).toBe(
+		'export_character'
+	);
+
+	vi.stubGlobal('window', { ...desktop, showSaveFilePicker: vi.fn() });
+	expect(listTools('desktop').map(({ name }) => name)).toEqual(
+		expect.arrayContaining(['share_media', 'export_item', 'export_move', 'export_library_backup'])
+	);
+	expect(
+		listTools('desktop').find(({ name }) => name === 'export_character')!.inputSchema.properties
+			?.delivery?.enum
+	).toEqual(['download', 'picker']);
 });
 
 test('WebMCP Try On descriptions tell callers to expect individual approval prompts', () => {

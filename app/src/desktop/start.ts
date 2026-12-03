@@ -1,4 +1,3 @@
-import { errorMessage } from '../lib/message.ts';
 import { installApprovals } from './approvals.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
 import {
@@ -68,16 +67,14 @@ export function startDesktop() {
 		let locked = false;
 		let unlock: (() => void) | undefined;
 		try {
-			const [{ prepareForUpdate, toast, ui, updateBlocked }, { settingsNavigation }] =
-				await Promise.all([
-					import('../studio/state.svelte.ts'),
-					import('../studio/settingsNavigation.svelte.ts')
-				]);
+			const [{ prepareForUpdate, ui, updateBlocked }, { settingsNavigation }] = await Promise.all([
+				import('../studio/state.svelte.ts'),
+				import('../studio/settingsNavigation.svelte.ts')
+			]);
 			const allowSettings = () => !settingsNavigation.fromExport;
-			const blocked = updateBlocked(allowSettings);
-			if (blocked) {
+			// The native shell asks whether to quit anyway, so this only reports that work is still open.
+			if (updateBlocked(allowSettings)) {
 				await invoke('desktop_close_response', { ...request, ready: false });
-				toast(blocked, { tone: 'warning' });
 				return;
 			}
 			await invoke('desktop_prepare_reload', { rendererGeneration, pending: true });
@@ -104,8 +101,8 @@ export function startDesktop() {
 				if (closed || timeout.aborted) return;
 				await invoke('desktop_prepare_reload', { rendererGeneration, pending: false });
 				fenced = false;
+				console.warn('PixelDoll could not save before closing.', error);
 				await invoke('desktop_close_response', { ...request, ready: false });
-				toast(errorMessage(error), { tone: 'warning' });
 				return;
 			}
 			if (closed) return;
@@ -130,7 +127,19 @@ export function startDesktop() {
 		void prepareClose(request).catch((error) =>
 			console.warn('PixelDoll could not prepare to close.', error)
 		);
-	}).catch((error) => console.warn('PixelDoll could not listen for window close requests.', error));
+	})
+		.then(async (unlisten) => {
+			// Until this page says it listens, native Quit closes without waiting for a reply.
+			try {
+				const { rendererGeneration } = await invoke<DesktopRendererBuild>('desktop_build');
+				if (!closed && rendererGeneration)
+					await invoke('desktop_close_listener', { rendererGeneration });
+			} catch (error) {
+				console.warn('PixelDoll could not register for window close requests.', error);
+			}
+			return unlisten;
+		})
+		.catch((error) => console.warn('PixelDoll could not listen for window close requests.', error));
 	const updates = listenDesktop<boolean | null>('pixeldoll-native-update-restart', (quiet) => {
 		if (quiet === true && preparedClose) {
 			// Quit can reuse the close fence and the saved, locked renderer for its installer handoff.
@@ -148,28 +157,24 @@ export function startDesktop() {
 			void invoke<DesktopRendererBuild>('desktop_build')
 				.then(async (build) => {
 					if (closed) return;
-					if (build.rendererFeatures?.includes('native-locale')) {
-						const { locale } = await import('svelte-whisper');
-						if (closed) return;
-						unlistenLocale = locale.subscribe((value) => {
-							void invoke('desktop_set_locale', { locale: value }).catch((error) =>
-								console.warn('PixelDoll could not set the native menu language.', error)
-							);
-						});
-					}
-					if (build.rendererFeatures?.includes('hosted-ai-settings')) {
-						void listenDesktop('pixeldoll-open-ai-apps', showAiApps)
-							.then((unlisten) => {
-								if (closed) unlisten();
-								else {
-									unlistenSettings = unlisten;
-									showAiApps();
-								}
-							})
-							.catch((error) =>
-								console.warn('PixelDoll could not listen for AI apps settings.', error)
-							);
-					}
+					void listenDesktop('pixeldoll-open-ai-apps', showAiApps)
+						.then((unlisten) => {
+							if (closed) unlisten();
+							else {
+								unlistenSettings = unlisten;
+								showAiApps();
+							}
+						})
+						.catch((error) =>
+							console.warn('PixelDoll could not listen for AI apps settings.', error)
+						);
+					const { locale } = await import('svelte-whisper');
+					if (closed) return;
+					unlistenLocale = locale.subscribe((value) => {
+						void invoke('desktop_set_locale', { locale: value }).catch((error) =>
+							console.warn('PixelDoll could not set the native menu language.', error)
+						);
+					});
 					if (!build.nativeUpdater) return;
 					const { ready } = await import('../studio/automation/activity.ts');
 					await ready(AbortSignal.timeout(10_000));
