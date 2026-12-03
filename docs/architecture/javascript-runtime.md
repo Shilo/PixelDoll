@@ -22,7 +22,7 @@ no DOM or renderer. The included Canvas example runs from a static HTTP server.
 The JavaScript target keeps the existing grid paths, so large layers and mirrors have the
 same representation across targets. It fills the last position in Engines and frameworks
 without changing the keyboard order of the established engine cards. One ES module suffices
-for a plain script tag, workers and bundled games.
+for a `<script type="module">`, workers and bundled games.
 
 Browser Canvas stores premultiplied alpha. Keep palette replacement and exact composition
 on decoded straight RGBA, and use Canvas for presentation. The browser test compares the

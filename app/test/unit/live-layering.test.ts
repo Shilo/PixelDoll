@@ -505,6 +505,16 @@ test('exports ship precut source layers and exact integer hip registration only 
 		variants: {}
 	});
 	doll.play('walk', 'south');
+	expect(doll.playAction('slash', 'south')).toBe('full');
+	expect(
+		doll.layers().every(({ sheet }: { sheet: string }) => !sheet.startsWith('sprites/actions/'))
+	).toBe(true);
+	const actionFrame = doll.frame();
+	expect(() => doll.playAction('missing', 'south')).toThrow('unavailable');
+	expect(doll.frame()).toBe(actionFrame);
+	doll.cancelAction();
+	expect(doll.actionPlaying).toBe(false);
+	expect(doll.cell).toBe(0);
 	doll.setActionLayering(true);
 	expect(doll.playAction('slash', 'south')).toBe('layered');
 	expect(
@@ -534,6 +544,31 @@ test('exports ship precut source layers and exact integer hip registration only 
 	expect(doll.cell).toBe(1);
 	doll.update(1000);
 	expect(doll.actionPlaying).toBe(false);
+
+	// A descriptor-only host can steer the gait and keep the last compatible lower pose.
+	const manifest = structuredClone(asset.manifest) as Project['manifest'];
+	manifest.rig.directions.push({ id: 'east' });
+	manifest.rig.animations.find(({ id }) => id === 'walk')!.directions!.push('east');
+	manifest.actionLayers!.pairs[0].blocked.push('boots');
+	const steered = new Paperdoll({ manifest });
+	steered.play('walk', 'south');
+	steered.setActionLayering(true);
+	expect(steered.playAction('slash', 'south')).toBe('layered');
+	const lower = () =>
+		steered
+			.layers()
+			.find(({ sheet }: { sheet: string }) => sheet.startsWith('sprites/actions/lower/'));
+	steered.setDirection('east');
+	steered.update(50);
+	expect(lower().sx).toBe(0);
+	steered.setDirection('south');
+	expect(lower().sx).toBe(64);
+	steered.equip('feet', 'boots');
+	expect(lower()).toBeUndefined();
+	steered.equip('feet', null);
+	expect(lower()).toBeUndefined();
+	expect(steered.actionPlaying).toBe(true);
+	expect(steered.playAction('slash', 'south')).toBe('layered');
 });
 
 function withGearCoverageGaps(project: Project) {

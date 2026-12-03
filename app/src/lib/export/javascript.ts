@@ -30,48 +30,62 @@ SOFTWARE.
 	'\n' +
 	`// PixelDoll for plain JavaScript. No renderer, DOM or game loop is required.
 export async function loadPaperdoll(manifestUrl, { signal } = {}) {
+  const requests = new AbortController();
+  const cancel = () => requests.abort(signal.reason);
+  if (signal?.aborted) cancel();
+  signal?.addEventListener('abort', cancel, { once: true });
   const read = async (url, decode) => {
     try {
-      signal?.throwIfAborted();
-      const response = await fetch(url, { signal });
+      requests.signal.throwIfAborted();
+      const response = await fetch(url, { signal: requests.signal });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const value = await decode(response);
-      signal?.throwIfAborted();
+      requests.signal.throwIfAborted();
       return value;
     } catch (cause) {
+      requests.signal.throwIfAborted();
       throw new Error('PixelDoll: could not load ' + url + ' (' + (cause?.message ?? String(cause)) + ')', { cause });
     }
   };
-  const { manifest, base } = await read(manifestUrl, async (response) => {
-    const manifest = await response.json();
-    if (manifest.export?.layout !== 'pixeldoll-sheets/2' || !manifest.rig?.animations?.length)
-      throw new Error('Expected a PixelDoll layer-sheet manifest');
-    return { manifest, base: response.url || manifestUrl };
-  });
-  const sheets = new Map();
-  const grids = new Map();
-  for (const { layers } of manifest.items) for (const layer of layers) {
-    const { w, h } = layerFrame(manifest.rig, layer);
-    for (const clip of manifest.rig.animations) {
-      for (const path of [layer.sourceSheets?.[clip.id] ?? layer.sheets[clip.id],
-        layer.actionSheets?.lower?.[clip.id], layer.actionSheets?.upper?.[clip.id]]) {
-        if (path) grids.set(path, { w: w * clip.cells, h: h * manifest.rig.directions.length });
+  try {
+    const { manifest, base } = await read(manifestUrl, async (response) => {
+      const manifest = await response.json();
+      if (manifest.export?.layout !== 'pixeldoll-sheets/2' || !manifest.rig?.animations?.length)
+        throw new Error('Expected a PixelDoll layer-sheet manifest');
+      return { manifest, base: response.url || manifestUrl };
+    });
+    const sheets = new Map();
+    const grids = new Map();
+    for (const { layers } of manifest.items) for (const layer of layers) {
+      const { w, h } = layerFrame(manifest.rig, layer);
+      for (const clip of manifest.rig.animations) {
+        for (const path of [layer.sourceSheets?.[clip.id] ?? layer.sheets[clip.id],
+          layer.actionSheets?.lower?.[clip.id], layer.actionSheets?.upper?.[clip.id]]) {
+          if (path) grids.set(path, { w: w * clip.cells, h: h * manifest.rig.directions.length });
+        }
       }
     }
+    // Bound simultaneous PNG inflation, and share the decoded sheets between dolls.
+    const pending = grids.entries();
+    await Promise.all(Array.from({ length: Math.min(4, grids.size) }, async () => {
+      for (const [path, size] of pending) {
+        const pixels = await read(new URL(path, base), async (response) => {
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          requests.signal.throwIfAborted();
+          const image = await decodePngBytes(bytes, Math.max(size.w, size.h));
+          if (image.w !== size.w || image.h !== size.h) throw new Error('Unexpected sheet dimensions');
+          return image;
+        });
+        sheets.set(path, pixels);
+      }
+    }));
+    return { manifest, sheets };
+  } catch (cause) {
+    requests.abort(cause);
+    throw cause;
+  } finally {
+    signal?.removeEventListener('abort', cancel);
   }
-  // Bound simultaneous PNG inflation, and share the decoded sheets between dolls.
-  const pending = grids.entries();
-  await Promise.all(Array.from({ length: Math.min(4, grids.size) }, async () => {
-    for (const [path, size] of pending) {
-      const pixels = await read(new URL(path, base), async (response) => {
-        const image = await decodePngBytes(new Uint8Array(await response.arrayBuffer()), Math.max(size.w, size.h));
-        if (image.w !== size.w || image.h !== size.h) throw new Error('Unexpected sheet dimensions');
-        return image;
-      });
-      sheets.set(path, pixels);
-    }
-  }));
-  return { manifest, sheets };
 }
 
 function advancePaperdollClock(clock, deltaMs, duration, loop = false) {
@@ -149,6 +163,7 @@ export class Paperdoll {
   }
   update(deltaMs) {
     if (!Number.isFinite(deltaMs) || deltaMs < 0) throw new RangeError('PixelDoll: expected a finite, nonnegative delta in milliseconds');
+    if (deltaMs === 0) return;
     const move = this.#move;
     if (move) {
       const duration = timelineDuration(move.frames);
@@ -242,8 +257,8 @@ export class Paperdoll {
 }
 `;
 
-const declarations = `import type { DirectionName, Img, Manifest, Preset } from './types.d.ts';
-export type Outfit = Pick<Preset, 'items' | 'variants'> | string;
+const declarations = `import type { DirectionName, Img, Manifest, Preset, RigAnimation } from './types.d.ts';
+export type Outfit = string | { items: Preset['items']; variants: Record<string, string | null> };
 export interface PaperdollAssets {
   readonly manifest: Manifest;
   readonly sheets: ReadonlyMap<string, Img>;
@@ -256,6 +271,7 @@ export interface LayerDraw {
   colors: ReadonlyMap<number, number>;
 }
 export interface PaperdollFrame extends Img { x: number; y: number }
+export function sampleTimeline(frames: Readonly<RigAnimation['frames']>, elapsedMs: number, loop?: boolean): number;
 export function decodePngBytes(bytes: Uint8Array, limit?: number): Promise<Img>;
 export function applyPalette(image: Img, colors: ReadonlyMap<number, number>): Img;
 export function loadPaperdoll(url: URL | string, options?: { signal?: AbortSignal }): Promise<PaperdollAssets>;
@@ -281,7 +297,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 2,
+	revision: 3,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },
@@ -320,8 +336,10 @@ From a module next to example.html:
     // Canvas 2D example. Clear the previous sprite before painting.
     context.putImageData(new ImageData(data, w, h), feetX - x, feetY - y);
 
-Each doll has its own clock, equipment and colors. Share one loaded asset across dolls.
-The loader fetches and decodes referenced sheets up front. It accepts an optional AbortSignal.
+Each doll has its own clock, equipment and colors. Share one loaded asset or in-flight promise
+across dolls. Each load fetches and decodes the referenced sheets up front. A failed load stops the
+remaining requests. Call loadPaperdoll again to retry. An optional AbortSignal rejects with its
+original reason. A successful asset contains decoded sheets keyed by manifest-relative path.
 Use a manifest URL relative to the importing module via new URL(path, import.meta.url), and
 configure CORS if the browser loads the manifest or sheets from another origin.
 The same module works without a DOM in a worker and in modern Node with Fetch and
@@ -330,17 +348,22 @@ a Map of decoded sheets from decodePngBytes. The runtime schedules no work or ev
 Release a doll and any asset references when finished so JavaScript can reclaim them.
 
 Use equip(slotId, itemIdOrNull), applyPreset(outfitIdOrObject), and setVariants(colorChoices).
-An outfit replaces both equipment and colors. Omit a color key or set it to null to restore its
+An outfit replaces both equipment and colors. Pass the complete selection map to setVariants.
+Omit a color key or set it to null to restore its
 default. An empty string selects source colors. See manifest.json for the available IDs.
 play starts a changed move or direction, or replays a finished once-only clip. Pass true as the
 third argument to restart. setDirection keeps playback progress. Once-only clips hold their last
-cell. Invalid IDs throw before changing the doll.
+cell. Invalid IDs throw before changing the doll. To render a pose at a known time, call
+play(moveId, direction, true) and update(elapsedMs) on a preview doll. The exported sampleTimeline
+function also maps a clip's playlist and elapsed time to a cell. The adjacent .d.mts describes
+the supported game API.
 
 playAction(moveId, direction) runs a one-shot action over the active move. The move's clock keeps
 ticking. setActionLayering(true) enables precut moving attacks when included; canLayerAction checks
 eligibility and playAction returns 'layered' or 'full'. Read actionPlaying or call cancelAction().
 
-Use frame() for straight RGBA pixels and a pivot measured from the frame's top left. Treat the
+Use frame() for straight RGBA pixels and a pivot measured from the frame's top left. Read its
+size and pivot each time, since layered attack offsets can change them. Treat the
 returned data and loaded assets as read-only. The current rendered frame is reused while its pose
 and appearance stay the same. Copy frame.data with slice() before transferring its buffer to
 another thread or editing it. A worker can paint the frame on OffscreenCanvas and send an
@@ -426,17 +449,23 @@ rectangle, or display a PNG of the composed frame when one element per doll suit
     $('fieldset').disabled = false;
     canvas.hidden = false;
     let last, drawn;
+    document.addEventListener('visibilitychange', () => { last = undefined; });
     function tick(now) {
-      if (last !== undefined && playing) doll.update(now - last);
-      last = now;
-      const frame = doll.frame();
-      if (frame !== drawn) {
-        if (canvas.width !== frame.w) canvas.width = frame.w;
-        if (canvas.height !== frame.h) canvas.height = frame.h;
-        context.putImageData(new ImageData(frame.data, frame.w, frame.h), 0, 0);
-        drawn = frame;
+      try {
+        if (last !== undefined && playing) doll.update(now - last);
+        last = now;
+        const frame = doll.frame();
+        if (frame !== drawn) {
+          if (canvas.width !== frame.w) canvas.width = frame.w;
+          if (canvas.height !== frame.h) canvas.height = frame.h;
+          context.putImageData(new ImageData(frame.data, frame.w, frame.h), 0, 0);
+          drawn = frame;
+        }
+        requestAnimationFrame(tick);
+      } catch (error) {
+        $('fieldset').disabled = true;
+        status.textContent = error.message + ' Reload the example to try again.';
       }
-      requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
   } catch (error) {

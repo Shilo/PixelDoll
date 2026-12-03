@@ -1,6 +1,10 @@
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import ts from 'typescript';
 import { afterEach, expect, test, vi } from 'vitest';
 import { exportFiles } from '../../src/lib/export/export.ts';
+import { javascriptRuntime } from '../../src/lib/export/javascript.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash, DIRECTIONS } from '../../src/lib/rig/rig.ts';
 import { decodePngBytes } from '../../src/lib/runtime/png.js';
@@ -51,7 +55,7 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 		`data:text/javascript;base64,${module.toString('base64')}`
 	);
 	const manifestUrl = new URL('manifest.json', root);
-	const request = vi.fn(async (url: URL) => {
+	const request = vi.fn(async (url: URL, _options?: RequestInit) => {
 		const data = files.get(new URL(url).href.slice(root.length));
 		return data ? new Response(data.slice()) : new Response(null, { status: 404 });
 	});
@@ -148,7 +152,69 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 		}
 		return response;
 	});
-	await expect(loadPaperdoll(manifestUrl, { signal: controller.signal })).rejects.toMatchObject({
-		cause: reason
+	await expect(loadPaperdoll(manifestUrl, { signal: controller.signal })).rejects.toBe(reason);
+	const alreadyAborted = AbortSignal.abort();
+	await expect(loadPaperdoll(manifestUrl, { signal: alreadyAborted })).rejects.toBe(
+		alreadyAborted.reason
+	);
+
+	let started = 0;
+	let cancelled = 0;
+	request.mockImplementation(async (url, options) => {
+		if (String(url) === manifestUrl.href) return respond(url);
+		if (++started === 1) return new Response(null, { status: 503 });
+		const signal = options!.signal!;
+		return new Promise((_, reject) => {
+			signal.addEventListener(
+				'abort',
+				() => {
+					cancelled++;
+					reject(signal.reason);
+				},
+				{ once: true }
+			);
+		});
 	});
+	await expect(loadPaperdoll(manifestUrl)).rejects.toThrow('HTTP 503');
+	expect(started).toBe(4);
+	expect(cancelled).toBe(3);
+	request.mockImplementation(respond);
+	await expect(loadPaperdoll(manifestUrl)).resolves.toMatchObject({ manifest: asset.manifest });
+});
+
+test('a standalone TypeScript consumer can use the exported declarations', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'pixeldoll-javascript-types-'));
+	try {
+		for (const { name, data } of javascriptRuntime.files)
+			await writeFile(join(directory, name), data);
+		const entry = join(directory, 'consumer.mts');
+		await writeFile(
+			entry,
+			`
+			import { Paperdoll, loadPaperdoll, sampleTimeline } from './paperdoll.mjs';
+			const asset = await loadPaperdoll(new URL('./manifest.json', import.meta.url));
+			const doll = new Paperdoll(asset);
+			doll.applyPreset({ items: {}, variants: { hat: null } });
+			doll.setVariants({ hat: null });
+			const clip = doll.manifest.rig.animations[0];
+			const cell: number = sampleTimeline(clip.frames, 100, clip.loop);
+			const pixels: Uint8ClampedArray = doll.frame().data;
+			export { cell, pixels };
+		`
+		);
+		const program = ts.createProgram([entry], {
+			strict: true,
+			noEmit: true,
+			target: ts.ScriptTarget.ES2023,
+			module: ts.ModuleKind.NodeNext,
+			types: []
+		});
+		expect(
+			ts
+				.getPreEmitDiagnostics(program)
+				.map(({ messageText }) => ts.flattenDiagnosticMessageText(messageText, '\n'))
+		).toEqual([]);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
 });
