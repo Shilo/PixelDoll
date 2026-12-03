@@ -449,9 +449,6 @@
 	"detailsSheet": {
 		"notSaved": "이 캐릭터는 더 이상 저장되어 있지 않아요.",
 		"withItems": "아이템 포함",
-		"itemCost": {
-			"other": "{cost} · 아이템 {n}개"
-		},
 		"noGenerationDetailsWereSavedForThis": "이 캐릭터에 저장된 생성 세부 정보가 없어요."
 	},
 	"directionsSheet": {
@@ -3534,7 +3531,7 @@
 			"demo": "데모 아트는 무료"
 		},
 		"tierOneRates": "{basis} · Tier 1 요금",
-		"spentToGo": "현재 ≈ {current} · 사용 {spent} · 남은 비용 {toGo}",
+		"spentToGo": "저장한 이미지의 예상 비용 {current} · 기록된 금액 {spent} · 남은 비용 {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3570,14 +3567,16 @@
 		"moveSetting": "{frames}프레임 · {model}",
 		"moveNumber": "동작 {n}",
 		"itemNumber": "아이템 {n}",
+		"itemEstimateNote": "새 디자인은 아이템 모델 설정과 텍스트 지시만 사용하는 착용 아이템을 기준으로 해요. 참고 이미지와 프레임 자르기에 따라 비용이 달라질 수 있어요.",
+		"itemJointChecks": "공통 관절 검사",
 		"imported": "가져옴",
 		"frames": "프레임",
 		"noMoves": "동작 없음",
 		"noItems": "아이템 없음",
 		"showMore": "더 보기",
 		"held": "손에 듦",
-		"copiedRemade": "복사됨: 새 동작용으로 다시 만듦",
-		"remade": "새 동작용으로 다시 만듦",
+		"copiedRemade": "복사한 아이템에 새 디자인이 필요해요",
+		"remade": "새 디자인이 필요해요",
 		"fitToMoves": "맞출 동작",
 		"standingOnly": "서 있기만",
 		"allMoves": {
@@ -3590,7 +3589,7 @@
 		"recordedUsage": "기록된 사용량",
 		"savedArtworkOnly": "저장된 아트만",
 		"unpriced": {
-			"other": "요금 정보 없는 호출 {n}건"
+			"other": "비용이 보고되지 않은 요청 {n}건"
 		}
 	},
 	"shortcut": {
@@ -3924,6 +3923,7 @@
 		"open": "캐릭터 열기",
 		"frameSection": "프레임 및 방향",
 		"costSection": "비용",
+		"generationValue": "생성량의 금액은 티어 {n}의 정가를 기준으로 추정해요",
 		"adjustFrameDetail": "프레임 크기나 그 안의 캐릭터 위치를 바꿉니다.",
 		"directionsDetail": "그릴 방향과 다른 방향을 반전할 방향을 고릅니다.",
 		"costEstimateDetail": "동작, 상태, 아이템을 더하면 드는 비용을 추정합니다.",

@@ -477,6 +477,17 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await expect(page.locator('.selected-name-text')).toHaveText('Adventurer (demo)');
 	await expect(page.locator('.character-row strong .bu-muted')).toHaveText('(demo)');
+	const demoActions = page.getByRole('button', {
+		name: 'More actions for Adventurer (demo)',
+		exact: true
+	});
+	await demoActions.click();
+	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const demoWindow = page.locator('dialog.character-window[open]');
+	await openItemSection(demoWindow, 'Cost');
+	await expect(demoWindow.getByText('Demo art is free', { exact: true })).toBeVisible();
+	await expect(demoWindow.getByText('$0.00 · 0 gens', { exact: true })).toBeVisible();
+	await demoWindow.getByRole('button', { name: 'Close', exact: true }).click();
 	await page
 		.getByRole('button', { name: 'More actions for Adventurer (demo)', exact: true })
 		.click();
@@ -502,6 +513,8 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
 	const savedWindow = page.locator('dialog.character-window[open]');
 	await openItemSection(savedWindow, 'Cost');
+	await expect(savedWindow.getByText('Demo art is free', { exact: true })).toBeVisible();
+	await expect(savedWindow.getByText('$0.00 · 0 gens', { exact: true })).toBeVisible();
 	await savedWindow.getByRole('button', { name: /^Cost estimate/ }).click();
 	const estimate = page.getByRole('dialog', { name: 'Cost estimate', exact: true });
 	// Opened from the window, its Back returns there.
@@ -5523,6 +5536,28 @@ test('accepted appearance warnings remain visible with clean or removed frame QA
 	}, id);
 	await expect(pane.locator('.window-status')).toContainText('Accepted');
 	await expect(pane.getByText('The design has gray smudges', { exact: true })).toBeVisible();
+	await pane.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const { doc, ui } = await import(path);
+		ui.details = doc.id;
+		ui.sheet = 'details';
+	});
+	const character = page.locator('dialog.character-window[open]');
+	await openItemSection(character, 'Cost');
+	await expect(
+		character.locator('.kv').getByText('$0.14 · 10 gens', { exact: true })
+	).toBeVisible();
+	await expect(
+		character.getByText(/Generation value estimated at Tier 1 list rates/)
+	).toBeVisible();
+	await character.getByRole('button', { name: /^Cost estimate/ }).click();
+	const estimate = page.getByRole('dialog', { name: 'Cost estimate', exact: true });
+	await estimate.locator('details.details > summary').click();
+	const recorded = estimate.locator('.line').filter({ hasText: 'Recorded usage' });
+	await expect(recorded).toContainText('$0.14');
+	await expect(recorded).toContainText('10 gens');
+	await expect(recorded).toContainText('Generation value estimated at Tier 1 list rates');
 });
 
 // Character loading across several saved characters. Each copy of the demo is tinted, so every character has its own pixels

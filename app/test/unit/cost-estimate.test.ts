@@ -6,15 +6,13 @@ import {
 	characterOf,
 	currentGens,
 	newCharacter,
-	planRate,
-	pricedTier,
 	projectedUsd,
 	savingTips,
 	seedInputs,
-	spentUsd,
-	usdOf,
 	type CostInputs
 } from '../../src/studio/costEstimate.ts';
+import { planRate, pricedTier, spentUsd, usdOf } from '../../src/lib/pixellab/plans.ts';
+import { characterRecordedCost } from '../../src/lib/store/generation.ts';
 import {
 	builtInMotion,
 	estimate,
@@ -24,9 +22,9 @@ import {
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { borrowedFrom } from '../../src/studio/itemGeneration.ts';
 import { poseCallGens, poseGensFor } from '../../src/lib/rig/clips.ts';
-import { planAnchoredMove, planGens } from '../../src/lib/items/items.ts';
+import { itemPoseBatches, planAnchoredMove, planGens } from '../../src/lib/items/items.ts';
 import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../../src/lib/rig/rig.ts';
-import type { Item, Manifest, Provenance, Sha256 } from '../../src/lib/store/manifest.ts';
+import type { CellKey, Item, Manifest, Provenance, Sha256 } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 const EIGHT: RigDirection[] = [
@@ -192,12 +190,93 @@ function demoFixture(): Manifest {
 const defaults = {
 	moveModel: 'skeleton-v3' as const,
 	stateModel: 'pro' as const,
-	itemDrawing: 'skeleton' as const
+	itemDrawing: 'skeleton' as const,
+	itemModel: 'automatic' as const
 };
 const of = (m: Manifest, id = 'rig-test') => characterOf(id, m, defaults);
 const firstPass = (inputs: CostInputs) => ({ ...inputs, retries: 0 });
 
 describe('cost estimate', () => {
+	test('prices shared standing inpaint receipts once and local artwork at zero', () => {
+		const batch = call('/inpaint-v3', 10, {
+			jobId: 'standing-batch',
+			produced: ['default/south/0']
+		});
+		const m = manifest({
+			cell: 64,
+			directions: [{ id: 'south' }],
+			items: [
+				{ id: 'hat', route: 'ea2-anchor', extra: { provenance: [batch] } },
+				{ id: 'coat', route: 'ea2-anchor', extra: { provenance: [{ ...batch }] } },
+				{ id: 'local', extra: { route: undefined, provenance: [] } }
+			]
+		});
+		const c = of(m);
+		const seed = firstPass(seedInputs(c));
+		const result = characterCost(c, seed);
+		expect(result.items).toEqual({ gens: 10, toGo: 0 });
+		expect(result.item(0).gens).toBe(5);
+		expect(result.item(1).gens).toBe(5);
+		expect(result.item(2).gens).toBe(0);
+		expect(characterCost(c, { ...seed, items: 4 }).items).toEqual({ gens: 15, toGo: 5 });
+	});
+
+	test('prices standing items with the current model preference and Studio fallback', () => {
+		const price = (
+			model: 'automatic' | 'pro-flash' | 'pro',
+			cell: number,
+			directions: RigDirection[]
+		) => {
+			const c = newCharacter(
+				{ body: cell, frame: cell, directions },
+				{ ...defaults, itemModel: model }
+			);
+			return characterCost(c, { ...firstPass(seedInputs(c)), items: 1 }).items.toGo;
+		};
+		const mirrored: RigDirection[] = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
+		expect(price('automatic', 64, mirrored)).toBe(5);
+		expect(price('pro-flash', 128, mirrored)).toBe(6);
+		expect(price('pro', 64, mirrored)).toBe(10);
+		expect(price('pro-flash', 80, mirrored)).toBe(10);
+		expect(price('pro-flash', 64, FOUR)).toBe(10);
+	});
+
+	test('keeps the saved standing model and budgets a new design when a new view needs artwork', () => {
+		const directions: RigDirection[] = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
+		const m = manifest({ cell: 64, directions, items: [{ id: 'coat' }] });
+		const c = of(m);
+		const seed = firstPass(seedInputs(c));
+		expect(characterCost(c, seed).item(0)).toMatchObject({ gens: 10, toGo: 0 });
+		expect(
+			characterCost(c, { ...seed, directions: [{ id: 'east' }, { id: 'west' }] }).item(0)
+		).toMatchObject({ gens: 10, toGo: 10, remake: true });
+		m.items[1].provenance = [call('/edit-image-pro-flash', 5)];
+		const pro = characterOf('rig-test', m, { ...defaults, itemModel: 'pro' });
+		expect(characterCost(pro, seed).item(0)).toMatchObject({ gens: 5, toGo: 0 });
+	});
+
+	test('reuses joint checks for standing items that fit the same saved body frames', () => {
+		const m = manifest({
+			cell: 64,
+			directions: [{ id: 'south' }],
+			moves: [{ id: 'slash', cells: 8, route: 'import' }],
+			items: [{ id: 'coat' }, { id: 'hat' }]
+		});
+		delete m.rig.animations[1].sources!.south!.keypoints;
+		const c = of(m);
+		const seed = firstPass(seedInputs(c));
+		const result = characterCost(c, { ...seed, retries: 2 });
+		expect(result.item(0).toGo).toBe(9);
+		expect(result.item(1).toGo).toBe(9);
+		expect(result.itemJointGens).toBeCloseTo(0.8);
+		expect(result.items.toGo).toBeCloseTo(18.8);
+		expect(
+			characterCost(c, {
+				...seed,
+				coverage: { 0: { all: false, except: [] }, 1: { all: false, except: [] } }
+			}).itemJointGens
+		).toBe(0);
+	});
 	test('reproduces the v4 Adventurer first pass and matches the Studio quotes', () => {
 		const names = ['idle', 'slash', 'cast', 'hurt', 'ride', 'death'];
 		const m = manifest({
@@ -326,6 +405,45 @@ describe('cost estimate', () => {
 		expect(at(12)).toBeCloseTo(4 * 3);
 		expect(at(15)).toBeCloseTo(4 * 4);
 		expect(at(16)).toBeCloseTo(4 * 6);
+	});
+
+	test('excludes a verified saved pose batch from the remaining fit', () => {
+		const m = manifest({
+			cell: 64,
+			directions: [{ id: 'south' }],
+			moves: [{ id: 'slash', cells: 16, motion: 'authored:slash' }],
+			items: [{ id: 'coat' }]
+		});
+		const item = m.items[1];
+		const [batch] = itemPoseBatches(m, item, 'slash', 16, ['south']);
+		const index = item.provenance.length;
+		item.coverage = batch.cells as CellKey[];
+		item.provenance.push(
+			call('/animate-with-skeleton-v3', 3, {
+				itemPoseInputs: batch.inputs,
+				produced: item.coverage
+			})
+		);
+		item.qa = {
+			cells: Object.fromEntries(batch.cells.map((key) => [key, { provenance: index }]))
+		} as Item['qa'];
+		const c = of(m);
+		const result = characterCost(c, firstPass(seedInputs(c)));
+		expect(result.item(0)).toMatchObject({ gens: 16, toGo: 3 });
+	});
+
+	test('uses the selected plan’s repair-grid packing for held items', () => {
+		const m = manifest({
+			cell: 64,
+			directions: [{ id: 'south' }],
+			moves: [{ id: 'slash', cells: 8, motion: 'authored:slash' }],
+			items: [{ id: 'sword', slot: 'main_hand' }]
+		});
+		m.items[1].layers[0].cell = { w: 96, h: 96 };
+		const c = characterOf('rig-test', m, { ...defaults, itemDrawing: 'anchor' });
+		const seed = firstPass(seedInputs(c));
+		expect(characterCost(c, seed).items.toGo).toBe(15);
+		expect(characterCost(c, seed, true).items.toGo).toBe(30);
 	});
 
 	test('prices native moves and held padding by frame size', () => {
@@ -681,11 +799,12 @@ describe('cost estimate', () => {
 		expect(r.setup.toGo).toBe(0);
 		// Idle: an authored Skeleton V3 render plus eight output joint checks and one starting check per drawn view.
 		expect(r.moves.toGo).toBeCloseTo(3 * (poseCallGens(8) + 9 * 0.1));
-		// Worn gear uses anchored changes, while the held sword prices the checks on its saved target frames.
+		// Worn gear uses anchored changes, while the held sword needs checks on its saved target frames.
+		expect(r.itemJointGens).toBeCloseTo(4.2);
 		for (let i = 0; i < c.items.length; i++)
 			expect(r.item(i)).toMatchObject({
 				remake: true,
-				toGo: c.items[i].item.slot === 'main_hand' ? 104.2 : 100
+				toGo: 100
 			});
 	});
 
@@ -715,6 +834,46 @@ describe('cost estimate', () => {
 		// The paid State is the only paid art on the copy.
 		expect(r.total).toBe(r.states.gens);
 		expect(r.states).toMatchObject({ route: 'pixen', assumed: false });
+	});
+
+	test('recorded character spend counts only its own distinct paid receipts', () => {
+		const m = demoFixture();
+		expect(characterRecordedCost(m)).toEqual({
+			generations: 0,
+			usd: 0,
+			unknown: 0,
+			calls: 0,
+			replaced: 0
+		});
+		const jointCheck = call('/estimate-skeleton', 0.1);
+		m.items[0].provenance.push(
+			jointCheck,
+			{ ...jointCheck, produced: ['walk/south/0'] },
+			{ ...jointCheck, createdAt: '2026-11-22T00:01:00Z', replaced: true }
+		);
+		const dollars = call('/edit-image-pro-flash', 0, { jobId: 'item-job', usage: { usd: 0.08 } });
+		m.items[1].provenance.push(
+			{ ...dollars, usage: undefined },
+			dollars,
+			{ ...dollars, jobId: 'item-job-retry', replaced: true },
+			call('/edit-animation-v2', 0, { jobId: 'empty-report', usage: {} }),
+			call('/edit-animation-v2', 0, { jobId: 'missing-report', usage: undefined })
+		);
+		m.items[2].copiedFrom = { id: 'rig-other', name: 'Other' };
+		m.items[2].provenance.push(call('/edit-animation-v2', 10, { jobId: 'another-characters-job' }));
+
+		expect(characterRecordedCost(m, 'body')).toEqual({
+			generations: 0.2,
+			usd: 0,
+			unknown: 0,
+			calls: 2,
+			replaced: 1
+		});
+		const total = characterRecordedCost(m);
+		expect(characterRecordedCost(m, 'setup').generations).toBe(0.2);
+		expect(total).toEqual({ generations: 0.2, usd: 0.16, unknown: 2, calls: 6, replaced: 2 });
+		expect(of(m).spent).toEqual(total);
+		expect(spentUsd(total, planRate(1))).toBeCloseTo(0.1612);
 	});
 
 	test('prices each facing of a saved move by its own route', () => {
@@ -800,6 +959,18 @@ describe('cost estimate', () => {
 			route: 'pro',
 			assumed: true
 		});
+	});
+
+	test('forecasts managed Pro States for eligible registered and planned characters', () => {
+		const m = manifest({ cell: 128, directions: FOUR });
+		const linked = characterOf('rig-test', m, defaults, true);
+		const unlinked = characterOf('rig-test', m, defaults);
+		const planned = newCharacter({ body: 96, frame: 128, directions: FOUR }, defaults);
+		const price = (c: typeof linked) =>
+			characterCost(c, { ...firstPass(seedInputs(c)), states: 1 }).states;
+		expect(price(linked)).toMatchObject({ route: 'managed', toGo: 25 });
+		expect(price(planned)).toMatchObject({ route: 'managed', toGo: 25 });
+		expect(price(unlinked)).toMatchObject({ route: 'pro', toGo: 10 });
 	});
 });
 

@@ -1,5 +1,6 @@
 import { formatNumber, t } from 'svelte-whisper';
 import type { RecordedCost } from '../lib/store/generation.ts';
+import { spentUsd, type Rate } from '../lib/pixellab/plans.ts';
 
 /**
  * PixelLab reports dollars to a tenth of a cent, so keep three decimals, or four
@@ -29,4 +30,20 @@ export function displayCost(cost: RecordedCost): string {
 			.filter(Boolean)
 			.join(' · ') || (cost.calls ? t('common.free') : '')
 	);
+}
+
+export function recordedSpendUsd(cost: RecordedCost, rate: Rate): string {
+	if (cost.calls && cost.unknown === cost.calls) return t('apiPeek.state.costUnknown');
+	const value = spentUsd(cost, rate);
+	return value > 0 && value < 0.01
+		? usdText(value)
+		: formatNumber(value, { style: 'currency', currency: 'USD' });
+}
+
+export function displayRecordedSpend(cost: RecordedCost, rate: Rate): string {
+	const usd = recordedSpendUsd(cost, rate);
+	if (cost.calls && cost.unknown === cost.calls) return usd;
+	return `${usd} · ${t('generationDetails.gens', {
+		value: formatNumber(cost.generations, { maximumFractionDigits: 2 })
+	})}`;
 }

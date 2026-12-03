@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "This character is no longer saved.",
 		"withItems": "With items",
-		"itemCost": {
-			"one": "{cost} · {n} item",
-			"other": "{cost} · {n} items"
-		},
 		"noGenerationDetailsWereSavedForThis": "No generation details were saved for this character."
 	},
 	"directionsSheet": {
@@ -3636,7 +3632,7 @@
 			"demo": "Demo art is free"
 		},
 		"tierOneRates": "{basis} · Tier 1 rates",
-		"spentToGo": "Current ≈ {current} · Spent {spent} · {toGo} to go",
+		"spentToGo": "Saved art estimate {current} · Recorded value {spent} · {toGo} to go",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3676,14 +3672,16 @@
 		"moveSetting": "{frames} frames · {model}",
 		"moveNumber": "Move {n}",
 		"itemNumber": "Item {n}",
+		"itemEstimateNote": "New designs use your item model setting and assume worn items with text-only prompts. Reference images and frame crops can change prices.",
+		"itemJointChecks": "Shared joint checks",
 		"imported": "Imported",
 		"frames": "Frames",
 		"noMoves": "No moves",
 		"noItems": "No items",
 		"showMore": "Show more",
 		"held": "Held",
-		"copiedRemade": "Copied: remade for new moves",
-		"remade": "Remade for new moves",
+		"copiedRemade": "Copied item needs a new design",
+		"remade": "Needs a new design",
 		"fitToMoves": "Fit to moves",
 		"standingOnly": "Standing only",
 		"allMoves": {
@@ -3697,8 +3695,8 @@
 		"recordedUsage": "Recorded usage",
 		"savedArtworkOnly": "Saved artwork only",
 		"unpriced": {
-			"one": "{n} unpriced call",
-			"other": "{n} unpriced calls"
+			"one": "{n} call without a reported cost",
+			"other": "{n} calls without a reported cost"
 		}
 	},
 	"shortcut": {
@@ -4037,6 +4035,7 @@
 		"open": "Open character",
 		"frameSection": "Frame & directions",
 		"costSection": "Cost",
+		"generationValue": "Generation value estimated at Tier {n} list rates",
 		"adjustFrameDetail": "Change the frame size or where the character sits in it.",
 		"directionsDetail": "Choose which facings are drawn and which mirror another.",
 		"costEstimateDetail": "Estimate what more moves, states and items would cost.",

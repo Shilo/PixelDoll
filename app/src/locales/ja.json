@@ -449,9 +449,6 @@
 	"detailsSheet": {
 		"notSaved": "このキャラクターは保存済みの一覧にありません。",
 		"withItems": "アイテムを含む",
-		"itemCost": {
-			"other": "{cost}・アイテム{n}個"
-		},
 		"noGenerationDetailsWereSavedForThis": "このキャラクターの生成の詳細は保存されていません。"
 	},
 	"directionsSheet": {
@@ -3534,7 +3531,7 @@
 			"demo": "デモのアートは無料"
 		},
 		"tierOneRates": "{basis}・Tier 1 の料金",
-		"spentToGo": "現在 ≈ {current}・使用済み {spent}・残り {toGo}",
+		"spentToGo": "保存済みの絵の見積もり {current}・記録された金額 {spent}・残り {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3570,14 +3567,16 @@
 		"moveSetting": "{frames}フレーム・{model}",
 		"moveNumber": "モーション {n}",
 		"itemNumber": "アイテム {n}",
+		"itemEstimateNote": "新しいデザインはアイテムのモデル設定に従い、身に着ける装備とテキストのみの指示を想定します。参照画像やフレームの切り抜きによって料金が変わる場合があります。",
+		"itemJointChecks": "共通の関節チェック",
 		"imported": "インポート",
 		"frames": "フレーム",
 		"noMoves": "モーションはありません",
 		"noItems": "アイテムはありません",
 		"showMore": "さらに表示",
 		"held": "手持ち",
-		"copiedRemade": "コピー：新しいモーション用に作り直し",
-		"remade": "新しいモーション用に作り直し",
+		"copiedRemade": "コピーしたアイテムには新しいデザインが必要",
+		"remade": "新しいデザインが必要",
 		"fitToMoves": "合わせるモーション",
 		"standingOnly": "立ちポーズのみ",
 		"allMoves": {
@@ -3590,7 +3589,7 @@
 		"recordedUsage": "記録された使用量",
 		"savedArtworkOnly": "保存済みのアートのみ",
 		"unpriced": {
-			"other": "料金不明の呼び出し{n}件"
+			"other": "料金が報告されていないリクエスト{n}件"
 		}
 	},
 	"shortcut": {
@@ -3924,6 +3923,7 @@
 		"open": "キャラクターを開く",
 		"frameSection": "フレームと向き",
 		"costSection": "コスト",
+		"generationValue": "生成数の金額換算はティア{n}の定価に基づく概算です",
 		"adjustFrameDetail": "フレームの大きさやキャラクターの位置を変えます。",
 		"directionsDetail": "描く向きと、別の向きを反転させる向きを選びます。",
 		"costEstimateDetail": "動き・状態・アイテムを追加した場合のコストを見積もります。",
