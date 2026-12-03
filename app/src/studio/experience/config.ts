@@ -1,5 +1,6 @@
 // Approved round-six scene art controls. UI appearance remains owned by Bronze.
 import { assetUrl } from '../../lib/assets.ts';
+import type { JoystickLift } from '../../lib/input/joystick.ts';
 import { TRAVEL } from './movement.ts';
 export type WorldTheme = 'dark' | 'light';
 export type WorldMode = 'preview' | 'topdown' | 'side';
@@ -71,8 +72,13 @@ export const MOTION = {
 		compact: { base: 128, thumb: 44, stroke: 2 },
 		compactQuery: '(max-width: 360px), (max-height: 400px)',
 		deadZone: 8,
-		/** Side-scroller's lift lane as shares of travel: sliding up this far jumps, and below `exit` lets go. */
-		lift: { enter: 0.6, exit: 0.35 }
+		/** Side-scroller's lift lane as shares of travel: sliding up this far jumps, and below `exit` lets go. `guard`
+		 *  (JoystickLift) is off; 'sideways' would stop a thumb's arc on long runs from jumping. */
+		lift: { enter: 0.6, exit: 0.35 } as {
+			readonly enter: number;
+			readonly exit: number;
+			readonly guard?: JoystickLift['guard'];
+		}
 	},
 	/**
 	 * The touch action cluster at the stage's lower right, the same on every screen and orientation (actionArc.ts): the

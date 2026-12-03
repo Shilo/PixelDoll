@@ -14,25 +14,27 @@ export interface JoystickSize {
 /**
  * A raised lane above a horizontal track: sliding the thumb up out of the track lifts it into the lane, which latches
  * `lifted` until it sinks back. The stick only reports the lift; what it does is the host's (Side-scroller jumps).
- * Only a deliberate rise climbs: over the last LIFT_PATH px of finger path, a rise at angle θ from horizontal climbs the
- * thumb by sin²θ of it and carries the whole track up by the rest, so a thumb's natural arc on a long sideways sweep
- * moves the track instead of lifting. Moving down re-baselines, and a finger past the lane carries the track up with it,
- * so letting go of a lift is always the same short way down. A stick that keeps its base at rest counts the climb from
- * there, so a press far enough above its rest lifts at once.
+ * The track keeps the press height until the thumb meets an edge: a finger below the track carries it down, and one past
+ * the lane's top carries it up, like `follow` sideways. So the lift is always measured from where the track is drawn:
+ * the thumb climbs exactly as far as the finger rises above it, and lifts the moment it reaches the lane's top, at any
+ * angle or speed.
  */
 export interface JoystickLift {
 	/** Climb in CSS px that lifts; the lane is this deep. */
 	readonly enter: number;
 	/** Climb in CSS px below which a lift lets go and re-arms. */
 	readonly exit: number;
+	/**
+	 * Optional guard against accidental lifts; none by default. 'sideways': while the finger drags the track sideways past
+	 * full throw, a rise shallower than LIFT_GUARD_ANGLE carries the track up with it instead of climbing, so a thumb's
+	 * arc on a long run does not lift. The track visibly moves, so a refused lift is never hidden.
+	 */
+	readonly guard?: 'sideways';
 }
-/** Finger path in CSS px that a rise's direction is judged over, so fast and slow pointers behave the same. */
-const LIFT_PATH = 10;
-/** The longest finger step in CSS px the lift is worked out over; a longer pointer move is walked in steps this short. */
-const LIFT_STEP = 1;
-/** A climb this small is drawn as none, so the share of a thumb's arc that does climb (about 4 px over a full sweep,
- * undone by sweeping back down) never wobbles the thumb. */
-const LIFT_SLACK = 6;
+/** The steepest rise, in degrees from horizontal, that the 'sideways' lift guard counts as part of a run. */
+const LIFT_GUARD_ANGLE = 35;
+/** Float slack on the lift thresholds, so a finger exactly at the lane's top always lifts. */
+const LIFT_EPSILON = 1e-6;
 /**
  * Engine-agnostic stick logic; the host forwards pointer input and draws the snapshot however it likes. The two motion
  * flags combine into the classic types (JOYSTICK_TYPES) and their hybrids: a stick that rests in a corner, centers on
@@ -97,8 +99,8 @@ export class Joystick {
 	readonly options: JoystickOptions;
 	readonly #idle: JoystickSnapshot;
 	#state: JoystickSnapshot;
-	/** The lift's recent finger path, newest last, spanning about LIFT_PATH px. */
-	#path: Point[] = [];
+	/** The finger's previous point, for the lift guard's direction. */
+	#last: Point | null = null;
 
 	constructor(options: JoystickOptions) {
 		const { axis, travel, deadZone, rest, activationRadius, lift } = options;
@@ -110,7 +112,13 @@ export class Joystick {
 			(rest && !finite(rest)) ||
 			(activationRadius !== undefined && !(activationRadius >= 0)) ||
 			(lift &&
-				!(axis === 'x' && lift.exit > 0 && lift.enter > lift.exit && Number.isFinite(lift.enter)))
+				!(
+					axis === 'x' &&
+					lift.exit > 0 &&
+					lift.enter > lift.exit &&
+					Number.isFinite(lift.enter) &&
+					(lift.guard === undefined || lift.guard === 'sideways')
+				))
 		)
 			throw new RangeError(
 				`Invalid joystick geometry: axis ${axis}, travel ${travel}, dead zone ${deadZone}, activation ${activationRadius}, lift ${lift?.enter}/${lift?.exit}`
@@ -141,7 +149,7 @@ export class Joystick {
 		if (this.pressed || !this.contains(point)) return this.#state;
 		const { rest, centerOnPress = true } = this.options;
 		const origin = centerOnPress || !rest ? { x: point.x, y: point.y } : rest;
-		this.#path = [{ x: point.x, y: point.y }];
+		this.#last = { x: point.x, y: point.y };
 		this.#state = { pointerId, origin, offset: ZERO, value: ZERO, lifted: false };
 		// A stick that keeps its base gives output from the press itself, as if dragged there.
 		return origin === rest ? this.move(pointerId, point) : this.#state;
@@ -168,7 +176,7 @@ export class Joystick {
 		let lifted = false;
 		if (lift) {
 			// The climb is drawn, never output: a lifting track still only steers along x.
-			const raised = this.#lift(lift, point, origin.y);
+			const raised = this.#lift(lift, point, origin.y, length > travel);
 			next = { x: next.x, y: raised.base };
 			dy = raised.drawn;
 			lifted = raised.lifted;
@@ -178,38 +186,20 @@ export class Joystick {
 	}
 
 	/** The track's new center y, the drawn climb (negative) and the latch, for the finger at `point` (JoystickLift). */
-	#lift({ enter, exit }: JoystickLift, point: Point, baseY: number) {
-		const path = this.#path,
-			from = path.at(-1) ?? point,
-			// Walked in short steps, so one coarse pointer event splits its rise as finely as many small ones would.
-			steps = Math.ceil(Math.hypot(point.x - from.x, point.y - from.y) / LIFT_STEP);
+	#lift({ enter, exit, guard }: JoystickLift, point: Point, baseY: number, following: boolean) {
+		const last = this.#last ?? point;
+		this.#last = { x: point.x, y: point.y };
 		let base = baseY;
-		for (let step = 1; step <= steps; step++) {
-			const before = path.at(-1)!,
-				at = {
-					x: from.x + ((point.x - from.x) * step) / steps,
-					y: from.y + ((point.y - from.y) * step) / steps
-				};
-			path.push(at);
-			let i = path.length - 1,
-				length = 0;
-			while (i > 0 && length < LIFT_PATH) {
-				length += Math.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.y - path[i - 1]!.y);
-				i--;
-			}
-			path.splice(0, i);
-			// A finger back where it was 10 px of path ago (a reversal) has no direction: count the rise in full.
-			const span = { x: at.x - path[0]!.x, y: at.y - path[0]!.y },
-				squared = span.x ** 2 + span.y ** 2,
-				vertical = squared ? span.y ** 2 / squared : 1;
-			const rise = before.y - at.y;
-			if (rise > 0) base -= rise * (1 - vertical);
-			// Never below the finger (down re-baselines) and never more than the lane above it (the finger carries it).
-			base = Math.min(Math.max(base, at.y), at.y + enter);
+		if (guard === 'sideways' && following) {
+			const dx = point.x - last.x,
+				rise = last.y - point.y;
+			if (rise > 0 && rise <= Math.abs(dx) * Math.tan((LIFT_GUARD_ANGLE * Math.PI) / 180))
+				base -= rise;
 		}
-		const climb = Math.max(0, base - point.y),
-			lifted = this.#state.lifted ? climb >= exit : climb >= enter;
-		return { base, drawn: lifted || climb >= LIFT_SLACK ? -climb : 0, lifted };
+		base = Math.min(Math.max(base, point.y), point.y + enter);
+		const climb = base - point.y,
+			lifted = climb >= (this.#state.lifted ? exit : enter) - LIFT_EPSILON;
+		return { base, drawn: -climb, lifted };
 	}
 
 	end(pointerId: number): JoystickSnapshot {

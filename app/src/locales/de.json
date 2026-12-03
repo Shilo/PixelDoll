@@ -4029,7 +4029,6 @@
 		"hintTopDown": "Bewegen mit WASD oder gehaltener Maustaste",
 		"hintSide": "Bewegen mit A/D oder gehaltener Maustaste, Springen mit W",
 		"hintTouch": "Zum Bewegen ziehen",
-		"hintTouchSide": "Zum Bewegen ziehen, zum Springen nach oben schieben",
 		"stageTopDown": "Figuren-Testwelt. Bewege dich mit WASD, den Pfeiltasten, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
 		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste, W oder der Pfeil nach oben springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht."
 	},

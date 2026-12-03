@@ -95,6 +95,7 @@
 		IDLE,
 		Joystick,
 		joystickTravel,
+		type JoystickLift,
 		type JoystickSize,
 		type JoystickSnapshot
 	} from '../../lib/input/joystick.ts';
@@ -159,11 +160,16 @@
 	let pad: Joystick | null = null,
 		padSize = $state.raw<JoystickSize>(MOTION.joystick.regular),
 		stick = $state.raw(IDLE);
-	/** The Side-scroller Move rail's lift lane in CSS px for a stick of this travel (JoystickLift). */
-	const liftLane = (travel: number) => ({
-		enter: travel * MOTION.joystick.lift.enter,
-		exit: travel * MOTION.joystick.lift.exit
-	});
+	/** The Side-scroller Move rail's lift lane in whole CSS px for a stick of this travel (JoystickLift), so its edges land
+	 *  on pixels. */
+	const liftLane = (travel: number): JoystickLift => {
+		const { enter, exit, guard } = MOTION.joystick.lift;
+		return {
+			enter: Math.round(travel * enter),
+			exit: Math.round(travel * exit),
+			...(guard && { guard })
+		};
+	};
 	// The touch Attack stick's aim while held (GameControls.svelte), in ground coordinates.
 	let stickAim: Vector = { x: 0, y: 0 };
 	// Sprint: the Sprint toggle, or either Shift key held (by physical key, so releasing one keeps the other's sprint).
@@ -543,10 +549,8 @@
 	function steer(next: JoystickSnapshot) {
 		if (next.lifted !== liftJumping) {
 			liftJumping = next.lifted;
-			if (next.lifted) {
-				jump('stick');
-				hint = false;
-			} else actions.releaseJump('stick');
+			if (next.lifted) jump('stick');
+			else actions.releaseJump('stick');
 		}
 		stick = next;
 	}
@@ -776,7 +780,12 @@
 			} else if (mouseOwned) mouseButtons(e);
 			else cursor = { x: e.clientX, y: e.clientY };
 		}
-		if (pad) steer(pad.move(e.pointerId, { x: e.clientX, y: e.clientY }));
+		if (pad) {
+			const next = pad.move(e.pointerId, { x: e.clientX, y: e.clientY });
+			// Invalid input cancels the stick: end the press too, or the dead pad would refuse every new one.
+			if (!pad.pressed && stick.pointerId === e.pointerId) endMove();
+			else steer(next);
+		}
 	}
 	function up(e: PointerEvent) {
 		if (pendingTap?.pointerId === e.pointerId) {
@@ -796,6 +805,8 @@
 			else if (mouse.left || mouse.right) letGo();
 		}
 		if (stick.pointerId !== e.pointerId) return;
+		// A flick can reach the lane only in its last event: count where the finger let go before ending.
+		if (pad && e.type === 'pointerup') steer(pad.move(e.pointerId, { x: e.clientX, y: e.clientY }));
 		endMove();
 	}
 	/** Bumped when held input is interrupted, so held game controls (the Attack stick, a held Jump) let go too. */
@@ -1796,8 +1807,7 @@
 				const loadings = new Set(result ? displayLoadingItems(result.loadingItems) : []);
 				if ((velocity.x || velocity.y) && !hasMoved) {
 					hasMoved = true;
-					// The Side-scroller touch hint also teaches the lift, so it stays until that jump (steer) or times out.
-					if (!(touchInput && experience.mode === 'side')) hint = false;
+					hint = false;
 				}
 				// Missing artwork belongs in the stage notes. Escalate malformed data or input once a toast can show it.
 				if (
@@ -2157,9 +2167,7 @@
 		{#if mountIssue}<p class="world-hint" role="status">{mountIssue}</p>{/if}
 		{#if hint}<p class="world-hint">
 				{touchInput
-					? experience.mode === 'side'
-						? t('liveViews.hintTouchSide')
-						: t('liveViews.hintTouch')
+					? t('liveViews.hintTouch')
 					: experience.mode === 'side'
 						? t('liveViews.hintSide')
 						: t('liveViews.hintTopDown')}

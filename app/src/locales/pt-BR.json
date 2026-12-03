@@ -4037,7 +4037,6 @@
 		"hintTopDown": "Use WASD ou mantenha o clique para mover",
 		"hintSide": "Use A/D ou mantenha o clique para mover, e W para pular",
 		"hintTouch": "Arraste para mover",
-		"hintTouchSide": "Arraste para mover e deslize para cima para pular",
 		"stageTopDown": "Mundo de teste do personagem. WASD, setas, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço pula, F monta. As teclas 1, 2 e 3 trocam a visualização.",
 		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço, W ou a seta para cima pula, F monta. As teclas 1, 2 e 3 trocam a visualização."
 	},

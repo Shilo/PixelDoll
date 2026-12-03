@@ -28,8 +28,8 @@
 		class:horizontal={axis === 'x'}
 		class:lifted={snapshot.lifted}
 		data-axis={axis}
-		style:left="{snapshot.origin.x}px"
-		style:top="{snapshot.origin.y}px"
+		style:left="{Math.round(snapshot.origin.x)}px"
+		style:top="{Math.round(snapshot.origin.y)}px"
 		style:--joystick-base="{size.base}px"
 		style:--joystick-thumb="{size.thumb}px"
 		style:--joystick-stroke="{size.stroke}px"
@@ -70,23 +70,48 @@
 		height: var(--joystick-thumb);
 		border-width: var(--joystick-stroke);
 	}
-	/* The lane sits on the track, as wide as it and as deep as the climb that lifts, so a lifted thumb fills it. It stays
-	   quieter than the track until the thumb is up in it. */
+	/* The lane stands on the track's top edge, as deep as the climb that lifts, so the thumb touches its top exactly when it
+	   lifts. It stays empty until then. */
 	.joystick-roof {
 		position: absolute;
 		box-sizing: border-box;
 		inset-inline: calc(-1 * var(--joystick-stroke));
-		bottom: 100%;
-		height: calc(var(--joystick-lift) + var(--joystick-stroke));
-		border: var(--joystick-stroke) solid var(--bu-gesture-track-border);
+		bottom: calc(100% + var(--joystick-stroke));
+		height: var(--joystick-lift);
+		--joystick-edge: var(--bu-gesture-track-border);
+		border: var(--joystick-stroke) solid var(--joystick-edge);
 		border-bottom: none;
-		border-radius: calc(var(--joystick-thumb) / 2) calc(var(--joystick-thumb) / 2) 0 0;
-		opacity: 0.55;
+		border-radius: calc(var(--joystick-thumb) / 2 + var(--joystick-stroke))
+			calc(var(--joystick-thumb) / 2 + var(--joystick-stroke)) 0 0;
+	}
+	/* The walls carry on down to the track's middle beside its round ends. Each is masked off inside the end's outer
+	   circle, where the track's own stroke takes over, so the two meet without a gap or a doubled stroke. */
+	.joystick-roof::before,
+	.joystick-roof::after {
+		--end: calc(var(--joystick-thumb) / 2 + var(--joystick-stroke));
+		content: '';
+		position: absolute;
+		top: 100%;
+		width: var(--joystick-stroke);
+		height: var(--end);
+		background: var(--joystick-edge);
+		mask: radial-gradient(
+			circle var(--end) at var(--joystick-end-x) var(--end),
+			transparent calc(var(--end) - 0.5px),
+			#000 calc(var(--end) + 0.5px)
+		);
+	}
+	.joystick-roof::before {
+		--joystick-end-x: var(--end);
+		left: calc(-1 * var(--joystick-stroke));
+	}
+	.joystick-roof::after {
+		--joystick-end-x: calc(var(--joystick-stroke) - var(--end));
+		right: calc(-1 * var(--joystick-stroke));
 	}
 	.lifted .joystick-roof {
-		border-color: var(--bu-accent);
+		--joystick-edge: var(--bu-accent);
 		background: var(--bu-gesture-track);
-		opacity: 1;
 	}
 	/* Centered 16 px above the thumb's top edge: inside the lane at rest, above it once lifted. */
 	.joystick-marker {

@@ -4029,7 +4029,6 @@
 		"hintTopDown": "Déplacez-vous avec WASD ou un clic maintenu",
 		"hintSide": "Déplacez-vous avec A/D ou un clic maintenu, sautez avec W",
 		"hintTouch": "Glissez pour vous déplacer",
-		"hintTouchSide": "Glissez pour vous déplacer, vers le haut pour sauter",
 		"stageTopDown": "Monde de test du personnage. WASD, les flèches, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace saute, F monte ou descend. Les touches 1, 2, 3 changent de vue.",
 		"stageSide": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace, W ou la flèche haut sautent, F monte ou descend. Les touches 1, 2, 3 changent de vue."
 	},

@@ -3921,7 +3921,6 @@
 		"hintTopDown": "WASD atau tahan klik untuk bergerak",
 		"hintSide": "A/D atau tahan klik untuk bergerak, W untuk melompat",
 		"hintTouch": "Seret untuk bergerak",
-		"hintTouchSide": "Seret untuk bergerak, geser ke atas untuk melompat",
 		"stageTopDown": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan.",
 		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi, W, atau panah atas melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan."
 	},

@@ -4029,7 +4029,6 @@
 		"hintTopDown": "WASD or hold click to move",
 		"hintSide": "A/D or hold click to move, W to jump",
 		"hintTouch": "Drag to move",
-		"hintTouchSide": "Drag to move, slide up to jump",
 		"stageTopDown": "Character test world. WASD, arrows, click or drag to move; Shift sprints. Right-click or E attacks, Space jumps, F mounts. Keys 1, 2, 3 switch views.",
 		"stageSide": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Right-click or E attacks; Space, W or the up arrow jumps; F mounts. Keys 1, 2, 3 switch views."
 	},

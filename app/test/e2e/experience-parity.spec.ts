@@ -3805,9 +3805,9 @@ for (const screen of [
 								bottom: roof.bottom
 							};
 						});
-						// The lane stands on the rail's stroke, and a finger past it holds the thumb a full lane up.
-						near(roof.bottom, roof.stick + 2);
-						near(roof.climb, travel * 0.6);
+						// The lane stands on the rail's top edge, and a finger past it holds the thumb a full lane up.
+						near(roof.bottom, roof.stick);
+						near(roof.climb, Math.round(travel * 0.6));
 						expect(roof.thumb, 'the lifted thumb sits inside the lane').toBeGreaterThanOrEqual(
 							roof.top
 						);

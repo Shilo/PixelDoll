@@ -175,67 +175,78 @@ describe('joystick', () => {
 			expect(stick.snapshot.value).toEqual({ x: 0, y: 0 });
 		});
 
-		test("a thumb's natural arc on a long sideways sweep carries the track instead of lifting", () => {
-			const stick = pressed();
-			let lifted = false,
-				highest = 0;
-			// A left thumb sweeping 160 px right curves 40 px up, steepest (about 30°) at the end.
-			for (let x = 0; x <= 160; x += 2) {
-				const s = stick.move(1, { x: 100 + x, y: 300 - 40 * (x / 160) ** 2 });
-				lifted ||= s.lifted;
-				highest = Math.max(highest, -s.offset.y);
+		test('lifts the moment the finger is a lane above the track, at any angle, speed or event size', () => {
+			// 45° up-left, 60° up-right, one coarse event, and quarter-pixel events.
+			for (const [to, step] of [
+				[{ x: 72, y: 272 }, 2],
+				[{ x: 116, y: 272 }, 2],
+				[{ x: 128, y: 272 }, 100],
+				[{ x: 100, y: 272 }, 0.25]
+			] as const) {
+				const stick = pressed();
+				expect(drag(stick, { x: to.x, y: 273 }, step).lifted).toBe(false);
+				expect(drag(stick, to, step).lifted).toBe(true);
 			}
-			expect(lifted).toBe(false);
-			expect(highest, 'small leftovers are not drawn').toBe(0);
-			expect(stick.snapshot.origin!.y).toBeLessThan(270);
-			// Running at full throw the same way, then a slide up still lifts.
-			finger = { x: 260, y: 260 };
-			expect(drag(stick, { x: 262, y: 228 }).lifted).toBe(true);
-			expect(stick.snapshot.value.x).toBe(1);
+			// A fractional press still lifts exactly at the lane's top.
+			const stick = new Joystick({ axis: 'x', travel: 46, deadZone: 8, follow: true, lift });
+			stick.begin(1, { x: 100, y: 240.3 });
+			expect(stick.move(1, { x: 100, y: 212.3 }).lifted).toBe(true);
 		});
 
-		test('sub-pixel pointer events judge direction over the path, not each event', () => {
+		test('a finger past the lane carries the track up with the thumb at its top, and every try is the same', () => {
 			const stick = pressed();
-			let lifted = false;
-			// A shallow 15° drift in 0.5 px events, with every other event purely vertical.
-			for (let i = 1; i <= 400; i++) {
-				const s = stick.move(1, { x: 100 + Math.ceil(i / 2) * 0.93, y: 300 - i * 0.125 });
-				lifted ||= s.lifted;
-			}
-			expect(lifted).toBe(false);
-		});
-
-		test('a diagonal counts by its angle: 45° climbs half, slow straight slides climb fully', () => {
-			const diagonal = pressed();
-			expect(drag(diagonal, { x: 128, y: 272 }).lifted).toBe(false);
-			expect(-diagonal.snapshot.offset.y).toBeCloseTo(14, 0);
-			expect(drag(diagonal, { x: 160, y: 240 }).lifted).toBe(true);
-			const slow = pressed();
-			expect(drag(slow, { x: 100, y: 272 }, 0.25).lifted).toBe(true);
-		});
-
-		test('down re-baselines, and a finger past the lane carries the track so letting go is always short', () => {
-			const stick = pressed();
-			drag(stick, { x: 100, y: 360 });
-			expect(stick.snapshot.origin!.y).toBe(360);
-			expect(drag(stick, { x: 100, y: 332 }).lifted).toBe(true);
 			const high = drag(stick, { x: 100, y: 250 });
 			expect(high.origin!.y).toBe(278);
 			expect(high.offset.y).toBe(-28);
+			expect(high.lifted).toBe(true);
+			// Letting go is the same short way down from the carried track.
+			expect(drag(stick, { x: 100, y: 262 }).lifted).toBe(true);
 			expect(drag(stick, { x: 100, y: 263 }).lifted).toBe(false);
+			// Dropping back and rising again lifts on every try.
+			for (let i = 0; i < 5; i++) {
+				expect(drag(stick, { x: 100, y: 285 }).lifted).toBe(false);
+				expect(drag(stick, { x: 100, y: 250 }).lifted).toBe(true);
+			}
 		});
 
-		test('coarse and fine pointer events climb the same', () => {
-			// 50 px right, then 32 px straight up: as two events, and as 1 px events.
-			const coarse = pressed();
-			coarse.move(1, { x: 150, y: 300 });
-			const few = coarse.move(1, { x: 150, y: 268 });
-			const fine = pressed();
-			const many = drag(fine, { x: 150, y: 300 }, 1) && drag(fine, { x: 150, y: 268 }, 1);
-			expect(Math.abs(few.offset.y - many.offset.y)).toBeLessThan(0.5);
-			expect(few.lifted).toBe(many.lifted);
-			// A pointer that reports the same point over and over changes nothing.
-			for (let i = 0; i < 1000; i++) expect(fine.move(1, { x: 150, y: 268 })).toEqual(many);
+		test('down re-baselines, so the lift is always measured from where the track is drawn', () => {
+			const stick = pressed();
+			drag(stick, { x: 100, y: 360 });
+			expect(stick.snapshot.origin!.y).toBe(360);
+			expect(drag(stick, { x: 100, y: 333 }).lifted).toBe(false);
+			expect(drag(stick, { x: 100, y: 332 }).lifted).toBe(true);
+		});
+
+		test("without a guard a thumb's rising arc on a long run lifts; the 'sideways' guard carries the track instead", () => {
+			// A left thumb running 160 px right curves 40 px up, steepest (about 30°) at the end.
+			const sweep = (stick: Joystick) => {
+				let lifted = false;
+				for (let x = 0; x <= 160; x += 2)
+					lifted ||= stick.move(1, { x: 100 + x, y: 300 - 40 * (x / 160) ** 2 }).lifted;
+				finger = { x: 260, y: 260 };
+				return lifted;
+			};
+			expect(sweep(pressed())).toBe(true);
+			const guarded = () => {
+				finger = { x: 100, y: 300 };
+				const stick = new Joystick({
+					axis: 'x',
+					travel: 46,
+					deadZone: 8,
+					follow: true,
+					lift: { ...lift, guard: 'sideways' }
+				});
+				stick.begin(1, { x: 100, y: 300 });
+				return stick;
+			};
+			const stick = guarded();
+			expect(sweep(stick)).toBe(false);
+			// The track visibly rose with the run, and a slide up from it still lifts.
+			expect(stick.snapshot.origin!.y).toBeLessThan(275);
+			expect(drag(stick, { x: 262, y: stick.snapshot.origin!.y - 28 }).lifted).toBe(true);
+			expect(stick.snapshot.value.x).toBe(1);
+			// Within the track's reach the guard does nothing: a shallow diagonal climbs in full.
+			expect(drag(guarded(), { x: 140, y: 272 }).lifted).toBe(true);
 		});
 
 		test('releasing clears the lift', () => {
@@ -255,6 +266,14 @@ describe('joystick', () => {
 		expect(() => new Joystick({ ...options, axis: 'x', lift: { enter: 28, exit: 0 } })).toThrow(
 			RangeError
 		);
+		expect(
+			() =>
+				new Joystick({
+					...options,
+					axis: 'x',
+					lift: { enter: 28, exit: 16, guard: 'arc' as 'sideways' }
+				})
+		).toThrow(RangeError);
 		expect(() => new Joystick({ ...options, rest: { x: NaN, y: 0 } })).toThrow(RangeError);
 		expect(() => new Joystick({ ...options, activationRadius: -1 })).toThrow(RangeError);
 		expect(() => new Joystick({ ...options, deadZone: 40 })).toThrow(RangeError);
