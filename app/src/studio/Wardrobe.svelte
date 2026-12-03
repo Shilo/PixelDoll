@@ -531,7 +531,6 @@
 	let pickerFor = $state(''),
 		pickerProject = $state(''),
 		pickerOpen = $state(false);
-	const pickerEntry = $derived(own.find((s) => s.key === pickerFor));
 	const closePicker = () => picker?.hidePopover();
 	/** The picker's tile grid is as wide as the list's, so its tiles are the same size; it follows a resize while open. */
 	const fitPicker = () => {
@@ -543,11 +542,6 @@
 		const observer = new ResizeObserver(fitPicker);
 		observer.observe(list);
 		return () => observer.disconnect();
-	});
-	// A slot gone from the list (hidden or deleted elsewhere, Undo), another character or a query hiding Equipped closes the
-	// picker rather than act on a ghost.
-	$effect(() => {
-		if (pickerOpen && (!pickerEntry || searching || doc.id !== pickerProject)) closePicker();
 	});
 	/** A change made from the picker is shown in place: the selection it makes is not revealed in the list below. Only that
 	 *  change's own selection is spared (tick resolves once the reveal effect has seen it). */
@@ -775,6 +769,16 @@
 				};
 			})
 			.filter((s) => s.items.length + s.pending.length + s.others.length > 0);
+	});
+	const pickerSections = $derived(
+		edit.active
+			? filteredSections.filter((s) => s.items.some((item) => editableItems.has(item.id)))
+			: own
+	);
+	const pickerEntry = $derived(pickerSections.find((s) => s.key === pickerFor));
+	$effect(() => {
+		if (pickerOpen && (!pickerEntry || searching || tryingOn || doc.id !== pickerProject))
+			closePicker();
 	});
 	const filteredNotShown = $derived(
 		favoritesOnly
@@ -1551,7 +1555,7 @@
 {/snippet}
 
 {#snippet slotTiles(s: Section, picked: boolean)}
-	{@const editing = !picked && edit.active}
+	{@const editing = edit.active}
 	{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
 	{@const hasGear = sectionHasGear(s)}
 	<div
@@ -1925,7 +1929,10 @@
 				onkeep={keepLooks}
 				{worn}
 				ontrash={trashSelected}
-				ondone={() => void edit.finish(focusAfterEdit)}
+				ondone={() => {
+					closePicker();
+					void edit.finish(focusAfterEdit);
+				}}
 			/>
 		{/if}
 		<div class="wardrobe-panes">
@@ -2109,22 +2116,17 @@
 							>
 								{#each own as s (s.key)}
 									{@const on = tryingOn ? null : wornIn(s.key)}
-									{@const canBrowse =
-										edit.active &&
-										filteredSections.some(
-											(section) => section.key === s.key && section.items.length > 0
-										)}
+									{@const canBrowse = pickerSections.some((section) => section.key === s.key)}
 									<li>
 										<button
 											class="bu-tile item-tile equipped-slot"
 											data-variant={on ? undefined : 'empty'}
 											data-equipped-slot={s.key}
 											data-trail="wardrobe.equippedSlot"
-											popovertarget={edit.active ? undefined : 'equipped-picker'}
-											aria-haspopup={edit.active ? undefined : 'dialog'}
-											aria-expanded={edit.active ? undefined : pickerOpen && pickerFor === s.key}
-											aria-controls={canBrowse ? sectionId(s.key) : undefined}
-											disabled={edit.active && !canBrowse}
+											popovertarget={canBrowse ? 'equipped-picker' : undefined}
+											aria-haspopup={canBrowse ? 'dialog' : undefined}
+											aria-expanded={canBrowse ? pickerOpen && pickerFor === s.key : undefined}
+											disabled={!canBrowse}
 											aria-label={edit.active
 												? t('wardrobe.labelItems', { label: s.label })
 												: on
@@ -2132,13 +2134,6 @@
 													: t('wardrobe.equippedSlotEmpty', { label: s.label })}
 											title={!edit.active && on ? on.name : undefined}
 											onclick={() => {
-												if (edit.active) {
-													void show(s.key);
-													document.getElementById(`${sectionId(s.key)}-title`)?.focus({
-														preventScroll: true
-													});
-													return;
-												}
 												fitPicker();
 												// The same cell toggles the picker closed; another cell reopens it for its slot.
 												if (pickerOpen && pickerFor !== s.key) closePicker();
@@ -2175,12 +2170,7 @@
 							data-dragged={(!drag?.source.item && drag?.source.key === s.key) || undefined}
 						>
 							{#if s.fromOthers}<GroupIcon group={s.key} surface="header" />{/if}
-							<h3
-								class="bu-section-title"
-								id="{sectionId(s.key)}-title"
-								aria-label={s.label}
-								tabindex="-1"
-							>
+							<h3 class="bu-section-title" id="{sectionId(s.key)}-title" aria-label={s.label}>
 								{#if s.fromOthers || edit.active}{s.label}{:else}<button
 										class="bu-action section-menu"
 										aria-label={s.label}
@@ -2681,14 +2671,15 @@
 						picker?.style.setProperty('--picker-gutter', `${Math.max(0, gutter)}px`);
 					}
 					popoverFocus(e, false);
-					// Opens on what the slot wears now (Empty when bare), like a menu on its current choice.
+					// In Edit, focus a selected item or the first available checkbox. Otherwise focus what is worn.
 					const slot = pickerFor;
 					if (pickerOpen)
 						requestAnimationFrame(() => {
 							if (!pickerOpen || pickerFor !== slot) return;
 							(
-								picker?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-								picker?.querySelector<HTMLElement>('button')
+								picker?.querySelector<HTMLElement>(
+									edit.active ? '[aria-checked="true"]:enabled' : '[aria-pressed="true"]'
+								) ?? picker?.querySelector<HTMLElement>('button:enabled')
 							)?.focus();
 						});
 				}}

@@ -16443,17 +16443,30 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await expect(headSlot).toHaveAccessibleName('Head items');
 		await expect(slots.getByRole('button', { name: 'Face items', exact: true })).toBeDisabled();
 		await headSlot.press('Enter');
-		const headTitle = head.getByRole('heading', { name: 'Head', exact: true });
-		await expect(headTitle).toBeFocused();
-		await expect(headTitle).toBeInViewport();
+		const picker = page.getByRole('dialog', { name: 'Head items', exact: true });
+		const pickerHat = picker.getByRole('checkbox', { name: /^Wizard hat/ });
+		const pickerHelmet = picker.getByRole('checkbox', { name: /^Steel helmet/ });
+		await expect(headSlot).toHaveAttribute('aria-expanded', 'true');
+		await expect(pickerHelmet).toBeFocused();
 		await expect(trash).toBeDisabled();
 		await expect(hatBox).not.toBeChecked();
-		await hatBox.tap();
+		await pickerHat.tap();
+		await expect(pickerHat).toBeChecked();
 		await expect(hatBox).toBeChecked();
+		await pickerHat.press('Escape');
+		await expect(picker).toBeHidden();
+		await expect(headSlot).toBeFocused();
+		await helmetBox.tap();
 		await page.locator('[data-rail-equipped]').tap();
 		await expect(headSlot).not.toHaveAttribute('data-selected');
 		await headSlot.tap();
-		await expect(hatBox).toBeChecked();
+		await expect(pickerHat).toBeChecked();
+		await expect(pickerHelmet).toBeChecked();
+		await pickerHat.tap();
+		await expect(hatBox).not.toBeChecked();
+		await headSlot.tap();
+		await expect(picker).toBeHidden();
+		await expect(helmetBox).toBeChecked();
 		await done.tap();
 
 		async function start() {
