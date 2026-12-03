@@ -3163,7 +3163,10 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await host.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
 	const hideBody = host.getByRole('button', { name: 'Hide Body', exact: true });
-	if (!(await hideBody.isVisible())) await host.getByRole('button', { name: 'Layers' }).click();
+	const layers = host.getByRole('list', { name: 'Layers' });
+	if (!(await layers.isVisible())) await host.getByRole('button', { name: 'Layers' }).click();
+	// Pixiful shows a layer's eye only while the row is hovered or focused.
+	await layers.getByRole('button', { name: 'Body', exact: true }).hover();
 	await hideBody.click();
 	await close.click();
 	await expect(editor).toBeHidden();
