@@ -55,9 +55,15 @@
 		closeSettings,
 		settingsLabels,
 		settingsNavigation,
+		settingsText,
 		takeSettingsReturnFocus,
+		type SettingsLabel,
 		type SettingsSection
 	} from './settingsNavigation.svelte.ts';
+	/* @automation-only */
+	import Plug from '@lucide/svelte/icons/plug';
+	import { isDesktop } from '../desktop/native.ts';
+	/* @end-automation-only */
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -122,6 +128,18 @@
 				{ id: 'pixellab-website', label: 'settings.pixelLabWebsite' }
 			]
 		},
+		/* @automation-only */
+		...(isDesktop() && !workspaceCopy
+			? [
+					{
+						id: 'ai-apps',
+						label: 'desktop.aiApps',
+						icon: Plug,
+						entries: [{ id: 'connect-ai-apps', label: 'desktop.connectAiApps', names: ['MCP'] }]
+					} as const
+				]
+			: []),
+		/* @end-automation-only */
 		{
 			id: 'general',
 			label: settingsLabels.general,
@@ -355,9 +373,14 @@
 		}
 	] satisfies {
 		id: SettingsSection;
-		label: WhisperKey;
+		label: SettingsLabel;
 		icon: typeof Settings2;
-		entries: { id: string; label: WhisperKey; terms?: WhisperKey[]; names?: readonly string[] }[];
+		entries: readonly {
+			id: string;
+			label: SettingsLabel;
+			terms?: WhisperKey[];
+			names?: readonly string[];
+		}[];
 	}[];
 	const available = sections.filter(
 		(section) =>
@@ -366,7 +389,11 @@
 				!['pixellab', 'library', 'trash', 'developer'].includes(section.id))
 	);
 	const groups: SettingsSection[][] = [
-		['pixellab'],
+		[
+			'pixellab',
+			/* @automation-only */ 'ai-apps'
+			/* @end-automation-only */
+		],
 		['general', 'audio', 'wardrobe', 'mount', 'live'],
 		['characters', 'moves', 'states', 'items'],
 		['export', 'library', 'trash'],
@@ -438,8 +465,9 @@
 		return searchable.filter(({ section, entry }) => {
 			const text = normalize(
 				[
-					...[entry.label, ...('terms' in entry ? (entry.terms ?? []) : [])].map((key) => t(key)),
-					...(entry.id === 'reset' ? [] : [t(section.label)]),
+					settingsText(entry.label),
+					...('terms' in entry ? (entry.terms ?? []).map((key) => t(key)) : []),
+					...(entry.id === 'reset' ? [] : [settingsText(section.label)]),
 					...(entry.id === 'about' && $pwa.enabled ? [t('versionRow.checkForUpdates')] : []),
 					...('names' in entry ? (entry.names ?? []) : [])
 				].join(' '),
@@ -556,7 +584,7 @@
 							onclick={() => show(section.id)}
 						>
 							<section.icon size={18} aria-hidden="true" />
-							<span class="row-name">{t(section.label)}</span>
+							<span class="row-name">{settingsText(section.label)}</span>
 							<SurfaceChevron />
 						</button>
 					{/each}
@@ -580,7 +608,7 @@
 		aria-label={query.trim()
 			? t('settings.search')
 			: active
-				? t(active.label)
+				? settingsText(active.label)
 				: t('export.sheet.settings')}
 		bind:this={panel}
 	>
@@ -594,9 +622,9 @@
 					onclick={() => show(section.id, entry.id)}
 				>
 					<span class="row-name"
-						>{#if entry.id === 'reset'}{openerLabel(t(entry.label))}{:else}{t(entry.label)}<small
-								class="bu-muted">{t(section.label)}</small
-							>{/if}</span
+						>{#if entry.id === 'reset'}{openerLabel(settingsText(entry.label))}{:else}{settingsText(
+								entry.label
+							)}<small class="bu-muted">{settingsText(section.label)}</small>{/if}</span
 					>
 					<SurfaceChevron />
 				</button>
@@ -605,7 +633,7 @@
 			{/each}
 		{:else if active}
 			<div class="settings-panel-heading">
-				<h3 class="settings-heading" tabindex="-1">{t(active.label)}</h3>
+				<h3 class="settings-heading" tabindex="-1">{settingsText(active.label)}</h3>
 				{#if active.id === 'pixellab'}
 					<div class="wide-reset">
 						<SettingsResetButton
@@ -661,13 +689,6 @@
 					{/snippet}
 				</SettingsItemSegmented>
 				<div data-setting="language" tabindex="-1"><LanguagePicker settings /></div>
-				<!-- @automation-only -->
-				{#if import.meta.env.MODE === 'desktop' && '__TAURI__' in window && !workspaceCopy}
-					{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
-						<ConnectAiApps />
-					{/await}
-				{/if}
-				<!-- @end-automation-only -->
 				{#if tipsEnabled}
 					<SettingsItemButton
 						data-setting="tips"
@@ -680,6 +701,12 @@
 						></SettingsItemButton
 					>
 				{/if}
+				<!-- @automation-only -->
+			{:else if active.id === 'ai-apps'}
+				{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
+					<ConnectAiApps disabled={busy} />
+				{/await}
+				<!-- @end-automation-only -->
 			{:else if active.id === 'audio'}
 				<AudioSettings />
 			{:else if active.id === 'wardrobe'}

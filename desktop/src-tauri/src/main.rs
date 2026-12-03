@@ -66,10 +66,20 @@ fn main() {
             commands::desktop_setup
         ])
         .setup(move |app| {
+            #[cfg(all(windows, feature = "test-isolation"))]
+            eprintln!("Isolated Studio: claiming profile");
             app.manage(own_profile(app)?);
+            #[cfg(all(windows, feature = "test-isolation"))]
+            eprintln!("Isolated Studio: starting MCP IPC");
             app.manage(commands::Desktop::start()?);
+            #[cfg(all(windows, feature = "test-isolation"))]
+            eprintln!("Isolated Studio: creating tray");
             create_tray(app)?;
+            #[cfg(all(windows, feature = "test-isolation"))]
+            eprintln!("Isolated Studio: creating WebView2 window");
             let window = create_window(app)?;
+            #[cfg(all(windows, feature = "test-isolation"))]
+            eprintln!("Isolated Studio: WebView2 window created");
             if show_on_start.load(Ordering::Relaxed) {
                 show(&window)?;
             }

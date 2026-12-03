@@ -1,8 +1,11 @@
 import { doc, ui } from './state.svelte.ts';
-import type { WhisperKey } from 'svelte-whisper';
+import { t, type WhisperKey } from 'svelte-whisper';
 import type { CreationSection } from './creationSettings.ts';
+/* @automation-only */
+import { desktopText } from '../locales/desktop/index.ts';
+/* @end-automation-only */
 
-export type SettingsSection =
+type StandardSettingsSection =
 	| 'general'
 	| 'audio'
 	| 'wardrobe'
@@ -32,7 +35,28 @@ export const settingsLabels = {
 	trash: 'settings.trash',
 	developer: 'developer.title',
 	about: 'settings.about'
-} satisfies Record<SettingsSection, WhisperKey>;
+} satisfies Record<StandardSettingsSection, WhisperKey>;
+
+// prettier-ignore
+export type SettingsSection = StandardSettingsSection /* @automation-only */ | 'ai-apps'; /* @end-automation-only */
+
+// prettier-ignore
+export type SettingsLabel = WhisperKey /* @automation-only */ | 'desktop.aiApps' | 'desktop.connectAiApps'; /* @end-automation-only */
+
+export function settingsText(label: SettingsLabel) {
+	/* @automation-only */
+	if (label === 'desktop.aiApps') return desktopText('aiApps');
+	if (label === 'desktop.connectAiApps') return desktopText('title');
+	/* @end-automation-only */
+	return t(label);
+}
+
+export function settingsPageTitle(section: SettingsSection) {
+	/* @automation-only */
+	if (section === 'ai-apps') return settingsText('desktop.aiApps');
+	/* @end-automation-only */
+	return t(settingsLabels[section]);
+}
 
 export const settingsNavigation = $state<{
 	section: SettingsSection | null;

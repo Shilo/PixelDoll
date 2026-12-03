@@ -1654,6 +1654,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	const nav = settings.getByRole('navigation', { name: 'Settings', exact: true });
+	await expect(nav.getByRole('button', { name: 'AI apps', exact: true })).toHaveCount(0);
 	const pageReset = settings.getByRole('button', { name: 'Reset this page', exact: true });
 	// Reset all is the last row of the index at every size, never a header button.
 	const resetAll = settings.getByRole('button', { name: 'Reset all settings…', exact: true });

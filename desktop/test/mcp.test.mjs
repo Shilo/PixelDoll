@@ -281,6 +281,7 @@ async function fixture(t) {
 			return pages;
 		}, 45_000).catch((error) => {
 			t.diagnostic(`CDP startup stage: ${waitingFor}.`);
+			if (startup?.stderr.trim()) t.diagnostic(startup.stderr.trim());
 			throw error;
 		});
 		const target = new URL(targets[0].webSocketDebuggerUrl);
@@ -571,6 +572,31 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(build.version, a.getServerVersion()?.version);
 	assert.match(build.platform, /^windows-(x86_64|aarch64|x86)$/);
 	assert.equal(build.updates, false, 'Isolated builds must never advertise public updates.');
+	await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
+		key: ',', ctrlKey: true, cancelable: true
+	}))`);
+	await until('AI apps in Settings navigation', () =>
+		cdp.evaluate('document.querySelector(\'[data-setting-section="ai-apps"]\')?.textContent.includes("AI apps")')
+	);
+	await cdp.evaluate(`(() => {
+		const search = document.querySelector('.settings-index input[type="search"]');
+		search.value = 'MCP';
+		search.dispatchEvent(new Event('input', { bubbles: true }));
+	})()`);
+	await until('Connect AI apps in Settings search', () => cdp.evaluate(`(() => {
+		const result = [...document.querySelectorAll('.settings-panel .search-result')]
+			.find((row) => row.textContent.includes('Connect AI apps'));
+		if (!result) return false;
+		result.click();
+		return true;
+	})()`));
+	await until('the connection control on the AI apps page', () => cdp.evaluate(`(() => {
+		const panel = document.querySelector('.settings-panel');
+		return panel?.getAttribute('aria-label') === 'AI apps' &&
+			!!panel.querySelector('[data-setting="connect-ai-apps"]');
+	})()`));
+	await cdp.evaluate(`document.querySelector('dialog.settings-sheet[open]')
+		.dispatchEvent(new Event('cancel', { cancelable: true }))`);
 	assert.deepEqual((await cdp.invoke('desktop_clients')).map(({ id, status }) => ({ id, status })), [
 		{ id: 'claude-code', status: 'ready' }
 	]);

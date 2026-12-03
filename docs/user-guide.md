@@ -27,7 +27,7 @@ xattr -dr com.apple.quarantine "/Applications/PixelDoll.app"
 
 The desktop preview uses a per-user Windows installer. After [installing PixelDoll](#install-pixeldoll-desktop), open it from the Start menu. If you're building the installer from source, follow the [desktop build instructions](architecture/desktop-mcp.md#build-the-windows-installer).
 
-1. Open **Settings > Appearance > Connect AI apps**. Select **Connect** to set up the detected apps marked **Ready to connect**. If an app needs manual setup, use **Copy setup** and follow that client's configuration instructions. If the list is empty, open the AI app once and select **Check again**.
+1. Open **Settings > AI apps > Connect AI apps**. Select **Connect** to set up the detected apps marked **Ready to connect**. If an app needs manual setup, use **Copy setup** and follow that client's configuration instructions. If the list is empty, open the AI app once and select **Check again**.
 2. Reload the client's MCP configuration or start a fresh session. Ask, “Use PixelDoll to list my characters and show me a preview of the demo.” The desktop connection is designed to open PixelDoll on demand, including when its window is closed. [Client setup and troubleshooting](agent-integration.md)
 3. For generation, connect your PixelLab key in desktop PixelDoll and review the spending request there. If the AI app loses its connection during a job, check PixelDoll **Activity** before asking it to retry. A request already sent to PixelLab may finish and charge your account.
 
