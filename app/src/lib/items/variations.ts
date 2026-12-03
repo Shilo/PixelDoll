@@ -129,9 +129,12 @@ export async function prepareRigSetupLooks(before: StoredProject, after: StoredP
 	>();
 	const hasSlot = (rec: StoredProject, slot: string) =>
 		rec.manifest.slots?.some(({ id }) => id === slot) || SLOTS.some(({ id }) => id === slot);
-	if (before.id === after.id && frozenArtwork(before) === frozenArtwork(after)) {
+	if (before.id === after.id) {
+		const frozen = frozenArtwork(before) === frozenArtwork(after);
 		await Promise.all(
 			Object.entries(before.itemVariations ?? {}).map(async ([id, batch]) => {
+				// A pull can add live move rows alongside setup. Pinned previews still use their saved rows.
+				if (!frozen && !batch.directionSource) return;
 				const oldSource = { ...before, ...batch.directionSource };
 				const newSource = { ...after, ...batch.directionSource };
 				const slot = batch.plan.spec.slot;
@@ -139,6 +142,12 @@ export async function prepareRigSetupLooks(before: StoredProject, after: StoredP
 					!hasSlot(oldSource, slot) ||
 					!hasSlot(newSource, slot) ||
 					batch.plan.rigId !== before.id
+				)
+					return;
+				// A pulled revision may include a category edit alongside setup.
+				if (
+					stableStringify(slotVersion(requireSlot(oldSource.manifest, slot))) !==
+					stableStringify(slotVersion(requireSlot(newSource.manifest, slot)))
 				)
 					return;
 				const oldInput = itemVariantVersionInput(oldSource, slot);

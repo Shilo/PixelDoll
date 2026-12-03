@@ -6,6 +6,7 @@ import { LocalizedError } from '../message.ts';
 import { deleteStoredWork, generationWork, runningFlow, type StoredWork } from './db.ts';
 import { CREATE_DRAFT_PREFIX, incompatibleKind } from './incompatible.ts';
 import { RECENTLY_DELETED_PREFIX } from './recently-deleted.ts';
+import { CHARACTER_DELETION_PREFIX } from './character-deletion.ts';
 import type { StoredProject } from './project.ts';
 
 const WORK_KEYS = new Set(['studio-drafts', 'm3-drafts', 'studio-move', 'studio-setup']);
@@ -16,6 +17,7 @@ const workKey = (key: string) =>
 	key.startsWith('dress-') ||
 	key.startsWith(CREATE_DRAFT_PREFIX) ||
 	key.startsWith(RECENTLY_DELETED_PREFIX) ||
+	key.startsWith(CHARACTER_DELETION_PREFIX) ||
 	WORK_KEYS.has(key);
 /** Research pages keep their own ledgers and budgets beside the Studio's. */
 const studioJob = (job: { tag?: unknown }) =>

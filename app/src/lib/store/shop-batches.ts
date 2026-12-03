@@ -83,3 +83,23 @@ export function retargetShopBatches(
 		}
 	}
 }
+
+export function shopDirectionSource(from: Pick<StoredProject, 'manifest' | 'skeletons'>) {
+	return structuredClone({
+		manifest: {
+			...from.manifest,
+			items: from.manifest.items.filter(({ id }) => id === from.manifest.rig.baseItem),
+			presets: []
+		},
+		skeletons: from.skeletons
+	});
+}
+
+/** Keep the pose a paid preview was built against when changing its character's directions. */
+export function retainShopDirectionSource(
+	batches: StoredProject['itemVariations'],
+	from: Pick<StoredProject, 'manifest' | 'skeletons'>
+): void {
+	for (const batch of Object.values(batches ?? {}))
+		batch.directionSource ??= shopDirectionSource(from);
+}

@@ -91,6 +91,30 @@ function agentKey(envFile: string, apiBase: string | undefined): Plugin {
 				? html.replace("connect-src 'self'", `connect-src 'self' ${new URL(apiBase).origin}`)
 				: html,
 		configureServer(server) {
+			// Cloud Save provider tests: the test accounts' refresh tokens from the .env (docs/handoff/cloud-save/owner-checklist.md),
+			// so no agent ever opens a sign-in page. ?provider=google|dropbox; 404 when that token is not set.
+			server.middlewares.use('/__dev/sync-credentials', (req, res) => {
+				res.setHeader('cache-control', 'no-store');
+				const provider = new URL(req.url ?? '', 'http://x').searchParams.get('provider');
+				const name = {
+					google: 'GOOGLE_SYNC_TEST_REFRESH_TOKEN',
+					dropbox: 'DROPBOX_SYNC_TEST_REFRESH_TOKEN'
+				}[provider ?? ''];
+				if (!localSameOrigin(req) || !name) {
+					res.statusCode = 403;
+					return res.end();
+				}
+				const line = existsSync(envFile)
+					? readFileSync(envFile, 'utf8')
+							.split(/\r?\n/)
+							.find((entry) => entry.startsWith(`${name}=`))
+					: undefined;
+				const token = line?.slice(name.length + 1).trim();
+				res.statusCode = token ? 200 : 404;
+				res.end(
+					token ? JSON.stringify({ provider, refreshToken: token, accountId: 'agent-test' }) : ''
+				);
+			});
 			server.middlewares.use('/__dev/pixellab-key', (req, res) => {
 				res.setHeader('cache-control', 'no-store');
 				if (!localSameOrigin(req)) {
@@ -181,6 +205,35 @@ function startupPreload(): Plugin {
 	};
 }
 
+// Keep the English catalog as a single translation source. The Settings and Export chunks load their own copy.
+function cloudCopy(): Plugin {
+	const english = normalizePath(fileURLToPath(new URL('./src/locales/en.json', import.meta.url)));
+	const moduleId = '\0pixeldoll-cloud-copy';
+	function split(json: string) {
+		const { cloudSync, github, ...base } = JSON.parse(
+			json
+		) as typeof import('./src/locales/en.json');
+		const { title, attention, ...details } = cloudSync;
+		return {
+			base: { ...base, cloudSync: { title, attention } },
+			details: { cloudSync: details, github }
+		};
+	}
+	return {
+		name: 'pixeldoll-cloud-copy',
+		enforce: 'pre',
+		resolveId: (id) => (id === 'virtual:pixeldoll-cloud-copy' ? moduleId : undefined),
+		load(id) {
+			if (id !== moduleId) return;
+			this.addWatchFile(english);
+			return `export default ${JSON.stringify(split(readFileSync(english, 'utf8')).details)};`;
+		},
+		transform(json, id) {
+			if (id === english) return { code: JSON.stringify(split(json).base), map: null };
+		}
+	};
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
 	if (command === 'build' && mode === 'agent')
@@ -204,6 +257,7 @@ export default defineConfig(({ command, mode }) => {
 			svelte(),
 			devTools(),
 			startupPreload(),
+			cloudCopy(),
 			agent && agentKey(envFile, apiBase),
 			command === 'build' && pwaBuild({ build, version, commit })
 		],

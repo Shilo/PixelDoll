@@ -5,6 +5,7 @@ import type { RepairReview } from '../../src/lib/items/run.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import type { Gen } from '../../src/studio/state.svelte.ts';
 import { message } from '../../src/lib/message.ts';
 import { characterFacts } from '../../src/studio/model.ts';
 import { readFileSync } from 'node:fs';
@@ -28,6 +29,7 @@ const mocks = vi.hoisted(() => ({
 	get: vi.fn(),
 	del: vi.fn(),
 	update: vi.fn(),
+	commitDrafts: vi.fn<() => Promise<void>>(),
 	clear: vi.fn(),
 	subscribe: vi.fn(),
 	handoff: vi.fn(),
@@ -141,6 +143,11 @@ beforeAll(async () => {
 	await import('../../src/studio/state.svelte.ts');
 	vi.unstubAllGlobals();
 });
+const DRAFTS_KEY = 'studio-drafts';
+type DraftRecord = { id: string; gens: Gen[] };
+let draftStorage: { record?: DraftRecord; commits: DraftRecord[] };
+const draftsSaved = () => draftStorage.commits;
+
 beforeEach(() => {
 	vi.resetModules();
 	Object.values(mocks).forEach((m) => m.mockReset());
@@ -150,8 +157,30 @@ beforeEach(() => {
 	mockAccount.revision = 0;
 	mockQueueKey.current = 'synthetic-queue-key';
 	mocks.put.mockResolvedValue(undefined);
-	mocks.get.mockResolvedValue(undefined);
+	const storage: typeof draftStorage = { commits: [] };
+	draftStorage = storage;
+	mocks.get.mockImplementation(async (_store, key) =>
+		key === DRAFTS_KEY ? structuredClone(storage.record) : undefined
+	);
+	mocks.commitDrafts.mockResolvedValue(undefined);
+	let draftTransaction = Promise.resolve();
 	mocks.update.mockImplementation(async (store, key, change, _relatedKeys, preserve) => {
+		if (store === 'projects' && key === DRAFTS_KEY) {
+			// Read the last committed record and publish the cloned write only after the transaction succeeds.
+			const write = draftTransaction.then(async () => {
+				const saved: DraftRecord = change(structuredClone(storage.record), () => undefined);
+				const snapshot = structuredClone(saved);
+				await mocks.commitDrafts();
+				storage.record = snapshot;
+				storage.commits.push(snapshot);
+				return saved;
+			});
+			draftTransaction = write.then(
+				() => undefined,
+				() => undefined
+			);
+			return write;
+		}
 		if (!preserve) return;
 		const previous = await mocks.get(store, key);
 		const archived = preserve(previous);
@@ -1447,9 +1476,12 @@ test('free item palette refresh preserves the outfit, selected view and inspecto
 	s.ui.anim = 'slash';
 	s.ui.dir = 'west';
 	s.ui.frame = 3;
-	const project = { manifest: { name: 'Refreshed palette' }, images: new Map() };
+	const project = {
+		manifest: { ...fixtureManifest(), name: 'Refreshed palette' },
+		images: new Map()
+	};
 	mocks.match.mockResolvedValue(undefined);
-	mocks.load.mockResolvedValue({ project });
+	mocks.load.mockResolvedValue({ project, rec: { manifest: project.manifest } });
 	await s.matchItemPalette('project', 'sword', 'slash', 'west', itemColorPlan);
 	expect(mocks.match).toHaveBeenCalledWith(
 		'project',
@@ -1486,8 +1518,8 @@ test('free item palette cannot replace a newer pending navigation even while the
 });
 
 test('free item palette applies only the newest refresh when two item corrections complete close together', async () => {
-	const older = pending<{ project: any }>(),
-		newer = pending<{ project: any }>();
+	const older = pending<{ project: any; rec?: { manifest: unknown } }>(),
+		newer = pending<{ project: any; rec: { manifest: unknown } }>();
 	mocks.match.mockResolvedValue(undefined);
 	mocks.load.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
 	const s = await import('../../src/studio/state.svelte.ts');
@@ -1496,10 +1528,15 @@ test('free item palette applies only the newest refresh when two item correction
 	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
 	const second = s.matchItemPalette('project', 'second-item', 'slash', 'west', itemColorPlan);
 	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
-	const currentProject = { manifest: { name: 'Both corrections' }, images: new Map() };
-	newer.resolve({ project: currentProject });
+	const currentProject = {
+		manifest: { ...fixtureManifest(), name: 'Both corrections' },
+		images: new Map()
+	};
+	newer.resolve({ project: currentProject, rec: { manifest: currentProject.manifest } });
 	await second;
-	older.resolve({ project: { manifest: { name: 'Older snapshot' }, images: new Map() } });
+	older.resolve({
+		project: { manifest: { ...fixtureManifest(), name: 'Older snapshot' }, images: new Map() }
+	});
 	await first;
 	expect(s.store.project).toBe(currentProject);
 });
@@ -1511,9 +1548,10 @@ test('a palette refresh re-reads export preferences saved after its project read
 	s.doc.id = 'project';
 	s.store.project = structuredClone(original);
 	mocks.match.mockResolvedValue(undefined);
-	mocks.load
-		.mockReturnValueOnce(first.promise)
-		.mockImplementationOnce(async () => ({ project: structuredClone(s.store.project) }));
+	mocks.load.mockReturnValueOnce(first.promise).mockImplementationOnce(async () => {
+		const project = structuredClone(s.store.project!);
+		return { project, rec: { manifest: project.manifest } };
+	});
 	const refreshing = s.matchItemPalette('project', 'sword', 'walk', 'south', itemColorPlan);
 	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalledOnce());
 	s.store.project.manifest.rig.animations[0].loop = false;
@@ -1581,11 +1619,12 @@ test('concurrent item starts claim distinct draft ids while the item pipeline lo
 	expect(new Set(ids).size).toBe(2);
 	// Each start also runs its draft (the mocked queue cannot submit, so both end failed); let that finish inside the test.
 	await vi.waitFor(() => expect(s.gens.map((g) => g.phase)).toEqual(['failed', 'failed']));
-	await vi.waitFor(() =>
-		expect(
-			mocks.put.mock.calls.filter(([, key]) => key === 'studio-drafts').length
-		).toBeGreaterThanOrEqual(4)
-	);
+	await vi.waitFor(() => expect(draftsSaved().length).toBeGreaterThanOrEqual(4));
+	expect(
+		draftsSaved()
+			.at(-1)
+			?.gens.map((g) => g.draft.spec.id)
+	).toEqual(ids);
 });
 
 const fixtureManifest = () =>
@@ -1600,13 +1639,9 @@ test.each(['same character', 'another character', 'another selection'])(
 			held = pending<void>(),
 			storing = pending<void>();
 		mocks.load.mockResolvedValue({ rec: { id: 'project', manifest: project.manifest }, project });
-		let first = true;
-		mocks.put.mockImplementation(async (_store, key) => {
-			if (key === 'studio-drafts' && first) {
-				first = false;
-				storing.resolve();
-				await held.promise;
-			}
+		mocks.commitDrafts.mockImplementationOnce(() => {
+			storing.resolve();
+			return held.promise;
 		});
 		const s = await import('../../src/studio/state.svelte.ts');
 		s.doc.id = 'project';
@@ -1745,8 +1780,6 @@ test('a step back to the default look saves the default order', async () => {
 	// Leave no save pending for the tests that follow.
 	await s.flushSave();
 });
-
-const draftsSaved = () => mocks.put.mock.calls.filter(([, key]) => key === 'studio-drafts');
 
 describe('undo history', () => {
 	/** Saved records in memory, written through the same db calls the Studio uses. */
@@ -2150,6 +2183,40 @@ describe('undo history', () => {
 			south: `sha256:${matched}`
 		});
 		expect(s.doc.undo).toEqual([]);
+	});
+
+	test('a quiet reload restores an interrupted outfit save alongside newer saved equipment', async () => {
+		const { s, saved } = await opened('rig-a');
+		const { dressOf } = await import('../../src/lib/dress/project.ts');
+		const pending = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => pending.get(key) ?? null,
+			setItem: (key: string, value: string) => pending.set(key, value),
+			removeItem: (key: string) => pending.delete(key)
+		});
+		const record = saved.get('rig-a');
+		const initial = structuredClone(record.dress.current);
+		const key = 'pixeldoll.unsaved.rig-a';
+		pending.set(
+			key,
+			JSON.stringify({
+				...dressOf(record.manifest, {
+					...initial,
+					items: { ...initial.items, head: 'hat_wizard' }
+				}),
+				outfitBase: initial
+			})
+		);
+		record.dress.current.items.back = 'cape_red';
+
+		await s.openProject('rig-a', { quiet: true });
+
+		expect(s.doc.items).toMatchObject({ head: 'hat_wizard', back: 'cape_red' });
+		expect(saved.get('rig-a').dress.current.items).toMatchObject({
+			head: 'hat_wizard',
+			back: 'cape_red'
+		});
+		expect(pending.has(key)).toBe(false);
 	});
 
 	test('a dress step made before Adjust frame still undoes and redoes over the changed frame', async () => {
@@ -3435,6 +3502,20 @@ const draftGen = (id: string, rigId: string, phase = 'running') => ({
 	status: ''
 });
 
+test('a cloud deletion removes archived drafts from Activity without clearing other drafts', async () => {
+	const state = await import('../../src/studio/state.svelte.ts');
+	const { studioHooks } = await import('../../src/lib/sync/connection.ts');
+	const archived = draftGen('archived', 'rig-deleted', 'failed') as unknown as Gen;
+	const retained = draftGen('retained', 'rig-other', 'failed') as unknown as Gen;
+	draftStorage.record = { id: DRAFTS_KEY, gens: [archived, retained] };
+	await state.loadGens();
+	expect(state.gens).toHaveLength(2);
+
+	draftStorage.record = { id: DRAFTS_KEY, gens: [retained] };
+	studioHooks.applied(['rig-deleted']);
+	await vi.waitFor(() => expect(state.gens.map((g) => g.draft.spec.id)).toEqual(['retained']));
+});
+
 test('a worn draft overlays the outfit but never reaches autosave, undo or saved outfits; a saved item and discard clear it', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	s.store.project = { manifest: fixtureManifest(), images: new Map() };
@@ -3540,6 +3621,7 @@ describe('accepted draft publication', () => {
 			s.wearDraft(id);
 			return g;
 		});
+		draftStorage.record = { id: DRAFTS_KEY, gens: structuredClone(drafts) };
 		return { s, project, saved, drafts, accept };
 	}
 
@@ -3580,24 +3662,18 @@ describe('accepted draft publication', () => {
 				mocks.put.mock.calls.filter(([, key]) => key === 'dress-fixture:acceptance').at(-1)![2]
 					.current.items
 			).toMatchObject({ head: 'new_hat', back: 'new_cape' });
-			expect(
-				draftsSaved().map(([, , snapshot]) =>
-					snapshot.gens.map((g: GenOf<typeof s>) => g.draft.spec.id)
-				)
-			).toEqual([['new_cape'], []]);
+			expect(draftsSaved().map((snapshot) => snapshot.gens.map((g) => g.draft.spec.id))).toEqual([
+				['new_cape'],
+				[]
+			]);
 		}
 	);
 
 	test('failed draft-ledger persistence keeps the saved draft visible and later snapshots exclude it', async () => {
 		const { s, project, saved, drafts, accept } = await setup();
-		let failed = false;
-		mocks.put.mockImplementation(async (_store, key) => {
-			if (key === 'studio-drafts' && !failed) {
-				failed = true;
-				throw new Error('Draft ledger unavailable');
-			}
-		});
+		mocks.commitDrafts.mockRejectedValueOnce(new Error('Draft ledger unavailable'));
 		await expect(s.acceptGen(drafts[0], true)).rejects.toThrow('Draft ledger unavailable');
+		expect(draftsSaved()).toHaveLength(0);
 		expect(drafts[0].draft.acceptedAt).toBeTypeOf('string');
 		expect(saved.manifest.items.some((i) => i.id === 'new_hat')).toBe(true);
 		expect(s.store.project).toBe(project);
@@ -3609,7 +3685,7 @@ describe('accepted draft publication', () => {
 		expect(mocks.source).not.toHaveBeenCalled();
 		// An independent draft action must not repersist the accepted one while its preview remains in memory.
 		expect(await s.discardGen(drafts[1])).toBe(true);
-		expect(draftsSaved().at(-1)![2].gens).toEqual([]);
+		expect(draftsSaved().at(-1)?.gens).toEqual([]);
 		expect(s.gens).toEqual([drafts[0]]);
 		expect(await s.acceptGen(drafts[0], true)).toBe(true);
 		expect(s.gens).toHaveLength(0);
@@ -3839,6 +3915,10 @@ describe('optional review', () => {
 		other.draft.spec.id = 'other-draft';
 		other.phase = 'failed';
 		state.gens.push(other);
+		draftStorage.record = {
+			id: DRAFTS_KEY,
+			gens: [...draftStorage.record!.gens, structuredClone(other)]
+		};
 		generation.draft.calls.push({
 			recId: 'cancel-record',
 			old: [],
@@ -3851,19 +3931,17 @@ describe('optional review', () => {
 		const cancel = state.cancelGen(generation);
 		const failure = expect(cancel).rejects.toThrow('Ledger unavailable');
 		await vi.waitFor(() => expect(mocks.cancelScoped).toHaveBeenCalled());
-		let snapshot: { gens: { phase: string; canceled?: boolean }[] } | undefined;
-		mocks.put.mockImplementation(async (_store, key, value) => {
-			if (key === 'studio-drafts') snapshot = structuredClone(value);
-		});
 		await state.discardGen(other);
-		expect(snapshot!.gens[0]).toMatchObject({ phase: 'running' });
-		expect(snapshot!.gens[0].canceled).toBeUndefined();
+		const snapshot = draftsSaved().at(-1)!;
+		expect(snapshot.gens.map((g) => g.draft.spec.id)).toEqual([generation.draft.spec.id]);
+		expect(snapshot.gens[0]).toMatchObject({ phase: 'running' });
+		expect(snapshot.gens[0].canceled).toBeUndefined();
 		write.reject(new Error('Ledger unavailable'));
 		await failure;
 		expect(generation.cancelSaveFailed).toBe(true);
 		mocks.cancelScoped.mockResolvedValue(undefined);
 		expect(await state.cancelGen(generation)).toBe(true);
-		expect(snapshot!.gens[0]).toMatchObject({ phase: 'failed', canceled: true });
+		expect(draftsSaved().at(-1)?.gens[0]).toMatchObject({ phase: 'failed', canceled: true });
 	});
 
 	test('a re-roll claims the draft at once, and replaces a cancel whose save failed', async () => {
@@ -3891,11 +3969,8 @@ describe('optional review', () => {
 			kind: 'dress'
 		});
 		mocks.cancelScoped.mockResolvedValue(undefined);
-		mocks.put.mockImplementation(async (_store, key) => {
-			if (key === 'studio-drafts') throw new Error('Drafts unavailable');
-		});
+		mocks.commitDrafts.mockRejectedValueOnce(new Error('Drafts unavailable'));
 		await expect(state.cancelGen(generation)).rejects.toThrow('Drafts unavailable');
-		mocks.put.mockResolvedValue(undefined);
 		expect(generation).toMatchObject({ phase: 'failed', canceled: true, cancelSaveFailed: true });
 		const loading = pending<typeof ctx>(),
 			loads = mocks.load.mock.calls.length;
@@ -3922,8 +3997,11 @@ describe('optional review', () => {
 			id: 'helm0',
 			name: 'New helm'
 		});
-		mocks.update.mockImplementation(async (_store, _id, update) =>
-			update({ id: 'project', manifest: structuredClone(saved) })
+		const update = mocks.update.getMockImplementation()!;
+		mocks.update.mockImplementation(async (...args) =>
+			args[1] === 'project'
+				? args[2]({ id: 'project', manifest: structuredClone(saved) })
+				: update(...args)
 		);
 		mocks.source.mockResolvedValue({
 			project: { manifest: saved, images: new Map() },

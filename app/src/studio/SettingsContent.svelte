@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '../lib/sync/cloud-copy.ts';
 	import { MODEL_NAMES, pickerSearch } from './modelPickers.ts';
 	import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
@@ -8,6 +9,7 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { revealSetting } from './settingsReveal.ts';
 	import { pwa } from '../lib/pwa.ts';
+	import Lazy from './Lazy.svelte';
 	import { getKeyRevision } from '../lib/app.svelte.ts';
 	import { isResettableSection, resetSettings, type ResetScope } from './resetSettings.ts';
 	import { settingsAtDefaults, watchCreationSettings } from './settingsDefaults.svelte.ts';
@@ -17,6 +19,7 @@
 	import {
 		Archive,
 		Clapperboard,
+		Cloud,
 		CodeXml,
 		Download,
 		Gamepad2,
@@ -329,6 +332,25 @@
 			]
 		},
 		{
+			id: 'cloud',
+			label: settingsLabels.cloud,
+			icon: Cloud,
+			entries: [
+				{
+					id: 'cloud-sync',
+					label: 'cloudSync.title',
+					terms: [
+						'cloudSync.intro',
+						'github.teamLibrary',
+						'cloudSync.restore.title',
+						'cloudSync.import.title',
+						'librarySettings.backup'
+					],
+					names: ['Google Drive', 'Dropbox', 'GitHub']
+				}
+			]
+		},
+		{
 			id: 'trash',
 			label: settingsLabels.trash,
 			icon: Trash,
@@ -363,18 +385,20 @@
 		(section) =>
 			!workspaceCopy ||
 			(!isCreationSection(section.id) &&
-				!['pixellab', 'library', 'trash', 'developer'].includes(section.id))
+				!['pixellab', 'library', 'cloud', 'trash', 'developer'].includes(section.id))
 	);
 	const groups: SettingsSection[][] = [
 		['pixellab'],
 		['general', 'audio', 'wardrobe', 'mount', 'live'],
 		['characters', 'moves', 'states', 'items'],
-		['export', 'library', 'trash'],
+		['export', 'library', 'cloud', 'trash'],
 		['developer', 'about']
 	];
 	const navigation = groups
 		.map((group) => available.filter(({ id }) => group.includes(id)))
 		.filter((group) => group.length);
+	const loadCloudSync = () => import('./CloudSyncSettings.svelte');
+	let cloudLoadFailed = $state(false);
 	const canReset = $derived(!workspaceCopy && !settingsNavigation.fromExport);
 	const searchable = $derived(
 		available.flatMap((section) =>
@@ -710,6 +734,16 @@
 				{@render exportSettings(targetEntry)}
 			{:else if active.id === 'library'}
 				<LibrarySettings bind:busy={libraryBusy} bind:reviewing={reviewingBackup} />
+			{:else if active.id === 'cloud'}
+				<div data-setting="cloud-sync" role="group" aria-label={t('cloudSync.title')} tabindex="-1">
+					{#if cloudLoadFailed}
+						<SettingsItemButton onclick={() => (cloudLoadFailed = false)}
+							>{t('common.tryAgain')}</SettingsItemButton
+						>
+					{:else}
+						<Lazy load={loadCloudSync} sheet={false} onLoadError={() => (cloudLoadFailed = true)} />
+					{/if}
+				</div>
 			{:else if active.id === 'trash'}
 				<TrashSettings />
 			{:else if active.id === 'developer'}

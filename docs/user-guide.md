@@ -428,6 +428,40 @@ usage. Your browser may warn you before leaving while jobs are in progress. This
 Unreadable ZIPs cannot be opened. Backups are limited to 64 MB, 5,000 files, and additional artwork and record limits;
 for larger libraries, export individual character ZIPs. Uncommitted edits outside the current character are not included.
 
+## Cloud Sync
+
+Cloud Sync keeps a copy of your saved characters in Google Drive, Dropbox, or a private GitHub team library. It is
+optional. PixelDoll saves on your device and syncs while the app is open.
+
+1. Choose **Settings → Cloud Sync → Connect Google Drive** (or **Connect Dropbox**).
+2. Sign in on Google's or Dropbox's own page and allow access. PixelDoll can use only its own folder: **PixelDoll** in
+   Google Drive, or **Apps/PixelDoll** in Dropbox.
+3. Back in PixelDoll, your library uploads by itself. On another device, connect the same account and it downloads.
+
+If browser storage was cleared, open **Cloud Sync** from the empty Characters library and reconnect the same account or
+team repository.
+
+With PixelDoll open, saved edits usually sync after five seconds. It checks for remote changes on open and then
+every one to five minutes, depending on activity. Offline work syncs when you return online. If the same item was
+changed on two devices, the section shows **Needs your attention**. Choose **Keep this one**, **Keep the other** or
+**Keep both**. A saved edit wins over a concurrent deletion. **Restore an earlier version** lists earlier saves with
+available artwork for a character in your library. For characters deleted on this device, use Trash while the entry is
+available. A remote deletion waits while the character is open in another tab on this device.
+
+**Disconnect this device** stops syncing here and keeps the cloud copy. To withdraw access from every device, open
+**Manage connected apps** and remove PixelDoll in your provider account. **Delete cloud copy** removes the Cloud Sync files
+from the active cloud folder. Your provider applies its own retention rules. Work on your devices stays. Other connected
+devices may upload it again. If you ever lose
+access to the connection, download the PixelDoll folder from your cloud storage and use **Import a downloaded copy**.
+Drafts, PixelLab keys, settings and the generation history stay on each device. See the
+[privacy policy](https://pixeldoll.app/privacy.html).
+
+### GitHub
+
+Choose a private dedicated GitHub repository in **Settings → Cloud Sync → GitHub team library**. Install the PixelDoll GitHub App only on the repositories you intend to use. Confirm the destination before connecting. Existing local characters can be uploaded to the team library when you have write access. Read-only access downloads the library and keeps your edits on this device. A teammate with write access can resolve team conflicts, restore earlier versions, and rebuild a missing library after confirming the repository. Use separate browser profiles to keep a personal library and a team library separate. The first upload can take several minutes for a large library. To remove it, disconnect all collaborators and remove the PixelDoll App's access to the repository before deleting the `pixeldoll-sync` directory in GitHub. Earlier copies remain in Git history. To recover from a repository ZIP, choose **Import a downloaded copy** in Cloud Sync. After disconnecting the team library, **Sign out of GitHub** removes this browser's GitHub grant. Keep the grant to continue exporting to GitHub.
+
+Connect GitHub once in **Settings → Cloud Sync**. From **Export**, choose the desired game format and **Commit to GitHub**. Select a repository, branch and folder, then review the destination. The commit contains the game export files. Choose **Include PixelDoll project** to add the editable project to a downloaded ZIP. If the folder exists, the new export replaces its contents. A protected target can use a pull request, and GitHub handles review and merge. The Project folder and Download ZIP destinations are also available.
+
 ## Export
 
 Open **Export** from the toolbar or **More options**, choose an **Export format**, and download the ZIP.

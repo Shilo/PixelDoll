@@ -9,6 +9,7 @@ import { LocalizedError } from '../message.ts';
 import type { Item, Manifest, Project } from '../store/manifest.ts';
 import { artworkHashPattern, artworkRefs } from '../store/artwork.ts';
 import type { StoredProject } from '../store/project.ts';
+import { retainShopDirectionSource } from '../store/shop-batches.ts';
 import { centeredMirrorFrame, flipH, flipX, mirrorPartner } from './mirror.ts';
 import { opaqueBox } from './normalize.ts';
 import { retainMoveMetadata, retainMoves } from './moves.ts';
@@ -463,16 +464,7 @@ export async function configureDirections<Data extends DirectionData>(
 	const problem = directionProblemError(record.manifest, directions);
 	if (problem) throw problem;
 	const result = structuredClone(record);
-	for (const batch of Object.values(result.itemVariations ?? {})) {
-		batch.directionSource ??= {
-			manifest: structuredClone({
-				...record.manifest,
-				items: record.manifest.items.filter(({ id }) => id === record.manifest.rig.baseItem),
-				presets: []
-			}),
-			skeletons: structuredClone(record.skeletons)
-		};
-	}
+	retainShopDirectionSource(result.itemVariations, record);
 	const { manifest } = result;
 	const original = record.manifest.rig;
 	const { rig } = manifest;

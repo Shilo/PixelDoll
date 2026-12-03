@@ -22,6 +22,47 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   pointing to each other. Reloading the older tabs restores named guidance. If another tab takes a number during a
   reload, the reloading tab uses the lowest available number.
 
+## Cloud Sync
+
+- **GitHub team libraries use one active destination per browser profile.** A private initialized repository is required.
+  Branch rules that require pull requests prevent team writes. Export to GitHub can open a pull request for review.
+- **GitHub repository visibility applies immediately.** PixelDoll checks it before publishing, and GitHub checks the
+  expected branch head atomically. A GitHub administrator can change repository visibility independently.
+- **Remote deletions wait for open character views.** Switch away from the character in all local tabs to let the
+  next sync apply a remote deletion. Browsers without Web Locks keep these deletions deferred.
+- **GitHub sync may take several minutes for large first uploads.** The browser stages the batch and sends each distinct
+  changed blob through GitHub's rate-limited API. Git history keeps old snapshots. To start a smaller history, use a
+  fresh private repository and keep the original available as long as collaborators need it.
+
+Cloud Sync is visible to everyone and offers recovery from a downloaded copy. Connection options appear as the owner
+registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner-checklist.md).
+
+- **iPhone Home Screen sign-in is unproven.** The sign-in is a full-page redirect. Reports up to 2026 say it can land in
+  Safari instead of the installed app. If it does, connect from Safari, or from the app after the owner's phone test
+  settles a fallback.
+- **Merges preserve complete versions.** Independent items and outfits can merge. Two changes to the same item keep one
+  live and the other in a conflict note. When a merge would separate a move from its body frames or an equipped look from
+  its artwork, Cloud Sync keeps both character versions for review.
+- **A character deletion applies only to destinations with shared revision history.** If this device deletes a character
+  before sharing a revision with a destination that already has that character ID, Cloud Sync restores the cloud copy
+  and Studio shows a notice. Delete the character again after it syncs to apply the deletion to that destination.
+- **Try on batches stay on the device that generated them.** Accepted Wardrobe items sync, and completed Try on looks can travel in a manual Library backup.
+- **Old revisions and artwork are never pruned in v1.** Each change adds about 15 KB per changed item. Retention is built
+  only if real libraries need it.
+- **Import a downloaded copy adds only characters this device lacks,** and reads ZIPs up to 64 MB and 5,000 files each.
+- **Version history requires an online connection and a character in the local library.** Recover locally deleted characters
+  from Recently deleted, or import a downloaded copy that still contains the character.
+- **Personal cloud copy deletion uses PixelDoll's reserved paths.** Keep unrelated files outside the marker path and the
+  generated sync filenames under `devices/`, `revs/`, `objects/` and `packs/` in that folder.
+- **A missing Google Drive folder** pauses a device that has published to that destination. Confirm Rebuild to republish
+  the copies and history still available on the device. Writers can also rebuild a missing GitHub team library after confirming its repository.
+- **Two first-time Drive connections can create separate folders** if Drive has yet to show each device the other's folder.
+  Let one device finish setup first. If Cloud Sync flags separate folders, download both before reconnecting.
+- **If the Google sign-in helper is down or over its free daily limit,** Google Drive sync pauses with Reconnect-style
+  status after real failures; local work and Dropbox are unaffected.
+- **Losing the Google OAuth client** (suspension or recreation) leaves the files in Drive but invisible to a new client
+  under `drive.file`. Download the folder from Drive and use Import a downloaded copy.
+
 ## PixelLab credits and API
 
 - **Credits are real money.** Query the balance before paid work. Creating a character costs about 2–5 gens up to a

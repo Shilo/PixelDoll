@@ -8,7 +8,7 @@ import { queue } from '../pixellab/queue.ts';
 import { browserEnvironment } from '../report/report.ts';
 import { readDebugSnapshot, getBlob } from '../store/db.ts';
 import { RETAINED_ARCHIVE_PREFIX } from '../store/incompatible.ts';
-import { artworkRefs, studioCharacter } from '../store/workspace.ts';
+import { artworkRefs, DEVICE_LOCAL_CHARACTER_FIELDS, studioCharacter } from '../store/workspace.ts';
 import type { StoredProject } from '../store/project.ts';
 import { debugKeys, readDebugLog, debugTab } from './log.ts';
 import { keyForms, sanitize, type Json } from './sanitize.ts';
@@ -18,14 +18,6 @@ const DEBUG_FORMAT = 1;
 /** Artwork only drafts, jobs and debug fields refer to, packed beside the JSON up to this many bytes. */
 const DEBUG_ARTWORK_BYTES = 16 * 1024 * 1024;
 const HEX = /\b(?:sha256:)?([a-f0-9]{64})\b/g;
-/** Character fields every backup leaves out (workspace.ts), kept here for diagnosis. */
-const BACKUP_STRIPPED = [
-	'creationSpec',
-	'moveRecovery',
-	'moveReviews',
-	'stateGenerations',
-	'appearanceEdits'
-] as const;
 
 export interface DebugContext {
 	/** Every PixelLab key this tab knows: the connected and the remembered one. */
@@ -54,8 +46,8 @@ log.json          Errors, warnings and shown problems from every tab while this 
 activity.json     This tab's PixelLab requests and downloads since it opened (bodies without image data).
 jobs.json         The saved job ledger: every queued, running, failed and finished paid request.
 records.json      Saved records that are not characters (drafts, creation and move forms, setup, export settings, demo
-                  outfit) and the character fields a normal backup leaves out (creationSpec, moveRecovery, moveReviews,
-                  stateGenerations, appearanceEdits).
+                  outfit) and the character fields a normal backup leaves out.
+                  ${DEVICE_LOCAL_CHARACTER_FIELDS.join(', ')}.
 storage.json      PixelDoll's local and session storage settings; other keys of this site by name and size only.
 artwork.json      Every stored image: hash, size, type and where it is. "character": a saved character uses it, so
                   blobs/<hash> holds it unless it failed verification; "debug": debug/blobs/<hash>; "device only".
@@ -174,10 +166,9 @@ export async function debugFiles(
 		} else if (studioCharacter(key, value)) {
 			const record = value as StoredProject & Record<string, unknown>;
 			const fields = Object.fromEntries(
-				BACKUP_STRIPPED.filter((field) => record[field] !== undefined).map((field) => [
-					field,
-					record[field]
-				])
+				DEVICE_LOCAL_CHARACTER_FIELDS.filter((field) => record[field] !== undefined).map(
+					(field) => [field, record[field]]
+				)
 			);
 			records[key] = { character: true, savedAt: record.savedAt, ...fields };
 			try {

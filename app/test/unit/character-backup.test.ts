@@ -24,6 +24,7 @@ import {
 	restoreCharacters
 } from '../../src/lib/store/backup.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
+import { pixeldollLibrary } from '../../src/lib/sync/pixeldoll.ts';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
@@ -394,6 +395,7 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 	);
 	complete.directionSource = { manifest: oldManifest };
 	character.directionVersions = [{ manifest: oldManifest, savedAt: character.savedAt }];
+	character.shopTrashFolders = { archived: 'recently-deleted:shop-folder' };
 	character.itemVariations = {
 		complete: {
 			...complete,
@@ -440,6 +442,13 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 	expect(file.hasOmissions).toBe(false);
 	const source = await readRestoreSource(file.bytes);
 	const copy = await readBackupCopy(file.bytes);
+	const { bodies } = await pixeldollLibrary.read();
+	const synced = bodies.get(character.id);
+	expect(pixeldollLibrary.check(synced)).toBe('ok');
+	expect(pixeldollLibrary.refs(synced)).toContain(oldHash.slice(7));
+	expect(synced).not.toHaveProperty('itemVariations');
+	expect(synced).not.toHaveProperty('shopTrashFolders');
+	expect(source.characters.get(character.id)).not.toHaveProperty('shopTrashFolders');
 	const looks = source.characters.get(character.id)!.itemVariations!;
 	expect(Object.keys(looks)).toEqual(['complete']);
 	expect(copy.projects.get(character.id)).toEqual(source.characters.get(character.id));
@@ -501,15 +510,31 @@ test('a backup holds only saved Studio characters and restores them with their a
 	};
 	const stateGenerations = { 'pending-state': { token: 'pending-state' } };
 	const appearanceEdits = { '': { id: 'pending-appearance' } };
-	saved.projects.set('rig-a', { ...character, stateGenerations, appearanceEdits });
+	const deviceLocal = {
+		creationSpec: 'internal attempt',
+		setupReceipt: 'setup-from-this-device',
+		moveRecovery: { id: 'local-move-attempt' },
+		moveReviews: { walk: { id: 'local-move-review' } },
+		stateGenerations,
+		appearanceEdits
+	};
+	const managedStates = { rest: 'remote-state-id' };
+	saved.projects.set('rig-a', {
+		...character,
+		...deviceLocal,
+		managedStates
+	});
+	const { bodies } = await pixeldollLibrary.read();
+	expect(bodies.get('rig-a')).toMatchObject({ id: 'rig-a', origin: 'studio', managedStates });
+	for (const localField of Object.keys(deviceLocal))
+		expect(bodies.get('rig-a')).not.toHaveProperty(localField);
 	const file = await exportBackup([]);
 	expect(file).toMatchObject({ characters: 1, hasOmissions: false });
 	const source = await readRestoreSource(file.bytes);
 	expect(source).toMatchObject({ build: 'test (abc)', unreadable: 0 });
 	expect([...source.characters.keys()]).toEqual(['rig-a']);
-	expect(source.characters.get('rig-a')!.creationSpec).toBeUndefined();
-	expect(source.characters.get('rig-a')!.stateGenerations).toBeUndefined();
-	expect(source.characters.get('rig-a')!.appearanceEdits).toBeUndefined();
+	for (const localField of Object.keys(deviceLocal))
+		expect(source.characters.get('rig-a')).not.toHaveProperty(localField);
 	expect(source.blobs.has(reference)).toBe(true);
 	expect(restored('rig-a')).toMatchObject({ stateGenerations, appearanceEdits });
 	expect((await planRestore(source)).entries).toMatchObject([{ action: 'skip', match: 'rig-a' }]);
