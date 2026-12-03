@@ -106,11 +106,13 @@ async function fixture(t, liveUrl) {
 	const clients = new Set();
 	const transports = new WeakMap();
 	const devtools = new Set();
+	const webviews = new Map();
 	// Reject proxy traffic from the moment the packaged page launches, including before CDP attaches.
 	const proxy = createServer((socket) => socket.destroy());
 	const portReservation = createServer();
 	let cleanupPromise;
 	let startup;
+	let windowApi;
 
 	async function processSnapshot() {
 		const { stdout } = await exec(
@@ -118,11 +120,29 @@ async function fixture(t, liveUrl) {
 			[
 				'-NoProfile', '-NonInteractive', '-Command',
 				"[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); " +
-				"ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter \"Name = 'pixeldoll.exe' OR Name = 'pixeldoll-mcp.exe' OR Name = 'msedgewebview2.exe'\" | Select-Object ProcessId,ParentProcessId,ExecutablePath)"
+				"ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter \"Name = 'pixeldoll.exe' OR Name = 'pixeldoll-mcp.exe' OR Name = 'msedgewebview2.exe'\" | Select-Object ProcessId,ParentProcessId,ExecutablePath,CreationDate)"
 			],
 			{ windowsHide: true, timeout: 10_000 }
 		);
-		return JSON.parse(stdout || '[]');
+		const processes = JSON.parse(stdout || '[]');
+		const byId = new Map(processes.map((process) => [process.ProcessId, process]));
+		for (const process of processes) {
+			if (!process.ExecutablePath?.toLowerCase().endsWith('\\msedgewebview2.exe')) continue;
+			let ancestor = process;
+			const seen = new Set();
+			while (ancestor && !seen.has(ancestor.ProcessId)) {
+				if (
+					owns(ancestor, gui) ||
+					(webviews.has(ancestor.ProcessId) && webviews.get(ancestor.ProcessId) === ancestor.CreationDate)
+				) {
+					webviews.set(process.ProcessId, process.CreationDate);
+					break;
+				}
+				seen.add(ancestor.ProcessId);
+				ancestor = byId.get(ancestor.ParentProcessId);
+			}
+		}
+		return processes;
 	}
 
 	const owns = (entry, path) => entry.ExecutablePath?.toLowerCase() === path.toLowerCase();
@@ -292,19 +312,33 @@ async function fixture(t, liveUrl) {
 	}
 
 	async function waitForAppExit() {
-		await until('the isolated app and WebView2 listener to exit', async () =>
-			(await appProcesses()).length === 0 && !(await cdpListener())
+		// The browser can release its debug port before it finishes closing the profile.
+		await until('the isolated app and its WebView2 processes to exit', async () =>
+			!(await processSnapshot()).some((process) =>
+				owns(process, gui) ||
+				(webviews.has(process.ProcessId) && webviews.get(process.ProcessId) === process.CreationDate)
+			) && !(await cdpListener())
 		);
 	}
 
 	async function studioWindow(processId, close = false) {
+		const assembly = join(root, 'StudioWindow.dll').replaceAll("'", "''");
+		windowApi ??= exec(
+			'powershell.exe',
+			[
+				'-NoProfile', '-NonInteractive', '-Command',
+				`Add-Type -OutputAssembly '${assembly}' -TypeDefinition @'\n${studioWindowApi}\n'@`
+			],
+			{ windowsHide: true, timeout: 45_000 }
+		);
+		await windowApi;
 		const { stdout } = await exec(
 			'powershell.exe',
 			[
 				'-NoProfile', '-NonInteractive', '-Command',
 				`$app = Get-Process -Id ${processId} -ErrorAction Stop; ` +
 				`if ($app.Path -ine '${gui.replaceAll("'", "''")}') { throw 'Unexpected desktop fixture executable.' }; ` +
-				`Add-Type -TypeDefinition @'\n${studioWindowApi}\n'@\n` +
+				`Add-Type -Path '${assembly}'; ` +
 				'$window = [StudioWindow]::Find($app.Id); ' +
 				(close ? '[StudioWindow]::Close($window)' : '[StudioWindow]::IsWindowVisible($window)')
 			],
@@ -798,12 +832,15 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 	t.diagnostic('The hosted update loaded a new release in the same shell and MCP session.');
 
 	await waitForDesktopCache(next.build, next.desktopPaths);
-	online = false;
 	await client.close();
 	await f.stopApp();
 	await f.waitForAppExit();
+	online = false;
 	const offlineClient = await f.connect('Cached Studio cold-start fixture');
-	const cachedCatalog = await offlineClient.listTools({}, { timeout: childTimeout });
+	const cachedCatalog = await offlineClient.listTools({}, { timeout: childTimeout }).catch(async (error) => {
+		t.diagnostic(`Offline restart has ${(await f.appProcesses()).length} fixture GUI process(es). Last bridge status: ${(await f.lastBridgeError()).trim()}`);
+		throw error;
+	});
 	assert.deepEqual(cachedCatalog.tools, catalog.tools);
 });
 
