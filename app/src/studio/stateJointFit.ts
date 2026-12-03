@@ -20,13 +20,15 @@ import {
 	type Sha256
 } from '../lib/rig/rig.ts';
 import { flipSkeleton, type Skeleton } from '../lib/rig/skeleton.ts';
+import { readStandingInput, type StandingInputResult } from '../lib/rig/standing-input.ts';
+import { implicitStandingView } from '../lib/rig/standing-review.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
 import * as db from '../lib/store/db.ts';
 import type { Manifest, Project, Provenance } from '../lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import { measureJoints, measurementInput, provOf } from './create.ts';
 import { EST } from './movePricing.ts';
-import { moveReferenceView, resolveMoveSource } from './moveSource.ts';
+import { resolveMoveSource } from './moveSource.ts';
 import {
 	directionEditsBlocked,
 	doc,
@@ -89,7 +91,13 @@ export interface StateJointFitReview {
 	stateId: string;
 	manifestVersion: string;
 	/** The measured facings, the only ones saved. */
-	views: { direction: DirectionName; hash: Sha256; keypoints: Keypoint[]; qa: ClipQa }[];
+	views: {
+		direction: DirectionName;
+		hash: Sha256;
+		keypoints: Keypoint[];
+		qa: ClipQa;
+		standing: ReturnType<typeof standingBinding>;
+	}[];
 	/** One measurement receipt per view, in view order. */
 	provenance: Provenance[];
 	/** Facings whose joints could not be measured: saved without them, and measured again on request. */
@@ -124,6 +132,9 @@ const noJoints = (direction: DirectionName) =>
 		'create.errors.validJointsFoundView',
 		{ direction }
 	);
+
+const standingBinding = (input: StandingInputResult) =>
+	input.status === 'ready' ? input.stamp : input.status;
 
 /** Verify the measured joints against the same Move source rule used after saving. */
 function sourceUsable(
@@ -292,7 +303,7 @@ async function measure(
 		if (queue.role === 'follower') throw changed();
 	};
 	assertCurrent();
-	const { project, target, manifestVersion } = await current(projectId, stateId);
+	const { rec, project, target, manifestVersion } = await current(projectId, stateId);
 	if (manifestVersion !== quote.manifestVersion) throw changed();
 	const jobs = queue.snapshot().jobs;
 	const statuses = await Promise.all(
@@ -358,7 +369,6 @@ async function measure(
 		);
 		if (moved) throw moved.reason;
 		assertCurrent();
-		const { rig } = project.manifest;
 		const views: StateJointFitReview['views'] = [];
 		const provenance: Provenance[] = [];
 		const notFitted: DirectionName[] = [];
@@ -372,7 +382,16 @@ async function measure(
 				continue;
 			}
 			const { keypoints, record } = result.value;
-			const restView = rig.rest?.[direction] ?? moveReferenceView(project.manifest, {}, direction);
+			const standing = readStandingInput(rec, direction);
+			if (standing.status === 'stale') {
+				notFitted.push(direction);
+				continue;
+			}
+			const restView =
+				standing.status === 'ready'
+					? { image: standing.stamp.image, keypoints: standing.points }
+					: (project.manifest.rig.rest?.[direction] ??
+						implicitStandingView(project.manifest, direction));
 			const restJoints = restView?.keypoints;
 			// The State's pose can be checked even when no Standing reference artwork is available.
 			const rest = (restView && project.images.get(restView.image)) ?? image;
@@ -395,7 +414,7 @@ async function measure(
 				notFitted.push(direction);
 				continue;
 			}
-			views.push({ direction, hash, keypoints, qa });
+			views.push({ direction, hash, keypoints, qa, standing: standingBinding(standing) });
 			provenance.push(provOf(record));
 		}
 		if (!views.length) {
@@ -417,7 +436,9 @@ async function measure(
 export function applyStateJointFit(
 	manifest: Manifest,
 	skeletons: Record<string, Skeleton> | undefined,
-	review: Pick<StateJointFitReview, 'stateId' | 'views' | 'provenance'>
+	review: Pick<StateJointFitReview, 'stateId' | 'provenance'> & {
+		views: Pick<StateJointFitReview['views'][number], 'direction' | 'hash' | 'keypoints'>[];
+	}
 ): { manifest: Manifest; skeletons: Record<string, Skeleton> } {
 	const next = structuredClone(manifest);
 	const nextSkeletons = { ...skeletons };
@@ -473,6 +494,13 @@ async function save(review: StateJointFitReview): Promise<void> {
 		assertSelected(projectId);
 		if (!record || stableStringify(db.asLoaded(record)?.manifest) !== manifestVersion)
 			throw changed();
+		// Standing heads can change independently of the manifest while a review is open.
+		for (const { direction, standing } of review.views)
+			if (
+				stableStringify(standingBinding(readStandingInput(record, direction))) !==
+				stableStringify(standing)
+			)
+				throw changed();
 		// Applied inside the transaction so concurrent skeleton writes for other cells are kept.
 		const result = applyStateJointFit(record.manifest, record.skeletons, review);
 		for (const { direction } of review.views)

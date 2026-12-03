@@ -343,6 +343,7 @@ function renameClip(record: MoveRecord, from: string, to: string) {
 			layer.cells = rekey(layer.cells);
 			layer.sheets = rekey(layer.sheets);
 			layer.sourceSheets = rekey(layer.sourceSheets);
+			if (layer.independentMirrors) layer.independentMirrors = rekey(layer.independentMirrors);
 			if (!layer.cells) delete layer.cells;
 			if (!layer.sheets) delete layer.sheets;
 			if (!layer.sourceSheets) delete layer.sourceSheets;

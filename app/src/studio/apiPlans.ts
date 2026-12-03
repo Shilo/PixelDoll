@@ -10,6 +10,7 @@ import {
 	partialMoveFrameIssue,
 	drawRequest,
 	moveMotionRequest,
+	reviewItemFitStanding,
 	nativeMoveRequest
 } from './create.ts';
 import { moveLooks } from './appearanceDescription.ts';
@@ -64,7 +65,7 @@ import type { JobRec } from '../lib/pixellab/queue.ts';
 import { characterId } from '../lib/pixellab/library.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
 import type { DirectionName } from '../lib/rig/rig.ts';
-import { errorKey } from '../lib/message.ts';
+import { LocalizedError } from '../lib/message.ts';
 import type { Translate } from 'svelte-whisper';
 
 export interface PeekCall {
@@ -206,6 +207,29 @@ export function characterZipPlan(value: string): PeekCall[] {
 			},
 			({ t }) => t('apiPeek.plan.downloadZip'),
 			({ t }) => t('apiPeek.plan.downloadZipNote')
+		)
+	];
+}
+
+export function equipmentZipPlan(value: string): PeekCall[] {
+	let id = '';
+	try {
+		id = characterId(value);
+	} catch {
+		/* Invalid input cannot send a request. Show the route pattern. */
+	}
+	return [
+		shown(
+			{
+				method: 'GET',
+				path: id
+					? `/characters/${id}/equipment/export`
+					: '/characters/{character_id}/equipment/export',
+				label: 'Download equipment ZIP',
+				note: 'Account-authorized read; no generations. Adds a paper doll’s items as separate layers. PixelLab answers 404 when the character has no equipment.'
+			},
+			({ t }) => t('apiPeek.plan.downloadEquipment'),
+			({ t }) => t('apiPeek.plan.downloadEquipmentNote')
 		)
 	];
 }
@@ -418,12 +442,23 @@ export const draftQueueIds = (draft: Draft): string[] =>
 	draft.calls.flatMap((call) => [...(call.recId ? [call.recId] : []), ...call.old]);
 
 export function movePlan(
-	rec: Pick<StoredProject, 'manifest' | 'character'> | null,
+	rec:
+		| (Pick<StoredProject, 'manifest' | 'character'> &
+				Partial<Pick<StoredProject, 'id' | 'standingRevisions' | 'skeletons'>>)
+		| null,
 	spec: Omit<MoveSpec, 'seed'> & { seed?: number },
 	registration?: { looks: string; directions: number }
 ): PeekCall[] {
 	if (!rec || spec.reuseItemFrames || itemMoveFrameIssue(rec.manifest, spec)) return [];
 	spec = moveSpecForFacing(rec.manifest, spec);
+	const record = rec.id ? { ...rec, id: rec.id } : undefined;
+	if (record && spec.itemsOnly)
+		try {
+			reviewItemFitStanding(record, { ...spec, seed: spec.seed ?? 0 });
+		} catch (error) {
+			if (error instanceof LocalizedError) return [];
+			throw error;
+		}
 	const m = rec.manifest,
 		bodyNeeded =
 			spec.itemMethod !== 'grid' &&
@@ -705,10 +740,11 @@ export function movePlan(
 						spec.id,
 						frames,
 						[direction],
-						spec.replaceItemFrames ? spec.seed : undefined
+						spec.replaceItemFrames ? spec.seed : undefined,
+						record
 					);
 				} catch (error) {
-					if (errorKey(error) === 'itemRoute.errors.unverifiedSavedBatch') return [];
+					if (error instanceof LocalizedError) return [];
 					throw error;
 				}
 				for (const call of batches) {

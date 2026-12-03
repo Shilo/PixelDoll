@@ -35,6 +35,8 @@ import { clipItemOffer } from '../../src/studio/itemGeneration.ts';
 import { movePlan } from '../../src/studio/apiPlans.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
+import { fromApi, LABELS } from '../../src/lib/rig/poses.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
@@ -406,6 +408,56 @@ test('a returned sheet shifted by (2, -1) registers, extracts and passes every v
 	expect(read.edges).toEqual([]);
 	expect(read.cells).toHaveLength(18);
 	for (const x of read.cells) expect(x.area).toBeGreaterThan(100);
+});
+
+test('a pixel-driven sheet uses reviewed Standing joints in its stencil and refuses to publish under a changed head', async () => {
+	const c = await character(),
+		{ rec } = c.ctx,
+		{ rig } = c.m;
+	const points = LABELS.map((label) => ({ label, x: 0.5, y: 50 / rig.cell.h }));
+	rig.rest!.south!.keypoints = points;
+	rec.skeletons = Object.fromEntries(
+		Array.from({ length: 6 }, (_, index) => [`walk/south/${index}`, fromApi(points, rig.cell)])
+	);
+	const { spec, sent, plan, cell } = await sheetOffer(c, ['south']);
+	const got = answer(sent, plan, cell, c.jeans, () => 'jeans');
+	const sheet = { sent, got, plan, cell };
+	const baseline = await readItemSheet(c.ctx, c.item, 'walk', sheet);
+	const standing = readStandingInput(rec, 'south');
+	if (standing.status !== 'ready') throw new Error('Expected measured Standing');
+	const revision = {
+		version: 1 as const,
+		id: 'sheet-standing-head',
+		parentId: null,
+		target: { projectId: rec.id, direction: 'south' as const },
+		image: standing.stamp.image,
+		measurement: standing.stamp.measurement,
+		before: [],
+		after: [{ label: 'NECK', x: 0.5, y: 76 / rig.cell.h }]
+	};
+	rec.standingRevisions = { south: revision };
+	const corrected = await readItemSheet(c.ctx, c.item, 'walk', sheet);
+	const pixel = 33 * rig.cell.w + 46;
+	expect(baseline.cells[0].stencil![pixel]).toBe(0);
+	expect(corrected.cells[0].stencil![pixel]).toBe(1);
+	expect(rig.rest!.south!.keypoints).toEqual(points);
+
+	vi.spyOn(db, 'get').mockResolvedValue(rec);
+	ledger.respond = () => got;
+	const review = await sheetItemMove(c.ctx, c.item, 'walk', ['south'], 7, spec.itemSheet!);
+	const binding = { kind: 'equipment', facings: { south: { revisionId: revision.id } } };
+	expect(vi.mocked(queue.enqueue).mock.calls[0][1]?.standingReview).toMatchObject(binding);
+	expect(review.clip.standingReview).toMatchObject(binding);
+
+	const current = structuredClone(rec);
+	current.standingRevisions!.south = { ...revision, id: 'new-sheet-standing-head' };
+	vi.spyOn(store, 'loadProject').mockResolvedValue({ ...c.ctx, rec: current });
+	vi.mocked(saveItem).mockImplementationOnce(async (_id, _item, _images, _slots, check) => {
+		check?.(current);
+	});
+	await expect(applyRepairReview(rec.id, review, true)).rejects.toMatchObject({
+		translation: { key: 'itemRoute.errors.itemMoveSaveConflict' }
+	});
 });
 
 test('a four-view sheet passes its four views', async () => {

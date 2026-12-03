@@ -16,6 +16,7 @@
 	// One continuous list of every equipment category with sticky headers, and a slot rail that follows and drives it.
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { boundCarriedFit, unresolvedFittingScopes } from '../lib/frames/body-fit-record.ts';
 	import { equipped, handSide, hiddenSlots, twoHanded } from '../lib/compose/compose.ts';
 	import { experience } from './experience/state.svelte.ts';
 	import { edgeFade, scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
@@ -42,6 +43,8 @@
 	import { contextMenu } from '../lib/input/contextMenu.ts';
 	import {
 		ui,
+		activeStoredProject,
+		bodyEditorEnabled,
 		doc,
 		store,
 		view,
@@ -78,7 +81,7 @@
 	} from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
 	import { extendable } from './movePricing.ts';
-	import { clipFitOffers } from './itemFitLabels.ts';
+	import { hasOtherWays } from './itemFitLabels.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { generationStatus } from './generationStatus.ts';
@@ -152,6 +155,9 @@
 		folderTreatment?: FolderStyle;
 	} = $props();
 	const m = $derived(store.project?.manifest);
+	const bodyFitting = $derived(
+		bodyEditorEnabled() ? activeStoredProject()?.bodyFitting : undefined
+	);
 	const canTryOn = $derived(experience.mode === 'preview');
 	const browsingLooks = $derived(ui.tryOnCharacter === doc.id);
 	const tryingOn = $derived(canTryOn && browsingLooks);
@@ -244,8 +250,15 @@
 	/** Status words for a saved item: warnings (needs a look, made for another body, missing frames) and whether another
 	 * worn item hides it. */
 	function statusOf(it: NonNullable<typeof m>['items'][number]) {
-		const h = m ? healthOf(m, it) : 'demo';
+		const carried = m && bodyFitting && boundCarriedFit(m, bodyFitting, it);
+		const h = m ? healthOf(m, carried ? { ...it, baseHash: m.rig.baseHash } : it) : 'demo';
 		return {
+			fitting: !!(
+				m &&
+				bodyFitting &&
+				carried &&
+				unresolvedFittingScopes(m, bodyFitting, it).length
+			),
 			look: h === 'look' || h === 'stale' ? displayMessage(HEALTH_LABEL[h]) : '',
 			unfit:
 				h === 'unfitted' && m
@@ -287,9 +300,10 @@
 	) {
 		if (
 			m &&
-			Object.values(clipFitOffers(m, it.id, ui.anim, { images: store.project?.images })).some(
-				(offer) => offer?.specs.length
-			)
+			hasOtherWays(m, [it.id], ui.anim, {
+				images: store.project?.images,
+				record: activeStoredProject()
+			})
 		)
 			choice?.show(it.id, tile, around);
 		else around(() => wear(it.id));
@@ -335,10 +349,18 @@
 				text: t('wardrobe.copiedFree', { from })
 			},
 			!!st.unfit && unfitMark(st.unfit),
-			!!st.look && {
+			(st.fitting || !!st.look) && {
 				kind: 'check',
-				label: st.look,
-				text: t('wardrobe.statusNote', { status: st.look })
+				label: formatList(
+					[st.fitting ? t('frameEditor.fitting.pending') : '', st.look].filter(Boolean)
+				),
+				text: [
+					st.fitting ? t('wardrobe.statusNote', { status: t('frameEditor.fitting.pending') }) : '',
+					st.fitting ? t('frameEditor.fitting.detail') : '',
+					st.look ? t('wardrobe.statusNote', { status: st.look }) : ''
+				]
+					.filter(Boolean)
+					.join(' ')
 			},
 			missingMark(st.missing),
 			hiddenForTryOn

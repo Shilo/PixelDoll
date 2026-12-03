@@ -3,8 +3,10 @@
 	import { onMount, untrack } from 'svelte';
 	import { displayNestedMessage } from '../../lib/i18n.ts';
 	import MissingItemsFit from '../MissingItemsFit.svelte';
+	import { unifiedEditorLaunch } from '../unifiedEditorLaunch.svelte.ts';
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
-	import { ui, doc, view, toast, stepPreviewFrame } from '../state.svelte.ts';
+	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
+	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
 	import type { Ground, RenderOptions } from './ground.ts';
 	import { MOTION, WORLDS, worldArt } from './config.ts';
@@ -199,7 +201,12 @@
 	let consumedTouch: { x: number; y: number; until: number } | null = null;
 	const availability = $derived.by(() => {
 		void doc.rev;
-		return view.project ? buildPresentation(view.project, { loading: doc.loading }) : null;
+		return view.project
+			? buildPresentation(view.project, {
+					loading: doc.loading,
+					bodyFitting: activeStoredProject()?.bodyFitting
+				})
+			: null;
 	});
 	const bodyBounds = $derived.by(() => {
 		void doc.rev;
@@ -491,7 +498,8 @@
 			);
 	});
 	$effect(() => {
-		if (ui.sheet) {
+		if (unifiedEditorLaunch.intent) untrack(stop);
+		else if (ui.sheet) {
 			keys.clear();
 			release();
 			letGo();
@@ -1649,7 +1657,6 @@
 										: a.project.layerImages
 								}
 							: a.project;
-						paintedProject = project;
 						const items = candidate
 							? settleHands(
 									project.manifest,
@@ -1659,14 +1666,21 @@
 									fittingPose.slot
 								).items
 							: view.items;
-						const frame = bakedFrame(project.manifest);
+						const selection = projectBodyFitting(
+							project,
+							items,
+							activeStoredProject()?.bodyFitting,
+							`${fittingPose.clip}/${fittingPose.direction}/${fittingPose.cell}`
+						);
+						paintedProject = selection.project;
+						const frame = bakedFrame(selection.project.manifest);
 						imageCache = {
 							...imageCache,
 							frame,
-							composition: { items, cell },
+							composition: { ...selection, cell },
 							image: composeCell(
-								project,
-								items,
+								selection.project,
+								selection.items,
 								fittingPose.clip,
 								fittingPose.direction,
 								fittingPose.cell,
@@ -1679,7 +1693,9 @@
 						imageCache.image = addMockupLayer(imageCache.image, imageCache.frame, fitting.layer);
 					if (lower && !imageCache.attackLayered) {
 						attackLayerFallback = imageCache.attackFallback ?? '';
-						attackLower = undefined;
+						// Fitting may differ on only one sampled cell. Try layering again on the next pair.
+						if (!imageCache.attackLayered && attackLayerFallback !== 'fitting')
+							attackLower = undefined;
 					}
 					renderKey = nextKey;
 					lastProject = a;
@@ -2025,12 +2041,16 @@
 			paint.commit();
 			raf = requestAnimationFrame(animate);
 		};
-		raf = requestAnimationFrame(animate);
+		$effect(() => {
+			if (unifiedEditorLaunch.intent) return;
+			last = performance.now();
+			raf = requestAnimationFrame(animate);
+			return () => cancelAnimationFrame(raf);
+		});
 		return () => {
 			disposed = true;
 			experience.mountLegIssue = '';
 			experience.sceneCamera = null;
-			cancelAnimationFrame(raf);
 			canvas.removeEventListener('contextrestored', restored);
 			ground?.destroy();
 			document.removeEventListener('pointerdown', secondaryDown, true);

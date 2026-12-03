@@ -25,17 +25,23 @@
 	import TrashDialog from './TrashDialog.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
 	import {
+		firstUnifiedClipFrame,
+		launchUnifiedEditor,
+		unifiedCompositeFrameIntent
+	} from './unifiedEditorLaunch.svelte.ts';
+	import {
 		ui,
 		doc,
 		store,
 		view,
 		isDemo,
+		framesBlocked,
 		openFrames,
 		openItemGeneration,
 		openPendingWork,
 		blockedByWork
 	} from './state.svelte.ts';
-	import { composeCell } from '../lib/compose/compose.ts';
+	import { bakedFrame, composeCell, equipped } from '../lib/compose/compose.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import { clipItemCoverage, clipMissingItems } from './itemGeneration.ts';
 	import { savedClipItemGeneration } from './savedClipItemGeneration.ts';
@@ -55,6 +61,8 @@
 		TriangleAlert,
 		Footprints,
 		Grid2x2,
+		Pencil,
+		PersonStanding,
 		Image,
 		Plus,
 		RefreshCw,
@@ -103,9 +111,11 @@
 		void doc.rev;
 		const project = view.project;
 		if (!project || !clip || !m) return [];
+		const items = view.items;
+		const bounds = bakedFrame({ ...project.manifest, items: equipped(project.manifest, items) });
 		const cells = clip.frames.flatMap((frame) =>
 			m.rig.directions.map((direction) =>
-				composeCell(project, view.items, clip.id, direction.id, frame.cell)
+				composeCell(project, items, clip.id, direction.id, frame.cell, bounds)
 			)
 		);
 		const cropped = cropAll(cells),
@@ -124,6 +134,26 @@
 			clip?.frames.some((frame) => bodyAt(direction, frame.cell))
 		) ?? []
 	);
+	function firstEditIntent(tool: 'pencil' | 'joints') {
+		if (!clip?.frames.length || !store.project || !base || doc.id !== projectId) return;
+		const occurrence = ui.anim === id ? ui.frame % clip.frames.length : 0;
+		return firstUnifiedClipFrame(
+			store.project,
+			{ projectId, itemId: base.id, clip: id, facing: ui.dir, occurrence, tool },
+			store.exportRecord
+		);
+	}
+	function viewerEditIntent(facing: string, occurrence: number) {
+		if (doc.id !== projectId || !view.project || framesBlocked()) return;
+		return unifiedCompositeFrameIntent(
+			store.project,
+			{ project: view.project, items: view.items, savedItems: doc.items },
+			{ projectId, clip: id, facing, occurrence, tool: 'pencil' },
+			store.exportRecord
+		);
+	}
+	const frameIntent = $derived(firstEditIntent('pencil'));
+	const jointsIntent = $derived(firstEditIntent('joints'));
 	const strip = $derived(rows[0] ?? []);
 	const k = $derived(
 		strip.length
@@ -252,7 +282,8 @@
 				{tile}
 				{k}
 				empty={t('itemPane.previewUnavailable')}
-				onopen={(direction) => (viewerView = direction)}
+				onopen={(direction) => () => (viewerView = direction)}
+				edit={isDemo() ? undefined : (facing) => viewerEditIntent(facing, 0)}
 			/>
 			<div class="window-sections">
 				<WindowSection
@@ -267,6 +298,30 @@
 				>
 					<div class="window-body">
 						<div class="tool-list">
+							{#if frameIntent}
+								<ToolRow
+									icon={Pencil}
+									label={t('frameEditor.unified.openBody')}
+									aside=""
+									opens
+									trail="clipWindow.unifiedBody"
+									onclick={() => frameIntent && launchUnifiedEditor(frameIntent)}
+								/>
+							{/if}
+							{#if jointsIntent}
+								<ToolRow
+									icon={PersonStanding}
+									label={t('frameEditor.unified.editJoints')}
+									detail={t('fixFrames.frameLabel', {
+										dir: displayDirection(jointsIntent.facing),
+										n: formatNumber(jointsIntent.occurrence + 1)
+									})}
+									aside=""
+									opens
+									trail="clipWindow.unifiedJoints"
+									onclick={() => jointsIntent && launchUnifiedEditor(jointsIntent)}
+								/>
+							{/if}
 							<div class="tool-slot" data-tool="frames">
 								<ToolRow
 									{...{
@@ -404,6 +459,7 @@
 			views={viewerViews}
 			view={viewerView}
 			durations={clip.frames.map((frame) => frame.ms)}
+			edit={isDemo() ? undefined : viewerEditIntent}
 			onclose={() => (viewerView = null)}
 		/>
 	{/if}

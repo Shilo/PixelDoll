@@ -1,4 +1,6 @@
-import { expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
+import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
+import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { validate } from '../../src/lib/export/generic.ts';
 import { validFrameEdits } from '../../src/lib/dress/item-palette.ts';
 import {
@@ -10,13 +12,23 @@ import {
 	planFrames,
 	restoreOriginals
 } from '../../src/lib/frames/fix.ts';
+import { equipmentFrame, planEquipmentFrame } from '../../src/lib/frames/editor.ts';
 import { bodyRecord } from '../../src/lib/frames/save.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
 import { cellHash, matchesStanding, type Sha256 } from '../../src/lib/rig/rig.ts';
 import { fromApi } from '../../src/lib/rig/poses.ts';
 import type { Item, Project } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
+import * as db from '../../src/lib/store/db.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
+
+vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/workspace-mode.ts')>()),
+	workspaceCopy: true
+}));
+
+beforeAll(() => db.installWorkspaceCopy(new Map(), new Map()));
 
 const W = 8;
 const dot = (x: number, y: number, rgb = [200, 40, 40], size = W): Img => {
@@ -30,7 +42,7 @@ const px = (im: Img, x: number, y: number, rgba: number[]) => im.data.set(rgba, 
 /** 8×8 body with south and east stored, west mirroring east, a 2-frame walk and a 1-frame default; a one-layer hat (south
  *  only in walk) and a padded two-layer sword (12×12 cell). */
 async function project() {
-	const images = new Map<string, Img>();
+	const images = new Map<Sha256, Img>();
 	const add = async (im: Img) => {
 		const h = await cellHash(im);
 		images.set(h, im);
@@ -144,7 +156,7 @@ async function project() {
 			presets: [{ id: 'default', name: 'Default', items: { body: 'base' }, variants: {} }]
 		}
 	};
-	return { p, body, body2, hat, swordFg };
+	return { p, images, body, body2, hat, swordFg };
 }
 const sheetOf = (p: Project, item: string, anim: string, layer = 'main') =>
 	clone(frameSheets(p, item, anim).find((s) => s.layerId === layer)!.image);
@@ -378,6 +390,35 @@ test('a mirrored direction with its own stored rows follows its edited source', 
 	const west = plan.images.get(plan.changed[1].layers[0].after!)!;
 	expect(west.data[(1 * W + (W - 2)) * 4 + 3]).toBe(255);
 	expect(plan.notes).toEqual([]);
+});
+
+test('a reviewed sheet keeps an independent transparent mirror beside a linked gear cell', async () => {
+	const { p, images, swordFg } = await project();
+	const sword = item(p, 'sword');
+	const layer = sword.layers[0];
+	const baked = flipH(images.get(swordFg)!);
+	const hash = await cellHash(baked);
+	images.set(hash, baked);
+	const rows = layer.cells!.walk;
+	rows.east = [swordFg, swordFg];
+	rows.west = [hash, null];
+	const sheet = sheetOf(p, 'sword', 'walk', 'fg');
+	px(sheet, 1, 13, [150, 150, 150, 255]);
+	px(sheet, 13, 13, [150, 150, 150, 255]);
+	// The uploaded West cell is exactly the flip of the edited East cell, but it is independent.
+	px(sheet, 22, 25, [150, 150, 150, 255]);
+	px(sheet, 17, 30, [150, 150, 150, 255]);
+	const plan = await planFrames(p, 'sword', 'walk', [{ layerId: 'fg', image: sheet }]);
+	expect(plan.notes).toContainEqual({ kind: 'mirrored', dir: 'west', of: 'east' });
+	const edited = applyPlan(p, plan, 'mirror-ownership');
+	expect(edited.layers[0].cells!.walk.west).toEqual([
+		plan.changed.find(({ dir }) => dir === 'west')!.layers[0].after,
+		null
+	]);
+	expect(edited.layers[0].independentMirrors).toEqual({ 'walk/west/1': null });
+	const restored = restoreOriginals(p.manifest, edited)!;
+	expect(restored.item.layers[0].cells!.walk.west).toEqual([hash, null]);
+	expect(restored.item.layers[0].independentMirrors).toEqual({ 'walk/west/1': null });
 });
 
 test('restore puts a multi-layer frame back with its original cut once', async () => {
@@ -692,4 +733,80 @@ test('restore leaves a standing view that Directions rebuilt since alone', async
 	const restored = restoreOriginals(p.manifest, item(p, 'base'))!;
 	const next = await bodyRecord(rec(), restored.item, restored.frames);
 	expect(next.manifest.rig.rest!.south!.image).toBe(rebuilt);
+});
+
+test('equipment edits preserve divergent linked rows and update baked reflections', async () => {
+	const { p } = await project();
+	const sword = p.manifest.items.find((item) => item.id === 'sword')!;
+	const [front, back] = sword.layers;
+	const old = front.cells!.walk!.south![0]!;
+	front.cells!.walk!.east = [old, old];
+	front.cells!.walk!.west = [old, old];
+	back.cells!.walk!.east = [null, null];
+	sword.coverage!.push('walk/east/0');
+	const target = equipmentFrame(p, { itemId: sword.id, clip: 'walk', facing: 'west', cell: 0 });
+	expect(target.source.id).toBe('east');
+	expect(target.parts.map((part) => [part.id, part.image.w, part.image.h])).toEqual([
+		['fg', 12, 12],
+		['bg', 12, 12]
+	]);
+	const image = clone(target.parts[0].image);
+	px(image, 8, 5, [150, 150, 150, 100]);
+	const edits = new Map([
+		['fg', image],
+		['bg', target.parts[1].image]
+	]);
+	const independent = await planEquipmentFrame(p, target, edits);
+	expect(independent.changed.map(({ dir }) => dir)).toEqual(['east']);
+	const reflected = flipH(p.images.get(old)!);
+	const reflectedHash = await cellHash(reflected);
+	p.images.set(reflectedHash, reflected);
+	front.cells!.walk!.west![0] = reflectedHash;
+	const plan = await planEquipmentFrame(p, target, edits);
+	expect(plan.changed.map(({ dir, cell }) => [dir, cell])).toEqual([
+		['east', 0],
+		['west', 0]
+	]);
+	const change = applyPlan(p, plan, 'embed');
+	const result = change.layers[0].cells!.walk!;
+	expect(result.east![1]).toBe(old);
+	expect(result.west![1]).toBe(old);
+	expect(plan.images.get(result.east![0]!)!.data[(5 * 12 + 8) * 4 + 3]).toBe(100);
+	expect(plan.images.get(result.west![0]!)!.data[(5 * 12 + 3) * 4 + 3]).toBe(100);
+	expect(p.images.get(old)!.data[(5 * 12 + 8) * 4 + 3]).toBe(0);
+	expect(() =>
+		equipmentFrame(p, { itemId: sword.id, clip: 'walk', facing: 'east', cell: 1 })
+	).toThrow();
+});
+
+test('legacy artwork writers retain accepted body fitting review', async () => {
+	const { p, body2 } = await project();
+	const plan = (await planBodyEdit(
+		p,
+		{ clip: 'walk', direction: 'south', cell: 1 },
+		p.images.get(body2)!,
+		dot(2, 6)
+	))!;
+	const revision = await applyBodyEdit(p, plan, 'accepted-body-edit');
+	const original = db.asLoaded({
+		id: 'rig-protected-body-review',
+		manifest: revision.manifest,
+		bodyFitting: revision.bodyFitting,
+		savedAt: '2026-11-30T00:00:00.000Z',
+		origin: 'studio'
+	})!;
+	const next = structuredClone(original);
+	next.manifest.rig.pivot.x++;
+	await db.put('projects', original.id, original);
+	for (const action of [
+		'change the frame of',
+		'change directions for',
+		'replace body frames of',
+		'import moves into'
+	] as const) {
+		await expect(db.saveIdleCharacter(original, next, new Map(), action)).rejects.toMatchObject({
+			translation: { key: 'frameEditor.fittingChangeBlocked' }
+		});
+	}
+	expect(await db.get('projects', original.id)).toEqual(original);
 });

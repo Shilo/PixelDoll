@@ -55,6 +55,7 @@
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import { bodyClipThumbnail } from './moveThumbnails.ts';
 	import {
+		activeStoredProject,
 		doc,
 		isDemo,
 		openProject,
@@ -73,7 +74,7 @@
 	import type { StateGenerationCost, StateGenerationModel } from './stateGenerationPlan.ts';
 	import ModelPicker from './ModelPicker.svelte';
 	import { stateCostText } from './stateCost.ts';
-	import { ridingStateJoints } from './ridingStatePlan.ts';
+	import { canGuideRidingState, ridingStateJoints } from './ridingStatePlan.ts';
 	import { generateState } from './stateJobs.svelte.ts';
 	import { stateAttempts } from './stateRecovery.ts';
 	import { openingCreationSettings, resolveStateModelPreference } from './creationSettings.ts';
@@ -207,15 +208,15 @@
 	const connected = $derived(!!app.key && !app.keyRejected);
 	const flashReference = $derived(model === 'pro-flash' && !!reference);
 	const ridingGuideAvailable = $derived(
-		!!(
-			ridingIdea &&
-			!reference &&
-			manifest &&
-			views &&
-			ridingStateJoints(manifest.rig, source, views)
-		)
+		!!(ridingIdea && !reference && manifest && views && canGuideRidingState(manifest.rig, source))
 	);
 	const guided = $derived(model === 'pro' && ridingGuideAvailable);
+	const ridingBinding = $derived.by(() => {
+		if (!ridingGuideAvailable || !views || !manifest) return;
+		const standingRevisions = activeStoredProject(projectId)?.standingRevisions;
+		return ridingStateJoints({ id: projectId, manifest, standingRevisions }, source, views)
+			?.binding;
+	});
 	const sourceReady = $derived(!!views && !changed);
 	const editReady = $derived(
 		!!(description.trim() || (model !== 'pixen' && reference)) && !referenceLoading
@@ -232,6 +233,7 @@
 			quoted.draft.description === description &&
 			quoted.draft.model === model &&
 			Boolean(quoted.prepared.guided) === guided &&
+			(!guided || quoted.prepared.guideBinding === ridingBinding) &&
 			quoted.draft.reference === reference
 			? quoted.prepared
 			: null
@@ -364,7 +366,18 @@
 	$effect(() => {
 		if (!editing || !connected || !formReady || busy || !views) return;
 		// Reprice after any change the quote depends on, once typing pauses.
-		void [clip, frame, name, description, model, reference, guided, views.version, priceRetry];
+		void [
+			clip,
+			frame,
+			name,
+			description,
+			model,
+			reference,
+			guided,
+			guided ? ridingBinding : undefined,
+			views.version,
+			priceRetry
+		];
 		const timer = setTimeout(() => void price(), 400);
 		return () => clearTimeout(timer);
 	});
@@ -382,6 +395,7 @@
 			reference
 		};
 		const version = views.version;
+		const binding = guided ? ridingBinding : undefined;
 		const request = ++priceRequest;
 		pricing = true;
 		priceFailure = '';
@@ -398,7 +412,7 @@
 				guided
 			);
 			if (request !== priceRequest) return;
-			if (prepared.sourceVersion !== version)
+			if (prepared.sourceVersion !== version || prepared.guideBinding !== binding)
 				throw new LocalizedError(
 					'The source or quote changed. Check the cost again before generating.',
 					'stateGeneration.changed'
@@ -423,6 +437,7 @@
 		frame,
 		reference,
 		riding: ridingGuideAvailable,
+		ridingBinding,
 		// Only very long instructions change a model's route (the managed Pro State takes up to 1000 characters).
 		long: Array.from(description.trim()).length > 1000
 	});

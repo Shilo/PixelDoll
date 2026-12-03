@@ -15,10 +15,17 @@ import { relocateItem } from '../../src/lib/items/relocate.ts';
 import { requireSlot } from '../../src/lib/items/slots.ts';
 import { cellHash, type DirectionName } from '../../src/lib/rig/rig.ts';
 import { LABELS, fromApi } from '../../src/lib/rig/poses.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
+import { matchesStandingReview } from '../../src/lib/rig/standing-review.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
-import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
+import type { CellKey, Item, Manifest } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
-import { itemMoveOffer, missingItemMoves } from '../../src/studio/create.ts';
+import {
+	itemMoveOffer,
+	itemMoveReviewMatches,
+	missingItemMoves,
+	type MoveSpec
+} from '../../src/studio/create.ts';
 import { movePlan } from '../../src/studio/apiPlans.ts';
 afterEach(() => vi.restoreAllMocks());
 async function fixture(mode = 'pass', pad = 16, bladeEnd = 52, bodySide = 64) {
@@ -336,6 +343,146 @@ test('a long blade widens the held repair disc beyond the former fixed 34 px, so
 	expect(long.data[(91 * 384 + 41) * 4]).toBe(255);
 	// Still a disc around the wrist, not the whole cell.
 	expect(long.data[(2 * 384 + 90) * 4]).toBe(0);
+});
+
+function invalidateWestGuide(rec: RigCtx['rec']) {
+	const base = rec.manifest.items[0];
+	const row = base.layers[0].cells!.slash!.west!;
+	const key: CellKey = 'slash/west/3';
+	const before = row[3];
+	const after = 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as const;
+	const revisionId = 'west-frame-edit';
+	row[3] = after;
+	base.frameEdits = [
+		{
+			version: 'frames-v1',
+			id: revisionId,
+			anim: 'slash',
+			frames: [
+				{
+					dir: 'west',
+					cell: 3,
+					layers: [{ id: 'main', before, after }],
+					cut: { before: null, after: null }
+				}
+			]
+		}
+	];
+	rec.bodyFitting = {
+		version: 1,
+		revisionId,
+		body: 'fixture',
+		carried: [],
+		guideDenials: [
+			{ key, poseSource: key, revisionId, bodySource: key, sourceBody: after, displayedBody: after }
+		]
+	};
+}
+
+test('an edited frame with stale guides blocks its pose and held-grid offers', async () => {
+	const f = await fixture('pass', 0);
+	const { rec } = f.ctx;
+	const m = rec.manifest;
+	const pose: MoveSpec = {
+		id: 'slash',
+		frames: 8,
+		seed: 123,
+		items: [f.item.id],
+		itemsOnly: true,
+		fitItem: true,
+		replaceItemFrames: true,
+		dirs: ['west']
+	};
+	const grid: MoveSpec = { ...pose, itemMethod: 'grid' };
+	const [approved] = itemMoveOffer(m, [pose], [], rec).specs;
+	expect(approved).toBeDefined();
+	expect(itemMoveOffer(m, [grid], [], rec).gens).toBeGreaterThan(0);
+	invalidateWestGuide(rec);
+	for (const spec of [pose, grid])
+		expect(itemMoveOffer(m, [spec], [], rec)).toMatchObject({ specs: [], gens: null });
+	expect(itemMoveReviewMatches(m, approved, [], rec)).toBe(false);
+	expect(itemMoveOffer(m, [{ ...pose, dirs: ['south'] }], [], rec).gens).toBeGreaterThan(0);
+	expect(itemMoveOffer(m, [{ ...pose, itemMethod: 'anchor' }], [], rec).gens).toBeGreaterThan(0);
+	await expect(regridClip(f.ctx, f.item, 'slash', 'west', pose.seed)).rejects.toMatchObject({
+		translation: { key: 'state.thisCharacterOrItemChangedReopenIt' }
+	});
+	expect(f.enqueue).not.toHaveBeenCalled();
+});
+
+test('a worn grid uses its raster mask when a cached target skeleton was invalidated', async () => {
+	const f = await fixture('pass', 0);
+	const worn = { ...f.item, slot: 'head', layers: f.item.layers.slice(0, 1) };
+	const cells = ['slash/west/3'];
+	const maskBottom = async () => {
+		const { body } = await gridRepairRequest(f.ctx, worn, 'slash', 'west', 123, cells);
+		const stencil = (body as { mask_image: { image: { base64: string } } }).mask_image;
+		const mask = await decodePngBytes(base64ToBytes(stencil.image.base64));
+		return mask.data[63 * mask.w * 4];
+	};
+	expect(await maskBottom()).toBe(0);
+	invalidateWestGuide(f.ctx.rec);
+	const revised = f.ctx.rec.manifest.items[0].layers[0].cells!.slash!.west![3]!;
+	f.ctx.project.images.set(revised, f.body);
+	expect(f.ctx.rec.skeletons?.[cells[0]]).toBeDefined();
+	expect(await maskBottom()).toBe(255);
+});
+
+test('a queued held grid binds its mask guides and cannot publish after those guides become stale', async () => {
+	const f = await fixture();
+	invalidateWestGuide(f.current());
+	await expect(regridClip(f.ctx, f.item, 'slash', 'west', 123)).rejects.toMatchObject({
+		translation: { key: 'itemRoute.errors.itemMoveSaveConflict' }
+	});
+	expect(f.enqueue).toHaveBeenCalledOnce();
+	const review = f.enqueue.mock.calls[0][1]?.standingReview;
+	expect(review).toMatchObject({
+		kind: 'equipment',
+		bodyGuides: expect.arrayContaining([{ key: 'slash/west/3', guide: 'skeleton' }])
+	});
+	if (review?.kind !== 'equipment') throw new Error('Expected an equipment review');
+	expect(matchesStandingReview(f.ctx.rec, review)).toBe(true);
+	expect(matchesStandingReview(f.current(), review)).toBe(false);
+	expect(matchesStandingReview(f.current(), { ...review, facings: {} })).toBe(false);
+	expect(f.saved()).toBeUndefined();
+});
+
+test('a held grid sizes its wrist mask with other dressed facings and binds them through publication', async () => {
+	const f = await fixture();
+	const { rec } = f.ctx;
+	const baseline = await gridRepairRequest(f.ctx, f.item, 'slash', 'west', 123);
+	const standing = readStandingInput(rec, 'north');
+	if (standing.status !== 'ready') throw new Error('Expected measured Standing');
+	const wrist = standing.points.find(({ label }) => label === 'RIGHT ARM')!;
+	const revision = {
+		version: 1 as const,
+		id: 'north-wrist-for-west-grid',
+		parentId: null,
+		target: { projectId: rec.id, direction: 'north' as const },
+		image: standing.stamp.image,
+		measurement: standing.stamp.measurement,
+		before: [],
+		after: [{ ...wrist, y: 4 / rec.manifest.rig.cell.h }]
+	};
+	rec.standingRevisions = { north: revision };
+	f.current().standingRevisions = { north: { ...revision, id: 'new-north-wrist' } };
+	vi.spyOn(db, 'get').mockResolvedValue(f.current());
+	await expect(regridClip(f.ctx, f.item, 'slash', 'west', 123)).rejects.toMatchObject({
+		translation: { key: 'itemRoute.errors.itemMoveSaveConflict' }
+	});
+	expect(f.enqueue).toHaveBeenCalledOnce();
+	const [request, meta] = f.enqueue.mock.calls[0];
+	expect(meta?.standingReview).toMatchObject({
+		kind: 'equipment',
+		facings: { north: { revisionId: revision.id }, west: { revisionId: null } }
+	});
+	const maskAt = async (req: typeof request) => {
+		const body = req.body as { mask_image: { image: { base64: string } } };
+		const mask = await decodePngBytes(base64ToBytes(body.mask_image.image.base64));
+		return mask.data[(91 * mask.w + 41) * 4];
+	};
+	expect(await maskAt(baseline)).toBe(0);
+	expect(await maskAt(request)).toBe(255);
+	expect(f.save).not.toHaveBeenCalled();
 });
 
 test.each([false, true])(

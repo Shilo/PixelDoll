@@ -44,6 +44,8 @@
 	import { stableStringify } from '../lib/image/hash.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
 	import type { DirectionName } from '../lib/store/manifest.ts';
+	import { clipKeypoints } from '../lib/items/items.ts';
+	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { captureSubmitCredential, live, queue } from '../lib/pixellab/queue.ts';
 	import { RequestStoppedError } from '../lib/pixellab/paid-results.ts';
 	import {
@@ -58,6 +60,9 @@
 	import {
 		moveReferenceView,
 		moveStartImages,
+		moveStandingInputs,
+		moveStandingInputsMatch,
+		moveStartMatches,
 		moveSourceMatches,
 		moveSourceMissingViews,
 		resolveMoveSource,
@@ -78,7 +83,7 @@
 		b64,
 		bodyMoveIssue,
 		partialMoveFrameIssue,
-		longItemPose,
+		reviewItemFitStanding,
 		reviewItemMove,
 		reservedMove,
 		reviewMoveRecovery,
@@ -110,6 +115,7 @@
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
 	import { managedMoveAccess, type ManagedMoveAccess } from './pixelLabCharacterLink.ts';
 	import {
+		activeStoredProject,
 		ui,
 		doc,
 		store,
@@ -141,7 +147,7 @@
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
 	import { bodyQualityNote, displayMoveJob, plainReasonMessage } from './model.ts';
 	import { displayMove } from './displayMove.ts';
-	import { affectedMoveDirections, moveCandidateInput } from './replaceMove.ts';
+	import { affectedMoveDirections, moveCandidateMatches } from './replaceMove.ts';
 	import { displayDirection as directionLabel, displayDirectionShort } from './displayDirection.ts';
 	import { displayDirectionList } from './displayDirectionProblem.ts';
 	import { ANGLES } from './characterConfig.ts';
@@ -210,6 +216,7 @@
 		};
 	});
 	const ok = $derived(!!m && !!rec && recFor === doc.id);
+	const bodyFitting = $derived(recFor === doc.id ? rec?.bodyFitting : undefined);
 	const sourceClips = $derived(playbackClips(m?.rig.animations ?? []));
 	const have = $derived(new Set(sourceClips.filter((a) => a.kind === 'move').map((a) => a.key)));
 	const stateIds = $derived(
@@ -244,10 +251,16 @@
 	const fallbackSource = $derived.by(() => {
 		const manifest = m;
 		const images = store.project?.images;
-		if (sourceId !== undefined || hasStanding || !manifest || !images) return undefined;
+		if (sourceId !== undefined || hasStanding || staleStanding || !manifest || !images) return;
 		for (const { key, clip } of sourceClips)
 			for (const cell of new Set(clip?.frames.map(({ cell }) => cell) ?? [])) {
-				const source = resolveMoveSource(manifest, { clip: key, cell }, targetDirs, false);
+				const source = resolveMoveSource(
+					manifest,
+					{ clip: key, cell },
+					targetDirs,
+					false,
+					bodyFitting
+				);
 				if (
 					source &&
 					targetDirs.every((direction) => {
@@ -417,6 +430,14 @@
 	const targetDirs = $derived(
 		replacing ? availableDirs.filter((d) => selectedDirs.includes(d)) : availableDirs
 	);
+	const standingInputs = $derived(
+		rec && recFor === doc.id ? moveStandingInputs(rec, {}, targetDirs) : undefined
+	);
+	const staleStanding = $derived(
+		!!rec &&
+			!!standingInputs &&
+			!moveStandingInputsMatch(rec, { approvedStandingInputs: standingInputs }, targetDirs)
+	);
 	const sourceSelection = $derived(
 		sourceId === undefined && !fallbackSource
 			? undefined
@@ -429,7 +450,13 @@
 					? savedReplacementSource(m, action, targetDirs)
 					: undefined) ??
 					(explicitFrame && sourceSelection
-						? resolveMoveSource(m, sourceSelection, targetDirs, false)
+						? resolveMoveSource(
+								m,
+								{ ...sourceSelection, cell: startCell },
+								targetDirs,
+								false,
+								bodyFitting
+							)
 						: undefined))
 			: undefined
 	);
@@ -555,7 +582,8 @@
 			isGeneratedState(sourceClip) &&
 			m &&
 			sourceSelection &&
-			!resolveMoveSource(m, sourceSelection, targetDirs)
+			!Object.values(startFrom?.views ?? {}).some((view) => view?.guideInvalidated) &&
+			!resolveMoveSource(m, sourceSelection, targetDirs, true, bodyFitting)
 	);
 	const usesSavedFrames = $derived(!replacing && describing && frameChoice === undefined);
 	// Model-valid counts for this character's actual canvas; the same object prices and submits the move.
@@ -817,6 +845,7 @@
 				? t('moveSheet.startFrom.missingViews', { directions: displayDirectionList(gaps) })
 				: t('moveSheet.startFrom.unavailable');
 		}
+		if (!motion.startFrom && staleStanding) return t('moveSheet.startFrom.changed');
 		const missing = targetDirs.filter((direction) => {
 			const source = moveReferenceView(manifest, motion, direction);
 			const image = source && store.project?.images.get(source.image);
@@ -945,21 +974,32 @@
 	const itemFit = $derived.by(() => {
 		if (!m || !id || !targetDirs.length || !formEstimate || !worn.length) return;
 		try {
-			return itemFitEstimate(
-				m,
-				{ id, frames: formEstimate.frames },
-				targetDirs,
-				worn,
-				currentItemDrawing()
-			);
+			return {
+				estimate: itemFitEstimate(
+					m,
+					{ id, frames: formEstimate.frames },
+					targetDirs,
+					worn,
+					currentItemDrawing(),
+					activeStoredProject()
+				)
+			};
 		} catch (error) {
-			console.warn('Could not estimate equipment fitting.', error);
+			return { error: displayError(error) };
 		}
 	});
 	const dirs = $derived(targetDirs.length);
-	const specAccess = (spec: MoveSpec | undefined, manifest = m) => {
+	const specAccess = (
+		spec: MoveSpec | undefined,
+		record: StoredProject | null | undefined = activeStoredProject()
+	) => {
+		const manifest = record?.manifest ?? (record === null ? undefined : m);
 		try {
-			return { tier: manifest && spec ? moveMinimumTier(manifest, spec) : 0, error: '' };
+			if (record && spec?.itemsOnly) reviewItemFitStanding(record, spec);
+			return {
+				tier: manifest && spec ? moveMinimumTier(manifest, spec, record ?? undefined) : 0,
+				error: ''
+			};
 		} catch (error) {
 			return { tier: 0, error: displayError(error) };
 		}
@@ -1041,6 +1081,20 @@
 					(errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflict' ||
 						errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflictAlso'))
 	);
+	const repriceItemRetry = (spec: MoveSpec) =>
+		spec.itemsOnly && (!spec.itemMethod || spec.itemMethod === 'grid');
+	const reviewItemRetry = (record: StoredProject, spec: MoveSpec) => {
+		const { manifest } = record;
+		const measured =
+			spec.measureItemJoints &&
+			spec.dirs?.every((dir) => clipKeypoints(manifest.rig, spec.id, dir));
+		return reviewItemMove(
+			manifest,
+			measured ? { ...spec, measureItemJoints: undefined } : spec,
+			setupRedoMoves(record),
+			record
+		);
+	};
 	const retryQuote = $derived.by((): { spec?: MoveSpec; error?: string } => {
 		if (!moving.spec) return {};
 		const spec = {
@@ -1052,16 +1106,18 @@
 			moveReplay: undefined,
 			itemPoseApproval: undefined
 		};
-		if (!longItemPose(spec)) return { spec };
+		if (!repriceItemRetry(spec)) return { spec };
+		// A replacement with a new seed cannot reuse the previous replacement's saved batches.
+		if (spec.replaceItemFrames) spec.seed = 0;
 		if (
 			recFor !== moving.projectId ||
 			recAttempt.failure !== moving.error ||
-			recAttempt.seed !== spec.seed
+			recAttempt.seed !== moving.spec.seed
 		)
 			return {};
 		if (!rec) return { error: recError };
 		try {
-			return { spec: reviewItemMove(rec.manifest, spec) };
+			return { spec: reviewItemRetry(rec, spec) };
 		} catch (error) {
 			return { error: displayError(error) };
 		}
@@ -1093,15 +1149,25 @@
 				!(registrationReceipt.response as { character_id?: string } | undefined)?.character_id)
 	);
 	const retryAccess = $derived(
-		retryQuote.error ? { tier: 0, error: retryQuote.error } : specAccess(retrySpec, rec?.manifest)
+		retryQuote.error
+			? { tier: 0, error: retryQuote.error }
+			: specAccess(retrySpec, rec?.id === moving.projectId ? rec : null)
 	);
 	const retryPlan = $derived(
 		moving.error && retrySpec && !retryAccess.error && !resumeRegistration
-			? movePlan(rec, { ...retrySpec, seed: undefined })
+			? movePlan(
+					rec?.id === moving.projectId ? rec : null,
+					repriceItemRetry(retrySpec) ? retrySpec : { ...retrySpec, seed: undefined }
+				)
 			: []
 	);
 	const retryTier = $derived(retryAccess.tier);
-	const recoveryAccess = $derived(specAccess(moving.spec ?? undefined));
+	const recoveryAccess = $derived(
+		specAccess(
+			moving.spec ?? undefined,
+			rec?.id === moving.projectId ? rec : (activeStoredProject(moving.projectId) ?? null)
+		)
+	);
 	const recoveryTier = $derived(recoveryAccess.tier);
 	const retryGens = $derived(
 		resumeRegistration && retrySpec?.templateRegistration
@@ -1110,7 +1176,7 @@
 					(registrationReceipt && !unusableRegistration ? 0 : STANDING_REGISTRATION_GENS)
 				).toFixed(2)
 			: Math.ceil(
-					retrySpec && longItemPose(retrySpec)
+					retrySpec && repriceItemRetry(retrySpec)
 						? (retrySpec.itemReview?.gens ?? 0)
 						: retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0)
 				)
@@ -1326,13 +1392,15 @@
 		if (
 			!prior ||
 			!retrySpec ||
-			(longItemPose(retrySpec) && !retryGens) ||
+			(repriceItemRetry(retrySpec) && !retryGens) ||
 			paidRunning ||
 			retryAccess.error ||
 			tierBlocked(retryTier)
 		)
 			return;
 		const projectId = moving.projectId;
+		const approved = $state.snapshot(retrySpec);
+		const tier = retryTier;
 		const registerAgain = unusableRegistration;
 		const quote = retryGens;
 		const quotedKey = app.key;
@@ -1343,7 +1411,7 @@
 			return;
 		}
 		const spec: MoveSpec = {
-			...$state.snapshot(retrySpec),
+			...approved,
 			templateRegistration: resumeRegistration ? retrySpec.templateRegistration : undefined,
 			attempt: undefined,
 			seed:
@@ -1360,13 +1428,13 @@
 				seed: (spec.templateRegistration.seed + 1) & 0x7fffffff
 			};
 		}
+		const stillStopped = () =>
+			moving.spec === prior && moving.projectId === projectId && !!moving.error && !moving.done;
 		const confirm = async () => {
 			if (registerAgain) spec.templateCredential = await captureSubmitCredential(quotedKey);
 			if (
 				(registerAgain && (app.key !== quotedKey || app.keyRejected)) ||
-				moving.spec !== prior ||
-				moving.projectId !== projectId ||
-				!moving.error ||
+				!stillStopped() ||
 				retryGens !== quote ||
 				unusableRegistration !== registerAgain ||
 				paidRunning
@@ -1374,15 +1442,30 @@
 				toast(message('genCard.estimateFailed'), { tone: 'warning' });
 				return;
 			}
-			void startMove(projectId, spec);
+			if (repriceItemRetry(approved)) {
+				const latest = await db.get<StoredProject>('projects', projectId);
+				if (!stillStopped() || !latest)
+					return toast(message('moveSheet.checkpoint.changed'), { tone: 'warning' });
+				const current = reviewItemRetry(latest, spec);
+				const access = specAccess(current, latest);
+				if (
+					stableStringify(current.itemFitStanding) !== stableStringify(approved.itemFitStanding) ||
+					stableStringify(current.itemReview) !== stableStringify(approved.itemReview) ||
+					access.tier !== tier ||
+					access.error ||
+					paidRunning
+				) {
+					rec = latest;
+					if (doc.id === projectId) ui.sheet = 'move';
+					return toast(message('moveSheet.checkpoint.changed'), { tone: 'warning' });
+				}
+			}
 			ui.sheet = 'move';
+			await startMove(projectId, spec);
 		};
 		withKey(
-			() =>
-				void confirm().catch((error: unknown) =>
-					toast(errorMessage(error), { tone: 'warning', error })
-				),
-			retryTier,
+			() => void confirm().catch(showChangedRecovery),
+			tier,
 			quote ? generationPurchase(jobName(spec), quote) : undefined
 		);
 	}
@@ -1493,7 +1576,8 @@
 			);
 			return;
 		}
-		if (!m || !formEstimate || addAccess.error || checkingUploads || uploadIssue) return;
+		if (!m || !rec || !ok || !formEstimate || addAccess.error || checkingUploads || uploadIssue)
+			return;
 		if (
 			model === 'skeleton-v3' &&
 			!customStartAcknowledged &&
@@ -1511,6 +1595,7 @@
 			seed: 1 + Math.floor(Math.random() * 1_000_000),
 			approvedStartChecks: startChecks,
 			approvedStartImages: moveStartImages(m, motion, targetDirs),
+			approvedStandingInputs: motion.startFrom ? undefined : standingInputs,
 			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
 			...(preflight.length ? { acceptedWarnings: preflight.map((warning) => warning.id) } : {})
 		};
@@ -1540,11 +1625,23 @@
 				toast(message('genCard.estimateFailed'), { tone: 'warning' });
 				return;
 			}
+			const latest = await db.get<StoredProject>('projects', projectId);
+			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
+				return;
+			if (
+				!latest ||
+				!moveStartMatches(latest, spec, approvedDirs) ||
+				(spec.startFrom &&
+					!moveSourceMatches(latest.manifest, spec.startFrom, approvedDirs, latest.bodyFitting))
+			) {
+				if (formDrafts.move?.projectId === projectId) formDrafts.move.reopen = true;
+				ui.sheet = 'move';
+				toast(message('moveSheet.startFrom.changed'), { tone: 'warning', report: false });
+				return;
+			}
 			if (needsConnection && !spec.reviewRegeneration) {
-				const current = store.project?.manifest;
+				const current = latest.manifest;
 				if (
-					!current ||
-					(spec.startFrom && !moveSourceMatches(current, spec.startFrom, approvedDirs)) ||
 					stableStringify(moveEstimate(current, { ...spec, dirs: approvedDirs })) !==
 						stableStringify(estimate) ||
 					moveMinimumTier(current, spec) !== minimumTier
@@ -1556,17 +1653,13 @@
 				}
 			}
 			if (spec.reviewRegeneration) {
-				const latest = await db.get<StoredProject>('projects', projectId);
-				const candidate = latest?.moveReviews?.[spec.id];
-				const nextEstimate = latest && moveEstimate(latest.manifest, spec);
+				const candidate = latest.moveReviews?.[spec.id];
+				const nextEstimate = moveEstimate(latest.manifest, spec);
 				if (
-					!latest ||
 					!candidate ||
-					doc.id !== projectId ||
 					candidate.spec.seed !== spec.reviewRegeneration.seed ||
 					candidate.spec.activityScope !== spec.reviewRegeneration.activityScope ||
-					moveCandidateInput(latest, spec.id) !== candidate.input ||
-					(spec.startFrom && !moveSourceMatches(latest.manifest, spec.startFrom, approvedDirs)) ||
+					!moveCandidateMatches(latest, candidate) ||
 					(skeletonRetry &&
 						stableStringify(
 							skeletonMoveReview(latest, candidate.spec, undefined, [], candidate)
@@ -2047,7 +2140,7 @@
 							class={['bu-action btn', { primary: !freeWayOn }]}
 							data-variant={freeWayOn ? 'outline' : 'primary'}
 							disabled={!retrySpec ||
-								(longItemPose(retrySpec) && !retryGens) ||
+								(repriceItemRetry(retrySpec) && !retryGens) ||
 								!!retryAccess.error ||
 								tierBlocked(retryTier) ||
 								paidRunning}
@@ -2148,13 +2241,13 @@
 				></button
 			></span
 		>
-		{#if itemFit?.gens}<p class="muted small">
+		{#if itemFit?.estimate?.gens}<p class="muted small">
 				{t('itemGeneration.wornEstimate', {
-					count: itemFit.count,
-					n: formatNumber(itemFit.count),
-					gens: formatNumber(itemFit.gens)
+					count: itemFit.estimate.count,
+					n: formatNumber(itemFit.estimate.count),
+					gens: formatNumber(itemFit.estimate.gens)
 				})}
-			</p>{/if}
+			</p>{:else if itemFit?.error}<p class="muted small">{itemFit.error}</p>{/if}
 	{/if}
 {/snippet}
 
@@ -2461,7 +2554,10 @@
 								{
 									scope: 'move-progress',
 									label: t('moveSheet.progressLabel'),
-									plan: moving.spec && !recoveryAccess.error ? movePlan(rec, moving.spec) : [],
+									plan:
+										moving.spec && !recoveryAccess.error && rec?.id === moving.projectId
+											? movePlan(rec, moving.spec)
+											: [],
 									activityScope: moving.spec?.activityScope
 								},
 								...(moving.error && !moving.done

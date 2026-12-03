@@ -31,7 +31,23 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  pixiful:
+    name: Resolve Pixiful main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      commit: ${{ steps.head.outputs.commit }}
+    steps:
+      - id: head
+        run: |
+          set -euo pipefail
+          head=$(git ls-remote --exit-code https://github.com/Shilo/pixiful.git refs/heads/main)
+          commit=${head%%$'\t'*}
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: pixiful
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -48,7 +64,12 @@ jobs:
           node-version: "24.22.1"
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - run: npm ci
+      - name: Install dependencies
+        env:
+          PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
+        run: |
+          npm install --package-lock-only -E "git+https://github.com/Shilo/pixiful.git#$PIXIFUL_COMMIT"
+          npm ci
       - run: npm run check
       - run: npm test
       - run: npm run build
@@ -64,6 +85,7 @@ jobs:
   # Shards are balanced by recorded test durations (scripts/e2e-shard.mjs), not by Playwright's equal-count --shard slices.
   e2e:
     name: e2e ${{ matrix.shard }}/16
+    needs: pixiful
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -84,7 +106,12 @@ jobs:
           node-version: "24.22.1"
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - run: npm ci
+      - name: Install dependencies
+        env:
+          PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
+        run: |
+          npm install --package-lock-only -E "git+https://github.com/Shilo/pixiful.git#$PIXIFUL_COMMIT"
+          npm ci
       # Fails before any test runs unless every test has exactly one shard and Playwright selects exactly this one's tests.
       # The total comes from the matrix, so removing a shard entry reassigns its tests instead of dropping them.
       - name: e2e-shard
