@@ -903,8 +903,8 @@ queue.subscribe((snapshot) => {
 	queueMicrotask(() => void refreshItemVariations(doc.id));
 });
 
-async function currentDraft(batchId: string, candidateId: string) {
-	const ctx = await loadProject(doc.id);
+async function currentDraft(batchId: string, candidateId: string, projectId = doc.id) {
+	const ctx = await loadProject(projectId);
 	const batch = ctx.rec.itemVariations?.[batchId];
 	const index = Number(candidateId.split('_').at(-1));
 	if (
@@ -1260,19 +1260,49 @@ export async function trashItemVariationBatches(batchIds: readonly string[]) {
 }
 
 export async function acceptItemVariation(batchId: string, candidateId: string) {
-	const { ctx, batch, draft } = await currentDraft(batchId, candidateId);
-	if (activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
+	const projectId = doc.id;
+	if (!(await keepVariation(projectId, batchId, candidateId))) return;
+	clearItemVariationPreview();
+	await refreshAfterSaving(projectId);
+	await refreshItemVariations(projectId);
+}
+
+export const canBulkKeepLook = (candidate: BatchView['candidates'][number]) =>
+	candidate.phase === 'complete' && !itemVariationSaving(candidate.id);
+
+export async function keepItemVariations(looks: ReadonlyMap<string, string>) {
+	const projectId = doc.id;
+	const kept: string[] = [];
+	const failures: unknown[] = [];
+	for (const [candidateId, batchId] of looks) {
+		try {
+			if (!(await keepVariation(projectId, batchId, candidateId))) throw error();
+			kept.push(candidateId);
+		} catch (cause) {
+			failures.push(cause);
+		}
+	}
+	if (kept.length) {
+		await refreshAfterSaving(projectId);
+		await refreshItemVariations(projectId);
+		draftChanges?.postMessage(projectId);
+		notifyLibraryChanged(projectId);
+	}
+	return { kept, failures };
+}
+
+async function keepVariation(projectId: string, batchId: string, candidateId: string) {
+	const { ctx, batch, draft } = await currentDraft(batchId, candidateId, projectId);
+	if (batch.directionSource || activeFinishes.has(reviewKey(projectId, candidateId))) throw error();
 	const full = await planFinish(ctx, draft);
+	// Re-price the candidate from storage. Bulk Keep must never admit a paid request.
 	if (offerFor(full, ctx)?.gens !== 0) throw error();
 	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
 	const remaining = await readBatch(ctx, batch, jobs);
 	const onlyCandidate =
 		remaining.candidates.length === 1 && remaining.candidates[0].id === candidateId;
 	const result = await evaluateItem(full, ctx);
-	if (!(await saveVariation(ctx, batch, { draft: full, result }, onlyCandidate))) return;
-	clearItemVariationPreview();
-	await refreshAfterSaving(ctx.rec.id);
-	await refreshItemVariations(ctx.rec.id);
+	return saveVariation(ctx, batch, { draft: full, result }, onlyCandidate);
 }
 
 function consumeVariation(

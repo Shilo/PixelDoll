@@ -2996,6 +2996,8 @@
 		}
 	},
 	"bulkEdit": {
+		"keepAll": "모두 보관",
+		"keepReady": "준비된 룩 보관",
 		"selectAll": "모두 선택",
 		"clearSelection": "선택 해제",
 		"edit": "편집",

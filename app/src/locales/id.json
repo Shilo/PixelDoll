@@ -2996,6 +2996,8 @@
 		}
 	},
 	"bulkEdit": {
+		"keepAll": "Simpan semua",
+		"keepReady": "Simpan tampilan yang siap",
 		"selectAll": "Pilih semua",
 		"clearSelection": "Hapus pilihan",
 		"edit": "Edit",

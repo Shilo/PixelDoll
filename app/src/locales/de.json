@@ -3081,6 +3081,8 @@
 		}
 	},
 	"bulkEdit": {
+		"keepAll": "Alle behalten",
+		"keepReady": "Fertige Looks behalten",
 		"selectAll": "Alle auswählen",
 		"clearSelection": "Auswahl aufheben",
 		"edit": "Bearbeiten",

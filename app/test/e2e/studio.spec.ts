@@ -11147,6 +11147,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await looksInEdit.nth(0).press('Space');
 	await looksInEdit.nth(1).click();
 	await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+	await expect(editBar.getByRole('button', { name: 'Keep', exact: true })).toBeEnabled();
 	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(true);
 	await bulkTrash.click();
 	const bulkConfirm = page.getByRole('alertdialog', {
@@ -11774,7 +11775,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await batch.click({ button: 'right' });
 	await expect(batch).toHaveAttribute('aria-expanded', 'false');
 	await expectFolderTrash();
-	await expect(folderMenu.getByRole('separator')).toHaveCount(0);
+	await expect(folderMenu.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible();
+	await expect(trashAction.and(folderMenu.locator('.bu-separator + button'))).toBeVisible();
 	await trashAction.press('Escape');
 	await batch.click();
 	await batch.click({ button: 'right' });
@@ -12061,6 +12063,10 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await expect(form.getByText('PixelLab will receive your reference image.')).toBeVisible();
 	await form.getByRole('button', { name: /^Create looks/ }).click();
 	await expect(draftCase).toHaveAccessibleDescription('1 look');
+	await draftCase.click({ button: 'right' });
+	const keepReady = page.getByRole('menuitem', { name: 'Keep ready looks', exact: true });
+	await expect(keepReady).toHaveAttribute('aria-disabled', 'true');
+	await keepReady.press('Escape');
 	await draftCase.click();
 	const drafts = panel.getByRole('group', { name: 'Looks', exact: true });
 	await expect(drafts.getByRole('button', { name: 'Empty', exact: true })).toHaveAttribute(
@@ -12080,6 +12086,12 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await expect(addLook).toHaveAttribute('aria-busy', 'false');
 	await expect(addLook).toHaveAttribute('data-test-original-action', '');
 	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
+	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click({ button: 'right' });
+	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await drafts.getByRole('checkbox', { name: /^Finished trousers\b/ }).click();
+	const bulk = page.getByRole('group', { name: 'Edit', exact: true });
+	await expect(bulk.getByRole('button', { name: 'Keep ready looks', exact: true })).toBeDisabled();
+	await bulk.getByRole('button', { name: 'Done', exact: true }).click();
 	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click({ button: 'right' });
 	await page.getByRole('menuitem', { name: 'Finish…', exact: true }).click();
 	const finish = page.getByRole('dialog', {
@@ -13432,6 +13444,12 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(tile).toHaveAttribute('aria-haspopup', 'menu');
 	await tile.click();
 	await expect(tile).toHaveAttribute('aria-expanded', 'true');
+	await choice.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	const bulkEdit = page.getByRole('group', { name: 'Edit', exact: true });
+	await expect(bulkEdit).toContainText('0 selected');
+	await expect(tile).toHaveRole('checkbox');
+	await bulkEdit.getByRole('button', { name: 'Done', exact: true }).click();
+	await tile.click();
 	const generateFor = choice.getByRole('menuitem', { name: /^Reuse the design · Custom walk/ });
 	await expect(generateFor).toContainText('~12 gens');
 	await generateFor.click();
@@ -16484,6 +16502,11 @@ test.describe('bulk Try on Edit on touch', () => {
 			const { decodePngBytes, encodePngBytes } = await import(pngPath);
 			addSlot({ label: 'Travel accessory' });
 			await flushSave();
+			// One standing facing lets the stored preview receipt supply a complete, free-to-keep look.
+			await db.update('projects', doc.id, (rec: StoredProject) => {
+				rec.manifest.rig.directions = [{ id: 'south' }];
+				return rec;
+			});
 			const ctx = await loadProject(doc.id);
 			const batches: NonNullable<StoredProject['itemVariations']> = {};
 			const receipts: string[] = [];
@@ -16708,5 +16731,43 @@ test.describe('bulk Try on Edit on touch', () => {
 			await expect(bar).toContainText('0 selected');
 			await done.tap();
 		}
+
+		await tryOn.tap();
+		const scout = tile(folders[1]);
+		if ((await scout.getAttribute('aria-expanded')) === 'true') await scout.tap();
+		await page.getByRole('button', { name: 'More options for Scout hats', exact: true }).tap();
+		await edit.tap();
+		await expect(bar).toContainText('0 selected');
+		await done.tap();
+		await page.getByRole('button', { name: 'More options for Scout hats', exact: true }).tap();
+		await page.getByRole('menuitem', { name: 'Keep all', exact: true }).tap();
+		await expect(scout).toHaveCount(0);
+		await expect(head.getByRole('button', { name: /^Scout hats 1\b/ })).toHaveCount(1);
+		await expect(head.getByRole('button', { name: /^Scout hats 2\b/ })).toHaveCount(1);
+
+		const travel = tile(folders[0]);
+		if ((await travel.getAttribute('aria-expanded')) !== 'true') await travel.tap();
+		await page.getByRole('button', { name: 'More options for Travel hats 1', exact: true }).tap();
+		await edit.tap();
+		await expect(bar).toContainText('0 selected');
+		await checkbox('Travel hats 1').tap();
+		await checkbox('Travel hats 2').tap();
+		await bar.getByRole('button', { name: 'Keep', exact: true }).tap();
+		await expect(travel).toHaveCount(0);
+		await expect(bar).toContainText('0 selected');
+		await done.tap();
+		await equipped.tap();
+		await expect(head.getByRole('button', { name: /^Travel hats 1\b/ })).toHaveAttribute(
+			'aria-pressed',
+			'false'
+		);
+		await expect(head.getByRole('button', { name: /^Travel hats 2\b/ })).toHaveAttribute(
+			'aria-pressed',
+			'false'
+		);
+		await head.getByRole('button', { name: 'More options for Travel hats 1', exact: true }).tap();
+		await edit.tap();
+		await expect(bar).toContainText('0 selected');
+		await done.tap();
 	});
 });

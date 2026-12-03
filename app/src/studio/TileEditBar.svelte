@@ -1,19 +1,27 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
-	import { Trash2 } from './icons.ts';
+	import { Check, Trash2 } from './icons.ts';
 	import type { TileSelection } from './tileSelection.svelte.ts';
 	import TrashDialog from './TrashDialog.svelte';
 
 	let {
 		selection,
 		eligible,
+		looks,
+		keepable,
+		keeping,
+		onkeep,
 		worn,
 		ontrash,
 		ondone
 	}: {
 		selection: TileSelection;
 		eligible: ReadonlySet<string>;
+		looks: ReadonlyMap<string, string>;
+		keepable: ReadonlyMap<string, string>;
+		keeping: boolean;
+		onkeep: (ids: readonly string[]) => Promise<void>;
 		worn: ReadonlySet<string>;
 		ontrash: (ids: readonly string[]) => Promise<void>;
 		ondone: () => void;
@@ -22,9 +30,20 @@
 	let target = $state.raw<string[]>();
 	$effect(() => {
 		const available = eligible;
-		untrack(() => selection.retain(available));
+		if (!keeping) untrack(() => selection.retain(available));
 	});
-	const chosen = $derived([...selection.ids].filter((id) => eligible.has(id)));
+	const chosen = $derived([...selection.ids].filter((id) => keeping || eligible.has(id)));
+	const chosenLooks = $derived(chosen.filter((id) => looks.has(id) || keepable.has(id)));
+	const ready = $derived(chosenLooks.filter((id) => keepable.has(id)));
+	const keepLabel = $derived(
+		t(
+			keeping
+				? 'directionsSheet.saving'
+				: ready.length === chosen.length
+					? 'itemDrafts.keep'
+					: 'bulkEdit.keepReady'
+		)
+	);
 	const title = $derived(
 		t('bulkEdit.itemCount', { count: target?.length ?? 0, n: formatNumber(target?.length ?? 0) })
 	);
@@ -38,6 +57,12 @@
 
 	function focusDone(node: HTMLButtonElement) {
 		node.focus({ preventScroll: true });
+	}
+
+	async function keep() {
+		await onkeep(ready);
+		await tick();
+		if (done) focusDone(done);
 	}
 
 	async function confirm() {
@@ -58,7 +83,7 @@
 			class="bu-action"
 			data-variant="quiet"
 			type="button"
-			disabled={!eligible.size}
+			disabled={!eligible.size || keeping}
 			onclick={toggleAll}
 		>
 			{t(allSelected ? 'bulkEdit.clearSelection' : 'bulkEdit.selectAll')}
@@ -67,18 +92,32 @@
 			class="bu-action"
 			data-variant="quiet"
 			type="button"
+			disabled={keeping}
 			bind:this={done}
 			{@attach focusDone}
 			onclick={ondone}>{t('common.done')}</button
 		>
+		{#if chosenLooks.length || keeping}
+			<button
+				class="bu-btn"
+				data-variant="primary"
+				type="button"
+				aria-label={keepLabel}
+				title={keepLabel}
+				aria-busy={keeping || undefined}
+				disabled={!ready.length || keeping}
+				onclick={keep}
+				><Check size={16} aria-hidden="true" /><span class="action-label">{keepLabel}</span></button
+			>
+		{/if}
 		<button
 			class="bu-btn"
 			data-variant="danger"
 			type="button"
 			aria-label={t('bulkEdit.trash')}
-			disabled={!chosen.length}
+			disabled={!chosen.length || keeping}
 			onclick={() => (target = chosen)}
-			><Trash2 size={16} aria-hidden="true" /><span class="trash-label">{t('bulkEdit.trash')}</span
+			><Trash2 size={16} aria-hidden="true" /><span class="action-label">{t('bulkEdit.trash')}</span
 			></button
 		>
 	</div>
@@ -118,10 +157,10 @@
 		.edit-actions {
 			column-gap: 4px;
 		}
-		.trash-label {
+		.action-label {
 			display: none;
 		}
-		button[data-variant='danger'] {
+		button.bu-btn {
 			inline-size: 44px;
 			padding-inline: 0;
 		}

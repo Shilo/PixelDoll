@@ -100,7 +100,9 @@
 	import {
 		activeItemVariationComparison,
 		itemVariationBatches,
-		itemVariationSaving
+		itemVariationSaving,
+		canBulkKeepLook,
+		keepItemVariations
 	} from './itemVariations.svelte.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import TileEditBar from './TileEditBar.svelte';
@@ -663,6 +665,43 @@
 					ids.set(candidate.id, batch.id);
 		return ids;
 	});
+	const keepableLooks = $derived.by(() => {
+		const ready = new Map<string, string>();
+		for (const batch of itemVariationBatches())
+			for (const candidate of batch.candidates)
+				if (canBulkKeepLook(candidate)) ready.set(candidate.id, batch.id);
+		return ready;
+	});
+	let keeping = $state(false);
+	async function keepLooks(ids: readonly string[]) {
+		if (keeping) return;
+		const looks = new Map(
+			ids.flatMap((id) => {
+				const batch = keepableLooks.get(id);
+				return batch ? [[id, batch] as const] : [];
+			})
+		);
+		if (!looks.size) return;
+		const project = doc.id;
+		keeping = true;
+		try {
+			const { kept, failures } = await keepItemVariations(looks);
+			if (doc.id === project) for (const id of kept) edit.ids.delete(id);
+			if (kept.length)
+				toast(
+					message('itemDrafts.added', {
+						name: t('bulkEdit.itemCount', { count: kept.length, n: formatNumber(kept.length) })
+					}),
+					{ tone: 'success' }
+				);
+			if (failures.length) toast(errorMessage(failures[0]), { tone: 'danger', error: failures[0] });
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+		} finally {
+			keeping = false;
+		}
+	}
+
 	const editable = $derived(new Set([...editableItems, ...editableLooks.keys()]));
 	const worn = $derived(new Set(Object.values(view.items).filter((id): id is string => !!id)));
 	let editProject = '';
@@ -674,12 +713,14 @@
 		closePicker();
 		editProject = doc.id;
 		const section = opener?.closest<HTMLElement>('section[data-group]');
+		const tile = opener?.closest<HTMLElement>('.tile-wrap');
 		edit.start(() =>
 			opener?.isConnected
 				? opener
 				: opener?.id
 					? document.getElementById(opener.id)
-					: section?.querySelector<HTMLElement>('.section-more')
+					: (tile?.querySelector<HTMLElement>('.tile-more') ??
+						section?.querySelector<HTMLElement>('.section-more'))
 		);
 	}
 	async function trashSelected(ids: readonly string[]) {
@@ -1874,6 +1915,10 @@
 			<TileEditBar
 				selection={edit}
 				eligible={editable}
+				looks={editableLooks}
+				keepable={keepableLooks}
+				{keeping}
+				onkeep={keepLooks}
 				{worn}
 				ontrash={trashSelected}
 				ondone={() => void edit.finish(focusAfterEdit)}
@@ -2047,6 +2092,8 @@
 										visible={tryingOn}
 										{edit}
 										onedit={beginEdit}
+										onkeep={keepLooks}
+										{keeping}
 									/>{/key}
 							{/if}
 							<!-- One fixed tile per shown slot: equipping changes the tile and leaves the grid steady. -->
@@ -2627,6 +2674,7 @@
 			<ItemMenu
 				id={menuFor}
 				entry={menuShared}
+				onedit={!edit.active && !isDemo() ? beginEdit : undefined}
 				onkeep={(entry) => void keepShared(entry)}
 				marks={menuShared ? sharedMarks(menuShared) : menuItem ? marksOf(menuItem) : []}
 				generation={menuGeneration}
@@ -2646,7 +2694,12 @@
 				ontogglefavorite={(id) => void toggleFavorite(id)}
 				bind:open={menuOpen}
 			/>
-			<ItemChoiceMenu bind:this={choice} bind:itemId={choiceFor} bind:open={choiceOpen} />
+			<ItemChoiceMenu
+				bind:this={choice}
+				bind:itemId={choiceFor}
+				bind:open={choiceOpen}
+				onedit={!edit.active && !isDemo() ? beginEdit : undefined}
+			/>
 			<!-- Navigation over the list's sections (not tabs): arrows move along it like the other rails (Studio.svelte). -->
 			<div class="slot-rail-column">
 				<nav

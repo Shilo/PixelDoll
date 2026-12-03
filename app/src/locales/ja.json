@@ -2996,6 +2996,8 @@
 		}
 	},
 	"bulkEdit": {
+		"keepAll": "すべて保存",
+		"keepReady": "準備済みのルックを保存",
 		"selectAll": "すべて選択",
 		"clearSelection": "選択を解除",
 		"edit": "編集",

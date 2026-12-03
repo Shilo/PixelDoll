@@ -3081,6 +3081,8 @@
 		}
 	},
 	"bulkEdit": {
+		"keepAll": "Tümünü sakla",
+		"keepReady": "Hazır görünümleri sakla",
 		"selectAll": "Tümünü seç",
 		"clearSelection": "Seçimi temizle",
 		"edit": "Düzenle",

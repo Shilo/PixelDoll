@@ -2996,6 +2996,8 @@
 		}
 	},
 	"bulkEdit": {
+		"keepAll": "全部保留",
+		"keepReady": "保留已就绪的造型",
 		"selectAll": "全选",
 		"clearSelection": "清除选择",
 		"edit": "编辑",

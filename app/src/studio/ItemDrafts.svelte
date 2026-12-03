@@ -24,6 +24,7 @@
 	import ItemTileProgress from './ItemTileProgress.svelte';
 	import {
 		acceptItemVariation,
+		canBulkKeepLook,
 		clearItemVariationPreview,
 		currentDirectionFit,
 		directionFits,
@@ -74,7 +75,9 @@
 		categoryPicker,
 		visible,
 		edit,
-		onedit
+		onedit,
+		onkeep,
+		keeping
 	}: {
 		slot: string;
 		label: string;
@@ -83,6 +86,8 @@
 		visible: boolean;
 		edit: TileSelection;
 		onedit: (opener: HTMLElement | null) => void;
+		onkeep: (ids: readonly string[]) => Promise<void>;
+		keeping: boolean;
 	} = $props();
 	type Batch = ReturnType<typeof itemVariationBatches>[number];
 	type Candidate = Batch['candidates'][number];
@@ -550,6 +555,18 @@
 			}
 		};
 	}
+	function folderKeep(folder: Batch) {
+		if (!folder.candidates.length || folder.originalPose) return;
+		const ready = folder.candidates.filter(canBulkKeepLook);
+		return {
+			label: t(
+				ready.length === folder.candidates.length ? 'bulkEdit.keepAll' : 'bulkEdit.keepReady'
+			),
+			disabled: !ready.length || busy || keeping,
+			run: () => void onkeep(ready.map(({ id }) => id))
+		};
+	}
+
 	function stepBack() {
 		if (form.open) void closeCreate();
 		else void closeCase();
@@ -585,7 +602,7 @@
 	}
 	$effect(() => {
 		// Paid finishing and changes from another tab can remove the selection while this panel is open.
-		if (busy || trash || !activeId || edit.active) return;
+		if (busy || keeping || trash || !activeId || edit.active) return;
 		const saved = store.project?.manifest.items.find((item) => item.id === selectedId);
 		if (saved) {
 			const batchId = activeId;
@@ -738,7 +755,8 @@
 					id={folderMenuId(batch.id)}
 					name={batch.name}
 					ontrash={() => (trash = { name: batch.name, batchId: batch.id })}
-					onedit={() => onedit(document.getElementById(folderMenuId(batch.id)))}
+					{onedit}
+					keepAll={folderKeep(batch)}
 				/>
 			{/if}
 		</header>
@@ -830,6 +848,7 @@
 							name={candidate.name}
 							{marks}
 							add={menuAdd(batch, candidate)}
+							{onedit}
 							ontrash={() =>
 								(trash = { name: candidate.name, batchId: batch.id, candidateId: candidate.id })}
 						/>{/if}
@@ -983,6 +1002,8 @@
 					{#if !edit.active && activeId !== item.id}
 						<ShopTileMenu
 							name={item.name}
+							{onedit}
+							keepAll={folderKeep(item)}
 							ontrash={() => (trash = { name: item.name, batchId: item.id })}
 						/>
 					{/if}

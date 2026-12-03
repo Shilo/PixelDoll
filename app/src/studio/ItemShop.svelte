@@ -14,9 +14,16 @@
 	let {
 		visible,
 		edit,
-		onedit
-	}: { visible: boolean; edit: TileSelection; onedit: (opener: HTMLElement | null) => void } =
-		$props();
+		onedit,
+		onkeep,
+		keeping
+	}: {
+		visible: boolean;
+		edit: TileSelection;
+		onedit: (opener: HTMLElement | null) => void;
+		onkeep: (ids: readonly string[]) => Promise<void>;
+		keeping: boolean;
+	} = $props();
 	const savedForms = (formDrafts.newLooks ??= new Map());
 	const projectId = doc.id; // Wardrobe keys this component by the current character.
 	let form: NewLooksDraft = $state(
@@ -60,6 +67,8 @@
 			{visible}
 			{edit}
 			{onedit}
+			{onkeep}
+			{keeping}
 			slot={active?.key ?? ''}
 			label={active?.label ?? ''}
 		>
