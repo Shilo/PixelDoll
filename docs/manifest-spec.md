@@ -355,26 +355,32 @@ candidate names a public (exported) clip id and the facings Play mode can show i
 a mirrored facing follows the facing it mirrors) that this export includes. A candidate with no such facing is left
 out, a role with no candidate is left out, and the whole field is absent when no role has one.
 
-Runtimes resolve a role at play time with the shared rules in `runtime/facing.js`, the same code Play mode runs:
+Runtimes resolve a role at play time with the shared rules in `runtime/facing.js`, the same code Play mode runs
+(Godot and Unity port it):
 
-- The requested facing can be any of the eight compass directions. Gait roles (idle, walk, run) first snap it to the
-  nearest facing the rig declares, then play the first candidate with art within 90 degrees of that facing, using that
-  facing itself when the clip has it and otherwise the clip's facing nearest the request. A clip whose art all faces
-  away falls through to the next candidate.
-- Attack roles play the first candidate with a facing strictly within 90 degrees of the aim, turned to the nearest one.
-- Jump plays only in the exact facing asked for.
-- Nearest means smallest angle. An exact tie keeps the facing shown now, then (for idle, walk and run) the facing last
-  asked for, then prefers a
-  side view (east, west), then south, then north, then diagonals. A character drawn only facing east and west walks east
-  when asked for north-east and keeps its current side when asked for north.
+- The request is a compass direction or a movement or aim vector (screen axes in the JavaScript runtimes and Godot,
+  x right and y down; Unity's Vector2, y up). Gait roles (idle, walk, run) first take the declared facing nearest the
+  travel, or, for a zero vector, the facing shown (else the facing last asked for, else south, else east, else the
+  first facing). They then play the first candidate with art within 90 degrees of that facing, using that facing
+  itself when the clip has it and otherwise the clip's facing nearest the travel. A clip whose art all faces away falls
+  through to the next candidate.
+- Attack roles play the first candidate with a facing strictly within 90 degrees of the aim, turned to the nearest one;
+  a zero aim attacks along the facing shown. With the side-scroller setting, an attack keeps a side profile: it faces
+  the aim's side, or the side shown when aimed within about 15 degrees of vertical, and only exact east or west art
+  counts.
+- Jump plays only in the character's facing nearest the request, when the jump clip has art there.
+- Nearest means smallest angle. An exact tie keeps the facing shown now, then (for idle, walk, run and jump) the facing
+  last asked for, then prefers a side view (east, west), then south, then north, then diagonals. A character drawn only
+  facing east and west walks east when asked for north-east and keeps its current side when asked for north.
+- Playing a gait keeps Play mode's clock: turning on the same clip keeps its frame, and starting or stopping on the
+  same clip (Walk and Idle sharing one) starts it over. A direct `play` forgets the gait.
 
 Runtimes expose `resolveRole(role, direction)` and `playRole(role, direction, restart)` (Godot `resolve_role` /
-`play_role`, Unity `ResolveRole` / `PlayRole`), returning the clip and facing chosen. Unity reads the field flattened as
-`roles[]` of `{ role, clip, directions }` rows, in order, in `pixeldoll_unity.json`. Mounting, run speed and jump
-timing are Studio preview behaviors and are not exported. Studio steers with the exact movement angle, while a game
-passes one of eight compass directions, so analog movement right at a sector edge can pick a neighboring facing.
-Side-scroller Play mode also attacks only in an exact east or west view; a side-scroller game gets the same result
-when its attack clips have those views.
+`play_role`, Unity `ResolveRole` / `PlayRole`), returning the clip and facing chosen, and a side-scroller setting
+(`sideScroller`, Godot `side_scroller`). Unity reads the field flattened as `roles[]` of `{ role, clip, directions }`
+rows, in order, in `pixeldoll_unity.json`. Studio-only additions stay out of the API: mounting, run and walk playback
+speed, jump timing, the facing Preview shows as a last tie-break, and Play mode's choice of Attack up or Attack down
+from the aim (a game picks the role).
 
 ### Rider seat contact
 

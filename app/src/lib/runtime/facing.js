@@ -131,38 +131,148 @@ export const ROLE_RULES = Object.freeze({
 	attackDown: 'attack'
 });
 
+/** @param {FacingVector} v @returns {FacingVector | null} the unit vector, zero for zero, null when not finite */
+function unitAim(v) {
+	if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return null;
+	const length = Math.hypot(v.x, v.y);
+	return length > 1e-6 ? { x: v.x / length, y: v.y / length } : { x: 0, y: 0 };
+}
+
 /**
- * The clip and facing a Play mode action plays when asked to face `direction`, as PixelDoll's Play mode picks them:
- * the character's Play mode choices and fallbacks from `export.roles`, turned to the nearest facing that has art.
- * `previous` is the facing shown now and `previousIntended` the facing last asked for; they only settle exact ties.
- * Returns null for an unknown action or facing, or when no candidate can face that way.
+ * The facing a character starts in: south, else east, else its first facing.
+ * @template {string} T
+ * @param {readonly T[]} declared
+ * @returns {T | null}
+ */
+export function startFacing(declared) {
+	return (
+		declared.find((id) => compassFacing(id) === 'south') ??
+		declared.find((id) => compassFacing(id) === 'east') ??
+		declared[0] ??
+		null
+	);
+}
+
+/**
+ * The character's own facing for a gait: the declared facing nearest the travel, or, standing still, the first of
+ * `history` it declares, else its starting facing.
+ * @template {string} T
+ * @param {readonly T[]} declared
+ * @param {FacingVector} travel ground vector; zero when standing still
+ * @param {readonly (string | null | undefined)[]} history the facing shown now first
+ * @returns {T | null}
+ */
+export function gaitIntent(declared, travel, history) {
+	const u = unitAim(travel);
+	if (!u) return null;
+	if (u.x || u.y) return nearestFacing(declared, u, history);
+	for (const preference of history) {
+		const match =
+			preference && declared.find((id) => compassFacing(id) === compassFacing(preference));
+		if (match) return match;
+	}
+	return startFacing(declared);
+}
+
+/**
+ * The attack clip and facing for an aim, as Play mode picks them. A zero aim attacks along the facing shown now. A
+ * side-scroller shows only side profiles: the aim's side, or the side shown now when aimed near vertically.
+ * @template {string} T
+ * @param {readonly { clip: string, directions: readonly T[] }[]} candidates
+ * @param {FacingVector} aim ground vector
+ * @param {string | null | undefined} current the facing shown now
+ * @param {boolean} [side]
+ * @returns {{ toward: FacingVector, pick: { clip: string, direction: T } | null }}
+ */
+export function attackFacing(candidates, aim, current, side = false) {
+	const facing = facingVector(current) ?? FACING_VECTORS.south;
+	const u = unitAim(aim) ?? { x: 0, y: 0 };
+	const along = u.x || u.y ? u : facing;
+	const toward = side
+		? { x: Math.abs(along.x) > 0.25 ? Math.sign(along.x) : Math.sign(facing.x) || 1, y: 0 }
+		: along;
+	const shown = side
+		? candidates.map(({ clip, directions }) => ({
+				clip,
+				directions: directions.filter((id) => {
+					const v = facingVector(id);
+					return !!v && v.x === toward.x && v.y === 0;
+				})
+			}))
+		: candidates;
+	return { toward, pick: roleFacing(shown, 'attack', toward, null, [current]) };
+}
+
+/**
+ * How playing a role's pick continues from the clip playing now, as Play mode's clock does. A gait that keeps its clip
+ * and whether it is moving keeps its progress through a turn (turn); one that starts or stops moving on the same clip
+ * starts over (restart). `moving` is what to remember for the next call: true for walk and run, false for idle, null
+ * for other roles.
+ * @param {string} role
+ * @param {string} clip the pick's clip
+ * @param {string | null | undefined} playing the clip playing now
+ * @param {boolean | null | undefined} movingNow what the last call returned as `moving`
+ */
+export function roleStep(role, clip, playing, movingNow) {
+	if (
+		!Object.hasOwn(ROLE_RULES, role) ||
+		ROLE_RULES[/** @type {keyof typeof ROLE_RULES} */ (role)] !== 'gait'
+	)
+		return { turn: false, restart: false, moving: null };
+	const moving = role !== 'idle';
+	const same = clip === playing && typeof movingNow === 'boolean';
+	return { turn: same && moving === movingNow, restart: same && moving !== movingNow, moving };
+}
+
+/** A role request's direction as text, for messages. @param {unknown} direction */
+export const roleAskText = (direction) =>
+	typeof direction === 'string' ? direction : JSON.stringify(direction);
+
+/**
+ * The clip and facing a Play mode action plays, as PixelDoll's Play mode picks them: the character's Play mode choices
+ * and fallbacks from `export.roles`, turned to the nearest facing that has art. `direction` is a compass id or a
+ * movement or aim vector in screen space ({ x: right, y: down }); a zero vector keeps the facing shown now.
+ * `previous` is the facing shown now and `previousIntended` the facing last asked for; they settle exact ties. `side`
+ * plays attacks in side profiles, as the Side-scroller does. Returns null for an unknown action or facing, or when no
+ * candidate can face that way.
  * @param {FacingManifest} manifest
  * @param {string} role
- * @param {string} direction
+ * @param {string | FacingVector} direction
  * @param {string | null} [previous]
  * @param {string | null} [previousIntended]
+ * @param {boolean} [side]
  * @returns {{ clip: string, direction: string, intended: string | null } | null}
  */
-export function resolveRole(manifest, role, direction, previous = null, previousIntended = null) {
+export function resolveRole(
+	manifest,
+	role,
+	direction,
+	previous = null,
+	previousIntended = null,
+	side = false
+) {
 	const roles = manifest.export?.roles;
 	if (!roles || !Object.hasOwn(roles, role) || !Object.hasOwn(ROLE_RULES, role)) return null;
 	const candidates = roles[/** @type {keyof typeof roles} */ (role)];
-	const toward = facingVector(direction);
-	if (!Array.isArray(candidates) || !toward) return null;
+	const aim =
+		direction && typeof direction === 'object'
+			? { x: Number(direction.x), y: -Number(direction.y) }
+			: facingVector(direction);
+	if (!Array.isArray(candidates) || !aim || !unitAim(aim)) return null;
 	const rule = ROLE_RULES[/** @type {keyof typeof ROLE_RULES} */ (role)];
 	const declared = manifest.rig.directions.map((d) => d.id);
-	const intended =
-		rule === 'gait'
-			? nearestFacing(declared, toward, [previous, previousIntended])
-			: rule === 'exact'
-				? (declared.find((id) => compassFacing(id) === compassFacing(direction)) ?? null)
-				: null;
-	const pick = roleFacing(
-		candidates,
-		rule,
-		toward,
-		intended,
-		rule === 'attack' ? [previous] : [previous, previousIntended]
-	);
+	if (rule === 'attack') {
+		const { pick } = attackFacing(candidates, aim, previous, side);
+		return pick && { ...pick, intended: null };
+	}
+	const history = [previous, previousIntended];
+	const intended = gaitIntent(declared, aim, history);
+	if (rule === 'exact') {
+		const pick = roleFacing(candidates, 'exact', aim, intended);
+		return pick && { ...pick, intended };
+	}
+	const travel = unitAim(aim);
+	const toward = travel && (travel.x || travel.y) ? travel : (facingVector(intended) ?? aim);
+	const pick = roleFacing(candidates, 'gait', toward, intended, history);
 	return pick && { ...pick, intended };
 }

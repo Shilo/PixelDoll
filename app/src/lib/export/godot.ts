@@ -176,6 +176,7 @@ func play_anim(a: String, d: String, restart: bool = false) -> bool:
 		push_warning("PixelDoll: unavailable move/direction %s/%s" % [a, d])
 		return false
 	_cancel_action()
+	_role_moving = null
 	anim = a
 	dir = d
 	if restart:
@@ -202,6 +203,9 @@ const _ROLE_RULES := {
 	"attack": "attack", "attackUp": "attack", "attackDown": "attack",
 }
 var _role_intended := ""
+var _role_moving = null
+## Plays attacks only in side profiles, as PixelDoll's Side-scroller does.
+@export var side_scroller := false
 
 
 # Facing rules shared with PixelDoll's Play mode and the JavaScript runtimes (runtime/facing.js); keep them aligned.
@@ -291,45 +295,137 @@ func _role_facing(candidates: Array, rule: String, toward: Array, intended: Stri
 	return {}
 
 
-## The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays when asked to face d, and the
-## facing it plays in, exactly as PixelDoll's Play mode picks them: the character's choices and fallbacks, turned to the
-## nearest facing with art. Returns {"clip", "direction", "intended"}, or {} when the action has nothing to play.
-func resolve_role(role: String, d: String) -> Dictionary:
+func _unit_aim(v: Array) -> Array:
+	if not (is_finite(v[0]) and is_finite(v[1])):
+		return []
+	var length: float = sqrt(v[0] * v[0] + v[1] * v[1])
+	return [v[0] / length, v[1] / length] if length > 1e-6 else [0.0, 0.0]
+
+
+## The facing a character starts in: south, else east, else its first facing.
+func _start_facing(declared: Array) -> String:
+	for wanted in ["south", "east"]:
+		for id in declared:
+			if _compass(id) == wanted:
+				return id
+	return declared[0] if not declared.is_empty() else ""
+
+
+## The character's own facing for a gait: the declared facing nearest the travel, or, standing still, the first of
+## history it declares, else its starting facing.
+func _gait_intent(declared: Array, travel: Array, history: Array) -> String:
+	var u := _unit_aim(travel)
+	if u.is_empty():
+		return ""
+	if u[0] != 0.0 or u[1] != 0.0:
+		return _nearest_facing(declared, u, history)
+	for preference in history:
+		var wanted := _compass(preference)
+		if wanted.is_empty():
+			continue
+		for id in declared:
+			if _compass(id) == wanted:
+				return id
+	return _start_facing(declared)
+
+
+## The attack clip and facing for an aim. A zero aim attacks along the facing shown now; a side-scroller shows only side
+## profiles: the aim's side, or the side shown now when aimed near vertically.
+func _attack_facing(candidates: Array, aim: Array, current: String, side: bool) -> Dictionary:
+	var facing: Array = _facing_vector(current)
+	if facing.is_empty():
+		facing = [0.0, -1.0]
+	var u := _unit_aim(aim)
+	if u.is_empty():
+		u = [0.0, 0.0]
+	var along: Array = u if (u[0] != 0.0 or u[1] != 0.0) else facing
+	var toward: Array = along
+	var shown: Array = candidates
+	if side:
+		var sx: float = signf(along[0]) if absf(along[0]) > 0.25 else (signf(facing[0]) if facing[0] != 0.0 else 1.0)
+		toward = [sx, 0.0]
+		shown = []
+		for candidate in candidates:
+			if not candidate is Dictionary:
+				continue
+			var kept: Array = []
+			for d in candidate.get("directions", []):
+				var v: Array = _facing_vector(d)
+				if not v.is_empty() and v[0] == sx and v[1] == 0.0:
+					kept.append(d)
+			shown.append({"clip": candidate.get("clip", ""), "directions": kept})
+	return _role_facing(shown, "attack", toward, "", [current])
+
+
+## How play_role continues from the clip playing now, as Play mode's clock does: a gait that keeps its clip and whether
+## it is moving keeps its progress through a turn; one that starts or stops moving on the same clip starts over.
+func _role_step(role: String, clip: String, playing: String, moving_now) -> Dictionary:
+	if _ROLE_RULES.get(role, "") != "gait":
+		return {"turn": false, "restart": false, "moving": null}
+	var moving: bool = role != "idle"
+	var same: bool = clip == playing and moving_now is bool
+	return {"turn": same and moving == moving_now, "restart": same and moving != moving_now, "moving": moving}
+
+
+## The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays, and the facing it plays in,
+## as PixelDoll's Play mode picks them: the character's choices and fallbacks, turned to the nearest facing with art.
+## d is a compass id or a movement or aim Vector2 (x right, y down); Vector2.ZERO keeps the facing shown now. With
+## side_scroller on, attacks play only in side profiles. Returns {"clip", "direction", "intended"}, or {} when the
+## action has nothing to play.
+func resolve_role(role: String, d) -> Dictionary:
 	var roles = manifest.get("export", {}).get("roles", {})
 	if not roles is Dictionary or not roles.has(role) or not _ROLE_RULES.has(role):
 		return {}
 	var candidates = roles[role]
-	var toward: Array = _facing_vector(d)
-	if not candidates is Array or toward.is_empty():
+	var aim: Array = []
+	if d is Vector2 or d is Vector2i:
+		aim = [float(d.x), -float(d.y)]
+	elif d is String:
+		aim = _facing_vector(d)
+	if not candidates is Array or aim.is_empty() or _unit_aim(aim).is_empty():
 		return {}
 	var rule: String = _ROLE_RULES[role]
 	var declared: Array = []
 	for entry in manifest.get("rig", {}).get("directions", []):
 		declared.append(entry.get("id", ""))
-	var intended := ""
-	if rule == "gait":
-		intended = _nearest_facing(declared, toward, [dir, _role_intended])
-	elif rule == "exact":
-		for id in declared:
-			if _compass(id) == _compass(d):
-				intended = id
-				break
-	var history: Array = [dir] if rule == "attack" else [dir, _role_intended]
-	var pick := _role_facing(candidates, rule, toward, intended, history)
+	if rule == "attack":
+		var hit := _attack_facing(candidates, aim, dir, side_scroller)
+		if hit.is_empty():
+			return {}
+		hit["intended"] = ""
+		return hit
+	var history: Array = [dir, _role_intended]
+	var intended := _gait_intent(declared, aim, history)
+	var pick: Dictionary
+	if rule == "exact":
+		pick = _role_facing(candidates, "exact", aim, intended, history)
+	else:
+		var travel := _unit_aim(aim)
+		var toward: Array = travel if (travel[0] != 0.0 or travel[1] != 0.0) else _facing_vector(intended)
+		if toward.is_empty():
+			toward = aim
+		pick = _role_facing(candidates, "gait", toward, intended, history)
 	if pick.is_empty():
 		return {}
 	pick["intended"] = intended
 	return pick
 
 
-## Plays resolve_role(role, d) and returns it; warns and returns {} without changing state when there is nothing to play.
-func play_role(role: String, d: String, restart: bool = false) -> Dictionary:
+## Plays resolve_role(role, d) and returns it; warns and returns {} without changing state when there is nothing to
+## play. A gait that keeps its clip keeps its progress through a turn, and starts over when it starts or stops moving.
+func play_role(role: String, d, restart: bool = false) -> Dictionary:
 	var pick := resolve_role(role, d)
 	if pick.is_empty():
 		push_warning("PixelDoll: no clip for role/direction %s/%s" % [role, d])
 		return {}
-	if not play_anim(pick["clip"], pick["direction"], restart):
+	var step := _role_step(role, pick["clip"], anim, _role_moving)
+	if step["turn"] and not restart and pick["direction"] != dir:
+		_cancel_action()
+		if not set_direction(pick["direction"]):
+			return {}
+	elif not play_anim(pick["clip"], pick["direction"], restart or step["restart"]):
 		return {}
+	_role_moving = step["moving"]
 	if not String(pick["intended"]).is_empty():
 		_role_intended = pick["intended"]
 	return pick
@@ -767,7 +863,7 @@ func _find(list: Array, id: String, key := "id") -> Dictionary:
 `;
 
 export const godotRuntime = {
-	revision: 4,
+	revision: 5,
 	files: [{ name: 'paperdoll.gd', data: PAPERDOLL_GD }]
 };
 
@@ -808,7 +904,7 @@ this character folder. When copying the character, copy pixeldoll-godot too and 
 				: 'Copy the whole export folder into your Godot 4 project, then instance godot/Paperdoll.tscn.'
 		}
 API: play_anim(anim, dir, restart = false), play_role(role, dir, restart = false), resolve_role(role, dir), set_direction(dir), equip(slot, item_id) ("" = empty slot), set_preset(preset_id), set_variant(material_id, variant_name).
-play_role(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) exactly as PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass the way the character should face, any of the eight compass directions: the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east). It returns {"clip", "direction", "intended"}, or warns and returns {} without changing playback when the action has nothing to play. Pass the facing shown (dir) for jump, which plays only in that exact facing. resolve_role(role, dir) returns the same choice without playing, for example to attack over the walk: var hit = resolve_role("attack", aim); if hit: play_action(hit.clip, hit.direction)
+play_role(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (a Vector2, x right and y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. Vector2.ZERO keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns {"clip", "direction", "intended"}, or warns and returns {} without changing playback when the action has nothing to play. Set side_scroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. resolve_role(role, dir) returns the same choice without playing, for example to attack over the walk: var hit = resolve_role("attack", aim); if hit: play_action(hit.clip, hit.direction)
 Call set_action_layering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments. can_layer_action(move, direction) checks the whole action set and equipped gear. Invalid play_action calls warn and return an empty string without changing playback. play_action(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Call is_action_playing() to check completion. Calling play_anim cancels the action. An unsupported outfit switches a layered action to full for the rest of that action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
 play_anim preserves active progress, starts changed moves/directions at the beginning and replays completed once-only clips. Pass true to restart explicitly.
 set_direction turns the active move (e.g. an aimed attack) and keeps its frame, progress and completion without replaying it; the current direction is a no-op.

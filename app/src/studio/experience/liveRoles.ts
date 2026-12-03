@@ -1,5 +1,6 @@
 // Which State or Move each Live Views action plays (docs/design/live-view-controls-plan.md). Pure: the saved choices
-// live in liveSettings.ts. Exports and generation never read these; they only drive Top-down and Side-scroller.
+// live in liveSettings.ts. They drive Top-down and Side-scroller, and exports carry the same chains as export.roles
+// (liveViews.ts exportPlayRoles) for every runtime to play; generation never reads them.
 import { clipKind } from '../../lib/runtime/timeline.js';
 import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';

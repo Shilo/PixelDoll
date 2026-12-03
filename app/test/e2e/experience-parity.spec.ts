@@ -6418,7 +6418,9 @@ test.describe('live views actions', () => {
 		const open = () => settings.getByRole('button', { name: 'Play mode', exact: true }).click();
 		await open();
 		await expect(
-			settings.getByText('Animations your character uses in Top-down and Side-scroller.')
+			settings.getByText(
+				'Animations your character uses in Top-down, Side-scroller and exported games.'
+			)
 		).toBeVisible();
 		const attack = settings.getByRole('button', { name: /^Attack: / });
 		await expect(attack).toHaveAccessibleName('Attack: Automatic: Cross punch');

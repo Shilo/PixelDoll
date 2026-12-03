@@ -10,7 +10,7 @@ import {
 	roleFacing
 } from '../../src/lib/runtime/facing.js';
 import type { DirectionName, Manifest, Project } from '../../src/lib/store/manifest.ts';
-import { resolveAttack } from '../../src/studio/experience/attack.ts';
+import { attackSector, resolveAttack } from '../../src/studio/experience/attack.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
 import {
 	buildPresentation,
@@ -204,6 +204,52 @@ test('Play mode and the exported runtime pick the same clip and facing for every
 				).toEqual(attackPick(attack));
 				compared += 2;
 			}
+		// Analog sticks: any angle, including near every sector edge, in screen space for the runtime (y down).
+		for (const shown of declared) {
+			const intent = declared[Math.floor(next() * declared.length)];
+			const previous = { direction: shown, intendedDirection: intent } as Presentation;
+			const angles = [
+				...Array.from({ length: 6 }, () => next() * 360),
+				...Array.from({ length: 4 }, () => Math.floor(next() * 16) * 22.5 + (next() - 0.5))
+			];
+			for (const degrees of angles) {
+				const radians = (degrees * Math.PI) / 180;
+				const v = { x: Math.cos(radians) * 0.7, y: Math.sin(radians) * 0.7 };
+				const screen = { x: v.x, y: -v.y };
+				const studio = resolveLive(a, {
+					velocity: v,
+					previous,
+					defaultDirection: shown,
+					clips: { idle: clips.idle, walk: clips.walk }
+				});
+				const game = resolveRole(manifest, 'walk', screen, shown, intent);
+				expect(
+					game && { clip: game.clip, direction: game.direction },
+					`walk at ${degrees} degrees from ${shown} (asked ${intent} before)`
+				).toEqual(studioPick(studio));
+				for (const side of [false, true]) {
+					const sector = side ? attackSector(v) : 'level';
+					const role = sector === 'up' ? 'attackUp' : sector === 'down' ? 'attackDown' : 'attack';
+					const studioHit = resolveAttack(a, clips, v, { side, facing: shown });
+					const hit = resolveRole(manifest, role, screen, shown, null, side);
+					expect(
+						hit && { clip: hit.clip, direction: hit.direction },
+						`${role} at ${degrees} degrees from ${shown}, side ${side}`
+					).toEqual(attackPick(studioHit));
+				}
+				compared += 3;
+			}
+			// Standing still and attacking without an aim keep the facing shown.
+			const idle = resolveLive(a, { velocity: { x: 0, y: 0 }, previous, clips });
+			const resting = resolveRole(manifest, 'idle', { x: 0, y: 0 }, shown, intent);
+			expect(resting && { clip: resting.clip, direction: resting.direction }).toEqual(
+				studioPick(idle)
+			);
+			const still = resolveAttack(a, clips, { x: 0, y: 0 }, { side: false, facing: shown });
+			const hit = resolveRole(manifest, 'attack', { x: 0, y: 0 }, shown);
+			expect(hit && { clip: hit.clip, direction: hit.direction }).toEqual(attackPick(still));
+			compared += 2;
+		}
 		for (const shown of declared) {
 			const leap = roleFacing(roleCandidates(a, clips.jump), 'exact', vector(shown), shown);
 			const jump = resolveRole(manifest, 'jump', shown);
@@ -211,5 +257,5 @@ test('Play mode and the exported runtime pick the same clip and facing for every
 			compared++;
 		}
 	}
-	expect(compared).toBeGreaterThan(5000);
+	expect(compared).toBeGreaterThan(8000);
 }, 120_000);

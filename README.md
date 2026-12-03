@@ -71,13 +71,14 @@ doll.equip("main_hand", "sword_steel")
 
 Later, call `doll.equip("main_hand", "")` to clear that slot while the walk continues.
 
-To move the character the way PixelDoll's Play mode does, ask for an action and a compass direction. The runtime picks
-the clip you chose in Play mode (or its fallback, such as Walk when there is no Run) and turns to the nearest facing
-that has art:
+To move the character the way PixelDoll's Play mode does, ask for an action and a direction or the stick's vector. The
+runtime runs the same code as Play mode: it picks the clip you chose (or its fallback, such as Walk when there is no
+Run) and turns to the nearest facing that has art:
 
 ```gdscript
-doll.play_role("walk", "north-east")  # a character drawn only facing east and west walks east
-doll.play_role("idle", doll.dir)      # stop, keeping the current facing
+doll.play_role("walk", "north-east")      # a character drawn only facing east and west walks east
+doll.play_role("walk", input_vector)      # an analog stick picks exactly what Play mode picks
+doll.play_role("idle", Vector2.ZERO)      # stop, keeping the current facing
 ```
 
 Every runtime has the same calls (`playRole` and `resolveRole` in JavaScript, Phaser, Phaser AE and GDevelop; `PlayRole`

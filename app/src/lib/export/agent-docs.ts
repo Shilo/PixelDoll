@@ -56,21 +56,29 @@ PixelDoll's Play mode lets the person pick which clip the character uses for eac
 Walk when there is no run clip). manifest.json carries those choices in export.roles, and every runtime plays them
 the way Play mode does. Prefer them over hard-coded clip ids whenever the game has idle, walk, run, jump or attack.
 
-- Ask for the action and the way the character should face, any of the eight compass directions (south, south-east,
-  east, ...): playRole('walk', 'north-east') (Godot play_role, Unity PlayRole). The runtime turns to the nearest facing
-  that has art and returns the clip and facing it chose. A character drawn only facing east and west walks east when
-  asked for north-east, and keeps its current side when asked for due north.
-- Call it when the action or the direction changes, not every frame. Repeating the same choice keeps a looping clip
-  running, but it replays a finished one-shot (jump) and cancels an action started with playAction.
-- Standing still: playRole('idle', <last facing>). Moving: 'walk' or 'run' with the movement direction. Before the
-  first play the doll shows no facing yet, so pass a default: playRole('idle', doll.direction ?? 'south').
-- Analog input: pass the nearest of the eight compass directions.
-- Jump plays only in the exact facing, so pass the facing the doll shows now (JavaScript doll.direction, Phaser,
-  Phaser AE and GDevelop doll.dir, Godot dir, Unity Direction).
-- Attack plays the attack clip nearest the aim; a tie keeps the facing shown now. To attack while walking, resolve it and play it as an action:
+- Ask for the action and where the character goes or aims: one of the eight compass directions (south, south-east,
+  east, ...) or the movement or aim vector itself. playRole('walk', 'north-east') or playRole('walk', { x, y }) with
+  screen axes, x right and y down (Godot play_role with a Vector2; Unity PlayRole with a Vector2, y up). The runtime
+  turns to the nearest facing that has art and returns the clip and facing it chose. A character drawn only facing
+  east and west walks east when asked for north-east, and keeps its current side when asked for due north. Pass the
+  stick vector itself for analog input: it picks exactly what Play mode picks.
+- Call it when the action or the direction changes. Repeating the same choice keeps a looping clip running, but it
+  replays a finished one-shot (jump) and cancels an action started with playAction, so do not call it every frame
+  while an action plays.
+- Standing still: playRole('idle', { x: 0, y: 0 }) (Godot Vector2.ZERO, Unity Vector2.zero) keeps the facing shown, or
+  the character's starting facing (south, else east) before anything has played. Moving: 'walk' or 'run' with the
+  movement. Turning while walking keeps the walk's frame, and starting or stopping on the same clip starts it over,
+  as in Play mode.
+- Jump plays in the character's facing nearest the request and only when the jump clip has art there; pass the zero
+  vector to jump the way the doll faces now.
+- Attack plays the attack clip nearest the aim; a zero aim or a tie keeps the facing shown now. For a side-scroller,
+  set doll.sideScroller = true (Godot side_scroller, Unity sideScroller) so attacks show only side profiles, as
+  PixelDoll's Side-scroller does, and pick attackUp or attackDown yourself for steep aims. To attack while walking,
+  resolve it and play it as an action:
   const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction).
-- When the action has nothing to play in that direction, the JavaScript-family runtimes throw before changing anything;
-  Godot returns {} and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first.
+- When the action has nothing to play, the JavaScript-family runtimes throw before changing anything; Godot returns {}
+  and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first.
+- Not exported: Play mode's run speed, jump timing and mounts.
 - An export made without Play mode data has no export.roles: play clips by id with play().
 
 ## Do not

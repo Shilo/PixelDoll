@@ -149,6 +149,8 @@ export async function loadPaperdoll(scene, base) {
 }
 
 export class Paperdoll {
+  /** True plays attacks only in side profiles, as PixelDoll's Side-scroller does. */
+  sideScroller = false;
   constructor(scene, x, y, manifest, preset = manifest.presets[0] ?? { items: {}, variants: {} }) {
     const resolved = resolvePreset(manifest, preset);
     this.scene = scene;
@@ -184,19 +186,27 @@ export class Paperdoll {
     const move = this.m.rig.animations.find((a) => a.id === anim);
     if (!move || !available(this.m, move).some((d) => d.id === dir)) throw new Error('PixelDoll: unavailable move/direction ' + anim + '/' + dir);
     this.cancelAction();
-    this.anim = anim; this.dir = dir;
+    this.anim = anim; this.dir = dir; this.roleMoving = null;
     this.body.play(animKey(this.m, anim, dir), !restart);
     this.sync();
   }
 
   /** The clip and facing a Play mode action plays when asked to face dir, as Play mode picks them (see resolveRole in
    *  the core), or null. */
-  resolveRole(role, dir) { return resolveRole(this.m, role, dir, this.dir, this.roleIntended ?? null); }
-  /** Plays resolveRole(role, dir) and returns it; throws before any change when the action has nothing to play. */
+  resolveRole(role, dir) {
+    return resolveRole(this.m, role, dir, this.dir ?? null, this.roleIntended ?? null, !!this.sideScroller);
+  }
+  /** Plays resolveRole(role, dir) and returns it; throws before any change when the action has nothing to play. A gait
+   *  that keeps its clip keeps its progress through a turn, and starts over when it starts or stops moving. */
   playRole(role, dir, restart = false) {
     const pick = this.resolveRole(role, dir);
-    if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + dir);
-    this.play(pick.clip, pick.direction, restart);
+    if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(dir));
+    const step = roleStep(role, pick.clip, this.anim, this.roleMoving);
+    if (step.turn && !restart && pick.direction !== this.dir) {
+      this.cancelAction();
+      this.setDirection(pick.direction);
+    } else this.play(pick.clip, pick.direction, restart || step.restart);
+    this.roleMoving = step.moving;
     if (pick.intended) this.roleIntended = pick.intended;
     return pick;
   }
@@ -343,7 +353,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 13,
+	revision: 14,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }
@@ -391,7 +401,7 @@ Call setActionLayering(true) to enable moving attacks when the ${folder ? 'chara
 
 play(anim, dir) preserves an active clip's progress, starts changed moves/directions at the beginning and replays a completed once-only clip. Pass true as the third argument to restart explicitly.
 doll.setDirection(dir) turns the active move (e.g. an aimed attack) while keeping its frame, time, loop position and completion; it emits no start or complete events. The current direction is a no-op; an unavailable direction or no active move throws before changing state.
-doll.playRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) exactly as PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass the way the character should face, any of the eight compass directions: the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east). It returns { clip, direction, intended } (the character's facing nearest the ask) and throws before changing state when the action has nothing to play. Pass the facing shown (doll.dir) for jump, which plays only in that exact facing. doll.resolveRole(role, dir) returns the same choice or null without playing, for example to attack over the walk: const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction);
+doll.playRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (screen axes: x right, y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. { x: 0, y: 0 } keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns { clip, direction, intended } and throws before changing the doll when the action has nothing to play. Set doll.sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. doll.resolveRole(role, dir) returns the same choice without playing, for example to attack over the walk: const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction);
 Invalid move/direction, equipment and outfit IDs throw before changing state. Equip an item with doll.equip(slot, itemId); null empties any slot but the base.
 Recolor with doll.setVariants({ "<material-id>": "<variant-id>" }).
 setVariants replaces all explicit color selections. Omitted keys or null restore material defaults; an empty-string selection uses source colors. Linked materials follow their target's selection. Only variants listed in materials[].variants can be selected; an unknown material or variant id selects nothing.

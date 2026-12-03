@@ -289,6 +289,52 @@ test('Play mode roles export as fallback chains and play through resolveRole and
 	expect(doll.cell).toBe(1);
 	expect(doll.playRole('run', 'south', true).clip).toBe('run');
 	expect(doll.cell).toBe(0);
+	// Play mode's clock: a gait keeps its progress through a turn and starts over when it stops on the same clip.
+	const shared = (roles: object) =>
+		new Paperdoll({ manifest: { ...manifest, export: { ...manifest.export, roles } } });
+	const gait = shared({
+		walk: [{ clip: 'stroll', directions: four }],
+		idle: [{ clip: 'stroll', directions: four }]
+	});
+	gait.playRole('walk', 'south');
+	gait.update(120);
+	expect(gait.cell).toBe(1);
+	// A screen-space stick vector: right and a little down walks east.
+	expect(gait.playRole('walk', { x: 1, y: 0.2 })).toMatchObject({ direction: 'east' });
+	expect([gait.direction, gait.cell]).toEqual(['east', 1]);
+	expect(gait.playRole('idle', { x: 0, y: 0 })).toMatchObject({ direction: 'east' });
+	expect(gait.cell).toBe(0);
+	gait.update(120);
+	gait.playRole('idle', 'east');
+	expect(gait.cell).toBe(1);
+	// A direct play() forgets the gait, so the next role plays as an ordinary play() would.
+	gait.play('stroll', 'east');
+	gait.playRole('walk', 'west');
+	expect([gait.direction, gait.cell]).toEqual(['west', 0]);
+	// sideScroller attacks show only side profiles, as the Side-scroller does.
+	const fighter = shared({
+		attack: [
+			{ clip: 'rest', directions: ['south'] },
+			{ clip: 'stroll', directions: ['east', 'west'] }
+		]
+	});
+	fighter.play('stroll', 'east');
+	expect(fighter.resolveRole('attack', { x: 1, y: 1 })).toMatchObject({
+		clip: 'rest',
+		direction: 'south'
+	});
+	fighter.sideScroller = true;
+	expect(fighter.resolveRole('attack', { x: 1, y: 1 })).toMatchObject({
+		clip: 'stroll',
+		direction: 'east'
+	});
+	// Aimed straight down, a side-scroller attack keeps the side shown.
+	fighter.play('stroll', 'west');
+	expect(fighter.resolveRole('attack', { x: 0, y: 1 })).toMatchObject({ direction: 'west' });
+	expect(fighter.resolveRole('attack', { x: Number.NaN, y: 0 })).toBeNull();
+	expect(() => fighter.playRole('attack', { x: Number.NaN, y: 0 })).toThrow(
+		'attack/{"x":null,"y":0}'
+	);
 	// An export without Play mode data keeps ordinary playback and names no role clips.
 	const plain = await exportFiles(project, { engines: ['javascript'], baked: false });
 	const old = JSON.parse(
@@ -316,12 +362,14 @@ test('a standalone TypeScript consumer can use the exported declarations', async
 			doll.applyPreset({ items: {}, variants: { hat: null } });
 			doll.setVariants({ hat: null });
 			const walk: RolePick | null = doll.resolveRole('walk', 'south');
+			doll.sideScroller = true;
+			const aimed: RolePick | null = doll.resolveRole('attack', { x: 1, y: -0.5 });
 			const played: RolePick = doll.playRole('idle', doll.direction ?? 'south', true);
 			const clip0: string = played.clip, facing: string = played.direction;
 			const clip = doll.manifest.rig.animations[0];
 			const cell: number = sampleTimeline(clip.frames, 100, clip.loop);
 			const pixels: Uint8ClampedArray = doll.frame().data;
-			export { cell, pixels, walk, played, clip0, facing };
+			export { cell, pixels, walk, played, clip0, facing, aimed };
 		`
 		);
 		const program = ts.createProgram([entry], {

@@ -12,7 +12,7 @@ import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
-import { roleFacing } from '../../lib/runtime/facing.js';
+import { gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
 import type {
@@ -372,11 +372,7 @@ export function buildPresentation(
 }
 
 const defaultFacing = (a: PresentationAvailability): DirectionName | undefined =>
-	a.directions.includes('south')
-		? 'south'
-		: a.directions.includes('east')
-			? 'east'
-			: a.directions[0];
+	startFacing(a.directions) ?? undefined;
 const initial = (
 	a: PresentationAvailability,
 	requestedClip: string,
@@ -486,15 +482,12 @@ export function resolveLive(
 	const lastFacing = options.riding
 		? (previous?.intendedDirection ?? previous?.direction)
 		: previous?.direction;
-	const retained =
-		lastFacing && a.directions.includes(lastFacing)
-			? lastFacing
-			: previous?.intendedDirection && a.directions.includes(previous.intendedDirection)
-				? previous.intendedDirection
-				: saved;
-	const intended = moving
-		? nearestDirection(a.directions, velocity, lastFacing, previous?.intendedDirection, saved)
-		: (retained ?? nearestDirection(a.directions, { x: 0, y: -1 }));
+	// The runtimes' gait facing (facing.js); the facing Preview shows (saved) is a Studio-only last preference.
+	const intended = gaitIntent(a.directions, velocity, [
+		lastFacing,
+		previous?.intendedDirection,
+		saved
+	]);
 	// Riding order: the chosen Riding pose, the Ride Move, the Riding State, then Idle and Standing. The first three
 	// show only for the exact facing, so the rider never faces away from the mount.
 	const riding = options.riding

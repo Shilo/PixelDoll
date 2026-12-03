@@ -159,16 +159,25 @@ export class Paperdoll {
       this.#clock = { elapsed: 0, error: 0 };
     this.#move = move;
     this.#direction = direction;
+    this.#moving = null;
     this.cancelAction();
   }
   #intended = null;
+  #moving = null;
+  /** True plays attacks only in side profiles, as PixelDoll's Side-scroller does. */
+  sideScroller = false;
   resolveRole(role, direction) {
-    return resolveRole(this.manifest, role, direction, this.#direction, this.#intended);
+    return resolveRole(this.manifest, role, direction, this.#direction, this.#intended, this.sideScroller);
   }
   playRole(role, direction, restart = false) {
     const pick = this.resolveRole(role, direction);
-    if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + direction);
-    this.play(pick.clip, pick.direction, restart);
+    if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(direction));
+    const step = roleStep(role, pick.clip, this.#move?.id, this.#moving);
+    if (step.turn && !restart && pick.direction !== this.#direction) {
+      this.cancelAction();
+      this.setDirection(pick.direction);
+    } else this.play(pick.clip, pick.direction, restart || step.restart);
+    this.#moving = step.moving;
     if (pick.intended) this.#intended = pick.intended;
     return pick;
   }
@@ -278,6 +287,8 @@ const declarations = `import type { DirectionName, Img, Manifest, PlayRole, Pres
 export type Outfit = string | { items: Preset['items']; variants: Record<string, string | null> };
 /** The clip a Play mode action plays and the facing it plays in; \`intended\` is the character's facing nearest the ask. */
 export interface RolePick { clip: string; direction: DirectionName; intended: DirectionName | null }
+/** A movement or aim vector in screen space: x right, y down. A zero vector keeps the facing shown now. */
+export interface RoleVector { x: number; y: number }
 export interface PaperdollAssets {
   readonly manifest: Manifest;
   readonly sheets: ReadonlyMap<string, Img>;
@@ -302,8 +313,11 @@ export class Paperdoll {
   get direction(): DirectionName | null;
   get actionPlaying(): boolean;
   play(id: string, direction: DirectionName, restart?: boolean): void;
-  resolveRole(role: PlayRole, direction: DirectionName): RolePick | null;
-  playRole(role: PlayRole, direction: DirectionName, restart?: boolean): RolePick;
+  /** True plays attacks only in side profiles, as PixelDoll's Side-scroller does. */
+  sideScroller: boolean;
+  /** direction: a compass id, or a movement or aim vector in screen space (x right, y down). */
+  resolveRole(role: PlayRole, direction: DirectionName | RoleVector): RolePick | null;
+  playRole(role: PlayRole, direction: DirectionName | RoleVector, restart?: boolean): RolePick;
   setDirection(direction: DirectionName): void;
   update(deltaMs: number): void;
   equip(slot: string, item: string | null): void;
@@ -319,7 +333,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 6,
+	revision: 7,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },
@@ -384,15 +398,7 @@ playAction(moveId, direction) runs a one-shot action over the active move. The m
 ticking. setActionLayering(true) enables precut moving attacks when included; canLayerAction checks
 eligibility and playAction returns 'layered' or 'full'. Read actionPlaying or call cancelAction().
 
-playRole(role, direction) plays a Play mode action exactly as PixelDoll's Play mode does: idle, walk,
-run, jump, attack, attackUp or attackDown, with the character's Play mode choices and fallbacks (Run
-uses Walk when there is no run clip, for example). Pass the way the character should face, any of
-the eight compass directions: the doll turns to the nearest facing that has art (a character drawn
-only facing east and west walks east when asked for north-east). It returns { clip, direction, intended } (the character's facing nearest the ask) and
-throws before changing the doll when the action has nothing to play. Pass the facing the doll shows
-(doll.direction) for jump, which plays only in that exact facing. resolveRole(role,
-direction) returns the same choice or null without playing, for example to attack over the walk:
-const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction);
+playRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (screen axes: x right, y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. { x: 0, y: 0 } keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns { clip, direction, intended } and throws before changing the doll when the action has nothing to play. Set doll.sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. resolveRole(role, dir) returns the same choice without playing, for example to attack over the walk: const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction);
 
 Use frame() for straight RGBA pixels and a pivot measured from the frame's top left. Read its
 size and pivot each time, since layered attack offsets can change them. Treat the

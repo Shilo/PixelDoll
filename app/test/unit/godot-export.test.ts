@@ -267,6 +267,10 @@ test.skipIf(!process.env.GODOT_BIN)(
 				idle: [
 					{ clip: 'ready-stance', directions: ['south', 'west'] },
 					{ clip: 'walk-fast', directions: ['south', 'west'] }
+				],
+				attack: [
+					{ clip: 'ready-stance', directions: ['south'] },
+					{ clip: 'walk-fast', directions: ['south', 'west'] }
 				]
 			}
 		});
@@ -514,6 +518,16 @@ func run() -> void:
 	check(doll.play_role("walk", "south", true).get("clip") == "walk-fast" and doll.body.frame == 0, "play_role restart starts over")
 	check(doll.play_role("jump", "south").is_empty() and doll.anim == "walk-fast" and doll.dir == "south", "A missing role warns and keeps playback")
 	check(doll.play_role("idle", "west").get("clip") == "ready-stance" and doll.anim == "ready-stance" and doll.dir == "west", "play_role switches clip and facing")
+	check(doll.resolve_role("walk", Vector2(-1, 0.2)).get("direction") == "west" and doll.resolve_role("idle", Vector2.ZERO).get("direction") == "west", "Stick vectors resolve like compass ids, and zero keeps the facing shown")
+	doll.play_role("walk", "south", true)
+	doll.body.set_frame_and_progress(1, 0.3)
+	check(doll.play_role("walk", "west").get("direction") == "west" and doll.dir == "west" and doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.3), "A gait keeps its progress through a turn, as Play mode does")
+	doll.play_role("walk", "south", true)
+	check(doll.resolve_role("attack", Vector2(-1, 1)).get("clip") == "ready-stance", "A top-down attack faces the nearest art to the aim")
+	doll.side_scroller = true
+	var side_hit: Dictionary = doll.resolve_role("attack", Vector2(-1, 1))
+	check(side_hit.get("clip") == "walk-fast" and side_hit.get("direction") == "west", "A side-scroller attack shows only side profiles")
+	doll.side_scroller = false
 	check(doll.play_role("idle", "south").get("direction") == "south", "Idle turns to the asked facing when it has art")
 	doll.queue_free()
 	await process_frame

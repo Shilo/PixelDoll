@@ -8,7 +8,7 @@ import {
 	type BodySequence,
 	type PresentationAvailability
 } from './presentation.ts';
-import { roleFacing } from '../../lib/runtime/facing.js';
+import { attackFacing } from '../../lib/runtime/facing.js';
 
 export type AttackFailure =
 	{ kind: 'no-attack' } | { kind: 'no-direction'; move: string; direction: DirectionName | null };
@@ -52,22 +52,10 @@ export function resolveAttack(
 	const sector = options.side ? attackSector(u, options.sector) : 'level';
 	const chain =
 		sector === 'up' ? clips.attackUp : sector === 'down' ? clips.attackDown : clips.attack;
-	const toward = options.side
-		? { x: Math.abs(u.x) > 0.25 ? Math.sign(u.x) : Math.sign(facing.x) || 1, y: 0 }
-		: u;
 	// The first Attack clip with any art names the gap when none can face the aim.
 	const missing = chain.find((clip) => a.animations.get(clip)?.size);
-	// Top-down faces the attack the way every exported runtime does (roleFacing). Side-scroller shows only a side profile.
-	const candidates = roleCandidates(a, chain).map(({ clip, directions }) => ({
-		clip,
-		directions: options.side
-			? directions.filter((direction) => {
-					const vector = directionInfo(direction)?.vector;
-					return vector?.x === toward.x && vector.y === 0;
-				})
-			: directions
-	}));
-	const pick = roleFacing(candidates, 'attack', toward, null, [options.facing]);
+	// The attack faces the way every exported runtime faces it (facing.js), side profiles only in the Side-scroller.
+	const { toward, pick } = attackFacing(roleCandidates(a, chain), u, options.facing, options.side);
 	if (pick) return { sequence: a.animations.get(pick.clip)!.get(pick.direction)!, sector };
 	return {
 		failure: missing

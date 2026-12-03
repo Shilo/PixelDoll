@@ -534,17 +534,20 @@ for the API and artwork requirements.
 
 The **Play mode** settings in Top-down and Side-scroller choose which animation the character uses to stand, walk, run,
 jump and attack. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop and JavaScript carry those choices, so the game
-can play an action the same way Play mode does. Ask for the action and the way the character should face:
+can play an action the same way Play mode does, with the same code. Ask for the action and a direction or the
+movement itself:
 
 ```gdscript
 doll.play_role("walk", "north-east")
-doll.play_role("idle", doll.dir)
+doll.play_role("walk", input_vector)
+doll.play_role("idle", Vector2.ZERO)
 ```
 
 The runtime uses your choice, or its fallback when the character has no such animation (Run uses Walk, for example),
 and turns to the nearest view that has art, so a character with only east and west views walks east when asked for
-north-east. Jump plays only in the exact view asked for, so pass the view the character shows. The other engines use
-`playRole` (`PlayRole` in Unity). Each export's README and AGENTS.md give the details.
+north-east. For a side-scroller, turn on `side_scroller` so attacks show only side views, as the Side-scroller does.
+The other engines use `playRole` and `sideScroller` (`PlayRole` in Unity). Play mode's run speed, jump timing and
+mounts stay in PixelDoll. Each export's README and AGENTS.md give the details.
 
 ### Export finished sheets or editable artwork
 

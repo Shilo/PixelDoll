@@ -6,7 +6,7 @@ import { handHides, hidesOf, layerFrame, variantCovers } from '../compose/compos
 import { portableAssetName } from './paths.ts';
 import { exportUnit } from '../rig/rig.ts';
 
-const UNITY_RUNTIME_REVISION = 5;
+const UNITY_RUNTIME_REVISION = 6;
 const UNITY_RUNTIME_FORMAT = 2;
 
 function exportId(m: Manifest): string {
@@ -171,7 +171,10 @@ namespace PixelDoll
         string actionDirection, actionWalk;
         int actionLowerCell;
         double actionElapsed, actionDuration;
-        string shownFacing = "", roleIntended = "";
+        string shownFacing = "", shownClip = "", roleIntended = "";
+        int roleMoving = -1; // what the last PlayRole left: 1 moving, 0 standing, -1 neither
+        /// Plays attacks only in side profiles, as PixelDoll's Side-scroller does.
+        public bool sideScroller;
         readonly List<SpriteRenderer> upperNodes = new List<SpriteRenderer>();
 
         /// The base's category: body in older exports, base since categories export under their English names.
@@ -186,6 +189,8 @@ namespace PixelDoll
             action = null;
             dirty = true;
             shownFacing = dir;
+            shownClip = anim;
+            roleMoving = -1;
             var animator = GetComponent<Animator>();
             var stateName = anim + "_" + dir;
             var current = animator.GetCurrentAnimatorStateInfo(0);
@@ -253,18 +258,44 @@ namespace PixelDoll
             : role == "jump" ? "exact"
             : role == "attack" || role == "attackUp" || role == "attackDown" ? "attack" : "";
 
-        bool Resolve(string role, string dir, out string clip, out string direction, out string intended)
+        static bool UnitAim(double x, double y, out double ux, out double uy)
         {
-            clip = direction = intended = "";
-            var rule = RoleRule(role);
-            if (rule == "" || data.roles == null || !FacingVector(dir, out var tx, out var ty)) return false;
-            var declared = data.directions ?? new string[0];
-            if (rule == "gait") intended = NearestFacing(declared, tx, ty, shownFacing, roleIntended);
-            else if (rule == "exact") intended = Array.Find(declared, id => Compass(id) == Compass(dir)) ?? "";
-            if (!FacingVector(intended, out var fx, out var fy)) { fx = 0; fy = -1; }
-            foreach (var candidate in data.roles)
+            ux = uy = 0;
+            if (double.IsNaN(x) || double.IsInfinity(x) || double.IsNaN(y) || double.IsInfinity(y)) return false;
+            double length = Math.Sqrt(x * x + y * y);
+            if (length > 1e-6) { ux = x / length; uy = y / length; }
+            return true;
+        }
+
+        /// The facing a character starts in: south, else east, else its first facing.
+        static string StartFacing(IList<string> declared)
+        {
+            foreach (var wanted in new[] { "south", "east" }) foreach (var id in declared) if (Compass(id) == wanted) return id;
+            return declared.Count > 0 ? declared[0] : "";
+        }
+
+        /// The character's own facing for a gait: the declared facing nearest the travel, or, standing still, the first
+        /// of history it declares, else its starting facing.
+        static string GaitIntent(IList<string> declared, double x, double y, params string[] history)
+        {
+            if (!UnitAim(x, y, out var ux, out var uy)) return "";
+            if (ux != 0 || uy != 0) return NearestFacing(declared, ux, uy, history);
+            foreach (var preference in history)
             {
-                if (candidate == null || candidate.role != role || candidate.directions == null) continue;
+                var wanted = Compass(preference);
+                if (wanted == "") continue;
+                foreach (var id in declared) if (Compass(id) == wanted) return id;
+            }
+            return StartFacing(declared);
+        }
+
+        static bool RoleFacing(IList<PdRole> candidates, string rule, double tx, double ty, string intended, string[] history, out string clip, out string direction)
+        {
+            clip = direction = "";
+            if (!FacingVector(intended, out var fx, out var fy)) { fx = 0; fy = -1; }
+            foreach (var candidate in candidates)
+            {
+                if (candidate == null || candidate.directions == null) continue;
                 if (rule == "exact")
                 {
                     if (intended != "" && Array.IndexOf(candidate.directions, intended) >= 0) { clip = candidate.clip; direction = intended; return true; }
@@ -273,29 +304,93 @@ namespace PixelDoll
                 var eligible = new List<string>();
                 foreach (var d in candidate.directions)
                     if (FacingVector(d, out var vx, out var vy) && (rule == "attack" ? vx * tx + vy * ty > 1e-6 : vx * fx + vy * fy >= -1e-8)) eligible.Add(d);
-                var pick = rule == "gait" && intended != "" && eligible.Contains(intended) ? intended
-                    : rule == "attack" ? NearestFacing(eligible, tx, ty, shownFacing)
-                    : NearestFacing(eligible, tx, ty, shownFacing, roleIntended);
+                var pick = rule == "gait" && intended != "" && eligible.Contains(intended) ? intended : NearestFacing(eligible, tx, ty, history);
                 if (pick != "") { clip = candidate.clip; direction = pick; return true; }
             }
             return false;
         }
 
-        /// The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays when asked to face dir,
-        /// and the facing it plays in, exactly as PixelDoll's Play mode picks them: the character's choices and fallbacks,
-        /// turned to the nearest facing with art. False when the action has nothing to play.
-        public bool ResolveRole(string role, string dir, out string clip, out string direction) =>
-            Resolve(role, dir, out clip, out direction, out _);
+        /// Resolves a role for an aim in ground coordinates (x east, y north): a compass id's vector or a Vector2.
+        bool Resolve(string role, bool hasAim, double ax, double ay, out string clip, out string direction, out string intended)
+        {
+            clip = direction = intended = "";
+            var rule = RoleRule(role);
+            if (rule == "" || data.roles == null || !hasAim || !UnitAim(ax, ay, out var ux, out var uy)) return false;
+            var candidates = new List<PdRole>();
+            foreach (var c in data.roles) if (c != null && c.role == role) candidates.Add(c);
+            var declared = data.directions ?? new string[0];
+            if (rule == "attack")
+            {
+                // A zero aim attacks along the facing shown; a side-scroller shows only side profiles.
+                if (!FacingVector(shownFacing, out var fx, out var fy)) { fx = 0; fy = -1; }
+                bool aimed = ux != 0 || uy != 0;
+                double tx = aimed ? ux : fx, ty = aimed ? uy : fy;
+                if (sideScroller)
+                {
+                    tx = Math.Abs(tx) > 0.25 ? Math.Sign(tx) : (fx != 0 ? Math.Sign(fx) : 1);
+                    ty = 0;
+                    var side = new List<PdRole>();
+                    foreach (var c in candidates)
+                    {
+                        if (c.directions == null) continue;
+                        var kept = new List<string>();
+                        foreach (var d in c.directions) if (FacingVector(d, out var vx, out var vy) && vx == tx && vy == 0) kept.Add(d);
+                        side.Add(new PdRole { role = c.role, clip = c.clip, directions = kept.ToArray() });
+                    }
+                    candidates = side;
+                }
+                return RoleFacing(candidates, "attack", tx, ty, "", new[] { shownFacing }, out clip, out direction);
+            }
+            var history = new[] { shownFacing, roleIntended };
+            intended = GaitIntent(declared, ax, ay, history);
+            if (rule == "exact") return RoleFacing(candidates, "exact", ax, ay, intended, history, out clip, out direction);
+            double gx = ux, gy = uy;
+            if (gx == 0 && gy == 0 && !FacingVector(intended, out gx, out gy)) { gx = ax; gy = ay; }
+            return RoleFacing(candidates, "gait", gx, gy, intended, history, out clip, out direction);
+        }
 
-        /// Plays ResolveRole(role, dir); warns and returns false without changing state when there is nothing to play.
+        /// The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays when asked to face dir,
+        /// and the facing it plays in, as PixelDoll's Play mode picks them: the character's choices and fallbacks, turned
+        /// to the nearest facing with art. False when the action has nothing to play.
+        public bool ResolveRole(string role, string dir, out string clip, out string direction)
+        {
+            bool known = FacingVector(dir, out var x, out var y);
+            return Resolve(role, known, x, y, out clip, out direction, out _);
+        }
+
+        /// ResolveRole for a movement or aim vector (x right, y up); Vector2.zero keeps the facing shown.
+        public bool ResolveRole(string role, Vector2 aim, out string clip, out string direction) =>
+            Resolve(role, true, aim.x, aim.y, out clip, out direction, out _);
+
+        /// Plays ResolveRole(role, dir); warns and returns false without changing state when there is nothing to play. A
+        /// gait that keeps its clip keeps its progress through a turn, and starts over when it starts or stops moving.
         public bool PlayRole(string role, string dir, bool restart = false)
         {
-            if (!Resolve(role, dir, out var clip, out var direction, out var intended))
+            bool known = FacingVector(dir, out var x, out var y);
+            return PlayResolved(role, known, x, y, dir, restart);
+        }
+
+        /// PlayRole for a movement or aim vector (x right, y up); Vector2.zero keeps the facing shown.
+        public bool PlayRole(string role, Vector2 aim, bool restart = false) =>
+            PlayResolved(role, true, aim.x, aim.y, aim.ToString(), restart);
+
+        bool PlayResolved(string role, bool hasAim, double x, double y, string ask, bool restart)
+        {
+            if (!Resolve(role, hasAim, x, y, out var clip, out var direction, out var intended))
             {
-                Debug.LogWarning("PixelDoll: no clip for role/direction " + role + "/" + dir, this);
+                Debug.LogWarning("PixelDoll: no clip for role/direction " + role + "/" + ask, this);
                 return false;
             }
-            if (!Play(clip, direction, restart)) return false;
+            bool gait = RoleRule(role) == "gait";
+            int moving = gait ? (role == "idle" ? 0 : 1) : -1;
+            bool same = gait && clip == shownClip && roleMoving >= 0;
+            if (same && moving == roleMoving && !restart && direction != shownFacing)
+            {
+                action = null;
+                if (!SetDirection(direction)) return false;
+            }
+            else if (!Play(clip, direction, restart || (same && moving != roleMoving))) return false;
+            roleMoving = moving;
             if (intended != "") roleIntended = intended;
             return true;
         }
@@ -1193,7 +1288,7 @@ ${data.name}.controller and ${data.name}.prefab
 (Sorting Group + Paperdoll + one SpriteRenderer per slot/role and a hidden animation clock).
 Use the prefab (or a prefab variant), not sprites of the layer sheets: the importer slices those sheets itself.
 Runtime namespace: ${ns}. Paperdoll.Play(anim, dir, restart = false), PlayRole(role, dir, restart = false), ResolveRole(role, dir, out clip, out facing), Direction, SetDirection(dir), Equip(slot, itemId), ApplyPreset(presetId), SetVariant(materialId, variantName).
-PlayRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) exactly as PixelDoll's Play mode does, with the character's Play mode choices and fallbacks. Pass the way the character should face, any of the eight compass directions: it turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east). It warns and returns false without changing playback when the action has nothing to play. Pass Direction (the facing shown) for jump, which plays only in that exact facing. ResolveRole(role, dir, out clip, out facing) returns the same choice without playing, for example to attack over the walk with PlayAction(clip, facing).
+PlayRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (a Vector2, x right and y up): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. Vector2.zero keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It warns and returns false without changing playback when the action has nothing to play. Set sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. ResolveRole(role, dir, out clip, out facing) returns the same choice without playing, for example to attack over the walk: ResolveRole(role, aim, out clip, out facing), then PlayAction(clip, facing).
 Call SetActionLayering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments. CanLayerAction(move, direction) checks the whole action set and equipped gear. Invalid PlayAction calls warn and return an empty string without changing playback. PlayAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Read IsActionPlaying for completion. Calling Play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
 Play preserves an active clip's progress. Calling it again after the same non-looping clip completes replays that clip.
 Changed moves/directions start at the beginning. Pass true as Play's third argument to restart explicitly.
