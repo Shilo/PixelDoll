@@ -647,7 +647,7 @@ async function nextHostedRelease(dist) {
 		previousDesktopPaths: desktop.map(({ path }) => path), previousBuild: current.build };
 }
 
-test('hosted Studio starts offline, isolates native AI settings and updates within the MCP session', {
+test('hosted Studio starts offline, confirms AI apps changes and updates within the MCP session', {
 	skip: !windows || !process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST,
 	timeout: 180_000
 }, async (t) => {
@@ -717,61 +717,46 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 		{ rendererAbi: build.rendererAbi, rendererAbiMin: build.rendererAbiMin, rendererAbiMax: build.rendererAbiMax },
 		{ rendererAbi: 1, rendererAbiMin: 1, rendererAbiMax: 2 }
 	);
-	assert.deepEqual(build.rendererFeatures, ['reload-fence', 'spending-policy']);
+	assert.deepEqual(build.rendererFeatures, ['reload-fence', 'spending-policy', 'hosted-ai-settings']);
 	assert.equal(await studio.invoke('desktop_enabled'), false);
-	for (const [command, args] of [
-		['desktop_clients', {}],
-		['desktop_set_enabled', { enabled: true }],
-		['desktop_register_client', { clientId: 'claude-code', add: true }],
-		['desktop_setup', { clientId: 'claude-code' }],
-		['plugin:event|emit', { event: 'fixture-denied', payload: null }]
-	]) {
-		await assert.rejects(studio.invoke(command, args), /not allowed|denied/i, command);
-	}
-	const settingsAction = { kind: 'settings', enabled: true, limit: 0 };
-	await assert.rejects(studio.invoke('desktop_spending', {
-		action: settingsAction, rendererGeneration: build.rendererGeneration
-	}), /spending_unavailable/);
+	assert(Array.isArray(await studio.invoke('desktop_clients')));
+	await assert.rejects(studio.invoke('plugin:event|emit', {
+		event: 'fixture-denied', payload: null
+	}), /not allowed|denied/i);
 	assert.equal((await studio.invoke('desktop_spending', { action: { kind: 'status' } })).enabled, false);
-	t.diagnostic('Hosted Studio can read spending status and cannot use the Settings action.');
 	assert.equal(await readFile(f.config, 'utf8'), f.original);
-	await studio.invoke('desktop_show');
-	await studio.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
-		key: ',', ctrlKey: true, cancelable: true
-	}))`);
-	await until('AI apps in hosted Settings', () => studio.evaluate(`(() => {
-		const row = document.querySelector('[data-setting-section="ai-apps"]');
-		if (!row) return false;
-		row.click();
-		return true;
-	})()`));
-	await until('the hosted AI app settings action', () => studio.evaluate(`(() => {
-		const button = document.querySelector('[data-setting="connect-ai-apps"]');
-		if (!button || button.disabled) return false;
-		button.click();
-		return true;
-	})()`));
-	const settings = await f.attach(`${origin}/settings.html`);
-	await until('trusted AI settings', () =>
-		settings.evaluate('Boolean(document.querySelector("[data-setting=connect-ai-apps]"))')
+	await studio.invoke('desktop_show', { settings: true });
+	await until('AI apps on the main hosted window', () =>
+		studio.evaluate('Boolean(document.querySelector("[data-setting=connect-ai-apps]"))')
 	);
-	assert(Array.isArray(await settings.invoke('desktop_clients')));
-	await assert.rejects(settings.invoke('desktop_build'), /not allowed|denied/i);
-	const beginConfirmation = (command, args) => settings.evaluate(
+	const beginConfirmation = (command, args) => studio.evaluate(
 		`void (window.fixtureConfirmation = window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})
 			.then(() => 'approved', (error) => String(error)))`
 	);
 	await beginConfirmation('desktop_register_client', { clientId: 'claude-code', add: true });
 	await f.answerNativeConfirmation('Cancel');
-	assert.equal(await settings.evaluate('window.fixtureConfirmation'), 'user_cancelled');
+	assert.equal(await studio.evaluate('window.fixtureConfirmation'), 'user_cancelled');
 	assert.equal(await readFile(f.config, 'utf8'), f.original);
 
+	await new Promise((resolve) => setTimeout(resolve, 2100)); // Native confirmation cooldown.
+	await studio.invoke('desktop_show');
+	await until('focus returned to hosted Studio after dismissing the native dialog', () =>
+		studio.evaluate('document.hasFocus()')
+	);
 	await beginConfirmation('desktop_set_enabled', { enabled: true });
-	await f.answerNativeConfirmation('Allow access');
-	assert.equal(await settings.evaluate('window.fixtureConfirmation'), 'approved');
+	try {
+		await f.answerNativeConfirmation('Allow access');
+	} catch (error) {
+		t.diagnostic(await studio.evaluate(`Promise.race([
+			window.fixtureConfirmation,
+			new Promise((resolve) => setTimeout(() => resolve('confirmation still pending'), 300))
+		])`));
+		throw error;
+	}
+	assert.equal(await studio.evaluate('window.fixtureConfirmation'), 'approved');
 	assert.equal(await studio.invoke('desktop_enabled'), true);
 	await studio.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
-	t.diagnostic('Hosted permission split and native consent confirmed.');
+	t.diagnostic('Hosted AI settings and native consent confirmed.');
 	const client = await f.connect('Hosted Studio fixture');
 	const catalog = await client.listTools({}, { timeout: childTimeout });
 	assert(catalog.tools.some(({ name }) => name === 'render_frames'));

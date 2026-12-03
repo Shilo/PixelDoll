@@ -30,14 +30,13 @@ async function listen(server, port = 0) {
 	return server.address().port;
 }
 
-async function devtools(port, { exclude, settings = false } = {}) {
+async function devtools(port, { exclude } = {}) {
 	const endpoint = `http://127.0.0.1:${port}/json/list`;
 	const page = await until('the isolated Studio target', async () => {
 		const response = await fetch(endpoint, { signal: AbortSignal.timeout(1000) }).catch(() => undefined);
 		if (!response?.ok) return;
 		return (await response.json()).find(
 			(entry) => entry.type === 'page' && entry.url.startsWith('http://tauri.localhost/') &&
-				entry.url.endsWith('/settings.html') === settings &&
 				entry.webSocketDebuggerUrl && entry.webSocketDebuggerUrl !== exclude
 		);
 	});
@@ -189,7 +188,6 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	assert.equal((await studio.invoke('desktop_build')).version, '0.0.91', 'staging leaves Studio running');
 	assert((await readFile(join(root, 'native-update.stage'))).length > installer.length);
 	const restart = () => studio.invoke('desktop_restart_to_update', { rendererGeneration: build.rendererGeneration });
-	await assert.rejects(studio.invoke('desktop_authorize_update_restart'), /not allowed|denied/i);
 	await studio.invoke('desktop_prepare_reload', { rendererGeneration: build.rendererGeneration, pending: true });
 	await assert.rejects(restart(), /update_confirmation_required/, 'a hosted page cannot restart with its own fence');
 	await studio.invoke('desktop_prepare_reload', { rendererGeneration: build.rendererGeneration, pending: false });
@@ -204,25 +202,16 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 		about.click();
 		return true;
 	})()`));
-	async function clickButton(target, label) {
-		await until(label, () => target.evaluate(`(() => {
-			const button = [...document.querySelectorAll('button')]
-				.find((candidate) => candidate.textContent.trim() === ${JSON.stringify(label)});
-			if (!button || button.disabled) return false;
-			setTimeout(() => button.click(), 0);
-			return true;
-		})()`));
-	}
-	await clickButton(studio, 'Open desktop update settings');
-	const settings = await devtools(debugPort, { settings: true });
-	t.after(settings.close);
-	await until('the installed settings IPC bridge', () =>
-		settings.evaluate("typeof window.__TAURI__?.core?.invoke === 'function'"));
-	await assert.rejects(settings.invoke('desktop_restart_to_update', { rendererGeneration: build.rendererGeneration }),
-		/not allowed|denied/i);
+	await until('the in-window restart action', () => studio.evaluate(
+		`[...document.querySelectorAll('button')].some((button) =>
+			button.textContent.trim() === 'Restart to update' && !button.disabled)`
+	));
+	const handoffRequest = (kind) => studio.evaluate(`void window.__TAURI__.core.invoke(
+		'desktop_native_update', { retry: false, fixtureHandoff: ${JSON.stringify(kind)} }
+	).catch(console.error)`);
 
 	withdrawn = true;
-	await clickButton(settings, 'Restart to update');
+	await handoffRequest('restart');
 	await until('the withdrawn update to disappear', async () => (await status()).kind === 'current');
 	await assert.rejects(readFile(join(root, 'native-update.stage')), { code: 'ENOENT' });
 	assert.equal(app.exitCode, null, 'a withdrawn update leaves Studio running');
@@ -237,8 +226,7 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	const [blockedExit] = await once(blockedInstaller, 'exit');
 	assert.notEqual(blockedExit, 0, 'the installer independently refuses a running installation');
 	assert.equal((await studio.invoke('desktop_build')).version, '0.0.91');
-	await studio.invoke('desktop_show', { settings: true });
-	await clickButton(settings, 'Restart to update');
+	await handoffRequest('restart');
 	await until('the busy companion message in Studio',
 		() => studio.evaluate('document.body.textContent.includes("Close connected AI apps and try again.")'));
 	assert.equal(companion.exitCode, null, 'the companion stays under its AI host’s control');
@@ -249,18 +237,13 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 		studio.evaluate('!document.querySelector(".studio-toast")?.textContent.includes("Close connected AI apps")'));
 
 	if (handoff === 'restart') {
-		await clickButton(studio, 'Open desktop update settings');
-		await clickButton(settings, 'Restart to update');
+		await handoffRequest('restart');
 	} else {
 		unavailable = handoff === 'deferred';
-		// Invoke from the already-loaded hidden settings target. Reopening it starts a client scan
-		// that holds the registration lock. Observe process exit because Quit can close CDP first.
-		await settings.evaluate(`setTimeout(() => void window.__TAURI__.core.invoke(
-			'desktop_authorize_update_restart', { fixtureQuit: true }
-		).catch(console.error), 0)`);
+		await handoffRequest('quit');
 	}
 	await until('Studio to exit for the installer', async () => app.exitCode !== null ||
-		(await settings.evaluate('document.querySelector("[role=alert]")?.textContent')
+		(await studio.evaluate('document.querySelector("[role=alert]")?.textContent')
 			.catch(() => undefined).then((notice) => {
 				if (notice) throw new Error(notice);
 				return false;

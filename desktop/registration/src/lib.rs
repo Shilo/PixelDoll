@@ -5,7 +5,7 @@ mod file;
 #[cfg(test)]
 mod tests;
 
-use clients::{Client, Roots, Target, client};
+use clients::{client, Client, Roots, Target};
 use edit::{Entry, Format, Insertion};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -51,6 +51,15 @@ pub struct RecoveryStatus {
     pub detail_code: &'static str,
 }
 
+/// The exact config files one client change will write, resolved for confirmation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClientChange {
+    pub id: String,
+    pub name: &'static str,
+    pub add: bool,
+    pub config_paths: Vec<PathBuf>,
+}
+
 pub struct Registration {
     installed_launcher: PathBuf,
     state: PathBuf,
@@ -88,16 +97,42 @@ impl Registration {
             .unwrap_or_else(|code| vec![outcome(global_error(code), false, false)])
     }
 
+    #[cfg(test)]
     pub fn add_client(&self, id: &str) -> Result<ClientOutcome, &'static str> {
-        self.change_client(id, true)
+        self.apply_client(&self.prepare_client(id, true)?)
     }
 
+    #[cfg(test)]
     pub fn remove_client(&self, id: &str) -> Result<ClientOutcome, &'static str> {
-        self.change_client(id, false)
+        self.apply_client(&self.prepare_client(id, false)?)
     }
 
-    fn change_client(&self, id: &str, add: bool) -> Result<ClientOutcome, &'static str> {
-        let mut outcomes = self.change_clients(add, Some(id))?.into_iter();
+    /// Resolve the config files an Add or Remove would write so the user can
+    /// confirm them before [`Registration::apply_client`] runs.
+    pub fn prepare_client(&self, id: &str, add: bool) -> Result<ClientChange, &'static str> {
+        let client = client(id).ok_or("client_not_found")?;
+        let roots = add.then(|| self.roots()).transpose()?;
+        let tasks = self.plan(roots.as_ref(), &self.records()?, Some(id));
+        if tasks.is_empty() {
+            return Err("client_not_found");
+        }
+        if add && tasks.len() > 1 {
+            return Err("ambiguous_profile");
+        }
+        Ok(ClientChange {
+            id: id.into(),
+            name: client.name,
+            add,
+            config_paths: config_paths(&tasks),
+        })
+    }
+
+    /// Apply a confirmed change only while it still targets the same files.
+    pub fn apply_client(&self, change: &ClientChange) -> Result<ClientOutcome, &'static str> {
+        let selection = (change.id.as_str(), change.config_paths.as_slice());
+        let mut outcomes = self
+            .change_clients(change.add, Some(selection))?
+            .into_iter();
         let mut combined = outcomes.next().ok_or("client_not_found")?;
         for result in outcomes {
             combined.changed |= result.changed;
@@ -224,34 +259,28 @@ impl Registration {
     fn change_clients(
         &self,
         connect: bool,
-        selected: Option<&str>,
+        selected: Option<(&str, &[PathBuf])>,
     ) -> Result<Vec<ClientOutcome>, &'static str> {
         let roots = connect.then(|| self.roots()).transpose()?;
         let launcher = connect
             .then(|| self.launcher())
             .transpose()?
             .unwrap_or_default();
-        let plan = |records: &[Record]| {
-            let mut candidates = match &roots {
-                Some(roots) => tasks(roots.detect(), records),
-                None => active_records(records).map(Task::recorded).collect(),
-            };
-            if let Some(id) = selected {
-                candidates.retain(|task| task.client.id == id);
-            }
-            candidates
-        };
+        let id = selected.map(|(id, _)| id);
         let records = self.records()?;
-        if plan(&records).is_empty() {
+        if self.plan(roots.as_ref(), &records, id).is_empty() {
             return Ok(vec![]);
         }
         let _lock = file::lock(&self.state)?;
         // Refresh detection and state under the lock. A second PixelDoll process
         // may have completed a transaction while this operation was starting.
         let mut records = self.records()?;
-        let tasks = plan(&records);
+        let tasks = self.plan(roots.as_ref(), &records, id);
         if connect && selected.is_some() && tasks.len() > 1 {
             return Err("ambiguous_profile");
+        }
+        if selected.is_some_and(|(_, confirmed)| config_paths(&tasks) != confirmed) {
+            return Err("target_changed");
         }
         Ok(tasks
             .into_iter()
@@ -269,6 +298,17 @@ impl Registration {
                 }
             })
             .collect())
+    }
+
+    fn plan(&self, roots: Option<&Roots>, records: &[Record], selected: Option<&str>) -> Vec<Task> {
+        let mut candidates = match roots {
+            Some(roots) => tasks(roots.detect(), records),
+            None => active_records(records).map(Task::recorded).collect(),
+        };
+        if let Some(id) = selected {
+            candidates.retain(|task| task.client.id == id);
+        }
+        candidates
     }
 
     fn change(
@@ -506,6 +546,15 @@ impl Task {
             discovered: false,
         }
     }
+}
+
+fn config_paths(tasks: &[Task]) -> Vec<PathBuf> {
+    let mut paths: Vec<_> = tasks
+        .iter()
+        .filter_map(|task| task.target.as_ref().ok().cloned())
+        .collect();
+    paths.sort();
+    paths
 }
 
 fn active_records(records: &[Record]) -> impl Iterator<Item = &Record> {

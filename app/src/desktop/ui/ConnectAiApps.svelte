@@ -55,8 +55,7 @@
 		launcher_changed: 'changedEntryHelp'
 	};
 
-	let { disabled = false, standalone = false }: { disabled?: boolean; standalone?: boolean } =
-		$props();
+	let { disabled = false }: { disabled?: boolean } = $props();
 	const uid = $props.id();
 	let clients = $state.raw<ClientRow[]>([]);
 	let access = $state<boolean | null>(null);
@@ -228,9 +227,7 @@
 	</div>
 
 	<section aria-labelledby="{uid}-apps">
-		<svelte:element this={standalone ? 'h2' : 'h4'} id="{uid}-apps" class="settings-label">
-			{text('appsOnDevice')}
-		</svelte:element>
+		<h4 id="{uid}-apps" class="settings-label">{text('appsOnDevice')}</h4>
 		{#if scanFailed}
 			<p class="bu-muted" role="status">{text('scanFailed')}</p>
 		{:else if !loaded}

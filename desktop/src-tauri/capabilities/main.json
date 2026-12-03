@@ -1,6 +1,6 @@
 {
   "identifier": "desktop-main",
-  "description": "The live Studio webview can use the broker and open native settings.",
+  "description": "The live Studio webview can use the broker and request native desktop actions.",
   "local": false,
   "remote": { "urls": ["https://pixeldoll.app/*"] },
   "webviews": ["main"],
@@ -11,11 +11,17 @@
     "allow-desktop-next",
     "allow-desktop-prepare-reload",
     "allow-desktop-native-update",
+    "allow-desktop-authorize-update-restart",
     "allow-desktop-restart-to-update",
     "allow-desktop-reply",
     "allow-desktop-show",
+    "allow-desktop-take-ai-apps-request",
+    "allow-desktop-clients",
     "allow-desktop-enabled",
     "allow-desktop-spending",
-    "allow-desktop-session-active"
+    "allow-desktop-session-active",
+    "allow-desktop-set-enabled",
+    "allow-desktop-register-client",
+    "allow-desktop-setup"
   ]
 }

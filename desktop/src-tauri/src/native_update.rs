@@ -86,6 +86,7 @@ enum Handoff {
 
 struct Authorization {
     version: String,
+    generation: u64,
     deadline: Instant,
     handoff: Handoff,
 }
@@ -141,14 +142,14 @@ fn check(app: AppHandle) {
             }
         };
         *state.status.lock().unwrap() = status;
-        notify_settings(&app);
+        notify_status(&app);
         resume_if_ready(&app, &state);
     });
 }
 
-fn notify_settings(app: &AppHandle) {
+fn notify_status(app: &AppHandle) {
     if let Err(error) = app.emit_to(
-        EventTarget::webview(crate::SETTINGS),
+        EventTarget::webview(crate::MAIN),
         "pixeldoll-native-update-status",
         (),
     ) {
@@ -471,26 +472,22 @@ pub(super) fn desktop_native_update(
     let Some(state) = app.try_state::<NativeUpdate>() else {
         return json!({ "kind": "unavailable" });
     };
-    #[cfg(all(target_os = "macos", feature = "test-isolation"))]
-    if window.label() == crate::MAIN && crate::live_studio_url().is_ok_and(|url| url.is_some()) {
+    #[cfg(feature = "test-isolation")]
+    if window.label() == crate::MAIN {
         match fixture_handoff.as_deref() {
             Some("quit") => quit(&app),
             Some("restart") => {
-                let app = app.clone();
+                let window = window.clone();
                 tauri::async_runtime::spawn(async move {
-                    if let Err(error) = crate::show_settings(&app).await {
-                        eprintln!("PixelDoll updater fixture settings: {error}");
-                    } else if let Some(settings) = app.get_webview_window(crate::SETTINGS) {
-                        if let Err(error) = desktop_authorize_update_restart(settings, None).await {
-                            eprintln!("PixelDoll updater fixture restart: {error}");
-                        }
+                    if let Err(error) = authorize_restart(window, true).await {
+                        eprintln!("PixelDoll updater fixture restart: {error}");
                     }
                 });
             }
             _ => {}
         }
     }
-    #[cfg(not(all(target_os = "macos", feature = "test-isolation")))]
+    #[cfg(not(feature = "test-isolation"))]
     let _ = fixture_handoff;
     if renderer_ready == Some(true) && window.label() == crate::MAIN {
         state.renderer_ready.store(true, Ordering::Release);
@@ -518,59 +515,74 @@ pub(super) fn desktop_native_update(
 #[tauri::command]
 pub(super) async fn desktop_authorize_update_restart(
     window: WebviewWindow,
-    fixture_quit: Option<bool>,
 ) -> Result<(), &'static str> {
-    if window.label() != crate::SETTINGS {
+    if window.label() != crate::MAIN {
         return Err("update_unavailable");
     }
+    authorize_restart(window, false).await
+}
+
+async fn authorize_restart(window: WebviewWindow, fixture: bool) -> Result<(), &'static str> {
     let app = window.app_handle();
-    if cfg!(feature = "test-isolation") && fixture_quit == Some(true) {
-        quit(app);
-        return Ok(());
-    }
+    let desktop = app
+        .try_state::<crate::commands::Desktop>()
+        .ok_or("update_unavailable")?;
+    let generation = desktop.renderer_generation();
     let state = app
         .try_state::<NativeUpdate>()
         .ok_or("update_unavailable")?;
-    let selected = {
+    let selected = staged_version(&state).ok_or("update_unavailable")?;
+    if !fixture {
+        let mut confirmation = desktop.confirmation.try_lock().map_err(|_| "update_busy")?;
+        crate::commands::confirm(
+            &desktop,
+            &mut confirmation,
+            &window,
+            format!("Restart PixelDoll to install version {selected}?"),
+            "Restart to update",
+        )
+        .await?;
+    }
+    {
         let mut status = state.status.try_lock().map_err(|_| "update_busy")?;
         let Status::Ready(candidate) = &*status else {
             return Err("update_unavailable");
         };
-        let version = candidate.update.version.clone();
+        if candidate.update.version != selected {
+            return Err("update_changed");
+        }
         *status = Status::Checking;
-        version
-    };
+    }
     let ready = match stage(&state.updater, &state.client, &state.cache).await {
         Ok(Some(staged)) => staged,
         Ok(None) => {
             *state.status.lock().unwrap() = Status::Current;
-            notify_settings(app);
+            notify_status(app);
             return Err("update_unavailable");
         }
         Err(error) => {
             eprintln!("PixelDoll native update recheck: {error}");
             *state.status.lock().unwrap() = Status::Failed;
-            notify_settings(app);
+            notify_status(app);
             return Err("update_failed");
         }
     };
     let unchanged = selected == ready.update.version;
     *state.status.lock().unwrap() = Status::Ready(Box::new(ready));
-    notify_settings(app);
+    notify_status(app);
     if !unchanged {
         return Err("update_changed");
     }
-    let studio = app
-        .get_webview_window(crate::MAIN)
-        .ok_or("update_unavailable")?;
-    crate::show(&studio).map_err(|_| "update_unavailable")?;
-    window.hide().map_err(|_| "update_unavailable")?;
+    if desktop.renderer_generation() != generation {
+        return Err("update_busy");
+    }
     authorize(
         app,
         &state,
         selected,
         Handoff::Restart,
         Duration::from_secs(45),
+        Some(generation),
     )
 }
 
@@ -580,16 +592,24 @@ fn authorize(
     version: String,
     handoff: Handoff,
     timeout: Duration,
+    generation: Option<u64>,
 ) -> Result<(), &'static str> {
+    let generation = generation
+        .or_else(|| {
+            app.try_state::<crate::commands::Desktop>()
+                .map(|state| state.renderer_generation())
+        })
+        .ok_or("update_unavailable")?;
     let mut authorization = state.authorization.try_lock().map_err(|_| "update_busy")?;
-    if authorization
-        .as_ref()
-        .is_some_and(|pending| pending.deadline > Instant::now())
-    {
+    if authorization.as_ref().is_some_and(|pending| {
+        (pending.handoff == Handoff::Quit || pending.generation == generation)
+            && pending.deadline > Instant::now()
+    }) {
         return Err("update_busy");
     }
     *authorization = Some(Authorization {
         version,
+        generation,
         deadline: Instant::now() + timeout,
         handoff,
     });
@@ -627,9 +647,14 @@ fn resume_if_ready(app: &AppHandle, state: &NativeUpdate) {
     };
     match fs::remove_file(marker) {
         Ok(()) if version == deferred => {
-            if let Err(error) =
-                authorize(app, state, version, Handoff::Resume, Duration::from_secs(8))
-            {
+            if let Err(error) = authorize(
+                app,
+                state,
+                version,
+                Handoff::Resume,
+                Duration::from_secs(8),
+                None,
+            ) {
                 eprintln!("PixelDoll deferred update: {error}");
             }
         }
@@ -682,7 +707,7 @@ pub(super) fn quit(app: &AppHandle) {
             return;
         }
         let timeout = Duration::from_secs(8);
-        if let Err(error) = authorize(&app, &state, version, Handoff::Quit, timeout) {
+        if let Err(error) = authorize(&app, &state, version, Handoff::Quit, timeout, None) {
             eprintln!("PixelDoll update on quit: {error}");
             app.exit(0);
             return;
@@ -723,10 +748,9 @@ pub(super) async fn desktop_restart_to_update(
             .try_state::<NativeUpdate>()
             .ok_or("update_unavailable")?;
         let mut authorization = state.authorization.try_lock().map_err(|_| "update_busy")?;
-        if authorization
-            .as_ref()
-            .is_some_and(|pending| pending.handoff == Handoff::Quit)
-        {
+        if authorization.as_ref().is_some_and(|pending| {
+            pending.handoff == Handoff::Quit && pending.generation == generation
+        }) {
             *authorization = None;
             app.exit(0);
         }
@@ -743,7 +767,9 @@ pub(super) async fn desktop_restart_to_update(
         let authorization = {
             let mut pending = state.authorization.lock().map_err(|_| "update_busy")?;
             if !pending.as_ref().is_some_and(|pending| {
-                pending.version == candidate.update.version && pending.deadline > Instant::now()
+                pending.version == candidate.update.version
+                    && pending.generation == generation
+                    && pending.deadline > Instant::now()
             }) {
                 return Err("update_confirmation_required");
             }

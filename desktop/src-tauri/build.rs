@@ -8,6 +8,7 @@ fn main() {
         "desktop_restart_to_update",
         "desktop_reply",
         "desktop_show",
+        "desktop_take_ai_apps_request",
         "desktop_clients",
         "desktop_enabled",
         "desktop_session_active",

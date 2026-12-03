@@ -1,6 +1,6 @@
 # PixelDoll desktop shell
 
-The shell opens hosted Studio at `https://pixeldoll.app/` and keeps every path on that exact origin inside the window. Windows keeps its WebView2 profile under `%LOCALAPPDATA%\app.pixeldoll.desktop\webview`. The native bundle contains the AI apps settings window and first-launch recovery page. The executable `pixeldoll-mcp` is bundled beside `pixeldoll` and launches the GUI with `--mcp-hidden`.
+The shell opens hosted Studio at `https://pixeldoll.app/` and keeps every path on that exact origin inside the window. Windows keeps its WebView2 profile under `%LOCALAPPDATA%\app.pixeldoll.desktop\webview`. Studio hosts AI apps settings. The native bundle contains a first-launch recovery page. The executable `pixeldoll-mcp` is bundled beside `pixeldoll` and launches the GUI with `--mcp-hidden`.
 
 Closing the main window hides it and leaves Studio available. Opening PixelDoll again or using its tray menu restores the same window. Use the tray Quit command to close it completely. An MCP launch leaves an already running window in its current state.
 

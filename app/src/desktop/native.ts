@@ -62,7 +62,7 @@ export async function fenceDesktopPageReload() {
 		'desktop_build'
 	);
 	if (
-		build.brokerAvailable === false ||
+		(build.brokerAvailable === false && !build.rendererFeatures?.includes('hosted-ai-settings')) ||
 		!(build.rendererFeatures?.includes('reload-fence') || build.rendererReloadFence) ||
 		typeof build.rendererGeneration !== 'string'
 	)
@@ -86,15 +86,11 @@ export async function checkDesktopRendererAbi() {
 	};
 }
 
-export function listenDesktop<T>(
-	event: string,
-	handle: (payload: T) => void,
-	label: 'main' | 'ai-settings' = 'main'
-) {
+export function listenDesktop<T>(event: string, handle: (payload: T) => void) {
 	const bridge = runtime()?.event;
 	if (!isDesktop() || !bridge)
 		return Promise.reject(new Error('PixelDoll desktop events are unavailable.'));
 	return bridge.listen<T>(event, ({ payload }) => handle(payload), {
-		target: { kind: 'Webview', label }
+		target: { kind: 'Webview', label: 'main' }
 	});
 }

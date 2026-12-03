@@ -31,7 +31,7 @@ const MARKERS = [
 const DEV_UI = ['data-local-developer-rigs', '8-dir held dress: every direction dressed once'];
 // The hosted tool dispatcher and its download listener exist only in a desktop chunk.
 const DESKTOP_HANDLER = ['desktop_next', 'pixeldoll-download-finished'];
-// Native settings commands belong to the independent settings window, never to the web shell.
+// Native settings commands belong to the lazy desktop graph.
 const NATIVE_SETTINGS_COMMANDS = [
 	'desktop_clients',
 	'desktop_register_client',
@@ -80,8 +80,7 @@ for (const rel of readdirSync(dist, { recursive: true })) {
 	if (name.startsWith('.env')) bad.push(`${file}: .env file`);
 	else if (name.endsWith('.map')) bad.push(`${file}: source map`);
 	else if (name === 'update.html') bad.push(`${file}: retired update page`);
-	// The isolated desktop bundle ships its settings window; the web root must not.
-	else if (!desktop && name === 'settings.html') bad.push(`${file}: native settings page`);
+	else if (name === 'settings.html') bad.push(`${file}: retired native settings page`);
 	else {
 		const text = readFileSync(file, 'latin1');
 		if (MARKERS.some((m) => text.includes(m))) bad.push(`${file}: dev or agent-key marker`);
@@ -89,11 +88,14 @@ for (const rel of readdirSync(dist, { recursive: true })) {
 		if (category === 'asset' && name.endsWith('.js')) {
 			if (!desktop && !isDesktopFile && DESKTOP_HANDLER.some((marker) => text.includes(marker)))
 				bad.push(`${file}: desktop handler in the web build`);
-			// Setup is compiled only into the isolated desktop fixture, so no shipped root chunk may carry it.
-			if (!desktop && NATIVE_SETTINGS_COMMANDS.some((command) => text.includes(command)))
-				bad.push(`${file}: native settings command in the shipped root build`);
-			if (!desktop && text.includes('PixelDoll: WebMCP did not register'))
-				bad.push(`${file}: WebMCP browser adapter in the shipped root build`);
+			if (
+				!desktop &&
+				!isDesktopFile &&
+				NATIVE_SETTINGS_COMMANDS.some((command) => text.includes(command))
+			)
+				bad.push(`${file}: native settings command in the web build`);
+			if (!desktop && !isDesktopFile && text.includes('PixelDoll: WebMCP did not register'))
+				bad.push(`${file}: WebMCP browser adapter in the ordinary web inventory`);
 			if (isDesktopFile && text.includes('desktop_next')) hasDesktopHandler = true;
 		}
 		if (category === 'asset' && name.startsWith('startup-update-') && name.endsWith('.js')) {

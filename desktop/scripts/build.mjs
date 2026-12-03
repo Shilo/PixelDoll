@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,8 +37,11 @@ if (!target || !/^[a-z0-9_-]+$/.test(target)) throw new Error('Expected a Rust p
 const suffix = target.includes('windows') ? '.exe' : '';
 
 node(['scripts/sync-runtime.mjs', '--check'], app);
-node(['node_modules/vite/bin/vite.js', 'build', '--config', 'vite.native-settings.config.ts'], app);
-copyFileSync(join(desktop, 'src-tauri/offline.html'), join(desktop, 'dist-native/offline.html'));
+// The shell loads Studio from pixeldoll.app, so its bundled frontend is only the offline fallback page.
+const nativeDist = join(desktop, 'dist-native');
+rmSync(nativeDist, { recursive: true, force: true });
+mkdirSync(nativeDist, { recursive: true });
+copyFileSync(join(desktop, 'src-tauri/offline.html'), join(nativeDist, 'offline.html'));
 if (isolated) {
 	node([
 		'node_modules/vite/bin/vite.js', 'build', '--mode', 'desktop',

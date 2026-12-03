@@ -26,7 +26,7 @@ async function respond(call: Call, signal: AbortSignal) {
 	try {
 		const { callTool } = await import('../studio/automation/tools.ts');
 		value = await mcpResult(
-			await callTool(call.name, call.arguments, signal, call.session, call.client_name)
+			await callTool(call.name, call.arguments, signal, call.session, call.client_name, 'desktop')
 		);
 	} catch (error) {
 		value = mcpError(error);
@@ -41,6 +41,16 @@ export function startDesktop() {
 	const downloads = listenForDownloads().catch((error) =>
 		console.warn('PixelDoll could not listen for download results.', error)
 	);
+	const openAiApps = async () => {
+		if (closed || !(await invoke<boolean>('desktop_take_ai_apps_request'))) return;
+		const { openSettings } = await import('../studio/settingsNavigation.svelte.ts');
+		if (!closed) openSettings('ai-apps');
+	};
+	let unlistenSettings: (() => void) | undefined;
+	const showAiApps = () =>
+		void openAiApps().catch((error) =>
+			console.warn('PixelDoll could not open AI apps settings.', error)
+		);
 	const updates = listenDesktop<boolean | null>('pixeldoll-native-update-restart', (quiet) => {
 		void import('./restartUpdate.ts')
 			.then(({ restartDesktopForUpdate }) => restartDesktopForUpdate(quiet === true))
@@ -49,6 +59,20 @@ export function startDesktop() {
 		.then((unlisten) => {
 			void invoke<DesktopRendererBuild>('desktop_build')
 				.then(async (build) => {
+					if (closed) return;
+					if (build.rendererFeatures?.includes('hosted-ai-settings')) {
+						void listenDesktop('pixeldoll-open-ai-apps', showAiApps)
+							.then((unlisten) => {
+								if (closed) unlisten();
+								else {
+									unlistenSettings = unlisten;
+									showAiApps();
+								}
+							})
+							.catch((error) =>
+								console.warn('PixelDoll could not listen for AI apps settings.', error)
+							);
+					}
 					if (!build.nativeUpdater) return;
 					const { ready } = await import('../studio/automation/activity.ts');
 					await ready(AbortSignal.timeout(10_000));
@@ -65,6 +89,7 @@ export function startDesktop() {
 			for (const request of active.values()) request.abort();
 			unsubscribe();
 			void downloads.then((unlisten) => unlisten?.());
+			unlistenSettings?.();
 			void updates.then((unlisten) => unlisten?.());
 		},
 		{ once: true }
@@ -111,7 +136,8 @@ export function startDesktop() {
 				}
 				let catalog: unknown;
 				if (firstPoll) {
-					const definitions = (await import('../studio/automation/catalog.json')).default;
+					const { listTools } = await import('../studio/automation/toolCatalog.ts');
+					const definitions = listTools('desktop');
 					catalog =
 						renderer.abi === 1
 							? definitions.map((tool) => {

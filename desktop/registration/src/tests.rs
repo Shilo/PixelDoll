@@ -171,6 +171,77 @@ fn selected_remove_cleans_all_owned_profiles_and_reports_a_blocked_profile() {
 }
 
 #[test]
+fn confirmed_changes_apply_only_to_the_displayed_config_paths() {
+    let fixture = Fixture::new();
+    fixture.install("claude");
+    let current = fixture.path("home/.claude.json");
+    write(
+        &current, "{}
+",
+    );
+
+    let add = fixture
+        .registry
+        .prepare_client("claude-code", true)
+        .unwrap();
+    assert_eq!(add.config_paths, vec![current.clone()]);
+    assert!(fixture.registry.apply_client(&add).unwrap().changed);
+    let installed = read(&current);
+
+    // Seed a second owned profile after the user confirmed a one-path removal.
+    let prior = fixture.path("home/prior/.claude.json");
+    write(
+        &prior, "{}
+",
+    );
+    let remove = fixture
+        .registry
+        .prepare_client("claude-code", false)
+        .unwrap();
+    assert_eq!(remove.config_paths, vec![current.clone()]);
+    let mut records = fixture.registry.records().unwrap();
+    let task = Task {
+        client: client("claude-code").unwrap(),
+        target: Ok(prior.clone()),
+        discovered: true,
+    };
+    let launcher = fixture.registry.launcher().unwrap();
+    let lock = file::lock(&fixture.registry.state).unwrap();
+    fixture
+        .registry
+        .change(&task, &mut records, true, launcher)
+        .unwrap();
+    drop(lock);
+    let prior_installed = read(&prior);
+
+    assert_eq!(
+        fixture.registry.apply_client(&remove).unwrap_err(),
+        "target_changed"
+    );
+    assert_eq!(read(&current), installed);
+    assert_eq!(read(&prior), prior_installed);
+
+    let remove = fixture
+        .registry
+        .prepare_client("claude-code", false)
+        .unwrap();
+    let mut both = vec![current.clone(), prior.clone()];
+    both.sort();
+    assert_eq!(remove.config_paths, both);
+    assert!(fixture.registry.apply_client(&remove).unwrap().changed);
+    assert_eq!(
+        read(&current),
+        "{}
+"
+    );
+    assert_eq!(
+        read(&prior),
+        "{}
+"
+    );
+}
+
+#[test]
 fn json_preserves_surrounding_bytes_and_recovers_first_original() {
     let fixture = Fixture::new();
     fixture.install("cursor");

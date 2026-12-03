@@ -24,14 +24,15 @@
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
 	import { isDesktop } from '../lib/renderer.ts';
 	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
+	import type { DesktopRendererBuild } from '../desktop/native.ts';
 	import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
 
 	const desktopText = $derived(desktopLocale());
-	let desktopBuild = $state<DesktopBuild>();
+	let desktopBuild = $state.raw<DesktopBuild & DesktopRendererBuild>();
 	onMount(() => {
 		if (!isDesktop() || workspaceCopy) return;
 		void import('../desktop/native.ts')
-			.then(({ invoke }) => invoke<DesktopBuild>('desktop_build'))
+			.then(({ invoke }) => invoke<DesktopBuild & DesktopRendererBuild>('desktop_build'))
 			.then((build) => (desktopBuild = build))
 			.catch(() => console.warn('PixelDoll desktop version is unavailable.'));
 	});

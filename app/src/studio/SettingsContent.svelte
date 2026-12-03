@@ -63,7 +63,7 @@
 	} from './settingsNavigation.svelte.ts';
 	import Plug from '@lucide/svelte/icons/plug';
 	import { isDesktop } from '../lib/renderer.ts';
-
+	import type { DesktopRendererBuild } from '../desktop/native.ts';
 	import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
@@ -104,6 +104,24 @@
 	function setPanelSide(side: PanelSide) {
 		if (!setPanelSettings({ side })) toast(message('studioPanel.notSaved'), { tone: 'warning' });
 	}
+	// Shells that advertise hosted AI settings serve them here; older shells keep their separate window.
+	let desktopAiShell = $state<'hosted' | 'separate'>();
+	let aiBrokerAvailable = $state(true);
+	onMount(() => {
+		if (!isDesktop() || workspaceCopy) return;
+		void import('../desktop/native.ts')
+			.then(({ invoke }) => invoke<DesktopRendererBuild>('desktop_build'))
+			.then((build) => {
+				aiBrokerAvailable = build.brokerAvailable !== false;
+				desktopAiShell = build.rendererFeatures?.includes('hosted-ai-settings')
+					? 'hosted'
+					: 'separate';
+			})
+			.catch((error) => {
+				console.warn('PixelDoll desktop build is unavailable.', error);
+				desktopAiShell = 'separate';
+			});
+	});
 	const mayLinkFolders =
 		!workspaceCopy && ('showDirectoryPicker' in globalThis || 'brave' in navigator);
 	const sections = [
@@ -711,6 +729,16 @@
 			{:else if active.id === 'ai-apps'}
 				{#if !isDesktop()}
 					<AiAppsSetup disabled={busy} />
+				{:else if !desktopAiShell}
+					<!-- The shell answers within a moment; avoid flashing the wrong controls. -->
+				{:else if desktopAiShell === 'hosted'}
+					{#await import('../desktop/ui/HostedAiSettings.svelte') then { default: HostedAiSettings }}
+						<HostedAiSettings disabled={busy} brokerAvailable={aiBrokerAvailable} />
+					{:catch}
+						<p class="bu-muted" role="status">
+							{desktopLocale()?.('accessUnknown') ?? t('pwa.downloadIncomplete')}
+						</p>
+					{/await}
 				{:else if import.meta.env.MODE === 'desktop'}
 					{#await import('../desktop/ui/ConnectAiApps.svelte') then { default: ConnectAiApps }}
 						<ConnectAiApps disabled={busy} />

@@ -5,55 +5,77 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::{
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager, State, WebviewWindow, async_runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 
 pub struct Desktop {
-    broker: Arc<Broker>,
+    broker: Option<Arc<Broker>>,
     spending: Arc<crate::spending::Spending>,
     polling: AsyncMutex<()>,
     renderer: watch::Sender<u64>,
-    registration: Arc<Mutex<Registration>>,
-    confirmation: AsyncMutex<()>,
-    pub(crate) settings_window: AsyncMutex<()>,
+    fallback_fence: Mutex<Option<(u64, Instant)>>,
+    registration: Option<Arc<Mutex<Registration>>>,
+    pub(super) confirmation: AsyncMutex<Option<Instant>>,
+    consent_revision: Arc<Mutex<u64>>,
 }
 
 #[tauri::command]
 pub fn desktop_build(app: AppHandle) -> Value {
-    let generation = app
-        .try_state::<Desktop>()
-        .map(|state| state.renderer.borrow().to_string());
+    let desktop = app.try_state::<Desktop>();
     serde_json::json!({
         "version": app.package_info().version.to_string(),
         "platform": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
         "rendererAbi": RENDERER_ABI_MIN,
         "rendererAbiMin": RENDERER_ABI_MIN,
         "rendererAbiMax": RENDERER_ABI,
-        "rendererGeneration": generation,
-        "brokerAvailable": generation.is_some(),
+        "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
+        "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
         "rendererReloadFence": true,
-        "rendererFeatures": ["reload-fence", "spending-policy"],
+        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings"],
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })
 }
 
 impl Desktop {
+    pub(super) fn renderer_generation(&self) -> u64 {
+        *self.renderer.borrow()
+    }
+
+    pub(super) fn broker_available(&self) -> bool {
+        self.broker.is_some()
+    }
+
     pub(super) fn with_idle_restart<T>(
         &self,
         generation: u64,
         restart: impl FnOnce() -> Result<T, &'static str>,
     ) -> Result<T, &'static str> {
         let _confirmation = self.confirmation.try_lock().map_err(|_| "update_busy")?;
-        let _registration = self.registration.try_lock().map_err(|_| "update_busy")?;
-        self.broker.with_idle_restart(generation, restart)
+        let _registration = self
+            .registration
+            .as_ref()
+            .map(|registration| registration.try_lock())
+            .transpose()
+            .map_err(|_| "update_busy")?;
+        if let Some(broker) = &self.broker {
+            return broker.with_idle_restart(generation, restart);
+        }
+        let renderer = self.renderer.borrow();
+        let fence = self.fallback_fence.lock().map_err(|_| "update_busy")?;
+        if *renderer != generation
+            || !fence
+                .is_some_and(|(origin, deadline)| origin == generation && deadline > Instant::now())
+        {
+            return Err("update_busy");
+        }
+        restart()
     }
 
     pub fn start(app: &AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
-        let registration = registration()?;
         #[cfg(feature = "test-isolation")]
         let spending_root = {
             let _ = app;
@@ -62,23 +84,70 @@ impl Desktop {
         #[cfg(not(feature = "test-isolation"))]
         let spending_root = app.path().app_local_data_dir()?;
         let spending = crate::spending::Spending::new(spending_root.join("spending-v1.json"));
-        let broker = async_runtime::block_on(async { Broker::new() })?;
+        let registration = match registration() {
+            Ok(registration) => Some(Arc::new(Mutex::new(registration))),
+            Err(error) => {
+                eprintln!("PixelDoll AI app configuration: {error}");
+                None
+            }
+        };
+        let broker = match async_runtime::block_on(async { Broker::new() }) {
+            Ok(broker) => Some(Arc::new(broker)),
+            Err(error) => {
+                eprintln!("PixelDoll AI apps broker: {error}");
+                None
+            }
+        };
         Ok(Self {
-            broker: Arc::new(broker),
+            broker,
             spending: Arc::new(spending),
             polling: AsyncMutex::new(()),
             renderer: watch::channel(0).0,
-            registration: Arc::new(Mutex::new(registration)),
-            confirmation: AsyncMutex::new(()),
-            settings_window: AsyncMutex::new(()),
+            fallback_fence: Mutex::new(None),
+            registration,
+            confirmation: AsyncMutex::new(None),
+            consent_revision: Arc::new(Mutex::new(0)),
         })
     }
 
     pub fn renderer_loading(&self) {
         self.renderer.send_modify(|revision| {
             *revision = revision.wrapping_add(1);
-            self.broker.renderer_loading(*revision);
+            if let Some(broker) = &self.broker {
+                broker.renderer_loading(*revision);
+            }
         });
+    }
+
+    pub(super) async fn set_enabled(
+        &self,
+        allow_revision: Option<u64>,
+    ) -> Result<(), &'static str> {
+        let broker = self.broker.clone();
+        let consent_revision = Arc::clone(&self.consent_revision);
+        async_runtime::spawn_blocking(move || {
+            let mut revision = consent_revision
+                .lock()
+                .map_err(|_| "connection_unavailable")?;
+            if let Some(expected) = allow_revision
+                && expected != *revision
+            {
+                return Err("connection_busy");
+            }
+            let enabled = allow_revision.is_some();
+            if !enabled {
+                // An offline or in-app revoke supersedes any enable prompt already open.
+                *revision = revision.wrapping_add(1);
+            }
+            match &broker {
+                Some(broker) => broker.set_enabled(enabled),
+                None if !enabled => pixeldoll_mcp::set_enabled(false),
+                None => return Err("connection_unavailable"),
+            }
+            .map_err(|_| "connection_unavailable")
+        })
+        .await
+        .map_err(|_| "connection_unavailable")?
     }
 }
 
@@ -152,17 +221,18 @@ pub async fn desktop_next(
     renderer_generation: String,
     catalog: Option<Value>,
 ) -> Result<Option<Call>, BridgeError> {
+    let broker = state.broker.as_ref().ok_or(BridgeError::Transport)?;
     let mut renderer = state.renderer.subscribe();
     let generation = *renderer.borrow_and_update();
     let _poll = state.polling.lock().await;
     if renderer_generation != generation.to_string() {
         return Err(BridgeError::Disconnected);
     }
-    state.broker.renderer_ready(generation, abi, catalog)?;
+    broker.renderer_ready(generation, abi, catalog)?;
     tokio::select! {
         biased;
         _ = renderer.changed() => Err(BridgeError::Disconnected),
-        call = tokio::time::timeout(Duration::from_secs(20), state.broker.next(generation)) => Ok(call.unwrap_or(None)),
+        call = tokio::time::timeout(Duration::from_secs(20), broker.next(generation)) => Ok(call.unwrap_or(None)),
     }
 }
 
@@ -175,7 +245,19 @@ pub async fn desktop_prepare_reload(
     let generation = renderer_generation
         .parse()
         .map_err(|_| BridgeError::InvalidMessage)?;
-    state.broker.fence_reload(generation, pending)
+    if let Some(broker) = &state.broker {
+        return broker.fence_reload(generation, pending);
+    }
+    let renderer = state.renderer.borrow();
+    if *renderer != generation {
+        return Err(BridgeError::Disconnected);
+    }
+    let mut fence = state
+        .fallback_fence
+        .lock()
+        .map_err(|_| BridgeError::State)?;
+    *fence = pending.then(|| (generation, Instant::now() + Duration::from_secs(45)));
+    Ok(())
 }
 
 #[tauri::command]
@@ -184,7 +266,8 @@ pub async fn desktop_reply(
     id: String,
     value: Value,
 ) -> Result<(), BridgeError> {
-    match state.broker.reply(&id, value).await {
+    let broker = state.broker.as_ref().ok_or(BridgeError::Transport)?;
+    match broker.reply(&id, value).await {
         Err(BridgeError::UnknownCall) => Ok(()),
         result => result,
     }
@@ -196,14 +279,14 @@ pub async fn desktop_show(
     settings: Option<bool>,
 ) -> Result<(), &'static str> {
     if settings == Some(true) {
-        return crate::show_settings(window.app_handle())
-            .await
-            .map_err(|_| "window_unavailable");
+        return crate::open_ai_apps(window.app_handle());
     }
     crate::show(&window).map_err(|_| "window_unavailable")
 }
 
-async fn confirm(
+pub(super) async fn confirm(
+    state: &Desktop,
+    last_prompt: &mut Option<Instant>,
     window: &WebviewWindow,
     message: String,
     action: &str,
@@ -212,9 +295,13 @@ async fn confirm(
     if cfg!(feature = "test-isolation") && crate::live_studio_url().is_ok_and(|url| url.is_none()) {
         return Ok(());
     }
-    if window.label() != crate::SETTINGS {
-        return Err("settings_window_required");
+    if window.label() != crate::MAIN || !window.is_focused().unwrap_or(false) {
+        return Err("window_not_focused");
     }
+    if last_prompt.is_some_and(|last| last.elapsed() < Duration::from_secs(2)) {
+        return Err("connection_busy");
+    }
+    let generation = state.renderer_generation();
     let (answer, received) = tokio::sync::oneshot::channel();
     window
         .dialog()
@@ -228,7 +315,9 @@ async fn confirm(
         .show(move |approved| {
             let _ = answer.send(approved);
         });
-    if received.await.unwrap_or(false) {
+    let approved = received.await.unwrap_or(false);
+    *last_prompt = Some(Instant::now());
+    if approved && state.renderer_generation() == generation {
         Ok(())
     } else {
         Err("user_cancelled")
@@ -237,15 +326,17 @@ async fn confirm(
 
 async fn register_action<T: Send + 'static>(
     state: &Desktop,
-    action: impl FnOnce(&Registration, &Broker) -> Result<T, &'static str> + Send + 'static,
+    action: impl FnOnce(&Registration) -> Result<T, &'static str> + Send + 'static,
 ) -> Result<T, &'static str> {
-    let registration = Arc::clone(&state.registration);
-    let broker = Arc::clone(&state.broker);
+    let registration = state
+        .registration
+        .clone()
+        .ok_or("registration_unavailable")?;
     async_runtime::spawn_blocking(move || {
         let registration = registration
             .lock()
             .map_err(|_| "registration_unavailable")?;
-        action(&registration, &broker)
+        action(&registration)
     })
     .await
     .map_err(|_| "registration_unavailable")?
@@ -253,18 +344,18 @@ async fn register_action<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn desktop_clients(state: State<'_, Desktop>) -> Result<Value, &'static str> {
-    register_action(&state, |registration, _| {
+    register_action(&state, |registration| {
         serde_json::to_value(registration.detect()).map_err(|_| "registration_unavailable")
     })
     .await
 }
 
 #[tauri::command]
-pub async fn desktop_enabled(state: State<'_, Desktop>) -> Result<bool, &'static str> {
-    register_action(&state, |_, _| {
-        pixeldoll_mcp::is_enabled().map_err(|_| "connection_unavailable")
-    })
-    .await
+pub async fn desktop_enabled() -> Result<bool, &'static str> {
+    async_runtime::spawn_blocking(pixeldoll_mcp::is_enabled)
+        .await
+        .map_err(|_| "connection_unavailable")?
+        .map_err(|_| "connection_unavailable")
 }
 
 #[tauri::command]
@@ -276,28 +367,28 @@ pub async fn desktop_spending(
     renderer_generation: Option<String>,
 ) -> Result<Value, &'static str> {
     use crate::spending::Action;
-    let local = window.label() == crate::SETTINGS;
-    let main = window.label() == crate::MAIN;
+    if window.label() != crate::MAIN {
+        return Err("spending_unavailable");
+    }
     let renderer = state.renderer.clone();
-    let broker = Arc::clone(&state.broker);
+    let broker = state.broker.clone();
     let spending = Arc::clone(&state.spending);
     async_runtime::spawn_blocking(move || {
         let generation = renderer.borrow();
         let current = renderer_generation.as_deref() == Some(generation.to_string().as_str());
         let session_active = || {
-            session
-                .as_deref()
-                .is_some_and(|id| broker.session_is_active(id))
+            session.as_deref().is_some_and(|id| {
+                broker
+                    .as_ref()
+                    .is_some_and(|broker| broker.session_is_active(id))
+            })
         };
         match &action {
-            Action::Status if main || local => {}
-            Action::Settings { .. } if local => {}
-            Action::Request { .. } | Action::Verify { .. }
-                if main && current && session_active() => {}
-            Action::Manual { .. } if main && current => {}
+            Action::Status | Action::Settings { .. } => {}
+            Action::Request { .. } | Action::Verify { .. } if current && session_active() => {}
+            Action::Manual { .. } if current => {}
             Action::Manual { .. } => return Err("spending_invalid_request"),
-            Action::Cancel { .. } | Action::Settle { .. } | Action::Reset { .. }
-                if main && current => {}
+            Action::Cancel { .. } | Action::Settle { .. } | Action::Reset { .. } if current => {}
             _ => return Err("spending_unavailable"),
         }
         spending.dispatch(
@@ -313,7 +404,10 @@ pub async fn desktop_spending(
 
 #[tauri::command]
 pub fn desktop_session_active(state: State<'_, Desktop>, session: String) -> bool {
-    state.broker.session_is_active(&session)
+    state
+        .broker
+        .as_ref()
+        .is_some_and(|broker| broker.session_is_active(&session))
 }
 
 #[tauri::command]
@@ -322,30 +416,32 @@ pub async fn desktop_set_enabled(
     state: State<'_, Desktop>,
     enabled: bool,
 ) -> Result<(), &'static str> {
-    if window.label() != crate::SETTINGS
-        && !(cfg!(feature = "test-isolation")
-            && crate::live_studio_url().is_ok_and(|url| url.is_none()))
-    {
-        return Err("settings_window_required");
+    if window.label() != crate::MAIN {
+        return Err("window_unavailable");
     }
-    let _operation = state
+    if !enabled {
+        return state.set_enabled(None).await;
+    }
+    if !state.broker_available() {
+        return Err("connection_unavailable");
+    }
+    let mut operation = state
         .confirmation
         .try_lock()
         .map_err(|_| "connection_busy")?;
-    if enabled {
-        confirm(
-            &window,
-            "Allow AI apps on this device to read and edit your PixelDoll library?".into(),
-            "Allow access",
-        )
-        .await?;
-    }
-    register_action(&state, move |_, broker| {
-        broker
-            .set_enabled(enabled)
-            .map_err(|_| "connection_unavailable")
-    })
-    .await
+    let revision = *state
+        .consent_revision
+        .lock()
+        .map_err(|_| "connection_unavailable")?;
+    confirm(
+        &state,
+        &mut operation,
+        &window,
+        "Allow AI apps on this device to read and edit your PixelDoll library?".into(),
+        "Allow access",
+    )
+    .await?;
+    state.set_enabled(Some(revision)).await
 }
 
 #[tauri::command]
@@ -355,33 +451,22 @@ pub async fn desktop_register_client(
     client_id: String,
     add: bool,
 ) -> Result<Value, &'static str> {
-    let _operation = state
+    let mut operation = state
         .confirmation
         .try_lock()
         .map_err(|_| "connection_busy")?;
-    let selected = client_id.clone();
-    let name = register_action(&state, move |registration, _| {
-        registration
-            .detect()
-            .into_iter()
-            .find(|row| row.id == selected)
-            .map(|row| row.name)
-            .ok_or("client_not_found")
+    let change = register_action(&state, move |registration| {
+        registration.prepare_client(&client_id, add)
     })
     .await?;
     let action = if add { "Add" } else { "Remove" };
-    confirm(
-        &window,
-        format!("{action} PixelDoll setup for {name}?"),
-        action,
-    )
-    .await?;
-    register_action(&state, move |registration, _| {
-        let outcome = if add {
-            registration.add_client(&client_id)
-        } else {
-            registration.remove_client(&client_id)
-        }?;
+    let mut message = format!("{action} PixelDoll setup for {}?\n", change.name);
+    for path in &change.config_paths {
+        message.push_str(&format!("\n{}", path.display()));
+    }
+    confirm(&state, &mut operation, &window, message, action).await?;
+    register_action(&state, move |registration| {
+        let outcome = registration.apply_client(&change)?;
         serde_json::to_value(outcome).map_err(|_| "registration_unavailable")
     })
     .await
@@ -392,7 +477,7 @@ pub async fn desktop_setup(
     state: State<'_, Desktop>,
     client_id: String,
 ) -> Result<String, &'static str> {
-    register_action(&state, move |registration, _| {
+    register_action(&state, move |registration| {
         registration.setup(&client_id).ok_or("setup_unavailable")
     })
     .await

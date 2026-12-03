@@ -4,27 +4,37 @@
 	import { ExternalLink, RefreshCw } from '../../studio/icons.ts';
 	import SettingsItemButton from '../../studio/SettingsItemButton.svelte';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
-	import { invoke } from '../native.ts';
+	import { invoke, listenDesktop, type DesktopRendererBuild } from '../native.ts';
 	import {
 		checkDesktopUpdate,
 		type DesktopBuild,
 		type DesktopUpdateResult
 	} from '../desktopUpdates.ts';
 
-	let { build }: { build: DesktopBuild } = $props();
+	let { build }: { build: DesktopBuild & DesktopRendererBuild } = $props();
+	// Newer shells restart from here; older ones only offer it in their separate settings window.
+	const hosted = $derived(build.rendererFeatures?.includes('hosted-ai-settings') === true);
 	let status = $state<'current' | 'unavailable' | 'failed'>();
 	let checking = $state(false);
 	let update = $state<{ version: string; url: string }>();
 	let ready = $state<string>();
 	let settingsError = $state(false);
+	let restarting = $state(false);
+	let restartFailed = $state(false);
 	let pending: Promise<DesktopUpdateResult> | undefined;
 	let poll: ReturnType<typeof setTimeout> | undefined;
 	const lifetime = new AbortController();
 	onMount(() => {
 		void check(true);
+		const subscription = hosted
+			? listenDesktop('pixeldoll-native-update-status', () => {
+					if (!checking) void check(true);
+				}).catch((error) => console.warn('PixelDoll could not listen for desktop updates.', error))
+			: undefined;
 		return () => {
 			lifetime.abort();
 			clearTimeout(poll);
+			void subscription?.then((unlisten) => unlisten?.());
 		};
 	});
 
@@ -46,9 +56,11 @@
 				}
 				if (result.kind === 'ready') {
 					ready = result.version;
+					update = undefined;
 					checking = false;
 					return;
 				}
+				ready = undefined;
 				if (result.kind === 'current') {
 					if (!quiet) status = result.kind;
 					checking = false;
@@ -83,6 +95,21 @@
 		if (update) window.open(update.url, '_blank', 'noopener,noreferrer');
 	}
 
+	async function restart() {
+		if (restarting) return;
+		restarting = true;
+		restartFailed = false;
+		try {
+			// The shell rechecks the staged update, then asks this window to save and restart.
+			await invoke('desktop_authorize_update_restart');
+		} catch (error) {
+			restartFailed = true;
+			if (error === 'update_changed' || error === 'update_unavailable') await check(true);
+		} finally {
+			restarting = false;
+		}
+	}
+
 	async function openUpdateSettings() {
 		settingsError = false;
 		try {
@@ -95,11 +122,19 @@
 
 {#if ready}
 	<span role="status" class="bu-muted">{text('desktopUpdateAvailable', { version: ready })}</span>
-	<SettingsItemButton onclick={openUpdateSettings}>
-		<RefreshCw size={18} aria-hidden="true" />
-		{text('desktopOpenUpdateSettings')}
-	</SettingsItemButton>
-	{#if settingsError}<span role="alert">{text('openAiSettingsFailed')}</span>{/if}
+	{#if hosted}
+		<SettingsItemButton aria-disabled={restarting || undefined} onclick={restart}>
+			<RefreshCw size={18} aria-hidden="true" />
+			{text(restarting ? 'desktopCheckingForUpdates' : 'desktopRestartToUpdate')}
+		</SettingsItemButton>
+		{#if restartFailed}<span role="alert">{text('desktopRestartFailed')}</span>{/if}
+	{:else}
+		<SettingsItemButton onclick={openUpdateSettings}>
+			<RefreshCw size={18} aria-hidden="true" />
+			{text('desktopOpenUpdateSettings')}
+		</SettingsItemButton>
+		{#if settingsError}<span role="alert">{text('openAiSettingsFailed')}</span>{/if}
+	{/if}
 {:else}
 	<SettingsItemButton aria-disabled={checking || undefined} onclick={() => check()}>
 		<RefreshCw size={18} aria-hidden="true" />

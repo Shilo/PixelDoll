@@ -24,7 +24,6 @@ use tauri::{
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 const MAIN: &str = "main";
-const SETTINGS: &str = "ai-settings";
 #[cfg(not(feature = "test-isolation"))]
 const LIVE_STUDIO: &str = "https://pixeldoll.app/";
 const HIDDEN_ARG: &str = "--mcp-hidden";
@@ -33,6 +32,9 @@ const UNREGISTER_ARG: &str = "--mcp-unregister";
 const OFFLINE_URL: &str = "http://tauri.localhost/offline.html";
 #[cfg(not(windows))]
 const OFFLINE_URL: &str = "tauri://localhost/offline.html";
+
+#[derive(Default)]
+struct AiAppsRequest(AtomicBool);
 
 fn main() {
     let context = tauri::generate_context!();
@@ -78,6 +80,7 @@ fn main() {
             native_update::desktop_restart_to_update,
             commands::desktop_reply,
             commands::desktop_show,
+            desktop_take_ai_apps_request,
             commands::desktop_clients,
             commands::desktop_enabled,
             commands::desktop_session_active,
@@ -104,18 +107,15 @@ fn main() {
                 }
             };
             let live = live_studio_url()?;
+            let desktop = commands::Desktop::start(app.handle())?;
+            let broker_available = desktop.broker_available();
+            app.manage(desktop);
+            app.manage(AiAppsRequest::default());
             let window = create_window(app, live.as_ref())?;
             let show_studio = show_on_start.load(Ordering::Relaxed);
             if show_studio {
                 show(&window)?;
             }
-            let broker_available = match commands::Desktop::start(app.handle()) {
-                Ok(desktop) => app.manage(desktop),
-                Err(error) => {
-                    eprintln!("PixelDoll AI apps: {error}");
-                    false
-                }
-            };
             let tray_available = create_tray(app).map_err(|error| {
                 eprintln!("PixelDoll tray: {error}");
             }).is_ok();
@@ -603,47 +603,45 @@ mod macos_recovery {
     }
 }
 
-async fn show_settings(app: &AppHandle) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let desktop = app
-        .try_state::<commands::Desktop>()
-        .ok_or("AI apps unavailable")?;
-    let _opening = desktop.settings_window.lock().await;
-    if let Some(window) = app.get_webview_window(SETTINGS) {
-        return Ok(show(&window)?);
+#[tauri::command]
+fn desktop_take_ai_apps_request(request: tauri::State<'_, AiAppsRequest>) -> bool {
+    request.0.swap(false, Ordering::AcqRel)
+}
+
+fn open_ai_apps(app: &AppHandle) -> Result<(), &'static str> {
+    let window = app.get_webview_window(MAIN).ok_or("window_unavailable")?;
+    // Keep the request until Studio claims it, even if the tray click precedes page startup.
+    app.state::<AiAppsRequest>()
+        .0
+        .store(true, Ordering::Release);
+    show_main(&window).map_err(|_| "window_unavailable")?;
+    if let Err(error) = window.emit_to(EventTarget::webview(MAIN), "pixeldoll-open-ai-apps", ()) {
+        eprintln!("PixelDoll AI apps navigation: {error}");
     }
-    let window = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App("settings.html".into()));
-    #[cfg(windows)]
-    let window = {
-        #[cfg(feature = "test-isolation")]
-        let profile = commands::test_profile()?;
-        #[cfg(not(feature = "test-isolation"))]
-        let profile = app.path().app_local_data_dir()?.join("webview");
-        let window = window.data_directory(profile).use_https_scheme(false);
-        #[cfg(feature = "test-isolation")]
-        let window = if let Some(args) = test_webview_args()? {
-            window.additional_browser_args(&args)
-        } else {
-            window
-        };
-        window
-    };
-    let window = window
-        .title("PixelDoll AI apps")
-        .inner_size(540., 640.)
-        .min_inner_size(360., 400.)
-        .on_navigation(|url| {
-            let local = if cfg!(windows) {
-                ("http", Some("tauri.localhost"))
-            } else {
-                ("tauri", Some("localhost"))
-            };
-            (url.scheme(), url.host_str()) == local
-                && url.port().is_none()
-                && url.path() == "/settings.html"
-        })
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .build()?;
-    Ok(show(&window)?)
+    Ok(())
+}
+
+async fn turn_off_ai_access(app: AppHandle) {
+    let desktop = app.state::<commands::Desktop>();
+    match desktop.set_enabled(None).await {
+        Ok(()) => {
+            if let Err(error) = app.emit_to(
+                EventTarget::webview(MAIN),
+                "pixeldoll-ai-access-changed",
+                false,
+            ) {
+                eprintln!("PixelDoll AI access status: {error}");
+            }
+        }
+        Err(error) => {
+            eprintln!("PixelDoll could not revoke AI access: {error}");
+            app.dialog()
+                .message("PixelDoll could not turn off AI access. Try again.")
+                .title("PixelDoll Desktop")
+                .kind(MessageDialogKind::Error)
+                .show(|_| {});
+        }
+    }
 }
 
 fn open_product_link(url: &Url) {
@@ -659,9 +657,10 @@ fn create_tray(app: &App) -> tauri::Result<()> {
     let product = &app.package_info().name;
     let reopen_item = MenuItem::with_id(app, "reopen", product, true, None::<&str>)?;
     let ai_apps = MenuItem::with_id(app, "ai-apps", "AI apps", true, None::<&str>)?;
+    let ai_off = MenuItem::with_id(app, "ai-off", "Turn off AI access", true, None::<&str>)?;
     let quit_text = PredefinedMenuItem::quit(app, None)?.text()?;
     let quit_item = MenuItem::with_id(app, "quit", quit_text, true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&reopen_item, &ai_apps, &quit_item])?;
+    let menu = Menu::with_items(app, &[&reopen_item, &ai_apps, &ai_off, &quit_item])?;
     let mut tray = TrayIconBuilder::with_id("pixeldoll");
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
@@ -673,12 +672,12 @@ fn create_tray(app: &App) -> tauri::Result<()> {
             "quit" => native_update::quit(app),
             "reopen" => reopen(app),
             "ai-apps" => {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = show_settings(&app).await {
-                        eprintln!("PixelDoll AI apps window: {error}");
-                    }
-                });
+                if let Err(error) = open_ai_apps(app) {
+                    eprintln!("PixelDoll AI apps window: {error}");
+                }
+            }
+            "ai-off" => {
+                tauri::async_runtime::spawn(turn_off_ai_access(app.clone()));
             }
             _ => {}
         })
@@ -702,15 +701,19 @@ fn reopen(app: &AppHandle) {
     let Some(window) = app.get_webview_window(MAIN) else {
         return;
     };
+    if let Err(error) = show_main(&window) {
+        eprintln!("PixelDoll window: {error}");
+    }
+}
+
+fn show_main(window: &WebviewWindow) -> tauri::Result<()> {
     if window.url().is_ok_and(|url| is_offline(&url))
         && let Ok(Some(live)) = live_studio_url()
         && let Err(error) = window.navigate(live)
     {
         eprintln!("PixelDoll Studio retry: {error}");
     }
-    if let Err(error) = show(&window) {
-        eprintln!("PixelDoll window: {error}");
-    }
+    show(window)
 }
 
 fn show(window: &WebviewWindow) -> tauri::Result<()> {
