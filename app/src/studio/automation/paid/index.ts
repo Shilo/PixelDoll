@@ -3,7 +3,12 @@ import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
 import { authorizePaidScope, live, queue, type JobRec } from '../../../lib/pixellab/queue.ts';
 import { invoke } from '../../../desktop/native.ts';
-import { isAssistantSession, isDesktop } from '../../../lib/renderer.ts';
+import {
+	isAssistantSession,
+	isBrowserAutomation,
+	isBrowserToolSession,
+	isDesktop
+} from '../../../lib/renderer.ts';
 import * as db from '../../../lib/store/db.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
 import { hasCompleteCells } from '../../../lib/dress/dress.ts';
@@ -23,6 +28,7 @@ import {
 	Grant,
 	isReceiptRecord,
 	isStoredReceipt,
+	MAX_GENERATIONS,
 	receiptView,
 	type Receipt,
 	type Outcome,
@@ -110,6 +116,11 @@ function preflight(minimumTier: number) {
 const ask: ToolHandler = async (args, signal, session, clientName) => {
 	const id = session;
 	if (!id) throw new AgentError('Reconnect this AI app before requesting spending.', 'not_ready');
+	if (isBrowserToolSession(id))
+		throw new AgentError(
+			'Browser assistants must approve each generation in PixelDoll.',
+			'unsupported'
+		);
 	checkAbort(signal);
 	preflight(0);
 	const scope = sessionFor(id);
@@ -555,7 +566,8 @@ function handler(
 	return async (args, signal, session) => {
 		checkAbort(signal);
 		const id = session;
-		const scope = id ? sessions.get(id) : undefined;
+		const singleUse = isBrowserToolSession(id);
+		const scope = id && !singleUse ? sessions.get(id) : undefined;
 		const { dryRun, requestId: rawId, ...input } = args;
 		const requestId = typeof rawId === 'string' ? rawId.trim() : '';
 		const fingerprint = await sha256(stableStringify({ kind, input }));
@@ -587,14 +599,39 @@ function handler(
 			throw new AgentError('A maximum generation estimate is unavailable for this work.', 'budget');
 		if (dryRun) return { data: { started: false, dryRun: true, ...price } };
 		preflight(plan.tier);
-		const grant = scope?.grant;
+		let grant = scope?.grant;
+		if (singleUse) {
+			if (!isBrowserAutomation()) throw new AgentError('Browser AI access is off.', 'canceled');
+			const maximum = Math.ceil(plan.maximum * 100 - 1e-9) / 100;
+			if (maximum > MAX_GENERATIONS)
+				throw new AgentError('This generation exceeds the approval maximum.', 'budget');
+			const answer = await askApproval(
+				{
+					id: crypto.randomUUID(),
+					purpose: plan.name,
+					generations: maximum,
+					usd: rateUsd(maximum),
+					clientLabel: 'AI app',
+					singleUse: true
+				},
+				signal
+			);
+			checkAbort(signal);
+			if (answer !== 'allowed')
+				throw new AgentError('PixelDoll did not approve this generation.', 'canceled');
+			preflight(plan.tier);
+			grant = new Grant(revision, maximum);
+			grant.activate();
+		}
 		if (!grant?.active || grant.revision !== revision || getKeyRevision() !== revision)
 			throw new AgentError('Call request_budget and wait for approval before starting.', 'budget');
 		const automatic = scope?.automatic;
 		if (automatic && !(await automatic.verify()))
 			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
 		checkAbort(signal);
-		if (sessions.get(id!) !== scope || scope?.grant !== grant || getKeyRevision() !== revision)
+		const authorized = () =>
+			singleUse ? isBrowserAutomation() : sessions.get(id!) === scope && scope?.grant === grant;
+		if (!authorized() || getKeyRevision() !== revision)
 			throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
 		const refund = grant.reserve(plan.maximum);
 		if (!refund)
@@ -644,9 +681,7 @@ function handler(
 			return startView(key, claimed, scope || undefined);
 		}
 		const approved = () =>
-			sessions.get(id!) === scope &&
-			!!scope &&
-			scope.grant === grant &&
+			authorized() &&
 			grant.active &&
 			!signal.aborted &&
 			getKeyRevision() === revision &&

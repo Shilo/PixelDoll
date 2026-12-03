@@ -60,6 +60,7 @@
 	"copyFailed": "A área de transferência está indisponível. Copie o texto abaixo para a configuração de {app}.",
 	"setupText": "Texto de configuração para {app}",
 	"approveTitle": "Aprovar um orçamento do PixelLab para esta sessão?",
+	"approveRequestTitle": "Aprovar esta solicitação do PixelLab?",
 	"requestFrom": "Solicitação de {app}",
 	"genericRequester": "um aplicativo de IA",
 	"artifactSaveTitle": "Salvar este arquivo?",

@@ -60,6 +60,7 @@
 	"copyFailed": "剪贴板不可用。请复制下方文本，并粘贴到 {app} 的配置中。",
 	"setupText": "适用于 {app} 的配置文本",
 	"approveTitle": "批准本次会话的 PixelLab 预算？",
+	"approveRequestTitle": "批准此 PixelLab 请求？",
 	"requestFrom": "请求来自 {app}",
 	"genericRequester": "AI 应用",
 	"artifactSaveTitle": "保存此文件吗？",

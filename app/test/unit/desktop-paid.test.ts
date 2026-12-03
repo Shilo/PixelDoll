@@ -151,6 +151,25 @@ test('in-app chats cannot spend each other’s budget and can replay across reco
 	}
 });
 
+test('two WebMCP calls from the same tab cannot share a generation approval', async () => {
+	vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
+	let allowed = true;
+	vi.stubGlobal('sessionStorage', { getItem: () => (allowed ? '1' : null) });
+	const session = 'webmcp:tab-fixture';
+	const first = start(session, 'first');
+	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true, generations: 2 }));
+	await expect(start(session, 'second')).rejects.toMatchObject({ code: 'busy' });
+	expect(answerApproval(visible!.id, true)).toBe(true);
+	expect(await first).toMatchObject({ data: { started: true, budget: { active: false } } });
+	expect(fixture.start).toHaveBeenCalledOnce();
+	const next = start(session, 'second');
+	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
+	allowed = false;
+	expect(answerApproval(visible!.id, true)).toBe(true);
+	await expect(next).rejects.toMatchObject({ code: 'budget' });
+	expect(fixture.start).toHaveBeenCalledOnce();
+});
+
 test('distinguishes client-reported labels and refuses a competing spending prompt as busy', async () => {
 	const ask = (session: string, name?: string) =>
 		paidTools.request_budget({ generations: 2, purpose: 'Draw a knight' }, signal(), session, name);

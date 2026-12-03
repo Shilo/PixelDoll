@@ -1,4 +1,4 @@
-import { BROWSER_TOOLS_KEY, browserModelContext, browserToolsEnabled } from '../lib/renderer.ts';
+import { browserModelContext, browserToolsEnabled, requestBrowserTools } from '../lib/renderer.ts';
 
 let revision = 0;
 let cleanup: (() => void) | undefined;
@@ -8,12 +8,22 @@ function stop() {
 	revision++;
 	cleanup?.();
 	cleanup = undefined;
+	delete document.documentElement.dataset.webmcp;
+}
+
+function warmOptionalTools(requested: number) {
+	void navigator.serviceWorker?.ready
+		.then(({ active }) => {
+			if (requested === revision)
+				active?.postMessage({ type: 'WARM_DESKTOP', build: __APP_BUILD__ });
+		})
+		.catch((error) => console.warn('PixelDoll could not cache its optional AI tools.', error));
 }
 
 async function refresh() {
 	if (!active) return;
 	const debug = import.meta.env.MODE === 'webmcp';
-	if (!debug && (!browserToolsEnabled() || !browserModelContext())) {
+	if (!browserToolsEnabled() || (!debug && !browserModelContext())) {
 		stop();
 		return;
 	}
@@ -32,17 +42,19 @@ async function refresh() {
 				closeTools();
 				closeApproval();
 			};
+			if (!debug) warmOptionalTools(requested);
 		} catch (error) {
 			closeApproval();
 			throw error;
 		}
 	} catch (error) {
 		console.warn('PixelDoll could not start browser tools.', error);
-		document.documentElement.dataset.webmcp = 'unavailable';
+		if (requested === revision) document.documentElement.dataset.webmcp = 'unavailable';
 	}
 }
 
 export function startBrowserAiApps() {
+	if (import.meta.env.MODE === 'webmcp') requestBrowserTools(true);
 	const resume = () => {
 		active = true;
 		void refresh();
@@ -52,14 +64,10 @@ export function startBrowserAiApps() {
 		stop();
 	});
 	window.addEventListener('pageshow', resume);
-	window.addEventListener('storage', (event) => {
-		if (event.key === BROWSER_TOOLS_KEY || event.key === null) void refresh();
-	});
 	resume();
 }
 
 export function setBrowserToolsEnabled(enabled: boolean) {
-	if (enabled) localStorage.setItem(BROWSER_TOOLS_KEY, '1');
-	else localStorage.removeItem(BROWSER_TOOLS_KEY);
+	requestBrowserTools(enabled);
 	return refresh();
 }

@@ -1,7 +1,23 @@
 import { mount, unmount } from 'svelte';
 import { answerApproval, subscribeApproval } from '../studio/automation/paid/approval.ts';
 
+const readers = new Map<symbol, (() => Promise<unknown>) | undefined>();
+let stopApprovals: (() => void) | undefined;
+
 export function installApprovals(focus?: () => Promise<unknown>): () => void {
+	const reader = Symbol();
+	readers.set(reader, focus);
+	stopApprovals ??= mountApprovals();
+	return () => {
+		readers.delete(reader);
+		if (readers.size === 0) {
+			stopApprovals?.();
+			stopApprovals = undefined;
+		}
+	};
+}
+
+function mountApprovals() {
 	let displayed: ReturnType<typeof mount> | undefined;
 	let revision = 0;
 
@@ -25,7 +41,7 @@ export function installApprovals(focus?: () => Promise<unknown>): () => void {
 							answerApproval(approval.id, approved, dailyLimit)
 					}
 				});
-				await focus?.();
+				await [...readers.values()].find(Boolean)?.();
 			} catch {
 				answerApproval(approval.id, false);
 				console.error('PixelDoll could not open the approval dialog.');

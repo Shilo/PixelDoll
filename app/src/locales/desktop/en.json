@@ -60,6 +60,7 @@
 	"copyFailed": "The clipboard is unavailable. Copy the setup text below into {app}’s configuration.",
 	"setupText": "Setup text for {app}",
 	"approveTitle": "Approve a PixelLab session budget?",
+	"approveRequestTitle": "Approve this PixelLab request?",
 	"requestFrom": "Requested by {app}",
 	"genericRequester": "an AI app",
 	"artifactSaveTitle": "Save this file?",

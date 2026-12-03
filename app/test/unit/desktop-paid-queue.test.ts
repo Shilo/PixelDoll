@@ -86,6 +86,23 @@ test('revokes a local assistant POST at the send marker and guards it without an
 	expect(api).not.toHaveBeenCalled();
 });
 
+test('reads browser tab consent again after the queued POST is marked for sending', async () => {
+	let setting: string | null = '1';
+	vi.stubGlobal('sessionStorage', { getItem: () => setting });
+	const { browserToolsEnabled } = await import('../../src/lib/renderer.ts');
+	const api = vi.fn(async () => ({}));
+	const h = await queueFixture(api, () => {
+		setting = null;
+	});
+	const queue = await h.connect();
+	const close = h.authorizePaidScope(activityScope, browserToolsEnabled);
+	const job = await queue.enqueue(request, { activityScope });
+	await queue.tick();
+	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
+	expect(close()).toEqual({ postInvoked: false, postCount: 0 });
+	expect(api).not.toHaveBeenCalled();
+});
+
 test('Try On project admission and submission both require the live paid scope', async () => {
 	const api = vi.fn(async () => ({}));
 	const h = await queueFixture(api);

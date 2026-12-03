@@ -51,12 +51,12 @@ function index(tools: CatalogTool[]) {
 
 const desktop = catalog as CatalogTool[];
 const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(withoutNativeDelivery);
-// The console helper cannot borrow a budget from WebMCP. Its registered tools share a tab-scoped session.
+// Browser calls have no trusted conversation ID. WebMCP asks inside each paid call.
 const browser = index(assistant.filter(({ name }) => !needsSession.has(name)));
 const catalogByTransport = {
 	desktop: index(desktop),
 	assistant: index(assistant),
-	webmcp: index(assistant),
+	webmcp: index(assistant.filter(({ name }) => name !== 'request_budget')),
 	browser
 } satisfies Record<ToolTransport, Map<string, CatalogTool>>;
 

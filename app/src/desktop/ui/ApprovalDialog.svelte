@@ -56,7 +56,7 @@
 </script>
 
 <ConfirmDialog
-	title={text('approveTitle')}
+	title={text(approval.singleUse ? 'approveRequestTitle' : 'approveTitle')}
 	action={text('approve', { cost })}
 	cancel={t('common.cancel')}
 	{blocked}
@@ -76,7 +76,7 @@
 			<strong>{text('purposeProvided')}</strong>
 			<bdi>{approval.purpose}</bdi>
 		</p>
-		<p>{text('budgetScope')}</p>
+		{#if !approval.singleUse}<p>{text('budgetScope')}</p>{/if}
 		<div class="spending">
 			<PixelLabUsage detailed />
 			{#if approvedToday > 0}

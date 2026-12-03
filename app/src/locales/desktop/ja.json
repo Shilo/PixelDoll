@@ -60,6 +60,7 @@
 	"copyFailed": "クリップボードを使用できません。下のテキストをコピーして {app} の設定に貼り付けてください。",
 	"setupText": "{app}用の設定テキスト",
 	"approveTitle": "このセッションの PixelLab 予算を承認しますか？",
+	"approveRequestTitle": "この PixelLab リクエストを承認しますか？",
 	"requestFrom": "リクエスト元：{app}",
 	"genericRequester": "AI アプリ",
 	"artifactSaveTitle": "このファイルを保存しますか？",

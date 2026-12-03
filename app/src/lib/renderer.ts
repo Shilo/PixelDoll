@@ -10,7 +10,7 @@ export function isDesktop() {
 export const studioPwaAvailable = import.meta.env?.MODE !== 'desktop';
 export const isHostedDesktop = () => studioPwaAvailable && isDesktop();
 
-export const BROWSER_TOOLS_KEY = 'pixeldoll.webmcp';
+const BROWSER_TOOLS_KEY = 'pixeldoll.webmcp';
 export function browserModelContext() {
 	if (typeof window === 'undefined' || typeof document === 'undefined' || isDesktop()) return;
 	type Host = { modelContext?: { registerTool?: unknown } };
@@ -20,15 +20,22 @@ export function browserModelContext() {
 
 export function browserToolsEnabled() {
 	try {
-		return localStorage.getItem(BROWSER_TOOLS_KEY) === '1';
+		return sessionStorage.getItem(BROWSER_TOOLS_KEY) === '1';
 	} catch {
 		return false;
 	}
 }
 
+export const requestBrowserTools = (enabled: boolean) => {
+	if (enabled) sessionStorage.setItem(BROWSER_TOOLS_KEY, '1');
+	else sessionStorage.removeItem(BROWSER_TOOLS_KEY);
+};
+
 export const isBrowserAutomation = () =>
 	!isDesktop() &&
-	(import.meta.env?.MODE === 'webmcp' || (!!browserModelContext() && browserToolsEnabled()));
+	browserToolsEnabled() &&
+	(import.meta.env?.MODE === 'webmcp' || !!browserModelContext());
+export const isBrowserToolSession = (id?: string) => id?.startsWith('webmcp:') === true;
 
 let assistantChats = 0;
 export const isAssistantSession = (id?: string) => id?.startsWith('assistant:') === true;

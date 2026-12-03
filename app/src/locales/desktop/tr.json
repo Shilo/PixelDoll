@@ -60,6 +60,7 @@
 	"copyFailed": "Pano kullanılamıyor. Aşağıdaki metni kopyalayıp {app} yapılandırmasına yapıştırın.",
 	"setupText": "{app} için kurulum metni",
 	"approveTitle": "Bu oturum için PixelLab bütçesi onaylansın mı?",
+	"approveRequestTitle": "Bu PixelLab isteği onaylansın mı?",
 	"requestFrom": "İstekte bulunan uygulama {app}",
 	"genericRequester": "bir yapay zekâ uygulaması",
 	"artifactSaveTitle": "Bu dosya kaydedilsin mi?",

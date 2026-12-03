@@ -486,7 +486,11 @@ export const freeTools: Record<string, ToolHandler> = {
 			data: {
 				app: 'PixelDoll',
 				version: __APP_VERSION__,
-				guide: session ? `${GUIDE}\n${PAID_GUIDE}` : GUIDE,
+				guide: session?.startsWith('webmcp:')
+					? `${GUIDE}\nRun a dry run to price paid work. Each paid call needs its own approval in PixelDoll. Follow its activityId with get_activity.`
+					: session
+						? `${GUIDE}\n${PAID_GUIDE}`
+						: GUIDE,
 				connection: { connected: !!app.key && !app.keyRejected, tier: accountTier(app.balance) },
 				openCharacter: doc.id ? { id: doc.id, name: view.project?.manifest.name ?? '' } : null,
 				budget: (await (await import('./paid/index.ts')).paidActivity(session)).budget,

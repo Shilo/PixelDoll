@@ -17,7 +17,9 @@ type WebTool = Pick<ToolMetadata, 'name' | 'title' | 'description' | 'inputSchem
 };
 type ModelContext = {
 	registerTool(tool: WebTool, options?: { signal?: AbortSignal }): Promise<void> | void;
+	unregisterTool?(name: string): Promise<void> | void;
 };
+let registration = Promise.resolve();
 
 /** Opt-in browser adapter. Studio handlers and PNG work load on demand. */
 export function installAutomation(exposeConsole = true): () => void {
@@ -32,6 +34,7 @@ export function installAutomation(exposeConsole = true): () => void {
 		registered: 0,
 		failed: [] as string[]
 	};
+	const registered: string[] = [];
 	let panel: ReturnType<(typeof import('./panel.ts'))['createEvidencePanel']> | undefined;
 
 	async function respond(
@@ -125,7 +128,7 @@ export function installAutomation(exposeConsole = true): () => void {
 	if (exposeConsole)
 		Object.defineProperty(browser, 'pixeldoll', { value: api, configurable: true });
 
-	void (async () => {
+	const ready = registration.then(async () => {
 		if (modelContext) {
 			for (const { name, title, description, inputSchema, annotations } of listTools('webmcp')) {
 				if (controller.signal.aborted) break;
@@ -154,6 +157,7 @@ export function installAutomation(exposeConsole = true): () => void {
 						},
 						{ signal: controller.signal }
 					);
+					registered.push(name);
 					webmcp.registered++;
 				} catch {
 					webmcp.failed.push(name);
@@ -164,10 +168,22 @@ export function installAutomation(exposeConsole = true): () => void {
 		webmcp.state = 'done';
 		if (modelContext && !controller.signal.aborted)
 			document.documentElement.dataset.webmcp = String(webmcp.registered);
-	})();
+	});
+	registration = ready;
 
 	return () => {
 		controller.abort();
+		// Some hosts accept a signal but retain the registration on abort. Finish removing this
+		// instance before a new one can register the same names.
+		registration = ready.then(async () => {
+			for (const name of registered) {
+				try {
+					await modelContext?.unregisterTool?.(name);
+				} catch {
+					// An abort-aware host may already have removed it.
+				}
+			}
+		});
 		void import('./paid/index.ts')
 			.then(({ revokePaidSession }) => revokePaidSession(session))
 			.catch(() => console.warn('PixelDoll could not clear the browser tool session.'));

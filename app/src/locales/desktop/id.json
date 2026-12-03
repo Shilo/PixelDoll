@@ -60,6 +60,7 @@
 	"copyFailed": "Papan klip tidak tersedia. Salin teks di bawah ke konfigurasi {app}.",
 	"setupText": "Teks pengaturan untuk {app}",
 	"approveTitle": "Setujui anggaran PixelLab untuk sesi ini?",
+	"approveRequestTitle": "Setujui permintaan PixelLab ini?",
 	"requestFrom": "Diminta oleh {app}",
 	"genericRequester": "aplikasi AI",
 	"artifactSaveTitle": "Simpan file ini?",

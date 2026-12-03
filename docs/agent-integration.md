@@ -82,9 +82,9 @@ Test a free PixelDoll tool locally before setting up the phone. Keep the Windows
 
 ## Use AI with a browser tab
 
-On a compatible Chrome build, enable **WebMCP for testing** at `chrome://flags/#enable-webmcp-testing` and relaunch Chrome. Open PixelDoll, go to **Settings > AI apps**, and turn on **Use AI with this browser tab**. Point a WebMCP-compatible browser assistant at that tab and try “Show me the demo character from the back.” Keep the tab open while it works. [Chrome WebMCP setup](https://developer.chrome.com/docs/ai/webmcp)
+Browser AI tools use the Chrome WebMCP developer preview. On a compatible Chrome build, enable **WebMCP for testing** at `chrome://flags/#enable-webmcp-testing` and relaunch Chrome. Open PixelDoll, go to **Settings > AI apps**, and turn on **Use AI with this browser tab**. Point a compatible client, such as Chrome’s example agentic extension, at that tab and try “Show me the demo character from the back.” Keep the tab open while it works. [Chrome WebMCP setup and example client](https://developer.chrome.com/docs/ai/webmcp)
 
-The tools use this browser’s library. Spending approvals apply to the current tab and can be used by any assistant connected to it. Approve requests you recognize. Turning off the setting or leaving the page revokes unused approvals. Automatic spending approval is part of desktop AI apps settings.
+The tools use this browser’s library. Approve each generation request in PixelDoll. Each approval applies only to the request shown. Turning off access or leaving the page revokes permission to send work that is still queued. A reload keeps tool access in the same tab, and a separate tab has its own setting. The first online opt-in caches the optional tools for offline use in that release. Automatic spending approval is part of desktop AI apps settings.
 
 For development, `npx vite build --mode webmcp` creates `desktop/dist-webmcp/` and adds a separate `window.pixeldoll` console API. The console API has no spending grant. [Build modes](architecture/desktop-mcp.md#build-modes)
 

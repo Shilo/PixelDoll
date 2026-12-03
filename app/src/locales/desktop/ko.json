@@ -60,6 +60,7 @@
 	"copyFailed": "클립보드를 사용할 수 없어요. {app} 설정에 아래 텍스트를 복사해 붙여 넣어 주세요.",
 	"setupText": "{app} 앱의 설정 텍스트",
 	"approveTitle": "이 세션의 PixelLab 예산을 승인하시겠어요?",
+	"approveRequestTitle": "이 PixelLab 요청을 승인할까요?",
 	"requestFrom": "요청 앱 {app}",
 	"genericRequester": "AI 앱",
 	"artifactSaveTitle": "이 파일을 저장할까요?",

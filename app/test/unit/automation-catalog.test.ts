@@ -59,7 +59,9 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 			'create_item_variations',
 			'finish_item_variation'
 		]) {
-			expect(names.includes(paid)).toBe(transport !== 'browser');
+			expect(names.includes(paid)).toBe(
+				transport === 'assistant' || (transport === 'webmcp' && paid !== 'request_budget')
+			);
 		}
 	}
 });
@@ -75,6 +77,9 @@ test('browser adapters reject undiscoverable calls and preserve the download rou
 		modelContext: {
 			registerTool({ name, execute }: { name: string; execute: Call }) {
 				webTools.set(name, execute);
+			},
+			unregisterTool(name: string) {
+				webTools.delete(name);
 			}
 		},
 		documentElement: { dataset: {} }
@@ -109,6 +114,7 @@ test('browser adapters reject undiscoverable calls and preserve the download rou
 	} finally {
 		uninstall();
 	}
+	await vi.waitFor(() => expect(webTools.size).toBe(0));
 });
 
 test('desktop picker and assistant budget calls still reach their handlers', async () => {

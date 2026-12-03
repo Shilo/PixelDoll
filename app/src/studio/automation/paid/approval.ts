@@ -6,6 +6,7 @@ export interface Approval {
 	generations: number;
 	usd?: number;
 	clientLabel: string;
+	singleUse?: boolean;
 	autoApproval?: { limit: number; enabled: boolean; blocked: boolean; approvedToday?: number };
 }
 

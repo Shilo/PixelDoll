@@ -60,6 +60,7 @@
 	"copyFailed": "Die Zwischenablage ist nicht verfügbar. Kopiere den Text unten in die Konfiguration von {app}.",
 	"setupText": "Konfigurationstext für {app}",
 	"approveTitle": "PixelLab-Budget für diese Sitzung genehmigen?",
+	"approveRequestTitle": "Diese PixelLab-Anfrage genehmigen?",
 	"requestFrom": "Anfrage von {app}",
 	"genericRequester": "einer KI-App",
 	"artifactSaveTitle": "Diese Datei speichern?",

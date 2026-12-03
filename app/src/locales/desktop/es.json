@@ -60,6 +60,7 @@
 	"copyFailed": "El portapapeles no está disponible. Copia el texto de abajo en la configuración de {app}.",
 	"setupText": "Texto de configuración para {app}",
 	"approveTitle": "¿Aprobar un presupuesto de PixelLab para esta sesión?",
+	"approveRequestTitle": "¿Aprobar esta solicitud de PixelLab?",
 	"requestFrom": "Solicitud de {app}",
 	"genericRequester": "una aplicación de IA",
 	"artifactSaveTitle": "¿Guardar este archivo?",

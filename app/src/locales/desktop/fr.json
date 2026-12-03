@@ -60,6 +60,7 @@
 	"copyFailed": "Le presse-papiers est inaccessible. Copiez le texte ci-dessous dans la configuration de {app}.",
 	"setupText": "Texte de configuration pour {app}",
 	"approveTitle": "Autoriser un budget PixelLab pour cette session ?",
+	"approveRequestTitle": "Approuver cette demande PixelLab ?",
 	"requestFrom": "Demande de {app}",
 	"genericRequester": "une application d’IA",
 	"artifactSaveTitle": "Enregistrer ce fichier ?",
