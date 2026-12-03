@@ -1,0 +1,278 @@
+import { readFile } from 'node:fs/promises';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { requestFilePicker } from '../../src/desktop/filePickerPrompt.ts';
+import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import type { Project } from '../../src/lib/store/manifest.ts';
+import {
+	exportCharacterToPicker,
+	exportItemToPicker,
+	exportMoveToPicker,
+	saveShareMedia
+} from '../../src/studio/automation/artifactTools.ts';
+
+const {
+	mount,
+	unmount,
+	invoke,
+	download,
+	downloadItem,
+	downloadMove,
+	exportSource,
+	isDesktop,
+	listed,
+	ready,
+	view
+} = vi.hoisted(() => ({
+	mount: vi.fn(),
+	unmount: vi.fn(),
+	invoke: vi.fn(),
+	download: vi.fn(),
+	downloadItem: vi.fn(),
+	downloadMove: vi.fn(),
+	exportSource: vi.fn(),
+	isDesktop: vi.fn(),
+	listed: vi.fn(),
+	ready: vi.fn(),
+	view: { project: null as Project | null, items: {} }
+}));
+vi.mock('svelte', () => ({ mount, unmount }));
+vi.mock('../../src/desktop/native.ts', () => ({ invoke, isDesktop }));
+vi.mock('../../src/desktop/ui/ArtifactSaveDialog.svelte', () => ({ default: {} }));
+vi.mock('../../src/studio/download.svelte.ts', () => ({
+	downloadCharacterZip: download,
+	downloadItemZip: downloadItem,
+	downloadMoveZip: downloadMove,
+	exportSource,
+	fileSlug: () => 'adventurer'
+}));
+vi.mock('../../src/studio/automation/freeTools.ts', () => ({ listed }));
+vi.mock('../../src/studio/automation/activity.ts', () => ({ ready }));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	doc: { id: 'fixture:s2', loading: false },
+	ui: { dir: 'south' },
+	view
+}));
+
+const write = vi.fn<(bytes: Uint8Array) => Promise<void>>();
+const close = vi.fn<() => Promise<void>>();
+const abort = vi.fn<() => Promise<void>>();
+const createWritable = vi.fn(async () => ({ write, close, abort }));
+const picker = vi.fn(async () => ({ name: 'user-selected', createWritable }));
+const archive = { bytes: new Uint8Array([80, 75, 3, 4]), filename: 'export.zip', hasNotes: true };
+let prompt: { choose(): void; cancel(): void } | undefined;
+function chooseFile() {
+	if (!prompt) throw new Error('The desktop save prompt did not open.');
+	prompt.choose();
+}
+const exportZip = (signal = new AbortController().signal) =>
+	exportCharacterToPicker({ characterId: 'saved', engine: 'godot' }, signal, 'session', 'AI app');
+
+beforeAll(async () => {
+	const dir = new URL('../../public/fixtures/s2/', import.meta.url);
+	view.project = await loadFixture((name) => readFile(new URL(name, dir)));
+	view.items = { body: view.project.manifest.rig.baseItem };
+});
+
+beforeEach(() => {
+	vi.resetAllMocks();
+	prompt = undefined;
+	vi.stubGlobal('window', { isSecureContext: true, showSaveFilePicker: picker });
+	vi.stubGlobal('document', { body: {} });
+	isDesktop.mockReturnValue(true);
+	invoke.mockResolvedValue(undefined);
+	mount.mockImplementation((_component, { props }) => {
+		prompt = props;
+		return {};
+	});
+	picker.mockResolvedValue({ name: 'user-selected', createWritable });
+	createWritable.mockResolvedValue({ write, close, abort });
+	write.mockResolvedValue(undefined);
+	close.mockResolvedValue(undefined);
+	abort.mockResolvedValue(undefined);
+	download.mockImplementation(async (_id, _engine, _signal, deliver) => {
+		await deliver({ ...archive, recovery: false });
+		return 'saved';
+	});
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
+
+test('ZIP reports the picked filename only after the staged write closes', async () => {
+	let confirmWrite!: () => void;
+	close.mockReturnValue(new Promise<void>((resolve) => (confirmWrite = resolve)));
+	const result = exportZip();
+	const delivered = vi.fn();
+	void result.then(delivered);
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	expect(invoke).toHaveBeenCalledWith('desktop_show');
+	expect(picker).not.toHaveBeenCalled();
+	chooseFile();
+	await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+	expect(delivered).not.toHaveBeenCalled();
+	confirmWrite();
+	expect(await result).toEqual({
+		data: {
+			result: 'saved',
+			characterId: 'saved',
+			engine: 'godot',
+			filename: 'user-selected',
+			sizeBytes: 4,
+			hasNotes: true
+		}
+	});
+	expect(write).toHaveBeenCalledWith(archive.bytes);
+	expect(listed).toHaveBeenCalledWith('saved');
+});
+
+test('scoped ZIPs validate stored IDs and use the requested character snapshot for a confirmed save', async () => {
+	const project = structuredClone(view.project!);
+	const item = project.manifest.items.find(
+		(entry) =>
+			entry.id !== project.manifest.rig.baseItem && !entry.variantOf && entry.status === 'accepted'
+	)!;
+	const source = { project };
+	exportSource.mockResolvedValue(source);
+	const signal = new AbortController().signal;
+	const characterId = 'different-saved-character';
+	await expect(
+		exportItemToPicker({ characterId, itemId: project.manifest.rig.baseItem }, signal)
+	).rejects.toMatchObject({ code: 'not_found' });
+	await expect(
+		exportMoveToPicker({ characterId, clipId: 'default' }, signal)
+	).rejects.toMatchObject({ code: 'not_found' });
+	expect(mount).not.toHaveBeenCalled();
+
+	const cases = [
+		{ run: exportItemToPicker, key: 'itemId', id: item.id, build: downloadItem },
+		{ run: exportMoveToPicker, key: 'clipId', id: 'walk', build: downloadMove }
+	];
+	for (const { run, key, id, build } of cases) {
+		prompt = undefined;
+		write.mockClear();
+		build.mockImplementation(async (_id, { deliver }) => {
+			await deliver({ ...archive, recovery: false });
+			return 'saved';
+		});
+		const result = run({ characterId, [key]: id }, signal);
+		await vi.waitFor(() => expect(prompt).toBeDefined());
+		expect(exportSource).toHaveBeenLastCalledWith(characterId);
+		expect(build).toHaveBeenCalledWith(
+			id,
+			expect.objectContaining({ characterId, source, signal })
+		);
+		expect(write).not.toHaveBeenCalled();
+		chooseFile();
+		expect((await result).data).toMatchObject({
+			result: 'saved',
+			characterId,
+			[key]: id,
+			filename: 'user-selected'
+		});
+	}
+});
+
+test('recovery is reported as artwork only and a failed close discards staged bytes', async () => {
+	download.mockImplementation(async (_id, _engine, _signal, deliver) => {
+		await deliver({ ...archive, recovery: true });
+		return 'recovery';
+	});
+	const recovery = exportZip();
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	expect(prompt).toHaveProperty('recovery', true);
+	chooseFile();
+	expect((await recovery).data).toMatchObject({ result: 'recovery_saved' });
+
+	close.mockRejectedValue(new DOMException('private path', 'NotAllowedError'));
+	prompt = undefined;
+	const failed = exportZip();
+	const rejection = expect(failed).rejects.toMatchObject({ code: 'failed' });
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	chooseFile();
+	await rejection;
+	expect(abort).toHaveBeenCalledOnce();
+});
+
+test('picker cancellation and a late selection after disconnect never write bytes', async () => {
+	picker.mockRejectedValueOnce(new DOMException('', 'AbortError'));
+	const canceled = expect(exportZip()).rejects.toMatchObject({ code: 'canceled' });
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	chooseFile();
+	await canceled;
+	expect(createWritable).not.toHaveBeenCalled();
+
+	const controller = new AbortController();
+	let select!: () => void;
+	picker.mockReturnValue(
+		new Promise((resolve) => (select = () => resolve({ name: 'late', createWritable })))
+	);
+	prompt = undefined;
+	const late = expect(exportZip(controller.signal)).rejects.toMatchObject({ code: 'canceled' });
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	chooseFile();
+	controller.abort();
+	await late;
+	select();
+	await Promise.resolve();
+	expect(createWritable).not.toHaveBeenCalled();
+	expect(unmount).toHaveBeenCalledTimes(2);
+});
+
+test('an abort during write discards the staged bytes before close', async () => {
+	const controller = new AbortController();
+	write.mockImplementation(async () => controller.abort());
+	const failure = expect(exportZip(controller.signal)).rejects.toMatchObject({ code: 'canceled' });
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	chooseFile();
+	await failure;
+	expect(close).not.toHaveBeenCalled();
+	expect(abort).toHaveBeenCalledOnce();
+});
+
+test('unsupported environments fail before building an export', async () => {
+	isDesktop.mockReturnValueOnce(false);
+	await expect(exportZip()).rejects.toMatchObject({ code: 'unsupported' });
+	vi.stubGlobal('window', { isSecureContext: true });
+	await expect(exportZip()).rejects.toMatchObject({ code: 'unsupported' });
+	expect(download).not.toHaveBeenCalled();
+});
+
+test('share encodes real PNG and GIF bytes from the studio fixture', async () => {
+	for (const [format, signature] of [
+		['png', [137, 80, 78, 71]],
+		['gif', [71, 73, 70, 56]]
+	] as const) {
+		prompt = undefined;
+		const share = saveShareMedia({ format, move: 'walk' }, new AbortController().signal);
+		await vi.waitFor(() => expect(prompt).toBeDefined());
+		chooseFile();
+		expect((await share).data).toMatchObject({
+			result: 'saved',
+			format,
+			move: 'walk',
+			direction: 'south'
+		});
+		expect(Array.from(write.mock.lastCall![0].slice(0, 4))).toEqual(signature);
+		expect(picker).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				types: [{ accept: { [`image/${format}`]: [`.${format}`] } }]
+			})
+		);
+	}
+});
+
+test('an open picker rejects another request and times out before the broker deadline', async () => {
+	vi.useFakeTimers();
+	const signal = new AbortController().signal;
+	const open = vi.fn(() => ({}));
+	const expired = expect(requestFilePicker(open, signal)).rejects.toMatchObject({
+		code: 'needs_user'
+	});
+	await expect(requestFilePicker(open, signal)).rejects.toMatchObject({ code: 'busy' });
+	await vi.advanceTimersByTimeAsync(90_000);
+	await expired;
+	expect(open).toHaveBeenCalledOnce();
+	expect(unmount).toHaveBeenCalledOnce();
+});

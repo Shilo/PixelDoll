@@ -14,6 +14,29 @@ export type { Json, ToolResult } from './contract.ts';
 const metadata = new Map((catalog as ToolMetadata[]).map((tool) => [tool.name, tool]));
 const line = serial();
 
+function extraTool(name: string): Promise<ToolHandler> | undefined {
+	switch (name) {
+		case 'list_pixellab_characters':
+		case 'import_pixellab_character':
+		case 'link_pixellab_character':
+			return import('./pixelLabTools.ts').then(({ pixelLabTools }) => pixelLabTools[name]);
+		case 'get_project_folder':
+			return import('./folderTools.ts').then(({ folderTools }) => folderTools[name]);
+		case 'list_shared_items':
+		case 'preview_shared_item':
+		case 'keep_shared_item':
+			return import('./sharedWardrobeTools.ts').then(
+				({ sharedWardrobeTools }) => sharedWardrobeTools[name]
+			);
+		case 'list_try_on_candidates':
+		case 'inspect_try_on_candidate':
+		case 'accept_try_on_candidate':
+			return import('./tryOnTools.ts').then(({ tryOnTools }) => tryOnTools[name]);
+		case 'restore_library_backup':
+			return import('./backupTools.ts').then(({ restoreLibraryBackup }) => restoreLibraryBackup);
+	}
+}
+
 /** Activity polling runs beside the shared Studio operation queue, so it cannot delay another caller's edit. */
 export async function callTool(
 	name: string,
@@ -34,7 +57,57 @@ export async function callTool(
 		const { getActivity } = await import('./activity.ts');
 		return getActivity(input, signal, session);
 	}
+	if (name === 'import_local_character' || name === 'import_assets_from_zip') {
+		const { importLocalCharacter, importToReview } = await import('./localImport.ts');
+		checkAbort(signal);
+		return (name === 'import_local_character' ? importLocalCharacter : importToReview)(
+			input,
+			signal,
+			session,
+			clientName
+		);
+	}
+	if (name === 'publish_project_folder') {
+		const { folderTools } = await import('./folderTools.ts');
+		checkAbort(signal);
+		return folderTools.publish_project_folder(input, signal, session, clientName);
+	}
+	if (name === 'preview_library_backup' || name === 'export_library_backup') {
+		const { previewLibraryBackup, exportLibraryBackup } = await import('./backupTools.ts');
+		checkAbort(signal);
+		return (name === 'preview_library_backup' ? previewLibraryBackup : exportLibraryBackup)(
+			input,
+			signal,
+			session,
+			clientName
+		);
+	}
+	if (name === 'share_media' || (name === 'export_character' && input.delivery === 'picker')) {
+		const { exportCharacterToPicker, saveShareMedia } = await import('./artifactTools.ts');
+		checkAbort(signal);
+		return (name === 'share_media' ? saveShareMedia : exportCharacterToPicker)(
+			input,
+			signal,
+			session,
+			clientName
+		);
+	}
+	if (name === 'export_item' || name === 'export_move') {
+		const { exportItemToPicker, exportMoveToPicker } = await import('./artifactTools.ts');
+		checkAbort(signal);
+		return (name === 'export_item' ? exportItemToPicker : exportMoveToPicker)(
+			input,
+			signal,
+			session,
+			clientName
+		);
+	}
 	return line(async () => {
+		const extra = await extraTool(name);
+		if (extra) {
+			checkAbort(signal);
+			return extra(input, signal, session, clientName);
+		}
 		const { freeTools } = await import('./freeTools.ts');
 		let handler: ToolHandler | undefined;
 		if (Object.hasOwn(freeTools, name)) handler = freeTools[name];

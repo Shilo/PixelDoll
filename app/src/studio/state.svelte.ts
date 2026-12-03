@@ -4382,7 +4382,13 @@ function refreshSharedSoon() {
 	clearTimeout(sharedSoon);
 	sharedSoon = setTimeout(() => void refreshShared(), 1500);
 }
-export async function addShared(entry: SharedItem) {
+export async function addShared(
+	entry: SharedItem /* @automation-only */,
+	assertPreview?: () => void /* @end-automation-only */
+) {
+	/* @automation-only */
+	assertPreview?.();
+	/* @end-automation-only */
 	if (shared.adding) return;
 	if (isDemo()) return copyDemoAndAdd(entry);
 	const id = doc.id,
@@ -4404,6 +4410,9 @@ export async function addShared(entry: SharedItem) {
 		const { copy } = preview;
 		let item = copy.item;
 		await db.updateCharacter<StoredProject>(id, blobs, (record) => {
+			/* @automation-only */
+			assertPreview?.();
+			/* @end-automation-only */
 			if (!record) throw new Error('This character was removed.');
 			const existing = record.manifest.items.find(
 				(it) =>
@@ -4417,6 +4426,9 @@ export async function addShared(entry: SharedItem) {
 			return record;
 		});
 		notifyLibraryChanged(id);
+		/* @automation-only */
+		if (assertPreview && (request !== openRequest || !viewing(id))) return item;
+		/* @end-automation-only */
 		if (request !== openRequest || !viewing(id)) return;
 		const stillWorn = sharedPreviews.slots[slot] === selected;
 		if (stillWorn) discardSharedPreview(slot);
@@ -4426,8 +4438,11 @@ export async function addShared(entry: SharedItem) {
 		if (viewing(id) && stillWorn && previewSequence === sequence && doc.items[slot] === savedWear)
 			announceSharedKeep(entry, item);
 		void refreshShared();
-		if (viewing(id)) return item;
+		if (/* @automation-only */ assertPreview || /* @end-automation-only */ viewing(id)) return item;
 	} catch (error) {
+		/* @automation-only */
+		if (assertPreview) throw error;
+		/* @end-automation-only */
 		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
 			error,
 			tone: 'danger'

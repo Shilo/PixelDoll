@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { installWorkspaceCopy } from '../../src/lib/store/db.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
+import { MAX_ZIP_BYTES } from '../../src/lib/store/zip.ts';
+import { importLocalCharacter, importToReview } from '../../src/studio/automation/localImport.ts';
+import { archiveZip, cell } from './import-fixtures.ts';
+
+const { isDesktop, pickFile, pickReviewFile, refreshProjects, toast, onEncode, doc, openImport } =
+	vi.hoisted(() => ({
+		isDesktop: vi.fn(() => true),
+		pickFile: vi.fn<(signal: AbortSignal) => Promise<File | null>>(),
+		pickReviewFile: vi.fn(),
+		refreshProjects: vi.fn(async () => true),
+		toast: vi.fn(),
+		onEncode: vi.fn(),
+		doc: { id: 'saved', loading: false, error: '' },
+		openImport: vi.fn()
+	}));
+vi.mock('../../src/desktop/native.ts', () => ({ isDesktop }));
+vi.mock('../../src/desktop/localImportPicker.ts', () => ({
+	pickLocalCharacterZip: pickFile,
+	pickLocalReviewZip: pickReviewFile
+}));
+vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	doc,
+	isDemo: () => false,
+	openImport,
+	openingProjectId: () => '',
+	refreshProjects,
+	store: { project: { manifest: { name: 'Open character' } } },
+	toast,
+	ui: { sheet: null }
+}));
+vi.mock('../../src/lib/store/workspace-mode.ts', () => ({ workspaceCopy: true }));
+vi.mock('../../src/lib/image/pngraw.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../../src/lib/image/pngraw.ts')>();
+	return {
+		...actual,
+		encodePngBytes: (...args: Parameters<typeof actual.encodePngBytes>) => {
+			onEncode();
+			return actual.encodePngBytes(...args);
+		}
+	};
+});
+
+const projects = new Map<string, StoredProject>();
+const blobs = new Map<string, Blob>();
+installWorkspaceCopy(projects, blobs);
+const bytes = await archiveZip(cell());
+const zip = () => new File([new Uint8Array(bytes)], 'character.zip');
+const run = (controller = new AbortController()) => importLocalCharacter({}, controller.signal);
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	projects.clear();
+	blobs.clear();
+	doc.id = 'saved';
+});
+afterEach(() => {
+	vi.restoreAllMocks();
+});
+
+test('imports the chosen ZIP and returns the exact new project ID even if refresh fails', async () => {
+	pickFile.mockResolvedValueOnce(zip()).mockResolvedValueOnce(zip());
+	const first = await run();
+	refreshProjects.mockResolvedValueOnce(false);
+	const second = await run();
+	const [firstId, secondId] = [...projects.keys()];
+
+	expect(first.data).toEqual({ characterId: firstId, libraryRefreshed: true });
+	expect(second.data).toEqual({ characterId: secondId, libraryRefreshed: false });
+	expect(firstId).not.toBe(secondId);
+	expect(projects.get(secondId)?.manifest.name).toBe('Quality check');
+	expect(blobs.size).toBeGreaterThan(0);
+});
+
+test('rejects non-desktop calls and respects cancellation without reading a file', async () => {
+	isDesktop.mockReturnValueOnce(false);
+	await expect(run()).rejects.toMatchObject({ code: 'unsupported' });
+	expect(pickFile).not.toHaveBeenCalled();
+
+	pickFile.mockResolvedValueOnce(null);
+	await expect(run()).rejects.toMatchObject({ code: 'canceled' });
+	expect(projects.size).toBe(0);
+	expect(refreshProjects).not.toHaveBeenCalled();
+});
+
+test('rejects an oversized file before reading and a malformed ZIP before saving', async () => {
+	const oversized = zip();
+	vi.spyOn(oversized, 'size', 'get').mockReturnValue(MAX_ZIP_BYTES + 1);
+	const read = vi.spyOn(oversized, 'arrayBuffer');
+	pickFile.mockResolvedValueOnce(oversized).mockResolvedValueOnce(new File(['broken'], 'bad.zip'));
+
+	await expect(run()).rejects.toMatchObject({ translation: { key: 'zip.tooLarge' } });
+	expect(read).not.toHaveBeenCalled();
+	await expect(run()).rejects.toThrow();
+	expect(projects.size).toBe(0);
+	expect(blobs.size).toBe(0);
+	expect(refreshProjects).not.toHaveBeenCalled();
+});
+
+test('cancellation while encoding the save prevents writes and a library refresh', async () => {
+	const controller = new AbortController();
+	pickFile.mockResolvedValueOnce(zip());
+	onEncode.mockImplementationOnce(() => controller.abort());
+
+	await expect(run(controller)).rejects.toMatchObject({ code: 'canceled' });
+	expect(onEncode).toHaveBeenCalled();
+	expect(projects.size).toBe(0);
+	expect(blobs.size).toBe(0);
+	expect(refreshProjects).not.toHaveBeenCalled();
+});
+
+test('opens ZIP review only for the character named before and after file selection', async () => {
+	const controller = new AbortController();
+	const { signal } = controller;
+	const file = zip();
+	const read = vi.spyOn(file, 'arrayBuffer');
+	const request = { characterId: 'saved', kind: 'items' };
+
+	await expect(importToReview({ ...request, characterId: 'other' }, signal)).rejects.toMatchObject({
+		code: 'not_ready'
+	});
+	expect(pickReviewFile).not.toHaveBeenCalled();
+
+	pickReviewFile.mockImplementationOnce(async () => {
+		doc.id = 'other';
+		return file;
+	});
+	await expect(importToReview(request, signal)).rejects.toMatchObject({ code: 'not_ready' });
+	expect(openImport).not.toHaveBeenCalled();
+
+	doc.id = 'saved';
+	for (const kind of ['items', 'moves', 'states']) {
+		pickReviewFile.mockResolvedValueOnce(file);
+		const result = await importToReview({ characterId: 'saved', kind }, signal);
+		expect(pickReviewFile).toHaveBeenLastCalledWith(signal, kind, 'Open character');
+		expect(openImport).toHaveBeenLastCalledWith(kind, [file]);
+		expect(result.data).toEqual({ result: 'review', characterId: 'saved', kind });
+	}
+	expect(read).not.toHaveBeenCalled();
+	expect(projects.size).toBe(0);
+	expect(blobs.size).toBe(0);
+});

@@ -1,0 +1,213 @@
+// PixelLab library tools for agents. They only read: GET /characters (account) and the public character ZIP (no
+// credentials), never a POST, so nothing here can spend credits. Results carry no token, prompt or remote URL.
+import { app, getKeyRevision } from '../../lib/app.svelte.ts';
+import { ApiError } from '../../lib/pixellab/client.ts';
+import { characterId, downloadCharacter, listCharacters } from '../../lib/pixellab/library.ts';
+import { clipKind } from '../../lib/runtime/timeline.js';
+import { readCharacterZip, saveImportedCharacter } from '../../lib/store/import.ts';
+import {
+	doc,
+	duringCharacterEdit,
+	openProject,
+	openingProjectId,
+	pixelLabLinkBlocked,
+	readCharacterForExport,
+	refreshProjects,
+	store
+} from '../state.svelte.ts';
+import { linkPixelLabCharacter } from '../pixelLabCharacterLink.ts';
+import { ready } from './activity.ts';
+import {
+	AgentError,
+	checkAbort,
+	type Json,
+	type ToolHandler,
+	type ToolResult
+} from './contract.ts';
+import { listed } from './freeTools.ts';
+
+const PAGE = 20; // listCharacters always asks PixelLab for 20
+const NO_POST = 'GET only: nothing was generated or charged.';
+
+function clip(value: unknown, max: number) {
+	const chars = [...(typeof value === 'string' ? value : '')];
+	return chars.length > max ? `${chars.slice(0, max).join('')}…` : chars.join('');
+}
+
+/** Only a character UUID or a pixellab.ai creator link is accepted, never another fetch destination. */
+function pixelLabId(value: unknown, field: string): string {
+	const bad = new AgentError(
+		`${field} must be a PixelLab character ID or a pixellab.ai creator link.`
+	);
+	if (typeof value !== 'string' || value.length > 500) throw bad;
+	try {
+		return characterId(value);
+	} catch {
+		throw bad;
+	}
+}
+
+function failure(e: unknown, what: string): never {
+	if (e instanceof ApiError)
+		throw e.status === 401 || e.status === 403
+			? new AgentError(
+					'PixelLab rejected the connection. Ask the user to reconnect in PixelDoll.',
+					'needs_user'
+				)
+			: new AgentError(
+					`PixelLab could not ${what} (status ${e.status}). Try again later.`,
+					'failed'
+				);
+	throw e;
+}
+
+export const pixelLabTools: Record<string, ToolHandler> = {
+	async list_pixellab_characters(args, signal) {
+		await ready(signal);
+		const key = app.key,
+			revision = getKeyRevision();
+		if (!key || app.keyRejected)
+			throw new AgentError(
+				'PixelDoll is not connected to PixelLab. Ask the user to connect their account.',
+				'needs_user'
+			);
+		const offset = args.offset === undefined ? 0 : Number(args.offset),
+			limit = args.limit === undefined ? PAGE : Number(args.limit);
+		let page;
+		try {
+			page = await listCharacters(key, offset, signal);
+		} catch (e) {
+			checkAbort(signal);
+			failure(e, 'list characters');
+		}
+		checkAbort(signal);
+		// A different account's characters must never answer for this call.
+		if (getKeyRevision() !== revision || app.key !== key)
+			throw new AgentError(
+				'The PixelLab connection changed during the call. Nothing was returned; call again.',
+				'not_ready'
+			);
+		const rows = Array.isArray(page.characters) ? page.characters : [];
+		const characters = rows.slice(0, limit).flatMap((c) => {
+			let id: string;
+			try {
+				id = characterId(c.id);
+			} catch {
+				return [];
+			}
+			const size = c.size && Number.isFinite(c.size.width) && Number.isFinite(c.size.height);
+			return [
+				{
+					id,
+					name: clip(c.name, 200),
+					directions: Number(c.directions) || 0,
+					animationCount: Number(c.animation_count) || 0,
+					size: size ? { width: c.size!.width, height: c.size!.height } : null
+				}
+			];
+		});
+		const total = Number.isFinite(page.total) ? page.total : offset + rows.length,
+			next = offset + Math.min(limit, rows.length);
+		return {
+			data: {
+				request: NO_POST,
+				total,
+				offset,
+				characters,
+				nextOffset: next < total && rows.length ? next : null
+			}
+		};
+	},
+
+	async import_pixellab_character(args, signal) {
+		await ready(signal);
+		const id = pixelLabId(args.pixelLabId, 'pixelLabId');
+		let bytes;
+		try {
+			// The ZIP endpoint is public; no account token is sent.
+			bytes = await downloadCharacter(id, signal);
+		} catch (e) {
+			checkAbort(signal);
+			throw e;
+		}
+		checkAbort(signal);
+		const imported = await readCharacterZip(bytes, id, 'all', { exclude: [] });
+		// As the library import: the character comes from PixelLab, so its standing art needs no recheck.
+		if (imported.extra.character) delete imported.extra.character.verifyStanding;
+		const name =
+			typeof args.name === 'string' && args.name.trim()
+				? args.name
+				: imported.project.manifest.name.slice(0, 60);
+		checkAbort(signal);
+		// Always a new character: saveImportedCharacter never overwrites a saved one.
+		const savedId = await saveImportedCharacter(imported, name, () => checkAbort(signal));
+		const libraryRefreshed = await refreshProjects();
+		const m = imported.project.manifest;
+		const data: Json = {
+			request: NO_POST,
+			characterId: savedId,
+			libraryRefreshed,
+			name: name.trim(),
+			opened: false,
+			directions: m.rig.directions.map((d) => d.id),
+			moves: m.rig.animations.filter((a) => clipKind(a) === 'move').length,
+			items: m.items.filter((item) => item.slot !== 'body').length,
+			warnings: imported.warnings.slice(0, 5).map((w) => clip(w, 300))
+		};
+		return { data };
+	},
+
+	async link_pixellab_character(args, signal): Promise<ToolResult> {
+		await ready(signal);
+		const id = typeof args.characterId === 'string' ? args.characterId : '';
+		if (!id.startsWith('rig-'))
+			throw new AgentError(
+				'Only a saved character can be linked, not the demo. Use list_characters.',
+				'invalid'
+			);
+		const wanted = pixelLabId(args.pixelLabId, 'pixelLabId');
+		await listed(id);
+		const read = await readCharacterForExport(id);
+		if (read.missingImages)
+			throw new AgentError('Saved artwork could not be read. Check the Studio.', 'not_ready');
+		checkAbort(signal);
+		const expectedId = read.record?.character?.id || undefined;
+		if (expectedId?.toLowerCase() === wanted.toLowerCase())
+			return {
+				data: {
+					request: NO_POST,
+					characterId: id,
+					pixelLabId: expectedId,
+					linked: true,
+					unchanged: true
+				}
+			};
+		if (expectedId && args.replace !== true)
+			throw new AgentError(
+				`"${id}" is already linked to another PixelLab character. Pass replace true to relink it.`,
+				'invalid'
+			);
+		const project = doc.id === id && store.project ? store.project : read.project;
+		await duringCharacterEdit(async () => {
+			await linkPixelLabCharacter(id, project, wanted, {
+				expectedId,
+				signal,
+				assertAvailable: () => {
+					checkAbort(signal);
+					const block = pixelLabLinkBlocked(id);
+					if (block) throw block;
+				}
+			});
+			if (doc.id === id && !openingProjectId()) await openProject(id, { quiet: true });
+		});
+		return {
+			data: {
+				request: NO_POST,
+				characterId: id,
+				pixelLabId: wanted,
+				linked: true,
+				replaced: !!expectedId
+			}
+		};
+	}
+};

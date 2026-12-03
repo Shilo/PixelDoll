@@ -460,7 +460,14 @@ export interface RestoreResult {
  *  saved characters changed since the plan. */
 export async function restoreCharacters(
 	plan: RestorePlan,
-	options?: { keepArchived: boolean; keys: readonly string[]; copyName: (name: string) => string }
+	options?: {
+		keepArchived: boolean;
+		keys: readonly string[];
+		copyName: (name: string) => string;
+		/* @automation-only */
+		beforeWrite?: () => void;
+		/* @end-automation-only */
+	}
 ): Promise<RestoreResult> {
 	const { source, basis } = plan;
 	const writes = plan.entries.filter(({ action }) => action === 'add' || action === 'copy');
@@ -529,6 +536,9 @@ export async function restoreCharacters(
 					const blob = source.blobs.get(hash);
 					if (blob && !stored.has(hash)) out.blobs.set(hash, blob);
 				}
+				/* @automation-only */
+				options?.beforeWrite?.();
+				/* @end-automation-only */
 				return out;
 			},
 			opaque,

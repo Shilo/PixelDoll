@@ -188,7 +188,8 @@ async function download(
 	id: string,
 	label: string,
 	build: (mark: MarkStep) => Promise<Awaited<ReturnType<typeof zipOf>> & { name: string }>,
-	/* @automation-only */ signal?: AbortSignal /* @end-automation-only */
+	/* @automation-only */ signal?: AbortSignal,
+	deliver?: CharacterZipDelivery /* @end-automation-only */
 ) {
 	const key = `${action}:${id}`;
 	if (pending.has(key))
@@ -206,6 +207,9 @@ async function download(
 		if (signal?.aborted) return 'canceled';
 		/* @end-automation-only */
 		if (!zip) {
+			/* @automation-only */
+			if (deliver) return 'failed';
+			/* @end-automation-only */
 			toast(problem ?? message('download.failed', { label }), {
 				tone: 'danger',
 				facts: { download: action, step }
@@ -215,6 +219,17 @@ async function download(
 				: undefined; /* @end-automation-only */
 		}
 		step = 'save';
+		/* @automation-only */
+		if (deliver) {
+			await deliver({
+				bytes: zip,
+				filename: recovery ? `${name}-recovered-artwork.zip` : `${name}.pixeldoll.zip`,
+				recovery,
+				hasNotes
+			});
+			return recovery ? 'recovery' : 'saved';
+		}
+		/* @end-automation-only */
 		saveZip(zip, recovery ? `${name}-recovered-artwork.zip` : `${name}.pixeldoll.zip`);
 		toast(
 			recovery
@@ -229,6 +244,7 @@ async function download(
 		/* @end-automation-only */
 	} catch (e) {
 		/* @automation-only */
+		if (deliver) throw e;
 		if (signal?.aborted) return 'canceled';
 		/* @end-automation-only */
 		downloadFailed(action, label, e, step);
@@ -240,10 +256,26 @@ async function download(
 	}
 }
 
+/* @automation-only */
+type CharacterZipDelivery = (artifact: {
+	bytes: Uint8Array;
+	filename: string;
+	recovery: boolean;
+	hasNotes: boolean;
+}) => Promise<void>;
+type ScopedZipDelivery = {
+	characterId: string;
+	source: DownloadSource;
+	signal: AbortSignal;
+	deliver: CharacterZipDelivery;
+};
+/* @end-automation-only */
+
 export function downloadCharacterZip(
 	projectId: string,
 	/* @automation-only */ engine?: Engine,
-	signal?: AbortSignal /* @end-automation-only */
+	signal?: AbortSignal,
+	deliver?: CharacterZipDelivery /* @end-automation-only */
 ) {
 	const name = store.projects.find((p) => p.id === projectId)?.name ?? 'Character';
 	return download(
@@ -260,7 +292,8 @@ export function downloadCharacterZip(
 						: /* @end-automation-only */ characterZipId(snapshot.project.manifest)
 			};
 		} /* @automation-only */,
-		signal /* @end-automation-only */
+		signal,
+		deliver /* @end-automation-only */
 	);
 }
 
@@ -291,22 +324,37 @@ export function downloadDirectionVersion(
 }
 
 /** An item of the open character, worn on the base body in its current colors. */
-export function downloadItemZip(itemId: string) {
-	const projectId = doc.id,
-		it = store.project?.manifest.items.find((i) => i.id === itemId);
+export function downloadItemZip(
+	itemId: string /* @automation-only */,
+	confirmed?: ScopedZipDelivery /* @end-automation-only */
+) {
+	const projectId =
+		/* @automation-only */ confirmed?.characterId ?? /* @end-automation-only */ doc.id;
+	const sourceProject =
+		/* @automation-only */ confirmed?.source.project ?? /* @end-automation-only */ store.project;
+	const it = sourceProject?.manifest.items.find((i) => i.id === itemId);
 	if (!it) return Promise.resolve();
-	return download('item', `${projectId}/${itemId}`, it.name, async (mark) => {
-		const { project, look, record } = await exportSource(projectId);
-		mark('builder');
-		const { itemProject } = await loadExportBuild();
-		mark('build');
-		const selected = itemProject(project, itemId, look);
-		const item = project.manifest.items.find((entry) => entry.id === itemId)!;
-		return {
-			...(await zipOf({ ...selected, record }, mark)),
-			name: `${characterZipId(project.manifest)}-${itemExportId(item)}`
-		};
-	});
+	return download(
+		'item',
+		`${projectId}/${itemId}`,
+		it.name,
+		async (mark) => {
+			const { project, look, record } = /* @automation-only */ confirmed
+				? confirmed.source
+				: /* @end-automation-only */ await exportSource(projectId);
+			mark('builder');
+			const { itemProject } = await loadExportBuild();
+			mark('build');
+			const selected = itemProject(project, itemId, look);
+			const item = project.manifest.items.find((entry) => entry.id === itemId)!;
+			return {
+				...(await zipOf({ ...selected, record }, mark)),
+				name: `${characterZipId(project.manifest)}-${itemExportId(item)}`
+			};
+		} /* @automation-only */,
+		confirmed?.signal,
+		confirmed?.deliver /* @end-automation-only */
+	);
 }
 
 export function downloadOutfitZip(outfitId: string) {
@@ -326,28 +374,44 @@ export function downloadOutfitZip(outfitId: string) {
 	});
 }
 
-export function downloadMoveZip(moveId: string) {
-	const projectId = doc.id;
-	const moves = store.project?.manifest.rig.animations ?? [];
+export function downloadMoveZip(
+	moveId: string /* @automation-only */,
+	confirmed?: ScopedZipDelivery /* @end-automation-only */
+) {
+	const projectId =
+		/* @automation-only */ confirmed?.characterId ?? /* @end-automation-only */ doc.id;
+	const moves =
+		/* @automation-only */ confirmed?.source.project.manifest.rig.animations ??
+		/* @end-automation-only */ store.project?.manifest.rig.animations ??
+		[];
 	const label = moveLabel(moveId, moves);
 	const move = moves.find((entry) => entry.id === moveId);
-	return download('move', `${projectId}/${moveId}`, label, async (mark) => {
-		const { project, look, record } = await exportSource(projectId);
-		mark('builder');
-		const { moveProject } = await loadExportBuild();
-		mark('build');
-		return {
-			...(await zipOf(
-				{
-					project: await moveProject(project, moveId),
-					look,
-					record
-				},
-				mark
-			)),
-			name: `${characterZipId(project.manifest)}-${fileSlug(move ? moveExportId(move, moves) : moveId)}`
-		};
-	});
+	return download(
+		'move',
+		`${projectId}/${moveId}`,
+		label,
+		async (mark) => {
+			const { project, look, record } = /* @automation-only */ confirmed
+				? confirmed.source
+				: /* @end-automation-only */ await exportSource(projectId);
+			mark('builder');
+			const { moveProject } = await loadExportBuild();
+			mark('build');
+			return {
+				...(await zipOf(
+					{
+						project: await moveProject(project, moveId),
+						look,
+						record
+					},
+					mark
+				)),
+				name: `${characterZipId(project.manifest)}-${fileSlug(move ? moveExportId(move, moves) : moveId)}`
+			};
+		} /* @automation-only */,
+		confirmed?.signal,
+		confirmed?.deliver /* @end-automation-only */
+	);
 }
 
 /** Every raw result PixelLab returned for the saved characters, before PixelDoll processed it, as returned, with the

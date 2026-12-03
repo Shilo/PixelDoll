@@ -1,0 +1,218 @@
+// An agent's view of, and one safe action on, the project folder the user linked for the open character. The agent never
+// picks a folder, asks for access, approves a replacement or keeps a file: those stay with the user in Settings.
+import {
+	AgentError,
+	checkAbort,
+	type Json,
+	type ToolHandler,
+	type ToolResult
+} from './contract.ts';
+import { ready } from './activity.ts';
+import { doc, openingProjectId, store } from '../state.svelte.ts';
+import {
+	checkFolderSupport,
+	folderPath,
+	loadFolderLink,
+	projectFolder,
+	publishObserved,
+	runtimePath,
+	type PublishObservation
+} from '../projectFolder.svelte.ts';
+import type { FolderLink } from '../../lib/project-folder/links.ts';
+import type { PlanAction } from '../../lib/project-folder/plan.ts';
+
+const WHERE = 'Settings, Export, Project folder';
+const MAX_CONFLICTS = 50;
+const HASH = /^[0-9a-f]{64}$/;
+
+/** Text from the user's disk (a folder or file name) is data: cut to length and stripped of control characters. */
+const plain = (text: string, max: number) =>
+	[...text.replace(/\p{Cc}/gu, '?')].slice(0, max).join('');
+
+/** The bytes a conflict found, as the hash approval is bound to (or the marker for a missing file or a folder). Anything
+ *  else is dropped rather than passed on. */
+const foundOf = (found: string | undefined) =>
+	found !== undefined && (HASH.test(found) || found === 'deleted' || found === 'not-a-file')
+		? found
+		: null;
+
+function conflictsOf(conflicts: readonly PlanAction[]): Json {
+	return {
+		total: conflicts.length,
+		truncated: conflicts.length > MAX_CONFLICTS,
+		files: conflicts.slice(0, MAX_CONFLICTS).map((c) => ({
+			path: plain(c.path, 300),
+			reason: c.reason ?? null,
+			found: foundOf(c.found)
+		}))
+	};
+}
+
+const REVIEW = `The user decides in ${WHERE}; PixelDoll never replaces these files for an agent.`;
+
+/** What a folder state means for the agent, with what to do next. Shared by both tools. */
+function describe(end: PublishObservation): Record<string, Json> {
+	switch (end.kind) {
+		case 'done':
+			return { state: 'up_to_date', kept: end.kept };
+		case 'blocked':
+			return {
+				state: 'conflict',
+				conflicts: conflictsOf(end.conflicts),
+				next: REVIEW
+			};
+		case 'reconnect':
+			return {
+				state: 'reconnect',
+				next: `The browser needs the user to allow the folder again: ask them to click Reconnect in ${WHERE}.`
+			};
+		case 'missing':
+			return {
+				state: 'missing',
+				next: `The linked folder is gone. The user can pick it again in ${WHERE}.`
+			};
+		case 'outdated':
+			return {
+				state: 'outdated',
+				next: 'Another PixelDoll tab is newer. The user must reload this one.'
+			};
+		case 'unavailable':
+			return {
+				state: 'unavailable',
+				next: 'The character is not saved or its artwork cannot be read yet. Check the Studio.'
+			};
+		case 'failed':
+			return { state: 'failed', reason: end.reason };
+		case 'taken':
+		case 'overlap':
+			return { state: end.kind, next: `The user can choose another folder in ${WHERE}.` };
+		case 'superseded':
+			return { state: 'link_changed', next: 'The folder link changed. Call get_project_folder.' };
+		case 'publishing':
+			return { state: 'publishing' };
+		case 'idle':
+			return { state: 'idle' };
+	}
+}
+
+/** The open character the agent named. A person who opened another character meanwhile must never see the agent act on
+ *  the wrong one. */
+async function openCharacter(args: Record<string, unknown>, signal: AbortSignal) {
+	await ready(signal);
+	const id = args.characterId;
+	if (typeof id !== 'string' || id !== doc.id || openingProjectId())
+		throw new AgentError(
+			`"${String(id)}" is not the open character ("${doc.id}"). Call open_character first, so the user sees what is published.`,
+			'invalid'
+		);
+	if (doc.error || !store.project) throw new AgentError('No character is open.', 'not_ready');
+	return id;
+}
+
+/** The character's stored link, read fresh, while that character is still the open one. */
+async function linkOf(id: string, signal: AbortSignal): Promise<FolderLink | null | 'unsupported'> {
+	if ((await checkFolderSupport()) !== 'supported') return 'unsupported';
+	await loadFolderLink(id);
+	checkAbort(signal);
+	if (doc.id !== id || openingProjectId())
+		throw new AgentError('The open character changed. Call get_project_folder again.', 'invalid');
+	const link = projectFolder.link;
+	return link?.characterId === id ? link : null;
+}
+
+const shown = (link: FolderLink) => ({
+	linkedAt: link.linkedAt,
+	folder: plain(link.handle.name, 200),
+	path: plain(folderPath(link), 400),
+	runtime: (() => {
+		const path = runtimePath(link);
+		return path ? plain(path, 400) : null;
+	})(),
+	engine: link.engine,
+	auto: link.auto,
+	publishedAt: link.publishedAt ?? null
+});
+
+async function access(link: FolderLink) {
+	try {
+		return await link.handle.queryPermission({ mode: 'readwrite' });
+	} catch {
+		return 'prompt'; // the browser could not say: treated as needing the user, as a publish does
+	}
+}
+
+export const folderTools: Record<string, ToolHandler> = {
+	async get_project_folder(args, signal): Promise<ToolResult> {
+		const id = await openCharacter(args, signal);
+		const link = await linkOf(id, signal);
+		if (link === 'unsupported')
+			return { data: { characterId: id, supported: false, linked: false } };
+		if (!link)
+			return {
+				data: {
+					characterId: id,
+					supported: true,
+					linked: false,
+					next: `The user links a game folder in ${WHERE}; an agent cannot.`
+				}
+			};
+		const permission = await access(link);
+		checkAbort(signal);
+		return {
+			data: {
+				characterId: id,
+				supported: true,
+				linked: true,
+				link: shown(link),
+				access: permission,
+				...describe(
+					permission !== 'granted' && projectFolder.status.kind === 'idle'
+						? { kind: 'reconnect' }
+						: projectFolder.status
+				)
+			}
+		};
+	},
+
+	async publish_project_folder(args, signal): Promise<ToolResult> {
+		const id = await openCharacter(args, signal);
+		const link = await linkOf(id, signal);
+		if (link === 'unsupported') return { data: { characterId: id, result: 'unsupported' } };
+		if (!link)
+			return {
+				data: {
+					characterId: id,
+					result: 'not_linked',
+					next: `The user links a game folder in ${WHERE}; an agent cannot.`
+				}
+			};
+		// The agent publishes the link it was shown, never one the user replaced since.
+		if (args.linkedAt !== link.linkedAt)
+			throw new AgentError('The folder link changed. Call get_project_folder again.', 'not_found');
+		checkAbort(signal);
+		const end = await publishObserved(link, signal);
+		// Canceled before the first write: nothing changed. After one, what happened is reported as it was.
+		if (signal.aborted && (!end || end.kind === 'idle')) checkAbort(signal);
+		if (!end) return { data: { characterId: id, result: 'unsupported' } };
+		const base = { characterId: id, link: shown(link) };
+		if (end.kind === 'done')
+			return {
+				data: {
+					...base,
+					result: end.already ? 'unchanged' : 'completed',
+					written: end.written ?? 0,
+					kept: end.kept
+				}
+			};
+		if (end.kind === 'idle')
+			return {
+				data: {
+					...base,
+					result: 'stopped',
+					next: 'Nothing was written: the link or character changed, or the Studio stopped it.'
+				}
+			};
+		const { state, ...detail } = describe(end);
+		return { data: { ...base, result: state, ...detail } };
+	}
+};

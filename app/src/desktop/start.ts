@@ -52,6 +52,8 @@ export function startDesktop() {
 					for (const request of active.values()) request.abort();
 					revokeAllPaidSessions();
 				} else revokePaidSession(call.session);
+				const { revokeBackupPlans } = await import('../studio/automation/backupTools.ts');
+				revokeBackupPlans(call.name === '$disconnected' ? undefined : call.session);
 				continue;
 			}
 			if (active.size >= MAX_ACTIVE_CALLS) {

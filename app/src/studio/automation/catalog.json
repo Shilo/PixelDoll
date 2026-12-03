@@ -749,10 +749,15 @@
 	{
 		"name": "export_character",
 		"title": "Export character",
-		"description": "Start an editable PixelDoll or engine-specific ZIP download for the user without opening the character. Reports started, recovery_started (artwork only), pending (already being prepared), or failed. A started result confirms the download request.",
+		"description": "Export an editable PixelDoll or engine-specific ZIP. By default starts a download. In the desktop app, delivery picker asks the user for a destination and returns saved only after the file write completes.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"delivery": {
+					"type": "string",
+					"enum": ["download", "picker"],
+					"description": "Use picker for a confirmed, user-selected desktop save."
+				},
 				"characterId": {
 					"type": "string",
 					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
@@ -971,6 +976,660 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "list_pixellab_characters",
+		"title": "List PixelLab characters",
+		"description": "Read a page of characters from the connected PixelLab account. This does not generate artwork or use credits.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"offset": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 1000000
+				},
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 20
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "import_pixellab_character",
+		"title": "Import PixelLab character",
+		"description": "Import the body from a public PixelLab character ZIP as a new character in the local library. Accepts a UUID or PixelLab creator link. This uses no generations.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"pixelLabId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 500
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 60
+				}
+			},
+			"required": ["pixelLabId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "link_pixellab_character",
+		"title": "Link PixelLab character",
+		"description": "Verify that standing artwork matches the saved local character, then set its PixelLab link. Use replace only when the user asked to replace an existing link. This uses no generations.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"pixelLabId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 500
+				},
+				"replace": {
+					"type": "boolean"
+				}
+			},
+			"required": ["characterId", "pixelLabId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "import_local_character",
+		"title": "Import character from a ZIP",
+		"description": "Desktop only. Ask the user to choose one character ZIP in PixelDoll, then import it as a new character and return its library ID. This uses no generations. Wait for the user to select a file.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "get_project_folder",
+		"title": "Inspect linked project folder",
+		"description": "Get the open character’s existing folder link and its publish status. Link folders and grant access in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "publish_project_folder",
+		"title": "Publish to linked project folder",
+		"description": "Publish the open character to the folder already linked by the user. Pass the linkedAt value from get_project_folder. If files conflict, ask the user to review in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"linkedAt": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 60
+				}
+			},
+			"required": ["characterId", "linkedAt"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "share_media",
+		"title": "Save Share artwork",
+		"description": "Desktop only. Save a PNG or animated GIF from the open character to a file the user chooses. The result confirms a committed save.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"format": {
+					"type": "string",
+					"enum": ["png", "gif"]
+				},
+				"move": {
+					"type": "string",
+					"maxLength": 100
+				},
+				"direction": {
+					"type": "string",
+					"maxLength": 32
+				},
+				"scale": {
+					"type": "integer",
+					"enum": [1, 2, 3, 4, 6, 8, 10]
+				}
+			},
+			"required": ["format"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "list_shared_items",
+		"title": "List shared wardrobe items",
+		"description": "List free wardrobe fits for the open character. Page with nextOffset. Use the exact candidateId to preview.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"slot": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 100
+				},
+				"offset": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 30
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "preview_shared_item",
+		"title": "Preview a shared wardrobe item",
+		"description": "Preview the exact listed candidate on the open character in Studio. Use render_frames to see it before keeping.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				}
+			},
+			"required": ["characterId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "keep_shared_item",
+		"title": "Keep a previewed shared wardrobe item",
+		"description": "Keep the exact previewed item as a free local copy. Acknowledge a refit or unfitted approximation explicitly.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"acknowledgeFit": {
+					"type": "string",
+					"enum": ["refit", "unfitted"]
+				}
+			},
+			"required": ["characterId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "list_try_on_candidates",
+		"title": "List Try On candidates",
+		"description": "List Try On looks and their finish costs for the open character.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"cursor": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 50
+				}
+			},
+			"required": ["characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "inspect_try_on_candidate",
+		"title": "Inspect a Try On candidate",
+		"description": "Get the artwork and finish readiness of one Try On look for the open character.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"batchId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"scale": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 16
+				}
+			},
+			"required": ["characterId", "batchId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "create_item_variations",
+		"title": "Generate Try On previews",
+		"description": "Price and generate Try On wardrobe previews. Use dryRun first. Generation requires a user-approved PixelDoll budget.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"slot": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 100
+				},
+				"prompt": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 2000
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 80
+				},
+				"count": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "Number of looks. Available counts depend on the item, canvas, and model. Omit for one."
+				},
+				"model": {
+					"type": "string",
+					"enum": ["automatic", "pro-flash", "pro"]
+				},
+				"requestId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "Cryptographically random UUID v4. Reuse the same ID and arguments to recover the original receipt."
+				},
+				"dryRun": {
+					"type": "boolean"
+				}
+			},
+			"required": ["characterId", "slot", "prompt"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "preview_library_backup",
+		"title": "Preview a library backup restore",
+		"description": "Ask the user to select a backup ZIP. Preview changes without restoring. The returned planId lasts five minutes in this session.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "restore_library_backup",
+		"title": "Restore a reviewed library backup",
+		"description": "Add characters from an exact, unexpired preview_library_backup plan in this session. Does not overwrite existing characters.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"planId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				}
+			},
+			"required": ["planId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "export_library_backup",
+		"title": "Save a library backup",
+		"description": "Ask the user where to save a private library backup ZIP and report the completed write.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "finish_item_variation",
+		"title": "Finish a priced Try On candidate",
+		"description": "Use dryRun and retain its quote. Start finishing the exact selected look with expectedQuote and a user-approved budget. Use accept_try_on_candidate for a completed look.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"batchId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"expectedQuote": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 1024
+				},
+				"dryRun": {
+					"type": "boolean"
+				},
+				"requestId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "Cryptographically random UUID v4. Reuse the exact arguments and ID to recover the receipt."
+				}
+			},
+			"required": ["characterId", "batchId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "accept_try_on_candidate",
+		"title": "Keep a completed Try On look",
+		"description": "Keep a completed Try On look with no additional PixelLab charge.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"batchId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				}
+			},
+			"required": ["characterId", "batchId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "export_item",
+		"title": "Save an editable item ZIP",
+		"description": "Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["characterId", "itemId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "export_move",
+		"title": "Save an editable Move ZIP",
+		"description": "Save one stored Move as an editable ZIP. PixelDoll asks where to save it.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["characterId", "clipId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "import_assets_from_zip",
+		"title": "Open ZIP import review",
+		"description": "Ask the user to choose a ZIP and open Studio's review for items, Moves, or States on the open character. Studio handles fit, selections, and any paid work.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"kind": {
+					"type": "string",
+					"enum": ["items", "moves", "states"]
+				}
+			},
+			"required": ["characterId", "kind"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
 			"openWorldHint": false
 		}
 	}

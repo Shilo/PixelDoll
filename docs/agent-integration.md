@@ -28,6 +28,14 @@ For a large character, `inspect_character` provides a `pagination` entry for eac
 
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 
+On desktop, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes. For a game folder that the user already linked in Studio, call `get_project_folder` and pass its `linkedAt` value to `publish_project_folder`. If files changed on disk, resolve the conflict in Studio.
+
+`import_local_character` opens a picker for one character ZIP and creates a local library entry. `list_pixellab_characters` browses the connected account. `import_pixellab_character` creates a local entry from a PixelLab ID or creator link, and `link_pixellab_character` verifies a match against a saved character before linking. These tools do not generate artwork.
+
+For shared wardrobe items, page through `list_shared_items`, call `preview_shared_item`, and check the worn result with `render_frames`. Use `keep_shared_item` for the same candidate, with the fit acknowledgment if needed. For generated Try On looks, price the preview with `create_item_variations`, inspect the results, then price and finish the chosen candidate with `finish_item_variation`. Use `accept_try_on_candidate` to keep a completed result without another charge.
+
+To restore a library backup, select its ZIP through `preview_library_backup` and review the proposed additions. Give `restore_library_backup` the returned plan ID within five minutes in the same client session. It only adds characters. `export_library_backup` saves a private backup ZIP through the desktop picker.
+
 For paid work, connect PixelLab in PixelDoll. Ask for a `dryRun` estimate, then have the AI app call `request_budget` with the proposed generations and purpose. Review the reason and cap in PixelDoll on the host. The AI app can check the approval with `get_activity`. When it starts approved work, keep the returned `activityId` and use `get_activity` to follow the job and receipt. PixelLab account charges are separate from your AI app subscription.
 
 Have the client generate a random v4 UUID for `requestId` before any paid start and retain it with the exact tool arguments. If it loses its connection, it can call `get_activity` with the original activity ID, or repeat that exact request and UUID to recover the retained receipt. A paid request already sent can finish or charge. If neither recovery identifier is available, check **Activity** in PixelDoll before asking for new work. Follow-up requests with a different ID can start new paid work and need a current budget.
@@ -40,7 +48,7 @@ To remove access, select **Disconnect** in PixelDoll and remove manual entries f
 
 ## Tool coverage
 
-The tools cover library discovery, previews, dressing, ordinary draft and move review, text-based generation, and character ZIP downloads. The desktop library lives in IndexedDB in its own webview profile. A ZIP is a portable copy. A linked project receives generated assets through Studio's folder publisher.
+The desktop library lives in IndexedDB in its own webview profile. The optional remembered PixelLab key is in localStorage. ZIPs are portable copies. A linked project receives generated assets through Studio's folder publisher. Edits to published files are checked for conflicts on the next publish. To bring external artwork into your library, import it.
 
 | What you want to do | Available tools |
 | --- | --- |
@@ -50,15 +58,18 @@ The tools cover library discovery, previews, dressing, ordinary draft and move r
 | Approve and follow work | `request_budget`, `get_activity` |
 | Generate | `create_character`, `create_item`, `add_move`, `pose_equipment` |
 | Review | `accept_draft`, `discard_draft`, `cancel_draft`, `accept_move`, `discard_move` |
-| Download ZIP | `export_character` |
+| Import and link | `import_local_character`, `list_pixellab_characters`, `import_pixellab_character`, `link_pixellab_character` |
+| Transfer items, Moves, and States | `export_item`, `export_move`, `import_assets_from_zip` |
+| Share wardrobe items | `list_shared_items`, `preview_shared_item`, `keep_shared_item` |
+| Generate and review Try On looks | `create_item_variations`, `list_try_on_candidates`, `inspect_try_on_candidate`, `finish_item_variation`, `accept_try_on_candidate` |
+| Save or publish | `export_character`, `share_media`, `get_project_folder`, `publish_project_folder` |
+| Back up and restore | `export_library_backup`, `preview_library_backup`, `restore_library_backup` |
 
 | Workflow | Integration needed |
 | --- | --- |
-| Import and link | Reuse Studio's verified PixelLab import and link checks. For a local archive, let the user select one file and pass an opaque selection ID to the tool. Validate and preview the import before saving. |
-| Try On | List compatible shared assets and generated candidates separately. Return fit warnings and image evidence. Bind adoption and any paid finishing step to the exact reviewed candidate. |
-| Deliver assets | Add a confirmed save result for ZIP and Share media. For project folders, publish only to an existing user-granted link and return the publisher's conflict status. Keep linking and overwrite review in Studio. |
-| Expand generation | Add reference images and rig setup first. Reuse Studio's eligibility and pricing for model choices, States, repairs, and variation workflows. |
-| Library maintenance | Prioritize backup and restore preview. Keep credential setup, permission grants, and permanent deletion in Studio. |
+| Transfer full outfits and customize character import | Use Studio for outfit ZIPs and for custom standing, State, or direction choices during character import. |
+| Expand generation | Use Studio for reference images, rig setup, States, and artwork repairs. |
+| Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
 
 ## Use your phone through the desktop host
 

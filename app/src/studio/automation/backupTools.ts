@@ -1,0 +1,209 @@
+import { t } from 'svelte-whisper';
+import { isDesktop } from '../../desktop/native.ts';
+import { app } from '../../lib/app.svelte.ts';
+import { keyForms, sanitize, scrubText } from '../../lib/debug/sanitize.ts';
+import { LocalizedError } from '../../lib/message.ts';
+import { readSavedKey } from '../../lib/shared-auth.ts';
+import {
+	exportBackup,
+	planRestore,
+	readRestoreSource,
+	restoreCharacters,
+	RestoreChangedError,
+	type RestorePlan
+} from '../../lib/store/backup.ts';
+import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
+import { prepareWorkspaceExport, refreshRestoredLibrary } from '../state.svelte.ts';
+import { ready } from './activity.ts';
+import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
+
+const PLAN_TTL_MS = 5 * 60_000;
+const MAX_PENDING_PLANS = 4;
+const MAX_RESULT_LIST_BYTES = 12 * 1024;
+interface PendingRestore {
+	id: string;
+	expiresAt: number;
+	timer: ReturnType<typeof setTimeout>;
+	plan: RestorePlan;
+}
+const pending = new Map<string, PendingRestore>();
+const keys = () => [app.key, readSavedKey()];
+
+function desktopSession(session: string | undefined): string {
+	if (!isDesktop() || !session)
+		throw new AgentError(
+			'Library backup tools require a PixelDoll desktop MCP session.',
+			'unsupported'
+		);
+	return session;
+}
+
+function forget(session: string) {
+	const previous = pending.get(session);
+	if (previous) clearTimeout(previous.timer);
+	pending.delete(session);
+}
+
+export function revokeBackupPlans(session?: string) {
+	if (session === undefined) {
+		for (const owner of pending.keys()) forget(owner);
+	} else forget(session);
+}
+
+const missingPlan = () =>
+	new AgentError(
+		'This restore plan is unavailable. Preview the backup again in this session.',
+		'not_found'
+	);
+
+/** Extra room for the MCP envelope and its JSON-escaped text copy. */
+function resultList(rows: readonly unknown[], forms: readonly string[]): Json[] {
+	const encoder = new TextEncoder();
+	const shown: Json[] = [];
+	let bytes = 2;
+	for (const row of rows) {
+		const safe = sanitize(row, forms);
+		bytes += encoder.encode(JSON.stringify(safe)).length + 1;
+		if (bytes > MAX_RESULT_LIST_BYTES) break;
+		shown.push(safe);
+	}
+	return shown;
+}
+
+export const previewLibraryBackup: ToolHandler = async (_args, signal, session) => {
+	const owner = desktopSession(session);
+	if (!pending.has(owner) && pending.size >= MAX_PENDING_PLANS)
+		throw new AgentError(
+			'Several backup previews are pending. Wait for one to expire or finish.',
+			'busy'
+		);
+	await ready(signal);
+	const { pickLocalBackupZip } = await import('../../desktop/localImportPicker.ts');
+	const file = await pickLocalBackupZip(signal);
+	checkAbort(signal);
+	if (!file) throw new AgentError('The backup selection was canceled in PixelDoll.', 'canceled');
+	if (file.size > MAX_ZIP_BYTES)
+		throw new LocalizedError(
+			'Choose a backup ZIP no larger than 64 MB.',
+			'librarySettings.tooLarge'
+		);
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	checkAbort(signal);
+	const source = await readRestoreSource(bytes, keys());
+	const archivedRecords = (source.archives ?? []).reduce((sum, { count }) => sum + count, 0);
+	delete source.archives;
+	checkAbort(signal);
+	const plan = await planRestore(source);
+	checkAbort(signal);
+	const counts = { add: 0, copy: 0, skip: 0, blocked: 0 };
+	for (const entry of plan.entries) counts[entry.action]++;
+	const forms = keyForms(keys());
+	const entries = resultList(
+		plan.entries.map(({ id, name, action, match }) => ({
+			id,
+			name,
+			action,
+			...(match && { match })
+		})),
+		forms
+	);
+	const warnings = resultList(plan.warnings, forms);
+	const blockers = resultList(plan.blockers, forms);
+	const planId = crypto.randomUUID();
+	const expiresAt = Date.now() + PLAN_TTL_MS;
+	if (!pending.has(owner) && pending.size >= MAX_PENDING_PLANS)
+		throw new AgentError(
+			'Several backup previews are pending. Wait for one to expire or finish.',
+			'busy'
+		);
+	forget(owner);
+	pending.set(owner, {
+		id: planId,
+		expiresAt,
+		plan,
+		timer: setTimeout(() => forget(owner), PLAN_TTL_MS)
+	});
+	return {
+		data: {
+			planId,
+			expiresAt,
+			counts,
+			archivedRecords,
+			unreadable: source.unreadable,
+			trimmedHistory: source.trimmed,
+			entries,
+			warnings,
+			blockers,
+			detailsTruncated:
+				entries.length < plan.entries.length ||
+				warnings.length < plan.warnings.length ||
+				blockers.length < plan.blockers.length
+		}
+	};
+};
+
+export const restoreLibraryBackup: ToolHandler = async (args, signal, session) => {
+	const owner = desktopSession(session);
+	checkAbort(signal);
+	const reviewed = pending.get(owner);
+	if (!reviewed || args.planId !== reviewed.id) throw missingPlan();
+	forget(owner);
+	const beforeWrite = () => {
+		checkAbort(signal);
+		if (Date.now() >= reviewed.expiresAt) throw missingPlan();
+	};
+	beforeWrite();
+	let result;
+	try {
+		result = await restoreCharacters(reviewed.plan, {
+			keepArchived: false,
+			keys: keys(),
+			copyName: (name) => t('librarySettings.restoredName', { name }),
+			beforeWrite
+		});
+	} catch (error) {
+		if (error instanceof RestoreChangedError)
+			throw new AgentError(
+				'Your library changed. Preview the backup again before restoring.',
+				'not_ready'
+			);
+		throw error;
+	}
+	if (result.added.length) await refreshRestoredLibrary();
+	const added = resultList(result.added, keyForms(keys()));
+	return {
+		data: {
+			added,
+			addedCount: result.added.length,
+			detailsTruncated: added.length < result.added.length
+		}
+	};
+};
+
+export const exportLibraryBackup: ToolHandler = async (_args, signal, session, clientName) => {
+	desktopSession(session);
+	const { saveArtifact, savePicker } = await import('../../desktop/artifactSave.ts');
+	const picker = savePicker();
+	await ready(signal);
+	await prepareWorkspaceExport();
+	checkAbort(signal);
+	const credentials = keys();
+	const { bytes, characters, hasOmissions } = await exportBackup(credentials);
+	checkAbort(signal);
+	const date = new Date().toISOString().slice(0, 10);
+	const saved = await saveArtifact(
+		picker,
+		{ bytes, filename: `pixeldoll-${date}.backup.zip`, kind: 'zip' },
+		signal,
+		clientName
+	);
+	return {
+		data: {
+			result: 'saved',
+			filename: scrubText(saved.filename, keyForms([...credentials, ...keys()])),
+			sizeBytes: saved.sizeBytes,
+			characters,
+			hasOmissions
+		}
+	};
+};
