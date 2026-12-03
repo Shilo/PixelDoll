@@ -830,8 +830,9 @@
 				// At most one section opens on entry, the one that explains what the Details dot flagged: none for an unfitted
 				// item (its notice holds the one action), then a move with nothing to show (or frames to add for free), then
 				// failed checks, then moves missing frames.
-				const first: Section | '' =
-					health === 'unfitted'
+				const first: Section | '' = newVersion
+					? 'moves'
+					: health === 'unfitted'
 						? ''
 						: (!strip.length && fitsByMove.length > 0) || restorable.length > 0 || copyOffer
 							? 'moves'

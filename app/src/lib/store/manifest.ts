@@ -125,6 +125,10 @@ export interface Item {
 	name: string;
 	exportId?: string;
 	slot: string;
+	/** @internal Original drawing settings when a saved item was moved as drawn to a different profile. */
+	drawnFor?: string;
+	/** @internal Restore the two-handed setting if this item returns to a held slot. */
+	twoHandedOutsideSlot?: true;
 	status: 'draft' | 'accepted' | 'stale';
 	mirror: 'flip' | 'generate';
 	hides?: string[];
@@ -155,9 +159,8 @@ export interface Item {
 	 *  by compose or export. Keeping the earlier hashes here also keeps their pixels stored. */
 	frameEdits?: ItemFrameEdit[];
 	qa?: ItemQa; // not read by compose/export
-	/** The saved character this item was copied from without generating, and its item there; its provenance records that
-	 *  character's paid calls. */
-	copiedFrom?: { id: string; name: string; item?: string };
+	/** The source item and the length of the provenance copied with it, before fitting on this character. */
+	copiedFrom?: { id: string; name: string; item?: string; inheritedReceipts?: number };
 	/** A free approximate re-fit of the copied item onto this body: the frames whose checks failed, to look at (may be empty). */
 	refit?: RefitNote[];
 	/** A free copy of another body's item worn as drawn there, without fitting: its pixels are unchanged and keep their place in
@@ -312,6 +315,7 @@ export const EXPORT_ENGINES = [
 	'unity',
 	'phaser',
 	'phaser-ae',
+	'javascript',
 	'gdevelop',
 	'aseprite',
 	'rpg-maker',

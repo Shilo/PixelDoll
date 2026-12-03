@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Diese Figur ist nicht mehr gespeichert.",
 		"withItems": "Mit Gegenständen",
-		"itemCost": {
-			"one": "{cost} · {n} Gegenstand",
-			"other": "{cost} · {n} Gegenstände"
-		},
 		"noGenerationDetailsWereSavedForThis": "Für diese Figur wurden keine Generierungsdetails gespeichert."
 	},
 	"directionsSheet": {
@@ -958,6 +954,11 @@
 		"favoriteSaveFailed": "Die Favoriten konnten nicht gespeichert werden. Versuch es erneut.",
 		"moveItemTo": "In Slot verschieben",
 		"dragItem": "{name} wird gezogen. Lege den Gegenstand in einem anderen Slot ab.",
+		"moveItemArtwork": "Vorhandene Bilder bleiben an ihrer gezeichneten Position. Die Ebenenreihenfolge folgt dem neuen Platz.",
+
+		"moveItemBack": "Zurück zu den Aktionen",
+		"moveItemTookOff": "{names} abgelegt.",
+
 		"itemMoved": "{name} wurde nach {label} verschoben.",
 		"itemMoveBusy": "Schließe die zugehörige Generierung ab oder verwirf sie, bevor du den Gegenstand verschiebst.",
 		"itemMoveChanged": "Der Gegenstand oder Slot hat sich geändert. Versuche es erneut.",
@@ -1367,6 +1368,10 @@
 			"generic": {
 				"sub": "Eigene Integration",
 				"detail": "Ebenen-Spritesheets mit Frame-Zeiten, Drehpunkten, Ausrüstung und Palettendaten. Deine Engine braucht Code, um diese Regeln zu lesen."
+			},
+			"javascript": {
+				"sub": "Eigenständige Laufzeit",
+				"detail": "Ebenen-Spritesheets, ein JavaScript-Player ohne Abhängigkeiten und ein Browserbeispiel. Rendere mit deinem eigenen Renderer."
 			},
 			"rpgMaker": {
 				"sub": "Geh-Spritesheets",
@@ -3079,6 +3084,7 @@
 			"variantSource": "Deine Figur braucht eine stehende Ansicht, bevor du Looks erstellen kannst.",
 			"variantOutput": "In dieser Vorschau fehlt ein Frame oder ein Frame ist beschädigt.",
 			"savedFrameMissing": "Ein gespeicherter Frame dieses Gegenstands fehlt im Speicher.",
+			"canvasWouldCutArtwork": "Die Animationsfläche würde gezeichnete Pixel abschneiden. Die gespeicherte Grafik bleibt erhalten und es wurde keine Gegenstandsgenerierung angefordert.",
 			"itemSheetChanged": "Dieser Gegenstand oder diese Animation hat sich geändert, seit das Sheet berechnet wurde. Öffne den Gegenstand erneut, um ihn noch einmal zu prüfen. Es wurde keine Generierung angefordert.",
 			"itemSheetNoView": "PixelLab hat in keiner Ansicht einen Gegenstand gezeichnet, daher wurde nichts übernommen. Das Sheet bleibt in der Aktivität."
 		}
@@ -3642,7 +3648,7 @@
 			"demo": "Demo-Grafiken sind kostenlos"
 		},
 		"tierOneRates": "{basis} · Preise von Tier 1",
-		"spentToGo": "Aktuell ≈ {current} · Ausgegeben {spent} · noch {toGo}",
+		"spentToGo": "Schätzung für gespeicherte Grafiken {current} · Erfasster Wert {spent} · noch {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3682,14 +3688,16 @@
 		"moveSetting": "{frames} Frames · {model}",
 		"moveNumber": "Animation {n}",
 		"itemNumber": "Gegenstand {n}",
+		"itemEstimateNote": "Neue Designs richten sich nach deiner Modelleinstellung und gehen von tragbaren Gegenständen mit reinen Texteingaben aus. Referenzbilder und Bildausschnitte können den Preis ändern.",
+		"itemJointChecks": "Gemeinsame Gelenkprüfungen",
 		"imported": "Importiert",
 		"frames": "Frames",
 		"noMoves": "Keine Animationen",
 		"noItems": "Keine Gegenstände",
 		"showMore": "Mehr anzeigen",
 		"held": "Gehalten",
-		"copiedRemade": "Kopiert: für neue Animationen neu erstellt",
-		"remade": "Für neue Animationen neu erstellt",
+		"copiedRemade": "Kopierter Gegenstand braucht ein neues Design",
+		"remade": "Braucht ein neues Design",
 		"fitToMoves": "An Animationen anpassen",
 		"standingOnly": "Nur Standpose",
 		"allMoves": {
@@ -3703,8 +3711,8 @@
 		"recordedUsage": "Erfasster Verbrauch",
 		"savedArtworkOnly": "Nur gespeicherte Grafiken",
 		"unpriced": {
-			"one": "{n} Aufruf ohne Preis",
-			"other": "{n} Aufrufe ohne Preis"
+			"one": "{n} Aufruf ohne gemeldete Kosten",
+			"other": "{n} Aufrufe ohne gemeldete Kosten"
 		}
 	},
 	"shortcut": {
@@ -4043,6 +4051,7 @@
 		"open": "Figur öffnen",
 		"frameSection": "Rahmen & Richtungen",
 		"costSection": "Kosten",
+		"generationValue": "Gegenwert der Generationen zum Listenpreis von Stufe {n} geschätzt",
 		"adjustFrameDetail": "Rahmengröße oder Position der Figur darin ändern.",
 		"directionsDetail": "Wählen, welche Blickrichtungen gezeichnet und welche gespiegelt werden.",
 		"costEstimateDetail": "Schätzen, was weitere Bewegungen, Zustände und Gegenstände kosten.",

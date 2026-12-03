@@ -290,8 +290,12 @@ function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
 
 /** Point outfits and the current look at a replacement item, so removing the old one keeps them dressed. */
 export async function repointItem(id: string, from: string, to: string) {
+	let replaced = false;
 	await db.update<DressedRecord>('projects', id, (rec) => {
 		if (!rec) throw new Error(`project ${id} not found`);
+		const source = rec.manifest.items.find((item) => item.id === from);
+		const target = rec.manifest.items.find((item) => item.id === to);
+		if (!source || !target || source.slot !== target.slot) return rec;
 		for (const preset of [
 			...rec.manifest.presets,
 			...(rec.dress?.current ? [rec.dress.current] : [])
@@ -299,8 +303,10 @@ export async function repointItem(id: string, from: string, to: string) {
 			for (const slot of Object.keys(preset.items))
 				if (preset.items[slot] === from) preset.items[slot] = to;
 		rec.savedAt = new Date().toISOString();
+		replaced = true;
 		return rec;
 	});
+	return replaced;
 }
 
 export type KeptDeletion<T> = { key: string; entry: T };

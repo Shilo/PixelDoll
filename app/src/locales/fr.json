@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Ce personnage n’est plus enregistré.",
 		"withItems": "Avec les objets",
-		"itemCost": {
-			"one": "{cost} · {n} objet",
-			"other": "{cost} · {n} objets"
-		},
 		"noGenerationDetailsWereSavedForThis": "Aucun détail de génération n’a été enregistré pour ce personnage."
 	},
 	"directionsSheet": {
@@ -958,6 +954,11 @@
 		"favoriteSaveFailed": "Impossible d’enregistrer les favoris. Réessayez.",
 		"moveItemTo": "Déplacer vers un emplacement",
 		"dragItem": "Déplacement de {name}. Déposez-le dans un autre emplacement.",
+		"moveItemArtwork": "Les images existantes gardent leur position. L’ordre des calques suit le nouvel emplacement.",
+
+		"moveItemBack": "Retour aux actions de l’objet",
+		"moveItemTookOff": "Équipement retiré : {names}.",
+
 		"itemMoved": "{name} a été déplacé vers {label}.",
 		"itemMoveBusy": "Terminez ou abandonnez la génération associée avant de déplacer cet objet.",
 		"itemMoveChanged": "L’objet ou l’emplacement a changé. Réessayez.",
@@ -1367,6 +1368,10 @@
 			"generic": {
 				"sub": "Intégration personnalisée",
 				"detail": "Planches de sprites par calque avec durées, pivots, équipement et palettes. Ton moteur a besoin de code pour lire ces règles."
+			},
+			"javascript": {
+				"sub": "Runtime autonome",
+				"detail": "Des planches de sprites par calque, un lecteur JavaScript sans dépendances et un exemple pour navigateur. Utilisez votre propre moteur de rendu."
 			},
 			"rpgMaker": {
 				"sub": "Sprites de marche",
@@ -3079,6 +3084,7 @@
 			"variantSource": "Votre personnage a besoin d’une vue debout pour créer des modèles.",
 			"variantOutput": "Une image de cet aperçu est manquante ou invalide.",
 			"savedFrameMissing": "Une image enregistrée de cet objet est introuvable dans le stockage.",
+			"canvasWouldCutArtwork": "Le canevas d’animation rognerait des pixels dessinés. Le dessin enregistré est intact et aucune génération d’objet n’a été demandée.",
 			"itemSheetChanged": "Cet objet ou cette animation a changé depuis le calcul du prix de sa feuille. Rouvrez l’objet pour le vérifier à nouveau. Aucune génération n’a été demandée.",
 			"itemSheetNoView": "PixelLab n’a dessiné l’objet dans aucune vue, rien n’a donc été conservé. La feuille reste dans Activité."
 		}
@@ -3642,7 +3648,7 @@
 			"demo": "Les visuels de la démo sont gratuits"
 		},
 		"tierOneRates": "{basis} · tarifs Tier 1",
-		"spentToGo": "Actuel ≈ {current} · Dépensé {spent} · reste {toGo}",
+		"spentToGo": "Estimation des images enregistrées {current} · Valeur enregistrée {spent} · reste {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3682,14 +3688,16 @@
 		"moveSetting": "{frames} images · {model}",
 		"moveNumber": "Animation {n}",
 		"itemNumber": "Objet {n}",
+		"itemEstimateNote": "Cette estimation utilise votre modèle d’objets pour des accessoires portés et des consignes en texte seul. Les images de référence et les recadrages peuvent modifier le prix.",
+		"itemJointChecks": "Vérifications communes des articulations",
 		"imported": "Importée",
 		"frames": "Images",
 		"noMoves": "Aucune animation",
 		"noItems": "Aucun objet",
 		"showMore": "Afficher plus",
 		"held": "Tenu",
-		"copiedRemade": "Copié : refait pour les nouvelles animations",
-		"remade": "Refait pour les nouvelles animations",
+		"copiedRemade": "L’objet copié nécessite un nouveau design",
+		"remade": "Nécessite un nouveau design",
 		"fitToMoves": "Ajuster aux animations",
 		"standingOnly": "Debout uniquement",
 		"allMoves": {
@@ -3703,8 +3711,8 @@
 		"recordedUsage": "Utilisation enregistrée",
 		"savedArtworkOnly": "Visuels enregistrés uniquement",
 		"unpriced": {
-			"one": "{n} appel sans prix",
-			"other": "{n} appels sans prix"
+			"one": "{n} appel sans coût communiqué",
+			"other": "{n} appels sans coût communiqué"
 		}
 	},
 	"shortcut": {
@@ -4043,6 +4051,7 @@
 		"open": "Ouvrir le personnage",
 		"frameSection": "Cadre et directions",
 		"costSection": "Coût",
+		"generationValue": "Valeur des générations estimée au tarif catalogue du niveau {n}",
 		"adjustFrameDetail": "Modifier la taille du cadre ou la place du personnage.",
 		"directionsDetail": "Choisir les orientations dessinées et celles qui en reflètent une autre.",
 		"costEstimateDetail": "Estimer le coût de mouvements, d’états et d’objets en plus.",

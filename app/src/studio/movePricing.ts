@@ -21,7 +21,8 @@ import {
 	repairGridPlan
 } from '../lib/items/items.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
-import { requireSlot } from '../lib/items/slots.ts';
+import { itemAnimationSlot } from '../lib/items/slots.ts';
+import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import { characterReference, costBody } from './characterConfig.ts';
 import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
@@ -346,7 +347,7 @@ export function moveEstimate(
 							'The selected equipment is no longer available.',
 							'create.errors.selectedEquipmentLongerAvailable'
 						);
-					const cell = item.layers[0]?.cell ?? m.rig.cell;
+					const cell = itemMoveFrame(m.rig, item);
 					return (
 						sum +
 						repairGridPlan(cell, n, s.preferTierOneRepair, s.redrawItem).reduce(
@@ -377,7 +378,7 @@ export function moveEstimate(
 					return (
 						sum +
 						(s.itemMethod === 'anchor'
-							? planGens(planAnchoredMove(m.rig, item, s.id, targets), m.rig.cell)
+							? planGens(planAnchoredMove(m.rig, item, s.id, targets), itemMoveFrame(m.rig, item))
 							: itemPoseGens(
 									poseRig,
 									item,
@@ -422,7 +423,7 @@ export function itemFitEstimate(
 		const sheet = { anim: move.id, cell: m.rig.cell, frames: move.frames };
 		if (choice === 'sheet' && itemDrawingFor(plan, item, choice, dressed, sheet) === 'sheet')
 			return itemSheetLayout(m.rig.cell, dressed.length, move.frames)?.gens ?? 0;
-		const held = requireSlot(m, item.slot).class === 'held';
+		const held = itemAnimationSlot(m, item).class === 'held';
 		return dressed.reduce((sum, dir) => {
 			const anchored = canAnchor(m, item, [dir]);
 			const pose =
@@ -433,12 +434,17 @@ export function itemFitEstimate(
 			if (held)
 				return (
 					sum +
-					repairGridPlan(item.layers[0]?.cell ?? rig.cell, move.frames).reduce(
+					repairGridPlan(itemMoveFrame(rig, item), move.frames).reduce(
 						(total, batch) => total + batch.gens,
 						0
 					)
 				);
-			return sum + (anchored ? planGens(planAnchoredMove(rig, item, move.id, [dir]), rig.cell) : 0);
+			return (
+				sum +
+				(anchored
+					? planGens(planAnchoredMove(rig, item, move.id, [dir]), itemMoveFrame(rig, item))
+					: 0)
+			);
 		}, 0);
 	};
 	const prices = items

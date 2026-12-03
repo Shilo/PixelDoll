@@ -1387,10 +1387,12 @@
 		const surface = list;
 		if (!(await moveItemToSlot(id, target, { showDestination: true })) || surface !== list) return;
 		await tick();
-		if (surface === list)
-			list
-				?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(id)}"]`)
-				?.focus({ preventScroll: true });
+		if (surface !== list) return;
+		const tile = list?.querySelector<HTMLElement>(
+			`section[data-group="${CSS.escape(target)}"] [data-tile="${CSS.escape(id)}"]`
+		);
+		tile?.focus({ preventScroll: true });
+		if (tile) reveal(id);
 	}
 	/** Whether the pointer is over Not shown in the list, where a dragged list slot is hidden. */
 	function overNotShown(source: DragSource) {

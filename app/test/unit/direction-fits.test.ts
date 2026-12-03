@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { cellImg } from '../../src/lib/compose/compose.ts';
 import { translate } from '../../src/lib/items/items.ts';
+import { relocateItem } from '../../src/lib/items/relocate.ts';
+import { requireSlot } from '../../src/lib/items/slots.ts';
 import {
 	addStandingDirectionFit,
 	configureDirections,
@@ -37,6 +39,17 @@ test('South-only standing gear can be previewed on mirrored East without replaci
 	const east = kept.find(({ id }) => id === 'east')!;
 	hat.baseCut = { rest: { south: [[50 * 64 + 20]] } };
 	const fit = await fitStandingDirection(project, hat, 'south', target, east, 'rest');
+	const reassigned = structuredClone(project.manifest);
+	const moved = relocateItem(reassigned, hat, requireSlot(reassigned, 'main_hand'))!;
+	const movedFit = await fitStandingDirection(
+		{ ...project, manifest: reassigned },
+		moved,
+		'south',
+		target,
+		east,
+		'rest'
+	);
+	expect(movedFit?.layers[0].cells).toEqual(fit?.layers[0].cells);
 	expect(fit?.alignment).toEqual({ dx: -1, dy: 1, different: 0, union: 1 });
 	expect(fit?.authored).toBe('west');
 	expect(fit?.alignedOutline).toBe(true);

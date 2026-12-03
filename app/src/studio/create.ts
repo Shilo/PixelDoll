@@ -134,7 +134,8 @@ import {
 	itemPoseBatches,
 	poseFitIssues
 } from '../lib/items/items.ts';
-import { requireSlot } from '../lib/items/slots.ts';
+import { itemAnimationSlot, requireSlot } from '../lib/items/slots.ts';
+import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import {
 	animateAnchoredItem,
 	baseCell,
@@ -2383,7 +2384,8 @@ function recoveryEquipment(m: Manifest, spec: MoveSpec): RecoveryEquipment | und
 			dressed: item.dressed,
 			key: item.key,
 			cell: item.layers[0]?.cell,
-			slot: requireSlot(m, item.slot)
+			slot: requireSlot(m, item.slot),
+			...(item.drawnFor ? { drawnFor: item.drawnFor, canvas: itemMoveFrame(m.rig, item) } : {})
 		};
 	});
 	return {
@@ -3060,7 +3062,7 @@ export function missingItemMoves(
 	const item = extendable(m, itemId);
 	if (!item) return [];
 	const { clipDirs } = coverage({ rec: { manifest: m } } as RigCtx);
-	const held = requireSlot(m, item.slot).class === 'held';
+	const held = itemAnimationSlot(m, item).class === 'held';
 	return m.rig.animations.flatMap((a): MoveSpec[] => {
 		const { clip, replaceItemFrames, preferTierOneRepair } = options;
 		if (
@@ -3354,7 +3356,7 @@ export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 				return dirs.length
 					? Math.max(
 							...repairGridPlan(
-								item.layers[0]?.cell ?? rig.cell,
+								itemMoveFrame(rig, item),
 								frames,
 								spec.preferTierOneRepair,
 								spec.redrawItem
@@ -3373,7 +3375,7 @@ export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 							dirs,
 							spec.replaceItemFrames ? spec.seed : undefined
 						).filter((call) => !call.kept);
-			return itemPlanMinimumTier(calls, item.layers[0]?.cell ?? rig.cell, true);
+			return itemPlanMinimumTier(calls, itemMoveFrame(rig, item), true);
 		})
 	);
 }

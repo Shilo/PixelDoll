@@ -5,7 +5,7 @@ import { stableStringify } from '../lib/image/hash.ts';
 import { LocalizedError } from '../lib/message.ts';
 import { makeImg, type Img } from '../lib/image/png.ts';
 import { neckY } from '../lib/items/items.ts';
-import { behaviorOf, requireSlot } from '../lib/items/slots.ts';
+import { behaviorOf, itemAnimationSlot } from '../lib/items/slots.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import { hasAll } from '../lib/rig/poses.ts';
 import {
@@ -217,7 +217,7 @@ export async function editedItem(
 ) {
 	const original = source.item!;
 	const { rig } = project.manifest;
-	const hair = behaviorOf(requireSlot(project.manifest, original.slot)) === 'hair';
+	const hair = behaviorOf(itemAnimationSlot(project.manifest, original)) === 'hair';
 	const baseLayer = project.manifest.items.find(({ id }) => id === rig.baseItem)!.layers[0];
 	const coverage: CellKey[] = [];
 	const images = new Map<Sha256, Img>();
@@ -281,6 +281,8 @@ export async function editedItem(
 		layers,
 		coverage,
 		hides: original.hides,
+		...(original.drawnFor && { drawnFor: original.drawnFor }),
+		...(original.twoHandedOutsideSlot && { twoHandedOutsideSlot: true }),
 		...(Object.keys(baseCut).length && { baseCut }),
 		provenance
 	};

@@ -11,6 +11,29 @@ Phaser adapter. All their public exports are available from that single standalo
 are no application imports, runtime dependencies, code evaluation or Phaser dependency in the core.
 The adapter still uses the host game's Phaser instance and native animation events.
 
+The JavaScript export ships the same modules in `javascript/paperdoll.mjs`. Its adapter takes
+an exported manifest and exposes back-to-front sheet draws with source rectangles, pivot-relative
+offsets and exact palette maps. The host can load its own textures, or use `loadPaperdoll` to decode
+the exported grids once and share them across dolls. `frame()` uses the canonical straight-alpha
+compositor on the selected sheet cells and returns straight RGBA. The adapter takes elapsed
+milliseconds from the host and retains only the last composed frame per doll. The module needs
+no DOM or renderer. The included Canvas example runs from a static HTTP server.
+
+The JavaScript target keeps the existing grid paths, so large layers and mirrors have the
+same representation across targets. It fills the last position in Engines and frameworks
+without changing the keyboard order of the established engine cards. One ES module suffices
+for a `<script type="module">`, workers and bundled games.
+
+Browser Canvas stores premultiplied alpha. Keep palette replacement and exact composition
+on decoded straight RGBA, and use Canvas for presentation. The browser test compares the
+exported module's RGBA against the baked outfit sheet and the Canvas, WebGL, SVG, DOM, CSS
+atlas and worker-produced bitmap pixels at native resolution. [HTML Canvas pixel manipulation](https://html.spec.whatwg.org/multipage/canvas.html#pixel-manipulation)
+
+The WebGPU check uploads palette-adjusted straight RGBA sheets, draws the ordered source
+rectangles with premultiplied source-over blending, and compares texture readback with the
+baked outfit. It reports when the browser provides no adapter. A host can select another
+renderer while keeping the same animation and equipment model. [WebGPU texture copies](https://www.w3.org/TR/webgpu/#texel-copies)
+
 The adjacent `phaser/types.d.ts` is generated from the application's existing manifest, rig and image
 type declarations. Canonical JavaScript JSDoc references that portable schema, with module-specific
 aliases so concatenation cannot introduce duplicate names. No second handwritten schema is maintained.
@@ -148,7 +171,7 @@ renderers or loading on other engines. The engine-neutral JavaScript is authorit
 visibility, cover selection, depth, geometry, pixels, palettes and timeline sampling. Native ports
 implement those same decisions in their host language; changing JavaScript does not update them automatically.
 
-| Operation                                    | Phaser / Phaser AE / GDevelop                       | Godot                                         | Unity                                    |
+| Operation                                    | JavaScript / Phaser / Phaser AE / GDevelop          | Godot                                         | Unity                                    |
 | -------------------------------------------- | --------------------------------------------------- | --------------------------------------------- | ---------------------------------------- |
 | Select animation                             | `play(move, direction, restart = false)`            | `play_anim(move, direction, restart = false)` | `Play(move, direction, restart = false)` |
 | Turn the active move                         | `setDirection(direction)`                           | `set_direction(direction)`                    | `SetDirection(direction)`                |
@@ -159,9 +182,9 @@ implement those same decisions in their host language; changing JavaScript does 
 | Unequip a non-base slot                      | `null`                                              | `""`                                          | `null` or `""`                           |
 | Invalid move, direction, equipment or outfit | Throws before mutation                              | Warning and `false`, before mutation          | Warning and `false`, before mutation     |
 | Turn with no active move                     | Throws before mutation                              | Warning and `false`, before mutation          | Warning and `false`, before mutation     |
-| Disposal                                     | `destroy()`                                         | Native `queue_free()`                         | Native `Destroy(gameObject)`             |
+| Disposal                                     | Release references in JavaScript, `destroy()` in engine adapters | Native `queue_free()` | Native `Destroy(gameObject)` |
 
-All five live controllers (Phaser 3/4, Phaser AE, GDevelop, Godot and Unity) must preserve these behaviors:
+All six live controllers (JavaScript, Phaser 3/4, Phaser AE, GDevelop, Godot and Unity) must preserve these behaviors:
 
 - Selecting the active move/direction preserves its progress. Selecting a different move/direction
   starts at the beginning. Selecting a completed once-only clip replays it. Explicit `restart = true`
@@ -185,7 +208,7 @@ All five live controllers (Phaser 3/4, Phaser AE, GDevelop, Godot and Unity) mus
   warning/boolean results are intentional host-language differences, not permission to fail silently.
 - Unknown material keys in JavaScript replacement maps are retained but have no visual effect; native
   one-material setters reject unknown material IDs. Unknown variant names, like empty strings, use
-  source colors in all five controllers. Phaser mutators return `undefined`; GDevelop returns the doll
+  source colors in all six controllers. JavaScript and Phaser mutators return `undefined`; GDevelop returns the doll
   for chaining. These return conventions do not change rendered results.
 - Stored layer pivots and cell sizes, most-specific depth overrides, slot/role tie order, exact RGB
   swaps, alpha and source-image immutability retain the same meaning in every renderer.
@@ -198,7 +221,7 @@ where applicable, but cannot expose live operations the destination format does 
 
 ### One-shot actions over a loop
 
-| Operation                   | Phaser / Phaser AE / GDevelop     | Godot                               | Unity                             |
+| Operation                   | JavaScript / Phaser / Phaser AE / GDevelop | Godot                               | Unity                             |
 | --------------------------- | --------------------------------- | ----------------------------------- | --------------------------------- |
 | Enable precut action layers | `setActionLayering(enabled)`      | `set_action_layering(enabled)`      | `SetActionLayering(enabled)`      |
 | Start a one-shot action     | `playAction(move, direction)`     | `play_action(move, direction)`      | `PlayAction(move, direction)`     |
@@ -209,7 +232,7 @@ Layering starts off. `canLayerAction` checks all reachable cells of the current 
 
 The Studio uses the canonical fragment splitter, seam measurement and compositor. It pads the whole cached set around the same pivot without changing Live's world scale. Engine sprites are independently translated and have no shared clipping frame. Export preparation writes source-color body fragments with the original grids and pivots and points whole equipment layers at their existing source sheets. Both parts share normal layer ordering. The upper translation is lower hip minus upper hip plus the baked correction. Native controllers consume only prepared assets and metadata. The host game owns travel speed, action input and hit timing.
 
-For configured attacks, gear without complete attack art is omitted from either action mode. It does not block layering; Live retains the hidden-gear or loading notice. Visible lower-slot gear with complete attack art and incomplete walk art forces a full-body action. Exports record the omissions by attack/facing and the blockers by walk/attack/facing, so the five players do not recalculate image coverage. Seam limits are scaled by unpadded rig width, and off-silhouette hips prefer valid measured or requested coordinates before clamping to the occupied silhouette.
+For configured attacks, gear without complete attack art is omitted from either action mode. It does not block layering; Live retains the hidden-gear or loading notice. Visible lower-slot gear with complete attack art and incomplete walk art forces a full-body action. Exports record the omissions by attack/facing and the blockers by walk/attack/facing, which the controllers consume directly. Seam limits are scaled by unpadded rig width, and off-silhouette hips prefer valid measured or requested coordinates before clamping to the occupied silhouette.
 
 ## Maintaining cross-engine consistency
 
@@ -250,6 +273,7 @@ Required scenario coverage lives in these existing harnesses rather than a secon
 | Turning mid-move, including completed clips  | `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`, `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, native `godot-export.test.ts`, `unity-review/NativePlayback.cs` |
 | Rejection atomicity and palette restoration  | Controller unit tests, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                                                                                     |
 | Portable resources and export boundary       | `export-portability.test.ts`, `export-validation.test.ts`                                                                                                                                                  |
+| Plain JavaScript, typed module and playback  | `export-javascript.test.ts`, `export-folder.test.ts`, `live-layering.test.ts`, `export-picker.spec.ts` |
 
 Paths in this table are under `app/test/unit/` or `app/scripts/`. Test exported runtime bytes and
 native controller output; matching source text alone is not evidence of matching engine behavior.
@@ -257,7 +281,7 @@ native controller output; matching source text alone is not evidence of matching
 ## Project folder runtime compatibility
 
 Folder publishing places one runtime per engine in `pixeldoll-<engine>/`, alongside the character
-folders that use it. Godot, Phaser, Phaser AE and Unity publish a shared bundle. Each character keeps
+folders that use it. JavaScript, Godot, Phaser, Phaser AE and Unity publish a shared bundle. Each character keeps
 its own data, sheets and integration guides. ZIP exports still embed their runtime in the archive.
 
 Every new bundle revision must load and play character data written by all earlier revisions of that

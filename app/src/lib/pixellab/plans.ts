@@ -20,6 +20,27 @@ export const PLAN_PRICES = {
 } as const;
 export type PricedTier = keyof typeof PLAN_PRICES;
 
+/** Free / Trial, unknown and unnumbered accounts are estimated at Tier 1 rates. */
+export const pricedTier = (tier: number | null): PricedTier =>
+	tier === 2 || tier === 3 ? tier : 1;
+
+export interface Rate {
+	tier: PricedTier;
+	generations: number;
+}
+
+export function planRate(tier: number | null): Rate {
+	const priced = pricedTier(tier);
+	return { tier: priced, generations: PLAN_PRICES[priced].generations };
+}
+
+export const usdOf = (gens: number, rate: Rate, price: 'low' | 'list' = 'list') =>
+	(gens * PLAN_PRICES[rate.tier][price]) / rate.generations;
+
+/** Value of reported generation usage plus any separate charges billed in USD credits. */
+export const spentUsd = (spent: { generations: number; usd: number }, rate: Rate) =>
+	usdOf(spent.generations, rate) + spent.usd;
+
 export const INPAINT_TIER_ONE_SIDE = 256;
 
 /** Local tier 0 means Free/Trial; it is not an API enum. Unknown/enterprise stays unknown. */

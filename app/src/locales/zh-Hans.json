@@ -449,9 +449,6 @@
 	"detailsSheet": {
 		"notSaved": "此角色已不再保存。",
 		"withItems": "含装备",
-		"itemCost": {
-			"other": "{cost} · {n} 件装备"
-		},
 		"noGenerationDetailsWereSavedForThis": "未为此角色保存生成详情。"
 	},
 	"directionsSheet": {
@@ -932,6 +929,11 @@
 		"favoriteSaveFailed": "无法保存收藏。请重试。",
 		"moveItemTo": "移至槽位",
 		"dragItem": "正在拖动{name}。请放到其他槽位。",
+		"moveItemArtwork": "现有帧保留绘制时的位置。图层顺序按新槽位调整。",
+
+		"moveItemBack": "返回物品操作",
+		"moveItemTookOff": "已卸下{names}。",
+
 		"itemMoved": "已将{name}移至{label}。",
 		"itemMoveBusy": "请先完成或丢弃相关生成，再移动此装备。",
 		"itemMoveChanged": "装备或槽位已变更。请重试。",
@@ -1330,6 +1332,10 @@
 			"generic": {
 				"sub": "自定义集成",
 				"detail": "分图层的精灵图集，附带时序、轴点、装备和调色板数据。游戏引擎需要通过代码读取这些规则。"
+			},
+			"javascript": {
+				"sub": "独立运行时",
+				"detail": "包含分层精灵表、零依赖 JavaScript 播放器和浏览器示例。可使用自己的渲染器绘制。"
 			},
 			"rpgMaker": {
 				"sub": "行走图集",
@@ -2994,6 +3000,7 @@
 			"variantSource": "先为角色添加站立视图，再创建设计款式。",
 			"variantOutput": "此预览缺少帧或包含无效帧。",
 			"savedFrameMissing": "此装备的一个已保存帧在存储中缺失。",
+			"canvasWouldCutArtwork": "动画画布会裁掉已绘制的像素。已保存的图像保持原样，未请求生成装备。",
 			"itemSheetChanged": "计算图集价格后，此装备或动作已更改。请重新打开该装备再检查一次。未请求任何生成。",
 			"itemSheetNoView": "PixelLab 没有在任何视图中绘制装备，因此没有保留任何内容。图集仍保留在活动中。"
 		}
@@ -3541,7 +3548,7 @@
 			"demo": "演示美术免费"
 		},
 		"tierOneRates": "{basis} · Tier 1 价格",
-		"spentToGo": "当前 ≈ {current} · 已花费 {spent} · 还需 {toGo}",
+		"spentToGo": "已保存图像估算 {current} · 已记录金额 {spent} · 还需 {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3577,14 +3584,16 @@
 		"moveSetting": "{frames} 帧 · {model}",
 		"moveNumber": "动作 {n}",
 		"itemNumber": "装备 {n}",
+		"itemEstimateNote": "新设计使用你设置的装备模型，按穿戴装备和纯文本提示估算。参考图像与帧裁剪范围可能影响价格。",
+		"itemJointChecks": "共用关节检查",
 		"imported": "已导入",
 		"frames": "帧",
 		"noMoves": "没有动作",
 		"noItems": "没有装备",
 		"showMore": "显示更多",
 		"held": "手持",
-		"copiedRemade": "复制的：为新动作重新制作",
-		"remade": "为新动作重新制作",
+		"copiedRemade": "复制的装备需要新设计",
+		"remade": "需要新设计",
 		"fitToMoves": "适配动作",
 		"standingOnly": "仅站立",
 		"allMoves": {
@@ -3597,7 +3606,7 @@
 		"recordedUsage": "已记录用量",
 		"savedArtworkOnly": "仅已保存的美术",
 		"unpriced": {
-			"other": "{n} 次调用价格未知"
+			"other": "{n} 次请求未报告费用"
 		}
 	},
 	"shortcut": {
@@ -3931,6 +3940,7 @@
 		"open": "打开角色",
 		"frameSection": "画框与方向",
 		"costSection": "费用",
+		"generationValue": "生成次数按第 {n} 档的标价折算",
 		"adjustFrameDetail": "更改画框大小或角色在其中的位置。",
 		"directionsDetail": "选择哪些朝向要绘制、哪些镜像其他朝向。",
 		"costEstimateDetail": "估算增加动作、状态和物品的费用。",

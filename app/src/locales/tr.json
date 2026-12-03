@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Bu karakter artık kayıtlı değil.",
 		"withItems": "Eşyalarla birlikte",
-		"itemCost": {
-			"one": "{cost} · {n} eşya",
-			"other": "{cost} · {n} eşya"
-		},
 		"noGenerationDetailsWereSavedForThis": "Bu karakterin üretim ayrıntıları kaydedilmemiş."
 	},
 	"directionsSheet": {
@@ -958,6 +954,11 @@
 		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
+		"moveItemArtwork": "Mevcut kareler çizildikleri konumda kalır. Katman sırası yeni yuvaya göre belirlenir.",
+
+		"moveItemBack": "Eşya işlemlerine dön",
+		"moveItemTookOff": "{names} çıkarıldı.",
+
 		"itemMoved": "{name}, {label} yuvasına taşındı.",
 		"itemMoveBusy": "Bu eşyayı taşımadan önce ilgili üretimi tamamla veya iptal et.",
 		"itemMoveChanged": "Eşya veya yuva değişti. Tekrar dene.",
@@ -1367,6 +1368,10 @@
 			"generic": {
 				"sub": "Özel entegrasyon",
 				"detail": "Zamanlama, pivot, ekipman ve palet verileri içeren katman sayfaları. Oyun motorunun bu kuralları okumak için koda ihtiyacı var."
+			},
+			"javascript": {
+				"sub": "Bağımsız çalışma zamanı",
+				"detail": "Katmanlı sprite sayfaları, bağımlılıksız bir JavaScript oynatıcısı ve tarayıcı örneği. Kendi işleyicinizle çizin."
 			},
 			"rpgMaker": {
 				"sub": "Yürüme sayfaları",
@@ -3079,6 +3084,7 @@
 			"variantSource": "Tasarım oluşturmak için karakterin ayakta durduğu bir görünüm gerekli.",
 			"variantOutput": "Bu önizlemede eksik veya geçersiz bir kare var.",
 			"savedFrameMissing": "Bu eşyanın kayıtlı bir karesi depolamada yok.",
+			"canvasWouldCutArtwork": "Animasyon tuvali çizilmiş pikselleri keser. Kayıtlı çizim olduğu gibi duruyor ve eşya üretimi istenmedi.",
 			"itemSheetChanged": "Sayfanın fiyatı hesaplandıktan sonra bu eşya veya animasyon değişti. Yeniden incelemek için eşyayı tekrar açın. Oluşturma istenmedi.",
 			"itemSheetNoView": "PixelLab hiçbir görünümde eşya çizmedi, bu yüzden hiçbir şey tutulmadı. Sayfa Etkinlik bölümünde kalır."
 		}
@@ -3642,7 +3648,7 @@
 			"demo": "Demo görselleri ücretsizdir"
 		},
 		"tierOneRates": "{basis} · Tier 1 fiyatları",
-		"spentToGo": "Mevcut ≈ {current} · Harcanan {spent} · kalan {toGo}",
+		"spentToGo": "Kayıtlı görsel tahmini {current} · Kaydedilen değer {spent} · kalan {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3682,14 +3688,16 @@
 		"moveSetting": "Kare: {frames} · {model}",
 		"moveNumber": "Animasyon {n}",
 		"itemNumber": "Eşya {n}",
+		"itemEstimateNote": "Yeni tasarımlar, eşya modeli ayarınıza göre yalnızca metin istemleriyle giyilen eşyalar için tahmin edilir. Referans görselleri ve kare kırpımları fiyatı değiştirebilir.",
+		"itemJointChecks": "Ortak eklem kontrolleri",
 		"imported": "İçe aktarıldı",
 		"frames": "Kareler",
 		"noMoves": "Animasyon yok",
 		"noItems": "Eşya yok",
 		"showMore": "Daha fazla gösterin",
 		"held": "Elde tutulan",
-		"copiedRemade": "Kopya: yeni animasyonlar için yeniden yapılır",
-		"remade": "Yeni animasyonlar için yeniden yapılır",
+		"copiedRemade": "Kopyalanan eşya için yeni tasarım gerekiyor",
+		"remade": "Yeni tasarım gerekiyor",
 		"fitToMoves": "Animasyonlara uydurun",
 		"standingOnly": "Yalnızca ayakta",
 		"allMoves": {
@@ -3703,8 +3711,8 @@
 		"recordedUsage": "Kayıtlı kullanım",
 		"savedArtworkOnly": "Yalnızca kayıtlı görseller",
 		"unpriced": {
-			"one": "Fiyatı bilinmeyen çağrı: {n}",
-			"other": "Fiyatı bilinmeyen çağrı: {n}"
+			"one": "Maliyeti bildirilmeyen {n} istek",
+			"other": "Maliyeti bildirilmeyen {n} istek"
 		}
 	},
 	"shortcut": {
@@ -4043,6 +4051,7 @@
 		"open": "Karakteri aç",
 		"frameSection": "Çerçeve ve yönler",
 		"costSection": "Maliyet",
+		"generationValue": "Üretim değeri {n}. kademenin liste fiyatıyla tahmin edilir",
 		"adjustFrameDetail": "Çerçeve boyutunu ya da karakterin içindeki yerini değiştir.",
 		"directionsDetail": "Hangi yönlerin çizileceğini ve hangilerinin aynalanacağını seç.",
 		"costEstimateDetail": "Ek hareket, durum ve eşyaların maliyetini tahmin et.",

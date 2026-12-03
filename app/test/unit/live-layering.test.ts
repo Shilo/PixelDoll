@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -479,6 +479,96 @@ test('exports ship precut source layers and exact integer hip registration only 
 	expect(text('godot/paperdoll.gd')).toContain('func can_layer_action');
 	expect(text('unity/Runtime/Paperdoll.cs')).toContain('public string PlayAction');
 	expect(text('gdevelop/game.json')).toContain('upper_PD_');
+
+	// JavaScript reads the same prepared fragments and keeps the gait clock underneath the action.
+	const js = await exportFiles(p, {
+		engines: ['javascript'],
+		baked: false,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	expect(js.errors).toEqual([]);
+	const files = new Map(js.entries.map(({ name, data }) => [name, data]));
+	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
+	const { loadPaperdoll, Paperdoll } = await import(
+		`data:text/javascript;base64,${module.toString('base64')}`
+	);
+	const root = 'https://example.test/hero/';
+	const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+		const bytes = files.get(String(url).slice(root.length));
+		return bytes ? new Response(bytes.slice()) : new Response(null, { status: 404 });
+	});
+	const asset = await loadPaperdoll(new URL('manifest.json', root)).finally(() =>
+		fetch.mockRestore()
+	);
+	const doll = new Paperdoll(asset, {
+		items: { feet: 'boots', main_hand: 'sword', legs: 'trousers', back: 'cape' },
+		variants: {}
+	});
+	doll.play('walk', 'south');
+	expect(doll.playAction('slash', 'south')).toBe('full');
+	expect(
+		doll.layers().every(({ sheet }: { sheet: string }) => !sheet.startsWith('sprites/actions/'))
+	).toBe(true);
+	const actionFrame = doll.frame();
+	expect(() => doll.playAction('missing', 'south')).toThrow('unavailable');
+	expect(doll.frame()).toBe(actionFrame);
+	doll.cancelAction();
+	expect(doll.actionPlaying).toBe(false);
+	expect(doll.cell).toBe(0);
+	doll.setActionLayering(true);
+	expect(doll.playAction('slash', 'south')).toBe('layered');
+	expect(
+		doll
+			.layers()
+			.map(({ sheet }: { sheet: string }) => sheet)
+			.filter((sheet: string) => sheet.startsWith('sprites/actions/'))
+	).toEqual([
+		'sprites/actions/lower/base/base/main/walk.png',
+		'sprites/actions/upper/base/base/main/slash.png'
+	]);
+	const frame = doll.frame();
+	const studio = composeLayeredAction(
+		p,
+		{ feet: 'boots', main_hand: 'sword', legs: 'trousers', back: 'cape' },
+		walk,
+		attack,
+		0,
+		frame
+	);
+	expect(studio.fallback).toBeNull();
+	const aligned = makeImg(studio.frame.w, studio.frame.h);
+	over(aligned, frame, studio.frame.x - frame.x, studio.frame.y - frame.y);
+	expect(aligned.data).toEqual(studio.image?.data);
+	doll.update(50);
+	expect(doll.actionPlaying).toBe(true);
+	expect(doll.cell).toBe(1);
+	doll.update(1000);
+	expect(doll.actionPlaying).toBe(false);
+
+	// A descriptor-only host can steer the gait and keep the last compatible lower pose.
+	const manifest = structuredClone(asset.manifest) as Project['manifest'];
+	manifest.rig.directions.push({ id: 'east' });
+	manifest.rig.animations.find(({ id }) => id === 'walk')!.directions!.push('east');
+	manifest.actionLayers!.pairs[0].blocked.push('boots');
+	const steered = new Paperdoll({ manifest });
+	steered.play('walk', 'south');
+	steered.setActionLayering(true);
+	expect(steered.playAction('slash', 'south')).toBe('layered');
+	const lower = () =>
+		steered
+			.layers()
+			.find(({ sheet }: { sheet: string }) => sheet.startsWith('sprites/actions/lower/'));
+	steered.setDirection('east');
+	steered.update(50);
+	expect(lower().sx).toBe(0);
+	steered.setDirection('south');
+	expect(lower().sx).toBe(64);
+	steered.equip('feet', 'boots');
+	expect(lower()).toBeUndefined();
+	steered.equip('feet', null);
+	expect(lower()).toBeUndefined();
+	expect(steered.actionPlaying).toBe(true);
+	expect(steered.playAction('slash', 'south')).toBe('layered');
 });
 
 function withGearCoverageGaps(project: Project) {

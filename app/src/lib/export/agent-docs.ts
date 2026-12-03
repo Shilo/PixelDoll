@@ -286,6 +286,15 @@ Use the flat walking sheet as the character graphic.
 const API: Record<Engine, string | ((runtimePath?: string) => string)> = {
 	phaser,
 	'phaser-ae': phaserAe,
+	javascript: (runtimePath) => `# JavaScript
+
+Serve the character over HTTP and open javascript/example.html for a working example.
+Import loadPaperdoll and Paperdoll from ${runtimePath ?? 'javascript/paperdoll.mjs'}.
+Keep manifest.json and the referenced PNG sheets together. See javascript/README.txt for the API.
+Load the asset once, create one Paperdoll per actor, and call update(deltaMs) from the game's loop.
+Use layers() for ordered sheet draws or frame() for straight RGBA pixels and the pivot.
+The ES module has no dependencies and does not require a DOM or a particular renderer.
+`,
 	godot,
 	unity,
 	gdevelop: GDEVELOP,
@@ -301,6 +310,7 @@ const TARGET_ENTRY: Record<Engine, string> = {
 	unity: 'Place the character under Assets/ so Unity imports unity/pixeldoll_unity.json.',
 	phaser: 'Load the character in Phaser with phaser/PaperdollContainer.js.',
 	'phaser-ae': 'Load the character in Phaser AE with phaser-ae/paperdoll.js.',
+	javascript: 'Serve the export over HTTP and open javascript/example.html.',
 	gdevelop: 'Open gdevelop/game.json in GDevelop, then Preview.',
 	aseprite: 'Open the .aseprite document in Aseprite.',
 	'rpg-maker': 'Use the walking sheets in RPG Maker MZ, MV, VX Ace or VX.',
@@ -389,6 +399,7 @@ const RUNTIME_NAMES: Record<string, string> = {
 	godot: 'Godot',
 	phaser: 'Phaser',
 	'phaser-ae': 'Phaser AE',
+	javascript: 'JavaScript',
 	unity: 'Unity'
 };
 

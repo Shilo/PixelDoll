@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Este personaje ya no está guardado.",
 		"withItems": "Con objetos",
-		"itemCost": {
-			"one": "{cost} · {n} objeto",
-			"other": "{cost} · {n} objetos"
-		},
 		"noGenerationDetailsWereSavedForThis": "No se guardaron detalles de generación para este personaje."
 	},
 	"directionsSheet": {
@@ -958,6 +954,11 @@
 		"favoriteSaveFailed": "No se pudieron guardar los favoritos. Inténtalo de nuevo.",
 		"moveItemTo": "Mover a ranura",
 		"dragItem": "Estás arrastrando {name}. Suéltalo en otra ranura.",
+		"moveItemArtwork": "Los fotogramas conservan su posición. El orden de las capas sigue la nueva ranura.",
+
+		"moveItemBack": "Volver a las acciones",
+		"moveItemTookOff": "Se quitó {names}.",
+
 		"itemMoved": "{name} se movió a {label}.",
 		"itemMoveBusy": "Termina o descarta la generación relacionada antes de mover este objeto.",
 		"itemMoveChanged": "El objeto o la ranura cambió. Inténtalo de nuevo.",
@@ -1367,6 +1368,10 @@
 			"generic": {
 				"sub": "Integración personalizada",
 				"detail": "Hojas de sprites por capa con tiempos, pivotes, equipo y datos de paleta. Tu motor necesita código para leer estas reglas."
+			},
+			"javascript": {
+				"sub": "Runtime independiente",
+				"detail": "Hojas de sprites por capas, un reproductor JavaScript sin dependencias y un ejemplo para el navegador. Usa tu propio renderizador."
 			},
 			"rpgMaker": {
 				"sub": "Hojas de caminata",
@@ -3079,6 +3084,7 @@
 			"variantSource": "Tu personaje necesita una vista de pie para crear diseños.",
 			"variantOutput": "A esta vista previa le falta un fotograma o hay uno dañado.",
 			"savedFrameMissing": "Falta en el almacenamiento un fotograma guardado de este objeto.",
+			"canvasWouldCutArtwork": "El lienzo de animación recortaría píxeles dibujados. La ilustración guardada sigue intacta y no se solicitó generar el objeto.",
 			"itemSheetChanged": "Este objeto o esta animación cambió desde que se calculó el precio de su hoja. Vuelve a abrir el objeto para revisarlo de nuevo. No se solicitó ninguna generación.",
 			"itemSheetNoView": "PixelLab no dibujó el objeto en ninguna vista, así que no se conservó nada. La hoja sigue en Actividad."
 		}
@@ -3642,7 +3648,7 @@
 			"demo": "El arte de la demo es gratis"
 		},
 		"tierOneRates": "{basis} · precios de Tier 1",
-		"spentToGo": "Actual ≈ {current} · Gastado {spent} · faltan {toGo}",
+		"spentToGo": "Estimación de imágenes guardadas {current} · Valor registrado {spent} · faltan {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3682,14 +3688,16 @@
 		"moveSetting": "{frames} fotogramas · {model}",
 		"moveNumber": "Animación {n}",
 		"itemNumber": "Objeto {n}",
+		"itemEstimateNote": "Para los diseños nuevos se usa el modelo elegido y se supone que son objetos que se llevan puestos, con instrucciones solo de texto. Las referencias y los recortes pueden cambiar el precio.",
+		"itemJointChecks": "Comprobaciones de articulaciones compartidas",
 		"imported": "Importada",
 		"frames": "Fotogramas",
 		"noMoves": "Sin animaciones",
 		"noItems": "Sin objetos",
 		"showMore": "Mostrar más",
 		"held": "En la mano",
-		"copiedRemade": "Copiado: se rehace para animaciones nuevas",
-		"remade": "Se rehace para animaciones nuevas",
+		"copiedRemade": "El objeto copiado necesita un diseño nuevo",
+		"remade": "Necesita un diseño nuevo",
 		"fitToMoves": "Ajustar a las animaciones",
 		"standingOnly": "Solo de pie",
 		"allMoves": {
@@ -3703,8 +3711,8 @@
 		"recordedUsage": "Uso registrado",
 		"savedArtworkOnly": "Solo arte guardado",
 		"unpriced": {
-			"one": "{n} llamada sin precio",
-			"other": "{n} llamadas sin precio"
+			"one": "{n} solicitud sin coste informado",
+			"other": "{n} solicitudes sin coste informado"
 		}
 	},
 	"shortcut": {
@@ -4043,6 +4051,7 @@
 		"open": "Abrir personaje",
 		"frameSection": "Marco y direcciones",
 		"costSection": "Coste",
+		"generationValue": "Valor de las generaciones estimado a la tarifa de lista del nivel {n}",
 		"adjustFrameDetail": "Cambia el tamaño del marco o dónde se sitúa el personaje.",
 		"directionsDetail": "Elige qué orientaciones se dibujan y cuáles reflejan otra.",
 		"costEstimateDetail": "Calcula cuánto costarían más movimientos, estados y objetos.",
