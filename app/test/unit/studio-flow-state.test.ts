@@ -2185,6 +2185,40 @@ describe('undo history', () => {
 		expect(s.doc.undo).toEqual([]);
 	});
 
+	test('a quiet reload restores an interrupted outfit save alongside newer saved equipment', async () => {
+		const { s, saved } = await opened('rig-a');
+		const { dressOf } = await import('../../src/lib/dress/project.ts');
+		const pending = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => pending.get(key) ?? null,
+			setItem: (key: string, value: string) => pending.set(key, value),
+			removeItem: (key: string) => pending.delete(key)
+		});
+		const record = saved.get('rig-a');
+		const initial = structuredClone(record.dress.current);
+		const key = 'pixeldoll.unsaved.rig-a';
+		pending.set(
+			key,
+			JSON.stringify({
+				...dressOf(record.manifest, {
+					...initial,
+					items: { ...initial.items, head: 'hat_wizard' }
+				}),
+				outfitBase: initial
+			})
+		);
+		record.dress.current.items.back = 'cape_red';
+
+		await s.openProject('rig-a', { quiet: true });
+
+		expect(s.doc.items).toMatchObject({ head: 'hat_wizard', back: 'cape_red' });
+		expect(saved.get('rig-a').dress.current.items).toMatchObject({
+			head: 'hat_wizard',
+			back: 'cape_red'
+		});
+		expect(pending.has(key)).toBe(false);
+	});
+
 	test('a dress step made before Adjust frame still undoes and redoes over the changed frame', async () => {
 		const { s, saved } = await opened('rig-a');
 		s.wear('hat_wizard');

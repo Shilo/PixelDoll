@@ -24,6 +24,7 @@ import {
 	itemHides,
 	archiveFixtureDress,
 	mergeSlotEdits,
+	mergeOutfitEdits,
 	mergeMaterialEdits,
 	openSource,
 	openFixture,
@@ -1366,9 +1367,12 @@ export async function openProject(
 			savedPresets = structuredClone(m.presets),
 			savedHides = structuredClone(itemHides(m.items)),
 			savedMaterials = structuredClone(m.materials);
-		const unsaved = takeUnsaved(id, m),
-			current = unsaved?.current ?? pr; // replace, never merge: a reset or removal deletes keys
-		if (!quiet) {
+		const unsaved = takeUnsaved(id, m);
+		// Recover the snapshot's edits over the saved outfit, including on a quiet Cloud Sync reload.
+		const current = unsaved?.base
+			? mergeOutfitEdits(unsaved.base, unsaved.current, pr)
+			: (unsaved?.current ?? pr);
+		if (!quiet || unsaved) {
 			doc.items = { ...current.items };
 			reconcileItemSlots(doc.items, new Map(m.items.map((it) => [it.id, it.slot])));
 			doc.variants = { ...current.variants };
@@ -1449,7 +1453,7 @@ export async function openProject(
 			presets: savedPresets,
 			hides: savedHides,
 			materials: savedMaterials,
-			current: unsaved?.base ?? pr
+			current: pr
 		};
 		if (!m.rig.directions.some((d) => d.id === ui.dir)) ui.dir = m.rig.directions[0].id;
 		if (!quiet) ui.frame = 0;
