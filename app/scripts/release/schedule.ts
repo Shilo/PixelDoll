@@ -77,3 +77,19 @@ export function manualCutoffs(
 	}
 	return [until];
 }
+
+/** A completed dispatch can be retried, but a fresh request should explain why it has nothing to publish. */
+export function requireManualRelease(
+	cutoff: Date,
+	previous: { cutoff: string; version: string } | undefined,
+	liveVersion: string | undefined
+) {
+	if (previous?.cutoff === cutoff.toISOString()) return;
+	const next = 'Wait for a newer build to deploy to Pages, then run Release now again.';
+	if (!liveVersion) throw new Error(`No successful Pages deployment was live at dispatch. ${next}`);
+	const reason =
+		liveVersion === previous?.version
+			? `The live build v${liveVersion} is already released.`
+			: `The live build v${liveVersion} is not newer than the last release v${previous?.version}.`;
+	throw new Error(`${reason} ${next}`);
+}

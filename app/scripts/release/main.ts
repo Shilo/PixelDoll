@@ -32,7 +32,7 @@ import { commitReleaseFiles, fetchMain, git } from './git.ts';
 import { checkReleaseTarget, publishRelease } from './publish.ts';
 import { updateRelease } from './update.ts';
 import { bannerProblem, emptyNotes, publicNotes } from './notes.ts';
-import { cutoffs, manualCutoffs } from './schedule.ts';
+import { cutoffs, manualCutoffs, requireManualRelease } from './schedule.ts';
 
 const cwd = fileURLToPath(new URL('../../../', import.meta.url));
 const folder = join(cwd, 'releases');
@@ -110,7 +110,7 @@ async function drawBanner(scene: string | undefined, version: string) {
 	}
 }
 
-function options() {
+async function options() {
 	const { values } = parseArgs({
 		options: {
 			'release-now': { type: 'boolean' },
@@ -124,7 +124,15 @@ function options() {
 	// The workflow passes its inputs as RELEASE_* variables; command-line flags work the same for local runs.
 	values['dry-run'] ||= process.env.RELEASE_DRY_RUN === 'true';
 	const releaseNow = !!values['release-now'] || process.env.RELEASE_NOW === 'true';
-	values.until ??= process.env.RELEASE_UNTIL || undefined;
+	if (releaseNow && process.env.GITHUB_ACTIONS === 'true') {
+		const { GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_TOKEN } = process.env;
+		if (!GITHUB_REPOSITORY || !GITHUB_RUN_ID || !GITHUB_TOKEN)
+			throw new Error('Release now requires the GitHub workflow run identity and token');
+		// A rerun uses the same GitHub run ID and its original creation time.
+		values.until = await new GitHub(GITHUB_REPOSITORY, GITHUB_TOKEN).workflowRunCreatedAt(
+			GITHUB_RUN_ID
+		);
+	}
 	values.max ??= process.env.RELEASE_MAX || undefined;
 	values.update ??= process.env.RELEASE_UPDATE?.split(/\s+/).filter(Boolean);
 	const key = process.env.ANTHROPIC_API_KEY;
@@ -186,7 +194,16 @@ async function deployIndex(actions: GitHub, deployments: GitHub) {
 }
 
 async function main() {
-	const { dryRun, notes: showNotes, until, max, key, update, editsSince, releaseNow } = options();
+	const {
+		dryRun,
+		notes: showNotes,
+		until,
+		max,
+		key,
+		update,
+		editsSince,
+		releaseNow
+	} = await options();
 	const token = process.env.GITHUB_TOKEN;
 	// Releases and tags use RELEASE_TOKEN when set: the workflow token may not tag an old commit whose workflow files
 	// differ from today's. Git pushes keep the workflow token, so the bot's own commits never trigger workflows.
@@ -261,7 +278,7 @@ async function main() {
 	const lookups = due.filter((date) => date !== stagedDate);
 	if (
 		releaseNow &&
-		(!previousDate || until > previousDate) &&
+		(!previousDate || +until !== +previousDate) &&
 		!lookups.some((date) => +date === +until)
 	)
 		lookups.push(until);
@@ -341,6 +358,10 @@ async function main() {
 	// when it lists a release.
 	// An index pushed by an earlier run must reach the site even if this run's release later fails.
 	if (!dryRun && previous) await deployIndex(actions, deployments);
+	if (releaseNow && !plans.length) {
+		const sha = builds.get(+until);
+		requireManualRelease(until, previous, sha ? appVersion(cwd, sha).version : undefined);
+	}
 	let indexInRun = 0;
 	let listed = 0;
 	let failure: unknown;

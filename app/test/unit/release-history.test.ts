@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildChanges, collectCommits, userCommits } from '../../scripts/release/changes.ts';
 import { liveBuilds } from '../../scripts/release/deployments.ts';
 import { deployRunTitle, GitHub } from '../../scripts/release/github.ts';
-import { cutoffs, manualCutoffs } from '../../scripts/release/schedule.ts';
+import { cutoffs, manualCutoffs, requireManualRelease } from '../../scripts/release/schedule.ts';
 import { appVersion } from '../../version.ts';
 
 const anchor = '2026-10-23';
@@ -116,6 +116,38 @@ it('selects the actual last success at each cutoff and paginates deployments and
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('reports a manual dispatch with no new live build and accepts a replay at its published cutoff', () => {
+	const cutoff = at('2026-12-02T12:00:00Z');
+	const previous = { cutoff: '2026-11-27T15:00:00.000Z', version: '1.4.20' };
+	expect(() => requireManualRelease(cutoff, previous, '1.4.20')).toThrow(
+		/live build v1\.4\.20 is already released.*deploy to Pages/
+	);
+	expect(() => requireManualRelease(cutoff, previous, '1.4.19')).toThrow(
+		/live build v1\.4\.19 is not newer/
+	);
+	expect(() => requireManualRelease(cutoff, undefined, undefined)).toThrow(
+		/no successful Pages deployment/i
+	);
+	expect(() =>
+		requireManualRelease(cutoff, { ...previous, cutoff: cutoff.toISOString() }, undefined)
+	).not.toThrow();
+});
+
+it('reads the original run creation time even on a workflow rerun', async () => {
+	const request = vi.fn(async (_url: URL) =>
+		Response.json({
+			created_at: '2026-12-02T12:00:00Z',
+			run_started_at: '2026-12-03T15:00:00Z',
+			run_attempt: 2
+		})
+	);
+	vi.stubGlobal('fetch', request);
+	const github = new GitHub('Shilo/PixelDoll');
+	await expect(github.workflowRunCreatedAt('123')).resolves.toBe('2026-12-02T12:00:00Z');
+	expect(request.mock.calls[0]?.[0].pathname).toBe('/repos/Shilo/PixelDoll/actions/runs/123');
+	await expect(github.workflowRunCreatedAt('../123')).rejects.toThrow(/Invalid.*run ID/);
+});
 
 it('uses the canonical shipped history and nets standard reverts and reverts of reverts', () => {
 	const repo = mkdtempSync(join(tmpdir(), 'pixeldoll-release-'));
