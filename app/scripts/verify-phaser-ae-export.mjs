@@ -466,6 +466,23 @@ async function behavior(page, archive, check) {
 		note(d.elapsed === progress, 'repeat: selecting the active clip must keep its progress');
 		d.play(first.id, dir0, true);
 		note(d.elapsed === 0, 'restart: an explicit restart must start over');
+		const role = m.export?.roles?.walk?.[dir0] ?? null;
+		note(
+			d.roleClip('walk', dir0) === role && d.roleClip('toString', dir0) === null,
+			'role: roleClip must read the exported role for the facing'
+		);
+		if (role) {
+			note(
+				d.playRole('walk', dir0, true) === role && d.anim === role && d.elapsed === 0,
+				'role: playRole must play the role clip'
+			);
+			await step(3);
+			const progress = d.elapsed;
+			note(
+				progress > 0 && d.playRole('walk', dir0) === role && d.elapsed === progress,
+				'role: playRole must keep progress like play'
+			);
+		}
 		const once = m.rig.animations.find((a) => !a.loop);
 		if (once) {
 			const dir = (once.directions ?? m.rig.directions.map((x) => x.id))[0];
@@ -605,6 +622,7 @@ async function behavior(page, archive, check) {
 		}
 		d.teleport(300, 300);
 		rejects(d, () => d.play('missing-move', dir0), 'unknown move');
+		rejects(d, () => d.playRole('not-a-role', dir0), 'role without a clip');
 		rejects(d, () => d.play(first.id, 'nowhere'), 'unknown direction');
 		rejects(d, () => d.setDirection('nowhere'), 'unknown turn');
 		rejects(

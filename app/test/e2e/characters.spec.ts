@@ -462,6 +462,32 @@ test.describe('first Studio render with a stalled Japanese catalog', () => {
 	});
 });
 
+test('the demo quick ZIP carries its Play mode clips', async ({ page }, info) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem(
+			'pixeldoll.tips',
+			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
+		);
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await page.goto(
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	await page
+		.getByRole('button', { name: 'More actions for Adventurer (demo)', exact: true })
+		.click();
+	const downloaded = page.waitForEvent('download');
+	await page.getByRole('menuitem', { name: 'Download ZIP', exact: true }).click();
+	const files = await unzip(new Uint8Array(await readFile((await (await downloaded).path())!)));
+	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')!));
+	// The demo has no saved record, yet its Play mode walk and attack still reach the game files.
+	const everywhere = { south: 'walk', north: 'walk', east: 'walk', west: 'walk' };
+	expect(manifest.export.roles.walk).toEqual(everywhere);
+	expect(manifest.export.roles.attack).toEqual({ south: 'cross-punch' });
+});
+
 test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');

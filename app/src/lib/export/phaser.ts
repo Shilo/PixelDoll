@@ -189,6 +189,16 @@ export class Paperdoll {
     this.sync();
   }
 
+  /** The clip a Play mode action plays in this facing (see roleClip in the core), or null. */
+  roleClip(role, dir) { return roleClip(this.m, role, dir); }
+  /** Plays the clip a Play mode action uses in this facing and returns its ID; throws before any change when none. */
+  playRole(role, dir, restart = false) {
+    const anim = roleClip(this.m, role, dir);
+    if (anim === null) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + dir);
+    this.play(anim, dir, restart);
+    return anim;
+  }
+
   /** Turns the active move without restarting it: playlist entry, time, loop count and completion are kept. */
   setDirection(dir) {
     const move = this.m.rig.animations.find((a) => a.id === this.anim), anims = this.body.anims;
@@ -331,7 +341,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 11,
+	revision: 12,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }
@@ -379,6 +389,7 @@ Call setActionLayering(true) to enable moving attacks when the ${folder ? 'chara
 
 play(anim, dir) preserves an active clip's progress, starts changed moves/directions at the beginning and replays a completed once-only clip. Pass true as the third argument to restart explicitly.
 doll.setDirection(dir) turns the active move (e.g. an aimed attack) while keeping its frame, time, loop position and completion; it emits no start or complete events. The current direction is a no-op; an unavailable direction or no active move throws before changing state.
+doll.playRole(role, dir) plays the clip PixelDoll's Play mode uses for an action in that facing (idle, walk, run, jump, attack, attackUp or attackDown), including the character's Play mode choices and fallbacks, and returns its ID; it throws before changing state when the action has no clip there. doll.roleClip(role, dir) returns the same ID or null, for example to start an attack over the walk with playAction.
 Invalid move/direction, equipment and outfit IDs throw before changing state. Equip an item with doll.equip(slot, itemId); null empties any slot but the base.
 Recolor with doll.setVariants({ "<material-id>": "<variant-id>" }).
 setVariants replaces all explicit color selections. Omitted keys or null restore material defaults; an empty-string selection uses source colors. Linked materials follow their target's selection. Only variants listed in materials[].variants can be selected; an unknown material or variant id selects nothing.

@@ -56,6 +56,7 @@ const png = (im) => {
 	]);
 };
 const m = gdFixture();
+m.export = { ...m.export, roles: { walk: { south: 'walk' } } };
 const other = gdFixture();
 other.rig.baseHash = 'sha256:' + '2'.repeat(64);
 const stateId = 'ready-stance';
@@ -299,6 +300,20 @@ try {
 			} catch {
 				rejects = true;
 			}
+			const roleBefore = [d.anim.id, d.dir, d.elapsed];
+			let roleRejects = false;
+			try {
+				d.playRole('jump', 'south');
+			} catch {
+				roleRejects = JSON.stringify([d.anim.id, d.dir, d.elapsed]) === JSON.stringify(roleBefore);
+			}
+			const roles = {
+				walk: d.roleClip('walk', 'south'),
+				missing: d.roleClip('walk', 'east'),
+				played: d.playRole('walk', 'south', true),
+				anim: d.anim.id,
+				rejects: roleRejects
+			};
 			d.destroy();
 			const destroyed = d.nodes.size === 0 && second.nodes.size > 0;
 			return {
@@ -323,6 +338,7 @@ try {
 				hatHidden,
 				hiddenHair,
 				rejects,
+				roles,
 				destroyed,
 				distinctLibraries
 			};
@@ -351,6 +367,13 @@ try {
 	assert.deepEqual(result.origins, { body: [319, 238], hat: [318, 237] });
 	assert.equal(result.stopped, 1);
 	assert.ok(result.repeatedPlay && result.replay && result.restart);
+	assert.deepEqual(result.roles, {
+		walk: 'walk',
+		missing: null,
+		played: 'walk',
+		anim: 'walk',
+		rejects: true
+	});
 	assert.deepEqual(result.stateStart, { id: stateId, cell: 0, marker: [255, 0, 255, 255] });
 	assert.ok(
 		result.stateContinues &&

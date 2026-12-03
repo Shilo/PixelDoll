@@ -259,7 +259,14 @@ test.skipIf(!process.env.GODOT_BIN)(
 		project.manifest.items[0].exportId = nativeBodyId;
 		project.manifest.items.find((item) => item.id === 'hat')!.exportId = nativeHatId;
 		project.manifest.items.find((item) => item.id === 'cape')!.exportId = nativeCapeId;
-		const output = await exportFiles(project, { engines: ['godot'], baked: true });
+		const output = await exportFiles(project, {
+			engines: ['godot'],
+			baked: true,
+			roles: {
+				walk: { south: ['walk-fast'], west: ['walk-fast'], east: ['walk-fast'] },
+				idle: { south: ['ready-stance', 'walk-fast'], west: ['ready-stance', 'walk-fast'] }
+			}
+		});
 		expect(output.errors).toEqual([]);
 		for (const entry of output.entries) {
 			const path = join(directory, entry.name);
@@ -299,7 +306,7 @@ test.skipIf(!process.env.GODOT_BIN)(
 		writeFileSync(join(directory, 'native.log'), run.stdout + run.stderr);
 		expect(run.status, run.stdout + run.stderr).toBe(0);
 		expect(run.stdout + run.stderr).not.toMatch(/SCRIPT ERROR|ERROR:/);
-		expect((run.stderr.match(/WARNING: PixelDoll:/g) ?? []).length).toBe(10);
+		expect((run.stderr.match(/WARNING: PixelDoll:/g) ?? []).length).toBe(11);
 		expect(run.stdout).toContain('GODOT_EXPORT_PASS');
 		expect(readFileSync(join(directory, 'native.log'), 'utf8')).toContain('GODOT_EXPORT_PASS');
 		writeFileSync(
@@ -332,7 +339,7 @@ test.skipIf(!process.env.GODOT_BIN)(
 		writeFileSync(join(directory, 'packed-runtime.log'), packed.stdout + packed.stderr);
 		expect(packed.status, packed.stdout + packed.stderr).toBe(0);
 		expect(packed.stdout + packed.stderr).not.toMatch(/ERROR:/);
-		expect((packed.stderr.match(/WARNING: PixelDoll:/g) ?? []).length).toBe(10);
+		expect((packed.stderr.match(/WARNING: PixelDoll:/g) ?? []).length).toBe(11);
 		expect(packed.stdout).toContain('GODOT_EXPORT_PASS');
 	},
 	120_000
@@ -490,6 +497,15 @@ func run() -> void:
 		for i in 45:
 			await process_frame
 			check(doll.get_node("hair_fg").frame == doll.body.frame, "Layer frame synchronization")
+	check(doll.role_clip("walk", "south") == "walk-fast" and doll.role_clip("walk", "west") == "walk-fast", "Role clips resolve per facing, including mirrored facings")
+	check(doll.role_clip("walk", "east") == "" and doll.role_clip("jump", "south") == "", "Facings and roles without a clip report none")
+	check(doll.role_clip("idle", "south") == "ready-stance", "A State can serve a role")
+	doll.play_anim("walk-fast", "south", true)
+	doll.body.set_frame_and_progress(1, 0.3)
+	check(doll.play_role("walk", "south") == "walk-fast" and doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.3), "play_role keeps progress like play_anim")
+	check(doll.play_role("walk", "south", true) == "walk-fast" and doll.body.frame == 0, "play_role restart starts over")
+	check(doll.play_role("jump", "south") == "" and doll.anim == "walk-fast" and doll.dir == "south", "A missing role warns and keeps playback")
+	check(doll.play_role("idle", "west") == "ready-stance" and doll.anim == "ready-stance" and doll.dir == "west", "play_role switches clip and facing")
 	doll.queue_free()
 	await process_frame
 	print("GODOT_EXPORT_PASS" if fails == 0 else "GODOT_EXPORT_FAIL: %s" % fails)

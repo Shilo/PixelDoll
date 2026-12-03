@@ -952,6 +952,46 @@ test('externally refreshed playback settings rebuild the already prepared ZIP', 
 	);
 });
 
+test('the ZIP carries the Play mode clips and rebuilds when a Play mode choice changes', async ({
+	page
+}, info) => {
+	const id = await savedExport(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
+	const button = dialog.getByRole('button', { name: /^Download ZIP/ });
+	const exported = async () => {
+		await expect(button).toBeEnabled();
+		const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+		const files = await unzip(new Uint8Array(await readFile((await download.path())!)));
+		return JSON.parse(new TextDecoder().decode(files.get('manifest.json')!));
+	};
+	const automatic = await exported();
+	const clips: string[] = automatic.rig.animations.map((move: { id: string }) => move.id);
+	expect(clips).toContain('walk');
+	// Automatic detection walks with the walk clip, and Run falls back to it.
+	expect(automatic.export.roles.walk).toEqual({ south: 'walk' });
+	expect(automatic.export.roles.run).toEqual({ south: 'walk' });
+	const other = clips.find((clip) => clip !== 'walk' && clip !== 'default')!;
+	// Downloading closes Export. Reopen it and change the choice after the ZIP is prepared.
+	await page.getByRole('banner').getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(dialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeChecked();
+	await expect(button).toBeEnabled();
+	await page.evaluate(
+		async ({ id, other }) => {
+			const path = '/src/studio/experience/liveViews.ts';
+			const { chooseLiveRole } = await import(path);
+			chooseLiveRole(id, 'walk', other);
+		},
+		{ id, other }
+	);
+	const chosen = await exported();
+	expect(chosen.export.roles.walk).toEqual({ south: other });
+	expect(chosen.export.roles.run).toEqual({ south: other });
+});
+
 test('loading global preferences preserves native focus and permits settings navigation before the read completes', async ({
 	page
 }, info) => {

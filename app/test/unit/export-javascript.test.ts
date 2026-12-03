@@ -10,6 +10,10 @@ import { cellHash, DIRECTIONS } from '../../src/lib/rig/rig.ts';
 import { decodePngBytes } from '../../src/lib/runtime/png.js';
 import { runtimeSources } from '../../src/lib/runtime/sources.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
+import { exportPlayRoles } from '../../src/studio/experience/liveViews.ts';
+import { experience } from '../../src/studio/experience/state.svelte.ts';
+
+vi.hoisted(() => Object.assign(globalThis, { $state: <T>(value: T) => value }));
 
 const root = 'https://example.test/game%20folder/hero/';
 
@@ -182,6 +186,90 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 	await expect(loadPaperdoll(manifestUrl)).resolves.toMatchObject({ manifest: asset.manifest });
 });
 
+test('Play mode roles export per facing and play through playRole', async () => {
+	const project = await folderExportFixture();
+	const { rig, items } = project.manifest;
+	rig.directions = [
+		{ id: 'south' },
+		{ id: 'north' },
+		{ id: 'east' },
+		{ id: 'west', mirrorOf: 'east' }
+	];
+	const walk = rig.animations.find(({ id }) => id === 'walk')!;
+	walk.exportId = 'stroll';
+	rig.animations.push({ ...structuredClone(walk), id: 'run', exportId: undefined });
+	const clear = makeImg(rig.cell.w, rig.cell.h),
+		clearHash = await cellHash(clear);
+	project.images.set(clearHash, clear);
+	for (const item of items) {
+		const cells = item.layers[0].cells!;
+		delete cells.walk.west;
+		const [first] = cells.walk.south!;
+		// Run is complete facing south, has an authored transparent frame facing north (Play mode plays it) and only
+		// fully transparent artwork facing east (Play mode skips it), so east and its mirror west fall back to Walk.
+		cells.run = {
+			south: [first, first, first],
+			north: [first, null, first],
+			east: [clearHash, clearHash, clearHash]
+		};
+	}
+	experience.liveRoles = { 'roles-test': { idle: 'rest', attack: 'gone' } };
+	const roles = exportPlayRoles('roles-test', project)!;
+	experience.liveRoles = {};
+	expect(roles.run).toEqual({
+		south: ['run', 'walk', 'rest'],
+		north: ['run', 'walk'],
+		east: ['walk'],
+		west: ['walk']
+	});
+	expect(roles.attack).toBeUndefined();
+	// Damaged data ships without roles and leaves recovery to the export.
+	const damaged = structuredClone(project.manifest);
+	(damaged.rig.animations[0] as { frames: unknown }).frames = [null];
+	expect(exportPlayRoles('roles-test', { ...project, manifest: damaged })).toBeUndefined();
+	const result = await exportFiles(project, { engines: ['javascript'], baked: false, roles });
+	expect(result.errors).toEqual([]);
+	const files = new Map(result.entries.map(({ name, data }) => [name, data]));
+	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
+	const everywhere = { south: 'stroll', north: 'stroll', east: 'stroll', west: 'stroll' };
+	expect(manifest.export.roles).toEqual({
+		idle: { south: 'rest' },
+		walk: everywhere,
+		run: { ...everywhere, south: 'run', north: 'run' }
+	});
+	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
+	const { Paperdoll } = await import(`data:text/javascript;base64,${module.toString('base64')}`);
+	const doll = new Paperdoll({ manifest });
+	expect(doll.roleClip('run', 'north')).toBe('run');
+	expect(doll.roleClip('run', 'east')).toBe('stroll');
+	expect(doll.roleClip('jump', 'south')).toBeNull();
+	expect(doll.roleClip('toString', 'south')).toBeNull();
+	expect(doll.playRole('walk', 'west')).toBe('stroll');
+	doll.update(120);
+	const before = doll.layers();
+	expect(() => doll.playRole('idle', 'north')).toThrow('no clip for role/direction idle/north');
+	expect(() => doll.playRole('attack', 'south')).toThrow('no clip');
+	expect(doll.cell).toBe(1);
+	expect(doll.layers()).toEqual(before);
+	expect(doll.playRole('run', 'south')).toBe('run');
+	expect(doll.cell).toBe(0);
+	doll.update(120);
+	expect(doll.playRole('run', 'south')).toBe('run');
+	expect(doll.cell).toBe(1);
+	expect(doll.playRole('run', 'south', true)).toBe('run');
+	expect(doll.cell).toBe(0);
+	// An export without Play mode data keeps ordinary playback and names no role clips.
+	const plain = await exportFiles(project, { engines: ['javascript'], baked: false });
+	const old = JSON.parse(
+		new TextDecoder().decode(plain.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	expect(old.export.roles).toBeUndefined();
+	const legacy = new Paperdoll({ manifest: old });
+	expect(legacy.roleClip('walk', 'south')).toBeNull();
+	expect(() => legacy.playRole('walk', 'south')).toThrow('no clip');
+	legacy.play('stroll', 'south');
+});
+
 test('a standalone TypeScript consumer can use the exported declarations', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'pixeldoll-javascript-types-'));
 	try {
@@ -196,10 +284,12 @@ test('a standalone TypeScript consumer can use the exported declarations', async
 			const doll = new Paperdoll(asset);
 			doll.applyPreset({ items: {}, variants: { hat: null } });
 			doll.setVariants({ hat: null });
+			const walk: string | null = doll.roleClip('walk', 'south');
+			const played: string = doll.playRole('idle', 'south', true);
 			const clip = doll.manifest.rig.animations[0];
 			const cell: number = sampleTimeline(clip.frames, 100, clip.loop);
 			const pixels: Uint8ClampedArray = doll.frame().data;
-			export { cell, pixels };
+			export { cell, pixels, walk, played };
 		`
 		);
 		const program = ts.createProgram([entry], {

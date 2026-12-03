@@ -3,7 +3,7 @@
 import { CURRENT_OUTFIT_ID, itemExportId } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
 import type { ActionSheetOptions } from './sheets.ts';
-import { exportZip, type ExportResult, type NoteTerm } from './export.ts';
+import { exportZip, type ExportOptions, type ExportResult, type NoteTerm } from './export.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
 import { coverageGaps, missingFrames, moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
 import { pruneOutfitItems } from '../equipment/outfit-items.ts';
@@ -92,6 +92,7 @@ async function requestedExport(
 		readFrameArtwork?: (hash: Sha256) => Promise<Img>;
 		rpgWalk?: string;
 		actionLayering?: ActionSheetOptions;
+		roles?: ExportOptions['roles'];
 		/** A fixed manifest timestamp, so a project folder republish of an unchanged character writes identical files. */
 		exportedAt?: string;
 		filesOnly?: boolean;
@@ -359,6 +360,7 @@ async function requestedExport(
 			historyArtwork,
 			rpgWalk: o.rpgWalk,
 			actionLayering: o.actionLayering,
+			roles: o.roles,
 			exportedAt: o.exportedAt,
 			filesOnly: o.filesOnly,
 			layout: o.layout,

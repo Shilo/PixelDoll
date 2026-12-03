@@ -6,7 +6,7 @@ import { handHides, hidesOf, layerFrame, variantCovers } from '../compose/compos
 import { portableAssetName } from './paths.ts';
 import { exportUnit } from '../rig/rig.ts';
 
-const UNITY_RUNTIME_REVISION = 3;
+const UNITY_RUNTIME_REVISION = 4;
 const UNITY_RUNTIME_FORMAT = 2;
 
 function exportId(m: Manifest): string {
@@ -44,6 +44,9 @@ export function unityJson(m: Manifest, folder = false) {
 				cells: pair.cells.map((cell) => (cell ? { ...cell, eligible: true } : { eligible: false }))
 			})) ?? [],
 		directions: rig.directions.map((d) => d.id),
+		roles: Object.entries(m.export?.roles ?? {}).flatMap(([role, facings]) =>
+			Object.entries(facings ?? {}).map(([direction, clip]) => ({ role, direction, clip }))
+		),
 		animations: rig.animations.map((a) => ({
 			id: a.id,
 			loop: a.loop,
@@ -128,6 +131,8 @@ namespace PixelDoll
     [Serializable] public class PdRamp { public string id; public string[] ramp; }
     [Serializable] public class PdMaterial { public string id, owner, linkTo, defaultVariant; public string[] ramp; public PdRamp[] variants; }
     [Serializable] public class PdPreset { public string id; public PdEquip[] items; public PdVariant[] variants; }
+    /// The clip a Play mode action plays in one facing, as PixelDoll resolved it at export.
+    [Serializable] public class PdRole { public string role, direction, clip; }
     [Serializable]
     public class PaperdollData
     {
@@ -135,6 +140,7 @@ namespace PixelDoll
         public int cellW, cellH, pivotX, pivotY;
         public float ppu;
         public string[] directions;
+        public PdRole[] roles;
         public PdAnim[] animations;
         public PdActionPair[] actionPairs;
         public PdActionOmission[] actionOmissions;
@@ -184,6 +190,22 @@ namespace PixelDoll
             if (restart || (!move.loop && current.shortNameHash == Animator.StringToHash(stateName) && current.normalizedTime >= 1f)) animator.Play(stateName, 0, 0f);
             else animator.Play(stateName);
             return true;
+        }
+
+        /// The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays in dir, as PixelDoll
+        /// resolved it at export with the character's choices and fallbacks; "" when there is none.
+        public string RoleClip(string role, string dir)
+        {
+            var entry = data.roles == null ? null : Array.Find(data.roles, r => r.role == role && r.direction == dir);
+            return entry?.clip ?? "";
+        }
+
+        /// Plays RoleClip(role, dir) and returns its ID; warns and returns "" without changing state when there is none.
+        public string PlayRole(string role, string dir, bool restart = false)
+        {
+            var anim = RoleClip(role, dir);
+            if (anim == "") { Debug.LogWarning("PixelDoll: no clip for role/direction " + role + "/" + dir, this); return ""; }
+            return Play(anim, dir, restart) ? anim : "";
         }
 
         /// Turns the active move to dir without restarting it: playlist entry, time, loop count and completion are kept.
@@ -1077,7 +1099,8 @@ PPU ${m.export?.pixelsPerUnit ?? exportUnit(m.rig)} and pivot at the feet. Outpu
 ${data.name}.controller and ${data.name}.prefab
 (Sorting Group + Paperdoll + one SpriteRenderer per slot/role and a hidden animation clock).
 Use the prefab (or a prefab variant), not sprites of the layer sheets: the importer slices those sheets itself.
-Runtime namespace: ${ns}. Paperdoll.Play(anim, dir, restart = false), SetDirection(dir), Equip(slot, itemId), ApplyPreset(presetId), SetVariant(materialId, variantName).
+Runtime namespace: ${ns}. Paperdoll.Play(anim, dir, restart = false), PlayRole(role, dir, restart = false), RoleClip(role, dir), SetDirection(dir), Equip(slot, itemId), ApplyPreset(presetId), SetVariant(materialId, variantName).
+PlayRole(role, dir) plays the clip PixelDoll's Play mode uses for an action in that facing (idle, walk, run, jump, attack, attackUp or attackDown), including the character's Play mode choices and fallbacks, and returns its ID. It warns and returns an empty string without changing playback when the action has no clip there. RoleClip(role, dir) returns the same ID or an empty string, for example to start an attack over the walk with PlayAction.
 Call SetActionLayering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments. CanLayerAction(move, direction) checks the whole action set and equipped gear. Invalid PlayAction calls warn and return an empty string without changing playback. PlayAction(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Read IsActionPlaying for completion. Calling Play cancels the action. An outfit that cannot be layered switches the action to full once; it stays full until the next action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
 Play preserves an active clip's progress. Calling it again after the same non-looping clip completes replays that clip.
 Changed moves/directions start at the beginning. Pass true as Play's third argument to restart explicitly.

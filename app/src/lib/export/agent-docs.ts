@@ -77,6 +77,7 @@ Full guide: phaser/README.txt. The loader registers Phaser atlases from the PNG 
     const model = await loadPaperdoll(this, '${runtimePath ? '<folder>' : 'assets'}/<character>/')   // the folder with manifest.json
     const doll = new Paperdoll(this, 200, 150, model)                // 200,150 is the pivot: the feet
     doll.play('walk', 'south')
+    doll.playRole('walk', 'south')                                  // the clip PixelDoll's Play mode walks with
     doll.applyPreset(model.presets[0].id)                            // items and colors together; it also replaces setVariants choices
     doll.equip('body', 'vest_leather')                               // after a preset; null empties a slot
     doll.setVariants({ '<material-id>': '<variant-id>' })             // only ids listed in manifest.json
@@ -149,6 +150,7 @@ manifest's "screen".`
     // in its enter(), synchronously:
     const doll = new Paperdoll(game, 360, 640, hero)          // 360,640 is the pivot: the feet
     doll.play('<move-id>', '<direction>')
+    doll.playRole('walk', '<direction>')                      // the clip PixelDoll's Play mode walks with
     doll.applyPreset(hero.presets[0].id)                      // items and colors together
     doll.equip('<slot-id>', '<item-id>')                      // after a preset; null empties a slot
     doll.setVariants({ '<material-id>': '<variant-id>' })     // only ids listed in manifest.json
@@ -171,6 +173,7 @@ Full guide: godot/README.txt.
     var doll = preload("res://characters/<character>/godot/Paperdoll.tscn").instantiate()
     add_child(doll)
     doll.play_anim("walk", "south")
+    doll.play_role("walk", "south")     # the clip PixelDoll's Play mode walks with
     doll.set_preset("outfit_id")        # items and colors together; it replaces earlier selections
     doll.equip("main_hand", "sword")    # after a preset; "" empties a slot
 
@@ -206,6 +209,7 @@ run Tools > PixelDoll > <export id> > Import. Then in play mode:`
 }
 
     doll.Play("walk", "south");
+    doll.PlayRole("walk", "south");       // the clip PixelDoll's Play mode walks with
     doll.Equip("main_hand", "sword");     // null or "" empties a slot
     doll.ApplyPreset("outfit_id");
 
@@ -227,6 +231,7 @@ In a later JavaScript event:
     const doll = library.dolls[0];
     doll.x = 320; doll.y = 240;            // the shared pivot
     doll.play('walk', 'south');
+    doll.playRole('walk', 'south');        // the clip PixelDoll's Play mode walks with
     doll.equip('main_hand', 'sword');      // null empties a slot
     doll.applyPreset('outfit_id');
 

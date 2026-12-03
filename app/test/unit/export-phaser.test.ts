@@ -259,14 +259,25 @@ test('Phaser repeated play preserves active progress, supports explicit restart 
 	const m = fixture(),
 		api = runtime(),
 		h = sceneHarness();
+	(m as any).export = { ...(m as any).export, roles: { walk: { south: 'walk' } } };
 	browserHarness(m);
 	const loaded = await api.loadPaperdoll(h.scene, '/hero/');
 	const doll = new api.Paperdoll(h.scene, 0, 0, loaded);
-	doll.play('walk', 'south');
+	expect(doll.playRole('walk', 'south')).toBe('walk');
 	doll.body.anims.currentFrame = { textureFrame: 'walk_south_0' };
+	expect(doll.playRole('walk', 'south')).toBe('walk');
+	expect(doll.body.anims.currentFrame.textureFrame).toBe('walk_south_0');
+	expect(doll.roleClip('jump', 'south')).toBeNull();
+	expect(() => doll.playRole('walk', 'east')).toThrow('no clip for role/direction walk/east');
+	expect(() => doll.playRole('jump', 'south')).toThrow('no clip');
+	expect([doll.anim, doll.dir, doll.body.anims.currentFrame.textureFrame]).toEqual([
+		'walk',
+		'south',
+		'walk_south_0'
+	]);
 	doll.play('walk', 'south');
 	expect(doll.body.anims.currentFrame.textureFrame).toBe('walk_south_0');
-	doll.play('walk', 'south', true);
+	expect(doll.playRole('walk', 'south', true)).toBe('walk');
 	expect(doll.body.anims.currentFrame.textureFrame).toBe('walk_south_1');
 	doll.body.anims.currentFrame = { textureFrame: 'walk_south_0' };
 	doll.body.anims.isPlaying = false;

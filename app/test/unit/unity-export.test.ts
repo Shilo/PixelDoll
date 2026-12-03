@@ -58,6 +58,21 @@ test('Unity native export declares only required assemblies and isolates charact
 	expect(unityFiles(structuredClone(m))).toEqual(files);
 });
 
+test('Unity flattens Play mode roles for JsonUtility and exposes the role helpers', async () => {
+	const m = await manifest();
+	expect(unityJson(m).roles).toEqual([]);
+	m.export!.roles = { walk: { south: 'walk', east: 'walk' }, attack: { south: 'cross-punch' } };
+	expect(unityJson(m).roles).toEqual([
+		{ role: 'walk', direction: 'south', clip: 'walk' },
+		{ role: 'walk', direction: 'east', clip: 'walk' },
+		{ role: 'attack', direction: 'south', clip: 'cross-punch' }
+	]);
+	const data = String(unityFiles(m).find((f) => f.name === 'unity/Runtime/Paperdoll.cs')!.data);
+	expect(data).toContain('public PdRole[] roles;');
+	expect(data).toContain('public string RoleClip(string role, string dir)');
+	expect(data).toContain('public string PlayRole(string role, string dir, bool restart = false)');
+});
+
 test('Unity serializes fractional pixels per unit as a native float', async () => {
 	const m = await manifest();
 	m.export!.pixelsPerUnit = 2.5;

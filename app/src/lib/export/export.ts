@@ -1,7 +1,7 @@
 // Project -> export zip entries (manifest-spec §5 layout). Pure; runs in the browser and in node (scripts/export-fixture.ts).
 import type { Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
-import type { DirectionName, Engine, Manifest, Project } from '../store/manifest.ts';
+import type { DirectionName, Engine, Manifest, PlayRole, Project } from '../store/manifest.ts';
 import { fitsEditableZip, MAX_ZIP_BYTES, zip, type ZipEntry } from '../store/zip.ts';
 import {
 	bodyCutVariantCount,
@@ -64,6 +64,9 @@ export interface RuntimeBundle {
 
 export interface ExportOptions {
 	actionLayering?: ActionSheetOptions;
+	/** Per Play mode action and facing, the clips (editable keys) Play mode can play there, best first. The export writes
+	 *  the first one it includes as `export.roles`. */
+	roles?: Partial<Record<PlayRole, Partial<Record<DirectionName, readonly string[]>>>>;
 	engines: Engine[];
 	baked: boolean;
 	/** Includes a re-importable PixelDoll project and its original cells in the ZIP. */
@@ -219,7 +222,27 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problemMessage: message('export.problem.noVisibleFrames')
 		};
 	}
-	const { manifest: m, warnings, warningMessages } = exportManifest(p, o);
+	const identities = new Map(playbackClips(source.rig.animations).map(({ key, id }) => [key, id]));
+	const {
+		manifest: m,
+		warnings,
+		warningMessages
+	} = exportManifest(p, {
+		...o,
+		roles:
+			o.roles &&
+			Object.fromEntries(
+				Object.entries(o.roles).map(([role, facings]) => [
+					role,
+					Object.fromEntries(
+						Object.entries(facings ?? {}).map(([direction, keys]) => [
+							direction,
+							(keys ?? []).flatMap((key) => identities.get(key) ?? [])
+						])
+					)
+				])
+			)
+	});
 	for (const { name } of excludedItems) {
 		const warning = `${name}: Left out of the game files until its fit on the edited body is reviewed.`;
 		warnings.push(warning);
@@ -239,7 +262,6 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			errors: ['RPG Maker sheets export on their own; choose one format.'],
 			errorMessages: [message('export.error.rpgAlone')]
 		};
-	const identities = new Map(playbackClips(source.rig.animations).map(({ key, id }) => [key, id]));
 	const composites = rpg
 		? new Map(m.items.filter(hasAppearanceReview).map(({ id }) => [id, new Set<string>()]))
 		: undefined;

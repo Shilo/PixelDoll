@@ -157,6 +157,13 @@ export class Paperdoll {
     this.#direction = direction;
     this.cancelAction();
   }
+  roleClip(role, direction) { return roleClip(this.manifest, role, direction); }
+  playRole(role, direction, restart = false) {
+    const id = roleClip(this.manifest, role, direction);
+    if (id === null) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + direction);
+    this.play(id, direction, restart);
+    return id;
+  }
   setDirection(direction) {
     if (!this.#move) throw new Error('PixelDoll: no active move');
     this.#requireMove(this.#move.id, direction);
@@ -259,7 +266,7 @@ export class Paperdoll {
 }
 `;
 
-const declarations = `import type { DirectionName, Img, Manifest, Preset, RigAnimation } from './types.d.ts';
+const declarations = `import type { DirectionName, Img, Manifest, PlayRole, Preset, RigAnimation } from './types.d.ts';
 export type Outfit = string | { items: Preset['items']; variants: Record<string, string | null> };
 export interface PaperdollAssets {
   readonly manifest: Manifest;
@@ -284,6 +291,8 @@ export class Paperdoll {
   get cell(): number | null;
   get actionPlaying(): boolean;
   play(id: string, direction: DirectionName, restart?: boolean): void;
+  roleClip(role: PlayRole, direction: DirectionName): string | null;
+  playRole(role: PlayRole, direction: DirectionName, restart?: boolean): string;
   setDirection(direction: DirectionName): void;
   update(deltaMs: number): void;
   equip(slot: string, item: string | null): void;
@@ -299,7 +308,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 4,
+	revision: 5,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },
@@ -363,6 +372,13 @@ the supported game API.
 playAction(moveId, direction) runs a one-shot action over the active move. The move's clock keeps
 ticking. setActionLayering(true) enables precut moving attacks when included; canLayerAction checks
 eligibility and playAction returns 'layered' or 'full'. Read actionPlaying or call cancelAction().
+
+playRole(role, direction) plays the clip PixelDoll's Play mode uses for an action in that facing:
+idle, walk, run, jump, attack, attackUp or attackDown. It includes the character's Play mode choices
+and fallbacks (Run uses Walk when there is no run clip, for example), returns the clip ID, and throws
+before changing the doll when the action has no clip in that facing. roleClip(role, direction) returns
+the same clip ID or null, for example to start an attack over the walk:
+const attack = doll.roleClip('attack', direction); if (attack) doll.playAction(attack, direction);
 
 Use frame() for straight RGBA pixels and a pivot measured from the frame's top left. Read its
 size and pivot each time, since layered attack offsets can change them. Treat the

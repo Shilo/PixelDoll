@@ -630,6 +630,36 @@ try {
 																	),
 																'synchronization: restart'
 															);
+															const role = m.export?.roles?.walk?.[dir] ?? null;
+															check(
+																doll.roleClip('walk', dir) === role &&
+																	doll.roleClip('toString', dir) === null,
+																'role: roleClip reads the exported role for this facing'
+															);
+															if (role === move.id) {
+																const index = doll.body.anims.currentFrame.index;
+																check(
+																	doll.playRole('walk', dir) === move.id &&
+																		doll.body.anims.currentFrame.index === index,
+																	'role: playRole keeps progress like play'
+																);
+															}
+															// Not a role, so this holds for any ZIP passed with --zip.
+															const rejectedAt = doll.body.anims.currentFrame.index;
+															let rejected = false;
+															try {
+																doll.playRole('not-a-role', dir);
+															} catch {
+																rejected = true;
+															}
+															check(
+																rejected &&
+																	doll.anim === move.id &&
+																	doll.dir === dir &&
+																	doll.body.anims.currentFrame.index === rejectedAt &&
+																	doll.body.anims.isPlaying,
+																'role: a role without a clip throws and keeps playback'
+															);
 															samples.push({
 																move: move.id,
 																loop: move.loop,

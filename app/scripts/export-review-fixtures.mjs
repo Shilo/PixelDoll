@@ -111,7 +111,12 @@ async function fixtureArchive(engine, dir) {
 	applyExportSettings(copy, { engine, dressedCharacterSheets: true, playOnce: ['jump'] });
 	const result = await exportZip(
 		{ manifest: copy, images },
-		{ engines: [engine], baked: true, exportedAt: '2026-10-28T00:00:00.000Z' }
+		{
+			engines: [engine],
+			baked: true,
+			exportedAt: '2026-10-28T00:00:00.000Z',
+			roles: { walk: { south: ['walk'] }, jump: { south: ['jump'] } }
+		}
 	);
 	assert.deepEqual(result.errors, []);
 	assert.deepEqual(

@@ -3,7 +3,7 @@
 import { clipKind } from '../../lib/runtime/timeline.js';
 import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
-import type { RigAnimation } from '../../lib/store/manifest.ts';
+import type { PlayRole, RigAnimation } from '../../lib/store/manifest.ts';
 
 export const LIVE_ROLES = [
 	'idle',
@@ -13,8 +13,8 @@ export const LIVE_ROLES = [
 	'jump',
 	'attackUp',
 	'attackDown'
-] as const;
-export type LiveRole = (typeof LIVE_ROLES)[number];
+] as const satisfies readonly PlayRole[];
+export type LiveRole = PlayRole;
 /** The saved choice per role; a missing role plays its Automatic clip. */
 export type LiveRoleChoices = Partial<Record<LiveRole, string>>;
 

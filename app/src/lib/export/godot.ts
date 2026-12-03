@@ -185,6 +185,22 @@ func play_anim(a: String, d: String, restart: bool = false) -> bool:
 	return true
 
 
+## The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays in facing d, as PixelDoll
+## resolved it at export with the character's choices and fallbacks; "" when there is none.
+func role_clip(role: String, d: String) -> String:
+	var clip = manifest.get("export", {}).get("roles", {}).get(role, {}).get(d, "")
+	return clip if clip is String else ""
+
+
+## Plays role_clip(role, d) and returns its ID; warns and returns "" without changing state when there is none.
+func play_role(role: String, d: String, restart: bool = false) -> String:
+	var a := role_clip(role, d)
+	if a.is_empty():
+		push_warning("PixelDoll: no clip for role/direction %s/%s" % [role, d])
+		return ""
+	return a if play_anim(a, d, restart) else ""
+
+
 ## Turns the active move to d without restarting it: playlist entry, progress, playing state and speed are kept.
 func set_direction(d: String) -> bool:
 	if anim.is_empty():
@@ -617,7 +633,7 @@ func _find(list: Array, id: String, key := "id") -> Dictionary:
 `;
 
 export const godotRuntime = {
-	revision: 2,
+	revision: 3,
 	files: [{ name: 'paperdoll.gd', data: PAPERDOLL_GD }]
 };
 
@@ -657,7 +673,7 @@ export function godotFiles(m: Manifest, folder = false): OutFile[] {
 this character folder. When copying the character, copy pixeldoll-godot too and keep them in the same parent folder.`
 				: 'Copy the whole export folder into your Godot 4 project, then instance godot/Paperdoll.tscn.'
 		}
-API: play_anim(anim, dir, restart = false), set_direction(dir), equip(slot, item_id) ("" = empty slot), set_preset(preset_id), set_variant(material_id, variant_name).
+API: play_anim(anim, dir, restart = false), play_role(role, dir, restart = false) (the clip PixelDoll's Play mode uses for idle, walk, run, jump, attack, attackUp or attackDown in that facing, with its fallbacks; returns the clip ID, or "" with a warning when there is none), role_clip(role, dir), set_direction(dir), equip(slot, item_id) ("" = empty slot), set_preset(preset_id), set_variant(material_id, variant_name).
 Call set_action_layering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments. can_layer_action(move, direction) checks the whole action set and equipped gear. Invalid play_action calls warn and return an empty string without changing playback. play_action(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Call is_action_playing() to check completion. Calling play_anim cancels the action. An unsupported outfit switches a layered action to full for the rest of that action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
 play_anim preserves active progress, starts changed moves/directions at the beginning and replays completed once-only clips. Pass true to restart explicitly.
 set_direction turns the active move (e.g. an aimed attack) and keeps its frame, progress and completion without replaying it; the current direction is a no-op.

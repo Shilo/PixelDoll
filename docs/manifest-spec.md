@@ -342,8 +342,23 @@ export interface ExportInfo {
   baked?: string[]; // preset ids with baked composites
   bakedCell?: { w: number; h: number }; // v1.3.1: cell of every baked sheet = union of all exported layers around the pivot
   bakedPivot?: { x: number; y: number }; //   (64 rig + 96 sword -> 96x96, pivot rig.pivot + 16); = rig cell/pivot without oversize
+  roles?: Partial<Record<PlayRole, Partial<Record<string, string>>>>; // role -> direction id -> public clip id
 }
+type PlayRole =
+  "idle" | "walk" | "run" | "jump" | "attack" | "attackUp" | "attackDown";
 ```
+
+`export.roles` records the clip PixelDoll's Play mode plays for each action in each facing, resolved at export from the
+character's Play mode choices (or Automatic detection) and their fallbacks: Idle falls back to Standing, Walk to Idle,
+Run to Walk, and Attack up and Attack down to Attack. Each facing names the first candidate that Play mode can play
+there (the same body artwork checks, so a mirrored facing follows the facing it mirrors) and that this export includes.
+Facings are resolved on their own: where Play mode would turn the character to a nearby facing that has artwork, the
+export instead tries the next candidate in the same facing, and leaves the facing out only when no candidate plays
+there. The game decides whether to try another facing. Clip ids are the public (exported)
+animation ids. A role with no usable clip in any facing is left out, and the whole field is absent when no role has one.
+Runtimes read it through `roleClip`/`playRole` (Godot `role_clip`/`play_role`, Unity `RoleClip`/`PlayRole`; Unity reads
+it flattened as `roles[]` of `{ role, direction, clip }` in `pixeldoll_unity.json`). Run speed and jump timing are
+Studio preview behaviors and are not exported.
 
 ### Rider seat contact
 

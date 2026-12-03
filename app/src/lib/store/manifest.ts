@@ -332,7 +332,13 @@ export interface ExportInfo {
 	baked?: string[];
 	bakedCell?: { w: number; h: number }; // v1.3.1: baked composite cell = union of every exported layer around the pivot
 	bakedPivot?: { x: number; y: number };
+	/** The clip each Play mode action plays per facing, as public clip IDs, resolved by the Studio at export time (its
+	 *  choices, Automatic detection and fallbacks). Absent roles or facings have no clip. Read by `roleClip`/`playRole`. */
+	roles?: Partial<Record<PlayRole, Partial<Record<DirectionName, string>>>>;
 }
+
+/** Studio Play mode actions (Settings > Play mode); exports carry each one's clip per facing. */
+export type PlayRole = 'idle' | 'walk' | 'run' | 'attack' | 'jump' | 'attackUp' | 'attackDown';
 
 /** In-memory project: the manifest plus decoded cell images keyed by hash. */
 export interface Project {

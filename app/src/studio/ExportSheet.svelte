@@ -2,6 +2,7 @@
 	import '../lib/sync/cloud-copy.ts';
 	import { SYNC_CONFIG } from '../lib/sync/config.ts';
 	import { exportActionLayering } from './exportLayering.ts';
+	import { exportPlayRoles } from './experience/liveViews.ts';
 	import { MediaQuery } from 'svelte/reactivity';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import { CURRENT_OUTFIT_ID } from '../lib/store/identity.ts';
@@ -628,6 +629,7 @@
 			snapshot.manifest.rig.animations,
 			actionLayers && supportsActionLayers
 		);
+		const roles = exportPlayRoles(doc.id, snapshot);
 		let stale = false;
 		void (async () => {
 			const qa = rec?.rigQa as { clips?: Record<string, { fails?: unknown }> } | undefined;
@@ -659,7 +661,8 @@
 					projectData: editableData(rec),
 					readFrameArtwork: rec && readStoredImage,
 					rpgWalk: w,
-					actionLayering
+					actionLayering,
+					roles
 				})),
 				rigIssues
 			};

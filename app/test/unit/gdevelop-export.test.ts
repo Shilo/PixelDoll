@@ -96,6 +96,14 @@ test('generated controller preserves playlist boundaries, independent dolls, bod
 	d.update(280);
 	expect(d.cell).toBe(1); // exactly one full 360 ms loop
 	expect(() => d.play('walk', 'east')).toThrow('unavailable');
+	m.export = { ...m.export!, roles: { idle: { south: 'walk' } } };
+	const elapsed = d.elapsed;
+	expect(d.roleClip('idle', 'south')).toBe('walk');
+	expect(d.roleClip('idle', 'east')).toBeNull();
+	expect(() => d.playRole('idle', 'east')).toThrow('no clip for role/direction idle/east');
+	expect(() => d.playRole('attack', 'south')).toThrow('no clip');
+	expect(d.playRole('idle', 'south')).toBe('walk');
+	expect([d.anim.id, d.dir, d.elapsed]).toEqual(['walk', 'south', elapsed]);
 	expect(() => d.equip('body', null)).toThrow('invalid equipment');
 	expect(() => d.equip('head', 'base')).toThrow('invalid equipment');
 	d.applyPreset('red');

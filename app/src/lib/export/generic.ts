@@ -2,7 +2,16 @@
 import type { Img } from '../image/png.ts';
 import { DIRECTIONS, exportUnit, validateRig } from '../rig/rig.ts';
 import { centeredMirrorFrame } from '../rig/mirror.ts';
-import type { Engine, Item, Manifest, Preset, Project } from '../store/manifest.ts';
+import type {
+	DirectionName,
+	Engine,
+	ExportInfo,
+	Item,
+	Manifest,
+	PlayRole,
+	Preset,
+	Project
+} from '../store/manifest.ts';
 import { mountSeatOffset, reviewedSeatPoint, riderSeatOffset } from '../rig/riderSeat.ts';
 import { CURRENT_FORMAT } from '../store/manifest.ts';
 import { behaviorOf, exportSlotName, savedProfile, SLOTS } from '../items/slots.ts';
@@ -370,6 +379,33 @@ export interface ManifestOptions {
 	baked: boolean;
 	pixelsPerUnit?: number;
 	exportedAt?: string;
+	/** Each Play mode action's candidate clips (public IDs) in fallback order; see `playRoles`. */
+	/** Per Play mode action and facing, candidate public clip ids, best first. */
+	roles?: Partial<Record<PlayRole, Partial<Record<DirectionName, readonly string[]>>>>;
+}
+
+/** Each action's clip per facing: the first candidate whose body has every frame of its timeline there, as Play mode
+ *  needs before it plays a clip. A mirrored facing reads its source's frames. */
+function playRoles(
+	m: Manifest,
+	candidates: ManifestOptions['roles']
+): ExportInfo['roles'] | undefined {
+	const roles: NonNullable<ExportInfo['roles']> = {};
+	for (const [role, byFacing] of Object.entries(candidates ?? {}) as [
+		PlayRole,
+		Partial<Record<DirectionName, readonly string[]>>
+	][]) {
+		const facings: Partial<Record<DirectionName, string>> = {};
+		for (const { id: dir } of m.rig.directions) {
+			// The first candidate this export includes and can play in that facing.
+			const clip = byFacing?.[dir]?.find((id) =>
+				m.rig.animations.some((a) => a.id === id && a.frames.length && a.directions?.includes(dir))
+			);
+			if (clip) facings[dir] = clip;
+		}
+		if (Object.keys(facings).length) roles[role] = facings;
+	}
+	return Object.keys(roles).length ? roles : undefined;
 }
 
 /** project manifest -> exported manifest.json: cells dropped, sheet paths added, stale items excluded. */
@@ -477,6 +513,7 @@ export function exportManifest(
 			);
 		}
 	}
+	const roles = playRoles(m, o.roles);
 	m.export = {
 		exportedAt: o.exportedAt ?? new Date().toISOString(),
 		layout: 'pixeldoll-sheets/2',
@@ -488,7 +525,8 @@ export function exportManifest(
 					bakedCell: { w, h },
 					bakedPivot: { x, y }
 				}))(bakedFrame(m))
-			: {})
+			: {}),
+		...(roles ? { roles } : {})
 	};
 	return { manifest: m, warnings, warningMessages };
 }

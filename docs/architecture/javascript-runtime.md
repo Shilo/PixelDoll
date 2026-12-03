@@ -171,18 +171,21 @@ renderers or loading on other engines. The engine-neutral JavaScript is authorit
 visibility, cover selection, depth, geometry, pixels, palettes and timeline sampling. Native ports
 implement those same decisions in their host language; changing JavaScript does not update them automatically.
 
-| Operation                                    | JavaScript / Phaser / Phaser AE / GDevelop          | Godot                                         | Unity                                    |
-| -------------------------------------------- | --------------------------------------------------- | --------------------------------------------- | ---------------------------------------- |
-| Select animation                             | `play(move, direction, restart = false)`            | `play_anim(move, direction, restart = false)` | `Play(move, direction, restart = false)` |
-| Turn the active move                         | `setDirection(direction)`                           | `set_direction(direction)`                    | `SetDirection(direction)`                |
-| Change one slot                              | `equip(slot, item)`                                 | `equip(slot, item)`                           | `Equip(slot, item)`                      |
-| Apply complete outfit                        | `applyPreset(idOrObject)`                           | `set_preset(id)`                              | `ApplyPreset(id)`                        |
-| Change color selections                      | `setVariants(map)` replaces all explicit selections | `set_variant(material, name)` changes one     | `SetVariant(material, name)` changes one |
-| Remove explicit color                        | Omit the key or use `null` in the replacement map   | `set_variant(material, null)`                 | `SetVariant(material, null)`             |
-| Unequip a non-base slot                      | `null`                                              | `""`                                          | `null` or `""`                           |
-| Invalid move, direction, equipment or outfit | Throws before mutation                              | Warning and `false`, before mutation          | Warning and `false`, before mutation     |
-| Turn with no active move                     | Throws before mutation                              | Warning and `false`, before mutation          | Warning and `false`, before mutation     |
-| Disposal                                     | Release references in JavaScript, `destroy()` in engine adapters | Native `queue_free()` | Native `Destroy(gameObject)` |
+| Operation                                    | JavaScript / Phaser / Phaser AE / GDevelop                       | Godot                                         | Unity                                        |
+| -------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------- |
+| Select animation                             | `play(move, direction, restart = false)`                         | `play_anim(move, direction, restart = false)` | `Play(move, direction, restart = false)`     |
+| Turn the active move                         | `setDirection(direction)`                                        | `set_direction(direction)`                    | `SetDirection(direction)`                    |
+| Play a Play mode action                      | `playRole(role, direction, restart = false)`                     | `play_role(role, direction, restart = false)` | `PlayRole(role, direction, restart = false)` |
+| Read a Play mode action's clip               | `roleClip(role, direction)`, `null` when none                    | `role_clip(role, direction)`, `""` when none  | `RoleClip(role, direction)`, `""` when none  |
+| Change one slot                              | `equip(slot, item)`                                              | `equip(slot, item)`                           | `Equip(slot, item)`                          |
+| Apply complete outfit                        | `applyPreset(idOrObject)`                                        | `set_preset(id)`                              | `ApplyPreset(id)`                            |
+| Change color selections                      | `setVariants(map)` replaces all explicit selections              | `set_variant(material, name)` changes one     | `SetVariant(material, name)` changes one     |
+| Remove explicit color                        | Omit the key or use `null` in the replacement map                | `set_variant(material, null)`                 | `SetVariant(material, null)`                 |
+| Unequip a non-base slot                      | `null`                                                           | `""`                                          | `null` or `""`                               |
+| Invalid move, direction, equipment or outfit | Throws before mutation                                           | Warning and `false`, before mutation          | Warning and `false`, before mutation         |
+| Turn with no active move                     | Throws before mutation                                           | Warning and `false`, before mutation          | Warning and `false`, before mutation         |
+| Play mode action with no clip in a facing    | Throws before mutation                                           | Warning and `""`, before mutation             | Warning and `""`, before mutation            |
+| Disposal                                     | Release references in JavaScript, `destroy()` in engine adapters | Native `queue_free()`                         | Native `Destroy(gameObject)`                 |
 
 All six live controllers (JavaScript, Phaser 3/4, Phaser AE, GDevelop, Godot and Unity) must preserve these behaviors:
 
@@ -222,11 +225,11 @@ where applicable, but cannot expose live operations the destination format does 
 ### One-shot actions over a loop
 
 | Operation                   | JavaScript / Phaser / Phaser AE / GDevelop | Godot                               | Unity                             |
-| --------------------------- | --------------------------------- | ----------------------------------- | --------------------------------- |
-| Enable precut action layers | `setActionLayering(enabled)`      | `set_action_layering(enabled)`      | `SetActionLayering(enabled)`      |
-| Start a one-shot action     | `playAction(move, direction)`     | `play_action(move, direction)`      | `PlayAction(move, direction)`     |
-| Check the entire action set | `canLayerAction(move, direction)` | `can_layer_action(move, direction)` | `CanLayerAction(move, direction)` |
-| Query the action clock      | `actionPlaying`                   | `is_action_playing()`               | `IsActionPlaying`                 |
+| --------------------------- | ------------------------------------------ | ----------------------------------- | --------------------------------- |
+| Enable precut action layers | `setActionLayering(enabled)`               | `set_action_layering(enabled)`      | `SetActionLayering(enabled)`      |
+| Start a one-shot action     | `playAction(move, direction)`              | `play_action(move, direction)`      | `PlayAction(move, direction)`     |
+| Check the entire action set | `canLayerAction(move, direction)`          | `can_layer_action(move, direction)` | `CanLayerAction(move, direction)` |
+| Query the action clock      | `actionPlaying`                            | `is_action_playing()`               | `IsActionPlaying`                 |
 
 Layering starts off. `canLayerAction` checks all reachable cells of the current walk and action in their shared direction and checks the visible outfit, independently of the switch. `playAction` starts at time zero and returns `layered` when enabled and eligible, or `full` for a whole-body action. That choice is latched. A layered action starts with the current gait cell and updates the lower body while the gait faces the action direction. Turning the gait away holds the last matching cell. Turning back resumes drawing the current gait cell. Both clocks keep advancing. Palette changes and the layering toggle leave the current action mode in place. An unsupported outfit downgrades a layered action to full for the rest of that action while both clocks retain their progress. A valid `play` cancels the action in every export. Live also holds the lower body when the user stops walking. Invalid `playAction` calls throw in Phaser and GDevelop and warn and return `""` in Godot and Unity. All leave the visible state and both clocks intact.
 
@@ -266,14 +269,15 @@ GDScript/C# execution. Do not claim that every native port automatically inherit
 
 Required scenario coverage lives in these existing harnesses rather than a second test framework:
 
-| Scenario                                     | Executable checks                                                                                                                                                                                          |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shared rendering, ordering and palettes      | `runtime.test.ts`, `runtime-preset.test.ts`, `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`                                                                                |
-| Repeat selection, restart, completion replay | `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, `verify-gdevelop-engine.mjs`, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                   |
-| Turning mid-move, including completed clips  | `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`, `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, native `godot-export.test.ts`, `unity-review/NativePlayback.cs` |
-| Rejection atomicity and palette restoration  | Controller unit tests, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                                                                                     |
-| Portable resources and export boundary       | `export-portability.test.ts`, `export-validation.test.ts`                                                                                                                                                  |
-| Plain JavaScript, typed module and playback  | `export-javascript.test.ts`, `export-folder.test.ts`, `live-layering.test.ts`, `export-picker.spec.ts` |
+| Scenario                                     | Executable checks                                                                                                                                                                                                                                           |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared rendering, ordering and palettes      | `runtime.test.ts`, `runtime-preset.test.ts`, `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`                                                                                                                                 |
+| Repeat selection, restart, completion replay | `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, `verify-gdevelop-engine.mjs`, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                                                                    |
+| Turning mid-move, including completed clips  | `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`, `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                  |
+| Play mode roles per facing                   | `export-javascript.test.ts`, `export-phaser.test.ts`, `export-phaser-ae.test.ts`, `gdevelop-export.test.ts`, `unity-export.test.ts`, `verify-phaser-export.mjs`, `verify-phaser-ae-export.mjs`, `verify-gdevelop-engine.mjs`, native `godot-export.test.ts` |
+| Rejection atomicity and palette restoration  | Controller unit tests, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                                                                                                                                      |
+| Portable resources and export boundary       | `export-portability.test.ts`, `export-validation.test.ts`                                                                                                                                                                                                   |
+| Plain JavaScript, typed module and playback  | `export-javascript.test.ts`, `export-folder.test.ts`, `live-layering.test.ts`, `export-picker.spec.ts`                                                                                                                                                      |
 
 Paths in this table are under `app/test/unit/` or `app/scripts/`. Test exported runtime bytes and
 native controller output; matching source text alone is not evidence of matching engine behavior.

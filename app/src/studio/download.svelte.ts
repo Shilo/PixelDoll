@@ -21,6 +21,7 @@ import {
 import { errorTranslation, message, type Message } from '../lib/message.ts';
 import type { DownloadAction, DownloadStep } from '../lib/report/report.ts';
 import { playAudioCue } from './audio.svelte.ts';
+import { exportPlayRoles } from './experience/liveViews.ts';
 
 /** The saved record's rig data, so the ZIP imports back as an editable character (the demo has none). `build` names the app
  *  that wrote the file, for diagnosing a report; an import never reads it. */
@@ -77,6 +78,8 @@ export async function downloadFrames(itemId: string, anim: string) {
 
 /** The open character as it looks now, or another one as it was last saved. Shared with project folder publishing. */
 export type DownloadSource = {
+	/** The character's id, also for the bundled demo, which has no saved record. */
+	id: string;
 	project: Project;
 	look: Look;
 	record?: StoredProject;
@@ -94,6 +97,7 @@ export async function exportSource(
 			? lookWithSharedPreviews(live)
 			: { project: live, look: currentLook(live.manifest) };
 		return {
+			id: projectId,
 			project: { ...project, manifest: structuredClone(project.manifest) },
 			record: store.exportRecord,
 			look
@@ -102,6 +106,7 @@ export async function exportSource(
 	const r = await readCharacterForExport(projectId);
 	const outfit = r.current ?? r.project.manifest.presets[0];
 	return {
+		id: projectId,
 		project: r.project,
 		record: r.record,
 		look: lookOf(r.project.manifest, { ...outfit?.items }, { ...outfit?.variants }),
@@ -118,7 +123,7 @@ export const loadExportBuild = () => lazy(() => import('../lib/export/build.ts')
 type MarkStep = (step: DownloadStep) => void;
 
 async function zipOf(
-	{ project, look, record }: DownloadSource,
+	{ id, project, look, record }: DownloadSource,
 	mark: MarkStep,
 	scope?: Parameters<typeof buildExport>[1]['scope']
 ) {
@@ -135,6 +140,7 @@ async function zipOf(
 		settings,
 		projectData: editableData(record),
 		readFrameArtwork: record && readStoredImage,
+		roles: exportPlayRoles(id, project),
 		scope
 	});
 	return {
@@ -239,6 +245,7 @@ export function downloadDirectionVersion(
 			return {
 				...(await zipOf(
 					{
+						id: record.id,
 						project,
 						record: rec,
 						look: lookOf(project.manifest, { ...outfit?.items }, { ...outfit?.variants })
