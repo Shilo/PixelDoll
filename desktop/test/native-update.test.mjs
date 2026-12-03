@@ -248,12 +248,16 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	await until('the previous restart notice to clear', () =>
 		studio.evaluate('!document.querySelector(".studio-toast")?.textContent.includes("Close connected AI apps")'));
 
-	await clickButton(studio, 'Open desktop update settings');
 	if (handoff === 'restart') {
+		await clickButton(studio, 'Open desktop update settings');
 		await clickButton(settings, 'Restart to update');
 	} else {
 		unavailable = handoff === 'deferred';
-		await settings.invoke('desktop_authorize_update_restart', { fixtureQuit: true });
+		// Invoke from the already-loaded hidden settings target. Reopening it starts a client scan
+		// that holds the registration lock. Observe process exit because Quit can close CDP first.
+		await settings.evaluate(`setTimeout(() => void window.__TAURI__.core.invoke(
+			'desktop_authorize_update_restart', { fixtureQuit: true }
+		).catch(console.error), 0)`);
 	}
 	await until('Studio to exit for the installer', async () => app.exitCode !== null ||
 		(await settings.evaluate('document.querySelector("[role=alert]")?.textContent')
