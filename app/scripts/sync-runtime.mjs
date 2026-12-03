@@ -11,9 +11,20 @@ const declarations = [];
 for (const path of ['../store/manifest.ts', '../rig/rig.ts', '../image/png.ts']) {
 	const text = await readFile(new URL(path, directory), 'utf8');
 	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-	for (const statement of source.statements)
-		if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement))
-			declarations.push(statement.getText(source));
+	for (const statement of source.statements) {
+		if (ts.isTypeAliasDeclaration(statement)) declarations.push(statement.getText(source));
+		if (!ts.isInterfaceDeclaration(statement)) continue;
+		const internal = statement.members.filter((member) =>
+			ts.getJSDocTags(member).some((tag) => tag.tagName.text === 'internal')
+		);
+		let declaration = statement.getText(source);
+		for (const member of internal.reverse()) {
+			const start = member.getFullStart() - statement.getStart(source);
+			declaration =
+				declaration.slice(0, start) + declaration.slice(member.end - statement.getStart(source));
+		}
+		declarations.push(declaration);
+	}
 }
 const runtimeTypes = await format(
 	declarations

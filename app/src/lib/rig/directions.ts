@@ -141,6 +141,7 @@ export async function fitStandingDirection(
 		!sourceBody ||
 		!targetBody ||
 		!slot ||
+		item.drawnFor ||
 		slot.class === 'held' ||
 		item.hides?.length ||
 		sourceRig.pivot.x !== targetRig.pivot.x ||

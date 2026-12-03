@@ -131,12 +131,41 @@ test('deleting equipment cleans current and saved outfits, and stale autosaves c
 
 test('a redraw keeps outfits dressed: they move to the new item before the old one is deleted', async () => {
 	const live = record();
+	live.manifest.items.find(({ id }) => id === 'hat')!.slot = 'head';
+	live.manifest.items.push({
+		...live.manifest.items.find(({ id }) => id === 'hat')!,
+		id: 'hat_new',
+		materials: []
+	});
 	records.set(live.id, live);
 	await repointItem(live.id, 'hat', 'hat_new');
 	await deleteItem(live.id, 'hat');
 	const saved = records.get(live.id) as ReturnType<typeof record>;
 	expect(saved.manifest.presets[0].items.head).toBe('hat_new');
 	expect(saved.dress.current.items.head).toBe('hat_new');
+});
+
+test('saving colors from a stale tab preserves a concurrent move into an occupied slot', async () => {
+	const live = record();
+	const hat = live.manifest.items.find(({ id }) => id === 'hat')!;
+	hat.slot = 'head';
+	hat.hides = ['legs'];
+	live.manifest.items.push({ ...hat, id: 'pants', slot: 'legs', materials: [] });
+	live.dress.current.items = { head: 'hat', legs: 'pants' };
+	const before = structuredClone(live);
+	hat.slot = 'legs';
+	hat.hides = [];
+	live.dress.current.items = { head: null, legs: 'hat' };
+	records.set(live.id, live);
+	const saved = await saveDress(
+		live.id,
+		before.manifest,
+		{ items: before.dress.current.items, variants: { hat_1: 'red' } },
+		{ base: before.manifest.slots, presets: before.manifest.presets, current: before.dress.current }
+	);
+	expect(saved.current).toEqual({ items: { head: null, legs: 'hat' }, variants: { hat_1: 'red' } });
+	const stored = records.get(live.id) as StoredProject;
+	expect(stored.manifest.items.find(({ id }) => id === 'hat')?.hides).toEqual([]);
 });
 
 test('deleting several items is all or nothing: a missing item or a refused finish keeps every item', async () => {

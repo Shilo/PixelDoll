@@ -5,7 +5,7 @@ export type SlotSource = readonly Slot[] | Pick<Manifest, 'slots'>;
 export type SlotRef = string | Slot;
 
 export function retargetLayerDepth(layer: Layer, from: Slot, to: Slot) {
-	const baseline = (slot: Slot) => (layer.role === 'bg' ? (slot.bgZ ?? slot.z) : slot.z);
+	const baseline = (slot: Slot) => (layer.role === 'bg' ? (slot.bgZ ?? 0) : slot.z);
 	return layer.z - baseline(from) + baseline(to);
 }
 

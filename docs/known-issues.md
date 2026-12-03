@@ -392,12 +392,10 @@ can lose unexported work.
 
 ## Layout
 
-- **Moving saved items changes their slot, not their pixels.** Use the Wardrobe drag or the item's Move to slot menu to
-  correct a category without generating again. The destination controls draw order, clipping, and future generation.
-  A worn item stays on the character, replacing equipment in the destination on the current look only. Saved outfits
-  keep any item already worn in the destination. Moving is limited to wearable slots with the same equipment class and
-  attachment joint, and cannot discard back-layer artwork. It does not re-fit, redraw, or split existing pixels into a
-  new back layer. If the original art was fitted to the wrong part of the body, generate it for the intended slot instead.
+- **Move saved equipment as drawn.** Use Wardrobe drag or Move to slot to correct any equipment category. The destination
+  controls overlap and clipping. Existing pixels, pivots, and front/back layers stay where they were drawn, including the
+  painted grip when moving between hands. A worn item takes its destination in the current look. Saved outfits keep an
+  existing item in that destination. A different drawing profile requires a new version before generating more frames.
 
 - On a 390 px phone with the equipment panel expanded, the character sprite overlaps the Preview / Top-down /
   Side-scroller labels (Later card "Keep the phone character clear of the view tabs").

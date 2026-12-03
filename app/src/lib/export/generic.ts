@@ -411,6 +411,10 @@ export function exportManifest(
 		return exported;
 	});
 	const m: Manifest = structuredClone({ ...src, items, slots, export: undefined });
+	for (const item of m.items) {
+		delete item.drawnFor;
+		delete item.twoHandedOutsideSlot;
+	}
 	if (src.rig.mountSeatOffsets) {
 		const offsets = Object.fromEntries(
 			DIRECTIONS.flatMap((id) => {

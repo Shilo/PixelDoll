@@ -6,16 +6,19 @@
 	import { tick } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import type { Item, Manifest } from '../lib/store/manifest.ts';
+	import { changesItemDrawing } from '../lib/items/relocate.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { canEditItemAppearance } from './appearanceSource.ts';
 	import DeleteRow from './DeleteRow.svelte';
 	import RenameRow from './RenameRow.svelte';
 	import { downloadItemZip } from './download.svelte.ts';
+	import { navigateMenu } from './experience/focus.ts';
+	import GroupIcon from './GroupIcon.svelte';
 	import { HEALTH_LABEL, healthOf, missingFramesNote } from './model.ts';
 	import { extendable } from './movePricing.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import { canRecolor, recolorItem } from './recolorItem.ts';
-	import { slotLabelMessage } from './slots.ts';
+	import { slotDef, slotLabelMessage } from './slots.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import {
 		doc,
@@ -35,7 +38,8 @@
 		Palette,
 		RefreshCw,
 		Sparkles,
-		Star
+		Star,
+		TriangleAlert
 	} from './icons.ts';
 
 	let {
@@ -73,6 +77,10 @@
 	let root = $state<HTMLElement>();
 	const back = $derived(inDetails ? ('item' as const) : undefined);
 	const targets = $derived(itemSlotTargets(m, it));
+	const differentDrawing = (key: string) => {
+		const slot = slotDef(m, key);
+		return !!slot && changesItemDrawing(m, it, slot);
+	};
 	const recolorable = $derived(canRecolor(m, it.id));
 	const appearanceEditable = $derived(canEditItemAppearance(m, it));
 	const remakeOnly = $derived(!!it.copiedFrom && !extendable(m, it.id));
@@ -89,6 +97,7 @@
 		const health = healthOf(m, it);
 		if (health === 'look' || health === 'stale' || health === 'unfitted')
 			return displayMessage(HEALTH_LABEL[health]);
+		if (it.drawnFor) return t('wardrobe.itemMovedDrawing');
 		const missing = missingFramesNote(m, it);
 		return missing ? displayMessage(missing) : '';
 	});
@@ -96,12 +105,21 @@
 
 <div class="item-actions" bind:this={root}>
 	{#if picking}
+		<p class="bu-notice" data-size="compact" data-tone="neutral" id={attentionId}>
+			{t('wardrobe.moveItemArtwork')}
+		</p>
+		<span id="{attentionId}-drawing" hidden>{t('wardrobe.moveItemNeedsVersion')}</span>
 		<div
+			class="move-targets"
 			role="menu"
 			aria-label={t('wardrobe.moveItemTo')}
+			aria-describedby={attentionId}
 			tabindex="-1"
 			onkeydown={(event) => {
-				if (event.key !== 'Escape') return;
+				if (event.key !== 'Escape') {
+					navigateMenu(event.currentTarget, event);
+					return;
+				}
 				event.preventDefault();
 				event.stopPropagation();
 				void showTargets(false);
@@ -111,21 +129,28 @@
 				class="row bu-action"
 				data-variant="quiet"
 				role="menuitem"
+				tabindex={-1}
 				data-trail="itemActions.moveBack"
 				onclick={() => void showTargets(false)}
 			>
-				<ChevronLeft size={16} aria-hidden="true" />{t('export.sheet.back')}
+				<ChevronLeft size={16} aria-hidden="true" />{t('wardrobe.moveItemBack')}
 			</button>
 			{#each targets as target (target.key)}
 				<button
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
+					tabindex={-1}
+					aria-describedby={differentDrawing(target.key)
+						? `${attentionId} ${attentionId}-drawing`
+						: attentionId}
 					data-move-target
 					data-trail="itemActions.moveTo"
 					onclick={() => act(() => onmove(target.key))}
 				>
-					{displayMessage(slotLabelMessage(m, target.key))}
+					<GroupIcon group={target.key} surface="inline" />
+					<span class="move-target-name">{displayMessage(slotLabelMessage(m, target.key))}</span>
+					{#if differentDrawing(target.key)}<TriangleAlert size={15} aria-hidden="true" />{/if}
 				</button>
 			{/each}
 		</div>
@@ -248,6 +273,18 @@
 <style>
 	.item-actions {
 		display: contents;
+	}
+	.move-targets {
+		max-block-size: min(48dvh, 22rem);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.move-target-name {
+		flex: 1;
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	/* Same 6px dot as the Wardrobe tabs and More, in the tile badge's warning color, at the trailing edge just before the
 	   chevron (the dot takes the chevron's auto margin). */

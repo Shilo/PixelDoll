@@ -76,6 +76,7 @@ export const refittable = (item: Item, source?: Pick<Manifest, 'slots'>) => {
 	const side = heldAnchor(item, source);
 	return (
 		!!side &&
+		!item.drawnFor &&
 		!item.baseCut &&
 		!item.hides?.length &&
 		!item.refit &&

@@ -2724,20 +2724,30 @@ test('dev server: a saved item moves between slots by mouse, keyboard menu and t
 	await page.keyboard.press('Shift+F10');
 	await expect(page.getByRole('menuitem', { name: 'View and edit…', exact: true })).toBeFocused();
 	await page.getByRole('menuitem', { name: 'Move to slot' }).press('Enter');
-	await page.getByRole('menuitem', { name: 'Hair', exact: true }).press('Enter');
-	await expect(at('hair')).toHaveAttribute('aria-pressed', 'true');
-	await expect(at('hair')).toBeFocused();
+	const targets = page.getByRole('menu', { name: 'Move to slot' });
+	const legs = targets.getByRole('menuitem', { name: 'Legs', exact: true });
+	const back = targets.getByRole('menuitem', { name: 'Back to item actions', exact: true });
+	await expect(targets).toHaveAccessibleDescription(/Layering follows the new slot/);
+	await expect(targets.getByRole('menuitem', { name: 'Back', exact: true })).toHaveCount(1);
+	await expect(legs).toHaveAccessibleDescription(/Requires a new version for more frames/);
+	await page.keyboard.press('End');
+	await expect(targets.getByRole('menuitem').last()).toBeFocused();
+	await page.keyboard.press('Home');
+	await expect(back).toBeFocused();
+	await legs.press('Enter');
+	await expect(at('legs')).toHaveAttribute('aria-pressed', 'true');
+	await expect(at('legs')).toBeFocused();
 	// Each move is one history step.
 	await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Move Wizard hat');
 	await page.locator('.header-undo').click();
 	await expect(at('face_acc')).toHaveAttribute('aria-pressed', 'true');
 	await page.locator('.header-redo').click();
-	await expect(at('hair')).toHaveAttribute('aria-pressed', 'true');
+	await expect(at('legs')).toHaveAttribute('aria-pressed', 'true');
 	await reloadStudio(page);
-	await expect(at('hair')).toHaveAttribute('aria-pressed', 'true');
+	await expect(at('legs')).toHaveAttribute('aria-pressed', 'true');
 
 	await page.setViewportSize({ width: 390, height: 844 });
-	await equipmentGroup(page, 'Hair');
+	await equipmentGroup(page, 'Legs');
 	await tile.scrollIntoViewIfNeeded();
 	await rail('face_acc').scrollIntoViewIfNeeded();
 	const source = await center(tile),

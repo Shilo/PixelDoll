@@ -3314,6 +3314,14 @@ export function skeletonMoveReview(
 	}
 }
 
+function assertItemDrawingSlot(item: Item | undefined) {
+	if (item?.drawnFor)
+		throw new LocalizedError(
+			'This item was drawn for another slot. Make a new version in this slot to generate more frames.',
+			'wardrobe.itemMovedDrawing'
+		);
+}
+
 export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 	const frameIssue = itemMoveFrameIssue(manifest, spec);
 	if (frameIssue) throw frameIssue;
@@ -3338,6 +3346,7 @@ export function moveMinimumTier(manifest: Manifest, spec: MoveSpec): number {
 		needsPixMiniMax ? PIXMINIMAX_MINIMUM_TIER : 0,
 		...spec.items.map((id) => {
 			const item = manifest.items.find((candidate) => candidate.id === id);
+			assertItemDrawingSlot(item);
 			if (!item)
 				throw new LocalizedError(
 					'The selected equipment is no longer available.',
@@ -3857,6 +3866,8 @@ async function addMoveUnlocked(
 			'create.errors.keepingReviewedBodyFrames'
 		);
 	const { rec, project: loaded } = await loadProject(projectId);
+	for (const id of spec.items)
+		assertItemDrawingSlot(rec.manifest.items.find((item) => item.id === id));
 	spec = moveSpecForFacing(rec.manifest, spec);
 	checkedReviewChoices(rec.manifest, spec);
 	checkedPoses(rec.manifest, spec);
@@ -4123,6 +4134,7 @@ async function addMoveUnlocked(
 	};
 	const plans = spec.items.map((id) => {
 		const it = fresh.rec.manifest.items.find((i) => i.id === id);
+		assertItemDrawingSlot(it);
 		if (!it)
 			throw new LocalizedError(
 				'This item changed or went to the Trash while the move was being prepared.',

@@ -902,6 +902,7 @@ export function itemPosePlan(
 export function canPoseItem(m: Manifest, item: Item, dirs: readonly DirectionName[] = []) {
 	if (
 		item.slot === 'body' ||
+		item.drawnFor ||
 		!item.key ||
 		!item.dressed ||
 		item.baseHash !== m.rig.baseHash ||
@@ -1047,6 +1048,7 @@ export function itemDesignClip(
  *  larger than the move's frames. */
 export const canAnchor = (m: Manifest, i: Item, dirs: readonly DirectionName[] = []) =>
 	i.slot !== 'body' &&
+	!i.drawnFor &&
 	(i.route === 'ea2-anchor' || i.route === 'skeleton-pose') &&
 	!!i.key &&
 	!!itemDesignClip(m.rig, i, dirs) &&

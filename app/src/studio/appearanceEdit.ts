@@ -112,13 +112,16 @@ function withEditLock<T>(target: AppearanceTarget, work: () => Promise<T>): Prom
 
 function updateAttempt(
 	target: AppearanceTarget,
-	change: (old: AppearanceAttempt | undefined) => AppearanceAttempt | undefined
+	change: (
+		old: AppearanceAttempt | undefined,
+		record: StoredProject
+	) => AppearanceAttempt | undefined
 ) {
 	return db.update<StoredProject>('projects', target.projectId, (record) => {
 		if (!record?.manifest) throw changed();
 		const edits = { ...record.appearanceEdits };
 		const key = targetKey(target);
-		const next = change(edits[key]);
+		const next = change(edits[key], record);
 		if (next) edits[key] = next;
 		else delete edits[key];
 		record.appearanceEdits = edits;
@@ -170,8 +173,16 @@ export async function generateAppearance(
 			model,
 			plan: quote
 		};
-		await updateAttempt(target, (before) => {
-			if (before) throw changed();
+		await updateAttempt(target, (before, record) => {
+			if (
+				before ||
+				(source.item &&
+					!record.manifest.items.some(
+						(item) =>
+							item.id === source.item!.id && item.slot === source.item!.slot && !item.drawnFor
+					))
+			)
+				throw changed();
 			return attempt;
 		});
 		started(attempt);

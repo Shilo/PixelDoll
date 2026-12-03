@@ -422,9 +422,9 @@
 		!!m &&
 			!!it &&
 			!isDemo() &&
-			!!incomplete &&
+			(!!incomplete || !!it.drawnFor) &&
 			!!it.prompt &&
-			!it.copiedFrom &&
+			(!it.copiedFrom || !!it.drawnFor) &&
 			!extendable(m, it.id)
 	);
 
@@ -830,8 +830,9 @@
 				// At most one section opens on entry, the one that explains what the Details dot flagged: none for an unfitted
 				// item (its notice holds the one action), then a move with nothing to show (or frames to add for free), then
 				// failed checks, then moves missing frames.
-				const first: Section | '' =
-					health === 'unfitted'
+				const first: Section | '' = newVersion
+					? 'moves'
+					: health === 'unfitted'
 						? ''
 						: (!strip.length && fitsByMove.length > 0) || restorable.length > 0 || copyOffer
 							? 'moves'
@@ -1121,6 +1122,11 @@
 			{/if}
 
 			<div class="item-sections">
+				{#if it.drawnFor}
+					<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
+						{t('wardrobe.itemMovedDrawing')}
+					</p>
+				{/if}
 				<!-- Moves & States: what artwork the item has, and adding what it lacks. -->
 				{#if clips.length}
 					<WindowSection

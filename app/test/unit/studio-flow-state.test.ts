@@ -2226,19 +2226,42 @@ describe('undo history', () => {
 
 	test('moving an item to another category is a step that Undo moves back and Redo moves again', async () => {
 		const { s, saved } = await opened('rig-a');
-		const m = s.store.project!.manifest,
-			item = m.items.find((entry) => s.itemSlotTargets(m, entry).length)!,
-			from = item.slot,
-			to = s.itemSlotTargets(m, item)[0].key;
+		const rig = saved.get('rig-a');
+		const from = 'head',
+			to = 'torso_inner';
+		const occupied = { [from]: 'hat_wizard', [to]: 'vest_leather' };
+		rig.dress.current.items = { ...occupied };
+		rig.manifest.presets = [
+			{ id: 'occupied', name: 'Occupied', items: { ...occupied }, variants: {} }
+		];
+		itemIn(rig, 'hat_wizard').hides = [to];
+		await s.openProject('rig-a');
+		const item = itemIn(rig, 'hat_wizard');
+		const selections = () => saved.get('rig-a').dress.current.items;
+		const preset = () => saved.get('rig-a').manifest.presets[0].items;
 		expect(await s.moveItemToSlot(item.id, to)).toBe(true);
+		expect(selections()).toMatchObject({ [from]: null, [to]: item.id });
+		expect(preset()).toMatchObject({ [from]: null, [to]: 'vest_leather' });
+		expect(s.ui.toast).toEqual(
+			expect.arrayContaining([
+				message('wardrobe.moveItemTookOff', { names: itemIn(rig, 'vest_leather').name })
+			])
+		);
+		expect(itemIn(saved.get('rig-a'), item.id).hides).toEqual([]);
 		expect(s.doc.undo.map((step) => step.label)).toEqual([
 			message('history.moveItem', { name: item.name })
 		]);
 		await s.undo();
 		expect(itemIn(saved.get('rig-a'), item.id).slot).toBe(from);
+		expect(itemIn(saved.get('rig-a'), item.id).hides).toEqual([to]);
+		expect(selections()).toMatchObject(occupied);
+		expect(s.doc.items).toMatchObject(occupied);
+		expect(preset()).toMatchObject(occupied);
 		expect(s.doc.redo).toHaveLength(1);
 		await s.redo();
 		expect(itemIn(saved.get('rig-a'), item.id).slot).toBe(to);
+		expect(selections()).toMatchObject({ [from]: null, [to]: item.id });
+		expect(preset()).toMatchObject({ [from]: null, [to]: 'vest_leather' });
 		expect(s.doc.undo).toHaveLength(1);
 		// Being made again for now (a draft): the step waits rather than going.
 		itemIn(saved.get('rig-a'), item.id).status = 'draft';

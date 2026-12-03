@@ -56,6 +56,7 @@ export function canEditItemAppearance({ rig }: Manifest, item: Item) {
 	const first = item.layers[0];
 	if (
 		!first ||
+		item.drawnFor ||
 		item.status !== 'accepted' ||
 		item.variantOf ||
 		item.id === rig.baseItem ||
