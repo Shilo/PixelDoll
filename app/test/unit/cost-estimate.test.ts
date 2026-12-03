@@ -197,6 +197,30 @@ const of = (m: Manifest, id = 'rig-test') => characterOf(id, m, defaults);
 const firstPass = (inputs: CostInputs) => ({ ...inputs, retries: 0 });
 
 describe('cost estimate', () => {
+	test('prices shared standing inpaint receipts once and local artwork at zero', () => {
+		const batch = call('/inpaint-v3', 10, {
+			jobId: 'standing-batch',
+			produced: ['default/south/0']
+		});
+		const m = manifest({
+			cell: 64,
+			directions: [{ id: 'south' }],
+			items: [
+				{ id: 'hat', route: 'ea2-anchor', extra: { provenance: [batch] } },
+				{ id: 'coat', route: 'ea2-anchor', extra: { provenance: [{ ...batch }] } },
+				{ id: 'local', extra: { route: undefined, provenance: [] } }
+			]
+		});
+		const c = of(m);
+		const seed = firstPass(seedInputs(c));
+		const result = characterCost(c, seed);
+		expect(result.items).toEqual({ gens: 10, toGo: 0 });
+		expect(result.item(0).gens).toBe(5);
+		expect(result.item(1).gens).toBe(5);
+		expect(result.item(2).gens).toBe(0);
+		expect(characterCost(c, { ...seed, items: 4 }).items).toEqual({ gens: 15, toGo: 5 });
+	});
+
 	test('prices standing items with the current model preference and Studio fallback', () => {
 		const price = (
 			model: 'automatic' | 'pro-flash' | 'pro',

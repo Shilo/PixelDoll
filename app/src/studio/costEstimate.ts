@@ -617,7 +617,36 @@ export function characterCost(
 		standing,
 		provenance: []
 	};
+	// Shop standing designs can share one inpaint charge. Apportion that charge across the saved items from the call.
+	const standingBatches = new Map<string, { gens: number; jobId?: string }>();
+	const itemsPerJob = new Map<string, number>();
+	for (const { item, inherited } of c.items) {
+		if (inherited || item.route !== 'ea2-anchor') continue;
+		const clip = item.standing ?? standing;
+		const receipt = item.provenance?.find(
+			(p) =>
+				!p.replaced &&
+				(p.endpoint === '/edit-animation-v2' ||
+					p.endpoint === '/edit-image-pro-flash' ||
+					(p.endpoint === '/inpaint-v3' &&
+						p.produced.some((key) => key.startsWith(`${clip}/`) && key.endsWith('/0'))))
+		);
+		const gens = receipt?.usage?.generations;
+		if (
+			receipt?.endpoint !== '/inpaint-v3' ||
+			typeof gens !== 'number' ||
+			!Number.isFinite(gens) ||
+			gens < 0
+		)
+			continue;
+		const { jobId } = receipt;
+		standingBatches.set(item.id, { gens, jobId });
+		if (jobId) itemsPerJob.set(jobId, (itemsPerJob.get(jobId) ?? 0) + 1);
+	}
 	const design = (item: Item, saved = false) => {
+		if (saved && !item.provenance?.length) return 0;
+		const batch = saved ? standingBatches.get(item.id) : undefined;
+		if (batch) return batch.gens / (batch.jobId ? itemsPerJob.get(batch.jobId)! : 1);
 		const slot = requireSlot(original, item.slot);
 		const method = methodOf(item);
 		const pad = padOf(slot, method, rig.cell);
