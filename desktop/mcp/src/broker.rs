@@ -1110,6 +1110,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn native_restart_requires_a_fence_and_no_live_session() {
+        let (broker, peers) = test_broker();
+        assert_eq!(broker.with_idle_restart(0, || Ok(())), Err("update_busy"));
+        let session = uuid::Uuid::new_v4().to_string();
+        let (_, stream, session_task) = peers.open(&session).await;
+        broker.fence_reload(0, true).unwrap();
+        assert_eq!(broker.with_idle_restart(0, || Ok(())), Err("update_busy"));
+        drop(stream);
+        session_task.await.unwrap();
+        assert_eq!(broker.with_idle_restart(0, || Ok(())), Ok(()));
+    }
+
+    #[tokio::test]
     async fn site_reload_fences_calls_until_the_next_renderer_registers() {
         let (broker, peers) = test_broker();
         let definitions = json!([{ "name": "inspect", "inputSchema": { "type": "object" } }]);

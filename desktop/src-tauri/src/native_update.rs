@@ -432,6 +432,7 @@ fn save(cache: &Path, manifest: &[u8], bytes: &[u8]) -> UpdateResult<()> {
 #[tauri::command]
 pub(super) fn desktop_native_update(
     app: AppHandle,
+    window: WebviewWindow,
     retry: bool,
     renderer_ready: Option<bool>,
 ) -> serde_json::Value {
@@ -439,9 +440,12 @@ pub(super) fn desktop_native_update(
     let Some(state) = app.try_state::<NativeUpdate>() else {
         return json!({ "kind": "unavailable" });
     };
-    if renderer_ready == Some(true) {
+    if renderer_ready == Some(true) && window.label() == crate::MAIN {
         state.renderer_ready.store(true, Ordering::Release);
-        resume_if_ready(&app, &state);
+        let app = app.clone();
+        tauri::async_runtime::spawn(
+            async move { resume_if_ready(&app, &app.state::<NativeUpdate>()) },
+        );
     }
     // Installer verification can briefly hold this lock while restarting.
     let Ok(mut status) = state.status.try_lock() else {
@@ -557,7 +561,8 @@ fn staged_version(state: &NativeUpdate) -> Option<String> {
 }
 
 fn resume_if_ready(app: &AppHandle, state: &NativeUpdate) {
-    if !state.renderer_ready.load(Ordering::Acquire)
+    if state.quitting.load(Ordering::Acquire)
+        || !state.renderer_ready.load(Ordering::Acquire)
         || !app
             .get_webview_window(crate::MAIN)
             .is_some_and(|window| window.is_visible().unwrap_or(false))
