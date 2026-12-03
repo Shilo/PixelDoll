@@ -130,7 +130,7 @@ export class GoogleDrive implements Provider {
 	private rootId: string | undefined;
 	private rootCheckAfter = 0;
 	/** Folder path ("objects", "revs/rig-x") to id. */
-	private folders = new Map<string, string>();
+	private folders = new Map<string, { id: string; checkAfter: number }>();
 	private files = new Map<string, Cached>();
 
 	constructor(
@@ -261,16 +261,28 @@ export class GoogleDrive implements Provider {
 			if (!id) return undefined;
 			path = path ? `${path}/${name}` : name;
 			const known = this.folders.get(path);
-			if (known) {
-				id = known;
+			if (known && Date.now() < known.checkAfter) {
+				id = known.id;
 				continue;
 			}
 			const parent = id;
-			id = await this.settle(
-				`name = ${quote(name)} and ${quote(parent)} in parents and mimeType = '${FOLDER}' and trashed = false`,
-				create ? () => this.createFolder({ name, parents: [parent] }) : undefined
-			);
-			if (id) this.folders.set(path, id);
+			const q = `name = ${quote(name)} and ${quote(parent)} in parents and mimeType = '${FOLDER}' and trashed = false`;
+			let matches = await this.query(q, 'id');
+			if (!known && !matches.length && create) {
+				await this.createFolder({ name, parents: [parent] });
+				matches = await this.query(q, 'id');
+			}
+			if (matches.length > 1 || (known && matches[0] && matches[0].id !== known.id)) {
+				// Selecting a different folder can hide files already published under the old one.
+				if (known && matches.length === 1 && (await this.isGone(known.id)))
+					throw new StaleFolderError();
+				throw new SyncError(
+					'failed',
+					`Google Drive has duplicate PixelDoll folders at ${path}. Download both folders before reconnecting.`
+				);
+			}
+			id = known?.id ?? matches[0]?.id;
+			if (id) this.folders.set(path, { id, checkAfter: Date.now() + ROOT_RECHECK_MS });
 			else if (parent !== this.rootId && (await this.isGone(parent))) throw new StaleFolderError();
 		}
 		return id;
@@ -577,6 +589,7 @@ export class GoogleDrive implements Provider {
 
 	async put(path: string, bytes: Uint8Array) {
 		await this.verifyRootSelection();
+		if (this.files.has(path)) await this.recoverFolder(() => this.folder(split(path).dir, false));
 		const known = this.files.get(path)?.id;
 		let file = known ? await this.upload(bytes, known, {}) : null;
 		if (!file && mutable(path)) {
