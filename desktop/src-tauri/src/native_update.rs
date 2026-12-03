@@ -112,7 +112,18 @@ fn check(app: AppHandle) {
             }
         };
         *state.status.lock().unwrap() = status;
+        notify_settings(&app);
     });
+}
+
+fn notify_settings(app: &AppHandle) {
+    if let Err(error) = app.emit_to(
+        EventTarget::webview(crate::SETTINGS),
+        "pixeldoll-native-update-status",
+        (),
+    ) {
+        eprintln!("PixelDoll native update status: {error}");
+    }
 }
 
 fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
@@ -443,16 +454,19 @@ pub(super) async fn desktop_authorize_update_restart(
         Ok(Some(staged)) => staged,
         Ok(None) => {
             *state.status.lock().unwrap() = Status::Current;
+            notify_settings(app);
             return Err("update_unavailable");
         }
         Err(error) => {
             eprintln!("PixelDoll native update recheck: {error}");
             *state.status.lock().unwrap() = Status::Failed;
+            notify_settings(app);
             return Err("update_failed");
         }
     };
     let unchanged = selected == ready.update.version;
     *state.status.lock().unwrap() = Status::Ready(Box::new(ready));
+    notify_settings(app);
     if !unchanged {
         return Err("update_changed");
     }

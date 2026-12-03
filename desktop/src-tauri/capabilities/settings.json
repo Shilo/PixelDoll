@@ -4,6 +4,8 @@
   "local": true,
   "webviews": ["ai-settings"],
   "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "allow-desktop-clients",
     "allow-desktop-enabled",
     "allow-desktop-native-update",

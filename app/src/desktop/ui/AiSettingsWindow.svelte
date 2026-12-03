@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
 	import SettingsItemButton from '../../studio/SettingsItemButton.svelte';
-	import { invoke } from '../native.ts';
+	import { invoke, listenDesktop } from '../native.ts';
 	import ConnectAiApps from './ConnectAiApps.svelte';
 
 	let updateVersion = $state<string>();
@@ -16,10 +16,22 @@
 		updateVersion = status.kind === 'ready' ? status.version : undefined;
 	}
 
-	onMount(() => {
+	function refreshStatus() {
 		void updateStatus().catch((error) =>
 			console.warn('PixelDoll desktop update status is unavailable.', error)
 		);
+	}
+
+	onMount(() => {
+		const subscription = listenDesktop(
+			'pixeldoll-native-update-status',
+			refreshStatus,
+			'ai-settings'
+		).catch((error) => console.warn('PixelDoll could not listen for desktop updates.', error));
+		void subscription.then(refreshStatus);
+		return () => {
+			void subscription.then((unlisten) => unlisten?.());
+		};
 	});
 
 	async function restart() {
@@ -37,14 +49,7 @@
 	}
 </script>
 
-<svelte:window
-	onfocus={() => {
-		if (!checking)
-			void updateStatus().catch((error) =>
-				console.warn('PixelDoll desktop update status is unavailable.', error)
-			);
-	}}
-/>
+<svelte:window onfocus={refreshStatus} />
 
 <main>
 	<h1>{text('aiApps')}</h1>
