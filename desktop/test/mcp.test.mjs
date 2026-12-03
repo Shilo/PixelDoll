@@ -46,6 +46,8 @@ public static class StudioWindow {
 	public static extern bool IsWindowVisible(IntPtr hwnd);
 	[DllImport("user32.dll", SetLastError = true)]
 	private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+	[DllImport("user32.dll")]
+	private static extern bool SetForegroundWindow(IntPtr hwnd);
 
 	public static bool Close(IntPtr hwnd) {
 		const uint closeMessage = 0x0010;
@@ -59,7 +61,7 @@ public static class StudioWindow {
 			GetWindowThreadProcessId(hwnd, out processId);
 			var title = new StringBuilder(128);
 			GetWindowText(hwnd, title, title.Capacity);
-			if (processId != owner || title.ToString() != "PixelDoll Desktop") return true;
+			if (processId != owner || !IsWindowVisible(hwnd) || title.ToString() != "PixelDoll Desktop") return true;
 			EnumChildWindows(hwnd, (child, _) => {
 				var kind = new StringBuilder(64);
 				GetClassName(child, kind, kind.Capacity);
@@ -68,6 +70,8 @@ public static class StudioWindow {
 				GetWindowText(child, button, button.Capacity);
 				var label = button.ToString().Replace("&", "");
 				if (label != action && !(action == "Allow access" && label == "OK")) return true;
+				// BM_CLICK can be ignored when the dialog loses focus on a shared desktop.
+				SetForegroundWindow(hwnd);
 				clicked = PostMessage(child, 0x00F5, IntPtr.Zero, IntPtr.Zero);
 				return !clicked;
 			}, IntPtr.Zero);
