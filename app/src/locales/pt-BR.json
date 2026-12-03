@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Este personagem não está mais salvo.",
 		"withItems": "Com itens",
-		"itemCost": {
-			"one": "{cost} · {n} item",
-			"other": "{cost} · {n} itens"
-		},
 		"noGenerationDetailsWereSavedForThis": "Nenhum detalhe de geração foi salvo para este personagem."
 	},
 	"directionsSheet": {
@@ -1366,6 +1362,10 @@
 			"generic": {
 				"sub": "Integração personalizada",
 				"detail": "Folhas de sprites por camada com tempos, pivôs, equipamento e dados de paleta. Seu motor precisa de código para ler essas regras."
+			},
+			"javascript": {
+				"sub": "Runtime independente",
+				"detail": "Folhas de sprites em camadas, um player JavaScript sem dependências e um exemplo para navegador. Use seu próprio renderizador."
 			},
 			"rpgMaker": {
 				"sub": "Folhas de caminhada",
@@ -3644,7 +3644,7 @@
 			"demo": "A arte da demo é grátis"
 		},
 		"tierOneRates": "{basis} · preços do Tier 1",
-		"spentToGo": "Atual ≈ {current} · Gasto {spent} · faltam {toGo}",
+		"spentToGo": "Estimativa da arte salva {current} · Valor registrado {spent} · faltam {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3684,14 +3684,16 @@
 		"moveSetting": "{frames} quadros · {model}",
 		"moveNumber": "Animação {n}",
 		"itemNumber": "Item {n}",
+		"itemEstimateNote": "A estimativa segue seu modelo para itens e considera peças vestidas com instruções só em texto. Imagens de referência e recortes dos quadros podem mudar o preço.",
+		"itemJointChecks": "Verificações de articulações compartilhadas",
 		"imported": "Importada",
 		"frames": "Quadros",
 		"noMoves": "Nenhuma animação",
 		"noItems": "Nenhum item",
 		"showMore": "Mostrar mais",
 		"held": "Na mão",
-		"copiedRemade": "Copiado: refeito para novas animações",
-		"remade": "Refeito para novas animações",
+		"copiedRemade": "O item copiado precisa de um novo design",
+		"remade": "Precisa de um novo design",
 		"fitToMoves": "Ajustar às animações",
 		"standingOnly": "Só em pé",
 		"allMoves": {
@@ -3705,8 +3707,8 @@
 		"recordedUsage": "Uso registrado",
 		"savedArtworkOnly": "Só arte salva",
 		"unpriced": {
-			"one": "{n} chamada sem preço",
-			"other": "{n} chamadas sem preço"
+			"one": "{n} chamada sem custo informado",
+			"other": "{n} chamadas sem custo informado"
 		}
 	},
 	"shortcut": {
@@ -4045,6 +4047,7 @@
 		"open": "Abrir personagem",
 		"frameSection": "Quadro e direções",
 		"costSection": "Custo",
+		"generationValue": "Valor das gerações estimado pelo preço de tabela do nível {n}",
 		"adjustFrameDetail": "Mude o tamanho do quadro ou onde o personagem fica nele.",
 		"directionsDetail": "Escolha quais direções são desenhadas e quais espelham outra.",
 		"costEstimateDetail": "Estime quanto custariam mais movimentos, estados e itens.",

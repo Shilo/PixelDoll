@@ -43,7 +43,7 @@
 	import type { DirectionName, Engine } from '../lib/store/manifest.ts';
 	import { ui, doc, store, toast, lookWithSharedPreviews } from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
-	import { ChevronRight, Download, Github, Settings2, TriangleAlert } from './icons.ts';
+	import { ChevronRight, CodeXml, Download, Github, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
 	import { getLocale, t } from 'svelte-whisper';
 	import { formatList } from './displayDirectionProblem.ts';
@@ -179,6 +179,12 @@
 					name: exportFormatNames['rpg-maker'],
 					sub: 'export.target.rpgMaker.sub',
 					detail: 'export.target.rpgMaker.detail'
+				},
+				{
+					id: 'javascript',
+					name: exportFormatNames.javascript,
+					sub: 'export.target.javascript.sub',
+					detail: 'export.target.javascript.detail'
 				}
 			]
 		},
@@ -1010,11 +1016,15 @@
 									{#each group.targets as e (e.id)}
 										{#snippet target()}
 											<label class="export-target">
-												<span
-													class="target-icon"
-													aria-hidden="true"
-													style:mask-image={`url("${assetUrl(`icons/exports/${e.id === 'phaser-ae' ? 'phaser' : e.id}.svg`)}")`}
-												></span>
+												{#if e.id === 'javascript'}
+													<CodeXml class="target-code-icon" size={24} aria-hidden="true" />
+												{:else}
+													<span
+														class="target-icon"
+														aria-hidden="true"
+														style:mask-image={`url("${assetUrl(`icons/exports/${e.id === 'phaser-ae' ? 'phaser' : e.id}.svg`)}")`}
+													></span>
+												{/if}
 												<span class="target-label"
 													><span class="engine-name">{e.name}</span><span class="engine-sub"
 														>{t(e.sub)}</span
@@ -1418,6 +1428,10 @@
 		mask-position: center;
 		mask-repeat: no-repeat;
 		color: var(--text-2);
+	}
+	.export-target :global(.target-code-icon) {
+		color: var(--text-2);
+		justify-self: center;
 	}
 	.target-label {
 		display: flex;

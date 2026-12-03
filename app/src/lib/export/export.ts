@@ -16,6 +16,7 @@ import { coreFiles, exportManifest, genericFiles, validate, type OutFile } from 
 import { godotFiles, godotRuntime } from './godot.ts';
 import { phaserFiles, phaserRuntime } from './phaser.ts';
 import { phaserAeFiles, phaserAeRuntime } from './phaser-ae.ts';
+import { javascriptFiles, javascriptRuntime } from './javascript.ts';
 import { unityFiles, unityRuntime } from './unity.ts';
 import { gdevelopFiles } from './gdevelop.ts';
 import { rpgMakerFiles, walkMove } from './rpg-maker.ts';
@@ -31,6 +32,7 @@ import { acceptedAppearanceNotes, hasAppearanceReview } from './appearance.ts';
 
 /** Engines whose runtime consumes the pre-cut moving-attack fragments. */
 export const ACTION_LAYER_ENGINES: readonly Engine[] = [
+	'javascript',
 	'phaser',
 	'phaser-ae',
 	'gdevelop',
@@ -42,6 +44,7 @@ const folderRuntimes = {
 	godot: godotRuntime,
 	phaser: phaserRuntime,
 	'phaser-ae': phaserAeRuntime,
+	javascript: javascriptRuntime,
 	unity: unityRuntime
 };
 
@@ -267,6 +270,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	}
 	if (o.engines.includes('phaser')) files.push(...phaserFiles(m, folder));
 	if (o.engines.includes('phaser-ae')) files.push(...phaserAeFiles(m, folder));
+	if (o.engines.includes('javascript')) files.push(...javascriptFiles(folder));
 	if (o.engines.includes('unity')) files.push(...unityFiles(m, folder));
 	if (o.engines.includes('gdevelop')) {
 		try {

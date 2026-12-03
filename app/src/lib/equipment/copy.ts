@@ -491,10 +491,13 @@ export async function prepareSharedCopy(
 	retargetDepth(item, slotPlan);
 	// The paid calls were made for the first character an item was copied from. An exact copy of a re-fit keeps the re-fit's
 	// notes too: its pixels and body are identical, so they still name exactly the frames to check.
-	item.copiedFrom = completeCopyOrigin(original.copiedFrom) ?? {
-		id: sourceId,
-		name: source.name,
-		item: original.id
+	item.copiedFrom = {
+		...(completeCopyOrigin(original.copiedFrom) ?? {
+			id: sourceId,
+			name: source.name,
+			item: original.id
+		}),
+		inheritedReceipts: item.provenance.length
 	};
 	const images = new Map<Sha256, Img>();
 	await Promise.all(

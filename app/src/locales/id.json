@@ -449,9 +449,6 @@
 	"detailsSheet": {
 		"notSaved": "Karakter ini tidak lagi tersimpan.",
 		"withItems": "Dengan item",
-		"itemCost": {
-			"other": "{cost} · {n} item"
-		},
 		"noGenerationDetailsWereSavedForThis": "Tidak ada detail generasi yang tersimpan untuk karakter ini."
 	},
 	"directionsSheet": {
@@ -1327,6 +1324,10 @@
 			"generic": {
 				"sub": "Integrasi khusus",
 				"detail": "Sprite sheet per layer dengan durasi, pivot, perlengkapan, dan data palet. Engine kamu memerlukan kode untuk membaca aturan ini."
+			},
+			"javascript": {
+				"sub": "Runtime mandiri",
+				"detail": "Lembar sprite berlapis, pemutar JavaScript tanpa dependensi, dan contoh untuk browser. Gunakan perender Anda sendiri."
 			},
 			"rpgMaker": {
 				"sub": "Sprite sheet berjalan",
@@ -3534,7 +3535,7 @@
 			"demo": "Gambar demo gratis"
 		},
 		"tierOneRates": "{basis} · tarif Tier 1",
-		"spentToGo": "Saat ini ≈ {current} · Terpakai {spent} · sisa {toGo}",
+		"spentToGo": "Perkiraan gambar tersimpan {current} · Nilai tercatat {spent} · sisa {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3570,14 +3571,16 @@
 		"moveSetting": "{frames} frame · {model}",
 		"moveNumber": "Animasi {n}",
 		"itemNumber": "Item {n}",
+		"itemEstimateNote": "Desain baru mengikuti pengaturan model Anda dan mengasumsikan item yang dikenakan dengan prompt teks saja. Gambar referensi dan potongan frame bisa mengubah harga.",
+		"itemJointChecks": "Pemeriksaan sendi bersama",
 		"imported": "Diimpor",
 		"frames": "Frame",
 		"noMoves": "Tidak ada animasi",
 		"noItems": "Tidak ada item",
 		"showMore": "Tampilkan lagi",
 		"held": "Dipegang",
-		"copiedRemade": "Disalin: dibuat ulang untuk animasi baru",
-		"remade": "Dibuat ulang untuk animasi baru",
+		"copiedRemade": "Item salinan perlu desain baru",
+		"remade": "Perlu desain baru",
 		"fitToMoves": "Sesuaikan dengan animasi",
 		"standingOnly": "Hanya berdiri",
 		"allMoves": {
@@ -3590,7 +3593,7 @@
 		"recordedUsage": "Penggunaan tercatat",
 		"savedArtworkOnly": "Hanya gambar tersimpan",
 		"unpriced": {
-			"other": "{n} panggilan tanpa harga"
+			"other": "{n} permintaan tanpa biaya yang dilaporkan"
 		}
 	},
 	"shortcut": {
@@ -3924,6 +3927,7 @@
 		"open": "Buka karakter",
 		"frameSection": "Bingkai & arah",
 		"costSection": "Biaya",
+		"generationValue": "Nilai generasi diperkirakan dengan harga normal Tingkat {n}",
 		"adjustFrameDetail": "Ubah ukuran bingkai atau posisi karakter di dalamnya.",
 		"directionsDetail": "Pilih arah mana yang digambar dan mana yang mencerminkan arah lain.",
 		"costEstimateDetail": "Perkirakan biaya gerakan, status, dan item tambahan.",
