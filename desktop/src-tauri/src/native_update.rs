@@ -476,15 +476,15 @@ pub(super) fn desktop_native_update(
     fixture_handoff: Option<String>,
 ) -> serde_json::Value {
     use serde_json::json;
-    let Some(state) = app.try_state::<NativeUpdate>() else {
-        return json!({ "kind": "unavailable" });
-    };
     #[cfg(feature = "test-isolation")]
     if window.label() == crate::MAIN && fixture_handoff.as_deref() == Some("quit") {
-        quit(&app);
+        crate::request_quit(&app);
     }
     #[cfg(not(feature = "test-isolation"))]
     let _ = fixture_handoff;
+    let Some(state) = app.try_state::<NativeUpdate>() else {
+        return json!({ "kind": "unavailable" });
+    };
     if renderer_ready == Some(true) && window.label() == crate::MAIN {
         state.renderer_ready.store(true, Ordering::Release);
         let app = app.clone();

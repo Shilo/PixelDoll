@@ -950,7 +950,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	await cdp.evaluate(`window.__TAURI__.event.listen('pixeldoll-close-requested', ({ payload }) => {
 		window.fixtureCloseRequest = payload;
 	}, { target: { kind: 'Webview', label: 'main' } })`);
-	assert.equal(await f.studioWindow(disabledOwner.ProcessId, true), true, 'Close Studio during a save from Settings.');
+	await cdp.invoke('desktop_native_update', { retry: false, fixtureHandoff: 'quit' });
 	const closeRequest = await until('the native close request', () => cdp.evaluate('window.fixtureCloseRequest'));
 	await assert.rejects(cdp.invoke('desktop_close_response', {
 		...closeRequest, rendererGeneration: String(BigInt(closeRequest.rendererGeneration) + 1n), ready: true

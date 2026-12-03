@@ -2,7 +2,7 @@
 
 The shell opens hosted Studio at `https://pixeldoll.app/` and keeps every path on that exact origin inside the window. Windows keeps its WebView2 profile under `%LOCALAPPDATA%\app.pixeldoll.desktop\webview`. Studio hosts AI apps settings. The native bundle contains a first-launch recovery page. The executable `pixeldoll-mcp` is bundled beside `pixeldoll` and launches the GUI with `--mcp-hidden`.
 
-Closing the main window saves and quits when AI access is off and Studio is idle. While access is on, closing hides Studio in the tray so AI apps can still connect. Tray **Quit** closes Studio completely. The tray also opens **Settings > AI apps** and can turn off access while Studio is offline. An MCP launch leaves an already running window in its current state.
+Closing the main window saves and quits when AI access is off and Studio is idle. While access is on, closing hides Studio in the tray so AI apps can still connect. Tray **Quit** waits for Studio to save, even when AI access is on. The tray also opens **Settings > AI apps** and can turn off access while Studio is offline. An MCP launch leaves an already running window in its current state.
 
 ## Studio commands
 

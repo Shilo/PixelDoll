@@ -170,17 +170,7 @@ fn main() {
                         Err(error) => eprintln!("PixelDoll window: {error}"),
                     }
                 }
-                let Some(webview) = app.get_webview_window(MAIN) else {
-                    return;
-                };
-                if webview
-                    .url()
-                    .is_ok_and(|url| is_offline(&url) || url.as_str() == "about:blank")
-                {
-                    native_update::quit(app);
-                } else if let Some(state) = app.try_state::<commands::Desktop>() {
-                    state.request_window_close(app);
-                }
+                request_quit(app);
             }
         })
         .build(context)
@@ -193,13 +183,25 @@ fn main() {
             // Native Quit (including Cmd+Q) has no code. Programmatic exit after handoff does.
             tauri::RunEvent::ExitRequested {
                 code: None, api, ..
-            } if native_update::enabled(_app) => {
+            } => {
                 api.prevent_exit();
-                native_update::quit(_app);
+                request_quit(_app);
             }
             _ => {}
         }
     });
+}
+
+fn request_quit(app: &AppHandle) {
+    if app.get_webview_window(MAIN).is_none_or(|window| {
+        window
+            .url()
+            .is_ok_and(|url| is_offline(&url) || url.as_str() == "about:blank")
+    }) {
+        native_update::quit(app);
+    } else if let Some(state) = app.try_state::<commands::Desktop>() {
+        state.request_window_close(app);
+    }
 }
 
 fn own_profile(app: &App) -> Result<std::fs::File, Box<dyn std::error::Error>> {
@@ -734,7 +736,7 @@ fn create_tray(app: &App) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(cfg!(target_os = "linux"))
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "quit" => native_update::quit(app),
+            "quit" => request_quit(app),
             "reopen" => reopen(app),
             "ai-apps" => {
                 if let Err(error) = open_ai_apps(app) {

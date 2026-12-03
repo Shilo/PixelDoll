@@ -249,10 +249,13 @@ pub fn desktop_close_response(
             request.accepted = true;
         } else {
             close.pending = None;
-            return Ok(());
         }
     }
-    crate::native_update::quit(window.app_handle());
+    if ready {
+        crate::native_update::quit(window.app_handle());
+    } else if let Err(error) = crate::show(&window) {
+        eprintln!("PixelDoll could not show the work blocking quit: {error}");
+    }
     Ok(())
 }
 
