@@ -176,14 +176,7 @@ async function fixture(t) {
 	await new Promise((resolve, reject) => portReservation.close((error) => error ? reject(error) : resolve()));
 	const env = {
 		PIXELDOLL_DESKTOP_TEST_ROOT: root,
-		WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: [
-			`--remote-debugging-port=${debugPort}`,
-			'--remote-debugging-address=127.0.0.1',
-			`--proxy-server=http://127.0.0.1:${proxyPort}`,
-			'--proxy-bypass-list=<-loopback>;tauri.localhost;ipc.localhost',
-			'--disable-background-networking',
-			'--disable-quic'
-		].join(' ')
+		PIXELDOLL_DESKTOP_TEST_WEBVIEW_PORTS: `${debugPort},${proxyPort}`
 	};
 
 	async function connect(name = 'PixelDoll desktop integration') {

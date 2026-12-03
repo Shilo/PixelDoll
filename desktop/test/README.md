@@ -8,7 +8,7 @@ $env:PIXELDOLL_DESKTOP_TEST_MCP = '<absolute path to isolated pixeldoll-mcp.exe>
 npm run test:mcp
 ```
 
-The harness stages the pair in a fresh directory under ignored `desktop/target/` and sets `PIXELDOLL_DESKTOP_TEST_ROOT` for its child processes. The fake Claude executable is only a detection fixture. Registration, consent, and the WebView2 profile stay in that directory, and the harness closes its SDK clients and stops processes by their staged executable paths.
+The harness stages the pair in a fresh directory under ignored `desktop/target/` and sets `PIXELDOLL_DESKTOP_TEST_ROOT` for its child processes. The fake Claude executable is only a detection fixture. Registration, consent, and the WebView2 profile stay in that directory, and the harness closes its SDK clients and stops processes by their staged executable paths. The isolated build passes the fixture's debugger and proxy ports through WebView2's environment options because elevated hosts ignore browser flag overrides from the environment. [WebView2 elevated-host behavior](https://github.com/MicrosoftEdge/WebView2Feedback/issues/5645)
 
 The scenario covers a closed-app catalog, consent and registration, two overlapping cold client calls, PNG rendering, shared Studio state, a saved character surviving restart, and same-session recovery after forced GUI termination and renderer reload during held PNG calls. It terminates one verified fixture companion while its budget prompt is pending and checks revocation without disrupting the surviving session. It also covers denied and accepted budgets and an ambiguous generation receipt replay with one mocked POST.
 

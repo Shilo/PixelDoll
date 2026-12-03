@@ -133,6 +133,32 @@ fn own_profile(app: &App) -> Result<std::fs::File, Box<dyn std::error::Error>> {
     Ok(lock)
 }
 
+#[cfg(all(windows, feature = "test-isolation"))]
+fn test_webview_args() -> std::io::Result<Option<String>> {
+    let Some(ports) = std::env::var_os("PIXELDOLL_DESKTOP_TEST_WEBVIEW_PORTS") else {
+        return Ok(None);
+    };
+    let valid = ports
+        .to_str()
+        .and_then(|ports| ports.split_once(','))
+        .and_then(|(debug, proxy)| Some((debug.parse::<u16>().ok()?, proxy.parse::<u16>().ok()?)))
+        .filter(|&(debug, proxy)| debug != 0 && proxy != 0 && debug != proxy);
+    let (debug, proxy) = valid.ok_or_else(|| {
+        std::io::Error::other("Expected two distinct ports in PIXELDOLL_DESKTOP_TEST_WEBVIEW_PORTS")
+    })?;
+
+    // Elevated WebView2 hosts ignore WEBVIEW2_* overrides. Keep Wry's defaults
+    // when supplying the isolated debugger and rejecting proxy via the API.
+    Ok(Some(format!(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+         --autoplay-policy=no-user-gesture-required \
+         --remote-debugging-port={debug} --remote-debugging-address=127.0.0.1 \
+         --proxy-server=http://127.0.0.1:{proxy} \
+         --proxy-bypass-list=<-loopback>;tauri.localhost;ipc.localhost \
+         --disable-background-networking --disable-quic"
+    )))
+}
+
 fn create_window(app: &App) -> Result<WebviewWindow, Box<dyn std::error::Error>> {
     #[cfg(not(target_os = "macos"))]
     let window = {
@@ -159,6 +185,12 @@ fn create_window(app: &App) -> Result<WebviewWindow, Box<dyn std::error::Error>>
         let identifier = *b"PixelDollStudio!";
         WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
             .data_store_identifier(identifier)
+    };
+    #[cfg(all(windows, feature = "test-isolation"))]
+    let window = if let Some(args) = test_webview_args()? {
+        window.additional_browser_args(&args)
+    } else {
+        window
     };
     let downloads = Mutex::new(HashMap::new());
     Ok(window
