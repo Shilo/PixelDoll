@@ -46,7 +46,8 @@ import {
 	untuckFromSheet,
 	wornVariants,
 	type PaperDollArchive,
-	type PaperDollVariant
+	type PaperDollVariant,
+	type SourceCell
 } from './paperdoll-import.ts';
 import * as db from './db.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
@@ -796,6 +797,19 @@ async function pixelLab(
 					'The PixelLab export has duplicate character state IDs.',
 					'import.error.stateIds'
 				);
+			// UUIDs ignore case: a requested ID takes the archive's spelling (an exact match first, then the only one
+			// that differs by case alone), so a link or pasted ID in capitals still finds its State.
+			const spelled = (id: string) => {
+				if (meta.states!.some((s) => s.character.id === id)) return id;
+				const same = meta.states!.filter((s) => s.character.id.toLowerCase() === id.toLowerCase());
+				return same.length === 1 ? same[0].character.id : id;
+			};
+			if (stateId) stateId = spelled(stateId);
+			if (Array.isArray(animationStateIds)) animationStateIds = animationStateIds.map(spelled);
+			poseStateIds =
+				'exclude' in poseStateIds
+					? { exclude: poseStateIds.exclude.map(spelled) }
+					: poseStateIds.map(spelled);
 			const declared = new Set<string>(),
 				owners = new Map<string, Set<string>>();
 			const parsed = meta.states.map((state) => {
@@ -1327,16 +1341,20 @@ async function pixelLab(
 		const managedId = [stateId, meta.character?.id, meta.id].find(isCharacterId);
 		const standing = async (path: string) => (await put(path))!;
 		const restId = DEFAULT_MOVE;
-		// Where each source frame landed, so a paper-doll layer drawn on it lands on the same cell.
-		const sourceCells = new Map<
-			string,
-			{ move: string; dir: DirectionName; index: number; length: number }
-		>();
+		// Every cell each source frame landed on, so a paper-doll layer drawn on it lands on each of them: clips that share
+		// a picture (a move reusing a standing view, a pose, or the same frames listed twice) all wear its gear.
+		const sourceCells = new Map<string, SourceCell[]>();
+		const landed = (path: string, cell: SourceCell) => {
+			const at = sourceCells.get(path) ?? [];
+			if (!at.some((c) => c.move === cell.move && c.dir === cell.dir && c.index === cell.index))
+				at.push(cell);
+			sourceCells.set(path, at);
+		};
 		cells[restId] = {};
 		const artOffset: NonNullable<Manifest['rig']['artOffset']> = {};
 		for (const r of rotations) {
 			cells[restId][r.dir] = [await standing(r.path)];
-			sourceCells.set(r.path, { move: restId, dir: r.dir, index: 0, length: 1 });
+			landed(r.path, { move: restId, dir: r.dir, index: 0, length: 1 });
 			if (managedId) {
 				// Managed motion is centered on the PixelLab canvas. Keep the vertical padding applied to Standing.
 				const rows = placedAt.get(r.path)![1] - Math.floor((frame - frameSize(r.path).h) / 2);
@@ -1376,7 +1394,7 @@ async function pixelLab(
 				if (row.length === frames.length) {
 					cells[id][dir] = row;
 					for (const [index, { path }] of frames.entries())
-						sourceCells.set(path, { move: id, dir, index, length: frames.length });
+						landed(path, { move: id, dir, index, length: frames.length });
 				} else
 					leaveOut(
 						move.name,
@@ -1399,8 +1417,7 @@ async function pixelLab(
 			for (const { dir, path } of pose.rotations) {
 				cells[id][dir] = [await standing(path)];
 				// That state's equipment, when PixelLab drew it, shows on its pose too.
-				// A pose drawn on the same picture as another clip leaves that clip its gear.
-				if (!sourceCells.has(path)) sourceCells.set(path, { move: id, dir, index: 0, length: 1 });
+				landed(path, { move: id, dir, index: 0, length: 1 });
 			}
 			animations.push({
 				id,

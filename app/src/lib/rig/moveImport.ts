@@ -169,6 +169,82 @@ async function align(
 	return { fit: { same: true, ...(shift ? { shift } : {}), differing }, record, images, ref };
 }
 
+/** Whether `b` moved `dx` right and `dy` down (off its edges: clear) shows what `a` shows, as frameDifference compares. */
+function sameShifted(a: Img, b: Img, dx: number, dy: number): boolean {
+	for (let y = 0; y < a.h; y++)
+		for (let x = 0; x < a.w; x++) {
+			const i = (y * a.w + x) * 4,
+				X = x - dx,
+				Y = y - dy;
+			const j = X >= 0 && Y >= 0 && X < b.w && Y < b.h ? (Y * b.w + X) * 4 : -1;
+			const seenA = a.data[i + 3] > 0,
+				seenB = j >= 0 && b.data[j + 3] > 0;
+			if (!seenA && !seenB) continue;
+			if (
+				!seenA ||
+				!seenB ||
+				a.data[i] !== b.data[j] ||
+				a.data[i + 1] !== b.data[j + 1] ||
+				(a.data[i + 2] & 0xfe) !== (b.data[j + 2] & 0xfe) ||
+				a.data[i + 3] !== b.data[j + 3]
+			)
+				return false;
+		}
+	return true;
+}
+
+/** A ZIP's character on this character's frame when it is the same body drawn on another frame size (a PixelLab character
+ *  framed for a larger move, its equipment export on the smaller standing frame): re-centered on a square frame an even
+ *  number of pixels larger or smaller and moved up or down, as Adjust frame would. Only when every drawn standing view then
+ *  has the same pixels (garment region marks aside), so its items copy exactly; otherwise, on the same frame size, or when
+ *  the move would cut art off, undefined and the ZIP is offered as it is. */
+export async function sameBodyOnFrame(
+	target: MoveImportTarget,
+	source: MoveImportTarget
+): Promise<MoveImportTarget | undefined> {
+	const tm = target.record.manifest,
+		sm = source.record.manifest;
+	const tc = tm.rig.cell,
+		sc = sm.rig.cell,
+		p = (tc.w - sc.w) / 2;
+	if (!p || tc.w !== tc.h || sc.w !== sc.h || !Number.isInteger(p)) return undefined;
+	if (stableStringify(tm.rig.directions) !== stableStringify(sm.rig.directions)) return undefined;
+	// Another camera or body template is another drawing, whatever its pixels.
+	const differs = (a?: string, b?: string) => !!a && !!b && a !== b;
+	if (differs(tm.rig.view, sm.rig.view) || differs(tm.rig.template, sm.rig.template))
+		return undefined;
+	const dirs = drawn(tm);
+	const ours = dirs[0] && view(tm, target.images, DEFAULT_MOVE, dirs[0]),
+		theirs = dirs[0] && view(sm, source.images, DEFAULT_MOVE, dirs[0]);
+	const a = ours && opaqueBox(ours),
+		b = theirs && opaqueBox(theirs);
+	if (!a || !b || b.x0 + p !== a.x0) return undefined;
+	const dy = a.y0 - (b.y0 + p);
+	// The feet stay on the pivot: a body on another pivot is placed differently, whatever its pixels.
+	if (sm.rig.pivot.x + p !== tm.rig.pivot.x || sm.rig.pivot.y + p + dy !== tm.rig.pivot.y)
+		return undefined;
+	// Every standing view first, without moving anything: a different body costs no reframe.
+	for (const dir of dirs) {
+		const mine = view(tm, target.images, DEFAULT_MOVE, dir),
+			theirs = view(sm, source.images, DEFAULT_MOVE, dir);
+		if (!mine || !theirs || !sameShifted(mine, theirs, p, p + dy)) return undefined;
+	}
+	let moved: Awaited<ReturnType<typeof reframeCharacter<MoveRecord>>>;
+	try {
+		moved = await reframeCharacter(source.record, source.images, { size: tc.w, dy });
+	} catch {
+		// Art the move would cut off (or anything else it refuses) leaves the ZIP as it is.
+		return undefined;
+	}
+	const images = new Map([...source.images, ...moved.newImages]);
+	for (const dir of dirs) {
+		const mine = view(tm, target.images, DEFAULT_MOVE, dir),
+			lined = view(moved.record.manifest, images, DEFAULT_MOVE, dir);
+		if (!mine || !lined || frameDifference(mine, lined).differing) return undefined;
+	}
+	return { record: moved.record, images };
+}
+
 /** An item's art on the reference clip: what a copy of the same item has, whatever its id or name. */
 function itemLook(item: Item, ref: string): string | undefined {
 	const cells = item.layers.map((layer) => [layer.id, layer.cells?.[ref] ?? null]);

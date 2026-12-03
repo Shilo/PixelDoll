@@ -502,22 +502,63 @@ export async function mergeOutfitExports(
 	// Layers sit outside any animations/ folder, which the character ZIP's reader takes for undeclared frames.
 	let layerCount = 0;
 	let metadataChanged = false;
+	// A folder of the ZIP's own that takes that name leaves it alone.
+	let home = EQUIPMENT_PREFIX;
+	for (let n = 2; [...files.keys()].some((path) => path.startsWith(home)); n++)
+		home = `${EQUIPMENT_PREFIX.slice(0, -1)}-${n}/`;
+	// Every layered state's claims on ZIP pictures (see layerState), its copies, and the copy names in use.
+	const claimed = new Map<string, string>(),
+		copied = new Map<string, string>(),
+		taken = new Set<string>();
 	/** One state's export layered onto that state's frames, or undefined when its standing views are another body. */
 	const layerState = async (state: State, equipment: Map<string, Uint8Array>) => {
 		const root = outfitRoot(equipment);
 		if (root === undefined) throw shapeError('outfit.json');
 		const exportedState = readOutfitExport(equipment, root);
-		const prefix = `${EQUIPMENT_PREFIX}${idOf(state)}/`;
+		const prefix = `${home}${idOf(state)}/`;
 		const rotations = object(state.frames.rotations) ? state.frames.rotations : {};
 		const clips = object(state.frames.animations) ? state.frames.animations : {};
 		const targets = new Map<string, string[]>();
+		// The state and export frame each ZIP picture carries the items of. A picture two clips share (the same frames listed
+		// twice, a move reusing a standing view, a state drawn on another's picture) may show different gear in each: another
+		// frame takes a copy of its own, one per picture and frame. This state's claims, copies and added files count only
+		// once its equipment is layered on.
+		const mine = new Map<string, string>(),
+			copies = new Map<string, string>(),
+			rewrites: (() => void)[] = [];
+		const claim = (path: string, frame: string, use: (copy: string) => void) => {
+			const by = `${idOf(state)}
+${frame}`;
+			const owner = mine.get(path) ?? claimed.get(path);
+			if (owner === undefined || owner === by) {
+				mine.set(path, by);
+				return path;
+			}
+			const key = `${path}
+${by}`;
+			let copy = copies.get(key) ?? copied.get(key);
+			if (!copy) {
+				let n = 0;
+				while (merged.has(`${prefix}shared/${n}.png`) || taken.has(`${prefix}shared/${n}.png`)) n++;
+				const to = (copy = `${prefix}shared/${n}.png`);
+				taken.add(to);
+				copies.set(key, to);
+				mine.set(to, by);
+				rewrites.push(() => merged.set(to, files.get(path)!));
+			}
+			const to = copy;
+			rewrites.push(() => use(to));
+			return copy;
+		};
 		for (const dir of exportedState.views) {
 			const path = rotations[dir],
 				bytes = text(path) ? files.get(path) : undefined,
 				bare = exportedState.files.get(`rotations/${dir}.png`)!;
 			if (!bytes || !(await likeness(path as string, bytes, `${prefix}bare:${dir}`, bare)))
 				return undefined;
-			targets.set(`rotations/${dir}.png`, [path as string]);
+			targets.set(`rotations/${dir}.png`, [
+				claim(path as string, `rotations/${dir}.png`, (copy) => (rotations[dir] = copy))
+			]);
 		}
 		// The export's moves by direction, each frame list in order: animations/<move>/<dir>/frame_NNN.png.
 		const exportedMoves = new Map<string, Map<string, string[]>>();
@@ -587,11 +628,15 @@ export async function mergeOutfitExports(
 				const clip: Record<string, string[]> = (added[uniqueName(move, names)] = {});
 				for (const [dir, frames] of dirs)
 					clip[dir] = frames.map((frame) => {
-						const path = `${prefix}${frame}`;
-						merged.set(path, exportedState.files.get(frame)!);
-						const offset = exportedState.canvas.get(frame),
-							standing = rotations[dir];
-						if (offset && text(standing)) canvas.set(path, { ...offset, standing });
+						const path = `${prefix}${frame}`,
+							bytes = exportedState.files.get(frame)!;
+						const offset = exportedState.canvas.get(frame);
+						// After the standing views' own copies: placed against the picture Standing shows.
+						rewrites.push(() => {
+							merged.set(path, bytes);
+							const standing = rotations[dir];
+							if (offset && text(standing)) canvas.set(path, { ...offset, standing });
+						});
 						return path;
 					});
 				matched.push(clip);
@@ -600,7 +645,9 @@ export async function mergeOutfitExports(
 				for (const [index, frame] of frames.entries())
 					targets.set(
 						frame,
-						matched.map((clip) => clip[dir][index])
+						matched.map((clip) =>
+							claim(clip[dir][index], frame, (copy) => (clip[dir][index] = copy))
+						)
 					);
 		}
 		if (Object.keys(added).length) {
@@ -613,7 +660,7 @@ export async function mergeOutfitExports(
 			for (const [base, layer] of variant.layers) {
 				let path = renamed.get(layer);
 				if (!path) {
-					renamed.set(layer, (path = `${EQUIPMENT_PREFIX}layers/${layerCount++}.png`));
+					renamed.set(layer, (path = `${home}layers/${layerCount++}.png`));
 					merged.set(path, exportedState.files.get(layer)!);
 				}
 				for (const target of targets.get(base) ?? []) layers.set(target, path);
@@ -622,6 +669,10 @@ export async function mergeOutfitExports(
 		});
 		warnings.push(...exportedState.warnings);
 		warningKeys.push(...exportedState.warningKeys);
+		for (const rewrite of rewrites) rewrite();
+		if (copies.size) metadataChanged = true;
+		for (const [path, by] of mine) claimed.set(path, by);
+		for (const [key, copy] of copies) copied.set(key, copy);
 		return { ...exportedState, variants };
 	};
 	let standing: Awaited<ReturnType<typeof layerState>> = undefined,
@@ -846,11 +897,20 @@ const SLOT_MAP: Record<string, SlotProfile> = {
 	tack: 'head' // a bridle and reins
 };
 
+/** A cell a source frame landed on: `length` frames in that clip and direction. */
+export interface SourceCell {
+	move: string;
+	dir: DirectionName;
+	index: number;
+	length: number;
+}
+
 /** One accepted item per variant, drawn in PixelLab's order: each layer's z keeps its PixelDoll slot's depth unless that
  *  would draw it under a slot PixelLab drew first. */
 export function paperDollItems(
 	variants: readonly PaperDollVariant[],
-	cells: Map<string, { move: string; dir: DirectionName; index: number; length: number }>,
+	/** Every cell each source frame landed on. */
+	cells: ReadonlyMap<string, readonly SourceCell[]>,
 	placed: Map<string, Sha256 | null>,
 	baseHash: Sha256,
 	/** The variants the download shows worn (wornVariants); undefined falls back to the most-drawn variant per slot. */
@@ -889,13 +949,13 @@ export function paperDollItems(
 		const slot = slots.find((slot) => slot.id === id)!;
 		const rows: NonNullable<Item['layers'][number]['cells']> = {};
 		const coverage: CellKey[] = [];
-		for (const [base, layer] of variant.layers) {
-			const cell = cells.get(base);
-			if (!cell) continue;
-			const row = ((rows[cell.move] ??= {})[cell.dir] ??= Array(cell.length).fill(null));
-			row[cell.index] = placed.get(layer) ?? null;
-			coverage.push(cellKey(cell.move, cell.dir, cell.index) as CellKey);
-		}
+		for (const [base, layer] of variant.layers)
+			for (const cell of cells.get(base) ?? []) {
+				const row = ((rows[cell.move] ??= {})[cell.dir] ??= Array(cell.length).fill(null));
+				row[cell.index] = placed.get(layer) ?? null;
+				const key = cellKey(cell.move, cell.dir, cell.index) as CellKey;
+				if (!coverage.includes(key)) coverage.push(key);
+			}
 		if (!coverage.length) continue;
 		let itemId = `${id}-${
 			variant.name
