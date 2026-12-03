@@ -49,8 +49,11 @@ try {
 		await toggle.check();
 		await page.waitForFunction(() => Number(document.documentElement.dataset.webmcp) > 0);
 		const otherTab = await context.newPage();
+		// Simulate Duplicate tab by supplying the copied opt-in before Studio starts, with no opener.
+		await otherTab.addInitScript(() => sessionStorage.setItem('pixeldoll.webmcp', '1'));
 		await otherTab.goto(url);
 		await otherTab.waitForFunction(() => !document.querySelector('#startup-message'));
+		assert.equal(await otherTab.evaluate(() => sessionStorage.getItem('pixeldoll.webmcp')), null);
 		assert.deepEqual(await otherTab.webmcp.tools(), []);
 		await otherTab.close();
 		const popup = page.waitForEvent('popup');

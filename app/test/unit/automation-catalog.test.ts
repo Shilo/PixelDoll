@@ -1,4 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import {
+	browserToolsEnabled,
+	clearCopiedBrowserToolsConsent,
+	requestBrowserTools
+} from '../../src/lib/renderer.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import catalog from '../../src/studio/automation/catalog.json';
 import { assertToolSupported, listTools } from '../../src/studio/automation/toolCatalog.ts';
@@ -27,7 +32,9 @@ afterEach(() => {
 });
 
 test('preserves desktop metadata and restricts discovery by connection', () => {
-	expect(listTools('desktop')).toEqual(catalog);
+	expect(listTools('desktop')).toEqual(
+		catalog.filter(({ name }) => name !== 'publish_project_folder')
+	);
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
 		const tools = listTools(transport);
 		const names = tools.map(({ name }) => name);
@@ -64,6 +71,69 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 			);
 		}
 	}
+});
+
+test('publishing discovery requires folder support while folder status remains visible', () => {
+	const transports = ['desktop', 'assistant', 'webmcp', 'browser'] as const;
+	const publish = 'publish_project_folder';
+	const inspect = 'get_project_folder';
+	const args = { characterId: 'hero', linkedAt: '2026-12-03T00:00:00Z' };
+	for (const transport of transports) {
+		const names = listTools(transport).map(({ name }) => name);
+		expect(names).toContain(inspect);
+		expect(names).not.toContain(publish);
+		if (transport !== 'desktop')
+			expect(() => assertToolSupported(transport, publish, args)).toThrow('unavailable');
+	}
+	expect(assertToolSupported('desktop', publish, args).name).toBe(publish);
+	vi.stubGlobal('isSecureContext', true);
+	vi.stubGlobal('showDirectoryPicker', vi.fn());
+	expect(listTools('webmcp').map(({ name }) => name)).not.toContain(publish);
+	vi.stubGlobal('FileSystemHandle', {
+		prototype: { queryPermission: vi.fn(), requestPermission: vi.fn() }
+	});
+	vi.stubGlobal('navigator', { locks: {} });
+	expect(listTools('desktop')).toEqual(catalog);
+	for (const transport of transports) {
+		expect(listTools(transport).map(({ name }) => name)).toContain(publish);
+		expect(assertToolSupported(transport, publish, args).name).toBe(publish);
+	}
+});
+
+test('WebMCP Try On descriptions tell callers to expect individual approval prompts', () => {
+	for (const name of ['create_item_variations', 'finish_item_variation']) {
+		const tool = assertToolSupported('webmcp', name);
+		expect(tool.description).toContain('asks the user to approve each paid tool call');
+		expect(tool.description).not.toContain('budget');
+		for (const transport of ['desktop', 'assistant'] as const)
+			expect(assertToolSupported(transport, name).description).toContain('user-approved');
+	}
+});
+
+test.each([
+	{ type: 'navigate', opener: null, retained: false },
+	{ type: 'back_forward', opener: null, retained: false },
+	{ type: 'reload', opener: {}, retained: false },
+	{ type: 'reload', opener: null, retained: true }
+])('stored WebMCP consent on $type with opener $opener is retained: $retained', (scenario) => {
+	const key = 'pixeldoll.webmcp';
+		const storage = new Map<string, string>();
+	const browser = { opener: null as object | null };
+	vi.stubGlobal('window', browser);
+	vi.stubGlobal('performance', { getEntriesByType: () => [{ type: scenario.type }] });
+	vi.stubGlobal('sessionStorage', {
+		getItem: (key: string) => storage.get(key),
+		setItem: (key: string, value: string) => storage.set(key, value),
+		removeItem: (key: string) => storage.delete(key)
+	});
+	requestBrowserTools(true);
+	browser.opener = scenario.opener;
+	clearCopiedBrowserToolsConsent();
+	expect(browserToolsEnabled()).toBe(scenario.retained);
+	expect(storage.has(key)).toBe(scenario.retained);
+	requestBrowserTools(true);
+	expect(browserToolsEnabled()).toBe(true);
+	expect(browser.opener).toBeNull();
 });
 
 test('browser adapters reject undiscoverable calls and preserve the download route', async () => {

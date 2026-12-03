@@ -1,7 +1,7 @@
 // Do not initialize credentials, queues, or API clients inside another page's frame.
 import { workspaceCopy } from './lib/store/workspace-mode.ts';
 import { installDebugLog } from './lib/debug/log.ts';
-import { isolateBrowserToolsFromOpener, isBrowserAutomation, isDesktop } from './lib/renderer.ts';
+import { clearCopiedBrowserToolsConsent, isBrowserAutomation, isDesktop } from './lib/renderer.ts';
 
 export {};
 if (window.top === window) {
@@ -11,7 +11,7 @@ if (window.top === window) {
 		// Keep these imports inside the frame guard: bundlers can share their chunks with credential-bearing Studio modules.
 		if (workspaceCopy) await import('./workspace-entry.ts');
 		else {
-			if (!isDesktop()) isolateBrowserToolsFromOpener();
+			if (!isDesktop()) clearCopiedBrowserToolsConsent();
 			if (import.meta.env.MODE !== 'desktop' && import.meta.env.PROD && window.isSecureContext)
 				(await import('./lib/startup-update.ts')).observeStartupUpdate();
 			await (await import('./bootstrap.ts')).launchStudio();

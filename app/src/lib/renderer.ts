@@ -36,10 +36,11 @@ export const requestBrowserTools = (enabled: boolean) => {
 	} else sessionStorage.removeItem(BROWSER_TOOLS_KEY);
 };
 
-/** A window with an opener can inherit a copy of its tab's storage. Detach it so its own consent
- * can survive later reloads without carrying the opener's opt-in. */
-export function isolateBrowserToolsFromOpener() {
-	if (!window.opener || !browserToolsEnabled()) return;
+/** New tabs can inherit session storage through an opener or the browser's Duplicate tab command. */
+export function clearCopiedBrowserToolsConsent() {
+	if (!browserToolsEnabled()) return;
+	const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+	if (!window.opener && navigation?.type === 'reload') return;
 	inheritedBrowserToolsBlocked = true;
 	try {
 		requestBrowserTools(false);
