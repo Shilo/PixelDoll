@@ -16439,9 +16439,12 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await edit.tap();
 		const slots = page.locator('.equipped-slots');
 		const headSlot = slots.locator('[data-equipped-slot="head"]');
+		const headTitle = head.getByRole('heading', { name: 'Head', exact: true });
+		const headDot = headTitle.locator('.color-tile-dot');
 		await expect(slots.getByRole('checkbox')).toHaveCount(0);
 		await expect(headSlot).toHaveAccessibleName('Head items');
 		await expect(headSlot.locator('.color-tile-dot')).toHaveCount(0);
+		await expect(headDot).toHaveCount(0);
 		await expect(slots.getByRole('button', { name: 'Face items', exact: true })).toBeDisabled();
 		await headSlot.press('Enter');
 		const picker = page.getByRole('dialog', { name: 'Head items', exact: true });
@@ -16456,6 +16459,14 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await expect(hatBox).toBeChecked();
 		await expect(headSlot.locator('.color-tile-dot')).toBeVisible();
 		await expect(headSlot).toHaveAccessibleDescription('1 selected');
+		await expect(headDot).toBeVisible();
+		await expect(headTitle).toHaveAccessibleDescription('1 selected');
+		await expect(
+			section(page, 'Hair')
+				.getByRole('heading', { name: 'Hair', exact: true })
+				.locator('.color-tile-dot')
+		).toHaveCount(0);
+		await expect(page.locator('.overview-tab .color-tile-dot')).toHaveCount(0);
 		await pickerHat.press('Escape');
 		await expect(picker).toBeHidden();
 		await expect(headSlot).toBeFocused();
@@ -16463,6 +16474,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await page.locator('[data-rail-equipped]').tap();
 		await expect(headSlot).not.toHaveAttribute('data-selected');
 		await expect(headSlot).toHaveAccessibleDescription('2 selected');
+		await expect(headTitle).toHaveAccessibleDescription('2 selected');
 		await headSlot.tap();
 		await expect(pickerHat).toBeChecked();
 		await expect(pickerHelmet).toBeChecked();
@@ -16473,6 +16485,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await expect(helmetBox).toBeChecked();
 		await done.tap();
 		await expect(headSlot.locator('.color-tile-dot')).toHaveCount(0);
+		await expect(headDot).toHaveCount(0);
 
 		async function start() {
 			await more.tap();

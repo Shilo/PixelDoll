@@ -654,6 +654,15 @@
 				.map((item) => item.id)
 		)
 	);
+	const selectedBySlot = $derived.by(() => {
+		const counts = new Map<string, number>();
+		if (!edit.active || !edit.ids.size) return counts;
+		for (const item of m?.items ?? []) {
+			if (editableItems.has(item.id) && edit.ids.has(item.id))
+				counts.set(item.slot, (counts.get(item.slot) ?? 0) + 1);
+		}
+		return counts;
+	});
 	const editableLooks = $derived.by(() => {
 		const ids = new Map<string, string>();
 		for (const batch of itemVariationBatches())
@@ -2117,10 +2126,7 @@
 								{#each own as s (s.key)}
 									{@const on = tryingOn ? null : wornIn(s.key)}
 									{@const canBrowse = pickerSections.some((section) => section.key === s.key)}
-									{@const selectedCount = edit.active
-										? s.items.filter((item) => editableItems.has(item.id) && edit.ids.has(item.id))
-												.length
-										: 0}
+									{@const selectedCount = selectedBySlot.get(s.key)}
 									{@const selectionStatus = `${uid}-equipped-${s.key}-selection`}
 									<li>
 										<button
@@ -2164,6 +2170,8 @@
 				{#each filteredSections as s (s.key)}
 					{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
 					{@const count = s.fromOthers ? s.others.length : s.items.length + s.pending.length}
+					{@const selectedCount = selectedBySlot.get(s.key)}
+					{@const selectionStatus = `${sectionId(s.key)}-selection`}
 					<section
 						class="slot-section"
 						data-group={s.key}
@@ -2181,8 +2189,21 @@
 							data-dragged={(!drag?.source.item && drag?.source.key === s.key) || undefined}
 						>
 							{#if s.fromOthers}<GroupIcon group={s.key} surface="header" />{/if}
-							<h3 class="bu-section-title" id="{sectionId(s.key)}-title" aria-label={s.label}>
-								{#if s.fromOthers || edit.active}{s.label}{:else}<button
+							<h3
+								class="bu-section-title"
+								id="{sectionId(s.key)}-title"
+								aria-label={s.label}
+								aria-describedby={selectedCount ? selectionStatus : undefined}
+							>
+								{#if selectedCount}
+									<span class="selected-section-title">
+										<span class="section-menu-name">{s.label}</span>
+										<span class="color-tile-dot" aria-hidden="true"></span>
+									</span>
+									<span class="sr" id={selectionStatus}
+										>{t('bulkEdit.selected', { n: formatNumber(selectedCount) })}</span
+									>
+								{:else if s.fromOthers || edit.active}{s.label}{:else}<button
 										class="bu-action section-menu"
 										aria-label={s.label}
 										aria-describedby={count ? `${sectionId(s.key)}-count` : undefined}
@@ -2932,6 +2953,13 @@
 	}
 	.wardrobe-section-head[data-slot-head] {
 		column-gap: 2px;
+	}
+	.selected-section-title {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		max-inline-size: 100%;
+		vertical-align: top;
 	}
 	.wardrobe-section-head :is(.section-menu, .overview-tab) {
 		column-gap: 6px;
