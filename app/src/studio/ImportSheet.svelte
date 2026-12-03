@@ -170,7 +170,9 @@
 	// Moves the person turned off, kept off when a retry or another standing State brings in more.
 	const deselected = new Set<string>();
 	let fetchingEquipment = $state(false),
-		equipmentError = $state.raw<unknown>();
+		equipmentError = $state.raw<unknown>(),
+		// What the failure left out: every item, or only some States' (named when it is one).
+		equipmentLoss = $state.raw<{ state?: string; some?: boolean }>({});
 	const equipmentProblem = $derived(errorTranslation(equipmentError)?.key);
 	/** One State's equipment download, logged with the character's other calls (`scope`, its standing State). */
 	function equipmentFor(id: string, scope: string) {
@@ -245,6 +247,7 @@
 		equipmentFetches.clear();
 		deselected.clear();
 		equipmentError = undefined;
+		equipmentLoss = {};
 		prepared = null;
 		directionChoices = null;
 		facing = 'south';
@@ -319,23 +322,30 @@
 		previewValid = false;
 		let equipmentFailure: unknown,
 			equipped = false;
+		// Other States whose download failed: the standing State's failure leaves every item out instead.
+		let failedStates: string[] = [];
 		// Equipment read while the connection changed belongs to the previous account: prepare again with the new one.
 		const revision = getKeyRevision();
 		const stale = () => fromLibrary && revision !== getKeyRevision();
 		const standing = selected?.toLowerCase();
-		// The equipment of every State this import takes (its pose or its moves), three downloads at a time, the standing
-		// State first so that its failure is the one reported.
+		// Whether the import takes a State's pose or moves (every State until the first preview tells which fit).
+		const takes = (id: string, known: readonly CharacterImportState[]) => {
+			const state = known.find((s) => s.id.toLowerCase() === id.toLowerCase());
+			if (id.toLowerCase() === standing || !state) return true;
+			const pose = state.poseCompatible !== false && !excludedPoses.includes(state.id);
+			const moves =
+				selection === 'all'
+					? state.animations !== 0 && state.movesCompatible !== false
+					: !!selection?.includes(state.id);
+			return pose || moves;
+		};
+		// The equipment of every State this import takes, three downloads at a time, the standing State first. A failed
+		// standing download leaves every item out, as before: the other States' gear joins its items.
 		const equipment =
 			fromLibrary && selected && app.key && !app.keyRejected
 				? async (ids: readonly string[]) => {
 						const queue = ids
-							.filter(
-								(id) =>
-									id.toLowerCase() === standing ||
-									!excludedPoses.includes(id) ||
-									selection === 'all' ||
-									!!selection?.includes(id)
-							)
+							.filter((id) => takes(id, states))
 							.sort(
 								(a, b) =>
 									Number(b.toLowerCase() === standing) - Number(a.toLowerCase() === standing)
@@ -359,34 +369,67 @@
 						} finally {
 							if (alive) fetchingEquipment = false;
 						}
-						equipmentFailure =
-							[...failures].find(([id]) => id.toLowerCase() === standing)?.[1] ??
-							[...failures.values()][0];
+						const standingFailure = [...failures].find(([id]) => id.toLowerCase() === standing);
+						if (standingFailure) {
+							equipmentFailure = standingFailure[1];
+							return new Map<string, Uint8Array>();
+						}
+						equipmentFailure = [...failures.values()][0];
+						failedStates = [...failures.keys()];
 						equipped = found.size > 0;
 						return found;
 					}
 				: undefined;
 		try {
-			const read = (withEquipment: boolean) =>
+			const read = (scope: 'all' | 'standing' | 'none') =>
 				readCharacterZip(
 					data,
 					selected,
 					selection,
 					{ exclude: excludedPoses },
-					withEquipment ? equipment : undefined
+					!equipment || scope === 'none'
+						? undefined
+						: scope === 'all'
+							? equipment
+							: async (ids) =>
+									new Map(
+										[...(await equipment(ids))].filter(([id]) => id.toLowerCase() === standing)
+									)
 				);
-			let result: ImportedCharacter;
+			let result: ImportedCharacter,
+				others = false;
 			try {
-				result = await read(true);
+				result = await read('all');
 			} catch (e) {
-				// Unreadable equipment leaves the character as it is: read it again without, and say why.
+				// Equipment that cannot be used leaves the character as it is: read it again with the standing State's alone,
+				// then without any, and say why.
 				if (!equipped || reads.signal.aborted) throw e;
-				result = await read(false);
+				try {
+					result = await read('standing');
+					others = true;
+				} catch {
+					if (reads.signal.aborted) throw e;
+					result = await read('none');
+					failedStates = [];
+				}
 				equipmentFailure = e;
 			}
 			if (!alive) return;
 			if (stale()) return prepare(data, selected, selection, fromLibrary);
+			// Only a State this import takes is worth a note.
+			const missed = failedStates.filter((id) => takes(id, result.states ?? []));
+			const missedState = (result.states ?? []).find(
+				(s) => missed.length === 1 && s.id.toLowerCase() === missed[0].toLowerCase()
+			);
+			if (!others && failedStates.length && !missed.length) equipmentFailure = undefined;
 			equipmentError = equipmentFailure;
+			equipmentLoss = others
+				? { some: true }
+				: missedState
+					? { state: missedState.name || t('import.untitledState') }
+					: missed.length
+						? { some: true }
+						: {};
 			if (fromLibrary && result.extra.character) delete result.extra.character.verifyStanding;
 			if (prepared?.stateId !== result.stateId) {
 				directionChoices = null;
@@ -455,7 +498,8 @@
 	}
 	async function retryEquipment() {
 		if (!bytes || busy || !stateId) return;
-		equipmentFetches.delete(stateId);
+		// Every download again, a damaged one too.
+		equipmentFetches.clear();
 		fail(undefined);
 		busy = true;
 		try {
@@ -998,7 +1042,11 @@
 			>
 				<TriangleAlert size={16} aria-hidden="true" /><span
 					>{displayMessage(errorMessage(equipmentError))}
-					{t('import.equipment.withoutItems')}</span
+					{equipmentLoss.state
+						? t('import.equipment.withoutStateItems', { state: equipmentLoss.state })
+						: equipmentLoss.some
+							? t('import.equipment.withoutSomeItems')
+							: t('import.equipment.withoutItems')}</span
 				><button
 					type="button"
 					class="bu-action btn small"
@@ -1035,7 +1083,7 @@
 				<TriangleAlert size={16} /><span>{displayDirectionProblem(directionError.translation)}</span
 				>
 			</p>{/if}
-		{#each prepared.warnings as warning, index (warning)}<p
+		{#each prepared.warnings as warning, index (index)}<p
 				class="bu-notice"
 				data-size="compact"
 				data-tone="warning"

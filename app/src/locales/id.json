@@ -1644,6 +1644,8 @@
 		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah.",
 		"equipment": {
 			"withoutItems": "Untuk sementara karakter diimpor tanpa item perlengkapannya.",
+			"withoutStateItems": "Untuk sementara varian “{state}” diimpor tanpa item perlengkapannya.",
+			"withoutSomeItems": "Untuk sementara beberapa variannya diimpor tanpa item perlengkapannya.",
 			"connect": "Hubungkan PixelLab untuk juga membawa item perlengkapan boneka kertas.",
 			"loading": "Mengambil perlengkapan dari PixelLab…"
 		}

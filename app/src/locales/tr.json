@@ -1694,6 +1694,8 @@
 		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın.",
 		"equipment": {
 			"withoutItems": "Şimdilik ekipman eşyaları olmadan içe aktarılır.",
+			"withoutStateItems": "Şimdilik “{state}” durumu ekipman eşyaları olmadan içe aktarılır.",
+			"withoutSomeItems": "Şimdilik bazı durumları ekipman eşyaları olmadan içe aktarılır.",
 			"connect": "Bir kâğıt bebeğin ekipman eşyalarını da almak için PixelLab hesabınızı bağlayın.",
 			"loading": "Ekipman PixelLab’den alınıyor…"
 		}

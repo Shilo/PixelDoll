@@ -369,18 +369,27 @@ export function readOutfitExport(files: Map<string, Uint8Array>, root: string): 
 	}[];
 	listed.sort((a, b) => rank(a.item.slot) - rank(b.item.slot) || a.index - b.index);
 	// PixelLab draws each State's gear as its own items, so the same piece on two States is recognized by its slot, its full
-	// description (name holds it whole; description is cut short) and whether it covers the hair.
-	const gearKey = (item: (typeof listed)[number]['item'], label: string) =>
-		[item.slot, label.toLowerCase().replace(/\s+/g, ' ').trim(), String(item.covers_hair)].join(
-			'\n'
-		);
+	// description (name holds it whole; description is cut short) and whether it covers the hair (a missing flag is
+	// PixelLab's default, off). A piece without a name is never taken for another State's: its folder is this export's own.
+	const gearKey = (
+		item: (typeof listed)[number]['item'],
+		label: string | undefined,
+		folder: string
+	) =>
+		label
+			? [
+					item.slot,
+					label.toLowerCase().replace(/\s+/g, ' ').trim(),
+					String(item.covers_hair === true)
+				].join('\n')
+			: `\0${folder}`;
 	const gear = new Map<string, number>();
 	const variants: PaperDollVariant[] = [];
 	for (const { item } of listed) {
 		const folder = item.folder.replace(/^\/+|\/+$/g, '');
 		const label = [item.name, item.description].find((value) => text(value) && value.trim());
 		const name = (label as string | undefined)?.trim().slice(0, 60) || item.slot;
-		const key = gearKey(item, (label as string | undefined) ?? '');
+		const key = gearKey(item, label as string | undefined, folder);
 		gear.set(key, (gear.get(key) ?? 0) + 1);
 		const layers = new Map<string, string>();
 		for (const dir of views) {
@@ -614,6 +623,19 @@ export async function mergeOutfitExports(
 			(text(state.character.name) && state.character.name.trim()) ||
 			(text(state.folder) && state.folder.trim()) ||
 			'State';
+		/** Another State's piece keeps its name, told apart by its State's (and then a number) when that name is taken,
+		 *  within the 60 characters an item name has. */
+		const stateItemName = (name: string) => {
+			const taken = (candidate: string) =>
+				combined.some((other) => other.name.toLowerCase() === candidate.toLowerCase());
+			if (!taken(name)) return name;
+			const label = stateName.length > 24 ? `${stateName.slice(0, 23).trimEnd()}…` : stateName;
+			for (let n = 1; ; n++) {
+				const suffix = ` (${label}${n > 1 ? ` ${n}` : ''})`;
+				const candidate = `${name.slice(0, 60 - suffix.length).trimEnd()}${suffix}`;
+				if (!taken(candidate)) return candidate;
+			}
+		};
 		let layered: Awaited<ReturnType<typeof layerState>>;
 		try {
 			layered = await layerState(state, exported(state)!);
@@ -651,12 +673,7 @@ export async function mergeOutfitExports(
 			if (twin) for (const [base, layer] of variant.layers) twin.layers.set(base, layer);
 			else {
 				// Its own item, worn only by the outfit it came with: the standing state's outfit stays the starting look.
-				const name = combined.some(
-					(other) => other.name.toLowerCase() === variant.name.toLowerCase()
-				)
-					? `${variant.name.slice(0, 57 - stateName.length)} (${stateName})`.slice(0, 60)
-					: variant.name;
-				combined.push({ ...variant, name, worn: false });
+				combined.push({ ...variant, name: stateItemName(variant.name), worn: false });
 			}
 		}
 	}

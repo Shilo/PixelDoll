@@ -1694,6 +1694,8 @@
 		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur.",
 		"equipment": {
 			"withoutItems": "Sie wird vorerst ohne ihre Ausrüstungsgegenstände importiert.",
+			"withoutStateItems": "Der Zustand „{state}“ wird vorerst ohne seine Ausrüstungsgegenstände importiert.",
+			"withoutSomeItems": "Einige ihrer Zustände werden vorerst ohne ihre Ausrüstungsgegenstände importiert.",
 			"connect": "Verbinde PixelLab, um auch die Ausrüstungsgegenstände einer Anziehfigur zu übernehmen.",
 			"loading": "Ausrüstung wird von PixelLab geladen …"
 		}

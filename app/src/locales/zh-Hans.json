@@ -1644,6 +1644,8 @@
 		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。",
 		"equipment": {
 			"withoutItems": "本次将不含装备物品导入。",
+			"withoutStateItems": "本次“{state}”状态将不含装备物品导入。",
+			"withoutSomeItems": "本次部分状态将不含装备物品导入。",
 			"connect": "连接 PixelLab，即可一并导入纸娃娃的装备物品。",
 			"loading": "正在从 PixelLab 获取装备…"
 		}

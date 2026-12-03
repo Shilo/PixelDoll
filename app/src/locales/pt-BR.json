@@ -1699,6 +1699,8 @@
 		"movesMismatch": "Estas animações usam outro tamanho de personagem ou outra vista de câmera. Importe esse estado como um personagem separado.",
 		"equipment": {
 			"withoutItems": "Por enquanto, ele é importado sem os itens de equipamento.",
+			"withoutStateItems": "Por enquanto, o estado “{state}” é importado sem os itens de equipamento.",
+			"withoutSomeItems": "Por enquanto, alguns dos estados são importados sem os itens de equipamento.",
 			"connect": "Conecte-se ao PixelLab para trazer também os itens de equipamento de um boneco de papel.",
 			"loading": "Obtendo o equipamento do PixelLab…"
 		}

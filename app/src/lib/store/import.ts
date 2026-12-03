@@ -45,7 +45,8 @@ import {
 	sheetColumns,
 	untuckFromSheet,
 	wornVariants,
-	type PaperDollArchive
+	type PaperDollArchive,
+	type PaperDollVariant
 } from './paperdoll-import.ts';
 import * as db from './db.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
@@ -379,8 +380,16 @@ export async function readCharacterZip(
 		if (equipment && stateId) {
 			const exports = new Map<string, Map<string, Uint8Array>>();
 			for (const [id, bytes] of await equipment(characterStateIds(files))) {
-				const layers = await unzip(bytes);
-				checkArchivePixels(layers.values());
+				let layers: Map<string, Uint8Array>;
+				try {
+					layers = await unzip(bytes);
+					checkArchivePixels(layers.values());
+				} catch (error) {
+					// The standing State's unreadable download fails as before; another State's only loses its own items
+					// (an export without outfit.json is left out with a note).
+					if (id.toLowerCase() === stateId.toLowerCase()) throw error;
+					layers = new Map();
+				}
 				exports.set(id, layers);
 			}
 			if (exports.size) archive = await mergeOutfitExports(files, exports, stateId, image);
@@ -1381,7 +1390,8 @@ async function pixelLab(
 			for (const { dir, path } of pose.rotations) {
 				cells[id][dir] = [await standing(path)];
 				// That state's equipment, when PixelLab drew it, shows on its pose too.
-				sourceCells.set(path, { move: id, dir, index: 0, length: 1 });
+				// A pose drawn on the same picture as another clip leaves that clip its gear.
+				if (!sourceCells.has(path)) sourceCells.set(path, { move: id, dir, index: 0, length: 1 });
 			}
 			animations.push({
 				id,
@@ -1450,11 +1460,28 @@ async function pixelLab(
 			}
 			return layers.size ? [{ ...variant, layers }] : [];
 		});
+		// A frame of an item that cannot be kept (a damaged picture, or art past the cell) is left out, like a mismatched
+		// layer.
+		const dropItemFrame = (variant: PaperDollVariant, base: string) => {
+			variant.layers.delete(base);
+			const text = `Some frames of “${variant.name}” were left out: they do not fit the character's frames.`;
+			if (!warnings.includes(text)) {
+				warnings.push(text);
+				warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
+			}
+		};
 		for (const variant of variants)
 			for (const [base, layer] of variant.layers) {
 				if (placedLayers.has(layer)) continue;
+				let picture: Img;
+				try {
+					picture = await image(required(files, layer));
+				} catch {
+					dropItemFrame(variant, base);
+					continue;
+				}
 				const n = normalize(
-					await image(required(files, layer)),
+					picture,
 					frame,
 					frame,
 					ALPHA_THRESHOLD,
@@ -1463,13 +1490,7 @@ async function pixelLab(
 					placedAt.get(base)
 				);
 				if (n.cutPx) {
-					// Art past the cell cannot be kept: that frame of the item is left out, like a mismatched layer.
-					variant.layers.delete(base);
-					const text = `Some frames of “${variant.name}” were left out: they do not fit the character's frames.`;
-					if (!warnings.includes(text)) {
-						warnings.push(text);
-						warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
-					}
+					dropItemFrame(variant, base);
 					continue;
 				}
 				semi += n.semiAlpha;

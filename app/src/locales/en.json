@@ -1694,6 +1694,8 @@
 		"movesMismatch": "These moves use a different character size or camera view. Import that state as its own character.",
 		"equipment": {
 			"withoutItems": "It imports without its equipment items for now.",
+			"withoutStateItems": "Its “{state}” State imports without its equipment items for now.",
+			"withoutSomeItems": "Some of its States import without their equipment items for now.",
 			"connect": "Connect PixelLab to bring a paper doll’s equipment items too.",
 			"loading": "Getting equipment from PixelLab…"
 		}

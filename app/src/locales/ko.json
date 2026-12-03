@@ -1644,6 +1644,8 @@
 		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요.",
 		"equipment": {
 			"withoutItems": "지금은 장비 아이템 없이 가져와요.",
+			"withoutStateItems": "지금은 “{state}” 상태를 장비 아이템 없이 가져와요.",
+			"withoutSomeItems": "지금은 일부 상태를 장비 아이템 없이 가져와요.",
 			"connect": "종이 인형의 장비 아이템도 가져오려면 PixelLab에 연결하세요.",
 			"loading": "PixelLab에서 장비를 가져오는 중…"
 		}

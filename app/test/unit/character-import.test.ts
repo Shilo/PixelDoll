@@ -2376,6 +2376,7 @@ test('Import from PixelLab brings every state’s equipment, one item per piece 
 						folder: 'items/hands-rod-8'
 					},
 					{ slot: 'hands', name: 'Glove', worn: false, folder: 'items/hands-glove-7' },
+					{ slot: 'hands', name: 'Glove', worn: false, folder: 'items/hands-glove-10' },
 					// Shows the hair where the standing state's hood hides it: not the same piece.
 					{
 						slot: 'head',
@@ -2407,6 +2408,7 @@ test('Import from PixelLab brings every state’s equipment, one item per piece 
 			shift(sprite(201, 30), 51, 1, 2)
 		),
 		await png('items/hands-glove-7/rotations/east.png', sprite(211, 30)),
+		await png('items/hands-glove-10/rotations/east.png', sprite(212, 30)),
 		await png('items/head-hood-6/rotations/east.png', sprite(71, 18))
 	]);
 	const read = (poses: Parameters<typeof readCharacterZip>[3], fishZip = fishEquipment) =>
@@ -2436,6 +2438,7 @@ test('Import from PixelLab brings every state’s equipment, one item per piece 
 		'Glove',
 		'Brown rod in both hands',
 		'Glove (Fish)',
+		'Glove (Fish 2)',
 		'A polished steel knight’s helmet with a narrow visor',
 		'Hood',
 		'Hood (Fish)'
@@ -2495,6 +2498,68 @@ test('Import from PixelLab brings every state’s equipment, one item per piece 
 		key: 'import.warning.stateEquipmentLeftOut',
 		vars: { state: 'Fish' }
 	});
+	// A download that is not a ZIP at all: the same, the standing State's items still come in.
+	const damaged = await read({ exclude: [] }, new Uint8Array([1, 2, 3]));
+	expect(
+		damaged.project.manifest.items.filter((item) => item.slot !== 'body').map((item) => item.name)
+	).toEqual(['Brown rod', 'Glove', 'Glove', helm, 'Hood']);
+	expect(damaged.warningKeys).toContainEqual({
+		key: 'import.warning.stateEquipmentLeftOut',
+		vars: { state: 'Fish' }
+	});
+	// A damaged picture of one piece loses only that frame of it.
+	const broken = await zip(
+		[...(await unzip(fishEquipment))].map(([name, data]) => ({
+			name,
+			data: name === 'items/hands-rod-8/rotations/east.png' ? data.slice(0, 40) : data
+		}))
+	);
+	const partly = await read({ exclude: [] }, broken);
+	const partlyRod = partly.project.manifest.items.find(
+		(item) => item.name === 'Brown rod in both hands'
+	)!;
+	expect(partlyRod.coverage).toEqual(['reel/east/0']);
+	expect(partly.warningKeys).toContainEqual({
+		key: 'import.warning.paperDollLayers',
+		vars: { item: 'Brown rod in both hands' }
+	});
+	// A long State name still leaves each piece its own name, within 60 characters.
+	const long = 'A fishing pose with a name far longer than an item name can hold';
+	const renamed = await zip(
+		[...(await unzip(character))].map(([name, data]) => ({
+			name,
+			data:
+				name === 'metadata.json'
+					? enc.encode(new TextDecoder().decode(data).replace('"Fish"', JSON.stringify(long)))
+					: data
+		}))
+	);
+	const longNames = (
+		await readCharacterZip(
+			renamed,
+			idle,
+			'all',
+			{ exclude: [] },
+			async () =>
+				new Map([
+					[idle, idleEquipment],
+					[fish, fishEquipment]
+				])
+		)
+	).project.manifest.items
+		.filter((item) => item.slot !== 'body')
+		.map((item) => item.name);
+	expect(longNames).toEqual([
+		'Brown rod',
+		'Glove',
+		'Glove',
+		'Brown rod in both hands',
+		'Glove (A fishing pose with a n…)',
+		'Glove (A fishing pose with a n… 2)',
+		helm,
+		'Hood',
+		'Hood (A fishing pose with a n…)'
+	]);
 });
 
 test('an equipment move joins a character ZIP move only when every facing matches, and each move once', async () => {

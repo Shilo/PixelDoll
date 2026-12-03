@@ -1694,6 +1694,8 @@
 		"movesMismatch": "Estas animaciones usan otro tamaño de personaje u otra vista de cámara. Importa ese estado como un personaje aparte.",
 		"equipment": {
 			"withoutItems": "Por ahora se importa sin sus objetos de equipo.",
+			"withoutStateItems": "Por ahora, su estado «{state}» se importa sin sus objetos de equipo.",
+			"withoutSomeItems": "Por ahora, algunos de sus estados se importan sin sus objetos de equipo.",
 			"connect": "Conecta PixelLab para traer también los objetos de equipo de un muñeco recortable.",
 			"loading": "Obteniendo el equipo de PixelLab…"
 		}
