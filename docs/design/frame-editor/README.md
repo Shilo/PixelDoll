@@ -1,6 +1,6 @@
 # PixelDoll Frame Editor
 
-Date: 2026-10-23. Status: planning and research only. No application implementation, new dependency or paid generation is part of this package. Review agreement is recorded in [consensus.md](consensus.md).
+Date: 2026-10-23. This page records the agreed product scope. The [delivery plan](delivery-plan.md) records implementation progress. Review agreement is recorded in [consensus.md](consensus.md).
 
 ## Product decision
 
@@ -15,7 +15,7 @@ This expands the earlier equipment-only first-slice recommendation. Body editing
 - This page: product scope, screen, interactions and user-visible behavior.
 - [Data and safety](data-and-safety.md): cells, palettes, joints, body fitting, publication, history and interchange.
 - [Research and spikes](research-and-spikes.md): primary sources, challenged alternatives, completed source investigations and bounded future experiments.
-- [Delivery plan](delivery-plan.md): implementation slices, dependencies, tests and release gates; all implementation remains unstarted.
+- [Delivery plan](delivery-plan.md): implementation slices, dependencies, tests, release gates and evidence.
 - [Consensus](consensus.md): objections, decisions and actual reviewer agreement.
 
 Historical [repair reviews](../../reviews/README.md) remain evidence. This package supersedes their equipment-only boundary and repair-only screen proposal for future planning; it does not retroactively change their findings or claim their mock-up is production code. Current shipped behavior remains documented in the architecture and user guide until implementation.

@@ -37,6 +37,8 @@
 	import { message, type Message } from '../lib/message.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { loadProject } from '../lib/store/project.ts';
+	import { boundCarriedFit, unresolvedFittingScopes } from '../lib/frames/body-fit-record.ts';
+
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayKey } from './displayKey.ts';
@@ -69,12 +71,21 @@
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import GenerationDetails from './GenerationDetails.svelte';
+	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { movePlan } from './apiPlans.ts';
 	import ApiPeek from './ApiPeek.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import Sprite from './Sprite.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
+	import {
+		launchUnifiedEditor,
+		unifiedFrameLaunchIntent,
+		unifiedCompositeFrameIntent
+	} from './unifiedEditorLaunch.svelte.ts';
+	import PreviewActions from './PreviewActions.svelte';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import ToolRow from './ToolRow.svelte';
+	import BodyFittingReview from './BodyFittingReview.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import {
 		HEALTH_LABEL,
@@ -106,6 +117,8 @@
 		moveLayer,
 		itemLayerNeighbors,
 		itemLayerPosition,
+		placedOutfit,
+		pausePreview,
 		placedOutfitFrames,
 		resetLayer,
 		removeItem,
@@ -117,6 +130,7 @@
 		moveItemToSlot,
 		withKey,
 		generationPurchase,
+		activeStoredProject,
 		openProject,
 		startMove,
 		queueMoves,
@@ -129,7 +143,9 @@
 		copyFromSource,
 		restoreFromDesign,
 		openPendingWork,
-		openFrames
+		openFrames,
+		framesBlocked,
+		bodyFittingReviewEnabled
 	} from './state.svelte.ts';
 	import {
 		ArrowUp,
@@ -138,11 +154,14 @@
 		ChevronLeft,
 		ChevronRight,
 		CopyPlus,
+		Ellipsis,
 		EyeOff,
+		Frame,
 		Grid2x2,
 		LoaderCircle,
 		Maximize,
 		Palette,
+		Pencil,
 		RefreshCw,
 		RotateCcw,
 		TriangleAlert,
@@ -241,8 +260,36 @@
 		view: string;
 		frame: number;
 	} | null>(null);
-	function openViewer(directionId: string, frame = frameIndex) {
-		viewer = { kind: 'item', anim: animId, view: directionId, frame };
+	let resumeViewerPlayback: (() => void) | undefined;
+	$effect(() => () => resumeViewerPlayback?.());
+	function showViewer(shown: NonNullable<typeof viewer>) {
+		resumeViewerPlayback = pausePreview();
+		viewer = shown;
+	}
+	function closeViewer() {
+		viewer = null;
+		resumeViewerPlayback?.();
+		resumeViewerPlayback = undefined;
+	}
+	function openViewer(directionId: string) {
+		const shown = { kind: 'item' as const, anim: animId, view: directionId, frame: frameIndex };
+		return () => showViewer(shown);
+	}
+	let outfitActions = $state<PreviewActions>();
+	function outfitEditIntent(clip: string, facing: string, occurrence: number, isolated = false) {
+		const placed = view.project && !framesBlocked() ? placedOutfit(view.project, id) : null;
+		if (!placed) return;
+		return unifiedCompositeFrameIntent(
+			store.project,
+			{
+				...placed,
+				isolatedItem: isolated ? placed.it : undefined,
+				revealSlot: isolated || doc.items[placed.it.slot] !== id ? placed.it.slot : undefined
+			},
+			{ projectId: doc.id, clip, facing, occurrence, tool: 'pencil' },
+			store.exportRecord,
+			id
+		);
 	}
 	const viewerViews = $derived.by((): SpriteView[] => {
 		if (!viewer || !m || !it || !view.project) return [];
@@ -280,9 +327,25 @@
 	const moveGaps = $derived(
 		gaps.filter((g) => g.startsWith(`${animId}/`)).map((g) => g.split('/')[1])
 	);
-	const redo = $derived(setupRedoMoves(store.exportRecord));
-	const offerTier = (offer: { specs: MoveSpec[] } | null, manifest = m) =>
-		manifest ? Math.max(0, ...(offer?.specs ?? []).map((s) => moveMinimumTier(manifest, s))) : 0;
+	const record = $derived(activeStoredProject());
+	const fitting = $derived(bodyFittingReviewEnabled() ? record?.bodyFitting : undefined);
+	const carriedFit = $derived(m && fitting && it && boundCarriedFit(m, fitting, it));
+	const fittingScopes = $derived(
+		m && fitting && it && carriedFit ? unresolvedFittingScopes(m, fitting, it) : []
+	);
+	const displayedHealth = $derived(
+		m && it && carriedFit ? healthOf(m, { ...it, baseHash: m.rig.baseHash }) : health
+	);
+	let reviewingFitting = $state(false);
+	async function closeFittingReview() {
+		reviewingFitting = false;
+		await tick();
+		if (!fittingScopes.length)
+			sections.quality?.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+	}
+	const redo = $derived(setupRedoMoves(record));
+	const offerAccess = (offer: { specs: MoveSpec[] } | null) =>
+		itemOfferAccess(m, offer?.specs ?? [], record);
 	const tierBlocked = (required: number) =>
 		tierDecision(app.balance, { required }).kind === 'required';
 	// Work already running for this item stays visible in the list instead of leaving a lower count with no explanation.
@@ -298,8 +361,10 @@
 		const { id: itemId } = it;
 		return m.rig.animations.flatMap(({ id }) => {
 			if (pendingMoveIds.includes(id)) return [];
-			const fits = clipFitOffers(m!, itemId, id, { redo, images: store.project?.images });
-			return Object.values(fits).some((offer) => offer?.specs.length) ? [{ id, fits }] : [];
+			const fits = clipFitOffers(m!, itemId, id, { redo, images: store.project?.images, record });
+			return Object.values(fits).some((offer) => offer?.specs.length || offer?.error)
+				? [{ id, fits }]
+				: [];
 		});
 	});
 	// Moves whose views were all kept without poses get no offer; they are named so the player knows to make them again.
@@ -339,14 +404,21 @@
 	);
 	const selectedSpecs = $derived(selected.flatMap((id) => moveOffers.get(id)?.specs ?? []));
 	const missingOffer = $derived(
-		m && selectedSpecs.length ? itemMoveOffer(m, selectedSpecs, redo) : null
+		m && selectedSpecs.length ? itemMoveOffer(m, selectedSpecs, redo, record) : null
 	);
-	const missingTier = $derived(offerTier(missingOffer));
+	const missingAccess = $derived(offerAccess(missingOffer));
+	const missingTier = $derived(missingAccess.minimumTier);
 	function toggleMove(id: string, checked: boolean) {
 		chosen = checked ? [...selected, id] : selected.filter((move) => move !== id);
 	}
 	function generateMoves() {
-		if (!it || !missingOffer?.specs.length || missingOffer.gens == null || tierBlocked(missingTier))
+		if (
+			!it ||
+			!missingOffer?.specs.length ||
+			missingOffer.gens == null ||
+			missingAccess.error ||
+			tierBlocked(missingTier)
+		)
 			return;
 		const projectId = doc.id,
 			approved = stableStringify(missingOffer.specs),
@@ -357,26 +429,37 @@
 				choice,
 				overrides: $state.snapshot(overrides)
 			};
+		const current = () => doc.id === projectId && ui.selected === saved.id;
+		const proceed = async () => {
+			if (!current()) return;
+			const {
+				rec,
+				project: { manifest, images }
+			} = await loadProject(projectId);
+			if (!current()) return;
+			const pending = new Set(pendingMoves(projectId, saved.id).map((spec) => spec.id));
+			const redo = setupRedoMoves(rec);
+			const freshSpecs = saved.chosen.flatMap((id) => {
+				if (pending.has(id)) return [];
+				const fits = clipFitOffers(manifest, saved.id, id, { redo, images, record: rec });
+				return fits[saved.overrides?.[id] ?? saved.choice ?? currentItemDrawing()]?.specs ?? [];
+			});
+			const fresh = itemMoveOffer(manifest, freshSpecs, redo, rec);
+			const access = itemOfferAccess(manifest, fresh.specs, rec);
+			if (
+				stableStringify(fresh.specs) !== approved ||
+				access.minimumTier !== tier ||
+				access.error
+			) {
+				await openProject(projectId, { quiet: true });
+				if (current()) reviewAgain(saved);
+				return;
+			}
+			ui.sheet = 'move';
+			await queueMoves(projectId, seeded(fresh.specs));
+		};
 		withKey(
-			() => {
-				const project = store.project;
-				if (doc.id !== projectId || !project || ui.selected !== saved.id) return;
-				const { manifest, images } = project;
-				const pending = new Set(pendingMoves(projectId, saved.id).map((spec) => spec.id));
-				const redo = setupRedoMoves(store.exportRecord);
-				const freshSpecs = saved.chosen.flatMap((id) => {
-					if (pending.has(id)) return [];
-					const fits = clipFitOffers(manifest, saved.id, id, { redo, images });
-					return fits[saved.overrides?.[id] ?? saved.choice ?? currentItemDrawing()]?.specs ?? [];
-				});
-				const fresh = itemMoveOffer(manifest, freshSpecs, redo);
-				if (stableStringify(fresh.specs) !== approved || offerTier(fresh, manifest) !== tier) {
-					reviewAgain(saved);
-					return;
-				}
-				void queueMoves(projectId, seeded(fresh.specs));
-				ui.sheet = 'move';
-			},
+			() => void proceed().catch((error) => toast(errorMessage(error), { tone: 'warning', error })),
 			tier,
 			generationPurchase(
 				`${it.name} · ${formatList(selected.map((id) => displayMove(id, moveRefs)))}`,
@@ -429,6 +512,44 @@
 	);
 
 	// ---------- quality and one-view fixes ----------
+	const localFrameTarget = $derived.by(() => {
+		const project = store.project;
+		if (!project || isDemo() || framesBlocked()) return;
+		// Playback can repeat or reorder the source cells.
+		const cell = anim?.frames[frameIndex]?.cell;
+		if (cell === undefined) return;
+		const target = { itemId: id, clip: animId, facing, cell };
+		return target;
+	});
+	const unifiedItemIntent = $derived.by((): UnifiedEditorIntent | undefined => {
+		if (!localFrameTarget) return;
+		return unifiedFrameLaunchIntent(
+			store.project,
+			{
+				...localFrameTarget,
+				projectId: doc.id,
+				occurrence: frameIndex,
+				tool: 'pencil'
+			},
+			store.exportRecord
+		);
+	});
+	function openUnifiedItem(tool: 'pencil' | 'move') {
+		if (!unifiedItemIntent) return;
+		const { projectId } = unifiedItemIntent;
+		const { playing, frame } = ui;
+		if (
+			launchUnifiedEditor({ ...unifiedItemIntent, tool }, undefined, () => {
+				if (doc.id !== projectId) return;
+				ui.frame = frame;
+				ui.playing = playing;
+			})
+		)
+			ui.playing = false;
+	}
+	function itemEditIntent(clip: string, facing: string, occurrence: number) {
+		return outfitEditIntent(clip, facing, occurrence, true);
+	}
 	function repairSpecFor(
 		manifest: Manifest | undefined,
 		itemId: string,
@@ -459,13 +580,16 @@
 		};
 	}
 	const repairSpec = $derived(repairSpecFor(m, id, animId, sourceDir));
-	const repairOffer = $derived(m && repairSpec ? itemMoveOffer(m, [repairSpec], redo) : null);
+	const repairOffer = $derived(
+		m && repairSpec ? itemMoveOffer(m, [repairSpec], redo, record) : null
+	);
 	const redrawOffer = $derived(
 		m && repairSpec
 			? itemMoveOffer(
 					m,
 					[{ ...repairSpec, preferTierOneRepair: undefined, redrawItem: true }],
-					redo
+					redo,
+					record
 				)
 			: null
 	);
@@ -497,7 +621,8 @@
 			const spec = choice.offer?.specs[0],
 				requests =
 					m && spec
-						? movePlan({ manifest: m }, spec).filter((call) => call.method === 'POST').length
+						? movePlan(record ?? { manifest: m }, spec).filter((call) => call.method === 'POST')
+								.length
 						: 0,
 				repairGens = repairOffer?.gens,
 				redrawGens = redrawOffer?.gens;
@@ -520,7 +645,13 @@
 						})
 					: ''
 			];
-			return { ...choice, help: notes.filter(Boolean).join(' '), tier: offerTier(choice.offer) };
+			const access = offerAccess(choice.offer);
+			return {
+				...choice,
+				help: notes.filter(Boolean).join(' '),
+				tier: access.minimumTier,
+				error: access.error
+			};
 		})
 	);
 	const repairInProgress = () =>
@@ -535,8 +666,7 @@
 			approved = $state.snapshot(offer.specs[0]),
 			redraw = approved.redrawItem,
 			saved = viewResume(),
-			direction = sourceDir,
-			needsConnection = !app.key || app.keyRejected;
+			direction = sourceDir;
 		const proceed = async () => {
 			const returnSheet = ui.sheet;
 			const current = () =>
@@ -547,17 +677,17 @@
 			if (!current()) return;
 			// Connect replaces this component. Rebuild from saved inputs and the current account, rather than this
 			// window's last rendered offer.
-			const latest = needsConnection ? await loadProject(projectId) : undefined;
+			const { rec, project } = await loadProject(projectId);
 			if (!current()) return;
-			const manifest = latest?.project.manifest ?? store.project?.manifest;
+			const { manifest } = project;
 			const item = manifest?.items.find((entry) => entry.id === saved.id);
 			const next = repairSpecFor(manifest, saved.id, approved.id, direction);
 			if (next && redraw) {
 				next.preferTierOneRepair = undefined;
 				next.redrawItem = true;
 			}
-			const latestRedo = setupRedoMoves(latest?.rec ?? store.exportRecord);
-			const fresh = manifest && next ? itemMoveOffer(manifest, [next], latestRedo) : null;
+			const latestRedo = setupRedoMoves(rec);
+			const fresh = manifest && next ? itemMoveOffer(manifest, [next], latestRedo, rec) : null;
 			const cell = item?.layers[0]?.cell ?? manifest?.rig.cell;
 			if (
 				!manifest ||
@@ -565,15 +695,15 @@
 				!next ||
 				!fresh?.specs.length ||
 				fresh.gens !== offer.gens ||
-				moveMinimumTier(manifest, next) !== tier ||
-				!itemMoveReviewMatches(manifest, approved, latestRedo) ||
+				moveMinimumTier(manifest, next, rec) !== tier ||
+				!itemMoveReviewMatches(manifest, approved, latestRedo, rec) ||
 				(approved.preferTierOneRepair !== next.preferTierOneRepair &&
 					stableStringify(
 						repairGridPlan(cell, approved.frames, approved.preferTierOneRepair, redraw)
 					) !==
 						stableStringify(repairGridPlan(cell, next.frames, next.preferTierOneRepair, redraw)))
 			) {
-				if (needsConnection) await openProject(projectId, { quiet: true });
+				await openProject(projectId, { quiet: true });
 				if (current()) reviewAgain(saved);
 				return;
 			}
@@ -666,7 +796,10 @@
 			: []
 	);
 	const findings = $derived(
-		(health === 'look' || health === 'unfitted' || health === 'accepted') && reasons.length
+		(displayedHealth === 'look' ||
+			displayedHealth === 'unfitted' ||
+			displayedHealth === 'accepted') &&
+			reasons.length
 	);
 	// A re-fit's issues are its fit, which only a new item for this body fixes: nothing to accept.
 	const canAccept = $derived(
@@ -810,16 +943,19 @@
 	const generating = $derived(pendingMoveIds.length > 0);
 	// One status, most urgent first: fit, review, running work, missing artwork, then the settled states.
 	const status = $derived.by((): { label: string; tone: Tone } | null => {
-		if (health === 'unfitted')
+		if (fittingScopes.length) return { label: t('frameEditor.fitting.pending'), tone: 'warn' };
+		if (displayedHealth === 'unfitted')
 			return { label: displayMessage(HEALTH_LABEL.unfitted), tone: 'warn' };
-		if (health === 'look') return { label: displayMessage(HEALTH_LABEL.look), tone: 'warn' };
+		if (displayedHealth === 'look')
+			return { label: displayMessage(HEALTH_LABEL.look), tone: 'warn' };
 		if (generating) return { label: t('itemPane.statusGenerating'), tone: 'neutral' };
-		if (health === 'stale') return { label: displayMessage(HEALTH_LABEL.stale), tone: 'warn' };
+		if (displayedHealth === 'stale')
+			return { label: displayMessage(HEALTH_LABEL.stale), tone: 'warn' };
 		if (incomplete) return { label: t('itemPane.statusIncomplete'), tone: 'warn' };
-		if (health === 'demo') return null;
+		if (displayedHealth === 'demo') return null;
 		return {
-			label: displayMessage(HEALTH_LABEL[health]),
-			tone: health === 'clean' ? 'ok' : 'neutral'
+			label: displayMessage(HEALTH_LABEL[displayedHealth]),
+			tone: displayedHealth === 'clean' ? 'ok' : 'neutral'
 		};
 	});
 
@@ -827,20 +963,20 @@
 	let open = $state<Record<Section, boolean>>(
 		resumed?.open ??
 			untrack(() => {
-				// At most one section opens on entry, the one that explains what the Details dot flagged: none for an unfitted
-				// item (its notice holds the one action), then a move with nothing to show (or frames to add for free), then
-				// failed checks, then moves missing frames.
+				// Open the section that explains the most pressing issue. An unfitted item already has an action in its notice.
 				const first: Section | '' = newVersion
 					? 'moves'
-					: health === 'unfitted'
-						? ''
-						: (!strip.length && fitsByMove.length > 0) || restorable.length > 0 || copyOffer
-							? 'moves'
-							: health === 'look'
-								? 'quality'
-								: incomplete > 0
-									? 'moves'
-									: '';
+					: fittingScopes.length
+						? 'quality'
+						: displayedHealth === 'unfitted'
+							? ''
+							: (!strip.length && fitsByMove.length > 0) || restorable.length > 0 || copyOffer
+								? 'moves'
+								: displayedHealth === 'look'
+									? 'quality'
+									: incomplete > 0
+										? 'moves'
+										: '';
 				return {
 					moves: first === 'moves',
 					quality: first === 'quality',
@@ -853,9 +989,13 @@
 		void doc.rev;
 		return it && open.outfit ? placedOutfitFrames(it.id, animId) : [];
 	});
+	const outfitOccurrence = $derived(outfitFrames.length ? witness % outfitFrames.length : 0);
+	const outfitIntent = $derived(
+		open.outfit ? outfitEditIntent(animId, outfitFacing, outfitOccurrence) : undefined
+	);
 	const outfitCell = $derived(
 		outfitFrames.length && m
-			? (outfitFrames[witness % outfitFrames.length]?.[
+			? (outfitFrames[outfitOccurrence]?.[
 					m.rig.directions.findIndex((direction) => direction.id === outfitFacing)
 				] ?? null)
 			: null
@@ -942,7 +1082,7 @@
 							? undefined
 							: { label: t('itemPane.reviewMissingMoves'), run: () => void reveal('moves') }
 				};
-			if (health === 'stale') return { tone: 'warn', text: t('itemPane.staleNote') };
+			if (displayedHealth === 'stale') return { tone: 'warn', text: t('itemPane.staleNote') };
 			return null;
 		}
 	);
@@ -1021,7 +1161,9 @@
 							{
 								scope: 'item-missing-move',
 								label: t('itemPane.drawForMoves'),
-								plan: missingOffer.specs.flatMap((spec) => movePlan({ manifest: m }, spec))
+								plan: missingOffer.specs.flatMap((spec) =>
+									movePlan(record ?? { manifest: m }, spec)
+								)
 							}
 						]
 					: []),
@@ -1031,13 +1173,17 @@
 								scope: 'item-repair',
 								label: t('itemPane.repairView', { direction: directionName(facing) }),
 								plan:
-									repairOffer?.specs[0] && m ? movePlan({ manifest: m }, repairOffer.specs[0]) : []
+									repairOffer?.specs[0] && m
+										? movePlan(record ?? { manifest: m }, repairOffer.specs[0])
+										: []
 							},
 							{
 								scope: 'item-redraw',
 								label: t('itemPane.redrawView', { direction: directionName(facing) }),
 								plan:
-									redrawOffer?.specs[0] && m ? movePlan({ manifest: m }, redrawOffer.specs[0]) : []
+									redrawOffer?.specs[0] && m
+										? movePlan(record ?? { manifest: m }, redrawOffer.specs[0])
+										: []
 							}
 						]
 					: [])
@@ -1059,6 +1205,8 @@
 				{k}
 				empty={t('itemPane.previewUnavailable')}
 				onopen={openViewer}
+				pause={pausePreview}
+				edit={isDemo() ? undefined : (facing) => itemEditIntent(animId, facing, frameIndex)}
 			/>
 
 			{#if hiders.length}
@@ -1193,7 +1341,7 @@
 								>
 									{displayNestedMessage(note)}
 								</p>{/each}
-							{#if fitsByMove.length && !copyOffer}
+							{#if !copyOffer && fitsByMove.some( ({ fits }) => Object.values(fits).some((offer) => offer?.specs.length) )}
 								<ItemFitPicker
 									value={choice}
 									rows={fitsByMove
@@ -1261,11 +1409,7 @@
 												checked={selected.includes(clip.id)}
 												onchange={(event) => toggleMove(clip.id, event.currentTarget.checked)}
 											/>
-											<span class="clip-text"
-												><span>{clip.name}</span><small>{detail}</small>{#if offer?.error}<small
-														>{displayMessage(offer.error)}</small
-													>{/if}</span
-											>
+											<span class="clip-text"><span>{clip.name}</span><small>{detail}</small></span>
 										</label>
 									{:else}
 										<div class="clip-row" data-missing={!clip.drawn || undefined}>
@@ -1276,11 +1420,13 @@
 													/>{:else}<TriangleAlert size={16} />{/if}</span
 											>
 											<span class="clip-text"
-												><span>{clip.name}</span>{#if detail}<small>{detail}</small>{/if}</span
+												><span>{clip.name}</span>{#if detail}<small>{detail}</small
+													>{/if}{#if offer?.error}<small>{displayMessage(offer.error)}</small
+													>{/if}</span
 											>
 										</div>
 									{/if}
-									{#if fits && !copyOffer}
+									{#if fits && !copyOffer && Object.values(fits).some((option) => option?.specs.length)}
 										<div class="clip-method">
 											<ItemFitPicker
 												value={method}
@@ -1327,13 +1473,13 @@
 								</p>
 							{/if}
 							{#if eligible.length && !copyOffer}
-								{#if missingOffer?.error}<p
+								{#if missingOffer?.error || (missingAccess.error && !missingTier)}<p
 										class="bu-notice"
 										data-size="compact"
 										data-tone="warning"
 										role="status"
 									>
-										{displayMessage(missingOffer.error)}
+										{missingOffer?.error ? displayMessage(missingOffer.error) : missingAccess.error}
 									</p>{/if}
 								{#each missingOffer?.unposed ?? [] as note, i (i)}
 									<p class="bu-notice" data-size="compact" data-tone="warning">
@@ -1353,7 +1499,7 @@
 									<button
 										class="bu-action btn"
 										data-variant="primary"
-										disabled={missingOffer?.gens == null || tierBlocked(missingTier)}
+										disabled={missingOffer?.gens == null || !!missingAccess.error}
 										aria-describedby={tierBlocked(missingTier)
 											? 'item-missing-tier'
 											: 'item-missing-help'}
@@ -1380,17 +1526,30 @@
 				{#if hasQuality || hasFixTools || !isDemo()}
 					<WindowSection
 						label={t('itemPane.qualitySection')}
-						state={health === 'look' || health === 'unfitted'
-							? { text: displayMessage(HEALTH_LABEL[health]), tone: 'warn' }
-							: health === 'accepted'
+						state={displayedHealth === 'look' || displayedHealth === 'unfitted'
+							? { text: displayMessage(HEALTH_LABEL[displayedHealth]), tone: 'warn' }
+							: displayedHealth === 'accepted'
 								? { text: displayMessage(HEALTH_LABEL.accepted), tone: 'neutral' }
-								: it.qa?.status === 'pass'
+								: !fittingScopes.length && it.qa?.status === 'pass'
 									? { text: t('itemPane.passed'), tone: 'ok' }
 									: undefined}
 						bind:element={sections.quality}
 						bind:open={open.quality}
 					>
 						<div class="window-body">
+							{#if fittingScopes.length}
+								<div class="tool-list">
+									<ToolRow
+										icon={Grid2x2}
+										label={t('frameEditor.fitting.review')}
+										detail={t('frameEditor.fitting.detail')}
+										aside={t('common.free')}
+										opens
+										trail="itemPane.reviewFitting"
+										onclick={() => (reviewingFitting = true)}
+									/>
+								</div>
+							{/if}
 							{#if designReasons.length && !it.refit}
 								<div class="finding-group">
 									<h4>{t('itemPane.acceptedAppearanceWarnings')}</h4>
@@ -1502,7 +1661,7 @@
 											{displayMessage(acceptanceError)}<ReportButton error={acceptanceError} />
 										</p>{/if}
 								</div>
-							{:else if health === 'accepted'}
+							{:else if displayedHealth === 'accepted'}
 								<p class="muted small">{t('itemPane.youAcceptedThisArtworkWithItsRecorded')}</p>
 							{/if}
 
@@ -1518,6 +1677,24 @@
 										onclick: () => leaveFor(() => openFrames(it.id, animId, 'item'))
 									}}
 								/>
+								{#if unifiedItemIntent}
+									<ToolRow
+										icon={Pencil}
+										label={t('frameEditor.unified.openItem')}
+										aside=""
+										opens
+										trail="itemPane.unifiedItem"
+										onclick={() => openUnifiedItem('pencil')}
+									/>
+									<ToolRow
+										icon={Frame}
+										label={t('frameEditor.unified.alignItem')}
+										aside=""
+										opens
+										trail="itemPane.unifiedAlignment"
+										onclick={() => openUnifiedItem('move')}
+									/>
+								{/if}
 							</div>
 							{#if hasFixTools}<div class="fix-view">
 									<div class="fix-head">
@@ -1584,8 +1761,7 @@
 																		gens: number(Math.ceil(choice.offer.gens))
 																	}),
 														paid: true,
-														disabled:
-															repairBusy || choice.offer?.gens == null || tierBlocked(choice.tier),
+														disabled: repairBusy || choice.offer?.gens == null || !!choice.error,
 														describedby: tierBlocked(choice.tier)
 															? `item-${choice.id}-tier`
 															: mirrored
@@ -1600,13 +1776,13 @@
 									</div>
 									{#if !isDemo() && repairSpec}
 										{#each fixChoices as choice (choice.id)}
-											{#if choice.offer?.error}<p
+											{#if choice.offer?.error || (choice.error && !choice.tier)}<p
 													class="bu-notice"
 													data-size="compact"
 													data-tone="warning"
 													role="status"
 												>
-													{displayMessage(choice.offer.error)}
+													{choice.offer?.error ? displayMessage(choice.offer.error) : choice.error}
 												</p>{/if}
 											{#if choice.tier}<TierNotice
 													id={`item-${choice.id}-tier`}
@@ -1697,21 +1873,34 @@
 							</section>
 						{/if}
 						<section class="layer-order" aria-labelledby="layer-order-{it.id}">
+							<PreviewActions bind:this={outfitActions} />
 							<div class="layer-preview">
 								<button
 									class="layer-art bu-action"
 									data-variant="quiet"
-									aria-haspopup="dialog"
-									aria-label={t('itemPane.openOutfit', { name: it.name })}
+									aria-haspopup={outfitIntent ? 'menu' : 'dialog'}
+									aria-label={outfitIntent
+										? t('wardrobe.moreOptionsForName', {
+												name: t('itemPane.openOutfit', { name: it.name })
+											})
+										: t('itemPane.openOutfit', { name: it.name })}
 									data-trail="itemPane.openOutfit"
 									disabled={!outfitCell}
-									onclick={() =>
-										(viewer = {
-											kind: 'outfit',
+									onclick={(event) => {
+										const shown = {
+											kind: 'outfit' as const,
 											anim: animId,
 											view: outfitFacing,
-											frame: witness
-										})}
+											frame: outfitOccurrence
+										};
+										const label = t('itemPane.openOutfit', { name: it.name });
+										outfitActions?.show(event.currentTarget, {
+											label,
+											enlarge: () => showViewer(shown),
+											intent: outfitIntent,
+											pause: pausePreview
+										});
+									}}
 								>
 									<span class="layer-checker" aria-hidden="true"></span>
 									{#if outfitCell}<Sprite
@@ -1728,7 +1917,11 @@
 														direction: directionName(outfitFacing)
 													})}
 										/>{/if}
-									<span class="view-enlarge" aria-hidden="true"><Maximize size={14} /></span>
+									<span class="view-enlarge" aria-hidden="true"
+										>{#if outfitIntent}<Ellipsis size={14} />{:else}<Maximize
+												size={14}
+											/>{/if}</span
+									>
 								</button>
 								{#if m.rig.directions.length > 1}
 									<div class="layer-turn">
@@ -2006,6 +2199,16 @@
 		>
 	{/if}
 
+	{#if reviewingFitting && it}
+		<BodyFittingReview
+			itemId={it.id}
+			itemName={it.name}
+			baseline={record}
+			project={store.project}
+			scopes={fittingScopes}
+			onclose={closeFittingReview}
+		/>
+	{/if}
 	{#if viewer && it && m}
 		<SpritePreview
 			title={viewer.kind === 'outfit' ? t('itemPane.outfitTitle', { name: it.name }) : it.name}
@@ -2022,7 +2225,14 @@
 					if (viewer) viewer = { ...viewer, anim: key };
 				}
 			}}
-			onclose={() => (viewer = null)}
+			edit={isDemo()
+				? undefined
+				: (facing, occurrence) => {
+						if (!viewer) return;
+						const resolve = viewer.kind === 'outfit' ? outfitEditIntent : itemEditIntent;
+						return resolve(viewer.anim, facing, occurrence);
+					}}
+			onclose={closeViewer}
 		/>
 	{/if}
 </ObjectWindow>

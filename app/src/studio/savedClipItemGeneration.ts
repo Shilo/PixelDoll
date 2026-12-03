@@ -1,12 +1,13 @@
 import { DEFAULT_MOVE, type ItemDrawing } from '../lib/rig/rig.ts';
 import { setupRedoMoves } from '../lib/rig/setup.ts';
 import { message } from '../lib/message.ts';
+import type { StoredProject } from '../lib/store/project.ts';
 import type { Project } from '../lib/store/manifest.ts';
 import { unposedItemMoves } from './create.ts';
 import { clipMissingItems } from './itemGeneration.ts';
 import { clipFitOffers, hasOtherWays } from './itemFitLabels.ts';
 import { currentItemDrawing } from './settingsDefaults.svelte.ts';
-import { isDemo, pendingMoves, store } from './state.svelte.ts';
+import { activeStoredProject, isDemo, pendingMoves } from './state.svelte.ts';
 
 const emptyGeneration = {
 	rows: [],
@@ -38,9 +39,11 @@ export function hasSavedClipItemGeneration(
 	const candidates = clipMissingItems(manifest, clipId)
 		.filter(({ id }) => !pending.has(id))
 		.map(({ id }) => id);
+	const record = activeStoredProject(projectId);
 	return hasOtherWays(manifest, candidates, clipId, {
 		images,
-		redo: setupRedoMoves(store.exportRecord)
+		record,
+		redo: setupRedoMoves(record)
 	});
 }
 
@@ -53,7 +56,8 @@ export function savedClipItemGeneration(
 		choice?: ItemDrawing;
 		overrides?: Partial<Record<string, ItemDrawing>>;
 		refitItems?: readonly string[];
-	} = {}
+	} = {},
+	record: StoredProject | undefined = activeStoredProject(projectId)
 ) {
 	if (isDemo()) return { ...emptyGeneration, unavailableReason: message('itemPane.demoMissing') };
 	if (!project || clipId === DEFAULT_MOVE) return emptyGeneration;
@@ -65,7 +69,8 @@ export function savedClipItemGeneration(
 	if (!missing.length) return emptyGeneration;
 	const pending = pendingClipItems(projectId, clipId);
 	const drawing = options.choice ?? currentItemDrawing();
-	const redo = setupRedoMoves(store.exportRecord);
+	const matchingRecord = record?.id === projectId ? record : undefined;
+	const redo = setupRedoMoves(matchingRecord);
 	const rows = missing.map((item) => {
 		const inProgress = pending.has(item.id);
 		const fits = inProgress
@@ -73,6 +78,7 @@ export function savedClipItemGeneration(
 			: clipFitOffers(manifest, item.id, clipId, {
 					redo,
 					images,
+					record: matchingRecord,
 					replaceItemFrames: refitItems ? true : undefined
 				});
 		return {
@@ -82,11 +88,12 @@ export function savedClipItemGeneration(
 			offer: fits?.[options.overrides?.[item.id] ?? drawing] ?? null
 		};
 	});
+	const available = rows.some(
+		({ fits }) => fits && Object.values(fits).some((fit) => fit?.specs.length)
+	);
 	return {
 		rows,
-		available: rows.some(
-			({ fits }) => fits && Object.values(fits).some((fit) => fit?.specs.length)
-		),
+		available,
 		get unposedNote() {
 			const offered = rows.find(({ offer }) => offer?.unposed.length)?.offer?.unposed[0];
 			return (
@@ -105,7 +112,7 @@ export function savedClipItemGeneration(
 				)
 			)
 				return message('itemGeneration.standingDesignsNeeded');
-			if (rows.length === 1 && rows[0].offer?.error) return rows[0].offer.error;
+			if (!available) return rows.find(({ offer }) => offer?.error)?.offer?.error || undefined;
 			return undefined;
 		}
 	};

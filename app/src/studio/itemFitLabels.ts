@@ -40,18 +40,20 @@ export function quickFitOffer(
 	itemIds: readonly string[],
 	clipId: string,
 	drawing: ItemDrawing,
-	options: Pick<NonNullable<Parameters<typeof clipItemOffer>[4]>, 'redo' | 'images'> = {}
+	options: Pick<NonNullable<Parameters<typeof clipItemOffer>[4]>, 'redo' | 'images' | 'record'> = {}
 ) {
-	const { specs, reviewsInTurn } = inReviewOrder(
-		itemIds.flatMap((id) => quotedItemOffer(m, id, clipId, drawing, options)?.specs ?? [])
-	);
+	const offers = itemIds.map((id) => quotedItemOffer(m, id, clipId, drawing, options));
+	const { specs, reviewsInTurn } = inReviewOrder(offers.flatMap((offer) => offer?.specs ?? []));
+	const unavailable = offers.find((offer) => offer?.error);
 	/** `requested`: each item's own planned requests, kept when pricing them together fails. */
 	return specs.length
-		? { ...itemMoveOffer(m, specs, options.redo), requested: specs, reviewsInTurn }
-		: null;
+		? { ...itemMoveOffer(m, specs, options.redo, options.record), requested: specs, reviewsInTurn }
+		: unavailable
+			? { ...unavailable, requested: specs, reviewsInTurn }
+			: null;
 }
 
-/** Whether any way of fitting covers one of these items on the move (Other ways…). */
+/** Whether the detailed fit sheet has an offer or an explanation (Other ways…). */
 export const hasOtherWays = (
 	m: Manifest,
 	itemIds: readonly string[],
@@ -59,7 +61,9 @@ export const hasOtherWays = (
 	options?: Parameters<typeof quotedItemOffer>[4]
 ) =>
 	itemIds.some((id) =>
-		Object.values(clipFitOffers(m, id, clipId, options)).some((fit) => fit?.specs.length)
+		Object.values(clipFitOffers(m, id, clipId, options)).some(
+			(fit) => fit?.specs.length || fit?.error
+		)
 	);
 
 export function fitMethodLabel(offer: NonNullable<FitOffer>, requested: ItemDrawing) {

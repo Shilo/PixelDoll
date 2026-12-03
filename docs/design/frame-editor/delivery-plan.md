@@ -1,12 +1,110 @@
 # Frame Editor delivery plan
 
-Date: 2026-10-23. Planning only: every implementation/spike checkbox below is unstarted. This is the agreed target and execution sequence, not authorization to implement in this research task.
+Date: 2026-10-23. This is the agreed target and delivery sequence. The internal milestone below records implementation evidence. Its partial coverage leaves the phase checklists open.
 
 ## Outcome
 
 A separate full-screen editor embedded in PixelDoll edits both body and equipment frames using Move, Draw, Erase and Joints. One recoverable draft spans targets, tools and frames. Save publishes reviewed local changes; Done returns to the same character/outfit context. Body editing is required for the first coherent local-editor release, with fitting safeguards rather than a permanent lock.
 
 Read [product/UX](README.md), [data and safety](data-and-safety.md), [research/spikes](research-and-spikes.md) and [consensus](consensus.md) together. Their contracts control the tasks below. The earlier repair mock-up is reference evidence, not the implementation skeleton or a completed editor phase.
+
+
+## Internal equipment milestone
+
+This milestone used a local tarball built from editor commit `847fe89`
+(SHA-256 `d92f795992d59a0e304f87cb2d409021b7123fbc295a45825dec3868c54c156a`).
+The [integration decisions](unified-integration-decisions.md) describe the current Pixiful dependency and update process.
+
+For the internal flow, enable Developer mode on the dev server. In an accepted item's **Quality**
+section, **Edit frame** opens the preview's stored cell for the selected move and facing. Use the
+**Fix frames** grid to choose a different starting cell or to exchange PNGs. Switch between editable
+frames of that move and facing in one canvas with one Undo history. Move applies to every stored
+piece in the active frame. Pencil and Eraser apply
+to the selected piece, and Pencil uses exact RGB from the item's source art. **As worn** reuses the
+canonical compositor. Existing body-cut masks and missing or stale equipment remain outside this slice.
+
+Edits autosave to separate, per-session IndexedDB drafts. Reopening the same item and source facing
+offers explicit restoration. Restoring creates one Undo step for the recovered pixels. The original
+gesture history lives in the open editor. Drafts have a limit of eight sessions and 64 MiB of native
+RGBA per item, move, and source facing.
+
+Save compares the addressed cells and their linked mirrors, geometry, coverage, and cut masks with
+fresh storage. It preserves unrelated frame edits, refuses overlapping edits, and uses the existing
+atomic Fix frames item writer and Studio history. An edit that lands while Save prepares that history
+can still trigger a retryable conflict at the transaction boundary. The accepted pixels, their
+blobs, and the exact owned recovery draft checkpoint are written in one transaction. An aborted
+transaction leaves the draft available for retry. The successful save returns to the originating
+item or grid.
+
+Character ZIP includes available frame-edit originals in its editable copy. Import verifies those
+images and reports any history it had to drop. Engine sheets continue to use the accepted artwork.
+
+This verifies one equipment item per session. The release checklist remains open for cross-target
+drafts and atomic publication, portable draft recovery, body fitting, and durable joint edits.
+
+### Standing-joint integration boundary
+
+The developer-only preview uses the equipment editor's existing canvas and Undo history. **Edit
+standing joints** opens a complete measured reference on the drawn facing, with its artwork
+protected. A mirrored view resolves to its drawn source. The Studio test checks marker drag, named
+nudging, chronological Undo, and raster byte equality. Returning restores the equipment view and
+tool. Save to character publishes joint-only or mixed edits from the same committed canvas
+snapshot. The device draft is consumed in the same transaction. Studio Undo and Redo restore
+the saved pixels and joints together.
+
+The checked standing writer and editable ZIP v2 support are implemented separately. ZIP v2 carries
+accepted standing heads with exact artwork and measurement bindings, validates them on read, and
+assigns the new local project ID on import. The internal mixed writer publishes equipment pixels,
+the standing correction, and the owned editor checkpoint in one transaction. The preview stores
+pending joint edits with equipment pixels on the device and restores them as one Undo step. Library
+backup validates standing heads and rebinds valid revisions on conflict copies. Add Move, new
+equipment Build, and existing equipment fitting check the approved binding at dispatch. Studio
+quotes existing equipment fits from the saved project and asks for a fresh review when the binding
+or remaining work changes. Guided Riding and the separate State joint-fit review bind the
+calibration used for their decisions and refuse publication when that input changes.
+
+### Body fitting integration boundary
+
+The offline body planner stages one existing non-Standing source cell and its baked mirrors. It
+rechecks affected gear, art, and guide inputs against fresh project data, and preserves the earlier
+body images in frame history. Virtual mirrors contribute fitting impacts even when there is no
+stored mirror row to write. The planner reports prior fit state for each affected item and cell.
+
+The staged revision now carries fitting evidence against the accepted body, exact equipment
+artwork and logical source cells. Linked mirrors receive their own display scopes. Later edits
+keep earlier pending scopes and refresh the review when the same cell changes again. Preview
+and engine projections are tested offline. Preview removes pending gear before hides, tuck and
+cuts, and keeps valid unaffected cuts. The engine projection excludes whole unresolved items
+and dependent variants while preserving the surviving outfit colors. The Export dialog includes
+the stored original PNGs in its editable ZIP.
+
+The internal body writer publishes the fitting record, body history, native PNGs and an optional
+owned draft checkpoint in one checked write. It removes stale stored skeletons and attachments
+and records image-bound guide denials while preserving provider measurements and requested
+poses. Selected-frame Move starts, State capture, and equipment pose and grid fitting respect
+those denials at the points where they consume guides. Stored queue reviews recheck the inputs
+before dispatch.
+
+In a keyless Developer-mode workspace copy, open **Fix frames**, choose **Body** and a move,
+then select a drawn frame that uses artwork separate from Standing. The shared canvas offers
+Move, Pencil with source colors, and Eraser. **Save to character** publishes directly to the copy
+and records one Studio Undo step. Pending body edits live in the open canvas. Normal saved
+characters still need durable body drafts, fitting review, and proof continuity across later
+artwork changes before this entry can be enabled there.
+
+In the same workspace copy, affected wardrobe items show **Needs fitting review**. Open the item's
+**Quality** section and choose **Review fitting** to inspect the exact body and equipment pixels for
+one displayed cell. Mark that cell **Reviewed compatible** to restore it to preview. A linked view
+has its own review. Studio Undo reverses the confirmation, and a new edit to the reviewed cell
+requires a new confirmation. Game export includes the item after its last pending cell is resolved.
+
+Studio preview uses the fitting projection on the active and mounted characters. A moving attack
+uses the ordinary action pose on ticks when the lower and upper cells have different resolved
+equipment; compatible ticks keep layering. Export keeps the review in the editable copy. A Move
+ZIP preserves the full editable character and scopes its game files to the selected move and
+required references. Offline State capture carries fitting history when it can verify the clip
+append. Item and Outfit ZIPs verify the source history before narrowing that evidence to the
+exported items. Their artwork remains limited to the selected scope.
 
 ## Planning completion checklist
 

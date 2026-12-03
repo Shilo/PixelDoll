@@ -56,16 +56,16 @@ export function splitMountedRider(
 	frame: Frame,
 	clip: string,
 	direction: DirectionName,
-	composition: { items: Preset['items']; cell: number } | undefined,
+	composition: { project?: Project; items: Preset['items']; cell: number } | undefined,
 	mode: MountLegMode
 ): ReturnType<typeof hideMountedLegs> {
 	if (mode === 'none') return { image, issue: null };
 	if (!composition || image.w !== frame.w || image.h !== frame.h)
 		return { image, issue: 'Mounted-leg coverage is unavailable for this composed frame.' };
-	const { items, cell } = composition;
-	return hideMountedLegs(image, frame, project.manifest.rig, clip, direction, cell, mode, {
-		...mountLegGeometry(project, clip, direction, cell),
-		coverage: () => equipmentCoverage(project, frame, items, clip, direction, cell)
+	const { project: drawnProject = project, items, cell } = composition;
+	return hideMountedLegs(image, frame, drawnProject.manifest.rig, clip, direction, cell, mode, {
+		...mountLegGeometry(drawnProject, clip, direction, cell),
+		coverage: () => equipmentCoverage(drawnProject, frame, items, clip, direction, cell)
 	});
 }
 

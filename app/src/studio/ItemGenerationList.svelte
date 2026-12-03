@@ -112,7 +112,8 @@
 						{disabled}
 						onpick={(value) => onpick(item.id, value)}
 					/>
-				{:else if !note && borrowed}
+					{#if offer?.error}<small class="muted">{displayMessage(offer.error)}</small>{/if}
+				{:else if !note && !offer?.error && borrowed}
 					<!-- Drawn for another body, so only a copy made for this character can go onto its moves. -->
 					<small class="muted">{t('itemGeneration.borrowed', { from: borrowed })}</small>
 					{#if !isDemo() && item.prompt}<button

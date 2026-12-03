@@ -819,7 +819,6 @@
 		"faceShortcut": "面向{direction}（{shortcut}）",
 		"directionUnavailable": "此动作没有{direction}视图",
 		"loading": "加载中",
-		"showIdOnly": "仅显示{id}",
 		"previewControls": "预览控制",
 		"titlePlayPauseSpace": "播放/暂停（空格键）",
 		"previousFrame": "上一帧",
@@ -1228,6 +1227,7 @@
 		"resetColors": "重置颜色",
 		"randomItem": "随机{name}装备",
 		"saveOutfit": "保存套装",
+		"frameEdit": "帧编辑",
 		"deleteOutfit": "将套装移到回收站",
 		"deleteDemoOutfit": "删除套装",
 		"renameOutfit": "重命名套装",
@@ -1459,6 +1459,8 @@
 			"missingOtherMoves": "另一个角色的一些动作在设置中缺失。",
 			"missingNamedMoves": "{name}的一些动作在设置中缺失。",
 			"staleItem": "{item}：因不再匹配身体而省略。",
+			"pendingBodyFitting": "{item}：与编辑后身体的适配通过检查前，不会包含在游戏文件中。",
+			"fullEditableMove": "可编辑的 PixelDoll 副本包含完整角色和适配检查。游戏文件包含所选动作及其必需的参考动作。",
 			"unfittedItem": "{item}：按为另一个身体绘制的样子穿戴，未适配此角色。",
 			"noBodyFrames": "{move}：没有可播放的身体帧。",
 			"emptyFrames": {
@@ -1562,10 +1564,12 @@
 			"semiAlpha": "部分透明的边缘已转换为像素画透明。",
 			"upscaledBase": "站立图像看起来是 {scale}x 放大后的结果。它会保持原样：用它制作的装备会占用更多像素、混用不同的像素尺寸，重新着色也更不干净。如果可以，请导入原始的 1x 图像。",
 			"detailsDropped": "部分已保存的角色信息已损坏，已被略过。如有需要，请重新设置其姿势绑定结构。",
+			"historyDropped": "部分编辑历史无法保留。这可能导致某些原始图像无法恢复。",
 			"compressedBase": "站立图看起来经过压缩或重新缩放：许多颜色只出现一次。仍按原样导入，但用它制作的物品更难抠图、换色和对齐。如有可能，请导入原始图像。",
 			"stateMovesLeftOut": "已略过来自“{state}”的动作：该状态使用不同的角色尺寸或相机视图。请将其作为独立角色导入。",
 			"paperDollPoses": "仅导入了基础姿势。纸娃娃的其他姿势已略过。",
 			"paperDollVariant": "已略过“{item}”：此导出中没有它的图像。",
+			"equipmentMismatch": "此角色的 PixelLab 装备显示的是不同的身体，因此其装备物品未导入。",
 			"paperDollLayers": "已略过“{item}”的部分帧：它们与角色的帧不匹配。",
 			"tooManyMoves": "仅导入了前 {kept} 个动作，另有 {left} 个已略过。角色除站立外最多可包含 99 个动作。",
 			"obliqueView": "PixelLab 以斜投影绘制了此角色。其图像保持不变；新装备和动作使用高俯视相机，请检查它们是否对齐。",
@@ -1622,7 +1626,7 @@
 			"cutPixels": "{path}在 {frame} px 单元格中会丢失 {cut} 个可见像素。请导入更小的角色；图像绝不会被缩放。",
 			"emptyFrame": "{path}是空帧。",
 			"nameLength": "请输入 1–60 个字符的角色名称。",
-			"paperDollShape": "此纸娃娃导出中的 paperdoll.json 无效。请从 PixelLab 重新下载。",
+			"paperDollShape": "此纸娃娃导出中的 {file} 无效。请从 PixelLab 重新下载。",
 			"paperDollFile": "此纸娃娃导出缺少 {path}。请从 PixelLab 重新下载。",
 			"pixelLabPending": "PixelLab 仍在生成此角色。完成后请重新导入。",
 			"pixelLabNotFound": "PixelLab 找不到此角色。",
@@ -1630,33 +1634,17 @@
 			"pixelLabExport": "PixelLab 导出失败（{status}）。请稍后重试。",
 			"pixelLabTooLarge": "此角色 ZIP 超过了 64 MB 的导入上限。",
 			"pixelLabEmpty": "PixelLab 返回了空的导出。",
-			"noEquipment": "此 ZIP 不含 PixelLab 装备。请在 PixelLab 中选择 Export → Equipment spritesheets (ZIP)。"
+			"equipmentPending": "PixelLab 仍在制作此角色的装备。完成后请重试。",
+			"equipmentExport": "PixelLab 装备下载失败（{status}）。请稍后重试。",
+			"equipmentNotYours": "PixelLab 只向创建角色的账户提供该角色的装备。"
 		},
 		"titleFile": "从文件导入",
 		"movesLeftOut": "这些朝向中没有图像的动作和状态将被略过：{moves}。",
 		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。",
 		"equipment": {
-			"title": "独立装备物品（可选）",
-			"hint": "对于纸娃娃，请从 PixelLab 导出 Equipment spritesheets ZIP 并拖放到这里，即可将其装备添加为独立物品。",
-			"instructions": "操作说明",
-			"steps": {
-				"open": "选择{open}。",
-				"export": "在角色页面顶部选择 {export}，然后选择 {equipment}。",
-				"drop": "将下载的 ZIP 拖放到这里的任意位置，或选择{drop}。"
-			},
-			"example": "PixelLab 中的示例",
-			"menuImage": "PixelLab 的 Export 菜单，其中 Equipment spritesheets (ZIP) 已高亮",
-			"open": "在 PixelLab 中打开角色",
-			"openName": "在 PixelLab 中打开角色",
-			"zip": "装备 ZIP",
-			"drop": "将 ZIP 拖放到这里或选择文件",
-			"release": "松开以添加装备",
-			"added": {
-				"other": "已添加 {count} 件装备物品。"
-			},
-			"mismatch": {
-				"other": "此 ZIP 显示的是不同的身体。请确认是同一个角色。已添加 {count} 件装备物品。"
-			}
+			"withoutItems": "本次将不含装备物品导入。",
+			"connect": "连接 PixelLab，即可一并导入纸娃娃的装备物品。",
+			"loading": "正在从 PixelLab 获取装备…"
 		}
 	},
 	"incompatible": {
@@ -2066,6 +2054,8 @@
 			"listCharactersNote": "经账户授权的读取；不消耗生成次数。预览缩略图也可能从返回的图像 URL 下载，且不携带你的令牌。",
 			"downloadZip": "下载角色 ZIP",
 			"downloadZipNote": "需要有效的角色 UUID 或 PixelLab 角色创建器链接。公开下载无需账户令牌；不消耗生成次数。ZIP 会经过检查并保存在本地。",
+			"downloadEquipment": "下载装备 ZIP",
+			"downloadEquipmentNote": "经账户授权的读取；不消耗生成次数。将纸娃娃的物品添加为独立图层。角色没有装备时，PixelLab 会返回 404。",
 			"createBase": "创建基础角色",
 			"facingRotation": "绘制略微转向 · {direction}",
 			"dressFrozen": {
@@ -3349,6 +3339,103 @@
 		"noArtworkResized": "调整大小后没有可见画面。请选择其他图像。",
 		"noArtwork": "此图像没有可见画面。请选择其他文件。"
 	},
+	"frameEditor": {
+		"unified": {
+			"title": "Pixiful",
+			"enlarge": "放大",
+			"edit": "编辑",
+			"openBody": "编辑基础身体帧",
+			"openItem": "编辑装备帧",
+			"alignItem": "调整对齐",
+			"editJoints": "编辑关节",
+			"importAndEdit": "导入并编辑",
+			"saved": "已保存到「{name}」。",
+			"standing": "站立参考",
+			"context": "动画",
+			"direction": "朝向",
+			"range": "移动帧",
+			"rangeStart": "播放范围的起始帧",
+			"rangeEnd": "播放范围的结束帧",
+			"rangeSingle": "当前帧",
+			"rangeSelected": "所选范围",
+			"rangeAll": "此朝向的所有帧",
+			"rangeOutside": "请在移动范围内选择一帧。",
+			"rangeCount": {
+				"other": "{n} 个源帧"
+			},
+			"noJoints": "此帧没有可编辑的关节测量数据。",
+			"jointTool": "关节",
+			"jointEdit": "调整关节",
+			"jointPosition": "X {x} · Y {y} 像素",
+			"jointHelp": "修正此帧测得的关节位置。",
+			"draftConflict": "已保存的编辑草稿已更改。",
+			"draftLimit": "此次编辑内容过多，无法自动恢复。",
+			"projectLimit": "此角色太大，无法在 Pixiful 中打开。",
+			"unavailable": "此图像无法编辑。",
+			"loading": "正在打开角色图像…",
+			"recover": "恢复 {when} 的草稿",
+			"discardStale": "丢弃 {when} 的过时草稿",
+			"discardDraft": "丢弃 {when} 的草稿",
+			"discardDraftBody": "所选草稿将被删除。",
+			"effect": "编辑身体后，装备可能会隐藏，直到检查其贴合情况。",
+
+			"titleFor": "Pixiful · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "后侧",
+			"frontPiece": "前侧",
+			"palette": "请从所选图像中选取颜色。",
+			"jointConflict": "保存前，请撤销受影响帧的图像修改或关节修正。"
+		},
+		"fitting": {
+			"pending": "需要检查贴合",
+			"review": "检查贴合",
+			"detail": "在仍需检查贴合的帧中隐藏。",
+			"inspect": "检查在所选帧中，「{name}」与编辑后的身体是否贴合。",
+			"pendingFrame": "要检查的帧",
+			"frameLabel": "{move} · {view}",
+			"compatible": "确认贴合",
+			"unavailable": "无法检查此帧的原始图像。",
+			"changed": "此帧已更改。请关闭并重新打开贴合检查。",
+			"saved": "已保存贴合检查结果。"
+		},
+		"body": {
+			"empty": "至少保留一个可见的身体像素。"
+		},
+		"fittingChangeBlocked": "此更改会使已保存的身体适配检查失效。",
+		"standing": {
+			"edit": "编辑站姿关节",
+			"context": "站姿参考图 · {dir}",
+			"chooseJoint": "选择关节",
+			"nose": "鼻子",
+			"neck": "颈部",
+			"rightShoulder": "右肩",
+			"rightElbow": "右肘",
+			"rightWrist": "右手腕",
+			"leftShoulder": "左肩",
+			"leftElbow": "左肘",
+			"leftWrist": "左手腕",
+			"rightHip": "右髋",
+			"rightKnee": "右膝",
+			"rightAnkle": "右脚踝",
+			"leftHip": "左髋",
+			"leftKnee": "左膝",
+			"leftAnkle": "左脚踝",
+			"rightEye": "右眼",
+			"leftEye": "左眼",
+			"rightEar": "右耳",
+			"leftEar": "左耳"
+		},
+		"draftSaved": "草稿已保存。",
+		"conflict": "打开编辑器后，这些帧已发生变化。你的草稿仍然可用。",
+		"open": "编辑{dir}第 {n} 帧",
+		"loading": "正在打开帧…",
+		"unavailable": "此装备帧无法编辑。",
+		"left": "向左",
+		"right": "向右",
+		"up": "向上",
+		"down": "向下",
+		"saving": "正在保存…"
+	},
 	"fixFrames": {
 		"open": "修正帧",
 		"title": "修正帧",
@@ -3726,10 +3813,6 @@
 		"title": "导入装备",
 		"intro": "PixelDoll ZIP、备份、共享角色，或 PixelLab 纸娃娃的 Equipment spritesheets ZIP。物品适合此角色时免费。",
 		"drop": "将 ZIP 拖放到这里",
-		"steps": {
-			"open": "在 PixelLab 中打开角色。",
-			"drop": "将下载的 ZIP 拖放到这里，或选择{choose}。"
-		},
 		"empty": "此 ZIP 中没有已完成的装备。",
 		"skipped": {
 			"other": "有 {count} 件装备无法读取。"

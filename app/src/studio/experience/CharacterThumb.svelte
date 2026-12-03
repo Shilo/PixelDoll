@@ -2,7 +2,7 @@
 	import { openSource } from '../../lib/dress/project.ts';
 	import { recolor } from '../../lib/dress/dress.ts';
 	import Sprite from '../Sprite.svelte';
-	import { doc, view, ui, store, lastProject } from '../state.svelte.ts';
+	import { doc, view, ui, store, lastProject, activeStoredProject } from '../state.svelte.ts';
 	import { untrack } from 'svelte';
 	import {
 		stills,
@@ -34,16 +34,18 @@
 	// The cast's mount settings for this character; a read draws the mounted variant too while the mount shows.
 	const mount = $derived(mountKey(id));
 	// The selected character follows live edits, and its last look is what it keeps once another one is selected.
-	const live = $derived(
-		selected && view.project
-			? {
-					...characterStill(view.project, doc.items, doc.rev),
-					mount: mount
-						? { key: mount, still: mountedStill(id, view.project, doc.items, doc.rev) }
-						: undefined
-				}
-			: null
-	);
+	const live = $derived.by(() => {
+		if (!selected) return null;
+		const project = view.project;
+		if (!project) return null;
+		const bodyFitting = activeStoredProject(id)?.bodyFitting;
+		return {
+			...characterStill(project, doc.items, doc.rev, bodyFitting),
+			mount: mount
+				? { key: mount, still: mountedStill(id, project, doc.items, doc.rev, bodyFitting) }
+				: undefined
+		};
+	});
 	$effect(() => {
 		if (!live) return;
 		const at = untrack(() => look);
@@ -73,9 +75,11 @@
 					// The settings now, not at the request: a change meanwhile must not label older art.
 					drawn = mountKey(key);
 				stills.set(key, {
-					...characterStill(project, items),
+					...characterStill(project, items, 0, r.record?.bodyFitting),
 					look: at,
-					mount: drawn ? { key: drawn, still: mountedStill(key, project, items) } : undefined
+					mount: drawn
+						? { key: drawn, still: mountedStill(key, project, items, 0, r.record?.bodyFitting) }
+						: undefined
 				});
 			})
 			.catch((error: unknown) => console.warn('Could not load character thumbnail', key, error))

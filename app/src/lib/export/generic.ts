@@ -13,6 +13,7 @@ import { validFrameEdits, validPaletteRepairs } from '../dress/item-palette.ts';
 import { resolvePreset } from '../runtime/paperdoll.js';
 import { bakedSheetPath, portablePathId } from './paths.ts';
 import { message, type Message } from '../message.ts';
+import { detachExportPalettes } from './palette-projection.ts';
 
 export type OutFile = { name: string; data: string | Img | Uint8Array };
 const nativeDepth = (z: number) => Number.isInteger(z) && z >= -2147483648 && z <= 2147483647;
@@ -428,27 +429,7 @@ export function exportManifest(
 	// Export is also a public API: do not depend on the Studio having materialized procedural swatches first.
 	storeVariants(m, {}, ...m.presets.map((pr) => pr.variants));
 	// A palette link can target a stale item. Freeze its resolved selections before dropping the excluded owner's metadata.
-	const detached = m.materials
-		.filter(
-			(mat) =>
-				ids.has(mat.owner) &&
-				mat.linkTo &&
-				!ids.has(m.materials.find((other) => other.id === mat.linkTo)?.owner ?? '')
-		)
-		.map((mat) => ({
-			mat,
-			baseline: variantOf(m, {}, mat.id),
-			selections: m.presets.map((pr) => variantOf(m, pr.variants, mat.id))
-		}));
-	for (const { mat, baseline, selections } of detached) {
-		delete mat.linkTo;
-		delete mat.defaultVariant;
-		if (baseline) mat.defaultVariant = baseline;
-		m.presets.forEach((pr, i) => {
-			if (selections[i]) pr.variants[mat.id] = selections[i];
-			else delete pr.variants[mat.id];
-		});
-	}
+	detachExportPalettes(m, ids);
 	const materialIds = new Set(m.items.flatMap((it) => it.materials));
 	for (const id of materialIds) {
 		const linked = m.materials.find((mat) => mat.id === id)?.linkTo;
@@ -462,6 +443,7 @@ export function exportManifest(
 		for (const l of it.layers) {
 			const f = layerFrame(m.rig, l);
 			delete l.cells;
+			delete l.independentMirrors;
 			l.sheets = Object.fromEntries(m.rig.animations.map((a) => [a.id, sheetPath(it, l, a.id)]));
 			if (it.materials.some((id) => variantOf(m, {}, id)))
 				l.sourceSheets = Object.fromEntries(
@@ -474,6 +456,7 @@ export function exportManifest(
 		for (const s in pr.items) if (pr.items[s] && !ids.has(pr.items[s]!)) pr.items[s] = null;
 	// B10: the views each move has (the base has frames there); the other rows of its sheets are empty
 	for (const [index, a] of m.rig.animations.entries()) {
+		delete a.jointObservations;
 		const directions = moveDirs(src, a.id);
 		Object.assign(a, { directions });
 		const sourceClip = src.rig.animations[index];

@@ -842,7 +842,6 @@
 		"faceShortcut": "Tourner vers {direction} ({shortcut})",
 		"directionUnavailable": "Aucune vue pour cette animation dans la direction {direction}",
 		"loading": "Chargement",
-		"showIdOnly": "Afficher seulement {id}",
 		"previewControls": "Commandes de l’aperçu",
 		"titlePlayPauseSpace": "Lecture / pause (Espace)",
 		"previousFrame": "Image précédente",
@@ -1264,6 +1263,7 @@
 		"resetColors": "Réinitialisation des couleurs",
 		"randomItem": "Objet aléatoire : {name}",
 		"saveOutfit": "Enregistrement de la tenue",
+		"frameEdit": "Retouche des images",
 		"deleteOutfit": "Tenue vers la corbeille",
 		"deleteDemoOutfit": "Suppression de la tenue",
 		"renameOutfit": "Renommage de la tenue",
@@ -1503,6 +1503,8 @@
 			"missingOtherMoves": "Certaines animations d’un autre personnage manquent dans les réglages.",
 			"missingNamedMoves": "Certaines animations de {name} manquent dans les réglages.",
 			"staleItem": "{item} : exclu, car il ne correspond plus au corps.",
+			"pendingBodyFitting": "{item} : Exclu des fichiers du jeu jusqu’à la vérification de l’ajustement au corps modifié.",
+			"fullEditableMove": "La copie modifiable pour PixelDoll contient le personnage complet et son contrôle d’ajustement. Les fichiers du jeu contiennent le mouvement sélectionné et les mouvements de référence requis.",
 			"unfittedItem": "{item} : porté tel qu’il a été dessiné pour un autre corps, sans ajustement à ce personnage.",
 			"noBodyFrames": "{move} : aucune image du corps à lire.",
 			"emptyFrames": {
@@ -1612,10 +1614,12 @@
 			"semiAlpha": "Les pixels partiellement transparents en bordure ont été convertis en pixels opaques ou transparents, comme en pixel art.",
 			"upscaledBase": "L’illustration debout semble agrandie {scale} fois. Elle est conservée telle quelle : les objets qui en dérivent utilisent plus de pixels, mélangent des tailles de pixel et se recolorent moins proprement. Importez l’original en 1x si possible.",
 			"detailsDropped": "Certaines informations enregistrées du personnage étaient endommagées et ont été ignorées. Configurez de nouveau son rig de pose si nécessaire.",
+			"historyDropped": "Une partie de l’historique des modifications n’a pas pu être conservée. Cela peut limiter la restauration des images d’origine.",
 			"compressedBase": "L'illustration debout semble compressée ou redimensionnée : beaucoup de ses couleurs n'apparaissent qu'une fois. Elle est conservée telle quelle : les objets qui en dérivent sont plus difficiles à détourer, recolorer et aligner. Importez l'original si possible.",
 			"stateMovesLeftOut": "Les animations de « {state} » ont été laissées de côté : cet état utilise une autre taille de personnage ou une autre vue de caméra. Importez-le comme personnage distinct.",
 			"paperDollPoses": "Seule la pose de base a été importée. Les autres poses de la poupée à habiller ont été laissées de côté.",
 			"paperDollVariant": "« {item} » a été laissé de côté : cet export ne contient aucune image pour lui.",
+			"equipmentMismatch": "L’équipement PixelLab de ce personnage montre un autre corps, ses objets ont donc été laissés de côté.",
 			"paperDollLayers": "Certaines images de « {item} » ont été laissées de côté : elles ne correspondent pas au cadre du personnage.",
 			"tooManyMoves": "Seules les {kept} premières animations ont été importées ; {left} autres ont été laissées de côté. Un personnage peut avoir jusqu’à 99 animations en plus de la pose debout.",
 			"obliqueView": "PixelLab a dessiné ce personnage en vue oblique. Ses images restent telles quelles ; les nouveaux objets et animations utilisent la caméra en vue de dessus haute, vérifiez donc leur alignement.",
@@ -1672,7 +1676,7 @@
 			"cutPixels": "{path} perdrait {cut} pixels visibles dans une cellule de {frame} px. Importez un personnage plus petit ; les visuels ne sont jamais redimensionnés.",
 			"emptyFrame": "{path} est une image vide.",
 			"nameLength": "Saisissez un nom de personnage de 1 à 60 caractères.",
-			"paperDollShape": "Cet export de poupée à habiller contient un paperdoll.json invalide. Téléchargez-le à nouveau depuis PixelLab.",
+			"paperDollShape": "Cet export de poupée à habiller contient un {file} invalide. Téléchargez-le à nouveau depuis PixelLab.",
 			"paperDollFile": "Il manque {path} dans cet export de poupée à habiller. Téléchargez-le à nouveau depuis PixelLab.",
 			"pixelLabPending": "PixelLab génère encore ce personnage. Réessayez l’importation lorsqu’il sera terminé.",
 			"pixelLabNotFound": "PixelLab n’a pas trouvé ce personnage.",
@@ -1680,35 +1684,17 @@
 			"pixelLabExport": "L’export PixelLab a échoué ({status}). Réessayez plus tard.",
 			"pixelLabTooLarge": "Ce ZIP de personnage dépasse la limite d’importation de 64 Mo.",
 			"pixelLabEmpty": "PixelLab a renvoyé un export vide.",
-			"noEquipment": "Ce ZIP ne contient aucun objet PixelLab. Dans PixelLab, choisissez Export → Equipment spritesheets (ZIP)."
+			"equipmentPending": "PixelLab crée encore l’équipement de ce personnage. Réessayez lorsqu’il sera terminé.",
+			"equipmentExport": "Le téléchargement de l’équipement PixelLab a échoué ({status}). Réessayez plus tard.",
+			"equipmentNotYours": "PixelLab ne partage l’équipement d’un personnage qu’avec le compte qui l’a créé."
 		},
 		"titleFile": "Importer depuis un fichier",
 		"movesLeftOut": "Les animations et les états sans image dans ces directions sont laissés de côté : {moves}.",
 		"movesMismatch": "Ces animations utilisent une autre taille de personnage ou une autre vue de caméra. Importez cet état comme personnage distinct.",
 		"equipment": {
-			"title": "Objets d’équipement séparés (facultatif)",
-			"hint": "Pour un paper doll, exportez son ZIP Equipment spritesheets depuis PixelLab et déposez-le ici pour ajouter son équipement en objets séparés.",
-			"instructions": "Instructions",
-			"steps": {
-				"open": "Sélectionnez {open} dans PixelLab.",
-				"export": "Sur la page du personnage, sélectionnez {export} en haut, puis {equipment}.",
-				"drop": "Déposez le ZIP téléchargé n’importe où ici, ou sélectionnez {drop}."
-			},
-			"example": "Exemple tiré de PixelLab",
-			"menuImage": "Menu Export de PixelLab avec Equipment spritesheets (ZIP) en surbrillance",
-			"open": "Ouvrir le personnage dans PixelLab",
-			"openName": "Ouvrir le personnage",
-			"zip": "ZIP d’équipement",
-			"drop": "Déposez le ZIP ici ou choisissez un fichier",
-			"release": "Relâchez pour ajouter l’équipement",
-			"added": {
-				"one": "{count} objet d’équipement ajouté.",
-				"other": "{count} objets d’équipement ajoutés."
-			},
-			"mismatch": {
-				"one": "Ce ZIP montre un autre corps. Vérifiez qu’il s’agit du même personnage. {count} objet d’équipement ajouté.",
-				"other": "Ce ZIP montre un autre corps. Vérifiez qu’il s’agit du même personnage. {count} objets d’équipement ajoutés."
-			}
+			"withoutItems": "Il est importé sans ses objets d’équipement pour l’instant.",
+			"connect": "Connectez PixelLab pour importer aussi les objets d’équipement d’une poupée à habiller.",
+			"loading": "Récupération de l’équipement depuis PixelLab…"
 		}
 	},
 	"incompatible": {
@@ -2129,6 +2115,8 @@
 			"listCharactersNote": "Lecture autorisée par le compte ; aucune génération. Les miniatures d’aperçu peuvent aussi être téléchargées depuis les URL de visuels renvoyées, sans votre jeton.",
 			"downloadZip": "Télécharger le ZIP du personnage",
 			"downloadZipNote": "Nécessite un UUID de personnage valide ou un lien du créateur PixelLab. Téléchargement public sans jeton de compte ; aucune génération. Le ZIP est inspecté et enregistré localement.",
+			"downloadEquipment": "Télécharger le ZIP d’équipement",
+			"downloadEquipmentNote": "Lecture autorisée par le compte ; aucune génération. Ajoute les objets d’une poupée à habiller en calques séparés. PixelLab répond 404 lorsque le personnage n’a pas d’équipement.",
 			"createBase": "Créer le personnage de base",
 			"facingRotation": "Créer une légère rotation · {direction}",
 			"dressFrozen": {
@@ -3436,6 +3424,104 @@
 		"noArtworkResized": "Aucun visuel visible ne reste après le redimensionnement. Choisissez une autre image.",
 		"noArtwork": "Cette image ne contient aucun visuel visible. Choisissez un autre fichier."
 	},
+	"frameEditor": {
+		"unified": {
+			"title": "Pixiful",
+			"enlarge": "Agrandir",
+			"edit": "Modifier",
+			"openBody": "Modifier les images du corps",
+			"openItem": "Modifier les images de l’objet",
+			"alignItem": "Ajuster l’alignement",
+			"editJoints": "Modifier les articulations",
+			"importAndEdit": "Importer et modifier",
+			"saved": "Enregistré dans « {name} ».",
+			"standing": "Référence debout",
+			"context": "Animation",
+			"direction": "Direction",
+			"range": "Images de l’animation",
+			"rangeStart": "Première image à lire",
+			"rangeEnd": "Dernière image à lire",
+			"rangeSingle": "Image actuelle",
+			"rangeSelected": "Plage sélectionnée",
+			"rangeAll": "Toutes les images de cette orientation",
+			"rangeOutside": "Sélectionnez une image dans la plage de l’animation.",
+			"rangeCount": {
+				"one": "{n} image source",
+				"other": "{n} images sources"
+			},
+			"noJoints": "Cette image ne contient aucune mesure d’articulation modifiable.",
+			"jointTool": "Articulations",
+			"jointEdit": "Ajuster l’articulation",
+			"jointPosition": "X {x} · Y {y} px",
+			"jointHelp": "Corrigez la position mesurée des articulations dans cette image.",
+			"draftConflict": "Le brouillon enregistré dans l’éditeur a changé.",
+			"draftLimit": "Cette modification est trop volumineuse pour être récupérée automatiquement.",
+			"projectLimit": "Ce personnage est trop volumineux pour Pixiful.",
+			"unavailable": "Ce dessin ne peut pas être modifié.",
+			"loading": "Ouverture du dessin du personnage…",
+			"recover": "Récupérer le brouillon du {when}",
+			"discardStale": "Abandonner le brouillon obsolète du {when}",
+			"discardDraft": "Supprimer le brouillon du {when}",
+			"discardDraftBody": "Le brouillon sélectionné sera supprimé.",
+			"effect": "Modifier le corps peut masquer l’équipement jusqu’à la vérification de l’ajustement.",
+
+			"titleFor": "Pixiful · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "Partie arrière",
+			"frontPiece": "Partie avant",
+			"palette": "Choisissez une couleur dans le dessin sélectionné.",
+			"jointConflict": "Avant d’enregistrer, annulez la modification du dessin ou la correction de l’articulation sur l’image concernée."
+		},
+		"fitting": {
+			"pending": "Ajustement à vérifier",
+			"review": "Vérifier l’ajustement",
+			"detail": "Masqué dans les images dont l’ajustement reste à vérifier.",
+			"inspect": "Vérifiez comment l’objet « {name} » s’ajuste au corps modifié dans l’image sélectionnée.",
+			"pendingFrame": "Image à vérifier",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Ajustement confirmé",
+			"unavailable": "Le dessin original de cette image est indisponible pour la vérification.",
+			"changed": "Cette image a changé. Fermez puis rouvrez la vérification de l’ajustement.",
+			"saved": "Vérification de l’ajustement enregistrée."
+		},
+		"body": {
+			"empty": "Gardez au moins un pixel visible du corps."
+		},
+		"fittingChangeBlocked": "Cette modification invaliderait le contrôle d’ajustement enregistré.",
+		"standing": {
+			"edit": "Modifier les articulations debout",
+			"context": "Référence debout · {dir}",
+			"chooseJoint": "Choisir une articulation",
+			"nose": "Nez",
+			"neck": "Cou",
+			"rightShoulder": "Épaule droite",
+			"rightElbow": "Coude droit",
+			"rightWrist": "Poignet droit",
+			"leftShoulder": "Épaule gauche",
+			"leftElbow": "Coude gauche",
+			"leftWrist": "Poignet gauche",
+			"rightHip": "Hanche droite",
+			"rightKnee": "Genou droit",
+			"rightAnkle": "Cheville droite",
+			"leftHip": "Hanche gauche",
+			"leftKnee": "Genou gauche",
+			"leftAnkle": "Cheville gauche",
+			"rightEye": "Œil droit",
+			"leftEye": "Œil gauche",
+			"rightEar": "Oreille droite",
+			"leftEar": "Oreille gauche"
+		},
+		"draftSaved": "Brouillon enregistré.",
+		"conflict": "Ces images ont changé après l’ouverture de l’éditeur. Ton brouillon reste disponible.",
+		"open": "Modifier l’image {n} pour {dir}",
+		"loading": "Ouverture de l’image…",
+		"unavailable": "Cette image de l’équipement ne peut pas être modifiée.",
+		"left": "Gauche",
+		"right": "Droite",
+		"up": "Haut",
+		"down": "Bas",
+		"saving": "Enregistrement…"
+	},
 	"fixFrames": {
 		"open": "Corriger les images",
 		"title": "Corriger les images",
@@ -3833,10 +3919,6 @@
 		"title": "Importer des objets",
 		"intro": "Un ZIP PixelDoll, une sauvegarde, un personnage partagé ou le ZIP Equipment spritesheets d’un paper doll de PixelLab. Gratuit si ses objets vont à ce personnage.",
 		"drop": "Déposez un ZIP ici",
-		"steps": {
-			"open": "Ouvrez le personnage sur PixelLab.",
-			"drop": "Déposez ici le ZIP téléchargé, ou sélectionnez {choose}."
-		},
 		"empty": "Ce ZIP ne contient aucun objet terminé.",
 		"skipped": {
 			"one": "{count} objet n’a pas pu être lu.",

@@ -819,7 +819,6 @@
 		"faceShortcut": "Hadap {direction} ({shortcut})",
 		"directionUnavailable": "Animasi ini tidak memiliki tampilan arah {direction}",
 		"loading": "Memuat",
-		"showIdOnly": "Tampilkan hanya {id}",
 		"previewControls": "Kontrol pratinjau",
 		"titlePlayPauseSpace": "Putar / jeda (Space)",
 		"previousFrame": "Frame sebelumnya",
@@ -1228,6 +1227,7 @@
 		"resetColors": "Atur ulang warna",
 		"randomItem": "Acak item {name}",
 		"saveOutfit": "Simpan setelan",
+		"frameEdit": "Penyuntingan frame",
 		"deleteOutfit": "Pindahkan setelan ke tempat sampah",
 		"deleteDemoOutfit": "Hapus setelan",
 		"renameOutfit": "Ganti nama setelan",
@@ -1459,6 +1459,8 @@
 			"missingOtherMoves": "Sebagian animasi dari karakter lain tidak tercantum dalam pengaturan.",
 			"missingNamedMoves": "Sebagian animasi dari {name} tidak tercantum dalam pengaturan.",
 			"staleItem": "{item}: tidak disertakan karena tidak lagi cocok dengan tubuh.",
+			"pendingBodyFitting": "{item}: Tidak disertakan dalam berkas gim sampai kecocokannya pada tubuh yang diedit ditinjau.",
+			"fullEditableMove": "Salinan PixelDoll yang dapat diedit berisi karakter lengkap beserta tinjauan kecocokannya. Berkas gim berisi gerakan yang dipilih dan gerakan acuan yang diperlukan.",
 			"unfittedItem": "{item}: dikenakan sesuai gambar untuk tubuh lain, tanpa penyesuaian ke karakter ini.",
 			"noBodyFrames": "{move}: Tidak ada frame tubuh yang dapat diputar.",
 			"emptyFrames": {
@@ -1562,10 +1564,12 @@
 			"semiAlpha": "Tepi yang transparan sebagian diubah menjadi transparansi khas pixel art.",
 			"upscaledBase": "Gambar berdiri tampak diperbesar {scale}x. Gambar tetap seperti apa adanya: item yang dibuat darinya memakai lebih banyak piksel, mencampur ukuran piksel, dan pewarnaan ulang kurang bersih. Impor gambar asli 1x jika ada.",
 			"detailsDropped": "Beberapa detail karakter yang tersimpan rusak dan tidak disertakan. Siapkan rig pose-nya lagi jika perlu.",
+			"historyDropped": "Sebagian riwayat penyuntingan tidak dapat disimpan. Hal ini dapat membatasi pemulihan gambar asli.",
 			"compressedBase": "Gambar berdiri tampak terkompresi atau diskalakan ulang: banyak warnanya hanya muncul sekali. Gambar tetap seperti apa adanya: item yang dibuat darinya lebih sulit dipotong, diwarnai ulang, dan disejajarkan. Impor gambar aslinya jika bisa.",
 			"stateMovesLeftOut": "Animasi dari “{state}” tidak disertakan: varian itu memakai ukuran karakter atau sudut kamera yang berbeda. Impor sebagai karakter terpisah.",
 			"paperDollPoses": "Hanya pose dasar yang diimpor. Pose boneka kertas lainnya tidak disertakan.",
 			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
+			"equipmentMismatch": "Perlengkapan PixelLab untuk karakter ini menunjukkan tubuh yang berbeda, jadi itemnya tidak disertakan.",
 			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: tidak pas dengan frame karakter.",
 			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri.",
 			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya.",
@@ -1622,7 +1626,7 @@
 			"cutPixels": "{path} akan kehilangan {cut} piksel terlihat dalam sel berukuran {frame} px. Impor karakter yang lebih kecil. Skala gambar tidak pernah diubah.",
 			"emptyFrame": "{path} adalah frame kosong.",
 			"nameLength": "Masukkan nama karakter sepanjang 1–60 karakter.",
-			"paperDollShape": "Ekspor boneka kertas ini memiliki paperdoll.json yang tidak valid. Unduh lagi dari PixelLab.",
+			"paperDollShape": "Ekspor boneka kertas ini memiliki {file} yang tidak valid. Unduh lagi dari PixelLab.",
 			"paperDollFile": "Ekspor boneka kertas ini tidak memiliki {path}. Unduh lagi dari PixelLab.",
 			"pixelLabPending": "PixelLab masih membuat karakter ini. Coba impor lagi setelah selesai.",
 			"pixelLabNotFound": "PixelLab tidak dapat menemukan karakter ini.",
@@ -1630,33 +1634,17 @@
 			"pixelLabExport": "Ekspor PixelLab gagal ({status}). Coba lagi nanti.",
 			"pixelLabTooLarge": "ZIP karakter ini melebihi batas impor 64 MB.",
 			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong.",
-			"noEquipment": "ZIP ini tidak berisi item PixelLab. Di PixelLab, pilih Export → Equipment spritesheets (ZIP)."
+			"equipmentPending": "PixelLab masih membuat perlengkapan karakter ini. Coba lagi setelah selesai.",
+			"equipmentExport": "Unduhan perlengkapan PixelLab gagal ({status}). Coba lagi nanti.",
+			"equipmentNotYours": "PixelLab hanya membagikan perlengkapan karakter kepada akun yang membuatnya."
 		},
 		"titleFile": "Impor dari file",
 		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",
 		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah.",
 		"equipment": {
-			"title": "Item perlengkapan terpisah (opsional)",
-			"hint": "Untuk paper doll, ekspor ZIP Equipment spritesheets dari PixelLab lalu letakkan di sini untuk menambahkan perlengkapannya sebagai item terpisah.",
-			"instructions": "Petunjuk",
-			"steps": {
-				"open": "Pilih {open} di PixelLab.",
-				"export": "Di halaman karakter, pilih {export} di bagian atas, lalu {equipment}.",
-				"drop": "Letakkan ZIP yang diunduh di mana saja di sini, atau pilih {drop}."
-			},
-			"example": "Contoh dari PixelLab",
-			"menuImage": "Menu Export PixelLab dengan Equipment spritesheets (ZIP) disorot",
-			"open": "Buka karakter di PixelLab",
-			"openName": "Buka karakter",
-			"zip": "ZIP perlengkapan",
-			"drop": "Letakkan ZIP di sini atau pilih file",
-			"release": "Lepas untuk menambahkan perlengkapan",
-			"added": {
-				"other": "{count} item perlengkapan ditambahkan."
-			},
-			"mismatch": {
-				"other": "ZIP ini menunjukkan tubuh yang berbeda. Pastikan karakternya sama. {count} item perlengkapan ditambahkan."
-			}
+			"withoutItems": "Untuk sementara karakter diimpor tanpa item perlengkapannya.",
+			"connect": "Hubungkan PixelLab untuk juga membawa item perlengkapan boneka kertas.",
+			"loading": "Mengambil perlengkapan dari PixelLab…"
 		}
 	},
 	"incompatible": {
@@ -2066,6 +2054,8 @@
 			"listCharactersNote": "Pembacaan diotorisasi oleh akun, tanpa generasi. Gambar mini pratinjau juga dapat diunduh dari URL gambar yang dikembalikan, tanpa token Anda.",
 			"downloadZip": "Unduh ZIP karakter",
 			"downloadZipNote": "Memerlukan UUID karakter yang valid atau tautan pembuat karakter PixelLab. Unduhan publik tanpa token akun dan tanpa generasi. ZIP diperiksa dan disimpan secara lokal.",
+			"downloadEquipment": "Unduh ZIP perlengkapan",
+			"downloadEquipmentNote": "Pembacaan diotorisasi oleh akun, tanpa generasi. Menambahkan item boneka kertas sebagai lapisan terpisah. PixelLab menjawab 404 jika karakter tidak memiliki perlengkapan.",
 			"createBase": "Buat karakter dasar",
 			"facingRotation": "Buat putaran kecil · {direction}",
 			"dressFrozen": {
@@ -3349,6 +3339,103 @@
 		"noArtworkResized": "Tidak ada bagian gambar yang terlihat setelah diubah ukurannya. Pilih gambar lain.",
 		"noArtwork": "Gambar ini tidak memiliki bagian yang terlihat. Pilih file lain."
 	},
+	"frameEditor": {
+		"unified": {
+			"title": "Pixiful",
+			"enlarge": "Perbesar",
+			"edit": "Edit",
+			"openBody": "Edit frame tubuh dasar",
+			"openItem": "Edit frame item",
+			"alignItem": "Sesuaikan posisi",
+			"editJoints": "Edit sendi",
+			"importAndEdit": "Impor dan edit",
+			"saved": "Disimpan ke {name}.",
+			"standing": "Referensi berdiri",
+			"context": "Animasi",
+			"direction": "Arah",
+			"range": "Pindahkan frame",
+			"rangeStart": "Frame pertama dalam pemutaran",
+			"rangeEnd": "Frame terakhir dalam pemutaran",
+			"rangeSingle": "Frame saat ini",
+			"rangeSelected": "Rentang terpilih",
+			"rangeAll": "Semua frame pada arah ini",
+			"rangeOutside": "Pilih frame dalam rentang pemindahan.",
+			"rangeCount": {
+				"other": "{n} frame sumber"
+			},
+			"noJoints": "Frame ini tidak memiliki hasil pengukuran sendi yang bisa diedit.",
+			"jointTool": "Sendi",
+			"jointEdit": "Sesuaikan sendi",
+			"jointPosition": "X {x} · Y {y} px",
+			"jointHelp": "Koreksi posisi sendi yang terukur pada frame ini.",
+			"draftConflict": "Draf edit yang tersimpan telah berubah.",
+			"draftLimit": "Edit ini terlalu besar untuk dipulihkan secara otomatis.",
+			"projectLimit": "Karakter ini terlalu besar untuk dibuka di Pixiful.",
+			"unavailable": "Gambar ini tidak dapat diedit.",
+			"loading": "Membuka gambar karakter…",
+			"recover": "Pulihkan draf dari {when}",
+			"discardStale": "Buang draf lama dari {when}",
+			"discardDraft": "Buang draf dari {when}",
+			"discardDraftBody": "Draf yang dipilih akan dihapus.",
+			"effect": "Edit tubuh dapat menyembunyikan perlengkapan hingga kecocokan ditinjau.",
+
+			"titleFor": "Pixiful · {name}",
+			"piece": "{name} · {piece}",
+			"backPiece": "Belakang",
+			"frontPiece": "Depan",
+			"palette": "Pilih warna dari gambar terpilih.",
+			"jointConflict": "Sebelum menyimpan, batalkan perubahan gambar atau koreksi sendi pada frame terkait."
+		},
+		"fitting": {
+			"pending": "Kecocokan perlu ditinjau",
+			"review": "Tinjau kecocokan",
+			"detail": "Disembunyikan pada frame yang kecocokannya masih perlu ditinjau.",
+			"inspect": "Periksa kecocokan {name} dengan tubuh yang diedit pada frame terpilih.",
+			"pendingFrame": "Frame untuk ditinjau",
+			"frameLabel": "{move} · {view}",
+			"compatible": "Kecocokan dikonfirmasi",
+			"unavailable": "Gambar asli frame ini tidak tersedia untuk ditinjau.",
+			"changed": "Frame ini berubah. Tutup dan buka kembali tinjauan kecocokan.",
+			"saved": "Tinjauan kecocokan disimpan."
+		},
+		"body": {
+			"empty": "Sisakan paling sedikit satu piksel tubuh yang terlihat."
+		},
+		"fittingChangeBlocked": "Perubahan ini akan membatalkan tinjauan kecocokan tubuh yang tersimpan.",
+		"standing": {
+			"edit": "Edit sendi pose berdiri",
+			"context": "Referensi pose berdiri · {dir}",
+			"chooseJoint": "Pilih sendi",
+			"nose": "Hidung",
+			"neck": "Leher",
+			"rightShoulder": "Bahu kanan",
+			"rightElbow": "Siku kanan",
+			"rightWrist": "Pergelangan tangan kanan",
+			"leftShoulder": "Bahu kiri",
+			"leftElbow": "Siku kiri",
+			"leftWrist": "Pergelangan tangan kiri",
+			"rightHip": "Pinggul kanan",
+			"rightKnee": "Lutut kanan",
+			"rightAnkle": "Pergelangan kaki kanan",
+			"leftHip": "Pinggul kiri",
+			"leftKnee": "Lutut kiri",
+			"leftAnkle": "Pergelangan kaki kiri",
+			"rightEye": "Mata kanan",
+			"leftEye": "Mata kiri",
+			"rightEar": "Telinga kanan",
+			"leftEar": "Telinga kiri"
+		},
+		"draftSaved": "Draf tersimpan.",
+		"conflict": "Bingkai ini berubah setelah editor dibuka. Drafmu masih tersedia.",
+		"open": "Edit bingkai {n} arah {dir}",
+		"loading": "Membuka bingkai…",
+		"unavailable": "Bingkai perlengkapan ini tidak dapat diedit.",
+		"left": "Kiri",
+		"right": "Kanan",
+		"up": "Atas",
+		"down": "Bawah",
+		"saving": "Menyimpan…"
+	},
 	"fixFrames": {
 		"open": "Perbaiki frame",
 		"title": "Perbaiki frame",
@@ -3726,10 +3813,6 @@
 		"title": "Impor item",
 		"intro": "ZIP PixelDoll, cadangan, karakter yang dibagikan, atau ZIP Equipment spritesheets paper doll dari PixelLab. Gratis jika itemnya cocok dengan karakter ini.",
 		"drop": "Letakkan ZIP di sini",
-		"steps": {
-			"open": "Buka karakter di PixelLab.",
-			"drop": "Letakkan ZIP yang diunduh di sini, atau pilih {choose}."
-		},
 		"empty": "ZIP ini tidak berisi item yang sudah selesai.",
 		"skipped": {
 			"other": "{count} item tidak dapat dibaca."
