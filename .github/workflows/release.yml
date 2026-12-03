@@ -76,15 +76,8 @@ jobs:
       - name: Run release pipeline
         # One release per run by default: a failure never repeats more than one release's paid Claude calls. A push of
         # edited release files, or the update input, re-publishes those versions instead (app/scripts/release/main.ts).
-        run: |
-          if [ "$RELEASE_NOW" = true ]; then
-            RELEASE_UNTIL="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)"
-            test -n "$RELEASE_UNTIL"
-            export RELEASE_UNTIL
-          fi
-          npm run release
+        run: npm run release
         env:
-          GH_TOKEN: ${{ github.token }}
           RELEASE_NOW: ${{ github.event_name == 'workflow_dispatch' && inputs.release_now }}
           RELEASE_EDITS_SINCE: ${{ github.event_name == 'push' && github.event.before || '' }}
           RELEASE_UPDATE: ${{ inputs.update }}

@@ -93,6 +93,14 @@ export class GitHub {
 		return this.#pages<DeploymentStatus>(`/deployments/${id}/statuses`);
 	}
 
+	async workflowRunCreatedAt(runId: string) {
+		if (!/^\d+$/.test(runId)) throw new Error('Invalid release workflow run ID');
+		const { created_at } = await this.#json<{ created_at?: string }>(`/actions/runs/${runId}`);
+		if (typeof created_at !== 'string' || !Number.isFinite(Date.parse(created_at)))
+			throw new Error('GitHub did not report the release workflow creation time');
+		return created_at;
+	}
+
 	async tagCommit(tag: string) {
 		const response = await this.#request(
 			`/git/ref/tags/${tag}`,

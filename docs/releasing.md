@@ -1,13 +1,13 @@
 # Releasing
 
-Releases are fully automatic: a scheduled workflow tags the build that was live at each release cutoff, writes notes with Claude, translates them, draws a banner with PixelLab and publishes a GitHub Release. The app shows the same notes in What's new. Nobody edits versions or publishes anything by hand.
+The release workflow runs on a schedule or on demand with **Release now**. It tags the build that was live at the cutoff, writes and translates notes with Claude, draws a banner with PixelLab and publishes a GitHub Release. The app shows the same notes in What's new.
 
 ## Pieces
 
 - `app/version.ts` stays the only version source. A release's version is the shipped-commit count at the tagged commit.
 - `releases/schedule.json` sets the UTC cadence. For `week` and `2 weeks`, cutoffs repeat every 7 or 14 days from `anchor` at `hourUtc`. For `month`, they fall on the first matching weekday `day` of each month at `hourUtc`, on or after `anchor`. A cadence change applies after the last published release or the cutoff already staged for publication.
 - `.github/workflows/release.yml` runs at 15:17 UTC on the release day and the day after (a backup for a dropped run), and on demand from the Actions tab (Run workflow). Each run publishes the oldest cutoff that has passed since the last release (the Run workflow `max` input allows more), so a missed run catches up one release at a time and a failure never repeats more than one release's Claude calls. A run with nothing due exits in seconds. Changing `day` or `hourUtc` also means changing the cron line; a unit test checks they match.
-- To publish a new release ahead of the cutoff, use **Actions → Release → Run workflow** and enable `release_now`. Run after the desired build has deployed successfully. The release uses the Pages deployment live at the original run's creation time, including on a rerun. If an older scheduled release is due or a different build is staged, finish it with `release_now` off first. Keep `max` at 1 and leave `update` empty. The next weekly release covers changes since the last manual release.
+- To publish a new release ahead of the cutoff, use **Actions → Release → Run workflow** and enable `release_now`. Run after the desired build has deployed successfully. The release uses the Pages deployment live at the original run's creation time, including on a rerun. A fresh request without a newer deployed build fails with a message on the run summary. If an older scheduled release is due or a different build is staged, finish it with `release_now` off first. Keep `max` at 1 and leave `update` empty. The next weekly release covers changes since the last manual release.
 - `app/scripts/release/` holds the release script (`npm run release -- --dry-run` from `app/`), its unit tests live in `app/test/unit/release-*.test.ts`.
 - `docs/release-notes.md` and `docs/release-notes-translate.md` are the Claude instructions, sent verbatim (the translation prompt is followed by `app/src/locales/TRANSLATING.md`).
 - `releases/reverts.json` maps a revert whose message names no commit to the commits it withdrew, so withdrawn work stays out of the notes.
