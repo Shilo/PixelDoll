@@ -97,7 +97,7 @@ export interface SubJob {
 	failedAtProvider?: true;
 	errorCode?: number;
 }
-interface SubmitCredential {
+export interface SubmitCredential {
 	readonly salt: string;
 	readonly digest: string;
 }
@@ -155,6 +155,10 @@ export const canReuseActivity = (
 const isManagedState = (record: JobRec) =>
 	record.method === 'POST' && record.endpoint === '/create-character-state';
 const submitDigest = (salt: string, key: string) => sha256(`pixeldoll:submit:${salt}:${key}`);
+export async function captureSubmitCredential(key: string): Promise<SubmitCredential> {
+	const salt = crypto.randomUUID();
+	return { salt, digest: await submitDigest(salt, key) };
+}
 
 export function managedStateSubmitChildId(record: JobRec): string | undefined {
 	if (!isManagedState(record) || record.jobs.length !== 1) return undefined;
@@ -1594,6 +1598,8 @@ export class Queue {
 			activityScope?: string;
 			minimumTier?: number;
 			bindSubmitCredential?: boolean;
+			approvedCredential?: SubmitCredential;
+			reuseAcrossScopesForCredential?: boolean;
 			cache?: boolean;
 			resumeSafe?: boolean;
 			signal?: AbortSignal;
@@ -1616,7 +1622,10 @@ export class Queue {
 		const projectPurchase = meta.tag === 'studio-state' || meta.tag === 'studio-item-variations';
 		const bindSubmit =
 			req.method === 'POST' &&
-			(projectPurchase || !!meta.quotedEstimate || !!meta.bindSubmitCredential);
+			(projectPurchase ||
+				!!meta.quotedEstimate ||
+				!!meta.bindSubmitCredential ||
+				!!meta.approvedCredential);
 		const projectAdmission = !!meta.projectAdmission && !meta.quotedEstimate;
 		if (projectAdmission && (!bindSubmit || !projectPurchase))
 			throw new Error('Project admission requires a credential-bound purchase.');
@@ -1627,6 +1636,14 @@ export class Queue {
 				'Reconnect the original PixelLab account to continue this request.',
 				'connectSheet.reconnect'
 			);
+		if (
+			meta.approvedCredential &&
+			(!key ||
+				!(await this.matchesSubmitCredential(meta.approvedCredential, key)) ||
+				key !== this.key ||
+				revision !== this.keyRevision)
+		)
+			throw reconnect();
 		const assertAdmission = () => {
 			assertConnected();
 			if (bindSubmit && (key !== this.key || revision !== this.keyRevision)) throw reconnect();
@@ -1666,14 +1683,25 @@ export class Queue {
 		const seeded = typeof (params as { seed?: unknown } | null)?.seed === 'number';
 		// A resumed paid flow must never turn a terminal/unknown outcome into another submission. Explicit re-rolls change seed.
 		const resumeSafe = meta.resumeSafe ?? req.method === 'POST';
-		const matches = (meta.quotedEstimate || meta.projectAdmission ? [] : [...this.recs.values()])
+		let matches = (meta.quotedEstimate || meta.projectAdmission ? [] : [...this.recs.values()])
 			.filter(
 				(r) =>
 					r.requestHash === requestHash &&
-					canReuseActivity(r, meta.activityScope, meta.bindSubmitCredential)
+					(meta.reuseAcrossScopesForCredential ||
+						canReuseActivity(r, meta.activityScope, meta.bindSubmitCredential))
 			)
 			.reverse()
 			.sort((a, b) => b.createdAt - a.createdAt);
+		if (meta.reuseAcrossScopesForCredential) {
+			const compatible = await Promise.all(
+				matches.map(
+					(record) =>
+						record.submitCredential && this.matchesSubmitCredential(record.submitCredential, key)
+				)
+			);
+			assertAdmission();
+			matches = matches.filter((_, index) => compatible[index]);
+		}
 		// Retries and repeats of one request share its hash. Prefer useful newer work before considering an old failure.
 		const active = matches.find(live);
 		if (active) {
@@ -1709,7 +1737,10 @@ export class Queue {
 			if (terminal) return this.stored(terminal);
 		}
 		const now = this.deps.now();
-		const salt = bindSubmit && key ? crypto.randomUUID() : undefined;
+		const submitCredential =
+			bindSubmit && key
+				? (meta.approvedCredential ?? (await captureSubmitCredential(key)))
+				: undefined;
 		const rec: JobRec = {
 			id: meta.estimateRetry
 				? `estimate-recovery-${await sha256(retryOf ?? requestHash)}`
@@ -1729,7 +1760,7 @@ export class Queue {
 			requestHash,
 			...(meta.standingReview ? { standingReview: meta.standingReview } : {}),
 			...(meta.bindSubmitCredential ? { boundActivity: true } : {}),
-			...(salt ? { submitCredential: { salt, digest: await submitDigest(salt, key) } } : {}),
+			...(submitCredential ? { submitCredential } : {}),
 			state: 'queued',
 			attempts: 0,
 			requestStarted: false,

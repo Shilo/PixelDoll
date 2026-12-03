@@ -130,6 +130,7 @@ async function zipOf(
 	const r = await buildExport(project, {
 		engine: 'generic',
 		baked: false,
+		includeEditable: true,
 		look,
 		settings,
 		projectData: editableData(record),

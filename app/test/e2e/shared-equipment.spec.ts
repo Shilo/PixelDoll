@@ -14,6 +14,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { unzip } from '../../src/lib/store/zip.ts';
 import type { Manifest, Preset } from '../../src/lib/store/manifest.ts';
+import { fakeProjectFolder, folderText } from './project-folder-helpers.ts';
 
 test.beforeEach(async ({ context }) => {
 	await context.addInitScript(() => {
@@ -1445,6 +1446,7 @@ test('another character’s sword re-fits a body standing 1 px aside for free an
 test('shared preview stays out of Wardrobe while the current look and saved outfit export its artwork', async ({
 	page
 }) => {
+	await fakeProjectFolder(page);
 	const head = await threeCharacters(page);
 	const hat = sharedTile(head, 'Traveling wizard hat');
 	const unused = sharedTile(head, 'Stout helmet');
@@ -1452,10 +1454,20 @@ test('shared preview stays out of Wardrobe while the current look and saved outf
 	await expect(hat).toBeVisible();
 	await expect(unused).toBeVisible();
 	await expect(savedCount).toHaveText('2 items');
-	const download = async () => {
+	const retainedHat = (manifest: Manifest) =>
+		manifest.items.find(({ name }) => name === 'Traveling wizard hat');
+	const assertEquipment = (manifest: Manifest) => {
+		expect(retainedHat(manifest)).toBeDefined();
+		expect(manifest.items.some(({ name }) => name === 'Stout helmet')).toBe(false);
+		expect(manifest.items.some(({ name }) => name === 'Steel helmet')).toBe(true);
+	};
+	const download = async (editable: boolean) => {
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 		const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
 		await expect(sheet).toContainText('Includes shared artwork for Traveling wizard hat.');
+		const source = sheet.getByRole('checkbox', { name: 'Include PixelDoll project' });
+		await expect(source).not.toBeChecked();
+		if (editable) await source.check();
 		const [download] = await Promise.all([
 			page.waitForEvent('download'),
 			sheet.getByRole('button', { name: /^Download ZIP/ }).click()
@@ -1463,24 +1475,49 @@ test('shared preview stays out of Wardrobe while the current look and saved outf
 		const zip = await unzip(new Uint8Array(await readFile((await download.path())!)));
 		await expect(sheet).toBeHidden();
 		const manifest = JSON.parse(new TextDecoder().decode(zip.get('manifest.json')!)) as Manifest;
-		const editable = JSON.parse(new TextDecoder().decode(zip.get('project.json')!))
-			.manifest as Manifest;
-		for (const m of [manifest, editable]) {
-			expect(m.items.some(({ name }) => name === 'Traveling wizard hat')).toBe(true);
-			expect(m.items.some(({ name }) => name === 'Stout helmet')).toBe(false);
-			expect(m.items.some(({ name }) => name === 'Steel helmet')).toBe(true);
+		assertEquipment(manifest);
+		const sheets = retainedHat(manifest)!.layers.flatMap(({ sheets }) =>
+			Object.values(sheets ?? {})
+		);
+		expect(sheets.length).toBeGreaterThan(0);
+		for (const path of sheets) {
+			expect(path).toMatch(/^sprites\/layers\/head\//);
+			expect(zip.has(path)).toBe(true);
 		}
-		return editable;
+		expect(zip.has('source/project.json')).toBe(editable);
+		if (editable) {
+			const source = JSON.parse(new TextDecoder().decode(zip.get('source/project.json')!))
+				.manifest as Manifest;
+			assertEquipment(source);
+			const hat = retainedHat(source)!;
+			expect(source.presets.find(({ name }) => name === 'Traveling outfit')?.items.head).toBe(
+				hat.id
+			);
+		}
+		return manifest;
 	};
 
 	await hat.click();
 	await expect(hat).toHaveAttribute('aria-pressed', 'true');
 	await expect(hat).toContainText('Preview only');
 	await expect(savedCount).toHaveText('2 items');
-	const current = await download();
-	expect(current.presets[0].items.head).toBe(
-		current.items.find(({ name }) => name === 'Traveling wizard hat')?.id
-	);
+	const current = await download(false);
+	expect(current.presets[0].items.head).toBe(retainedHat(current)?.id);
+
+	// Automatic project publishing takes the saved character and skips temporary previews.
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const sheet = page.getByRole('dialog');
+	await sheet.getByRole('button', { name: 'Project folder', exact: true }).click();
+	const folder = sheet.locator('[data-setting="project-folder"]');
+	await folder.getByRole('button', { name: 'Choose folder…' }).click();
+	await expect(folder.getByRole('status')).toHaveText('Up to date');
+	const subfolder = (await folder.innerText()).match(/game\/([^/\s]+)\//)?.[1];
+	expect(subfolder).toBeTruthy();
+	const linked = async () =>
+		JSON.parse((await folderText(page, `game/${subfolder}/manifest.json`))!) as Manifest;
+	expect(retainedHat(await linked())).toBeUndefined();
+	await folder.getByRole('checkbox', { name: 'Update automatically' }).uncheck();
+	await sheet.getByRole('button', { name: 'Close', exact: true }).click();
 	await reloadStudio(page);
 	await equipmentGroup(page, 'Head');
 	await expect(hat).toHaveAttribute('aria-pressed', 'false');
@@ -1502,12 +1539,22 @@ test('shared preview stays out of Wardrobe while the current look and saved outf
 	await head.getByRole('button', { name: 'Empty head', exact: true }).click();
 	await expect(hat).toHaveAttribute('aria-pressed', 'false');
 	await expect(savedCount).toHaveText('2 items');
-	const saved = await download();
-	const savedHat = saved.items.find(({ name }) => name === 'Traveling wizard hat');
+	const saved = await download(true);
+	const savedHat = retainedHat(saved);
 	expect(saved.presets[0].items.head).not.toBe(savedHat?.id);
 	expect(saved.presets.find(({ name }) => name === 'Traveling outfit')?.items.head).toBe(
 		savedHat?.id
 	);
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await sheet.getByRole('button', { name: 'Project folder', exact: true }).click();
+	await folder.getByRole('button', { name: 'Update now' }).click();
+	await expect(folder.getByRole('status')).toHaveText('Up to date');
+	const published = await linked();
+	assertEquipment(published);
+	expect(published.presets.find(({ name }) => name === 'Traveling outfit')?.items.head).toBe(
+		retainedHat(published)?.id
+	);
+	await sheet.getByRole('button', { name: 'Close', exact: true }).click();
 
 	// Delete the source and reload. The saved look can still equip its own retained artwork.
 	await page.locator('.project-btn').click();

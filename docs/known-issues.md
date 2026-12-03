@@ -303,12 +303,13 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 Verified on 2026-11-30 against every character on the owner's accounts and live website downloads (PR 10). These are
 limits of what PixelLab provides:
 
-- **Separate equipment needs one manual download.** PixelLab's API, its character ZIP and an import by ID or from the
-  library carry the body only (a paper-doll base comes in bare). Items are handed out only by the website's Export →
-  **Equipment spritesheets (ZIP)**, the same file as the Equipment section's **Download everything**
-  (`layers/paperdoll.json`). Import from PixelLab therefore offers **Open character in
-  PixelLab** plus a drop for that ZIP. It is not picked up from the Downloads folder automatically: Chrome and Edge
-  refuse to share the Downloads folder itself (folders inside it work), and browsers save there by default.
+- **Equipment comes per State and needs a connection.** PixelLab's equipment export (Experimental, free) needs the
+  account's token, so a library or ID import without a connection brings the body only. It holds one State's items, so
+  Import from PixelLab fetches the standing State's: other States' moves come in without items. Its items are matched to
+  the character ZIP's frames by their pixels, allowing up to 1% changed pixels for small touch-ups made after the
+  export; a move whose frames differ comes in as its own move from the export. A pending or failed equipment download imports the body with a note and **Try again**. PixelLab shares
+  equipment only with the account that made the character, so a character from another account comes in bare with a
+  note. Untested on Free and Tier 0 plans.
 - **Worn outfit comes from the outfit sheet.** `paperdoll.json` does not say which variant is worn. PixelDoll matches each
   slot against the download's "with the outfit" standing sheet; without that sheet it falls back to the variant drawn on
   the most frames.
@@ -392,12 +393,13 @@ can lose unexported work.
 
 ## Layout
 
-- **Moving saved items changes their slot, not their pixels.** Use the Wardrobe drag or the item's Move to slot menu to
-  correct a category without generating again. The destination controls draw order, clipping, and future generation.
-  A worn item stays on the character, replacing equipment in the destination on the current look only. Saved outfits
-  keep any item already worn in the destination. Moving is limited to wearable slots with the same equipment class and
-  attachment joint, and cannot discard back-layer artwork. It does not re-fit, redraw, or split existing pixels into a
-  new back layer. If the original art was fitted to the wrong part of the body, generate it for the intended slot instead.
+- **Move saved equipment as drawn.** Use Wardrobe drag or Move to slot to correct any equipment category. The destination
+  controls overlap and clipping. Existing pixels, pivots, and front/back layers stay where they were drawn, including the
+  painted grip when moving between hands. A worn item takes its destination in the current look. Saved outfits keep an
+  existing item in that destination. New moves reuse the standing artwork and preserve its authored grip. The generation
+  canvas can add transparent margin, with a matching pivot offset that keeps painted pixels in place. At the model’s
+  canvas limit, PixelDoll trims transparent margins if they fit and keeps the existing artwork if any painted pixel would
+  be cut.
 
 - On a 390 px phone with the equipment panel expanded, the character sprite overlaps the Preview / Top-down /
   Side-scroller labels (Later card "Keep the phone character clear of the view tabs").

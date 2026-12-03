@@ -724,6 +724,7 @@ test('offline export and device import remain accessible production actions', as
 	await exportButton.click();
 	const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
 	await sheet.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+	await sheet.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = sheet.getByRole('button', { name: /^Download ZIP/ });
 	await expect(download).toBeEnabled();
 	const event = page.waitForEvent('download');

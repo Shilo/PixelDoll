@@ -178,6 +178,7 @@ async function walkZip(source: Project) {
 	const result = await buildExport(await moveProject(source, 'walk'), {
 		engine: 'generic',
 		baked: false,
+		includeEditable: true,
 		look: { items: { body: 'base', hair: 'hair' }, variants: {} },
 		settings: defaultExportSettings()
 	});
@@ -383,6 +384,7 @@ test('characters without Standing are compared on a move both have, and items st
 	const result = await buildExport(source, {
 		engine: 'generic',
 		baked: false,
+		includeEditable: true,
 		look: { items: { body: 'base', hair: 'hair' }, variants: {} },
 		settings: defaultExportSettings()
 	});

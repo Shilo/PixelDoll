@@ -8,9 +8,17 @@ import {
 	requestIdentity,
 	retryableEstimate,
 	type EstimateRetryIntent,
-	type JobRec
+	type JobRec,
+	type SubmitCredential
 } from '../lib/pixellab/queue.ts';
+import {
+	registerForMove,
+	registrationChanged,
+	standingRegistrationRequest,
+	type MoveRegistrationApproval
+} from './moveRegistration.ts';
 import { reportedUsage } from '../lib/pixellab/activity.ts';
+import { prepareRigSetupLooks } from '../lib/items/variations.ts';
 import { managedMoveAccess } from './pixelLabCharacterLink.ts';
 import {
 	PaidStepError,
@@ -141,7 +149,8 @@ import {
 	itemPoseBatchGens,
 	poseFitIssues
 } from '../lib/items/items.ts';
-import { requireSlot } from '../lib/items/slots.ts';
+import { itemAnimationSlot, requireSlot } from '../lib/items/slots.ts';
+import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import {
 	animateAnchoredItem,
 	baseCell,
@@ -606,6 +615,8 @@ const createCredentialChanged = () =>
 		'connectSheet.reconnect'
 	);
 
+const templatePurchases = new WeakMap<AbortSignal, SubmitCredential>();
+
 export async function run(
 	req: Req,
 	jobLabel: JobLabel,
@@ -732,6 +743,8 @@ export async function run(
 		activityScope,
 		minimumTier: signal ? (generationMinimumTiers.get(signal) ?? 0) : 0,
 		...(createPurchase && { bindSubmitCredential: true }),
+		approvedCredential: signal && templatePurchases.get(signal),
+		reuseAcrossScopesForCredential: req.path === '/create-character-v3' && tag === 'studio-move',
 		attempt: approval?.attempt ?? (signal ? generationAttempts.get(signal) : undefined),
 		quotedEstimate: approval?.quotedEstimate,
 		projectAdmission: projectAdmission ?? approval?.projectAdmission,
@@ -2155,6 +2168,9 @@ export async function createCharacter(
 /** itemsOnly: the caller poses items onto a move the body already has (Make it, item frame repair); finishing changes no move. */
 export interface MoveSpec {
 	id: string;
+	templateCredential?: SubmitCredential;
+	templateCharacterId?: string;
+	templateRegistration?: MoveRegistrationApproval;
 	motionSource?: 'managed' | 'standalone';
 	startFrom?: MoveSource;
 	action?: string;
@@ -2331,6 +2347,7 @@ async function publishedMoveRecovery(rec: StoredProject, spec: MoveSpec): Promis
 	);
 }
 export const MOVE_STEPS = [
+	{ id: 'register', label: message('setup.steps.register') },
 	{ id: 'animate', label: message('create.moveSteps.animate') },
 	{ id: 'save', label: message('create.moveSteps.save') },
 	{ id: 'joints', label: message('setup.steps.joints') },
@@ -2397,7 +2414,8 @@ function recoveryEquipment(m: Manifest, spec: MoveSpec): RecoveryEquipment | und
 			dressed: item.dressed,
 			key: item.key,
 			cell: item.layers[0]?.cell,
-			slot: requireSlot(m, item.slot)
+			slot: requireSlot(m, item.slot),
+			...(item.drawnFor ? { drawnFor: item.drawnFor, canvas: itemMoveFrame(m.rig, item) } : {})
 		};
 	});
 	return {
@@ -3074,7 +3092,7 @@ export function missingItemMoves(
 	const item = extendable(m, itemId);
 	if (!item) return [];
 	const { clipDirs } = coverage({ rec: { manifest: m } } as RigCtx);
-	const held = requireSlot(m, item.slot).class === 'held';
+	const held = itemAnimationSlot(m, item).class === 'held';
 	return m.rig.animations.flatMap((a): MoveSpec[] => {
 		const { clip, replaceItemFrames, preferTierOneRepair } = options;
 		if (
@@ -3436,7 +3454,7 @@ export function moveMinimumTier(
 				return dirs.length
 					? Math.max(
 							...repairGridPlan(
-								item.layers[0]?.cell ?? rig.cell,
+								itemMoveFrame(rig, item),
 								frames,
 								spec.preferTierOneRepair,
 								spec.redrawItem
@@ -3456,7 +3474,7 @@ export function moveMinimumTier(
 							spec.replaceItemFrames ? spec.seed : undefined,
 							record
 						).filter((call) => !call.kept);
-			return itemPlanMinimumTier(calls, item.layers[0]?.cell ?? rig.cell, true);
+			return itemPlanMinimumTier(calls, itemMoveFrame(rig, item), true);
 		})
 	);
 }
@@ -5403,6 +5421,7 @@ export const finishedViewsSpec = (spec: MoveSpec, finished: DirectionName[]): Mo
  *  separate, freshly quoted choice after Save, never posed automatically after a recovery. */
 const resumeSpec = (spec: MoveSpec, change: Partial<MoveSpec> = {}): MoveSpec => ({
 	...spec,
+	templateRegistration: undefined,
 	items: [],
 	itemReview: undefined,
 	reviewedMoveItems: undefined,
@@ -5426,6 +5445,7 @@ export async function reviewMoveResults(
 	if (spec.itemsOnly || spec.itemMethod) return undefined;
 	const { rec, project } = await loadProject(projectId),
 		m = rec.manifest;
+	if (spec.templateRegistration && !rec.character?.id) return undefined;
 	if (bodyMoveIssue(m, spec) || (!spec.replace && m.rig.animations.some((a) => a.id === spec.id)))
 		return undefined;
 	const dirs = approvedMoveDirections(m, spec) as Direction[],
@@ -5440,7 +5460,18 @@ export async function reviewMoveResults(
 		Promise.all(dirs.map((d) => replayView({ ...plan, spec: candidate }, d)));
 	const total = (views: ReplayedView[]) => +views.reduce((sum, v) => sum + v.gens, 0).toFixed(2);
 	const views = await replay(plan.spec);
+	const registration = spec.templateRegistration
+		? queue
+				.snapshot()
+				.jobs.find(
+					(job) =>
+						job.activityScope === spec.templateRegistration?.scope &&
+						job.endpoint === '/create-character-v3' &&
+						job.state === 'done'
+				)
+		: undefined;
 	const records = [...new Map(views.flatMap((v) => v.records).map((r) => [r.id, r])).values()];
+	if (registration) records.unshift(registration);
 	// A view that completed and misses only numerical body checks is not failed: every way on lands in the staged review,
 	// where keeping it is free, so it never prices a re-roll.
 	const failed = views.filter((v) => v.state === 'failed');
@@ -5651,11 +5682,67 @@ async function addBodyClip(
 	onProgress: (p: Progress) => void,
 	recovery?: MeasurementRecoveryPlan
 ) {
+	const registration =
+		spec.moveReplay ||
+		spec.measurementRecovery ||
+		spec.bodyPaletteRepair ||
+		spec.keepUnposed ||
+		spec.finishedViews
+			? undefined
+			: spec.templateRegistration;
+	if (registration) {
+		const credential = spec.templateCredential;
+		const { rec } = await loadProject(projectId);
+		const m = rec.manifest;
+		const dirs = approvedMoveDirections(m, spec);
+		const issue = bodyMoveIssue(m, spec, true);
+		if (issue) throw issue;
+		if (
+			registration.scope !== spec.activityScope ||
+			!credential ||
+			spec.replace ||
+			spec.motionSource !== 'managed' ||
+			!moveTemplate(spec) ||
+			!moveStartMatches(rec, spec, dirs) ||
+			dirsToCheckStart(m, { ...spec, dirs }).some(
+				(direction) => !spec.approvedStartChecks?.includes(direction)
+			) ||
+			moveEstimate(m, { ...spec, dirs }).gens > registration.moveGens
+		)
+			throw registrationChanged();
+		await registerForMove(projectId, registration.input, dirs, async (plan) => {
+			const { signal } = new AbortController();
+			templatePurchases.set(signal, credential);
+			onProgress({ step: 'register', done: 0, total: 1, recIds: [] });
+			const managed = await run(
+				await standingRegistrationRequest(plan.views, plan.looks, plan.view, registration.seed),
+				{
+					text: `${m.name} · PixelLab`,
+					title: message('apiPeek.plan.registerExisting')
+				},
+				'studio-move',
+				false,
+				true,
+				signal,
+				spec.activityScope
+			);
+			onProgress({ step: 'register', done: 1, total: 1, recIds: [managed.id] });
+			const id = (managed.response as { character_id?: string })?.character_id;
+			if (!id)
+				throw new LocalizedError(
+					'PixelLab did not return a managed character ID.',
+					'setup.errors.noCharacterId'
+				);
+			return { id, record: provOf(managed) };
+		});
+	}
 	const { rec, project } = await loadProject(projectId),
 		m = rec.manifest,
 		rig = m.rig;
 	const issue = bodyMoveIssue(m, spec, true);
 	if (issue) throw issue;
+	if (spec.templateCharacterId && spec.templateCharacterId !== rec.character?.id)
+		throw registrationChanged();
 	let version = moveRigVersion(rec);
 	let candidateInput = moveCandidateInput(rec, spec.id);
 	if (recovery && recovery.rigVersion !== version)
@@ -5669,6 +5756,8 @@ async function addBodyClip(
 		affected = affectedMoveDirections(rig, dirs),
 		n = moveFrames(m, spec),
 		name = m.name;
+	if (registration && moveEstimate(m, { ...spec, dirs }).gens > registration.moveGens)
+		throw registrationChanged();
 	// A new form approval must match the views it keeps. Reviewed continuations bind to the receipts they already bought.
 	if (
 		spec.approvedStartImages &&
@@ -5799,7 +5888,7 @@ async function addBodyClip(
 		const revision = queue.credentialRevision;
 		const access = await managedMoveAccess(
 			queue.key,
-			rec.character,
+			registration && rec.character ? { ...rec.character, verifyStanding: true } : rec.character,
 			project,
 			AbortSignal.timeout(120_000)
 		);
@@ -5816,6 +5905,7 @@ async function addBodyClip(
 	const startPoses = startChecks.length
 		? await parallelGeneration(
 				dirs.map((direction, index) => async (signal) => {
+					if (spec.templateCredential) templatePurchases.set(signal, spec.templateCredential);
 					if (!startChecks.includes(direction)) return undefined;
 					const image = starts.get(direction) ?? sourceImages.get(direction)!;
 					const start = await bodyStartPose(image, direction, spec, signal, (record) =>
@@ -5880,10 +5970,13 @@ async function addBodyClip(
 	if (sourceFits.length && !intent && !approval && !cacheOnly) {
 		const projected = saveSourceFits(structuredClone(rec));
 		if (moveFrames(projected.manifest, spec) === n) {
+			const refreshLooks = registration && (await prepareRigSetupLooks(rec, projected));
 			const saved = await db.update<StoredProject>('projects', projectId, (current) => {
 				if (!current || moveRigVersion(current) !== version || sourceChanged(current))
 					throw changedMoveCandidate();
-				return saveSourceFits(current);
+				saveSourceFits(current);
+				if (refreshLooks) refreshLooks(current);
+				return current;
 			});
 			version = moveRigVersion(saved);
 			candidateInput = moveCandidateInput(saved, spec.id);
@@ -5892,20 +5985,20 @@ async function addBodyClip(
 		}
 	}
 	const clips = await parallelGeneration(
-		dirs.map(
-			(d, index) => (signal) =>
-				bodyClip(
-					plan,
-					d,
-					signal,
-					() => {
-						signal.throwIfAborted();
-						tick();
-					},
-					starts.get(d),
-					startPoses[index]
-				)
-		),
+		dirs.map((d, index) => (signal) => {
+			if (spec.templateCredential) templatePurchases.set(signal, spec.templateCredential);
+			return bodyClip(
+				plan,
+				d,
+				signal,
+				() => {
+					signal.throwIfAborted();
+					tick();
+				},
+				starts.get(d),
+				startPoses[index]
+			);
+		}),
 		spec.attempt ?? spec.seed,
 		recoveryState,
 		minimumTier,

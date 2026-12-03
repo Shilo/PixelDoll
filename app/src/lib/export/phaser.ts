@@ -1,52 +1,11 @@
-// Phaser 3.80+ / 4 export (manifest-spec §6.4): one TexturePacker JSON-Hash atlas per sheet + PaperdollContainer.js.
+// Phaser 3.80+ / 4 export (manifest-spec §6.4): PaperdollContainer.js registers manifest grids as native atlases.
 import type { Manifest } from '../store/manifest.ts';
-import { CURRENT_FORMAT } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
-import { layerFrame } from '../compose/compose.ts';
 import { runtimeSources, runtimeTypes } from '../runtime/sources.ts';
-import { atlasName } from '../runtime/paths.js';
-
-export { atlasName };
-
-export function atlasJson(
-	m: Manifest,
-	itemId: string,
-	layerId: string,
-	anim: string,
-	part?: 'lower' | 'upper'
-) {
-	const { rig } = m;
-	const it = m.items.find((i) => i.id === itemId)!,
-		l = it.layers.find((x) => x.id === layerId)!,
-		{ w, h, x: px, y: py } = layerFrame(rig, l);
-	const a = rig.animations.find((x) => x.id === anim)!;
-	const frames: Record<string, unknown> = {};
-	rig.directions.forEach((d, r) => {
-		for (let c = 0; c < a.cells; c++)
-			frames[`${anim}_${d.id}_${c}`] = {
-				frame: { x: c * w, y: r * h, w, h },
-				rotated: false,
-				trimmed: false,
-				spriteSourceSize: { x: 0, y: 0, w, h },
-				sourceSize: { w, h },
-				pivot: { x: px / w, y: py / h } // per layer: oversize layers line up with the body by pivot
-			};
-	});
-	return {
-		frames,
-		meta: {
-			app: m.app,
-			version: m.format,
-			image: `../${part ? l.actionSheets?.[part]?.[anim] : (l.sourceSheets?.[anim] ?? l.sheets![anim])}`,
-			format: 'RGBA8888',
-			size: { w: a.cells * w, h: rig.directions.length * h },
-			scale: '1'
-		},
-		pixeldoll: { item: it.id, layer: l.id, slot: it.slot, role: l.role, z: l.z, anim } // -> texture.customData
-	};
-}
+import { generatedHeader } from '../repository.ts';
 
 export const PAPERDOLL_JS =
+	generatedHeader +
 	Object.values(runtimeSources).join('\n') +
 	'\n' +
 	`// PixelDoll runtime for Phaser 3.80+ and Phaser 4 (pixeldoll/3). No Phaser import: works with the global or a bundled Phaser.
@@ -63,6 +22,33 @@ const loads = new WeakMap();
 const available = (m, a) => m.rig.directions.filter((d) => !a.directions || a.directions.includes(d.id));
 // Match the size limit for recolorable sheets in the Phaser AE adapter.
 const MAX_SIDE = 16384;
+
+function gridAtlas(m, item, layer, clip, sheet) {
+  const { w, h, x, y } = layerFrame(m.rig, layer);
+  const frames = {};
+  // Sheet rows follow rig order, even when the clip only plays in some directions.
+  m.rig.directions.forEach((dir, row) => {
+    for (let cell = 0; cell < clip.cells; cell++)
+      frames[clip.id + '_' + dir.id + '_' + cell] = {
+        frame: { x: cell * w, y: row * h, w, h },
+        rotated: false,
+        trimmed: false,
+        spriteSourceSize: { x: 0, y: 0, w, h },
+        sourceSize: { w, h },
+        pivot: { x: x / w, y: y / h }
+      };
+  });
+  return {
+    frames,
+    // Keep customData.meta.image relative to the phaser folder as in earlier exports.
+    meta: {
+      app: m.app, version: m.format, image: '../' + sheet, format: 'RGBA8888',
+      size: { w: clip.cells * w, h: m.rig.directions.length * h }, scale: '1'
+    },
+    pixeldoll: { item: item.id, layer: layer.id, slot: item.slot, role: layer.role, z: layer.z, anim: clip.id }
+  };
+}
+
 async function asset(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error('PixelDoll: HTTP ' + response.status + ' loading ' + url);
@@ -81,7 +67,7 @@ async function exactPixels(url) {
   }
 }
 
-/** Loads manifest.json and every layer atlas, creates the body animations. Call from create() (it runs the loader). */
+/** Loads manifest.json and its sheets, registers layer atlases and creates the body animations. Call from create(). */
 export async function loadPaperdoll(scene, base) {
   base = new URL(base.endsWith('/') ? base : base + '/', document.baseURI).href;
   // Textures and animations are game-global: concurrent scenes must share the same load.
@@ -105,21 +91,24 @@ export async function loadPaperdoll(scene, base) {
     m._sources = {};
     const entries = [];
     for (const it of m.items) for (const l of it.layers) for (const a of m.rig.animations) {
-      const key = texKey(m, it.id, l.id, a.id), exact = it.materials.length > 0;
-      entries.push({ key, sheet: l.sourceSheets?.[a.id] ?? l.sheets[a.id], path: atlasName(it.id, l.id, a.id), exact });
+      const exact = it.materials.length > 0;
+      const add = (sheet, part) => {
+        const key = texKey(m, it.id, l.id, fragmentKey(a.id, part));
+        m._atlases[key] = gridAtlas(m, it, l, a, sheet);
+        entries.push({ key, sheet, exact });
+      };
+      add(l.sourceSheets?.[a.id] ?? l.sheets[a.id], null);
       for (const part of ['lower', 'upper']) {
         const sheet = l.actionSheets?.[part]?.[a.id];
-        if (sheet) entries.push({ key: texKey(m, it.id, l.id, fragmentKey(a.id, part)), sheet, path: part + '-' + atlasName(it.id, l.id, a.id), exact });
+        if (sheet) add(sheet, part);
       }
     }
-    // Fetch all metadata and exact palette pixels before mutating Phaser's caches.
+    // Read exact palette pixels before mutating Phaser's caches.
     // Canvas readback rounds the RGB of translucent pixels, making exact lookups miss.
     const sheets = new Map();
-    await phase(Promise.all(entries.flatMap((e) => {
-      const atlas = json(base + 'phaser/' + e.path).then((data) => { m._atlases[e.key] = data; });
-      if (!e.exact) return [atlas];
+    await phase(Promise.all(entries.filter((e) => e.exact).map((e) => {
       if (!sheets.has(e.sheet)) sheets.set(e.sheet, exactPixels(base + e.sheet));
-      return [atlas, sheets.get(e.sheet).then((pixels) => { m._sources[e.key] = pixels; })];
+      return sheets.get(e.sheet).then((pixels) => { m._sources[e.key] = pixels; });
     })));
     queued = entries.filter((e) => !scene.textures.exists(e.key));
     if (queued.length) await phase(new Promise((resolve, reject) => {
@@ -342,7 +331,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 7,
+	revision: 11,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }
@@ -350,23 +339,9 @@ export const phaserRuntime = {
 };
 
 export function phaserFiles(m: Manifest, folder = false): OutFile[] {
-	const files: OutFile[] = [];
-	for (const it of m.items)
-		for (const l of it.layers)
-			for (const a of m.rig.animations) {
-				const path = atlasName(it.id, l.id, a.id);
-				files.push({
-					name: `phaser/${path}`,
-					data: JSON.stringify(atlasJson(m, it.id, l.id, a.id), null, 1) + '\n'
-				});
-				for (const part of ['lower', 'upper'] as const)
-					if (l.actionSheets?.[part]?.[a.id])
-						files.push({
-							name: `phaser/${part}-${path}`,
-							data: JSON.stringify(atlasJson(m, it.id, l.id, a.id, part), null, 1) + '\n'
-						});
-			}
-	if (!folder) files.push(...phaserRuntime.files.map((f) => ({ ...f, name: 'phaser/' + f.name })));
+	const files: OutFile[] = folder
+		? []
+		: phaserRuntime.files.map((f) => ({ ...f, name: 'phaser/' + f.name }));
 	const dir = folder
 		? '<folder>/<character>/'
 		: `assets/${m.exportId ?? m.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}/`;
@@ -413,54 +388,22 @@ This module also exports the engine-neutral paper-doll API used inside PixelDoll
 ${folder ? 'types.d.ts, beside PaperdollContainer.js,' : 'The adjacent types.d.ts'} supplies portable data types for checked JavaScript consumers; no TypeScript compilation is required.
 Call doll.destroy() when removing a character. Palette textures are cached until Phaser game teardown.
 PaperdollContainer.js is an ES module and fetches manifest.json: serve the game over http (a dev server), not file://.
-Atlases: phaser/<length>-<item>_<length>-<layer>_<length>-<move>.json (TexturePacker hash), frames named <move>_<direction>_<frame>.
-`
+The loader reads the PNG grids listed in manifest.json and builds Phaser atlases in memory. Frame names use <move>_<direction>_<cell>.
+${folder ? 'The shared runtime also reads earlier linked Phaser character folders using their manifest sheet paths.\n' : ''}`
 	});
 	return files;
 }
 
 export function selfTest() {
-	const m = {
-		app: 'PixelDoll',
-		format: CURRENT_FORMAT,
-		rig: {
-			cell: { w: 64, h: 64 },
-			pivot: { x: 32, y: 60 },
-			directions: [{ id: 'south' }, { id: 'east' }],
-			animations: [{ id: 'walk', cells: 8 }]
-		},
-		items: [
-			{
-				id: 'base',
-				slot: 'body',
-				layers: [
-					{ id: 'main', role: 'fg', z: 10, sheets: { walk: 'layers/body/base/main/walk.png' } }
-				]
-			}
-		]
-	} as unknown as Manifest;
-	const j = atlasJson(m, 'base', 'main', 'walk');
-	const f = j.frames['walk_east_3'] as {
-		frame: { x: number; y: number };
-		pivot: { x: number; y: number };
-	};
+	const m = { name: 'Hero', rig: { animations: [], directions: [] } } as unknown as Manifest;
+	const names = phaserFiles(m).map((file) => file.name);
+	const linked = phaserFiles(m, true);
 	console.assert(
-		Object.keys(j.frames).length === 16 && f.frame.x === 192 && f.frame.y === 64,
-		'atlas: 16 frames, east row'
+		names.includes('phaser/PaperdollContainer.js') && names.includes('phaser/README.txt'),
+		'Phaser ZIP includes its runtime and guide'
 	);
 	console.assert(
-		f.pivot.x === 0.5 && f.pivot.y === 60 / 64 && j.meta.size.w === 512 && j.pixeldoll.z === 10,
-		'atlas: normalized pivot, size, customData'
-	);
-	Object.assign(m.items[0].layers[0], { cell: { w: 96, h: 96 }, pivot: { x: 48, y: 76 } });
-	const o = atlasJson(m, 'base', 'main', 'walk'),
-		g = o.frames['walk_east_3'] as typeof f & { frame: { w: number } };
-	console.assert(
-		g.frame.x === 288 &&
-			g.frame.y === 96 &&
-			g.frame.w === 96 &&
-			g.pivot.y === 76 / 96 &&
-			o.meta.size.h === 192,
-		'atlas: oversize layer rect + pivot'
+		linked.length === 1 && linked[0].name === 'phaser/README.txt',
+		'Phaser linked character includes the guide for its shared runtime'
 	);
 }

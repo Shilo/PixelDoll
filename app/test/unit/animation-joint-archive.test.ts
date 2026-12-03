@@ -64,6 +64,7 @@ test('editable ZIP retains the accepted head and leaves engine files byte-identi
 	const { project, points, head, original, hash } = await fixture();
 	const opts: ExportOptions = {
 		engines: ['generic', 'phaser'],
+		includeEditable: true,
 		baked: true,
 		exportedAt: '2026-11-30T00:00:00.000Z'
 	};
@@ -74,7 +75,7 @@ test('editable ZIP retains the accepted head and leaves engine files byte-identi
 	expect(corrected.errors).toEqual([]);
 	expect(baseline.errors).toEqual([]);
 	const engineEntries = (result: typeof corrected) =>
-		result.entries.filter(({ name }) => name !== 'project.json');
+		result.entries.filter(({ name }) => name !== 'source/project.json');
 	expect(engineEntries(corrected)).toEqual(engineEntries(baseline));
 	const engineEntry = corrected.entries.find(({ name }) => name === 'manifest.json')!;
 	const engine: Manifest = JSON.parse(decoder.decode(engineEntry.data));
@@ -113,7 +114,7 @@ test('a lossless frame change moves an accepted joint with its artwork and retai
 	});
 	const result = await exportFiles(
 		{ manifest, images: new Map([...project.images, ...newImages]) },
-		{ engines: ['generic'], baked: false }
+		{ engines: ['generic'], baked: false, includeEditable: true }
 	);
 	expect(result.errors).toEqual([]);
 	const imported = await readCharacterZip(await zip(result.entries));
@@ -125,6 +126,7 @@ test.each(['walk', 'rest'])('move ZIP keeps only retained observations for %s', 
 	const packed = await buildExport(project, {
 		scope: { moveId },
 		engine: 'generic',
+		includeEditable: true,
 		baked: false,
 		look: project.manifest.presets[0],
 		settings: defaultExportSettings()
@@ -149,6 +151,7 @@ test('a body edit to the neighboring source cell preserves the correction throug
 	const packed = await buildExport(accepted, {
 		scope: { moveId: 'rest' },
 		engine: 'generic',
+		includeEditable: true,
 		baked: false,
 		look: accepted.manifest.presets[0],
 		settings: defaultExportSettings(),

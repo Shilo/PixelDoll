@@ -45,7 +45,10 @@ export function seedOf(p: Pick<Provenance, 'params'>): number | undefined {
 	const seed = p.params?.seed;
 	return typeof seed === 'number' && Number.isFinite(seed) ? seed : undefined;
 }
-const amount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const amount = (v: unknown) =>
+	typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+const hasUsage = (p: Provenance) =>
+	amount(p.usage?.generations) !== undefined || amount(p.usage?.usd) !== undefined;
 
 /** The text a call sent to PixelLab as its prompt, when it had one. */
 export function requestPromptOf(p: Pick<Provenance, 'params'>): string {
@@ -66,22 +69,51 @@ export interface RecordedCost {
 	/** Attempts later re-rolled; their cost is included. */
 	replaced: number;
 }
-/** Items a character made itself: not the base, an export-only variant, or a copy, whose calls the source character paid for. */
-export const ownItems = (m: Pick<Manifest, 'items' | 'rig'>) =>
-	m.items.filter((i) => i.id !== m.rig.baseItem && !i.variantOf && !i.copiedFrom);
-/** Every call recorded for a character's body and its own items. */
-export const ownProvenance = (m: Pick<Manifest, 'items' | 'rig'>): Provenance[] => [
-	...(m.items.find((i) => i.id === m.rig.baseItem)?.provenance ?? []),
-	...ownItems(m).flatMap((i) => i.provenance ?? [])
-];
+/** The bundled demo and its editable copies keep hashless provenance describing their supplied artwork. */
+export const hasBundledArtwork = (item: Pick<Item, 'provenance'> | undefined) =>
+	!!item?.provenance?.some((p) => !p.requestHash);
+
+/** Usage attached to the saved body, optionally including items made for the character. */
+export function characterRecordedCost(
+	m: Pick<Manifest, 'items' | 'rig'>,
+	scope: 'body' | 'all' | 'setup' = 'all'
+) {
+	const receipts = new Map<string | symbol, Provenance>();
+	for (const item of m.items) {
+		const body = item.id === m.rig.baseItem;
+		if (!body && (scope !== 'all' || item.variantOf)) continue;
+		const provenance = item.provenance ?? [];
+		const first =
+			!body && item.copiedFrom ? (item.copiedFrom.inheritedReceipts ?? provenance.length) : 0;
+		for (const receipt of provenance.slice(first)) {
+			if (!receipt.requestHash) continue;
+			if (
+				scope === 'setup' &&
+				receipt.endpoint !== '/estimate-skeleton' &&
+				!(receipt.endpoint === '/create-character-v3' && receipt.params?.direction_images)
+			)
+				continue;
+			// Reused results can be referenced by several moves. The cached joint check is synchronous.
+			const key = receipt.jobId
+				? `job:${receipt.jobId}`
+				: receipt.endpoint === '/estimate-skeleton' && receipt.createdAt
+					? `joints:${receipt.requestHash}:${receipt.createdAt}`
+					: Symbol();
+			const previous = receipts.get(key);
+			if (!previous || (!hasUsage(previous) && hasUsage(receipt))) receipts.set(key, receipt);
+		}
+	}
+	return recordedCost([...receipts.values()]);
+}
+
 export function recordedCost(provenance: Provenance[]): RecordedCost {
 	const cost: RecordedCost = { generations: 0, usd: 0, unknown: 0, calls: 0, replaced: 0 };
 	for (const p of provenance) {
 		cost.calls++;
 		if (p.replaced) cost.replaced++;
-		if (!p.usage) cost.unknown++;
-		cost.generations += amount(p.usage?.generations);
-		cost.usd += amount(p.usage?.usd);
+		if (!hasUsage(p)) cost.unknown++;
+		cost.generations += amount(p.usage?.generations) ?? 0;
+		cost.usd += amount(p.usage?.usd) ?? 0;
 	}
 	cost.generations = +cost.generations.toFixed(2);
 	cost.usd = +cost.usd.toFixed(4);

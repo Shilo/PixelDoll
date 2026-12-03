@@ -12,27 +12,31 @@ for (const path of ['../store/manifest.ts', '../rig/rig.ts', '../image/png.ts'])
 	const text = await readFile(new URL(path, directory), 'utf8');
 	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
 	for (const statement of source.statements) {
-		if (!ts.isInterfaceDeclaration(statement) && !ts.isTypeAliasDeclaration(statement)) continue;
-		if (path === '../rig/rig.ts' && statement.name.text === 'AnimationJointObservation') continue;
-		// These members live in the editable project and are removed from the exported manifest.
-		const editableMember =
-			path === '../rig/rig.ts' && statement.name.text === 'RigAnimation'
-				? 'jointObservations'
-				: path === '../store/manifest.ts' && statement.name.text === 'Layer'
-					? 'independentMirrors'
-					: undefined;
-		const member =
-			editableMember && ts.isInterfaceDeclaration(statement)
-				? statement.members.find((entry) => entry.name?.getText(source) === editableMember)
-				: undefined;
+		if (
+			path === '../rig/rig.ts' &&
+			ts.isInterfaceDeclaration(statement) &&
+			statement.name.text === 'AnimationJointObservation'
+		)
+			continue;
+		if (ts.isTypeAliasDeclaration(statement)) declarations.push(statement.getText(source));
+		if (!ts.isInterfaceDeclaration(statement)) continue;
+		const internal = statement.members.filter(
+			(member) =>
+				(path === '../rig/rig.ts' &&
+					statement.name.text === 'RigAnimation' &&
+					member.name?.getText(source) === 'jointObservations') ||
+				(path === '../store/manifest.ts' &&
+					statement.name.text === 'Layer' &&
+					member.name?.getText(source) === 'independentMirrors') ||
+				ts.getJSDocTags(member).some((tag) => tag.tagName.text === 'internal')
+		);
 		let declaration = statement.getText(source);
-		if (member) {
-			const start = (member.jsDoc?.[0] ?? member).getStart(source);
-			const firstLine = text.lastIndexOf('\n', start - 1) + 1;
-			const nextLine = text.indexOf('\n', member.getEnd()) + 1;
-			declaration =
-				text.slice(statement.getStart(source), firstLine) +
-				text.slice(nextLine, statement.getEnd());
+		for (const member of internal.reverse()) {
+			const first = (member.jsDoc?.[0] ?? member).getStart(source);
+			const offset = statement.getStart(source);
+			const start = text.lastIndexOf('\n', first - 1) + 1 - offset;
+			const end = text.indexOf('\n', member.end) + 1 - offset;
+			declaration = declaration.slice(0, start) + declaration.slice(end);
 		}
 		declarations.push(declaration);
 	}

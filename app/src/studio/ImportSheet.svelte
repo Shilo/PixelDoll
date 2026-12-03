@@ -9,9 +9,9 @@
 	import { facingOf, PRESETS, presetOf, type DirectionPreset } from './characterConfig.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import ApiPreview from './ApiPreview.svelte';
-	import { libraryPlan, characterZipPlan } from './apiPlans.ts';
+	import { libraryPlan, characterZipPlan, equipmentZipPlan } from './apiPlans.ts';
 	import Sprite from './Sprite.svelte';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, getKeyRevision } from '../lib/app.svelte.ts';
 	import { composeCell } from '../lib/compose/compose.ts';
 	import {
 		availableDirectionViews,
@@ -32,11 +32,10 @@
 	import {
 		characterId,
 		downloadCharacter,
+		downloadEquipment,
 		listCharacters,
-		pixelLabCharacterPage,
 		type LibraryCharacter
 	} from '../lib/pixellab/library.ts';
-	import { isEquipmentZip, registrationOffsets, sameStandingArt } from './equipmentZip.ts';
 	import {
 		CharacterImportError,
 		readCharacterZip,
@@ -45,7 +44,6 @@
 		type ImportedCharacter
 	} from '../lib/store/import.ts';
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
-	import EquipmentGuide from './EquipmentGuide.svelte';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { firstUnifiedBodyFrame, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
@@ -64,7 +62,6 @@
 		ChevronLeft,
 		ChevronRight,
 		Download,
-		ExternalLink,
 		FileArchive,
 		Info,
 		KeyRound,
@@ -142,7 +139,6 @@
 		'import.error.chooseZipFile',
 		'import.error.oneAtATime',
 		'import.error.chooseZip',
-		'import.error.noEquipment',
 		'zip.tooLarge'
 	]);
 	function fail(e: unknown) {
@@ -161,97 +157,34 @@
 			else void importFiles(files);
 		}
 	);
-	// A character picked from PixelLab arrives as its body alone: PixelLab hands out a paper doll's separate items only
-	// through its website's Export → Equipment spritesheets (ZIP). That ZIP is an optional second step, dropped anywhere
-	// on the dialog or chosen, and then replaces the body-only import.
-	let picked = $state(''),
-		pickedImport: ImportedCharacter | null = null;
-	let equipment = $state<'none' | 'added' | 'mismatch'>('none');
-	let equipmentInput = $state<HTMLInputElement>();
-	let equipmentDragging = $state(false);
-	const equipmentOpen = $derived(!!prepared && !!picked && equipment !== 'added');
+	// A character picked from PixelLab, kept through a change of standing State.
+	let picked = $state('');
 	const equipmentItems = $derived(
 		prepared?.project.manifest.items.filter((item) => item.slot !== 'body').length ?? 0
 	);
-	/** Swaps in the equipment ZIP, compared with the character as picked (not the State chosen since); a different body is
-	 *  still taken, with a warning. */
-	async function addEquipment(data: Uint8Array) {
-		if (!(await isEquipmentZip(data)))
-			throw new LocalizedError(
-				'This ZIP has no PixelLab items. In PixelLab, choose Export → Equipment spritesheets (ZIP).',
-				'import.error.noEquipment'
-			);
-		const result = await readCharacterZip(data, undefined, 'all');
-		if (!alive) return;
-		const same = !!pickedImport && sameStandingArt(pickedImport.project, result.project);
-		// The equipment ZIP names no camera or template; the picked character's own are the truth for the same body.
-		if (same && pickedImport) {
-			const { view, template } = pickedImport.project.manifest.rig;
-			result.project.manifest.rig = { ...result.project.manifest.rig, view, template };
+	// PixelLab exports a paper doll's items per State, with the account's token, so the standing State's equipment is
+	// fetched with it and layered onto the character's ZIP. The import goes on without it when that fails.
+	const equipmentFetches = new Map<string, Promise<Uint8Array | null>>();
+	// The connection the cached downloads were made with: another account's equipment is never reused.
+	let equipmentRevision = -1;
+	// Moves the person turned off, kept off when a retry or another standing State brings in more.
+	const deselected = new Set<string>();
+	let fetchingEquipment = $state(false),
+		equipmentError = $state.raw<unknown>();
+	const equipmentProblem = $derived(errorTranslation(equipmentError)?.key);
+	function equipmentFor(id: string) {
+		if (equipmentRevision !== getKeyRevision()) {
+			equipmentFetches.clear();
+			equipmentRevision = getKeyRevision();
 		}
-		for (const source of [prepared, pickedImport]) {
-			const character = source?.extra.character;
-			if (!source || !character?.id) continue;
-			const artOffset = registrationOffsets(source.project, result.project);
-			if (!artOffset) continue;
-			const { view, template } = source.project.manifest.rig;
-			result.project.manifest.rig = { ...result.project.manifest.rig, view, template, artOffset };
-			result.extra.character = character;
-			break;
+		let work = equipmentFetches.get(id);
+		if (!work) {
+			work = downloadEquipment(app.key, id, reads.signal, { activityScope: zipScope(id) });
+			equipmentFetches.set(id, work);
+			// A failure is tried again on the next request instead of kept.
+			work.catch(() => equipmentFetches.get(id) === work && equipmentFetches.delete(id));
 		}
-		bytes = data;
-		prepared = result;
-		previewValid = true;
-		directionChoices = null;
-		facing = 'south';
-		states = [];
-		stateId = '';
-		moveStates = [];
-		excludedPoses = [];
-		equipment = same ? 'added' : 'mismatch';
-	}
-	async function equipmentFiles(files: readonly File[]) {
-		if (busy || !files.length) return;
-		fail(undefined);
-		busy = true;
-		try {
-			if (files.length !== 1)
-				throw new LocalizedError('Choose one character ZIP at a time.', 'import.error.oneAtATime');
-			if (!/\.zip$/i.test(files[0].name))
-				throw new LocalizedError(
-					'Choose a ZIP file exported from PixelLab or PixelDoll.',
-					'import.error.chooseZip'
-				);
-			if (files[0].size > MAX_ZIP_BYTES)
-				throw new LocalizedError('Choose a ZIP smaller than 64 MB.', 'zip.tooLarge');
-			await addEquipment(new Uint8Array(await files[0].arrayBuffer()));
-		} catch (e) {
-			if (alive) fail(e);
-		} finally {
-			if (alive) busy = false;
-		}
-	}
-	const equipmentDrop = fileDrop(
-		() => busy,
-		(active) => (equipmentDragging = active),
-		(files) => {
-			if (!files.length)
-				fail(new LocalizedError('Choose a ZIP file, not a folder.', 'import.error.chooseZipFile'));
-			else void equipmentFiles(files);
-		}
-	);
-	// While the equipment step is open, a ZIP dropped anywhere on the dialog adds it.
-	const windowDrop = {
-		enter: (e: DragEvent) => equipmentOpen && equipmentDrop.enter(e),
-		leave: (e: DragEvent) => equipmentOpen && equipmentDrop.leave(e),
-		over: (e: DragEvent) => (equipmentOpen ? equipmentDrop.over(e) : preventFileNavigation(e)),
-		drop: (e: DragEvent) => (equipmentOpen ? equipmentDrop.drop(e) : preventFileNavigation(e))
-	};
-	function equipmentChanged(e: Event) {
-		const input = e.currentTarget as HTMLInputElement,
-			files = Array.from(input.files ?? []);
-		input.value = '';
-		void equipmentFiles(files);
+		return work;
 	}
 	const reads = new AbortController();
 	const peekScope = crypto.randomUUID();
@@ -308,8 +241,9 @@
 	});
 	function reset() {
 		picked = '';
-		pickedImport = null;
-		equipment = 'none';
+		equipmentFetches.clear();
+		deselected.clear();
+		equipmentError = undefined;
 		prepared = null;
 		directionChoices = null;
 		facing = 'south';
@@ -323,7 +257,6 @@
 		moveStates = [];
 		excludedPoses = [];
 		drop.reset();
-		equipmentDrop.reset();
 	}
 	function close() {
 		if (!saving) {
@@ -383,9 +316,39 @@
 	) {
 		bytes = data;
 		previewValid = false;
-		try {
-			const result = await readCharacterZip(data, selected, selection, { exclude: excludedPoses });
+		let equipment: Uint8Array | null = null,
+			equipmentFailure: unknown;
+		// Equipment read while the connection changed belongs to the previous account: prepare again with the new one.
+		const revision = getKeyRevision();
+		const stale = () => fromLibrary && revision !== getKeyRevision();
+		if (fromLibrary && selected && app.key && !app.keyRejected) {
+			fetchingEquipment = true;
+			try {
+				equipment = await equipmentFor(selected);
+			} catch (e) {
+				if (reads.signal.aborted) throw e;
+				equipmentFailure = e;
+			} finally {
+				if (alive) fetchingEquipment = false;
+			}
 			if (!alive) return;
+			if (stale()) return prepare(data, selected, selection, fromLibrary);
+		}
+		try {
+			const read = (layers?: Uint8Array) =>
+				readCharacterZip(data, selected, selection, { exclude: excludedPoses }, layers);
+			let result: ImportedCharacter;
+			try {
+				result = await read(equipment ?? undefined);
+			} catch (e) {
+				// Unreadable equipment leaves the character as it is: read it again without, and say why.
+				if (!equipment) throw e;
+				result = await read();
+				equipmentFailure = e;
+			}
+			if (!alive) return;
+			if (stale()) return prepare(data, selected, selection, fromLibrary);
+			equipmentError = equipmentFailure;
 			if (fromLibrary && result.extra.character) delete result.extra.character.verifyStanding;
 			if (prepared?.stateId !== result.stateId) {
 				directionChoices = null;
@@ -439,21 +402,41 @@
 		busy = true;
 		try {
 			const selected = characterId(value);
-			await prepare(
-				await downloadCharacter(selected, reads.signal, { activityScope: zipScope(selected) }),
-				selected,
-				'all',
-				true
-			);
-			if (alive) {
-				picked = selected;
-				pickedImport = prepared;
-			}
+			const data = await downloadCharacter(selected, reads.signal, {
+				activityScope: zipScope(selected)
+			});
+			if (!alive) return;
+			// Set before the first preview: a selection that fixes a failed one still brings the equipment.
+			picked = selected;
+			await prepare(data, selected, 'all', true);
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
 			if (alive) busy = false;
 		}
+	}
+	async function retryEquipment() {
+		if (!bytes || busy || !stateId) return;
+		equipmentFetches.delete(stateId);
+		fail(undefined);
+		busy = true;
+		try {
+			await prepare(bytes, stateId, withStanding(moveStates, stateId));
+		} catch (e) {
+			if (alive) fail(e);
+		} finally {
+			if (alive) busy = false;
+		}
+	}
+	/** The selection with the standing State's moves when only its equipment can bring them (PixelLab's ZIP has none, so
+	 *  they were never offered), unless they were turned off. */
+	function withStanding(selection: readonly string[], standing: string) {
+		return picked &&
+			states.find((s) => s.id === standing)?.animations === 0 &&
+			!deselected.has(standing) &&
+			!selection.includes(standing)
+			? [...selection, standing]
+			: [...selection];
 	}
 	async function changeState(value: string) {
 		if (!bytes || busy) return;
@@ -465,7 +448,7 @@
 		fail(undefined);
 		busy = true;
 		try {
-			await prepare(data, value, selected);
+			await prepare(data, value, withStanding(selected, value));
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
@@ -476,6 +459,8 @@
 		if (!bytes || busy) return;
 		const data = bytes;
 		moveStates = include ? [...moveStates, id] : moveStates.filter((value) => value !== id);
+		if (include) deselected.delete(id);
+		else deselected.add(id);
 		fail(undefined);
 		busy = true;
 		try {
@@ -568,12 +553,7 @@
 	}
 </script>
 
-<svelte:window
-	ondragenter={windowDrop.enter}
-	ondragleave={windowDrop.leave}
-	ondragover={windowDrop.over}
-	ondrop={windowDrop.drop}
-/>
+<svelte:window ondragover={preventFileNavigation} ondrop={preventFileNavigation} />
 
 <Sheet
 	title={source === 'device' ? t('import.titleFile') : t('import.titlePixelLab')}
@@ -608,7 +588,7 @@
 								...characters.map((ch) => ({
 									scope: `library-character-${ch.id}`,
 									label: t('import.previewNamed', { name: ch.name || t('import.character') }),
-									plan: characterZipPlan(ch.id),
+									plan: [...characterZipPlan(ch.id), ...equipmentZipPlan(ch.id)],
 									activityScope: zipScope(ch.id)
 								})),
 								{
@@ -626,7 +606,7 @@
 								{
 									scope: 'library-preview',
 									label: t('import.previewZip'),
-									plan: characterZipPlan(id),
+									plan: [...characterZipPlan(id), ...equipmentZipPlan(id)],
 									activityScope: zipScope(id)
 								}
 							]
@@ -960,83 +940,32 @@
 					})}
 				</p>{/if}
 		</div>
-		{#if equipmentOpen}
-			<section class="equipment-step" aria-labelledby="import-equipment-title">
-				<h3 class="section-title" id="import-equipment-title">{t('import.equipment.title')}</h3>
-				<p class="muted small">{t('import.equipment.hint')}</p>
-				{#snippet openStep()}{#snippet openLabel()}<b>{t('import.equipment.openName')}</b
-						>{/snippet}<RichMessage
-						key="import.equipment.steps.open"
-						slots={{ open: openLabel }}
-					/>{/snippet}
-				{#snippet dropStep()}{#snippet dropLabel()}<b>{t('import.equipment.drop')}</b
-						>{/snippet}<RichMessage
-						key="import.equipment.steps.drop"
-						slots={{ drop: dropLabel }}
-					/>{/snippet}
-				<EquipmentGuide first={openStep} last={dropStep} />
-				<div class="equipment-actions">
-					<a
-						class="bu-action btn equipment-open"
-						data-variant="outline"
-						data-trail="import.equipment.open"
-						href={pixelLabCharacterPage(picked)}
-						target="_blank"
-						rel="noopener noreferrer"
-						><ExternalLink size={16} aria-hidden="true" /><span>{t('import.equipment.open')}</span
-						></a
-					>
-					<button
-						type="button"
-						class="bu-action btn equipment-drop"
-						data-variant="outline"
-						class:dragging={equipmentDragging}
-						disabled={busy}
-						aria-busy={busy}
-						data-trail="import.equipment.choose"
-						onclick={() => equipmentInput?.click()}
-					>
-						<FileArchive size={20} aria-hidden="true" />
-						<span
-							>{busy
-								? t('import.reading')
-								: equipmentDragging
-									? t('import.equipment.release')
-									: t('import.equipment.drop')}</span
-						>
-					</button>
-				</div>
-				<input
-					hidden
-					type="file"
-					accept=".zip,application/zip"
-					aria-label={t('import.equipment.zip')}
-					bind:this={equipmentInput}
-					disabled={busy}
-					onchange={equipmentChanged}
-				/>
-			</section>
-			{#if equipmentDragging}<div class="equipment-overlay" aria-hidden="true">
-					<span>{t('import.equipment.release')}</span>
-				</div>{/if}
-		{/if}
-		{#if equipment !== 'none'}
-			<p
+		<!-- Another account's character still imports; PixelLab keeps its equipment to its owner. -->
+		{#if equipmentProblem === 'import.error.equipmentNotYours'}<p class="faint small">
+				{displayMessage(errorMessage(equipmentError))}
+			</p>
+		{:else if equipmentError !== undefined && !busy}<p
 				class="bu-notice"
 				data-size="compact"
-				data-tone={equipment === 'added' ? 'neutral' : 'warning'}
+				data-tone="warning"
 				role="status"
 			>
-				{#if equipment === 'added'}<Info size={16} aria-hidden="true" />{:else}<TriangleAlert
-						size={16}
-						aria-hidden="true"
-					/>{/if}<span
-					>{equipment === 'added'
-						? t('import.equipment.added', { count: equipmentItems })
-						: t('import.equipment.mismatch', { count: equipmentItems })}</span
-				>
+				<TriangleAlert size={16} aria-hidden="true" /><span
+					>{displayMessage(errorMessage(equipmentError))}
+					{t('import.equipment.withoutItems')}</span
+				><button
+					type="button"
+					class="bu-action btn small"
+					data-variant="quiet"
+					data-trail="import.equipment.retry"
+					onclick={retryEquipment}>{t('common.tryAgain')}</button
+				>{#if equipmentProblem !== 'import.error.equipmentPending'}<ReportButton
+						error={equipmentError}
+					/>{/if}
 			</p>
-		{/if}
+		{:else if picked && (!app.key || app.keyRejected)}<p class="faint small">
+				{t('import.equipment.connect')}
+			</p>{/if}
 		<!-- A PixelLab paper doll's body is bare: its clothes are separate items, so the tip about painted-on clothes is moot. -->
 		{#if preview && previewValid && !(prepared.format === 'pixellab' && equipmentItems)}
 			<p class="bu-notice" data-size="compact" data-tone="neutral">
@@ -1071,7 +1000,11 @@
 			</p>{/each}
 	{/if}
 	{#if busy && (!prepared || saving)}<p class="muted" role="status">
-			{saving ? t('import.saving') : t('import.preparing')}
+			{saving
+				? t('import.saving')
+				: fetchingEquipment
+					? t('import.equipment.loading')
+					: t('import.preparing')}
 		</p>{/if}
 	{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 			<TriangleAlert size={16} /><span>{displayDirectionProblem(error)}</span
@@ -1213,62 +1146,13 @@
 		padding: 28px 16px;
 		text-align: center;
 	}
-	.state-moves,
-	.equipment-step {
+	.state-moves {
 		display: grid;
 		gap: 10px;
 		min-width: 0;
 	}
-	.equipment-step h3,
-	.equipment-step p {
-		margin: 0;
-	}
-	/* Open on the left at its narrowest (its label wraps to two lines), the drop box fills the rest at the same height. */
-	.equipment-actions {
-		display: flex;
-		align-items: stretch;
-		gap: 8px;
-	}
-	.equipment-open {
-		flex: none;
-		height: auto;
-		max-width: 11em;
-		padding-block: 8px;
-		text-align: start;
-		white-space: normal;
-		text-wrap: balance;
-	}
-	/* The same outline control as Open, dashed so it reads as a place to drop a file. */
-	.equipment-drop {
-		flex: 1;
-		justify-content: flex-start;
-		text-align: start;
-		height: auto;
-		min-width: 0;
-		padding: 12px 16px;
-		border-style: dashed;
-		white-space: normal;
-	}
 	.replace-note {
 		margin-block: 12px;
-	}
-	.equipment-drop.dragging {
-		outline: 2px dashed var(--accent);
-		outline-offset: -6px;
-	}
-	/* While a ZIP is dragged over the dialog, the whole dialog takes it, wherever the drop box has scrolled to. */
-	.equipment-overlay {
-		position: absolute;
-		inset: 0;
-		z-index: 2;
-		display: grid;
-		place-items: center;
-		outline: 2px dashed var(--accent);
-		outline-offset: -8px;
-		border-radius: inherit;
-		background: color-mix(in srgb, var(--bg) 75%, transparent);
-		font-weight: 600;
-		pointer-events: none;
 	}
 	.state-moves h3 {
 		margin: 0;

@@ -94,6 +94,7 @@ function isDefaultExport(settings: ExportSettings) {
 	return (
 		settings.engine === defaults.engine &&
 		settings.dressedCharacterSheets === defaults.dressedCharacterSheets &&
+		settings.directionStrips === defaults.directionStrips &&
 		settings.actionLayers === defaults.actionLayers &&
 		settings.playOnce.length === 0
 	);

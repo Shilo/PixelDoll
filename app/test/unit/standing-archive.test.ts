@@ -75,6 +75,7 @@ test('editable Character ZIP preserves accepted standing calibration and only re
 	const [look] = project.manifest.presets;
 	const archive = await buildExport(project, {
 		engine: 'generic',
+		includeEditable: true,
 		baked: false,
 		look,
 		settings: defaultExportSettings(),
@@ -112,6 +113,7 @@ test('v1 remains the editable format without heads and engine entries are byte-i
 	const { project, details, extra } = await fixture();
 	const options: ExportOptions = {
 		engines: ['generic', 'phaser'],
+		includeEditable: true,
 		baked: false,
 		exportedAt: '2026-11-30T00:00:00.000Z'
 	};
@@ -120,7 +122,7 @@ test('v1 remains the editable format without heads and engine entries are byte-i
 	expect(old.errors).toEqual([]);
 	expect(edited.errors).toEqual([]);
 	const editable = (entries: typeof old.entries) =>
-		JSON.parse(decode.decode(entries.find(({ name }) => name === 'project.json')!.data));
+		JSON.parse(decode.decode(entries.find(({ name }) => name === 'source/project.json')!.data));
 	expect(editable(old.entries)).toEqual({
 		format: 'pixeldoll-project/1',
 		manifest: project.manifest,
@@ -131,7 +133,7 @@ test('v1 remains the editable format without heads and engine entries are byte-i
 		editorState: { standingRevisions: extra.standingRevisions, bodyFitting: null }
 	});
 	const otherFiles = (entries: typeof old.entries) =>
-		entries.filter(({ name }) => name !== 'project.json');
+		entries.filter(({ name }) => name !== 'source/project.json');
 	expect(otherFiles(edited.entries)).toEqual(otherFiles(old.entries));
 	expect((await readCharacterZip(await zip(old.entries))).extra).toEqual(details);
 });

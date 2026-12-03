@@ -53,7 +53,7 @@ test('Export choices survive abrupt browser termination and restart', async ({},
 			exact: true
 		});
 		await expect(dressed).toBeEnabled();
-		await dressed.uncheck();
+		await dressed.check();
 		await expect(dressed).toBeEnabled();
 		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 		await page.evaluate(() =>
@@ -117,7 +117,11 @@ test('Export choices survive abrupt browser termination and restart', async ({},
 		await reopened.getByRole('button', { name: 'Export', exact: true }).click();
 		const settings = reopened.getByRole('dialog');
 		await expect(settings.getByRole('radio', { name: 'Unity', exact: true })).toBeChecked();
-		await expect(settings.locator('.export-summary dd')).toHaveText(['Walk', 'None', 'Off']);
+		await expect(settings.locator('.export-summary dd')).toHaveText([
+			'Walk',
+			'Current look + saved outfits',
+			'Off'
+		]);
 		await settings.getByRole('button', { name: 'Settings', exact: true }).click();
 		await expect(settings.getByRole('checkbox', { name: 'Walk', exact: true })).toBeChecked();
 		await expect(
@@ -125,7 +129,7 @@ test('Export choices survive abrupt browser termination and restart', async ({},
 		).not.toBeChecked();
 		await expect(
 			settings.getByRole('checkbox', { name: 'Include dressed character sheets', exact: true })
-		).not.toBeChecked();
+		).toBeChecked();
 		expect(requests).toEqual([]);
 	} finally {
 		try {

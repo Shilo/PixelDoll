@@ -9,6 +9,7 @@ export const engines = [
 	'phaser-ae',
 	'unity',
 	'gdevelop',
+	'javascript',
 	'aseprite',
 	'rpg-maker',
 	'rpg-maker-xp'

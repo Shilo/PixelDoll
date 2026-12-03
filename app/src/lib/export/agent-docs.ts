@@ -1,7 +1,7 @@
 // Static docs shipped with every export so an agent can integrate the ZIP without PixelDoll's source. They are the same
 // for every character on purpose: no name, prompt, key or artwork detail may reach them, so one export never reveals
 // another's data. Each engine's own README.txt keeps the full guide; these files only map the folder and start the work.
-import type { Engine } from '../store/manifest.ts';
+import type { Engine, Manifest } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
 
 const AGENTS = `# PixelDoll paper-doll export
@@ -11,7 +11,7 @@ this file first, then the doc for your engine in docs/, which names the files to
 
 ## Which kind of export this is
 
-- manifest.json and layers/ present: the layered export. One PNG sheet per item layer, move and direction, plus one
+- manifest.json and sprites/layers/ present: one PNG grid per item layer and clip, plus one
   manifest that names every path, frame, pivot and draw order. Engines: generic, Godot, Unity, Phaser, Phaser AE,
   GDevelop, Aseprite.
 - PNG sheets at the root and no manifest.json: an RPG Maker sheet export. Rows are down, left, right, up and the
@@ -21,31 +21,24 @@ this file first, then the doc for your engine in docs/, which names the files to
 
 1. README.txt: what is in this folder and a quick start.
 2. docs/<engine>.md: the entry file, the smallest working code, and where the long guide lives.
-3. The full guide that docs/<engine>.md names: <engine>/README.txt, with the runtime API, in a layered export; README.txt
-   in an RPG Maker sheet export.
+3. Follow the target guide for the runtime API or native import steps. If it names a separate README, read that too.
 4. manifest.json, in a layered export: the source of truth for layer paths, frame counts, pivots and draw order. Each
    engine's README defines the file names that engine's exporter generates next to it.
-5. project.json and cells/ are PixelDoll's editable copy for importing back into the app. A game never needs them.
+5. When present, source/project.json and source/cells/ let PixelDoll reopen the ZIP for editing.
 
 ## Rules that keep the art aligned
 
 - Every layer shares the body cell: draw it at the same position, pivoted at rig.pivot. The pivot is a pixel-edge
   point: the cell boundary at rig.pivot (usually the feet) sits on the object's x, y. A layer with its own cell and
   pivot in manifest.json overrides both; use the values it declares.
-- A sheet's rows follow rig.directions and its columns are frames. Play rig.animations[].frames in order, each entry
+- A sheet's rows follow rig.directions and its columns are stored cells. Play rig.animations[].frames in order, each entry
   for its own milliseconds, repeated cell indices included. Repeat only when that move's loop is true.
 - Draw layers by their z (items[].layers[].z). A slot's zOverrides then win in this order: per cell, then per move, then
   per direction, the last matching entry winning. Equal z breaks by slot order in manifest.json, back layer before front
   layer, then item id. Never sort by name instead of z.
-- Palette swaps are exact RGB replacements from materials[].ramp and materials[].variants. Replace those pixels; never
-  scale, rotate, blur or resample the art. A ramp is the item's source palette, an array of #rrggbb colors; a variant maps
-  a name to a replacement ramp, applied entry by entry, so keep it as long as ramp (a shorter one recolors only its first
-  entries). Only entries listed under variants can be selected, and an unknown
-  variant applies no swap. Each engine reference says whether that call also throws, warns or clears other selections.
-  When materials is empty, or the
-  material you want lists no variants, this character ships nothing to recolor: skip the recolor step instead of calling
-  it with invented ids. Supplying your own ramp is not part of this export's API. Variants are the ones saved in PixelDoll
-  before the export.
+- Palette swaps replace exact RGB values using materials[].ramp and materials[].variants. Start from each layer's
+  sourceSheets path when present, or sheets otherwise. Resolve linked materials and material defaults before applying
+  outfit selections. An empty selection uses original colors.
 - An item id containing "~" is a baked tuck variant: an item redrawn to sit under the items named after the ~, joined
   with ~ when several cover it. The runtime swaps it in by itself when those covering items are worn. Never equip it:
   the equipment API refuses variant items (each engine reference says whether that throws or returns an error).
@@ -55,8 +48,7 @@ this file first, then the doc for your engine in docs/, which names the files to
   action's facing. Turning back resumes drawing the current gait cell. Both clocks keep running. An unsupported
   outfit can downgrade the action to full for the rest of that action.
 - Mirroring is already baked into the exported views; do not flip a sheet that manifest.json lists on its own.
-- Sheet paths in manifest.json are relative to the folder that holds it, and each engine folder's files point back at
-  layers/: keep the folder together when you copy it into a project.
+- Resolve the manifest's sheet paths relative to manifest.json. Keep those paths when copying the assets.
 
 ## Do not
 
@@ -79,9 +71,7 @@ guess them. An RPG Maker sheet export has no manifest.json: see AGENTS.md.
 const phaser = (runtimePath?: string) => `# Phaser 3.80+ / 4
 
 Entry: ${runtimePath ?? 'phaser/PaperdollContainer.js'}, an ES module; ${runtimePath ? '../pixeldoll-phaser/types.d.ts' : 'phaser/types.d.ts'} types the exported data, not the runtime class.
-Full guide: phaser/README.txt. Data: manifest.json and the TexturePacker atlas JSON in phaser/.
-The JSON files in phaser/ are atlas metadata only: their meta.image points at ../layers/<slot>/<item>/<layer>/<move>.png, so
-the exported folder has to stay together.
+Full guide: phaser/README.txt. The loader registers Phaser atlases from the PNG paths and grid geometry in manifest.json.
 
     import { loadPaperdoll, Paperdoll } from './${runtimePath ? '<folder>/pixeldoll-phaser/PaperdollContainer.js' : 'assets/<character>/phaser/PaperdollContainer.js'}'
     const model = await loadPaperdoll(this, '${runtimePath ? '<folder>' : 'assets'}/<character>/')   // the folder with manifest.json
@@ -120,12 +110,8 @@ in setVariants selects nothing, so check manifest.json's materials before relyin
 The constructor starts in model.presets[0], the first outfit in manifest.json.
 Call doll.destroy() when removing the character, including when the scene shuts down:
 this.events.once('shutdown', () => doll.destroy()).
-With the Canvas renderer, keep integer positions and call scene.cameras.main.setRoundPixels(false) for exact pixels;
-WebGL does not need that. Atlas files are phaser/<length>-<item>_<length>-<layer>_<length>-<move>.json
-with frames named <move>_<direction>_<frame>: each atlas JSON lists the frames it holds, and phaser/README.txt states the
-naming pattern.
-baked/<outfit>/<move>.png holds the same grid flattened for engines that draw one sprite: rows are directions, columns
-are frames, on export.bakedCell and export.bakedPivot from manifest.json. Nothing else in this folder depends on it.
+With the Canvas renderer, keep integer positions and call scene.cameras.main.setRoundPixels(false) for exact pixels.
+Frame names use <move>_<direction>_<cell>, with zero-based stored cell indices.
 `;
 
 const phaserAe = (runtimePath?: string) => `# Phaser AE
@@ -142,10 +128,9 @@ picked game/ itself, leave out <folder>/ everywhere below: for example
 phaser-ae/assets.json lists paths relative to the character folder: add each to the "assets" list in
 game/manifest.json (not to game/assets.json) prefixed with <folder>/<character>/, so the build copies the sheets. Do
 not edit phaser-ae/assets.json (PixelDoll manages it); after adding moves or items, add its new paths the same way.
-Phaser AE's publish uploads game/ as private source, including each character's project.json and cells/. Set
-"pixelArt": true in the manifest's "screen".`
+Use the character and runtime files listed in the integration guide. Set "pixelArt": true in the manifest's "screen".`
 		: `This is a local integration. Copy manifest.json, phaser-ae/ and the files listed in phaser-ae/assets.json into the game as
-game/pixeldoll/<character>/ (not project.json, cells/ or baked/), and add every path in phaser-ae/assets.json to the
+game/pixeldoll/<character>/, and add every path in phaser-ae/assets.json to the
 "assets" list in game/manifest.json (not to game/assets.json): the build copies those files next to the game. Phaser's
 hosted route for a person's files is the Pro "upload" command; this export does not use it. Set "pixelArt": true in the
 manifest's "screen".`
@@ -233,7 +218,8 @@ const GDEVELOP = `# GDevelop 5.6.285+
 
 Entry: gdevelop/game.json (open it, then Preview) and gdevelop/Paperdoll.js, a readable copy of the JavaScript event
 already embedded in the project. Every item layer is a native Sprite object with registered frames and a shared pivot.
-Full guide: gdevelop/README.txt.
+Full guide: gdevelop/README.txt. The native project registers frames from gdevelop/images/. The root manifest and
+sprites/ grids also carry the artwork for portable integration.
 
 In a later JavaScript event:
 
@@ -254,23 +240,26 @@ Entry: aseprite/<name>.aseprite, one layer per item and one tag per move and dir
 the feet. Full guide: aseprite/README.txt.
 
 No code is needed: open the file in Aseprite 1.3+ and show or hide layers to dress the character. Visible layers and
-colors match the first outfit in manifest.json; frame durations and tags are the exported moves.
+colors match the first outfit in manifest.json; frame durations and tags follow the exported clips. The root
+manifest and sprites/ grids also carry the artwork for portable integration.
 
 Godot's Aseprite Wizard: turn on "Only visible layers", turn off "Round fps", and with Centered off set Offset to the
 negated pivot slice position.
 `;
 
-const GENERIC = `# Any engine: PNG + JSON
+const GENERIC = `# PNG + JSON
 
-Entry: generic/<item>_<layer>/<move>_<direction>_strip<frames>.png, with manifest.json and layers/ describing every
-frame. Full guide: generic/README.txt.
+Start with manifest.json. Load the paths from items[].layers[].sheets relative to the manifest. For recoloring, load
+sourceSheets where present and apply exact RGB swaps using the source ramp, material defaults, linked selections and
+the outfit's requested variants.
 
-    for each layer of each worn item, in manifest draw order (items[].layers[].z):
-      place the strip so the layer's pivot (layers[].pivot, else rig.pivot) sits at the character position
-      draw the column the current animation frame points at
+A grid's rows follow rig.directions, including mirrored views. Select the column from the current playlist entry
+(rig.animations[].frames[].cell). Keep repeated entries and time each entry with its own ms value. Repeat only when
+the clip's loop flag is true. Draw the resolved visible layers in depth order, offset by each layer's own pivot.
 
-layers/ holds the same art as full sheets, one row per direction and one column per frame. Recolor by replacing the
-colors of materials[].ramp with the selected variant's ramp; preset colors are already applied in baked/.
+When the package includes extras/strips/, each horizontal strip is one grid row. The _stripN suffix lets GameMaker
+split the image into N stored cells. When sprites/outfits/ is present, each grid is a flattened outfit with the dimensions
+and pivot from export.bakedCell and export.bakedPivot.
 `;
 
 const RPGMAKER = `# RPG Maker MZ, MV, VX Ace, VX
@@ -281,8 +270,7 @@ Copy the PNGs into img/characters (MZ, MV) or Graphics/Characters (VX Ace, VX) a
 The "$" prefix tells the engine the image holds a single character. Rows are down, left, right, up; the middle column
 is standing and the outer columns are the walk steps. MZ and MV use 48 px tiles and VX Ace and VX 32 px tiles.
 
-This export has no manifest.json, layers/ or project.json purpose in a game: RPG Maker takes one flat sheet. Diagonal
-views, idle and action moves have no place in this format.
+Use the flat walking sheet as the character graphic.
 `;
 
 const RPGMAKERXP = `# RPG Maker XP / Pokemon Essentials
@@ -292,13 +280,21 @@ Sheets sit at the root of this export, one per outfit. Full guide: README.txt.
 Copy the PNGs into Graphics/Characters and pick one as an actor or event image. Rows are down, left, right, up; the
 first column is standing, then step, passing, other step. XP uses 32 px tiles.
 
-This export has no manifest.json or layers/: RPG Maker takes one flat sheet. Diagonal views, idle and action moves have
-no place in this format.
+Use the flat walking sheet as the character graphic.
 `;
 
 const API: Record<Engine, string | ((runtimePath?: string) => string)> = {
 	phaser,
 	'phaser-ae': phaserAe,
+	javascript: (runtimePath) => `# JavaScript
+
+Serve the character over HTTP and open javascript/example.html for a working example.
+Import loadPaperdoll and Paperdoll from ${runtimePath ?? 'javascript/paperdoll.mjs'}.
+Keep manifest.json and the referenced PNG sheets together. See javascript/README.txt for the API.
+Load the asset once, create one Paperdoll per actor, and call update(deltaMs) from the game's loop.
+Use layers() for ordered sheet draws or frame() for straight RGBA pixels and the pivot.
+The ES module has no dependencies and does not require a DOM or a particular renderer.
+`,
 	godot,
 	unity,
 	gdevelop: GDEVELOP,
@@ -308,10 +304,102 @@ const API: Record<Engine, string | ((runtimePath?: string) => string)> = {
 	'rpg-maker-xp': RPGMAKERXP
 };
 
+const TARGET_ENTRY: Record<Engine, string> = {
+	generic: 'Read manifest.json to integrate the PNG grids.',
+	godot: 'Instance godot/Paperdoll.tscn in Godot.',
+	unity: 'Place the character under Assets/ so Unity imports unity/pixeldoll_unity.json.',
+	phaser: 'Load the character in Phaser with phaser/PaperdollContainer.js.',
+	'phaser-ae': 'Load the character in Phaser AE with phaser-ae/paperdoll.js.',
+	javascript: 'Serve the export over HTTP and open javascript/example.html.',
+	gdevelop: 'Open gdevelop/game.json in GDevelop, then Preview.',
+	aseprite: 'Open the .aseprite document in Aseprite.',
+	'rpg-maker': 'Use the walking sheets in RPG Maker MZ, MV, VX Ace or VX.',
+	'rpg-maker-xp': 'Use the walking sheets in RPG Maker XP.'
+};
+
+export function packageReadme(
+	m: Manifest,
+	files: readonly OutFile[],
+	{
+		runtimePath,
+		includeEditable,
+		rpgGuide
+	}: {
+		runtimePath?: string;
+		includeEditable: boolean;
+		rpgGuide?: string;
+	}
+): string {
+	const has = (prefix: string) => files.some(({ name }) => name.startsWith(prefix));
+	const aseprite = files.find(({ name }) => name.endsWith('.aseprite'))?.name;
+	const start = m.export!.engines.map((engine) => {
+		const entry =
+			engine === 'aseprite' && aseprite
+				? `Open ${aseprite} in Aseprite.`
+				: engine === 'phaser' && runtimePath
+					? `Load the character in Phaser with ${runtimePath}.`
+					: engine === 'phaser-ae' && runtimePath
+						? `Load the character in Phaser AE with ${runtimePath}.`
+						: TARGET_ENTRY[engine];
+		return `${entry} See docs/${engine}.md.`;
+	});
+	if (runtimePath)
+		start.push(
+			`Keep the shared runtime at ${runtimePath}, relative to this character folder.`,
+			`When copying this character, copy ${runtimePath.split('/')[1]} too and keep both folders together.`
+		);
+	const contents: string[] = [];
+	if (rpgGuide) {
+		contents.push(...files.filter(({ name }) => name.endsWith('.png')).map(({ name }) => name));
+	} else {
+		contents.push(
+			'manifest.json describes the rig, clips, layers, colors and outfits. Read sheet paths relative to this file.',
+			'sprites/layers/ has one PNG grid per layer and clip. Rows follow rig direction order, including mirrored views.',
+			'Columns are stored cells, including transparent cells. The playlist controls playback order, timing and looping.',
+			'Use each layer’s cell size and pivot. Use nearest-neighbor filtering and whole-pixel positions.'
+		);
+		if (has('sprites/palettes/'))
+			contents.push(
+				'sprites/palettes/ holds original ramp pixels where the normal grid uses a default colorway.'
+			);
+		if (has('sprites/actions/'))
+			contents.push('sprites/actions/ holds precut action fragments for the runtime.');
+		if (has('sprites/outfits/'))
+			contents.push(
+				'sprites/outfits/ holds flattened outfit grids. Their size and pivot are export.bakedCell and export.bakedPivot.'
+			);
+		if (has('extras/strips/'))
+			contents.push(
+				'extras/strips/ holds horizontal direction rows. The _stripN suffix gives the stored cell count.'
+			);
+		if (has('gdevelop/images/'))
+			contents.push(
+				'GDevelop registers individual frame PNGs from gdevelop/images/. The shared grids also carry this artwork.'
+			);
+		if (aseprite)
+			contents.push(
+				'The Aseprite document includes the same artwork as editable layers. The shared grids also carry this artwork.'
+			);
+	}
+	if (includeEditable)
+		contents.push(
+			'source/project.json and source/cells/ let you reopen this ZIP in PixelDoll for editing.'
+		);
+	return (
+		[
+			`${m.name} | Exported by PixelDoll`,
+			['Quick start', ...start].join('\n'),
+			...(rpgGuide ? [rpgGuide.trim()] : []),
+			['Package contents', ...contents].join('\n')
+		].join('\n\n') + '\n'
+	);
+}
+
 const RUNTIME_NAMES: Record<string, string> = {
 	godot: 'Godot',
 	phaser: 'Phaser',
 	'phaser-ae': 'Phaser AE',
+	javascript: 'JavaScript',
 	unity: 'Unity'
 };
 

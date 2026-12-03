@@ -40,7 +40,7 @@ or finished sprites for a fixed outfit.
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | Godot 4            | A scene, animation resources, and a runtime for swapping equipment.                                                          |
 | Unity 6            | An Editor importer that builds a layered prefab, animation clips, and a controller.                                          |
-| Phaser 3.80+ and 4 | Sprite atlases and a JavaScript container that keeps equipment in sync.                                                      |
+| Phaser 3.80+ and 4 | Shared PNG sheets and a JavaScript container that builds atlases in memory.                                                      |
 | Phaser AE          | Layer sheets and a runtime for Phaser Game Agent projects.                                                                   |
 | GDevelop           | An editable project with Sprite objects and a controller event.                                                              |
 | RPG Maker          | Finished walking sheets per outfit for MZ, MV, VX Ace, VX, XP, and Pokémon Essentials. Requires front, side, and back views. |
@@ -48,7 +48,8 @@ or finished sprites for a fixed outfit.
 | PNG + JSON         | Layer images, frame timing, anchor points, and equipment rules for a custom integration.                                     |
 
 Each export ZIP includes a quick start. Choose **3 & 4** or **AE** on the Phaser card to match your game.
-You can also include dressed character sheets in layered exports.
+Layered exports share sprite grids and a manifest. You can add dressed character sheets, direction strips
+for PNG + JSON, or editable PixelDoll source to reopen a ZIP. See the [export style guide](docs/architecture/export-style-guide.md).
 In supported desktop browsers, **Project folder** can publish an export directly to your game's asset folder and
 update it as you edit. See [project-folder setup](docs/user-guide.md#publish-to-a-project-folder) and the
 [manifest reference](docs/manifest-spec.md).

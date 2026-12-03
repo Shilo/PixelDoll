@@ -160,6 +160,7 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 		{ manifest: accepted, images: engine.images },
 		{
 			engines: ['generic'],
+			includeEditable: true,
 			baked: true,
 			projectData: { bodyFitting: staged.bodyFitting }
 		}
@@ -172,7 +173,7 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 		JSON.parse(new TextDecoder().decode(packed.entries.find((entry) => entry.name === name)!.data));
 	const engineFile: Manifest = json('manifest.json');
 	expect(engineFile.items.map(({ id }) => id)).toEqual(['base', 'scarf']);
-	expect(json('project.json')).toMatchObject({
+	expect(json('source/project.json')).toMatchObject({
 		format: 'pixeldoll-project/3',
 		manifest: accepted,
 		editorState: { bodyFitting: staged.bodyFitting }
@@ -285,6 +286,7 @@ test('scoped ZIPs keep fitting review after the body returns to its previous has
 	const look = { items: { body: 'base', head: 'hat' }, variants: { hat: '' } };
 	const options = {
 		engine: 'generic',
+		includeEditable: true,
 		baked: true,
 		look,
 		settings: defaultExportSettings(),
@@ -454,6 +456,7 @@ async function appendedFittingFixture() {
 	});
 	const options = {
 		engine: 'generic',
+		includeEditable: true,
 		baked: true,
 		look: { items: { body: 'base', head: 'hat' }, variants: { 'private-scarf': 'blue' } },
 		settings: defaultExportSettings(),
@@ -513,7 +516,9 @@ test.each([
 	expect(imported.project.images.has(intermediateHash)).toBe(true);
 
 	const decoder = new TextDecoder();
-	const text = decoder.decode(packed.entries.find(({ name }) => name === 'project.json')!.data);
+	const text = decoder.decode(
+		packed.entries.find(({ name }) => name === 'source/project.json')!.data
+	);
 	const engine: Manifest = JSON.parse(
 		decoder.decode(packed.entries.find(({ name }) => name === 'manifest.json')!.data)
 	);
@@ -522,7 +527,9 @@ test.each([
 	for (const hash of [privateArt, privateHistoryHash]) {
 		expect(text).not.toContain(hash);
 		expect(imported.project.images.has(hash)).toBe(false);
-		expect(packed.entries.some(({ name }) => name === `cells/${hash.slice(7)}.png`)).toBe(false);
+		expect(packed.entries.some(({ name }) => name === `source/cells/${hash.slice(7)}.png`)).toBe(
+			false
+		);
 		const png = await encodePngBytes(project.images.get(hash)!);
 		expect(packed.entries.map(({ data }) => data)).not.toContainEqual(png);
 	}
@@ -558,7 +565,7 @@ test.each([
 	});
 	expect(packed.kind).toBe('recovery');
 	expect(packed.problemMessage).toMatchObject({ key: 'import.error.unreadableFile' });
-	expect(packed.entries.some(({ name }) => name === 'project.json')).toBe(false);
+	expect(packed.entries.some(({ name }) => name === 'source/project.json')).toBe(false);
 	const index = packed.entries.find(({ name }) => name === 'frames.json')!;
 	expect(new TextDecoder().decode(index.data)).not.toContain('Private scarf');
 });

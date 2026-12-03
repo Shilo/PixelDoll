@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -492,7 +492,7 @@ test('exports ship precut source layers and exact integer hip registration only 
 	const p = await fixture();
 	const opts = { engines: ['phaser', 'gdevelop', 'godot', 'unity'] as const, baked: false };
 	const off = await exportFiles(p, { ...opts, engines: ['phaser'] });
-	expect(off.entries.some((f) => f.name.startsWith('action/'))).toBe(false);
+	expect(off.entries.some((f) => f.name.startsWith('sprites/actions/'))).toBe(false);
 	expect(off.errors).toEqual([]);
 	const on = await exportFiles(p, {
 		...opts,
@@ -512,15 +512,19 @@ test('exports ship precut source layers and exact integer hip registration only 
 		cells: Array.from({ length: 4 }, () => ({ x: 0, y: 0 }))
 	});
 	expect(
-		on.entries.filter(({ name }) => name.startsWith('action/')).map(({ name }) => name)
+		on.entries.filter(({ name }) => name.startsWith('sprites/actions/')).map(({ name }) => name)
 	).toEqual([
-		'action/lower/layers/base/base/main/walk.png',
-		'action/upper/layers/base/base/main/slash.png'
+		'sprites/actions/lower/base/base/main/walk.png',
+		'sprites/actions/upper/base/base/main/slash.png'
 	]);
+	expect(m.items.find(({ id }) => id === 'base')?.layers[0].actionSheets).toEqual({
+		lower: { walk: 'sprites/actions/lower/base/base/main/walk.png' },
+		upper: { slash: 'sprites/actions/upper/base/base/main/slash.png' }
+	});
 	expect(m.items.find(({ id }) => id === 'sword')?.layers[0].actionSheets?.upper?.slash).toBe(
-		'layers/main_hand/sword/main/slash.png'
+		'sprites/layers/main_hand/sword/main/slash.png'
 	);
-	const upper = on.entries.find((f) => f.name === 'action/upper/layers/base/base/main/slash.png');
+	const upper = on.entries.find((f) => f.name === 'sprites/actions/upper/base/base/main/slash.png');
 	expect(upper).toBeDefined();
 	const image = await decodePngBytes(upper!.data);
 	expect(image.data[(40 * image.w + 32) * 4 + 3]).toBe(0);
@@ -540,6 +544,96 @@ test('exports ship precut source layers and exact integer hip registration only 
 	expect(text('godot/paperdoll.gd')).toContain('func can_layer_action');
 	expect(text('unity/Runtime/Paperdoll.cs')).toContain('public string PlayAction');
 	expect(text('gdevelop/game.json')).toContain('upper_PD_');
+
+	// JavaScript reads the same prepared fragments and keeps the gait clock underneath the action.
+	const js = await exportFiles(p, {
+		engines: ['javascript'],
+		baked: false,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	expect(js.errors).toEqual([]);
+	const files = new Map(js.entries.map(({ name, data }) => [name, data]));
+	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
+	const { loadPaperdoll, Paperdoll } = await import(
+		`data:text/javascript;base64,${module.toString('base64')}`
+	);
+	const root = 'https://example.test/hero/';
+	const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+		const bytes = files.get(String(url).slice(root.length));
+		return bytes ? new Response(bytes.slice()) : new Response(null, { status: 404 });
+	});
+	const asset = await loadPaperdoll(new URL('manifest.json', root)).finally(() =>
+		fetch.mockRestore()
+	);
+	const doll = new Paperdoll(asset, {
+		items: { feet: 'boots', main_hand: 'sword', legs: 'trousers', back: 'cape' },
+		variants: {}
+	});
+	doll.play('walk', 'south');
+	expect(doll.playAction('slash', 'south')).toBe('full');
+	expect(
+		doll.layers().every(({ sheet }: { sheet: string }) => !sheet.startsWith('sprites/actions/'))
+	).toBe(true);
+	const actionFrame = doll.frame();
+	expect(() => doll.playAction('missing', 'south')).toThrow('unavailable');
+	expect(doll.frame()).toBe(actionFrame);
+	doll.cancelAction();
+	expect(doll.actionPlaying).toBe(false);
+	expect(doll.cell).toBe(0);
+	doll.setActionLayering(true);
+	expect(doll.playAction('slash', 'south')).toBe('layered');
+	expect(
+		doll
+			.layers()
+			.map(({ sheet }: { sheet: string }) => sheet)
+			.filter((sheet: string) => sheet.startsWith('sprites/actions/'))
+	).toEqual([
+		'sprites/actions/lower/base/base/main/walk.png',
+		'sprites/actions/upper/base/base/main/slash.png'
+	]);
+	const frame = doll.frame();
+	const studio = composeLayeredAction(
+		p,
+		{ feet: 'boots', main_hand: 'sword', legs: 'trousers', back: 'cape' },
+		walk,
+		attack,
+		0,
+		frame
+	);
+	expect(studio.fallback).toBeNull();
+	const aligned = makeImg(studio.frame.w, studio.frame.h);
+	over(aligned, frame, studio.frame.x - frame.x, studio.frame.y - frame.y);
+	expect(aligned.data).toEqual(studio.image?.data);
+	doll.update(50);
+	expect(doll.actionPlaying).toBe(true);
+	expect(doll.cell).toBe(1);
+	doll.update(1000);
+	expect(doll.actionPlaying).toBe(false);
+
+	// A descriptor-only host can steer the gait and keep the last compatible lower pose.
+	const manifest = structuredClone(asset.manifest) as Project['manifest'];
+	manifest.rig.directions.push({ id: 'east' });
+	manifest.rig.animations.find(({ id }) => id === 'walk')!.directions!.push('east');
+	manifest.actionLayers!.pairs[0].blocked.push('boots');
+	const steered = new Paperdoll({ manifest });
+	steered.play('walk', 'south');
+	steered.setActionLayering(true);
+	expect(steered.playAction('slash', 'south')).toBe('layered');
+	const lower = () =>
+		steered
+			.layers()
+			.find(({ sheet }: { sheet: string }) => sheet.startsWith('sprites/actions/lower/'));
+	steered.setDirection('east');
+	steered.update(50);
+	expect(lower().sx).toBe(0);
+	steered.setDirection('south');
+	expect(lower().sx).toBe(64);
+	steered.equip('feet', 'boots');
+	expect(lower()).toBeUndefined();
+	steered.equip('feet', null);
+	expect(lower()).toBeUndefined();
+	expect(steered.actionPlaying).toBe(true);
+	expect(steered.playAction('slash', 'south')).toBe('layered');
 });
 
 function withGearCoverageGaps(project: Project) {
@@ -686,8 +780,8 @@ func verify():
 	doll.set_action_layering(true)
 	ok = ok and doll.play_action("slash", "south") == "layered"
 	ok = ok and doll._action_nodes.size() >= 2
-	ok = ok and doll._action_nodes[0].texture.atlas.resource_path.contains("/action/lower/")
-	ok = ok and doll._action_nodes[1].texture.atlas.resource_path.contains("/action/upper/")
+	ok = ok and doll._action_nodes[0].texture.atlas.resource_path.contains("/sprites/actions/lower/")
+	ok = ok and doll._action_nodes[1].texture.atlas.resource_path.contains("/sprites/actions/upper/")
 	ok = ok and doll.play_action("missing", "south") == "" and doll.is_action_playing()
 	doll.set_action_layering(false)
 	doll.body.frame = 1

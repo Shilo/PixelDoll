@@ -27,8 +27,10 @@ import {
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
 import {
+	assertItemVariantPlan,
 	defaultItemVariantCount,
 	planItemVariants,
+	prepareRigSetupLooks,
 	quoteItemVariants,
 	shopInpaintGens
 } from '../../src/lib/items/variations.ts';
@@ -1257,6 +1259,49 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 	for (const cb of ledger.listeners) cb({ jobs: [...ledger.records.values()] });
 	const restored = await draftItemVariant(f.ctx, plan, receipt.id, 2, 'restored', archivedReceipt);
 	expect((await evaluateItem(restored, f.ctx)).cells[0].out).toEqual(f.dressed);
+	const beforeSetup = structuredClone(f.ctx.rec);
+	const batch = {
+		id: 'look',
+		input: { name: 'Variations', slot: plan.spec.slot, prompt: plan.spec.prompt, count: 3 },
+		plan,
+		receiptId: receipt.id,
+		savedSource: archivedReceipt,
+		finishes: {},
+		accepted: []
+	};
+	beforeSetup.itemVariations = {
+		live: batch,
+		archived: {
+			...batch,
+			id: 'archived',
+			directionSource: {
+				manifest: structuredClone(beforeSetup.manifest),
+				skeletons: beforeSetup.skeletons
+			}
+		}
+	};
+	const afterSetup = structuredClone(beforeSetup);
+	afterSetup.character = { id: 'new-registration', looks: '' };
+	afterSetup.manifest.rig.template = 'mannequin';
+	const changed = structuredClone(afterSetup);
+	changed.manifest.rig.pivot.x++;
+	(await prepareRigSetupLooks(beforeSetup, changed))(changed);
+	expect(changed.itemVariations!.live.plan.version).toBe(plan.version);
+	(await prepareRigSetupLooks(beforeSetup, afterSetup))(afterSetup);
+	for (const updated of Object.values(afterSetup.itemVariations!)) {
+		const rec = { ...afterSetup, ...updated.directionSource };
+		const ctx = { rec, project: { ...f.ctx.project, manifest: rec.manifest } };
+		await assertItemVariantPlan(rec, updated.plan);
+		const recovered = await draftItemVariant(
+			ctx,
+			updated.plan,
+			receipt.id,
+			2,
+			'recovered',
+			updated.savedSource
+		);
+		expect((await evaluateItem(recovered, ctx)).cells[0].out).toEqual(f.dressed);
+	}
 	expect(ledger.enqueues).toBe(1);
 	ledger.records.set(receipt.id, receipt);
 	for (const cb of ledger.listeners) cb({ jobs: [...ledger.records.values()] });

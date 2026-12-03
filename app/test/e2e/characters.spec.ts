@@ -477,6 +477,17 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await expect(page.locator('.selected-name-text')).toHaveText('Adventurer (demo)');
 	await expect(page.locator('.character-row strong .bu-muted')).toHaveText('(demo)');
+	const demoActions = page.getByRole('button', {
+		name: 'More actions for Adventurer (demo)',
+		exact: true
+	});
+	await demoActions.click();
+	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	const demoWindow = page.locator('dialog.character-window[open]');
+	await openItemSection(demoWindow, 'Cost');
+	await expect(demoWindow.getByText('Demo art is free', { exact: true })).toBeVisible();
+	await expect(demoWindow.getByText('$0.00 · 0 gens', { exact: true })).toBeVisible();
+	await demoWindow.getByRole('button', { name: 'Close', exact: true }).click();
 	await page
 		.getByRole('button', { name: 'More actions for Adventurer (demo)', exact: true })
 		.click();
@@ -502,6 +513,8 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
 	const savedWindow = page.locator('dialog.character-window[open]');
 	await openItemSection(savedWindow, 'Cost');
+	await expect(savedWindow.getByText('Demo art is free', { exact: true })).toBeVisible();
+	await expect(savedWindow.getByText('$0.00 · 0 gens', { exact: true })).toBeVisible();
 	await savedWindow.getByRole('button', { name: /^Cost estimate/ }).click();
 	const estimate = page.getByRole('dialog', { name: 'Cost estimate', exact: true });
 	// Opened from the window, its Back returns there.
@@ -1097,10 +1110,11 @@ test('experimental native attack imports with warnings and exact frame stepping 
 		.getByRole('dialog')
 		.getByRole('button', { name: 'Back to Export', exact: true })
 		.click();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const exported = await unzip(await readFile((await (await downloading).path())!)),
-		project = JSON.parse(new TextDecoder().decode(exported.get('project.json')!));
+		project = JSON.parse(new TextDecoder().decode(exported.get('source/project.json')!));
 	expect(
 		project.manifest.items.every(
 			(item: { qa: { status: string; unmeasured: boolean } }) =>
@@ -1237,11 +1251,16 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 			body: Buffer.from(route.request().url().includes(wrongId) ? wrongZip : bytes)
 		});
 	});
-	const motion = move.getByRole('textbox', { name: 'Describe the motion' });
-	await motion.fill('A move draft to keep while linking');
 	await expect(move.getByRole('combobox', { name: 'More templates' })).toBeDisabled();
-	await move.getByRole('button', { name: 'Link PixelLab character', exact: true }).click();
+	await expect(
+		move.getByRole('button', { name: 'Link PixelLab character', exact: true })
+	).toHaveCount(0);
+	await expect(move).not.toContainText('Templates use the original character’s standing artwork.');
+	await move.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.locator('.project-btn').click();
+	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 	const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
+	await setup.getByRole('button', { name: 'Link PixelLab character', exact: true }).click();
 	const linking = page.getByRole('dialog', { name: 'PixelLab character link', exact: true });
 	const link = linking.getByLabel('PixelLab character ID or creator link', { exact: true });
 	const viewLink = (dialog: Locator) =>
@@ -1258,9 +1277,10 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await expect(linking.getByText(/^The standing views don’t match/)).toBeVisible();
 	await link.fill(`https://www.pixellab.ai/create-character/${ID}`);
 	await link.press('Enter');
-	await expect(viewLink(linking)).toHaveAttribute('href', new RegExp(ID));
-	await linking.getByRole('button', { name: 'Done', exact: true }).click();
-	await expect(motion).toHaveValue('A move draft to keep while linking');
+	await expect(viewLink(setup)).toHaveAttribute('href', new RegExp(ID));
+	await setup.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await move.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(
 		move.getByRole('button', { name: 'Connect PixelLab…', exact: true })
 	).toHaveAccessibleDescription('Connect PixelLab to check which templates you can use.');
@@ -2218,43 +2238,90 @@ test('PixelLab link import initially selects all compatible states and sibling m
 	expect(requests).toEqual(['GET']);
 });
 
-test('a character picked from PixelLab gains its equipment items from the Equipment spritesheets ZIP', async ({
+test('a paper doll picked from PixelLab brings its equipment, and a failed equipment download can be retried', async ({
 	page,
 	context
 }) => {
+	await page.addInitScript(() =>
+		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key')
+	);
 	const body = makeImg(48, 48),
-		cap = makeImg(48, 48);
-	body.data.set([180, 100, 80, 255], (30 * 48 + 24) * 4);
-	cap.data.set([40, 160, 60, 255], (29 * 48 + 24) * 4);
+		cap = makeImg(48, 48),
+		wave = makeImg(48, 48),
+		waveCap = makeImg(48, 48);
+	for (let y = 15; y < 44; y++) {
+		body.data.set([180, 100, 80, 255], (y * 48 + 24) * 4);
+		wave.data.set([180, 100, 80, 255], (y * 48 + 25) * 4);
+	}
+	cap.data.set([40, 160, 60, 255], (14 * 48 + 24) * 4);
+	waveCap.data.set([40, 160, 60, 255], (14 * 48 + 25) * 4);
+	const bodyPng = await encodePngBytes(body);
 	const character = await zip([
 		{
 			name: 'metadata.json',
-			data: new TextEncoder().encode(JSON.stringify({ name: 'Paper hero', view: 'high top-down' }))
-		},
-		{ name: 'rotations/south.png', data: await encodePngBytes(body) }
-	]);
-	const equipment = await zip([
-		{
-			name: 'layers/paperdoll.json',
 			data: new TextEncoder().encode(
 				JSON.stringify({
-					size: { width: 48, height: 48 },
-					directions: ['south'],
-					slots: [{ name: 'head', variants: [{ description: 'Cap', folder: 'head/1_Cap' }] }],
-					poses: [{ name: 'Base', description: null, folder: 'base' }],
-					animations: []
+					states: [
+						{
+							character: { id: ID, name: 'Paper hero', view: 'high top-down' },
+							folder: 'Idle',
+							frames: { rotations: { south: 'Idle/rotations/south.png' } }
+						}
+					]
 				})
 			)
 		},
-		{ name: 'layers/poses/base/south.png', data: await encodePngBytes(body) },
-		{ name: 'layers/layers/head/1_Cap/base/south.png', data: await encodePngBytes(cap) }
+		{ name: 'Idle/rotations/south.png', data: bodyPng }
 	]);
-	await context.route('https://api.pixellab.ai/**', (route) =>
-		route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) })
-	);
-	await context.route('https://www.pixellab.ai/**', (route) =>
-		route.fulfill({ contentType: 'text/html', body: '' })
-	);
+	const equipment = await zip([
+		{
+			name: 'outfit.json',
+			data: new TextEncoder().encode(
+				JSON.stringify({
+					character: 'Paper hero',
+					canvas: { width: 48, height: 48 },
+					directions: ['south'],
+					draw_order: ['head'],
+					items: [{ slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-1' }],
+					// A move only the equipment has: it comes in with the retried download.
+					animations: [{ name: 'wave', folder: 'wave-1', framing: {} }]
+				})
+			)
+		},
+		{ name: 'bare/rotations/south.png', data: bodyPng },
+		{ name: 'items/head-cap-1/rotations/south.png', data: await encodePngBytes(cap) },
+		{ name: 'bare/animations/wave-1/south/frame_000.png', data: await encodePngBytes(wave) },
+		{
+			name: 'items/head-cap-1/animations/wave-1/south/frame_000.png',
+			data: await encodePngBytes(waveCap)
+		}
+	]);
+	let equipmentCalls = 0;
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		const req = route.request(),
+			path = new URL(req.url()).pathname;
+		if (req.method() !== 'GET') return route.abort();
+		if (path.endsWith('/equipment/export')) {
+			expect(req.headers().authorization).toBe('Bearer test-only-not-a-real-key');
+			// The first download fails; Try again gets it.
+			return ++equipmentCalls === 1
+				? route.fulfill({ status: 500, json: { detail: 'Server error' } })
+				: route.fulfill({ contentType: 'application/zip', body: Buffer.from(equipment) });
+		}
+		if (path.endsWith('/zip')) {
+			expect(req.headers().authorization).toBeUndefined();
+			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) });
+		}
+		if (path === '/v2/characters') return route.fulfill({ json: { total: 0, characters: [] } });
+		if (path === '/v2/balance')
+			return route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+				}
+			});
+		return route.abort();
+	});
 	await openStudio(page, '/');
 	await page.locator('.project-btn').click();
 	await page
@@ -2265,49 +2332,16 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
 	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
 	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
-	await expect(dialog.locator('.import-preview')).toContainText('1 direction');
+	// The body still comes in, with the reason and a way to get the items.
+	const notice = dialog.getByRole('status').filter({ hasText: 'equipment items for now' });
+	await expect(notice).toContainText('PixelLab’s equipment download failed (500).');
 	await expect(dialog.locator('.import-preview')).not.toContainText('equipment item');
-	const step = dialog.getByRole('region', {
-		name: 'Separate equipment items (optional)',
-		exact: true
-	});
-	const popup = page.waitForEvent('popup');
-	await step.getByRole('link', { name: 'Open character in PixelLab', exact: true }).click();
-	expect((await popup).url()).toContain(`pixellab.ai/create-character/${ID}`);
-	// Closing the file picker fires a bubbling cancel; it must not ask to discard the review.
-	await step
-		.getByLabel('Equipment ZIP', { exact: true })
-		.evaluate((input) => input.dispatchEvent(new Event('cancel', { bubbles: true })));
-	await expect(page.getByRole('alertdialog', { name: 'Discard changes?' })).toHaveCount(0);
-	// A ZIP dropped anywhere on the dialog is read as equipment: the body-only ZIP is refused.
-	await dialog.getByRole('heading', { name: 'Import from PixelLab' }).evaluate((target, bytes) => {
-		const files = new DataTransfer();
-		files.items.add(new File([new Uint8Array(bytes)], 'Hero.zip', { type: 'application/zip' }));
-		for (const type of ['dragenter', 'dragover', 'drop'])
-			target.dispatchEvent(
-				new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: files })
-			);
-	}, Array.from(character));
-	await expect(dialog).toContainText('This ZIP has no PixelLab items.');
-	const chooser = page.waitForEvent('filechooser');
-	await step
-		.getByRole('button', { name: 'Drop the ZIP here or choose a file', exact: true })
-		.click();
-	await (
-		await chooser
-	).setFiles({
-		name: 'Paper_hero.zip',
-		mimeType: 'application/zip',
-		buffer: Buffer.from(equipment)
-	});
-	await expect(dialog).toContainText('Added 1 equipment item.');
+	await notice.getByRole('button', { name: 'Try again', exact: true }).click();
 	await expect(dialog.locator('.import-preview')).toContainText('1 equipment item');
-	await expect(step).toHaveCount(0);
-	await expect(dialog.getByLabel('Character name', { exact: true })).toHaveValue('Paper hero');
-	await expect(dialog).not.toContainText('Set up the pose rig to fit gear');
+	await expect(notice).toHaveCount(0);
+	await dialog.getByLabel('Character name', { exact: true }).fill('Paper hero');
 	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Paper hero');
-	// The matching artwork keeps the picked character's camera and PixelLab registration.
 	await expect
 		.poll(() =>
 			page.evaluate(
@@ -2322,7 +2356,15 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 								resolve(
 									q.result
 										.filter((value) => value?.manifest?.name === 'Paper hero')
-										.map((value) => [value.manifest.rig.view, value.character?.id])
+										.map((value) => [
+											value.manifest.rig.view,
+											value.character?.id,
+											value.manifest.items
+												.filter((item: { slot: string }) => item.slot !== 'body')
+												.map((item: { name: string }) => item.name),
+											Object.keys(value.manifest.presets[0].items),
+											value.manifest.rig.animations.map((clip: { id: string }) => clip.id)
+										])
 								);
 							};
 							q.onerror = () => reject(q.error);
@@ -2330,9 +2372,8 @@ test('a character picked from PixelLab gains its equipment items from the Equipm
 					})
 			)
 		)
-		.toEqual([['high top-down', ID]]);
-	await expect(dialog).toHaveCount(0);
-	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
+		.toEqual([['high top-down', ID, ['Cap'], ['body', 'head'], ['default', 'wave']]]);
+	expect(equipmentCalls).toBe(2);
 });
 
 test('a canceled library error cannot affect a newly opened device ZIP preview', async ({
@@ -3182,6 +3223,7 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 	await openStudio(page, '/');
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);
@@ -3301,6 +3343,7 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await openStudio(page, '/');
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const bytes = await readFile((await (await download).path())!);
@@ -3550,6 +3593,13 @@ test('PixelLab library connection, pagination and direct import use only free re
 				}
 			});
 		}
+		if (url.pathname.endsWith('/equipment/export')) {
+			expect(req.headers().authorization).toBe('Bearer test-only-not-a-real-key');
+			return route.fulfill({
+				status: 404,
+				json: { detail: 'This character has no equipment yet' }
+			});
+		}
 		if (url.pathname.endsWith('/zip')) {
 			expect(req.headers().authorization).toBeUndefined();
 			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(data) });
@@ -3690,6 +3740,8 @@ test('PixelLab library connection, pagination and direct import use only free re
 			.locator('.bu-notice[data-size="compact"]')
 			.filter({ hasText: 'Clothes drawn on the body' })
 	).toBeVisible();
+	// No equipment is the routine answer, not a problem.
+	await expect(dialog).not.toContainText('equipment items for now');
 	// Back drops the staged review, so it asks first.
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
 	await page
@@ -3704,7 +3756,10 @@ test('PixelLab library connection, pagination and direct import use only free re
 		.locator('.api-peek:popover-open')
 		.getByRole('button', { name: 'Preview Page two hero', exact: true })
 		.click();
-	await expect(page.locator('.peek-call')).toContainText(`/characters/${ID}/zip`);
+	await expect(page.locator('.peek-call')).toContainText([
+		`/characters/${ID}/zip`,
+		`/characters/${ID}/equipment/export`
+	]);
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /Page two hero/ }).click();
 	await expect(page.getByRole('img', { name: 'Character import preview' })).toBeVisible();
@@ -3766,6 +3821,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(page.getByRole('alert')).toContainText('pending generation work');
 	expect(calls.every((c) => c.startsWith('GET '))).toBe(true);
 	expect(calls).toContain(`GET /v2/characters/${ID}/zip`);
+	expect(calls).toContain(`GET /v2/characters/${ID}/equipment/export`);
 	expect(calls).toContain(`GET /v2/characters/${ID}`);
 });
 
@@ -5827,6 +5883,28 @@ test('accepted appearance warnings remain visible with clean or removed frame QA
 	}, id);
 	await expect(pane.locator('.window-status')).toContainText('Accepted');
 	await expect(pane.getByText('The design has gray smudges', { exact: true })).toBeVisible();
+	await pane.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const { doc, ui } = await import(path);
+		ui.details = doc.id;
+		ui.sheet = 'details';
+	});
+	const character = page.locator('dialog.character-window[open]');
+	await openItemSection(character, 'Cost');
+	await expect(
+		character.locator('.kv').getByText('$0.14 · 10 gens', { exact: true })
+	).toBeVisible();
+	await expect(
+		character.getByText(/Generation value estimated at Tier 1 list rates/)
+	).toBeVisible();
+	await character.getByRole('button', { name: /^Cost estimate/ }).click();
+	const estimate = page.getByRole('dialog', { name: 'Cost estimate', exact: true });
+	await estimate.locator('details.details > summary').click();
+	const recorded = estimate.locator('.line').filter({ hasText: 'Recorded usage' });
+	await expect(recorded).toContainText('$0.14');
+	await expect(recorded).toContainText('10 gens');
+	await expect(recorded).toContainText('Generation value estimated at Tier 1 list rates');
 });
 
 // Character loading across several saved characters. Each copy of the demo is tinted, so every character has its own pixels

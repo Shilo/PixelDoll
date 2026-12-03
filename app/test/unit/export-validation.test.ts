@@ -105,6 +105,7 @@ test('sparse anchors remain editable and feed action sheets before portable proj
 	const out = await exportFiles(p, {
 		engines: ['phaser'],
 		baked: false,
+		includeEditable: true,
 		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
 	});
 	expect(out.errors).toEqual([]);
@@ -116,7 +117,7 @@ test('sparse anchors remain editable and feed action sheets before portable proj
 	expect(portable.actionLayers?.planes[0].anchors[0].cells).toEqual([[33, 33], null, [33, 33]]);
 	expect(Object.hasOwn(walk, 1)).toBe(false);
 
-	const editable = json('project.json').manifest as Manifest;
+	const editable = json('source/project.json').manifest as Manifest;
 	expect(editable.rig.anchors?.hip?.walk?.south).toEqual([[32, 32], null, [32, 32]]);
 	const imported = await readCharacterZip(await zip(out.entries));
 	const row = imported.project.manifest.rig.anchors!.hip!.walk.south!;

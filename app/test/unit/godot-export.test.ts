@@ -90,7 +90,7 @@ test('Godot retains every alternate item as a scene dependency and uses raw sour
 	const library = files.get('godot/library.tres')!;
 	for (const name of ['base', 'a', 'b']) expect(library).toContain(`path="${name}_main.tres"`);
 	expect(library).toContain('metadata/manifest = {');
-	expect(files.get('godot/a_main.tres')).toContain('../sources/layers/hair/a/main/walk-fast.png');
+	expect(files.get('godot/a_main.tres')).toContain('../sprites/palettes/hair/a/main/walk-fast.png');
 	expect(files.get('godot/README.txt')).toContain('selected-scene');
 });
 
@@ -358,16 +358,16 @@ func run() -> void:
 	await process_frame
 	check(doll.name == "native_doll", "Scene identity uses the character export ID")
 	check(doll.anim == "walk-fast" and doll.dir == "south", "Startup skips empty moves and unavailable first rig view")
-	check(doll._shown("body") == "${nativeBodyId}~${nativeHatId}~${nativeCapeId}", "Both cutters select the combined body")
+	check(doll._shown("base") == "${nativeBodyId}~${nativeHatId}~${nativeCapeId}", "Both cutters select the combined body")
 	var image: Image = doll.body.sprite_frames.get_frame_texture(doll.body.animation, doll.body.frame).get_image()
 	check(image.get_pixel(20, 12).a == 0 and image.get_pixel(44, 16).a == 0, "Both cuts remain transparent")
 	doll.equip("head", "")
-	check(doll._shown("body") == "${nativeBodyId}~${nativeCapeId}", "One removed cutter restores its original body pixels")
+	check(doll._shown("base") == "${nativeBodyId}~${nativeCapeId}", "One removed cutter restores its original body pixels")
 	doll.equip("back", "")
-	check(doll._shown("body") == "${nativeBodyId}", "Removing all cutters restores the original body")
+	check(doll._shown("base") == "${nativeBodyId}", "Removing all cutters restores the original body")
 	doll.equip("back", "${nativeCapeId}")
 	doll.equip("head", "${nativeHatId}")
-	check(doll._shown("body") == "${nativeBodyId}~${nativeHatId}~${nativeCapeId}", "Equipment order leaves both cuts applied")
+	check(doll._shown("base") == "${nativeBodyId}~${nativeHatId}~${nativeCapeId}", "Equipment order leaves both cuts applied")
 	doll.play_anim("walk-fast", "west")
 	image = doll.body.sprite_frames.get_frame_texture(doll.body.animation, doll.body.frame).get_image()
 	check(image.get_pixel(43, 12).a == 0 and image.get_pixel(19, 16).a == 0, "Mirrored combined cuts remain transparent")
@@ -385,9 +385,9 @@ func run() -> void:
 	check(doll.dir == "south", "Unavailable view must not replace active playback")
 	check(not doll.play_anim("empty", "south"), "Unavailable move reports failure")
 	check(doll.anim == "walk-fast", "Empty move must not replace active playback")
-	check(doll.equipped.body == "${nativeBodyId}", "Default must retain frozen base even with body:null")
+	check(doll.equipped.base == "${nativeBodyId}", "Default must retain frozen base even with base:null")
 	check(color(doll, "hair") == Color.BLUE, "Default must use sourceSheets and defaultVariant")
-	check(color(doll, "body") == Color8(100, 100, 100), "Equal source RGBs must remain owner-local")
+	check(color(doll, "base") == Color8(100, 100, 100), "Equal source RGBs must remain owner-local")
 	doll.play_anim("walk_fast", "south")
 	doll.body.set_frame_and_progress(1, 0.4)
 	doll.set_preset("red")
@@ -421,9 +421,9 @@ func run() -> void:
 	var idle = load("res://godot/Paperdoll.tscn").instantiate()
 	check(not idle.set_direction("south"), "Turning without an active move reports failure")
 	idle.free()
-	check(not doll.equip("body", ""), "Frozen-body mutation reports failure")
+	check(not doll.equip("base", ""), "Frozen-body mutation reports failure")
 	check(not doll.equip("hair", "${nativeBodyId}"), "Wrong-slot equipment reports failure")
-	check(doll.equipped.body == "${nativeBodyId}" and doll.equipped.hair == "a", "Frozen base and wrong-slot guards")
+	check(doll.equipped.base == "${nativeBodyId}" and doll.equipped.hair == "a", "Frozen base and wrong-slot guards")
 	check(doll.equip("shield_extra", "shield_extra"), "Custom left-hand equipment loads")
 	check(doll.equip("weapon_extra", "weapon_extra"), "Custom right-hand equipment loads")
 	check(not doll.get_node("shield_extra_fg").visible, "Two-handed custom weapon hides copied off-hand slots")
@@ -463,18 +463,18 @@ func run() -> void:
 	doll.play_anim("walk-fast", "south", true)
 	for tick in 9:
 		await process_frame
-	check(doll.body.frame > 0 and not state_marked(doll, "body", 5), "The Move animates without State pixels")
+	check(doll.body.frame > 0 and not state_marked(doll, "base", 5), "The Move animates without State pixels")
 	check(doll.play_anim("ready-stance", "south"), "Explicit State selection uses its public ID")
 	check(doll.anim == "ready-stance" and doll.body.animation == "ready-stance_south" and doll.get_node("hair_fg").animation == "ready-stance_south", "State selection drives every layer")
-	check(doll.body.frame == 0 and state_marked(doll, "body", 5) and state_marked(doll, "hair", 5), "Selecting a State during a Move shows the State cell")
+	check(doll.body.frame == 0 and state_marked(doll, "base", 5) and state_marked(doll, "hair", 5), "Selecting a State during a Move shows the State cell")
 	for tick in 20:
 		await process_frame
 	check(doll.body.sprite_frames.get_frame_count("ready-stance_south") == 1 and not doll.body.is_playing() and doll.body.frame == 0, "Non-looping State completes on its one cell")
-	check(state_marked(doll, "body", 5) and state_marked(doll, "hair", 5), "Completed State holds its cell on every layer")
+	check(state_marked(doll, "base", 5) and state_marked(doll, "hair", 5), "Completed State holds its cell on every layer")
 	doll.play_anim("ready-stance", "west")
-	check(doll.body.frame == 0 and state_marked(doll, "body", 58) and state_marked(doll, "hair", 58), "Mirrored State shows the mirrored State cell")
+	check(doll.body.frame == 0 and state_marked(doll, "base", 58) and state_marked(doll, "hair", 58), "Mirrored State shows the mirrored State cell")
 	doll.play_anim("walk-fast", "south")
-	check(doll.body.animation == "walk-fast_south" and doll.body.frame == 0 and doll.body.is_playing() and not state_marked(doll, "body", 5), "Selecting a Move after a State starts the Move")
+	check(doll.body.animation == "walk-fast_south" and doll.body.frame == 0 and doll.body.is_playing() and not state_marked(doll, "base", 5), "Selecting a Move after a State starts the Move")
 	doll.play_anim("once", "south", true)
 	for tick in 20:
 		await process_frame

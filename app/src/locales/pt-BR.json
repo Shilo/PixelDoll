@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Este personagem não está mais salvo.",
 		"withItems": "Com itens",
-		"itemCost": {
-			"one": "{cost} · {n} item",
-			"other": "{cost} · {n} itens"
-		},
 		"noGenerationDetailsWereSavedForThis": "Nenhum detalhe de geração foi salvo para este personagem."
 	},
 	"directionsSheet": {
@@ -907,7 +903,6 @@
 		"characterView": "Vista do personagem",
 		"mountSettings": "Configurações da montaria",
 		"titleMountSettingsMounted": "Configurações da montaria (em uso)",
-		"titleRandomLookItemsAndColors": "Sortear visual (itens e cores)",
 		"shareCharacter": "Compartilhar personagem",
 		"export": "Exportar",
 		"moreOptions": "Mais opções",
@@ -959,6 +954,10 @@
 		"favoriteSaveFailed": "Não foi possível salvar os favoritos. Tente novamente.",
 		"moveItemTo": "Mover para espaço",
 		"dragItem": "Arrastando {name}. Solte em outro espaço.",
+
+		"moveItemBack": "Voltar às ações do item",
+		"moveItemTookOff": "{names} saiu do visual.",
+
 		"itemMoved": "{name} foi movido para {label}.",
 		"itemMoveBusy": "Conclua ou descarte a geração relacionada antes de mover este item.",
 		"itemMoveChanged": "O item ou o espaço mudou. Tente novamente.",
@@ -967,6 +966,10 @@
 		"notShownInMove": "Não aparece nesta animação",
 		"notShownInMoveNote": "O item está equipado, mas não aparece porque faltam quadros em todas as vistas desta animação.",
 		"randomLowerItem": "Sortear item: {lower}",
+		"randomLowerItemAndColor": "Sortear item e cor: {lower}",
+		"randomLookAndColors": "Sortear visual e cores",
+		"tryRandomLook": "Experimentar um visual aleatório",
+		"tryRandomLookAndColors": "Experimentar um visual aleatório com cores aleatórias",
 		"newLowerItem": "Novo item: {lower}",
 		"noMatchingItems": "Nenhum item correspondente",
 		"labelItems": "Itens de {label}",
@@ -1302,7 +1305,8 @@
 			"noZip": "Nenhum ZIP disponível",
 			"readyNotes": "Pronto ·",
 			"seeNotes": "consulte as notas de exportação",
-			"free": "Grátis · inclui uma cópia editável",
+			"editableSource": "Incluir projeto do PixelDoll",
+			"editableSourceHint": "Salva as imagens originais e os dados de edição no ZIP para você importá-lo novamente no PixelDoll mais tarde.",
 			"downloadArtwork": "Baixar ZIP com a arte",
 			"downloadSize": "Baixar ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1321,6 +1325,8 @@
 			"dressed": "Incluir folhas do personagem equipado",
 			"dressedHint": "Adiciona folhas de sprites em PNG para o visual atual e cada traje salvo, com o corpo e os itens equipados juntos. As camadas separadas sempre são incluídas, exceto nas folhas para RPG Maker, que sempre combinam as camadas.",
 			"actionLayers": "Camadas de ataque em movimento",
+			"directionStrips": "Incluir faixas por direção",
+			"directionStripsHint": "Apenas para PNG + JSON. Adiciona ao ZIP e à pasta de projeto vinculada PNGs horizontais para ferramentas como o GameMaker.",
 			"actionLayersHint": "Adiciona ao ZIP partes do corpo para ataques compatíveis durante a caminhada. Usa as configurações de movimento e cintura do modo de jogo, mesmo se \"Caminhar enquanto ataca\" estiver desativado lá. Somente Phaser, GDevelop, Godot e Unity usam estas camadas.",
 			"actionLayersOn": "Ativado",
 			"actionLayersOff": "Desativado",
@@ -1362,7 +1368,11 @@
 			},
 			"generic": {
 				"sub": "Integração personalizada",
-				"detail": "Folhas e tiras de camadas com tempos dos quadros, pivôs e dados de equipamentos e paletas. Sua engine precisa de código para ler essas regras."
+				"detail": "Folhas de sprites por camada com tempos, pivôs, equipamento e dados de paleta. Seu motor precisa de código para ler essas regras."
+			},
+			"javascript": {
+				"sub": "Runtime independente",
+				"detail": "Folhas de sprites em camadas, um player JavaScript sem dependências e um exemplo para navegador. Use seu próprio renderizador."
 			},
 			"rpgMaker": {
 				"sub": "Folhas de caminhada",
@@ -1614,6 +1624,7 @@
 			"stateMovesLeftOut": "As animações de “{state}” ficaram de fora: esse estado usa outro tamanho de personagem ou outra vista de câmera. Importe-o como um personagem separado.",
 			"paperDollPoses": "Só a pose base foi importada. As outras poses do boneco de papel ficaram de fora.",
 			"paperDollVariant": "“{item}” ficou de fora: não há imagens dele nesta exportação.",
+			"equipmentMismatch": "O equipamento do PixelLab deste personagem mostra outro corpo, então os itens dele ficaram de fora.",
 			"paperDollLayers": "Alguns quadros de “{item}” ficaram de fora: eles não cabem nos quadros do personagem.",
 			"tooManyMoves": "Só as primeiras {kept} animações foram importadas; outras {left} ficaram de fora. Um personagem comporta até 99 animações além da pose em pé.",
 			"obliqueView": "O PixelLab desenhou este personagem em vista oblíqua. A imagem é mantida como está; novos itens e animações usam a câmera de cima alta, então confira se eles se encaixam.",
@@ -1637,7 +1648,7 @@
 			"tooManyPixels": "Este personagem tem pixels de imagem demais, contando referências repetidas a quadros. Exporte menos itens ou animações.",
 			"tooManyPixelsStates": "Este personagem tem pixels de imagem demais, contando referências repetidas a quadros. Selecione menos estados ou exporte menos animações.",
 			"multipleFolders": "Este ZIP contém várias pastas de personagem. Escolha um ZIP com uma única pasta de personagem. Estados do PixelLab em um único metadata.json são compatíveis.",
-			"unsupportedArchive": "Este ZIP precisa de um metadata.json do PixelLab ou um project.json do PixelDoll. Pastas de PNGs sem estrutura definida e ZIPs de folhas de sprites precisam de um layout de direções e quadros e ainda não são compatíveis.",
+			"unsupportedArchive": "Este ZIP precisa de um metadata.json do PixelLab ou um project.json do PixelDoll. Pastas de PNGs sem estrutura definida e ZIPs de folhas de sprites precisam de um layout de direções e quadros e ainda não são compatíveis. Para reabrir uma exportação do PixelDoll, ative “Incluir projeto do PixelDoll” antes de baixar.",
 			"incompatible": "O personagem não é compatível: {details}",
 			"noVisibleBase": "O personagem não tem quadros visíveis no corpo base.",
 			"archivePixels": "Este ZIP tem pixels de imagem demais. Exporte um personagem menor ou menos animações.",
@@ -1670,7 +1681,7 @@
 			"cutPixels": "{path} perderia {cut} pixels visíveis em uma célula de {frame} px. Importe um personagem menor. A arte nunca é redimensionada.",
 			"emptyFrame": "{path} é um quadro vazio.",
 			"nameLength": "Digite um nome de personagem com 1 a 60 caracteres.",
-			"paperDollShape": "Esta exportação de boneco de papel tem um paperdoll.json inválido. Baixe-a novamente no PixelLab.",
+			"paperDollShape": "Esta exportação de boneco de papel tem um {file} inválido. Baixe-a novamente no PixelLab.",
 			"paperDollFile": "Falta {path} nesta exportação de boneco de papel. Baixe-a novamente no PixelLab.",
 			"pixelLabPending": "O PixelLab ainda está gerando este personagem. Tente importar novamente quando terminar.",
 			"pixelLabNotFound": "O PixelLab não encontrou este personagem.",
@@ -1678,35 +1689,17 @@
 			"pixelLabExport": "A exportação do PixelLab falhou ({status}). Tente novamente mais tarde.",
 			"pixelLabTooLarge": "Este ZIP de personagem passa do limite de importação de 64 MB.",
 			"pixelLabEmpty": "O PixelLab retornou uma exportação vazia.",
-			"noEquipment": "Este ZIP não tem itens do PixelLab. No PixelLab, escolha Export → Equipment spritesheets (ZIP)."
+			"equipmentPending": "O PixelLab ainda está criando o equipamento deste personagem. Tente novamente quando terminar.",
+			"equipmentExport": "O download do equipamento do PixelLab falhou ({status}). Tente novamente mais tarde.",
+			"equipmentNotYours": "O PixelLab só compartilha o equipamento de um personagem com a conta que o criou."
 		},
 		"titleFile": "Importar do arquivo",
 		"movesLeftOut": "As animações e os estados sem imagem nessas direções ficam de fora: {moves}.",
 		"movesMismatch": "Estas animações usam outro tamanho de personagem ou outra vista de câmera. Importe esse estado como um personagem separado.",
 		"equipment": {
-			"title": "Itens de equipamento separados (opcional)",
-			"hint": "Para um paper doll, exporte o ZIP de Equipment spritesheets no PixelLab e solte-o aqui para adicionar o equipamento como itens separados.",
-			"instructions": "Instruções",
-			"steps": {
-				"open": "Selecione {open} no PixelLab.",
-				"export": "Na página do personagem, selecione {export} no topo e depois {equipment}.",
-				"drop": "Solte o ZIP baixado em qualquer lugar aqui ou selecione {drop}."
-			},
-			"example": "Exemplo do PixelLab",
-			"menuImage": "Menu Export do PixelLab com Equipment spritesheets (ZIP) em destaque",
-			"open": "Abrir personagem no PixelLab",
-			"openName": "Abrir personagem",
-			"zip": "ZIP de equipamentos",
-			"drop": "Solte o ZIP aqui ou escolha um arquivo",
-			"release": "Solte para adicionar o equipamento",
-			"added": {
-				"one": "{count} item de equipamento adicionado.",
-				"other": "{count} itens de equipamento adicionados."
-			},
-			"mismatch": {
-				"one": "Este ZIP mostra outro corpo. Confira se é o mesmo personagem. {count} item de equipamento adicionado.",
-				"other": "Este ZIP mostra outro corpo. Confira se é o mesmo personagem. {count} itens de equipamento adicionados."
-			}
+			"withoutItems": "Por enquanto, ele é importado sem os itens de equipamento.",
+			"connect": "Conecte-se ao PixelLab para trazer também os itens de equipamento de um boneco de papel.",
+			"loading": "Obtendo o equipamento do PixelLab…"
 		}
 	},
 	"incompatible": {
@@ -2129,6 +2122,8 @@
 			"listCharactersNote": "Leitura autorizada pela conta, sem usar gerações. As miniaturas da prévia também podem ser baixadas, sem seu token, pelas URLs de arte retornadas.",
 			"downloadZip": "Baixar ZIP do personagem",
 			"downloadZipNote": "Requer um UUID de personagem válido ou link do criador do PixelLab. Download público sem token da conta e sem usar gerações. O ZIP é inspecionado e salvo neste dispositivo.",
+			"downloadEquipment": "Baixar ZIP de equipamento",
+			"downloadEquipmentNote": "Leitura autorizada pela conta, sem usar gerações. Adiciona os itens de um boneco de papel como camadas separadas. O PixelLab responde 404 quando o personagem não tem equipamento.",
 			"createBase": "Criar personagem base",
 			"facingRotation": "Criar giro leve · {direction}",
 			"dressFrozen": {
@@ -2444,7 +2439,6 @@
 		"pixelLabCharacterId": "ID do personagem do PixelLab",
 		"showPixelLabCharacterId": "Mostrar ID do personagem",
 		"hidePixelLabCharacterId": "Ocultar ID do personagem",
-		"managePixelLabLink": "Gerenciar vínculo com o PixelLab…",
 		"replacePixelLabLink": "Trocar vínculo",
 		"pixelLabUnlinked": "Sem vínculo",
 		"pixelLabLinked": "Vinculado",
@@ -2973,7 +2967,9 @@
 		"chooseTemplate": "Escolha um modelo…",
 		"templateUnavailableSlightTurn": "Personagens com giro leve usam a arte salva para os movimentos. Escolha Descrever para criar um movimento.",
 		"templateNeedsStanding": "Escolha a pose em pé e remova os quadros iniciais enviados para usar modelos.",
-		"templateNeedsCharacter": "Os modelos usam as vistas em pé do personagem original.",
+		"registrationCost": "Inclui {gens} gerações para registrar este personagem no PixelLab.",
+		"registrationUnverified": "O PixelLab não conseguiu verificar as vistas em pé registradas. O movimento de modelo ainda não começou.",
+		"registrationStopped": "Confira o registro anterior em Atividade antes de registrar novamente.",
 		"templateLink": "Vincular personagem do PixelLab",
 		"templateLinkInput": "ID do personagem do PixelLab ou link do criador",
 		"templateLinkInvalid": "Digite um ID de personagem do PixelLab ou um link do criador.",
@@ -3083,8 +3079,33 @@
 			"variantSource": "O personagem precisa de uma vista em pé para criar designs.",
 			"variantOutput": "Esta prévia tem um quadro ausente ou inválido.",
 			"savedFrameMissing": "Um quadro salvo deste item está faltando no armazenamento.",
+			"canvasWouldCutArtwork": "A tela da animação cortaria pixels desenhados. A arte salva continua intacta e nenhuma geração de item foi solicitada.",
 			"itemSheetChanged": "Este item ou esta animação mudou desde que o preço da folha foi calculado. Abra o item de novo para revisá-lo. Nenhuma geração foi solicitada.",
 			"itemSheetNoView": "O PixelLab não desenhou o item em nenhuma vista, então nada foi mantido. A folha continua em Atividade."
+		}
+	},
+	"bulkEdit": {
+		"keepCount": "Manter {n}",
+		"finishNeeded": "Precisa finalizar",
+		"noSelectableItems": "Nenhum item selecionável",
+		"selectAllScope": "Selecionar tudo inclui itens ocultos pelos filtros e visuais de pastas fechadas.",
+		"keepAll": "Manter todos",
+		"keepReady": "Manter os visuais prontos",
+		"selectAll": "Selecionar tudo",
+		"clearSelection": "Limpar seleção",
+		"edit": "Editar",
+		"selected": "Seleção: {n}",
+		"trash": "Lixeira…",
+		"restore": "Você pode restaurar a seleção em Configurações → Lixeira.",
+		"restoreWorn": "Os itens equipados na seleção serão removidos. Você pode restaurar a seleção em Configurações → Lixeira.",
+		"changed": "A seleção mudou. Confira e tente novamente.",
+		"itemCount": {
+			"one": "{n} item",
+			"other": "{n} itens"
+		},
+		"folderCount": {
+			"one": "{n} pasta",
+			"other": "{n} pastas"
 		}
 	},
 	"itemDrafts": {
@@ -3720,7 +3741,7 @@
 			"demo": "A arte da demo é grátis"
 		},
 		"tierOneRates": "{basis} · preços do Tier 1",
-		"spentToGo": "Atual ≈ {current} · Gasto {spent} · faltam {toGo}",
+		"spentToGo": "Estimativa da arte salva {current} · Valor registrado {spent} · faltam {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3760,14 +3781,16 @@
 		"moveSetting": "{frames} quadros · {model}",
 		"moveNumber": "Animação {n}",
 		"itemNumber": "Item {n}",
+		"itemEstimateNote": "A estimativa segue seu modelo para itens e considera peças vestidas com instruções só em texto. Imagens de referência e recortes dos quadros podem mudar o preço.",
+		"itemJointChecks": "Verificações de articulações compartilhadas",
 		"imported": "Importada",
 		"frames": "Quadros",
 		"noMoves": "Nenhuma animação",
 		"noItems": "Nenhum item",
 		"showMore": "Mostrar mais",
 		"held": "Na mão",
-		"copiedRemade": "Copiado: refeito para novas animações",
-		"remade": "Refeito para novas animações",
+		"copiedRemade": "O item copiado precisa de um novo design",
+		"remade": "Precisa de um novo design",
 		"fitToMoves": "Ajustar às animações",
 		"standingOnly": "Só em pé",
 		"allMoves": {
@@ -3781,8 +3804,8 @@
 		"recordedUsage": "Uso registrado",
 		"savedArtworkOnly": "Só arte salva",
 		"unpriced": {
-			"one": "{n} chamada sem preço",
-			"other": "{n} chamadas sem preço"
+			"one": "{n} chamada sem custo informado",
+			"other": "{n} chamadas sem custo informado"
 		}
 	},
 	"shortcut": {
@@ -3894,10 +3917,6 @@
 		"title": "Importar itens",
 		"intro": "Um ZIP do PixelDoll, um backup, um personagem compartilhado ou o ZIP de Equipment spritesheets de um paper doll do PixelLab. Grátis quando os itens servem neste personagem.",
 		"drop": "Solte um ZIP aqui",
-		"steps": {
-			"open": "Abra o personagem no PixelLab.",
-			"drop": "Solte aqui o ZIP baixado ou selecione {choose}."
-		},
 		"empty": "Este ZIP não tem itens prontos.",
 		"skipped": {
 			"one": "Não foi possível ler {count} item.",
@@ -4121,6 +4140,7 @@
 		"open": "Abrir personagem",
 		"frameSection": "Quadro e direções",
 		"costSection": "Custo",
+		"generationValue": "Valor das gerações estimado pelo preço de tabela do nível {n}",
 		"adjustFrameDetail": "Mude o tamanho do quadro ou onde o personagem fica nele.",
 		"directionsDetail": "Escolha quais direções são desenhadas e quais espelham outra.",
 		"costEstimateDetail": "Estime quanto custariam mais movimentos, estados e itens.",

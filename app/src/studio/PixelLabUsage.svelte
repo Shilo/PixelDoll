@@ -8,8 +8,15 @@
 		label,
 		compact = false,
 		detailed = false,
+		hideHeading = false,
 		actions
-	}: { label?: string; compact?: boolean; detailed?: boolean; actions?: Snippet } = $props();
+	}: {
+		label?: string;
+		compact?: boolean;
+		detailed?: boolean;
+		hideHeading?: boolean;
+		actions?: Snippet;
+	} = $props();
 	const balance = $derived(app.keyRejected || app.balanceError ? null : app.balance);
 	const usage = $derived.by(() => {
 		if (!balance?.subscription) return null;
@@ -40,15 +47,19 @@
 
 {#if detailed}
 	<div class="usage detailed-usage">
-		{#if actions}
+		{#if !hideHeading || actions || balance?.subscription?.plan}
 			<div class="usage-heading">
-				<h4 class="settings-label">{t('usage.title')}</h4>
-				{@render actions()}
+				{#if !hideHeading}
+					<h4 class="settings-label">{t('usage.title')}</h4>
+				{:else if balance?.subscription?.plan}
+					<span class="bu-muted">{balance.subscription.plan}</span>
+				{/if}
+				{#if actions}<span class="usage-actions">{@render actions()}</span>{/if}
 			</div>
-		{:else}
-			<h4 class="settings-label">{t('usage.title')}</h4>
 		{/if}
-		{#if balance?.subscription?.plan}<span class="bu-muted">{balance.subscription.plan}</span>{/if}
+		{#if !hideHeading && balance?.subscription?.plan}
+			<span class="bu-muted">{balance.subscription.plan}</span>
+		{/if}
 		{#if usage}
 			<div class="usage-stat">
 				<span>{t('usage.generations')}</span>
@@ -130,6 +141,9 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
+	}
+	.usage-actions {
+		margin-inline-start: auto;
 	}
 	.detailed-usage progress {
 		width: 100%;

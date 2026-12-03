@@ -298,8 +298,12 @@ function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
 
 /** Point outfits and the current look at a replacement item, so removing the old one keeps them dressed. */
 export async function repointItem(id: string, from: string, to: string) {
+	let replaced = false;
 	await db.update<DressedRecord>('projects', id, (rec) => {
 		if (!rec) throw new Error(`project ${id} not found`);
+		const source = rec.manifest.items.find((item) => item.id === from);
+		const target = rec.manifest.items.find((item) => item.id === to);
+		if (!source || !target || source.slot !== target.slot) return rec;
 		for (const preset of [
 			...rec.manifest.presets,
 			...(rec.dress?.current ? [rec.dress.current] : [])
@@ -307,8 +311,10 @@ export async function repointItem(id: string, from: string, to: string) {
 			for (const slot of Object.keys(preset.items))
 				if (preset.items[slot] === from) preset.items[slot] = to;
 		rec.savedAt = new Date().toISOString();
+		replaced = true;
 		return rec;
 	});
+	return replaced;
 }
 
 export type KeptDeletion<T> = { key: string; entry: T };
@@ -329,6 +335,7 @@ export function restoreRemoved(
 	outfits: number;
 	skipped: number;
 	worn: { slot: string; item: string }[];
+	variants: Preset['variants'];
 	refused: 'geometry' | '';
 } {
 	const m = rec.manifest,
@@ -341,7 +348,14 @@ export function restoreRemoved(
 		stableStringify(m.rig.pivot) !== stableStringify(b.rig.pivot) ||
 		stableStringify(m.rig.directions) !== stableStringify(b.rig.directions)
 	)
-		return { items: 0, outfits: 0, skipped: wanted.length, worn: [], refused: 'geometry' };
+		return {
+			items: 0,
+			outfits: 0,
+			skipped: wanted.length,
+			worn: [],
+			variants: {},
+			refused: 'geometry'
+		};
 	// The category first: its definition, its place in the ladder, and the references other categories had to it.
 	const categories = new Set<string>(
 		scope.slot ? [scope.slot] : wanted.map((id) => b.items.find((it) => it.id === id)!.slot)
@@ -416,6 +430,7 @@ export function restoreRemoved(
 	type Outfit = Pick<Preset, 'items' | 'variants'>;
 	let outfits = 0,
 		worn: { slot: string; item: string }[] = [];
+	const variants: Preset['variants'] = {};
 	const presets: [Outfit | undefined, Outfit | undefined][] = [
 		...m.presets.map((preset): [Outfit | undefined, Outfit] => [
 			b.presets.find((x) => x.id === preset.id),
@@ -445,13 +460,14 @@ export function restoreRemoved(
 			const variant = was?.variants[mat.id];
 			if (variant != null) {
 				now.variants[mat.id] = variant;
+				if (now === nowCurrent) variants[mat.id] = variant;
 				changed = true;
 			}
 		}
 		if (changed) outfits++;
 	}
 	rec.savedAt = new Date().toISOString();
-	return { items, outfits, skipped, worn, refused: '' };
+	return { items, outfits, skipped, worn, variants, refused: '' };
 }
 
 export async function deleteItem<T>(
@@ -488,14 +504,15 @@ export async function deleteItem<T>(
 export async function deleteItems<T>(
 	id: string,
 	itemIds: readonly string[],
-	finish: (rec: DressedRecord) => void,
-	keep?: (rec: DressedRecord) => KeptDeletion<T>
+	finish: (rec: DressedRecord, related: db.RelatedRecord) => void,
+	keep?: (rec: DressedRecord) => KeptDeletion<T>,
+	relatedKeys: readonly string[] = []
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
 		'projects',
 		id,
-		(rec) => {
+		(rec, related) => {
 			if (!rec) throw new Error(`project ${id} not found`);
 			const m = rec.manifest,
 				saved = new Set(m.items.map((i) => i.id));
@@ -504,10 +521,10 @@ export async function deleteItems<T>(
 					'Its items changed meanwhile. Review it again before moving it to the Trash.'
 				);
 			removeItems(rec, new Set(itemIds));
-			finish(rec);
+			finish(rec, related);
 			return rec;
 		},
-		[],
+		relatedKeys,
 		keep
 			? (previous) => {
 					if (!previous) return undefined;

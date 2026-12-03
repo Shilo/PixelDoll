@@ -15,7 +15,7 @@
 	import type { SharedItem } from '../lib/equipment/shared.ts';
 	import TileMarks, { type Mark } from './TileMarks.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
-	import { popoverFocus } from './experience/focus.ts';
+	import { openingTrigger, popoverFocus } from './experience/focus.ts';
 	import { swallowTilePress } from './tilePress.ts';
 	import { slotLabelMessage } from './slots.ts';
 	import type { generationStatus } from './generationStatus.ts';
@@ -31,7 +31,7 @@
 		openGenerationReview,
 		type Gen
 	} from './state.svelte.ts';
-	import { Check, Info, RefreshCw, Trash } from './icons.ts';
+	import { Check, Info, Pencil, RefreshCw, Trash } from './icons.ts';
 
 	let {
 		id,
@@ -39,6 +39,7 @@
 		marks,
 		onremove,
 		onkeep,
+		onedit,
 		onmove,
 		favorite,
 		ontogglefavorite,
@@ -55,6 +56,7 @@
 		/** Removes the item for good once confirmed (Wardrobe moves focus to a neighbor afterwards). */
 		onremove: (id: string) => void;
 		onkeep: (entry: SharedItem) => void;
+		onedit?: (opener: HTMLElement | null) => void;
 		onmove: (id: string, target: string) => void;
 		favorite: boolean;
 		ontogglefavorite: (id: string) => void;
@@ -123,6 +125,21 @@
 		open();
 	}
 </script>
+
+{#snippet editAction()}
+	{#if onedit}
+		<button
+			class="row bu-action"
+			data-variant="quiet"
+			type="button"
+			role="menuitem"
+			onclick={() => {
+				const opener = openingTrigger();
+				act(() => onedit?.(opener));
+			}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
+		>
+	{/if}
+{/snippet}
 
 <div
 	id="item-menu"
@@ -222,6 +239,7 @@
 							/></button
 						>
 					{/if}
+					{@render editAction()}
 				</div>
 				{#if generation.phase === 'running' && cancelBlocked}
 					<p class="small" id={cancelReasonId}>{cancelBlocked}</p>
@@ -280,6 +298,7 @@
 						t('itemMenu.remake')
 					)}<SurfaceChevron /></button
 				>
+				{@render editAction()}
 			</div>
 		</div>
 	{:else if it && m && view.project}
@@ -304,6 +323,7 @@
 				ontogglefavorite={() => ontogglefavorite(it.id)}
 				onmove={(target) => onmove(it.id, target)}
 				ondelete={() => (deleting = { id: it.id, name: it.name })}
+				beforeTrash={editAction}
 			/>
 		</div>
 	{/if}

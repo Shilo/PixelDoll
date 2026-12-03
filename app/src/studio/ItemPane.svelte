@@ -964,17 +964,19 @@
 		resumed?.open ??
 			untrack(() => {
 				// Open the section that explains the most pressing issue. An unfitted item already has an action in its notice.
-				const first: Section | '' = fittingScopes.length
-					? 'quality'
-					: displayedHealth === 'unfitted'
-						? ''
-						: (!strip.length && fitsByMove.length > 0) || restorable.length > 0 || copyOffer
-							? 'moves'
-							: displayedHealth === 'look'
-								? 'quality'
-								: incomplete > 0
-									? 'moves'
-									: '';
+				const first: Section | '' = newVersion
+					? 'moves'
+					: fittingScopes.length
+						? 'quality'
+						: displayedHealth === 'unfitted'
+							? ''
+							: (!strip.length && fitsByMove.length > 0) || restorable.length > 0 || copyOffer
+								? 'moves'
+								: displayedHealth === 'look'
+									? 'quality'
+									: incomplete > 0
+										? 'moves'
+										: '';
 				return {
 					moves: first === 'moves',
 					quality: first === 'quality',

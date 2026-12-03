@@ -44,9 +44,15 @@
 	import { stableStringify } from '../lib/image/hash.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
 	import type { DirectionName } from '../lib/store/manifest.ts';
-	import { queue } from '../lib/pixellab/queue.ts';
 	import { clipKeypoints } from '../lib/items/items.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
+	import { captureSubmitCredential, live, queue } from '../lib/pixellab/queue.ts';
+	import { RequestStoppedError } from '../lib/pixellab/paid-results.ts';
+	import {
+		standingRegistrationPlan,
+		standingRegistrationSeed,
+		STANDING_REGISTRATION_GENS
+	} from './moveRegistration.ts';
 	import { DEFAULT_MOVE, DIRECTIONS } from '../lib/rig/rig.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
@@ -703,7 +709,17 @@
 		access?.source === 'managed' &&
 		targetDirs.length > 0 &&
 		targetDirs.every((direction) => access.templateDirections.includes(direction));
-	const templatesAvailable = $derived(templateFits(templateAccess?.access));
+	const registrationPlan = $derived(
+		rec &&
+			store.project &&
+			!rec.character?.id &&
+			!replacing &&
+			!draftRegeneration &&
+			!templateStartBlocked
+			? standingRegistrationPlan(rec, store.project, targetDirs)
+			: undefined
+	);
+	const templatesAvailable = $derived(!!registrationPlan || templateFits(templateAccess?.access));
 	const templateError = $derived(
 		templateAccess?.error ??
 			(templateAccess?.access?.templateError
@@ -715,7 +731,7 @@
 		if (rec?.manifest.rig.sideFacingAngle === 22.5)
 			return 'moveSheet.templateUnavailableSlightTurn';
 		if (templateStartBlocked) return 'moveSheet.templateNeedsStanding';
-		if (!standingMotionId) return 'moveSheet.templateNeedsCharacter';
+		if (!standingMotionId) return;
 		if (!app.key || app.keyRejected) return 'moveSheet.templateConnect';
 		if (templateAccess?.access?.source === 'standalone') return 'moveSheet.templateAccessDenied';
 		if (templateAccess?.access) return 'moveSheet.templateScope';
@@ -754,12 +770,17 @@
 			animation,
 			startFrom
 		};
+		if (registrationPlan && templatePicked && moveTemplate({ ...spec, motionSource: 'managed' }))
+			return { ...spec, motionSource: 'managed' as const };
 		// Only when the template would take over the redrawn views; any other route already matches the kept ones.
 		return moveTemplate(spec) && (keepsDescribedRoute || (access && !templateFits(access)))
 			? { ...spec, action: undefined }
 			: spec;
 	};
 	const motion = $derived(motionFor(model, animationOptions));
+	const selectedRegistration = $derived(
+		motion.motionSource === 'managed' && moveTemplate(motion) ? registrationPlan : undefined
+	);
 	// Resolve the same route as the request, without an explicit count.
 	const defaultFrames = $derived(m ? moveFrames(m, motionFor(model, { model })) : baseFrames);
 	const shownFrames = $derived(userFrameCount ?? defaultFrames);
@@ -1102,13 +1123,38 @@
 		}
 	});
 	const retrySpec = $derived(retryQuote.spec);
+	const resumeRegistration = $derived(
+		!!retrySpec?.templateRegistration && (recFor !== moving.projectId || !rec?.character?.id)
+	);
+	const registrationReceipt = $derived.by(() => {
+		if (!resumeRegistration) return;
+		const error = moving.error;
+		const failure =
+			error instanceof RequestStoppedError
+				? $queue.jobs.find((job) => job.id === error.recordId)
+				: undefined;
+		return failure?.endpoint === '/create-character-v3'
+			? failure
+			: $queue.jobs.find(
+					(job) =>
+						(job.activityScope === retrySpec?.templateRegistration?.scope ||
+							(moving.progress?.step === 'register' && moving.progress.recIds.includes(job.id))) &&
+						job.endpoint === '/create-character-v3'
+				);
+	});
+	const unusableRegistration = $derived(
+		!!registrationReceipt &&
+			!live(registrationReceipt) &&
+			(registrationReceipt.state !== 'done' ||
+				!(registrationReceipt.response as { character_id?: string } | undefined)?.character_id)
+	);
 	const retryAccess = $derived(
 		retryQuote.error
 			? { tier: 0, error: retryQuote.error }
 			: specAccess(retrySpec, rec?.id === moving.projectId ? rec : null)
 	);
 	const retryPlan = $derived(
-		moving.error && retrySpec && !retryAccess.error
+		moving.error && retrySpec && !retryAccess.error && !resumeRegistration
 			? movePlan(
 					rec?.id === moving.projectId ? rec : null,
 					repriceItemRetry(retrySpec) ? retrySpec : { ...retrySpec, seed: undefined }
@@ -1124,11 +1170,16 @@
 	);
 	const recoveryTier = $derived(recoveryAccess.tier);
 	const retryGens = $derived(
-		Math.ceil(
-			retrySpec && repriceItemRetry(retrySpec)
-				? (retrySpec.itemReview?.gens ?? 0)
-				: retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0)
-		)
+		resumeRegistration && retrySpec?.templateRegistration
+			? +(
+					retrySpec.templateRegistration.moveGens +
+					(registrationReceipt && !unusableRegistration ? 0 : STANDING_REGISTRATION_GENS)
+				).toFixed(2)
+			: Math.ceil(
+					retrySpec && repriceItemRetry(retrySpec)
+						? (retrySpec.itemReview?.gens ?? 0)
+						: retryPlan.reduce((sum, call) => sum + (call.generations ?? 0), 0)
+				)
 	);
 	const ownQueued = $derived(moving.queued.filter((q) => q.projectId === moving.projectId));
 	// Another character's failed move holds every new move until its attempt is resolved.
@@ -1140,11 +1191,13 @@
 	);
 	const steps = $derived(
 		MOVE_STEPS.filter((step) =>
-			step.id === 'items'
-				? !!moving.spec?.items.length
-				: step.id === 'joints'
-					? !!moving.spec?.measureItemJoints
-					: !moving.spec?.itemsOnly
+			step.id === 'register'
+				? !!moving.spec?.templateRegistration
+				: step.id === 'items'
+					? !!moving.spec?.items.length
+					: step.id === 'joints'
+						? !!moving.spec?.measureItemJoints
+						: !moving.spec?.itemsOnly
 		)
 	);
 	const stepIx = $derived(steps.findIndex((step) => step.id === moving.progress?.step));
@@ -1215,7 +1268,14 @@
 		recoveryError = '';
 		recoveryUnavailable = [];
 		recoveryChecking = false;
-		if (mine && error && spec && !moving.done && spec.itemMethod !== 'grid') {
+		if (
+			mine &&
+			error &&
+			spec &&
+			!moving.done &&
+			!resumeRegistration &&
+			spec.itemMethod !== 'grid'
+		) {
 			recoveryChecking = true;
 			paidLoading = true;
 			void reviewMoveRecovery(projectId, spec)
@@ -1275,7 +1335,9 @@
 
 	// A new seed while a reviewed request is still at PixelLab would buy that view again before its result is known.
 	const paidRunning = $derived(
-		paidLoading || !!paid?.views.some((view) => view.state === 'running')
+		paidLoading ||
+			!!paid?.views.some((view) => view.state === 'running') ||
+			!!(registrationReceipt && live(registrationReceipt))
 	);
 	/** A reviewed way on keeps the move's seed, so completed requests are reused; only a paid one needs the key. Make room
 	 *  adjusts the frame first (free; this stopped move waits for it) and then continues the same move. */
@@ -1339,39 +1401,72 @@
 		const projectId = moving.projectId;
 		const approved = $state.snapshot(retrySpec);
 		const tier = retryTier;
+		const registerAgain = unusableRegistration;
+		const quote = retryGens;
+		const quotedKey = app.key;
+		if (registerAgain && (!quotedKey || app.keyRejected)) {
+			withKey(() => {
+				if (moving.spec === prior && moving.projectId === projectId) ui.sheet = 'move';
+			}, retryTier);
+			return;
+		}
+		const spec: MoveSpec = {
+			...approved,
+			templateRegistration: resumeRegistration ? retrySpec.templateRegistration : undefined,
+			attempt: undefined,
+			seed:
+				resumeRegistration && !registerAgain
+					? prior.seed
+					: 1 + Math.floor(Math.random() * 1_000_000)
+		};
+		if (registerAgain && spec.templateRegistration) {
+			const scope = `move:${spec.seed}:${crypto.randomUUID()}`;
+			spec.activityScope = scope;
+			spec.templateRegistration = {
+				...spec.templateRegistration,
+				scope,
+				seed: (spec.templateRegistration.seed + 1) & 0x7fffffff
+			};
+		}
 		const stillStopped = () =>
 			moving.spec === prior && moving.projectId === projectId && !!moving.error && !moving.done;
-		const changed = () => toast(message('moveSheet.checkpoint.changed'), { tone: 'warning' });
-		const proceed = async () => {
-			if (!stillStopped()) return changed();
-			const spec = {
-				...approved,
-				attempt: undefined,
-				seed: 1 + Math.floor(Math.random() * 1_000_000)
-			};
+		const confirm = async () => {
+			if (registerAgain) spec.templateCredential = await captureSubmitCredential(quotedKey);
+			if (
+				(registerAgain && (app.key !== quotedKey || app.keyRejected)) ||
+				!stillStopped() ||
+				retryGens !== quote ||
+				unusableRegistration !== registerAgain ||
+				paidRunning
+			) {
+				toast(message('genCard.estimateFailed'), { tone: 'warning' });
+				return;
+			}
 			if (repriceItemRetry(approved)) {
 				const latest = await db.get<StoredProject>('projects', projectId);
-				if (!stillStopped() || !latest) return changed();
+				if (!stillStopped() || !latest)
+					return toast(message('moveSheet.checkpoint.changed'), { tone: 'warning' });
 				const current = reviewItemRetry(latest, spec);
 				const access = specAccess(current, latest);
 				if (
 					stableStringify(current.itemFitStanding) !== stableStringify(approved.itemFitStanding) ||
 					stableStringify(current.itemReview) !== stableStringify(approved.itemReview) ||
 					access.tier !== tier ||
-					access.error
+					access.error ||
+					paidRunning
 				) {
 					rec = latest;
 					if (doc.id === projectId) ui.sheet = 'move';
-					return changed();
+					return toast(message('moveSheet.checkpoint.changed'), { tone: 'warning' });
 				}
 			}
 			ui.sheet = 'move';
 			await startMove(projectId, spec);
 		};
 		withKey(
-			() => void proceed().catch(showChangedRecovery),
+			() => void confirm().catch(showChangedRecovery),
 			tier,
-			retryGens ? generationPurchase(jobName(approved), retryGens) : undefined
+			quote ? generationPurchase(jobName(spec), quote) : undefined
 		);
 	}
 	// Make room from the room warning: free; the form keeps every choice and its warnings are checked again.
@@ -1430,11 +1525,6 @@
 		});
 	}
 
-	function manageCharacterLink() {
-		rememberMoveForm(doc.id);
-		formDrafts.setupLinkFromMove = doc.id;
-		ui.sheet = 'setup';
-	}
 	function go() {
 		if (fitBusy) return;
 		const projectId = doc.id;
@@ -1513,15 +1603,20 @@
 		if (spec.motionSource === 'standalone' && startChecks.length && spec.animation)
 			spec.animation = { ...spec.animation, frameCount: moveFrames(m, spec) };
 		const needsManagedQuote = !!managedId;
-		if (needsManagedQuote && (!app.key || app.keyRejected)) {
+		const registration = selectedRegistration;
+		if ((needsManagedQuote || registration) && (!app.key || app.keyRejected)) {
 			connectForMove(projectId);
 			return;
 		}
 		rememberMoveForm(projectId);
 		const estimate = formEstimate;
+		const totalGens = registration
+			? +(estimate.gens + STANDING_REGISTRATION_GENS).toFixed(2)
+			: Math.ceil(estimate.gens);
 		const minimumTier = addTier;
 		const approvedDirs = [...targetDirs];
 		const quotedKey = app.key;
+		const quotedCharacter = standingMotionId;
 		const needsConnection = !quotedKey || app.keyRejected;
 		const confirm = async () => {
 			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
@@ -1578,6 +1673,32 @@
 					return;
 				}
 			}
+			if (spec.motionSource === 'managed' && moveTemplate(spec)) {
+				if (!quotedKey || app.key !== quotedKey) throw new Error(t('connectSheet.reconnect'));
+				const [credential, registrationSeed] = await Promise.all([
+					captureSubmitCredential(quotedKey),
+					registration && standingRegistrationSeed(projectId, registration.requestInput)
+				]);
+				if (
+					doc.id !== projectId ||
+					app.key !== quotedKey ||
+					app.keyRejected ||
+					pendingMoves(projectId).some((entry) => entry.id === spec.id)
+				)
+					return;
+				spec.templateCredential = credential;
+				spec.templateCharacterId = quotedCharacter;
+				if (registration && registrationSeed !== undefined) {
+					const scope = `move:${spec.seed}:${crypto.randomUUID()}`;
+					spec.activityScope = scope;
+					spec.templateRegistration = {
+						input: registration.input,
+						moveGens: estimate.gens,
+						scope,
+						seed: registrationSeed
+					};
+				}
+			}
 			formDrafts.move = undefined;
 			ui.moveFormOpen = false;
 			void queueMoves(projectId, [spec]);
@@ -1589,7 +1710,7 @@
 					toast(errorMessage(error), { tone: 'warning', error })
 				),
 			minimumTier,
-			generationPurchase(jobName(spec), Math.ceil(estimate.gens))
+			generationPurchase(jobName(spec), totalGens)
 		);
 	}
 	function chooseAction(next: string) {
@@ -2026,7 +2147,13 @@
 							aria-describedby={tierBlocked(retryTier) ? 'move-retry-tier' : undefined}
 							data-trail="move.retry"
 							onclick={generateMoveAgain}
-							>{t('common.generateAgain')}{#if retryGens}
+							>{t(
+								unusableRegistration
+									? 'setup.newRegistration'
+									: resumeRegistration
+										? 'common.tryAgain'
+										: 'common.generateAgain'
+							)}{#if retryGens}
 								<span class="cost">{t('moves.estimate', { gens: formatNumber(retryGens) })}</span
 								>{/if}</button
 						></span
@@ -2047,7 +2174,8 @@
 		{@const requiredTier = skeletonReview?.tier ?? addTier}
 		{@const replace = review ? review.replace : replacing}
 		{@const move = review?.id ?? id}
-		{@const needsConnection = !review && managedId && (!app.key || app.keyRejected)}
+		{@const needsConnection =
+			!review && (managedId || selectedRegistration) && (!app.key || app.keyRejected)}
 		{@const showStartChecks = est && !needsConnection && startChecks.length > 0 && !review}
 		{#if est && !needsConnection}
 			<span class="foot-note move-cost-note">
@@ -2057,6 +2185,11 @@
 				{#if showStartChecks}<span id={`${advancedId}-start-joint-checks`}>
 						{t('moveSheet.startingJointChecks', { gens: formatNumber(startChecks.length * EST) })}
 					</span>{/if}
+				{#if selectedRegistration}
+					<span id={`${advancedId}-registration-cost`}>
+						{t('moveSheet.registrationCost', { gens: formatNumber(STANDING_REGISTRATION_GENS) })}
+					</span>
+				{/if}
 			</span>
 		{/if}
 		<span class="api-action move-action">
@@ -2074,7 +2207,8 @@
 					(!needsConnection && tierBlocked(requiredTier))}
 				aria-describedby={[
 					tierBlocked(requiredTier) ? 'move-action-tier' : '',
-					showStartChecks ? `${advancedId}-start-joint-checks` : ''
+					showStartChecks ? `${advancedId}-start-joint-checks` : '',
+					selectedRegistration && !needsConnection ? `${advancedId}-registration-cost` : ''
 				]
 					.filter(Boolean)
 					.join(' ') || undefined}
@@ -2097,7 +2231,11 @@
 					{#if needsConnection}<span class="cost">{t('toolbar.connectPixelLab2')}</span>
 					{:else if est}<span class="cost">
 							{t('moves.estimate', {
-								gens: formatNumber(Math.ceil(est.gens))
+								gens: formatNumber(
+									selectedRegistration
+										? +(est.gens + STANDING_REGISTRATION_GENS).toFixed(2)
+										: Math.ceil(est.gens)
+								)
 							})}
 						</span>{/if}</span
 				></button
@@ -2137,8 +2275,6 @@
 		/>
 	</div>
 	{#if model === 'skeleton-v3' && !replacing && !isDemo()}
-		{@const needsLink = templateNote === 'moveSheet.templateNeedsCharacter'}
-		{@const canManageLink = needsLink || templateNote === 'moveSheet.templateAccessDenied'}
 		<div class="advanced-field">
 			<div class="advanced-label">
 				<label for={`${advancedId}-template`}>{t('moveSheet.moreTemplates')}</label>
@@ -2191,17 +2327,6 @@
 						onclick={() => connectForMove()}
 					>
 						{t('toolbar.connectPixelLab2')}
-						<ChevronRight size={16} aria-hidden="true" />
-					</button>
-				{:else if canManageLink}
-					<button
-						class="bu-action template-recovery"
-						type="button"
-						data-variant="outline"
-						aria-describedby={`${advancedId}-template-note`}
-						onclick={manageCharacterLink}
-					>
-						{t(needsLink ? 'moveSheet.templateLink' : 'setup.managePixelLabLink')}
 						<ChevronRight size={16} aria-hidden="true" />
 					</button>
 				{/if}
@@ -2453,7 +2578,11 @@
 														items: [],
 														poseStyle: 'visible-side-v1',
 														...(replacing ? { dirs: [...targetDirs] } : {})
-													}
+													},
+											selectedRegistration && {
+												looks: selectedRegistration.looks,
+												directions: selectedRegistration.views.size
+											}
 										)
 									}
 								]
@@ -2661,6 +2790,14 @@
 							})
 						})}
 					</p>{/if}{/if}
+			{#if moving.error && registrationReceipt?.gens && registrationReceipt.id !== failedRecord?.id}
+				<p class="muted small">
+					{t('paidReview.spent', { gens: formatNumber(registrationReceipt.gens) })}
+				</p>
+			{/if}
+			{#if moving.error && unusableRegistration}
+				<p class="muted small">{t('moveSheet.registrationStopped')}</p>
+			{/if}
 			{#if moving.error}
 				{#if retryAccess.error || recoveryAccess.error}<p
 						class="bu-notice"

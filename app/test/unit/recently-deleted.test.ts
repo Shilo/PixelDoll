@@ -166,6 +166,7 @@ test('deleting an item and restoring it puts the item, material, outfit and colo
 	const rec = withoutHat(structuredClone(before));
 	const result = restoreRemoved(rec, before, { itemIds: ['hat'] });
 	expect(result.items).toBe(1);
+	expect(result.variants).toEqual({ hat: 'blue' });
 	expect(rec.manifest.items.some((item) => item.id === 'hat')).toBe(true);
 	expect(rec.manifest.materials.some((mat) => mat.id === 'hat')).toBe(true);
 	expect(rec.manifest.presets[0].items.head).toBe('hat');
@@ -777,6 +778,122 @@ async function shopWithTrash() {
 
 const savedBatch = (id: string) =>
 	(saved.projects.get(id) as StoredProject).itemVariations?.[batchId];
+
+test('mixed Undo restores the saved gear and all look folders in one transaction', async () => {
+	const { record, a } = await shopWithTrash();
+	const firstBatch = a.before.itemVariations![batchId];
+	const otherId = 'another-batch';
+	const otherLook = shopCandidateKey(otherId, 1);
+	const otherBatch = {
+		...firstBatch,
+		id: otherId,
+		receiptId: 'other-preview',
+		accepted: [],
+		acceptedArt: [],
+		finishes: {}
+	};
+	const group = deletedEntry({
+		kind: 'items',
+		record: {
+			...record,
+			dress: outfit({ head: 'hat' }, { hat: 'blue' }),
+			itemVariations: { [batchId]: firstBatch, [otherId]: otherBatch }
+		} as DressedRecord,
+		name: '3 items',
+		context: record.manifest.name,
+		scope: {
+			itemIds: ['hat'],
+			shopLooks: {
+				[batchId]: { ids: [first, second], art: ['first-art'] },
+				[otherId]: { ids: [otherLook], art: ['other-art'] }
+			}
+		}
+	});
+	const live = withoutHat({ ...record, dress: outfit({ head: 'hat' }, { hat: 'blue' }) });
+	delete live.shopTrashFolders;
+	live.itemVariations = { [otherId]: otherBatch };
+	for (const [hash] of artworkRefs(group.before.manifest))
+		if (typeof hash === 'string' && hash.startsWith('sha256:')) saved.blobs.add(hash.slice(7));
+	saved.projects.set(group.id, group);
+	saved.projects.set(live.id, live);
+
+	await expect(restoreParts(group.id)).rejects.toMatchObject({
+		translation: { key: 'itemDrafts.restoreConflict' }
+	});
+	expect(saved.projects.get(live.id)).toEqual(live);
+	expect(saved.projects.get(group.id)).toEqual(group);
+
+	delete live.itemVariations[otherId];
+	await expect(restoreParts(group.id)).resolves.toMatchObject({
+		items: 1,
+		skipped: 0,
+		variants: { hat: 'blue' }
+	});
+	const restored = saved.projects.get(live.id) as StoredProject;
+	expect(restored.manifest.items.some(({ id }) => id === 'hat')).toBe(true);
+	expect(restored.itemVariations?.[batchId]).toMatchObject({ discarded: [third, fourth] });
+	expect(restored.itemVariations?.[otherId]?.discarded).not.toContain(otherLook);
+	expect(saved.projects.has(group.id)).toBe(false);
+});
+
+test('a look-only selection can be restored after the character frame changed', async () => {
+	const { record, a } = await shopWithTrash();
+	const group = deletedEntry({
+		kind: 'items',
+		record: { ...record, itemVariations: a.before.itemVariations },
+		name: '1 item',
+		context: record.manifest.name,
+		scope: { shopLooks: { [batchId]: { ids: [first, second], art: ['first-art'] } } }
+	});
+	record.manifest.rig.cell.w += 2;
+	delete record.shopTrashFolders;
+	saved.projects.set(record.id, record);
+	saved.projects.set(group.id, group);
+
+	await expect(restoreParts(group.id)).resolves.toMatchObject({ items: 0, skipped: 0 });
+	expect(savedBatch(record.id)).toMatchObject({ discarded: [third, fourth] });
+	expect(saved.projects.has(group.id)).toBe(false);
+});
+
+test('a grouped folder restore leaves every folder in Trash when one conflicts', async () => {
+	const { record, a, folder } = await shopWithTrash();
+	await restoreShopEntry(folder.id);
+	const live = saved.projects.get(record.id) as StoredProject;
+	const firstFolder = live.itemVariations![batchId];
+	const otherId = 'another-batch';
+	const other = {
+		...firstFolder,
+		id: otherId,
+		receiptId: 'other-preview',
+		accepted: [],
+		discarded: [],
+		discardedArt: [],
+		finishes: {}
+	};
+	const group = deletedEntry({
+		kind: 'shop-folder',
+		record: { ...live, itemVariations: { [batchId]: firstFolder, [otherId]: other } },
+		name: '2 folders',
+		context: live.manifest.name,
+		scope: { shopBatchIds: [batchId, otherId] }
+	});
+	saved.projects.set(group.id, group);
+	live.shopTrashFolders = { [batchId]: group.id, [otherId]: group.id };
+	live.itemVariations = { [otherId]: other };
+	await expect(restoreShopEntry(group.id)).rejects.toMatchObject({
+		translation: { key: 'itemDrafts.restoreConflict' }
+	});
+	expect(savedBatch(record.id)).toBeUndefined();
+	expect(saved.projects.has(group.id)).toBe(true);
+	await expect(restoreShopEntry(a.id)).rejects.toMatchObject({
+		translation: { key: 'itemDrafts.restoreFolderFirst' }
+	});
+	delete live.itemVariations[otherId];
+	await restoreShopEntry(group.id);
+	expect(savedBatch(record.id)).toEqual(firstFolder);
+	expect((saved.projects.get(record.id) as StoredProject).itemVariations?.[otherId]).toEqual(other);
+	expect(saved.projects.has(group.id)).toBe(false);
+});
 
 test('a stale permanent delete cannot erase a Shop folder trashed again after restore', async () => {
 	const { record, a, folder } = await shopWithTrash();

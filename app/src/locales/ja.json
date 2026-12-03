@@ -449,9 +449,6 @@
 	"detailsSheet": {
 		"notSaved": "このキャラクターは保存済みの一覧にありません。",
 		"withItems": "アイテムを含む",
-		"itemCost": {
-			"other": "{cost}・アイテム{n}個"
-		},
 		"noGenerationDetailsWereSavedForThis": "このキャラクターの生成の詳細は保存されていません。"
 	},
 	"directionsSheet": {
@@ -882,7 +879,6 @@
 		"characterView": "キャラクタービュー",
 		"mountSettings": "乗り物の設定",
 		"titleMountSettingsMounted": "乗り物の設定（騎乗中）",
-		"titleRandomLookItemsAndColors": "ランダムな見た目（アイテムと色）",
 		"shareCharacter": "キャラクターを共有",
 		"export": "エクスポート",
 		"moreOptions": "その他のオプション",
@@ -932,6 +928,10 @@
 		"favoriteSaveFailed": "お気に入りを保存できませんでした。もう一度お試しください。",
 		"moveItemTo": "スロットに移動",
 		"dragItem": "{name} をドラッグ中です。別のスロットにドロップしてください。",
+
+		"moveItemBack": "アイテムの操作に戻る",
+		"moveItemTookOff": "{names} を外しました。",
+
 		"itemMoved": "{name} を「{label}」に移動しました。",
 		"itemMoveBusy": "このアイテムを移動する前に、関連する生成を完了または破棄してください。",
 		"itemMoveChanged": "アイテムまたはスロットが変更されました。もう一度お試しください。",
@@ -940,6 +940,10 @@
 		"notShownInMove": "この動作では非表示",
 		"notShownInMoveNote": "装備中ですが、この動作ではどの向きにもフレームがないため表示されません。",
 		"randomLowerItem": "ランダムな{lower}",
+		"randomLowerItemAndColor": "{lower}と色をランダムに",
+		"randomLookAndColors": "見た目と色をランダムに",
+		"tryRandomLook": "ランダムな見た目を試着",
+		"tryRandomLookAndColors": "見た目と色をランダムにして試着",
 		"newLowerItem": "新しい{lower}",
 		"noMatchingItems": "一致するアイテムはありません",
 		"labelItems": "{label}のアイテム",
@@ -1263,7 +1267,8 @@
 			"noZip": "利用できるZIPはありません",
 			"readyNotes": "準備完了・",
 			"seeNotes": "エクスポートの注意事項を確認してください",
-			"free": "無料・編集用のコピーを含みます",
+			"editableSource": "PixelDollのプロジェクトを含める",
+			"editableSourceHint": "元の画像と編集データをZIPに保存し、後でPixelDollにインポートし直せるようにします。",
 			"downloadArtwork": "アートワークのZIPをダウンロード",
 			"downloadSize": "ZIPをダウンロード・{size} KB",
 			"description": "{name}：{detail}"
@@ -1282,6 +1287,8 @@
 			"dressed": "着せ替え済みキャラクターのシートを含める",
 			"dressedHint": "現在の見た目と保存済みの各コーディネートについて、素体と装備中のアイテムを合成したPNGスプライトシートを追加します。RPG Maker以外では個別のレイヤーも必ず含まれます。RPG Makerでは合成済みのシートのみ出力します。",
 			"actionLayers": "移動攻撃のレイヤー",
+			"directionStrips": "方向別のストリップを含める",
+			"directionStripsHint": "PNG + JSON のみ。 GameMakerなどのツール向けの横長PNGを、ZIPとリンク済みのプロジェクトフォルダーに追加します。",
 			"actionLayersHint": "歩きながらの攻撃に使える体のパーツを ZIP に追加します。プレイモードで「攻撃しながら歩く」がオフでも、そのモードの動作と腰位置の設定を使います。これらのレイヤーを使うのは Phaser、GDevelop、Godot、Unity のみです。",
 			"actionLayersOn": "オン",
 			"actionLayersOff": "オフ",
@@ -1323,7 +1330,11 @@
 			},
 			"generic": {
 				"sub": "カスタム連携",
-				"detail": "レイヤーごとのシートと横並びのフレーム画像に加え、タイミング、ピボット、装備、パレットのデータを出力します。ゲームエンジン側には、これらのルールを読み込むコードが必要です。"
+				"detail": "レイヤー別のスプライトシートに、タイミング、ピボット、装備、パレットのデータが付きます。エンジン側でこれらを読み取るコードが必要です。"
+			},
+			"javascript": {
+				"sub": "単体で動くランタイム",
+				"detail": "レイヤー別のスプライトシート、依存関係のない JavaScript プレイヤー、ブラウザー用サンプルが含まれます。描画には独自のレンダラーを使えます。"
 			},
 			"rpgMaker": {
 				"sub": "歩行シート",
@@ -1558,6 +1569,7 @@
 			"stateMovesLeftOut": "「{state}」のモーションは除外されました。このステートはキャラクターのサイズまたはカメラビューが異なります。別のキャラクターとしてインポートしてください。",
 			"paperDollPoses": "基本ポーズのみをインポートしました。着せ替えキャラクターのほかのポーズは除外されました。",
 			"paperDollVariant": "「{item}」は除外されました。このエクスポートに画像がありません。",
+			"equipmentMismatch": "このキャラクターの PixelLab の装備は別の体を示しているため、そのアイテムは除外されました。",
 			"paperDollLayers": "「{item}」の一部のフレームは除外されました。キャラクターのフレームに収まりません。",
 			"tooManyMoves": "最初の{kept}個のモーションのみインポートしました。残りの{left}個は除外されました。キャラクターには立ち姿のほかに最大99個のモーションを追加できます。",
 			"obliqueView": "PixelLab はこのキャラクターを斜投影で描いています。画像はそのまま保持されます。新しいアイテムとモーションはハイアングルの見下ろしカメラを使うため、位置が合っているか確認してください。",
@@ -1581,7 +1593,7 @@
 			"tooManyPixels": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。アイテムまたはモーションを減らしてエクスポートしてください。",
 			"tooManyPixelsStates": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。ステートを減らして選択するか、モーションを減らしてエクスポートしてください。",
 			"multipleFolders": "このZIPには複数のキャラクターフォルダーが含まれています。キャラクターフォルダーが1つだけのZIPを選んでください。1つのmetadata.jsonに含まれるPixelLabの複数のステートには対応しています。",
-			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。",
+			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。 PixelDollのエクスポートを開き直すには、ダウンロード前に「PixelDollのプロジェクトを含める」をオンにしてください。",
 			"incompatible": "このキャラクターには互換性がありません：{details}",
 			"noVisibleBase": "キャラクターに表示可能な素体のフレームがありません。",
 			"archivePixels": "このアーカイブは画像のピクセル数が多すぎます。小さいキャラクターにするか、モーションを減らしてエクスポートしてください。",
@@ -1614,7 +1626,7 @@
 			"cutPixels": "{path}は{frame} pxのセルに収めると、表示されているピクセルが{cut}個失われます。小さいキャラクターをインポートしてください。アートワークが拡大・縮小されることはありません。",
 			"emptyFrame": "{path}は空のフレームです。",
 			"nameLength": "キャラクター名は1～60文字で入力してください。",
-			"paperDollShape": "この着せ替えキャラクターのエクスポートには無効な paperdoll.json が含まれています。PixelLab から再度ダウンロードしてください。",
+			"paperDollShape": "この着せ替えキャラクターのエクスポートには無効な {file} が含まれています。PixelLab から再度ダウンロードしてください。",
 			"paperDollFile": "この着せ替えキャラクターのエクスポートには {path} がありません。PixelLab から再度ダウンロードしてください。",
 			"pixelLabPending": "PixelLab はまだこのキャラクターを生成中です。完了してから再度インポートしてください。",
 			"pixelLabNotFound": "PixelLab でこのキャラクターが見つかりませんでした。",
@@ -1622,33 +1634,17 @@
 			"pixelLabExport": "PixelLab のエクスポートに失敗しました（{status}）。しばらくしてから再試行してください。",
 			"pixelLabTooLarge": "このキャラクター ZIP はインポート上限の 64 MB を超えています。",
 			"pixelLabEmpty": "PixelLab から空のエクスポートが返されました。",
-			"noEquipment": "この ZIP には PixelLab のアイテムがありません。PixelLab で Export → Equipment spritesheets (ZIP) を選んでください。"
+			"equipmentPending": "PixelLab はまだこのキャラクターの装備を作成中です。完了してから再度お試しください。",
+			"equipmentExport": "PixelLab の装備のダウンロードに失敗しました（{status}）。時間をおいて再度お試しください。",
+			"equipmentNotYours": "PixelLab はキャラクターの装備を、そのキャラクターを作成したアカウントにのみ提供します。"
 		},
 		"titleFile": "ファイルからインポート",
 		"movesLeftOut": "これらの向きに画像がないモーションとステートは除外されます: {moves}。",
 		"movesMismatch": "これらのモーションはキャラクターのサイズまたはカメラビューが異なります。そのステートを別のキャラクターとしてインポートしてください。",
 		"equipment": {
-			"title": "個別の装備アイテム（任意）",
-			"hint": "ペーパードールの場合は、PixelLab から Equipment spritesheets の ZIP を書き出してここにドロップすると、装備を個別のアイテムとして追加できます。",
-			"instructions": "手順",
-			"steps": {
-				"open": "{open} を選びます。",
-				"export": "キャラクターのページ上部の {export} を選び、{equipment} を選びます。",
-				"drop": "ダウンロードした ZIP をここのどこかにドロップするか、{drop} を選びます。"
-			},
-			"example": "PixelLab での例",
-			"menuImage": "Equipment spritesheets (ZIP) が強調表示された PixelLab の Export メニュー",
-			"open": "キャラクターを PixelLab で開く",
-			"openName": "キャラクターを PixelLab で開く",
-			"zip": "装備 ZIP",
-			"drop": "ZIP をここにドロップするか、ファイルを選択",
-			"release": "離すと装備を追加します",
-			"added": {
-				"other": "装備アイテムを {count}個追加しました。"
-			},
-			"mismatch": {
-				"other": "この ZIP は別の体を示しています。同じキャラクターか確認してください。装備アイテムを {count}個追加しました。"
-			}
+			"withoutItems": "今回は装備アイテムなしでインポートされます。",
+			"connect": "着せ替えキャラクターの装備アイテムも取り込むには PixelLab に接続してください。",
+			"loading": "PixelLab から装備を取得しています…"
 		}
 	},
 	"incompatible": {
@@ -2058,6 +2054,8 @@
 			"listCharactersNote": "アカウント認証を使って読み取るだけで、生成回数は消費しません。返された画像URLから、トークンを送らずにプレビュー用のサムネイルを取得する場合もあります。",
 			"downloadZip": "キャラクターのZIPをダウンロード",
 			"downloadZipNote": "有効なキャラクターUUIDまたはPixelLabの作成画面のリンクが必要です。公開ZIPのダウンロードにトークンは送信せず、生成回数も消費しません。ZIPの内容を確認してから、このデバイスに保存します。",
+			"downloadEquipment": "装備の ZIP をダウンロード",
+			"downloadEquipmentNote": "アカウント認証を使って読み取るだけで、生成回数は消費しません。着せ替えキャラクターのアイテムを別々のレイヤーとして追加します。キャラクターに装備がない場合、PixelLab は 404 を返します。",
 			"createBase": "素体を作成",
 			"facingRotation": "やや斜めの画像を作成 · {direction}",
 			"dressFrozen": {
@@ -2360,7 +2358,6 @@
 		"pixelLabCharacterId": "PixelLab キャラクター ID",
 		"showPixelLabCharacterId": "キャラクター ID を表示",
 		"hidePixelLabCharacterId": "キャラクター ID を非表示",
-		"managePixelLabLink": "PixelLab のリンクを管理…",
 		"replacePixelLabLink": "リンクを変更",
 		"pixelLabUnlinked": "未リンク",
 		"pixelLabLinked": "リンク済み",
@@ -2884,7 +2881,9 @@
 		"chooseTemplate": "テンプレートを選択…",
 		"templateUnavailableSlightTurn": "軽くひねったキャラクターの動きには保存済みの画像を使います。「説明」を選んで動きを作成してください。",
 		"templateNeedsStanding": "テンプレートを使うには、立ち姿を選び、アップロードした開始フレームを外してください。",
-		"templateNeedsCharacter": "テンプレートには元のキャラクターの立ち姿を使います。",
+		"registrationCost": "PixelLab へのキャラクター登録に必要な {gens} 生成を含みます。",
+		"registrationUnverified": "PixelLab で登録した立ち姿を確認できませんでした。テンプレートの動きはまだ生成されていません。",
+		"registrationStopped": "再登録する前に、アクティビティで前回の登録を確認してください。",
 		"templateLink": "PixelLab キャラクターをリンク",
 		"templateLinkInput": "PixelLab キャラクター ID または作成ページのリンク",
 		"templateLinkInvalid": "PixelLab キャラクター ID または作成ページのリンクを入力してください。",
@@ -2990,8 +2989,31 @@
 			"variantSource": "デザインを作るには、キャラクターの立ち姿が必要です。",
 			"variantOutput": "このプレビューのフレームが欠落しているか無効です。",
 			"savedFrameMissing": "このアイテムの保存済みフレームがストレージにありません。",
+			"canvasWouldCutArtwork": "アニメーション用のキャンバスでは描画済みのピクセルが切れてしまいます。保存済みの画像はそのままで、アイテムの生成はリクエストされていません。",
 			"itemSheetChanged": "シートの価格を計算した後に、このアイテムまたはモーションが変更されました。アイテムを開き直して、もう一度確認してください。生成はリクエストしていません。",
 			"itemSheetNoView": "PixelLabはどの向きにもアイテムを描かなかったため、何も保存していません。シートはアクティビティに残っています。"
+		}
+	},
+	"bulkEdit": {
+		"keepCount": "{n} 件保存",
+		"finishNeeded": "仕上げが必要",
+		"noSelectableItems": "選択できるアイテムがありません",
+		"selectAllScope": "すべて選択には、フィルターで非表示のアイテムや閉じているフォルダー内のルックも含まれます。",
+		"keepAll": "すべて保存",
+		"keepReady": "準備済みのルックを保存",
+		"selectAll": "すべて選択",
+		"clearSelection": "選択を解除",
+		"edit": "編集",
+		"selected": "{n} 件を選択中",
+		"trash": "ゴミ箱へ…",
+		"restore": "設定 → ゴミ箱から復元できます。",
+		"restoreWorn": "選択したアイテムのうち、装備中のものは外れます。設定 → ゴミ箱から復元できます。",
+		"changed": "選択内容が変わりました。確認してからやり直してください。",
+		"itemCount": {
+			"other": "アイテム{n}点"
+		},
+		"folderCount": {
+			"other": "フォルダー{n}個"
 		}
 	},
 	"itemDrafts": {
@@ -3612,7 +3634,7 @@
 			"demo": "デモのアートは無料"
 		},
 		"tierOneRates": "{basis}・Tier 1 の料金",
-		"spentToGo": "現在 ≈ {current}・使用済み {spent}・残り {toGo}",
+		"spentToGo": "保存済みの絵の見積もり {current}・記録された金額 {spent}・残り {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3648,14 +3670,16 @@
 		"moveSetting": "{frames}フレーム・{model}",
 		"moveNumber": "モーション {n}",
 		"itemNumber": "アイテム {n}",
+		"itemEstimateNote": "新しいデザインはアイテムのモデル設定に従い、身に着ける装備とテキストのみの指示を想定します。参照画像やフレームの切り抜きによって料金が変わる場合があります。",
+		"itemJointChecks": "共通の関節チェック",
 		"imported": "インポート",
 		"frames": "フレーム",
 		"noMoves": "モーションはありません",
 		"noItems": "アイテムはありません",
 		"showMore": "さらに表示",
 		"held": "手持ち",
-		"copiedRemade": "コピー：新しいモーション用に作り直し",
-		"remade": "新しいモーション用に作り直し",
+		"copiedRemade": "コピーしたアイテムには新しいデザインが必要",
+		"remade": "新しいデザインが必要",
 		"fitToMoves": "合わせるモーション",
 		"standingOnly": "立ちポーズのみ",
 		"allMoves": {
@@ -3668,7 +3692,7 @@
 		"recordedUsage": "記録された使用量",
 		"savedArtworkOnly": "保存済みのアートのみ",
 		"unpriced": {
-			"other": "料金不明の呼び出し{n}件"
+			"other": "料金が報告されていないリクエスト{n}件"
 		}
 	},
 	"shortcut": {
@@ -3779,10 +3803,6 @@
 		"title": "アイテムを読み込む",
 		"intro": "PixelDoll の ZIP、バックアップ、共有キャラクター、または PixelLab のペーパードールの Equipment spritesheets ZIP。アイテムがこのキャラクターに合えば無料です。",
 		"drop": "ここに ZIP をドロップ",
-		"steps": {
-			"open": "PixelLab でキャラクターを開きます。",
-			"drop": "ダウンロードした ZIP をここにドロップするか、{choose} を選びます。"
-		},
 		"empty": "このZIPには完成したアイテムがありません。",
 		"skipped": {
 			"other": "{count}個のアイテムを読み込めませんでした。"
@@ -4002,6 +4022,7 @@
 		"open": "キャラクターを開く",
 		"frameSection": "フレームと向き",
 		"costSection": "コスト",
+		"generationValue": "生成数の金額換算はティア{n}の定価に基づく概算です",
 		"adjustFrameDetail": "フレームの大きさやキャラクターの位置を変えます。",
 		"directionsDetail": "描く向きと、別の向きを反転させる向きを選びます。",
 		"costEstimateDetail": "動き・状態・アイテムを追加した場合のコストを見積もります。",

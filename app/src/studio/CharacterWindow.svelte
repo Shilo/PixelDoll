@@ -27,12 +27,14 @@
 	import ApiPeek from './ApiPeek.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { ui, doc, framesBlocked, store, openProject, saveDescription } from './state.svelte.ts';
+	import { app } from '../lib/app.svelte.ts';
+	import { accountTier, planRate } from '../lib/pixellab/plans.ts';
 	import { fixtureManifest, openSource } from '../lib/dress/project.ts';
-	import { ownItems, ownProvenance, recordedCost } from '../lib/store/generation.ts';
+	import { characterRecordedCost, hasBundledArtwork } from '../lib/store/generation.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { itemPreviewFrames, pixelSize } from './model.ts';
-	import { displayCost } from './displayCost.ts';
+	import { displayRecordedSpend } from './displayCost.ts';
 	import { displayMove } from './displayMove.ts';
 	import { characterLooks } from './appearanceDescription.ts';
 	import { displayDirection } from './displayDirection.ts';
@@ -308,22 +310,14 @@
 		].join(' · ');
 	}
 
-	// ---------- cost: the character's own calls, then with the items made for it ----------
-	const items = $derived(m ? ownItems(m) : []);
-	const withItems = $derived(m ? displayCost(recordedCost(ownProvenance(m))) : '');
-	const extra = $derived(
-		items.length
-			? [
-					{
-						label: t('detailsSheet.withItems'),
-						value: t('detailsSheet.itemCost', {
-							cost: withItems || t('common.notRecorded'),
-							count: items.length,
-							n: formatNumber(items.length)
-						})
-					}
-				]
-			: []
+	const bodySpend = $derived(m && characterRecordedCost(m, 'body'));
+	const totalSpend = $derived(m && characterRecordedCost(m));
+	const demoArt = $derived(id.startsWith('fixture:') || hasBundledArtwork(base));
+	const rate = $derived(planRate(accountTier(app.balance)));
+	const spendSummary = $derived(
+		totalSpend && (totalSpend.calls || demoArt)
+			? displayRecordedSpend(totalSpend, rate)
+			: t('common.notRecorded')
 	);
 	/** Opens one of the character's tools; its Back returns here. */
 	function tool(sheet: Tool) {
@@ -547,11 +541,46 @@
 					</WindowSection>{/if}
 				<WindowSection
 					label={t('characterWindow.costSection')}
-					state={withItems ? { text: withItems, tone: 'neutral' } : undefined}
+					state={{ text: spendSummary, tone: 'neutral' }}
 					bind:open={open.cost}
 				>
 					<div class="window-body">
-						{#if base}<GenerationDetails {m} it={base} {extra} part="cost" />{/if}
+						{#if bodySpend && totalSpend?.calls}
+							<dl class="kv">
+								<dt>{t('common.character')}</dt>
+								<dd>
+									{bodySpend.calls || demoArt
+										? displayRecordedSpend(bodySpend, rate)
+										: t('common.notRecorded')}
+								</dd>
+								{#if totalSpend.calls > bodySpend.calls}
+									<dt>{t('detailsSheet.withItems')}</dt>
+									<dd>{spendSummary}</dd>
+								{/if}
+							</dl>
+							<p class="faint small">
+								{t('costSheet.savedArtworkOnly')}
+								{#if totalSpend.generations}
+									· {t('characterWindow.generationValue', { n: formatNumber(rate.tier) })}
+								{/if}
+							</p>
+							{#if totalSpend.unknown}
+								<p class="faint small">
+									{t('costSheet.unpriced', {
+										count: totalSpend.unknown,
+										n: formatNumber(totalSpend.unknown)
+									})}
+								</p>
+							{/if}
+						{:else}
+							<p class="faint small">
+								{t(
+									demoArt
+										? 'costSheet.basis.demo'
+										: 'detailsSheet.noGenerationDetailsWereSavedForThis'
+								)}
+							</p>
+						{/if}
 						<div class="tool-list">
 							<div class="tool-slot" data-tool="cost">
 								<ToolRow

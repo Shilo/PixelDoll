@@ -4,8 +4,6 @@
 	import ReportButton from './ReportButton.svelte';
 	import SharedThumb from './SharedThumb.svelte';
 	import ZipDrop from './ZipDrop.svelte';
-	import EquipmentGuide from './EquipmentGuide.svelte';
-	import RichMessage from './RichMessage.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { t } from 'svelte-whisper';
 	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
@@ -53,16 +51,6 @@
 		compact={!!review}
 		onfiles={(files) => void importer.read(files)}
 	/>
-	{#if !review}
-		<!-- A paper doll imported without its equipment gets it here, from PixelLab's Equipment spritesheets ZIP. -->
-		{#snippet openStep()}{t('itemImport.steps.open')}{/snippet}
-		{#snippet dropStep()}{#snippet chooseLabel()}<b>{t('import.chooseZip')}</b
-				>{/snippet}<RichMessage
-				key="itemImport.steps.drop"
-				slots={{ choose: chooseLabel }}
-			/>{/snippet}
-		<EquipmentGuide first={openStep} last={dropStep} />
-	{/if}
 	{#if review}
 		{#if !review.entries.length && !review.present.length}<p class="muted">
 				{t('itemImport.empty')}

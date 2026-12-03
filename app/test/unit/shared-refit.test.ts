@@ -315,7 +315,12 @@ test('a held item on a body moved by a known offset moves by exactly that offset
 	const item = (await acceptCopy('rig-knight', 'sword', 'rig-squire'))!;
 	expect(item).not.toBeNull();
 	expect(item.id).not.toBe('sword');
-	expect(item.copiedFrom).toEqual({ id: 'rig-knight', name: 'Knight', item: 'sword' });
+	expect(item.copiedFrom).toEqual({
+		id: 'rig-knight',
+		name: 'Knight',
+		item: 'sword',
+		inheritedReceipts: source.manifest.items[1].provenance.length
+	});
 	// No frame failed a check: it keeps the source's checks, and only notes would ask for a look.
 	expect(item.refit).toEqual([]);
 	expect(item.qa?.status).toBe('pass');
@@ -584,7 +589,12 @@ test('a re-fit never re-fits again, but copies exactly onto an identical body wi
 	expect((await sharedFit(holder, fitted, twin.manifest, loadStored)).fit).toBe('copy');
 	const copied = (await acceptCopy('rig-fencer', fitted.id, 'rig-twin'))!;
 	expect(copied.refit).toEqual(fitted.refit);
-	expect(copied.copiedFrom).toEqual({ id: 'rig-knight', name: 'Knight', item: 'sword' });
+	expect(copied.copiedFrom).toEqual({
+		id: 'rig-knight',
+		name: 'Knight',
+		item: 'sword',
+		inheritedReceipts: fitted.provenance.length
+	});
 });
 
 test('an exact copy missing frames the item has on its source gives way to a re-fit that covers them', async () => {
@@ -1007,7 +1017,12 @@ test('an exact copy references the stored images without rewriting them, and fai
 	);
 	memory.blobs.set(blade, kept!);
 	const item = (await acceptCopy('rig-knight', 'sword', 'rig-page'))!;
-	expect(item.copiedFrom).toEqual({ id: 'rig-knight', name: 'Knight', item: 'sword' });
+	expect(item.copiedFrom).toEqual({
+		id: 'rig-knight',
+		name: 'Knight',
+		item: 'sword',
+		inheritedReceipts: source.manifest.items[1].provenance.length
+	});
 	expect(item.refit).toBeUndefined();
 	expect(memory.blobs.get(blade)).toBe(kept);
 });

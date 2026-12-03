@@ -1,4 +1,5 @@
 import { specSlot } from '../lib/items/slots.ts';
+import { itemMoveFrame } from '../lib/items/move-frame.ts';
 // Offline explanations only. These never encode images, submit work or invent dependent payloads.
 import { png, routes, type Req } from '../lib/pixellab/routes.ts';
 import {
@@ -13,6 +14,7 @@ import {
 	nativeMoveRequest
 } from './create.ts';
 import { moveLooks } from './appearanceDescription.ts';
+import { STANDING_REGISTRATION_GENS } from './moveRegistration.ts';
 import {
 	FACING_ROTATION_GENS,
 	facingRotationRequest,
@@ -205,6 +207,29 @@ export function characterZipPlan(value: string): PeekCall[] {
 			},
 			({ t }) => t('apiPeek.plan.downloadZip'),
 			({ t }) => t('apiPeek.plan.downloadZipNote')
+		)
+	];
+}
+
+export function equipmentZipPlan(value: string): PeekCall[] {
+	let id = '';
+	try {
+		id = characterId(value);
+	} catch {
+		/* Invalid input cannot send a request. Show the route pattern. */
+	}
+	return [
+		shown(
+			{
+				method: 'GET',
+				path: id
+					? `/characters/${id}/equipment/export`
+					: '/characters/{character_id}/equipment/export',
+				label: 'Download equipment ZIP',
+				note: 'Account-authorized read; no generations. Adds a paper doll’s items as separate layers. PixelLab answers 404 when the character has no equipment.'
+			},
+			({ t }) => t('apiPeek.plan.downloadEquipment'),
+			({ t }) => t('apiPeek.plan.downloadEquipmentNote')
 		)
 	];
 }
@@ -421,7 +446,8 @@ export function movePlan(
 		| (Pick<StoredProject, 'manifest' | 'character'> &
 				Partial<Pick<StoredProject, 'id' | 'standingRevisions' | 'skeletons'>>)
 		| null,
-	spec: Omit<MoveSpec, 'seed'> & { seed?: number }
+	spec: Omit<MoveSpec, 'seed'> & { seed?: number },
+	registration?: { looks: string; directions: number }
 ): PeekCall[] {
 	if (!rec || spec.reuseItemFrames || itemMoveFrameIssue(rec.manifest, spec)) return [];
 	spec = moveSpecForFacing(rec.manifest, spec);
@@ -467,6 +493,8 @@ export function movePlan(
 	if (bodyNeeded) {
 		if (bodyMoveIssue(m, spec) || partialMoveFrameIssue(m, spec, generatedDirections.length))
 			return [];
+		if (!rec.character?.id && (registration || spec.templateRegistration))
+			calls.push(standingRegistrationCall(registration?.looks, registration?.directions));
 		const authored = fixedPoses(spec);
 		for (const direction of generatedDirections) {
 			const customStart = spec.animation?.references?.[direction]?.start;
@@ -646,7 +674,7 @@ export function movePlan(
 							method: 'POST',
 							path: '/edit-animation-v2',
 							label: `${item.name} · ${call.cells.join(', ')}`,
-							generations: planGens([call], m.rig.cell),
+							generations: planGens([call], itemMoveFrame(m.rig, item)),
 							note: `Edits only frozen equipment frames, with the saved standing design as the first reference frame. Its returned reference is discarded. Coverage: ${call.cells.join(', ')}. No body or skeleton requests. Each planned batch runs once; paid retries need another request.`
 						},
 						({ t }) =>
@@ -659,7 +687,7 @@ export function movePlan(
 		for (const direction of missingDirs) {
 			if (spec.itemMethod === 'grid') {
 				for (const batch of repairGridPlan(
-					item.layers[0]?.cell ?? m.rig.cell,
+					itemMoveFrame(m.rig, item),
 					frames,
 					spec.preferTierOneRepair,
 					spec.redrawItem
@@ -730,7 +758,7 @@ export function movePlan(
 								method: 'POST',
 								path: grid ? '/inpaint-v3' : '/animate-with-skeleton-v3',
 								label: `${item.name} ${direction} · frames ${start + 1}–${start + count}`,
-								generations: itemPoseBatchGens(call, item.layers[0]?.cell ?? m.rig.cell),
+								generations: itemPoseBatchGens(call, itemMoveFrame(m.rig, item)),
 								note: grid
 									? 'Dresses the frozen body frames instead of following suspicious imported joints. Protected standing references and garment masks preserve the design. One attempt per planned batch; any paid retry requires your action.'
 									: 'Sends this item’s dressed reference, stored base rest keypoints and selected move poses, appearance, action, direction and seed. One attempt per planned batch; any paid retry or repair requires your action.'
@@ -751,6 +779,26 @@ export function movePlan(
 	}
 	return [...calls, ...lifecycle()];
 }
+function standingRegistrationCall(looks?: string, directions?: number): PeekCall {
+	return shown(
+		{
+			method: 'POST',
+			path: '/create-character-v3',
+			label: 'Register existing standing views',
+			generations: STANDING_REGISTRATION_GENS,
+			body: {
+				description: looks?.trim(),
+				n_directions: directions,
+				template_id: 'mannequin',
+				no_background: true
+			},
+			note: `Known fields only. Existing standing reference images and camera view are added on submission. ${selectedSeed} Existing artwork is preserved.`
+		},
+		({ t }) => t('apiPeek.plan.registerExisting'),
+		({ t }) => t('apiPeek.plan.registerExistingNote', { seed: selectedSeedText(t) })
+	);
+}
+
 export function setupPeekPlan(plan: SetupPlan | null, looks: string): PeekCall[] {
 	if (!plan) return [];
 	return [
@@ -771,23 +819,7 @@ export function setupPeekPlan(plan: SetupPlan | null, looks: string): PeekCall[]
 				({ t }) => t('apiPeek.plan.measureFrameNote', { hash })
 			)
 		),
-		shown(
-			{
-				method: 'POST',
-				path: '/create-character-v3',
-				label: 'Register existing standing views',
-				generations: 0.25,
-				body: {
-					description: looks.trim(),
-					n_directions: plan.registrationDirections,
-					template_id: 'mannequin',
-					no_background: true
-				},
-				note: `Known fields only. Existing standing reference images and camera view are added on submission. ${selectedSeed} Existing artwork is preserved.`
-			},
-			({ t }) => t('apiPeek.plan.registerExisting'),
-			({ t }) => t('apiPeek.plan.registerExistingNote', { seed: selectedSeedText(t) })
-		),
+		standingRegistrationCall(looks, plan.registrationDirections),
 		...lifecycle()
 	];
 }

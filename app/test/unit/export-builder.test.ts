@@ -14,7 +14,12 @@ import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { baseHashOf, cellHash, DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
-import { CURRENT_FORMAT, type ItemQa, type Project } from '../../src/lib/store/manifest.ts';
+import {
+	CURRENT_FORMAT,
+	type ItemQa,
+	type Manifest,
+	type Project
+} from '../../src/lib/store/manifest.ts';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
 
 async function project(): Promise<Project> {
@@ -74,6 +79,7 @@ test('item ZIP imports back with only body and item without mutating source', as
 	const result = await buildExport(selected.project, {
 		engine: 'generic',
 		baked: false,
+		includeEditable: true,
 		look: selected.look,
 		settings: defaultExportSettings()
 	});
@@ -123,6 +129,7 @@ test('Character ZIP keeps frame edit PNGs for Restore originals beside identical
 	}));
 	const options = {
 		engine: 'generic' as const,
+		includeEditable: true,
 		baked: false,
 		look: { items: { body: 'base', hair: 'hair', head: 'hat' }, variants: {} },
 		settings: defaultExportSettings(),
@@ -142,8 +149,8 @@ test('Character ZIP keeps frame edit PNGs for Restore originals beside identical
 	expect(source.images.size).toBe(1);
 
 	const withoutHistory = await buildExport(source, options);
-	expect(withHistory.entries.filter(({ name }) => !name.startsWith('cells/'))).toEqual(
-		withoutHistory.entries.filter(({ name }) => !name.startsWith('cells/'))
+	expect(withHistory.entries.filter(({ name }) => !name.startsWith('source/cells/'))).toEqual(
+		withoutHistory.entries.filter(({ name }) => !name.startsWith('source/cells/'))
 	);
 	const imported = await readCharacterZip(withHistory.zip!);
 	expect(imported.warnings).toEqual([]);
@@ -156,14 +163,15 @@ test('Character ZIP keeps frame edit PNGs for Restore originals beside identical
 	expect(restored?.frames[0].first.rest).toBe(rest);
 
 	// A history PNG with a valid ZIP checksum but mismatched artwork cannot replace the original.
-	const originalPath = `cells/${original.slice(7)}.png`;
+	const originalPath = `source/cells/${original.slice(7)}.png`;
 	const corrupt = await zip(
 		withHistory.entries.map((entry) =>
 			entry.name === originalPath
 				? {
 						...entry,
-						data: withHistory.entries.find(({ name }) => name === `cells/${rest.slice(7)}.png`)!
-							.data
+						data: withHistory.entries.find(
+							({ name }) => name === `source/cells/${rest.slice(7)}.png`
+						)!.data
 					}
 				: entry
 		)
@@ -197,6 +205,7 @@ test('editable exports retain owned mirror cells in scope without exposing marks
 	};
 	const options = {
 		engine: 'generic' as const,
+		includeEditable: true,
 		baked: false,
 		look: { items: { body: 'base', hair: 'hair' }, variants: {} },
 		settings: defaultExportSettings()
@@ -210,7 +219,7 @@ test('editable exports retain owned mirror cells in scope without exposing marks
 		});
 		expect(result.errors).toEqual([]);
 		const files = await unzip(result.zip!);
-		const editable = JSON.parse(decoder.decode(files.get('project.json')));
+		const editable = JSON.parse(decoder.decode(files.get('source/project.json')));
 		const runtime = JSON.parse(decoder.decode(files.get('manifest.json')));
 		const expected = moveId
 			? { 'walk/west/0': null }
@@ -243,6 +252,7 @@ test('editable export retains the original compass artwork and active angled art
 	const result = await buildExport(source, {
 		engine: 'generic',
 		baked: false,
+		includeEditable: true,
 		look: { items: { body: 'base' }, variants: {} },
 		settings: defaultExportSettings()
 	});
@@ -280,6 +290,7 @@ test('outfit ZIP uses only the selected saved look without changing the live cha
 	const result = await buildExport(selected.project, {
 		engine: 'generic',
 		baked: false,
+		includeEditable: true,
 		look: selected.look,
 		settings: defaultExportSettings()
 	});
@@ -309,6 +320,7 @@ test('unavailable outfit equipment does not block character ZIPs or change the s
 		const result = await buildExport(source, {
 			engine,
 			baked: true,
+			includeEditable: true,
 			look,
 			settings: defaultExportSettings()
 		});
@@ -330,6 +342,56 @@ const exportOptions = {
 	settings: defaultExportSettings(),
 	baked: true
 };
+
+test('PNG + JSON starts with only playback essentials and adds strips on request', async () => {
+	const source = await project();
+	const settings = defaultExportSettings();
+	const options = {
+		...exportOptions,
+		engine: settings.engine,
+		baked: settings.dressedCharacterSheets,
+		exportedAt: '2026-10-23T00:00:00.000Z',
+		settings
+	};
+	const lean = await buildExport(source, options);
+	expect(lean.errors).toEqual([]);
+	await expect(readCharacterZip(lean.zip!)).rejects.toThrow(
+		'turn on Include PixelDoll project before downloading'
+	);
+	const files = await unzip(lean.zip!);
+	expect([...files.keys()].sort()).toEqual([
+		'AGENTS.md',
+		'CLAUDE.md',
+		'README.txt',
+		'docs/generic.md',
+		'manifest.json',
+		'sprites/layers/base/base/main/idle.png',
+		'sprites/layers/hair/hair/main/idle.png',
+		'sprites/layers/head/hat/main/idle.png'
+	]);
+	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
+	expect(manifest.export?.layout).toBe('pixeldoll-sheets/2');
+	expect(manifest.export?.baked).toBeUndefined();
+	for (const item of manifest.items) {
+		const layer = item.layers[0];
+		const sheet = `sprites/layers/${item.slot}/${item.id}/main/idle.png`;
+		expect(layer.sheets).toEqual({ idle: sheet });
+		expect(layer.sourceSheets).toBeUndefined();
+		expect(await decodePngBytes(files.get(sheet)!)).toEqual(
+			source.images.get(source.manifest.rig.baseHash)
+		);
+	}
+	const strips = await buildExport(source, { ...options, directionStrips: true });
+	expect(strips.errors).toEqual([]);
+	const stripFiles = await unzip(strips.zip!);
+	expect([...stripFiles.keys()].filter((name) => !files.has(name)).sort()).toEqual([
+		'extras/strips/base/base/main/idle_south_strip1.png',
+		'extras/strips/hair/hair/main/idle_south_strip1.png',
+		'extras/strips/head/hat/main/idle_south_strip1.png'
+	]);
+	for (const [name, data] of files)
+		if (name !== 'README.txt') expect(stripFiles.get(name), name).toEqual(data);
+});
 
 function acceptedQa(clips: ItemQa['clips']): ItemQa {
 	return { ...acceptedSummary, cells: {}, clips, rerolls: 0 };
@@ -361,10 +423,18 @@ test('layered ZIP and Project folder carry the same scoped accepted artwork find
 		'global design note containing private-prompt-sentinel'
 	];
 	hat.qa = acceptedQa({ 'idle/south': { ...acceptedSummary, status: 'warn', fillReviewClips: 1 } });
-	const options = { ...exportOptions, engine: 'godot' as const, baked: false };
+	const options = {
+		...exportOptions,
+		engine: 'godot' as const,
+		baked: false,
+		includeEditable: true
+	};
 	const zip = await buildExport(source, options);
 	const folder = await buildExport(source, { ...options, layout: 'folder', baked: true });
 	if (zip.kind !== 'requested' || folder.kind !== 'requested') throw new Error('Export failed.');
+	expect(zip.entries.some(({ name }) => name === 'source/project.json')).toBe(true);
+	expect(folder.entries.some(({ name }) => name.startsWith('source/'))).toBe(false);
+	expect(folder.entries.some(({ name }) => name === 'manifest.json')).toBe(true);
 	expect(zip.appearanceNotes).toEqual(folder.appearanceNotes);
 	expect(zip.appearanceNotes?.map(({ display }) => display.vars)).toMatchObject(
 		Array.from({ length: 2 }, () => ({
@@ -497,7 +567,11 @@ test('a visible foreground exports and imports even when the first body layer is
 		{ ...layer, id: 'bg', role: 'bg', cells: { idle: { south: [null] } } },
 		{ ...layer, id: 'fg' }
 	];
-	const result = await buildExport(source, { ...exportOptions, engine: 'generic' });
+	const result = await buildExport(source, {
+		...exportOptions,
+		engine: 'generic',
+		includeEditable: true
+	});
 	expect(result.kind).toBe('requested');
 	const imported = await readCharacterZip(result.zip!);
 	expect(imported.project.manifest.items[0].layers).toEqual(body.layers);
@@ -527,7 +601,11 @@ test('a missing equipment frame is left empty without losing the rest of the exp
 	});
 	source.manifest.rig.rest = { north: { image: missing, keypoints: [] } };
 	source.manifest.items[1].dressed = { south: missing };
-	const result = await buildExport(source, { ...exportOptions, engine: 'generic' });
+	const result = await buildExport(source, {
+		...exportOptions,
+		engine: 'generic',
+		includeEditable: true
+	});
 	expect(result.kind).toBe('requested');
 	expect(result.warnings).toContain('hair: 1 frame was left empty.');
 	const imported = await readCharacterZip(result.zip!);
@@ -626,6 +704,7 @@ test('move ZIP and deletion filtering retain only matching tracks and leave the 
 		{
 			engine: 'generic',
 			baked: false,
+			includeEditable: true,
 			look: { items: { body: 'base', hair: 'hair' }, variants: {} },
 			settings: defaultExportSettings()
 		}
@@ -687,6 +766,7 @@ test('move ZIP retains standing-reference moves so the imported character remain
 	const result = await buildExport(selected, {
 		engine: 'generic',
 		baked: false,
+		includeEditable: true,
 		look: { items: { body: 'base', hair: 'hair' }, variants: {} },
 		settings: defaultExportSettings()
 	});

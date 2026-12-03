@@ -546,7 +546,15 @@
 		return true;
 	}
 	function key(e: KeyboardEvent) {
-		if (e.target !== host || ui.sheet || e.ctrlKey || e.metaKey || e.altKey || e.isComposing)
+		if (
+			e.defaultPrevented ||
+			e.target !== host ||
+			ui.sheet ||
+			e.ctrlKey ||
+			e.metaKey ||
+			e.altKey ||
+			e.isComposing
+		)
 			return;
 		const k = e.key.toLowerCase();
 		if (k === 'escape' && document.fullscreenElement) return;
@@ -1605,7 +1613,12 @@
 										items: [...a.project.manifest.items, candidate]
 									},
 									images: new Map([...fittingPose.project.images, ...a.project.images]),
-									layerImages: a.project.layerImages
+									layerImages: fittingPose.project.layerImages
+										? new Map([
+												...(a.project.layerImages ?? []),
+												...fittingPose.project.layerImages
+											])
+										: a.project.layerImages
 								}
 							: a.project;
 						const items = candidate

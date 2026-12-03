@@ -3,11 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { validate } from '../../src/lib/export/generic.ts';
-import { exportSlotIds, projectExportIdentity } from '../../src/lib/export/identity.ts';
-import { behaviorOf, EXPORT_SLOT_NAMES, SLOTS } from '../../src/lib/items/slots.ts';
+import { projectExportIdentity } from '../../src/lib/export/identity.ts';
+import { behaviorOf, exportSlotIds, EXPORT_SLOT_NAMES, SLOTS } from '../../src/lib/items/slots.ts';
 import { baseSlot, composeCell, resolvePreset } from '../../src/lib/runtime/paperdoll.js';
 import type { Manifest, Project } from '../../src/lib/store/manifest.ts';
-import { categories, iconOf, profileOf } from '../../src/studio/slots.ts';
+import { addCustom, categories, iconOf, profileOf } from '../../src/studio/slots.ts';
 
 const fixture = () =>
 	loadFixture(
@@ -66,20 +66,27 @@ test('exports name folders, manifests and outfits by export name while project.j
 	const result = await exportFiles(p, {
 		engines: ['generic', 'phaser', 'godot', 'unity', 'gdevelop', 'aseprite'],
 		baked: true,
+		includeEditable: true,
+		directionStrips: true,
 		exportedAt: '2026-01-01T00:00:00.000Z'
 	});
 	expect(result.errors).toEqual([]);
 	const names = result.entries.map((entry) => entry.name);
 	const shirt = p.manifest.items.find((item) => item.slot === 'torso_inner')!;
-	expect(names.some((name) => name.startsWith('layers/base/'))).toBe(true);
-	expect(names.some((name) => name.startsWith(`layers/body/`))).toBe(true);
-	expect(names.some((name) => /layers\/(torso_inner|face_acc|torso_outer)\//.test(name))).toBe(
-		false
-	);
+	expect(names.some((name) => name.startsWith('sprites/layers/base/'))).toBe(true);
+	expect(names.some((name) => name.startsWith('sprites/layers/body/'))).toBe(true);
+	expect(
+		names.some((name) =>
+			/^sprites\/layers\/(torso_inner|arm_acc|face_acc|torso_outer)\//.test(name)
+		)
+	).toBe(false);
 	const manifest: Manifest = decode(
 		result.entries.find((entry) => entry.name === 'manifest.json')!.data
 	);
+	expect(manifest.export?.layout).toBe('pixeldoll-sheets/2');
 	expect(baseSlot(manifest)).toBe('base');
+	expect(names.some((name) => name.startsWith('extras/strips/base/'))).toBe(true);
+	expect(names.some((name) => name.startsWith('extras/strips/body/'))).toBe(true);
 	expect(manifest.items.find((item) => item.slot === 'body')?.layers[0].sheets).toBeTruthy();
 	expect(manifest.slots.map((slot) => slot.id)).not.toContain('torso_inner');
 	const outfit = resolvePreset(manifest, manifest.presets[0]);
@@ -87,7 +94,9 @@ test('exports name folders, manifests and outfits by export name while project.j
 	expect(Object.keys(outfit.items)).not.toContain('torso_inner');
 	if (p.manifest.presets[0].items.torso_inner)
 		expect(outfit.items.body).toBe(p.manifest.presets[0].items.torso_inner);
-	const editable = decode(result.entries.find((entry) => entry.name === 'project.json')!.data);
+	const editable = decode(
+		result.entries.find((entry) => entry.name === 'source/project.json')!.data
+	);
 	expect(editable.manifest.items.find((item: { id: string }) => item.id === shirt.id).slot).toBe(
 		'torso_inner'
 	);
@@ -161,6 +170,17 @@ test('characters saved while Hands was keyed hands still load, validate and expo
 	);
 	expect(manifest.items.find((item) => item.id === gloves.id)?.slot).toBe('hands_2');
 	expect(resolvePreset(manifest, manifest.presets[0]).items.hands_2).toBe(gloves.id);
+
+	addCustom(m, { label: 'Hands 2' }, new Set());
+	const next = await exportFiles(p, { engines: ['generic'], baked: false });
+	expect(next.errors).toEqual([]);
+	const nextManifest: Manifest = decode(
+		next.entries.find(({ name }) => name === 'manifest.json')!.data
+	);
+	expect(resolvePreset(nextManifest, nextManifest.presets[0]).items.hands_2).toBe(gloves.id);
+	expect(nextManifest.items.find(({ id }) => id === gloves.id)?.layers[0].sheets).toEqual(
+		manifest.items.find(({ id }) => id === gloves.id)?.layers[0].sheets
+	);
 });
 
 test('saved characters keep Base under body: a renamed base category is rejected', async () => {

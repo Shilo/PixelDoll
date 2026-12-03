@@ -1,12 +1,13 @@
 # Releasing
 
-Releases are fully automatic: a scheduled workflow tags the build that was live at each release cutoff, writes notes with Claude, translates them, draws a banner with PixelLab and publishes a GitHub Release. The app shows the same notes in What's new. Nobody edits versions or publishes anything by hand.
+The release workflow runs on a schedule or on demand with **Release now**. It tags the build that was live at the cutoff, writes and translates notes with Claude, draws a banner with PixelLab and publishes a GitHub Release. The app shows the same notes in What's new.
 
 ## Pieces
 
 - `app/version.ts` stays the only version source. A release's version is the shipped-commit count at the tagged commit.
 - `releases/schedule.json` sets the UTC cadence. For `week` and `2 weeks`, cutoffs repeat every 7 or 14 days from `anchor` at `hourUtc`. For `month`, they fall on the first matching weekday `day` of each month at `hourUtc`, on or after `anchor`. A cadence change applies after the last published release or the cutoff already staged for publication.
 - `.github/workflows/release.yml` runs at 15:17 UTC on the release day and the day after (a backup for a dropped run), and on demand from the Actions tab (Run workflow). Each run publishes the oldest cutoff that has passed since the last release (the Run workflow `max` input allows more), so a missed run catches up one release at a time and a failure never repeats more than one release's Claude calls. A run with nothing due exits in seconds. Changing `day` or `hourUtc` also means changing the cron line; a unit test checks they match.
+- To publish a new release ahead of the cutoff, use **Actions → Release → Run workflow** and enable `release_now`. Run after the desired build has deployed successfully. The release uses the Pages deployment live at the original run's creation time, including on a rerun. A fresh request without a newer deployed build fails with a message on the run summary. If an older scheduled release is due or a different build is staged, finish it with `release_now` off first. Keep `max` at 1 and leave `update` empty. The next weekly release covers changes since the last manual release.
 - `app/scripts/release/` holds the release script (`npm run release -- --dry-run` from `app/`), its unit tests live in `app/test/unit/release-*.test.ts`.
 - `docs/release-notes.md` and `docs/release-notes-translate.md` are the Claude instructions, sent verbatim (the translation prompt is followed by `app/src/locales/TRANSLATING.md`).
 - `releases/reverts.json` maps a revert whose message names no commit to the commits it withdrew, so withdrawn work stays out of the notes.
@@ -37,6 +38,15 @@ Nothing is published halfway. A run stops with a message on its summary page say
 
 `releases/<version>/` is the single source for both the GitHub Release and What's new. Edit `notes.en.json`, or add or replace `banner.png` (an opaque 320x160 PNG at native pixel size; GitHub gets a 4x copy), commit and push to `main`. Several releases can be edited in one commit. Replacing the default `releases/banner.png` the same way updates every release without its own banner, and deleting a release's `banner.png` switches it to the default. The release workflow then re-translates edited English notes, replaces the GitHub banner and body, updates `index.json`, and deploys the app. Editing only a translation (`notes.de.json`) keeps it as written. Each release is committed as soon as it is updated. If one fails (for example a banner of the wrong size), the run page names the versions left: fix the cause and Run workflow with `update` set to them. To redo any release by hand, Run workflow with `update` set to its version.
 
+## After rewriting git history
+
+Rewriting history (for example to purge private data) changes every commit ID, while the release files keep the old ones. The next run repairs this by itself: each listed release is rebuilt from the range between its rewritten tags, it must produce exactly the published change list, and only the IDs in `source.json`, `changes.json` and the GitHub Release links change. A run never falls back to the whole history.
+
+- Rewrite and force-push the release tags with the branch. `git filter-repo` does both, and also updates commit IDs quoted in commit messages.
+- A tool that leaves old IDs in messages breaks revert detection: map each affected revert in `releases/reverts.json` to its rewritten targets, or the repair stops and names the release.
+- Delete a staged but unpublished release folder from the old history; the next run stages it again.
+- Old commits stay reachable on GitHub by ID until GitHub Support purges them.
+
 ## Testing in a private repository
 
 A private copy can run everything for real without touching this repository: push the history (and `main`), set the `release` environment secrets and the variables `RELEASES_ENABLED=true`, `RELEASE_PAGES=off` (no deploys there) and `RELEASE_DEPLOYMENTS_REPOSITORY=Shilo/PixelDoll` (read the real site's Pages history), and disable the CI and Pages workflow there.
@@ -44,6 +54,8 @@ A private copy can run everything for real without touching this repository: pus
 ## Dry run
 
 From `app/`: `npm run release -- --dry-run [--until <ISO time>] [--max <n>]` prints the cutoffs, chosen builds, versions, commit counts and All changes lists. It checks the default banner first. Set `GITHUB_TOKEN` for authenticated deployment reads. Add `--notes` to also call Claude for the English notes and print the banner prompt (requires `ANTHROPIC_API_KEY` and uses paid API credits; PixelLab is never called in a dry run). Dry runs leave release files and GitHub unchanged.
+
+Add `--release-now` to preview an immediate release locally, or enable both `release_now` and `dry_run` in Actions.
 
 ## Data format
 

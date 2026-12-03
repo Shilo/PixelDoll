@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Diese Figur ist nicht mehr gespeichert.",
 		"withItems": "Mit Gegenständen",
-		"itemCost": {
-			"one": "{cost} · {n} Gegenstand",
-			"other": "{cost} · {n} Gegenstände"
-		},
 		"noGenerationDetailsWereSavedForThis": "Für diese Figur wurden keine Generierungsdetails gespeichert."
 	},
 	"directionsSheet": {
@@ -907,7 +903,6 @@
 		"characterView": "Figurenansicht",
 		"mountSettings": "Reittier-Einstellungen",
 		"titleMountSettingsMounted": "Reittier-Einstellungen (aufgesessen)",
-		"titleRandomLookItemsAndColors": "Zufallslook (Gegenstände und Farben)",
 		"shareCharacter": "Figur teilen",
 		"export": "Exportieren",
 		"moreOptions": "Weitere Optionen",
@@ -958,6 +953,10 @@
 		"favoriteSaveFailed": "Die Favoriten konnten nicht gespeichert werden. Versuch es erneut.",
 		"moveItemTo": "In Slot verschieben",
 		"dragItem": "{name} wird gezogen. Lege den Gegenstand in einem anderen Slot ab.",
+
+		"moveItemBack": "Zurück zu den Aktionen",
+		"moveItemTookOff": "{names} abgelegt.",
+
 		"itemMoved": "{name} wurde nach {label} verschoben.",
 		"itemMoveBusy": "Schließe die zugehörige Generierung ab oder verwirf sie, bevor du den Gegenstand verschiebst.",
 		"itemMoveChanged": "Der Gegenstand oder Slot hat sich geändert. Versuche es erneut.",
@@ -966,6 +965,10 @@
 		"notShownInMove": "In dieser Bewegung nicht sichtbar",
 		"notShownInMoveNote": "Der Gegenstand wird getragen, hat aber in keiner Ansicht dieser Bewegung Bilder und bleibt deshalb unsichtbar.",
 		"randomLowerItem": "Zufälliger Gegenstand: {lower}",
+		"randomLowerItemAndColor": "Zufälliger Gegenstand mit zufälliger Farbe: {lower}",
+		"randomLookAndColors": "Zufallslook mit zufälligen Farben",
+		"tryRandomLook": "Zufallslook anprobieren",
+		"tryRandomLookAndColors": "Zufallslook mit zufälligen Farben anprobieren",
 		"newLowerItem": "Neuer Gegenstand: {lower}",
 		"noMatchingItems": "Keine passenden Gegenstände",
 		"labelItems": "Gegenstände: {label}",
@@ -1300,7 +1303,8 @@
 			"noZip": "Kein ZIP verfügbar",
 			"readyNotes": "Bereit ·",
 			"seeNotes": "siehe Exporthinweise",
-			"free": "Kostenlos · enthält eine bearbeitbare Kopie",
+			"editableSource": "PixelDoll-Projekt einschließen",
+			"editableSourceHint": "Speichert die Originalgrafiken und Bearbeitungsdaten in der ZIP-Datei, damit du sie später wieder in PixelDoll importieren kannst.",
 			"downloadArtwork": "Grafiken als ZIP herunterladen",
 			"downloadSize": "ZIP herunterladen · {size} KB",
 			"description": "{name}: {detail}"
@@ -1319,6 +1323,8 @@
 			"dressed": "Angezogene Figur als Spritesheets exportieren",
 			"dressedHint": "Fügt PNG-Spritesheets für deinen aktuellen Look und jedes gespeicherte Outfit hinzu, jeweils mit Grundkörper und angelegten Gegenständen in einem Bild. Separate Ebenen sind immer dabei, außer bei RPG Maker: Dort sind alle Ebenen zusammengefasst.",
 			"actionLayers": "Ebenen für Laufangriffe",
+			"directionStrips": "Richtungsstreifen einschließen",
+			"directionStripsHint": "Nur für PNG + JSON. Fügt der ZIP-Datei und dem verknüpften Projektordner horizontale PNGs für Werkzeuge wie GameMaker hinzu.",
 			"actionLayersHint": "Fügt dem ZIP Körperteile für kompatible Laufangriffe hinzu. Verwendet die Einstellungen für Bewegungen und Taille aus dem Spielmodus, auch wenn „Beim Angriff weiterlaufen“ dort aus ist. Nur Phaser, GDevelop, Godot und Unity verwenden diese Ebenen.",
 			"actionLayersOn": "An",
 			"actionLayersOff": "Aus",
@@ -1360,7 +1366,11 @@
 			},
 			"generic": {
 				"sub": "Eigene Integration",
-				"detail": "Spritesheets und Streifen pro Ebene mit Frame-Dauer, Drehpunkten, Ausrüstungs- und Palettendaten. Deine Engine braucht Code, der diese Regeln liest."
+				"detail": "Ebenen-Spritesheets mit Frame-Zeiten, Drehpunkten, Ausrüstung und Palettendaten. Deine Engine braucht Code, um diese Regeln zu lesen."
+			},
+			"javascript": {
+				"sub": "Eigenständige Laufzeit",
+				"detail": "Ebenen-Spritesheets, ein JavaScript-Player ohne Abhängigkeiten und ein Browserbeispiel. Rendere mit deinem eigenen Renderer."
 			},
 			"rpgMaker": {
 				"sub": "Geh-Spritesheets",
@@ -1609,6 +1619,7 @@
 			"stateMovesLeftOut": "Animationen aus „{state}“ wurden weggelassen: Dieser Zustand verwendet eine andere Figurengröße oder Perspektive. Importiere ihn als eigene Figur.",
 			"paperDollPoses": "Nur die Grundpose wurde importiert. Weitere Posen der Anziehfigur wurden weggelassen.",
 			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
+			"equipmentMismatch": "Die PixelLab-Ausrüstung dieser Figur zeigt einen anderen Körper, daher wurden ihre Gegenstände weggelassen.",
 			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Sie passen nicht zu den Frames der Figur.",
 			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben.",
 			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen.",
@@ -1632,7 +1643,7 @@
 			"tooManyPixels": "Diese Figur enthält zu viele Bildpixel, einschließlich mehrfach referenzierter Frames. Exportiere weniger Gegenstände oder Animationen.",
 			"tooManyPixelsStates": "Diese Figur enthält zu viele Bildpixel, einschließlich mehrfach referenzierter Frames. Wähle weniger Zustände oder exportiere weniger Animationen.",
 			"multipleFolders": "Dieses ZIP enthält mehrere Figurenordner. Wähle ein ZIP mit genau einem Figurenordner. PixelLab-Zustände innerhalb einer einzigen metadata.json werden unterstützt.",
-			"unsupportedArchive": "Dieses ZIP benötigt eine PixelLab-Datei metadata.json oder eine PixelDoll-Datei project.json. Beliebige PNG-Ordner und ZIPs mit Spritesheets brauchen ein Layout für Blickrichtungen und Frames und werden noch nicht unterstützt.",
+			"unsupportedArchive": "Dieses ZIP benötigt eine PixelLab-Datei metadata.json oder eine PixelDoll-Datei project.json. Beliebige PNG-Ordner und ZIPs mit Spritesheets brauchen ein Layout für Blickrichtungen und Frames und werden noch nicht unterstützt. Aktiviere vor dem Download „PixelDoll-Projekt einschließen“, um einen PixelDoll-Export erneut zu öffnen.",
 			"incompatible": "Die Figur ist nicht kompatibel: {details}",
 			"noVisibleBase": "Die Figur hat keine sichtbaren Frames für den Grundkörper.",
 			"archivePixels": "Dieses Archiv enthält zu viele Bildpixel. Exportiere eine kleinere Figur oder weniger Animationen.",
@@ -1665,7 +1676,7 @@
 			"cutPixels": "Bei {path} gingen in einer Zelle mit {frame} px Seitenlänge {cut} sichtbare Pixel verloren. Importiere eine kleinere Figur. Grafiken werden nie skaliert.",
 			"emptyFrame": "{path} ist ein leerer Frame.",
 			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein.",
-			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige paperdoll.json. Lade ihn erneut von PixelLab herunter.",
+			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige {file}. Lade ihn erneut von PixelLab herunter.",
 			"paperDollFile": "In diesem Anziehfigur-Export fehlt {path}. Lade ihn erneut von PixelLab herunter.",
 			"pixelLabPending": "PixelLab erstellt diese Figur noch. Versuche den Import erneut, wenn sie fertig ist.",
 			"pixelLabNotFound": "PixelLab konnte diese Figur nicht finden.",
@@ -1673,35 +1684,17 @@
 			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut.",
 			"pixelLabTooLarge": "Diese Figuren-ZIP überschreitet das Importlimit von 64 MB.",
 			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert.",
-			"noEquipment": "Dieses ZIP enthält keine PixelLab-Gegenstände. Wähle in PixelLab Export → Equipment spritesheets (ZIP)."
+			"equipmentPending": "PixelLab erstellt die Ausrüstung dieser Figur noch. Versuche es erneut, wenn sie fertig ist.",
+			"equipmentExport": "Der Ausrüstungs-Download von PixelLab ist fehlgeschlagen ({status}). Versuche es später erneut.",
+			"equipmentNotYours": "PixelLab teilt die Ausrüstung einer Figur nur mit dem Konto, das sie erstellt hat."
 		},
 		"titleFile": "Aus Datei importieren",
 		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
 		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur.",
 		"equipment": {
-			"title": "Separate Ausrüstungsgegenstände (optional)",
-			"hint": "Exportiere für eine Paper Doll das Equipment-spritesheets-ZIP aus PixelLab und lege es hier ab, um ihre Ausrüstung als separate Gegenstände hinzuzufügen.",
-			"instructions": "Anleitung",
-			"steps": {
-				"open": "Wähle {open}.",
-				"export": "Wähle auf der Seite der Figur oben {export} und dann {equipment}.",
-				"drop": "Lege das heruntergeladene ZIP irgendwo hier ab oder wähle {drop}."
-			},
-			"example": "Beispiel aus PixelLab",
-			"menuImage": "Das Export-Menü von PixelLab mit hervorgehobenem Equipment spritesheets (ZIP)",
-			"open": "Figur in PixelLab öffnen",
-			"openName": "Figur in PixelLab öffnen",
-			"zip": "Ausrüstungs-ZIP",
-			"drop": "ZIP hier ablegen oder Datei auswählen",
-			"release": "Loslassen, um Ausrüstung hinzuzufügen",
-			"added": {
-				"one": "{count} Ausrüstungsgegenstand hinzugefügt.",
-				"other": "{count} Ausrüstungsgegenstände hinzugefügt."
-			},
-			"mismatch": {
-				"one": "Dieses ZIP zeigt einen anderen Körper. Prüfe, ob es dieselbe Figur ist. {count} Ausrüstungsgegenstand hinzugefügt.",
-				"other": "Dieses ZIP zeigt einen anderen Körper. Prüfe, ob es dieselbe Figur ist. {count} Ausrüstungsgegenstände hinzugefügt."
-			}
+			"withoutItems": "Sie wird vorerst ohne ihre Ausrüstungsgegenstände importiert.",
+			"connect": "Verbinde PixelLab, um auch die Ausrüstungsgegenstände einer Anziehfigur zu übernehmen.",
+			"loading": "Ausrüstung wird von PixelLab geladen …"
 		}
 	},
 	"incompatible": {
@@ -2122,6 +2115,8 @@
 			"listCharactersNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Vorschaubilder können ohne deinen Token von den zurückgegebenen Bild-URLs geladen werden.",
 			"downloadZip": "Figuren-ZIP herunterladen",
 			"downloadZipNote": "Benötigt eine gültige Figuren-UUID oder einen Link zum PixelLab-Editor. Öffentlicher Download ohne Konto-Token und ohne Generierungen. Das ZIP wird geprüft und lokal gespeichert.",
+			"downloadEquipment": "Ausrüstungs-ZIP herunterladen",
+			"downloadEquipmentNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Fügt die Gegenstände einer Anziehfigur als eigene Ebenen hinzu. PixelLab antwortet mit 404, wenn die Figur keine Ausrüstung hat.",
 			"createBase": "Grundfigur erstellen",
 			"facingRotation": "Leichte Drehung zeichnen · {direction}",
 			"dressFrozen": {
@@ -2436,7 +2431,6 @@
 		"pixelLabCharacterId": "PixelLab-Charakter-ID",
 		"showPixelLabCharacterId": "Charakter-ID anzeigen",
 		"hidePixelLabCharacterId": "Charakter-ID ausblenden",
-		"managePixelLabLink": "PixelLab-Verknüpfung verwalten…",
 		"replacePixelLabLink": "Verknüpfung ersetzen",
 		"pixelLabUnlinked": "Nicht verknüpft",
 		"pixelLabLinked": "Verknüpft",
@@ -2965,7 +2959,9 @@
 		"chooseTemplate": "Vorlage wählen…",
 		"templateUnavailableSlightTurn": "Figuren mit leichter Drehung verwenden für Bewegungen ihre gespeicherten Bilder. Wähle Beschreiben, um eine Bewegung zu erstellen.",
 		"templateNeedsStanding": "Wähle „Stand“ und entferne hochgeladene Startframes, um Vorlagen zu nutzen.",
-		"templateNeedsCharacter": "Vorlagen verwenden die Standansichten des Originalcharakters.",
+		"registrationCost": "Enthält {gens} Generationen für die Registrierung dieser Figur bei PixelLab.",
+		"registrationUnverified": "PixelLab konnte die registrierten Standansichten nicht überprüfen. Die Vorlagenbewegung wurde noch nicht gestartet.",
+		"registrationStopped": "Prüfe die vorherige Registrierung unter Aktivität, bevor du erneut registrierst.",
 		"templateLink": "PixelLab-Figur verknüpfen",
 		"templateLinkInput": "PixelLab-Figur-ID oder Creator-Link",
 		"templateLinkInvalid": "Gib eine PixelLab-Figur-ID oder einen Creator-Link ein.",
@@ -3075,8 +3071,33 @@
 			"variantSource": "Deine Figur braucht eine stehende Ansicht, bevor du Looks erstellen kannst.",
 			"variantOutput": "In dieser Vorschau fehlt ein Frame oder ein Frame ist beschädigt.",
 			"savedFrameMissing": "Ein gespeicherter Frame dieses Gegenstands fehlt im Speicher.",
+			"canvasWouldCutArtwork": "Die Animationsfläche würde gezeichnete Pixel abschneiden. Die gespeicherte Grafik bleibt erhalten und es wurde keine Gegenstandsgenerierung angefordert.",
 			"itemSheetChanged": "Dieser Gegenstand oder diese Animation hat sich geändert, seit das Sheet berechnet wurde. Öffne den Gegenstand erneut, um ihn noch einmal zu prüfen. Es wurde keine Generierung angefordert.",
 			"itemSheetNoView": "PixelLab hat in keiner Ansicht einen Gegenstand gezeichnet, daher wurde nichts übernommen. Das Sheet bleibt in der Aktivität."
+		}
+	},
+	"bulkEdit": {
+		"keepCount": "{n} behalten",
+		"finishNeeded": "Fertigstellen nötig",
+		"noSelectableItems": "Keine auswählbaren Gegenstände",
+		"selectAllScope": "Alle auswählen erfasst auch ausgefilterte Gegenstände und Looks in geschlossenen Ordnern.",
+		"keepAll": "Alle behalten",
+		"keepReady": "Fertige Looks behalten",
+		"selectAll": "Alle auswählen",
+		"clearSelection": "Auswahl aufheben",
+		"edit": "Bearbeiten",
+		"selected": "{n} ausgewählt",
+		"trash": "Papierkorb…",
+		"restore": "Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
+		"restoreWorn": "Ausgerüstete Gegenstände in der Auswahl werden abgelegt. Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
+		"changed": "Die Auswahl hat sich geändert. Überprüfe sie und versuche es erneut.",
+		"itemCount": {
+			"one": "{n} Gegenstand",
+			"other": "{n} Gegenstände"
+		},
+		"folderCount": {
+			"one": "{n} Ordner",
+			"other": "{n} Ordner"
 		}
 	},
 	"itemDrafts": {
@@ -3712,7 +3733,7 @@
 			"demo": "Demo-Grafiken sind kostenlos"
 		},
 		"tierOneRates": "{basis} · Preise von Tier 1",
-		"spentToGo": "Aktuell ≈ {current} · Ausgegeben {spent} · noch {toGo}",
+		"spentToGo": "Schätzung für gespeicherte Grafiken {current} · Erfasster Wert {spent} · noch {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3752,14 +3773,16 @@
 		"moveSetting": "{frames} Frames · {model}",
 		"moveNumber": "Animation {n}",
 		"itemNumber": "Gegenstand {n}",
+		"itemEstimateNote": "Neue Designs richten sich nach deiner Modelleinstellung und gehen von tragbaren Gegenständen mit reinen Texteingaben aus. Referenzbilder und Bildausschnitte können den Preis ändern.",
+		"itemJointChecks": "Gemeinsame Gelenkprüfungen",
 		"imported": "Importiert",
 		"frames": "Frames",
 		"noMoves": "Keine Animationen",
 		"noItems": "Keine Gegenstände",
 		"showMore": "Mehr anzeigen",
 		"held": "Gehalten",
-		"copiedRemade": "Kopiert: für neue Animationen neu erstellt",
-		"remade": "Für neue Animationen neu erstellt",
+		"copiedRemade": "Kopierter Gegenstand braucht ein neues Design",
+		"remade": "Braucht ein neues Design",
 		"fitToMoves": "An Animationen anpassen",
 		"standingOnly": "Nur Standpose",
 		"allMoves": {
@@ -3773,8 +3796,8 @@
 		"recordedUsage": "Erfasster Verbrauch",
 		"savedArtworkOnly": "Nur gespeicherte Grafiken",
 		"unpriced": {
-			"one": "{n} Aufruf ohne Preis",
-			"other": "{n} Aufrufe ohne Preis"
+			"one": "{n} Aufruf ohne gemeldete Kosten",
+			"other": "{n} Aufrufe ohne gemeldete Kosten"
 		}
 	},
 	"shortcut": {
@@ -3886,10 +3909,6 @@
 		"title": "Gegenstände importieren",
 		"intro": "Ein PixelDoll-ZIP, eine Sicherung, eine geteilte Figur oder das Equipment-spritesheets-ZIP einer Paper Doll aus PixelLab. Kostenlos, wenn die Gegenstände zu dieser Figur passen.",
 		"drop": "ZIP hier ablegen",
-		"steps": {
-			"open": "Öffne die Figur in PixelLab.",
-			"drop": "Lege das heruntergeladene ZIP hier ab oder wähle {choose}."
-		},
 		"empty": "Dieses ZIP enthält keine fertigen Gegenstände.",
 		"skipped": {
 			"one": "{count} Gegenstand konnte nicht gelesen werden.",
@@ -4113,6 +4132,7 @@
 		"open": "Figur öffnen",
 		"frameSection": "Rahmen & Richtungen",
 		"costSection": "Kosten",
+		"generationValue": "Gegenwert der Generationen zum Listenpreis von Stufe {n} geschätzt",
 		"adjustFrameDetail": "Rahmengröße oder Position der Figur darin ändern.",
 		"directionsDetail": "Wählen, welche Blickrichtungen gezeichnet und welche gespiegelt werden.",
 		"costEstimateDetail": "Schätzen, was weitere Bewegungen, Zustände und Gegenstände kosten.",
