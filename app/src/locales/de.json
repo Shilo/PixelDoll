@@ -1620,6 +1620,7 @@
 			"paperDollPoses": "Nur die Grundpose wurde importiert. Weitere Posen der Anziehfigur wurden weggelassen.",
 			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
 			"equipmentMismatch": "Die PixelLab-Ausrüstung dieser Figur zeigt einen anderen Körper, daher wurden ihre Gegenstände weggelassen.",
+			"stateEquipmentLeftOut": "Die PixelLab-Ausrüstung des Zustands „{state}“ konnte nicht verwendet werden, daher wurden ihre Gegenstände weggelassen.",
 			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Sie passen nicht zu den Frames der Figur.",
 			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben.",
 			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen.",

@@ -36,7 +36,7 @@ import { validateBodyFitting } from './body-fitting-archive.ts';
 import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
 import { validAnimationJointObservations } from './animation-joint-archive.ts';
 import {
-	mergeOutfitExport,
+	mergeOutfitExports,
 	outfitRoot,
 	paperDollItems,
 	paperDollRoot,
@@ -327,13 +327,27 @@ export async function projectEntries(
 	return entries;
 }
 
+/** The character ids of the states a PixelLab character ZIP lists, for fetching their equipment. */
+function characterStateIds(files: Map<string, Uint8Array>): string[] {
+	try {
+		const meta: unknown = JSON.parse(new TextDecoder().decode(files.get('metadata.json')));
+		const states = object(meta) && Array.isArray(meta.states) ? meta.states : [];
+		return states
+			.map((state) => (object(state) && object(state.character) ? state.character.id : undefined))
+			.filter(isCharacterId);
+	} catch {
+		return []; // An unreadable metadata.json fails in pixelLab() with its own message.
+	}
+}
+
 export async function readCharacterZip(
 	bytes: Uint8Array,
 	stateId?: string,
 	animationStateIds?: readonly string[] | 'all',
 	poseStateIds: PoseSelection = [],
-	/** The API equipment export of `stateId`, layered onto that state of PixelLab's character ZIP. */
-	equipment?: Uint8Array
+	/** The API equipment exports of the character ZIP's states, by state id, for the ids it lists: each is layered onto its
+	 *  own state (mergeOutfitExports). */
+	equipment?: (stateIds: readonly string[]) => Promise<ReadonlyMap<string, Uint8Array>>
 ): Promise<ImportedCharacter> {
 	let files = await unzip(bytes);
 	// Downloads often wrap the character in one enclosing folder.
@@ -363,9 +377,13 @@ export async function readCharacterZip(
 		checkArchivePixels(files.values());
 		let archive: PaperDollArchive | undefined;
 		if (equipment && stateId) {
-			const layers = await unzip(equipment);
-			checkArchivePixels(layers.values());
-			archive = await mergeOutfitExport(files, layers, stateId, image);
+			const exports = new Map<string, Map<string, Uint8Array>>();
+			for (const [id, bytes] of await equipment(characterStateIds(files))) {
+				const layers = await unzip(bytes);
+				checkArchivePixels(layers.values());
+				exports.set(id, layers);
+			}
+			if (exports.size) archive = await mergeOutfitExports(files, exports, stateId, image);
 		}
 		result = await pixelLab(
 			archive?.files ?? files,
@@ -377,11 +395,6 @@ export async function readCharacterZip(
 		if (archive) {
 			result.warnings.push(...archive.warnings);
 			result.warningKeys?.push(...archive.warningKeys);
-		} else if (equipment) {
-			result.warnings.push(
-				'PixelLab’s equipment for this character shows a different body, so its items were left out.'
-			);
-			result.warningKeys?.push(message('import.warning.equipmentMismatch'));
 		}
 	} else if (layered !== undefined || outfit !== undefined) {
 		checkArchivePixels(files.values());
@@ -1320,6 +1333,15 @@ async function pixelLab(
 				.toLowerCase()
 				.replace(/[^a-z0-9_-]+/g, '-')
 				.replace(/^[^a-z0-9]+|[-_]+$/g, '') || 'move';
+		// A move only a state's equipment export has is framed against that state's standing view, which is placed here even
+		// when the state's pose itself is not imported.
+		for (const { standing: path } of paperDoll?.canvas.values() ?? [])
+			if (path && !placedAt.has(path) && files.has(path))
+				placedAt.set(
+					path,
+					normalize(await decode(path), frame, frame, ALPHA_THRESHOLD, centered ? frame : char, 0)
+						.offset
+				);
 		for (const move of groups) {
 			let id = slug(move.name);
 			if (move.sibling && animations.some((a) => a.id === id))
@@ -1356,7 +1378,11 @@ async function pixelLab(
 			const name = stateClipName(id);
 			while (animations.some((animation) => animation.id === id)) id += '-copy';
 			cells[id] = {};
-			for (const { dir, path } of pose.rotations) cells[id][dir] = [await standing(path)];
+			for (const { dir, path } of pose.rotations) {
+				cells[id][dir] = [await standing(path)];
+				// That state's equipment, when PixelLab drew it, shows on its pose too.
+				sourceCells.set(path, { move: id, dir, index: 0, length: 1 });
+			}
 			animations.push({
 				id,
 				kind: 'state',

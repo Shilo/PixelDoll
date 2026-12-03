@@ -1570,6 +1570,7 @@
 			"paperDollPoses": "Hanya pose dasar yang diimpor. Pose boneka kertas lainnya tidak disertakan.",
 			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
 			"equipmentMismatch": "Perlengkapan PixelLab untuk karakter ini menunjukkan tubuh yang berbeda, jadi itemnya tidak disertakan.",
+			"stateEquipmentLeftOut": "Perlengkapan PixelLab untuk varian “{state}” tidak dapat dipakai, jadi itemnya tidak disertakan.",
 			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: tidak pas dengan frame karakter.",
 			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri.",
 			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya.",

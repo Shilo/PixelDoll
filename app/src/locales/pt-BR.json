@@ -1625,6 +1625,7 @@
 			"paperDollPoses": "Só a pose base foi importada. As outras poses do boneco de papel ficaram de fora.",
 			"paperDollVariant": "“{item}” ficou de fora: não há imagens dele nesta exportação.",
 			"equipmentMismatch": "O equipamento do PixelLab deste personagem mostra outro corpo, então os itens dele ficaram de fora.",
+			"stateEquipmentLeftOut": "Não foi possível usar o equipamento do PixelLab do estado “{state}”, então os itens dele ficaram de fora.",
 			"paperDollLayers": "Alguns quadros de “{item}” ficaram de fora: eles não cabem nos quadros do personagem.",
 			"tooManyMoves": "Só as primeiras {kept} animações foram importadas; outras {left} ficaram de fora. Um personagem comporta até 99 animações além da pose em pé.",
 			"obliqueView": "O PixelLab desenhou este personagem em vista oblíqua. A imagem é mantida como está; novos itens e animações usam a câmera de cima alta, então confira se eles se encaixam.",

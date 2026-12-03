@@ -305,7 +305,10 @@ limits of what PixelLab provides:
 
 - **Equipment comes per State and needs a connection.** PixelLab's equipment export (Experimental, free) needs the
   account's token, so a library or ID import without a connection brings the body only. It holds one State's items, so
-  Import from PixelLab fetches the standing State's: other States' moves come in without items. Its items are matched to
+  Import from PixelLab fetches the export of every State it imports. PixelLab draws each State's gear as items of their
+  own, with their own names: a piece becomes one item across States only when its slot, full name and hair setting match
+  exactly and appear once in both States. Any other piece comes in as its own item, not worn, named after its State
+  when its name is taken. A State whose export can't be used loses only its own items, with a note. Its items are matched to
   the character ZIP's frames by their pixels, allowing up to 1% changed pixels for small touch-ups made after the
   export; a move whose frames differ comes in as its own move from the export. A pending or failed equipment download imports the body with a note and **Try again**. PixelLab shares
   equipment only with the account that made the character, so a character from another account comes in bare with a

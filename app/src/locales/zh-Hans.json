@@ -1570,6 +1570,7 @@
 			"paperDollPoses": "仅导入了基础姿势。纸娃娃的其他姿势已略过。",
 			"paperDollVariant": "已略过“{item}”：此导出中没有它的图像。",
 			"equipmentMismatch": "此角色的 PixelLab 装备显示的是不同的身体，因此其装备物品未导入。",
+			"stateEquipmentLeftOut": "无法使用“{state}”状态的 PixelLab 装备，因此其装备物品未导入。",
 			"paperDollLayers": "已略过“{item}”的部分帧：它们与角色的帧不匹配。",
 			"tooManyMoves": "仅导入了前 {kept} 个动作，另有 {left} 个已略过。角色除站立外最多可包含 99 个动作。",
 			"obliqueView": "PixelLab 以斜投影绘制了此角色。其图像保持不变；新装备和动作使用高俯视相机，请检查它们是否对齐。",

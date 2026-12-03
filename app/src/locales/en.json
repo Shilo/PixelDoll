@@ -1620,6 +1620,7 @@
 			"paperDollPoses": "Only the base pose was imported. Other paper-doll poses were left out.",
 			"paperDollVariant": "“{item}” was left out: it has no artwork in this export.",
 			"equipmentMismatch": "PixelLab’s equipment for this character shows a different body, so its items were left out.",
+			"stateEquipmentLeftOut": "PixelLab’s equipment for the “{state}” State could not be used, so its items were left out.",
 			"paperDollLayers": "Some frames of “{item}” were left out: they do not fit the character's frames.",
 			"tooManyMoves": "Only the first {kept} moves were imported; {left} more were left out. A character holds up to 99 moves besides Standing.",
 			"obliqueView": "PixelLab drew this character in oblique view. Its artwork is kept as is; new items and moves use the high top-down camera, so check how they line up.",

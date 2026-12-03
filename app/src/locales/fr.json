@@ -1620,6 +1620,7 @@
 			"paperDollPoses": "Seule la pose de base a été importée. Les autres poses de la poupée à habiller ont été laissées de côté.",
 			"paperDollVariant": "« {item} » a été laissé de côté : cet export ne contient aucune image pour lui.",
 			"equipmentMismatch": "L’équipement PixelLab de ce personnage montre un autre corps, ses objets ont donc été laissés de côté.",
+			"stateEquipmentLeftOut": "L’équipement PixelLab de l’état « {state} » n’a pas pu être utilisé, ses objets ont donc été laissés de côté.",
 			"paperDollLayers": "Certaines images de « {item} » ont été laissées de côté : elles ne correspondent pas au cadre du personnage.",
 			"tooManyMoves": "Seules les {kept} premières animations ont été importées ; {left} autres ont été laissées de côté. Un personnage peut avoir jusqu’à 99 animations en plus de la pose debout.",
 			"obliqueView": "PixelLab a dessiné ce personnage en vue oblique. Ses images restent telles quelles ; les nouveaux objets et animations utilisent la caméra en vue de dessus haute, vérifiez donc leur alignement.",

@@ -1620,6 +1620,7 @@
 			"paperDollPoses": "Solo se importó la pose base. Se omitieron las demás poses del muñeco recortable.",
 			"paperDollVariant": "Se omitió «{item}»: no tiene imágenes en esta exportación.",
 			"equipmentMismatch": "El equipo de PixelLab de este personaje muestra otro cuerpo, así que se omitieron sus objetos.",
+			"stateEquipmentLeftOut": "No se pudo usar el equipo de PixelLab del estado «{state}», así que se omitieron sus objetos.",
 			"paperDollLayers": "Se omitieron algunos fotogramas de «{item}»: no encajan en los fotogramas del personaje.",
 			"tooManyMoves": "Solo se importaron las primeras {kept} animaciones; se omitieron {left} más. Un personaje admite hasta 99 animaciones además de la pose de pie.",
 			"obliqueView": "PixelLab dibujó este personaje en vista oblicua. Su imagen se conserva tal cual; los objetos y animaciones nuevos usan la cámara cenital alta, así que revisa cómo encajan.",
