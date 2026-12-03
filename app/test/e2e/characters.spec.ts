@@ -2039,7 +2039,10 @@ test('standing state updates retain the preview, optional moves, edited names an
 			await expect(dialog.getByRole('status')).toContainText('Updating preview');
 			await expect(dialog.getByRole('img', { name: 'Character import preview' })).toBeVisible();
 			await expect(dialog.getByRole('region', { name: 'Character ZIP drop area' })).toHaveCount(0);
-			await expect(dialog.locator('.sheet-foot').getByRole('button')).toBeDisabled();
+			await expect(
+				dialog.getByRole('button', { name: 'Import and edit', exact: true })
+			).toBeDisabled();
+			await expect(dialog.getByRole('button', { name: 'Working…', exact: true })).toBeDisabled();
 			expect(await dialog.boundingBox()).toEqual(bounds);
 		} finally {
 			await page.evaluate(() =>
@@ -2861,7 +2864,7 @@ test('suspicious imported walking joints plan a priced frozen-frame alternative 
 		);
 		for (const layer of vest.layers) delete layer.cells.walk.south;
 		await db.put('projects', s.doc.id, rec);
-		s.store.project = { ...s.store.project, manifest: rec.manifest };
+		await s.openProject(s.doc.id);
 		const plansPath = '/src/studio/apiPlans.ts',
 			{ itemPlan, movePlan } = await import(plansPath);
 		const createPath = '/src/studio/create.ts',

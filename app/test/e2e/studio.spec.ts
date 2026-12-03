@@ -16301,6 +16301,7 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const exportSheet = page.getByRole('dialog', { name: 'Export', exact: true });
 	await exportSheet.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+	await exportSheet.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const [editedZip] = await Promise.all([
 		page.waitForEvent('download'),
 		exportSheet.getByRole('button', { name: /^Download ZIP/ }).click()
