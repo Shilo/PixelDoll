@@ -5,8 +5,8 @@ import type { Item } from '../store/manifest.ts';
 
 type Frame = ReturnType<typeof layerFrame>;
 
-/** The generation routes use symmetric padding. Include the existing extent of every layer around the body pivot. */
-export function itemMovePad(rig: Rig, item: Pick<Item, 'layers'>) {
+/** Symmetric margin that contains every saved layer around the body pivot. */
+export function itemMovePaddingNeeded(rig: Rig, item: Pick<Item, 'layers'>) {
 	return Math.max(
 		0,
 		...item.layers.flatMap((layer) => {
@@ -19,6 +19,11 @@ export function itemMovePad(rig: Rig, item: Pick<Item, 'layers'>) {
 			];
 		})
 	);
+}
+
+export function itemMovePad(rig: Rig, item: Pick<Item, 'layers'>) {
+	const available = Math.max(0, Math.floor((256 - Math.max(rig.cell.w, rig.cell.h)) / 2));
+	return Math.min(available, itemMovePaddingNeeded(rig, item));
 }
 
 export function itemMoveFrame(

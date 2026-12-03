@@ -179,7 +179,9 @@ export async function generateAppearance(
 				(source.item &&
 					!record.manifest.items.some(
 						(item) =>
-							item.id === source.item!.id && item.slot === source.item!.slot && !item.drawnFor
+							item.id === source.item!.id &&
+							item.slot === source.item!.slot &&
+							item.drawnFor === source.item!.drawnFor
 					))
 			)
 				throw changed();

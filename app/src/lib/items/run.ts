@@ -1,5 +1,5 @@
 import { handOf, itemAnimationSlot, requireSlot, specSlot } from './slots.ts';
-import { alignItemFrame, itemMoveFrame, itemMovePad } from './move-frame.ts';
+import { alignItemFrame, itemMoveFrame, itemMovePad, itemMovePaddingNeeded } from './move-frame.ts';
 // Item runner (architecture §3): drafts -> calls through the queue -> extraction + QA from the ledger -> player review or accept.
 // UI-free; ui/M3.svelte and the Studio use this. A Draft is mutated in place (pass a Svelte $state proxy to get reactivity)
 // and persisted through the `persist` hook. Everything is re-derived from the job ledger, so reloads resume.
@@ -137,6 +137,7 @@ import {
 	retainedContinuityCell,
 	itemRoute,
 	padImg,
+	padCutMask,
 	padOf,
 	planItem,
 	poseFitIssues,
@@ -686,6 +687,17 @@ const skelOf = (ctx: RigCtx, k: string, restView = false) => {
 			: undefined)
 	);
 };
+
+/** Extraction and repair masks read the padded canvas; stored joints stay in the body frame. */
+const padSkeleton = (skeleton: ReturnType<typeof skelOf>, pad: number) =>
+	!skeleton || !pad
+		? skeleton
+		: Object.fromEntries(
+				Object.entries(skeleton).map(([name, point]) => [
+					name,
+					{ ...point, x: point.x + pad, y: point.y + pad }
+				])
+			);
 type Cuts = Partial<Record<DirectionName, Uint8Array>>;
 /** Round 3 cut options of a cell: dressed keyframes cut on their own, posed frames only inside their keyframe's cut. */
 const cutFor = (
@@ -694,20 +706,22 @@ const cutFor = (
 	k: string,
 	posed: boolean,
 	keyCut: Cuts,
-	restView = false
+	restView = false,
+	pad = 0
 ) => {
 	const { rig } = ctx.rec.manifest,
 		maxY = cutRows(requireSlot(ctx.rec.manifest, slot), skelOf(ctx, k, restView), rig.cell.h);
 	if (maxY == null) return undefined;
-	if (!posed) return restView ? { maxY } : undefined; // in-place edit cells never cut on their own: untested for drift
+	if (!posed) return restView ? { maxY: maxY + pad } : undefined; // in-place edit cells never cut on their own
+	const source = keyCut[k.split('/')[1] as DirectionName];
 	const allow = cutAllow(
 		rig,
 		k,
-		keyCut[k.split('/')[1] as DirectionName],
+		source && padCutMask(source, { w: rig.cell.w + 2 * pad, h: rig.cell.h + 2 * pad }, -pad),
 		rig.cell.w,
 		posedTol(rig.cell.w, rig.cell.h)
 	);
-	return allow && { maxY, allow };
+	return allow && { maxY: maxY + pad, allow: padCutMask(allow, rig.cell, pad) };
 };
 /** Dressed keyframe layers (H4, trims) and the body px they hide, per direction, for later moves and grid repairs. Every dressed
  * view, also when only some directions are posed: hidden views are judged over all of them. */
@@ -725,8 +739,8 @@ async function dressedKeys(ctx: RigCtx, item: Item, pad: number) {
 				base: padImg(standing.body, pad),
 				out: await moveReference(ctx, item.dressed![d]!, pad),
 				route: item.key!,
-				band: bandOf(requireSlot(ctx.rec.manifest, item.slot), pad ? undefined : standing.pose, H),
-				cut: cutFor(ctx, item.slot, k, false, {}, true)
+				band: bandOf(requireSlot(ctx.rec.manifest, item.slot), padSkeleton(standing.pose, pad), H),
+				cut: cutFor(ctx, item.slot, k, false, {}, true, pad)
 			});
 		keys[d] = c.layer;
 		if (c.cut) cuts[d] = c.cut;
@@ -764,6 +778,13 @@ async function moveReferenceB64(ctx: RigCtx, hash: Sha256, pad: number) {
 	return reference === original
 		? blobB64(hash.slice(7))
 		: bytesToBase64(await encodePngBytes(reference));
+}
+
+/** Check any unavoidable trimming against all saved artwork before sending a request. */
+async function checkMoveCanvas(ctx: RigCtx, item: Item, pad: number) {
+	const { rig } = ctx.rec.manifest;
+	if (itemMovePaddingNeeded(rig, item) > pad)
+		await alignSavedLayers(ctx, item, itemMoveFrame(rig, item, pad), new Map());
 }
 
 /** Older anchored artwork may use its own drawn standing view instead of the registered rest image. */
@@ -837,17 +858,19 @@ const standingDesign = (
 		padImg(item ? savedDesignBody(ctx, item, dir).body : baseCell(ctx, restKey(dir), true), pad)
 	).layer;
 /** Redraw's permission for a worn or rigid item on frame `k`: the slot's repair band, widened to the view's standing design. */
-const garmentStencil = (ctx: RigCtx, slot: string, design: Img, k: string, w: number, h: number) =>
-	bandMask(
+const garmentStencil = (ctx: RigCtx, slot: string, design: Img, k: string, pad = 0) => {
+	const pose = padSkeleton(skelOf(ctx, k), pad);
+	return bandMask(
 		garmentBand(
-			bandOf(requireSlot(ctx.rec.manifest, slot), skelOf(ctx, k), h, 'repair'),
+			bandOf(requireSlot(ctx.rec.manifest, slot), pose, design.h, 'repair'),
 			design,
-			skelOf(ctx, restKey(k.split('/')[1] as DirectionName), true),
-			skelOf(ctx, k)
+			padSkeleton(skelOf(ctx, restKey(k.split('/')[1] as DirectionName), true), pad),
+			pose
 		),
-		w,
-		h
+		design.w,
+		design.h
 	);
+};
 /** B14 grid request (S4 inv3 / S5 H3): the clip-direction's chroma cells masked to the slot band, then the dressed keyframes
  *  (kept, black mask) as the reference design. Rig cell only (held items keep their oversize S5 route). */
 async function gridReq(
@@ -891,7 +914,7 @@ async function gridReq(
 			const direction = k.split('/')[1] as DirectionName,
 				design = designs.get(direction);
 			if (!design) throw new Error(`${direction}: no dressed garment reference for repair`);
-			return garmentStencil(ctx, spec.slot, design, k, w, h);
+			return garmentStencil(ctx, spec.slot, design, k, pad);
 		}
 		const [a, d, i] = k.split('/') as [string, DirectionName, string],
 			measured = rig.animations.find((a0) => a0.id === a)?.sources?.[d]?.measured?.[+i];
@@ -1762,7 +1785,6 @@ export async function evaluateItem(
 				o.stencilHash
 			].join('|'),
 			() =>
-				// ponytail: padded (held) slots have no keypoint band, so the rig-cell skeleton is not shifted
 				extractCell({
 					key: o.key,
 					call: o.k,
@@ -1771,7 +1793,7 @@ export async function evaluateItem(
 					route,
 					band: bandOf(
 						requireSlot(ctx.rec.manifest, d.spec.slot),
-						pad ? undefined : skelOf(ctx, o.key, restView),
+						padSkeleton(skelOf(ctx, o.key, restView), pad),
 						H
 					),
 					useCc,
@@ -1779,7 +1801,7 @@ export async function evaluateItem(
 					clip: slot.band,
 					held: slot.class === 'held',
 					pad,
-					cut: cutFor(ctx, d.spec.slot, o.key, o.posed, keyCut, restView),
+					cut: cutFor(ctx, d.spec.slot, o.key, o.posed, keyCut, restView, pad),
 					...(o.stencil ? { stencil: o.stencil } : {})
 				})
 		);
@@ -2284,6 +2306,7 @@ export async function animateAnchoredItem(
 	ctx = itemAnimationContext(ctx, item);
 	const rig = ctx.rec.manifest.rig;
 	const pad = itemMovePad(rig, item);
+	await checkMoveCanvas(ctx, item, pad);
 	const calls = planAnchoredMove(rig, item, anim, options.plannedDirs ?? dirs)
 		.map((call, i) => ({
 			...call,
@@ -2592,6 +2615,7 @@ export async function poseItemClip(
 		slot = requireSlot(ctx.rec.manifest, item.slot),
 		key = item.key!,
 		pad = itemMovePad(rig, item);
+	await checkMoveCanvas(ctx, item, pad);
 	const available = rig.directions
 		.filter((d) => !d.mirrorOf && item.dressed?.[d.id])
 		.map((d) => d.id);
@@ -2743,14 +2767,14 @@ export async function poseItemClip(
 							route: key,
 							band: bandOf(
 								requireSlot(ctx.rec.manifest, item.slot),
-								pad ? undefined : skelOf(ctx, c),
+								padSkeleton(skelOf(ctx, c), pad),
 								rig.cell.h + 2 * pad
 							),
 							posed: true,
 							clip: slot.band,
 							held: slot.class === 'held',
 							pad,
-							cut: cutFor(ctx, item.slot, c, true, cuts)
+							cut: cutFor(ctx, item.slot, c, true, cuts, false, pad)
 						})
 					);
 					postProcess(rig, slot, candidate, keys, pad);
@@ -2830,7 +2854,7 @@ export async function poseItemClip(
 					cell,
 					base,
 					layers,
-					bandOf(slot, pad ? undefined : skelOf(ctx, cell), h)
+					bandOf(slot, padSkeleton(skelOf(ctx, cell), pad), h)
 				);
 			});
 			if (observations.every((observation) => observation !== undefined))
@@ -3258,12 +3282,12 @@ export async function restoreStandingViews(projectId: string, itemId: string): P
 					base: padImg(baseCell(ctx, c), pad),
 					out: await moveReference(ctx, saved.dressed![dir]!, pad),
 					route: saved.key!,
-					band: bandOf(slot, pad ? undefined : skelOf(ctx, c), rig.cell.h + 2 * pad),
+					band: bandOf(slot, padSkeleton(skelOf(ctx, c), pad), rig.cell.h + 2 * pad),
 					posed: true,
 					clip: slot.band,
 					held: slot.class === 'held',
 					pad,
-					cut: cutFor(ctx, saved.slot, c, true, cuts)
+					cut: cutFor(ctx, saved.slot, c, true, cuts, false, pad)
 				});
 			})
 		);
@@ -3470,7 +3494,13 @@ export async function gridRepairRequest(
 			'itemRoute.errors.layersMismatch'
 		);
 	const pad = itemMovePad(rig, item);
-	const refs = [{ dir, im: await moveReference(ctx, item.dressed[dir], pad) }];
+	await checkMoveCanvas(ctx, item, pad);
+	// Foreshortened views can understate a weapon's reach. Only the matching reference enters the actual grid.
+	const refs = await Promise.all(
+		(Object.entries(item.dressed) as [DirectionName, Sha256][])
+			.filter(([view]) => view === dir || slot.class === 'held')
+			.map(async ([view, hash]) => ({ dir: view, im: await moveReference(ctx, hash, pad) }))
+	);
 	return gridReq(
 		ctx,
 		{
@@ -3589,12 +3619,12 @@ async function gridItemClip(
 			base,
 			out: cut[i],
 			route: item.key!,
-			band: bandOf(requireSlot(ctx.rec.manifest, item.slot), pad ? undefined : skelOf(ctx, c), h),
+			band: bandOf(requireSlot(ctx.rec.manifest, item.slot), padSkeleton(skelOf(ctx, c), pad), h),
 			posed: true,
 			clip: slot.band,
 			held: slot.class === 'held',
 			pad,
-			cut: cutFor(ctx, item.slot, c, true, cuts),
+			cut: cutFor(ctx, item.slot, c, true, cuts, false, pad),
 			stencil: stencils.cells[i]
 		});
 	});
@@ -3892,7 +3922,7 @@ export async function readItemSheet(
 			route: key,
 			band: bandOf(slot, skelOf(ctx, c.key), rig.cell.h),
 			clip: slot.band,
-			stencil: garmentStencil(ctx, item.slot, designs.get(c.dir)!, c.key, rig.cell.w, rig.cell.h)
+			stencil: garmentStencil(ctx, item.slot, designs.get(c.dir)!, c.key)
 		}),
 		offset: [-offset[0], -offset[1]] as [number, number]
 	}));

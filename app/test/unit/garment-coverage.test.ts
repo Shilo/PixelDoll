@@ -1,6 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { garmentBand, missingLowerGarment } from '../../src/lib/items/garment-coverage.ts';
-import { bandOf, dirGate, inputCell, itemQa, slotOf } from '../../src/lib/items/items.ts';
+import {
+	bandOf,
+	buildItem,
+	dirGate,
+	inputCell,
+	itemQa,
+	padCutMask,
+	slotOf
+} from '../../src/lib/items/items.ts';
 import { gridRepairRequest, isClean, withH4, type RigCtx } from '../../src/lib/items/run.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
@@ -46,6 +54,50 @@ test('repair includes the approved full-length garment while protecting the face
 	const shirt = paint(makeImg(64, 64), 22, 21, 42, 39);
 	expect(garmentBand(nominal(), shirt, rest, rest)).toEqual(nominal());
 	expect(garmentBand(nominal(), makeImg(64, 64), rest, rest)).toEqual(nominal());
+});
+
+test('padding preserves the body-space index of a saved cut', async () => {
+	const rig = {
+		cell: { w: 64, h: 64 },
+		pivot: { x: 32, y: 56 },
+		directions: [{ id: 'south' }],
+		animations: [{ id: 'walk', cells: 1 }]
+	} as Rig;
+	const base = makeImg(96, 96);
+	const mask = new Uint8Array(64 * 64);
+	const erasedEar = 9 * 64 + 20;
+	mask[erasedEar] = 1;
+	const cut = padCutMask(mask, rig.cell, 16);
+	expect(cut[25 * 96 + 36]).toBe(1);
+	const cell = extractCell({
+		key: 'walk/south/0',
+		call: 0,
+		base,
+		out: base,
+		route: 'green',
+		band: { x: 0, y: 0, w: 96, h: 96 },
+		posed: true,
+		pad: 16
+	});
+	const { item } = await buildItem({
+		spec: {
+			id: 'hat',
+			name: 'Hat',
+			slot: 'head',
+			prompt: 'hat',
+			anims: ['walk'],
+			dirs: ['south'],
+			method: 'skel',
+			key: 'green'
+		},
+		rig,
+		cells: [{ ...cell, cut }],
+		route: 'green',
+		provenance: [],
+		qa: {} as Item['qa'] & {},
+		pad: 16
+	});
+	expect(item.baseCut).toEqual({ walk: { south: [[erasedEar]] } });
 });
 
 test('hem bounds follow ankle movement and remain inside the frame', () => {
@@ -159,72 +211,85 @@ test('lower garment QA follows measured knees when the rendered body differs fro
 	expect(dirGate(slotOf('torso_inner'), [cell], { south: design }, rig).missingLowerFrames).toBe(1);
 });
 
-test('the actual inpaint request enables lower clothing and keeps reference cells protected', async () => {
-	const body = paint(makeImg(64, 64), 24, 10, 40, 61, [170, 120, 90]),
-		hash = await cellHash(body);
-	const points = toApi(rest, { w: 64, h: 64 }),
-		reference = inputCell(body, 'green');
-	paint(reference, 22, 20, 42, 61);
-	const bytes = await encodePngBytes(reference);
-	vi.spyOn(db, 'getBlob').mockResolvedValue(new Blob([bytes as Uint8Array<ArrayBuffer>]));
-	const item = {
-		id: 'outfit',
-		name: 'Outfit',
-		slot: 'torso_inner',
-		status: 'accepted',
-		baseHash: hash,
-		key: 'green',
-		prompt: 'long coat and boots',
-		dressed: { south: `sha256:${'f'.repeat(64)}` },
-		layers: [{ id: 'main', cells: {} }]
-	} as unknown as Item;
-	const manifest = {
-		rig: {
-			cell: { w: 64, h: 64 },
-			pivot: { x: 32, y: 56 },
-			baseItem: 'base',
+test.each([0, 16])(
+	'the actual inpaint request enables lower clothing and keeps the face and reference protected with %i px padding',
+	async (pad) => {
+		const side = 64 + 2 * pad;
+		const body = paint(makeImg(64, 64), 24, 10, 40, 61, [170, 120, 90]),
+			hash = await cellHash(body);
+		const points = toApi(rest, { w: 64, h: 64 }),
+			reference = inputCell(body, 'green');
+		paint(reference, 22, 20, 42, 61);
+		const bytes = await encodePngBytes(reference);
+		vi.spyOn(db, 'getBlob').mockResolvedValue(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+		const item = {
+			id: 'outfit',
+			name: 'Outfit',
+			slot: 'torso_inner',
+			status: 'accepted',
 			baseHash: hash,
-			directions: [{ id: 'south' }],
-			animations: [{ id: 'walk', cells: 3 }],
-			rest: { south: { image: hash, keypoints: points } }
-		},
-		items: [
-			{ id: 'base', slot: 'body', layers: [{ cells: { walk: { south: [hash, hash, hash] } } }] },
-			item
-		]
-	} as unknown as Manifest;
-	const ctx: RigCtx = {
-		rec: {
-			id: 'synthetic-garment',
-			savedAt: '',
-			origin: 'studio',
-			manifest,
-			skeletons: Object.fromEntries(
-				[0, 1, 2].map((i) => [`walk/south/${i}`, fromApi(points, manifest.rig.cell)])
-			)
-		},
-		project: { manifest, images: new Map([[hash, body]]) }
-	};
-	item.dressed!.north = `sha256:${'e'.repeat(64)}`; // An unrelated retained view must never enter a south-facing repair.
-	const request = await gridRepairRequest(ctx, item, 'walk', 'south', 1);
-	const data = request.body as {
-		mask_image: { image: { base64: string } };
-		inpainting_image: { image: { base64: string } };
-	};
-	const mask = await decodePngBytes(Buffer.from(data.mask_image.image.base64, 'base64'));
-	expect(mask.data[(58 * mask.w + 30) * 4]).toBe(255);
-	expect(mask.data[(10 * mask.w + 30) * 4]).toBe(0);
-	expect(mask.data[(58 * mask.w + 3 * 64 + 30) * 4]).toBe(0);
-	const packed = await decodePngBytes(Buffer.from(data.inpainting_image.image.base64, 'base64'));
-	expect([packed.w, packed.h]).toEqual([256, 64]); // Three target cells plus only the matching protected reference.
-	expect((request.body as { description: string }).description).toContain(
-		'never turn around or swap front and back details'
-	);
-	expect((request.body as { description: string }).description).not.toContain('north');
-	expect([
-		...packed.data.slice((58 * packed.w + 3 * 64 + 30) * 4, (58 * packed.w + 3 * 64 + 30) * 4 + 4)
-	]).toEqual([40, 40, 45, 255]);
-});
+			key: 'green',
+			prompt: 'long coat and boots',
+			dressed: { south: `sha256:${'f'.repeat(64)}` },
+			layers: [
+				{
+					id: 'main',
+					role: 'fg',
+					cells: {},
+					cell: { w: side, h: side },
+					pivot: { x: 32 + pad, y: 56 + pad }
+				}
+			]
+		} as unknown as Item;
+		const manifest = {
+			rig: {
+				cell: { w: 64, h: 64 },
+				pivot: { x: 32, y: 56 },
+				baseItem: 'base',
+				baseHash: hash,
+				directions: [{ id: 'south' }],
+				animations: [{ id: 'walk', cells: 3 }],
+				rest: { south: { image: hash, keypoints: points } }
+			},
+			items: [
+				{ id: 'base', slot: 'body', layers: [{ cells: { walk: { south: [hash, hash, hash] } } }] },
+				item
+			]
+		} as unknown as Manifest;
+		const ctx: RigCtx = {
+			rec: {
+				id: 'synthetic-garment',
+				savedAt: '',
+				origin: 'studio',
+				manifest,
+				skeletons: Object.fromEntries(
+					[0, 1, 2].map((i) => [`walk/south/${i}`, fromApi(points, manifest.rig.cell)])
+				)
+			},
+			project: { manifest, images: new Map([[hash, body]]) }
+		};
+		item.dressed!.north = `sha256:${'e'.repeat(64)}`; // An unrelated retained view must never enter a south-facing repair.
+		const request = await gridRepairRequest(ctx, item, 'walk', 'south', 1);
+		const data = request.body as {
+			mask_image: { image: { base64: string } };
+			inpainting_image: { image: { base64: string } };
+		};
+		const mask = await decodePngBytes(Buffer.from(data.mask_image.image.base64, 'base64'));
+		expect(mask.data[((58 + pad) * mask.w + 30 + pad) * 4]).toBe(255);
+		expect(mask.data[((10 + pad) * mask.w + 30 + pad) * 4]).toBe(0);
+		const packed = await decodePngBytes(Buffer.from(data.inpainting_image.image.base64, 'base64'));
+		expect((packed.w / side) * (packed.h / side)).toBe(4);
+		const cols = packed.w / side;
+		const refPixel =
+			((Math.floor(3 / cols) * side + 58 + pad) * packed.w + (3 % cols) * side + 30 + pad) * 4;
+		expect(mask.data[refPixel]).toBe(0);
+		expect((request.body as { description: string }).description).toContain(
+			'never turn around or swap front and back details'
+		);
+		expect((request.body as { description: string }).description).not.toContain('north');
+		expect([...packed.data.slice(refPixel, refPixel + 4)]).toEqual([40, 40, 45, 255]);
+	}
+);
 
 test('footwear omissions require clip review without creating paid retry failures', () => {
 	const points = toApi(rest, { w: 64, h: 64 });

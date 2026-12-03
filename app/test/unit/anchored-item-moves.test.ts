@@ -21,6 +21,7 @@ import { saveItem } from '../../src/lib/store/project.ts';
 import { queue, requestIdentity, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { message } from '../../src/lib/message.ts';
+import { composeCell } from '../../src/lib/runtime/paperdoll.js';
 import type { Req } from '../../src/lib/pixellab/routes.ts';
 
 const ledger = vi.hoisted(() => ({
@@ -218,6 +219,12 @@ test('extension pads a split item and its saved frame history around the same pi
 	const hash = await cellHash(standing);
 	ctx.project.images.set(hash, standing);
 	const { x, y } = m.rig.pivot;
+	m.rig.directions[1].mirrorOf = 'east';
+	item.mirror = 'flip';
+	const backArt = makeImg(96, 96);
+	backArt.data.set([220, 33, 88, 255], (7 * 96 + 9) * 4);
+	const backHash = await cellHash(backArt);
+	ctx.project.images.set(backHash, backArt);
 	item.layers = [
 		{ id: 'fg', role: 'fg', z: back.z, cells: { stand_any_name: { east: [hash] } } },
 		{
@@ -226,7 +233,7 @@ test('extension pads a split item and its saved frame history around the same pi
 			z: back.bgZ!,
 			cell: { w: 96, h: 96 },
 			pivot: { x: x + 16, y: y + 16 },
-			cells: { stand_any_name: { east: [null] } }
+			cells: { stand_any_name: { east: [backHash] } }
 		}
 	];
 	item.frameEdits = [
@@ -260,6 +267,21 @@ test('extension pads a split item and its saved frame history around the same pi
 		17, 31, 53, 127
 	]);
 	expect(bg.cells?.custom_18?.east).toHaveLength(3);
+	expect(bg.cells?.stand_any_name?.east).toEqual([backHash]);
+	const render = (it: typeof item) => {
+		const project = {
+			manifest: { ...m, items: [m.items[0], it] },
+			images: new Map([...ctx.project.images, ...images])
+		};
+		const look = { [it.slot]: it.id };
+		const frame = { w: 96, h: 96, x: x + 16, y: y + 16 };
+		return (['east', 'west'] as const).map(
+			(dir) => composeCell(project, look, 'stand_any_name', dir, 0, frame).data
+		);
+	};
+	const before = render(moved);
+	expect(before[0]).not.toEqual(before[1]);
+	expect(render(saved)).toEqual(before);
 	const [request] = vi.mocked(queue.enqueue).mock.calls[0];
 	const { frames } = request.body as { frames: { image: { base64: string } }[] };
 	for (const frame of frames) {
@@ -269,6 +291,35 @@ test('extension pads a split item and its saved frame history around the same pi
 		expect([image.w, image.h]).toEqual([96, 96]);
 	}
 });
+
+test.each([159, 160])(
+	'an asymmetric frame trims at the model limit only when its margin is transparent (%i)',
+	async (px) => {
+		const ctx = await fixture(2);
+		const item = ctx.rec.manifest.items[1];
+		const layer = item.layers[0];
+		const art = makeImg(200, 64);
+		art.data.set([183, 71, 22, 255], (18 * art.w + px) * 4);
+		const hash = await cellHash(art);
+		ctx.project.images.set(hash, art);
+		layer.cell = { w: art.w, h: art.h };
+		layer.cells!.stand_any_name.east = [hash];
+		const run = () => animateAnchoredItem(ctx, item, 'custom_18', ['east'], 77);
+		if (px === 160) {
+			await expect(run()).rejects.toThrow('cut painted pixels');
+			expect(queue.enqueue).not.toHaveBeenCalled();
+			expect(saveItem).not.toHaveBeenCalled();
+			return;
+		}
+		await run();
+		const [, saved, images] = vi.mocked(saveItem).mock.calls[0];
+		const next = saved.layers[0];
+		expect(next.cell).toEqual({ w: 256, h: 256 });
+		const fitted = images.get(next.cells!.stand_any_name.east![0]!)!;
+		const offset = ((18 + 96) * fitted.w + 255) * 4;
+		expect([...fitted.data.slice(offset, offset + 4)]).toEqual([183, 71, 22, 255]);
+	}
+);
 
 /** The fixture's item as one made by posing: the anchored route is a choice, not its own route. */
 async function posedFixture() {

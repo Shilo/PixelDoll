@@ -2445,6 +2445,16 @@ export function extractCell(o: {
 }
 
 const cutIndices = (cut: Uint8Array) => [...cut.keys()].filter((p) => cut[p]);
+/** Move a body cut between the working canvas and body-cell coordinates. */
+export function padCutMask(cut: Uint8Array, { w, h }: { w: number; h: number }, pad: number) {
+	if (!pad) return cut;
+	const width = w + 2 * pad;
+	const out = new Uint8Array(width * (h + 2 * pad));
+	const trim = Math.max(0, -pad);
+	for (let y = trim; y < h - trim; y++)
+		out.set(cut.subarray(y * w + trim, (y + 1) * w - trim), (y + pad) * width + Math.max(0, pad));
+	return out;
+}
 const visibleBase = (c: Pick<CellOut, 'base' | 'cut'>) =>
 	c.cut ? cutBase(c.base, [cutIndices(c.cut)]) : c.base;
 
@@ -4037,7 +4047,10 @@ export async function buildItem(o: {
 					((l.cells![a]![d] ??= Array(n).fill(null)) as (Sha256 | null)[])[i] = parts[j]
 						? await put(parts[j]!)
 						: null;
-				if (c?.cut) ((baseCut[a] ??= {})[d] ??= Array(n).fill(null))[i] = cutIndices(c.cut);
+				if (c?.cut)
+					((baseCut[a] ??= {})[d] ??= Array(n).fill(null))[i] = cutIndices(
+						padCutMask(c.cut, c.base, -p)
+					);
 			}
 	}
 	const item: Item = {

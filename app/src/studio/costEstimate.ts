@@ -274,7 +274,7 @@ export function characterOf(
 			.map((item) => ({
 				id: item.id,
 				item,
-				held: requireSlot(m, item.slot).class === 'held',
+				held: itemAnimationSlot(m, item).class === 'held',
 				inherited: !!item.copiedFrom || hasBundledArtwork(item)
 			})),
 		states: routes,

@@ -396,7 +396,9 @@ can lose unexported work.
   controls overlap and clipping. Existing pixels, pivots, and front/back layers stay where they were drawn, including the
   painted grip when moving between hands. A worn item takes its destination in the current look. Saved outfits keep an
   existing item in that destination. New moves reuse the standing artwork and preserve its authored grip. The generation
-  canvas can add transparent margin, with a matching pivot offset that keeps painted pixels in place.
+  canvas can add transparent margin, with a matching pivot offset that keeps painted pixels in place. At the model’s
+  canvas limit, PixelDoll trims transparent margins if they fit and keeps the existing artwork if any painted pixel would
+  be cut.
 
 - On a 390 px phone with the equipment panel expanded, the character sprite overlaps the Preview / Top-down /
   Side-scroller labels (Later card "Keep the phone character clear of the view tabs").

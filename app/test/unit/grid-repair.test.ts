@@ -11,6 +11,8 @@ import * as store from '../../src/lib/store/project.ts';
 import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { inputCell, padImg, repairGridPlan } from '../../src/lib/items/items.ts';
+import { relocateItem } from '../../src/lib/items/relocate.ts';
+import { requireSlot } from '../../src/lib/items/slots.ts';
 import { cellHash, type DirectionName } from '../../src/lib/rig/rig.ts';
 import { LABELS, fromApi } from '../../src/lib/rig/poses.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
@@ -335,6 +337,28 @@ test('a long blade widens the held repair disc beyond the former fixed 34 px, so
 	// Still a disc around the wrist, not the whole cell.
 	expect(long.data[(2 * 384 + 90) * 4]).toBe(0);
 });
+
+test.each([false, true])(
+	'held repair uses the longest saved view before sending one reference (reassigned: %s)',
+	async (reassigned) => {
+		const { ctx, item, body } = await fixture();
+		const m = ctx.rec.manifest;
+		const long = inputCell(padImg(body, 16), 'green');
+		for (let y = 46; y < 94; y++)
+			for (let x = 39; x < 42; x++) long.data.set([180, 180, 190, 255], (y * long.w + x) * 4);
+		const hash = await cellHash(long);
+		ctx.project.images.set(hash, long);
+		item.dressed!.east = hash;
+		m.slots.push(requireSlot(m, 'main_hand'));
+		const target = reassigned ? relocateItem(m, item, requireSlot(m, 'legs'))! : item;
+		const { body: request } = await gridRepairRequest(ctx, target, 'slash', 'west', 123);
+		const grid = request as { mask_image: { image: { base64: string } }; description: string };
+		const mask = await decodePngBytes(base64ToBytes(grid.mask_image.image.base64));
+		expect(mask.data[(91 * mask.w + 41) * 4]).toBe(255);
+		expect(grid.description).toContain('right hand');
+		expect(grid.description).not.toContain('east');
+	}
+);
 test('successful fixed-frame repair retains96px pivot, other directions and idle while linking real grid provenance', async () => {
 	const f = await fixture(),
 		before = structuredClone(f.item),
