@@ -2708,7 +2708,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();
-	await page.getByRole('button', { name: 'Undo Pixiful', exact: true }).click();
+	await page.getByRole('button', { name: 'Undo Frame edit', exact: true }).click();
 	await expect.poll(async () => (await read()).standingRevisions).toEqual(before.standingRevisions);
 
 	await page.evaluate(async (projectId) => {

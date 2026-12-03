@@ -3935,7 +3935,7 @@ export async function finishUnifiedFrameSave(
 ) {
 	const request = openRequest;
 	const step = await prepareArtworkStep(
-		{ projectId, label: message('frameEditor.unified.title'), before, after, action: 'calibrate' },
+		{ projectId, label: message('history.frameEdit'), before, after, action: 'calibrate' },
 		blobs
 	);
 	recordArtworkStep(projectId, step);
