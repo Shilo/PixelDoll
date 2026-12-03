@@ -152,7 +152,9 @@ test('Character ZIP keeps frame edit PNGs for Restore originals beside identical
 	expect(withHistory.entries.filter(({ name }) => !name.startsWith('source/cells/'))).toEqual(
 		withoutHistory.entries.filter(({ name }) => !name.startsWith('source/cells/'))
 	);
-	const readLeanHistory = vi.fn(async (hash: string) => saved.get(hash)!);
+	const readLeanHistory = vi.fn(async () => {
+		throw new Error('Lean exports must not read frame history.');
+	});
 	const lean = await buildExport(source, {
 		...options,
 		includeEditable: false,
