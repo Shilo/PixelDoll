@@ -1,6 +1,6 @@
 // The open tab's Live Views choices (experience.liveRoles), saved through liveSettings.ts.
-import type { DirectionName, PlayRole, Project, RigAnimation } from '../../lib/store/manifest.ts';
-import { buildPresentation } from './presentation.ts';
+import type { PlayRole, Project, RigAnimation, RoleCandidate } from '../../lib/store/manifest.ts';
+import { buildPresentation, roleCandidates } from './presentation.ts';
 import { liveClips, type LiveRole } from './liveRoles.ts';
 import {
 	DEFAULT_LIVE_LAYERING,
@@ -48,30 +48,24 @@ export const liveRolesSaved = () =>
 export const currentLiveClips = (projectId: string, animations: readonly RigAnimation[]) =>
 	liveClips(animations, experience.liveRoles[projectId]);
 
-/** For each Play mode action and facing, the clips Play mode can play there, best first: the same candidates and body
- *  artwork checks as Play mode, without its nearest-facing fallback. The export keeps the first one it includes. */
+/** Each Play mode action's clips in fallback order, with the facings Play mode can play each in (the same candidates
+ *  and body artwork checks as Play mode): what the export writes as `export.roles`. Editable clip ids. */
 export function exportPlayRoles(projectId: string, project: Project) {
 	try {
-		return playRolesOf(projectId, project);
+		const clips = currentLiveClips(projectId, project.manifest.rig.animations);
+		const availability = buildPresentation(project);
+		const roles: Partial<Record<PlayRole, RoleCandidate[]>> = {};
+		for (const [role, ids] of Object.entries(clips) as [PlayRole, string[]][]) {
+			const candidates = roleCandidates(availability, ids).filter(
+				({ directions }) => directions.length
+			);
+			if (candidates.length) roles[role] = candidates;
+		}
+		return roles;
 	} catch {
 		// Damaged data: the export ships without roles and its own checks report or recover the rest.
 		return undefined;
 	}
-}
-function playRolesOf(projectId: string, project: Project) {
-	const { rig } = project.manifest;
-	const clips = currentLiveClips(projectId, rig.animations);
-	const { animations } = buildPresentation(project);
-	const roles: Partial<Record<PlayRole, Partial<Record<DirectionName, string[]>>>> = {};
-	for (const [role, ids] of Object.entries(clips) as [PlayRole, string[]][]) {
-		const facings: Partial<Record<DirectionName, string[]>> = {};
-		for (const { id: direction } of rig.directions) {
-			const playable = ids.filter((id) => animations.get(id)?.has(direction));
-			if (playable.length) facings[direction] = playable;
-		}
-		if (Object.keys(facings).length) roles[role] = facings;
-	}
-	return roles;
 }
 
 /** Another tab's choices apply here too. */

@@ -307,9 +307,15 @@ export interface ExportInfo {
 	baked?: string[];
 	bakedCell?: { w: number; h: number }; // v1.3.1: baked composite cell = union of every exported layer around the pivot
 	bakedPivot?: { x: number; y: number };
-	/** The clip each Play mode action plays per facing, as public clip IDs, resolved by the Studio at export time (its
-	 *  choices, Automatic detection and fallbacks). Absent roles or facings have no clip. Read by `roleClip`/`playRole`. */
-	roles?: Partial<Record<PlayRole, Partial<Record<DirectionName, string>>>>;
+	/** Each Play mode action's clips in fallback order (the character's Play mode choices or Automatic detection, then
+	 *  their fallbacks), as public clip IDs, each with the facings Play mode can play it in. `resolveRole`/`playRole`
+	 *  turn an action to the nearest of those facings exactly as Play mode does. An absent action has no clip. */
+	roles?: Partial<Record<PlayRole, RoleCandidate[]>>;
+}
+
+export interface RoleCandidate {
+	clip: string;
+	directions: DirectionName[];
 }
 
 export type PlayRole = 'idle' | 'walk' | 'run' | 'attack' | 'jump' | 'attackUp' | 'attackDown';

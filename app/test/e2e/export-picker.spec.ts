@@ -972,8 +972,8 @@ test('the ZIP carries the Play mode clips and rebuilds when a Play mode choice c
 	const clips: string[] = automatic.rig.animations.map((move: { id: string }) => move.id);
 	expect(clips).toContain('walk');
 	// Automatic detection walks with the walk clip, and Run falls back to it.
-	expect(automatic.export.roles.walk).toEqual({ south: 'walk' });
-	expect(automatic.export.roles.run).toEqual({ south: 'walk' });
+	expect(automatic.export.roles.walk[0]).toEqual({ clip: 'walk', directions: ['south'] });
+	expect(automatic.export.roles.run[0]).toEqual({ clip: 'walk', directions: ['south'] });
 	const other = clips.find((clip) => clip !== 'walk' && clip !== 'default')!;
 	// Downloading closes Export. Reopen it and change the choice after the ZIP is prepared.
 	await page.getByRole('banner').getByRole('button', { name: 'Export', exact: true }).click();
@@ -988,8 +988,8 @@ test('the ZIP carries the Play mode clips and rebuilds when a Play mode choice c
 		{ id, other }
 	);
 	const chosen = await exported();
-	expect(chosen.export.roles.walk).toEqual({ south: other });
-	expect(chosen.export.roles.run).toEqual({ south: other });
+	expect(chosen.export.roles.walk[0].clip).toBe(other);
+	expect(chosen.export.roles.run[0].clip).toBe(other);
 });
 
 test('loading global preferences preserves native focus and permits settings navigation before the read completes', async ({

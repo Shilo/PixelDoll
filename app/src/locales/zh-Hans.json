@@ -1271,7 +1271,8 @@
 			"editableSourceHint": "将原始图像和编辑数据保存到 ZIP 中，以便日后重新导入 PixelDoll。",
 			"downloadArtwork": "下载图像 ZIP",
 			"downloadSize": "下载 ZIP · {size} KB",
-			"description": "{name}：{detail}"
+			"description": "{name}：{detail}",
+			"playModeNote": "待机、行走、奔跑、跳跃和攻击使用你在游玩模式中的动作。"
 		},
 		"settings": {
 			"loadInvalid": "无法读取已保存的导出设置。",
@@ -3895,7 +3896,7 @@
 		"automaticStill": "自动：静止站立",
 		"controls": "操作",
 		"title": "游玩模式",
-		"animationHelp": "角色在俯视和横版中使用的动作。",
+		"animationHelp": "角色在俯视、横版和导出的游戏中使用的动作。",
 		"idle": "待机",
 		"walk": "行走",
 		"run": "奔跑",

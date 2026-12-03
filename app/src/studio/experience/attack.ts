@@ -3,7 +3,12 @@
 import type { DirectionName } from '../../lib/store/manifest.ts';
 import type { LiveClips } from './liveRoles.ts';
 import { COMPASS, directionInfo, dot, nearestDirection, unit, type Vector } from './movement.ts';
-import type { BodySequence, PresentationAvailability } from './presentation.ts';
+import {
+	roleCandidates,
+	type BodySequence,
+	type PresentationAvailability
+} from './presentation.ts';
+import { roleFacing } from '../../lib/runtime/facing.js';
 
 export type AttackFailure =
 	{ kind: 'no-attack' } | { kind: 'no-direction'; move: string; direction: DirectionName | null };
@@ -50,21 +55,20 @@ export function resolveAttack(
 	const toward = options.side
 		? { x: Math.abs(u.x) > 0.25 ? Math.sign(u.x) : Math.sign(facing.x) || 1, y: 0 }
 		: u;
-	let missing: string | undefined;
-	for (const clip of chain) {
-		const sequences = a.animations.get(clip);
-		if (!sequences?.size) continue;
-		missing ??= clip;
-		// Side-scroller shows only a side profile; Top-down any facing within 90° of the aim.
-		const eligible = [...sequences.keys()].filter((direction) =>
-			options.side
-				? directionInfo(direction)!.vector.x === toward.x &&
-					directionInfo(direction)!.vector.y === 0
-				: dot(directionInfo(direction)!.vector, toward) > 1e-6
-		);
-		const direction = nearestDirection(eligible, toward, options.facing);
-		if (direction) return { sequence: sequences.get(direction)!, sector };
-	}
+	// The first Attack clip with any art names the gap when none can face the aim.
+	const missing = chain.find((clip) => a.animations.get(clip)?.size);
+	// Top-down faces the attack the way every exported runtime does (roleFacing). Side-scroller shows only a side profile.
+	const candidates = roleCandidates(a, chain).map(({ clip, directions }) => ({
+		clip,
+		directions: options.side
+			? directions.filter((direction) => {
+					const vector = directionInfo(direction)?.vector;
+					return vector?.x === toward.x && vector.y === 0;
+				})
+			: directions
+	}));
+	const pick = roleFacing(candidates, 'attack', toward, null, [options.facing]);
+	if (pick) return { sequence: a.animations.get(pick.clip)!.get(pick.direction)!, sector };
 	return {
 		failure: missing
 			? // The aimed compass direction, not a facing the character happens to have.

@@ -530,6 +530,22 @@ To support attacking while walking, turn on **Moving attack layers** in Export f
 layered playback in your game. See the [action-layer runtime options](architecture/javascript-runtime.md#one-shot-actions-over-a-loop)
 for the API and artwork requirements.
 
+### Play your Play mode animations in a game
+
+The **Play mode** settings in Top-down and Side-scroller choose which animation the character uses to stand, walk, run,
+jump and attack. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop and JavaScript carry those choices, so the game
+can play an action the same way Play mode does. Ask for the action and the way the character should face:
+
+```gdscript
+doll.play_role("walk", "north-east")
+doll.play_role("idle", doll.dir)
+```
+
+The runtime uses your choice, or its fallback when the character has no such animation (Run uses Walk, for example),
+and turns to the nearest view that has art, so a character with only east and west views walks east when asked for
+north-east. Jump plays only in the exact view asked for, so pass the view the character shows. The other engines use
+`playRole` (`PlayRole` in Unity). Each export's README and AGENTS.md give the details.
+
 ### Export finished sheets or editable artwork
 
 RPG Maker has no equipment layers, so it gets one finished walking sheet per outfit (current look and saved outfits), at your

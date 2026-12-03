@@ -263,8 +263,11 @@ test.skipIf(!process.env.GODOT_BIN)(
 			engines: ['godot'],
 			baked: true,
 			roles: {
-				walk: { south: ['walk-fast'], west: ['walk-fast'], east: ['walk-fast'] },
-				idle: { south: ['ready-stance', 'walk-fast'], west: ['ready-stance', 'walk-fast'] }
+				walk: [{ clip: 'walk-fast', directions: ['south', 'west', 'east'] }],
+				idle: [
+					{ clip: 'ready-stance', directions: ['south', 'west'] },
+					{ clip: 'walk-fast', directions: ['south', 'west'] }
+				]
 			}
 		});
 		expect(output.errors).toEqual([]);
@@ -497,15 +500,21 @@ func run() -> void:
 		for i in 45:
 			await process_frame
 			check(doll.get_node("hair_fg").frame == doll.body.frame, "Layer frame synchronization")
-	check(doll.role_clip("walk", "south") == "walk-fast" and doll.role_clip("walk", "west") == "walk-fast", "Role clips resolve per facing, including mirrored facings")
-	check(doll.role_clip("walk", "east") == "" and doll.role_clip("jump", "south") == "", "Facings and roles without a clip report none")
-	check(doll.role_clip("idle", "south") == "ready-stance", "A State can serve a role")
+	var pick: Dictionary = doll.resolve_role("walk", "west")
+	check(pick.get("clip") == "walk-fast" and pick.get("direction") == "west" and pick.get("intended") == "west", "Roles resolve a mirrored facing")
+	pick = doll.resolve_role("walk", "east")
+	check(pick.get("clip") == "walk-fast" and pick.get("direction") == "south" and pick.get("intended") == "east", "Walking east without east art turns to the nearest facing with art")
+	pick = doll.resolve_role("walk", "north-west")
+	check(pick.get("direction") == "west", "A diagonal turns to the nearest facing with art")
+	check(doll.resolve_role("jump", "south").is_empty() and doll.resolve_role("walk", "up").is_empty() and doll.resolve_role("toString", "south").is_empty(), "Unknown roles and facings resolve to nothing")
+	check(doll.resolve_role("idle", "south").get("clip") == "ready-stance", "A State can serve a role")
 	doll.play_anim("walk-fast", "south", true)
 	doll.body.set_frame_and_progress(1, 0.3)
-	check(doll.play_role("walk", "south") == "walk-fast" and doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.3), "play_role keeps progress like play_anim")
-	check(doll.play_role("walk", "south", true) == "walk-fast" and doll.body.frame == 0, "play_role restart starts over")
-	check(doll.play_role("jump", "south") == "" and doll.anim == "walk-fast" and doll.dir == "south", "A missing role warns and keeps playback")
-	check(doll.play_role("idle", "west") == "ready-stance" and doll.anim == "ready-stance" and doll.dir == "west", "play_role switches clip and facing")
+	check(doll.play_role("walk", "south").get("clip") == "walk-fast" and doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.3), "play_role keeps progress like play_anim")
+	check(doll.play_role("walk", "south", true).get("clip") == "walk-fast" and doll.body.frame == 0, "play_role restart starts over")
+	check(doll.play_role("jump", "south").is_empty() and doll.anim == "walk-fast" and doll.dir == "south", "A missing role warns and keeps playback")
+	check(doll.play_role("idle", "west").get("clip") == "ready-stance" and doll.anim == "ready-stance" and doll.dir == "west", "play_role switches clip and facing")
+	check(doll.play_role("idle", "south").get("direction") == "south", "Idle turns to the asked facing when it has art")
 	doll.queue_free()
 	await process_frame
 	print("GODOT_EXPORT_PASS" if fails == 0 else "GODOT_EXPORT_FAIL: %s" % fails)

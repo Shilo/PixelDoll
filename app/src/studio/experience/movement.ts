@@ -1,4 +1,5 @@
 import type { DirectionName } from '../../lib/store/manifest.ts';
+import { nearestFacing } from '../../lib/runtime/facing.js';
 export const TRAVEL = { walkSpeed: { topdown: 300, side: 150 }, mountedMultiplier: 1.3 };
 export const ATTACK_MOVE_SCALE = 0.8;
 
@@ -57,7 +58,8 @@ export function unit(vector: Vector, deadZone = 0): Vector {
 		: { x: 0, y: 0 };
 }
 
-/** Nearest declared compass angle, retaining history only on numerical ties. Legacy aliases keep their original ID. */
+/** Nearest declared compass angle, retaining history only on numerical ties (the runtime's nearestFacing, which every
+ *  exported runtime shares). Legacy aliases keep their original ID. */
 export function nearestDirection<T extends string>(
 	directions: readonly T[],
 	vector: Vector,
@@ -65,19 +67,7 @@ export function nearestDirection<T extends string>(
 	previousIntended?: T | null,
 	defaultDirection?: T | null
 ): T | null {
-	const valid = [...new Set(directions)].filter((id) => directionInfo(id));
-	if (!valid.length || !Number.isFinite(vector.x) || !Number.isFinite(vector.y)) return null;
-	const u = unit(vector),
-		scores = valid.map((id) => dot(u, directionInfo(id)!.vector)),
-		best = Math.max(...scores);
-	const ties = valid.filter((_, i) => best - scores[i] <= 1e-8);
-	for (const preference of [previous, previousIntended, defaultDirection]) {
-		const match = preference && ties.find((id) => identity(id) === identity(preference));
-		if (match) return match;
-	}
-	return ties.sort(
-		(a, b) => COMPASS.indexOf(directionInfo(a)!) - COMPASS.indexOf(directionInfo(b)!)
-	)[0];
+	return nearestFacing(directions, vector, [previous, previousIntended, defaultDirection]);
 }
 
 export const MOVEMENT_KEYS = new Set([

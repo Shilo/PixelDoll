@@ -342,23 +342,39 @@ export interface ExportInfo {
   baked?: string[]; // preset ids with baked composites
   bakedCell?: { w: number; h: number }; // v1.3.1: cell of every baked sheet = union of all exported layers around the pivot
   bakedPivot?: { x: number; y: number }; //   (64 rig + 96 sword -> 96x96, pivot rig.pivot + 16); = rig cell/pivot without oversize
-  roles?: Partial<Record<PlayRole, Partial<Record<string, string>>>>; // role -> direction id -> public clip id
+  roles?: Partial<Record<PlayRole, { clip: string; directions: string[] }[]>>; // role -> clips in fallback order
 }
 type PlayRole =
   "idle" | "walk" | "run" | "jump" | "attack" | "attackUp" | "attackDown";
 ```
 
-`export.roles` records the clip PixelDoll's Play mode plays for each action in each facing, resolved at export from the
-character's Play mode choices (or Automatic detection) and their fallbacks: Idle falls back to Standing, Walk to Idle,
-Run to Walk, and Attack up and Attack down to Attack. Each facing names the first candidate that Play mode can play
-there (the same body artwork checks, so a mirrored facing follows the facing it mirrors) and that this export includes.
-Facings are resolved on their own: where Play mode would turn the character to a nearby facing that has artwork, the
-export instead tries the next candidate in the same facing, and leaves the facing out only when no candidate plays
-there. The game decides whether to try another facing. Clip ids are the public (exported)
-animation ids. A role with no usable clip in any facing is left out, and the whole field is absent when no role has one.
-Runtimes read it through `roleClip`/`playRole` (Godot `role_clip`/`play_role`, Unity `RoleClip`/`PlayRole`; Unity reads
-it flattened as `roles[]` of `{ role, direction, clip }` in `pixeldoll_unity.json`). Run speed and jump timing are
-Studio preview behaviors and are not exported.
+`export.roles` records how PixelDoll's Play mode plays each action, so a game plays it the same way. Each role lists
+its candidate clips in fallback order, from the character's Play mode choices (or Automatic detection) and their
+fallbacks: Idle falls back to Standing, Walk to Idle, Run to Walk, and Attack up and Attack down to Attack. Each
+candidate names a public (exported) clip id and the facings Play mode can show it in (the same body artwork checks, so
+a mirrored facing follows the facing it mirrors) that this export includes. A candidate with no such facing is left
+out, a role with no candidate is left out, and the whole field is absent when no role has one.
+
+Runtimes resolve a role at play time with the shared rules in `runtime/facing.js`, the same code Play mode runs:
+
+- The requested facing can be any of the eight compass directions. Gait roles (idle, walk, run) first snap it to the
+  nearest facing the rig declares, then play the first candidate with art within 90 degrees of that facing, using that
+  facing itself when the clip has it and otherwise the clip's facing nearest the request. A clip whose art all faces
+  away falls through to the next candidate.
+- Attack roles play the first candidate with a facing strictly within 90 degrees of the aim, turned to the nearest one.
+- Jump plays only in the exact facing asked for.
+- Nearest means smallest angle. An exact tie keeps the facing shown now, then (for idle, walk and run) the facing last
+  asked for, then prefers a
+  side view (east, west), then south, then north, then diagonals. A character drawn only facing east and west walks east
+  when asked for north-east and keeps its current side when asked for north.
+
+Runtimes expose `resolveRole(role, direction)` and `playRole(role, direction, restart)` (Godot `resolve_role` /
+`play_role`, Unity `ResolveRole` / `PlayRole`), returning the clip and facing chosen. Unity reads the field flattened as
+`roles[]` of `{ role, clip, directions }` rows, in order, in `pixeldoll_unity.json`. Mounting, run speed and jump
+timing are Studio preview behaviors and are not exported. Studio steers with the exact movement angle, while a game
+passes one of eight compass directions, so analog movement right at a sector edge can pick a neighboring facing.
+Side-scroller Play mode also attacks only in an exact east or west view; a side-scroller game gets the same result
+when its attack clips have those views.
 
 ### Rider seat contact
 

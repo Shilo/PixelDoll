@@ -1271,7 +1271,8 @@
 			"editableSourceHint": "元の画像と編集データをZIPに保存し、後でPixelDollにインポートし直せるようにします。",
 			"downloadArtwork": "アートワークのZIPをダウンロード",
 			"downloadSize": "ZIPをダウンロード・{size} KB",
-			"description": "{name}：{detail}"
+			"description": "{name}：{detail}",
+			"playModeNote": "待機・歩行・走行・ジャンプ・攻撃にプレイモードのモーションを使います。"
 		},
 		"settings": {
 			"loadInvalid": "保存したエクスポートの設定を読み込めませんでした。",
@@ -3895,7 +3896,7 @@
 		"automaticStill": "自動：静止",
 		"controls": "操作",
 		"title": "プレイモード",
-		"animationHelp": "見下ろし型と横スクロールでキャラクターが使うモーションです。",
+		"animationHelp": "見下ろし型、横スクロール、エクスポートしたゲームでキャラクターが使うモーションです。",
 		"idle": "待機",
 		"walk": "歩行",
 		"run": "走る",

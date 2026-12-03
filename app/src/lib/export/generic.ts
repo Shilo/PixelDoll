@@ -10,7 +10,8 @@ import type {
 	Manifest,
 	PlayRole,
 	Preset,
-	Project
+	Project,
+	RoleCandidate
 } from '../store/manifest.ts';
 import { mountSeatOffset, reviewedSeatPoint, riderSeatOffset } from '../rig/riderSeat.ts';
 import { CURRENT_FORMAT } from '../store/manifest.ts';
@@ -379,31 +380,26 @@ export interface ManifestOptions {
 	baked: boolean;
 	pixelsPerUnit?: number;
 	exportedAt?: string;
-	/** Each Play mode action's candidate clips (public IDs) in fallback order; see `playRoles`. */
-	/** Per Play mode action and facing, candidate public clip ids, best first. */
-	roles?: Partial<Record<PlayRole, Partial<Record<DirectionName, readonly string[]>>>>;
+	/** Each Play mode action's clips (public IDs) in fallback order with their playable facings; see `playRoles`. */
+	roles?: Partial<Record<PlayRole, readonly RoleCandidate[]>>;
 }
 
-/** Each action's clip per facing: the first candidate whose body has every frame of its timeline there, as Play mode
- *  needs before it plays a clip. A mirrored facing reads its source's frames. */
+/** Each action's candidates that this export includes, limited to facings the exported clip has. */
 function playRoles(
 	m: Manifest,
 	candidates: ManifestOptions['roles']
 ): ExportInfo['roles'] | undefined {
 	const roles: NonNullable<ExportInfo['roles']> = {};
-	for (const [role, byFacing] of Object.entries(candidates ?? {}) as [
+	for (const [role, list] of Object.entries(candidates ?? {}) as [
 		PlayRole,
-		Partial<Record<DirectionName, readonly string[]>>
+		readonly RoleCandidate[]
 	][]) {
-		const facings: Partial<Record<DirectionName, string>> = {};
-		for (const { id: dir } of m.rig.directions) {
-			// The first candidate this export includes and can play in that facing.
-			const clip = byFacing?.[dir]?.find((id) =>
-				m.rig.animations.some((a) => a.id === id && a.frames.length && a.directions?.includes(dir))
-			);
-			if (clip) facings[dir] = clip;
-		}
-		if (Object.keys(facings).length) roles[role] = facings;
+		const kept = list.flatMap(({ clip, directions }) => {
+			const exported = m.rig.animations.find((a) => a.id === clip && a.frames.length);
+			const facings = directions.filter((dir) => exported?.directions?.includes(dir));
+			return facings.length ? [{ clip, directions: facings }] : [];
+		});
+		if (kept.length) roles[role] = kept;
 	}
 	return Object.keys(roles).length ? roles : undefined;
 }

@@ -40,7 +40,7 @@ or finished sprites for a fixed outfit.
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | Godot 4            | A scene, animation resources, and a runtime for swapping equipment.                                                          |
 | Unity 6            | An Editor importer that builds a layered prefab, animation clips, and a controller.                                          |
-| Phaser 3.80+ and 4 | Shared PNG sheets and a JavaScript container that builds atlases in memory.                                                      |
+| Phaser 3.80+ and 4 | Shared PNG sheets and a JavaScript container that builds atlases in memory.                                                  |
 | Phaser AE          | Layer sheets and a runtime for Phaser Game Agent projects.                                                                   |
 | GDevelop           | An editable project with Sprite objects and a controller event.                                                              |
 | RPG Maker          | Finished walking sheets per outfit for MZ, MV, VX Ace, VX, XP, and Pokémon Essentials. Requires front, side, and back views. |
@@ -69,7 +69,19 @@ doll.set_preset("base-only")
 doll.equip("main_hand", "sword_steel")
 ```
 
-Later, call `doll.equip("main_hand", "")` to clear that slot while the walk continues. The runtime APIs also cover
+Later, call `doll.equip("main_hand", "")` to clear that slot while the walk continues.
+
+To move the character the way PixelDoll's Play mode does, ask for an action and a compass direction. The runtime picks
+the clip you chose in Play mode (or its fallback, such as Walk when there is no Run) and turns to the nearest facing
+that has art:
+
+```gdscript
+doll.play_role("walk", "north-east")  # a character drawn only facing east and west walks east
+doll.play_role("idle", doll.dir)      # stop, keeping the current facing
+```
+
+Every runtime has the same calls (`playRole` and `resolveRole` in JavaScript, Phaser, Phaser AE and GDevelop; `PlayRole`
+and `ResolveRole` in Unity). See [Play mode actions](docs/manifest-spec.md) in the manifest reference. The runtime APIs also cover
 turning, applying saved outfits, changing exported palette variants, and playing one-shot actions. Compatible
 exports can layer an attack over a walk. See the [Godot demo walkthrough](docs/user-guide.md#try-the-runtime-in-godot)
 and [runtime operations by engine](docs/architecture/javascript-runtime.md#cross-engine-behavior-contract).

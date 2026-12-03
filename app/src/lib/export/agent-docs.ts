@@ -50,6 +50,29 @@ this file first, then the doc for your engine in docs/, which names the files to
 - Mirroring is already baked into the exported views; do not flip a sheet that manifest.json lists on its own.
 - Resolve the manifest's sheet paths relative to manifest.json. Keep those paths when copying the assets.
 
+## Play mode actions: idle, walk, run, jump, attack
+
+PixelDoll's Play mode lets the person pick which clip the character uses for each action, with fallbacks (Run uses
+Walk when there is no run clip). manifest.json carries those choices in export.roles, and every runtime plays them
+the way Play mode does. Prefer them over hard-coded clip ids whenever the game has idle, walk, run, jump or attack.
+
+- Ask for the action and the way the character should face, any of the eight compass directions (south, south-east,
+  east, ...): playRole('walk', 'north-east') (Godot play_role, Unity PlayRole). The runtime turns to the nearest facing
+  that has art and returns the clip and facing it chose. A character drawn only facing east and west walks east when
+  asked for north-east, and keeps its current side when asked for due north.
+- Call it when the action or the direction changes, not every frame. Repeating the same choice keeps a looping clip
+  running, but it replays a finished one-shot (jump) and cancels an action started with playAction.
+- Standing still: playRole('idle', <last facing>). Moving: 'walk' or 'run' with the movement direction. Before the
+  first play the doll shows no facing yet, so pass a default: playRole('idle', doll.direction ?? 'south').
+- Analog input: pass the nearest of the eight compass directions.
+- Jump plays only in the exact facing, so pass the facing the doll shows now (JavaScript doll.direction, Phaser,
+  Phaser AE and GDevelop doll.dir, Godot dir, Unity Direction).
+- Attack plays the attack clip nearest the aim; a tie keeps the facing shown now. To attack while walking, resolve it and play it as an action:
+  const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction).
+- When the action has nothing to play in that direction, the JavaScript-family runtimes throw before changing anything;
+  Godot returns {} and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first.
+- An export made without Play mode data has no export.roles: play clips by id with play().
+
 ## Do not
 
 - Guess a frame count, path or pivot: read manifest.json.
@@ -77,7 +100,7 @@ Full guide: phaser/README.txt. The loader registers Phaser atlases from the PNG 
     const model = await loadPaperdoll(this, '${runtimePath ? '<folder>' : 'assets'}/<character>/')   // the folder with manifest.json
     const doll = new Paperdoll(this, 200, 150, model)                // 200,150 is the pivot: the feet
     doll.play('walk', 'south')
-    doll.playRole('walk', 'south')                                  // the clip PixelDoll's Play mode walks with
+    doll.playRole('walk', 'north-east')                             // walks as Play mode does; see AGENTS.md
     doll.applyPreset(model.presets[0].id)                            // items and colors together; it also replaces setVariants choices
     doll.equip('body', 'vest_leather')                               // after a preset; null empties a slot
     doll.setVariants({ '<material-id>': '<variant-id>' })             // only ids listed in manifest.json
@@ -150,7 +173,7 @@ manifest's "screen".`
     // in its enter(), synchronously:
     const doll = new Paperdoll(game, 360, 640, hero)          // 360,640 is the pivot: the feet
     doll.play('<move-id>', '<direction>')
-    doll.playRole('walk', '<direction>')                      // the clip PixelDoll's Play mode walks with
+    doll.playRole('walk', '<direction>')                      // walks as Play mode does; see AGENTS.md
     doll.applyPreset(hero.presets[0].id)                      // items and colors together
     doll.equip('<slot-id>', '<item-id>')                      // after a preset; null empties a slot
     doll.setVariants({ '<material-id>': '<variant-id>' })     // only ids listed in manifest.json
@@ -173,7 +196,7 @@ Full guide: godot/README.txt.
     var doll = preload("res://characters/<character>/godot/Paperdoll.tscn").instantiate()
     add_child(doll)
     doll.play_anim("walk", "south")
-    doll.play_role("walk", "south")     # the clip PixelDoll's Play mode walks with
+    doll.play_role("walk", "north-east")  # walks as Play mode does; see AGENTS.md
     doll.set_preset("outfit_id")        # items and colors together; it replaces earlier selections
     doll.equip("main_hand", "sword")    # after a preset; "" empties a slot
 
@@ -209,7 +232,7 @@ run Tools > PixelDoll > <export id> > Import. Then in play mode:`
 }
 
     doll.Play("walk", "south");
-    doll.PlayRole("walk", "south");       // the clip PixelDoll's Play mode walks with
+    doll.PlayRole("walk", "north-east");  // walks as Play mode does; see AGENTS.md
     doll.Equip("main_hand", "sword");     // null or "" empties a slot
     doll.ApplyPreset("outfit_id");
 
@@ -231,7 +254,7 @@ In a later JavaScript event:
     const doll = library.dolls[0];
     doll.x = 320; doll.y = 240;            // the shared pivot
     doll.play('walk', 'south');
-    doll.playRole('walk', 'south');        // the clip PixelDoll's Play mode walks with
+    doll.playRole('walk', 'north-east');   // walks as Play mode does; see AGENTS.md
     doll.equip('main_hand', 'sword');      // null empties a slot
     doll.applyPreset('outfit_id');
 
@@ -298,6 +321,7 @@ Import loadPaperdoll and Paperdoll from ${runtimePath ?? 'javascript/paperdoll.m
 Keep manifest.json and the referenced PNG sheets together. See javascript/README.txt for the API.
 Load the asset once, create one Paperdoll per actor, and call update(deltaMs) from the game's loop.
 Use layers() for ordered sheet draws or frame() for straight RGBA pixels and the pivot.
+doll.playRole('walk', 'north-east') walks as PixelDoll's Play mode does; see AGENTS.md.
 The ES module has no dependencies and does not require a DOM or a particular renderer.
 `,
 	godot,

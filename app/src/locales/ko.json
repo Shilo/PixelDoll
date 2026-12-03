@@ -1271,7 +1271,8 @@
 			"editableSourceHint": "원본 이미지와 편집 데이터를 ZIP에 저장해 나중에 PixelDoll에서 다시 가져올 수 있게 합니다.",
 			"downloadArtwork": "아트워크 ZIP 다운로드",
 			"downloadSize": "ZIP 다운로드 · {size}KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "대기, 걷기, 달리기, 점프, 공격에 플레이 모드 동작을 사용해요."
 		},
 		"settings": {
 			"loadInvalid": "저장된 내보내기 설정을 읽지 못했어요.",
@@ -3895,7 +3896,7 @@
 		"automaticStill": "자동: 가만히 서 있기",
 		"controls": "조작",
 		"title": "플레이 모드",
-		"animationHelp": "탑다운과 사이드 스크롤러에서 캐릭터가 사용하는 동작이에요.",
+		"animationHelp": "탑다운, 사이드 스크롤러, 내보낸 게임에서 캐릭터가 사용하는 동작이에요.",
 		"idle": "대기",
 		"walk": "걷기",
 		"run": "달리기",

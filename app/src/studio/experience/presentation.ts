@@ -12,6 +12,7 @@ import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
+import { roleFacing } from '../../lib/runtime/facing.js';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
 import type {
@@ -21,7 +22,8 @@ import type {
 	Layer,
 	Preset,
 	Project,
-	RigAnimation
+	RigAnimation,
+	RoleCandidate
 } from '../../lib/store/manifest.ts';
 import {
 	directionInfo,
@@ -523,8 +525,6 @@ export function resolveLive(
 			);
 	const facing = directionInfo(intended ?? '')?.vector ?? { x: 0, y: -1 },
 		desired = moving ? velocity : facing;
-	const eligible = (direction: DirectionName) =>
-		dot(directionInfo(direction)!.vector, facing) >= -1e-8;
 	// Pending resources are distinct from confirmed coverage gaps. Keep a still-valid
 	// presentation rather than changing the actor to a fallback during a partial load.
 	if (a.loading && previous?.direction && !a.animations.get(base.requestedClip)?.has(intended!)) {
@@ -568,22 +568,15 @@ export function resolveLive(
 				)
 			);
 	}
-	for (const clip of options.riding || !moving ? idle : walk) {
-		// Default: a new character's standing views
-		const sequences = a.animations.get(clip),
-			directions = [...(sequences?.keys() ?? [])].filter(eligible);
-		const direction =
-			intended && directions.includes(intended)
-				? intended
-				: nearestDirection(
-						directions,
-						desired,
-						previous?.direction,
-						previous?.intendedDirection,
-						saved
-					);
-		if (direction) return withIssue(a, animated(base, sequences!.get(direction)!));
-	}
+	// Idle or Walk, turned to the nearest facing with art: the same choice every exported runtime makes (roleFacing).
+	const gait = roleFacing(
+		roleCandidates(a, options.riding || !moving ? idle : walk),
+		'gait',
+		desired,
+		intended,
+		[previous?.direction, previous?.intendedDirection, saved]
+	);
+	if (gait) return withIssue(a, animated(base, a.animations.get(gait.clip)!.get(gait.direction)!));
 	const artwork = [...a.stills.keys()],
 		declared = artwork.filter((direction) => a.directions.includes(direction));
 	const direction = nearestDirection(
@@ -594,6 +587,14 @@ export function resolveLive(
 		saved
 	);
 	return withIssue(a, direction ? still(a, base, direction) : base);
+}
+
+/** A role's clips in fallback order, each with the facings it can play in (roleFacing's candidates). */
+export function roleCandidates(
+	a: Pick<PresentationAvailability, 'animations'>,
+	clips: readonly string[]
+): RoleCandidate[] {
+	return clips.map((clip) => ({ clip, directions: [...(a.animations.get(clip)?.keys() ?? [])] }));
 }
 
 /** The shown worn items besides the body. */

@@ -186,7 +186,7 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 	await expect(loadPaperdoll(manifestUrl)).resolves.toMatchObject({ manifest: asset.manifest });
 });
 
-test('Play mode roles export per facing and play through playRole', async () => {
+test('Play mode roles export as fallback chains and play through resolveRole and playRole', async () => {
 	const project = await folderExportFixture();
 	const { rig, items } = project.manifest;
 	rig.directions = [
@@ -216,12 +216,13 @@ test('Play mode roles export per facing and play through playRole', async () => 
 	experience.liveRoles = { 'roles-test': { idle: 'rest', attack: 'gone' } };
 	const roles = exportPlayRoles('roles-test', project)!;
 	experience.liveRoles = {};
-	expect(roles.run).toEqual({
-		south: ['run', 'walk', 'rest'],
-		north: ['run', 'walk'],
-		east: ['walk'],
-		west: ['walk']
-	});
+	const four = ['south', 'north', 'east', 'west'];
+	// Each action lists its clips in fallback order with the facings Play mode can show them in.
+	expect(roles.run).toEqual([
+		{ clip: 'run', directions: ['south', 'north'] },
+		{ clip: 'walk', directions: four },
+		{ clip: 'rest', directions: ['south'] }
+	]);
 	expect(roles.attack).toBeUndefined();
 	// Damaged data ships without roles and leaves recovery to the export.
 	const damaged = structuredClone(project.manifest);
@@ -231,32 +232,62 @@ test('Play mode roles export per facing and play through playRole', async () => 
 	expect(result.errors).toEqual([]);
 	const files = new Map(result.entries.map(({ name, data }) => [name, data]));
 	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
-	const everywhere = { south: 'stroll', north: 'stroll', east: 'stroll', west: 'stroll' };
 	expect(manifest.export.roles).toEqual({
-		idle: { south: 'rest' },
-		walk: everywhere,
-		run: { ...everywhere, south: 'run', north: 'run' }
+		idle: [{ clip: 'rest', directions: ['south'] }],
+		walk: [
+			{ clip: 'stroll', directions: four },
+			{ clip: 'rest', directions: ['south'] }
+		],
+		run: [
+			{ clip: 'run', directions: ['south', 'north'] },
+			{ clip: 'stroll', directions: four },
+			{ clip: 'rest', directions: ['south'] }
+		]
 	});
 	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
 	const { Paperdoll } = await import(`data:text/javascript;base64,${module.toString('base64')}`);
 	const doll = new Paperdoll({ manifest });
-	expect(doll.roleClip('run', 'north')).toBe('run');
-	expect(doll.roleClip('run', 'east')).toBe('stroll');
-	expect(doll.roleClip('jump', 'south')).toBeNull();
-	expect(doll.roleClip('toString', 'south')).toBeNull();
-	expect(doll.playRole('walk', 'west')).toBe('stroll');
+	expect(doll.direction).toBeNull();
+	expect(doll.resolveRole('run', 'north')).toEqual({
+		clip: 'run',
+		direction: 'north',
+		intended: 'north'
+	});
+	// Run has no side art, so running east keeps Play mode's choice: Run in a facing within 90 degrees.
+	expect(doll.resolveRole('run', 'east')).toEqual({
+		clip: 'run',
+		direction: 'south',
+		intended: 'east'
+	});
+	// Diagonals turn to the nearest facing with art; idle only faces south, so north-east rests facing south.
+	expect(doll.resolveRole('walk', 'north-east')).toMatchObject({
+		clip: 'stroll',
+		direction: 'east'
+	});
+	expect(doll.resolveRole('idle', 'north')).toBeNull();
+	expect(doll.resolveRole('jump', 'south')).toBeNull();
+	expect(doll.resolveRole('toString', 'south')).toBeNull();
+	expect(doll.resolveRole('walk', 'nowhere')).toBeNull();
+	expect(doll.playRole('walk', 'west')).toEqual({
+		clip: 'stroll',
+		direction: 'west',
+		intended: 'west'
+	});
+	expect(doll.direction).toBe('west');
+	// Facing west, running due north or south is a tie between the two side views: the doll keeps facing west.
+	expect(doll.resolveRole('walk', 'north-west')).toMatchObject({ direction: 'west' });
 	doll.update(120);
 	const before = doll.layers();
 	expect(() => doll.playRole('idle', 'north')).toThrow('no clip for role/direction idle/north');
 	expect(() => doll.playRole('attack', 'south')).toThrow('no clip');
 	expect(doll.cell).toBe(1);
 	expect(doll.layers()).toEqual(before);
-	expect(doll.playRole('run', 'south')).toBe('run');
+	expect(doll.playRole('run', 'south')).toMatchObject({ clip: 'run', direction: 'south' });
 	expect(doll.cell).toBe(0);
 	doll.update(120);
-	expect(doll.playRole('run', 'south')).toBe('run');
+	expect(doll.playRole('run', 'south').clip).toBe('run');
 	expect(doll.cell).toBe(1);
-	expect(doll.playRole('run', 'south', true)).toBe('run');
+	expect(doll.playRole('run', 'south', true).clip).toBe('run');
 	expect(doll.cell).toBe(0);
 	// An export without Play mode data keeps ordinary playback and names no role clips.
 	const plain = await exportFiles(project, { engines: ['javascript'], baked: false });
@@ -265,7 +296,7 @@ test('Play mode roles export per facing and play through playRole', async () => 
 	);
 	expect(old.export.roles).toBeUndefined();
 	const legacy = new Paperdoll({ manifest: old });
-	expect(legacy.roleClip('walk', 'south')).toBeNull();
+	expect(legacy.resolveRole('walk', 'south')).toBeNull();
 	expect(() => legacy.playRole('walk', 'south')).toThrow('no clip');
 	legacy.play('stroll', 'south');
 });
@@ -279,17 +310,18 @@ test('a standalone TypeScript consumer can use the exported declarations', async
 		await writeFile(
 			entry,
 			`
-			import { Paperdoll, loadPaperdoll, sampleTimeline } from './paperdoll.mjs';
+			import { Paperdoll, loadPaperdoll, sampleTimeline, type RolePick } from './paperdoll.mjs';
 			const asset = await loadPaperdoll(new URL('./manifest.json', import.meta.url));
 			const doll = new Paperdoll(asset);
 			doll.applyPreset({ items: {}, variants: { hat: null } });
 			doll.setVariants({ hat: null });
-			const walk: string | null = doll.roleClip('walk', 'south');
-			const played: string = doll.playRole('idle', 'south', true);
+			const walk: RolePick | null = doll.resolveRole('walk', 'south');
+			const played: RolePick = doll.playRole('idle', doll.direction ?? 'south', true);
+			const clip0: string = played.clip, facing: string = played.direction;
 			const clip = doll.manifest.rig.animations[0];
 			const cell: number = sampleTimeline(clip.frames, 100, clip.loop);
 			const pixels: Uint8ClampedArray = doll.frame().data;
-			export { cell, pixels, walk, played };
+			export { cell, pixels, walk, played, clip0, facing };
 		`
 		);
 		const program = ts.createProgram([entry], {

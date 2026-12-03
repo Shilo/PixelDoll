@@ -56,7 +56,7 @@ const png = (im) => {
 	]);
 };
 const m = gdFixture();
-m.export = { ...m.export, roles: { walk: { south: 'walk' } } };
+m.export = { ...m.export, roles: { walk: [{ clip: 'walk', directions: ['south'] }] } };
 const other = gdFixture();
 other.rig.baseHash = 'sha256:' + '2'.repeat(64);
 const stateId = 'ready-stance';
@@ -308,9 +308,10 @@ try {
 				roleRejects = JSON.stringify([d.anim.id, d.dir, d.elapsed]) === JSON.stringify(roleBefore);
 			}
 			const roles = {
-				walk: d.roleClip('walk', 'south'),
-				missing: d.roleClip('walk', 'east'),
-				played: d.playRole('walk', 'south', true),
+				// Walk only faces south, so heading south-east turns to it.
+				walk: d.resolveRole('walk', 'south-east'),
+				missing: d.resolveRole('walk', 'up'),
+				played: d.playRole('walk', 'south', true).clip,
 				anim: d.anim.id,
 				rejects: roleRejects
 			};
@@ -368,7 +369,7 @@ try {
 	assert.equal(result.stopped, 1);
 	assert.ok(result.repeatedPlay && result.replay && result.restart);
 	assert.deepEqual(result.roles, {
-		walk: 'walk',
+		walk: { clip: 'walk', direction: 'south', intended: 'south' },
 		missing: null,
 		played: 'walk',
 		anim: 'walk',

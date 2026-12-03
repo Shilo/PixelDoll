@@ -1,7 +1,14 @@
 // Project -> export zip entries (manifest-spec §5 layout). Pure; runs in the browser and in node (scripts/export-fixture.ts).
 import type { Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
-import type { DirectionName, Engine, Manifest, PlayRole, Project } from '../store/manifest.ts';
+import type {
+	DirectionName,
+	Engine,
+	Manifest,
+	PlayRole,
+	Project,
+	RoleCandidate
+} from '../store/manifest.ts';
 import { fitsEditableZip, MAX_ZIP_BYTES, zip, type ZipEntry } from '../store/zip.ts';
 import {
 	bodyCutVariantCount,
@@ -64,9 +71,8 @@ export interface RuntimeBundle {
 
 export interface ExportOptions {
 	actionLayering?: ActionSheetOptions;
-	/** Per Play mode action and facing, the clips (editable keys) Play mode can play there, best first. The export writes
-	 *  the first one it includes as `export.roles`. */
-	roles?: Partial<Record<PlayRole, Partial<Record<DirectionName, readonly string[]>>>>;
+	/** Each Play mode action's clips (editable keys) in fallback order, with the facings Play mode can play each in. */
+	roles?: Partial<Record<PlayRole, readonly RoleCandidate[]>>;
 	engines: Engine[];
 	baked: boolean;
 	/** Includes a re-importable PixelDoll project and its original cells in the ZIP. */
@@ -232,13 +238,13 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		roles:
 			o.roles &&
 			Object.fromEntries(
-				Object.entries(o.roles).map(([role, facings]) => [
+				Object.entries(o.roles).map(([role, candidates]) => [
 					role,
-					Object.fromEntries(
-						Object.entries(facings ?? {}).map(([direction, keys]) => [
-							direction,
-							(keys ?? []).flatMap((key) => identities.get(key) ?? [])
-						])
+					(candidates ?? []).flatMap(({ clip, directions }) =>
+						(identities.has(clip) ? [identities.get(clip)!] : []).map((id) => ({
+							clip: id,
+							directions
+						}))
 					)
 				])
 			)

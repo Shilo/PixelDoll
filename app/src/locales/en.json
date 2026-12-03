@@ -1307,7 +1307,8 @@
 			"editableSourceHint": "Saves the original artwork and editing data in the ZIP so you can import it back into PixelDoll later.",
 			"downloadArtwork": "Download artwork ZIP",
 			"downloadSize": "Download ZIP · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Uses your Play mode animations for idle, walk, run, jump and attack."
 		},
 		"settings": {
 			"loadInvalid": "Saved export settings could not be read.",
@@ -4003,7 +4004,7 @@
 		"automaticStill": "Automatic: stands still",
 		"controls": "Controls",
 		"title": "Play mode",
-		"animationHelp": "Animations your character uses in Top-down and Side-scroller.",
+		"animationHelp": "Animations your character uses in Top-down, Side-scroller and exported games.",
 		"idle": "Idle",
 		"walk": "Walk",
 		"run": "Run",

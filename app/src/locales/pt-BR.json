@@ -1309,7 +1309,8 @@
 			"editableSourceHint": "Salva as imagens originais e os dados de edição no ZIP para você importá-lo novamente no PixelDoll mais tarde.",
 			"downloadArtwork": "Baixar ZIP com a arte",
 			"downloadSize": "Baixar ZIP · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Usa suas animações do Modo de jogo para repouso, andar, correr, pular e atacar."
 		},
 		"settings": {
 			"loadInvalid": "Não foi possível ler as configurações de exportação salvas.",
@@ -4011,7 +4012,7 @@
 		"automaticStill": "Automático: parado",
 		"controls": "Controles",
 		"title": "Modo de jogo",
-		"animationHelp": "Animações que seu personagem usa em Vista de cima e Rolagem lateral.",
+		"animationHelp": "Animações que seu personagem usa em Vista de cima, Rolagem lateral e jogos exportados.",
 		"idle": "Parado",
 		"walk": "Andar",
 		"run": "Correr",

@@ -68,6 +68,7 @@
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { showMount } from '../mountPreview.ts';
 	import { resolveAttack, type AttackFailure } from './attack.ts';
+	import { roleFacing } from '../../lib/runtime/facing.js';
 	import { LiveActions } from './liveActions.ts';
 	import { airborne, JUMP, jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
@@ -82,6 +83,7 @@
 		buildPresentation,
 		resolvePreview,
 		resolveLive,
+		roleCandidates,
 		renderPresentation,
 		liveActionFallback,
 		advancePlayback,
@@ -1574,10 +1576,12 @@
 				if (!fittingPose && loco) {
 					const flying = airborne(actions.jump);
 					// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
-					const flight =
+					// Jump plays only in the walking facing, as in every exported runtime (roleFacing's exact rule).
+					const leap =
 						flying && loco.direction
-							? roles.jump.map((clip) => a.animations.get(clip)?.get(loco.direction!)).find(Boolean)
-							: undefined;
+							? roleFacing(roleCandidates(a, roles.jump), 'exact', { x: 0, y: 0 }, loco.direction)
+							: null;
+					const flight = leap ? a.animations.get(leap.clip)?.get(leap.direction) : undefined;
 					const shown = actions.attack?.sequence ?? flight;
 					if (shown) {
 						p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });

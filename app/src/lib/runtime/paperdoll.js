@@ -67,22 +67,6 @@ export const bakedFrame = (m) =>
 		rigFrame(m.rig),
 		...m.items.flatMap((it) => it.layers.map((l) => layerFrame(m.rig, l)))
 	]);
-/**
- * The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays in a facing, as the Studio
- * resolved it at export with the character's choices and fallbacks; null when the export names none.
- * @param {Manifest} manifest
- * @param {string} role
- * @param {DirectionName} direction
- * @returns {string | null}
- */
-export function roleClip(manifest, role, direction) {
-	const roles = manifest.export?.roles;
-	const clip =
-		roles && Object.hasOwn(roles, role)
-			? roles[/** @type {keyof typeof roles} */ (role)]?.[direction]
-			: undefined;
-	return typeof clip === 'string' ? clip : null;
-}
 /** The base's category: saved characters call it body, exports name it after its English label. @param {Manifest} manifest */
 export function baseSlot(manifest) {
 	return manifest.items.find((item) => item.id === manifest.rig.baseItem)?.slot;

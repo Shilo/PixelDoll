@@ -466,20 +466,32 @@ async function behavior(page, archive, check) {
 		note(d.elapsed === progress, 'repeat: selecting the active clip must keep its progress');
 		d.play(first.id, dir0, true);
 		note(d.elapsed === 0, 'restart: an explicit restart must start over');
-		const role = m.export?.roles?.walk?.[dir0] ?? null;
+		// The bundled facing rules are unit-tested against Play mode; this checks the wiring on the real engine.
+		const chain = m.export?.roles?.walk ?? [];
+		const pick = d.resolveRole('walk', dir0);
 		note(
-			d.roleClip('walk', dir0) === role && d.roleClip('toString', dir0) === null,
-			'role: roleClip must read the exported role for the facing'
+			d.resolveRole('toString', dir0) === null &&
+				(chain.length
+					? !!pick &&
+						chain.some((c) => c.clip === pick.clip && c.directions.includes(pick.direction)) &&
+						(!chain[0].directions.includes(dir0) ||
+							(pick.clip === chain[0].clip && pick.direction === dir0))
+					: pick === null),
+			'role: resolveRole must pick an exported walk clip and facing, the asked facing first'
 		);
-		if (role) {
+		if (pick) {
+			const played = d.playRole('walk', dir0, true);
 			note(
-				d.playRole('walk', dir0, true) === role && d.anim === role && d.elapsed === 0,
-				'role: playRole must play the role clip'
+				played.clip === pick.clip &&
+					d.anim === pick.clip &&
+					d.dir === pick.direction &&
+					d.elapsed === 0,
+				'role: playRole must play the resolved clip and facing'
 			);
 			await step(3);
 			const progress = d.elapsed;
 			note(
-				progress > 0 && d.playRole('walk', dir0) === role && d.elapsed === progress,
+				progress > 0 && d.playRole('walk', dir0).clip === pick.clip && d.elapsed === progress,
 				'role: playRole must keep progress like play'
 			);
 		}

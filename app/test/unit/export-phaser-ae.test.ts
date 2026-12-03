@@ -349,16 +349,19 @@ test('an asymmetric box keeps the pivot and sorts at the feet', async () => {
 
 test('the doll clock follows each playlist entry on fixed steps, including exact frame boundaries', async () => {
 	const manifest = fixture();
-	(manifest as any).export = { ...(manifest as any).export, roles: { run: { east: 'walk' } } };
+	(manifest as any).export = {
+		...(manifest as any).export,
+		roles: { run: [{ clip: 'walk', directions: ['east'] }] }
+	};
 	const api = runtime(),
 		h = gameHarness(manifest),
 		m = await api.loadPaperdoll(h.game, 'hero/');
 	const doll = new api.Paperdoll(h.game, 0, 0, m);
-	expect(doll.roleClip('run', 'east')).toBe('walk');
-	expect(doll.roleClip('run', 'south')).toBeNull();
-	expect(() => doll.playRole('run', 'south')).toThrow('no clip for role/direction run/south');
+	expect(doll.resolveRole('run', 'north-east')).toMatchObject({ clip: 'walk', direction: 'east' });
+	expect(doll.resolveRole('run', 'up')).toBeNull();
+	expect(() => doll.playRole('run', 'up')).toThrow('no clip for role/direction run/up');
 	expect(doll.anim).toBeNull();
-	expect(doll.playRole('run', 'east')).toBe('walk');
+	expect(doll.playRole('run', 'east')).toMatchObject({ clip: 'walk', direction: 'east' });
 	const seen = [];
 	for (let i = 0; i < 20; i++) {
 		seen.push(h.drawn(doll).map((d: any) => `${d.row}/${d.cell}`));

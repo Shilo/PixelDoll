@@ -1271,7 +1271,8 @@
 			"editableSourceHint": "Menyimpan gambar asli dan data pengeditan di ZIP agar kamu bisa mengimpornya kembali ke PixelDoll nanti.",
 			"downloadArtwork": "Unduh ZIP gambar",
 			"downloadSize": "Unduh ZIP · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Memakai animasi Mode bermain untuk diam, berjalan, berlari, lompat, dan serangan."
 		},
 		"settings": {
 			"loadInvalid": "Pengaturan ekspor tersimpan tidak dapat dibaca.",
@@ -3895,7 +3896,7 @@
 		"automaticStill": "Otomatis: diam di tempat",
 		"controls": "Kontrol",
 		"title": "Mode bermain",
-		"animationHelp": "Animasi karaktermu di Tampak atas dan Gulir samping.",
+		"animationHelp": "Animasi karaktermu di Tampak atas, Gulir samping, dan game yang diekspor.",
 		"idle": "Diam",
 		"walk": "Berjalan",
 		"run": "Berlari",

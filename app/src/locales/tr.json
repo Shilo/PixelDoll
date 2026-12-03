@@ -1307,7 +1307,8 @@
 			"editableSourceHint": "Özgün görselleri ve düzenleme verilerini ZIP’e kaydeder, böylece dosyayı daha sonra PixelDoll’a yeniden aktarabilirsin.",
 			"downloadArtwork": "Görsellerin ZIP dosyasını indirin",
 			"downloadSize": "ZIP indirin · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Bekleme, yürüme, koşma, zıplama ve saldırı için Oyun modu animasyonlarınızı kullanır."
 		},
 		"settings": {
 			"loadInvalid": "Kayıtlı dışa aktarım ayarları okunamadı.",
@@ -4003,7 +4004,7 @@
 		"automaticStill": "Otomatik: hareketsiz durur",
 		"controls": "Kontroller",
 		"title": "Oyun modu",
-		"animationHelp": "Karakterinizin Üstten görünüm ve Yandan kaydırmalı görünümlerde kullandığı animasyonlar.",
+		"animationHelp": "Karakterinizin Üstten görünüm, Yandan kaydırmalı görünüm ve dışa aktarılan oyunlarda kullandığı animasyonlar.",
 		"idle": "Bekleme",
 		"walk": "Yürüme",
 		"run": "Koşma",

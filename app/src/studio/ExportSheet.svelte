@@ -215,6 +215,15 @@
 	let savedProjects = $state.raw<StoredProject[]>([]);
 	let formatChoice = $state<Engine | null>(null);
 	const engine = $derived(formatChoice ?? preferences?.engine ?? DEFAULT_EXPORT_ENGINE);
+	/** Formats whose runtime plays the character's Play mode animations (playRole). */
+	const PLAY_ROLE_ENGINES = new Set<Engine>([
+		'javascript',
+		'phaser',
+		'phaser-ae',
+		'godot',
+		'unity',
+		'gdevelop'
+	]);
 	const supportsActionLayers = $derived(ACTION_LAYER_ENGINES.includes(engine));
 	const actionLayers = $derived(preferences?.actionLayers ?? false);
 	const selected = $derived(
@@ -1091,7 +1100,8 @@
 								key="export.sheet.description"
 								vars={{ detail: t(selected.detail) }}
 								slots={{ name: engineName }}
-							/>
+							/>{#if PLAY_ROLE_ENGINES.has(engine)}
+								{' '}{t('export.sheet.playModeNote')}{/if}
 						</p>{/if}
 					{#if walks.length > 1}<label class="field"
 							><span class="label small">{t('export.settings.walkMove')}</span><select

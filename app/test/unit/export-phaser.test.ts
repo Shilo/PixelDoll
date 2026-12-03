@@ -259,16 +259,26 @@ test('Phaser repeated play preserves active progress, supports explicit restart 
 	const m = fixture(),
 		api = runtime(),
 		h = sceneHarness();
-	(m as any).export = { ...(m as any).export, roles: { walk: { south: 'walk' } } };
+	(m as any).export = {
+		...(m as any).export,
+		roles: { walk: [{ clip: 'walk', directions: ['south'] }] }
+	};
 	browserHarness(m);
 	const loaded = await api.loadPaperdoll(h.scene, '/hero/');
 	const doll = new api.Paperdoll(h.scene, 0, 0, loaded);
-	expect(doll.playRole('walk', 'south')).toBe('walk');
+	expect(doll.playRole('walk', 'south')).toEqual({
+		clip: 'walk',
+		direction: 'south',
+		intended: 'south'
+	});
 	doll.body.anims.currentFrame = { textureFrame: 'walk_south_0' };
-	expect(doll.playRole('walk', 'south')).toBe('walk');
+	expect(doll.playRole('walk', 'south').clip).toBe('walk');
 	expect(doll.body.anims.currentFrame.textureFrame).toBe('walk_south_0');
-	expect(doll.roleClip('jump', 'south')).toBeNull();
-	expect(() => doll.playRole('walk', 'east')).toThrow('no clip for role/direction walk/east');
+	expect(doll.resolveRole('jump', 'south')).toBeNull();
+	// Walk only faces south; heading south-east or even north (the character has no north view) walks south.
+	expect(doll.resolveRole('walk', 'south-east')).toMatchObject({ direction: 'south' });
+	expect(doll.resolveRole('walk', 'north')).toMatchObject({ clip: 'walk', direction: 'south' });
+	expect(() => doll.playRole('walk', 'up')).toThrow('no clip for role/direction walk/up');
 	expect(() => doll.playRole('jump', 'south')).toThrow('no clip');
 	expect([doll.anim, doll.dir, doll.body.anims.currentFrame.textureFrame]).toEqual([
 		'walk',
@@ -277,7 +287,7 @@ test('Phaser repeated play preserves active progress, supports explicit restart 
 	]);
 	doll.play('walk', 'south');
 	expect(doll.body.anims.currentFrame.textureFrame).toBe('walk_south_0');
-	expect(doll.playRole('walk', 'south', true)).toBe('walk');
+	expect(doll.playRole('walk', 'south', true).clip).toBe('walk');
 	expect(doll.body.anims.currentFrame.textureFrame).toBe('walk_south_1');
 	doll.body.anims.currentFrame = { textureFrame: 'walk_south_0' };
 	doll.body.anims.isPlaying = false;

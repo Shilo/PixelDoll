@@ -630,16 +630,27 @@ try {
 																	),
 																'synchronization: restart'
 															);
-															const role = m.export?.roles?.walk?.[dir] ?? null;
+															// The bundled facing rules are unit-tested against Play mode; this checks the wiring.
+															const chain = m.export?.roles?.walk ?? [];
+															const pick = doll.resolveRole('walk', dir);
 															check(
-																doll.roleClip('walk', dir) === role &&
-																	doll.roleClip('toString', dir) === null,
-																'role: roleClip reads the exported role for this facing'
+																doll.resolveRole('toString', dir) === null &&
+																	(chain.length
+																		? !!pick &&
+																			chain.some(
+																				(c) =>
+																					c.clip === pick.clip &&
+																					c.directions.includes(pick.direction)
+																			) &&
+																			(!chain[0].directions.includes(dir) ||
+																				(pick.clip === chain[0].clip && pick.direction === dir))
+																		: pick === null),
+																'role: resolveRole picks an exported walk clip and facing, the asked facing first'
 															);
-															if (role === move.id) {
+															if (pick?.clip === move.id && pick.direction === dir) {
 																const index = doll.body.anims.currentFrame.index;
 																check(
-																	doll.playRole('walk', dir) === move.id &&
+																	doll.playRole('walk', dir).clip === move.id &&
 																		doll.body.anims.currentFrame.index === index,
 																	'role: playRole keeps progress like play'
 																);

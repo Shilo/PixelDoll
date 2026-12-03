@@ -61,16 +61,27 @@ test('Unity native export declares only required assemblies and isolates charact
 test('Unity flattens Play mode roles for JsonUtility and exposes the role helpers', async () => {
 	const m = await manifest();
 	expect(unityJson(m).roles).toEqual([]);
-	m.export!.roles = { walk: { south: 'walk', east: 'walk' }, attack: { south: 'cross-punch' } };
+	m.export!.roles = {
+		walk: [
+			{ clip: 'walk', directions: ['south', 'east'] },
+			{ clip: 'idle', directions: ['south'] }
+		],
+		attack: [{ clip: 'cross-punch', directions: ['south'] }]
+	};
+	// JsonUtility cannot read nested dictionaries, so each candidate becomes one row, still in fallback order.
 	expect(unityJson(m).roles).toEqual([
-		{ role: 'walk', direction: 'south', clip: 'walk' },
-		{ role: 'walk', direction: 'east', clip: 'walk' },
-		{ role: 'attack', direction: 'south', clip: 'cross-punch' }
+		{ role: 'walk', clip: 'walk', directions: ['south', 'east'] },
+		{ role: 'walk', clip: 'idle', directions: ['south'] },
+		{ role: 'attack', clip: 'cross-punch', directions: ['south'] }
 	]);
 	const data = String(unityFiles(m).find((f) => f.name === 'unity/Runtime/Paperdoll.cs')!.data);
 	expect(data).toContain('public PdRole[] roles;');
-	expect(data).toContain('public string RoleClip(string role, string dir)');
-	expect(data).toContain('public string PlayRole(string role, string dir, bool restart = false)');
+	expect(data).toContain('public string Direction => shownFacing;');
+	expect(data).toContain(
+		'public bool ResolveRole(string role, string dir, out string clip, out string direction)'
+	);
+	expect(data).toContain('public bool PlayRole(string role, string dir, bool restart = false)');
+	expect(data).not.toContain('RoleClip');
 });
 
 test('Unity serializes fractional pixels per unit as a native float', async () => {

@@ -483,9 +483,14 @@ test('the demo quick ZIP carries its Play mode clips', async ({ page }, info) =>
 	const files = await unzip(new Uint8Array(await readFile((await (await downloaded).path())!)));
 	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')!));
 	// The demo has no saved record, yet its Play mode walk and attack still reach the game files.
-	const everywhere = { south: 'walk', north: 'walk', east: 'walk', west: 'walk' };
-	expect(manifest.export.roles.walk).toEqual(everywhere);
-	expect(manifest.export.roles.attack).toEqual({ south: 'cross-punch' });
+	expect(manifest.export.roles.walk[0].clip).toBe('walk');
+	expect([...manifest.export.roles.walk[0].directions].sort()).toEqual([
+		'east',
+		'north',
+		'south',
+		'west'
+	]);
+	expect(manifest.export.roles.attack).toEqual([{ clip: 'cross-punch', directions: ['south'] }]);
 });
 
 test('unselected demo shows its facts after reload', async ({ page }, info) => {

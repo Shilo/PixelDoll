@@ -1307,7 +1307,8 @@
 			"editableSourceHint": "Speichert die Originalgrafiken und Bearbeitungsdaten in der ZIP-Datei, damit du sie später wieder in PixelDoll importieren kannst.",
 			"downloadArtwork": "Grafiken als ZIP herunterladen",
 			"downloadSize": "ZIP herunterladen · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Nutzt deine Animationen aus dem Spielmodus für Ruhe, Gehen, Rennen, Sprung und Angriff."
 		},
 		"settings": {
 			"loadInvalid": "Gespeicherte Exporteinstellungen konnten nicht gelesen werden.",
@@ -4003,7 +4004,7 @@
 		"automaticStill": "Automatisch: steht still",
 		"controls": "Steuerung",
 		"title": "Spielmodus",
-		"animationHelp": "Animationen deiner Figur in Draufsicht und Seitenansicht.",
+		"animationHelp": "Animationen deiner Figur in Draufsicht, Seitenansicht und exportierten Spielen.",
 		"idle": "Ruhe",
 		"walk": "Gehen",
 		"run": "Rennen",
