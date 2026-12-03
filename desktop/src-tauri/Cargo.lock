@@ -2879,6 +2879,7 @@ dependencies = [
 name = "pixeldoll"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "objc2",
  "objc2-foundation",
  "objc2-web-kit",
@@ -2886,6 +2887,7 @@ dependencies = [
  "pixeldoll-mcp",
  "pixeldoll-registration",
  "reqwest",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",

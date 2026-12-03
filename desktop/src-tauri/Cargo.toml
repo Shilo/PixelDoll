@@ -10,10 +10,12 @@ custom-protocol = ["tauri/custom-protocol"]
 test-isolation = ["pixeldoll-mcp/test-isolation"]
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 open = "5"
 pixeldoll-mcp = { path = "../mcp" }
 pixeldoll-registration = { path = "../registration" }
 reqwest = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "=2.12.7", features = ["tray-icon"] }
 tauri-plugin-dialog = "=2.6.0"
