@@ -16434,6 +16434,28 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const keep = editBar.getByRole('button', { name: /^Keep/ });
 		const hatBox = head.getByRole('checkbox', { name: /^Wizard hat/ });
 		const helmetBox = head.getByRole('checkbox', { name: /^Steel helmet/ });
+		await page.locator('[data-rail-equipped]').tap();
+		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).tap();
+		await edit.tap();
+		const slots = page.locator('.equipped-slots');
+		const headSlot = slots.locator('[data-equipped-slot="head"]');
+		await expect(slots.getByRole('checkbox')).toHaveCount(0);
+		await expect(headSlot).toHaveAccessibleName('Head items');
+		await expect(slots.getByRole('button', { name: 'Face items', exact: true })).toBeDisabled();
+		await headSlot.press('Enter');
+		const headTitle = head.getByRole('heading', { name: 'Head', exact: true });
+		await expect(headTitle).toBeFocused();
+		await expect(headTitle).toBeInViewport();
+		await expect(trash).toBeDisabled();
+		await expect(hatBox).not.toBeChecked();
+		await hatBox.tap();
+		await expect(hatBox).toBeChecked();
+		await page.locator('[data-rail-equipped]').tap();
+		await expect(headSlot).not.toHaveAttribute('data-selected');
+		await headSlot.tap();
+		await expect(hatBox).toBeChecked();
+		await done.tap();
+
 		async function start() {
 			await more.tap();
 			await edit.tap();

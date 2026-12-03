@@ -2109,8 +2109,11 @@
 							>
 								{#each own as s (s.key)}
 									{@const on = tryingOn ? null : wornIn(s.key)}
-									{@const selectedId = on?.item?.id}
-									{@const checked = !!selectedId && edit.ids.has(selectedId)}
+									{@const canBrowse =
+										edit.active &&
+										filteredSections.some(
+											(section) => section.key === s.key && section.items.length > 0
+										)}
 									<li>
 										<button
 											class="bu-tile item-tile equipped-slot"
@@ -2120,17 +2123,20 @@
 											popovertarget={edit.active ? undefined : 'equipped-picker'}
 											aria-haspopup={edit.active ? undefined : 'dialog'}
 											aria-expanded={edit.active ? undefined : pickerOpen && pickerFor === s.key}
-											role={edit.active && on ? 'checkbox' : undefined}
-											aria-checked={edit.active && on ? checked : undefined}
-											data-selected={(edit.active && checked) || undefined}
-											disabled={edit.active && (!selectedId || !editableItems.has(selectedId))}
-											aria-label={on
-												? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
-												: t('wardrobe.equippedSlotEmpty', { label: s.label })}
-											title={on ? on.name : undefined}
+											aria-controls={canBrowse ? sectionId(s.key) : undefined}
+											disabled={edit.active && !canBrowse}
+											aria-label={edit.active
+												? t('wardrobe.labelItems', { label: s.label })
+												: on
+													? t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })
+													: t('wardrobe.equippedSlotEmpty', { label: s.label })}
+											title={!edit.active && on ? on.name : undefined}
 											onclick={() => {
 												if (edit.active) {
-													if (selectedId) edit.toggle(selectedId);
+													void show(s.key);
+													document.getElementById(`${sectionId(s.key)}-title`)?.focus({
+														preventScroll: true
+													});
 													return;
 												}
 												fitPicker();
@@ -2141,10 +2147,7 @@
 											}}
 											><span class="bu-tile-art tile-art" aria-hidden="true"
 												>{#if !tryingOn}{@render wornArt(on, s.key)}{/if}</span
-											>{@render tileCaption(
-												s.label,
-												false
-											)}{#if edit.active && on}<TileSelectionMark {checked} />{/if}</button
+											>{@render tileCaption(s.label, false)}</button
 										>
 									</li>
 								{/each}
@@ -2172,7 +2175,12 @@
 							data-dragged={(!drag?.source.item && drag?.source.key === s.key) || undefined}
 						>
 							{#if s.fromOthers}<GroupIcon group={s.key} surface="header" />{/if}
-							<h3 class="bu-section-title" id="{sectionId(s.key)}-title" aria-label={s.label}>
+							<h3
+								class="bu-section-title"
+								id="{sectionId(s.key)}-title"
+								aria-label={s.label}
+								tabindex="-1"
+							>
 								{#if s.fromOthers || edit.active}{s.label}{:else}<button
 										class="bu-action section-menu"
 										aria-label={s.label}
