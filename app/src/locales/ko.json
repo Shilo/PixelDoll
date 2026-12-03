@@ -1566,6 +1566,7 @@
 			"stateMovesLeftOut": "“{state}” 상태의 동작은 제외됐어요. 이 상태는 다른 캐릭터 크기나 카메라 뷰를 사용해요. 별도의 캐릭터로 가져오세요.",
 			"paperDollPoses": "기본 포즈만 가져왔어요. 종이 인형의 다른 포즈는 제외됐어요.",
 			"paperDollVariant": "“{item}” 항목은 제외됐어요. 이 내보내기에 이미지가 없어요.",
+			"equipmentMismatch": "이 캐릭터의 PixelLab 장비가 다른 몸을 보여 줘서 아이템을 제외했어요.",
 			"paperDollLayers": "“{item}” 항목의 일부 프레임이 제외됐어요. 캐릭터 프레임에 맞지 않아요.",
 			"tooManyMoves": "처음 {kept}개의 동작만 가져왔어요. 나머지 {left}개는 제외됐어요. 캐릭터에는 서 있기 외에 동작을 최대 99개까지 넣을 수 있어요.",
 			"obliqueView": "PixelLab이 이 캐릭터를 사선 투영으로 그렸어요. 이미지는 그대로 유지돼요. 새 아이템과 동작은 높은 탑다운 카메라를 사용하니 잘 맞는지 확인하세요.",
@@ -1622,18 +1623,26 @@
 			"cutPixels": "{path} 파일은 {frame}px 셀에서 표시 픽셀 {cut}개를 잃게 돼요. 더 작은 캐릭터를 가져오세요. 아트워크 크기는 조정되지 않아요.",
 			"emptyFrame": "{path} 파일은 빈 프레임이에요.",
 			"nameLength": "캐릭터 이름은 1–60자로 입력하세요.",
-			"paperDollShape": "이 종이 인형 내보내기의 paperdoll.json이 올바르지 않아요. PixelLab에서 다시 다운로드하세요.",
+			"paperDollShape": "이 종이 인형 내보내기의 {file}이 올바르지 않아요. PixelLab에서 다시 다운로드하세요.",
 			"paperDollFile": "이 종이 인형 내보내기에 {path} 파일이 없어요. PixelLab에서 다시 다운로드하세요.",
 			"pixelLabPending": "PixelLab이 아직 이 캐릭터를 만드는 중이에요. 완료된 후 다시 가져오세요.",
 			"pixelLabNotFound": "PixelLab에서 이 캐릭터를 찾을 수 없어요.",
 			"pixelLabFailed": "PixelLab이 이 캐릭터 생성을 끝내지 못해 가져올 것이 없어요.",
 			"pixelLabExport": "PixelLab 내보내기에 실패했어요({status}). 나중에 다시 시도하세요.",
 			"pixelLabTooLarge": "이 캐릭터 ZIP이 가져오기 한도인 64 MB를 넘어요.",
-			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요."
+			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요.",
+			"equipmentPending": "PixelLab이 아직 이 캐릭터의 장비를 만드는 중이에요. 완료된 후 다시 시도하세요.",
+			"equipmentExport": "PixelLab 장비 다운로드에 실패했어요({status}). 나중에 다시 시도하세요.",
+			"equipmentNotYours": "PixelLab은 캐릭터를 만든 계정에만 그 캐릭터의 장비를 공유해요."
 		},
 		"titleFile": "파일에서 가져오기",
 		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",
-		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요."
+		"movesMismatch": "이 동작들은 다른 캐릭터 크기나 카메라 뷰를 사용해요. 해당 상태를 별도의 캐릭터로 가져오세요.",
+		"equipment": {
+			"withoutItems": "지금은 장비 아이템 없이 가져와요.",
+			"connect": "종이 인형의 장비 아이템도 가져오려면 PixelLab에 연결하세요.",
+			"loading": "PixelLab에서 장비를 가져오는 중…"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -2042,6 +2051,8 @@
 			"listCharactersNote": "계정 인증 읽기이며 생성은 없어요. 미리보기 썸네일은 반환된 아트워크 URL에서 토큰 없이 다운로드될 수도 있어요.",
 			"downloadZip": "캐릭터 ZIP 다운로드",
 			"downloadZipNote": "유효한 캐릭터 UUID나 PixelLab 크리에이터 링크가 필요해요. 계정 토큰 없이 공개 다운로드하며 생성은 없어요. ZIP은 검사 후 로컬에 저장돼요.",
+			"downloadEquipment": "장비 ZIP 다운로드",
+			"downloadEquipmentNote": "계정 인증 읽기이며 생성은 없어요. 종이 인형의 아이템을 별도 레이어로 추가해요. 캐릭터에 장비가 없으면 PixelLab이 404로 응답해요.",
 			"createBase": "기본 캐릭터 생성",
 			"facingRotation": "살짝 돌린 모습 그리기 · {direction}",
 			"dressFrozen": {

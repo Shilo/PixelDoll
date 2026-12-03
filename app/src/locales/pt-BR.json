@@ -1621,6 +1621,7 @@
 			"stateMovesLeftOut": "As animações de “{state}” ficaram de fora: esse estado usa outro tamanho de personagem ou outra vista de câmera. Importe-o como um personagem separado.",
 			"paperDollPoses": "Só a pose base foi importada. As outras poses do boneco de papel ficaram de fora.",
 			"paperDollVariant": "“{item}” ficou de fora: não há imagens dele nesta exportação.",
+			"equipmentMismatch": "O equipamento do PixelLab deste personagem mostra outro corpo, então os itens dele ficaram de fora.",
 			"paperDollLayers": "Alguns quadros de “{item}” ficaram de fora: eles não cabem nos quadros do personagem.",
 			"tooManyMoves": "Só as primeiras {kept} animações foram importadas; outras {left} ficaram de fora. Um personagem comporta até 99 animações além da pose em pé.",
 			"obliqueView": "O PixelLab desenhou este personagem em vista oblíqua. A imagem é mantida como está; novos itens e animações usam a câmera de cima alta, então confira se eles se encaixam.",
@@ -1677,18 +1678,26 @@
 			"cutPixels": "{path} perderia {cut} pixels visíveis em uma célula de {frame} px. Importe um personagem menor. A arte nunca é redimensionada.",
 			"emptyFrame": "{path} é um quadro vazio.",
 			"nameLength": "Digite um nome de personagem com 1 a 60 caracteres.",
-			"paperDollShape": "Esta exportação de boneco de papel tem um paperdoll.json inválido. Baixe-a novamente no PixelLab.",
+			"paperDollShape": "Esta exportação de boneco de papel tem um {file} inválido. Baixe-a novamente no PixelLab.",
 			"paperDollFile": "Falta {path} nesta exportação de boneco de papel. Baixe-a novamente no PixelLab.",
 			"pixelLabPending": "O PixelLab ainda está gerando este personagem. Tente importar novamente quando terminar.",
 			"pixelLabNotFound": "O PixelLab não encontrou este personagem.",
 			"pixelLabFailed": "O PixelLab não conseguiu terminar de gerar este personagem, então não há nada para importar.",
 			"pixelLabExport": "A exportação do PixelLab falhou ({status}). Tente novamente mais tarde.",
 			"pixelLabTooLarge": "Este ZIP de personagem passa do limite de importação de 64 MB.",
-			"pixelLabEmpty": "O PixelLab retornou uma exportação vazia."
+			"pixelLabEmpty": "O PixelLab retornou uma exportação vazia.",
+			"equipmentPending": "O PixelLab ainda está criando o equipamento deste personagem. Tente novamente quando terminar.",
+			"equipmentExport": "O download do equipamento do PixelLab falhou ({status}). Tente novamente mais tarde.",
+			"equipmentNotYours": "O PixelLab só compartilha o equipamento de um personagem com a conta que o criou."
 		},
 		"titleFile": "Importar do arquivo",
 		"movesLeftOut": "As animações e os estados sem imagem nessas direções ficam de fora: {moves}.",
-		"movesMismatch": "Estas animações usam outro tamanho de personagem ou outra vista de câmera. Importe esse estado como um personagem separado."
+		"movesMismatch": "Estas animações usam outro tamanho de personagem ou outra vista de câmera. Importe esse estado como um personagem separado.",
+		"equipment": {
+			"withoutItems": "Por enquanto, ele é importado sem os itens de equipamento.",
+			"connect": "Conecte-se ao PixelLab para trazer também os itens de equipamento de um boneco de papel.",
+			"loading": "Obtendo o equipamento do PixelLab…"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -2110,6 +2119,8 @@
 			"listCharactersNote": "Leitura autorizada pela conta, sem usar gerações. As miniaturas da prévia também podem ser baixadas, sem seu token, pelas URLs de arte retornadas.",
 			"downloadZip": "Baixar ZIP do personagem",
 			"downloadZipNote": "Requer um UUID de personagem válido ou link do criador do PixelLab. Download público sem token da conta e sem usar gerações. O ZIP é inspecionado e salvo neste dispositivo.",
+			"downloadEquipment": "Baixar ZIP de equipamento",
+			"downloadEquipmentNote": "Leitura autorizada pela conta, sem usar gerações. Adiciona os itens de um boneco de papel como camadas separadas. O PixelLab responde 404 quando o personagem não tem equipamento.",
 			"createBase": "Criar personagem base",
 			"facingRotation": "Criar giro leve · {direction}",
 			"dressFrozen": {

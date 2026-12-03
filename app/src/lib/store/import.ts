@@ -25,8 +25,11 @@ import type { StoredProject } from './project.ts';
 import { checkExportIdentity, defaultCharacterExportId } from './identity.ts';
 import { unzip, type ZipEntry } from './zip.ts';
 import {
+	mergeOutfitExport,
+	outfitRoot,
 	paperDollItems,
 	paperDollRoot,
+	readOutfitExport,
 	readPaperDoll,
 	sheetColumns,
 	untuckFromSheet,
@@ -219,7 +222,9 @@ export async function readCharacterZip(
 	bytes: Uint8Array,
 	stateId?: string,
 	animationStateIds?: readonly string[] | 'all',
-	poseStateIds: PoseSelection = []
+	poseStateIds: PoseSelection = [],
+	/** The API equipment export of `stateId`, layered onto that state of PixelLab's character ZIP. */
+	equipment?: Uint8Array
 ): Promise<ImportedCharacter> {
 	let files = await unzip(bytes);
 	// Downloads often wrap the character in one enclosing folder.
@@ -241,15 +246,38 @@ export async function readCharacterZip(
 		}
 	}
 	let result: ImportedCharacter;
-	const layered =
-		!files.has('project.json') && !files.has('metadata.json') ? paperDollRoot(files) : undefined;
+	const plain = !files.has('project.json') && !files.has('metadata.json');
+	const layered = plain ? paperDollRoot(files) : undefined;
+	const outfit = plain && layered === undefined ? outfitRoot(files) : undefined;
 	if (files.has('project.json')) result = await editable(files);
 	else if (files.has('metadata.json')) {
 		checkArchivePixels(files.values());
-		result = await pixelLab(files, stateId, animationStateIds, poseStateIds);
-	} else if (layered !== undefined) {
+		let archive: PaperDollArchive | undefined;
+		if (equipment && stateId) {
+			const layers = await unzip(equipment);
+			checkArchivePixels(layers.values());
+			archive = await mergeOutfitExport(files, layers, stateId, image);
+		}
+		result = await pixelLab(
+			archive?.files ?? files,
+			stateId,
+			animationStateIds,
+			poseStateIds,
+			archive
+		);
+		if (archive) {
+			result.warnings.push(...archive.warnings);
+			result.warningKeys?.push(...archive.warningKeys);
+		} else if (equipment) {
+			result.warnings.push(
+				'PixelLab’s equipment for this character shows a different body, so its items were left out.'
+			);
+			result.warningKeys?.push(message('import.warning.equipmentMismatch'));
+		}
+	} else if (layered !== undefined || outfit !== undefined) {
 		checkArchivePixels(files.values());
-		const archive = readPaperDoll(files, layered);
+		const archive =
+			layered !== undefined ? readPaperDoll(files, layered) : readOutfitExport(files, outfit!);
 		result = await pixelLab(archive.files, undefined, undefined, [], archive);
 		result.warnings.push(...archive.warnings);
 		result.warningKeys?.push(...archive.warningKeys);
@@ -1024,7 +1052,7 @@ async function pixelLab(
 		const placedAt = new Map<string, readonly [number, number]>();
 		const movedAt = (path: string) => {
 			const offset = paperDoll?.canvas.get(path);
-			const standing = offset && placedAt.get(`rotations/${offset.dir}.png`);
+			const standing = offset && placedAt.get(offset.standing ?? `rotations/${offset.dir}.png`);
 			return standing && ([standing[0] - offset.dx, standing[1] - offset.dy] as const);
 		};
 		// A move frame whose art reaches past the cell (PixelLab grows move canvases past its 256 px characters) leaves that

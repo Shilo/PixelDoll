@@ -1566,6 +1566,7 @@
 			"stateMovesLeftOut": "已略过来自“{state}”的动作：该状态使用不同的角色尺寸或相机视图。请将其作为独立角色导入。",
 			"paperDollPoses": "仅导入了基础姿势。纸娃娃的其他姿势已略过。",
 			"paperDollVariant": "已略过“{item}”：此导出中没有它的图像。",
+			"equipmentMismatch": "此角色的 PixelLab 装备显示的是不同的身体，因此其装备物品未导入。",
 			"paperDollLayers": "已略过“{item}”的部分帧：它们与角色的帧不匹配。",
 			"tooManyMoves": "仅导入了前 {kept} 个动作，另有 {left} 个已略过。角色除站立外最多可包含 99 个动作。",
 			"obliqueView": "PixelLab 以斜投影绘制了此角色。其图像保持不变；新装备和动作使用高俯视相机，请检查它们是否对齐。",
@@ -1622,18 +1623,26 @@
 			"cutPixels": "{path}在 {frame} px 单元格中会丢失 {cut} 个可见像素。请导入更小的角色；图像绝不会被缩放。",
 			"emptyFrame": "{path}是空帧。",
 			"nameLength": "请输入 1–60 个字符的角色名称。",
-			"paperDollShape": "此纸娃娃导出中的 paperdoll.json 无效。请从 PixelLab 重新下载。",
+			"paperDollShape": "此纸娃娃导出中的 {file} 无效。请从 PixelLab 重新下载。",
 			"paperDollFile": "此纸娃娃导出缺少 {path}。请从 PixelLab 重新下载。",
 			"pixelLabPending": "PixelLab 仍在生成此角色。完成后请重新导入。",
 			"pixelLabNotFound": "PixelLab 找不到此角色。",
 			"pixelLabFailed": "PixelLab 未能完成此角色的生成，因此没有可导入的内容。",
 			"pixelLabExport": "PixelLab 导出失败（{status}）。请稍后重试。",
 			"pixelLabTooLarge": "此角色 ZIP 超过了 64 MB 的导入上限。",
-			"pixelLabEmpty": "PixelLab 返回了空的导出。"
+			"pixelLabEmpty": "PixelLab 返回了空的导出。",
+			"equipmentPending": "PixelLab 仍在制作此角色的装备。完成后请重试。",
+			"equipmentExport": "PixelLab 装备下载失败（{status}）。请稍后重试。",
+			"equipmentNotYours": "PixelLab 只向创建角色的账户提供该角色的装备。"
 		},
 		"titleFile": "从文件导入",
 		"movesLeftOut": "这些朝向中没有图像的动作和状态将被略过：{moves}。",
-		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。"
+		"movesMismatch": "这些动作使用不同的角色尺寸或相机视图。请将该状态作为独立角色导入。",
+		"equipment": {
+			"withoutItems": "本次将不含装备物品导入。",
+			"connect": "连接 PixelLab，即可一并导入纸娃娃的装备物品。",
+			"loading": "正在从 PixelLab 获取装备…"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -2042,6 +2051,8 @@
 			"listCharactersNote": "经账户授权的读取；不消耗生成次数。预览缩略图也可能从返回的图像 URL 下载，且不携带你的令牌。",
 			"downloadZip": "下载角色 ZIP",
 			"downloadZipNote": "需要有效的角色 UUID 或 PixelLab 角色创建器链接。公开下载无需账户令牌；不消耗生成次数。ZIP 会经过检查并保存在本地。",
+			"downloadEquipment": "下载装备 ZIP",
+			"downloadEquipmentNote": "经账户授权的读取；不消耗生成次数。将纸娃娃的物品添加为独立图层。角色没有装备时，PixelLab 会返回 404。",
 			"createBase": "创建基础角色",
 			"facingRotation": "绘制略微转向 · {direction}",
 			"dressFrozen": {

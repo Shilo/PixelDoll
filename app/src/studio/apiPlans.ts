@@ -210,6 +210,29 @@ export function characterZipPlan(value: string): PeekCall[] {
 	];
 }
 
+export function equipmentZipPlan(value: string): PeekCall[] {
+	let id = '';
+	try {
+		id = characterId(value);
+	} catch {
+		/* Invalid input cannot send a request. Show the route pattern. */
+	}
+	return [
+		shown(
+			{
+				method: 'GET',
+				path: id
+					? `/characters/${id}/equipment/export`
+					: '/characters/{character_id}/equipment/export',
+				label: 'Download equipment ZIP',
+				note: 'Account-authorized read; no generations. Adds a paper doll’s items as separate layers. PixelLab answers 404 when the character has no equipment.'
+			},
+			({ t }) => t('apiPeek.plan.downloadEquipment'),
+			({ t }) => t('apiPeek.plan.downloadEquipmentNote')
+		)
+	];
+}
+
 export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 	const seed = freshSeed ? undefined : spec.seed;
 	const pro = spec.model === 'pro' ? proPriceNote(spec.size) : undefined;

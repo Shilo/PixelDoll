@@ -1566,6 +1566,7 @@
 			"stateMovesLeftOut": "Animasi dari “{state}” tidak disertakan: varian itu memakai ukuran karakter atau sudut kamera yang berbeda. Impor sebagai karakter terpisah.",
 			"paperDollPoses": "Hanya pose dasar yang diimpor. Pose boneka kertas lainnya tidak disertakan.",
 			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
+			"equipmentMismatch": "Perlengkapan PixelLab untuk karakter ini menunjukkan tubuh yang berbeda, jadi itemnya tidak disertakan.",
 			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: tidak pas dengan frame karakter.",
 			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri.",
 			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya.",
@@ -1622,18 +1623,26 @@
 			"cutPixels": "{path} akan kehilangan {cut} piksel terlihat dalam sel berukuran {frame} px. Impor karakter yang lebih kecil. Skala gambar tidak pernah diubah.",
 			"emptyFrame": "{path} adalah frame kosong.",
 			"nameLength": "Masukkan nama karakter sepanjang 1–60 karakter.",
-			"paperDollShape": "Ekspor boneka kertas ini memiliki paperdoll.json yang tidak valid. Unduh lagi dari PixelLab.",
+			"paperDollShape": "Ekspor boneka kertas ini memiliki {file} yang tidak valid. Unduh lagi dari PixelLab.",
 			"paperDollFile": "Ekspor boneka kertas ini tidak memiliki {path}. Unduh lagi dari PixelLab.",
 			"pixelLabPending": "PixelLab masih membuat karakter ini. Coba impor lagi setelah selesai.",
 			"pixelLabNotFound": "PixelLab tidak dapat menemukan karakter ini.",
 			"pixelLabFailed": "PixelLab tidak dapat menyelesaikan karakter ini, jadi tidak ada yang bisa diimpor.",
 			"pixelLabExport": "Ekspor PixelLab gagal ({status}). Coba lagi nanti.",
 			"pixelLabTooLarge": "ZIP karakter ini melebihi batas impor 64 MB.",
-			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong."
+			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong.",
+			"equipmentPending": "PixelLab masih membuat perlengkapan karakter ini. Coba lagi setelah selesai.",
+			"equipmentExport": "Unduhan perlengkapan PixelLab gagal ({status}). Coba lagi nanti.",
+			"equipmentNotYours": "PixelLab hanya membagikan perlengkapan karakter kepada akun yang membuatnya."
 		},
 		"titleFile": "Impor dari file",
 		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",
-		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah."
+		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah.",
+		"equipment": {
+			"withoutItems": "Untuk sementara karakter diimpor tanpa item perlengkapannya.",
+			"connect": "Hubungkan PixelLab untuk juga membawa item perlengkapan boneka kertas.",
+			"loading": "Mengambil perlengkapan dari PixelLab…"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -2042,6 +2051,8 @@
 			"listCharactersNote": "Pembacaan diotorisasi oleh akun, tanpa generasi. Gambar mini pratinjau juga dapat diunduh dari URL gambar yang dikembalikan, tanpa token Anda.",
 			"downloadZip": "Unduh ZIP karakter",
 			"downloadZipNote": "Memerlukan UUID karakter yang valid atau tautan pembuat karakter PixelLab. Unduhan publik tanpa token akun dan tanpa generasi. ZIP diperiksa dan disimpan secara lokal.",
+			"downloadEquipment": "Unduh ZIP perlengkapan",
+			"downloadEquipmentNote": "Pembacaan diotorisasi oleh akun, tanpa generasi. Menambahkan item boneka kertas sebagai lapisan terpisah. PixelLab menjawab 404 jika karakter tidak memiliki perlengkapan.",
 			"createBase": "Buat karakter dasar",
 			"facingRotation": "Buat putaran kecil · {direction}",
 			"dressFrozen": {

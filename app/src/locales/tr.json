@@ -1616,6 +1616,7 @@
 			"stateMovesLeftOut": "“{state}” durumundaki animasyonlar dışarıda bırakıldı: bu durum farklı karakter boyutu veya kamera açısı kullanıyor. Ayrı bir karakter olarak içe aktarın.",
 			"paperDollPoses": "Yalnızca temel poz içe aktarıldı. Kâğıt bebeğin diğer pozları dışarıda bırakıldı.",
 			"paperDollVariant": "“{item}” dışarıda bırakıldı: bu dışa aktarımda görseli yok.",
+			"equipmentMismatch": "Bu karakterin PixelLab ekipmanı farklı bir gövde gösteriyor, bu yüzden eşyaları dahil edilmedi.",
 			"paperDollLayers": "“{item}” eşyasının bazı kareleri dışarıda bırakıldı: karakterin karelerine sığmıyor.",
 			"tooManyMoves": "Yalnızca ilk {kept} animasyon içe aktarıldı; {left} animasyon daha dışarıda bırakıldı. Bir karakter, duruş dışında en fazla 99 animasyon içerebilir.",
 			"obliqueView": "PixelLab bu karakteri eğik görünümde çizdi. Görseli olduğu gibi korunur; yeni eşyalar ve animasyonlar yüksek yukarıdan bakış kamerasını kullanır, uyumlarını kontrol edin.",
@@ -1672,18 +1673,26 @@
 			"cutPixels": "{path} dosyası {frame} px boyutundaki bir hücrede {cut} görünür piksel kaybeder. Daha küçük bir karakter içe aktarın; görseller yeniden ölçeklenmez.",
 			"emptyFrame": "{path} boş bir kare.",
 			"nameLength": "1–60 karakter uzunluğunda bir karakter adı girin.",
-			"paperDollShape": "Bu kâğıt bebek dışa aktarımında geçersiz bir paperdoll.json var. PixelLab’den yeniden indirin.",
+			"paperDollShape": "Bu kâğıt bebek dışa aktarımında geçersiz bir {file} var. PixelLab’den yeniden indirin.",
 			"paperDollFile": "Bu kâğıt bebek dışa aktarımında {path} eksik. PixelLab’den yeniden indirin.",
 			"pixelLabPending": "PixelLab bu karakteri hâlâ oluşturuyor. Bittiğinde yeniden içe aktarmayı deneyin.",
 			"pixelLabNotFound": "PixelLab bu karakteri bulamadı.",
 			"pixelLabFailed": "PixelLab bu karakteri oluşturmayı bitiremedi, bu yüzden içe aktarılacak bir şey yok.",
 			"pixelLabExport": "PixelLab dışa aktarımı başarısız oldu ({status}). Daha sonra yeniden deneyin.",
 			"pixelLabTooLarge": "Bu karakter ZIP dosyası 64 MB içe aktarma sınırını aşıyor.",
-			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü."
+			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü.",
+			"equipmentPending": "PixelLab bu karakterin ekipmanını hâlâ oluşturuyor. Bittiğinde yeniden deneyin.",
+			"equipmentExport": "PixelLab ekipman indirmesi başarısız oldu ({status}). Daha sonra yeniden deneyin.",
+			"equipmentNotYours": "PixelLab bir karakterin ekipmanını yalnızca onu oluşturan hesapla paylaşır."
 		},
 		"titleFile": "Dosyadan içe aktar",
 		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
-		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın."
+		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın.",
+		"equipment": {
+			"withoutItems": "Şimdilik ekipman eşyaları olmadan içe aktarılır.",
+			"connect": "Bir kâğıt bebeğin ekipman eşyalarını da almak için PixelLab hesabınızı bağlayın.",
+			"loading": "Ekipman PixelLab’den alınıyor…"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -2103,6 +2112,8 @@
 			"listCharactersNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Önizleme küçük resimleri de belirteciniz olmadan dönen görsel adreslerinden indirilebilir.",
 			"downloadZip": "Karakter ZIP dosyasını indirin",
 			"downloadZipNote": "Geçerli bir karakter UUID değeri veya PixelLab oluşturucu bağlantısı gerekir. Hesap belirteci olmadan herkese açık indirme yapılır; üretim hakkı kullanılmaz. ZIP incelenir ve yerel olarak kaydedilir.",
+			"downloadEquipment": "Ekipman ZIP dosyasını indir",
+			"downloadEquipmentNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Bir kâğıt bebeğin eşyalarını ayrı katmanlar olarak ekler. Karakterin ekipmanı yoksa PixelLab 404 yanıtı verir.",
 			"createBase": "Temel karakteri oluşturun",
 			"facingRotation": "Hafif dönüş çiz · {direction}",
 			"dressFrozen": {

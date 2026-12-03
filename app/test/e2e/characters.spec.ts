@@ -2238,6 +2238,144 @@ test('PixelLab link import initially selects all compatible states and sibling m
 	expect(requests).toEqual(['GET']);
 });
 
+test('a paper doll picked from PixelLab brings its equipment, and a failed equipment download can be retried', async ({
+	page,
+	context
+}) => {
+	await page.addInitScript(() =>
+		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key')
+	);
+	const body = makeImg(48, 48),
+		cap = makeImg(48, 48),
+		wave = makeImg(48, 48),
+		waveCap = makeImg(48, 48);
+	for (let y = 15; y < 44; y++) {
+		body.data.set([180, 100, 80, 255], (y * 48 + 24) * 4);
+		wave.data.set([180, 100, 80, 255], (y * 48 + 25) * 4);
+	}
+	cap.data.set([40, 160, 60, 255], (14 * 48 + 24) * 4);
+	waveCap.data.set([40, 160, 60, 255], (14 * 48 + 25) * 4);
+	const bodyPng = await encodePngBytes(body);
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: new TextEncoder().encode(
+				JSON.stringify({
+					states: [
+						{
+							character: { id: ID, name: 'Paper hero', view: 'high top-down' },
+							folder: 'Idle',
+							frames: { rotations: { south: 'Idle/rotations/south.png' } }
+						}
+					]
+				})
+			)
+		},
+		{ name: 'Idle/rotations/south.png', data: bodyPng }
+	]);
+	const equipment = await zip([
+		{
+			name: 'outfit.json',
+			data: new TextEncoder().encode(
+				JSON.stringify({
+					character: 'Paper hero',
+					canvas: { width: 48, height: 48 },
+					directions: ['south'],
+					draw_order: ['head'],
+					items: [{ slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-1' }],
+					// A move only the equipment has: it comes in with the retried download.
+					animations: [{ name: 'wave', folder: 'wave-1', framing: {} }]
+				})
+			)
+		},
+		{ name: 'bare/rotations/south.png', data: bodyPng },
+		{ name: 'items/head-cap-1/rotations/south.png', data: await encodePngBytes(cap) },
+		{ name: 'bare/animations/wave-1/south/frame_000.png', data: await encodePngBytes(wave) },
+		{
+			name: 'items/head-cap-1/animations/wave-1/south/frame_000.png',
+			data: await encodePngBytes(waveCap)
+		}
+	]);
+	let equipmentCalls = 0;
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		const req = route.request(),
+			path = new URL(req.url()).pathname;
+		if (req.method() !== 'GET') return route.abort();
+		if (path.endsWith('/equipment/export')) {
+			expect(req.headers().authorization).toBe('Bearer test-only-not-a-real-key');
+			// The first download fails; Try again gets it.
+			return ++equipmentCalls === 1
+				? route.fulfill({ status: 500, json: { detail: 'Server error' } })
+				: route.fulfill({ contentType: 'application/zip', body: Buffer.from(equipment) });
+		}
+		if (path.endsWith('/zip')) {
+			expect(req.headers().authorization).toBeUndefined();
+			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) });
+		}
+		if (path === '/v2/characters') return route.fulfill({ json: { total: 0, characters: [] } });
+		if (path === '/v2/balance')
+			return route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+				}
+			});
+		return route.abort();
+	});
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
+	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
+	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
+	// The body still comes in, with the reason and a way to get the items.
+	const notice = dialog.getByRole('status').filter({ hasText: 'equipment items for now' });
+	await expect(notice).toContainText('PixelLab’s equipment download failed (500).');
+	await expect(dialog.locator('.import-preview')).not.toContainText('equipment item');
+	await notice.getByRole('button', { name: 'Try again', exact: true }).click();
+	await expect(dialog.locator('.import-preview')).toContainText('1 equipment item');
+	await expect(notice).toHaveCount(0);
+	await dialog.getByLabel('Character name', { exact: true }).fill('Paper hero');
+	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Paper hero');
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() =>
+					new Promise<unknown[]>((resolve, reject) => {
+						const request = indexedDB.open('pixeldoll');
+						request.onerror = () => reject(request.error);
+						request.onsuccess = () => {
+							const q = request.result.transaction('projects').objectStore('projects').getAll();
+							q.onsuccess = () => {
+								request.result.close();
+								resolve(
+									q.result
+										.filter((value) => value?.manifest?.name === 'Paper hero')
+										.map((value) => [
+											value.manifest.rig.view,
+											value.character?.id,
+											value.manifest.items
+												.filter((item: { slot: string }) => item.slot !== 'body')
+												.map((item: { name: string }) => item.name),
+											Object.keys(value.manifest.presets[0].items),
+											value.manifest.rig.animations.map((clip: { id: string }) => clip.id)
+										])
+								);
+							};
+							q.onerror = () => reject(q.error);
+						};
+					})
+			)
+		)
+		.toEqual([['high top-down', ID, ['Cap'], ['body', 'head'], ['default', 'wave']]]);
+	expect(equipmentCalls).toBe(2);
+});
+
 test('a canceled library error cannot affect a newly opened device ZIP preview', async ({
 	page,
 	context
@@ -3142,6 +3280,13 @@ test('PixelLab library connection, pagination and direct import use only free re
 				}
 			});
 		}
+		if (url.pathname.endsWith('/equipment/export')) {
+			expect(req.headers().authorization).toBe('Bearer test-only-not-a-real-key');
+			return route.fulfill({
+				status: 404,
+				json: { detail: 'This character has no equipment yet' }
+			});
+		}
 		if (url.pathname.endsWith('/zip')) {
 			expect(req.headers().authorization).toBeUndefined();
 			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(data) });
@@ -3282,6 +3427,8 @@ test('PixelLab library connection, pagination and direct import use only free re
 			.locator('.bu-notice[data-size="compact"]')
 			.filter({ hasText: 'Clothes drawn on the body' })
 	).toBeVisible();
+	// No equipment is the routine answer, not a problem.
+	await expect(dialog).not.toContainText('equipment items for now');
 	// Back drops the staged review, so it asks first.
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
 	await page
@@ -3296,7 +3443,10 @@ test('PixelLab library connection, pagination and direct import use only free re
 		.locator('.api-peek:popover-open')
 		.getByRole('button', { name: 'Preview Page two hero', exact: true })
 		.click();
-	await expect(page.locator('.peek-call')).toContainText(`/characters/${ID}/zip`);
+	await expect(page.locator('.peek-call')).toContainText([
+		`/characters/${ID}/zip`,
+		`/characters/${ID}/equipment/export`
+	]);
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /Page two hero/ }).click();
 	await expect(page.getByRole('img', { name: 'Character import preview' })).toBeVisible();
@@ -3358,6 +3508,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(page.getByRole('alert')).toContainText('pending generation work');
 	expect(calls.every((c) => c.startsWith('GET '))).toBe(true);
 	expect(calls).toContain(`GET /v2/characters/${ID}/zip`);
+	expect(calls).toContain(`GET /v2/characters/${ID}/equipment/export`);
 	expect(calls).toContain(`GET /v2/characters/${ID}`);
 });
 

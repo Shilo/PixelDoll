@@ -1566,6 +1566,7 @@
 			"stateMovesLeftOut": "「{state}」のモーションは除外されました。このステートはキャラクターのサイズまたはカメラビューが異なります。別のキャラクターとしてインポートしてください。",
 			"paperDollPoses": "基本ポーズのみをインポートしました。着せ替えキャラクターのほかのポーズは除外されました。",
 			"paperDollVariant": "「{item}」は除外されました。このエクスポートに画像がありません。",
+			"equipmentMismatch": "このキャラクターの PixelLab の装備は別の体を示しているため、そのアイテムは除外されました。",
 			"paperDollLayers": "「{item}」の一部のフレームは除外されました。キャラクターのフレームに収まりません。",
 			"tooManyMoves": "最初の{kept}個のモーションのみインポートしました。残りの{left}個は除外されました。キャラクターには立ち姿のほかに最大99個のモーションを追加できます。",
 			"obliqueView": "PixelLab はこのキャラクターを斜投影で描いています。画像はそのまま保持されます。新しいアイテムとモーションはハイアングルの見下ろしカメラを使うため、位置が合っているか確認してください。",
@@ -1622,18 +1623,26 @@
 			"cutPixels": "{path}は{frame} pxのセルに収めると、表示されているピクセルが{cut}個失われます。小さいキャラクターをインポートしてください。アートワークが拡大・縮小されることはありません。",
 			"emptyFrame": "{path}は空のフレームです。",
 			"nameLength": "キャラクター名は1～60文字で入力してください。",
-			"paperDollShape": "この着せ替えキャラクターのエクスポートには無効な paperdoll.json が含まれています。PixelLab から再度ダウンロードしてください。",
+			"paperDollShape": "この着せ替えキャラクターのエクスポートには無効な {file} が含まれています。PixelLab から再度ダウンロードしてください。",
 			"paperDollFile": "この着せ替えキャラクターのエクスポートには {path} がありません。PixelLab から再度ダウンロードしてください。",
 			"pixelLabPending": "PixelLab はまだこのキャラクターを生成中です。完了してから再度インポートしてください。",
 			"pixelLabNotFound": "PixelLab でこのキャラクターが見つかりませんでした。",
 			"pixelLabFailed": "PixelLab がこのキャラクターの生成を完了できなかったため、インポートするものがありません。",
 			"pixelLabExport": "PixelLab のエクスポートに失敗しました（{status}）。しばらくしてから再試行してください。",
 			"pixelLabTooLarge": "このキャラクター ZIP はインポート上限の 64 MB を超えています。",
-			"pixelLabEmpty": "PixelLab から空のエクスポートが返されました。"
+			"pixelLabEmpty": "PixelLab から空のエクスポートが返されました。",
+			"equipmentPending": "PixelLab はまだこのキャラクターの装備を作成中です。完了してから再度お試しください。",
+			"equipmentExport": "PixelLab の装備のダウンロードに失敗しました（{status}）。時間をおいて再度お試しください。",
+			"equipmentNotYours": "PixelLab はキャラクターの装備を、そのキャラクターを作成したアカウントにのみ提供します。"
 		},
 		"titleFile": "ファイルからインポート",
 		"movesLeftOut": "これらの向きに画像がないモーションとステートは除外されます: {moves}。",
-		"movesMismatch": "これらのモーションはキャラクターのサイズまたはカメラビューが異なります。そのステートを別のキャラクターとしてインポートしてください。"
+		"movesMismatch": "これらのモーションはキャラクターのサイズまたはカメラビューが異なります。そのステートを別のキャラクターとしてインポートしてください。",
+		"equipment": {
+			"withoutItems": "今回は装備アイテムなしでインポートされます。",
+			"connect": "着せ替えキャラクターの装備アイテムも取り込むには PixelLab に接続してください。",
+			"loading": "PixelLab から装備を取得しています…"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -2042,6 +2051,8 @@
 			"listCharactersNote": "アカウント認証を使って読み取るだけで、生成回数は消費しません。返された画像URLから、トークンを送らずにプレビュー用のサムネイルを取得する場合もあります。",
 			"downloadZip": "キャラクターのZIPをダウンロード",
 			"downloadZipNote": "有効なキャラクターUUIDまたはPixelLabの作成画面のリンクが必要です。公開ZIPのダウンロードにトークンは送信せず、生成回数も消費しません。ZIPの内容を確認してから、このデバイスに保存します。",
+			"downloadEquipment": "装備の ZIP をダウンロード",
+			"downloadEquipmentNote": "アカウント認証を使って読み取るだけで、生成回数は消費しません。着せ替えキャラクターのアイテムを別々のレイヤーとして追加します。キャラクターに装備がない場合、PixelLab は 404 を返します。",
 			"createBase": "素体を作成",
 			"facingRotation": "やや斜めの画像を作成 · {direction}",
 			"dressFrozen": {

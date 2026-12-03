@@ -1616,6 +1616,7 @@
 			"stateMovesLeftOut": "Animationen aus „{state}“ wurden weggelassen: Dieser Zustand verwendet eine andere Figurengröße oder Perspektive. Importiere ihn als eigene Figur.",
 			"paperDollPoses": "Nur die Grundpose wurde importiert. Weitere Posen der Anziehfigur wurden weggelassen.",
 			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
+			"equipmentMismatch": "Die PixelLab-Ausrüstung dieser Figur zeigt einen anderen Körper, daher wurden ihre Gegenstände weggelassen.",
 			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Sie passen nicht zu den Frames der Figur.",
 			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben.",
 			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen.",
@@ -1672,18 +1673,26 @@
 			"cutPixels": "Bei {path} gingen in einer Zelle mit {frame} px Seitenlänge {cut} sichtbare Pixel verloren. Importiere eine kleinere Figur. Grafiken werden nie skaliert.",
 			"emptyFrame": "{path} ist ein leerer Frame.",
 			"nameLength": "Gib einen Figurennamen mit 1–60 Zeichen ein.",
-			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige paperdoll.json. Lade ihn erneut von PixelLab herunter.",
+			"paperDollShape": "Dieser Anziehfigur-Export hat eine ungültige {file}. Lade ihn erneut von PixelLab herunter.",
 			"paperDollFile": "In diesem Anziehfigur-Export fehlt {path}. Lade ihn erneut von PixelLab herunter.",
 			"pixelLabPending": "PixelLab erstellt diese Figur noch. Versuche den Import erneut, wenn sie fertig ist.",
 			"pixelLabNotFound": "PixelLab konnte diese Figur nicht finden.",
 			"pixelLabFailed": "PixelLab konnte diese Figur nicht fertig erstellen, daher gibt es nichts zu importieren.",
 			"pixelLabExport": "Der PixelLab-Export ist fehlgeschlagen ({status}). Versuche es später erneut.",
 			"pixelLabTooLarge": "Diese Figuren-ZIP überschreitet das Importlimit von 64 MB.",
-			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert."
+			"pixelLabEmpty": "PixelLab hat einen leeren Export geliefert.",
+			"equipmentPending": "PixelLab erstellt die Ausrüstung dieser Figur noch. Versuche es erneut, wenn sie fertig ist.",
+			"equipmentExport": "Der Ausrüstungs-Download von PixelLab ist fehlgeschlagen ({status}). Versuche es später erneut.",
+			"equipmentNotYours": "PixelLab teilt die Ausrüstung einer Figur nur mit dem Konto, das sie erstellt hat."
 		},
 		"titleFile": "Aus Datei importieren",
 		"movesLeftOut": "Animationen und Zustände ohne Grafik in diesen Blickrichtungen werden weggelassen: {moves}.",
-		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur."
+		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur.",
+		"equipment": {
+			"withoutItems": "Sie wird vorerst ohne ihre Ausrüstungsgegenstände importiert.",
+			"connect": "Verbinde PixelLab, um auch die Ausrüstungsgegenstände einer Anziehfigur zu übernehmen.",
+			"loading": "Ausrüstung wird von PixelLab geladen …"
+		}
 	},
 	"incompatible": {
 		"error": {
@@ -2103,6 +2112,8 @@
 			"listCharactersNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Vorschaubilder können ohne deinen Token von den zurückgegebenen Bild-URLs geladen werden.",
 			"downloadZip": "Figuren-ZIP herunterladen",
 			"downloadZipNote": "Benötigt eine gültige Figuren-UUID oder einen Link zum PixelLab-Editor. Öffentlicher Download ohne Konto-Token und ohne Generierungen. Das ZIP wird geprüft und lokal gespeichert.",
+			"downloadEquipment": "Ausrüstungs-ZIP herunterladen",
+			"downloadEquipmentNote": "Lesezugriff mit Kontoautorisierung, ohne Generierungen. Fügt die Gegenstände einer Anziehfigur als eigene Ebenen hinzu. PixelLab antwortet mit 404, wenn die Figur keine Ausrüstung hat.",
 			"createBase": "Grundfigur erstellen",
 			"facingRotation": "Leichte Drehung zeichnen · {direction}",
 			"dressFrozen": {

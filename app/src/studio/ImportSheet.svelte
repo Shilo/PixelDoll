@@ -9,9 +9,9 @@
 	import { facingOf, PRESETS, presetOf, type DirectionPreset } from './characterConfig.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import ApiPreview from './ApiPreview.svelte';
-	import { libraryPlan, characterZipPlan } from './apiPlans.ts';
+	import { libraryPlan, characterZipPlan, equipmentZipPlan } from './apiPlans.ts';
 	import Sprite from './Sprite.svelte';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, getKeyRevision } from '../lib/app.svelte.ts';
 	import { composeCell } from '../lib/compose/compose.ts';
 	import {
 		availableDirectionViews,
@@ -32,6 +32,7 @@
 	import {
 		characterId,
 		downloadCharacter,
+		downloadEquipment,
 		listCharacters,
 		type LibraryCharacter
 	} from '../lib/pixellab/library.ts';
@@ -155,10 +156,34 @@
 		}
 	);
 	// A character picked from PixelLab, kept through a change of standing State.
-	let picked = '';
+	let picked = $state('');
 	const equipmentItems = $derived(
 		prepared?.project.manifest.items.filter((item) => item.slot !== 'body').length ?? 0
 	);
+	// PixelLab exports a paper doll's items per State, with the account's token, so the standing State's equipment is
+	// fetched with it and layered onto the character's ZIP. The import goes on without it when that fails.
+	const equipmentFetches = new Map<string, Promise<Uint8Array | null>>();
+	// The connection the cached downloads were made with: another account's equipment is never reused.
+	let equipmentRevision = -1;
+	// Moves the person turned off, kept off when a retry or another standing State brings in more.
+	const deselected = new Set<string>();
+	let fetchingEquipment = $state(false),
+		equipmentError = $state.raw<unknown>();
+	const equipmentProblem = $derived(errorTranslation(equipmentError)?.key);
+	function equipmentFor(id: string) {
+		if (equipmentRevision !== getKeyRevision()) {
+			equipmentFetches.clear();
+			equipmentRevision = getKeyRevision();
+		}
+		let work = equipmentFetches.get(id);
+		if (!work) {
+			work = downloadEquipment(app.key, id, reads.signal, { activityScope: zipScope(id) });
+			equipmentFetches.set(id, work);
+			// A failure is tried again on the next request instead of kept.
+			work.catch(() => equipmentFetches.get(id) === work && equipmentFetches.delete(id));
+		}
+		return work;
+	}
 	const reads = new AbortController();
 	const peekScope = crypto.randomUUID();
 	const listScope = (page: number) => `${peekScope}:library:${page}`;
@@ -214,6 +239,9 @@
 	});
 	function reset() {
 		picked = '';
+		equipmentFetches.clear();
+		deselected.clear();
+		equipmentError = undefined;
 		prepared = null;
 		directionChoices = null;
 		facing = 'south';
@@ -286,9 +314,39 @@
 	) {
 		bytes = data;
 		previewValid = false;
-		try {
-			const result = await readCharacterZip(data, selected, selection, { exclude: excludedPoses });
+		let equipment: Uint8Array | null = null,
+			equipmentFailure: unknown;
+		// Equipment read while the connection changed belongs to the previous account: prepare again with the new one.
+		const revision = getKeyRevision();
+		const stale = () => fromLibrary && revision !== getKeyRevision();
+		if (fromLibrary && selected && app.key && !app.keyRejected) {
+			fetchingEquipment = true;
+			try {
+				equipment = await equipmentFor(selected);
+			} catch (e) {
+				if (reads.signal.aborted) throw e;
+				equipmentFailure = e;
+			} finally {
+				if (alive) fetchingEquipment = false;
+			}
 			if (!alive) return;
+			if (stale()) return prepare(data, selected, selection, fromLibrary);
+		}
+		try {
+			const read = (layers?: Uint8Array) =>
+				readCharacterZip(data, selected, selection, { exclude: excludedPoses }, layers);
+			let result: ImportedCharacter;
+			try {
+				result = await read(equipment ?? undefined);
+			} catch (e) {
+				// Unreadable equipment leaves the character as it is: read it again without, and say why.
+				if (!equipment) throw e;
+				result = await read();
+				equipmentFailure = e;
+			}
+			if (!alive) return;
+			if (stale()) return prepare(data, selected, selection, fromLibrary);
+			equipmentError = equipmentFailure;
 			if (fromLibrary && result.extra.character) delete result.extra.character.verifyStanding;
 			if (prepared?.stateId !== result.stateId) {
 				directionChoices = null;
@@ -342,20 +400,41 @@
 		busy = true;
 		try {
 			const selected = characterId(value);
-			await prepare(
-				await downloadCharacter(selected, reads.signal, { activityScope: zipScope(selected) }),
-				selected,
-				'all',
-				true
-			);
-			if (alive) {
-				picked = selected;
-			}
+			const data = await downloadCharacter(selected, reads.signal, {
+				activityScope: zipScope(selected)
+			});
+			if (!alive) return;
+			// Set before the first preview: a selection that fixes a failed one still brings the equipment.
+			picked = selected;
+			await prepare(data, selected, 'all', true);
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
 			if (alive) busy = false;
 		}
+	}
+	async function retryEquipment() {
+		if (!bytes || busy || !stateId) return;
+		equipmentFetches.delete(stateId);
+		fail(undefined);
+		busy = true;
+		try {
+			await prepare(bytes, stateId, withStanding(moveStates, stateId));
+		} catch (e) {
+			if (alive) fail(e);
+		} finally {
+			if (alive) busy = false;
+		}
+	}
+	/** The selection with the standing State's moves when only its equipment can bring them (PixelLab's ZIP has none, so
+	 *  they were never offered), unless they were turned off. */
+	function withStanding(selection: readonly string[], standing: string) {
+		return picked &&
+			states.find((s) => s.id === standing)?.animations === 0 &&
+			!deselected.has(standing) &&
+			!selection.includes(standing)
+			? [...selection, standing]
+			: [...selection];
 	}
 	async function changeState(value: string) {
 		if (!bytes || busy) return;
@@ -367,7 +446,7 @@
 		fail(undefined);
 		busy = true;
 		try {
-			await prepare(data, value, selected);
+			await prepare(data, value, withStanding(selected, value));
 		} catch (e) {
 			if (alive) fail(e);
 		} finally {
@@ -378,6 +457,8 @@
 		if (!bytes || busy) return;
 		const data = bytes;
 		moveStates = include ? [...moveStates, id] : moveStates.filter((value) => value !== id);
+		if (include) deselected.delete(id);
+		else deselected.add(id);
 		fail(undefined);
 		busy = true;
 		try {
@@ -485,7 +566,7 @@
 								...characters.map((ch) => ({
 									scope: `library-character-${ch.id}`,
 									label: t('import.previewNamed', { name: ch.name || t('import.character') }),
-									plan: characterZipPlan(ch.id),
+									plan: [...characterZipPlan(ch.id), ...equipmentZipPlan(ch.id)],
 									activityScope: zipScope(ch.id)
 								})),
 								{
@@ -503,7 +584,7 @@
 								{
 									scope: 'library-preview',
 									label: t('import.previewZip'),
-									plan: characterZipPlan(id),
+									plan: [...characterZipPlan(id), ...equipmentZipPlan(id)],
 									activityScope: zipScope(id)
 								}
 							]
@@ -837,6 +918,32 @@
 					})}
 				</p>{/if}
 		</div>
+		<!-- Another account's character still imports; PixelLab keeps its equipment to its owner. -->
+		{#if equipmentProblem === 'import.error.equipmentNotYours'}<p class="faint small">
+				{displayMessage(errorMessage(equipmentError))}
+			</p>
+		{:else if equipmentError !== undefined && !busy}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="status"
+			>
+				<TriangleAlert size={16} aria-hidden="true" /><span
+					>{displayMessage(errorMessage(equipmentError))}
+					{t('import.equipment.withoutItems')}</span
+				><button
+					type="button"
+					class="bu-action btn small"
+					data-variant="quiet"
+					data-trail="import.equipment.retry"
+					onclick={retryEquipment}>{t('common.tryAgain')}</button
+				>{#if equipmentProblem !== 'import.error.equipmentPending'}<ReportButton
+						error={equipmentError}
+					/>{/if}
+			</p>
+		{:else if picked && (!app.key || app.keyRejected)}<p class="faint small">
+				{t('import.equipment.connect')}
+			</p>{/if}
 		<!-- A PixelLab paper doll's body is bare: its clothes are separate items, so the tip about painted-on clothes is moot. -->
 		{#if preview && previewValid && !(prepared.format === 'pixellab' && equipmentItems)}
 			<p class="bu-notice" data-size="compact" data-tone="neutral">
@@ -871,7 +978,11 @@
 			</p>{/each}
 	{/if}
 	{#if busy && (!prepared || saving)}<p class="muted" role="status">
-			{saving ? t('import.saving') : t('import.preparing')}
+			{saving
+				? t('import.saving')
+				: fetchingEquipment
+					? t('import.equipment.loading')
+					: t('import.preparing')}
 		</p>{/if}
 	{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 			<TriangleAlert size={16} /><span>{displayDirectionProblem(error)}</span
