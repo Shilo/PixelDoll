@@ -340,10 +340,14 @@ impl Broker {
         let state = self.state.lock().map_err(|_| "update_busy")?;
         let renderer = state.renderer.0.borrow();
         if renderer.generation != generation
-            || !renderer.reload_from.is_some_and(|(origin, deadline)| {
-                origin == generation && deadline > Instant::now()
-            })
-            || state.pending.values().any(|reply| reply.delivered && reply.sender.is_some())
+            || !renderer
+                .reload_from
+                .is_some_and(|(origin, deadline)| origin == generation && deadline > Instant::now())
+            || !state.sessions.is_empty()
+            || state
+                .pending
+                .values()
+                .any(|reply| reply.delivered && reply.sender.is_some())
         {
             return Err("update_busy");
         }

@@ -662,7 +662,7 @@ fn create_tray(app: &App) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(cfg!(target_os = "linux"))
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "quit" => app.exit(0),
+            "quit" => native_update::quit(app),
             "reopen" => reopen(app),
             "ai-apps" => {
                 let app = app.clone();

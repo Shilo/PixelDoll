@@ -39,6 +39,10 @@ jobs:
     needs: build
     runs-on: windows-2025
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        handoff: [restart, quit, deferred]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -55,6 +59,8 @@ jobs:
         run: ./desktop/scripts/ensure-webview2.ps1
       - name: Generate loopback TLS identity and exercise signed upgrade
         shell: bash
+        env:
+          PIXELDOLL_UPDATER_HANDOFF: ${{ matrix.handoff }}
         run: |
           export PIXELDOLL_UPDATER_TEST_ROOT="$(cygpath -w "$RUNNER_TEMP")\pd-updater-fixture"
           test_root="$(cygpath -u "$PIXELDOLL_UPDATER_TEST_ROOT")"

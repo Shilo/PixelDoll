@@ -29,6 +29,7 @@ const MAX_RENDERER_ABI = 2;
 
 export interface DesktopRendererBuild {
 	brokerAvailable?: boolean;
+	nativeUpdater?: boolean;
 	rendererAbi?: number;
 	rendererAbiMin?: number;
 	rendererAbiMax?: number;

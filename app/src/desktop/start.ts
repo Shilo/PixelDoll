@@ -4,7 +4,8 @@ import {
 	checkDesktopRendererAbi,
 	IncompatibleDesktopRenderer,
 	invoke,
-	listenDesktop
+	listenDesktop,
+	type DesktopRendererBuild
 } from './native.ts';
 import { desktopDispatcherFailure } from './studioWork.ts';
 
@@ -40,11 +41,23 @@ export function startDesktop() {
 	const downloads = listenForDownloads().catch((error) =>
 		console.warn('PixelDoll could not listen for download results.', error)
 	);
-	const updates = listenDesktop('pixeldoll-native-update-restart', () => {
+	const updates = listenDesktop<boolean | null>('pixeldoll-native-update-restart', (quiet) => {
 		void import('./restartUpdate.ts')
-			.then(({ restartDesktopForUpdate }) => restartDesktopForUpdate())
+			.then(({ restartDesktopForUpdate }) => restartDesktopForUpdate(quiet === true))
 			.catch((error) => console.warn('PixelDoll could not prepare its restart.', error));
-	}).catch((error) => console.warn('PixelDoll could not listen for desktop updates.', error));
+	})
+		.then((unlisten) => {
+			void invoke<DesktopRendererBuild>('desktop_build')
+				.then(async (build) => {
+					if (!build.nativeUpdater) return;
+					const { ready } = await import('../studio/automation/activity.ts');
+					await ready(AbortSignal.timeout(10_000));
+					if (!closed) await invoke('desktop_native_update', { retry: false, rendererReady: true });
+				})
+				.catch((error) => console.warn('PixelDoll could not resume a deferred update.', error));
+			return unlisten;
+		})
+		.catch((error) => console.warn('PixelDoll could not listen for desktop updates.', error));
 	addEventListener(
 		'pagehide',
 		() => {
