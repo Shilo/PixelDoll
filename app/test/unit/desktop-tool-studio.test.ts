@@ -119,6 +119,34 @@ test('takes off shared preview artwork without adding an undo step', async () =>
 	expect(commit).not.toHaveBeenCalled();
 });
 
+test('reports the reconciled outfit when saving drops a concurrently removed item', async () => {
+	const project = await openDemoFixture();
+	const item = project.manifest.items.find(({ slot }) => slot === 'head')!;
+	const base = { ...view.items };
+	commit.mockImplementation((_label, edit) => {
+		edit();
+		view.items = { ...base, ...doc.items };
+	});
+	save.mockImplementationOnce(async () => {
+		expect(view.items.head).toBe(item.id);
+		doc.items = {};
+		view.items = base;
+	});
+
+	await expect(
+		callTool('set_outfit', { characterId: doc.id, wear: [item.id] }, new AbortController().signal)
+	).resolves.toEqual({
+		data: {
+			worn: base,
+			changed: false,
+			changes: [],
+			unchanged: ['head'],
+			alsoTookOff: [{ slot: 'head', item: item.id }],
+			saved: true
+		}
+	});
+});
+
 test('waits for Studio to identify the exact saved outfit and rejects a refused save', async () => {
 	await openDemoFixture();
 	const signal = new AbortController().signal;

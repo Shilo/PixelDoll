@@ -775,6 +775,8 @@ export const freeTools: Record<string, ToolHandler> = {
 		for (const [slot, draftId] of drafts)
 			if (draftId) wearDraft(draftId);
 			else delete doc.drafts[slot];
+		const persistence = edits.length ? await saved() : {};
+		editing(id);
 		const after = { ...view.items };
 		const changes = [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap(
 			(slot) => {
@@ -793,7 +795,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				changes,
 				unchanged: slots.filter((slot) => !changes.some((change) => change.slot === slot)),
 				alsoTookOff,
-				...(edits.length ? await saved() : {})
+				...persistence
 			}
 		};
 	},
@@ -818,18 +820,20 @@ export const freeTools: Record<string, ToolHandler> = {
 	},
 	async apply_outfit(args, signal) {
 		await ready(signal);
-		const { project } = editing(args.characterId);
+		const { id, project } = editing(args.characterId);
 		const outfit = project.manifest.presets.find((o) => o.id === args.outfitId);
 		if (!outfit) throw new AgentError(`No outfit "${String(args.outfitId)}".`, 'not_found');
 		const clearedDrafts = Object.keys(doc.drafts).length;
 		applyPreset(outfit);
 		doc.drafts = {};
+		const persistence = await saved();
+		editing(id);
 		return {
 			data: {
 				outfitId: outfit.id,
 				clearedDrafts,
 				worn: { ...view.items } as Json,
-				...(await saved())
+				...persistence
 			}
 		};
 	},
