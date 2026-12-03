@@ -45,7 +45,13 @@ function browserProbe() {
 			} catch (error) { console.error(error); }
 		}, 200);
 		let lastStatus;
+		let companionNotice = false;
 		const watch = setInterval(async () => {
+			const notice = document.body.textContent.includes('Close connected AI apps and try again.');
+			if (notice !== companionNotice) {
+				companionNotice = notice;
+				await fetch('/__report', { method: 'POST', body: JSON.stringify({ companionNotice }) });
+			}
 			const status = (await invoke('desktop_native_update', { retry: false })).kind;
 			if (status === lastStatus) return;
 			lastStatus = status;
@@ -128,6 +134,27 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 	};
 	await until('native staging', () => report(({ status }) => status === 'ready'));
 	assert.equal(version(), '0.0.91');
+	if (handoff === 'restart') {
+		const held = spawn(companion, { env, stdio: ['pipe', 'pipe', 'inherit'] });
+		t.after(() => held.kill());
+		// Initialize stdio to prove the companion acquired its shared install lease.
+		const initialized = once(held.stdout, 'data');
+		held.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+			protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'Mac update fixture', version: '1' }
+		} }) + '\n');
+		await Promise.race([
+			initialized,
+			delay(10_000, undefined, { ref: false }).then(() => assert.fail('The fixture companion did not initialize.'))
+		]);
+		command = 'restart';
+		await until('an installed companion to block restart', () => report(({ companionNotice }) => companionNotice === true));
+		assert.equal(original.exitCode, null);
+		assert.equal(version(), '0.0.91');
+		const exited = once(held, 'exit');
+		held.stdin.end();
+		await exited;
+		await until('the companion notice to clear', () => report(({ companionNotice }) => companionNotice === false));
+	}
 	// Simulate an already-approved browser download without changing runner security settings.
 	execFileSync('xattr', ['-w', 'com.apple.quarantine', '0081;00000000;PixelDollFixture;', bundle]);
 	assert.match(execFileSync('xattr', ['-p', 'com.apple.quarantine', bundle], { encoding: 'utf8' }), /PixelDollFixture/);

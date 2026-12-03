@@ -139,10 +139,12 @@ jobs:
           PIXELDOLL_UPDATER_HANDOFF: ${{ matrix.handoff }}
         run: |
           export PIXELDOLL_UPDATER_TEST_ROOT="$(mktemp -d /tmp/pd-mac-updater.XXXXXXXX)"
+          openssl="$(brew --prefix openssl@3)/bin/openssl"
           cd "$PIXELDOLL_UPDATER_TEST_ROOT"
-          openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=PixelDoll Updater Rehearsal CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign' -keyout fixture-ca.key -out updater-test-ca.pem
-          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout localhost.key -out localhost.csr
+          "$openssl" req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=PixelDoll Updater Rehearsal CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign' -keyout fixture-ca.key -out updater-test-ca.pem
+          "$openssl" x509 -in updater-test-ca.pem -noout -ext basicConstraints | grep 'CA:TRUE'
+          "$openssl" req -new -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout localhost.key -out localhost.csr
           printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'subjectAltName=IP:127.0.0.1' 'extendedKeyUsage=serverAuth' > localhost.ext
-          openssl x509 -req -in localhost.csr -CA updater-test-ca.pem -CAkey fixture-ca.key -CAcreateserial -days 1 -sha256 -extfile localhost.ext -out localhost.pem
+          "$openssl" x509 -req -in localhost.csr -CA updater-test-ca.pem -CAkey fixture-ca.key -CAcreateserial -days 1 -sha256 -extfile localhost.ext -out localhost.pem
           cd "$GITHUB_WORKSPACE"
           node --test desktop/test/native-update-macos.test.mjs

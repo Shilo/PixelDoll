@@ -121,7 +121,7 @@ pub(super) fn start(app: &AppHandle) {
             app.manage(state);
             check(app.clone());
         }
-        Err(error) => eprintln!("PixelDoll native updater setup: {error}"),
+        Err(error) => eprintln!("PixelDoll native updater setup: {error:?}"),
     }
 }
 
@@ -205,6 +205,7 @@ fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
     }
     let client = Client::builder()
         .https_only(true)
+        .tls_backend_rustls()
         .redirect(Policy::custom(|attempt| {
             if allowed_url(attempt.url()) && attempt.previous().len() < 5 {
                 attempt.follow()
