@@ -22,7 +22,7 @@
 	import { characterPrices, choiceLabel } from './modelPickers.ts';
 	import { currentCreationSettings, currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import { closeSettingsCost, settingsNavigation } from './settingsNavigation.svelte.ts';
-	import { characterDraftWithDefaults } from './creationSettings.ts';
+	import { characterDraftWithDefaults, openingCreationSettings } from './creationSettings.ts';
 	import {
 		autoFrame,
 		BODY_STEP,
@@ -64,6 +64,7 @@
 	const defaults = () => ({
 		moveModel: currentCreationSettings('moves').values.model,
 		itemDrawing: currentItemDrawing(),
+		itemModel: openingCreationSettings('items').model,
 		stateModel: currentCreationSettings('states').values.model
 	});
 
@@ -662,6 +663,9 @@
 								>{@render cost(result.items.gens)}</summary
 							>
 							<div class="rows">
+								{#if inputs.items > 0}<p class="faint small">
+										{t('costSheet.itemEstimateNote')}
+									</p>{/if}
 								{#each Array.from({ length: Math.min(inputs.items, itemLimit) }, (_, i) => i) as index (index)}
 									{@const row = result.item(index)}
 									{@const limit = Math.min(inputs.moves, coverageLimit[index] ?? PAGE)}
@@ -698,6 +702,12 @@
 										</fieldset>
 									</details>
 								{:else}<p class="faint small">{t('costSheet.noItems')}</p>{/each}
+								{#if result.itemJointGens > 0}
+									<div class="line">
+										<span class="label">{t('costSheet.itemJointChecks')}</span>
+										{@render cost(result.itemJointGens)}
+									</div>
+								{/if}
 								{#if inputs.items > itemLimit}<button
 										type="button"
 										class="bu-action btn plain more"

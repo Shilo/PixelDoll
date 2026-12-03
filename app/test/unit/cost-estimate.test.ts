@@ -192,12 +192,69 @@ function demoFixture(): Manifest {
 const defaults = {
 	moveModel: 'skeleton-v3' as const,
 	stateModel: 'pro' as const,
-	itemDrawing: 'skeleton' as const
+	itemDrawing: 'skeleton' as const,
+	itemModel: 'automatic' as const
 };
 const of = (m: Manifest, id = 'rig-test') => characterOf(id, m, defaults);
 const firstPass = (inputs: CostInputs) => ({ ...inputs, retries: 0 });
 
 describe('cost estimate', () => {
+	test('prices standing items with the current model preference and Studio fallback', () => {
+		const price = (
+			model: 'automatic' | 'pro-flash' | 'pro',
+			cell: number,
+			directions: RigDirection[]
+		) => {
+			const c = newCharacter(
+				{ body: cell, frame: cell, directions },
+				{ ...defaults, itemModel: model }
+			);
+			return characterCost(c, { ...firstPass(seedInputs(c)), items: 1 }).items.toGo;
+		};
+		const mirrored: RigDirection[] = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
+		expect(price('automatic', 64, mirrored)).toBe(5);
+		expect(price('pro-flash', 128, mirrored)).toBe(6);
+		expect(price('pro', 64, mirrored)).toBe(10);
+		expect(price('pro-flash', 80, mirrored)).toBe(10);
+		expect(price('pro-flash', 64, FOUR)).toBe(10);
+	});
+
+	test('keeps the saved standing model and budgets a new design when a new view needs artwork', () => {
+		const directions: RigDirection[] = [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }];
+		const m = manifest({ cell: 64, directions, items: [{ id: 'coat' }] });
+		const c = of(m);
+		const seed = firstPass(seedInputs(c));
+		expect(characterCost(c, seed).item(0)).toMatchObject({ gens: 10, toGo: 0 });
+		expect(
+			characterCost(c, { ...seed, directions: [{ id: 'east' }, { id: 'west' }] }).item(0)
+		).toMatchObject({ gens: 10, toGo: 10, remake: true });
+		m.items[1].provenance = [call('/edit-image-pro-flash', 5)];
+		const pro = characterOf('rig-test', m, { ...defaults, itemModel: 'pro' });
+		expect(characterCost(pro, seed).item(0)).toMatchObject({ gens: 5, toGo: 0 });
+	});
+
+	test('reuses joint checks for standing items that fit the same saved body frames', () => {
+		const m = manifest({
+			cell: 64,
+			directions: [{ id: 'south' }],
+			moves: [{ id: 'slash', cells: 8, route: 'import' }],
+			items: [{ id: 'coat' }, { id: 'hat' }]
+		});
+		delete m.rig.animations[1].sources!.south!.keypoints;
+		const c = of(m);
+		const seed = firstPass(seedInputs(c));
+		const result = characterCost(c, { ...seed, retries: 2 });
+		expect(result.item(0).toGo).toBe(9);
+		expect(result.item(1).toGo).toBe(9);
+		expect(result.itemJointGens).toBeCloseTo(0.8);
+		expect(result.items.toGo).toBeCloseTo(18.8);
+		expect(
+			characterCost(c, {
+				...seed,
+				coverage: { 0: { all: false, except: [] }, 1: { all: false, except: [] } }
+			}).itemJointGens
+		).toBe(0);
+	});
 	test('reproduces the v4 Adventurer first pass and matches the Studio quotes', () => {
 		const names = ['idle', 'slash', 'cast', 'hurt', 'ride', 'death'];
 		const m = manifest({
@@ -681,11 +738,12 @@ describe('cost estimate', () => {
 		expect(r.setup.toGo).toBe(0);
 		// Idle: an authored Skeleton V3 render plus eight output joint checks and one starting check per drawn view.
 		expect(r.moves.toGo).toBeCloseTo(3 * (poseCallGens(8) + 9 * 0.1));
-		// Worn gear uses anchored changes, while the held sword prices the checks on its saved target frames.
+		// Worn gear uses anchored changes, while the held sword needs checks on its saved target frames.
+		expect(r.itemJointGens).toBeCloseTo(4.2);
 		for (let i = 0; i < c.items.length; i++)
 			expect(r.item(i)).toMatchObject({
 				remake: true,
-				toGo: c.items[i].item.slot === 'main_hand' ? 104.2 : 100
+				toGo: 100
 			});
 	});
 
