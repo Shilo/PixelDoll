@@ -118,7 +118,8 @@ async function requestedExport(
 		warnings.add(text);
 		warningMessages.set(text, display);
 	};
-	if (fittingMove !== undefined)
+	const includeEditable = o.includeEditable === true && o.layout !== 'folder';
+	if (fittingMove !== undefined && includeEditable)
 		note(
 			'The editable PixelDoll copy includes the full character and its fitting review. The game files include the selected move and its required reference moves.',
 			message('export.warnings.fullEditableMove')
@@ -225,7 +226,6 @@ async function requestedExport(
 	if (!hasVisibleBase({ manifest, images: p.images }))
 		return blocked('The body has no visible frames.', message('export.problem.noVisibleFrames'));
 	const images: Project['images'] = new Map();
-	const includeEditable = o.includeEditable === true && o.layout !== 'folder';
 	const missing = new Set<string>();
 	async function include(hash: string) {
 		if (images.has(hash)) return true;
@@ -291,8 +291,10 @@ async function requestedExport(
 			if (!(await include(hash)))
 				return blocked('Some saved images are damaged.', message('export.problem.damagedImages'));
 	}
+	// Edit history and the fitting replay that reads it belong only to the editable copy. Game files project
+	// fitting from the retained items' carried records, which scoping leaves unchanged.
 	const historyArtwork: Project['images'] = new Map();
-	if ((includeEditable && o.readFrameArtwork) || o.projectData?.bodyFitting) {
+	if (includeEditable && (o.readFrameArtwork || o.projectData?.bodyFitting)) {
 		const unavailable = new Set<Sha256>();
 		let pixels = 0;
 		for (const im of images.values()) pixels += im.w * im.h;
@@ -326,7 +328,7 @@ async function requestedExport(
 		}
 	}
 	let projectData = o.projectData;
-	if (fittingSource) {
+	if (fittingSource && includeEditable) {
 		// Body history was loaded for the scoped ZIP. The full replay still needs source gear
 		// for its receipts, and those images must stay out of the ZIP's artwork maps.
 		const fitting = await scopeBodyFitting(
