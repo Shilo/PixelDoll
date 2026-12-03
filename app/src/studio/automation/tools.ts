@@ -36,6 +36,10 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 			return import('./tryOnTools.ts').then(({ tryOnTools }) => tryOnTools[name]);
 		case 'restore_library_backup':
 			return import('./backupTools.ts').then(({ restoreLibraryBackup }) => restoreLibraryBackup);
+		case 'prepare_character_reference':
+			return import('./referenceTools.ts').then(
+				({ prepareCharacterReference }) => prepareCharacterReference
+			);
 	}
 }
 

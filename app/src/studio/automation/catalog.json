@@ -598,6 +598,37 @@
 		}
 	},
 	{
+		"name": "prepare_character_reference",
+		"title": "Prepare character reference",
+		"description": "Open New character with a description and name, then reveal its image picker. The user chooses the reference image and confirms any paid Create; this tool never reads or uploads a file and never spends credits.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["details"],
+			"properties": {
+				"details": {
+					"type": "string",
+					"description": "Appearance for the character. Fills Details; the user can still edit it.",
+					"minLength": 1,
+					"maxLength": 2000
+				},
+				"name": {
+					"type": "string",
+					"description": "Character name. Leave out to use the existing name default.",
+					"minLength": 1,
+					"maxLength": 80
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "create_item",
 		"title": "Create item",
 		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. dryRun true returns the plan, price, and coverage by clip and direction. Use pose_equipment for other moves. Follow activityId for the draft id and outcome.",
