@@ -55,7 +55,8 @@ const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>>
 		10: 'd441588668d638e318a0d886305abefd7d6c6d0cc4c90354201c2b65ba8ad2ae'
 	},
 	javascript: {
-		1: '8a446ecfb56566f7fae8da03b451fd8d0ecf06a0c6f8761467fc769a20dcc2ed'
+		1: '8a446ecfb56566f7fae8da03b451fd8d0ecf06a0c6f8761467fc769a20dcc2ed',
+		2: '99dd2bd8e4d7b8aa13d7dc4cb75f8dc04479ee397a43742a3ead39351094fba9'
 	},
 	unity: {
 		2: 'ada697c9ac5fef326e92340f94483bb8965ce9d75f7e9213ed83210e9e88058d',

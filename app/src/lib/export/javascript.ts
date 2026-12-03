@@ -32,11 +32,14 @@ SOFTWARE.
 export async function loadPaperdoll(manifestUrl, { signal } = {}) {
   const read = async (url, decode) => {
     try {
+      signal?.throwIfAborted();
       const response = await fetch(url, { signal });
       if (!response.ok) throw new Error('HTTP ' + response.status);
-      return await decode(response);
+      const value = await decode(response);
+      signal?.throwIfAborted();
+      return value;
     } catch (cause) {
-      throw new Error('PixelDoll: could not load ' + url + ' (' + cause.message + ')', { cause });
+      throw new Error('PixelDoll: could not load ' + url + ' (' + (cause?.message ?? String(cause)) + ')', { cause });
     }
   };
   const { manifest, base } = await read(manifestUrl, async (response) => {
@@ -71,13 +74,22 @@ export async function loadPaperdoll(manifestUrl, { signal } = {}) {
   return { manifest, sheets };
 }
 
+function advancePaperdollClock(clock, deltaMs, duration, loop = false) {
+  // Fixed-step games often supply fractional milliseconds. Keep the rounding
+  // remainder so a sequence such as 12 steps at 120 Hz reaches 100 ms.
+  const delta = (loop ? deltaMs % duration : deltaMs) - clock.error;
+  const time = clock.elapsed + delta;
+  clock.error = time - clock.elapsed - delta;
+  clock.elapsed = loop ? time % duration : Math.min(time, duration);
+}
+
 export class Paperdoll {
   #asset;
   #items;
   #variants;
   #move = null;
   #direction = null;
-  #elapsed = 0;
+  #clock = { elapsed: 0, error: 0 };
   #action = null;
   #layerActions = false;
   #frame = null;
@@ -92,11 +104,11 @@ export class Paperdoll {
 
   get manifest() { return this.#asset.manifest; }
   get completed() {
-    return !!this.#move && !this.#move.loop && this.#elapsed >= timelineDuration(this.#move.frames);
+    return !!this.#move && !this.#move.loop && this.#clock.elapsed >= timelineDuration(this.#move.frames);
   }
   get actionPlaying() { return this.#action !== null; }
   get cell() {
-    return this.#move ? sampleTimeline(this.#move.frames, this.#elapsed, this.#move.loop) : null;
+    return this.#move ? sampleTimeline(this.#move.frames, this.#clock.elapsed, this.#move.loop) : null;
   }
 
   #findMove(id, direction) {
@@ -123,7 +135,8 @@ export class Paperdoll {
   }
   play(id, direction, restart = false) {
     const move = this.#requireMove(id, direction);
-    if (restart || move !== this.#move || direction !== this.#direction || this.completed) this.#elapsed = 0;
+    if (restart || move !== this.#move || direction !== this.#direction || this.completed)
+      this.#clock = { elapsed: 0, error: 0 };
     this.#move = move;
     this.#direction = direction;
     this.cancelAction();
@@ -139,13 +152,13 @@ export class Paperdoll {
     const move = this.#move;
     if (move) {
       const duration = timelineDuration(move.frames);
-      this.#elapsed = move.loop
-        ? (this.#elapsed + deltaMs % duration) % duration
-        : Math.min(this.#elapsed + deltaMs, duration);
+      if (move.loop || this.#clock.elapsed < duration)
+        advancePaperdollClock(this.#clock, deltaMs, duration, move.loop);
     }
     if (this.#action) {
-      this.#action.elapsed += deltaMs;
-      if (this.#action.elapsed >= timelineDuration(this.#action.move.frames)) this.#action = null;
+      const duration = timelineDuration(this.#action.move.frames);
+      advancePaperdollClock(this.#action, deltaMs, duration);
+      if (this.#action.elapsed >= duration) this.#action = null;
       this.#holdGait();
     }
   }
@@ -175,7 +188,7 @@ export class Paperdoll {
   playAction(id, direction) {
     const move = this.#requireMove(id, direction);
     const layered = this.#layerActions && this.canLayerAction(id, direction);
-    this.#action = { move, direction, elapsed: 0, layered, lower: layered ? this.#walk() : null };
+    this.#action = { move, direction, elapsed: 0, error: 0, layered, lower: layered ? this.#walk() : null };
     return layered ? 'layered' : 'full';
   }
   cancelAction() { this.#action = null; }
@@ -268,7 +281,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 1,
+	revision: 2,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },
@@ -309,6 +322,8 @@ From a module next to example.html:
 
 Each doll has its own clock, equipment and colors. Share one loaded asset across dolls.
 The loader fetches and decodes referenced sheets up front. It accepts an optional AbortSignal.
+Use a manifest URL relative to the importing module via new URL(path, import.meta.url), and
+configure CORS if the browser loads the manifest or sheets from another origin.
 The same module works without a DOM in a worker and in modern Node with Fetch and
 DecompressionStream. In Node, use an HTTP(S) URL or construct the asset with a manifest and
 a Map of decoded sheets from decodePngBytes. The runtime schedules no work or events.
@@ -327,18 +342,27 @@ eligibility and playAction returns 'layered' or 'full'. Read actionPlaying or ca
 
 Use frame() for straight RGBA pixels and a pivot measured from the frame's top left. Treat the
 returned data and loaded assets as read-only. The current rendered frame is reused while its pose
-and appearance stay the same. For WebGL upload RGBA at native size with nearest filtering. For
-SVG or DOM, present the frame as a PNG or use the layer commands below. Canvas putImageData
-replaces pixels; composite it through a scratch canvas when drawing onto a scene.
+and appearance stay the same. Copy frame.data with slice() before transferring its buffer to
+another thread or editing it. A worker can paint the frame on OffscreenCanvas and send an
+ImageBitmap. Canvas putImageData replaces pixels; composite it through a scratch canvas when
+drawing onto a scene. A software renderer or WebAssembly host can copy the same straight RGBA
+bytes into its own image or linear memory.
 
 Use layers() to render the pieces yourself, back to front in the returned order. Each command gives
 a manifest-relative sheet path, a source rectangle (sx, sy, w, h) and a destination (x, y) relative to
-the doll's pivot. If your renderer manages its own textures, fetch the manifest and use
-new Paperdoll({ manifest }) to skip CPU decoding. Mirrors are already in the sheets.
-colors is a map of packed 0xRRGGBB
-replacements for that item. Use the decoded asset sheets and applyPalette on straight RGBA
-before compositing when colors is nonempty. Avoid canvas readback for exact palette matching.
+the doll's pivot. Preserve array order when batching. Layers can share a z value. Mirrors are
+already in the sheets. colors maps packed 0xRRGGBB values to replacements for that item.
+For exact recoloring, use applyPalette on decoded straight RGBA or apply the map in a shader
+before blending. If your renderer manages textures and recoloring, use new Paperdoll({ manifest })
+to get commands without decoded sheets. The supplied applyPalette helper needs CPU pixels from
+loadPaperdoll or decodePngBytes. Avoid canvas readback for exact palette matching.
 Use whole-pixel placement and nearest-neighbor sampling to keep the artwork crisp.
+
+For WebGL or WebGPU, upload source sheets or palette-adjusted copies once and sample the supplied
+rectangle. Use source-over blending. For a premultiplied WebGPU target, multiply sampled RGB by
+alpha in the shader and use one / one-minus-src-alpha for blending. WebGPU needs a supported
+adapter and a secure browser context. For SVG, DOM or CSS sprites, clip the sheet to each
+rectangle, or display a PNG of the composed frame when one element per doll suits the scene.
 `
 		},
 		{

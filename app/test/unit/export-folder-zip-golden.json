@@ -185,7 +185,7 @@
 		}
 	},
 	"javascript": {
-		"archive": "955540d01aa39832e2f48c9be04f1c4da474e1a27041b72499aba30df671024c",
+		"archive": "c1b55cbc2b8b377f03e9a697900f9fd02510890fc633977b5f1e52fbeed6f84f",
 		"entries": {
 			"README.txt": "9eec03df6285fae4ac73b624da8eb2fe81bb66a6b78786a9a5379ac633bd9c9e",
 			"manifest.json": "8659e03d6aed1878840dbfe32238f03429f450fe84a3483e764808e1709aa6ea",
@@ -197,10 +197,10 @@
 			"sprites/outfits/current/walk.png": "2cc2934263fce7bfe904ce5455ab8fe2bdb71afcf6659270590c14b668ddd244",
 			"sprites/outfits/default/rest.png": "adaf5d179448ce3d77608394d3fc824658681c71b3b3dade218e5bfe765ce725",
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
-			"javascript/paperdoll.mjs": "a2a2df030a2aacd6ce7d60f23039ddfeff489ed2021b6554cad55a287b48a4c7",
+			"javascript/paperdoll.mjs": "c1a37bf8bb63e7be665ce57e0c281bf47d6134c3b4cda0189d13e2eb2c5b81f0",
 			"javascript/paperdoll.d.mts": "d1c42532f9c2d59269b96d53afd4d6b389764b1cbf8782eefa74a05bdb7f4cc3",
 			"javascript/types.d.ts": "6242ee9c0d71211b3eae6893de8c412423443c5a38ba0d9e0db9ec6c31986b3b",
-			"javascript/README.txt": "b0c55c05103b58c8ee81872c1f1ebb473cbc646ec1e35537229133af6b50df82",
+			"javascript/README.txt": "d5e4de8f36e07891976ce668a7c33690e3e2d80458eed5fa8730627aa83e6f4a",
 			"javascript/example.html": "6d2d0adb428bd8aa9c8d9a23e179ac71dea5beca4d9c3e40f25a362cdbd86540",
 			"AGENTS.md": "963c70b1cd1b1cf07ede9a78e3fef35467714cb0922af4295f961aa1c3e2cc44",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",

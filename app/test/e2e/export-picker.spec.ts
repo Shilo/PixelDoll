@@ -32,6 +32,7 @@ import type { StoredProject } from '../../src/lib/store/project.ts';
 import { PAPERDOLL_JS } from '../../src/lib/export/phaser.ts';
 import { runtimeTypes } from '../../src/lib/runtime/sources.ts';
 import { travelSpeed } from '../../src/studio/experience/movement.ts';
+import { compareWebGpuLayers } from './javascript-webgpu.ts';
 
 const shareClipPicker = (popover: Locator) =>
 	popover.getByRole('button', { name: /^States and moves:/ });
@@ -1670,7 +1671,7 @@ test('the UI exports the canonical JavaScript runtime with full dressed demo she
 			expect(files.has(`sprites/outfits/${preset}/${move.id}.png`)).toBe(true);
 });
 
-test('JavaScript ZIP plays its standalone example and matches baked pixels in four renderers', async ({
+test('JavaScript ZIP plays its standalone example and matches baked pixels across renderers', async ({
 	page
 }, info) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1691,8 +1692,8 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels in fo
 		dialog.getByRole('button', { name: /^Download ZIP/ }).click()
 	]);
 	const packed = await unzip(new Uint8Array(await readFile((await download.path())!)));
-	const base = 'http://runtime.example.test/Characters%20%232/';
-	await page.context().route('http://runtime.example.test/**', async (route) => {
+	const base = 'https://runtime.example.test/Characters%20%232/';
+	await page.context().route('https://runtime.example.test/**', async (route) => {
 		const name = new URL(route.request().url()).pathname.split('/').slice(2).join('/');
 		const data = packed.get(name);
 		const contentType = name.endsWith('.mjs')
@@ -1748,16 +1749,50 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels in fo
 		const webgl = canvas(w, h);
 		const gl = webgl.getContext('webgl2', {
 			preserveDrawingBuffer: true,
-			premultipliedAlpha: false,
 			antialias: false
 		})!;
-		const texture = gl.createTexture();
-		gl.bindTexture(gl.TEXTURE_2D, texture);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
-		const buffer = gl.createFramebuffer();
-		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, buffer);
-		gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-		gl.blitFramebuffer(0, h, w, 0, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+		const program = gl.createProgram()!;
+		for (const [type, source] of [
+			[
+				gl.VERTEX_SHADER,
+				`#version 300 es
+				uniform vec2 size, destination, dimensions;
+				void main() {
+					vec2 corners[6] = vec2[6](vec2(0,0),vec2(1,0),vec2(0,1),vec2(0,1),vec2(1,0),vec2(1,1));
+					vec2 point = (destination + corners[gl_VertexID] * dimensions) / size;
+					gl_Position = vec4(point.x * 2.0 - 1.0, 1.0 - point.y * 2.0, 0, 1);
+				}`
+			],
+			[
+				gl.FRAGMENT_SHADER,
+				`#version 300 es
+				precision highp float;
+				uniform highp sampler2D sheet;
+				uniform vec2 size, destination, origin;
+				out vec4 color;
+				void main() {
+					vec2 pixel = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+					color = texelFetch(sheet, ivec2(pixel - destination + origin), 0);
+				}`
+			]
+		] as const) {
+			const shader = gl.createShader(type)!;
+			gl.shaderSource(shader, source);
+			gl.compileShader(shader);
+			if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+				throw new Error(gl.getShaderInfoLog(shader)!);
+			gl.attachShader(program, shader);
+		}
+		gl.linkProgram(program);
+		if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+			throw new Error(gl.getProgramInfoLog(program)!);
+		gl.useProgram(program);
+		gl.uniform2f(gl.getUniformLocation(program, 'size'), w, h);
+		const destination = gl.getUniformLocation(program, 'destination');
+		const dimensions = gl.getUniformLocation(program, 'dimensions');
+		const origin = gl.getUniformLocation(program, 'origin');
+		gl.enable(gl.BLEND);
+		gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
 		const ns = 'http://www.w3.org/2000/svg';
 		const svg = document.createElementNS(ns, 'svg');
@@ -1766,6 +1801,7 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels in fo
 		const dom = document.createElement('div');
 		dom.style.position = 'relative';
 		dom.style.overflow = 'hidden';
+		const cssAtlas = dom.cloneNode() as HTMLDivElement;
 		for (const draw of doll.layers()) {
 			const raw = asset.sheets.get(draw.sheet);
 			const sheet = draw.colors.size ? applyPalette(raw, draw.colors) : raw;
@@ -1774,6 +1810,24 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels in fo
 			const left = x + draw.x,
 				top = y + draw.y;
 			ctx.drawImage(source, draw.sx, draw.sy, draw.w, draw.h, left, top, draw.w, draw.h);
+			const texture = gl.createTexture();
+			gl.bindTexture(gl.TEXTURE_2D, texture);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+			gl.texImage2D(
+				gl.TEXTURE_2D,
+				0,
+				gl.RGBA8,
+				sheet.w,
+				sheet.h,
+				0,
+				gl.RGBA,
+				gl.UNSIGNED_BYTE,
+				sheet.data
+			);
+			gl.uniform2f(destination, left, top);
+			gl.uniform2f(dimensions, draw.w, draw.h);
+			gl.uniform2f(origin, draw.sx, draw.sy);
+			gl.drawArrays(gl.TRIANGLES, 0, 6);
 			const url = source.toDataURL();
 			const viewport = document.createElementNS(ns, 'svg');
 			viewport.setAttribute('x', String(left));
@@ -1795,9 +1849,23 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels in fo
 			await image.decode();
 			clip.append(image);
 			dom.append(clip);
+			const tile = clip.cloneNode() as HTMLDivElement;
+			tile.style.backgroundImage = `url(${url})`;
+			tile.style.backgroundPosition = `${-draw.sx}px ${-draw.sy}px`;
+			tile.style.backgroundRepeat = 'no-repeat';
+			cssAtlas.append(tile);
 		}
+		const workerCanvas = canvas(w, h);
 		document.body.replaceChildren();
-		for (const [name, surface] of Object.entries({ baseline, canvas2d, webgl, svg, dom })) {
+		for (const [name, surface] of Object.entries({
+			baseline,
+			canvas2d,
+			webgl,
+			svg,
+			dom,
+			cssAtlas,
+			workerCanvas
+		})) {
 			// Compare the displays at native resolution, with the same opaque backing and no layout scaling.
 			const holder = document.createElement('div');
 			holder.id = name;
@@ -1815,18 +1883,28 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels in fo
 			const doll = new Paperdoll(await loadPaperdoll(${JSON.stringify(manifestUrl)}), 'current');
 			doll.play('walk', 'west');
 			doll.update(${asset.manifest.rig.animations.find((clip: { id: string }) => clip.id === 'walk').frames[0].ms});
-			postMessage(doll.frame().data);
+			const { data, w, h } = doll.frame();
+			const canvas = new OffscreenCanvas(w, h);
+			canvas.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
+			const bitmap = canvas.transferToImageBitmap();
+			const pixels = data.slice();
+			postMessage({ pixels, bitmap }, [pixels.buffer, bitmap]);
 		`;
 		const workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }));
 		const worker = new Worker(workerUrl, { type: 'module' });
 		try {
-			const workerPixels = await new Promise<Uint8ClampedArray>((resolve, reject) => {
+			const { pixels, bitmap } = await new Promise<{
+				pixels: Uint8ClampedArray;
+				bitmap: ImageBitmap;
+			}>((resolve, reject) => {
 				worker.onmessage = ({ data }) => resolve(data);
 				worker.onerror = (event) => reject(new Error(event.message));
 			});
+			workerCanvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+			bitmap.close();
 			return {
 				matchesBake: expected.every((byte, index) => byte === data[index]),
-				matchesWorker: expected.every((byte, index) => byte === workerPixels[index]),
+				matchesWorker: expected.every((byte, index) => byte === pixels[index]),
 				visible: expected.filter((byte, index) => index % 4 === 3 && byte !== 0).length,
 				glError: gl.getError()
 			};
@@ -1843,10 +1921,17 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels in fo
 	});
 	expect(results.visible).toBeGreaterThan(100);
 	const baseline = await decodePngBytes(await page.locator('#baseline').screenshot());
-	for (const id of ['canvas2d', 'webgl', 'svg', 'dom']) {
+	for (const id of ['canvas2d', 'webgl', 'svg', 'dom', 'cssAtlas', 'workerCanvas']) {
 		const output = await decodePngBytes(await page.locator('#' + id).screenshot());
 		expect(output, id).toEqual(baseline);
 	}
+	const webgpu = await page.evaluate(compareWebGpuLayers, {
+		moduleUrl: base + 'javascript/paperdoll.mjs',
+		manifestUrl: base + 'manifest.json'
+	});
+	if (webgpu === null)
+		info.annotations.push({ type: 'WebGPU', description: 'Browser has no available adapter' });
+	else expect(webgpu, 'WebGPU sheet draws match the baked outfit').toBe(0);
 });
 
 test('actual UI ZIPs materialize global playback in every engine and asset format', async ({

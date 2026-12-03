@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -489,19 +489,21 @@ test('exports ship precut source layers and exact integer hip registration only 
 	expect(js.errors).toEqual([]);
 	const files = new Map(js.entries.map(({ name, data }) => [name, data]));
 	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
-	const { Paperdoll } = await import(`data:text/javascript;base64,${module.toString('base64')}`);
-	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
-	const sheets = new Map(
-		await Promise.all(
-			[...files]
-				.filter(([name]) => name.endsWith('.png'))
-				.map(async ([name, data]) => [name, await decodePngBytes(data)] as const)
-		)
+	const { loadPaperdoll, Paperdoll } = await import(
+		`data:text/javascript;base64,${module.toString('base64')}`
 	);
-	const doll = new Paperdoll(
-		{ manifest, sheets },
-		{ items: { feet: 'boots', main_hand: 'sword', legs: 'trousers', back: 'cape' }, variants: {} }
+	const root = 'https://example.test/hero/';
+	const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+		const bytes = files.get(String(url).slice(root.length));
+		return bytes ? new Response(bytes.slice()) : new Response(null, { status: 404 });
+	});
+	const asset = await loadPaperdoll(new URL('manifest.json', root)).finally(() =>
+		fetch.mockRestore()
 	);
+	const doll = new Paperdoll(asset, {
+		items: { feet: 'boots', main_hand: 'sword', legs: 'trousers', back: 'cape' },
+		variants: {}
+	});
 	doll.play('walk', 'south');
 	doll.setActionLayering(true);
 	expect(doll.playAction('slash', 'south')).toBe('layered');

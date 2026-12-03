@@ -26,8 +26,13 @@ for a plain script tag, workers and bundled games.
 
 Browser Canvas stores premultiplied alpha. Keep palette replacement and exact composition
 on decoded straight RGBA, and use Canvas for presentation. The browser test compares the
-exported module's RGBA against the baked outfit sheet and the Canvas, WebGL, SVG and DOM
-display pixels at native resolution. [HTML Canvas pixel manipulation](https://html.spec.whatwg.org/multipage/canvas.html#pixel-manipulation)
+exported module's RGBA against the baked outfit sheet and the Canvas, WebGL, SVG, DOM, CSS
+atlas and worker-produced bitmap pixels at native resolution. [HTML Canvas pixel manipulation](https://html.spec.whatwg.org/multipage/canvas.html#pixel-manipulation)
+
+The WebGPU check uploads palette-adjusted straight RGBA sheets, draws the ordered source
+rectangles with premultiplied source-over blending, and compares texture readback with the
+baked outfit. It reports when the browser provides no adapter. A host can select another
+renderer while keeping the same animation and equipment model. [WebGPU texture copies](https://www.w3.org/TR/webgpu/#texel-copies)
 
 The adjacent `phaser/types.d.ts` is generated from the application's existing manifest, rig and image
 type declarations. Canonical JavaScript JSDoc references that portable schema, with module-specific

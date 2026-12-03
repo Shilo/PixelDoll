@@ -55,7 +55,7 @@ Animation `itemDrawing` records the Add a move sheet's Items on this move choice
   display-name edit never rebuilds that ID, even before the first export.
 - **Cell key** for per-cell data: `"<anim>/<dir>/<cell>"`, e.g. `"walk/south/3"`.
 - **Hashes**: `"sha256:<hex>"` of the raw RGBA bytes (row-major, w·h·4), not of the PNG file, so re-encoding does not change it.
-- **Colors**: `"#rrggbb"` lower case. All exported pixels have alpha 0 or 255.
+- **Colors**: `"#rrggbb"` lower case. Exported PNGs preserve straight RGBA, including partial alpha.
 
 ---
 

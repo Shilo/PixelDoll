@@ -29,6 +29,7 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 	project.images.set(hash, translucent);
 	hat.cell = { w: 68, h: 64 };
 	hat.pivot = { x: 34, y: 55 };
+	hat.z = items[0].layers[0].z;
 	materials[1].defaultVariant = 'red';
 	presets[0].variants = { hat: 'blue' };
 	for (const item of items) {
@@ -67,6 +68,10 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 	doll.play('walk', 'east');
 	other.play('walk', 'east');
 	expect(doll.layers()).toEqual(other.layers());
+	expect(doll.layers().map(({ item, z }: { item: string; z: number }) => [item, z])).toEqual([
+		['base', hat.z],
+		['hat', hat.z]
+	]);
 	const frame = doll.frame();
 	expect(frame).toMatchObject({ w: 68, h: 65, x: 34, y: 56 });
 	expect(doll.frame()).toBe(frame);
@@ -84,6 +89,7 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 	}
 	doll.setVariants({});
 	expect(pixel(20, 19)).toEqual([255, 0, 0, 127]);
+	expect(other.layers().at(-1).colors.get(0x787878)).toBe(0x0000ff);
 	doll.setVariants({ hat: '' });
 	expect(pixel(20, 19)).toEqual([120, 120, 120, 127]);
 	doll.update(80);
@@ -115,10 +121,34 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 	doll.play('walk', 'east', true);
 	expect(doll.cell).toBe(1);
 
+	for (let tick = 0; tick < 12; tick++) doll.update(1000 / 120);
+	expect(doll.cell).toBe(2);
+	doll.playAction('rest', 'south');
+	for (let tick = 0; tick < 11; tick++) doll.update(1000 / 120);
+	expect(doll.actionPlaying).toBe(true);
+	doll.update(1000 / 120);
+	expect(doll.actionPlaying).toBe(false);
+
 	const source = doll.layers().at(-1).sheet as string;
 	const bytes = files.get(source)!;
 	files.set(source, new Uint8Array([0]));
 	await expect(loadPaperdoll(manifestUrl)).rejects.toThrow(source + ' (png: not a PNG)');
 	files.set(source, bytes);
 	await expect(loadPaperdoll(manifestUrl)).resolves.toMatchObject({ manifest: asset.manifest });
+
+	const controller = new AbortController();
+	const reason = 'Character changed';
+	const respond = request.getMockImplementation()!;
+	request.mockImplementation(async (url) => {
+		const response = await respond(url);
+		if (String(url) !== manifestUrl.href) {
+			const buffered = await response.arrayBuffer();
+			controller.abort(reason);
+			return new Response(buffered);
+		}
+		return response;
+	});
+	await expect(loadPaperdoll(manifestUrl, { signal: controller.signal })).rejects.toMatchObject({
+		cause: reason
+	});
 });
