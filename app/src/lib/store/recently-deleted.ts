@@ -560,6 +560,7 @@ export async function restoreParts(id: string): Promise<{
 	outfits: number;
 	skipped: number;
 	worn: { slot: string; item: string }[];
+	variants: Preset['variants'];
 	name: string;
 	projectId: string;
 }> {
@@ -579,6 +580,7 @@ export async function restoreParts(id: string): Promise<{
 				outfits: number;
 				skipped: number;
 				worn: { slot: string; item: string }[];
+				variants: Preset['variants'];
 				name: string;
 				projectId: string;
 		  }

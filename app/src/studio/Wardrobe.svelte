@@ -108,7 +108,7 @@
 	import { TileSelection } from './tileSelection.svelte.ts';
 	import ListSearch from './ListSearch.svelte';
 	import ItemShop from './ItemShop.svelte';
-	import { itemSuccessor, popoverFocus } from './experience/focus.ts';
+	import { itemSuccessor, popoverFocus, visibleInViewport } from './experience/focus.ts';
 	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import {
 		ArrowDown,
@@ -636,8 +636,11 @@
 	const searching = $derived(query.trim() !== '');
 	const edit = new TileSelection();
 	const focusAfterEdit = () =>
-		list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
-		document.getElementById('customization-tab-wardrobe');
+		[
+			list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'),
+			rail?.querySelector<HTMLElement>('button[aria-current="true"]'),
+			document.getElementById('customization-tab-wardrobe')
+		].find(visibleInViewport);
 	const editableItems = $derived(
 		new Set(
 			m?.items
@@ -1878,7 +1881,10 @@
 		{/if}
 		<div class="wardrobe-panes">
 			<div
-				class={['section-list equipment-scroll', { 'try-on-list': tryingOn }]}
+				class={[
+					'section-list equipment-scroll',
+					{ 'try-on-list': tryingOn, 'editing-list': edit.active }
+				]}
 				id="wardrobe-list"
 				bind:this={list}
 				style:--try-on-header-height={overviewHeight + 'px'}
@@ -2769,10 +2775,6 @@
 {/if}
 
 <style>
-	.section-list > [hidden] {
-		display: none;
-	}
-
 	.wardrobe[data-favorites-only] :is(.section-menu, .slot-tab[data-sortable]) {
 		cursor: pointer;
 	}
@@ -2785,11 +2787,13 @@
 		scroll-padding-block-start: var(--try-on-header-height);
 	}
 	@media (max-width: 430px) and (max-height: 650px) and (orientation: portrait) {
-		.try-on-list {
+		.try-on-list,
+		.editing-list {
 			scroll-padding-block-start: 0;
 		}
 		/* Leave room to reveal a look below the wrapped header with the stage controls visible. */
-		.try-on-list .overview-head {
+		.try-on-list .overview-head,
+		.editing-list .wardrobe-section-head {
 			position: relative;
 			inset-block-start: auto;
 		}

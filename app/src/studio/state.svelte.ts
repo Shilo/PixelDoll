@@ -2773,25 +2773,31 @@ async function restoreDeletedEntry(
 		}
 		if (entry.kind !== 'character') {
 			const out = await restoreParts(id);
+			const savedParts = out.items || entry.kind === 'category';
+			if (savedParts && viewing(out.projectId)) await openProject(out.projectId, { quiet: true });
+			if (savedParts && viewing(out.projectId)) {
+				// The quiet reload preserves the live outfit. Restore only the choices this transaction recovered.
+				let changed = false;
+				for (const { slot, item } of out.worn)
+					if (!doc.items[slot] && itemById(item)) {
+						doc.items[slot] = item;
+						delete doc.drafts[slot];
+						changed = true;
+					}
+				for (const [material, variant] of Object.entries(out.variants))
+					if (doc.variants[material] == null) {
+						doc.variants[material] = variant;
+						changed = true;
+					}
+				// The restore already saved these choices. Saving this view could overwrite another tab's changes.
+				if (changed) bump();
+			}
 			if (entry.scope.shopLooks) {
 				const { refreshShopAfterTrash } = await import('./itemVariations.svelte.ts');
 				await refreshShopAfterTrash(out.projectId);
 			}
 			await refreshRecentlyDeleted();
 			notifyLibraryChanged(out.projectId);
-			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
-			if (doc.id === out.projectId) {
-				// The quiet reload preserves the live outfit. Wear the restored item only in an empty slot.
-				let changed = false;
-				for (const { slot, item } of out.worn)
-					if (!doc.items[slot]) {
-						doc.items[slot] = item;
-						delete doc.drafts[slot];
-						changed = true;
-					}
-				// The restore already saved the outfit. Saving this view could overwrite another tab's changes.
-				if (changed) bump();
-			}
 			toast(
 				message(out.skipped ? 'recentlyDeleted.restoredPartly' : 'recentlyDeleted.restored', {
 					name: out.name,
@@ -4063,22 +4069,22 @@ export async function trashWardrobeSelection(
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
 	}
+	if (entry && viewing(projectId)) {
+		if (ids.length) await openProject(projectId, { quiet: true });
+		const current = store.exportRecord as DressedRecord | undefined;
+		// The transaction already stored this outfit. A second save could overwrite a newer outfit in another tab.
+		if (viewing(projectId) && current?.id === projectId) {
+			for (const [slot, worn] of Object.entries(doc.items))
+				if (worn && ids.includes(worn) && !itemById(worn))
+					doc.items[slot] = current.dress?.current?.items[slot] ?? null;
+			pushRecovery(message('history.deleteItem', { name: entry.name }), entry.id);
+		}
+	}
 	await shop?.refreshShopAfterTrash(projectId);
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(projectId);
 	if (entry) {
 		const id = entry.id;
-		if (stillCurrent()) {
-			if (ids.length) await openProject(projectId, { quiet: true });
-			// The transaction already stored this outfit. A second save could overwrite a newer outfit in another tab.
-			const current = store.exportRecord as DressedRecord | undefined;
-			if (doc.id === projectId && current?.id === projectId)
-				for (const [slot, worn] of Object.entries(doc.items))
-					if (worn && ids.includes(worn) && !itemById(worn))
-						doc.items[slot] = current.dress?.current?.items[slot] ?? null;
-			if (doc.id === projectId)
-				pushRecovery(message('history.deleteItem', { name: entry.name }), id);
-		}
 		toast(message('state.removedName', { name: entry.name }), {
 			duration: 10000,
 			actionLabel: message('common.undo'),

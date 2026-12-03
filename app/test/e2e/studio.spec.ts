@@ -16665,6 +16665,15 @@ test.describe('bulk Try on Edit on touch', () => {
 			await expect(bar).toContainText('0 selected');
 			await done.tap();
 		}
+		await head.getByRole('button', { name: 'More actions for Head', exact: true }).tap();
+		await edit.tap();
+		const back = page.locator('[data-rail="back"]');
+		await back.tap();
+		await expect(section(page, 'Back')).toBeInViewport();
+		await expect(head).not.toBeInViewport();
+		await done.tap();
+		await expect(back).toBeFocused();
+
 		const notShown = page.getByRole('button', { name: 'More actions for Not shown', exact: true });
 		await notShown.tap();
 		await edit.tap();
@@ -16673,6 +16682,22 @@ test.describe('bulk Try on Edit on touch', () => {
 		await page.locator('[data-trail="wardrobe.notShown"]').tap();
 		const hidden = page.locator('.not-shown-list [data-show-slot]');
 		expect(await hidden.count()).toBeGreaterThan(0);
+		await hidden.first().scrollIntoViewIfNeeded();
+		const first = (await hidden.first().boundingBox())!;
+		const touch = await page.context().newCDPSession(page);
+		await touch.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [{ x: first.x + first.width / 2, y: first.y + first.height / 2 }]
+		});
+		try {
+			await expect(edit).toBeVisible();
+		} finally {
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await touch.detach();
+		}
+		await edit.tap();
+		await expect(bar).toContainText('0 selected');
+		await done.tap();
 		for (const button of await hidden.all()) {
 			await button.click({ button: 'right' });
 			await edit.tap();

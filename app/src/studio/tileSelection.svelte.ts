@@ -1,5 +1,6 @@
 import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
+import { visibleInViewport } from './experience/focus.ts';
 
 export class TileSelection {
 	active = $state(false);
@@ -32,7 +33,7 @@ export class TileSelection {
 		this.end();
 		await tick();
 		const source = opener?.();
-		(source?.isConnected && source.getClientRects().length ? source : fallback?.())?.focus({
+		(visibleInViewport(source) ? source : fallback?.())?.focus({
 			preventScroll: true
 		});
 	}
