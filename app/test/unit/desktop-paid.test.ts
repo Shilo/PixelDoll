@@ -111,6 +111,7 @@ afterEach(() => {
 	revokePaidSession('client-a');
 	revokePaidSession('client-b');
 	unsubscribe();
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
@@ -158,6 +159,36 @@ test('a failed policy write leaves only the approved request and consumes the op
 	await expect(decision).resolves.toBe('allowed');
 	expect(visible).toBeNull();
 });
+
+test.each(['allowed', 'timeout', 'canceled'] as const)(
+	'a pending native commit resolves as %s even after the dialog deadline',
+	async (outcome) => {
+		vi.useFakeTimers();
+		const controller = new AbortController();
+		let resolveCommit!: (result: typeof outcome) => void;
+		const commit = new Promise<typeof outcome>((resolve) => {
+			resolveCommit = resolve;
+		});
+		const cancel = vi.fn();
+		const decision = askApproval(
+			{ id: 'approval', purpose: 'Draw a knight', generations: 5, clientLabel: 'AI app' },
+			controller.signal,
+			() => commit,
+			cancel
+		);
+		const finished = vi.fn();
+		void decision.then(finished);
+		await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+		expect(answerApproval('approval', true, 100)).toBe(true);
+		await vi.advanceTimersByTimeAsync(2);
+		if (outcome !== 'timeout') controller.abort();
+		expect(cancel).toHaveBeenCalledTimes(outcome === 'timeout' ? 0 : 1);
+		expect(finished).not.toHaveBeenCalled();
+		resolveCommit(outcome);
+		await expect(decision).resolves.toBe(outcome);
+		expect(visible).toBeNull();
+	}
+);
 
 async function approve(session = 'client-a', generations = 5) {
 	answerApproval(await request(session, generations), true);

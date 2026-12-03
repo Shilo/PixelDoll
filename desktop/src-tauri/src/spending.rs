@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 const UNAVAILABLE: &str = "spending_unavailable";
 const INVALID_REQUEST: &str = "spending_invalid_request";
+const APPROVAL_EXPIRED: &str = "spending_approval_expired";
 const INVALID_GRANT: &str = "spending_invalid_grant";
 const FULL: &str = "spending_journal_full";
 const MAX_AMOUNT: u64 = 50_000;
@@ -52,7 +53,9 @@ pub(crate) enum Action {
     Verify {
         id: String,
     },
-    Reset,
+    Reset {
+        credential: Option<String>,
+    },
 }
 
 pub(crate) struct Spending {
@@ -383,8 +386,9 @@ impl Spending {
         action: Action,
         session: Option<&str>,
         renderer: Option<u64>,
+        session_active: impl FnOnce() -> bool,
     ) -> Result<Value, &'static str> {
-        self.dispatch_with(action, session, renderer, Reading::now)
+        self.dispatch_with(action, session, renderer, Reading::now, session_active)
     }
 
     fn load(&self, runtime: &mut Runtime, now: Reading) -> Result<Journal, &'static str> {
@@ -431,6 +435,11 @@ impl Spending {
     }
 
     fn save(&self, journal: &Journal) -> Result<(), &'static str> {
+        self.replace(journal)?;
+        self.sync_parent()
+    }
+
+    fn replace(&self, journal: &Journal) -> Result<(), &'static str> {
         let parent = self.path.parent().ok_or(UNAVAILABLE)?;
         fs::create_dir_all(parent).map_err(|_| UNAVAILABLE)?;
         let mut temporary = tempfile::NamedTempFile::new_in(parent).map_err(|_| UNAVAILABLE)?;
@@ -441,8 +450,12 @@ impl Spending {
         }
         temporary.as_file().sync_all().map_err(|_| UNAVAILABLE)?;
         temporary.persist(&self.path).map_err(|_| UNAVAILABLE)?;
+        Ok(())
+    }
+
+    fn sync_parent(&self) -> Result<(), &'static str> {
         #[cfg(unix)]
-        File::open(parent)
+        File::open(self.path.parent().ok_or(UNAVAILABLE)?)
             .and_then(|directory| directory.sync_all())
             .map_err(|_| UNAVAILABLE)?;
         Ok(())
@@ -453,20 +466,22 @@ impl Spending {
         action: Action,
         session: Option<&str>,
         renderer: Option<u64>,
-        clock: impl FnOnce() -> Reading,
+        clock: impl Fn() -> Reading,
+        session_active: impl FnOnce() -> bool,
     ) -> Result<Value, &'static str> {
         let mut runtime = self.runtime.lock().map_err(|_| UNAVAILABLE)?;
         let now = clock();
-        if matches!(action, Action::Reset) {
+        if matches!(action, Action::Reset { .. }) {
             runtime.reset_required = true;
             runtime.pending.clear();
             runtime.issued.clear();
         } else if runtime.reset_required {
             return Err(UNAVAILABLE);
         }
-        runtime
-            .pending
-            .retain(|_, pending| within(now.instant, pending.created, PENDING_AGE));
+        runtime.pending.retain(|id, pending| {
+            matches!(&action, Action::Manual { id: submitted, .. } if submitted == id)
+                || within(now.instant, pending.created, PENDING_AGE)
+        });
         runtime
             .issued
             .retain(|_, created| within(now.instant, *created, GRANT_AGE));
@@ -480,8 +495,12 @@ impl Spending {
                 runtime.policy_revision += 1;
                 Ok(journal.status())
             }
-            Action::Reset => {
+            Action::Reset { credential } => {
+                if credential.as_deref().is_some_and(|id| !credential_id(id)) {
+                    return Err(INVALID_REQUEST);
+                }
                 journal.settings(now.at, false, journal.limit)?;
+                journal.credential = credential;
                 self.save(&journal)?;
                 runtime.reset_required = false;
                 Ok(journal.status())
@@ -560,6 +579,7 @@ impl Spending {
             Action::Manual { id, limit } => {
                 let pending = runtime.pending.get(&id).ok_or(INVALID_REQUEST)?;
                 if !pending.approval.belongs_to(session, renderer)
+                    || !session_active()
                     || journal
                         .entries
                         .iter()
@@ -567,20 +587,28 @@ impl Spending {
                 {
                     return Err(INVALID_REQUEST);
                 }
+                // The pending decision is claimed under the journal mutex before saving either outcome.
+                let now = clock();
+                if !within(now.instant, pending.created, PENDING_AGE) {
+                    runtime.pending.remove(&id);
+                    return Err(APPROVAL_EXPIRED);
+                }
                 let policy_saved =
                     limit.is_some() && pending.policy_revision == runtime.policy_revision;
                 if policy_saved {
                     journal.settings(now.at, true, amount(limit.unwrap(), MAX_DAILY_LIMIT)?)?;
                 }
                 journal.append(now.at, Event::Manual(pending.approval.clone()))?;
-                self.save(&journal)?;
+                self.replace(&journal)?;
                 runtime.pending.remove(&id);
                 if policy_saved {
                     runtime.policy_revision += 1;
                 }
-                let mut result = journal.status();
-                result["policySaved"] = json!(policy_saved);
-                Ok(result)
+                if self.sync_parent().is_err() {
+                    // The replacement is visible. Report the committed decision even if crash durability is uncertain.
+                    eprintln!("PixelDoll could not sync the spending journal directory.");
+                }
+                Ok(json!({ "policySaved": policy_saved }))
             }
             Action::Cancel { id } => {
                 if let Some(pending) = runtime.pending.get(&id) {
@@ -615,7 +643,7 @@ impl Spending {
                     Reservation::Settled(previous) if *previous == used => {}
                     Reservation::Settled(_) => return Err(INVALID_GRANT),
                 }
-                Ok(journal.status())
+                Ok(Value::Null)
             }
             Action::Verify { id } => {
                 if !journal.enabled || !runtime.issued.contains_key(&id) {
@@ -669,7 +697,7 @@ mod tests {
             renderer: u64,
         ) -> Result<Value, &'static str> {
             self.spending
-                .dispatch_with(action, Some(session), Some(renderer), || self.now)
+                .dispatch_with(action, Some(session), Some(renderer), || self.now, || true)
         }
 
         fn settings(&self, enabled: bool, limit: f64) {
@@ -731,7 +759,11 @@ mod tests {
             fixture.as_owner(manual("exact", None), "session", 8),
             Err(INVALID_REQUEST)
         );
-        let status = fixture.run(manual("exact", Some(15.0))).unwrap();
+        assert_eq!(
+            fixture.run(manual("exact", Some(15.0))),
+            Ok(json!({ "policySaved": true }))
+        );
+        let status = fixture.run(Action::Status).unwrap();
         assert_eq!(status["limit"], 15.0);
         assert_eq!(status["enabled"], true);
         assert_eq!(status["usedToday"], 0.0);
@@ -763,9 +795,46 @@ mod tests {
         fixture.elapsed(PENDING_AGE + Duration::from_millis(1));
         assert_eq!(
             fixture.run(manual("expire", Some(50.0))),
-            Err(INVALID_REQUEST)
+            Err(APPROVAL_EXPIRED)
         );
         assert_eq!(fixture.run(Action::Status).unwrap()["enabled"], false);
+    }
+
+    #[test]
+    fn spending_manual_checks_expiry_and_session_at_the_commit_point() {
+        let fixture = Fixture::new();
+        fixture.run(request("slow", 5.0)).unwrap();
+        let readings = std::cell::Cell::new(0);
+        assert_eq!(
+            fixture.spending.dispatch_with(
+                manual("slow", Some(50.0)),
+                Some("session"),
+                Some(7),
+                || {
+                    let mut now = fixture.now;
+                    if readings.replace(readings.get() + 1) > 0 {
+                        now.instant += PENDING_AGE + Duration::from_millis(1);
+                    }
+                    now
+                },
+                || true,
+            ),
+            Err(APPROVAL_EXPIRED)
+        );
+        fixture.run(request("closed", 5.0)).unwrap();
+        assert_eq!(
+            fixture.spending.dispatch_with(
+                manual("closed", Some(50.0)),
+                Some("session"),
+                Some(7),
+                || fixture.now,
+                || false,
+            ),
+            Err(INVALID_REQUEST)
+        );
+        let status = fixture.run(Action::Status).unwrap();
+        assert_eq!(status["enabled"], false);
+        assert_eq!(status["approvedToday"], 0.0);
     }
 
     #[test]
@@ -796,11 +865,13 @@ mod tests {
             Err(INVALID_GRANT)
         );
         assert_eq!(fixture.run(settle("held", 9.01)), Err(INVALID_GRANT));
-        let status = fixture.run(settle("held", 2.0)).unwrap();
+        assert_eq!(fixture.run(settle("held", 2.0)), Ok(Value::Null));
+        let status = fixture.run(Action::Status).unwrap();
         assert_eq!(status["usedToday"], 2.0);
         assert_eq!(status["approvedToday"], 9.0);
         assert_eq!(status["audit"][1]["used"], 2.0);
-        assert_eq!(fixture.run(settle("held", 2.0)).unwrap(), status);
+        assert_eq!(fixture.run(settle("held", 2.0)), Ok(Value::Null));
+        assert_eq!(fixture.run(Action::Status).unwrap(), status);
         assert_eq!(fixture.run(settle("held", 0.0)), Err(INVALID_GRANT));
         assert_eq!(fixture.run(verify("held")), Err(INVALID_GRANT));
         assert_eq!(
@@ -825,7 +896,7 @@ mod tests {
         fixture.elapsed(Duration::from_millis(1));
         assert_eq!(fixture.run(verify("after")), Err(INVALID_GRANT));
         fixture.run(request("pending", 5.0)).unwrap();
-        fixture.run(Action::Reset).unwrap();
+        fixture.run(Action::Reset { credential: None }).unwrap();
         assert_eq!(
             fixture.run(manual("pending", Some(10.0))),
             Err(INVALID_REQUEST)
@@ -847,10 +918,8 @@ mod tests {
         assert_eq!(fixture.run(Action::Status).unwrap()["usedToday"], 0.0);
         assert_eq!(fixture.run(verify("yesterday")), Ok(Value::Null));
         fixture.run(request("today", 10.0)).unwrap();
-        assert_eq!(
-            fixture.run(settle("yesterday", 1.0)).unwrap()["usedToday"],
-            10.0
-        );
+        assert_eq!(fixture.run(settle("yesterday", 1.0)), Ok(Value::Null));
+        assert_eq!(fixture.run(Action::Status).unwrap()["usedToday"], 10.0);
         fixture.spending = Spending::new(fixture.spending.path.clone());
         fixture.now.day = fixture.now.day.pred_opt().unwrap();
         assert_eq!(
@@ -915,11 +984,38 @@ mod tests {
                 Some("session"),
                 Some(7),
                 || fixture.now,
+                || true,
             )
             .unwrap();
         assert_eq!(result["automatic"], false);
         assert_eq!(result["enabled"], false);
         assert_eq!(result["usedToday"], 60.0);
+    }
+
+    #[test]
+    fn spending_fresh_settings_consent_uses_the_replacement_credential() {
+        let mut fixture = Fixture::new();
+        fixture.settings(true, 100.0);
+        fixture.run(request("before", 60.0)).unwrap();
+        let replacement = "2".repeat(64);
+        fixture
+            .run(Action::Reset {
+                credential: Some(replacement.clone()),
+            })
+            .unwrap();
+        fixture.settings(true, 100.0);
+        fixture.spending = Spending::new(fixture.spending.path.clone());
+        let result = fixture
+            .run(Action::Request {
+                id: "after".into(),
+                maximum: 40.0,
+                client: "Test AI app".into(),
+                credential: replacement,
+            })
+            .unwrap();
+        assert_eq!(result["automatic"], true);
+        assert_eq!(result["enabled"], true);
+        assert_eq!(result["usedToday"], 100.0);
     }
 
     #[test]
@@ -933,8 +1029,9 @@ mod tests {
         fixture.settings(false, 100.0);
         let result = fixture.run(manual("earlier", Some(0.0))).unwrap();
         assert_eq!(result["policySaved"], false);
-        assert_eq!(result["enabled"], false);
-        assert_eq!(result["approvedToday"], 12.0);
+        let status = fixture.run(Action::Status).unwrap();
+        assert_eq!(status["enabled"], false);
+        assert_eq!(status["approvedToday"], 12.0);
     }
 
     #[test]
@@ -946,7 +1043,13 @@ mod tests {
         }
         fixture.spending.save(&journal).unwrap();
         assert_eq!(fixture.run(request("overflow", 1.0)), Err(FULL));
-        assert_eq!(fixture.run(Action::Reset).unwrap()["enabled"], false);
-        assert_eq!(fixture.run(Action::Reset).unwrap()["enabled"], false);
+        assert_eq!(
+            fixture.run(Action::Reset { credential: None }).unwrap()["enabled"],
+            false
+        );
+        assert_eq!(
+            fixture.run(Action::Reset { credential: None }).unwrap()["enabled"],
+            false
+        );
     }
 }

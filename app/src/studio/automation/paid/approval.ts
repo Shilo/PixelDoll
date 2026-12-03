@@ -40,7 +40,8 @@ export function answerApproval(id: string, approved: boolean, dailyLimit?: numbe
 export function askApproval(
 	approval: Approval,
 	signal: AbortSignal,
-	record?: (dailyLimit?: number) => Promise<void>
+	record?: (dailyLimit?: number) => Promise<ApprovalAnswer | void>,
+	cancelRecord?: () => void
 ): Promise<ApprovalAnswer> {
 	if (pending)
 		throw new AgentError(
@@ -52,7 +53,10 @@ export function askApproval(
 	return new Promise((resolve) => {
 		let settled = false;
 		let answering = false;
-		const cancel = () => settle('canceled');
+		const cancel = () => {
+			if (answering) cancelRecord?.();
+			else settle('canceled');
+		};
 		const settle = (result: ApprovalAnswer) => {
 			if (settled) return;
 			settled = true;
@@ -62,22 +66,31 @@ export function askApproval(
 			publish();
 			resolve(result);
 		};
+		const deadline = performance.now() + 5 * 60_000;
 		const timer = setTimeout(() => settle('timeout'), 5 * 60_000);
 		signal.addEventListener('abort', cancel, { once: true });
 		pending = {
 			approval,
 			answer(approved, dailyLimit) {
 				if (answering || settled) return;
+				if (performance.now() >= deadline) {
+					settle('timeout');
+					return;
+				}
 				if (!approved || !record) {
 					settle(approved ? 'allowed' : 'denied');
 					return;
 				}
 				answering = true;
+				// Once submitted, native expiry and cancellation arbitrate the same journal write.
+				clearTimeout(timer);
 				void record(dailyLimit).then(
-					() => settle('allowed'),
+					(result) => settle(result ?? 'allowed'),
 					(error) => {
 						console.error('PixelDoll could not record the spending approval.', error);
-						settle('allowed');
+						settle(
+							signal.aborted ? 'canceled' : performance.now() >= deadline ? 'timeout' : 'allowed'
+						);
 					}
 				);
 			}

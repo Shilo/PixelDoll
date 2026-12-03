@@ -87,6 +87,7 @@
 	"retrySpending": "Try again",
 	"autoApprovalSaveFailed": "Approved this request only. Auto-approval couldn’t be saved.",
 	"spendingActivity": "AI spending approvals",
+	"spendingActivityUnavailable": "Spending activity is unavailable.",
 	"spendingActivityManual": "{app}: approved up to {maximum} gens",
 	"spendingActivityAuto": "{app}: auto-approved up to {maximum} gens",
 	"spendingActivityEnabled": "Auto-approval on: {limit}",

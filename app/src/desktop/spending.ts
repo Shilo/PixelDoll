@@ -47,17 +47,25 @@ export async function spendingStatus() {
 
 let reset: Promise<void> | undefined;
 let lastResetRevision = 0;
-let resetRequested = 0;
+let resetRequested = { revision: 0, key: '' };
 
-export function resetSpendingForCredential(revision: number) {
-	resetRequested = Math.max(resetRequested, revision);
-	if (lastResetRevision >= resetRequested) return;
+async function credentialFingerprint(key: string) {
+	const saltKey = 'pixeldoll.desktopSpendingSalt';
+	const salt = localStorage.getItem(saltKey) ?? crypto.randomUUID();
+	localStorage.setItem(saltKey, salt);
+	return sha256(`pixelDoll:spending:${salt}:${key}`);
+}
+
+export function resetSpendingForCredential(revision: number, key: string) {
+	if (revision > resetRequested.revision) resetRequested = { revision, key };
+	if (lastResetRevision >= resetRequested.revision) return;
 	if (!reset) {
 		reset = (async () => {
 			const bridge = await withSpendingBridge();
-			while (bridge && lastResetRevision < resetRequested) {
-				const revision = resetRequested;
-				await bridge({ kind: 'reset' }).then(changed);
+			while (bridge && lastResetRevision < resetRequested.revision) {
+				const { revision, key } = resetRequested;
+				const credential = key ? await credentialFingerprint(key) : undefined;
+				await bridge({ kind: 'reset', credential }).then(changed);
 				lastResetRevision = revision;
 			}
 		})().finally(() => {
@@ -73,15 +81,14 @@ export async function requestSpending(
 	maximum: number,
 	client: string,
 	revision: number,
-	key: string
+	key: string,
+	signal: AbortSignal
 ) {
 	const bridge = await withSpendingBridge();
 	if (!bridge) return;
-	await resetSpendingForCredential(revision);
-	const saltKey = 'pixeldoll.desktopSpendingSalt';
-	const salt = localStorage.getItem(saltKey) ?? crypto.randomUUID();
-	localStorage.setItem(saltKey, salt);
-	const credential = await sha256(`pixelDoll:spending:${salt}:${key}`);
+	await resetSpendingForCredential(revision, key);
+	const credential = await credentialFingerprint(key);
+	if (signal.aborted) return;
 	const result = await bridge<SpendingStatus & { automatic: boolean }>(
 		{ kind: 'request', id, maximum, client, credential },
 		session
@@ -93,7 +100,8 @@ export async function requestSpending(
 			bridge<{ policySaved: boolean }>({ kind: 'manual', id, limit }, session).then(
 				changed,
 				(error) => {
-					markSpendingAuditIncomplete();
+					if (error !== 'spending_invalid_request' && error !== 'spending_approval_expired')
+						markSpendingAuditIncomplete();
 					throw error;
 				}
 			),

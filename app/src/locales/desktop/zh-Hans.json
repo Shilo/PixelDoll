@@ -87,6 +87,7 @@
 	"retrySpending": "重试",
 	"autoApprovalSaveFailed": "仅批准了这次请求，未能保存自动批准设置。",
 	"spendingActivity": "AI 用量审批",
+	"spendingActivityUnavailable": "支出活动暂不可用。",
 	"spendingActivityManual": "{app}：已批准最多 {maximum} 次生成",
 	"spendingActivityAuto": "{app}：已自动批准最多 {maximum} 次生成",
 	"spendingActivityEnabled": "自动批准已开启：{limit}",

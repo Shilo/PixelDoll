@@ -87,6 +87,7 @@
 	"retrySpending": "Erneut versuchen",
 	"autoApprovalSaveFailed": "Nur diese Anfrage wurde genehmigt. Die automatische Genehmigung konnte nicht gespeichert werden.",
 	"spendingActivity": "Ausgabengenehmigungen für KI-Apps",
+	"spendingActivityUnavailable": "Die Ausgabenaktivität konnte nicht geladen werden.",
 	"spendingActivityManual": "{app}: bis zu {maximum} Gen. genehmigt",
 	"spendingActivityAuto": "{app}: bis zu {maximum} Gen. automatisch genehmigt",
 	"spendingActivityEnabled": "Automatische Genehmigung an: {limit}",

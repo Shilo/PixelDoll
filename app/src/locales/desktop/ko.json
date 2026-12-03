@@ -87,6 +87,7 @@
 	"retrySpending": "다시 시도",
 	"autoApprovalSaveFailed": "이 요청만 승인했습니다. 자동 승인을 저장하지 못했습니다.",
 	"spendingActivity": "AI 지출 승인",
+	"spendingActivityUnavailable": "지출 활동을 불러올 수 없습니다.",
 	"spendingActivityManual": "{app}: 최대 {maximum}회 생성 승인",
 	"spendingActivityAuto": "{app}: 최대 {maximum}회 생성 자동 승인",
 	"spendingActivityEnabled": "자동 승인 켜짐: {limit}",

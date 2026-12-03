@@ -175,7 +175,8 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 					generations,
 					clientLabel,
 					grant.revision,
-					app.key
+					app.key,
+					approvalSignal
 				);
 			} catch (error) {
 				console.warn('PixelDoll could not check the automatic spending policy.', error);
@@ -193,6 +194,12 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			return { data: { ...request, budget: budgetView(scope) } };
 		}
 		const pendingSpending = spending;
+		const cancelPending = () => {
+			void pendingSpending
+				?.cancel()
+				.catch(() => console.warn('PixelDoll could not clear an unused approval.'));
+		};
+		let committed = false;
 		const decision = askApproval(
 			{
 				id: request.activityId,
@@ -210,13 +217,16 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			},
 			approvalSignal,
 			pendingSpending &&
-				(async (limit) => {
-					if (!valid()) return;
+				(async (limit): Promise<ApprovalAnswer | void> => {
+					if (!valid()) return 'canceled';
 					try {
 						const result = await pendingSpending.approve(limit);
+						committed = true;
 						if (limit !== undefined && !result.policySaved)
 							throw new Error('The spending policy changed.');
 					} catch (error) {
+						if (error === 'spending_approval_expired') return 'timeout';
+						if (error === 'spending_invalid_request') return 'canceled';
 						console.warn('PixelDoll could not save AI spending policy or activity.', error);
 						if (limit !== undefined && valid()) {
 							void Promise.all([
@@ -228,19 +238,18 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 								)
 								.catch(() => console.warn('PixelDoll could not show the auto-approval notice.'));
 						}
+						if (!committed) throw error;
 					}
-				})
+				}),
+			cancelPending
 		);
 		void decision
 			.then((answer) => {
-				request.answer = valid() ? answer : 'canceled';
+				request.answer = committed || valid() || answer === 'timeout' ? answer : 'canceled';
 				if (request.answer === 'allowed') {
 					if (session && isDesktop() && !pendingSpending) markSpendingAuditIncomplete();
-					activate();
-				} else if (pendingSpending)
-					void pendingSpending
-						.cancel()
-						.catch(() => console.warn('PixelDoll could not clear an unused approval.'));
+					if (valid()) activate();
+				} else cancelPending();
 				if (request.answer === 'denied' || request.answer === 'timeout') scope.refusals++;
 			})
 			.finally(finish);

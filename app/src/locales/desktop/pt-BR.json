@@ -87,6 +87,7 @@
 	"retrySpending": "Tentar novamente",
 	"autoApprovalSaveFailed": "Apenas esta solicitação foi aprovada. Não foi possível salvar a aprovação automática.",
 	"spendingActivity": "Aprovações de gastos com IA",
+	"spendingActivityUnavailable": "A atividade de gastos está indisponível.",
 	"spendingActivityManual": "{app}: até {maximum} gerações aprovadas",
 	"spendingActivityAuto": "{app}: até {maximum} gerações aprovadas automaticamente",
 	"spendingActivityEnabled": "Aprovação automática ativada: {limit}",

@@ -87,6 +87,7 @@
 	"retrySpending": "再試行",
 	"autoApprovalSaveFailed": "このリクエストのみ承認しました。自動承認は保存できませんでした。",
 	"spendingActivity": "AI の利用枠の承認",
+	"spendingActivityUnavailable": "支出アクティビティを表示できません。",
 	"spendingActivityManual": "{app}：最大 {maximum} 生成を承認",
 	"spendingActivityAuto": "{app}：最大 {maximum} 生成を自動承認",
 	"spendingActivityEnabled": "自動承認オン：{limit}",

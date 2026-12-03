@@ -87,6 +87,7 @@
 	"retrySpending": "Réessayer",
 	"autoApprovalSaveFailed": "Seule cette demande a été approuvée. L’approbation automatique n’a pas pu être enregistrée.",
 	"spendingActivity": "Approbations de dépenses des applications d’IA",
+	"spendingActivityUnavailable": "L’activité des dépenses est indisponible.",
 	"spendingActivityManual": "{app} : jusqu’à {maximum} générations approuvées",
 	"spendingActivityAuto": "{app} : jusqu’à {maximum} générations approuvées automatiquement",
 	"spendingActivityEnabled": "Approbation automatique activée : {limit}",

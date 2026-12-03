@@ -5,6 +5,7 @@
 	import { spendingChanged, spendingStatus, type SpendingAudit } from '../spending.ts';
 
 	let entries = $state<SpendingAudit[]>([]);
+	let unavailable = $state(false);
 	let revision = 0;
 	const uid = $props.id();
 
@@ -12,9 +13,12 @@
 		const requested = ++revision;
 		try {
 			const status = await spendingStatus();
-			if (requested === revision && status) entries = [...status.audit].reverse();
+			if (requested !== revision) return;
+			entries = status ? [...status.audit].reverse() : [];
+			unavailable = false;
 		} catch (error) {
 			console.warn('PixelDoll could not read AI spending activity.', error);
+			if (requested === revision) unavailable = true;
 		}
 	}
 
@@ -42,13 +46,17 @@
 
 <svelte:window onfocus={refresh} />
 
-{#if entries.length}
+{#if entries.length || unavailable}
 	<section aria-labelledby="{uid}-heading">
 		<h3 id="{uid}-heading">{text('spendingActivity')}</h3>
-		<ul>
-			{#each entries as entry, index (`${entry.at}:${index}`)}
-				<li>{describe(entry)}</li>
-			{/each}
-		</ul>
+		{#if unavailable}
+			<p class="bu-muted" role="status">{text('spendingActivityUnavailable')}</p>
+		{:else}
+			<ul>
+				{#each entries as entry, index (`${entry.at}:${index}`)}
+					<li>{describe(entry)}</li>
+				{/each}
+			</ul>
+		{/if}
 	</section>
 {/if}

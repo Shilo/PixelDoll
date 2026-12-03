@@ -29,6 +29,8 @@ Automatic approvals start off. One device-wide policy covers the connected AI ap
 
 Each automatic grant reserves its full maximum in the native journal before Studio can use it. Once a grant closes and its work settles, the journal returns unused capacity to the day that held the reservation. Ambiguous work retains its reserved amount, and an interrupted renderer leaves its outstanding reservations in the journal. Manual approvals add context in Activity without consuming the automatic allowance. Disabling the policy invalidates existing automatic grants. The paid queue still checks the credential revision and the native client lease before sending each request.
 
+Lowering the daily limit affects new automatic approvals. Existing grants retain their approved ceiling until they expire. An open grant counts toward its reservation day, so up to two daily allowances can overlap around midnight within the 15-minute grant window. A paid request that has passed its final check and been handed to the queue for submission can still charge after approval is turned off.
+
 The hosted Studio can ask the native shell to enable the policy only as part of answering a tracked, pending request. The bundled settings window has a separate settings action. A device-salted credential fingerprint prevents an earlier account’s policy from carrying over when the key changes. The policy and Activity journal are outside the library, preferences, backups and MCP tool catalog. The hosted renderer already answers spending approvals. A compromised deployment could also persist automatic approval through this command, and that policy may survive a later healthy deployment.
 
 ### Hosted tool results

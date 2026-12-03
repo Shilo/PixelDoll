@@ -87,6 +87,7 @@
 	"retrySpending": "Tekrar dene",
 	"autoApprovalSaveFailed": "Yalnızca bu istek onaylandı. Otomatik onay kaydedilemedi.",
 	"spendingActivity": "Yapay zekâ harcama onayları",
+	"spendingActivityUnavailable": "Harcama etkinliği kullanılamıyor.",
 	"spendingActivityManual": "{app}: en fazla {maximum} üretim onaylandı",
 	"spendingActivityAuto": "{app}: en fazla {maximum} üretim otomatik onaylandı",
 	"spendingActivityEnabled": "Otomatik onay açık: {limit}",

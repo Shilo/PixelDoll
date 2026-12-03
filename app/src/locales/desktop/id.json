@@ -87,6 +87,7 @@
 	"retrySpending": "Coba lagi",
 	"autoApprovalSaveFailed": "Hanya permintaan ini yang disetujui. Persetujuan otomatis tidak dapat disimpan.",
 	"spendingActivity": "Persetujuan pengeluaran AI",
+	"spendingActivityUnavailable": "Aktivitas pengeluaran tidak tersedia.",
 	"spendingActivityManual": "{app}: hingga {maximum} gen disetujui",
 	"spendingActivityAuto": "{app}: hingga {maximum} gen disetujui otomatis",
 	"spendingActivityEnabled": "Persetujuan otomatis aktif: {limit}",

@@ -273,19 +273,28 @@ pub async fn desktop_spending(
     async_runtime::spawn_blocking(move || {
         let generation = renderer.borrow();
         let current = renderer_generation.as_deref() == Some(generation.to_string().as_str());
+        let session_active = || {
+            session
+                .as_deref()
+                .is_some_and(|id| broker.session_is_active(id))
+        };
         match &action {
             Action::Status if main || local => {}
             Action::Settings { .. } if local => {}
-            Action::Request { .. } | Action::Manual { .. } | Action::Verify { .. }
-                if main
-                    && current
-                    && session
-                        .as_deref()
-                        .is_some_and(|id| broker.session_is_active(id)) => {}
-            Action::Cancel { .. } | Action::Settle { .. } | Action::Reset if main && current => {}
+            Action::Request { .. } | Action::Verify { .. }
+                if main && current && session_active() => {}
+            Action::Manual { .. } if main && current => {}
+            Action::Manual { .. } => return Err("spending_invalid_request"),
+            Action::Cancel { .. } | Action::Settle { .. } | Action::Reset { .. }
+                if main && current => {}
             _ => return Err("spending_unavailable"),
         }
-        spending.dispatch(action, session.as_deref(), Some(*generation))
+        spending.dispatch(
+            action,
+            session.as_deref(),
+            Some(*generation),
+            session_active,
+        )
     })
     .await
     .map_err(|_| "spending_unavailable")?
