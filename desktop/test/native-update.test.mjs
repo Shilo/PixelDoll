@@ -104,7 +104,7 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	let manifests = 0;
 	let downloads = 0;
 	const tls = createTlsServer({
-		cert: await readFile(join(root, 'updater-test-ca.pem')),
+		cert: await readFile(join(root, 'localhost.pem')),
 		key: await readFile(join(root, 'localhost.key'))
 	}, (request, response) => {
 		if (request.url === '/desktop.json') {

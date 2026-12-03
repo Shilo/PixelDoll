@@ -38,5 +38,11 @@ jobs:
           export PIXELDOLL_UPDATER_TEST_ROOT="$(cygpath -w "$RUNNER_TEMP")\pd-updater-fixture"
           test_root="$(cygpath -u "$PIXELDOLL_UPDATER_TEST_ROOT")"
           mkdir -p "$test_root"
-          MSYS2_ARG_CONV_EXCL='*' openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=PixelDoll Updater Rehearsal' -addext 'subjectAltName=IP:127.0.0.1' -addext 'basicConstraints=critical,CA:FALSE' -keyout "$PIXELDOLL_UPDATER_TEST_ROOT/localhost.key" -out "$PIXELDOLL_UPDATER_TEST_ROOT/updater-test-ca.pem"
+          export MSYS2_ARG_CONV_EXCL='*'
+          cd "$test_root"
+          openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1 -subj '/CN=PixelDoll Updater Rehearsal CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign' -keyout fixture-ca.key -out updater-test-ca.pem
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' -keyout localhost.key -out localhost.csr
+          printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'subjectAltName=IP:127.0.0.1' 'extendedKeyUsage=serverAuth' > localhost.ext
+          openssl x509 -req -in localhost.csr -CA updater-test-ca.pem -CAkey fixture-ca.key -CAcreateserial -days 1 -sha256 -extfile localhost.ext -out localhost.pem
+          cd "$GITHUB_WORKSPACE"
           node --test desktop/test/native-update.test.mjs

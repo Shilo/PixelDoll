@@ -2886,6 +2886,7 @@ dependencies = [
  "pixeldoll-mcp",
  "pixeldoll-registration",
  "reqwest",
+ "rustls",
  "serde_json",
  "tauri",
  "tauri-build",

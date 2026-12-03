@@ -870,8 +870,8 @@ Function .onInstSuccess
     ${IfNot} ${Errors}
       ${GetOptions} $CMDLINE "/ARGS" $R0
       ${If} $NativeRestart = 1
-        ; The per-user native installer runs in Studio's session and inherits its environment.
-        Exec '"$INSTDIR\${MAINBINARYNAME}.exe" $R0'
+        ; A user-approved restart opens Studio even if an AI app originally launched it hidden.
+        Exec '"$INSTDIR\${MAINBINARYNAME}.exe"'
       ${Else}
         nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
       ${EndIf}

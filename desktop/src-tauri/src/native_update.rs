@@ -152,6 +152,11 @@ fn prepare(app: &AppHandle) -> UpdateResult<NativeUpdate> {
                 && release.version.cmp_precedence(&current).is_gt()
         })
         .build()?;
+    // Tauri installs Ring when it fetches updates itself. The bounded downloader
+    // uses reqwest directly, so initialize the same provider here.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
     let client = Client::builder()
         .https_only(true)
         .redirect(Policy::custom(|attempt| {
