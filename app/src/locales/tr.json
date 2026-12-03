@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Bu karakter artık kayıtlı değil.",
 		"withItems": "Eşyalarla birlikte",
-		"itemCost": {
-			"one": "{cost} · {n} eşya",
-			"other": "{cost} · {n} eşya"
-		},
 		"noGenerationDetailsWereSavedForThis": "Bu karakterin üretim ayrıntıları kaydedilmemiş."
 	},
 	"directionsSheet": {
@@ -3699,8 +3695,8 @@
 		"recordedUsage": "Kayıtlı kullanım",
 		"savedArtworkOnly": "Yalnızca kayıtlı görseller",
 		"unpriced": {
-			"one": "Fiyatı bilinmeyen çağrı: {n}",
-			"other": "Fiyatı bilinmeyen çağrı: {n}"
+			"one": "Maliyeti bildirilmeyen {n} istek",
+			"other": "Maliyeti bildirilmeyen {n} istek"
 		}
 	},
 	"shortcut": {
@@ -4039,6 +4035,7 @@
 		"open": "Karakteri aç",
 		"frameSection": "Çerçeve ve yönler",
 		"costSection": "Maliyet",
+		"generationValue": "Üretim değeri {n}. kademenin liste fiyatıyla tahmin edilir",
 		"adjustFrameDetail": "Çerçeve boyutunu ya da karakterin içindeki yerini değiştir.",
 		"directionsDetail": "Hangi yönlerin çizileceğini ve hangilerinin aynalanacağını seç.",
 		"costEstimateDetail": "Ek hareket, durum ve eşyaların maliyetini tahmin et.",

@@ -449,9 +449,6 @@
 	"detailsSheet": {
 		"notSaved": "이 캐릭터는 더 이상 저장되어 있지 않아요.",
 		"withItems": "아이템 포함",
-		"itemCost": {
-			"other": "{cost} · 아이템 {n}개"
-		},
 		"noGenerationDetailsWereSavedForThis": "이 캐릭터에 저장된 생성 세부 정보가 없어요."
 	},
 	"directionsSheet": {
@@ -3592,7 +3589,7 @@
 		"recordedUsage": "기록된 사용량",
 		"savedArtworkOnly": "저장된 아트만",
 		"unpriced": {
-			"other": "요금 정보 없는 호출 {n}건"
+			"other": "비용이 보고되지 않은 요청 {n}건"
 		}
 	},
 	"shortcut": {
@@ -3926,6 +3923,7 @@
 		"open": "캐릭터 열기",
 		"frameSection": "프레임 및 방향",
 		"costSection": "비용",
+		"generationValue": "생성량의 금액은 티어 {n}의 정가를 기준으로 추정해요",
 		"adjustFrameDetail": "프레임 크기나 그 안의 캐릭터 위치를 바꿉니다.",
 		"directionsDetail": "그릴 방향과 다른 방향을 반전할 방향을 고릅니다.",
 		"costEstimateDetail": "동작, 상태, 아이템을 더하면 드는 비용을 추정합니다.",

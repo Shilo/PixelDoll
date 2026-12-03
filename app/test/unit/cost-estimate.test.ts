@@ -6,15 +6,13 @@ import {
 	characterOf,
 	currentGens,
 	newCharacter,
-	planRate,
-	pricedTier,
 	projectedUsd,
 	savingTips,
 	seedInputs,
-	spentUsd,
-	usdOf,
 	type CostInputs
 } from '../../src/studio/costEstimate.ts';
+import { planRate, pricedTier, spentUsd, usdOf } from '../../src/lib/pixellab/plans.ts';
+import { characterRecordedCost } from '../../src/lib/store/generation.ts';
 import {
 	builtInMotion,
 	estimate,
@@ -773,6 +771,43 @@ describe('cost estimate', () => {
 		// The paid State is the only paid art on the copy.
 		expect(r.total).toBe(r.states.gens);
 		expect(r.states).toMatchObject({ route: 'pixen', assumed: false });
+	});
+
+	test('recorded character spend counts only its own distinct paid receipts', () => {
+		const m = demoFixture();
+		expect(characterRecordedCost(m)).toEqual({
+			generations: 0,
+			usd: 0,
+			unknown: 0,
+			calls: 0,
+			replaced: 0
+		});
+		const jointCheck = call('/estimate-skeleton', 0.1);
+		m.items[0].provenance.push(
+			jointCheck,
+			{ ...jointCheck, produced: ['walk/south/0'] },
+			{ ...jointCheck, createdAt: '2026-11-22T00:01:00Z', replaced: true }
+		);
+		const dollars = call('/edit-image-pro-flash', 0, { jobId: 'item-job', usage: { usd: 0.08 } });
+		m.items[1].provenance.push(
+			{ ...dollars, usage: undefined },
+			dollars,
+			call('/edit-animation-v2', 0, { jobId: 'unreported-job', usage: {} })
+		);
+		m.items[2].copiedFrom = { id: 'rig-other', name: 'Other' };
+		m.items[2].provenance.push(call('/edit-animation-v2', 10, { jobId: 'another-characters-job' }));
+
+		expect(characterRecordedCost(m, 'body')).toEqual({
+			generations: 0.2,
+			usd: 0,
+			unknown: 0,
+			calls: 2,
+			replaced: 1
+		});
+		const total = characterRecordedCost(m);
+		expect(total).toEqual({ generations: 0.2, usd: 0.08, unknown: 1, calls: 4, replaced: 1 });
+		expect(of(m).spent).toEqual(total);
+		expect(spentUsd(total, planRate(1))).toBeCloseTo(0.0812);
 	});
 
 	test('prices each facing of a saved move by its own route', () => {

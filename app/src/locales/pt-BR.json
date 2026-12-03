@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Este personagem não está mais salvo.",
 		"withItems": "Com itens",
-		"itemCost": {
-			"one": "{cost} · {n} item",
-			"other": "{cost} · {n} itens"
-		},
 		"noGenerationDetailsWereSavedForThis": "Nenhum detalhe de geração foi salvo para este personagem."
 	},
 	"directionsSheet": {
@@ -3707,8 +3703,8 @@
 		"recordedUsage": "Uso registrado",
 		"savedArtworkOnly": "Só arte salva",
 		"unpriced": {
-			"one": "{n} chamada sem preço",
-			"other": "{n} chamadas sem preço"
+			"one": "{n} chamada sem custo informado",
+			"other": "{n} chamadas sem custo informado"
 		}
 	},
 	"shortcut": {
@@ -4047,6 +4043,7 @@
 		"open": "Abrir personagem",
 		"frameSection": "Quadro e direções",
 		"costSection": "Custo",
+		"generationValue": "Valor das gerações estimado pelo preço de tabela do nível {n}",
 		"adjustFrameDetail": "Mude o tamanho do quadro ou onde o personagem fica nele.",
 		"directionsDetail": "Escolha quais direções são desenhadas e quais espelham outra.",
 		"costEstimateDetail": "Estime quanto custariam mais movimentos, estados e itens.",

@@ -449,9 +449,6 @@
 	"detailsSheet": {
 		"notSaved": "Karakter ini tidak lagi tersimpan.",
 		"withItems": "Dengan item",
-		"itemCost": {
-			"other": "{cost} · {n} item"
-		},
 		"noGenerationDetailsWereSavedForThis": "Tidak ada detail generasi yang tersimpan untuk karakter ini."
 	},
 	"directionsSheet": {
@@ -3592,7 +3589,7 @@
 		"recordedUsage": "Penggunaan tercatat",
 		"savedArtworkOnly": "Hanya gambar tersimpan",
 		"unpriced": {
-			"other": "{n} panggilan tanpa harga"
+			"other": "{n} permintaan tanpa biaya yang dilaporkan"
 		}
 	},
 	"shortcut": {
@@ -3926,6 +3923,7 @@
 		"open": "Buka karakter",
 		"frameSection": "Bingkai & arah",
 		"costSection": "Biaya",
+		"generationValue": "Nilai generasi diperkirakan dengan harga normal Tingkat {n}",
 		"adjustFrameDetail": "Ubah ukuran bingkai atau posisi karakter di dalamnya.",
 		"directionsDetail": "Pilih arah mana yang digambar dan mana yang mencerminkan arah lain.",
 		"costEstimateDetail": "Perkirakan biaya gerakan, status, dan item tambahan.",

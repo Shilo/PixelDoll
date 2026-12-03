@@ -449,9 +449,6 @@
 	"detailsSheet": {
 		"notSaved": "このキャラクターは保存済みの一覧にありません。",
 		"withItems": "アイテムを含む",
-		"itemCost": {
-			"other": "{cost}・アイテム{n}個"
-		},
 		"noGenerationDetailsWereSavedForThis": "このキャラクターの生成の詳細は保存されていません。"
 	},
 	"directionsSheet": {
@@ -3592,7 +3589,7 @@
 		"recordedUsage": "記録された使用量",
 		"savedArtworkOnly": "保存済みのアートのみ",
 		"unpriced": {
-			"other": "料金不明の呼び出し{n}件"
+			"other": "料金が報告されていないリクエスト{n}件"
 		}
 	},
 	"shortcut": {
@@ -3926,6 +3923,7 @@
 		"open": "キャラクターを開く",
 		"frameSection": "フレームと向き",
 		"costSection": "コスト",
+		"generationValue": "生成数の金額換算はティア{n}の定価に基づく概算です",
 		"adjustFrameDetail": "フレームの大きさやキャラクターの位置を変えます。",
 		"directionsDetail": "描く向きと、別の向きを反転させる向きを選びます。",
 		"costEstimateDetail": "動き・状態・アイテムを追加した場合のコストを見積もります。",

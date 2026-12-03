@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Ce personnage n’est plus enregistré.",
 		"withItems": "Avec les objets",
-		"itemCost": {
-			"one": "{cost} · {n} objet",
-			"other": "{cost} · {n} objets"
-		},
 		"noGenerationDetailsWereSavedForThis": "Aucun détail de génération n’a été enregistré pour ce personnage."
 	},
 	"directionsSheet": {
@@ -3699,8 +3695,8 @@
 		"recordedUsage": "Utilisation enregistrée",
 		"savedArtworkOnly": "Visuels enregistrés uniquement",
 		"unpriced": {
-			"one": "{n} appel sans prix",
-			"other": "{n} appels sans prix"
+			"one": "{n} appel sans coût communiqué",
+			"other": "{n} appels sans coût communiqué"
 		}
 	},
 	"shortcut": {
@@ -4039,6 +4035,7 @@
 		"open": "Ouvrir le personnage",
 		"frameSection": "Cadre et directions",
 		"costSection": "Coût",
+		"generationValue": "Valeur des générations estimée au tarif catalogue du niveau {n}",
 		"adjustFrameDetail": "Modifier la taille du cadre ou la place du personnage.",
 		"directionsDetail": "Choisir les orientations dessinées et celles qui en reflètent une autre.",
 		"costEstimateDetail": "Estimer le coût de mouvements, d’états et d’objets en plus.",

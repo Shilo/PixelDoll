@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Este personaje ya no está guardado.",
 		"withItems": "Con objetos",
-		"itemCost": {
-			"one": "{cost} · {n} objeto",
-			"other": "{cost} · {n} objetos"
-		},
 		"noGenerationDetailsWereSavedForThis": "No se guardaron detalles de generación para este personaje."
 	},
 	"directionsSheet": {
@@ -3699,8 +3695,8 @@
 		"recordedUsage": "Uso registrado",
 		"savedArtworkOnly": "Solo arte guardado",
 		"unpriced": {
-			"one": "{n} llamada sin precio",
-			"other": "{n} llamadas sin precio"
+			"one": "{n} solicitud sin coste informado",
+			"other": "{n} solicitudes sin coste informado"
 		}
 	},
 	"shortcut": {
@@ -4039,6 +4035,7 @@
 		"open": "Abrir personaje",
 		"frameSection": "Marco y direcciones",
 		"costSection": "Coste",
+		"generationValue": "Valor de las generaciones estimado a la tarifa de lista del nivel {n}",
 		"adjustFrameDetail": "Cambia el tamaño del marco o dónde se sitúa el personaje.",
 		"directionsDetail": "Elige qué orientaciones se dibujan y cuáles reflejan otra.",
 		"costEstimateDetail": "Calcula cuánto costarían más movimientos, estados y objetos.",

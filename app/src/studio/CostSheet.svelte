@@ -11,7 +11,7 @@
 	import { ChevronRight, RotateCcw } from './icons.ts';
 	import { ui, doc, store } from './state.svelte.ts';
 	import { app } from '../lib/app.svelte.ts';
-	import { accountTier } from '../lib/pixellab/plans.ts';
+	import { accountTier, planRate, spentUsd, usdOf } from '../lib/pixellab/plans.ts';
 	import { listProjects } from '../lib/store/project.ts';
 	import { recordedCost } from '../lib/store/generation.ts';
 	import { openSource } from '../lib/dress/project.ts';
@@ -41,12 +41,9 @@
 		covers,
 		currentGens,
 		newCharacter,
-		planRate,
 		projectedUsd,
 		savingTips,
 		seedInputs,
-		spentUsd,
-		usdOf,
 		type CostCharacter,
 		type CostInputs,
 		type CostResult,
@@ -388,6 +385,12 @@
 									current: listUsd(current),
 									spent: usd(spentUsd(paid, rate)),
 									toGo: listUsd(toGo)
+								})}</span
+							>{/if}
+						{#if paid.unknown}<span class="faint small"
+								>{t('costSheet.unpriced', {
+									count: paid.unknown,
+									n: formatNumber(paid.unknown)
 								})}</span
 							>{/if}
 					</p>{/if}
@@ -757,10 +760,14 @@
 					)}</span
 				></span
 			>
-			<span class="cost num"
-				>{usd(spentUsd(spent, rate))}<span class="faint small">{gens(spent.generations)}</span
-				></span
-			>
+			{#if spent.calls && spent.unknown === spent.calls}
+				<span class="cost">{t('apiPeek.state.costUnknown')}</span>
+			{:else}
+				<span class="cost num"
+					>{usd(spentUsd(spent, rate))}<span class="faint small">{gens(spent.generations)}</span
+					></span
+				>
+			{/if}
 		</div>
 	{/if}
 {/snippet}

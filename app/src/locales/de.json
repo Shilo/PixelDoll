@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "Diese Figur ist nicht mehr gespeichert.",
 		"withItems": "Mit Gegenständen",
-		"itemCost": {
-			"one": "{cost} · {n} Gegenstand",
-			"other": "{cost} · {n} Gegenstände"
-		},
 		"noGenerationDetailsWereSavedForThis": "Für diese Figur wurden keine Generierungsdetails gespeichert."
 	},
 	"directionsSheet": {
@@ -3699,8 +3695,8 @@
 		"recordedUsage": "Erfasster Verbrauch",
 		"savedArtworkOnly": "Nur gespeicherte Grafiken",
 		"unpriced": {
-			"one": "{n} Aufruf ohne Preis",
-			"other": "{n} Aufrufe ohne Preis"
+			"one": "{n} Aufruf ohne gemeldete Kosten",
+			"other": "{n} Aufrufe ohne gemeldete Kosten"
 		}
 	},
 	"shortcut": {
@@ -4039,6 +4035,7 @@
 		"open": "Figur öffnen",
 		"frameSection": "Rahmen & Richtungen",
 		"costSection": "Kosten",
+		"generationValue": "Gegenwert der Generationen zum Listenpreis von Stufe {n} geschätzt",
 		"adjustFrameDetail": "Rahmengröße oder Position der Figur darin ändern.",
 		"directionsDetail": "Wählen, welche Blickrichtungen gezeichnet und welche gespiegelt werden.",
 		"costEstimateDetail": "Schätzen, was weitere Bewegungen, Zustände und Gegenstände kosten.",

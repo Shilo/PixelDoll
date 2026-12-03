@@ -32,12 +32,13 @@ import {
 import { requireSlot } from '../lib/items/slots.ts';
 import { hasCompleteCells } from '../lib/dress/dress.ts';
 import {
+	characterRecordedCost,
 	creationCall,
-	ownProvenance,
+	hasBundledArtwork,
 	recordedCost,
 	type RecordedCost
 } from '../lib/store/generation.ts';
-import { PLAN_PRICES, type PricedTier } from '../lib/pixellab/plans.ts';
+import { spentUsd, usdOf, type Rate } from '../lib/pixellab/plans.ts';
 import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
 import {
 	EST,
@@ -150,11 +151,6 @@ const STATE_ROUTES: Record<string, StateRoute> = {
 	'/edit-image-pixen': 'pixen',
 	'/edit-image-pro-flash': 'pro-flash'
 };
-/** The bundled demo's records carry no request hash: the person never paid for them. */
-/** The bundled demo's records carry no request hash (every paid record has one), so art from the demo, and every
- *  copy of it, keeps that record however much paid work is added later. */
-const bundled = (item: Pick<Item, 'provenance'> | undefined) =>
-	!!item?.provenance?.some((p) => !p.requestHash);
 const drawnOf = (directions: readonly RigDirection[]) =>
 	directions.filter((d) => !d.mirrorOf).map((d) => d.id);
 export const isMove = (a: RigAnimation) => a.kind !== 'state' && a.id !== DEFAULT_MOVE;
@@ -239,7 +235,7 @@ export function characterOf(id: string, m: Manifest, defaults: CostDefaults): Co
 	const states = m.rig.animations.filter((a) => a.kind === 'state' && a.id !== DEFAULT_MOVE);
 	const routes = states.map(stateRoute);
 	const generated = routes.filter((r): r is AddedStateRoute['route'] => r !== 'capture');
-	const kind = id.startsWith('fixture:') ? 'demo' : bundled(base) ? 'copy' : 'character';
+	const kind = id.startsWith('fixture:') ? 'demo' : hasBundledArtwork(base) ? 'copy' : 'character';
 	return {
 		id,
 		kind,
@@ -272,7 +268,7 @@ export function characterOf(id: string, m: Manifest, defaults: CostDefaults): Co
 				id: item.id,
 				item,
 				held: requireSlot(m, item.slot).class === 'held',
-				inherited: !!item.copiedFrom || bundled(item)
+				inherited: !!item.copiedFrom || hasBundledArtwork(item)
 			})),
 		states: routes,
 		addedState: generated.length
@@ -281,7 +277,7 @@ export function characterOf(id: string, m: Manifest, defaults: CostDefaults): Co
 		moveModel: defaults.moveModel,
 		itemDrawing: defaults.itemDrawing,
 		itemModel: defaults.itemModel,
-		spent: recordedCost(ownProvenance(m).filter((p) => !!p.requestHash))
+		spent: characterRecordedCost(m)
 	};
 }
 
@@ -876,23 +872,6 @@ export function characterCost(c: CostCharacter, inputs: CostInputs): CostResult 
 }
 
 // ---------- dollars ----------
-/** Free / Trial, unknown and unnumbered accounts are estimated at Tier 1 rates. */
-export const pricedTier = (tier: number | null): PricedTier =>
-	tier === 2 || tier === 3 ? tier : 1;
-/** A plan's price over its monthly generations. */
-export interface Rate {
-	tier: PricedTier;
-	generations: number;
-}
-/** The picked tier's published price over its published monthly generations. */
-export function planRate(tier: number): Rate {
-	const priced = pricedTier(tier);
-	return { tier: priced, generations: PLAN_PRICES[priced].generations };
-}
-export const usdOf = (gens: number, rate: Rate, price: 'low' | 'list' = 'list') =>
-	(gens * PLAN_PRICES[rate.tier][price]) / rate.generations;
-export const spentUsd = (spent: RecordedCost, rate: Rate) =>
-	usdOf(spent.generations, rate) + spent.usd;
 /** The end cost: what was really spent plus the estimate of the work still to go. */
 export const projectedUsd = (
 	spent: RecordedCost,

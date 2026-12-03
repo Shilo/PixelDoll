@@ -456,10 +456,6 @@
 	"detailsSheet": {
 		"notSaved": "This character is no longer saved.",
 		"withItems": "With items",
-		"itemCost": {
-			"one": "{cost} · {n} item",
-			"other": "{cost} · {n} items"
-		},
 		"noGenerationDetailsWereSavedForThis": "No generation details were saved for this character."
 	},
 	"directionsSheet": {
@@ -3699,8 +3695,8 @@
 		"recordedUsage": "Recorded usage",
 		"savedArtworkOnly": "Saved artwork only",
 		"unpriced": {
-			"one": "{n} unpriced call",
-			"other": "{n} unpriced calls"
+			"one": "{n} call without a reported cost",
+			"other": "{n} calls without a reported cost"
 		}
 	},
 	"shortcut": {
@@ -4039,6 +4035,7 @@
 		"open": "Open character",
 		"frameSection": "Frame & directions",
 		"costSection": "Cost",
+		"generationValue": "Generation value estimated at Tier {n} list rates",
 		"adjustFrameDetail": "Change the frame size or where the character sits in it.",
 		"directionsDetail": "Choose which facings are drawn and which mirror another.",
 		"costEstimateDetail": "Estimate what more moves, states and items would cost.",
