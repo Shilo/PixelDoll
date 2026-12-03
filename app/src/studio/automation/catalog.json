@@ -784,7 +784,7 @@
 		"annotations": {
 			"readOnlyHint": false,
 			"consequentialHint": true,
-			"untrustedContentHint": false,
+			"untrustedContentHint": true,
 			"destructiveHint": false,
 			"openWorldHint": false
 		}
@@ -1410,7 +1410,7 @@
 	{
 		"name": "preview_library_backup",
 		"title": "Preview a library backup restore",
-		"description": "Ask the user to select a backup ZIP. Preview changes without restoring. The returned planId lasts five minutes in this session.",
+		"description": "Desktop only. Ask the user to select a backup ZIP. Preview changes without restoring. The returned planId lasts five minutes in this session.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {},
@@ -1427,7 +1427,7 @@
 	{
 		"name": "restore_library_backup",
 		"title": "Restore a reviewed library backup",
-		"description": "Add characters from an exact, unexpired preview_library_backup plan in this session. Does not overwrite existing characters.",
+		"description": "Desktop only. Add characters from an exact, unexpired preview_library_backup plan in this session. Does not overwrite existing characters.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1451,7 +1451,7 @@
 	{
 		"name": "export_library_backup",
 		"title": "Save a library backup",
-		"description": "Ask the user where to save a private library backup ZIP and report the completed write.",
+		"description": "Desktop only. Ask the user where to save a private library backup ZIP and report the completed write.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {},
@@ -1550,7 +1550,7 @@
 	{
 		"name": "export_item",
 		"title": "Save an editable item ZIP",
-		"description": "Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it.",
+		"description": "Desktop only. Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1578,8 +1578,8 @@
 	},
 	{
 		"name": "export_move",
-		"title": "Save an editable Move ZIP",
-		"description": "Save one stored Move as an editable ZIP. PixelDoll asks where to save it.",
+		"title": "Save an editable Move or State ZIP",
+		"description": "Desktop only. Save one stored Move or State as an editable ZIP. PixelDoll asks where to save it.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1608,7 +1608,7 @@
 	{
 		"name": "import_assets_from_zip",
 		"title": "Open ZIP import review",
-		"description": "Ask the user to choose a ZIP and open Studio's review for items, Moves, or States on the open character. Studio handles fit, selections, and any paid work.",
+		"description": "Desktop only. Ask the user to choose a ZIP and open Studio's review for items, Moves, or States on the open character. Studio handles fit, selections, and any paid work.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

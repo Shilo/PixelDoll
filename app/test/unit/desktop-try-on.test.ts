@@ -96,8 +96,8 @@ test('pages try-on candidates and reports each phase and its priced finish', asy
 		total: 4,
 		nextCursor: 'draft_a_1',
 		candidates: [
-			{ id: 'draft_a_0', batchId: 'batch-a', phase: 'preview' },
-			{ id: 'draft_a_1', batchId: 'batch-a', phase: 'complete' }
+			{ candidateId: 'draft_a_0', batchId: 'batch-a', phase: 'preview' },
+			{ candidateId: 'draft_a_1', batchId: 'batch-a', phase: 'complete' }
 		]
 	});
 	const [preview, complete] = (first.data as { candidates: { finish: Record<string, unknown> }[] })
@@ -122,10 +122,10 @@ test('pages try-on candidates and reports each phase and its priced finish', asy
 	);
 	const rest = second.data as {
 		nextCursor: string | null;
-		candidates: { id: string; phase: string; finish: Record<string, unknown> }[];
+		candidates: { candidateId: string; phase: string; finish: Record<string, unknown> }[];
 	};
 	expect(rest.nextCursor).toBe(null);
-	expect(rest.candidates.map(({ id }) => id)).toEqual(['draft_a_2', 'draft_b_0']);
+	expect(rest.candidates.map(({ candidateId }) => candidateId)).toEqual(['draft_a_2', 'draft_b_0']);
 	expect(rest.candidates[0].finish).toEqual({
 		ready: false,
 		reason: 'The finish is still generating. Check get_activity.'
@@ -198,7 +198,6 @@ test('inspects a finished look with its review poses and tile evidence', async (
 		characterId: 'rig-one',
 		batchId: 'batch-a',
 		candidateId: 'draft_a_0',
-		id: 'draft_a_0',
 		slot: 'head',
 		phase: 'complete',
 		folder: 'ready',

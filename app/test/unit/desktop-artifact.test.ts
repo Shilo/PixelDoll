@@ -129,6 +129,8 @@ test('ZIP reports the picked filename only after the staged write closes', async
 
 test('scoped ZIPs validate stored IDs and use the requested character snapshot for a confirmed save', async () => {
 	const project = structuredClone(view.project!);
+	const walk = project.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	project.manifest.rig.animations.push({ ...walk, id: 'fixture-state', kind: 'state' });
 	const item = project.manifest.items.find(
 		(entry) =>
 			entry.id !== project.manifest.rig.baseItem && !entry.variantOf && entry.status === 'accepted'
@@ -141,13 +143,14 @@ test('scoped ZIPs validate stored IDs and use the requested character snapshot f
 		exportItemToPicker({ characterId, itemId: project.manifest.rig.baseItem }, signal)
 	).rejects.toMatchObject({ code: 'not_found' });
 	await expect(
-		exportMoveToPicker({ characterId, clipId: 'default' }, signal)
+		exportMoveToPicker({ characterId, clipId: 'unknown' }, signal)
 	).rejects.toMatchObject({ code: 'not_found' });
 	expect(mount).not.toHaveBeenCalled();
 
 	const cases = [
 		{ run: exportItemToPicker, key: 'itemId', id: item.id, build: downloadItem },
-		{ run: exportMoveToPicker, key: 'clipId', id: 'walk', build: downloadMove }
+		{ run: exportMoveToPicker, key: 'clipId', id: 'walk', build: downloadMove },
+		{ run: exportMoveToPicker, key: 'clipId', id: 'fixture-state', build: downloadMove }
 	];
 	for (const { run, key, id, build } of cases) {
 		prompt = undefined;

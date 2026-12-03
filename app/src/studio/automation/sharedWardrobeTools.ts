@@ -191,6 +191,7 @@ export const sharedWardrobeTools: Record<string, ToolHandler> = {
 			})
 		);
 		const nextOffset = offset + candidatesPage.length;
+		checkAbort(signal);
 		return {
 			data: {
 				characterId,
@@ -200,10 +201,7 @@ export const sharedWardrobeTools: Record<string, ToolHandler> = {
 				limit,
 				nextOffset: nextOffset < offered.length ? nextOffset : null,
 				unavailable: listed.length - compatible.length,
-				previews: Object.entries(sharedPreviews.slots).map(([previewSlot, { entry }]) => ({
-					slot: entry.item.slot,
-					candidateId: active.get(previewSlot)!
-				}))
+				previews: Array.from(active, ([slot, candidateId]) => ({ slot, candidateId }))
 			}
 		};
 	},

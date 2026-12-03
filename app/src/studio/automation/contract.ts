@@ -46,6 +46,15 @@ export type ToolHandler = (
 	clientName?: string
 ) => Promise<ToolResult>;
 
+export function cleanClientName(name?: string): string | undefined {
+	return (
+		name
+			?.replace(/[\p{Cc}\p{Cf}]/gu, '')
+			.trim()
+			.slice(0, 80) || undefined
+	);
+}
+
 /** A refusal the agent can act on: what was wrong and what to do next. Never carries secrets. */
 export class AgentError extends Error {
 	constructor(

@@ -15,8 +15,8 @@ use tokio::{
 use crate::{
     BridgeError,
     ipc::{
-        self, CALL_TIMEOUT, GREETING, HANDSHAKE_TIMEOUT, REPLY_LIMIT, REQUEST_LIMIT, RemoteError,
-        Request, Response, platform,
+        self, GREETING, HANDSHAKE_TIMEOUT, REPLY_LIMIT, REQUEST_LIMIT, RemoteError, Request,
+        Response, platform,
     },
 };
 
@@ -497,6 +497,7 @@ async fn wait_for_gui(
         Ok(guard) => guard,
         Err(error) => return Some(Err(error)),
     };
+    let deadline = ipc::call_timeout(&call);
     if outgoing.requests.try_send(call).is_err() {
         return Some(Err(RemoteError::Busy));
     }
@@ -505,7 +506,7 @@ async fn wait_for_gui(
         _ = revoked.changed() => Some(Err(RemoteError::Disabled)),
         // Each connection carries one request. Extra bytes and EOF both end this request.
         _ = stream.read_u8() => None,
-        result = timeout(CALL_TIMEOUT, receiver) => match result {
+        result = timeout(deadline, receiver) => match result {
             Ok(Ok(reply)) => {
                 guard.abandoned = false;
                 Some(reply)

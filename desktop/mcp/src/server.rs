@@ -107,7 +107,15 @@ impl ServerHandler for PixelDoll {
         let call = Call {
             id: uuid::Uuid::new_v4().to_string(),
             session: self.session.id.clone(),
-            client_name: if request.name == "request_budget" {
+            client_name: if matches!(
+                request.name.as_ref(),
+                "request_budget"
+                    | "export_character"
+                    | "export_item"
+                    | "export_move"
+                    | "share_media"
+                    | "export_library_backup"
+            ) {
                 context.client_info().map(|client| {
                     client
                         .name

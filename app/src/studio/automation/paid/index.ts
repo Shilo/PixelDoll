@@ -12,6 +12,7 @@ import { creates, gens, moving, paidStudioReady } from '../../state.svelte.ts';
 import {
 	AgentError,
 	checkAbort,
+	cleanClientName,
 	type Json,
 	type ToolHandler,
 	type ToolResult
@@ -138,11 +139,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				purpose,
 				generations,
 				usd: accountTier(app.balance) == null ? undefined : request.approxUsd,
-				clientLabel:
-					clientName
-						?.replace(/[\p{Cc}\p{Cf}]/gu, '')
-						.trim()
-						.slice(0, 80) || 'AI app'
+				clientLabel: cleanClientName(clientName) ?? 'AI app'
 			},
 			AbortSignal.any([signal, controller.signal])
 		);

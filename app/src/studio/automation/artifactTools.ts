@@ -84,10 +84,12 @@ const exportScopedZip =
 					manifest.items.some(
 						(item) => item.id === id && !item.variantOf && item.status === 'accepted'
 					)
-				: playbackClips(manifest.rig.animations).some(
-						(clip) => clip.key === id && clip.kind === 'move'
-					);
-		if (!exists) throw new AgentError(`No matching saved ${kind} on this character.`, 'not_found');
+				: manifest.rig.animations.some((clip) => clip.id === id);
+		if (!exists)
+			throw new AgentError(
+				`No matching saved ${kind === 'move' ? 'Move or State' : 'item'} on this character.`,
+				'not_found'
+			);
 
 		const download = kind === 'item' ? downloadItemZip : downloadMoveZip;
 		return confirmedZip(picker, { characterId, [key]: id }, signal, clientName, (deliver) =>

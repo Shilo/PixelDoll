@@ -96,7 +96,7 @@ async function finishReadiness(batch: Batch, candidate: Candidate): Promise<Fini
 }
 
 const summary = (batch: Batch, candidate: Candidate, finish: FinishReadiness) => ({
-	id: candidate.id,
+	candidateId: candidate.id,
 	batchId: batch.id,
 	name: candidate.name,
 	slot: batch.slot,
@@ -164,7 +164,6 @@ const inspect_try_on_candidate: ToolHandler = async (args, signal) => {
 		characterId,
 		batchId,
 		candidateId,
-		id: candidate.id,
 		name: candidate.name,
 		slot: batch.slot,
 		phase: candidate.phase,

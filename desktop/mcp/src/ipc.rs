@@ -22,8 +22,23 @@ pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 2\n";
 pub(crate) const REQUEST_LIMIT: usize = 64 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
-pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
+
+pub(crate) fn call_timeout(call: &Call) -> Duration {
+    let interactive_file = matches!(
+        call.name.as_str(),
+        "import_local_character"
+            | "import_assets_from_zip"
+            | "preview_library_backup"
+            | "export_library_backup"
+            | "export_item"
+            | "export_move"
+            | "share_media"
+    ) || (call.name == "export_character"
+        && call.arguments["delivery"] == "picker");
+    // These calls leave time to prepare an archive, wait for a file choice, and close the staged write.
+    Duration::from_secs(if interactive_file { 300 } else { 120 })
+}
 
 pub(crate) fn encode(value: &impl Serialize, limit: usize) -> Result<Vec<u8>, BridgeError> {
     struct Frame {
@@ -168,7 +183,7 @@ impl Session {
                 REQUEST_LIMIT,
             )?;
             let mut stream = connect_with_deadline(&gui).await?;
-            let response = timeout(CALL_TIMEOUT, async {
+            let response = timeout(call_timeout(&call), async {
                 write_frame(&mut stream, &request).await?;
                 read_frame(&mut stream, REPLY_LIMIT).await
             })
@@ -305,6 +320,25 @@ mod tests {
     use super::*;
     use serde_json::{Value, json};
     use tokio::io::duplex;
+
+    #[test]
+    fn file_picker_calls_allow_more_time_without_extending_standard_calls() {
+        let mut call = Call {
+            id: String::new(),
+            session: String::new(),
+            client_name: None,
+            name: "export_character".into(),
+            arguments: json!({}),
+        };
+        assert_eq!(call_timeout(&call), Duration::from_secs(120));
+        call.arguments = json!({"delivery": "picker"});
+        assert_eq!(call_timeout(&call), Duration::from_secs(300));
+        call.name = "export_library_backup".into();
+        call.arguments = json!({});
+        assert_eq!(call_timeout(&call), Duration::from_secs(300));
+        call.name = "list_characters".into();
+        assert_eq!(call_timeout(&call), Duration::from_secs(120));
+    }
 
     #[tokio::test]
     async fn rejects_oversize_header_without_reading_payload() {

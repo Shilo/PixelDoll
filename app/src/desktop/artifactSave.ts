@@ -1,7 +1,7 @@
 import { mount } from 'svelte';
 import { requestFilePicker } from './filePickerPrompt.ts';
 import { isDesktop } from './native.ts';
-import { AgentError, checkAbort } from '../studio/automation/contract.ts';
+import { AgentError, checkAbort, cleanClientName } from '../studio/automation/contract.ts';
 import ArtifactSaveDialog from './ui/ArtifactSaveDialog.svelte';
 
 type SavePicker = (options: {
@@ -43,7 +43,7 @@ export async function saveArtifact(
 				props: {
 					filename,
 					recovery,
-					clientName,
+					clientName: cleanClientName(clientName),
 					choose: async () => {
 						// Start the picker in the click handler, before transient activation is lost.
 						try {

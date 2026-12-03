@@ -568,7 +568,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	await f.waitForAppExit();
 	t.diagnostic('Registration, disconnection, and closed-app discovery passed.');
 
-	const b = await f.connect();
+	const b = await f.connect('PixelDoll media fixture');
 	const cold = await Promise.all([runTool(a, 'list_characters'), runTool(b, 'list_characters')]).catch(async (error) => {
 		const appCount = (await f.appProcesses()).length;
 		t.diagnostic(`Cold launch left ${appCount} fixture GUI process(es). Last bridge status: ${(await f.lastBridgeError()).trim()}`);
@@ -716,6 +716,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			const box = button.getBoundingClientRect();
 			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 		})()`));
+		assert.match(await cdp.evaluate('document.querySelector("dialog[open]").textContent'), /PixelDoll media fixture/);
 		if (captureDirectory) {
 			const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
 			await writeFile(join(captureDirectory, 'desktop-save-share.png'), Buffer.from(screenshot.data, 'base64'));

@@ -2,7 +2,7 @@ import { unmount, type mount } from 'svelte';
 import { AgentError, checkAbort } from '../studio/automation/contract.ts';
 import { invoke } from './native.ts';
 
-// Leave time to use the selected file before the broker's 120-second deadline.
+// Limit time spent waiting for a choice independently of archive preparation and writing.
 const PICKER_TIMEOUT_MS = 90_000;
 let active = false;
 
