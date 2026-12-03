@@ -1620,6 +1620,7 @@
 			"paperDollPoses": "Solo se importó la pose base. Se omitieron las demás poses del muñeco recortable.",
 			"paperDollVariant": "Se omitió «{item}»: no tiene imágenes en esta exportación.",
 			"equipmentMismatch": "El equipo de PixelLab de este personaje muestra otro cuerpo, así que se omitieron sus objetos.",
+			"stateEquipmentLeftOut": "No se pudo usar el equipo de PixelLab del estado «{state}», así que se omitieron sus objetos.",
 			"paperDollLayers": "Se omitieron algunos fotogramas de «{item}»: no encajan en los fotogramas del personaje.",
 			"tooManyMoves": "Solo se importaron las primeras {kept} animaciones; se omitieron {left} más. Un personaje admite hasta 99 animaciones además de la pose de pie.",
 			"obliqueView": "PixelLab dibujó este personaje en vista oblicua. Su imagen se conserva tal cual; los objetos y animaciones nuevos usan la cámara cenital alta, así que revisa cómo encajan.",
@@ -1693,6 +1694,8 @@
 		"movesMismatch": "Estas animaciones usan otro tamaño de personaje u otra vista de cámara. Importa ese estado como un personaje aparte.",
 		"equipment": {
 			"withoutItems": "Por ahora se importa sin sus objetos de equipo.",
+			"withoutStateItems": "Por ahora, su estado «{state}» se importa sin sus objetos de equipo.",
+			"withoutSomeItems": "Por ahora, algunos de sus estados se importan sin sus objetos de equipo.",
 			"connect": "Conecta PixelLab para traer también los objetos de equipo de un muñeco recortable.",
 			"loading": "Obteniendo el equipo de PixelLab…"
 		}
@@ -3715,6 +3718,16 @@
 		"scopePlan": "Plan",
 		"characters": "Personajes",
 		"resetEstimate": "Restablecer estimación",
+		"copyReport": "Copiar informe como Markdown",
+		"copiedReport": "Informe copiado",
+		"copyReportFailed": "No se pudo copiar el informe.",
+		"report": {
+			"settings": "Ajustes",
+			"tips": "Formas de ahorrar",
+			"moveRange": "Animaciones {from} a {to}",
+			"itemRange": "Objetos {from} a {to}",
+			"allMovesExcept": "Todas las animaciones excepto {moves}"
+		},
 		"perCharacter": "Cada uno de los {n} personajes",
 		"frameHint": "Marco de {n} px",
 		"ownItems": "Cada personaje tiene sus propios objetos ajustados",
@@ -4010,13 +4023,15 @@
 		"actions": "Acciones de juego",
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Espacio",
+		"jumpKeysSide": "Espacio, W o ↑",
 		"noAttack": "Sin ataque asignado. Abre los ajustes del modo de juego.",
 		"noAttackDirection": "Sin fotogramas hacia {direction} para {move}.",
 		"hintTopDown": "Mantén pulsado el ratón o usa WASD para moverte",
-		"hintSide": "Mantén pulsado el ratón o usa A/D para moverte",
+		"hintSide": "Mantén pulsado el ratón o usa A/D para moverte, y W para saltar",
 		"hintTouch": "Arrastra para moverte",
+		"hintTouchSide": "Arrastra para moverte y desliza hacia arriba para saltar",
 		"stageTopDown": "Mundo de prueba del personaje. WASD, flechas, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio salta, F monta. Las teclas 1, 2 y 3 cambian de vista.",
-		"stageSide": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio salta, F monta. Las teclas 1, 2 y 3 cambian de vista."
+		"stageSide": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio, W o la flecha arriba saltan, F monta. Las teclas 1, 2 y 3 cambian de vista."
 	},
 	"search": {
 		"placeholder": "Buscar ({total})",

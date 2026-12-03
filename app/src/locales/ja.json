@@ -1570,6 +1570,7 @@
 			"paperDollPoses": "基本ポーズのみをインポートしました。着せ替えキャラクターのほかのポーズは除外されました。",
 			"paperDollVariant": "「{item}」は除外されました。このエクスポートに画像がありません。",
 			"equipmentMismatch": "このキャラクターの PixelLab の装備は別の体を示しているため、そのアイテムは除外されました。",
+			"stateEquipmentLeftOut": "ステート「{state}」の PixelLab の装備を使えなかったため、そのアイテムは除外されました。",
 			"paperDollLayers": "「{item}」の一部のフレームは除外されました。キャラクターのフレームに収まりません。",
 			"tooManyMoves": "最初の{kept}個のモーションのみインポートしました。残りの{left}個は除外されました。キャラクターには立ち姿のほかに最大99個のモーションを追加できます。",
 			"obliqueView": "PixelLab はこのキャラクターを斜投影で描いています。画像はそのまま保持されます。新しいアイテムとモーションはハイアングルの見下ろしカメラを使うため、位置が合っているか確認してください。",
@@ -1643,6 +1644,8 @@
 		"movesMismatch": "これらのモーションはキャラクターのサイズまたはカメラビューが異なります。そのステートを別のキャラクターとしてインポートしてください。",
 		"equipment": {
 			"withoutItems": "今回は装備アイテムなしでインポートされます。",
+			"withoutStateItems": "今回はステート「{state}」が装備アイテムなしでインポートされます。",
+			"withoutSomeItems": "今回は一部のステートが装備アイテムなしでインポートされます。",
 			"connect": "着せ替えキャラクターの装備アイテムも取り込むには PixelLab に接続してください。",
 			"loading": "PixelLab から装備を取得しています…"
 		}
@@ -3618,6 +3621,16 @@
 		"scopePlan": "計画",
 		"characters": "キャラクター",
 		"resetEstimate": "見積もりをリセット",
+		"copyReport": "レポートを Markdown でコピー",
+		"copiedReport": "レポートをコピーしました",
+		"copyReportFailed": "レポートをコピーできませんでした。",
+		"report": {
+			"settings": "設定",
+			"tips": "節約のヒント",
+			"moveRange": "モーション {from}〜{to}",
+			"itemRange": "アイテム {from}〜{to}",
+			"allMovesExcept": "{moves} 以外のすべてのモーション"
+		},
 		"perCharacter": "{n}体それぞれ",
 		"frameHint": "{n} px のフレーム",
 		"ownItems": "各キャラクターに専用の調整済みアイテムが必要です",
@@ -3902,13 +3915,15 @@
 		"actions": "ゲーム操作",
 		"withShortcut": "{action}（{key}）",
 		"spaceKey": "スペース",
+		"jumpKeysSide": "スペース、W、↑",
 		"noAttack": "攻撃が未設定です。プレイモードの設定を開いてください。",
 		"noAttackDirection": "{move}の{direction}フレームがありません。",
 		"hintTopDown": "WASDまたはクリック長押しで移動",
-		"hintSide": "A/Dまたはクリック長押しで移動",
+		"hintSide": "A/Dまたはクリック長押しで移動、Wでジャンプ",
 		"hintTouch": "ドラッグで移動",
+		"hintTouchSide": "ドラッグで移動、上にスライドでジャンプ",
 		"stageTopDown": "キャラクターのテストワールド。WASD、矢印キー、クリック、またはドラッグで移動し、Shift でダッシュします。右クリックまたは E で攻撃、スペースでジャンプ、F で乗り降りします。1、2、3キーでビューを切り替えます。",
-		"stageSide": "横スクロールのテストワールド。A/D、左右の矢印キー、クリック、またはドラッグで移動し、Shift でダッシュします。右クリックまたは E で攻撃、スペースでジャンプ、F で乗り降りします。1、2、3キーでビューを切り替えます。"
+		"stageSide": "横スクロールのテストワールド。A/D、左右の矢印キー、クリック、またはドラッグで移動し、Shift でダッシュします。右クリックまたは E で攻撃、スペース、W、上矢印キーでジャンプ、F で乗り降りします。1、2、3キーでビューを切り替えます。"
 	},
 	"search": {
 		"placeholder": "検索（{total}）",

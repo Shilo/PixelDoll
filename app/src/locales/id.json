@@ -1570,6 +1570,7 @@
 			"paperDollPoses": "Hanya pose dasar yang diimpor. Pose boneka kertas lainnya tidak disertakan.",
 			"paperDollVariant": "“{item}” tidak disertakan: tidak ada gambarnya dalam ekspor ini.",
 			"equipmentMismatch": "Perlengkapan PixelLab untuk karakter ini menunjukkan tubuh yang berbeda, jadi itemnya tidak disertakan.",
+			"stateEquipmentLeftOut": "Perlengkapan PixelLab untuk varian “{state}” tidak dapat dipakai, jadi itemnya tidak disertakan.",
 			"paperDollLayers": "Beberapa frame “{item}” tidak disertakan: tidak pas dengan frame karakter.",
 			"tooManyMoves": "Hanya {kept} animasi pertama yang diimpor; {left} lainnya tidak disertakan. Karakter dapat memiliki hingga 99 animasi selain pose berdiri.",
 			"obliqueView": "PixelLab menggambar karakter ini dalam tampilan oblik. Gambarnya tetap seperti aslinya; item dan animasi baru memakai kamera atas tinggi, jadi periksa kecocokannya.",
@@ -1643,6 +1644,8 @@
 		"movesMismatch": "Animasi ini memakai ukuran karakter atau sudut kamera yang berbeda. Impor varian itu sebagai karakter terpisah.",
 		"equipment": {
 			"withoutItems": "Untuk sementara karakter diimpor tanpa item perlengkapannya.",
+			"withoutStateItems": "Untuk sementara varian “{state}” diimpor tanpa item perlengkapannya.",
+			"withoutSomeItems": "Untuk sementara beberapa variannya diimpor tanpa item perlengkapannya.",
 			"connect": "Hubungkan PixelLab untuk juga membawa item perlengkapan boneka kertas.",
 			"loading": "Mengambil perlengkapan dari PixelLab…"
 		}
@@ -3618,6 +3621,16 @@
 		"scopePlan": "Rencana",
 		"characters": "Karakter",
 		"resetEstimate": "Atur ulang perkiraan",
+		"copyReport": "Salin laporan sebagai Markdown",
+		"copiedReport": "Laporan disalin",
+		"copyReportFailed": "Tidak dapat menyalin laporan.",
+		"report": {
+			"settings": "Pengaturan",
+			"tips": "Cara berhemat",
+			"moveRange": "Animasi {from} sampai {to}",
+			"itemRange": "Item {from} sampai {to}",
+			"allMovesExcept": "Semua animasi kecuali {moves}"
+		},
 		"perCharacter": "Setiap dari {n} karakter",
 		"frameHint": "Frame {n} px",
 		"ownItems": "Setiap karakter mendapat item sendiri yang disesuaikan",
@@ -3902,13 +3915,15 @@
 		"actions": "Aksi permainan",
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Spasi",
+		"jumpKeysSide": "Spasi, W, atau ↑",
 		"noAttack": "Serangan belum diatur. Buka pengaturan mode bermain.",
 		"noAttackDirection": "Tidak ada bingkai {direction} untuk {move}.",
 		"hintTopDown": "WASD atau tahan klik untuk bergerak",
-		"hintSide": "A/D atau tahan klik untuk bergerak",
+		"hintSide": "A/D atau tahan klik untuk bergerak, W untuk melompat",
 		"hintTouch": "Seret untuk bergerak",
+		"hintTouchSide": "Seret untuk bergerak, geser ke atas untuk melompat",
 		"stageTopDown": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan.",
-		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan."
+		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi, W, atau panah atas melompat, F naik atau turun. Tombol 1, 2, 3 mengganti tampilan."
 	},
 	"search": {
 		"placeholder": "Cari ({total})",

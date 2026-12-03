@@ -1620,6 +1620,7 @@
 			"paperDollPoses": "Yalnızca temel poz içe aktarıldı. Kâğıt bebeğin diğer pozları dışarıda bırakıldı.",
 			"paperDollVariant": "“{item}” dışarıda bırakıldı: bu dışa aktarımda görseli yok.",
 			"equipmentMismatch": "Bu karakterin PixelLab ekipmanı farklı bir gövde gösteriyor, bu yüzden eşyaları dahil edilmedi.",
+			"stateEquipmentLeftOut": "“{state}” durumunun PixelLab ekipmanı kullanılamadı, bu yüzden eşyaları dahil edilmedi.",
 			"paperDollLayers": "“{item}” eşyasının bazı kareleri dışarıda bırakıldı: karakterin karelerine sığmıyor.",
 			"tooManyMoves": "Yalnızca ilk {kept} animasyon içe aktarıldı; {left} animasyon daha dışarıda bırakıldı. Bir karakter, duruş dışında en fazla 99 animasyon içerebilir.",
 			"obliqueView": "PixelLab bu karakteri eğik görünümde çizdi. Görseli olduğu gibi korunur; yeni eşyalar ve animasyonlar yüksek yukarıdan bakış kamerasını kullanır, uyumlarını kontrol edin.",
@@ -1693,6 +1694,8 @@
 		"movesMismatch": "Bu animasyonlar farklı karakter boyutu veya kamera açısı kullanıyor. O durumu ayrı bir karakter olarak içe aktarın.",
 		"equipment": {
 			"withoutItems": "Şimdilik ekipman eşyaları olmadan içe aktarılır.",
+			"withoutStateItems": "Şimdilik “{state}” durumu ekipman eşyaları olmadan içe aktarılır.",
+			"withoutSomeItems": "Şimdilik bazı durumları ekipman eşyaları olmadan içe aktarılır.",
 			"connect": "Bir kâğıt bebeğin ekipman eşyalarını da almak için PixelLab hesabınızı bağlayın.",
 			"loading": "Ekipman PixelLab’den alınıyor…"
 		}
@@ -3715,6 +3718,16 @@
 		"scopePlan": "Plan",
 		"characters": "Karakterler",
 		"resetEstimate": "Tahmini sıfırla",
+		"copyReport": "Raporu Markdown olarak kopyala",
+		"copiedReport": "Rapor kopyalandı",
+		"copyReportFailed": "Rapor kopyalanamadı.",
+		"report": {
+			"settings": "Ayarlar",
+			"tips": "Tasarruf yolları",
+			"moveRange": "Animasyonlar {from}-{to}",
+			"itemRange": "Eşyalar {from}-{to}",
+			"allMovesExcept": "{moves} dışındaki tüm animasyonlar"
+		},
 		"perCharacter": "{n} karakterin her biri",
 		"frameHint": "Kare boyutu: {n} px",
 		"ownItems": "Her karakter kendi uyarlanmış eşyalarını alır",
@@ -4010,13 +4023,15 @@
 		"actions": "Oyun eylemleri",
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Boşluk",
+		"jumpKeysSide": "Boşluk, W veya ↑",
 		"noAttack": "Saldırı seçilmedi. Oyun modu ayarlarını açın.",
 		"noAttackDirection": "{move} için {direction} karesi yok.",
 		"hintTopDown": "WASD ile veya tıklamayı basılı tutarak hareket edin",
-		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin",
+		"hintSide": "A/D ile veya tıklamayı basılı tutarak hareket edin, W ile zıplayın",
 		"hintTouch": "Hareket etmek için sürükleyin",
+		"hintTouchSide": "Hareket etmek için sürükleyin, zıplamak için yukarı kaydırın",
 		"stageTopDown": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir.",
-		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir."
+		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk, W veya yukarı ok zıplar, F biner veya iner. 1, 2, 3 tuşları görünümü değiştirir."
 	},
 	"search": {
 		"placeholder": "Arayın ({total})",

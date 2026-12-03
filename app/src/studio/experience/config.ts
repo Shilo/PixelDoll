@@ -70,7 +70,9 @@ export const MOTION = {
 		regular: { base: 144, thumb: 48, stroke: 2 },
 		compact: { base: 128, thumb: 44, stroke: 2 },
 		compactQuery: '(max-width: 360px), (max-height: 400px)',
-		deadZone: 8
+		deadZone: 8,
+		/** Side-scroller's lift lane as shares of travel: sliding up this far jumps, and below `exit` lets go. */
+		lift: { enter: 0.6, exit: 0.35 }
 	},
 	/**
 	 * The touch action cluster at the stage's lower right, the same on every screen and orientation (actionArc.ts): the

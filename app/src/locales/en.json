@@ -1620,6 +1620,7 @@
 			"paperDollPoses": "Only the base pose was imported. Other paper-doll poses were left out.",
 			"paperDollVariant": "“{item}” was left out: it has no artwork in this export.",
 			"equipmentMismatch": "PixelLab’s equipment for this character shows a different body, so its items were left out.",
+			"stateEquipmentLeftOut": "PixelLab’s equipment for the “{state}” State could not be used, so its items were left out.",
 			"paperDollLayers": "Some frames of “{item}” were left out: they do not fit the character's frames.",
 			"tooManyMoves": "Only the first {kept} moves were imported; {left} more were left out. A character holds up to 99 moves besides Standing.",
 			"obliqueView": "PixelLab drew this character in oblique view. Its artwork is kept as is; new items and moves use the high top-down camera, so check how they line up.",
@@ -1693,6 +1694,8 @@
 		"movesMismatch": "These moves use a different character size or camera view. Import that state as its own character.",
 		"equipment": {
 			"withoutItems": "It imports without its equipment items for now.",
+			"withoutStateItems": "Its “{state}” State imports without its equipment items for now.",
+			"withoutSomeItems": "Some of its States import without their equipment items for now.",
 			"connect": "Connect PixelLab to bring a paper doll’s equipment items too.",
 			"loading": "Getting equipment from PixelLab…"
 		}
@@ -3715,6 +3718,16 @@
 		"scopePlan": "Plan",
 		"characters": "Characters",
 		"resetEstimate": "Reset estimate",
+		"copyReport": "Copy report as Markdown",
+		"copiedReport": "Report copied",
+		"copyReportFailed": "Could not copy the report.",
+		"report": {
+			"settings": "Settings",
+			"tips": "Ways to save",
+			"moveRange": "Moves {from} to {to}",
+			"itemRange": "Items {from} to {to}",
+			"allMovesExcept": "All moves except {moves}"
+		},
 		"perCharacter": "Each of {n} characters",
 		"frameHint": "{n} px frame",
 		"ownItems": "Each character gets its own fitted items",
@@ -4010,13 +4023,15 @@
 		"actions": "Game actions",
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Space",
+		"jumpKeysSide": "Space, W or ↑",
 		"noAttack": "No attack set. Open Play mode settings.",
 		"noAttackDirection": "No {direction} frames for {move}.",
 		"hintTopDown": "WASD or hold click to move",
-		"hintSide": "A/D or hold click to move",
+		"hintSide": "A/D or hold click to move, W to jump",
 		"hintTouch": "Drag to move",
+		"hintTouchSide": "Drag to move, slide up to jump",
 		"stageTopDown": "Character test world. WASD, arrows, click or drag to move; Shift sprints. Right-click or E attacks, Space jumps, F mounts. Keys 1, 2, 3 switch views.",
-		"stageSide": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Right-click or E attacks, Space jumps, F mounts. Keys 1, 2, 3 switch views."
+		"stageSide": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Right-click or E attacks; Space, W or the up arrow jumps; F mounts. Keys 1, 2, 3 switch views."
 	},
 	"search": {
 		"placeholder": "Search ({total})",

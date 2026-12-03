@@ -1,6 +1,6 @@
 <!-- The live views' actions. Touch shows a thumb cluster at the stage's lower right: the Attack stick with Jump, Sprint and
      Mount on an arc around it (config.ts MOTION.actions). A mouse shows a compact icon bar there, with shortcut tooltips.
-     Nothing here ever takes keyboard focus: Space, Shift, E and F stay the stage's (gameAction.ts). Jump and Attack last
+     Nothing here ever takes keyboard focus: Space (and W or Up in Side-scroller), Shift, E and F stay the stage's (gameAction.ts). Jump and Attack last
      while held; Sprint and Mount toggle. A press in the air does nothing, without dimming the buttons on every jump. -->
 <script lang="ts">
 	import { t } from 'svelte-whisper';
@@ -14,6 +14,8 @@
 
 	let {
 		touch,
+		side,
+		lifted,
 		mounted,
 		sprinting,
 		onattack,
@@ -25,6 +27,10 @@
 		onmount
 	}: {
 		touch: boolean;
+		/** Side-scroller, where W and Up jump too. */
+		side: boolean;
+		/** The Move stick's thumb is up in its lift lane, jumping (WorldStage.svelte steer). */
+		lifted: boolean;
 		mounted: boolean;
 		/** The Sprint toggle's state (Shift sprints without it). */
 		sprinting: boolean;
@@ -77,6 +83,7 @@
 			<TouchActionButton
 				label={jump}
 				size={arc.jump.size}
+				active={lifted}
 				onactivate={onjump}
 				onrelease={onjumprelease}><ArrowBigUp aria-hidden="true" /></TouchActionButton
 			>
@@ -116,8 +123,11 @@
 			data-variant="quiet"
 			aria-label={jump}
 			data-trail="game.jump"
-			aria-keyshortcuts="Space"
-			title={t('liveViews.withShortcut', { action: jump, key: t('liveViews.spaceKey') })}
+			aria-keyshortcuts={side ? 'Space W ArrowUp' : 'Space'}
+			title={t('liveViews.withShortcut', {
+				action: jump,
+				key: side ? t('liveViews.jumpKeysSide') : t('liveViews.spaceKey')
+			})}
 			{@attach gameAction(
 				() => onjump(),
 				() => onjumprelease()

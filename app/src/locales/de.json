@@ -1620,6 +1620,7 @@
 			"paperDollPoses": "Nur die Grundpose wurde importiert. Weitere Posen der Anziehfigur wurden weggelassen.",
 			"paperDollVariant": "„{item}“ wurde weggelassen: Dieser Export enthält keine Grafik dafür.",
 			"equipmentMismatch": "Die PixelLab-Ausrüstung dieser Figur zeigt einen anderen Körper, daher wurden ihre Gegenstände weggelassen.",
+			"stateEquipmentLeftOut": "Die PixelLab-Ausrüstung des Zustands „{state}“ konnte nicht verwendet werden, daher wurden ihre Gegenstände weggelassen.",
 			"paperDollLayers": "Einige Frames von „{item}“ wurden weggelassen: Sie passen nicht zu den Frames der Figur.",
 			"tooManyMoves": "Nur die ersten {kept} Animationen wurden importiert; {left} weitere wurden weggelassen. Eine Figur kann neben dem Stand bis zu 99 Animationen haben.",
 			"obliqueView": "PixelLab hat diese Figur in schräger Ansicht gezeichnet. Ihre Grafik bleibt unverändert; neue Gegenstände und Animationen nutzen die hohe Draufsicht, prüfe also, wie sie passen.",
@@ -1693,6 +1694,8 @@
 		"movesMismatch": "Diese Animationen verwenden eine andere Figurengröße oder Perspektive. Importiere den Zustand als eigene Figur.",
 		"equipment": {
 			"withoutItems": "Sie wird vorerst ohne ihre Ausrüstungsgegenstände importiert.",
+			"withoutStateItems": "Der Zustand „{state}“ wird vorerst ohne seine Ausrüstungsgegenstände importiert.",
+			"withoutSomeItems": "Einige ihrer Zustände werden vorerst ohne ihre Ausrüstungsgegenstände importiert.",
 			"connect": "Verbinde PixelLab, um auch die Ausrüstungsgegenstände einer Anziehfigur zu übernehmen.",
 			"loading": "Ausrüstung wird von PixelLab geladen …"
 		}
@@ -3715,6 +3718,16 @@
 		"scopePlan": "Plan",
 		"characters": "Figuren",
 		"resetEstimate": "Schätzung zurücksetzen",
+		"copyReport": "Bericht als Markdown kopieren",
+		"copiedReport": "Bericht kopiert",
+		"copyReportFailed": "Der Bericht konnte nicht kopiert werden.",
+		"report": {
+			"settings": "Einstellungen",
+			"tips": "Sparmöglichkeiten",
+			"moveRange": "Animationen {from} bis {to}",
+			"itemRange": "Gegenstände {from} bis {to}",
+			"allMovesExcept": "Alle Animationen außer {moves}"
+		},
 		"perCharacter": "Jede der {n} Figuren",
 		"frameHint": "{n}-px-Frame",
 		"ownItems": "Jede Figur bekommt eigene angepasste Gegenstände",
@@ -4010,13 +4023,15 @@
 		"actions": "Spielaktionen",
 		"withShortcut": "{action} ({key})",
 		"spaceKey": "Leertaste",
+		"jumpKeysSide": "Leertaste, W oder ↑",
 		"noAttack": "Kein Angriff gewählt. Öffne die Einstellungen für den Spielmodus.",
 		"noAttackDirection": "Keine {direction}-Frames für {move}.",
 		"hintTopDown": "Bewegen mit WASD oder gehaltener Maustaste",
-		"hintSide": "Bewegen mit A/D oder gehaltener Maustaste",
+		"hintSide": "Bewegen mit A/D oder gehaltener Maustaste, Springen mit W",
 		"hintTouch": "Zum Bewegen ziehen",
+		"hintTouchSide": "Zum Bewegen ziehen, zum Springen nach oben schieben",
 		"stageTopDown": "Figuren-Testwelt. Bewege dich mit WASD, den Pfeiltasten, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
-		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht."
+		"stageSide": "Testwelt in Seitenansicht. Bewege dich mit A/D, den Pfeiltasten links/rechts, per Klick oder durch Ziehen; Umschalt sprintet. Rechtsklick oder E greift an, die Leertaste, W oder der Pfeil nach oben springt, F sitzt auf oder ab. Die Tasten 1, 2 und 3 wechseln die Ansicht."
 	},
 	"search": {
 		"placeholder": "Suchen ({total})",

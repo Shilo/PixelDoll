@@ -541,6 +541,20 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await estimate.getByRole('button', { name: 'Increase Characters', exact: true }).click();
 	await expect(estimate.getByText('Estimate for 3 new characters', { exact: true })).toBeVisible();
 	expect(Math.abs((await cents()) - 3 * one)).toBeLessThanOrEqual(2);
+	// Copy hands over the open tab as Discord Markdown, without touching the system clipboard.
+	await page.evaluate(() => {
+		navigator.clipboard.writeText = async (value) => void ((window as any).costReport = value);
+	});
+	await estimate.getByRole('button', { name: 'Copy report as Markdown', exact: true }).click();
+	await expect(estimate.getByRole('status').filter({ hasText: 'Report copied' })).toHaveCount(1);
+	const report = await page.evaluate(() => (window as any).costReport as string);
+	expect(report.startsWith(`## Cost estimate · Plan\n**${await amount.textContent()}**\n`)).toBe(
+		true
+	);
+	expect(report).toContain('\n-# Estimate for 3 new characters\n');
+	expect(report).toContain('\n### Settings\n');
+	expect(report).toContain('\n- Characters · 3\n');
+	expect(report).toMatch(/\n- Moves · 1 move · \*\*\$\d+\.\d\d\*\* · [\d.,]+ gens?\n  - /);
 	// A much bigger planned character crosses the item design price bands (a 160 px frame).
 	const three = await cents();
 	await estimate.locator('input[aria-labelledby="cost-size"]').fill('128');
@@ -2377,6 +2391,183 @@ test('a paper doll picked from PixelLab brings its equipment, and a failed equip
 		)
 		.toEqual([['high top-down', ID, ['Cap'], ['body', 'head'], ['default', 'wave']]]);
 	expect(equipmentCalls).toBe(2);
+});
+
+test('a failed equipment download of another State keeps the standing items and names that State', async ({
+	page,
+	context
+}) => {
+	await page.addInitScript(() =>
+		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key')
+	);
+	const POSE = '0b8f6a3e-9c2d-4e71-8a55-3d6f1c2b7e90';
+	const figure = (x: number) => {
+		const im = makeImg(48, 48);
+		for (let y = 15; y < 44; y++) im.data.set([180, 100, 80, 255], (y * 48 + x) * 4);
+		return im;
+	};
+	const mark = (x: number, rgb: [number, number, number]) => {
+		const im = makeImg(48, 48);
+		im.data.set([...rgb, 255], (14 * 48 + x) * 4);
+		return im;
+	};
+	const idle = await encodePngBytes(figure(24)),
+		pose = await encodePngBytes(figure(26));
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: new TextEncoder().encode(
+				JSON.stringify({
+					states: [
+						{
+							character: { id: ID, name: 'Paper hero', view: 'high top-down' },
+							folder: 'Idle',
+							frames: { rotations: { south: 'Idle/rotations/south.png' } }
+						},
+						{
+							character: { id: POSE, name: 'Wave', view: 'high top-down' },
+							folder: 'Wave',
+							frames: { rotations: { south: 'Wave/rotations/south.png' } }
+						}
+					]
+				})
+			)
+		},
+		{ name: 'Idle/rotations/south.png', data: idle },
+		{ name: 'Wave/rotations/south.png', data: pose }
+	]);
+	const outfit = (items: object[]) =>
+		new TextEncoder().encode(
+			JSON.stringify({
+				character: 'Paper hero',
+				canvas: { width: 48, height: 48 },
+				directions: ['south'],
+				draw_order: ['neck', 'head'],
+				items,
+				animations: []
+			})
+		);
+	const idleEquipment = await zip([
+		{
+			name: 'outfit.json',
+			data: outfit([{ slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-1' }])
+		},
+		{ name: 'bare/rotations/south.png', data: idle },
+		{
+			name: 'items/head-cap-1/rotations/south.png',
+			data: await encodePngBytes(mark(24, [40, 160, 60]))
+		}
+	]);
+	const poseEquipment = await zip([
+		{
+			name: 'outfit.json',
+			data: outfit([
+				{ slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-7' },
+				{ slot: 'neck', name: 'Scarf', worn: true, folder: 'items/neck-scarf-8' }
+			])
+		},
+		{ name: 'bare/rotations/south.png', data: pose },
+		{
+			name: 'items/head-cap-7/rotations/south.png',
+			data: await encodePngBytes(mark(26, [40, 160, 60]))
+		},
+		{
+			name: 'items/neck-scarf-8/rotations/south.png',
+			data: await encodePngBytes(mark(27, [200, 40, 40]))
+		}
+	]);
+	const calls: string[] = [];
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		const req = route.request(),
+			path = new URL(req.url()).pathname;
+		if (req.method() !== 'GET') return route.abort();
+		if (path.endsWith('/equipment/export')) {
+			calls.push(path);
+			if (path.includes(ID))
+				return route.fulfill({ contentType: 'application/zip', body: Buffer.from(idleEquipment) });
+			// The Wave State's first download fails; Try again gets it.
+			return calls.filter((call) => call.includes(POSE)).length === 1
+				? route.fulfill({ status: 500, json: { detail: 'Server error' } })
+				: route.fulfill({ contentType: 'application/zip', body: Buffer.from(poseEquipment) });
+		}
+		if (path.endsWith('/zip'))
+			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) });
+		if (path === '/v2/characters') return route.fulfill({ json: { total: 0, characters: [] } });
+		if (path === '/v2/balance')
+			return route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+				}
+			});
+		return route.abort();
+	});
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'Add character', exact: true })
+		.click();
+	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
+	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
+	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
+	// The standing State's item still comes in; the note names the State without its own.
+	const notice = dialog.getByRole('status').filter({ hasText: 'equipment items for now' });
+	await expect(notice).toContainText('PixelLab’s equipment download failed (500).');
+	await expect(notice).toContainText(
+		'Its “Wave” State imports without its equipment items for now.'
+	);
+	await expect(dialog.locator('.import-preview')).toContainText('2 states');
+	await expect(dialog.locator('.import-preview')).toContainText('1 equipment item');
+	await notice.getByRole('button', { name: 'Try again', exact: true }).click();
+	// The same cap on both States is one item; the scarf only the Wave State wears is its own, not worn.
+	await expect(dialog.locator('.import-preview')).toContainText('2 equipment items');
+	await expect(notice).toHaveCount(0);
+	await dialog.getByLabel('Character name', { exact: true }).fill('Two States');
+	await dialog.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Two States');
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() =>
+					new Promise<unknown[]>((resolve, reject) => {
+						const request = indexedDB.open('pixeldoll');
+						request.onerror = () => reject(request.error);
+						request.onsuccess = () => {
+							const q = request.result.transaction('projects').objectStore('projects').getAll();
+							q.onsuccess = () => {
+								request.result.close();
+								resolve(
+									q.result
+										.filter((value) => value?.manifest?.name === 'Two States')
+										.map((value) => [
+											value.manifest.items
+												.filter((item: { slot: string }) => item.slot !== 'body')
+												.map((item: { name: string; coverage: string[] }) => [
+													item.name,
+													item.coverage.length
+												]),
+											Object.keys(value.manifest.presets[0].items)
+										])
+								);
+							};
+							q.onerror = () => reject(q.error);
+						};
+					})
+			)
+		)
+		.toEqual([
+			[
+				[
+					['Scarf', 1],
+					['Cap', 2]
+				],
+				['body', 'head']
+			]
+		]);
+	// Try again downloads every State's equipment again.
+	expect(calls.filter((call) => call.includes(POSE))).toHaveLength(2);
 });
 
 test('a canceled library error cannot affect a newly opened device ZIP preview', async ({

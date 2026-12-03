@@ -28,7 +28,7 @@
 		ringRadius
 	} from './geometry.ts';
 	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
-	import { LoaderCircle } from '../icons.ts';
+	import { ArrowBigUp, LoaderCircle } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
 	import type { DirectionName, Item, Project } from '../../lib/store/manifest.ts';
@@ -159,11 +159,21 @@
 	let pad: Joystick | null = null,
 		padSize = $state.raw<JoystickSize>(MOTION.joystick.regular),
 		stick = $state.raw(IDLE);
+	/** The Side-scroller Move rail's lift lane in CSS px for a stick of this travel (JoystickLift). */
+	const liftLane = (travel: number) => ({
+		enter: travel * MOTION.joystick.lift.enter,
+		exit: travel * MOTION.joystick.lift.exit
+	});
 	// The touch Attack stick's aim while held (GameControls.svelte), in ground coordinates.
 	let stickAim: Vector = { x: 0, y: 0 };
 	// Sprint: the Sprint toggle, or either Shift key held (by physical key, so releasing one keeps the other's sprint).
 	let sprintOn = $state(false);
 	const shifts = new Set<string>();
+	// Jump keys held, by physical key (Space, and W or Up in Side-scroller), so releasing one keeps another's jumps.
+	const jumpKeys = new Set<string>();
+	// The Move stick's lift is holding a jump (steer). Letting go of every held input drops it, so a thumb still up in the
+	// lane takes the jump again on its next move instead of showing a lit lane that no longer jumps.
+	let liftJumping = false;
 	// Attack and jump timing, stepped by the scene (liveActions.ts).
 	const actions = new LiveActions();
 	// The last input that pressed the stage: touch shows thumb buttons, a mouse the icon bar.
@@ -403,12 +413,14 @@
 		const id = stick.pointerId;
 		if (id !== null && host?.hasPointerCapture(id)) host.releasePointerCapture(id);
 		pad = null;
-		stick = IDLE;
+		steer(IDLE);
 		secondaryTouches.clear();
 	}
 	/** Lost focus, a sheet or a cancel: held attacks and mouse travel stop; a playing attack or jump finishes. */
 	function letGo() {
 		actions.letGo();
+		jumpKeys.clear();
+		liftJumping = false;
 		mouse = { left: false, right: false };
 		mouseOwned = false;
 		menuClaim = 'none';
@@ -418,6 +430,7 @@
 	let reset = () => {
 		interruptions++;
 		keys.clear();
+		jumpKeys.clear();
 		shifts.clear();
 		clearHover();
 		release();
@@ -508,18 +521,34 @@
 		const k = e.key.toLowerCase();
 		keys.delete(k);
 		if (k === 'e') actions.release('key');
-		if (k === ' ') actions.releaseJump('key');
+		if (jumpKeys.delete(e.code) && !jumpKeys.size) actions.releaseJump('key');
 		if (k === 'shift') shifts.delete(e.code);
 		previewFacing();
 	}
 	/** E attacks where the character travels, or along its facing while it stands. */
 	const keyAim = () => travel;
 	const playing = () => experience.mode !== 'preview' && !ui.sheet;
-	/** Jumps now and on every landing while the source (Space, the Jump button) is held. */
-	function jump(source: 'key' | 'button') {
+	/** Up is free in Side-scroller, so W and Up jump there like Space; elsewhere they move. */
+	const jumpKey = (k: string) =>
+		experience.mode !== 'preview' &&
+		(k === ' ' || (experience.mode === 'side' && (k === 'w' || k === 'arrowup')));
+	/** Jumps now and on every landing while the source (a jump key, the Jump button, the Move stick's lift) is held. */
+	function jump(source: 'key' | 'button' | 'stick') {
 		if (!playing()) return;
 		actions.holdJump(source);
-		if (source === 'button') playAudioCue('press');
+		if (source !== 'key') playAudioCue('press');
+	}
+	/** The touch Move stick's every change. In Side-scroller, lifting its thumb into the lane above the rail jumps, and
+	 *  holding it there jumps again on each landing, like the Jump button (joystick.ts JoystickLift). */
+	function steer(next: JoystickSnapshot) {
+		if (next.lifted !== liftJumping) {
+			liftJumping = next.lifted;
+			if (next.lifted) {
+				jump('stick');
+				hint = false;
+			} else actions.releaseJump('stick');
+		}
+		stick = next;
 	}
 	/** An attack along the travel or facing, repeating while the Attack button is held. */
 	function attackButton() {
@@ -558,7 +587,13 @@
 			return;
 		const k = e.key.toLowerCase();
 		if (k === 'escape' && document.fullscreenElement) return;
-		if (MOVEMENT_KEYS.has(k)) {
+		if (jumpKey(k)) {
+			e.preventDefault();
+			if (!e.repeat && !jumpKeys.has(e.code)) {
+				jumpKeys.add(e.code);
+				jump('key');
+			}
+		} else if (MOVEMENT_KEYS.has(k)) {
 			e.preventDefault();
 			if (e.repeat && !keys.has(k)) return;
 			keys.add(k);
@@ -573,9 +608,6 @@
 			else characters();
 		} else if (k === 'shift') {
 			if (experience.mode !== 'preview') shifts.add(e.code);
-		} else if (k === ' ' && experience.mode !== 'preview') {
-			e.preventDefault();
-			if (!e.repeat) jump('key');
 		} else if (k === 'f') {
 			e.preventDefault();
 			if (!e.repeat) toggleMount();
@@ -639,13 +671,16 @@
 		host.setPointerCapture(e.pointerId);
 		const { regular, compact, compactQuery, deadZone } = MOTION.joystick;
 		padSize = matchMedia(compactQuery).matches ? compact : regular;
+		const side = experience.mode === 'side',
+			travel = joystickTravel(padSize);
 		pad = new Joystick({
-			axis: experience.mode === 'side' ? 'x' : 'xy',
-			travel: joystickTravel(padSize),
+			axis: side ? 'x' : 'xy',
+			travel,
 			deadZone,
-			follow: true
+			follow: true,
+			lift: side ? liftLane(travel) : undefined
 		});
-		stick = pad.begin(e.pointerId, { x: e.clientX, y: e.clientY });
+		steer(pad.begin(e.pointerId, { x: e.clientX, y: e.clientY }));
 	}
 	/** The floor point under the cursor; a press on the character itself stops mouse travel. */
 	function setDestination(e: { clientX: number; clientY: number }) {
@@ -741,7 +776,7 @@
 			} else if (mouseOwned) mouseButtons(e);
 			else cursor = { x: e.clientX, y: e.clientY };
 		}
-		if (pad) stick = pad.move(e.pointerId, { x: e.clientX, y: e.clientY });
+		if (pad) steer(pad.move(e.pointerId, { x: e.clientX, y: e.clientY }));
 	}
 	function up(e: PointerEvent) {
 		if (pendingTap?.pointerId === e.pointerId) {
@@ -861,7 +896,8 @@
 	function heldElsewhere(e: KeyboardEvent) {
 		if (!handoff || e.target === host) return;
 		const k = e.key.toLowerCase();
-		if (MOVEMENT_KEYS.has(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+		// A jump key acts on the interface, like Space: only held movement carries through the click.
+		if (MOVEMENT_KEYS.has(k) && !jumpKey(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
 			e.preventDefault();
 			e.stopImmediatePropagation();
 			if (!e.repeat || keys.has(k)) keys.add(k);
@@ -1760,7 +1796,8 @@
 				const loadings = new Set(result ? displayLoadingItems(result.loadingItems) : []);
 				if ((velocity.x || velocity.y) && !hasMoved) {
 					hasMoved = true;
-					hint = false;
+					// The Side-scroller touch hint also teaches the lift, so it stays until that jump (steer) or times out.
+					if (!(touchInput && experience.mode === 'side')) hint = false;
 				}
 				// Missing artwork belongs in the stage notes. Escalate malformed data or input once a toast can show it.
 				if (
@@ -2056,7 +2093,7 @@
 			},
 			onpinch: () => {
 				pad = null;
-				stick = IDLE;
+				steer(IDLE);
 				pendingTap = null;
 				secondaryTouches.clear();
 			},
@@ -2084,6 +2121,7 @@
 		if (handoff) return;
 		keys.clear();
 		shifts.clear();
+		jumpKeys.clear();
 		actions.release('key');
 		actions.releaseJump('key');
 	}}
@@ -2119,7 +2157,9 @@
 		{#if mountIssue}<p class="world-hint" role="status">{mountIssue}</p>{/if}
 		{#if hint}<p class="world-hint">
 				{touchInput
-					? t('liveViews.hintTouch')
+					? experience.mode === 'side'
+						? t('liveViews.hintTouchSide')
+						: t('liveViews.hintTouch')
 					: experience.mode === 'side'
 						? t('liveViews.hintSide')
 						: t('liveViews.hintTopDown')}
@@ -2159,10 +2199,15 @@
 	snapshot={stick}
 	size={padSize}
 	axis={experience.mode === 'side' ? 'x' : 'xy'}
-/>
+	lift={experience.mode === 'side' ? liftLane(joystickTravel(padSize)).enter : 0}
+>
+	{#snippet marker()}<ArrowBigUp aria-hidden="true" />{/snippet}
+</JoystickView>
 {#if experience.mode !== 'preview' && view.project && !ui.sheet}{#key interruptions}
 		<GameControls
 			touch={touchInput}
+			side={experience.mode === 'side'}
+			lifted={stick.lifted}
 			mounted={experience.testMount}
 			sprinting={sprintOn}
 			onattack={attackButton}
