@@ -101,7 +101,6 @@
 			// The shell rechecks the staged update, then asks this window to save and restart.
 			await invoke('desktop_authorize_update_restart');
 		} catch (error) {
-			if (error === 'user_cancelled') return;
 			restartFailed = true;
 			if (error === 'update_changed' || error === 'update_unavailable') await check(true);
 		} finally {

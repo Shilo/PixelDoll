@@ -190,7 +190,7 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	assert((await readFile(join(root, 'native-update.stage'))).length > installer.length);
 	const restart = () => studio.invoke('desktop_restart_to_update', { rendererGeneration: build.rendererGeneration });
 	await studio.invoke('desktop_prepare_reload', { rendererGeneration: build.rendererGeneration, pending: true });
-	await assert.rejects(restart(), /update_confirmation_required/, 'a hosted page cannot restart with its own fence');
+	await assert.rejects(restart(), /update_confirmation_required/, 'restart requires a current native update authorization');
 	await studio.invoke('desktop_prepare_reload', { rendererGeneration: build.rendererGeneration, pending: false });
 	await studio.evaluate(`localStorage.setItem('pixeldoll.native-update-qualification', 'kept')`);
 
@@ -207,12 +207,12 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 		`[...document.querySelectorAll('button')].some((button) =>
 			button.textContent.trim() === 'Restart to update' && !button.disabled)`
 	));
-	const handoffRequest = (kind) => studio.evaluate(`void window.__TAURI__.core.invoke(
-		'desktop_native_update', { retry: false, fixtureHandoff: ${JSON.stringify(kind)} }
+	const requestRestart = () => studio.evaluate(`void window.__TAURI__.core.invoke(
+		'desktop_authorize_update_restart'
 	).catch(console.error)`);
 
 	withdrawn = true;
-	await handoffRequest('restart');
+	await requestRestart();
 	await until('the withdrawn update to disappear', async () => (await status()).kind === 'current');
 	await assert.rejects(readFile(join(root, 'native-update.stage')), { code: 'ENOENT' });
 	assert.equal(app.exitCode, null, 'a withdrawn update leaves Studio running');
@@ -227,7 +227,7 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	const [blockedExit] = await once(blockedInstaller, 'exit');
 	assert.notEqual(blockedExit, 0, 'the installer independently refuses a running installation');
 	assert.equal((await studio.invoke('desktop_build')).version, '0.0.91');
-	await handoffRequest('restart');
+	await requestRestart();
 	await until('the busy companion message in Studio',
 		() => studio.evaluate('document.body.textContent.includes("Close connected AI apps and try again.")'));
 	assert.equal(companion.exitCode, null, 'the companion stays under its AI host’s control');
@@ -238,7 +238,7 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 		studio.evaluate('!document.querySelector(".studio-toast")?.textContent.includes("Close connected AI apps")'));
 
 	if (handoff === 'restart') {
-		await handoffRequest('restart');
+		await requestRestart();
 	} else {
 		unavailable = handoff === 'deferred';
 		assert.equal(await studio.invoke('desktop_enabled'), false);

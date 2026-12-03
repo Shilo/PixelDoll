@@ -32,9 +32,6 @@ pub enum Locale {
 
 #[derive(Clone, Copy)]
 pub enum Text {
-    Cancel,
-    RestartPrompt,
-    RestartToUpdate,
     AiApps,
     TurnOffAiAccess,
     TurnOffAiAccessFailed,
@@ -48,42 +45,6 @@ impl Text {
     /// Translations in `Locale` order: en, de, es, fr, id, ja, ko, pt-BR, tr, zh-Hans.
     fn table(self) -> [&'static str; 10] {
         match self {
-            Text::Cancel => [
-                "Cancel",
-                "Abbrechen",
-                "Cancelar",
-                "Annuler",
-                "Batal",
-                "キャンセル",
-                "취소",
-                "Cancelar",
-                "İptal",
-                "取消",
-            ],
-            Text::RestartPrompt => [
-                "Restart PixelDoll to install version {version}?",
-                "PixelDoll neu starten, um Version {version} zu installieren?",
-                "¿Reiniciar PixelDoll para instalar la versión {version}?",
-                "Redémarrer PixelDoll pour installer la version {version}\u{202F}?",
-                "Mulai ulang PixelDoll untuk memasang versi {version}?",
-                "PixelDollを再起動して、バージョン {version} をインストールしますか？",
-                "PixelDoll을 다시 시작하여 버전 {version}을(를) 설치할까요?",
-                "Reiniciar o PixelDoll para instalar a versão {version}?",
-                "{version} sürümünü yüklemek için PixelDoll yeniden başlatılsın mı?",
-                "重启 PixelDoll 以安装版本 {version}？",
-            ],
-            Text::RestartToUpdate => [
-                "Restart to update",
-                "Zum Aktualisieren neu starten",
-                "Reiniciar para actualizar",
-                "Redémarrer pour mettre à jour",
-                "Mulai ulang untuk memperbarui",
-                "再起動して更新",
-                "다시 시작하여 업데이트",
-                "Reiniciar para atualizar",
-                "Güncellemek için yeniden başlat",
-                "重启并更新",
-            ],
             Text::AiApps => [
                 "AI apps",
                 "KI-Apps",
@@ -167,11 +128,6 @@ impl Text {
 impl Locale {
     pub fn text(self, text: Text) -> &'static str {
         text.table()[self as usize]
-    }
-
-    /// Fills the single placeholder in `text` with a shell-resolved value, unchanged.
-    pub fn format(self, text: Text, placeholder: &str, value: &str) -> String {
-        self.text(text).replacen(placeholder, value, 1)
     }
 
     /// Maps an OS language tag (BCP 47 or POSIX) to a supported locale.
@@ -365,28 +321,5 @@ mod tests {
         );
         assert!(serde_json::from_str::<Locale>("\"Allow everything\"").is_err());
         assert!(serde_json::from_str::<Locale>("\"pt\"").is_err());
-    }
-
-    #[test]
-    fn inserts_resolved_values_verbatim() {
-        let version = "1.2.3 {version}";
-        assert_eq!(
-            Locale::En.format(Text::RestartPrompt, "{version}", version),
-            "Restart PixelDoll to install version 1.2.3 {version}?"
-        );
-        for locale in [
-            Locale::En,
-            Locale::De,
-            Locale::Es,
-            Locale::Fr,
-            Locale::Id,
-            Locale::Ja,
-            Locale::Ko,
-            Locale::PtBr,
-            Locale::Tr,
-            Locale::ZhHans,
-        ] {
-            assert!(locale.text(Text::RestartPrompt).contains("{version}"));
-        }
     }
 }

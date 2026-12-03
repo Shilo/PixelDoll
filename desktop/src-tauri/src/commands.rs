@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State, WebviewWindow, async_runtime};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 
 pub struct Desktop {
@@ -19,7 +19,6 @@ pub struct Desktop {
     close: Mutex<WindowClose>,
     fallback_fence: Mutex<Option<(u64, Instant)>>,
     registration: Option<Arc<Mutex<Registration>>>,
-    pub(super) confirmation: AsyncMutex<Option<Instant>>,
     consent_revision: Mutex<u64>,
 }
 
@@ -68,7 +67,6 @@ impl Desktop {
         generation: u64,
         restart: impl FnOnce() -> Result<T, &'static str>,
     ) -> Result<T, &'static str> {
-        let _confirmation = self.confirmation.try_lock().map_err(|_| "update_busy")?;
         let _registration = self
             .registration
             .as_ref()
@@ -120,7 +118,6 @@ impl Desktop {
             close: Mutex::default(),
             fallback_fence: Mutex::new(None),
             registration,
-            confirmation: AsyncMutex::new(None),
             consent_revision: Mutex::new(0),
         })
     }
@@ -399,48 +396,6 @@ pub async fn desktop_show(
         return crate::open_ai_apps(window.app_handle());
     }
     crate::show(&window).map_err(|_| "window_unavailable")
-}
-
-pub(super) async fn confirm(
-    state: &Desktop,
-    last_prompt: &mut Option<Instant>,
-    window: &WebviewWindow,
-    message: String,
-    action: &str,
-) -> Result<(), &'static str> {
-    // The bundled updater fixture drives native commands without OS UI.
-    if cfg!(feature = "test-isolation") && crate::live_studio_url().is_ok_and(|url| url.is_none()) {
-        return Ok(());
-    }
-    if window.label() != crate::MAIN || !window.is_focused().unwrap_or(false) {
-        return Err("window_not_focused");
-    }
-    if last_prompt.is_some_and(|last| last.elapsed() < Duration::from_secs(2)) {
-        return Err("connection_busy");
-    }
-    let generation = state.renderer_generation();
-    let (answer, received) = tokio::sync::oneshot::channel();
-    window
-        .dialog()
-        .message(message)
-        .title("PixelDoll Desktop")
-        .parent(window)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            action.into(),
-            crate::i18n::current(window.app_handle())
-                .text(crate::i18n::Text::Cancel)
-                .into(),
-        ))
-        .show(move |approved| {
-            let _ = answer.send(approved);
-        });
-    let approved = received.await.unwrap_or(false);
-    *last_prompt = Some(Instant::now());
-    if approved && state.renderer_generation() == generation {
-        Ok(())
-    } else {
-        Err("user_cancelled")
-    }
 }
 
 async fn register_action<T: Send + 'static>(

@@ -50,7 +50,8 @@ function browserProbe() {
 			try {
 				const command = await fetch('/__command', { cache: 'no-store' }).then((response) => response.text());
 				if (!command) return;
-				await invoke('desktop_native_update', { retry: false, fixtureHandoff: command });
+				if (command === 'restart') await invoke('desktop_authorize_update_restart');
+				else await invoke('desktop_native_update', { retry: false, fixtureHandoff: command });
 			} catch (error) { console.error(error); }
 		}, 200);
 		let lastStatus;

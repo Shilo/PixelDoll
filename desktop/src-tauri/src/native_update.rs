@@ -480,19 +480,8 @@ pub(super) fn desktop_native_update(
         return json!({ "kind": "unavailable" });
     };
     #[cfg(feature = "test-isolation")]
-    if window.label() == crate::MAIN {
-        match fixture_handoff.as_deref() {
-            Some("quit") => quit(&app),
-            Some("restart") => {
-                let window = window.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = authorize_restart(window, true).await {
-                        eprintln!("PixelDoll updater fixture restart: {error}");
-                    }
-                });
-            }
-            _ => {}
-        }
+    if window.label() == crate::MAIN && fixture_handoff.as_deref() == Some("quit") {
+        quit(&app);
     }
     #[cfg(not(feature = "test-isolation"))]
     let _ = fixture_handoff;
@@ -526,10 +515,6 @@ pub(super) async fn desktop_authorize_update_restart(
     if window.label() != crate::MAIN {
         return Err("update_unavailable");
     }
-    authorize_restart(window, false).await
-}
-
-async fn authorize_restart(window: WebviewWindow, fixture: bool) -> Result<(), &'static str> {
     let app = window.app_handle();
     let desktop = app
         .try_state::<crate::commands::Desktop>()
@@ -539,22 +524,6 @@ async fn authorize_restart(window: WebviewWindow, fixture: bool) -> Result<(), &
         .try_state::<NativeUpdate>()
         .ok_or("update_unavailable")?;
     let selected = staged_version(&state).ok_or("update_unavailable")?;
-    if !fixture {
-        let mut confirmation = desktop.confirmation.try_lock().map_err(|_| "update_busy")?;
-        let locale = crate::i18n::current(app);
-        crate::commands::confirm(
-            &desktop,
-            &mut confirmation,
-            &window,
-            locale.format(
-                crate::i18n::Text::RestartPrompt,
-                "{version}",
-                &selected.to_string(),
-            ),
-            locale.text(crate::i18n::Text::RestartToUpdate),
-        )
-        .await?;
-    }
     {
         let mut status = state.status.try_lock().map_err(|_| "update_busy")?;
         let Status::Ready(candidate) = &*status else {
