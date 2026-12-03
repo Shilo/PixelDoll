@@ -10,6 +10,7 @@
 		prepareCloudDeletion,
 		disconnect,
 		importFolder,
+		keepBothCharacters,
 		rebuild,
 		resolve,
 		retrySync,
@@ -229,7 +230,7 @@
 	}
 
 	/** Keep this device's item and add the other device's as a copy with its own ids and materials. */
-	function keepBoth(record: string, note: ConflictNote) {
+	function keepBothItems(record: string, note: ConflictNote) {
 		return resolve(record, note, 'live', (value) => {
 			const body = value as { manifest: Manifest } | undefined;
 			if (!body) throw new Error(t('cloudSync.conflicts.failed'));
@@ -308,7 +309,9 @@
 		return run(async () => {
 			const settled =
 				keep === 'both'
-					? await keepBoth(record, note)
+					? note.path.length
+						? await keepBothItems(record, note)
+						: await keepBothCharacters(record, note)
 					: keep === 'other'
 						? await chooseOther(record, note)
 						: await resolve(record, note, 'live');
@@ -503,7 +506,7 @@
 										{#if describeChoice(other, note)}<bdi>{describeChoice(other, note)}</bdi
 											>{/if}</button
 									>
-									{#if isItem(note) && note.a !== undefined && note.b !== undefined}
+									{#if (!note.path.length || isItem(note)) && live !== undefined && other !== undefined}
 										<button
 											type="button"
 											class="bu-btn"

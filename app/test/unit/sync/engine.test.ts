@@ -563,6 +563,103 @@ describe('sync engine', () => {
 		expect(note.a).toBeUndefined();
 		expect(await phone.engine.resolve(C, note, 'other')).toBe(true);
 		expect(phone.library.records.has(C)).toBe(false);
+		phone.reload();
+		expect(await phone.sync()).toBe('synced');
+		expect(await desktop.sync()).toBe('synced');
+		expect(desktop.library.records.has(C)).toBe(false);
+	});
+
+	it('retains a deliberate delete across a failed publish and reconciles it for each known destination', async () => {
+		const { remote, desktop, phone } = await pair();
+		const second = new SimProvider();
+		const reader = new Device(second);
+		desktop.use(second);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await reader.sync()).toBe('synced');
+
+		desktop.library.remove(C);
+		const put = second.put.bind(second);
+		vi.spyOn(second, 'put').mockImplementationOnce(async (path, bytes) => {
+			const entry = await put(path, bytes);
+			second.failAfter = 0;
+			return entry;
+		});
+		expect(await desktop.sync()).toBe('offline');
+		desktop.reload();
+		expect(await desktop.sync()).toBe('synced');
+		expect(await reader.sync()).toBe('synced');
+		expect(reader.library.get(C)).toBeUndefined();
+		expect(reader.library.deleted.has(C)).toBe(false);
+
+		desktop.use(remote, 'first');
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		expect(phone.library.get(C)).toBeUndefined();
+	});
+
+	it.each([false, true])(
+		'uses the verified head after an ambiguous first publish, when the heads write landed: %s',
+		async (landed) => {
+			const remote = new SimProvider();
+			const desktop = new Device(remote);
+			const phone = new Device(remote);
+			desktop.library.save(C, await character(desktop, 'Local knight', []));
+			desktop.library.save(D, await character(desktop, 'Paladin', []));
+			const put = remote.put.bind(remote);
+			const publish = vi.spyOn(remote, 'put').mockImplementation(async (path, bytes) => {
+				if (!path.startsWith('devices/')) return put(path, bytes);
+				if (landed) await put(path, bytes);
+				remote.failAfter = 0;
+				return put(path, bytes);
+			});
+			expect(await desktop.sync()).toBe('offline');
+			publish.mockRestore();
+			desktop.library.remove(C);
+
+			if (!landed) {
+				phone.library.save(C, await character(phone, 'Independent knight', []));
+				expect(await phone.sync()).toBe('synced');
+			}
+			desktop.reload();
+			expect(await desktop.sync()).toBe('synced');
+			expect(await phone.sync()).toBe('synced');
+			expect(phone.library.get(D).manifest.name).toBe('Paladin');
+			if (landed) expect(phone.library.get(C)).toBeUndefined();
+			else {
+				expect(phone.library.get(C).manifest.name).toBe('Independent knight');
+				expect(desktop.library.get(C)).toEqual(phone.library.get(C));
+				expect((await desktop.engine.history(C)).some((rev) => rev.deleted)).toBe(false);
+			}
+		}
+	);
+
+	it('retains shared deletion history while rebuilding a missing cloud folder', async () => {
+		const { remote, desktop, phone } = await pair();
+		remote.files.clear();
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('missing');
+		await desktop.engine.rebuild();
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		expect(phone.library.get(C)).toBeUndefined();
+		expect((await desktop.engine.history(C))[0]).toMatchObject({ deleted: true });
+	});
+
+	it('restores a same-ID remote character when it has no local baseline for this destination', async () => {
+		const { remote, phone } = await pair();
+		const newDevice = new Device(remote);
+		newDevice.library.remove(C);
+		const apply = vi.spyOn(newDevice.library, 'apply');
+		const revisions = remote.putLog.filter((path) => path.startsWith('revs/'));
+		newDevice.library.busy = true;
+		expect(await newDevice.sync()).toBe('synced');
+		expect(newDevice.library.deleted.has(C)).toBe(true);
+		newDevice.library.busy = false;
+		expect(await newDevice.sync()).toBe('synced');
+		expect(apply.mock.calls.at(-1)?.[4]).toMatchObject({ restoresLocalDeletion: true });
+		expect(newDevice.library.get(C)).toEqual(phone.library.get(C));
+		expect(newDevice.library.deleted.has(C)).toBe(false);
+		expect(remote.putLog.filter((path) => path.startsWith('revs/'))).toEqual(revisions);
 	});
 
 	it('T12 a refused apply (busy character) is retried on the next sync', async () => {

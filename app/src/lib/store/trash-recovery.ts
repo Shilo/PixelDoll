@@ -1,4 +1,5 @@
 import * as db from './db.ts';
+import { characterDeletionKey } from './character-deletion.ts';
 import { outfitOnlyItem } from '../equipment/outfit-items.ts';
 import { sameSlotDefinition } from '../equipment/compatibility.ts';
 import { putItem } from '../items/items.ts';
@@ -415,6 +416,7 @@ export async function restoreCharacter(
 		}
 		record.savedAt = new Date().toISOString();
 		projects.put(record, next);
+		projects.delete(characterDeletionKey(next));
 		projects.delete(id);
 		// Child entries belong to the character's lineage: point them at where it lives now, before record included, or
 		// readEntry would reject them against their new key and they would vanish from the list.

@@ -4269,6 +4269,7 @@
 		"working": "GitHub wird geladen…"
 	},
 	"cloudSync": {
+		"restoredLocalDeletion": "{name} wurde aus der Cloud wiederhergestellt. Die Figur wurde nur auf diesem Gerät gelöscht.",
 		"rebuildHint": "Lade die Charaktere auf diesem Gerät hoch. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
 		"title": "Cloud-Synchronisierung",
 		"intro": "Sichere deine Figuren und halte sie auf allen Geräten synchron. Die Sicherung liegt in deinem eigenen Cloud-Konto.",

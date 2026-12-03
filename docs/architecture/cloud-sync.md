@@ -68,8 +68,12 @@ Studio characters (`rig-*`, origin `studio`) minus `creationSpec`, `moveRecovery
 `stateGenerations`, `appearanceEdits`, `itemVariations`, `shopTrashFolders`, and `savedAt`. Saved direction versions include
 their artwork. Try on batches stay with the local job ledger, and a pulled direction change preserves the original pose
 for local batches. PixelLab links retain main’s account-access checks, and a changed link waits for pending local move
-reviews. Jobs, drafts, flow records, settings, and credentials stay local. A character missing locally is a delete only while
-its Recently deleted entry exists; any other absence restores it from the cloud.
+reviews. Jobs, drafts, flow records, settings, and credentials stay local. A deliberate character deletion records local
+sync intent in the same transaction as the delete. The intent survives Trash cleanup and contains no artwork.
+A destination acts on the deletion when the device has shared revision history with it, and tracks the intent it has
+reconciled independently of other destinations. A cloud deletion creates a recoverable Trash entry. Delete local work
+removes local intent, so a later sync can restore cloud copies. If a same-ID character returns from a destination before
+this device has shared history with it, Studio explains that the deletion was local.
 
 ## Changing the manifest
 

@@ -11,6 +11,7 @@ import {
 } from './incompatible.ts';
 import { workspaceCopy } from './workspace-mode.ts';
 import { defaultCharacterExportId } from './identity.ts';
+import { characterDeletion } from './character-deletion.ts';
 
 export { CREATE_DRAFT_PREFIX };
 export type StoreName = 'projects' | 'blobs' | 'jobs';
@@ -653,6 +654,10 @@ export async function deleteCharacter<T>(
 				records.flatMap((r) => takenDrafts(r, id))
 			);
 			projects.put(out.entry, out.key);
+			if (record.origin === 'studio') {
+				const deletion = characterDeletion(id);
+				projects.put(deletion, deletion.id);
+			}
 			kept = out.entry;
 		}
 		projects.delete(id);

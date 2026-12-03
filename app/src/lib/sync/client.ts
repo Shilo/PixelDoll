@@ -9,7 +9,7 @@ import {
 	tokenSource
 } from './auth/auth.ts';
 import type { AuthStore, Credentials, OAuthProvider } from './auth/auth.ts';
-import { Engine, type ConflictNote, type Status } from './core/engine.ts';
+import { Engine, type ConflictChoice, type ConflictNote, type Status } from './core/engine.ts';
 import { IndexedSyncStore, MemoryStore } from './core/store.ts';
 import { pixeldollLibrary } from './pixeldoll.ts';
 import { Dropbox } from './providers/dropbox.ts';
@@ -21,6 +21,7 @@ import { SyncSchedule } from './schedule.ts';
 import { readDownloadedFolder } from './downloaded-folder.ts';
 import { LocalizedError } from '../message.ts';
 import { projectWrites } from '../store/db.ts';
+import type { StoredProject } from '../store/project.ts';
 import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks } from './connection.ts';
 
 export interface CloudState {
@@ -99,6 +100,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let applying = 0;
 let applied = 0;
 const changedCharacters = new Set<string>();
+const restoredLocalDeletions = new Map<string, string>();
 let nextPoll = Infinity;
 let syncing: Promise<unknown> | undefined;
 
@@ -344,7 +346,10 @@ const library = {
 			const changed = await pixeldollLibrary.apply(...args);
 			if (changed) {
 				applied++;
-				changedCharacters.add(args[0]);
+				const [id, , next, , options] = args;
+				changedCharacters.add(id);
+				if (options?.restoresLocalDeletion && next)
+					restoredLocalDeletions.set(id, (next as StoredProject).manifest.name);
 			}
 			return changed;
 		} finally {
@@ -358,6 +363,11 @@ function notifyApplied() {
 	const ids = [...changedCharacters];
 	changedCharacters.clear();
 	studioHooks.applied(ids);
+	if (restoredLocalDeletions.size) {
+		const names = [...restoredLocalDeletions.values()];
+		restoredLocalDeletions.clear();
+		studioHooks.restoredLocalDeletions(names);
+	}
 }
 
 async function connectEngine(saved: Connection) {
@@ -550,17 +560,26 @@ export const conflicts = () =>
 export const resolve = (
 	record: string,
 	note: ConflictNote,
-	keep: 'live' | 'other',
+	keep: ConflictChoice,
 	transform?: (body: unknown) => unknown
 ) =>
 	withCurrentEngine(async (current) => {
 		const done = await current.resolve(record, note, keep, transform);
 		await refreshConflicts();
 		return done;
-	}).then((done) => {
-		notifyApplied();
-		if (done) noteWrite();
-		return done;
+	})
+		.then((done) => {
+			if (done) noteWrite();
+			return done;
+		})
+		.finally(notifyApplied);
+
+/** Keep the character on this device and save the other version under its own Library ID. */
+export const keepBothCharacters = (record: string, note: ConflictNote) =>
+	resolve(record, note, {
+		copy(body, id): StoredProject {
+			return { ...(body as StoredProject), id };
+		}
 	});
 
 export const versions = (record: string) =>

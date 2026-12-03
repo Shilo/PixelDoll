@@ -1192,3 +1192,21 @@ test('restoring a character as a copy retargets its Shop plans and keeps its fol
 		variation: { index: 1, plan: { rigId: id } }
 	});
 });
+
+test('independent Cloud Sync histories ignore backup provenance when comparing the character', async () => {
+	const record = await stored();
+	const original = syncedBody(record);
+	const restored = syncedBody({
+		...record,
+		restoredFrom: {
+			id: record.id,
+			fingerprint: 'backup',
+			at: '2026-12-03T00:00:00.000Z',
+			build: 'preview'
+		}
+	});
+	expect(restored.restoredFrom).toBeDefined();
+	expect(pixeldollLibrary.independentContent!(restored)).toEqual(
+		pixeldollLibrary.independentContent!(original)
+	);
+});

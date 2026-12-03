@@ -31,6 +31,9 @@ export interface ConflictNote extends Conflict {
 	aRev: string;
 	bRev: string;
 }
+
+export type ConflictChoice = 'live' | 'other' | { copy: (body: unknown, id: string) => unknown };
+
 export interface Rev {
 	id: string;
 	record: string;
@@ -48,9 +51,9 @@ export interface Rev {
 
 /** What the engine needs from the app: its records as synced bodies, their artwork, and a safe way to write. */
 export interface Library {
-	/** Every local record that syncs, as the body that syncs (device-local fields stripped), and the ids the user deleted
-	 *  on purpose. A record that is simply missing is not a delete: it is restored from the cloud. */
-	read(): Promise<{ bodies: Map<string, unknown>; deleted: Set<string> }>;
+	/** Synced bodies and the unique intent token for each character deliberately deleted on this device.
+	 *  A record missing without a local deletion intent is restored from the cloud. */
+	read(): Promise<{ bodies: Map<string, unknown>; deleted: Map<string, string> }>;
 	/** Artwork hashes (hex) a body references. */
 	refs(body: unknown): string[];
 	/** Stored artwork bytes (PNG), or undefined. */
@@ -64,12 +67,19 @@ export interface Library {
 		id: string,
 		expected: unknown,
 		next: unknown,
-		art: Map<string, Uint8Array>
+		art: Map<string, Uint8Array>,
+		options?: {
+			expectedDeletion?: string | null;
+			localDelete?: boolean;
+			restoresLocalDeletion?: boolean;
+		}
 	): Promise<boolean>;
 	/** 'newer': made by a newer build (this device must update); 'invalid': breaks the format's own rules. */
 	check(body: unknown): 'ok' | 'invalid' | 'newer';
 	/** Whether a structurally valid merge preserves the relationships between fields in its two parents. */
 	checkMerge?(body: unknown, a: unknown, b: unknown): boolean;
+	/** Compare live bodies from unrelated histories while preserving their stored metadata. */
+	independentContent?(body: unknown): unknown;
 	policy: MergePolicy;
 }
 
@@ -90,6 +100,10 @@ interface Baseline {
 	/** Digest of the body and notes the base gave this device; a different digest now means a local change. */
 	digest: string | null;
 	conflicts: ConflictNote[];
+	/** The base has shared history with a verified head, even if the heads file is later lost. */
+	shared?: boolean;
+	/** The local deletion intent this destination has already reconciled. */
+	acknowledgedDeletion?: string;
 	/** Other devices' heads already merged into the base: skipped next time, so a device that stopped syncing costs no
 	 *  requests. */
 	seen?: string[];
@@ -263,36 +277,61 @@ export class Engine {
 		);
 	}
 
-	/** Settle one note. `keep` 'live' leaves the body as it is; 'other' puts the other value back at the note's path.
-	 *  `transform` builds a more complex resolution from a fresh copy (for example, keep both as a copy). */
+	/** Settle one note. 'live' leaves the body as it is; 'other' puts the other value back at the note's path.
+	 *  A transform edits the original record. A copy saves the other whole body under a separate ID. */
 	async resolve(
 		record: string,
 		note: ConflictNote,
-		keep: 'live' | 'other',
+		keep: ConflictChoice,
 		transform?: (body: unknown) => unknown
 	) {
 		const state = (this.state = await this.load());
 		const meta = state.records[record];
 		const saved = meta?.conflicts.find((n) => noteKey(n) === noteKey(note));
 		if (!saved || meta.applying) return false;
-		const { bodies } = await this.library.read();
+		const { bodies, deleted } = await this.library.read();
 		const current = bodies.get(record);
+		let target = record;
+		let expected = current;
 		let next = current;
-		if (transform) next = transform(structuredClone(current));
+		if (typeof keep === 'object') {
+			const other = conflictChoices(saved).other;
+			if (saved.path.length || saved.a === undefined || current === undefined || other == null)
+				return false;
+			if (this.library.check(other) !== 'ok') return false;
+			// A library write can finish before the sync metadata does. Reuse its ID on retry,
+			// including if the user has since edited or deleted the copy.
+			const id = `rig-${await sha256(stableStringify([record, noteKey(saved)]))}`;
+			if (!bodies.has(id) && !deleted.has(id)) {
+				await this.remote.refresh?.();
+				const published = await this.pull();
+				if (!published.has(id)) {
+					target = id;
+					expected = undefined;
+					next = keep.copy(structuredClone(other), id);
+					if (next == null) return false;
+				}
+			}
+		} else if (transform) next = transform(structuredClone(current));
 		else if (keep === 'other') next = setAt(current, saved.path, conflictChoices(saved).other);
 		if (
 			next === invalidPath ||
 			(next !== undefined && (next === null || this.library.check(next) !== 'ok'))
 		)
 			return false;
-		if (next !== current) {
-			const art = next === undefined ? new Map() : await this.download(this.library.refs(next));
+		if (next !== expected) {
+			const art =
+				next === undefined
+					? new Map()
+					: await this.download(this.library.refs(next), typeof keep === 'object');
 			if (!art || (keep === 'other' && !(await this.preserveDisplaced(record, current))))
 				return false;
-			if (!(await this.library.apply(record, current, next, art))) return false;
+			const options =
+				typeof keep === 'object' ? { expectedDeletion: null } : { localDelete: next === undefined };
+			if (!(await this.library.apply(target, expected, next, art, options))) return false;
 		}
 		const resolved = state.records[record];
-		resolved.conflicts = resolved.conflicts.filter((n) => noteKey(n) !== noteKey(note));
+		resolved.conflicts = resolved.conflicts.filter((n) => noteKey(n) !== noteKey(saved));
 		await this.save();
 		return true;
 	}
@@ -794,16 +833,16 @@ export class Engine {
 		const left = value(a);
 		const right = value(b);
 		// With no common history, neither version can tell us which fields the other intentionally changed.
-		const independent =
-			!base &&
-			left !== undefined &&
-			right !== undefined &&
-			stableStringify(left) !== stableStringify(right);
+		const independent = !base && left !== undefined && right !== undefined;
+		const content = (body: unknown) =>
+			this.library.independentContent ? this.library.independentContent(body) : body;
+		const independentConflict =
+			independent && stableStringify(content(left)) !== stableStringify(content(right));
 		let body = independent
 			? left
 			: merge3(value(base), left, right, this.library.policy, [], found);
 		if (
-			independent ||
+			independentConflict ||
 			(body !== undefined &&
 				(this.library.check(body) !== 'ok' ||
 					this.library.checkMerge?.(body, left, right) === false))
@@ -830,6 +869,23 @@ export class Engine {
 
 	// ---- reconcile: one revision per character that includes every head and any local change ----
 
+	/** Only a published head can establish shared history. Cached orphan revisions can outlive a failed first push. */
+	private async hasSharedBaseline(base: Rev, seen: string[]) {
+		const heads = new Set(seen);
+		for (const device of Object.values(this.state.devices)) {
+			const head = device.heads[base.record];
+			if (head) heads.add(head);
+		}
+		if (heads.has(base.id)) return true;
+		for (const id of (await this.cachedAncestry([base.id])).keys()) if (heads.has(id)) return true;
+		// If a heads write landed but its response was lost, another device may already have built on it.
+		for (const id of heads) {
+			const head = await this.rev(base.record, id);
+			if (head && (await this.lca(base.record, base, head))) return true;
+		}
+		return false;
+	}
+
 	private async reconcile(remoteHeads: Map<string, Set<string>>) {
 		const state = this.state;
 		const { bodies, deleted } = await this.library.read();
@@ -845,7 +901,7 @@ export class Engine {
 					record,
 					remoteHeads.get(record) ?? [],
 					bodies.get(record),
-					deleted.has(record)
+					deleted.get(record)
 				);
 			} catch (error) {
 				if (!(error instanceof IncompleteRecord)) throw error;
@@ -858,12 +914,13 @@ export class Engine {
 		record: string,
 		remoteHeads: Iterable<string>,
 		local: unknown,
-		deleted: boolean
+		deletion: string | undefined
 	) {
 		const state = this.state;
-		const saved = state.records[record];
-		const previous: RecordMeta = saved ?? { base: null, digest: null, conflicts: [] };
-		const { applying, ...baseline } = previous;
+		let saved: RecordMeta | undefined = state.records[record];
+		const empty: Baseline = { base: null, digest: null, conflicts: [] };
+		const { applying, ...previous } = saved ?? empty;
+		let baseline = previous;
 		let meta = baseline;
 		const candidates = new Map<string, Rev>();
 		if (applying) {
@@ -880,6 +937,26 @@ export class Engine {
 				meta = input;
 			}
 		}
+		const locallyDeleted = local === undefined && deletion !== undefined;
+		let base = meta.base ? await this.rev(record, meta.base) : undefined;
+		if (meta.base && !base)
+			throw new IncompleteRecord('The previous character revision is unavailable.');
+		if (
+			locallyDeleted &&
+			base &&
+			!meta.shared &&
+			!(await this.hasSharedBaseline(base, meta.seen ?? []))
+		) {
+			// A failed first upload can leave staged revisions, or even orphan files, without publishing a head.
+			// The local delete in that case cancels the unpublished character for this destination.
+			const pending = await Promise.all(state.pending.map((id) => this.cachedRevision(id)));
+			const discarded = new Set(pending.flatMap((rev) => (rev?.record === record ? [rev.id] : [])));
+			state.pending = state.pending.filter((id) => !discarded.has(id));
+			delete state.records[record];
+			saved = base = undefined;
+			meta = baseline = empty;
+			candidates.clear();
+		}
 		const seen = new Set(meta.seen ?? []);
 		for (const id of remoteHeads) {
 			if (seen.has(id)) continue;
@@ -890,13 +967,10 @@ export class Engine {
 				);
 			candidates.set(id, rev);
 		}
-		const base = meta.base ? await this.rev(record, meta.base) : undefined;
-		if (meta.base && !base)
-			throw new IncompleteRecord('The previous character revision is unavailable.');
 		if (base) candidates.set(base.id, base);
 		let input = meta;
-		// Missing without the user deleting it (eviction, Delete local work) is no change: the cloud copy comes back.
-		const removed = local === undefined && deleted && !!base && !base.deleted;
+		const acknowledgesDeletion = locallyDeleted && !!base;
+		const removed = acknowledgesDeletion && deletion !== meta.acknowledgedDeletion && !base.deleted;
 		if (local !== undefined || removed) {
 			const digest = await digestOf(local, meta.conflicts);
 			if (digest !== meta.digest) {
@@ -926,11 +1000,14 @@ export class Engine {
 		if (!art)
 			throw new IncompleteRecord('A character in the cloud has missing or damaged artwork.');
 		// Every head was merged into the result, so each one is now an ancestor of the base.
-		const merged = [...remoteHeads].filter((id) => id !== result.id);
+		const pulledHeads = [...remoteHeads];
+		const merged = pulledHeads.filter((id) => id !== result.id);
 		const nextMeta = {
 			base: result.id,
 			digest: await digestOf(next, result.conflicts),
 			conflicts: result.conflicts,
+			...(meta.shared || acknowledgesDeletion || pulledHeads.length ? { shared: true } : {}),
+			...(acknowledgesDeletion ? { acknowledgedDeletion: deletion } : {}),
 			...(merged.length ? { seen: merged } : {})
 		};
 		if (changed) {
@@ -947,7 +1024,11 @@ export class Engine {
 				record,
 				local,
 				next === undefined ? undefined : structuredClone(next),
-				art
+				art,
+				{
+					expectedDeletion: deletion ?? null,
+					restoresLocalDeletion: locallyDeleted && !base
+				}
 			))
 		) {
 			if (saved) state.records[record] = saved;
@@ -959,11 +1040,18 @@ export class Engine {
 	}
 
 	/** Verified artwork to store with an applied revision, or undefined when a required image is unavailable. */
-	private async download(hashes: string[]): Promise<Map<string, Uint8Array> | undefined> {
+	private async download(
+		hashes: string[],
+		includeLocal = false
+	): Promise<Map<string, Uint8Array> | undefined> {
 		const out = new Map<string, Uint8Array>();
 		const missing: string[] = [];
 		for (const hash of new Set(hashes)) {
-			if (await this.verifiedLocalArt(hash)) continue;
+			const local = await this.verifiedLocalArt(hash);
+			if (local) {
+				if (includeLocal) out.set(hash, local);
+				continue;
+			}
 			const staged = await this.verifiedStagedArt(hash);
 			if (staged) out.set(hash, staged);
 			else missing.push(hash);
@@ -1212,14 +1300,17 @@ export class Engine {
 			const head = this.failures.has(record) ? published?.[record] : meta.base;
 			if (head) heads[record] = head;
 		}
-		if (stableStringify(published) === stableStringify(heads)) return;
-		const entry = await this.put(
-			path,
-			enc.encode(JSON.stringify({ format: FORMAT, device: state.device, heads })),
-			batch
-		);
-		// For a batch, the next snapshot supplies the ETag after the heads are published.
-		state.devices[path] = { etag: entry?.etag, heads };
+		if (stableStringify(published) !== stableStringify(heads)) {
+			const entry = await this.put(
+				path,
+				enc.encode(JSON.stringify({ format: FORMAT, device: state.device, heads })),
+				batch
+			);
+			// For a batch, the next snapshot supplies the ETag after the heads are published.
+			state.devices[path] = { etag: entry?.etag, heads };
+		}
+		for (const [record, head] of Object.entries(heads))
+			if (state.records[record]?.base === head) state.records[record].shared = true;
 	}
 
 	private async uploadArt(

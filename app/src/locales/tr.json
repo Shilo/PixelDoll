@@ -4269,6 +4269,7 @@
 		"working": "GitHub’da işleniyor…"
 	},
 	"cloudSync": {
+		"restoredLocalDeletion": "{name} buluttan geri yüklendi. Bu karakter yalnızca bu cihazdan silinmişti.",
 		"rebuildHint": "Bu cihazdaki karakterleri yükleyin. Bazı önceki sürümler kullanılamayabilir.",
 		"title": "Bulut Eşitleme",
 		"intro": "Karakterlerinizi yedekleyin ve tüm cihazlarınızda eşitleyin. Yedekler kendi bulut hesabınızda saklanır.",

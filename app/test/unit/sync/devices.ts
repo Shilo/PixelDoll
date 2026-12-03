@@ -17,12 +17,12 @@ const refsOf = (value: unknown, out = new Set<string>()) => {
 export class MemLibrary implements Library {
 	records = new Map<string, unknown>();
 	blobs = new Map<string, Uint8Array>();
-	deleted = new Set<string>();
+	deleted = new Map<string, string>();
 	busy = false;
 	applied = 0;
 	policy = { quiet: (path: (string | number)[]) => path[0] === 'dress' };
 	async read() {
-		return { bodies: structuredClone(this.records), deleted: new Set(this.deleted) };
+		return { bodies: structuredClone(this.records), deleted: new Map(this.deleted) };
 	}
 	refs(body: unknown) {
 		return [...refsOf(body)];
@@ -33,12 +33,25 @@ export class MemLibrary implements Library {
 	async verify(hash: string, bytes: Uint8Array) {
 		return (await sha256(bytes)) === hash;
 	}
-	async apply(id: string, expected: unknown, next: unknown, art: Map<string, Uint8Array>) {
-		if (this.busy || stableStringify(this.records.get(id)) !== stableStringify(expected))
+	async apply(
+		id: string,
+		expected: unknown,
+		next: unknown,
+		art: Map<string, Uint8Array>,
+		options?: Parameters<Library['apply']>[4]
+	) {
+		if (
+			this.busy ||
+			stableStringify(this.records.get(id)) !== stableStringify(expected) ||
+			(options?.expectedDeletion !== undefined &&
+				(this.deleted.get(id) ?? null) !== options.expectedDeletion)
+		)
 			return false;
 		for (const [hash, bytes] of art) this.blobs.set(hash, bytes);
-		if (next === undefined) this.records.delete(id);
-		else this.records.set(id, structuredClone(next));
+		if (next === undefined) {
+			if (options?.localDelete) this.remove(id);
+			else this.records.delete(id);
+		} else this.save(id, next as Character);
 		this.applied++;
 		return true;
 	}
@@ -60,10 +73,11 @@ export class MemLibrary implements Library {
 	}
 	save(id: string, body: Character) {
 		this.records.set(id, structuredClone(body));
+		this.deleted.delete(id);
 	}
 	remove(id: string) {
 		this.records.delete(id);
-		this.deleted.add(id);
+		this.deleted.set(id, crypto.randomUUID());
 	}
 }
 

@@ -4269,6 +4269,7 @@
 		"working": "Opération GitHub en cours…"
 	},
 	"cloudSync": {
+		"restoredLocalDeletion": "{name} a été restauré depuis le cloud. Ce personnage avait été supprimé sur cet appareil uniquement.",
 		"rebuildHint": "Envoyez les personnages de cet appareil. Certaines versions antérieures peuvent être indisponibles.",
 		"title": "Synchronisation cloud",
 		"intro": "Sauvegardez vos personnages et synchronisez-les sur tous vos appareils. La copie reste dans votre propre compte cloud.",

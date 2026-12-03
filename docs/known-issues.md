@@ -43,8 +43,9 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Merges preserve complete versions.** Independent items and outfits can merge. Two changes to the same item keep one
   live and the other in a conflict note. When a merge would separate a move from its body frames or an equipped look from
   its artwork, Cloud Sync keeps both character versions for review.
-- **A character deleted and then removed from Recently deleted before the next sync comes back from the cloud.** Sync
-  reads a delete from its Recently deleted entry, so nothing else (eviction, Delete local work) can delete cloud copies.
+- **A character deletion applies only to destinations with shared revision history.** If this device deletes a character
+  before sharing a revision with a destination that already has that character ID, Cloud Sync restores the cloud copy
+  and Studio shows a notice. Delete the character again after it syncs to apply the deletion to that destination.
 - **Try on batches stay on the device that generated them.** Accepted Wardrobe items sync, and completed Try on looks can travel in a manual Library backup.
 - **Old revisions and artwork are never pruned in v1.** Each change adds about 15 KB per changed item. Retention is built
   only if real libraries need it.

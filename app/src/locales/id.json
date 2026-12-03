@@ -4156,6 +4156,7 @@
 		"working": "Memproses di GitHub…"
 	},
 	"cloudSync": {
+		"restoredLocalDeletion": "{name} dipulihkan dari cloud. Karakter ini hanya dihapus di perangkat ini.",
 		"rebuildHint": "Unggah karakter di perangkat ini. Beberapa versi sebelumnya mungkin tidak tersedia.",
 		"title": "Sinkronisasi Cloud",
 		"intro": "Cadangkan karakter dan sinkronkan di semua perangkat Anda. Cadangan tersimpan di akun cloud Anda sendiri.",

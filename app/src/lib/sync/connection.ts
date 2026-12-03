@@ -65,6 +65,7 @@ export function deleteSyncData(): Promise<void> {
 export const studioHooks = {
 	mayWrite: (_id: string) => true,
 	applied: (_ids: string[]) => {},
+	restoredLocalDeletions: (_names: string[]) => {},
 	attention: (_needed: boolean) => {},
 	connected: () => {}
 };

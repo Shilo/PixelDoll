@@ -4269,6 +4269,7 @@
 		"working": "Conectando con GitHub…"
 	},
 	"cloudSync": {
+		"restoredLocalDeletion": "Se restauró {name} desde la nube. Solo se había eliminado en este dispositivo.",
 		"rebuildHint": "Sube los personajes de este dispositivo. Es posible que algunas versiones anteriores no estén disponibles.",
 		"title": "Sincronización en la nube",
 		"intro": "Haz una copia de seguridad de tus personajes y sincronízalos entre tus dispositivos. La copia se guarda en tu propia cuenta en la nube.",

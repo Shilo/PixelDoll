@@ -8,6 +8,12 @@ import { decodePngBytes } from '../image/pngraw.ts';
 import { prepareRigSetupLooks } from '../items/variations.ts';
 import { cellHash } from '../rig/rig.ts';
 import * as db from '../store/db.ts';
+import {
+	CHARACTER_DELETION_PREFIX,
+	characterDeletion,
+	characterDeletionKey,
+	deletionToken
+} from '../store/character-deletion.ts';
 import { blobReferences } from '../store/incompatible.ts';
 import { manifestShape } from '../store/import.ts';
 import { CURRENT_FORMAT, supportedFormat } from '../store/manifest.ts';
@@ -155,16 +161,15 @@ function moveArt(record: StoredProject) {
 export const pixeldollLibrary: Library = {
 	async read() {
 		const { projects } = await db.readWorkspaceSnapshot(
-			(key, value) => studioCharacter(key, value) || key.startsWith(RECENTLY_DELETED_PREFIX),
+			(key, value) => studioCharacter(key, value) || key.startsWith(CHARACTER_DELETION_PREFIX),
 			() => new Map()
 		);
 		const bodies = new Map<string, unknown>(),
-			deleted = new Set<string>();
+			deleted = new Map<string, string>();
 		for (const [key, value] of projects) {
-			if (key.startsWith(RECENTLY_DELETED_PREFIX)) {
-				const entry = value as Partial<RecentlyDeleted>;
-				if (entry.kind === 'character' && typeof entry.projectId === 'string')
-					deleted.add(entry.projectId);
+			if (key.startsWith(CHARACTER_DELETION_PREFIX)) {
+				const token = deletionToken(value, key);
+				if (token) deleted.set(key.slice(CHARACTER_DELETION_PREFIX.length), token);
 			} else if (supportedFormat((value as StoredProject).manifest?.format))
 				bodies.set(key, syncedBody(value as StoredProject));
 		}
@@ -194,7 +199,7 @@ export const pixeldollLibrary: Library = {
 			return false; // not a readable PNG: never stored
 		}
 	},
-	async apply(id, expected, next, art) {
+	async apply(id, expected, next, art, options) {
 		if (!studioHooks.mayWrite(id)) return false;
 		if (
 			next !== undefined &&
@@ -216,10 +221,22 @@ export const pixeldollLibrary: Library = {
 					const current = records.find((r) => r?.id === id) as StoredProject | undefined;
 					const now = current && studioCharacter(id, current) ? syncedBody(current) : undefined;
 					if (stableStringify(now) !== stableStringify(expected)) throw new Refused();
+					const deletionKey = characterDeletionKey(id);
+					if (
+						options?.expectedDeletion !== undefined &&
+						(deletionToken(
+							records.find((r) => r?.id === deletionKey),
+							deletionKey
+						) ?? null) !== options.expectedDeletion
+					)
+						throw new Refused();
 					if (!pulled) {
-						// Deleted on another device: keep it in Recently deleted here too, as a delete on this device would. The
-						// entry also makes the delete stick (read() reports it), so the cloud copy does not come back.
+						// Remote deletes get the same local recovery snapshot as a deliberate delete.
 						if (current) {
+							if (options?.localDelete) {
+								const deletion = characterDeletion(id);
+								projects.put(deletion, deletion.id);
+							}
 							const entry = deletedEntry({
 								kind: 'character',
 								record: current,
@@ -272,6 +289,7 @@ export const pixeldollLibrary: Library = {
 						for (const entry of revived) projects.delete(entry.id);
 					}
 					projects.put(updated, id);
+					projects.delete(deletionKey);
 				},
 				blobs
 			);
@@ -330,6 +348,10 @@ export const pixeldollLibrary: Library = {
 		} catch {
 			return 'invalid';
 		}
+	},
+	independentContent(body) {
+		const { restoredFrom: _provenance, ...content } = body as StoredProject;
+		return content;
 	},
 	checkMerge(body, a, b) {
 		if (body === a || body === b) return true;

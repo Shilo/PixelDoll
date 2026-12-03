@@ -4269,6 +4269,7 @@
 		"working": "Working with GitHub…"
 	},
 	"cloudSync": {
+		"restoredLocalDeletion": "Restored {name} from the cloud. It was deleted on this device only.",
 		"rebuildHint": "Upload the characters on this device. Some earlier versions may be unavailable.",
 		"title": "Cloud Sync",
 		"intro": "Back up your characters and keep them in sync across your devices. Your backup lives in your own cloud account.",

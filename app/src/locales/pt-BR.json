@@ -4277,6 +4277,7 @@
 		"working": "Processando no GitHub…"
 	},
 	"cloudSync": {
+		"restoredLocalDeletion": "{name} foi restaurado da nuvem. A exclusão aconteceu apenas neste dispositivo.",
 		"rebuildHint": "Envie os personagens deste dispositivo. Algumas versões anteriores podem estar indisponíveis.",
 		"title": "Sincronização na nuvem",
 		"intro": "Faça backup dos seus personagens e sincronize-os entre seus dispositivos. A cópia fica na sua própria conta na nuvem.",
