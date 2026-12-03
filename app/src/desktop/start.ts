@@ -1,6 +1,11 @@
 import { installApprovals } from './approvals.ts';
 import { listenForDownloads } from './downloadFeedback.ts';
-import { checkDesktopRendererAbi, IncompatibleDesktopRenderer, invoke } from './native.ts';
+import {
+	checkDesktopRendererAbi,
+	IncompatibleDesktopRenderer,
+	invoke,
+	listenDesktop
+} from './native.ts';
 import { desktopDispatcherFailure } from './studioWork.ts';
 
 interface Call {
@@ -35,6 +40,11 @@ export function startDesktop() {
 	const downloads = listenForDownloads().catch((error) =>
 		console.warn('PixelDoll could not listen for download results.', error)
 	);
+	const updates = listenDesktop('pixeldoll-native-update-restart', () => {
+		void import('./restartUpdate.ts')
+			.then(({ restartDesktopForUpdate }) => restartDesktopForUpdate())
+			.catch((error) => console.warn('PixelDoll could not prepare its restart.', error));
+	}).catch((error) => console.warn('PixelDoll could not listen for desktop updates.', error));
 	addEventListener(
 		'pagehide',
 		() => {
@@ -42,6 +52,7 @@ export function startDesktop() {
 			for (const request of active.values()) request.abort();
 			unsubscribe();
 			void downloads.then((unlisten) => unlisten?.());
+			void updates.then((unlisten) => unlisten?.());
 		},
 		{ once: true }
 	);

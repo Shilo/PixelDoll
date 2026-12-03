@@ -29,13 +29,14 @@ async function listen(server, port = 0) {
 	return server.address().port;
 }
 
-async function devtools(port, exclude) {
+async function devtools(port, { exclude, settings = false } = {}) {
 	const endpoint = `http://127.0.0.1:${port}/json/list`;
 	const page = await until('the isolated Studio target', async () => {
 		const response = await fetch(endpoint, { signal: AbortSignal.timeout(1000) }).catch(() => undefined);
 		if (!response?.ok) return;
 		return (await response.json()).find(
 			(entry) => entry.type === 'page' && entry.url.startsWith('http://tauri.localhost/') &&
+				entry.url.endsWith('/settings.html') === settings &&
 				entry.webSocketDebuggerUrl && entry.webSocketDebuggerUrl !== exclude
 		);
 	});
@@ -99,6 +100,7 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	const signature = (await readFile(newInstaller + '.sig', 'utf8')).trim();
 	let offeredVersion = '0.0.93';
 	let bytes = installer;
+	let withdrawn = false;
 	let manifests = 0;
 	let downloads = 0;
 	const tls = createTlsServer({
@@ -107,6 +109,10 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	}, (request, response) => {
 		if (request.url === '/desktop.json') {
 			manifests++;
+			if (withdrawn) {
+				response.writeHead(410).end();
+				return;
+			}
 			response.setHeader('Content-Type', 'application/json');
 			response.end(JSON.stringify({
 				schema: 1,
@@ -175,18 +181,11 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	assert.equal((await studio.invoke('desktop_build')).version, '0.0.91', 'staging leaves Studio running');
 	assert((await readFile(join(root, 'native-update.stage'))).length > installer.length);
 	const restart = () => studio.invoke('desktop_restart_to_update', { rendererGeneration: build.rendererGeneration });
-	await assert.rejects(restart(), /update_busy/, 'IPC requires the renderer reload fence');
-	await studio.evaluate(`localStorage.setItem('pixeldoll.native-update-qualification', 'kept')`);
-
-	const companion = spawn(join(installPath, 'pixeldoll-mcp.exe'), { env, stdio: ['pipe', 'ignore', 'ignore'] });
-	t.after(() => companion.kill());
-	await once(companion, 'spawn');
+	await assert.rejects(studio.invoke('desktop_authorize_update_restart'), /not allowed|denied/i);
 	await studio.invoke('desktop_prepare_reload', { rendererGeneration: build.rendererGeneration, pending: true });
-	await assert.rejects(restart(), /update_companion_running/, 'the child process stays under its AI host’s control');
-	assert.equal(companion.exitCode, null);
+	await assert.rejects(restart(), /update_confirmation_required/, 'a hosted page cannot restart with its own fence');
 	await studio.invoke('desktop_prepare_reload', { rendererGeneration: build.rendererGeneration, pending: false });
-	companion.stdin.end();
-	await once(companion, 'exit');
+	await studio.evaluate(`localStorage.setItem('pixeldoll.native-update-qualification', 'kept')`);
 
 	await studio.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
 		key: ',', ctrlKey: true, cancelable: true
@@ -197,18 +196,56 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 		about.click();
 		return true;
 	})()`));
-	await until('Restart to update in About', () => studio.evaluate(`[...document.querySelectorAll('button')]
-		.some((button) => button.textContent.trim() === 'Restart to update')`));
-	await studio.evaluate(`setTimeout(() => [...document.querySelectorAll('button')]
-		.find((button) => button.textContent.trim() === 'Restart to update')?.click(), 0)`);
+	async function clickButton(target, label) {
+		await until(label, () => target.evaluate(`(() => {
+			const button = [...document.querySelectorAll('button')]
+				.find((candidate) => candidate.textContent.trim() === ${JSON.stringify(label)});
+			if (!button || button.disabled) return false;
+			setTimeout(() => button.click(), 0);
+			return true;
+		})()`));
+	}
+	await clickButton(studio, 'Open desktop update settings');
+	const settings = await devtools(debugPort, { settings: true });
+	t.after(settings.close);
+	await assert.rejects(settings.invoke('desktop_restart_to_update', { rendererGeneration: build.rendererGeneration }),
+		/not allowed|denied/i);
+
+	withdrawn = true;
+	await clickButton(settings, 'Restart to update');
+	await until('the withdrawn update to disappear', async () => (await status()).kind === 'current');
+	await assert.rejects(readFile(join(root, 'native-update.stage')), { code: 'ENOENT' });
+	assert.equal(app.exitCode, null, 'a withdrawn update leaves Studio running');
+	withdrawn = false;
+	assert.equal((await retry()).kind, 'checking');
+	await until('the restored offer to stage again', async () => (await status()).kind === 'ready');
+
+	const companion = spawn(join(installPath, 'pixeldoll-mcp.exe'), { env, stdio: ['pipe', 'ignore', 'ignore'] });
+	t.after(() => companion.kill());
+	await once(companion, 'spawn');
+	const blockedInstaller = spawn(newInstaller, ['/S', '/UPDATE', '/PIXELDOLLNATIVERESTART'], { env });
+	const [blockedExit] = await once(blockedInstaller, 'exit');
+	assert.notEqual(blockedExit, 0, 'the installer independently refuses a busy companion at takeover');
+	assert.equal((await studio.invoke('desktop_build')).version, '0.0.91');
+	await studio.invoke('desktop_show', { settings: true });
+	await clickButton(settings, 'Restart to update');
+	await until('the busy companion message in Studio',
+		() => studio.evaluate('document.body.textContent.includes("Close connected AI apps and try again.")'));
+	assert.equal(companion.exitCode, null, 'the companion stays under its AI host’s control');
+	assert.equal(app.exitCode, null, 'Studio stays open when a companion is busy');
+	companion.stdin.end();
+	await once(companion, 'exit');
+
+	await clickButton(studio, 'Open desktop update settings');
+	await clickButton(settings, 'Restart to update');
 	await until('Studio to exit for the installer', async () => app.exitCode !== null ||
-		(await studio.evaluate('document.querySelector(".about-actions [role=alert]")?.textContent')
+		(await settings.evaluate('document.querySelector("[role=alert]")?.textContent')
 			.catch(() => undefined).then((notice) => {
 				if (notice) throw new Error(notice);
 				return false;
 			})));
 	assert.equal(app.exitCode, 0);
-	const upgraded = await devtools(debugPort, studio.url);
+	const upgraded = await devtools(debugPort, { exclude: studio.url });
 	t.after(upgraded.close);
 	const newBuild = await until('the automatically relaunched build', () => upgraded.evaluate(
 		"window.__TAURI__?.core.invoke('desktop_build')"
@@ -219,6 +256,6 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	assert.equal(await upgraded.evaluate("localStorage.getItem('pixeldoll.native-update-qualification')"), 'kept');
 	await until('the new build to recognize it is current', async () =>
 		(await upgraded.invoke('desktop_native_update', { retry: false })).kind === 'current');
-	assert.equal(manifests, 4);
-	assert.equal(downloads, 3);
+	assert.equal(manifests, 8);
+	assert.equal(downloads, 4);
 });

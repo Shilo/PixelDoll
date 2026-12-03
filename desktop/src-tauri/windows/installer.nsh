@@ -26,6 +26,14 @@
 
 !macro NSIS_HOOK_PREINSTALL
   ${If} $NativeRestart = 1
+    ; Companions keep a shared handle from process start until transport shutdown.
+    ; Take the exclusive handle before extracting files over the installation.
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0'
+    StrCpy $NativeUpdateLease $0
+    ${If} $NativeUpdateLease P= -1
+      SetErrorLevel 1
+      Abort "$(pixelDollNativeUpdateBusy)"
+    ${EndIf}
     ; The updater launches NSIS just before exiting Studio. Wait for the executable
     ; to unlock without terminating Studio or a process owned by an AI app.
     Push $0
@@ -45,6 +53,37 @@
   ${EndIf}
   !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
   !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
+!macroend
+
+; Stage both files on the install volume. Rename the original pair out of the
+; way before exposing either new executable. If a late process locks one image,
+; roll back instead of leaving the shell and its companion on different versions.
+!macro ReplaceNativePair
+  SetOutPath "$INSTDIR"
+  ClearErrors
+  Rename "$INSTDIR\${MAINBINARYNAME}.exe" "$NativeUpdateStage\shell.previous"
+  IfErrors pixeldoll_pair_abort
+  Rename "$INSTDIR\pixeldoll-mcp.exe" "$NativeUpdateStage\companion.previous"
+  IfErrors pixeldoll_pair_restore_shell
+  Rename "$NativeUpdateStage\pixeldoll-mcp.exe" "$INSTDIR\pixeldoll-mcp.exe"
+  IfErrors pixeldoll_pair_restore_companion
+  Rename "$NativeUpdateStage\${MAINBINARYNAME}.exe" "$INSTDIR\${MAINBINARYNAME}.exe"
+  IfErrors pixeldoll_pair_remove_new
+  Delete "$NativeUpdateStage\shell.previous"
+  Delete "$NativeUpdateStage\companion.previous"
+  RMDir "$NativeUpdateStage"
+  Goto pixeldoll_pair_done
+
+  pixeldoll_pair_remove_new:
+    Delete "$INSTDIR\pixeldoll-mcp.exe"
+  pixeldoll_pair_restore_companion:
+    Rename "$NativeUpdateStage\companion.previous" "$INSTDIR\pixeldoll-mcp.exe"
+  pixeldoll_pair_restore_shell:
+    Rename "$NativeUpdateStage\shell.previous" "$INSTDIR\${MAINBINARYNAME}.exe"
+  pixeldoll_pair_abort:
+    SetErrorLevel 1
+    Abort "$(pixelDollNativeUpdateFailed)"
+  pixeldoll_pair_done:
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

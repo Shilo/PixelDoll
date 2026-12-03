@@ -4,6 +4,7 @@ fn main() {
         "desktop_next",
         "desktop_prepare_reload",
         "desktop_native_update",
+        "desktop_authorize_update_restart",
         "desktop_restart_to_update",
         "desktop_reply",
         "desktop_show",

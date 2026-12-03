@@ -11,7 +11,7 @@
 	"desktopUpdateUnavailable": "No verified desktop release is available for this platform.",
 	"desktopUpdateDownload": "Open desktop release",
 	"desktopRestartToUpdate": "Restart to update",
-	"desktopRestarting": "Restarting PixelDoll…",
+	"desktopOpenUpdateSettings": "Open desktop update settings",
 	"desktopRestartFailed": "PixelDoll could not start the desktop update. Try again.",
 	"desktopUpdateCompanionRunning": "Close connected AI apps and try again.",
 	"aiApps": "AI apps",

@@ -23,16 +23,17 @@ function build(version, publicKey, privateKey, password) {
 	const config = JSON.stringify({
 		version,
 		...(rehearsal && { productName: 'PixelDoll Updater Rehearsal' }),
-		bundle: { active: true, createUpdaterArtifacts: true, windows: { allowDowngrades: false } },
+		bundle: { active: true, windows: { allowDowngrades: false } },
 		plugins: { updater: { pubkey: publicKey, requireSignedVersion: true } }
 	});
 	const env = {
 		...process.env,
 		CARGO_TARGET_DIR: join(desktop, 'target/shell-updater'),
-		PIXELDOLL_DESKTOP_VERSION: version,
-		TAURI_SIGNING_PRIVATE_KEY: privateKey,
-		TAURI_SIGNING_PRIVATE_KEY_PASSWORD: password
+		PIXELDOLL_DESKTOP_VERSION: version
 	};
+	delete env.TAURI_SIGNING_PRIVATE_KEY;
+	delete env.TAURI_SIGNING_PRIVATE_KEY_PATH;
+	delete env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
 	node('scripts/build.mjs', [
 		...(rehearsal ? ['--isolated'] : []),
 		'--target', target, '--bundles', 'nsis', '--config', config
@@ -43,6 +44,11 @@ function build(version, publicKey, privateKey, password) {
 	const files = readdirSync(directory).filter((file) => file.endsWith(suffix));
 	if (files.length !== 1) throw new Error(`Expected one NSIS updater for ${version}.`);
 	const installer = `PixelDoll${suffix}`;
+	execFileSync(process.execPath, [cli, 'signer', 'sign', '--app-version', version, join(directory, files[0])], {
+		cwd: desktop,
+		env: { ...env, TAURI_SIGNING_PRIVATE_KEY: privateKey, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: password },
+		stdio: 'inherit'
+	});
 	const signature = readFileSync(join(directory, files[0] + '.sig'), 'utf8').trim();
 	// The first minisign packet identifies the signing key. Tauri also verifies the full
 	// version-bound signature at download and installation.

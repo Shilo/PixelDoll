@@ -73,6 +73,7 @@ fn main() {
             commands::desktop_next,
             commands::desktop_prepare_reload,
             native_update::desktop_native_update,
+            native_update::desktop_authorize_update_restart,
             native_update::desktop_restart_to_update,
             commands::desktop_reply,
             commands::desktop_show,

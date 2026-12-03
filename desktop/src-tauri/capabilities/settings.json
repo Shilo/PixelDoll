@@ -6,6 +6,8 @@
   "permissions": [
     "allow-desktop-clients",
     "allow-desktop-enabled",
+    "allow-desktop-native-update",
+    "allow-desktop-authorize-update-restart",
     "allow-desktop-set-enabled",
     "allow-desktop-register-client",
     "allow-desktop-setup"

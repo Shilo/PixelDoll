@@ -6,7 +6,6 @@ export type DesktopBuild = {
 	platform: string;
 	testIsolation?: boolean;
 	nativeUpdater?: boolean;
-	rendererGeneration?: string;
 };
 
 export type DesktopUpdateResult =
