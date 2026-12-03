@@ -642,7 +642,9 @@ test('remote deletion waits for a follower character view and preserves its pend
 		await copyDemo(remote);
 		const id = await remote.evaluate(async () => {
 			const path = '/src/lib/store/project.ts';
-			const { listProjects } = await import(path);
+			const { listProjects } = (await import(
+				path
+			)) as typeof import('../../src/lib/store/project.ts');
 			const character = (await listProjects()).find(
 				({ manifest }) => manifest.name === 'Adventurer copy'
 			);
