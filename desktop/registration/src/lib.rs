@@ -5,7 +5,7 @@ mod file;
 #[cfg(test)]
 mod tests;
 
-use clients::{client, Client, Roots, Target};
+use clients::{Client, Roots, Target, client};
 use edit::{Entry, Format, Insertion};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -28,6 +28,7 @@ pub struct ClientRow {
     pub id: &'static str,
     pub name: &'static str,
     pub status: Status,
+    pub managed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail_code: Option<&'static str>,
 }
@@ -76,14 +77,29 @@ impl Registration {
             .unwrap_or_else(|code| vec![global_error(code)])
     }
 
+    #[cfg(test)]
     pub fn connect(&self) -> Vec<ClientOutcome> {
-        self.change_all(true)
+        self.change_clients(true, None)
             .unwrap_or_else(|code| vec![outcome(global_error(code), false, false)])
     }
 
     pub fn disconnect(&self) -> Vec<ClientOutcome> {
-        self.change_all(false)
+        self.change_clients(false, None)
             .unwrap_or_else(|code| vec![outcome(global_error(code), false, false)])
+    }
+
+    pub fn add_client(&self, id: &str) -> Result<ClientOutcome, &'static str> {
+        self.change_client(id, true)
+    }
+
+    pub fn remove_client(&self, id: &str) -> Result<ClientOutcome, &'static str> {
+        self.change_client(id, false)
+    }
+
+    fn change_client(&self, id: &str, add: bool) -> Result<ClientOutcome, &'static str> {
+        self.change_clients(add, Some(id))?
+            .pop()
+            .ok_or("client_not_found")
     }
 
     pub fn unregister(&self) -> Result<(), &'static str> {
@@ -158,8 +174,13 @@ impl Registration {
         Ok(tasks(targets, &records)
             .into_iter()
             .map(|task| {
-                self.status(&task, &records)
-                    .unwrap_or_else(|code| error_row(task.client, code))
+                let mut row = self
+                    .status(&task, &records)
+                    .unwrap_or_else(|code| error_row(task.client, code));
+                row.managed = active_records(&records).any(|record| {
+                    record.id == task.client.id && task.target.as_ref() == Ok(&record.config_path)
+                });
+                row
             })
             .collect())
     }
@@ -193,15 +214,25 @@ impl Registration {
         Ok(row)
     }
 
-    fn change_all(&self, connect: bool) -> Result<Vec<ClientOutcome>, &'static str> {
+    fn change_clients(
+        &self,
+        connect: bool,
+        selected: Option<&str>,
+    ) -> Result<Vec<ClientOutcome>, &'static str> {
         let roots = connect.then(|| self.roots()).transpose()?;
         let launcher = connect
             .then(|| self.launcher())
             .transpose()?
             .unwrap_or_default();
-        let plan = |records: &[Record]| match &roots {
-            Some(roots) => tasks(roots.detect(), records),
-            None => active_records(records).map(Task::recorded).collect(),
+        let plan = |records: &[Record]| {
+            let mut candidates = match &roots {
+                Some(roots) => tasks(roots.detect(), records),
+                None => active_records(records).map(Task::recorded).collect(),
+            };
+            if let Some(id) = selected {
+                candidates.retain(|task| task.client.id == id);
+            }
+            candidates
         };
         let records = self.records()?;
         if plan(&records).is_empty() {
@@ -212,6 +243,9 @@ impl Registration {
         // may have completed a transaction while this operation was starting.
         let mut records = self.records()?;
         let tasks = plan(&records);
+        if selected.is_some() && tasks.len() > 1 {
+            return Err("ambiguous_profile");
+        }
         Ok(tasks
             .into_iter()
             .map(|task| {
@@ -626,6 +660,7 @@ fn row(client: Client, status: Status, detail_code: Option<&'static str>) -> Cli
         id: client.id,
         name: client.name,
         status,
+        managed: false,
         detail_code,
     }
 }
@@ -672,6 +707,7 @@ fn global_error(code: &'static str) -> ClientRow {
         id: "registration",
         name: "AI app registration",
         status: Status::Error,
+        managed: false,
         detail_code: Some(code),
     }
 }

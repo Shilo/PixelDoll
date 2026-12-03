@@ -13,7 +13,7 @@ The desktop library and remembered PixelLab key use the desktop webview profile.
 
 ## Consent, spending, and recovery
 
-**Connect AI apps** records local consent and uses `desktop/registration/` to write eligible user configs against the installed path. Registration targets the `pixeldoll` entry, backs up original files, and records ownership so Disconnect and the Windows uninstall hook can remove the entries they own. Ambiguous profiles use manual setup. Disconnect revokes local consent before removing entries. [Registration contract](../../desktop/registration/README.md)
+**Settings > AI apps** controls local consent separately from setup. Turning access off revokes active sessions and remaining budgets and preserves client configuration. Add writes the selected eligible client’s `pixeldoll` entry, backs up the original file, and records ownership for Remove and the Windows uninstall hook. Ambiguous profiles use manual setup. [Registration contract](../../desktop/registration/README.md)
 
 Paid tools quote the work first. Studio brings up approval, reserves the cost, and records the receipt before dispatch. Desktop rechecks the companion lease at each paid POST boundary. A closed lease revokes pending approvals and stops unsent work once detected. Already submitted jobs can finish and charge. Receipt recovery accepts the original activity ID or an exact request replay with its retained random v4 UUID. A transport error after dispatch is ambiguous and never triggers a resend. [MCP tool security](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#security-considerations)
 

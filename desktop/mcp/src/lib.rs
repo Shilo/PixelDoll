@@ -13,7 +13,7 @@ pub use state::{is_enabled, set_enabled, state_directory};
 #[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BridgeError {
-    #[error("AI access is disabled. Enable it in the PixelDoll desktop app.")]
+    #[error("Turn on AI access in PixelDoll → Settings → AI apps.")]
     Disabled,
     #[error("The PixelDoll connection could not authenticate its local peer.")]
     Unauthorized,

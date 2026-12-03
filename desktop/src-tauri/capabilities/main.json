@@ -13,8 +13,8 @@
     "allow-desktop-clients",
     "allow-desktop-enabled",
     "allow-desktop-session-active",
-    "allow-desktop-connect",
-    "allow-desktop-disconnect",
+    "allow-desktop-set-enabled",
+    "allow-desktop-register-client",
     "allow-desktop-setup"
   ]
 }

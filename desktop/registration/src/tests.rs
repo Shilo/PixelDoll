@@ -74,6 +74,50 @@ fn read(path: &Path) -> String {
 }
 
 #[test]
+fn selected_edits_leave_other_client_files_and_records_unchanged() {
+    let fixture = Fixture::new();
+    fixture.install("claude");
+    fixture.install("cursor");
+    let cursor = fixture.path("home/.cursor/mcp.json");
+    let claude = fixture.path("home/.claude.json");
+    write(&cursor, "{}\n");
+    write(&claude, "{}\n");
+
+    assert!(fixture.registry.add_client("claude-code").unwrap().changed);
+    assert_eq!(read(&cursor), "{}\n");
+    assert!(fixture.registry.add_client("cursor").unwrap().changed);
+    let cursor_setup = read(&cursor);
+    let cursor_before = fixture
+        .registry
+        .records()
+        .unwrap()
+        .into_iter()
+        .find(|record| record.id == "cursor")
+        .unwrap();
+    assert!(
+        fixture
+            .registry
+            .remove_client("claude-code")
+            .unwrap()
+            .changed
+    );
+    assert_eq!(read(&claude), "{}\n");
+    assert_eq!(read(&cursor), cursor_setup);
+    let cursor_after = fixture
+        .registry
+        .records()
+        .unwrap()
+        .into_iter()
+        .find(|record| record.id == "cursor")
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(cursor_before).unwrap(),
+        serde_json::to_value(cursor_after).unwrap()
+    );
+    assert_eq!(fixture.status("cursor"), Status::Connected);
+}
+
+#[test]
 fn json_preserves_surrounding_bytes_and_recovers_first_original() {
     let fixture = Fixture::new();
     fixture.install("cursor");

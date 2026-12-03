@@ -4,7 +4,7 @@ This guide describes the Windows desktop preview's setup. For recorded results b
 
 ## Register the local MCP server
 
-Install PixelDoll and open **Settings > AI apps > Connect AI apps**. Select **Connect** to enable access and register eligible clients. Use **Enable access and copy setup** when a client needs manual configuration. While access is on, programs running under your sign-in on this device can use the companion to read and edit the local library. AI apps may send tool results, including previews, to their providers. PixelLab spending requires a budget you approve in PixelDoll. Settings changes may take a new client session or a reload. [Desktop installation](user-guide.md#use-the-windows-desktop-app-with-ai-apps)
+Install PixelDoll and open **Settings > AI apps**. Select **Add** beside the app you want to set up, or choose **Set up** for manual instructions. Turn on **Allow AI apps to access PixelDoll** and restart the client. While access is on, programs running under your sign-in can use the companion to read and edit the local library. AI providers may receive tool results. PixelLab spending requires a budget you approve in PixelDoll. [Desktop installation](user-guide.md#use-the-windows-desktop-app-with-ai-apps)
 
 For manual setup, register a **stdio** server named `pixeldoll` in the configuration the client actually uses. Set its command to the absolute path of the installed `pixeldoll-mcp.exe`, alongside `pixeldoll.exe`, with an empty argument list. Pass the path as a single value. JSON strings require escaped backslashes, as in `"C:\\Path To\\PixelDoll\\pixeldoll-mcp.exe"`. Leave credentials out of the command and config.
 
@@ -44,7 +44,7 @@ If PixelDoll reports a damaged receipt, check **Activity** for the original job 
 
 If tools are missing, open a fresh client session and verify the active configuration and the absolute executable path. If the catalog appears but a call fails, check that the desktop connection is enabled. Open PixelDoll directly to check the installation, then try a free tool again. Inspect the client's MCP output if the problem persists. [Client diagnostics](research/2026-11-29-desktop-mcp/notes/clients.md#registration-isolation-and-diagnostics)
 
-To remove access, select **Disconnect** in PixelDoll and remove manual entries from the clients where you added them. Reload the affected clients. [Uninstall and backup](user-guide.md#use-the-windows-desktop-app-with-ai-apps)
+To stop all access immediately, turn off **Allow AI apps to access PixelDoll**. This ends current sessions and preserves setup. To clean up a client’s configuration, choose **Remove** for that app or delete an entry you added manually, then restart that client. [Uninstall and backup](user-guide.md#use-the-windows-desktop-app-with-ai-apps)
 
 ## Tool coverage
 

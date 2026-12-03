@@ -12,6 +12,7 @@ import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotoc
 
 const windows = process.platform === 'win32';
 const origin = 'http://tauri.localhost';
+const accessOff = /"text":"Turn on AI access in PixelDoll → Settings → AI apps\."/;
 const balanceUrl = 'https://api.pixellab.ai/v2/balance';
 const characterUrl = 'https://api.pixellab.ai/v2/create-character-v3';
 const jobUrl = 'https://api.pixellab.ai/v2/background-jobs/desktop-fixture-job';
@@ -562,7 +563,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	]) {
 		assert(names.has(name), `Missing MCP tool ${name}.`);
 	}
-	errorMatching(await runTool(a, 'list_characters'), /disabled/i);
+	errorMatching(await runTool(a, 'list_characters'), accessOff);
 	assert.deepEqual(await f.appProcesses(), [], 'Discovery and disabled calls leave the desktop app closed.');
 
 	await f.openApp();
@@ -590,31 +591,58 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		result.click();
 		return true;
 	})()`));
-	await until('the connection control on the AI apps page', () => cdp.evaluate(`(() => {
+	await until('the connection controls on the AI apps page', () => cdp.evaluate(`(() => {
 		const panel = document.querySelector('.settings-panel');
 		return panel?.getAttribute('aria-label') === 'AI apps' &&
-			!!panel.querySelector('[data-setting="connect-ai-apps"]');
+			!!panel.querySelector('[data-ai-app="Claude Code"] button');
 	})()`));
-	await cdp.evaluate(`document.querySelector('dialog.settings-sheet[open]')
-		.dispatchEvent(new Event('cancel', { cancelable: true }))`);
 	assert.deepEqual((await cdp.invoke('desktop_clients')).map(({ id, status }) => ({ id, status })), [
 		{ id: 'claude-code', status: 'ready' }
 	]);
 	const setup = JSON.parse(await cdp.invoke('desktop_setup', { clientId: 'claude-code' }));
 	assert.equal(setup.mcpServers.pixeldoll.command, f.launcher);
-	assert.equal(await readFile(f.config, 'utf8'), f.original, 'Copy setup only enables consent.');
-	const connected = await cdp.invoke('desktop_connect');
-	assert(connected.some(({ id, changed, recoveryAvailable }) => id === 'claude-code' && changed && recoveryAvailable));
+	assert.equal(await readFile(f.config, 'utf8'), f.original, 'Loading setup does not edit configuration.');
+	assert.equal(await cdp.invoke('desktop_enabled'), false, 'Loading setup does not grant consent.');
+	await cdp.evaluate(`(() => {
+		const app = document.querySelector('[data-ai-app="Claude Desktop"]');
+		app.closest('details').open = true;
+		app.querySelector('button').click();
+	})()`);
+	await until('Claude Desktop manual setup instructions', () => cdp.evaluate(
+		`document.querySelector('[data-ai-app="Claude Desktop"] textarea')?.value.includes('pixeldoll')`
+	));
+	assert.equal(await cdp.invoke('desktop_enabled'), false, 'Opening a manual guide does not grant consent.');
+	await cdp.evaluate(`document.querySelector('[data-ai-app="Claude Code"] button').click()`);
+	await until('the app to be added', () => cdp.evaluate(
+		`document.querySelector('[data-ai-app="Claude Code"] button')?.textContent.trim() === 'Remove'`
+	));
+	assert.equal(await cdp.invoke('desktop_enabled'), false, 'Adding an app does not grant consent.');
+	errorMatching(await runTool(a, 'list_characters'), accessOff);
 	assert.equal((await cdp.invoke('desktop_clients')).find(({ id }) => id === 'claude-code')?.status, 'connected');
 	const registered = JSON.parse(await readFile(f.config, 'utf8'));
 	assert.equal(registered.mcpServers.pixeldoll.command, f.launcher);
 	assert.equal(registered.mcpServers['fixture-other'].command, 'fixture-only');
-	assert(!(await cdp.invoke('desktop_connect')).some(({ changed }) => changed), 'Connect is idempotent.');
-	const disconnected = await cdp.invoke('desktop_disconnect');
-	assert(disconnected.some(({ id, changed }) => id === 'claude-code' && changed));
-	assert.equal(await readFile(f.config, 'utf8'), f.original, 'Disconnect restores the fixture bytes.');
-	errorMatching(await runTool(a, 'list_characters'), /disabled/i);
-	await cdp.invoke('desktop_connect');
+	assert(!(await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: true })).changed);
+	await cdp.evaluate(`[...document.querySelectorAll('[data-ai-app="Claude Code"] button')]
+		.find(button => button.textContent.trim() === 'Turn on access').click()`);
+	await until('the access switch to turn on', () => cdp.evaluate(
+		`document.querySelector('[data-setting="connect-ai-apps"] [role="switch"]')?.checked`
+	));
+	data(await runTool(a, 'list_characters'));
+	await cdp.evaluate(`document.querySelector('[data-setting="connect-ai-apps"] [role="switch"]').click()`);
+	await until('the access switch to turn off', () => cdp.evaluate(
+		`document.querySelector('[data-setting="connect-ai-apps"] [role="switch"]')?.checked === false`
+	));
+	errorMatching(await runTool(a, 'list_characters'), accessOff);
+	assert.deepEqual(JSON.parse(await readFile(f.config, 'utf8')), registered, 'Turning off access keeps app setup.');
+	const removed = await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: false });
+	assert(removed.changed);
+	assert.equal(await readFile(f.config, 'utf8'), f.original, 'Remove restores the fixture bytes.');
+	assert.equal(await cdp.invoke('desktop_enabled'), false, 'Removing an app does not grant consent.');
+	await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: true });
+	await cdp.invoke('desktop_set_enabled', { enabled: true });
+	await cdp.evaluate(`document.querySelector('dialog.settings-sheet[open]')
+		.dispatchEvent(new Event('cancel', { cancelable: true }))`);
 	cdp.close();
 	await f.stopApp();
 	await f.waitForAppExit();

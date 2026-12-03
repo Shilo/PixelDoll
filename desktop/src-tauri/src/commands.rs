@@ -176,23 +176,31 @@ pub fn desktop_session_active(state: State<'_, Desktop>, session: String) -> boo
 }
 
 #[tauri::command]
-pub async fn desktop_connect(state: State<'_, Desktop>) -> Result<Value, &'static str> {
-    register_action(&state, |registration, broker| {
+pub async fn desktop_set_enabled(
+    state: State<'_, Desktop>,
+    enabled: bool,
+) -> Result<(), &'static str> {
+    register_action(&state, move |_, broker| {
         broker
-            .set_enabled(true)
-            .map_err(|_| "connection_unavailable")?;
-        serde_json::to_value(registration.connect()).map_err(|_| "registration_unavailable")
+            .set_enabled(enabled)
+            .map_err(|_| "connection_unavailable")
     })
     .await
 }
 
 #[tauri::command]
-pub async fn desktop_disconnect(state: State<'_, Desktop>) -> Result<Value, &'static str> {
-    register_action(&state, |registration, broker| {
-        broker
-            .set_enabled(false)
-            .map_err(|_| "connection_unavailable")?;
-        serde_json::to_value(registration.disconnect()).map_err(|_| "registration_unavailable")
+pub async fn desktop_register_client(
+    state: State<'_, Desktop>,
+    client_id: String,
+    add: bool,
+) -> Result<Value, &'static str> {
+    register_action(&state, move |registration, _| {
+        let outcome = if add {
+            registration.add_client(&client_id)
+        } else {
+            registration.remove_client(&client_id)
+        }?;
+        serde_json::to_value(outcome).map_err(|_| "registration_unavailable")
     })
     .await
 }
@@ -202,12 +210,8 @@ pub async fn desktop_setup(
     state: State<'_, Desktop>,
     client_id: String,
 ) -> Result<String, &'static str> {
-    register_action(&state, move |registration, broker| {
-        let text = registration.setup(&client_id).ok_or("setup_unavailable")?;
-        broker
-            .set_enabled(true)
-            .map_err(|_| "connection_unavailable")?;
-        Ok(text)
+    register_action(&state, move |registration, _| {
+        registration.setup(&client_id).ok_or("setup_unavailable")
     })
     .await
 }

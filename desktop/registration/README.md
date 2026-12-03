@@ -2,12 +2,12 @@
 
 Depend on `pixeldoll-registration = { path = "../registration" }` (adjust the relative path as needed). Import `pixeldoll_registration::Registration`.
 
-- `Registration::new(installed_launcher: PathBuf, state_directory: PathBuf) -> Registration` takes the stable absolute launcher path and a private per-user state directory dedicated to registration. Supply the same state path from the shell and uninstall mode. The launcher must exist for Connect. Disconnect also works after the launcher has been removed.
-- `detect(&self) -> Vec<ClientRow>` is read-only. Each serializable row has `id`, `name`, `status` (`ready | connected | manual | conflict | error`), and optional `detailCode`.
-- `connect(&self) -> Vec<ClientOutcome>` connects all eligible rows, with one result per row. `disconnect(&self) -> Vec<ClientOutcome>` attempts cleanup for each active ownership record, including targets whose client or profile is no longer detected. It uses only ownership records and never scans other provider files. Call `detect()` afterward to refresh the complete client list. Each outcome flattens the row into its JSON fields and adds `changed` and `recoveryAvailable`.
-- `unregister(&self) -> Result<(), &'static str>` runs Disconnect for uninstall and requires every cleanup outcome to be Ready. A Manual outcome blocks uninstall until the recorded entry is cleared.
+- `Registration::new(installed_launcher: PathBuf, state_directory: PathBuf) -> Registration` takes the stable absolute launcher path and a private per-user state directory dedicated to registration. Supply the same state path from the shell and uninstall mode. Adding setup requires the launcher. Cleanup also works after the launcher has been removed.
+- `detect(&self) -> Vec<ClientRow>` is read-only. Each row has `id`, `name`, `status` (`ready | connected | manual | conflict | error`), `managed` for tracked setup, and optional `detailCode`. The `connected` value describes an exact owned config entry, without checking the live client.
+- `add_client(id)` and `remove_client(id)` each return one outcome for the selected app. Adding requires an eligible detected target. Removing uses only the app's active ownership record. Call `detect()` afterward for the complete client list. Each outcome flattens the row and adds `changed` and `recoveryAvailable`.
+- `unregister(&self) -> Result<(), &'static str>` cleans all active ownership records for uninstall, including clients and profiles no longer detected. It succeeds only when every outcome is Ready.
 - `setup(&self, client_id: &str) -> Option<String>` returns a snippet to merge into the selected client's configuration. It changes no files. OpenCode has a separate snippet for each major version.
-- `recovery(&self) -> Vec<RecoveryStatus>` reports known targets and their first pre-write backup paths (when an original file existed). Backups are for explicit recovery. Disconnect edits the current file.
+- `recovery(&self) -> Vec<RecoveryStatus>` reports known targets and their first pre-write backup paths (when an original file existed). Backups are for explicit recovery. Remove edits the current file.
 
 Run the methods on a blocking thread. They perform synchronous filesystem I/O and launch no client programs. Treat detail codes as localization keys.
 
@@ -32,7 +32,7 @@ Choose Copy setup based on the client version and the effective profile. The tem
 
 The native T3 and Devin Local snippets use the installed companion's local executable path. [T3 Code environment settings](https://github.com/pingdotgg/t3code/blob/be0e8a5f1658/docs/user/tools.md) · [Devin Local MCP configuration](https://docs.devin.ai/cli/extensibility/mcp/configuration)
 
-Backups and ownership journals live under `state_directory/registration-v1`. The journal records the exact value and the original byte insertion. An identical entry pasted by a user is still their entry. Disconnect removes a tracked value from the latest config and leaves a valid empty config when PixelDoll originally created the file. A change to the value itself requires manual cleanup. An interrupted replacement is recognized only when its current bytes match one of the recorded transaction endpoints.
+Backups and ownership journals live under `state_directory/registration-v1`. The journal records the exact value and the original byte insertion. An identical entry pasted by a user is still their entry. Remove deletes a tracked value from the latest config and leaves a valid empty config when PixelDoll originally created the file. A change to the value itself requires manual cleanup. An interrupted replacement is recognized only when its current bytes match one of the recorded transaction endpoints.
 
 An initial backup failure can be retried against newer config bytes if the first backup never completed. Once made, that backup is kept for explicit recovery. Exact backups can include unrelated settings from the target file. PixelDoll does not read client authentication stores and sends Claude Code configs with known inline authentication fields to Copy setup. If an owned Claude Code entry is later found in a config with one of those fields, remove the `pixeldoll` entry in the client config and retry Disconnect or uninstall. PixelDoll can then clear its ownership record without writing that config.
 

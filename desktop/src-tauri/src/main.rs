@@ -61,8 +61,8 @@ fn main() {
             commands::desktop_clients,
             commands::desktop_enabled,
             commands::desktop_session_active,
-            commands::desktop_connect,
-            commands::desktop_disconnect,
+            commands::desktop_set_enabled,
+            commands::desktop_register_client,
             commands::desktop_setup
         ])
         .setup(move |app| {

@@ -8,7 +8,7 @@ Closing the main window hides it and leaves Studio available. Opening PixelDoll 
 
 Use `window.__TAURI__.core.invoke` from the bundled Studio. Keep one outstanding `desktop_next` poll. It returns `{ id, session, name, arguments }` or `null` after 20 seconds. Send a complete MCP tool result using `desktop_reply` with `{ id, value }`, where `value` contains `content` and optional `isError`. `desktop_show` restores and focuses Studio when user approval is needed.
 
-`desktop_clients` returns the detected rows. `desktop_enabled` returns the persisted access choice as a boolean. `desktop_connect` and `desktop_disconnect` return registration outcome rows. `desktop_setup` takes `{ clientId }` and returns the setup text. Both Connect and requesting setup grant local MCP access, so call them only after the user's explicit choice. Disconnect revokes local access before cleaning up registration entries.
+`desktop_clients` returns discovered and previously managed rows. `desktop_enabled` reads the persisted access choice, and `desktop_set_enabled` takes `{ enabled }`. Turning off access revokes active sessions and keeps app setup. `desktop_register_client` takes `{ clientId, add }` and edits the selected client’s configuration. `desktop_setup` takes `{ clientId }` and returns the setup text. Setup commands leave the access choice as it was.
 
 ## Isolated integration
 

@@ -1,11 +1,8 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-	import { formatNumber } from 'svelte-whisper';
-	import Plug from '@lucide/svelte/icons/plug';
+	import { onMount } from 'svelte';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
-	import { Copy, TriangleAlert } from '../../studio/icons.ts';
-	import SettingsItemButton from '../../studio/SettingsItemButton.svelte';
-	import Sheet from '../../studio/Sheet.svelte';
+	import { Copy } from '../../studio/icons.ts';
+	import SettingsItemToggle from '../../studio/SettingsItemToggle.svelte';
 	import SurfaceChevron from '../../studio/SurfaceChevron.svelte';
 	import { invoke } from '../native.ts';
 
@@ -13,33 +10,39 @@
 		id: string;
 		name: string;
 		status: 'ready' | 'connected' | 'manual' | 'conflict' | 'error';
+		managed: boolean;
 		detailCode?: string;
 	};
-	type Operation = 'scan' | 'connect' | 'disconnect';
-	type RegistrationResult = { registered: number; total: number };
-	type CopyFeedback =
-		| { id: string; kind: 'copied' | 'setupFailed' }
-		| {
-				id: string;
-				kind: 'copyFailed';
-				setup: string;
-		  };
-
-	const operations = {
-		scan: { command: 'desktop_clients', pending: 'scanning', error: 'scanFailed' },
-		connect: { command: 'desktop_connect', pending: 'connecting', error: 'connectFailed' },
-		disconnect: {
-			command: 'desktop_disconnect',
-			pending: 'disconnecting',
-			error: 'disconnectFailed'
-		}
-	} as const;
-	const clientLabels: Partial<Record<string, Parameters<typeof text>[0]>> = {
+	type Outcome = ClientRow & { changed: boolean };
+	type Group = { name: string; ids: string[]; rows: ClientRow[] };
+	const families = [
+		{ name: 'T3 Code', ids: ['t3-native', 't3-claude', 't3-codex'] },
+		{ name: 'OpenCode', ids: ['opencode-v2', 'opencode-v1'] },
+		{ name: 'VS Code', ids: ['vscode-native', 'vscode-legacy'] }
+	];
+	const manualApps = [
+		{ name: 'Claude Desktop', ids: ['claude-desktop'] },
+		...families,
+		{ name: 'Windsurf', ids: ['windsurf'] },
+		{ name: 'Devin Desktop', ids: ['devin'] }
+	];
+	const labels = {
 		codex: 'codexLabel',
 		't3-claude': 't3ClaudeLabel',
 		't3-codex': 't3CodexLabel',
 		'vscode-native': 'vsCodeCopilotLabel',
 		'vscode-legacy': 'vsCodeLocalLabel'
+	} as const;
+	const setupFiles: Record<string, string> = {
+		'claude-desktop': 'claude_desktop_config.json',
+		't3-claude': '.claude.json',
+		't3-codex': '.codex/config.toml',
+		'opencode-v1': 'opencode.json / opencode.jsonc',
+		'opencode-v2': 'opencode.json / opencode.jsonc',
+		'vscode-native': '.copilot/mcp-config.json',
+		'vscode-legacy': 'mcp.json',
+		windsurf: 'mcp_config.json',
+		devin: 'mcp_config.json'
 	};
 	const details: Partial<Record<string, Parameters<typeof text>[0]>> = {
 		malformed_config: 'invalidConfigHelp',
@@ -53,398 +56,367 @@
 	};
 
 	let { disabled = false }: { disabled?: boolean } = $props();
-	const rowId = $props.id();
-	const introId = `${rowId}-intro`;
-	let open = $state(false);
+	const uid = $props.id();
 	let clients = $state.raw<ClientRow[]>([]);
-	let pending = $state<Operation | null>(null);
-	let failed = $state<Operation | null>(null);
-	let connectProblems = $state.raw<ClientRow[]>([]);
-	let disconnectErrors = $state.raw<ClientRow[]>([]);
-	let retryConnect = $state(false);
-	let registrationResult = $state<RegistrationResult | null>(null);
-	let scanComplete = $state(false);
-	let accessEnabled = $state<boolean | null>(null);
-	let disconnectedHere = $state(false);
-	let copying = $state<string | null>(null);
-	let copyFeedback = $state.raw<CopyFeedback>();
-	const working = $derived(pending !== null || copying !== null);
-	const hasRegistered = $derived(clients.some((client) => client.status === 'connected'));
-	const hasManualSetup = $derived(clients.some(canCopySetup));
-	const emptyScan = $derived(scanComplete && clients.length === 0);
-	const unlistedConnectProblems = $derived(
-		connectProblems.filter(
-			(problem) =>
-				!clients.some(
-					(client) =>
-						client.id === problem.id &&
-						client.status === problem.status &&
-						client.detailCode === problem.detailCode
-				)
-		)
-	);
-	const clientRows = $derived.by(() => {
-		const occurrences: Record<string, number> = {};
-		return clients.map((client) => {
-			// A former profile can remain eligible for cleanup under the same client ID.
-			const occurrence = (occurrences[client.id] ?? 0) + 1;
-			occurrences[client.id] = occurrence;
-			return { client, rowKey: `${client.id}-${occurrence}` };
-		});
+	let access = $state<boolean | null>(null);
+	let loaded = $state(false);
+	let scanFailed = $state(false);
+	let operation = $state(false);
+	let notice = $state<{ message: string; warning?: boolean }>();
+	let lastAdded = $state<string>();
+	let scan: Promise<void> | undefined;
+	let guide = $state<{ group: string; client: string; setup?: string; feedback?: string }>();
+
+	const detected = $derived.by(() => {
+		const groups = new Map<string, Group>();
+		for (const row of clients) {
+			const family = families.find(({ ids }) => ids.includes(row.id));
+			const name = family?.name ?? (row.id === 'codex' ? text('codexLabel') : row.name);
+			let group = groups.get(name);
+			if (!group) {
+				group = { name, ids: family?.ids ?? [row.id], rows: [] };
+				groups.set(name, group);
+			}
+			group.rows.push(row);
+		}
+		return [...groups.values()];
 	});
-	const canConnect = $derived(
-		retryConnect ||
-			clients.some((client) => client.status === 'ready') ||
-			(hasRegistered && accessEnabled !== true)
+	const other = $derived(
+		manualApps.filter((app) => !detected.some(({ name }) => name === app.name))
 	);
-	const canDisconnect = $derived(
-		accessEnabled !== false ||
-			hasRegistered ||
-			disconnectErrors.length > 0 ||
-			failed === 'disconnect' ||
-			clients.some(
-				(client) =>
-					client.detailCode === 'launcher_changed' ||
-					client.detailCode === 'previous_profile_registered'
-			)
+	const turnOnFor = $derived(
+		clients.find((client) => client.managed && client.id === lastAdded)?.id ??
+			clients.find((client) => client.managed && client.status === 'connected')?.id
 	);
+	const busy = $derived(disabled || operation);
 
-	function canCopySetup(client: ClientRow) {
-		return client.status === 'manual' && client.detailCode !== 'previous_profile_registered';
+	function refresh() {
+		if (scan) return scan;
+		scan = Promise.allSettled([
+			invoke<boolean>('desktop_enabled'),
+			invoke<ClientRow[]>('desktop_clients')
+		])
+			.then(([enabled, rows]) => {
+				access = enabled.status === 'fulfilled' ? enabled.value : null;
+				if (rows.status === 'fulfilled' && !rows.value.some(({ id }) => id === 'registration')) {
+					clients = rows.value;
+					loaded = true;
+					scanFailed = false;
+				} else scanFailed = true;
+			})
+			.finally(() => (scan = undefined));
+		return scan;
 	}
 
-	function clientName(client: ClientRow) {
-		const label = clientLabels[client.id];
-		return label ? text(label) : client.name;
+	function regainFocus() {
+		if (!operation) void refresh();
 	}
 
-	function problem(client: ClientRow) {
-		const detail = client.detailCode && details[client.detailCode];
-		return text(detail || (client.status === 'conflict' ? 'conflictHelp' : 'errorHelp'));
-	}
+	onMount(() => void refresh());
 
-	async function refreshAccess() {
+	async function setAccess(enabled: boolean) {
+		if (busy || access === null || access === enabled) return;
+		operation = true;
+		notice = undefined;
 		try {
-			accessEnabled = await invoke<boolean>('desktop_enabled');
+			await scan;
+			await invoke('desktop_set_enabled', { enabled });
+			access = enabled;
 		} catch {
-			accessEnabled = null;
-		}
-	}
-
-	async function refreshClients() {
-		try {
-			const detected = await invoke<ClientRow[]>(operations.scan.command);
-			if (detected.some((client) => client.id === 'registration'))
-				throw new Error('Detection failed');
-			clients = detected;
-			scanComplete = true;
-		} catch {
-			clients = [];
-			scanComplete = false;
-			failed ??= 'scan';
-		}
-	}
-
-	async function run(operation: Operation) {
-		if (working) return;
-		const focused = document.activeElement;
-		pending = operation;
-		failed = null;
-		connectProblems = [];
-		registrationResult = null;
-		copyFeedback = undefined;
-		try {
-			if (operation === 'scan') return;
-
-			if (operation === 'disconnect') {
-				const { revokeAllPaidSessions } = await import('../../studio/automation/paid/index.ts');
-				revokeAllPaidSessions();
-			}
-			const outcomes = await invoke<ClientRow[]>(operations[operation].command);
-			if (outcomes.some((client) => client.id === 'registration')) {
-				failed = operation;
-				return;
-			}
-			if (operation === 'disconnect') {
-				retryConnect = false;
-				// Disconnect reports only owned entries, including entries from former profiles.
-				disconnectErrors = outcomes.filter((client) => client.status !== 'ready');
-			} else {
-				clients = outcomes;
-				scanComplete = true;
-				connectProblems = outcomes.filter(
-					(client) => client.status === 'conflict' || client.status === 'error'
-				);
-				retryConnect = connectProblems.some((client) => client.status === 'error');
-				registrationResult = {
-					registered: outcomes.filter((client) => client.status === 'connected').length,
-					total: outcomes.length
-				};
-			}
-		} catch {
-			failed = operation;
+			notice = { message: text('accessChangeFailed'), warning: true };
+			await refresh();
 		} finally {
-			await refreshAccess();
-			if (operation !== 'connect' || failed || connectProblems.length) await refreshClients();
-			if (operation === 'disconnect') disconnectedHere = accessEnabled === false;
-			else if (accessEnabled === true) disconnectedHere = false;
-			pending = null;
-			await tick();
-			if (focused && !focused.isConnected && open && document.activeElement === document.body)
-				document.getElementById(introId)?.focus({ preventScroll: true });
+			operation = false;
 		}
 	}
 
-	function show() {
-		open = true;
-		void run('scan');
+	function issue(row: ClientRow) {
+		const key = row.detailCode && details[row.detailCode];
+		return text(key || (row.status === 'conflict' ? 'conflictHelp' : 'errorHelp'));
 	}
 
-	async function copySetup(clientId: string, rowKey: string) {
-		if (working) return;
-		copying = rowKey;
-		copyFeedback = undefined;
-		registrationResult = null;
+	async function register(row: ClientRow, name: string, add: boolean) {
+		if (busy) return;
+		operation = true;
+		notice = undefined;
 		try {
-			const setup = await invoke<string>('desktop_setup', { clientId });
-			try {
-				await navigator.clipboard.writeText(setup);
-				copyFeedback = { id: rowKey, kind: 'copied' };
-			} catch {
-				copyFeedback = { id: rowKey, kind: 'copyFailed', setup };
-			}
+			await scan;
+			const result = await invoke<Outcome>('desktop_register_client', { clientId: row.id, add });
+			if ((add && result.status === 'connected') || (!add && result.status === 'ready')) {
+				if (add) lastAdded = row.id;
+				notice = { message: text(add ? 'addedAppHelp' : 'removedAppHelp', { app: name }) };
+			} else notice = { message: issue(result), warning: true };
 		} catch {
-			copyFeedback = { id: rowKey, kind: 'setupFailed' };
+			notice = {
+				message: text(add ? 'addAppFailed' : 'removalFailed', { app: name }),
+				warning: true
+			};
 		} finally {
-			await refreshAccess();
-			if (accessEnabled === true) disconnectedHere = false;
-			copying = null;
+			await refresh();
+			operation = false;
+		}
+	}
+
+	function variantName(group: Group, id: string) {
+		const key = labels[id as keyof typeof labels];
+		return key
+			? text(key)
+			: (group.rows.find((row) => row.id === id)?.name ??
+					(id.startsWith('opencode-') ? `OpenCode ${id.slice(9)}` : group.name));
+	}
+
+	async function loadGuide(group: Group, client: string) {
+		if (busy) return;
+		guide = { group: group.name, client };
+		try {
+			const setup = await invoke<string>('desktop_setup', { clientId: client });
+			if (guide?.group === group.name && guide.client === client) guide.setup = setup;
+		} catch {
+			if (guide?.group === group.name && guide.client === client)
+				guide.feedback = text('setupFailed', { app: group.name });
+		}
+	}
+
+	async function copyGuide(app: string) {
+		const target = guide;
+		if (!target?.setup) return;
+		try {
+			await navigator.clipboard.writeText(target.setup);
+			target.feedback = text('copied', { app });
+		} catch {
+			target.feedback = text('copyFailed', { app });
 		}
 	}
 </script>
 
-<SettingsItemButton data-setting="connect-ai-apps" aria-haspopup="dialog" {disabled} onclick={show}>
-	<Plug size={18} aria-hidden="true" />
-	<span>{text('title')}</span>
-	<SurfaceChevron />
-</SettingsItemButton>
+<svelte:window onfocus={regainFocus} />
 
-{#if open}
-	<Sheet
-		title={text('title')}
-		overlay
-		locked={working && pending !== 'scan'}
-		onclose={() => (open = false)}
-	>
-		<div class="connections">
-			<p class="bu-muted" tabindex="-1" id={introId}>{text('intro')}</p>
-			<p class={accessEnabled === null && pending === 'scan' ? 'bu-sr' : undefined} role="status">
-				{#if accessEnabled !== null || pending !== 'scan'}
-					<strong
-						>{text(
-							accessEnabled === null ? 'accessUnknown' : accessEnabled ? 'accessOn' : 'accessOff'
-						)}</strong
-					>
-				{/if}
+<div class="ai-settings" data-setting="connect-ai-apps" tabindex="-1">
+	<div>
+		<SettingsItemToggle
+			checked={access === true}
+			disabled={busy || access === null}
+			aria-describedby="{uid}-access-help"
+			onchange={(event) => {
+				const input = event.currentTarget;
+				const enabled = input.checked;
+				input.checked = access === true;
+				void setAccess(enabled);
+			}}
+		>
+			<strong>{text('allowAiAccess')}</strong>
+		</SettingsItemToggle>
+		<p class="bu-muted" id="{uid}-access-help">{text('aiAccessHelp')}</p>
+		{#if access === null && (loaded || scanFailed)}
+			<p class="bu-muted" role="status">{text('accessUnknown')}</p>
+		{/if}
+		<details class="disclosure bu-details">
+			<summary>{text('whatAccessAllows')}<SurfaceChevron /></summary>
+			<p class="bu-muted">{text('aiAccessDetails')}</p>
+		</details>
+	</div>
+
+	<section aria-labelledby="{uid}-apps">
+		<h4 id="{uid}-apps">{text('appsOnDevice')}</h4>
+		{#if notice}
+			<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone={notice.warning ? 'warning' : undefined}
+				role="status"
+			>
+				{notice.message}
 			</p>
-			<div class={pending || registrationResult || emptyScan ? 'bu-muted' : 'bu-sr'} role="status">
-				{#if pending}
-					<p>{text(operations[pending].pending)}</p>
-				{:else}
-					{#if registrationResult}
-						<p>
-							{#if registrationResult.registered === 0}
-								{text('registeredNone')}
-							{:else if registrationResult.registered === registrationResult.total}
-								{text('registeredAll')}
-							{:else}
-								{text('registeredSome', {
-									registered: formatNumber(registrationResult.registered),
-									total: formatNumber(registrationResult.total)
-								})}
-							{/if}
-						</p>
-					{/if}
-					{#if emptyScan}
-						<p>{text('empty')}</p>
-					{/if}
-				{/if}
-			</div>
-			{#if hasRegistered && accessEnabled === true}
-				<p class="bu-muted">{text('reloadApps')}</p>
-			{/if}
-			{#if hasManualSetup}
-				<p class="bu-muted">{text('manualSetupHelp')}</p>
-			{/if}
-			{#if clients.length}
-				<ul role="list" aria-busy={pending !== null}>
-					{#each clientRows as { client, rowKey } (rowKey)}
-						{@const name = clientName(client)}
-						{@const labelId = `${rowId}-${rowKey}`}
-						{@const previousProfile = client.detailCode === 'previous_profile_registered'}
-						<li>
-							<div class="client">
-								<div class="client-label">
-									<strong id={labelId}>{name}</strong>
-									<span
-										class="bu-badge"
-										data-tone={client.status === 'conflict' || client.status === 'error'
-											? 'warning'
-											: undefined}
-										>{text(
-											previousProfile
-												? 'registeredInPreviousProfile'
-												: client.status === 'connected'
-													? 'registered'
-													: client.status
-										)}</span
-									>
-								</div>
-								{#if canCopySetup(client)}
-									<button
-										type="button"
-										class="bu-btn"
-										aria-disabled={working}
-										aria-labelledby="{labelId}-copy {labelId}"
-										aria-describedby={introId}
-										onclick={() => copySetup(client.id, rowKey)}
-									>
-										<Copy size={16} aria-hidden="true" />
-										<span id="{labelId}-copy"
-											>{copying === rowKey
-												? text('copying')
-												: text(accessEnabled === true ? 'copySetup' : 'enableAndCopySetup')}</span
-										>
-									</button>
-								{/if}
-							</div>
-							{#if client.status === 'conflict' || client.status === 'error'}
-								<p class="bu-notice" data-size="compact" data-tone="warning">
-									<TriangleAlert size={16} aria-hidden="true" />
-									<span>{problem(client)}</span>
-								</p>
-							{/if}
-							{#if copyFeedback?.id === rowKey}
-								<p class="bu-muted" role="status">{text(copyFeedback.kind, { app: name })}</p>
-								{#if copyFeedback.kind === 'copyFailed'}
-									<textarea
-										class="bu-input setup"
-										aria-label={text('setupText', { app: name })}
-										dir="ltr"
-										readonly
-										rows="4"
-										spellcheck="false"
-										value={copyFeedback.setup}></textarea>
-								{/if}
-							{/if}
-						</li>
+		{/if}
+		{#if scanFailed}
+			<p class="bu-muted" role="status">{text('scanFailed')}</p>
+		{:else if !loaded}
+			<p class="bu-muted" role="status">{text('scanning')}</p>
+		{:else if !detected.length}
+			<p class="bu-muted">{text('noDetectedApps')}</p>
+		{/if}
+		{#if detected.length}
+			<ul class="app-list" role="list">
+				{#each detected as group (group.name)}
+					{@render appRow(group)}
+				{/each}
+			</ul>
+		{/if}
+		{#if other.length}
+			<details class="disclosure bu-details">
+				<summary>{text('otherAiApps')}<SurfaceChevron /></summary>
+				<ul class="app-list" role="list">
+					{#each other as app (app.name)}
+						{@render appRow({ ...app, rows: [] })}
 					{/each}
 				</ul>
-			{/if}
+			</details>
+		{/if}
+	</section>
+</div>
 
-			{#if unlistedConnectProblems.length}
-				<div role="alert">
-					{#each unlistedConnectProblems as client, index (`${client.id}-${index}`)}
-						<p class="bu-notice" data-size="compact" data-tone="warning">
-							<TriangleAlert size={16} aria-hidden="true" />
-							<span><strong>{clientName(client)}</strong> {problem(client)}</span>
-						</p>
-					{/each}
-				</div>
-			{/if}
-
-			{#if disconnectErrors.length}
-				<div role="alert">
-					{#each disconnectErrors as client, index (`${client.id}-${index}`)}
-						<p class="bu-notice" data-size="compact" data-tone="warning">
-							<TriangleAlert size={16} aria-hidden="true" />
-							<span>{text('removalFailed', { app: clientName(client) })} {problem(client)}</span>
-						</p>
-					{/each}
-				</div>
-			{/if}
-
-			{#if disconnectedHere && accessEnabled === false}
-				<p class="bu-muted">{text('manualRemoval')}</p>
-			{/if}
-
-			{#if failed}
-				<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
-					<TriangleAlert size={16} aria-hidden="true" />
-					<span>{text(operations[failed].error)}</span>
-				</p>
+{#snippet appRow(group: Group)}
+	{@const row =
+		group.rows.find((client) => client.managed) ??
+		group.rows.find((client) => client.status === 'ready')}
+	{@const problem = group.rows.find(
+		(client) => client.status === 'conflict' || client.status === 'error'
+	)}
+	{@const prepared =
+		row?.status === 'connected' || row?.detailCode === 'previous_profile_registered'}
+	<li class="app-row" data-ai-app={group.name}>
+		<div class="app-line">
+			<div>
+				<strong>{group.name}</strong>
+				{#if prepared}
+					<p class="bu-muted">
+						{text(
+							row?.detailCode === 'previous_profile_registered'
+								? 'registeredInPreviousProfile'
+								: 'appAdded'
+						)}
+						{#if access === false}
+							· {text('aiAccessOff')}{/if}
+					</p>
+				{/if}
+			</div>
+			{#if row}
+				<button
+					type="button"
+					class="bu-btn"
+					aria-label={text(row.managed ? 'removeNamedApp' : 'addNamedApp', { app: group.name })}
+					aria-disabled={busy}
+					onclick={() => register(row, group.name, !row.managed)}
+					>{text(row.managed ? 'removeApp' : 'addApp')}</button
+				>
+			{:else}
+				<button
+					type="button"
+					class="bu-btn"
+					aria-label={text('setUpNamedApp', { app: group.name })}
+					aria-expanded={guide?.group === group.name}
+					aria-disabled={busy}
+					onclick={() => {
+						if (busy) return;
+						if (guide?.group === group.name) guide = undefined;
+						else void loadGuide(group, group.ids[0]);
+					}}>{text('setUpApp')}</button
+				>
 			{/if}
 		</div>
-		{#snippet footer()}
-			<button type="button" class="bu-btn" aria-disabled={working} onclick={() => run('scan')}>
-				{text('scan')}
+		{#if problem}<p class="bu-muted">{issue(problem)}</p>{/if}
+		{#if prepared && access === false && row?.id === turnOnFor}
+			<button type="button" class="bu-btn" aria-disabled={busy} onclick={() => setAccess(true)}>
+				{text('turnOnAiAccess')}
 			</button>
-			{#if canDisconnect}
-				<button
-					type="button"
-					class="bu-btn"
-					aria-disabled={working}
-					onclick={() => run('disconnect')}
-				>
-					{pending === 'disconnect' ? text('disconnecting') : text('disconnect')}
-				</button>
-			{/if}
-			{#if canConnect}
-				<button
-					type="button"
-					class="bu-btn"
-					data-variant="primary"
-					aria-disabled={working}
-					aria-describedby={introId}
-					onclick={() => run('connect')}
-				>
-					{pending === 'connect' ? text('connecting') : text('connect')}
-				</button>
-			{/if}
-		{/snippet}
-	</Sheet>
-{/if}
+		{/if}
+		{#if guide?.group === group.name}
+			<div class="manual-guide">
+				{#if group.ids.length > 1}
+					<label>
+						<span>{text('setupVariant')}</span>
+						<select
+							class="bu-input"
+							value={guide.client}
+							onchange={(event) => loadGuide(group, event.currentTarget.value)}
+						>
+							{#each group.ids as id (id)}
+								<option value={id}>{variantName(group, id)}</option>
+							{/each}
+						</select>
+					</label>
+				{/if}
+				<p class="bu-muted">
+					{setupFiles[guide.client]
+						? text('setupInFile', { file: setupFiles[guide.client] })
+						: text('setupInSettings', { app: group.name })}
+				</p>
+				{#if guide.setup}
+					<textarea
+						class="bu-input setup"
+						aria-label={text('setupText', { app: group.name })}
+						rows="5"
+						readonly
+						value={guide.setup}></textarea>
+					<button type="button" class="bu-btn" onclick={() => copyGuide(group.name)}>
+						<Copy size={16} aria-hidden="true" />
+						{text('copySetup')}
+					</button>
+					<p class="bu-muted">{text('addedAppHelp', { app: group.name })}</p>
+				{:else if !guide.feedback}
+					<p class="bu-muted" role="status">{text('loadingSetup')}</p>
+				{/if}
+				{#if guide.feedback}<p class="bu-muted" role="status">{guide.feedback}</p>{/if}
+			</div>
+		{/if}
+	</li>
+{/snippet}
 
 <style>
-	.connections {
+	.ai-settings {
 		display: grid;
-		gap: var(--bu-space-3);
+		gap: 1.25rem;
 	}
-	p {
-		margin: 0;
-	}
+	h4,
+	p,
 	ul {
-		display: grid;
 		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
-	li {
-		display: grid;
-		gap: var(--bu-space-2);
-		padding-block: var(--bu-space-2);
+	h4 {
+		margin-block-end: 0.5rem;
 	}
-	li + li {
-		border-block-start: 1px solid var(--bu-line);
+	.disclosure {
+		margin-block-start: 0.5rem;
 	}
-	.client {
+	summary {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: var(--bu-space-2);
+		gap: 0.5rem;
+		list-style: none;
+		cursor: pointer;
+		padding-block: 0.55rem;
 	}
-	.client-label {
-		display: grid;
-		min-width: 0;
+	.disclosure[open] > summary :global(svg[data-surface-chevron]) {
+		transform: rotate(90deg);
+	}
+	.app-list {
+		list-style: none;
+		padding: 0;
+	}
+	.app-row {
+		padding-block: 0.65rem;
+	}
+	.app-row + .app-row {
+		border-block-start: 1px solid var(--bu-line);
+	}
+	.app-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 0.75rem;
+		justify-content: space-between;
+	}
+	.app-line > div {
+		min-inline-size: 0;
 		overflow-wrap: anywhere;
 	}
-	.setup {
-		width: 100%;
+	.app-row > p,
+	.app-row > button {
+		margin-block-start: 0.5rem;
 	}
-	.bu-btn {
-		height: auto;
-		min-height: 40px;
-		white-space: normal;
+	.manual-guide {
+		display: grid;
+		justify-items: start;
+		gap: 0.65rem;
+		margin-block-start: 0.75rem;
+	}
+	.manual-guide label {
+		display: grid;
+		gap: 0.35rem;
+		max-inline-size: 100%;
+	}
+	.setup {
+		inline-size: 100%;
+		font-family: monospace;
 	}
 </style>
