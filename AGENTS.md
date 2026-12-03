@@ -110,6 +110,7 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 - Stay in scope: change only what the task needs; no unrequested refactors, renames, reformatting or restyling, and leave unrelated code and comments alone; mention them instead.
 - Never revert, stash, reformat or commit changes you did not make; the owner and other agents work in this tree.
 - Surface errors: no empty catch, placeholder value or silent fallback that hides a failure unless documented as intended (e.g. the inpaint-v3 fallback, legacy manifest reading, optional localStorage).
+- Before blocking a workflow or requiring regeneration, identify the concrete reason and prefer a visible fallback, reversible workaround, or disclosed quality tradeoff while preserving existing work and respecting security and paid consent.
 - Never weaken, skip or delete a test or assertion, or change its expected values, just to make it pass; if the test itself is wrong, fix it and say why.
 - Delete code your change makes dead; no commented-out code. Comments explain why, not what changed.
 - Report what you verified, what failed and what you skipped; never claim a check you did not run.
