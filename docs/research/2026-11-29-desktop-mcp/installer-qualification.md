@@ -30,6 +30,15 @@ An independent fixture compiled the revised template and hook with NSIS 3.13. In
 
 The uninstall-first path now distinguishes successful removal with retained data from cancellation. In the final NSIS 3.13 fixture, the old uninstaller displayed the retained-folder warning, removed the owned MCP registration and old payloads, and returned 4. The upgrade continued and installed 0.1.1 with exit code 0. Direct uninstall also returned 4 after warning. Both paths preserved the locked file's exact bytes and removed unlocked app data.
 
+## Owner-verified Windows file workflows
+
+On December 2, 2026 (Pacific time), the owner tested the installed Windows x64 desktop app from the local `PixelDoll_0.1.0_x64-setup.exe` built at 20:32, before `d6da8e868`. Both manual checks passed.
+
+| Exercise | Observed result |
+| --- | --- |
+| MCP confirmed Save As | Saved to a real folder, saved again to the same filename, and selected **Yes** in **Confirm Save As**. The overwrite completed. |
+| Project folder | Linked a real folder through the WebView2 permission prompt and confirmed files were written. Used **Quit** from the tray, relaunched, and reconnected the link. Edited an exported file outside PixelDoll, then selected **Update now**. PixelDoll reported a conflict and kept the external edit. |
+
 ## Prior silent qualification
 
 A prior disposable current-user fixture passed a silent install, a 0.1.0 to 0.1.1 update, and a normal silent uninstall using the NSIS hooks.
