@@ -16390,12 +16390,14 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const editBar = page.getByRole('group', { name: 'Edit', exact: true });
 		const trash = editBar.getByRole('button', { name: 'Trash…', exact: true });
 		const done = editBar.getByRole('button', { name: 'Done', exact: true });
+		const keep = editBar.getByRole('button', { name: /^Keep/ });
 		const hatBox = head.getByRole('checkbox', { name: /^Wizard hat/ });
 		const helmetBox = head.getByRole('checkbox', { name: /^Steel helmet/ });
 		async function start() {
 			await more.tap();
 			await edit.tap();
 			await expect(trash).toBeDisabled();
+			await expect(keep).toHaveCount(0);
 			await expect(hatBox).not.toBeChecked();
 		}
 		await start();
@@ -16404,6 +16406,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await start();
 		await helmetBox.tap();
 		await expect(helmetBox).toBeChecked();
+		await expect(keep).toHaveCount(0);
 		await helmetBox.tap();
 		await expect(trash).toBeDisabled();
 		await helmetBox.tap();
@@ -16766,9 +16769,29 @@ test.describe('bulk Try on Edit on touch', () => {
 		const keep = bar.getByRole('button', { name: 'Keep', exact: true });
 		await expect(keep.getByText('Keep', { exact: true }).filter({ visible: true })).toBeVisible();
 		await expect(bar).toHaveCSS('height', '52px');
+		const row = await bar.evaluate((node) => {
+			const { left, right } = node.getBoundingClientRect();
+			return [...node.querySelectorAll('button')].map((button) => {
+				const box = button.getBoundingClientRect();
+				return {
+					name: button.getAttribute('aria-label') ?? button.textContent?.trim(),
+					fits: box.left >= left && box.right <= right && box.width >= 44 && box.height >= 44
+				};
+			});
+		});
+		expect(row).toEqual([
+			{ name: 'Select all', fits: true },
+			{ name: 'Keep', fits: true },
+			{ name: 'Trash…', fits: true },
+			{ name: 'Done', fits: true }
+		]);
+		const selectedDone = (await done.boundingBox())!;
 		await keep.tap();
 		await expect(travel).toHaveCount(0);
 		await expect(bar).toContainText('0 selected');
+		await expect(keep).toHaveCount(0);
+		const settledDone = (await done.boundingBox())!;
+		expect(settledDone.x + settledDone.width).toBe(selectedDone.x + selectedDone.width);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await done.tap();
 		await equipped.tap();
