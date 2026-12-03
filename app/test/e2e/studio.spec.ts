@@ -11768,10 +11768,28 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(review).toBeHidden();
 	await expect(batch).toHaveAccessibleDescription('1 look');
 	await expect(cover).toHaveAttribute('data-covers', '1');
+	const folderMenu = page.getByRole('menu', { name: `More options for ${batchName}`, exact: true });
+	const dangerColor = await page.locator('.studio-app').evaluate((element) => {
+		const swatch = document.createElement('span');
+		swatch.style.color = getComputedStyle(element).getPropertyValue('--bu-danger');
+		return swatch.style.color;
+	});
+	async function expectFolderTrash() {
+		await expect(trashAction).toBeVisible();
+		await expect(trashAction).toHaveCSS('color', dangerColor);
+		await expect(trashAction.locator('[data-surface-chevron]')).toBeVisible();
+	}
+	await batch.click({ button: 'right' });
+	await expect(batch).toHaveAttribute('aria-expanded', 'false');
+	await expectFolderTrash();
+	await expect(folderMenu.getByRole('separator')).toHaveCount(0);
+	await trashAction.press('Escape');
 	await batch.click();
 	await batch.click({ button: 'right' });
-	await expect(trashAction).toBeVisible();
 	await expect(batch).toHaveAttribute('aria-expanded', 'true');
+	await expectFolderTrash();
+	await expect(folderMenu.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible();
+	await expect(trashAction.and(folderMenu.locator('.bu-separator + button'))).toBeVisible();
 	await trashAction.press('Escape');
 	await review.getByRole('button', { name: `More options for ${batchName}`, exact: true }).click();
 	await moveToTrash(batchName);
