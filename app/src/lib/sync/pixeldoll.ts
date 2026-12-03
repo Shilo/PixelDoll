@@ -158,6 +158,15 @@ function moveArt(record: StoredProject) {
 	);
 }
 
+// Cross-slot moves and outfit edits can both be valid in isolation but incompatible together.
+function checkOutfitSlots(body: unknown) {
+	const { manifest, dress } = body as DressedRecord;
+	const slots = new Map(manifest.items.map(({ id, slot }) => [id, slot]));
+	return [...manifest.presets, dress?.current].every((outfit) =>
+		Object.entries(outfit?.items ?? {}).every(([slot, id]) => !id || slots.get(id) === slot)
+	);
+}
+
 export const pixeldollLibrary: Library = {
 	async read() {
 		const { projects } = await db.readWorkspaceSnapshot(
@@ -381,16 +390,9 @@ export const pixeldollLibrary: Library = {
 					return false;
 			}
 		}
-		return this.checkOutfitSlots!(record);
+		return checkOutfitSlots(record);
 	},
-	checkOutfitSlots(body) {
-		// Cross-slot moves and outfit edits can both be valid in isolation but incompatible together.
-		const { manifest, dress } = body as DressedRecord;
-		const slots = new Map(manifest.items.map(({ id, slot }) => [id, slot]));
-		return [...manifest.presets, dress?.current].every((outfit) =>
-			Object.entries(outfit?.items ?? {}).every(([slot, id]) => !id || slots.get(id) === slot)
-		);
-	},
+	checkOutfitSlots,
 	policy: {
 		// What a character wears right now: the latest pick wins, it is never worth a question.
 		quiet: (path: Path) => path.length === 1 && path[0] === 'dress'
