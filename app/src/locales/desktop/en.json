@@ -10,7 +10,7 @@
 	"aiApps": "AI apps",
 	"allowAiAccess": "Allow AI apps to access PixelDoll",
 	"aiAccessHelp": "Programs under your sign-in can read and edit your PixelDoll library.",
-	"aiAccessDetails": "AI providers may receive tool results. PixelLab spending requires your approval. Turning access off ends active sessions and revokes budgets. Requests already sent to PixelLab may still cost generations. If pixeldoll.app were compromised, it could send misleading results to connected AI apps, so keep AI access off when you’re not using it.",
+	"aiAccessDetails": "AI providers may receive tool results. PixelLab spending requires your approval. Turning access off ends active sessions and revokes budgets. Requests already sent to PixelLab may still cost generations.",
 	"accessChangeFailed": "PixelDoll couldn’t change AI access. Try again.",
 	"whatAccessAllows": "What this allows",
 	"appsOnDevice": "Apps on this device",

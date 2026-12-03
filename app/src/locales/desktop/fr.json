@@ -10,7 +10,7 @@
 	"aiApps": "Applications d’IA",
 	"allowAiAccess": "Autoriser les applications d’IA à accéder à PixelDoll",
 	"aiAccessHelp": "Les programmes exécutés sous votre compte peuvent lire et modifier votre bibliothèque PixelDoll.",
-	"aiAccessDetails": "Les fournisseurs d’IA peuvent recevoir les résultats des outils. Les dépenses PixelLab nécessitent votre approbation. Désactiver l’accès met fin aux sessions actives et révoque les budgets. Les demandes déjà envoyées à PixelLab peuvent encore consommer des générations. Si pixeldoll.app était compromis, le site pourrait envoyer des résultats trompeurs aux applications d’IA connectées. Laissez l’accès désactivé quand vous ne l’utilisez pas.",
+	"aiAccessDetails": "Les fournisseurs d’IA peuvent recevoir les résultats des outils. Les dépenses PixelLab nécessitent votre approbation. Désactiver l’accès met fin aux sessions actives et révoque les budgets. Les demandes déjà envoyées à PixelLab peuvent encore consommer des générations.",
 	"accessChangeFailed": "PixelDoll n’a pas pu modifier l’accès IA. Réessayez.",
 	"whatAccessAllows": "Ce que cet accès permet",
 	"appsOnDevice": "Applications sur cet appareil",

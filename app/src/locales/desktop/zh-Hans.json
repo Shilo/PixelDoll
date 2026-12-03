@@ -10,7 +10,7 @@
 	"aiApps": "AI 应用",
 	"allowAiAccess": "允许 AI 应用访问 PixelDoll",
 	"aiAccessHelp": "以你的账户运行的程序可以读取和编辑你的 PixelDoll 库。",
-	"aiAccessDetails": "AI 服务提供商可能会收到工具的执行结果。PixelLab 的付费操作需要你批准。关闭访问权限会结束当前会话并撤销预算。已发送给 PixelLab 的请求仍可能消耗生成次数。如果 pixeldoll.app 遭到入侵，网站可能会向已连接的 AI 应用发送误导性结果。不使用时请关闭 AI 访问权限。",
+	"aiAccessDetails": "AI 服务提供商可能会收到工具的执行结果。PixelLab 的付费操作需要你批准。关闭访问权限会结束当前会话并撤销预算。已发送给 PixelLab 的请求仍可能消耗生成次数。",
 	"accessChangeFailed": "PixelDoll 无法更改 AI 访问权限。请重试。",
 	"whatAccessAllows": "访问权限说明",
 	"appsOnDevice": "此设备上的应用",

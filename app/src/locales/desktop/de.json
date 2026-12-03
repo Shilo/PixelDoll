@@ -10,7 +10,7 @@
 	"aiApps": "KI-Apps",
 	"allowAiAccess": "KI-Apps den Zugriff auf PixelDoll erlauben",
 	"aiAccessHelp": "Programme, die unter deinem Benutzerkonto laufen, können deine PixelDoll-Bibliothek lesen und bearbeiten.",
-	"aiAccessDetails": "KI-Anbieter können Ergebnisse von Tools erhalten. Kostenpflichtige Vorgänge in PixelLab brauchen deine Zustimmung. Wenn du den Zugriff deaktivierst, werden laufende Sitzungen beendet und Budgets widerrufen. Bereits an PixelLab gesendete Anfragen können weiterhin Generierungen kosten. Wenn pixeldoll.app kompromittiert wird, könnte die Website irreführende Ergebnisse an verbundene KI-Apps senden. Lass den KI-Zugriff deshalb ausgeschaltet, wenn du ihn nicht brauchst.",
+	"aiAccessDetails": "KI-Anbieter können Ergebnisse von Tools erhalten. Kostenpflichtige Vorgänge in PixelLab brauchen deine Zustimmung. Wenn du den Zugriff deaktivierst, werden laufende Sitzungen beendet und Budgets widerrufen. Bereits an PixelLab gesendete Anfragen können weiterhin Generierungen kosten.",
 	"accessChangeFailed": "PixelDoll konnte den KI-Zugriff nicht ändern. Versuche es erneut.",
 	"whatAccessAllows": "Was der Zugriff erlaubt",
 	"appsOnDevice": "Apps auf diesem Gerät",

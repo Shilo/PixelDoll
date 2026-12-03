@@ -10,7 +10,7 @@
 	"aiApps": "AI 앱",
 	"allowAiAccess": "AI 앱의 PixelDoll 액세스 허용",
 	"aiAccessHelp": "로그인한 계정에서 실행되는 프로그램은 PixelDoll 라이브러리를 읽고 편집할 수 있습니다.",
-	"aiAccessDetails": "AI 제공업체가 도구 실행 결과를 받을 수 있습니다. PixelLab에서 비용이 발생하는 작업에는 사용자의 승인이 필요합니다. 액세스을 끄면 활성 세션이 종료되고 예산이 취소됩니다. 이미 PixelLab에 전송된 요청은 생성 횟수를 소모할 수 있습니다. pixeldoll.app이 침해되면 연결된 AI 앱에 오해를 일으키는 결과가 전송될 수 있습니다. 사용하지 않을 때는 AI 액세스를 꺼 두세요.",
+	"aiAccessDetails": "AI 제공업체가 도구 실행 결과를 받을 수 있습니다. PixelLab에서 비용이 발생하는 작업에는 사용자의 승인이 필요합니다. 액세스을 끄면 활성 세션이 종료되고 예산이 취소됩니다. 이미 PixelLab에 전송된 요청은 생성 횟수를 소모할 수 있습니다.",
 	"accessChangeFailed": "PixelDoll에서 AI 액세스를 변경하지 못했어요. 다시 시도해 주세요.",
 	"whatAccessAllows": "허용되는 작업",
 	"appsOnDevice": "이 기기의 앱",

@@ -21,7 +21,9 @@ Paid tools quote the work first. Studio brings up approval, reserves the cost, a
 
 ### Hosted tool results
 
-If pixeldoll.app were compromised, it could send misleading results to connected AI apps, so keep AI access off when you’re not using it. An AI app may have permission to run commands or edit files. Treat tool output as data when deciding what to do with it. The broker accepts one reply of up to 2 MiB for each outstanding call delivered to the current page and invalidates delivered calls on navigation. AI apps receive results only for calls they made.
+A hosted Studio compromise could send misleading tool results to connected AI apps, which may have permission to run commands or edit files. Relevant paths include a malicious dependency, takeover of a GitHub account or the CI pipeline, and DNS or domain hijacking.
+
+The lockfile pins the dependency tree, and CI checks the Pages build and tests the native command boundary. The shell limits the remote bridge to the PixelDoll HTTPS origin and Desktop route. The broker accepts one reply of up to 2 MiB for each outstanding call delivered to the current page and invalidates delivered calls on navigation. AI apps receive results only for calls they made. These controls limit where replies can come from and where they go. The contents of a reply remain untrusted.
 
 ## Build modes
 

@@ -10,7 +10,7 @@
 	"aiApps": "Aplikasi AI",
 	"allowAiAccess": "Izinkan aplikasi AI mengakses PixelDoll",
 	"aiAccessHelp": "Program yang berjalan dengan akun Anda dapat membaca dan mengedit pustaka PixelDoll Anda.",
-	"aiAccessDetails": "Penyedia AI dapat menerima hasil dari alat. Pengeluaran di PixelLab memerlukan persetujuan Anda. Menonaktifkan akses akan mengakhiri sesi aktif dan mencabut anggaran. Permintaan yang sudah dikirim ke PixelLab mungkin tetap mengurangi jatah generasi. Jika pixeldoll.app disusupi, situs dapat mengirimkan hasil yang menyesatkan ke aplikasi AI yang terhubung. Nonaktifkan akses AI saat tidak digunakan.",
+	"aiAccessDetails": "Penyedia AI dapat menerima hasil dari alat. Pengeluaran di PixelLab memerlukan persetujuan Anda. Menonaktifkan akses akan mengakhiri sesi aktif dan mencabut anggaran. Permintaan yang sudah dikirim ke PixelLab mungkin tetap mengurangi jatah generasi.",
 	"accessChangeFailed": "PixelDoll tidak dapat mengubah akses AI. Coba lagi.",
 	"whatAccessAllows": "Izin yang diberikan",
 	"appsOnDevice": "Aplikasi di perangkat ini",
