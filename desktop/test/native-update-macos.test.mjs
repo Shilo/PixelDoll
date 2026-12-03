@@ -26,6 +26,16 @@ async function until(label, check, timeout = 40_000) {
 }
 
 function browserProbe() {
+	const tauri = window.__TAURI__;
+	const report = (entry) => fetch('/__report', { method: 'POST', body: JSON.stringify(entry) });
+	window.__TAURI__ = { ...tauri, core: {
+		...tauri.core,
+		invoke: async (command, args) => {
+			if (command === 'desktop_native_update' && args?.rendererReady) await report({ rendererReady: true });
+			if (command === 'desktop_restart_to_update' && args?.declined) await report({ declined: true });
+			return tauri.core.invoke(command, args);
+		}
+	} };
 	const ready = async () => {
 		const invoke = window.__TAURI__?.core?.invoke;
 		if (!invoke) return;
@@ -36,11 +46,10 @@ function browserProbe() {
 		await fetch('/__report', {
 			method: 'POST', body: JSON.stringify({ version: build.version, profile: localStorage.getItem(key) })
 		});
-		const timer = setInterval(async () => {
+		setInterval(async () => {
 			try {
 				const command = await fetch('/__command', { cache: 'no-store' }).then((response) => response.text());
 				if (!command) return;
-				clearInterval(timer);
 				await invoke('desktop_native_update', { retry: false, fixtureHandoff: command });
 			} catch (error) { console.error(error); }
 		}, 200);
@@ -101,6 +110,7 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 	await once(feed, 'listening');
 	t.after(() => { feed.closeAllConnections(); feed.close(); });
 	const reports = [];
+	t.after(() => t.diagnostic(JSON.stringify(reports)));
 	let command = '';
 	const html = (await readFile(join(app, 'dist/index.html'), 'utf8'))
 		.replace('</head>', '<script src="/__probe.js"></script></head>');
@@ -133,6 +143,7 @@ test('signed Mac update replaces the app bundle and keeps the hosted Studio prof
 		return reports.find(match);
 	};
 	await until('native staging', () => report(({ status }) => status === 'ready'));
+	await until('the hosted renderer to finish loading saved work', () => report(({ rendererReady }) => rendererReady));
 	assert.equal(version(), '0.0.91');
 	if (handoff === 'restart') {
 		const held = spawn(companion, { env, stdio: ['pipe', 'pipe', 'inherit'] });
