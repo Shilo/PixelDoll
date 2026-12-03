@@ -26,16 +26,8 @@
 
 !macro NSIS_HOOK_PREINSTALL
   ${If} $NativeRestart = 1
-    ; Companions keep a shared handle from process start until transport shutdown.
-    ; Take the exclusive handle before extracting files over the installation.
-    System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0'
-    StrCpy $NativeUpdateLease $0
-    ${If} $NativeUpdateLease P= -1
-      SetErrorLevel 1
-      Abort "$(pixelDollNativeUpdateBusy)"
-    ${EndIf}
     ; The updater launches NSIS just before exiting Studio. Wait for the executable
-    ; to unlock without terminating Studio or a process owned by an AI app.
+    ; to unlock before taking over the install lease held by the exiting process.
     Push $0
     Push $1
     StrCpy $1 100
@@ -48,8 +40,20 @@
       Sleep 100
       IntOp $1 $1 - 1
     ${Loop}
+    ${If} $1 = 0
+      SetErrorLevel 1
+      Abort "$(pixelDollNativeUpdateBusy)"
+    ${EndIf}
     Pop $1
     Pop $0
+    ; A companion can win the race after Studio exits. Refuse the update if it
+    ; obtained the lease, even though Studio confirmed it was safe to close.
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0'
+    StrCpy $NativeUpdateLease $0
+    ${If} $NativeUpdateLease P= -1
+      SetErrorLevel 1
+      Abort "$(pixelDollNativeUpdateBusy)"
+    ${EndIf}
   ${EndIf}
   !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
   !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
