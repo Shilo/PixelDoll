@@ -3,7 +3,7 @@ import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
 import { authorizePaidScope, live, queue, type JobRec } from '../../../lib/pixellab/queue.ts';
 import { invoke } from '../../../desktop/native.ts';
-import { isBrowserAutomation, isDesktop } from '../../../lib/renderer.ts';
+import { isAssistantSession, isDesktop } from '../../../lib/renderer.ts';
 import * as db from '../../../lib/store/db.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
 import { hasCompleteCells } from '../../../lib/dress/dress.ts';
@@ -57,13 +57,8 @@ const sessions = new Map<string, Session>();
 const active = new Set<string>();
 const RECEIPTS = 'studio-paid-receipts';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const BROWSER_SESSION = `webmcp:${crypto.randomUUID()}`;
 const rateUsd = (generations: number) =>
 	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
-
-function sessionId(session?: string) {
-	return session || (isBrowserAutomation() ? BROWSER_SESSION : undefined);
-}
 
 export function revokePaidSession(id: string) {
 	const session = sessions.get(id);
@@ -73,7 +68,7 @@ export function revokePaidSession(id: string) {
 }
 
 export function revokeAllPaidSessions() {
-	for (const id of sessions.keys()) revokePaidSession(id);
+	for (const id of sessions.keys()) if (!isAssistantSession(id)) revokePaidSession(id);
 }
 
 function sessionFor(id: string) {
@@ -113,7 +108,7 @@ function preflight(minimumTier: number) {
 }
 
 const ask: ToolHandler = async (args, signal, session, clientName) => {
-	const id = sessionId(session);
+	const id = session;
 	if (!id) throw new AgentError('Reconnect this AI app before requesting spending.', 'not_ready');
 	checkAbort(signal);
 	preflight(0);
@@ -165,9 +160,10 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 		scope.automatic = automatic && new AutomaticGrant(automatic, grant);
 	};
 	const clientLabel = cleanClientName(clientName) ?? 'AI app';
+	const nativeSession = isDesktop() && !isAssistantSession(id);
 	let spending: SpendingRequest | undefined;
 	try {
-		if (session && isDesktop()) {
+		if (nativeSession) {
 			try {
 				spending = await requestSpending(
 					id,
@@ -247,7 +243,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			.then((answer) => {
 				request.answer = committed || valid() || answer === 'timeout' ? answer : 'canceled';
 				if (request.answer === 'allowed') {
-					if (session && isDesktop() && !pendingSpending) markSpendingAuditIncomplete();
+					if (nativeSession && !pendingSpending) markSpendingAuditIncomplete();
 					if (valid()) activate();
 				} else cancelPending();
 				if (request.answer === 'denied' || request.answer === 'timeout') scope.refusals++;
@@ -498,7 +494,7 @@ export async function paidActivity(
 	activityIds: readonly string[] = [],
 	presentedIds: readonly string[] = []
 ): Promise<{ agentWork: Json[]; budget: Json }> {
-	const id = sessionId(session);
+	const id = session;
 	if (!id) return { agentWork: [], budget: budgetView() };
 	const scope = sessions.get(id);
 	if (scope?.automatic && scope.grant?.active) await scope.automatic.verify();
@@ -558,7 +554,7 @@ function handler(
 ): ToolHandler {
 	return async (args, signal, session) => {
 		checkAbort(signal);
-		const id = sessionId(session);
+		const id = session;
 		const scope = id ? sessions.get(id) : undefined;
 		const { dryRun, requestId: rawId, ...input } = args;
 		const requestId = typeof rawId === 'string' ? rawId.trim() : '';
@@ -676,9 +672,9 @@ function handler(
 				};
 			}
 			const verify =
-				session && isDesktop()
+				id && isDesktop() && !isAssistantSession(id)
 					? (automatic?.verify ??
-						(() => invoke<boolean>('desktop_session_active', { session }).catch(() => false)))
+						(() => invoke<boolean>('desktop_session_active', { session: id }).catch(() => false)))
 					: undefined;
 			closeScope = authorizePaidScope(receipt.activityId, approved, verify);
 		} catch (error) {

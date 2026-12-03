@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
 import {
 	answerApproval,
 	askApproval,
@@ -30,6 +31,8 @@ const fixture = vi.hoisted(() => ({
 	state: { key: 'fake-credential', keyRejected: false, balance: null },
 	listeners: new Set<(snapshot: { role: string }) => void>()
 }));
+vi.mock('../../src/desktop/approvals.ts', () => ({ installApprovals: () => () => {} }));
+vi.mock('../../src/studio/automation/freeTools.ts', () => ({ freeTools: {} }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({
 	app: fixture.state,
 	getKeyRevision: () => fixture.revision
@@ -102,7 +105,7 @@ beforeEach(() => {
 	fixture.beforeUpdate = undefined;
 	fixture.onCommit = undefined;
 	fixture.revision = 0;
-	const top = {};
+	const top = new EventTarget();
 	Object.assign(top, { top });
 	vi.stubGlobal('window', top);
 	unsubscribe = subscribeApproval((approval) => (visible = approval));
@@ -121,6 +124,32 @@ async function request(session: string, generations: number) {
 	expect(visible).toMatchObject({ purpose: 'Draw a knight', generations, clientLabel: 'AI app' });
 	return visible!.id;
 }
+
+test('in-app chats cannot spend each other’s budget and can replay across reconnection without a new start', async () => {
+	const first = openStudioAssistant();
+	const second = openStudioAssistant();
+	try {
+		await first.call('request_budget', { generations: 5, purpose: 'Draw a knight' });
+		expect(visible).not.toBeNull();
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		const input = { details: 'A green knight', requestId: crypto.randomUUID() };
+		await expect(second.call('create_character', input)).rejects.toMatchObject({ code: 'budget' });
+		const { data } = await first.call('create_character', input);
+		first.close();
+		expect(() => first.call('create_character', input)).toThrow(/canceled/);
+		expect(await second.call('create_character', input)).toMatchObject({
+			data: {
+				repeated: true,
+				activityId: (data as { activityId: string }).activityId,
+				budget: { active: false, remaining: 0 }
+			}
+		});
+		expect(fixture.start).toHaveBeenCalledOnce();
+	} finally {
+		first.close();
+		second.close();
+	}
+});
 
 test('distinguishes client-reported labels and refuses a competing spending prompt as busy', async () => {
 	const ask = (session: string, name?: string) =>

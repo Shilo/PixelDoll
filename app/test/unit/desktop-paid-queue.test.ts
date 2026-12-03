@@ -69,6 +69,23 @@ async function queueFixture(
 const request = { method: 'POST', path: '/create-character-v3', body: { seed: 42 } } as const;
 const activityScope = 'paid:test-fixture';
 
+test('revokes a local assistant POST at the send marker and guards it without an adapter', async () => {
+	vi.stubGlobal('window', {});
+	const api = vi.fn(async () => ({}));
+	let approved = true;
+	const h = await queueFixture(api, () => {
+		approved = false;
+	});
+	const queue = await h.connect();
+	await expect(queue.enqueue(request, { activityScope })).rejects.toThrow(/approval ended/);
+	const close = h.authorizePaidScope(activityScope, () => approved);
+	const job = await queue.enqueue(request, { activityScope });
+	await queue.tick();
+	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
+	expect(close()).toEqual({ postInvoked: false, postCount: 0 });
+	expect(api).not.toHaveBeenCalled();
+});
+
 test('Try On project admission and submission both require the live paid scope', async () => {
 	const api = vi.fn(async () => ({}));
 	const h = await queueFixture(api);
