@@ -27,7 +27,7 @@ import {
 	type Outcome,
 	type StoredReceipt
 } from './ledger.ts';
-import { characterPlan, equipmentPlan, itemPlan, movePlan } from './plans.ts';
+import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
 
 type Args = Record<string, unknown>;
 type Request = {
@@ -255,6 +255,13 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	const targetId = draft?.draft.spec.id ?? receipt.targetId;
 	const item = targetId && m?.items.find((item) => item.id === targetId);
 	const review = moveId && rec?.moveReviews?.[moveId];
+	const variation =
+		kind === 'variation' && receipt.targetId ? rec?.itemVariations?.[receipt.targetId] : undefined;
+	// A finish is recorded on its batch once its first call is admitted; its candidate id is the receipt target.
+	const finish =
+		kind === 'variationFinish' && receipt.targetId
+			? Object.values(rec?.itemVariations ?? {}).find((batch) => batch.finishes[receipt.targetId!])
+			: undefined;
 	const body = m?.items.find((item) => item.id === m.rig.baseItem);
 	const recorded = (hash: string, jobId?: string) =>
 		jobs.some(
@@ -264,7 +271,7 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	const directions = (receipt.price.directions ?? []) as DirectionName[];
 	let outcome: Outcome = receipt.outcome;
 	if (kind === 'character' && m) outcome = 'created';
-	else if (kind === 'item' && item) outcome = 'saved';
+	else if ((kind === 'item' || kind === 'variationFinish') && item) outcome = 'saved';
 	else if (kind === 'move' && review && review.spec.activityScope === activityId)
 		outcome = 'review';
 	else if (
@@ -295,6 +302,27 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	)
 		outcome = 'saved';
 	else if (jobs.some((job) => job.state === 'lost')) outcome = 'unknown';
+	else if (kind === 'variation' && variation && jobs.some((job) => job.state === 'done'))
+		outcome = 'review';
+	else if (
+		kind === 'variationFinish' &&
+		finish &&
+		submitted.length &&
+		submitted.every((job) => job.state === 'done')
+	)
+		outcome = 'review';
+	else if (
+		(kind === 'variation' || kind === 'variationFinish') &&
+		jobs.length &&
+		jobs.every((job) => job.state === 'failed')
+	)
+		outcome = 'failed';
+	else if (
+		(kind === 'variation' || kind === 'variationFinish') &&
+		jobs.length &&
+		jobs.every((job) => job.state === 'canceled')
+	)
+		outcome = 'canceled';
 	else if (draft?.canceled) outcome = jobs.some(live) ? 'running' : 'canceled';
 	else if (
 		draft?.phase === 'review' ||
@@ -422,10 +450,7 @@ function verifyReplay(row: StoredReceipt, owner: string, fingerprint: string) {
 
 function handler(
 	kind: Receipt['kind'],
-	prepare: (
-		args: Args,
-		signal: AbortSignal
-	) => ReturnType<typeof movePlan> | ReturnType<typeof characterPlan>
+	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned
 ): ToolHandler {
 	return async (args, signal, session) => {
 		checkAbort(signal);
@@ -575,5 +600,12 @@ export const paidTools = {
 	create_character: handler('character', characterPlan),
 	create_item: handler('item', itemPlan),
 	add_move: handler('move', movePlan),
-	pose_equipment: handler('equipment', equipmentPlan)
+	pose_equipment: handler('equipment', equipmentPlan),
+	// Loaded on demand: Try On's Studio module is only needed when its tool runs.
+	create_item_variations: handler('variation', async (args) =>
+		(await import('./variationPlans.ts')).variationPlan(args)
+	),
+	finish_item_variation: handler('variationFinish', async (args) =>
+		(await import('./variationPlans.ts')).finishPlan(args)
+	)
 } satisfies Record<string, ToolHandler>;

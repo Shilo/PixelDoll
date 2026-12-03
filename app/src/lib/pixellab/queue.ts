@@ -1750,6 +1750,9 @@ export class Queue {
 				records = records.filter((r) => this.ownsRecord(r));
 				assertAdmission(); // scope/session changes before the transaction inserts must leave no queued orphan
 				if (projectAdmission) {
+					/* @automation-only */
+					assertPaidAdmission();
+					/* @end-automation-only */
 					if (!rec.submitCredential) throw reconnect();
 					inserted = true;
 					return undefined;

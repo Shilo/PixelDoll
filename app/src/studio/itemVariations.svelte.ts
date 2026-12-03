@@ -600,10 +600,17 @@ export async function startItemVariations(
 	input: ItemVariationInput,
 	quote: Quote,
 	onAdmitted?: (id: string) => void,
-	onPreparing?: (preparing: boolean) => void
+	onPreparing?: (preparing: boolean) => void,
+	/* @automation-only */
+	automation?: { activityScope: string; characterId: string; batchId: string }
+	/* @end-automation-only */
 ) {
 	const projectId = doc.id;
-	const id = crypto.randomUUID();
+	/* @automation-only */
+	if (automation && (automation.characterId !== projectId || openingProjectId())) throw error();
+	/* @end-automation-only */
+	const id =
+		/* @automation-only */ automation?.batchId ?? /* @end-automation-only */ crypto.randomUUID();
 	const seed = newSeed();
 	const { reference, ...batchInput } = input;
 	if (
@@ -640,10 +647,15 @@ export async function startItemVariations(
 					tag,
 					label: input.name,
 					minimumTier: plan.minimumTier,
-					activityScope: id,
+					// An approved automation run bills under its receipt's paid scope, which the queue gates.
+					activityScope:
+						/* @automation-only */ automation?.activityScope ?? /* @end-automation-only */ id,
 					projectAdmission: {
 						projectId,
 						admit(rec, _, record) {
+							/* @automation-only */
+							if (automation && (doc.id !== projectId || openingProjectId())) throw error();
+							/* @end-automation-only */
 							assertPurchaseAccount(revision);
 							if (!rec || itemVariantVersionInput(rec, input.slot) !== version) throw error();
 							rec.itemVariations ??= {};
@@ -992,7 +1004,10 @@ export async function finishItemVariation(
 	batchId: string,
 	candidateId: string,
 	offer: FinishOffer,
-	onAdmitted?: () => void
+	onAdmitted?: () => void,
+	/* @automation-only */
+	automation?: { activityScope: string; characterId: string }
+	/* @end-automation-only */
 ) {
 	if (activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
 	if (offer.gens === 0) {
@@ -1003,6 +1018,9 @@ export async function finishItemVariation(
 		return true;
 	}
 	const projectId = doc.id;
+	/* @automation-only */
+	if (automation && (automation.characterId !== projectId || openingProjectId())) throw error();
+	/* @end-automation-only */
 	return paid(offer.name, offer.gens, offer.tier, async (revision) => {
 		if (doc.id !== projectId || activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
 		activeFinishes.add(reviewKey(projectId, candidateId));
@@ -1017,9 +1035,14 @@ export async function finishItemVariation(
 			const activityId = current.batch.savedSource
 				? reviewKey(projectId, candidateId)
 				: candidateId;
-			planned.activityScope = 'item-variation:' + activityId;
+			planned.activityScope =
+				/* @automation-only */ automation?.activityScope ??
+				/* @end-automation-only */ 'item-variation:' + activityId;
 			await db.update<StoredProject>('projects', projectId, (rec) =>
 				replaceBatch(rec, batchId, (value) => {
+					/* @automation-only */
+					if (automation && (doc.id !== projectId || openingProjectId())) throw error();
+					/* @end-automation-only */
 					assertPurchaseAccount(revision);
 					if (
 						!rec ||
@@ -1061,7 +1084,9 @@ export async function finishItemVariation(
 						return replaceBatch(rec, batchId, (value) => {
 							const attempt = value.finishes[candidateId];
 							const call = attempt?.draft.calls[index];
-							const scope = finishedScope(activityId, index);
+							const scope =
+								/* @automation-only */ automation?.activityScope ??
+								/* @end-automation-only */ finishedScope(activityId, index);
 							assertPurchaseAccount(revision);
 							if (
 								!rec ||
@@ -1071,7 +1096,13 @@ export async function finishItemVariation(
 								!call ||
 								call.recId ||
 								candidate.activityScope !== scope ||
-								jobs.some((job) => job.activityScope === scope)
+								jobs.some(
+									(job) =>
+										job.activityScope === scope /* @automation-only */ &&
+										// Every call of an approved finish shares its paid scope, so identity is the request.
+										(!automation ||
+											job.requestHash === candidate.requestHash) /* @end-automation-only */
+								)
 							)
 								throw error();
 							call.recId = candidate.id;

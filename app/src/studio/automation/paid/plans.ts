@@ -88,11 +88,11 @@ export interface Plan {
 	start: (start: Start) => Promise<void>;
 }
 
-type Planned = { plan: Plan } | { blocked: Record<string, Json> };
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+export type Planned = { plan: Plan } | { blocked: Record<string, Json> };
+export const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const warningsOf = (warnings: PreflightWarning[]) =>
 	warnings.map((warning) => ({ id: warning.id, text: warning.message }));
-const changed = () =>
+export const changed = () =>
 	new AgentError('The character or price changed. Review a new dry run.', 'busy');
 
 export function characterPlan(args: Args): Planned {
@@ -152,7 +152,7 @@ export function characterPlan(args: Args): Planned {
 	};
 }
 
-async function characterTarget(args: Args) {
+export async function characterTarget(args: Args) {
 	const id = text(args.characterId);
 	if (!id || id.startsWith('fixture:'))
 		throw new AgentError('Choose a saved, editable character.', 'not_found');

@@ -1,0 +1,305 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import {
+	answerApproval,
+	subscribeApproval,
+	type Approval
+} from '../../src/studio/automation/paid/approval.ts';
+import {
+	paidActivity,
+	paidTools,
+	revokePaidSession
+} from '../../src/studio/automation/paid/index.ts';
+
+const fixture = vi.hoisted(() => ({
+	records: new Map<string, unknown>(),
+	jobs: [] as Partial<JobRec>[],
+	listeners: new Set<(snapshot: unknown) => void>(),
+	app: { key: 'fake-credential', keyRejected: false, balance: null },
+	quote: vi.fn(),
+	startVariations: vi.fn(),
+	finishQuote: vi.fn(),
+	finish: vi.fn(),
+	batches: [] as unknown[],
+	postInvoked: true,
+	authorize: vi.fn(),
+	characterId: 'rig-fixture'
+}));
+const { characterId } = fixture;
+const quoted = {
+	model: 'automatic',
+	endpoint: '/edit-image-pro-flash',
+	gens: 3,
+	tier: 1,
+	key: 'rest/south/0',
+	count: 1,
+	version: 'v1'
+};
+
+vi.mock('../../src/lib/app.svelte.ts', () => ({
+	app: fixture.app,
+	getKeyRevision: () => 0
+}));
+vi.mock('../../src/lib/pixellab/queue.ts', () => ({
+	authorizePaidScope: fixture.authorize,
+	live: (job?: { state: string }) => job?.state === 'running' || job?.state === 'queued',
+	queue: {
+		key: fixture.app.key,
+		role: 'leader',
+		snapshot: () => ({ jobs: fixture.jobs }),
+		subscribe: (listener: (snapshot: unknown) => void) => {
+			fixture.listeners.add(listener);
+			listener({});
+			return () => fixture.listeners.delete(listener);
+		}
+	}
+}));
+vi.mock('../../src/lib/store/db.ts', () => ({
+	get: async (_store: string, key: string) => structuredClone(fixture.records.get(key)),
+	update: async (_store: string, key: string, update: (value: unknown) => unknown) => {
+		const result = update(structuredClone(fixture.records.get(key)));
+		fixture.records.set(key, structuredClone(result));
+		return structuredClone(result);
+	}
+}));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	paidStudioReady: () => true,
+	doc: { id: fixture.characterId },
+	openingProjectId: () => undefined,
+	creates: [],
+	gens: [],
+	moving: {}
+}));
+vi.mock('../../src/lib/items/slots.ts', () => ({
+	requireSlot: (_: unknown, slot: string) => ({ class: slot === 'body' ? 'base' : 'wear' })
+}));
+vi.mock('../../src/studio/model.ts', () => ({ nameFrom: (text: string) => text.slice(0, 8) }));
+vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
+	itemVariationQuote: fixture.quote,
+	startItemVariations: fixture.startVariations,
+	itemVariationFinishQuote: fixture.finishQuote,
+	finishItemVariation: fixture.finish,
+	itemVariationBatches: () => fixture.batches
+}));
+vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
+	const { AgentError } = await import('../../src/studio/automation/contract.ts');
+	const stub = () => ({ blocked: {} });
+	return {
+		characterPlan: stub,
+		itemPlan: stub,
+		movePlan: stub,
+		equipmentPlan: stub,
+		text: (value: unknown) => (typeof value === 'string' ? value.trim() : ''),
+		changed: () => new AgentError('The character or price changed. Review a new dry run.', 'busy'),
+		characterTarget: async (args: { characterId?: string }) => ({
+			id: args.characterId,
+			rec: { manifest: {} }
+		})
+	};
+});
+
+const offer = { name: 'Hood', gens: 4, frames: 8, tier: 1, signature: 'sig-1' };
+
+const signal = () => new AbortController().signal;
+const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+const tryOn = (extra = {}, requestId = 'try-on-1') =>
+	paidTools.create_item_variations({ requestId, ...args, ...extra }, signal(), 'client-a');
+let visible: Approval | null;
+let unsubscribe: () => void;
+
+beforeEach(() => {
+	fixture.records.clear();
+	fixture.jobs = [];
+	fixture.listeners.clear();
+	fixture.quote.mockReset().mockReturnValue(quoted);
+	fixture.startVariations.mockReset().mockResolvedValue(true);
+	fixture.finishQuote.mockReset().mockResolvedValue(offer);
+	fixture.finish.mockReset().mockResolvedValue(true);
+	fixture.batches = [{ id: 'batch-1', candidates: [{ id: 'cand-1', phase: 'preview' }] }];
+	fixture.authorize
+		.mockReset()
+		.mockImplementation(() => () => ({ postInvoked: fixture.postInvoked }));
+	vi.stubGlobal('window', Object.assign({}, { top: undefined }));
+	Object.assign(window, { top: window });
+	unsubscribe = subscribeApproval((approval) => (visible = approval));
+});
+afterEach(() => {
+	revokePaidSession('client-a');
+	unsubscribe();
+	vi.unstubAllGlobals();
+});
+
+async function approve(generations = 5) {
+	await paidTools.request_budget({ generations, purpose: 'Try on a hood' }, signal(), 'client-a');
+	answerApproval(visible!.id, true);
+	await vi.waitFor(async () =>
+		expect((await paidActivity('client-a')).budget).toMatchObject({ active: true })
+	);
+}
+
+test('a dry run quotes the Studio preview and never reaches the send', async () => {
+	const result = await tryOn({ dryRun: true, count: 1 });
+	expect(result.data).toMatchObject({
+		started: false,
+		dryRun: true,
+		slot: 'head',
+		endpoint: '/edit-image-pro-flash',
+		generations: 3,
+		maxGenerations: 3,
+		minimumTier: 1
+	});
+	expect(fixture.quote).toHaveBeenCalledWith('head', 1, false, 'automatic');
+	expect(fixture.startVariations).not.toHaveBeenCalled();
+	expect(fixture.records.size).toBe(0);
+});
+
+test('references, base slots and unsupported counts are refused before any price is offered', async () => {
+	await expect(tryOn({ dryRun: true, reference: 'x' })).rejects.toMatchObject({
+		code: 'unsupported'
+	});
+	await expect(tryOn({ dryRun: true, slot: 'body' })).rejects.toThrow(/wardrobe category/);
+	await expect(tryOn({ dryRun: true, count: 1.5 })).rejects.toThrow(/whole number/);
+	await expect(tryOn({ dryRun: true, model: 'legacy' })).rejects.toThrow(/supported Try On model/);
+	fixture.quote.mockReturnValue(null);
+	await expect(tryOn({ dryRun: true, count: 9 })).rejects.toMatchObject({ code: 'unsupported' });
+});
+
+test('starting needs an approved grant and does not send without one', async () => {
+	await expect(tryOn()).rejects.toThrow(/request_budget/);
+	expect(fixture.startVariations).not.toHaveBeenCalled();
+	expect(fixture.records.size).toBe(0);
+});
+
+test('an approved start keeps its receipt and paid scope open until the preview request settles', async () => {
+	await approve();
+	let scope = '';
+	fixture.startVariations.mockImplementationOnce(
+		async (_input, _quote, _admitted, _prep, automation) => {
+			scope = automation.activityScope;
+			// The durable receipt exists before the request can be sent.
+			expect(fixture.records.size).toBe(1);
+			fixture.jobs = [{ activityScope: scope, state: 'running', method: 'POST', gens: 3 }];
+			return true;
+		}
+	);
+	const result = await tryOn();
+	expect(result.data).toMatchObject({ started: true, kind: 'variation', maxGenerations: 3 });
+	expect(scope).toMatch(/^paid:/);
+	expect(fixture.authorize).toHaveBeenCalledWith(scope, expect.any(Function), undefined);
+	const [, quote, , , automation] = fixture.startVariations.mock.calls[0];
+	expect(quote).toBe(quoted);
+	expect(automation).toEqual({
+		activityScope: scope,
+		characterId,
+		batchId: expect.any(String)
+	});
+	expect(result.data).toMatchObject({ batchId: automation!.batchId });
+	expect(fixture.startVariations.mock.calls[0][0]).toMatchObject({
+		slot: 'head',
+		prompt: 'A brown hood',
+		count: 1,
+		model: 'automatic'
+	});
+	await vi.waitFor(() => expect(fixture.listeners.size).toBe(1));
+
+	fixture.jobs = [
+		{ activityScope: scope, state: 'done', method: 'POST', gens: 3, jobs: [], requestHash: 'h' }
+	];
+	fixture.records.set(characterId, {
+		manifest: { items: [], rig: {} },
+		itemVariations: { [automation!.batchId]: {} }
+	});
+	for (const listener of fixture.listeners) listener({});
+	await vi.waitFor(async () =>
+		expect(
+			(await paidActivity('client-a')).agentWork.find(
+				(row) => (row as { kind?: string }).kind === 'variation'
+			)
+		).toMatchObject({
+			kind: 'variation',
+			outcome: 'review',
+			reportedGenerations: 3
+		})
+	);
+});
+
+test('a replayed request returns its receipt and cannot buy again', async () => {
+	await approve();
+	await tryOn();
+	await vi.waitFor(() => expect(fixture.startVariations).toHaveBeenCalledTimes(1));
+	expect(await tryOn()).toMatchObject({ data: { repeated: true, kind: 'variation' } });
+	expect(fixture.startVariations).toHaveBeenCalledTimes(1);
+});
+
+const finishArgs = { characterId, batchId: 'batch-1', candidateId: 'cand-1' };
+const finishTool = (extra = {}, requestId = 'finish-1') =>
+	paidTools.finish_item_variation({ requestId, ...finishArgs, ...extra }, signal(), 'client-a');
+
+test('a finish dry run quotes the look and reports the quote to approve', async () => {
+	const result = await finishTool({ dryRun: true });
+	expect(result.data).toMatchObject({
+		dryRun: true,
+		quote: expect.stringMatching(/^[0-9a-f]{64}$/),
+		generations: 4,
+		maxGenerations: 4,
+		batchId: 'batch-1'
+	});
+	expect(fixture.finish).not.toHaveBeenCalled();
+});
+
+test('a finish needs the exact quote and a paid preview, and a free look is refused', async () => {
+	await approve();
+	await expect(finishTool({ expectedQuote: 'old' }, 'f-a')).rejects.toMatchObject({ code: 'busy' });
+	fixture.finishQuote.mockResolvedValue({ ...offer, gens: 0 });
+	await expect(finishTool({ dryRun: true })).rejects.toThrow(/accept_try_on_candidate/);
+	fixture.batches = [{ id: 'batch-1', candidates: [{ id: 'cand-1', phase: 'complete' }] }];
+	await expect(finishTool({ dryRun: true })).rejects.toMatchObject({ code: 'unsupported' });
+	expect(fixture.finish).not.toHaveBeenCalled();
+});
+
+test('an approved finish sends under its exact paid scope and records the outcome', async () => {
+	await approve();
+	let scope = '';
+	fixture.finish.mockImplementationOnce(async (_b, _c, _offer, _admitted, automation) => {
+		scope = automation.activityScope;
+		fixture.jobs = [{ activityScope: scope, state: 'running', method: 'POST', gens: 4 }];
+		return true;
+	});
+	const quoted = (await finishTool({ dryRun: true })).data as { quote: string };
+	const result = await finishTool({ expectedQuote: quoted.quote });
+	expect(result.data).toMatchObject({
+		started: true,
+		kind: 'variationFinish'
+	});
+	await vi.waitFor(() => expect(fixture.finish).toHaveBeenCalled());
+	expect(fixture.finish.mock.calls[0].slice(0, 3)).toEqual(['batch-1', 'cand-1', offer]);
+	expect(scope).toMatch(/^paid:/);
+	await vi.waitFor(() => expect(fixture.listeners.size).toBe(1));
+	fixture.jobs = [
+		{ activityScope: scope, state: 'done', method: 'POST', gens: 4, jobs: [], requestHash: 'h' }
+	];
+	fixture.records.set(characterId, {
+		manifest: { items: [], rig: {} },
+		itemVariations: { 'batch-1': { finishes: { 'cand-1': {} } } }
+	});
+	for (const listener of fixture.listeners) listener({});
+	await vi.waitFor(async () =>
+		expect(
+			(await paidActivity('client-a')).agentWork.find(
+				(row) => (row as { kind?: string }).kind === 'variationFinish'
+			)
+		).toMatchObject({ outcome: 'review', reportedGenerations: 4 })
+	);
+});
+
+test('a preview that never creates a request does not hold its approval open', async () => {
+	await approve();
+	await tryOn();
+	await vi.waitFor(async () =>
+		expect(
+			(await paidActivity('client-a')).agentWork.find(
+				(row) => (row as { kind?: string }).kind === 'variation'
+			)
+		).toMatchObject({ outcome: 'stopped' })
+	);
+});

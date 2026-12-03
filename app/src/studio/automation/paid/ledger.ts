@@ -61,7 +61,7 @@ export class Grant {
 	}
 }
 
-export type Kind = 'character' | 'item' | 'move' | 'equipment';
+export type Kind = 'character' | 'item' | 'move' | 'equipment' | 'variation' | 'variationFinish';
 export type Outcome =
 	| 'queued'
 	| 'running'
@@ -101,7 +101,14 @@ export function isReceiptRecord(value: unknown): value is Record<string, unknown
 	);
 }
 
-const kinds: readonly Kind[] = ['character', 'item', 'move', 'equipment'];
+const kinds: readonly Kind[] = [
+	'character',
+	'item',
+	'move',
+	'equipment',
+	'variation',
+	'variationFinish'
+];
 const outcomes: readonly Outcome[] = [
 	'queued',
 	'running',
@@ -160,7 +167,8 @@ export function receiptView(receipt: Receipt) {
 	return {
 		...price,
 		...summary,
-		...(receipt.kind === 'item' && targetId ? { draftId: targetId } : {})
+		...(receipt.kind === 'item' && targetId ? { draftId: targetId } : {}),
+		...(receipt.kind === 'variation' && targetId ? { batchId: targetId } : {})
 	};
 }
 

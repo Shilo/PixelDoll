@@ -18,6 +18,7 @@ async function queueFixture(
 ) {
 	const { Queue, authorizePaidScope } = await import('../../src/lib/pixellab/queue.ts');
 	const records = new Map<string, JobRec>();
+	const claimProject = vi.fn();
 	let now = 100;
 	const deps = {
 		all: async () => [...records.values()].map((record) => structuredClone(record)),
@@ -25,6 +26,17 @@ async function queueFixture(
 		put: async (id: string, record: JobRec) => {
 			records.set(id, structuredClone(record));
 			if (record.state === 'submitting' && record.requestStarted) beforeSend?.();
+		},
+		claimEstimate: async (
+			record: JobRec,
+			choose: (jobs: JobRec[]) => JobRec | undefined,
+			admission?: unknown
+		) => {
+			const existing = choose([...records.values()]);
+			if (existing) return existing;
+			if (admission) claimProject();
+			records.set(record.id, structuredClone(record));
+			return record;
 		},
 		del: async (id: string) => records.delete(id),
 		api: api as <T>() => Promise<T>,
@@ -51,11 +63,37 @@ async function queueFixture(
 		);
 		return queue;
 	};
-	return { authorizePaidScope, connect, records, forward: () => (now += 60_000) };
+	return { authorizePaidScope, connect, records, claimProject, forward: () => (now += 60_000) };
 }
 
 const request = { method: 'POST', path: '/create-character-v3', body: { seed: 42 } } as const;
 const activityScope = 'paid:test-fixture';
+
+test('Try On project admission and submission both require the live paid scope', async () => {
+	const api = vi.fn(async () => ({}));
+	const h = await queueFixture(api);
+	const queue = await h.connect();
+	const meta = {
+		tag: 'studio-item-variations',
+		activityScope,
+		projectAdmission: { projectId: 'rig-test', admit: () => undefined }
+	};
+	await expect(queue.enqueue(request, meta)).rejects.toThrow(/approval ended/);
+	expect(h.claimProject).not.toHaveBeenCalled();
+	const stop = h.authorizePaidScope(
+		activityScope,
+		() => true,
+		async () => false
+	);
+	const job = await queue.enqueue(request, meta);
+	expect(job).toMatchObject({ activityScope });
+	expect(job.submitCredential).toBeDefined();
+	expect(h.claimProject).toHaveBeenCalledOnce();
+	await queue.tick();
+	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
+	expect(api).not.toHaveBeenCalled();
+	stop();
+});
 
 test('a different activity cannot reuse a pending credential-bound purchase or bypass approval', async () => {
 	const api = vi.fn(async () => ({}));

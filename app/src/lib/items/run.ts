@@ -1101,7 +1101,9 @@ async function submit(
 			...(admission
 				? {
 						tag: 'studio-item-variations',
-						activityScope: `${d.activityScope}:${k}`,
+						activityScope: /* @automation-only */ d.activityScope?.startsWith('paid:')
+							? d.activityScope
+							: /* @end-automation-only */ `${d.activityScope}:${k}`,
 						projectAdmission: admission(k)
 					}
 				: { tag: d.activityScope ? 'studio-move' : 'm3', activityScope: d.activityScope }),
