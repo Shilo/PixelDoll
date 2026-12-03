@@ -118,6 +118,59 @@ fn selected_edits_leave_other_client_files_and_records_unchanged() {
 }
 
 #[test]
+fn selected_remove_cleans_all_owned_profiles_and_reports_a_blocked_profile() {
+    let fixture = Fixture::new();
+    fixture.install("claude");
+    let current = fixture.path("home/.claude.json");
+    let prior = fixture.path("home/prior/.claude.json");
+    write(&current, "{}\n");
+    write(&prior, "{}\n");
+    assert!(fixture.registry.add_client("claude-code").unwrap().changed);
+
+    // Seed another approved target as an earlier installation could have recorded it.
+    let mut records = fixture.registry.records().unwrap();
+    let task = Task {
+        client: client("claude-code").unwrap(),
+        target: Ok(prior.clone()),
+        discovered: true,
+    };
+    let launcher = fixture.registry.launcher().unwrap();
+    let lock = file::lock(&fixture.registry.state).unwrap();
+    assert!(
+        fixture
+            .registry
+            .change(&task, &mut records, true, launcher)
+            .unwrap()
+            .1
+    );
+    drop(lock);
+
+    let installed = read(&prior);
+    let edited = installed.replace("pixeldoll-mcp.exe", "someone-elses-launcher.exe");
+    assert_ne!(installed, edited);
+    write(&prior, &edited);
+    let result = fixture.registry.remove_client("claude-code").unwrap();
+    assert!(result.changed && result.recovery_available);
+    assert_eq!(result.row.status, Status::Conflict);
+    assert_eq!(read(&current), "{}\n");
+    assert_eq!(read(&prior), edited);
+    assert_eq!(
+        active_records(&fixture.registry.records().unwrap()).count(),
+        1
+    );
+
+    write(&prior, installed);
+    let result = fixture.registry.remove_client("claude-code").unwrap();
+    assert!(result.changed);
+    assert_eq!(result.row.status, Status::Ready);
+    assert_eq!(read(&prior), "{}\n");
+    assert_eq!(
+        active_records(&fixture.registry.records().unwrap()).count(),
+        0
+    );
+}
+
+#[test]
 fn json_preserves_surrounding_bytes_and_recovers_first_original() {
     let fixture = Fixture::new();
     fixture.install("cursor");

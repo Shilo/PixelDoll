@@ -97,9 +97,16 @@ impl Registration {
     }
 
     fn change_client(&self, id: &str, add: bool) -> Result<ClientOutcome, &'static str> {
-        self.change_clients(add, Some(id))?
-            .pop()
-            .ok_or("client_not_found")
+        let mut outcomes = self.change_clients(add, Some(id))?.into_iter();
+        let mut combined = outcomes.next().ok_or("client_not_found")?;
+        for result in outcomes {
+            combined.changed |= result.changed;
+            combined.recovery_available |= result.recovery_available;
+            if combined.row.status == Status::Ready && result.row.status != Status::Ready {
+                combined.row = result.row;
+            }
+        }
+        Ok(combined)
     }
 
     pub fn unregister(&self) -> Result<(), &'static str> {
@@ -243,7 +250,7 @@ impl Registration {
         // may have completed a transaction while this operation was starting.
         let mut records = self.records()?;
         let tasks = plan(&records);
-        if selected.is_some() && tasks.len() > 1 {
+        if connect && selected.is_some() && tasks.len() > 1 {
             return Err("ambiguous_profile");
         }
         Ok(tasks

@@ -217,7 +217,7 @@
 	</div>
 
 	<section aria-labelledby="{uid}-apps">
-		<h4 id="{uid}-apps">{text('appsOnDevice')}</h4>
+		<h4 id="{uid}-apps" class="settings-label">{text('appsOnDevice')}</h4>
 		{#if notice}
 			<p
 				class="bu-notice"
