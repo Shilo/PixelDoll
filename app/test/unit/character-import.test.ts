@@ -2507,6 +2507,24 @@ test('Import from PixelLab brings every state’s equipment, one item per piece 
 		key: 'import.warning.stateEquipmentLeftOut',
 		vars: { state: 'Fish' }
 	});
+	// An older ZIP without a states list still asks for its standing State's equipment, and says why it was left out.
+	let legacyAsked: readonly string[] = [];
+	const legacy = await readCharacterZip(
+		await zip([
+			{ name: 'metadata.json', data: enc.encode(JSON.stringify({ name: 'Hero' })) },
+			await png('rotations/east.png', idleBody)
+		]),
+		idle,
+		'all',
+		[],
+		async (ids) => {
+			legacyAsked = ids;
+			return new Map([[idle, idleEquipment]]);
+		}
+	);
+	expect(legacyAsked).toEqual([idle]);
+	expect(legacy.project.manifest.items.filter((item) => item.slot !== 'body')).toEqual([]);
+	expect(legacy.warningKeys).toContainEqual({ key: 'import.warning.equipmentMismatch' });
 	// A damaged picture of that State's own body: the same.
 	const badBody = await read(
 		{ exclude: [] },

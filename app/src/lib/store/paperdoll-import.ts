@@ -462,9 +462,20 @@ export async function mergeOutfitExports(
 		.filter((state) => exported(state))
 		.sort((a, b) => Number(idOf(b) === standingKey) - Number(idOf(a) === standingKey));
 	const merged = new Map(files);
+	// The standing State's equipment with no such State to go on (an older ZIP without a states list): left out, as a
+	// different body's.
+	const unplaced =
+		[...exports.keys()].some((id) => id.toLowerCase() === standingKey) &&
+		!order.some((state) => idOf(state) === standingKey);
 	const canvas: PaperDollArchive['canvas'] = new Map();
 	const warnings: string[] = [],
 		warningKeys: Message[] = [];
+	if (unplaced) {
+		warnings.push(
+			'PixelLab’s equipment for this character shows a different body, so its items were left out.'
+		);
+		warningKeys.push(message('import.warning.equipmentMismatch'));
+	}
 	const pictures = new Map<string, Promise<Img>>();
 	const picture = (path: string, bytes: Uint8Array) => {
 		let work = pictures.get(path);

@@ -376,10 +376,13 @@ export async function readCharacterZip(
 	if (files.has('project.json')) result = await editable(files);
 	else if (files.has('metadata.json')) {
 		checkArchivePixels(files.values());
-		let archive: PaperDollArchive | undefined;
+		let archive: PaperDollArchive | undefined, notes: PaperDollArchive | undefined;
 		if (equipment && stateId) {
 			const exports = new Map<string, Map<string, Uint8Array>>();
-			for (const [id, bytes] of await equipment(characterStateIds(files))) {
+			// The standing State always: an older ZIP without a states list still names it.
+			const ids = characterStateIds(files);
+			if (!ids.some((id) => id.toLowerCase() === stateId.toLowerCase())) ids.unshift(stateId);
+			for (const [id, bytes] of await equipment(ids)) {
 				let layers: Map<string, Uint8Array>;
 				try {
 					layers = await unzip(bytes);
@@ -392,7 +395,12 @@ export async function readCharacterZip(
 				}
 				exports.set(id, layers);
 			}
-			if (exports.size) archive = await mergeOutfitExports(files, exports, stateId, image);
+			if (exports.size) {
+				const merged = await mergeOutfitExports(files, exports, stateId, image);
+				// No State it could be layered on: only its notes come in.
+				if (merged.views.length) archive = merged;
+				else notes = merged;
+			}
 		}
 		result = await pixelLab(
 			archive?.files ?? files,
@@ -401,10 +409,11 @@ export async function readCharacterZip(
 			poseStateIds,
 			archive
 		);
-		if (archive) {
-			result.warnings.push(...archive.warnings);
-			result.warningKeys?.push(...archive.warningKeys);
-		}
+		for (const source of [archive, notes])
+			if (source) {
+				result.warnings.push(...source.warnings);
+				result.warningKeys?.push(...source.warningKeys);
+			}
 	} else if (layered !== undefined || outfit !== undefined) {
 		checkArchivePixels(files.values());
 		const archive =
