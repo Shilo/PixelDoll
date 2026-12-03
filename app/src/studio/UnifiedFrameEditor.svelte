@@ -583,20 +583,24 @@
 					range = undefined;
 				}
 				const location = bound.locate(current.target);
+				const occurrence = current.activeOccurrence ?? 0;
 				if (
 					context &&
 					!settingTarget &&
-					lastFrame !== undefined &&
-					lastFrame !== current.target.frameId &&
-					!location?.hasCel
+					(context.occurrences[occurrence]?.alternateKey ||
+						(lastFrame !== undefined && lastFrame !== current.target.frameId && !location?.hasCel))
 				) {
 					const fallback = bound.target(
 						context,
-						current.activeOccurrence ?? 0,
-						selected.itemId,
-						selected.layerId
+						occurrence,
+						location?.itemId ?? selected.itemId,
+						location?.layerId ?? selected.layerId
 					);
-					if (fallback) {
+					if (
+						fallback &&
+						(fallback.frameId !== current.target.frameId ||
+							fallback.layerId !== current.target.layerId)
+					) {
 						settingTarget = true;
 						controller.setTarget(fallback);
 						settingTarget = false;

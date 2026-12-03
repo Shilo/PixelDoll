@@ -222,7 +222,7 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 });
 
 test.each(['east', 'west'] as const)(
-	'keeps an independent stored facing protected when %s is the drawn source',
+	'edits linked and separate artwork when %s is the drawn source',
 	async (source) => {
 		const linked = source === 'east' ? 'west' : 'east';
 		const project = await equipmentFixture();
@@ -268,10 +268,12 @@ test.each(['east', 'west'] as const)(
 		const display = bound.display(context, () => undefined)!;
 		expect(exact).toEqual(bound.target(original, 0));
 		expect(display.editable?.(exact)).toEqual({ reflectX: { x: 0, width: 64 } });
-		expect(display.editable?.(independent)).toBeNull();
+		expect(independent).not.toEqual(bound.target(original, 1));
+		expect(display.editable?.(independent)).toEqual({ reflectX: { x: 0, width: 64 } });
+		expect(bound.locate(independent)).toMatchObject({ facing: linked, cell: 1, writable: true });
 		expect(
 			bound.movePlan(exact, { contextKey: context.key, occurrence: 0, start: 0, end: 1 })
-		).toBeUndefined();
+		).toEqual([exact, independent]);
 	}
 );
 

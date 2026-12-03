@@ -2,7 +2,11 @@ import { tick } from 'svelte';
 import { dollPixels, equipped, hiddenSlots } from '../lib/runtime/paperdoll.js';
 import { mirrorFollowsSource } from '../lib/frames/mirror-ownership.ts';
 import { bodyEditorFrame } from '../lib/frames/body-editor.ts';
-import { canEditEquipmentFrame, withCarriedEditorArtwork } from '../lib/frames/editor.ts';
+import {
+	canEditEquipmentFrame,
+	independentEquipmentCel,
+	withCarriedEditorArtwork
+} from '../lib/frames/editor.ts';
 import { animationJointBaseline } from '../lib/frames/unified-joints.ts';
 import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 import type { DirectionName, Item, Preset, Project, RigDirection } from '../lib/store/manifest.ts';
@@ -122,7 +126,7 @@ export function unifiedFrameLaunchIntent(
 	return intent.tool === 'joints' ? { ...chosen, facing: source } : chosen;
 }
 
-/** A displayed mirror layer is editable only if those pixels still follow the drawn source. */
+/** Resolve the layer shown in the preview, whether it follows the source or has its own cel. */
 export function unifiedPreviewFrameIntent(
 	project: Project | null | undefined,
 	intent: Omit<UnifiedEditorIntent, 'facing'> & { facing: string; layerId: string },
@@ -135,14 +139,23 @@ export function unifiedPreviewFrameIntent(
 		?.layers.find(({ id }) => id === intent.layerId);
 	if (
 		layer &&
-		mirrorFollowsSource(
+		(mirrorFollowsSource(
 			layer,
 			project.images,
 			chosen.clip,
 			chosen.source.facing,
 			chosen.facing,
 			chosen.source.cell
-		)
+		) ||
+			(chosen.itemId !== project.manifest.rig.baseItem &&
+				independentEquipmentCel(
+					project,
+					layer,
+					chosen.clip,
+					chosen.source.facing,
+					chosen.facing,
+					chosen.source.cell
+				) !== undefined))
 	)
 		return chosen;
 }

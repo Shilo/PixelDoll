@@ -384,6 +384,24 @@ test('keeps independent mirror ownership through reopening, draft recovery, and 
 	expect(main.south).toEqual([nextHash, nextHash]);
 	expect(main.north).toEqual([await cellHash(flipH(nextHat)), independentHash]);
 	expect(back.north).toBeUndefined();
+
+	const latest = await read();
+	const latestImages = new Map([...acceptedImages, ...second.images]);
+	const separateEdit = {
+		...gear,
+		facing: 'north' as const,
+		cell: 1,
+		pieces: new Map([['main', flipH(images.get(hatHash)!)]])
+	};
+	const mixed = () =>
+		publishUnifiedFrameEdit(latest, latestImages, [paint(newHat)[1], separateEdit], 'both-facings');
+	const result = await mixed();
+	expect(result.status).toBe('applied');
+	const edited = await read();
+	expect(rows(edited)[0].south![1]).toBe(await cellHash(newHat));
+	expect(rows(edited)[0].north![1]).toBe(linkedHash);
+	expect(edited.manifest.items[1].layers[0].independentMirrors?.['walk/north/1']).toBe(linkedHash);
+	expect((await mixed()).status).toBe('already-applied');
 });
 
 test('keeps pending fitting after editing carried gear and replays its changed binding', async () => {

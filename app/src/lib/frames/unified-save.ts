@@ -39,7 +39,7 @@ import { holds, replayable } from './history.ts';
 export interface UnifiedRasterEdit {
 	itemId: string;
 	clip: string;
-	/** Drawn source facing. The editor has already converted any mirrored gesture to native pixels. */
+	/** Facing that owns the native pixels, including separately saved equipment. */
 	facing: DirectionName;
 	cell: number;
 	pieces: ReadonlyMap<string, Img>;
@@ -71,9 +71,12 @@ function editableEquipment(
 	edit: UnifiedRasterEdit
 ) {
 	const { manifest, bodyFitting } = record;
-	const frame = equipmentFrame(withCarriedEditorArtwork({ manifest, images }, bodyFitting), edit);
-	if (frame.source.id !== edit.facing) throw new Error('Expected a drawn equipment facing.');
-	return frame;
+	const separate = !!manifest.rig.directions.find(({ id }) => id === edit.facing)?.mirrorOf;
+	return equipmentFrame(
+		withCarriedEditorArtwork({ manifest, images }, bodyFitting),
+		edit,
+		separate
+	);
 }
 
 function equipmentBinding(
@@ -454,8 +457,12 @@ export async function publishUnifiedFrameEdit(
 					expected.push({
 						itemId: item.id,
 						entry,
-						independentMirrors: equipment.find(({ revision }) => revision === entry.id)?.plan
-							.independentMirrors
+						independentMirrors: equipment
+							.find(({ revision }) => revision === entry.id)
+							?.plan.independentMirrors?.filter(
+								({ id, key, hash }) =>
+									item.layers.find((layer) => layer.id === id)?.independentMirrors?.[key] === hash
+							)
 					});
 		for (const [hash, image] of reviewedAdded) added.set(hash, image);
 	} catch (cause) {

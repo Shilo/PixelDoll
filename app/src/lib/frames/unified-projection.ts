@@ -27,7 +27,11 @@ import { DEFAULT_MOVE, type Sha256 } from '../rig/rig.ts';
 import { dollPixels, equipped as wornItems, hiddenSlots } from '../runtime/paperdoll.js';
 import type { DirectionName, Item, Layer, Preset, Project } from '../store/manifest.ts';
 import { bodyEditorFrame, bodyEditorUnavailable } from './body-editor.ts';
-import { canEditEquipmentFrame, withCarriedEditorArtwork } from './editor.ts';
+import {
+	canEditEquipmentFrame,
+	independentEquipmentCel,
+	withCarriedEditorArtwork
+} from './editor.ts';
 import { mirrorFollowsSource } from './mirror-ownership.ts';
 import type { BodyFitting } from './body-fit-record.ts';
 
@@ -56,6 +60,7 @@ export interface UnifiedRasterEdit {
 
 export interface UnifiedOccurrence {
 	frameKey: string;
+	alternateKey?: string;
 	cell: number;
 	duration: number;
 }
@@ -105,7 +110,10 @@ interface Raster {
 	writable: boolean;
 }
 
-type FrameSource = Omit<UnifiedRasterEdit, 'itemId' | 'pieces'> & { standing: boolean };
+type FrameSource = Omit<UnifiedRasterEdit, 'itemId' | 'pieces'> & {
+	standing: boolean;
+	linkedFacing?: DirectionName;
+};
 type ReadCel = (address: CelAddress) => SourceCelCopy | undefined;
 
 const key = (...parts: (string | number | boolean)[]) => JSON.stringify(parts);
@@ -188,6 +196,7 @@ export function projectUnifiedEditor(
 	const standingLayer = bodyLayer ?? body.layers[0];
 	const rastersByFrame = new Map<string, Raster[]>();
 	const frameSources = new Map<string, FrameSource>();
+	const emptyAlternateFrames = new Set<string>();
 	const pieces = new Map<string, Piece>();
 	const contexts: UnifiedContext[] = [];
 	const groups = new Map<
@@ -201,14 +210,18 @@ export function projectUnifiedEditor(
 			: layer.cells?.[source.clip]?.[source.facing]?.[source.cell];
 		if (hash === null && item.id !== rig.baseItem) return null;
 		const image = hash ? p.images.get(hash) : undefined;
-		return validImage(image, geo) ? image : undefined;
+		return validImage(image, geo) ? (source.linkedFacing ? flipH(image) : image) : undefined;
 	}
 
-	function addFrame(source: FrameSource) {
+	function addFrame(source: FrameSource): string;
+	function addFrame(source: FrameSource, optional: true): string | undefined;
+	function addFrame(source: FrameSource, optional?: true) {
 		const frame = key(source.standing, source.clip, source.facing, source.cell);
 		if (rastersByFrame.has(frame)) return frame;
+		if (emptyAlternateFrames.has(frame)) return;
 		const rasters: Raster[] = [];
 		for (const item of source.standing ? [body!] : items) {
+			if (source.linkedFacing && (item === body || options.bodyOnly)) continue;
 			const target = {
 				itemId: item.id,
 				clip: source.clip,
@@ -220,15 +233,28 @@ export function projectUnifiedEditor(
 				: item.layers;
 			const natives = nativeLayers.map((layer) => {
 				const geo = source.standing ? rigFrame(rig) : layerFrame(rig, layer);
-				return { layer, geo, image: nativeSource(sourceProject, item, layer, source, geo) };
+				if (!source.linkedFacing)
+					return { layer, geo, image: nativeSource(sourceProject, item, layer, source, geo) };
+				const image = independentEquipmentCel(
+					sourceProject,
+					layer,
+					source.clip,
+					source.linkedFacing,
+					source.facing,
+					source.cell
+				);
+				return { layer, geo, image: image ? flipH(image) : image };
 			});
 			const writable =
 				!source.standing &&
 				(!options.bodyOnly || item === body) &&
-				natives.every(({ image }) => image !== undefined) &&
+				(source.linkedFacing
+					? natives.some(({ image }) => image !== undefined)
+					: natives.every(({ image }) => image !== undefined)) &&
 				(item === body
 					? !!bodyEditorFrame(sourceProject, target)
 					: canEditEquipmentFrame(sourceProject, target));
+			if (source.linkedFacing && !writable) continue;
 			for (const { layer, geo, image } of natives) {
 				if (image === undefined) continue;
 				const z = resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
@@ -250,6 +276,10 @@ export function projectUnifiedEditor(
 					rasters: rasters.filter((r) => r.piece.item === item && r.writable)
 				});
 		}
+		if (optional && !rasters.length) {
+			emptyAlternateFrames.add(frame);
+			return;
+		}
 		rastersByFrame.set(frame, rasters);
 		frameSources.set(frame, source);
 		return frame;
@@ -270,7 +300,19 @@ export function projectUnifiedEditor(
 				clip.frames.map(({ cell, ms }) => ({
 					cell,
 					duration: Math.min(65_535, Math.max(1, Math.round(ms))),
-					frameKey: addFrame({ clip: clip.id, facing: sourceFacing, cell, standing: false })
+					frameKey: addFrame({ clip: clip.id, facing: sourceFacing, cell, standing: false }),
+					alternateKey:
+						direction.mirrorOf &&
+						addFrame(
+							{
+								clip: clip.id,
+								facing: direction.id,
+								cell,
+								standing: false,
+								linkedFacing: sourceFacing
+							},
+							true
+						)
 				}))
 			);
 		}
@@ -309,7 +351,19 @@ export function projectUnifiedEditor(
 				intent.source.cell !== initialOccurrence.cell))
 	)
 		throw bodyEditorUnavailable();
-	const frameRasters = rastersByFrame.get(initialOccurrence.frameKey) ?? [];
+	const combinedLayers = new Map<string, Raster[]>();
+	const layersAt = ({ frameKey, alternateKey }: UnifiedOccurrence) => {
+		const linked = rastersByFrame.get(frameKey) ?? [];
+		if (!alternateKey) return linked;
+		const cached = combinedLayers.get(alternateKey);
+		if (cached) return cached;
+		const separate = rastersByFrame.get(alternateKey) ?? [];
+		const overrides = new Set(separate.map(({ piece }) => piece.layer));
+		const rows = [...separate, ...linked.filter(({ piece }) => !overrides.has(piece.layer))];
+		combinedLayers.set(alternateKey, rows);
+		return rows;
+	};
+	const frameRasters = layersAt(initialOccurrence);
 	const initialLayer =
 		intent.layerId ??
 		(intent.standing
@@ -328,7 +382,10 @@ export function projectUnifiedEditor(
 		for (const raster of group.rasters) {
 			const image = edit.pieces.get(raster.piece.layer.id);
 			if (!validImage(image, raster.bounds)) throw bodyEditorUnavailable();
-			restored.set(key(raster.frame, raster.piece.key), image);
+			restored.set(
+				key(raster.frame, raster.piece.key),
+				frameSources.get(raster.frame)?.linkedFacing ? flipH(image) : image
+			);
 		}
 	}
 	const flat = [...rastersByFrame.values()].flat();
@@ -343,6 +400,7 @@ export function projectUnifiedEditor(
 	const backingBuffers = new Set(
 		[...images.values(), ...restored.values()].map(({ data }) => data.buffer)
 	);
+	for (const { image } of flat) if (image) backingBuffers.add(image.data.buffer);
 	const sourceBytes = [...backingBuffers].reduce((sum, buffer) => sum + buffer.byteLength, 0);
 	const estimatedPeakBytes =
 		sourceBytes +
@@ -484,9 +542,10 @@ export function projectUnifiedEditor(
 			itemId = intent.itemId,
 			layerId?: string
 		) {
-			const frame = context.occurrences[occurrence]?.frameKey;
-			if (!frame) return;
-			const rows = rastersByFrame.get(frame) ?? [];
+			const position = context.occurrences[occurrence];
+			if (!position) return;
+			const { frameKey: frame } = position;
+			const rows = layersAt(position);
 			const found =
 				rows.find((r) => r.piece.item.id === itemId && r.piece.layer.id === layerId) ??
 				rows.find((r) => r.piece.item.id === itemId && r.piece.layer.role === 'fg') ??
@@ -530,13 +589,26 @@ export function projectUnifiedEditor(
 			const raster = lookup(address);
 			if (!raster?.writable) return;
 			const context = range ? contextByKey.get(range.contextKey) : getContext?.();
-			const groupFor = (frame: string) => {
-				const parts = rastersByFrame
-					.get(frame)
-					?.filter((r) => r.piece.item === raster.piece.item && r.writable);
-				return parts?.every((part) => !context || linkedRaster(part, context)) ? parts : undefined;
+			const position = (entry: UnifiedOccurrence) =>
+				entry.frameKey === raster.frame || entry.alternateKey === raster.frame;
+			const groupFor = (entry: UnifiedOccurrence) => {
+				const parts = layersAt(entry).filter((r) => r.piece.item === raster.piece.item);
+				return parts.every(
+					(part) =>
+						part.writable &&
+						(!context || frameSources.get(part.frame)?.linkedFacing || linkedRaster(part, context))
+				)
+					? parts
+					: undefined;
 			};
-			if (!range) return groupFor(raster.frame)?.map(addressOf);
+			if (!range) {
+				const entry = context?.occurrences.find(position) ?? {
+					frameKey: raster.frame,
+					cell: 0,
+					duration: 0
+				};
+				return groupFor(entry)?.map(addressOf);
+			}
 			const { start, end, occurrence } = range;
 			if (
 				!context ||
@@ -545,11 +617,12 @@ export function projectUnifiedEditor(
 				end >= context.occurrences.length ||
 				occurrence < start ||
 				occurrence > end ||
-				context.occurrences[occurrence]?.frameKey !== raster.frame
+				!context.occurrences[occurrence] ||
+				!position(context.occurrences[occurrence])
 			)
 				return;
-			const frames = new Set(context.occurrences.slice(start, end + 1).map((o) => o.frameKey));
-			const batch = [...frames].map(groupFor);
+			const frames = new Map(context.occurrences.slice(start, end + 1).map((o) => [o.frameKey, o]));
+			const batch = [...frames.values()].map(groupFor);
 			if (batch.some((parts) => !parts?.length)) return;
 			return batch.flatMap((parts) => parts!.map(addressOf));
 		}
@@ -600,8 +673,9 @@ export function projectUnifiedEditor(
 			.map((c) => ({
 				key: c.key,
 				name: c.name,
-				occurrences: c.occurrences.map(({ frameKey, duration }) => ({
+				occurrences: c.occurrences.map(({ frameKey, alternateKey, duration }) => ({
 					frameId: mapping.frames[frameKey],
+					alternateFrameId: alternateKey ? mapping.frames[alternateKey] : undefined,
 					duration
 				}))
 			}));
@@ -625,25 +699,37 @@ export function projectUnifiedEditor(
 			layerViews?: () => readonly Pick<HostLayerInfo, 'id' | 'opacity' | 'visible'>[]
 		): DisplaySource | null {
 			if (context.facing === context.sourceFacing) return null;
+			const occurrenceByFrame = new Map(
+				context.occurrences.flatMap((entry) => [
+					[entry.frameKey, entry] as const,
+					...(entry.alternateKey ? [[entry.alternateKey, entry] as const] : [])
+				])
+			);
 			return {
 				editable(address) {
 					const raster = lookup(address);
 					// The controller policy guards protected raster tools and Standing uses host Joints.
-					if (!raster || !linkedTarget(context, address)) return null;
+					const source = raster && frameSources.get(raster.frame);
+					if (
+						!raster ||
+						(!linkedTarget(context, address) &&
+							!(source?.linkedFacing && occurrenceByFrame.has(raster.frame)))
+					)
+						return null;
 					return { reflectX: { x: bounds.x - raster.bounds.x, width: raster.bounds.w } };
 				},
 				render(frameId) {
-					const frameKey = frameKeyById.get(frameId);
-					const source = frameKey === undefined ? undefined : frameSources.get(frameKey);
+					const entry = occurrenceByFrame.get(frameKeyById.get(frameId) ?? '');
+					const source = entry && frameSources.get(entry.frameKey);
 					const output = makeImg(bounds.w, bounds.h);
 					if (
 						source &&
-						frameKey !== undefined &&
+						entry &&
 						source.facing === context.sourceFacing &&
 						source.clip === context.clip &&
 						source.standing === context.standing
 					) {
-						const rows = rastersByFrame.get(frameKey) ?? [];
+						const rows = layersAt(entry);
 						if (source.standing) {
 							const reference = rows.find(
 								({ piece }) => piece.item === body && piece.layer === standingLayer
@@ -670,7 +756,9 @@ export function projectUnifiedEditor(
 										!current ||
 										!raster ||
 										matches(current.data, raster.image) ||
-										(item !== body && !linkedRaster(raster, context))
+										(item !== body &&
+											!frameSources.get(raster.frame)?.linkedFacing &&
+											!linkedRaster(raster, context))
 									) {
 										visibility.set(layer, view?.opacity ?? 1);
 										return layer;
@@ -799,7 +887,11 @@ export function projectUnifiedEditor(
 						group.rasters.map((r) => {
 							const cel = candidates.get(r);
 							if (!cel) throw bodyEditorUnavailable();
-							return [r.piece.layer.id, { w: cel.width, h: cel.height, data: cel.data }];
+							const image = { w: cel.width, h: cel.height, data: cel.data };
+							return [
+								r.piece.layer.id,
+								frameSources.get(r.frame)?.linkedFacing ? flipH(image) : image
+							];
 						})
 					)
 				};

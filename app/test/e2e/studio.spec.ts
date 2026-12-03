@@ -16317,6 +16317,12 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 		layer.cells.walk.south[0] = hash;
 		for (const part of item.layers) part.cells.walk.south[1] = null;
 		item.coverage = undefined;
+		const walk = rec.manifest.rig.animations.find(({ id }: { id: string }) => id === 'walk');
+		walk.frames.splice(2, 0, { ...walk.frames[1], ms: 179 });
+		for (const part of item.layers) {
+			(part.cells.walk.west ??= Array(walk.cells).fill(null))[1] = null;
+			(part.independentMirrors ??= {})['walk/west/1'] = null;
+		}
 		await db.put('projects', s.doc.id, rec);
 		await s.openProject(s.doc.id);
 		Object.assign(s.ui, { anim: 'walk', dir: 'south', frame: 0, playing: false });
@@ -16382,25 +16388,64 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 		.click();
 	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	await viewer.locator('.sheet-title').press('.');
+	await viewer.locator('.sheet-title').press('.');
 	await expect(viewer.locator('.viewer-missing')).toBeVisible();
 	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	const readTarget = () =>
+		host.evaluate(async (node) => {
+			const controller = await (
+				node as import('@pixeldoll/editor').PixelEditorElement
+			).getController();
+			const { activeOccurrence, layers, target } = controller.getState();
+			const cel = controller.readCel(target);
+			return {
+				occurrence: activeOccurrence,
+				layer: layers.find(({ id }) => id === target.layerId)?.name,
+				writable: cel?.writable,
+				data: cel?.data.toString(),
+				empty: !cel?.data.some((value, i) => i % 4 === 3 && value > 0)
+			};
+		});
 	await expect
-		.poll(() =>
-			host.evaluate(async (node) => {
-				const controller = await (
-					node as import('@pixeldoll/editor').PixelEditorElement
-				).getController();
-				const { activeOccurrence, layers, target } = controller.getState();
-				const cel = controller.readCel(target);
-				return {
-					occurrence: activeOccurrence,
-					layer: layers.find(({ id }) => id === target.layerId)?.name,
-					writable: cel?.writable,
-					empty: !cel?.data.some(Boolean)
-				};
-			})
-		)
-		.toEqual({ occurrence: 1, layer: 'Leather vest', writable: true, empty: true });
+		.poll(readTarget)
+		.toMatchObject({ occurrence: 2, layer: 'Leather vest', writable: true, empty: true });
+	const canvas = host.getByRole('application');
+	await canvas.press('Enter');
+	await canvas.press('Enter');
+	await expect.poll(async () => (await readTarget()).empty).toBe(false);
+	const painted = await readTarget();
+	const save = host.getByRole('button', { name: 'Save', exact: true });
+	await save.click();
+	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
+	const close = host.getByRole('button', { name: 'Close', exact: true });
+	await close.click();
+	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await expect.poll(readTarget).toEqual(painted);
+
+	const facing = host.getByRole('combobox', { name: 'Facing' });
+	await facing.selectOption({ label: 'East' });
+	const east = await readTarget();
+	await facing.selectOption({ label: 'West' });
+	const frames = host.getByRole('listbox', { name: /frames$/i });
+	if (!(await frames.isVisible())) await host.getByRole('button', { name: 'Animate' }).click();
+	await frames.getByRole('option').nth(2).click();
+	await expect
+		.poll(readTarget)
+		.toMatchObject({ occurrence: 2, layer: 'Leather vest', writable: true, empty: true });
+	await canvas.press('Enter');
+	await canvas.press('Enter');
+	await expect.poll(async () => (await readTarget()).empty).toBe(false);
+	const west = await readTarget();
+	await facing.selectOption({ label: 'East' });
+	await expect.poll(readTarget).toEqual(east);
+	await save.click();
+	await expect(save).toHaveAccessibleDescription(/Saved to Adventurer/);
+	await close.click();
+	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
+	await facing.selectOption({ label: 'West' });
+	if (!(await frames.isVisible())) await host.getByRole('button', { name: 'Animate' }).click();
+	await frames.getByRole('option').nth(2).click();
+	await expect.poll(readTarget).toEqual(west);
 });
 
 test('a saved character opens the Frame Editor on mobile without Developer mode', async ({

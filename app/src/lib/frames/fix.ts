@@ -302,10 +302,6 @@ export function applyPlan(p: Project, plan: FramesPlan, id: string): Item {
 		cells = m.rig.animations.find((a) => a.id === plan.anim)!.cells,
 		isBase = item.id === m.rig.baseItem;
 	const entry: ItemFrameEdit = { version: 'frames-v1', id, anim: plan.anim, frames: [] };
-	for (const { id, key, hash } of plan.independentMirrors ?? []) {
-		const layer = item.layers.find((layer) => layer.id === id);
-		if (layer) (layer.independentMirrors ??= {})[key] = hash;
-	}
 	for (const c of plan.changed) {
 		const key: CellKey = `${plan.anim}/${c.dir}/${c.cell}`;
 		const cutBefore = item.baseCut?.[plan.anim]?.[c.dir]?.[c.cell] ?? null;
@@ -345,6 +341,12 @@ export function applyPlan(p: Project, plan: FramesPlan, id: string): Item {
 		entry.frames.push(frame);
 	}
 	item.frameEdits = [...(item.frameEdits ?? []).filter(replayable), entry];
+	for (const { id, key, hash } of plan.independentMirrors ?? []) {
+		const layer = item.layers.find((layer) => layer.id === id);
+		const [, direction, index] = key.split('/');
+		if (layer?.cells?.[plan.anim]?.[direction as DirectionName]?.[Number(index)] === hash)
+			(layer.independentMirrors ??= {})[key] = hash;
+	}
 	return item;
 }
 
@@ -387,8 +389,13 @@ function revertFrame(m: Manifest, item: Item, h: FrameHistory) {
 	const { anim, first: f } = h,
 		cells = m.rig.animations.find((a) => a.id === anim)!.cells;
 	for (const [id, before] of h.original) {
-		const row = item.layers.find((x) => x.id === id)?.cells?.[anim]?.[f.dir];
-		if (row) row[f.cell] = before;
+		const layer = item.layers.find((x) => x.id === id);
+		const row = layer?.cells?.[anim]?.[f.dir];
+		if (!row) continue;
+		const key: CellKey = `${anim}/${f.dir}/${f.cell}`;
+		if (layer?.independentMirrors && layer.independentMirrors[key] === row[f.cell])
+			layer.independentMirrors[key] = before;
+		row[f.cell] = before;
 	}
 	if (h.added && item.coverage)
 		item.coverage = item.coverage.filter((k) => k !== `${anim}/${f.dir}/${f.cell}`);
