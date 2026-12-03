@@ -36,6 +36,7 @@
 	async function check(quiet = false, continuing = false) {
 		if (build.nativeUpdater) {
 			if (checking && !continuing) return;
+			clearTimeout(poll);
 			checking = !quiet;
 			if (!quiet) status = undefined;
 			try {

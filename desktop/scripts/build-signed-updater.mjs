@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,14 +61,19 @@ if (rehearsal) {
 		throw new Error('The disposable updater identity is restricted to the private rehearsal workflow.');
 	const key = join(process.env.RUNNER_TEMP, 'pixeldoll-updater-rehearsal.key');
 	try {
-		execFileSync(process.execPath, [cli, 'signer', 'generate', '--ci', '-p', '', '-w', key], { stdio: 'pipe' });
-	} catch {
-		throw new Error('Could not generate the disposable updater key.');
+		try {
+			execFileSync(process.execPath, [cli, 'signer', 'generate', '--ci', '-p', '', '-w', key], { stdio: 'pipe' });
+		} catch {
+			throw new Error('Could not generate the disposable updater key.');
+		}
+		const publicKey = readFileSync(key + '.pub', 'utf8').trim();
+		const privateKey = readFileSync(key, 'utf8').trim();
+		build('0.0.91', publicKey, privateKey, '');
+		build('0.0.92', publicKey, privateKey, '');
+	} finally {
+		rmSync(key, { force: true });
+		rmSync(key + '.pub', { force: true });
 	}
-	const publicKey = readFileSync(key + '.pub', 'utf8').trim();
-	const privateKey = readFileSync(key, 'utf8').trim();
-	build('0.0.91', publicKey, privateKey, '');
-	build('0.0.92', publicKey, privateKey, '');
 } else {
 	const { version } = JSON.parse(readFileSync(join(desktop, 'src-tauri/tauri.conf.json'), 'utf8'));
 	const { installer, signature } = build(

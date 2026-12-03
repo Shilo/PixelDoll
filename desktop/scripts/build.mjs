@@ -5,7 +5,13 @@ import { fileURLToPath } from 'node:url';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const app = join(desktop, '../app');
-const run = (command, args, cwd = desktop, env = process.env) =>
+const workspaceEnv = { ...process.env };
+for (const key of [
+	'TAURI_SIGNING_PRIVATE_KEY',
+	'TAURI_SIGNING_PRIVATE_KEY_PATH',
+	'TAURI_SIGNING_PRIVATE_KEY_PASSWORD'
+]) delete workspaceEnv[key];
+const run = (command, args, cwd = desktop, env = workspaceEnv) =>
 	execFileSync(command, args, { cwd, stdio: 'inherit', env });
 const node = (args, cwd, env) => run(process.execPath, args, cwd, env);
 
@@ -18,7 +24,7 @@ if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 // Local installer fixtures can override the bundle version independently of the companion.
 const hasConfigOverride = bundleArgs.some((arg) => arg === '--config' || arg.startsWith('--config='));
 const companionEnv = {
-	...process.env,
+	...workspaceEnv,
 	PIXELDOLL_DESKTOP_VERSION: hasConfigOverride ? process.env.PIXELDOLL_DESKTOP_VERSION : version
 };
 const explicitTarget = bundleArgs.find((arg) => arg.startsWith('--target='))?.slice('--target='.length);
