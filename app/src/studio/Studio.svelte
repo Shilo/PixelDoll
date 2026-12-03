@@ -512,7 +512,7 @@
 			ui.settingsOverlay ||
 			ui.releaseOverlay ||
 			(ui.sheet && ui.sheet !== 'inspect') ||
-			t.closest('input, textarea, select, [contenteditable]')
+			t.closest('input, textarea, select, [contenteditable], .image-viewer')
 		)
 			return;
 		const mod = e.ctrlKey || e.metaKey;

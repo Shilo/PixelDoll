@@ -7,7 +7,8 @@
 	import { displayDirection } from './displayDirection.ts';
 	import { Ellipsis, ImageOff, Maximize } from './icons.ts';
 	import Sprite from './Sprite.svelte';
-	import PreviewActions, { type PreviewEdit } from './PreviewActions.svelte';
+	import PreviewActions from './PreviewActions.svelte';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 
 	let {
 		label,
@@ -19,7 +20,7 @@
 		k,
 		empty,
 		onopen,
-		edits,
+		edit,
 		pause
 	}: {
 		/** The strip's accessible name. */
@@ -35,7 +36,7 @@
 		/** Said in place of the strip when there are no facings to show. */
 		empty: string;
 		onopen: (direction: RigDirection['id']) => () => void;
-		edits?: (direction: RigDirection['id']) => PreviewEdit[];
+		edit?: (direction: RigDirection['id']) => UnifiedEditorIntent | undefined;
 		pause?: () => () => void;
 	} = $props();
 	let actions: PreviewActions;
@@ -43,7 +44,7 @@
 		directions.map((direction) => {
 			const has = drawn(direction);
 			const art = image(direction);
-			return { direction, has, art, targets: has && art ? (edits?.(direction.id) ?? []) : [] };
+			return { direction, has, art, intent: has && art ? edit?.(direction.id) : undefined };
 		})
 	);
 </script>
@@ -54,24 +55,24 @@
 		style:--cols={Math.min(4, directions.length || 1)}
 		style:--tile="{tile}px"
 	>
-		{#each entries as { direction, has, art, targets } (direction.id)}
+		{#each entries as { direction, has, art, intent } (direction.id)}
 			{@const title = t('itemPane.labelNameFacingId', { name, id: displayDirection(direction.id) })}
 			{@const more = t('wardrobe.moreOptionsForName', { name: title })}
 			<button
 				class="window-view bu-action"
 				data-variant="quiet"
 				data-missing={!has || undefined}
-				aria-haspopup={targets.length ? 'menu' : 'dialog'}
+				aria-haspopup={intent ? 'menu' : 'dialog'}
 				aria-label={has
-					? targets.length
+					? intent
 						? more
 						: t('itemPane.openSprite', { title })
 					: t('itemPane.openMissingView', { direction: displayDirection(direction.id) })}
 				onclick={(event) =>
 					actions.show(event.currentTarget, {
 						label: more,
-						preview: { label: t('frameEditor.unified.enlarge'), run: onopen(direction.id) },
-						edits: targets,
+						enlarge: onopen(direction.id),
+						intent,
 						pause
 					})}
 			>
@@ -85,7 +86,7 @@
 			</button>
 		{/each}
 		{#if directions.length}<span class="view-enlarge" aria-hidden="true"
-				>{#if entries.some(({ targets }) => targets.length)}<Ellipsis size={14} />{:else}<Maximize
+				>{#if entries.some(({ intent }) => intent)}<Ellipsis size={14} />{:else}<Maximize
 						size={14}
 					/>{/if}</span
 			>{:else}<p class="muted small preview-empty">{empty}</p>{/if}

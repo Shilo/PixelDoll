@@ -822,7 +822,6 @@
 		"faceShortcut": "Hadap {direction} ({shortcut})",
 		"directionUnavailable": "Animasi ini tidak memiliki tampilan arah {direction}",
 		"loading": "Memuat",
-		"showIdOnly": "Tampilkan hanya {id}",
 		"previewControls": "Kontrol pratinjau",
 		"titlePlayPauseSpace": "Putar / jeda (Space)",
 		"previousFrame": "Frame sebelumnya",
@@ -3321,8 +3320,7 @@
 		"unified": {
 			"title": "Editor frame",
 			"enlarge": "Perbesar",
-			"editFrame": "Edit bingkai",
-			"editArtwork": "Edit {name}",
+			"edit": "Edit",
 			"openBody": "Edit frame tubuh dasar",
 			"openItem": "Edit frame item",
 			"alignItem": "Sesuaikan posisi",

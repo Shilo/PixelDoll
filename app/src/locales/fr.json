@@ -846,7 +846,6 @@
 		"faceShortcut": "Tourner vers {direction} ({shortcut})",
 		"directionUnavailable": "Aucune vue pour cette animation dans la direction {direction}",
 		"loading": "Chargement",
-		"showIdOnly": "Afficher seulement {id}",
 		"previewControls": "Commandes de l’aperçu",
 		"titlePlayPauseSpace": "Lecture / pause (Espace)",
 		"previousFrame": "Image précédente",
@@ -3407,8 +3406,7 @@
 		"unified": {
 			"title": "Éditeur d’images",
 			"enlarge": "Agrandir",
-			"editFrame": "Modifier l’image",
-			"editArtwork": "Modifier {name}",
+			"edit": "Modifier",
 			"openBody": "Modifier les images du corps",
 			"openItem": "Modifier les images de l’objet",
 			"alignItem": "Ajuster l’alignement",

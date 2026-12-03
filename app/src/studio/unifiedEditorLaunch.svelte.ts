@@ -1,8 +1,5 @@
 import { tick } from 'svelte';
-import { t } from 'svelte-whisper';
-import { displayMessage } from '../lib/i18n.ts';
-import { slotLabelMessage } from './slots.ts';
-import { dollPixels } from '../lib/runtime/paperdoll.js';
+import { dollPixels, equipped, hiddenSlots } from '../lib/runtime/paperdoll.js';
 import { mirrorFollowsSource } from '../lib/frames/mirror-ownership.ts';
 import { bodyEditorFrame } from '../lib/frames/body-editor.ts';
 import { canEditEquipmentFrame, withCarriedEditorArtwork } from '../lib/frames/editor.ts';
@@ -171,19 +168,20 @@ export function firstUnifiedClipFrame(
 }
 
 /** A composite preview can open saved artwork that contributes nontransparent pixels to the draw stack. */
-export function unifiedCompositeFrameIntents(
+export function unifiedCompositeFrameIntent(
 	project: Project | null | undefined,
-	preview: { project: Project; items: Preset['items'] },
+	preview: { project: Project; items: Preset['items']; revealSlot?: string },
 	intent: Omit<UnifiedEditorIntent, 'itemId' | 'facing'> & { facing: string },
-	record?: StoredProject
-) {
-	if (!project || !intent.projectId.startsWith('rig-')) return [];
+	record?: StoredProject,
+	preferredItem?: string
+): UnifiedEditorIntent | undefined {
+	if (!project || !intent.projectId.startsWith('rig-')) return;
 	const { manifest } = project;
 	const facing = manifest.rig.directions.find(({ id }) => id === intent.facing);
 	const cell = manifest.rig.animations.find(({ id }) => id === intent.clip)?.frames[
 		intent.occurrence
 	]?.cell;
-	if (!facing || cell === undefined) return [];
+	if (!facing || cell === undefined) return;
 	const shown = new Map<string, Set<string>>();
 	for (const { item, image, layer } of dollPixels(
 		preview.project,
@@ -198,9 +196,14 @@ export function unifiedCompositeFrameIntents(
 		layers.add(layer.id);
 		shown.set(id, layers);
 	}
-	const targets = manifest.items.flatMap((item) => {
-		const layers = shown.get(item.id);
-		if (!layers) return [];
+	for (const itemId of new Set([
+		preferredItem ?? manifest.rig.baseItem,
+		manifest.rig.baseItem,
+		...shown.keys()
+	])) {
+		const item = manifest.items.find(({ id }) => id === itemId);
+		const layers = shown.get(itemId);
+		if (!item || !layers) continue;
 		const visible = item.layers.filter(
 			({ id }) => layers.has(id) && (item.id !== manifest.rig.baseItem || id === 'main')
 		);
@@ -213,21 +216,14 @@ export function unifiedCompositeFrameIntents(
 				{ ...intent, itemId: item.id, layerId: layer.id },
 				record
 			);
-			if (target) return [{ item, intent: target }];
+			if (target) {
+				const drawn = preview.project.manifest;
+				const hidden = hiddenSlots(drawn, equipped(drawn, preview.items));
+				const items = Object.fromEntries(
+					Object.entries(preview.items).filter(([slot]) => !hidden.has(slot))
+				);
+				return { ...target, outfit: { items, revealSlot: preview.revealSlot } };
+			}
 		}
-		return [];
-	});
-	const names = targets.map(({ item }) =>
-		item.id === manifest.rig.baseItem ? t('fixFrames.body') : item.name
-	);
-	return targets.map(({ item, intent: target }, index) => ({
-		intent: target,
-		label:
-			names.indexOf(names[index]) !== names.lastIndexOf(names[index])
-				? t('itemPane.layerWithSlot', {
-						name: names[index],
-						slot: displayMessage(slotLabelMessage(manifest, item.slot))
-					})
-				: names[index]
-	}));
+	}
 }

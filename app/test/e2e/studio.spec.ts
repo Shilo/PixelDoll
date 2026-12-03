@@ -2159,7 +2159,7 @@ async function expectDirectionGrid(page: Page, directions: (string | null)[], co
 		if (direction) {
 			await expect(
 				cell.getByRole('button', {
-					name: new RegExp(`^(Show ${direction} only|More options for ${direction})$`, 'i')
+					name: new RegExp(`^(Enlarge|More options for) .+ facing ${direction}$`, 'i')
 				})
 			).toBeVisible();
 			await expect(cell.locator('canvas')).toHaveCount(1);
@@ -4232,7 +4232,12 @@ test('studio demo: move views offer only their directions, call out items withou
 	);
 	await page.getByRole('button', { name: 'All directions', exact: true }).click();
 	await expectDirectionGrid(page, ['south'], 1);
-	await page.getByRole('button', { name: 'Show south only', exact: true }).click();
+	await page.getByRole('button', { name: 'Enlarge Cross punch facing South', exact: true }).click();
+	const enlargedPunch = page.locator('dialog.image-viewer[open]');
+	await expect(enlargedPunch.locator('.viewer-canvas')).toBeVisible();
+	await expect(enlargedPunch.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+	await enlargedPunch.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'All directions', exact: true }).click();
 	await page.locator('.canvas-bar select').selectOption('walk');
 	await page.locator('.canvas-bar').getByRole('button', { name: 'Face north' }).click();
 	await page.locator('.stage-note', { hasText: 'Wizard hat' }).waitFor();
@@ -4727,14 +4732,17 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 			3
 		);
 	}
-	await page.getByRole('button', { name: 'More options for East', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Show east only', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'All directions', exact: true })).toBeFocused();
-	await expect(page.locator('.all-dirs')).toHaveCount(0);
-	await expect(page.locator('.stage-art [role="img"]')).toHaveAttribute(
-		'aria-label',
-		/facing east/
-	);
+	const east = page.getByRole('button', { name: 'More options for Walk facing East', exact: true });
+	await east.click();
+	await page.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
+	const enlargedEast = page.locator('dialog.image-viewer[open]');
+	await expect(enlargedEast.getByRole('application')).toHaveAccessibleName(/East/);
+	await enlargedEast.locator('.sheet-title').press('Control+Alt+i');
+	await expect(enlargedEast).toBeVisible();
+	await enlargedEast.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(east).toBeFocused();
+	await expect(page.locator('.all-dirs')).toBeVisible();
+	await page.getByRole('button', { name: 'All directions', exact: true }).click();
 	// At the smallest desktop breakpoint both sidebars leave only 476px for the stage.
 	// The toolbar itself fitted before this fix, but its Move label collapsed and overlapped the directions.
 	await page.setViewportSize({ width: 900, height: 768 });
@@ -4766,7 +4774,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	await expect(warning).toBeVisible();
 	const warningBox = (await warning.boundingBox())!;
 	const firstView = (await page
-		.getByRole('button', { name: 'More options for North-west', exact: true })
+		.getByRole('button', { name: 'More options for Walk facing North-west', exact: true })
 		.boundingBox())!;
 	expect(firstView.y).toBeGreaterThanOrEqual(warningBox.y + warningBox.height);
 	const art = page.locator('.stage-art');
@@ -4776,7 +4784,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	await expect
 		.poll(async () => {
 			const lastView = (await page
-				.getByRole('button', { name: 'More options for South-east', exact: true })
+				.getByRole('button', { name: 'More options for Walk facing South-east', exact: true })
 				.boundingBox())!;
 			return lastView.y + lastView.height;
 		})
@@ -15251,6 +15259,29 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	await editableCopy(page, devBaseURL(info));
 	const details = await openItemDetails(page, 'Wizard hat');
 	const layerSection = await openItemSection(details, 'Outfit');
+	const outfitButton = details.locator('[data-trail="itemPane.openOutfit"]');
+	await outfitButton.click();
+	const outfitMenu = details.getByRole('menu', { name: /^Open .+ in the outfit full size$/ });
+	await expect(outfitMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
+	await outfitMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
+	await expect
+		.poll(() =>
+			editor.evaluate(async (node) => {
+				const { layers, target } = (
+					await (node as import('@pixeldoll/editor').PixelEditorElement).getController()
+				).getState();
+				return {
+					selected: layers.find(({ id }) => id === target.layerId)?.name,
+					hatVisible: layers.some(({ name, visible }) => name === 'Wizard hat' && visible),
+					vestVisible: layers.some(({ name, visible }) => name === 'Leather vest' && visible),
+					helmetVisible: layers.some(({ name, visible }) => name === 'Steel helmet' && visible)
+				};
+			})
+		)
+		.toEqual({ selected: 'Wizard hat', hatVisible: true, vestVisible: true, helmetVisible: false });
+	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(outfitButton).toBeFocused();
 	const forward = details.getByRole('button', { name: 'Bring forward', exact: true });
 	const backward = details.getByRole('button', { name: 'Send backward', exact: true });
 	// The hat is not worn; it is placed as if worn, so Backward works among the worn layers.
@@ -15277,8 +15308,7 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	// Framed once for every facing, the outfit preview keeps its size as it turns, and opens full size in the viewer.
 	const eastBox = (await outfitArt.boundingBox())!;
 	expect([eastBox.width, eastBox.height]).toEqual([southBox.width, southBox.height]);
-	await details.locator('[data-trail="itemPane.openOutfit"]').click();
-	const outfitMenu = details.getByRole('menu', { name: /^Open .+ in the outfit full size$/ });
+	await outfitButton.click();
 	await expect(outfitMenu.getByRole('menuitem', { name: 'Enlarge', exact: true })).toBeVisible();
 	await outfitMenu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	const outfitViewer = page.locator('dialog.image-viewer');
@@ -16252,7 +16282,8 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 	await page.keyboard.press('Escape');
 	await expect(south).toBeFocused();
 	await south.click();
-	await menu.getByRole('menuitem', { name: 'Edit Body', exact: true }).click();
+	await expect(menu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
+	await menu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
 	await expect(
 		editor
 			.locator('pixel-editor')
@@ -16265,11 +16296,8 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 	await menu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
 	const preview = page.locator('dialog.image-viewer[open]');
 	await preview.locator('.sheet-title').press('.');
-	const target = preview.getByRole('button', { name: 'Edit frame', exact: true });
+	const target = preview.getByRole('button', { name: 'Edit', exact: true });
 	await target.click();
-	const viewerMenu = preview.getByRole('menu', { name: 'Edit frame', exact: true });
-	await expect(viewerMenu.getByRole('menuitem', { name: 'Edit Body', exact: true })).toBeVisible();
-	await viewerMenu.getByRole('menuitem', { name: 'Edit Steel longsword', exact: true }).click();
 	const host = editor.locator('pixel-editor');
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'South'
@@ -16279,10 +16307,11 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 		const { activeOccurrence, layers, target } = (await editor.getController()).getState();
 		return {
 			occurrence: activeOccurrence,
-			layer: layers.find(({ id }) => id === target.layerId)?.name
+			layer: layers.find(({ id }) => id === target.layerId)?.name,
+			gearVisible: layers.some(({ name, visible }) => name.startsWith('Steel longsword') && visible)
 		};
 	});
-	expect(editTarget).toEqual({ occurrence: 1, layer: expect.stringMatching(/^Steel longsword/) });
+	expect(editTarget).toEqual({ occurrence: 1, layer: 'Body', gearVisible: true });
 	await host.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(target).toBeFocused();
 	await preview.getByRole('button', { name: 'Close', exact: true }).click();
@@ -16295,15 +16324,20 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 	await bar.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
 	await bar.getByRole('button', { name: 'Next frame', exact: true }).click();
 	await bar.getByRole('button', { name: 'All directions', exact: true }).click();
-	const west = inspection.getByRole('button', { name: 'More options for West', exact: true });
+	const west = inspection.getByRole('button', {
+		name: 'More options for Walk facing West',
+		exact: true
+	});
 	await west.click();
-	const westMenu = inspection.getByRole('menu', { name: 'Show west only', exact: true });
-	await expect(
-		westMenu.getByRole('menuitem', { name: 'Show west only', exact: true })
-	).toBeFocused();
+	const westMenu = inspection.getByRole('menu', {
+		name: 'More options for Walk facing West',
+		exact: true
+	});
+	await expect(westMenu.getByRole('menuitem', { name: 'Enlarge', exact: true })).toBeFocused();
 	await page.keyboard.press('.');
 	await expect(bar.getByText('Frame 2 of 8', { exact: true })).toBeVisible();
-	await westMenu.getByRole('menuitem', { name: 'Edit Steel longsword', exact: true }).click();
+	await expect(westMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
+	await westMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'West'
 	);
@@ -16361,7 +16395,7 @@ test('Fix frames opens the selected source cell in the unified Frame Editor', as
 	await expect.poll(countStageFrames).toBeGreaterThan(0);
 	const details = await openItemDetails(page, 'Steel helmet');
 	await openItemSection(details, 'Quality');
-	await expect(details.getByRole('button', { name: 'Edit frame', exact: true })).toHaveCount(0);
+	await expect(details.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
 	await details.getByRole('button', { name: /^Fix frames/ }).click();
 	const frames = page.getByRole('dialog', { name: 'Fix frames' });
 	await frames.getByRole('combobox', { name: 'Move' }).selectOption('walk');

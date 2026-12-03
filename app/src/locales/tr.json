@@ -846,7 +846,6 @@
 		"faceShortcut": "{direction} yönüne dönün ({shortcut})",
 		"directionUnavailable": "Bu animasyonda {direction} yönü yok",
 		"loading": "Yükleniyor",
-		"showIdOnly": "Yalnızca {id} yönünü gösterin",
 		"previewControls": "Önizleme kontrolleri",
 		"titlePlayPauseSpace": "Oynatın / duraklatın (Space)",
 		"previousFrame": "Önceki kare",
@@ -3407,8 +3406,7 @@
 		"unified": {
 			"title": "Kare düzenleyici",
 			"enlarge": "Büyüt",
-			"editFrame": "Kareyi düzenle",
-			"editArtwork": "{name} düzenle",
+			"edit": "Düzenle",
 			"openBody": "Gövde karelerini düzenle",
 			"openItem": "Eşya karelerini düzenle",
 			"alignItem": "Hizalamayı ayarla",

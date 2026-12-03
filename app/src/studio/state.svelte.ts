@@ -3801,9 +3801,9 @@ export function pausePreview() {
 	return () => (ui.playing = playing);
 }
 
-export function framesBlocked(): LocalizedError | '' {
-	if (!doc.id.startsWith('rig-')) return '';
-	return characterEditBlocked('fix frames of', doc.id);
+export function framesBlocked(projectId = doc.id): LocalizedError | '' {
+	if (!projectId.startsWith('rig-')) return '';
+	return characterEditBlocked('fix frames of', projectId);
 }
 export async function prepareFrames(
 	projectId: string,

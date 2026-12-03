@@ -846,7 +846,6 @@
 		"faceShortcut": "Nach {direction} blicken ({shortcut})",
 		"directionUnavailable": "Für diese Animation fehlt die Ansicht in Blickrichtung {direction}",
 		"loading": "Wird geladen",
-		"showIdOnly": "Nur {id} anzeigen",
 		"previewControls": "Vorschausteuerung",
 		"titlePlayPauseSpace": "Abspielen/Pausieren (Leertaste)",
 		"previousFrame": "Vorheriger Frame",
@@ -3407,8 +3406,7 @@
 		"unified": {
 			"title": "Frame-Editor",
 			"enlarge": "Vergrößern",
-			"editFrame": "Frame bearbeiten",
-			"editArtwork": "{name} bearbeiten",
+			"edit": "Bearbeiten",
 			"openBody": "Körperframes bearbeiten",
 			"openItem": "Gegenstandsframes bearbeiten",
 			"alignItem": "Ausrichtung anpassen",

@@ -12,7 +12,6 @@
 	import { t } from 'svelte-whisper';
 	import type { playbackClips } from '../lib/runtime/timeline.js';
 	import ImageViewer from './ImageViewer.svelte';
-	import PreviewActions from './PreviewActions.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import type { MoveRef } from './model.ts';
 	import { Pause, Pencil, Play } from './icons.ts';
@@ -45,15 +44,7 @@
 			unavailable?: ReadonlyMap<string, string>;
 			onselect: (key: string) => void;
 		};
-		edit?: { label: string } & (
-			| { intent: (facing: string, occurrence: number) => UnifiedEditorIntent | undefined }
-			| {
-					targets: (
-						facing: string,
-						occurrence: number
-					) => { label: string; intent: UnifiedEditorIntent }[];
-			  }
-		);
+		edit?: (facing: string, occurrence: number) => UnifiedEditorIntent | undefined;
 		onclose: () => void;
 	} = $props();
 
@@ -152,14 +143,8 @@
 		});
 	});
 	const canCycle = $derived(views.length > 1 || sequence.length > 1);
-	const editTargets = $derived(
-		edit && 'targets' in edit && image && current ? edit.targets(current.id, shown) : []
-	);
-	const editIntent = $derived(
-		edit && 'intent' in edit && image && current ? edit.intent(current.id, shown) : undefined
-	);
+	const editIntent = $derived(image && current ? edit?.(current.id, shown) : undefined);
 
-	let actions = $state<PreviewActions>();
 	function openEditor(intent: UnifiedEditorIntent | undefined, trigger: HTMLElement) {
 		if (!intent) return;
 		const stage = trigger.closest('dialog')?.querySelector<HTMLElement>('.viewer-stage');
@@ -242,41 +227,15 @@
 {#snippet frameControls()}
 	{#if edit && image}
 		<div class="viewer-edit bu-floating">
-			{#if 'targets' in edit}
-				<PreviewActions bind:this={actions} />
-				<button
-					class="bu-action btn"
-					data-variant="quiet"
-					aria-haspopup={editTargets.length > 1 ? 'menu' : 'dialog'}
-					disabled={!editTargets.length}
-					title={editTargets.length ? undefined : t('frameEditor.unified.unavailable')}
-					onclick={(event) => {
-						actions?.show(event.currentTarget, {
-							label: edit.label,
-							edits: editTargets,
-							edit: openEditor,
-							pause: () => {
-								const wasPlaying = playing;
-								playing = false;
-								return () => (playing = wasPlaying);
-							}
-						});
-					}}
-					><Pencil size={16} aria-hidden="true" />{editTargets.length === 1
-						? t('frameEditor.unified.editArtwork', { name: editTargets[0].label })
-						: edit.label}</button
-				>
-			{:else}
-				<button
-					class="bu-action btn"
-					data-variant="quiet"
-					aria-haspopup="dialog"
-					disabled={!editIntent}
-					title={editIntent ? undefined : t('frameEditor.unified.unavailable')}
-					onclick={(event) => openEditor(editIntent, event.currentTarget)}
-					><Pencil size={16} aria-hidden="true" />{edit.label}</button
-				>
-			{/if}
+			<button
+				class="bu-action btn"
+				data-variant="quiet"
+				aria-haspopup="dialog"
+				disabled={!editIntent}
+				title={editIntent ? undefined : t('frameEditor.unified.unavailable')}
+				onclick={(event) => openEditor(editIntent, event.currentTarget)}
+				><Pencil size={16} aria-hidden="true" />{t('frameEditor.unified.edit')}</button
+			>
 		</div>
 	{/if}
 	{#if count > 1}{@render playButton()}{/if}

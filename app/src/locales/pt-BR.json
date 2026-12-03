@@ -846,7 +846,6 @@
 		"faceShortcut": "Virar para {direction} ({shortcut})",
 		"directionUnavailable": "Esta animação não tem vista na direção {direction}",
 		"loading": "Carregando",
-		"showIdOnly": "Mostrar só {id}",
 		"previewControls": "Controles da prévia",
 		"titlePlayPauseSpace": "Reproduzir / pausar (Space)",
 		"previousFrame": "Quadro anterior",
@@ -3415,8 +3414,7 @@
 		"unified": {
 			"title": "Editor de quadros",
 			"enlarge": "Ampliar",
-			"editFrame": "Editar quadro",
-			"editArtwork": "Editar {name}",
+			"edit": "Editar",
 			"openBody": "Editar quadros do corpo",
 			"openItem": "Editar quadros do item",
 			"alignItem": "Ajustar alinhamento",

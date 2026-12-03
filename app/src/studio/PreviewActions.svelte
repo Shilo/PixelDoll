@@ -1,11 +1,6 @@
-<script lang="ts" module>
-	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
-
-	export type PreviewEdit = { label: string; intent: UnifiedEditorIntent };
-</script>
-
 <script lang="ts">
 	import { t } from 'svelte-whisper';
+	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
 	import { Maximize, Pencil } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -13,9 +8,8 @@
 
 	type Actions = {
 		label: string;
-		preview?: { label: string; run: () => void };
-		edits: PreviewEdit[];
-		edit?: (intent: UnifiedEditorIntent, trigger: HTMLElement) => void;
+		enlarge: () => void;
+		intent?: UnifiedEditorIntent;
 		pause?: () => () => void;
 	};
 	let menu: HTMLElement;
@@ -25,11 +19,8 @@
 	$effect(() => () => restorePlayback());
 
 	export function show(trigger: HTMLElement, next: Actions) {
-		const edit = next.edit ?? launchUnifiedEditor;
-		if (!next.edits.length) {
-			next.preview?.run();
-		} else if (!next.preview && next.edits.length === 1) {
-			edit(next.edits[0].intent, trigger);
+		if (!next.intent) {
+			next.enlarge();
 		} else {
 			if (menu.matches(':popover-open')) {
 				menu.hidePopover();
@@ -68,8 +59,8 @@
 >
 	<PopoverArrow />
 	<div class="menu-surface bu-popover-surface bu-floating">
-		{#if actions}
-			{@const { label, preview, edits, edit = launchUnifiedEditor } = actions}
+		{#if actions?.intent}
+			{@const { label, enlarge, intent } = actions}
 			<div
 				role="menu"
 				aria-label={label}
@@ -79,26 +70,22 @@
 					else navigateMenu(event.currentTarget, event);
 				}}
 			>
-				{#if preview}
-					<button
-						class="row bu-action"
-						data-variant="quiet"
-						role="menuitem"
-						onclick={() => choose(preview.run)}
-					>
-						<Maximize size={16} aria-hidden="true" />{preview.label}
-					</button>
-				{/if}
-				{#each edits as { label: name, intent } (intent.itemId)}
-					<button
-						class="row bu-action"
-						data-variant="quiet"
-						role="menuitem"
-						onclick={() => choose(() => edit(intent, opener))}
-					>
-						<Pencil size={16} aria-hidden="true" />{t('frameEditor.unified.editArtwork', { name })}
-					</button>
-				{/each}
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
+					onclick={() => choose(enlarge)}
+				>
+					<Maximize size={16} aria-hidden="true" />{t('frameEditor.unified.enlarge')}
+				</button>
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
+					onclick={() => choose(() => launchUnifiedEditor(intent, opener))}
+				>
+					<Pencil size={16} aria-hidden="true" />{t('frameEditor.unified.edit')}
+				</button>
 			</div>
 		{/if}
 	</div>
@@ -106,7 +93,7 @@
 
 <style>
 	:global(.studio-app) .preview-actions {
-		width: min(224px, calc(100vw - 16px));
+		width: min(176px, calc(100vw - 16px));
 	}
 	.row {
 		text-align: start;

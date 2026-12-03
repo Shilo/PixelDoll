@@ -846,7 +846,6 @@
 		"faceShortcut": "Face {direction} ({shortcut})",
 		"directionUnavailable": "This move has no {direction} view",
 		"loading": "Loading",
-		"showIdOnly": "Show {id} only",
 		"previewControls": "Preview controls",
 		"titlePlayPauseSpace": "Play / pause (Space)",
 		"previousFrame": "Previous frame",
@@ -3407,8 +3406,7 @@
 		"unified": {
 			"title": "Frame Editor",
 			"enlarge": "Enlarge",
-			"editFrame": "Edit frame",
-			"editArtwork": "Edit {name}",
+			"edit": "Edit",
 			"openBody": "Edit body frames",
 			"openItem": "Edit item frames",
 			"alignItem": "Adjust alignment",

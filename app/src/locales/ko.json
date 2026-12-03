@@ -822,7 +822,6 @@
 		"faceShortcut": "{direction} 방향 보기({shortcut})",
 		"directionUnavailable": "이 동작에는 {direction} 뷰가 없어요",
 		"loading": "불러오는 중",
-		"showIdOnly": "{id} 방향만 표시",
 		"previewControls": "미리보기 컨트롤",
 		"titlePlayPauseSpace": "재생 / 일시 정지 (Space)",
 		"previousFrame": "이전 프레임",
@@ -3321,8 +3320,7 @@
 		"unified": {
 			"title": "프레임 편집기",
 			"enlarge": "확대",
-			"editFrame": "프레임 편집",
-			"editArtwork": "{name} 편집",
+			"edit": "편집",
 			"openBody": "기본 몸체 프레임 편집",
 			"openItem": "아이템 프레임 편집",
 			"alignItem": "정렬 조정",

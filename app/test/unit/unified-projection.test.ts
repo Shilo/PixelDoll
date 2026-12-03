@@ -186,6 +186,17 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	]);
 	body.hides = ['head'];
 	expect(withBothHats.render(main.frameId).data[line(45) + 3]).toBe(0);
+	const outfitPreview = projectUnifiedEditor(project, {
+		...intent,
+		outfit: { items: { head: 'hat' }, revealSlot: 'head' }
+	});
+	const renderedOutfit = outfitPreview
+		.bind(mapping)
+		.display(outfitPreview.initial, () => undefined)!;
+	expect([...renderedOutfit.render(main.frameId).data.slice(line(47), line(47) + 4)]).toEqual([
+		120, 120, 120, 255
+	]);
+	expect(body.hides).toEqual(['head']);
 	delete body.hides;
 	otherPixels.data.set(pad.data);
 

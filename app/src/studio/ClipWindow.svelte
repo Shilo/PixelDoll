@@ -27,7 +27,7 @@
 	import {
 		firstUnifiedClipFrame,
 		launchUnifiedEditor,
-		unifiedCompositeFrameIntents
+		unifiedCompositeFrameIntent
 	} from './unifiedEditorLaunch.svelte.ts';
 	import {
 		ui,
@@ -141,9 +141,9 @@
 			store.exportRecord
 		);
 	}
-	function viewerEditTargets(facing: string, occurrence: number) {
-		if (doc.id !== projectId || !view.project || framesBlocked()) return [];
-		return unifiedCompositeFrameIntents(
+	function viewerEditIntent(facing: string, occurrence: number) {
+		if (doc.id !== projectId || !view.project || framesBlocked()) return;
+		return unifiedCompositeFrameIntent(
 			store.project,
 			{ project: view.project, items: view.items },
 			{ projectId, clip: id, facing, occurrence, tool: 'pencil' },
@@ -281,7 +281,7 @@
 				{k}
 				empty={t('itemPane.previewUnavailable')}
 				onopen={(direction) => () => (viewerView = direction)}
-				edits={isDemo() ? undefined : (facing) => viewerEditTargets(facing, 0)}
+				edit={isDemo() ? undefined : (facing) => viewerEditIntent(facing, 0)}
 			/>
 			<div class="window-sections">
 				<WindowSection
@@ -457,9 +457,7 @@
 			views={viewerViews}
 			view={viewerView}
 			durations={clip.frames.map((frame) => frame.ms)}
-			edit={!isDemo()
-				? { label: t('frameEditor.unified.editFrame'), targets: viewerEditTargets }
-				: undefined}
+			edit={isDemo() ? undefined : viewerEditIntent}
 			onclose={() => (viewerView = null)}
 		/>
 	{/if}

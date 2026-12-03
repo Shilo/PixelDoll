@@ -80,7 +80,7 @@
 	import {
 		launchUnifiedEditor,
 		unifiedFrameLaunchIntent,
-		unifiedCompositeFrameIntents
+		unifiedCompositeFrameIntent
 	} from './unifiedEditorLaunch.svelte.ts';
 	import PreviewActions from './PreviewActions.svelte';
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
@@ -265,14 +265,15 @@
 		return () => (viewer = shown);
 	}
 	let outfitActions = $state<PreviewActions>();
-	function outfitEditTargets(clip: string, facing: string, occurrence: number) {
+	function outfitEditIntent(clip: string, facing: string, occurrence: number) {
 		const placed = view.project && !framesBlocked() ? placedOutfit(view.project, id) : null;
-		if (!placed) return [];
-		return unifiedCompositeFrameIntents(
+		if (!placed) return;
+		return unifiedCompositeFrameIntent(
 			store.project,
-			placed,
+			{ ...placed, revealSlot: doc.items[placed.it.slot] === id ? undefined : placed.it.slot },
 			{ projectId: doc.id, clip, facing, occurrence, tool: 'pencil' },
-			store.exportRecord
+			store.exportRecord,
+			id
 		);
 	}
 	const viewerViews = $derived.by((): SpriteView[] => {
@@ -534,7 +535,7 @@
 	function itemEditIntent(clip: string, facing: string, occurrence: number) {
 		const project = view.project;
 		if (!project || !it || framesBlocked()) return;
-		return unifiedCompositeFrameIntents(
+		return unifiedCompositeFrameIntent(
 			store.project,
 			{
 				project: { ...project, manifest: { ...project.manifest, items: [it] } },
@@ -542,7 +543,7 @@
 			},
 			{ projectId: doc.id, clip, facing, occurrence, tool: 'pencil' },
 			store.exportRecord
-		)[0]?.intent;
+		);
 	}
 	function repairSpecFor(
 		manifest: Manifest | undefined,
@@ -982,8 +983,8 @@
 		return it && open.outfit ? placedOutfitFrames(it.id, animId) : [];
 	});
 	const outfitOccurrence = $derived(outfitFrames.length ? witness % outfitFrames.length : 0);
-	const outfitTargets = $derived(
-		open.outfit ? outfitEditTargets(animId, outfitFacing, outfitOccurrence) : []
+	const outfitIntent = $derived(
+		open.outfit ? outfitEditIntent(animId, outfitFacing, outfitOccurrence) : undefined
 	);
 	const outfitCell = $derived(
 		outfitFrames.length && m
@@ -1198,12 +1199,7 @@
 				empty={t('itemPane.previewUnavailable')}
 				onopen={openViewer}
 				pause={pausePreview}
-				edits={isDemo()
-					? undefined
-					: (facing) => {
-							const intent = itemEditIntent(animId, facing, frameIndex);
-							return intent ? [{ label: it.name, intent }] : [];
-						}}
+				edit={isDemo() ? undefined : (facing) => itemEditIntent(animId, facing, frameIndex)}
 			/>
 
 			{#if hiders.length}
@@ -1875,8 +1871,8 @@
 								<button
 									class="layer-art bu-action"
 									data-variant="quiet"
-									aria-haspopup={outfitTargets.length ? 'menu' : 'dialog'}
-									aria-label={outfitTargets.length
+									aria-haspopup={outfitIntent ? 'menu' : 'dialog'}
+									aria-label={outfitIntent
 										? t('wardrobe.moreOptionsForName', {
 												name: t('itemPane.openOutfit', { name: it.name })
 											})
@@ -1893,11 +1889,8 @@
 										const label = t('itemPane.openOutfit', { name: it.name });
 										outfitActions?.show(event.currentTarget, {
 											label,
-											preview: {
-												label: t('frameEditor.unified.enlarge'),
-												run: () => (viewer = shown)
-											},
-											edits: outfitTargets,
+											enlarge: () => (viewer = shown),
+											intent: outfitIntent,
 											pause: pausePreview
 										});
 									}}
@@ -1918,7 +1911,7 @@
 													})}
 										/>{/if}
 									<span class="view-enlarge" aria-hidden="true"
-										>{#if outfitTargets.length}<Ellipsis size={14} />{:else}<Maximize
+										>{#if outfitIntent}<Ellipsis size={14} />{:else}<Maximize
 												size={14}
 											/>{/if}</span
 									>
@@ -2225,19 +2218,13 @@
 					if (viewer) viewer = { ...viewer, anim: key };
 				}
 			}}
-			edit={!isDemo()
-				? viewer.kind === 'outfit'
-					? {
-							label: t('frameEditor.unified.editFrame'),
-							targets: (facing, occurrence) =>
-								viewer ? outfitEditTargets(viewer.anim, facing, occurrence) : []
-						}
-					: {
-							label: t('frameEditor.unified.openItem'),
-							intent: (facing, occurrence) =>
-								viewer ? itemEditIntent(viewer.anim, facing, occurrence) : undefined
-						}
-				: undefined}
+			edit={isDemo()
+				? undefined
+				: (facing, occurrence) => {
+						if (!viewer) return;
+						const resolve = viewer.kind === 'outfit' ? outfitEditIntent : itemEditIntent;
+						return resolve(viewer.anim, facing, occurrence);
+					}}
 			onclose={() => (viewer = null)}
 		/>
 	{/if}

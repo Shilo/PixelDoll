@@ -822,7 +822,6 @@
 		"faceShortcut": "面向{direction}（{shortcut}）",
 		"directionUnavailable": "此动作没有{direction}视图",
 		"loading": "加载中",
-		"showIdOnly": "仅显示{id}",
 		"previewControls": "预览控制",
 		"titlePlayPauseSpace": "播放/暂停（空格键）",
 		"previousFrame": "上一帧",
@@ -3321,8 +3320,7 @@
 		"unified": {
 			"title": "帧编辑器",
 			"enlarge": "放大",
-			"editFrame": "编辑帧",
-			"editArtwork": "编辑{name}",
+			"edit": "编辑",
 			"openBody": "编辑基础身体帧",
 			"openItem": "编辑装备帧",
 			"alignItem": "调整对齐",

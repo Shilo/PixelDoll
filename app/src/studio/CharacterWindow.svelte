@@ -26,7 +26,7 @@
 	import GenerationDetails from './GenerationDetails.svelte';
 	import ApiPeek from './ApiPeek.svelte';
 	import ReportButton from './ReportButton.svelte';
-	import { ui, doc, store, openProject, saveDescription } from './state.svelte.ts';
+	import { ui, doc, framesBlocked, store, openProject, saveDescription } from './state.svelte.ts';
 	import { fixtureManifest, openSource } from '../lib/dress/project.ts';
 	import { ownItems, ownProvenance, recordedCost } from '../lib/store/generation.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
@@ -240,7 +240,7 @@
 	});
 
 	function bodyEditIntent(clip: string, facing: string, occurrence: number, preview = false) {
-		if (!base) return;
+		if (!base || (preview && framesBlocked(id))) return;
 		const resolve = preview ? unifiedPreviewFrameIntent : unifiedFrameLaunchIntent;
 		return resolve(project, {
 			layerId: 'main',
@@ -406,12 +406,7 @@
 						const anim = animId;
 						return () => (viewer = { anim, view });
 					}}
-					edits={editable
-						? (facing) => {
-								const intent = bodyEditIntent(animId, facing, 0, true);
-								return intent ? [{ label: t('fixFrames.body'), intent }] : [];
-							}
-						: undefined}
+					edit={editable ? (facing) => bodyEditIntent(animId, facing, 0, true) : undefined}
 				/>{:else if !previewError}<p class="faint small" role="status">
 					{t('common.loading')}
 				</p>{/if}
@@ -600,11 +595,8 @@
 				}
 			}}
 			edit={editable
-				? {
-						label: t('frameEditor.unified.openBody'),
-						intent: (facing, occurrence) =>
-							viewer ? bodyEditIntent(viewer.anim, facing, occurrence, true) : undefined
-					}
+				? (facing, occurrence) =>
+						viewer ? bodyEditIntent(viewer.anim, facing, occurrence, true) : undefined
 				: undefined}
 			onclose={() => (viewer = null)}
 		/>

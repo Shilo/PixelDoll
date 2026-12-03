@@ -846,7 +846,6 @@
 		"faceShortcut": "Mirar hacia {direction} ({shortcut})",
 		"directionUnavailable": "Esta animación no tiene vista {direction}",
 		"loading": "Cargando",
-		"showIdOnly": "Mostrar solo {id}",
 		"previewControls": "Controles de vista previa",
 		"titlePlayPauseSpace": "Reproducir / pausar (Espacio)",
 		"previousFrame": "Fotograma anterior",
@@ -3407,8 +3406,7 @@
 		"unified": {
 			"title": "Editor de fotogramas",
 			"enlarge": "Ampliar",
-			"editFrame": "Editar fotograma",
-			"editArtwork": "Editar {name}",
+			"edit": "Editar",
 			"openBody": "Editar fotogramas del cuerpo",
 			"openItem": "Editar fotogramas del objeto",
 			"alignItem": "Ajustar la alineación",

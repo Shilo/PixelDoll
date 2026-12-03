@@ -11,6 +11,7 @@ import type {
 } from '@pixeldoll/editor';
 import {
 	compareDraws,
+	hidesOf,
 	layerFrame,
 	over,
 	resolveZ,
@@ -41,6 +42,7 @@ export interface UnifiedEditorIntent {
 	tool: 'pencil' | 'eraser' | 'picker' | 'move' | 'hand' | 'joints';
 	standing?: true;
 	layerId?: string;
+	outfit?: { items: Preset['items']; revealSlot?: string };
 }
 
 export interface UnifiedRasterEdit {
@@ -163,7 +165,7 @@ export function projectUnifiedEditor(
 	)
 		throw bodyEditorUnavailable();
 
-	const outfit = options.outfit ?? manifest.presets[0]?.items;
+	const outfit = intent.outfit?.items ?? options.outfit ?? manifest.presets[0]?.items;
 	const initiallyVisible = (item: Item) =>
 		item === body ||
 		item === selectedItem ||
@@ -702,7 +704,14 @@ export function projectUnifiedEditor(
 									(!equipped[item.slot] || item === selectedItem)
 								)
 									equipped[item.slot] = item.id;
-								return { ...item, layers };
+								const revealSlot = intent.outfit?.revealSlot;
+								return revealSlot
+									? {
+											...item,
+											layers,
+											hides: hidesOf(manifest, item).filter((slot) => slot !== revealSlot)
+										}
+									: { ...item, layers };
 							});
 							const view = { manifest: { ...manifest, items: viewItems }, images, layerImages };
 							const draws = [
