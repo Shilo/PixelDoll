@@ -208,6 +208,8 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	await clickButton(studio, 'Open desktop update settings');
 	const settings = await devtools(debugPort, { settings: true });
 	t.after(settings.close);
+	await until('the installed settings IPC bridge', () =>
+		settings.evaluate("typeof window.__TAURI__?.core?.invoke === 'function'"));
 	await assert.rejects(settings.invoke('desktop_restart_to_update', { rendererGeneration: build.rendererGeneration }),
 		/not allowed|denied/i);
 

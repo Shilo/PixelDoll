@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  windows-upgrade:
+  build:
     if: github.repository == 'Shilo/pixeldoll-desktop-release-test'
     runs-on: windows-2025
     timeout-minutes: 35
@@ -25,13 +25,34 @@ jobs:
           cache-dependency-path: |
             app/package-lock.json
             desktop/package-lock.json
-      - name: Ensure WebView2 Runtime is installed
-        shell: pwsh
-        run: ./desktop/scripts/ensure-webview2.ps1
       - run: npm ci --prefix app
       - run: npm ci --prefix desktop
       - name: Build two isolated installers with one disposable updater key
         run: node desktop/scripts/build-signed-updater.mjs rehearsal
+      - uses: actions/upload-artifact@v7
+        with:
+          name: isolated-signed-windows-packages
+          path: desktop/target/updater
+          if-no-files-found: error
+          retention-days: 3
+  windows-upgrade:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - uses: actions/download-artifact@v8
+        with:
+          name: isolated-signed-windows-packages
+          path: desktop/target/updater
+      - name: Ensure WebView2 Runtime is installed
+        shell: pwsh
+        run: ./desktop/scripts/ensure-webview2.ps1
       - name: Generate loopback TLS identity and exercise signed upgrade
         shell: bash
         run: |
