@@ -94,7 +94,7 @@ if (rehearsal) {
 		if (error.code !== 'ENOENT') throw error;
 	}
 	platforms['windows-x86_64'] = { version, tag, url, signature };
-	writeFileSync(join(output, 'desktop.json'), JSON.stringify({ schema: 1, version, platforms }, null, '\t') + '\n');
+	writeFileSync(join(output, 'desktop.json'), JSON.stringify({ schema: 1, platforms }, null, '\t') + '\n');
 	const digest = createHash('sha256').update(readFileSync(join(output, installer))).digest('hex');
 	writeFileSync(join(output, 'SHA256SUMS'), `${digest}  ${installer}\n`);
 }

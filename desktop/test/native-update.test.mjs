@@ -110,9 +110,11 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 			response.setHeader('Content-Type', 'application/json');
 			response.end(JSON.stringify({
 				schema: 1,
-				version: offeredVersion,
 				platforms: {
-					'windows-x86_64': { url: 'https://127.0.0.1:43179/setup.exe', signature }
+					'windows-x86_64': {
+						version: offeredVersion, url: 'https://127.0.0.1:43179/setup.exe', signature
+					},
+					'linux-x86_64': { version: '0.0.92', tag: 'desktop-v0.0.92' }
 				}
 			}));
 		} else if (request.url === '/setup.exe') {

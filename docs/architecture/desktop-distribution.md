@@ -52,7 +52,7 @@ The private Windows workflow builds and installs two versions signed with a disp
 1. Create a protected `desktop-release` environment on `Shilo/PixelDoll`. Set `PIXELDOLL_UPDATER_PUBLIC_KEY` as an environment variable and `TAURI_SIGNING_PRIVATE_KEY` as an environment secret. Set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as an environment secret if the key has a password. Use a dedicated production key and keep a secure backup.
 2. Advance the native version and run **Prepare signed Windows desktop release** from the approved source on `main`. The workflow stages the signed installer, detached signature, SHA-256 checksum and candidate `desktop.json` as an Actions artifact. Ordinary desktop builds have no pinned key and keep the manual update action.
 3. Qualify the installer, including the oldest supported installer against the candidate Pages build. Upload the verified assets to the versioned `desktop-v<version>` release and verify the published installer hash before promoting the feed.
-4. Commit the staged feed as `releases/desktop.json` through the Pages deployment. The top-level `version` is the signed Windows version. Under `platforms.windows-x86_64`, the `version` and `tag` serve the manual update action and `url` and `signature` serve the native updater. Preserve other qualified platform entries and leave the feed alone on notes-only releases.
+4. Commit the staged feed as `releases/desktop.json` through the Pages deployment. Under `platforms.windows-x86_64`, `version` identifies the release, `tag` gives the manual release link, and `url` and `signature` let the native updater retrieve and verify the installer. Preserve other qualified platform entries and leave the feed alone on notes-only releases.
 
 ## Qualification
 

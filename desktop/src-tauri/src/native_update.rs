@@ -205,6 +205,18 @@ fn allowed_installer(url: &Url) -> bool {
     allowed_url(url) && valid_path && url.query().is_none()
 }
 
+fn native_manifest(manifest: &[u8]) -> UpdateResult<serde_json::Value> {
+    let manifest: serde_json::Value = serde_json::from_slice(manifest)?;
+    if manifest["schema"] != 1 {
+        return Err("unsupported desktop release manifest".into());
+    }
+    // Other platforms may have manual release links without updater signatures.
+    manifest
+        .pointer("/platforms/windows-x86_64")
+        .cloned()
+        .ok_or_else(|| "the desktop release manifest has no Windows updater entry".into())
+}
+
 async fn fetch(
     client: &Client,
     url: Url,
@@ -255,7 +267,7 @@ async fn stage(
         CHECK_TIMEOUT,
     )
     .await?;
-    let Some(update) = updater.restore_update(serde_json::from_slice(&manifest)?)? else {
+    let Some(update) = updater.restore_update(native_manifest(&manifest)?)? else {
         return Ok(None);
     };
     if !allowed_installer(&update.download_url) {
@@ -295,7 +307,7 @@ fn restore(updater: &Updater, cache: &Path) -> UpdateResult<Option<Staged>> {
     }
     let mut manifest = vec![0; manifest_length];
     file.read_exact(&mut manifest)?;
-    let Some(update) = updater.restore_update(serde_json::from_slice(&manifest)?)? else {
+    let Some(update) = updater.restore_update(native_manifest(&manifest)?)? else {
         drop(file);
         fs::remove_file(cache)?;
         return Ok(None);
