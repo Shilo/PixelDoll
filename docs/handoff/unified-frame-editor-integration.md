@@ -22,16 +22,17 @@ Everyone on the team, including the coordinator and implementation agents, must 
 | --- | --- |
 | PixelDoll continuation checkout | `C:/Programming_Files/Shilocity/PixelLab/PixelDoll-frame-editor`. Start a dedicated implementation branch from the handoff commit on `prototype/unified-frame-editor`. The demo implementation is at `3c163766f`. |
 | Earlier Studio experiment | Local branch `archive/embedded-frame-editor` at `8c1605003`. The owner chose to keep the archive local. Reuse helpers where they meet the unified integration contract. |
-| Editor package | `C:/Programming_Files/Shilocity/pixeldoll-image-editor`. The verified integration baseline is `dbab40cbe64523b9b3246c22a5ce543c8b97963d` on local branch `feat/host-clips-and-tools`. Recheck and establish a dedicated implementation worktree before editing the package. |
-| Current local tarball | `C:/Programming_Files/Shilocity/pixeldoll-editor-dbab40c/pixeldoll-editor-0.1.0.tgz`, SHA-256 `efc488dcb8cdc9c7b6ab2c4a0aaaf1c1d576f609f047c35202f5d13a0c34846c`. Update the implementation checkout to this artifact or a requalified successor. The `96f7d8f` and earlier packs are superseded. |
+| Editor package | [Pixiful](https://github.com/Shilo/pixiful). PixelDoll depends on `github:Shilo/pixiful#main` and records the resolved commit in its lockfile. |
+| Original integration baseline | Pixiful commit `dbab40cbe64523b9b3246c22a5ce543c8b97963d` on the local branch `feat/host-clips-and-tools`. |
+| Original integration tarball | `C:/Programming_Files/Shilocity/pixeldoll-editor-dbab40c/pixeldoll-editor-0.1.0.tgz`, SHA-256 `efc488dcb8cdc9c7b6ab2c4a0aaaf1c1d576f609f047c35202f5d13a0c34846c`. |
 
 Use the named frame-editor checkout. The main `PixelDoll` checkout is shared with other sessions. The local artifacts in the table document the original integration test runs.
 
 - [Frame Editor roadmap](../design/frame-editor/delivery-plan.md)
 - [Frame Editor user model](../design/frame-editor/README.md)
 - [Data and safety contract](../design/frame-editor/data-and-safety.md)
-- [Editor host controller contract](../../../../pixeldoll-image-editor/docs/architecture/host-controller.md)
-- [Iteration 6 package changes and consumer test brief](../../../../pixeldoll-image-editor/docs/handoffs/iteration-6-branch-handoff.md)
+- [Pixiful host controller contract](https://github.com/Shilo/pixiful/blob/main/docs/architecture/host-controller.md)
+- [Pixiful iteration 6 report](https://github.com/Shilo/pixiful/blob/main/docs/iterations/iteration-6/report.md)
 - [Frame Editor board card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=282482235)
 - [Deferred theme task](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=323349344)
 
@@ -42,7 +43,7 @@ PixelDoll's unmodified distribution guard passed with `dbab40c` in a disposable 
 - **Respect piece bounds.** Keep an overhanging transform floating until the user repositions or cancels it. Placement and Save report `clipped` while it overhangs. Let the editor handle that boundary before capturing. Preserve atomic clipping refusal for whole-cel Move.
 - **Give the work surface enough height.** Test full chrome at the final Studio panel sizes, including live resize and touch. The package can step the timeline back when the panel is short. Check discoverability and adequate space for actual editing in landscape.
 - **Share the editor's Undo path.** Undo first cancels a live gesture without moving history. Handle the host gesture's `undo` cancellation and bind Joints commit to its begin-time token.
-- **Use the shipped scoped clip and tool APIs.** Supply playback occurrences with `setClips`, switch with `setActiveClip`, and register Joints with `setHostTools`. Keep Standing outside clips. Scoped onion skin passed the consumer check. Leave it off by default and enable it on request for an active clip once its display is appropriate. [Host API and examples](../../../../pixeldoll-image-editor/docs/guides/embedding.md)
+- **Use the shipped scoped clip and tool APIs.** Supply playback occurrences with `setClips`, switch with `setActiveClip`, and register Joints with `setHostTools`. Keep Standing outside clips. Scoped onion skin passed the consumer check. Leave it off by default and enable it on request for an active clip once its display is appropriate. [Pixiful embedding guide](https://github.com/Shilo/pixiful/blob/main/docs/guides/embedding.md)
 - **Route Save through the host session.** Use `setSaveControl`, subscribe to `save-requested`, and drive `setSaveState` around PixelDoll's durable write. Route a custom Save button through the same element Save entry so the overhang refusal still applies. `capture()` and `readCel()` read the committed state while a floating block stays live. Acknowledge only the captured revision that committed.
 - **Preserve the embedded Escape boundary.** In the verified Studio flow, Escape dismisses the editor's menu and returns focus to its trigger. With the editor settled, Escape reaches the parent Studio sheet and returns focus to the Studio launcher.
 - **Restore the actual launch context.** Carry a stable focus target and restore it after the parent renders. Keep visible selection and playback state in the launch intent.
