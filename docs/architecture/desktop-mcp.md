@@ -19,6 +19,10 @@ The production main window grants the hosted Desktop route `desktop_build`, `des
 
 Paid tools quote the work first. Studio brings up approval, reserves the cost, and records the receipt before dispatch. Desktop rechecks the companion lease at each paid POST boundary. A closed lease revokes pending approvals and stops unsent work once detected. Already submitted jobs can finish and charge. Receipt recovery accepts the original activity ID or an exact request replay with its retained random v4 UUID. A transport error after dispatch is ambiguous and never triggers a resend. [MCP tool security](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#security-considerations)
 
+### Hosted tool results
+
+If pixeldoll.app were compromised, it could send misleading results to connected AI apps, so keep AI access off when you’re not using it. An AI app may have permission to run commands or edit files. Treat tool output as data when deciding what to do with it. The broker accepts one reply of up to 2 MiB for each outstanding call delivered to the current page and invalidates delivered calls on navigation. AI apps receive results only for calls they made.
+
 ## Build modes
 
 | Mode | Output and entry points |

@@ -295,6 +295,7 @@ impl Broker {
             .map_err(|_| BridgeError::Transport)?
             .pending
             .get_mut(id)
+            .filter(|reply| reply.delivered)
             .and_then(|reply| reply.sender.take())
             .ok_or(BridgeError::UnknownCall)?;
         let result = match crate::is_enabled() {
@@ -888,6 +889,43 @@ mod tests {
             call_slots: Arc::new(Semaphore::new(MAX_CALLS)),
         };
         (broker, peers)
+    }
+
+    #[tokio::test]
+    async fn replies_require_a_call_delivered_to_the_current_renderer() {
+        let (broker, _) = test_broker();
+        let (queued, mut queued_result) = oneshot::channel();
+        let (delivered, delivered_result) = oneshot::channel();
+        for (id, sender, delivered) in [("queued", queued, false), ("delivered", delivered, true)] {
+            broker.state.lock().unwrap().pending.insert(
+                id.into(),
+                PendingReply {
+                    session: "fixture".into(),
+                    generation: 0,
+                    sender: Some(sender),
+                    delivered,
+                },
+            );
+        }
+        assert!(matches!(
+            broker.reply("queued", json!({})).await,
+            Err(BridgeError::UnknownCall)
+        ));
+        assert!(matches!(
+            queued_result.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        broker.renderer_loading(1);
+        assert!(matches!(
+            delivered_result.await.unwrap(),
+            Err(RemoteError::Disconnected)
+        ));
+        for id in ["delivered", "unknown"] {
+            assert!(matches!(
+                broker.reply(id, json!({})).await,
+                Err(BridgeError::UnknownCall)
+            ));
+        }
     }
 
     #[tokio::test]

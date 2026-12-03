@@ -10,7 +10,7 @@
 	"aiApps": "Yapay zekâ uygulamaları",
 	"allowAiAccess": "Yapay zekâ uygulamalarının PixelDoll’a erişmesine izin ver",
 	"aiAccessHelp": "Hesabınızla çalışan programlar PixelDoll kitaplığınızı okuyabilir ve düzenleyebilir.",
-	"aiAccessDetails": "Yapay zekâ sağlayıcıları araç sonuçlarını alabilir. PixelLab harcamaları onayınızı gerektirir. Erişimi kapatmak etkin oturumları sonlandırır ve bütçeleri iptal eder. PixelLab’a gönderilmiş istekler yine de üretim hakkı harcayabilir.",
+	"aiAccessDetails": "Yapay zekâ sağlayıcıları araç sonuçlarını alabilir. PixelLab harcamaları onayınızı gerektirir. Erişimi kapatmak etkin oturumları sonlandırır ve bütçeleri iptal eder. PixelLab’a gönderilmiş istekler yine de üretim hakkı harcayabilir. pixeldoll.app ele geçirilirse bağlı yapay zekâ uygulamalarına yanıltıcı sonuçlar gönderebilir. Kullanmadığınızda yapay zekâ erişimini kapalı tutun.",
 	"accessChangeFailed": "PixelDoll yapay zekâ erişimini değiştiremedi. Tekrar deneyin.",
 	"whatAccessAllows": "Bu erişimin sağladığı izinler",
 	"appsOnDevice": "Bu cihazdaki uygulamalar",
