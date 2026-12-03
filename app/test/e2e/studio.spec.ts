@@ -3632,11 +3632,14 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	assert.equal(await pressed('Empty head'), 'true');
 	await expect(headMenu).toBeHidden();
 	await expect(headMore).toBeFocused();
+	await section(page, 'Head').getByRole('button', { name: 'Head', exact: true }).hover();
 	await headMore.click();
 	await expect(takeOffHead).toBeDisabled();
 	await randomHead.click();
-	await expect(headMenu).toBeHidden();
+	await expect(headMenu).toBeVisible();
+	await expect(randomHead).toBeFocused();
 	assert.equal(await pressed('Empty head'), 'false');
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	assert.equal(await pressed('Empty head'), 'true');
 	await page.getByRole('tab', { name: 'Equipped', exact: true }).hover();
@@ -3654,7 +3657,9 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await equippedMore.click();
 	const takeOffAll = equippedMenu.getByRole('menuitem', { name: 'Take off all', exact: true });
 	await expect(takeOffAll).toBeDisabled();
-	await expect(equippedMenu.getByRole('menuitem', { name: 'Random look' })).toBeFocused();
+	await expect(
+		equippedMenu.getByRole('menuitem', { name: 'Random look', exact: true })
+	).toBeFocused();
 	await page.keyboard.press('End');
 	await expect(takeOffAll).toBeFocused();
 	await page.keyboard.press('Enter');
@@ -3692,9 +3697,10 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await page.getByRole('button', { name: 'More actions for Off hand', exact: true }).click();
 	await expect(headMenu.getByRole('menuitem', { name: 'Hide slot' })).toBeEnabled();
 	const emptySlotActions = headMenu.getByRole('menuitem', { name: /Random|Take off/ });
-	await expect(emptySlotActions).toHaveCount(2);
+	await expect(emptySlotActions).toHaveCount(3);
 	await expect(emptySlotActions.nth(0)).toBeDisabled();
 	await expect(emptySlotActions.nth(1)).toBeDisabled();
+	await expect(emptySlotActions.nth(2)).toBeDisabled();
 	await page.keyboard.press('Escape');
 	await equipmentGroup(page, 'Head');
 	step('held items have separate Main hand and Off hand groups');
@@ -3931,6 +3937,23 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	).toBeVisible();
 	await page.getByRole('button', { name: /^Undo/ }).click();
 	await expect(shirtTile).toHaveAccessibleName('Character: Shirt, changed');
+	await colorSection('Character').getByRole('button', { name: 'Character', exact: true }).click();
+	for (const name of ['Random character colors', 'Random all colors']) {
+		const action = colorMenu.getByRole('menuitem', { name, exact: true });
+		await action.click();
+		await action.press('Enter');
+		await expect(action).toBeFocused();
+	}
+	await page.keyboard.press('Escape');
+	const capeMenu = page.getByRole('menu', { name: 'Actions for Red cape', exact: true });
+	await colorSection('Red cape').getByRole('button', { name: 'Red cape', exact: true }).click();
+	const randomCape = capeMenu.getByRole('menuitem', {
+		name: 'Random Red cape colors',
+		exact: true
+	});
+	await randomCape.click();
+	await expect(randomCape).toBeFocused();
+	await page.keyboard.press('Escape');
 	step('section menus reset and randomize their colors, the Character menu all of them');
 
 	await equipmentMode(page, 'Outfits');
@@ -4338,6 +4361,7 @@ for (const [name, viewport] of [
 			await p.locator('.overview-head').hover();
 			await p.getByRole('button', { name: 'More actions for Equipped', exact: true }).click();
 			await p.getByRole('menuitem', { name: 'Random look', exact: true }).click();
+			await p.keyboard.press('Escape');
 			// Narrow phones keep Undo in More.
 			if (await p.locator('.header-undo').isVisible())
 				assert.ok(
@@ -10933,9 +10957,14 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const newLooks = tryOnHeader.getByRole('button', { name: 'New looks', exact: true });
 	const closeLooks = tryOnHeader.getByRole('button', { name: 'Close', exact: true });
 	const newLooksTile = page.locator('[data-trail="shop.newDrafts"]');
-	const randomLook = tryOnMenu.getByRole('menuitem', { name: 'Random look', exact: true });
+	const randomLook = tryOnMenu.getByRole('menuitem', { name: 'Try a random look', exact: true });
+	const randomLookAndColors = tryOnMenu.getByRole('menuitem', {
+		name: 'Try a random look and colors',
+		exact: true
+	});
 	const takeOffLook = tryOnMenu.getByRole('menuitem', { name: 'Take off', exact: true });
 	const openLookMenu = async () => {
+		if (await tryOnMenu.isVisible()) return;
 		await shop.hover();
 		await tryOnMore.click();
 	};
@@ -10971,6 +11000,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(newLooks).toHaveCSS('pointer-events', 'auto');
 	await tryOnMore.click();
 	await expect(randomLook).toBeDisabled();
+	await expect(randomLookAndColors).toBeDisabled();
 	await expect(takeOffLook).toBeDisabled();
 	await page.keyboard.press('Escape');
 	async function requestPreviews(rememberedCount: string) {
@@ -11189,6 +11219,13 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await chooseLookAction(randomLook);
 	await expect(selectedLook).toHaveCount(1);
 	expect(await selectedLook.textContent()).not.toBe(firstDrawName);
+	await expect(randomLook).toBeFocused();
+	await randomLookAndColors.click();
+	await expect(randomLookAndColors).toBeFocused();
+	for (const color of [rust, blue, olive])
+		await expect.poll(() => tryOnStageShowsColor(page, color)).toBe(false);
+	await randomLookAndColors.press('Enter');
+	await expect(randomLookAndColors).toBeFocused();
 	await chooseLookAction(takeOffLook);
 	await expect(selectedLook).toHaveCount(0);
 	await expect(tryOnMore).toBeFocused();
@@ -11534,6 +11571,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await tryOnMore.press('Enter');
 		await expect(randomLook).toBeFocused();
 		await randomLook.press('Enter');
+		await expect(randomLook).toBeFocused();
+		await randomLookAndColors.press('Enter');
+		await expect(randomLookAndColors).toBeFocused();
+		await page.keyboard.press('Escape');
 		const dividers = playback.locator('.playback-sep');
 		await expect(dividers).toHaveCount(2);
 		await expect(dividers.first()).toBeVisible();
@@ -11553,7 +11594,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const moreBox = (await tryOnMore.boundingBox())!;
 		expect(plusBox.x + plusBox.width).toBeLessThanOrEqual(moreBox.x);
 		await tryOnMore.click();
-		for (const control of [newLooks, tryOnMore, randomLook, takeOffLook]) {
+		for (const control of [newLooks, tryOnMore, randomLook, randomLookAndColors, takeOffLook]) {
 			await expect(control).toBeVisible();
 			await expect
 				.poll(async () => (await control.boundingBox())?.width)

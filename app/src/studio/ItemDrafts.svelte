@@ -39,6 +39,8 @@
 		itemVariationSaving,
 		openItemVariationFinish,
 		previewItemVariation,
+		itemVariationMaterials,
+		randomItemVariationColors,
 		previewDirectionFit,
 		previewEmptyItemSlot,
 		saveDirectionFit,
@@ -154,6 +156,8 @@
 		untrack(() => currentOutfit());
 	});
 	let selectedId = $state('');
+	let previewColors = $state.raw<ReturnType<typeof randomItemVariationColors>>();
+	let shuffledId = '';
 	let selectedPose = $state<CellKey>();
 	let retainedFits = $state.raw<DirectionLookFit[]>([]);
 	let fitDirection = $state('');
@@ -219,6 +223,7 @@
 	);
 	let busy = $state(false);
 	export function headerState() {
+		const canAct = !edit.scope && !form.open && !busy;
 		return {
 			editing: !!edit.scope,
 			canEdit: !edit.scope && !form.open && !busy && editableFolders.length > 0,
@@ -226,23 +231,40 @@
 			createOpen: form.open,
 			createId,
 			hasEmptyTile: showCreateTile,
-			canShuffle: !edit.scope && !form.open && !busy && nextLooks.length > 0,
+			canShuffle: canAct && nextLooks.length > 0,
+			canShuffleWithColors:
+				canAct &&
+				(nextLooks.length > 0 ||
+					(shuffleChoices.length === 1 &&
+						(previewColors?.materials ?? itemVariationMaterials(selectedId)).length > 0)),
 			canTakeOff:
 				!edit.scope && !form.open && !busy && (!!selected || (!!batch && empty && !!equippedName))
 		};
 	}
-	export async function shuffleLook() {
-		if (!headerState().canShuffle) return;
-		const { item, candidate } = nextLooks[Math.floor(Math.random() * nextLooks.length)];
+	export async function shuffleLook(withColors: boolean) {
+		const { canShuffle, canShuffleWithColors } = headerState();
+		if (!(withColors ? canShuffleWithColors : canShuffle)) return;
+		const choices = nextLooks.length ? nextLooks : shuffleChoices;
+		const { item, candidate } = choices[Math.floor(Math.random() * choices.length)];
 		if (activeId !== item.id) selectedPose = undefined;
 		activeId = item.id;
-		const choosing = choose(item, candidate);
-		await tick();
-		if (activeId === item.id && selectedId === candidate.id) {
-			document.getElementById(uid + '-tile-' + candidate.id)?.scrollIntoView({ block: 'start' });
-			announcement = candidate.name;
-		}
-		await choosing;
+		const colors = withColors
+			? randomItemVariationColors(
+					candidate.id,
+					candidate.id === selectedId ? previewColors : undefined
+				)
+			: undefined;
+		shuffledId = candidate.id;
+		announcement = candidate.name;
+		await choose(item, candidate, colors);
+	}
+
+	export function revealShuffledLook(scroll: boolean) {
+		const id = shuffledId;
+		shuffledId = '';
+		// On short screens scrolling to the tile while the menu is open would hide its anchor.
+		if (scroll && id && visible && !edit.scope && id === selectedId)
+			document.getElementById(uid + '-tile-' + id)?.scrollIntoView({ block: 'start' });
 	}
 	export function takeOffLook() {
 		if (headerState().canTakeOff) currentOutfit();
@@ -398,6 +420,7 @@
 		if (remove && batch) previewEmptyItemSlot(batch.slot);
 		else selectedPose = undefined;
 		selectedId = '';
+		previewColors = undefined;
 		finishOffer = null;
 		pricing = false;
 	}
@@ -481,13 +504,14 @@
 		(opener ?? selectedTab())?.focus();
 		createOpener = undefined;
 	}
-	async function choose(batch: Batch, candidate: Candidate) {
+	async function choose(batch: Batch, candidate: Candidate, colors?: typeof previewColors) {
 		const chosenRequest = ++request;
 		retainedFits = [];
 		fitDirection = '';
 		checkingFit = !!batch.originalPose;
 		checkedFitVersion = batch.originalPose ? directionFitVersion(batch.slot) : undefined;
 		selectedId = candidate.id;
+		previewColors = colors;
 		if (!selectedPose || !itemVariationReviewPoses(candidate.id).includes(selectedPose))
 			selectedPose = batch.key as CellKey;
 		pricing = candidate.phase === 'preview';
@@ -503,7 +527,7 @@
 					else uncheckedFits.delete(candidate.id);
 					if (fit) selectFit(fit.direction);
 				}
-			} else previewItemVariation(batch.id, candidate.id, selectedPose);
+			} else previewItemVariation(batch.id, candidate.id, selectedPose, colors);
 			if (pricing) {
 				const offer = await itemVariationFinishQuote(batch.id, candidate.id);
 				if (chosenRequest === request) finishOffer = offer;
@@ -526,12 +550,12 @@
 		if (current && current !== checkedFitVersion) {
 			const folder = batch;
 			const look = selected;
-			untrack(() => void choose(folder, look));
+			untrack(() => void choose(folder, look, previewColors));
 		}
 	});
 	function selectFit(direction: string) {
 		const fit = availableFits.find((option) => option.direction === direction);
-		fitDirection = fit && previewDirectionFit(fit) ? fit.direction : '';
+		fitDirection = fit && previewDirectionFit(fit, previewColors) ? fit.direction : '';
 	}
 	function addSelected(batch: Batch) {
 		if (!selected || pricing || busy) return;
@@ -714,7 +738,8 @@
 						class="bu-select"
 						aria-label={t('generationDetails.settings.frame')}
 						bind:value={selectedPose}
-						onchange={() => selected && previewItemVariation(batch.id, selected.id, selectedPose)}
+						onchange={() =>
+							selected && previewItemVariation(batch.id, selected.id, selectedPose, previewColors)}
 					>
 						{#each reviewPoses as key (key)}
 							<option value={key}>{pose(key)}</option>

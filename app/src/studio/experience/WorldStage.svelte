@@ -1605,7 +1605,12 @@
 										items: [...a.project.manifest.items, candidate]
 									},
 									images: new Map([...fittingPose.project.images, ...a.project.images]),
-									layerImages: a.project.layerImages
+									layerImages: fittingPose.project.layerImages
+										? new Map([
+												...(a.project.layerImages ?? []),
+												...fittingPose.project.layerImages
+											])
+										: a.project.layerImages
 								}
 							: a.project;
 						paintedProject = project;

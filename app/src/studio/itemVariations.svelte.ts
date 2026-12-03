@@ -7,6 +7,7 @@ import { LocalizedError, message } from '../lib/message.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
+import { deriveMaterials, randomVariants, recolor } from '../lib/dress/dress.ts';
 import { editGens, putItem, type StandingItemModel } from '../lib/items/items.ts';
 import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
 import { fitStandingDirection, standingFitMirrors } from '../lib/rig/directions.ts';
@@ -58,7 +59,14 @@ import {
 	type StoredProject
 } from '../lib/store/project.ts';
 import { newItemExportId } from '../lib/store/identity.ts';
-import type { CellKey, DirectionName, Item, Project } from '../lib/store/manifest.ts';
+import type {
+	CellKey,
+	DirectionName,
+	Item,
+	Material,
+	Preset,
+	Project
+} from '../lib/store/manifest.ts';
 import { live as running, queue, type JobRec } from '../lib/pixellab/queue.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import {
@@ -141,7 +149,9 @@ type Preview = {
 	clip: string;
 	direction: DirectionName;
 	cell: number;
+	colors?: PreviewColors;
 };
+type PreviewColors = { materials: Material[]; variants: Preset['variants'] };
 type Review = { draft: Draft; result: ItemResult };
 
 const finishedScope = (id: string, index: number) => 'item-variation:' + id + ':' + index;
@@ -315,7 +325,48 @@ export function previewEmptyItemSlot(slot: string) {
 export function itemVariationReviewPoses(candidateId: string) {
 	return reviews.get(reviewKey(doc.id, candidateId))?.result.cells.map(({ key }) => key) ?? [];
 }
-export function previewItemVariation(batchId: string, candidateId: string, key?: CellKey) {
+export function itemVariationMaterials(candidateId: string): Material[] {
+	const source = reviews.get(reviewKey(doc.id, candidateId))?.result.preview;
+	const item = source?.manifest.items.find(({ id }) => id === candidateId);
+	if (!source || !item) return [];
+	const manifest = { ...source.manifest, items: [{ ...item }], materials: [] as Material[] };
+	deriveMaterials({ manifest, images: source.images }, manifest.items);
+	return manifest.materials;
+}
+
+export function randomItemVariationColors(
+	candidateId: string,
+	previous?: PreviewColors
+): PreviewColors | undefined {
+	const manifest = store.project?.manifest;
+	if (!manifest) return;
+	const materials = previous?.materials ?? itemVariationMaterials(candidateId);
+	if (!materials.length) return;
+	return {
+		materials,
+		variants: randomVariants(manifest, materials, Math.random, 1, previous?.variants)
+	};
+}
+
+function colorPreview(project: Project, candidateId: string, colors?: PreviewColors): Project {
+	const item = project.manifest.items.find(({ id }) => id === candidateId);
+	if (!colors?.materials.length || !item) return project;
+	const manifest = {
+		...project.manifest,
+		items: [{ ...item, materials: colors.materials.map(({ id }) => id) }],
+		materials: colors.materials
+	};
+	// Keep source images by hash and carry the recolor only on the candidate's own layers.
+	const { layerImages } = recolor({ manifest, images: project.images }, colors.variants);
+	return { ...project, layerImages };
+}
+
+export function previewItemVariation(
+	batchId: string,
+	candidateId: string,
+	key?: CellKey,
+	colors?: PreviewColors
+) {
 	const batch = cache.get(doc.id)?.find((x) => x.id === batchId);
 	const review = reviews.get(reviewKey(doc.id, candidateId));
 	const ctx = currentContext();
@@ -333,7 +384,8 @@ export function previewItemVariation(batchId: string, candidateId: string, key?:
 	currentPreview = {
 		projectId: doc.id,
 		version: batch.version,
-		project: review.result.preview,
+		project: colorPreview(review.result.preview, candidateId, colors),
+		colors,
 		slot: batch.slot,
 		item: candidateId,
 		...poseFrom(
@@ -470,7 +522,7 @@ export function currentDirectionFit(fit: DirectionLookFit) {
 	return doc.id === fit.projectId && directionFitVersion(fit.item.slot) === fit.version;
 }
 
-export function previewDirectionFit(fit: DirectionLookFit) {
+export function previewDirectionFit(fit: DirectionLookFit, colors?: PreviewColors) {
 	const ctx = currentContext();
 	if (
 		!ctx ||
@@ -490,7 +542,11 @@ export function previewDirectionFit(fit: DirectionLookFit) {
 		clip: fit.clip,
 		direction: fit.direction,
 		cell: fit.cell,
-		project: { manifest, images: new Map([...ctx.project.images, ...fit.images]) }
+		project: colorPreview(
+			{ manifest, images: new Map([...ctx.project.images, ...fit.images]) },
+			fit.item.id,
+			colors
+		)
 	};
 	return true;
 }
@@ -789,7 +845,8 @@ function publishViews(projectId: string, batches: BatchView[], seen: Map<string,
 		previewItemVariation(
 			batch.id,
 			preview.item,
-			cellKey(preview.clip, preview.direction, preview.cell) as CellKey
+			cellKey(preview.clip, preview.direction, preview.cell) as CellKey,
+			preview.colors
 		);
 }
 export async function refreshItemVariations(projectId: string, known?: StoredProject) {

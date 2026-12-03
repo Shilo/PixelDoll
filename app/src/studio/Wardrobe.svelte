@@ -170,6 +170,10 @@
 	let overviewMenu = $state<HTMLElement>();
 	let overviewMenuOpen = $state(false);
 	const closeOverviewMenu = () => overviewMenu?.hidePopover();
+	function shuffleOverview(withColors: boolean) {
+		if (tryingOn) void shop?.shuffleLook(withColors);
+		else randomize(withColors);
+	}
 	$effect(() => {
 		// These can change from shortcuts or other Studio panels without a click outside the menu.
 		void doc.id;
@@ -442,7 +446,6 @@
 				pending,
 				others,
 				worn: !!view.items[key],
-				choices: m ? groupRandomChoices(key).length : 0,
 				// a two-handed item worn in the other hand holds this one too
 				holder:
 					m && side
@@ -931,6 +934,7 @@
 		const key = ui.selected;
 		const open = ui.wardrobeOpenRevision;
 		void sections;
+		if (slotMenuOpen) return;
 		if (!key) {
 			revealed = { open, key };
 			return;
@@ -2278,7 +2282,9 @@
 				}}
 				ontoggle={(event) => {
 					overviewMenuOpen = event.newState === 'open';
+					const scrolledAway = event.currentTarget.hasAttribute('data-scrolled-away');
 					popoverFocus(event);
+					if (!overviewMenuOpen) shop?.revealShuffledLook(!scrolledAway);
 				}}
 			>
 				<PopoverArrow />
@@ -2289,13 +2295,21 @@
 						role="menuitem"
 						data-trail="wardrobe.randomLook"
 						aria-disabled={(tryingOn && !tryOnHeader?.canShuffle) || undefined}
-						title={tryingOn ? undefined : t('toolbar.titleRandomLookItemsAndColors')}
-						onclick={() => {
-							if (tryingOn && !tryOnHeader?.canShuffle) return;
-							closeOverviewMenu();
-							if (tryingOn) void shop?.shuffleLook();
-							else randomize();
-						}}><Shuffle size={16} aria-hidden="true" />{t('common.randomLook')}</button
+						onclick={() => shuffleOverview(false)}
+						><Shuffle size={16} aria-hidden="true" />{t(
+							tryingOn ? 'wardrobe.tryRandomLook' : 'common.randomLook'
+						)}</button
+					>
+					<button
+						class="row"
+						data-variant="quiet"
+						role="menuitem"
+						data-trail="wardrobe.randomLookAndColors"
+						aria-disabled={(tryingOn && !tryOnHeader?.canShuffleWithColors) || undefined}
+						onclick={() => shuffleOverview(true)}
+						><Shuffle size={16} aria-hidden="true" />{t(
+							tryingOn ? 'wardrobe.tryRandomLookAndColors' : 'wardrobe.randomLookAndColors'
+						)}</button
 					>
 					{#if tryingOn}
 						{#if tryOnHeader?.canEdit}
@@ -2394,13 +2408,20 @@
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="wardrobe.randomSlot"
-									aria-disabled={!actions?.choices || undefined}
-									onclick={() => {
-										if (!actions?.choices) return;
-										closeSlotMenu();
-										randomizeGroup(s.key);
-									}}
+									aria-disabled={!groupRandomChoices(s.key).length || undefined}
+									onclick={() => randomizeGroup(s.key)}
 									><Shuffle size={16} aria-hidden="true" />{t('wardrobe.randomLowerItem', {
+										lower
+									})}</button
+								>
+								<button
+									class="row"
+									data-variant="quiet"
+									role="menuitem"
+									data-trail="wardrobe.randomSlotAndColor"
+									aria-disabled={!groupRandomChoices(s.key, true).length || undefined}
+									onclick={() => randomizeGroup(s.key, true)}
+									><Shuffle size={16} aria-hidden="true" />{t('wardrobe.randomLowerItemAndColor', {
 										lower
 									})}</button
 								>

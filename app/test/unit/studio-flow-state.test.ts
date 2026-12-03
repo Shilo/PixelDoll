@@ -4810,13 +4810,14 @@ test('category Random switches to another item of that category in its own slot,
 	s.store.project = { manifest: fixtureManifest(), images: new Map() };
 	s.doc.id = 'fixture:s2';
 	s.doc.items = { body: 'base', head: 'helmet_steel', torso_inner: 'vest_leather' };
-	s.doc.variants = {};
+	s.doc.variants = { hat_wizard_1: 'azure', helmet_steel_1: 'crimson' };
 	s.doc.undo = [];
 	// Head holds a helmet (worn) and a wizard hat: only the hat is a choice.
 	expect(s.groupRandomChoices('head').map((i) => i.id)).toEqual(['hat_wizard']);
 	s.randomizeGroup('head');
 	expect(mocks.playAudioCue.mock.calls).toEqual([['recolor']]);
 	expect(s.doc.items).toEqual({ body: 'base', head: 'hat_wizard', torso_inner: 'vest_leather' });
+	expect(s.doc.variants).toEqual({ hat_wizard_1: 'azure', helmet_steel_1: 'crimson' });
 	expect(s.ui.selected).toBe('hat_wizard');
 	expect(s.doc.undo.map((u) => u.label)).toEqual([message('history.randomItem', { name: 'head' })]);
 	// The visible category name is used for the permanent torso_inner key.
@@ -4826,7 +4827,7 @@ test('category Random switches to another item of that category in its own slot,
 	expect(s.doc.undo.at(-1)!.label).toEqual(message('history.randomItem', { name: 'body' }));
 });
 
-test('category Random re-rolls the colors when the only item of that category is already worn', async () => {
+test('only category Random with color can re-roll the sole worn item', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const manifest = fixtureManifest();
 	manifest.materials = [
@@ -4837,23 +4838,55 @@ test('category Random re-rolls the colors when the only item of that category is
 	s.doc.items = { body: 'base', back: 'cape_red' };
 	s.doc.variants = { cloth: 'crimson' };
 	s.doc.undo = [];
-	expect(s.groupRandomChoices('back').map((i) => i.id)).toEqual(['cape_red']);
+	expect(s.groupRandomChoices('back')).toEqual([]);
 	s.randomizeGroup('back');
+	expect(s.doc.undo).toHaveLength(0);
+	expect(s.doc.variants.cloth).toBe('crimson');
+	expect(s.groupRandomChoices('back', true).map((i) => i.id)).toEqual(['cape_red']);
+	s.randomizeGroup('back', true);
 	expect(mocks.playAudioCue.mock.calls).toEqual([['recolor']]);
 	expect(s.doc.items).toEqual({ body: 'base', back: 'cape_red' });
 	expect(s.doc.variants.cloth).toBeDefined();
 	expect(s.doc.variants.cloth).not.toBe('crimson');
-	expect(s.doc.undo.map((u) => u.label)).toEqual([message('history.randomItem', { name: 'back' })]);
+	expect(s.doc.undo.map((u) => u.label)).toEqual([
+		message('wardrobe.randomLowerItemAndColor', { lower: 'back' })
+	]);
 	// Without colors to change, or with no items at all, there is nothing to randomize.
 	s.store.project!.manifest.materials = [];
-	expect(s.groupRandomChoices('back')).toEqual([]);
-	expect(s.groupRandomChoices('face_acc')).toEqual([]);
+	expect(s.groupRandomChoices('back', true)).toEqual([]);
+	expect(s.groupRandomChoices('face_acc', true)).toEqual([]);
 });
 
-test('Random look plays a single recolor cue', async () => {
+test('Random look keeps dyes and Random look and colors changes equipped dyes in one undo step', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
-	s.store.project = { manifest: fixtureManifest(), images: new Map() };
+	const manifest: Manifest = fixtureManifest();
+	manifest.materials = [
+		{ id: 'bodyColor', owner: 'base', label: 'Body', ramp: ['#303030', '#606060'], variants: {} },
+		{
+			id: 'hatColor',
+			owner: 'hat_wizard',
+			label: 'Hat',
+			ramp: ['#303030', '#606060'],
+			variants: {}
+		}
+	];
+	manifest.items.find(({ id }) => id === 'base')!.materials = ['bodyColor'];
+	manifest.items.find(({ id }) => id === 'hat_wizard')!.materials = ['hatColor'];
+	s.store.project = { manifest, images: new Map() };
 	s.doc.id = 'fixture:s2';
+	s.doc.items = { body: 'base', head: 'hat_wizard' };
+	s.doc.variants = { bodyColor: 'mint', hatColor: 'azure' };
+	s.doc.undo = [];
+	vi.spyOn(Math, 'random').mockReturnValue(0);
 	s.randomize();
+	expect(s.doc.items.head).toBeNull();
+	expect(s.doc.variants).toEqual({ bodyColor: 'mint', hatColor: 'azure' });
 	expect(mocks.playAudioCue.mock.calls).toEqual([['recolor']]);
+	s.randomize(true);
+	expect(s.doc.variants.bodyColor).not.toBe('mint');
+	expect(s.doc.variants.hatColor).toBe('azure');
+	expect(s.doc.undo.map((step) => step.label)).toEqual([
+		message('common.randomLook'),
+		message('wardrobe.randomLookAndColors')
+	]);
 });

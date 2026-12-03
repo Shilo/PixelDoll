@@ -29,7 +29,8 @@
 	export const toggleCreate = (opener: HTMLButtonElement) => drafts?.toggleCreate(opener);
 	export const exitEdit = (restoreFocus?: boolean) => drafts?.exitEdit(restoreFocus) ?? false;
 	export const editFolders = (opener: HTMLElement | null) => drafts?.editFolders(opener);
-	export const shuffleLook = () => drafts?.shuffleLook();
+	export const shuffleLook = (withColors: boolean) => drafts?.shuffleLook(withColors);
+	export const revealShuffledLook = (scroll: boolean) => drafts?.revealShuffledLook(scroll);
 	export const takeOffLook = () => drafts?.takeOffLook();
 	export const handleEscape = (event: KeyboardEvent) => drafts?.handleEscape(event);
 	const manifest = $derived(store.project?.manifest);

@@ -14,7 +14,7 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
-import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper';
+import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
@@ -3017,33 +3017,42 @@ export function resetColors(matIds?: string[], label = message('history.resetCol
 	if (changed && store.project) playAudioCue('recolor');
 }
 /** Items a category's Random can switch to: every item of the category except the one worn now. */
-export function groupRandomChoices(groupId: string) {
+export function groupRandomChoices(groupId: string, withColors = false) {
 	const m = store.project?.manifest;
 	if (!m) return [];
 	const items = m.items.filter((i) => i.slot === groupId && !outfitOnlyItem(i)),
 		others = items.filter((i) => doc.items[i.slot] !== i.id);
-	if (others.length) return others;
+	if (others.length || !withColors) return others;
 	// Nothing else to switch to: the worn item stays and only its colors re-roll (when it has any).
-	return items.filter((i) => m.materials.some((x) => x.owner === i.id));
+	return items.filter((i) => m.materials.some((x) => x.owner === i.id && !x.linkTo));
 }
-/** Category Random: a different item of that category, worn in its own slot, with new colors; when the worn item is the
- *  only one, just its colors re-roll. One undo step. */
-export function randomizeGroup(groupId: string) {
+/** Equip a different item in this category, optionally changing its colors in the same undo step. */
+export function randomizeGroup(groupId: string, withColors = false) {
 	const m = store.project?.manifest,
-		choices = groupRandomChoices(groupId);
+		choices = groupRandomChoices(groupId, withColors);
 	if (!m || !choices.length) return;
 	const it = choices[Math.floor(Math.random() * choices.length)];
 	discardSharedPreview(groupId);
 	const wearing = doc.items[it.slot] !== it.id;
-	const variants = randomVariants(
-		m,
-		m.materials.filter((x) => x.owner === it.id),
-		Math.random,
-		1,
-		doc.variants
-	);
+	const variants = withColors
+		? randomVariants(
+				m,
+				m.materials.filter((x) => x.owner === it.id),
+				Math.random,
+				1,
+				doc.variants
+			)
+		: {};
 	const recolored = Object.entries(variants).some(([id, color]) => doc.variants[id] !== color);
-	commit(message('history.randomItem', { name: slotLabel(m, groupId).toLowerCase() }), () => {
+	const locale = getLocale();
+	const lower =
+		!locale || locale === 'en'
+			? slotLabel(m, groupId).toLowerCase()
+			: displayMessage(slotLabelMessage(m, groupId));
+	const label = withColors
+		? message('wardrobe.randomLowerItemAndColor', { lower })
+		: message('history.randomItem', { name: lower });
+	commit(label, () => {
 		doc.items[it.slot] = it.id;
 		Object.assign(doc.variants, variants);
 	});
@@ -3118,17 +3127,22 @@ function wearLook(m: Manifest, items: Preset['items'], variants: Preset['variant
 	]);
 }
 
-export function randomize() {
+export function randomize(withColors = false) {
 	discardSharedPreviews();
 	const manifest = store.project?.manifest;
 	if (!manifest) return;
-	const r = randomOutfit({
-		...manifest,
-		items: manifest.items.filter((item) => !outfitOnlyItem(item))
-	});
+	const r = randomOutfit(
+		{ ...manifest, items: manifest.items.filter((item) => !outfitOnlyItem(item)) },
+		Math.random,
+		withColors
+	);
+	const items = { ...r.items, body: manifest.rig.baseItem };
 	commit(
-		message('common.randomLook'),
-		() => wearLook(manifest, { ...r.items, body: manifest.rig.baseItem }, r.variants),
+		withColors ? message('wardrobe.randomLookAndColors') : message('common.randomLook'),
+		() => {
+			if (withColors) wearLook(manifest, items, r.variants);
+			else doc.items = items;
+		},
 		{ keepHand: 'main_hand', quiet: true }
 	);
 	playAudioCue('recolor');

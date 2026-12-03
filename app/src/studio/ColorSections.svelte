@@ -468,7 +468,6 @@
 					aria-disabled={!s.free || undefined}
 					onclick={() => {
 						if (!s.free) return;
-						closeMenu();
 						randomizeColors([s.it.id], random);
 					}}><Shuffle size={16} aria-hidden="true" />{t(random.key, random.vars)}</button
 				>
@@ -510,7 +509,6 @@
 						aria-disabled={!anyFree || undefined}
 						onclick={() => {
 							if (!anyFree) return;
-							closeMenu();
 							randomizeColors(
 								sections.map((x) => x.it.id),
 								message('colorSections.randomAllColors')
