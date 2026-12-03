@@ -22,9 +22,9 @@ import {
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { borrowedFrom } from '../../src/studio/itemGeneration.ts';
 import { poseCallGens, poseGensFor } from '../../src/lib/rig/clips.ts';
-import { planAnchoredMove, planGens } from '../../src/lib/items/items.ts';
+import { itemPoseBatches, planAnchoredMove, planGens } from '../../src/lib/items/items.ts';
 import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../../src/lib/rig/rig.ts';
-import type { Item, Manifest, Provenance, Sha256 } from '../../src/lib/store/manifest.ts';
+import type { CellKey, Item, Manifest, Provenance, Sha256 } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 const EIGHT: RigDirection[] = [
@@ -381,6 +381,45 @@ describe('cost estimate', () => {
 		expect(at(12)).toBeCloseTo(4 * 3);
 		expect(at(15)).toBeCloseTo(4 * 4);
 		expect(at(16)).toBeCloseTo(4 * 6);
+	});
+
+	test('excludes a verified saved pose batch from the remaining fit', () => {
+		const m = manifest({
+			cell: 64,
+			directions: [{ id: 'south' }],
+			moves: [{ id: 'slash', cells: 16, motion: 'authored:slash' }],
+			items: [{ id: 'coat' }]
+		});
+		const item = m.items[1];
+		const [batch] = itemPoseBatches(m, item, 'slash', 16, ['south']);
+		const index = item.provenance.length;
+		item.coverage = batch.cells as CellKey[];
+		item.provenance.push(
+			call('/animate-with-skeleton-v3', 3, {
+				itemPoseInputs: batch.inputs,
+				produced: item.coverage
+			})
+		);
+		item.qa = {
+			cells: Object.fromEntries(batch.cells.map((key) => [key, { provenance: index }]))
+		} as Item['qa'];
+		const c = of(m);
+		const result = characterCost(c, firstPass(seedInputs(c)));
+		expect(result.item(0)).toMatchObject({ gens: 16, toGo: 3 });
+	});
+
+	test('uses the selected plan’s repair-grid packing for held items', () => {
+		const m = manifest({
+			cell: 64,
+			directions: [{ id: 'south' }],
+			moves: [{ id: 'slash', cells: 8, motion: 'authored:slash' }],
+			items: [{ id: 'sword', slot: 'main_hand' }]
+		});
+		m.items[1].layers[0].cell = { w: 96, h: 96 };
+		const c = characterOf('rig-test', m, { ...defaults, itemDrawing: 'anchor' });
+		const seed = firstPass(seedInputs(c));
+		expect(characterCost(c, seed).items.toGo).toBe(15);
+		expect(characterCost(c, seed, true).items.toGo).toBe(30);
 	});
 
 	test('prices native moves and held padding by frame size', () => {
@@ -792,7 +831,9 @@ describe('cost estimate', () => {
 		m.items[1].provenance.push(
 			{ ...dollars, usage: undefined },
 			dollars,
-			call('/edit-animation-v2', 0, { jobId: 'unreported-job', usage: {} })
+			{ ...dollars, jobId: 'item-job-retry', replaced: true },
+			call('/edit-animation-v2', 0, { jobId: 'empty-report', usage: {} }),
+			call('/edit-animation-v2', 0, { jobId: 'missing-report', usage: undefined })
 		);
 		m.items[2].copiedFrom = { id: 'rig-other', name: 'Other' };
 		m.items[2].provenance.push(call('/edit-animation-v2', 10, { jobId: 'another-characters-job' }));
@@ -805,9 +846,10 @@ describe('cost estimate', () => {
 			replaced: 1
 		});
 		const total = characterRecordedCost(m);
-		expect(total).toEqual({ generations: 0.2, usd: 0.08, unknown: 1, calls: 4, replaced: 1 });
+		expect(characterRecordedCost(m, 'setup').generations).toBe(0.2);
+		expect(total).toEqual({ generations: 0.2, usd: 0.16, unknown: 2, calls: 6, replaced: 2 });
 		expect(of(m).spent).toEqual(total);
-		expect(spentUsd(total, planRate(1))).toBeCloseTo(0.0812);
+		expect(spentUsd(total, planRate(1))).toBeCloseTo(0.1612);
 	});
 
 	test('prices each facing of a saved move by its own route', () => {
@@ -893,6 +935,18 @@ describe('cost estimate', () => {
 			route: 'pro',
 			assumed: true
 		});
+	});
+
+	test('forecasts managed Pro States for eligible registered and planned characters', () => {
+		const m = manifest({ cell: 128, directions: FOUR });
+		const linked = characterOf('rig-test', m, defaults, true);
+		const unlinked = characterOf('rig-test', m, defaults);
+		const planned = newCharacter({ body: 96, frame: 128, directions: FOUR }, defaults);
+		const price = (c: typeof linked) =>
+			characterCost(c, { ...firstPass(seedInputs(c)), states: 1 }).states;
+		expect(price(linked)).toMatchObject({ route: 'managed', toGo: 25 });
+		expect(price(planned)).toMatchObject({ route: 'managed', toGo: 25 });
+		expect(price(unlinked)).toMatchObject({ route: 'pro', toGo: 10 });
 	});
 });
 

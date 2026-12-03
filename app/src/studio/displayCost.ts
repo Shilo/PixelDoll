@@ -32,14 +32,18 @@ export function displayCost(cost: RecordedCost): string {
 	);
 }
 
-export function displayRecordedSpend(cost: RecordedCost, rate: Rate): string {
+export function recordedSpendUsd(cost: RecordedCost, rate: Rate): string {
 	if (cost.calls && cost.unknown === cost.calls) return t('apiPeek.state.costUnknown');
 	const value = spentUsd(cost, rate);
-	const dollars =
-		value > 0 && value < 0.01
-			? usdText(value)
-			: formatNumber(value, { style: 'currency', currency: 'USD' });
-	return `${dollars} · ${t('generationDetails.gens', {
+	return value > 0 && value < 0.01
+		? usdText(value)
+		: formatNumber(value, { style: 'currency', currency: 'USD' });
+}
+
+export function displayRecordedSpend(cost: RecordedCost, rate: Rate): string {
+	const usd = recordedSpendUsd(cost, rate);
+	if (cost.calls && cost.unknown === cost.calls) return usd;
+	return `${usd} · ${t('generationDetails.gens', {
 		value: formatNumber(cost.generations, { maximumFractionDigits: 2 })
 	})}`;
 }

@@ -44,7 +44,7 @@
 		}
 	},
 	"phaser": {
-		"archive": "d9feb4376d304bf5be77791ce3f3aa8f1c1a53b69baa2b46367fe6473f60ec7b",
+		"archive": "5c9ee6c6a3a243ad9dec905fa26bf5b57dc93ab0e6656e2e0b7ca06092f1a0b4",
 		"entries": {
 			"README.txt": "2dd21202d1a87d5e882b8b017d4d64d9e5d0a6c65dd25ec0f891b4b233a7c632",
 			"manifest.json": "3a70a57fd434943abf62c89c9a352c10548814fc3c7ac90784374fc903cd189e",
@@ -57,7 +57,7 @@
 			"sprites/outfits/default/rest.png": "adaf5d179448ce3d77608394d3fc824658681c71b3b3dade218e5bfe765ce725",
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
 			"phaser/PaperdollContainer.js": "35b8e2df5567c03b671656141c8808fd69cd9f3dd20c177695932fb2d2a1c2d3",
-			"phaser/types.d.ts": "3945cfa16fef71af0a8d0b7ea5d95d047a8ad48c397c9e2ee08b46da3167568e",
+			"phaser/types.d.ts": "9cf9b79628b15334344ad3b4ca33ec7d724a6427f034fac6d482f4960072ba23",
 			"phaser/README.txt": "9d1d8da67457f3c5414e4ec9a26a84524ad881721a97270bdf09c4e6299684b5",
 			"AGENTS.md": "963c70b1cd1b1cf07ede9a78e3fef35467714cb0922af4295f961aa1c3e2cc44",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
@@ -66,7 +66,7 @@
 		}
 	},
 	"phaser-ae": {
-		"archive": "105c282327527fa622a53f8264775a9e239301b495ad008da44657eb1539d372",
+		"archive": "b80df075c257a682dac7e4b0d3210ac687cca5327d240a2e3006a151d15d6afd",
 		"entries": {
 			"README.txt": "80d9aab7734e82e2bbf4115b62720673153e334791995ed2ed80c1c04247c0e7",
 			"manifest.json": "63cb8f9caec0d000ca60b1b472b4c646a6ed9b81dcc313cb71a06f986f89ddeb",
@@ -80,7 +80,7 @@
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
 			"phaser-ae/paperdoll.js": "4070b12ac9a9ca0cb2be81a71019777b223783a7f98c0f1d995fc4ec1139bce2",
 			"phaser-ae/paperdoll.d.ts": "0a4ce98975a3d010b485dbec0870e0f05048dcc32bfd4a76fae74efd03fb6909",
-			"phaser-ae/types.d.ts": "3945cfa16fef71af0a8d0b7ea5d95d047a8ad48c397c9e2ee08b46da3167568e",
+			"phaser-ae/types.d.ts": "9cf9b79628b15334344ad3b4ca33ec7d724a6427f034fac6d482f4960072ba23",
 			"phaser-ae/assets.json": "453bb38efb16ef46fd0b5a2647a30c6e881f473ad865ad73e83f310cc3e67af6",
 			"phaser-ae/README.txt": "5da0f22cd47520e0567f9aa72ff09f312fc7d3c82e6563583f00511e780b0587",
 			"AGENTS.md": "963c70b1cd1b1cf07ede9a78e3fef35467714cb0922af4295f961aa1c3e2cc44",

@@ -2959,6 +2959,8 @@ async function prepareClip(
 			return [k, { ...c, provenance }];
 		})
 	);
+	if (out.copiedFrom && out.copiedFrom.inheritedReceipts === undefined)
+		out.copiedFrom = { ...out.copiedFrom, inheritedReceipts: out.provenance.length };
 	out.provenance = [...out.provenance, ...prov];
 	// The fresh summary describes only the frames that arrived during this attempt.
 	for (const k of kept) {

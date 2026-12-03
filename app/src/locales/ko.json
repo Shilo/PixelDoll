@@ -3531,7 +3531,7 @@
 			"demo": "데모 아트는 무료"
 		},
 		"tierOneRates": "{basis} · Tier 1 요금",
-		"spentToGo": "현재 ≈ {current} · 사용 {spent} · 남은 비용 {toGo}",
+		"spentToGo": "저장한 이미지의 예상 비용 {current} · 기록된 금액 {spent} · 남은 비용 {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3567,7 +3567,7 @@
 		"moveSetting": "{frames}프레임 · {model}",
 		"moveNumber": "동작 {n}",
 		"itemNumber": "아이템 {n}",
-		"itemEstimateNote": "새 디자인은 아이템 모델 설정을 따르며 텍스트만 입력하는 경우를 기준으로 해요. 맞춤 비용은 이미지에 따라 달라질 수 있어요.",
+		"itemEstimateNote": "새 디자인은 아이템 모델 설정과 텍스트 지시만 사용하는 착용 아이템을 기준으로 해요. 참고 이미지와 프레임 자르기에 따라 비용이 달라질 수 있어요.",
 		"itemJointChecks": "공통 관절 검사",
 		"imported": "가져옴",
 		"frames": "프레임",

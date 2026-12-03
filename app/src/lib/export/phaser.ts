@@ -329,7 +329,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 8,
+	revision: 9,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }

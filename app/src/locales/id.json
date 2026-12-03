@@ -3531,7 +3531,7 @@
 			"demo": "Gambar demo gratis"
 		},
 		"tierOneRates": "{basis} · tarif Tier 1",
-		"spentToGo": "Saat ini ≈ {current} · Terpakai {spent} · sisa {toGo}",
+		"spentToGo": "Perkiraan gambar tersimpan {current} · Nilai tercatat {spent} · sisa {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3567,7 +3567,7 @@
 		"moveSetting": "{frames} frame · {model}",
 		"moveNumber": "Animasi {n}",
 		"itemNumber": "Item {n}",
-		"itemEstimateNote": "Desain baru mengikuti pengaturan model item Anda dengan asumsi prompt hanya berisi teks. Penyesuaian dapat berbeda tergantung gambar.",
+		"itemEstimateNote": "Desain baru mengikuti pengaturan model Anda dan mengasumsikan item yang dikenakan dengan prompt teks saja. Gambar referensi dan potongan frame bisa mengubah harga.",
 		"itemJointChecks": "Pemeriksaan sendi bersama",
 		"imported": "Diimpor",
 		"frames": "Frame",

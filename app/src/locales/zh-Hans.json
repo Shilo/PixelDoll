@@ -3531,7 +3531,7 @@
 			"demo": "演示美术免费"
 		},
 		"tierOneRates": "{basis} · Tier 1 价格",
-		"spentToGo": "当前 ≈ {current} · 已花费 {spent} · 还需 {toGo}",
+		"spentToGo": "已保存图像估算 {current} · 已记录金额 {spent} · 还需 {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3567,7 +3567,7 @@
 		"moveSetting": "{frames} 帧 · {model}",
 		"moveNumber": "动作 {n}",
 		"itemNumber": "装备 {n}",
-		"itemEstimateNote": "新设计使用你设置的装备模型，并按纯文本提示估算。适配费用可能因图像而异。",
+		"itemEstimateNote": "新设计使用你设置的装备模型，按穿戴装备和纯文本提示估算。参考图像与帧裁剪范围可能影响价格。",
 		"itemJointChecks": "共用关节检查",
 		"imported": "已导入",
 		"frames": "帧",

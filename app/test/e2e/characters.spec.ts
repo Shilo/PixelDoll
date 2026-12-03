@@ -5551,6 +5551,13 @@ test('accepted appearance warnings remain visible with clean or removed frame QA
 	await expect(
 		character.getByText(/Generation value estimated at Tier 1 list rates/)
 	).toBeVisible();
+	await character.getByRole('button', { name: /^Cost estimate/ }).click();
+	const estimate = page.getByRole('dialog', { name: 'Cost estimate', exact: true });
+	await estimate.locator('details.details > summary').click();
+	const recorded = estimate.locator('.line').filter({ hasText: 'Recorded usage' });
+	await expect(recorded).toContainText('$0.14');
+	await expect(recorded).toContainText('10 gens');
+	await expect(recorded).toContainText('Generation value estimated at Tier 1 list rates');
 });
 
 // Character loading across several saved characters. Each copy of the demo is tinted, so every character has its own pixels

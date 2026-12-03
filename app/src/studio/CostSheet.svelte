@@ -11,7 +11,8 @@
 	import { ChevronRight, RotateCcw } from './icons.ts';
 	import { ui, doc, store } from './state.svelte.ts';
 	import { app } from '../lib/app.svelte.ts';
-	import { accountTier, planRate, spentUsd, usdOf } from '../lib/pixellab/plans.ts';
+	import { accountTier, planRate, usdOf } from '../lib/pixellab/plans.ts';
+	import { recordedSpendUsd } from './displayCost.ts';
 	import { listProjects } from '../lib/store/project.ts';
 	import { recordedCost } from '../lib/store/generation.ts';
 	import { openSource } from '../lib/dress/project.ts';
@@ -83,7 +84,8 @@
 				characterOf(
 					rec.id,
 					rec.id === doc.id && store.project ? store.project.manifest : rec.manifest,
-					defaults()
+					defaults(),
+					!!rec.character?.id
 				)
 			);
 			opened = roster.find((c) => c.id === id) ?? characterOf(id, await manifestOf(id), defaults());
@@ -151,14 +153,14 @@
 	// A pricing failure shows as an error with Reset, rather than leaving stale numbers on screen.
 	const priced = $derived.by(() => {
 		try {
-			const result = character && inputs ? characterCost(character, inputs) : null;
+			const result = character && inputs ? characterCost(character, inputs, rate.tier === 1) : null;
 			return {
 				result,
 				allResults:
 					scope === 'all'
 						? roster.map((c) => ({
 								c,
-								r: characterCost(c, { ...seedInputs(c), retries: allRetries })
+								r: characterCost(c, { ...seedInputs(c), retries: allRetries }, rate.tier === 1)
 							}))
 						: [],
 				tips: scope === 'all' || !character || !inputs ? [] : savingTips(character, inputs, rate),
@@ -383,9 +385,12 @@
 						{#if scope !== 'new'}<span class="spent small num"
 								>{t('costSheet.spentToGo', {
 									current: listUsd(current),
-									spent: usd(spentUsd(paid, rate)),
+									spent: recordedSpendUsd(paid, rate),
 									toGo: listUsd(toGo)
 								})}</span
+							>{/if}
+						{#if paid.generations}<span class="faint small"
+								>{t('characterWindow.generationValue', { n: formatNumber(rate.tier) })}</span
 							>{/if}
 						{#if paid.unknown}<span class="faint small"
 								>{t('costSheet.unpriced', {
@@ -755,6 +760,8 @@
 				>{t('costSheet.recordedUsage')}<span class="faint small"
 					>{notes(
 						t('costSheet.savedArtworkOnly'),
+						!!spent.generations &&
+							t('characterWindow.generationValue', { n: formatNumber(rate.tier) }),
 						!!spent.unknown &&
 							t('costSheet.unpriced', { count: spent.unknown, n: formatNumber(spent.unknown) })
 					)}</span
@@ -764,7 +771,7 @@
 				<span class="cost">{t('apiPeek.state.costUnknown')}</span>
 			{:else}
 				<span class="cost num"
-					>{usd(spentUsd(spent, rate))}<span class="faint small">{gens(spent.generations)}</span
+					>{recordedSpendUsd(spent, rate)}<span class="faint small">{gens(spent.generations)}</span
 					></span
 				>
 			{/if}

@@ -3632,7 +3632,7 @@
 			"demo": "Les visuels de la démo sont gratuits"
 		},
 		"tierOneRates": "{basis} · tarifs Tier 1",
-		"spentToGo": "Actuel ≈ {current} · Dépensé {spent} · reste {toGo}",
+		"spentToGo": "Estimation des images enregistrées {current} · Valeur enregistrée {spent} · reste {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3672,7 +3672,7 @@
 		"moveSetting": "{frames} images · {model}",
 		"moveNumber": "Animation {n}",
 		"itemNumber": "Objet {n}",
-		"itemEstimateNote": "L’estimation des nouveaux designs utilise votre modèle d’objets et suppose une consigne en texte seul. L’ajustement peut varier selon l’image.",
+		"itemEstimateNote": "Cette estimation utilise votre modèle d’objets pour des accessoires portés et des consignes en texte seul. Les images de référence et les recadrages peuvent modifier le prix.",
 		"itemJointChecks": "Vérifications communes des articulations",
 		"imported": "Importée",
 		"frames": "Images",

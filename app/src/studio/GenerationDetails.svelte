@@ -4,6 +4,7 @@
 	import {
 		cameraMessage,
 		generationDetails,
+		recordedCost,
 		seedOf,
 		toolOf,
 		requestPromptOf
@@ -154,6 +155,7 @@
 			<div>
 				<ol class="calls small">
 					{#each prov as p, i (i)}
+						{@const usage = recordedCost([p])}
 						<li>
 							<span class="call-head"
 								><span class="mono">{p.endpoint}</span>{#if p.replaced}<span class="faint">
@@ -166,13 +168,13 @@
 									seedOf(p) === undefined
 										? ''
 										: t('generationDetails.seed', { seed: formatNumber(seedOf(p)!) }),
-									p.usage?.generations
+									usage.generations
 										? t('generationDetails.gens', {
-												value: formatNumber(p.usage.generations, { maximumFractionDigits: 2 })
+												value: formatNumber(usage.generations, { maximumFractionDigits: 2 })
 											})
 										: '',
-									p.usage?.usd ? usd(p.usage.usd) : '',
-									p.usage ? '' : t('generationDetails.costUnknown'),
+									usage.usd ? usd(usage.usd) : '',
+									usage.unknown ? t('generationDetails.costUnknown') : '',
 									when(p.createdAt)
 								]
 									.filter(Boolean)

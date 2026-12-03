@@ -3632,7 +3632,7 @@
 			"demo": "Demo art is free"
 		},
 		"tierOneRates": "{basis} · Tier 1 rates",
-		"spentToGo": "Current ≈ {current} · Spent {spent} · {toGo} to go",
+		"spentToGo": "Saved art estimate {current} · Recorded value {spent} · {toGo} to go",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3672,7 +3672,7 @@
 		"moveSetting": "{frames} frames · {model}",
 		"moveNumber": "Move {n}",
 		"itemNumber": "Item {n}",
-		"itemEstimateNote": "New designs use your item model setting and assume text-only prompts. Fitting can vary with the artwork.",
+		"itemEstimateNote": "New designs use your item model setting and assume worn items with text-only prompts. Reference images and frame crops can change prices.",
 		"itemJointChecks": "Shared joint checks",
 		"imported": "Imported",
 		"frames": "Frames",

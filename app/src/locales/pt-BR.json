@@ -3640,7 +3640,7 @@
 			"demo": "A arte da demo é grátis"
 		},
 		"tierOneRates": "{basis} · preços do Tier 1",
-		"spentToGo": "Atual ≈ {current} · Gasto {spent} · faltam {toGo}",
+		"spentToGo": "Estimativa da arte salva {current} · Valor registrado {spent} · faltam {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3680,7 +3680,7 @@
 		"moveSetting": "{frames} quadros · {model}",
 		"moveNumber": "Animação {n}",
 		"itemNumber": "Item {n}",
-		"itemEstimateNote": "Os novos designs seguem sua configuração de modelo para itens e pressupõem instruções só em texto. O ajuste pode variar de acordo com a imagem.",
+		"itemEstimateNote": "A estimativa segue seu modelo para itens e considera peças vestidas com instruções só em texto. Imagens de referência e recortes dos quadros podem mudar o preço.",
 		"itemJointChecks": "Verificações de articulações compartilhadas",
 		"imported": "Importada",
 		"frames": "Quadros",

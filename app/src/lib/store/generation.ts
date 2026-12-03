@@ -76,14 +76,23 @@ export const hasBundledArtwork = (item: Pick<Item, 'provenance'> | undefined) =>
 /** Usage attached to the saved body, optionally including items made for the character. */
 export function characterRecordedCost(
 	m: Pick<Manifest, 'items' | 'rig'>,
-	scope: 'body' | 'all' = 'all'
+	scope: 'body' | 'all' | 'setup' = 'all'
 ) {
 	const receipts = new Map<string | symbol, Provenance>();
 	for (const item of m.items) {
 		const body = item.id === m.rig.baseItem;
-		if (!body && (scope === 'body' || item.variantOf || item.copiedFrom)) continue;
-		for (const receipt of item.provenance ?? []) {
+		if (!body && (scope !== 'all' || item.variantOf)) continue;
+		const provenance = item.provenance ?? [];
+		const first =
+			!body && item.copiedFrom ? (item.copiedFrom.inheritedReceipts ?? provenance.length) : 0;
+		for (const receipt of provenance.slice(first)) {
 			if (!receipt.requestHash) continue;
+			if (
+				scope === 'setup' &&
+				receipt.endpoint !== '/estimate-skeleton' &&
+				!(receipt.endpoint === '/create-character-v3' && receipt.params?.direction_images)
+			)
+				continue;
 			// Reused results can be referenced by several moves. The cached joint check is synchronous.
 			const key = receipt.jobId
 				? `job:${receipt.jobId}`

@@ -3632,7 +3632,7 @@
 			"demo": "Demo görselleri ücretsizdir"
 		},
 		"tierOneRates": "{basis} · Tier 1 fiyatları",
-		"spentToGo": "Mevcut ≈ {current} · Harcanan {spent} · kalan {toGo}",
+		"spentToGo": "Kayıtlı görsel tahmini {current} · Kaydedilen değer {spent} · kalan {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3672,7 +3672,7 @@
 		"moveSetting": "Kare: {frames} · {model}",
 		"moveNumber": "Animasyon {n}",
 		"itemNumber": "Eşya {n}",
-		"itemEstimateNote": "Yeni tasarımlar için eşya modeli ayarınız kullanılır ve istemlerin yalnızca metin içerdiği varsayılır. Uyarlama görsele göre değişebilir.",
+		"itemEstimateNote": "Yeni tasarımlar, eşya modeli ayarınıza göre yalnızca metin istemleriyle giyilen eşyalar için tahmin edilir. Referans görselleri ve kare kırpımları fiyatı değiştirebilir.",
 		"itemJointChecks": "Ortak eklem kontrolleri",
 		"imported": "İçe aktarıldı",
 		"frames": "Kareler",

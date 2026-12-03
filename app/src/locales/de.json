@@ -3632,7 +3632,7 @@
 			"demo": "Demo-Grafiken sind kostenlos"
 		},
 		"tierOneRates": "{basis} · Preise von Tier 1",
-		"spentToGo": "Aktuell ≈ {current} · Ausgegeben {spent} · noch {toGo}",
+		"spentToGo": "Schätzung für gespeicherte Grafiken {current} · Erfasster Wert {spent} · noch {toGo}",
 		"tier": "Tier",
 		"tierFree": "Free / Trial",
 		"tierN": "Tier {n}",
@@ -3672,7 +3672,7 @@
 		"moveSetting": "{frames} Frames · {model}",
 		"moveNumber": "Animation {n}",
 		"itemNumber": "Gegenstand {n}",
-		"itemEstimateNote": "Für neue Designs gilt deine Modelleinstellung für Gegenstände. Die Schätzung geht von reinen Texteingaben aus. Die Anpassung hängt von der Grafik ab.",
+		"itemEstimateNote": "Neue Designs richten sich nach deiner Modelleinstellung und gehen von tragbaren Gegenständen mit reinen Texteingaben aus. Referenzbilder und Bildausschnitte können den Preis ändern.",
 		"itemJointChecks": "Gemeinsame Gelenkprüfungen",
 		"imported": "Importiert",
 		"frames": "Frames",
