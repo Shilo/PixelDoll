@@ -639,10 +639,16 @@ test('remote deletion waits for a follower character view and preserves its pend
 				await syncNow();
 			}, syncPath);
 		await expect.poll(async () => (await syncLock(remote)).held).toBe(1);
-		const id = (await remote.evaluate(
-			async (path) => (await import(path)).copyDemo(),
-			studioPath
-		)) as string;
+		await copyDemo(remote);
+		const id = await remote.evaluate(async () => {
+			const path = '/src/lib/store/project.ts';
+			const { listProjects } = await import(path);
+			const character = (await listProjects()).find(
+				({ manifest }) => manifest.name === 'Adventurer copy'
+			);
+			if (!character) throw new Error('The editable copy was not saved.');
+			return character.id;
+		});
 		await sync(remote);
 		await expect
 			.poll(() => cloudText(cloud).includes('Adventurer copy'), { timeout: 30_000 })
