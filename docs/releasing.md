@@ -37,6 +37,15 @@ Nothing is published halfway. A run stops with a message on its summary page say
 
 `releases/<version>/` is the single source for both the GitHub Release and What's new. Edit `notes.en.json`, or add or replace `banner.png` (an opaque 320x160 PNG at native pixel size; GitHub gets a 4x copy), commit and push to `main`. Several releases can be edited in one commit. Replacing the default `releases/banner.png` the same way updates every release without its own banner, and deleting a release's `banner.png` switches it to the default. The release workflow then re-translates edited English notes, replaces the GitHub banner and body, updates `index.json`, and deploys the app. Editing only a translation (`notes.de.json`) keeps it as written. Each release is committed as soon as it is updated. If one fails (for example a banner of the wrong size), the run page names the versions left: fix the cause and Run workflow with `update` set to them. To redo any release by hand, Run workflow with `update` set to its version.
 
+## After rewriting git history
+
+Rewriting history (for example to purge private data) changes every commit ID, while the release files keep the old ones. The next run repairs this by itself: each listed release is rebuilt from the range between its rewritten tags, it must produce exactly the published change list, and only the IDs in `source.json`, `changes.json` and the GitHub Release links change. A run never falls back to the whole history.
+
+- Rewrite and force-push the release tags with the branch. `git filter-repo` does both, and also updates commit IDs quoted in commit messages.
+- A tool that leaves old IDs in messages breaks revert detection: map each affected revert in `releases/reverts.json` to its rewritten targets, or the repair stops and names the release.
+- Delete a staged but unpublished release folder from the old history; the next run stages it again.
+- Old commits stay reachable on GitHub by ID until GitHub Support purges them.
+
 ## Testing in a private repository
 
 A private copy can run everything for real without touching this repository: push the history (and `main`), set the `release` environment secrets and the variables `RELEASES_ENABLED=true`, `RELEASE_PAGES=off` (no deploys there) and `RELEASE_DEPLOYMENTS_REPOSITORY=Shilo/PixelDoll` (read the real site's Pages history), and disable the CI and Pages workflow there.
