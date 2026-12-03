@@ -52,6 +52,11 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build:pages
+      - name: Verify hosted Desktop route
+        run: |
+          npx playwright install chromium --only-shell
+          node scripts/desktop-live-smoke.mjs
+        timeout-minutes: 4
       - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
         uses: actions/configure-pages@v6
       - if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))

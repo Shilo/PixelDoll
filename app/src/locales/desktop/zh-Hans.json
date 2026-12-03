@@ -1,4 +1,5 @@
 {
+	"firstRunSeparateLibrary": "PixelDoll Desktop 的素材库与浏览器中的素材库分开存储。",
 	"downloadSaved": "下载已保存为 {name}。",
 	"downloadDone": "下载已保存。",
 	"downloadFile": "文件",
@@ -23,6 +24,7 @@
 	"aiAccessUpdateRequired": "请更新桌面应用以使用 AI 应用。",
 	"openAiSettings": "打开 AI 应用设置",
 	"openAiSettingsFailed": "PixelDoll 无法打开 AI 应用设置。请重试。",
+	"aiAccessWorkPending": "请等待已连接的 AI 应用完成修改，再试一次更新。",
 	"addApp": "添加",
 	"removeApp": "移除",
 	"addNamedApp": "添加 {app}",

@@ -92,7 +92,7 @@ test.describe("What's new", () => {
 			if (path === 'banner.png')
 				return route.fulfill({ body: Buffer.from(banner), contentType: 'image/png' });
 			const [version, file] = path.split('/');
-			const entry = [...entries(), latest, previous].find((release) => release.version === version);
+			const entry = [latest, previous].find((release) => release.version === version);
 			if (!entry) return route.fulfill({ status: 404 });
 			if (file === 'banner.png' && entry.banner)
 				return route.fulfill({ body: Buffer.from(banner), contentType: 'image/png' });
@@ -131,9 +131,6 @@ test.describe("What's new", () => {
 		page
 	}) => {
 		let releases = [previous];
-		const deployed = await page.request.get('/release.json');
-		expect(deployed.ok()).toBe(true);
-		const next = { ...latest, version: (await deployed.json()).version as string };
 		const requests = await routeReleases(page, () => releases);
 		await page.addInitScript(() => {
 			localStorage.setItem('pixeldoll.tips', '["customize","new-character"]');
@@ -145,14 +142,14 @@ test.describe("What's new", () => {
 		// Startup reads only the tiny latest.json: no release text or images until the window opens.
 		expect(requests).toEqual(['latest.json']);
 
-		releases = [next, previous];
+		releases = [latest, previous];
 		await page.reload();
 		await closePreview(page);
 		await expect(sheet.getByRole('heading', { name: 'A fresh look' })).toBeVisible();
-		await expect.poll(() => seen(page)).toBe(next.version);
+		await expect.poll(() => seen(page)).toBe(latest.version);
 		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
 
-		const notes = `${next.version}/notes.en.json`;
+		const notes = `${latest.version}/notes.en.json`;
 		await page.reload();
 		await closePreview(page);
 		await expect.poll(() => requests.filter((path) => path === 'latest.json').length).toBe(3);

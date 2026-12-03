@@ -14,6 +14,10 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
+/* @automation-only */
+import { desktopStudioWorkPending } from '../desktop/studioWork.ts';
+import { desktopText } from '../locales/desktop/index.ts';
+/* @end-automation-only */
 import { formatNumber, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
@@ -2514,7 +2518,9 @@ function savedWorkLoadBlocker(): LocalizedError | undefined {
 
 /** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
  *  says nothing about unsaved forms or local writes. */
-function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
+function updateBlocker(
+	allowAbout?: () => boolean
+): LocalizedError | undefined /* @automation-only */ | Error /* @end-automation-only */ {
 	const load = savedWorkLoadBlocker();
 	if (load) return load;
 	// Standalone About has no editable form. Export and a suspended creator still own their work.
@@ -2538,6 +2544,10 @@ function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
 			'Finish or dismiss pending generation work in Activity before updating.',
 			'state.update.activity'
 		);
+	/* @automation-only */
+	if (import.meta.env.MODE === 'desktop' && desktopStudioWorkPending())
+		return new Error(desktopText('aiAccessWorkPending'));
+	/* @end-automation-only */
 	if (
 		!generationSettled() ||
 		creates.some((run) => !run.projectId && !run.error) ||
@@ -2551,8 +2561,16 @@ function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
 			'state.update.processing'
 		);
 }
-export function updateBlocked(allowAbout?: () => boolean): Message | '' {
-	return updateBlocker(allowAbout)?.translation ?? '';
+export function updateBlocked(
+	allowAbout?: () => boolean
+): Message | '' /* @automation-only */ | string /* @end-automation-only */ {
+	/* @automation-only */
+	if (import.meta.env.MODE === 'desktop') {
+		const blocker = updateBlocker(allowAbout);
+		return blocker ? errorMessage(blocker) : '';
+	}
+	/* @end-automation-only */
+	return (updateBlocker(allowAbout) as LocalizedError | undefined)?.translation ?? '';
 }
 
 /** A halted flow can survive a reload only if the current failure and any queued moves actually reached storage. */

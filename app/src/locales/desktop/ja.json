@@ -1,4 +1,5 @@
 {
+	"firstRunSeparateLibrary": "PixelDoll Desktop のライブラリは、ブラウザー版とは別に保存されます。",
 	"downloadSaved": "ダウンロードを {name} として保存しました。",
 	"downloadDone": "ダウンロードを保存しました。",
 	"downloadFile": "ファイル",
@@ -23,6 +24,7 @@
 	"aiAccessUpdateRequired": "AI アプリを使用するには、デスクトップアプリを更新してください。",
 	"openAiSettings": "AI アプリ設定を開く",
 	"openAiSettingsFailed": "PixelDoll で AI アプリ設定を開けませんでした。もう一度お試しください。",
+	"aiAccessWorkPending": "接続中のAIアプリによる変更が終わってから、もう一度アップデートしてください。",
 	"addApp": "追加",
 	"removeApp": "削除",
 	"addNamedApp": "{app}を追加",

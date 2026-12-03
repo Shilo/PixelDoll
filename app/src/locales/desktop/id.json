@@ -1,4 +1,5 @@
 {
+	"firstRunSeparateLibrary": "PixelDoll Desktop menyimpan pustakanya secara terpisah dari pustaka di browser.",
 	"downloadSaved": "Unduhan disimpan sebagai {name}.",
 	"downloadDone": "Unduhan disimpan.",
 	"downloadFile": "file",
@@ -23,6 +24,7 @@
 	"aiAccessUpdateRequired": "Perbarui aplikasi desktop untuk menggunakan aplikasi AI.",
 	"openAiSettings": "Buka pengaturan aplikasi AI",
 	"openAiSettingsFailed": "PixelDoll tidak dapat membuka pengaturan aplikasi AI. Coba lagi.",
+	"aiAccessWorkPending": "Tunggu aplikasi AI yang terhubung selesai membuat perubahan, lalu coba perbarui lagi.",
 	"addApp": "Tambahkan",
 	"removeApp": "Hapus",
 	"addNamedApp": "Tambahkan {app}",

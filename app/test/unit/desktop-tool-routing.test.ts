@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { desktopStudioWorkPending } from '../../src/desktop/studioWork.ts';
 import catalog from '../../src/studio/automation/catalog.json';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
@@ -28,7 +29,26 @@ function deferred<T>() {
 
 afterEach(() => {
 	vi.resetAllMocks();
+	vi.unstubAllEnvs();
 	vi.unstubAllGlobals();
+});
+
+test('waits for Desktop edits before updating and leaves read-only calls cancelable', async () => {
+	vi.stubEnv('MODE', 'desktop');
+	const reading = deferred<{ data: string }>();
+	const writing = deferred<{ data: string }>();
+	activity.mockReturnValue(reading.promise);
+	handlers.set_outfit.mockReturnValue(writing.promise);
+	const { signal } = new AbortController();
+	const read = callTool('get_activity', {}, signal, 'reader');
+	expect(desktopStudioWorkPending()).toBe(false);
+	const write = callTool('set_outfit', { characterId: 'fixture', wear: ['hat'] }, signal);
+	expect(desktopStudioWorkPending()).toBe(true);
+	writing.resolve({ data: 'saved' });
+	await expect(write).resolves.toEqual({ data: 'saved' });
+	expect(desktopStudioWorkPending()).toBe(false);
+	reading.resolve({ data: 'activity' });
+	await read;
 });
 
 test('discovers the shared catalog and reports registrations without loading a handler', async () => {

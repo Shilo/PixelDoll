@@ -62,20 +62,6 @@ export async function syncBanner(
 export const bannerUrl = (repository: string, tag: string, asset: Pick<Asset, 'name'>) =>
 	`https://github.com/${repository}/releases/download/${tag}/${encodeURIComponent(asset.name)}`;
 
-export async function checkReleaseTarget(
-	github: Pick<GitHub, 'tagCommit' | 'release'>,
-	version: string,
-	sha: string
-) {
-	const tag = 'v' + version;
-	const found = await github.tagCommit(tag);
-	if (found && found !== sha) throw new Error(`Tag ${tag} points to ${found}; expected ${sha}`);
-	const release = await github.release(tag);
-	if (!found && release && (!release.draft || release.target_commitish !== sha))
-		throw new Error(`Release ${tag} has no tag and is not a draft targeting ${sha}`);
-	return release;
-}
-
 export async function publishRelease(
 	github: Publisher,
 	source: Source,
@@ -87,6 +73,11 @@ export async function publishRelease(
 	const tag = 'v' + source.version;
 	// Publishing the draft creates the tag on the build's commit. Creating it directly through the refs API is refused
 	// for the workflow token whenever that old commit's workflow files differ from today's.
+	const checkTag = async (required: boolean) => {
+		const found = await github.tagCommit(tag);
+		if (found ? found !== source.sha : required)
+			throw new Error(`Tag ${tag} points to ${found ?? 'nothing'}; expected ${source.sha}`);
+	};
 	const name = `PixelDoll ${source.version}: ${notes.headline}`;
 	const render = (url: string) =>
 		releaseMarkdown(
@@ -100,9 +91,8 @@ export async function publishRelease(
 		);
 	// Detect oversize notes before creating a tag or a draft.
 	render(bannerUrl(github.repository, tag, { name: bannerAssetName }));
-	const release =
-		(await checkReleaseTarget(github, source.version, source.sha)) ??
-		(await github.createDraft(tag, source.sha, name));
+	await checkTag(false);
+	const release = (await github.release(tag)) ?? (await github.createDraft(tag, source.sha, name));
 	const asset = await syncBanner(github, release, banner);
 	if (release.draft)
 		await github.publish(
@@ -111,7 +101,5 @@ export async function publishRelease(
 			render(bannerUrl(github.repository, tag, asset)),
 			latest
 		);
-	const found = await github.tagCommit(tag);
-	if (found !== source.sha)
-		throw new Error(`Tag ${tag} points to ${found ?? 'nothing'}; expected ${source.sha}`);
+	await checkTag(true);
 }

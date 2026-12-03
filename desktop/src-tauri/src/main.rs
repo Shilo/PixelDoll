@@ -26,6 +26,10 @@ const SETTINGS: &str = "ai-settings";
 const LIVE_STUDIO: &str = "https://pixeldoll.app/desktop/";
 const HIDDEN_ARG: &str = "--mcp-hidden";
 const UNREGISTER_ARG: &str = "--mcp-unregister";
+#[cfg(windows)]
+const OFFLINE_URL: &str = "http://tauri.localhost/offline.html";
+#[cfg(not(windows))]
+const OFFLINE_URL: &str = "tauri://localhost/offline.html";
 
 fn main() {
     let context = tauri::generate_context!();
@@ -86,7 +90,7 @@ fn main() {
             eprintln!("Isolated Studio: creating WebView2 window");
             let live = live_studio_url()?;
             let window = create_window(app, live.as_ref())?;
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
             if let Some(url) = live {
                 start_live_window(&window, url)?;
             }
@@ -205,11 +209,14 @@ fn create_window(
     live: Option<&Url>,
 ) -> Result<WebviewWindow, Box<dyn std::error::Error>> {
     let entry = match live {
-        Some(url) => WebviewUrl::External(if cfg!(windows) {
-            "about:blank".parse()?
-        } else {
-            url.clone()
-        }),
+        // Register native failure handlers before the first hosted navigation.
+        Some(url) => WebviewUrl::External(
+            if cfg!(any(windows, target_os = "linux", target_os = "macos")) {
+                "about:blank".parse()?
+            } else {
+                url.clone()
+            },
+        ),
         None => WebviewUrl::App("index.html".into()),
     };
     #[cfg(not(target_os = "macos"))]
@@ -304,7 +311,9 @@ fn is_studio_origin(url: &Url, live: Option<&Url>) -> bool {
     }
     let origin = (url.scheme(), url.host_str());
     if let Some(live) = live {
-        return (url.origin() == live.origin() && url.path().starts_with("/desktop/"))
+        return is_hosted_studio(url, live)
+            || (cfg!(any(target_os = "linux", target_os = "macos"))
+                && matches!(url.as_str(), "about:blank" | OFFLINE_URL))
             || (cfg!(windows)
                 && ((origin == ("http", Some("tauri.localhost"))
                     && url.port().is_none()
@@ -317,6 +326,13 @@ fn is_studio_origin(url: &Url, live: Option<&Url>) -> bool {
         } else {
             origin == ("tauri", Some("localhost"))
         }
+}
+
+fn is_hosted_studio(url: &Url, live: &Url) -> bool {
+    url.username().is_empty()
+        && url.password().is_none()
+        && url.origin() == live.origin()
+        && url.path().starts_with("/desktop/")
 }
 
 #[cfg(windows)]
@@ -344,8 +360,7 @@ fn start_live_window(window: &WebviewWindow, live: Url) -> tauri::Result<()> {
                                 .url()
                                 .is_ok_and(|url| url.path() == "/offline.html")
                         {
-                            let _ = fallback
-                                .navigate("http://tauri.localhost/offline.html".parse().unwrap());
+                            let _ = fallback.navigate(OFFLINE_URL.parse().unwrap());
                         }
                     }
                     Ok(())
@@ -360,6 +375,188 @@ fn start_live_window(window: &WebviewWindow, live: Url) -> tauri::Result<()> {
             eprintln!("PixelDoll Studio navigation: {error}");
         }
     })
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn start_live_window(window: &WebviewWindow, live: Url) -> tauri::Result<()> {
+    let handle = window.clone();
+    window.with_webview(move |webview| {
+        #[cfg(target_os = "linux")]
+        install_gtk_recovery(webview.inner(), live.clone());
+        #[cfg(target_os = "macos")]
+        macos_recovery::install(&webview, live.clone());
+
+        if let Err(error) = handle.navigate(live) {
+            eprintln!("PixelDoll Studio navigation: {error}");
+        }
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn install_gtk_recovery(webview: webkit2gtk::WebView, live: Url) {
+    use webkit2gtk::{
+        LoadEvent, NetworkError, WebViewExt,
+        gio::{IOErrorEnum, ResolverError},
+        glib::{self, prelude::ObjectExt},
+    };
+
+    webview.connect_load_failed(move |webview, event, uri, error| {
+        if event != LoadEvent::Started
+            || !uri
+                .parse::<Url>()
+                .is_ok_and(|url| is_hosted_studio(&url, &live))
+        {
+            return false;
+        }
+        let transport_failed = error.matches(NetworkError::Transport)
+            || matches!(
+                error.kind::<IOErrorEnum>(),
+                Some(
+                    IOErrorEnum::TimedOut
+                        | IOErrorEnum::HostNotFound
+                        | IOErrorEnum::HostUnreachable
+                        | IOErrorEnum::NetworkUnreachable
+                        | IOErrorEnum::ConnectionRefused
+                        | IOErrorEnum::BrokenPipe
+                        | IOErrorEnum::NotConnected
+                )
+            )
+            || matches!(
+                error.kind::<ResolverError>(),
+                Some(ResolverError::NotFound | ResolverError::TemporaryFailure)
+            );
+        if !transport_failed {
+            return false;
+        }
+
+        // WebKit emits LoadEvent::Finished after this signal returns.
+        let webview = webview.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(webview) = webview.upgrade()
+                && !webview.is_loading()
+            {
+                webview.load_uri(OFFLINE_URL);
+            }
+        });
+        true
+    });
+}
+
+#[cfg(target_os = "macos")]
+mod macos_recovery {
+    use super::{OFFLINE_URL, Url, is_hosted_studio};
+    use objc2::{
+        MainThreadOnly, define_class,
+        ffi::{OBJC_ASSOCIATION_RETAIN_NONATOMIC, objc_setAssociatedObject},
+        msg_send,
+        rc::{Retained, Weak},
+        runtime::{AnyObject, NSObject, ProtocolObject, Sel},
+    };
+    use objc2_foundation::{
+        MainThreadMarker, NSError, NSObjectProtocol, NSString, NSURL,
+        NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed,
+        NSURLErrorDomain, NSURLErrorFailingURLErrorKey, NSURLErrorNetworkConnectionLost,
+        NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut, NSURLRequest,
+    };
+    use objc2_web_kit::{WKNavigation, WKNavigationDelegate, WKWebView};
+
+    struct Recovery {
+        original: Weak<AnyObject>,
+        live: Url,
+    }
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[ivars = Recovery]
+        struct PixelDollNavigationDelegate;
+
+        impl PixelDollNavigationDelegate {
+            #[unsafe(method_id(forwardingTargetForSelector:))]
+            fn forwarding_target(&self, _selector: Sel) -> Option<Retained<AnyObject>> {
+                self.ivars().original.load()
+            }
+        }
+
+        unsafe impl NSObjectProtocol for PixelDollNavigationDelegate {
+            #[unsafe(method(respondsToSelector:))]
+            fn responds_to_selector(&self, selector: Sel) -> bool {
+                let responds: bool = unsafe { msg_send![super(self), respondsToSelector: selector] };
+                responds || self.ivars().original.load().is_some_and(|original| unsafe {
+                    msg_send![&*original, respondsToSelector: selector]
+                })
+            }
+        }
+
+        unsafe impl WKNavigationDelegate for PixelDollNavigationDelegate {
+            #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
+            fn did_fail_provisional_navigation(
+                &self,
+                webview: &WKWebView,
+                _navigation: Option<&WKNavigation>,
+                error: &NSError,
+            ) {
+                if !error.domain().isEqualToString(unsafe { NSURLErrorDomain })
+                    || !matches!(
+                        error.code(),
+                        NSURLErrorTimedOut
+                            | NSURLErrorCannotFindHost
+                            | NSURLErrorCannotConnectToHost
+                            | NSURLErrorNetworkConnectionLost
+                            | NSURLErrorDNSLookupFailed
+                            | NSURLErrorNotConnectedToInternet
+                    )
+                {
+                    return;
+                }
+                let failing_url = error
+                    .userInfo()
+                    .objectForKey(unsafe { NSURLErrorFailingURLErrorKey })
+                    .and_then(|value| value.downcast::<NSURL>().ok())
+                    .and_then(|value| value.absoluteString())
+                    .and_then(|value| value.to_string().parse::<Url>().ok());
+                if failing_url.is_some_and(|url| is_hosted_studio(&url, &self.ivars().live)) {
+                    let offline = NSURL::URLWithString(&NSString::from_str(OFFLINE_URL))
+                        .expect("valid offline URL");
+                    let request = NSURLRequest::requestWithURL(&offline);
+                    if unsafe { webview.loadRequest(&request) }.is_none() {
+                        eprintln!("PixelDoll offline fallback: WKWebView rejected the request");
+                    }
+                }
+            }
+        }
+    );
+
+    pub(super) fn install(webview: &tauri::webview::PlatformWebview, live: Url) {
+        static DELEGATE_KEY: u8 = 0;
+        let mtm = MainThreadMarker::new().expect("Tauri webview callback runs on the main thread");
+        // Tauri 2.12.7 exposes Wry's live WKWebView pointer on the main thread.
+        let webview = unsafe { &*webview.inner().cast::<WKWebView>() };
+        let Some(original) = (unsafe { webview.navigationDelegate() }) else {
+            eprintln!("PixelDoll offline fallback: WKWebView has no navigation delegate");
+            return;
+        };
+        let original: &AnyObject = original.as_ref();
+        let delegate = mtm
+            .alloc::<PixelDollNavigationDelegate>()
+            .set_ivars(Recovery {
+                original: Weak::new(original),
+                live,
+            });
+        let delegate: Retained<PixelDollNavigationDelegate> =
+            unsafe { msg_send![super(delegate), init] };
+        // WebKit holds its delegate weakly. Tie our proxy to Wry's delegate
+        // so navigation policy, downloads, and page-load callbacks keep running.
+        unsafe {
+            objc_setAssociatedObject(
+                std::ptr::from_ref(original).cast_mut(),
+                std::ptr::from_ref(&DELEGATE_KEY).cast(),
+                Retained::as_ptr(&delegate).cast_mut().cast(),
+                OBJC_ASSOCIATION_RETAIN_NONATOMIC,
+            );
+            webview.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        }
+    }
 }
 
 async fn show_settings(app: &AppHandle) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {

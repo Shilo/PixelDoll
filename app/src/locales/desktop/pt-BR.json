@@ -1,4 +1,5 @@
 {
+	"firstRunSeparateLibrary": "O PixelDoll Desktop mantém sua biblioteca separada da biblioteca do navegador.",
 	"downloadSaved": "Download salvo como {name}.",
 	"downloadDone": "Download salvo.",
 	"downloadFile": "o arquivo",
@@ -23,6 +24,7 @@
 	"aiAccessUpdateRequired": "Atualize o aplicativo para desktop para usar apps de IA.",
 	"openAiSettings": "Abrir configurações de apps de IA",
 	"openAiSettingsFailed": "O PixelDoll não conseguiu abrir as configurações de apps de IA. Tente novamente.",
+	"aiAccessWorkPending": "Aguarde os aplicativos de IA conectados concluírem as alterações e tente atualizar novamente.",
 	"addApp": "Adicionar",
 	"removeApp": "Remover",
 	"addNamedApp": "Adicionar {app}",

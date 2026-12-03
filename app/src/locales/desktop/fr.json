@@ -1,4 +1,5 @@
 {
+	"firstRunSeparateLibrary": "PixelDoll Desktop possède sa propre bibliothèque, distincte de celle du navigateur.",
 	"downloadSaved": "Téléchargement enregistré sous {name}.",
 	"downloadDone": "Téléchargement enregistré.",
 	"downloadFile": "le fichier",
@@ -23,6 +24,7 @@
 	"aiAccessUpdateRequired": "Mettez à jour l’application de bureau pour utiliser les applications d’IA.",
 	"openAiSettings": "Ouvrir les paramètres des applications d’IA",
 	"openAiSettingsFailed": "PixelDoll n’a pas pu ouvrir les paramètres des applications d’IA. Réessayez.",
+	"aiAccessWorkPending": "Attendez que les applications d’IA connectées terminent leurs modifications, puis réessayez la mise à jour.",
 	"addApp": "Ajouter",
 	"removeApp": "Retirer",
 	"addNamedApp": "Ajouter {app}",

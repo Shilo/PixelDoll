@@ -1,4 +1,5 @@
 import catalog from './catalog.json';
+import { beginDesktopStudioWork } from '../../desktop/studioWork.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -39,6 +40,25 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 
 /** Activity polling runs beside the shared Studio operation queue, so it cannot delay another caller's edit. */
 export async function callTool(
+	name: string,
+	args: unknown,
+	signal: AbortSignal,
+	session?: string,
+	clientName?: string
+): Promise<ToolResult> {
+	// Read-only tools may finish or receive a retryable error during a page reload.
+	const finish =
+		import.meta.env.MODE === 'desktop' && metadata.get(name)?.annotations?.readOnlyHint !== true
+			? beginDesktopStudioWork()
+			: undefined;
+	try {
+		return await dispatchTool(name, args, signal, session, clientName);
+	} finally {
+		finish?.();
+	}
+}
+
+async function dispatchTool(
 	name: string,
 	args: unknown,
 	signal: AbortSignal,

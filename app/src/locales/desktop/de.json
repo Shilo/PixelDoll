@@ -1,4 +1,5 @@
 {
+	"firstRunSeparateLibrary": "PixelDoll Desktop speichert seine Bibliothek getrennt von der Bibliothek im Browser.",
 	"downloadSaved": "Download als {name} gespeichert.",
 	"downloadDone": "Download gespeichert.",
 	"downloadFile": "die Datei",
@@ -23,6 +24,7 @@
 	"aiAccessUpdateRequired": "Aktualisiere die Desktop-App, um KI-Apps zu verwenden.",
 	"openAiSettings": "KI-App-Einstellungen öffnen",
 	"openAiSettingsFailed": "PixelDoll konnte die KI-App-Einstellungen nicht öffnen. Versuche es erneut.",
+	"aiAccessWorkPending": "Warte, bis verbundene KI-Apps ihre Änderungen abgeschlossen haben, und versuche dann die Aktualisierung erneut.",
 	"addApp": "Hinzufügen",
 	"removeApp": "Entfernen",
 	"addNamedApp": "{app} hinzufügen",

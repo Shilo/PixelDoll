@@ -1,4 +1,5 @@
 {
+	"firstRunSeparateLibrary": "PixelDoll Desktop, kitaplığını tarayıcınızdaki kitaplıktan ayrı tutar.",
 	"downloadSaved": "İndirilen dosya {name} adıyla kaydedildi.",
 	"downloadDone": "İndirilen dosya kaydedildi.",
 	"downloadFile": "dosya",
@@ -23,6 +24,7 @@
 	"aiAccessUpdateRequired": "Yapay zekâ uygulamalarını kullanmak için masaüstü uygulamasını güncelleyin.",
 	"openAiSettings": "Yapay zekâ uygulaması ayarlarını aç",
 	"openAiSettingsFailed": "PixelDoll yapay zekâ uygulaması ayarlarını açamadı. Tekrar deneyin.",
+	"aiAccessWorkPending": "Bağlı yapay zekâ uygulamalarının değişiklikleri tamamlamasını bekleyin ve tekrar güncellemeyi deneyin.",
 	"addApp": "Ekle",
 	"removeApp": "Kaldır",
 	"addNamedApp": "{app} uygulamasını ekle",
