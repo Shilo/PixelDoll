@@ -155,12 +155,12 @@ test('Play mode and the exported runtime pick the same clip and facing for every
 		const a = buildPresentation(project);
 		const clips = liveClips(project.manifest.rig.animations);
 		const declared = project.manifest.rig.directions.map(({ id }) => id);
-		const studioPick = (p: Presentation | { sequence: { clip: string; direction: string } }) =>
-			'sequence' in p
+		const studioPick = (p: Presentation) =>
+			p.kind === 'animation' ? { clip: p.clip, direction: p.direction } : null;
+		const attackPick = (p: ReturnType<typeof resolveAttack>) =>
+			'sequence' in p && p.sequence
 				? { clip: p.sequence.clip, direction: p.sequence.direction }
-				: p.kind === 'animation'
-					? { clip: p.clip, direction: p.direction }
-					: null;
+				: null;
 		for (const shown of declared)
 			for (const asked of COMPASS) {
 				// The facing last asked for differs from the one shown when the art turned the character to a neighbor.
@@ -201,7 +201,7 @@ test('Play mode and the exported runtime pick the same clip and facing for every
 				expect(
 					hit && { clip: hit.clip, direction: hit.direction },
 					`attack ${asked} from ${shown}`
-				).toEqual('sequence' in attack ? studioPick(attack) : null);
+				).toEqual(attackPick(attack));
 				compared += 2;
 			}
 		for (const shown of declared) {
