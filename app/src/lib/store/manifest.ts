@@ -315,6 +315,7 @@ export const EXPORT_ENGINES = [
 	'unity',
 	'phaser',
 	'phaser-ae',
+	'javascript',
 	'gdevelop',
 	'aseprite',
 	'rpg-maker',

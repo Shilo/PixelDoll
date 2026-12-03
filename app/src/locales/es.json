@@ -1366,6 +1366,10 @@
 				"sub": "Integración personalizada",
 				"detail": "Hojas de sprites por capa con tiempos, pivotes, equipo y datos de paleta. Tu motor necesita código para leer estas reglas."
 			},
+			"javascript": {
+				"sub": "Runtime independiente",
+				"detail": "Hojas de sprites por capas, un reproductor JavaScript sin dependencias y un ejemplo para el navegador. Usa tu propio renderizador."
+			},
 			"rpgMaker": {
 				"sub": "Hojas de caminata",
 				"detail": "Una hoja de caminata por atuendo, al tamaño original de tu personaje. Copia los archivos PNG en img/characters (MZ, MV) o Graphics/Characters (VX Ace, VX). Se necesitan vistas de frente, de lado y de espaldas."

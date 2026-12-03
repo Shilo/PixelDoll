@@ -1366,6 +1366,10 @@
 				"sub": "Eigene Integration",
 				"detail": "Ebenen-Spritesheets mit Frame-Zeiten, Drehpunkten, Ausrüstung und Palettendaten. Deine Engine braucht Code, um diese Regeln zu lesen."
 			},
+			"javascript": {
+				"sub": "Eigenständige Laufzeit",
+				"detail": "Ebenen-Spritesheets, ein JavaScript-Player ohne Abhängigkeiten und ein Browserbeispiel. Rendere mit deinem eigenen Renderer."
+			},
 			"rpgMaker": {
 				"sub": "Geh-Spritesheets",
 				"detail": "Ein Geh-Spritesheet pro Outfit in der Originalgröße deiner Figur. Kopiere die PNG-Dateien nach img/characters (MZ, MV) oder Graphics/Characters (VX Ace, VX). Benötigt Vorder-, Seiten- und Rückansichten."

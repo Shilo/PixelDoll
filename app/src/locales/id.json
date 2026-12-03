@@ -1330,6 +1330,10 @@
 				"sub": "Integrasi khusus",
 				"detail": "Sprite sheet per layer dengan durasi, pivot, perlengkapan, dan data palet. Engine kamu memerlukan kode untuk membaca aturan ini."
 			},
+			"javascript": {
+				"sub": "Runtime mandiri",
+				"detail": "Lembar sprite berlapis, pemutar JavaScript tanpa dependensi, dan contoh untuk browser. Gunakan perender Anda sendiri."
+			},
 			"rpgMaker": {
 				"sub": "Sprite sheet berjalan",
 				"detail": "Satu sprite sheet berjalan per setelan dengan ukuran asli karakter. Salin file PNG ke img/characters (MZ, MV) atau Graphics/Characters (VX Ace, VX). Memerlukan tampilan depan, samping, dan belakang."
