@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildChanges, collectCommits, userCommits } from '../../scripts/release/changes.ts';
 import { liveBuilds } from '../../scripts/release/deployments.ts';
 import { deployRunTitle, GitHub } from '../../scripts/release/github.ts';
-import { cutoffs } from '../../scripts/release/schedule.ts';
+import { cutoffs, manualCutoffs } from '../../scripts/release/schedule.ts';
 import { appVersion } from '../../version.ts';
 
 const anchor = '2026-10-23';
@@ -38,6 +38,33 @@ describe('release cutoffs', () => {
 		expect(() => cutoffs({ ...schedule, anchor: '2026-02-30' }, undefined, new Date())).toThrow(
 			/schedule/
 		);
+	});
+
+	it('uses the manual dispatch as a cutoff without losing an actionable weekly release', () => {
+		const previous = at('2026-11-20T15:00:00Z');
+		const friday = at('2026-11-27T15:00:00Z');
+		const dispatch = at('2026-12-02T12:00:00Z');
+		const scheduled = cutoffs(schedule, previous, dispatch);
+		const build = { sha: 'dispatch', version: '1.0.2' };
+		const lookup = (date: Date) =>
+			+date === +dispatch ? build : { sha: 'weekly', version: '1.0.1' };
+		const allNew = () => true;
+		expect(() => manualCutoffs(scheduled, dispatch, previous, undefined, lookup, allNew)).toThrow(
+			/scheduled release is due/
+		);
+		expect(
+			manualCutoffs(scheduled, dispatch, previous, undefined, lookup, (v) => v === build.version)
+		).toEqual([dispatch]);
+		expect(
+			manualCutoffs([], dispatch, previous, { date: friday, sha: build.sha }, lookup, allNew)
+		).toEqual([friday]);
+		expect(() =>
+			manualCutoffs([], dispatch, previous, { date: friday, sha: 'other' }, lookup, allNew)
+		).toThrow(/different release is staged/);
+		expect(manualCutoffs([], dispatch, dispatch, undefined, lookup, allNew)).toEqual([]);
+		expect(calendar(schedule, dispatch, at('2026-12-04T15:00:00Z'))).toEqual([
+			'2026-12-04T15:00:00.000Z'
+		]);
 	});
 });
 

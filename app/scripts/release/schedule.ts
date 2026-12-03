@@ -46,3 +46,34 @@ export function cutoffs(schedule: Schedule, after: Date | undefined, until: Date
 	}
 	return result;
 }
+
+/** A manual dispatch must not move the schedule past an unpublished weekly release. */
+export function manualCutoffs(
+	scheduled: Date[],
+	until: Date,
+	previous: Date | undefined,
+	staged: { date: Date; sha: string } | undefined,
+	buildAt: (date: Date) => { sha: string; version: string } | undefined,
+	isNewVersion: (version: string) => boolean
+): Date[] {
+	if (previous && until <= previous) return [];
+	const candidate = buildAt(until);
+	if (staged) {
+		if (
+			(!previous || staged.date > previous) &&
+			staged.date <= until &&
+			candidate?.sha === staged.sha
+		)
+			return [staged.date];
+		throw new Error('A different release is staged. Resume it with Release now turned off.');
+	}
+	for (const date of scheduled) {
+		if (date >= until) break;
+		const build = buildAt(date);
+		if (build && isNewVersion(build.version))
+			throw new Error(
+				`A scheduled release is due at ${date.toISOString()}. Run the release with Release now turned off first.`
+			);
+	}
+	return [until];
+}
