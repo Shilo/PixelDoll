@@ -1761,7 +1761,7 @@ function offlineCreation(config: CreationCase) {
 		await expect(page.locator('.project-btn')).toContainText('Offline creator test');
 		await page.getByRole('button', { name: 'Export', exact: true }).click();
 		await page.getByRole('radio', { name: /PNG \+ JSON/ }).click();
-		await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
+		await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
 		const downloaded = page.waitForEvent('download');
 		await page.getByRole('button', { name: /Download ZIP/ }).click();
 		const zipBytes = await readFile((await (await downloaded).path())!);

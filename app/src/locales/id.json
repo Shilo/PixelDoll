@@ -1263,10 +1263,8 @@
 			"noZip": "ZIP tidak tersedia",
 			"readyNotes": "Siap ·",
 			"seeNotes": "Lihat catatan ekspor",
-			"editableSource": "Sertakan data PixelDoll yang dapat diedit",
-			"editableSourceHint": "Menambahkan gambar asli dan data pengeditan agar kamu bisa membuka kembali ZIP ini di PixelDoll.",
-			"directionStrips": "Sertakan strip per arah",
-			"directionStripsHint": "Menambahkan PNG horizontal untuk alat seperti GameMaker ke ZIP dan folder proyek tertaut.",
+			"editableSource": "Buka kembali di PixelDoll",
+			"editableSourceHint": "Menyertakan gambar asli dan data pengeditan agar kamu dapat mengimpor ZIP ini nanti.",
 			"downloadArtwork": "Unduh ZIP gambar",
 			"downloadSize": "Unduh ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1285,6 +1283,8 @@
 			"dressed": "Sertakan sprite sheet karakter berperlengkapan",
 			"dressedHint": "Menambahkan sprite sheet PNG untuk penampilan saat ini dan setiap setelan tersimpan, dengan tubuh dan item yang dikenakan digabungkan. Lapisan terpisah selalu disertakan, kecuali pada sprite sheet RPG Maker yang selalu digabungkan.",
 			"actionLayers": "Lapisan serangan sambil berjalan",
+			"directionStrips": "Sertakan strip per arah",
+			"directionStripsHint": "Khusus PNG + JSON. Menambahkan PNG horizontal untuk alat seperti GameMaker ke ZIP dan folder proyek tertaut.",
 			"actionLayersHint": "Menambahkan bagian tubuh untuk serangan sambil berjalan yang kompatibel ke ZIP. Memakai pengaturan gerakan dan pinggang dari mode bermain, meski \"Berjalan saat menyerang\" dimatikan di sana. Hanya Phaser, GDevelop, Godot, dan Unity yang memakai lapisan ini.",
 			"actionLayersOn": "Aktif",
 			"actionLayersOff": "Nonaktif",
@@ -1581,7 +1581,7 @@
 			"tooManyPixels": "Jumlah piksel gambar karakter ini terlalu banyak, termasuk referensi frame yang berulang. Ekspor lebih sedikit item atau animasi.",
 			"tooManyPixelsStates": "Jumlah piksel gambar karakter ini terlalu banyak, termasuk referensi frame yang berulang. Pilih lebih sedikit varian atau ekspor lebih sedikit animasi.",
 			"multipleFolders": "ZIP ini berisi beberapa folder karakter. Pilih ZIP dengan satu folder karakter. Varian PixelLab dalam satu metadata.json didukung.",
-			"unsupportedArchive": "ZIP ini memerlukan metadata.json dari PixelLab atau project.json dari PixelDoll. Folder PNG biasa dan ZIP sprite sheet memerlukan tata letak arah dan frame, sehingga belum didukung. Untuk membuka kembali ekspor PixelDoll, aktifkan “Sertakan data PixelDoll yang dapat diedit” sebelum mengunduh.",
+			"unsupportedArchive": "ZIP ini memerlukan metadata.json dari PixelLab atau project.json dari PixelDoll. Folder PNG biasa dan ZIP sprite sheet memerlukan tata letak arah dan frame, sehingga belum didukung. Untuk membuka kembali ekspor PixelDoll, aktifkan “Buka kembali di PixelDoll” sebelum mengunduh.",
 			"incompatible": "Karakter tidak kompatibel: {details}",
 			"noVisibleBase": "Karakter tidak memiliki frame dasar yang terlihat.",
 			"archivePixels": "Arsip ini berisi terlalu banyak piksel gambar. Ekspor karakter yang lebih kecil atau lebih sedikit animasi.",
@@ -2993,6 +2993,24 @@
 			"savedFrameMissing": "Sebuah frame tersimpan dari item ini tidak ada di penyimpanan.",
 			"itemSheetChanged": "Item atau animasi ini berubah sejak harga sheet-nya dihitung. Buka kembali item untuk memeriksanya lagi. Tidak ada pembuatan yang diminta.",
 			"itemSheetNoView": "PixelLab tidak menggambar item di tampilan mana pun, jadi tidak ada yang disimpan. Sheet tetap ada di Aktivitas."
+		}
+	},
+	"bulkEdit": {
+		"edit": "Edit",
+		"selected": "{n} dipilih",
+		"trash": "Sampah…",
+		"from": "{selection} dari {name}",
+		"restore": "Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
+		"restoreWorn": "Item yang dipakai akan dilepas. Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
+		"changed": "Pilihan berubah. Periksa dan coba lagi.",
+		"itemCount": {
+			"other": "{n} item"
+		},
+		"lookCount": {
+			"other": "{n} tampilan"
+		},
+		"folderCount": {
+			"other": "{n} folder"
 		}
 	},
 	"itemDrafts": {

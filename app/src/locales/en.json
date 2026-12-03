@@ -1300,10 +1300,8 @@
 			"noZip": "No ZIP available",
 			"readyNotes": "Ready ·",
 			"seeNotes": "see export notes",
-			"editableSource": "Include editable PixelDoll source",
-			"editableSourceHint": "Adds original artwork and editing data so you can reopen this ZIP in PixelDoll.",
-			"directionStrips": "Include direction strips",
-			"directionStripsHint": "Adds horizontal PNGs for tools such as GameMaker to the ZIP and linked project folder.",
+			"editableSource": "Reopen in PixelDoll",
+			"editableSourceHint": "Includes the original artwork and editing data so you can import this ZIP later.",
 			"downloadArtwork": "Download artwork ZIP",
 			"downloadSize": "Download ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1322,6 +1320,8 @@
 			"dressed": "Include dressed character sheets",
 			"dressedHint": "Adds PNG sprite sheets of your current look and each saved outfit, with the body and equipped items combined. Separate layers are always included, except in RPG Maker sheets, which are always combined.",
 			"actionLayers": "Moving attack layers",
+			"directionStrips": "Include direction strips",
+			"directionStripsHint": "For PNG + JSON only. Adds horizontal PNGs for tools such as GameMaker to the ZIP and linked project folder.",
 			"actionLayersHint": "Adds body fragments for compatible walking attacks to the ZIP. Uses your move and waist settings from Play mode, even if Walk while attacking is off there. Only Phaser, GDevelop, Godot and Unity use these layers.",
 			"actionLayersOn": "On",
 			"actionLayersOff": "Off",
@@ -1632,7 +1632,7 @@
 			"tooManyPixels": "This character contains too many image pixels, including repeated frame references. Export fewer items or moves.",
 			"tooManyPixelsStates": "This character contains too many image pixels, including repeated frame references. Select fewer states or export fewer moves.",
 			"multipleFolders": "This ZIP contains multiple character folders. Choose a ZIP containing one character folder; PixelLab states within one metadata.json are supported.",
-			"unsupportedArchive": "This ZIP needs PixelLab metadata.json or a PixelDoll project.json. To reopen a PixelDoll export, turn on Include editable PixelDoll source before downloading. Arbitrary PNG folders and spritesheet ZIPs need a direction and frame layout.",
+			"unsupportedArchive": "This ZIP needs PixelLab metadata.json or a PixelDoll project.json. To reopen a PixelDoll export, turn on Reopen in PixelDoll before downloading. Arbitrary PNG folders and spritesheet ZIPs need a direction and frame layout.",
 			"incompatible": "The character is not compatible: {details}",
 			"noVisibleBase": "The character has no visible base frames.",
 			"archivePixels": "This archive contains too many image pixels. Export a smaller character or fewer moves.",
@@ -3078,6 +3078,27 @@
 			"savedFrameMissing": "A saved frame of this item is missing from storage.",
 			"itemSheetChanged": "This item or move changed since its sheet was priced. Reopen the item to review it again. No generation was requested.",
 			"itemSheetNoView": "PixelLab drew no item in any view, so nothing was kept. The sheet stays in Activity."
+		}
+	},
+	"bulkEdit": {
+		"edit": "Edit",
+		"selected": "{n} selected",
+		"trash": "Trash…",
+		"from": "{selection} from {name}",
+		"restore": "You can restore the selection from Settings → Trash.",
+		"restoreWorn": "The equipped item will be taken off. You can restore the selection from Settings → Trash.",
+		"changed": "The selection changed. Review it and try again.",
+		"itemCount": {
+			"one": "{n} item",
+			"other": "{n} items"
+		},
+		"lookCount": {
+			"one": "{n} look",
+			"other": "{n} looks"
+		},
+		"folderCount": {
+			"one": "{n} folder",
+			"other": "{n} folders"
 		}
 	},
 	"itemDrafts": {

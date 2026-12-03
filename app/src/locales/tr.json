@@ -1300,10 +1300,8 @@
 			"noZip": "ZIP yok",
 			"readyNotes": "Hazır ·",
 			"seeNotes": "Dışa aktarım notlarını okuyun",
-			"editableSource": "Düzenlenebilir PixelDoll verilerini ekle",
-			"editableSourceHint": "Bu ZIP’i PixelDoll’da yeniden açabilmen için özgün görselleri ve düzenleme verilerini ekler.",
-			"directionStrips": "Yön şeritlerini ekle",
-			"directionStripsHint": "GameMaker gibi araçlar için yatay PNG dosyalarını ZIP’e ve bağlı proje klasörüne ekler.",
+			"editableSource": "PixelDoll’da yeniden aç",
+			"editableSourceHint": "Bu ZIP’i daha sonra içe aktarabilmen için özgün görselleri ve düzenleme verilerini içerir.",
 			"downloadArtwork": "Görsellerin ZIP dosyasını indirin",
 			"downloadSize": "ZIP indirin · {size} KB",
 			"description": "{name}: {detail}"
@@ -1322,6 +1320,8 @@
 			"dressed": "Giydirilmiş karakter sayfalarını dahil edin",
 			"dressedHint": "Gövdeyi ve giyili eşyaları birleştirerek mevcut görünümün ve her kayıtlı kıyafetin PNG sprite sayfasını ekler. Sayfaları her zaman birleşik olan RPG Maker dışında ayrı katmanlar da her zaman dahil edilir.",
 			"actionLayers": "Hareketli saldırı katmanları",
+			"directionStrips": "Yön şeritlerini ekle",
+			"directionStripsHint": "Yalnızca PNG + JSON için. GameMaker gibi araçlar için yatay PNG dosyalarını ZIP’e ve bağlı proje klasörüne ekler.",
 			"actionLayersHint": "Uyumlu yürüyüş saldırıları için gövde parçalarını ZIP dosyasına ekler. Oyun modunda \"Saldırırken yürü\" kapalı olsa bile oradaki hareket ve bel ayarlarını kullanır. Bu katmanları yalnızca Phaser, GDevelop, Godot ve Unity kullanır.",
 			"actionLayersOn": "Açık",
 			"actionLayersOff": "Kapalı",
@@ -1632,7 +1632,7 @@
 			"tooManyPixels": "Yinelenen kare referansları dahil, bu karakterde çok fazla görsel pikseli var. Daha az eşya veya animasyon dışa aktarın.",
 			"tooManyPixelsStates": "Yinelenen kare referansları dahil, bu karakterde çok fazla görsel pikseli var. Daha az durum seçin veya daha az animasyon dışa aktarın.",
 			"multipleFolders": "Bu ZIP birden fazla karakter klasörü içeriyor. Tek karakter klasörü içeren bir ZIP seçin. Tek metadata.json dosyasındaki PixelLab durumları desteklenir.",
-			"unsupportedArchive": "Bu ZIP için PixelLab metadata.json veya PixelDoll project.json dosyası gerekir. Diğer PNG klasörleri ve sprite sayfası ZIP dosyaları yön ve kare düzeni gerektirir; henüz desteklenmez. Bir PixelDoll dışa aktarımını yeniden açmak için indirmeden önce “Düzenlenebilir PixelDoll verilerini ekle” seçeneğini aç.",
+			"unsupportedArchive": "Bu ZIP için PixelLab metadata.json veya PixelDoll project.json dosyası gerekir. Diğer PNG klasörleri ve sprite sayfası ZIP dosyaları yön ve kare düzeni gerektirir; henüz desteklenmez. Bir PixelDoll dışa aktarımını yeniden açmak için indirmeden önce “PixelDoll’da yeniden aç” seçeneğini aç.",
 			"incompatible": "Karakter uyumlu değil: {details}",
 			"noVisibleBase": "Karakterin görünür temel gövde karesi yok.",
 			"archivePixels": "Bu arşivde çok fazla görsel pikseli var. Daha küçük bir karakter veya daha az animasyon dışa aktarın.",
@@ -3078,6 +3078,27 @@
 			"savedFrameMissing": "Bu eşyanın kayıtlı bir karesi depolamada yok.",
 			"itemSheetChanged": "Sayfanın fiyatı hesaplandıktan sonra bu eşya veya animasyon değişti. Yeniden incelemek için eşyayı tekrar açın. Oluşturma istenmedi.",
 			"itemSheetNoView": "PixelLab hiçbir görünümde eşya çizmedi, bu yüzden hiçbir şey tutulmadı. Sayfa Etkinlik bölümünde kalır."
+		}
+	},
+	"bulkEdit": {
+		"edit": "Düzenle",
+		"selected": "{n} seçili",
+		"trash": "Çöp Kutusuna…",
+		"from": "{name} · {selection}",
+		"restore": "Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
+		"restoreWorn": "Takılı eşya çıkarılacak. Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
+		"changed": "Seçim değişti. Kontrol edip tekrar deneyin.",
+		"itemCount": {
+			"one": "{n} eşya",
+			"other": "{n} eşya"
+		},
+		"lookCount": {
+			"one": "{n} görünüm",
+			"other": "{n} görünüm"
+		},
+		"folderCount": {
+			"one": "{n} klasör",
+			"other": "{n} klasör"
 		}
 	},
 	"itemDrafts": {

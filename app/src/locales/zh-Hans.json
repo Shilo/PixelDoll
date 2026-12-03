@@ -1263,10 +1263,8 @@
 			"noZip": "无可用 ZIP",
 			"readyNotes": "就绪 ·",
 			"seeNotes": "查看导出说明",
-			"editableSource": "包含可编辑的 PixelDoll 源数据",
-			"editableSourceHint": "加入原始图像和编辑数据，以便在 PixelDoll 中重新打开这个 ZIP。",
-			"directionStrips": "包含各方向的条带",
-			"directionStripsHint": "将适用于 GameMaker 等工具的横向 PNG 添加到 ZIP 和已关联的项目文件夹。",
+			"editableSource": "在 PixelDoll 中重新打开",
+			"editableSourceHint": "包含原始图像和编辑数据，方便以后导入此 ZIP。",
 			"downloadArtwork": "下载图像 ZIP",
 			"downloadSize": "下载 ZIP · {size} KB",
 			"description": "{name}：{detail}"
@@ -1285,6 +1283,8 @@
 			"dressed": "包含已换装的角色图集",
 			"dressedHint": "添加当前外观和每个已保存套装的 PNG 精灵图集，身体和已穿戴的装备会合并。始终包含独立图层，但 RPG Maker 图集除外，它们始终合并。",
 			"actionLayers": "移动攻击图层",
+			"directionStrips": "包含各方向的条带",
+			"directionStripsHint": "仅适用于 PNG + JSON。 将适用于 GameMaker 等工具的横向 PNG 添加到 ZIP 和已关联的项目文件夹。",
 			"actionLayersHint": "将适用于行走攻击的身体片段添加到 ZIP。即使游玩模式中关闭了“攻击时保持行走”，也会使用其中的动作和腰线设置。仅 Phaser、GDevelop、Godot 和 Unity 使用这些图层。",
 			"actionLayersOn": "开",
 			"actionLayersOff": "关",
@@ -1581,7 +1581,7 @@
 			"tooManyPixels": "此角色包含过多图像像素，包括重复的帧引用。请减少导出的装备或动作。",
 			"tooManyPixelsStates": "此角色包含过多图像像素，包括重复的帧引用。请选择更少的状态或减少导出的动作。",
 			"multipleFolders": "此 ZIP 包含多个角色文件夹。请选择只含一个角色文件夹的 ZIP；支持一个 metadata.json 内的 PixelLab 状态。",
-			"unsupportedArchive": "此 ZIP 需要 PixelLab 的 metadata.json 或 PixelDoll 的 project.json。任意 PNG 文件夹和精灵图集 ZIP 需要朝向与帧布局；目前尚不支持。 要重新打开 PixelDoll 导出文件，请在下载前启用“包含可编辑的 PixelDoll 源数据”。",
+			"unsupportedArchive": "此 ZIP 需要 PixelLab 的 metadata.json 或 PixelDoll 的 project.json。任意 PNG 文件夹和精灵图集 ZIP 需要朝向与帧布局；目前尚不支持。 要重新打开 PixelDoll 导出文件，请在下载前启用“在 PixelDoll 中重新打开”。",
 			"incompatible": "角色不兼容：{details}",
 			"noVisibleBase": "角色没有可见的基础帧。",
 			"archivePixels": "此归档包含过多图像像素。请导出更小的角色或更少的动作。",
@@ -2993,6 +2993,24 @@
 			"savedFrameMissing": "此装备的一个已保存帧在存储中缺失。",
 			"itemSheetChanged": "计算图集价格后，此装备或动作已更改。请重新打开该装备再检查一次。未请求任何生成。",
 			"itemSheetNoView": "PixelLab 没有在任何视图中绘制装备，因此没有保留任何内容。图集仍保留在活动中。"
+		}
+	},
+	"bulkEdit": {
+		"edit": "编辑",
+		"selected": "已选 {n} 项",
+		"trash": "移到废纸篓…",
+		"from": "{name}中的{selection}",
+		"restore": "可在“设置 → 废纸篓”中恢复所选内容。",
+		"restoreWorn": "当前装备的物品会被卸下。可在“设置 → 废纸篓”中恢复所选内容。",
+		"changed": "所选内容已发生变化。请检查后重试。",
+		"itemCount": {
+			"other": "{n} 件装备"
+		},
+		"lookCount": {
+			"other": "{n} 个试穿效果"
+		},
+		"folderCount": {
+			"other": "{n} 个文件夹"
 		}
 	},
 	"itemDrafts": {

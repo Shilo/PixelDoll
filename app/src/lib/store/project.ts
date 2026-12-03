@@ -480,14 +480,15 @@ export async function deleteItem<T>(
 export async function deleteItems<T>(
 	id: string,
 	itemIds: readonly string[],
-	finish: (rec: DressedRecord) => void,
-	keep?: (rec: DressedRecord) => KeptDeletion<T>
+	finish: (rec: DressedRecord, related: db.RelatedRecord) => void,
+	keep?: (rec: DressedRecord) => KeptDeletion<T>,
+	relatedKeys: readonly string[] = []
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
 		'projects',
 		id,
-		(rec) => {
+		(rec, related) => {
 			if (!rec) throw new Error(`project ${id} not found`);
 			const m = rec.manifest,
 				saved = new Set(m.items.map((i) => i.id));
@@ -496,10 +497,10 @@ export async function deleteItems<T>(
 					'Its items changed meanwhile. Review it again before moving it to the Trash.'
 				);
 			removeItems(rec, new Set(itemIds));
-			finish(rec);
+			finish(rec, related);
 			return rec;
 		},
-		[],
+		relatedKeys,
 		keep
 			? (previous) => {
 					if (!previous) return undefined;

@@ -4643,7 +4643,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 
 	// Disposable layout fixture: duplicate stored east artwork into the extra directions, without generation.
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
+	await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await download).path())!)));
@@ -5841,7 +5841,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await openStudio(page, '/');
 	await page.locator('.world-actors').first().waitFor();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
-	await page.getByRole('checkbox', { name: 'Include editable PixelDoll source' }).check();
+	await page.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await downloading).path())!)));
@@ -11131,6 +11131,52 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	);
 	await expect(selectedLook).toHaveCount(1);
 	await expect(groupTitle).toBeVisible();
+	// The overview Edit selects folders without opening them or replacing the look on stage.
+	await openLookMenu();
+	await tryOnMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	const folderCheckbox = page.getByRole('checkbox', { name: batchName, exact: true });
+	const bulkTrash = page.getByRole('button', { name: 'Trash…', exact: true });
+	await expect(bulkTrash).toBeDisabled();
+	await folderCheckbox.click();
+	await expect(folderCheckbox).toBeChecked();
+	await bulkTrash.click();
+	await page.getByRole('alertdialog', { name: 'Move 1 folder to Trash?' }).press('Escape');
+	await expect(folderCheckbox).toBeChecked();
+	await folderCheckbox.press('Escape');
+	await expect(folderCheckbox).toHaveCount(0);
+	await expect(selectedLook).toHaveCount(1);
+
+	// The open folder uses the same Edit workflow for its looks. Undo restores both in one action.
+	await first.click();
+	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(true);
+	await review.getByRole('button', { name: `More options for ${batchName}`, exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	const looksInEdit = drafts.getByRole('checkbox');
+	await expect(looksInEdit).toHaveCount(3);
+	await expect(bulkTrash).toBeDisabled();
+	await looksInEdit.nth(0).press('Space');
+	await looksInEdit.nth(1).click();
+	await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(true);
+	await bulkTrash.click();
+	const bulkConfirm = page.getByRole('alertdialog', {
+		name: `Move 2 looks from ${batchName} to Trash?`
+	});
+	await bulkConfirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(looksInEdit.nth(1)).toBeChecked();
+	await bulkTrash.click();
+	await bulkConfirm.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+	await expect(looksInEdit).toHaveCount(0);
+	await expect(first).toHaveCount(0);
+	await expect(second).toHaveCount(0);
+	await expect(third).toBeVisible();
+	const bulkNotice = page.locator('.bu-toast').filter({ hasText: /2 looks/ });
+	await bulkNotice.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(first).toBeVisible();
+	await expect(second).toBeVisible();
+	await expect(third).toBeVisible();
+	await first.click();
+
 	const folderActions = review.locator('.folder-header > .tile-more');
 	const folderActionPosition = () =>
 		folderActions.evaluate((el) => {
@@ -14458,15 +14504,26 @@ for (const changed of ['item', 'rig'] as const)
 
 // ---- Per-tile item menu (docs/design/2026-11-11-ui-refinement/ui-lab-7.html) and Wardrobe placement ----
 
-async function editableCopy(page: Page, url = '/#/') {
-	await page.addInitScript(() => {
+async function editableCopy(page: Page, url = '/#/', seenTips: readonly string[] = []) {
+	await page.addInitScript((extra) => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
 			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
+			JSON.stringify([
+				'add-item',
+				'add-move',
+				'add-state',
+				'customize',
+				'export',
+				'gear',
+				'generate-items',
+				'new-character',
+				'pixellab',
+				...extra
+			])
 		);
 		localStorage.setItem('pixeldoll.visited', '1');
-	});
+	}, seenTips);
 	await openStudio(page, url);
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
@@ -16271,4 +16328,296 @@ test('studio demo: Not shown keeps its header steady while toggling', async ({
 		steady(collapsed, await measure());
 	}
 	finish();
+});
+
+test.describe('bulk Wardrobe Edit on touch', () => {
+	test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+
+	test('touch Edit keeps wearing separate and restores a selection as one batch', async ({
+		page
+	}) => {
+		await page.addInitScript(() => {
+			localStorage.setItem('pixeldoll.agentKey', 'off');
+			localStorage.setItem('pixeldoll.visited', '1');
+			localStorage.setItem('pixeldoll.theme', 'dark');
+		});
+		await openStudio(page, '/#/');
+		await newItem(page, 'Head');
+		await page.getByRole('button', { name: 'Copy the demo body', exact: true }).tap();
+		await page.getByRole('textbox', { name: 'What is it?', exact: true }).waitFor();
+		await page.getByRole('button', { name: 'Close', exact: true }).tap();
+
+		const head = section(page, 'Head');
+		const hat = head.getByRole('button', { name: /^Wizard hat/ });
+		const helmet = head.getByRole('button', { name: /^Steel helmet/ });
+		await hat.tap();
+		await expect(hat).toHaveAttribute('aria-pressed', 'true');
+		const more = head.getByRole('button', { name: 'More actions for Head', exact: true });
+		const edit = page.getByRole('menuitem', { name: 'Edit', exact: true });
+		const editBar = head.getByRole('group', { name: 'Edit', exact: true });
+		const trash = editBar.getByRole('button', { name: 'Trash…', exact: true });
+		const done = editBar.getByRole('button', { name: 'Done', exact: true });
+		const hatBox = head.getByRole('checkbox', { name: /^Wizard hat/ });
+		const helmetBox = head.getByRole('checkbox', { name: /^Steel helmet/ });
+		async function start() {
+			await more.tap();
+			await edit.tap();
+			await expect(trash).toBeDisabled();
+			await expect(hatBox).not.toBeChecked();
+		}
+		await start();
+		await done.tap();
+		await expect(hat).toHaveAttribute('aria-pressed', 'true');
+		await start();
+		await helmetBox.tap();
+		await expect(helmetBox).toBeChecked();
+		await helmetBox.tap();
+		await expect(trash).toBeDisabled();
+		await helmetBox.tap();
+		await done.tap();
+		await expect(hat).toHaveAttribute('aria-pressed', 'true');
+		await expect(helmet).toHaveAttribute('aria-pressed', 'false');
+		await page.setViewportSize({ width: 844, height: 390 });
+		await start();
+		await hatBox.tap();
+		await helmetBox.tap();
+		await trash.tap();
+		const confirm = page.getByRole('alertdialog', { name: 'Move 2 items from Head to Trash?' });
+		await expect(confirm).toContainText('The equipped item will be taken off.');
+		await confirm.getByRole('button', { name: 'Move to Trash', exact: true }).tap();
+		await expect(hat).toHaveCount(0);
+		await expect(helmet).toHaveCount(0);
+		const notice = page.locator('.bu-toast').filter({ hasText: 'Moved 2 items to Trash' });
+		await notice.getByRole('button', { name: 'Undo', exact: true }).tap();
+		await expect(hat).toHaveAttribute('aria-pressed', 'true');
+		await expect(helmet).toHaveAttribute('aria-pressed', 'false');
+	});
+
+	test('touch Edit keeps another tab’s outfit through Trash and Undo', async ({ page }, info) => {
+		await editableCopy(page, devBaseURL(info));
+		const head = section(page, 'Head');
+		const helmet = head.getByRole('button', { name: /^Steel helmet/ });
+		if ((await helmet.getAttribute('aria-pressed')) !== 'true') await helmet.tap();
+		await expect(helmet).toHaveAttribute('aria-pressed', 'true');
+		const newerBack = await page.evaluate(async () => {
+			const studioPath = '/src/studio/state.svelte.ts';
+			const dbPath = '/src/lib/store/db.ts';
+			const { doc, flushSave } = await import(studioPath);
+			const db = await import(dbPath);
+			await flushSave();
+			const back = doc.items.back === 'cape_red' ? null : 'cape_red';
+			await db.update(
+				'projects',
+				doc.id,
+				(rec: import('../../src/lib/store/project.ts').DressedRecord) => {
+					const preset = rec.dress?.current ?? rec.manifest.presets[0];
+					rec.dress = {
+						current: {
+							items: { ...preset.items, head: doc.items.head, back },
+							variants: { ...preset.variants }
+						}
+					};
+					return rec;
+				}
+			);
+			return back;
+		});
+		await head.getByRole('button', { name: 'More actions for Head', exact: true }).tap();
+		await page.getByRole('menuitem', { name: 'Edit', exact: true }).tap();
+		await head.getByRole('checkbox', { name: /^Steel helmet/ }).tap();
+		await head.getByRole('button', { name: 'Trash…', exact: true }).tap();
+		await page
+			.getByRole('alertdialog')
+			.getByRole('button', { name: 'Move to Trash', exact: true })
+			.tap();
+		await expect(helmet).toHaveCount(0);
+		const notice = page.locator('.bu-toast').filter({ hasText: 'Moved Steel helmet to Trash' });
+		await notice.getByRole('button', { name: 'Undo', exact: true }).tap();
+		await expect(helmet).toHaveAttribute('aria-pressed', 'true');
+		const saved = await page.evaluate(async () => {
+			const studioPath = '/src/studio/state.svelte.ts';
+			const dbPath = '/src/lib/store/db.ts';
+			const { doc, flushSave } = await import(studioPath);
+			const db = await import(dbPath);
+			await flushSave();
+			return (await db.get('projects', doc.id)).dress.current.items;
+		});
+		expect(saved).toMatchObject({ head: 'helmet_steel', back: newerBack });
+	});
+});
+test.describe('bulk Try on Edit on touch', () => {
+	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+	test('touch Edit keeps two paid folders recoverable and restores a folder after its last looks are trashed', async ({
+		page
+	}, info) => {
+		await editableCopy(page, devBaseURL(info), ['add-drafts']);
+		const folders = ['Travel hats', 'Scout hats'];
+		const receipts = await page.evaluate(async (names) => {
+			const dbPath = '/src/lib/store/db.ts';
+			const studioPath = '/src/studio/state.svelte.ts';
+			const projectPath = '/src/lib/store/project.ts';
+			const variationPath = '/src/lib/items/variations.ts';
+			const pngPath = '/src/lib/image/pngraw.ts';
+			const db = await import(dbPath);
+			const { doc } = await import(studioPath);
+			const { loadProject } = await import(projectPath);
+			const { planItemVariants } = await import(variationPath);
+			const { decodePngBytes, encodePngBytes } = await import(pngPath);
+			const ctx = await loadProject(doc.id);
+			const batches: NonNullable<StoredProject['itemVariations']> = {};
+			const receipts: string[] = [];
+			for (const [index, name] of names.entries()) {
+				const input = {
+					name,
+					prompt: 'A red cap',
+					slot: 'head',
+					count: 6,
+					model: 'automatic' as const
+				};
+				const { plan, request } = await planItemVariants(ctx, input, 733 + index);
+				const body = request.body as InpaintV3;
+				const decode = (image: InpaintV3['inpainting_image']) =>
+					decodePngBytes(Uint8Array.from(atob(image.image.base64), (c) => c.charCodeAt(0)));
+				const [sheet, mask]: [Img, Img] = await Promise.all([
+					decode(body.inpainting_image),
+					decode(body.mask_image)
+				]);
+				for (const [cell, color] of [
+					[160, 68, 36, 255],
+					[40, 47, 168, 255]
+				].entries()) {
+					for (let y = 12; y < 19; y++)
+						for (let x = 20; x < 44; x++) {
+							const pixel = (y * sheet.w + x + cell * 64) * 4;
+							if (mask.data[pixel] === 255) sheet.data.set(color, pixel);
+						}
+				}
+				const sha = await db.putBlob(await encodePngBytes(sheet));
+				const id = `bulk-fixture-${index}`;
+				const receiptId = `bulk-fixture-receipt-${index}`;
+				const receipt = {
+					id: receiptId,
+					label: name,
+					method: 'POST',
+					endpoint: plan.endpoint,
+					params: {},
+					inputs: [],
+					requestHash: plan.requestHash,
+					state: 'done',
+					attempts: 1,
+					nextAt: 0,
+					createdAt: Date.now(),
+					gens: 10,
+					usd: 0,
+					jobs: [
+						{ id: receiptId, status: 'completed', done: true, results: [{ label: 'image/0', sha }] }
+					]
+				};
+				await db.put('jobs', receiptId, receipt);
+				if (index === 0)
+					await db.put('jobs', 'unreferenced-fixture', { ...receipt, id: 'unreferenced-fixture' });
+				batches[id] = { id, input, plan, receiptId, finishes: {}, accepted: [] };
+				receipts.push(receiptId);
+			}
+			await db.update('projects', doc.id, (rec: StoredProject) => ({
+				...rec,
+				itemVariations: batches
+			}));
+			return receipts;
+		}, folders);
+
+		await reloadStudio(page);
+		const tryOn = page.getByRole('tab', { name: 'Try on', exact: true });
+		await tryOn.tap();
+		const more = page.getByRole('button', { name: 'More actions for Try on', exact: true });
+		const edit = page.getByRole('menuitem', { name: 'Edit', exact: true });
+		const done = page.getByRole('button', { name: 'Done', exact: true });
+		const trash = page.getByRole('button', { name: 'Trash…', exact: true });
+		const tile = (name: string) => page.getByRole('button', { name, exact: true });
+		const checkbox = (name: string) => page.getByRole('checkbox', { name, exact: true });
+		const confirm = async (title: string) => {
+			await trash.tap();
+			const alert = page.getByRole('alertdialog', { name: title, exact: true });
+			await alert.getByRole('button', { name: 'Move to Trash', exact: true }).tap();
+			await expect(alert).toHaveCount(0);
+		};
+		const undo = async (name: string) =>
+			page
+				.locator('.bu-toast')
+				.filter({ hasText: `Moved ${name} to Trash` })
+				.getByRole('button', { name: 'Undo', exact: true })
+				.tap();
+
+		await tile(folders[0]).tap();
+		await more.tap();
+		await edit.tap();
+		await expect(trash).toBeDisabled();
+		await done.tap();
+		await expect(more).toBeFocused();
+		await more.tap();
+		await edit.tap();
+		await checkbox(folders[0]).tap();
+		await page.locator('[data-rail="head"]').tap();
+		await expect(checkbox(folders[0])).toHaveCount(0);
+		await expect(section(page, 'Head')).toBeInViewport();
+		await page.locator('[data-rail-equipped]').tap();
+		await more.tap();
+		await edit.tap();
+		await expect(trash).toBeDisabled();
+		for (const name of folders) await checkbox(name).tap();
+		await confirm('Move 2 folders to Trash?');
+		for (const name of folders) await expect(tile(name)).toHaveCount(0);
+
+		await expect(more).toBeFocused();
+		await expect
+			.poll(() =>
+				page.evaluate(async () => {
+					const queuePath = '/src/lib/pixellab/queue.ts';
+					return (await import(queuePath)).queue.role;
+				})
+			)
+			.not.toBe('follower');
+
+		const kept = await page.evaluate(async (ids) => {
+			const studioPath = '/src/studio/state.svelte.ts';
+			const dbPath = '/src/lib/store/db.ts';
+			const { cleanUp } = await import(studioPath);
+			const db = await import(dbPath);
+			const outcome = await cleanUp();
+			return {
+				dropped: outcome.jobs,
+				kept: await Promise.all(ids.map(async (id) => !!(await db.get('jobs', id))))
+			};
+		}, receipts);
+		expect(kept).toEqual({ dropped: 1, kept: [true, true] });
+		await undo('2 folders');
+		for (const name of folders) await expect(tile(name)).toHaveAccessibleDescription('2 looks');
+
+		await tile(folders[0]).tap();
+		await tile('Travel hats 1').tap();
+		await expect(tile('Travel hats 1')).toHaveAttribute('aria-pressed', 'true');
+		const folderMore = page.getByRole('button', {
+			name: 'More options for Travel hats',
+			exact: true
+		});
+		await folderMore.tap();
+		await edit.tap();
+		await checkbox('Travel hats 2').tap();
+		await page.locator('.world-stage').focus();
+		await page.keyboard.press('Escape');
+		await expect(folderMore).toBeFocused();
+		await expect(tile('Travel hats 1')).toHaveAttribute('aria-pressed', 'true');
+		await folderMore.tap();
+		await edit.tap();
+		await checkbox('Travel hats 1').tap();
+		await checkbox('Travel hats 2').tap();
+		await confirm('Move 2 looks from Travel hats to Trash?');
+		await expect(tile(folders[0])).toHaveCount(0);
+		await expect(tile(folders[1])).toBeVisible();
+		await undo('2 looks');
+		await tile(folders[0]).tap();
+		await expect(tile('Travel hats 1')).toBeVisible();
+		await expect(tile('Travel hats 2')).toBeVisible();
+	});
 });

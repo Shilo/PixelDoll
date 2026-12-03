@@ -1263,10 +1263,8 @@
 			"noZip": "利用できるZIPはありません",
 			"readyNotes": "準備完了・",
 			"seeNotes": "エクスポートの注意事項を確認してください",
-			"editableSource": "PixelDollの編集用データを含める",
-			"editableSourceHint": "元の画像と編集データを追加し、このZIPをPixelDollで開き直せるようにします。",
-			"directionStrips": "方向別のストリップを含める",
-			"directionStripsHint": "GameMakerなどのツール向けの横長PNGを、ZIPとリンク済みのプロジェクトフォルダーに追加します。",
+			"editableSource": "PixelDollで開き直す",
+			"editableSourceHint": "元の画像と編集データを含め、後でこのZIPをインポートできるようにします。",
 			"downloadArtwork": "アートワークのZIPをダウンロード",
 			"downloadSize": "ZIPをダウンロード・{size} KB",
 			"description": "{name}：{detail}"
@@ -1285,6 +1283,8 @@
 			"dressed": "着せ替え済みキャラクターのシートを含める",
 			"dressedHint": "現在の見た目と保存済みの各コーディネートについて、素体と装備中のアイテムを合成したPNGスプライトシートを追加します。RPG Maker以外では個別のレイヤーも必ず含まれます。RPG Makerでは合成済みのシートのみ出力します。",
 			"actionLayers": "移動攻撃のレイヤー",
+			"directionStrips": "方向別のストリップを含める",
+			"directionStripsHint": "PNG + JSON のみ。 GameMakerなどのツール向けの横長PNGを、ZIPとリンク済みのプロジェクトフォルダーに追加します。",
 			"actionLayersHint": "歩きながらの攻撃に使える体のパーツを ZIP に追加します。プレイモードで「攻撃しながら歩く」がオフでも、そのモードの動作と腰位置の設定を使います。これらのレイヤーを使うのは Phaser、GDevelop、Godot、Unity のみです。",
 			"actionLayersOn": "オン",
 			"actionLayersOff": "オフ",
@@ -1581,7 +1581,7 @@
 			"tooManyPixels": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。アイテムまたはモーションを減らしてエクスポートしてください。",
 			"tooManyPixelsStates": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。ステートを減らして選択するか、モーションを減らしてエクスポートしてください。",
 			"multipleFolders": "このZIPには複数のキャラクターフォルダーが含まれています。キャラクターフォルダーが1つだけのZIPを選んでください。1つのmetadata.jsonに含まれるPixelLabの複数のステートには対応しています。",
-			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。 PixelDollのエクスポートを開き直すには、ダウンロード前に「PixelDollの編集用データを含める」をオンにしてください。",
+			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。 PixelDollのエクスポートを開き直すには、ダウンロード前に「PixelDollで開き直す」をオンにしてください。",
 			"incompatible": "このキャラクターには互換性がありません：{details}",
 			"noVisibleBase": "キャラクターに表示可能な素体のフレームがありません。",
 			"archivePixels": "このアーカイブは画像のピクセル数が多すぎます。小さいキャラクターにするか、モーションを減らしてエクスポートしてください。",
@@ -2993,6 +2993,24 @@
 			"savedFrameMissing": "このアイテムの保存済みフレームがストレージにありません。",
 			"itemSheetChanged": "シートの価格を計算した後に、このアイテムまたはモーションが変更されました。アイテムを開き直して、もう一度確認してください。生成はリクエストしていません。",
 			"itemSheetNoView": "PixelLabはどの向きにもアイテムを描かなかったため、何も保存していません。シートはアクティビティに残っています。"
+		}
+	},
+	"bulkEdit": {
+		"edit": "編集",
+		"selected": "{n} 件を選択中",
+		"trash": "ゴミ箱へ…",
+		"from": "{name}の{selection}",
+		"restore": "設定 → ゴミ箱から復元できます。",
+		"restoreWorn": "装備中のアイテムが外れます。設定 → ゴミ箱から復元できます。",
+		"changed": "選択内容が変わりました。確認してからやり直してください。",
+		"itemCount": {
+			"other": "アイテム{n}点"
+		},
+		"lookCount": {
+			"other": "試着案{n}件"
+		},
+		"folderCount": {
+			"other": "フォルダー{n}個"
 		}
 	},
 	"itemDrafts": {

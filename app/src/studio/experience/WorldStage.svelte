@@ -538,7 +538,15 @@
 		return true;
 	}
 	function key(e: KeyboardEvent) {
-		if (e.target !== host || ui.sheet || e.ctrlKey || e.metaKey || e.altKey || e.isComposing)
+		if (
+			e.defaultPrevented ||
+			e.target !== host ||
+			ui.sheet ||
+			e.ctrlKey ||
+			e.metaKey ||
+			e.altKey ||
+			e.isComposing
+		)
 			return;
 		const k = e.key.toLowerCase();
 		if (k === 'escape' && document.fullscreenElement) return;
