@@ -88,6 +88,8 @@ export interface ExportOptions {
 }
 export interface ExportResult {
 	entries: ZipEntry[];
+	/** Publishable files when the downloadable ZIP also contains editable source. */
+	withoutEditable?: readonly ZipEntry[];
 	bundle?: RuntimeBundle;
 	warnings: string[];
 	errors: string[];
@@ -414,6 +416,17 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 						: await encodePngBytes(f.data)
 		}))
 	);
+	const withoutEditable = projectFiles.length
+		? [
+				{
+					name: 'README.txt',
+					data: enc.encode(
+						packageReadme(m, files, { runtimePath, includeEditable: false, rpgGuide })
+					)
+				},
+				...entries.slice(1)
+			]
+		: undefined;
 	entries.push(...projectFiles);
 	// Only files built from text can carry the export time; their sources are kept so another time costs no encoding.
 	const text = new Map<number, string>();
@@ -422,6 +435,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	});
 	return {
 		entries,
+		withoutEditable,
 		...(runtime && runtimeEngine
 			? {
 					bundle: {
@@ -508,11 +522,14 @@ export async function exportZip(
 	const sections = notes && warnings.length ? [warnings.join('\n')] : [];
 	const appearance = r.appearanceNotes?.map(({ text }) => text) ?? [];
 	if (appearance.length) sections.push(['Accepted artwork findings', ...appearance].join('\n'));
-	if (sections.length)
-		r.entries.push({
+	if (sections.length) {
+		const entry = {
 			name: 'Export notes.txt',
 			data: new TextEncoder().encode(sections.join('\n\n'))
-		});
+		};
+		r.entries.push(entry);
+		if (r.withoutEditable) r.withoutEditable = [...r.withoutEditable, entry];
+	}
 	const oversized = () => ({ ...oversizedExport(), warnings, warningMessages, zip: null });
 	if (!fitsEditableZip(r.entries)) return oversized();
 	if (o.filesOnly || o.layout === 'folder')

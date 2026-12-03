@@ -1,4 +1,6 @@
 <script lang="ts">
+	import '../lib/sync/cloud-copy.ts';
+	import { SYNC_CONFIG } from '../lib/sync/config.ts';
 	import { exportActionLayering } from './exportLayering.ts';
 	import { MediaQuery } from 'svelte/reactivity';
 	import SettingsItemButton from './SettingsItemButton.svelte';
@@ -42,7 +44,7 @@
 	import type { DirectionName, Engine } from '../lib/store/manifest.ts';
 	import { ui, doc, store, toast, lookWithSharedPreviews } from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
-	import { ChevronRight, CodeXml, Download, Settings2, TriangleAlert } from './icons.ts';
+	import { ChevronRight, CodeXml, Download, Github, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
 	import { getLocale, t } from 'svelte-whisper';
 	import { formatList } from './displayDirectionProblem.ts';
@@ -56,6 +58,9 @@
 	import { slotLabelMessage } from './slots.ts';
 	import RichMessage from './RichMessage.svelte';
 	import ProjectFolderButton from './ProjectFolderButton.svelte';
+	import Lazy from './Lazy.svelte';
+	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import type { ZipEntry } from '../lib/store/zip.ts';
 	import ProjectFolderSetting from './ProjectFolderSetting.svelte';
 	let {
 		embedded = false,
@@ -265,6 +270,7 @@
 		zip: Uint8Array | null;
 		fileId?: string;
 		files: string[];
+		entries?: readonly ZipEntry[];
 		warnings: string[];
 		warningMessages?: Map<string, Message>;
 		appearanceNotes: { text: string; display: Message }[];
@@ -279,6 +285,8 @@
 		/** The exception behind a failed preparation, for Report. */
 		cause?: unknown;
 	} | null>(null);
+	let githubExport = $state.raw<{ entries: readonly ZipEntry[]; fileId: string; format: string }>();
+	const loadGitHubExport = () => import('./PublishGitHub.svelte');
 	let busy = $state(false);
 	let attempt = $state(0);
 	let includeEditable = $state(false);
@@ -658,10 +666,12 @@
 		})()
 			.then((r) => {
 				if (stale) return;
+				// Repository publishing only needs engine assets. The editable source stays in the ZIP.
 				result = {
 					zip: r.zip,
 					fileId: characterZipId(snapshot.manifest),
 					files: r.entries.map((x) => x.name),
+					entries: r.kind === 'requested' ? (r.withoutEditable ?? r.entries) : undefined,
 					warnings: r.warnings,
 					warningMessages: r.kind === 'failed' ? undefined : r.warningMessages,
 					appearanceNotes: r.kind === 'requested' ? (r.appearanceNotes ?? []) : [],
@@ -771,6 +781,20 @@
 				></span
 			>{/if}</span
 	>
+	{#if !workspaceCopy && SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint && result?.kind === 'requested'}
+		<button
+			type="button"
+			class="bu-action btn lg"
+			data-variant="outline"
+			disabled={pendingExport || !ready}
+			onclick={() => {
+				if (result?.entries && result.fileId)
+					githubExport = { entries: result.entries, fileId: result.fileId, format: engine };
+			}}
+		>
+			<Github size={16} />{t('github.commit')}
+		</button>
+	{/if}
 	{#if ready && !pendingExport && result?.kind === 'failed' && result.retryable}
 		<button
 			class="bu-action btn primary lg"
@@ -1262,6 +1286,16 @@
 			{/if}
 		{/key}
 	</Sheet>
+{/if}
+
+{#if githubExport}
+	<Lazy
+		load={loadGitHubExport}
+		sheet={false}
+		{...githubExport}
+		onclose={() => (githubExport = undefined)}
+		onLoadError={() => (githubExport = undefined)}
+	/>
 {/if}
 
 <style>

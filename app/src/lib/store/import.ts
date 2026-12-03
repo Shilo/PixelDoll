@@ -36,7 +36,7 @@ import { validateBodyFitting } from './body-fitting-archive.ts';
 import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
 import { validAnimationJointObservations } from './animation-joint-archive.ts';
 import {
-	mergeOutfitExport,
+	mergeOutfitExports,
 	outfitRoot,
 	paperDollItems,
 	paperDollRoot,
@@ -45,7 +45,9 @@ import {
 	sheetColumns,
 	untuckFromSheet,
 	wornVariants,
-	type PaperDollArchive
+	type PaperDollArchive,
+	type PaperDollVariant,
+	type SourceCell
 } from './paperdoll-import.ts';
 import * as db from './db.ts';
 import type { WhisperKey, WhisperVars } from 'svelte-whisper';
@@ -327,13 +329,27 @@ export async function projectEntries(
 	return entries;
 }
 
+/** The character ids of the states a PixelLab character ZIP lists, for fetching their equipment. */
+function characterStateIds(files: Map<string, Uint8Array>): string[] {
+	try {
+		const meta: unknown = JSON.parse(new TextDecoder().decode(files.get('metadata.json')));
+		const states = object(meta) && Array.isArray(meta.states) ? meta.states : [];
+		return states
+			.map((state) => (object(state) && object(state.character) ? state.character.id : undefined))
+			.filter(isCharacterId);
+	} catch {
+		return []; // An unreadable metadata.json fails in pixelLab() with its own message.
+	}
+}
+
 export async function readCharacterZip(
 	bytes: Uint8Array,
 	stateId?: string,
 	animationStateIds?: readonly string[] | 'all',
 	poseStateIds: PoseSelection = [],
-	/** The API equipment export of `stateId`, layered onto that state of PixelLab's character ZIP. */
-	equipment?: Uint8Array
+	/** The API equipment exports of the character ZIP's states, by state id, for the ids it lists: each is layered onto its
+	 *  own state (mergeOutfitExports). */
+	equipment?: (stateIds: readonly string[]) => Promise<ReadonlyMap<string, Uint8Array>>
 ): Promise<ImportedCharacter> {
 	let files = await unzip(bytes);
 	// Downloads often wrap the character in one enclosing folder.
@@ -361,11 +377,31 @@ export async function readCharacterZip(
 	if (files.has('project.json')) result = await editable(files);
 	else if (files.has('metadata.json')) {
 		checkArchivePixels(files.values());
-		let archive: PaperDollArchive | undefined;
+		let archive: PaperDollArchive | undefined, notes: PaperDollArchive | undefined;
 		if (equipment && stateId) {
-			const layers = await unzip(equipment);
-			checkArchivePixels(layers.values());
-			archive = await mergeOutfitExport(files, layers, stateId, image);
+			const exports = new Map<string, Map<string, Uint8Array>>();
+			// The standing State always: an older ZIP without a states list still names it.
+			const ids = characterStateIds(files);
+			if (!ids.some((id) => id.toLowerCase() === stateId.toLowerCase())) ids.unshift(stateId);
+			for (const [id, bytes] of await equipment(ids)) {
+				let layers: Map<string, Uint8Array>;
+				try {
+					layers = await unzip(bytes);
+					checkArchivePixels(layers.values());
+				} catch (error) {
+					// The standing State's unreadable download fails as before; another State's only loses its own items
+					// (an export without outfit.json is left out with a note).
+					if (id.toLowerCase() === stateId.toLowerCase()) throw error;
+					layers = new Map();
+				}
+				exports.set(id, layers);
+			}
+			if (exports.size) {
+				const merged = await mergeOutfitExports(files, exports, stateId, image);
+				// No State it could be layered on: only its notes come in.
+				if (merged.views.length) archive = merged;
+				else notes = merged;
+			}
 		}
 		result = await pixelLab(
 			archive?.files ?? files,
@@ -374,15 +410,11 @@ export async function readCharacterZip(
 			poseStateIds,
 			archive
 		);
-		if (archive) {
-			result.warnings.push(...archive.warnings);
-			result.warningKeys?.push(...archive.warningKeys);
-		} else if (equipment) {
-			result.warnings.push(
-				'PixelLab’s equipment for this character shows a different body, so its items were left out.'
-			);
-			result.warningKeys?.push(message('import.warning.equipmentMismatch'));
-		}
+		for (const source of [archive, notes])
+			if (source) {
+				result.warnings.push(...source.warnings);
+				result.warningKeys?.push(...source.warningKeys);
+			}
 	} else if (layered !== undefined || outfit !== undefined) {
 		checkArchivePixels(files.values());
 		const archive =
@@ -765,6 +797,19 @@ async function pixelLab(
 					'The PixelLab export has duplicate character state IDs.',
 					'import.error.stateIds'
 				);
+			// UUIDs ignore case: a requested ID takes the archive's spelling (an exact match first, then the only one
+			// that differs by case alone), so a link or pasted ID in capitals still finds its State.
+			const spelled = (id: string) => {
+				if (meta.states!.some((s) => s.character.id === id)) return id;
+				const same = meta.states!.filter((s) => s.character.id.toLowerCase() === id.toLowerCase());
+				return same.length === 1 ? same[0].character.id : id;
+			};
+			if (stateId) stateId = spelled(stateId);
+			if (Array.isArray(animationStateIds)) animationStateIds = animationStateIds.map(spelled);
+			poseStateIds =
+				'exclude' in poseStateIds
+					? { exclude: poseStateIds.exclude.map(spelled) }
+					: poseStateIds.map(spelled);
 			const declared = new Set<string>(),
 				owners = new Map<string, Set<string>>();
 			const parsed = meta.states.map((state) => {
@@ -1296,16 +1341,20 @@ async function pixelLab(
 		const managedId = [stateId, meta.character?.id, meta.id].find(isCharacterId);
 		const standing = async (path: string) => (await put(path))!;
 		const restId = DEFAULT_MOVE;
-		// Where each source frame landed, so a paper-doll layer drawn on it lands on the same cell.
-		const sourceCells = new Map<
-			string,
-			{ move: string; dir: DirectionName; index: number; length: number }
-		>();
+		// Every cell each source frame landed on, so a paper-doll layer drawn on it lands on each of them: clips that share
+		// a picture (a move reusing a standing view, a pose, or the same frames listed twice) all wear its gear.
+		const sourceCells = new Map<string, SourceCell[]>();
+		const landed = (path: string, cell: SourceCell) => {
+			const at = sourceCells.get(path) ?? [];
+			if (!at.some((c) => c.move === cell.move && c.dir === cell.dir && c.index === cell.index))
+				at.push(cell);
+			sourceCells.set(path, at);
+		};
 		cells[restId] = {};
 		const artOffset: NonNullable<Manifest['rig']['artOffset']> = {};
 		for (const r of rotations) {
 			cells[restId][r.dir] = [await standing(r.path)];
-			sourceCells.set(r.path, { move: restId, dir: r.dir, index: 0, length: 1 });
+			landed(r.path, { move: restId, dir: r.dir, index: 0, length: 1 });
 			if (managedId) {
 				// Managed motion is centered on the PixelLab canvas. Keep the vertical padding applied to Standing.
 				const rows = placedAt.get(r.path)![1] - Math.floor((frame - frameSize(r.path).h) / 2);
@@ -1320,6 +1369,15 @@ async function pixelLab(
 				.toLowerCase()
 				.replace(/[^a-z0-9_-]+/g, '-')
 				.replace(/^[^a-z0-9]+|[-_]+$/g, '') || 'move';
+		// A move only a state's equipment export has is framed against that state's standing view, which is placed here even
+		// when the state's pose itself is not imported.
+		for (const { standing: path } of paperDoll?.canvas.values() ?? [])
+			if (path && !placedAt.has(path) && files.has(path))
+				placedAt.set(
+					path,
+					normalize(await decode(path), frame, frame, ALPHA_THRESHOLD, centered ? frame : char, 0)
+						.offset
+				);
 		for (const move of groups) {
 			let id = slug(move.name);
 			if (move.sibling && animations.some((a) => a.id === id))
@@ -1336,7 +1394,7 @@ async function pixelLab(
 				if (row.length === frames.length) {
 					cells[id][dir] = row;
 					for (const [index, { path }] of frames.entries())
-						sourceCells.set(path, { move: id, dir, index, length: frames.length });
+						landed(path, { move: id, dir, index, length: frames.length });
 				} else
 					leaveOut(
 						move.name,
@@ -1356,7 +1414,11 @@ async function pixelLab(
 			const name = stateClipName(id);
 			while (animations.some((animation) => animation.id === id)) id += '-copy';
 			cells[id] = {};
-			for (const { dir, path } of pose.rotations) cells[id][dir] = [await standing(path)];
+			for (const { dir, path } of pose.rotations) {
+				cells[id][dir] = [await standing(path)];
+				// That state's equipment, when PixelLab drew it, shows on its pose too.
+				landed(path, { move: id, dir, index: 0, length: 1 });
+			}
 			animations.push({
 				id,
 				kind: 'state',
@@ -1424,11 +1486,28 @@ async function pixelLab(
 			}
 			return layers.size ? [{ ...variant, layers }] : [];
 		});
+		// A frame of an item that cannot be kept (a damaged picture, or art past the cell) is left out, like a mismatched
+		// layer.
+		const dropItemFrame = (variant: PaperDollVariant, base: string) => {
+			variant.layers.delete(base);
+			const text = `Some frames of “${variant.name}” were left out: they do not fit the character's frames.`;
+			if (!warnings.includes(text)) {
+				warnings.push(text);
+				warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
+			}
+		};
 		for (const variant of variants)
 			for (const [base, layer] of variant.layers) {
 				if (placedLayers.has(layer)) continue;
+				let picture: Img;
+				try {
+					picture = await image(required(files, layer));
+				} catch {
+					dropItemFrame(variant, base);
+					continue;
+				}
 				const n = normalize(
-					await image(required(files, layer)),
+					picture,
 					frame,
 					frame,
 					ALPHA_THRESHOLD,
@@ -1437,13 +1516,7 @@ async function pixelLab(
 					placedAt.get(base)
 				);
 				if (n.cutPx) {
-					// Art past the cell cannot be kept: that frame of the item is left out, like a mismatched layer.
-					variant.layers.delete(base);
-					const text = `Some frames of “${variant.name}” were left out: they do not fit the character's frames.`;
-					if (!warnings.includes(text)) {
-						warnings.push(text);
-						warningKeys.push(message('import.warning.paperDollLayers', { item: variant.name }));
-					}
+					dropItemFrame(variant, base);
 					continue;
 				}
 				semi += n.semiAlpha;

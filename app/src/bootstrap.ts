@@ -7,6 +7,7 @@ import { app, getKeyRevision, setKey } from './lib/app.svelte.ts';
 import { workspaceCopy } from './lib/store/workspace-mode.ts';
 import { displayError, setupI18n } from './lib/i18n.ts';
 import { errorKey, errorText } from './lib/message.ts';
+import { startCloudSync } from './lib/sync/connection.ts';
 import { startupBegan } from './studio/state.svelte.ts';
 
 export async function launchStudio() {
@@ -86,4 +87,5 @@ export async function launchStudio() {
 
 	mount(App, { target });
 	startup?.remove();
+	if (!workspaceCopy) startCloudSync();
 }

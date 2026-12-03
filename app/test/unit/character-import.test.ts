@@ -34,6 +34,7 @@ import {
 	readCharacterZip
 } from '../../src/lib/store/import.ts';
 import { unzip, zip, type ZipEntry } from '../../src/lib/store/zip.ts';
+import { mergeOutfitExports } from '../../src/lib/store/paperdoll-import.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 const enc = new TextEncoder();
@@ -2248,7 +2249,12 @@ test('Import from PixelLab layers a state’s equipment export onto its characte
 			shift(sprite(60, 22), 51, 1, 2)
 		)
 	]);
-	const imported = await readCharacterZip(character, idle, 'all', [], equipment);
+	const asked: (readonly string[])[] = [];
+	const imported = await readCharacterZip(character, idle, 'all', [], async (ids) => {
+		asked.push(ids);
+		return new Map([[idle, equipment]]);
+	});
+	expect(asked).toEqual([[idle, other]]);
 	const { manifest: m } = imported.project;
 	expect(imported.states?.map((state) => state.id)).toEqual([idle, other]);
 	expect(m.rig.view).toBe('high top-down');
@@ -2264,10 +2270,345 @@ test('Import from PixelLab layers a state’s equipment export onto its characte
 		cellImg(imported.project, bodyLayer, 'default', 'east', 0)
 	);
 	expect(validate(imported.project)).toEqual([]);
-	// Another state's equipment cannot line up with this body: the character comes in without it, with a note.
-	const wrong = await readCharacterZip(character, other, 'all', [], equipment);
+	// Equipment that does not show its own state's body cannot line up: the character comes in without it, with a note.
+	const wrong = await readCharacterZip(
+		character,
+		other,
+		'all',
+		[],
+		async () => new Map([[other, equipment]])
+	);
 	expect(wrong.project.manifest.items.filter((item) => item.slot !== 'body')).toEqual([]);
 	expect(wrong.warningKeys).toContainEqual({ key: 'import.warning.equipmentMismatch' });
+});
+
+test('Import from PixelLab brings every state’s equipment, one item per piece of gear the states share', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const idle = '44444444-4444-4444-8444-444444444444',
+		fish = '55555555-5555-4555-8555-555555555555';
+	const idleBody = sprite(100, 18),
+		fishBody = sprite(90, 18),
+		walk = sprite(100, 19),
+		cast = sprite(90, 19);
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: enc.encode(
+				JSON.stringify({
+					states: [
+						{
+							character: { id: idle, name: 'Idle', size: { width: 48, height: 48 } },
+							folder: 'Idle',
+							frames: {
+								rotations: { east: 'Idle/rotations/east.png' },
+								animations: { walk: { east: ['Idle/animations/walk/east/frame_000.png'] } }
+							}
+						},
+						{
+							character: { id: fish, name: 'Fish', size: { width: 48, height: 48 } },
+							folder: 'Fish',
+							frames: {
+								rotations: { east: 'Fish/rotations/east.png' },
+								animations: { cast: { east: ['Fish/animations/cast/east/frame_000.png'] } }
+							}
+						}
+					]
+				})
+			)
+		},
+		await png('Idle/rotations/east.png', idleBody),
+		await png('Idle/animations/walk/east/frame_000.png', walk),
+		await png('Fish/rotations/east.png', fishBody),
+		await png('Fish/animations/cast/east/frame_000.png', cast)
+	]);
+	const helm = 'A polished steel knight’s helmet with a narrow visor';
+	const outfit = (items: object[], animations: object[]) =>
+		enc.encode(
+			JSON.stringify({
+				character: 'Hero',
+				canvas: { width: 48, height: 48 },
+				directions: ['east'],
+				draw_order: ['hands', 'head'],
+				items,
+				animations
+			})
+		);
+	const idleEquipment = await zip([
+		{
+			name: 'outfit.json',
+			data: outfit(
+				[
+					{ slot: 'head', name: helm, worn: true, folder: 'items/head-helm-1', covers_hair: true },
+					{ slot: 'hands', name: 'Brown rod', worn: true, folder: 'items/hands-rod-2' },
+					// Two pieces PixelLab describes alike: neither can be told apart from the fish state's one.
+					{ slot: 'hands', name: 'Glove', worn: false, folder: 'items/hands-glove-3' },
+					{ slot: 'hands', name: 'Glove', worn: false, folder: 'items/hands-glove-4' },
+					{
+						slot: 'head',
+						name: 'Hood',
+						worn: false,
+						folder: 'items/head-hood-5',
+						covers_hair: true
+					}
+				],
+				[{ name: 'walk', folder: 'walk-1', framing: {} }]
+			)
+		},
+		await png('bare/rotations/east.png', idleBody),
+		await png('bare/animations/walk-1/east/frame_000.png', walk),
+		await png('items/head-helm-1/rotations/east.png', sprite(60, 18)),
+		await png('items/head-helm-1/animations/walk-1/east/frame_000.png', sprite(60, 19)),
+		await png('items/hands-rod-2/rotations/east.png', sprite(200, 30)),
+		await png('items/hands-glove-3/rotations/east.png', sprite(210, 30)),
+		await png('items/hands-glove-4/rotations/east.png', sprite(220, 30)),
+		await png('items/head-hood-5/rotations/east.png', sprite(70, 18))
+	]);
+	const fishEquipment = await zip([
+		{
+			name: 'outfit.json',
+			data: outfit(
+				[
+					// The same helmet, drawn again for this pose.
+					{ slot: 'head', name: helm, worn: true, folder: 'items/head-helm-9', covers_hair: true },
+					{
+						slot: 'hands',
+						name: 'Brown rod in both hands',
+						worn: true,
+						folder: 'items/hands-rod-8'
+					},
+					{ slot: 'hands', name: 'Glove', worn: false, folder: 'items/hands-glove-7' },
+					{ slot: 'hands', name: 'Glove', worn: false, folder: 'items/hands-glove-10' },
+					// Shows the hair where the standing state's hood hides it: not the same piece.
+					{
+						slot: 'head',
+						name: 'Hood',
+						worn: false,
+						folder: 'items/head-hood-6',
+						covers_hair: false
+					}
+				],
+				[
+					{ name: 'cast', folder: 'cast-1', framing: {} },
+					// Only this export has it, on an odd larger canvas framed against the fish pose.
+					{
+						name: 'reel',
+						folder: 'reel-2',
+						framing: { east: { dx: 1, dy: 2, width: 51, height: 51 } }
+					}
+				]
+			)
+		},
+		await png('bare/rotations/east.png', fishBody),
+		await png('bare/animations/cast-1/east/frame_000.png', cast),
+		await png('bare/animations/reel-2/east/frame_000.png', shift(fishBody, 51, 1, 2)),
+		await png('items/head-helm-9/rotations/east.png', sprite(61, 18)),
+		await png('items/head-helm-9/animations/cast-1/east/frame_000.png', sprite(61, 19)),
+		await png('items/hands-rod-8/rotations/east.png', sprite(201, 30)),
+		await png(
+			'items/hands-rod-8/animations/reel-2/east/frame_000.png',
+			shift(sprite(201, 30), 51, 1, 2)
+		),
+		await png('items/hands-glove-7/rotations/east.png', sprite(211, 30)),
+		await png('items/hands-glove-10/rotations/east.png', sprite(212, 30)),
+		await png('items/head-hood-6/rotations/east.png', sprite(71, 18))
+	]);
+	const read = (poses: Parameters<typeof readCharacterZip>[3], fishZip = fishEquipment) =>
+		readCharacterZip(character, idle, 'all', poses, async (ids) => {
+			expect(ids).toEqual([idle, fish]);
+			return new Map([
+				[idle, idleEquipment],
+				[fish, fishZip]
+			]);
+		});
+	const imported = await read({ exclude: [] });
+	const { manifest: m } = imported.project;
+	const pose = m.rig.animations.find((clip) => clip.kind === 'state')!.id;
+	expect(m.rig.animations.map((clip) => clip.id)).toEqual([
+		'default',
+		'walk',
+		'cast',
+		'reel',
+		pose
+	]);
+	const items = m.items.filter((item) => item.slot !== 'body');
+	// Stacked hands under head, as PixelLab draws them; the fish state's own pieces keep their names, told apart when
+	// they would clash.
+	expect(items.map((item) => item.name)).toEqual([
+		'Brown rod',
+		'Glove',
+		'Glove',
+		'Brown rod in both hands',
+		'Glove (Fish)',
+		'Glove (Fish 2)',
+		'A polished steel knight’s helmet with a narrow visor',
+		'Hood',
+		'Hood (Fish)'
+	]);
+	const byName = (name: string) => items.find((item) => item.name === name)!;
+	const helmet = byName(helm);
+	expect(helmet.coverage).toEqual([
+		'default/east/0',
+		'walk/east/0',
+		`${pose}/east/0`,
+		'cast/east/0'
+	]);
+	// One item, each state's own drawing of it.
+	const reds = (clip: string) => {
+		const im = cellImg(imported.project, helmet.layers[0], clip, 'east', 0)!;
+		return [...new Set(im.data.filter((_, i) => i % 4 === 0 && im.data[i + 3]))];
+	};
+	expect(reds(pose)).toEqual([61]);
+	expect(reds('cast')).toEqual([61]);
+	expect(reds('default')).toEqual([60]);
+	expect(reds('walk')).toEqual([60]);
+	expect(byName('Brown rod in both hands').coverage).toEqual([`${pose}/east/0`, 'reel/east/0']);
+	// The standing state's outfit is the starting look.
+	expect(m.presets[0].items).toEqual({
+		body: 'base',
+		[helmet.slot]: helmet.id,
+		[byName('Brown rod').slot]: byName('Brown rod').id
+	});
+	const bodyLayer = m.items.find((item) => item.slot === 'body')!.layers[0];
+	expectPixels(
+		cellImg(imported.project, bodyLayer, 'reel', 'east', 0),
+		cellImg(imported.project, bodyLayer, pose, 'east', 0)
+	);
+	expect(validate(imported.project)).toEqual([]);
+	// Without the fish pose its moves keep their gear, framed the same.
+	const movesOnly = await read({ exclude: [fish] });
+	expect(movesOnly.project.manifest.rig.animations.map((clip) => clip.id)).toEqual([
+		'default',
+		'walk',
+		'cast',
+		'reel'
+	]);
+	const movesOnlyBody = movesOnly.project.manifest.items.find((item) => item.slot === 'body')!
+		.layers[0];
+	expectPixels(
+		cellImg(movesOnly.project, movesOnlyBody, 'reel', 'east', 0),
+		cellImg(imported.project, bodyLayer, 'reel', 'east', 0)
+	);
+	// A state whose export shows another body loses only its own items, with a note naming it.
+	const mismatched = await read({ exclude: [] }, idleEquipment);
+	expect(
+		mismatched.project.manifest.items
+			.filter((item) => item.slot !== 'body')
+			.map((item) => item.name)
+	).toEqual(['Brown rod', 'Glove', 'Glove', helm, 'Hood']);
+	expect(mismatched.warningKeys).toContainEqual({
+		key: 'import.warning.stateEquipmentLeftOut',
+		vars: { state: 'Fish' }
+	});
+	// A download that is not a ZIP at all: the same, the standing State's items still come in.
+	const damaged = await read({ exclude: [] }, new Uint8Array([1, 2, 3]));
+	expect(
+		damaged.project.manifest.items.filter((item) => item.slot !== 'body').map((item) => item.name)
+	).toEqual(['Brown rod', 'Glove', 'Glove', helm, 'Hood']);
+	expect(damaged.warningKeys).toContainEqual({
+		key: 'import.warning.stateEquipmentLeftOut',
+		vars: { state: 'Fish' }
+	});
+	// An older ZIP without a states list still asks for its standing State's equipment, and says why it was left out.
+	let legacyAsked: readonly string[] = [];
+	const legacy = await readCharacterZip(
+		await zip([
+			{ name: 'metadata.json', data: enc.encode(JSON.stringify({ name: 'Hero' })) },
+			await png('rotations/east.png', idleBody)
+		]),
+		idle,
+		'all',
+		[],
+		async (ids) => {
+			legacyAsked = ids;
+			return new Map([[idle, idleEquipment]]);
+		}
+	);
+	expect(legacyAsked).toEqual([idle]);
+	expect(legacy.project.manifest.items.filter((item) => item.slot !== 'body')).toEqual([]);
+	expect(legacy.warningKeys).toContainEqual({ key: 'import.warning.equipmentMismatch' });
+	// A damaged picture of that State's own body: the same.
+	const badBody = await read(
+		{ exclude: [] },
+		await zip(
+			[...(await unzip(fishEquipment))].map(([name, data]) => ({
+				name,
+				data: name === 'bare/rotations/east.png' ? data.slice(0, 40) : data
+			}))
+		)
+	);
+	expect(
+		badBody.project.manifest.items.filter((item) => item.slot !== 'body').map((item) => item.name)
+	).toEqual(['Brown rod', 'Glove', 'Glove', helm, 'Hood']);
+	// A damaged frame of a move only that State's export has: the same.
+	const badMove = await read(
+		{ exclude: [] },
+		await zip(
+			[...(await unzip(fishEquipment))].map(([name, data]) => ({
+				name,
+				data: name === 'bare/animations/reel-2/east/frame_000.png' ? data.slice(0, 40) : data
+			}))
+		)
+	);
+	expect(
+		badMove.project.manifest.items.filter((item) => item.slot !== 'body').map((item) => item.name)
+	).toEqual(['Brown rod', 'Glove', 'Glove', helm, 'Hood']);
+	expect(badMove.warningKeys).toContainEqual({
+		key: 'import.warning.stateEquipmentLeftOut',
+		vars: { state: 'Fish' }
+	});
+	// A damaged picture of one piece loses only that frame of it.
+	const broken = await zip(
+		[...(await unzip(fishEquipment))].map(([name, data]) => ({
+			name,
+			data: name === 'items/hands-rod-8/rotations/east.png' ? data.slice(0, 40) : data
+		}))
+	);
+	const partly = await read({ exclude: [] }, broken);
+	const partlyRod = partly.project.manifest.items.find(
+		(item) => item.name === 'Brown rod in both hands'
+	)!;
+	expect(partlyRod.coverage).toEqual(['reel/east/0']);
+	expect(partly.warningKeys).toContainEqual({
+		key: 'import.warning.paperDollLayers',
+		vars: { item: 'Brown rod in both hands' }
+	});
+	// A long State name still leaves each piece its own name, within 60 characters.
+	const long = 'A fishing pose with a name far longer than an item name can hold';
+	const renamed = await zip(
+		[...(await unzip(character))].map(([name, data]) => ({
+			name,
+			data:
+				name === 'metadata.json'
+					? enc.encode(new TextDecoder().decode(data).replace('"Fish"', JSON.stringify(long)))
+					: data
+		}))
+	);
+	const longNames = (
+		await readCharacterZip(
+			renamed,
+			idle,
+			'all',
+			{ exclude: [] },
+			async () =>
+				new Map([
+					[idle, idleEquipment],
+					[fish, fishEquipment]
+				])
+		)
+	).project.manifest.items
+		.filter((item) => item.slot !== 'body')
+		.map((item) => item.name);
+	expect(longNames).toEqual([
+		'Brown rod',
+		'Glove',
+		'Glove',
+		'Brown rod in both hands',
+		'Glove (A fishing pose with a n…)',
+		'Glove (A fishing pose with a n… 2)',
+		helm,
+		'Hood',
+		'Hood (A fishing pose with a n…)'
+	]);
 });
 
 test('an equipment move joins a character ZIP move only when every facing matches, and each move once', async () => {
@@ -2337,7 +2678,13 @@ test('an equipment move joins a character ZIP move only when every facing matche
 			])
 		))
 	]);
-	const imported = await readCharacterZip(character, state, 'all', [], equipment);
+	const imported = await readCharacterZip(
+		character,
+		state,
+		'all',
+		[],
+		async () => new Map([[state, equipment]])
+	);
 	const { manifest: m } = imported.project;
 	expect(m.rig.animations.map((clip) => clip.id)).toEqual(['default', 'walk', 'march', 'walk-2']);
 	const cap = m.items.find((item) => item.name === 'Cap')!;
@@ -2752,4 +3099,448 @@ test('every PixelLab humanoid slot lands in its PixelDoll category, in PixelLab 
 	);
 	// Drawn in PixelLab's order: each slot over the ones PixelLab drew before it.
 	expect(placed.map(({ z }) => z)).toEqual([...placed.map(({ z }) => z)].sort((a, b) => a - b));
+});
+
+test('a State ID in capitals finds its State, and clips that share a picture all wear its equipment', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const idle = '66666666-6666-4666-8666-66666666666a',
+		sit = '77777777-7777-4777-8777-77777777777b',
+		wave = '88888888-8888-4888-8888-88888888888c';
+	const body = sprite(100, 18),
+		step = sprite(100, 19),
+		cap = sprite(60, 18),
+		capStep = sprite(60, 19);
+	// Walk's second frame is the standing picture itself, and jog lists the very same pictures as walk.
+	const walk = ['Idle/animations/walk/east/frame_000.png', 'Idle/rotations/east.png'];
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: enc.encode(
+				JSON.stringify({
+					states: [
+						{
+							character: { id: idle, name: 'Idle', size: { width: 48, height: 48 } },
+							folder: 'Idle',
+							frames: {
+								rotations: { east: 'Idle/rotations/east.png' },
+								animations: { walk: { east: walk }, jog: { east: walk } }
+							}
+						},
+						{
+							character: { id: sit, name: 'Sit', size: { width: 48, height: 48 } },
+							folder: 'Sit',
+							frames: { rotations: { east: 'Sit/rotations/east.png' } }
+						},
+						// A State drawn on the very same standing picture.
+						{
+							character: { id: wave, name: 'Wave', size: { width: 48, height: 48 } },
+							frames: { rotations: { east: 'Idle/rotations/east.png' } }
+						}
+					]
+				})
+			)
+		},
+		await png('Idle/rotations/east.png', body),
+		await png('Idle/animations/walk/east/frame_000.png', step),
+		await png('Sit/rotations/east.png', sprite(90, 18))
+	]);
+	const equipment = await zip([
+		{
+			name: 'outfit.json',
+			data: enc.encode(
+				JSON.stringify({
+					character: 'Idle',
+					canvas: { width: 48, height: 48 },
+					directions: ['east'],
+					draw_order: ['head'],
+					items: [{ slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-1' }],
+					animations: [{ name: 'walk', folder: 'walk-1', framing: {} }]
+				})
+			)
+		},
+		await png('bare/rotations/east.png', body),
+		await png('items/head-cap-1/rotations/east.png', cap),
+		await png('bare/animations/walk-1/east/frame_000.png', step),
+		await png('bare/animations/walk-1/east/frame_001.png', body),
+		await png('items/head-cap-1/animations/walk-1/east/frame_000.png', capStep),
+		await png('items/head-cap-1/animations/walk-1/east/frame_001.png', cap)
+	]);
+	const asked: (readonly string[])[] = [];
+	const imported = await readCharacterZip(
+		character,
+		idle.toUpperCase(),
+		[idle.toUpperCase()],
+		{ exclude: [sit.toUpperCase(), wave] },
+		async (ids) => {
+			asked.push(ids);
+			return new Map([[idle, equipment]]);
+		}
+	);
+	// The archive's own spelling is kept, and asked for.
+	expect(asked).toEqual([[idle, sit, wave]]);
+	expect(imported.stateId).toBe(idle);
+	expect(imported.extra.character?.id).toBe(idle);
+	const { manifest: m } = imported.project;
+	expect(m.rig.animations.map((clip) => clip.id)).toEqual(['default', 'walk', 'jog']);
+	const capItem = m.items.find((item) => item.name === 'Cap')!;
+	expect([...capItem.coverage!].sort()).toEqual(
+		['default/east/0', 'jog/east/0', 'jog/east/1', 'walk/east/0', 'walk/east/1'].sort()
+	);
+	const cells = capItem.layers[0].cells!;
+	expect(cells.walk.east).toEqual(cells.jog.east);
+	expect(cells.walk.east![1]).toBe(cells.default.east![0]);
+	expect(cells.walk.east![0]).not.toBe(cells.default.east![0]);
+	expect(validate(imported.project)).toEqual([]);
+
+	// A pose listed in capitals is found; one drawn on the standing picture wears the gear drawn on it, and so does
+	// Standing.
+	const posed = await readCharacterZip(
+		character,
+		idle,
+		[],
+		[sit.toUpperCase(), wave.toUpperCase()],
+		async () => new Map([[idle, equipment]])
+	);
+	expect(posed.project.manifest.rig.animations.map((clip) => clip.id)).toEqual([
+		'default',
+		'sit',
+		'wave'
+	]);
+	const posedCap = posed.project.manifest.items.find((item) => item.name === 'Cap')!;
+	expect([...posedCap.coverage!].sort()).toEqual(['default/east/0', 'wave/east/0']);
+	expect(posedCap.layers[0].cells!.wave.east).toEqual(posedCap.layers[0].cells!.default.east);
+	expect(validate(posed.project)).toEqual([]);
+	await expect(readCharacterZip(character, sit.toUpperCase(), [])).resolves.toMatchObject({
+		stateId: sit
+	});
+});
+
+test('two clips drawn on one picture keep the gear each was drawn with', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const idle = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbf';
+	const body = sprite(100, 18),
+		step = sprite(100, 19);
+	// Walk ends on the standing picture; wave lists walk's very pictures but matches another export move.
+	const walk = ['Idle/animations/walk/east/frame_000.png', 'Idle/rotations/east.png'];
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: enc.encode(
+				JSON.stringify({
+					states: [
+						{
+							character: { id: idle, name: 'Idle', size: { width: 48, height: 48 } },
+							folder: 'Idle',
+							frames: {
+								rotations: { east: 'Idle/rotations/east.png' },
+								animations: { walk: { east: walk }, wave: { east: walk } }
+							}
+						}
+					]
+				})
+			)
+		},
+		await png('Idle/rotations/east.png', body),
+		await png('Idle/animations/walk/east/frame_000.png', step)
+	]);
+	const cap = (red: number, x: number) => sprite(red, x);
+	const equipment = await zip([
+		{
+			name: 'outfit.json',
+			data: enc.encode(
+				JSON.stringify({
+					character: 'Idle',
+					canvas: { width: 48, height: 48 },
+					directions: ['east'],
+					draw_order: ['head'],
+					items: [{ slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-1' }],
+					animations: [
+						{ name: 'walk', folder: 'walk-1', framing: {} },
+						{ name: 'wave', folder: 'wave-2', framing: {} }
+					]
+				})
+			)
+		},
+		await png('bare/rotations/east.png', body),
+		await png('items/head-cap-1/rotations/east.png', cap(60, 18)),
+		...(await Promise.all(
+			['walk-1', 'wave-2'].flatMap((move, n) => [
+				png(`bare/animations/${move}/east/frame_000.png`, step),
+				png(`bare/animations/${move}/east/frame_001.png`, body),
+				png(`items/head-cap-1/animations/${move}/east/frame_000.png`, cap(61 + n, 19)),
+				png(`items/head-cap-1/animations/${move}/east/frame_001.png`, cap(70 + n, 18))
+			])
+		))
+	]);
+	const imported = await readCharacterZip(
+		character,
+		idle,
+		'all',
+		[],
+		async () => new Map([[idle, equipment]])
+	);
+	const { project } = imported;
+	const m = project.manifest;
+	expect(m.rig.animations.map((clip) => clip.id)).toEqual(['default', 'walk', 'wave']);
+	const item = m.items.find((it) => it.name === 'Cap')!;
+	expect([...item.coverage!].sort()).toEqual(
+		['default/east/0', 'walk/east/0', 'walk/east/1', 'wave/east/0', 'wave/east/1'].sort()
+	);
+	const layer = item.layers[0];
+	const red = (move: string, i: number) => {
+		const im = cellImg(project, layer, move, 'east', i)!;
+		const at = im.data.findIndex((v, k) => k % 4 === 3 && v > 0);
+		return im.data[at - 3];
+	};
+	expect([
+		red('default', 0),
+		red('walk', 0),
+		red('walk', 1),
+		red('wave', 0),
+		red('wave', 1)
+	]).toEqual([60, 61, 70, 62, 71]);
+	// The bodies are unchanged: the standing picture shows on Standing and at the end of both moves.
+	const bodyLayer = m.items.find((it) => it.slot === 'body')!.layers[0];
+	expect(bodyLayer.cells!.walk.east![1]).toBe(bodyLayer.cells!.default.east![0]);
+	expect(bodyLayer.cells!.wave.east![1]).toBe(bodyLayer.cells!.default.east![0]);
+	expect(validate(project)).toEqual([]);
+});
+
+test('a picture shared by many clips takes one copy per export frame, and none when its state is left out', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const idle = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1',
+		sit = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd2';
+	const body = sprite(100, 18);
+	// Three moves each show the standing picture twice; Sit stands on Idle's picture facing both ways.
+	const twice = ['Idle/rotations/east.png', 'Idle/rotations/east.png'];
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: enc.encode(
+				JSON.stringify({
+					states: [
+						{
+							character: { id: idle, name: 'Idle', size: { width: 48, height: 48 } },
+							folder: 'Idle',
+							frames: {
+								rotations: { east: 'Idle/rotations/east.png' },
+								animations: { a: { east: twice }, b: { east: twice }, c: { east: twice } }
+							}
+						},
+						{
+							character: { id: sit, name: 'Sit', size: { width: 48, height: 48 } },
+							frames: {
+								rotations: {
+									east: 'Idle/rotations/east.png',
+									west: 'Idle/rotations/east.png',
+									south: 'Sit/rotations/south.png'
+								}
+							}
+						}
+					]
+				})
+			)
+		},
+		await png('Idle/rotations/east.png', body),
+		await png('Sit/rotations/south.png', sprite(90, 18))
+	]);
+	const outfit = (directions: string[], animations: object[]) =>
+		enc.encode(
+			JSON.stringify({
+				character: 'Idle',
+				canvas: { width: 48, height: 48 },
+				directions,
+				draw_order: ['head'],
+				items: [{ slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-1' }],
+				animations
+			})
+		);
+	const idleExport = await zip([
+		{ name: 'outfit.json', data: outfit(['east'], [{ name: 'a', folder: 'a-1', framing: {} }]) },
+		await png('bare/rotations/east.png', body),
+		await png('items/head-cap-1/rotations/east.png', sprite(60, 18)),
+		await png('bare/animations/a-1/east/frame_000.png', body),
+		await png('bare/animations/a-1/east/frame_001.png', body),
+		await png('items/head-cap-1/animations/a-1/east/frame_000.png', sprite(61, 18)),
+		await png('items/head-cap-1/animations/a-1/east/frame_001.png', sprite(62, 18))
+	]);
+	// Sit's export shows another body facing south: Sit's equipment is left out.
+	const sitExport = await zip([
+		{ name: 'outfit.json', data: outfit(['east', 'west', 'south'], []) },
+		await png('bare/rotations/east.png', body),
+		await png('bare/rotations/west.png', body),
+		await png('bare/rotations/south.png', sprite(30, 25)),
+		...(await Promise.all(
+			['east', 'west', 'south'].map((d) =>
+				png(`items/head-cap-1/rotations/${d}.png`, sprite(50, 18))
+			)
+		))
+	]);
+	const files = await unzip(character);
+	const merged = await mergeOutfitExports(
+		files,
+		new Map([
+			[idle, await unzip(idleExport)],
+			[sit, await unzip(sitExport)]
+		]),
+		idle,
+		(bytes) => decodePngBytes(bytes)
+	);
+	const copies = [...merged.files.keys()].filter((path) => path.includes('/shared/'));
+	// Standing keeps the picture; the move's two frames take one copy each, shared by all three clips.
+	expect(copies).toHaveLength(2);
+	// Everything the merge writes sits in its own folder.
+	for (const path of merged.files.keys())
+		if (!files.has(path)) expect(path.startsWith('pixeldoll-equipment/')).toBe(true);
+	const meta = JSON.parse(new TextDecoder().decode(merged.files.get('metadata.json')));
+	const [idleState, sitState] = meta.states;
+	expect(idleState.frames.rotations.east).toBe('Idle/rotations/east.png');
+	for (const clip of ['a', 'b', 'c'])
+		expect(idleState.frames.animations[clip].east).toEqual(copies);
+	expect(sitState.frames.rotations).toEqual({
+		east: 'Idle/rotations/east.png',
+		west: 'Idle/rotations/east.png',
+		south: 'Sit/rotations/south.png'
+	});
+	for (const copy of copies)
+		expect(merged.files.get(copy)).toEqual(files.get('Idle/rotations/east.png'));
+});
+
+test('a state drawn on another state’s picture keeps its own gear there, and a broken sibling export leaves nothing behind', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const idle = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee3',
+		fish = 'ffffffff-ffff-4fff-8fff-fffffffffff4';
+	const body = sprite(100, 18),
+		fishBody = sprite(90, 18);
+	// Fish's cast ends on Idle's standing picture. A file under the equipment folder's name is the ZIP's own.
+	const reserved = 'pixeldoll-equipment/layers/0.png';
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: enc.encode(
+				JSON.stringify({
+					states: [
+						{
+							character: { id: idle, name: 'Idle', size: { width: 48, height: 48 } },
+							folder: 'Idle',
+							frames: {
+								rotations: { east: 'Idle/rotations/east.png' },
+								animations: { keep: { east: [reserved] } }
+							}
+						},
+						{
+							character: { id: fish, name: 'Fish', size: { width: 48, height: 48 } },
+							folder: 'Fish',
+							frames: {
+								rotations: { east: 'Fish/rotations/east.png' },
+								animations: {
+									cast: {
+										east: ['Fish/animations/cast/east/frame_000.png', 'Idle/rotations/east.png']
+									}
+								}
+							}
+						}
+					]
+				})
+			)
+		},
+		await png('Idle/rotations/east.png', body),
+		await png(reserved, sprite(100, 25)),
+		await png('Fish/rotations/east.png', fishBody),
+		await png('Fish/animations/cast/east/frame_000.png', sprite(90, 19))
+	]);
+	const outfit = (items: object[], animations: object[]) =>
+		enc.encode(
+			JSON.stringify({
+				character: 'Hero',
+				canvas: { width: 48, height: 48 },
+				directions: ['east'],
+				draw_order: ['neck', 'head'],
+				items,
+				animations
+			})
+		);
+	const cap = { slot: 'head', name: 'Cap', worn: true, folder: 'items/head-cap-1' };
+	const idleExport = await zip([
+		{ name: 'outfit.json', data: outfit([cap], []) },
+		await png('bare/rotations/east.png', body),
+		await png('items/head-cap-1/rotations/east.png', sprite(60, 18))
+	]);
+	const fishFiles = async (broken: boolean) =>
+		zip([
+			{
+				name: 'outfit.json',
+				data: outfit(
+					[cap, { slot: 'neck', name: 'Scarf', worn: true, folder: 'items/neck-scarf-2' }],
+					[
+						{ name: 'cast', folder: 'cast-1', framing: {} },
+						...(broken
+							? [
+									{ name: 'jig', folder: 'jig-2', framing: {} },
+									{ name: 'zag', folder: 'zag-3', framing: {} }
+								]
+							: [])
+					]
+				)
+			},
+			await png('bare/rotations/east.png', fishBody),
+			await png('items/head-cap-1/rotations/east.png', sprite(70, 18)),
+			await png('items/neck-scarf-2/rotations/east.png', sprite(80, 30)),
+			await png('bare/animations/cast-1/east/frame_000.png', sprite(90, 19)),
+			await png('bare/animations/cast-1/east/frame_001.png', body),
+			await png('items/head-cap-1/animations/cast-1/east/frame_000.png', sprite(71, 19)),
+			await png('items/head-cap-1/animations/cast-1/east/frame_001.png', sprite(99, 18)),
+			await png('items/neck-scarf-2/animations/cast-1/east/frame_000.png', sprite(81, 30)),
+			await png('items/neck-scarf-2/animations/cast-1/east/frame_001.png', sprite(82, 30)),
+			// A move only the export has, then one whose picture is damaged.
+			...(broken
+				? [
+						await png('bare/animations/jig-2/east/frame_000.png', sprite(90, 21)),
+						{ name: 'bare/animations/zag-3/east/frame_000.png', data: enc.encode('not a png') }
+					]
+				: [])
+		]);
+	const read = async (broken: boolean) =>
+		readCharacterZip(
+			character,
+			idle,
+			'all',
+			[],
+			async () =>
+				new Map([
+					[idle, idleExport],
+					[fish, await fishFiles(broken)]
+				])
+		);
+	const imported = await read(false);
+	const { project } = imported;
+	const m = project.manifest;
+	const red = (item: string, move: string, i: number) => {
+		const layer = m.items.find((it) => it.name === item)!.layers[0];
+		const im = cellImg(project, layer, move, 'east', i);
+		if (!im) return null;
+		const at = im.data.findIndex((v, k) => k % 4 === 3 && v > 0);
+		return at < 0 ? null : im.data[at - 3];
+	};
+	expect(red('Cap', 'default', 0)).toBe(60);
+	expect(red('Cap', 'cast', 1)).toBe(99);
+	const scarf = m.items.find((it) => it.name === 'Scarf')!;
+	expect([...scarf.coverage!].sort()).toEqual(['cast/east/0', 'cast/east/1']);
+	// The ZIP's own file under that name still shows on its clip.
+	const bodyLayer = m.items.find((it) => it.slot === 'body')!.layers[0];
+	const keep = bodyLayer.cells!.keep.east![0];
+	// Body art, not an item layer written over it.
+	const kept = cellImg(project, bodyLayer, 'keep', 'east', 0)!;
+	expect(kept.data[kept.data.findIndex((v, k) => k % 4 === 3 && v > 0) - 3]).toBe(100);
+	expect(keep).not.toBe(bodyLayer.cells!.default.east![0]);
+	expect(keep).not.toBe(bodyLayer.cells!.cast.east![0]);
+	expect(bodyLayer.cells!.cast.east![1]).toBe(bodyLayer.cells!.default.east![0]);
+	expect(validate(project)).toEqual([]);
+
+	// A damaged picture in Fish's export leaves out only Fish's items; nothing it added stays behind.
+	const broken = await read(true);
+	const bm = broken.project.manifest;
+	expect(bm.items.filter((it) => it.slot !== 'body').map((it) => it.name)).toEqual(['Cap']);
+	expect(bm.rig.animations.map((clip) => clip.id)).toEqual(['default', 'keep', 'cast']);
+	expect(validate(broken.project)).toEqual([]);
 });

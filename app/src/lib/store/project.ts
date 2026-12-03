@@ -282,7 +282,7 @@ export type DressedRecord = StoredProject & {
 };
 
 /** Remove items with their materials (links to them dropped), outfit entries and color choices. The base is never removed. */
-function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
+export function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
 	const m = rec.manifest;
 	const materials = new Set(m.materials.filter((x) => itemIds.has(x.owner)).map((x) => x.id));
 	m.items = m.items.filter((i) => i.id === m.rig.baseItem || !itemIds.has(i.id));

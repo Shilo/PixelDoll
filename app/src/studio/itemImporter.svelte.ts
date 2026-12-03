@@ -5,11 +5,40 @@ import { LocalizedError, errorMessage, message, type Message } from '../lib/mess
 import { loadProject } from '../lib/store/project.ts';
 import { listShared, type BundledSource, type SharedItem } from '../lib/equipment/shared.ts';
 import { itemKey } from '../lib/equipment/copy.ts';
+import { sameGeometry } from '../lib/equipment/compatibility.ts';
+import type { Img } from '../lib/image/png.ts';
+import { sameBodyOnFrame, type MoveRecord } from '../lib/rig/moveImport.ts';
 import type { Item } from '../lib/store/manifest.ts';
 import { formatList } from './displayDirectionProblem.ts';
 import { fileDrop } from './fileDrop.ts';
 import { readZipFiles } from './zipImport.ts';
 import { doc, flushSave, importItems, toast, ui } from './state.svelte.ts';
+
+/** The ZIP as read: its character and decoded images. */
+interface ZipCharacter {
+	id: string;
+	record: MoveRecord;
+	images: ReadonlyMap<string, Img>;
+}
+
+/** The character as saved now, and the ZIP as it is offered to it: lined up with its frame when it is the same body drawn
+ *  on another frame size (PixelLab frames a character to fit its largest move, its equipment on the standing frame), so
+ *  its items copy exactly. */
+async function offered(projectId: string, zip: ZipCharacter) {
+	await flushSave();
+	const { rec, project } = await loadProject(projectId);
+	const target = { record: rec, images: project.images };
+	const moved = await sameBodyOnFrame(target, zip);
+	const lined = moved && sameGeometry(moved.record.manifest, rec.manifest) ? moved : zip;
+	const m = lined.record.manifest;
+	const source: BundledSource = {
+		id: zip.id,
+		manifest: m,
+		variants: m.presets[0]?.variants ?? {},
+		images: lined.images
+	};
+	return { rec, project, source };
+}
 
 export class ItemImporter {
 	busy = $state(false);
@@ -18,6 +47,8 @@ export class ItemImporter {
 	cause = $state<unknown>();
 	review = $state.raw<{
 		projectId: string;
+		zip: ZipCharacter;
+		/** The ZIP as offered: lined up with this character's frame when it is the same body on another frame size. */
 		source: BundledSource;
 		/** Free to import or to make new, best fit first. */
 		entries: SharedItem[];
@@ -54,8 +85,7 @@ export class ItemImporter {
 			const m = imported.project.manifest;
 			await this.list(projectId, {
 				id: `zip:${m.exportId ?? m.name}`,
-				manifest: m,
-				variants: m.presets[0]?.variants ?? {},
+				record: { ...imported.extra, manifest: m },
 				images: imported.project.images
 			});
 		} catch (e) {
@@ -64,10 +94,10 @@ export class ItemImporter {
 			if (!this.gone) this.busy = false;
 		}
 	}
-	/** Lists `source` against the character as saved now, choosing every free item. */
-	private async list(projectId: string, source: BundledSource) {
-		await flushSave();
-		const { rec, project } = await loadProject(projectId);
+	/** Lists the ZIP's items against the character as saved now, choosing every free item. */
+	private async list(projectId: string, zip: ZipCharacter) {
+		const { rec, project, source } = await offered(projectId, zip);
+		if (this.gone) return;
 		const m = source.manifest;
 		const listed = await listShared(projectId, rec.manifest, project.images, [source], {
 			saved: false
@@ -88,6 +118,7 @@ export class ItemImporter {
 		);
 		this.review = {
 			projectId,
+			zip,
 			source,
 			entries: listed.items,
 			present,
@@ -107,9 +138,12 @@ export class ItemImporter {
 		this.cause = undefined;
 		try {
 			const entries = this.free.filter((entry) => this.chosen.includes(entry.item.id));
+			// Lined up again with the character as it is now: its frame may have changed since the listing.
+			const { source } = await offered(review.projectId, review.zip);
+			if (this.gone) return;
 			const { added, skipped, failed, notes } = await importItems(
 				review.projectId,
-				review.source,
+				source,
 				entries
 			);
 			const notices: Message[] = [];
@@ -137,7 +171,7 @@ export class ItemImporter {
 			}
 			// Some stayed behind: the page shows what is here now, and why the first failure failed.
 			if (this.gone) return;
-			await this.list(review.projectId, review.source);
+			await this.list(review.projectId, review.zip);
 			const [first] = failed;
 			if (first && !this.gone) {
 				this.error = message('state.couldNotAddNameReason', {

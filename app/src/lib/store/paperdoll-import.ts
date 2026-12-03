@@ -21,6 +21,8 @@ export interface PaperDollVariant {
 	worn?: boolean;
 	/** Whether headwear hides the hair under it, when the download says so (outfit.json's covers_hair). */
 	coversHair?: boolean;
+	/** outfit.json: what makes it the same piece of gear on another State (gearKey). */
+	key?: string;
 }
 export interface PaperDollArchive {
 	/** The base in PixelLab's character ZIP layout plus every layer PNG at its original path. */
@@ -35,6 +37,9 @@ export interface PaperDollArchive {
 	views: DirectionName[];
 	warnings: string[];
 	warningKeys: Message[];
+	/** outfit.json: every slot bottom to top, and how many of its listed items share each gear key, art or not. */
+	slotOrder?: string[];
+	gear?: Map<string, number>;
 }
 
 /** The folder holding `paperdoll.json` when the archive is a layered download with nothing else to import, else undefined. */
@@ -363,11 +368,24 @@ export function readOutfitExport(files: Map<string, Uint8Array>, root: string): 
 		index: number;
 	}[];
 	listed.sort((a, b) => rank(a.item.slot) - rank(b.item.slot) || a.index - b.index);
+	// PixelLab draws each State's gear as its own items, so the same piece on two States is recognized by its slot, its full
+	// description (name holds it whole; description is cut short) and whether it covers the hair (said or not: an unsaid
+	// flag keeps the hair as it is, a false one shows all of it). A piece without a name is never taken for another's.
+	const gearKey = (item: (typeof listed)[number]['item'], label: string | undefined) =>
+		label
+			? [item.slot, label.toLowerCase().replace(/\s+/g, ' ').trim(), String(item.covers_hair)].join(
+					'\n'
+				)
+			: undefined;
+	const gear = new Map<string, number>();
 	const variants: PaperDollVariant[] = [];
 	for (const { item } of listed) {
 		const folder = item.folder.replace(/^\/+|\/+$/g, '');
 		const label = [item.name, item.description].find((value) => text(value) && value.trim());
 		const name = (label as string | undefined)?.trim().slice(0, 60) || item.slot;
+		// Only a full name tells a piece apart (its description is cut short).
+		const key = gearKey(item, text(item.name) && item.name.trim() ? item.name : undefined);
+		if (key) gear.set(key, (gear.get(key) ?? 0) + 1);
 		const layers = new Map<string, string>();
 		for (const dir of views) {
 			const path = `${root}${folder}/rotations/${dir}.png`;
@@ -387,7 +405,8 @@ export function readOutfitExport(files: Map<string, Uint8Array>, root: string): 
 			name,
 			layers,
 			worn: item.worn === true,
-			...(typeof item.covers_hair === 'boolean' && { coversHair: item.covers_hair })
+			...(typeof item.covers_hair === 'boolean' && { coversHair: item.covers_hair }),
+			key
 		});
 	}
 	const name = (text(character) && character.trim()) || 'Imported character';
@@ -399,46 +418,65 @@ export function readOutfitExport(files: Map<string, Uint8Array>, root: string): 
 		size: { width, height },
 		views,
 		warnings,
-		warningKeys
+		warningKeys,
+		slotOrder: stack,
+		gear
 	};
 }
 
 /** Where the API equipment export's items land in PixelLab's character ZIP. */
 export const EQUIPMENT_PREFIX = 'pixeldoll-equipment/';
 
-/** PixelLab's character ZIP (every state of a character, with its metadata and keypoints) plus one state's equipment
- *  export, as one archive: the export's `bare/` pictures are that state's own frames, so each item layer is matched to the
- *  frame it was drawn on by its pixels. A move only the export has (PixelLab's character ZIP can leave one out) is added
- *  to that state. Undefined when the export's standing views are not that state's, so its items cannot line up. */
-export async function mergeOutfitExport(
+/** PixelLab's character ZIP (every state of a character, with its metadata and keypoints) plus the equipment export of
+ *  any of its states, as one archive. Each export's `bare/` pictures are its own state's frames, so each item layer is
+ *  matched to the frame it was drawn on by its pixels; a move only an export has (PixelLab's character ZIP can leave one
+ *  out) is added to that state. PixelLab draws each state's gear as items of its own: a piece the standing state also has
+ *  (gearKey, unique on both) becomes that item's art on this state, any other stays an item of its own, not worn. An
+ *  export whose standing views are not its state's cannot line up and is left out with a note. */
+export async function mergeOutfitExports(
 	files: Map<string, Uint8Array>,
-	equipment: Map<string, Uint8Array>,
-	stateId: string,
+	exports: ReadonlyMap<string, Map<string, Uint8Array>>,
+	standingId: string,
 	decode: (bytes: Uint8Array) => Promise<Img>
-): Promise<PaperDollArchive | undefined> {
-	const root = outfitRoot(equipment);
-	if (root === undefined) throw shapeError('outfit.json');
-	const exported = readOutfitExport(equipment, root);
+): Promise<PaperDollArchive> {
 	let metadata: unknown;
 	try {
 		metadata = JSON.parse(new TextDecoder().decode(files.get('metadata.json')));
 	} catch {
-		return undefined;
+		throw shapeError('metadata.json');
 	}
-	const state =
-		object(metadata) && Array.isArray(metadata.states)
-			? metadata.states.find(
-					(state): state is { frames: Record<string, unknown> } =>
-						object(state) &&
-						object(state.character) &&
-						text(state.character.id) &&
-						state.character.id.toLowerCase() === stateId.toLowerCase() &&
-						object(state.frames)
-				)
-			: undefined;
-	if (!state) return undefined;
-	const rotations = object(state.frames.rotations) ? state.frames.rotations : {};
-	const clips = object(state.frames.animations) ? state.frames.animations : {};
+	type State = {
+		character: Record<string, unknown>;
+		folder?: unknown;
+		frames: Record<string, unknown>;
+	};
+	const states = (object(metadata) && Array.isArray(metadata.states) ? metadata.states : []).filter(
+		(state): state is State =>
+			object(state) && object(state.character) && text(state.character.id) && object(state.frames)
+	);
+	const idOf = (state: State) => (state.character.id as string).toLowerCase();
+	const standingKey = standingId.toLowerCase();
+	const exported = (state: State) =>
+		[...exports].find(([id]) => id.toLowerCase() === idOf(state))?.[1];
+	// The standing state first: its items are the ones another state's gear joins.
+	const order = states
+		.filter((state) => exported(state))
+		.sort((a, b) => Number(idOf(b) === standingKey) - Number(idOf(a) === standingKey));
+	const merged = new Map(files);
+	// The standing State's equipment with no such State to go on (an older ZIP without a states list): left out, as a
+	// different body's.
+	const unplaced =
+		[...exports.keys()].some((id) => id.toLowerCase() === standingKey) &&
+		!order.some((state) => idOf(state) === standingKey);
+	const canvas: PaperDollArchive['canvas'] = new Map();
+	const warnings: string[] = [],
+		warningKeys: Message[] = [];
+	if (unplaced) {
+		warnings.push(
+			'PixelLab’s equipment for this character shows a different body, so its items were left out.'
+		);
+		warningKeys.push(message('import.warning.equipmentMismatch'));
+	}
 	const pictures = new Map<string, Promise<Img>>();
 	const picture = (path: string, bytes: Uint8Array) => {
 		let work = pictures.get(path);
@@ -461,121 +499,270 @@ export async function mergeOutfitExport(
 			}
 		return !changed ? 2 : changed <= visible / 100 ? 1 : 0;
 	};
-	const targets = new Map<string, string[]>();
-	for (const dir of exported.views) {
-		const path = rotations[dir],
-			bytes = text(path) ? files.get(path) : undefined,
-			bare = exported.files.get(`rotations/${dir}.png`)!;
-		if (!bytes || !(await likeness(path as string, bytes, `bare:${dir}`, bare))) return undefined;
-		targets.set(`rotations/${dir}.png`, [path as string]);
-	}
-	// The export's moves by direction, each frame list in order: animations/<move>/<dir>/frame_NNN.png.
-	const exportedMoves = new Map<string, Map<string, string[]>>();
-	for (const path of exported.files.keys()) {
-		const match = /^animations\/([^/]+)\/([a-z-]+)\/frame_\d+\.png$/.exec(path);
-		if (!match) continue;
-		const dirs = exportedMoves.get(match[1]) ?? new Map<string, string[]>();
-		dirs.set(match[2], [...(dirs.get(match[2]) ?? []), path].sort());
-		exportedMoves.set(match[1], dirs);
-	}
-	const merged = new Map(files);
-	const added: Record<string, Record<string, string[]>> = {};
-	const names = new Set(Object.keys(clips));
-	const canvas: PaperDollArchive['canvas'] = new Map();
-	// Every clip drawn from an export move, in every direction the move has: 2 the same art, 1 a touched-up copy.
-	const words = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_');
-	const pairs: { move: string; clip: string; level: number; named: boolean }[] = [];
-	for (const [move, dirs] of exportedMoves)
-		for (const [name, clip] of Object.entries(clips)) {
-			if (!object(clip)) continue;
-			let least = 2;
-			for (const [dir, frames] of dirs) {
-				const paths = clip[dir];
-				if (!Array.isArray(paths) || paths.length !== frames.length || !paths.every(text))
-					least = 0;
-				else
-					for (const [index, path] of paths.entries()) {
-						const bytes = files.get(path);
-						const bare = exported.files.get(frames[index])!;
-						least = bytes
-							? Math.min(least, await likeness(path, bytes, `bare:${frames[index]}`, bare))
-							: 0;
-						if (!least) break;
-					}
-				if (!least) break;
-			}
-			// PixelLab names a ZIP clip after the start of its move's name.
-			const named = !!words(name) && words(move).startsWith(words(name));
-			if (least) pairs.push({ move, clip: name, level: least, named });
-		}
-	// The best pairs first (the same art, then a clip named after its move), one clip per move and one move per clip, so
-	// two moves on the same body each keep their own items. A clip left over (a ZIP can list the same frames twice) joins
-	// the move it matches as closely as that move's own clip.
-	pairs.sort((a, b) => b.level - a.level || Number(b.named) - Number(a.named));
-	const owner = new Map<string, string>(),
-		level = new Map<string, number>();
-	for (const pair of pairs)
-		if (!owner.has(pair.clip) && !level.has(pair.move)) {
-			owner.set(pair.clip, pair.move);
-			level.set(pair.move, pair.level);
-		}
-	for (const pair of pairs)
-		if (!owner.has(pair.clip) && level.get(pair.move) === pair.level)
-			owner.set(pair.clip, pair.move);
-	for (const [move, dirs] of exportedMoves) {
-		const matched = [...owner]
-			.filter(([, owned]) => owned === move)
-			.map(([name]) => clips[name] as Record<string, string[]>);
-		if (!matched.length) {
-			// A move PixelLab's character ZIP does not have: its bare frames join the state as a move of its own, placed
-			// against the standing view as the export frames them.
-			const clip: Record<string, string[]> = (added[uniqueName(move, names)] = {});
-			for (const [dir, frames] of dirs)
-				clip[dir] = frames.map((frame) => {
-					const path = `${EQUIPMENT_PREFIX}${frame}`;
-					merged.set(path, exported.files.get(frame)!);
-					const offset = exported.canvas.get(frame),
-						standing = rotations[dir];
-					if (offset && text(standing)) canvas.set(path, { ...offset, standing });
-					return path;
-				});
-			matched.push(clip);
-		}
-		for (const [dir, frames] of dirs)
-			for (const [index, frame] of frames.entries())
-				targets.set(
-					frame,
-					matched.map((clip) => clip[dir][index])
-				);
-	}
-	if (Object.keys(added).length) {
-		state.frames.animations = { ...clips, ...added };
-		merged.set('metadata.json', new TextEncoder().encode(JSON.stringify(metadata)));
-	}
 	// Layers sit outside any animations/ folder, which the character ZIP's reader takes for undeclared frames.
-	const renamed = new Map<string, string>();
-	const variants = exported.variants.map((variant) => {
-		const layers = new Map<string, string>();
-		for (const [base, layer] of variant.layers) {
-			let path = renamed.get(layer);
-			if (!path) {
-				renamed.set(layer, (path = `${EQUIPMENT_PREFIX}layers/${renamed.size}.png`));
-				merged.set(path, exported.files.get(layer)!);
+	let layerCount = 0;
+	let metadataChanged = false;
+	// A folder of the ZIP's own that takes that name leaves it alone.
+	let home = EQUIPMENT_PREFIX;
+	for (let n = 2; [...files.keys()].some((path) => path.startsWith(home)); n++)
+		home = `${EQUIPMENT_PREFIX.slice(0, -1)}-${n}/`;
+	// Every layered state's claims on ZIP pictures (see layerState), its copies, and the copy names in use.
+	const claimed = new Map<string, string>(),
+		copied = new Map<string, string>(),
+		taken = new Set<string>();
+	/** One state's export layered onto that state's frames, or undefined when its standing views are another body. */
+	const layerState = async (state: State, equipment: Map<string, Uint8Array>) => {
+		const root = outfitRoot(equipment);
+		if (root === undefined) throw shapeError('outfit.json');
+		const exportedState = readOutfitExport(equipment, root);
+		const prefix = `${home}${idOf(state)}/`;
+		const rotations = object(state.frames.rotations) ? state.frames.rotations : {};
+		const clips = object(state.frames.animations) ? state.frames.animations : {};
+		const targets = new Map<string, string[]>();
+		// The state and export frame each ZIP picture carries the items of. A picture two clips share (the same frames listed
+		// twice, a move reusing a standing view, a state drawn on another's picture) may show different gear in each: another
+		// frame takes a copy of its own, one per picture and frame. This state's claims, copies and added files count only
+		// once its equipment is layered on.
+		const mine = new Map<string, string>(),
+			copies = new Map<string, string>(),
+			rewrites: (() => void)[] = [];
+		const claim = (path: string, frame: string, use: (copy: string) => void) => {
+			const by = `${idOf(state)}
+${frame}`;
+			const owner = mine.get(path) ?? claimed.get(path);
+			if (owner === undefined || owner === by) {
+				mine.set(path, by);
+				return path;
 			}
-			for (const target of targets.get(base) ?? []) layers.set(target, path);
+			const key = `${path}
+${by}`;
+			let copy = copies.get(key) ?? copied.get(key);
+			if (!copy) {
+				let n = 0;
+				while (merged.has(`${prefix}shared/${n}.png`) || taken.has(`${prefix}shared/${n}.png`)) n++;
+				const to = (copy = `${prefix}shared/${n}.png`);
+				taken.add(to);
+				copies.set(key, to);
+				mine.set(to, by);
+				rewrites.push(() => merged.set(to, files.get(path)!));
+			}
+			const to = copy;
+			rewrites.push(() => use(to));
+			return copy;
+		};
+		for (const dir of exportedState.views) {
+			const path = rotations[dir],
+				bytes = text(path) ? files.get(path) : undefined,
+				bare = exportedState.files.get(`rotations/${dir}.png`)!;
+			if (!bytes || !(await likeness(path as string, bytes, `${prefix}bare:${dir}`, bare)))
+				return undefined;
+			targets.set(`rotations/${dir}.png`, [
+				claim(path as string, `rotations/${dir}.png`, (copy) => (rotations[dir] = copy))
+			]);
 		}
-		return { ...variant, layers };
-	});
+		// The export's moves by direction, each frame list in order: animations/<move>/<dir>/frame_NNN.png.
+		const exportedMoves = new Map<string, Map<string, string[]>>();
+		for (const path of exportedState.files.keys()) {
+			const match = /^animations\/([^/]+)\/([a-z-]+)\/frame_\d+\.png$/.exec(path);
+			if (!match) continue;
+			const dirs = exportedMoves.get(match[1]) ?? new Map<string, string[]>();
+			dirs.set(match[2], [...(dirs.get(match[2]) ?? []), path].sort());
+			exportedMoves.set(match[1], dirs);
+		}
+		const added: Record<string, Record<string, string[]>> = {};
+		const names = new Set(Object.keys(clips));
+		// Every clip drawn from an export move, in every direction the move has: 2 the same art, 1 a touched-up copy.
+		const words = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_');
+		const pairs: { move: string; clip: string; level: number; named: boolean }[] = [];
+		for (const [move, dirs] of exportedMoves)
+			for (const [name, clip] of Object.entries(clips)) {
+				if (!object(clip)) continue;
+				let least = 2;
+				for (const [dir, frames] of dirs) {
+					const paths = clip[dir];
+					if (!Array.isArray(paths) || paths.length !== frames.length || !paths.every(text))
+						least = 0;
+					else
+						for (const [index, path] of paths.entries()) {
+							const bytes = files.get(path);
+							const bare = exportedState.files.get(frames[index])!;
+							least = bytes
+								? Math.min(
+										least,
+										await likeness(path, bytes, `${prefix}bare:${frames[index]}`, bare)
+									)
+								: 0;
+							if (!least) break;
+						}
+					if (!least) break;
+				}
+				// PixelLab names a ZIP clip after the start of its move's name.
+				const named = !!words(name) && words(move).startsWith(words(name));
+				if (least) pairs.push({ move, clip: name, level: least, named });
+			}
+		// The best pairs first (the same art, then a clip named after its move), one clip per move and one move per clip, so
+		// two moves on the same body each keep their own items. A clip left over (a ZIP can list the same frames twice) joins
+		// the move it matches as closely as that move's own clip.
+		pairs.sort((a, b) => b.level - a.level || Number(b.named) - Number(a.named));
+		const owner = new Map<string, string>(),
+			level = new Map<string, number>();
+		for (const pair of pairs)
+			if (!owner.has(pair.clip) && !level.has(pair.move)) {
+				owner.set(pair.clip, pair.move);
+				level.set(pair.move, pair.level);
+			}
+		for (const pair of pairs)
+			if (!owner.has(pair.clip) && level.get(pair.move) === pair.level)
+				owner.set(pair.clip, pair.move);
+		for (const [move, dirs] of exportedMoves) {
+			const matched = [...owner]
+				.filter(([, owned]) => owned === move)
+				.map(([name]) => clips[name] as Record<string, string[]>);
+			if (!matched.length) {
+				// A move PixelLab's character ZIP does not have: its bare frames join the state as a move of its own, placed
+				// against the state's standing view as the export frames them. Each must be a picture: a damaged one leaves out
+				// only this state's equipment.
+				for (const frames of dirs.values())
+					for (const frame of frames)
+						await picture(`${prefix}${frame}`, exportedState.files.get(frame)!);
+				const clip: Record<string, string[]> = (added[uniqueName(move, names)] = {});
+				for (const [dir, frames] of dirs)
+					clip[dir] = frames.map((frame) => {
+						const path = `${prefix}${frame}`,
+							bytes = exportedState.files.get(frame)!;
+						const offset = exportedState.canvas.get(frame);
+						// After the standing views' own copies: placed against the picture Standing shows.
+						rewrites.push(() => {
+							merged.set(path, bytes);
+							const standing = rotations[dir];
+							if (offset && text(standing)) canvas.set(path, { ...offset, standing });
+						});
+						return path;
+					});
+				matched.push(clip);
+			}
+			for (const [dir, frames] of dirs)
+				for (const [index, frame] of frames.entries())
+					targets.set(
+						frame,
+						matched.map((clip) =>
+							claim(clip[dir][index], frame, (copy) => (clip[dir][index] = copy))
+						)
+					);
+		}
+		if (Object.keys(added).length) {
+			state.frames.animations = { ...clips, ...added };
+			metadataChanged = true;
+		}
+		const renamed = new Map<string, string>();
+		const variants = exportedState.variants.map((variant) => {
+			const layers = new Map<string, string>();
+			for (const [base, layer] of variant.layers) {
+				let path = renamed.get(layer);
+				if (!path) {
+					renamed.set(layer, (path = `${home}layers/${layerCount++}.png`));
+					merged.set(path, exportedState.files.get(layer)!);
+				}
+				for (const target of targets.get(base) ?? []) layers.set(target, path);
+			}
+			return { ...variant, layers };
+		});
+		warnings.push(...exportedState.warnings);
+		warningKeys.push(...exportedState.warningKeys);
+		for (const rewrite of rewrites) rewrite();
+		if (copies.size) metadataChanged = true;
+		for (const [path, by] of mine) claimed.set(path, by);
+		for (const [key, copy] of copies) copied.set(key, copy);
+		return { ...exportedState, variants };
+	};
+	let standing: Awaited<ReturnType<typeof layerState>> = undefined,
+		first: Awaited<ReturnType<typeof layerState>> = undefined;
+	const combined: PaperDollVariant[] = [];
+	for (const state of order) {
+		const isStanding = idOf(state) === standingKey;
+		const stateName =
+			(text(state.character.name) && state.character.name.trim()) ||
+			(text(state.folder) && state.folder.trim()) ||
+			'State';
+		/** Another State's piece keeps its name, told apart by its State's (and then a number) when that name is taken,
+		 *  within the 60 characters an item name has. */
+		const stateItemName = (name: string) => {
+			const taken = (candidate: string) =>
+				combined.some((other) => other.name.toLowerCase() === candidate.toLowerCase());
+			if (!taken(name)) return name;
+			const label = stateName.length > 24 ? `${stateName.slice(0, 23).trimEnd()}…` : stateName;
+			for (let n = 1; ; n++) {
+				const suffix = ` (${label}${n > 1 ? ` ${n}` : ''})`;
+				const candidate = `${name.slice(0, 60 - suffix.length).trimEnd()}${suffix}`;
+				if (!taken(candidate)) return candidate;
+			}
+		};
+		let layered: Awaited<ReturnType<typeof layerState>>;
+		try {
+			layered = await layerState(state, exported(state)!);
+		} catch (error) {
+			// The standing state's unreadable export fails as before; another state's only loses its own items.
+			if (isStanding) throw error;
+			layered = undefined;
+		}
+		if (!layered) {
+			if (isStanding) {
+				warnings.push(
+					'PixelLab’s equipment for this character shows a different body, so its items were left out.'
+				);
+				warningKeys.push(message('import.warning.equipmentMismatch'));
+			} else {
+				warnings.push(
+					`PixelLab’s equipment for the “${stateName}” State could not be used, so its items were left out.`
+				);
+				warningKeys.push(message('import.warning.stateEquipmentLeftOut', { state: stateName }));
+			}
+			continue;
+		}
+		first ??= layered;
+		if (isStanding) {
+			standing = layered;
+			combined.push(...layered.variants);
+			continue;
+		}
+		for (const variant of layered.variants) {
+			const key = variant.key;
+			const twin =
+				key && standing?.gear?.get(key) === 1 && layered.gear?.get(key) === 1
+					? combined.find((other) => other.key === key && standing!.variants.includes(other))
+					: undefined;
+			// A frame both States draw on (the same picture) keeps the standing State's art.
+			if (twin) {
+				for (const [base, layer] of variant.layers)
+					if (!twin.layers.has(base)) twin.layers.set(base, layer);
+			} else {
+				// Its own item, worn only by the outfit it came with: the standing state's outfit stays the starting look.
+				combined.push({ ...variant, name: stateItemName(variant.name), worn: false });
+			}
+		}
+	}
+	if (metadataChanged)
+		merged.set('metadata.json', new TextEncoder().encode(JSON.stringify(metadata)));
+	// Items stack in the standing state's slot order (each export lists every slot), the first export's without it.
+	const slotOrder = (standing ?? first)?.slotOrder ?? [];
+	const rank = (slot: string) => {
+		const at = slotOrder.indexOf(slot);
+		return at >= 0 ? at : Infinity;
+	};
+	const variants = combined
+		.map((variant, index) => ({ variant, index }))
+		.sort((a, b) => rank(a.variant.slot) - rank(b.variant.slot) || a.index - b.index)
+		.map(({ variant }) => variant);
 	return {
 		files: merged,
 		variants,
 		// PixelLab's character ZIP centers each move by size, as these frames are the same pictures; an added move keeps
 		// the export's placement.
 		canvas,
-		size: exported.size,
-		views: exported.views,
-		warnings: exported.warnings,
-		warningKeys: exported.warningKeys
+		size: (standing ?? first)?.size ?? { width: 0, height: 0 },
+		views: (standing ?? first)?.views ?? [],
+		warnings,
+		warningKeys
 	};
 }
 
@@ -710,11 +897,20 @@ const SLOT_MAP: Record<string, SlotProfile> = {
 	tack: 'head' // a bridle and reins
 };
 
+/** A cell a source frame landed on: `length` frames in that clip and direction. */
+export interface SourceCell {
+	move: string;
+	dir: DirectionName;
+	index: number;
+	length: number;
+}
+
 /** One accepted item per variant, drawn in PixelLab's order: each layer's z keeps its PixelDoll slot's depth unless that
  *  would draw it under a slot PixelLab drew first. */
 export function paperDollItems(
 	variants: readonly PaperDollVariant[],
-	cells: Map<string, { move: string; dir: DirectionName; index: number; length: number }>,
+	/** Every cell each source frame landed on. */
+	cells: ReadonlyMap<string, readonly SourceCell[]>,
 	placed: Map<string, Sha256 | null>,
 	baseHash: Sha256,
 	/** The variants the download shows worn (wornVariants); undefined falls back to the most-drawn variant per slot. */
@@ -753,13 +949,13 @@ export function paperDollItems(
 		const slot = slots.find((slot) => slot.id === id)!;
 		const rows: NonNullable<Item['layers'][number]['cells']> = {};
 		const coverage: CellKey[] = [];
-		for (const [base, layer] of variant.layers) {
-			const cell = cells.get(base);
-			if (!cell) continue;
-			const row = ((rows[cell.move] ??= {})[cell.dir] ??= Array(cell.length).fill(null));
-			row[cell.index] = placed.get(layer) ?? null;
-			coverage.push(cellKey(cell.move, cell.dir, cell.index) as CellKey);
-		}
+		for (const [base, layer] of variant.layers)
+			for (const cell of cells.get(base) ?? []) {
+				const row = ((rows[cell.move] ??= {})[cell.dir] ??= Array(cell.length).fill(null));
+				row[cell.index] = placed.get(layer) ?? null;
+				const key = cellKey(cell.move, cell.dir, cell.index) as CellKey;
+				if (!coverage.includes(key)) coverage.push(key);
+			}
 		if (!coverage.length) continue;
 		let itemId = `${id}-${
 			variant.name

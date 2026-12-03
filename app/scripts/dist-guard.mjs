@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { distDir } from '../dist-dir.ts';
 import { pwaCategory, studioMusicAsset } from '../pwa-build.ts';
+import { SYNC_CONFIG } from '../src/lib/sync/config.ts';
 
 // Historical names are leak indicators, not a list of permitted environment references. resolveAgentKey covers any name.
 const MARKERS = [
@@ -22,11 +23,23 @@ const MARKERS = [
 	'DEV_API_KEY',
 	'devkey',
 	'pixeldoll.agentKey',
+	'pixeldoll.agentSync',
+	'pixeldoll.devSyncConfig',
+	'SYNC_TEST_REFRESH_TOKEN',
+	'sync-credentials',
 	'agent-badge',
 	'sourceMappingURL',
 	'#/selftest',
 	'#/dev',
 	'Verifying the PixelDoll update'
+];
+const SYNC_CODE = [
+	'pixeldoll-sync/1',
+	'googleapis.com',
+	'dropboxapi.com',
+	'code_challenge',
+	'github.com/login/oauth',
+	'/github/refresh'
 ];
 const DEV_UI = ['data-local-developer-rigs', '8-dir held dress: every direction dressed once'];
 // The hosted tool dispatcher and its download listener exist only in a desktop chunk.
@@ -66,6 +79,15 @@ const webPaths = new Set((files ?? []).map((file) => file.path.split('?')[0]));
 const desktopPaths = new Set((desktopEntries ?? []).map((file) => file.path.split('?')[0]));
 let hasDesktopHandler = false;
 
+const html = join(dist, 'index.html');
+if (!desktop && SYNC_CONFIG.tokenEndpoint) {
+	const endpoint = URL.parse(SYNC_CONFIG.tokenEndpoint);
+	const connectSources = readFileSync(html, 'utf8')
+		.match(/\bconnect-src\s+([^;"]+)/)?.[1]
+		.split(/\s+/);
+	if (!endpoint || endpoint.protocol !== 'https:' || !connectSources?.includes(endpoint.origin))
+		bad.push(`${html}: add the HTTPS Cloud Sync token endpoint origin to connect-src`);
+}
 for (const rel of readdirSync(dist, { recursive: true })) {
 	const file = join(dist, rel);
 	if (!statSync(file).isFile()) continue;
@@ -96,6 +118,13 @@ for (const rel of readdirSync(dist, { recursive: true })) {
 				bad.push(`${file}: WebMCP browser adapter in the ordinary web inventory`);
 			if (isDesktopFile && text.includes('desktop_next')) hasDesktopHandler = true;
 		}
+		// Cloud Sync loads only by dynamic import (lib/sync/connection.ts): startup code never carries the engine, adapters or
+		// sign-in.
+		if (
+			/^(?:bootstrap|index)-.*\.js$/.test(name) &&
+			SYNC_CODE.some((marker) => text.includes(marker))
+		)
+			bad.push(`${file}: Cloud Sync code in the startup bundle`);
 		if (category === 'asset' && name.startsWith('startup-update-') && name.endsWith('.js')) {
 			if (text.includes('pixeldoll.startupUpdate:')) startupPolicies++;
 			const imports = [...text.matchAll(/\b(?:from|import)\s*["'`]([^"'`]+)["'`]/g)].map(

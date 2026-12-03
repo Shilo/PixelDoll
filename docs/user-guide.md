@@ -238,7 +238,7 @@ After import or creation, open the character's **⋯ → Directions…** to use 
 
 Artwork uses a shared square canvas, at least 64 px and up to 256 px. Larger transparent padding can be cropped only when no visible pixels are lost; artwork is never rescaled. Existing clothes and hair in a PixelLab character are part of its base and cannot be removed as separate items, because PixelLab's character API and its character ZIP only contain composited artwork.
 
-When you are connected, a character picked in **Import from PixelLab** also brings the equipment of its standing State: PixelDoll downloads it free with your token and adds every item as a separate layer, worn as on PixelLab, on the standing views and every move it was drawn on. A move only the equipment has comes in too. If that download fails, the character still comes in without its items, and **Try again** fetches them. Without a connection, or for a character another PixelLab account made (PixelLab shares equipment only with its maker), only the body comes in. A paper doll's equipment ZIP (the website's **Export → Equipment spritesheets (ZIP)** or the API's equipment export) also imports on its own from this device, or adds its items to a character with **Import items**. Its base body becomes the character, and every slot variant becomes a wearable item in a matching category, drawn in PixelLab's order. The **Outfit** preset wears what the download shows the character wearing, and a headwear that PixelLab draws over whole hair (a crown) comes in with **Show all of Hair under it** turned on; **Base** shows the bare body. Only the base pose is imported, and a variant without artwork in the download is left out with a note. Standalone PNGs are not supported because they do not describe the direction and animation layout.
+When you are connected, a character picked in **Import from PixelLab** also brings the equipment of every State it imports: PixelDoll downloads it free with your token and adds every item as a separate layer, on the standing views, State poses and every move it was drawn on. The standing State's outfit is worn as on PixelLab. PixelLab draws each State's gear separately: a piece with the same slot and the same name in two States becomes one item with each State's drawing; any other piece comes in as an item of its own, not worn, with the State's name added if its name is taken. A move only the equipment has comes in too. If that download fails, the character still comes in without its items, and **Try again** fetches them. If only another State's download fails or doesn't fit, only that State's items are left out, with a note. Without a connection, or for a character another PixelLab account made (PixelLab shares equipment only with its maker), only the body comes in. A paper doll's equipment ZIP (the website's **Export → Equipment spritesheets (ZIP)** or the API's equipment export) also imports on its own from this device, or adds its items to a character with **Import items**. Its base body becomes the character, and every slot variant becomes a wearable item in a matching category, drawn in PixelLab's order. The **Outfit** preset wears what the download shows the character wearing, and a headwear that PixelLab draws over whole hair (a crown) comes in with **Show all of Hair under it** turned on; **Base** shows the bare body. Only the base pose is imported, and a variant without artwork in the download is left out with a note. Standalone PNGs are not supported because they do not describe the direction and animation layout.
 
 If a move has different frame counts by direction, those direction groups appear as separate moves so no frames are dropped or repeated. Missing directions stay unavailable. PixelLab ZIPs do not provide playback speed, so imported animation frames default to 100 ms. Move names display spaces instead of underscores or hyphens; distinct moves remain separate even when their readable names match.
 
@@ -465,6 +465,40 @@ mid-generation, check your PixelLab account before manually retrying: the origin
 usage. Your browser may warn you before leaving while jobs are in progress. This is not a backup restore or merge.
 Unreadable ZIPs cannot be opened. Backups are limited to 64 MB, 5,000 files, and additional artwork and record limits;
 for larger libraries, export individual character ZIPs. Uncommitted edits outside the current character are not included.
+
+## Cloud Sync
+
+Cloud Sync keeps a copy of your saved characters in Google Drive, Dropbox, or a private GitHub team library. It is
+optional. PixelDoll saves on your device and syncs while the app is open.
+
+1. Choose **Settings → Cloud Sync → Connect Google Drive** (or **Connect Dropbox**).
+2. Sign in on Google's or Dropbox's own page and allow access. PixelDoll can use only its own folder: **PixelDoll** in
+   Google Drive, or **Apps/PixelDoll** in Dropbox.
+3. Back in PixelDoll, your library uploads by itself. On another device, connect the same account and it downloads.
+
+If browser storage was cleared, open **Cloud Sync** from the empty Characters library and reconnect the same account or
+team repository.
+
+With PixelDoll open, saved edits usually sync after five seconds. It checks for remote changes on open and then
+every one to five minutes, depending on activity. Offline work syncs when you return online. If the same item was
+changed on two devices, the section shows **Needs your attention**. Choose **Keep this one**, **Keep the other** or
+**Keep both**. A saved edit wins over a concurrent deletion. **Restore an earlier version** lists earlier saves with
+available artwork for a character in your library. For characters deleted on this device, use Trash while the entry is
+available. A remote deletion waits while the character is open in another tab on this device.
+
+**Disconnect this device** stops syncing here and keeps the cloud copy. To withdraw access from every device, open
+**Manage connected apps** and remove PixelDoll in your provider account. **Delete cloud copy** removes the Cloud Sync files
+from the active cloud folder. Your provider applies its own retention rules. Work on your devices stays. Other connected
+devices may upload it again. If you ever lose
+access to the connection, download the PixelDoll folder from your cloud storage and use **Import a downloaded copy**.
+Drafts, PixelLab keys, settings and the generation history stay on each device. See the
+[privacy policy](https://pixeldoll.app/privacy.html).
+
+### GitHub
+
+Choose a private dedicated GitHub repository in **Settings → Cloud Sync → GitHub team library**. Install the PixelDoll GitHub App only on the repositories you intend to use. Confirm the destination before connecting. Existing local characters can be uploaded to the team library when you have write access. Read-only access downloads the library and keeps your edits on this device. A teammate with write access can resolve team conflicts, restore earlier versions, and rebuild a missing library after confirming the repository. Use separate browser profiles to keep a personal library and a team library separate. The first upload can take several minutes for a large library. To remove it, disconnect all collaborators and remove the PixelDoll App's access to the repository before deleting the `pixeldoll-sync` directory in GitHub. Earlier copies remain in Git history. To recover from a repository ZIP, choose **Import a downloaded copy** in Cloud Sync. After disconnecting the team library, **Sign out of GitHub** removes this browser's GitHub grant. Keep the grant to continue exporting to GitHub.
+
+Connect GitHub once in **Settings → Cloud Sync**. From **Export**, choose the desired game format and **Commit to GitHub**. Select a repository, branch and folder, then review the destination. The commit contains the game export files. Choose **Include PixelDoll project** to add the editable project to a downloaded ZIP. If the folder exists, the new export replaces its contents. A protected target can use a pull request, and GitHub handles review and merge. The Project folder and Download ZIP destinations are also available.
 
 ## Export
 

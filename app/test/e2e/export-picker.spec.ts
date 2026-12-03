@@ -934,6 +934,9 @@ test('externally refreshed playback settings rebuild the already prepared ZIP', 
 	await dialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
 	const button = dialog.getByRole('button', { name: /^Download ZIP/ });
 	await expect(button).toBeEnabled();
+	await expect(dialog.getByRole('button', { name: 'Commit to GitHub', exact: true })).toHaveCount(
+		0
+	);
 	await page.evaluate(async () => {
 		const path = '/src/lib/store/export-settings.ts';
 		const { saveExportSetting } = await import(path);
@@ -2474,11 +2477,17 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 50 : 49})`;
+	const placeholder = `Search (${folderAvailable ? 51 : 50})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');
 	await expect(search).toHaveAttribute('placeholder', placeholder);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await search.fill('dropbox');
+	await settings.getByRole('button', { name: /Cloud/ }).click();
+	await expect(settings.getByRole('button', { name: 'Import a downloaded copy' })).toBeVisible();
+	await page.goBack();
+	await expect(search).toBeFocused();
 	await search.fill('moving attack layers');
 	await settings.getByRole('button', { name: /Moving attack layers/ }).click();
 	const actionLayers = settings.getByRole('checkbox', { name: 'Moving attack layers' });
@@ -3373,18 +3382,13 @@ for (const auto of [false, true])
 						if (this.name === 'projects' && key === 'studio-drafts') {
 							IDBObjectStore.prototype.put = put;
 							const transaction = this.transaction;
-							Object.defineProperty(transaction, 'oncomplete', {
-								set(callback: (this: IDBTransaction, event: Event) => void) {
-									transaction.addEventListener(
-										'complete',
-										(event) => {
-											host.shareAccept.held = true;
-											host.shareAccept.release = () => callback.call(transaction, event);
-										},
-										{ once: true }
-									);
-								}
-							});
+							// update() registers completion before its read succeeds and queues this write.
+							const complete = transaction.oncomplete;
+							if (!complete) throw new Error('Missing draft transaction completion handler');
+							transaction.oncomplete = (event) => {
+								host.shareAccept.held = true;
+								host.shareAccept.release = () => complete.call(transaction, event);
+							};
 						}
 						return request;
 					};

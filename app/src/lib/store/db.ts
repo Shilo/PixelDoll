@@ -11,6 +11,8 @@ import {
 } from './incompatible.ts';
 import { workspaceCopy } from './workspace-mode.ts';
 import { defaultCharacterExportId } from './identity.ts';
+import { characterDeletion } from './character-deletion.ts';
+import { connectedHint } from '../sync/connection.ts';
 
 export { CREATE_DRAFT_PREFIX };
 export type StoreName = 'projects' | 'blobs' | 'jobs';
@@ -122,9 +124,14 @@ const sealedError = () =>
 		'Local work was deleted. Reload PixelDoll to continue.',
 		'librarySettings.deleteWork.sealed'
 	);
+/** Fires after a write that may change saved characters commits in this tab: Cloud Sync syncs a few seconds later. */
+export const projectWrites = new EventTarget();
 function writable(database: IDBDatabase, stores: StoreName | StoreName[]) {
 	if (storage.sealed) throw sealedError();
-	return database.transaction(stores, 'readwrite');
+	const t = database.transaction(stores, 'readwrite');
+	if (stores.includes('projects'))
+		t.addEventListener('complete', () => projectWrites.dispatchEvent(new Event('write')));
+	return t;
 }
 
 async function tx<T>(
@@ -712,6 +719,10 @@ export async function deleteCharacter<T>(
 				records.flatMap((r) => takenDrafts(r, id))
 			);
 			projects.put(out.entry, out.key);
+			if (record.origin === 'studio' && connectedHint()) {
+				const deletion = characterDeletion(id);
+				projects.put(deletion, deletion.id);
+			}
 			kept = out.entry;
 		}
 		projects.delete(id);

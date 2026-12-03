@@ -1,0 +1,24 @@
+# PixelDoll's stateless OAuth token endpoint (PLAN.md D34). See README.md for the deploy steps.
+# Add GOOGLE_CLIENT_SECRET and GITHUB_CLIENT_SECRET through Wrangler secrets.
+name = "pixeldoll-sync-token"
+main = "worker.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Nothing is logged: no request logs, no traces.
+[observability]
+enabled = false
+
+[vars]
+# The owner fills in the public client IDs.
+GOOGLE_CLIENT_ID = ""
+GITHUB_CLIENT_ID = ""
+
+# Per-IP limit (WAF rate-limit rules need a Cloudflare zone, which workers.dev does not have).
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 30
+period = 60

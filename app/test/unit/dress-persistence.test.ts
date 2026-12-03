@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { CURRENT_FORMAT, type Manifest, type Slot } from '../../src/lib/store/manifest.ts';
-import { mergeSlotEdits, saveDress, saveSplit } from '../../src/lib/dress/project.ts';
+import { dressOf, mergeSlotEdits, saveDress, saveSplit } from '../../src/lib/dress/project.ts';
 import {
 	deleteItem,
 	deleteItems,
@@ -91,6 +91,32 @@ test('a delayed autosave preserves materials introduced by an accepted generatio
 	const saved = records.get(live.id) as StoredProject;
 	expect(saved.manifest.materials.some((mat) => mat.id === 'hat_1')).toBe(true);
 	expect(saved.manifest.items.find((it) => it.id === 'hat')!.materials).toEqual(['hat_1']);
+});
+
+test('a stale outfit save keeps pulled hide rules and carries its own hide edits forward', async () => {
+	const live = record(),
+		stale = structuredClone(live.manifest);
+	stale.items[0].hides = ['hair'];
+	const hides = dressOf(stale).hides;
+	live.manifest.items[0].hides = ['gloves'];
+	live.manifest.items[1].hides = ['hair'];
+	records.set(live.id, live);
+	// The view deliberately overrides the hat's hide rules while dressing.
+	stale.items[1].hides = [];
+	const saved = await saveDress(
+		live.id,
+		stale,
+		{ items: { head: 'hat' }, variants: {} },
+		{
+			base: stale.slots,
+			hides
+		}
+	);
+	expect((records.get(live.id) as StoredProject).manifest.items.map((it) => it.hides)).toEqual([
+		['gloves'],
+		[]
+	]);
+	expect(saved).toMatchObject({ hides: { base: ['gloves'], hat: [] } });
 });
 
 test('an autosave from before an item move cannot restore its old equipment key', async () => {
@@ -402,6 +428,52 @@ test('a slot edit lands on the latest list: its own change wins, other tabs’ a
 	expect(saved.find((s) => s.id === 'head')!.wardrobeOrder).toBe(7);
 });
 
+test('a stale view’s autosave keeps the outfit and colors another client pulled in', async () => {
+	const live = record();
+	live.manifest.items.push({ id: 'beret', materials: ['beret_1'] } as never);
+	live.manifest.materials.push({
+		id: 'beret_1',
+		owner: 'beret',
+		label: 'Wool',
+		ramp: ['#445566'],
+		variants: {}
+	} as never);
+	// A pull landed a newer save: the worn hat changed and both colors changed with it.
+	live.dress.current = {
+		items: { head: 'beret' },
+		variants: { base_1: 'ivory', beret_1: 'red', hat_1: 'green' }
+	};
+	records.set(live.id, live);
+	// Studio A still shows what it last read; its own edit since then is only the body color.
+	const base = { items: { head: 'hat' }, variants: { base_1: 'ivory', hat_1: 'gold' } };
+	const saved = await saveDress(
+		live.id,
+		live.manifest,
+		{ items: { head: 'hat' }, variants: { base_1: 'navy', hat_1: 'gold' } },
+		{ base: live.manifest.slots, current: base }
+	);
+	const current = (records.get(live.id) as ReturnType<typeof record>).dress.current;
+	expect(current.items).toEqual({ head: 'beret' });
+	expect(current.variants).toEqual({ base_1: 'navy', beret_1: 'red', hat_1: 'green' });
+	expect(saved.current).toEqual(current);
+});
+
+test('a stale view’s own outfit change wins over what another client saved', async () => {
+	const live = record();
+	live.dress.current = { items: { head: 'hat' }, variants: { hat_1: 'green' } };
+	records.set(live.id, live);
+	const base = { items: { head: 'hat' }, variants: { hat_1: 'gold' } };
+	await saveDress(
+		live.id,
+		live.manifest,
+		{ items: { head: null }, variants: { hat_1: 'gold' } },
+		{ base: live.manifest.slots, current: base }
+	);
+	const current = (records.get(live.id) as ReturnType<typeof record>).dress.current;
+	expect(current.items).toEqual({ head: null });
+	expect(current.variants).toEqual({ hat_1: 'green' });
+});
+
 test('undoing Add category keeps it while an attempt there is pending, and an old undo never removes newer slots', () => {
 	const head = slot('head', 130),
 		brooch = slot('brooch', 55);
@@ -419,4 +491,30 @@ test('undoing Add category keeps it while an attempt there is pending, and an ol
 	expect(
 		ids(mergeSlotEdits([brooch, head], [brooch, pin, head], [slot('belt', 55), brooch, head]))
 	).toEqual(['belt', 'brooch', 'pin', 'head']);
+});
+
+test('an outfit save retains a remote palette repair and stores its new swatch', async () => {
+	const live = record();
+	const snapshot = structuredClone(live.manifest);
+	const oldMaterials = structuredClone(snapshot.materials);
+	const oldHat = snapshot.materials.find(({ owner }) => owner === 'hat')!;
+	const savedHat = live.manifest.materials.find(({ owner }) => owner === 'hat')!;
+	oldHat.variants.red = ['#aa0000'];
+	savedHat.ramp = ['#556677'];
+	savedHat.variants.blue = ['#334455'];
+	records.set(live.id, live);
+	await saveDress(
+		live.id,
+		snapshot,
+		{ items: { head: 'hat' }, variants: { hat_1: 'red' } },
+		{
+			base: snapshot.slots,
+			materials: oldMaterials
+		}
+	);
+	const saved = records.get(live.id) as StoredProject;
+	expect(saved.manifest.materials.find(({ owner }) => owner === 'hat')).toMatchObject({
+		ramp: ['#556677'],
+		variants: { red: ['#aa0000'], blue: ['#334455'] }
+	});
 });

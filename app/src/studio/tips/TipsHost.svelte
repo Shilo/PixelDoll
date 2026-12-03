@@ -185,6 +185,10 @@
 			anchor={current.anchor}
 			title={t(current.spec.title)}
 			body={t(current.spec.body(current.anchor))}
+			action={current.spec.action && {
+				label: t(current.spec.action.label),
+				run: current.spec.action.run
+			}}
 			placement={current.spec.placement}
 			fallbacks={current.spec.fallbacks}
 			reveal={current.spec.reveal}

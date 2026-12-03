@@ -536,6 +536,65 @@ test.each([
 });
 
 test.each([
+	{ scope: undefined, items: ['base', 'hat', 'private-scarf'] },
+	{ scope: { itemId: 'hat' }, items: ['base', 'hat'] },
+	{ scope: { outfitId: 'default' }, items: ['base', 'hat'] },
+	{ scope: { outfitId: 'body-look' }, items: ['base'] },
+	{ scope: { moveId: 'rest' }, items: ['base', 'hat', 'private-scarf'] }
+])('lean ZIP with body fitting reads no edit history for $scope', async ({ scope, items }) => {
+	const fixture = await appendedFittingFixture();
+	const { project } = fixture;
+	const options = { ...fixture.options, exportedAt: '2026-01-01T00:00:00.000Z' };
+	// Both gear items carry reviewed fitting, so scoping keeps one fitted item and leaves the other out.
+	const { carried } = options.projectData.bodyFitting;
+	expect(carried.map(({ itemId, reviews }) => [itemId, !!reviews?.length])).toEqual([
+		['hat', true],
+		['private-scarf', true]
+	]);
+	const editable = await buildExport(project, { ...options, scope });
+	options.readFrameArtwork.mockClear();
+	const lean = await buildExport(project, { ...options, includeEditable: false, scope });
+	expect(lean.kind).toBe('requested');
+	expect(lean.errors).toEqual([]);
+	expect(options.readFrameArtwork).not.toHaveBeenCalled();
+	expect(lean.entries.some(({ name }) => name.startsWith('source/'))).toBe(false);
+	expect(lean.warnings.some((text) => text.startsWith('The editable PixelDoll copy'))).toBe(false);
+	expect(lean.warnings).toEqual(
+		editable.warnings.filter((text) => !text.startsWith('The editable PixelDoll copy'))
+	);
+	const engineFiles = (result: typeof lean) =>
+		result.entries.filter(
+			({ name }) =>
+				!name.startsWith('source/') && name !== 'README.txt' && name !== 'Export notes.txt'
+		);
+	expect(engineFiles(lean)).toEqual(engineFiles(editable));
+	const engine: Manifest = JSON.parse(
+		new TextDecoder().decode(lean.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	expect(engine.items.map(({ id }) => id)).toEqual(items);
+});
+
+test('lean ZIP leaves out gear whose saved fitting no longer matches the body', async () => {
+	const { project, options } = await appendedFittingFixture();
+	const stale = { ...options.projectData.bodyFitting, revisionId: 'body-r0' };
+	const lean = await buildExport(project, {
+		...options,
+		includeEditable: false,
+		scope: { itemId: 'hat' },
+		projectData: { bodyFitting: stale }
+	});
+	expect(lean.kind).toBe('requested');
+	expect(options.readFrameArtwork).not.toHaveBeenCalled();
+	expect(lean.warnings).toContain(
+		'hat: Left out of the game files until its fit on the edited body is reviewed.'
+	);
+	const engine: Manifest = JSON.parse(
+		new TextDecoder().decode(lean.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	expect(engine.items.map(({ id }) => id)).toEqual(['base']);
+});
+
+test.each([
 	'append remaps',
 	'excluded receipt',
 	'excluded receipt pixels',

@@ -1,0 +1,168 @@
+# Cloud Sync: owner checklist
+
+These steps require a person with the provider accounts. Use the review and current test results in [status.md](status.md) when deciding whether to start the release. Attach no billing account or payment card. Keep every secret and test token out of chat, Git, screenshots and logs.
+
+Set these fields in `app/src/lib/sync/config.ts` after provider setup.
+
+| Field | Public value |
+| --- | --- |
+| `googleClientId` | Google Web client ID from step 8 |
+| `dropboxAppKey` | Dropbox App key from step 13 |
+| `githubClientId` | GitHub App client ID from GitHub App step 1 |
+| `githubAppSlug` | `pixeldoll-cloud-sync-by-shilo` |
+| `tokenEndpoint` | Worker URL from step 9, with no trailing slash |
+
+Add the Worker URL's origin to `connect-src` in `app/index.html`. The Worker is the only place for Google and GitHub client secrets.
+
+## Release A
+
+**0. Merge the release A pull request** into main (the team's PR for `feat/cloud-save`). It ships:
+
+- Cloud Sync, visible to everyone (Connect says sign-in is not set up yet until the values below are in)
+- the privacy policy at https://pixeldoll.app/privacy.html, linked from the home page
+
+Google's brand review needs both live, and the phone tests need the code on pixeldoll.app.
+
+## Google (console.cloud.google.com, signed in with the account that will own the app)
+
+**1. Create the project.**
+
+- Project name: `PixelDoll`
+- Attach no billing account.
+
+**2. Enable the API.** APIs & Services › Library › **Google Drive API** › Enable.
+
+**3. Branding** (Google Auth Platform › Branding):
+
+| Field                           | Value                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------- |
+| App name                        | `PixelDoll`                                                               |
+| User support email              | your email                                                                |
+| App logo                        | [google-logo-120.png](google-logo-120.png) (120 × 120, from the app icon) |
+| Application home page           | `https://pixeldoll.app/`                                                  |
+| Application privacy policy link | `https://pixeldoll.app/privacy.html`                                      |
+| Authorized domains              | `pixeldoll.app`                                                           |
+| Developer contact email         | your email                                                                |
+
+**4. Verify the domain.** The team checked: pixeldoll.app has no TXT records yet (`nslookup -type=TXT pixeldoll.app`, 2026-11-22), so verification is needed.
+
+1. Open [Google Search Console](https://search.google.com/search-console) with the same Google account, add a **Domain** property `pixeldoll.app`.
+2. Copy the `google-site-verification=…` TXT value it shows.
+3. Porkbun › pixeldoll.app › DNS: add a record. Type `TXT`, Host empty (the root), Answer the copied value, TTL 600.
+4. Back in Search Console, Verify (DNS can take a few minutes).
+
+**5. Data Access** (Google Auth Platform › Data Access › Add or remove scopes): tick only
+
+- `.../auth/drive.file` (See, edit, create and delete only the specific Google Drive files you use with this app)
+- `openid` and `.../auth/userinfo.email` (shown as non-sensitive; the app displays the account email)
+
+**6. Clients** (Google Auth Platform › Clients › Create client):
+
+| Field                         | Value                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| Application type              | Web application                                                                 |
+| Name                          | `PixelDoll web`                                                                 |
+| Authorized JavaScript origins | `https://pixeldoll.app` and `http://localhost:5199`                             |
+| Authorized redirect URIs      | `https://pixeldoll.app/` and `http://localhost:5199/` (with the trailing slash) |
+
+Keep the client secret window open for step 9; do not save it anywhere else.
+
+**7. Audience** (Google Auth Platform › Audience):
+
+1. User type: External.
+2. **Publish app** (to Production). Testing mode signs everyone out after 7 days.
+3. Branding › **Submit for verification** (about 2 to 3 business days; Google emails you).
+
+**8. Hand over** the **Client ID** (public, ends in `.apps.googleusercontent.com`).
+
+## Cloudflare (dash.cloudflare.com)
+
+**9. Deploy the token endpoint.**
+
+1. Create a free account (no card).
+2. In `services/sync-token/wrangler.toml`, set `GOOGLE_CLIENT_ID` to the Client ID from step 8.
+3. From `services/sync-token/` in a terminal:
+   ```powershell
+   npx wrangler@4 login
+   ```
+   ```powershell
+   npx wrangler@4 deploy
+   ```
+   ```powershell
+   npx wrangler@4 secret put GOOGLE_CLIENT_SECRET
+   ```
+   Paste the Google client secret (step 6) only at that prompt.
+4. Hand over the `https://pixeldoll-sync-token.<your-subdomain>.workers.dev` URL printed by Wrangler. Confirm the rate-limit binding is active before enabling sign-in. The browser origin check and the binding serve different purposes. [Cloudflare rate limits](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+
+## Dropbox (www.dropbox.com/developers/apps)
+
+**11. Create the app.** Create app › **Scoped access** › **App folder** › name `PixelDoll`.
+
+**12. Configure it.**
+
+- Settings › OAuth 2 › Redirect URIs: add `https://pixeldoll.app/` and `http://localhost:5199/`.
+- Settings › OAuth 2 › **Allow public clients (Implicit Grant & PKCE)**: Allow.
+- Permissions: tick `account_info.read`, `files.metadata.read`, `files.content.read`, `files.content.write`, then Submit.
+- In the Dropbox App Console, choose **Enable additional users** before testing with the spare account. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
+
+**13. Hand over** the **App key** (public).
+
+**14. Later.** After the app reaches 50 linked users, apply and obtain free production approval within two weeks to keep accepting new sign-ins. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
+
+## GitHub App
+
+Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/settings/apps/new). Register it under the account that maintains PixelDoll.
+
+| Field                                          | Value                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| GitHub App name                                | `PixelDoll Cloud Sync by Shilo`                                               |
+| App slug in PixelDoll                          | `pixeldoll-cloud-sync-by-shilo`                                               |
+| Homepage URL                                   | `https://pixeldoll.app/`                                                      |
+| Callback URLs                                  | `https://pixeldoll.app/` and `http://localhost:5199/`                         |
+| Expire user authorization tokens               | Enabled                                                                       |
+| Request user authorization during installation | Off. PixelDoll opens sign-in separately.                                      |
+| Device flow and webhook                        | Off                                                                           |
+| Where can this GitHub App be installed?        | Any account                                                                   |
+| Repository permissions                         | Contents: Read and write. Metadata: Read-only. Pull requests: Read and write. |
+| Account and organization permissions           | None                                                                          |
+
+1. Copy the public client ID into `githubClientId` in `app/src/lib/sync/config.ts` and `GITHUB_CLIENT_ID` in `services/sync-token/wrangler.toml`. Confirm the displayed slug matches `githubAppSlug` in the app config.
+2. Generate one client secret in the GitHub App settings. From `services/sync-token/`, run `npx wrangler@4 secret put GITHUB_CLIENT_SECRET` and paste the secret only at the prompt. Run `npx wrangler@4 deploy` with both public client IDs configured. Set `tokenEndpoint` to the deployed Worker URL and add its origin to Pages `connect-src`. The production build checks that the origin is present. [Cloudflare secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+3. Install [the PixelDoll GitHub App](https://github.com/apps/pixeldoll-cloud-sync-by-shilo/installations/new) with **Only select repositories**. Create a private initialized library test repository `pixeldoll-cloud-sync-test` (add a README) and a separate private export test repository `pixeldoll-export-test`. Select both. Keep a third test repository unselected.
+4. For team writes, use direct fast-forward updates on the library repo's default branch. Add a second test account as collaborator. Test a read-only collaborator in an organization-owned test repo if available.
+5. For protected exports, use a branch requiring pull requests in a test repo where branch protection is available. Cloud Sync must never publish to the protected branch directly.
+6. Release the app update with **Manage connected apps** before updating a Worker previously serving the old Disconnect everywhere action. That older button depended on `/revoke`.
+
+## Tests and release
+
+**15. Test accounts.** Use a spare Google account and a spare Dropbox account, never your own. After the team has put the values from steps 8, 9 and 13 in the app, from `app/` with nothing running on port 5199:
+
+```powershell
+node scripts/sync-test-token.mjs google
+```
+
+```powershell
+node scripts/sync-test-token.mjs dropbox
+```
+
+Each prints a sign-in URL: open it in a private window, sign in with the spare account, then paste the address the browser lands on (an error page at localhost:5199 is expected). The token goes into the repo-root `.env`, never on screen.
+
+**16. Phones** (on https://pixeldoll.app, after the app build includes the public sign-in values):
+
+1. Install PixelDoll to the Home Screen on an iPhone (Share › Add to Home Screen), and on Android if available.
+2. In the installed app: Settings › Cloud Sync › Connect Google Drive, sign in with the spare account. Note whether you came back to the installed app or ended up in Safari.
+3. Make a copy of the demo character on the desktop (connected to the same account). Bring the phone app to the foreground to check immediately, or wait for its next foreground sync.
+4. Rename it on the phone; check the desktop.
+5. Repeat 2 to 4 with Dropbox (disconnect Google first).
+6. Write what failed in `docs/handoff/cloud-save/phone-test.md`, or tell the team.
+
+**17. Verify GitHub on desktop and phone.** Connect GitHub from Settings › Cloud Sync. Confirm the unselected private repository stays absent. Join the same library on two browsers, copy the demo into one, and rename it on the other. Try read-only access, revoke the grant under GitHub Settings → Applications → Authorized GitHub Apps, and reconnect. Export a sprite to a folder containing only test files. Confirm a neighboring file survives, the protected target offers a pull request, and its branch does not advance. Add a branch named `release/sprites` and verify direct export, then require pull requests there and verify an export PR names it as the base. Confirm cross-origin access to GitHub and the Worker. Check the `POST /graphql` preflight and that the app's user grant can update a branch with `updateRefs`. Confirm a concurrent branch move rejects the stale ref update, and that repository rules requiring a pull request offer that action. Check private-repository pagination, conditional branch reads, and an export near the supported size cap. Verify that two tabs continue after a refresh and both stop using a grant after signing out. Keep real sign-in activity confined to the test repositories.
+
+**18. Owner release.** Review any fix rounds and the final release. Never test against a production library before the test repos pass.
+
+## Before the final release
+
+- Finish initializing a disposable Drive destination on one device before connecting the second. If simultaneous setup creates separate folders, download both before reconnecting.
+- Clear site data in a disposable browser profile. Reconnect from the empty Characters library and verify the restored library and version history. Test a missing GitHub library as both a writer and a reader. The writer confirms the named repository before rebuilding. The reader can retry or disconnect.
+- Keep Google Drive on the Standard Tier and check the project's quota dashboard. Google lists Standard Tier as free and gives April 1, 2027 as the Scaled Tier billing start date. [Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
+- In a disposable Drive destination, upload a test file larger than 5 MiB through the resumable adapter. Interrupt and resume it. Confirm the deployed browser can read the session `Location` and resume `Range` headers. [Drive resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads#resume-upload)

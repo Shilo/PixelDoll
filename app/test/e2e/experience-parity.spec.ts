@@ -3758,13 +3758,76 @@ for (const screen of [
 						expect(treatment, 'the joystick has one edge without a halo, keyline or shadow').toBe(
 							'none'
 						);
+					// The side rail steers only along x; a finger below it re-baselines its lift lane, so the rail
+					// follows it down with the thumb on it (joystick.ts JoystickLift).
 					if (side) {
-						near(m.thumb.y, start.y);
-						near(m.base.y, start.y);
+						near(m.thumb.y, finger.y);
+						near(m.base.y, finger.y);
 					} else near(m.thumb.y, finger.y);
 					if (side) {
 						await expect.poll(async () => (await position())[0]).toBeLessThan(-2);
 						expect((await position())[1]).toBe(0);
+						// Sliding up out of the rail lifts the thumb into its lane: the character jumps, the Jump
+						// button lights, and the rail keeps steering west (joystick.ts JoystickLift).
+						const lane = Math.ceil(travel * 0.6);
+						// Every takeoff while the thumb is up: a height that rises again after falling.
+						await world(page).evaluate((host) => {
+							const heights: number[] = [];
+							(window as unknown as { takeoffs: () => number }).takeoffs = () =>
+								heights.filter(
+									(h, i) => i > 1 && h > heights[i - 1]! && heights[i - 1]! < heights[i - 2]!
+								).length;
+							new MutationObserver(() => heights.push(Number(host.dataset.jump || 0))).observe(
+								host,
+								{
+									attributeFilter: ['data-jump']
+								}
+							);
+						});
+						const takeoffs = () =>
+							page.evaluate(() => (window as unknown as { takeoffs: () => number }).takeoffs());
+						for (let rise = 4; rise <= lane + 12; rise += 4)
+							await press('move', finger.x, finger.y - rise);
+						await expect(page.locator('.world-stick')).toContainClass('lifted');
+						const roof = await page.evaluate(() => {
+							const stick = document.querySelector('.world-stick')!.getBoundingClientRect(),
+								thumb = document
+									.querySelector('.world-stick .joystick-thumb')!
+									.getBoundingClientRect(),
+								roof = document
+									.querySelector('.world-stick .joystick-roof')!
+									.getBoundingClientRect();
+							return {
+								stick: stick.top,
+								climb: stick.top + stick.height / 2 - (thumb.top + thumb.height / 2),
+								thumb: thumb.top,
+								top: roof.top,
+								bottom: roof.bottom
+							};
+						});
+						// The lane stands on the rail's top edge, and a finger past it holds the thumb a full lane up.
+						near(roof.bottom, roof.stick);
+						near(roof.climb, Math.round(travel * 0.6));
+						expect(roof.thumb, 'the lifted thumb sits inside the lane').toBeGreaterThanOrEqual(
+							roof.top
+						);
+						await expect(page.getByRole('button', { name: 'Jump', exact: true })).toHaveAttribute(
+							'data-active',
+							''
+						);
+						await expect
+							.poll(async () => Number(await world(page).getAttribute('data-jump')))
+							.toBeGreaterThan(0.1);
+						const steering = (await position())[0];
+						await expect.poll(async () => (await position())[0]).toBeLessThan(steering - 2);
+						// Held up in the lane, it jumps again on every landing like a held Jump button.
+						await expect.poll(takeoffs).toBeGreaterThanOrEqual(1);
+						await press('move', finger.x, finger.y);
+						await expect(page.locator('.world-stick')).not.toContainClass('lifted');
+						await expect(world(page)).toHaveAttribute('data-jump', '0.000');
+						await expect(
+							page.getByRole('button', { name: 'Jump', exact: true })
+						).not.toHaveAttribute('data-active');
 					} else
 						await expect
 							.poll(async () => {
@@ -5953,6 +6016,30 @@ test.describe('live views actions', () => {
 			.toBeGreaterThanOrEqual(2);
 		await page.keyboard.up('Space');
 		await expect(host).toHaveAttribute('data-jump', '0.000');
+		// Side-scroller has no up to walk, so W and Up jump there too, without moving.
+		await modes(page).getByRole('button', { name: 'Side-scroller', exact: true }).click();
+		await expect(host).toBeFocused();
+		await expect(jump).toHaveAttribute('aria-keyshortcuts', 'Space W ArrowUp');
+		await expect(jump).toHaveAttribute('title', 'Jump (Space, W or ↑)');
+		await jumped(page, () => page.keyboard.press('w'));
+		await jumped(page, () => page.keyboard.press('ArrowUp'));
+		await expect(host).toHaveAttribute('data-position', '0.00,0.00');
+		// Each jump key holds on its own: letting go of W keeps a held Space jumping on every landing.
+		await page.keyboard.down('Space');
+		await page.keyboard.down('w');
+		await page.keyboard.up('w');
+		await record(page);
+		await expect
+			.poll(async () => {
+				const heights = (await shown(page)).map((s) => s.jump);
+				return heights.filter((h, i) => i > 0 && h > 0 && heights[i - 1] === 0).length;
+			})
+			.toBeGreaterThanOrEqual(2);
+		await page.keyboard.up('Space');
+		await expect(host).toHaveAttribute('data-jump', '0.000');
+		await modes(page).getByRole('button', { name: 'Top-down', exact: true }).click();
+		await expect(host).toBeFocused();
+		await expect(jump).toHaveAttribute('aria-keyshortcuts', 'Space');
 		// Shift sprints while held; the Sprint button toggles it.
 		await page.keyboard.down('Shift');
 		await expect(host).toHaveAttribute('data-sprint', 'true');

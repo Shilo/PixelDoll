@@ -133,3 +133,12 @@ export function rebindStandingRevisions(heads: StandingHeads, projectId: string)
 		])
 	);
 }
+
+/** Bind current and saved direction calibrations to the ID of a copied character. */
+export function rebindCharacterStandingRevisions(record: StoredProject, projectId: string) {
+	if (record.standingRevisions)
+		record.standingRevisions = rebindStandingRevisions(record.standingRevisions, projectId);
+	for (const version of record.directionVersions ?? [])
+		if (version.standingRevisions)
+			version.standingRevisions = rebindStandingRevisions(version.standingRevisions, projectId);
+}

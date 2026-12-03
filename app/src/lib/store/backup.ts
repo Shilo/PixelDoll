@@ -13,10 +13,15 @@ import {
 import { supportedFormat } from './manifest.ts';
 import { itemsWithValidMirrorOwnership } from './import.ts';
 import type { RestoredFrom, StoredProject } from './project.ts';
-import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
+import {
+	rebindCharacterStandingRevisions,
+	rebindStandingRevisions,
+	validateStandingRevisions
+} from './standing-archive.ts';
 import {
 	archiveBuild,
 	characterArtworkRefs,
+	DEVICE_LOCAL_CHARACTER_FIELDS,
 	packArchive,
 	parseIndex,
 	readArchiveFiles,
@@ -276,19 +281,14 @@ function canonical(
 	const {
 		id: _id,
 		savedAt: _savedAt,
-		creationSpec: _creationSpec,
-		setupReceipt: _setupReceipt,
-		moveRecovery: _moveRecovery,
-		stateGenerations: _stateGenerations,
-		appearanceEdits: _appearanceEdits,
 		itemVariations: _itemVariations,
-		shopTrashFolders: _shopTrashFolders,
 		restoredFrom: _restoredFrom,
 		dress: _dress,
 		origin: _origin,
 		standingRevisions,
 		...content
 	} = record;
+	for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete content[field];
 	const canonicalManifest = (manifest: StoredProject['manifest']) => ({
 		...manifest,
 		items: itemsWithValidMirrorOwnership(manifest).map(
@@ -530,19 +530,11 @@ export async function restoreCharacters(
 						do id = `rig-${crypto.randomUUID()}`;
 						while (records.has(id) || out.records.has(id));
 					const record = structuredClone(source.characters.get(from)!);
-					if (id !== from) {
-						if (record.standingRevisions)
-							record.standingRevisions = rebindStandingRevisions(record.standingRevisions, id);
-						for (const version of record.directionVersions ?? [])
-							if (version.standingRevisions)
-								version.standingRevisions = rebindStandingRevisions(version.standingRevisions, id);
-					}
+					if (id !== from) rebindCharacterStandingRevisions(record, id);
 					retargetShopBatches(record, id);
 					const renamed = renamedCopies.get(from);
 					if (renamed) record.manifest.name = renamed.name;
-					delete record.creationSpec;
-					delete record.setupReceipt;
-					delete record.moveRecovery;
+					for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
 					out.records.set(id, {
 						...record,
 						id,

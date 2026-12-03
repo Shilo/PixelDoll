@@ -1,0 +1,89 @@
+# Cloud Sync architecture
+
+Optional backup and sync of the library in Google Drive, Dropbox or a private GitHub repository. Local saving works independently.
+Decisions: [docs/handoff/cloud-save/decisions.md](../handoff/cloud-save/decisions.md). Research:
+[docs/research/2026-11-22-storage-sync/](../research/2026-11-22-storage-sync/README.md). Policy: PLAN.md D34.
+
+## Pieces
+
+| Path                              | Role                                                                                                                                                                                                      |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/src/lib/sync/connection.ts`  | Startup hook: loads `client.ts` after first paint for a connected device or a returning sign-in; deletes sync data with Delete local work; Studio hooks                       |
+| `app/src/lib/sync/client.ts`      | Connection, one syncing tab per browser (Web Lock `pixeldoll-sync`, BroadcastChannel `pixeldoll:sync`), triggers (open, online, foreground, 5 s after an edit with a 30 s cap, 1/2/5 min foreground polling), Settings actions          |
+| `app/src/lib/sync/core/engine.ts` | Pull, reconcile, push; revisions, item objects, ZIP packs, repair, status                                                                                                                                 |
+| `app/src/lib/sync/core/merge.ts`  | Three-way merge: objects per key, keyed arrays per id with atomic elements, conflicts keep side A live                                                                                                    |
+| `app/src/lib/sync/core/store.ts`  | IndexedDB `pixeldoll-sync` (`kv`, `revs`, `objects`)                                                                                                                                                      |
+| `app/src/lib/sync/pixeldoll.ts`   | The only PixelDoll-specific file: which records sync, stripped fields, artwork refs and pixel-hash verification, writes through `editIdleCharacter`, manifest checks, merge policy                        |
+| `app/src/lib/sync/providers/`     | `list/get/put/del/destroy` over Google Drive (`drive.file`, `PixelDoll` folder found by `appProperties`) and Dropbox (app folder); shared retry rules in `http.ts`; `sim.ts` for tests and folder imports. GitHub uses a branch snapshot and atomic batches. |
+| `app/src/lib/sync/auth/`          | Full-page redirect with PKCE; Google and GitHub exchange and refresh through the token endpoint. Dropbox refreshes directly. GitHub stores its current expiring access token and rotating refresh token together under a cross-tab lock.                                                                                      |
+| `services/sync-token/`            | The D34 Cloudflare Worker: POST `/exchange`, `/refresh`, `/github/exchange`, `/github/refresh`. Origin allow-list, rate limiting and no storage or logs                                                   |
+
+The engine and providers are independent of Studio UI and its translations. The Studio sets `studioHooks` (connection.ts) so a
+remote change never overwrites a character open with unsaved edits in the syncing tab, and reloads it after a write.
+On hide, the leader schedules a best-effort flush and releases its leadership lock. A separate state lock serializes
+an in-flight flush and the next leader's sync. If a browser suspends a tab during an engine operation, another tab
+waits for the state lock until the suspended work resumes or the browser releases it. An already-open disconnected tab
+starts its sync client when another tab connects. A remote deletion waits while a local tab still has that character
+open, including in the background. After a tab releases the view lock, an unload snapshot also defers the deletion
+until it is recovered and saved. Browsers without Web Locks keep remote deletions deferred.
+
+## Remote layout
+
+```
+pixeldoll-sync.json                               format marker ("pixeldoll-sync/1")
+packs/<sha>.zip, packs/<sha>.json.gz              stored ZIP of <pixelhash>.png (≤ 4 MB), and its hash list
+objects/<sha>.json.gz                             one item, shared by every revision that has it
+revs/<character>/<depth>.<rev>.<parents>.json.gz  one revision or deletion; the name carries the graph
+devices/<device>.json                             this device's head per character; only this device writes it
+```
+
+Drive and Dropbox write artwork, items, revisions, then heads. A damaged current revision keeps its prior published head
+while other characters continue syncing. A complete successor can publish when older artwork is missing. Recovery from
+a cloud rollback republishes cached dependencies before updating heads. Before applying a merge, the engine saves
+the proposed revision and the changes it was built from so it can resume if the tab closes between database writes.
+Personal cloud deletion targets Cloud Sync files in the destination. Dropbox validates a file ID and revision at deletion.
+Dropbox checks content hashes after ambiguous overwrites and pauses through the provider's throttle window. Drive reuses a
+pre-generated ID for resumable creates and verifies ambiguous completions against the exact file. It stops writing if a
+pinned sync root loses canonical selection once duplicate first-time folders become visible.
+
+Version restore checkpoints the displaced revision and its verified artwork until publication. A cloud revival restores
+local Trash receipts and drafts in the workspace transaction. Draft saves update touched IDs, and an outfit save only
+changes hide rules edited in the current view. OAuth callbacks must still match the latest attempt for their destination
+slot when their credentials are saved.
+
+A GitHub team library uses these same paths under `pixeldoll-sync/` on an initialized private repository's default
+branch. A sync reads one branch snapshot. It publishes the complete batch with a single fast-forward GraphQL ref
+update conditioned on the exact parent commit. The blobs, trees, and commit are built through REST. The provider
+checks that the repository is still private and the default branch is unchanged before publishing. Team readers pull a local
+copy, and publishing requires write access and a branch that accepts direct commits. GitHub history retains earlier
+library commits after removal. The Export window independently publishes a selected asset subtree or opens a pull
+request from a separate branch. GitHub receives the game export without the editable project and source cells. Both flows call GitHub from the browser with the GitHub App user grant.
+A revision is applied only after every cell it needs is available and verified (pack SHA-256, then each cell's pixel hash).
+When a conflict involves a deletion, the live edit stays available and the deletion is offered as the other choice. Item
+conflict actions build their resolution inside the sync lock and use the library's write check to preserve later edits.
+
+## What syncs
+
+Studio characters (`rig-*`, origin `studio`) minus `creationSpec`, `moveRecovery`, `moveReviews`, `setupReceipt`,
+`stateGenerations`, `appearanceEdits`, `itemVariations`, `shopTrashFolders`, and `savedAt`. Saved direction versions include
+their artwork. Try on batches stay with the local job ledger, and a pulled direction change preserves the original pose
+for local batches. PixelLab links retain main’s account-access checks, and a changed link waits for pending local move
+reviews. Jobs, drafts, flow records, settings, and credentials stay local. A deliberate character deletion on a connected
+profile records local sync intent in the same transaction as the delete. The intent survives Trash cleanup and contains no artwork.
+A destination acts on the deletion when the device has shared revision history with it, and tracks the intent it has
+reconciled independently of other destinations while the character is absent. If a concurrent edit wins and restores the
+working character, switching destinations syncs the live character. A cloud deletion creates a recoverable Trash entry. Delete local work
+removes local intent, so a later sync can restore cloud copies. If a same-ID character returns from a destination before
+this device has shared history with it, Studio explains that the deletion was local.
+
+## Changing the manifest
+
+Each new keyed collection (an array of objects with unique `id`) merges per id automatically. A field that must never
+raise a conflict goes in the `quiet` policy in `pixeldoll.ts`. A new manifest format number makes older devices pause
+with "Update PixelDoll on this device" instead of merging across formats.
+
+## Tests
+
+- Unit: `npm test -- sync` (engine scenarios and a 300-seed fuzz, provider contract against fakes, auth) and
+  `npm test -- sync-token` (the Worker).
+- End-to-end: `npm run e2e -- e2e/cloud-sync` (two browser contexts as devices against fetch-intercepted fake providers).

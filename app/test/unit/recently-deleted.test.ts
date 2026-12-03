@@ -6,27 +6,35 @@ import {
 	MAX_ENTRIES,
 	RECENTLY_DELETED_PREFIX,
 	deletedEntry,
-	deleteForever,
 	draftCallIds,
 	listEntries,
 	pruneKeys,
 	readEntry,
+	shopCandidateKey
+} from '../../src/lib/store/recently-deleted.ts';
+import {
+	deleteForever,
 	restoreCharacter,
 	restoreOutfitEntry,
 	restoreParts,
-	restoreShopEntry,
-	shopCandidateKey
-} from '../../src/lib/store/recently-deleted.ts';
+	restoreShopEntry
+} from '../../src/lib/store/trash-recovery.ts';
 import { restoreRemoved, type DressedRecord } from '../../src/lib/store/project.ts';
 import { retainMoveMetadata, retainMoves, restoreMove } from '../../src/lib/rig/moves.ts';
-import { stableStringify } from '../../src/lib/image/hash.ts';
+import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
+import { pixeldollLibrary, syncedBody } from '../../src/lib/sync/pixeldoll.ts';
 import type { Preset, Sha256 } from '../../src/lib/store/manifest.ts';
-import type { ItemVariantPlan } from '../../src/lib/items/variations.ts';
+import {
+	assertItemVariantPlan,
+	itemVariantVersionInput,
+	type ItemVariantPlan
+} from '../../src/lib/items/variations.ts';
 import { artworkRefs } from '../../src/lib/store/workspace.ts';
 
 // IndexedDB is a browser API: this stand-in keeps the saved records and artwork the Trash restores read and write.
 const saved = vi.hoisted(() => ({
+	beforeIdleEdit: undefined as (() => void) | undefined,
 	projects: new Map<string, unknown>(),
 	blobs: new Set<string>()
 }));
@@ -34,6 +42,13 @@ vi.mock(import('../../src/lib/store/db.ts'), async (original) => ({
 	...(await original()),
 	get: async <T>(_store: string, key: string) =>
 		structuredClone(saved.projects.get(key)) as T | undefined,
+	readWorkspaceSnapshot: async (select: (key: string, value: unknown) => boolean) => ({
+		projects: structuredClone(
+			new Map([...saved.projects].filter(([key, value]) => select(key, value)))
+		),
+		blobs: new Map<string, Blob>(),
+		retainedIds: []
+	}),
 	deleteProjectRecords: async (select: (values: readonly unknown[]) => Iterable<string>) => {
 		for (const key of select([...saved.projects.values()])) saved.projects.delete(key);
 	},
@@ -49,6 +64,9 @@ vi.mock(import('../../src/lib/store/db.ts'), async (original) => ({
 			records: unknown[]
 		) => void
 	) {
+		const beforeIdleEdit = saved.beforeIdleEdit;
+		saved.beforeIdleEdit = undefined;
+		beforeIdleEdit?.();
 		edit(
 			{
 				delete: (key) => saved.projects.delete(key),
@@ -78,6 +96,7 @@ vi.mock(import('../../src/lib/store/db.ts'), async (original) => ({
 	}
 }));
 beforeEach(() => {
+	saved.beforeIdleEdit = undefined;
 	saved.projects.clear();
 	saved.blobs.clear();
 });
@@ -512,6 +531,45 @@ async function withHistory() {
 	return { record, shown };
 }
 
+test('a synced revival keeps its local receipts and drafts while applying the pulled character edit', async () => {
+	const record = await stored();
+	record.setupReceipt = 'local-receipt';
+	const draft = { draft: { rigId: record.id, spec: { id: 'hat' }, calls: [{ recId: 'paid' }] } };
+	const unrelated = {
+		draft: { rigId: 'rig-other', spec: { id: 'hat_2' }, calls: [{ recId: 'other-paid' }] }
+	};
+	const devDraft = { rigId: record.id, id: 'dev-draft' };
+	const trash = deletedEntry({
+		kind: 'character',
+		record,
+		name: record.manifest.name,
+		context: '',
+		scope: {},
+		drafts: [
+			{ list: 'gens', entry: draft },
+			{ list: 'drafts', entry: devDraft }
+		]
+	});
+	saved.projects.set(trash.id, trash);
+	saved.projects.set('studio-drafts', { id: 'studio-drafts', gens: [unrelated] });
+
+	const pulled = {
+		...record,
+		setupReceipt: 'remote-receipt',
+		manifest: { ...record.manifest, name: 'Cloud edit' }
+	};
+	expect(await pixeldollLibrary.apply(record.id, undefined, pulled, new Map())).toBe(true);
+	const revived = saved.projects.get(record.id) as StoredProject;
+	expect(syncedBody(revived)).toEqual(syncedBody(pulled));
+	expect(revived.setupReceipt).toBe('local-receipt');
+	expect(saved.projects.get('studio-drafts')).toEqual({
+		id: 'studio-drafts',
+		gens: [unrelated, { draft: { ...draft.draft, spec: { id: 'hat_2_2' } } }]
+	});
+	expect(saved.projects.get('m3-drafts')).toEqual({ id: 'm3-drafts', drafts: [devDraft] });
+	expect(saved.projects.has(trash.id)).toBe(false);
+});
+
 test('a deleted character restores without Undo history whose artwork is gone', async () => {
 	const { record } = await withHistory();
 	const entry = deletedEntry({
@@ -778,6 +836,153 @@ async function shopWithTrash() {
 
 const savedBatch = (id: string) =>
 	(saved.projects.get(id) as StoredProject).itemVariations?.[batchId];
+
+test('pulling a direction edit retains the original Try on pose and local paid receipts', async () => {
+	const { record, folder } = await shopWithTrash();
+	await restoreShopEntry(folder.id);
+	const local = saved.projects.get(record.id) as StoredProject;
+	const originalDirections = structuredClone(local.manifest.rig.directions);
+	const pulled = structuredClone(local);
+	pulled.manifest.rig.directions.push({ id: 'north' });
+	delete pulled.itemVariations;
+
+	expect(await pixeldollLibrary.apply(record.id, syncedBody(local), pulled, new Map())).toBe(true);
+	const batch = savedBatch(record.id)!;
+	expect(batch.receiptId).toBe('shared-preview');
+	expect(batch.directionSource?.manifest.rig.directions).toEqual(originalDirections);
+	expect(batch.directionSource?.manifest.items.map(({ id }) => id)).toEqual([
+		local.manifest.rig.baseItem
+	]);
+});
+
+test.each([
+	'live',
+	'revival',
+	'saved directions',
+	'standing registration without a rig template',
+	'standing registration and new move',
+	'standing registration and new move with saved directions',
+	'setup and direction edit',
+	'concurrent edit',
+	'category edit',
+	'plain link'
+])('pulling a rig registration handles existing paid Try on (%s)', async (scenario) => {
+	const standingRegistration = scenario.startsWith('standing registration');
+	const newMove = scenario.includes('new move');
+	const { record, folder } = await shopWithTrash();
+	await restoreShopEntry(folder.id);
+	const local = saved.projects.get(record.id) as StoredProject;
+	delete local.manifest.rig.template;
+	local.setupReceipt = 'local-setup-receipt';
+	const batch = local.itemVariations![batchId];
+	const base = (project: StoredProject) =>
+		project.manifest.items.find(({ id }) => id === project.manifest.rig.baseItem)!;
+	if (scenario === 'setup and direction edit') {
+		local.manifest.rig.directions.push({ id: 'north' });
+		const cells = base(local).layers[0].cells!.rest;
+		cells.north = [...cells.south!];
+	}
+	if (scenario.endsWith('saved directions'))
+		batch.directionSource = { manifest: structuredClone(local.manifest), skeletons: {} };
+	const source = { ...local, ...batch.directionSource };
+	batch.plan.version = await sha256(itemVariantVersionInput(source, batch.plan.spec.slot));
+	const finish = Object.values(batch.finishes)[0].draft;
+	finish.variation!.plan = structuredClone(batch.plan);
+
+	const pulled = structuredClone(local);
+	delete pulled.itemVariations;
+	pulled.setupReceipt = 'remote-setup-receipt';
+	pulled.character = { id: 'new-registration', looks: 'Original character' };
+	if (standingRegistration) pulled.character.verifyStanding = true;
+	else {
+		pulled.manifest.rig.template = 'mannequin';
+		pulled.skeletons = {};
+	}
+	if (newMove) {
+		pulled.manifest.rig.animations.push({ ...pulled.manifest.rig.animations[0], id: 'walk' });
+		const cells = base(pulled).layers[0].cells!;
+		cells.walk = structuredClone(cells.rest);
+	}
+	if (scenario === 'setup and direction edit') {
+		pulled.manifest.rig.directions.pop();
+		delete base(pulled).layers[0].cells!.rest.north;
+	}
+	if (scenario !== 'plain link')
+		base(pulled).provenance.push({
+			endpoint: '/create-character-v3',
+			params: { template_id: 'mannequin', direction_images: { east: { $blob: 'east' } } },
+			seed: 1,
+			requestHash: `sha256:${'c'.repeat(64)}`,
+			createdAt: pulled.savedAt,
+			produced: []
+		});
+	if (scenario === 'category edit')
+		pulled.manifest.slots.find(({ id }) => id === batch.plan.spec.slot)!.z++;
+	if (scenario === 'revival') {
+		const trash = deletedEntry({
+			kind: 'character',
+			record: local,
+			name: local.manifest.name,
+			context: '',
+			scope: {}
+		});
+		saved.projects.set(trash.id, trash);
+		saved.projects.delete(record.id);
+	}
+
+	const expected = scenario === 'revival' ? undefined : syncedBody(local);
+	if (scenario === 'concurrent edit') {
+		saved.beforeIdleEdit = () => batch.acceptedArt!.push('locally-accepted-art');
+		expect(await pixeldollLibrary.apply(record.id, expected, pulled, new Map())).toBe(false);
+		expect(saved.projects.get(record.id)).toBe(local);
+	}
+	expect(await pixeldollLibrary.apply(record.id, expected, pulled, new Map())).toBe(true);
+	const updated = saved.projects.get(record.id) as StoredProject;
+	const paid = updated.itemVariations![batchId];
+	const updatedFinish = Object.values(paid.finishes)[0].draft;
+	if (
+		scenario === 'category edit' ||
+		scenario === 'plain link' ||
+		(newMove && !batch.directionSource)
+	) {
+		expect(paid.plan.version).toBe(batch.plan.version);
+		expect(updatedFinish.variation?.plan).toEqual(finish.variation?.plan);
+	} else {
+		const updatedSource = { ...updated, ...paid.directionSource };
+		await assertItemVariantPlan(updatedSource, paid.plan);
+		await assertItemVariantPlan(updatedSource, updatedFinish.variation!.plan);
+		expect(paid.plan.version).not.toBe(batch.plan.version);
+	}
+	expect(paid.receiptId).toBe(batch.receiptId);
+	expect(paid.acceptedArt).toEqual(batch.acceptedArt);
+	expect(paid.plan.requestHash).toBe(batch.plan.requestHash);
+	if (scenario === 'setup and direction edit') {
+		expect(paid.directionSource?.manifest.rig).toEqual(local.manifest.rig);
+		expect(paid.directionSource?.manifest.items).toEqual([base(local)]);
+		expect(paid.directionSource?.skeletons).toEqual(local.skeletons);
+	} else expect(paid.directionSource).toEqual(batch.directionSource);
+	if (scenario === 'setup and direction edit' || newMove)
+		await expect(assertItemVariantPlan(updated, paid.plan)).rejects.toMatchObject({
+			translation: { key: 'itemRoute.errors.variantChanged' }
+		});
+	expect(updatedFinish.calls).toEqual(finish.calls);
+	expect(updated.setupReceipt).toBe(local.setupReceipt);
+});
+
+test('a cloud link change waits for local move reviews', async () => {
+	const record = await stored();
+	record.character = { id: 'original-link', looks: '' };
+	Object.assign(record, { moveReviews: { pending: {} } });
+	saved.projects.set(record.id, record);
+	const pulled = { ...record, character: { id: 'updated-link', looks: '' } };
+	const expected = syncedBody(record);
+
+	expect(await pixeldollLibrary.apply(record.id, expected, pulled, new Map())).toBe(false);
+	expect((saved.projects.get(record.id) as StoredProject).character).toEqual(record.character);
+	delete record.moveReviews;
+	expect(await pixeldollLibrary.apply(record.id, expected, pulled, new Map())).toBe(true);
+	expect((saved.projects.get(record.id) as StoredProject).character).toEqual(pulled.character);
+});
 
 test('mixed Undo restores the saved gear and all look folders in one transaction', async () => {
 	const { record, a } = await shopWithTrash();
@@ -1069,4 +1274,33 @@ test('restoring a character as a copy retargets its Shop plans and keeps its fol
 		spec: { id: first },
 		variation: { index: 1, plan: { rigId: id } }
 	});
+});
+
+test('independent Cloud Sync histories ignore backup provenance when comparing the character', async () => {
+	const record = await stored();
+	const original = syncedBody(record);
+	const restored = syncedBody({
+		...record,
+		restoredFrom: {
+			id: record.id,
+			fingerprint: 'backup',
+			at: '2026-12-03T00:00:00.000Z',
+			build: 'preview'
+		}
+	});
+	expect(restored.restoredFrom).toBeDefined();
+	expect(pixeldollLibrary.independentContent!(restored)).toEqual(
+		pixeldollLibrary.independentContent!(original)
+	);
+});
+
+test('Cloud Sync refuses a synthesized outfit wearing moved equipment in its old slot', async () => {
+	const local = { ...(await stored()), dress: outfit({ head: 'hat' }, {}) };
+	local.manifest.presets = [];
+	const moved = structuredClone(local);
+	moved.manifest.items.find(({ id }) => id === 'hat')!.slot = 'back';
+	moved.dress = outfit({ back: 'hat' }, {});
+	const merged = { ...moved, dress: local.dress };
+	expect(pixeldollLibrary.checkMerge!(merged, moved, local)).toBe(false);
+	expect(pixeldollLibrary.checkMerge!(structuredClone(moved), moved, local)).toBe(true);
 });

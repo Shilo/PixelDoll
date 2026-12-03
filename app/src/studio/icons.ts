@@ -129,3 +129,5 @@ export { default as Shield } from '@lucide/svelte/icons/shield';
 export { default as Tag } from '@lucide/svelte/icons/tag';
 export { default as Star } from '@lucide/svelte/icons/star';
 export { default as Gem } from '@lucide/svelte/icons/gem';
+export { default as Cloud } from '@lucide/svelte/icons/cloud';
+export { default as Unplug } from '@lucide/svelte/icons/unplug';
