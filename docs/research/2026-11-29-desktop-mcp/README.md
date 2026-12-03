@@ -138,11 +138,15 @@ Template registration is available in Studio. The current MCP move planner uses 
 
 The branch includes main through `e097853a0`. The 46 MCP tools add direct PixelLab import and link, desktop ZIP selection, Try On previews and finishes, confirmed artifact and backup saves, and publishing to existing project folder links. Imports, review actions, and approved paid work use the existing Studio storage and generation paths. [Tool inventory](../../agent-integration.md#tool-coverage)
 
-The isolated Windows SDK scenario passed in 51.4 seconds. It verified a Godot ZIP, imported it through the desktop file input, and confirmed the saved library entry. The Share flow wrote a complete PNG through WebView2 to an origin-private test file. The fixture confirmed that WebView2 exposes the save picker. Selecting a real OS destination remains a release check. The existing lifecycle and mocked spending checks passed in the same run. [Test procedure](../../../desktop/test/README.md)
+The final isolated Windows SDK scenario passed in 78.5 seconds. It verified a Godot ZIP, imported it through the desktop file input, and confirmed the saved library entry. The Share confirmation displayed the client's reported name and wrote a complete PNG through WebView2 to an origin-private test file. The fixture confirmed that WebView2 exposes the save picker. Selecting a real OS destination remains a release check. The existing lifecycle and mocked spending checks passed in the same run. [Test procedure](../../../desktop/test/README.md)
 
-OpenCode 2.2.6 cold-launched the rebuilt app and sent the 574 × 146 PNG to its loopback provider in 5.6 seconds. The Codex Desktop app-server returned the same 13,308 bytes through direct MCP RPC with a clean exit. Its diagnostic came from the Responses WebSocket probing the blocked test provider, while MCP discovery and rendering both succeeded.
+OpenCode 2.2.6 and Gemini CLI 0.52.0 each cold-launched the rebuilt app and sent the 574 × 146 PNG to their loopback providers. The Codex Desktop app-server returned the same 13,308 bytes through direct MCP RPC. All three clients exited successfully. Codex's Responses WebSocket probed the blocked test provider, while MCP discovery and rendering both succeeded.
 
-The default web build matched main's 257 output paths and 11,052,648 raw bytes, the startup references, the 169 required and 11 optional precache entries, and all 168 stable checksums. The optional WebMCP build also compiled. Both Rust suites passed, with 12 MCP and 27 registration tests.
+The default web build matched main's 257 output paths and 11,052,648 raw bytes, the startup references, the 169 required and 11 optional precache entries, and all 168 stable checksums. The optional WebMCP build also compiled. Both Rust suites passed, with 13 MCP and 27 registration tests.
+
+The production Windows NSIS build generated the x64 installer. Authenticode reports the local artifact as unsigned. The production companion advertised the 46 catalog entries over stdio without launching Studio. Installation and signing of the production release artifact still require a release run.
+
+The final app check passed. Vitest passed 4,192 tests, with four expected failures and two skips. All 519 browser cases passed across the full run and retries. The first run overlapped a Studio source edit that invalidated the dev server's module state. A fresh server passed 173 of the 177 affected cases. The remaining four passed without code changes at one worker.
 
 ### Not verified
 
