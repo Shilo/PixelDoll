@@ -4238,12 +4238,11 @@
 		"removePicture": "Quita la imagen para usar este modelo."
 	},
 	"aiApps": {
-		"tip": "Abre Ajustes → Aplicaciones de IA para conectar un asistente a PixelDoll.",
+		"tip": "Conectar Claude, Codex o un asistente del navegador a PixelDoll",
 		"browserTools": "Usar IA en esta pestaña",
 		"browserConsent": "Los asistentes conectados pueden leer y editar esta biblioteca. Aprueba gastos solo para solicitudes que reconozcas en esta pestaña.",
 		"browserFailed": "La pestaña no pudo registrar las herramientas de IA. Desactiva y vuelve a activar el acceso.",
-		"browserUnsupported": "Las funciones de IA requieren un navegador y un asistente compatibles.",
-		"browserSetup": "Configurar el navegador",
+		"browserExperimental": "Asistentes del navegador (experimentales)",
 		"title": "Aplicaciones de IA",
 		"desktop": "Las aplicaciones de IA como Claude Code y Codex se conectan a PixelDoll Desktop. Instálalo y configúralas en sus ajustes de Aplicaciones de IA.",
 		"library": "Desktop tiene su propia biblioteca. Lleva tus personajes con una copia de seguridad de la biblioteca.",
@@ -4252,7 +4251,7 @@
 			"one": "Esta pestaña ofrece {count} herramienta de PixelDoll a la IA de este navegador. Mantenla abierta mientras trabajas.",
 			"other": "Esta pestaña ofrece {count} herramientas de PixelDoll a la IA de este navegador. Mantenla abierta mientras trabajas."
 		},
-		"firstPrompt": "Primer prompt gratis",
+		"firstPrompt": "Pruébalo en tu aplicación de IA",
 		"prompt": "Usa PixelDoll para mostrar la lista de mis personajes y una vista previa de la demo.",
 		"help": "Las aplicaciones de IA conectadas pueden leer y editar tu biblioteca y enviar vistas previas a su proveedor de IA. Las generaciones de PixelLab usan tus créditos y esperan tu aprobación en PixelDoll."
 	}

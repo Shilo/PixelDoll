@@ -4127,12 +4127,11 @@
 		"removePicture": "Hapus gambar untuk memakai model ini."
 	},
 	"aiApps": {
-		"tip": "Buka Pengaturan → Aplikasi AI untuk menghubungkan asisten ke PixelDoll.",
+		"tip": "Hubungkan Claude, Codex, atau asisten browser ke PixelDoll",
 		"browserTools": "Gunakan AI di tab browser ini",
 		"browserConsent": "Asisten yang terhubung dapat membaca dan mengedit pustaka ini. Setujui biaya hanya untuk permintaan yang Anda kenali di tab ini.",
 		"browserFailed": "Tab ini tidak dapat mendaftarkan alat AI. Matikan lalu aktifkan kembali akses.",
-		"browserUnsupported": "Fitur AI memerlukan browser dan asisten yang kompatibel.",
-		"browserSetup": "Siapkan dukungan browser",
+		"browserExperimental": "Asisten browser (eksperimental)",
 		"title": "Aplikasi AI",
 		"desktop": "Aplikasi AI seperti Claude Code dan Codex terhubung ke PixelDoll Desktop. Instal aplikasinya, lalu atur di pengaturan Aplikasi AI di sana.",
 		"library": "Desktop punya pustaka sendiri. Pindahkan karakter ke sana dengan cadangan pustaka.",
@@ -4140,7 +4139,7 @@
 		"tab": {
 			"other": "Tab ini menyediakan {count} alat PixelDoll untuk AI di browser ini. Biarkan tetap terbuka selama Anda bekerja."
 		},
-		"firstPrompt": "Prompt pertama gratis",
+		"firstPrompt": "Coba di aplikasi AI Anda",
 		"prompt": "Gunakan PixelDoll untuk menampilkan daftar karakter saya dan pratinjau demo.",
 		"help": "Aplikasi AI yang terhubung dapat membaca dan mengedit pustaka Anda serta mengirim pratinjau ke penyedia AI-nya. Generasi PixelLab memakai kredit Anda dan menunggu persetujuan Anda di PixelDoll."
 	}

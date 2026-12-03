@@ -4238,12 +4238,11 @@
 		"removePicture": "Entferne das Bild, um dieses Modell zu nutzen."
 	},
 	"aiApps": {
-		"tip": "Öffne Einstellungen → KI-Apps, um einen Assistenten mit PixelDoll zu verbinden.",
+		"tip": "Claude, Codex oder einen Browser-Assistenten mit PixelDoll verbinden",
 		"browserTools": "KI in diesem Browser-Tab verwenden",
 		"browserConsent": "Verbundene Assistenten können diese Bibliothek lesen und bearbeiten. Genehmige nur Ausgaben für Anfragen, die du in diesem Tab erwartest.",
 		"browserFailed": "Dieser Tab konnte die KI-Werkzeuge nicht registrieren. Schalte den Zugriff aus und wieder ein.",
-		"browserUnsupported": "Für Browser-KI sind ein kompatibler Browser und Assistent nötig.",
-		"browserSetup": "Browser-Unterstützung einrichten",
+		"browserExperimental": "Browser-Assistenten (experimentell)",
 		"title": "KI-Apps",
 		"desktop": "KI-Apps wie Claude Code und Codex verbinden sich mit PixelDoll Desktop. Installiere die App und richte sie dann in ihren Einstellungen unter KI-Apps ein.",
 		"library": "Desktop hat eine eigene Bibliothek. Übertrage Charaktere mit einer Bibliothekssicherung.",
@@ -4252,7 +4251,7 @@
 			"one": "Dieser Tab stellt der KI in diesem Browser {count} PixelDoll-Tool bereit. Lass ihn beim Arbeiten geöffnet.",
 			"other": "Dieser Tab stellt der KI in diesem Browser {count} PixelDoll-Tools bereit. Lass ihn beim Arbeiten geöffnet."
 		},
-		"firstPrompt": "Kostenloser erster Prompt",
+		"firstPrompt": "In deiner KI-App ausprobieren",
 		"prompt": "Nutze PixelDoll, um meine Charaktere aufzulisten und mir eine Vorschau der Demo zu zeigen.",
 		"help": "Verbundene KI-Apps können deine Bibliothek lesen und bearbeiten und Vorschauen an ihren KI-Anbieter senden. PixelLab-Generierungen verbrauchen dein Guthaben und warten in PixelDoll auf deine Zustimmung."
 	}

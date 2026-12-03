@@ -46,32 +46,6 @@
 </script>
 
 <div class="ai-apps">
-	<div class="browser-tools">
-		{#if supported}
-			<SettingsItemToggle
-				setting="browser-ai-tools"
-				checked={enabled}
-				disabled={disabled || saving}
-				aria-describedby="{uid}-browser"
-				onchange={(event) => void changeTools(event.currentTarget.checked)}
-			>
-				<strong>{t('aiApps.browserTools')}</strong>
-			</SettingsItemToggle>
-			<p class="bu-muted" id="{uid}-browser">{t('aiApps.browserConsent')}</p>
-			{#if registered}
-				<p role="status">{t('aiApps.tab', { count: registered })}</p>
-			{:else if failed}
-				<p role="status">{t('aiApps.browserFailed')}</p>
-			{/if}
-		{:else}
-			<p class="bu-muted">{t('aiApps.browserUnsupported')}</p>
-			<a
-				href={`${repository}/blob/main/docs/agent-integration.md#use-ai-with-a-browser-tab`}
-				target="_blank"
-				rel="noopener noreferrer">{t('aiApps.browserSetup')}</a
-			>
-		{/if}
-	</div>
 	<div class="intro">
 		<p class="bu-muted" id="{uid}-desktop">{t('aiApps.desktop')}</p>
 		<Help title={t('aiApps.title')} text={t('aiApps.help')} iconOnly />
@@ -96,6 +70,32 @@
 	<div class="first-prompt">
 		<p class="small">{t('aiApps.firstPrompt')}</p>
 		<PromptLine text={t('aiApps.prompt')} />
+	</div>
+	<div class="browser-tools">
+		{#if supported}
+			<SettingsItemToggle
+				setting="browser-ai-tools"
+				checked={enabled}
+				disabled={disabled || saving}
+				aria-describedby="{uid}-browser"
+				onchange={(event) => void changeTools(event.currentTarget.checked)}
+			>
+				<strong>{t('aiApps.browserTools')}</strong>
+			</SettingsItemToggle>
+			<p class="bu-muted" id="{uid}-browser">{t('aiApps.browserConsent')}</p>
+			{#if registered}
+				<p role="status">{t('aiApps.tab', { count: registered })}</p>
+			{:else if failed}
+				<p role="status">{t('aiApps.browserFailed')}</p>
+			{/if}
+		{:else}
+			<a
+				class="small"
+				href={`${repository}/blob/main/docs/agent-integration.md#use-ai-with-a-browser-tab`}
+				target="_blank"
+				rel="noopener noreferrer">{t('aiApps.browserExperimental')}</a
+			>
+		{/if}
 	</div>
 </div>
 

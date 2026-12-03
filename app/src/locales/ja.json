@@ -4127,20 +4127,19 @@
 		"removePicture": "このモデルを使うには画像を削除してください。"
 	},
 	"aiApps": {
-		"tip": "設定 → AI アプリを開いて、アシスタントを PixelDoll に接続します。",
+		"tip": "Claude、Codex、ブラウザーのアシスタントを PixelDoll に接続",
 		"browserTools": "このブラウザータブで AI を使う",
 		"browserConsent": "接続されたアシスタントはこのライブラリを読み取り、編集できます。このタブで心当たりのあるリクエストの費用だけを承認してください。",
 		"browserFailed": "このタブでは AI ツールを登録できませんでした。アクセスをオフにしてからオンにしてください。",
-		"browserUnsupported": "ブラウザーで AI を使うには、対応するブラウザーとアシスタントが必要です。",
-		"browserSetup": "ブラウザーの対応機能を設定",
-		"title": "AIアプリ",
+		"browserExperimental": "ブラウザーのアシスタント（実験的）",
+		"title": "AI アプリ",
 		"desktop": "Claude CodeやCodexなどのAIアプリは、PixelDoll Desktopに接続します。インストールしたら、その「AIアプリ」設定で接続してください。",
 		"library": "Desktopには別のライブラリがあります。キャラクターはライブラリのバックアップで移せます。",
 		"install": "PixelDoll Desktopをインストール",
 		"tab": {
 			"other": "このタブは、このブラウザーのAIに{count}個のPixelDollツールを提供しています。作業中は開いたままにしてください。"
 		},
-		"firstPrompt": "無料で試せる最初のプロンプト",
+		"firstPrompt": "AI アプリで試す",
 		"prompt": "PixelDollで私のキャラクターを一覧にして、デモのプレビューを見せて。",
 		"help": "接続したAIアプリは、ライブラリを読み取ったり編集したりでき、プレビューをAIプロバイダーに送ることがあります。PixelLabでの生成はクレジットを消費し、PixelDollでの承認を待ちます。"
 	}

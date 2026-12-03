@@ -190,6 +190,23 @@
 				>{openerLabel(t('export.sheet.settings'))}</span
 			><KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron /></button
 		>
+		{#if !workspaceCopy}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				data-ai-apps-help
+				data-trail="more.aiApps"
+				aria-haspopup="dialog"
+				onclick={() => {
+					closeOptions();
+					openSettings('ai-apps');
+				}}
+			>
+				<Plug size={18} aria-hidden="true" />
+				<span class="row-name">{t('aiApps.title')}</span>
+				<SurfaceChevron />
+			</button>
+		{/if}
 		<LanguagePicker />
 		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>
 			{#snippet icon()}<Shirt size={18} aria-hidden="true" />{/snippet}
@@ -286,21 +303,6 @@
 			<PopoverArrow />
 			<div class="menu-surface bu-popover-surface bu-floating">
 				{#if !workspaceCopy}
-					<button
-						class="row bu-action"
-						data-variant="quiet"
-						data-ai-apps-help
-						aria-haspopup="dialog"
-						onclick={() => {
-							document.getElementById('help-options')?.hidePopover();
-							closeOptions();
-							openSettings('ai-apps');
-						}}
-					>
-						<Plug size={18} aria-hidden="true" />
-						<span class="row-name">{t('aiApps.title')}</span>
-						<SurfaceChevron />
-					</button>
 					<button
 						class="row bu-action"
 						data-variant="quiet"

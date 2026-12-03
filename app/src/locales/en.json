@@ -4238,12 +4238,11 @@
 		"removePicture": "Remove the picture to use this model."
 	},
 	"aiApps": {
-		"tip": "Open Settings → AI apps to connect an assistant to PixelDoll.",
+		"tip": "Connect Claude, Codex or a browser assistant to PixelDoll",
 		"browserTools": "Use AI with this browser tab",
 		"browserConsent": "Connected assistants can read and edit this library. Only approve spending for requests you recognize in this tab.",
 		"browserFailed": "This browser tab could not register the AI tools. Turn access off and on to retry.",
-		"browserUnsupported": "Browser AI features need a compatible browser and assistant.",
-		"browserSetup": "Set up browser support",
+		"browserExperimental": "Browser assistants (experimental)",
 		"title": "AI apps",
 		"desktop": "AI apps such as Claude Code and Codex connect to PixelDoll Desktop. Install it, then set them up in its AI apps settings.",
 		"library": "Desktop keeps its own library. Move characters there with a Library backup.",
@@ -4252,7 +4251,7 @@
 			"one": "This tab offers {count} PixelDoll tool to AI in this browser. Keep it open while you work.",
 			"other": "This tab offers {count} PixelDoll tools to AI in this browser. Keep it open while you work."
 		},
-		"firstPrompt": "Free first prompt",
+		"firstPrompt": "Try in your AI app",
 		"prompt": "Use PixelDoll to list my characters and show me a preview of the demo.",
 		"help": "Connected AI apps can read and edit your library and may send previews to their AI provider. PixelLab generations use your credits and wait for your approval in PixelDoll."
 	}

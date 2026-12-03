@@ -62,7 +62,7 @@
 		type SettingsSection
 	} from './settingsNavigation.svelte.ts';
 	import Plug from '@lucide/svelte/icons/plug';
-	import { isDesktop } from '../lib/renderer.ts';
+	import { isDesktop, isHostedDesktop } from '../lib/renderer.ts';
 	import type { DesktopRendererBuild } from '../desktop/native.ts';
 	import { desktopLocale } from '../locales/desktop/runtime.svelte.ts';
 	import { message } from '../lib/message.ts';
@@ -124,6 +124,14 @@
 	});
 	const mayLinkFolders =
 		!workspaceCopy && ('showDirectoryPicker' in globalThis || 'brave' in navigator);
+	// Older desktop shells still open their installed AI settings window; current shells host the page in Studio.
+	const aiAppsEntryLabel = $derived<SettingsLabel>(
+		!isDesktop()
+			? 'aiApps.install'
+			: desktopAiShell === 'separate' || (!desktopAiShell && isHostedDesktop())
+				? 'desktop.openAiSettings'
+				: 'desktop.connectAiApps'
+	);
 	const sections = [
 		{
 			id: 'pixellab',
@@ -157,7 +165,9 @@
 						entries: [
 							{
 								id: 'connect-ai-apps',
-								label: isDesktop() ? 'desktop.connectAiApps' : 'aiApps.install',
+								get label() {
+									return aiAppsEntryLabel;
+								},
 								terms: isDesktop() ? [] : (['aiApps.firstPrompt'] satisfies WhisperKey[]),
 								names: isDesktop() ? ['MCP'] : ['MCP', 'WebMCP', 'Claude Code', 'Codex']
 							}

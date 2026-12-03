@@ -125,7 +125,7 @@ export const catalog: TipSpec[] = [
 		id: 'ai-apps',
 		title: 'aiApps.title',
 		body: () => 'aiApps.tip',
-		anchor: () => first('#help-options:popover-open [data-ai-apps-help]'),
+		anchor: () => first('#experience-options:popover-open [data-ai-apps-help]'),
 		when: () => !ui.sheet && (isDesktop() || !!browserModelContext()),
 		doneOn: '[data-ai-apps-help]'
 	},
