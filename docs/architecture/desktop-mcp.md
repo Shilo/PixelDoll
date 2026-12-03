@@ -41,6 +41,12 @@ npm run build
 
 The desktop script builds the Studio frontend, compiles the companion for the Rust target, and invokes the Tauri NSIS bundler. Use the setup `.exe` path printed by the bundler. For MCP configuration, use the companion installed by that setup. [Desktop build script](../../desktop/scripts/build.mjs)
 
+### Checks before merging or releasing
+
+1. Update the feature branch from main. Require **CI and Pages** and **Windows desktop MCP** to pass for the same PR head. Check that the normal web build still excludes desktop code and that the PWA precache is unchanged by desktop additions. [Windows workflow](../../.github/workflows/desktop.yml) · [Parity comparison](../research/2026-11-29-desktop-mcp/README.md#web-baseline)
+2. Install the candidate Windows package in a disposable user profile. With Studio closed, launch it from one clean client session, list characters, and render a demo frame. Connect a second client, close the first, and confirm the second still works. Upgrade in place, then verify that Disconnect and uninstall remove owned registrations while preserving manual configuration and library data.
+3. Verify each client and platform named in release materials using its actual setup route. If a trial needs a subscription, a device, or a sign-in, record which verification it blocks. Treat provider availability and app defects as separate results. Verify the signature and installer bootstrap on the package intended for distribution.
+
 ### Build on macOS or Linux
 
 Use the platform's native Rust target with the same `npm ci` and `npm run build` steps. The macOS build produces an app bundle and disk image. Copy the app into `/Applications` or `~/Applications` and open it from there before registering AI clients. The registration uses an absolute companion path, which must survive ejecting the disk image. The Linux build produces a Debian package. See the qualification record before using either package. [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/) · [Desktop qualification](../research/2026-11-29-desktop-mcp/README.md#not-verified)
