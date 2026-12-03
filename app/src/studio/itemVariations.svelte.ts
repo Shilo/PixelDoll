@@ -1111,7 +1111,23 @@ async function moveShopToTrash(
 export const trashItemVariation = (batchId: string, candidateId: string) =>
 	trashItemVariations(batchId, [candidateId]);
 
-export async function trashItemVariations(batchId: string, candidateIds: readonly string[]) {
+async function trashItemVariations(batchId: string, candidateIds: readonly string[]) {
+	const prepared = await prepareTrashItemVariations(batchId, candidateIds);
+	const entry = deletedEntry({
+		kind: 'shop-draft',
+		record: prepared.record,
+		name: prepared.name,
+		context: prepared.record.manifest.name,
+		scope: {
+			shopBatchId: batchId,
+			shopCandidateIds: prepared.looks.ids,
+			shopArt: prepared.looks.art
+		}
+	});
+	await moveShopToTrash(entry, prepared.remove);
+}
+
+export async function prepareTrashItemVariations(batchId: string, candidateIds: readonly string[]) {
 	const [candidateId] = candidateIds;
 	const blocked = (id: string) =>
 		activeFinishes.has(reviewKey(doc.id, id)) || savingVariations.has(reviewKey(doc.id, id));
@@ -1156,54 +1172,43 @@ export async function trashItemVariations(batchId: string, candidateIds: readonl
 	);
 	const paidJobs = await Promise.all(finishReceipts.map((id) => db.get<JobRec>('jobs', id)));
 	if (paidJobs.some((job) => !job || running(job))) throw error();
-	const entry = deletedEntry({
-		kind: 'shop-draft',
+	return {
 		record: ctx.rec,
-		name:
-			candidateIds.length === 1
-				? draft.spec.name
-				: displayMessage(
-						message('bulkEdit.lookCount', {
-							count: candidateIds.length,
-							n: formatNumber(candidateIds.length)
-						})
-					),
-		context: ctx.rec.manifest.name,
-		scope: { shopBatchId: batchId, shopCandidateIds: discarded, shopArt: [...pixels] }
-	});
-	await moveShopToTrash(entry, (rec) =>
-		replaceBatch(rec, batchId, (current) => {
-			if (
-				!rec ||
-				doc.id !== projectId ||
-				itemVariantVersionInput(rec, current.input.slot) !== version ||
-				stableStringify(current) !== snapshot ||
-				possiblyAffected.some(
-					(id) =>
-						activeFinishes.has(reviewKey(projectId, id)) ||
-						savingVariations.has(reviewKey(projectId, id))
-				) ||
-				discarded.some(
-					(id) =>
-						activeFinishes.has(reviewKey(projectId, id)) ||
-						savingVariations.has(reviewKey(projectId, id)) ||
-						rec.manifest.items.some((item) => item.id === id)
+		name: draft.spec.name,
+		looks: { ids: discarded, art: [...pixels] },
+		remove: (rec: StoredProject | undefined) =>
+			replaceBatch(rec, batchId, (current) => {
+				if (
+					!rec ||
+					doc.id !== projectId ||
+					itemVariantVersionInput(rec, current.input.slot) !== version ||
+					stableStringify(current) !== snapshot ||
+					possiblyAffected.some(
+						(id) =>
+							activeFinishes.has(reviewKey(projectId, id)) ||
+							savingVariations.has(reviewKey(projectId, id))
+					) ||
+					discarded.some(
+						(id) =>
+							activeFinishes.has(reviewKey(projectId, id)) ||
+							savingVariations.has(reviewKey(projectId, id)) ||
+							rec.manifest.items.some((item) => item.id === id)
+					)
 				)
-			)
-				throw error();
-			(current.discarded ??= []).push(...discarded);
-			(current.discardedArt ??= []).push(...pixels);
-			for (const id of discarded) delete current.finishes[id];
-			// Duplicates of already consumed art can still occupy positions in the original paid grid.
-			if (
-				!remainingCount(current) ||
-				(allAccountedFor &&
-					Object.keys(current.finishes).length === 0 &&
-					[...art.values()].every((hash) => removedArt(current, hash)))
-			)
-				delete rec.itemVariations![batchId];
-		})
-	);
+					throw error();
+				(current.discarded ??= []).push(...discarded);
+				(current.discardedArt ??= []).push(...pixels);
+				for (const id of discarded) delete current.finishes[id];
+				// Duplicates of already consumed art can still occupy positions in the original paid grid.
+				if (
+					!remainingCount(current) ||
+					(allAccountedFor &&
+						Object.keys(current.finishes).length === 0 &&
+						[...art.values()].every((hash) => removedArt(current, hash)))
+				)
+					delete rec.itemVariations![batchId];
+			})
+	};
 }
 
 export const trashItemVariationBatch = (batchId: string) => trashItemVariationBatches([batchId]);

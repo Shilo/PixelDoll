@@ -2996,18 +2996,16 @@
 		}
 	},
 	"bulkEdit": {
+		"selectAll": "Pilih semua",
+		"clearSelection": "Hapus pilihan",
 		"edit": "Edit",
 		"selected": "{n} dipilih",
 		"trash": "Sampah…",
-		"from": "{selection} dari {name}",
 		"restore": "Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
 		"restoreWorn": "Item yang dipakai akan dilepas. Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
 		"changed": "Pilihan berubah. Periksa dan coba lagi.",
 		"itemCount": {
 			"other": "{n} item"
-		},
-		"lookCount": {
-			"other": "{n} tampilan"
 		},
 		"folderCount": {
 			"other": "{n} folder"

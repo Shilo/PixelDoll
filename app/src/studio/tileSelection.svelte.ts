@@ -2,14 +2,14 @@ import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
 export class TileSelection {
-	scope = $state('');
+	active = $state(false);
 	readonly ids = new SvelteSet<string>();
 	private opener?: () => HTMLElement | null | undefined;
 
-	start(scope: string, opener: () => HTMLElement | null | undefined) {
+	start(opener: () => HTMLElement | null | undefined) {
 		this.ids.clear();
 		this.opener = opener;
-		this.scope = scope;
+		this.active = true;
 	}
 
 	toggle(id: string) {
@@ -17,12 +17,12 @@ export class TileSelection {
 		else this.ids.add(id);
 	}
 
-	retain(eligible: readonly string[]) {
-		for (const id of this.ids) if (!eligible.includes(id)) this.ids.delete(id);
+	retain(eligible: ReadonlySet<string>) {
+		for (const id of this.ids) if (!eligible.has(id)) this.ids.delete(id);
 	}
 
 	end() {
-		this.scope = '';
+		this.active = false;
 		this.ids.clear();
 		this.opener = undefined;
 	}
@@ -31,6 +31,9 @@ export class TileSelection {
 		const opener = this.opener;
 		this.end();
 		await tick();
-		(opener?.() ?? fallback?.())?.focus();
+		const source = opener?.();
+		(source?.isConnected && source.getClientRects().length ? source : fallback?.())?.focus({
+			preventScroll: true
+		});
 	}
 }

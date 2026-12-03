@@ -45,8 +45,6 @@
 		startItemVariations,
 		trashItemVariation,
 		trashItemVariationBatch,
-		trashItemVariationBatches,
-		trashItemVariations,
 		type DirectionLookFit,
 		type ItemVariationInput
 	} from './itemVariations.svelte.ts';
@@ -65,9 +63,8 @@
 	import { gens, store, toast, ui, view } from './state.svelte.ts';
 	import Thumb from './Thumb.svelte';
 	import TileMarks, { sortMarks, type Mark } from './TileMarks.svelte';
-	import TileEditBar from './TileEditBar.svelte';
 	import TileSelectionMark from './TileSelectionMark.svelte';
-	import { TileSelection } from './tileSelection.svelte.ts';
+	import type { TileSelection } from './tileSelection.svelte.ts';
 	import TrashDialog from './TrashDialog.svelte';
 
 	let {
@@ -75,13 +72,17 @@
 		label,
 		form = $bindable(),
 		categoryPicker,
-		visible
+		visible,
+		edit,
+		onedit
 	}: {
 		slot: string;
 		label: string;
 		form: NewLooksDraft;
 		categoryPicker: Snippet;
 		visible: boolean;
+		edit: TileSelection;
+		onedit: (opener: HTMLElement | null) => void;
 	} = $props();
 	type Batch = ReturnType<typeof itemVariationBatches>[number];
 	type Candidate = Batch['candidates'][number];
@@ -95,31 +96,8 @@
 		t('itemDrafts.reviewFinish', { name, estimate: estimate(gens) });
 	const createId = uid + '-create';
 	const batches = $derived(itemVariationBatches());
-	const edit = new TileSelection();
-	const canTrashFolder = (item: Batch) =>
-		item.trashable && !item.candidates.some((candidate) => itemVariationSaving(candidate.id));
-	const editableFolders = $derived(batches.filter(canTrashFolder).map((item) => item.id));
-	const editableLooks = (item: Batch) =>
-		item.candidates
-			.filter((candidate) => candidate.discardable && !itemVariationSaving(candidate.id))
-			.map((candidate) => candidate.id);
-	const editingFolders = $derived(edit.scope === 'folders');
-	$effect(() => {
-		if (
-			edit.scope &&
-			(!visible || (!editingFolders && !batches.some((batch) => batch.id === edit.scope)))
-		)
-			edit.end();
-	});
-	export function editFolders(opener: HTMLElement | null) {
-		if (headerState().canEdit) edit.start('folders', () => opener);
-	}
-	export function exitEdit(restoreFocus = true) {
-		if (!visible || !edit.scope) return false;
-		if (restoreFocus) void edit.finish();
-		else edit.end();
-		return true;
-	}
+	const editableLook = (candidate: Candidate) =>
+		candidate.discardable && !itemVariationSaving(candidate.id);
 
 	let now = $state(Date.now());
 	const pending = $derived(batches.some((item) => item.status === 'generating'));
@@ -197,7 +175,7 @@
 		);
 		for (const [index, item] of batches.entries()) {
 			list.push({ kind: 'folder', item });
-			if (!editingFolders && batch && index === rowEnd) list.push({ kind: 'panel', item: batch });
+			if (batch && index === rowEnd) list.push({ kind: 'panel', item: batch });
 		}
 		return list;
 	});
@@ -220,15 +198,13 @@
 	let busy = $state(false);
 	export function headerState() {
 		return {
-			editing: !!edit.scope,
-			canEdit: !edit.scope && !form.open && !busy && editableFolders.length > 0,
-			canCreate: !edit.scope && canCreate && !form.open && !form.creating,
-			createOpen: form.open,
+			canCreate: !edit.active && canCreate && !form.open && !form.creating,
+			createOpen: form.open && !edit.active,
 			createId,
 			hasEmptyTile: showCreateTile,
-			canShuffle: !edit.scope && !form.open && !busy && nextLooks.length > 0,
+			canShuffle: !edit.active && !form.open && !busy && nextLooks.length > 0,
 			canTakeOff:
-				!edit.scope && !form.open && !busy && (!!selected || (!!batch && empty && !!equippedName))
+				!edit.active && !form.open && !busy && (!!selected || (!!batch && empty && !!equippedName))
 		};
 	}
 	export async function shuffleLook() {
@@ -580,7 +556,7 @@
 	}
 	export function handleEscape(event: KeyboardEvent) {
 		if (
-			(!edit.scope && !activeId && !form.open) ||
+			(!activeId && !form.open) ||
 			event.key !== 'Escape' ||
 			event.repeat ||
 			event.defaultPrevented ||
@@ -591,7 +567,7 @@
 		)
 			return;
 		event.preventDefault();
-		if (!exitEdit()) stepBack();
+		stepBack();
 	}
 	function shopEscape(node: HTMLElement) {
 		node.addEventListener('keydown', handleEscape);
@@ -609,7 +585,7 @@
 	}
 	$effect(() => {
 		// Paid finishing and changes from another tab can remove the selection while this panel is open.
-		if (busy || trash || !activeId || edit.scope) return;
+		if (busy || trash || !activeId || edit.active) return;
 		const saved = store.project?.manifest.items.find((item) => item.id === selectedId);
 		if (saved) {
 			const batchId = activeId;
@@ -693,8 +669,7 @@
 </script>
 
 {#snippet folderPanel(batch: Batch)}
-	{@const editing = edit.scope === batch.id}
-	{@const eligible = editableLooks(batch)}
+	{@const editing = edit.active}
 	<section
 		class="draft-case bu-floating hover-actions-section"
 		id={panelId(batch.id)}
@@ -763,31 +738,11 @@
 					id={folderMenuId(batch.id)}
 					name={batch.name}
 					ontrash={() => (trash = { name: batch.name, batchId: batch.id })}
-					onedit={eligible.length && !busy
-						? () =>
-								edit.start(
-									batch.id,
-									() =>
-										document.getElementById(folderMenuId(batch.id)) ??
-										document.getElementById(folderId(batch.id)) ??
-										selectedTab()
-								)
-						: undefined}
+					onedit={() => onedit(document.getElementById(folderMenuId(batch.id)))}
 				/>
 			{/if}
 		</header>
-		{#if editing}
-			<div class="folder-edit-bar">
-				<TileEditBar
-					selection={edit}
-					kind="looks"
-					name={batch.name}
-					{eligible}
-					ontrash={(ids) => trashItemVariations(batch.id, ids)}
-					ondone={() => void edit.finish()}
-				/>
-			</div>
-		{/if}
+
 		{#if batch.status !== 'ready'}
 			<p class="muted small" role="status">{status(batch.status)}</p>
 		{/if}
@@ -847,7 +802,7 @@
 						data-selected={(editing && edit.ids.has(candidate.id)) || undefined}
 						aria-pressed={editing ? undefined : selectedId === candidate.id}
 						aria-describedby={warning ? uid + '-warning-' + candidate.id : undefined}
-						disabled={editing ? !eligible.includes(candidate.id) : !candidate.image || busy}
+						disabled={editing ? !editableLook(candidate) : !candidate.image || busy}
 						onclick={() => (editing ? edit.toggle(candidate.id) : choose(batch, candidate))}
 					>
 						<span class="bu-tile-art" aria-hidden="true">
@@ -887,22 +842,7 @@
 	</section>
 {/snippet}
 
-{#if !form.open}
-	{#if editingFolders}
-		<div class="folder-edit-bar">
-			<TileEditBar
-				selection={edit}
-				kind="folders"
-				eligible={editableFolders}
-				ontrash={async (ids) => {
-					await trashItemVariationBatches(ids);
-					// Close the old preview before Edit restores focus to the overview menu.
-					if (activeId && !batch) await closeCase(false);
-				}}
-				ondone={() => void edit.finish()}
-			/>
-		</div>
-	{/if}
+{#if !form.open || edit.active}
 	{#if !batches.length && !slot}
 		<p class="shop-note">{t('itemRoute.errors.variantSource')}</p>
 	{/if}
@@ -1001,7 +941,7 @@
 					id={uid + '-tile-' + item.id}
 					tile={item.id}
 					onmenu={(node) => {
-						if (!edit.scope) openFolderMenu(item, node);
+						if (!edit.active) openFolderMenu(item, node);
 					}}
 				>
 					<button
@@ -1009,21 +949,14 @@
 						class="bu-tile item-tile"
 						type="button"
 						data-item-draft-case
-						data-selected={(editingFolders ? edit.ids.has(item.id) : activeId === item.id) ||
-							undefined}
+						data-selected={activeId === item.id || undefined}
 						aria-label={item.name}
 						aria-describedby={folderId(item.id) + '-status'}
-						role={editingFolders ? 'checkbox' : undefined}
-						aria-checked={editingFolders ? edit.ids.has(item.id) : undefined}
-						aria-expanded={editingFolders ? undefined : activeId === item.id}
-						aria-disabled={(edit.scope && !editingFolders) || working || undefined}
-						disabled={editingFolders && !editableFolders.includes(item.id)}
+						aria-expanded={activeId === item.id}
+						aria-disabled={working || undefined}
 						title={working ? caption : undefined}
-						aria-controls={!editingFolders && activeId === item.id ? panelId(item.id) : undefined}
-						onclick={() => {
-							if (editingFolders) edit.toggle(item.id);
-							else if (!edit.scope) void toggleCase(item);
-						}}
+						aria-controls={activeId === item.id ? panelId(item.id) : undefined}
+						onclick={() => void toggleCase(item)}
 					>
 						<span class="bu-tile-art case-art" aria-hidden="true" data-covers={covers.length}>
 							{#each covers as cover (cover.id)}
@@ -1038,7 +971,6 @@
 							{/each}
 						</span>
 						{#if !working}{@render caseCaption()}{/if}
-						{#if editingFolders}<TileSelectionMark checked={edit.ids.has(item.id)} />{/if}
 					</button>
 					{#if working}
 						{@render caseCaption()}
@@ -1048,7 +980,7 @@
 								status={caption}
 							/>{/if}
 					{/if}
-					{#if !edit.scope && activeId !== item.id}
+					{#if !edit.active && activeId !== item.id}
 						<ShopTileMenu
 							name={item.name}
 							ontrash={() => (trash = { name: item.name, batchId: item.id })}
@@ -1230,18 +1162,6 @@
 <span class="sr" role="status">{announcement}</span>
 
 <style>
-	.folder-edit-bar {
-		position: sticky;
-		inset-block-start: var(--try-on-header-height, 0);
-		z-index: 2;
-		background: var(--bu-surface);
-	}
-	@media (max-width: 430px) and (max-height: 650px) and (orientation: portrait) {
-		.folder-edit-bar {
-			inset-block-start: 0;
-		}
-	}
-
 	.item-tile > .case-art {
 		grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 		width: 100%;

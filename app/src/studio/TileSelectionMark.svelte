@@ -1,12 +1,12 @@
 <script lang="ts">
 	import Square from '@lucide/svelte/icons/square';
-	import SquareCheck from '@lucide/svelte/icons/square-check';
+	import Check from '@lucide/svelte/icons/check';
 
 	let { checked }: { checked: boolean } = $props();
 </script>
 
-<span class={['selection-mark', checked ? 'bu-tile-check' : 'bu-muted']} aria-hidden="true">
-	{#if checked}<SquareCheck size={19} />{:else}<Square size={19} />{/if}
+<span class="selection-mark" data-checked={checked || undefined} aria-hidden="true">
+	{#if checked}<Check size={18} strokeWidth={3} />{:else}<Square size={19} />{/if}
 </span>
 
 <style>
@@ -16,6 +16,11 @@
 		inset-inline-end: 5px;
 		pointer-events: none;
 		line-height: 0;
+	}
+	.selection-mark[data-checked] {
+		background: var(--bu-accent);
+		color: var(--bu-on-accent);
+		border-radius: var(--bu-radius-control);
 	}
 	.selection-mark :global(svg) {
 		inline-size: 18px;

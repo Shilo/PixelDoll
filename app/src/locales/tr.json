@@ -3081,20 +3081,17 @@
 		}
 	},
 	"bulkEdit": {
+		"selectAll": "Tümünü seç",
+		"clearSelection": "Seçimi temizle",
 		"edit": "Düzenle",
 		"selected": "{n} seçili",
 		"trash": "Çöp Kutusuna…",
-		"from": "{name} · {selection}",
 		"restore": "Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
 		"restoreWorn": "Takılı eşya çıkarılacak. Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
 		"changed": "Seçim değişti. Kontrol edip tekrar deneyin.",
 		"itemCount": {
 			"one": "{n} eşya",
 			"other": "{n} eşya"
-		},
-		"lookCount": {
-			"one": "{n} görünüm",
-			"other": "{n} görünüm"
 		},
 		"folderCount": {
 			"one": "{n} klasör",

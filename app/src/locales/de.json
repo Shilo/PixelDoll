@@ -3081,20 +3081,17 @@
 		}
 	},
 	"bulkEdit": {
+		"selectAll": "Alle auswählen",
+		"clearSelection": "Auswahl aufheben",
 		"edit": "Bearbeiten",
 		"selected": "{n} ausgewählt",
 		"trash": "Papierkorb…",
-		"from": "{selection} aus {name}",
 		"restore": "Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
 		"restoreWorn": "Der ausgerüstete Gegenstand wird abgelegt. Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
 		"changed": "Die Auswahl hat sich geändert. Überprüfe sie und versuche es erneut.",
 		"itemCount": {
 			"one": "{n} Gegenstand",
 			"other": "{n} Gegenstände"
-		},
-		"lookCount": {
-			"one": "{n} Look",
-			"other": "{n} Looks"
 		},
 		"folderCount": {
 			"one": "{n} Ordner",

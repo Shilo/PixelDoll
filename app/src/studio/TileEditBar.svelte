@@ -7,18 +7,14 @@
 
 	let {
 		selection,
-		kind,
-		name,
 		eligible,
 		worn,
 		ontrash,
 		ondone
 	}: {
 		selection: TileSelection;
-		kind: 'items' | 'looks' | 'folders';
-		name?: string;
-		eligible: readonly string[];
-		worn?: string | null;
+		eligible: ReadonlySet<string>;
+		worn: ReadonlySet<string>;
 		ontrash: (ids: readonly string[]) => Promise<void>;
 		ondone: () => void;
 	} = $props();
@@ -28,34 +24,30 @@
 		const available = eligible;
 		untrack(() => selection.retain(available));
 	});
-	const chosen = $derived(eligible.filter((id) => selection.ids.has(id)));
-	const countKey = $derived(
-		kind === 'items'
-			? 'bulkEdit.itemCount'
-			: kind === 'looks'
-				? 'bulkEdit.lookCount'
-				: 'bulkEdit.folderCount'
+	const chosen = $derived([...selection.ids].filter((id) => eligible.has(id)));
+	const title = $derived(
+		t('bulkEdit.itemCount', { count: target?.length ?? 0, n: formatNumber(target?.length ?? 0) })
 	);
-	const scopeName = $derived(
-		t(countKey, { count: target?.length ?? 0, n: formatNumber(target?.length ?? 0) })
-	);
-	const title = $derived(name ? t('bulkEdit.from', { selection: scopeName, name }) : scopeName);
-	const locked = $derived(
-		target?.some((id) => !eligible.includes(id)) ? t('bulkEdit.changed') : ''
-	);
+	const locked = $derived(target?.some((id) => !eligible.has(id)) ? t('bulkEdit.changed') : '');
+	const allSelected = $derived(eligible.size > 0 && chosen.length === eligible.size);
+	function toggleAll() {
+		if (allSelected) selection.ids.clear();
+		else for (const id of eligible) selection.ids.add(id);
+	}
+	let done = $state<HTMLButtonElement>();
 
 	function focusDone(node: HTMLButtonElement) {
 		node.focus({ preventScroll: true });
-		node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	}
 
 	async function confirm() {
 		if (!target?.length || locked) return;
-		const done = ondone;
-		await ontrash(target);
+		const ids = target;
+		await ontrash(ids);
+		for (const id of ids) selection.ids.delete(id);
 		target = undefined;
 		await tick();
-		done();
+		if (done) focusDone(done);
 	}
 </script>
 
@@ -66,6 +58,16 @@
 			class="bu-action"
 			data-variant="quiet"
 			type="button"
+			disabled={!eligible.size}
+			onclick={toggleAll}
+		>
+			{t(allSelected ? 'bulkEdit.clearSelection' : 'bulkEdit.selectAll')}
+		</button>
+		<button
+			class="bu-action"
+			data-variant="quiet"
+			type="button"
+			bind:this={done}
 			{@attach focusDone}
 			onclick={ondone}>{t('common.done')}</button
 		>
@@ -85,7 +87,7 @@
 {#if target}
 	<TrashDialog
 		name={title}
-		body={t(worn && target.includes(worn) ? 'bulkEdit.restoreWorn' : 'bulkEdit.restore')}
+		body={t(target.some((id) => worn.has(id)) ? 'bulkEdit.restoreWorn' : 'bulkEdit.restore')}
 		{locked}
 		onconfirm={confirm}
 		oncancel={() => (target = undefined)}

@@ -2996,18 +2996,16 @@
 		}
 	},
 	"bulkEdit": {
+		"selectAll": "모두 선택",
+		"clearSelection": "선택 해제",
 		"edit": "편집",
 		"selected": "{n}개 선택",
 		"trash": "휴지통으로…",
-		"from": "{name}의 {selection}",
 		"restore": "설정 → 휴지통에서 선택 항목을 복원할 수 있어요.",
 		"restoreWorn": "장착한 아이템이 해제돼요. 설정 → 휴지통에서 선택 항목을 복원할 수 있어요.",
 		"changed": "선택 항목이 바뀌었어요. 확인한 뒤 다시 시도하세요.",
 		"itemCount": {
 			"other": "아이템 {n}개"
-		},
-		"lookCount": {
-			"other": "미리 보기 {n}개"
 		},
 		"folderCount": {
 			"other": "폴더 {n}개"

@@ -2773,6 +2773,10 @@ async function restoreDeletedEntry(
 		}
 		if (entry.kind !== 'character') {
 			const out = await restoreParts(id);
+			if (entry.scope.shopLooks) {
+				const { refreshShopAfterTrash } = await import('./itemVariations.svelte.ts');
+				await refreshShopAfterTrash(out.projectId);
+			}
 			await refreshRecentlyDeleted();
 			notifyLibraryChanged(out.projectId);
 			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
@@ -3961,7 +3965,10 @@ export async function removeItem(itemId: string) {
 	}
 }
 
-export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
+export async function trashWardrobeSelection(
+	ids: readonly string[],
+	looks: ReadonlyMap<string, string[]>
+) {
 	const projectId = doc.id;
 	const request = openRequest;
 	const m = store.project?.manifest;
@@ -3972,7 +3979,13 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 	const changed = () =>
 		new LocalizedError('The selection changed. Review it and try again.', 'bulkEdit.changed');
 	const items = ids.map((id) => itemById(id));
-	if (!ids.length || isDemo() || !m || items.some((item) => item?.slot !== slot)) throw changed();
+	if (
+		(!ids.length && !looks.size) ||
+		isDemo() ||
+		!m ||
+		items.some((item) => !item || outfitOnlyItem(item))
+	)
+		throw changed();
 	const startingEdits = edits;
 	await flushSave();
 	if (savedEdits < startingEdits)
@@ -3982,6 +3995,16 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 		);
 	const stillCurrent = () => doc.id === projectId && request === openRequest;
 	if (!stillCurrent()) throw changed();
+	const shop = looks.size ? await import('./itemVariations.svelte.ts') : undefined;
+	const prepared = new Map(
+		await Promise.all(
+			[...looks].map(
+				async ([batch, ids]) => [batch, await shop!.prepareTrashItemVariations(batch, ids)] as const
+			)
+		)
+	);
+	if (!stillCurrent()) throw changed();
+	const count = ids.length + [...looks.values()].reduce((sum, group) => sum + group.length, 0);
 	let entry: RecentlyDeleted | undefined;
 	try {
 		entry = await deleteItems<RecentlyDeleted>(
@@ -3991,6 +4014,9 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 				const moves = related<QueuedMove & { queued?: QueuedMove[] }>(MOVE_KEY);
 				if (
 					!stillCurrent() ||
+					characterItemJobs(projectId, queue.snapshot().jobs).some(({ item }) =>
+						ids.includes(item)
+					) ||
 					[moves, ...(moves?.queued ?? [])].some(
 						(move) =>
 							move?.projectId === projectId && move.spec?.items?.some((id) => ids.includes(id))
@@ -3998,6 +4024,7 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 				)
 					throw changed();
 				if (!rec.dress?.current) rec.dress = initialDress(rec);
+				for (const group of prepared.values()) group.remove(rec);
 			},
 			(rec) => {
 				if (ids.some((id) => rec.appearanceEdits?.[id])) throw appearanceReviewHold();
@@ -4005,7 +4032,7 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 					ids.some(
 						(id) =>
 							pendingMoves(projectId, id).length ||
-							!rec.manifest.items.some((item) => item.id === id && item.slot === slot)
+							!rec.manifest.items.some((item) => item.id === id && !outfitOnlyItem(item))
 					)
 				)
 					throw changed();
@@ -4013,13 +4040,20 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 					kind: 'items',
 					record: rec.dress?.current ? rec : { ...rec, dress: initialDress(rec) },
 					name:
-						ids.length === 1
-							? items[0]!.name
-							: displayMessage(
-									message('bulkEdit.itemCount', { count: ids.length, n: formatNumber(ids.length) })
-								),
+						count === 1
+							? (items[0]?.name ?? [...prepared.values()][0].name)
+							: displayMessage(message('bulkEdit.itemCount', { count, n: formatNumber(count) })),
 					context: rec.manifest.name,
-					scope: { itemIds: [...ids] }
+					scope: {
+						itemIds: [...ids],
+						...(prepared.size
+							? {
+									shopLooks: Object.fromEntries(
+										[...prepared].map(([batch, group]) => [batch, group.looks])
+									)
+								}
+							: {})
+					}
 				});
 				return { key: entry.id, entry };
 			},
@@ -4029,17 +4063,19 @@ export async function trashWardrobeItems(slot: string, ids: readonly string[]) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
 		throw error;
 	}
+	await shop?.refreshShopAfterTrash(projectId);
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(projectId);
 	if (entry) {
 		const id = entry.id;
 		if (stillCurrent()) {
-			await openProject(projectId, { quiet: true });
-			const worn = doc.items[slot];
+			if (ids.length) await openProject(projectId, { quiet: true });
 			// The transaction already stored this outfit. A second save could overwrite a newer outfit in another tab.
 			const current = store.exportRecord as DressedRecord | undefined;
-			if (current?.id === projectId && worn && ids.includes(worn) && !itemById(worn))
-				doc.items[slot] = current.dress?.current?.items[slot] ?? null;
+			if (doc.id === projectId && current?.id === projectId)
+				for (const [slot, worn] of Object.entries(doc.items))
+					if (worn && ids.includes(worn) && !itemById(worn))
+						doc.items[slot] = current.dress?.current?.items[slot] ?? null;
 			if (doc.id === projectId)
 				pushRecovery(message('history.deleteItem', { name: entry.name }), id);
 		}
@@ -5945,10 +5981,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(await db.get('projects', MOVE_KEY)) ||
 		(await db.get('projects', SETUP_KEY))
 	);
-	const shopArchives = entries.filter(
-		(entry) =>
-			entry.kind === 'character' || entry.kind === 'shop-draft' || entry.kind === 'shop-folder'
-	);
+	const shopArchives = entries.filter((entry) => entry.before.itemVariations);
 	for (const project of [...projects, ...shopArchives.map((entry) => entry.before)])
 		for (const batch of Object.values(
 			(project as Partial<StoredProject> | null)?.itemVariations ?? {}
