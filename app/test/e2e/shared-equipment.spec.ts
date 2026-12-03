@@ -428,8 +428,7 @@ test('a shared custom category appears before adoption and stays after wearing a
 	await expect(page.getByRole('button', { name: 'Connect PixelLab…', exact: true })).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Settings…', exact: true })).toBeFocused();
-	await page.keyboard.press('Tab');
-	await expect(page.getByRole('button', { name: 'AI apps', exact: true })).toBeFocused();
+	await expect(page.getByRole('button', { name: 'AI apps', exact: true })).toHaveCount(0);
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Language', exact: true })).toBeFocused();
 	await page.keyboard.press('Tab');
