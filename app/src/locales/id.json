@@ -3002,7 +3002,7 @@
 		"selected": "{n} dipilih",
 		"trash": "Sampah…",
 		"restore": "Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
-		"restoreWorn": "Item yang dipakai akan dilepas. Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
+		"restoreWorn": "Item pilihan yang sedang dipakai akan dilepas. Anda dapat memulihkan pilihan dari Pengaturan → Sampah.",
 		"changed": "Pilihan berubah. Periksa dan coba lagi.",
 		"itemCount": {
 			"other": "{n} item"

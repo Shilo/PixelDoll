@@ -3087,7 +3087,7 @@
 		"selected": "{n} seçili",
 		"trash": "Çöp Kutusuna…",
 		"restore": "Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
-		"restoreWorn": "Takılı eşya çıkarılacak. Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
+		"restoreWorn": "Seçimdeki takılı eşyalar çıkarılacak. Seçimi Ayarlar → Çöp Kutusu bölümünden geri yükleyebilirsiniz.",
 		"changed": "Seçim değişti. Kontrol edip tekrar deneyin.",
 		"itemCount": {
 			"one": "{n} eşya",

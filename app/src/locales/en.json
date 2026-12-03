@@ -3087,7 +3087,7 @@
 		"selected": "{n} selected",
 		"trash": "Trash…",
 		"restore": "You can restore the selection from Settings → Trash.",
-		"restoreWorn": "The equipped item will be taken off. You can restore the selection from Settings → Trash.",
+		"restoreWorn": "Equipped items in the selection will be taken off. You can restore the selection from Settings → Trash.",
 		"changed": "The selection changed. Review it and try again.",
 		"itemCount": {
 			"one": "{n} item",

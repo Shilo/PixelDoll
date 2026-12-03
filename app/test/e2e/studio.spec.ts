@@ -16393,7 +16393,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await helmetBox.tap();
 		await trash.tap();
 		const confirm = page.getByRole('alertdialog', { name: 'Move 2 items to Trash?' });
-		await expect(confirm).toContainText('The equipped item will be taken off.');
+		await expect(confirm).toContainText('Equipped items in the selection will be taken off.');
 		await confirm.getByRole('button', { name: 'Move to Trash', exact: true }).tap();
 		await expect(hatBox).toHaveCount(0);
 		await expect(helmetBox).toHaveCount(0);

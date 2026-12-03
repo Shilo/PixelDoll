@@ -3095,7 +3095,7 @@
 		"selected": "Seleção: {n}",
 		"trash": "Lixeira…",
 		"restore": "Você pode restaurar a seleção em Configurações → Lixeira.",
-		"restoreWorn": "O item equipado será removido. Você pode restaurar a seleção em Configurações → Lixeira.",
+		"restoreWorn": "Os itens equipados na seleção serão removidos. Você pode restaurar a seleção em Configurações → Lixeira.",
 		"changed": "A seleção mudou. Confira e tente novamente.",
 		"itemCount": {
 			"one": "{n} item",

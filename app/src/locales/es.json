@@ -3087,7 +3087,7 @@
 		"selected": "Selección: {n}",
 		"trash": "Papelera…",
 		"restore": "Puedes recuperar la selección en Ajustes → Papelera.",
-		"restoreWorn": "Se quitará el objeto equipado. Puedes recuperar la selección en Ajustes → Papelera.",
+		"restoreWorn": "Se quitarán los objetos equipados que hayas seleccionado. Puedes recuperar la selección en Ajustes → Papelera.",
 		"changed": "La selección cambió. Revísala y vuelve a intentarlo.",
 		"itemCount": {
 			"one": "{n} objeto",

@@ -3087,7 +3087,7 @@
 		"selected": "Sélection : {n}",
 		"trash": "Corbeille…",
 		"restore": "Vous pouvez restaurer la sélection depuis Paramètres → Corbeille.",
-		"restoreWorn": "L’objet équipé sera retiré. Vous pouvez restaurer la sélection depuis Paramètres → Corbeille.",
+		"restoreWorn": "Les objets équipés de la sélection seront retirés. Vous pouvez restaurer la sélection depuis Paramètres → Corbeille.",
 		"changed": "La sélection a changé. Vérifiez-la et réessayez.",
 		"itemCount": {
 			"one": "{n} objet",

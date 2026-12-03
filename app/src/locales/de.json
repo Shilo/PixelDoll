@@ -3087,7 +3087,7 @@
 		"selected": "{n} ausgewählt",
 		"trash": "Papierkorb…",
 		"restore": "Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
-		"restoreWorn": "Der ausgerüstete Gegenstand wird abgelegt. Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
+		"restoreWorn": "Ausgerüstete Gegenstände in der Auswahl werden abgelegt. Du kannst die Auswahl unter Einstellungen → Papierkorb wiederherstellen.",
 		"changed": "Die Auswahl hat sich geändert. Überprüfe sie und versuche es erneut.",
 		"itemCount": {
 			"one": "{n} Gegenstand",
