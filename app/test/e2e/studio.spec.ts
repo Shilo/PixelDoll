@@ -11698,6 +11698,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await batch.click();
 	await first.click({ button: 'right' });
 	await expect(page.getByRole('menuitem', { name: 'Keep', exact: true })).toBeFocused();
+	await expect(trashAction.and(page.locator('.bu-separator + .danger'))).toBeVisible();
+	await expect(trashAction.locator('[data-surface-chevron]')).toBeVisible();
 	await second.click();
 	await expect(trashAction).toBeHidden();
 	await expect(second).toHaveAttribute('aria-pressed', 'false');

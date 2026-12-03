@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { t } from 'svelte-whisper';
+	import DeleteRow from './DeleteRow.svelte';
 	import { popoverFocus } from './experience/focus.ts';
-	import { Pencil, Plus, Trash2 } from './icons.ts';
+	import { Pencil, Plus } from './icons.ts';
 	import ItemTileMore from './ItemTileMore.svelte';
-	import { openerLabel } from './openerLabel.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import TileMarks, { type Mark } from './TileMarks.svelte';
 	import { swallowTilePress } from './tilePress.ts';
@@ -78,16 +78,18 @@
 					}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
 				>
 			{/if}
-			<button
-				class="row bu-action"
-				data-variant="quiet"
-				type="button"
-				role="menuitem"
+			{#if add || onedit}
+				<hr class="bu-separator" />
+			{/if}
+			<DeleteRow
+				opens
+				class="bu-action"
+				label={t('itemMenu.labelDeleteItem')}
 				onclick={() => {
 					menu.hidePopover();
 					ontrash();
-				}}><Trash2 size={16} aria-hidden="true" />{openerLabel(t('common.moveToTrash'))}</button
-			>
+				}}
+			/>
 		</div>
 	</div>
 </div>
