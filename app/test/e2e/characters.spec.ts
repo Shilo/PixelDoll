@@ -2483,7 +2483,17 @@ test('Character details opens measured animation joints without a Standing measu
 	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
 	await trigger.click();
 
-	const editor = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	await expect
+		.poll(() =>
+			editor.evaluate((node) => {
+				const theme = getComputedStyle(node);
+				return ['surface-solid', 'label', 'accent'].every((token) =>
+					Boolean(theme.getPropertyValue(`--pixiful-${token}`).trim())
+				);
+			})
+		)
+		.toBe(true);
 	await expect(
 		editor.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
 	).toHaveText('Walk');
@@ -2586,8 +2596,8 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(trigger).toHaveAccessibleDescription(/Standing reference · East/);
 	await trigger.click();
 
-	const editor = page.getByRole('dialog', { name: /^Frame Editor/ });
-	const host = editor.locator('pixel-editor');
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	const host = editor.locator('pixiful-editor');
 	const close = host.getByRole('button', { name: 'Close', exact: true });
 	const save = host.getByRole('button', { name: 'Save', exact: true });
 	await expect(
@@ -2698,7 +2708,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();
-	await page.getByRole('button', { name: 'Undo Frame Editor', exact: true }).click();
+	await page.getByRole('button', { name: 'Undo Pixiful', exact: true }).click();
 	await expect.poll(async () => (await read()).standingRevisions).toEqual(before.standingRevisions);
 
 	await page.evaluate(async (projectId) => {
@@ -2725,9 +2735,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
 	await trigger.click();
 	await expect(
-		editor
-			.getByRole('alert')
-			.filter({ hasText: 'This character is too large to open in the Frame Editor.' })
+		editor.getByRole('alert').filter({ hasText: 'This character is too large to open in Pixiful.' })
 	).toBeVisible();
 	await expect(page.getByRole('dialog', { name: 'Edit standing joints', exact: true })).toHaveCount(
 		0

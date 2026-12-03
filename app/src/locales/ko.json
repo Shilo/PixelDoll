@@ -3318,7 +3318,7 @@
 	},
 	"frameEditor": {
 		"unified": {
-			"title": "프레임 편집기",
+			"title": "Pixiful",
 			"enlarge": "확대",
 			"edit": "편집",
 			"openBody": "기본 몸체 프레임 편집",
@@ -3347,7 +3347,7 @@
 			"jointHelp": "이 프레임에서 측정한 관절 위치를 보정하세요.",
 			"draftConflict": "저장된 편집 초안이 변경됐어요.",
 			"draftLimit": "편집 내용이 너무 커서 자동으로 복구할 수 없어요.",
-			"projectLimit": "이 캐릭터는 용량이 너무 커서 프레임 편집기에서 열 수 없어요.",
+			"projectLimit": "이 캐릭터는 용량이 너무 커서 Pixiful에서 열 수 없어요.",
 			"unavailable": "이 이미지는 편집할 수 없어요.",
 			"loading": "캐릭터 이미지 여는 중…",
 			"recover": "초안 복구 · {when}",
@@ -3356,7 +3356,7 @@
 			"discardDraftBody": "선택한 초안이 삭제됩니다.",
 			"effect": "몸체를 편집하면 착용 상태를 검토할 때까지 장비가 숨겨질 수 있어요.",
 
-			"titleFor": "프레임 편집기 · {name}",
+			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "뒤쪽",
 			"frontPiece": "앞쪽",

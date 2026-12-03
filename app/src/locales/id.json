@@ -3318,7 +3318,7 @@
 	},
 	"frameEditor": {
 		"unified": {
-			"title": "Editor frame",
+			"title": "Pixiful",
 			"enlarge": "Perbesar",
 			"edit": "Edit",
 			"openBody": "Edit frame tubuh dasar",
@@ -3347,7 +3347,7 @@
 			"jointHelp": "Koreksi posisi sendi yang terukur pada frame ini.",
 			"draftConflict": "Draf edit yang tersimpan telah berubah.",
 			"draftLimit": "Edit ini terlalu besar untuk dipulihkan secara otomatis.",
-			"projectLimit": "Karakter ini terlalu besar untuk dibuka di Editor Frame.",
+			"projectLimit": "Karakter ini terlalu besar untuk dibuka di Pixiful.",
 			"unavailable": "Gambar ini tidak dapat diedit.",
 			"loading": "Membuka gambar karakter…",
 			"recover": "Pulihkan draf dari {when}",
@@ -3356,7 +3356,7 @@
 			"discardDraftBody": "Draf yang dipilih akan dihapus.",
 			"effect": "Edit tubuh dapat menyembunyikan perlengkapan hingga kecocokan ditinjau.",
 
-			"titleFor": "Editor frame · {name}",
+			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Belakang",
 			"frontPiece": "Depan",

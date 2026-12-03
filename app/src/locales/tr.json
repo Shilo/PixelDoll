@@ -3404,7 +3404,7 @@
 	},
 	"frameEditor": {
 		"unified": {
-			"title": "Kare düzenleyici",
+			"title": "Pixiful",
 			"enlarge": "Büyüt",
 			"edit": "Düzenle",
 			"openBody": "Gövde karelerini düzenle",
@@ -3434,7 +3434,7 @@
 			"jointHelp": "Bu karede ölçülen eklem konumlarını düzeltin.",
 			"draftConflict": "Düzenleyicide kaydedilen taslak değişti.",
 			"draftLimit": "Bu düzenleme otomatik olarak geri yüklenemeyecek kadar büyük.",
-			"projectLimit": "Bu karakter Kare Düzenleyici’de açılamayacak kadar büyük.",
+			"projectLimit": "Bu karakter Pixiful’da açılamayacak kadar büyük.",
 			"unavailable": "Bu çizim düzenlenemiyor.",
 			"loading": "Karakter çizimi açılıyor…",
 			"recover": "Taslağı geri yükle ({when})",
@@ -3443,7 +3443,7 @@
 			"discardDraftBody": "Seçili taslak silinecek.",
 			"effect": "Gövde düzenlemeleri, uyum kontrolüne kadar ekipmanı gizleyebilir.",
 
-			"titleFor": "Kare düzenleyici · {name}",
+			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Arka parça",
 			"frontPiece": "Ön parça",

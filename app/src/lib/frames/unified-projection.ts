@@ -128,7 +128,7 @@ const matches = (data: Uint8ClampedArray, image: Img | null) =>
 	data.every((byte, index) => byte === (image?.data[index] ?? 0));
 const budgetExceeded = () =>
 	new LocalizedError(
-		'This character is too large to open in the Frame Editor.',
+		'This character is too large to open in Pixiful.',
 		'frameEditor.unified.projectLimit'
 	);
 /** Put distinct source shades first so the visible strip spans the artwork's palette. */

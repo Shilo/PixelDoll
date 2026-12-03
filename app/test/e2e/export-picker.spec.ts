@@ -533,8 +533,8 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	const beforeBody = await savedBody();
 	const frames = copy.getByRole('dialog', { name: 'Fix frames', exact: true });
 	await frames.getByRole('button', { name: 'Edit South frame 2', exact: true }).click();
-	const editor = copy.getByRole('dialog', { name: /^Frame Editor/ });
-	const host = editor.locator('pixel-editor');
+	const editor = copy.getByRole('dialog', { name: /^Pixiful/ });
+	const host = editor.locator('pixiful-editor');
 	await expect(host.getByRole('application')).toBeVisible();
 	await expect(host.getByRole('button', { name: 'Joints', exact: true })).toHaveCount(0);
 	expect(

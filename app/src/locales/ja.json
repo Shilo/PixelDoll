@@ -3318,7 +3318,7 @@
 	},
 	"frameEditor": {
 		"unified": {
-			"title": "フレームエディター",
+			"title": "Pixiful",
 			"enlarge": "拡大",
 			"edit": "編集",
 			"openBody": "素体のフレームを編集",
@@ -3347,7 +3347,7 @@
 			"jointHelp": "このフレームで計測された関節の位置を修正します。",
 			"draftConflict": "保存済みの編集の下書きが変更されました。",
 			"draftLimit": "編集内容が大きすぎるため、自動で復元できません。",
-			"projectLimit": "このキャラクターはサイズが大きすぎるため、フレームエディターで開けません。",
+			"projectLimit": "このキャラクターはサイズが大きすぎるため、Pixifulで開けません。",
 			"unavailable": "この画像は編集できません。",
 			"loading": "キャラクター画像を開いています…",
 			"recover": "{when}の下書きを復元",
@@ -3356,7 +3356,7 @@
 			"discardDraftBody": "選択した下書きが削除されます。",
 			"effect": "素体を編集すると、装着確認まで装備が非表示になる場合があります。",
 
-			"titleFor": "フレームエディター · {name}",
+			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "奥側",
 			"frontPiece": "手前側",

@@ -3404,7 +3404,7 @@
 	},
 	"frameEditor": {
 		"unified": {
-			"title": "Éditeur d’images",
+			"title": "Pixiful",
 			"enlarge": "Agrandir",
 			"edit": "Modifier",
 			"openBody": "Modifier les images du corps",
@@ -3434,7 +3434,7 @@
 			"jointHelp": "Corrigez la position mesurée des articulations dans cette image.",
 			"draftConflict": "Le brouillon enregistré dans l’éditeur a changé.",
 			"draftLimit": "Cette modification est trop volumineuse pour être récupérée automatiquement.",
-			"projectLimit": "Ce personnage est trop volumineux pour l’éditeur d’images.",
+			"projectLimit": "Ce personnage est trop volumineux pour Pixiful.",
 			"unavailable": "Ce dessin ne peut pas être modifié.",
 			"loading": "Ouverture du dessin du personnage…",
 			"recover": "Récupérer le brouillon du {when}",
@@ -3443,7 +3443,7 @@
 			"discardDraftBody": "Le brouillon sélectionné sera supprimé.",
 			"effect": "Modifier le corps peut masquer l’équipement jusqu’à la vérification de l’ajustement.",
 
-			"titleFor": "Éditeur d’images · {name}",
+			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Partie arrière",
 			"frontPiece": "Partie avant",

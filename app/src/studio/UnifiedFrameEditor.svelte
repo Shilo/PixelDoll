@@ -349,10 +349,10 @@
 		ctx.lineCap = 'round';
 		ctx.lineWidth = 2.5 * dpr;
 		ctx.globalAlpha = 0.75;
-		ctx.strokeStyle = style.getPropertyValue('--pe-surface-solid');
+		ctx.strokeStyle = style.getPropertyValue('--pixiful-surface-solid');
 		ctx.stroke();
 		ctx.lineWidth = 1 * dpr;
-		ctx.strokeStyle = style.getPropertyValue('--pe-label');
+		ctx.strokeStyle = style.getPropertyValue('--pixiful-label');
 		ctx.stroke();
 		ctx.restore();
 		for (const { label, point } of view.joints) {
@@ -361,17 +361,17 @@
 			ctx.beginPath();
 			ctx.arc(x, y, (selected ? 6 : 3) * dpr, 0, Math.PI * 2);
 			ctx.lineWidth = 4 * dpr;
-			ctx.strokeStyle = style.getPropertyValue('--pe-surface-solid');
+			ctx.strokeStyle = style.getPropertyValue('--pixiful-surface-solid');
 			ctx.stroke();
 			ctx.lineWidth = (selected ? 2 : 1.5) * dpr;
-			ctx.strokeStyle = style.getPropertyValue(selected ? '--pe-accent' : '--pe-label');
+			ctx.strokeStyle = style.getPropertyValue(selected ? '--pixiful-accent' : '--pixiful-label');
 			ctx.stroke();
 		}
 	}
 
 	function mountEditor(container: HTMLDivElement) {
 		const target = untrack(() => intent);
-		const Editor = definePixelEditor('pixel-editor');
+		const Editor = definePixelEditor('pixiful-editor');
 		const host = new Editor();
 		host.inert = true;
 		host.setAttribute('safe-area', '');
@@ -1137,7 +1137,7 @@
 		background: var(--bu-surface);
 	}
 	.editor-mount,
-	.editor-mount :global(pixel-editor) {
+	.editor-mount :global(pixiful-editor) {
 		display: block;
 		width: 100%;
 		height: 100%;

@@ -15243,7 +15243,7 @@ test('item details names what hides an item and shows it again', async ({ page }
 		.getByRole('button', { name: 'More options for Red cape facing South', exact: true })
 		.click();
 	await cape.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-	const editor = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
 	await expect
 		.poll(() =>
 			editor.evaluate(async (node) => {
@@ -15286,7 +15286,7 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	const outfitMenu = details.getByRole('menu', { name: /^Open .+ in the outfit full size$/ });
 	await expect(outfitMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
 	await outfitMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-	const editor = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
 	const expectHatAndOutfit = () =>
 		expect
 			.poll(() =>
@@ -16356,7 +16356,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 			return false;
 		});
 	await expect.poll(hasPaddedPixel).toBe(true);
-	const host = page.getByRole('dialog', { name: /^Frame Editor/ }).locator('pixel-editor');
+	const host = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
 	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
 	await expect(host.getByRole('combobox', { name: 'Facing' })).toBeVisible();
 	expect(
@@ -16446,9 +16446,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await expect.poll(readTarget).toEqual(west);
 });
 
-test('a saved character opens the Frame Editor on mobile without Developer mode', async ({
-	page
-}) => {
+test('a saved character opens Pixiful on mobile without Developer mode', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await editableCopy(page);
 	await equipmentMode(page, 'Moves');
@@ -16461,11 +16459,14 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 	const editBody = details.getByRole('button', { name: 'Edit body frames', exact: true });
 	await expect(editBody).toHaveText('Edit body frames');
 	await editBody.click();
-	const editor = page.getByRole('dialog', { name: /^Frame Editor/ });
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
 	await expect(
-		editor.locator('pixel-editor').getByRole('combobox', { name: 'Facing' })
+		editor.locator('pixiful-editor').getByRole('combobox', { name: 'Facing' })
 	).toBeVisible();
-	await editor.locator('pixel-editor').getByRole('button', { name: 'Close', exact: true }).click();
+	await editor
+		.locator('pixiful-editor')
+		.getByRole('button', { name: 'Close', exact: true })
+		.click();
 
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	const south = details.getByRole('button', {
@@ -16482,11 +16483,14 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 	await menu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
 	await expect(
 		editor
-			.locator('pixel-editor')
+			.locator('pixiful-editor')
 			.getByRole('combobox', { name: 'Facing' })
 			.locator('option:checked')
 	).toHaveText('South');
-	await editor.locator('pixel-editor').getByRole('button', { name: 'Close', exact: true }).click();
+	await editor
+		.locator('pixiful-editor')
+		.getByRole('button', { name: 'Close', exact: true })
+		.click();
 	await expect(south).toBeFocused();
 	await south.click();
 	await menu.getByRole('menuitem', { name: 'Enlarge', exact: true }).click();
@@ -16494,7 +16498,7 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 	await preview.locator('.sheet-title').press('.');
 	const target = preview.getByRole('button', { name: 'Edit', exact: true });
 	await target.click();
-	const host = editor.locator('pixel-editor');
+	const host = editor.locator('pixiful-editor');
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'South'
 	);
@@ -16576,9 +16580,7 @@ test('a saved character opens the Frame Editor on mobile without Developer mode'
 	await expect(bar.getByText('Frame 2 of 8', { exact: true })).toBeVisible();
 });
 
-test('Fix frames opens the selected source cell in the unified Frame Editor', async ({
-	page
-}, info) => {
+test('Fix frames opens the selected source cell in Pixiful', async ({ page }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 	});
@@ -16625,8 +16627,8 @@ test('Fix frames opens the selected source cell in the unified Frame Editor', as
 	const opener = frames.getByRole('button', { name: /^Edit east frame 4$/i });
 	await opener.click();
 
-	const editor = page.getByRole('dialog', { name: /^Frame Editor/ });
-	const host = editor.locator('pixel-editor');
+	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	const host = editor.locator('pixiful-editor');
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'East'
 	);
@@ -16747,8 +16749,8 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const opener = details.getByRole('button', { name: 'Adjust alignment', exact: true });
 	await expect(opener).toHaveText('Adjust alignment');
 	await opener.press('Enter');
-	const dialog = page.getByRole('dialog', { name: /Frame Editor/ });
-	const editor = dialog.locator('pixel-editor');
+	const dialog = page.getByRole('dialog', { name: /Pixiful/ });
+	const editor = dialog.locator('pixiful-editor');
 	const canvas = editor.getByRole('application');
 	const artwork = editor.getByRole('combobox', { name: 'Animation' });
 	const facing = editor.getByRole('combobox', { name: 'Facing' });
@@ -16772,7 +16774,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 				dialog.evaluate((node) => {
 					const { x, y, width, height } = node.getBoundingClientRect();
 					const style = getComputedStyle(node);
-					const host = node.querySelector('pixel-editor')!.getBoundingClientRect();
+					const host = node.querySelector('pixiful-editor')!.getBoundingClientRect();
 					return {
 						dialog: [x, y, width - innerWidth, height - innerHeight],
 						editor: [host.x, host.y, host.width - innerWidth, host.height - innerHeight],

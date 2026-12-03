@@ -34,7 +34,7 @@ The unified entry points are available for eligible saved characters in Studio. 
 - The council evaluated a combined timeline across clips and a separate State picker. Clip-scoped playback preserves meaningful order and timing, and the same artwork picker already lists Moves and States. Source review and browser tests challenged long localized controls, missing gear cels, repeat occurrences, tool-option focus, Back and draft ownership.
 - Standing has no playback filmstrip. On short landscape screens, native Options opens beside the artwork when space permits. The compact Save button keeps the localized action visible and retains the full character destination in its accessible name and tooltip.
 
-PixelDoll installs [Pixiful](https://github.com/Shilo/pixiful) from GitHub. The dependency follows Pixiful's `main` branch, and the lockfile records the exact commit for repeatable local installs with `npm ci`. From `app/`, run `npm update pixiful` to refresh the lockfile.
+PixelDoll installs [Pixiful](https://github.com/Shilo/pixiful) from GitHub and embeds it as `<pixiful-editor>`. The dependency follows Pixiful's `main` branch, and the lockfile records the exact commit for repeatable local installs with `npm ci`. From `app/`, run `npm update pixiful` to refresh the lockfile.
 
 The CI and Pages workflow resolves Pixiful's `main` once per run. The build and every browser-test shard install that same commit. Pixiful builds its library when npm installs it from Git. The deployed editor ships with the PixelDoll build and picks up a newer Pixiful commit on the next qualifying deployment.
 

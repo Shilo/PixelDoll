@@ -3318,7 +3318,7 @@
 	},
 	"frameEditor": {
 		"unified": {
-			"title": "帧编辑器",
+			"title": "Pixiful",
 			"enlarge": "放大",
 			"edit": "编辑",
 			"openBody": "编辑基础身体帧",
@@ -3347,7 +3347,7 @@
 			"jointHelp": "修正此帧测得的关节位置。",
 			"draftConflict": "已保存的编辑草稿已更改。",
 			"draftLimit": "此次编辑内容过多，无法自动恢复。",
-			"projectLimit": "此角色太大，无法在帧编辑器中打开。",
+			"projectLimit": "此角色太大，无法在 Pixiful 中打开。",
 			"unavailable": "此图像无法编辑。",
 			"loading": "正在打开角色图像…",
 			"recover": "恢复 {when} 的草稿",
@@ -3356,7 +3356,7 @@
 			"discardDraftBody": "所选草稿将被删除。",
 			"effect": "编辑身体后，装备可能会隐藏，直到检查其贴合情况。",
 
-			"titleFor": "帧编辑器 · {name}",
+			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "后侧",
 			"frontPiece": "前侧",
