@@ -880,7 +880,6 @@
 		"characterView": "캐릭터 보기",
 		"mountSettings": "탈것 설정",
 		"titleMountSettingsMounted": "탈것 설정(탑승 중)",
-		"titleRandomLookItemsAndColors": "무작위 룩(아이템과 색상)",
 		"shareCharacter": "캐릭터 공유",
 		"export": "내보내기",
 		"moreOptions": "더 많은 옵션",
@@ -930,6 +929,10 @@
 		"favoriteSaveFailed": "즐겨찾기를 저장하지 못했어요. 다시 시도해 주세요.",
 		"moveItemTo": "슬롯으로 이동",
 		"dragItem": "{name}을(를) 드래그 중입니다. 다른 슬롯에 놓으세요.",
+
+		"moveItemBack": "아이템 작업으로 돌아가기",
+		"moveItemTookOff": "{names} 장착을 해제했습니다.",
+
 		"itemMoved": "{name}을(를) {label}(으)로 옮겼습니다.",
 		"itemMoveBusy": "이 아이템을 옮기기 전에 관련 생성을 완료하거나 폐기하세요.",
 		"itemMoveChanged": "아이템 또는 슬롯이 변경되었습니다. 다시 시도하세요.",
@@ -938,6 +941,10 @@
 		"notShownInMove": "이 동작에서는 표시되지 않음",
 		"notShownInMoveNote": "착용 중이지만 이 동작의 모든 방향에 프레임이 없어 표시되지 않습니다.",
 		"randomLowerItem": "무작위 {lower} 아이템",
+		"randomLowerItemAndColor": "무작위 {lower} 아이템과 색상",
+		"randomLookAndColors": "무작위 룩과 색상",
+		"tryRandomLook": "무작위 룩 입어 보기",
+		"tryRandomLookAndColors": "무작위 룩과 색상 입어 보기",
 		"newLowerItem": "새 {lower} 아이템",
 		"noMatchingItems": "일치하는 아이템이 없어요",
 		"labelItems": "{label} 아이템",
@@ -1260,8 +1267,8 @@
 			"noZip": "사용 가능한 ZIP 없음",
 			"readyNotes": "준비됨 ·",
 			"seeNotes": "내보내기 참고 사항 보기",
-			"editableSource": "PixelDoll에서 다시 열기",
-			"editableSourceHint": "원본 이미지와 편집 데이터를 포함해 나중에 이 ZIP을 가져올 수 있게 합니다.",
+			"editableSource": "PixelDoll 프로젝트 포함",
+			"editableSourceHint": "원본 이미지와 편집 데이터를 ZIP에 저장해 나중에 PixelDoll에서 다시 가져올 수 있게 합니다.",
 			"downloadArtwork": "아트워크 ZIP 다운로드",
 			"downloadSize": "ZIP 다운로드 · {size}KB",
 			"description": "{name}: {detail}"
@@ -1324,6 +1331,10 @@
 			"generic": {
 				"sub": "직접 연동",
 				"detail": "재생 시간, 피벗, 장비 및 팔레트 데이터가 포함된 레이어별 스프라이트 시트입니다. 엔진에서 이 규칙을 읽는 코드가 필요합니다."
+			},
+			"javascript": {
+				"sub": "독립 실행형 런타임",
+				"detail": "레이어별 스프라이트 시트, 종속성 없는 JavaScript 플레이어, 브라우저 예제가 포함됩니다. 원하는 렌더러로 그릴 수 있습니다."
 			},
 			"rpgMaker": {
 				"sub": "걷기 시트",
@@ -1578,7 +1589,7 @@
 			"tooManyPixels": "이 캐릭터에 반복된 프레임 참조를 포함해 이미지 픽셀이 너무 많아요. 아이템이나 동작 수를 줄여 내보내세요.",
 			"tooManyPixelsStates": "이 캐릭터에 반복된 프레임 참조를 포함해 이미지 픽셀이 너무 많아요. 상태 수를 줄이거나 동작 수를 줄여 내보내세요.",
 			"multipleFolders": "이 ZIP에 캐릭터 폴더가 여러 개 있어요. 캐릭터 폴더가 하나인 ZIP을 선택하세요. 하나의 metadata.json 안에 있는 PixelLab 상태는 지원해요.",
-			"unsupportedArchive": "이 ZIP에는 PixelLab metadata.json 또는 PixelDoll project.json이 필요해요. 임의의 PNG 폴더와 스프라이트 시트 ZIP은 방향 및 프레임 레이아웃이 필요해서 아직 지원하지 않아요. PixelDoll 내보내기 파일을 다시 열려면 다운로드 전에 ‘PixelDoll에서 다시 열기’을 켜세요.",
+			"unsupportedArchive": "이 ZIP에는 PixelLab metadata.json 또는 PixelDoll project.json이 필요해요. 임의의 PNG 폴더와 스프라이트 시트 ZIP은 방향 및 프레임 레이아웃이 필요해서 아직 지원하지 않아요. PixelDoll 내보내기 파일을 다시 열려면 다운로드 전에 ‘PixelDoll 프로젝트 포함’을 켜세요.",
 			"incompatible": "캐릭터가 호환되지 않아요: {details}",
 			"noVisibleBase": "캐릭터에 표시되는 기본 프레임이 없어요.",
 			"archivePixels": "이 압축 파일에 이미지 픽셀이 너무 많아요. 더 작은 캐릭터나 더 적은 동작으로 내보내세요.",
@@ -2988,23 +2999,28 @@
 			"variantSource": "디자인을 만들려면 캐릭터의 서 있는 모습이 필요해요.",
 			"variantOutput": "이 미리보기의 프레임이 누락되었거나 잘못됐어요.",
 			"savedFrameMissing": "이 아이템의 저장된 프레임이 저장소에 없어요.",
+			"canvasWouldCutArtwork": "애니메이션 캔버스에서 그려진 픽셀이 잘릴 수 있어요. 저장된 그림은 그대로이며 아이템 생성을 요청하지 않았어요.",
 			"itemSheetChanged": "시트 가격을 계산한 뒤 이 아이템이나 동작이 바뀌었어요. 아이템을 다시 열어 한 번 더 검토하세요. 생성은 요청하지 않았어요.",
 			"itemSheetNoView": "PixelLab이 어떤 뷰에도 아이템을 그리지 않아 아무것도 보관하지 않았어요. 시트는 활동에 남아 있어요."
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "{n}개 보관",
+		"finishNeeded": "마무리 필요",
+		"noSelectableItems": "선택할 수 있는 아이템이 없습니다",
+		"selectAllScope": "모두 선택에는 필터로 숨겨진 아이템과 닫힌 폴더의 룩도 포함돼요.",
+		"keepAll": "모두 보관",
+		"keepReady": "준비된 룩 보관",
+		"selectAll": "모두 선택",
+		"clearSelection": "선택 해제",
 		"edit": "편집",
 		"selected": "{n}개 선택",
 		"trash": "휴지통으로…",
-		"from": "{name}의 {selection}",
 		"restore": "설정 → 휴지통에서 선택 항목을 복원할 수 있어요.",
-		"restoreWorn": "장착한 아이템이 해제돼요. 설정 → 휴지통에서 선택 항목을 복원할 수 있어요.",
+		"restoreWorn": "선택한 아이템 중 장착 중인 아이템은 해제돼요. 설정 → 휴지통에서 선택 항목을 복원할 수 있어요.",
 		"changed": "선택 항목이 바뀌었어요. 확인한 뒤 다시 시도하세요.",
 		"itemCount": {
 			"other": "아이템 {n}개"
-		},
-		"lookCount": {
-			"other": "미리 보기 {n}개"
 		},
 		"folderCount": {
 			"other": "폴더 {n}개"

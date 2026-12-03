@@ -11,6 +11,11 @@ One schema serves two files:
 
 The API key never appears in either file.
 
+Items reassigned in Studio retain their full layer layout even when the destination normally uses a different layout.
+Editable projects record original drawing settings in `Item.drawnFor` and preserve a held item's two-handed setting
+while it lives outside a hand slot. These authoring fields stay in `project.json`. Exported layers carry their own frame
+geometry and depths.
+
 Projects use `pixeldoll/3`, and the app reads no other version: data saved by earlier previews is deleted or rejected. Every item has independent materials: material IDs remain globally unique, while source RGB ramps need only be disjoint within the same owner. Two items may therefore share both original pixels and RGB values and still recolor independently. Engines must apply material swaps to the owning item, including its tucked variants.
 
 `Material.defaultVariant` is the approved baseline when an outfit has no explicit color selection. For affected items, canonical `Layer.sheets` render that baseline for all supplied engine runtimes, while optional `Layer.sourceSheets` point to the original source-ramp PNGs under `sprites/palettes/`. Palette-aware consumers must start from `sourceSheets` when present. Original material ramps remain disjoint even when two selected variants share a color. Editable `project.json` always retains original raw cells and the complete material definitions.
@@ -55,7 +60,7 @@ Animation `itemDrawing` records the Add a move sheet's Items on this move choice
   display-name edit never rebuilds that ID, even before the first export.
 - **Cell key** for per-cell data: `"<anim>/<dir>/<cell>"`, e.g. `"walk/south/3"`.
 - **Hashes**: `"sha256:<hex>"` of the raw RGBA bytes (row-major, w·h·4), not of the PNG file, so re-encoding does not change it.
-- **Colors**: `"#rrggbb"` lower case. All exported pixels have alpha 0 or 255.
+- **Colors**: `"#rrggbb"` lower case. Exported PNGs preserve straight RGBA, including partial alpha.
 
 ---
 
@@ -329,6 +334,7 @@ export interface ExportInfo {
     | "unity"
     | "phaser"
     | "phaser-ae"
+    | "javascript"
     | "gdevelop"
     | "aseprite"
   )[]; // RPG Maker zips ship no manifest.json
@@ -918,6 +924,7 @@ using this rule (`bakedSheetPath` in `app/src/lib/export/paths.ts`).
   unity/      Editor/PixelDollImporter.cs, Runtime/Paperdoll.cs, Editor/Runtime asmdefs, README.txt
   phaser/     PaperdollContainer.js, types.d.ts, README.txt
   phaser-ae/  paperdoll.js, paperdoll.d.ts, types.d.ts, assets.json, README.txt
+  javascript/ paperdoll.mjs, paperdoll.d.mts, types.d.ts, example.html, README.txt
   gdevelop/   game.json, Paperdoll.js, images/<registered-frame>.png, README.txt
   extras/strips/<slot>/<item>/<layer>/<anim>_<dir>_strip<N>.png # optional PNG + JSON strips
   aseprite/   <name>.aseprite, README.txt          # B11: layered, zero-code path (§6.5)
@@ -1159,15 +1166,28 @@ match the first outfit's sheets with 0 differing pixels in the v1 S1, S2 and S5 
 
 ### 6.9 Optional moving-action fragments
 
-The Export checkbox **Moving attack layers** is off by default and independent of the Live switch. Enabled Phaser, Phaser AE, GDevelop, Godot and Unity exports use the character's Live Walk, Attack and Waist settings. Optional `actionSheets.lower` and `actionSheets.upper` map moves to the `sprites/actions/` body PNGs or to existing source-color equipment sheets. Rows, columns and pivots match the original layer. `actionLayers.planes` stores integer hip registration coordinates by direction and cell.
+The Export checkbox **Moving attack layers** is off by default and independent of the Live switch. Enabled JavaScript, Phaser, Phaser AE, GDevelop, Godot and Unity exports use the character's Live Walk, Attack and Waist settings. Optional `actionSheets.lower` and `actionSheets.upper` map moves to the `sprites/actions/` body PNGs or to existing source-color equipment sheets. Rows, columns and pivots match the original layer. `actionLayers.planes` stores integer hip registration coordinates by direction and cell.
 
 Each `actionLayers.pairs` entry is a set that passed the geometry and seam gate for all reachable cells of the Walk, Attack and shared direction. Its `blocked` IDs are items without drawable art on their required clip. The `cells` array is row-major by Walk cell then Attack cell. Unused combinations are null; the rest contain the integer correction to add to the hip difference. This optional data is rebuilt with the same archive, not separately versioned or updated in place. Re-export when the source art, timing, or Waist setting changes. See the [controller contract](architecture/javascript-runtime.md#one-shot-actions-over-a-loop).
 
 During a layered action, use the last Walk cell sampled in the Attack's direction to index the pair. Hold that cell while the gait faces away and resume sampling it when the gait returns to the Attack's direction. Both clocks keep advancing. An unsupported outfit can switch the action to full for the rest of that action.
 
+### 6.10 JavaScript
+
+`javascript/paperdoll.mjs` is a standalone ES module. It reads the shared manifest and sheet
+paths and uses browser-standard Fetch and `DecompressionStream` to load exact RGBA. No package
+installation or build is required. Serve the package over HTTP and open `javascript/example.html`.
+The adjacent README describes the runtime API. A linked project folder shares the module
+and declarations in `pixeldoll-javascript/`, next to the character folder.
+
+Each doll accepts elapsed milliseconds from the caller. `layers()` returns the ordered draws,
+with source rectangles, positions relative to the doll pivot and exact RGB replacements.
+With decoded sheets, `frame()` returns the composited RGBA and the pivot within that image.
+Host renderers can consume the ordered draws directly from a manifest, sharing their own textures.
+
 ## 7. Editable import copy
 
-ZIPs with **Reopen in PixelDoll** contain `source/project.json` and
+ZIPs with **Include PixelDoll project** contain `source/project.json` and
 `source/cells/<rgba-sha256>.png`. Scoped quick downloads include those files. Engine
 readers use `manifest.json` and the files it references. Linked project folders omit editable source files.
 

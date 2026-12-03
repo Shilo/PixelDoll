@@ -23,7 +23,13 @@ export const characterFolder = (exportId: string) =>
 	isSharedDir(exportId) ? `character-${exportId}` : exportId;
 
 /** The engines whose folder exports have a runtime shared by every character in the folder. */
-export const RUNTIME_ENGINES: readonly Engine[] = ['godot', 'phaser', 'phaser-ae', 'unity'];
+export const RUNTIME_ENGINES: readonly Engine[] = [
+	'godot',
+	'phaser',
+	'phaser-ae',
+	'unity',
+	'javascript'
+];
 
 export const hasRuntime = (engine: Engine) => RUNTIME_ENGINES.includes(engine);
 

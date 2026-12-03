@@ -1468,6 +1468,11 @@ dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
 	place-items: center;
 	overflow: hidden;
 }
+.item-tile > .color-tile-dot {
+	position: absolute;
+	inset-block-start: 6px;
+	inset-inline-end: 6px;
+}
 .tile-name {
 	font-size: var(--fs-sm);
 	max-width: 100%;

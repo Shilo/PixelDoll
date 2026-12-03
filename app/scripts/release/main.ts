@@ -27,6 +27,7 @@ import {
 	type Source
 } from './data.ts';
 import { liveBuilds } from './deployments.ts';
+import { planHistoryRepair, reachable, writeHistoryRepair } from './history.ts';
 import { GitHub } from './github.ts';
 import { commitReleaseFiles, fetchMain, git } from './git.ts';
 import { publishRelease } from './publish.ts';
@@ -193,6 +194,29 @@ async function main() {
 		if (git(cwd, 'rev-parse', 'HEAD') !== head) throw new Error('Publishing requires current main');
 	}
 	console.log(dryRun ? 'Release dry run.' : 'Release publishing enabled.');
+	const translator = () => {
+		if (!key) throw new Error('Re-translating edited notes requires ANTHROPIC_API_KEY');
+		return claudeClient(key);
+	};
+	// A rewritten git history leaves the stored commit IDs behind; repair them before anything reads a release range.
+	const repairs = planHistoryRepair(cwd, folder, readJson<Index>(indexPath), 'HEAD');
+	if (repairs.length) {
+		const versions = repairs.map(({ version }) => 'v' + version).join(', ');
+		if (dryRun) console.log(`Would repair commit IDs after a history rewrite: ${versions}`);
+		else {
+			writeHistoryRepair(folder, repairs);
+			commitReleaseFiles(
+				cwd,
+				'chore(release): repair commit IDs after a history rewrite',
+				'releases'
+			);
+			// The GitHub Releases link each change to its commit, so they are re-rendered with the new IDs.
+			for (const { version } of repairs) await updateRelease(github, folder, version, translator);
+			console.log(`Repaired commit IDs after a history rewrite: ${versions}`);
+		}
+	}
+	const repaired = new Map(repairs.map((repair) => [repair.version, repair.source]));
+	const sourceOf = (version: string) => repaired.get(version) ?? readSource(folder, version);
 	if (update.length || editsSince) {
 		if (dryRun) throw new Error('--update needs publishing enabled');
 		// Read after syncing to main, so a release listed by a run that finished meanwhile is included.
@@ -202,10 +226,7 @@ async function main() {
 		let failed = false;
 		try {
 			for (const version of targets) {
-				const touched = await updateRelease(github, folder, version, () => {
-					if (!key) throw new Error('Re-translating edited notes requires ANTHROPIC_API_KEY');
-					return claudeClient(key);
-				});
+				const touched = await updateRelease(github, folder, version, translator);
 				// Each release is committed once it is updated, so a later failure never strands it.
 				if (touched) commitReleaseFiles(cwd, `chore(release): update v${version}`, 'releases');
 				done.push(version);
@@ -231,10 +252,8 @@ async function main() {
 	await checkBanner(readBanner(join(folder, 'banner.png')), 'releases/banner.png');
 	// Recent scenes, so Claude picks a different character and setting each release.
 	const recentBanners = () =>
-		index.releases
-			.slice(0, 6)
-			.flatMap((entry) => readSource(folder, entry.version).notes.banner ?? []);
-	const previous = index.releases[0] && readSource(folder, index.releases[0].version);
+		index.releases.slice(0, 6).flatMap((entry) => sourceOf(entry.version).notes.banner ?? []);
+	const previous = index.releases[0] && sourceOf(index.releases[0].version);
 	const staged = readStaged(folder, index);
 	const stagedDate = staged && new Date(staged.cutoff);
 	const after = stagedDate ?? (previous && new Date(previous.cutoff));
@@ -287,6 +306,11 @@ async function main() {
 		const base = previousSha ?? git(cwd, 'rev-list', '--max-parents=0', sha).split('\n')[0];
 		if (resumed && (resumed.version !== version || resumed.previousSha !== base))
 			throw new Error(`Staged release ${resumed.version} does not match its release range`);
+		// Never fall back to the whole history: an unreachable start would list every commit ever made.
+		if (previousSha && !reachable(cwd, previousSha, sha))
+			throw new Error(
+				`v${version} (${sha}) does not contain the previous release commit ${previousSha}. If the git history was rewritten, rewrite the release tags too; a staged release from the old history must be deleted from releases/ and published again.`
+			);
 		const commits = collectCommits(cwd, sha, previousSha);
 		const changes = resumed ? readStagedAssets(folder, version).changes : buildChanges(commits);
 		plans.push({

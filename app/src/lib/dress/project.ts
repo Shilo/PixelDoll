@@ -310,6 +310,22 @@ interface SlotSave {
 	keep?: Iterable<string>;
 	/** The saved outfits the view continues from: only the outfits it added, changed or removed since are written. */
 	presets?: readonly Preset[];
+	current?: Outfit;
+}
+
+/** Keep local equipment edits while following saved selection changes, including displaced gear restored by Undo. */
+export function mergeOutfitSlots(
+	base: Outfit['items'],
+	mine: Outfit['items'],
+	theirs: Outfit['items']
+) {
+	const items = { ...mine };
+	for (const slot of Object.keys({ ...base, ...theirs })) {
+		if ((mine[slot] ?? null) !== (base[slot] ?? null)) continue;
+		if (Object.hasOwn(theirs, slot)) items[slot] = theirs[slot];
+		else delete items[slot];
+	}
+	return items;
 }
 
 /** The saved outfits after a save: the view's own changes since `base` (added, renamed, removed) over the saved list
@@ -340,7 +356,7 @@ export async function saveDress(
 	m: Manifest,
 	current: Outfit,
 	slotSave?: SlotSave
-): Promise<{ slots: Slot[]; presets: Preset[] }> {
+): Promise<{ slots: Slot[]; presets: Preset[]; current?: Outfit }> {
 	const d = structuredClone(dressOf(m, current));
 	const presetsOver = (theirs: readonly Preset[] | undefined) =>
 		slotSave?.presets && theirs ? mergePresetEdits(slotSave.presets, d.presets, theirs) : d.presets;
@@ -380,16 +396,22 @@ export async function saveDress(
 			[],
 			(previous) => archiveFixtureDress(key, previous)
 		);
-		return structuredClone({ slots: saved.slots, presets: saved.presets });
+		return structuredClone({ slots: saved.slots, presets: saved.presets, current: saved.current });
 	}
 	let saved: Slot[] = [];
 	let presets: Preset[] = [];
-	await db.update<ProjectRecord>('projects', id, (rec) => {
+	const record = await db.update<ProjectRecord>('projects', id, (rec) => {
 		if (!rec?.manifest) throw new Error(`project ${id} vanished`);
 		const manifest = rec.manifest,
 			live = new Set(manifest.items.map((it) => it.id));
 		const known = new Set([...d.itemIds, ...d.materials.map((mat) => mat.owner)]);
 		const retained = rec.dress?.current;
+		const localSlots = new Map(m.items.map((item) => [item.id, item.slot]));
+		const moved = manifest.items.filter(
+			(item) => localSlots.has(item.id) && localSlots.get(item.id) !== item.slot
+		);
+		// A stale tab does not own hiding rules transformed by a concurrent slot move.
+		for (const item of moved) delete d.hides[item.id];
 		// A fit accepted after this snapshot owns its new materials and current equipped slot/variant selection.
 		const newSlots = Object.entries(retained?.items ?? {}).filter(
 			([, item]) => item && live.has(item) && !known.has(item)
@@ -406,7 +428,12 @@ export async function saveDress(
 			)
 		);
 		const current = d.current && {
-			items: { ...d.current.items, ...Object.fromEntries(newSlots) },
+			items: {
+				...(moved.length && slotSave?.current && retained
+					? mergeOutfitSlots(slotSave.current.items, d.current.items, retained.items)
+					: d.current.items),
+				...Object.fromEntries(newSlots)
+			},
 			variants: { ...d.current.variants, ...extraVariants }
 		};
 		const slots = retainSlotDirections(
@@ -427,5 +454,5 @@ export async function saveDress(
 		presets = structuredClone(manifest.presets);
 		return rec;
 	});
-	return { slots: saved, presets };
+	return { slots: saved, presets, current: record?.dress?.current };
 }

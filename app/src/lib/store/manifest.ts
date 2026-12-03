@@ -125,6 +125,10 @@ export interface Item {
 	name: string;
 	exportId?: string;
 	slot: string;
+	/** @internal Original drawing settings when a saved item was moved as drawn to a different profile. */
+	drawnFor?: string;
+	/** @internal Restore the two-handed setting if this item returns to a held slot. */
+	twoHandedOutsideSlot?: true;
 	status: 'draft' | 'accepted' | 'stale';
 	mirror: 'flip' | 'generate';
 	hides?: string[];
@@ -311,6 +315,7 @@ export const EXPORT_ENGINES = [
 	'unity',
 	'phaser',
 	'phaser-ae',
+	'javascript',
 	'gdevelop',
 	'aseprite',
 	'rpg-maker',

@@ -217,7 +217,7 @@ test('PNG + JSON starts with only playback essentials and adds strips on request
 	const lean = await buildExport(source, options);
 	expect(lean.errors).toEqual([]);
 	await expect(readCharacterZip(lean.zip!)).rejects.toThrow(
-		'turn on Reopen in PixelDoll before downloading'
+		'turn on Include PixelDoll project before downloading'
 	);
 	const files = await unzip(lean.zip!);
 	expect([...files.keys()].sort()).toEqual([

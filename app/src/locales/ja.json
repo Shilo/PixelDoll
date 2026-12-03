@@ -880,7 +880,6 @@
 		"characterView": "キャラクタービュー",
 		"mountSettings": "乗り物の設定",
 		"titleMountSettingsMounted": "乗り物の設定（騎乗中）",
-		"titleRandomLookItemsAndColors": "ランダムな見た目（アイテムと色）",
 		"shareCharacter": "キャラクターを共有",
 		"export": "エクスポート",
 		"moreOptions": "その他のオプション",
@@ -930,6 +929,10 @@
 		"favoriteSaveFailed": "お気に入りを保存できませんでした。もう一度お試しください。",
 		"moveItemTo": "スロットに移動",
 		"dragItem": "{name} をドラッグ中です。別のスロットにドロップしてください。",
+
+		"moveItemBack": "アイテムの操作に戻る",
+		"moveItemTookOff": "{names} を外しました。",
+
 		"itemMoved": "{name} を「{label}」に移動しました。",
 		"itemMoveBusy": "このアイテムを移動する前に、関連する生成を完了または破棄してください。",
 		"itemMoveChanged": "アイテムまたはスロットが変更されました。もう一度お試しください。",
@@ -938,6 +941,10 @@
 		"notShownInMove": "この動作では非表示",
 		"notShownInMoveNote": "装備中ですが、この動作ではどの向きにもフレームがないため表示されません。",
 		"randomLowerItem": "ランダムな{lower}",
+		"randomLowerItemAndColor": "{lower}と色をランダムに",
+		"randomLookAndColors": "見た目と色をランダムに",
+		"tryRandomLook": "ランダムな見た目を試着",
+		"tryRandomLookAndColors": "見た目と色をランダムにして試着",
 		"newLowerItem": "新しい{lower}",
 		"noMatchingItems": "一致するアイテムはありません",
 		"labelItems": "{label}のアイテム",
@@ -1260,8 +1267,8 @@
 			"noZip": "利用できるZIPはありません",
 			"readyNotes": "準備完了・",
 			"seeNotes": "エクスポートの注意事項を確認してください",
-			"editableSource": "PixelDollで開き直す",
-			"editableSourceHint": "元の画像と編集データを含め、後でこのZIPをインポートできるようにします。",
+			"editableSource": "PixelDollのプロジェクトを含める",
+			"editableSourceHint": "元の画像と編集データをZIPに保存し、後でPixelDollにインポートし直せるようにします。",
 			"downloadArtwork": "アートワークのZIPをダウンロード",
 			"downloadSize": "ZIPをダウンロード・{size} KB",
 			"description": "{name}：{detail}"
@@ -1324,6 +1331,10 @@
 			"generic": {
 				"sub": "カスタム連携",
 				"detail": "レイヤー別のスプライトシートに、タイミング、ピボット、装備、パレットのデータが付きます。エンジン側でこれらを読み取るコードが必要です。"
+			},
+			"javascript": {
+				"sub": "単体で動くランタイム",
+				"detail": "レイヤー別のスプライトシート、依存関係のない JavaScript プレイヤー、ブラウザー用サンプルが含まれます。描画には独自のレンダラーを使えます。"
 			},
 			"rpgMaker": {
 				"sub": "歩行シート",
@@ -1578,7 +1589,7 @@
 			"tooManyPixels": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。アイテムまたはモーションを減らしてエクスポートしてください。",
 			"tooManyPixelsStates": "このキャラクターは、繰り返し参照されるフレームを含めて画像のピクセル数が多すぎます。ステートを減らして選択するか、モーションを減らしてエクスポートしてください。",
 			"multipleFolders": "このZIPには複数のキャラクターフォルダーが含まれています。キャラクターフォルダーが1つだけのZIPを選んでください。1つのmetadata.jsonに含まれるPixelLabの複数のステートには対応しています。",
-			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。 PixelDollのエクスポートを開き直すには、ダウンロード前に「PixelDollで開き直す」をオンにしてください。",
+			"unsupportedArchive": "このZIPにはPixelLabのmetadata.jsonまたはPixelDollのproject.jsonが必要です。任意のPNGフォルダーやスプライトシートのZIPには向きとフレームのレイアウトが必要なため、まだ対応していません。 PixelDollのエクスポートを開き直すには、ダウンロード前に「PixelDollのプロジェクトを含める」をオンにしてください。",
 			"incompatible": "このキャラクターには互換性がありません：{details}",
 			"noVisibleBase": "キャラクターに表示可能な素体のフレームがありません。",
 			"archivePixels": "このアーカイブは画像のピクセル数が多すぎます。小さいキャラクターにするか、モーションを減らしてエクスポートしてください。",
@@ -2988,23 +2999,28 @@
 			"variantSource": "デザインを作るには、キャラクターの立ち姿が必要です。",
 			"variantOutput": "このプレビューのフレームが欠落しているか無効です。",
 			"savedFrameMissing": "このアイテムの保存済みフレームがストレージにありません。",
+			"canvasWouldCutArtwork": "アニメーション用のキャンバスでは描画済みのピクセルが切れてしまいます。保存済みの画像はそのままで、アイテムの生成はリクエストされていません。",
 			"itemSheetChanged": "シートの価格を計算した後に、このアイテムまたはモーションが変更されました。アイテムを開き直して、もう一度確認してください。生成はリクエストしていません。",
 			"itemSheetNoView": "PixelLabはどの向きにもアイテムを描かなかったため、何も保存していません。シートはアクティビティに残っています。"
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "{n} 件保存",
+		"finishNeeded": "仕上げが必要",
+		"noSelectableItems": "選択できるアイテムがありません",
+		"selectAllScope": "すべて選択には、フィルターで非表示のアイテムや閉じているフォルダー内のルックも含まれます。",
+		"keepAll": "すべて保存",
+		"keepReady": "準備済みのルックを保存",
+		"selectAll": "すべて選択",
+		"clearSelection": "選択を解除",
 		"edit": "編集",
 		"selected": "{n} 件を選択中",
 		"trash": "ゴミ箱へ…",
-		"from": "{name}の{selection}",
 		"restore": "設定 → ゴミ箱から復元できます。",
-		"restoreWorn": "装備中のアイテムが外れます。設定 → ゴミ箱から復元できます。",
+		"restoreWorn": "選択したアイテムのうち、装備中のものは外れます。設定 → ゴミ箱から復元できます。",
 		"changed": "選択内容が変わりました。確認してからやり直してください。",
 		"itemCount": {
 			"other": "アイテム{n}点"
-		},
-		"lookCount": {
-			"other": "試着案{n}件"
 		},
 		"folderCount": {
 			"other": "フォルダー{n}個"

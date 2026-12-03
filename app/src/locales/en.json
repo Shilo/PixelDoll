@@ -904,7 +904,6 @@
 		"characterView": "Character view",
 		"mountSettings": "Mount settings",
 		"titleMountSettingsMounted": "Mount settings (mounted)",
-		"titleRandomLookItemsAndColors": "Random look (items and colors)",
 		"shareCharacter": "Share character",
 		"export": "Export",
 		"moreOptions": "More options",
@@ -955,6 +954,10 @@
 		"favoriteSaveFailed": "Could not save favorites. Try again.",
 		"moveItemTo": "Move to slot",
 		"dragItem": "Dragging {name}. Drop it on another slot.",
+
+		"moveItemBack": "Back to item actions",
+		"moveItemTookOff": "Took off {names}.",
+
 		"itemMoved": "Moved {name} to {label}.",
 		"itemMoveBusy": "Finish or discard the related generation before moving this item.",
 		"itemMoveChanged": "The item or slot changed. Try again.",
@@ -963,6 +966,10 @@
 		"notShownInMove": "Not shown in this move",
 		"notShownInMoveNote": "Wearing it, but it is missing frames for this move in every view, so it is not shown.",
 		"randomLowerItem": "Random {lower} item",
+		"randomLowerItemAndColor": "Random {lower} item and color",
+		"randomLookAndColors": "Random look and colors",
+		"tryRandomLook": "Try a random look",
+		"tryRandomLookAndColors": "Try a random look and colors",
 		"newLowerItem": "New {lower} item",
 		"noMatchingItems": "No matching items",
 		"labelItems": "{label} items",
@@ -1296,8 +1303,8 @@
 			"noZip": "No ZIP available",
 			"readyNotes": "Ready ·",
 			"seeNotes": "see export notes",
-			"editableSource": "Reopen in PixelDoll",
-			"editableSourceHint": "Includes the original artwork and editing data so you can import this ZIP later.",
+			"editableSource": "Include PixelDoll project",
+			"editableSourceHint": "Saves the original artwork and editing data in the ZIP so you can import it back into PixelDoll later.",
 			"downloadArtwork": "Download artwork ZIP",
 			"downloadSize": "Download ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1360,6 +1367,10 @@
 			"generic": {
 				"sub": "Custom integration",
 				"detail": "Layer sheets with timing, pivots, equipment and palette data. Your engine needs code to read these rules."
+			},
+			"javascript": {
+				"sub": "Standalone runtime",
+				"detail": "Layer sheets, a zero-dependency JavaScript player, and a browser example. Draw with your own renderer."
 			},
 			"rpgMaker": {
 				"sub": "Walking sheets",
@@ -1628,7 +1639,7 @@
 			"tooManyPixels": "This character contains too many image pixels, including repeated frame references. Export fewer items or moves.",
 			"tooManyPixelsStates": "This character contains too many image pixels, including repeated frame references. Select fewer states or export fewer moves.",
 			"multipleFolders": "This ZIP contains multiple character folders. Choose a ZIP containing one character folder; PixelLab states within one metadata.json are supported.",
-			"unsupportedArchive": "This ZIP needs PixelLab metadata.json or a PixelDoll project.json. To reopen a PixelDoll export, turn on Reopen in PixelDoll before downloading. Arbitrary PNG folders and spritesheet ZIPs need a direction and frame layout.",
+			"unsupportedArchive": "This ZIP needs PixelLab metadata.json or a PixelDoll project.json. To reopen a PixelDoll export, turn on Include PixelDoll project before downloading. Arbitrary PNG folders and spritesheet ZIPs need a direction and frame layout.",
 			"incompatible": "The character is not compatible: {details}",
 			"noVisibleBase": "The character has no visible base frames.",
 			"archivePixels": "This archive contains too many image pixels. Export a smaller character or fewer moves.",
@@ -3072,25 +3083,29 @@
 			"variantSource": "This character needs a standing view before you can create looks.",
 			"variantOutput": "This preview has a missing or malformed frame.",
 			"savedFrameMissing": "A saved frame of this item is missing from storage.",
+			"canvasWouldCutArtwork": "The animation canvas would cut painted pixels. Your saved artwork is intact and no item generation was requested.",
 			"itemSheetChanged": "This item or move changed since its sheet was priced. Reopen the item to review it again. No generation was requested.",
 			"itemSheetNoView": "PixelLab drew no item in any view, so nothing was kept. The sheet stays in Activity."
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "Keep {n}",
+		"finishNeeded": "Needs Finish",
+		"noSelectableItems": "No selectable items",
+		"selectAllScope": "Select all includes items hidden by filters and looks in closed folders.",
+		"keepAll": "Keep all",
+		"keepReady": "Keep ready looks",
+		"selectAll": "Select all",
+		"clearSelection": "Clear selection",
 		"edit": "Edit",
 		"selected": "{n} selected",
 		"trash": "Trash…",
-		"from": "{selection} from {name}",
 		"restore": "You can restore the selection from Settings → Trash.",
-		"restoreWorn": "The equipped item will be taken off. You can restore the selection from Settings → Trash.",
+		"restoreWorn": "Equipped items in the selection will be taken off. You can restore the selection from Settings → Trash.",
 		"changed": "The selection changed. Review it and try again.",
 		"itemCount": {
 			"one": "{n} item",
 			"other": "{n} items"
-		},
-		"lookCount": {
-			"one": "{n} look",
-			"other": "{n} looks"
 		},
 		"folderCount": {
 			"one": "{n} folder",

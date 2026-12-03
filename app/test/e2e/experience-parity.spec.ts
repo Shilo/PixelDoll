@@ -2929,7 +2929,7 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const exportDialog = page.getByRole('dialog', { name: 'Export', exact: true });
 	await exportDialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).click();
-	await exportDialog.getByRole('checkbox', { name: 'Reopen in PixelDoll' }).check();
+	await exportDialog.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	const download = exportDialog.getByRole('button', { name: /^Download ZIP/ });
 	await expect(download).toBeEnabled({ timeout: 30_000 });
 	const downloaded = page.waitForEvent('download');
@@ -3811,17 +3811,29 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await page.locator('[data-slot-button="head"]').hover();
 	await page.getByRole('button', { name: 'More actions for Head', exact: true }).click();
 	await slotMenu.getByRole('menuitem', { name: 'Random head item', exact: true }).click();
+	await expect(slotMenu).toBeVisible();
 	await expect(undo).toHaveAccessibleName('Undo Random head item');
+	await page.keyboard.press('Escape');
 	await undo.click();
 	await expect(undo).toBeDisabled();
 	await expect(redo).toHaveAccessibleName('Redo Random head item');
-	// The demo wears its only body item: Random keeps it and re-rolls its colors, as one named undo step.
+	// The demo wears its only body item, so only the color roll is available.
 	await page.locator('[data-slot-button="torso_inner"]').hover();
 	await page.getByRole('button', { name: 'More actions for Body', exact: true }).click();
-	const bodyRandom = slotMenu.getByRole('menuitem', { name: 'Random body item', exact: true });
+	await expect(
+		slotMenu.getByRole('menuitem', { name: 'Random body item', exact: true })
+	).toBeDisabled();
+	const bodyRandom = slotMenu.getByRole('menuitem', {
+		name: 'Random body item and color',
+		exact: true
+	});
 	await expect(bodyRandom).toBeEnabled();
 	await bodyRandom.click();
-	await expect(undo).toHaveAccessibleName('Undo Random body item');
+	await expect(undo).toHaveAccessibleName('Undo Random body item and color');
+	await expect(bodyRandom).toBeFocused();
+	await bodyRandom.press('Enter');
+	await expect(bodyRandom).toBeFocused();
+	await page.keyboard.press('Escape');
 	await expect(
 		page
 			.locator('.equipment-scroll')
@@ -3881,8 +3893,15 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await expect(page.locator('.overview-head .bu-section-count .sr')).toHaveText('5 items worn');
 	await equippedMore.click();
 	await page.getByRole('menuitem', { name: 'Random look', exact: true }).click();
+	const randomColors = page.getByRole('menuitem', { name: 'Random look and colors', exact: true });
+	await expect(randomColors).toBeVisible();
+	await randomColors.click();
+	await expect(randomColors).toBeFocused();
+	await page.keyboard.press('Escape');
 	await moreOptions.click();
-	await expect(menu.getByRole('button', { name: 'Undo Random look', exact: true })).toBeEnabled();
+	await expect(
+		menu.getByRole('button', { name: 'Undo Random look and colors', exact: true })
+	).toBeEnabled();
 	await page.keyboard.press('Escape');
 });
 

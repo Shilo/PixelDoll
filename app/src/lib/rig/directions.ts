@@ -3,7 +3,7 @@ import { hasCells } from '../dress/dress.ts';
 import type { Img } from '../image/png.ts';
 import { translate } from '../items/items.ts';
 import { retainItemQa } from '../items/qa-summary.ts';
-import { retainSlotDirections } from '../items/slots.ts';
+import { itemAnimationSlot, retainSlotDirections } from '../items/slots.ts';
 import { LocalizedError } from '../message.ts';
 import type { Item, Manifest, Project } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
@@ -141,7 +141,7 @@ export async function fitStandingDirection(
 		!sourceBody ||
 		!targetBody ||
 		!slot ||
-		slot.class === 'held' ||
+		itemAnimationSlot(source.manifest, item).class === 'held' ||
 		item.hides?.length ||
 		sourceRig.pivot.x !== targetRig.pivot.x ||
 		sourceRig.pivot.y !== targetRig.pivot.y ||

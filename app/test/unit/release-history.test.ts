@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildChanges, collectCommits, userCommits } from '../../scripts/release/changes.ts';
 import { liveBuilds } from '../../scripts/release/deployments.ts';
+import { planHistoryRepair } from '../../scripts/release/history.ts';
 import { deployRunTitle, GitHub } from '../../scripts/release/github.ts';
 import { cutoffs } from '../../scripts/release/schedule.ts';
 import { appVersion } from '../../version.ts';
@@ -219,11 +220,11 @@ it('leaves the withdrawn whole-direction alignment out of the October 30 release
 	const root = fileURLToPath(new URL('../../../', import.meta.url));
 	const ids = collectCommits(
 		root,
-		'd4c5785f00b288505275a90a7a0f6d91047f30a8',
-		'45c7a225ba6821740aff487b3ca8c0092799f5f2'
+		'a0ff62fa8f449b5f0b89ed27b9994f848a402d67',
+		'7af6b53decacaffcf571d9fa6e74d92d68ccda05'
 	).map(({ sha }) => sha.slice(0, 9));
-	expect(ids).not.toContain('53b02f185');
-	expect(ids).not.toContain('390b98e52');
+	expect(ids).not.toContain('249ded89a');
+	expect(ids).not.toContain('cf62e542e');
 });
 
 it('nets a revert listed in the manual revert map', () => {
@@ -268,4 +269,110 @@ it('lists a change that landed twice only once', () => {
 			commit('dcf80ad', 'feat(studio): add compact category counts')
 		]).map(({ sha }) => sha.slice(0, 7))
 	).toEqual(['dc762aa']);
+});
+
+it('repairs release commit IDs from rewritten tags after a history rewrite', () => {
+	const repo = mkdtempSync(join(tmpdir(), 'pixeldoll-rewrite-'));
+	try {
+		const git = (...args: string[]) =>
+			execFileSync(
+				'git',
+				[
+					'-c',
+					'user.name=Test',
+					'-c',
+					'user.email=t@example.test',
+					'-c',
+					'commit.gpgsign=false',
+					'-c',
+					'core.hooksPath=no-hooks',
+					...args
+				],
+				{ cwd: repo, encoding: 'utf8' }
+			).trim();
+		mkdirSync(join(repo, 'app'));
+		mkdirSync(join(repo, 'releases', '0.0.2'), { recursive: true });
+		const commit = (path: string, subject: string, content = subject) => {
+			writeFileSync(join(repo, path), content);
+			git('add', '--', path);
+			git('commit', '-qm', subject);
+			return git('rev-parse', 'HEAD');
+		};
+		// The published history, as the release files recorded it.
+		const history = (secret: string) => {
+			const root = commit('app/root', 'feat: start dressing', secret);
+			const feature = commit('app/item', 'feat(export): add GIFs');
+			const fix = commit('app/fix', 'fix: keep frames aligned');
+			return { root, feature, fix };
+		};
+		git('init', '-q', '-b', 'old');
+		const old = history('private');
+		// The same commits after the private file content is purged, so every ID changes.
+		git('checkout', '-q', '--orphan', 'main');
+		git('rm', '-rqf', '.');
+		mkdirSync(join(repo, 'app'));
+		const rewritten = history('purged');
+		git('tag', 'v0.0.2', rewritten.fix);
+		const folder = join(repo, 'releases');
+		const changes = {
+			total: 3,
+			groups: [
+				{
+					kind: 'new',
+					items: [
+						{ sha: old.feature, text: 'Export: Add GIFs' },
+						{ sha: old.root, text: 'Start dressing' }
+					]
+				},
+				{ kind: 'fixed', items: [{ sha: old.fix, text: 'Keep frames aligned' }] }
+			]
+		};
+		const notes = {
+			headline: 'Dress faster',
+			intro: 'Intro',
+			highlights: [{ title: 'GIFs', text: 'Export GIFs.', commits: [old.feature.slice(0, 7)] }],
+			fixes: [{ text: 'Aligned frames.', commits: [old.fix.slice(0, 7)] }]
+		};
+		const source = {
+			version: '0.0.2',
+			date: '2026-11-27',
+			cutoff: '2026-11-27T15:00:00.000Z',
+			sha: old.fix,
+			previousSha: old.root,
+			model: 'claude',
+			commits: [old.fix, old.feature, old.root],
+			notes
+		};
+		writeFileSync(join(folder, '0.0.2', 'source.json'), JSON.stringify(source));
+		writeFileSync(join(folder, '0.0.2', 'changes.json'), JSON.stringify(changes));
+		const index = {
+			releases: [{ version: '0.0.2', date: '2026-11-27', headline: {}, features: 2, banner: false }]
+		};
+
+		const [repair] = planHistoryRepair(repo, folder, index, 'main');
+		expect(repair.source).toMatchObject({
+			sha: rewritten.fix,
+			previousSha: rewritten.root,
+			commits: [rewritten.fix, rewritten.feature, rewritten.root],
+			notes: {
+				highlights: [{ commits: [rewritten.feature.slice(0, 7)] }],
+				fixes: [{ commits: [rewritten.fix.slice(0, 7)] }]
+			}
+		});
+		expect(repair.changes.groups[0].items.map(({ sha }) => sha)).toEqual([
+			rewritten.feature,
+			rewritten.root
+		]);
+
+		// A rewrite that changes what the release contains must stop the run instead of republishing other text.
+		writeFileSync(
+			join(folder, '0.0.2', 'changes.json'),
+			JSON.stringify({ ...changes, total: 2, groups: changes.groups.slice(0, 1) })
+		);
+		expect(() => planHistoryRepair(repo, folder, index, 'main')).toThrow(/no longer matches/);
+		git('tag', '-d', 'v0.0.2');
+		expect(() => planHistoryRepair(repo, folder, index, 'main')).toThrow(/Tag v0.0.2/);
+	} finally {
+		rmSync(repo, { recursive: true, force: true });
+	}
 });

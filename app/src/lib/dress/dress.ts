@@ -246,13 +246,17 @@ export function recolor(p: Project, variants: Preset['variants']): Project {
 }
 
 /** Random outfit: each non-body slot gets none or one of its items; each unlinked material keeps its source or gets a swatch. */
-export function randomOutfit(m: Manifest, rnd = Math.random): Pick<Preset, 'items' | 'variants'> {
+export function randomOutfit(
+	m: Manifest,
+	rnd = Math.random,
+	withColors = true
+): Pick<Preset, 'items' | 'variants'> {
 	const pick = <T>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
 	const items: Preset['items'] = {};
 	for (const s of m.slots)
 		if (s.id !== 'body')
 			items[s.id] = pick([null, ...m.items.filter((i) => i.slot === s.id).map((i) => i.id)]);
-	return { items, variants: randomVariants(m, m.materials, rnd, 0.6) };
+	return { items, variants: withColors ? randomVariants(m, m.materials, rnd, 0.6) : {} };
 }
 
 /** Random colors for these materials: each unlinked one gets a swatch with chance `p` (otherwise keeps its source).

@@ -904,7 +904,6 @@
 		"characterView": "Vista do personagem",
 		"mountSettings": "Configurações da montaria",
 		"titleMountSettingsMounted": "Configurações da montaria (em uso)",
-		"titleRandomLookItemsAndColors": "Sortear visual (itens e cores)",
 		"shareCharacter": "Compartilhar personagem",
 		"export": "Exportar",
 		"moreOptions": "Mais opções",
@@ -956,6 +955,10 @@
 		"favoriteSaveFailed": "Não foi possível salvar os favoritos. Tente novamente.",
 		"moveItemTo": "Mover para espaço",
 		"dragItem": "Arrastando {name}. Solte em outro espaço.",
+
+		"moveItemBack": "Voltar às ações do item",
+		"moveItemTookOff": "{names} saiu do visual.",
+
 		"itemMoved": "{name} foi movido para {label}.",
 		"itemMoveBusy": "Conclua ou descarte a geração relacionada antes de mover este item.",
 		"itemMoveChanged": "O item ou o espaço mudou. Tente novamente.",
@@ -964,6 +967,10 @@
 		"notShownInMove": "Não aparece nesta animação",
 		"notShownInMoveNote": "O item está equipado, mas não aparece porque faltam quadros em todas as vistas desta animação.",
 		"randomLowerItem": "Sortear item: {lower}",
+		"randomLowerItemAndColor": "Sortear item e cor: {lower}",
+		"randomLookAndColors": "Sortear visual e cores",
+		"tryRandomLook": "Experimentar um visual aleatório",
+		"tryRandomLookAndColors": "Experimentar um visual aleatório com cores aleatórias",
 		"newLowerItem": "Novo item: {lower}",
 		"noMatchingItems": "Nenhum item correspondente",
 		"labelItems": "Itens de {label}",
@@ -1298,8 +1305,8 @@
 			"noZip": "Nenhum ZIP disponível",
 			"readyNotes": "Pronto ·",
 			"seeNotes": "consulte as notas de exportação",
-			"editableSource": "Reabrir no PixelDoll",
-			"editableSourceHint": "Inclui as imagens originais e os dados de edição para você importar este ZIP mais tarde.",
+			"editableSource": "Incluir projeto do PixelDoll",
+			"editableSourceHint": "Salva as imagens originais e os dados de edição no ZIP para você importá-lo novamente no PixelDoll mais tarde.",
 			"downloadArtwork": "Baixar ZIP com a arte",
 			"downloadSize": "Baixar ZIP · {size} KB",
 			"description": "{name}: {detail}"
@@ -1362,6 +1369,10 @@
 			"generic": {
 				"sub": "Integração personalizada",
 				"detail": "Folhas de sprites por camada com tempos, pivôs, equipamento e dados de paleta. Seu motor precisa de código para ler essas regras."
+			},
+			"javascript": {
+				"sub": "Runtime independente",
+				"detail": "Folhas de sprites em camadas, um player JavaScript sem dependências e um exemplo para navegador. Use seu próprio renderizador."
 			},
 			"rpgMaker": {
 				"sub": "Folhas de caminhada",
@@ -1633,7 +1644,7 @@
 			"tooManyPixels": "Este personagem tem pixels de imagem demais, contando referências repetidas a quadros. Exporte menos itens ou animações.",
 			"tooManyPixelsStates": "Este personagem tem pixels de imagem demais, contando referências repetidas a quadros. Selecione menos estados ou exporte menos animações.",
 			"multipleFolders": "Este ZIP contém várias pastas de personagem. Escolha um ZIP com uma única pasta de personagem. Estados do PixelLab em um único metadata.json são compatíveis.",
-			"unsupportedArchive": "Este ZIP precisa de um metadata.json do PixelLab ou um project.json do PixelDoll. Pastas de PNGs sem estrutura definida e ZIPs de folhas de sprites precisam de um layout de direções e quadros e ainda não são compatíveis. Para reabrir uma exportação do PixelDoll, ative “Reabrir no PixelDoll” antes de baixar.",
+			"unsupportedArchive": "Este ZIP precisa de um metadata.json do PixelLab ou um project.json do PixelDoll. Pastas de PNGs sem estrutura definida e ZIPs de folhas de sprites precisam de um layout de direções e quadros e ainda não são compatíveis. Para reabrir uma exportação do PixelDoll, ative “Incluir projeto do PixelDoll” antes de baixar.",
 			"incompatible": "O personagem não é compatível: {details}",
 			"noVisibleBase": "O personagem não tem quadros visíveis no corpo base.",
 			"archivePixels": "Este ZIP tem pixels de imagem demais. Exporte um personagem menor ou menos animações.",
@@ -3080,25 +3091,29 @@
 			"variantSource": "O personagem precisa de uma vista em pé para criar designs.",
 			"variantOutput": "Esta prévia tem um quadro ausente ou inválido.",
 			"savedFrameMissing": "Um quadro salvo deste item está faltando no armazenamento.",
+			"canvasWouldCutArtwork": "A tela da animação cortaria pixels desenhados. A arte salva continua intacta e nenhuma geração de item foi solicitada.",
 			"itemSheetChanged": "Este item ou esta animação mudou desde que o preço da folha foi calculado. Abra o item de novo para revisá-lo. Nenhuma geração foi solicitada.",
 			"itemSheetNoView": "O PixelLab não desenhou o item em nenhuma vista, então nada foi mantido. A folha continua em Atividade."
 		}
 	},
 	"bulkEdit": {
+		"keepCount": "Manter {n}",
+		"finishNeeded": "Precisa finalizar",
+		"noSelectableItems": "Nenhum item selecionável",
+		"selectAllScope": "Selecionar tudo inclui itens ocultos pelos filtros e visuais de pastas fechadas.",
+		"keepAll": "Manter todos",
+		"keepReady": "Manter os visuais prontos",
+		"selectAll": "Selecionar tudo",
+		"clearSelection": "Limpar seleção",
 		"edit": "Editar",
 		"selected": "Seleção: {n}",
 		"trash": "Lixeira…",
-		"from": "{selection} de {name}",
 		"restore": "Você pode restaurar a seleção em Configurações → Lixeira.",
-		"restoreWorn": "O item equipado será removido. Você pode restaurar a seleção em Configurações → Lixeira.",
+		"restoreWorn": "Os itens equipados na seleção serão removidos. Você pode restaurar a seleção em Configurações → Lixeira.",
 		"changed": "A seleção mudou. Confira e tente novamente.",
 		"itemCount": {
 			"one": "{n} item",
 			"other": "{n} itens"
-		},
-		"lookCount": {
-			"one": "{n} prévia",
-			"other": "{n} prévias"
 		},
 		"folderCount": {
 			"one": "{n} pasta",
