@@ -61,7 +61,7 @@
 	"artifactChooseLocation": "Pilih lokasi penyimpanan",
 	"artifactRecovery": "ZIP ini hanya berisi gambar yang dipulihkan.",
 	"purposeProvided": "Tujuan yang diberikan oleh pemohon",
-	"approve": "Setujui anggaran · {cost}",
+	"approve": "Setujui {cost}",
 	"generation": "{count} generasi",
 	"generations": "{count} generasi",
 	"upToGens": "Hingga {gens}",

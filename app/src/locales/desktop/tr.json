@@ -61,7 +61,7 @@
 	"artifactChooseLocation": "Kaydetme konumunu seç",
 	"artifactRecovery": "Bu ZIP yalnızca kurtarılan görselleri içerir.",
 	"purposeProvided": "İstekte bulunanın belirttiği amaç",
-	"approve": "Bütçeyi onayla · {cost}",
+	"approve": "{cost} onayla",
 	"generation": "{count} üretim",
 	"generations": "{count} üretim",
 	"upToGens": "En fazla {gens}",

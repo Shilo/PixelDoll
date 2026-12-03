@@ -61,7 +61,7 @@
 	"artifactChooseLocation": "Choisir où enregistrer",
 	"artifactRecovery": "Ce fichier ZIP contient uniquement les images récupérées.",
 	"purposeProvided": "Motif indiqué par le demandeur",
-	"approve": "Autoriser le budget · {cost}",
+	"approve": "Autoriser {cost}",
 	"generation": "{count} génération",
 	"generations": "{count} générations",
 	"upToGens": "Jusqu’à {gens}",

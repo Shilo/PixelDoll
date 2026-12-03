@@ -61,7 +61,7 @@
 	"artifactChooseLocation": "保存先を選択",
 	"artifactRecovery": "この ZIP には復元された画像のみが含まれます。",
 	"purposeProvided": "リクエスト元が提示した目的",
-	"approve": "予算を承認 · {cost}",
+	"approve": "{cost}を承認",
 	"generation": "生成{count}回",
 	"generations": "生成{count}回",
 	"upToGens": "最大 {gens}",

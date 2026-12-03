@@ -61,7 +61,7 @@
 	"artifactChooseLocation": "Elegir dónde guardar",
 	"artifactRecovery": "Este ZIP contiene solo las imágenes recuperadas.",
 	"purposeProvided": "Finalidad indicada por quien hizo la solicitud",
-	"approve": "Aprobar presupuesto · {cost}",
+	"approve": "Aprobar {cost}",
 	"generation": "{count} generación",
 	"generations": "{count} generaciones",
 	"upToGens": "Hasta {gens}",

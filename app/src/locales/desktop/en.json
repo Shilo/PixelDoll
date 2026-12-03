@@ -61,7 +61,7 @@
 	"artifactChooseLocation": "Choose save location",
 	"artifactRecovery": "This ZIP contains recovered artwork only.",
 	"purposeProvided": "Purpose supplied by the requester",
-	"approve": "Approve budget · {cost}",
+	"approve": "Approve {cost}",
 	"generation": "{count} gen",
 	"generations": "{count} gens",
 	"upToGens": "Up to {gens}",

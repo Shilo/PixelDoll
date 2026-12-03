@@ -61,7 +61,7 @@
 	"artifactChooseLocation": "选择保存位置",
 	"artifactRecovery": "此 ZIP 文件只包含恢复的图像。",
 	"purposeProvided": "请求方提供的用途",
-	"approve": "批准预算 · {cost}",
+	"approve": "批准 {cost}",
 	"generation": "{count} 次生成",
 	"generations": "{count} 次生成",
 	"upToGens": "最多 {gens}",

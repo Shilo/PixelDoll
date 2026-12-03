@@ -61,7 +61,7 @@
 	"artifactChooseLocation": "Speicherort auswählen",
 	"artifactRecovery": "Diese ZIP-Datei enthält nur wiederhergestellte Grafiken.",
 	"purposeProvided": "Vom Anfragenden angegebener Zweck",
-	"approve": "Budget genehmigen · {cost}",
+	"approve": "{cost} genehmigen",
 	"generation": "{count} Generierung",
 	"generations": "{count} Generierungen",
 	"upToGens": "Bis zu {gens}",

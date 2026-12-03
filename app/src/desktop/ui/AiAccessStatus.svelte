@@ -2,8 +2,10 @@
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import { repository } from '../../lib/repository.ts';
+	import { app, refreshBalance } from '../../lib/app.svelte.ts';
 	import { desktopText as text } from '../../locales/desktop/index.ts';
 	import SettingsItemButton from '../../studio/SettingsItemButton.svelte';
+	import PixelLabUsage from '../../studio/PixelLabUsage.svelte';
 	import { checkDesktopUpdate, type DesktopBuild } from '../desktopUpdates.ts';
 	import { invoke, selectDesktopRendererAbi, type DesktopRendererBuild } from '../native.ts';
 	import { desktopDispatcherFailure } from '../studioWork.ts';
@@ -78,6 +80,7 @@
 
 	onMount(() => {
 		void refresh();
+		if (app.key) void refreshBalance();
 		return () => lifetime.abort();
 	});
 </script>
@@ -111,6 +114,7 @@
 			{text('openAiSettingsFailed')}
 		</p>{/if}
 </div>
+{#if app.key}<PixelLabUsage detailed />{/if}
 
 <style>
 	.access-status {

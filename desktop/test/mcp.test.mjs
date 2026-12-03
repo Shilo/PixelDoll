@@ -727,11 +727,13 @@ test('hosted Studio starts offline, isolates native AI settings and updates with
 	]) {
 		await assert.rejects(studio.invoke(command, args), /not allowed|denied/i, command);
 	}
+	t.diagnostic('Hosted tool and settings-write capability checks reached spending policy.');
 	const settingsAction = { kind: 'settings', enabled: true, limit: 0 };
 	await assert.rejects(studio.invoke('desktop_spending', {
 		action: settingsAction, rendererGeneration: build.rendererGeneration
 	}), /spending_unavailable/);
 	assert.equal((await studio.invoke('desktop_spending', { action: { kind: 'status' } })).enabled, false);
+	t.diagnostic('Hosted Studio can read spending status and cannot use the Settings action.');
 	assert.equal(await readFile(f.config, 'utf8'), f.original);
 	await studio.invoke('desktop_show');
 	await studio.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
@@ -1330,7 +1332,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		})()`);
 		assert.equal(await cdp.evaluate(`${input}.value`), '100');
 		const pricedLabel = await cdp.evaluate(`${button}.textContent.trim()`);
-		assert.match(pricedLabel, /\b1 generation\b/);
+		assert.equal(pricedLabel, 'Approve 1 gen');
 		await setLimit('');
 		assert.equal(await cdp.evaluate(`${button}.disabled`), true, 'Blank is invalid.');
 		assert.equal(await cdp.evaluate(`${button}.textContent.trim()`), pricedLabel);

@@ -61,7 +61,7 @@
 	"artifactChooseLocation": "저장 위치 선택",
 	"artifactRecovery": "이 ZIP에는 복구된 이미지만 들어 있습니다.",
 	"purposeProvided": "요청자가 제공한 목적",
-	"approve": "예산 승인 · {cost}",
+	"approve": "{cost} 승인",
 	"generation": "생성 {count}회",
 	"generations": "생성 {count}회",
 	"upToGens": "최대 {gens}",

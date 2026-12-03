@@ -40,8 +40,10 @@ const changed = <T>(value: T) => {
 	return value;
 };
 
-export const spendingStatus = () =>
-	invoke<SpendingStatus>('desktop_spending', { action: { kind: 'status' } });
+export async function spendingStatus() {
+	const bridge = await withSpendingBridge();
+	return bridge?.<SpendingStatus>({ kind: 'status' });
+}
 
 let reset: Promise<void> | undefined;
 let lastResetRevision = 0;

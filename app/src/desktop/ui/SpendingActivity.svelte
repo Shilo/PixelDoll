@@ -12,7 +12,7 @@
 		const requested = ++revision;
 		try {
 			const status = await spendingStatus();
-			if (requested === revision) entries = [...status.audit].reverse();
+			if (requested === revision && status) entries = [...status.audit].reverse();
 		} catch (error) {
 			console.warn('PixelDoll could not read AI spending activity.', error);
 		}
