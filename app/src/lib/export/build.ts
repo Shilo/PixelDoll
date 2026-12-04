@@ -5,7 +5,8 @@ import { playbackClips } from '../runtime/timeline.js';
 import type { ActionSheetOptions } from './sheets.ts';
 import { exportZip, type ExportOptions, type ExportResult, type NoteTerm } from './export.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
-import { coverageGaps, missingFrames, moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
+import { moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
+import { gearGaps, type GearGap } from './generic.ts';
 import { pruneOutfitItems } from '../equipment/outfit-items.ts';
 import { itemHashes } from '../equipment/copy.ts';
 import { artworkRefs } from '../store/workspace.ts';
@@ -27,15 +28,7 @@ import {
 } from '../store/import.ts';
 import { DROPPED_EDIT_HISTORY, frameHistoryRefs, matchesArtworkSize } from '../store/artwork.ts';
 import { scopeBodyFitting } from '../store/body-fitting-archive.ts';
-import type {
-	DirectionName,
-	Engine,
-	Item,
-	Manifest,
-	Preset,
-	Project,
-	Sha256
-} from '../store/manifest.ts';
+import type { Engine, Item, Manifest, Preset, Project, Sha256 } from '../store/manifest.ts';
 
 type ExportScope = { itemId: string } | { outfitId: string } | { moveId: string };
 
@@ -178,19 +171,21 @@ async function requestedExport(
 				})
 			);
 		}
-		for (const item of manifest.items) {
-			if (!item.coverage || item.variantOf || item.baseHash !== manifest.rig.baseHash) continue;
+		// The gear Play mode and the runtimes leave out, so the notes name exactly what goes missing in game.
+		const gaps = new Map<Item, GearGap[]>();
+		for (const gap of gearGaps(
+			{ ...p, manifest },
+			manifest.items.filter((item) => item.baseHash === manifest.rig.baseHash)
+		))
+			gaps.set(gap.item, [...(gaps.get(gap.item) ?? []), gap]);
+		for (const [item, list] of gaps) {
 			const whole: { label: string; view: Message }[] = [];
-			for (const gap of coverageGaps(manifest, item)) {
-				const [move, direction] = gap.split('/') as [string, DirectionName];
-				const count = manifest.rig.animations.find(({ id }) => id === move)!.cells;
-				// A populated layer still ships when its authoring coverage record is incomplete.
-				const missing = missingFrames(manifest, item, move, direction).filter(
-					(frame) => !item.layers.some((layer) => layer.cells?.[move]?.[direction]?.[frame])
-				).length;
-				if (!missing) continue;
-				const label = `${exportedClips.get(move) ?? move} facing ${direction}`;
-				const view = message('export.notes.rigIssue', { move: { move }, direction: { direction } });
+			for (const { clip, direction, missing, count } of list) {
+				const label = `${exportedClips.get(clip) ?? clip} facing ${direction}`;
+				const view = message('export.notes.rigIssue', {
+					move: { move: clip },
+					direction: { direction }
+				});
 				if (missing === count) whole.push({ label, view });
 				else
 					note(

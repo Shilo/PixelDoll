@@ -455,10 +455,15 @@ export function drawList(m, items, anim, dir, cell) {
 	}
 	return list.sort(compareDraws(m));
 }
+/** @typedef {{ clip: string, direction: DirectionName, items: string[] }} OmissionRow */
+/** Per manifest: its rows indexed by clip and facing, and the reduced outfits worked out so far.
+ *  @type {WeakMap<Manifest, { rows: OmissionRow[], index: Map<string, Set<string>>, outfits: Map<string, Preset['items'] | null> }>} */
+const omissionCache = new WeakMap();
 /**
  * The outfit a frame of `clip` facing `dir` draws: equipped gear the export lists in `export.omissions` for that clip
  * and facing is left out, as Play mode hides gear with frames missing there, before hides and tucks are worked out.
- * The returned map is a copy only when something is left out.
+ * Returns `items` itself when nothing is left out. Rows are indexed once per manifest and each reduced outfit is
+ * remembered, so a runtime that redraws every frame only looks it up.
  * @param {Manifest} m
  * @param {Preset['items']} items
  * @param {string} clip
@@ -466,16 +471,30 @@ export function drawList(m, items, anim, dir, cell) {
  * @returns {Preset['items']}
  */
 export function exportOutfit(m, items, clip, dir) {
-	// Folder exports share one runtime with characters exported earlier, which listed only attacks' gaps.
-	const omitted = (m.export?.omissions ?? m.actionLayers?.omissions)?.find(
-		(row) => row.clip === clip && row.direction === dir
-	)?.items;
-	if (!omitted?.length) return items;
+	const rows = m.export?.omissions;
+	if (!rows?.length) return items;
+	let cache = omissionCache.get(m);
+	if (!cache || cache.rows !== rows) {
+		const index = new Map();
+		for (const row of rows)
+			index.set(JSON.stringify([row.clip, row.direction]), new Set(row.items));
+		cache = { rows, index, outfits: new Map() };
+		omissionCache.set(m, cache);
+	}
+	const omitted = cache.index.get(JSON.stringify([clip, dir]));
+	if (!omitted) return items;
+	// Equipment changes in place, so the outfit's contents (not its identity) key the result.
+	const key = JSON.stringify([clip, dir, items]);
+	// null remembers that this outfit leaves nothing out here.
+	const known = cache.outfits.get(key);
+	if (known !== undefined) return known ?? items;
 	/** @type {Preset['items'] | null} */
 	let outfit = null;
 	for (const item of shownItems(m, equipped(m, items)))
-		if (item.id !== m.rig.baseItem && omitted.includes(item.id))
+		if (item.id !== m.rig.baseItem && omitted.has(item.id))
 			(outfit ??= { ...items })[item.slot] = null;
+	if (cache.outfits.size >= 256) cache.outfits.clear();
+	cache.outfits.set(key, outfit && Object.freeze(outfit));
 	return outfit ?? items;
 }
 /**

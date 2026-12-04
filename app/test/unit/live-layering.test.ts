@@ -926,29 +926,6 @@ test('gear an attack leaves out no longer hides what blocks layering, in Studio 
 	expect(canExportLayerAction(manifest, { back: 'cape' }, 'walk', 'south', 'slash')).toBe(true);
 });
 
-test("a shared runtime still hides an earlier character's attack gaps, listed under actionLayers", async () => {
-	const project = withGearCoverageGaps(await fixture());
-	const files = await exportFiles(project, {
-		engines: ['phaser'],
-		baked: false,
-		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
-	});
-	const manifest = JSON.parse(
-		new TextDecoder().decode(files.entries.find(({ name }) => name === 'manifest.json')!.data)
-	);
-	// Earlier exports wrote only the attacks' rows, under actionLayers.
-	manifest.actionLayers.omissions = manifest.export.omissions.filter(
-		({ clip }: { clip: string }) => clip === 'slash'
-	);
-	delete manifest.export.omissions;
-	const gear = { back: 'cape', feet: 'boots' };
-	const action = { clip: 'slash', direction: 'south', cell: 0 } as const;
-	expect(
-		exportedActionDraws(manifest, gear, action, null, false).map(({ item }) => item.id)
-	).toEqual(['base']);
-	expect(exportOutfit(manifest, gear, 'walk', 'south')).toBe(gear);
-});
-
 test('an attack frame drawn empty on purpose keeps the gear in layered and full attacks alike', async () => {
 	const project = await fixture();
 	const sword = project.manifest.items.find(({ id }) => id === 'sword')!;
@@ -979,4 +956,43 @@ test('an attack frame drawn empty on purpose keeps the gear in layered and full 
 	);
 	expect(manifest.export.omissions).toBeUndefined();
 	expect(manifest.actionLayers.pairs[0].blocked).toEqual([]);
+});
+
+test('a lower layer the walk tucks away entirely never blocks the layered attack', async () => {
+	const project = await fixture();
+	// The cape tucks the boots, and during the walk its long hem hides every boot pixel.
+	const hem = pixels(20, 60, 24, 2, 150);
+	const hemHash = await cellHash(hem);
+	project.images.set(hemHash, hem);
+	const cape = project.manifest.items.find(({ id }) => id === 'cape')!;
+	cape.layers[0].cells!.walk!.south = [hemHash, hemHash];
+	project.manifest.slots.find(({ id }) => id === 'back')!.clips = ['feet'];
+	const walk = { clip: 'walk', direction: 'south', cell: 0 } as const;
+	const action = { ...walk, clip: 'slash' };
+	const frame = { w: 64, h: 64, x: 32, y: 51 };
+	const gear = { back: 'cape', feet: 'boots' };
+	const studio = composeLayeredAction(project, gear, walk, action, 0, frame);
+	expect(studio.fallback).toBeNull();
+	expect(studio.image).not.toBeNull();
+	const files = await exportFiles(project, {
+		engines: ['phaser'],
+		baked: false,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	expect(files.errors).toEqual([]);
+	const manifest = JSON.parse(
+		new TextDecoder().decode(files.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	// The baked tuck variant stores the fully hidden walk cells as authored transparency, not gaps.
+	const tucked = manifest.items.find(
+		(item: Item) => item.variantOf === 'boots' && item.under === 'cape'
+	);
+	expect(tucked).toBeDefined();
+	expect(manifest.export.omissions).toBeUndefined();
+	expect(manifest.actionLayers.pairs[0].blocked).toEqual([]);
+	expect(canExportLayerAction(manifest, gear, 'walk', 'south', 'slash')).toBe(true);
+	const drawn = (layered: boolean) =>
+		exportedActionDraws(manifest, gear, action, walk, layered).map(({ item }) => item.id);
+	expect(drawn(true)).toContain(tucked.id);
+	expect(drawn(false)).toContain(tucked.id);
 });

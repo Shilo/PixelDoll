@@ -277,11 +277,12 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 		/Item\(Shown\(n\.slot == BaseSlot \? data\.baseItem : outfit\.Find\(x => x\.slot == n\.slot\)\?\.item, outfit\)\)/
 	);
 	expect(runtime).toContain('row.clip == anim && row.direction == dir');
-	expect(runtime).toContain('if (omitted == null || omitted.Length == 0) return equipped;');
 	expect(runtime).toContain(
-		'var outfit = DrawOutfit(action?.id ?? anim, action == null ? dir : actionDirection);'
+		'var (outfit, hidden) = DrawOutfit(action?.id ?? anim, action == null ? dir : actionDirection);'
 	);
-	expect(runtime).toContain('var hidden = HiddenSlots(outfit);');
+	// Kept until the clip, facing or equipment changes, so Sync doesn't rebuild it every frame.
+	expect(runtime).toContain('if (same) return drawn;');
+	expect(runtime).toContain('drawn = (outfit, HiddenSlots(outfit));');
 	expect(runtime).toContain('foreach (var e in outfit)');
 	expect(runtime).toContain('RenderStack(visible, anim, dir, cell, "", outfit, hidden');
 	expect(runtime).toContain(
@@ -293,8 +294,7 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 	expect(runtime).toContain(
 		'RenderStack(visible, action.id, actionDirection, upperCell, "upper", outfit, hidden'
 	);
-	expect(runtime).toContain('var outfit = DrawOutfit(anim, dir);');
-	expect(runtime).toContain('data.omissions.Length > 0 ? data.omissions : data.actionOmissions');
+	expect(runtime).toContain('var (outfit, hidden) = DrawOutfit(anim, dir);');
 	const importer = text.decode(files.get('unity/Editor/PixelDollImporter.cs'));
 	expect(importer.indexOf('doll.Sync();')).toBeGreaterThan(
 		importer.indexOf('doll.clock.sprite = body[')

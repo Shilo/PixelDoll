@@ -405,11 +405,20 @@ function playRoles(
 	return Object.keys(roles).length ? roles : undefined;
 }
 
-/** The gear each exported clip's facing leaves out, as Play mode hides gear missing any of the clip's frames there
- *  (itemComplete). The body and its variants always show. */
-function playOmissions(p: Project, m: Manifest): NonNullable<ExportInfo['omissions']> {
-	const source = new Map(p.manifest.items.map((item) => [item.id, item]));
-	const gear = m.items.filter(
+/** Gear one of the project's clips leaves out in a facing: `missing` of its `count` frames are incomplete there. */
+export type GearGap = {
+	item: Item;
+	clip: string;
+	direction: DirectionName;
+	missing: number;
+	count: number;
+};
+
+/** The gear Play mode and the runtimes leave out of each clip's facing, as Play mode hides gear missing any of the
+ *  clip's frames there (itemComplete). The body and its variants always show. Export notes list the same gaps. */
+export function gearGaps(p: Project, items: readonly Item[] = p.manifest.items): GearGap[] {
+	const m = p.manifest;
+	const gear = items.filter(
 		(item) => item.id !== m.rig.baseItem && item.variantOf !== m.rig.baseItem
 	);
 	const cell = (layer: Layer, clip: string, direction: DirectionName, index: number) =>
@@ -417,16 +426,33 @@ function playOmissions(p: Project, m: Manifest): NonNullable<ExportInfo['omissio
 	return m.rig.animations.flatMap((clip) => {
 		const cells = [...new Set(clip.frames.map((frame) => frame.cell))];
 		if (!cells.length) return [];
-		return (clip.directions ?? []).flatMap((direction) => {
-			const items = gear
-				.filter((item) => {
-					const original = source.get(item.id);
-					return !!original && !itemComplete(p.manifest, original, clip.id, direction, cells, cell);
-				})
-				.map(({ id }) => id);
-			return items.length ? [{ clip: clip.id, direction, items }] : [];
-		});
+		return moveDirs(m, clip.id).flatMap((direction) =>
+			gear.flatMap((item) => {
+				if (itemComplete(m, item, clip.id, direction, cells, cell)) return [];
+				const missing = cells.filter(
+					(index) => !itemComplete(m, item, clip.id, direction, [index], cell)
+				).length;
+				return [{ item, clip: clip.id, direction, missing, count: cells.length }];
+			})
+		);
 	});
+}
+
+/** The gear each exported clip's facing leaves out (gearGaps), as manifest.json's export.omissions. */
+function playOmissions(p: Project, m: Manifest): NonNullable<ExportInfo['omissions']> {
+	const exported = new Set(m.items.map(({ id }) => id));
+	const rows: NonNullable<ExportInfo['omissions']> = [];
+	for (const gap of gearGaps(
+		p,
+		p.manifest.items.filter(({ id }) => exported.has(id))
+	)) {
+		const clip = m.rig.animations.find(({ id }) => id === gap.clip);
+		if (!clip?.directions?.includes(gap.direction)) continue;
+		const last = rows.at(-1);
+		if (last?.clip === gap.clip && last.direction === gap.direction) last.items.push(gap.item.id);
+		else rows.push({ clip: gap.clip, direction: gap.direction, items: [gap.item.id] });
+	}
+	return rows;
 }
 
 /** project manifest -> exported manifest.json: cells dropped, sheet paths added, stale items excluded. */

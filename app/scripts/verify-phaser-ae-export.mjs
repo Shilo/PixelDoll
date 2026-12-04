@@ -632,6 +632,21 @@ async function behavior(page, archive, check) {
 			d.y += 1;
 			note(d.x === across, 'wrap: moving on the other axis must keep the wrapped x');
 		}
+		// shown(slot) answers as drawn: gear the clip's facing leaves out (export.omissions) is not shown
+		const worn = m.slots.find((slot) => {
+			const id = d.shown(slot.id);
+			return (
+				id &&
+				id !== m.rig.baseItem &&
+				d.m.items.find((item) => item.id === id)?.variantOf !== m.rig.baseItem
+			);
+		});
+		if (worn) {
+			const omissions = d.m.export.omissions;
+			d.m.export.omissions = [{ clip: d.anim, direction: d.dir, items: [d.shown(worn.id)] }];
+			note(d.shown(worn.id) === undefined, 'shown: gear the clip leaves out must not be shown');
+			d.m.export.omissions = omissions;
+		}
 		d.teleport(300, 300);
 		rejects(d, () => d.play('missing-move', dir0), 'unknown move');
 		rejects(d, () => d.playRole('not-a-role', dir0), 'role without a clip');

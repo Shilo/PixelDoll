@@ -295,7 +295,8 @@ its own data, sheets and integration guides. ZIP exports still embed their runti
 
 Every new bundle revision must load and play character data written by all earlier revisions of that
 engine's folder export. Characters can remain on disk indefinitely and can use the same shared runtime
-as newly published characters. Keep existing entry paths and integration APIs usable. Unity's integer
+as newly published characters. A behavior that needs newer data, such as hiding incomplete gear from
+`export.omissions`, starts when the character is exported again; runtimes don't read older fields in its place. Keep existing entry paths and integration APIs usable. Unity's integer
 `runtimeFormat` is the character data contract. The shared importer accepts positive formats up to its
 supported version, with no `exportId`. ZIP manifests keep their assembly-specific `exportId`.
 

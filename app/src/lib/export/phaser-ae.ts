@@ -393,10 +393,12 @@ export class Paperdoll {
       action.layered = canExportLayerAction(this.m, this.equipped, action.lower.clip, action.dir, action.move.id);
   }
 
-  /** The item worn in a slot as drawn: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
-   *  exists. A clip and facing missing its frames still hide it there (export.omissions). */
+  /** The item drawn in a slot now: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
+   *  exists, and nothing while the playing clip and facing leave the item out (export.omissions). */
   shown(slot) {
-    return shownItems(this.m, equipped(this.m, this.equipped)).find((item) => item.slot === slot)?.id;
+    const action = this.action;
+    const outfit = exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir);
+    return shownItems(this.m, equipped(this.m, outfit)).find((item) => item.slot === slot)?.id;
   }
 
   frameIndex(direction, cell, cells) {
@@ -595,7 +597,7 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
 `;
 
 export const phaserAeRuntime = {
-	revision: 15,
+	revision: 16,
 	files: [
 		{ name: 'paperdoll.js', data: PAPERDOLL_AE_JS },
 		{ name: 'paperdoll.d.ts', data: PAPERDOLL_AE_DTS },

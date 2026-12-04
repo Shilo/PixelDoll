@@ -293,15 +293,12 @@ export class Paperdoll {
     return key;
   }
 
-  /** The item worn in a slot as drawn: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
-   *  exists. A clip and facing missing its frames still hide it there (export.omissions). */
+  /** The item drawn in a slot now: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
+   *  exists, and nothing while the playing clip and facing leave the item out (export.omissions). */
   shown(slot) {
-    return shownItems(this.m, equipped(this.m, this.equipped)).find((item) => item.slot === slot)?.id;
-  }
-
-  layerOf(n) {
-    const it = this.m.items.find((i) => i.id === this.shown(n.slot.id));
-    return it && { item: it, layer: it.layers.find((l) => l.role === n.role) };
+    const action = this.action;
+    const outfit = exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir);
+    return shownItems(this.m, equipped(this.m, outfit)).find((item) => item.slot === slot)?.id;
   }
 
   /** Most specific zOverride (cell > anim > dir > none, later wins on ties), else the layer's z. */
@@ -354,7 +351,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 15,
+	revision: 16,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }

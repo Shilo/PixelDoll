@@ -6,7 +6,7 @@ import { handHides, hidesOf, layerFrame, variantCovers } from '../compose/compos
 import { portableAssetName } from './paths.ts';
 import { exportUnit } from '../rig/rig.ts';
 
-const UNITY_RUNTIME_REVISION = 7;
+const UNITY_RUNTIME_REVISION = 8;
 const UNITY_RUNTIME_FORMAT = 2;
 
 function exportId(m: Manifest): string {
@@ -144,8 +144,6 @@ namespace PixelDoll
         public PdAnim[] animations;
         public PdActionPair[] actionPairs;
         public PdOmission[] omissions;
-        /** Characters exported earlier list only attacks' gaps here; the shared runtime still reads them. */
-        public PdOmission[] actionOmissions;
         public PdSlot[] slots;
         public PdItem[] items;
         public PdEquip[] preset;
@@ -439,8 +437,7 @@ namespace PixelDoll
             var pair = ActionPair(walk, dir, anim);
             if (pair == null) return false;
             // The outfit the action draws: gear its frames leave out neither shows nor hides other slots.
-            var outfit = DrawOutfit(anim, dir);
-            var hidden = HiddenSlots(outfit);
+            var (outfit, hidden) = DrawOutfit(anim, dir);
             return !outfit.Exists(e => !hidden.Contains(e.slot) && Array.IndexOf(pair.blocked, Shown(e.item, outfit)) >= 0);
         }
 
@@ -557,8 +554,7 @@ namespace PixelDoll
                 }
             }
             ParsePose(s.name, out var anim, out var dir, out var cell);
-            var outfit = DrawOutfit(action?.id ?? anim, action == null ? dir : actionDirection);
-            var hidden = HiddenSlots(outfit);
+            var (outfit, hidden) = DrawOutfit(action?.id ?? anim, action == null ? dir : actionDirection);
             foreach (var renderer in upperNodes) renderer.enabled = false;
             var visible = new List<(SpriteRenderer renderer, int z, int order)>();
             if (action == null) RenderStack(visible, anim, dir, cell, "", outfit, hidden, false, Vector3.zero);
@@ -599,13 +595,30 @@ namespace PixelDoll
             cell = int.Parse(name.Substring(c2 + 1));
         }
 
-        List<PdEquip> DrawOutfit(string anim, string dir)
+        string drawnAnim, drawnDir;
+        readonly List<PdEquip> drawnFor = new List<PdEquip>();
+        (List<PdEquip> outfit, HashSet<string> hidden) drawn;
+
+        /// The outfit a clip and facing draw and the slots it hides, kept until the clip, facing or equipment changes.
+        (List<PdEquip> outfit, HashSet<string> hidden) DrawOutfit(string anim, string dir)
         {
-            var rows = data.omissions != null && data.omissions.Length > 0 ? data.omissions : data.actionOmissions;
-            var omitted = rows == null ? null : Array.Find(rows, row => row.clip == anim && row.direction == dir)?.items;
-            if (omitted == null || omitted.Length == 0) return equipped;
+            // equipped is public and the Inspector edits it in place, so its contents (not a version) key the result.
+            bool same = drawn.outfit != null && anim == drawnAnim && dir == drawnDir && drawnFor.Count == equipped.Count;
+            for (int i = 0; same && i < equipped.Count; i++)
+                same = drawnFor[i].slot == equipped[i].slot && drawnFor[i].item == equipped[i].item;
+            if (same) return drawn;
+            drawnAnim = anim;
+            drawnDir = dir;
+            drawnFor.Clear();
+            foreach (var e in equipped) drawnFor.Add(new PdEquip { slot = e.slot, item = e.item });
+            var omitted = data.omissions == null ? null :
+                Array.Find(data.omissions, row => row.clip == anim && row.direction == dir)?.items;
             // The item shown in the slot (a tuck variant has its own art) decides, as in Play mode.
-            return equipped.FindAll(e => Array.IndexOf(omitted, Shown(e.item, equipped)) < 0);
+            var outfit = omitted == null || omitted.Length == 0
+                ? new List<PdEquip>(drawnFor)
+                : drawnFor.FindAll(e => Array.IndexOf(omitted, Shown(e.item, drawnFor)) < 0);
+            drawn = (outfit, HiddenSlots(outfit));
+            return drawn;
         }
 
         HashSet<string> HiddenSlots(List<PdEquip> outfit)

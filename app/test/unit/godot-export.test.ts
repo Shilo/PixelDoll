@@ -649,16 +649,6 @@ func run() -> void:
 	doll.equip("hood", "hood")
 	doll.play_anim("walk-fast", "south", true)
 	check(hood_node.visible and not hair_node.visible, "Without the field the normal outfit and its hides apply")
-	# A character exported earlier lists only attacks' gaps, under actionLayers; the shared runtime still hides them.
-	doll.manifest.actionLayers["omissions"] = [{"clip": "once", "direction": "south", "items": ["hood"]}]
-	doll.equip("hood", "hood")
-	doll.play_anim("walk_fast", "south")
-	doll.set_action_layering(false)
-	check(doll.play_action("once", "south") == "full", "An earlier character's attack plays")
-	for node in doll._action_nodes:
-		if node.visible:
-			var atlas: AtlasTexture = node.texture
-			check(not atlas.atlas.resource_path.contains("/hood/"), "An earlier character's attack still omits its listed gear")
 	doll.queue_free()
 	await process_frame
 	print("GODOT_EXPORT_PASS" if fails == 0 else "GODOT_EXPORT_FAIL: %s" % fails)

@@ -710,8 +710,7 @@ func _draw_state(a: String, d: String) -> Dictionary:
 	var key := "%s/%s" % [a, d]
 	if not _draw_states.has(key):
 		var outfit := equipped
-		# Characters exported earlier list only attacks' gaps, under actionLayers; the shared runtime still reads them.
-		for row in manifest.get("export", {}).get("omissions", manifest.get("actionLayers", {}).get("omissions", [])):
+		for row in manifest.get("export", {}).get("omissions", []):
 			if row["clip"] == a and row["direction"] == d:
 				for slot in equipped:
 					# The item shown in the slot (a tuck variant has its own art) decides, as in Play mode.
@@ -904,7 +903,7 @@ func _find(list: Array, id: String, key := "id") -> Dictionary:
 `;
 
 export const godotRuntime = {
-	revision: 6,
+	revision: 7,
 	files: [{ name: 'paperdoll.gd', data: PAPERDOLL_GD }]
 };
 

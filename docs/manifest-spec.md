@@ -390,9 +390,8 @@ stays equipped and shows again in clips and facings where it is complete, and a 
 those frames. For a playAction draw, the action clip's row applies to the whole frame. An item is complete for a clip
 and facing when every layer has each reachable cell (a stored `null` is authored transparency and counts; a missing entry
 does not; a facing with no cells reads its mirror source) and, when it has a `coverage` record, that record lists each cell
-or its mirror source. Gear without a record is judged by its cells. Export notes list missing frames; the Play mode preview
-shows every item this rule hides. Characters exported earlier wrote only attacks' rows, as `actionLayers.omissions`, and
-runtimes still read that when `export.omissions` is absent.
+or its mirror source. Gear without a record is judged by its cells. Export notes name exactly the items and views this rule hides,
+and the Play mode preview shows the same items hidden.
 
 ### Rider seat contact
 

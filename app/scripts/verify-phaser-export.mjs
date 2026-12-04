@@ -589,6 +589,20 @@ try {
 																	'equipment: unequip'
 																);
 																doll.equip('head', 'hat');
+																// shown(slot) answers as drawn: gear the clip's facing leaves out (export.omissions) is not shown
+																const omissions = doll.m.export.omissions;
+																check(doll.shown('head') === 'hat', 'shown: the worn hat');
+																doll.m.export.omissions = [
+																	{ clip: doll.anim, direction: doll.dir, items: ['hat'] }
+																];
+																doll.sync();
+																check(
+																	doll.shown('head') === undefined &&
+																		!doll.nodes.find((n) => n.slot.id === 'head').sprite.visible,
+																	'shown: gear the clip leaves out'
+																);
+																doll.m.export.omissions = omissions;
+																doll.sync();
 																doll.applyPreset(m.presets[1]);
 																check(
 																	doll.body.anims.currentFrame.index === before.index &&
