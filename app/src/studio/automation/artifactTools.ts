@@ -7,6 +7,7 @@ import {
 	downloadCharacterZip,
 	downloadItemZip,
 	downloadMoveZip,
+	downloadOutfitZip,
 	exportSource
 } from '../download.svelte.ts';
 import {
@@ -18,7 +19,7 @@ import {
 import { doc, ui, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
-import { listed } from './freeTools.ts';
+import { listed, savedOutfitSource } from './freeTools.ts';
 
 async function confirmedZip(
 	picker: ReturnType<typeof savePicker>,
@@ -56,12 +57,17 @@ export const exportCharacterToPicker: ToolHandler = async (args, signal, _sessio
 	await listed(characterId);
 	checkAbort(signal);
 	const requestedEngine = args.engine as Engine | undefined;
+	const outfitId = args.outfitId as string | undefined;
+	const source = outfitId ? await savedOutfitSource(characterId, outfitId, signal) : undefined;
 	return confirmedZip(
 		picker,
-		{ characterId, engine: requestedEngine ?? 'generic' },
+		{ characterId, engine: requestedEngine ?? 'generic', ...(outfitId && { outfitId }) },
 		signal,
 		clientName,
-		(deliver) => downloadCharacterZip(characterId, requestedEngine, signal, deliver)
+		(deliver) =>
+			outfitId && source
+				? downloadOutfitZip(outfitId, { source, engine: requestedEngine, signal, deliver })
+				: downloadCharacterZip(characterId, requestedEngine, signal, deliver)
 	);
 };
 

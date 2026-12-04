@@ -331,17 +331,35 @@ export function downloadItemZip(itemId: string, confirmed?: ScopedZipDelivery) {
 	);
 }
 
-export function downloadOutfitZip(outfitId: string) {
-	const projectId = doc.id;
-	const outfit = store.project?.manifest.presets.find((preset) => preset.id === outfitId);
+export function downloadOutfitZip(
+	outfitId: string,
+	options?: {
+		source: DownloadSource;
+		signal: AbortSignal;
+		engine?: Engine;
+		deliver?: CharacterZipDelivery;
+	}
+) {
+	const projectId = options?.source.id ?? doc.id;
+	const project = options?.source.project ?? store.project;
+	const outfit = project?.manifest.presets.find((preset) => preset.id === outfitId);
 	if (!outfit) return Promise.resolve();
-	return download('outfit', `${projectId}/${outfitId}`, outfit.name, async (mark) => {
-		const snapshot = await exportSource(projectId);
-		return {
-			...(await zipOf(snapshot, mark, { scope: { outfitId } })),
-			names: [snapshot.project.manifest.name, outfit.name]
-		};
-	});
+	return download(
+		'outfit',
+		`${projectId}/${outfitId}`,
+		outfit.name,
+		async (mark) => {
+			const snapshot = options?.source ?? (await exportSource(projectId));
+			const engine = options?.engine;
+			return {
+				...(await zipOf(snapshot, mark, { engine, scope: { outfitId } })),
+				names: [snapshot.project.manifest.name, outfit.name],
+				engine
+			};
+		},
+		options?.signal,
+		options?.deliver
+	);
 }
 
 export function downloadMoveZip(moveId: string, confirmed?: ScopedZipDelivery) {

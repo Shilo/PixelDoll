@@ -17,6 +17,7 @@ const {
 	download,
 	downloadItem,
 	downloadMove,
+	downloadOutfit,
 	exportSource,
 	isDesktop,
 	listed,
@@ -29,6 +30,7 @@ const {
 	download: vi.fn(),
 	downloadItem: vi.fn(),
 	downloadMove: vi.fn(),
+	downloadOutfit: vi.fn(),
 	exportSource: vi.fn(),
 	isDesktop: vi.fn(),
 	listed: vi.fn(),
@@ -43,9 +45,13 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadCharacterZip: download,
 	downloadItemZip: downloadItem,
 	downloadMoveZip: downloadMove,
+	downloadOutfitZip: downloadOutfit,
 	exportSource
 }));
-vi.mock('../../src/studio/automation/freeTools.ts', () => ({ listed }));
+vi.mock('../../src/studio/automation/freeTools.ts', () => ({
+	listed,
+	savedOutfitSource: exportSource
+}));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'fixture:s2', loading: false },
@@ -125,6 +131,30 @@ test('ZIP reports the picked filename only after the staged write closes', async
 	});
 	expect(write).toHaveBeenCalledWith(archive.bytes);
 	expect(listed).toHaveBeenCalledWith('saved');
+});
+
+test('confirmed outfit ZIP identifies the saved outfit alongside the committed file', async () => {
+	const project = view.project!;
+	const outfitId = project.manifest.presets[0].id;
+	const source = { id: 'saved', project };
+	const signal = new AbortController().signal;
+	exportSource.mockResolvedValue(source);
+	downloadOutfit.mockImplementation(async (_id, { deliver }) => {
+		await deliver({ ...archive, recovery: false });
+		return 'saved';
+	});
+	const result = exportCharacterToPicker({ characterId: source.id, outfitId }, signal);
+	await vi.waitFor(() => expect(prompt).toBeDefined());
+	chooseFile();
+	await expect(result).resolves.toMatchObject({
+		data: { result: 'saved', characterId: source.id, outfitId, filename: 'user-selected' }
+	});
+	expect(exportSource).toHaveBeenCalledWith(source.id, outfitId, signal);
+	expect(downloadOutfit).toHaveBeenCalledWith(
+		outfitId,
+		expect.objectContaining({ source, signal })
+	);
+	expect(download).not.toHaveBeenCalled();
 });
 
 test('scoped ZIPs validate stored IDs and use the requested character snapshot for a confirmed save', async () => {

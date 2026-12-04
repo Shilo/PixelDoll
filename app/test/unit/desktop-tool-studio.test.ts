@@ -45,9 +45,17 @@ const savePreset = vi.hoisted(() =>
 	>()
 );
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
+const { downloadOutfit, exportSource } = vi.hoisted(() => ({
+	downloadOutfit: vi.fn(),
+	exportSource: vi.fn()
+}));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
-vi.mock('../../src/studio/download.svelte.ts', () => ({ downloadCharacterZip: download }));
+vi.mock('../../src/studio/download.svelte.ts', () => ({
+	downloadCharacterZip: download,
+	downloadOutfitZip: downloadOutfit,
+	exportSource
+}));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({ paidActivity }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	DEMO: 'fixture:s2',
@@ -217,6 +225,30 @@ test('keeps the newly selected hand item when previewing a conflicting outfit', 
 	).resolves.toMatchObject({ data: { outfit: { main_hand: null, off_hand: shield.id } } });
 	expect(view.items.main_hand).toBe(sword.id);
 	expect(view.items.off_hand).toBeUndefined();
+});
+
+test('exports a named saved outfit without applying it to the active character', async () => {
+	const project = await openDemoFixture();
+	const outfit = project.manifest.presets[0];
+	const source = { id: doc.id, project };
+	const signal = new AbortController().signal;
+	exportSource.mockResolvedValue(source);
+	downloadOutfit.mockResolvedValue('saved');
+	const live = { ...view.items };
+	await expect(
+		callTool('export_character', { outfitId: 'missing-outfit' }, signal)
+	).rejects.toMatchObject({ code: 'not_found' });
+	expect(downloadOutfit).not.toHaveBeenCalled();
+	await expect(
+		callTool('export_character', { outfitId: outfit.id, engine: 'godot' }, signal)
+	).resolves.toEqual({
+		data: { result: 'started', characterId: doc.id, engine: 'godot', outfitId: outfit.id }
+	});
+	expect(downloadOutfit).toHaveBeenCalledWith(outfit.id, { source, engine: 'godot', signal });
+	expect(view.items).toEqual(live);
+	expect(commit).not.toHaveBeenCalled();
+	expect(openProject).not.toHaveBeenCalled();
+	expect(download).not.toHaveBeenCalled();
 });
 
 test('selects a later character render page without changing its evidence indices', async () => {

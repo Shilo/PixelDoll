@@ -795,6 +795,12 @@
 					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
 					"maxLength": 200
 				},
+				"outfitId": {
+					"type": "string",
+					"description": "Export just this saved outfit from inspect_character without changing what the character wears. Omit to export the full character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
 				"engine": {
 					"type": "string",
 					"description": "ZIP destination engine. Omit for the generic PNG + JSON PixelDoll archive.",

@@ -45,7 +45,7 @@ import {
 } from '../state.svelte.ts';
 import { categories } from '../slots.ts';
 import { healthOf } from '../model.ts';
-import { downloadCharacterZip } from '../download.svelte.ts';
+import { downloadCharacterZip, downloadOutfitZip, exportSource } from '../download.svelte.ts';
 import {
 	checkWork,
 	coverageOf,
@@ -467,6 +467,18 @@ async function readSavedCharacter(id: string) {
 			'not_ready'
 		);
 	return result;
+}
+
+export async function savedOutfitSource(
+	characterId: string,
+	outfitId: string,
+	signal: AbortSignal
+) {
+	const source = await exportSource(characterId);
+	checkAbort(signal);
+	if (!source.project.manifest.presets.some((outfit) => outfit.id === outfitId))
+		throw new AgentError(`No saved outfit "${outfitId}" on this character.`, 'not_found');
+	return source;
 }
 
 const GUIDE = [
@@ -911,12 +923,21 @@ export const freeTools: Record<string, ToolHandler> = {
 		await listed(id);
 		checkAbort(signal);
 		const engine = args.engine as Engine | undefined;
-		const status = await downloadCharacterZip(id, engine, signal);
+		const outfitId = args.outfitId as string | undefined;
+		const status = outfitId
+			? await downloadOutfitZip(outfitId, {
+					source: await savedOutfitSource(id, outfitId, signal),
+					engine,
+					signal
+				})
+			: await downloadCharacterZip(id, engine, signal);
 		if (status === 'canceled') checkAbort(signal);
 		if (!status)
 			throw new AgentError('Download status is unavailable in this build.', 'unsupported');
 		const result =
 			status === 'saved' ? 'started' : status === 'recovery' ? 'recovery_started' : status;
-		return { data: { result, characterId: id, engine: engine ?? 'generic' } };
+		return {
+			data: { result, characterId: id, engine: engine ?? 'generic', ...(outfitId && { outfitId }) }
+		};
 	}
 };
