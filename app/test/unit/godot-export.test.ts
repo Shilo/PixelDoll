@@ -564,9 +564,8 @@ func run() -> void:
 	check(state_marked(doll, "base", 5) and state_marked(doll, "hair", 5), "Completed State holds its cell on every layer")
 	doll.play_anim("ready-stance", "west")
 	check(doll.body.frame == 0 and state_marked(doll, "base", 58) and state_marked(doll, "hair", 58), "Mirrored State shows the mirrored State cell")
-	check(doll.body.flip_h and doll.get_node("hair_fg").flip_h, "A compact mirrored view flips every layer")
-	doll.play_anim("ready-stance", "south")
-	check(not doll.body.flip_h and not doll.get_node("hair_fg").flip_h, "A stored view is not flipped")
+	# The hood draws its own west art, so west keeps its rows; live-layering covers a compact west natively.
+	check(not doll.manifest["export"].has("rows") and not doll.body.flip_h and not doll.get_node("hair_fg").flip_h, "A mirrored view with its own artwork keeps its rows unflipped")
 	doll.play_anim("ready-stance", "west")
 	doll.play_anim("walk-fast", "south")
 	check(doll.body.animation == "walk-fast_south" and doll.body.frame == 0 and doll.body.is_playing() and not state_marked(doll, "base", 5), "Selecting a Move after a State starts the Move")
