@@ -6,7 +6,7 @@ import { exportFiles } from '../../src/lib/export/export.ts';
 import { godotFiles, paperdollTscn, spriteFramesTres } from '../../src/lib/export/godot.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
-import type { Item, Project } from '../../src/lib/store/manifest.ts';
+import type { Item, Manifest, Project } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 async function fixture(): Promise<Project> {
@@ -245,6 +245,20 @@ test.skipIf(!process.env.GODOT_BIN)(
 			});
 		}
 		project.manifest.rig.directions.push({ id: 'west', mirrorOf: 'south' });
+		project.manifest.slots.push({ id: 'hood', profile: 'head', class: 'rigid', z: 140 });
+		const hood = structuredClone(project.manifest.items[1]);
+		Object.assign(hood, { id: 'hood', name: 'Hood', slot: 'hood', hides: ['hair'], materials: [] });
+		const hoodHash = project.manifest.rig.baseHash;
+		hood.layers[0].cells!['walk-fast'] = { south: [null, hoodHash], west: [hoodHash, hoodHash] };
+		hood.layers[0].cells!.once = { south: [null, hoodHash] };
+		hood.baseCut = { 'walk-fast': { south: [[21 * 64 + 32], [21 * 64 + 32]] } };
+		project.manifest.items.push(hood);
+		for (const item of project.manifest.items.slice(1))
+			item.coverage = Object.entries(item.layers[0].cells!).flatMap(([clip, rows]) =>
+				Object.entries(rows).flatMap(([dir, cells]) =>
+					cells.flatMap((hash, index) => (hash ? [`${clip}/${dir}/${index}` as const] : []))
+				)
+			) as Item['coverage'];
 		project.manifest.rig.directions.unshift({ id: 'east' });
 		project.manifest.rig.animations.unshift({
 			id: 'empty',
@@ -275,9 +289,70 @@ test.skipIf(!process.env.GODOT_BIN)(
 			}
 		});
 		expect(output.errors).toEqual([]);
-		for (const entry of output.entries) {
+		const decoder = new TextDecoder();
+		const m = JSON.parse(
+			decoder.decode(output.entries.find((entry) => entry.name === 'manifest.json')!.data)
+		) as Manifest;
+		expect(m.export?.omissions).toContainEqual({
+			clip: 'walk-fast',
+			direction: 'south',
+			items: ['hood']
+		});
+		// Use ordinary sheets as action planes so this check isolates native outfit resolution.
+		m.actionLayers = {
+			planes: [
+				{
+					clip: 'walk_fast',
+					part: 'lower',
+					anchors: [
+						{
+							direction: 'south',
+							cells: [
+								[0, 0],
+								[0, 0]
+							]
+						}
+					]
+				},
+				{
+					clip: 'once',
+					part: 'upper',
+					anchors: [
+						{
+							direction: 'south',
+							cells: [
+								[0, 0],
+								[0, 0]
+							]
+						}
+					]
+				}
+			],
+			pairs: [
+				{
+					walk: 'walk_fast',
+					action: 'once',
+					direction: 'south',
+					upperCells: 2,
+					blocked: [],
+					cells: Array.from({ length: 4 }, () => ({ x: 3, y: 0 }))
+				}
+			]
+		};
+		for (const item of m.items)
+			for (const layer of item.layers)
+				layer.actionSheets = {
+					lower: { walk_fast: layer.sheets!.walk_fast },
+					upper: { once: layer.sheets!.once }
+				};
+		for (const entry of [
+			...output.entries.filter((entry) => !entry.name.startsWith('godot/')),
+			...godotFiles(m)
+		]) {
 			const path = join(directory, entry.name);
 			mkdirSync(dirname(path), { recursive: true });
+			if (typeof entry.data !== 'string' && !(entry.data instanceof Uint8Array))
+				throw new Error(`Unexpected image output at ${entry.name}`);
 			writeFileSync(path, entry.data);
 		}
 		writeFileSync(
@@ -529,6 +604,51 @@ func run() -> void:
 	check(side_hit.get("clip") == "walk-fast" and side_hit.get("direction") == "west", "A side-scroller attack shows only side profiles")
 	doll.side_scroller = false
 	check(doll.play_role("idle", "south").get("direction") == "south", "Idle turns to the asked facing when it has art")
+	var hair_node: AnimatedSprite2D = doll.get_node("hair_fg")
+	var hood_node: AnimatedSprite2D = doll.get_node("hood_fg")
+	doll.equip("hood", "hood")
+	doll.play_anim("walk-fast", "south", true)
+	for entry in 3:
+		doll.body.set_frame_and_progress(entry, 0.4)
+		check(hair_node.visible and not hood_node.visible, "An incomplete hood stays omitted on every entry and stops hiding hair")
+		check(color(doll, "base").a == 1, "The omitted hood no longer cuts the body")
+	check(doll.equipped.hood == "hood", "An omission leaves the equipped item intact")
+	check(doll.set_direction("west") and hood_node.visible and not hair_node.visible, "The hood shows and hides hair in the complete facing")
+	check(doll.body.frame == 2 and is_equal_approx(doll.body.frame_progress, 0.4), "Turning to a different outfit keeps the gait clock")
+	image = doll.body.sprite_frames.get_frame_texture(doll.body.animation, doll.body.frame).get_image()
+	check(image.get_pixel(31, 21).a == 0, "Turning to a complete facing restores the hood's body cut")
+	doll.play_anim("walk_fast", "south", true)
+	check(hood_node.visible and not hair_node.visible, "The hood shows and hides hair in another clip")
+	doll.manifest.actionLayers.pairs[0].blocked = ["hood"]
+	check(doll.can_layer_action("once", "south"), "Gear the action leaves out cannot block layering, as in Play mode")
+	doll.manifest.actionLayers.pairs[0].blocked = ["b"]
+	check(not doll.can_layer_action("once", "south"), "Hair the omitted hood stops hiding can block layering")
+	doll.manifest.actionLayers.pairs[0].blocked = []
+	doll.set_action_layering(true)
+	check(doll.play_action("once", "south") == "layered", "The action can draw both parts")
+	var hair_parts := []
+	for node in doll._action_nodes:
+		if node.visible:
+			var atlas: AtlasTexture = node.texture
+			check(not atlas.atlas.resource_path.contains("/hood/"), "The action omits the hood across both parts")
+			if atlas.atlas.resource_path.contains("/b/"):
+				hair_parts.append(node.position.x)
+	hair_parts.sort()
+	check(hair_parts == [0.0, 3.0], "Both parts use the action outfit and draw the hair")
+	doll.play_anim("walk_fast", "south")
+	doll.set_action_layering(false)
+	check(doll.play_action("once", "south") == "full", "The action can draw in full mode")
+	var full_hair := false
+	for node in doll._action_nodes:
+		if node.visible:
+			var atlas: AtlasTexture = node.texture
+			check(not atlas.atlas.resource_path.contains("/hood/"), "The full action also omits the hood")
+			full_hair = full_hair or atlas.atlas.resource_path.contains("/b/")
+	check(full_hair, "The full action draws the revealed hair")
+	doll.manifest["export"].erase("omissions")
+	doll.equip("hood", "hood")
+	doll.play_anim("walk-fast", "south", true)
+	check(hood_node.visible and not hair_node.visible, "Without the field the normal outfit and its hides apply")
 	doll.queue_free()
 	await process_frame
 	print("GODOT_EXPORT_PASS" if fails == 0 else "GODOT_EXPORT_FAIL: %s" % fails)

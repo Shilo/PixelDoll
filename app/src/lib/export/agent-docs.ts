@@ -76,6 +76,19 @@ the way Play mode does. Prefer them over hard-coded clip ids whenever the game h
   PixelDoll's Side-scroller does, and pick attackUp or attackDown yourself for steep aims. To attack while walking,
   resolve it and play it as an action:
   const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction).
+- Calling playRole('attack', aim) again carries on a swing that picks the same clip and facing, and starts it over
+  when the facing or clip changes. To steer one that is already playing while keeping its progress, call resolveRole('attack', aim); when the pick's clip is the clip playing now, setDirection(pick.direction)
+  keeps the swing's frame. A different clip starts that clip over. An attack started with playAction keeps its starting
+  facing until it ends or the action is cancelled. Whether an attack can be steered at all is the game's choice; most
+  action games lock the direction for the whole swing.
+- canLayerAction(clip, direction) checks only the art: a precut pair for the walk playing now, the facing and that
+  attack, and no worn gear blocking it. It does not know the game's state. Decide the rest before calling playAction;
+  PixelDoll's Play mode layers only while the character is on the ground, not mounted, moving with its Walk clip, and
+  facing the way it attacks. Otherwise play the attack as a full-body action.
+- When an equipped item has no art for some frames of a clip in one facing, the runtime hides that item for the whole
+  clip in that facing, the way PixelDoll's Play mode does, instead of letting it blink. The item stays equipped and shows
+  again in clips and facings where it is complete. A hidden item also stops hiding other slots for those frames, so hair
+  can show under an incomplete hood. Export notes list these gaps so they can be fixed.
 - When the action has nothing to play, the JavaScript-family runtimes throw before changing anything; Godot returns {}
   and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first.
 - Not exported: Play mode's run speed, jump timing and mounts.

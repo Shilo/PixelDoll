@@ -137,6 +137,8 @@ var _refreshing := false
 var _frame_cache := {}
 var _texture_cache := {}
 var _hidden := {}
+var _draw_states := {}
+var _layer_outfit := {}
 var _action: Dictionary = {}
 var _action_elapsed := 0.0
 var _action_duration := 0.0
@@ -475,8 +477,11 @@ func _action_outfit_supported(a: String, d: String) -> bool:
 	var pair := _action_pair(a, d)
 	if pair.is_empty():
 		return false
-	for slot in equipped:
-		if not _hidden.has(slot) and pair["blocked"].has(_shown(slot)):
+	# The outfit the action draws: gear its frames leave out neither shows nor hides other slots.
+	var state := _draw_state(a, d)
+	var outfit: Dictionary = state["outfit"]
+	for slot in outfit:
+		if not state["hidden"].has(slot) and pair["blocked"].has(_shown_in(slot, outfit)):
 			return false
 	return true
 
@@ -555,17 +560,13 @@ func _render_action() -> void:
 	if _action_layered and dir == _action_dir:
 		_action_lower_index = body.frame
 	var offset := _pair_offset(a, _action_dir, int(frames[index]["cell"])) if _action_layered else {}
-	var omitted: Array = []
-	for row in manifest.get("actionLayers", {}).get("omissions", []):
-		if row["clip"] == a and row["direction"] == _action_dir:
-			omitted = row["items"]
-			break
+	var state := _draw_state(a, _action_dir)
 	var draws: Array = []
 	if offset.is_empty():
-		_action_stack(draws, a, _action_dir, index, "", Vector2.ZERO, omitted)
+		_action_stack(draws, a, _action_dir, index, "", Vector2.ZERO, state)
 	else:
-		_action_stack(draws, anim, _action_dir, _action_lower_index, "lower", Vector2.ZERO, omitted)
-		_action_stack(draws, a, _action_dir, index, "upper", Vector2(offset["x"], offset["y"]), omitted)
+		_action_stack(draws, anim, _action_dir, _action_lower_index, "lower", Vector2.ZERO, state)
+		_action_stack(draws, a, _action_dir, index, "upper", Vector2(offset["x"], offset["y"]), state)
 	draws.sort_custom(func(x, y): return x["z"] < y["z"] if x["z"] != y["z"] else x["order"] < y["order"])
 	var start := maxi(-4096, mini(0, 4097 - draws.size()))
 	for i in draws.size():
@@ -583,19 +584,20 @@ func _render_action() -> void:
 		node.show()
 
 
-func _action_stack(draws: Array, a: String, d: String, index: int, part: String, pos: Vector2, omitted: Array) -> void:
+func _action_stack(draws: Array, a: String, d: String, index: int, part: String, pos: Vector2, state: Dictionary) -> void:
 	var move := _find(manifest["rig"]["animations"], a)
 	var cell := int(move["frames"][index]["cell"])
 	var nodes := _layers()
 	for order in nodes.size():
 		var node: Node = nodes[order]
 		var slot: String = node.get_meta("slot")
-		if _hidden.has(slot) or omitted.has(_shown(slot)):
+		if state["hidden"].has(slot):
 			continue
-		var layer := _layer_of(node)
+		var it := _find(manifest["items"], _shown_in(slot, state["outfit"]))
+		var layer := _find(it.get("layers", []), node.get_meta("role"), "role")
 		if layer.is_empty() or (not part.is_empty() and not layer.get("actionSheets", {}).get(part, {}).has(a)):
 			continue
-		var frames := _colored_frames(_find(manifest["items"], _shown(slot)), layer, part)
+		var frames := _colored_frames(it, layer, part)
 		var pv: Dictionary = layer.get("pivot", manifest["rig"]["pivot"])
 		var slot_order: int = manifest["slots"].find(_find(manifest["slots"], slot))
 		draws.append({
@@ -684,16 +686,11 @@ func _hides_of(it: Dictionary) -> Array:
 	return targets
 
 
-func _refresh() -> void:
-	_refreshing = true
-	var clock_frame := body.frame
-	var clock_progress := body.frame_progress
-	var clock_playing := body.is_playing()
-	var clock_speed := body.get_playing_speed() / body.speed_scale if body.speed_scale != 0.0 else 1.0
+func _hidden_slots(outfit: Dictionary) -> Dictionary:
 	var hidden := {}
 	var hides := {}
-	for slot in equipped:
-		var it := _find(manifest["items"], equipped[slot])
+	for slot in outfit:
+		var it := _find(manifest["items"], outfit[slot])
 		if not it.is_empty():
 			hides[slot] = _hides_of(it)
 	var order: Array = manifest["slots"].map(func(s): return s["id"])
@@ -706,27 +703,63 @@ func _refresh() -> void:
 		if not yields:
 			for h in hides[slot]:
 				hidden[h] = true
-	_hidden = hidden
+	return hidden
+
+
+func _draw_state(a: String, d: String) -> Dictionary:
+	var key := "%s/%s" % [a, d]
+	if not _draw_states.has(key):
+		var outfit := equipped
+		for row in manifest.get("export", {}).get("omissions", []):
+			if row["clip"] == a and row["direction"] == d:
+				for slot in equipped:
+					# The item shown in the slot (a tuck variant has its own art) decides, as in Play mode.
+					if row["items"].has(_shown(slot)):
+						if outfit == equipped:
+							outfit = equipped.duplicate()
+						outfit.erase(slot)
+				break
+		_draw_states[key] = {"outfit": outfit, "hidden": _hidden if outfit == equipped else _hidden_slots(outfit)}
+	return _draw_states[key]
+
+
+func _refresh() -> void:
+	_hidden = _hidden_slots(equipped)
+	_draw_states.clear()
 	if _action_layered and is_action_playing():
 		_action_layered = _action_outfit_supported(_action["id"], _action_dir)
+	var state := _draw_state(anim, dir)
+	_set_layer_frames(state)
+	_sync()
+	equipment_changed.emit()
+
+
+func _set_layer_frames(state: Dictionary) -> void:
+	_refreshing = true
+	var outfit: Dictionary = state["outfit"]
+	var clock_frames := body.sprite_frames
+	var clock_frame := body.frame
+	var clock_progress := body.frame_progress
+	var clock_playing := body.is_playing()
+	var clock_speed := body.get_playing_speed() / body.speed_scale if body.speed_scale != 0.0 else 1.0
 	for node in _layers():
-		var layer := _layer_of(node)
-		node.visible = not layer.is_empty() and not hidden.has(node.get_meta("slot"))
+		var it := _find(manifest["items"], _shown_in(node.get_meta("slot"), outfit))
+		var layer := _find(it.get("layers", []), node.get_meta("role"), "role")
+		node.visible = not layer.is_empty() and not state["hidden"].has(node.get_meta("slot"))
 		if not layer.is_empty():
-			var frames := _colored_frames(_find(manifest["items"], _shown(node.get_meta("slot"))), layer)
+			var frames := _colored_frames(it, layer)
 			if node.sprite_frames != frames:
 				node.sprite_frames = frames
 			var pv: Dictionary = layer.get("pivot", manifest["rig"]["pivot"])
 			node.offset = -Vector2(pv["x"], pv["y"])
-	if not anim.is_empty():
+	if not anim.is_empty() and body.sprite_frames != clock_frames:
 		if clock_playing:
 			body.play("%s_%s" % [anim, dir], clock_speed)
 		else:
 			body.animation = "%s_%s" % [anim, dir]
 		body.set_frame_and_progress(clock_frame, clock_progress)
 	_refreshing = false
-	_sync()
-	equipment_changed.emit()
+	_layer_outfit = outfit.duplicate()
 
 
 func _sync() -> void:
@@ -739,12 +772,17 @@ func _sync() -> void:
 			node.hide()
 		_render_action()
 		return
+	var state := _draw_state(anim, dir)
+	var outfit: Dictionary = state["outfit"]
+	if _layer_outfit != outfit:
+		_set_layer_frames(state)
 	var frames: Array = _find(manifest["rig"]["animations"], anim)["frames"]
 	var cell := int(frames[mini(body.frame, frames.size() - 1)]["cell"])
 	var visible := []
 	for node in _layers():
-		var layer := _layer_of(node)
-		node.visible = not layer.is_empty() and not _hidden.has(node.get_meta("slot"))
+		var it := _find(manifest["items"], _shown_in(node.get_meta("slot"), outfit))
+		var layer := _find(it.get("layers", []), node.get_meta("role"), "role")
+		node.visible = not layer.is_empty() and not state["hidden"].has(node.get_meta("slot"))
 		if layer.is_empty():
 			continue
 		if node.visible:
@@ -837,19 +875,21 @@ func _layers() -> Array:
 	return get_children().filter(func(n): return n is AnimatedSprite2D and n.has_meta("slot"))
 
 
-func _layer_of(node: Node) -> Dictionary:
-	var it := _find(manifest["items"], _shown(node.get_meta("slot")))
-	return _find(it.get("layers", []), node.get_meta("role"), "role")
-
-
 ## The item drawn in slot: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it exists.
 func _shown(slot: String) -> String:
-	var id: String = equipped.get(slot, "")
+	return _shown_in(slot, equipped)
+
+
+func _shown_in(slot: String, outfit: Dictionary) -> String:
+	var id: String = outfit.get(slot, "")
+	if id.is_empty():
+		return ""
 	var shown := id
 	var count := 0
+	var worn := outfit.values()
 	for variant in manifest["items"]:
 		var required: Array = variant.get("underAll", [variant["under"]] if variant.has("under") else [])
-		if variant.get("variantOf", "") == id and required.size() > count and required.all(func(cover): return equipped.values().has(cover)):
+		if variant.get("variantOf", "") == id and required.size() > count and required.all(func(cover): return worn.has(cover)):
 			shown = variant["id"]
 			count = required.size()
 	return shown
@@ -863,7 +903,7 @@ func _find(list: Array, id: String, key := "id") -> Dictionary:
 `;
 
 export const godotRuntime = {
-	revision: 5,
+	revision: 6,
 	files: [{ name: 'paperdoll.gd', data: PAPERDOLL_GD }]
 };
 

@@ -62,9 +62,11 @@ export function bakedSheet(
 	p: Project,
 	items: Preset['items'],
 	anim: string,
-	f = bakedFrame(p.manifest)
+	f = bakedFrame(p.manifest),
+	/** The outfit each facing draws (the export's omissions), so a baked sheet hides partial gear as the runtimes do. */
+	outfit = (worn: Preset['items'], _dir: DirectionName) => worn
 ) {
-	return grid(p, anim, f, (d, i) => composeCell(p, items, anim, d, i, f));
+	return grid(p, anim, f, (d, i) => composeCell(p, outfit(items, d), anim, d, i, f));
 }
 
 export interface ActionSheetOptions {
@@ -137,12 +139,6 @@ export function actionSheets(p: Project, manifest: Manifest, options: ActionShee
 			.filter((item) => item.id === rig.baseItem || item.variantOf === rig.baseItem)
 			.map(({ id }) => id)
 	);
-	data.omissions = upper.flatMap(({ clip, checks }) =>
-		[...checks].flatMap(([direction, missing]) => {
-			const items = [...missing].filter((id) => !bodyIDs.has(id));
-			return items.length ? [{ clip, direction, items }] : [];
-		})
-	);
 	for (const walk of lower)
 		for (const attack of upper) {
 			for (const { id: direction } of rig.directions) {
@@ -184,8 +180,6 @@ export function actionSheets(p: Project, manifest: Manifest, options: ActionShee
 		}
 	if (!data.pairs.length) {
 		for (const item of manifest.items) for (const layer of item.layers) delete layer.actionSheets;
-		if (data.omissions.length)
-			manifest.actionLayers = { planes: [], pairs: [], omissions: data.omissions };
 		return [];
 	}
 	manifest.actionLayers = data;

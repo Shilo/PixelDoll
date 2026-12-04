@@ -456,6 +456,108 @@ export function drawList(m, items, anim, dir, cell) {
 	return list.sort(compareDraws(m));
 }
 /**
+ * The outfit a frame of `clip` facing `dir` draws: equipped gear the export lists in `export.omissions` for that clip
+ * and facing is left out, as Play mode hides gear with frames missing there, before hides and tucks are worked out.
+ * The returned map is a copy only when something is left out.
+ * @param {Manifest} m
+ * @param {Preset['items']} items
+ * @param {string} clip
+ * @param {DirectionName} dir
+ * @returns {Preset['items']}
+ */
+export function exportOutfit(m, items, clip, dir) {
+	const omitted = m.export?.omissions?.find(
+		(row) => row.clip === clip && row.direction === dir
+	)?.items;
+	if (!omitted?.length) return items;
+	/** @type {Preset['items'] | null} */
+	let outfit = null;
+	for (const item of shownItems(m, equipped(m, items)))
+		if (item.id !== m.rig.baseItem && omitted.includes(item.id))
+			(outfit ??= { ...items })[item.slot] = null;
+	return outfit ?? items;
+}
+/**
+ * drawList for an exported doll: the outfit without the gear `export.omissions` leaves out of this clip and facing.
+ * @param {Manifest} m
+ * @param {Preset['items']} items
+ * @param {string} anim
+ * @param {DirectionName} dir
+ * @param {number} cell
+ * @returns {Draw[]}
+ */
+export const exportedDraws = (m, items, anim, dir, cell) =>
+	drawList(m, exportOutfit(m, items, anim, dir), anim, dir, cell);
+/**
+ * One layer cell as Play mode reads it. A stored entry is artwork or authored transparency (null); a missing entry
+ * is a gap. A facing with no cells of its own reads its mirror source's, and `source` names the facing read.
+ * @param {Project} project
+ * @param {Layer} layer
+ * @param {string} clip
+ * @param {DirectionName} direction
+ * @param {number} index
+ * @returns {{ valid: boolean, source?: DirectionName, image?: Img }}
+ */
+export function layerCell(project, layer, clip, direction, index) {
+	const { rig } = project.manifest;
+	const w = layer.cell?.w ?? rig.cell.w,
+		h = layer.cell?.h ?? rig.cell.h;
+	/** @type {DirectionName | undefined} */
+	let at = direction;
+	const seen = new Set();
+	while (at && !seen.has(at)) {
+		seen.add(at);
+		const cells = layer.cells?.[clip]?.[at];
+		if (cells) {
+			if (!Object.hasOwn(cells, index)) break;
+			const hash = cells[index];
+			if (hash === null) return { valid: true, source: at };
+			if (typeof hash !== 'string') break;
+			const image = project.layerImages?.get(layer)?.get(hash) ?? project.images.get(hash);
+			const valid =
+				!!image &&
+				Number.isInteger(image.w) &&
+				Number.isInteger(image.h) &&
+				image.w > 0 &&
+				image.h > 0 &&
+				image.data.length === image.w * image.h * 4 &&
+				image.w === w &&
+				image.h === h;
+			return valid ? { valid, source: at, image } : { valid: false };
+		}
+		const from = /** @type {DirectionName} */ (at);
+		at = rig.directions.find((d) => d.id === from)?.mirrorOf;
+	}
+	return { valid: false };
+}
+/**
+ * Whether an item draws every one of `cells` of `clip` facing `direction` in Play mode: every layer has each cell, and
+ * gear with a coverage record lists the cell (or its mirror source) as covered. Incomplete gear is hidden there.
+ * @param {Manifest} manifest
+ * @param {Item} item
+ * @param {string} clip
+ * @param {DirectionName} direction
+ * @param {readonly number[]} cells
+ * @param {(layer: Layer, clip: string, direction: DirectionName, index: number) => { valid: boolean, source?: DirectionName }} cell
+ */
+export function itemComplete(manifest, item, clip, direction, cells, cell) {
+	if (!item.layers.length || !cells.length) return false;
+	// Gear without a coverage record (the body, or older data) is judged by its cells alone, as export notes judge it.
+	const coverage =
+		item.id === manifest.rig.baseItem || !item.coverage ? null : new Set(item.coverage);
+	return cells.every((index) =>
+		item.layers.every((layer) => {
+			const c = cell(layer, clip, direction, index);
+			return (
+				c.valid &&
+				(!coverage ||
+					coverage.has(`${clip}/${direction}/${index}`) ||
+					(!!c.source && coverage.has(`${clip}/${c.source}/${index}`)))
+			);
+		})
+	);
+}
+/**
  * @param {Project} p
  * @param {Layer} layer
  * @param {string} anim
@@ -1082,7 +1184,8 @@ export function canExportLayerAction(manifest, items, walk, facing, action) {
 		(entry) => entry.walk === walk && entry.direction === facing && entry.action === action
 	);
 	if (!pair) return false;
-	const on = equipped(manifest, items),
+	// The outfit the action draws: gear its frames leave out neither shows nor hides other slots (exportOutfit).
+	const on = equipped(manifest, exportOutfit(manifest, items, action, facing)),
 		hidden = hiddenSlots(manifest, on);
 	const worn = shownItems(manifest, on).filter((item) => !hidden.has(item.slot));
 	return !worn.some((item) => pair.blocked.includes(item.id));
@@ -1123,9 +1226,8 @@ export function holdActionWalk(held, walk, facing) {
  * @param {boolean} layering
  */
 export function exportedActionDraws(manifest, items, action, lower, layering) {
-	const omitted = manifest.actionLayers?.omissions?.find(
-		(row) => row.clip === action.clip && row.direction === action.direction
-	)?.items;
+	// Play mode hides gear missing from the action's frames in both halves of a layered action.
+	const outfit = exportOutfit(manifest, items, action.clip, action.direction);
 	const offset =
 		layering && lower?.direction === action.direction
 			? exportedActionOffset(
@@ -1139,11 +1241,8 @@ export function exportedActionDraws(manifest, items, action, lower, layering) {
 			: null;
 	/** @param {DollActionCell} pose @param {'upper' | 'lower' | null} part @param {DollPoint} point */
 	const draws = (pose, part, point) =>
-		drawList(manifest, items, pose.clip, pose.direction, pose.cell)
-			.filter(
-				({ item, layer }) =>
-					!omitted?.includes(item.id) && (!part || !!layer.actionSheets?.[part]?.[pose.clip])
-			)
+		drawList(manifest, outfit, pose.clip, pose.direction, pose.cell)
+			.filter(({ layer }) => !part || !!layer.actionSheets?.[part]?.[pose.clip])
 			.map((draw) => ({ ...draw, ...pose, part, point }));
 	const origin = { x: 0, y: 0 };
 	return offset && lower

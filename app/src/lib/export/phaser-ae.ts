@@ -424,7 +424,7 @@ export class Paperdoll {
       for (const draw of exportedActionDraws(this.m, this.equipped, pose, action.lower, action.layered))
         show(draw.item, draw.layer, draw.clip, draw.part, draw.direction, draw.cell, draw.point);
     else if (cell !== null)
-      for (const draw of drawList(this.m, this.equipped, this.anim, this.dir, cell))
+      for (const draw of exportedDraws(this.m, this.equipped, this.anim, this.dir, cell))
         if (draw.layer) show(draw.item, draw.layer, this.anim, null, this.dir, cell, { x: 0, y: 0 });
     this.placed = placed;
   }
@@ -594,7 +594,7 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
 `;
 
 export const phaserAeRuntime = {
-	revision: 14,
+	revision: 15,
 	files: [
 		{ name: 'paperdoll.js', data: PAPERDOLL_AE_JS },
 		{ name: 'paperdoll.d.ts', data: PAPERDOLL_AE_DTS },

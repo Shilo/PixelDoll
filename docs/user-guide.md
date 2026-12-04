@@ -528,7 +528,8 @@ to keep the art crisp.
 
 To support attacking while walking, turn on **Moving attack layers** in Export for a supported engine, then enable
 layered playback in your game. See the [action-layer runtime options](architecture/javascript-runtime.md#one-shot-actions-over-a-loop)
-for the API and artwork requirements.
+for the API and artwork requirements. The runtime's check covers only the art and the worn gear. Your game decides the
+rest, such as whether the character is grounded, unmounted, moving with its Walk clip and facing the attack.
 
 ### Play your Play mode animations in a game
 
@@ -548,6 +549,11 @@ and turns to the nearest view that has art, so a character with only east and we
 north-east. For a side-scroller, turn on `side_scroller` so attacks show only side views, as the Side-scroller does.
 The other engines use `playRole` and `sideScroller` (`PlayRole` in Unity). Play mode's run speed, jump timing and
 mounts stay in PixelDoll. Each export's README and AGENTS.md give the details.
+
+Ask for an attack again in a new facing and it starts over. To steer one that is already playing without losing its progress, resolve the
+role and turn with `setDirection` when the pick is the clip already playing; a different clip starts over. Gear that
+lacks art for part of a clip in a facing is hidden for that whole clip in that facing, so it never blinks, and it shows
+again where it is complete.
 
 ### Export finished sheets or editable artwork
 

@@ -335,7 +335,7 @@ export class Paperdoll {
     const frame = this.body.anims.currentFrame;
     if (!frame) return;
     const name = frame.textureFrame, cell = +name.slice(name.lastIndexOf('_') + 1);
-    const draws = drawList(this.m, this.equipped, this.anim, this.dir, cell);
+    const draws = exportedDraws(this.m, this.equipped, this.anim, this.dir, cell);
     for (const n of this.nodes) {
       const order = draws.findIndex((draw) => draw.slot.id === n.slot.id && draw.layer.role === n.role);
       const hit = draws[order];
@@ -353,7 +353,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 14,
+	revision: 15,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }

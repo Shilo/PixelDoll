@@ -13,6 +13,7 @@ import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
 import { gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
+import { itemComplete, layerCell } from '../../lib/runtime/paperdoll.js';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
 import type {
@@ -171,15 +172,6 @@ export function buildPresentation(
 	];
 	if (!directions.length) metadataIssues.push('No declared character directions');
 	const visible = new WeakMap<Img, boolean>();
-	const validImage = (image: Img | undefined, width?: number, height?: number): image is Img =>
-		!!image &&
-		Number.isInteger(image.w) &&
-		Number.isInteger(image.h) &&
-		image.w > 0 &&
-		image.h > 0 &&
-		image.data.length === image.w * image.h * 4 &&
-		(width === undefined || image.w === width) &&
-		(height === undefined || image.h === height);
 	const hasPixels = (image: Img): boolean => {
 		if (!visible.has(image))
 			visible.set(
@@ -203,25 +195,11 @@ export function buildPresentation(
 		const key = `${clip}/${direction}/${index}`,
 			cached = cache.get(key);
 		if (cached) return cached;
-		let at: DirectionName | undefined = direction;
-		const seen = new Set<DirectionName>();
-		let result: CheckedCell = { valid: false, visible: false };
-		while (at && !seen.has(at)) {
-			seen.add(at);
-			const cells = layer.cells?.[clip]?.[at];
-			if (cells) {
-				if (!Object.hasOwn(cells, index)) break; // A missing entry is not authored transparency.
-				const hash = cells[index];
-				if (hash === null) result = { valid: true, visible: false, source: at };
-				else if (typeof hash === 'string') {
-					const image = project.layerImages?.get(layer)?.get(hash) ?? project.images.get(hash);
-					if (validImage(image, layer.cell?.w ?? m.rig.cell.w, layer.cell?.h ?? m.rig.cell.h))
-						result = { valid: true, visible: hasPixels(image), source: at };
-				}
-				break;
-			}
-			at = m.rig.directions.find((d) => d.id === at)?.mirrorOf;
-		}
+		// The exports' rule (layerCell): a missing entry is a gap, null is authored transparency.
+		const read = layerCell(project, layer, clip, direction, index);
+		const result: CheckedCell = read.valid
+			? { valid: true, visible: !!read.image && hasPixels(read.image), source: read.source }
+			: { valid: false, visible: false };
 		cache.set(key, result);
 		return result;
 	};
@@ -257,19 +235,8 @@ export function buildPresentation(
 		}
 		const key = `${clip}/${direction}/${cells.join(',')}`;
 		if (cache.has(key)) return cache.get(key)!;
-		if (!item.layers.length || !cells.length) return false;
-		const coverage = item.id === m.rig.baseItem ? null : new Set<string>(item.coverage);
-		const valid = cells.every((index) =>
-			item.layers.every((layer) => {
-				const c = cell(layer, clip, direction, index);
-				return (
-					c.valid &&
-					(!coverage ||
-						coverage.has(`${clip}/${direction}/${index}`) ||
-						(!!c.source && coverage.has(`${clip}/${c.source}/${index}`)))
-				);
-			})
-		);
+		// The rule the export bakes into export.omissions, so exported games hide the same gear.
+		const valid = itemComplete(m, item, clip, direction, cells, cell);
 		cache.set(key, valid);
 		return valid;
 	};

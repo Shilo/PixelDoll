@@ -119,7 +119,7 @@ ${Object.values(runtimeSources)
     const draws = action ? exportedActionDraws(m, d.equipped,
       { clip: action.move.id, direction: action.dir, cell: sampleTimeline(action.move.frames, action.elapsed, false) },
       action.lower, action.layered)
-      : drawList(m, d.equipped, a.id, d.dir, d.cell).map((draw) => ({ ...draw, ...pose, part: null, point: { x: 0, y: 0 } }));
+      : exportedDraws(m, d.equipped, a.id, d.dir, d.cell).map((draw) => ({ ...draw, ...pose, part: null, point: { x: 0, y: 0 } }));
     for (const draw of draws) {
       const { item, layer: l, clip, direction, cell, part, point } = draw;
       const name = names[item.id][l.id], key = (part || '') + name;

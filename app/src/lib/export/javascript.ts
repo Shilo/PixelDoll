@@ -242,7 +242,7 @@ export class Paperdoll {
     const walk = this.#walk(), action = this.#actionPose(), { rig } = this.manifest;
     const draws = action
       ? exportedActionDraws(this.manifest, this.#items, action, this.#action.lower, this.#action.layered)
-      : walk ? drawList(this.manifest, this.#items, walk.clip, walk.direction, walk.cell)
+      : walk ? exportedDraws(this.manifest, this.#items, walk.clip, walk.direction, walk.cell)
         .map((draw) => ({ ...draw, ...walk, part: null, point: { x: 0, y: 0 } })) : [];
     return draws.map(({ item, layer, clip, direction, cell, part, point, z }) => {
       const { w, h, x, y } = layerFrame(rig, layer);
@@ -333,7 +333,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 7,
+	revision: 8,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },

@@ -161,7 +161,31 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 		materials: [],
 		provenance: [],
 		prompt: '',
-		layers: [{ id: 'main', role: 'fg', z, cells: { idle: { south: [image] } } }]
+		layers: [
+			{
+				id: 'main',
+				role: 'fg',
+				z,
+				cells: {
+					idle: { south: [image] },
+					walk: { south: [image, image], east: [image, image] },
+					attack: { south: [image, image] }
+				}
+			}
+		],
+		...(slot === 'body'
+			? {}
+			: {
+					coverage: [
+						'idle/south/0',
+						'walk/south/0',
+						'walk/south/1',
+						'walk/east/0',
+						'walk/east/1',
+						'attack/south/0',
+						'attack/south/1'
+					]
+				})
 	});
 	const project: Project = {
 		images: new Map([
@@ -177,20 +201,47 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 				baseHash,
 				cell: { w: 64, h: 64 },
 				pivot: { x: 32, y: 60 },
-				directions: [{ id: 'south' }],
-				animations: [{ id: 'idle', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] }]
+				directions: [{ id: 'south' }, { id: 'east' }],
+				animations: [
+					{ id: 'idle', cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] },
+					...['walk', 'attack'].map((id) => ({
+						id,
+						cells: 2,
+						loop: id === 'walk',
+						frames: [
+							{ cell: 0, ms: 100 },
+							{ cell: 1, ms: 100 }
+						]
+					}))
+				]
 			},
 			slots: [
 				{ id: 'body', class: 'base', z: 10 },
-				{ id: 'head', class: 'rigid', z: 130, clips: ['body'] }
+				{ id: 'hair', class: 'rigid', z: 120 },
+				{ id: 'head', class: 'rigid', z: 130, clips: ['body'], hides: ['hair'] }
 			],
-			items: [item('base', 'body', 10, b), item('hat', 'head', 130, h)],
+			items: [
+				item('base', 'body', 10, b),
+				item('hair', 'hair', 120, h),
+				item('hat', 'head', 130, h)
+			],
 			materials: [],
 			presets: [
-				{ id: 'default', name: 'Default', items: { body: 'base', head: 'hat' }, variants: {} }
+				{
+					id: 'default',
+					name: 'Default',
+					items: { body: 'base', hair: 'hair', head: 'hat' },
+					variants: {}
+				}
 			]
 		}
 	};
+	const hatItem = project.manifest.items[2];
+	hatItem.layers[0].cells!.walk!.south![1] = null;
+	hatItem.layers[0].cells!.attack!.south![1] = null;
+	hatItem.coverage = hatItem.coverage!.filter(
+		(cell) => cell !== 'walk/south/1' && cell !== 'attack/south/1'
+	);
 	const exported = await exportFiles(project, { engines: ['unity'], baked: true });
 	expect(exported.errors).toEqual([]);
 	const files = new Map(exported.entries.map((entry) => [entry.name, entry.data]));
@@ -204,17 +255,45 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 	over(visible, hat);
 	const expected = composeCell(project, project.manifest.presets[0].items, 'idle', 'south', 0);
 	expect(visible).toEqual(expected);
-	expect(await decodePngBytes(files.get('sprites/outfits/default/idle.png')!)).toEqual(expected);
+	const idleSheet = await decodePngBytes(files.get('sprites/outfits/default/idle.png')!);
+	expect(idleSheet.w).toBe(expected.w);
+	expect(idleSheet.data.slice(0, expected.data.length)).toEqual(expected.data);
 	const text = new TextDecoder(),
 		data = JSON.parse(text.decode(files.get('unity/pixeldoll_unity.json'))) as ReturnType<
 			typeof unityJson
 		>;
 	expect(data.items.find((entry) => entry.id === 'base~hat')?.variantOf).toBe('base');
+	expect(data.omissions).toEqual([
+		{ clip: 'walk', direction: 'south', items: ['hat'] },
+		{ clip: 'attack', direction: 'south', items: ['hat'] }
+	]);
+	const m = JSON.parse(text.decode(files.get('manifest.json'))) as Project['manifest'];
+	delete m.export?.omissions;
+	expect(unityJson(m).omissions).toEqual([]);
+	expect(data.slots.find((slot) => slot.id === 'head')?.hides).toContain('hair');
 	// The generated C# cannot be executed by Vitest: guard the resolver integration as well as the actual PNGs.
 	const runtime = text.decode(files.get('unity/Runtime/Paperdoll.cs'));
 	expect(runtime).toMatch(
-		/Item\(Shown\(n\.slot == BaseSlot \? data\.baseItem : equipped\.Find\(x => x\.slot == n\.slot\)\?\.item\)\)/
+		/Item\(Shown\(n\.slot == BaseSlot \? data\.baseItem : outfit\.Find\(x => x\.slot == n\.slot\)\?\.item, outfit\)\)/
 	);
+	expect(runtime).toContain('row.clip == anim && row.direction == dir');
+	expect(runtime).toContain('if (omitted == null || omitted.Length == 0) return equipped;');
+	expect(runtime).toContain(
+		'var outfit = DrawOutfit(action?.id ?? anim, action == null ? dir : actionDirection);'
+	);
+	expect(runtime).toContain('var hidden = HiddenSlots(outfit);');
+	expect(runtime).toContain('foreach (var e in outfit)');
+	expect(runtime).toContain('RenderStack(visible, anim, dir, cell, "", outfit, hidden');
+	expect(runtime).toContain(
+		'RenderStack(visible, action.id, actionDirection, upperCell, "", outfit, hidden'
+	);
+	expect(runtime).toContain(
+		'RenderStack(visible, actionWalk, actionDirection, actionLowerCell, "lower", outfit, hidden'
+	);
+	expect(runtime).toContain(
+		'RenderStack(visible, action.id, actionDirection, upperCell, "upper", outfit, hidden'
+	);
+	expect(runtime).toContain('var outfit = DrawOutfit(anim, dir);');
 	const importer = text.decode(files.get('unity/Editor/PixelDollImporter.cs'));
 	expect(importer.indexOf('doll.Sync();')).toBeGreaterThan(
 		importer.indexOf('doll.clock.sprite = body[')

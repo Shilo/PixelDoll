@@ -6,7 +6,7 @@ import { handHides, hidesOf, layerFrame, variantCovers } from '../compose/compos
 import { portableAssetName } from './paths.ts';
 import { exportUnit } from '../rig/rig.ts';
 
-const UNITY_RUNTIME_REVISION = 6;
+const UNITY_RUNTIME_REVISION = 7;
 const UNITY_RUNTIME_FORMAT = 2;
 
 function exportId(m: Manifest): string {
@@ -35,7 +35,7 @@ export function unityJson(m: Manifest, folder = false) {
 		pivotY: rig.pivot.y,
 		ppu: m.export?.pixelsPerUnit ?? exportUnit(rig),
 		baseItem: rig.baseItem,
-		actionOmissions: m.actionLayers?.omissions ?? [],
+		omissions: m.export?.omissions ?? [],
 		actionPairs:
 			m.actionLayers?.pairs.map((pair) => ({
 				...pair,
@@ -116,7 +116,7 @@ namespace PixelDoll
 {
     [Serializable] public class PdActionHip { public int x, y; public bool present; }
     [Serializable] public class PdActionCell { public bool eligible; public int x, y; }
-    [Serializable] public class PdActionOmission { public string clip, direction; public string[] items; }
+    [Serializable] public class PdOmission { public string clip, direction; public string[] items; }
     [Serializable] public class PdActionPair { public string walk, action, direction; public int upperCells; public string[] blocked; public PdActionCell[] cells; public PdActionHip[] lowerHip, upperHip; }
     [Serializable] public class PdFrame { public int cell; public int ms; }
     [Serializable] public class PdAnim { public string id; public bool loop; public int cells; public PdFrame[] frames; public string[] directions; }
@@ -143,7 +143,7 @@ namespace PixelDoll
         public PdRole[] roles;
         public PdAnim[] animations;
         public PdActionPair[] actionPairs;
-        public PdActionOmission[] actionOmissions;
+        public PdOmission[] omissions;
         public PdSlot[] slots;
         public PdItem[] items;
         public PdEquip[] preset;
@@ -436,8 +436,10 @@ namespace PixelDoll
         {
             var pair = ActionPair(walk, dir, anim);
             if (pair == null) return false;
-            var hidden = HiddenSlots();
-            return !equipped.Exists(e => !hidden.Contains(e.slot) && Array.IndexOf(pair.blocked, Shown(e.item)) >= 0);
+            // The outfit the action draws: gear its frames leave out neither shows nor hides other slots.
+            var outfit = DrawOutfit(anim, dir);
+            var hidden = HiddenSlots(outfit);
+            return !outfit.Exists(e => !hidden.Contains(e.slot) && Array.IndexOf(pair.blocked, Shown(e.item, outfit)) >= 0);
         }
 
         public string PlayAction(string anim, string dir)
@@ -553,10 +555,11 @@ namespace PixelDoll
                 }
             }
             ParsePose(s.name, out var anim, out var dir, out var cell);
-            var hidden = HiddenSlots();
+            var outfit = DrawOutfit(action?.id ?? anim, action == null ? dir : actionDirection);
+            var hidden = HiddenSlots(outfit);
             foreach (var renderer in upperNodes) renderer.enabled = false;
             var visible = new List<(SpriteRenderer renderer, int z, int order)>();
-            if (action == null) RenderStack(visible, anim, dir, cell, "", hidden, false, Vector3.zero);
+            if (action == null) RenderStack(visible, anim, dir, cell, "", outfit, hidden, false, Vector3.zero);
             else
             {
                 var elapsed = actionElapsed;
@@ -574,13 +577,12 @@ namespace PixelDoll
                 }
                 var offset = actionLayered
                     ? PairOffset(actionWalk, actionDirection, actionLowerCell, action.id, upperCell) : null;
-                var omitted = Array.Find(data.actionOmissions, row => row.clip == action.id && row.direction == actionDirection)?.items;
-                if (offset == null) RenderStack(visible, action.id, actionDirection, upperCell, "", hidden, false, Vector3.zero, omitted);
+                if (offset == null) RenderStack(visible, action.id, actionDirection, upperCell, "", outfit, hidden, false, Vector3.zero);
                 else
                 {
-                    RenderStack(visible, actionWalk, actionDirection, actionLowerCell, "lower", hidden, false, Vector3.zero, omitted);
-                    RenderStack(visible, action.id, actionDirection, upperCell, "upper", hidden, true,
-                        new Vector3(offset.Value.x / data.ppu, -offset.Value.y / data.ppu), omitted);
+                    RenderStack(visible, actionWalk, actionDirection, actionLowerCell, "lower", outfit, hidden, false, Vector3.zero);
+                    RenderStack(visible, action.id, actionDirection, upperCell, "upper", outfit, hidden, true,
+                        new Vector3(offset.Value.x / data.ppu, -offset.Value.y / data.ppu));
                 }
             }
             visible.Sort((a, b) => a.z != b.z ? a.z.CompareTo(b.z) : a.order.CompareTo(b.order));
@@ -595,14 +597,23 @@ namespace PixelDoll
             cell = int.Parse(name.Substring(c2 + 1));
         }
 
-        HashSet<string> HiddenSlots()
+        List<PdEquip> DrawOutfit(string anim, string dir)
+        {
+            var omitted = data.omissions == null ? null :
+                Array.Find(data.omissions, row => row.clip == anim && row.direction == dir)?.items;
+            if (omitted == null || omitted.Length == 0) return equipped;
+            // The item shown in the slot (a tuck variant has its own art) decides, as in Play mode.
+            return equipped.FindAll(e => Array.IndexOf(omitted, Shown(e.item, equipped)) < 0);
+        }
+
+        HashSet<string> HiddenSlots(List<PdEquip> outfit)
         {
             var hidden = new HashSet<string>();
             var baseItem = Item(data.baseItem);
             if (baseItem != null)
                 foreach (var h in baseItem.hasHides ? baseItem.hides : Slot(BaseSlot)?.hides ?? Array.Empty<string>()) hidden.Add(h);
             var worn = new List<PdItem>();
-            foreach (var e in equipped)
+            foreach (var e in outfit)
             {
                 if (e.slot == BaseSlot) continue;
                 var it = Item(e.item);
@@ -619,17 +630,17 @@ namespace PixelDoll
             return hidden;
         }
 
-        void RenderStack(List<(SpriteRenderer renderer, int z, int order)> visible, string anim, string dir, int cell, string part, HashSet<string> hidden, bool upper, Vector3 offset, string[] omitted = null)
+        void RenderStack(List<(SpriteRenderer renderer, int z, int order)> visible, string anim, string dir, int cell, string part, List<PdEquip> outfit, HashSet<string> hidden, bool upper, Vector3 offset)
         {
             string name = anim + "_" + dir + "_" + cell;
             for (int i = 0; i < nodes.Count; i++)
             {
                 var n = nodes[i];
-                var it = Item(Shown(n.slot == BaseSlot ? data.baseItem : equipped.Find(x => x.slot == n.slot)?.item));
+                var it = Item(Shown(n.slot == BaseSlot ? data.baseItem : outfit.Find(x => x.slot == n.slot)?.item, outfit));
                 var layer = it == null ? null : Array.Find(it.layers, l => l.role == n.role);
                 var renderer = upper ? UpperNode(i) : n.renderer;
                 renderer.enabled = false;
-                if (layer == null || hidden.Contains(n.slot) || (omitted != null && Array.IndexOf(omitted, it.id) >= 0)) continue;
+                if (layer == null || hidden.Contains(n.slot)) continue;
                 var key = (part.Length == 0 ? "" : part + ":") + it.id + "/" + layer.id;
                 if (!maps.TryGetValue(key, out var m) || !m.TryGetValue(name, out var sp)) continue;
                 renderer.sprite = Recolor(it, sp);
@@ -721,14 +732,15 @@ namespace PixelDoll
 
         PdItem Item(string id) => string.IsNullOrEmpty(id) ? null : Array.Find(data.items, i => i.id == id);
         /// The item drawn for an equipped id: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it exists.
-        string Shown(string id)
+        string Shown(string id, List<PdEquip> outfit)
         {
+            if (string.IsNullOrEmpty(id)) return id;
             string shown = id;
             int count = 0;
             foreach (var variant in data.items)
             {
                 var required = variant.underAll ?? Array.Empty<string>();
-                if (variant.variantOf == id && required.Length > count && Array.TrueForAll(required, cover => equipped.Exists(e => e.item == cover)))
+                if (variant.variantOf == id && required.Length > count && Array.TrueForAll(required, cover => outfit.Exists(e => e.item == cover)))
                 {
                     shown = variant.id;
                     count = required.Length;

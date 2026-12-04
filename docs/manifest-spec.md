@@ -343,6 +343,7 @@ export interface ExportInfo {
   bakedCell?: { w: number; h: number }; // v1.3.1: cell of every baked sheet = union of all exported layers around the pivot
   bakedPivot?: { x: number; y: number }; //   (64 rig + 96 sword -> 96x96, pivot rig.pivot + 16); = rig cell/pivot without oversize
   roles?: Partial<Record<PlayRole, { clip: string; directions: string[] }[]>>; // role -> clips in fallback order
+  omissions?: { clip: string; direction: DirectionName; items: string[] }[]; // clips and facings with incomplete item art
 }
 type PlayRole =
   "idle" | "walk" | "run" | "jump" | "attack" | "attackUp" | "attackDown";
@@ -381,6 +382,13 @@ Runtimes expose `resolveRole(role, direction)` and `playRole(role, direction, re
 rows, in order, in `pixeldoll_unity.json`. Studio-only additions stay out of the API: mounting, run and walk playback
 speed, jump timing, the facing Preview shows as a last tie-break, and Play mode's choice of Attack up or Attack down
 from the aim (a game picks the role).
+
+`export.omissions` lists art gaps that the runtimes hide. There is one row for each exported clip and facing with at
+least one incomplete item. `items` names exported item ids, a tuck variant judged on its own art; the body and its variants
+are never listed. A runtime hides a listed item for the whole clip in that facing, before applying slot hides and tucks. The item
+stays equipped and shows again in clips and facings where it is complete, and a hidden item stops hiding other slots for
+those frames. For a playAction draw, the action clip's row applies to the whole frame. Export notes also list these
+gaps.
 
 ### Rider seat contact
 

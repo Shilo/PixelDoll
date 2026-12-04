@@ -7,6 +7,7 @@ import type {
 	Engine,
 	ExportInfo,
 	Item,
+	Layer,
 	Manifest,
 	PlayRole,
 	Preset,
@@ -20,7 +21,7 @@ import { bakedSheet, layerSheet, sheetLayerPath, sheetPath, sheetRow } from './s
 import { moveDirs, recolor, storeVariants, variantOf, variantRampOf } from '../dress/dress.ts';
 import { bakedFrame, layerFrame, tuckedId, variantCovers } from '../compose/compose.ts';
 import { validFrameEdits, validPaletteRepairs } from '../dress/item-palette.ts';
-import { resolvePreset } from '../runtime/paperdoll.js';
+import { exportOutfit, itemComplete, layerCell, resolvePreset } from '../runtime/paperdoll.js';
 import { bakedSheetPath, portablePathId } from './paths.ts';
 import { message, type Message } from '../message.ts';
 import { detachExportPalettes } from './palette-projection.ts';
@@ -404,6 +405,30 @@ function playRoles(
 	return Object.keys(roles).length ? roles : undefined;
 }
 
+/** The gear each exported clip's facing leaves out, as Play mode hides gear missing any of the clip's frames there
+ *  (itemComplete). The body and its variants always show. */
+function playOmissions(p: Project, m: Manifest): NonNullable<ExportInfo['omissions']> {
+	const source = new Map(p.manifest.items.map((item) => [item.id, item]));
+	const gear = m.items.filter(
+		(item) => item.id !== m.rig.baseItem && item.variantOf !== m.rig.baseItem
+	);
+	const cell = (layer: Layer, clip: string, direction: DirectionName, index: number) =>
+		layerCell(p, layer, clip, direction, index);
+	return m.rig.animations.flatMap((clip) => {
+		const cells = [...new Set(clip.frames.map((frame) => frame.cell))];
+		if (!cells.length) return [];
+		return (clip.directions ?? []).flatMap((direction) => {
+			const items = gear
+				.filter((item) => {
+					const original = source.get(item.id);
+					return !!original && !itemComplete(p.manifest, original, clip.id, direction, cells, cell);
+				})
+				.map(({ id }) => id);
+			return items.length ? [{ clip: clip.id, direction, items }] : [];
+		});
+	});
+}
+
 /** project manifest -> exported manifest.json: cells dropped, sheet paths added, stale items excluded. */
 export function exportManifest(
 	p: Project,
@@ -510,6 +535,7 @@ export function exportManifest(
 		}
 	}
 	const roles = playRoles(m, o.roles);
+	const omissions = playOmissions(p, m);
 	m.export = {
 		exportedAt: o.exportedAt ?? new Date().toISOString(),
 		layout: 'pixeldoll-sheets/2',
@@ -522,7 +548,8 @@ export function exportManifest(
 					bakedPivot: { x, y }
 				}))(bakedFrame(m))
 			: {}),
-		...(roles ? { roles } : {})
+		...(roles ? { roles } : {}),
+		...(omissions.length ? { omissions } : {})
 	};
 	return { manifest: m, warnings, warningMessages };
 }
@@ -574,7 +601,9 @@ export function genericFiles(
 			for (const a of rig.animations)
 				files.push({
 					name: bakedSheetPath(pr.id, a.id),
-					data: bakedSheet(outfitProject(p, m, pr), pr.items, a.id, bf)
+					data: bakedSheet(outfitProject(p, m, pr), pr.items, a.id, bf, (items, dir) =>
+						exportOutfit(m, items, a.id, dir)
+					)
 				});
 	return files;
 }

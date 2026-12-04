@@ -19,7 +19,6 @@ export interface Manifest {
 
 export interface ActionLayers {
 	planes: ActionPlane[];
-	omissions?: { clip: string; direction: DirectionName; items: string[] }[];
 	pairs: {
 		walk: string;
 		action: string;
@@ -311,6 +310,9 @@ export interface ExportInfo {
 	 *  their fallbacks), as public clip IDs, each with the facings Play mode can play it in. `resolveRole`/`playRole`
 	 *  turn an action to the nearest of those facings exactly as Play mode does. An absent action has no clip. */
 	roles?: Partial<Record<PlayRole, RoleCandidate[]>>;
+	/** Equipped gear a clip's facing leaves out, as Play mode hides gear with frames missing there: one row per clip and
+	 *  facing with any, listing exported item IDs (never the body). Runtimes drop them before hides and tucks. */
+	omissions?: { clip: string; direction: DirectionName; items: string[] }[];
 }
 
 export interface RoleCandidate {

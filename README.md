@@ -84,7 +84,8 @@ doll.play_role("idle", Vector2.ZERO)      # stop, keeping the current facing
 Every runtime has the same calls (`playRole` and `resolveRole` in JavaScript, Phaser, Phaser AE and GDevelop; `PlayRole`
 and `ResolveRole` in Unity). See [Play mode actions](docs/manifest-spec.md) in the manifest reference. The runtime APIs also cover
 turning, applying saved outfits, changing exported palette variants, and playing one-shot actions. Compatible
-exports can layer an attack over a walk. See the [Godot demo walkthrough](docs/user-guide.md#try-the-runtime-in-godot)
+exports can layer an attack over a walk. An attack can also be steered mid-swing, and gear missing art for part of a
+clip stays hidden for that clip in that facing instead of blinking. See the [Godot demo walkthrough](docs/user-guide.md#try-the-runtime-in-godot)
 and [runtime operations by engine](docs/architecture/javascript-runtime.md#cross-engine-behavior-contract).
 
 ## Costs, saving, and help
