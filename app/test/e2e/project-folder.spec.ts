@@ -77,12 +77,12 @@ const setLookVariant = (page: Page, material: string, variant: string | null) =>
 		{ material, variant }
 	);
 
-const inSyncVariant = async (page: Page, path: string, material: string) => {
+const inSyncVariant = async (page: Page, path: string) => {
 	const text = await folderText(page, path);
 	if (!text) return null;
 	try {
 		const manifest = JSON.parse(text);
-		return (manifest.presets?.[0]?.variants?.[material] ?? null) as string | null;
+		return (manifest.presets?.[0]?.variants?.base_body_1 ?? null) as string | null;
 	} catch {
 		return 'invalid JSON';
 	}
@@ -223,12 +223,12 @@ test('two tabs: turning off Update automatically in one tab blocks the other, an
 	// Update now ignores the automatic choice and publishes the latest look.
 	await row.getByRole('button', { name: 'Update now' }).click();
 	// The status already read Up to date before the click, so wait for the file itself.
-	await expect.poll(() => inSyncVariant(page, manifestPath, material)).toBe('review-red');
+	await expect.poll(() => inSyncVariant(page, manifestPath)).toBe('review-red');
 	await expect(row.getByRole('status')).toHaveText('Up to date');
 	// A later change leaves the folder behind, so it stops claiming to be up to date.
 	await setLookVariant(page, material, null);
 	await expect(row.getByRole('status')).toHaveText('');
-	expect(await inSyncVariant(page, manifestPath, material)).toBe('review-red');
+	expect(await inSyncVariant(page, manifestPath)).toBe('review-red');
 	expect(errors).toEqual([]);
 	expect(otherErrors).toEqual([]);
 });
@@ -259,7 +259,7 @@ test('rapid edits and Update now clicks settle on the last look with no repeated
 		state.setVariant(material, 'review-red');
 		await state.flushSave();
 	}, material);
-	await expect.poll(() => inSyncVariant(page, manifestPath, material)).toBe('review-red');
+	await expect.poll(() => inSyncVariant(page, manifestPath)).toBe('review-red');
 	await expect(row.getByRole('status')).toHaveText('Up to date');
 	// One more click rewrites nothing.
 	const settled = await folderText(page, manifestPath);
@@ -326,7 +326,7 @@ test('switching characters while a publish is running keeps the folder and the o
 		w.__release?.();
 	});
 	// The held publish finishes into the first character's folder, not the open one.
-	await expect.poll(() => inSyncVariant(page, manifestPath, material)).toBe('review-red');
+	await expect.poll(() => inSyncVariant(page, manifestPath)).toBe('review-red');
 	// Back on the first character the held publish completed normally.
 	await page.evaluate(async (id) => {
 		const statePath = '/src/studio/state.svelte.ts',
@@ -339,7 +339,7 @@ test('switching characters while a publish is running keeps the folder and the o
 	await expect(firstRow.getByRole('alert')).toHaveCount(0);
 	const published = await folderText(page, manifestPath);
 	expect(JSON.parse(published!).name).toBe('Export settings test');
-	expect(await inSyncVariant(page, manifestPath, material)).not.toBe('invalid JSON');
+	expect(await inSyncVariant(page, manifestPath)).not.toBe('invalid JSON');
 	expect(errors).toEqual([]);
 });
 

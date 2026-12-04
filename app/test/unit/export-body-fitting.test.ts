@@ -309,7 +309,7 @@ test('scoped ZIPs keep fitting review after the body returns to its previous has
 		const itemOrOutfit = !!scope && !('moveId' in scope);
 		expect(engine.items.map(({ id }) => id)).toEqual(itemOrOutfit ? ['base'] : ['base', 'scarf']);
 		expect(engine.presets[0].items.head).toBeUndefined();
-		expect(engine.presets[0].variants.base).toBe('');
+		expect(engine.presets[0].variants.base_1).toBe('');
 		const moveOnly = !!scope && 'moveId' in scope;
 		expect(engine.rig.animations.map(({ id }) => id)).toEqual(
 			moveOnly ? ['rest'] : ['rest', 'walk']

@@ -8,6 +8,7 @@ import { editIdentity } from '../../src/lib/store/identity.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { drawList, resolvePreset, validEquipment } from '../../src/lib/runtime/paperdoll.js';
+import { variantOf } from '../../src/lib/runtime/colors.js';
 
 const fixture = () =>
 	loadFixture(
@@ -30,6 +31,37 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 	editIdentity(source, internal, base, undefined, 'travel_body');
 	editIdentity(source, internal, hair, 'Braids', 'travel_hair');
 	editIdentity(source, internal, hat, undefined, 'travel_hat');
+	const hairItem = source.items.find(({ id }) => id === hair)!;
+	const hatItem = source.items.find(({ id }) => id === hat)!;
+	for (const [item, id] of [
+		[hairItem, 'internal_hair_color'],
+		[hatItem, 'internal_hat_color']
+	] as const) {
+		item.materials = [id];
+		source.materials.push({
+			owner: item.id,
+			id,
+			label: item.name,
+			ramp: ['#45382e'],
+			variants: { red: ['#a84637'] }
+		});
+	}
+	source.materials[0].linkTo = 'internal_hat_color';
+	source.presets[0].variants = { internal_hat_color: 'red' };
+	const layer = hairItem.layers[0];
+	const [after, before] = layer.cells!.walk!.south!;
+	hairItem.paletteRepairs = [
+		{
+			version: 'neutral-owned-v1',
+			materialId: 'internal_hair_color',
+			anim: 'walk',
+			dir: 'south',
+			frames: [
+				{ cell: 0, changedPixels: 1, layers: [{ id: layer.id, before: before!, after: after! }] }
+			]
+		}
+	];
+	const editable = structuredClone(source);
 	expect(() => editIdentity(source, internal, hat, undefined, 'travel_hair')).toThrow(
 		/already|uses/
 	);
@@ -52,8 +84,18 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 	});
 	expect(exported.items.find((item) => item.id === 'travel_hair~travel_hat')).toMatchObject({
 		variantOf: 'travel_hair',
-		under: 'travel_hat'
+		under: 'travel_hat',
+		materials: ['travel_hair_1']
 	});
+	expect(exported.materials).toEqual([
+		expect.objectContaining({ id: 'travel_hair_1', owner: 'travel_hair', linkTo: 'travel_hat_1' }),
+		expect.objectContaining({ id: 'travel_hat_1', owner: 'travel_hat' })
+	]);
+	expect(exported.presets[0].variants).toEqual({ travel_hat_1: 'red' });
+	expect(variantOf(exported, exported.presets[0].variants, 'travel_hair_1')).toBe('red');
+	expect(exported.items.find(({ id }) => id === 'travel_hair')!.paletteRepairs![0].materialId).toBe(
+		'travel_hair_1'
+	);
 	expect(validEquipment(exported, 'hair', 'travel_hair')).toBe(true);
 	expect(validEquipment(exported, 'hair', hair)).toBe(false);
 	expect(resolvePreset(exported, exported.presets[0]).items.base).toBe('travel_body');
@@ -66,7 +108,8 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 		)
 	).toBe(true);
 	const restored = await readCharacterZip(await zip(result.entries));
-	expect(restored.project.manifest).toEqual(source);
+	expect(restored.project.manifest).toEqual(editable);
+	expect(source).toEqual(editable);
 	expect(source.rig.baseItem).toBe(base);
 	expect(source.items.find((item) => item.id === hair)).toMatchObject({
 		name: 'Braids',

@@ -34,11 +34,13 @@ Animation `itemDrawing` records the Add a move sheet's Items on this move choice
   `0..h`): `{x: 32, y: 60}` on a 64 cell is the line between columns 31/32 at the bottom edge of row 59.
 - **Directions** use PixelLab's `Direction` enum: `south, south-east, east, north-east, north, north-west, west, south-west`.
 - **Internal IDs** match `^[a-z0-9][a-z0-9_-]*$`, are unique within their list, and do not change on rename.
-- **Export IDs** are optional `exportId` values on the character manifest and its items. Studio assigns a stable character
-  default; an item defaults to its internal `id`. Edited IDs match the same pattern, are at most 40 characters, and cannot
-  be reserved Windows path names. Existing implicit IDs remain usable until explicitly edited; newly created items get a
-  portable default. Item Export IDs must be unique within the character, including the body. Choose different
-  character Export IDs for distinct characters that share a game project. `name` is a label, not a game key or a prompt.
+- **Export IDs** are `exportId` values on the character manifest and its items. Studio derives defaults from display names.
+  It applies Unicode NFKD normalization, removes combining marks, lowercases, replaces runs outside `a-z` and `0-9` with
+  underscores and trims them. An unusable item name falls back to the slot's export name, then `item`. A character without
+  a usable name uses `character`. IDs are at most 40 characters including a collision suffix (`_2`, `_3` and so on), and
+  cannot be reserved Windows path names. Item IDs are unique within the character, including the body. New characters
+  reserve their IDs in the saved library. The Rename sheet can explicitly edit an ID. Changing a display name keeps its
+  assigned ID. Older implicit item IDs and automatic character IDs with a record suffix get a readable default on load.
 - **Moves** (`rig.animations[]`) may carry a display `name` and an `exportId` with the same rules, unique among the
   character's moves. Standing (internal ID `default`) always exports as `standing`; no explicit move Export ID can
   be `standing` or `default`. A saved move whose internal ID is literally `standing` and that has no explicit Export ID
@@ -47,17 +49,20 @@ Animation `itemDrawing` records the Add a move sheet's Items on this move choice
   Play-once export settings follow move Export IDs. **Outfits** have no separate Export ID: renaming one changes `presets[].id` (never `current`), since
   nothing else stores it.
 - The editable `project.json` preserves internal IDs and Export IDs separately. In `manifest.json`, game-facing item IDs
-  replace internal IDs consistently in equipment, presets, material owners and generated layer paths, and move Export
+  replace internal IDs consistently in equipment, presets, material owners and generated layer paths. Material IDs use the
+  owning item's Export ID followed by `_1`, `_2` and so on, in saved material order. Item material lists, palette links,
+  repair metadata and outfit color selections use the same projected IDs. Move Export
   IDs replace internal move IDs in every move-keyed field (frames, sheets, keypoints, depth exceptions, coverage and
   records). PixelLab provenance such as `source.template_animation_id` keeps the PixelLab name. Runtime callers use
   those exported IDs directly. Changing an Export ID can require updating existing game references; changing a display
   name does not. PixelLab character, request and job identifiers are unaffected.
-- Editable imports preserve the character Export ID, with a warning when another saved character uses it. Phaser isolates
+- Editable imports get a new character Export ID from the chosen name. Restoring the same character preserves its saved ID.
+  Aliases already published on different devices may collide after sync. The Rename sheet warns about collisions, and project
+  folder publishing checks whether the name is already taken. Phaser isolates
   loaded assets by URL as well as using public equipment IDs. Very long derived sheet and resource filenames use bounded
   stems; read paths from the manifest or generated loader rather than reconstructing them. RPG Maker uses `~` between the
   character Export ID and an additional outfit ID.
-- Export ZIP names use the character and, where applicable, item Export IDs. A new character gets its default once; a later
-  display-name edit never rebuilds that ID, even before the first export.
+- Export ZIP download names use display names. Game files and their generated layer paths use Export IDs.
 - **Cell key** for per-cell data: `"<anim>/<dir>/<cell>"`, e.g. `"walk/south/3"`.
 - **Hashes**: `"sha256:<hex>"` of the raw RGBA bytes (row-major, w·h·4), not of the PNG file, so re-encoding does not change it.
 - **Colors**: `"#rrggbb"` lower case. Exported PNGs preserve straight RGBA, including partial alpha.

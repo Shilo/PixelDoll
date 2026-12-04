@@ -1726,7 +1726,14 @@ test('Export takes the live current look and keeps a different saved outfit in t
 		await state.openProject(state.doc.id);
 		state.setVariant(material.id, 'audit-current');
 		await state.flushSave();
-		return { x: pixel % image.w, y: Math.floor(pixel / image.w), material: material.id };
+		const owned = project.manifest.materials.filter(
+			(candidate: { owner: string }) => candidate.owner === body.id
+		);
+		return {
+			x: pixel % image.w,
+			y: Math.floor(pixel / image.w),
+			material: `${body.exportId}_${owned.indexOf(material) + 1}`
+		};
 	});
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const dialog = page.getByRole('dialog'),
@@ -4673,7 +4680,7 @@ test('a linked project folder publishes, updates after changes, pauses on game e
 	await expect(row.getByRole('status')).toHaveText('Already up to date');
 	expect(await folderText(page, manifestPath)).toBe(first);
 
-	const stripPath = `game/${sub}/extras/strips/base/base/main/walk_south_strip2.png`;
+	const stripPath = `game/${sub}/extras/strips/base/base_body/main/walk_south_strip2.png`;
 	expect(await folderText(page, stripPath)).toBeNull();
 	await dialog.getByRole('checkbox', { name: 'Include direction strips' }).check();
 	await expect.poll(() => folderText(page, stripPath)).not.toBeNull();
@@ -4681,7 +4688,7 @@ test('a linked project folder publishes, updates after changes, pauses on game e
 
 	// A saved change republishes by itself.
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
-	const material = await page.evaluate(async () => {
+	await page.evaluate(async () => {
 		const statePath = '/src/studio/state.svelte.ts',
 			dbPath = '/src/lib/store/db.ts',
 			state = await import(statePath),
@@ -4703,11 +4710,11 @@ test('a linked project folder publishes, updates after changes, pauses on game e
 		await state.openProject(state.doc.id);
 		state.setVariant(material, 'folder-red');
 		await state.flushSave();
-		return material;
 	});
 	await expect
 		.poll(
-			async () => JSON.parse((await folderText(page, manifestPath))!).presets[0].variants[material]
+			async () =>
+				JSON.parse((await folderText(page, manifestPath))!).presets[0].variants.base_body_1
 		)
 		.toBe('folder-red');
 

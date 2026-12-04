@@ -208,7 +208,7 @@ test('encoded strips and oversized baked sheets match the compositor, including 
 	const m = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
 	expect(m.export?.bakedCell).toEqual({ w: 96, h: 96 });
 	expect(m.export?.bakedPivot).toEqual({ x: 48, y: 76 });
-	for (const pr of m.presets)
+	for (const pr of p.manifest.presets)
 		for (const a of m.rig.animations) {
 			const baked = await decodePngBytes(files.get(`sprites/outfits/${pr.id}/${a.id}.png`)!);
 			for (const [row, d] of m.rig.directions.entries())
@@ -291,10 +291,10 @@ test('stale exclusion preserves linked outfit palettes while removing dangling o
 	const files = new Map(result.entries.map((e) => [e.name, e.data]));
 	const m = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
 	expect(m.items.map((it) => it.id)).toEqual(['base', 'sword']);
-	expect(m.materials.map((mat) => mat.id)).toEqual(['skin', 'metal']);
+	expect(m.materials.map((mat) => mat.id)).toEqual(['base_1', 'sword_1']);
 	expect(m.materials[1].linkTo).toBeUndefined();
 	expect(m.materials[1].defaultVariant).toBe('azure');
-	expect(m.presets[1].variants.metal).toBe('tint:#ff0000');
+	expect(m.presets[1].variants.sword_1).toBe('tint:#ff0000');
 	expect(m.presets[0].items.main_hand).toBeNull();
 	for (const [i, pr] of m.presets.entries()) {
 		const expected = composeCell(

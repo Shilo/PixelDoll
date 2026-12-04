@@ -5728,6 +5728,7 @@ test('free item color matching is offline, scoped, persistent and preserves save
 			unscoped,
 			pixels: [...image.data.slice((40 * 96 + 40) * 4, (40 * 96 + 44) * 4)],
 			audit: item.paletteRepairs,
+			exportId: item.exportId as string,
 			selected: s.ui.selected,
 			anim: s.ui.anim,
 			dir: s.ui.dir
@@ -5785,11 +5786,17 @@ test('free item color matching is offline, scoped, persistent and preserves save
 		path = await file.path();
 	expect(path).not.toBeNull();
 	const entries = await unzip(new Uint8Array(readFileSync(path!)));
-	const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')!));
-	expect(
-		manifest.items.find((it: { id: string }) => it.id === fixture.itemId).paletteRepairs
-	).toHaveLength(1);
-	expect(manifest.materials).toEqual(fixture.materials);
+	const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')!)) as Manifest;
+	const item = manifest.items.find(({ id }) => id === after.exportId)!;
+	expect(item.paletteRepairs).toHaveLength(1);
+	expect(item.paletteRepairs![0].materialId).toBe(`${item.id}_1`);
+	const palette = ({
+		id: _id,
+		owner: _owner,
+		linkTo: _linkTo,
+		...data
+	}: Manifest['materials'][number]) => data;
+	expect(manifest.materials.map(palette)).toEqual(fixture.materials.map(palette));
 	expect(requests).toEqual([]);
 });
 
@@ -14294,7 +14301,7 @@ test('reviewed move animates a reassigned item and exports layered frames using 
 		loop: false,
 		cells: 8
 	});
-	const exportedHelmet = manifest.items.find((item) => item.id === 'helmet_steel');
+	const exportedHelmet = manifest.items.find((item) => item.id === 'steel_helmet');
 	expect(exportedHelmet?.slot).toBe('face');
 	expect(exportedHelmet?.coverage).toEqual(
 		expect.arrayContaining(images.map((_, index) => `walk/east/${index}`))

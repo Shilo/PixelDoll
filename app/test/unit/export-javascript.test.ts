@@ -98,7 +98,7 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 	doll.setVariants({});
 	expect(pixel(20, 19)).toEqual([255, 0, 0, 127]);
 	expect(other.layers().at(-1).colors.get(0x787878)).toBe(0x0000ff);
-	doll.setVariants({ hat: '' });
+	doll.setVariants({ hat_1: '' });
 	expect(pixel(20, 19)).toEqual([120, 120, 120, 127]);
 	doll.update(80);
 	doll.play('walk', 'east');

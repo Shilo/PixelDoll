@@ -449,6 +449,7 @@ export function exportManifest(
 	});
 	const m: Manifest = structuredClone({ ...src, items, slots, export: undefined });
 	for (const item of m.items) {
+		delete item.copiedFrom;
 		delete item.drawnFor;
 		delete item.twoHandedOutsideSlot;
 	}
