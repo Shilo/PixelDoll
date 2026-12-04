@@ -3713,7 +3713,6 @@
 		"cropBefore": "{name} antes de cortar, {frame}",
 		"cropAfter": "{name} después de cortar, {frame}",
 		"cropSave": "Guardar y cortar",
-		"keepEditing": "Seguir editando",
 		"cropSupport": "Las referencias y versiones anteriores guardadas para deshacer se cortan igual.",
 		"cropSupportFrame": "Una referencia o versión anterior",
 		"madeRoom": "Espacio hecho. Revisa la vista previa y guarda.",

@@ -3713,7 +3713,6 @@
 		"cropBefore": "Kesmeden önce {name}, {frame}",
 		"cropAfter": "Kestikten sonra {name}, {frame}",
 		"cropSave": "Kaydet ve kes",
-		"keepEditing": "Düzenlemeye devam et",
 		"cropSupport": "Geri alma için saklanan referanslar ve önceki sürümler de aynı şekilde kesilir.",
 		"cropSupportFrame": "Bir referans veya önceki sürüm",
 		"madeRoom": "Yer açıldı. Önizlemeyi kontrol edip kaydedin.",

@@ -3713,7 +3713,6 @@
 		"cropBefore": "{name} vor dem Zuschneiden, {frame}",
 		"cropAfter": "{name} nach dem Zuschneiden, {frame}",
 		"cropSave": "Speichern und abschneiden",
-		"keepEditing": "Weiter bearbeiten",
 		"cropSupport": "Referenzen und frühere Versionen zum Rückgängigmachen werden genauso beschnitten.",
 		"cropSupportFrame": "Eine Referenz oder frühere Version",
 		"madeRoom": "Platz geschaffen. Prüfe die Vorschau und speichere dann.",

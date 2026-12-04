@@ -3615,7 +3615,6 @@
 		"cropBefore": "切り取り前の{name}、{frame}",
 		"cropAfter": "切り取り後の{name}、{frame}",
 		"cropSave": "保存して切り取る",
-		"keepEditing": "編集を続ける",
 		"cropSupport": "元に戻すために保存された参照画像と以前の版も同じように切り取られます。",
 		"cropSupportFrame": "参照画像または以前の版",
 		"madeRoom": "余白を作りました。プレビューを確認して保存してください。",

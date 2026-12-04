@@ -150,7 +150,7 @@
 	title={t('adjustFrame.cropTitle')}
 	action={t('adjustFrame.cropSave')}
 	busyAction={t('directionsSheet.saving')}
-	cancel={t('adjustFrame.keepEditing')}
+	cancel={t('common.back')}
 	{busy}
 	{problem}
 	{blocked}

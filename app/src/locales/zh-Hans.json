@@ -3615,7 +3615,6 @@
 		"cropBefore": "裁剪前的{name}，{frame}",
 		"cropAfter": "裁剪后的{name}，{frame}",
 		"cropSave": "保存并裁剪",
-		"keepEditing": "继续编辑",
 		"cropSupport": "为撤销而保留的参考图和早期版本也会同样裁剪。",
 		"cropSupportFrame": "参考图或早期版本",
 		"madeRoom": "已腾出空间。请检查预览后保存。",

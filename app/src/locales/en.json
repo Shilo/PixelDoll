@@ -3713,7 +3713,6 @@
 		"cropBefore": "{name} before cropping, {frame}",
 		"cropAfter": "{name} after cropping, {frame}",
 		"cropSave": "Save and crop",
-		"keepEditing": "Keep editing",
 		"cropSupport": "References and earlier versions kept for undo are cropped the same way.",
 		"cropSupportFrame": "A reference or earlier version",
 		"madeRoom": "Room made. Check the preview, then save.",

@@ -1976,7 +1976,7 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(cut).toContainText('Character body');
 	await expect(cut.getByRole('img', { name: /^Character body before cropping/ })).toBeVisible();
 	await expect(cut.getByRole('img', { name: /^Character body after cropping/ })).toBeVisible();
-	await crop.getByRole('button', { name: 'Keep editing', exact: true }).click();
+	await crop.getByRole('button', { name: 'Back', exact: true }).click();
 	await expect(crop).toBeHidden();
 	await expect(frame).toBeVisible();
 	await expect(cropSave).toBeFocused();

@@ -3615,7 +3615,6 @@
 		"cropBefore": "자르기 전 {name}, {frame}",
 		"cropAfter": "자른 후 {name}, {frame}",
 		"cropSave": "저장하고 자르기",
-		"keepEditing": "계속 편집",
 		"cropSupport": "실행 취소용으로 보관한 참조 이미지와 이전 버전도 같은 방식으로 잘려요.",
 		"cropSupportFrame": "참조 이미지 또는 이전 버전",
 		"madeRoom": "공간을 만들었어요. 미리보기를 확인하고 저장하세요.",

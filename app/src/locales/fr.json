@@ -3713,7 +3713,6 @@
 		"cropBefore": "{name} avant la coupe, {frame}",
 		"cropAfter": "{name} après la coupe, {frame}",
 		"cropSave": "Enregistrer et couper",
-		"keepEditing": "Continuer à modifier",
 		"cropSupport": "Les références et versions antérieures gardées pour l’annulation sont coupées de la même façon.",
 		"cropSupportFrame": "Une référence ou une version antérieure",
 		"madeRoom": "Place faite. Vérifiez l’aperçu, puis enregistrez.",

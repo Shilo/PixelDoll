@@ -3615,7 +3615,6 @@
 		"cropBefore": "{name} sebelum dipotong, {frame}",
 		"cropAfter": "{name} sesudah dipotong, {frame}",
 		"cropSave": "Simpan dan potong",
-		"keepEditing": "Lanjut mengedit",
 		"cropSupport": "Referensi dan versi sebelumnya yang disimpan untuk membatalkan juga dipotong dengan cara yang sama.",
 		"cropSupportFrame": "Referensi atau versi sebelumnya",
 		"madeRoom": "Ruang dibuat. Periksa pratinjau, lalu simpan.",
