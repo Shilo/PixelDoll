@@ -242,9 +242,11 @@ async function current(projectId: string, stateId: string) {
 /** Free: price the remaining checks. A stopped check blocks the quote because it is never resent automatically. */
 export async function quoteStateJointFit(
 	projectId: string,
-	stateId: string
+	stateId: string,
+	/** The account an earlier approval was checked against: a key changed since refuses the quote. */
+	approvedRevision?: number
 ): Promise<StateJointFitQuote> {
-	assertAccount();
+	assertAccount(approvedRevision);
 	const keyRevision = getKeyRevision();
 	const random = crypto.getRandomValues(new Uint32Array(2));
 	const attempt = (random[0] & 0x1fffff) * 2 ** 32 + random[1];
@@ -522,15 +524,17 @@ async function save(review: StateJointFitReview): Promise<void> {
 export async function measureNewStateJoints(
 	projectId: string,
 	stateId: string,
-	/** Undefined: another account (or none) is connected than the one that approved the price. */
-	approved: number | undefined
+	/** The approved generations and the key revision its account was verified at; undefined: another account (or none) is
+	 *  connected than the one that approved the price. */
+	approved: { generations: number; keyRevision: number } | undefined
 ) {
 	try {
 		const { project } = await loadProject(projectId);
 		if (!(await stateJointFitTarget(project, stateId))?.views.length) return;
-		if (approved === undefined) throw changed();
-		const quote = await quoteStateJointFit(projectId, stateId);
-		if (quote.generations > approved) throw changed();
+		if (!approved) throw connect();
+		const quote = await quoteStateJointFit(projectId, stateId, approved.keyRevision);
+		if (quote.generations > approved.generations || quote.keyRevision !== approved.keyRevision)
+			throw changed();
 		const review = await measureStateJoints(quote);
 		if (review.views.length) await saveStateJointFit(review);
 		if (!review.notFitted.length && !review.unchecked.length) return;

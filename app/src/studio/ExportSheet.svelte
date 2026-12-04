@@ -580,9 +580,10 @@
 	// The layered export supplies its own coverage notes. RPG Maker needs the Studio estimate for the selected
 	// standing and walking views, since it bakes only parts of those clips.
 	const gaps = $derived.by(() => {
-		if (!engineManifest || !rpg || !store.project) return [];
+		if (!engineManifest || !rpg || !exportView) return [];
 		// Gear that follows its joint fills its gaps in the sheets, as the export bakes it (joint-follow.md).
-		const m = followView({ ...store.project, manifest: engineManifest }).manifest;
+		// Shared preview copies keep their images in the export view's project.
+		const m = followView({ ...exportView.project, manifest: engineManifest }).manifest;
 		const out: Message[] = [],
 			walk = rpgWalk;
 		const facing = (key: string) => {

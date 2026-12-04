@@ -124,6 +124,24 @@ test('a stale outfit save keeps pulled item rules and carries its own hide and f
 	});
 });
 
+test('a stale view changing one rule of an item keeps the change another tab made to its other rule', async () => {
+	const live = record(),
+		stale = structuredClone(live.manifest);
+	const rules = dressOf(stale).rules;
+	// Another tab saved new hide targets for the hat; this view only changes how it follows.
+	live.manifest.items[1].hides = ['hair'];
+	records.set(live.id, live);
+	stale.items[1].follow = 'move';
+	await saveDress(
+		live.id,
+		stale,
+		{ items: { head: 'hat' }, variants: {} },
+		{ base: stale.slots, rules }
+	);
+	const hat = (records.get(live.id) as StoredProject).manifest.items[1];
+	expect([hat.hides, hat.follow]).toEqual([['hair'], 'move']);
+});
+
 test('an autosave from before an item move cannot restore its old equipment key', async () => {
 	const live = record();
 	const hat = live.manifest.items.find(({ id }) => id === 'hat')!;

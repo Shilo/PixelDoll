@@ -49,8 +49,8 @@ export interface DressState {
 	/** The character's slot definitions in render order (array order breaks equal-depth ties): drawing depth, overrides,
 	 *  custom slots and Wardrobe organization (labels, order, Not shown). */
 	slots: Slot[];
-	/** Each item's own rules over its category's defaults, keyed by item. */
-	rules: Record<string, ItemRules>;
+	/** Each item's own rules over its category's defaults, keyed by item. An edit lists only the rules it changed. */
+	rules: Record<string, Partial<ItemRules>>;
 	current?: Outfit;
 	/** Local seat adjustments for a bundled character, whose source art is read-only. */
 	mountSeatOffsets?: MountSeatOffsets;
@@ -258,30 +258,49 @@ export function mergeOutfitEdits(base: Outfit, mine: Outfit, theirs: Outfit): Ou
 	return structuredClone({ items, variants });
 }
 
-/** Item rules the view changed, keyed by item. A null rule restores the category default. */
+/** The item rules the view changed, per item and rule, so a stale view never writes back a rule it did not change. A null
+ *  rule restores the category default. */
 export function ruleEdits(
 	base: DressState['rules'],
 	mine: DressState['rules']
 ): DressState['rules'] {
-	return Object.fromEntries(
-		Object.entries(mine).filter(
-			([id, rules]) =>
-				stableStringify(Object.hasOwn(base, id) ? base[id] : CATEGORY_RULES) !==
-				stableStringify(rules)
-		)
-	);
+	const edits: DressState['rules'] = {};
+	for (const [id, rules] of Object.entries(mine)) {
+		const before = Object.hasOwn(base, id) ? base[id] : CATEGORY_RULES;
+		const changed = Object.fromEntries(
+			Object.entries(rules).filter(
+				([rule, value]) =>
+					stableStringify(before[rule as keyof ItemRules] ?? null) !== stableStringify(value)
+			)
+		);
+		if (Object.keys(changed).length) edits[id] = changed;
+	}
+	return edits;
 }
+/** Rule edits over saved rules, rule by rule. */
+export const withRuleEdits = (
+	saved: DressState['rules'] | undefined,
+	edits: DressState['rules']
+) => {
+	const out = { ...saved };
+	for (const [id, rules] of Object.entries(edits)) out[id] = { ...out[id], ...rules };
+	return out;
+};
 
 export function applyItemRules(items: Manifest['items'], rules: DressState['rules'] | undefined) {
 	for (const it of items) {
 		const own = rules && Object.hasOwn(rules, it.id) ? rules[it.id] : undefined;
 		// Rules saved by an earlier version are ignored.
 		if (typeof own !== 'object' || own === null) continue;
-		const hides = own.hides?.filter((slot) => slot !== it.slot);
-		if (hides) it.hides = hides;
-		else delete it.hides;
-		if (own.follow) it.follow = own.follow;
-		else delete it.follow;
+		if (Object.hasOwn(own, 'hides')) {
+			const hides = own.hides?.filter((slot) => slot !== it.slot);
+			if (hides) it.hides = hides;
+			else delete it.hides;
+		}
+		if (Object.hasOwn(own, 'follow')) {
+			if (own.follow) it.follow = own.follow;
+			else delete it.follow;
+		}
 	}
 }
 
@@ -486,7 +505,7 @@ export async function saveDress(
 					slots: merged(theirs, m.items),
 					rules:
 						slotSave?.rules && previous?.format === CURRENT_FORMAT
-							? { ...previous.rules, ...rules }
+							? withRuleEdits(previous.rules, rules)
 							: rules,
 					mountSeatOffsets:
 						previous?.format === CURRENT_FORMAT ? previous.mountSeatOffsets : undefined
@@ -499,7 +518,7 @@ export async function saveDress(
 			slots: saved.slots,
 			presets: saved.presets,
 			materials: saved.materials,
-			rules: { ...d.rules, ...saved.rules },
+			rules: withRuleEdits(d.rules, saved.rules),
 			current: saved.current ?? mine
 		});
 	}

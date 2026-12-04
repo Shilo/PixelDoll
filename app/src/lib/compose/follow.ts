@@ -7,7 +7,7 @@ import { cellHash, type AnchorId, type Keypoint, type Rig } from '../rig/rig.ts'
 import { ANCHOR_LABELS } from '../rig/skeleton.ts';
 import { handsAsDrawn, keypointsAt, standingMove } from '../equipment/refit.ts';
 import { kpAt } from '../items/items.ts';
-import { cellImg, layerCell, layerFrame, missingCells } from '../runtime/paperdoll.js';
+import { cellImg, cutAt, layerCell, layerFrame, missingCells } from '../runtime/paperdoll.js';
 import type { Img } from '../image/png.ts';
 import type {
 	CellKey,
@@ -341,7 +341,8 @@ export function followView(project: Project): Project {
 	const items = m.items.map((item) => {
 		const mode = followMode(m, item);
 		const joint = followJoint(m.slots.find((s) => s.id === item.slot));
-		// A skeleton whose hand labels are swapped holds the item at the other label (refit's handedness rule).
+		// A skeleton whose hand labels are swapped holds the item at the other label (the orientation refit refuses
+		// to refit across).
 		const anchor =
 			swappedHands && (joint === 'hand_r' || joint === 'hand_l')
 				? joint === 'hand_r'
@@ -429,9 +430,16 @@ export function followView(project: Project): Project {
 					});
 					// A followed cell never cuts the body. Cuts are only cleared inside existing rows: creating a cut record
 					// would make the item a body cover and add body variants.
-					if (item.baseCut?.[clip.id]?.[dir]) {
-						cuts ??= structuredClone(item.baseCut);
-						cuts[clip.id]![dir]![i] = null;
+					// A mirrored facing without its own cut row inherits its source's cuts: it gets its own row so the
+					// followed cell can drop them.
+					const inherited =
+						!item.baseCut?.[clip.id]?.[dir] && !!mirrorOf && !!item.baseCut?.[clip.id]
+							? Array.from({ length: clip.cells }, (_, c) => cutAt(m, item, clip.id, dir, c))
+							: undefined;
+					if (item.baseCut?.[clip.id]?.[dir] || inherited?.some((cut) => cut?.length)) {
+						cuts ??= structuredClone(item.baseCut)!;
+						const row = (cuts[clip.id]![dir] ??= inherited!);
+						row[i] = null;
 					}
 					followed.push(key);
 					lazyChecks.push(() => {

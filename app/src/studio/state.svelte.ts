@@ -2174,8 +2174,10 @@ function takeUnsaved(
 			Object.values(v).every(
 				(rule) =>
 					obj(rule) &&
-					(rule.hides === null || Array.isArray(rule.hides)) &&
-					(rule.follow === null || typeof rule.follow === 'string')
+					(!Object.hasOwn(rule, 'hides') || rule.hides === null || Array.isArray(rule.hides)) &&
+					(!Object.hasOwn(rule, 'follow') ||
+						rule.follow === null ||
+						['off', 'move', 'turn'].includes(rule.follow as string))
 			),
 		current = d?.current;
 	if (

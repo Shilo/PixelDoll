@@ -1321,16 +1321,18 @@ async function publishState(review: StateReview, riding: boolean): Promise<void>
 	if (review.measureJoints) void measureApproved(projectId, id, review.token, review.measureJoints);
 }
 
-/** Measure only with the account that approved the price; another account or none leaves the State to fit from Moves. */
+/** Measure only with the account that approved the price; another account or none leaves the State to fit from Moves. The
+ *  key revision is taken before the check, so a key changed during it is refused rather than charged. */
 async function measureApproved(
 	projectId: string,
 	stateId: string,
 	token: string,
 	{ generations, credential }: ApprovedMeasuring
 ) {
+	const keyRevision = getKeyRevision();
 	const same = await continuationCredential(token).then(
 		(now) => now === credential,
 		() => false
 	);
-	return measureNewStateJoints(projectId, stateId, same ? generations : undefined);
+	return measureNewStateJoints(projectId, stateId, same ? { generations, keyRevision } : undefined);
 }

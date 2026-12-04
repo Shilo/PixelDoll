@@ -342,14 +342,32 @@ export function buildPresentation(
 		const fitted = select(key);
 		const followed = followView(fitted.project);
 		let check = fittedChecks.get(followed);
-		if (!check)
+		if (!check) {
+			// Validated once per item and cells, like `complete`, never again on every frame drawn.
+			const known = new WeakMap<Item, Map<string, boolean>>();
 			fittedChecks.set(
 				followed,
-				(check = (item, clip, direction, cells) =>
-					itemComplete(followed.manifest, item, clip, direction, cells, (layer, c, d, i) =>
-						layerCell(followed, layer, c, d, i)
-					))
+				(check = (item, clip, direction, cells) => {
+					let cache = known.get(item);
+					if (!cache) known.set(item, (cache = new Map()));
+					const key = `${clip}/${direction}/${cells.join(',')}`;
+					let valid = cache.get(key);
+					if (valid === undefined)
+						cache.set(
+							key,
+							(valid = itemComplete(
+								followed.manifest,
+								item,
+								clip,
+								direction,
+								cells,
+								(layer, c, d, i) => layerCell(followed, layer, c, d, i)
+							))
+						);
+					return valid;
+				})
 			);
+		}
 		return { ...fitted, project: followed, complete: check };
 	};
 
@@ -851,7 +869,7 @@ export function renderPresentation(
 	if (result.hiddenItems.length && !a.loading) {
 		// Missing in every view: naming the facing shown would read as if turning brought the items back.
 		const everywhere = result.hiddenItems.every((item) =>
-			m.rig.directions.every((d) => !a.complete(item, clip, d.id, cells))
+			m.rig.directions.every((d) => !complete(item, clip, d.id, cells))
 		);
 		result.notice = {
 			kind: 'hidden-items',
