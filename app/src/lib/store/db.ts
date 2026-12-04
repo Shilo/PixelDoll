@@ -10,7 +10,7 @@ import {
 	RETAINED_ARCHIVE_PREFIX
 } from './incompatible.ts';
 import { workspaceCopy } from './workspace-mode.ts';
-import { defaultCharacterExportId } from './identity.ts';
+import { defaultCharacterExportId, withDefaultItemExportIds } from './identity.ts';
 import { characterDeletion } from './character-deletion.ts';
 import { connectedHint } from '../sync/connection.ts';
 
@@ -814,10 +814,16 @@ export async function saveIdleCharacter(
 
 /** A stored record as loadProject returns it: callers compare their loaded copy, which gains a default export id. */
 export function asLoaded(record: StoredProject | undefined): StoredProject | undefined {
-	if (!record?.manifest || record.manifest.exportId) return record;
+	if (!record?.manifest) return record;
+	const items = withDefaultItemExportIds(record.manifest.items);
+	if (items === record.manifest.items && record.manifest.exportId) return record;
 	return {
 		...record,
-		manifest: { ...record.manifest, exportId: defaultCharacterExportId(record.id) }
+		manifest: {
+			...record.manifest,
+			items,
+			exportId: record.manifest.exportId ?? defaultCharacterExportId(record.id)
+		}
 	};
 }
 

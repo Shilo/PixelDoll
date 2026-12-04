@@ -11,7 +11,7 @@ import { putItem, slotLadder } from '../items/items.ts';
 import { retargetLayerDepth } from '../items/slots.ts';
 import { clipOf, mergeQa, summaryOf } from '../items/qa-summary.ts';
 import type { StoredProject } from '../store/project.ts';
-import { itemContent, newItemExportId } from '../store/identity.ts';
+import { itemContent, newItemExportId, withDefaultItemExportIds } from '../store/identity.ts';
 import type {
 	CellKey,
 	DirectionName,
@@ -510,10 +510,11 @@ export async function prepareSharedCopy(
 }
 
 function insertSnapshot(manifest: Manifest, copy: SharedCopy, forOutfit: boolean): Item {
+	manifest.items = withDefaultItemExportIds(manifest.items);
 	const held = manifest.items.find((it) => it.id === copy.item.id);
 	if (held && (forOutfit || !outfitOnlyItem(held))) return held;
 	const item = structuredClone(copy.item);
-	item.exportId = held?.exportId ?? newItemExportId(manifest.items, item.id);
+	item.exportId = held?.exportId ?? newItemExportId(manifest.items, item);
 	putItem(manifest, forOutfit ? Object.assign(item, { outfitOnly: true }) : item, [
 		...slotLadder(manifest.rig),
 		...(copy.slotPlan.add ? [copy.slotPlan.add] : [])
@@ -655,7 +656,8 @@ export async function acceptCopy(
 					item.name,
 					rec.manifest.items.filter((it) => it.slot !== 'body' && !it.variantOf)
 				);
-			item.exportId = newItemExportId(rec.manifest.items, item.id);
+			rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
+			item.exportId = newItemExportId(rec.manifest.items, item);
 			putItem(rec.manifest, item, [
 				...slotLadder(rec.manifest.rig),
 				...(freshPlan.add ? [freshPlan.add] : [])

@@ -57,7 +57,7 @@ function bucketOf(key: string, record: unknown): DraftBucket {
 export const unifiedDraftContent = (record: StoredProject) =>
 	stableStringify([
 		record.manifest.rig,
-		record.manifest.items,
+		record.manifest.items.map(({ exportId: _exportId, ...item }) => item),
 		record.bodyFitting,
 		record.skeletons,
 		record.standingRevisions

@@ -1,9 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import * as db from '../../src/lib/store/db.ts';
-import { saveItem, type StoredProject } from '../../src/lib/store/project.ts';
+import {
+	loadProjectRecord,
+	restoreRemoved,
+	saveItem,
+	type StoredProject
+} from '../../src/lib/store/project.ts';
 import type { Item } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
-import { itemExportId, validExportId } from '../../src/lib/store/identity.ts';
+import { editIdentity, itemExportId, newItemExportId } from '../../src/lib/store/identity.ts';
 afterEach(() => vi.restoreAllMocks());
 const item = (name: string): Item => ({
 	id: 'sword',
@@ -36,7 +41,7 @@ function fixture(): StoredProject {
 			},
 			slots: [{ id: 'main_hand', z: 150, class: 'held' }],
 			materials: [],
-			items: [item('Original sword')],
+			items: [{ ...item('Original sword'), exportId: 'original_sword' }],
 			presets: [
 				{
 					id: 'new-outfit',
@@ -104,17 +109,58 @@ test('a deleted project cannot pass the optional publication guard or be recreat
 	expect(guard).not.toHaveBeenCalled();
 });
 
-test('new artwork gets a portable default without taking an existing export ID or changing its local key', async () => {
+test('publishing two variations with one name keeps their draft keys and assigns distinct public IDs', async () => {
 	const current = fixture();
-	const internalId = `gear-${'c'.repeat(36)}`;
-	const taken = internalId.slice(0, 40);
-	current.manifest.items[0].exportId = taken;
+	current.manifest.items[0].exportId = 'blade';
 	vi.spyOn(db, 'updateCharacter').mockImplementation(async (_id, _blobs, update) => {
 		update(current);
 	});
-	await saveItem(current.id, { ...item('New copy'), id: internalId }, new Map(), []);
-	const saved = current.manifest.items.find((entry) => entry.id === internalId)!;
-	expect(validExportId(itemExportId(saved))).toBe(true);
-	expect(itemExportId(saved)).not.toBe(taken);
-	expect(current.manifest.items[0].exportId).toBe(taken);
+	for (const id of ['draft_batch_0', 'draft_batch_1'])
+		await saveItem(current.id, { ...item('Calça'), id }, new Map(), []);
+	expect(current.manifest.items.map((entry) => [entry.id, entry.exportId])).toEqual([
+		['sword', 'blade'],
+		['draft_batch_0', 'calca'],
+		['draft_batch_1', 'calca_2']
+	]);
+});
+
+test('readable aliases skip the body and occupied suffixes and fit the whole alias in 40 characters', () => {
+	const body = { ...item('Hat'), slot: 'body', id: 'hat' };
+	const second = { ...item('Hat 2'), exportId: 'hat_2' };
+	const long = 'a'.repeat(40);
+	expect(newItemExportId([body, second], { ...item('Hat'), id: 'draft' })).toBe('hat_3');
+	expect(newItemExportId([body, second], { ...item('Hat 2'), id: 'draft' })).toBe('hat_3');
+	expect(newItemExportId([{ ...body, id: long }], item(long))).toBe('a'.repeat(38) + '_2');
+	expect(newItemExportId([], { ...item('帽子'), slot: 'arms' })).toBe('hands');
+	expect(newItemExportId([], { ...item('帽子'), slot: 'custom-slot' })).toBe('custom-slot');
+	expect(newItemExportId([], { ...item('CON'), slot: 'aux' })).toBe('item');
+});
+
+test('loading an older character gives implicit aliases readable IDs in manifest order', async () => {
+	const current = fixture();
+	current.manifest.items = ['draft_one', 'draft_two'].map((id) => ({ ...item('Sun Hat'), id }));
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const { project } = await loadProjectRecord(structuredClone(current));
+		expect(project.manifest.items.map(itemExportId)).toEqual(['sun_hat', 'sun_hat_2']);
+	}
+});
+
+test('restoring an item checks whether an implicit alias already holds its export ID', () => {
+	const current = fixture();
+	delete current.manifest.items[0].exportId;
+	const before = structuredClone(current);
+	before.manifest.items = [{ ...item('Sword'), id: 'restored', exportId: 'sword' }];
+	expect(restoreRemoved(current, before, { itemIds: ['restored'] }).items).toBe(1);
+	expect(current.manifest.items.map(itemExportId).sort()).toEqual(['sword', 'sword_2']);
+});
+
+test('renaming an older item freezes the same alias users saw on load', async () => {
+	const current = fixture();
+	current.manifest.items = ['draft_one', 'draft_two'].map((id) => ({ ...item('Sun Hat'), id }));
+	const loaded = await loadProjectRecord(structuredClone(current));
+	editIdentity(current.manifest, current.id, 'draft_two', 'New name');
+	expect(current.manifest.items.map(itemExportId)).toEqual(
+		loaded.project.manifest.items.map(itemExportId)
+	);
+	expect(current.manifest.items[1].name).toBe('New name');
 });

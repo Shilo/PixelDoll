@@ -586,7 +586,7 @@ export async function saveDirectionFit(fit: DirectionLookFit) {
 		fit.sourcePixels,
 		remaining.candidates.length === 1 ? stableStringify(batch) : undefined
 	);
-	const item = { ...fit.item, exportId: newItemExportId(after.manifest.items, fit.item.id) };
+	const item = { ...fit.item, exportId: newItemExportId(after.manifest.items, fit.item) };
 	putItem(after.manifest, item, [
 		...slotLadder(after.manifest.rig),
 		requireSlot(after.manifest, item.slot)

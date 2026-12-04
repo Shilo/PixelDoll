@@ -660,6 +660,7 @@ test('an imported ZIP lists only its own items, and a name in use is kept as “
 	}))!;
 	const name = hatOf(target).name;
 	expect(item.name).toBe(`${name} 2`);
+	expect(item.exportId).toBe(`${itemExportId(hatOf(target))}_2`);
 	expect(item.copiedFrom).toEqual({
 		id: 'zip:friend',
 		name: 'Friend',

@@ -1,4 +1,5 @@
 import { reservedPathSegment } from '../export/paths.ts';
+import { exportSlotName } from '../items/slots.ts';
 import { LocalizedError } from '../message.ts';
 import { DEFAULT_MOVE, retainPlaybackChoices, type Rig, type RigAnimation } from '../rig/rig.ts';
 import { playbackClips } from '../runtime/timeline.js';
@@ -107,15 +108,53 @@ function suffixedExportId(stem: string, taken: (id: string) => boolean): string 
 	}
 }
 
-export function newItemExportId(items: readonly Item[], itemId: string): string | undefined {
-	if (validExportId(itemId) && !itemExportIdTaken(items, itemId, itemId)) return undefined;
-	const stem =
-		itemId
-			.replace(/[^a-z0-9_-]/g, '_')
-			.replace(/^[^a-z0-9]+/, '')
-			.slice(0, MAX_EXPORT_ID_LENGTH) || 'item';
-	if (validExportId(stem) && !itemExportIdTaken(items, itemId, stem)) return stem;
-	return suffixedExportId(stem, (id) => itemExportIdTaken(items, itemId, id));
+function exportIdStem(name: string) {
+	return name
+		.normalize('NFKD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '_')
+		.replace(/^_+|_+$/g, '')
+		.slice(0, MAX_EXPORT_ID_LENGTH)
+		.replace(/_+$/, '');
+}
+
+function readableExportId(
+	names: readonly string[],
+	fallback: string,
+	taken: (id: string) => boolean
+) {
+	const stem = names.map(exportIdStem).find(validExportId) ?? fallback;
+	if (!taken(stem)) return stem;
+	return suffixedExportId(stem.replace(/_\d+$/, ''), taken);
+}
+
+export function newItemExportId(
+	items: readonly Item[],
+	item: Pick<Item, 'id' | 'name' | 'slot'>,
+	additionalTaken: (id: string) => boolean = () => false
+): string {
+	return readableExportId(
+		[item.name, exportSlotName(item.slot)],
+		'item',
+		(id) => additionalTaken(id) || itemExportIdTaken(items, item.id, id)
+	);
+}
+
+/** Reserve explicit and effective IDs in manifest order while giving older items a frozen alias. */
+export function withDefaultItemExportIds(items: Item[]): Item[] {
+	if (!items.some((item) => !item.variantOf && item.exportId === undefined)) return items;
+	const result = [...items];
+	for (const [index, item] of result.entries())
+		if (!item.variantOf && item.exportId === undefined)
+			result[index] = { ...item, exportId: newItemExportId(result, item) };
+	return result;
+}
+
+export function restoredItemExportId(items: readonly Item[], item: Item): string {
+	return item.exportId !== undefined && !itemExportIdTaken(items, item.id, item.exportId)
+		? item.exportId
+		: newItemExportId(items, item);
 }
 
 /** Publish `next` over the current record's rig: keep its playback choices, move names and export IDs. A new move whose
@@ -167,7 +206,8 @@ export function editIdentity(
 		checkId(exportId);
 		if (itemId && itemExportIdTaken(manifest.items, itemId, exportId)) throw duplicateExportId();
 		target.exportId = exportId;
-	} else if (!itemId) manifest.exportId ??= defaultCharacterExportId(projectId);
+	} else if ('slot' in target) target.exportId ??= newItemExportId(manifest.items, target);
+	else manifest.exportId ??= defaultCharacterExportId(projectId);
 	if (name !== undefined) target.name = name.trim();
 	return { name: target.name, exportId: target.exportId };
 }
