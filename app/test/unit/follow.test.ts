@@ -456,3 +456,15 @@ test('nothing follows where the body itself has no frames, even with joints ther
 	const cells = followInfo(followView(p)).get('sword')!.cells;
 	expect(cells).toEqual(['walk/south/0', 'walk/south/1']);
 });
+
+test('follow notes name a renamed move by the ID the package ships', async () => {
+	const p = await saved(character({ follow: 'turn' }));
+	Object.assign(p.manifest, { format: CURRENT_FORMAT, name: 'Hero', app: 'test' });
+	p.manifest.presets = [
+		{ id: 'default', name: 'Default', items: { body: 'base', main_hand: 'sword' }, variants: {} }
+	];
+	p.manifest.rig.animations.find((a) => a.id === 'walk')!.exportId = 'stride';
+	const result = await exportFiles(p, { engines: ['phaser'], baked: false });
+	expect(result.errors).toEqual([]);
+	expect(result.warnings).toContain('Sword: Follows its joint in stride (approximate frames).');
+});

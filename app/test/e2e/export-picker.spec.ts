@@ -1255,9 +1255,9 @@ test('global Export choices survive a browser restart, character changes and dyn
 		).toEqual([
 			['renamed-walk', true],
 			['new-move', true],
-			// Play mode's attack and jump made from the walk, named after its public id.
-			['renamed-walk-attack', true],
-			['renamed-walk-jump', true]
+			// Play mode's attack and jump made from the walk, named after its public id, play once whatever the walk does.
+			['renamed-walk-attack', false],
+			['renamed-walk-jump', false]
 		]);
 		await page.evaluate(async (second) => {
 			const path = '/src/studio/state.svelte.ts',
@@ -2154,8 +2154,8 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 		Object.fromEntries(animations.map((move) => [move.id, move.loop]));
 	const expected = { walk: false, 'cross-punch': true };
 	// The attack and jump Play mode makes from the walk (the demo has no jump and a south-only punch) ship as game
-	// clips that loop as the walk does; the editable project never holds them.
-	const shipped = { ...expected, 'walk-attack': expected.walk, 'walk-jump': expected.walk };
+	// clips that play once, as in Play mode, whatever the walk does; the editable project never holds them.
+	const shipped = { ...expected, 'walk-attack': false, 'walk-jump': false };
 	for (const [engine, label] of [
 		['godot', 'Godot'],
 		['unity', 'Unity'],
@@ -2523,16 +2523,17 @@ test('Export settings persist explicit None, list and All choices, and toggle co
 	expect([...on.keys()].some((name) => name.startsWith('strips/') && name.endsWith('.png'))).toBe(
 		true
 	);
-	expect(
-		JSON.parse(
-			new TextDecoder().decode(on.get('.pixeldoll/project.json')!)
-		).manifest.rig.animations.every((move: { loop: boolean }) => move.loop)
-	).toBe(true);
-	expect(
-		JSON.parse(new TextDecoder().decode(on.get('manifest.json')!)).rig.animations.every(
-			(a: { loop: boolean }) => a.loop === true
-		)
-	).toBe(true);
+	const editable: { id: string; exportId?: string; loop: boolean }[] = JSON.parse(
+		new TextDecoder().decode(on.get('.pixeldoll/project.json')!)
+	).manifest.rig.animations;
+	expect(editable.every((move) => move.loop)).toBe(true);
+	// The character's own clips loop; Play mode's attacks and jumps made from them always play once.
+	const own = new Set(editable.map((move) => move.exportId ?? move.id));
+	const shipped: { id: string; loop: boolean }[] = JSON.parse(
+		new TextDecoder().decode(on.get('manifest.json')!)
+	).rig.animations;
+	expect(shipped.filter((a) => !own.has(a.id)).length).toBeGreaterThan(0);
+	expect(shipped.every((a) => a.loop === own.has(a.id))).toBe(true);
 });
 
 test('Settings search opens the shared Export settings from the Studio menu', async ({

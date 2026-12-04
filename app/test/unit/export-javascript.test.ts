@@ -383,7 +383,7 @@ test('Play mode roles export as fallback chains and play through resolveRole and
 	const strollAttack = manifest.rig.animations.find(
 		(a: { id: string }) => a.id === 'stroll-attack'
 	);
-	expect(strollAttack).toMatchObject({ cells: 3, loop: true });
+	expect(strollAttack).toMatchObject({ cells: 3, loop: false });
 	expect(
 		strollAttack.frames.map((f: { ms: number }) => f.ms).reduce((a: number, b: number) => a + b)
 	).toBeGreaterThanOrEqual(280);

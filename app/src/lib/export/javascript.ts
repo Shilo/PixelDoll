@@ -339,7 +339,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 11,
+	revision: 12,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },

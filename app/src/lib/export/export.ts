@@ -335,12 +335,19 @@ export async function exportFiles(
 				);
 		}
 	}
-	// Followed frames are approximate: name them, and the ones a check flagged, so they can be drawn for real.
-	for (const [id, { cells, checks }] of followInfo(followed)) {
+	// Followed frames are approximate: name them, and the ones a check flagged, so they can be drawn for real. RPG Maker
+	// sheets bake only some of a clip's frames, so they get no clip-level notes, as with the gaps above.
+	for (const [id, { cells, checks }] of rpg ? [] : followInfo(followed)) {
 		const item = followed.manifest.items.find((it) => it.id === id);
 		if (!item) continue;
-		const clips = [...new Set(cells.map((key) => key.split('/')[0]!))];
-		warnings.push(`${item.name}: Follows its joint in ${clips.join(', ')} (approximate frames).`);
+		// Notes name shipped clips only, by the public ID the package uses (the display resolves the editable key).
+		const clips = [...new Set(cells.map((key) => key.split('/')[0]!))].filter((key) =>
+			identities.has(key)
+		);
+		if (!clips.length) continue;
+		warnings.push(
+			`${item.name}: Follows its joint in ${clips.map((key) => identities.get(key)).join(', ')} (approximate frames).`
+		);
 		warningMessages.set(
 			warnings.at(-1)!,
 			message('export.gaps.followed', {
@@ -348,7 +355,7 @@ export async function exportFiles(
 				moves: clips.map((move) => ({ move }))
 			})
 		);
-		const flagged = Object.keys(checks).length;
+		const flagged = Object.keys(checks).filter((key) => clips.includes(key.split('/')[0]!)).length;
 		if (!flagged) continue;
 		warnings.push(
 			`${item.name}: ${flagged} followed ${flagged === 1 ? 'frame needs' : 'frames need'} a look.`

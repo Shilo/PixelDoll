@@ -558,7 +558,7 @@ export function layerCell(project, layer, clip, direction, index) {
 	const seen = new Set();
 	while (at && !seen.has(at)) {
 		seen.add(at);
-		const cells = layer.cells?.[clip]?.[at];
+		const cells = ownValue(layer.cells, clip)?.[at];
 		if (cells) {
 			if (!Object.hasOwn(cells, index)) break;
 			const hash = cells[index];
