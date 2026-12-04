@@ -146,29 +146,17 @@
 
 {#snippet footer()}
 	{#if result}
-		{#if result.href}<a
-				class="bu-action"
-				data-variant="outline"
-				href={result.href}
-				rel="noreferrer"
-				target="_blank"
-			>
+		{#if result.href}<a class="bu-btn" href={result.href} rel="noreferrer" target="_blank">
 				{t(result.review ? 'github.viewPullRequest' : 'github.viewCommit')}
 			</a>{/if}
 	{:else if head}
-		<button
-			type="button"
-			class="bu-action"
-			data-variant="primary"
-			disabled={busy}
-			onclick={publish}
-		>
+		<button type="button" class="bu-btn" data-variant="primary" disabled={busy} onclick={publish}>
 			{t(pullRequest ? 'github.openPullRequest' : 'github.commit')}
 		</button>
 	{:else if signedIn && repo}
 		<button
 			type="button"
-			class="bu-action"
+			class="bu-btn"
 			data-variant="primary"
 			disabled={busy || !branch || !folder.trim()}
 			onclick={preview}
@@ -233,18 +221,14 @@
 				{/if}
 			{:else if !busy}<p>{t('github.noRepositories')}</p>{/if}
 			<a href={githubInstallUrl()} target="_blank" rel="noreferrer">{t('github.install')}</a>
-			<button
-				type="button"
-				class="bu-action"
-				data-variant="outline"
-				onclick={() => void load()}
-				disabled={busy}>{t('github.refresh')}</button
+			<button type="button" class="bu-btn" onclick={() => void load()} disabled={busy}
+				>{t('github.refresh')}</button
 			>
 		{:else if !busy && SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint}
 			<p>{t('github.connectExportHint')}</p>
 			<button
 				type="button"
-				class="bu-action"
+				class="bu-btn"
 				data-variant="primary"
 				onclick={() => {
 					onclose();
