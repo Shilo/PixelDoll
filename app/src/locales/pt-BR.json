@@ -4486,6 +4486,17 @@
 			"one": "Ver {count} arquivo que será removido",
 			"other": "Ver os {count} arquivos que serão removidos"
 		},
+		"keptFiles": {
+			"one": "Ver {count} arquivo que fica como está",
+			"other": "Ver os {count} arquivos que ficam como estão"
+		},
+		"replaceTheirs": {
+			"one": "Substituir {count} arquivo que o PixelDoll não escreveu aqui ou que mudou desde então",
+			"other": "Substituir {count} arquivos que o PixelDoll não escreveu aqui ou que mudaram desde então"
+		},
+		"otherExport": "Esta pasta tem a exportação de outro personagem. Escolha outra pasta.",
+		"useFolder": "Usar {folder}",
+		"blocked": "Algo nesta pasta impede estes arquivos, como uma pasta, um link ou um nome que só difere em maiúsculas e minúsculas. Escolha outra pasta.",
 		"phaseReviewing": "Lendo {branch}…",
 		"phaseChecking": "Verificando {branch}…",
 		"phaseUploading": "Enviando arquivos: {done} de {total}",
@@ -4500,7 +4511,7 @@
 		"pullRequestOpened": "Pull request aberto para {branch}.",
 		"upToDate": "{folder} já corresponde a esta exportação. Nenhum commit foi feito.",
 		"viewFolder": "Ver pasta",
-		"exportFolderHint": "A exportação substitui tudo nesta pasta em um único commit.",
+		"exportFolderHint": "Um único commit adiciona e atualiza os arquivos desta exportação. Seus outros arquivos na pasta continuam lá.",
 		"viewPullRequest": "Ver pull request",
 		"viewCommit": "Ver commit",
 		"reviewDestination": "Revisar destino",

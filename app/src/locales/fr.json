@@ -4478,6 +4478,17 @@
 			"one": "Voir {count} fichier supprimé",
 			"other": "Voir les {count} fichiers supprimés"
 		},
+		"keptFiles": {
+			"one": "Voir {count} fichier laissé tel quel",
+			"other": "Voir les {count} fichiers laissés tels quels"
+		},
+		"replaceTheirs": {
+			"one": "Remplacer {count} fichier que PixelDoll n’a pas écrit ici ou qui a changé depuis",
+			"other": "Remplacer {count} fichiers que PixelDoll n’a pas écrits ici ou qui ont changé depuis"
+		},
+		"otherExport": "Ce dossier contient l’export d’un autre personnage. Choisissez un autre dossier.",
+		"useFolder": "Utiliser {folder}",
+		"blocked": "Un élément de ce dossier gêne ces fichiers, par exemple un dossier, un lien ou un nom qui ne diffère que par la casse. Choisissez un autre dossier.",
 		"phaseReviewing": "Lecture de {branch}…",
 		"phaseChecking": "Vérification de {branch}…",
 		"phaseUploading": "Envoi des fichiers : {done} sur {total}",
@@ -4492,7 +4503,7 @@
 		"pullRequestOpened": "Pull request ouverte vers {branch}.",
 		"upToDate": "{folder} correspond déjà à cet export. Aucun commit n’a été fait.",
 		"viewFolder": "Voir le dossier",
-		"exportFolderHint": "L’export remplace tout le contenu de ce dossier en un seul commit.",
+		"exportFolderHint": "Un seul commit ajoute et met à jour les fichiers de cet export. Vos autres fichiers du dossier sont conservés.",
 		"viewPullRequest": "Voir la pull request",
 		"viewCommit": "Voir le commit",
 		"reviewDestination": "Vérifier la destination",

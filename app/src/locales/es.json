@@ -4478,6 +4478,17 @@
 			"one": "Ver {count} archivo que se elimina",
 			"other": "Ver los {count} archivos que se eliminan"
 		},
+		"keptFiles": {
+			"one": "Ver {count} archivo que no cambia",
+			"other": "Ver los {count} archivos que no cambian"
+		},
+		"replaceTheirs": {
+			"one": "Reemplazar {count} archivo que PixelDoll no escribió aquí o que cambió desde entonces",
+			"other": "Reemplazar {count} archivos que PixelDoll no escribió aquí o que cambiaron desde entonces"
+		},
+		"otherExport": "Esta carpeta tiene la exportación de otro personaje. Elige otra carpeta.",
+		"useFolder": "Usar {folder}",
+		"blocked": "Algo en esta carpeta bloquea estos archivos, como una carpeta, un enlace o un nombre que solo cambia en mayúsculas y minúsculas. Elige otra carpeta.",
 		"phaseReviewing": "Leyendo {branch}…",
 		"phaseChecking": "Comprobando {branch}…",
 		"phaseUploading": "Subiendo archivos: {done} de {total}",
@@ -4492,7 +4503,7 @@
 		"pullRequestOpened": "Pull request abierto hacia {branch}.",
 		"upToDate": "{folder} ya coincide con esta exportación. No se hizo ningún commit.",
 		"viewFolder": "Ver carpeta",
-		"exportFolderHint": "La exportación reemplaza todo el contenido de esta carpeta en un solo commit.",
+		"exportFolderHint": "Un solo commit añade y actualiza los archivos de esta exportación. Tus otros archivos de la carpeta se conservan.",
 		"viewPullRequest": "Ver solicitud de cambios",
 		"viewCommit": "Ver commit",
 		"reviewDestination": "Revisar destino",

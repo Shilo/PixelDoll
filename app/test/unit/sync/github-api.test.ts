@@ -12,6 +12,7 @@ const file = (name: string, value: string) => ({ name, data: text(value) });
 const target = { owner: 'team', name: 'game', id: 7 };
 const branch = 'release/sprites';
 const branchPath = '/repos/team/game/branches/' + encodeURIComponent(branch);
+const owner = { character: 'hero', format: 'godot' };
 
 function fixture(protectedBranch = false) {
 	const fake = new GitHubFake();
@@ -48,7 +49,8 @@ function fixture(protectedBranch = false) {
 			message: 'Export hero',
 			mode,
 			expectedHead,
-			expectedRepository
+			expectedRepository,
+			owner
 		});
 	return { fake, repo, api, head, read, exportHero, sleeps };
 }
@@ -231,7 +233,8 @@ describe('GitHub API', () => {
 				entries: [file('sprites/body.png', 'body'), file('manifest.json', '{}')],
 				message: 'Export hero',
 				mode: 'direct',
-				expectedRepository: await api.getRepository(replacement)
+				expectedRepository: await api.getRepository(replacement),
+				owner
 			})
 		).resolves.toMatchObject({ kind: 'committed' });
 		expect(await read('art/hero/sprites/body.png')).toBe('body');
@@ -240,14 +243,15 @@ describe('GitHub API', () => {
 		).toHaveLength(2);
 	});
 
-	it('replaces a nested export folder, preserving siblings and skipping identical commits', async () => {
+	it('writes a nested export folder, preserving siblings and skipping identical commits', async () => {
 		const { fake, api, repo, head, read, exportHero } = fixture();
 		const base = await head();
 		const result = await exportHero();
 		expect(result.kind).toBe('committed');
 		const latest = await head();
 		expect(repo.commits.get(latest.sha)?.parents).toEqual([base.sha]);
-		expect(await read('art/hero/old.png')).toBeNull();
+		// A file no PixelDoll export recorded writing stays.
+		expect(await read('art/hero/old.png')).toBe('old');
 		expect(await read('art/hero/sprites/body.png')).toBe('body');
 		expect(await read('art/hero/manifest.json')).toBe('{}');
 		expect(await read('art/neighbors.png')).toBe('neighbor');
@@ -265,7 +269,8 @@ describe('GitHub API', () => {
 				folder: '.github/workflows',
 				entries: [file('write.yml', 'test')],
 				message: 'test',
-				mode: 'direct'
+				mode: 'direct',
+				owner
 			})
 		).rejects.toMatchObject({ code: 'failed' });
 	});
@@ -298,7 +303,8 @@ describe('GitHub API', () => {
 				entries: [file('body.png', 'body')],
 				message: 'Export',
 				mode: 'direct',
-				reserved
+				reserved,
+				owner
 			});
 		await expect(exportTo('pixeldoll-sync/hero')).rejects.toMatchObject(outside);
 		await expect(exportTo('art', ['art/hero/team'])).rejects.toMatchObject(outside);

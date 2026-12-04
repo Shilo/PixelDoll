@@ -61,10 +61,26 @@ copy, and publishing requires write access and a branch that accepts direct comm
 library commits after removal. The Export window independently publishes a selected asset subtree or opens a pull
 request from a separate branch. It previews changes at the reviewed snapshot and refuses any destination that would
 overwrite part or all of a team library. GitHub receives the game export without the editable project and source cells.
+An export never removes the user's files. It commits `.pixeldoll-export.json` beside its files, recording the character
+(a digest of its storage ID, never an account) and each file's blob hash. The next export of that character removes only
+files that record lists and that are unchanged since. Writes follow the Project folder rule (`planPublish`): a file is
+replaced only when it holds what that export wrote, or bytes the user approved replacing in the review. Unlike a Project
+folder, whose record stays outside the folder so nothing in it can forge it, a repository has no private place every
+device and teammate reads. A forged record can at most get files removed that are unchanged since it named them, in a
+commit the user reviews. A folder without a record is adopted on its first export, and nothing in it is removed. A
+folder whose record names another character needs another folder; the review offers
+`pixeldoll/<export id>_<4 hex of this character's digest>/<format>`. Links, submodules, folders and names that differ
+only in letter case block the paths they are in the way of.
 Both flows call GitHub from the browser with the GitHub App user grant.
 A revision is applied only after every cell it needs is available and verified (pack SHA-256, then each cell's pixel hash).
 When a conflict involves a deletion, the live edit stays available and the deletion is offered as the other choice. Item
 conflict actions build their resolution inside the sync lock and use the library's write check to preserve later edits.
+Character Export IDs sync as written. Two characters can share one, for example after creating or renaming characters on
+two devices at once, as Rename and Import also allow. Export says so and offers Rename. Nothing renames a character
+automatically: devices with different library views would choose differently, and a game may already use either ID.
+Keep both keeps the copy's Export ID unless another saved character holds it, and otherwise picks a free one. Two
+devices choosing Keep both on the same conflict at once can pick different IDs, which shows up as a conflict on the
+copy.
 
 ## What syncs
 

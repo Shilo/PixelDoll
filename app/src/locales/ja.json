@@ -4359,6 +4359,15 @@
 		"removedFiles": {
 			"other": "削除される {count} 件のファイルを表示"
 		},
+		"keptFiles": {
+			"other": "そのまま残る {count} 件のファイルを表示"
+		},
+		"replaceTheirs": {
+			"other": "PixelDoll が書き込んでいない、またはその後変更された {count} 件のファイルを置き換える"
+		},
+		"otherExport": "このフォルダーには別のキャラクターのエクスポートがあります。別のフォルダーを選んでください。",
+		"useFolder": "{folder} を使う",
+		"blocked": "このフォルダー内のフォルダー、リンク、大文字と小文字だけが異なる名前などが、これらのファイルの書き込みを妨げています。別のフォルダーを選んでください。",
 		"phaseReviewing": "{branch} を読み込んでいます…",
 		"phaseChecking": "{branch} を確認しています…",
 		"phaseUploading": "ファイルをアップロード中: {done} / {total}",
@@ -4373,7 +4382,7 @@
 		"pullRequestOpened": "{branch} へのプルリクエストを作成しました。",
 		"upToDate": "{folder} はすでにこのエクスポートと同じです。コミットはしていません。",
 		"viewFolder": "フォルダーを表示",
-		"exportFolderHint": "エクスポートはこのフォルダーの中身を 1 回のコミットですべて置き換えます。",
+		"exportFolderHint": "1 回のコミットでこのエクスポートのファイルを追加・更新します。フォルダー内のほかのファイルはそのまま残ります。",
 		"viewPullRequest": "プルリクエストを表示",
 		"viewCommit": "コミットを表示",
 		"reviewDestination": "公開先を確認",

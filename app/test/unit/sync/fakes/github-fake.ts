@@ -145,6 +145,19 @@ export class GitHubFake {
 		return sha;
 	}
 
+	/** Commit a symbolic link, which Git stores as a blob holding its target with mode 120000. */
+	commitLink(repo: FakeRepo, name: string, path: string, target: string): string {
+		const branch = repo.branches.get(name)!;
+		const tree = this.editTree(
+			repo,
+			[{ path, mode: '120000', type: 'blob', sha: this.storeBlob(repo, Buffer.from(target)) }],
+			repo.commits.get(branch.sha)!.tree
+		);
+		const sha = this.storeCommit(repo, { tree, parents: [branch.sha], message: 'Add link' });
+		repo.branches.set(name, { ...branch, sha });
+		return sha;
+	}
+
 	private page<T>(url: URL, all: T[], wrap: (items: T[]) => unknown = (items) => items) {
 		const page = Number(url.searchParams.get('page') ?? '1');
 		const size = Math.min(Number(url.searchParams.get('per_page') ?? '30'), this.pageSize);
