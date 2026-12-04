@@ -344,9 +344,14 @@ describe('desktop paid tools', () => {
 		revokePaidSession('client-a');
 		await approve('client-b');
 		await expect(start('client-b', 'unused', { requestId: undefined })).rejects.toThrow(
-			/already has a receipt/
+			/already has a receipt.*intentional new work.*requestId/
 		);
 		expect(fixture.start).toHaveBeenCalledTimes(1);
+		const requestId = crypto.randomUUID();
+		await expect(start('client-b', requestId)).resolves.toMatchObject({
+			data: { requestId, started: true }
+		});
+		expect(fixture.start).toHaveBeenCalledTimes(2);
 	});
 
 	test('a fresh connection can recover a lost first reply with the same random ID and invocation', async () => {

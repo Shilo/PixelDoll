@@ -551,7 +551,7 @@ function verifyReplay(row: StoredReceipt, owner: string, fingerprint: string) {
 	// A newly admitted random request ID can act as a receipt capability across connections.
 	if (row.owner !== owner && !(row.replayByRequestId && row.fingerprint === fingerprint))
 		throw new AgentError(
-			'This request already has a receipt. Review it in PixelDoll Activity before buying again.',
+			'This request already has a receipt. Review it in PixelDoll Activity before buying again. For intentional new work, use a new random v4 UUID as requestId.',
 			'busy'
 		);
 	if (row.fingerprint !== fingerprint)
