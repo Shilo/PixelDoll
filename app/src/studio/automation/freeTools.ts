@@ -38,6 +38,7 @@ import {
 	refreshProjects,
 	savePreset,
 	setVariant,
+	sharedPreviews,
 	store,
 	undo,
 	view,
@@ -690,21 +691,50 @@ export const freeTools: Record<string, ToolHandler> = {
 		const c = await look(args.characterId, signal),
 			p = c.project;
 		const overrides = Object.entries((args.outfit ?? {}) as Record<string, unknown>);
-		let outfit = { ...c.outfit };
+		const requested: Preset['items'] = {};
 		for (const [slot, id] of overrides) {
 			if (
 				(id !== null && typeof id !== 'string') ||
 				!validEquipment(p.manifest, slot, id as string | null)
 			)
 				throw new AgentError(`No item "${String(id)}" in slot "${slot}".`, 'not_found');
-			outfit[slot] = id as string | null;
+			requested[slot] = id as string | null;
 		}
+		let outfit = c.outfit;
 		if (overrides.length) {
+			const saved = c.open ? doc.items : c.outfit;
+			const savedManifest = (c.open && store.project?.manifest) || p.manifest;
 			const changedHands = overrides.filter(
-				([slot, id]) => id && id !== c.outfit[slot] && handSide(p.manifest, slot)
+				([slot, id]) => id && id !== saved[slot] && handSide(savedManifest, slot)
 			);
 			const keep = changedHands.length === 1 ? changedHands[0][0] : undefined;
-			outfit = settleHands(p.manifest, outfit, keep).items;
+			outfit = settleHands(savedManifest, { ...saved, ...requested }, keep).items;
+			if (c.open) {
+				// A draft can hide saved artwork without unequipping it. Apply edits to the saved
+				// outfit first, then resolve the temporary layers that survived those edits.
+				const untouched = (slot: string) =>
+					!Object.hasOwn(requested, slot) && (saved[slot] ?? null) === (outfit[slot] ?? null);
+				const previews = Object.fromEntries(
+					Object.entries(sharedPreviews.slots)
+						.filter(([slot]) => untouched(slot))
+						.map(([slot, { copy }]) => [slot, copy.item.id])
+				);
+				for (const [slot, id] of overrides) {
+					if (!id || outfit[slot] !== id || !handSide(p.manifest, slot)) continue;
+					const shown = settleHands(p.manifest, { ...outfit, ...previews }, slot).items;
+					for (const preview of Object.keys(previews))
+						if (!shown[preview]) delete previews[preview];
+				}
+				const drafts = Object.fromEntries(
+					Object.entries(doc.drafts).filter(([slot]) => untouched(slot))
+				);
+				const previewHand =
+					Object.keys(drafts).find((slot) => handSide(p.manifest, slot)) ??
+					Object.keys(previews)
+						.reverse()
+						.find((slot) => handSide(p.manifest, slot));
+				outfit = settleHands(p.manifest, { ...outfit, ...previews, ...drafts }, previewHand).items;
+			}
 		}
 		const move = moveOf(p, args.move);
 		const { images, evidence, defects } = frameSheet(p, {

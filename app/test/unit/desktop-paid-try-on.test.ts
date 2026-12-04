@@ -181,7 +181,7 @@ test('starting needs an approved grant and does not send without one', async () 
 	expect(fixture.records.size).toBe(0);
 });
 
-test('an approved start keeps its receipt and paid scope open until the preview request settles', async () => {
+test.each([false, true])('keeps Try On receipts (trashed first: %s)', async (trashed) => {
 	await approve();
 	let scope = '';
 	fixture.startVariations.mockImplementationOnce(
@@ -232,6 +232,10 @@ test('an approved start keeps its receipt and paid scope open until the preview 
 			reportedGenerations: 3
 		})
 	);
+	if (trashed) {
+		fixture.records.set(characterId, { manifest: { items: [], rig: {} } });
+		expect(await tryOn()).toMatchObject({ data: { repeated: true, outcome: 'discarded' } });
+	}
 	// Keeping the final candidate consumes the batch and saves the same candidate ID in the Wardrobe.
 	fixture.records.set(characterId, {
 		manifest: { items: [{ id: shopCandidateKey(automation!.batchId, 0) }], rig: {} }

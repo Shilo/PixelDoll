@@ -296,7 +296,10 @@ async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<R
 		const current = rows[key];
 		if (!isStoredReceipt(current) || current.activityId !== receipt.activityId) return rows;
 		const keepOutcome =
-			terminal(current.outcome) && status.outcome && status.outcome !== current.outcome;
+			terminal(current.outcome) &&
+			status.outcome &&
+			status.outcome !== current.outcome &&
+			!(discardedVariation(current) && status.outcome === 'saved');
 		return {
 			...rows,
 			[key]: {
@@ -321,6 +324,8 @@ async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<R
 
 const terminal = (state: Outcome) =>
 	state === 'created' || state === 'saved' || state === 'discarded' || state === 'canceled';
+const discardedVariation = (receipt: Receipt) =>
+	receipt.kind === 'variation' && receipt.outcome === 'discarded';
 
 /** Resolve outputs from Studio's durable data and its queue ledger. Never expose API bodies or errors. */
 async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: readonly JobRec[]) {
@@ -336,7 +341,7 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 			submitted.reduce((sum, job) => sum + job.gens, 0)
 		)
 	};
-	if (terminal(receipt.outcome)) return { ...receipt, ...charge };
+	if (terminal(receipt.outcome) && !discardedVariation(receipt)) return { ...receipt, ...charge };
 	const { characterId, activityId, kind, moveId } = receipt;
 	const rec = await db.get<StoredProject>('projects', characterId);
 	const m = rec?.manifest;
@@ -368,6 +373,8 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 				id === shopCandidateKey(targetId, index)
 			);
 		});
+	// A user can restore a discarded Try On batch from Trash and keep a look later.
+	if (discardedVariation(receipt) && !keptVariation) return { ...receipt, ...charge };
 	// A finish is recorded on its batch once its first call is admitted; its candidate id is the receipt target.
 	const finish =
 		kind === 'variationFinish' && targetId

@@ -77,6 +77,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	refreshProjects: vi.fn(async () => true),
 	redo,
 	savePreset,
+	sharedPreviews: { slots: {} },
 	store: {
 		get project() {
 			return view.project;
@@ -216,6 +217,7 @@ test('keeps the newly selected hand item when previewing a conflicting outfit', 
 	const shield = { ...sword, id: 'shield-preview', slot: 'off_hand', hides: ['main_hand'] };
 	project.manifest.items.push(shield);
 	view.items.main_hand = sword.id;
+	doc.items = { ...view.items };
 	await expect(
 		callTool(
 			'render_frames',
@@ -225,6 +227,18 @@ test('keeps the newly selected hand item when previewing a conflicting outfit', 
 	).resolves.toMatchObject({ data: { outfit: { main_hand: null, off_hand: shield.id } } });
 	expect(view.items.main_hand).toBe(sword.id);
 	expect(view.items.off_hand).toBeUndefined();
+
+	// The temporary shield can hide the saved weapon without clearing the saved slot.
+	doc.drafts.off_hand = shield.id;
+	view.items = { body: project.manifest.rig.baseItem, off_hand: shield.id };
+	await expect(
+		callTool(
+			'render_frames',
+			{ move: 'walk', outfit: { off_hand: null }, directions: ['south'], frames: [0] },
+			new AbortController().signal
+		)
+	).resolves.toMatchObject({ data: { outfit: { main_hand: sword.id, off_hand: null } } });
+	expect(doc.drafts.off_hand).toBe(shield.id);
 });
 
 test('exports a named saved outfit without applying it to the active character', async () => {
