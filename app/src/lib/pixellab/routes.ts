@@ -248,6 +248,13 @@ export type TransferOutfitV2 = Omit<EditAnimationV2, 'description'> & {
 };
 /** edit-animation-v2 frames per call by image_size (all frames share one grid; OpenAPI): ≤64 px 16, 65–80 px 9, 81–256 px 4. */
 export const editFrameCap = (px: number) => (px <= 64 ? 16 : px <= 80 ? 9 : 4);
+/** Pro Flash's provisional price per image by its longest side (GET /pro-flash/cost for create and edit; edits billed it
+ *  at 48, 64 and 80 px on 2026-12-04): 5 gens to 96 px, 6 to 208 px, then 9. */
+export const proFlashImageGens = (side: number) => (side <= 96 ? 5 : side <= 208 ? 6 : 9);
+/** Pro's price per request by its image side, which no endpoint quotes: create-character-pro billed 10 gens from 32 to
+ *  84 px, 15 from 88 to 112 px and 25 from 116 to 168 px (live 2026-12-04), and managed States follow the same steps on
+ *  their padded artwork. */
+export const proImageGens = (side: number) => (side <= 84 ? 10 : side <= 112 ? 15 : 25);
 export interface EditAnimationV2 {
 	description: string;
 	frames: SizedImage[];

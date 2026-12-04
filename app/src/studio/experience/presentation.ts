@@ -9,6 +9,7 @@ import {
 	type Frame
 } from '../../lib/compose/compose.ts';
 import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
+import { followView } from '../../lib/compose/follow.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
 import { deriveClip, parseDerivedClipId, sourceFrames } from '../../lib/rig/derivedClips.ts';
@@ -137,7 +138,12 @@ export interface PresentationAvailability {
 	fittingAt?: (
 		items: Preset['items'],
 		key: CellKey
-	) => { project: Project; items: Preset['items'] };
+	) => {
+		project: Project;
+		items: Preset['items'];
+		/** `complete` for the fitted project's items, whose followed cells exist only in that project. */
+		complete: PresentationAvailability['complete'];
+	};
 	directions: DirectionName[];
 	animations: Map<string, Map<DirectionName, BodySequence>>;
 	stills: Map<DirectionName, { clip: string; cell: number }>;
@@ -158,11 +164,13 @@ export interface PresentationOptions {
 	allowPartialAnimations?: boolean;
 }
 
-/** Rebuild when the project, its images, or coverage changes. No requests or storage writes occur here. */
+/** Rebuild when the project, its images, or coverage changes. No requests or storage writes occur here. Pass the authored
+ *  project: Play mode shows it with joint follow filling item gaps (followView), as every export does. */
 export function buildPresentation(
-	project: Project,
+	authored: Project,
 	options: PresentationOptions = {}
 ): PresentationAvailability {
+	const project = followView(authored);
 	const m = project.manifest,
 		metadataIssues: string[] = [];
 	const directions = [
@@ -323,13 +331,44 @@ export function buildPresentation(
 	}
 	const { bodyFitting } = options;
 	const fittingByOutfit = new WeakMap<Preset['items'], ReturnType<typeof prepareBodyFitting>>();
+	const fittedChecks = new WeakMap<Project, PresentationAvailability['complete']>();
 	const fittingAt = (items: Preset['items'], key: CellKey) => {
 		let select = fittingByOutfit.get(items);
 		if (!select) {
-			select = prepareBodyFitting(project, items, bodyFitting);
+			// Fitting fingerprints the authored cells; joint follow fills the fitted projection's gaps afterwards.
+			select = prepareBodyFitting(authored, items, bodyFitting);
 			fittingByOutfit.set(items, select);
 		}
-		return select(key);
+		const fitted = select(key);
+		const followed = followView(fitted.project);
+		let check = fittedChecks.get(followed);
+		if (!check) {
+			// Validated once per item and cells, like `complete`, never again on every frame drawn.
+			const known = new WeakMap<Item, Map<string, boolean>>();
+			fittedChecks.set(
+				followed,
+				(check = (item, clip, direction, cells) => {
+					let cache = known.get(item);
+					if (!cache) known.set(item, (cache = new Map()));
+					const key = `${clip}/${direction}/${cells.join(',')}`;
+					let valid = cache.get(key);
+					if (valid === undefined)
+						cache.set(
+							key,
+							(valid = itemComplete(
+								followed.manifest,
+								item,
+								clip,
+								direction,
+								cells,
+								(layer, c, d, i) => layerCell(followed, layer, c, d, i)
+							))
+						);
+					return valid;
+				})
+			);
+		}
+		return { ...fitted, project: followed, complete: check };
 	};
 
 	return {
@@ -764,6 +803,7 @@ export function renderPresentation(
 	const actualCell = cells.includes(cell) ? cell : cells[0];
 	const current = a.fittingAt?.(items, `${clip}/${direction}/${actualCell}`);
 	const project = current?.project ?? a.project;
+	const complete = current?.complete ?? a.complete;
 	const selection = current?.items ?? items;
 	const m = project.manifest;
 	const on = equipped(m, selection),
@@ -774,7 +814,7 @@ export function renderPresentation(
 		mirrored = m.rig.directions.find((d) => d.id === direction)?.mirrorOf;
 	for (const item of worn) {
 		if (item.id === m.rig.baseItem) continue;
-		if (!a.complete(item, clip, direction, cells)) {
+		if (!complete(item, clip, direction, cells)) {
 			filtered[item.slot] = null;
 			// a generating draft's cells are on their way, not missing
 			const pending = [
@@ -829,7 +869,7 @@ export function renderPresentation(
 	if (result.hiddenItems.length && !a.loading) {
 		// Missing in every view: naming the facing shown would read as if turning brought the items back.
 		const everywhere = result.hiddenItems.every((item) =>
-			m.rig.directions.every((d) => !a.complete(item, clip, d.id, cells))
+			m.rig.directions.every((d) => !complete(item, clip, d.id, cells))
 		);
 		result.notice = {
 			kind: 'hidden-items',

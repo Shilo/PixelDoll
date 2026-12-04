@@ -2353,6 +2353,22 @@ describe('undo history', () => {
 		expect(s.doc.undo).toEqual([]);
 	});
 
+	test('undo and redo restore the body name while preserving its reserved export ID', async () => {
+		const { s, saved } = await opened('rig-a');
+		const body = () => itemIn(saved.get('rig-a'), 'base');
+		const original = body().name;
+		const target = { itemId: 'base' };
+		await s.saveIdentity('rig-a', target, 'Renamed body');
+		expect(body()).toMatchObject({ name: 'Renamed body', exportId: 'base' });
+		await s.undo();
+		expect(body()).toMatchObject({ name: original, exportId: 'base' });
+		await s.redo();
+		expect(body()).toMatchObject({ name: 'Renamed body', exportId: 'base' });
+		await expect(s.saveIdentity('rig-a', target, undefined, 'other')).rejects.toThrow(
+			'The body always uses the export ID base.'
+		);
+	});
+
 	test('a changed move description is a step that Undo and Redo write back', async () => {
 		const { s, saved } = await opened('rig-a');
 		saved.get('rig-a').character = { id: 'managed', looks: 'old looks' };

@@ -1,10 +1,13 @@
 import { tuckedId } from '../compose/compose.ts';
-import { itemExportId } from '../store/identity.ts';
+import { BASE_EXPORT_ID, projectItemExportIds } from '../store/identity.ts';
 import type { Layer, Manifest, Project } from '../store/manifest.ts';
-import { behaviorOf, exportSlotIds, exportSlotName } from '../items/slots.ts';
+import { exportSlotIds, exportSlotName } from '../items/slots.ts';
 import { playbackClips } from '../runtime/timeline.js';
 
-export function projectExportIdentity(project: Project): Project {
+export function projectExportIdentity(
+	project: Project,
+	publicItems = projectItemExportIds(project.manifest.items, project.manifest.rig.baseItem)
+): Project {
 	const source = project.manifest;
 	const clips = playbackClips(source.rig.animations);
 	const manifest: Manifest = structuredClone(source);
@@ -24,18 +27,37 @@ export function projectExportIdentity(project: Project): Project {
 				const images = project.layerImages?.get(layer);
 				if (images) layerImages.set(manifest.items[itemIndex].layers[layerIndex], images);
 			}
-	const ids = new Map(
-		source.items.filter((item) => !item.variantOf).map((item) => [item.id, itemExportId(item)])
-	);
+	const ids = new Map(publicItems);
+	ids.set(source.rig.baseItem, BASE_EXPORT_ID);
 	const mapId = (id: string) => ids.get(id) ?? id;
 	for (const item of source.items) {
 		if (!item.variantOf) continue;
 		const covers = item.underAll ?? (item.under ? [item.under] : []);
 		ids.set(item.id, tuckedId(mapId(item.variantOf), covers.map(mapId).sort()));
 	}
+	const materialIds = new Map<string, string>();
+	const materialCounts = new Map<string, number>();
+	for (const material of manifest.materials) {
+		const owner = mapId(material.owner);
+		const index = (materialCounts.get(owner) ?? 0) + 1;
+		materialCounts.set(owner, index);
+		const id = `${owner}_${index}`;
+		materialIds.set(material.id, id);
+		material.id = id;
+		material.owner = owner;
+	}
+	for (const material of manifest.materials)
+		if (material.linkTo !== undefined) material.linkTo = materialIds.get(material.linkTo);
 	for (const item of manifest.items) {
 		item.id = mapId(item.id);
 		delete item.exportId;
+		item.materials = item.materials.flatMap((id) => materialIds.get(id) ?? []);
+		if (item.paletteRepairs) {
+			item.paletteRepairs = item.paletteRepairs.flatMap((repair) => {
+				const materialId = materialIds.get(repair.materialId);
+				return materialId === undefined ? [] : [{ ...repair, materialId }];
+			});
+		}
 		if (item.variantOf) item.variantOf = mapId(item.variantOf);
 		if (item.under) item.under = mapId(item.under);
 		if (item.underAll) item.underAll = item.underAll.map(mapId).sort();
@@ -77,13 +99,13 @@ export function projectExportIdentity(project: Project): Project {
 	for (const slot of manifest.slots)
 		for (const override of slot.zOverrides ?? [])
 			if (override.anim) override.anim = clipId(override.anim);
-	manifest.rig.baseItem = mapId(manifest.rig.baseItem);
+	manifest.rig.baseItem = BASE_EXPORT_ID;
 	const slotIds = exportSlotIds(source.slots);
 	const slotId = (id: string) => slotIds.get(id) ?? exportSlotName(id);
 	const slotList = (ids: string[] | undefined) => ids?.map(slotId);
 	for (const slot of manifest.slots) {
-		// Behavior stays in saved vocabulary: a renamed key can no longer name its own built-in profile.
-		slot.profile = behaviorOf(slot);
+		delete slot.profile;
+		delete slot.origin;
 		slot.id = slotId(slot.id);
 		if (slot.hides) slot.hides = slotList(slot.hides);
 		if (slot.clips) slot.clips = slotList(slot.clips);
@@ -93,13 +115,20 @@ export function projectExportIdentity(project: Project): Project {
 		if (item.hides) item.hides = slotList(item.hides);
 		if (item.untucks) item.untucks = slotList(item.untucks);
 	}
-	for (const preset of manifest.presets)
+	for (const preset of manifest.presets) {
 		preset.items = Object.fromEntries(
-			Object.entries(preset.items).map(([slot, id]) => [slotId(slot), id])
+			Object.entries(preset.items).map(([slot, id]) => [
+				slotId(slot),
+				id === null ? null : mapId(id)
+			])
 		);
-	for (const material of manifest.materials) material.owner = mapId(material.owner);
-	for (const preset of manifest.presets)
-		for (const [slot, id] of Object.entries(preset.items))
-			if (id != null) preset.items[slot] = mapId(id);
+		preset.items[slotId('body')] = BASE_EXPORT_ID;
+		preset.variants = Object.fromEntries(
+			Object.entries(preset.variants).flatMap(([id, variant]) => {
+				const materialId = materialIds.get(id);
+				return materialId === undefined ? [] : [[materialId, variant]];
+			})
+		);
+	}
 	return { ...project, manifest, layerImages };
 }

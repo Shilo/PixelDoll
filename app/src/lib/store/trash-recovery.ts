@@ -10,7 +10,7 @@ import { artworkRefs, pruneHistory } from './workspace.ts';
 import { restoreMove } from '../rig/moves.ts';
 import { stableStringify } from '../image/hash.ts';
 import { reconcileItemSlots } from '../dress/project.ts';
-import { itemExportIdTaken } from './identity.ts';
+import { defaultCharacterExportId, restoredItemExportId } from './identity.ts';
 import { retargetShopBatches, shopCandidateKey, validShopBatch } from './shop-batches.ts';
 import type { Preset } from './manifest.ts';
 import {
@@ -281,7 +281,11 @@ export async function restoreOutfitEntry(
 						'This character changed after the outfit was removed.',
 						'history.changed'
 					);
-				putItem(rec.manifest, item, [slot]);
+				putItem(
+					rec.manifest,
+					{ ...item, exportId: restoredItemExportId(rec.manifest.items, item) },
+					[slot]
+				);
 				rec.manifest.materials.push(...archived.materials.filter(({ owner }) => owner === item.id));
 			}
 			reconcileItemSlots(
@@ -373,12 +377,7 @@ function restoreShopBatches(
 						(key) => !snapshot.accepted.includes(key) && !snapshot.discarded?.includes(key)
 					);
 		const wardrobe = rec.manifest.items;
-		if (
-			selected.some(
-				(key) => wardrobe.some((item) => item.id === key) || itemExportIdTaken(wardrobe, key, key)
-			)
-		)
-			throw shopConflict();
+		if (selected.some((key) => wardrobe.some((item) => item.id === key))) throw shopConflict();
 		if (fresh.kind === 'shop-folder') {
 			if (current || folderId !== fresh.id) throw shopConflict();
 		} else {
@@ -445,6 +444,10 @@ export async function restoreCharacter(
 			retargetShopBatches(record, next);
 			rebindCharacterStandingRevisions(record, next);
 			record.manifest.name = options.copyName(record.manifest.name);
+			record.manifest.exportId = defaultCharacterExportId(
+				record.manifest.name,
+				db.libraryCharacterExportIds(records)
+			);
 			record.restoredFrom = {
 				id: e.lineageId,
 				fingerprint: e.before.restoredFrom?.fingerprint ?? '',

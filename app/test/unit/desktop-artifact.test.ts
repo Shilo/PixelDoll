@@ -36,14 +36,14 @@ const {
 	view: { project: null as Project | null, items: {} }
 }));
 vi.mock('svelte', () => ({ mount, unmount }));
+vi.mock('svelte-whisper', () => ({ t: (key: string) => key }));
 vi.mock('../../src/desktop/native.ts', () => ({ invoke, isDesktop }));
 vi.mock('../../src/desktop/ui/ArtifactSaveDialog.svelte', () => ({ default: {} }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadCharacterZip: download,
 	downloadItemZip: downloadItem,
 	downloadMoveZip: downloadMove,
-	exportSource,
-	fileSlug: () => 'adventurer'
+	exportSource
 }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({ listed }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready }));

@@ -1151,7 +1151,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(exported.result, 'started');
 		assert.equal(exported.engine, 'godot');
 		const archive = await cdp.evaluate('window.__desktopTestExport');
-		assert.match(archive.filename, /-godot\.pixeldoll\.zip$/);
+		assert.match(archive.filename, / - godot\.pixeldoll\.zip$/);
 		assert.equal(archive.magic, 0x04034b50, 'The generated download is a ZIP.');
 		assert.equal(archive.engineScene, true, 'The archive contains the requested engine scene.');
 	} finally {

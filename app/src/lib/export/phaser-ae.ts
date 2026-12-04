@@ -1,3 +1,4 @@
+import { ownValue } from '../runtime/paperdoll.js';
 // Phaser AE export: the shared runtime plus an adapter for the Phaser AE kernel (a separate engine from Phaser 3 and 4).
 // The sheets are the export's own grids; the game lists them in its manifest's "assets" so its build copies them.
 import type { Manifest } from '../store/manifest.ts';
@@ -78,7 +79,7 @@ function prepareColors(game, m, preset) {
   const { items, variants } = resolvePreset(m, preset);
   for (const item of shownItems(m, equipped(m, items))) if (recolorable(item)) for (const layer of item.layers) for (const a of m.rig.animations) {
     paletteGrid(game, m, item, layer, a.id, null, variants);
-    for (const part of ['lower', 'upper']) if (layer.actionSheets?.[part]?.[a.id]) paletteGrid(game, m, item, layer, a.id, part, variants);
+    for (const part of ['lower', 'upper']) if (ownValue(layer.actionSheets?.[part], a.id)) paletteGrid(game, m, item, layer, a.id, part, variants);
   }
 }
 
@@ -137,9 +138,9 @@ function load(game, base, id, data) {
     const entries = [];
     for (const it of m.items) for (const l of it.layers) for (const a of m.rig.animations) {
       const { w, h } = layerFrame(m.rig, l), grid = { w, h, cols: a.cells, rows: sheetRows(m).length, exact: recolorable(it) };
-      entries.push({ key: texKey(m, it.id, l.id, a.id), sheet: l.sourceSheets?.[a.id] ?? l.sheets[a.id], ...grid });
+      entries.push({ key: texKey(m, it.id, l.id, a.id), sheet: ownValue(l.sourceSheets, a.id) ?? l.sheets[a.id], ...grid });
       for (const part of ['lower', 'upper']) {
-        const sheet = l.actionSheets?.[part]?.[a.id];
+        const sheet = ownValue(l.actionSheets?.[part], a.id);
         if (sheet) entries.push({ key: texKey(m, it.id, l.id, fragmentKey(a.id, part)), sheet, ...grid });
       }
     }
@@ -601,7 +602,7 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
 `;
 
 export const phaserAeRuntime = {
-	revision: 17,
+	revision: 19,
 	files: [
 		{ name: 'paperdoll.js', data: PAPERDOLL_AE_JS },
 		{ name: 'paperdoll.d.ts', data: PAPERDOLL_AE_DTS },
@@ -619,8 +620,10 @@ export function phaserAeFiles(m: Manifest, folder = false): OutFile[] {
 			m.items.flatMap((it) =>
 				it.layers.flatMap((l) =>
 					m.rig.animations.flatMap((a) => [
-						l.sourceSheets?.[a.id] ?? l.sheets![a.id],
-						...(['lower', 'upper'] as const).flatMap((part) => l.actionSheets?.[part]?.[a.id] ?? [])
+						ownValue(l.sourceSheets, a.id) ?? l.sheets![a.id],
+						...(['lower', 'upper'] as const).flatMap(
+							(part) => ownValue(l.actionSheets?.[part], a.id) ?? []
+						)
 					])
 				)
 			)

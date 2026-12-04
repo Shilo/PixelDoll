@@ -1,12 +1,13 @@
 import { saveArtifact, savePicker } from '../../desktop/artifactSave.ts';
+import { downloadFilename } from '../../lib/export/download-filename.ts';
 import { playbackClips } from '../../lib/runtime/timeline.js';
 import type { Engine } from '../../lib/store/manifest.ts';
+import { displayMove } from '../displayMove.ts';
 import {
 	downloadCharacterZip,
 	downloadItemZip,
 	downloadMoveZip,
-	exportSource,
-	fileSlug
+	exportSource
 } from '../download.svelte.ts';
 import {
 	buildShareMedia,
@@ -146,7 +147,10 @@ export const saveShareMedia: ToolHandler = async (args, signal, _session, client
 			'A GIF needs two renderable moments. Choose an animated Move or request a PNG.',
 			'not_ready'
 		);
-	const filename = `${fileSlug(project.manifest.name)}-${fileSlug(clip.id)}-${direction}.${format}`;
+	const filename = downloadFilename(
+		[project.manifest.name, displayMove(clip.key, project.manifest.rig.animations), direction],
+		`.${format}`
+	);
 	checkAbort(signal);
 	const bytes = await encodeShareMedia(media, scale, signal);
 	const saved = await saveArtifact(picker, { bytes, filename, kind: format }, signal, clientName);

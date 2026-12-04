@@ -11,7 +11,7 @@ namespace PixelDollNativeReview
     [Serializable] public class Move { public string id; public bool loop; public int cells; public Frame[] frames; public string[] directions; }
     [Serializable] public class Layer { public string id, role; public int cellW, cellH, pivotX, pivotY; public string[] sheets; }
     [Serializable] public class Item { public string id, slot; public Layer[] layers; }
-    [Serializable] public class MaterialRef { public string id; }
+    [Serializable] public class MaterialRef { public string id, owner; }
     [Serializable] public class Data { public string name, exportId, baseItem; public float ppu; public Move[] animations; public Item[] items; public MaterialRef[] materials; }
     [Serializable] public class Observation { public string name, detail; public bool passed; }
     [Serializable] public class Report { public string editor; public bool passed; public List<Observation> checks = new List<Observation>(); }
@@ -268,14 +268,15 @@ namespace PixelDollNativeReview
             peerInstance.GetComponent<Animator>().Update(0); Invoke(peer, "Sync");
             var peerBody = (SpriteRenderer)peer.GetType().GetProperty("Body").GetValue(peer);
             var peerTexture = peerBody.sprite.texture;
-            Invoke(doll, "SetVariant", "skin", "red"); Invoke(doll, "Sync");
+            var baseMaterial = data.materials.Single(material => material.owner == data.baseItem).id;
+            Invoke(doll, "SetVariant", baseMaterial, "red"); Invoke(doll, "Sync");
             Check(renderer(BaseSlotOf(doll)).sprite.texture != original && renderer(BaseSlotOf(doll)).sprite.name == frame, label + ": palette replaces native texture without moving frame");
             Check(peerBody.sprite.texture == peerTexture, label + ": palette stays instance-local");
-            Invoke(doll, "SetVariant", "skin", null); Invoke(doll, "Sync");
+            Invoke(doll, "SetVariant", baseMaterial, null); Invoke(doll, "Sync");
             Check(renderer(BaseSlotOf(doll)).sprite.texture == original, label + ": default palette restores cached texture");
-            Invoke(doll, "SetVariant", "skin", ""); Invoke(doll, "Sync");
+            Invoke(doll, "SetVariant", baseMaterial, ""); Invoke(doll, "Sync");
             Check(renderer(BaseSlotOf(doll)).sprite.texture != original && clock.sprite.name == frame, label + ": empty selection restores source colors without moving frame");
-            Invoke(doll, "SetVariant", "skin", null); Invoke(doll, "Sync");
+            Invoke(doll, "SetVariant", baseMaterial, null); Invoke(doll, "Sync");
             Check(renderer(BaseSlotOf(doll)).sprite.texture == original, label + ": null restores default after source colors");
             var unchanged = JsonUtility.ToJson(doll);
             var unchangedFrame = clock.sprite;

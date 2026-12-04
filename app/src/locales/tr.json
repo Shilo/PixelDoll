@@ -586,6 +586,29 @@
 		"refitIntro": "{from} karakterinin eşyasından ücretsiz uyarlandı. Bu kareleri kontrol et:",
 		"remakeToFit": "{name} için uyarlanmış bir sürüm oluştur.",
 		"moveGaps": "Eşya, {directions} yönündeki bazı {move} karelerinde görünmez.",
+		"moveFollowed": "Bu animasyonda ({move}) eşya, eklemini takip eden yaklaşık kareler gösterir.",
+		"clipFollowed": "Yaklaşık: eklemini takip eder",
+		"followHeading": "Bir animasyonda bu eşyanın karesi yoksa",
+		"followHide": "Gizle",
+		"followJoint": {
+			"head": "Başı takip et",
+			"neck": "Boynu takip et",
+			"hand_r": "Sağ eli takip et",
+			"hand_l": "Sol eli takip et",
+			"hip": "Beli takip et",
+			"foot_r": "Sağ ayağı takip et",
+			"foot_l": "Sol ayağı takip et"
+		},
+		"turnWith": {
+			"forearm": "Ön kolla birlikte döndür",
+			"lowerLeg": "Alt bacakla birlikte döndür",
+			"head": "Başla birlikte döndür",
+			"body": "Gövdeyle birlikte döndür"
+		},
+		"followNote": "Standing karesini eklemle birlikte kaydırarak gösterir. Tam kareler için animasyonu oluşturun.",
+		"followHideNote": "Karesi olmayan animasyonlarda gizlenir.",
+		"followReset": "Kategori varsayılanını kullan",
+		"followUnavailable": "Eklemi olmayan veya takip edilecek Standing karesi olmayan animasyonlarda gizli kalmaya devam eder.",
 		"copyFrom": "{name} karakterinden kopyalayın",
 		"copyFrames": {
 			"one": "{from} karakterinden {name} karakterine {n} eksik kare ekler. Üretim gerekmez.",
@@ -780,6 +803,7 @@
 		"duplicateOutfitExportId": "Başka bir kıyafet bu dışa aktarma kimliğini kullanıyor.",
 		"duplicateMoveExportId": "Başka bir animasyon bu dışa aktarma kimliğini kullanıyor.",
 		"defaultMoveExportId": "Oyunlar Ayakta pozuyla başlar, bu yüzden dışa aktarma kimliği her zaman standing olur.",
+		"bodyExportId": "Gövde her zaman base dışa aktarma kimliğini kullanır.",
 		"characterIdConflict": "Bu çalışma alanındaki başka bir karakter bu dışa aktarma kimliğini kullanıyor. İkisini aynı oyuna eklemek için farklı kimlikler kullanın.",
 		"invalidName": "1 ile 60 karakter arasında bir ad girin.",
 		"itemMissing": "Bu eşya artık mevcut değil.",
@@ -826,6 +850,17 @@
 		"behindBody": "Gövdenin arkasına çizilen parçalar arkada kalır.",
 		"drawOrderUndo": "Yeni eşyalar da bu sıradan başlar. Geri alarak önceki sıraya döndürebilirsiniz.",
 		"behaviorNote": "Yeni eşyaların nasıl takılacağını ve hangi sırada çizilmeye başlayacağını belirler. Yalnızca ayarları kopyalar, eşyaları değil.",
+		"movesWith": "Birlikte hareket ettiği eklem",
+		"movesWithNote": "Karesi olmayan animasyonlarda buradaki eşyalar bu eklemi takip edebilir.",
+		"joints": {
+			"head": "Baş",
+			"neck": "Boyun",
+			"hand_r": "Sağ el",
+			"hand_l": "Sol el",
+			"hip": "Bel",
+			"foot_r": "Sağ ayak",
+			"foot_l": "Sol ayak"
+		},
 		"right": "Sağ",
 		"left": "Sol",
 		"creativeHint": "Tasarım ipucu",
@@ -953,10 +988,8 @@
 		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
-
 		"moveItemBack": "Eşya işlemlerine dön",
 		"moveItemTookOff": "{names} çıkarıldı.",
-
 		"itemMoved": "{name}, {label} yuvasına taşındı.",
 		"itemMoveBusy": "Bu eşyayı taşımadan önce ilgili üretimi tamamla veya iptal et.",
 		"itemMoveChanged": "Eşya veya yuva değişti. Tekrar dene.",
@@ -1289,7 +1322,8 @@
 		"notInHistory": "Bu adım artık geçmişte değil.",
 		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin.",
 		"showWholeUnder": "Altındaki {name} tamamen gösterilsin",
-		"trimUnder": "Altındaki {name} kırpılsın"
+		"trimUnder": "Altındaki {name} kırpılsın",
+		"missingFrames": "Kareleri olmayan animasyonlarda değiştirme: {name}"
 	},
 	"export": {
 		"includesShared": "{names} için paylaşılan çizimleri içerir.",
@@ -1437,7 +1471,7 @@
 		},
 		"notes": {
 			"title": "Dışa aktarım notları",
-			"artworkWarning": "Bazı görsellerin kontrol edilmesi gerekiyor. Kullanmadan önce dışa aktarım notlarını okuyun.",
+			"artworkWarning": "Bazı görselleri kontrol etmek gerekiyor. Kullanmadan önce README.txt dosyasına bakın.",
 			"checkArtwork": "Şu görselleri kullanmadan önce kontrol edin: {names}.",
 			"acceptedArtwork": "Kabul edilen çizim bulguları",
 			"acceptedFinding": "{item} ({view}): {reason}",
@@ -1458,7 +1492,12 @@
 				"one": "{item}, {view} görünümü için {count} kareden {missing} tanesi eksik",
 				"other": "{item}, {view} görünümü için {count} kareden {missing} tanesi eksik"
 			},
-			"noFrames": "{item} için şu görünümlerde hiç kare yok: {views}"
+			"noFrames": "{item} için şu görünümlerde hiç kare yok: {views}",
+			"followed": "Eşya {item}, şu animasyonlarda eklemini takip eder: {moves} (yaklaşık kareler)",
+			"followedCheck": {
+				"one": "Eşya {item}: takip eden {count} kare kontrol edilmeli",
+				"other": "Eşya {item}: takip eden {count} kare kontrol edilmeli"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "Bunun yerine kaynak PNG dosyalarını indirebilirsiniz.",
@@ -1791,7 +1830,7 @@
 		"failed": "{label} indirilemedi.",
 		"failedRetry": "{label} indirilemedi. Tekrar deneyin.",
 		"recoveryStarted": "Tam dışa aktarım kullanılamıyor. Kaynak PNG dosyaları indirilmeye başladı.",
-		"startedNotes": "İndirme başladı. ZIP dosyasındaki dışa aktarım notlarına bakın.",
+		"startedNotes": "İndirme başladı. ZIP içindeki README.txt dosyasına bakın.",
 		"started": "Dışa aktarım indirilmeye başladı.",
 		"paidStarted": "Ücretli sonuçların indirilmesi başladı."
 	},
@@ -2110,7 +2149,6 @@
 		"plan": {
 			"selectedSeed": "Bu işlemi çalıştırdığınızda yeni bir seed seçilir.",
 			"knownSelectedSeed": "Yalnızca bilinen alanlar. {seed}",
-			"proPrice": "Pro için fiyat teklifi yok: {size} px boyutunda yaklaşık {range} üretim hakkı. Tahmin, {firstSize} px için {firstGens} ve {secondSize} px için {secondGens} üretim hakkı kullanılan işlem kayıtlarına dayanır.",
 			"checkProgress": "Üretim ilerlemesini kontrol edin",
 			"checkProgressNote": "Dönen her iş kimliği için tekrarlanır. Durum sorgulaması üretim isteği göndermez.",
 			"downloadResults": "Sonuç görsellerini indirin",
@@ -3247,6 +3285,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "{directions} için eklem denetimine harcanan {gens} gen dahildir.",
+		"jointChecks": "Eklemlerini ölçmek için {gens} gens içerir; böylece karesi olmayan eşyalar onları takip edebilir.",
+		"jointsUnmeasured": "State kaydedildi ancak eklemleri ölçülemedi, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
+		"jointsPartly": "State kaydedildi ancak bazı görünümlerde eklem yok, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
 		"continueIntro": "Hiç gönderilmemiş görünümleri tamamlayabilirsiniz. Tamamlanan görünümler korunur.",
 		"continueAccount": "Bu duruma devam etmek için ilk PixelLab anahtarınızla yeniden bağlanın.",
 		"continueViews": "Korunan görünümler: {kept}. Oluşturulacak görünümler: {remaining}.",
@@ -3472,7 +3513,6 @@
 			"discardDraft": "{when} tarihli taslağı sil",
 			"discardDraftBody": "Seçili taslak silinecek.",
 			"effect": "Gövde düzenlemeleri, uyum kontrolüne kadar ekipmanı gizleyebilir.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Arka parça",
@@ -3836,7 +3876,6 @@
 		},
 		"someMoves": "Animasyon: {covered}/{n}",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro olarak hesaplandı",
 		"stateAssumed": "Durum ayarlarınıza göre",
 		"recordedUsage": "Kayıtlı kullanım",
 		"savedArtworkOnly": "Yalnızca kayıtlı görseller",
@@ -4046,7 +4085,9 @@
 		"attackUp": "Yukarı saldırı",
 		"attackDown": "Aşağı saldırı",
 		"automaticClip": "Otomatik: {clip}",
-		"automaticNone": "Otomatik: yok",
+		"automaticAsAttack": "Otomatik: saldırı olarak {clip}",
+		"automaticAsJump": "Otomatik: zıplama olarak {clip}",
+		"automaticHold": "Otomatik: pozu korur",
 		"sameAsAttack": "Saldırı ile aynı",
 		"sideAttackHelp": "Yandan kaydırmalı görünümde yukarı veya aşağı nişan aldığınızda Yukarı saldırı veya Aşağı saldırı oynatılır.",
 		"notSaved": "Oyun modu ayarı değişti ancak bu tarayıcı değişikliği kaydedemedi.",
@@ -4077,7 +4118,7 @@
 	},
 	"projectFolder": {
 		"title": "Proje klasörü",
-		"hint": "Bu karakterin dışa aktarılan dosyalarını oyun projenizde tutun.",
+		"hint": "Bu karakterin dışa aktarılan dosyalarını oyun projenizde tutun. Dışa aktarma uyarıları için proje klasöründeki README.txt dosyasına bakın.",
 		"choose": "Klasör seçin…",
 		"change": "Klasörü değiştir",
 		"stop": "Bağlantıyı kaldır",

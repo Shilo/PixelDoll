@@ -203,16 +203,17 @@ test('Pro Flash estimates follow the measured /pro-flash/cost table', () => {
 	expect(flash(200)).toBe(11);
 	expect(flash(256)).toBe(17);
 	expect(estimate({ directions: four, size: 48 }).gens).toBe(2);
-	// Pro: billed 10 gens at 48 px and 25 at 128 px (live 2026-11-13); other sizes disclose a range up to a safe bound.
+	// Pro: billed in steps live (2026-12-04): 10 gens to 84 px, 15 from 88 to 112 px, 25 from 116 px.
 	const pro = (size: number) => estimate({ directions: four, size, model: 'pro' });
-	expect(pro(48)).toMatchObject({ gens: 10, maxGens: 10 });
-	expect(pro(128)).toMatchObject({ gens: 25, maxGens: 25 });
-	expect(pro(96)).toMatchObject({ gens: 19, maxGens: 25 });
-	expect(pro(168)).toMatchObject({ gens: 25, maxGens: 33 });
-	// The API preview discloses the same Pro range as the footer, not only its low end.
-	const note = createPlan({ ...spec, size: 96, model: 'pro' })[0].note;
-	expect(note).toContain('about 19–25 gens at 96 px');
-	expect(createPlan({ ...spec, size: 48, model: 'pro' })[0].note).toContain('about 10 gens');
+	for (const [size, gens] of [
+		[32, 10],
+		[84, 10],
+		[88, 15],
+		[112, 15],
+		[116, 25],
+		[168, 25]
+	])
+		expect(pro(size)).toMatchObject({ gens, maxGens: gens });
 	// The preview's first call is the draw at the same price.
 	const plan = createPlan({ ...spec, model: 'pro-flash' });
 	expect(plan[0].path).toBe('/create-character-pro-flash');

@@ -48,11 +48,7 @@
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { captureSubmitCredential, live, queue } from '../lib/pixellab/queue.ts';
 	import { RequestStoppedError } from '../lib/pixellab/paid-results.ts';
-	import {
-		standingRegistrationPlan,
-		standingRegistrationSeed,
-		STANDING_REGISTRATION_GENS
-	} from './moveRegistration.ts';
+	import { standingRegistrationPlan, standingRegistrationSeed } from './moveRegistration.ts';
 	import { DEFAULT_MOVE, DIRECTIONS } from '../lib/rig/rig.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
@@ -110,7 +106,8 @@
 		retainedTemplateRoutes,
 		isAuthoredAction,
 		itemFitEstimate,
-		moveEstimate
+		moveEstimate,
+		STANDING_REGISTRATION_GENS
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
 	import { managedMoveAccess, type ManagedMoveAccess } from './pixelLabCharacterLink.ts';

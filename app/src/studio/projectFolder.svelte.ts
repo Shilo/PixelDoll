@@ -48,7 +48,7 @@ import {
 import { folderSupport, type FolderSupport } from '../lib/project-folder/support.ts';
 import { directoryTarget, type FolderTarget } from '../lib/project-folder/target.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
-import type { Engine } from '../lib/store/manifest.ts';
+import { SHEET_LAYOUT, type Engine } from '../lib/store/manifest.ts';
 import { editableData } from './download.svelte.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { characterZipId, exportSource } from './download.svelte.ts';
@@ -298,6 +298,7 @@ const fingerprint = (
 			JSON.stringify([
 				__APP_VERSION__,
 				__APP_COMMIT__,
+				SHEET_LAYOUT,
 				link.engine,
 				settings,
 				input.project.manifest,

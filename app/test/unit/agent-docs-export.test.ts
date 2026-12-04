@@ -58,17 +58,12 @@ test('every engine export carries the agent map and its own engine reference', a
 	expect(text(result.entries as { name: string; data: unknown }[], 'AGENTS.md')).toContain(
 		'# PixelDoll paper-doll export'
 	);
-	expect(text(result.entries as { name: string; data: unknown }[], 'CLAUDE.md')).toContain(
-		'AGENTS.md'
-	);
-	for (const engine of engines) {
-		const doc = text(result.entries as { name: string; data: unknown }[], `docs/${engine}.md`);
-		expect(doc, engine).toContain('#');
-		expect(doc, engine).toContain(engine === 'generic' ? 'manifest.json' : `${engine}/README`);
-	}
-	// Only the selected engines get a reference.
-	expect(result.entries.some((entry) => entry.name === 'docs/rpg-maker.md')).toBe(false);
-	expect(result.entries.some((entry) => entry.name === 'docs/rpg-maker-xp.md')).toBe(false);
+	const agents = text(result.entries, 'AGENTS.md');
+	expect(text(result.entries, 'CLAUDE.md')).toBe('@AGENTS.md\n');
+	for (const engine of engines)
+		expect(agents, engine).toContain(engine === 'generic' ? '# PNG + JSON' : `${engine}/README`);
+	expect(agents).not.toContain('# RPG Maker');
+	expect(result.entries.some(({ name }) => name.startsWith('docs/'))).toBe(false);
 });
 
 test('the agent docs are identical for every character and carry no prompts or names', async () => {
@@ -81,7 +76,7 @@ test('the agent docs are identical for every character and carry no prompts or n
 	const second = await build('Second hero');
 	expect(first.errors).toEqual([]);
 	expect(second.errors).toEqual([]);
-	for (const name of ['AGENTS.md', 'CLAUDE.md', 'docs/phaser.md', 'docs/godot.md']) {
+	for (const name of ['AGENTS.md', 'CLAUDE.md']) {
 		const doc = text(first.entries as { name: string; data: unknown }[], name);
 		expect(doc, name).toBe(text(second.entries as { name: string; data: unknown }[], name));
 		expect(doc, name).not.toContain('First hero');
@@ -95,20 +90,34 @@ test('the agent files cover every engine the app can export', () => {
 	const files = agentFiles(EXPORT_ENGINES);
 	const names = files.map((file) => file.name);
 	expect(new Set(names).size).toBe(names.length);
-	expect(names.slice(0, 2)).toEqual(['AGENTS.md', 'CLAUDE.md']);
-	for (const engine of EXPORT_ENGINES) expect(names).toContain(`docs/${engine}.md`);
-	// A repeated engine never produces a duplicate path.
-	expect(agentFiles(['phaser', 'phaser']).map((file) => file.name)).toEqual([
-		'AGENTS.md',
-		'CLAUDE.md',
-		'docs/phaser.md'
-	]);
-	for (const file of files) expect(typeof file.data).toBe('string');
+	expect(names).toEqual(['AGENTS.md', 'CLAUDE.md']);
+	expect(files[1].data).toBe('@AGENTS.md\n');
+	const agents = String(files[0].data);
+	expect((agents.match(/^# (?!PixelDoll).*$/gm) ?? []).length).toBe(EXPORT_ENGINES.length);
+	expect(agentFiles(['phaser', 'phaser'])).toEqual(agentFiles(['phaser']));
 });
+
+test.each([
+	['phaser', 'Phaser', 'PaperdollContainer.js'],
+	['phaser-ae', 'Phaser AE', 'paperdoll.js']
+] as const)(
+	'a linked %s folder points both root guides at the shared runtime',
+	async (engine, name, file) => {
+		const result = await exportFiles(await fixture(), {
+			engines: [engine],
+			baked: false,
+			layout: 'folder'
+		});
+		expect(result.errors).toEqual([]);
+		const entry = `Load the character in ${name} with ../pixeldoll-${engine}/${file}.`;
+		expect(text(result.entries, 'README.txt')).toContain(entry);
+		expect(text(result.entries, 'AGENTS.md')).toContain(entry);
+	}
+);
 
 // The files named as integration entry points must exist in their target package.
 const ENGINE_FILES: Record<string, string[]> = {
-	generic: ['sprites/layers/base/base/main/idle.png'],
+	generic: ['layers/base/idle.png'],
 	godot: ['godot/Paperdoll.tscn', 'godot/paperdoll.gd', 'godot/library.tres'],
 	unity: ['unity/Runtime/Paperdoll.cs', 'unity/Editor/PixelDollImporter.cs'],
 	phaser: ['phaser/PaperdollContainer.js', 'phaser/types.d.ts'],
@@ -130,7 +139,6 @@ test('each engine doc names files that the export really contains', async () => 
 		for (const path of [
 			'AGENTS.md',
 			'CLAUDE.md',
-			`docs/${engine}.md`,
 			'README.txt',
 			'manifest.json',
 			...(engine === 'generic' ? [] : [`${engine}/README.txt`]),
@@ -138,7 +146,7 @@ test('each engine doc names files that the export really contains', async () => 
 		]) {
 			expect(names.has(path), `${engine}: ${path}`).toBe(true);
 		}
-		const doc = text(result.entries as { name: string; data: unknown }[], `docs/${engine}.md`);
+		const doc = text(result.entries as { name: string; data: unknown }[], 'AGENTS.md');
 		expect(doc.length, engine).toBeGreaterThan(200);
 	}
 });
@@ -157,10 +165,10 @@ test('the first entry guides readers to the manifest and the files actually incl
 		expect(result.entries[0].name).toBe('README.txt');
 		const readme = new TextDecoder().decode(result.entries[0].data);
 		expect(readme).toContain('Read manifest.json');
-		expect(readme).toContain('docs/generic.md');
-		expect(readme).toContain('sprites/layers/');
-		expect(readme).not.toContain('sprites/palettes/');
-		for (const path of ['sprites/outfits/', 'extras/strips/', 'source/project.json'])
+		expect(readme).toContain('See AGENTS.md');
+		expect(readme).toContain('layers/');
+		expect(readme).not.toContain('.source.png');
+		for (const path of ['outfits/', 'strips/', '.pixeldoll/project.json'])
 			expect(readme.includes(path), path).toBe(result === expanded);
 	}
 });

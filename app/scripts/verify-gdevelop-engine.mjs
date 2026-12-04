@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { gdevelopFiles, gdObjectName, gdCharacterKey } from '../src/lib/export/gdevelop.ts';
 import { gdFixture, gdSheets } from '../test/fixtures/gdevelop-native.ts';
+import { SHEET_LAYOUT } from '../src/lib/store/manifest.ts';
 
 const engine = path.resolve(
 	process.argv[2] ?? 'node_modules/.cache/export-review-tools/gdevelop/engine'
@@ -61,7 +62,7 @@ m.rig.directions.push({ id: 'west', mirrorOf: 'east' });
 m.rig.animations.find((a) => a.id === 'stop').directions = ['south', 'east', 'west'];
 m.export = {
 	...m.export,
-	layout: 'pixeldoll-sheets/3',
+	layout: SHEET_LAYOUT,
 	rows: ['south', 'east'],
 	roles: { walk: [{ clip: 'walk', directions: ['south'] }] }
 };

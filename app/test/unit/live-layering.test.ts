@@ -498,7 +498,7 @@ test('exports ship precut source layers and exact integer hip registration only 
 	const p = await fixture();
 	const opts = { engines: ['phaser', 'gdevelop', 'godot', 'unity'] as const, baked: false };
 	const off = await exportFiles(p, { ...opts, engines: ['phaser'] });
-	expect(off.entries.some((f) => f.name.startsWith('sprites/actions/'))).toBe(false);
+	expect(off.entries.some((f) => f.name.match(/\.(lower|upper)\.png$/))).toBe(false);
 	expect(off.errors).toEqual([]);
 	const on = await exportFiles(p, {
 		...opts,
@@ -518,19 +518,16 @@ test('exports ship precut source layers and exact integer hip registration only 
 		cells: Array.from({ length: 4 }, () => ({ x: 0, y: 0 }))
 	});
 	expect(
-		on.entries.filter(({ name }) => name.startsWith('sprites/actions/')).map(({ name }) => name)
-	).toEqual([
-		'sprites/actions/lower/base/base/main/walk.png',
-		'sprites/actions/upper/base/base/main/slash.png'
-	]);
+		on.entries.filter(({ name }) => name.match(/\.(lower|upper)\.png$/)).map(({ name }) => name)
+	).toEqual(['layers/base/walk.lower.png', 'layers/base/slash.upper.png']);
 	expect(m.items.find(({ id }) => id === 'base')?.layers[0].actionSheets).toEqual({
-		lower: { walk: 'sprites/actions/lower/base/base/main/walk.png' },
-		upper: { slash: 'sprites/actions/upper/base/base/main/slash.png' }
+		lower: { walk: 'layers/base/walk.lower.png' },
+		upper: { slash: 'layers/base/slash.upper.png' }
 	});
 	expect(m.items.find(({ id }) => id === 'sword')?.layers[0].actionSheets?.upper?.slash).toBe(
-		'sprites/layers/main_hand/sword/main/slash.png'
+		'layers/sword/slash.png'
 	);
-	const upper = on.entries.find((f) => f.name === 'sprites/actions/upper/base/base/main/slash.png');
+	const upper = on.entries.find((f) => f.name === 'layers/base/slash.upper.png');
 	expect(upper).toBeDefined();
 	const image = await decodePngBytes(upper!.data);
 	expect(image.data[(40 * image.w + 32) * 4 + 3]).toBe(0);
@@ -578,7 +575,7 @@ test('exports ship precut source layers and exact integer hip registration only 
 	doll.play('walk', 'south');
 	expect(doll.playAction('slash', 'south')).toBe('full');
 	expect(
-		doll.layers().every(({ sheet }: { sheet: string }) => !sheet.startsWith('sprites/actions/'))
+		doll.layers().every(({ sheet }: { sheet: string }) => !sheet.match(/\.(lower|upper)\.png$/))
 	).toBe(true);
 	const actionFrame = doll.frame();
 	expect(() => doll.playAction('missing', 'south')).toThrow('unavailable');
@@ -592,11 +589,8 @@ test('exports ship precut source layers and exact integer hip registration only 
 		doll
 			.layers()
 			.map(({ sheet }: { sheet: string }) => sheet)
-			.filter((sheet: string) => sheet.startsWith('sprites/actions/'))
-	).toEqual([
-		'sprites/actions/lower/base/base/main/walk.png',
-		'sprites/actions/upper/base/base/main/slash.png'
-	]);
+			.filter((sheet: string) => sheet.match(/\.(lower|upper)\.png$/))
+	).toEqual(['layers/base/walk.lower.png', 'layers/base/slash.upper.png']);
 	const frame = doll.frame();
 	const studio = composeLayeredAction(
 		p,
@@ -626,9 +620,7 @@ test('exports ship precut source layers and exact integer hip registration only 
 	steered.setActionLayering(true);
 	expect(steered.playAction('slash', 'south')).toBe('layered');
 	const lower = () =>
-		steered
-			.layers()
-			.find(({ sheet }: { sheet: string }) => sheet.startsWith('sprites/actions/lower/'));
+		steered.layers().find(({ sheet }: { sheet: string }) => sheet.endsWith('.lower.png'));
 	steered.setDirection('east');
 	steered.update(50);
 	expect(lower().sx).toBe(0);
@@ -690,7 +682,7 @@ test('a compact export draws a mirrored layered action exactly as the full expor
 		for (let step = 0; step < 4; step++) {
 			const fragments = compact.doll
 				.layers()
-				.filter(({ sheet }: { sheet: string }) => sheet.startsWith('sprites/actions/'));
+				.filter(({ sheet }: { sheet: string }) => /\.(lower|upper)\.png$/.test(sheet));
 			expect(fragments).toHaveLength(2);
 			expect(
 				fragments.every(({ flipX }: { flipX: boolean }) => flipX === (direction === 'west'))
@@ -856,8 +848,8 @@ func verify():
 	doll.set_action_layering(true)
 	ok = ok and doll.play_action("slash", "south") == "layered"
 	ok = ok and doll._action_nodes.size() >= 2
-	ok = ok and doll._action_nodes[0].texture.atlas.resource_path.contains("/sprites/actions/lower/")
-	ok = ok and doll._action_nodes[1].texture.atlas.resource_path.contains("/sprites/actions/upper/")
+	ok = ok and doll._action_nodes[0].texture.atlas.resource_path.ends_with(".lower.png")
+	ok = ok and doll._action_nodes[1].texture.atlas.resource_path.ends_with(".upper.png")
 	ok = ok and doll.play_action("missing", "south") == "" and doll.is_action_playing()
 	doll.set_action_layering(false)
 	doll.body.frame = 1

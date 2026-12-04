@@ -10,7 +10,6 @@ import { live, type JobRec } from '../lib/pixellab/queue.ts';
 import { cellHash } from '../lib/rig/rig.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import * as db from '../lib/store/db.ts';
-import { defaultCharacterExportId } from '../lib/store/identity.ts';
 import { freeItemName } from '../lib/equipment/copy.ts';
 import { loadProject, pngBlobs, saveItem, type StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
@@ -345,9 +344,10 @@ export async function saveAppearance(
 				id: publishedId,
 				savedAt: new Date().toISOString(),
 				creationSpec: receipt,
-				manifest: { ...copy.manifest, exportId: defaultCharacterExportId(publishedId, name) },
+				manifest: { ...copy.manifest },
 				origin: 'studio'
 			};
+			delete record.manifest.exportId;
 			await db.putCharacter(publishedId, record, await pngBlobs(copy.images));
 		}
 		await updateAttempt(target, (old) => (old?.id === attempt.id ? undefined : old));

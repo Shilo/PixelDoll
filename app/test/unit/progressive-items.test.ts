@@ -443,14 +443,27 @@ test('Wear shows a dimmed item where it is drawn: Standing first, else the first
 	const ctx = await fixture([['spell_charge', 3]]),
 		m = ctx.rec.manifest,
 		hat = m.items[1];
-	expect(wearClip(m, hat, 'still-custom')).toBeUndefined();
-	expect(wearClip(m, hat, 'spell_charge')).toBe('still-custom');
+	// A hat follows the head by default, so it shows in a move without its frames.
+	expect(
+		wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')
+	).toBeUndefined();
+	hat.follow = 'off';
+	expect(
+		wearClip({ manifest: m, images: ctx.project.images }, hat, 'still-custom')
+	).toBeUndefined();
+	expect(wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')).toBe(
+		'still-custom'
+	);
 	m.rig.animations.push({ ...m.rig.animations[0], id: 'default' });
 	hat.layers[0].cells!.default = { south: [null] };
 	hat.coverage!.push('default/south/0');
-	expect(wearClip(m, hat, 'spell_charge')).toBe('default');
+	expect(wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')).toBe(
+		'default'
+	);
 	hat.coverage = [];
-	expect(wearClip(m, hat, 'spell_charge')).toBeUndefined();
+	expect(
+		wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')
+	).toBeUndefined();
 });
 
 test('item jobs report each item on its move: the one drawing with its share done, the rest queued', () => {

@@ -16,6 +16,7 @@ import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import {
 	CURRENT_FORMAT,
+	SHEET_LAYOUT,
 	type ItemQa,
 	type Manifest,
 	type Project
@@ -94,6 +95,31 @@ test('item ZIP imports back with only body and item without mutating source', as
 	expect(source.manifest).toEqual(before);
 });
 
+test('a scoped item export keeps its public ID when another item reserves a suffix', async () => {
+	const source = await project();
+	source.manifest.items[1].exportId = 'base';
+	source.manifest.items[2].exportId = 'base_2';
+	const options = {
+		engine: 'generic' as const,
+		baked: false,
+		look: { items: { body: 'base', hair: 'hair', head: 'hat' }, variants: {} },
+		settings: defaultExportSettings()
+	};
+	const full = await buildExport(source, options);
+	const scoped = await buildExport(source, { ...options, scope: { itemId: 'hair' } });
+	const exported = (result: typeof full): Manifest => {
+		expect(result.kind).toBe('requested');
+		const manifest = result.entries.find(({ name }) => name === 'manifest.json')!;
+		return JSON.parse(new TextDecoder().decode(manifest.data));
+	};
+	const fullItems = exported(full).items;
+	expect(fullItems.find(({ name }) => name === 'hair')?.id).toBe('base_3');
+	expect(exported(scoped).items.map(({ id }) => id)).toEqual([
+		'base',
+		fullItems.find(({ name }) => name === 'hair')!.id
+	]);
+});
+
 test('Character ZIP keeps frame edit PNGs for Restore originals beside identical engine files', async () => {
 	const source = await project();
 	const body = source.manifest.items[0];
@@ -149,8 +175,8 @@ test('Character ZIP keeps frame edit PNGs for Restore originals beside identical
 	expect(source.images.size).toBe(1);
 
 	const withoutHistory = await buildExport(source, options);
-	expect(withHistory.entries.filter(({ name }) => !name.startsWith('source/cells/'))).toEqual(
-		withoutHistory.entries.filter(({ name }) => !name.startsWith('source/cells/'))
+	expect(withHistory.entries.filter(({ name }) => !name.startsWith('.pixeldoll/cells/'))).toEqual(
+		withoutHistory.entries.filter(({ name }) => !name.startsWith('.pixeldoll/cells/'))
 	);
 	const readLeanHistory = vi.fn(async () => {
 		throw new Error('Lean exports must not read frame history.');
@@ -161,7 +187,7 @@ test('Character ZIP keeps frame edit PNGs for Restore originals beside identical
 		readFrameArtwork: readLeanHistory
 	});
 	expect(lean.kind).toBe('requested');
-	expect(lean.entries.some(({ name }) => name.startsWith('source/'))).toBe(false);
+	expect(lean.entries.some(({ name }) => name.startsWith('.pixeldoll/'))).toBe(false);
 	expect(readLeanHistory).not.toHaveBeenCalled();
 
 	const imported = await readCharacterZip(withHistory.zip!);
@@ -175,14 +201,14 @@ test('Character ZIP keeps frame edit PNGs for Restore originals beside identical
 	expect(restored?.frames[0].first.rest).toBe(rest);
 
 	// A history PNG with a valid ZIP checksum but mismatched artwork cannot replace the original.
-	const originalPath = `source/cells/${original.slice(7)}.png`;
+	const originalPath = `.pixeldoll/cells/${original.slice(7)}.png`;
 	const corrupt = await zip(
 		withHistory.entries.map((entry) =>
 			entry.name === originalPath
 				? {
 						...entry,
 						data: withHistory.entries.find(
-							({ name }) => name === `source/cells/${rest.slice(7)}.png`
+							({ name }) => name === `.pixeldoll/cells/${rest.slice(7)}.png`
 						)!.data
 					}
 				: entry
@@ -231,7 +257,7 @@ test('editable exports retain owned mirror cells in scope without exposing marks
 		});
 		expect(result.errors).toEqual([]);
 		const files = await unzip(result.zip!);
-		const editable = JSON.parse(decoder.decode(files.get('source/project.json')));
+		const editable = JSON.parse(decoder.decode(files.get('.pixeldoll/project.json')));
 		const runtime = JSON.parse(decoder.decode(files.get('manifest.json')));
 		const expected = moveId
 			? { 'walk/west/0': null }
@@ -375,18 +401,17 @@ test('PNG + JSON starts with only playback essentials and adds strips on request
 		'AGENTS.md',
 		'CLAUDE.md',
 		'README.txt',
-		'docs/generic.md',
-		'manifest.json',
-		'sprites/layers/base/base/main/idle.png',
-		'sprites/layers/hair/hair/main/idle.png',
-		'sprites/layers/head/hat/main/idle.png'
+		'layers/base/idle.png',
+		'layers/hair/idle.png',
+		'layers/hat/idle.png',
+		'manifest.json'
 	]);
 	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
-	expect(manifest.export?.layout).toBe('pixeldoll-sheets/2');
+	expect(manifest.export?.layout).toBe(SHEET_LAYOUT);
 	expect(manifest.export?.baked).toBeUndefined();
 	for (const item of manifest.items) {
 		const layer = item.layers[0];
-		const sheet = `sprites/layers/${item.slot}/${item.id}/main/idle.png`;
+		const sheet = `layers/${item.id}/idle.png`;
 		expect(layer.sheets).toEqual({ idle: sheet });
 		expect(layer.sourceSheets).toBeUndefined();
 		expect(await decodePngBytes(files.get(sheet)!)).toEqual(
@@ -396,11 +421,13 @@ test('PNG + JSON starts with only playback essentials and adds strips on request
 	const strips = await buildExport(source, { ...options, directionStrips: true });
 	expect(strips.errors).toEqual([]);
 	const stripFiles = await unzip(strips.zip!);
-	expect([...stripFiles.keys()].filter((name) => !files.has(name)).sort()).toEqual([
-		'extras/strips/base/base/main/idle_south_strip1.png',
-		'extras/strips/hair/hair/main/idle_south_strip1.png',
-		'extras/strips/head/hat/main/idle_south_strip1.png'
-	]);
+	const added = [...stripFiles.keys()].filter((name) => !files.has(name)).sort();
+	expect(added).toHaveLength(3);
+	[
+		/^strips\/base\/review_base_idle_south_0e97_strip1\.png$/,
+		/^strips\/hair\/review_hair_idle_south_0e97_strip1\.png$/,
+		/^strips\/hat\/review_hat_idle_south_0e97_strip1\.png$/
+	].forEach((expected, index) => expect(added[index]).toMatch(expected));
 	for (const [name, data] of files)
 		if (name !== 'README.txt') expect(stripFiles.get(name), name).toEqual(data);
 });
@@ -444,8 +471,8 @@ test('layered ZIP and Project folder carry the same scoped accepted artwork find
 	const zip = await buildExport(source, options);
 	const folder = await buildExport(source, { ...options, layout: 'folder', baked: true });
 	if (zip.kind !== 'requested' || folder.kind !== 'requested') throw new Error('Export failed.');
-	expect(zip.entries.some(({ name }) => name === 'source/project.json')).toBe(true);
-	expect(folder.entries.some(({ name }) => name.startsWith('source/'))).toBe(false);
+	expect(zip.entries.some(({ name }) => name === '.pixeldoll/project.json')).toBe(true);
+	expect(folder.entries.some(({ name }) => name.startsWith('.pixeldoll/'))).toBe(false);
 	expect(folder.entries.some(({ name }) => name === 'manifest.json')).toBe(true);
 	expect(zip.appearanceNotes).toEqual(folder.appearanceNotes);
 	expect(zip.appearanceNotes?.map(({ display }) => display.vars)).toMatchObject(
@@ -454,12 +481,17 @@ test('layered ZIP and Project folder carry the same scoped accepted artwork find
 			view: { vars: { move: { move: 'idle' }, direction: { direction: 'south' } } }
 		}))
 	);
-	const entry = (await unzip(zip.zip!)).get('Export notes.txt');
-	const folderEntry = folder.entries.find(({ name }) => name === 'Export notes.txt');
-	expect(zip.withoutEditable?.find(({ name }) => name === 'Export notes.txt')?.data).toEqual(entry);
-	expect(folderEntry?.data).toEqual(entry);
-	expect(folder.retime?.('2026-02-02T00:00:00.000Z')?.at(-1)).toEqual(folderEntry);
-	expect(new TextDecoder().decode(entry)).toBe(
+	const readme = (
+		entries: typeof zip.entries | readonly (typeof zip.entries)[number][] | undefined
+	) => new TextDecoder().decode(entries?.find(({ name }) => name === 'README.txt')?.data);
+	const section = (text: string) => text.slice(text.indexOf('Accepted artwork findings')).trimEnd();
+	const entry = new TextDecoder().decode((await unzip(zip.zip!)).get('README.txt'));
+	expect(section(readme(zip.withoutEditable))).toBe(section(entry));
+	expect(section(readme(folder.entries))).toBe(section(entry));
+	expect(readme(folder.retime?.('2026-02-02T00:00:00.000Z') ?? undefined)).toBe(
+		readme(folder.entries)
+	);
+	expect(section(entry)).toBe(
 		'Accepted artwork findings\n' +
 			'hair (curly-hair), rest-loop facing south: The design has gray smudges\n' +
 			'hair (curly-hair), rest-loop facing south: A detail of the design is missing or recolored in some frames'
@@ -625,7 +657,7 @@ test('a missing equipment frame is left empty without losing the rest of the exp
 	expect(imported.project.manifest.items[1].layers[0].cells!.idle!.south).toEqual([null]);
 	expect(imported.project.manifest.rig.rest).toEqual({});
 	expect(imported.project.manifest.items[1].dressed).toEqual({});
-	const notes = new TextDecoder().decode((await unzip(result.zip!)).get('Export notes.txt'));
+	const notes = new TextDecoder().decode((await unzip(result.zip!)).get('README.txt'));
 	expect(notes).toContain('Missing body reference images');
 	expect(notes).toContain('hair: Missing reference images');
 	expect(notes).not.toContain('Accepted artwork findings');
@@ -657,7 +689,7 @@ test('a damaged frame suppresses clip-wide findings but keeps findings on delive
 	expect(result.appearanceNotes?.map(({ text }) => text)).toEqual([
 		'hair (hero-hair), rest-pose facing south: The design has gray smudges'
 	]);
-	const notes = new TextDecoder().decode((await unzip(result.zip!)).get('Export notes.txt'));
+	const notes = new TextDecoder().decode((await unzip(result.zip!)).get('README.txt'));
 	expect(notes).toContain('hair: 1 of 2 frames are empty for rest-pose facing south.');
 });
 

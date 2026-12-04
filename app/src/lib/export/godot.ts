@@ -3,7 +3,7 @@
 import type { Manifest } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
 import { layerFrame, resolveZ } from '../compose/compose.ts';
-import { baseSlot, sheetFacing } from '../runtime/paperdoll.js';
+import { baseSlot, ownValue, sheetFacing } from '../runtime/paperdoll.js';
 import { boundedFileStem } from './paths.ts';
 
 const q = JSON.stringify;
@@ -20,12 +20,11 @@ export function spriteFramesTres(
 	const { rig } = m;
 	const layer = m.items.find((i) => i.id === itemId)!.layers.find((l) => l.id === layerId)!,
 		{ w, h } = layerFrame(rig, layer);
-	const clips = part
-		? rig.animations.filter((a) => layer.actionSheets?.[part]?.[a.id])
-		: rig.animations;
+	const paths = part ? layer.actionSheets?.[part] : layer.sourceSheets;
+	const clips = part ? rig.animations.filter((a) => ownValue(paths, a.id)) : rig.animations;
 	const ext = clips.map(
 		(a) =>
-			`[ext_resource type="Texture2D" path=${q('../' + (part ? layer.actionSheets![part]![a.id] : (layer.sourceSheets?.[a.id] ?? layer.sheets![a.id])))} id=${rid(a.id)}]`
+			`[ext_resource type="Texture2D" path=${q('../' + (ownValue(paths, a.id) ?? layer.sheets![a.id]))} id=${rid(a.id)}]`
 	);
 	const subs: string[] = [],
 		anims: string[] = [];
@@ -69,7 +68,8 @@ export function paperdollTscn(m: Manifest, folder = false): string {
 		for (const it of m.items.filter((i) => i.slot === s.id))
 			for (const l of it.layers) {
 				const key = `${s.id}_${l.role}`;
-				const on = (preset?.items[s.id] ?? (s.id === baseSlot(m) ? rig.baseItem : null)) === it.id;
+				const on =
+					(ownValue(preset?.items, s.id) ?? (s.id === baseSlot(m) ? rig.baseItem : null)) === it.id;
 				const n = nodes.get(key) ?? { slot: s.id, role: l.role, z: l.z, pivot: rig.pivot };
 				if (on)
 					Object.assign(n, {
@@ -126,7 +126,7 @@ export function paperdollTscn(m: Manifest, folder = false): string {
 }
 
 export const PAPERDOLL_GD = `extends Node2D
-## PixelDoll paperdoll (pixeldoll/3). The base's foreground layer (base_fg, or body_fg in older exports) is the clock: every other layer copies its animation, frame and
+## PixelDoll paperdoll (pixeldoll/3). The base's foreground layer (base_fg) is the clock: every other layer copies its animation, frame and
 ## progress on frame_changed, so layers cannot drift. library.tres retains every equipment dependency in game builds.
 ## Oversize layers (e.g. a 96x96 sword) have their own cell and pivot: equip sets each node's offset to -layer.pivot, so
 ## every layer's pivot lands on the node origin.
@@ -614,9 +614,9 @@ func _action_stack(draws: Array, a: String, d: String, index: int, part: String,
 		})
 
 
-## The base's category: body in older exports, base since categories export under their English names.
+## The frozen item's category in the manifest.
 func _base_slot() -> String:
-	return _find(manifest["items"], manifest["rig"]["baseItem"]).get("slot", "body")
+	return _find(manifest["items"], manifest["rig"]["baseItem"])["slot"]
 
 
 ## Equips item_id in slot ("" = empty), then re-applies hides.
@@ -919,7 +919,7 @@ func _find(list: Array, id: String, key := "id") -> Dictionary:
 `;
 
 export const godotRuntime = {
-	revision: 8,
+	revision: 9,
 	files: [{ name: 'paperdoll.gd', data: PAPERDOLL_GD }]
 };
 
@@ -1007,9 +1007,7 @@ export function selfTest() {
 			{
 				id: 'base',
 				slot: 'body',
-				layers: [
-					{ id: 'main', role: 'fg', z: 10, sheets: { walk: 'layers/body/base/main/walk.png' } }
-				]
+				layers: [{ id: 'main', role: 'fg', z: 10, sheets: { walk: 'layers/base/walk.png' } }]
 			},
 			{
 				id: 'cape',
@@ -1024,7 +1022,7 @@ export function selfTest() {
 	} as unknown as Manifest;
 	const t = spriteFramesTres(m, 'base', 'main');
 	console.assert(
-		t.includes(`path="../layers/body/base/main/walk.png" id=${rid('walk')}`) &&
+		t.includes(`path="../layers/base/walk.png" id=${rid('walk')}`) &&
 			t.includes('region = Rect2(64, 64, 64, 64)'),
 		'tres: relative path, west row 1 col 1'
 	);

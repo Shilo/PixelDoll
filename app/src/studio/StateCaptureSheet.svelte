@@ -726,6 +726,9 @@
 									</p>
 								{/if}
 							{/if}
+							{#if quote.measureJoints}<p>
+									{t('stateGeneration.jointChecks', { gens: formatNumber(quote.measureJoints) })}
+								</p>{/if}
 							{#if quote.plan?.endpoint === '/transfer-outfit-v2'}<p>
 									{t('stateGeneration.transfer')}
 								</p>{/if}

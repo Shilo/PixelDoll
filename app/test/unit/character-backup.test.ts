@@ -246,13 +246,19 @@ test('backup and workspace copy preserve the standing reference, and restore onl
 	expect(restored(id)).toMatchObject({
 		id,
 		standingRevisions: { south: { ...head, target: { ...head.target, projectId: id } } },
-		manifest: character.manifest,
+		manifest: { ...character.manifest, exportId: 'fixture' },
 		character: character.character,
 		skeletons: character.skeletons
 	});
 	expect(restored(id).directionVersions?.[0].standingRevisions?.south?.target.projectId).toBe(id);
 	expect(readStandingInput(restored(id), 'south')).toEqual(readStandingInput(character, 'south'));
-	expect(await characterFingerprint(restored(id))).toBe(plan.entries[0].fingerprint);
+	const archived = source.characters.get(character.id)!;
+	expect(await characterFingerprint(restored(id))).toBe(
+		await characterFingerprint({
+			...archived,
+			manifest: { ...archived.manifest, exportId: 'fixture' }
+		})
+	);
 	expect((await planRestore(source)).entries).toMatchObject([{ action: 'skip', match: id }]);
 });
 
@@ -581,7 +587,7 @@ test('a restore copies a character whose ID holds different content, and explain
 	expect(saved.projects.get('rig-a')).toEqual(before);
 	expect(restored(copy)).toMatchObject({
 		id: copy,
-		manifest: { name: 'Fixture (Restored)' },
+		manifest: { name: 'Fixture (Restored)', exportId: 'fixture_restored' },
 		restoredFrom: { id: 'rig-a', fingerprint: plan.entries[0].fingerprint }
 	});
 
@@ -607,6 +613,7 @@ test('a restore copies a character whose ID holds different content, and explain
 		third
 	]);
 	expect(restored(third).restoredFrom?.id).toBe('rig-a');
+	expect((await planRestore(source)).entries).toMatchObject([{ action: 'skip', match: third }]);
 });
 
 test('archive downloads can be retained and re-exported byte for byte', async () => {

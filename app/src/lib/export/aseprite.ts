@@ -15,6 +15,7 @@ import type { OutFile } from './generic.ts';
 import { boundedFileStem, portableAssetName } from './paths.ts';
 import { variantRampOf } from '../dress/dress.ts';
 import { applyPalette, paletteMap } from '../runtime/colors.js';
+import { ownValue } from '../runtime/paperdoll.js';
 
 type Bytes = ArrayLike<number>;
 const w16 = (v: number) => [v & 255, (v >> 8) & 255]; // also SHORT (two's complement)
@@ -142,7 +143,7 @@ export async function asepriteFile(m: Manifest, sheets: Map<string, Img>): Promi
 		const colors = paletteMap(m, l.item, m.presets[0]?.variants ?? {}, variantRampOf);
 		const local = new Map<string, Img>();
 		for (const anim of new Set(frames.map((fr) => fr.anim))) {
-			const path = l.layer.sourceSheets?.[anim] ?? l.layer.sheets?.[anim],
+			const path = ownValue(l.layer.sourceSheets, anim) ?? ownValue(l.layer.sheets, anim),
 				sheet = path && sheets.get(path);
 			if (!sheet) throw new Error(`Aseprite missing sheet for ${l.item.id}.${l.layer.id}/${anim}.`);
 			local.set(anim, colors.size ? applyPalette(sheet, colors) : sheet);
@@ -255,7 +256,7 @@ export async function asepriteFiles(m: Manifest, sheets: Map<string, Img>): Prom
 			data: `${name}.aseprite: the whole paperdoll as one layered Aseprite file (Aseprite 1.3+), no code needed.
 Layers: one per item layer, "<slot>.<item>" (".fg"/".bg" for items drawn in front of and behind the body), in draw order.
 Visible layers and colors match the first outfit in manifest.json (including default and linked colorways).
-The shared manifest and sprites/ grids also carry the artwork for portable integration.
+The shared manifest and layers/ grids also carry the artwork for portable integration.
 Show or hide layers to dress the character. Tags: "<move>_<direction>".
 Canvas ${bakedFrame(m).w}x${bakedFrame(m).h} (fits every layer); slice "pivot" marks the feet. Frame durations are the move's timing.
 Per-frame draw-order exceptions (slots[].zOverrides) are cel z-indexes. Other importers must support these to match the composite.

@@ -1657,7 +1657,7 @@ test('editable engine ZIPs support an enclosing folder above the nested source',
 		baked: false,
 		includeEditable: true
 	});
-	expect(exported.entries.some(({ name }) => name === 'source/project.json')).toBe(true);
+	expect(exported.entries.some(({ name }) => name === '.pixeldoll/project.json')).toBe(true);
 	const wrapped = exported.entries.map((e) => ({ ...e, name: `My character/${e.name}` }));
 	expect((await readCharacterZip(await zip(wrapped))).project.manifest).toEqual(project.manifest);
 });

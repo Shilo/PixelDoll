@@ -1,6 +1,6 @@
 // What the Export sheet and the ⋮ menus' Download ZIP export: a character with its current look and saved outfits, or
 // a single item on the base body. Pure; the Studio supplies the project, look and settings.
-import { CURRENT_OUTFIT_ID, itemExportId } from '../store/identity.ts';
+import { CURRENT_OUTFIT_ID, projectItemExportIds } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
 import type { ActionSheetOptions } from './sheets.ts';
 import { exportZip, type ExportOptions, type ExportResult, type NoteTerm } from './export.ts';
@@ -8,6 +8,7 @@ import { errorTranslation, message, type Message } from '../message.ts';
 import { moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
 import { pruneOutfitItems } from '../equipment/outfit-items.ts';
 import { itemHashes } from '../equipment/copy.ts';
+import { standingMove } from '../equipment/refit.ts';
 import { artworkRefs } from '../store/workspace.ts';
 import { SLOTS } from '../items/slots.ts';
 import { retainMoveMetadata, retainMoves } from '../rig/moves.ts';
@@ -37,6 +38,11 @@ export async function moveProject(project: Project, moveId: string): Promise<Pro
 	if (!project.manifest.rig.animations.some((move) => move.id === moveId))
 		throw new Error('This move is no longer available.');
 	const ids = new Set([DEFAULT_MOVE, moveId]);
+	// Gear without frames in the move follows its joint from the character's Standing art (joint-follow.md).
+	for (const { id } of project.manifest.rig.directions) {
+		const standing = standingMove(project.manifest, id);
+		if (standing) ids.add(standing);
+	}
 	for (const item of project.manifest.items) {
 		if (item.standing) ids.add(item.standing);
 		if (item.route === 'ea2-anchor' && item.anchorCell) ids.add(item.anchorCell.split('/')[0]);
@@ -91,6 +97,7 @@ async function requestedExport(
 		filesOnly?: boolean;
 		layout?: 'zip' | 'folder';
 	},
+	itemIds: Map<string, string>,
 	fittingSource?: Project
 ): Promise<ExportResult & { zip: Uint8Array | null }> {
 	const fittingMove =
@@ -155,7 +162,8 @@ async function requestedExport(
 		{ manifest, images: p.images },
 		warningMessages,
 		(item, move, facing) => {
-			damagedClips.add(`${itemExportId(item)}/${exportedClips.get(move) ?? move}/${facing}`);
+			const id = itemIds.get(item.id);
+			if (id !== undefined) damagedClips.add(`${id}/${exportedClips.get(move) ?? move}/${facing}`);
 		}
 	))
 		warnings.add(warning);
@@ -318,6 +326,7 @@ async function requestedExport(
 		{ manifest, images },
 		{
 			engines: [o.engine],
+			itemIds,
 			baked: o.baked,
 			includeEditable,
 			directionStrips: o.directionStrips,
@@ -361,6 +370,7 @@ export async function buildExport(
 	project: Project,
 	options: Parameters<typeof requestedExport>[1]
 ) {
+	const itemIds = projectItemExportIds(project.manifest.items, project.manifest.rig.baseItem);
 	const { scope, projectData } = options;
 	let fittingSource: Project | undefined;
 	if (scope && 'moveId' in scope && !projectData?.bodyFitting) {
@@ -399,7 +409,7 @@ export async function buildExport(
 	let requestedWarningMessages: ExportResult['warningMessages'];
 	let retryable = false;
 	try {
-		const result = await requestedExport(project, options, fittingSource);
+		const result = await requestedExport(project, options, itemIds, fittingSource);
 		if (result.zip) return { ...result, kind: 'requested' as const };
 		problem = result.problem ?? problem;
 		problemMessage = result.problemMessage ?? problemMessage;

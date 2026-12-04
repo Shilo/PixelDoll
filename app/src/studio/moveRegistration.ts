@@ -13,8 +13,8 @@ import { queue } from '../lib/pixellab/queue.ts';
 import { characterLooks } from './appearanceDescription.ts';
 import { moveReferenceView } from './moveSource.ts';
 import { managedMoveAccess } from './pixelLabCharacterLink.ts';
+import { registrableRig } from './movePricing.ts';
 
-export const STANDING_REGISTRATION_GENS = 0.25;
 const cardinals = ['south', 'east', 'north', 'west'] as const;
 
 export interface MoveRegistrationApproval {
@@ -38,16 +38,9 @@ export function standingRegistrationPlan(
 	const looks = characterLooks(rec);
 	if (
 		!looks ||
-		rig.cell.w !== rig.cell.h ||
-		!Number.isInteger(rig.cell.w) ||
-		rig.cell.w < 32 ||
-		rig.cell.w > 256 ||
+		!registrableRig(rig, targets) ||
 		manifest.items.find(({ id }) => id === rig.baseItem)?.layers.length !== 1 ||
-		(rig.template && rig.template !== 'mannequin') ||
-		rig.sideFacingAngle === 22.5 ||
-		Object.keys(rec.moveReviews ?? {}).length ||
-		!targets.length ||
-		targets.some((direction) => !['south', 'east', 'north'].includes(direction))
+		Object.keys(rec.moveReviews ?? {}).length
 	)
 		return;
 	const standingHash = (direction: DirectionName) =>

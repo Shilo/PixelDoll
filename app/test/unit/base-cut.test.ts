@@ -144,7 +144,7 @@ test('all independent body cuts are baked and selected regardless of equipment o
 	expect(output.errors).toEqual([]);
 	expect(output.warnings).not.toContain(expect.stringContaining('game engines hide only one'));
 	const files = new Map(output.entries.map((entry) => [entry.name, entry.data]));
-	const body = await decodePngBytes(files.get('sprites/layers/base/base~cape~hood/main/idle.png')!);
+	const body = await decodePngBytes(files.get('layers/base~cape~hood/idle.png')!);
 	expect(body.data.some((value, index) => index % 4 === 3 && value)).toBe(false);
 	const json = JSON.parse(new TextDecoder().decode(files.get('unity/pixeldoll_unity.json')!));
 	expect(json.items.find((item: Item) => item.id === combined.id).underAll).toEqual([
@@ -324,9 +324,7 @@ test.each([
 			const output = await exportFiles(p, { engines: ['generic'], baked: true, mirroredFrames });
 			expect(output.errors).toEqual([]);
 			return decodePngBytes(
-				output.entries.find(
-					(entry) => entry.name === 'sprites/layers/base/base~cape~hood/main/idle.png'
-				)!.data
+				output.entries.find((entry) => entry.name === 'layers/base~cape~hood/idle.png')!.data
 			);
 		};
 		const sheet = await sheetOf(true);
@@ -358,7 +356,7 @@ test('a hood that hides the ear tips exports a baked body variant for every engi
 	expect(composeCell(p, { body: 'base' }, 'idle', 'south', 0).data[(12 * 64 + 20) * 4 + 3]).toBe(
 		255
 	); // and back without it
-	expect(await decodePngBytes(files.get('sprites/outfits/default/idle.png')!)).toEqual(shown);
+	expect(await decodePngBytes(files.get('outfits/default/idle.png')!)).toEqual(shown);
 	const sheet = [...files.keys()].find((k) => k.includes('base~hood') && k.endsWith('.png'));
 	expect(sheet, 'a sheet for the body variant').toBeTruthy();
 	const variant = await decodePngBytes(files.get(sheet!)!),

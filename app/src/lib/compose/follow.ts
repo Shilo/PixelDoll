@@ -1,0 +1,560 @@
+// Joint follow (docs/architecture/joint-follow.md): an item without frames for a move or State shows its Standing art
+// moved, and optionally turned, with its slot's joint in each missing frame. Nothing is stored: a view of the project fills
+// the gaps, and Play mode and every export read that same view, so engines keep reading ordinary cells. Drawn frames and
+// authored transparency always win. A clip and facing fills completely or not at all: one frame without a joint to follow
+// leaves the item hidden there, as before, instead of blinking.
+import { cellHash, type AnchorId, type Keypoint, type Rig } from '../rig/rig.ts';
+import { ANCHOR_LABELS } from '../rig/skeleton.ts';
+import { handsAsDrawn, keypointsAt, standingMove } from '../equipment/refit.ts';
+import { kpAt } from '../items/items.ts';
+import { cellImg, layerCell, layerFrame, missingCells } from '../runtime/paperdoll.js';
+import type { Img } from '../image/png.ts';
+import type {
+	CellKey,
+	DirectionName,
+	Item,
+	Layer,
+	Manifest,
+	Project,
+	Sha256,
+	Slot
+} from '../store/manifest.ts';
+
+export type FollowMode = NonNullable<Item['follow']>;
+/** Why a followed frame needs a look: the bone points at the camera, so the Standing angle was kept ('angle'); part of
+ *  the item left its canvas ('clipped'); or a moved (not turned) item no longer sits on the body ('body'). */
+export type FollowCheck = 'angle' | 'clipped' | 'body';
+export interface FollowedItem {
+	/** Filled cells, in clip, facing and cell order (mirrored facings read their source's). */
+	readonly cells: readonly CellKey[];
+	/** Checks that failed per filled cell. Works out the followed pixels on first read. */
+	readonly checks: Readonly<Partial<Record<CellKey, readonly FollowCheck[]>>>;
+}
+
+/** Slots that follow by default (owner decisions 2026-12-03); every other slot hides its gaps until switched on. */
+const DEFAULTS: Readonly<Record<string, FollowMode>> = {
+	main_hand: 'turn',
+	off_hand: 'turn',
+	head: 'move',
+	face_acc: 'move',
+	facial_hair: 'move',
+	// Followed hair matched real walk and slash frames within 0.6 px on the offline bench.
+	hair: 'move',
+	neck: 'move',
+	// A backpack, quiver or cape staying on the back beats vanishing; torso turns are too small to be worth turning.
+	back: 'move'
+};
+/** Turns smaller than this stay at the Standing angle: short bones make small angles noise. */
+export const FOLLOW_DEAD_BAND = 15;
+/** Turns snap to this step so a clip reuses a few clean angles. */
+export const FOLLOW_STEP = 22.5;
+/** A target bone shorter than this share of its Standing length points at the camera; its angle is noise. */
+const FORESHORTENED = 0.5;
+/** Share of the item's pixels over the body in Standing that must stay over or beside it (refit's limits). */
+const KEPT_ON_BODY = 0.7,
+	KEPT_REACH = 2;
+export const FOLLOW_JOINTS: readonly AnchorId[] = [
+	'head',
+	'neck',
+	'hip',
+	'hand_r',
+	'hand_l',
+	'foot_r',
+	'foot_l'
+];
+const HIPS = ['LEFT HIP', 'RIGHT HIP'];
+/** The bone that turns each joint: from its parent joint to the joint. */
+const BONES: Readonly<Record<AnchorId, readonly [string[], string[]]>> = {
+	hand_r: [['RIGHT ELBOW'], ['RIGHT ARM']],
+	hand_l: [['LEFT ELBOW'], ['LEFT ARM']],
+	foot_r: [['RIGHT KNEE'], ['RIGHT LEG']],
+	foot_l: [['LEFT KNEE'], ['LEFT LEG']],
+	head: [['NECK'], ANCHOR_LABELS.head],
+	neck: [HIPS, ['NECK']],
+	hip: [HIPS, ['NECK']]
+};
+
+export const isFollowJoint = (joint: string | undefined): joint is AnchorId =>
+	FOLLOW_JOINTS.includes(joint as AnchorId);
+/** The joint a slot's items follow: its own choice (custom categories), else the slot's attachment anchor. */
+export const followJoint = (slot: Slot | undefined): AnchorId | undefined => {
+	const joint = slot?.joint ?? slot?.anchor;
+	return isFollowJoint(joint) ? joint : undefined;
+};
+
+/** What a slot's items do by default where they have no frames. A custom category follows the built-in it copies; plain
+ *  accessories ("Over basic clothing") hide; a held category turns with its hand. */
+export function followDefault(slot: Slot | undefined): FollowMode {
+	if (!slot || !followJoint(slot)) return 'off';
+	if (slot.class === 'held') return 'turn';
+	return DEFAULTS[slot.profile ?? slot.id] ?? 'off';
+}
+
+/** An item's effective mode: its own choice, else its slot's default. The body, unfitted copies (worn as drawn for another
+ *  body, never extended) and items drawn for an earlier body never follow. */
+export function followMode(m: Pick<Manifest, 'slots' | 'items' | 'rig'>, item: Item): FollowMode {
+	const owner = item.variantOf ? (m.items.find((it) => it.id === item.variantOf) ?? item) : item;
+	if (owner.id === m.rig.baseItem || owner.unfitted || owner.baseHash !== m.rig.baseHash)
+		return 'off';
+	const slot = m.slots.find((s) => s.id === owner.slot);
+	if (!followJoint(slot)) return 'off';
+	return owner.follow ?? followDefault(slot);
+}
+
+type Point = { x: number; y: number };
+const point = (k: Keypoint[] | undefined, labels: readonly string[], cell: Rig['cell']) => {
+	const p = kpAt(k, [...labels], cell, 0);
+	return p && { x: p[0], y: p[1] };
+};
+/** The patch-tracked anchor of a cell at its pixel center; a mirrored facing without its own row reflects its source's. */
+function trackedAt(rig: Rig, anchor: AnchorId, clip: string, dir: DirectionName, cell: number) {
+	const track = rig.anchors?.[anchor]?.[clip];
+	const own = track?.[dir]?.[cell];
+	if (own?.every(Number.isFinite)) return { x: own[0] + 0.5, y: own[1] + 0.5 };
+	const mirror = rig.directions.find((d) => d.id === dir)?.mirrorOf;
+	const src = mirror ? track?.[mirror]?.[cell] : undefined;
+	return src?.every(Number.isFinite)
+		? { x: rig.cell.w - 1 - src[0] + 0.5, y: src[1] + 0.5 }
+		: undefined;
+}
+/** A joint's place (body px) and its parent-to-joint bone in the source and target cells, or undefined without both places.
+ *  Both cells use the same kind of point, so a systematic offset between kinds never becomes a shift. */
+function jointPair(
+	m: Manifest,
+	anchor: AnchorId,
+	dir: DirectionName,
+	from: [string, number],
+	to: [string, number]
+) {
+	const { rig } = m;
+	const ks = keypointsAt(m, from[0], dir, from[1]),
+		kt = keypointsAt(m, to[0], dir, to[1]);
+	const bone = (k: Keypoint[] | undefined): Point | undefined => {
+		const [parent, child] = BONES[anchor];
+		const p = point(k, parent, rig.cell),
+			c = point(k, child, rig.cell);
+		return p && c ? { x: c.x - p.x, y: c.y - p.y } : undefined;
+	};
+	const ts = trackedAt(rig, anchor, from[0], dir, from[1]),
+		tt = trackedAt(rig, anchor, to[0], dir, to[1]);
+	const ps = ts && tt ? ts : point(ks, ANCHOR_LABELS[anchor], rig.cell),
+		pt = ts && tt ? tt : point(kt, ANCHOR_LABELS[anchor], rig.cell);
+	return ps && pt
+		? { source: { at: ps, bone: bone(ks) }, target: { at: pt, bone: bone(kt) } }
+		: undefined;
+}
+
+const wrap = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180;
+/** The snapped turn from the source bone to the target bone, and whether the target bone was too short to trust. */
+export function followAngle(source?: Point, target?: Point): { angle: number; check?: 'angle' } {
+	if (!source || !target) return { angle: 0, check: 'angle' };
+	const ls = Math.hypot(source.x, source.y),
+		lt = Math.hypot(target.x, target.y);
+	if (!ls || lt < ls * FORESHORTENED) return { angle: 0, check: 'angle' };
+	const delta = wrap(
+		((Math.atan2(target.y, target.x) - Math.atan2(source.y, source.x)) * 180) / Math.PI
+	);
+	if (Math.abs(delta) < FOLLOW_DEAD_BAND) return { angle: 0 };
+	// Rounded half away from zero, so a facing and its mirror turn by the same amount in opposite directions.
+	const steps = Math.sign(delta) * Math.round(Math.abs(delta) / FOLLOW_STEP);
+	const snapped = wrap(steps * FOLLOW_STEP);
+	return { angle: snapped === -180 ? 180 : snapped };
+}
+
+/** Exact sine and cosine on quarter turns, so 90 degree multiples swap pixels without floating point drift. */
+function trig(deg: number): [number, number] {
+	const q = ((deg % 360) + 360) % 360;
+	if (q === 0) return [0, 1];
+	if (q === 90) return [1, 0];
+	if (q === 180) return [0, -1];
+	if (q === 270) return [-1, 0];
+	const r = (deg * Math.PI) / 180;
+	return [Math.sin(r), Math.cos(r)];
+}
+
+/**
+ * The source image turned by `angle` degrees about the pivot pixel and moved by (dx, dy). y points down, so a positive
+ * angle turns clockwise. Nearest neighbor: every output pixel is an exact copy of a source pixel. `clipped` counts opaque
+ * source pixels whose new place falls off the canvas.
+ */
+export function followPixels(
+	src: Img,
+	pivot: readonly [number, number],
+	dx: number,
+	dy: number,
+	angle: number
+): { image: Img; clipped: number } {
+	const out: Img = { w: src.w, h: src.h, data: new Uint8ClampedArray(src.data.length) };
+	const [sin, cos] = trig(angle);
+	const [px, py] = pivot;
+	let clipped = 0;
+	for (let y = 0; y < src.h; y++)
+		for (let x = 0; x < src.w; x++) {
+			if (!src.data[(y * src.w + x) * 4 + 3]) continue;
+			const u = x - px,
+				v = y - py;
+			const X = px + dx + Math.floor(u * cos - v * sin + 0.5),
+				Y = py + dy + Math.floor(u * sin + v * cos + 0.5);
+			if (X < 0 || Y < 0 || X >= src.w || Y >= src.h) clipped++;
+		}
+	for (let Y = 0; Y < out.h; Y++)
+		for (let X = 0; X < out.w; X++) {
+			const u = X - px - dx,
+				v = Y - py - dy;
+			const x = px + Math.floor(u * cos + v * sin + 0.5),
+				y = py + Math.floor(-u * sin + v * cos + 0.5);
+			if (x < 0 || y < 0 || x >= src.w || y >= src.h) continue;
+			const s = (y * src.w + x) * 4;
+			if (!src.data[s + 3]) continue;
+			out.data.set(src.data.subarray(s, s + 4), (Y * out.w + X) * 4);
+		}
+	return { image: out, clipped };
+}
+
+/** Transformed images by source image and transform: rebuilding a view (every recolor or edit) reuses them. */
+const transformed = new WeakMap<Img, Map<string, { image: Img; clipped: number }>>();
+function cachedPixels(src: Img, pivot: [number, number], dx: number, dy: number, angle: number) {
+	let byTransform = transformed.get(src);
+	if (!byTransform) transformed.set(src, (byTransform = new Map()));
+	const key = `${pivot}:${dx},${dy}:${angle}`;
+	let hit = byTransform.get(key);
+	if (!hit) byTransform.set(key, (hit = followPixels(src, pivot, dx, dy, angle)));
+	return hit;
+}
+
+/** A project's images (read through, never copied, so later loads show) plus followed images worked out on first read, so
+ *  a view costs nothing for clips never drawn. */
+class FollowImages extends Map<string, Img> {
+	readonly recipes = new Map<string, () => Img>();
+	constructor(private readonly base: Map<string, Img>) {
+		super();
+	}
+	override get(key: string) {
+		const known = super.get(key) ?? this.base.get(key);
+		if (known || !this.recipes.has(key)) return known;
+		const image = this.recipes.get(key)!();
+		this.recipes.delete(key);
+		super.set(key, image);
+		return image;
+	}
+	override has(key: string) {
+		return super.has(key) || this.base.has(key) || this.recipes.has(key);
+	}
+	override get size() {
+		return this.base.size + super.size + this.recipes.size;
+	}
+	private settle() {
+		for (const key of [...this.recipes.keys()]) this.get(key);
+	}
+	override *entries(): MapIterator<[string, Img]> {
+		this.settle();
+		yield* this.base.entries();
+		yield* super.entries();
+	}
+	override *keys(): MapIterator<string> {
+		for (const [key] of this.entries()) yield key;
+	}
+	override *values(): MapIterator<Img> {
+		for (const [, value] of this.entries()) yield value;
+	}
+	override forEach(fn: (value: Img, key: string, map: Map<string, Img>) => void, self?: unknown) {
+		for (const [key, value] of this.entries()) fn.call(self, value, key, this);
+	}
+	override [Symbol.iterator]() {
+		return this.entries();
+	}
+}
+
+const FOLLOW_KEY = 'follow:';
+const views = new WeakMap<Project, Project>();
+const infos = new WeakMap<Project, Map<string, FollowedItem>>();
+
+/** The followed cells of each item in a view made by followView or materializeFollow (none for any other project). */
+export const followInfo = (view: Project): ReadonlyMap<string, FollowedItem> =>
+	infos.get(view) ?? new Map();
+
+const opaqueAt = (im: Img | null | undefined, x: number, y: number) =>
+	!!im && x >= 0 && y >= 0 && x < im.w && y < im.h && im.data[(y * im.w + x) * 4 + 3] > 0;
+
+/**
+ * The project with every following item's gaps filled from its Standing art. Returns the project itself when nothing
+ * follows. Pure: the input is never changed. Followed pixels are worked out when first read and get `follow:` keys
+ * (exports call materializeFollow for content hashes).
+ */
+export function followView(project: Project): Project {
+	const known = views.get(project);
+	if (known) return known;
+	const m = project.manifest,
+		{ rig } = m;
+	const info = new Map<string, FollowedItem>();
+	const images = new FollowImages(project.images);
+	let layerImages: Project['layerImages'];
+	const read = (layer: Layer, clip: string, dir: DirectionName, i: number) =>
+		layerCell(project, layer, clip, dir, i);
+	const body = m.items.find((it) => it.id === rig.baseItem);
+	const bodyAt = (clip: string, dir: DirectionName, i: number) =>
+		body?.layers.map((layer) => ({
+			frame: layerFrame(rig, layer),
+			image: cellImg(project, layer, clip, dir, i)
+		}));
+	/** Of the item's pixels over the body in the source cell, the share still over or beside the body once moved. */
+	const keptOnBody = (
+		item: Item,
+		sources: (Img | null)[],
+		from: [string, DirectionName, number],
+		to: [string, DirectionName, number],
+		outs: (Img | null)[]
+	) => {
+		const before = bodyAt(...from),
+			after = bodyAt(...to);
+		const onBody = (bodies: typeof before, x: number, y: number, reach: number) =>
+			!!bodies?.some(({ frame, image }) => {
+				for (let b = -reach; b <= reach; b++)
+					for (let a = -reach; a <= reach; a++)
+						if (opaqueAt(image, x + a - rig.pivot.x + frame.x, y + b - rig.pivot.y + frame.y))
+							return true;
+				return false;
+			});
+		let over = 0,
+			kept = 0;
+		item.layers.forEach((layer, n) => {
+			const src = sources[n],
+				out = outs[n];
+			if (!src || !out) return;
+			const f = layerFrame(rig, layer);
+			for (let y = 0; y < src.h; y++)
+				for (let x = 0; x < src.w; x++)
+					if (
+						src.data[(y * src.w + x) * 4 + 3] &&
+						onBody(before, x - f.x + rig.pivot.x, y - f.y + rig.pivot.y, 0)
+					)
+						over++;
+			for (let y = 0; y < out.h; y++)
+				for (let x = 0; x < out.w; x++)
+					if (
+						out.data[(y * out.w + x) * 4 + 3] &&
+						onBody(after, x - f.x + rig.pivot.x, y - f.y + rig.pivot.y, KEPT_REACH)
+					)
+						kept++;
+		});
+		return !over || Math.min(kept, over) / over >= KEPT_ON_BODY;
+	};
+	const swappedHands = handsAsDrawn(m) === false;
+	const items = m.items.map((item) => {
+		const mode = followMode(m, item);
+		const joint = followJoint(m.slots.find((s) => s.id === item.slot));
+		// A skeleton whose hand labels are swapped holds the item at the other label (the orientation refit refuses
+		// to refit across).
+		const anchor =
+			swappedHands && (joint === 'hand_r' || joint === 'hand_l')
+				? joint === 'hand_r'
+					? 'hand_l'
+					: 'hand_r'
+				: joint;
+		if (mode === 'off' || !anchor || !item.layers.length || item.variantOf) return item;
+		const pending = new Set(item.pending ?? []);
+		const coverage = item.coverage && new Set(item.coverage);
+		// Filled rows per layer: clip -> facing -> cells, copied on first write.
+		const rows = item.layers.map(() => new Map<string, Map<DirectionName, (Sha256 | null)[]>>());
+		const followed: CellKey[] = [];
+		const lazyChecks: (() => [CellKey, FollowCheck[]] | undefined)[] = [];
+		let cuts: Item['baseCut'];
+		for (const clip of rig.animations) {
+			const cells = [...new Set(clip.frames.map((f) => f.cell))];
+			if (!cells.length) continue;
+			for (const { id: dir, mirrorOf } of rig.directions) {
+				// A mirrored facing without its own rows reads its source's, which is filled in its own turn. One whose layers
+				// only partly have own rows stays as it is: a new row would stop the other layers reading the source.
+				if (mirrorOf && !item.layers.every((l) => l.cells?.[clip.id]?.[dir])) continue;
+				const missing = missingCells(m, item, clip.id, dir, cells, read);
+				// A running draft's cells are on their way; its facing keeps loading rather than following.
+				if (!missing.length || missing.some((i) => pending.has(`${clip.id}/${dir}/${i}`))) continue;
+				// Nothing to follow onto where the body itself is not drawn (joints may outlive its frames).
+				if (!body || missingCells(m, body, clip.id, dir, cells, read).length) continue;
+				// The item's own Standing clip when it records one and is drawn there, else the character's.
+				const standing = [item.standing, standingMove(m, dir)].find(
+					(id): id is string =>
+						!!id &&
+						id !== clip.id &&
+						rig.animations.some((a) => a.id === id && a.cells === 1) &&
+						!missingCells(m, item, id, dir, [0], read).length
+				);
+				if (!standing) continue;
+				const plans = missing.map((i) => ({
+					i,
+					pair: jointPair(m, anchor, dir, [standing, 0], [clip.id, i])
+				}));
+				// All or nothing: one frame without a joint keeps the item hidden in this clip and facing, as before.
+				if (plans.some(({ pair }) => !pair)) continue;
+				const sources = item.layers.map((layer) => cellImg(project, layer, standing, dir, 0));
+				for (const { i, pair } of plans) {
+					const { source, target } = pair!;
+					const turn = mode === 'turn' ? followAngle(source.bone, target.bone) : { angle: 0 };
+					const dx = Math.round(target.at.x - source.at.x),
+						dy = Math.round(target.at.y - source.at.y);
+					const key: CellKey = `${clip.id}/${dir}/${i}`;
+					const recipes: (() => { image: Img; clipped: number } | null)[] = [];
+					item.layers.forEach((layer, n) => {
+						// A layer with its own reviewed art here keeps it: only the layers missing this frame follow.
+						const own = read(layer, clip.id, dir, i);
+						if (
+							own.valid &&
+							(!coverage ||
+								coverage.has(key) ||
+								(!!own.source && coverage.has(`${clip.id}/${own.source}/${i}`)))
+						) {
+							recipes.push(() => null);
+							return;
+						}
+						const src = sources[n];
+						let hash: string | null = null;
+						if (src) {
+							const frame = layerFrame(rig, layer);
+							const pivot: [number, number] = [
+								Math.floor(source.at.x) - rig.pivot.x + frame.x,
+								Math.floor(source.at.y) - rig.pivot.y + frame.y
+							];
+							const make = () => cachedPixels(src, pivot, dx, dy, turn.angle);
+							hash = `${FOLLOW_KEY}${item.id}/${layer.id}/${standing}/${dir}:${pivot}:${dx},${dy}:${turn.angle}`;
+							if (!images.has(hash)) images.recipes.set(hash, () => make().image);
+							recipes.push(make);
+						} else recipes.push(() => null);
+						let byClip = rows[n].get(clip.id);
+						if (!byClip) rows[n].set(clip.id, (byClip = new Map()));
+						let row = byClip.get(dir);
+						if (!row) {
+							const stored = layer.cells?.[clip.id]?.[dir];
+							row = stored ? stored.slice() : new Array<Sha256 | null>(clip.cells);
+							byClip.set(dir, row);
+						}
+						// Art outside the item's coverage (unreviewed or rejected) is hidden today; the followed art replaces it.
+						row[i] = hash as Sha256 | null;
+					});
+					// A followed cell never cuts the body. Cuts are only cleared inside existing rows: creating a cut record
+					// would make the item a body cover and add body variants. A mirrored facing keeps its source's cuts: export
+					// cut rows and body variants exist only for drawn facings (known-issues.md).
+					if (item.baseCut?.[clip.id]?.[dir]) {
+						cuts ??= structuredClone(item.baseCut);
+						cuts[clip.id]![dir]![i] = null;
+					}
+					followed.push(key);
+					lazyChecks.push(() => {
+						const outs = recipes.map((make) => make());
+						const found: FollowCheck[] = turn.check ? [turn.check] : [];
+						if (outs.some((o) => o?.clipped)) found.push('clipped');
+						// A turned item swings off the body on purpose; a moved one should stay where it sat.
+						if (
+							mode === 'move' &&
+							!keptOnBody(
+								item,
+								sources,
+								[standing, dir, 0],
+								[clip.id, dir, i],
+								outs.map((o) => o?.image ?? null)
+							)
+						)
+							found.push('body');
+						return found.length ? [key, found] : undefined;
+					});
+				}
+			}
+		}
+		if (!followed.length) return item;
+		let checks: FollowedItem['checks'] | undefined;
+		info.set(item.id, {
+			cells: followed,
+			get checks() {
+				return (checks ??= Object.fromEntries(
+					lazyChecks.map((check) => check()).filter((entry) => !!entry)
+				));
+			}
+		});
+		const layers = item.layers.map((layer, n) => {
+			const cellsOut = { ...layer.cells };
+			for (const [clip, byDir] of rows[n]) {
+				const dirs = { ...cellsOut[clip] };
+				for (const [dir, row] of byDir) dirs[dir] = row;
+				cellsOut[clip] = dirs;
+			}
+			const next: Layer = { ...layer, cells: cellsOut };
+			const owned = project.layerImages?.get(layer);
+			if (owned) (layerImages ??= new Map(project.layerImages)).set(next, owned);
+			return next;
+		});
+		return {
+			...item,
+			layers,
+			...(item.coverage ? { coverage: [...item.coverage, ...followed] } : {}),
+			...(cuts ? { baseCut: cuts } : {})
+		};
+	});
+	if (!info.size) {
+		views.set(project, project);
+		return project;
+	}
+	const view: Project = {
+		...project,
+		manifest: { ...m, items },
+		images,
+		...(layerImages ? { layerImages } : {})
+	};
+	views.set(project, view);
+	views.set(view, view);
+	infos.set(view, info);
+	return view;
+}
+
+/** followView with content hashes, for exports: every file and validator sees ordinary sha256 cells. */
+export async function materializeFollow(project: Project): Promise<Project> {
+	// A view that already follows is its own followView: check its followed cells, not identity.
+	const view = followView(project);
+	if (!followInfo(view).size) return project;
+	const rename = new Map<string, Sha256>();
+	const images = new Map<string, Img>();
+	for (const [hash, image] of view.images) {
+		if (!hash.startsWith(FOLLOW_KEY)) {
+			images.set(hash, image);
+			continue;
+		}
+		const real = await cellHash(image);
+		rename.set(hash, real);
+		if (!images.has(real)) images.set(real, image);
+	}
+	const info = followInfo(view);
+	let layerImages = view.layerImages;
+	const items = view.manifest.items.map((item) =>
+		info.has(item.id)
+			? {
+					...item,
+					layers: item.layers.map((layer) => {
+						const next: Layer = {
+							...layer,
+							cells: Object.fromEntries(
+								Object.entries(layer.cells ?? {}).map(([clip, dirs]) => [
+									clip,
+									Object.fromEntries(
+										Object.entries(dirs).map(([dir, row]) => [
+											dir,
+											row?.map((h) => (h && rename.get(h)) ?? h)
+										])
+									)
+								])
+							)
+						};
+						// Owner-local recolors stay with the layer.
+						const owned = view.layerImages?.get(layer);
+						if (owned) (layerImages = new Map(layerImages)).set(next, owned);
+						return next;
+					})
+				}
+			: item
+	);
+	const result: Project = {
+		...view,
+		manifest: { ...view.manifest, items },
+		images,
+		...(layerImages ? { layerImages } : {})
+	};
+	infos.set(result, info as Map<string, FollowedItem>);
+	return result;
+}

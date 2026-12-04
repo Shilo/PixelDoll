@@ -638,7 +638,7 @@
 			if (!alive) return;
 			customize();
 			ui.sheet = null;
-			const alias = imported.project.manifest.exportId;
+			const alias = store.projects.find((entry) => entry.id === projectId)?.exportId;
 			if (
 				alias &&
 				store.projects.some((entry) => entry.id !== projectId && entry.exportId === alias)

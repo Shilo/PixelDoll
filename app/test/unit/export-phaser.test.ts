@@ -396,7 +396,7 @@ test('Phaser quick start selects the first playable move and its supported direc
 
 test('Phaser ZIPs embed the runtime and linked characters carry only the Phaser guide', () => {
 	const m = fixture();
-	m.items[0].layers[0].actionSheets = { lower: { walk: 'sprites/actions/lower/walk.png' } };
+	m.items[0].layers[0].actionSheets = { lower: { walk: 'layers/base/walk.lower.png' } };
 	expect(phaserFiles(m).map((file) => file.name)).toEqual([
 		'phaser/PaperdollContainer.js',
 		'phaser/types.d.ts',
@@ -407,28 +407,25 @@ test('Phaser ZIPs embed the runtime and linked characters carry only the Phaser 
 
 test.each([
 	{
-		layout: 'legacy linked',
-		layers: 'layers',
-		palettes: 'sources/layers',
-		actions: 'action/upper/layers'
+		layout: 'custom',
+		layerSheet: (item: string) => `custom/${item}/walk.png`,
+		source: 'custom-palettes/base/walk.png',
+		upper: 'custom-actions/base/walk.png'
 	},
 	{
 		layout: 'current',
-		layers: 'sprites/layers',
-		palettes: 'sprites/palettes',
-		actions: 'sprites/actions/upper'
+		layerSheet: (item: string) => `layers/${item}/walk.png`,
+		source: 'layers/base/walk.source.png',
+		upper: 'layers/base/walk.upper.png'
 	}
 ])(
 	'Phaser plays $layout sheet grids without downloading atlas JSON',
-	async ({ layers, palettes, actions }) => {
+	async ({ layerSheet, source, upper }) => {
 		const m = fixture(),
 			api = runtime(),
 			h = sceneHarness();
-		for (const item of m.items)
-			item.layers[0].sheets = { walk: `${layers}/${item.slot}/${item.id}/main/walk.png` };
-		const body = m.items[0].layers[0],
-			source = `${palettes}/body/base/main/walk.png`,
-			upper = `${actions}/body/base/main/walk.png`;
+		for (const item of m.items) item.layers[0].sheets = { walk: layerSheet(item.id) };
+		const body = m.items[0].layers[0];
 		body.sourceSheets = { walk: source };
 		body.actionSheets = { lower: { walk: source }, upper: { walk: upper } };
 		browserHarness(m);

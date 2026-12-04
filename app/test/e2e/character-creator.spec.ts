@@ -1771,7 +1771,9 @@ function offlineCreation(config: CreationCase) {
 		expect(manifest.rig.cell).toEqual({ w: config.frame, h: config.frame });
 		expect(manifest.rig.directions).toHaveLength(config.rows);
 		expect(Object.keys(manifest.rig.rest!)).toHaveLength(8);
-		const image = await decodePngBytes(entries.get('sprites/layers/base/base/main/idle.png')!);
+		expect(manifest.exportId).toBe('offline_creator_test');
+		expect(manifest.rig.baseItem).toBe('base');
+		const image = await decodePngBytes(entries.get('layers/base/idle.png')!);
 		// The first standalone Idle keeps its approved eight-frame count while it fits Standing.
 		expect(image.w).toBe(config.frame * 8);
 		expect(image.h).toBe(config.frame * config.rows);
@@ -1870,6 +1872,27 @@ test('Standard saves artwork from a south sprite without V3 registration', async
 	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 	await connect(page);
 	await expect(sheet.getByRole('button', { name: 'Open character', exact: true })).toBeVisible();
+	const identities = await page.evaluate(
+		() =>
+			new Promise<Pick<Manifest, 'name' | 'exportId'>[]>((resolve, reject) => {
+				const open = indexedDB.open('pixeldoll');
+				open.onerror = () => reject(open.error);
+				open.onsuccess = () => {
+					const db = open.result;
+					const query = db.transaction('projects').objectStore('projects').getAll();
+					query.onsuccess = () => {
+						db.close();
+						resolve(
+							query.result.flatMap(({ manifest }: { manifest?: Manifest }) =>
+								manifest ? [{ name: manifest.name, exportId: manifest.exportId }] : []
+							)
+						);
+					};
+					query.onerror = () => reject(query.error);
+				};
+			})
+	);
+	expect(identities).toEqual([{ name: 'Character', exportId: 'character' }]);
 	const draw = api.calls.find(
 		({ path }) => path === '/v2/create-character-with-8-directions'
 	)?.body;

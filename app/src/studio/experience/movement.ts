@@ -70,6 +70,11 @@ export function nearestDirection<T extends string>(
 	return nearestFacing(directions, vector, [previous, previousIntended, defaultDirection]);
 }
 
+/** The pressed key in lowercase, or '' when the event names none: Chrome autofill and some extensions dispatch bare
+ *  keydown and keyup Events with no key, and those press nothing. */
+export const pressedKey = (e: Event & { key?: string }): string =>
+	typeof e.key === 'string' ? e.key.toLowerCase() : '';
+
 export const MOVEMENT_KEYS = new Set([
 	'w',
 	'a',

@@ -2917,7 +2917,20 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await editor
 		.getByRole('combobox', { name: 'Draws above', exact: true })
 		.selectOption('torso_outer');
+	// Moves with: the joint its items follow in moves without their frames (a plain accessory starts at the neck).
+	const joint = editor.getByRole('combobox', { name: 'Moves with', exact: true });
+	await expect(joint).toHaveValue('neck');
+	await joint.selectOption('head');
 	await editor.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(editor).toBeHidden();
+	await header('accessory').click();
+	await menu.getByRole('menuitem', { name: 'Edit slot…', exact: true }).click();
+	const saved = page.getByRole('dialog', { name: 'Brooch', exact: true });
+	await expect(saved.getByRole('combobox', { name: 'Moves with', exact: true })).toHaveValue(
+		'head'
+	);
+	await saved.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(saved).toBeHidden();
 	await header('accessory').focus();
 	await page.keyboard.press('Enter');
 	await menu.getByRole('menuitem', { name: 'Move up', exact: true }).click();
@@ -4092,14 +4105,14 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	const [download] = await Promise.all([page.waitForEvent('download'), dl.click()]);
 	const bytes = readFileSync((await download.path())!);
 	assert.equal(bytes.subarray(0, 2).toString(), 'PK');
-	for (const f of ['manifest.json', 'layers/head/hat_wizard/'])
+	for (const f of ['manifest.json', 'layers/hat_wizard/'])
 		assert.ok(bytes.includes(Buffer.from(f)), `zip has ${f}`);
 	step(`export ${download.suggestedFilename()} ${Math.round(bytes.length / 1024)} KB`);
 
 	// zip names (stored uncompressed in the zip headers)
 	assert.ok(bytes.includes(Buffer.from('README.txt')), 'zip has README.txt');
 	assert.ok(!bytes.includes(Buffer.from('godot/')), 'the default ZIP has no Godot adapter');
-	assert.ok(download.suggestedFilename().startsWith('adventurer-'), download.suggestedFilename());
+	expect(download.suggestedFilename()).toBe('Adventurer-generic.pixeldoll.zip');
 	await expect(page.locator('dialog[open]')).toHaveCount(0);
 	await expect(page.locator('.toast').getByText('Export download started.')).toBeVisible();
 	finish();
@@ -4731,7 +4744,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await download).path())!)));
-	const data = JSON.parse(new TextDecoder().decode(files.get('source/project.json')));
+	const data = JSON.parse(new TextDecoder().decode(files.get('.pixeldoll/project.json')));
 	data.manifest.rig.directions = [
 		'south',
 		'south-east',
@@ -4757,7 +4770,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 		}
 		if (it.coverage) it.coverage = [...covered];
 	}
-	files.set('source/project.json', new TextEncoder().encode(JSON.stringify(data)));
+	files.set('.pixeldoll/project.json', new TextEncoder().encode(JSON.stringify(data)));
 	const bytes = await zip([...files].map(([name, data]) => ({ name, data })));
 	await page.locator('.project-btn').click();
 	await page
@@ -5758,6 +5771,7 @@ test('free item color matching is offline, scoped, persistent and preserves save
 			unscoped,
 			pixels: [...image.data.slice((40 * 96 + 40) * 4, (40 * 96 + 44) * 4)],
 			audit: item.paletteRepairs,
+			exportId: item.exportId as string,
 			selected: s.ui.selected,
 			anim: s.ui.anim,
 			dir: s.ui.dir
@@ -5815,11 +5829,17 @@ test('free item color matching is offline, scoped, persistent and preserves save
 		path = await file.path();
 	expect(path).not.toBeNull();
 	const entries = await unzip(new Uint8Array(readFileSync(path!)));
-	const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')!));
-	expect(
-		manifest.items.find((it: { id: string }) => it.id === fixture.itemId).paletteRepairs
-	).toHaveLength(1);
-	expect(manifest.materials).toEqual(fixture.materials);
+	const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')!)) as Manifest;
+	const item = manifest.items.find(({ id }) => id === after.exportId)!;
+	expect(item.paletteRepairs).toHaveLength(1);
+	expect(item.paletteRepairs![0].materialId).toBe(`${item.id}_1`);
+	const palette = ({
+		id: _id,
+		owner: _owner,
+		linkTo: _linkTo,
+		...data
+	}: Manifest['materials'][number]) => data;
+	expect(manifest.materials.map(palette)).toEqual(fixture.materials.map(palette));
 	expect(requests).toEqual([]);
 });
 
@@ -5934,7 +5954,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await downloading).path())!)));
-	const data = JSON.parse(new TextDecoder().decode(files.get('source/project.json')));
+	const data = JSON.parse(new TextDecoder().decode(files.get('.pixeldoll/project.json')));
 	const m = data.manifest;
 	m.name = 'Connection draft fixture';
 	const poses = JSON.parse(readFileSync('dev-fixtures/s4rig/keypoints.json', 'utf8'));
@@ -5971,7 +5991,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		Object.entries(m.rig.rest).map(([d, r]) => [d, (r as { image: string }).image])
 	);
 	data.character = { id: 'offline-draft-fixture', looks: 'Stored offline test artwork' };
-	files.set('source/project.json', new TextEncoder().encode(JSON.stringify(data)));
+	files.set('.pixeldoll/project.json', new TextEncoder().encode(JSON.stringify(data)));
 	const archive = await zip([...files].map(([name, data]) => ({ name, data })));
 	await page.locator('.project-btn').click();
 	await page
@@ -13548,7 +13568,15 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(stateWindow.getByRole('button', { name: /^Generate items/ })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(stateWindow).toHaveCount(0);
-	// The dimmed tile asks instead of switching Preview to Standing: draw it for this move, or wear it anyway.
+	// Set to hide in moves without its frames (instead of following its hand), its tile dims there and asks instead of
+	// switching Preview to Standing: draw it for this move, or wear it anyway.
+	const itemDetails = await openItemDetails(page, fixture.itemName);
+	await openItemSection(itemDetails, 'Moves & States');
+	await itemDetails
+		.getByRole('radiogroup', { name: 'When a move has no frames for this item', exact: true })
+		.getByRole('radio', { name: 'Hide', exact: true })
+		.check();
+	await itemDetails.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentGroup(page, 'Main hand');
 	const tile = page.locator(`[data-tile="${fixture.itemId}"]`);
 	const choice = page.locator('#item-choice');
@@ -14327,7 +14355,7 @@ test('reviewed move animates a reassigned item and exports layered frames using 
 		loop: false,
 		cells: 8
 	});
-	const exportedHelmet = manifest.items.find((item) => item.id === 'helmet_steel');
+	const exportedHelmet = manifest.items.find((item) => item.id === 'steel_helmet');
 	expect(exportedHelmet?.slot).toBe('face');
 	expect(exportedHelmet?.coverage).toEqual(
 		expect.arrayContaining(images.map((_, index) => `walk/east/${index}`))
@@ -14875,9 +14903,7 @@ for (const kind of ['outfit', 'move'] as const) {
 		const downloaded = page.waitForEvent('download');
 		await menu.getByRole('menuitem', { name: 'Download ZIP', exact: true }).click();
 		const download = await downloaded;
-		expect(download.suggestedFilename()).toMatch(
-			kind === 'outfit' ? /saved-menu-look\.pixeldoll\.zip$/ : /walk\.pixeldoll\.zip$/
-		);
+		expect(download.suggestedFilename()).toBe(`Adventurer copy - ${name}.pixeldoll.zip`);
 		const { readCharacterZip } = await import('../../src/lib/store/import.ts');
 		const imported = await readCharacterZip(new Uint8Array(readFileSync((await download.path())!)));
 		if (kind === 'outfit') expect(imported.project.manifest.presets).toHaveLength(1);
@@ -15027,7 +15053,7 @@ test('item long-press opens without wearing, cancels on movement, and downloads 
 	const downloaded = page.waitForEvent('download');
 	await itemMenu(page).getByRole('menuitem', { name: 'Download ZIP', exact: true }).click();
 	const download = await downloaded;
-	expect(download.suggestedFilename()).toMatch(/-hat_wizard\.pixeldoll\.zip$/);
+	expect(download.suggestedFilename()).toBe('Adventurer copy - Wizard hat.pixeldoll.zip');
 	const bytes = readFileSync((await download.path())!);
 	const { readCharacterZip } = await import('../../src/lib/store/import.ts');
 	const imported = await readCharacterZip(new Uint8Array(bytes));
@@ -16034,6 +16060,39 @@ test('a hand item can be two-handed, takes both hands, and offers a matching ite
 	await expect(itemMenu(page).getByRole('menuitem', { name: /^Make one for the/ })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	let details = await openItemDetails(page, 'Steel longsword');
+	// Moves without its frames: a held item follows its hand and turns with the forearm by default; Hide is one choice away.
+	await openItemSection(details, 'Moves & States');
+	const follow = details.getByRole('radiogroup', {
+		name: 'When a move has no frames for this item',
+		exact: true
+	});
+	const turn = details.getByRole('switch', { name: 'Turn with forearm', exact: true });
+	await expect(follow.getByRole('radio', { name: 'Follow right hand', exact: true })).toBeChecked();
+	await expect(turn).toBeChecked();
+	await follow.getByRole('radio', { name: 'Hide', exact: true }).check();
+	await expect(turn).toHaveCount(0);
+	// The choice can be undone, and it is saved with the character.
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await page
+		.getByRole('button', {
+			name: 'Undo Change Steel longsword in moves without frames',
+			exact: true
+		})
+		.click();
+	details = await openItemDetails(page, 'Steel longsword');
+	await openItemSection(details, 'Moves & States');
+	await expect(follow.getByRole('radio', { name: 'Follow right hand', exact: true })).toBeChecked();
+	await follow.getByRole('radio', { name: 'Hide', exact: true }).check();
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await reloadStudio(page);
+	details = await openItemDetails(page, 'Steel longsword');
+	await openItemSection(details, 'Moves & States');
+	await expect(follow.getByRole('radio', { name: 'Hide', exact: true })).toBeChecked();
+	await details.getByRole('button', { name: 'Use category default', exact: true }).click();
+	await expect(turn).toBeChecked();
+	await expect(
+		details.getByRole('button', { name: 'Use category default', exact: true })
+	).toHaveCount(0);
 	await openItemSection(details, 'Outfit');
 	let twoHanded = details.getByRole('switch', { name: 'Two-handed', exact: true });
 	await expect(twoHanded).not.toBeChecked();
@@ -16284,7 +16343,7 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 		page.waitForEvent('download'),
 		sheet.getByRole('button', { name: 'Download PNG' }).click()
 	]);
-	expect(download.suggestedFilename()).toMatch(/-walk\.png$/);
+	expect(download.suggestedFilename()).toBe('Adventurer copy - Steel helmet - Walk.png');
 	const png = await decodePngBytes(readFileSync((await download.path())!));
 	expect([png.w, png.h]).toEqual([512, 256]);
 	const edit = (x: number, y: number) => {

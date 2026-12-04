@@ -575,6 +575,29 @@
 		"refitIntro": "{from}のアイテムから無料で調整しました。次のフレームを確認してください：",
 		"remakeToFit": "{name}に合わせたバージョンを作成します。",
 		"moveGaps": "{directions}向きの{move}の一部のフレームで、アイテムは表示されません。",
+		"moveFollowed": "{move}では、関節に追従するおおよそのフレームでアイテムを表示します。",
+		"clipFollowed": "おおよそ：関節に追従",
+		"followHeading": "モーションにこのアイテムのフレームがないとき",
+		"followHide": "隠す",
+		"followJoint": {
+			"head": "頭に追従",
+			"neck": "首に追従",
+			"hand_r": "右手に追従",
+			"hand_l": "左手に追従",
+			"hip": "腰に追従",
+			"foot_r": "右足に追従",
+			"foot_l": "左足に追従"
+		},
+		"turnWith": {
+			"forearm": "前腕に合わせて回転",
+			"lowerLeg": "すねに合わせて回転",
+			"head": "頭に合わせて回転",
+			"body": "体に合わせて回転"
+		},
+		"followNote": "Standingのフレームを関節に合わせて動かして表示します。正確なフレームにはモーションを生成してください。",
+		"followHideNote": "フレームがないモーションでは表示されません。",
+		"followReset": "カテゴリの既定に戻す",
+		"followUnavailable": "関節がないモーションや、追従するStandingフレームがないモーションでは引き続き表示されません。",
 		"copyFrom": "{name}からコピー",
 		"copyFrames": {
 			"other": "{from}から{name}に不足フレームを{n}枚追加します。生成は不要です。"
@@ -757,6 +780,7 @@
 		"duplicateOutfitExportId": "別のコーディネートがこのエクスポートIDを使用しています。",
 		"duplicateMoveExportId": "別のモーションがこのエクスポートIDを使用しています。",
 		"defaultMoveExportId": "ゲームは立ちポーズから始まるため、そのエクスポートIDは常に standing です。",
+		"bodyExportId": "素体のエクスポートIDは常に base です。",
 		"characterIdConflict": "この作業スペースの別のキャラクターがこのエクスポートIDを使用しています。同じゲームで両方を使うには、別々のIDを指定してください。",
 		"invalidName": "名前は1〜60文字で入力してください。",
 		"itemMissing": "このアイテムは削除されました。",
@@ -803,6 +827,17 @@
 		"behindBody": "素体の奥に描画される部分は、そのまま奥に残ります。",
 		"drawOrderUndo": "新しいアイテムもこの描画位置から始まります。「元に戻す」で元の位置に戻せます。",
 		"behaviorNote": "新しいアイテムの装備方法と、初期の描画位置を決めます。コピーするのは設定だけで、アイテムはコピーしません。",
+		"movesWith": "追従する関節",
+		"movesWithNote": "フレームがないモーションでは、ここのアイテムはこの関節に追従できます。",
+		"joints": {
+			"head": "頭",
+			"neck": "首",
+			"hand_r": "右手",
+			"hand_l": "左手",
+			"hip": "腰",
+			"foot_r": "右足",
+			"foot_l": "左足"
+		},
 		"right": "右",
 		"left": "左",
 		"creativeHint": "デザインのヒント",
@@ -928,10 +963,8 @@
 		"favoriteSaveFailed": "お気に入りを保存できませんでした。もう一度お試しください。",
 		"moveItemTo": "スロットに移動",
 		"dragItem": "{name} をドラッグ中です。別のスロットにドロップしてください。",
-
 		"moveItemBack": "アイテムの操作に戻る",
 		"moveItemTookOff": "{names} を外しました。",
-
 		"itemMoved": "{name} を「{label}」に移動しました。",
 		"itemMoveBusy": "このアイテムを移動する前に、関連する生成を完了または破棄してください。",
 		"itemMoveChanged": "アイテムまたはスロットが変更されました。もう一度お試しください。",
@@ -1253,7 +1286,8 @@
 		"notInHistory": "この操作はもう履歴にありません。",
 		"saveFailed": "最新の変更を保存できませんでした。ストレージのエラーを解決してから、もう一度お試しください。",
 		"showWholeUnder": "下の{name}をすべて表示",
-		"trimUnder": "下の{name}をトリミング"
+		"trimUnder": "下の{name}をトリミング",
+		"missingFrames": "フレームがないモーションでの{name}の変更"
 	},
 	"export": {
 		"includesShared": "{names}の共有画像が含まれます。",
@@ -1396,7 +1430,7 @@
 		},
 		"notes": {
 			"title": "エクスポートの注意事項",
-			"artworkWarning": "確認が必要なアートワークがあります。使用する前にエクスポートの注意事項を確認してください。",
+			"artworkWarning": "確認が必要な画像があります。使用前に README.txt を確認してください。",
 			"checkArtwork": "使用する前にこのアートワークを確認してください：{names}。",
 			"acceptedArtwork": "承認済みの画像チェック結果",
 			"acceptedFinding": "{item}（{view}）：{reason}",
@@ -1415,7 +1449,11 @@
 			"missingFacing": {
 				"other": "{item}は{view}の{count}フレームのうち{missing}フレームが不足しています"
 			},
-			"noFrames": "{item}には{views}のフレームがありません"
+			"noFrames": "{item}には{views}のフレームがありません",
+			"followed": "{item}は{moves}で関節に追従します（おおよそのフレーム）",
+			"followedCheck": {
+				"other": "{item}：追従したフレームのうち{count}枚は確認が必要です"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "代わりに元のPNGをダウンロードできます。",
@@ -1737,7 +1775,7 @@
 		"failed": "{label}をダウンロードできませんでした。",
 		"failedRetry": "{label}をダウンロードできませんでした。もう一度お試しください。",
 		"recoveryStarted": "完全なエクスポートはできません。元のPNGのダウンロードを開始しました。",
-		"startedNotes": "ダウンロードを開始しました。ZIP内のエクスポートの注意事項を確認してください。",
+		"startedNotes": "ダウンロードを開始しました。ZIP 内の README.txt を確認してください。",
 		"started": "エクスポートのダウンロードを開始しました。",
 		"paidStarted": "支払い済みの結果のダウンロードを開始しました。"
 	},
@@ -2049,7 +2087,6 @@
 		"plan": {
 			"selectedSeed": "この操作を実行するときに新しいシードが選ばれます。",
 			"knownSelectedSeed": "判明しているフィールドのみ。{seed}",
-			"proPrice": "Proには料金の見積もりがありません。{size} pxで約{range}回分です（{firstSize} pxで{firstGens}回分、{secondSize} pxで{secondGens}回分だった実績からの推定）。",
 			"checkProgress": "生成の進行状況を確認",
 			"checkProgressNote": "返されたジョブIDごとに進行状況を繰り返し確認します。この確認では生成リクエストを送りません。",
 			"downloadResults": "結果の画像をダウンロード",
@@ -3162,6 +3199,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "{directions} の関節チェックに必要な {gens} gens が含まれます。",
+		"jointChecks": "関節の測定に{gens} gensを含みます。これにより、フレームのないアイテムが関節に追従できます。",
+		"jointsUnmeasured": "Stateは保存されましたが、関節を測定できませんでした。フレームのないアイテムはそこでは表示されません。モーションから関節を合わせてください。",
+		"jointsPartly": "Stateは保存されましたが、一部の向きに関節がありません。フレームのないアイテムはそこでは表示されません。モーションから関節を合わせてください。",
 		"continueIntro": "まだ送信していない向きの画像を生成できます。完了した画像は保持されます。",
 		"continueAccount": "このステートを続けるには、元の PixelLab キーで再接続してください。",
 		"continueViews": "保持する向き: {kept}。生成する向き: {remaining}。",
@@ -3386,7 +3426,6 @@
 			"discardDraft": "{when}の下書きを破棄",
 			"discardDraftBody": "選択した下書きが削除されます。",
 			"effect": "素体を編集すると、装着確認まで装備が非表示になる場合があります。",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "奥側",
@@ -3731,7 +3770,6 @@
 		},
 		"someMoves": "{n}モーション中{covered}個",
 		"stateSetting": "{n}・{route}",
-		"flashAsPro": "Pro として計算",
 		"stateAssumed": "ステートの設定から",
 		"recordedUsage": "記録された使用量",
 		"savedArtworkOnly": "保存済みのアートのみ",
@@ -3937,7 +3975,9 @@
 		"attackUp": "上攻撃",
 		"attackDown": "下攻撃",
 		"automaticClip": "自動：{clip}",
-		"automaticNone": "自動：なし",
+		"automaticAsAttack": "自動：{clip}（攻撃として）",
+		"automaticAsJump": "自動：{clip}（ジャンプとして）",
+		"automaticHold": "自動：ポーズを保持",
 		"sameAsAttack": "攻撃と同じ",
 		"sideAttackHelp": "横スクロールでは、上または下を狙うと上攻撃または下攻撃を再生します。",
 		"notSaved": "プレイモードの設定を変更しましたが、このブラウザーに保存できませんでした。",
@@ -3968,7 +4008,7 @@
 	},
 	"projectFolder": {
 		"title": "プロジェクトフォルダー",
-		"hint": "このキャラクターのエクスポートファイルをゲームプロジェクトに置いておきます。",
+		"hint": "このキャラクターのエクスポートファイルをゲームプロジェクトに置いておきます。 エクスポートの警告はプロジェクトフォルダー内の README.txt で確認できます。",
 		"choose": "フォルダーを選択…",
 		"change": "フォルダーを変更",
 		"stop": "リンク解除",

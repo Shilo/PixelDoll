@@ -106,15 +106,18 @@ test('item preflight contains only the requested plan and no automatic paid fall
 });
 
 test.each([
-	['east only', 64, 5],
-	['mirrored west', 64, 5],
-	['mirrored east', 64, 5],
-	['drawn west', 64, 10],
-	['east only', 48, 10],
-	['mirrored west', 128, 6]
+	['east only', 64, 5, 10],
+	['mirrored west', 64, 5, 10],
+	['mirrored east', 64, 5, 10],
+	['drawn west', 64, 10, 10],
+	['east only', 48, 5, 10],
+	['east only', 80, 5, 10],
+	['mirrored west', 128, 6, 10],
+	['mirrored west', 208, 6, 25],
+	['east only', 256, 9, 25]
 ] as const)(
 	'standing equipment quotes and drafts the same endpoint for %s at %i px',
-	async (mode, size, gens) => {
+	async (mode, size, gens, proGens) => {
 		const project = await equipmentFixture();
 		const { manifest } = project;
 		const rig = manifest.rig;
@@ -147,7 +150,7 @@ test.each([
 		const pro = { ...input, model: 'pro' as const };
 		expect(itemPlan(ctx, pro)[0]).toMatchObject({
 			path: '/edit-animation-v2',
-			generations: 10
+			generations: proGens
 		});
 		const flash = { ...input, model: 'pro-flash' as const };
 		expect(() =>
@@ -159,11 +162,7 @@ test.each([
 		).toThrow(
 			expect.objectContaining({
 				translation: expect.objectContaining({
-					key: independent
-						? 'modelPicker.itemStanding.viewLimit'
-						: size === 48
-							? 'modelPicker.itemStanding.sizeLimit'
-							: 'modelPicker.removePicture'
+					key: independent ? 'modelPicker.itemStanding.viewLimit' : 'modelPicker.removePicture'
 				})
 			})
 		);
@@ -180,6 +179,27 @@ test.each([
 		}
 	}
 );
+
+test.each([
+	[66, 66],
+	[260, 260],
+	[64, 80]
+])('standing equipment keeps edit-animation-v2 off Pro Flash sizes at %ix%i px', async (w, h) => {
+	const project = await equipmentFixture();
+	const { manifest } = project;
+	manifest.rig.cell = { w, h };
+	manifest.rig.directions = [{ id: 'east' }];
+	const rest = manifest.items[0].layers[0].cells!.rest!;
+	rest.east = rest.south;
+	const ctx: RigCtx = { rec: { id: 'fixture', savedAt: '', origin: 'studio', manifest }, project };
+	const input = { name: 'Hat', slot: 'head', prompt: 'red wizard hat' };
+	expect(itemPlan(ctx, input)[0].path).toBe('/edit-animation-v2');
+	expect(() => itemRoute.draft(ctx, { ...input, model: 'pro-flash' }, [])).toThrow(
+		expect.objectContaining({
+			translation: expect.objectContaining({ key: 'modelPicker.itemStanding.sizeLimit' })
+		})
+	);
+});
 
 test('described move lists each generated direction and measurement at the displayed baseline cost', async () => {
 	const project = await equipmentFixture(),

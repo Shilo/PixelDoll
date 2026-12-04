@@ -586,6 +586,29 @@
 		"refitIntro": "Ajusté gratuitement à partir de l’objet de {from}. Vérifiez ces images :",
 		"remakeToFit": "Créez une version adaptée à {name}.",
 		"moveGaps": "L’objet n’apparaîtra pas dans certaines images de {move} vers {directions}.",
+		"moveFollowed": "Dans {move}, l’objet affiche des images approximatives qui suivent son articulation.",
+		"clipFollowed": "Approximatif : suit son articulation",
+		"followHeading": "Quand une animation n’a pas d’images pour cet objet",
+		"followHide": "Masquer",
+		"followJoint": {
+			"head": "Suivre la tête",
+			"neck": "Suivre le cou",
+			"hand_r": "Suivre la main droite",
+			"hand_l": "Suivre la main gauche",
+			"hip": "Suivre la taille",
+			"foot_r": "Suivre le pied droit",
+			"foot_l": "Suivre le pied gauche"
+		},
+		"turnWith": {
+			"forearm": "Tourner avec l’avant-bras",
+			"lowerLeg": "Tourner avec la jambe",
+			"head": "Tourner avec la tête",
+			"body": "Tourner avec le corps"
+		},
+		"followNote": "Il affiche son image Standing, déplacée avec l’articulation. Générez l’animation pour des images exactes.",
+		"followHideNote": "Il est masqué dans les animations sans ses images.",
+		"followReset": "Utiliser le réglage de la catégorie",
+		"followUnavailable": "Les animations sans articulations ou sans image Standing à suivre le masquent toujours.",
 		"copyFrom": "Copier depuis {name}",
 		"copyFrames": {
 			"one": "Ajoute {n} image manquante à {name} depuis {from}. Aucune génération nécessaire.",
@@ -780,6 +803,7 @@
 		"duplicateOutfitExportId": "Une autre tenue utilise cet ID d’export.",
 		"duplicateMoveExportId": "Une autre animation utilise cet ID d’export.",
 		"defaultMoveExportId": "Les jeux démarrent avec la pose Debout, son ID d’export est donc toujours standing.",
+		"bodyExportId": "Le corps utilise toujours l’identifiant d’export base.",
 		"characterIdConflict": "Un autre personnage de cet espace utilise cet ID d’exportation. Utilisez des ID différents pour inclure les deux dans le même jeu.",
 		"invalidName": "Saisissez un nom de 1 à 60 caractères.",
 		"itemMissing": "Cet item n’existe plus.",
@@ -826,6 +850,17 @@
 		"behindBody": "Les parties dessinées derrière le corps restent derrière lui.",
 		"drawOrderUndo": "Les nouveaux objets utilisent le même ordre de calques. « Annuler » rétablit l’ordre précédent.",
 		"behaviorNote": "Définit comment les nouveaux objets se fixent au corps et à quel niveau ils s’affichent. Seuls les réglages sont copiés, pas les objets.",
+		"movesWith": "Bouge avec",
+		"movesWithNote": "Dans les animations sans leurs images, les objets d’ici peuvent suivre cette articulation.",
+		"joints": {
+			"head": "Tête",
+			"neck": "Cou",
+			"hand_r": "Main droite",
+			"hand_l": "Main gauche",
+			"hip": "Taille",
+			"foot_r": "Pied droit",
+			"foot_l": "Pied gauche"
+		},
 		"right": "Droite",
 		"left": "Gauche",
 		"creativeHint": "Indication créative",
@@ -953,10 +988,8 @@
 		"favoriteSaveFailed": "Impossible d’enregistrer les favoris. Réessayez.",
 		"moveItemTo": "Déplacer vers un emplacement",
 		"dragItem": "Déplacement de {name}. Déposez-le dans un autre emplacement.",
-
 		"moveItemBack": "Retour aux actions de l’objet",
 		"moveItemTookOff": "Équipement retiré : {names}.",
-
 		"itemMoved": "{name} a été déplacé vers {label}.",
 		"itemMoveBusy": "Terminez ou abandonnez la génération associée avant de déplacer cet objet.",
 		"itemMoveChanged": "L’objet ou l’emplacement a changé. Réessayez.",
@@ -1289,7 +1322,8 @@
 		"notInHistory": "Cette étape n’est plus dans l’historique.",
 		"saveFailed": "Vos dernières modifications n’ont pas pu être enregistrées. Corrigez l’erreur de stockage, puis réessayez.",
 		"showWholeUnder": "Afficher {name} en entier dessous",
-		"trimUnder": "Rogner {name} dessous"
+		"trimUnder": "Rogner {name} dessous",
+		"missingFrames": "Modifier {name} dans les animations sans images"
 	},
 	"export": {
 		"includesShared": "Inclut les images partagées de {names}.",
@@ -1437,7 +1471,7 @@
 		},
 		"notes": {
 			"title": "Notes d’export",
-			"artworkWarning": "Certains visuels doivent être vérifiés. Consultez les notes d’export avant de les utiliser.",
+			"artworkWarning": "Certains éléments graphiques sont à vérifier. Consultez README.txt avant de les utiliser.",
 			"checkArtwork": "Vérifiez ces visuels avant de les utiliser : {names}.",
 			"acceptedArtwork": "Observations acceptées sur les sprites",
 			"acceptedFinding": "{item} ({view}) : {reason}",
@@ -1458,7 +1492,12 @@
 				"one": "{item} : images manquantes pour {view} ({missing} sur {count})",
 				"other": "{item} : images manquantes pour {view} ({missing} sur {count})"
 			},
-			"noFrames": "{item} n’a aucune image pour {views}"
+			"noFrames": "{item} n’a aucune image pour {views}",
+			"followed": "{item} suit son articulation dans {moves} (images approximatives)",
+			"followedCheck": {
+				"one": "{item} : {count} image suivie est à vérifier",
+				"other": "{item} : {count} images suivies sont à vérifier"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "Vous pouvez plutôt télécharger les PNG sources.",
@@ -1791,7 +1830,7 @@
 		"failed": "Impossible de télécharger {label}.",
 		"failedRetry": "Impossible de télécharger {label}. Réessayez.",
 		"recoveryStarted": "Export complet indisponible. Téléchargement des PNG sources lancé.",
-		"startedNotes": "Téléchargement lancé. Consultez les notes d’export dans le ZIP.",
+		"startedNotes": "Téléchargement lancé. Consultez README.txt dans le ZIP.",
 		"started": "Téléchargement de l’export lancé.",
 		"paidStarted": "Le téléchargement des résultats payés a commencé."
 	},
@@ -2110,7 +2149,6 @@
 		"plan": {
 			"selectedSeed": "Une nouvelle seed est choisie lorsque vous lancez cette action.",
 			"knownSelectedSeed": "Champs connus uniquement. {seed}",
-			"proPrice": "Pro ne fournit pas de devis : environ {range} gén. à {size} px, d’après des coûts constatés de {firstGens} gén. à {firstSize} px et de {secondGens} gén. à {secondSize} px.",
 			"checkProgress": "Vérifier la progression de la génération",
 			"checkProgressNote": "Répété pour chaque ID de tâche renvoyé ; le suivi n’envoie aucune génération.",
 			"downloadResults": "Télécharger les images de résultat",
@@ -3247,6 +3285,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "Inclut {gens} gens pour la vérification des articulations dans {directions}.",
+		"jointChecks": "Inclut {gens} gens pour mesurer ses articulations, afin que les objets sans images pour lui puissent les suivre.",
+		"jointsUnmeasured": "Le State est enregistré, mais ses articulations n’ont pas pu être mesurées : les objets sans images pour lui y restent masqués. Ajustez ses articulations depuis Animations.",
+		"jointsPartly": "Le State est enregistré, mais certaines vues n’ont pas d’articulations : les objets sans images pour lui y restent masqués. Ajustez ses articulations depuis Animations.",
 		"continueIntro": "Vous pouvez terminer les vues qui n’ont jamais été envoyées. Les vues terminées seront conservées.",
 		"continueAccount": "Reconnectez-vous avec la clé PixelLab initiale pour reprendre cet état.",
 		"continueViews": "Vues conservées : {kept}. Vues à générer : {remaining}.",
@@ -3472,7 +3513,6 @@
 			"discardDraft": "Supprimer le brouillon du {when}",
 			"discardDraftBody": "Le brouillon sélectionné sera supprimé.",
 			"effect": "Modifier le corps peut masquer l’équipement jusqu’à la vérification de l’ajustement.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Partie arrière",
@@ -3836,7 +3876,6 @@
 		},
 		"someMoves": "{covered} sur {n} animations",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Calculé comme Pro",
 		"stateAssumed": "Selon vos réglages d’états",
 		"recordedUsage": "Utilisation enregistrée",
 		"savedArtworkOnly": "Visuels enregistrés uniquement",
@@ -4046,7 +4085,9 @@
 		"attackUp": "Attaque vers le haut",
 		"attackDown": "Attaque vers le bas",
 		"automaticClip": "Automatique : {clip}",
-		"automaticNone": "Automatique : aucune",
+		"automaticAsAttack": "Automatique : {clip} en attaque",
+		"automaticAsJump": "Automatique : {clip} en saut",
+		"automaticHold": "Automatique : garde la pose",
 		"sameAsAttack": "Comme Attaque",
 		"sideAttackHelp": "En Défilement horizontal, Attaque vers le haut ou vers le bas est jouée quand vous visez dans cette direction.",
 		"notSaved": "Le réglage du mode jeu a changé, mais ce navigateur n’a pas pu l’enregistrer.",
@@ -4077,7 +4118,7 @@
 	},
 	"projectFolder": {
 		"title": "Dossier du projet",
-		"hint": "Gardez les fichiers exportés de ce personnage dans votre projet de jeu.",
+		"hint": "Gardez les fichiers exportés de ce personnage dans votre projet de jeu. Les avertissements d’export figurent dans README.txt, dans le dossier du projet.",
 		"choose": "Choisir un dossier…",
 		"change": "Changer de dossier",
 		"stop": "Dissocier",

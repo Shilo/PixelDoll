@@ -14,7 +14,7 @@
 	import { accountTier, planRate, usdOf } from '../lib/pixellab/plans.ts';
 	import { recordedSpendUsd } from './displayCost.ts';
 	import { listProjects } from '../lib/store/project.ts';
-	import { recordedCost } from '../lib/store/generation.ts';
+	import { charactersRecordedCost, recordedCost } from '../lib/store/generation.ts';
 	import { openSource } from '../lib/dress/project.ts';
 	import { errorMessage, message } from '../lib/message.ts';
 	import { displayMessage } from '../lib/i18n.ts';
@@ -194,18 +194,7 @@
 		scope === 'all' ? allResults.reduce((s, { r }) => s + r.toGo, 0) : (result?.toGo ?? 0) * planned
 	);
 	const spent = $derived(
-		scope === 'all'
-			? roster.reduce(
-					(s, c) => ({
-						generations: s.generations + c.spent.generations,
-						usd: s.usd + c.spent.usd,
-						unknown: s.unknown + c.spent.unknown,
-						calls: s.calls + c.spent.calls,
-						replaced: s.replaced + c.spent.replaced
-					}),
-					{ generations: 0, usd: 0, unknown: 0, calls: 0, replaced: 0 }
-				)
-			: character?.spent
+		scope === 'all' ? charactersRecordedCost(roster.map((c) => c.manifest)) : character?.spent
 	);
 	const tips = $derived<Tip[]>(priced.tips);
 	const edited = $derived(
@@ -486,7 +475,6 @@
 						n: formatNumber(input.states),
 						route: choiceLabel('state', r.states.route === 'managed' ? 'pro' : r.states.route)
 					}),
-					r.states.route === 'pro-flash' && t('costSheet.flashAsPro'),
 					r.states.assumed && t('costSheet.stateAssumed'),
 					priceOf(r.states.gens)
 				),
@@ -1041,7 +1029,6 @@
 												result.states.route === 'managed' ? 'pro' : result.states.route
 											)
 										}),
-										result.states.route === 'pro-flash' && t('costSheet.flashAsPro'),
 										result.states.assumed && t('costSheet.stateAssumed')
 									)}</span
 								></span

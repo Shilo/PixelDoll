@@ -90,8 +90,16 @@ test('Godot retains every alternate item as a scene dependency and uses raw sour
 	const library = files.get('godot/library.tres')!;
 	for (const name of ['base', 'a', 'b']) expect(library).toContain(`path="${name}_main.tres"`);
 	expect(library).toContain('metadata/manifest = {');
-	expect(files.get('godot/a_main.tres')).toContain('../sprites/palettes/hair/a/main/walk-fast.png');
+	expect(files.get('godot/a_main.tres')).toContain('../layers/a/walk-fast.source.png');
 	expect(files.get('godot/README.txt')).toContain('selected-scene');
+});
+
+test('Godot initial equipment ignores inherited outfit entries', async () => {
+	const m = (await fixture()).manifest;
+	m.presets[0].items = Object.create({ hair: 'a' });
+	expect(paperdollTscn(m)).not.toContain('path="a_main.tres"');
+	m.presets[0].items.hair = 'a';
+	expect(paperdollTscn(m)).toContain('path="a_main.tres"');
 });
 
 test('Godot move resource IDs remain unique for hyphens and underscores and preserve playlist timing', async () => {
@@ -147,7 +155,7 @@ test('Godot refuses more layer nodes than its native z range can represent', asy
 	expect(() => paperdollTscn(m)).toThrow('Godot: supports at most 8193');
 });
 
-const nativeBodyId = 'body'.padEnd(40, 'b');
+const nativeBodyId = 'base';
 const nativeHatId = 'alt_hat'.padEnd(40, 'a');
 const nativeCapeId = 'woven_cape'.padEnd(40, 'c');
 
@@ -270,7 +278,7 @@ test.skipIf(!process.env.GODOT_BIN)(
 		for (const item of project.manifest.items.slice(1)) item.layers[0].z = 9999;
 		project.manifest.slots[1].zOverrides = [{ layer: 'fg', cell: 0, z: 10001 }];
 		project.manifest.exportId = 'native_doll';
-		project.manifest.items[0].exportId = nativeBodyId;
+		project.manifest.items[0].exportId = 'body'.padEnd(40, 'b');
 		project.manifest.items.find((item) => item.id === 'hat')!.exportId = nativeHatId;
 		project.manifest.items.find((item) => item.id === 'cape')!.exportId = nativeCapeId;
 		const output = await exportFiles(project, {
@@ -476,6 +484,8 @@ func run() -> void:
 	check(doll.dir == "south", "Unavailable view must not replace active playback")
 	check(not doll.play_anim("empty", "south"), "Unavailable move reports failure")
 	check(doll.anim == "walk-fast", "Empty move must not replace active playback")
+	doll.manifest.presets[0].items["base"] = null
+	check(doll.set_preset(doll.manifest.presets[0].id), "Default outfit can be restored")
 	check(doll.equipped.base == "${nativeBodyId}", "Default must retain frozen base even with base:null")
 	check(color(doll, "hair") == Color.BLUE, "Default must use sourceSheets and defaultVariant")
 	check(color(doll, "base") == Color8(100, 100, 100), "Equal source RGBs must remain owner-local")
@@ -484,12 +494,12 @@ func run() -> void:
 	doll.set_preset("red")
 	check(color(doll, "hair") == Color.RED, "Preset variant must replace default")
 	check(doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.4) and doll.body.is_playing(), "Palette changes must preserve playback")
-	doll.set_variant("a", null)
+	doll.set_variant("a_1", null)
 	check(color(doll, "hair") == Color.BLUE, "Clearing a selection restores its material default without changing equipment")
 	check(doll.equipped.hair == "a" and doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.4), "Clearing a selection preserves equipment and playback")
-	doll.set_variant("a", "")
+	doll.set_variant("a_1", "")
 	check(color(doll, "hair") == Color8(100, 100, 100), "Empty selection means source colors, not the material default")
-	doll.set_variant("a", null)
+	doll.set_variant("a_1", null)
 	doll.play_anim("walk_fast", "south")
 	check(doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.4), "Repeated play preserves active progress")
 	doll.play_anim("walk_fast", "south", true)
@@ -525,17 +535,17 @@ func run() -> void:
 	check(not doll.set_preset("missing"), "Unknown outfit reports failure")
 	check(not doll.set_preset(""), "An empty outfit ID must not silently clear equipment")
 	check(not doll.set_variant("missing", "red"), "Unknown material reports failure")
-	check(not doll.set_variant("a", 42), "Invalid color type reports failure before mutation")
+	check(not doll.set_variant("a_1", 42), "Invalid color type reports failure before mutation")
 	check(JSON.stringify({"items": doll.equipped, "variants": doll.variants}) == before, "Rejected outfit and material preserve state")
 	doll.equip("hair", "b")
 	check(color(doll, "hair") == Color8(100, 100, 100), "Unworn alternate equipment must load without palette bleed")
-	doll.set_variant("b", "blue")
+	doll.set_variant("b_1", "blue")
 	check(color(doll, "hair") == Color.BLUE, "Runtime variant")
-	doll.manifest.materials[2]["linkTo"] = "a"
-	doll.set_variant("a", "red")
+	doll.manifest.materials[2]["linkTo"] = "a_1"
+	doll.set_variant("a_1", "red")
 	check(color(doll, "hair") == Color.RED, "Linked material selection")
-	doll.manifest.materials[1]["linkTo"] = "b"
-	doll.set_variant("a", "blue")
+	doll.manifest.materials[1]["linkTo"] = "b_1"
+	doll.set_variant("a_1", "blue")
 	check(color(doll, "hair") == Color8(100, 100, 100), "Linked cycles must retain source palette")
 	doll.equip("head", "${nativeHatId}")
 	doll.equip("back", "${nativeCapeId}")

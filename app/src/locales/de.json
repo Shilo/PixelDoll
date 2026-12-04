@@ -586,6 +586,29 @@
 		"refitIntro": "Kostenlos an den Gegenstand von {from} angepasst. Prüfe diese Frames:",
 		"remakeToFit": "Erstelle eine Version, die zu {name} passt.",
 		"moveGaps": "Der Gegenstand fehlt in einigen {move}-Frames in Blickrichtung {directions}.",
+		"moveFollowed": "In {move} zeigt der Gegenstand ungefähre Frames, die seinem Gelenk folgen.",
+		"clipFollowed": "Ungefähr: folgt seinem Gelenk",
+		"followHeading": "Wenn eine Animation keine Frames für diesen Gegenstand hat",
+		"followHide": "Ausblenden",
+		"followJoint": {
+			"head": "Dem Kopf folgen",
+			"neck": "Dem Hals folgen",
+			"hand_r": "Der rechten Hand folgen",
+			"hand_l": "Der linken Hand folgen",
+			"hip": "Der Taille folgen",
+			"foot_r": "Dem rechten Fuß folgen",
+			"foot_l": "Dem linken Fuß folgen"
+		},
+		"turnWith": {
+			"forearm": "Mit dem Unterarm drehen",
+			"lowerLeg": "Mit dem Unterschenkel drehen",
+			"head": "Mit dem Kopf drehen",
+			"body": "Mit dem Körper drehen"
+		},
+		"followNote": "Zeigt seinen Standing-Frame, mit dem Gelenk verschoben. Erzeuge die Animation für genaue Frames.",
+		"followHideNote": "In Animationen ohne seine Frames wird er ausgeblendet.",
+		"followReset": "Standard der Kategorie verwenden",
+		"followUnavailable": "Animationen ohne Gelenke oder ohne Standing-Frame zum Folgen blenden ihn weiterhin aus.",
 		"copyFrom": "Von {name} kopieren",
 		"copyFrames": {
 			"one": "Ergänzt {n} fehlenden Frame bei {name} aus {from}. Keine Generierung nötig.",
@@ -780,6 +803,7 @@
 		"duplicateOutfitExportId": "Ein anderes Outfit verwendet diese Export-ID.",
 		"duplicateMoveExportId": "Eine andere Animation verwendet diese Export-ID.",
 		"defaultMoveExportId": "Spiele starten mit der Standpose, daher ist ihre Export-ID immer standing.",
+		"bodyExportId": "Der Grundkörper verwendet immer die Export-ID base.",
 		"characterIdConflict": "Eine andere Figur in diesem Arbeitsbereich nutzt diese Export-ID. Verwende unterschiedliche IDs, um beide im selben Spiel zu nutzen.",
 		"invalidName": "Gib einen Namen mit 1 bis 60 Zeichen ein.",
 		"itemMissing": "Diesen Gegenstand gibt es nicht mehr.",
@@ -826,6 +850,17 @@
 		"behindBody": "Teile hinter dem Grundkörper bleiben dahinter.",
 		"drawOrderUndo": "Auch neue Gegenstände beginnen hier. Mit „Rückgängig“ stellst du die vorige Reihenfolge wieder her.",
 		"behaviorNote": "Bestimmt, wie neue Gegenstände befestigt werden und auf welcher Ebene sie beginnen. Kopiert nur Einstellungen, keine Gegenstände.",
+		"movesWith": "Bewegt sich mit",
+		"movesWithNote": "In Animationen ohne ihre Frames können Gegenstände hier diesem Gelenk folgen.",
+		"joints": {
+			"head": "Kopf",
+			"neck": "Hals",
+			"hand_r": "Rechte Hand",
+			"hand_l": "Linke Hand",
+			"hip": "Taille",
+			"foot_r": "Rechter Fuß",
+			"foot_l": "Linker Fuß"
+		},
 		"right": "Rechts",
 		"left": "Links",
 		"creativeHint": "Gestaltungshinweis",
@@ -953,10 +988,8 @@
 		"favoriteSaveFailed": "Die Favoriten konnten nicht gespeichert werden. Versuch es erneut.",
 		"moveItemTo": "In Slot verschieben",
 		"dragItem": "{name} wird gezogen. Lege den Gegenstand in einem anderen Slot ab.",
-
 		"moveItemBack": "Zurück zu den Aktionen",
 		"moveItemTookOff": "{names} abgelegt.",
-
 		"itemMoved": "{name} wurde nach {label} verschoben.",
 		"itemMoveBusy": "Schließe die zugehörige Generierung ab oder verwirf sie, bevor du den Gegenstand verschiebst.",
 		"itemMoveChanged": "Der Gegenstand oder Slot hat sich geändert. Versuche es erneut.",
@@ -1289,7 +1322,8 @@
 		"notInHistory": "Dieser Schritt ist nicht mehr im Verlauf.",
 		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut.",
 		"showWholeUnder": "{name} darunter ganz zeigen",
-		"trimUnder": "{name} darunter kürzen"
+		"trimUnder": "{name} darunter kürzen",
+		"missingFrames": "{name} in Animationen ohne Frames ändern"
 	},
 	"export": {
 		"includesShared": "Enthält geteilte Grafiken für {names}.",
@@ -1437,7 +1471,7 @@
 		},
 		"notes": {
 			"title": "Exporthinweise",
-			"artworkWarning": "Einige Grafiken solltest du prüfen. Lies vor der Verwendung die Exporthinweise.",
+			"artworkWarning": "Prüfe die Hinweise in README.txt, bevor du die Grafiken verwendest.",
 			"checkArtwork": "Prüfe diese Grafiken vor der Verwendung: {names}.",
 			"acceptedArtwork": "Akzeptierte Befunde zur Grafik",
 			"acceptedFinding": "{item} ({view}): {reason}",
@@ -1458,7 +1492,12 @@
 				"one": "Fehlende Frames bei {item} für {view}: {missing} von {count}",
 				"other": "Fehlende Frames bei {item} für {view}: {missing} von {count}"
 			},
-			"noFrames": "Für {item} gibt es keine Frames für {views}"
+			"noFrames": "Für {item} gibt es keine Frames für {views}",
+			"followed": "{item} folgt seinem Gelenk in {moves} (ungefähre Frames)",
+			"followedCheck": {
+				"one": "{item}: {count} gefolgter Frame sollte geprüft werden",
+				"other": "{item}: {count} gefolgte Frames sollten geprüft werden"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "Du kannst stattdessen die Quell-PNGs herunterladen.",
@@ -1791,7 +1830,7 @@
 		"failed": "{label} konnte nicht heruntergeladen werden.",
 		"failedRetry": "{label} konnte nicht heruntergeladen werden. Versuch es noch einmal.",
 		"recoveryStarted": "Der vollständige Export ist nicht verfügbar. Der Download der Quell-PNGs wurde gestartet.",
-		"startedNotes": "Download gestartet. Die Exporthinweise findest du im ZIP.",
+		"startedNotes": "Download gestartet. Siehe README.txt in der ZIP-Datei.",
 		"started": "Download des Exports gestartet.",
 		"paidStarted": "Download der bezahlten Ergebnisse gestartet."
 	},
@@ -2110,7 +2149,6 @@
 		"plan": {
 			"selectedSeed": "Beim Ausführen dieser Aktion wird ein neuer Seed gewählt.",
 			"knownSelectedSeed": "Nur bekannte Felder. {seed}",
-			"proPrice": "Für Pro gibt es keine Preisangabe: ca. {range} Generierungen bei {size} px, geschätzt aus Abrechnungen über {firstGens} Generierungen bei {firstSize} px und {secondGens} Generierungen bei {secondSize} px.",
 			"checkProgress": "Generierungsfortschritt prüfen",
 			"checkProgressNote": "Wird für jede zurückgegebene Auftrags-ID wiederholt. Das Abfragen löst keine Generierung aus.",
 			"downloadResults": "Ergebnisbilder herunterladen",
@@ -3247,6 +3285,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "Enthält {gens} Gens für Gelenkprüfungen in {directions}.",
+		"jointChecks": "Enthält {gens} Gens zum Messen seiner Gelenke, damit Gegenstände ohne Frames dafür ihnen folgen können.",
+		"jointsUnmeasured": "Der State wurde gespeichert, aber seine Gelenke konnten nicht gemessen werden. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
+		"jointsPartly": "Der State wurde gespeichert, aber einige Ansichten haben keine Gelenke. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
 		"continueIntro": "Du kannst die noch nicht gesendeten Ansichten fertigstellen. Fertige Ansichten bleiben erhalten.",
 		"continueAccount": "Verbinde dich erneut mit dem ursprünglichen PixelLab-Schlüssel, um diesen Zustand fortzusetzen.",
 		"continueViews": "Behaltene Ansichten: {kept}. Zu erzeugende Ansichten: {remaining}.",
@@ -3472,7 +3513,6 @@
 			"discardDraft": "Entwurf vom {when} verwerfen",
 			"discardDraftBody": "Der ausgewählte Entwurf wird gelöscht.",
 			"effect": "Körperänderungen können Ausrüstung bis zur Passformprüfung ausblenden.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Hinterer Teil",
@@ -3836,7 +3876,6 @@
 		},
 		"someMoves": "{covered} von {n} Animationen",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Wie Pro berechnet",
 		"stateAssumed": "Aus deinen Zustand-Einstellungen",
 		"recordedUsage": "Erfasster Verbrauch",
 		"savedArtworkOnly": "Nur gespeicherte Grafiken",
@@ -4046,7 +4085,9 @@
 		"attackUp": "Angriff nach oben",
 		"attackDown": "Angriff nach unten",
 		"automaticClip": "Automatisch: {clip}",
-		"automaticNone": "Automatisch: keine",
+		"automaticAsAttack": "Automatisch: {clip} als Angriff",
+		"automaticAsJump": "Automatisch: {clip} als Sprung",
+		"automaticHold": "Automatisch: hält die Pose",
 		"sameAsAttack": "Wie Angriff",
 		"sideAttackHelp": "In der Seitenansicht spielt Angriff nach oben oder unten, wenn du nach oben oder unten zielst.",
 		"notSaved": "Die Einstellung für den Spielmodus wurde geändert, aber dieser Browser konnte sie nicht speichern.",
@@ -4077,7 +4118,7 @@
 	},
 	"projectFolder": {
 		"title": "Projektordner",
-		"hint": "Halte die Exportdateien dieser Figur in deinem Spielprojekt.",
+		"hint": "Halte die Exportdateien dieser Figur in deinem Spielprojekt. Exportwarnungen stehen in README.txt im Projektordner.",
 		"choose": "Ordner wählen…",
 		"change": "Ordner ändern",
 		"stop": "Trennen",

@@ -34,9 +34,9 @@ import { sha256, stableStringify } from '../lib/image/hash.ts';
 import * as db from '../lib/store/db.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { moveName, type MoveRef } from './model.ts';
-import { EST } from './movePricing.ts';
+import { EST, STANDING_REGISTRATION_GENS } from './movePricing.ts';
 import { prepareRigSetupLooks } from '../lib/items/variations.ts';
-import { standingRegistrationRequest, STANDING_REGISTRATION_GENS } from './moveRegistration.ts';
+import { standingRegistrationRequest } from './moveRegistration.ts';
 
 /** Move names in the user's words for setup's messages. */
 const moveWordsOf = (project: { manifest: { rig: { animations: MoveRef[] } } }) => (id: string) =>

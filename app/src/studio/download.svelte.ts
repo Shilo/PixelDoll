@@ -1,15 +1,13 @@
 // Download ZIP in the ⋮ menus: one click, no format choice. PNG + JSON works in any engine with a little code, and its
 // editable copy imports back into PixelDoll; engine formats stay in Export.
 import type { buildExport, Look } from '../lib/export/build.ts';
+import { downloadFilename } from '../lib/export/download-filename.ts';
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
 import { loadProjectRecord, readStoredImage, type StoredProject } from '../lib/store/project.ts';
-import type { Manifest, Project } from '../lib/store/manifest.ts';
-import type { Engine } from '../lib/store/manifest.ts';
+import type { Engine, Manifest, Project } from '../lib/store/manifest.ts';
 import { automationEnabled } from '../lib/renderer.ts';
-import { itemExportId, moveExportId } from '../lib/store/identity.ts';
-import { exportSlotName } from '../lib/items/slots.ts';
-import { moveLabel } from './model.ts';
+import { displayMove } from './displayMove.ts';
 import {
 	currentLook,
 	lookOf,
@@ -62,16 +60,15 @@ export async function downloadFrames(itemId: string, anim: string) {
 			lazy(() => import('../lib/image/pngraw.ts')),
 			lazy(() => import('../lib/store/zip.ts'))
 		]);
-		const move = m.rig.animations.find((entry) => entry.id === anim);
-		const stem = `${characterZipId(m)}-${item.id === m.rig.baseItem ? exportSlotName('body') : itemExportId(item)}-${fileSlug(move ? moveExportId(move, m.rig.animations) : anim)}`;
+		const names = [m.name, item.name, displayMove(anim, m.rig.animations)];
 		const files = await Promise.all(
 			frameSheets(p, itemId, anim).map(async ({ layerId, image }) => ({
-				name: `${stem}${layerSuffix(item, layerId)}.png`,
+				name: downloadFilename(names, `${layerSuffix(item, layerId)}.png`),
 				data: await encodePngBytes(image)
 			}))
 		);
 		if (files.length === 1) saveFile(files[0].data, files[0].name, 'image/png');
-		else saveZip(await zip(files), `${stem}.zip`);
+		else saveZip(await zip(files), downloadFilename(names, '.zip'));
 	} catch (e) {
 		downloadFailed('frames', item.name, e);
 	}
@@ -185,7 +182,7 @@ async function download(
 	action: DownloadAction,
 	id: string,
 	label: string,
-	build: (mark: MarkStep) => Promise<Awaited<ReturnType<typeof zipOf>> & { name: string }>,
+	build: (mark: MarkStep) => Promise<Awaited<ReturnType<typeof zipOf>> & { names: string[] }>,
 	signal?: AbortSignal,
 	deliver?: CharacterZipDelivery
 ) {
@@ -196,7 +193,7 @@ async function download(
 	if (!signal) toast(message('download.preparing', { label }), { pending: true });
 	let step: DownloadStep = 'source';
 	try {
-		const { zip, name, recovery, hasNotes, problem } = await build((next) => (step = next));
+		const { zip, names, recovery, hasNotes, problem } = await build((next) => (step = next));
 		if (signal?.aborted) return 'canceled';
 		if (!zip) {
 			if (deliver) return 'failed';
@@ -207,16 +204,20 @@ async function download(
 			return reportDownloadResult ? 'failed' : undefined;
 		}
 		step = 'save';
+		const filename = downloadFilename(
+			names,
+			recovery ? '-recovered-artwork.zip' : '.pixeldoll.zip'
+		);
 		if (deliver) {
 			await deliver({
 				bytes: zip,
-				filename: recovery ? `${name}-recovered-artwork.zip` : `${name}.pixeldoll.zip`,
+				filename,
 				recovery,
 				hasNotes
 			});
 			return recovery ? 'recovery' : 'saved';
 		}
-		saveZip(zip, recovery ? `${name}-recovered-artwork.zip` : `${name}.pixeldoll.zip`);
+		saveZip(zip, filename);
 		toast(
 			recovery
 				? message('download.recoveryStarted')
@@ -264,10 +265,10 @@ export function downloadCharacterZip(
 			const snapshot = await exportSource(projectId, true);
 			return {
 				...(await zipOf(snapshot, mark, { engine })),
-				name:
+				names:
 					engine && engine !== 'generic'
-						? `${characterZipId(snapshot.project.manifest)}-${engine}`
-						: characterZipId(snapshot.project.manifest)
+						? [snapshot.project.manifest.name, engine]
+						: [snapshot.project.manifest.name]
 			};
 		},
 		signal,
@@ -301,7 +302,7 @@ export function downloadDirectionVersion(
 					},
 					mark
 				)),
-				name: `${characterZipId(project.manifest)}-earlier-directions`
+				names: [project.manifest.name, 'earlier-directions']
 			};
 		}
 	);
@@ -323,7 +324,7 @@ export function downloadItemZip(itemId: string, confirmed?: ScopedZipDelivery) {
 			const source = confirmed ? snapshot : { ...snapshot, look: { ...snapshot.look, variants } };
 			return {
 				...(await zipOf(source, mark, { scope: { itemId } })),
-				name: `${characterZipId(snapshot.project.manifest)}-${itemExportId(it)}`
+				names: [snapshot.project.manifest.name, it.name]
 			};
 		},
 		confirmed?.signal,
@@ -339,7 +340,7 @@ export function downloadOutfitZip(outfitId: string) {
 		const snapshot = await exportSource(projectId);
 		return {
 			...(await zipOf(snapshot, mark, { scope: { outfitId } })),
-			name: `${characterZipId(snapshot.project.manifest)}-${fileSlug(outfit.name)}`
+			names: [snapshot.project.manifest.name, outfit.name]
 		};
 	});
 }
@@ -350,8 +351,7 @@ export function downloadMoveZip(moveId: string, confirmed?: ScopedZipDelivery) {
 		confirmed?.source.project.manifest.rig.animations ??
 		store.project?.manifest.rig.animations ??
 		[];
-	const label = moveLabel(moveId, moves);
-	const move = moves.find((entry) => entry.id === moveId);
+	const label = displayMove(moveId, moves);
 	return download(
 		'move',
 		`${projectId}/${moveId}`,
@@ -360,7 +360,7 @@ export function downloadMoveZip(moveId: string, confirmed?: ScopedZipDelivery) {
 			const snapshot = confirmed?.source ?? (await exportSource(projectId));
 			return {
 				...(await zipOf(snapshot, mark, { scope: { moveId } })),
-				name: `${characterZipId(snapshot.project.manifest)}-${fileSlug(move ? moveExportId(move, moves) : moveId)}`
+				names: [snapshot.project.manifest.name, label]
 			};
 		},
 		confirmed?.signal,
@@ -444,7 +444,7 @@ export async function downloadPaidResults(recordIds: readonly string[], label: s
 		]);
 		const records = queue.snapshot().jobs.filter((r) => recordIds.includes(r.id));
 		const entries = await paidResultsZip(records, (sha) => db.getBlob(sha));
-		saveZip(await zip(entries), `${fileSlug(label)}-paid-results.zip`);
+		saveZip(await zip(entries), downloadFilename([label], '-paid-results.zip'));
 		toast(message('download.paidStarted'));
 	} catch (e) {
 		downloadFailed('paid', label, e);
@@ -453,12 +453,12 @@ export async function downloadPaidResults(recordIds: readonly string[], label: s
 	}
 }
 
-export const fileSlug = (name: string) =>
-	name
+/** Stable identifier for publish paths and folders inside the library's original generations archive. */
+export const characterZipId = (manifest: Pick<Manifest, 'exportId' | 'name'>) =>
+	manifest.exportId ??
+	(manifest.name
 		.replace(/\s*\(demo\)/, '')
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '') || 'character';
-
-export const characterZipId = (manifest: Pick<Manifest, 'exportId' | 'name'>) =>
-	manifest.exportId ?? fileSlug(manifest.name);
+		.replace(/^-+|-+$/g, '') ||
+		'character');

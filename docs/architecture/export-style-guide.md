@@ -3,36 +3,35 @@
 Start each character package with `README.txt`. It should name the native entry
 point or the portable manifest and describe the optional files present. The ZIP
 contents and linked character folder use the same character-relative paths.
+README.txt carries export warnings and accepted artwork findings. AGENTS.md
+includes the selected engine guide, and CLAUDE.md contains `@AGENTS.md`.
 
 ```text
 <character>/
   README.txt
   manifest.json
-  sprites/
-    layers/<slot>/<item>/<layer>/<clip>.png
-    palettes/<slot>/<item>/<layer>/<clip>.png
-    actions/<part>/<slot>/<item>/<layer>/<clip>.png
-    outfits/<outfit>/<clip>.png
-  extras/
-    strips/<slot>/<item>/<layer>/<clip>_<direction>_strip<count>.png
-  source/
+  layers/
+    <item>/<clip>.png
+    <item>/<clip>.behind.png
+    <item>/<clip>[.behind].source.png
+    <item>/<clip>[.behind].lower.png
+    <item>/<clip>[.behind].upper.png
+  outfits/<outfit>/<clip>.png
+  strips/<item>/<character>_<item>_<clip>_<direction>[_behind][_<n>]_<code>_strip<count>.png
+  .pixeldoll/
     project.json
     cells/<rgba-sha256>.png
   <target>/
   AGENTS.md
   CLAUDE.md
-  docs/<target>.md
 ```
 
-Use lowercase ASCII stable IDs for generated path segments. Built-in category
-segments use the snake-case form of their fixed English labels. For instance,
-`sprites/layers/base/` holds the base and `sprites/layers/body/` holds Body
-equipment. Custom categories use their saved keys with numeric suffixes for
-collisions. Editable source retains saved category IDs. Escape Windows device
-names, bound generated names and reject
-collisions case-insensitively. Keep each segment meaningful and avoid encoding
-multiple independent IDs in one filename. Preserve engine-defined filenames and
-established native entry points, including their case.
+Use lowercase ASCII stable IDs for generated path segments. The frozen base
+exports as item `base` in slot `base`. The `body` slot holds torso clothing,
+and sheets are grouped by item ID. The editable copy retains saved category
+and item keys. Escape Windows device names and Unity special folders, bound
+generated stems and reject case-insensitive file and directory collisions.
+Preserve engine-defined entry points, including their case.
 
 ## Shared playback assets
 
@@ -48,10 +47,9 @@ State. Layer dimensions and pivots can differ from the body.
 
 Stable item IDs, slot and layer order, visibility, coverage, cover variants,
 palettes, outfit selections and applicable action and contact metadata preserve
-the character's behavior. `sprites/palettes/` contains original ramp pixels
+the character's behavior. `.source.png` files contain original ramp pixels
 only when the normal sheet carries a default colorway. Runtime recipes start
-from those original pixels when the manifest provides them. `sprites/actions/`
-contains explicitly requested action fragments. Whole-layer dependencies can
+from those original pixels when the manifest provides them. `.lower.png` and `.upper.png` hold explicitly requested action fragments. Whole-layer dependencies can
 reuse the normal and palette sheets. Read every runtime sheet path relative to
 the manifest. Do not derive runtime paths from IDs.
 
@@ -70,7 +68,7 @@ the manifest. Do not derive runtime paths from IDs.
   manifest carries existing provenance, including authoring image hashes.
   Playback resolves the sheet paths. The editable copy supplies original
   images and is available only in ZIP downloads. A ZIP with
-  `source/project.json` can be opened in PixelDoll. Scoped quick downloads keep
+  `.pixeldoll/project.json` can be opened in PixelDoll. Scoped quick downloads keep
   their editable workflow.
 - Preserve native import requirements. GDevelop uses registered frame resources
   alongside its project, and can share identical frame PNGs. Aseprite opens one
@@ -81,8 +79,8 @@ the manifest. Do not derive runtime paths from IDs.
   copy those files.
 - ZIPs are self-contained. A linked folder stores one `pixeldoll-<engine>/`
   adapter beside its character folders where sharing is supported. Preserve the
-  public controller entry point and loading behavior for older character
-  folders when a shared bundle changes. Linked publishing preserves existing
+  public controller entry point and loading behavior within a supported data
+  layout when a shared bundle changes. Linked publishing preserves existing
   files, including engine import sidecars and files from older layouts.
 
 ## Review criteria

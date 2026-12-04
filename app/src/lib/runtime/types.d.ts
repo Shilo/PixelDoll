@@ -300,10 +300,10 @@ export type Engine = (readonly [
 
 export interface ExportInfo {
 	exportedAt: string;
-	layout: 'pixeldoll-sheets/1' | 'pixeldoll-sheets/2' | 'pixeldoll-sheets/3';
-	/** `pixeldoll-sheets/3` only: the directions stored as sheet rows, top to bottom, in rig order. A rig direction
-	 *  missing here has a stored `mirrorOf` source and is drawn from that row, flipped horizontally about the pivot.
-	 *  Absent (`/2`): every rig direction has its own row. */
+	layout: 'pixeldoll-sheets/4';
+	/** The directions stored as sheet rows, top to bottom, in rig order. A rig direction missing here has a stored
+	 *  `mirrorOf` source and is drawn from that row, flipped horizontally about the pivot. Absent: every rig direction
+	 *  has its own row. */
 	rows?: DirectionName[];
 	engines: Engine[];
 	pixelsPerUnit: number;
