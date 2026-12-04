@@ -225,7 +225,7 @@ describe('GitHub export preview', () => {
 	});
 
 	it('blocks links, submodules, folders and letter-case twins in the way', async () => {
-		const { fake, repo, preview } = fixture({
+		const { fake, repo, preview, publish } = fixture({
 			'art/hero/Body.png': 'case',
 			'art/hero/layers': 'a file',
 			'art/hero/dir/x.png': 'x'
@@ -240,6 +240,11 @@ describe('GitHub export preview', () => {
 		]);
 		expect(review.blocked).toEqual(['body.png', 'dir', 'layers/a.png', 'link.png']);
 		expect(review.added).toEqual(['ok.png']);
+		// Nothing can approve its way past them.
+		await expect(publish([file('body.png', 'b'), file('ok.png', 'ok')])).resolves.toMatchObject({
+			kind: 'conflict'
+		});
+		await expect(publish([file(EXPORT_INVENTORY, '{}')])).rejects.toThrow(/reserved/);
 		// Two spellings of one folder above the destination.
 		fake.commitFiles(repo, 'main', { 'Art/readme.txt': 'r' });
 		expect((await preview([file('ok.png', 'ok')])).blocked).toEqual(['Art/']);

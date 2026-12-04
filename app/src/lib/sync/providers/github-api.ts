@@ -1263,6 +1263,8 @@ export class GitHubApi {
 			throw outsideLibrary();
 		const paths = entries.map(({ name }) => name);
 		checkWritePaths(paths);
+		if (paths.includes(EXPORT_INVENTORY))
+			throw new SyncError('failed', `${EXPORT_INVENTORY} is reserved for PixelDoll's record.`);
 		if (!entries.length || entries.some(({ data }) => data.byteLength > MAX_EXPORT_FILE_BYTES))
 			throw new SyncError(
 				'failed',
