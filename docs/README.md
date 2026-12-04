@@ -65,6 +65,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 ## Current review handoffs and research
 
 - [Cost estimate receipts](research/2026-12-04-cost-estimate-receipts.md) prices every endpoint the Cost estimate uses against live charges and records the pricing rules and remaining gaps.
+- [Pro Flash standing items at every frame size](research/2026-12-04-pro-flash-sizes/README.md) benchmarks Pro Flash item designs at custom frame sizes against the presets and the current route, and allows them at every square frame of 32-256 px.
 - [Low-direction equipment cost](research/2026-12-01-low-direction-items/README.md) measures the standing item charge for one, two and more authored facings and tests separate equipment designs in shared paid requests.
 - [PixelDoll example games](research/2026-11-28-example-games.md) compares repository layouts and ranks 12 paper-doll game concepts, including four ways to use a land-and-flight mount. It recommends Guild Trials for a wardrobe-first pilot or Saddle Sprint for a mount-first pilot.
 - [Simplicity-first review of the whole app](handoff/simplicity-first-app-review.md): brief for a paired Claude and GPT session to review every surface for clutter, clarity and readability, using the practices from the [item details rework](design/2026-11-26-item-details/README.md), then make them permanent in the usability principles and AGENTS.md.

@@ -244,7 +244,7 @@ describe('cost estimate', () => {
 		expect(price('automatic', 64, mirrored)).toBe(5);
 		expect(price('pro-flash', 128, mirrored)).toBe(6);
 		expect(price('pro', 64, mirrored)).toBe(10);
-		expect(price('pro-flash', 80, mirrored)).toBe(10);
+		expect(price('pro-flash', 80, mirrored)).toBe(5);
 		expect(price('pro-flash', 64, FOUR)).toBe(10);
 	});
 

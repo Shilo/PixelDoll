@@ -42,4 +42,4 @@ V3 stores a character at its body size. Its artwork's longest side measured 92-1
 - Registration eligibility ignores a pending move review and a multi-layer base, which Studio also requires.
 - A saved Pro Flash State made with a reference is re-planned without it.
 
-The Plan's remaining jump at an 80 px frame is product behavior, not math: standing items use Pro Flash (5 gens) only at 32, 64, 96 and 128 px frames, and edit-animation-v2 (10 gens) elsewhere.
+The Plan's remaining jump at an 80 px frame was product behavior, not math: standing items used Pro Flash (5 gens) only at 32, 64, 96 and 128 px frames. A follow-up benchmark ([Pro Flash sizes](2026-12-04-pro-flash-sizes/README.md)) allowed Pro Flash at every square frame of 32-256 px.

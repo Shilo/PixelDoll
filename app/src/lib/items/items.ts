@@ -675,7 +675,9 @@ export interface ItemSpec {
 	standing?: string;
 }
 
-/** Native presets, using one independently drawn standing view. Mirror aliases reuse it locally. */
+/** Any square edit canvas Pro Flash offers (its 32-256 px custom sizes in 4 px steps), using one independently drawn
+ *  standing view. Mirror aliases reuse it locally. Custom sizes from 48 to 256 px passed QA at the presets' rate
+ *  (docs/research/2026-12-04-pro-flash-sizes/README.md). */
 export function standingItemFlashEligibility(
 	rig: Rig,
 	scope: Pick<ItemSpec, 'dirs' | 'standing' | 'anims'> | undefined,
@@ -683,7 +685,7 @@ export function standingItemFlashEligibility(
 	hasReference: boolean
 ) {
 	const { w, h } = rig.cell;
-	if (w !== h || ![32, 64, 96, 128].includes(w))
+	if (w !== h || w < 32 || w > 256 || w % 4)
 		return { reason: 'modelPicker.itemStanding.sizeLimit' } as const;
 	if (
 		!scope?.standing ||
