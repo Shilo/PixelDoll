@@ -24,6 +24,7 @@ import {
 	itemVariantVersionInput,
 	quoteItemVariants,
 	itemVariantFlashReason,
+	itemVariantHandUnguided,
 	planItemVariants,
 	type ItemVariantInput,
 	type ItemVariantPlan
@@ -280,6 +281,10 @@ export function itemVariationEligible(slot: string) {
 	return !!slot && !!ctx && !!quoteItemVariants(ctx, slot);
 }
 
+export function itemVariationHandUnguided(slot: string) {
+	const ctx = currentContext();
+	return !!ctx && !!slot && itemVariantHandUnguided(ctx, slot);
+}
 export function itemVariationFlashReason(slot: string, hasReference: boolean) {
 	const ctx = currentContext();
 	return ctx && slot ? itemVariantFlashReason(ctx, slot, hasReference) : undefined;

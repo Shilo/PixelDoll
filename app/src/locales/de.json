@@ -3166,6 +3166,7 @@
 		"finishUnavailable": "Dieser Look kann gerade nicht hinzugefügt werden.",
 		"newPreviews": "Neue Looks",
 		"newLooksDescription": "Sieh dir mehrere Entwürfe für denselben Gegenstand an und stelle dann deine Favoriten fertig.",
+		"heldNoJoints": "PixelDoll kann die Hand dieser Figur noch nicht markieren. Ein Look kann den Gegenstand daher in der anderen Hand halten. Richte die Gelenke der Figur ein, um das zu beheben.",
 		"tryingOnName": "Anprobe: {name}",
 		"backToEquipped": "Zurück zur Ausrüstung",
 		"showEquippedItems": "Ausrüstung anzeigen",

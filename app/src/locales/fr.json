@@ -3166,6 +3166,7 @@
 		"finishUnavailable": "Ce modèle ne peut pas être ajouté pour le moment.",
 		"newPreviews": "Nouveaux modèles",
 		"newLooksDescription": "Prévisualisez plusieurs modèles d’un même objet, puis finalisez vos préférés.",
+		"heldNoJoints": "PixelDoll ne peut pas encore repérer la main de ce personnage : un look peut donc tenir l’objet dans l’autre main. Configurez les articulations du personnage pour corriger cela.",
 		"tryingOnName": "Essayage de {name}",
 		"backToEquipped": "Revenir à l’équipement",
 		"showEquippedItems": "Afficher les objets équipés",

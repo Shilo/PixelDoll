@@ -3174,6 +3174,7 @@
 		"finishUnavailable": "Não dá para adicionar este design agora.",
 		"newPreviews": "Novos designs",
 		"newLooksDescription": "Veja vários designs para o mesmo item e depois finalize seus favoritos.",
+		"heldNoJoints": "O PixelDoll ainda não consegue marcar a mão deste personagem, então um visual pode segurar o item na outra mão. Configure as articulações do personagem para corrigir isso.",
 		"tryingOnName": "Experimentando {name}",
 		"backToEquipped": "Voltar ao visual equipado",
 		"showEquippedItems": "Mostrar itens equipados",

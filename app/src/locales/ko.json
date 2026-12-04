@@ -3080,6 +3080,7 @@
 		"finishUnavailable": "지금은 이 디자인을 추가할 수 없어요.",
 		"newPreviews": "새 디자인",
 		"newLooksDescription": "같은 아이템의 여러 디자인을 미리 보고, 마음에 드는 디자인을 완성하세요.",
+		"heldNoJoints": "PixelDoll이 아직 이 캐릭터의 손을 표시할 수 없어서 룩이 아이템을 반대쪽 손에 들 수 있어요. 캐릭터의 관절을 설정하면 해결돼요.",
 		"tryingOnName": "{name} 착용해 보는 중",
 		"backToEquipped": "장착한 모습으로 돌아가기",
 		"showEquippedItems": "장착한 아이템 표시",

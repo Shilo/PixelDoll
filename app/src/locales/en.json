@@ -3168,6 +3168,7 @@
 		"finishUnavailable": "This look can’t be added right now.",
 		"newPreviews": "New looks",
 		"newLooksDescription": "Preview several designs for the same item, then finish your favorites.",
+		"heldNoJoints": "PixelDoll can’t mark the hand on this character yet, so a look may hold the item in the other hand. Setting up the character’s joints fixes this.",
 		"tryingOnName": "Trying on {name}",
 		"backToEquipped": "Back to equipped outfit",
 		"showEquippedItems": "Show equipped items",

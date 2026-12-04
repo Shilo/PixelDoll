@@ -1,3 +1,4 @@
+import { isBodyGuideInvalidated } from '../frames/body-fit-record.ts';
 import { KEY_NAME, pickKey, referenceKey, referenceKeyCollisions } from '../image/chroma.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { bytesToBase64, type Img } from '../image/png.ts';
@@ -23,9 +24,11 @@ import {
 	facing as facingPrompt,
 	gridEstimate,
 	gridFits,
+	heldPhrase,
 	inputCell,
 	itemPlanMinimumTier,
 	itemRoute,
+	markHand,
 	meanSideGens,
 	observedKeypoints,
 	packGrid,
@@ -196,12 +199,49 @@ export async function prepareRigSetupLooks(before: StoredProject, after: StoredP
 	};
 }
 
-export function itemVariantPhrase(spec: Pick<ItemSpec, 'prompt' | 'slot' | 'slotConfig'>) {
+/** `marked`: the mannequin carries the held hand's wrist dot (markHeldLook), so the prompt names it. */
+export function itemVariantPhrase(
+	spec: Pick<ItemSpec, 'prompt' | 'slot' | 'slotConfig'>,
+	marked = false
+) {
 	const slot = specSlot(spec),
 		item = dressItem(spec);
-	return slot.class === 'held'
-		? `${item}, held naturally in the character's ${handOf(slot)} hand; exactly one held item`
-		: item;
+	if (slot.class !== 'held') return item;
+	return marked
+		? heldPhrase(item, slot)
+		: `${item}, held naturally in the character's ${handOf(slot)} hand; exactly one held item`;
+}
+
+/** Joints that belong to a standing cell's artwork: its measured pose, or the rest pose when it shows the rest view. */
+export function standingCellKeypoints(ctx: RigCtx, cell: CellKey) {
+	const { rig } = ctx.rec.manifest;
+	const [anim, dir] = cell.split('/') as [string, DirectionName];
+	const clip = rig.animations.find(({ id }) => id === anim);
+	const hash = bodyLayer(ctx.rec)?.cells?.[anim]?.[dir]?.[0];
+	return (
+		observedKeypoints(rig, anim, dir, 0) ??
+		(clip && matchesStanding(rig, clip, dir, hash) ? rig.rest?.[dir]?.keypoints : undefined)
+	);
+}
+
+/** A held look's padded mannequin with the wrist dot ordinary held items get, because hand words alone moved items
+ *  between hands (heldPhrase). Undefined for other slots, and for a cell whose joints do not place a visible wrist:
+ *  that look keeps the hand wording alone and the G8 grip review still flags a wrong hand. */
+export function markHeldLook(ctx: RigCtx, slot: Slot, cell: CellKey, im: Img, pad: number) {
+	if (
+		slot.class !== 'held' ||
+		// A body edit keeps the clip's joints but marks them stale for this cell.
+		isBodyGuideInvalidated(ctx.rec.manifest, ctx.rec.bodyFitting, cell, 'skeleton')
+	)
+		return undefined;
+	const keypoints = standingCellKeypoints(ctx, cell);
+	if (!hasAll(keypoints)) return undefined;
+	try {
+		return markHand(im, keypoints!, slot, ctx.rec.manifest.rig.cell, pad);
+	} catch {
+		// markHand throws only when the wrist is off the visible hand: documented fallback above.
+		return undefined;
+	}
 }
 
 function variantCanvas(ctx: RigCtx, id: string) {
@@ -363,7 +403,6 @@ function variantOptions(ctx: RigCtx, id: string, hasReference = false) {
 	if (
 		!scope ||
 		slot.class === 'base' ||
-		slot.class === 'held' ||
 		Math.min(size.w, size.h) < 16 ||
 		Math.max(size.w, size.h) > 256
 	)
@@ -380,12 +419,9 @@ function variantOptions(ctx: RigCtx, id: string, hasReference = false) {
 	);
 	if (!source?.base) return options;
 
-	const { dir, hash, base } = source;
-	const standing = rig.animations.find((clip) => clip.id === scope.standing)!;
-	const cell = cellKey(standing.id, dir, 0) as CellKey;
-	const keypoints =
-		observedKeypoints(rig, standing.id, dir, 0) ??
-		(matchesStanding(rig, standing, dir, hash) ? rig.rest?.[dir]?.keypoints : undefined);
+	const { dir, base } = source;
+	const cell = cellKey(scope.standing, dir, 0) as CellKey;
+	const keypoints = standingCellKeypoints(ctx, cell);
 	const skeleton =
 		ctx.rec.skeletons?.[cell] ?? (hasAll(keypoints) ? fromApi(keypoints!, rig.cell) : undefined);
 	const refs = Number(hasReference);
@@ -400,6 +436,36 @@ function variantOptions(ctx: RigCtx, id: string, hasReference = false) {
 }
 export function itemVariantCounts(ctx: RigCtx, slot: string): number[] {
 	return variantOptions(ctx, slot).counts;
+}
+
+/** Inpaint mask for a marked held look: the empty canvas and the marked hand stay editable, the rest of the body is
+ *  locked. With the whole cell masked, Inpaint V3 moved the arm out to hold the item, so the extracted item floated
+ *  beside the real hand (4 of 4 live cells, 2026-12-04). With this mask the next batch kept the arm and held all 4
+ *  axes at the real hand, some still drawn across the torso. */
+export function heldLookMask(plain: Img, marked: Img, radius = 4): Uint8Array {
+	const { w, h } = plain,
+		mask = new Uint8Array(w * h);
+	const dot: [number, number][] = [];
+	for (let i = 0; i < w * h; i++) {
+		if (!plain.data[i * 4 + 3]) mask[i] = 1;
+		if (marked.data.subarray(i * 4, i * 4 + 4).some((v, c) => v !== plain.data[i * 4 + c]))
+			dot.push([i % w, Math.floor(i / w)]);
+	}
+	for (const [x, y] of dot)
+		for (let yy = Math.max(0, y - radius); yy <= Math.min(h - 1, y + radius); yy++)
+			for (let xx = Math.max(0, x - radius); xx <= Math.min(w - 1, x + radius); xx++)
+				if (Math.hypot(xx - x, yy - y) <= radius) mask[yy * w + xx] = 1;
+	return mask;
+}
+
+/** A held slot whose looks go without the wrist dot: the source view has no joints that place a visible wrist. */
+export function itemVariantHandUnguided(ctx: RigCtx, slot: string) {
+	const { slot: config, pad, source } = variantOptions(ctx, slot);
+	return (
+		config.class === 'held' &&
+		!!source &&
+		!markHeldLook(ctx, config, source.cell, padImg(source.base, pad), pad)
+	);
 }
 
 export function itemVariantFlashReason(ctx: RigCtx, slot: string, hasReference: boolean) {
@@ -587,8 +653,10 @@ export async function planItemVariants(
 	}
 	const { counts: _counts, size: _size, cell: _cell, ...route } = quote;
 	const refs = Number(hasReference);
-	const mannequin = padImg(inputCell(source.base, key), pad);
-	const item = itemVariantPhrase(spec);
+	const plain = padImg(inputCell(source.base, key), pad),
+		marked = markHeldLook(ctx, slot, cell, plain, pad),
+		mannequin = marked ?? plain;
+	const item = itemVariantPhrase(spec, !!marked);
 	const color = KEY_NAME[key];
 	const { rig } = ctx.rec.manifest;
 	const [, direction] = cell.split('/') as [string, DirectionName];
@@ -599,7 +667,9 @@ export async function planItemVariants(
 			: itemVariationFit(slot);
 	let request: Req;
 	if (route.layout) {
-		const mask = bandMask(bandOf(slot, skeleton, size.h, 'repair'), size.w, size.h);
+		const mask = marked
+			? heldLookMask(plain, marked)
+			: bandMask(bandOf(slot, skeleton, size.h, 'repair'), size.w, size.h);
 		const { cols, w, h } = route.layout;
 		const copies = cols * Math.ceil((input.count + refs) / cols);
 		const grid = packGrid(

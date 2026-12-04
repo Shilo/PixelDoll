@@ -26,10 +26,12 @@ import {
 } from '../../src/lib/items/items.ts';
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
+import { requireSlot } from '../../src/lib/items/slots.ts';
 import {
 	assertItemVariantPlan,
 	defaultItemVariantCount,
 	planItemVariants,
+	itemVariantHandUnguided,
 	prepareRigSetupLooks,
 	quoteItemVariants,
 	shopInpaintGens
@@ -982,6 +984,73 @@ test('Try on fits armor and pants to the mannequin at its original scale', async
 	}
 });
 
+test('Try on dresses held slots, custom ones included, on the padded canvas with the wrist dot', async () => {
+	const { ctx } = await fixture();
+	shopStanding(ctx);
+	const m = ctx.rec.manifest;
+	m.slots.push({ ...requireSlot(m, 'main_hand'), id: 'custom_7', anchor: 'hand_l' });
+	const plan = (slot: string) =>
+		planItemVariants(ctx, { name: 'Sword', slot, prompt: 'a steel sword', count: 1 }, 29);
+	for (const [slot, hand] of [
+		['main_hand', 'right'],
+		['custom_7', 'left']
+	] as const) {
+		const { request, plan: saved } = await plan(slot);
+		const body = request.body as EditAnimationV2;
+		expect(saved.pad).toBe(16);
+		expect(body.frames[0].size).toEqual({ width: 64, height: 64 });
+		expect(body.description).toContain(
+			`character's ${hand} hand, the hand marked with a small red dot`
+		);
+		expect(await marked(request)).toBeGreaterThan(0);
+		expect(itemVariantHandUnguided(ctx, slot)).toBe(false);
+	}
+	expect(itemVariantHandUnguided(ctx, 'torso_inner')).toBe(false);
+	// Sheets lock the body outside the marked hand, so the arm cannot move away from the grip.
+	const sheet = (
+		await planItemVariants(
+			ctx,
+			{ name: 'Sword', slot: 'main_hand', prompt: 'a steel sword', count: 3 },
+			29
+		)
+	).request.body as InpaintV3;
+	const [art, mask] = await Promise.all(
+		[sheet.inpainting_image, sheet.mask_image].map(({ image }) =>
+			decodePngBytes(base64ToBytes(image.base64))
+		)
+	);
+	const at = (im: Img, i: number) => im.data.subarray(i * 4, i * 4 + 4);
+	const dots: number[] = [],
+		body: number[] = [],
+		empty: number[] = [];
+	for (let i = 0; i < 64 * art.w; i++) {
+		if (i % art.w >= 64) continue;
+		if (HAND_MARK.every((v, c) => at(art, i)[c] === v)) dots.push(i);
+		else if (at(art, i)[3]) body.push(i);
+		else empty.push(i);
+	}
+	const near = (i: number) =>
+		dots.some(
+			(d) =>
+				Math.hypot((d % art.w) - (i % art.w), Math.floor(d / art.w) - Math.floor(i / art.w)) <= 4
+		);
+	expect(dots.length).toBeGreaterThan(0);
+	expect([...dots, ...empty].every((i) => at(mask, i)[0] === 255)).toBe(true);
+	const locked = body.filter((i) => !near(i));
+	expect(locked.length).toBeGreaterThan(0);
+	expect(locked.every((i) => at(mask, i)[0] === 0)).toBe(true);
+	// Without joints that place the wrist, the look keeps the hand wording alone and the form says so.
+	for (const rest of Object.values(m.rig.rest ?? {})) if (rest) rest.keypoints = [];
+	for (const clip of m.rig.animations) delete clip.sources;
+	delete ctx.rec.skeletons;
+	const { request } = await plan('main_hand');
+	expect((request.body as EditAnimationV2).description).toContain(
+		"held naturally in the character's right hand; exactly one held item"
+	);
+	expect(await marked(request)).toBe(0);
+	expect(itemVariantHandUnguided(ctx, 'main_hand')).toBe(true);
+});
+
 test('Try on keeps front-facing capes behind the mannequin without giving rear views front instructions', async () => {
 	const { ctx } = await fixture();
 	shopStanding(ctx);
@@ -1226,7 +1295,7 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 		gens: 10,
 		minimumTier: 1
 	});
-	expect(quoteItemVariants(f.ctx, 'main_hand')).toBeNull();
+	expect(quoteItemVariants(f.ctx, 'main_hand', 3)).toMatchObject({ endpoint: '/inpaint-v3' });
 	expect(plan).toMatchObject({
 		endpoint: '/inpaint-v3',
 		layout: { w: 64, h: 64, cols: 2 },
