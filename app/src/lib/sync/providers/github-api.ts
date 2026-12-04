@@ -406,7 +406,8 @@ export function planExport(
 		else preview.unchanged++;
 		// Identical bytes PixelDoll did not record writing stay the user's, as in a Project folder. A folder without an
 		// inventory is adopted whole: an export from before PixelDoll recorded them, which a later one would otherwise
-		// ask to replace file by file. So is another character's export, once its takeover is approved.
+		// ask to replace file by file. So are the files a takeover of another character's export writes. What only the other
+		// export wrote stays as is.
 		if (kind !== 'foreign' || inventory === undefined || preview.otherExport)
 			preview.owned.push(path);
 	}
@@ -431,19 +432,6 @@ export function planExport(
 		)
 			preview.removed.push(path);
 	}
-	// A takeover also inherits what the other record wrote and nobody changed since, so a later export can clean it up.
-	if (preview.otherExport)
-		for (const [path, sha] of inventory!.files) {
-			const current = files.get(path);
-			if (
-				!written.has(path) &&
-				path !== EXPORT_INVENTORY &&
-				current?.type === 'blob' &&
-				current.mode === '100644' &&
-				current.sha === sha
-			)
-				preview.owned.push(path);
-		}
 	const removed = new Set(preview.removed);
 	for (const path of files.keys())
 		if (!written.has(path) && !removed.has(path) && path !== EXPORT_INVENTORY)
@@ -1352,8 +1340,12 @@ export class GitHubApi {
 
 				if (!subtree) {
 					const shas = await written;
-					const snapshot = await this.readExportFolder(repo, entry ?? null);
-					const plan = planExport(snapshot, shas, owner, overwrite);
+					const plan = planExport(
+						await this.readExportFolder(repo, entry ?? null),
+						shas,
+						owner,
+						overwrite
+					);
 					// The folder is the reviewed one, so this only stops a caller that skipped the review.
 					if (exportNeedsDecision(plan)) return { conflict: folder };
 					if (!exportChanges(plan)) return head.treeSha;
@@ -1398,9 +1390,7 @@ export class GitHubApi {
 						mode: '100644',
 						content: inventoryText(
 							owner,
-							new Map(
-								plan.owned.map((path) => [path, shas.get(path) ?? snapshot.files.get(path)!.sha])
-							)
+							new Map(plan.owned.map((path) => [path, shas.get(path)!]))
 						)
 					});
 					subtree = await this.createTree(repo, files, entry?.sha);

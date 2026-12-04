@@ -206,7 +206,7 @@ describe('GitHub export preview', () => {
 		});
 	});
 
-	it("takes over another character's export only with approval, then owns it fully", async () => {
+	it("takes over another character's export only with approval, then owns what it writes", async () => {
 		const { read, preview, publish, approveAll } = fixture({});
 		await publish([file('a.png', 'rival'), file('same.png', 'same'), file('old.png', 'old')], {
 			owner: rival
@@ -224,14 +224,16 @@ describe('GitHub export preview', () => {
 		});
 		const record = JSON.parse((await read(`art/hero/${EXPORT_INVENTORY}`))!);
 		expect(record.character).toBe('hero');
-		expect(Object.keys(record.files).sort()).toEqual(['a.png', 'old.png', 'same.png']);
-		// The next export replaces and cleans up without asking again.
+		// A file only the other export wrote stays the user's: the takeover removes nothing of its, now or later.
+		expect(Object.keys(record.files).sort()).toEqual(['a.png', 'same.png']);
+		// The next export replaces without asking again.
 		await expect(
 			preview([file('a.png', 'hero'), file('same.png', 'same 2')])
 		).resolves.toMatchObject({
 			replaced: ['same.png'],
 			overwritten: [],
-			removed: ['old.png'],
+			removed: [],
+			kept: ['old.png'],
 			otherExport: false
 		});
 	});
