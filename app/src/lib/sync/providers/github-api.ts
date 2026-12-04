@@ -1,5 +1,6 @@
 import { base64ToBytes, bytesToBase64 } from '../../image/png.ts';
 import type { ZipEntry } from '../../store/zip.ts';
+import { foldersOverlap, TEAM_FOLDER, TEAM_MARKER } from '../team-folder.ts';
 import { authorized, browserTransport, expectOk, type Transport } from './http.ts';
 import { SyncError, type TokenSource } from './types.ts';
 
@@ -62,6 +63,17 @@ export type GitHubWriteResult =
 	| { kind: 'committed'; sha: string; treeSha: string }
 	| { kind: 'conflict'; path: string; head: GitHubBranch; reviewBranch?: string }
 	| { kind: 'requires-pull-request'; head: GitHubBranch };
+
+/** What a folder holds for a team library: a library to join, nothing yet, files of something else, or a place inside
+ *  another library. */
+export type TeamFolderState = 'join' | 'create' | 'occupied' | 'nested';
+
+export interface GitHubExportPreview {
+	added: string[];
+	replaced: string[];
+	removed: string[];
+	unchanged: number;
+}
 
 export type GitHubExportResult =
 	| GitHubWriteResult
@@ -171,6 +183,18 @@ function checkWritePaths(paths: string[]) {
 		}
 	}
 }
+
+/** A write GitHub may or may not have applied. Unlike every other failure, it can be published already. */
+export class GitHubUncertainWrite extends SyncError {
+	/** The review branch of a pull request GitHub did not confirm opening: look for it before opening another. */
+	pullRequestFrom?: string;
+}
+
+/** Folders a team library writes. A folder holding only these lost nothing but its marker. */
+const LIBRARY_FOLDERS = new Set(['devices', 'objects', 'packs', 'revs']);
+
+const outsideLibrary = () => new SyncError('failed', 'Choose a folder outside the team library.');
+const teamMarker = ({ path, type }: GitHubTreeEntry) => path === TEAM_MARKER && type === 'blob';
 
 function sameEntry(a: GitHubTreeEntry | null, b: GitHubTreeEntry | null) {
 	return a?.sha === b?.sha && a?.mode === b?.mode && a?.type === b?.type;
@@ -285,7 +309,7 @@ export class GitHubApi {
 						}
 					}
 					if (uncertainMessage && response.status >= 500)
-						return new SyncError(
+						return new GitHubUncertainWrite(
 							networkFailure ? 'offline' : 'failed',
 							uncertainMessage,
 							networkFailure
@@ -464,6 +488,81 @@ export class GitHubApi {
 		return null;
 	}
 
+	/** Read `folder` for a team library in one snapshot. A marker in the folder or any folder above it is a library. */
+	async teamFolderState(
+		repo: GitHubRepositoryRef,
+		treeSha: string,
+		folder: string
+	): Promise<TeamFolderState> {
+		let tree = treeSha;
+		for (const part of pathParts(folder)) {
+			const entries = await this.getTree(repo, tree);
+			if (entries.some(teamMarker)) return 'nested';
+			const entry = entries.find(({ path }) => path === part);
+			if (!entry) return 'create';
+			if (entry.type !== 'tree') return 'occupied';
+			tree = entry.sha;
+		}
+		return (await this.getTree(repo, tree)).some(teamMarker) ? 'join' : 'occupied';
+	}
+
+	/** The pull request opened from `branch`, open or closed, if GitHub lists one. */
+	async pullRequestFrom(repo: GitHubRepositoryRef, branch: string) {
+		const pulls = await this.json<{ number: number; html_url: string }[]>(
+			repoPath(repo) +
+				'/pulls?state=all&per_page=1&head=' +
+				encodeURIComponent(repo.owner + ':' + branch),
+			'Find GitHub pull request'
+		);
+		return pulls[0] && { number: pulls[0].number, url: pulls[0].html_url };
+	}
+
+	/**
+	 * Whether `folder` at this head is a team library that lost only its marker: it holds nothing but library folders,
+	 * and the marker's own history on this branch shows a library started there. Writing the marker restores it.
+	 */
+	async teamLibraryLostMarker(repo: GitHubRepositoryRef, head: GitHubBranch, folder: string) {
+		const entry = await this.findPath(repo, head.treeSha, folder, false);
+		if (entry?.type !== 'tree') return false;
+		const entries = await this.getTree(repo, entry.sha);
+		if (!entries.every(({ path, type }) => type === 'tree' && LIBRARY_FOLDERS.has(path)))
+			return false;
+		const history = await this.json<unknown[]>(
+			repoPath(repo) +
+				'/commits?per_page=1&sha=' +
+				encodeURIComponent(head.sha) +
+				'&path=' +
+				encodeURIComponent(folder + '/' + TEAM_MARKER),
+			'Read GitHub history'
+		);
+		return history.length > 0;
+	}
+
+	/** Whether replacing `folder` in this snapshot would replace, enter or remove a team library. */
+	async exportTouchesLibrary(
+		repo: GitHubRepositoryRef,
+		treeSha: string,
+		folder: string
+	): Promise<boolean> {
+		const state = await this.teamFolderState(repo, treeSha, folder);
+		if (state !== 'occupied') return state !== 'create';
+		const entry = await this.findPath(repo, treeSha, folder, false);
+		if (entry?.type !== 'tree') return false;
+		// One recursive read of the folder about to be replaced. An incomplete listing could hide a library: fail closed.
+		const result = await this.json<{ tree: GitHubTreeEntry[]; truncated: boolean }>(
+			repoPath(repo) + '/git/trees/' + encodeURIComponent(entry.sha) + '?recursive=1',
+			'Read GitHub folder'
+		);
+		if (result.truncated)
+			throw new SyncError(
+				'failed',
+				'This GitHub folder is too large to check for a team library. Choose a smaller folder.'
+			);
+		return result.tree.some(
+			({ path, type }) => type === 'blob' && path.endsWith('/' + TEAM_MARKER)
+		);
+	}
+
 	async getBlob(repo: GitHubRepositoryRef, sha: string): Promise<Uint8Array> {
 		const blob = await this.json<{ encoding: string; content: string }>(
 			repoPath(repo) + '/git/blobs/' + encodeURIComponent(sha),
@@ -628,10 +727,10 @@ export class GitHubApi {
 			// GitHub documents no stale beforeOid error code. A different head cannot confirm
 			// the cause of this error or prove that GitHub never applied the mutation.
 			const detail = messages.filter(Boolean).join('\n').slice(0, 300);
-			throw new SyncError('failed', detail ? uncertain + ' ' + detail : uncertain);
+			throw new GitHubUncertainWrite('failed', detail ? uncertain + ' ' + detail : uncertain);
 		}
 		if (result?.data?.updateRefs?.clientMutationId !== clientMutationId)
-			throw new SyncError('failed', uncertain);
+			throw new GitHubUncertainWrite('failed', uncertain);
 	}
 
 	private async write(
@@ -696,6 +795,10 @@ export class GitHubApi {
 				}
 				const changed = await checkRepository?.();
 				if (changed) return { kind: 'conflict', path: changed, head: current, reviewBranch };
+				const unconfirmed =
+					'GitHub did not confirm the pull request from ' +
+					reviewBranch +
+					'. Check GitHub before starting another export.';
 				const pr = await this.json<{ number: number; html_url: string }>(
 					repoPath(repo) + '/pulls',
 					'Open GitHub pull request from ' + reviewBranch,
@@ -703,10 +806,18 @@ export class GitHubApi {
 						method: 'POST',
 						body: JSON.stringify({ title: message, head: reviewBranch, base: branch })
 					},
-					'GitHub did not confirm the pull request from ' +
-						reviewBranch +
-						'. Check GitHub before starting another export.'
-				);
+					unconfirmed
+				).catch((error: unknown) => {
+					// A rejection GitHub reported opened nothing. Anything else, even an unreadable success, may have.
+					if (error instanceof SyncError && !(error instanceof GitHubUncertainWrite)) throw error;
+					const uncertain =
+						error instanceof GitHubUncertainWrite
+							? error
+							: new GitHubUncertainWrite('failed', unconfirmed, { cause: error });
+					// The base branch is unchanged either way: only the review branch shows whether it opened.
+					uncertain.pullRequestFrom = reviewBranch;
+					throw uncertain;
+				});
 				return {
 					kind: 'pull-request',
 					sha,
@@ -735,7 +846,9 @@ export class GitHubApi {
 		message: string,
 		changes: readonly GitHubPathChange[],
 		expectedHead?: GitHubBranch,
-		checkRepository?: () => Promise<void>
+		checkRepository?: () => Promise<void>,
+		/** Checked against every head the commit is built on. Returns a conflicting path, if any. */
+		checkHead?: (head: GitHubBranch) => Promise<string | void>
 	): Promise<GitHubWriteResult> {
 		if (expectedHead && expectedHead.name !== branch)
 			throw new SyncError('failed', 'The selected GitHub branch changed.');
@@ -748,6 +861,8 @@ export class GitHubApi {
 			branch,
 			message,
 			async (head) => {
+				const changed = await checkHead?.(head);
+				if (changed) return { conflict: changed };
 				const edits: GitHubTreeChange[] = [];
 				for (const { path, bytes } of changes) {
 					const entry = await this.findPath(repo, head.treeSha, path, true);
@@ -778,6 +893,46 @@ export class GitHubApi {
 		return result;
 	}
 
+	/**
+	 * What `exportSubtree` would change in `folder` at this tree snapshot, by Git blob hash: files it adds, files whose
+	 * bytes or mode differ, and files only the folder has, which the export removes. An unreadable or incomplete folder
+	 * fails instead of undercounting. Paths are relative to the folder.
+	 */
+	async previewSubtree(
+		repo: GitHubRepositoryRef,
+		treeSha: string,
+		folder: string,
+		entries: readonly ZipEntry[]
+	): Promise<GitHubExportPreview> {
+		const root = await this.findPath(repo, treeSha, folder, true);
+		if (root && root.type !== 'tree')
+			throw new SyncError('failed', 'A GitHub folder path is occupied: ' + folder);
+		const existing = new Map<string, GitHubTreeEntry>();
+		const pending = root ? [{ prefix: '', sha: root.sha }] : [];
+		for (let next = pending.pop(); next; next = pending.pop()) {
+			for (const entry of await this.getTree(repo, next.sha)) {
+				const path = next.prefix + entry.path;
+				if (entry.type === 'tree') pending.push({ prefix: path + '/', sha: entry.sha });
+				else existing.set(path, entry);
+			}
+		}
+		const preview: GitHubExportPreview = { added: [], replaced: [], removed: [], unchanged: 0 };
+		for (const { name, data } of entries) {
+			const current = existing.get(name);
+			existing.delete(name);
+			if (!current) preview.added.push(name);
+			else if (
+				current.type === 'blob' &&
+				current.mode === '100644' &&
+				current.sha === (await blobSha(data))
+			)
+				preview.unchanged++;
+			else preview.replaced.push(name);
+		}
+		preview.removed = [...existing.keys()].sort();
+		return preview;
+	}
+
 	/** Replace exactly one directory. Pass the branch snapshot used to preview the destination, if any. */
 	async exportSubtree(options: {
 		repo: GitHubRepositoryRef;
@@ -788,6 +943,8 @@ export class GitHubApi {
 		mode: 'direct' | 'pull-request';
 		expectedHead?: GitHubBranch;
 		expectedRepository?: GitHubRepository;
+		/** Team library folders on this branch that the export must neither replace, enter nor contain. */
+		reserved?: readonly string[];
 		onFile?: (completed: number) => void;
 	}): Promise<GitHubExportResult> {
 		const {
@@ -799,13 +956,14 @@ export class GitHubApi {
 			mode,
 			expectedHead,
 			expectedRepository,
+			reserved = [],
 			onFile
 		} = options;
 		const repo = expectedRepository ? { ...target, id: expectedRepository.id } : target;
 		checkWritePaths([folder]);
 		const folders = pathParts(folder);
-		if (folders[0]?.toLowerCase() === 'pixeldoll-sync')
-			throw new SyncError('failed', 'Choose a folder outside the reserved team library.');
+		if ([TEAM_FOLDER, ...reserved].some((library) => foldersOverlap(folder, library)))
+			throw outsideLibrary();
 		const paths = entries.map(({ name }) => name);
 		checkWritePaths(paths);
 		if (!entries.length || entries.some(({ data }) => data.byteLength > MAX_EXPORT_FILE_BYTES))
@@ -845,14 +1003,20 @@ export class GitHubApi {
 					if (changed) return { conflict: changed };
 					checked = true;
 				}
-				if (original === undefined)
-					original = await this.findPath(repo, expectedHead?.treeSha ?? head.treeSha, folder, true);
+				if (original === undefined) {
+					const snapshot = expectedHead?.treeSha ?? head.treeSha;
+					original = await this.findPath(repo, snapshot, folder, true);
+					// A library this device is not connected to: refuse its folder, any folder inside it and any folder
+					// holding one. An unchanged destination entry below keeps that last check valid on later heads.
+					if (await this.exportTouchesLibrary(repo, snapshot, folder)) throw outsideLibrary();
+				}
 				let entry: GitHubTreeEntry | undefined;
 				let base: string | undefined = head.treeSha;
 				for (const part of folders) {
-					entry = base
-						? (await this.getTree(repo, base)).find(({ path }) => path === part)
-						: undefined;
+					const tree: readonly GitHubTreeEntry[] = base ? await this.getTree(repo, base) : [];
+					// A library created above the destination since the snapshot.
+					if (tree.some(teamMarker)) return { conflict: folder };
+					entry = tree.find(({ path }) => path === part);
 					if (entry && entry.type !== 'tree') return { conflict: folder };
 					base = entry?.sha;
 				}

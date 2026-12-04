@@ -63,6 +63,7 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import type { ZipEntry } from '../lib/store/zip.ts';
 	import ProjectFolderSetting from './ProjectFolderSetting.svelte';
+	import { takeGitHubExport, type GitHubExportChoices } from './githubExportResume.ts';
 	let {
 		embedded = false,
 		onSaving,
@@ -295,11 +296,18 @@
 		/** The exception behind a failed preparation, for Report. */
 		cause?: unknown;
 	} | null>(null);
-	let githubExport = $state.raw<{ entries: readonly ZipEntry[]; fileId: string; format: string }>();
+	let githubExport = $state.raw<{
+		entries: readonly ZipEntry[];
+		fileId: string;
+		format: string;
+		resume: GitHubExportChoices;
+	}>();
 	const loadGitHubExport = () => import('./PublishGitHub.svelte');
+	// Back from a GitHub sign-in started here: the same choices, and Commit to GitHub opens again once the export is ready.
+	let resumeGitHub = takeGitHubExport(doc.id);
 	let busy = $state(false);
 	let attempt = $state(0);
-	let includeEditable = $state(false);
+	let includeEditable = $state(resumeGitHub?.includeEditable === true);
 	const exportView = $derived(store.project && lookWithSharedPreviews(store.project));
 	const m = $derived(exportView?.project.manifest);
 	const sharedNames = $derived(
@@ -350,7 +358,7 @@
 	// RPG Maker sheets are always dressed composites, whatever the setting says
 	const rpg = $derived(engine === 'rpg-maker' || engine === 'rpg-maker-xp');
 	// The walk an RPG Maker sheet steps through, chosen for this export only; the first eligible walk until one is picked
-	let walkChoice = $state<string>();
+	let walkChoice = $state<string | undefined>(resumeGitHub?.walk);
 	const walks = $derived(rpg && m ? walkMoves(m) : []);
 	const rpgWalk = $derived((walks.find((move) => move.id === walkChoice) ?? walks[0])?.id);
 	const outfitSummary = $derived(
@@ -727,6 +735,21 @@
 	});
 	const kb = $derived(result?.zip ? Math.max(1, Math.round(result.zip.length / 1024)) : null);
 	const pendingExport = $derived((busy && ready) || saving || refreshing);
+	function commitToGitHub(destination?: GitHubExportChoices) {
+		if (!result?.entries || !result.fileId) return;
+		githubExport = {
+			entries: result.entries,
+			fileId: result.fileId,
+			format: engine,
+			resume: { ...destination, character: doc.id, includeEditable, walk: walkChoice }
+		};
+	}
+	$effect(() => {
+		if (!resumeGitHub || pendingExport || !ready || !result) return;
+		const destination = resumeGitHub;
+		resumeGitHub = undefined;
+		if (result.kind === 'requested') untrack(() => commitToGitHub(destination));
+	});
 	const hasNotes = $derived(
 		!!(
 			reviewItems.length ||
@@ -800,10 +823,7 @@
 			class="bu-action btn lg"
 			data-variant="outline"
 			disabled={pendingExport || !ready}
-			onclick={() => {
-				if (result?.entries && result.fileId)
-					githubExport = { entries: result.entries, fileId: result.fileId, format: engine };
-			}}
+			onclick={() => commitToGitHub()}
 		>
 			<Github size={16} />{t('github.commit')}
 		</button>

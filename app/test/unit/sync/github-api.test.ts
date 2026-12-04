@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GitHubApi, type GitHubRepository } from '../../../src/lib/sync/providers/github-api.ts';
+import {
+	GitHubApi,
+	GitHubUncertainWrite,
+	type GitHubRepository
+} from '../../../src/lib/sync/providers/github-api.ts';
 import { GitHubProvider } from '../../../src/lib/sync/providers/github.ts';
 import { GitHubFake, githubThrottle } from './fakes/github-fake.ts';
 
@@ -264,6 +268,119 @@ describe('GitHub API', () => {
 				mode: 'direct'
 			})
 		).rejects.toMatchObject({ code: 'failed' });
+	});
+
+	it('reads what a folder holds for a team library', async () => {
+		const { fake, repo, api, head } = fixture();
+		fake.commitFiles(repo, branch, {
+			'team/pixeldoll-sync.json': '{}',
+			'team/devices/a.json': '{}'
+		});
+		const state = async (folder: string) =>
+			api.teamFolderState(target, (await head()).treeSha, folder);
+		expect(await state('team')).toBe('join');
+		expect(await state('team/devices')).toBe('nested');
+		expect(await state('team/new')).toBe('nested');
+		expect(await state('art')).toBe('occupied');
+		expect(await state('art/hero/old.png')).toBe('occupied');
+		expect(await state('art/new/library')).toBe('create');
+		expect(await state('library')).toBe('create');
+	});
+
+	it('keeps an export out of team library folders and their parents', async () => {
+		const { fake, repo, api, head, exportHero } = fixture();
+		const outside = { code: 'failed', message: 'Choose a folder outside the team library.' };
+		const exportTo = (folder: string, reserved?: string[]) =>
+			api.exportSubtree({
+				repo: target,
+				branch,
+				folder,
+				entries: [file('body.png', 'body')],
+				message: 'Export',
+				mode: 'direct',
+				reserved
+			});
+		await expect(exportTo('pixeldoll-sync/hero')).rejects.toMatchObject(outside);
+		await expect(exportTo('art', ['art/hero/team'])).rejects.toMatchObject(outside);
+		await expect(exportTo('art/hero/team/x', ['art/hero/team'])).rejects.toMatchObject(outside);
+		// A library this device is not connected to, found by its marker.
+		fake.commitFiles(repo, branch, { 'shared/pixeldoll-sync.json': '{}' });
+		await expect(exportTo('shared')).rejects.toMatchObject(outside);
+		await expect(exportTo('shared/hero')).rejects.toMatchObject(outside);
+		// Replacing a parent folder would remove a library nested anywhere inside it.
+		fake.commitFiles(repo, branch, { 'games/rpg/team/pixeldoll-sync.json': '{}' });
+		await expect(exportTo('games')).rejects.toMatchObject(outside);
+		expect(await api.exportTouchesLibrary(target, (await head()).treeSha, 'games')).toBe(true);
+		const games = await api.getTreePath(target, (await head()).treeSha, 'games');
+		fake.truncatedTrees.add(games!.sha);
+		await expect(exportTo('games')).rejects.toMatchObject({
+			code: 'failed',
+			message: expect.stringContaining('too large to check')
+		});
+		expect((await exportHero()).kind).toBe('committed');
+	});
+
+	it('rejects an export reviewed before a library appeared above or inside its folder', async () => {
+		const { fake, repo, head, read, exportHero } = fixture();
+		const reviewed = await head();
+		fake.commitFiles(repo, branch, { 'art/pixeldoll-sync.json': '{}' });
+		expect(await exportHero('direct', reviewed)).toMatchObject({
+			kind: 'conflict',
+			path: 'art/hero'
+		});
+		fake.commitFiles(repo, branch, { 'sprites/old.png': 'old' });
+		const next = await head();
+		fake.commitFiles(repo, branch, { 'sprites/team/pixeldoll-sync.json': '{}' });
+		expect(await exportHero('direct', next, 'sprites')).toMatchObject({
+			kind: 'conflict',
+			path: 'sprites'
+		});
+		expect(await read('sprites/team/pixeldoll-sync.json')).toBe('{}');
+	});
+
+	it('starts a team library only where the folder is still empty', async () => {
+		const { fake, repo, api, read } = fixture();
+		const marker = [{ path: 'pixeldoll-sync.json', bytes: text('{"format":1}') }];
+		const start = async (folder: string) =>
+			new GitHubProvider(api, await api.getRepository(target), { folder }).commitBatch(marker);
+		// Connect saw each folder empty; another device changed it before the first sync.
+		fake.commitFiles(repo, branch, { 'claimed/notes.txt': 'theirs' });
+		await expect(start('claimed')).rejects.toMatchObject({ code: 'failed' });
+		fake.commitFiles(repo, branch, { 'outer/pixeldoll-sync.json': '{}' });
+		await expect(start('outer/inner')).rejects.toMatchObject({ code: 'failed' });
+		fake.commitFiles(repo, branch, { 'raced/pixeldoll-sync.json': '{}' });
+		await expect(start('raced')).rejects.toMatchObject({
+			message: expect.stringContaining('changed during sync')
+		});
+		expect(await read('claimed/pixeldoll-sync.json')).toBeNull();
+		expect(await read('outer/inner/pixeldoll-sync.json')).toBeNull();
+		await start('fresh');
+		expect(await read('fresh/pixeldoll-sync.json')).toBe('{"format":1}');
+		// Library folders alone are not enough: the marker's history in this folder proves a library lost only it.
+		fake.commitFiles(repo, branch, { 'lookalike/devices/a.json': '{}' });
+		await expect(start('lookalike')).rejects.toMatchObject({ code: 'failed' });
+		fake.commitFiles(repo, branch, { 'fresh/devices/a.json': '{}' });
+		fake.commitFiles(repo, branch, { 'fresh/pixeldoll-sync.json': null });
+		await start('fresh');
+		expect(await read('fresh/devices/a.json')).toBe('{}');
+		expect(await read('fresh/pixeldoll-sync.json')).toBe('{"format":1}');
+		fake.commitFiles(repo, branch, {
+			'fresh/notes.txt': 'theirs',
+			'fresh/pixeldoll-sync.json': null
+		});
+		await expect(start('fresh')).rejects.toMatchObject({ code: 'failed' });
+	});
+
+	it('keeps a team library inside its configured folder', async () => {
+		const { api, read } = fixture();
+		const provider = new GitHubProvider(api, await api.getRepository(target), {
+			folder: 'art/team'
+		});
+		await provider.commitBatch([{ path: 'devices/a.json', bytes: text('{}') }]);
+		expect(await read('art/team/devices/a.json')).toBe('{}');
+		expect(await read('pixeldoll-sync/devices/a.json')).toBeNull();
+		expect(await provider.list('devices/')).toMatchObject([{ path: 'devices/a.json' }]);
+		expect(await read('art/neighbors.png')).toBe('neighbor');
 	});
 
 	it('rebases an export on a fresh attempt after an opaque ref rejection affecting only a sibling', async () => {
@@ -637,12 +754,19 @@ describe('GitHub API', () => {
 	});
 
 	it.each(['/git/refs', '/pulls'])('does not replay %s after a lost response', async (endpoint) => {
-		const { fake, repo, exportHero } = fixture(true);
+		const { fake, repo, api, exportHero } = fixture(true);
 		fake.afterResponse = ({ path, method }, response) => {
 			if (method === 'POST' && path.endsWith(endpoint) && response.ok)
 				throw new TypeError('lost response');
 		};
-		await expect(exportHero('pull-request')).rejects.toThrow(/did not confirm.*pixeldoll\/export-/);
+		const lost = await exportHero('pull-request').catch((error: unknown) => error);
+		expect(lost).toBeInstanceOf(GitHubUncertainWrite);
+		expect((lost as Error).message).toMatch(/did not confirm.*pixeldoll\/export-/);
+		// The base branch is unchanged either way: the review branch tells whether a pull request opened.
+		const from = (lost as GitHubUncertainWrite).pullRequestFrom;
+		if (endpoint === '/pulls')
+			expect(await api.pullRequestFrom(target, from!)).toMatchObject({ number: 1 });
+		else expect(from).toBeUndefined();
 		expect(
 			fake.requests.filter(({ method, path }) => method === 'POST' && path.endsWith(endpoint))
 		).toHaveLength(1);

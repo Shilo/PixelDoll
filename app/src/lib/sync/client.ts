@@ -24,11 +24,14 @@ import { projectWrites } from '../store/db.ts';
 import type { StoredProject } from '../store/project.ts';
 import { rebindCharacterStandingRevisions } from '../store/standing-archive.ts';
 import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks } from './connection.ts';
+import { folderOf, parseTeamFolder, TEAM_FOLDER, type TeamConnection } from './team-folder.ts';
 
 export interface CloudState {
 	provider?: OAuthProvider;
 	email?: string;
 	repository?: string;
+	/** The team library's folder in its repository. */
+	folder?: string;
 	readOnly?: boolean;
 	/** 'local': not connected. */
 	status: Status | 'local';
@@ -111,13 +114,6 @@ const restoredLocalDeletions = new Map<string, string>();
 let nextPoll = Infinity;
 let syncing: Promise<unknown> | undefined;
 
-interface TeamConnection {
-	provider: 'github';
-	accountId: string;
-	repo: GitHubRepository;
-	writes: boolean;
-}
-
 type Connection = Credentials | TeamConnection;
 let active: Connection | undefined;
 const credentials = () => store.get<Connection>('kv', 'credentials');
@@ -129,6 +125,7 @@ function sameConnection(a: Connection | undefined, b: Connection | undefined) {
 		? b.provider === 'github' &&
 				a.repo.id === b.repo.id &&
 				a.repo.defaultBranch === b.repo.defaultBranch &&
+				folderOf(a) === folderOf(b) &&
 				a.writes === b.writes
 		: b.provider !== 'github' && a.refreshToken === b.refreshToken;
 }
@@ -154,7 +151,10 @@ async function providerFor(c: Connection): Promise<Provider> {
 		const session = await githubSession();
 		if (!session || session.accountId !== c.accountId)
 			throw new SyncError('reconnect', 'Connect the GitHub account for this team library again.');
-		return new GitHubProvider(new GitHubApi(session.token), c.repo, { writes: c.writes });
+		return new GitHubProvider(new GitHubApi(session.token), c.repo, {
+			writes: c.writes,
+			folder: folderOf(c)
+		});
 	}
 	const token = tokenSource(c);
 	return c.provider === 'google' ? new GoogleDrive(token) : new Dropbox(token);
@@ -281,11 +281,13 @@ function leaveLeader(flush: boolean) {
 	releaseLeader?.();
 }
 
-let started = false;
-/** Called once per page: finishes a sign-in that just returned, then syncs if connected. */
-export async function start() {
-	if (started) return;
-	started = true;
+let starting: Promise<void> | undefined;
+/** Finishes a sign-in that just returned, then syncs if connected. Runs once per page; every caller waits for it. */
+export function start() {
+	return (starting ??= begin());
+}
+
+async function begin() {
 	// Listen first: a tab that is not connected still follows another tab that connects.
 	channel?.addEventListener('message', ({ data }) => {
 		if (data?.state && !leader) publish(data.state, false);
@@ -381,8 +383,10 @@ async function connectEngine(saved: Connection) {
 	engine = provider = undefined;
 	active = saved;
 	const team = saved.provider === 'github' ? saved : undefined;
+	// The default folder keeps the identity it had before folders were configurable, and with it this device's sync state.
 	const account = team
-		? `github:${team.repo.id}:${team.repo.defaultBranch}`
+		? `github:${team.repo.id}:${team.repo.defaultBranch}` +
+			(folderOf(team) === TEAM_FOLDER ? '' : ':' + folderOf(team))
 		: `${saved.provider}:${saved.accountId}`;
 	hint(true);
 	studioHooks.connected();
@@ -390,6 +394,7 @@ async function connectEngine(saved: Connection) {
 		{
 			provider: saved.provider,
 			repository: team ? `${team.repo.owner}/${team.repo.name}` : undefined,
+			folder: team && folderOf(team),
 			readOnly: team ? !team.writes : undefined,
 			email: saved.provider === 'github' ? undefined : saved.email,
 			error: undefined,
@@ -429,6 +434,7 @@ async function reload() {
 				provider: undefined,
 				email: undefined,
 				repository: undefined,
+				folder: undefined,
 				readOnly: undefined,
 				status: 'local',
 				conflicts: 0
@@ -464,20 +470,41 @@ export async function connect(kind: OAuthProvider) {
 	location.assign(await signInUrl(kind, auth));
 }
 
-export async function connectTeamLibrary(repo: GitHubRepository, writes: boolean) {
+/** Connect to the team library in `folder`, as the user reviewed it: `join` an existing library or `create` a new one.
+ *  The folder is read again first, so a library never starts in a folder that changed since the review. */
+export async function connectTeamLibrary(
+	repo: GitHubRepository,
+	writes: boolean,
+	folder: string,
+	expected: 'join' | 'create'
+) {
 	await serial(async () => {
-		if (!repo.private || (writes && !repo.canPush))
+		if (!repo.private || (writes && !repo.canPush) || (expected === 'create' && !writes))
 			throw new SyncError('failed', 'Choose a private GitHub repository with the required access.');
+		if (parseTeamFolder(folder) !== folder)
+			throw new SyncError('failed', `Invalid team library folder "${folder}".`);
 		if (await credentials()) throw new SyncError('failed', 'Disconnect the current library first.');
-		const { githubSession, withGitHubGrantLock } = await import('./github-connection.ts');
+		const [{ githubSession, withGitHubGrantLock }, { GitHubApi }, { inspectTeamFolder }] =
+			await Promise.all([
+				import('./github-connection.ts'),
+				import('./providers/github-api.ts'),
+				import('./providers/github.ts')
+			]);
+		// Outside the grant lock: reading GitHub can refresh the token, which takes that lock.
+		const reader = await githubSession();
+		if (!reader) throw new SyncError('reconnect', 'Connect GitHub again.');
+		if ((await inspectTeamFolder(new GitHubApi(reader.token), repo, folder)) !== expected)
+			throw new LocalizedError('The folder changed. Review it again.', 'github.folderChanged');
 		const saved = await withGitHubGrantLock(async () => {
 			const session = await githubSession();
-			if (!session) throw new SyncError('reconnect', 'Connect GitHub again.');
+			if (session?.accountId !== reader.accountId)
+				throw new SyncError('reconnect', 'Connect GitHub again.');
 			const connection: TeamConnection = {
 				provider: 'github',
-				accountId: session.accountId,
+				accountId: reader.accountId,
 				repo,
-				writes
+				writes,
+				folder
 			};
 			await invalidateSignIn('github', auth);
 			await withPersonalSignInLock(async () => {
@@ -506,6 +533,7 @@ async function forget() {
 		provider: undefined,
 		email: undefined,
 		repository: undefined,
+		folder: undefined,
 		readOnly: undefined,
 		status: 'local',
 		error: undefined,

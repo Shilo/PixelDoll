@@ -412,6 +412,9 @@
 					</p>{/if}
 				{#if provider === 'github' && $cloudSync.repository}
 					<p class="bu-muted settings-description email"><bdi>{$cloudSync.repository}</bdi></p>
+					{#if $cloudSync.folder}<p class="bu-muted settings-description email">
+							<bdi>{$cloudSync.folder}/</bdi>
+						</p>{/if}
 				{/if}
 			</div>
 			{#if readOnly}

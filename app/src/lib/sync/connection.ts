@@ -16,13 +16,18 @@ export function connectedHint() {
 	}
 }
 
-/** A provider just sent the browser back from its sign-in page. */
-const returningFromSignIn = (url: URL) =>
-	url.searchParams.has('state') && (url.searchParams.has('code') || url.searchParams.has('error'));
+function signInCallback() {
+	if (typeof location === 'undefined') return false;
+	const { searchParams } = new URL(location.href);
+	return searchParams.has('state') && (searchParams.has('code') || searchParams.has('error'));
+}
+
+/** A provider just sent the browser back from its sign-in page. Read at startup, before the sign-in clears the URL. */
+export const returnedFromSignIn = signInCallback();
 
 /** Load Cloud Sync after first paint and follow a connection made in another tab. */
 export function startCloudSync() {
-	if (connectedHint() || returningFromSignIn(new URL(location.href))) {
+	if (connectedHint() || returnedFromSignIn) {
 		loadCloudSync();
 		return;
 	}

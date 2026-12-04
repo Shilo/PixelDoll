@@ -51,13 +51,17 @@ local Trash receipts and drafts in the workspace transaction. Draft saves update
 changes hide rules edited in the current view. OAuth callbacks must still match the latest attempt for their destination
 slot when their credentials are saved.
 
-A GitHub team library uses these same paths under `pixeldoll-sync/` on an initialized private repository's default
-branch. A sync reads one branch snapshot. It publishes the complete batch with a single fast-forward GraphQL ref
+A GitHub team library uses these same paths under a folder chosen during setup on an initialized private repository's
+default branch. The default folder is `pixeldoll-sync/`, which also applies to connections saved before folder selection.
+The folder stays fixed while connected and forms part of the sync destination identity.
+A sync reads one branch snapshot. It publishes the complete batch with a single fast-forward GraphQL ref
 update conditioned on the exact parent commit. The blobs, trees, and commit are built through REST. The provider
 checks that the repository is still private and the default branch is unchanged before publishing. Team readers pull a local
 copy, and publishing requires write access and a branch that accepts direct commits. GitHub history retains earlier
 library commits after removal. The Export window independently publishes a selected asset subtree or opens a pull
-request from a separate branch. GitHub receives the game export without the editable project and source cells. Both flows call GitHub from the browser with the GitHub App user grant.
+request from a separate branch. It previews changes at the reviewed snapshot and refuses any destination that would
+overwrite part or all of a team library. GitHub receives the game export without the editable project and source cells.
+Both flows call GitHub from the browser with the GitHub App user grant.
 A revision is applied only after every cell it needs is available and verified (pack SHA-256, then each cell's pixel hash).
 When a conflict involves a deletion, the live edit stays available and the deletion is offered as the other choice. Item
 conflict actions build their resolution inside the sync lock and use the library's write check to preserve later edits.

@@ -4258,8 +4258,31 @@
 		"removePicture": "이 모델을 쓰려면 그림을 제거하세요."
 	},
 	"github": {
+		"intro": "내보내기를 저장소에 커밋하거나 팀원과 팀 라이브러리를 공유해요.",
+		"signedIn": "로그인 계정: {login}",
+		"exportReady": "이제 내보내기에서 캐릭터를 저장소에 커밋할 수 있어요.",
+		"openCharacter": "내보낼 캐릭터를 열어 주세요.",
+		"openExport": "내보내기 열기",
+		"setUpLibrary": "팀 라이브러리 설정",
+		"setUpHint": "팀 라이브러리는 비공개 저장소에 접근할 수 있는 모든 사람과 캐릭터를 동기화해요. 연결되어 있는 동안 변경 사항이 자동으로 업로드되고 다운로드돼요.",
+		"privateRepository": "비공개 저장소",
+		"folderHint": "라이브러리는 이 폴더에 유지돼요. 나중에 다른 폴더를 쓰려면 연결을 해제하고 다시 설정하세요.",
+		"invalidFolder": "영문자, 숫자, 마침표, 하이픈, 밑줄을 사용하고 폴더 사이는 슬래시로 구분하세요.",
+		"joinLibrary": "팀 라이브러리 참여",
+		"createLibrary": "팀 라이브러리 만들기",
+		"joinHint": {
+			"other": "이 폴더에 팀 라이브러리가 있어요. 이 기기의 캐릭터 {count}개가 함께 동기화돼요."
+		},
+		"createHint": {
+			"other": "이 폴더에는 아직 팀 라이브러리가 없어요. 만들면 이 기기의 캐릭터 {count}개가 업로드돼요."
+		},
+		"noLibrary": "이 폴더에는 팀 라이브러리가 없고, 이 저장소는 읽기만 할 수 있어요. 쓰기 권한이 있는 팀원에게 설정을 부탁하세요.",
+		"folderOccupied": "이 폴더에는 이미 다른 파일이 있어요. 새 폴더나 빈 폴더를 선택하세요.",
+		"folderNested": "이 폴더는 다른 팀 라이브러리 안에 있어요. 다른 폴더를 선택하세요.",
+		"folderChanged": "폴더가 변경되었어요. 다시 확인하세요.",
+		"outsideLibrary": "이 폴더가 팀 라이브러리와 겹쳐요. 다른 폴더를 선택하세요.",
+		"signInExportHint": "이 내보내기를 커밋하려면 GitHub에 로그인하세요. 로그인 후 여기로 돌아오며, 확인하기 전에는 아무것도 커밋되지 않아요.",
 		"rebuildHint": "이 기기의 캐릭터를 {repository}에 업로드해 공유 라이브러리를 업데이트합니다. 일부 이전 버전은 사용하지 못할 수 있습니다.",
-		"connectExportHint": "설정에서 GitHub에 연결한 다음 내보내기로 돌아오세요.",
 		"disconnectLibraryHint": "팀 라이브러리에 참여하기 전에 현재 라이브러리의 연결을 해제하세요.",
 		"signOut": "GitHub에서 로그아웃",
 		"repositoryPermission": "PixelDoll은 이 리포지토리의 파일을 읽고 변경할 수 있어요.",
@@ -4268,23 +4291,51 @@
 		"teamLibrary": "GitHub 팀 라이브러리",
 		"teamDescription": "비공개 GitHub 저장소에서 팀과 라이브러리를 공유해요.",
 		"noPrivateRepositories": "접근할 수 있는 비공개 저장소가 없어요.",
-		"shareLibrary": "이 기기의 캐릭터가 저장소에 업로드될 수 있어요. 저장소에 접근할 수 있는 사람은 누구나 볼 수 있어요.",
 		"readOnly": "GitHub 읽기 전용",
 		"readOnlyHint": "팀 라이브러리를 이 기기에 다운로드해요. 로컬 편집 내용은 이 기기에 남아요.",
 		"readOnlyConflicts": "쓰기 권한이 있는 팀원이 충돌을 해결할 수 있어요.",
 		"readOnlySynced": "팀 라이브러리를 확인했어요",
 		"readOnlyOffline": "오프라인입니다. 다시 연결하면 팀 라이브러리가 업데이트됩니다.",
 		"readOnlyFailed": "팀 라이브러리를 다운로드하지 못했습니다.",
-		"connectLibrary": "팀 라이브러리 연결",
 		"commit": "GitHub에 커밋",
+		"defaultMessage": "{format}용 {character} 내보내기",
+		"commitMessage": "커밋 메시지",
+		"commitTo": "{branch}에 커밋",
+		"pullRequestInto": "{branch}로 풀 리퀘스트 열기",
+		"added": {
+			"other": "파일 {count}개 추가"
+		},
+		"replaced": {
+			"other": "파일 {count}개 교체"
+		},
+		"removed": {
+			"other": "파일 {count}개 삭제"
+		},
+		"unchangedFiles": {
+			"other": "{count}개 변경 없음"
+		},
+		"removedFiles": {
+			"other": "삭제되는 파일 {count}개 보기"
+		},
+		"phaseReviewing": "{branch} 읽는 중…",
+		"phaseChecking": "{branch} 확인 중…",
+		"phaseUploading": "파일 업로드 중: {total}개 중 {done}개",
+		"phaseCommitting": "{branch}에 커밋하는 중…",
+		"phasePullRequest": "{branch}로 풀 리퀘스트를 여는 중…",
+		"branchMoved": "검토 후 {branch}가 변경되었습니다. 지금의 변경 사항입니다. 계속하려면 다시 확인하세요.",
+		"reviewBranchLeft": "사용하지 않은 검토 브랜치가 GitHub에 남아 있습니다:",
+		"uncertain": "GitHub가 이 내보내기의 저장 여부를 확인하지 않았습니다. 다시 시도하기 전에 다시 확인하세요.",
+		"checkAgain": "다시 확인",
+		"checkOnGitHub": "GitHub에서 확인",
+		"committed": "{branch}에 커밋했습니다.",
+		"pullRequestOpened": "{branch}로 풀 리퀘스트를 열었습니다.",
+		"upToDate": "{folder}이(가) 이미 이 내보내기와 같습니다. 커밋하지 않았습니다.",
+		"viewFolder": "폴더 보기",
+		"exportFolderHint": "내보내기는 이 폴더의 모든 내용을 한 번의 커밋으로 교체합니다.",
 		"viewPullRequest": "풀 리퀘스트 보기",
 		"viewCommit": "커밋 보기",
-		"openPullRequest": "풀 리퀘스트 열기",
 		"reviewDestination": "대상 검토",
 		"destination": "대상",
-		"published": "GitHub에 내보냈어요.",
-		"unchanged": "이 내보내기는 이미 최신이에요.",
-		"replaceFolder": "이 폴더의 모든 파일이 내보낸 파일로 바뀌어요.",
 		"publicRepository": "공개 저장소예요. 누구나 내보낸 파일을 볼 수 있어요.",
 		"internalRepository": "이 GitHub 엔터프라이즈의 모든 구성원이 내보낸 파일을 볼 수 있어요.",
 		"protected": "이 브랜치는 검토가 필요해요. PixelDoll이 풀 리퀘스트를 열어요.",
