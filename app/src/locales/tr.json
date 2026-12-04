@@ -1327,7 +1327,7 @@
 			"directionStrips": "Yön şeritlerini ekle",
 			"directionStripsHint": "Yalnızca PNG + JSON için. GameMaker gibi araçlar için yatay PNG dosyalarını ZIP’e ve bağlı proje klasörüne ekler.",
 			"mirroredFrames": "Yansıtılmış kareleri ekle",
-			"mirroredFramesHint": "Doğuyu yansıtan batı gibi her yansıtılmış yönü, sayfaları kendisi bölen araçlar için sayfada kendi satırlarına kaydeder. Aksi halde sayfalar onu bir kez saklar ve dahil edilen çalışma zamanları onu çevirir. Aseprite ve RPG Maker her zaman tüm yönleri içerir.",
+			"mirroredFramesHint": "Doğuyu yansıtan batı gibi her yansıtılmış yönü, sayfaları kendisi bölen araçlar için sayfada kendi satırlarına kaydeder. Aksi halde sayfalar onu bir kez saklar ve dahil edilen çalışma zamanları onu çevirir. Aseprite ve RPG Maker yansıtılmış yönleri de her zaman saklar.",
 			"actionLayersHint": "Uyumlu yürüyüş saldırıları için gövde parçalarını ZIP dosyasına ekler. Oyun modunda \"Saldırırken yürü\" kapalı olsa bile oradaki hareket ve bel ayarlarını kullanır. Bu katmanları yalnızca Phaser, GDevelop, Godot ve Unity kullanır.",
 			"actionLayersOn": "Açık",
 			"actionLayersOff": "Kapalı",

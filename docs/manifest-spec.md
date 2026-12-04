@@ -485,7 +485,7 @@ to match its new manifest. For example, change `equip('torso_inner', item)` to `
    flipped horizontally about the layer pivot (`sheetFacing` in `paperdoll.js`). Clip availability, depth overrides,
    anchors, action offsets and Play mode roles stay keyed by the requested direction. Any differing cell keeps that
    direction's rows. The Export setting **Include mirrored frames** keeps every row and writes `pixeldoll-sheets/2`
-   unchanged. Direction strips, the `.aseprite` document and RPG Maker sheets always contain every direction.
+   unchanged. Direction strips, the `.aseprite` document and RPG Maker sheets never rely on this flip: each mirrored view they include is stored as its own image.
 3. Every `frames[].cell < cells`. Every `frames[].ms` is a positive integer.
 4. `item.baseHash === rig.baseHash` for exported items (stale items are excluded with a warning).
 5. Material IDs are globally unique. Ramps are pairwise disjoint within an owner; `variants[*].length === ramp.length`. Source and variant colors use six-digit `#RRGGBB` values.

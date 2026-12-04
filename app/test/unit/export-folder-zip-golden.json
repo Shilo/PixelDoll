@@ -1,6 +1,6 @@
 {
 	"generic": {
-		"archive": "243dab0e4e50c8f3d0a8160a47a259e562149e15e5378a523a4470609b65f68f",
+		"archive": "e3dda468e6901fb144dded430185fa6f0356c3971e5fb39ba02231bb35ffc9a2",
 		"entries": {
 			"README.txt": "b8ddbfd7d64ab14d176af51d32382e40e2d43f21cf2d17ba09f0921d5a7a31ba",
 			"manifest.json": "6cbf28aa3813a96a8a1ede90e87c3e3c95783c84178d4b7c1c35dc5bb8226f7b",
@@ -14,7 +14,7 @@
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
 			"AGENTS.md": "e7b4c3068935fe93a7b82260bd4389ee1287fd8bee1074332024cf205ef70488",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
-			"docs/generic.md": "6a325297be500cef5c310abccd1d5bbb68009292f15e7446141358e333f43d80",
+			"docs/generic.md": "444074c90eae9c1d04dd07349b5d38d63282a9357663571b182d57fa08223932",
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d"
 		}
 	},

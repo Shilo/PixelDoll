@@ -1327,7 +1327,7 @@
 			"directionStrips": "Richtungsstreifen einschließen",
 			"directionStripsHint": "Nur für PNG + JSON. Fügt der ZIP-Datei und dem verknüpften Projektordner horizontale PNGs für Werkzeuge wie GameMaker hinzu.",
 			"mirroredFrames": "Gespiegelte Frames einschließen",
-			"mirroredFramesHint": "Speichert jede gespiegelte Ansicht, etwa Westen als Spiegelung von Osten, in eigenen Sheet-Zeilen für Werkzeuge, die Sheets selbst zerlegen. Sonst speichern die Sheets sie nur einmal und die mitgelieferten Runtimes spiegeln sie. Aseprite und RPG Maker enthalten immer jede Ansicht.",
+			"mirroredFramesHint": "Speichert jede gespiegelte Ansicht, etwa Westen als Spiegelung von Osten, in eigenen Sheet-Zeilen für Werkzeuge, die Sheets selbst zerlegen. Sonst speichern die Sheets sie nur einmal und die mitgelieferten Runtimes spiegeln sie. Aseprite und RPG Maker speichern gespiegelte Ansichten immer mit.",
 			"actionLayersHint": "Fügt dem ZIP Körperteile für kompatible Laufangriffe hinzu. Verwendet die Einstellungen für Bewegungen und Taille aus dem Spielmodus, auch wenn „Beim Angriff weiterlaufen“ dort aus ist. Nur Phaser, GDevelop, Godot und Unity verwenden diese Ebenen.",
 			"actionLayersOn": "An",
 			"actionLayersOff": "Aus",

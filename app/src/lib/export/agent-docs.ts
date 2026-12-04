@@ -305,8 +305,8 @@ sourceSheets where present and apply exact RGB swaps using the source ramp, mate
 the outfit's requested variants.
 
 A grid's rows follow export.rows when present (layout pixeldoll-sheets/3), otherwise rig.directions. A rig direction
-missing from export.rows mirrors its mirrorOf source: draw that row flipped horizontally about the layer's pivot, which
-is the cell's center. Select the column from the current playlist entry
+missing from export.rows mirrors its mirrorOf source: draw that row flipped horizontally about the layer's pivot, whose
+x is the cell's horizontal center; keep both pivot coordinates. Select the column from the current playlist entry
 (rig.animations[].frames[].cell). Keep repeated entries and time each entry with its own ms value. Repeat only when
 the clip's loop flag is true. Draw the resolved visible layers in depth order, offset by each layer's own pivot.
 

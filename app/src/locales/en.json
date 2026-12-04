@@ -1327,7 +1327,7 @@
 			"directionStrips": "Include direction strips",
 			"directionStripsHint": "For PNG + JSON only. Adds horizontal PNGs for tools such as GameMaker to the ZIP and linked project folder.",
 			"mirroredFrames": "Include mirrored frames",
-			"mirroredFramesHint": "Stores each mirrored view, such as west mirroring east, in its own sheet rows for tools that slice sheets themselves. Otherwise the sheets store it once and the included runtimes flip it. Aseprite and RPG Maker always include every view.",
+			"mirroredFramesHint": "Stores each mirrored view, such as west mirroring east, in its own sheet rows for tools that slice sheets themselves. Otherwise the sheets store it once and the included runtimes flip it. Aseprite and RPG Maker always store mirrored views too.",
 			"actionLayersHint": "Adds body fragments for compatible walking attacks to the ZIP. Uses your move and waist settings from Play mode, even if Walk while attacking is off there. Only Phaser, GDevelop, Godot and Unity use these layers.",
 			"actionLayersOn": "On",
 			"actionLayersOff": "Off",
