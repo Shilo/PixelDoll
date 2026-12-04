@@ -135,7 +135,7 @@ A tile's icons sit in its top-left corner, up to four to a row, in this order, a
 | No-entry, red           | Can't be worn here (its tile dims)                                    |
 | Puzzle piece, amber     | Not fitted to this body                                               |
 | Warning triangle, amber | Check the fit, the item needs a look, or it was made for another body |
-| Clapperboard, amber     | Missing frames in some moves; it hides there                          |
+| Clapperboard, amber     | Missing frames in some moves that it can't follow; it hides there     |
 | Crossed-out eye, grey   | Hidden by another worn item (its tile dims)                           |
 
 Click, right-click, tap, or long-press a shared item to preview it and open its menu. The tile says
@@ -311,6 +311,10 @@ compare the weapon on the original body: removing the model's temporary body col
   what the checks found and fixes one view, and **Outfit** sets its layer order and which categories it hides while worn,
   with a preview of the outfit beside them. Headwear trims the hair under it to what hangs below its edge; turn on
   **Show all of Hair under it** for a crown or circlet that should leave the hair whole. Its own ⋮ has Recolor, Rename, Create a variant and Move to Trash.
+- **Moves without an item's frames:** instead of hiding there, an item can show its Standing frame moved with its joint
+  (**Follow**), and held items also turn with the forearm. Weapons, shields, headwear, hair, face and neck accessories and
+  back items follow by default; set **Hide** or **Follow** under **Moves & States** in Details. Followed frames are approximate
+  and exported as they look in Play mode; generate the move for exact frames. A move without joints still hides the item.
 - **Undo** and **Redo** are in the toolbar (Ctrl+Z, Ctrl+Shift+Z). Besides dressing, they cover renames, moving an item to
   another slot, the move description, Adjust frame, Directions, Fix frames and Match item colors. Each character keeps its
   own history while the page is open. A step that something newer has changed since (in this tab or another) is refused

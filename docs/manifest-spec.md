@@ -402,7 +402,8 @@ those frames. For a playAction draw, the action clip's row applies to the whole 
 and facing when every layer has each reachable cell (a stored `null` is authored transparency and counts; a missing entry
 does not; a facing with no cells reads its mirror source) and, when it has a `coverage` record, that record lists each cell
 or its mirror source. Gear without a record is judged by its cells. Export notes name exactly the items and views this rule hides,
-and the Play mode preview shows the same items hidden.
+and the Play mode preview shows the same items hidden. Gaps an item fills by following its joint
+([joint follow](architecture/joint-follow.md)) are baked into its cells before export, so they are complete and not listed.
 
 ### Rider seat contact
 
@@ -1160,7 +1161,7 @@ match the first outfit's sheets with 0 differing pixels in the v1 S1, S2 and S5 
 - **One file per character** (`aseprite/<name>.aseprite`, RGBA): one Aseprite layer per exported (item, layer), named
   `<slot>.<item>` (`<slot>.<item>.fg` / `.bg` for split items), stacked in draw order by static z (inv. 7 tie-breaks; bottom =
   lowest, so bg layers sit below the base). Every item is in the file; **visible** = equipped in `presets[0]` and not hidden
-  (inv. 9). Cels are the editable source art, so gear missing frames keeps the frames it has here; the runtimes and
+  (inv. 9). Cels are the editable source art (frames filled by joint follow included), so gear still missing frames keeps the frames it has here; the runtimes and
   flattened sheets hide it for that clip and facing (`export.omissions`). Pixels apply the first outfit's colors from source sheets, including default and linked material selections.
 - **Timeline**: frames = every playlist entry of every move × each direction the move has (`rig.animations[].directions`), in
   rig order, each with its `ms`; one tag `<anim>_<dir>` per move-direction (forward; repeat 1 when `loop` is false). A cell that

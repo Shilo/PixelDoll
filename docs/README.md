@@ -11,6 +11,8 @@ The [shared JavaScript runtime and cross-engine API contract](architecture/javas
 
 The [export style guide](architecture/export-style-guide.md) defines the character package layout, optional files and native entry points shared by ZIPs and linked project folders.
 
+[Joint follow](architecture/joint-follow.md) explains how items without frames for a move follow their slot's joint in Play mode and every export.
+
 To diagnose and fix what a user reported (a Library backup with or without debugging details, a problem report, pasted errors), hand it to an agent with the [debug-user-report skill](../.agents/skills/debug-user-report/SKILL.md); see [how to use it](handoff/debug-user-report-skill.md#using-the-skill).
 
 For a new agent-led research and implementation cycle, invoke the [repeatable paper-doll improvement workflow](handoff/paperdoll-improvement-cycle.md). It covers repository review, online discovery, local source and tool experiments, independent challenge, live PixelLab testing, and verified improvements.
@@ -112,7 +114,7 @@ Generated screenshots and prototype capture manifests remain local and ignored, 
 | [architecture.md](architecture.md)               | v1.3: allowed models (D8), rig contract, item pipeline (chroma mannequin + skeleton-posed keyframe, 96 px held items), slots and z ladder, color model, queue/storage/key, cost model, risks. |
 | [manifest-spec.md](manifest-spec.md)             | `pixeldoll/3` manifest: owner-local palettes, copied items, source sheets, invariants, ZIP layout and per-engine mapping.                                                                     |
 | [user-guide.md](user-guide.md)                   | The Studio in plain language.                                                                                                                                                                 |
-| [pixellab-plans.md](pixellab-plans.md)           | PixelDoll's plan checks, concurrency defaults, Free/Trial handling, and public PixelLab references.                                                                                         |
+| [pixellab-plans.md](pixellab-plans.md)           | PixelDoll's plan checks, concurrency defaults, Free/Trial handling, and public PixelLab references.                                                                                           |
 | [agent-instructions.md](agent-instructions.md)   | How to keep AGENTS.md short and effective: what belongs, how to word rules, how to verify an edit.                                                                                            |
 | [task-management.md](task-management.md)         | Automatic task tracking: rationale, accepted CLI limits, review findings and validation scope.                                                                                                |
 | [github-cli-workflow.md](github-cli-workflow.md) | Reuse saved GitHub CLI authorization, diagnose access failures, and request login or scopes only when needed.                                                                                 |

@@ -27,7 +27,7 @@ shares the body's anchor point and follows its animation, so changing the sword 
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Create or import a character** | Start from a prompt or reference image, import a supported PixelLab character, or reopen an editable PixelDoll ZIP. Work with side-view or top-down characters and choose their facing directions.                                                                                    |
 | **Build a wardrobe**             | Generate gear to fit the character, reuse compatible items from your library, recolor individual palette ramps, and save combinations as outfits.                                                                                                                                     |
-| **Add moves and poses**          | Add animated **Moves** such as walks and attacks, and still **States** such as a riding pose. Fit equipment to the moves and poses you want it to appear in.                                                                                                                          |
+| **Add moves and poses**          | Add animated **Moves** such as walks and attacks, and still **States** such as a riding pose. Fit equipment to the moves and poses you want it to appear in; where an item has no frames, it can follow its joint (held items also turn with the hand).                               |
 | **Preview and refine**           | Watch animations, try the character in Top-down or Side-scroller, or preview a riding pose on the built-in test mount. Review flagged artwork, step through frames by direction, and reimport fixes made in your pixel editor. Studio has light and dark themes and adjustable audio. |
 | **Share and back up**            | Share PNGs or animated GIFs, download editable ZIPs for a character, outfit, item, or move, and back up or restore your local library.                                                                                                                                                |
 
@@ -90,8 +90,8 @@ can hold the current pose, as Play mode does.
 Every runtime has the same calls (`playRole` and `resolveRole` in JavaScript, Phaser, Phaser AE and GDevelop; `PlayRole`
 and `ResolveRole` in Unity). See [Play mode actions](docs/manifest-spec.md) in the manifest reference. The runtime APIs also cover
 turning, applying saved outfits, changing exported palette variants, and playing one-shot actions. Compatible
-exports can layer an attack over a walk. An attack can also be steered mid-swing, and gear missing art for part of a
-clip stays hidden for that clip in that facing instead of blinking. See the [Godot demo walkthrough](docs/user-guide.md#try-the-runtime-in-godot)
+exports can layer an attack over a walk. An attack can also be steered mid-swing. Gear that follows its joint has those frames baked into the export, and gear
+still missing art for part of a clip stays hidden for that clip in that facing instead of blinking. See the [Godot demo walkthrough](docs/user-guide.md#try-the-runtime-in-godot)
 and [runtime operations by engine](docs/architecture/javascript-runtime.md#cross-engine-behavior-contract).
 
 ## Costs, saving, and help
