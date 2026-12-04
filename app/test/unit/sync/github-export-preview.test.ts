@@ -206,22 +206,34 @@ describe('GitHub export preview', () => {
 		});
 	});
 
-	it("takes over another character's export only with approval of its record and files", async () => {
+	it("takes over another character's export only with approval, then owns it fully", async () => {
 		const { read, preview, publish, approveAll } = fixture({});
-		await publish([file('a.png', 'rival')], { owner: rival });
-		const review = await preview([file('a.png', 'hero')]);
-		expect(review).toMatchObject({ otherExport: true, removed: [], kept: [] });
+		await publish([file('a.png', 'rival'), file('same.png', 'same'), file('old.png', 'old')], {
+			owner: rival
+		});
+		const mine = [file('a.png', 'hero'), file('same.png', 'same')];
+		const review = await preview(mine);
+		expect(review).toMatchObject({ otherExport: true, removed: [], kept: ['old.png'] });
 		// Taking it over, as after a re-import gave this character a new storage ID, needs approval of its record too.
 		expect(review.overwritten.map(({ path }) => path)).toEqual([EXPORT_INVENTORY, 'a.png']);
 		await expect(
-			publish([file('a.png', 'hero')], {
-				overwrite: new Map([['a.png', review.overwritten[1].found]])
-			})
+			publish(mine, { overwrite: new Map([['a.png', review.overwritten[1].found]]) })
 		).resolves.toMatchObject({ kind: 'conflict' });
+		await expect(publish(mine, { overwrite: await approveAll(mine) })).resolves.toMatchObject({
+			kind: 'committed'
+		});
+		const record = JSON.parse((await read(`art/hero/${EXPORT_INVENTORY}`))!);
+		expect(record.character).toBe('hero');
+		expect(Object.keys(record.files).sort()).toEqual(['a.png', 'old.png', 'same.png']);
+		// The next export replaces and cleans up without asking again.
 		await expect(
-			publish([file('a.png', 'hero')], { overwrite: await approveAll([file('a.png', 'hero')]) })
-		).resolves.toMatchObject({ kind: 'committed' });
-		expect(JSON.parse((await read(`art/hero/${EXPORT_INVENTORY}`))!).character).toBe('hero');
+			preview([file('a.png', 'hero'), file('same.png', 'same 2')])
+		).resolves.toMatchObject({
+			replaced: ['same.png'],
+			overwritten: [],
+			removed: ['old.png'],
+			otherExport: false
+		});
 	});
 
 	it('blocks links, submodules, folders and letter-case twins in the way', async () => {
