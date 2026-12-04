@@ -110,6 +110,7 @@
 		travelDelta,
 		unit,
 		MOVEMENT_KEYS,
+		pressedKey,
 		type Vector
 	} from './movement.ts';
 	let {
@@ -524,7 +525,8 @@
 		if (direction) ui.dir = direction;
 	}
 	function keyup(e: KeyboardEvent) {
-		const k = e.key.toLowerCase();
+		const k = pressedKey(e);
+		if (!k) return;
 		keys.delete(k);
 		if (k === 'e') actions.release('key');
 		if (jumpKeys.delete(e.code) && !jumpKeys.size) actions.releaseJump('key');
@@ -905,8 +907,8 @@
 	/** Keys pressed while the click holds focus. Movement keys, held or new, are the stage's and never reach the clicked
 	 *  control (an arrow would move its tab or scroll its list). Any other key is the keyboard used on the interface. */
 	function heldElsewhere(e: KeyboardEvent) {
-		if (!handoff || e.target === host) return;
-		const k = e.key.toLowerCase();
+		const k = pressedKey(e);
+		if (!handoff || e.target === host || !k) return;
 		// A jump key acts on the interface, like Space: only held movement carries through the click.
 		if (MOVEMENT_KEYS.has(k) && !jumpKey(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
 			e.preventDefault();
