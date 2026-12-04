@@ -8,7 +8,7 @@ import {
 	followView,
 	materializeFollow
 } from '../../src/lib/compose/follow.ts';
-import { composeCell, cutAt, layerCell, missingCells } from '../../src/lib/runtime/paperdoll.js';
+import { composeCell, layerCell, missingCells } from '../../src/lib/runtime/paperdoll.js';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash, DEFAULT_MOVE, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
@@ -363,21 +363,16 @@ test('a followed cell never cuts the body', () => {
 	expect(p.manifest.items[1].baseCut!.walk!.south).toEqual([[100], [101]]);
 });
 
-test('a followed cell in a mirrored facing with its own art drops the cut it would inherit', () => {
+test('a followed cell in a mirrored facing never adds a cut row there, which exports refuse', () => {
 	const p = character({ follow: 'move' });
 	const sword = p.manifest.items[1];
-	// East has both walk frames drawn with cuts; west mirrors east but has its own first frame and lacks the second.
+	// West mirrors east but has its own first walk frame and lacks the second, which follows.
 	sword.layers[0].cells!.walk = { east: [h('s'), h('s')], west: [h('s')] };
 	sword.coverage!.push('walk/east/0', 'walk/east/1', 'walk/west/0');
 	sword.baseCut = { walk: { east: [[100], [101]] } };
 	const view = followView(p);
-	const followed = view.manifest.items[1];
 	expect(followInfo(view).get('sword')!.cells).toContain('walk/west/1');
-	expect(cutAt(view.manifest, followed, 'walk', 'west', 1)).toBeNull();
-	expect(cutAt(view.manifest, followed, 'walk', 'west', 0)).toEqual(
-		cutAt(p.manifest, sword, 'walk', 'west', 0)
-	);
-	expect(cutAt(view.manifest, followed, 'walk', 'east', 1)).toEqual([101]);
+	expect(Object.keys(view.manifest.items[1].baseCut!.walk!)).toEqual(['east']);
 });
 
 test('patch-tracked anchors are preferred over keypoints when both cells have them', () => {

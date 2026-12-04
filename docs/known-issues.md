@@ -241,7 +241,8 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   sway, grip changes, depth swaps (a blade drawn over the body in a backswing) and foreshortening are not drawn, and an
   attack swing can miss the real weapon path by 10 to 30 px. Only a generated move draws it exactly. Paired slots (boots,
   gloves) follow one side, so feet and other risky slots are off by default. A State or move without joints keeps the
-  item hidden there.
+  item hidden there. A mirrored facing with its own item art keeps the body pixels its source facing hides, even in
+  followed frames, since body cuts exist only for drawn facings.
 - **Small held objects can vanish behind the body in the back view.** Held items are no longer forced to point down: a red
   dot on the intended wrist picks the hand and the item's own description decides how it is held (a candle stays upright).
   A small object carried in front of the body can then be hidden in the standing back view, and the back-view moves may
