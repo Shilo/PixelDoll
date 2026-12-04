@@ -1,6 +1,7 @@
 // Export's GitHub commit survives the GitHub sign-in redirect: its choices wait in this tab's session storage, and the
 // page the sign-in returns to reopens Export with them. Nothing is committed until the user reviews and confirms again.
 import { returnedFromSignIn } from '../lib/sync/connection.ts';
+import { EXPORT_ENGINES, type Engine } from '../lib/store/manifest.ts';
 
 const KEY = 'pixeldoll.githubExport';
 const MAX_AGE_MS = 30 * 60_000;
@@ -9,6 +10,7 @@ export interface GitHubExportChoices {
 	character: string;
 	/** Export's own choices that change the files. */
 	includeEditable: boolean;
+	engine: Engine;
 	walk?: string;
 	/** The destination as far as it was chosen. */
 	repo?: number;
@@ -40,6 +42,7 @@ export function pendingGitHubExport(): GitHubExportChoices | undefined {
 	if (
 		returnedFromSignIn &&
 		typeof saved?.character === 'string' &&
+		EXPORT_ENGINES.includes(saved.engine) &&
 		typeof saved.at === 'number' &&
 		Date.now() - saved.at < MAX_AGE_MS
 	)

@@ -541,12 +541,18 @@ export class GitHubApi {
 	/** Whether replacing `folder` in this snapshot would replace, enter or remove a team library. */
 	async exportTouchesLibrary(
 		repo: GitHubRepositoryRef,
-		treeSha: string,
+		head: GitHubBranch,
 		folder: string
 	): Promise<boolean> {
-		const state = await this.teamFolderState(repo, treeSha, folder);
-		if (state !== 'occupied') return state !== 'create';
-		const entry = await this.findPath(repo, treeSha, folder, false);
+		const state = await this.teamFolderState(repo, head.treeSha, folder);
+		if (state === 'join' || state === 'nested') return true;
+		let ancestor = '';
+		for (const part of pathParts(folder)) {
+			ancestor = ancestor ? ancestor + '/' + part : part;
+			if (await this.teamLibraryLostMarker(repo, head, ancestor)) return true;
+		}
+		if (state === 'create') return false;
+		const entry = await this.findPath(repo, head.treeSha, folder, false);
 		if (entry?.type !== 'tree') return false;
 		// One recursive read of the folder about to be replaced. An incomplete listing could hide a library: fail closed.
 		const result = await this.json<{ tree: GitHubTreeEntry[]; truncated: boolean }>(
@@ -558,9 +564,18 @@ export class GitHubApi {
 				'failed',
 				'This GitHub folder is too large to check for a team library. Choose a smaller folder.'
 			);
-		return result.tree.some(
-			({ path, type }) => type === 'blob' && path.endsWith('/' + TEAM_MARKER)
-		);
+		const candidates = new Set<string>();
+		for (const { path, type } of result.tree) {
+			const slash = path.lastIndexOf('/');
+			if (slash < 0) continue;
+			const name = path.slice(slash + 1);
+			if (type === 'blob' && name === TEAM_MARKER) return true;
+			if (type === 'tree' && LIBRARY_FOLDERS.has(name))
+				candidates.add(folder + '/' + path.slice(0, slash));
+		}
+		for (const candidate of candidates)
+			if (await this.teamLibraryLostMarker(repo, head, candidate)) return true;
+		return false;
 	}
 
 	async getBlob(repo: GitHubRepositoryRef, sha: string): Promise<Uint8Array> {
@@ -990,6 +1005,7 @@ export class GitHubApi {
 			});
 
 		let original: GitHubTreeEntry | null | undefined;
+		let reviewedSha: string | undefined;
 		let subtree: string | undefined;
 		let checked = false;
 		// Keep the original destination fixed across retries. Replace only that tree entry.
@@ -1004,11 +1020,19 @@ export class GitHubApi {
 					checked = true;
 				}
 				if (original === undefined) {
-					const snapshot = expectedHead?.treeSha ?? head.treeSha;
-					original = await this.findPath(repo, snapshot, folder, true);
+					const snapshot = expectedHead ?? head;
+					reviewedSha = snapshot.sha;
+					original = await this.findPath(repo, snapshot.treeSha, folder, true);
 					// A library this device is not connected to: refuse its folder, any folder inside it and any folder
 					// holding one. An unchanged destination entry below keeps that last check valid on later heads.
 					if (await this.exportTouchesLibrary(repo, snapshot, folder)) throw outsideLibrary();
+				}
+				if (head.sha !== reviewedSha) {
+					let ancestor = '';
+					for (const part of folders.slice(0, -1)) {
+						ancestor = ancestor ? ancestor + '/' + part : part;
+						if (await this.teamLibraryLostMarker(repo, head, ancestor)) return { conflict: folder };
+					}
 				}
 				let entry: GitHubTreeEntry | undefined;
 				let base: string | undefined = head.treeSha;

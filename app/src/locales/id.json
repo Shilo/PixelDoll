@@ -4298,6 +4298,7 @@
 		"removePicture": "Hapus gambar untuk memakai model ini."
 	},
 	"github": {
+		"walkChanged": "Animasi berjalan yang dipilih tidak lagi tersedia. Tinjau ekspor yang diperbarui.",
 		"intro": "Kirim ekspor ke repositori Anda, atau bagikan pustaka tim dengan rekan tim.",
 		"signedIn": "Masuk sebagai {login}",
 		"exportReady": "Ekspor kini dapat mengirim karakter ke repositori Anda.",

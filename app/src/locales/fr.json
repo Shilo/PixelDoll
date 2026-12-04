@@ -4410,6 +4410,7 @@
 		"removePicture": "Retirez l’image pour utiliser ce modèle."
 	},
 	"github": {
+		"walkChanged": "L’animation de marche sélectionnée n’est plus disponible. Vérifiez l’export mis à jour.",
 		"intro": "Publiez des exports dans vos dépôts, ou partagez une bibliothèque d’équipe avec vos coéquipiers.",
 		"signedIn": "Connecté en tant que {login}",
 		"exportReady": "Exporter peut désormais publier des personnages dans vos dépôts.",

@@ -143,10 +143,14 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] GitHub: join a private organization library as a Read collaborator and rename the imported copy locally. The branch stayed at `1f12df4`.
 - [x] GitHub: publish exports to a private repo, including a direct export to `release/sprites` that left `main` unchanged.
 - [x] GitHub: publish a public export, verify the visibility warning and confirm the neighboring README survived. Open a PR targeting protected `release/sprites` and verify the target head stayed unchanged. [Pilot PR](https://github.com/Shilocity/pixeldoll-cloud-sync-test2/pull/1)
-- [ ] Verify an earlier version can be restored after reconnecting from a disposable clean profile. Test a missing GitHub library live as a writer and as a reader.
-- [ ] Confirm selected-repository isolation, two-tab token refresh and sign-out, and stale-branch rejection live. Verify private repository pagination, conditional branch reads, and an export near the size cap.
+- [x] Restore an earlier version in the live disposable GitHub writer profile. Renamed the test character, restored it, and verified its original name and saved status.
+- [ ] Repeat version restore after reconnecting from an empty profile. Test a missing GitHub library live as a writer and as a reader.
+- [x] Verify GitHub App repository isolation and conditional branch reads in the live pilot. The selected private pilot was visible, the unselected private desktop staging repository was absent, and an unchanged conditional branch read returned 304.
+- [x] Verify live nested GitHub export and stale review rejection on a disposable branch. The sibling survived, the stale file was removed, inline UTF-8 with BOM and CRLF compared unchanged, and a stale review left the competing commit in place. [Pilot branch](https://github.com/Shilocity/pixeldoll-readonly-pilot/tree/pilot/export-tree-5d37536c)
+- [ ] Verify two-tab token refresh and sign-out, private repository pagination, and an export near the size cap live.
+- [ ] Resolve Export ID collisions across synced characters and shared GitHub destinations. A pull-time rename based only on this device's used IDs can produce conflicting renames across devices. Verify convergence and preserve existing game references before enabling automatic allocation.
 - [ ] Verify interrupted Drive upload and resume for a file over 5 MiB, simultaneous first connections to a disposable Drive destination, and Standard Tier quota settings.
-- [ ] Investigate the two cross-tab Dropbox browser failures in the pilot branch, run final checks against current main, and review the release branch.
+- [x] Merge main at `ac76cb6d8` and run the local checks. Both previously failing Dropbox cross-tab tests passed in the 60-test Cloud Sync, Export Picker, and Project Folder run.
 - [x] Confirm Release A is on main with providers disabled and that the live home page links to the privacy policy.
 - [ ] Confirm production provider approval and configuration, then verify the Worker and GitHub API from the deployed web origin. Keep the localhost pilot overrides out of the release.
 - [ ] Check Google Drive and Dropbox two-way sync and OAuth callbacks in the installed phone web app, and GitHub sign-in and export on phone. Verify that the installed desktop app keeps provider actions unavailable as designed.

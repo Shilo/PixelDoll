@@ -4410,6 +4410,7 @@
 		"removePicture": "Quita la imagen para usar este modelo."
 	},
 	"github": {
+		"walkChanged": "La animación de caminar seleccionada ya no está disponible. Revisa la exportación actualizada.",
 		"intro": "Publica exportaciones en tus repositorios o comparte una biblioteca de equipo con tus compañeros.",
 		"signedIn": "Sesión iniciada como {login}",
 		"exportReady": "Ahora Exportar puede publicar personajes en tus repositorios.",

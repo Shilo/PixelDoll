@@ -4413,6 +4413,7 @@
 		"removePicture": "Remove the picture to use this model."
 	},
 	"github": {
+		"walkChanged": "The selected walk animation is no longer available. Review the updated export.",
 		"intro": "Commit exports to your repositories, or share a team library with teammates.",
 		"signedIn": "Signed in as {login}",
 		"exportReady": "Export can now commit characters to your repositories.",

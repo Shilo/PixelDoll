@@ -4418,6 +4418,7 @@
 		"removePicture": "Remova a imagem para usar este modelo."
 	},
 	"github": {
+		"walkChanged": "A animação de caminhada selecionada não está mais disponível. Revise a exportação atualizada.",
 		"intro": "Envie exportações aos seus repositórios ou compartilhe uma biblioteca de equipe com seus colegas.",
 		"signedIn": "Conectado como {login}",
 		"exportReady": "Agora Exportar pode enviar personagens aos seus repositórios.",

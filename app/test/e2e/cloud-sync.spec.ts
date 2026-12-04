@@ -218,19 +218,22 @@ test('a character saved on one device appears on another, and an edit there come
 			data: file.bytes
 		}))
 	);
-	const history = await openCloudSync(desktop);
+	await desktop.context().close();
+	const restored = await connected(await device(browser, cloud));
+	const history = await openCloudSync(restored);
 	await history
 		.getByLabel('Character', { exact: true })
 		.selectOption({ label: 'Renamed on the phone' });
 	await history.getByRole('button', { name: 'Restore…', exact: true }).first().click();
-	await desktop
+	await restored
 		.getByRole('alertdialog', { name: /Restore the version from/ })
 		.getByRole('button', { name: 'Restore', exact: true })
 		.click();
 	await expect(history.getByText('Version restored.', { exact: true })).toBeVisible();
 	await history.getByRole('button', { name: 'Close', exact: true }).click();
-	await expect(characterActions(desktop, 'Synced hero')).toBeVisible();
-	await desktop.context().close();
+	await showCharacters(restored);
+	await expect(characterActions(restored, 'Synced hero')).toBeVisible();
+	await restored.context().close();
 
 	const recovered = await (await device(browser, cloud)).newPage();
 	await openStudio(recovered, '/');
@@ -545,6 +548,15 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	await showCharacters(teammate);
 	await expect(characterActions(teammate, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
 	expect(repo.branches.get('main')?.sha).toBe(published);
+	const missing = github.commitFiles(repo, 'main', { 'art/team': null });
+	settings = await openCloudSync(teammate);
+	await teammate.evaluate(() => window.dispatchEvent(new Event('online')));
+	await expect(
+		settings.getByText('The team library is missing from this repository.')
+	).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Rebuild cloud copy…' })).toHaveCount(0);
+	await expect(settings.getByRole('button', { name: 'Disconnect this device' })).toBeVisible();
+	expect(repo.branches.get('main')?.sha).toBe(missing);
 	await teammate.context().close();
 });
 
@@ -568,7 +580,17 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await sheet.getByRole('button', { name: 'Commit to GitHub', exact: true }).click();
 	const publish = page.getByRole('dialog', { name: 'Commit to GitHub', exact: true });
 	// Signing in from Export comes back to Export with its choices, and commits nothing until confirmed.
+	const otherTab = await page.context().newPage();
+	await openStudio(otherTab, '/');
+	await page.route('https://github.com/login/oauth/authorize**', async (route) => {
+		await otherTab.evaluate(async () => {
+			const path = '/src/lib/store/export-settings.ts';
+			await (await import(path)).saveExportSetting({ engine: 'generic' });
+		});
+		await route.fallback();
+	});
 	await githubSignIn(page, publish.getByRole('button', { name: 'Connect GitHub', exact: true }));
+	await otherTab.close();
 	await expect(sheet.getByRole('checkbox', { name: 'Include PixelDoll project' })).toBeChecked();
 	await expect(sheet.getByRole('radio', { name: 'RPG Maker', exact: true })).toBeChecked();
 	await publish.getByLabel('Repository', { exact: true }).selectOption({ label: 'game-team/game' });
@@ -608,6 +630,31 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 		readme && ('content' in readme ? readme.content : repo.blobs.get(readme.sha)?.toString());
 	expect(guide).toContain('Package contents');
 	expect(guide).not.toContain('.pixeldoll/project.json');
+
+	await sheet.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
+	await sheet.getByRole('button', { name: 'Commit to GitHub', exact: true }).click();
+	await publish.getByLabel('Repository', { exact: true }).selectOption({ label: 'game-team/game' });
+	await expect(publish.getByLabel('Folder', { exact: true })).toHaveValue(
+		'pixeldoll/adventurer/generic'
+	);
+	await publish.getByRole('button', { name: 'Review destination' }).click();
+	const requestStart = github.requests.length;
+	await publish.getByRole('button', { name: 'Commit to main', exact: true }).click();
+	await expect(publish.getByRole('link', { name: 'View commit' })).toBeVisible({ timeout: 45000 });
+	const layered = github.requests
+		.slice(requestStart)
+		.flatMap(({ method, path, body }) =>
+			method === 'POST' && path.endsWith('/git/trees')
+				? (body as { tree: ({ path: string } & ({ sha: string } | { content: string }))[] }).tree
+				: []
+		);
+	const paths = layered.map(({ path }) => path);
+	expect(paths).toEqual(expect.arrayContaining(['README.txt', 'AGENTS.md', 'CLAUDE.md']));
+	expect(paths.some((path) => path.startsWith('layers/'))).toBe(true);
+	expect(paths.some((path) => /^(sprites|\.pixeldoll)(\/|$)/.test(path))).toBe(false);
+	const manifest = layered.find(({ path }) => path === 'manifest.json')!;
+	const json = 'content' in manifest ? manifest.content : repo.blobs.get(manifest.sha)!.toString();
+	expect(JSON.parse(json).export.layout).toBe('pixeldoll-sheets/4');
 	await page.context().close();
 });
 

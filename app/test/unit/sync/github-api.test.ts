@@ -310,7 +310,7 @@ describe('GitHub API', () => {
 		// Replacing a parent folder would remove a library nested anywhere inside it.
 		fake.commitFiles(repo, branch, { 'games/rpg/team/pixeldoll-sync.json': '{}' });
 		await expect(exportTo('games')).rejects.toMatchObject(outside);
-		expect(await api.exportTouchesLibrary(target, (await head()).treeSha, 'games')).toBe(true);
+		expect(await api.exportTouchesLibrary(target, await head(), 'games')).toBe(true);
 		const games = await api.getTreePath(target, (await head()).treeSha, 'games');
 		fake.truncatedTrees.add(games!.sha);
 		await expect(exportTo('games')).rejects.toMatchObject({
@@ -336,6 +336,38 @@ describe('GitHub API', () => {
 			path: 'sprites'
 		});
 		expect(await read('sprites/team/pixeldoll-sync.json')).toBe('{}');
+	});
+
+	it('protects a recoverable custom library even when its marker was removed', async () => {
+		const { fake, repo, head, read, exportHero } = fixture();
+		fake.commitFiles(repo, branch, {
+			'games/rpg/team/pixeldoll-sync.json': '{}',
+			'games/rpg/team/devices/pilot.json': '{}'
+		});
+		const missing = fake.commitFiles(repo, branch, {
+			'games/rpg/team/pixeldoll-sync.json': null
+		});
+		for (const folder of ['games/rpg/team', 'games/rpg/team/new-folder', 'games']) {
+			await expect(exportHero('direct', undefined, folder)).rejects.toMatchObject({
+				code: 'failed',
+				message: 'Choose a folder outside the team library.'
+			});
+		}
+		expect(repo.branches.get(branch)?.sha).toBe(missing);
+		expect(await read('games/rpg/team/devices/pilot.json')).toBe('{}');
+
+		const snapshot = await head();
+		fake.commitFiles(repo, branch, {
+			'new-library/pixeldoll-sync.json': '{}',
+			'new-library/devices/pilot.json': '{}'
+		});
+		fake.commitFiles(repo, branch, {
+			'new-library/pixeldoll-sync.json': null
+		});
+		expect(await exportHero('direct', snapshot, 'new-library/another-export')).toMatchObject({
+			kind: 'conflict',
+			path: 'new-library/another-export'
+		});
 	});
 
 	it('starts a team library only where the folder is still empty', async () => {

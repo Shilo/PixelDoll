@@ -36,6 +36,7 @@
 		fileId,
 		format,
 		resume,
+		walkChanged,
 		onclose
 	}: {
 		entries: readonly ZipEntry[];
@@ -43,6 +44,7 @@
 		format: string;
 		/** Export's choices, with the destination chosen before a sign-in when Export reopened after it. */
 		resume: GitHubExportChoices;
+		walkChanged: boolean;
 		onclose: () => void;
 	} = $props();
 
@@ -183,7 +185,10 @@
 				...resume,
 				repo: repo?.id,
 				branch: branch || undefined,
-				folder: destinationFolder || undefined
+				folder:
+					destinationFolder === `pixeldoll/${fileId}/${format}`
+						? undefined
+						: destinationFolder || undefined
 			});
 			await connectGitHub();
 		});
@@ -228,7 +233,7 @@
 		}
 		const { branch: current } = await github.getBranch(fresh, name);
 		if (
-			(await github.exportTouchesLibrary(fresh, current.treeSha, path)) ||
+			(await github.exportTouchesLibrary(fresh, current, path)) ||
 			[TEAM_FOLDER, ...reserved(fresh, current.name)].some((library) =>
 				foldersOverlap(path, library)
 			)
@@ -445,6 +450,9 @@
 					</div>
 				</dl>
 				<p class="changes">{changes?.join(' · ')}</p>
+				{#if walkChanged}
+					<p class="bu-muted">{t('github.walkChanged')}</p>
+				{/if}
 				{#if review.preview.removed.length}
 					<details class="disclosure removed">
 						<summary

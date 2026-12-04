@@ -216,7 +216,8 @@
 	const OTHER_ENGINES = ENGINES.filter((target) => target.id !== DEFAULT_EXPORT_ENGINE);
 	let preferences = $state.raw<ExportSettings | null>(null);
 	let savedProjects = $state.raw<StoredProject[]>([]);
-	let formatChoice = $state<Engine | null>(null);
+	let resumeGitHub = takeGitHubExport(doc.id);
+	let formatChoice = $state<Engine | null>(resumeGitHub?.engine ?? null);
 	const engine = $derived(formatChoice ?? preferences?.engine ?? DEFAULT_EXPORT_ENGINE);
 	/** Formats whose runtime plays the character's Play mode animations (playRole). */
 	const PLAY_ROLE_ENGINES = new Set<Engine>([
@@ -304,10 +305,9 @@
 		fileId: string;
 		format: string;
 		resume: GitHubExportChoices;
+		walkChanged: boolean;
 	}>();
 	const loadGitHubExport = () => import('./PublishGitHub.svelte');
-	// Back from a GitHub sign-in started here: the same choices, and Commit to GitHub opens again once the export is ready.
-	let resumeGitHub = takeGitHubExport(doc.id);
 	let busy = $state(false);
 	let attempt = $state(0);
 	let includeEditable = $state(resumeGitHub?.includeEditable === true);
@@ -748,7 +748,8 @@
 			entries: result.entries,
 			fileId: result.fileId,
 			format: engine,
-			resume: { ...destination, character: doc.id, includeEditable, walk: walkChoice }
+			resume: { ...destination, character: doc.id, engine, includeEditable, walk: rpgWalk },
+			walkChanged: rpg && !!destination?.walk && destination.walk !== rpgWalk
 		};
 	}
 	$effect(() => {

@@ -4410,6 +4410,7 @@
 		"removePicture": "Entferne das Bild, um dieses Modell zu nutzen."
 	},
 	"github": {
+		"walkChanged": "Die gewählte Laufanimation ist nicht mehr verfügbar. Prüfe den aktualisierten Export.",
 		"intro": "Committe Exporte in deine Repositorys oder teile eine Teambibliothek mit deinem Team.",
 		"signedIn": "Angemeldet als {login}",
 		"exportReady": "Exportieren kann jetzt Figuren in deine Repositorys committen.",

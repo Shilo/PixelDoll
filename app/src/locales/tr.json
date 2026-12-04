@@ -4410,6 +4410,7 @@
 		"removePicture": "Bu modeli kullanmak için görseli kaldırın."
 	},
 	"github": {
+		"walkChanged": "Seçilen yürüme animasyonu artık kullanılamıyor. Güncellenen dışa aktarımı inceleyin.",
 		"intro": "Dışa aktarımları depolarınıza commit olarak gönderin veya ekip kitaplığını ekip arkadaşlarınızla paylaşın.",
 		"signedIn": "Oturum açan hesap: {login}",
 		"exportReady": "Dışa aktarma artık karakterleri depolarınıza commit olarak gönderebilir.",
