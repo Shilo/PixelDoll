@@ -1290,6 +1290,8 @@
 			"actionLayers": "이동 공격 레이어",
 			"directionStrips": "방향별 스트립 포함",
 			"directionStripsHint": "PNG + JSON 전용입니다. GameMaker 등의 도구에 사용할 가로 PNG를 ZIP과 연결된 프로젝트 폴더에 추가합니다.",
+			"mirroredFrames": "반전 프레임 포함",
+			"mirroredFramesHint": "동쪽을 반전한 서쪽처럼 반전된 각 방향을 시트의 별도 행에 저장합니다. 시트를 직접 자르는 도구에 사용합니다. 끄면 시트에 한 번만 저장되고 포함된 런타임이 반전해 표시합니다. Aseprite와 RPG Maker에는 항상 모든 방향이 포함됩니다.",
 			"actionLayersHint": "걸으면서 공격할 때 사용할 수 있는 신체 조각을 ZIP에 추가해요. 플레이 모드에서 ‘공격하면서 걷기’를 꺼도 그 모드의 동작과 허리 설정을 사용해요. 이 레이어는 Phaser, GDevelop, Godot, Unity에서만 사용해요.",
 			"actionLayersOn": "켜짐",
 			"actionLayersOff": "꺼짐",

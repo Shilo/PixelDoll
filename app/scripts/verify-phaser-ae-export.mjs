@@ -14,6 +14,7 @@ import { unzip } from '../src/lib/store/zip.ts';
 import { decodePngBytes, encodePngBytes } from '../src/lib/image/pngraw.ts';
 import { bakedSheetPath } from '../src/lib/export/paths.ts';
 import { sampleTimeline, timelineDuration } from '../src/lib/runtime/timeline.js';
+import { sheetFacing } from '../src/lib/runtime/paperdoll.js';
 import { reviewArchives } from './export-review-fixtures.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
@@ -62,7 +63,12 @@ for (const archive of archives) {
 
 // Each control mutates the delivered runtime; every check that should notice it must fail, or the check proves nothing.
 const CONTROLS = {
-	'wrong-pivot': ['ox: point.x + f.w / 2 - f.x,', 'ox: point.x + f.w / 2 - f.x + 1,'],
+	'wrong-pivot': [
+		'ox: point.x + (flipX ? f.x - f.w / 2 : f.w / 2 - f.x),',
+		'ox: point.x + (flipX ? f.x - f.w / 2 : f.w / 2 - f.x) + 1,'
+	],
+	// mirrored facings the compact sheets do not store must draw flipped
+	'no-flip': ['flip: flipX ? -1 : 1,', 'flip: 1,'],
 	'restart-every-play': [
 		'if (restart || anim !== this.anim || dir !== this.dir || this.completed) {',
 		'if (true) {'
@@ -75,8 +81,8 @@ const CONTROLS = {
 	'no-covers': ['for (const item of shownItems(m, on))', 'for (const item of on)'],
 	'no-hides': ['if (hidden.has(item.slot)) continue;', ''],
 	'wrong-direction': [
-		'findIndex((d) => d.id === direction)',
-		"findIndex((d) => d.id === (direction === 'west' ? 'east' : direction))"
+		'sheetFacing(this.m, direction).row * cells',
+		"sheetFacing(this.m, direction === 'north' ? 'south' : direction).row * cells"
 	],
 	'turn-restarts': [
 		'    this.dir = dir;\n    this.sync();',
@@ -114,6 +120,7 @@ const controlsFor = (archive, world) =>
 					: []),
 				...(archive.label === 'eight-direction-masks-hands-alpha'
 					? [
+							'no-flip',
 							'no-palette',
 							'no-covers',
 							'no-hides',
@@ -269,13 +276,16 @@ async function pixels(page, archive, check) {
 		for (const move of m.rig.animations) {
 			const sheet = await decodePngBytes(archive.files.get(bakedSheetPath(preset.id, move.id)));
 			const specs = [];
-			for (const [row, direction] of m.rig.directions.entries()) {
+			for (const direction of m.rig.directions) {
 				if (move.directions && !move.directions.includes(direction.id)) continue;
+				// Compact sheets store a mirrored facing once, as its source's row drawn flipped.
+				const { row, flipX } = sheetFacing(m, direction.id);
 				let at = 0;
 				for (const frame of move.frames) {
 					const i = specs.length;
 					specs.push({
 						row,
+						flipX,
 						dir: direction.id,
 						cell: frame.cell,
 						at: at + 1,
@@ -310,7 +320,8 @@ async function pixels(page, archive, check) {
 				let bad = null;
 				for (let y = 0; y < size.h && !bad; y++)
 					for (let x = 0; x < size.w && !bad; x++) {
-						const src = ((s.row * size.h + y) * sheet.w + s.cell * size.w + x) * 4,
+						const sx = s.flipX ? size.w - 1 - x : x,
+							src = ((s.row * size.h + y) * sheet.w + s.cell * size.w + sx) * 4,
 							dst = ((s.gy + y) * image.w + s.gx + x) * 4,
 							alpha = sheet.data[src + 3] / 255;
 						for (let c = 0; c < 3; c++) {
@@ -340,7 +351,8 @@ async function overlap(page, archive, check) {
 		pivot = m.export.bakedPivot,
 		preset = m.presets.filter((p) => m.export.baked.includes(p.id)).at(-1),
 		move = m.rig.animations[0],
-		row = m.rig.directions.findIndex((d) => !move.directions || move.directions.includes(d.id)),
+		dir = m.rig.directions.find((d) => !move.directions || move.directions.includes(d.id)).id,
+		{ row, flipX } = sheetFacing(m, dir),
 		cell = move.frames[0].cell,
 		front = { x: 200 + pivot.x, y: 200 + pivot.y },
 		// A 12-unit green prop whose bottom edge is 2 units below the front doll's feet must draw over it: in a top-down
@@ -375,7 +387,7 @@ async function overlap(page, archive, check) {
 			});
 			await t.game.advance(1 / 60);
 		},
-		{ preset: preset.id, clip: move.id, dir: m.rig.directions[row].id, pairs, prop }
+		{ preset: preset.id, clip: move.id, dir, pairs, prop }
 	);
 	const image = await shot(page),
 		sheet = await decodePngBytes(archive.files.get(bakedSheetPath(preset.id, move.id)));
@@ -385,7 +397,8 @@ async function overlap(page, archive, check) {
 	for (const at of pairs.flat())
 		for (let y = 0; y < size.h; y++)
 			for (let x = 0; x < size.w; x++) {
-				const src = ((row * size.h + y) * sheet.w + cell * size.w + x) * 4,
+				const src =
+						((row * size.h + y) * sheet.w + cell * size.w + (flipX ? size.w - 1 - x : x)) * 4,
 					alpha = sheet.data[src + 3] / 255,
 					dst = (at.y - pivot.y + y) * image.w + at.x - pivot.x + x;
 				if (!alpha) continue;
@@ -424,7 +437,15 @@ async function behavior(page, archive, check) {
 			d.emit({ add: (x, y, w, h, frame) => out.push(frame) }, 1);
 			return out.map((frame, i) => {
 				const local = frame - game.assets.frames(d.placed[i].key);
-				return `${m.rig.directions[Math.floor(local / cells)].id}/${local % cells}`;
+				// A stored row drawn flipped shows the facing that mirrors it.
+				const stored = (m.export.rows ?? m.rig.directions.map((x) => x.id))[
+						Math.floor(local / cells)
+					],
+					shownDir =
+						d.placed[i].flip < 0
+							? m.rig.directions.find((x) => x.mirrorOf === stored && x.id === d.dir)?.id
+							: stored;
+				return `${shownDir}/${local % cells}`;
 			});
 		};
 		const state = (d) =>

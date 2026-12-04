@@ -31,7 +31,8 @@ this file first, then the doc for your engine in docs/, which names the files to
 - Every layer shares the body cell: draw it at the same position, pivoted at rig.pivot. The pivot is a pixel-edge
   point: the cell boundary at rig.pivot (usually the feet) sits on the object's x, y. A layer with its own cell and
   pivot in manifest.json overrides both; use the values it declares.
-- A sheet's rows follow rig.directions and its columns are stored cells. Play rig.animations[].frames in order, each entry
+- A sheet's rows follow export.rows when manifest.json lists it, otherwise rig.directions, and its columns are stored
+  cells. Play rig.animations[].frames in order, each entry
   for its own milliseconds, repeated cell indices included. Repeat only when that move's loop is true.
 - Draw layers by their z (items[].layers[].z). A slot's zOverrides then win in this order: per cell, then per move, then
   per direction, the last matching entry winning. Equal z breaks by slot order in manifest.json, back layer before front
@@ -47,7 +48,8 @@ this file first, then the doc for your engine in docs/, which names the files to
 - With moving attack layers enabled, turning the gait away during a layered action holds the last gait cell in the
   action's facing. Turning back resumes drawing the current gait cell. Both clocks keep running. An unsupported
   outfit can downgrade the action to full for the rest of that action.
-- Mirroring is already baked into the exported views; do not flip a sheet that manifest.json lists on its own.
+- A rig direction missing from export.rows mirrors its rig.directions[].mirrorOf source: draw the source's row flipped
+  horizontally about each layer's pivot (always its cell's center). Never flip a direction that has its own row.
 - Resolve the manifest's sheet paths relative to manifest.json. Keep those paths when copying the assets.
 
 ## Play mode actions: idle, walk, run, jump, attack
@@ -302,11 +304,13 @@ Start with manifest.json. Load the paths from items[].layers[].sheets relative t
 sourceSheets where present and apply exact RGB swaps using the source ramp, material defaults, linked selections and
 the outfit's requested variants.
 
-A grid's rows follow rig.directions, including mirrored views. Select the column from the current playlist entry
+A grid's rows follow export.rows when present (layout pixeldoll-sheets/3), otherwise rig.directions. A rig direction
+missing from export.rows mirrors its mirrorOf source: draw that row flipped horizontally about the layer's pivot, which
+is the cell's center. Select the column from the current playlist entry
 (rig.animations[].frames[].cell). Keep repeated entries and time each entry with its own ms value. Repeat only when
 the clip's loop flag is true. Draw the resolved visible layers in depth order, offset by each layer's own pivot.
 
-When the package includes extras/strips/, each horizontal strip is one grid row. The _stripN suffix lets GameMaker
+When the package includes extras/strips/, each horizontal strip is one direction, mirrored directions included. The _stripN suffix lets GameMaker
 split the image into N stored cells. When sprites/outfits/ is present, each grid is a flattened outfit with the dimensions
 and pivot from export.bakedCell and export.bakedPivot.
 `;
@@ -404,7 +408,9 @@ export function packageReadme(
 	} else {
 		contents.push(
 			'manifest.json describes the rig, clips, layers, colors and outfits. Read sheet paths relative to this file.',
-			'sprites/layers/ has one PNG grid per layer and clip. Rows follow rig direction order, including mirrored views.',
+			m.export?.rows
+				? 'sprites/layers/ has one PNG grid per layer and clip. Rows follow export.rows. Draw a direction missing there from its mirrorOf source row, flipped horizontally.'
+				: 'sprites/layers/ has one PNG grid per layer and clip. Rows follow rig direction order, including mirrored views.',
 			'Columns are stored cells, including transparent cells. The playlist controls playback order, timing and looping.',
 			'Use each layer’s cell size and pivot. Use nearest-neighbor filtering and whole-pixel positions.'
 		);

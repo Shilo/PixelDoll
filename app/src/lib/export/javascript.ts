@@ -52,18 +52,19 @@ export async function loadPaperdoll(manifestUrl, { signal } = {}) {
   try {
     const { manifest, base } = await read(manifestUrl, async (response) => {
       const manifest = await response.json();
-      if (manifest.export?.layout !== 'pixeldoll-sheets/2' || !manifest.rig?.animations?.length)
+      if (!['pixeldoll-sheets/2', 'pixeldoll-sheets/3'].includes(manifest.export?.layout) || !manifest.rig?.animations?.length)
         throw new Error('Expected a PixelDoll layer-sheet manifest');
       return { manifest, base: response.url || manifestUrl };
     });
     const sheets = new Map();
     const grids = new Map();
+    const rows = sheetRows(manifest).length;
     for (const { layers } of manifest.items) for (const layer of layers) {
       const { w, h } = layerFrame(manifest.rig, layer);
       for (const clip of manifest.rig.animations) {
         for (const path of [layer.sourceSheets?.[clip.id] ?? layer.sheets[clip.id],
           layer.actionSheets?.lower?.[clip.id], layer.actionSheets?.upper?.[clip.id]]) {
-          if (path) grids.set(path, { w: w * clip.cells, h: h * manifest.rig.directions.length });
+          if (path) grids.set(path, { w: w * clip.cells, h: h * rows });
         }
       }
     }
@@ -246,10 +247,12 @@ export class Paperdoll {
         .map((draw) => ({ ...draw, ...walk, part: null, point: { x: 0, y: 0 } })) : [];
     return draws.map(({ item, layer, clip, direction, cell, part, point, z }) => {
       const { w, h, x, y } = layerFrame(rig, layer);
+      const { row, flipX } = sheetFacing(this.manifest, direction);
       return {
         sheet: part ? layer.actionSheets[part][clip] : layer.sourceSheets?.[clip] ?? layer.sheets[clip],
-        sx: cell * w, sy: rig.directions.findIndex((dir) => dir.id === direction) * h,
-        x: point.x - x, y: point.y - y, w, h, z, item: item.id, layer: layer.id,
+        sx: cell * w, sy: row * h, flipX,
+        // A flipped cell mirrors about its pivot.
+        x: point.x - (flipX ? w - x : x), y: point.y - y, w, h, z, item: item.id, layer: layer.id,
         colors: paletteMap(this.manifest, item, this.#variants)
       };
     });
@@ -265,7 +268,7 @@ export class Paperdoll {
       ? unionFrame([this.#bounds, ...layers.map(({ w, h, x, y }) => ({ w, h, x: -x, y: -y }))])
       : this.#bounds;
     const frame = { ...bounds, data: new Uint8ClampedArray(bounds.w * bounds.h * 4) };
-    for (const { sheet, sx, sy, x, y, w, h, colors } of layers) {
+    for (const { sheet, sx, sy, flipX, x, y, w, h, colors } of layers) {
       const source = sheets.get(sheet);
       if (!source) throw new Error('PixelDoll: missing decoded sheet ' + sheet);
       const data = new Uint8ClampedArray(w * h * 4);
@@ -273,7 +276,7 @@ export class Paperdoll {
         const start = ((sy + row) * source.w + sx) * 4;
         data.set(source.data.subarray(start, start + w * 4), row * w * 4);
       }
-      const image = { w, h, data };
+      const image = flipX ? flipH({ w, h, data }) : { w, h, data };
       over(frame, colors.size ? applyPalette(image, colors) : image, bounds.x + x, bounds.y + y);
     }
     this.#poseKey = key;
@@ -296,6 +299,8 @@ export interface PaperdollAssets {
 export interface LayerDraw {
   sheet: string;
   sx: number; sy: number; w: number; h: number;
+  /** Draw the source rectangle mirrored horizontally (a direction stored as its mirror's row). */
+  flipX: boolean;
   x: number; y: number; z: number;
   item: string; layer: string;
   colors: ReadonlyMap<number, number>;
@@ -333,7 +338,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 9,
+	revision: 10,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },
@@ -411,8 +416,10 @@ bytes into its own image or linear memory.
 
 Use layers() to render the pieces yourself, back to front in the returned order. Each command gives
 a manifest-relative sheet path, a source rectangle (sx, sy, w, h) and a destination (x, y) relative to
-the doll's pivot. Preserve array order when batching. Layers can share a z value. Mirrors are
-already in the sheets. colors maps packed 0xRRGGBB values to replacements for that item.
+the doll's pivot. Preserve array order when batching. Layers can share a z value. When flipX is true,
+draw the rectangle mirrored horizontally at that destination: the sheets store a mirrored facing
+(west mirroring east, for example) once, as its source's row. colors maps packed 0xRRGGBB values to
+replacements for that item.
 For exact recoloring, use applyPalette on decoded straight RGBA or apply the map in a shader
 before blending. If your renderer manages textures and recoloring, use new Paperdoll({ manifest })
 to get commands without decoded sheets. The supplied applyPalette helper needs CPU pixels from

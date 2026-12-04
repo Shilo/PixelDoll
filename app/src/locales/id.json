@@ -1290,6 +1290,8 @@
 			"actionLayers": "Lapisan serangan sambil berjalan",
 			"directionStrips": "Sertakan strip per arah",
 			"directionStripsHint": "Khusus PNG + JSON. Menambahkan PNG horizontal untuk alat seperti GameMaker ke ZIP dan folder proyek tertaut.",
+			"mirroredFrames": "Sertakan frame cermin",
+			"mirroredFramesHint": "Menyimpan setiap tampilan cermin, misalnya barat yang mencerminkan timur, di baris sheet tersendiri untuk alat yang memotong sheet sendiri. Jika tidak, sheet menyimpannya sekali dan runtime yang disertakan membaliknya. Aseprite dan RPG Maker selalu menyertakan setiap tampilan.",
 			"actionLayersHint": "Menambahkan bagian tubuh untuk serangan sambil berjalan yang kompatibel ke ZIP. Memakai pengaturan gerakan dan pinggang dari mode bermain, meski \"Berjalan saat menyerang\" dimatikan di sana. Hanya Phaser, GDevelop, Godot, dan Unity yang memakai lapisan ini.",
 			"actionLayersOn": "Aktif",
 			"actionLayersOff": "Nonaktif",

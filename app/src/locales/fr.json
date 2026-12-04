@@ -1326,6 +1326,8 @@
 			"actionLayers": "Calques d’attaque en mouvement",
 			"directionStrips": "Inclure les bandes par direction",
 			"directionStripsHint": "Pour PNG + JSON uniquement. Ajoute au ZIP et au dossier de projet lié des PNG horizontaux pour des outils comme GameMaker.",
+			"mirroredFrames": "Inclure les images en miroir",
+			"mirroredFramesHint": "Enregistre chaque vue en miroir, comme l’ouest en miroir de l’est, dans ses propres lignes de planche pour les outils qui découpent eux-mêmes les planches. Sinon, les planches l’enregistrent une seule fois et les runtimes inclus la retournent. Aseprite et RPG Maker incluent toujours toutes les vues.",
 			"actionLayersHint": "Ajoute au ZIP des fragments du corps pour les attaques compatibles en marchant. Utilise les réglages de mouvement et de taille du mode jeu, même si « Marcher en attaquant » y est désactivé. Seuls Phaser, GDevelop, Godot et Unity utilisent ces calques.",
 			"actionLayersOn": "Activé",
 			"actionLayersOff": "Désactivé",

@@ -9,6 +9,7 @@ import {
 } from '../../src/lib/rig/rig.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
+import { sheetFacing } from '../../src/lib/runtime/paperdoll.js';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellImg } from '../../src/lib/compose/compose.ts';
@@ -250,12 +251,21 @@ test.each(cases)(
 		expect(unity.directions).toEqual(requested);
 		const visibleBody = m.items.find((it) => it.id === m.presets[0].items.base)!;
 		const grid = await decodePngBytes(files.get(visibleBody.layers[0].sheets!.idle)!);
-		expect(grid).toMatchObject({ w: 128, h: requested.length * 64 });
-		const westY = requested.indexOf('west') * 64;
+		// Sheets store a mirrored view once, as its source's row; an independent west keeps its own.
+		const stored = m.export!.rows ?? requested;
+		expect(stored).toEqual(
+			independent
+				? requested
+				: requested.filter((id) => !rig.directions.find((d) => d.id === id)!.mirrorOf)
+		);
+		expect(grid).toMatchObject({ w: 128, h: stored.length * 64 });
+		const facing = sheetFacing(m, 'west');
+		expect(facing.flipX).toBe(!independent);
+		const shown = facing.flipX ? flipH(west) : west;
 		for (let y = 0; y < 64; y++) {
-			const start = (westY + y) * grid.w * 4;
+			const start = (facing.row * 64 + y) * grid.w * 4;
 			expect(grid.data.subarray(start, start + 64 * 4)).toEqual(
-				west.data.subarray(y * 64 * 4, (y + 1) * 64 * 4)
+				shown.data.subarray(y * 64 * 4, (y + 1) * 64 * 4)
 			);
 		}
 		expect(text.decode(files.get(`godot/${visibleBody.id}_main.tres`))).toContain('&"idle_west"');

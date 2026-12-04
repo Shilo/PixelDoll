@@ -438,7 +438,9 @@ func color(doll: Node, slot: String) -> Color:
 	return node.sprite_frames.get_frame_texture(node.animation, node.frame).get_image().get_pixel(32, 21)
 func state_marked(doll: Node, slot: String, x: int) -> bool:
 	var node: AnimatedSprite2D = doll.get_node(slot + "_fg")
-	return node.sprite_frames.get_frame_texture(node.animation, node.frame).get_image().get_pixel(x, 5) == Color8(0, 200, 0)
+	var image := node.sprite_frames.get_frame_texture(node.animation, node.frame).get_image()
+	# The displayed pixel: a mirrored view shows its source's frame through flip_h.
+	return image.get_pixel(image.get_width() - 1 - x if node.flip_h else x, 5) == Color8(0, 200, 0)
 func _initialize() -> void:
 	run.call_deferred()
 func run() -> void:
@@ -562,6 +564,10 @@ func run() -> void:
 	check(state_marked(doll, "base", 5) and state_marked(doll, "hair", 5), "Completed State holds its cell on every layer")
 	doll.play_anim("ready-stance", "west")
 	check(doll.body.frame == 0 and state_marked(doll, "base", 58) and state_marked(doll, "hair", 58), "Mirrored State shows the mirrored State cell")
+	check(doll.body.flip_h and doll.get_node("hair_fg").flip_h, "A compact mirrored view flips every layer")
+	doll.play_anim("ready-stance", "south")
+	check(not doll.body.flip_h and not doll.get_node("hair_fg").flip_h, "A stored view is not flipped")
+	doll.play_anim("ready-stance", "west")
 	doll.play_anim("walk-fast", "south")
 	check(doll.body.animation == "walk-fast_south" and doll.body.frame == 0 and doll.body.is_playing() and not state_marked(doll, "base", 5), "Selecting a Move after a State starts the Move")
 	doll.play_anim("once", "south", true)

@@ -136,7 +136,7 @@ function load(game, base, id, data) {
     m._sources = {};
     const entries = [];
     for (const it of m.items) for (const l of it.layers) for (const a of m.rig.animations) {
-      const { w, h } = layerFrame(m.rig, l), grid = { w, h, cols: a.cells, rows: m.rig.directions.length, exact: recolorable(it) };
+      const { w, h } = layerFrame(m.rig, l), grid = { w, h, cols: a.cells, rows: sheetRows(m).length, exact: recolorable(it) };
       entries.push({ key: texKey(m, it.id, l.id, a.id), sheet: l.sourceSheets?.[a.id] ?? l.sheets[a.id], ...grid });
       for (const part of ['lower', 'upper']) {
         const sheet = l.actionSheets?.[part]?.[a.id];
@@ -403,7 +403,7 @@ export class Paperdoll {
   }
 
   frameIndex(direction, cell, cells) {
-    return this.m.rig.directions.findIndex((d) => d.id === direction) * cells + cell;
+    return sheetFacing(this.m, direction).row * cells + cell;
   }
 
   /** Records each layer's frame and offset from the pivot in draw order, when the pose or appearance changed. */
@@ -417,10 +417,13 @@ export class Paperdoll {
     const placed = [];
     const show = (item, layer, clip, part, direction, at, point) => {
       const f = layerFrame(this.m.rig, layer), key = paletteGrid(this.game, this.m, item, layer, clip, part, this.variants);
+      // A mirrored facing the sheets do not store draws its source's cell flipped about the pivot.
+      const { flipX } = sheetFacing(this.m, direction);
       placed.push({
         key,
         frame: this.game.assets.frames(key) + this.frameIndex(direction, at, this.m.rig.animations.find((a) => a.id === clip).cells),
-        w: f.w, h: f.h, ox: point.x + f.w / 2 - f.x, oy: point.y + f.h / 2 - f.y
+        w: f.w, h: f.h, flip: flipX ? -1 : 1,
+        ox: point.x + (flipX ? f.x - f.w / 2 : f.w / 2 - f.x), oy: point.y + f.h / 2 - f.y
       });
     };
     // A whole-body action needs no gait; a layered one was only allowed with one.
@@ -461,7 +464,7 @@ export class Paperdoll {
     const bx = b.w / 2 - b.x, by = b.h / 2 - b.y;
     for (const part of this.placed) {
       const ox = (part.ox - bx) * sx, oy = (part.oy - by) * sy;
-      out.add(cx + ox * cos - oy * sin, cy + ox * sin + oy * cos, part.w, part.h, part.frame, this.tinted.packed, rot, sx, sy, a.alpha);
+      out.add(cx + ox * cos - oy * sin, cy + ox * sin + oy * cos, part.w, part.h, part.frame, this.tinted.packed, rot, sx * part.flip, sy, a.alpha);
     }
   }
 
@@ -598,7 +601,7 @@ export class Paperdoll<G extends PaperdollGame = PaperdollGame> {
 `;
 
 export const phaserAeRuntime = {
-	revision: 16,
+	revision: 17,
 	files: [
 		{ name: 'paperdoll.js', data: PAPERDOLL_AE_JS },
 		{ name: 'paperdoll.d.ts', data: PAPERDOLL_AE_DTS },

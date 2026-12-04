@@ -3,7 +3,7 @@
 import type { Manifest } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
 import { layerFrame, resolveZ } from '../compose/compose.ts';
-import { baseSlot } from '../runtime/paperdoll.js';
+import { baseSlot, sheetFacing } from '../runtime/paperdoll.js';
 import { boundedFileStem } from './paths.ts';
 
 const q = JSON.stringify;
@@ -31,7 +31,10 @@ export function spriteFramesTres(
 		anims: string[] = [];
 	for (const a of clips) {
 		const msBase = Math.min(...a.frames.map((f) => f.ms));
-		rig.directions.forEach((d, r) => {
+		// Every facing gets an animation; a mirrored facing the sheets do not store uses its source's row, and the
+		// controller flips the node.
+		rig.directions.forEach((d) => {
+			const r = sheetFacing(m, d.id).row;
 			for (let c = 0; c < a.cells; c++)
 				subs.push(
 					`[sub_resource type="AtlasTexture" id=${rid(`${a.id}_${d.id}_${c}`)}]\natlas = ExtResource(${rid(a.id)})\nregion = Rect2(${c * w}, ${r * h}, ${w}, ${h})\nfilter_clip = true\n`
@@ -578,6 +581,7 @@ func _render_action() -> void:
 		var draw: Dictionary = draws[i]
 		var node := _action_nodes[i]
 		node.texture = draw["texture"]
+		node.flip_h = _flipped(_action_dir)
 		node.offset = draw["pivot"]
 		node.position = draw["position"]
 		node.z_index = mini(4096, start + i)
@@ -779,7 +783,9 @@ func _sync() -> void:
 	var frames: Array = _find(manifest["rig"]["animations"], anim)["frames"]
 	var cell := int(frames[mini(body.frame, frames.size() - 1)]["cell"])
 	var visible := []
+	var flipped := _flipped(dir)
 	for node in _layers():
+		node.flip_h = flipped
 		var it := _find(manifest["items"], _shown_in(node.get_meta("slot"), outfit))
 		var layer := _find(it.get("layers", []), node.get_meta("role"), "role")
 		node.visible = not layer.is_empty() and not state["hidden"].has(node.get_meta("slot"))
@@ -871,6 +877,13 @@ func _z(slot: String, layer: Dictionary, cell: int, a: String, d: String) -> int
 	return z
 
 
+## A mirrored facing the sheets do not store (absent from export.rows) plays its source's frames, flipped about the
+## pivot. Compact exports keep every layer's pivot on its cell's center, so flip_h within the cell is that flip.
+func _flipped(d: String) -> bool:
+	var rows = manifest.get("export", {}).get("rows")
+	return rows is Array and not rows.has(d)
+
+
 func _layers() -> Array:
 	return get_children().filter(func(n): return n is AnimatedSprite2D and n.has_meta("slot"))
 
@@ -903,7 +916,7 @@ func _find(list: Array, id: String, key := "id") -> Dictionary:
 `;
 
 export const godotRuntime = {
-	revision: 7,
+	revision: 8,
 	files: [{ name: 'paperdoll.gd', data: PAPERDOLL_GD }]
 };
 

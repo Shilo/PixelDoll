@@ -330,6 +330,7 @@ async function buildFiles(
 		engine: link.engine,
 		baked: settings.dressedCharacterSheets,
 		directionStrips: settings.directionStrips,
+		mirroredFrames: settings.mirroredFrames,
 		look: input.look,
 		settings,
 		projectData: input.projectData,

@@ -16,6 +16,7 @@ import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { characterRecordedCost } from '../../src/lib/store/generation.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { composeCell } from '../../src/lib/compose/compose.ts';
 import * as core from '../../src/lib/runtime/paperdoll.js';
@@ -716,16 +717,18 @@ test('the exported runtime equips an unfitted copy and draws it exactly as the a
 		const grid = await decodePngBytes(file(path));
 		const moves = app.manifest.rig.animations;
 		const { id: savedClip, cells } = moves.find((move) => moveExportId(move, moves) === clip)!;
-		expect({ w: grid.w, h: grid.h }).toEqual({ w: cells * w, h: 2 * h });
-		for (const [row, { id: dir }] of manifest.rig.directions.entries())
+		// North mirrors south, so the sheet stores south's row once and readers flip it.
+		expect({ w: grid.w, h: grid.h }).toEqual({ w: cells * w, h });
+		for (const { id: dir } of manifest.rig.directions)
 			for (let cell = 0; cell < cells; cell++) {
 				const expected = core.cellImg(app, layer, savedClip, dir, cell) ?? makeImg(w, h);
+				const { row, flipX } = core.sheetFacing(manifest, dir);
 				const pixels = makeImg(w, h);
 				for (let y = 0; y < h; y++) {
 					const start = ((row * h + y) * grid.w + cell * w) * 4;
 					pixels.data.set(grid.data.subarray(start, start + w * 4), y * w * 4);
 				}
-				expect(pixels).toEqual(expected);
+				expect(flipX ? flipH(pixels) : pixels).toEqual(expected);
 			}
 	}
 

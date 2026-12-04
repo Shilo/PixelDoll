@@ -665,6 +665,7 @@
 					baked: b,
 					includeEditable: editable,
 					directionStrips: exportPreferences?.directionStrips,
+					mirroredFrames: exportPreferences?.mirroredFrames,
 					look,
 					settings: exportPreferences!,
 					projectData: editableData(rec),
@@ -948,6 +949,23 @@
 			</label>
 			<p class="bu-muted settings-description" id="export-strips-description">
 				{t('export.settings.directionStripsHint')}
+			</p>
+		</div>
+		<hr class="bu-separator export-divider" />
+		<div class="export-dressed" data-setting="mirrored-frames" tabindex="-1">
+			<label class="check">
+				<input
+					type="checkbox"
+					checked={preferences?.mirroredFrames ?? false}
+					disabled={saving || !ready}
+					aria-describedby="export-mirrored-description"
+					onchange={(e) =>
+						changeSetting(e.currentTarget, { mirroredFrames: e.currentTarget.checked })}
+				/>
+				<span class="settings-label">{t('export.settings.mirroredFrames')}</span>
+			</label>
+			<p class="bu-muted settings-description" id="export-mirrored-description">
+				{t('export.settings.mirroredFramesHint')}
 			</p>
 		</div>
 		<hr class="bu-separator export-divider" />

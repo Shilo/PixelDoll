@@ -736,9 +736,17 @@ try {
 																		canvas.width,
 																		canvas.height
 																	).data;
-																	for (const [row, direction] of m.rig.directions.entries()) {
+																	for (const direction of m.rig.directions) {
 																		if (move.directions && !move.directions.includes(direction.id))
 																			continue;
+																		// The manifest's reader rule, independent of the runtime: a view absent from
+																		// export.rows is its mirrorOf source's row, mirrored.
+																		const rows =
+																			m.export.rows ?? m.rig.directions.map(({ id }) => id);
+																		const mirrored = !rows.includes(direction.id);
+																		const row = rows.indexOf(
+																			mirrored ? direction.mirrorOf : direction.id
+																		);
 																		doll.play(
 																			move.id,
 																			control === 'wrong-direction' && direction.id === 'west'
@@ -777,7 +785,7 @@ try {
 																					const source =
 																						((row * size.h + y) * canvas.width +
 																							frame.cell * size.w +
-																							x) *
+																							(mirrored ? size.w - 1 - x : x)) *
 																						4;
 																					const target = (y * size.w + x) * 4,
 																						alpha = expected[source + 3] / 255;

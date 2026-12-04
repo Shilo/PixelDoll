@@ -3,6 +3,7 @@ import type { Manifest } from '../store/manifest.ts';
 import type { Img } from '../image/png.ts';
 import type { OutFile } from './generic.ts';
 import { layerFrame } from '../compose/compose.ts';
+import { sheetFacing } from '../runtime/paperdoll.js';
 import { runtimeSources } from '../runtime/sources.ts';
 
 /** Stable character identity for a GDevelop library. */
@@ -126,6 +127,8 @@ ${Object.values(runtimeSources)
       let node = d.nodes.get(key);
       if (!node) { node = scene.createObject(name); if (!node) throw new Error('PixelDoll: missing Sprite ' + name); d.nodes.set(key, node); }
       node.setLayer(d.layer); node.hide(false); node.setAnimationName(JSON.stringify(part ? [clip, direction, part] : [clip, direction])); node.setAnimationFrame(cell); node.pauseAnimation();
+      // A mirrored facing's frames are its source's cells; the Sprite flips them about its centered origin.
+      node.flipX(sheetFacing(m, direction).flipX);
       node.setPosition(d.x + point.x, d.y + point.y);
       node.updatePreRender(scene);
       const ai = m.rig.animations.findIndex((v) => v.id === clip), row = m.rig.directions.findIndex((v) => v.id === direction);
@@ -198,10 +201,12 @@ export function gdevelopFiles(m: Manifest, sheets: Map<string, Img>): OutFile[] 
 						centerPoint: { automatic: true, name: 'centre', x: 0, y: 0 },
 						customCollisionMask: []
 					});
+					// A mirrored facing the sheets do not store reuses its source's cells; the runtime flips the Sprite.
+					const stored = sheetFacing(m, dir.id).row;
 					const copyCell = (sheet: Img, cell: number) => {
 						const data = new Uint8ClampedArray(f.w * f.h * 4);
 						for (let y = 0; y < f.h; y++) {
-							const start = ((row * f.h + y) * sheet.w + cell * f.w) * 4;
+							const start = ((stored * f.h + y) * sheet.w + cell * f.w) * 4;
 							data.set(sheet.data.subarray(start, start + f.w * 4), y * f.w * 4);
 						}
 						return { w: f.w, h: f.h, data };

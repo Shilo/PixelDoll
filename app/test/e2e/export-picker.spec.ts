@@ -1862,12 +1862,19 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 		const { data, w, h, x, y } = doll.frame();
 		const bakedUrl = new URL('sprites/outfits/current/walk.png', manifestUrl);
 		const baked = await decodePngBytes(new Uint8Array(await (await fetch(bakedUrl)).arrayBuffer()));
-		const row = asset.manifest.rig.directions.findIndex((dir: { id: string }) => dir.id === 'west');
+		// The manifest's reader rule: a mirrored view the sheets do not store is its source's row, flipped.
+		const { rig, export: info } = asset.manifest;
+		const rows: string[] = info.rows ?? rig.directions.map((dir: { id: string }) => dir.id);
+		const mirror = rig.directions.find((dir: { id: string }) => dir.id === 'west').mirrorOf;
+		const flip = !rows.includes('west');
+		const row = rows.indexOf(flip ? mirror : 'west');
 		const expected = new Uint8ClampedArray(w * h * 4);
-		for (let line = 0; line < h; line++) {
-			const start = ((row * h + line) * baked.w + doll.cell * w) * 4;
-			expected.set(baked.data.subarray(start, start + w * 4), line * w * 4);
-		}
+		for (let line = 0; line < h; line++)
+			for (let column = 0; column < w; column++) {
+				const start =
+					((row * h + line) * baked.w + doll.cell * w + (flip ? w - 1 - column : column)) * 4;
+				expected.set(baked.data.subarray(start, start + 4), (line * w + column) * 4);
+			}
 		const canvas = (width: number, height: number) => {
 			const surface = document.createElement('canvas');
 			surface.width = width;
@@ -1900,11 +1907,13 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 				`#version 300 es
 				precision highp float;
 				uniform highp sampler2D sheet;
-				uniform vec2 size, destination, origin;
+				uniform vec2 size, destination, origin, dimensions;
+				uniform bool flip;
 				out vec4 color;
 				void main() {
-					vec2 pixel = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
-					color = texelFetch(sheet, ivec2(pixel - destination + origin), 0);
+					vec2 local = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) - destination;
+					if (flip) local.x = dimensions.x - local.x;
+					color = texelFetch(sheet, ivec2(local + origin), 0);
 				}`
 			]
 		] as const) {
@@ -1923,6 +1932,7 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 		const destination = gl.getUniformLocation(program, 'destination');
 		const dimensions = gl.getUniformLocation(program, 'dimensions');
 		const origin = gl.getUniformLocation(program, 'origin');
+		const flipped = gl.getUniformLocation(program, 'flip');
 		gl.enable(gl.BLEND);
 		gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -1941,7 +1951,12 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 			source.getContext('2d')!.putImageData(new ImageData(sheet.data, sheet.w, sheet.h), 0, 0);
 			const left = x + draw.x,
 				top = y + draw.y;
-			ctx.drawImage(source, draw.sx, draw.sy, draw.w, draw.h, left, top, draw.w, draw.h);
+			// flipX: draw the rectangle mirrored in place, as every renderer below does.
+			ctx.save();
+			ctx.translate(draw.flipX ? left + draw.w : left, top);
+			ctx.scale(draw.flipX ? -1 : 1, 1);
+			ctx.drawImage(source, draw.sx, draw.sy, draw.w, draw.h, 0, 0, draw.w, draw.h);
+			ctx.restore();
 			const texture = gl.createTexture();
 			gl.bindTexture(gl.TEXTURE_2D, texture);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -1959,6 +1974,7 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 			gl.uniform2f(destination, left, top);
 			gl.uniform2f(dimensions, draw.w, draw.h);
 			gl.uniform2f(origin, draw.sx, draw.sy);
+			gl.uniform1i(flipped, draw.flipX ? 1 : 0);
 			gl.drawArrays(gl.TRIANGLES, 0, 6);
 			const url = source.toDataURL();
 			const viewport = document.createElementNS(ns, 'svg');
@@ -1972,9 +1988,13 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 			svgImage.setAttribute('width', String(sheet.w));
 			svgImage.setAttribute('height', String(sheet.h));
 			viewport.append(svgImage);
-			svg.append(viewport);
+			const mirror = document.createElementNS(ns, 'g');
+			if (draw.flipX)
+				mirror.setAttribute('transform', `translate(${2 * left + draw.w} 0) scale(-1 1)`);
+			mirror.append(viewport);
+			svg.append(mirror);
 			const clip = document.createElement('div');
-			clip.style.cssText = `position:absolute; overflow:hidden; left:${left}px; top:${top}px; width:${draw.w}px; height:${draw.h}px`;
+			clip.style.cssText = `position:absolute; overflow:hidden; left:${left}px; top:${top}px; width:${draw.w}px; height:${draw.h}px${draw.flipX ? '; transform:scaleX(-1)' : ''}`;
 			const image = new Image();
 			image.style.cssText = `position:absolute; left:${-draw.sx}px; top:${-draw.sy}px; image-rendering:pixelated`;
 			image.src = url;
@@ -2517,7 +2537,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 50 : 49})`;
+	const placeholder = `Search (${folderAvailable ? 51 : 50})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');

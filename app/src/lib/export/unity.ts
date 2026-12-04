@@ -6,8 +6,8 @@ import { handHides, hidesOf, layerFrame, variantCovers } from '../compose/compos
 import { portableAssetName } from './paths.ts';
 import { exportUnit } from '../rig/rig.ts';
 
-const UNITY_RUNTIME_REVISION = 8;
-const UNITY_RUNTIME_FORMAT = 2;
+const UNITY_RUNTIME_REVISION = 9;
+const UNITY_RUNTIME_FORMAT = 3;
 
 function exportId(m: Manifest): string {
 	// Namespace + assembly identity: importing different characters must not define duplicate C# types.
@@ -44,6 +44,8 @@ export function unityJson(m: Manifest, folder = false) {
 				cells: pair.cells.map((cell) => (cell ? { ...cell, eligible: true } : { eligible: false }))
 			})) ?? [],
 		directions: rig.directions.map((d) => d.id),
+		rows: m.export?.rows ?? rig.directions.map((d) => d.id),
+		mirrorOf: rig.directions.map((d) => d.mirrorOf ?? ''),
 		roles: Object.entries(m.export?.roles ?? {}).flatMap(([role, candidates]) =>
 			(candidates ?? []).map(({ clip, directions }) => ({ role, clip, directions }))
 		),
@@ -140,6 +142,8 @@ namespace PixelDoll
         public int cellW, cellH, pivotX, pivotY;
         public float ppu;
         public string[] directions;
+        /// Sheet rows top to bottom (pixeldoll-sheets/3), and each direction's mirror source ("" for none).
+        public string[] rows, mirrorOf;
         public PdRole[] roles;
         public PdAnim[] animations;
         public PdActionPair[] actionPairs;
@@ -149,6 +153,21 @@ namespace PixelDoll
         public PdEquip[] preset;
         public PdMaterial[] materials;
         public PdPreset[] presets;
+
+        /// Sheet rows; earlier exports store every direction.
+        public int RowCount => rows != null && rows.Length > 0 ? rows.Length : directions.Length;
+
+        /// The sheet row that stores a direction. A mirrored direction the sheets do not store is its source's row,
+        /// drawn flipped about the pivot (compact exports keep every pivot on its cell's center).
+        public int Row(string dir, out bool flip)
+        {
+            var stored = rows != null && rows.Length > 0 ? rows : directions;
+            int row = Array.IndexOf(stored, dir);
+            flip = row < 0;
+            if (!flip) return row;
+            int i = Array.IndexOf(directions, dir);
+            return i >= 0 && mirrorOf != null && i < mirrorOf.Length ? Array.IndexOf(stored, mirrorOf[i]) : -1;
+        }
     }
 
     /// The Animator drives a hidden clock; visible layers follow its frame name so recoloring cannot disturb playback.
@@ -661,6 +680,8 @@ namespace PixelDoll
                 var key = (part.Length == 0 ? "" : part + ":") + it.id + "/" + layer.id;
                 if (!maps.TryGetValue(key, out var m) || !m.TryGetValue(name, out var sp)) continue;
                 renderer.sprite = Recolor(it, sp);
+                data.Row(dir, out var flip);
+                renderer.flipX = flip;
                 if (upper) renderer.transform.localPosition = offset;
                 renderer.enabled = true;
                 visible.Add((renderer, Z(Slot(n.slot), layer, anim, dir, cell), i * 2 + (upper ? 1 : 0)));
@@ -1180,7 +1201,7 @@ ${
         /// Each layer is sliced by its own cell (oversize layers, e.g. 96x96) with its own pivot; PPU is the base's for all.
         static Sprite[] Slice(string png, PaperdollData d, PdLayer l, PdAnim a)
         {
-            int size = Mathf.Max(a.cells * l.cellW, d.directions.Length * l.cellH);
+            int size = Mathf.Max(a.cells * l.cellW, d.RowCount * l.cellH);
             if (size > 16384) throw new System.InvalidOperationException("PixelDoll sheet exceeds Unity's 16384-pixel import limit: " + png);
             var ti = (TextureImporter)AssetImporter.GetAtPath(png);
             ti.textureType = TextureImporterType.Sprite;
@@ -1205,12 +1226,14 @@ ${
             dp.InitSpriteEditorDataProvider();
             var old = new Dictionary<string, GUID>();
             foreach (var r in dp.GetSpriteRects()) old[r.name] = r.spriteID; // keep sprite ids stable across re-imports
-            int texH = d.directions.Length * l.cellH;
+            int texH = d.RowCount * l.cellH;
             var rects = new List<SpriteRect>();
-            for (int row = 0; row < d.directions.Length; row++)
+            // Every direction gets named sprites; a mirrored one the sheet does not store shares its source's rects.
+            foreach (var direction in d.directions)
                 for (int c = 0; c < a.cells; c++)
                 {
-                    var name = a.id + "_" + d.directions[row] + "_" + c;
+                    int row = d.Row(direction, out _);
+                    var name = a.id + "_" + direction + "_" + c;
                     rects.Add(new SpriteRect
                     {
                         name = name,

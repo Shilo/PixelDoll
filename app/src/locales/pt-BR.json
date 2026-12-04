@@ -1328,6 +1328,8 @@
 			"actionLayers": "Camadas de ataque em movimento",
 			"directionStrips": "Incluir faixas por direção",
 			"directionStripsHint": "Apenas para PNG + JSON. Adiciona ao ZIP e à pasta de projeto vinculada PNGs horizontais para ferramentas como o GameMaker.",
+			"mirroredFrames": "Incluir quadros espelhados",
+			"mirroredFramesHint": "Salva cada direção espelhada, como o oeste espelhando o leste, em linhas próprias da folha para ferramentas que recortam as folhas por conta própria. Caso contrário, as folhas a salvam uma vez e os runtimes incluídos a espelham. Aseprite e RPG Maker sempre incluem todas as direções.",
 			"actionLayersHint": "Adiciona ao ZIP partes do corpo para ataques compatíveis durante a caminhada. Usa as configurações de movimento e cintura do modo de jogo, mesmo se \"Caminhar enquanto ataca\" estiver desativado lá. Somente Phaser, GDevelop, Godot e Unity usam estas camadas.",
 			"actionLayersOn": "Ativado",
 			"actionLayersOff": "Desativado",

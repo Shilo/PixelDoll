@@ -26,8 +26,10 @@ const MAX_SIDE = 16384;
 function gridAtlas(m, item, layer, clip, sheet) {
   const { w, h, x, y } = layerFrame(m.rig, layer);
   const frames = {};
-  // Sheet rows follow rig order, even when the clip only plays in some directions.
-  m.rig.directions.forEach((dir, row) => {
+  // Every facing gets frames, even when the clip only plays in some directions. A mirrored facing the sheet does not
+  // store names its source's row, and sync() flips the sprite.
+  for (const dir of m.rig.directions) {
+    const { row } = sheetFacing(m, dir.id);
     for (let cell = 0; cell < clip.cells; cell++)
       frames[clip.id + '_' + dir.id + '_' + cell] = {
         frame: { x: cell * w, y: row * h, w, h },
@@ -37,13 +39,13 @@ function gridAtlas(m, item, layer, clip, sheet) {
         sourceSize: { w, h },
         pivot: { x: x / w, y: y / h }
       };
-  });
+  }
   return {
     frames,
     // Keep customData.meta.image relative to the phaser folder as in earlier exports.
     meta: {
       app: m.app, version: m.format, image: '../' + sheet, format: 'RGBA8888',
-      size: { w: clip.cells * w, h: m.rig.directions.length * h }, scale: '1'
+      size: { w: clip.cells * w, h: sheetRows(m).length * h }, scale: '1'
     },
     pixeldoll: { item: item.id, layer: layer.id, slot: item.slot, role: layer.role, z: layer.z, anim: clip.id }
   };
@@ -332,7 +334,8 @@ export class Paperdoll {
         sprite.pdOrder = order;
         sprite.setTexture(this.texture(draw.item, draw.layer, draw.clip, draw.part), draw.clip + '_' + draw.direction + '_' + draw.cell);
         const { w, h, x, y } = layerFrame(this.m.rig, draw.layer);
-        sprite.setOrigin(x / w, y / h).setPosition(draw.point.x, draw.point.y).setVisible(true);
+        sprite.setOrigin(x / w, y / h).setPosition(draw.point.x, draw.point.y)
+          .setFlipX(sheetFacing(this.m, draw.direction).flipX).setVisible(true);
       });
       this.container.sort('pdOrder', (a, b) => a.pdOrder - b.pdOrder);
       return;
@@ -341,7 +344,9 @@ export class Paperdoll {
     if (!frame) return;
     const name = frame.textureFrame, cell = +name.slice(name.lastIndexOf('_') + 1);
     const draws = exportedDraws(this.m, this.equipped, this.anim, this.dir, cell);
+    const { flipX } = sheetFacing(this.m, this.dir);
     for (const n of this.nodes) {
+      n.sprite.setFlipX(flipX);
       const order = draws.findIndex((draw) => draw.slot.id === n.slot.id && draw.layer.role === n.role);
       const hit = draws[order];
       n.sprite.pdOrder = order < 0 ? draws.length : order;
@@ -358,7 +363,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 16,
+	revision: 17,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }

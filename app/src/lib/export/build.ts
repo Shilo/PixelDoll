@@ -77,6 +77,7 @@ async function requestedExport(
 		baked: boolean;
 		includeEditable?: boolean;
 		directionStrips?: boolean;
+		mirroredFrames?: boolean;
 		look: Look;
 		settings: ExportSettings;
 		projectData?: ImportedCharacter['extra'];
@@ -320,6 +321,7 @@ async function requestedExport(
 			baked: o.baked,
 			includeEditable,
 			directionStrips: o.directionStrips,
+			mirroredFrames: o.mirroredFrames,
 			projectData,
 			scopeEngineProject:
 				fittingMove === undefined ? undefined : (project) => moveProject(project, fittingMove),

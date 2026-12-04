@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { javascriptRuntime } from '../../src/lib/export/javascript.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
-import { cellHash, DIRECTIONS } from '../../src/lib/rig/rig.ts';
+import { cellHash, DIRECTIONS, type Sha256 } from '../../src/lib/rig/rig.ts';
 import { decodePngBytes } from '../../src/lib/runtime/png.js';
 import { runtimeSources } from '../../src/lib/runtime/sources.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
@@ -184,6 +184,110 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 	expect(cancelled).toBe(3);
 	request.mockImplementation(respond);
 	await expect(loadPaperdoll(manifestUrl)).resolves.toMatchObject({ manifest: asset.manifest });
+});
+
+/** A mirrored rig whose east cells are asymmetric, so a wrong flip or row shows. */
+async function mirroredProject() {
+	const project = await folderExportFixture();
+	const { rig, items } = project.manifest;
+	rig.directions = [
+		{ id: 'south' },
+		{ id: 'east' },
+		{ id: 'north' },
+		{ id: 'west', mirrorOf: 'east' }
+	];
+	for (const [index, item] of items.entries()) {
+		const cells: Sha256[] = [];
+		for (let cell = 0; cell < 3; cell++) {
+			const image = makeImg(64, 64);
+			image.data.set([40 * index + 10 * cell, 200, 30, 255], (20 * 64 + 3 + cell + index) * 4);
+			const hash = await cellHash(image);
+			project.images.set(hash, image);
+			cells.push(hash);
+		}
+		const layer = item.layers[0];
+		layer.cells!.walk = { south: cells, east: cells, north: cells };
+	}
+	return project;
+}
+
+async function loadExport(files: Map<string, Uint8Array>) {
+	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
+	const runtime = await import(`data:text/javascript;base64,${module.toString('base64')}`);
+	vi.stubGlobal('fetch', async (url: URL) => {
+		const data = files.get(new URL(url).href.slice(root.length));
+		return data ? new Response(data.slice()) : new Response(null, { status: 404 });
+	});
+	const asset = await runtime.loadPaperdoll(new URL('manifest.json', root));
+	return { asset, doll: new runtime.Paperdoll(asset) };
+}
+
+test('compact exports store mirrored views once and every runtime frame matches the baked export', async () => {
+	const build = async (mirroredFrames: boolean) => {
+		const result = await exportFiles(await mirroredProject(), {
+			engines: ['javascript', 'generic'],
+			baked: true,
+			directionStrips: true,
+			mirroredFrames
+		});
+		expect(result.errors).toEqual([]);
+		return new Map(result.entries.map(({ name, data }) => [name, data]));
+	};
+	const compactFiles = await build(false),
+		bakedFiles = await build(true);
+	const manifest = (files: Map<string, Uint8Array>) =>
+		JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
+	expect(manifest(compactFiles).export).toMatchObject({
+		layout: 'pixeldoll-sheets/3',
+		rows: ['south', 'east', 'north']
+	});
+	expect(manifest(bakedFiles).export.layout).toBe('pixeldoll-sheets/2');
+	expect(manifest(bakedFiles).export.rows).toBeUndefined();
+	for (const [name, data] of compactFiles)
+		if (name.startsWith('sprites/')) {
+			const compact = await decodePngBytes(data),
+				baked = await decodePngBytes(bakedFiles.get(name)!);
+			expect(compact.h * 4, name).toBe(baked.h * 3);
+		}
+	// Strips are standalone images for tools that never read the manifest: every view keeps one.
+	const strips = (files: Map<string, Uint8Array>) =>
+		[...files.keys()].filter((name) => name.startsWith('extras/strips/')).sort();
+	expect(strips(compactFiles)).toEqual(strips(bakedFiles));
+	expect(strips(compactFiles).some((name) => name.includes('_west_'))).toBe(true);
+	const compact = await loadExport(compactFiles),
+		baked = await loadExport(bakedFiles);
+	for (const direction of ['south', 'east', 'north', 'west'])
+		for (let elapsed = 0; elapsed < 300; elapsed += 50) {
+			for (const { doll } of [compact, baked]) {
+				doll.play('walk', direction, true);
+				doll.update(elapsed);
+			}
+			const flips = compact.doll.layers().map(({ flipX }: { flipX: boolean }) => flipX);
+			expect(flips.every((flip: boolean) => flip === (direction === 'west'))).toBe(true);
+			expect(compact.doll.frame(), `${direction} at ${elapsed} ms`).toEqual(baked.doll.frame());
+		}
+	expect(compact.asset.sheets.size).toBe(baked.asset.sheets.size);
+});
+
+test('a mirrored view with its own artwork keeps its sheet rows', async () => {
+	const project = await mirroredProject();
+	const own = makeImg(64, 64);
+	own.data.set([1, 2, 3, 255], (10 * 64 + 50) * 4);
+	const hash = await cellHash(own);
+	project.images.set(hash, own);
+	const layer = project.manifest.items[0].layers[0];
+	const east = layer.cells!.walk.east!;
+	layer.cells!.walk.west = [east[0], hash, east[2]];
+	const result = await exportFiles(project, { engines: ['javascript'], baked: false });
+	expect(result.errors).toEqual([]);
+	const files = new Map(result.entries.map(({ name, data }) => [name, data]));
+	const { export: info } = JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
+	expect(info.layout).toBe('pixeldoll-sheets/2');
+	expect(info.rows).toBeUndefined();
+	const { doll } = await loadExport(files);
+	doll.play('walk', 'west', true);
+	doll.update(100);
+	expect(doll.layers().some(({ flipX }: { flipX: boolean }) => flipX)).toBe(false);
 });
 
 test('Play mode roles export as fallback chains and play through resolveRole and playRole', async () => {

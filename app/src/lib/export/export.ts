@@ -43,7 +43,13 @@ import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
 import { projectBodyFittingForExport } from './body-fitting.ts';
 
-import { actionSheets, type ActionSheetOptions } from './sheets.ts';
+import {
+	actionSheets,
+	compactRows,
+	keepRows,
+	manifestGrids,
+	type ActionSheetOptions
+} from './sheets.ts';
 import { acceptedAppearanceNotes, hasAppearanceReview } from './appearance.ts';
 
 /** Engines whose runtime consumes the pre-cut moving-attack fragments. */
@@ -87,6 +93,8 @@ export interface ExportOptions {
 	includeEditable?: boolean;
 	/** Adds horizontal direction strips for PNG + JSON. */
 	directionStrips?: boolean;
+	/** Bakes each mirrored direction into its own sheet row. Otherwise sheets store only the rows runtimes cannot flip. */
+	mirroredFrames?: boolean;
 	pixelsPerUnit?: number;
 	exportedAt?: string;
 	/** Build the files without packing a ZIP (project folder publishing writes them one by one). `zip` is then empty. */
@@ -342,6 +350,8 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 				baked: o.baked
 			})
 		);
+	// Aseprite slices the full grids into one cel per facing; the shared sheets keep only rows runtimes cannot flip.
+	const engineSheets = rpg || o.mirroredFrames ? sheets : compactSheets(m, files, sheets);
 	if (o.engines.includes('godot')) {
 		try {
 			files.push(...godotFiles(m, folder));
@@ -363,7 +373,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	if (o.engines.includes('unity')) files.push(...unityFiles(m, folder));
 	if (o.engines.includes('gdevelop')) {
 		try {
-			files.push(...gdevelopFiles(m, sheets));
+			files.push(...gdevelopFiles(m, engineSheets));
 		} catch (error) {
 			if (!(error instanceof Error) || !error.message.startsWith('GDevelop: ')) throw error;
 			return {
@@ -539,6 +549,27 @@ function manifestForms(m: Manifest): string[] {
 		indented,
 		JSON.stringify(indented).slice(1, -1)
 	];
+}
+
+/** Drops mirrored rows that are exact flips from every grid, then records the stored rows in the manifest. */
+function compactSheets(m: Manifest, files: OutFile[], sheets: Map<string, Img>): Map<string, Img> {
+	// Every written grid, outfit sheets included, must prove the flip.
+	const written = new Map(
+		files.flatMap((f) =>
+			typeof f.data === 'object' && 'w' in f.data ? [[f.name, f.data] as [string, Img]] : []
+		)
+	);
+	const grids = manifestGrids(m, written);
+	const rows = compactRows(m, grids.values());
+	if (!rows) return sheets;
+	const compact = new Map(sheets);
+	const kept = new Map([...grids].map(([path, grid]) => [path, keepRows(m, grid, rows)]));
+	for (const path of sheets.keys()) if (kept.has(path)) compact.set(path, kept.get(path)!);
+	m.export = { ...m.export!, layout: 'pixeldoll-sheets/3', rows };
+	for (const file of files)
+		if (file.name === 'manifest.json') file.data = JSON.stringify(m, null, 2) + '\n';
+		else if (kept.has(file.name)) file.data = kept.get(file.name)!;
+	return compact;
 }
 
 /** The export's files with another export time. A build is deterministic, so the two differ only where the time appears:

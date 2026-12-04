@@ -39,6 +39,29 @@ export const rigFrame = (rig) => ({
 	...rig.pivot
 });
 /**
+ * The exported sheet row that stores a direction, and whether to draw that row flipped horizontally. A
+ * `pixeldoll-sheets/3` export stores only `export.rows`; a direction missing there is drawn from its `mirrorOf`
+ * source row, flipped about the layer pivot (compact exports keep every layer pivot on its cell's center).
+ * @param {Pick<Manifest, 'rig' | 'export'>} m
+ * @param {DirectionName} direction
+ * @returns {{ row: number, flipX: boolean }}
+ */
+export function sheetFacing(m, direction) {
+	const rows = sheetRows(m);
+	const row = rows.indexOf(direction);
+	if (row >= 0) return { row, flipX: false };
+	const source = m.rig.directions.find(({ id }) => id === direction)?.mirrorOf;
+	const mirrored = source ? rows.indexOf(source) : -1;
+	if (mirrored < 0) throw new Error('PixelDoll: no sheet row for direction ' + direction);
+	return { row: mirrored, flipX: true };
+}
+/**
+ * The directions stored as sheet rows, top to bottom.
+ * @param {Pick<Manifest, 'rig' | 'export'>} m
+ * @returns {DirectionName[]}
+ */
+export const sheetRows = (m) => m.export?.rows ?? m.rig.directions.map(({ id }) => id);
+/**
  * @param {Pick<Rig, 'cell' | 'pivot'>} rig
  * @param {Pick<Layer, 'cell' | 'pivot'>} l
  * @returns {Frame}

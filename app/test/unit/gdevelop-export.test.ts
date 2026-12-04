@@ -50,6 +50,7 @@ test('generated controller preserves playlist boundaries, independent dolls, bod
 				},
 				hidden: false,
 				setLayer() {},
+				flipX() {},
 				setAnimationName(animation: string) {
 					n.animation = animation;
 				},
@@ -278,6 +279,7 @@ test('GDevelop selects combined body cuts and returns to single cutters when equ
 		createObject: () => ({
 			hide() {},
 			setLayer() {},
+			flipX() {},
 			setAnimationName() {},
 			setAnimationFrame() {},
 			pauseAnimation() {},
@@ -316,6 +318,7 @@ test('GDevelop setDirection turns the active move without restarting, replaying 
 					n.hidden = v;
 				},
 				setLayer() {},
+				flipX() {},
 				setAnimationName(name: string) {
 					n.animation = name;
 				},
@@ -418,6 +421,7 @@ test('GDevelop applies owner-local linked palettes, preserves alpha and sources,
 			return {
 				hide() {},
 				setLayer() {},
+				flipX() {},
 				setAnimationName() {},
 				setAnimationFrame() {},
 				pauseAnimation() {},

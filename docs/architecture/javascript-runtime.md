@@ -20,7 +20,8 @@ milliseconds from the host and retains only the last composed frame per doll. Th
 no DOM or renderer. The included Canvas example runs from a static HTTP server.
 
 The JavaScript target keeps the existing grid paths, so large layers and mirrors have the
-same representation across targets. It fills the last position in Engines and frameworks
+same representation across targets. `layers()` reports `flipX` for a mirrored direction drawn from
+its source's row, and `frame()` applies it. It fills the last position in Engines and frameworks
 without changing the keyboard order of the established engine cards. One ES module suffices
 for a `<script type="module">`, workers and bundled games.
 
@@ -216,6 +217,10 @@ All six live controllers (JavaScript, Phaser 3/4, Phaser AE, GDevelop, Godot and
   for chaining. These return conventions do not change rendered results.
 - Stored layer pivots and cell sizes, most-specific depth overrides, slot/role tie order, exact RGB
   swaps, alpha and source-image immutability retain the same meaning in every renderer.
+- A mirrored direction draws exactly as Studio's Play mode draws it. Compact exports (`pixeldoll-sheets/3`) store
+  only `export.rows`; every controller resolves a direction through the canonical `sheetFacing` rule (its own row,
+  or its `mirrorOf` source's row flipped about the centered layer pivot) and keeps every other decision keyed by the
+  requested direction. Exports written with Include mirrored frames, and earlier exports, keep every row.
 - Instances keep independent equipment, colors and clocks. Disposal releases owned nodes/resources;
   Phaser's documented game-wide palette texture cache lasts until game teardown.
 

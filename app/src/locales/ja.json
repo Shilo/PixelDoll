@@ -1290,6 +1290,8 @@
 			"actionLayers": "移動攻撃のレイヤー",
 			"directionStrips": "方向別のストリップを含める",
 			"directionStripsHint": "PNG + JSON のみ。 GameMakerなどのツール向けの横長PNGを、ZIPとリンク済みのプロジェクトフォルダーに追加します。",
+			"mirroredFrames": "反転フレームを含める",
+			"mirroredFramesHint": "東を反転した西など、反転した各向きをシートの専用の行に保存します。シートを自分で切り分けるツール向けです。オフの場合はシートに一度だけ保存され、同梱のランタイムが反転して表示します。AsepriteとRPG Makerには常にすべての向きが含まれます。",
 			"actionLayersHint": "歩きながらの攻撃に使える体のパーツを ZIP に追加します。プレイモードで「攻撃しながら歩く」がオフでも、そのモードの動作と腰位置の設定を使います。これらのレイヤーを使うのは Phaser、GDevelop、Godot、Unity のみです。",
 			"actionLayersOn": "オン",
 			"actionLayersOff": "オフ",

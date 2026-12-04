@@ -195,6 +195,11 @@ function sceneHarness(sourcePixels = [100, 100, 100, 255]) {
 						this.visible = visible;
 						return this;
 					},
+					flipX: false,
+					setFlipX(flipX: boolean) {
+						this.flipX = flipX;
+						return this;
+					},
 					setTexture(key: string, frame: string) {
 						this.key = key;
 						this.frame = frame;
