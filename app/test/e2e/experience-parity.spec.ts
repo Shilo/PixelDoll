@@ -1376,9 +1376,12 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await riderPose.click();
 	const poseMenu = page.getByRole('menu', { name: 'Riding pose', exact: true });
 	await expect(poseMenu).toBeVisible();
-	await expect(
-		poseMenu.getByRole('menuitemradio', { name: 'Automatic', exact: true })
-	).toBeChecked();
+	// Like Play mode's pickers, the Automatic row names the clip it plays.
+	const automaticPose = poseMenu.getByRole('menuitemradio', {
+		name: 'Automatic: Sidesaddle',
+		exact: true
+	});
+	await expect(automaticPose).toBeChecked();
 	// Moves sit left of States in the shared picker, and both are available as the pose.
 	const poseMoves = poseMenu.getByRole('group', { name: 'Moves', exact: true });
 	const poseStates = poseMenu.getByRole('group', { name: 'States', exact: true });
@@ -1389,6 +1392,10 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(world(page)).toHaveAttribute('data-clip', 'riding');
 	await expect(world(page)).toHaveAttribute('data-mount-legs', 'none');
 	await expect(legMode('Far leg')).toBeDisabled();
+	// A chosen pose still shows what Automatic would play instead.
+	await riderPose.click();
+	await expect(automaticPose).not.toBeChecked();
+	await page.keyboard.press('Escape');
 	// A Move is a Riding pose too: it plays while mounted and keeps the Hide leg setting.
 	await riderPose.click();
 	await poseMenu.locator('[value="walk"]').click();
