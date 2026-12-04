@@ -4411,6 +4411,7 @@
 		"working": "Conectando con GitHub…"
 	},
 	"cloudSync": {
+		"uploaded": "Archivos subidos en esta sincronización: {count}",
 		"restoredLocalDeletion": "Se restauró {name} desde la nube. Solo se había eliminado en este dispositivo.",
 		"rebuildHint": "Sube los personajes de este dispositivo. Es posible que algunas versiones anteriores no estén disponibles.",
 		"title": "Sincronización en la nube",

@@ -33,6 +33,26 @@ const edit = (device: Device, change: (c: Character) => void) => {
 const item = (c: Character, id: string) => c.manifest.items.find((i) => i.id === id)!;
 
 describe('sync engine', () => {
+	it('reports completed uploads without counting a failed write or carrying progress into the retry', async () => {
+		const remote = new SimProvider();
+		const device = new Device(remote);
+		const uploaded = vi.fn();
+		const engine = new Engine(device.store, remote, device.library, { onUpload: uploaded });
+		device.library.save(C, await character(device, 'Knight'));
+		const put = remote.put.bind(remote);
+		const writes = vi.spyOn(remote, 'put').mockImplementation(async (path, bytes) => {
+			if (path.startsWith('packs/')) throw new Error('Upload interrupted');
+			return put(path, bytes);
+		});
+		expect(await engine.sync()).toBe('failed');
+		expect(uploaded.mock.calls).toEqual([[1]]);
+		writes.mockRestore();
+		uploaded.mockClear();
+		expect(await engine.sync()).toBe('synced');
+		expect(uploaded.mock.calls[0]).toEqual([1]);
+		expect(uploaded.mock.calls.at(-1)?.[0]).toBe(uploaded.mock.calls.length);
+	});
+
 	it('does not save an old device snapshot when reading the current one fails', async () => {
 		const { desktop } = await pair();
 		const put = vi.spyOn(desktop.store, 'put');

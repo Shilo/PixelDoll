@@ -4411,6 +4411,7 @@
 		"working": "GitHub wird geladen…"
 	},
 	"cloudSync": {
+		"uploaded": "Bei dieser Synchronisierung hochgeladene Dateien: {count}",
 		"restoredLocalDeletion": "{name} wurde aus der Cloud wiederhergestellt. Die Figur wurde nur auf diesem Gerät gelöscht.",
 		"rebuildHint": "Lade die Charaktere auf diesem Gerät hoch. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
 		"title": "Cloud-Synchronisierung",

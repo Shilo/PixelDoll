@@ -4300,6 +4300,7 @@
 		"working": "Memproses di GitHub…"
 	},
 	"cloudSync": {
+		"uploaded": "File yang diunggah pada sinkronisasi ini: {count}",
 		"restoredLocalDeletion": "{name} dipulihkan dari cloud. Karakter ini hanya dihapus di perangkat ini.",
 		"rebuildHint": "Unggah karakter di perangkat ini. Beberapa versi sebelumnya mungkin tidak tersedia.",
 		"title": "Sinkronisasi Cloud",

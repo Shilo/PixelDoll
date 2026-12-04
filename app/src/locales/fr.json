@@ -4411,6 +4411,7 @@
 		"working": "Opération GitHub en cours…"
 	},
 	"cloudSync": {
+		"uploaded": "Fichiers envoyés pendant cette synchronisation : {count}",
 		"restoredLocalDeletion": "{name} a été restauré depuis le cloud. Ce personnage avait été supprimé sur cet appareil uniquement.",
 		"rebuildHint": "Envoyez les personnages de cet appareil. Certaines versions antérieures peuvent être indisponibles.",
 		"title": "Synchronisation cloud",

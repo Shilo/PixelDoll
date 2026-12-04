@@ -140,6 +140,7 @@ export interface EngineOptions {
 	writes?: boolean;
 	/** Stable destination identity. Each destination has its own device and revision history. */
 	account?: string;
+	onUpload?: (files: number) => void;
 }
 
 interface UploadBatch {
@@ -199,6 +200,8 @@ export class Engine {
 	private art = new Map<string, Map<string, Uint8Array>>();
 	private remoteObjects = new Set<string>();
 	private failures = new Map<string, string>();
+	private uploaded = 0;
+	private readonly onUpload?: (files: number) => void;
 
 	constructor(
 		private store: SyncStore,
@@ -208,12 +211,14 @@ export class Engine {
 	) {
 		this.writes = options.writes ?? true;
 		this.account = options.account ?? '';
+		this.onUpload = options.onUpload;
 	}
 	private writes: boolean;
 	private readonly account: string;
 
 	async sync(): Promise<Status> {
 		this.status = 'syncing';
+		this.uploaded = 0;
 		this.error = undefined;
 		this.failedRecord = undefined;
 		this.dag.clear();
@@ -231,7 +236,7 @@ export class Engine {
 			const needsMarker = await this.checkFormat();
 			if (this.state.missing) return (this.status = 'missing');
 			if (needsMarker && !this.remote.commitBatch) {
-				await this.remote.put(MARKER, this.formatMarker());
+				await this.put(MARKER, this.formatMarker());
 				this.formatChecked = true;
 			}
 			const heads = await this.pull();
@@ -1218,7 +1223,9 @@ export class Engine {
 			batch.files.push({ path, bytes });
 			return;
 		}
-		return this.remote.put(path, bytes);
+		const entry = await this.remote.put(path, bytes);
+		this.onUpload?.(++this.uploaded);
+		return entry;
 	}
 
 	private async pushedRevision(rev: Rev, batch?: UploadBatch) {

@@ -425,6 +425,16 @@
 					{statusText}
 				</p>
 			{/if}
+			{#if $cloudSync.status === 'syncing'}
+				<progress class="bu-progress sync-progress" aria-label={statusText}></progress>
+				{#if $cloudSync.uploaded}
+					<p class="bu-muted settings-description">
+						{t('cloudSync.uploaded', {
+							count: new Intl.NumberFormat().format($cloudSync.uploaded)
+						})}
+					</p>
+				{/if}
+			{/if}
 			{#if $cloudSync.status === 'failed'}
 				{#if $cloudSync.error}<p class="bu-muted settings-description">
 						{#if $cloudSync.failedRecord}<strong
@@ -748,6 +758,9 @@
 	.conflict-character {
 		display: grid;
 		gap: 8px;
+	}
+	.sync-progress {
+		inline-size: 100%;
 	}
 	.cloud-sync hr {
 		margin-block: 0;

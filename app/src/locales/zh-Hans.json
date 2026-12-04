@@ -4300,6 +4300,7 @@
 		"working": "正在与 GitHub 通信…"
 	},
 	"cloudSync": {
+		"uploaded": "本次同步已上传文件：{count} 个",
 		"restoredLocalDeletion": "已从云端恢复{name}。此角色仅在此设备上被删除。",
 		"rebuildHint": "上传此设备上的角色。部分旧版本可能无法使用。",
 		"title": "云同步",

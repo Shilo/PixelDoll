@@ -333,7 +333,25 @@ test('Google Drive connects and restores the saved character on another device',
 	let settings = await openCloudSync(first);
 	await expect(settings.getByText('drive@example.com')).toBeVisible();
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	let uploads = 0;
+	let release!: () => void;
+	const hold = new Promise<void>((resolve) => (release = resolve));
+	await first
+		.context()
+		.route('https://www.googleapis.com/upload/drive/v3/files**', async (route) => {
+			if (route.request().method() === 'POST' && ++uploads === 2) await hold;
+			await route.fallback();
+		});
 	await copyDemo(first);
+	try {
+		settings = await openCloudSync(first);
+		await expect(settings.getByRole('progressbar')).toBeVisible();
+		await expect(settings.getByText('Files uploaded this sync: 1', { exact: true })).toBeVisible();
+	} finally {
+		release();
+	}
+	await expect(settings.getByRole('progressbar')).toBeHidden({ timeout: 30_000 });
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect
 		.poll(
 			() =>
