@@ -21,7 +21,7 @@ import { bakedSheet, layerSheet, sheetLayerPath, sheetPath, sheetRow } from './s
 import { moveDirs, recolor, storeVariants, variantOf, variantRampOf } from '../dress/dress.ts';
 import { bakedFrame, layerFrame, tuckedId, variantCovers } from '../compose/compose.ts';
 import { validFrameEdits, validPaletteRepairs } from '../dress/item-palette.ts';
-import { exportOutfit, itemComplete, layerCell, resolvePreset } from '../runtime/paperdoll.js';
+import { exportOutfit, layerCell, missingCells, resolvePreset } from '../runtime/paperdoll.js';
 import { bakedSheetPath, portablePathId } from './paths.ts';
 import { message, type Message } from '../message.ts';
 import { detachExportPalettes } from './palette-projection.ts';
@@ -405,7 +405,7 @@ function playRoles(
 	return Object.keys(roles).length ? roles : undefined;
 }
 
-/** Gear one of the project's clips leaves out in a facing: `missing` of its `count` frames are incomplete there. */
+/** Gear an exported clip leaves out in a facing: `missing` of its `count` frames are incomplete there. */
 export type GearGap = {
 	item: Item;
 	clip: string;
@@ -414,52 +414,50 @@ export type GearGap = {
 	count: number;
 };
 
-/** The gear Play mode and the runtimes leave out of each clip's facing, as Play mode hides gear missing any of the
- *  clip's frames there (itemComplete). The body and its variants always show. Export notes list the same gaps. */
-export function gearGaps(p: Project, items: readonly Item[] = p.manifest.items): GearGap[] {
-	const m = p.manifest;
-	const gear = items.filter(
-		(item) => item.id !== m.rig.baseItem && item.variantOf !== m.rig.baseItem
+/** The gear each exported clip's facing leaves out, as Play mode hides gear missing any of the clip's frames there
+ *  (itemComplete), for manifest.json's export.omissions. The body and its variants always show. `gaps` lists the same
+ *  gaps per source item (tuck variants share their item's) for the export notes. */
+function playOmissions(
+	p: Project,
+	m: Manifest
+): { rows: NonNullable<ExportInfo['omissions']>; gaps: GearGap[] } {
+	const exported = new Set(m.items.map(({ id }) => id));
+	const gear = p.manifest.items.filter(
+		(item) =>
+			exported.has(item.id) && item.id !== m.rig.baseItem && item.variantOf !== m.rig.baseItem
 	);
 	const cell = (layer: Layer, clip: string, direction: DirectionName, index: number) =>
 		layerCell(p, layer, clip, direction, index);
-	return m.rig.animations.flatMap((clip) => {
+	const rows: NonNullable<ExportInfo['omissions']> = [],
+		gaps: GearGap[] = [];
+	for (const clip of m.rig.animations) {
 		const cells = [...new Set(clip.frames.map((frame) => frame.cell))];
-		if (!cells.length) return [];
-		return moveDirs(m, clip.id).flatMap((direction) =>
-			gear.flatMap((item) => {
-				if (itemComplete(m, item, clip.id, direction, cells, cell)) return [];
-				const missing = cells.filter(
-					(index) => !itemComplete(m, item, clip.id, direction, [index], cell)
-				).length;
-				return [{ item, clip: clip.id, direction, missing, count: cells.length }];
-			})
-		);
-	});
-}
-
-/** The gear each exported clip's facing leaves out (gearGaps), as manifest.json's export.omissions. */
-function playOmissions(p: Project, m: Manifest): NonNullable<ExportInfo['omissions']> {
-	const exported = new Set(m.items.map(({ id }) => id));
-	const rows: NonNullable<ExportInfo['omissions']> = [];
-	for (const gap of gearGaps(
-		p,
-		p.manifest.items.filter(({ id }) => exported.has(id))
-	)) {
-		const clip = m.rig.animations.find(({ id }) => id === gap.clip);
-		if (!clip?.directions?.includes(gap.direction)) continue;
-		const last = rows.at(-1);
-		if (last?.clip === gap.clip && last.direction === gap.direction) last.items.push(gap.item.id);
-		else rows.push({ clip: gap.clip, direction: gap.direction, items: [gap.item.id] });
+		if (!cells.length) continue;
+		for (const direction of clip.directions ?? []) {
+			const items: string[] = [];
+			for (const item of gear) {
+				const missing = missingCells(p.manifest, item, clip.id, direction, cells, cell).length;
+				if (!missing) continue;
+				items.push(item.id);
+				if (!item.variantOf)
+					gaps.push({ item, clip: clip.id, direction, missing, count: cells.length });
+			}
+			if (items.length) rows.push({ clip: clip.id, direction, items });
+		}
 	}
-	return rows;
+	return { rows, gaps };
 }
 
 /** project manifest -> exported manifest.json: cells dropped, sheet paths added, stale items excluded. */
 export function exportManifest(
 	p: Project,
 	o: ManifestOptions
-): { manifest: Manifest; warnings: string[]; warningMessages: Map<string, Message> } {
+): {
+	manifest: Manifest;
+	warnings: string[];
+	warningMessages: Map<string, Message>;
+	gaps: GearGap[];
+} {
 	const src = p.manifest,
 		warnings: string[] = [],
 		warningMessages = new Map<string, Message>();
@@ -561,7 +559,7 @@ export function exportManifest(
 		}
 	}
 	const roles = playRoles(m, o.roles);
-	const omissions = playOmissions(p, m);
+	const { rows: omissions, gaps } = playOmissions(p, m);
 	m.export = {
 		exportedAt: o.exportedAt ?? new Date().toISOString(),
 		layout: 'pixeldoll-sheets/2',
@@ -577,7 +575,7 @@ export function exportManifest(
 		...(roles ? { roles } : {}),
 		...(omissions.length ? { omissions } : {})
 	};
-	return { manifest: m, warnings, warningMessages };
+	return { manifest: m, warnings, warningMessages, gaps };
 }
 
 /** Runtime manifest and layer grids, with original palette pixels as needed. */

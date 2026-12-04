@@ -294,11 +294,12 @@ export class Paperdoll {
   }
 
   /** The item drawn in a slot now: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
-   *  exists, and nothing while the playing clip and facing leave the item out (export.omissions). */
+   *  exists, and nothing while another worn item hides the slot or the playing clip and facing leave the item out
+   *  (export.omissions). */
   shown(slot) {
     const action = this.action;
-    const outfit = exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir);
-    return shownItems(this.m, equipped(this.m, outfit)).find((item) => item.slot === slot)?.id;
+    const on = equipped(this.m, exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir));
+    return hiddenSlots(this.m, on).has(slot) ? undefined : shownItems(this.m, on).find((item) => item.slot === slot)?.id;
   }
 
   /** Most specific zOverride (cell > anim > dir > none, later wins on ties), else the layer's z. */

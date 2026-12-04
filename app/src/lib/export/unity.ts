@@ -595,6 +595,7 @@ namespace PixelDoll
             cell = int.Parse(name.Substring(c2 + 1));
         }
 
+        PaperdollData drawnData;
         string drawnAnim, drawnDir;
         readonly List<PdEquip> drawnFor = new List<PdEquip>();
         (List<PdEquip> outfit, HashSet<string> hidden) drawn;
@@ -603,10 +604,11 @@ namespace PixelDoll
         (List<PdEquip> outfit, HashSet<string> hidden) DrawOutfit(string anim, string dir)
         {
             // equipped is public and the Inspector edits it in place, so its contents (not a version) key the result.
-            bool same = drawn.outfit != null && anim == drawnAnim && dir == drawnDir && drawnFor.Count == equipped.Count;
+            bool same = drawn.outfit != null && drawnData == data && anim == drawnAnim && dir == drawnDir && drawnFor.Count == equipped.Count;
             for (int i = 0; same && i < equipped.Count; i++)
                 same = drawnFor[i].slot == equipped[i].slot && drawnFor[i].item == equipped[i].item;
             if (same) return drawn;
+            drawnData = data;
             drawnAnim = anim;
             drawnDir = dir;
             drawnFor.Clear();

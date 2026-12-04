@@ -6,7 +6,6 @@ import type { ActionSheetOptions } from './sheets.ts';
 import { exportZip, type ExportOptions, type ExportResult, type NoteTerm } from './export.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
 import { moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
-import { gearGaps, type GearGap } from './generic.ts';
 import { pruneOutfitItems } from '../equipment/outfit-items.ts';
 import { itemHashes } from '../equipment/copy.ts';
 import { artworkRefs } from '../store/workspace.ts';
@@ -170,34 +169,6 @@ async function requestedExport(
 					directions: directions.map((direction): NoteTerm => ({ direction }))
 				})
 			);
-		}
-		// The gear Play mode and the runtimes leave out, so the notes name exactly what goes missing in game.
-		const gaps = new Map<Item, GearGap[]>();
-		for (const gap of gearGaps(
-			{ ...p, manifest },
-			manifest.items.filter((item) => item.baseHash === manifest.rig.baseHash)
-		))
-			gaps.set(gap.item, [...(gaps.get(gap.item) ?? []), gap]);
-		for (const [item, list] of gaps) {
-			const whole: { label: string; view: Message }[] = [];
-			for (const { clip, direction, missing, count } of list) {
-				const label = `${exportedClips.get(clip) ?? clip} facing ${direction}`;
-				const view = message('export.notes.rigIssue', {
-					move: { move: clip },
-					direction: { direction }
-				});
-				if (missing === count) whole.push({ label, view });
-				else
-					note(
-						`${item.name}: ${missing} of ${count} frames are empty for ${label}.`,
-						message('export.gaps.missingFacing', { item: item.name, missing, count, view })
-					);
-			}
-			if (whole.length)
-				note(
-					`${item.name}: No frames for ${whole.map(({ label }) => label).join(', ')}.`,
-					message('export.gaps.noFrames', { item: item.name, views: whole.map(({ view }) => view) })
-				);
 		}
 	}
 	const blocked = (problem: string, problemMessage: Message, error?: unknown) => ({

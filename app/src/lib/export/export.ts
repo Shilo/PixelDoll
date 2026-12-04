@@ -4,6 +4,7 @@ import { encodePngBytes } from '../image/pngraw.ts';
 import type {
 	DirectionName,
 	Engine,
+	Item,
 	Manifest,
 	PlayRole,
 	Project,
@@ -19,7 +20,14 @@ import {
 } from '../compose/compose.ts';
 import { agentFiles, packageReadme, runtimeAgentFiles } from './agent-docs.ts';
 import { asepriteFiles } from './aseprite.ts';
-import { coreFiles, exportManifest, genericFiles, validate, type OutFile } from './generic.ts';
+import {
+	coreFiles,
+	exportManifest,
+	genericFiles,
+	validate,
+	type GearGap,
+	type OutFile
+} from './generic.ts';
 import { godotFiles, godotRuntime } from './godot.ts';
 import { phaserFiles, phaserRuntime } from './phaser.ts';
 import { phaserAeFiles, phaserAeRuntime } from './phaser-ae.ts';
@@ -232,7 +240,8 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	const {
 		manifest: m,
 		warnings,
-		warningMessages
+		warningMessages,
+		gaps
 	} = exportManifest(p, {
 		...o,
 		roles:
@@ -260,6 +269,38 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		: o.engines.includes('rpg-maker-xp')
 			? 'xp'
 			: null;
+	// The gear Play mode and the runtimes leave out (export.omissions), so it can be fixed. RPG Maker sheets bake
+	// only their walking clips.
+	if (!rpg) {
+		const sourceKeys = new Map([...identities].map(([key, id]) => [id, key]));
+		const byItem = new Map<Item, GearGap[]>();
+		for (const gap of gaps) byItem.set(gap.item, [...(byItem.get(gap.item) ?? []), gap]);
+		const note = (text: string, display: Message) => {
+			warnings.push(text);
+			warningMessages.set(text, display);
+		};
+		for (const [item, list] of byItem) {
+			const whole: { label: string; view: Message }[] = [];
+			for (const { clip, direction, missing, count } of list) {
+				const label = `${clip} facing ${direction}`;
+				const view = message('export.notes.rigIssue', {
+					move: { move: sourceKeys.get(clip) ?? clip },
+					direction: { direction }
+				});
+				if (missing === count) whole.push({ label, view });
+				else
+					note(
+						`${item.name}: ${missing} of ${count} frames are empty for ${label}.`,
+						message('export.gaps.missingFacing', { item: item.name, missing, count, view })
+					);
+			}
+			if (whole.length)
+				note(
+					`${item.name}: No frames for ${whole.map(({ label }) => label).join(', ')}.`,
+					message('export.gaps.noFrames', { item: item.name, views: whole.map(({ view }) => view) })
+				);
+		}
+	}
 	if (rpg && o.engines.length > 1)
 		return {
 			entries: [],

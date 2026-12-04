@@ -561,20 +561,33 @@ export function layerCell(project, layer, clip, direction, index) {
  * @param {(layer: Layer, clip: string, direction: DirectionName, index: number) => { valid: boolean, source?: DirectionName }} cell
  */
 export function itemComplete(manifest, item, clip, direction, cells, cell) {
-	if (!item.layers.length || !cells.length) return false;
+	return cells.length > 0 && !missingCells(manifest, item, clip, direction, cells, cell).length;
+}
+/**
+ * The cells of `cells` an item can't draw in Play mode (itemComplete's rule, cell by cell): all of them without layers.
+ * @param {Manifest} manifest
+ * @param {Item} item
+ * @param {string} clip
+ * @param {DirectionName} direction
+ * @param {readonly number[]} cells
+ * @param {(layer: Layer, clip: string, direction: DirectionName, index: number) => { valid: boolean, source?: DirectionName }} cell
+ */
+export function missingCells(manifest, item, clip, direction, cells, cell) {
+	if (!item.layers.length) return [...cells];
 	// Gear without a coverage record (the body, or older data) is judged by its cells alone, as export notes judge it.
 	const coverage =
 		item.id === manifest.rig.baseItem || !item.coverage ? null : new Set(item.coverage);
-	return cells.every((index) =>
-		item.layers.every((layer) => {
-			const c = cell(layer, clip, direction, index);
-			return (
-				c.valid &&
-				(!coverage ||
-					coverage.has(`${clip}/${direction}/${index}`) ||
-					(!!c.source && coverage.has(`${clip}/${c.source}/${index}`)))
-			);
-		})
+	return cells.filter(
+		(index) =>
+			!item.layers.every((layer) => {
+				const c = cell(layer, clip, direction, index);
+				return (
+					c.valid &&
+					(!coverage ||
+						coverage.has(`${clip}/${direction}/${index}`) ||
+						(!!c.source && coverage.has(`${clip}/${c.source}/${index}`)))
+				);
+			})
 	);
 }
 /**

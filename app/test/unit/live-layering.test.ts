@@ -677,6 +677,14 @@ test('only gear visible through the full attack can block the layered attack', a
 		{ clip: 'slash', direction: 'south', items: ['boots', 'cape'] }
 	]);
 	expect(manifest.actionLayers.omissions).toBeUndefined();
+	// The export notes name exactly the gear the omissions hide.
+	expect(
+		files.warnings.filter((text) => text.includes('No frames') || text.includes('frames are empty'))
+	).toEqual([
+		'trousers: No frames for walk facing south.',
+		'boots: No frames for slash facing south.',
+		'cape: No frames for slash facing south.'
+	]);
 	expect(manifest.actionLayers.pairs[0].blocked).toEqual(['trousers']);
 	for (const layered of [true, false])
 		expect(
