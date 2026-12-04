@@ -8,6 +8,7 @@ import {
 	applyStandingRevision,
 	prepareStandingRevision
 } from '../../src/lib/rig/standing-revision.ts';
+import { characterRecordedCost } from '../../src/lib/store/generation.ts';
 import { CURRENT_FORMAT, type Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
@@ -498,6 +499,38 @@ describe('State joint fit service', () => {
 		expect(review.views.map(({ direction }) => direction)).toEqual(['south']);
 		expect(review.unchecked).toEqual(['east']);
 		expect(review.notFitted).toEqual([]);
+	});
+
+	test('every settled paid check is recorded against the State, fitted or not', async () => {
+		const target = (await stateJointFitTarget(project, 'glow'))!;
+		const east = target.views[1].hash;
+		vi.mocked(measureJoints).mockImplementation(async (image) => {
+			const hash = await cellHash(image);
+			return { keypoints: hash === east ? undefined : pose(), record: receipt(hash) };
+		});
+		const spent = () => ({
+			all: characterRecordedCost(record.manifest).calls,
+			setup: characterRecordedCost(record.manifest, 'setup').calls
+		});
+		const review = await measureStateJoints(await quoteStateJointFit('rig-test', 'glow'));
+		expect(review.notFitted).toEqual(['east']);
+		await saveStateJointFit(review);
+		expect(spent()).toEqual({ all: 2, setup: 0 });
+
+		// No facing fits: nothing is saved as a source, but both paid checks are still recorded, once.
+		record.manifest.items[0].provenance = [];
+		delete record.manifest.rig.animations[1].sources;
+		vi.mocked(measureJoints).mockImplementation(async (image) => ({
+			keypoints: undefined,
+			record: receipt(await cellHash(image))
+		}));
+		for (let attempt = 0; attempt < 2; attempt++)
+			await expect(
+				measureStateJoints(await quoteStateJointFit('rig-test', 'glow'))
+			).rejects.toThrow();
+		expect(record.manifest.rig.animations[1].sources).toBeUndefined();
+		expect(spent()).toEqual({ all: 2, setup: 0 });
+		expect(record.manifest.items[0].provenance).toHaveLength(2);
 	});
 
 	test('queued checks are priced but a quote cannot replace a check that vanished', async () => {

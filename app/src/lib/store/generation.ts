@@ -107,7 +107,9 @@ export function charactersRecordedCost(
 				if (
 					scope === 'setup' &&
 					(receipt.endpoint === '/estimate-skeleton'
-						? clipChecks.has(index)
+						? clipChecks.has(index) ||
+							// A check whose joints were not used names the clip cell it measured instead.
+							receipt.produced?.some((cell) => !cell.startsWith(`${DEFAULT_MOVE}/`))
 						: !(receipt.endpoint === '/create-character-v3' && receipt.params?.direction_images))
 				)
 					continue;
