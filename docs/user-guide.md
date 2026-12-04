@@ -475,6 +475,8 @@ for larger libraries, export individual character ZIPs. Uncommitted edits outsid
 Cloud Sync keeps a copy of your saved characters in Google Drive, Dropbox, or a private GitHub team library. It is
 optional. PixelDoll saves on your device and syncs while the app is open.
 
+Cloud Sync sign-in is available in the browser and installed PWA. To move characters between PixelDoll Desktop and your browser library, use a Library backup.
+
 1. Choose **Settings → Cloud Sync → Connect Google Drive** (or **Connect Dropbox**).
 2. Sign in on Google's or Dropbox's own page and allow access. PixelDoll can use only its own folder: **PixelDoll** in
    Google Drive, or **Apps/PixelDoll** in Dropbox.
