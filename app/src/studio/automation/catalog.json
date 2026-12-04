@@ -1,0 +1,1676 @@
+[
+	{
+		"name": "pixeldoll_overview",
+		"title": "PixelDoll overview",
+		"description": "Start here. How PixelDoll works, the workflow for agents, connection state, the open character, approved budget and running work.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "list_characters",
+		"title": "List characters",
+		"description": "Browse the local library with size and direction facts. The demo appears first, then saved characters newest first. Continue with nextCursor until it is null.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 50,
+					"description": "Maximum characters in this page (default 50)."
+				},
+				"cursor": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "The nextCursor from the previous response. Omit for the first page."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "inspect_character",
+		"title": "Inspect character",
+		"description": "Rig facts, directions, move availability (addMove), moves, slots, items with quality and cost, colors, swatches, outfits, drafts and move reviews of any character, without opening it. For each incomplete list, pagination gives the section name and nextOffset. Request that section and offset until nextOffset is null. With images true, also get evidence of the current outfit in every direction with a detached-pixel digest. Use render_frames to choose directions and frames.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
+					"maxLength": 200
+				},
+				"section": {
+					"type": "string",
+					"enum": ["moves", "categories", "items", "colors", "outfits", "drafts", "moveReviews"],
+					"description": "Get one list alongside the rig facts, up to 50 entries or the response size limit. Omit for the overview."
+				},
+				"offset": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "For a selected section, use its pagination.nextOffset to continue (default 0). Offsets follow the current list order."
+				},
+				"part": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "If a single oversized entry comes back as entry.json, repeat its section and entry.offset with part set to entry.nextPart. Join the JSON strings in order before parsing. Use pagination.nextOffset to continue to the next entry."
+				},
+				"images": {
+					"type": "boolean",
+					"description": "Also show a sheet of the current outfit in every direction (default false)."
+				},
+				"imageIndex": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "With images true, return only the PNG at this zero-based index in evidence. Omit for all browser sheets or the first MCP sheet."
+				},
+				"move": {
+					"type": "string",
+					"description": "Move for the sheet (default \"default\", the standing pose).",
+					"maxLength": 200
+				},
+				"scale": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 16,
+					"description": "Whole-pixel enlargement of each frame in the sheet data (default 4). Lowered to keep each sheet within 1568 px, and to keep every sheet of the call on one page when it can stay 2 or more; otherwise sheets split into pages. The panel may show a sheet smaller to fit the window; the browser supplies the displayed scale in its result."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "inspect_item",
+		"title": "Inspect item or draft",
+		"description": "Quality checks, cost and frames of one saved item or item draft of any character, without opening it: sheets of the item alone (cropped tight to it) and worn on the base body, plus its stored dressed source views with source true (rows = directions, columns = frames; hatched cells have no frame). MCP returns one PNG per call. To retrieve another page or view, repeat the same request with imageIndex set to its zero-based position in evidence. defects lists small detached parts of the item alone with boxes in uncropped frame pixels, outlined on the sheet; some may be intentional.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item id from inspect_character.",
+					"maxLength": 200
+				},
+				"draftId": {
+					"type": "string",
+					"description": "Draft id from get_activity. Requires characterId.",
+					"maxLength": 200
+				},
+				"move": {
+					"type": "string",
+					"description": "Move to show (default \"default\").",
+					"maxLength": 200
+				},
+				"directions": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"description": "Direction id",
+						"maxLength": 20
+					},
+					"maxItems": 8
+				},
+				"frames": {
+					"type": "array",
+					"items": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 63
+					},
+					"maxItems": 64
+				},
+				"scale": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 16,
+					"description": "Whole-pixel enlargement of each frame in the sheet data (default 4). Lowered to keep each sheet within 1568 px, and to keep every sheet of the call on one page when it can stay 2 or more; otherwise sheets split into pages. The panel may show a sheet smaller to fit the window; the browser supplies the displayed scale in its result."
+				},
+				"source": {
+					"type": "boolean",
+					"description": "Add a sheet of the views the item was designed on (default false): what every frame should match."
+				},
+				"imageIndex": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Return only the PNG at this zero-based index in evidence. Keep the same move, directions, frames, scale and source when selecting another page. Omit to request all sheets from browser adapters or the first sheet from MCP."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "render_frames",
+		"title": "Render frames",
+		"description": "Any outfit on any move of any character, without opening it: a labeled sheet of composed frames (rows = directions, columns = frames, hatched where no frame exists) at whole-pixel scale, with a detached-pixel digest. Omit outfit for what the character wears now. With review true, the move review waiting for a decision instead: the body alone, its checks and the candidateId accept_move and discard_move need.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["move"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
+					"maxLength": 200
+				},
+				"move": {
+					"type": "string",
+					"description": "Move id.",
+					"maxLength": 200
+				},
+				"directions": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"description": "Direction id",
+						"maxLength": 20
+					},
+					"maxItems": 8
+				},
+				"frames": {
+					"type": "array",
+					"items": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 63
+					},
+					"maxItems": 64
+				},
+				"outfit": {
+					"type": "object",
+					"description": "Slot -> item id (or null for nothing). Unlisted slots keep what is worn now.",
+					"additionalProperties": true
+				},
+				"review": {
+					"type": "boolean",
+					"description": "Show the review of this move that waits for a decision (after add_move) instead of the saved move."
+				},
+				"imageIndex": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Return only the PNG at this zero-based index in evidence. Keep the same arguments when selecting another page. Omit for all browser sheets or the first MCP sheet."
+				},
+				"scale": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 16,
+					"description": "Whole-pixel enlargement of each frame in the sheet data (default 4). Lowered to keep each sheet within 1568 px, and to keep every sheet of the call on one page when it can stay 2 or more; otherwise sheets split into pages. The panel may show a sheet smaller to fit the window; the browser supplies the displayed scale in its result."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "get_activity",
+		"title": "Get activity",
+		"description": "Get recent generation work and budget, or pass ids for specific starts and their queue charges. Omit waitSeconds for an immediate snapshot. Set it to 25 to wait for a change or idle. Longer waits require a host with a longer tool timeout.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"description": "Activity id or queue id from a start or get_activity.",
+						"maxLength": 200
+					},
+					"maxItems": 20
+				},
+				"waitSeconds": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 110
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "open_character",
+		"title": "Open character",
+		"description": "Show a character in the Studio. Tools that edit (set_outfit, set_color, outfits, undo, create_item) work on the open character.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Character id from list_characters.",
+					"maxLength": 200,
+					"minLength": 1
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "copy_demo_character",
+		"title": "Copy the demo character",
+		"description": "Save an editable copy of the demo Adventurer with its walk and standing frames. Pass the returned characterId to open_character.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "set_outfit",
+		"title": "Set outfit",
+		"description": "Change equipment on the open character. Saved items change in one undo step. Draft previews are temporary. Item ids come from inspect_character and draft ids from get_activity.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"wear": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"description": "Item or draft id",
+						"maxLength": 200
+					},
+					"maxItems": 30
+				},
+				"takeOff": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"description": "Slot id",
+						"maxLength": 60
+					},
+					"maxItems": 30
+				}
+			},
+			"additionalProperties": false,
+			"required": ["characterId"]
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "set_color",
+		"title": "Set color",
+		"description": "Recolor a material of the open character by exact palette ramp: a variant it stores, a swatch name, \"#rrggbb\", \"tint:<swatch or #rrggbb>\" (shading kept, hue replaced), or omit variant to restore the material default. One undo step.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["material", "characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"material": {
+					"type": "string",
+					"description": "Material id from inspect_character colors.",
+					"maxLength": 200
+				},
+				"variant": {
+					"type": "string",
+					"maxLength": 40,
+					"description": "Variant, swatch, #rrggbb or tint:...; omit to restore the material default."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "apply_outfit",
+		"title": "Wear a saved outfit",
+		"description": "Wear a saved outfit and take off all draft previews in one undo step. Outfit ids come from inspect_character.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["outfitId", "characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"outfitId": {
+					"type": "string",
+					"description": "Outfit id.",
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "save_outfit",
+		"title": "Save outfit",
+		"description": "Save what the open character wears now (items and colors, not drafts) as a new outfit. Never replaces one. One undo step.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["name", "characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"name": {
+					"type": "string",
+					"description": "Outfit name.",
+					"maxLength": 80
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "undo",
+		"title": "Undo",
+		"description": "Undo the latest change in the open character’s Studio history (the user’s or an agent’s), like the Undo button.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"maxLength": 200,
+					"minLength": 1
+				}
+			},
+			"additionalProperties": false,
+			"required": ["characterId"]
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "redo",
+		"title": "Redo",
+		"description": "Redo the latest undone change of the open character, like the Redo button.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"maxLength": 200,
+					"minLength": 1
+				}
+			},
+			"additionalProperties": false,
+			"required": ["characterId"]
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "request_budget",
+		"title": "Request a generation budget",
+		"description": "Ask the user to approve PixelLab generations for this AI connection. Returns an activityId immediately. Check its answer in get_activity. The dialog stays open for up to five minutes. After two refusals, ask the user before requesting again.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["generations", "purpose"],
+			"properties": {
+				"generations": {
+					"type": "number",
+					"minimum": 0.01,
+					"maximum": 500
+				},
+				"purpose": {
+					"type": "string",
+					"description": "One sentence the user sees: what the generations are for.",
+					"maxLength": 300,
+					"minLength": 1
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "clientName": true },
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "create_character",
+		"title": "Create character",
+		"description": "Paid. Draw a new base body (Character V3) and register it in the chosen directions. dryRun true returns the estimate and validation only. Follow the returned activityId with get_activity.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["details"],
+			"properties": {
+				"details": {
+					"type": "string",
+					"description": "Appearance of the base body (face, hair, build). Clothes and gear are items, added later.",
+					"maxLength": 2000
+				},
+				"name": {
+					"type": "string",
+					"description": "Character name.",
+					"maxLength": 80
+				},
+				"directions": {
+					"type": "string",
+					"enum": ["eight", "four", "diagonal", "side", "unique"],
+					"description": "eight (default), four, diagonal, side (side-scroller 2) or unique (8 drawn, none mirrored)."
+				},
+				"bodySize": {
+					"type": "integer",
+					"enum": [48, 64, 96, 128],
+					"description": "Body height in px (default 64)."
+				},
+				"underwear": {
+					"type": "boolean",
+					"description": "Plain underwear on the base (default true)."
+				},
+				"traits": {
+					"type": "object",
+					"description": "Optional: kind (Human, Elf, Dwarf, Orc, Undead); build (Slender, Broad, Muscular, Rounded); proportions (Natural, Chibi); skin (Deep brown, Brown, Tan, Light tan, Light, Pale).",
+					"additionalProperties": {
+						"type": "string",
+						"maxLength": 40
+					}
+				},
+				"acceptWarnings": {
+					"type": "boolean",
+					"description": "Generate past fit warnings returned by a dry run (the user should agree)."
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
+					"maxLength": 100
+				},
+				"dryRun": {
+					"type": "boolean"
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "prepare_character_reference",
+		"title": "Prepare character reference",
+		"description": "Open New character with a description and name, then reveal its image picker. The user chooses the reference image and confirms any paid Create; this tool never reads or uploads a file and never spends credits.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["details"],
+			"properties": {
+				"details": {
+					"type": "string",
+					"description": "Appearance for the character. Fills Details; the user can still edit it.",
+					"minLength": 1,
+					"maxLength": 2000
+				},
+				"name": {
+					"type": "string",
+					"description": "Character name. Leave out to use the existing name default.",
+					"minLength": 1,
+					"maxLength": 80
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "create_item",
+		"title": "Create item",
+		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. dryRun true returns the plan, price, and coverage by clip and direction. Use pose_equipment for other moves. Follow activityId for the draft id and outcome.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["slot", "prompt", "characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"slot": {
+					"type": "string",
+					"description": "Category slot id from inspect_character categories.",
+					"maxLength": 60
+				},
+				"prompt": {
+					"type": "string",
+					"description": "What the item looks like, including colors.",
+					"maxLength": 1000
+				},
+				"name": {
+					"type": "string",
+					"description": "Item name (default: from the prompt).",
+					"maxLength": 80
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
+					"maxLength": 100
+				},
+				"dryRun": {
+					"type": "boolean"
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "accept_draft",
+		"title": "Accept item draft",
+		"description": "Save a finished item draft in review to its character (worn when that character is open). Inspect the draft first for its candidateId.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "draftId", "candidateId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Character id from get_activity.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"draftId": {
+					"type": "string",
+					"description": "Draft id from get_activity.",
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "The candidateId from inspect_item for this draft.",
+					"maxLength": 80,
+					"minLength": 1
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "discard_draft",
+		"title": "Discard item draft",
+		"description": "Throw away an item draft that is not running. For a draft in review, pass its candidateId from inspect_item. Its generations stay spent.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "draftId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Character id from get_activity.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"draftId": {
+					"type": "string",
+					"description": "Draft id from get_activity.",
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "The candidateId from inspect_item. Required for a draft in review.",
+					"maxLength": 80,
+					"minLength": 1
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "cancel_draft",
+		"title": "Cancel a running item draft",
+		"description": "Stop a running item draft. Generations already used are not refunded, and requests already sent may still finish and charge.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "draftId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Character id from get_activity.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"draftId": {
+					"type": "string",
+					"description": "Draft id from get_activity.",
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "export_character",
+		"title": "Export character",
+		"description": "Export an editable PixelDoll or engine-specific ZIP. By default starts a download. In the desktop app, delivery picker asks the user for a destination and returns saved only after the file write completes.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"delivery": {
+					"type": "string",
+					"enum": ["download", "picker"],
+					"description": "Use picker for a confirmed, user-selected desktop save."
+				},
+				"characterId": {
+					"type": "string",
+					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",
+					"maxLength": 200
+				},
+				"engine": {
+					"type": "string",
+					"description": "ZIP destination engine. Omit for the generic PNG + JSON PixelDoll archive.",
+					"enum": [
+						"generic",
+						"godot",
+						"unity",
+						"phaser",
+						"phaser-ae",
+						"gdevelop",
+						"aseprite",
+						"rpg-maker",
+						"rpg-maker-xp"
+					]
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "timeout": "pickerDelivery", "clientName": true },
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "add_move",
+		"title": "Add move",
+		"description": "Paid. Add a move (animation) to the base body of an editable character, as Add move does: a template action, a described move, or a redraw of chosen directions of a saved move. The character must be ready for moves (inspect_character addMove). A new move covers every drawn direction; equipment is not posed on it here. dryRun true returns the plan, warnings and price only. Follow the receipt with get_activity, look at it with render_frames review true, then call accept_move or discard_move with its candidateId.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Explicit target character id, from list_characters.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"action": {
+					"type": "string",
+					"enum": ["idle", "walk", "run", "slash", "hurt", "death", "cast"],
+					"description": "Template action for a new move. The character must not have it yet; to redraw one it has, use redraw."
+				},
+				"prompt": {
+					"type": "string",
+					"description": "What the move does. Alone: a described new move, named from its first words. With action or redraw: replaces the template or saved text.",
+					"maxLength": 500
+				},
+				"redraw": {
+					"type": "string",
+					"description": "Id of a saved move to redraw (inspect_character moves).",
+					"maxLength": 60
+				},
+				"directions": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"description": "Direction id",
+						"maxLength": 20
+					},
+					"maxItems": 8,
+					"description": "For redraw, choose independently drawn directions to redraw. Omit or pass [] for all. Mirrored directions follow their source."
+				},
+				"loop": {
+					"type": "boolean",
+					"description": "Loops (default: from the action)."
+				},
+				"model": {
+					"type": "string",
+					"enum": ["pixminimax", "skeleton-v3", "v3"],
+					"description": "Animation model (default: the user's Settings, else skeleton-v3)."
+				},
+				"frames": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 40,
+					"description": "Frame count; must suit the model and frame size (a dry run lists them)."
+				},
+				"acceptWarnings": {
+					"type": "boolean",
+					"description": "Generate past preflight warnings a dry run returned (the user should agree)."
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
+					"maxLength": 100
+				},
+				"dryRun": {
+					"type": "boolean"
+				}
+			},
+			"additionalProperties": false,
+			"required": ["characterId"]
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "pose_equipment",
+		"title": "Pose equipment",
+		"description": "Paid. Fill missing frames for one saved item on a saved body move using the Studio equipment offer. Use dryRun for the estimate and get_activity to follow the start.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Explicit target character id, from list_characters.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item id from inspect_character or accept_move.",
+					"maxLength": 200
+				},
+				"moveId": {
+					"type": "string",
+					"description": "Saved move id from inspect_character.",
+					"maxLength": 60
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
+					"maxLength": 100
+				},
+				"dryRun": {
+					"type": "boolean"
+				}
+			},
+			"required": ["itemId", "moveId", "characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "accept_move",
+		"title": "Accept move review",
+		"description": "Save the move review you looked at (render_frames review true) to its character. equipmentToPose lists items the Studio can pose on the new move, also available through pose_equipment.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Explicit target character id, from list_characters.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"moveId": {
+					"type": "string",
+					"description": "The move id reported by add_move.",
+					"maxLength": 60
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "The candidateId from render_frames (review true).",
+					"maxLength": 40
+				}
+			},
+			"required": ["moveId", "candidateId", "characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "discard_move",
+		"title": "Discard move review",
+		"description": "Discard the move review you looked at. Generations already used stay spent.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Explicit target character id, from list_characters.",
+					"maxLength": 200,
+					"minLength": 1
+				},
+				"moveId": {
+					"type": "string",
+					"description": "The move id reported by add_move.",
+					"maxLength": 60
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "The candidateId from render_frames (review true).",
+					"maxLength": 40
+				}
+			},
+			"required": ["moveId", "candidateId", "characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "list_pixellab_characters",
+		"title": "List PixelLab characters",
+		"description": "Read a page of characters from the connected PixelLab account. This does not generate artwork or use credits.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"offset": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 1000000
+				},
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 20
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "import_pixellab_character",
+		"title": "Import PixelLab character",
+		"description": "Import the body from a public PixelLab character ZIP as a new character in the local library. Accepts a UUID or PixelLab creator link. This uses no generations.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"pixelLabId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 500
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 60
+				}
+			},
+			"required": ["pixelLabId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "link_pixellab_character",
+		"title": "Link PixelLab character",
+		"description": "Verify that standing artwork matches the saved local character, then set its PixelLab link. Use replace only when the user asked to replace an existing link. This uses no generations.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"pixelLabId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 500
+				},
+				"replace": {
+					"type": "boolean"
+				}
+			},
+			"required": ["characterId", "pixelLabId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "import_local_character",
+		"title": "Import character from a ZIP",
+		"description": "Desktop only. Ask the user to choose one character ZIP in PixelDoll, then import it as a new character and return its library ID. This uses no generations. Wait for the user to select a file.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "timeout": "interactive" },
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "get_project_folder",
+		"title": "Inspect linked project folder",
+		"description": "Get the open character’s existing folder link and its publish status. Link folders and grant access in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "publish_project_folder",
+		"title": "Publish to linked project folder",
+		"description": "Publish the open character to the folder already linked by the user. Pass the linkedAt value from get_project_folder. If files conflict, ask the user to review in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"linkedAt": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 60
+				}
+			},
+			"required": ["characterId", "linkedAt"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "share_media",
+		"title": "Save Share artwork",
+		"description": "Desktop only. Save a PNG or animated GIF from the open character to a file the user chooses. The result confirms a committed save.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"format": {
+					"type": "string",
+					"enum": ["png", "gif"]
+				},
+				"move": {
+					"type": "string",
+					"maxLength": 100
+				},
+				"direction": {
+					"type": "string",
+					"maxLength": 32
+				},
+				"scale": {
+					"type": "integer",
+					"enum": [1, 2, 3, 4, 6, 8, 10]
+				}
+			},
+			"required": ["format"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "timeout": "interactive", "clientName": true },
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "list_shared_items",
+		"title": "List shared wardrobe items",
+		"description": "List free wardrobe fits for the open character. Page with nextOffset. Use the exact candidateId to preview.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"slot": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 100
+				},
+				"offset": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 30
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "preview_shared_item",
+		"title": "Preview a shared wardrobe item",
+		"description": "Preview the exact listed candidate on the open character in Studio. Use render_frames to see it before keeping.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				}
+			},
+			"required": ["characterId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "keep_shared_item",
+		"title": "Keep a previewed shared wardrobe item",
+		"description": "Keep the exact previewed item as a free local copy. Acknowledge a refit or unfitted approximation explicitly.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"acknowledgeFit": {
+					"type": "string",
+					"enum": ["refit", "unfitted"]
+				}
+			},
+			"required": ["characterId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "list_try_on_candidates",
+		"title": "List Try On candidates",
+		"description": "List Try On looks and their finish costs for the open character.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"cursor": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 50
+				}
+			},
+			"required": ["characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "inspect_try_on_candidate",
+		"title": "Inspect a Try On candidate",
+		"description": "Get the artwork and finish readiness of one Try On look for the open character.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"batchId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"scale": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 16
+				}
+			},
+			"required": ["characterId", "batchId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "create_item_variations",
+		"title": "Generate Try On previews",
+		"description": "Price and generate Try On wardrobe previews. Use dryRun first. Generation requires a user-approved PixelDoll budget.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"slot": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 100
+				},
+				"prompt": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 2000
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 80
+				},
+				"count": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "Number of looks. Available counts depend on the item, canvas, and model. Omit for one."
+				},
+				"model": {
+					"type": "string",
+					"enum": ["automatic", "pro-flash", "pro"]
+				},
+				"requestId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "Cryptographically random UUID v4. Reuse the same ID and arguments to recover the original receipt."
+				},
+				"dryRun": {
+					"type": "boolean"
+				}
+			},
+			"required": ["characterId", "slot", "prompt"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "preview_library_backup",
+		"title": "Preview a library backup restore",
+		"description": "Desktop only. Ask the user to select a backup ZIP. Preview changes without restoring. The returned planId lasts five minutes in this session.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "timeout": "interactive" },
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "restore_library_backup",
+		"title": "Restore a reviewed library backup",
+		"description": "Desktop only. Add characters from an exact, unexpired preview_library_backup plan in this session. Does not overwrite existing characters.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"planId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				}
+			},
+			"required": ["planId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "export_library_backup",
+		"title": "Save a library backup",
+		"description": "Desktop only. Ask the user where to save a private library backup ZIP and report the completed write.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "timeout": "interactive", "clientName": true },
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "finish_item_variation",
+		"title": "Finish a priced Try On candidate",
+		"description": "Use dryRun and retain its quote. Start finishing the exact selected look with expectedQuote and a user-approved budget. Use accept_try_on_candidate for a completed look.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"batchId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"expectedQuote": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 1024
+				},
+				"dryRun": {
+					"type": "boolean"
+				},
+				"requestId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "Cryptographically random UUID v4. Reuse the exact arguments and ID to recover the receipt."
+				}
+			},
+			"required": ["characterId", "batchId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "accept_try_on_candidate",
+		"title": "Keep a completed Try On look",
+		"description": "Keep a completed Try On look with no additional PixelLab charge.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"batchId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				},
+				"candidateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300
+				}
+			},
+			"required": ["characterId", "batchId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "export_item",
+		"title": "Save an editable item ZIP",
+		"description": "Desktop only. Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["characterId", "itemId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "timeout": "interactive", "clientName": true },
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "export_move",
+		"title": "Save an editable Move or State ZIP",
+		"description": "Desktop only. Save one stored Move or State as an editable ZIP. PixelDoll asks where to save it.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["characterId", "clipId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "timeout": "interactive", "clientName": true },
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "import_assets_from_zip",
+		"title": "Open ZIP import review",
+		"description": "Desktop only. Ask the user to choose a ZIP and open Studio's review for items, Moves, or States on the open character. Studio handles fit, selections, and any paid work.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"kind": {
+					"type": "string",
+					"enum": ["items", "moves", "states"]
+				}
+			},
+			"required": ["characterId", "kind"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "timeout": "interactive" },
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	}
+]

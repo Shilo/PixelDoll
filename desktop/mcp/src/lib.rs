@@ -1,0 +1,87 @@
+mod broker;
+mod ipc;
+mod server;
+mod state;
+mod stdio;
+
+use std::{io, path::PathBuf};
+
+pub use broker::{Broker, Call};
+pub use server::serve_stdio;
+pub use state::{is_enabled, set_enabled, state_directory};
+
+/// Hold a shared lease from companion startup through stdio and transport shutdown.
+/// The NSIS installer uses a matching exclusive open before replacing the native pair.
+#[cfg(windows)]
+pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let lock = std::env::current_exe()?.with_file_name(".pixeldoll-update.lock");
+    std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(if exclusive { 0 } else { 3 }) // FILE_SHARE_READ | FILE_SHARE_WRITE
+        .open(lock)
+}
+
+#[cfg(target_os = "macos")]
+pub fn install_lease(exclusive: bool) -> io::Result<std::fs::File> {
+    ipc::platform::install_lease(exclusive)
+}
+
+/// Version of the desktop webview's dispatcher commands and payloads.
+pub const RENDERER_ABI: u32 = 2;
+pub const RENDERER_ABI_MIN: u32 = 2;
+
+#[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BridgeError {
+    #[error("Turn on AI access in PixelDoll → Settings → AI apps.")]
+    Disabled,
+    #[error("The PixelDoll connection could not authenticate its local peer.")]
+    Unauthorized,
+    #[error("The PixelDoll bridge version is incompatible. Reopen or reinstall PixelDoll.")]
+    Incompatible,
+    #[error(
+        "The installed PixelDoll application could not be launched. Check the desktop installation."
+    )]
+    Launch,
+    #[error("PixelDoll did not become ready in time. Open the desktop app and try again.")]
+    StartupTimeout,
+    #[error(
+        "PixelDoll disconnected during the call. Check Activity for its outcome before retrying."
+    )]
+    Disconnected,
+    #[error(
+        "PixelDoll is reloading. Try again shortly. For paid work, check Activity before retrying."
+    )]
+    Reloading,
+    #[error("PixelDoll did not answer in time. Check Activity for its outcome before retrying.")]
+    CallTimeout,
+    #[error("PixelDoll is handling too many calls. Try again shortly.")]
+    Busy,
+    #[error("The request or response exceeded the PixelDoll bridge size limit.")]
+    TooLarge,
+    #[error("The PixelDoll bridge received an invalid request or response.")]
+    InvalidMessage,
+    #[error("The PixelDoll call is no longer pending.")]
+    UnknownCall,
+    #[error("PixelDoll could not access its private connection settings.")]
+    State,
+    #[error("PixelDoll could not open its private connection.")]
+    Transport,
+    #[error("The PixelDoll MCP protocol could not start.")]
+    Protocol,
+}
+
+pub fn log_error(error: &BridgeError) {
+    state::log_error(error);
+}
+
+fn sibling(name: &str) -> io::Result<PathBuf> {
+    let mut path = std::env::current_exe()?.canonicalize()?;
+    path.set_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    Ok(path)
+}

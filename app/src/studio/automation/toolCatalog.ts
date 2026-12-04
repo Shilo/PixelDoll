@@ -1,0 +1,109 @@
+import { supportsFolderPublishing } from '../../lib/project-folder/support.ts';
+import { supportsArtifactSave } from '../../desktop/artifactSaveSupport.ts';
+import catalog from './catalog.json';
+import { AgentError, validate, type ToolMetadata } from './contract.ts';
+
+export type ToolTransport = 'desktop' | 'assistant' | 'webmcp' | 'browser';
+
+type CatalogTool = ToolMetadata & {
+	annotations: { desktop?: (typeof catalog)[number]['annotations']['desktop'] };
+};
+
+const desktopOnly = new Set([
+	'import_local_character',
+	'import_assets_from_zip',
+	'share_media',
+	'preview_library_backup',
+	'restore_library_backup',
+	'export_library_backup',
+	'export_item',
+	'export_move'
+]);
+
+const needsSession = new Set([
+	'request_budget',
+	'create_character',
+	'create_item',
+	'add_move',
+	'pose_equipment',
+	'create_item_variations',
+	'finish_item_variation'
+]);
+
+function withoutNativeDelivery({ annotations, ...tool }: CatalogTool): CatalogTool {
+	const { desktop: _desktop, ...publicAnnotations } = annotations;
+	if (tool.name !== 'export_character') return { ...tool, annotations: publicAnnotations };
+	return {
+		...tool,
+		description: 'Download an editable PixelDoll or engine-specific ZIP.',
+		inputSchema: {
+			...tool.inputSchema,
+			properties: {
+				...tool.inputSchema.properties,
+				delivery: { type: 'string', enum: ['download'] }
+			}
+		},
+		annotations: publicAnnotations
+	};
+}
+
+function index(tools: CatalogTool[]) {
+	return new Map(tools.map((tool) => [tool.name, tool]));
+}
+
+const desktop = catalog as CatalogTool[];
+const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(withoutNativeDelivery);
+// Browser calls have no trusted conversation ID. WebMCP asks inside each paid call.
+const browser = index(assistant.filter(({ name }) => !needsSession.has(name)));
+const webmcpDescriptions: Partial<Record<string, string>> = {
+	create_item_variations:
+		'Price and generate Try On wardrobe previews. Use dryRun first. PixelDoll asks the user to approve each paid tool call.',
+	finish_item_variation:
+		'Use dryRun and retain its quote. Start finishing the exact selected look with expectedQuote. PixelDoll asks the user to approve each paid tool call. Use accept_try_on_candidate for a completed look.'
+};
+const catalogByTransport = {
+	desktop: index(desktop),
+	assistant: index(assistant),
+	webmcp: index(
+		assistant
+			.filter(({ name }) => name !== 'request_budget')
+			.map((tool) => ({ ...tool, description: webmcpDescriptions[tool.name] ?? tool.description }))
+	),
+	browser
+} satisfies Record<ToolTransport, Map<string, CatalogTool>>;
+
+function canDiscover(name: string) {
+	return name !== 'publish_project_folder' || supportsFolderPublishing();
+}
+
+// These tools return only after the user confirms a save destination, so they need the picker.
+const pickerOnly = new Set(['share_media', 'export_item', 'export_move', 'export_library_backup']);
+
+function desktopTools() {
+	const save = supportsArtifactSave();
+	return desktop
+		.filter(({ name }) => canDiscover(name) && (save || !pickerOnly.has(name)))
+		.map((tool) =>
+			!save && tool.name === 'export_character' ? withoutNativeDelivery(tool) : tool
+		);
+}
+
+export function listTools(transport: ToolTransport) {
+	return structuredClone(
+		transport === 'desktop'
+			? desktopTools()
+			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
+	);
+}
+
+export function assertToolSupported(transport: ToolTransport, name: string, args?: unknown) {
+	const tool = catalogByTransport[transport].get(name);
+	// Existing desktop clients may call this by name. The handler supplies the fallback and next step.
+	if (!tool || (transport !== 'desktop' && !canDiscover(name))) {
+		if (catalogByTransport.desktop.has(name))
+			throw new AgentError(`"${name}" is unavailable on this connection.`, 'unsupported');
+		throw new AgentError(`No tool "${name}". Use tool discovery for the list.`, 'not_found');
+	}
+	if (args !== undefined) validate(tool.inputSchema, args);
+	return structuredClone(tool);
+}

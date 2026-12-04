@@ -139,6 +139,7 @@ export interface JobRec {
 	autoCanceledAttempts?: number[]; // known automatic pre-submit cancellation; only a distinct explicit attempt may reopen
 	gens: number; // reported charges only; with costUnknown they are a known part, never the whole cost
 	usd: number;
+	paidRefusal?: true; // provider response proves this automated POST did not start paid work
 	costUnknown?: true; // settled without a usage report for every job: the cost is unknown, never $0
 	saving?: true; // snapshot only: finished in this tab, its result is still being stored (shown in progress, no Stop)
 }
@@ -509,6 +510,31 @@ class ResultNotStored extends Error {
 			cause
 		});
 	}
+}
+
+const paidScopes = new Map<
+	string,
+	{ approved: () => boolean; verify?: () => Promise<boolean>; postCount: number }
+>();
+
+function paidPostScope(method: JobRec['method'], scope?: string) {
+	return method === 'POST' && scope?.startsWith('paid:') ? scope : undefined;
+}
+
+/** Automation approvals live in the current renderer. Restoring a ledger can poll its jobs but cannot buy more work. */
+export function authorizePaidScope(
+	scope: string,
+	approved: () => boolean,
+	verify?: () => Promise<boolean>
+) {
+	if (!scope.startsWith('paid:') || paidScopes.has(scope))
+		throw new Error('This spending approval is unavailable.');
+	const approval = { approved, verify, postCount: 0 };
+	paidScopes.set(scope, approval);
+	return () => {
+		if (paidScopes.get(scope) === approval) paidScopes.delete(scope);
+		return { postInvoked: approval.postCount > 0, postCount: approval.postCount };
+	};
 }
 
 export class Queue {
@@ -1617,6 +1643,15 @@ export class Queue {
 				throw new Error('Queue disconnected. Reload PixelDoll before starting more work.');
 		};
 		assertConnected();
+		const paid = paidPostScope(req.method, meta.activityScope);
+		const assertPaidAdmission = () => {
+			if (paid && !paidScopes.get(paid)?.approved())
+				throw new Error('The spending approval ended. No request was made.');
+		};
+		const assertPaidReusable = (r: JobRec) => {
+			if (paid && live(r) && !r.jobs.length && r.activityScope !== meta.activityScope)
+				throw new Error('A matching request is already pending under another approval.');
+		};
 		if (meta.quotedEstimate && (req.method !== 'POST' || req.path !== '/estimate-skeleton'))
 			throw new Error('Quoted joint checks can only estimate a skeleton.');
 		const projectPurchase = meta.tag === 'studio-state' || meta.tag === 'studio-item-variations';
@@ -1705,6 +1740,7 @@ export class Queue {
 		// Retries and repeats of one request share its hash. Prefer useful newer work before considering an old failure.
 		const active = matches.find(live);
 		if (active) {
+			assertPaidReusable(active);
 			if (active.submitCredential !== undefined || meta.standingReview)
 				await assertReusable(active);
 			this.observeScope(active.id, meta.signal, meta.attempt);
@@ -1736,6 +1772,7 @@ export class Queue {
 			const terminal = matches.find((r) => !canReopenQueuedCancellation(r, meta.attempt));
 			if (terminal) return this.stored(terminal);
 		}
+		assertPaidAdmission();
 		const now = this.deps.now();
 		const submitCredential =
 			bindSubmit && key
@@ -1782,6 +1819,7 @@ export class Queue {
 				records = records.filter((r) => this.ownsRecord(r));
 				assertAdmission(); // scope/session changes before the transaction inserts must leave no queued orphan
 				if (projectAdmission) {
+					assertPaidAdmission();
 					if (!rec.submitCredential) throw reconnect();
 					inserted = true;
 					return undefined;
@@ -1792,6 +1830,7 @@ export class Queue {
 					.sort((a, b) => b.createdAt - a.createdAt);
 				const useful = current.find(live) ?? current.find((r) => r.state === 'done');
 				if (useful) return useful;
+				assertPaidAdmission();
 				if (meta.quotedEstimate || (exactEstimate && !meta.estimateRetry)) {
 					if (meta.quotedEstimate?.reuseOnly) meta.quotedEstimate.changed();
 					const terminal = current.find(
@@ -1827,6 +1866,7 @@ export class Queue {
 				claimed.state === 'done' && owned?.state === 'queued' && !this.busy.has(owned.id)
 					? claimed
 					: (owned ?? claimed);
+			if (!inserted) assertPaidReusable(result);
 			if (!inserted && (result.submitCredential !== undefined || meta.standingReview))
 				await assertReusable(result);
 			if (owned !== result) this.recs.set(claimed.id, result);
@@ -2235,6 +2275,7 @@ export class Queue {
 				throw e;
 			}
 		};
+		const paid = paidPostScope(r.method, r.activityScope);
 		try {
 			const body = await mapDeep(r.params, (o) => {
 				// inside the try: a missing input fails the record, never sticks it in `submitting`
@@ -2265,6 +2306,10 @@ export class Queue {
 				this.submitScopes.delete(r.id);
 				await this.save(r);
 			};
+			if (paid && !paidScopes.get(paid)?.approved()) {
+				await cancelBeforeSend();
+				return;
+			}
 			if (canceled()) {
 				await cancelBeforeSend();
 				return;
@@ -2320,6 +2365,11 @@ export class Queue {
 			// The final ledger save can yield to an editor publication. Recheck before invoking HTTP.
 			const standingMatches =
 				standingReview === undefined || (await checkStandingReview(standingReview));
+			const verify = paid ? paidScopes.get(paid)?.verify : undefined;
+			if (verify && !(await verify())) {
+				await cancelBeforeSend();
+				return;
+			}
 			if (canceled()) {
 				await cancelBeforeSend();
 				return;
@@ -2332,6 +2382,16 @@ export class Queue {
 			}
 			// Once invoked, HTTP may have left the browser. Scope cancellation never aborts it or changes uncertainty handling.
 			r.submittedAt = this.deps.now();
+			if (paid) {
+				const approval = paidScopes.get(paid);
+				if (!approval?.approved()) {
+					delete r.submittedAt;
+					await cancelBeforeSend();
+					return;
+				}
+				// A missing or refused response cannot justify refunding a POST we invoked.
+				approval.postCount++;
+			}
 			const response = this.deps.api<SubmitResponse>(
 				key,
 				r.method,
@@ -2386,6 +2446,12 @@ export class Queue {
 				r.response = strip(err.body); // retain the known identifiers for manual review without resubmitting
 				r.error = `PixelLab returned job evidence with an error (${err.message}). The request may have run and been charged; not resent.`;
 				this.finish(r, 'lost'); // unknown cost unless the error body reported usage
+			} else if (paid && paidRequestRejected(r.endpoint, err.status, err.body)) {
+				r.paidRefusal = true;
+				if (currentCredential && (err.kind === 'auth' || err.kind === 'credits'))
+					this.paused = err.kind;
+				r.state = 'failed';
+				r.finishedAt = this.deps.now();
 			} else if (
 				err.kind === 'retry' &&
 				r.tag !== 'studio-state' &&
@@ -2816,9 +2882,30 @@ export class Queue {
 	async clearFinished(keep: (r: JobRec) => boolean): Promise<number> {
 		if (this.role === 'follower') return 0; // the leader owns the ledger
 		let n = 0;
+		const reconciled = new Map<string, boolean>();
 		try {
 			for (const r of [...this.recs.values()])
 				if (!live(r) && !this.unsaved(r.id) && !keep(r)) {
+					const scope = paidPostScope(r.method, r.activityScope);
+					if (scope) {
+						if (!reconciled.has(scope)) {
+							const jobs = [...this.recs.values()].filter((job) => job.activityScope === scope);
+							let saved = false;
+							if (jobs.every((job) => !live(job) && !this.unsaved(job.id))) {
+								const paid = await import('../../studio/automation/paid/index.ts').catch(
+									(error: unknown) => {
+										console.warn(
+											'PixelDoll kept paid Activity while AI app tools were unavailable.',
+											error
+										);
+									}
+								);
+								if (paid) saved = await paid.reconcilePaidActivity(scope, jobs);
+							}
+							reconciled.set(scope, saved);
+						}
+						if (!reconciled.get(scope)) continue;
+					}
 					await this.deps.del(r.id); // a failed delete stays listed and fails Clear finished, instead of returning on reload
 					this.recs.delete(r.id);
 					n++;

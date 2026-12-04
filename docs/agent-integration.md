@@ -1,0 +1,99 @@
+# Connect AI apps to PixelDoll
+
+This guide describes setup for PixelDoll Desktop on Windows, macOS, and Linux, plus browser assistants through WebMCP. For recorded results by client and platform, see the [desktop research and verification notes](research/2026-11-29-desktop-mcp/README.md).
+
+## Register the local MCP server
+
+Install PixelDoll and open **Settings > AI apps**. Select **Add** beside the app you want to set up, or choose **Set up** for manual instructions and turn on **Allow AI apps to access PixelDoll**. Restart the client. While access is on, programs running under your sign-in can use the companion to read and edit the local library. AI providers may receive tool results. Approve PixelLab spending in Studio or turn on **Auto-approve future requests** to approve future desktop requests up to your chosen daily limit. [Desktop installation](user-guide.md#use-pixeldoll-desktop-with-ai-apps)
+
+For manual setup, register a **stdio** server named `pixeldoll` in the configuration the client actually uses. Copy the installed companion's absolute path from **Set up** and use an empty argument list. Pass the path as a single value and leave credentials out of the command and config. Windows paths in JSON require escaped backslashes.
+
+In the examples below, replace `EXE` with that path. Merge the new entry into the existing configuration.
+
+| Client | Manual setup |
+| --- | --- |
+| Claude Code | `claude mcp add --transport stdio --scope user pixeldoll -- "EXE"`. Start a new session and check `/mcp`. [Claude Code MCP](https://code.claude.com/docs/en/mcp) |
+| Claude Desktop | Add `"pixeldoll": {"command":"EXE","args":[]}` under `mcpServers` in the active `claude_desktop_config.json`. Use the installed client's settings to identify the file, then fully quit and reopen Claude Desktop. [Claude Desktop local MCP](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) |
+| Codex CLI, desktop, and IDE | `codex mcp add pixeldoll -- "EXE"` writes `[mcp_servers.pixeldoll]` to the shared Codex config, normally `~/.codex/config.toml`. Use a fresh CLI invocation or reload MCP in the desktop app or IDE. [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) |
+| T3 Code | In the native MCP settings, merge the copied `mcpServers.pixeldoll` entry into `<t3-home>/userdata/settings.json`, then start a fresh thread. The Claude Code and Codex provider configurations are also supported on the machine running each provider. Use one route for the thread. [T3 MCP configuration](https://github.com/pingdotgg/t3code/blob/be0e8a5f1658/docs/user/tools.md) |
+| OpenCode | In the active `opencode.json` or `.jsonc`, add `"pixeldoll": {"type":"local","command":["EXE"],"codemode":false}` under `mcp.servers` for v2 so tools can return images directly. For v1, add `"pixeldoll": {"type":"local","command":["EXE"],"enabled":true}` under `mcp`. [OpenCode v2](https://opencode.ai/docs/mcp-servers/) · [OpenCode v1](https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/v1/content/mcp-servers.mdx) |
+
+For Cursor, VS Code and Copilot, Gemini CLI, Windsurf, or Zed, use the setup offered by PixelDoll or consult the researched paths and config formats. For Devin Local 3.6 or later, merge the copied entry into `mcpServers` in `%APPDATA%\devin\mcp_config.json`. [Client registration reference](research/2026-11-29-desktop-mcp/notes/clients.md#registration-isolation-and-diagnostics) · [Devin Local MCP configuration](https://docs.devin.ai/cli/extensibility/mcp/configuration)
+
+## Use the tools
+
+Ask the client to call `pixeldoll_overview`, `list_characters`, then `render_frames` for a small preview. These operations use the local desktop library and need no PixelLab key. Continue listing with `nextCursor` if there are more characters. Use `imageIndex` to fetch another preview page with the same arguments. If a page is too large to return, request fewer frames or directions, or a smaller scale. For item review, inspect the draft and pass the returned `candidateId` with the review decision.
+
+To start from an image, ask the assistant to use `prepare_character_reference` with a description of the new character. In Studio, choose the image, review the thumbnail, name, and estimate, then choose **Create** if you want to spend the shown generations. Keep the image in a local file you can select. The tool opens the form and leaves submission to you.
+
+For a large character, `inspect_character` provides a `pagination` entry for each incomplete list. Use its section name and `nextOffset` to continue. If an individual entry is split, use `entry.nextPart` to retrieve its remaining JSON fragments in order before advancing to the next entry.
+
+Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
+
+On desktop, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes. For a game folder that the user already linked in Studio, call `get_project_folder` and pass its `linkedAt` value to `publish_project_folder`. If files changed on disk, resolve the conflict in Studio.
+
+`import_local_character` opens a picker for one character ZIP and creates a local library entry. `list_pixellab_characters` browses the connected account. `import_pixellab_character` creates a local entry from a PixelLab ID or creator link, and `link_pixellab_character` verifies a match against a saved character before linking. These tools do not generate artwork.
+
+For shared wardrobe items, page through `list_shared_items`, call `preview_shared_item`, and check the worn result with `render_frames`. Use `keep_shared_item` for the same candidate, with the fit acknowledgment if needed. For generated Try On looks, price the preview with `create_item_variations`, inspect the results, then price and finish the chosen candidate with `finish_item_variation`. Use `accept_try_on_candidate` to keep a completed result without another charge.
+
+To restore a library backup, select its ZIP through `preview_library_backup` and review the proposed additions. Give `restore_library_backup` the returned plan ID within five minutes in the same client session. It only adds characters. `export_library_backup` saves a private backup ZIP through the desktop picker.
+
+For paid work, connect PixelLab in PixelDoll. Ask for a `dryRun` estimate, then have the AI app call `request_budget` with the proposed generations and purpose. Review the reason and cap in PixelDoll on the host. The AI app can check the approval with `get_activity`. When it starts approved work, keep the returned `activityId` and use `get_activity` to follow the job and receipt. PixelLab account charges are separate from your AI app subscription.
+
+A desktop budget belongs to the requesting AI app's MCP connection. If the app uses one connection for several chats, those chats share the budget. MCP gives PixelDoll no trusted chat identity within that connection.
+
+Have the client generate a random v4 UUID for `requestId` before any paid start and retain it with the exact tool arguments. If it loses its connection, it can call `get_activity` with the original activity ID, or repeat that exact request and UUID to recover the retained receipt. A paid request already sent can finish or charge. If neither recovery identifier is available, check **Activity** in PixelDoll before asking for new work. Follow-up requests with a different ID can start new paid work and need a current budget.
+
+If PixelDoll reports a damaged receipt, check **Activity** for the original job and charge before asking for new work. PixelDoll retains the request key to prevent duplicate submission and keeps queue records when it cannot reconcile their charges.
+
+If tools are missing, open a fresh client session and verify the active configuration and the absolute executable path. If the catalog appears but a call fails, check that the desktop connection is enabled. Open PixelDoll directly to check the installation, then try a free tool again. Inspect the client's MCP output if the problem persists. [Client diagnostics](research/2026-11-29-desktop-mcp/notes/clients.md#registration-isolation-and-diagnostics)
+
+To stop all access immediately, turn off **Allow AI apps to access PixelDoll**. This ends current sessions and preserves setup. To clean up a client’s configuration, choose **Remove** for that app or delete an entry you added manually, then restart that client. [Uninstall and backup](user-guide.md#use-pixeldoll-desktop-with-ai-apps)
+
+## Tool coverage
+
+The desktop library lives in IndexedDB in its own webview profile. The optional remembered PixelLab key is in localStorage. ZIPs are portable copies. A linked project receives generated assets through Studio's folder publisher. Edits to published files are checked for conflicts on the next publish. To bring external artwork into your library, import it.
+
+| What you want to do | Available tools |
+| --- | --- |
+| Discover and inspect | `pixeldoll_overview`, `list_characters`, `inspect_character`, `inspect_item`, `render_frames` |
+| Open or copy | `open_character`, `copy_demo_character` |
+| Dress and recolor | `set_outfit`, `set_color`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
+| Approve and follow work | `request_budget`, `get_activity` |
+| Generate | `prepare_character_reference`, `create_character`, `create_item`, `add_move`, `pose_equipment` |
+| Review | `accept_draft`, `discard_draft`, `cancel_draft`, `accept_move`, `discard_move` |
+| Import and link | `import_local_character`, `list_pixellab_characters`, `import_pixellab_character`, `link_pixellab_character` |
+| Transfer items, Moves, and States | `export_item`, `export_move`, `import_assets_from_zip` |
+| Share wardrobe items | `list_shared_items`, `preview_shared_item`, `keep_shared_item` |
+| Generate and review Try On looks | `create_item_variations`, `list_try_on_candidates`, `inspect_try_on_candidate`, `finish_item_variation`, `accept_try_on_candidate` |
+| Save or publish | `export_character`, `share_media`, `get_project_folder`, `publish_project_folder` |
+| Back up and restore | `export_library_backup`, `preview_library_backup`, `restore_library_backup` |
+
+| Workflow | Integration needed |
+| --- | --- |
+| Transfer full outfits and customize character import | Use Studio for outfit ZIPs and for custom standing, State, or direction choices during character import. |
+| Expand generation | Use Studio for outfit references, rig setup, States, and artwork repairs. |
+| Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
+
+## Use your phone through the desktop host
+
+Test a free PixelDoll tool locally before setting up the phone. Keep the Windows host awake and online. PixelDoll and its library stay on the host. The phone connects to the AI app's host session, where the PixelDoll tool calls run. Review paid requests in PixelDoll on the host.
+
+- **Claude Remote Control.** In an eligible local Claude Code session with PixelDoll configured, run `/remote-control`. Follow the session link or scan its QR code with the Claude mobile app. Continue in that local session. [Claude Remote Control](https://code.claude.com/docs/en/remote-control)
+- **Codex mobile.** On the host, enable remote access in **Settings > Connections > Control this Mac or PC** in the ChatGPT desktop app, where available. Scan the QR code, complete pairing in ChatGPT on your phone, and select the host in Codex. Use a host thread with PixelDoll configured. [Codex Remote connections](https://learn.chatgpt.com/docs/remote-connections)
+
+## Use AI with a browser tab
+
+Browser AI tools use the Chrome WebMCP developer preview. On a compatible Chrome build, enable **WebMCP for testing** at `chrome://flags/#enable-webmcp-testing` and relaunch Chrome. Open PixelDoll, go to **Settings > AI apps**, and turn on **Use AI with this browser tab**. Point a compatible client, such as Chrome’s example agentic extension, at that tab and try “Show me the demo character from the back.” Keep the tab open while it works. [Chrome WebMCP setup and example client](https://developer.chrome.com/docs/ai/webmcp)
+
+The tools use this browser’s library. Approve each generation request in PixelDoll. Each approval applies only to the request shown. Turning off access or leaving the page revokes permission to send work that is still queued. A reload keeps tool access in the same tab, and a separate tab has its own setting. The first online opt-in caches the optional tools for offline use in that release. Automatic spending approval is part of desktop AI apps settings.
+
+WebMCP preview tools return metadata to the browser assistant. Open Studio to view the image. The current WebMCP API serializes tool results as text and has no standard way to deliver a PNG to the model. [WebMCP specification](https://webmachinelearning.github.io/webmcp/) · [Multimodal tool results proposal](https://github.com/webmachinelearning/webmcp/issues/86)
+
+For development, `npx vite build --mode webmcp` creates `desktop/dist-webmcp/` and adds a separate `window.pixeldoll` console API. The console API has no spending grant. [Build modes](architecture/desktop-mcp.md#build-modes)
+
+## In-app assistant groundwork
+
+The future **Ask PixelDoll** interface can open one direct Studio tool session per chat. It can list and preview the demo without a PixelLab key. Generation uses the existing queue and approval dialog. Closing a chat cancels its pending approval and revokes its authority to send more paid requests. Submitted requests can finish, and a retained request ID and matching arguments can recover a receipt without resending.
+
+Before offering chat in Settings, qualify a model provider's sign-in, browser and phone support, and pricing. Explain which prompts and previews reach the provider, how its chat charges work, and that PixelLab generation charges separately. Keep provider credentials out of tool input, results, and Library backups.

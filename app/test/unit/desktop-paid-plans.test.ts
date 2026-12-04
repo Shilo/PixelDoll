@@ -1,0 +1,235 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import * as db from '../../src/lib/store/db.ts';
+import * as projects from '../../src/lib/store/project.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
+import type { Project } from '../../src/lib/store/manifest.ts';
+import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
+import { LABELS } from '../../src/lib/rig/poses.ts';
+import { itemRoute } from '../../src/studio/itemRoute.ts';
+import { clipItemOffer } from '../../src/studio/itemGeneration.ts';
+import { estimate, moveEstimate } from '../../src/studio/movePricing.ts';
+import * as characterLink from '../../src/studio/pixelLabCharacterLink.ts';
+import type { CreateSpec, MoveSpec } from '../../src/studio/create.ts';
+import {
+	characterPlan,
+	equipmentPlan,
+	itemPlan,
+	movePlan
+} from '../../src/studio/automation/paid/plans.ts';
+import type { Receipt } from '../../src/studio/automation/paid/ledger.ts';
+import { equipmentFixture } from './equipment-fixture.ts';
+
+const fixture = vi.hoisted(() => ({
+	app: { key: '', keyRejected: false },
+	project: undefined as Project | undefined,
+	record: undefined as StoredProject | undefined,
+	startCreate: vi.fn(),
+	startItem: vi.fn(),
+	startMove: vi.fn()
+}));
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app }));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	doc: { id: 'rig-fixture' },
+	flushSave: async () => {},
+	pendingMoves: () => [],
+	stoppedMove: () => false,
+	startCreate: fixture.startCreate,
+	startItem: fixture.startItem,
+	startMove: fixture.startMove,
+	paidItemCompletion: () => Promise.resolve()
+}));
+vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({ promptSuggestions: () => [] }));
+vi.mock('../../src/studio/settingsDefaults.svelte.ts', () => ({
+	currentItemDrawing: () => 'anchor'
+}));
+
+const characterId = 'rig-fixture';
+const activityId = 'paid:fixture';
+const signal = new AbortController().signal;
+const setTarget = vi.fn(async (_id: string) => {});
+const launch = (kind: Receipt['kind']) => ({
+	revision: 9,
+	setTarget,
+	receipt: {
+		activityId,
+		kind,
+		characterId,
+		fingerprint: 'test',
+		name: 'Fixture',
+		startedAt: new Date().toISOString(),
+		started: true,
+		outcome: 'queued',
+		price: {}
+	} satisfies Receipt
+});
+
+beforeEach(async () => {
+	vi.clearAllMocks();
+	fixture.app.key = '';
+	const project = (fixture.project = await equipmentFixture());
+	const { rig, items } = project.manifest;
+	rig.animations[0].id = DEFAULT_MOVE;
+	for (const item of items) {
+		const cells = item.layers[0].cells!;
+		cells[DEFAULT_MOVE] = cells.rest;
+		delete cells.rest;
+	}
+	const base = items[0].layers[0].cells![DEFAULT_MOVE].south![0]!;
+	const points = LABELS.map((label) => ({ label, x: 0.5, y: 0.5 }));
+	rig.rest = { south: { image: base, keypoints: points } };
+	rig.animations.push({
+		id: 'walk',
+		cells: 3,
+		frames: [0, 1, 2].map((cell) => ({ cell, ms: 100 })),
+		loop: true,
+		sources: {
+			south: {
+				route: 'import',
+				reference: base,
+				keypoints: [points, points, points],
+				motion: 'estimated:frozen-import',
+				provenance: []
+			}
+		}
+	});
+	items[0].layers[0].cells!.walk = { south: [base, base, base] };
+	items[1].dressed = { south: items[1].layers[0].cells![DEFAULT_MOVE].south![0]! };
+	items[1].route = 'skeleton-pose';
+	items[1].key = 'green';
+	items[1].standing = DEFAULT_MOVE;
+	fixture.record = { id: characterId, savedAt: '', origin: 'studio', manifest: project.manifest };
+	vi.spyOn(projects, 'loadProject').mockResolvedValue({ rec: fixture.record, project });
+	vi.spyOn(db, 'get').mockImplementation(() => Promise.resolve(fixture.record as never));
+});
+afterEach(() => vi.restoreAllMocks());
+
+test('character automation quotes the current V3 standing draw and forwards its activity scope', async () => {
+	const result = characterPlan({ details: 'A green knight', name: 'Knight', acceptWarnings: true });
+	expect(result).toHaveProperty('plan');
+	if (!('plan' in result)) return;
+	expect(result.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.character',
+		vars: { character: 'Knight' }
+	});
+	await result.plan.start(launch('character'));
+	const spec = fixture.startCreate.mock.calls[0][0] as CreateSpec;
+	expect(result.plan.maximum).toBe(estimate(spec).maxGens);
+	expect(spec).toMatchObject({
+		activityScope: activityId,
+		projectId: characterId,
+		name: 'Knight',
+		exactPrompt: true
+	});
+});
+
+test('item automation passes the current standing quote and its credential revision to Studio', async () => {
+	fixture.startItem.mockResolvedValue('hood');
+	const result = await itemPlan({ characterId, slot: 'head', prompt: 'A brown hood' });
+	expect(result).toHaveProperty('plan');
+	if (!('plan' in result)) return;
+	await result.plan.start(launch('item'));
+	const [[input, consent]] = fixture.startItem.mock.calls;
+	expect(result.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.item',
+		vars: { character: 'Fixture', item: input.name, slot: { key: 'studioSlots.labels.head' } }
+	});
+	const ctx = { rec: fixture.record!, project: fixture.project! };
+	expect(result.plan.maximum).toBe(itemRoute.plan(ctx.rec.manifest.rig, ctx, input).gens);
+	expect(result.plan.price).toMatchObject({
+		standingClip: DEFAULT_MOVE,
+		directions: ['south'],
+		model: input.model
+	});
+	expect(result.plan.price.clipDirections).toEqual({ [DEFAULT_MOVE]: ['south'] });
+	expect(consent).toMatchObject({ projectId: characterId, keyRevision: 9, paidScope: activityId });
+	expect(setTarget).toHaveBeenCalledWith('hood');
+});
+
+test('a linked move only uses a managed template for verified target directions', async () => {
+	fixture.app.key = 'offline-test-key';
+	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
+	const probe = vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'managed',
+		templateDirections: []
+	});
+	const args = { characterId, action: 'run', model: 'skeleton-v3', acceptWarnings: true };
+	const described = await movePlan(args, signal);
+	if (!('plan' in described)) throw new Error('Expected a described move quote.');
+	await described.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({ motionSource: 'managed' });
+	expect(fixture.startMove.mock.calls[0][1].action).toBeUndefined();
+	expect(probe).toHaveBeenCalledWith(
+		fixture.app.key,
+		fixture.record!.character,
+		fixture.project,
+		signal
+	);
+
+	probe.mockResolvedValue({ source: 'managed', templateDirections: ['south'] });
+	const verified = await movePlan(args, signal);
+	if (!('plan' in verified)) throw new Error('Expected a verified template quote.');
+	await verified.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[1][1]).toMatchObject({
+		motionSource: 'managed',
+		action: 'run'
+	});
+});
+
+test('move automation stages a body review and retains the priced starting views', async () => {
+	const result = await movePlan(
+		{ characterId, prompt: 'Jump forward in place', model: 'v3', acceptWarnings: true },
+		signal
+	);
+	expect(result).toHaveProperty('plan');
+	if (!('plan' in result)) return;
+	expect(result.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.addMove',
+		vars: { character: 'Fixture', move: 'Jump forward' }
+	});
+	await result.plan.start(launch('move'));
+	const [[target, spec]] = fixture.startMove.mock.calls as [string, MoveSpec][];
+	expect(target).toBe(characterId);
+	expect(result.plan.maximum).toBe(Math.ceil(moveEstimate(fixture.record!.manifest, spec).gens));
+	expect(spec).toMatchObject({
+		id: 'jump-forward',
+		activityScope: activityId,
+		reviewBeforePublish: true,
+		approvedDirs: ['south'],
+		approvedStartImages: { south: expect.stringMatching(/^sha256:/) },
+		items: []
+	});
+	fixture.record!.manifest.rig.animations.find((move) => move.id === 'walk')!.name = 'Scout walk';
+	const redraw = await movePlan(
+		{ characterId, redraw: 'walk', model: 'v3', acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in redraw)) throw new Error('Expected a redraw quote.');
+	expect(redraw.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.redrawMove',
+		vars: { character: 'Fixture', move: 'Scout walk' }
+	});
+});
+
+test('equipment automation runs the current missing-frame offer with review intact', async () => {
+	const result = await equipmentPlan({ characterId, itemId: 'hat', moveId: 'walk' });
+	expect(result).toHaveProperty('plan');
+	if (!('plan' in result)) return;
+	const quote = clipItemOffer(fixture.record!.manifest, 'hat', 'walk', 'anchor');
+	expect(result.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.equipment',
+		vars: { character: 'Fixture', item: 'hat', slot: { key: 'studioSlots.labels.head' } }
+	});
+	expect(result.plan.maximum).toBe(quote!.gens);
+	await result.plan.start(launch('equipment'));
+	expect(fixture.startMove).toHaveBeenCalledWith(
+		characterId,
+		expect.objectContaining({
+			id: 'walk',
+			activityScope: activityId,
+			itemsOnly: true,
+			dirs: ['south'],
+			itemReview: quote!.specs[0].itemReview
+		}),
+		false
+	);
+});

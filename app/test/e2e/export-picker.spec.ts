@@ -2543,7 +2543,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 51 : 50})`;
+	const placeholder = `Search (${folderAvailable ? 52 : 51})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');

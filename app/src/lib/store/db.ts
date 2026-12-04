@@ -305,16 +305,19 @@ export async function readWorkspaceSnapshot(
 export async function putCharacter(
 	id: string,
 	record: unknown,
-	blobs: Map<string, Blob>
+	blobs: Map<string, Blob>,
+	beforeCommit?: () => void
 ): Promise<void> {
 	if (copy) {
 		if (copy.projects.has(id)) throw new Error('This character already exists.');
 		const saved = structuredClone(record);
+		beforeCommit?.();
 		for (const [hash, blob] of blobs) copy.blobs.set(hash, blob);
 		copy.projects.set(id, saved);
 		return;
 	}
 	const db = await open();
+	beforeCommit?.();
 	return new Promise((res, rej) => {
 		const t = writable(db, ['projects', 'blobs']);
 		for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);

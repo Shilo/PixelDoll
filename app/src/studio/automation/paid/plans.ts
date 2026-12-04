@@ -1,0 +1,465 @@
+import { app } from '../../../lib/app.svelte.ts';
+import { opaqueBox } from '../../../lib/rig/normalize.ts';
+import { setupRedoMoves } from '../../../lib/rig/setup.ts';
+import { loadProject, type StoredProject } from '../../../lib/store/project.ts';
+import * as db from '../../../lib/store/db.ts';
+import { requireSlot } from '../../../lib/items/slots.ts';
+import { message, PreflightWarning, type Message } from '../../../lib/message.ts';
+import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
+import { moveLooks } from '../../appearanceDescription.ts';
+import {
+	autoFrame,
+	draftErrors,
+	facingOf,
+	freshSeed,
+	newCharacterDraft,
+	setPreset,
+	styleOf,
+	TRAITS,
+	TRAIT_KEYS,
+	writeDetails,
+	writeNudeBase,
+	writeTrait
+} from '../../characterConfig.ts';
+import { clipNameId } from '../../clipName.ts';
+import {
+	bodyMoveIssue,
+	moveMinimumTier,
+	movePreflightWarnings,
+	partialMoveFrameIssue,
+	reservedMove,
+	type CreateSpec,
+	type MoveSpec
+} from '../../create.ts';
+import {
+	moveModels,
+	openingCreationSettings,
+	resolveMoveFramePreference
+} from '../../creationSettings.ts';
+import { clipItemOffer } from '../../itemGeneration.ts';
+import { reviewItemStanding } from '../../../lib/items/run.ts';
+import { itemRoute, newItemSpec, standingCoverage, type NewItemInput } from '../../itemRoute.ts';
+import { moveFrameCounts, moveTemplatePrompt, templateLoops } from '../../moveAnimationOptions.ts';
+import {
+	dirsToCheckStart,
+	estimate,
+	extendable,
+	genDirs,
+	isAuthoredAction,
+	moveEstimate,
+	moveFrames,
+	moveTemplate,
+	partialMoveTemplateIssue,
+	retainedTemplateRoutes
+} from '../../movePricing.ts';
+import { moveReferenceView, moveStartImages, savedReplacementSource } from '../../moveSource.ts';
+import { moveName, nameFrom } from '../../model.ts';
+import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
+import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
+import { moveRigVersion } from '../../replaceMove.ts';
+import { currentItemDrawing } from '../../settingsDefaults.svelte.ts';
+import { slotLabelMessage } from '../../slots.ts';
+import {
+	doc,
+	flushSave,
+	paidItemCompletion,
+	pendingMoves,
+	startCreate,
+	startItem,
+	startMove,
+	stoppedMove
+} from '../../state.svelte.ts';
+import { AgentError, type Json } from '../contract.ts';
+import type { Kind, Receipt } from './ledger.ts';
+
+type Args = Record<string, unknown>;
+type Start = {
+	receipt: Receipt;
+	revision: number;
+	setTarget: (id: string) => Promise<void>;
+};
+
+export interface Plan {
+	kind: Kind;
+	name: string;
+	purpose: Message;
+	characterId: string;
+	moveId?: string;
+	targetId?: string;
+	maximum: number;
+	tier: number;
+	price: Record<string, Json>;
+	start: (start: Start) => Promise<void>;
+}
+
+export type Planned = { plan: Plan } | { blocked: Record<string, Json> };
+export const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+const warningsOf = (warnings: PreflightWarning[]) =>
+	warnings.map((warning) => ({ id: warning.id, text: warning.message }));
+export const changed = () =>
+	new AgentError('The character or price changed. Review a new dry run.', 'busy');
+
+export function characterPlan(args: Args): Planned {
+	const details = text(args.details);
+	if (!details) throw new AgentError('Describe the character first.');
+	const draft = newCharacterDraft();
+	setPreset(draft, String(args.directions ?? 'eight'));
+	if (typeof args.bodySize === 'number') draft.body = args.bodySize;
+	if (args.underwear === false) writeNudeBase(draft, true);
+	for (const [trait, value] of Object.entries(args.traits ?? {})) {
+		const key = TRAIT_KEYS.find((key) => key === trait);
+		if (!key) throw new AgentError(`Unknown character trait "${trait}".`);
+		const option = TRAITS[key].options.find(
+			(option) => option.toLowerCase() === text(value).toLowerCase()
+		);
+		if (!option) throw new AgentError(`Choose a supported value for "${trait}".`);
+		writeTrait(draft, key, option);
+	}
+	writeDetails(draft, details);
+	const issues = draftErrors(draft);
+	const warnings = warningsOf(issues.filter((issue) => issue instanceof PreflightWarning));
+	const errors = issues
+		.filter((issue) => !(issue instanceof PreflightWarning))
+		.map((issue) => issue.message);
+	const spec: CreateSpec = {
+		name: text(args.name) || nameFrom(details),
+		description: draft.prompt,
+		exactPrompt: true,
+		size: draft.body ?? 0,
+		frame: autoFrame(draft.body ?? 0),
+		view: draft.view,
+		directions: facingOf(draft),
+		seed: freshSeed(),
+		acceptedWarnings: warnings.map(({ id }) => id),
+		...styleOf(draft)
+	};
+	const quote = estimate(spec);
+	const price = {
+		generations: quote.gens,
+		maxGenerations: quote.maxGens,
+		minutes: quote.minutes,
+		warnings,
+		errors
+	};
+	if (errors.length || (warnings.length && args.acceptWarnings !== true)) return { blocked: price };
+	return {
+		plan: {
+			kind: 'character',
+			name: spec.name,
+			purpose: message('desktop.generationPurpose.character', { character: spec.name }),
+			characterId: `rig-${crypto.randomUUID()}`,
+			maximum: quote.maxGens,
+			tier: 0,
+			price,
+			start: ({ receipt }) =>
+				startCreate({ ...spec, projectId: receipt.characterId, activityScope: receipt.activityId })
+		}
+	};
+}
+
+export async function characterTarget(args: Args) {
+	const id = text(args.characterId);
+	if (!id || id.startsWith('fixture:'))
+		throw new AgentError('Choose a saved, editable character.', 'not_found');
+	await flushSave();
+	return { id, ...(await loadProject(id)) };
+}
+
+export async function itemPlan(args: Args): Promise<Planned> {
+	const { id, ...ctx } = await characterTarget(args);
+	if (doc.id !== id) throw changed();
+	const { manifest } = ctx.rec;
+	const prompt = text(args.prompt);
+	if (!prompt) throw new AgentError('Describe the item first.');
+	const input: NewItemInput = {
+		slot: text(args.slot),
+		name: text(args.name) || nameFrom(prompt),
+		prompt
+	};
+	if (requireSlot(manifest, input.slot).class === 'base')
+		throw new AgentError('Choose a wardrobe category for the item.');
+	let quote = itemRoute.plan(manifest.rig, ctx, input);
+	if (quote.jointViews.length) {
+		// Direct edit is itself priced. Measuring new standing joints needs a separate Studio review.
+		input.method = 'anchor';
+		quote = itemRoute.plan(manifest.rig, ctx, input);
+	}
+	const { gens, minimumTier, calls, cells, minutes, method, model, poseIssues } = quote;
+	const { anims, dirs, clipDirs, standing } = standingCoverage(ctx);
+	const price = {
+		calls,
+		frames: cells,
+		generations: gens,
+		minutes,
+		minimumTier,
+		method,
+		model,
+		standingClip: standing!,
+		directions: dirs,
+		clipDirections: Object.fromEntries(anims.map((clip) => [clip, clipDirs?.[clip] ?? dirs]))
+	};
+	if (poseIssues.length) return { blocked: { ...price, warnings: poseIssues } };
+	input.method = method;
+	input.model = model;
+	const standingInputs = reviewItemStanding(ctx.rec, { ...newItemSpec(ctx, input), method });
+	return {
+		plan: {
+			kind: 'item',
+			characterId: id,
+			name: input.name,
+			purpose: message('desktop.generationPurpose.item', {
+				character: manifest.name,
+				item: input.name,
+				slot: slotLabelMessage(manifest, input.slot)
+			}),
+			maximum: gens,
+			tier: minimumTier,
+			price,
+			async start({ receipt, revision, setTarget }) {
+				const draft = await startItem(input, {
+					projectId: id,
+					gens: +gens.toFixed(2),
+					rig: JSON.stringify(manifest.rig),
+					keyRevision: revision,
+					standingInputs,
+					paidScope: receipt.activityId
+				});
+				if (typeof draft !== 'string') throw changed();
+				const completion = paidItemCompletion(draft);
+				await Promise.all([setTarget(draft), completion]);
+			}
+		}
+	};
+}
+
+export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned> {
+	const { id: characterId, rec, project } = await characterTarget(args);
+	const manifest = rec.manifest;
+	const action = text(args.action);
+	const redraw = text(args.redraw);
+	const prompt = text(args.prompt);
+	if ((action && redraw) || (!action && !redraw && !prompt))
+		throw new AgentError('Provide an action, a prompt, or a move to redraw.');
+	const id =
+		redraw ||
+		action ||
+		clipNameId(prompt.split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(0, 24);
+	if (!id) throw new AgentError('Choose a move name with letters or numbers.');
+	const prior = manifest.rig.animations.find((move) => move.id === id);
+	if ((redraw && (!prior || prior.kind === 'state')) || (!redraw && prior))
+		throw new AgentError(
+			redraw ? 'No saved body move has that id.' : 'That move already exists. Use redraw.'
+		);
+	const reserved = reservedMove(id, !!prior);
+	if (reserved) throw reserved;
+	if (
+		Object.hasOwn(rec.moveReviews ?? {}, id) ||
+		pendingMoves(characterId).some((move) => move.id === id)
+	)
+		throw new AgentError('That move already has a generation or review pending.', 'busy');
+	const drawn = genDirs(manifest);
+	const requested = Array.isArray(args.directions) ? args.directions : [];
+	if (
+		requested.length &&
+		(!redraw ||
+			new Set(requested).size !== requested.length ||
+			!requested.every((direction) => drawn.includes(direction)))
+	)
+		throw new AgentError('Choose independently drawn directions of the move being redrawn.');
+	const dirs = requested.length
+		? drawn.filter((direction) => requested.includes(direction))
+		: drawn;
+	const startFrom = redraw ? savedReplacementSource(manifest, id, dirs) : undefined;
+	const preferences = openingCreationSettings('moves');
+	const priorModel = dirs
+		.map((dir) => prior?.sources?.[dir]?.route)
+		.find((route) => route && route !== 'import');
+	const model =
+		moveModels.find((option) => option === args.model) ??
+		moveModels.find((option) => option === priorModel) ??
+		preferences.model;
+	const looping =
+		typeof args.loop === 'boolean'
+			? args.loop
+			: (prior?.moveLoop ?? prior?.loop ?? templateLoops(action || redraw));
+	const canonical = moveTemplatePrompt(action || redraw, looping);
+	const suggested = promptSuggestions('move').find(
+		(suggestion) => suggestion.action === action
+	)?.prompt;
+	const description = prompt || prior?.source?.action_description || suggested || canonical;
+	const builtIn = (action || redraw) && description.trim() === canonical;
+	const motionAction = builtIn ? action || redraw : undefined;
+	const linked =
+		model === 'skeleton-v3' &&
+		!startFrom &&
+		manifest.rig.sideFacingAngle !== 22.5 &&
+		(!isAuthoredAction(motionAction) || Object.hasOwn(MOVE_TEMPLATES, motionAction))
+			? rec.character
+			: undefined;
+	if (linked?.id && (!app.key || app.keyRejected))
+		throw new AgentError(
+			'Connect PixelLab in Studio to check the saved character skeleton.',
+			'needs_user'
+		);
+	const access = linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined;
+	const motionSource = access?.source ?? 'standalone';
+	const counts = moveFrameCounts(model, manifest.rig.cell.w);
+	const keptFrames = prior && dirs.length < drawn.length ? prior.cells : undefined;
+	const frames =
+		args.frames ??
+		keptFrames ??
+		(!prior && !builtIn
+			? resolveMoveFramePreference(model, preferences.frames, manifest.rig.cell.w)
+			: undefined);
+	if (
+		frames !== undefined &&
+		(typeof frames !== 'number' ||
+			!counts.includes(frames) ||
+			(keptFrames !== undefined && frames !== keptFrames))
+	)
+		throw new AgentError(`Choose a supported frame count: ${keptFrames ?? counts.join(', ')}.`);
+	const spec: MoveSpec = {
+		id,
+		action: motionAction,
+		text: description,
+		frames: prior?.cells ?? 8,
+		animation: {
+			model,
+			loop: looping,
+			...(typeof frames === 'number' ? { frameCount: frames } : {})
+		},
+		motionSource,
+		startFrom,
+		items: [],
+		replace: !!redraw,
+		dirs,
+		approvedDirs: dirs,
+		approvedStartImages: moveStartImages(manifest, { startFrom }, dirs),
+		reviewBeforePublish: true,
+		poseStyle: 'visible-side-v1',
+		seed: freshSeed()
+	};
+	if (
+		moveTemplate(spec) &&
+		((spec.replace && retainedTemplateRoutes(manifest, id, dirs).includes(null)) ||
+			(access && dirs.some((direction) => !access.templateDirections.includes(direction))))
+	)
+		delete spec.action;
+	spec.appearance = moveLooks(rec, spec);
+	spec.approvedStartChecks = dirsToCheckStart(manifest, spec);
+	if (motionSource === 'standalone' && spec.approvedStartChecks.length)
+		spec.animation!.frameCount = moveFrames(manifest, spec);
+	const issue =
+		bodyMoveIssue(manifest, spec) ??
+		partialMoveTemplateIssue(manifest, spec, dirs) ??
+		partialMoveFrameIssue(manifest, spec, dirs.length);
+	if (issue) throw issue;
+	if (
+		dirs.some((dir) => {
+			const view = moveReferenceView(manifest, spec, dir);
+			const image = view && project.images.get(view.image);
+			return !image || !opaqueBox(image);
+		})
+	)
+		throw new AgentError('The character is missing usable starting frames.', 'needs_user');
+	const warnings = warningsOf(movePreflightWarnings(project, spec));
+	spec.acceptedWarnings = warnings.map(({ id }) => id);
+	const quote = moveEstimate(manifest, spec);
+	const maximum = Math.ceil(quote.gens);
+	const minimumTier = moveMinimumTier(manifest, spec);
+	const price = {
+		moveId: id,
+		model,
+		frames: quote.frames,
+		directions: dirs,
+		generations: maximum,
+		minimumTier,
+		warnings
+	};
+	if (warnings.length && args.acceptWarnings !== true) return { blocked: price };
+	const version = moveRigVersion(rec);
+	return {
+		plan: {
+			kind: 'move',
+			characterId,
+			moveId: id,
+			name: id,
+			purpose: message(
+				redraw ? 'desktop.generationPurpose.redrawMove' : 'desktop.generationPurpose.addMove',
+				{ character: manifest.name, move: moveName(id, manifest.rig.animations) }
+			),
+			maximum,
+			tier: minimumTier,
+			price,
+			async start({ receipt }) {
+				const now = await db.get<StoredProject>('projects', characterId);
+				if (
+					!now ||
+					moveRigVersion(now) !== version ||
+					now.character?.verifyStanding !== rec.character?.verifyStanding ||
+					moveLooks(now) !== moveLooks(rec) ||
+					Object.hasOwn(now.moveReviews ?? {}, id) ||
+					stoppedMove() ||
+					pendingMoves(characterId).some((move) => move.id === id)
+				)
+					throw changed();
+				await startMove(characterId, { ...spec, activityScope: receipt.activityId }, false);
+			}
+		}
+	};
+}
+
+export async function equipmentPlan(args: Args): Promise<Planned> {
+	const { id: characterId, rec, project } = await characterTarget(args);
+	const { manifest } = rec;
+	const itemId = text(args.itemId);
+	const moveId = text(args.moveId);
+	const item = extendable(manifest, itemId);
+	const seed = freshSeed();
+	const offer = clipItemOffer(manifest, itemId, moveId, currentItemDrawing(), {
+		seed,
+		images: project.images,
+		redo: setupRedoMoves(rec)
+	});
+	if (!item || offer?.gens == null || !offer.specs.length)
+		throw new AgentError(
+			'There are no priced missing frames to pose for this item and move.',
+			'unsupported'
+		);
+	const directions = offer.specs.flatMap((spec) => spec.dirs ?? []);
+	const minimumTier = Math.max(...offer.specs.map((spec) => moveMinimumTier(manifest, spec)));
+	const price = {
+		itemId,
+		moveId,
+		directions,
+		generations: offer.gens,
+		minimumTier,
+		warnings: offer.poseIssues
+	};
+	if (offer.poseIssues.length) return { blocked: price };
+	return {
+		plan: {
+			kind: 'equipment',
+			characterId,
+			moveId,
+			targetId: itemId,
+			name: moveId,
+			purpose: message('desktop.generationPurpose.equipment', {
+				character: manifest.name,
+				item: item.name,
+				slot: slotLabelMessage(manifest, item.slot),
+				move: moveName(moveId, manifest.rig.animations)
+			}),
+			maximum: offer.gens,
+			tier: minimumTier,
+			price,
+			async start({ receipt }) {
+				for (const spec of offer.specs) {
+					if (stoppedMove() || pendingMoves(characterId).some((move) => move.id === moveId))
+						throw changed();
+					await startMove(characterId, { ...spec, activityScope: receipt.activityId }, false);
+				}
+			}
+		}
+	};
+}

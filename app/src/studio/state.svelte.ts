@@ -14,6 +14,7 @@ import {
 } from '../lib/message.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { displayMessage } from '../lib/i18n.ts';
+import { automationEnabled, desktopStudioWorkPending, isDesktop } from '../lib/renderer.ts';
 import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'svelte-whisper';
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
@@ -1649,32 +1650,37 @@ function bump() {
 }
 /** A delete is undone by its recovery entry, not by a dress snapshot: it is the last step, so every older step is only
  *  reachable after the thing is back. Redo is cleared rather than replaying a deletion. */
-export async function undo() {
+export async function undo(onApplied?: () => void) {
 	const e = doc.undo.at(-1);
 	if (!e || waitForStep()) return;
 	if (e.trash) {
 		const id = doc.id;
 		// The step stays on its stack while the restore runs; a restore drops it (dropTrashSteps), a refusal keeps it.
 		await whileStepping(async () => {
-			if (await restoreDeleted(e.trash!)) historyOf(id).redo = [];
+			if (await restoreDeleted(e.trash!)) {
+				historyOf(id).redo = [];
+				onApplied?.();
+			}
 		});
 		return;
 	}
-	if (e.edit) return applyEdit(e, false);
+	if (e.edit) return applyEdit(e, false, onApplied);
 	const back = snap();
 	doc.undo = doc.undo.slice(0, -1);
 	restore(e);
 	doc.redo = [...doc.redo, { label: e.label, snap: back, from: slotsNow(), hidesFrom: hidesNow() }];
+	onApplied?.();
 }
-export async function redo() {
+export async function redo(onApplied?: () => void) {
 	const e = doc.redo.at(-1);
 	if (!e || waitForStep()) return;
-	if (e.edit) return applyEdit(e, true);
+	if (e.edit) return applyEdit(e, true, onApplied);
 	if (!e.snap) return;
 	const back = snap();
 	doc.redo = doc.redo.slice(0, -1);
 	restore(e);
 	doc.undo = [...doc.undo, { label: e.label, snap: back, from: slotsNow(), hidesFrom: hidesNow() }];
+	onApplied?.();
 }
 /** A step that writes the saved record is running: the next Undo or Redo waits for it instead of overtaking it. */
 let stepping = false;
@@ -1727,7 +1733,7 @@ function clearRedo(id: string) {
  *  the write lands, so a write that fails or never finishes never loses it. A finished Redo always rejoins Undo; a finished
  *  Undo joins Redo unless a new action cleared Redo meanwhile. The history is the character's own, also when another
  *  character was opened meanwhile. */
-function applyEdit(e: UndoStep, redoing: boolean) {
+function applyEdit(e: UndoStep, redoing: boolean, onApplied?: () => void) {
 	const id = doc.id,
 		[from, to] = redoing ? (['redo', 'undo'] as const) : (['undo', 'redo'] as const),
 		clears = redoClears.get(id) ?? 0;
@@ -1737,6 +1743,7 @@ function applyEdit(e: UndoStep, redoing: boolean) {
 			without(id, from, e)();
 			const history = historyOf(id);
 			if (redoing || (redoClears.get(id) ?? 0) === clears) history[to] = [...history[to], e];
+			onApplied?.();
 		},
 		without(id, from, e)
 	);
@@ -2684,7 +2691,7 @@ function savedWorkLoadBlocker(): LocalizedError | undefined {
 
 /** Why an update cannot reload this tab now, with English for logs and a translation for display. An idle queue alone
  *  says nothing about unsaved forms or local writes. */
-function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
+function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined | Error {
 	const load = savedWorkLoadBlocker();
 	if (load) return load;
 	// Standalone About has no editable form. Export and a suspended creator still own their work.
@@ -2708,6 +2715,11 @@ function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
 			'Finish or dismiss pending generation work in Activity before updating.',
 			'state.update.activity'
 		);
+	if (isDesktop() && desktopStudioWorkPending())
+		return new LocalizedError(
+			'Wait for connected AI apps to finish their changes, then try updating again.',
+			'desktop.aiAccessWorkPending'
+		);
 	if (
 		!generationSettled() ||
 		creates.some((run) => !run.projectId && !run.error) ||
@@ -2721,8 +2733,12 @@ function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined {
 			'state.update.processing'
 		);
 }
-export function updateBlocked(allowAbout?: () => boolean): Message | '' {
-	return updateBlocker(allowAbout)?.translation ?? '';
+export function updateBlocked(allowAbout?: () => boolean): Message | '' | string {
+	if (isDesktop()) {
+		const blocker = updateBlocker(allowAbout);
+		return blocker ? errorMessage(blocker) : '';
+	}
+	return (updateBlocker(allowAbout) as LocalizedError | undefined)?.translation ?? '';
 }
 
 /** A halted flow can survive a reload only if the current failure and any queued moves actually reached storage. */
@@ -3207,6 +3223,9 @@ export function clearSlots(slots: string[]) {
 		});
 	if (hadItem || hadDraft) playAudioCue('unequip');
 }
+export function reconcileWornPreview(slot: string) {
+	displaceSharedPreviews(slot, doc.items);
+}
 export function setVariant(matId: string, name: string | null) {
 	const changed = (doc.variants[matId] ?? null) !== name;
 	commit(message('history.changeColor'), () => {
@@ -3399,16 +3418,21 @@ function namedPreset(m: Manifest, name: string, look: Pick<Preset, 'items' | 'va
 	return { id, name, ...look };
 }
 
-export async function savePreset(name: string) {
+export async function savePreset(
+	name: string,
+	onSaved?: (outfitId: string, characterId: string) => void
+) {
 	const p = store.project;
 	if (!p) return false;
 	const snapshot = lookWithSharedPreviews(p);
 	if (!snapshot.copies.length) {
+		if (onSaved && dressUnread === doc.id) return false;
 		commit(message('history.saveOutfit'), () => {
 			p.manifest.presets = [
 				...p.manifest.presets,
 				namedPreset(p.manifest, name, currentLook(p.manifest))
 			];
+			onSaved?.(p.manifest.presets.at(-1)!.id, doc.id);
 		});
 		return true;
 	}
@@ -3491,6 +3515,7 @@ export async function savePreset(name: string) {
 		});
 		notifyLibraryChanged(id);
 		if (viewing(id)) await openProject(id, { quiet: true });
+		onSaved?.(saved!.id, id);
 		return true;
 	} catch (error) {
 		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
@@ -4868,7 +4893,8 @@ function refreshSharedSoon() {
 	clearTimeout(sharedSoon);
 	sharedSoon = setTimeout(() => void refreshShared(), 1500);
 }
-export async function addShared(entry: SharedItem) {
+export async function addShared(entry: SharedItem, assertPreview?: () => void) {
+	assertPreview?.();
 	if (shared.adding) return;
 	if (isDemo()) return copyDemoAndAdd(entry);
 	const id = doc.id,
@@ -4890,6 +4916,7 @@ export async function addShared(entry: SharedItem) {
 		const { copy } = preview;
 		let item = copy.item;
 		await db.updateCharacter<StoredProject>(id, blobs, (record) => {
+			assertPreview?.();
 			if (!record) throw new Error('This character was removed.');
 			const existing = record.manifest.items.find(
 				(it) =>
@@ -4903,6 +4930,7 @@ export async function addShared(entry: SharedItem) {
 			return record;
 		});
 		notifyLibraryChanged(id);
+		if (assertPreview && (request !== openRequest || !viewing(id))) return item;
 		if (request !== openRequest || !viewing(id)) return;
 		const stillWorn = sharedPreviews.slots[slot] === selected;
 		if (stillWorn) discardSharedPreview(slot);
@@ -4912,8 +4940,9 @@ export async function addShared(entry: SharedItem) {
 		if (viewing(id) && stillWorn && previewSequence === sequence && doc.items[slot] === savedWear)
 			announceSharedKeep(entry, item);
 		void refreshShared();
-		if (viewing(id)) return item;
+		if (assertPreview || viewing(id)) return item;
 	} catch (error) {
+		if (assertPreview) throw error;
 		toast(message('state.couldNotSaveReason', { reason: errorMessage(error) }), {
 			error,
 			tone: 'danger'
@@ -5474,6 +5503,7 @@ function assertRedrawSlot(record: StoredProject | undefined, input: NewItemInput
 const runningGens = new SvelteSet<string>();
 const generationControllers = new Map<string, AbortController>();
 const generationRuns = new Map<string, Promise<void>>();
+export const paidItemCompletion = (id: string) => generationRuns.get(id);
 const cancellationRequested = new Set<string>();
 let loading: Promise<void> | null = null,
 	gensReady = false,
@@ -5491,6 +5521,8 @@ let studioStartup = $state<'unmounted' | 'loading' | 'ready' | 'failed'>('unmoun
 export function startupBegan() {
 	studioStartup = 'loading';
 }
+export const paidStudioReady = () =>
+	automationEnabled() && !hmrReloading && !savedWorkLoadBlocker();
 // A failed read rejects: an empty list would let the next save overwrite the stored drafts and cleanUp prune their records.
 const readGens = async () =>
 	uniqueBy(
@@ -5763,6 +5795,7 @@ interface ItemAttemptConsent {
 	joints?: ItemJointQuote;
 	standingInputs?: Draft['standingInputs'];
 	replaces?: { id: string; reviewed: string };
+	paidScope?: string;
 }
 export async function startItem(input: NewItemInput, consent?: ItemAttemptConsent) {
 	if (hmrReloading) return false;
@@ -5817,6 +5850,8 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		(consent?.replaces &&
 			(!replaced ||
 				replaced.phase === 'running' ||
+				settling.has(replaced.draft.spec.id) ||
+				replaced.draft.acceptedAt ||
 				stableStringify({ draft: replaced.draft, input: replaced.input, phase: replaced.phase }) !==
 					consent.replaces.reviewed ||
 				stableStringify({ ...replaced.input, ...(input.key ? { key: input.key } : {}) }) !==
@@ -5889,6 +5924,7 @@ async function startItemDraft(input: NewItemInput, consent?: ItemAttemptConsent)
 		status: GENERATION_PHASES.starting,
 		requestText: REQUEST_TEXT
 	});
+	if (consent?.paidScope) g.draft.activityScope = consent.paidScope;
 	const index = replaced ? gens.indexOf(replaced) : -1;
 	if (replaced) gens.splice(index, 1, g);
 	else gens.push(g);
@@ -6263,6 +6299,7 @@ async function autoSave(g: Gen): Promise<boolean> {
 /** Read a review draft's paid frames again. A failed read is recorded, never left as "Checking the frames" forever. */
 export async function readGenReview(g: Gen) {
 	const id = g.draft.spec.id;
+	const expected = { draft: g.draft, phase: g.phase };
 	const { [id]: _, ...unread } = store.resultsUnread;
 	store.resultsUnread = unread;
 	try {
@@ -6270,9 +6307,11 @@ export async function readGenReview(g: Gen) {
 		// Spread after the await: concurrent evaluations (every review draft after a reload) otherwise overwrite each other's
 		// results, leaving a card on "Checking the frames" forever (2026-11-07 live test).
 		const result = await (await itemRun()).evaluateItem(g.draft, ctx);
+		if (expected.phase === 'review' && !draftDecisionCurrent(g, expected)) return;
 		store.results = { ...store.results, [id]: result };
 	} catch (error) {
 		console.error('item review frames', error);
+		if (expected.phase === 'review' && !draftDecisionCurrent(g, expected)) return;
 		store.resultsUnread = { ...store.resultsUnread, [id]: true };
 	}
 }
@@ -6345,6 +6384,13 @@ function withDrafts(p: Project): Project {
 // Keep it / Discard in flight for a draft: the other click is ignored (R6 P1-6: Discard during Keep it, then
 // splice(indexOf(g) = -1) removed an unrelated, still-running draft).
 const settling = new SvelteSet<string>();
+type DraftDecision = Pick<Gen, 'draft' | 'phase'>;
+const draftDecisionCurrent = (g: Gen, expected: DraftDecision) =>
+	gens.includes(g) &&
+	g.draft === expected.draft &&
+	g.phase === expected.phase &&
+	!g.draft.acceptedAt &&
+	!g.cancelSaveFailed;
 const drop = (g: Gen) => {
 	const i = gens.findIndex((x) => x.draft.spec.id === g.draft.spec.id);
 	if (i >= 0) gens.splice(i, 1);
@@ -6354,11 +6400,14 @@ const drop = (g: Gen) => {
 export async function acceptGen(
 	g: Gen,
 	auto = false,
-	keep?: 'finished' | 'available'
+	keep?: 'finished' | 'available',
+	guardNavigation?: boolean,
+	expected?: DraftDecision
 ): Promise<boolean> {
 	const id = g.draft.spec.id;
 	// A background auto-save never pops Activity open in a follower tab; the draft stays ready to review there.
 	if ((auto ? queue.role === 'follower' : follower()) || settling.has(id)) return false;
+	if (expected && !draftDecisionCurrent(g, expected)) return false;
 	settling.add(id);
 	try {
 		const ctx = await loadProject(g.draft.rigId);
@@ -6389,7 +6438,7 @@ export async function acceptGen(
 		const worn = doc.drafts[item.slot] === id;
 		await saveGens([g.draft.spec.id]);
 		// a draft saving itself never cancels the open of another character the user just started
-		if (auto ? viewing(g.draft.rigId) : doc.id === g.draft.rigId) {
+		if (auto || guardNavigation ? viewing(g.draft.rigId) : doc.id === g.draft.rigId) {
 			if (ui.selected === `gen:${id}`) ui.selected = item.id;
 			await openProject(
 				doc.id,
@@ -6404,7 +6453,11 @@ export async function acceptGen(
 				ctx.rec.manifest.items.find((it) => it.id === old && it.slot === item.slot);
 		if (replaced && (await repointItem(g.draft.rigId, replaced.id, item.id))) {
 			// The open character updates its live outfit too; a closed one changes only in its stored record.
-			if (doc.id === g.draft.rigId && itemById(replaced.id))
+			if (
+				doc.id === g.draft.rigId &&
+				itemById(replaced.id) &&
+				(!guardNavigation || viewing(g.draft.rigId))
+			)
 				await removeItem(replaced.id, item.slot);
 			else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name, undefined, item.slot);
 		}
@@ -6462,9 +6515,10 @@ export async function cancelGen(g: Gen): Promise<boolean> {
 		settling.delete(id);
 	}
 }
-export async function discardGen(g: Gen): Promise<boolean> {
+export async function discardGen(g: Gen, expected?: DraftDecision): Promise<boolean> {
 	const id = g.draft.spec.id;
 	if (follower() || settling.has(id)) return false;
+	if (expected && !draftDecisionCurrent(g, expected)) return false;
 	settling.add(id);
 	try {
 		drop(g);
@@ -6555,6 +6609,8 @@ export function rerollGen(g: Gen, calls: number[], reviewedGens: number, minimum
 					toast(message('state.rerollPriceChanged'), { tone: 'warning', report: false });
 					return;
 				}
+				// This is a new, user-approved purchase. The old receipt still owns its original job records.
+				if (next.draft.activityScope?.startsWith('paid:')) delete next.draft.activityScope;
 				const before = {
 					draft: g.draft,
 					phase: g.phase,
@@ -7047,11 +7103,17 @@ async function persistFlowFailure(
 }
 
 // ---------- create character ----------
+/** An explicitly approved Studio retry buys work independently of the AI app's original grant. */
+export function studioRetrySpec<T extends { activityScope?: string }>(spec: T): T {
+	return spec.activityScope?.startsWith('paid:') ? { ...spec, activityScope: undefined } : spec;
+}
+
 // Persist the inspector identity with the resumable spec. A new seed starts a distinct run.
 function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	spec: T,
 	kind: string
 ): T {
+	if (spec.activityScope?.startsWith('paid:')) return { ...spec };
 	const prefix = `${kind}:${spec.seed}:`;
 	return {
 		...spec,
@@ -7874,6 +7936,8 @@ export async function retryMoveMeasurements(
 	}
 	const next = {
 		...$state.snapshot(spec),
+		// This is a new purchase approved in Studio. Reviewed receipts still bind the recovered work.
+		activityScope: spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope,
 		moveReplay: undefined,
 		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },
 		measurementRecovery: {
@@ -7981,6 +8045,7 @@ export async function matchMoveBodyColors(
 	}
 	await startMove(projectId, {
 		...$state.snapshot(spec),
+		activityScope: spec.activityScope?.startsWith('paid:') ? undefined : spec.activityScope,
 		measurementRecovery: undefined,
 		moveReplay: undefined,
 		recoveryQuote: { rawHashes: [...current.rawHashes], equipment: current.equipment },

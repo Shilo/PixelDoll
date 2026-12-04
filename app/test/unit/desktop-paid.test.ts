@@ -1,0 +1,594 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { message } from '../../src/lib/message.ts';
+import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
+import {
+	answerApproval,
+	askApproval,
+	subscribeApproval,
+	type Approval
+} from '../../src/studio/automation/paid/approval.ts';
+import { GRANT_DURATION_MS, Grant } from '../../src/studio/automation/paid/ledger.ts';
+import {
+	paidActivity,
+	paidTools,
+	reconcilePaidActivity,
+	revokePaidSession
+} from '../../src/studio/automation/paid/index.ts';
+
+const fixture = vi.hoisted(() => ({
+	revision: 0,
+	records: new Map<string, unknown>(),
+	jobs: [] as JobRec[],
+	gens: [] as {
+		draft: { rigId: string; spec: { id: string }; activityScope?: string };
+		phase: string;
+	}[],
+	beforeUpdate: undefined as (() => void) | undefined,
+	onCommit: undefined as (() => void) | undefined,
+	failedWrite: false,
+	postInvoked: true,
+	start: vi.fn(async (_options?: { setTarget(id: string): Promise<void> }) => {}),
+	state: { key: 'fake-credential', keyRejected: false, balance: null },
+	listeners: new Set<(snapshot: { role: string }) => void>()
+}));
+vi.mock('../../src/desktop/approvals.ts', () => ({ installApprovals: () => () => {} }));
+vi.mock('../../src/studio/automation/freeTools.ts', () => ({ freeTools: {} }));
+vi.mock('../../src/lib/app.svelte.ts', () => ({
+	app: fixture.state,
+	getKeyRevision: () => fixture.revision
+}));
+vi.mock('../../src/lib/pixellab/queue.ts', () => ({
+	authorizePaidScope: vi.fn(() => () => ({ postInvoked: fixture.postInvoked })),
+	live: () => false,
+	queue: {
+		key: fixture.state.key,
+		role: 'leader',
+		snapshot: () => ({ jobs: fixture.jobs }),
+		subscribe: (listener: (snapshot: { role: string }) => void) => {
+			fixture.listeners.add(listener);
+			return () => fixture.listeners.delete(listener);
+		}
+	}
+}));
+vi.mock('../../src/lib/store/db.ts', () => ({
+	get: async (_store: string, key: string) => structuredClone(fixture.records.get(key)),
+	update: async (_store: string, key: string, update: (value: unknown) => unknown) => {
+		if (fixture.failedWrite) throw new Error('Mock storage unavailable');
+		fixture.beforeUpdate?.();
+		const result = update(structuredClone(fixture.records.get(key)));
+		fixture.records.set(key, structuredClone(result));
+		fixture.onCommit?.();
+		return structuredClone(result);
+	}
+}));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	paidStudioReady: () => true,
+	creates: [],
+	gens: fixture.gens,
+	moving: {}
+}));
+vi.mock('../../src/studio/automation/paid/plans.ts', () => {
+	const plan = (kind: string) => () => ({
+		plan: {
+			kind,
+			characterId: 'rig-fixture',
+			name: 'Fixture',
+			purpose: message('desktop.generationPurpose.character', { character: 'Fixture' }),
+			maximum: 2,
+			tier: 0,
+			...(kind === 'equipment'
+				? { moveId: 'walk', targetId: 'hat', price: { generations: 1, directions: ['south'] } }
+				: { price: { generations: 1 } }),
+			start: fixture.start
+		}
+	});
+	return {
+		characterPlan: plan('character'),
+		itemPlan: plan('item'),
+		movePlan: plan('move'),
+		equipmentPlan: plan('equipment')
+	};
+});
+
+const signal = () => new AbortController().signal;
+const start = (session: string, requestId = 'fixture-1', extra = {}) =>
+	paidTools.create_character({ requestId, details: 'A green knight', ...extra }, signal(), session);
+let visible: Approval | null;
+let unsubscribe: () => void;
+
+beforeEach(() => {
+	fixture.start.mockClear();
+	fixture.records.clear();
+	fixture.jobs = [];
+	fixture.gens.length = 0;
+	fixture.failedWrite = false;
+	fixture.postInvoked = true;
+	fixture.beforeUpdate = undefined;
+	fixture.onCommit = undefined;
+	fixture.revision = 0;
+	const top = new EventTarget();
+	Object.assign(top, { top });
+	vi.stubGlobal('window', top);
+	unsubscribe = subscribeApproval((approval) => (visible = approval));
+});
+afterEach(() => {
+	revokePaidSession('client-a');
+	revokePaidSession('client-b');
+	unsubscribe();
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
+
+async function request(session: string, generations: number) {
+	await paidTools.request_budget({ generations, purpose: 'Draw a knight' }, signal(), session);
+	expect(visible).toMatchObject({ purpose: 'Draw a knight', generations, clientLabel: 'AI app' });
+	return visible!.id;
+}
+
+test('in-app chats cannot spend each other’s budget and can replay across reconnection without a new start', async () => {
+	const first = openStudioAssistant();
+	const second = openStudioAssistant();
+	try {
+		await first.call('request_budget', { generations: 5, purpose: 'Draw a knight' });
+		expect(visible).not.toBeNull();
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		const input = { details: 'A green knight', requestId: crypto.randomUUID() };
+		await expect(second.call('create_character', input)).rejects.toMatchObject({ code: 'budget' });
+		const { data } = await first.call('create_character', input);
+		first.close();
+		expect(() => first.call('create_character', input)).toThrow(/canceled/);
+		expect(await second.call('create_character', input)).toMatchObject({
+			data: {
+				repeated: true,
+				activityId: (data as { activityId: string }).activityId,
+				budget: { active: false, remaining: 0 }
+			}
+		});
+		expect(fixture.start).toHaveBeenCalledOnce();
+	} finally {
+		first.close();
+		second.close();
+	}
+});
+
+test('two WebMCP calls from the same tab cannot share a generation approval', async () => {
+	vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
+	let allowed = true;
+	vi.stubGlobal('sessionStorage', { getItem: () => (allowed ? '1' : null) });
+	const session = 'webmcp:tab-fixture';
+	const first = start(session, 'first');
+	await vi.waitFor(() =>
+		expect(visible).toMatchObject({
+			singleUse: true,
+			generations: 2,
+			purpose: message('desktop.generationPurpose.character', { character: 'Fixture' })
+		})
+	);
+	await expect(start(session, 'second')).rejects.toMatchObject({ code: 'busy' });
+	expect(answerApproval(visible!.id, true)).toBe(true);
+	expect(await first).toMatchObject({ data: { started: true, budget: { active: false } } });
+	expect(fixture.start).toHaveBeenCalledOnce();
+	const next = start(session, 'second');
+	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
+	allowed = false;
+	expect(answerApproval(visible!.id, true)).toBe(true);
+	await expect(next).rejects.toMatchObject({ code: 'budget' });
+	expect(fixture.start).toHaveBeenCalledOnce();
+});
+
+test('distinguishes client-reported labels and refuses a competing spending prompt as busy', async () => {
+	const ask = (session: string, name?: string) =>
+		paidTools.request_budget({ generations: 2, purpose: 'Draw a knight' }, signal(), session, name);
+	await ask('client-a', ' Fixture A\u202e\n ');
+	expect(visible?.clientLabel).toBe('Fixture A');
+	const first = visible!;
+	await expect(ask('client-b', 'Fixture B')).rejects.toMatchObject({ code: 'busy' });
+	expect(visible).toEqual(first);
+	expect(answerApproval(first.id, false)).toBe(true);
+	await vi.waitFor(async () =>
+		expect((await paidActivity('client-a')).budget).toMatchObject({ request: { answer: 'denied' } })
+	);
+	await ask('client-a');
+	expect(visible?.clientLabel).toBe('AI app');
+	expect(answerApproval(visible!.id, false)).toBe(true);
+	await ask('client-b', 'Fixture B');
+	expect(visible?.clientLabel).toBe('Fixture B');
+});
+
+test('a failed policy write leaves only the approved request and consumes the opt-in once', async () => {
+	const record = vi.fn(async () => {
+		throw new Error('Journal could not be saved');
+	});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const decision = askApproval(
+		{ id: 'approval', purpose: 'Draw a knight', generations: 5, clientLabel: 'AI app' },
+		signal(),
+		record
+	);
+	expect(answerApproval('wrong-request', true, 0)).toBe(false);
+	expect(record).not.toHaveBeenCalled();
+	expect(answerApproval('approval', true, 100)).toBe(true);
+	answerApproval('approval', true, 0);
+	expect(record).toHaveBeenCalledExactlyOnceWith(100);
+	await expect(decision).resolves.toBe('allowed');
+	expect(visible).toBeNull();
+});
+
+test.each(['allowed', 'timeout', 'canceled'] as const)(
+	'a pending native commit resolves as %s even after the dialog deadline',
+	async (outcome) => {
+		vi.useFakeTimers();
+		const controller = new AbortController();
+		let resolveCommit!: (result: typeof outcome) => void;
+		const commit = new Promise<typeof outcome>((resolve) => {
+			resolveCommit = resolve;
+		});
+		const cancel = vi.fn();
+		const decision = askApproval(
+			{ id: 'approval', purpose: 'Draw a knight', generations: 5, clientLabel: 'AI app' },
+			controller.signal,
+			() => commit,
+			cancel
+		);
+		const finished = vi.fn();
+		void decision.then(finished);
+		await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+		expect(answerApproval('approval', true, 100)).toBe(true);
+		await vi.advanceTimersByTimeAsync(2);
+		if (outcome !== 'timeout') controller.abort();
+		expect(cancel).toHaveBeenCalledTimes(outcome === 'timeout' ? 0 : 1);
+		expect(finished).not.toHaveBeenCalled();
+		resolveCommit(outcome);
+		await expect(decision).resolves.toBe(outcome);
+		expect(visible).toBeNull();
+	}
+);
+
+async function approve(session = 'client-a', generations = 5) {
+	answerApproval(await request(session, generations), true);
+	await vi.waitFor(async () =>
+		expect((await paidActivity(session)).budget).toMatchObject({
+			active: true,
+			remaining: generations
+		})
+	);
+}
+
+describe('desktop paid tools', () => {
+	test('dry run, unrelated session and a pending or denied budget cannot dispatch', async () => {
+		expect(await start('client-a', 'fixture-1', { dryRun: true })).toMatchObject({
+			data: { started: false, maxGenerations: 2 }
+		});
+		const id = await request('client-a', 5);
+		await expect(start('client-a')).rejects.toThrow(/request_budget/);
+		await expect(start('client-b')).rejects.toThrow(/request_budget/);
+		expect(answerApproval('wrong-id', true)).toBe(false);
+		expect(answerApproval(id, false)).toBe(true);
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).agentWork[0]).toMatchObject({ answer: 'denied' })
+		);
+		expect(fixture.start).not.toHaveBeenCalled();
+	});
+
+	test('canceling the native call closes its pending approval and prevents a late grant', async () => {
+		const controller = new AbortController();
+		await paidTools.request_budget(
+			{ generations: 5, purpose: 'Draw a knight' },
+			controller.signal,
+			'client-a'
+		);
+		const id = visible!.id;
+		controller.abort();
+		expect(visible).toBeNull();
+		expect(answerApproval(id, true)).toBe(false);
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).agentWork[0]).toMatchObject({ answer: 'canceled' })
+		);
+		await expect(start('client-a')).rejects.toThrow(/request_budget/);
+	});
+
+	test('admission records a durable receipt and debits the maximum before dispatch', async () => {
+		await approve();
+		fixture.start.mockImplementationOnce(async () => {
+			expect(fixture.records.size).toBe(1);
+			expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 3 });
+		});
+		const result = await start('client-a');
+		expect(result.data).toMatchObject({ started: true, maxGenerations: 2 });
+		expect(fixture.start).toHaveBeenCalledTimes(1);
+		const [row] = (await paidActivity('client-a')).agentWork.filter(
+			(entry) =>
+				entry &&
+				typeof entry === 'object' &&
+				Object.hasOwn(entry, 'kind') &&
+				(entry as { kind: string }).kind === 'character'
+		);
+		expect(row).toMatchObject({ activityId: expect.stringMatching(/^paid:/) });
+		const { activityId } = row as { activityId: string };
+
+		revokePaidSession('client-a'); // Only the durable store and authenticated identity matter to replay.
+		expect(await start('client-a')).toMatchObject({
+			data: { repeated: true, started: true, activityId }
+		});
+		await expect(start('client-a', 'fixture-1', { details: 'A blue knight' })).rejects.toThrow(
+			/bound to different/
+		);
+		await approve('client-b');
+		await expect(start('client-b')).rejects.toThrow(/already has a receipt/);
+		expect((await paidActivity('client-b')).agentWork).toHaveLength(1);
+		expect((await paidActivity('client-b', [activityId])).agentWork).toHaveLength(1);
+		expect((await paidActivity('client-b', [activityId], ['fixture-1'])).agentWork).toHaveLength(1);
+		expect((await paidActivity('client-b', [activityId], [activityId])).agentWork).toContainEqual(
+			expect.objectContaining({ activityId, kind: 'character', started: true })
+		);
+		expect((await paidActivity('client-b')).budget).toMatchObject({ remaining: 5 });
+		expect(fixture.start).toHaveBeenCalledTimes(1);
+	});
+
+	test('simultaneous calls cannot race past the remaining grant or replay a claim', async () => {
+		await approve('client-a', 4);
+		const results = await Promise.all([start('client-a'), start('client-a')]);
+		expect(results.map((result) => result.data)).toContainEqual(
+			expect.objectContaining({ repeated: true })
+		);
+		await start('client-a', 'fixture-2');
+		await expect(start('client-a', 'fixture-3')).rejects.toThrow(/budget is too small/);
+		expect(fixture.start).toHaveBeenCalledTimes(2);
+	});
+
+	test('omitting a request ID still deduplicates matching arguments across connections', async () => {
+		await approve();
+		await start('client-a', 'unused', { requestId: undefined });
+		revokePaidSession('client-a');
+		await approve('client-b');
+		await expect(start('client-b', 'unused', { requestId: undefined })).rejects.toThrow(
+			/already has a receipt/
+		);
+		expect(fixture.start).toHaveBeenCalledTimes(1);
+	});
+
+	test('a fresh connection can recover a lost first reply with the same random ID and invocation', async () => {
+		await approve();
+		const requestId = crypto.randomUUID();
+		const { data } = await start('client-a', requestId);
+		revokePaidSession('client-a');
+		await expect(start('client-b', requestId, { details: 'A blue knight' })).rejects.toThrow(
+			/already has a receipt/
+		);
+		expect((await paidActivity('client-b')).agentWork).toEqual([]);
+		expect(await start('client-b', ` ${requestId} `)).toMatchObject({
+			data: {
+				repeated: true,
+				activityId: (data as { activityId: string }).activityId,
+				budget: { active: false, remaining: 0 }
+			}
+		});
+		expect(fixture.start).toHaveBeenCalledTimes(1);
+	});
+
+	test('tracks a rerolled item by draft id while keeping its original charges', async () => {
+		await approve();
+		fixture.start.mockImplementationOnce(async (options) => {
+			await options!.setTarget('hat-draft');
+			fixture.gens.push({
+				draft: { rigId: 'rig-fixture', spec: { id: 'hat-draft' } },
+				phase: 'review'
+			});
+		});
+		const first = await paidTools.create_item({ requestId: 'hat' }, signal(), 'client-a');
+		const { activityId } = first.data as { activityId: string };
+		fixture.jobs = [
+			{
+				method: 'POST',
+				activityScope: activityId,
+				state: 'done',
+				gens: 1,
+				jobs: []
+			} as unknown as JobRec
+		];
+		const receipt = async () => (await paidActivity('client-a', [activityId])).agentWork[1];
+		await vi.waitFor(async () => expect(await receipt()).toMatchObject({ outcome: 'review' }));
+		fixture.gens[0].phase = 'running';
+		expect(await receipt()).toMatchObject({ outcome: 'running', reportedGenerations: 1 });
+		fixture.records.set('rig-fixture', {
+			manifest: { rig: { baseItem: 'body' }, items: [{ id: 'hat-draft' }] }
+		});
+		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
+	});
+
+	test('complete equipment coverage needs provenance from the paid activity to count as saved', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const { data } = await paidTools.pose_equipment(
+			{ itemId: 'hat', moveId: 'walk' },
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		const provenance = {
+			requestHash: 'sha256:fixture-hash',
+			jobId: 'later-job',
+			produced: ['walk/south/0']
+		};
+		const item = {
+			id: 'hat',
+			coverage: ['walk/south/0'],
+			layers: [{ cells: { walk: { south: [null] } } }],
+			provenance: [provenance]
+		};
+		fixture.records.set('rig-fixture', {
+			manifest: {
+				rig: {
+					baseItem: 'body',
+					directions: [{ id: 'south' }],
+					animations: [{ id: 'walk', cells: 1 }]
+				},
+				items: [item]
+			}
+		});
+		fixture.jobs = [
+			{
+				activityScope: activityId,
+				requestHash: 'fixture-hash',
+				method: 'POST',
+				state: 'done',
+				jobs: [{ id: 'scope-job' }],
+				gens: 1
+			} as JobRec
+		];
+		finish();
+		const receipt = async () => (await paidActivity('client-a', [activityId])).agentWork[1];
+		await vi.waitFor(async () => expect(await receipt()).toMatchObject({ outcome: 'stopped' }));
+		provenance.jobId = 'scope-job';
+		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
+	});
+
+	test('cleanup preserves known usage and an uncertain charge after the jobs are gone', async () => {
+		await approve();
+		fixture.records.set('rig-fixture', { manifest: { rig: { baseItem: 'body' }, items: [] } });
+		const { data } = await start('client-a');
+		const { activityId } = data as { activityId: string };
+		const receipt = async () => (await paidActivity('client-a', [activityId])).agentWork[1];
+		await vi.waitFor(async () =>
+			expect(await receipt()).toMatchObject({ outcome: 'created', reportedGenerations: 0 })
+		);
+		const jobs = [
+			{ activityScope: activityId, method: 'POST', state: 'done', gens: 1.5 } as JobRec,
+			{ activityScope: activityId, method: 'POST', state: 'lost', gens: 0 } as JobRec
+		];
+		fixture.failedWrite = true;
+		await expect(reconcilePaidActivity(activityId, jobs)).rejects.toThrow(/storage unavailable/);
+		fixture.failedWrite = false;
+		expect(await reconcilePaidActivity(activityId, jobs)).toBe(true);
+		expect(await receipt()).toMatchObject({
+			outcome: 'created',
+			reportedGenerations: 1.5,
+			mayHaveUnknownCharge: true
+		});
+	});
+
+	test.each([
+		['missing timestamp', (row: object) => ({ ...row, startedAt: undefined })],
+		['missing price', (row: object) => ({ ...row, price: undefined })],
+		['unserializable price', (row: object) => ({ ...row, price: { generations: 1n } })],
+		['undefined receipt', () => undefined]
+	])('isolates a paid receipt with %s and preserves its claim and jobs', async (_name, damage) => {
+		await approve();
+		const { data: damaged } = await start('client-a', 'damaged');
+		const { data: valid } = await start('client-a', 'valid');
+		const { activityId: damagedId } = damaged as { activityId: string };
+		const { activityId: validId } = valid as { activityId: string };
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).agentWork).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ activityId: damagedId, outcome: 'stopped' }),
+					expect.objectContaining({ activityId: validId, outcome: 'stopped' })
+				])
+			)
+		);
+		const rows = fixture.records.get('studio-paid-receipts') as Record<string, object>;
+		const [damagedKey] = Object.keys(rows);
+		const badRow = damage(rows[damagedKey]);
+		Object.assign(rows, { [damagedKey]: badRow });
+
+		expect((await paidActivity('client-a')).agentWork).toEqual([
+			expect.objectContaining({ kind: 'budget' }),
+			expect.objectContaining({ activityId: validId })
+		]);
+		const jobs = (activityScope: string) =>
+			[{ activityScope, method: 'POST', state: 'done', gens: 1.5 }] as JobRec[];
+		await expect(reconcilePaidActivity(damagedId, jobs(damagedId))).resolves.toBe(false);
+		await expect(reconcilePaidActivity(validId, jobs(validId))).resolves.toBe(true);
+		expect((await paidActivity('client-a')).agentWork[1]).toMatchObject({
+			activityId: validId,
+			reportedGenerations: 1.5
+		});
+		const stored = fixture.records.get('studio-paid-receipts');
+		expect(Object.hasOwn(stored as object, damagedKey)).toBe(true);
+		expect(stored).toEqual(expect.objectContaining({ [damagedKey]: badRow }));
+
+		await approve();
+		await expect(start('client-a', 'damaged')).rejects.toThrow(/damaged receipt/i);
+		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 5 });
+		expect(fixture.start).toHaveBeenCalledTimes(2);
+	});
+
+	test('an unreadable receipt claimed after preflight blocks dispatch and refunds the reservation', async () => {
+		await approve();
+		await start('client-a');
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).agentWork[1]).toMatchObject({ outcome: 'stopped' })
+		);
+		const storeKey = 'studio-paid-receipts';
+		const [requestKey] = Object.keys(fixture.records.get(storeKey) as object);
+		fixture.records.delete(storeKey);
+		fixture.beforeUpdate = () => {
+			fixture.beforeUpdate = undefined;
+			fixture.records.set(storeKey, { [requestKey]: undefined });
+		};
+
+		await expect(start('client-a')).rejects.toThrow(/damaged receipt/i);
+		expect(fixture.records.get(storeKey)).toStrictEqual({ [requestKey]: undefined });
+		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 3 });
+		expect(fixture.start).toHaveBeenCalledTimes(1);
+	});
+
+	test('failing to store a receipt and replacing the credential during commit both block dispatch', async () => {
+		await approve();
+		fixture.failedWrite = true;
+		await expect(start('client-a')).rejects.toThrow(/storage unavailable/);
+		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 5 });
+		fixture.failedWrite = false;
+		fixture.onCommit = () => {
+			fixture.revision++;
+		};
+		expect(await start('client-a')).toMatchObject({
+			data: { started: false, outcome: 'canceled' }
+		});
+		expect(await start('client-a')).toMatchObject({
+			data: { repeated: true, started: false, outcome: 'canceled' }
+		});
+		expect(fixture.start).not.toHaveBeenCalled();
+		expect((await paidActivity('client-a')).budget).toMatchObject({ active: false });
+	});
+
+	test('an approved grant expires even while the connection remains open', async () => {
+		const clock = vi.spyOn(Date, 'now');
+		const approvedAt = Date.now();
+		clock.mockReturnValue(approvedAt);
+		await approve();
+		clock.mockReturnValue(approvedAt + GRANT_DURATION_MS);
+		expect((await paidActivity('client-a')).budget).toMatchObject({ active: false, remaining: 0 });
+		await expect(start('client-a')).rejects.toThrow(/request_budget/);
+		expect(fixture.start).not.toHaveBeenCalled();
+	});
+
+	test('settlement refunds the maximum only when the scope closed without a POST', async () => {
+		await approve();
+		fixture.postInvoked = false;
+		await start('client-a');
+		await vi.waitFor(async () => {
+			expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 5 });
+		});
+		fixture.postInvoked = true;
+		await start('client-a', 'fixture-2');
+		await vi.waitFor(async () => {
+			const { agentWork, budget } = await paidActivity('client-a');
+			expect(agentWork).toContainEqual(
+				expect.objectContaining({ requestId: 'fixture-2', outcome: 'stopped' })
+			);
+			expect(budget).toMatchObject({ remaining: 3 });
+		});
+	});
+
+	test('uses hundredths for fractional debits without over-allocation', () => {
+		const grant = new Grant(4, 0.3);
+		grant.activate();
+		expect(grant.reserve(0.1)).toBeTypeOf('function');
+		expect(grant.reserve(0.1 + 0.1)).toBeTypeOf('function');
+		expect(grant.reserve(0.01)).toBeUndefined();
+	});
+});

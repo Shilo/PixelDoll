@@ -3,14 +3,39 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import type { OutputBundle } from 'rolldown';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	copyReleaseFiles,
+	desktopFiles,
 	emitPwa,
 	pwaCategory,
 	revisionHtml,
 	revisionPath
 } from '../../pwa-build.ts';
+
+it('keeps vendor chunks reached by static or dynamic web imports in the web inventory', () => {
+	const src = (path: string) => fileURLToPath(new URL(`../../src/${path}`, import.meta.url));
+	const chunk = (
+		fileName: string,
+		moduleIds: string[],
+		imports: string[] = [],
+		dynamicImports: string[] = [],
+		facadeModuleId: string | null = null
+	) => ({ type: 'chunk', fileName, moduleIds, imports, dynamicImports, facadeModuleId });
+	const desktop = src('desktop/start.ts');
+	const chunks = [
+		chunk('main.js', [src('main.ts')], ['shared-static.js'], ['entry.js', 'shared-dynamic.js']),
+		chunk('entry.js', [], ['desktop.js'], [], desktop),
+		chunk('desktop.js', [desktop], ['shared-static.js', 'shared-dynamic.js', 'native-vendor.js']),
+		chunk('shared-static.js', ['node_modules/static/index.js']),
+		chunk('shared-dynamic.js', ['node_modules/dynamic/index.js']),
+		chunk('native-vendor.js', ['node_modules/native/index.js'])
+	];
+	const bundle = Object.fromEntries(chunks.map((entry) => [entry.fileName, entry])) as OutputBundle;
+	expect(desktopFiles(bundle)).toEqual(new Set(['entry.js', 'desktop.js', 'native-vendor.js']));
+});
 
 const release = { build: 'build-b', version: '0.4.12', commit: 'abc1234' };
 const scope = 'https://example.test/app/';
@@ -268,6 +293,7 @@ describe('PWA release construction', () => {
 			expect(existsSync(join(directory, 'releases'))).toBe(false);
 			mkdirSync(join(source, release.version), { recursive: true });
 			writeFileSync(join(source, 'index.json'), '{"releases":[]}');
+			writeFileSync(join(source, 'desktop.json'), '{"schema":1,"platforms":{}}');
 			writeFileSync(join(source, 'schedule.json'), '{}');
 			writeFileSync(join(source, release.version, 'source.json'), '{}');
 			writeFileSync(join(source, release.version, 'notes.en.json'), '{}');
@@ -279,6 +305,7 @@ describe('PWA release construction', () => {
 			expect(existsSync(join(directory, 'releases', release.version, 'notes.en.json'))).toBe(true);
 			expect(existsSync(join(directory, 'releases', release.version, 'source.json'))).toBe(false);
 			expect(existsSync(join(directory, 'releases', 'schedule.json'))).toBe(false);
+			expect(existsSync(join(directory, 'releases', 'desktop.json'))).toBe(true);
 			expect(pwaCategory('releases/index.json')).toBe('releases');
 			expect(revisionPath('releases/index.json', release.build)).toBe('releases/index.json');
 			const result = emitPwa(directory, release, undefined, chunk);

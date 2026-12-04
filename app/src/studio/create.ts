@@ -1,5 +1,6 @@
 // Character creation freezes standing art. Generation measures missing joints for the exact source it uses.
 import { bodyMoveReviewBinding } from '../lib/frames/body-move-input.ts';
+import { automationEnabled } from '../lib/renderer.ts';
 import {
 	canReuseActivity,
 	live,
@@ -6368,10 +6369,15 @@ export async function resolveMoveCandidate(
 	accept: boolean
 ) {
 	const id = reviewed.spec.id;
+	const verifyArtwork = (candidate: MoveCandidate) => {
+		if (automationEnabled() && stableStringify(candidate.cells) !== stableStringify(reviewed.cells))
+			throw changedMoveCandidate();
+	};
 	if (!accept) {
 		await db.update<StoredProject>('projects', projectId, (current) => {
 			if (!current) throw changedMoveCandidate();
 			currentMoveCandidate(current, reviewed.spec);
+			verifyArtwork(currentMoveCandidate(current, reviewed.spec));
 			delete current.moveReviews![id];
 			return current;
 		});
@@ -6379,6 +6385,7 @@ export async function resolveMoveCandidate(
 	}
 	const { rec, project } = await loadProject(projectId);
 	const candidate = currentMoveCandidate(rec, reviewed.spec);
+	verifyArtwork(candidate);
 	if (!moveCandidateMatches(rec, candidate)) throw changedMoveCandidate();
 	if (moveCandidateHasStructuralFailure(candidate))
 		throw new LocalizedError(
@@ -6427,6 +6434,7 @@ export async function resolveMoveCandidate(
 				throw changedMoveCandidate();
 			if (!moveCandidateMatches(current, currentMoveCandidate(current, reviewed.spec)))
 				throw changedMoveCandidate();
+			verifyArtwork(currentMoveCandidate(current, reviewed.spec));
 			const manifest = current.manifest;
 			const currentBase = manifest.items.find((item) => item.id === rig.baseItem)!;
 			if (currentBase.provenance.length !== provenanceStart) throw changedMoveCandidate();

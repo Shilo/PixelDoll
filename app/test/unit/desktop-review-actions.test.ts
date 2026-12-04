@@ -1,0 +1,220 @@
+import { beforeEach, expect, test, vi } from 'vitest';
+import { LocalizedError } from '../../src/lib/message.ts';
+import { draftCandidateId } from '../../src/studio/automation/draftReview.ts';
+import { reviewActions } from '../../src/studio/automation/reviewActions.ts';
+import { candidateIdOf } from '../../src/studio/automation/reviews.ts';
+import type { MoveCandidate } from '../../src/studio/replaceMove.ts';
+import type { Gen } from '../../src/studio/state.svelte.ts';
+
+const studio = vi.hoisted(() => ({
+	doc: { id: 'rig-one' },
+	opening: '',
+	gens: [] as Gen[],
+	queue: { role: 'leader' },
+	get: vi.fn(),
+	acceptGen: vi.fn(),
+	cancelGen: vi.fn(),
+	discardGen: vi.fn(),
+	moveReviewBlocked: vi.fn(),
+	saveReviewedMove: vi.fn(),
+	openProject: vi.fn(),
+	refreshMoveReviews: vi.fn(),
+	loadProject: vi.fn(),
+	clipItemOffer: vi.fn()
+}));
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
+vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('../../src/lib/pixellab/queue.ts', () => ({ queue: studio.queue }));
+vi.mock('../../src/lib/store/db.ts', () => ({ get: studio.get }));
+vi.mock('../../src/lib/store/project.ts', () => ({ loadProject: studio.loadProject }));
+vi.mock('../../src/lib/rig/setup.ts', () => ({ setupRedoMoves: () => [] }));
+vi.mock('../../src/studio/download.svelte.ts', () => ({}));
+vi.mock('../../src/studio/itemGeneration.ts', () => ({ clipItemOffer: studio.clipItemOffer }));
+vi.mock('../../src/studio/settingsDefaults.svelte.ts', () => ({
+	currentItemDrawing: () => 'sheet'
+}));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	...studio,
+	openingProjectId: () => studio.opening,
+	paidStudioReady: () => true,
+	store: { projects: [{ id: 'rig-one' }, { id: 'rig-two' }] }
+}));
+
+const draftArgs = { characterId: 'rig-one', draftId: 'draft-one' };
+const candidate = {
+	spec: { id: 'wave', seed: 17, activityScope: 'paid:one' },
+	dirs: ['south'],
+	cells: { south: ['sha256:first'] }
+} as unknown as MoveCandidate;
+
+const signal = () => new AbortController().signal;
+
+beforeEach(() => {
+	vi.resetAllMocks();
+	studio.doc.id = 'rig-one';
+	studio.opening = '';
+	studio.queue.role = 'leader';
+	studio.gens.splice(0, studio.gens.length, {
+		phase: 'review',
+		draft: {
+			rigId: draftArgs.characterId,
+			spec: { id: draftArgs.draftId },
+			calls: [{ cells: ['idle/south/0'], seed: 11, recId: 'first', rerolls: 0, old: [] }],
+			log: []
+		}
+	} as unknown as Gen);
+	studio.get.mockResolvedValue({ moveReviews: { wave: candidate } });
+});
+
+test('accepts only the unsaved review draft on the explicitly named character', async () => {
+	const gen = studio.gens[0];
+	const args = { ...draftArgs, candidateId: await draftCandidateId(gen) };
+	await expect(
+		reviewActions.accept_draft({ ...args, characterId: 'rig-two' }, signal())
+	).rejects.toMatchObject({ code: 'not_found' });
+	expect(studio.acceptGen).not.toHaveBeenCalled();
+	studio.acceptGen.mockResolvedValue(true);
+	await expect(reviewActions.accept_draft(args, signal())).resolves.toEqual({
+		data: { saved: true, itemId: 'draft-one', characterId: 'rig-one' }
+	});
+	expect(studio.acceptGen).toHaveBeenCalledWith(gen, false, undefined, true, {
+		draft: gen.draft,
+		phase: 'review'
+	});
+	gen.draft.acceptedAt = new Date().toISOString();
+	await expect(reviewActions.accept_draft(args, signal())).rejects.toMatchObject({
+		code: 'not_ready'
+	});
+	await expect(reviewActions.discard_draft(args, signal())).rejects.toMatchObject({
+		code: 'invalid'
+	});
+	expect(studio.acceptGen).toHaveBeenCalledOnce();
+	expect(studio.discardGen).not.toHaveBeenCalled();
+});
+
+test('running drafts go through Studio cancellation before they can be discarded', async () => {
+	const gen = studio.gens[0];
+	gen.phase = 'running';
+	await expect(reviewActions.discard_draft(draftArgs, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
+	expect(studio.discardGen).not.toHaveBeenCalled();
+	studio.queue.role = 'follower';
+	await expect(reviewActions.cancel_draft(draftArgs, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
+	expect(studio.cancelGen).not.toHaveBeenCalled();
+	studio.queue.role = 'leader';
+	studio.cancelGen.mockImplementation(async () => {
+		gen.phase = 'failed';
+		gen.canceled = true;
+		gen.cancelSaveFailed = true;
+		throw new Error('save failed');
+	});
+	await expect(reviewActions.cancel_draft(draftArgs, signal())).rejects.toThrow('save failed');
+	await expect(reviewActions.discard_draft(draftArgs, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
+	studio.cancelGen.mockImplementation(async () => {
+		gen.cancelSaveFailed = false;
+		return true;
+	});
+	await expect(reviewActions.cancel_draft(draftArgs, signal())).resolves.toMatchObject({
+		data: { canceled: true }
+	});
+	studio.discardGen.mockResolvedValue(true);
+	gen.draft.calls = [];
+	await expect(reviewActions.discard_draft(draftArgs, signal())).resolves.toEqual({
+		data: { discarded: true }
+	});
+	expect(studio.discardGen).toHaveBeenCalledWith(gen, { draft: gen.draft, phase: 'failed' });
+});
+
+test('neither draft decision acts on stale review artwork', async () => {
+	studio.acceptGen.mockResolvedValue(true);
+	studio.discardGen.mockResolvedValue(true);
+	const gen = studio.gens[0];
+	const args = { ...draftArgs, candidateId: await draftCandidateId(gen) };
+	gen.draft.log.push('reviewed');
+	expect(await draftCandidateId(gen)).toBe(args.candidateId);
+	gen.draft.calls[0].recId = 'second';
+	await expect(reviewActions.accept_draft(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	await expect(reviewActions.discard_draft(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	await expect(reviewActions.accept_draft(draftArgs, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
+	await expect(reviewActions.discard_draft(draftArgs, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
+	expect(studio.acceptGen).not.toHaveBeenCalled();
+	expect(studio.discardGen).not.toHaveBeenCalled();
+	const current = { ...draftArgs, candidateId: await draftCandidateId(gen) };
+	await expect(reviewActions.discard_draft(current, signal())).resolves.toEqual({
+		data: { discarded: true }
+	});
+});
+
+test('both move decisions refuse changed artwork even when the seed and activity scope match', async () => {
+	const args = {
+		characterId: 'rig-two',
+		moveId: 'wave',
+		candidateId: await candidateIdOf(candidate)
+	};
+	studio.get.mockResolvedValue({
+		moveReviews: { wave: { ...candidate, cells: { south: ['sha256:different'] } } }
+	});
+	await expect(reviewActions.accept_move(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	await expect(reviewActions.discard_move(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	expect(studio.get).toHaveBeenCalledWith('projects', args.characterId);
+	expect(studio.saveReviewedMove).not.toHaveBeenCalled();
+});
+
+test('discard propagates Studio concurrency refusal and refreshes only a successful open review', async () => {
+	const args = {
+		characterId: 'rig-one',
+		moveId: 'wave',
+		candidateId: await candidateIdOf(candidate)
+	};
+	studio.saveReviewedMove.mockRejectedValueOnce(
+		new LocalizedError('Review changed', 'moveSheet.checkpoint.changed')
+	);
+	await expect(reviewActions.discard_move(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	expect(studio.refreshMoveReviews).not.toHaveBeenCalled();
+	await expect(reviewActions.discard_move(args, signal())).resolves.toEqual({
+		data: { ...args, outcome: 'discarded' }
+	});
+	expect(studio.saveReviewedMove).toHaveBeenLastCalledWith('rig-one', candidate, false);
+	expect(studio.refreshMoveReviews).toHaveBeenCalledWith('rig-one');
+	expect(studio.loadProject).not.toHaveBeenCalled();
+});
+
+test('accepting a move quotes equipment without interrupting a character switch', async () => {
+	const args = {
+		characterId: 'rig-one',
+		moveId: 'wave',
+		candidateId: await candidateIdOf(candidate)
+	};
+	studio.saveReviewedMove.mockImplementation(async () => {
+		studio.opening = 'rig-two';
+	});
+	const manifest = {
+		rig: { baseItem: 'body' },
+		items: [{ id: 'body' }, { id: 'hat' }, { id: 'cape' }]
+	};
+	const images = new Map();
+	studio.loadProject.mockResolvedValue({ rec: { manifest }, project: { images } });
+	studio.clipItemOffer.mockImplementation((_m, item) => (item === 'hat' ? { specs: [{}] } : null));
+	await expect(reviewActions.accept_move(args, signal())).resolves.toEqual({
+		data: { ...args, outcome: 'saved', equipmentToPose: ['hat'] }
+	});
+	expect(studio.saveReviewedMove).toHaveBeenCalledWith('rig-one', candidate, true);
+	expect(studio.openProject).not.toHaveBeenCalled();
+	expect(studio.clipItemOffer).toHaveBeenCalledTimes(2);
+	expect(studio.clipItemOffer).toHaveBeenCalledWith(manifest, 'hat', 'wave', 'sheet', {
+		seed: 17,
+		dirs: ['south'],
+		reviewedMoveItems: true,
+		redo: [],
+		images
+	});
+});

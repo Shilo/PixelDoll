@@ -398,15 +398,17 @@
 					: undefined}
 			/>
 		</div>
-		<ReferenceField
-			bind:value={d.reference}
-			bind:loading={referenceLoading}
-			label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
-			hint={t(characterReference[modelId].hint)}
-			max={{ width: referenceMax, height: referenceMax }}
-			issue={displayError(characterReferenceIssue(d.reference, d.model, frame, d.body) ?? '')}
-			disabled={busy}
-		/>
+		<div data-create-reference>
+			<ReferenceField
+				bind:value={d.reference}
+				bind:loading={referenceLoading}
+				label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
+				hint={t(characterReference[modelId].hint)}
+				max={{ width: referenceMax, height: referenceMax }}
+				issue={displayError(characterReferenceIssue(d.reference, d.model, frame, d.body) ?? '')}
+				disabled={busy}
+			/>
+		</div>
 	</section>
 	<section class="geometry" aria-label={t('create.form.geometrySection')}>
 		<div class="creator-field">

@@ -1340,7 +1340,9 @@ async function submit(
 			...(admission
 				? {
 						tag: 'studio-item-variations',
-						activityScope: `${d.activityScope}:${k}`,
+						activityScope: d.activityScope?.startsWith('paid:')
+							? d.activityScope
+							: `${d.activityScope}:${k}`,
 						projectAdmission: admission(k)
 					}
 				: {}),

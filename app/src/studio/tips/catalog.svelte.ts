@@ -2,6 +2,7 @@
  *  page; nothing here changes the app, and the app never calls in. See docs/design/onboarding.md. */
 import type { WhisperKey } from 'svelte-whisper';
 import { app } from '../../lib/app.svelte.ts';
+import { isDesktop } from '../../lib/renderer.ts';
 import { DEMO, creates, doc, pendingConnectionPurchase, store, ui } from '../state.svelte.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { missingMoves } from '../model.ts';
@@ -138,6 +139,14 @@ const firstHeaderAction = (selector: string) =>
 	) ?? null;
 
 export const catalog: TipSpec[] = [
+	{
+		id: 'ai-apps',
+		title: 'aiApps.title',
+		body: () => 'aiApps.tip',
+		anchor: () => first('#experience-options:popover-open [data-ai-apps-help]'),
+		when: () => !ui.sheet && isDesktop(),
+		doneOn: '[data-ai-apps-help]'
+	},
 	{
 		id: 'customize',
 		title: 'tips.customizeTitle',

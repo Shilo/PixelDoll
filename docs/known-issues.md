@@ -22,6 +22,13 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   pointing to each other. Reloading the older tabs restores named guidance. If another tab takes a number during a
   reload, the reloading tab uses the lowest available number.
 
+## Desktop app and MCP
+
+- **Windows packaging is the first target.** Claude Code and Codex CLI cold-launched the isolated desktop build and received real Studio previews. Two SDK clients shared one Studio library and recovered after termination in an isolated test. Interactive in-place upgrade and ownership cleanup passed in a disposable installer fixture. A Debian package installed and returned a Studio PNG in an Ubuntu container. Linux graphical client setups, macOS, the remaining Windows clients and installer paths, and phone access through a desktop host still need verification. [Desktop research and verification](research/2026-11-29-desktop-mcp/README.md)
+- **Some client profiles need manual setup.** Alternate Claude Desktop installations, custom T3 Code provider homes, or multiple candidate configurations can make detection ambiguous. Use the active client's configuration and reload it before trying a tool. If an installation path changes, update the client's command to the new location. [Client setup](agent-integration.md)
+- **First offline use needs a completed online visit.** Studio and the AI app tools are cached separately. If Studio opens offline before the AI app tools finish caching, reconnect and reload to use them. [Desktop architecture](architecture/desktop-mcp.md)
+- **Previews have a size limit.** A client can receive metadata with the preview omitted when it exceeds the response limit. Ask for fewer frames or directions, or a smaller scale. Use Studio Export for full-size artwork. [Desktop tool workflow](agent-integration.md#use-the-tools)
+
 ## Cloud Sync
 
 - **GitHub team libraries use one active destination per browser profile.** A private initialized repository is required.

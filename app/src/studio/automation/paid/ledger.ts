@@ -1,0 +1,182 @@
+import { DIRECTIONS, type DirectionName } from '../../../lib/rig/rig.ts';
+import type { Json } from '../contract.ts';
+
+export const MAX_GENERATIONS = 500;
+export const GRANT_DURATION_MS = 15 * 60_000;
+const cents = (generations: number) => Math.ceil(generations * 100 - 1e-9);
+
+export class Grant {
+	readonly limit: number;
+	#remaining: number;
+	#expiresAt?: number;
+	#deadline?: number;
+
+	constructor(
+		readonly revision: number,
+		generations: number
+	) {
+		const amount = cents(generations);
+		if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_GENERATIONS * 100)
+			throw new RangeError('Invalid generation budget.');
+		if (Math.abs(amount / 100 - generations) > 1e-9)
+			throw new RangeError('Use at most two decimal places for a generation budget.');
+		this.limit = this.#remaining = amount;
+	}
+
+	activate() {
+		this.#expiresAt ??= Date.now() + GRANT_DURATION_MS;
+		this.#deadline ??= performance.now() + GRANT_DURATION_MS;
+	}
+
+	get active() {
+		return (
+			this.#expiresAt !== undefined &&
+			this.#deadline !== undefined &&
+			Date.now() < this.#expiresAt &&
+			performance.now() < this.#deadline
+		);
+	}
+
+	reserve(maximum: number) {
+		const debit = cents(maximum);
+		if (!this.active || !Number.isSafeInteger(debit) || debit <= 0 || debit > this.#remaining)
+			return;
+		this.#remaining -= debit;
+		let refunded = false;
+		return () => {
+			if (refunded) return;
+			refunded = true;
+			this.#remaining += debit;
+		};
+	}
+
+	view() {
+		if (!this.active) return { active: false, approved: 0, remaining: 0, expiresAt: null };
+		return {
+			active: true,
+			approved: this.limit / 100,
+			remaining: this.#remaining / 100,
+			expiresAt: new Date(this.#expiresAt!).toISOString()
+		};
+	}
+}
+
+export type Kind = 'character' | 'item' | 'move' | 'equipment' | 'variation' | 'variationFinish';
+export type Outcome =
+	| 'queued'
+	| 'running'
+	| 'review'
+	| 'created'
+	| 'saved'
+	| 'discarded'
+	| 'failed'
+	| 'canceled'
+	| 'stopped'
+	| 'unknown';
+
+export interface Receipt {
+	fingerprint: string;
+	activityId: string;
+	requestId?: string;
+	kind: Kind;
+	characterId: string;
+	targetId?: string;
+	moveId?: string;
+	name: string;
+	startedAt: string;
+	started: boolean;
+	outcome: Outcome;
+	mayHaveUnknownCharge?: boolean;
+	reportedGenerations?: number;
+	price: Record<string, Json>;
+}
+
+export type StoredReceipt = Receipt & { owner: string; replayByRequestId?: true };
+
+export function isReceiptRecord(value: unknown): value is Record<string, unknown> {
+	return (
+		!!value &&
+		typeof value === 'object' &&
+		(Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+	);
+}
+
+const kinds: readonly Kind[] = [
+	'character',
+	'item',
+	'move',
+	'equipment',
+	'variation',
+	'variationFinish'
+];
+const outcomes: readonly Outcome[] = [
+	'queued',
+	'running',
+	'review',
+	'created',
+	'saved',
+	'discarded',
+	'failed',
+	'canceled',
+	'stopped',
+	'unknown'
+];
+const optionalString = (value: unknown) => value === undefined || typeof value === 'string';
+const usage = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+function serializableReceipt(value: Record<string, unknown>) {
+	// IndexedDB accepts values such as BigInt and cycles that MCP JSON cannot carry.
+	try {
+		return JSON.stringify(value) !== undefined;
+	} catch {
+		return false;
+	}
+}
+
+export function isStoredReceipt(value: unknown): value is StoredReceipt {
+	if (!isReceiptRecord(value) || !isReceiptRecord(value.price)) return false;
+	const { directions } = value.price;
+	return (
+		typeof value.owner === 'string' &&
+		typeof value.fingerprint === 'string' &&
+		typeof value.activityId === 'string' &&
+		value.activityId.startsWith('paid:') &&
+		typeof value.characterId === 'string' &&
+		typeof value.name === 'string' &&
+		typeof value.startedAt === 'string' &&
+		Number.isFinite(Date.parse(value.startedAt)) &&
+		typeof value.started === 'boolean' &&
+		kinds.includes(value.kind as Kind) &&
+		outcomes.includes(value.outcome as Outcome) &&
+		optionalString(value.requestId) &&
+		optionalString(value.targetId) &&
+		optionalString(value.moveId) &&
+		(value.replayByRequestId === undefined || value.replayByRequestId === true) &&
+		(value.reportedGenerations === undefined || usage(value.reportedGenerations)) &&
+		(value.mayHaveUnknownCharge === undefined || typeof value.mayHaveUnknownCharge === 'boolean') &&
+		(directions === undefined
+			? value.kind !== 'equipment'
+			: Array.isArray(directions) &&
+				directions.every((direction) => DIRECTIONS.includes(direction as DirectionName))) &&
+		serializableReceipt(value)
+	);
+}
+
+export function receiptView(receipt: Receipt) {
+	const { fingerprint: _fingerprint, targetId, price, ...summary } = receipt;
+	return {
+		...price,
+		...summary,
+		...(receipt.kind === 'item' && targetId ? { draftId: targetId } : {}),
+		...(receipt.kind === 'variation' && targetId ? { batchId: targetId } : {})
+	};
+}
+
+/** A stored key stays claimed even if its receipt is damaged. Keep the raw row for charge recovery. */
+export function claimReceipt(
+	receipts: Record<string, unknown>,
+	key: string,
+	receipt: StoredReceipt
+) {
+	return Object.hasOwn(receipts, key) ? receipts : { ...receipts, [key]: receipt };
+}

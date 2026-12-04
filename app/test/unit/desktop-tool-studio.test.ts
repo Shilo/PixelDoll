@@ -1,0 +1,499 @@
+import { readFile } from 'node:fs/promises';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { mcpResult } from '../../src/desktop/mcp-result.ts';
+import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
+import type { Project } from '../../src/lib/store/manifest.ts';
+import type { Message } from '../../src/lib/message.ts';
+import * as evidence from '../../src/studio/automation/evidence.ts';
+import { callTool } from '../../src/studio/automation/tools.ts';
+
+const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
+	vi.hoisted(() => {
+		const doc = {
+			id: 'fixture:s2',
+			loading: false,
+			error: '',
+			variants: {},
+			items: {},
+			drafts: {} as Record<string, string>,
+			undo: [] as { label: Message }[],
+			redo: [] as { label: Message }[]
+		};
+		return {
+			doc,
+			gens: [] as {
+				draft: { rigId: string; spec: { id: string; slot: string }; activityScope?: string };
+				input?: { name: string; slot: string; prompt: string };
+				phase: 'review';
+			}[],
+			commit: vi.fn(),
+			view: { project: null as Project | null, items: {} as Record<string, string> },
+			paidActivity: vi.fn(),
+			redo: vi.fn<(onApplied?: () => void) => Promise<void>>(),
+			undo: vi.fn<(onApplied?: () => void) => Promise<void>>(),
+			save: vi.fn(),
+			download: vi.fn(),
+			openProject: vi.fn(async (id: string) => {
+				doc.id = id;
+			})
+		};
+	});
+const savePreset = vi.hoisted(() =>
+	vi.fn<
+		(name: string, onSaved?: (outfitId: string, characterId: string) => void) => Promise<boolean>
+	>()
+);
+const reconcileWornPreview = vi.hoisted(() => vi.fn());
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
+vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('../../src/studio/download.svelte.ts', () => ({ downloadCharacterZip: download }));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({ paidActivity }));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	DEMO: 'fixture:s2',
+	commit,
+	creates: [],
+	discardSharedPreview: (slot: string) => {
+		if (view.items[slot] === 'shared-preview') delete view.items[slot];
+	},
+	doc,
+	genProgress: () => ({ pct: 100 }),
+	gens,
+	moving: { queued: [], spec: null },
+	openingProjectId: () => '',
+	openProject,
+	paidStudioReady: () => true,
+	prepareWorkspaceExport: save,
+	readCharacterForExport: () => ({ project: view.project }),
+	reconcileWornPreview,
+	refreshProjects: vi.fn(async () => true),
+	redo,
+	savePreset,
+	store: {
+		get project() {
+			return view.project;
+		},
+		results: {},
+		projects: [{ id: 'fixture:s2' }, { id: 'rig-other' }]
+	},
+	undo,
+	view,
+	wearDraft: (id: string) => {
+		const slot = gens.find(({ draft }) => draft.spec.id === id)!.draft.spec.slot;
+		doc.drafts[slot] = view.items[slot] = id;
+	}
+}));
+
+beforeEach(() => {
+	gens.length = 0;
+	doc.id = 'fixture:s2';
+	doc.items = {};
+	doc.drafts = {};
+	doc.undo = [];
+	doc.redo = [];
+	vi.resetAllMocks();
+	openProject.mockImplementation(async (id: string) => {
+		doc.id = id;
+	});
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+async function openDemoFixture() {
+	const fixture = new URL('../../public/fixtures/s2/', import.meta.url);
+	const project = await loadFixture((file) => readFile(new URL(file, fixture)));
+	view.project = project;
+	view.items = { body: project.manifest.rig.baseItem };
+	return project;
+}
+
+test('takes off shared preview artwork without adding an undo step', async () => {
+	const project = await openDemoFixture();
+	const slot = project.manifest.slots.find(({ class: kind }) => kind !== 'base')!.id;
+	view.items[slot] = 'shared-preview';
+	await expect(
+		callTool('set_outfit', { characterId: doc.id, takeOff: [slot] }, new AbortController().signal)
+	).resolves.toMatchObject({
+		data: { changed: true, changes: [{ slot, from: 'shared-preview', to: null }] }
+	});
+	expect(commit).not.toHaveBeenCalled();
+});
+
+test('reports the reconciled outfit when saving drops a concurrently removed item', async () => {
+	const project = await openDemoFixture();
+	const item = project.manifest.items.find(({ slot }) => slot === 'head')!;
+	const base = { ...view.items };
+	commit.mockImplementation((_label, edit) => {
+		edit();
+		view.items = { ...base, ...doc.items };
+	});
+	save.mockImplementationOnce(async () => {
+		expect(view.items.head).toBe(item.id);
+		doc.items = {};
+		view.items = base;
+	});
+
+	await expect(
+		callTool('set_outfit', { characterId: doc.id, wear: [item.id] }, new AbortController().signal)
+	).resolves.toEqual({
+		data: {
+			worn: base,
+			changed: false,
+			changes: [],
+			unchanged: ['head'],
+			alsoTookOff: [{ slot: 'head', item: item.id }],
+			saved: true
+		}
+	});
+});
+
+test('waits for Studio to identify the exact saved outfit and rejects a refused save', async () => {
+	await openDemoFixture();
+	const signal = new AbortController().signal;
+	const args = { characterId: doc.id, name: 'Saved in Studio' };
+	savePreset.mockResolvedValueOnce(false).mockImplementationOnce(async (_name, onSaved) => {
+		await Promise.resolve();
+		onSaved?.('saved-in-studio-2', 'rig-copy');
+		return true;
+	});
+	await expect(callTool('save_outfit', args, signal)).rejects.toMatchObject({ code: 'failed' });
+	await expect(callTool('save_outfit', args, signal)).resolves.toEqual({
+		data: { outfitId: 'saved-in-studio-2', characterId: 'rig-copy', saved: true }
+	});
+});
+
+test('renders real demo frames and checks that another client cannot edit the wrong character', async () => {
+	const project = await openDemoFixture();
+	const { signal } = new AbortController();
+	const result = await callTool(
+		'render_frames',
+		{
+			characterId: doc.id,
+			move: 'walk',
+			directions: ['south', 'west'],
+			frames: [0]
+		},
+		signal,
+		'first'
+	);
+	expect(result.data).toMatchObject({ characterId: 'fixture:s2', move: 'walk', loop: true });
+	expect(result.images).toHaveLength(1);
+	const page = result.images![0].page;
+	expect(page.columns).toEqual(['south', 'west']);
+	expect(page.rows).toHaveLength(1);
+	for (const cell of page.rows[0].cells) {
+		expect(cell.covered).toBe(true);
+		expect(cell.measured?.box).toBeTruthy();
+	}
+
+	const slot = project.manifest.slots.find(({ class: kind }) => kind !== 'base')!.id;
+	gens.push({ draft: { rigId: doc.id, spec: { id: 'draft-one', slot } }, phase: 'review' });
+	await callTool('set_outfit', { characterId: doc.id, wear: ['draft-one'] }, signal, 'first');
+	expect(doc.drafts).toEqual({ [slot]: 'draft-one' });
+	expect(commit).not.toHaveBeenCalled();
+	gens.length = 0;
+
+	await callTool('open_character', { characterId: 'rig-other' }, signal, 'second');
+	await expect(
+		callTool('set_outfit', { characterId: 'fixture:s2' }, signal, 'first')
+	).rejects.toThrow('is not the open character');
+	expect(openProject).toHaveBeenCalledOnce();
+});
+
+test('selects a later character render page without changing its evidence indices', async () => {
+	const project = await openDemoFixture();
+	const walk = project.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	walk.cells = 32;
+	const { signal } = new AbortController();
+	const args = { characterId: doc.id, move: 'walk', scale: 2 };
+	const all = await callTool('render_frames', args, signal);
+	expect(all.images!.length).toBeGreaterThan(1);
+	const selected = await callTool('render_frames', { ...args, imageIndex: 1 }, signal);
+	expect(selected.images!.map(({ label }) => label)).toEqual([all.images![1].label]);
+	expect(selected.data).toEqual(all.data);
+});
+
+test('lists a large library page by page and reports an invalidated cursor', async () => {
+	const { store } = await import('../../src/studio/state.svelte.ts');
+	const before = store.projects;
+	const projects = Array.from({ length: 121 }, (_, index) => ({
+		id: `rig-${index}`,
+		name: '😀'.repeat(200),
+		savedAt: '',
+		demo: false,
+		dev: false,
+		look: ''
+	}));
+	store.projects = projects;
+	try {
+		const { signal } = new AbortController();
+		const first = await callTool('list_characters', {}, signal);
+		const read = (result: typeof first) =>
+			result.data as { characters: { id: string; name: string }[]; nextCursor: string | null };
+		const next = await callTool('list_characters', { cursor: read(first).nextCursor }, signal);
+		const last = await callTool('list_characters', { cursor: read(next).nextCursor }, signal);
+		expect(
+			[first, next, last].flatMap((result) => read(result).characters.map(({ id }) => id))
+		).toEqual(projects.map(({ id }) => id));
+		expect(read(first).characters[0].name).toBe(projects[0].name);
+		expect(read(last).nextCursor).toBe(null);
+		await expect(mcpResult(first)).resolves.not.toHaveProperty('isError');
+		await expect(callTool('list_characters', { cursor: 'removed' }, signal)).rejects.toThrow(
+			'Start again'
+		);
+	} finally {
+		store.projects = before;
+	}
+});
+
+test('pages a large wardrobe within the MCP cap and keeps image indices independent', async () => {
+	const { manifest } = await openDemoFixture();
+	const { signal } = new AbortController();
+	const original = await callTool('inspect_character', {}, signal);
+	type ItemSummary = { id: string; name: string; slot: string };
+	type Inspection = {
+		items: ItemSummary[];
+		pagination?: Record<string, { total: number; nextOffset: number | null }>;
+	};
+	const read = (result: typeof original) => result.data as Inspection;
+	expect(read(original).pagination).toBeUndefined();
+	const sword = manifest.items.find(({ id }) => id === 'sword_steel')!;
+	const summary = read(original).items.find(({ id }) => id === sword.id)!;
+	const copies = Array.from({ length: 320 }, (_, index) => ({
+		...sword,
+		id: `wardrobe-sword-${index}`,
+		name: `Sword ${index} 🗡️ "Festival" \\ ${'式典用の剣'.repeat(35)}`
+	}));
+	manifest.items.push(...copies);
+	const expected = [
+		...read(original).items,
+		...copies.map(({ id, name }) => ({ ...summary, id, name }))
+	];
+	const unlimited = JSON.stringify({ ...(original.data as object), items: expected });
+	expect(
+		Buffer.byteLength(JSON.stringify({ content: [{ type: 'text', text: unlimited }] }))
+	).toBeGreaterThan(100 * 1024);
+
+	const first = await callTool('inspect_character', {}, signal);
+	const items: ItemSummary[] = [...read(first).items];
+	let nextOffset = read(first).pagination!.items.nextOffset;
+	expect(nextOffset).toBe(items.length);
+	expect(read(first).pagination!.items.total).toBe(expected.length);
+	await expect(mcpResult(first)).resolves.not.toHaveProperty('isError');
+	while (nextOffset !== null) {
+		const page = await callTool(
+			'inspect_character',
+			{ section: 'items', offset: nextOffset },
+			signal
+		);
+		await expect(mcpResult(page)).resolves.not.toHaveProperty('isError');
+		expect(page.data).not.toHaveProperty('moves');
+		const current = read(page);
+		expect(current.items.length).toBeGreaterThan(0);
+		items.push(...current.items);
+		nextOffset = current.pagination!.items.nextOffset;
+		expect(nextOffset).toBe(items.length < expected.length ? items.length : null);
+	}
+	expect(items).toEqual(expected);
+
+	manifest.rig.animations.find(({ id }) => id === 'walk')!.cells = 32;
+	const args = { images: true, move: 'walk', scale: 2 };
+	const all = await callTool('inspect_character', args, signal);
+	expect(all.images!.length).toBeGreaterThan(1);
+	const selected = await callTool(
+		'inspect_character',
+		{ ...args, imageIndex: 1, section: 'items', offset: items.length - 1 },
+		signal
+	);
+	expect(selected.images!.map(({ label }) => label)).toEqual([all.images![1].label]);
+	expect(selected.data).toMatchObject({
+		items: [expected.at(-1)],
+		evidence: (all.data as { evidence: unknown }).evidence,
+		pagination: { items: { total: expected.length, nextOffset: null } }
+	});
+
+	const last = copies.at(-1)!;
+	last.name = '🗡️"'.repeat(6000);
+	const entryArgs = { section: 'items', offset: items.length - 1 };
+	const parts: string[] = [];
+	let part: number | null = 0;
+	while (part !== null) {
+		const page = await callTool(
+			'inspect_character',
+			part === 0 ? entryArgs : { ...entryArgs, part },
+			signal
+		);
+		await expect(mcpResult(page)).resolves.not.toHaveProperty('isError');
+		const { entry } = page.data as { entry: { json: string; nextPart: number | null } };
+		parts.push(entry.json);
+		expect(entry.nextPart).toBe(entry.nextPart === null ? null : parts.length);
+		part = entry.nextPart;
+	}
+	expect(JSON.parse(parts.join(''))).toEqual({ ...expected.at(-1), name: last.name });
+});
+
+test('can return the worn and source sheets by evidence index within the MCP image cap', async () => {
+	const project = await openDemoFixture();
+	const item = project.manifest.items.find(({ id }) => id === 'sword_steel')!;
+	item.dressed = { south: project.images.keys().next().value! as `sha256:${string}` };
+	const { signal } = new AbortController();
+	const args = {
+		characterId: doc.id,
+		itemId: item.id,
+		move: 'walk',
+		directions: ['south'],
+		frames: [0],
+		source: true
+	};
+	const encode = vi.spyOn(evidence, 'encodeSheet').mockResolvedValue('cG5n');
+	const all = await callTool('inspect_item', args, signal);
+	expect(all.images?.map(({ page }) => page.kind)).toEqual(['item', 'worn', 'source']);
+	await expect(mcpResult(all)).resolves.toMatchObject({
+		content: [{ type: 'text' }, { type: 'image' }, { type: 'text' }]
+	});
+	expect(encode).toHaveBeenCalledExactlyOnceWith(all.images![0].page);
+
+	for (const [imageIndex, kind] of [
+		[1, 'worn'],
+		[2, 'source']
+	] as const) {
+		encode.mockClear();
+		const result = await callTool('inspect_item', { ...args, imageIndex }, signal);
+		expect(result.images?.map(({ page }) => page.kind)).toEqual([kind]);
+		expect(result.data).toMatchObject({
+			evidence: [{ kind: 'item' }, { kind: 'worn' }, { kind: 'source' }]
+		});
+		await expect(mcpResult(result)).resolves.toMatchObject({
+			content: [{ type: 'text' }, { type: 'image' }]
+		});
+		expect(encode).toHaveBeenCalledExactlyOnceWith(result.images![0].page);
+	}
+
+	encode.mockResolvedValue('a'.repeat(100 * 1024));
+	const large = await callTool('inspect_item', { ...args, imageIndex: 2 }, signal);
+	await expect(mcpResult(large)).resolves.toMatchObject({
+		content: [{ type: 'text' }, { type: 'text', text: expect.stringContaining('omittedImages') }]
+	});
+	await expect(callTool('inspect_item', { ...args, imageIndex: 3 }, signal)).rejects.toThrow(
+		'imageIndex'
+	);
+});
+
+test.each(['undo', 'redo'] as const)(
+	'%s requires Studio to confirm that the step applied',
+	async (name) => {
+		await openDemoFixture();
+		const run = name === 'undo' ? undo : redo;
+		const { signal } = new AbortController();
+		const args = { characterId: doc.id };
+		const entry = { label: { key: 'common.undo' } as Message };
+		doc[name] = [entry];
+		run.mockImplementationOnce(async () => {
+			// An obsolete step is dropped after Studio refuses it.
+			doc[name] = [];
+		});
+		await expect(callTool(name, args, signal)).rejects.toMatchObject({ code: 'failed' });
+		expect(save).not.toHaveBeenCalled();
+
+		doc[name] = [entry];
+		run.mockImplementationOnce(async (applied) => {
+			doc[name] = [];
+			doc[name === 'undo' ? 'redo' : 'undo'] = [entry];
+			applied?.();
+		});
+		await expect(callTool(name, args, signal)).resolves.toMatchObject({ data: { saved: true } });
+		expect(save).toHaveBeenCalledOnce();
+	}
+);
+
+test.each([
+	['saved', 'started'],
+	['recovery', 'recovery_started'],
+	['pending', 'pending'],
+	['failed', 'failed']
+])('reports export download status %s as %s', async (status, result) => {
+	const { signal } = new AbortController();
+	const args = { characterId: doc.id };
+	download.mockResolvedValue(status);
+	await expect(callTool('export_character', args, signal)).resolves.toEqual({
+		data: { ...args, result, engine: 'generic' }
+	});
+	expect(download).toHaveBeenCalledWith(doc.id, undefined, signal);
+});
+
+test('routes an engine ZIP request through the shared Studio download', async () => {
+	const args = { characterId: doc.id, engine: 'godot' };
+	const { signal } = new AbortController();
+	download.mockResolvedValue('saved');
+	await expect(callTool('export_character', args, signal)).resolves.toEqual({
+		data: { ...args, result: 'started' }
+	});
+	expect(download).toHaveBeenCalledWith(doc.id, 'godot', signal);
+});
+
+test('keeps an already-saved selection visible by applying Studio hand preview rules', async () => {
+	const project = await openDemoFixture();
+	const item = project.manifest.items.find(({ slot }) => slot === 'main_hand')!;
+	doc.items = { main_hand: item.id };
+	view.items.off_hand = 'shared-preview';
+	reconcileWornPreview.mockImplementation((slot) => {
+		expect(slot).toBe('main_hand');
+		delete view.items.off_hand;
+		view.items.main_hand = item.id;
+	});
+	await expect(
+		callTool('set_outfit', { characterId: doc.id, wear: [item.id] }, new AbortController().signal)
+	).resolves.toMatchObject({ data: { changed: true, worn: { main_hand: item.id } } });
+	expect(commit).not.toHaveBeenCalled();
+});
+
+test('shows shared drafts without disclosing their paid receipt lookup identifiers', async () => {
+	await openDemoFixture();
+	gens.push({
+		draft: {
+			rigId: doc.id,
+			spec: { id: 'hat-draft', slot: 'head' },
+			activityScope: 'paid:private'
+		},
+		input: { name: 'Hat', slot: 'head', prompt: 'A pointed hat' },
+		phase: 'review'
+	});
+	const { data } = await callTool(
+		'inspect_character',
+		{ characterId: doc.id },
+		new AbortController().signal,
+		'second'
+	);
+	expect(data).toMatchObject({ drafts: [{ id: 'hat-draft', name: 'Hat' }] });
+	expect(JSON.stringify(data)).not.toContain('paid:private');
+});
+
+test('only returns queue jobs tied to the caller’s paid receipts', async () => {
+	const job = {
+		id: 'job-one',
+		state: 'running',
+		activityScope: 'paid:one',
+		label: 'Creating item',
+		gens: 1,
+		usd: 0.01,
+		jobs: []
+	} as unknown as JobRec;
+	const snapshot = queue.snapshot();
+	const mock = vi.spyOn(queue, 'snapshot').mockReturnValue({ ...snapshot, jobs: [job] });
+	paidActivity.mockImplementation(async (session) => ({
+		agentWork: session === 'first' ? [{ activityId: 'paid:one', outcome: 'running' }] : [],
+		budget: null
+	}));
+	const { signal } = new AbortController();
+	try {
+		const args = { ids: [job.id] };
+		const result = await callTool('get_activity', args, signal, 'first');
+		expect(result.data).toMatchObject({ matched: [{ id: job.id }], stillRunning: true });
+		expect(paidActivity).toHaveBeenCalledWith('first', [job.id, job.activityScope], [job.id]);
+		await expect(callTool('get_activity', args, signal, 'second')).rejects.toMatchObject({
+			code: 'not_found'
+		});
+	} finally {
+		mock.mockRestore();
+	}
+});

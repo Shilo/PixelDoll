@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { MoveSpec, Progress } from '../../src/studio/create.ts';
 import type { RepairReview } from '../../src/lib/items/run.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
@@ -216,6 +217,24 @@ test('a failed queue recovery explains why update and local deletion are unavail
 	expect(s.localWorkDeletionBlocked()).toMatchObject({
 		translation: { key: 'state.update.loadFailed' }
 	});
+});
+
+test('desktop spending waits for the saved queue to finish recovering', async () => {
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+	try {
+		const s = await import('../../src/studio/state.svelte.ts');
+		s.doc.loading = false;
+		expect(s.paidStudioReady()).toBe(false);
+		s.startupResumed();
+		expect(s.paidStudioReady()).toBe(true);
+		const notify = mocks.subscribe.mock.calls.at(-1)![0];
+		notify({ role: 'follower', recovering: true, recoveryFailed: false });
+		expect(s.paidStudioReady()).toBe(false);
+		notify({ role: 'follower', recovering: false, recoveryFailed: false });
+		expect(s.paidStudioReady()).toBe(true);
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
 
 test('the keyless Studio owner keeps a generation approval while Connect is open', async () => {
@@ -724,7 +743,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		kind === 'create' ? s.creates[0] : kind === 'move' ? s.moving : s.settingUp;
 	const start = (
 		s: typeof import('../../src/studio/state.svelte.ts'),
-		next = spec,
+		next: typeof spec & { activityScope?: string } = spec,
 		retry = false
 	) =>
 		kind === 'create'
@@ -749,7 +768,8 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		mocks.all.mockImplementation(async () => [...records.values()]);
 		mocks[kind].mockRejectedValue(new Error('Known terminal failure'));
 		const first = await import('../../src/studio/state.svelte.ts');
-		await start(first);
+		const activityScope = 'paid:expired-grant';
+		await start(first, kind === 'setup' ? spec : { ...spec, activityScope });
 		const failed = structuredClone(records.get(key));
 		expect(failed).toMatchObject({ status: 'failed', error: 'Known terminal failure', spec });
 		expect(stateOf(first).error).toBe('Known terminal failure');
@@ -771,6 +791,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			error: 'Known terminal failure',
 			progress: null
 		});
+		if (kind !== 'setup') expect(stateOf(restored).spec?.activityScope).toBe(activityScope);
 		const { queue } = await import('../../src/lib/pixellab/queue.ts');
 		expect(queue.canYield()).toBe(false);
 		await expect(restored.prepareForUpdate()).resolves.toBeUndefined();
@@ -781,9 +802,16 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			expect(records.get(key)).toEqual(failed);
 		}
 		mocks[kind].mockReturnValueOnce(retry.promise);
-		const running = start(restored, { ...failed.spec, seed: 2 }, true);
+		const fresh = { ...failed.spec, seed: 2 };
+		const running = start(
+			restored,
+			kind === 'setup' ? fresh : restored.studioRetrySpec(fresh),
+			true
+		);
 		await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
 		expect(records.get(key)).toMatchObject({ status: 'running', spec: { seed: 2 } });
+		if (kind !== 'setup')
+			expect(records.get(key).spec.activityScope).toMatch(new RegExp(`^${kind}:2:`));
 		expect(records.get(key).error).toBeUndefined();
 		expect(stateOf(restored).error).toBe('');
 		retry.reject(new Error('Explicit retry stopped'));
@@ -796,7 +824,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			const s = await import('../../src/studio/state.svelte.ts');
 			const record = {
 				id: key,
-				spec,
+				spec: kind === 'setup' ? spec : { ...spec, activityScope: 'paid:interrupted' },
 				projectId: 'project',
 				requestText: s.REQUEST_TEXT,
 				...(status ? { status } : {})
@@ -807,6 +835,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			mocks[kind].mockReturnValue(wait.promise);
 			await resume(s);
 			await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
+			if (kind !== 'setup') expect(stateOf(s).spec?.activityScope).toBe('paid:interrupted');
 			if (kind === 'move') expect(mocks.move.mock.calls[0][1]).not.toHaveProperty('poseStyle');
 			wait.reject(new Error('Interrupted recovery stopped'));
 			await vi.waitFor(() => expect(stateOf(s).error).toBe('Interrupted recovery stopped'));
@@ -904,7 +933,24 @@ test('a fresh attempt of a failed move waits while one of its requests is still 
 	ledger.jobs = [];
 });
 
+test('an AI move retains its paid scope after the last assistant chat closes', async () => {
+	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
+	const chat = beginAssistantSession();
+	const s = await import('../../src/studio/state.svelte.ts');
+	const spec = { ...recoverySpec, activityScope: 'paid:closed-chat' };
+	mocks.move.mockResolvedValue({ warnings: [] });
+	chat.close();
+	await s.startMove('project', spec);
+	expect(mocks.move).toHaveBeenCalledWith(
+		'project',
+		expect.objectContaining({ activityScope: 'paid:closed-chat' }),
+		expect.anything()
+	);
+});
+
 test('explicit joint-check recovery preserves the body identity and persists one reviewed intent before work', async () => {
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+	const paidSpec = { ...recoverySpec, activityScope: 'paid:expired-fixture' };
 	const persisted = pending<void>();
 	mocks.put.mockImplementationOnce(() => persisted.promise);
 	mocks.recovery.mockResolvedValue(recoveryPlan);
@@ -912,11 +958,11 @@ test('explicit joint-check recovery preserves the body identity and persists one
 	const s = await import('../../src/studio/state.svelte.ts');
 	Object.assign(s.moving, {
 		projectId: 'project',
-		spec: structuredClone(recoverySpec),
+		spec: structuredClone(paidSpec),
 		error: 'Unknown joint check',
 		done: false
 	});
-	const run = s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan);
+	const run = s.retryMoveMeasurements('project', structuredClone(paidSpec), recoveryPlan);
 	await vi.waitFor(() => expect(mocks.put).toHaveBeenCalledOnce());
 	expect(mocks.move).not.toHaveBeenCalled();
 	const stored = mocks.put.mock.calls[0][2];
@@ -931,6 +977,7 @@ test('explicit joint-check recovery preserves the body identity and persists one
 			}
 		}
 	});
+	expect(stored.spec.activityScope).toMatch(/^move:2438:/);
 	expect(stored.spec.measurementRecovery.id).toMatch(/^[a-f0-9-]{36}$/);
 	expect(s.moving.error).toBe('');
 	persisted.resolve();
@@ -1631,6 +1678,33 @@ const fixtureManifest = () =>
 	JSON.parse(
 		readFileSync(new URL('../../public/fixtures/s2/fixture.json', import.meta.url), 'utf8')
 	);
+
+test('an AI item draft retains its paid scope if the last chat closes while loading', async () => {
+	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
+	const { reviewItemStanding } = await import('../../src/lib/items/run.ts');
+	const { itemRoute, newItemSpec } = await import('../../src/studio/itemRoute.ts');
+	const project = await equipmentFixture();
+	const rec = { id: 'project', manifest: project.manifest } as StoredProject;
+	const ctx = { rec, project };
+	const loaded = pending<typeof ctx>();
+	mocks.load.mockReturnValue(loaded.promise);
+	const s = await import('../../src/studio/state.svelte.ts');
+	s.doc.id = rec.id;
+	const input = { name: 'Hat', slot: 'head', prompt: 'a hat', method: 'anchor' } as const;
+	const chat = beginAssistantSession();
+	const starting = s.startItem(input, {
+		projectId: rec.id,
+		gens: itemRoute.plan(rec.manifest.rig, ctx, input).gens,
+		standingInputs: reviewItemStanding(rec, newItemSpec(ctx, input)),
+		paidScope: 'paid:closed-chat'
+	});
+	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalled());
+	chat.close();
+	loaded.resolve(ctx);
+	expect(await starting).toBeTypeOf('string');
+	expect(s.gens[0]?.draft.activityScope).toBe('paid:closed-chat');
+	await vi.waitFor(() => expect(s.gens[0]?.phase).toBe('failed'));
+});
 
 test.each(['same character', 'another character', 'another selection'])(
 	'standing preview after draft persistence respects %s',
@@ -3986,6 +4060,64 @@ describe('optional review', () => {
 		expect(generation.phase).toBe('running');
 	});
 
+	test('an approved manual re-roll retires the paid scope and preserves reusable records', async () => {
+		const run = vi.fn(async () => null);
+		routeMock(run);
+		const manifest = fixtureManifest();
+		mocks.load.mockResolvedValue({ rec: { id: 'project', manifest } });
+		mockAccount.key = 'key';
+		vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+		try {
+			const state = await import('../../src/studio/state.svelte.ts');
+			const { rerollFailed } = await import('../../src/lib/items/run.ts');
+			const first: (typeof state.gens)[number] = {
+				input: { name: 'Helm', slot: 'head', prompt: 'a helm' },
+				phase: 'failed',
+				status: '',
+				draft: {
+					rigId: 'project',
+					activityScope: 'paid:original',
+					spec: { id: 'helm', name: 'Helm', slot: 'head', anims: ['walk'] },
+					log: [],
+					calls: [
+						{ seed: 1, recId: 'finished', cells: ['walk/south/0'], rerolls: 0, old: [] },
+						{ seed: 2, recId: 'failed', cells: ['walk/north/0'], rerolls: 0, old: [] }
+					]
+				} as unknown as (typeof state.gens)[number]['draft']
+			};
+			state.gens.push(first);
+			const previous = first.draft;
+			const { gens } = rerollFailed(previous, [1], manifest.rig);
+			state.rerollGen(first, [1], gens + 1, 0);
+			await vi.waitFor(() => expect(state.settlingGen('helm')).toBe(false));
+			expect(first.draft).toBe(previous);
+			expect(run).not.toHaveBeenCalled();
+
+			state.rerollGen(first, [1], gens, 0);
+			await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+			expect(first.draft.activityScope).toBeUndefined();
+			expect(first.draft.calls[0].recId).toBe('finished');
+			expect(first.draft.calls[1]).toMatchObject({ recId: undefined, old: ['failed'], rerolls: 1 });
+			expect(previous.activityScope).toBe('paid:original');
+			expect(previous.calls[1].recId).toBe('failed');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	test('a draft review decision refuses a re-roll that finished during validation', async () => {
+		const state = await import('../../src/studio/state.svelte.ts');
+		const gen = draftGen('helm', 'project', 'review') as unknown as GenOf<typeof state>;
+		state.gens.push(gen);
+		const expected = { draft: gen.draft, phase: gen.phase };
+		gen.draft = structuredClone(gen.draft);
+		await expect(state.acceptGen(gen, false, undefined, true, expected)).resolves.toBe(false);
+		await expect(state.discardGen(gen, expected)).resolves.toBe(false);
+		expect(state.gens).toEqual([gen]);
+		expect(mocks.load).not.toHaveBeenCalled();
+		expect(mocks.put).not.toHaveBeenCalled();
+	});
+
 	test('a clean draft saves itself in place: the worn slot keeps it, the view stays and wearing it is one undo step', async () => {
 		const done = pending<typeof clean>(),
 			accept = routeMock(() => done.promise);
@@ -4546,6 +4678,9 @@ describe('optional review', () => {
 		await s.openProject('fixture:s2');
 		expect(s.doc.id).toBe('fixture:s2');
 		expect(s.ui.toast).toMatchObject({ key: 'state.demoOutfitsUnread' });
+		const onSaved = vi.fn();
+		await expect(s.savePreset('Unavailable save', onSaved)).resolves.toBe(false);
+		expect(onSaved).not.toHaveBeenCalled();
 		s.setVariant('any-material', 'azure');
 		await s.flushSave();
 		const dressWrites = [...mocks.put.mock.calls, ...mocks.update.mock.calls].filter(

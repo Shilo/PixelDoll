@@ -3,6 +3,44 @@
 PixelDoll makes a pixel-art character you can dress up. Every hat, top or weapon is its own layer, so your game can swap
 them at runtime. The pictures are drawn by [PixelLab](https://pixellab.ai) using your PixelLab account.
 
+## Install PixelDoll Desktop
+
+Download your platform's installer from [PixelDoll on GitHub](https://github.com/Shilo/PixelDoll/releases). Verify the file against `SHA256SUMS` from the same release before you open it. On Windows, run `Get-FileHash -Algorithm SHA256` with the installer path in PowerShell. On macOS, run `shasum -a 256` with the disk image path in Terminal.
+
+- **Windows.** Open the unsigned setup `.exe`. If SmartScreen shows **Windows protected your PC**, select **More info**, then **Run anyway** if Windows offers it. If Smart App Control or your organization's policy blocks the installer, use PixelDoll in your browser. [Microsoft SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+- **macOS.** Open the `.dmg`, copy **PixelDoll** into **Applications**, and try opening it there. The Mac app uses an ad hoc signature without Apple notarization. If macOS can't verify the developer, go to **System Settings → Privacy & Security** and use **Open Anyway** under Security. If the panel first offers **Open**, select it and then confirm **Open Anyway**. [Apple's first-open instructions](https://support.apple.com/en-us/102445)
+- **Linux.** On a supported Ubuntu version, install the downloaded `.deb` with your package manager so it can install the dependencies, then open **PixelDoll** from the application launcher.
+
+On macOS and Linux, use Studio's Export or Library backup for ZIPs. AI-requested Save As and Project folder linking are unavailable in these desktop builds. To link a folder, restore your desktop backup in a supported browser and link it there.
+
+### If macOS says the app is damaged
+
+This message can also mean the file was corrupted or changed. Download a fresh copy and check the disk image's SHA-256. If it matches, copy the app into Applications again and verify the installed bundle with `codesign --verify --deep --strict "/Applications/PixelDoll.app"`. Stop if either check fails or if macOS identifies malware. [Apple's warning guide](https://support.apple.com/en-us/102445)
+
+For a verified copy blocked by its download flag, the following Terminal command removes that flag from this PixelDoll bundle only. Open the app again afterward. If your Mac is managed or the app still fails to open, use PixelDoll in your browser or ask your administrator.
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/PixelDoll.app"
+```
+
+## Use PixelDoll Desktop with AI apps
+
+After [installing PixelDoll](#install-pixeldoll-desktop) on Windows, macOS or Linux, open it from your app launcher.
+
+1. Open **Settings > AI apps**. Choose **Add** for the app you want. For manual setup, choose **Set up**, follow the instructions, and turn on **Allow AI apps to access PixelDoll**.
+2. Reload the client's MCP configuration or start a fresh session. Ask, “Use PixelDoll to list my characters and show me a preview of the demo.” The desktop connection is designed to open PixelDoll on demand, including when its window is closed. [Client setup and troubleshooting](agent-integration.md)
+3. For generation, connect your PixelLab key in desktop PixelDoll and review the spending request there. If the AI app loses its connection during a job, check PixelDoll **Activity** before asking it to retry. A request already sent to PixelLab may finish and charge your account.
+
+Desktop PixelDoll has its own local library. To bring over characters from the website or PWA, export a Library backup there and restore it in the desktop app. Connected apps can read and edit the desktop library and may send tool results, including previews, to their AI provider. [Library backups](#library-backups)
+
+To let connected AI apps spend without asking each time, turn on **Auto-approve future requests** in **Settings > AI apps** or when approving a request. The default is 100 gens per day. Enter 0 for no daily limit.
+
+Windows and supported Mac builds can stage signed native updates in the background and apply them on a safe quit or launch. Choose **Restart to update** to apply one sooner. Website updates reload Studio in the same window. On Linux, or if the built-in updater is unavailable, download the new installer from About. Quit PixelDoll and close connected AI apps before installing. On Windows, choose **Update in place and keep MCP connections** when offered.
+
+For phone access, first try a PixelDoll tool on the desktop host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
+
+To stop access immediately, use **Turn off AI access** in the tray or turn off **Allow AI apps to access PixelDoll** in Settings. Setup stays in each app. To remove an app’s setup, choose **Remove** or delete the entry you added by hand, then restart that app. Closing the Studio window keeps PixelDoll in the tray while access is on. To uninstall on Windows, quit from the tray, end AI client sessions using PixelDoll, and back up the characters you want to keep. Then uninstall **PixelDoll** from Windows **Settings > Apps > Installed apps**. If uninstall reports that an AI app configuration needs attention, remove its `pixeldoll` entry in the affected app and retry uninstall. If Windows setup reports a missing `PixelDoll.exe`, reinstall to the same folder and run uninstall again. **Delete app data** keeps MCP configuration recovery backups. [Desktop verification status](known-issues.md#desktop-app-and-mcp) · [Recovery backup locations](research/2026-11-29-desktop-mcp/installer-qualification.md#what-delete-app-data-retains)
+
 ## Try the demo
 
 The app opens to **Characters**, including the bundled demo and characters saved on this device. Choose **Customize** to dress the selected character. Clicking an already-selected character also opens customization. The demo needs no account: you can dress it, recolor it, save outfits and export it. Creating characters and items requires a PixelLab key.

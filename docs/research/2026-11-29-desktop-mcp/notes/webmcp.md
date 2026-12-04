@@ -1,0 +1,11 @@
+# WebMCP reuse
+
+The WebMCP branch at `3661262e5` has 25 tools. The common dispatcher does schema validation and cancellation, serializes state changes, and permits activity polling alongside mutations. Reuse its catalog and handlers in TypeScript. Its browser adapters display evidence in Studio. The native result can use the same PNG encoder without mounting that overlay. [Dispatcher](https://github.com/Shilo/PixelDoll/blob/842e269ddea9b7a7fa38cfd4862cccb21a152092/app/src/studio/automation/contract.ts) · [Adapters](https://github.com/Shilo/PixelDoll/blob/842e269ddea9b7a7fa38cfd4862cccb21a152092/app/src/studio/automation/bridge.ts)
+
+- Library and evidence: `pixeldoll_overview`, `list_characters`, `inspect_character`, `inspect_item`, `render_frames`, `get_activity`.
+- Studio edits and export: `open_character`, `copy_demo_character`, `set_outfit`, `set_color`, `apply_outfit`, `save_outfit`, `undo`, `redo`, `export_character`.
+- Spend and review: `request_budget`, `create_character`, `create_item`, `add_move`, `pose_equipment`, `accept_draft`, `discard_draft`, `cancel_draft`, `accept_move`, `discard_move`.
+
+The branch estimates and reserves a full maximum before admission, verifies credential revision at send, and keeps receipts for up to 200 starts within 30 days. A repeat request ID returns the prior result. A changed fingerprint fails. Use caller-scoped native approvals and receipt semantics, with explicit character guards for two clients changing the open character. [Budget](https://github.com/Shilo/PixelDoll/blob/842e269ddea9b7a7fa38cfd4862cccb21a152092/app/src/studio/automation/budget.ts) · [Receipts](https://github.com/Shilo/PixelDoll/blob/842e269ddea9b7a7fa38cfd4862cccb21a152092/app/src/studio/automation/receipts.ts)
+
+Main and the WebMCP branch diverged at `678452b50`. Main has since changed the queue, moves, generation and export substantially. Port against current Studio contracts. The default Pages build has no browser adapter at the baseline. Preserve a WebMCP-enabled web build or test profile, with execution lazy-loaded, and keep public deployment unchanged. [WebMCP handoff](https://github.com/Shilo/PixelDoll/blob/842e269ddea9b7a7fa38cfd4862cccb21a152092/docs/handoff/webmcp-agent-tools.md)

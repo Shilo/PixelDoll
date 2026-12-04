@@ -1,0 +1,146 @@
+import { LocalizedError } from '../../lib/message.ts';
+import { queue } from '../../lib/pixellab/queue.ts';
+import { setupRedoMoves } from '../../lib/rig/setup.ts';
+import { get } from '../../lib/store/db.ts';
+import { loadProject, type StoredProject } from '../../lib/store/project.ts';
+import { clipItemOffer } from '../itemGeneration.ts';
+import { currentItemDrawing } from '../settingsDefaults.svelte.ts';
+import {
+	acceptGen,
+	cancelGen,
+	discardGen,
+	doc,
+	moveReviewBlocked,
+	openProject,
+	openingProjectId,
+	refreshMoveReviews,
+	saveReviewedMove,
+	type Gen
+} from '../state.svelte.ts';
+import { ready } from './activity.ts';
+import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
+import { draftCandidateId } from './draftReview.ts';
+import { draftOn, listed } from './freeTools.ts';
+import { jobError } from './jobError.ts';
+import { candidateIdOf, reviewFor } from './reviews.ts';
+
+function decideMove(accept: boolean): ToolHandler {
+	return async (args, signal) => {
+		await ready(signal);
+		const characterId = String(args.characterId);
+		if (characterId.startsWith('fixture:'))
+			throw new AgentError('Copy the demo before managing moves.', 'unsupported');
+		await listed(characterId);
+		const record = await get<StoredProject>('projects', characterId);
+		if (!record) throw new AgentError('This character is no longer saved.', 'not_found');
+		const moveId = String(args.moveId);
+		const candidate = reviewFor(record, moveId);
+		const candidateId = await candidateIdOf(candidate);
+		if (candidateId !== args.candidateId)
+			throw new AgentError(
+				`The review of "${moveId}" changed. Look at it with render_frames review true first.`,
+				'busy'
+			);
+		checkAbort(signal);
+		if (moveReviewBlocked(characterId))
+			throw new AgentError('This move review is blocked by other work. Check Activity.', 'busy');
+		try {
+			await saveReviewedMove(characterId, candidate, accept);
+		} catch (error) {
+			if (
+				error instanceof LocalizedError &&
+				error.translation.key === 'moveSheet.checkpoint.changed'
+			)
+				throw new AgentError(error.message, 'busy');
+			throw error;
+		}
+		if (doc.id === characterId && !openingProjectId()) {
+			if (accept) await openProject(characterId, { quiet: true });
+			else await refreshMoveReviews(characterId);
+		}
+		const target = { characterId, moveId, candidateId };
+		if (!accept) return { data: { ...target, outcome: 'discarded' } };
+
+		const saved = { ...target, outcome: 'saved' };
+		try {
+			const { rec, project } = await loadProject(characterId);
+			const { manifest } = rec;
+			const drawing = currentItemDrawing();
+			const options = {
+				seed: candidate.spec.seed,
+				dirs: candidate.dirs,
+				reviewedMoveItems: true,
+				redo: setupRedoMoves(rec),
+				images: project.images
+			};
+			const equipmentToPose = manifest.items.flatMap((item) => {
+				if (item.id === manifest.rig.baseItem) return [];
+				const offer = clipItemOffer(manifest, item.id, moveId, drawing, options);
+				return offer?.specs.length ? [item.id] : [];
+			});
+			return { data: { ...saved, equipmentToPose } };
+		} catch {
+			// The decision is already saved. A quote read failure must not make it look safe to retry.
+			console.error('PixelDoll could not read equipment offers after saving a move');
+			return {
+				data: {
+					...saved,
+					equipmentToPose: null,
+					equipmentError: 'Equipment offers could not be read. Check the Studio.'
+				}
+			};
+		}
+	};
+}
+
+async function verifyDraftDecision(gen: Gen, candidateId: unknown) {
+	const expected = { draft: gen.draft, phase: gen.phase };
+	if (
+		expected.phase === 'review' &&
+		(!candidateId || candidateId !== (await draftCandidateId(gen)))
+	)
+		throw new AgentError('Look at the current draft with inspect_item first.', 'busy');
+	return expected;
+}
+
+export const reviewActions: Record<string, ToolHandler> = {
+	async accept_draft(args, signal) {
+		await ready(signal);
+		const gen = draftOn(args);
+		if (gen.phase !== 'review' || gen.draft.acceptedAt)
+			throw new AgentError('Only an unsaved item draft in review can be saved.', 'not_ready');
+		const expected = await verifyDraftDecision(gen, args.candidateId);
+		checkAbort(signal);
+		if (!(await acceptGen(gen, false, undefined, true, expected)))
+			throw new AgentError('The draft could not be saved. Check the Studio.', 'busy');
+		return { data: { saved: true, itemId: gen.draft.spec.id, characterId: gen.draft.rigId } };
+	},
+	async discard_draft(args, signal) {
+		await ready(signal);
+		const gen = draftOn(args);
+		if (gen.draft.acceptedAt)
+			throw new AgentError('This draft is already saved. Manage the saved item in the Studio.');
+		if (gen.phase === 'running')
+			throw new AgentError('The draft is still running. Use cancel_draft to stop it.', 'busy');
+		if (gen.cancelSaveFailed)
+			throw new AgentError('The canceled draft could not be saved. Retry cancel_draft.', 'busy');
+		const expected = await verifyDraftDecision(gen, args.candidateId);
+		checkAbort(signal);
+		if (!(await discardGen(gen, expected)))
+			throw new AgentError('The draft was not discarded.', 'busy');
+		return { data: { discarded: true } };
+	},
+	async cancel_draft(args, signal) {
+		await ready(signal);
+		const gen = draftOn(args);
+		if (gen.draft.acceptedAt || (gen.phase !== 'running' && !gen.cancelSaveFailed))
+			throw new AgentError('This item draft is no longer running.', 'not_ready');
+		if (queue.role === 'follower')
+			throw new AgentError('Cancel it in the PixelDoll tab that runs the jobs.', 'busy');
+		checkAbort(signal);
+		if (!(await cancelGen(gen))) throw new AgentError('The draft was not canceled.', 'busy');
+		return { data: { canceled: true, error: jobError(gen.error) } };
+	},
+	accept_move: decideMove(true),
+	discard_move: decideMove(false)
+};

@@ -1,0 +1,244 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import {
+	browserToolsEnabled,
+	clearCopiedBrowserToolsConsent,
+	requestBrowserTools
+} from '../../src/lib/renderer.ts';
+import { installAutomation } from '../../src/studio/automation/bridge.ts';
+import catalog from '../../src/studio/automation/catalog.json';
+import { assertToolSupported, listTools } from '../../src/studio/automation/toolCatalog.ts';
+import { callTool } from '../../src/studio/automation/tools.ts';
+
+const { exportCharacter, exportToPicker, requestBudget } = vi.hoisted(() => ({
+	exportCharacter: vi.fn(),
+	exportToPicker: vi.fn(),
+	requestBudget: vi.fn()
+}));
+
+vi.mock('../../src/studio/automation/freeTools.ts', () => ({
+	freeTools: { export_character: exportCharacter }
+}));
+vi.mock('../../src/studio/automation/artifactTools.ts', () => ({
+	exportCharacterToPicker: exportToPicker,
+	saveShareMedia: vi.fn()
+}));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({
+	paidTools: { request_budget: requestBudget }
+}));
+
+afterEach(() => {
+	vi.resetAllMocks();
+	vi.unstubAllGlobals();
+});
+
+test('preserves desktop metadata and restricts discovery by connection', () => {
+	vi.stubGlobal('window', {
+		__TAURI__: { core: { invoke: vi.fn() } },
+		isSecureContext: true,
+		showSaveFilePicker: vi.fn()
+	});
+	expect(listTools('desktop')).toEqual(
+		catalog.filter(({ name }) => name !== 'publish_project_folder')
+	);
+	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
+		const tools = listTools(transport);
+		const names = tools.map(({ name }) => name);
+		expect(names).toEqual(expect.arrayContaining(['render_frames', 'set_outfit']));
+		for (const native of [
+			'import_local_character',
+			'import_assets_from_zip',
+			'share_media',
+			'preview_library_backup',
+			'restore_library_backup',
+			'export_library_backup',
+			'export_item',
+			'export_move'
+		]) {
+			expect(names).not.toContain(native);
+			expect(() => assertToolSupported(transport, native)).toThrow(
+				'unavailable on this connection'
+			);
+		}
+		const exported = tools.find(({ name }) => name === 'export_character')!;
+		expect(exported.inputSchema.properties?.delivery?.enum).toEqual(['download']);
+		expect(exported.annotations).not.toHaveProperty('desktop');
+		for (const paid of [
+			'request_budget',
+			'create_character',
+			'create_item',
+			'add_move',
+			'pose_equipment',
+			'create_item_variations',
+			'finish_item_variation'
+		]) {
+			expect(names.includes(paid)).toBe(
+				transport === 'assistant' || (transport === 'webmcp' && paid !== 'request_budget')
+			);
+		}
+	}
+});
+
+test('publishing discovery requires folder support while folder status remains visible', () => {
+	const transports = ['desktop', 'assistant', 'webmcp', 'browser'] as const;
+	const publish = 'publish_project_folder';
+	const inspect = 'get_project_folder';
+	const args = { characterId: 'hero', linkedAt: '2026-12-03T00:00:00Z' };
+	for (const transport of transports) {
+		const names = listTools(transport).map(({ name }) => name);
+		expect(names).toContain(inspect);
+		expect(names).not.toContain(publish);
+		if (transport !== 'desktop')
+			expect(() => assertToolSupported(transport, publish, args)).toThrow('unavailable');
+	}
+	expect(assertToolSupported('desktop', publish, args).name).toBe(publish);
+	vi.stubGlobal('isSecureContext', true);
+	vi.stubGlobal('showDirectoryPicker', vi.fn());
+	expect(listTools('webmcp').map(({ name }) => name)).not.toContain(publish);
+	vi.stubGlobal('FileSystemHandle', {
+		prototype: { queryPermission: vi.fn(), requestPermission: vi.fn() }
+	});
+	vi.stubGlobal('navigator', { locks: {} });
+	vi.stubGlobal('window', {
+		__TAURI__: { core: { invoke: vi.fn() } },
+		isSecureContext: true,
+		showSaveFilePicker: vi.fn()
+	});
+	expect(listTools('desktop')).toEqual(catalog);
+	for (const transport of transports) {
+		expect(listTools(transport).map(({ name }) => name)).toContain(publish);
+		expect(assertToolSupported(transport, publish, args).name).toBe(publish);
+	}
+});
+
+test('desktop discovery hides picker-only tools and keeps the download route without a save picker', () => {
+	const desktop = {
+		__TAURI__: { core: { invoke: vi.fn() } },
+		isSecureContext: true
+	};
+	vi.stubGlobal('window', desktop);
+	const names = listTools('desktop').map(({ name }) => name);
+	for (const name of ['share_media', 'export_item', 'export_move', 'export_library_backup']) {
+		expect(names).not.toContain(name);
+		// Existing desktop clients may still call these by name; the handler reports the missing picker.
+		expect(assertToolSupported('desktop', name).name).toBe(name);
+	}
+	const exported = listTools('desktop').find(({ name }) => name === 'export_character')!;
+	expect(exported.inputSchema.properties?.delivery?.enum).toEqual(['download']);
+	expect(exported.description).toBe('Download an editable PixelDoll or engine-specific ZIP.');
+	expect(exported.annotations).not.toHaveProperty('desktop');
+	expect(assertToolSupported('desktop', 'export_character', { delivery: 'picker' }).name).toBe(
+		'export_character'
+	);
+
+	vi.stubGlobal('window', { ...desktop, showSaveFilePicker: vi.fn() });
+	expect(listTools('desktop').map(({ name }) => name)).toEqual(
+		expect.arrayContaining(['share_media', 'export_item', 'export_move', 'export_library_backup'])
+	);
+	expect(
+		listTools('desktop').find(({ name }) => name === 'export_character')!.inputSchema.properties
+			?.delivery?.enum
+	).toEqual(['download', 'picker']);
+});
+
+test('WebMCP Try On descriptions tell callers to expect individual approval prompts', () => {
+	for (const name of ['create_item_variations', 'finish_item_variation']) {
+		const tool = assertToolSupported('webmcp', name);
+		expect(tool.description).toContain('asks the user to approve each paid tool call');
+		expect(tool.description).not.toContain('budget');
+		for (const transport of ['desktop', 'assistant'] as const)
+			expect(assertToolSupported(transport, name).description).toContain('user-approved');
+	}
+});
+
+test.each([
+	{ type: 'navigate', opener: null, retained: false },
+	{ type: 'back_forward', opener: null, retained: false },
+	{ type: 'reload', opener: {}, retained: false },
+	{ type: 'reload', opener: null, retained: true }
+])('stored WebMCP consent on $type with opener $opener is retained: $retained', (scenario) => {
+	const key = 'pixeldoll.webmcp';
+	const storage = new Map<string, string>();
+	const browser = { opener: null as object | null };
+	vi.stubGlobal('window', browser);
+	vi.stubGlobal('performance', { getEntriesByType: () => [{ type: scenario.type }] });
+	vi.stubGlobal('sessionStorage', {
+		getItem: (key: string) => storage.get(key),
+		setItem: (key: string, value: string) => storage.set(key, value),
+		removeItem: (key: string) => storage.delete(key)
+	});
+	requestBrowserTools(true);
+	browser.opener = scenario.opener;
+	clearCopiedBrowserToolsConsent();
+	expect(browserToolsEnabled()).toBe(scenario.retained);
+	expect(storage.has(key)).toBe(scenario.retained);
+	requestBrowserTools(true);
+	expect(browserToolsEnabled()).toBe(true);
+	expect(browser.opener).toBeNull();
+});
+
+test('browser adapters reject undiscoverable calls and preserve the download route', async () => {
+	type Call = (input: unknown) => Promise<unknown>;
+	const webTools = new Map<string, Call>();
+	const browser = {} as {
+		pixeldoll?: { call(name: string, input: unknown): Promise<unknown> };
+	};
+	vi.stubGlobal('window', browser);
+	vi.stubGlobal('document', {
+		modelContext: {
+			registerTool({ name, execute }: { name: string; execute: Call }) {
+				webTools.set(name, execute);
+			},
+			unregisterTool(name: string) {
+				webTools.delete(name);
+			}
+		},
+		documentElement: { dataset: {} }
+	});
+	exportCharacter.mockResolvedValue({ data: 'download requested' });
+	const uninstall = installAutomation();
+	try {
+		await expect(browser.pixeldoll!.call('request_budget', {})).resolves.toMatchObject({
+			ok: false,
+			data: { code: 'unsupported' }
+		});
+		await expect(browser.pixeldoll!.call('export_item', {})).resolves.toMatchObject({
+			ok: false,
+			data: { code: 'unsupported' }
+		});
+		await vi.waitFor(() => expect(webTools.has('export_character')).toBe(true));
+		const webExport = webTools.get('export_character')!;
+		const globalExport = (input: unknown) => browser.pixeldoll!.call('export_character', input);
+		for (const call of [globalExport, webExport]) {
+			await expect(call({ delivery: 'picker' })).resolves.toMatchObject({
+				ok: false,
+				data: { code: 'invalid' }
+			});
+			await expect(call({ delivery: 'download' })).resolves.toMatchObject({
+				ok: true,
+				data: 'download requested'
+			});
+		}
+		expect(exportCharacter).toHaveBeenCalledTimes(2);
+		expect(requestBudget).not.toHaveBeenCalled();
+		expect(exportToPicker).not.toHaveBeenCalled();
+	} finally {
+		uninstall();
+	}
+	await vi.waitFor(() => expect(webTools.size).toBe(0));
+});
+
+test('desktop picker and assistant budget calls still reach their handlers', async () => {
+	const signal = new AbortController().signal;
+	exportToPicker.mockResolvedValue({ data: 'saved' });
+	requestBudget.mockResolvedValue({ data: 'approval requested' });
+	const delivery = { delivery: 'picker' };
+	const budget = { generations: 2, purpose: 'Create a character' };
+	await expect(
+		callTool('export_character', delivery, signal, 'native', 'MCP', 'desktop')
+	).resolves.toEqual({ data: 'saved' });
+	await expect(
+		callTool('request_budget', budget, signal, 'chat', 'Assistant', 'assistant')
+	).resolves.toEqual({ data: 'approval requested' });
+	expect(exportToPicker).toHaveBeenCalledWith(delivery, signal, 'native', 'MCP');
+	expect(requestBudget).toHaveBeenCalledWith(budget, signal, 'chat', 'Assistant');
+});

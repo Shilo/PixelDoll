@@ -1,0 +1,771 @@
+import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
+import { sha256, stableStringify } from '../../../lib/image/hash.ts';
+import { message } from '../../../lib/message.ts';
+import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
+import { authorizePaidScope, live, queue, type JobRec } from '../../../lib/pixellab/queue.ts';
+import { invoke } from '../../../desktop/native.ts';
+import {
+	isAssistantSession,
+	isBrowserAutomation,
+	isBrowserToolSession,
+	isDesktop
+} from '../../../lib/renderer.ts';
+import * as db from '../../../lib/store/db.ts';
+import type { StoredProject } from '../../../lib/store/project.ts';
+import { hasCompleteCells } from '../../../lib/dress/dress.ts';
+import type { DirectionName } from '../../../lib/store/manifest.ts';
+import { creates, gens, moving, paidStudioReady } from '../../state.svelte.ts';
+import {
+	AgentError,
+	checkAbort,
+	cleanClientName,
+	type Json,
+	type ToolHandler,
+	type ToolResult
+} from '../contract.ts';
+import { askApproval, type ApprovalAnswer } from './approval.ts';
+import {
+	claimReceipt,
+	Grant,
+	isReceiptRecord,
+	isStoredReceipt,
+	MAX_GENERATIONS,
+	receiptView,
+	type Receipt,
+	type Outcome,
+	type StoredReceipt
+} from './ledger.ts';
+import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
+
+import {
+	AutomaticGrant,
+	chargedForOperation,
+	completeApprovedTotal,
+	markSpendingAuditIncomplete,
+	requestSpending,
+	type SpendingRequest
+} from '../../../desktop/spending.ts';
+
+type Args = Record<string, unknown>;
+type Request = {
+	activityId: string;
+	answer: ApprovalAnswer | 'pending' | 'failed';
+	generations: number;
+	approxUsd: number;
+};
+type Session = {
+	grant?: Grant;
+	automatic?: AutomaticGrant;
+	request?: Request;
+	pending?: AbortController;
+	refusals: number;
+};
+const sessions = new Map<string, Session>();
+const active = new Set<string>();
+const RECEIPTS = 'studio-paid-receipts';
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const rateUsd = (generations: number) =>
+	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
+
+export function revokePaidSession(id: string) {
+	const session = sessions.get(id);
+	sessions.delete(id);
+	session?.pending?.abort();
+	session?.automatic?.close();
+}
+
+export function revokeAllPaidSessions() {
+	for (const id of sessions.keys()) if (!isAssistantSession(id)) revokePaidSession(id);
+}
+
+function sessionFor(id: string) {
+	let session = sessions.get(id);
+	if (!session) {
+		session = { refusals: 0 };
+		sessions.set(id, session);
+	}
+	return session;
+}
+
+function budgetView(session?: Session) {
+	const grant = session?.grant;
+	return {
+		...(grant &&
+		!session?.automatic?.closed &&
+		grant.revision === getKeyRevision() &&
+		app.key &&
+		!app.keyRejected
+			? grant.view()
+			: { active: false, approved: 0, remaining: 0, expiresAt: null }),
+		request: session?.request ?? null
+	};
+}
+
+function preflight(minimumTier: number) {
+	if (!paidStudioReady())
+		throw new AgentError('Studio is still loading or unavailable. Check PixelDoll.', 'not_ready');
+	if (window.top !== window)
+		throw new AgentError('Open PixelDoll in its own window for spending.', 'not_ready');
+	if (!app.key || app.keyRejected || app.key !== queue.key)
+		throw new AgentError('Connect your PixelLab account in PixelDoll first.', 'needs_user');
+	if (queue.role === 'follower')
+		throw new AgentError('Another PixelDoll tab runs generation jobs. Use that window.', 'busy');
+	if (tierDecision(app.balance, { required: minimumTier }).kind === 'required')
+		throw new AgentError(`This requires PixelLab Tier ${minimumTier} or higher.`, 'needs_user');
+}
+
+const ask: ToolHandler = async (args, signal, session, clientName) => {
+	const id = session;
+	if (!id) throw new AgentError('Reconnect this AI app before requesting spending.', 'not_ready');
+	if (isBrowserToolSession(id))
+		throw new AgentError(
+			'Browser assistants must approve each generation in PixelDoll.',
+			'unsupported'
+		);
+	checkAbort(signal);
+	preflight(0);
+	const scope = sessionFor(id);
+	if (scope.refusals >= 2)
+		throw new AgentError(
+			'The user declined twice. Ask before requesting spending again.',
+			'needs_user'
+		);
+	if (scope.pending) throw new AgentError('A spending approval is already pending.', 'busy');
+	const generations = Number(args.generations);
+	const purpose = typeof args.purpose === 'string' ? args.purpose.trim() : '';
+	if (!purpose) throw new AgentError('Explain what the generations will be used for.');
+	let grant: Grant;
+	try {
+		grant = new Grant(getKeyRevision(), generations);
+	} catch {
+		throw new AgentError(
+			'Enter a budget from 0.01 to 500 generations, with up to two decimal places.'
+		);
+	}
+	const request: Request = {
+		activityId: crypto.randomUUID(),
+		answer: 'pending',
+		generations,
+		approxUsd: rateUsd(generations)
+	};
+	const controller = new AbortController();
+	const stopWatching = queue.subscribe(({ role }) => {
+		if (role === 'follower' || grant.revision !== getKeyRevision() || app.key !== queue.key)
+			controller.abort();
+	});
+	scope.pending = controller;
+	const approvalSignal = AbortSignal.any([signal, controller.signal]);
+	const valid = () =>
+		sessions.get(id) === scope &&
+		!approvalSignal.aborted &&
+		grant.revision === getKeyRevision() &&
+		!!app.key &&
+		!app.keyRejected;
+	const finish = () => {
+		stopWatching();
+		scope.pending = undefined;
+	};
+	const activate = (automatic?: SpendingRequest) => {
+		scope.automatic?.close();
+		grant.activate();
+		scope.grant = grant;
+		scope.automatic = automatic && new AutomaticGrant(automatic, grant);
+	};
+	const clientLabel = cleanClientName(clientName) ?? 'AI app';
+	const nativeSession = isDesktop() && !isAssistantSession(id);
+	let spending: SpendingRequest | undefined;
+	try {
+		if (nativeSession) {
+			try {
+				spending = await requestSpending(
+					id,
+					request.activityId,
+					generations,
+					clientLabel,
+					grant.revision,
+					app.key,
+					approvalSignal
+				);
+			} catch (error) {
+				console.warn('PixelDoll could not check the automatic spending policy.', error);
+			}
+		}
+		scope.request = request;
+		if (!valid() || spending?.result.automatic) {
+			request.answer = valid() ? 'allowed' : 'canceled';
+			if (request.answer === 'allowed') activate(spending);
+			else if (spending) {
+				const cleanup = spending.result.automatic ? spending.settle(0) : spending.cancel();
+				void cleanup.catch(() => console.warn('PixelDoll could not release an unused approval.'));
+			}
+			finish();
+			return { data: { ...request, budget: budgetView(scope) } };
+		}
+		const pendingSpending = spending;
+		const cancelPending = () => {
+			void pendingSpending
+				?.cancel()
+				.catch(() => console.warn('PixelDoll could not clear an unused approval.'));
+		};
+		let committed = false;
+		const decision = askApproval(
+			{
+				id: request.activityId,
+				purpose,
+				generations,
+				usd: accountTier(app.balance) == null ? undefined : request.approxUsd,
+				clientLabel,
+				...(pendingSpending && {
+					autoApproval: {
+						...pendingSpending.result,
+						approvedToday: completeApprovedTotal(pendingSpending.result.approvedToday),
+						blocked: pendingSpending.result.enabled
+					}
+				})
+			},
+			approvalSignal,
+			pendingSpending &&
+				(async (limit): Promise<ApprovalAnswer | void> => {
+					if (!valid()) return 'canceled';
+					try {
+						const result = await pendingSpending.approve(limit);
+						committed = true;
+						if (limit !== undefined && !result.policySaved)
+							throw new Error('The spending policy changed.');
+					} catch (error) {
+						if (error === 'spending_approval_expired') return 'timeout';
+						if (error === 'spending_invalid_request') return 'canceled';
+						console.warn('PixelDoll could not save AI spending policy or activity.', error);
+						if (limit !== undefined && valid()) {
+							void import('../../state.svelte.ts')
+								.then(({ toast }) =>
+									toast(message('desktop.autoApprovalSaveFailed'), {
+										tone: 'warning',
+										report: false
+									})
+								)
+								.catch(() => console.warn('PixelDoll could not show the auto-approval notice.'));
+						}
+						if (!committed) throw error;
+					}
+				}),
+			cancelPending
+		);
+		void decision
+			.then((answer) => {
+				request.answer = committed || valid() || answer === 'timeout' ? answer : 'canceled';
+				if (request.answer === 'allowed') {
+					if (nativeSession && !pendingSpending) markSpendingAuditIncomplete();
+					if (valid()) activate();
+				} else cancelPending();
+				if (request.answer === 'denied' || request.answer === 'timeout') scope.refusals++;
+			})
+			.finally(finish);
+		return { data: { ...request, budget: budgetView(scope) } };
+	} catch (error) {
+		stopWatching();
+		scope.pending = undefined;
+		if (error instanceof AgentError) throw error;
+		if (scope.request === request) request.answer = 'failed';
+		throw new AgentError('A spending prompt could not open. Check PixelDoll.', 'needs_user');
+	}
+};
+
+const readReceipts = () => db.get<unknown>('projects', RECEIPTS);
+const damagedReceipt = () =>
+	new AgentError(
+		'PixelDoll found a damaged receipt. Check Activity for submitted jobs before requesting this work again.',
+		'needs_user'
+	);
+
+function requireReceipt(row: unknown) {
+	if (!isStoredReceipt(row)) throw damagedReceipt();
+	return row;
+}
+
+function requireReceiptRecords(value: unknown = {}) {
+	if (!isReceiptRecord(value)) throw damagedReceipt();
+	return value;
+}
+
+async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<Receipt>) {
+	const { reportedGenerations, mayHaveUnknownCharge, ...status } = patch;
+	const saved = await db.update<Record<string, unknown>>('projects', RECEIPTS, (value) => {
+		const rows = requireReceiptRecords(value);
+		const current = rows[key];
+		if (!isStoredReceipt(current) || current.activityId !== receipt.activityId) return rows;
+		const keepOutcome =
+			terminal(current.outcome) && status.outcome && status.outcome !== current.outcome;
+		return {
+			...rows,
+			[key]: {
+				...current,
+				...(keepOutcome ? {} : status),
+				...(reportedGenerations === undefined
+					? {}
+					: {
+							reportedGenerations: Math.max(current.reportedGenerations ?? 0, reportedGenerations)
+						}),
+				...(mayHaveUnknownCharge === undefined
+					? {}
+					: { mayHaveUnknownCharge: current.mayHaveUnknownCharge === true || mayHaveUnknownCharge })
+			}
+		};
+	});
+	const current = saved[key];
+	return isStoredReceipt(current) && current.activityId === receipt.activityId
+		? current
+		: undefined;
+}
+
+const terminal = (state: Outcome) =>
+	state === 'created' || state === 'saved' || state === 'discarded' || state === 'canceled';
+
+/** Resolve outputs from Studio's durable data and its queue ledger. Never expose API bodies or errors. */
+async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: readonly JobRec[]) {
+	if (receipt.started === false)
+		return active.has(receipt.activityId) ? receipt : { ...receipt, outcome: 'canceled' as const };
+	const submitted = jobs.filter((job) => job.method === 'POST');
+	const charge = {
+		mayHaveUnknownCharge:
+			receipt.mayHaveUnknownCharge === true ||
+			submitted.some((job) => job.costUnknown || job.state === 'lost'),
+		reportedGenerations: Math.max(
+			receipt.reportedGenerations ?? 0,
+			submitted.reduce((sum, job) => sum + job.gens, 0)
+		)
+	};
+	if (terminal(receipt.outcome)) return { ...receipt, ...charge };
+	const { characterId, activityId, kind, moveId } = receipt;
+	const rec = await db.get<StoredProject>('projects', characterId);
+	const m = rec?.manifest;
+	const draft =
+		kind === 'item'
+			? gens.find(
+					({ draft }) =>
+						draft.rigId === characterId &&
+						(draft.activityScope === activityId || draft.spec.id === receipt.targetId)
+				)
+			: undefined;
+	const targetId = draft?.draft.spec.id ?? receipt.targetId;
+	const item = targetId && m?.items.find((item) => item.id === targetId);
+	const review = moveId && rec?.moveReviews?.[moveId];
+	const variation =
+		kind === 'variation' && receipt.targetId ? rec?.itemVariations?.[receipt.targetId] : undefined;
+	// A finish is recorded on its batch once its first call is admitted; its candidate id is the receipt target.
+	const finish =
+		kind === 'variationFinish' && targetId
+			? Object.values(rec?.itemVariations ?? {})
+					.map((batch) => batch.finishes[targetId]?.draft)
+					.find((draft) => draft?.activityScope === activityId)
+			: undefined;
+	const body = m?.items.find((item) => item.id === m.rig.baseItem);
+	const recorded = (hash: string, jobId?: string) =>
+		jobs.some(
+			(job) =>
+				`sha256:${job.requestHash}` === hash && (!jobId || job.jobs.some(({ id }) => id === jobId))
+		);
+	const directions = (receipt.price.directions ?? []) as DirectionName[];
+	let outcome: Outcome = receipt.outcome;
+	if (kind === 'character' && m) outcome = 'created';
+	else if (
+		item &&
+		(kind === 'item' ||
+			(kind === 'variationFinish' &&
+				item.provenance.some((source) => recorded(source.requestHash, source.jobId))))
+	)
+		outcome = 'saved';
+	else if (kind === 'move' && review && review.spec.activityScope === activityId)
+		outcome = 'review';
+	else if (
+		kind === 'move' &&
+		moveId &&
+		body?.provenance.some(
+			(p) =>
+				p.produced.some((cell) => cell.startsWith(`${moveId}/`)) && recorded(p.requestHash, p.jobId)
+		)
+	)
+		outcome = 'saved';
+	else if (
+		kind === 'equipment' &&
+		m &&
+		item &&
+		moveId &&
+		directions.length &&
+		directions.every(
+			(dir) =>
+				hasCompleteCells(m, item, moveId, dir) &&
+				item.provenance.some(
+					(p) =>
+						!p.replaced &&
+						p.produced.some((cell) => cell.startsWith(`${moveId}/${dir}/`)) &&
+						recorded(p.requestHash, p.jobId)
+				)
+		)
+	)
+		outcome = 'saved';
+	else if (jobs.some((job) => job.state === 'lost')) outcome = 'unknown';
+	else if (kind === 'variation' && variation && jobs.some((job) => job.state === 'done'))
+		outcome = 'review';
+	else if (
+		finish &&
+		submitted.length &&
+		submitted.every((job) => job.state === 'done') &&
+		!active.has(activityId)
+	) {
+		const { itemVariantWork } = await import('../../../lib/items/run.ts');
+		const byId = new Map([...queue.snapshot().jobs, ...submitted].map((job) => [job.id, job]));
+		outcome = itemVariantWork(finish).every(
+			(call) => (call.savedResult ?? byId.get(call.recId ?? ''))?.state === 'done'
+		)
+			? 'review'
+			: 'stopped';
+	} else if (
+		(kind === 'variation' || kind === 'variationFinish') &&
+		!active.has(activityId) &&
+		jobs.length &&
+		jobs.every((job) => job.state === 'failed')
+	)
+		outcome = 'failed';
+	else if (
+		(kind === 'variation' || kind === 'variationFinish') &&
+		!active.has(activityId) &&
+		jobs.length &&
+		jobs.every((job) => job.state === 'canceled')
+	)
+		outcome = 'canceled';
+	else if (draft?.canceled) outcome = jobs.some(live) ? 'running' : 'canceled';
+	else if (
+		draft?.phase === 'review' ||
+		(moving.spec?.activityScope === activityId && moving.repairReview)
+	)
+		outcome = 'review';
+	else if (
+		draft?.phase === 'failed' ||
+		creates.some((run) => run.spec.activityScope === activityId && run.error) ||
+		(moving.spec?.activityScope === activityId && moving.error)
+	)
+		outcome = 'failed';
+	else if (draft?.phase === 'running') outcome = 'running';
+	else if (jobs.some(live) || (!finishedHere && active.has(activityId)))
+		outcome = jobs.length ? 'running' : outcome;
+	else if (outcome === 'review') outcome = 'discarded';
+	else if (finishedHere || outcome === 'queued' || outcome === 'running') outcome = 'stopped';
+	return { ...receipt, targetId, outcome, ...charge };
+}
+
+function publicReceipt(receipt: StoredReceipt) {
+	const { owner: _owner, replayByRequestId: _replayByRequestId, ...safe } = receipt;
+	return receiptView(safe);
+}
+
+async function refreshReceipt(
+	key: string,
+	receipt: StoredReceipt,
+	finishedHere = false,
+	jobs = queue.snapshot().jobs.filter((job) => job.activityScope === receipt.activityId)
+) {
+	const updated = await observed(receipt, finishedHere, jobs);
+	if (
+		!active.has(receipt.activityId) &&
+		(updated.outcome !== receipt.outcome ||
+			updated.targetId !== receipt.targetId ||
+			updated.reportedGenerations !== receipt.reportedGenerations ||
+			updated.mayHaveUnknownCharge !== receipt.mayHaveUnknownCharge)
+	) {
+		const { outcome, targetId, reportedGenerations, mayHaveUnknownCharge } = updated;
+		return saveReceipt(key, receipt, {
+			outcome,
+			targetId,
+			reportedGenerations,
+			mayHaveUnknownCharge
+		});
+	}
+	return updated;
+}
+
+/** Cleanup supplies the whole settled scope so saving the receipt can precede deleting any of its jobs. */
+export async function reconcilePaidActivity(activityId: string, jobs: JobRec[]): Promise<boolean> {
+	if (active.has(activityId)) return false;
+	const rows = await readReceipts();
+	if (!isReceiptRecord(rows)) return false;
+	const entries = Object.entries(rows).filter(
+		([, row]) => isReceiptRecord(row) && row.activityId === activityId
+	);
+	// Keep the queue's charge evidence when the receipt is missing, damaged, or ambiguous.
+	if (entries.length !== 1) return false;
+	const [[key, row]] = entries;
+	if (!isStoredReceipt(row) || (!row.started && jobs.some((job) => job.method === 'POST')))
+		return false;
+	const receipt = await refreshReceipt(key, row, false, jobs);
+	return !!receipt && receipt.outcome !== 'review';
+}
+
+export async function paidActivity(
+	session?: string,
+	activityIds: readonly string[] = [],
+	presentedIds: readonly string[] = []
+): Promise<{ agentWork: Json[]; budget: Json }> {
+	const id = session;
+	if (!id) return { agentWork: [], budget: budgetView() };
+	const scope = sessions.get(id);
+	if (scope?.automatic && scope.grant?.active) await scope.automatic.verify();
+	const owner = await sha256(id);
+	// Filter for presentation only. The stored keys still prevent duplicate paid requests.
+	const rows = Object.entries(requireReceiptRecords(await readReceipts()))
+		.filter((entry): entry is [string, StoredReceipt] => isStoredReceipt(entry[1]))
+		.filter(([, row]) => {
+			// Target IDs and IDs derived from them cannot recover another connection's receipt.
+			if (row.owner !== owner) return presentedIds.includes(row.activityId);
+			return (
+				!activityIds.length ||
+				activityIds.includes(row.activityId) ||
+				(!!row.targetId && activityIds.includes(row.targetId))
+			);
+		})
+		.sort(([, a], [, b]) => b.startedAt.localeCompare(a.startedAt))
+		.slice(0, 30);
+	const receipts = await Promise.all(rows.map(([key, row]) => refreshReceipt(key, row)));
+	return {
+		agentWork: [
+			...(scope?.request ? [{ kind: 'budget', ...scope.request }] : []),
+			...receipts.filter((row) => row !== undefined).map(publicReceipt)
+		],
+		budget: budgetView(scope)
+	};
+}
+
+const startView = async (
+	key: string,
+	row: StoredReceipt,
+	scope?: Session
+): Promise<ToolResult> => ({
+	data: {
+		...publicReceipt(requireReceipt(await refreshReceipt(key, row))),
+		budget: budgetView(scope),
+		repeated: true
+	}
+});
+
+function verifyReplay(row: StoredReceipt, owner: string, fingerprint: string) {
+	// A newly admitted random request ID can act as a receipt capability across connections.
+	if (row.owner !== owner && !(row.replayByRequestId && row.fingerprint === fingerprint))
+		throw new AgentError(
+			'This request already has a receipt. Review it in PixelDoll Activity before buying again.',
+			'busy'
+		);
+	if (row.fingerprint !== fingerprint)
+		throw new AgentError(
+			'This requestId is bound to different arguments. Use a new ID for new work.'
+		);
+}
+
+function handler(
+	kind: Receipt['kind'],
+	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned
+): ToolHandler {
+	return async (args, signal, session) => {
+		checkAbort(signal);
+		const id = session;
+		const singleUse = isBrowserToolSession(id);
+		const scope = id && !singleUse ? sessions.get(id) : undefined;
+		const { dryRun, requestId: rawId, ...input } = args;
+		const requestId = typeof rawId === 'string' ? rawId.trim() : '';
+		const fingerprint = await sha256(stableStringify({ kind, input }));
+		// An omitted id still deduplicates the same arguments across timeouts and process restarts.
+		const key = requestId ? `id:${await sha256(requestId)}` : `auto:${fingerprint}`;
+		const owner = id ? await sha256(id) : '';
+		if (!dryRun) {
+			if (!id) throw new AgentError('Reconnect this AI app to start work.', 'not_ready');
+			const records = requireReceiptRecords(await readReceipts());
+			if (Object.hasOwn(records, key)) {
+				const earlier = requireReceipt(records[key]);
+				verifyReplay(earlier, owner, fingerprint);
+				return startView(key, earlier, scope);
+			}
+		}
+		if (!paidStudioReady())
+			throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
+		const revision = getKeyRevision();
+		const result = await prepare(args, signal);
+		checkAbort(signal);
+		if ('blocked' in result) return { data: { started: false, ...result.blocked } };
+		const { plan } = result;
+		const price = {
+			...plan.price,
+			maxGenerations: plan.maximum,
+			approxMaxUsd: rateUsd(plan.maximum)
+		};
+		if (!Number.isFinite(plan.maximum) || plan.maximum <= 0)
+			throw new AgentError('A maximum generation estimate is unavailable for this work.', 'budget');
+		if (dryRun) return { data: { started: false, dryRun: true, ...price } };
+		preflight(plan.tier);
+		let grant = scope?.grant;
+		if (singleUse) {
+			if (!isBrowserAutomation()) throw new AgentError('Browser AI access is off.', 'canceled');
+			const maximum = Math.ceil(plan.maximum * 100 - 1e-9) / 100;
+			if (maximum > MAX_GENERATIONS)
+				throw new AgentError('This generation exceeds the approval maximum.', 'budget');
+			const answer = await askApproval(
+				{
+					id: crypto.randomUUID(),
+					purpose: plan.purpose,
+					generations: maximum,
+					usd: rateUsd(maximum),
+					clientLabel: 'AI app',
+					singleUse: true
+				},
+				signal
+			);
+			checkAbort(signal);
+			if (answer !== 'allowed')
+				throw new AgentError('PixelDoll did not approve this generation.', 'canceled');
+			preflight(plan.tier);
+			grant = new Grant(revision, maximum);
+			grant.activate();
+		}
+		if (!grant?.active || grant.revision !== revision || getKeyRevision() !== revision)
+			throw new AgentError('Call request_budget and wait for approval before starting.', 'budget');
+		const automatic = scope?.automatic;
+		if (automatic && !(await automatic.verify()))
+			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
+		checkAbort(signal);
+		const authorized = () =>
+			singleUse ? isBrowserAutomation() : sessions.get(id!) === scope && scope?.grant === grant;
+		if (!authorized() || getKeyRevision() !== revision)
+			throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
+		const refund = grant.reserve(plan.maximum);
+		if (!refund)
+			throw new AgentError(
+				`This can use up to ${plan.maximum} generations. The current budget is too small.`,
+				'budget'
+			);
+		const finishAutomatic = automatic?.begin();
+		if (automatic && !finishAutomatic) {
+			refund();
+			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
+		}
+		const receipt: StoredReceipt = {
+			owner,
+			fingerprint,
+			kind,
+			price,
+			activityId: `paid:${crypto.randomUUID()}`,
+			...(requestId ? { requestId } : {}),
+			...(UUID_V4.test(requestId) ? { replayByRequestId: true } : {}),
+			characterId: plan.characterId,
+			name: plan.name,
+			targetId: plan.targetId,
+			moveId: plan.moveId,
+			startedAt: new Date().toISOString(),
+			started: false,
+			outcome: 'queued'
+		};
+		active.add(receipt.activityId);
+		let claimed: StoredReceipt;
+		try {
+			const rows = await db.update<Record<string, unknown>>('projects', RECEIPTS, (current) =>
+				claimReceipt(requireReceiptRecords(current), key, receipt)
+			);
+			claimed = requireReceipt(rows[key]);
+		} catch (error) {
+			active.delete(receipt.activityId);
+			refund();
+			finishAutomatic?.();
+			throw error;
+		}
+		if (claimed.activityId !== receipt.activityId) {
+			active.delete(receipt.activityId);
+			refund();
+			finishAutomatic?.();
+			verifyReplay(claimed, owner, fingerprint);
+			return startView(key, claimed, scope || undefined);
+		}
+		const approved = () =>
+			authorized() &&
+			grant.active &&
+			!signal.aborted &&
+			getKeyRevision() === revision &&
+			!!app.key &&
+			app.key === queue.key &&
+			!app.keyRejected &&
+			queue.role !== 'follower';
+		let closeScope: ReturnType<typeof authorizePaidScope>;
+		try {
+			if (approved()) {
+				requireReceipt(await saveReceipt(key, receipt, { started: true }));
+				receipt.started = true;
+			}
+			if (!receipt.started || !approved()) {
+				const canceled = requireReceipt(
+					await saveReceipt(key, receipt, { outcome: 'canceled', started: false })
+				);
+				active.delete(receipt.activityId);
+				refund();
+				finishAutomatic?.();
+				return {
+					data: { ...publicReceipt(canceled), budget: budgetView(scope || undefined) }
+				};
+			}
+			const verify =
+				id && isDesktop() && !isAssistantSession(id)
+					? (automatic?.verify ??
+						(() => invoke<boolean>('desktop_session_active', { session: id }).catch(() => false)))
+					: undefined;
+			closeScope = authorizePaidScope(receipt.activityId, approved, verify);
+		} catch (error) {
+			active.delete(receipt.activityId);
+			refund();
+			finishAutomatic?.();
+			throw error;
+		}
+		const complete = async () => {
+			try {
+				await plan.start({
+					receipt,
+					revision,
+					setTarget: async (targetId) => {
+						receipt.targetId = targetId;
+						requireReceipt(await saveReceipt(key, receipt, { targetId }));
+					}
+				});
+			} finally {
+				const { postInvoked, postCount } = closeScope();
+				if (!postInvoked) refund();
+				const jobs = queue
+					.snapshot()
+					.jobs.filter((job) => job.activityScope === receipt.activityId);
+				try {
+					finishAutomatic?.(chargedForOperation(plan.maximum, postCount, jobs));
+				} finally {
+					active.delete(receipt.activityId);
+				}
+				const records = requireReceiptRecords(await readReceipts());
+				const current = requireReceipt(records[key]);
+				if (current.activityId !== receipt.activityId) throw damagedReceipt();
+				requireReceipt(await refreshReceipt(key, current, true));
+			}
+		};
+		void complete().catch(() =>
+			console.error('PixelDoll paid work stopped. Check its activity receipt.')
+		);
+		return {
+			data: { ...publicReceipt(receipt), budget: budgetView(scope || undefined) }
+		};
+	};
+}
+
+export const paidTools = {
+	request_budget: ask,
+	create_character: handler('character', characterPlan),
+	create_item: handler('item', itemPlan),
+	add_move: handler('move', movePlan),
+	pose_equipment: handler('equipment', equipmentPlan),
+	// Loaded on demand: Try On's Studio module is only needed when its tool runs.
+	create_item_variations: handler('variation', async (args) =>
+		(await import('./variationPlans.ts')).variationPlan(args)
+	),
+	finish_item_variation: handler('variationFinish', async (args) =>
+		(await import('./variationPlans.ts')).finishPlan(args)
+	)
+} satisfies Record<string, ToolHandler>;

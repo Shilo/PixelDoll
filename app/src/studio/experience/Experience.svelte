@@ -105,6 +105,7 @@
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
+	import { isHostedDesktop } from '../../lib/renderer.ts';
 	let { restoringCharacter }: { restoringCharacter: boolean } = $props();
 	let search = $state('');
 	let rows = $state<HTMLDivElement>();
@@ -1132,6 +1133,11 @@
 						>
 					</CharacterActions>
 				{/each}
+				{#if isHostedDesktop() && !workspaceCopy && saved.length === 1 && saved[0]?.demo}
+					{#await import('../../desktop/ui/DesktopLibraryHint.svelte') then { default: DesktopLibraryHint }}
+						<DesktopLibraryHint />
+					{/await}
+				{/if}
 				{#if !workspaceCopy && cloudConfigured && saved.every((p) => p.demo)}
 					<button
 						class="bu-action btn"
