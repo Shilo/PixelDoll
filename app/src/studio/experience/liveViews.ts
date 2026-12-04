@@ -1,5 +1,6 @@
 // The open tab's Live Views choices (experience.liveRoles), saved through liveSettings.ts.
-import type { RigAnimation } from '../../lib/store/manifest.ts';
+import type { PlayRole, Project, RigAnimation, RoleCandidate } from '../../lib/store/manifest.ts';
+import { buildPresentation, roleCandidates, withDerivedClips } from './presentation.ts';
 import { liveClips, type LiveRole } from './liveRoles.ts';
 import {
 	DEFAULT_LIVE_LAYERING,
@@ -46,6 +47,27 @@ export const liveRolesSaved = () =>
 /** The clips the open character plays in Top-down and Side-scroller. */
 export const currentLiveClips = (projectId: string, animations: readonly RigAnimation[]) =>
 	liveClips(animations, experience.liveRoles[projectId]);
+
+/** Each Play mode action's clips in fallback order, with the facings Play mode can play each in (the same candidates
+ *  and body artwork checks as Play mode): what the export writes as `export.roles`. Editable clip ids. */
+export function exportPlayRoles(projectId: string, project: Project) {
+	try {
+		const clips = currentLiveClips(projectId, project.manifest.rig.animations);
+		// The same derived attacks and jumps Play mode plays; the export ships each as a clip (derivedClips.ts).
+		const availability = withDerivedClips(buildPresentation(project), clips);
+		const roles: Partial<Record<PlayRole, RoleCandidate[]>> = {};
+		for (const [role, ids] of Object.entries(clips) as [PlayRole, string[]][]) {
+			const candidates = roleCandidates(availability, ids).filter(
+				({ directions }) => directions.length
+			);
+			if (candidates.length) roles[role] = candidates;
+		}
+		return roles;
+	} catch {
+		// Damaged data: the export ships without roles and its own checks report or recover the rest.
+		return undefined;
+	}
+}
 
 /** Another tab's choices apply here too. */
 export const watchLivePreferences = () =>

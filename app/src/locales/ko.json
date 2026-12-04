@@ -1271,7 +1271,8 @@
 			"editableSourceHint": "원본 이미지와 편집 데이터를 ZIP에 저장해 나중에 PixelDoll에서 다시 가져올 수 있게 합니다.",
 			"downloadArtwork": "아트워크 ZIP 다운로드",
 			"downloadSize": "ZIP 다운로드 · {size}KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "대기, 걷기, 달리기, 점프, 공격에 플레이 모드 동작을 사용해요."
 		},
 		"settings": {
 			"loadInvalid": "저장된 내보내기 설정을 읽지 못했어요.",
@@ -1289,6 +1290,8 @@
 			"actionLayers": "이동 공격 레이어",
 			"directionStrips": "방향별 스트립 포함",
 			"directionStripsHint": "PNG + JSON 전용입니다. GameMaker 등의 도구에 사용할 가로 PNG를 ZIP과 연결된 프로젝트 폴더에 추가합니다.",
+			"mirroredFrames": "반전 프레임 포함",
+			"mirroredFramesHint": "동쪽을 반전한 서쪽처럼 반전된 각 방향을 시트의 별도 행에 저장합니다. 시트를 직접 자르는 도구에 사용합니다. 끄면 시트에 한 번만 저장되고 포함된 런타임이 반전해 표시합니다. Aseprite와 RPG Maker는 반전된 방향도 항상 저장합니다.",
 			"actionLayersHint": "걸으면서 공격할 때 사용할 수 있는 신체 조각을 ZIP에 추가해요. 플레이 모드에서 ‘공격하면서 걷기’를 꺼도 그 모드의 동작과 허리 설정을 사용해요. 이 레이어는 Phaser, GDevelop, Godot, Unity에서만 사용해요.",
 			"actionLayersOn": "켜짐",
 			"actionLayersOff": "꺼짐",
@@ -1637,7 +1640,7 @@
 			"pixelLabEmpty": "PixelLab이 빈 내보내기를 반환했어요.",
 			"equipmentPending": "PixelLab이 아직 이 캐릭터의 장비를 만드는 중이에요. 완료된 후 다시 시도하세요.",
 			"equipmentExport": "PixelLab 장비 다운로드에 실패했어요({status}). 나중에 다시 시도하세요.",
-			"equipmentNotYours": "PixelLab은 캐릭터를 만든 계정에만 그 캐릭터의 장비를 공유해요."
+			"equipmentNotYours": "연결된 PixelLab 계정이 이 캐릭터의 소유자가 아니라서 장비 아이템이 있다면 그 아이템과 그것을 착용하고 그린 동작은 가져오지 않아요."
 		},
 		"titleFile": "파일에서 가져오기",
 		"movesLeftOut": "이 방향에 이미지가 없는 동작과 상태는 제외돼요: {moves}.",
@@ -1646,6 +1649,8 @@
 			"withoutItems": "지금은 장비 아이템 없이 가져와요.",
 			"withoutStateItems": "지금은 “{state}” 상태를 장비 아이템 없이 가져와요.",
 			"withoutSomeItems": "지금은 일부 상태를 장비 아이템 없이 가져와요.",
+			"notYoursState": "연결된 PixelLab 계정이 “{state}” 상태의 소유자가 아니라서 이 상태는 장비 아이템 없이 가져와요.",
+			"notYoursSome": "연결된 PixelLab 계정이 일부 상태의 소유자가 아니라서 그 상태들은 장비 아이템 없이 가져와요.",
 			"connect": "종이 인형의 장비 아이템도 가져오려면 PixelLab에 연결하세요.",
 			"loading": "PixelLab에서 장비를 가져오는 중…"
 		}
@@ -2058,7 +2063,7 @@
 			"downloadZip": "캐릭터 ZIP 다운로드",
 			"downloadZipNote": "유효한 캐릭터 UUID나 PixelLab 크리에이터 링크가 필요해요. 계정 토큰 없이 공개 다운로드하며 생성은 없어요. ZIP은 검사 후 로컬에 저장돼요.",
 			"downloadEquipment": "장비 ZIP 다운로드",
-			"downloadEquipmentNote": "계정 인증 읽기이며 생성은 없어요. 종이 인형의 아이템을 별도 레이어로 추가해요. 캐릭터에 장비가 없으면 PixelLab이 404로 응답해요.",
+			"downloadEquipmentNote": "계정 인증 읽기이며 생성은 없어요. 종이 인형의 아이템을 별도 레이어로 추가해요. 캐릭터에 장비가 없으면 PixelLab이 404로 응답해요. “찾을 수 없음” 거부는 다른 계정의 캐릭터와 없는 캐릭터에서 똑같아서, 캐릭터를 무료로 읽어 어느 쪽인지 확인해요.",
 			"createBase": "기본 캐릭터 생성",
 			"facingRotation": "살짝 돌린 모습 그리기 · {direction}",
 			"dressFrozen": {
@@ -3591,6 +3596,29 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "공간 만들기",
 		"makeRoomHelp": "걷기에 필요한 공간이 생길 만큼만 캐릭터를 옮기고, 옮기는 것으로 부족할 때만 프레임을 늘려요.",
+		"trim": "여백 자르기",
+		"trimHelp": "여백 자르기는 아무것도 잘라내지 않고 모든 프레임 주변의 빈 공간을 없애요.",
+		"trimmed": "여백을 잘랐어요. 미리보기를 확인한 뒤 저장하세요.",
+		"keptPoints": "발과 관절이 프레임 안에 있도록 {px}px 옮겼어요.",
+		"tight": "더 자를 빈 공간이 없어요.",
+		"body": "캐릭터 몸체",
+		"clipsTitle": "다음의 일부가 잘려요:",
+		"clipFrames": {
+			"other": "{moves}의 프레임 {n}개"
+		},
+		"clipSupport": "참조 이미지와 이전 버전만",
+		"review": "저장…",
+		"cropTitle": "그림을 잘라낼까요?",
+		"cropIntro": "빨간 픽셀은 새 프레임 밖에 있어 목록의 모든 프레임에서 지워져요. 실행 취소할 수 있어요.",
+		"cropList": "잘리는 그림",
+		"cropFrame": "가장 많이 잘림: {move}, {direction}, 프레임 {n}",
+		"before": "변경 전",
+		"after": "변경 후",
+		"cropBefore": "자르기 전 {name}, {frame}",
+		"cropAfter": "자른 후 {name}, {frame}",
+		"cropSave": "저장하고 자르기",
+		"cropSupport": "실행 취소용으로 보관한 참조 이미지와 이전 버전도 같은 방식으로 잘려요.",
+		"cropSupportFrame": "참조 이미지 또는 이전 버전",
 		"madeRoom": "공간을 만들었어요. 미리보기를 확인하고 저장하세요.",
 		"roomy": "이 캐릭터는 이미 동작할 공간이 있어요.",
 		"short": "동작이 이 프레임을 벗어날 수 있어요. 공간 만들기로 무료로 고칠 수 있어요.",
@@ -3611,7 +3639,10 @@
 			"unchanged": "먼저 프레임 크기나 위치를 바꾸세요.",
 			"limit": "{size} px 프레임으로도 이 캐릭터에 동작할 공간을 만들 수 없어요.",
 			"resolveDrafts": "프레임을 조정하기 전에 이 캐릭터의 아이템 초안을 유지하거나 버리세요.",
-			"changed": "이 캐릭터가 바뀌었어요. 프레임 조정을 다시 열어 최신 버전을 확인하세요."
+			"changed": "이 캐릭터가 바뀌었어요. 프레임 조정을 다시 열어 최신 버전을 확인하세요.",
+			"points": "캐릭터의 발이나 관절이 프레임 밖으로 나가요.",
+			"cropUndo": "지금은 이 자르기를 실행 취소할 수 없어서 아무것도 자르지 않았어요.",
+			"erased": "프레임에서 캐릭터 전체가 잘려 나가요."
 		}
 	},
 	"costSheet": {
@@ -3893,7 +3924,7 @@
 		"automaticStill": "자동: 가만히 서 있기",
 		"controls": "조작",
 		"title": "플레이 모드",
-		"animationHelp": "탑다운과 사이드 스크롤러에서 캐릭터가 사용하는 동작이에요.",
+		"animationHelp": "탑다운, 사이드 스크롤러, 내보낸 게임에서 캐릭터가 사용하는 동작이에요.",
 		"idle": "대기",
 		"walk": "걷기",
 		"run": "달리기",

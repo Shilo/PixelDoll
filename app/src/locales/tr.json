@@ -1307,7 +1307,8 @@
 			"editableSourceHint": "Özgün görselleri ve düzenleme verilerini ZIP’e kaydeder, böylece dosyayı daha sonra PixelDoll’a yeniden aktarabilirsin.",
 			"downloadArtwork": "Görsellerin ZIP dosyasını indirin",
 			"downloadSize": "ZIP indirin · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Bekleme, yürüme, koşma, zıplama ve saldırı için Oyun modu animasyonlarınızı kullanır."
 		},
 		"settings": {
 			"loadInvalid": "Kayıtlı dışa aktarım ayarları okunamadı.",
@@ -1325,6 +1326,8 @@
 			"actionLayers": "Hareketli saldırı katmanları",
 			"directionStrips": "Yön şeritlerini ekle",
 			"directionStripsHint": "Yalnızca PNG + JSON için. GameMaker gibi araçlar için yatay PNG dosyalarını ZIP’e ve bağlı proje klasörüne ekler.",
+			"mirroredFrames": "Yansıtılmış kareleri ekle",
+			"mirroredFramesHint": "Doğuyu yansıtan batı gibi her yansıtılmış yönü, sayfaları kendisi bölen araçlar için sayfada kendi satırlarına kaydeder. Aksi halde sayfalar onu bir kez saklar ve dahil edilen çalışma zamanları onu çevirir. Aseprite ve RPG Maker yansıtılmış yönleri de her zaman saklar.",
 			"actionLayersHint": "Uyumlu yürüyüş saldırıları için gövde parçalarını ZIP dosyasına ekler. Oyun modunda \"Saldırırken yürü\" kapalı olsa bile oradaki hareket ve bel ayarlarını kullanır. Bu katmanları yalnızca Phaser, GDevelop, Godot ve Unity kullanır.",
 			"actionLayersOn": "Açık",
 			"actionLayersOff": "Kapalı",
@@ -1687,7 +1690,7 @@
 			"pixelLabEmpty": "PixelLab boş bir dışa aktarım döndürdü.",
 			"equipmentPending": "PixelLab bu karakterin ekipmanını hâlâ oluşturuyor. Bittiğinde yeniden deneyin.",
 			"equipmentExport": "PixelLab ekipman indirmesi başarısız oldu ({status}). Daha sonra yeniden deneyin.",
-			"equipmentNotYours": "PixelLab bir karakterin ekipmanını yalnızca onu oluşturan hesapla paylaşır."
+			"equipmentNotYours": "PixelLab hesabınız bu karakterin sahibi değil, bu yüzden varsa ekipman eşyaları ve onlarla çizilen animasyonlar içe aktarılmaz."
 		},
 		"titleFile": "Dosyadan içe aktar",
 		"movesLeftOut": "Bu yönlerde görseli olmayan animasyonlar ve durumlar dışarıda bırakılır: {moves}.",
@@ -1696,6 +1699,8 @@
 			"withoutItems": "Şimdilik ekipman eşyaları olmadan içe aktarılır.",
 			"withoutStateItems": "Şimdilik “{state}” durumu ekipman eşyaları olmadan içe aktarılır.",
 			"withoutSomeItems": "Şimdilik bazı durumları ekipman eşyaları olmadan içe aktarılır.",
+			"notYoursState": "PixelLab hesabınız “{state}” durumunun sahibi değil, bu yüzden bu durum ekipman eşyaları olmadan içe aktarılır.",
+			"notYoursSome": "PixelLab hesabınız bazı durumların sahibi değil, bu yüzden bunlar ekipman eşyaları olmadan içe aktarılır.",
 			"connect": "Bir kâğıt bebeğin ekipman eşyalarını da almak için PixelLab hesabınızı bağlayın.",
 			"loading": "Ekipman PixelLab’den alınıyor…"
 		}
@@ -2119,7 +2124,7 @@
 			"downloadZip": "Karakter ZIP dosyasını indirin",
 			"downloadZipNote": "Geçerli bir karakter UUID değeri veya PixelLab oluşturucu bağlantısı gerekir. Hesap belirteci olmadan herkese açık indirme yapılır; üretim hakkı kullanılmaz. ZIP incelenir ve yerel olarak kaydedilir.",
 			"downloadEquipment": "Ekipman ZIP dosyasını indir",
-			"downloadEquipmentNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Bir kâğıt bebeğin eşyalarını ayrı katmanlar olarak ekler. Karakterin ekipmanı yoksa PixelLab 404 yanıtı verir.",
+			"downloadEquipmentNote": "Hesap yetkisiyle okuma yapılır, üretim hakkı kullanılmaz. Bir kâğıt bebeğin eşyalarını ayrı katmanlar olarak ekler. Karakterin ekipmanı yoksa PixelLab 404 yanıtı verir. “Bulunamadı” reddi başka bir hesabın karakteri ve var olmayan bir karakter için aynıdır, bu yüzden karakterin ücretsiz okunması hangisi olduğunu kontrol eder.",
 			"createBase": "Temel karakteri oluşturun",
 			"facingRotation": "Hafif dönüş çiz · {direction}",
 			"dressFrozen": {
@@ -3688,6 +3693,30 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Yer aç",
 		"makeRoomHelp": "Karakteri yürüme için yer kalacak kadar taşır, taşımak yetmediğinde kareyi büyütür.",
+		"trim": "Kırp",
+		"trimHelp": "Kırp, hiçbir şeyi kesmeden her karenin etrafındaki boş alanı kaldırır.",
+		"trimmed": "Kırpıldı. Önizlemeyi kontrol edin, sonra kaydedin.",
+		"keptPoints": "Ayaklar ve eklemler karenin içinde kalsın diye {px} px taşındı.",
+		"tight": "Kırpılacak boş alan kalmadı.",
+		"body": "Karakter gövdesi",
+		"clipsTitle": "Bu, şunların bir kısmını keser:",
+		"clipFrames": {
+			"one": "{moves} içinde {n} kare",
+			"other": "{moves} içinde {n} kare"
+		},
+		"clipSupport": "Yalnızca referanslar ve önceki sürümler",
+		"review": "Kaydet…",
+		"cropTitle": "Çizim kesilsin mi?",
+		"cropIntro": "Kırmızı pikseller yeni karenin dışında kalır ve listelenen her kareden kaldırılır. Bunu geri alabilirsiniz.",
+		"cropList": "Kesilecek çizim",
+		"cropFrame": "En çok kesilen: {move}, {direction}, kare {n}",
+		"before": "Önce",
+		"after": "Sonra",
+		"cropBefore": "Kesmeden önce {name}, {frame}",
+		"cropAfter": "Kestikten sonra {name}, {frame}",
+		"cropSave": "Kaydet ve kes",
+		"cropSupport": "Geri alma için saklanan referanslar ve önceki sürümler de aynı şekilde kesilir.",
+		"cropSupportFrame": "Bir referans veya önceki sürüm",
 		"madeRoom": "Yer açıldı. Önizlemeyi kontrol edip kaydedin.",
 		"roomy": "Bu karakterin animasyonlar için zaten yeri var.",
 		"short": "Animasyonlar bu karenin dışına taşabilir. Yer aç bunu ücretsiz düzeltir.",
@@ -3708,7 +3737,10 @@
 			"unchanged": "Önce kare boyutunu veya konumu değiştirin.",
 			"limit": "{size} px’lik bir kare bile bu karaktere animasyonlar için yer açamaz.",
 			"resolveDrafts": "Kareyi ayarlamadan önce bu karakterin eşya taslaklarını saklayın veya kapatın.",
-			"changed": "Bu karakter değişti. En son sürümü incelemek için Kareyi ayarla’yı yeniden açın."
+			"changed": "Bu karakter değişti. En son sürümü incelemek için Kareyi ayarla’yı yeniden açın.",
+			"points": "Bu, karakterin ayaklarını veya eklemlerini karenin dışına taşır.",
+			"cropUndo": "Bu kesme şu anda geri alınamıyor, bu yüzden hiçbir şey kesilmedi.",
+			"erased": "Bu, karakterin tamamını bir kareden keser."
 		}
 	},
 	"costSheet": {
@@ -4001,7 +4033,7 @@
 		"automaticStill": "Otomatik: hareketsiz durur",
 		"controls": "Kontroller",
 		"title": "Oyun modu",
-		"animationHelp": "Karakterinizin Üstten görünüm ve Yandan kaydırmalı görünümlerde kullandığı animasyonlar.",
+		"animationHelp": "Karakterinizin Üstten görünüm, Yandan kaydırmalı görünüm ve dışa aktarılan oyunlarda kullandığı animasyonlar.",
 		"idle": "Bekleme",
 		"walk": "Yürüme",
 		"run": "Koşma",

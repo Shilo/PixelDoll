@@ -39,6 +39,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({ openSettings: vi.fn() }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({}));
 vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.fn() }));
+vi.mock('../../src/studio/experience/liveViews.ts', () => ({ exportPlayRoles: vi.fn() }));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.buildExport }));
 vi.mock('../../src/lib/store/export-settings.ts', () => ({ readExportSettings: async () => ({}) }));
 

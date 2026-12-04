@@ -1309,7 +1309,8 @@
 			"editableSourceHint": "Salva as imagens originais e os dados de edição no ZIP para você importá-lo novamente no PixelDoll mais tarde.",
 			"downloadArtwork": "Baixar ZIP com a arte",
 			"downloadSize": "Baixar ZIP · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Usa suas animações do Modo de jogo para repouso, andar, correr, pular e atacar."
 		},
 		"settings": {
 			"loadInvalid": "Não foi possível ler as configurações de exportação salvas.",
@@ -1327,6 +1328,8 @@
 			"actionLayers": "Camadas de ataque em movimento",
 			"directionStrips": "Incluir faixas por direção",
 			"directionStripsHint": "Apenas para PNG + JSON. Adiciona ao ZIP e à pasta de projeto vinculada PNGs horizontais para ferramentas como o GameMaker.",
+			"mirroredFrames": "Incluir quadros espelhados",
+			"mirroredFramesHint": "Salva cada direção espelhada, como o oeste espelhando o leste, em linhas próprias da folha para ferramentas que recortam as folhas por conta própria. Caso contrário, as folhas a salvam uma vez e os runtimes incluídos a espelham. Aseprite e RPG Maker sempre salvam também as direções espelhadas.",
 			"actionLayersHint": "Adiciona ao ZIP partes do corpo para ataques compatíveis durante a caminhada. Usa as configurações de movimento e cintura do modo de jogo, mesmo se \"Caminhar enquanto ataca\" estiver desativado lá. Somente Phaser, GDevelop, Godot e Unity usam estas camadas.",
 			"actionLayersOn": "Ativado",
 			"actionLayersOff": "Desativado",
@@ -1692,7 +1695,7 @@
 			"pixelLabEmpty": "O PixelLab retornou uma exportação vazia.",
 			"equipmentPending": "O PixelLab ainda está criando o equipamento deste personagem. Tente novamente quando terminar.",
 			"equipmentExport": "O download do equipamento do PixelLab falhou ({status}). Tente novamente mais tarde.",
-			"equipmentNotYours": "O PixelLab só compartilha o equipamento de um personagem com a conta que o criou."
+			"equipmentNotYours": "Sua conta do PixelLab não é dona deste personagem, então os itens de equipamento que ele tiver e as animações desenhadas com eles ficam de fora."
 		},
 		"titleFile": "Importar do arquivo",
 		"movesLeftOut": "As animações e os estados sem imagem nessas direções ficam de fora: {moves}.",
@@ -1701,6 +1704,8 @@
 			"withoutItems": "Por enquanto, ele é importado sem os itens de equipamento.",
 			"withoutStateItems": "Por enquanto, o estado “{state}” é importado sem os itens de equipamento.",
 			"withoutSomeItems": "Por enquanto, alguns dos estados são importados sem os itens de equipamento.",
+			"notYoursState": "Sua conta do PixelLab não é dona do estado “{state}”, então esse estado é importado sem os itens de equipamento.",
+			"notYoursSome": "Sua conta do PixelLab não é dona de alguns dos estados, então eles são importados sem os itens de equipamento.",
 			"connect": "Conecte-se ao PixelLab para trazer também os itens de equipamento de um boneco de papel.",
 			"loading": "Obtendo o equipamento do PixelLab…"
 		}
@@ -2126,7 +2131,7 @@
 			"downloadZip": "Baixar ZIP do personagem",
 			"downloadZipNote": "Requer um UUID de personagem válido ou link do criador do PixelLab. Download público sem token da conta e sem usar gerações. O ZIP é inspecionado e salvo neste dispositivo.",
 			"downloadEquipment": "Baixar ZIP de equipamento",
-			"downloadEquipmentNote": "Leitura autorizada pela conta, sem usar gerações. Adiciona os itens de um boneco de papel como camadas separadas. O PixelLab responde 404 quando o personagem não tem equipamento.",
+			"downloadEquipmentNote": "Leitura autorizada pela conta, sem usar gerações. Adiciona os itens de um boneco de papel como camadas separadas. O PixelLab responde 404 quando o personagem não tem equipamento. Uma recusa “não encontrado” é igual para o personagem de outra conta e para um que não existe, então uma leitura gratuita do personagem verifica qual é.",
 			"createBase": "Criar personagem base",
 			"facingRotation": "Criar giro leve · {direction}",
 			"dressFrozen": {
@@ -3696,6 +3701,30 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Abrir espaço",
 		"makeRoomHelp": "Move o personagem só o necessário para deixar espaço para andar e amplia o quadro apenas quando mover não basta.",
+		"trim": "Aparar",
+		"trimHelp": "Aparar remove o espaço vazio ao redor de cada quadro sem cortar nada.",
+		"trimmed": "Aparado. Confira a prévia e depois salve.",
+		"keptPoints": "Movido {px} px para manter os pés e as articulações dentro do quadro.",
+		"tight": "Não há mais espaço vazio para aparar.",
+		"body": "Corpo do personagem",
+		"clipsTitle": "Isto corta parte de:",
+		"clipFrames": {
+			"one": "{n} quadro em {moves}",
+			"other": "{n} quadros em {moves}"
+		},
+		"clipSupport": "Só referências e versões anteriores",
+		"review": "Salvar…",
+		"cropTitle": "Cortar a arte?",
+		"cropIntro": "Os pixels vermelhos ficam fora do novo quadro e são removidos de cada quadro listado. Você pode desfazer isso.",
+		"cropList": "Arte que será cortada",
+		"cropFrame": "Mais cortado: {move}, {direction}, quadro {n}",
+		"before": "Antes",
+		"after": "Depois",
+		"cropBefore": "{name} antes do corte, {frame}",
+		"cropAfter": "{name} depois do corte, {frame}",
+		"cropSave": "Salvar e cortar",
+		"cropSupport": "Referências e versões anteriores guardadas para desfazer são cortadas do mesmo jeito.",
+		"cropSupportFrame": "Uma referência ou versão anterior",
 		"madeRoom": "Espaço aberto. Confira a prévia e salve.",
 		"roomy": "Este personagem já tem espaço para as animações.",
 		"short": "As animações podem passar deste quadro. Abrir espaço resolve isso de graça.",
@@ -3716,7 +3745,10 @@
 			"unchanged": "Mude o tamanho ou a posição do quadro primeiro.",
 			"limit": "Nem um quadro de {size} px consegue dar espaço para as animações deste personagem.",
 			"resolveDrafts": "Mantenha ou descarte os rascunhos de itens deste personagem antes de ajustar o quadro.",
-			"changed": "Este personagem mudou. Abra Ajustar quadro de novo para revisar a versão mais recente."
+			"changed": "Este personagem mudou. Abra Ajustar quadro de novo para revisar a versão mais recente.",
+			"points": "Isso deixa os pés ou as articulações do personagem fora do quadro.",
+			"cropUndo": "Este corte não pode ser desfeito agora, então nada foi cortado.",
+			"erased": "Isso corta o personagem inteiro de um quadro."
 		}
 	},
 	"costSheet": {
@@ -4009,7 +4041,7 @@
 		"automaticStill": "Automático: parado",
 		"controls": "Controles",
 		"title": "Modo de jogo",
-		"animationHelp": "Animações que seu personagem usa em Vista de cima e Rolagem lateral.",
+		"animationHelp": "Animações que seu personagem usa em Vista de cima, Rolagem lateral e jogos exportados.",
 		"idle": "Parado",
 		"walk": "Andar",
 		"run": "Correr",

@@ -6,7 +6,7 @@ import { exportFiles } from '../../src/lib/export/export.ts';
 import { godotFiles, paperdollTscn, spriteFramesTres } from '../../src/lib/export/godot.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
-import type { Item, Project } from '../../src/lib/store/manifest.ts';
+import type { Item, Manifest, Project } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 async function fixture(): Promise<Project> {
@@ -245,6 +245,20 @@ test.skipIf(!process.env.GODOT_BIN)(
 			});
 		}
 		project.manifest.rig.directions.push({ id: 'west', mirrorOf: 'south' });
+		project.manifest.slots.push({ id: 'hood', profile: 'head', class: 'rigid', z: 140 });
+		const hood = structuredClone(project.manifest.items[1]);
+		Object.assign(hood, { id: 'hood', name: 'Hood', slot: 'hood', hides: ['hair'], materials: [] });
+		const hoodHash = project.manifest.rig.baseHash;
+		hood.layers[0].cells!['walk-fast'] = { south: [null, hoodHash], west: [hoodHash, hoodHash] };
+		hood.layers[0].cells!.once = { south: [null, hoodHash] };
+		hood.baseCut = { 'walk-fast': { south: [[21 * 64 + 32], [21 * 64 + 32]] } };
+		project.manifest.items.push(hood);
+		for (const item of project.manifest.items.slice(1))
+			item.coverage = Object.entries(item.layers[0].cells!).flatMap(([clip, rows]) =>
+				Object.entries(rows).flatMap(([dir, cells]) =>
+					cells.flatMap((hash, index) => (hash ? [`${clip}/${dir}/${index}` as const] : []))
+				)
+			) as Item['coverage'];
 		project.manifest.rig.directions.unshift({ id: 'east' });
 		project.manifest.rig.animations.unshift({
 			id: 'empty',
@@ -259,11 +273,86 @@ test.skipIf(!process.env.GODOT_BIN)(
 		project.manifest.items[0].exportId = nativeBodyId;
 		project.manifest.items.find((item) => item.id === 'hat')!.exportId = nativeHatId;
 		project.manifest.items.find((item) => item.id === 'cape')!.exportId = nativeCapeId;
-		const output = await exportFiles(project, { engines: ['godot'], baked: true });
+		const output = await exportFiles(project, {
+			engines: ['godot'],
+			baked: true,
+			roles: {
+				walk: [{ clip: 'walk-fast', directions: ['south', 'west', 'east'] }],
+				idle: [
+					{ clip: 'ready-stance', directions: ['south', 'west'] },
+					{ clip: 'walk-fast', directions: ['south', 'west'] }
+				],
+				attack: [
+					{ clip: 'ready-stance', directions: ['south'] },
+					{ clip: 'walk-fast', directions: ['south', 'west'] }
+				]
+			}
+		});
 		expect(output.errors).toEqual([]);
-		for (const entry of output.entries) {
+		const decoder = new TextDecoder();
+		const m = JSON.parse(
+			decoder.decode(output.entries.find((entry) => entry.name === 'manifest.json')!.data)
+		) as Manifest;
+		expect(m.export?.omissions).toContainEqual({
+			clip: 'walk-fast',
+			direction: 'south',
+			items: ['hood']
+		});
+		// Use ordinary sheets as action planes so this check isolates native outfit resolution.
+		m.actionLayers = {
+			planes: [
+				{
+					clip: 'walk_fast',
+					part: 'lower',
+					anchors: [
+						{
+							direction: 'south',
+							cells: [
+								[0, 0],
+								[0, 0]
+							]
+						}
+					]
+				},
+				{
+					clip: 'once',
+					part: 'upper',
+					anchors: [
+						{
+							direction: 'south',
+							cells: [
+								[0, 0],
+								[0, 0]
+							]
+						}
+					]
+				}
+			],
+			pairs: [
+				{
+					walk: 'walk_fast',
+					action: 'once',
+					direction: 'south',
+					upperCells: 2,
+					blocked: [],
+					cells: Array.from({ length: 4 }, () => ({ x: 3, y: 0 }))
+				}
+			]
+		};
+		for (const item of m.items)
+			for (const layer of item.layers)
+				layer.actionSheets = {
+					lower: { walk_fast: layer.sheets!.walk_fast },
+					upper: { once: layer.sheets!.once }
+				};
+		for (const entry of [
+			...output.entries.filter((entry) => !entry.name.startsWith('godot/')),
+			...godotFiles(m)
+		]) {
 			const path = join(directory, entry.name);
 			mkdirSync(dirname(path), { recursive: true });
+			if (typeof entry.data !== 'string' && !(entry.data instanceof Uint8Array))
+				throw new Error(`Unexpected image output at ${entry.name}`);
 			writeFileSync(path, entry.data);
 		}
 		writeFileSync(
@@ -299,7 +388,7 @@ test.skipIf(!process.env.GODOT_BIN)(
 		writeFileSync(join(directory, 'native.log'), run.stdout + run.stderr);
 		expect(run.status, run.stdout + run.stderr).toBe(0);
 		expect(run.stdout + run.stderr).not.toMatch(/SCRIPT ERROR|ERROR:/);
-		expect((run.stderr.match(/WARNING: PixelDoll:/g) ?? []).length).toBe(10);
+		expect((run.stderr.match(/WARNING: PixelDoll:/g) ?? []).length).toBe(11);
 		expect(run.stdout).toContain('GODOT_EXPORT_PASS');
 		expect(readFileSync(join(directory, 'native.log'), 'utf8')).toContain('GODOT_EXPORT_PASS');
 		writeFileSync(
@@ -332,7 +421,7 @@ test.skipIf(!process.env.GODOT_BIN)(
 		writeFileSync(join(directory, 'packed-runtime.log'), packed.stdout + packed.stderr);
 		expect(packed.status, packed.stdout + packed.stderr).toBe(0);
 		expect(packed.stdout + packed.stderr).not.toMatch(/ERROR:/);
-		expect((packed.stderr.match(/WARNING: PixelDoll:/g) ?? []).length).toBe(10);
+		expect((packed.stderr.match(/WARNING: PixelDoll:/g) ?? []).length).toBe(11);
 		expect(packed.stdout).toContain('GODOT_EXPORT_PASS');
 	},
 	120_000
@@ -349,7 +438,9 @@ func color(doll: Node, slot: String) -> Color:
 	return node.sprite_frames.get_frame_texture(node.animation, node.frame).get_image().get_pixel(32, 21)
 func state_marked(doll: Node, slot: String, x: int) -> bool:
 	var node: AnimatedSprite2D = doll.get_node(slot + "_fg")
-	return node.sprite_frames.get_frame_texture(node.animation, node.frame).get_image().get_pixel(x, 5) == Color8(0, 200, 0)
+	var image := node.sprite_frames.get_frame_texture(node.animation, node.frame).get_image()
+	# The displayed pixel: a mirrored view shows its source's frame through flip_h.
+	return image.get_pixel(image.get_width() - 1 - x if node.flip_h else x, 5) == Color8(0, 200, 0)
 func _initialize() -> void:
 	run.call_deferred()
 func run() -> void:
@@ -473,6 +564,9 @@ func run() -> void:
 	check(state_marked(doll, "base", 5) and state_marked(doll, "hair", 5), "Completed State holds its cell on every layer")
 	doll.play_anim("ready-stance", "west")
 	check(doll.body.frame == 0 and state_marked(doll, "base", 58) and state_marked(doll, "hair", 58), "Mirrored State shows the mirrored State cell")
+	# The hood draws its own west art, so west keeps its rows; live-layering covers a compact west natively.
+	check(not doll.manifest["export"].has("rows") and not doll.body.flip_h and not doll.get_node("hair_fg").flip_h, "A mirrored view with its own artwork keeps its rows unflipped")
+	doll.play_anim("ready-stance", "west")
 	doll.play_anim("walk-fast", "south")
 	check(doll.body.animation == "walk-fast_south" and doll.body.frame == 0 and doll.body.is_playing() and not state_marked(doll, "base", 5), "Selecting a Move after a State starts the Move")
 	doll.play_anim("once", "south", true)
@@ -490,6 +584,76 @@ func run() -> void:
 		for i in 45:
 			await process_frame
 			check(doll.get_node("hair_fg").frame == doll.body.frame, "Layer frame synchronization")
+	var pick: Dictionary = doll.resolve_role("walk", "west")
+	check(pick.get("clip") == "walk-fast" and pick.get("direction") == "west" and pick.get("intended") == "west", "Roles resolve a mirrored facing")
+	pick = doll.resolve_role("walk", "east")
+	check(pick.get("clip") == "walk-fast" and pick.get("direction") == "south" and pick.get("intended") == "east", "Walking east without east art turns to the nearest facing with art")
+	pick = doll.resolve_role("walk", "north-west")
+	check(pick.get("direction") == "west", "A diagonal turns to the nearest facing with art")
+	check(doll.resolve_role("jump", "south").is_empty() and doll.resolve_role("walk", "up").is_empty() and doll.resolve_role("toString", "south").is_empty(), "Unknown roles and facings resolve to nothing")
+	check(doll.resolve_role("idle", "south").get("clip") == "ready-stance", "A State can serve a role")
+	doll.play_anim("walk-fast", "south", true)
+	doll.body.set_frame_and_progress(1, 0.3)
+	check(doll.play_role("walk", "south").get("clip") == "walk-fast" and doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.3), "play_role keeps progress like play_anim")
+	check(doll.play_role("walk", "south", true).get("clip") == "walk-fast" and doll.body.frame == 0, "play_role restart starts over")
+	check(doll.play_role("jump", "south").is_empty() and doll.anim == "walk-fast" and doll.dir == "south", "A missing role warns and keeps playback")
+	check(doll.play_role("idle", "west").get("clip") == "ready-stance" and doll.anim == "ready-stance" and doll.dir == "west", "play_role switches clip and facing")
+	check(doll.resolve_role("walk", Vector2(-1, 0.2)).get("direction") == "west" and doll.resolve_role("idle", Vector2.ZERO).get("direction") == "west", "Stick vectors resolve like compass ids, and zero keeps the facing shown")
+	doll.play_role("walk", "south", true)
+	doll.body.set_frame_and_progress(1, 0.3)
+	check(doll.play_role("walk", "west").get("direction") == "west" and doll.dir == "west" and doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.3), "A gait keeps its progress through a turn, as Play mode does")
+	doll.play_role("walk", "south", true)
+	check(doll.resolve_role("attack", Vector2(-1, 1)).get("clip") == "ready-stance", "A top-down attack faces the nearest art to the aim")
+	doll.side_scroller = true
+	var side_hit: Dictionary = doll.resolve_role("attack", Vector2(-1, 1))
+	check(side_hit.get("clip") == "walk-fast" and side_hit.get("direction") == "west", "A side-scroller attack shows only side profiles")
+	doll.side_scroller = false
+	check(doll.play_role("idle", "south").get("direction") == "south", "Idle turns to the asked facing when it has art")
+	var hair_node: AnimatedSprite2D = doll.get_node("hair_fg")
+	var hood_node: AnimatedSprite2D = doll.get_node("hood_fg")
+	doll.equip("hood", "hood")
+	doll.play_anim("walk-fast", "south", true)
+	for entry in 3:
+		doll.body.set_frame_and_progress(entry, 0.4)
+		check(hair_node.visible and not hood_node.visible, "An incomplete hood stays omitted on every entry and stops hiding hair")
+		check(color(doll, "base").a == 1, "The omitted hood no longer cuts the body")
+	check(doll.equipped.hood == "hood", "An omission leaves the equipped item intact")
+	check(doll.set_direction("west") and hood_node.visible and not hair_node.visible, "The hood shows and hides hair in the complete facing")
+	check(doll.body.frame == 2 and is_equal_approx(doll.body.frame_progress, 0.4), "Turning to a different outfit keeps the gait clock")
+	image = doll.body.sprite_frames.get_frame_texture(doll.body.animation, doll.body.frame).get_image()
+	check(image.get_pixel(31, 21).a == 0, "Turning to a complete facing restores the hood's body cut")
+	doll.play_anim("walk_fast", "south", true)
+	check(hood_node.visible and not hair_node.visible, "The hood shows and hides hair in another clip")
+	doll.manifest.actionLayers.pairs[0].blocked = ["hood"]
+	check(doll.can_layer_action("once", "south"), "Gear the action leaves out cannot block layering, as in Play mode")
+	doll.manifest.actionLayers.pairs[0].blocked = ["b"]
+	check(not doll.can_layer_action("once", "south"), "Hair the omitted hood stops hiding can block layering")
+	doll.manifest.actionLayers.pairs[0].blocked = []
+	doll.set_action_layering(true)
+	check(doll.play_action("once", "south") == "layered", "The action can draw both parts")
+	var hair_parts := []
+	for node in doll._action_nodes:
+		if node.visible:
+			var atlas: AtlasTexture = node.texture
+			check(not atlas.atlas.resource_path.contains("/hood/"), "The action omits the hood across both parts")
+			if atlas.atlas.resource_path.contains("/b/"):
+				hair_parts.append(node.position.x)
+	hair_parts.sort()
+	check(hair_parts == [0.0, 3.0], "Both parts use the action outfit and draw the hair")
+	doll.play_anim("walk_fast", "south")
+	doll.set_action_layering(false)
+	check(doll.play_action("once", "south") == "full", "The action can draw in full mode")
+	var full_hair := false
+	for node in doll._action_nodes:
+		if node.visible:
+			var atlas: AtlasTexture = node.texture
+			check(not atlas.atlas.resource_path.contains("/hood/"), "The full action also omits the hood")
+			full_hair = full_hair or atlas.atlas.resource_path.contains("/b/")
+	check(full_hair, "The full action draws the revealed hair")
+	doll.manifest["export"].erase("omissions")
+	doll.equip("hood", "hood")
+	doll.play_anim("walk-fast", "south", true)
+	check(hood_node.visible and not hair_node.visible, "Without the field the normal outfit and its hides apply")
 	doll.queue_free()
 	await process_frame
 	print("GODOT_EXPORT_PASS" if fails == 0 else "GODOT_EXPORT_FAIL: %s" % fails)

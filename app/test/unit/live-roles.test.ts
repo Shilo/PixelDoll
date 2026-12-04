@@ -58,8 +58,9 @@ describe('Live views roles', () => {
 			// A combined move never stands in for the gait.
 			walk: ['walking', 'idle_breathing', 'default'],
 			run: ['running', 'walking', 'idle_breathing', 'default'],
-			attack: ['walk_attack'],
-			jump: ['move-3']
+			// Attack and Jump: their own clip, then Run's chain, each clip made into one.
+			attack: ['walk_attack', 'running~attack', 'walking~attack', 'idle_breathing~attack'],
+			jump: ['move-3', 'running~jump', 'walking~jump', 'idle_breathing~jump']
 		});
 		expect(automaticClip([clip('IdleLoop'), clip('StrollSlow')], 'walk')).toBe('StrollSlow');
 		expect(automaticClip([clip('IdleLoop')], 'idle')).toBe('IdleLoop');
@@ -78,25 +79,31 @@ describe('Live views roles', () => {
 		expect(automaticClip([clip('default', 'state')], 'idle')).toBeUndefined();
 	});
 
-	test('chains fall back Run to Walk to Idle to Standing, and Attack up and down to Attack', () => {
+	test('Idle, Walk and Run end at Standing; Attack and Jump end at the last gait made into one, then hold the pose', () => {
 		const animations = [clip('default', 'state'), clip('idle'), clip('punch'), clip('uppercut')];
+		const attack = ['punch', 'walk~attack', 'idle~attack'];
 		expect(liveClips(animations)).toEqual({
 			idle: ['idle', 'default'],
 			walk: ['walk', 'idle', 'default'],
 			run: ['walk', 'idle', 'default'],
-			attack: ['punch'],
-			jump: [],
-			attackUp: ['punch'],
-			attackDown: ['punch']
+			attack,
+			jump: ['walk~jump', 'idle~jump'],
+			attackUp: attack,
+			attackDown: attack
 		});
 		const chosen = liveClips(animations, { idle: 'default', walk: 'idle', attackUp: 'uppercut' });
 		expect(chosen.idle).toEqual(['default']);
 		expect(chosen.walk).toEqual(['idle', 'default']);
 		expect(chosen.run).toEqual(['idle', 'default']);
 		expect(liveClips([...animations, clip('run')]).run).toEqual(['run', 'walk', 'idle', 'default']);
-		expect(chosen.attackUp).toEqual(['uppercut', 'punch']);
+		expect(chosen.attackUp).toEqual(['uppercut', 'punch', 'idle~attack']);
 		// A trashed or deleted clip plays Automatic until it exists again.
-		expect(liveClips(animations, { attack: 'gone' }).attack).toEqual(['punch']);
+		expect(liveClips(animations, { attack: 'gone' }).attack).toEqual(attack);
+		// Without an attack, jump or run clip, both play Walk's chain made into one.
+		expect(liveClips([clip('default', 'state'), clip('walking')])).toMatchObject({
+			attack: ['walking~attack', 'idle~attack'],
+			jump: ['walking~jump', 'idle~jump']
+		});
 	});
 });
 

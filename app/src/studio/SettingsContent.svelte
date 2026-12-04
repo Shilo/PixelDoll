@@ -299,6 +299,11 @@
 					terms: ['export.settings.directionStripsHint']
 				},
 				{
+					id: 'mirrored-frames',
+					label: 'export.settings.mirroredFrames',
+					terms: ['export.settings.mirroredFramesHint']
+				},
+				{
 					id: 'action-layers',
 					label: 'export.settings.actionLayers',
 					terms: ['export.settings.actionLayersHint']

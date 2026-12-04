@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { DirectionName, RigAnimation } from '../../src/lib/store/manifest.ts';
 import { actionArc } from '../../src/studio/experience/actionArc.ts';
-import { attackSector, resolveAttack } from '../../src/studio/experience/attack.ts';
+import { attackSector, heldAttack, resolveAttack } from '../../src/studio/experience/attack.ts';
 import { MOTION } from '../../src/studio/experience/config.ts';
 import { project, unproject, type RenderOptions } from '../../src/studio/experience/ground.ts';
 import {
@@ -337,4 +337,31 @@ describe('touch action arc', () => {
 		expect(arc.mount.y).toBeCloseTo(0);
 		expect(arc.mount.x).toBeLessThan(0);
 	});
+});
+
+test('an attack with no clip to play holds the pose shown for an attack’s length', () => {
+	const walking = {
+		kind: 'animation',
+		clip: 'walk',
+		direction: 'east',
+		cell: 0,
+		sequence: { clip: 'walk', direction: 'east', frames: [], duration: 800 }
+	} as unknown as Parameters<typeof heldAttack>[0];
+	// Walk's 800 ms cycle makes a 360 ms attack (derivedClips.ts), held on the frame showing now.
+	expect(heldAttack(walking, 5)).toEqual({
+		clip: 'walk',
+		direction: 'east',
+		frames: [{ cell: 5, ms: 360 }],
+		duration: 360,
+		held: true
+	});
+	// Standing has no cycle: the shortest attack.
+	const standing = {
+		kind: 'still',
+		clip: 'default',
+		direction: 'south',
+		cell: 0
+	} as unknown as Parameters<typeof heldAttack>[0];
+	expect(heldAttack(standing, 0)?.duration).toBe(280);
+	expect(heldAttack({ ...standing, direction: null }, 0)).toBeUndefined();
 });

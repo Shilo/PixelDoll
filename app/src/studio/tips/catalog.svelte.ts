@@ -29,6 +29,9 @@ export interface TipSpec {
 	fallbacks?: Side[];
 	/** The control fades in only on hover (a row's ⋮): the tip may point at it anyway and keeps it shown meanwhile. */
 	reveal?: boolean;
+	/** With reveal, the hover target that shows the control (a Wardrobe header, whose actions leave the row until
+	 *  hovered): it stands in for the control while deciding whether the tip fits on screen. */
+	revealIn?: string;
 	/** At most one such tip per arrival on a screen and tab: after one, the next waits for the person to come back. */
 	onePerVisit?: boolean;
 	/** The app context the tip belongs to. */
@@ -123,6 +126,16 @@ function exportAnchor() {
 /** The first whole control matching a selector. */
 const first = (selector: string) =>
 	[...document.querySelectorAll<HTMLElement>(selector)].find((el) => fullyVisible(el)) ?? null;
+/** What must be whole on screen for a tip on this control: its hover target while the tip may reveal the control. */
+export const revealTarget = (spec: Pick<TipSpec, 'reveal' | 'revealIn'>, anchor: HTMLElement) =>
+	(spec.reveal && spec.revealIn && anchor.closest<HTMLElement>(spec.revealIn)) || anchor;
+/** A Wardrobe header action, kept out of the row until its section is hovered or a tip reveals it. */
+const headerAction = { reveal: true, revealIn: '.wardrobe-section-head' } as const;
+/** The first header action matching a selector whose header is whole on screen. */
+const firstHeaderAction = (selector: string) =>
+	[...document.querySelectorAll<HTMLElement>(selector)].find((el) =>
+		fullyVisible(revealTarget(headerAction, el), true)
+	) ?? null;
 
 export const catalog: TipSpec[] = [
 	{
@@ -215,8 +228,10 @@ export const catalog: TipSpec[] = [
 		id: 'add-item',
 		title: 'tips.addItemTitle',
 		body: () => 'tips.addItemBody',
-		// Point at the category header where the + is revealed on hover or keyboard focus.
-		anchor: () => first('#customization-panel [data-tip-anchor="new-item"]'),
+		// The + in a slot's header: the empty slot's New tile is easy to find and disappears once the slot has gear,
+		// while + stays and is easy to miss. With a mouse the + shows only on hover, so the tip keeps it shown.
+		anchor: () => firstHeaderAction('#customization-panel [data-tip-anchor="new-item"]'),
+		...headerAction,
 		placement: 'top',
 		onePerVisit: true,
 		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter !== doc.id && ownOpen(),
@@ -226,9 +241,11 @@ export const catalog: TipSpec[] = [
 		id: 'add-drafts',
 		title: 'tips.addDraftsTitle',
 		body: () => 'tips.addDraftsBody',
+		// The New looks tile while Try on has one, else the + in its header (shown while the tip points at it).
 		anchor: () =>
 			first('#customization-panel [data-tip-anchor="add-drafts"]') ??
-			first('#customization-panel [data-tip-anchor="add-drafts-header"]'),
+			firstHeaderAction('#customization-panel [data-tip-anchor="add-drafts-header"]'),
+		...headerAction,
 		onePerVisit: true,
 		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id && ownOpen(),
 		doneOn: '[data-tip-anchor="add-drafts"], [data-trail="shop.newDraftsHeader"]'

@@ -2,7 +2,18 @@
 import type { Img } from '../image/png.ts';
 import { DIRECTIONS, exportUnit, validateRig } from '../rig/rig.ts';
 import { centeredMirrorFrame } from '../rig/mirror.ts';
-import type { Engine, Item, Manifest, Preset, Project } from '../store/manifest.ts';
+import type {
+	DirectionName,
+	Engine,
+	ExportInfo,
+	Item,
+	Layer,
+	Manifest,
+	PlayRole,
+	Preset,
+	Project,
+	RoleCandidate
+} from '../store/manifest.ts';
 import { mountSeatOffset, reviewedSeatPoint, riderSeatOffset } from '../rig/riderSeat.ts';
 import { CURRENT_FORMAT } from '../store/manifest.ts';
 import { behaviorOf, exportSlotName, savedProfile, SLOTS } from '../items/slots.ts';
@@ -10,7 +21,7 @@ import { bakedSheet, layerSheet, sheetLayerPath, sheetPath, sheetRow } from './s
 import { moveDirs, recolor, storeVariants, variantOf, variantRampOf } from '../dress/dress.ts';
 import { bakedFrame, layerFrame, tuckedId, variantCovers } from '../compose/compose.ts';
 import { validFrameEdits, validPaletteRepairs } from '../dress/item-palette.ts';
-import { resolvePreset } from '../runtime/paperdoll.js';
+import { exportOutfit, layerCell, missingCells, resolvePreset } from '../runtime/paperdoll.js';
 import { bakedSheetPath, portablePathId } from './paths.ts';
 import { message, type Message } from '../message.ts';
 import { detachExportPalettes } from './palette-projection.ts';
@@ -370,13 +381,83 @@ export interface ManifestOptions {
 	baked: boolean;
 	pixelsPerUnit?: number;
 	exportedAt?: string;
+	/** Each Play mode action's clips (public IDs) in fallback order with their playable facings; see `playRoles`. */
+	roles?: Partial<Record<PlayRole, readonly RoleCandidate[]>>;
+}
+
+/** Each action's candidates that this export includes, limited to facings the exported clip has. */
+function playRoles(
+	m: Manifest,
+	candidates: ManifestOptions['roles']
+): ExportInfo['roles'] | undefined {
+	const roles: NonNullable<ExportInfo['roles']> = {};
+	for (const [role, list] of Object.entries(candidates ?? {}) as [
+		PlayRole,
+		readonly RoleCandidate[]
+	][]) {
+		const kept = list.flatMap(({ clip, directions }) => {
+			const exported = m.rig.animations.find((a) => a.id === clip && a.frames.length);
+			const facings = directions.filter((dir) => exported?.directions?.includes(dir));
+			return facings.length ? [{ clip, directions: facings }] : [];
+		});
+		if (kept.length) roles[role] = kept;
+	}
+	return Object.keys(roles).length ? roles : undefined;
+}
+
+/** Gear an exported clip leaves out in a facing: `missing` of its `count` frames are incomplete there. */
+export type GearGap = {
+	item: Item;
+	clip: string;
+	direction: DirectionName;
+	missing: number;
+	count: number;
+};
+
+/** The gear each exported clip's facing leaves out, as Play mode hides gear missing any of the clip's frames there
+ *  (itemComplete), for manifest.json's export.omissions. The body and its variants always show. `gaps` lists the same
+ *  gaps per source item (tuck variants share their item's) for the export notes. */
+function playOmissions(
+	p: Project,
+	m: Manifest
+): { rows: NonNullable<ExportInfo['omissions']>; gaps: GearGap[] } {
+	const exported = new Set(m.items.map(({ id }) => id));
+	const gear = p.manifest.items.filter(
+		(item) =>
+			exported.has(item.id) && item.id !== m.rig.baseItem && item.variantOf !== m.rig.baseItem
+	);
+	const cell = (layer: Layer, clip: string, direction: DirectionName, index: number) =>
+		layerCell(p, layer, clip, direction, index);
+	const rows: NonNullable<ExportInfo['omissions']> = [],
+		gaps: GearGap[] = [];
+	for (const clip of m.rig.animations) {
+		const cells = [...new Set(clip.frames.map((frame) => frame.cell))];
+		if (!cells.length) continue;
+		for (const direction of clip.directions ?? []) {
+			const items: string[] = [];
+			for (const item of gear) {
+				const missing = missingCells(p.manifest, item, clip.id, direction, cells, cell).length;
+				if (!missing) continue;
+				items.push(item.id);
+				if (!item.variantOf)
+					gaps.push({ item, clip: clip.id, direction, missing, count: cells.length });
+			}
+			if (items.length) rows.push({ clip: clip.id, direction, items });
+		}
+	}
+	return { rows, gaps };
 }
 
 /** project manifest -> exported manifest.json: cells dropped, sheet paths added, stale items excluded. */
 export function exportManifest(
 	p: Project,
 	o: ManifestOptions
-): { manifest: Manifest; warnings: string[]; warningMessages: Map<string, Message> } {
+): {
+	manifest: Manifest;
+	warnings: string[];
+	warningMessages: Map<string, Message>;
+	gaps: GearGap[];
+} {
 	const src = p.manifest,
 		warnings: string[] = [],
 		warningMessages = new Map<string, Message>();
@@ -477,6 +558,8 @@ export function exportManifest(
 			);
 		}
 	}
+	const roles = playRoles(m, o.roles);
+	const { rows: omissions, gaps } = playOmissions(p, m);
 	m.export = {
 		exportedAt: o.exportedAt ?? new Date().toISOString(),
 		layout: 'pixeldoll-sheets/2',
@@ -488,9 +571,11 @@ export function exportManifest(
 					bakedCell: { w, h },
 					bakedPivot: { x, y }
 				}))(bakedFrame(m))
-			: {})
+			: {}),
+		...(roles ? { roles } : {}),
+		...(omissions.length ? { omissions } : {})
 	};
-	return { manifest: m, warnings, warningMessages };
+	return { manifest: m, warnings, warningMessages, gaps };
 }
 
 /** Runtime manifest and layer grids, with original palette pixels as needed. */
@@ -540,7 +625,9 @@ export function genericFiles(
 			for (const a of rig.animations)
 				files.push({
 					name: bakedSheetPath(pr.id, a.id),
-					data: bakedSheet(outfitProject(p, m, pr), pr.items, a.id, bf)
+					data: bakedSheet(outfitProject(p, m, pr), pr.items, a.id, bf, (items, dir) =>
+						exportOutfit(m, items, a.id, dir)
+					)
 				});
 	return files;
 }

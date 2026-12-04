@@ -988,13 +988,28 @@ test('tips point at each control in order, end on their action, and come back in
 	await page.reload();
 	await expect(preview).toBeVisible();
 	await enterStudio(page);
+	// A refresh that reopens Customize has not opened it: the demo tip, not done yet, still waits on Characters.
+	const notCustomized = '["export","gear","new-character","pixellab"]';
+	await page.evaluate((done) => localStorage.setItem('pixeldoll.tips', done), notCustomized);
+	await page.reload();
+	await expect(page.locator('.experience-stage')).toBeVisible({ timeout: 20_000 });
+	await expect(page.locator('h1')).toHaveText('Adventurer');
+	expect(await page.evaluate(() => localStorage.getItem('pixeldoll.tips'))).toBe(notCustomized);
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	await expect(heading('Dress up the demo')).toBeVisible();
+	await customize.click();
+	await expect(page.locator('.experience-stage')).toBeVisible();
 	// An own character: Make your own ends by itself, and its own tips appear where they apply.
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
 	await expect(page.locator('h1')).toHaveText('Adventurer copy');
 	await expect(heading('Add gear')).toBeVisible();
-	// The tip points at the category title where hover or keyboard focus reveals the plus.
-	await pointsAt(page.locator('[data-slot-button="head"]'));
+	// The tip points at a slot's +, which shows only on hover with a mouse: the tip keeps it shown meanwhile.
+	await page.mouse.move(0, 0);
+	const newHeadItem = page.getByRole('button', { name: 'New head item', exact: true });
+	await expect(newHeadItem).toHaveAttribute('data-tip-revealed', '');
+	await expect(newHeadItem).toHaveCSS('pointer-events', 'auto');
+	await pointsAt(newHeadItem);
 	await tip.getByRole('button', { name: 'Close tip' }).click();
 	await page.getByRole('tab', { name: 'Moves', exact: true }).click();
 	// The editable demo has missing artwork, but none of it can be generated yet.

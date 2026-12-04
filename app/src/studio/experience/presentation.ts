@@ -11,7 +11,10 @@ import {
 import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
+import { deriveClip, parseDerivedClipId, sourceFrames } from '../../lib/rig/derivedClips.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
+import { gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
+import { itemComplete, layerCell } from '../../lib/runtime/paperdoll.js';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
 import type {
@@ -21,7 +24,8 @@ import type {
 	Layer,
 	Preset,
 	Project,
-	RigAnimation
+	RigAnimation,
+	RoleCandidate
 } from '../../lib/store/manifest.ts';
 import {
 	directionInfo,
@@ -41,6 +45,11 @@ export interface BodySequence {
 	direction: DirectionName;
 	frames: RigAnimation['frames'];
 	duration: number;
+	/** The derived clip (derivedClips.ts) this plays when it is made from `clip`'s frames: an attack or jump the character
+	 *  has no clip for. */
+	derived?: string;
+	/** An attack the character has no clip for in that facing: the body holds the pose it showed (attack.ts heldAttack). */
+	held?: true;
 }
 export interface Presentation {
 	kind: 'animation' | 'still' | 'unavailable';
@@ -169,15 +178,6 @@ export function buildPresentation(
 	];
 	if (!directions.length) metadataIssues.push('No declared character directions');
 	const visible = new WeakMap<Img, boolean>();
-	const validImage = (image: Img | undefined, width?: number, height?: number): image is Img =>
-		!!image &&
-		Number.isInteger(image.w) &&
-		Number.isInteger(image.h) &&
-		image.w > 0 &&
-		image.h > 0 &&
-		image.data.length === image.w * image.h * 4 &&
-		(width === undefined || image.w === width) &&
-		(height === undefined || image.h === height);
 	const hasPixels = (image: Img): boolean => {
 		if (!visible.has(image))
 			visible.set(
@@ -201,25 +201,11 @@ export function buildPresentation(
 		const key = `${clip}/${direction}/${index}`,
 			cached = cache.get(key);
 		if (cached) return cached;
-		let at: DirectionName | undefined = direction;
-		const seen = new Set<DirectionName>();
-		let result: CheckedCell = { valid: false, visible: false };
-		while (at && !seen.has(at)) {
-			seen.add(at);
-			const cells = layer.cells?.[clip]?.[at];
-			if (cells) {
-				if (!Object.hasOwn(cells, index)) break; // A missing entry is not authored transparency.
-				const hash = cells[index];
-				if (hash === null) result = { valid: true, visible: false, source: at };
-				else if (typeof hash === 'string') {
-					const image = project.layerImages?.get(layer)?.get(hash) ?? project.images.get(hash);
-					if (validImage(image, layer.cell?.w ?? m.rig.cell.w, layer.cell?.h ?? m.rig.cell.h))
-						result = { valid: true, visible: hasPixels(image), source: at };
-				}
-				break;
-			}
-			at = m.rig.directions.find((d) => d.id === at)?.mirrorOf;
-		}
+		// The exports' rule (layerCell): a missing entry is a gap, null is authored transparency.
+		const read = layerCell(project, layer, clip, direction, index);
+		const result: CheckedCell = read.valid
+			? { valid: true, visible: !!read.image && hasPixels(read.image), source: read.source }
+			: { valid: false, visible: false };
 		cache.set(key, result);
 		return result;
 	};
@@ -255,19 +241,8 @@ export function buildPresentation(
 		}
 		const key = `${clip}/${direction}/${cells.join(',')}`;
 		if (cache.has(key)) return cache.get(key)!;
-		if (!item.layers.length || !cells.length) return false;
-		const coverage = item.id === m.rig.baseItem ? null : new Set<string>(item.coverage);
-		const valid = cells.every((index) =>
-			item.layers.every((layer) => {
-				const c = cell(layer, clip, direction, index);
-				return (
-					c.valid &&
-					(!coverage ||
-						coverage.has(`${clip}/${direction}/${index}`) ||
-						(!!c.source && coverage.has(`${clip}/${c.source}/${index}`)))
-				);
-			})
-		);
+		// The rule the export bakes into export.omissions, so exported games hide the same gear.
+		const valid = itemComplete(m, item, clip, direction, cells, cell);
 		cache.set(key, valid);
 		return valid;
 	};
@@ -370,11 +345,7 @@ export function buildPresentation(
 }
 
 const defaultFacing = (a: PresentationAvailability): DirectionName | undefined =>
-	a.directions.includes('south')
-		? 'south'
-		: a.directions.includes('east')
-			? 'east'
-			: a.directions[0];
+	startFacing(a.directions) ?? undefined;
 const initial = (
 	a: PresentationAvailability,
 	requestedClip: string,
@@ -484,15 +455,12 @@ export function resolveLive(
 	const lastFacing = options.riding
 		? (previous?.intendedDirection ?? previous?.direction)
 		: previous?.direction;
-	const retained =
-		lastFacing && a.directions.includes(lastFacing)
-			? lastFacing
-			: previous?.intendedDirection && a.directions.includes(previous.intendedDirection)
-				? previous.intendedDirection
-				: saved;
-	const intended = moving
-		? nearestDirection(a.directions, velocity, lastFacing, previous?.intendedDirection, saved)
-		: (retained ?? nearestDirection(a.directions, { x: 0, y: -1 }));
+	// The runtimes' gait facing (facing.js); the facing Preview shows (saved) is a Studio-only last preference.
+	const intended = gaitIntent(a.directions, velocity, [
+		lastFacing,
+		previous?.intendedDirection,
+		saved
+	]);
 	// Riding order: the chosen Riding pose, the Ride Move, the Riding State, then Idle and Standing. The first three
 	// show only for the exact facing, so the rider never faces away from the mount.
 	const riding = options.riding
@@ -523,8 +491,6 @@ export function resolveLive(
 			);
 	const facing = directionInfo(intended ?? '')?.vector ?? { x: 0, y: -1 },
 		desired = moving ? velocity : facing;
-	const eligible = (direction: DirectionName) =>
-		dot(directionInfo(direction)!.vector, facing) >= -1e-8;
 	// Pending resources are distinct from confirmed coverage gaps. Keep a still-valid
 	// presentation rather than changing the actor to a fallback during a partial load.
 	if (a.loading && previous?.direction && !a.animations.get(base.requestedClip)?.has(intended!)) {
@@ -568,22 +534,15 @@ export function resolveLive(
 				)
 			);
 	}
-	for (const clip of options.riding || !moving ? idle : walk) {
-		// Default: a new character's standing views
-		const sequences = a.animations.get(clip),
-			directions = [...(sequences?.keys() ?? [])].filter(eligible);
-		const direction =
-			intended && directions.includes(intended)
-				? intended
-				: nearestDirection(
-						directions,
-						desired,
-						previous?.direction,
-						previous?.intendedDirection,
-						saved
-					);
-		if (direction) return withIssue(a, animated(base, sequences!.get(direction)!));
-	}
+	// Idle or Walk, turned to the nearest facing with art: the same choice every exported runtime makes (roleFacing).
+	const gait = roleFacing(
+		roleCandidates(a, options.riding || !moving ? idle : walk),
+		'gait',
+		desired,
+		intended,
+		[previous?.direction, previous?.intendedDirection, saved]
+	);
+	if (gait) return withIssue(a, animated(base, a.animations.get(gait.clip)!.get(gait.direction)!));
 	const artwork = [...a.stills.keys()],
 		declared = artwork.filter((direction) => a.directions.includes(direction));
 	const direction = nearestDirection(
@@ -594,6 +553,58 @@ export function resolveLive(
 		saved
 	);
 	return withIssue(a, direction ? still(a, base, direction) : base);
+}
+
+const derivedCache = new WeakMap<
+	PresentationAvailability,
+	Map<string, Map<DirectionName, BodySequence> | undefined>
+>();
+/** The availability with every derived clip in `clips` playable (derivedClips.ts): in each facing its source clip plays,
+ *  a sequence that draws the source's own frames (so every worn item shows) in the recipe's order and timing. Worked out
+ *  once per availability, never in the animation loop. */
+export function withDerivedClips(
+	a: PresentationAvailability,
+	clips: LiveClips
+): PresentationAvailability {
+	const ids = [...new Set(Object.values(clips).flat())].filter(
+		(id) => parseDerivedClipId(id) && !a.animations.has(id)
+	);
+	if (!ids.length) return a;
+	let cache = derivedCache.get(a);
+	if (!cache) derivedCache.set(a, (cache = new Map()));
+	const animations = new Map(a.animations);
+	for (const id of ids) {
+		if (!cache.has(id)) {
+			const parsed = parseDerivedClipId(id)!;
+			const source = a.animations.get(parsed.source);
+			const clip = source?.size ? deriveClip(a.project, id) : undefined;
+			const sequences = new Map<DirectionName, BodySequence>();
+			if (source && clip)
+				for (const [direction, sequence] of source) {
+					const frames = sourceFrames(clip, direction);
+					if (frames)
+						sequences.set(direction, {
+							clip: sequence.clip,
+							direction,
+							frames,
+							duration: timelineDuration(frames),
+							derived: id
+						});
+				}
+			cache.set(id, sequences.size ? sequences : undefined);
+		}
+		const sequences = cache.get(id);
+		if (sequences) animations.set(id, sequences);
+	}
+	return { ...a, animations };
+}
+
+/** A role's clips in fallback order, each with the facings it can play in (roleFacing's candidates). */
+export function roleCandidates(
+	a: Pick<PresentationAvailability, 'animations'>,
+	clips: readonly string[]
+): RoleCandidate[] {
+	return clips.map((clip) => ({ clip, directions: [...(a.animations.get(clip)?.keys() ?? [])] }));
 }
 
 /** The shown worn items besides the body. */
@@ -711,9 +722,12 @@ export function liveActionFallback(
 	mounted: boolean,
 	walk: Presentation,
 	action: Presentation,
-	walkClip: string
+	walkClip: string,
+	/** The action is made from the walk's own frames, so there is no separate upper body to layer. */
+	derived = false
 ) {
 	if (!enabled) return 'disabled';
+	if (derived) return 'derived';
 	if (mounted) return 'mounted';
 	if (!grounded) return 'airborne';
 	if (!walk.moving || !walk.clip || walk.clip !== walkClip || walk.kind !== 'animation')
