@@ -1,6 +1,8 @@
-import { editGens } from '../lib/items/items.ts';
-import { EDIT_MIN_FRAMES, editFrameCap, type Size } from '../lib/pixellab/routes.ts';
+import { editGens, editImagesGens } from '../lib/items/items.ts';
+import { EDIT_MIN_FRAMES, editFrameCap, proImageGens, type Size } from '../lib/pixellab/routes.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
+import type { Img } from '../lib/image/png.ts';
+import { opaqueBox } from '../lib/rig/normalize.ts';
 import type { DirectionName, Keypoint, Rig, Sha256 } from '../lib/rig/rig.ts';
 
 export type StateGenerationModel = 'pro' | 'pro-flash' | 'pixen';
@@ -155,15 +157,43 @@ function estimate(jobs: number, min: number, max = min): StateGenerationCost {
 	return { kind: 'estimate', minGenerations: min * jobs, maxGenerations: max * jobs };
 }
 
-/** The managed Pro State quote: one request for the whole parent, whatever its facing count. */
-export function managedStateCost(cellSize: Readonly<Size>): StateGenerationCost {
-	const side = longest(cellSize);
+/** The managed Pro State quote: one request for the whole parent, whatever its facing count. PixelLab prices the longest
+ *  side of the parent's drawn artwork with 20% padding on Pro's steps (proImageGens): ten live receipts on 2026-12-04, at
+ *  bodies 48 to 120 px and on registered parents, all matched it. Without the artwork the frame is the ceiling. */
+export function managedStateCost(
+	cellSize: Readonly<Size>,
+	artworkSide = longest(cellSize)
+): StateGenerationCost {
+	const side = Math.min(longest(cellSize), artworkSide);
 	return {
 		kind: 'estimate',
 		minGenerations: 10,
-		maxGenerations: side <= 70 ? 10 : side <= 93 ? 15 : 25
+		maxGenerations: proImageGens(side * 1.2)
 	};
 }
+
+/** Every canvas of a custom size range, as Pro Flash's capabilities list them. */
+export function customShapes(minimum: Size, maximum: Size, step: number): Size[] {
+	const shapes: Size[] = [];
+	for (let width = minimum.width; width <= maximum.width; width += step)
+		for (let height = minimum.height; height <= maximum.height; height += step)
+			shapes.push({ width, height });
+	return shapes;
+}
+
+/** V3 draws a character's artwork at 92-100% of the body size it was asked for (2026-12-04, bodies 48 to 120 px); 93%
+ *  is the ratio that prices all of those managed State receipts, so a forecast without the artwork uses it. */
+export const DRAWN_ART_RATIO = 0.93;
+
+/** The longest side of the opaque artwork across views: what managedStateCost prices. */
+export const artworkSide = (images: readonly Img[]) =>
+	Math.max(
+		0,
+		...images.map((image) => {
+			const box = opaqueBox(image);
+			return box ? Math.max(box.x1 - box.x0, box.y1 - box.y0) + 1 : 0;
+		})
+	);
 
 export const ridingStateCost = (facings: number): StateGenerationCost =>
 	estimate(facings, poseCallGens(3));
@@ -183,8 +213,8 @@ export function localStateCost(
 			return { kind: 'fixed', minGenerations: count, maxGenerations: count };
 		case '/edit-images-v2': {
 			const maxGenerations = batches.reduce((sum, batch) => {
-				const extent = longest(batch.transport === 'sheet' ? batch.canvas : cellSize);
-				return sum + (extent <= 256 ? 10 : extent <= 336 ? 15 : 25);
+				const { width, height } = batch.transport === 'sheet' ? batch.canvas : cellSize;
+				return sum + editImagesGens(width, height);
 			}, 0);
 			return { kind: 'estimate', minGenerations: 10 * count, maxGenerations };
 		}

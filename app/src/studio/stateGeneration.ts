@@ -52,6 +52,8 @@ import {
 } from './stateRecovery.ts';
 import { groundToSource } from './stateGrounding.ts';
 import {
+	artworkSide,
+	customShapes,
 	localStateCost,
 	managedStateCost,
 	planStateGeneration,
@@ -271,11 +273,8 @@ export async function flashShapes(reference: boolean) {
 		typeof step === 'number' &&
 		Number.isSafeInteger(step) &&
 		step >= 4
-	) {
-		for (let width = minimum.width; width <= maximum.width; width += step)
-			for (let height = minimum.height; height <= maximum.height; height += step)
-				shapes.push({ width, height });
-	}
+	)
+		shapes.push(...customShapes(minimum, maximum, step));
 	return shapes;
 }
 
@@ -408,7 +407,7 @@ async function routeState(
 	const cost =
 		candidate.cost ??
 		(candidate.endpoint === '/create-character-state'
-			? managedStateCost(source.size)
+			? managedStateCost(source.size, artworkSide(source.views.map(({ image }) => image)))
 			: await flashCost(candidate));
 	return {
 		source,

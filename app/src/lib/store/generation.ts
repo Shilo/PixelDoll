@@ -74,35 +74,42 @@ export const hasBundledArtwork = (item: Pick<Item, 'provenance'> | undefined) =>
 	!!item?.provenance?.some((p) => !p.requestHash);
 
 /** Usage attached to the saved body, optionally including items made for the character. */
-export function characterRecordedCost(
+export const characterRecordedCost = (
 	m: Pick<Manifest, 'items' | 'rig'>,
+	scope: 'body' | 'all' | 'setup' = 'all'
+) => charactersRecordedCost([m], scope);
+
+/** Usage of several characters, each provider job counted once: a restored copy keeps its original's receipts. */
+export function charactersRecordedCost(
+	manifests: readonly Pick<Manifest, 'items' | 'rig'>[],
 	scope: 'body' | 'all' | 'setup' = 'all'
 ) {
 	const receipts = new Map<string | symbol, Provenance>();
-	for (const item of m.items) {
-		const body = item.id === m.rig.baseItem;
-		if (!body && (scope !== 'all' || item.variantOf)) continue;
-		const provenance = item.provenance ?? [];
-		const first =
-			!body && item.copiedFrom ? (item.copiedFrom.inheritedReceipts ?? provenance.length) : 0;
-		for (const receipt of provenance.slice(first)) {
-			if (!receipt.requestHash) continue;
-			if (
-				scope === 'setup' &&
-				receipt.endpoint !== '/estimate-skeleton' &&
-				!(receipt.endpoint === '/create-character-v3' && receipt.params?.direction_images)
-			)
-				continue;
-			// Reused results can be referenced by several moves. The cached joint check is synchronous.
-			const key = receipt.jobId
-				? `job:${receipt.jobId}`
-				: receipt.endpoint === '/estimate-skeleton' && receipt.createdAt
-					? `joints:${receipt.requestHash}:${receipt.createdAt}`
-					: Symbol();
-			const previous = receipts.get(key);
-			if (!previous || (!hasUsage(previous) && hasUsage(receipt))) receipts.set(key, receipt);
+	for (const m of manifests)
+		for (const item of m.items) {
+			const body = item.id === m.rig.baseItem;
+			if (!body && (scope !== 'all' || item.variantOf)) continue;
+			const provenance = item.provenance ?? [];
+			const first =
+				!body && item.copiedFrom ? (item.copiedFrom.inheritedReceipts ?? provenance.length) : 0;
+			for (const receipt of provenance.slice(first)) {
+				if (!receipt.requestHash) continue;
+				if (
+					scope === 'setup' &&
+					receipt.endpoint !== '/estimate-skeleton' &&
+					!(receipt.endpoint === '/create-character-v3' && receipt.params?.direction_images)
+				)
+					continue;
+				// Reused results can be referenced by several moves. The cached joint check is synchronous.
+				const key = receipt.jobId
+					? `job:${receipt.jobId}`
+					: receipt.endpoint === '/estimate-skeleton' && receipt.createdAt
+						? `joints:${receipt.requestHash}:${receipt.createdAt}`
+						: Symbol();
+				const previous = receipts.get(key);
+				if (!previous || (!hasUsage(previous) && hasUsage(receipt))) receipts.set(key, receipt);
+			}
 		}
-	}
 	return recordedCost([...receipts.values()]);
 }
 

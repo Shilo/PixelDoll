@@ -229,8 +229,8 @@ export function poseBatches(cells: number): { start: number; count: number }[] {
 		return out;
 	});
 }
-/** Raw skeleton-v3 price of one call: 3 frames 2 gens, up to 12 frames 3 (measured, round 4), 15 frames 4 (docs). */
-export const poseCallGens = (frames: number) => (frames <= 3 ? 2 : frames <= 12 ? 3 : 4);
+/** Raw skeleton-v3 price of one call: 3 frames 2 gens, 4 to 14 frames 3, 15 frames 4 (live receipts, 2026-12-04). */
+export const poseCallGens = (frames: number) => (frames <= 3 ? 2 : frames <= 14 ? 3 : 4);
 /** Gens to pose `cells` frames in poseBatches calls. */
 export const poseGensFor = (cells: number) =>
 	poseBatches(cells).reduce((sum, b) => sum + poseCallGens(b.count), 0);

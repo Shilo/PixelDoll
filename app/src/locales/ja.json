@@ -2050,7 +2050,6 @@
 		"plan": {
 			"selectedSeed": "この操作を実行するときに新しいシードが選ばれます。",
 			"knownSelectedSeed": "判明しているフィールドのみ。{seed}",
-			"proPrice": "Proには料金の見積もりがありません。{size} pxで約{range}回分です（{firstSize} pxで{firstGens}回分、{secondSize} pxで{secondGens}回分だった実績からの推定）。",
 			"checkProgress": "生成の進行状況を確認",
 			"checkProgressNote": "返されたジョブIDごとに進行状況を繰り返し確認します。この確認では生成リクエストを送りません。",
 			"downloadResults": "結果の画像をダウンロード",
@@ -3732,7 +3731,6 @@
 		},
 		"someMoves": "{n}モーション中{covered}個",
 		"stateSetting": "{n}・{route}",
-		"flashAsPro": "Pro として計算",
 		"stateAssumed": "ステートの設定から",
 		"recordedUsage": "記録された使用量",
 		"savedArtworkOnly": "保存済みのアートのみ",

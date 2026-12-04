@@ -2111,7 +2111,6 @@
 		"plan": {
 			"selectedSeed": "A fresh seed is selected when you run this action.",
 			"knownSelectedSeed": "Known fields only. {seed}",
-			"proPrice": "Pro has no price quote: about {range} gens at {size} px, estimated from receipts of {firstGens} gens at {firstSize} px and {secondGens} gens at {secondSize} px.",
 			"checkProgress": "Check generation progress",
 			"checkProgressNote": "Repeated for each returned job ID; no generation is submitted by polling.",
 			"downloadResults": "Download result images",
@@ -3837,7 +3836,6 @@
 		},
 		"someMoves": "{covered} of {n} moves",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Priced as Pro",
 		"stateAssumed": "From your State settings",
 		"recordedUsage": "Recorded usage",
 		"savedArtworkOnly": "Saved artwork only",

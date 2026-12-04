@@ -2111,7 +2111,6 @@
 		"plan": {
 			"selectedSeed": "Bu işlemi çalıştırdığınızda yeni bir seed seçilir.",
 			"knownSelectedSeed": "Yalnızca bilinen alanlar. {seed}",
-			"proPrice": "Pro için fiyat teklifi yok: {size} px boyutunda yaklaşık {range} üretim hakkı. Tahmin, {firstSize} px için {firstGens} ve {secondSize} px için {secondGens} üretim hakkı kullanılan işlem kayıtlarına dayanır.",
 			"checkProgress": "Üretim ilerlemesini kontrol edin",
 			"checkProgressNote": "Dönen her iş kimliği için tekrarlanır. Durum sorgulaması üretim isteği göndermez.",
 			"downloadResults": "Sonuç görsellerini indirin",
@@ -3837,7 +3836,6 @@
 		},
 		"someMoves": "Animasyon: {covered}/{n}",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro olarak hesaplandı",
 		"stateAssumed": "Durum ayarlarınıza göre",
 		"recordedUsage": "Kayıtlı kullanım",
 		"savedArtworkOnly": "Yalnızca kayıtlı görseller",

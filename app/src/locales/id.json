@@ -2050,7 +2050,6 @@
 		"plan": {
 			"selectedSeed": "Seed baru dipilih saat Anda menjalankan tindakan ini.",
 			"knownSelectedSeed": "Hanya kolom yang sudah diketahui. {seed}",
-			"proPrice": "Pro tidak memberikan penawaran harga: sekitar {range} generasi pada {size} px, diperkirakan dari tagihan {firstGens} generasi pada {firstSize} px dan {secondGens} generasi pada {secondSize} px.",
 			"checkProgress": "Periksa progres generasi",
 			"checkProgressNote": "Diulang untuk setiap ID pekerjaan yang dikembalikan. Pemeriksaan berkala tidak mengirim permintaan generasi.",
 			"downloadResults": "Unduh gambar hasil",
@@ -3732,7 +3731,6 @@
 		},
 		"someMoves": "{covered} dari {n} animasi",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Dihitung sebagai Pro",
 		"stateAssumed": "Dari pengaturan Keadaan Anda",
 		"recordedUsage": "Penggunaan tercatat",
 		"savedArtworkOnly": "Hanya gambar tersimpan",

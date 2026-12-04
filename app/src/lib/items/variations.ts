@@ -455,7 +455,7 @@ function variantRoute(
 	cell: CellKey,
 	count: number,
 	hasReference: boolean,
-	flashGens?: 5 | 6
+	flashGens?: number
 ): Pick<ItemVariantPlan, 'endpoint' | 'layout' | 'gens' | 'minimumTier' | 'referenceCell'> {
 	const reference = hasReference ? { referenceCell: true as const } : {};
 	if (count === 1 && flashGens)

@@ -2050,7 +2050,6 @@
 		"plan": {
 			"selectedSeed": "运行此操作时会选择新的种子。",
 			"knownSelectedSeed": "仅已知字段。{seed}",
-			"proPrice": "Pro 没有价格报价：约 {range} 次生成，尺寸 {size} px，依据 {firstGens} 次生成（{firstSize} px）和 {secondGens} 次生成（{secondSize} px）的收据估算。",
 			"checkProgress": "检查生成进度",
 			"checkProgressNote": "对每个返回的任务 ID 重复；轮询不会提交生成。",
 			"downloadResults": "下载结果图像",
@@ -3732,7 +3731,6 @@
 		},
 		"someMoves": "{n} 个动作中的 {covered} 个",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "按 Pro 计算",
 		"stateAssumed": "按你的状态设置",
 		"recordedUsage": "已记录用量",
 		"savedArtworkOnly": "仅已保存的美术",

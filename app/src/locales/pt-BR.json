@@ -2118,7 +2118,6 @@
 		"plan": {
 			"selectedSeed": "Uma nova seed é selecionada quando você executa esta ação.",
 			"knownSelectedSeed": "Apenas campos conhecidos. {seed}",
-			"proPrice": "O Pro não fornece cotação: cerca de {range} gerações a {size} px, com base em comprovantes de {firstGens} gerações a {firstSize} px e {secondGens} gerações a {secondSize} px.",
 			"checkProgress": "Consultar progresso da geração",
 			"checkProgressNote": "A consulta se repete para cada ID de tarefa retornado. Consultar o status não envia pedidos de geração.",
 			"downloadResults": "Baixar imagens do resultado",
@@ -3845,7 +3844,6 @@
 		},
 		"someMoves": "{covered} de {n} animações",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Calculado como Pro",
 		"stateAssumed": "Pelas suas configurações de estados",
 		"recordedUsage": "Uso registrado",
 		"savedArtworkOnly": "Só arte salva",

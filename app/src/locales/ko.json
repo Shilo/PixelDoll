@@ -2050,7 +2050,6 @@
 		"plan": {
 			"selectedSeed": "이 작업을 실행할 때 새 시드가 선택돼요.",
 			"knownSelectedSeed": "알려진 필드만. {seed}",
-			"proPrice": "Pro는 가격 견적이 없어요. {size}px 기준 약 생성 {range}회이며, {firstSize}px에서 생성 {firstGens}회, {secondSize}px에서 생성 {secondGens}회가 든 영수증으로 추정했어요.",
 			"checkProgress": "생성 진행 상황 확인",
 			"checkProgressNote": "반환된 각 작업 ID마다 반복되고, 폴링으로 생성이 전송되지는 않아요.",
 			"downloadResults": "결과 이미지 다운로드",
@@ -3732,7 +3731,6 @@
 		},
 		"someMoves": "동작 {n}개 중 {covered}개",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro로 계산",
 		"stateAssumed": "상태 설정 기준",
 		"recordedUsage": "기록된 사용량",
 		"savedArtworkOnly": "저장된 아트만",

@@ -2111,7 +2111,6 @@
 		"plan": {
 			"selectedSeed": "Une nouvelle seed est choisie lorsque vous lancez cette action.",
 			"knownSelectedSeed": "Champs connus uniquement. {seed}",
-			"proPrice": "Pro ne fournit pas de devis : environ {range} gén. à {size} px, d’après des coûts constatés de {firstGens} gén. à {firstSize} px et de {secondGens} gén. à {secondSize} px.",
 			"checkProgress": "Vérifier la progression de la génération",
 			"checkProgressNote": "Répété pour chaque ID de tâche renvoyé ; le suivi n’envoie aucune génération.",
 			"downloadResults": "Télécharger les images de résultat",
@@ -3837,7 +3836,6 @@
 		},
 		"someMoves": "{covered} sur {n} animations",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Calculé comme Pro",
 		"stateAssumed": "Selon vos réglages d’états",
 		"recordedUsage": "Utilisation enregistrée",
 		"savedArtworkOnly": "Visuels enregistrés uniquement",

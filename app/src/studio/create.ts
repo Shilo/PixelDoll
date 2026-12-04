@@ -931,6 +931,8 @@ interface ClipOut {
 	measured: (Keypoint[] | undefined)[];
 	qa: ClipQa;
 	recs: JobRec[];
+	/** The joint checks of the returned frames, kept as receipts. */
+	checks: JobRec[];
 	processing?: ClipSource['processing'];
 }
 /** The raw skeleton-v3 body render action: the move's label, never the user's description, whose prop words were drawn
@@ -1014,9 +1016,10 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 		: { frames: rawFrames };
 	const frames = candidate.frames;
 	// Observation failures retain the generated art. Never re-roll it or silently freeze an incomplete rig.
+	const checks: JobRec[] = [];
 	const measured = await settledAll(
 		frames.map(async (f) => {
-			const k = await joints(f, true, j.signal, j.activityScope);
+			const k = await joints(f, true, j.signal, j.activityScope, (record) => checks.push(record));
 			j.tick();
 			return k;
 		}),
@@ -1046,6 +1049,7 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 		measured,
 		qa,
 		recs: [r],
+		checks,
 		...('processing' in candidate ? { processing: candidate.processing } : {})
 	};
 }
@@ -1233,6 +1237,7 @@ async function motion(
 ): Promise<{
 	keypoints: Keypoint[][];
 	record: JobRec;
+	checks: JobRec[];
 	motionEcho?: ClipSource['motionEcho'];
 	motionBridged?: number[];
 	short?: true;
@@ -1257,10 +1262,13 @@ async function motion(
 	const { motionEcho, short } = normalized,
 		seam = trimStandingSeam(normalized.frames, standing, loop),
 		frames = seam.frames;
+	const checks: JobRec[] = [];
 	const kps = await settledAll(
 		frames.map(async (f) => {
 			// An empty frame has no joints to measure; it is bridged from its neighbors or the view stops below.
-			const k = opaqueBox(f) ? await joints(f, true, signal, activityScope) : undefined;
+			const k = opaqueBox(f)
+				? await joints(f, true, signal, activityScope, (record) => checks.push(record))
+				: undefined;
 			tick();
 			return k;
 		}),
@@ -1293,6 +1301,7 @@ async function motion(
 	return {
 		keypoints: filled,
 		record: r,
+		checks,
 		...(motionEcho ? { motionEcho } : {}),
 		...(motionBridged.length ? { motionBridged } : {}),
 		...(short ? { short } : {})
@@ -4840,6 +4849,8 @@ async function bodyClip(
 	keypoints: Keypoint[][];
 	out: ClipOut;
 	motion?: JobRec;
+	/** The motion frames' joint checks. */
+	motionChecks?: JobRec[];
 	motionEcho?: ClipSource['motionEcho'];
 	motionBridged?: number[];
 }> {
@@ -4881,6 +4892,7 @@ async function bodyClip(
 	}
 	let keypoints: Keypoint[][],
 		source: JobRec | undefined,
+		motionChecks: JobRec[] | undefined,
 		motionEcho: ClipSource['motionEcho'],
 		motionBridged: number[] | undefined,
 		notes: FrameNotes | undefined;
@@ -4923,6 +4935,7 @@ async function bodyClip(
 		);
 		keypoints = result.keypoints;
 		source = result.record;
+		motionChecks = result.checks;
 		motionEcho = result.motionEcho;
 		motionBridged = result.motionBridged;
 		if (motionBridged || result.short)
@@ -4940,6 +4953,7 @@ async function bodyClip(
 		d,
 		keypoints,
 		...(source ? { motion: source } : {}),
+		...(motionChecks?.length ? { motionChecks } : {}),
 		...(motionEcho ? { motionEcho } : {}),
 		...(motionBridged ? { motionBridged } : {}),
 		out: await renderClip({
@@ -6103,8 +6117,15 @@ async function addBodyClip(
 	for (const [index, c] of clips.entries()) {
 		const produced = c.out.frames.map((_, i) => cellKey(spec.id, c.d, i) as CellKey);
 		const sources = [...extra[index], ...(c.motion ? [c.motion] : [])];
-		const idx = [...sources, ...c.out.recs].map(
-			(r, j) => baseIt.provenance.push(provOf(r, j >= sources.length ? produced : [])) - 1
+		// Joint checks are receipts too: they follow the render and produce no cell. Repeated frames share one check.
+		const checks = [
+			...new Map([...(c.motionChecks ?? []), ...c.out.checks].map((r) => [r.id, r])).values()
+		];
+		const idx = [...sources, ...c.out.recs, ...checks].map(
+			(r, j) =>
+				baseIt.provenance.push(
+					provOf(r, j >= sources.length && j < sources.length + c.out.recs.length ? produced : [])
+				) - 1
 		);
 		const reference = moveRequestReference(rec, spec, c.d)!;
 		const src: ClipSource = {

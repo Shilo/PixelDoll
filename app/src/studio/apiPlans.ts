@@ -14,7 +14,6 @@ import {
 	nativeMoveRequest
 } from './create.ts';
 import { moveLooks } from './appearanceDescription.ts';
-import { STANDING_REGISTRATION_GENS } from './moveRegistration.ts';
 import {
 	FACING_ROTATION_GENS,
 	facingRotationRequest,
@@ -34,8 +33,7 @@ import {
 	moveMotionGens,
 	moveSpecForFacing,
 	nativeMoveGens,
-	PRO_RECEIPTS,
-	proDrawGens
+	STANDING_REGISTRATION_GENS
 } from './movePricing.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
 import { artFacing, type SideFacingAngle } from '../lib/rig/sideFacing.ts';
@@ -101,22 +99,6 @@ const selectedSeed = 'A fresh seed is selected when you run this action.';
 const selectedSeedText = (t: Translate) => t('apiPeek.plan.selectedSeed');
 const knownSelectedSeedText = (t: Translate) =>
 	t('apiPeek.plan.knownSelectedSeed', { seed: selectedSeedText(t) });
-const proPriceNote = (size: number) => {
-	const { lo, hi } = proDrawGens(size);
-	const receipts = PRO_RECEIPTS.map((r) => `${r.gens} gens at ${r.size} px`).join(' and ');
-	const [first, second] = PRO_RECEIPTS;
-	const text = `Pro has no price quote: about ${lo === hi ? lo : `${lo}–${hi}`} gens at ${size} px, estimated from receipts of ${receipts}.`;
-	const display: PlanFormatter = ({ t, formatNumber }) =>
-		t('apiPeek.plan.proPrice', {
-			range: lo === hi ? formatNumber(lo) : `${formatNumber(lo)}–${formatNumber(hi)}`,
-			size: formatNumber(size),
-			firstGens: formatNumber(first.gens),
-			firstSize: formatNumber(first.size),
-			secondGens: formatNumber(second.gens),
-			secondSize: formatNumber(second.size)
-		});
-	return { text, display };
-};
 const lifecycle = (jobId = '{job_id}', downloadImages = true): PeekCall[] => [
 	shown(
 		{
@@ -236,7 +218,6 @@ export function equipmentZipPlan(value: string): PeekCall[] {
 
 export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 	const seed = freshSeed ? undefined : spec.seed;
-	const pro = spec.model === 'pro' ? proPriceNote(spec.size) : undefined;
 	const calls: PeekCall[] = [
 		shown(
 			{
@@ -248,21 +229,10 @@ export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 				),
 				label: 'Create base character',
 				generations: estimate({ ...spec, sideFacingAngle: undefined }).gens,
-				...(freshSeed || pro
-					? {
-							note: [freshSeed ? `Known fields only. ${selectedSeed}` : '', pro?.text ?? '']
-								.filter(Boolean)
-								.join(' ')
-						}
-					: {})
+				...(freshSeed ? { note: `Known fields only. ${selectedSeed}` } : {})
 			},
 			({ t }) => t('apiPeek.plan.createBase'),
-			freshSeed || pro
-				? (context) =>
-						[freshSeed ? knownSelectedSeedText(context.t) : '', pro?.display(context) ?? '']
-							.filter(Boolean)
-							.join(' ')
-				: undefined
+			freshSeed ? ({ t }) => knownSelectedSeedText(t) : undefined
 		)
 	];
 	if (spec.sideFacingAngle === 22.5)

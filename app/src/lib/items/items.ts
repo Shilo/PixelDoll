@@ -80,7 +80,14 @@ import type {
 	Provenance,
 	Slot
 } from '../store/manifest.ts';
-import { EDIT_MIN_FRAMES, editFrameCap, png, routes, type Req } from '../pixellab/routes.ts';
+import {
+	EDIT_MIN_FRAMES,
+	editFrameCap,
+	png,
+	proFlashImageGens,
+	routes,
+	type Req
+} from '../pixellab/routes.ts';
 import {
 	INPAINT_TIER_ONE_SIDE,
 	inpaintTier,
@@ -137,7 +144,7 @@ export type CallKind = 'edit' | 'dress' | 'pose' | 'grid'; // grid: B14 per clip
 export interface ItemCall {
 	kind: CallKind;
 	cells: string[];
-	flashGens?: 5 | 6;
+	flashGens?: number;
 }
 export const itemRoute = {
 	name: 'skeleton-posed keyframe / edit-animation-v2',
@@ -264,6 +271,8 @@ export const meanSideGens = (w: number, h: number, top = 336) => {
  *  495x207 (351) and 495x210 (352.5) billed 15, 392x360 (376) billed 25. The sheet is quoted on these receipts so its price
  *  matches the charge; a mean between 352.5 and 376 has no receipt and is quoted 25, which never undercharges. */
 const SHEET_TOP_15 = 352.5;
+/** An edit-images-v2 canvas (item or State sheet) priced on those receipts. */
+export const editImagesGens = (w: number, h: number) => meanSideGens(w, h, SHEET_TOP_15);
 
 /** The grid layout explicit equipment repairs (regridClip) and the frozen-grid fallback inside moves are sent and priced with.
  * Keep the qualified GRID_COLS layout unless another column count is strictly cheaper: fewer gens, or the same gens on a lower
@@ -688,7 +697,7 @@ export function standingItemFlashEligibility(
 	if (slot.class !== 'worn' && slot.class !== 'rigid')
 		return { reason: 'modelPicker.itemStanding.categoryLimit' } as const;
 	if (hasReference) return { reason: 'modelPicker.removePicture' } as const;
-	return { gens: w === 128 ? 6 : 5 } as const;
+	return { gens: proFlashImageGens(w) } as const;
 }
 
 export const standingItemFlashUnavailable = (
@@ -1224,7 +1233,7 @@ export function itemSheetLayout(cell: { w: number; h: number }, views: number, f
 		h = views * cell.h;
 	if (views < 1 || frames < 1 || w > ITEM_SHEET.side || h > ITEM_SHEET.side || w < 32 || h < 32)
 		return undefined;
-	return { cols, rows: views, w, h, gens: meanSideGens(w, h, SHEET_TOP_15) };
+	return { cols, rows: views, w, h, gens: editImagesGens(w, h) };
 }
 /** The plan tier the sheet's one edit-images-v2 request needs. */
 export const itemSheetTier = () =>
