@@ -6423,6 +6423,10 @@ test.describe('live views actions', () => {
 		).toBeVisible();
 		const attack = settings.getByRole('button', { name: /^Attack: / });
 		await expect(attack).toHaveAccessibleName('Attack: Automatic: Cross punch');
+		// The demo has no Jump: Automatic names the Walk it makes one from, as Play mode plays it.
+		await expect(settings.getByRole('button', { name: /^Jump: / })).toHaveAccessibleName(
+			'Jump: Automatic: Walk, as a jump'
+		);
 		await attack.click();
 		await page.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
 		await expect(attack).toHaveAccessibleName('Attack: Walk');
