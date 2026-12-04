@@ -575,6 +575,29 @@
 		"refitIntro": "{from} 캐릭터의 아이템으로 무료로 맞췄어요. 이 프레임들을 확인하세요:",
 		"remakeToFit": "{name} 캐릭터에 맞는 버전을 만드세요.",
 		"moveGaps": "{directions} 방향의 {move} 프레임 일부에서는 아이템이 보이지 않아요.",
+		"moveFollowed": "이 동작({move})에서는 관절을 따라가는 대략적인 프레임으로 아이템을 보여 줘요.",
+		"clipFollowed": "대략적: 관절을 따라감",
+		"followHeading": "동작에 이 아이템의 프레임이 없을 때",
+		"followHide": "숨기기",
+		"followJoint": {
+			"head": "머리 따라가기",
+			"neck": "목 따라가기",
+			"hand_r": "오른손 따라가기",
+			"hand_l": "왼손 따라가기",
+			"hip": "허리 따라가기",
+			"foot_r": "오른발 따라가기",
+			"foot_l": "왼발 따라가기"
+		},
+		"turnWith": {
+			"forearm": "아래팔과 함께 회전",
+			"lowerLeg": "종아리와 함께 회전",
+			"head": "머리와 함께 회전",
+			"body": "몸과 함께 회전"
+		},
+		"followNote": "Standing 프레임을 관절에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
+		"followHideNote": "프레임이 없는 동작에서는 숨겨져요.",
+		"followReset": "카테고리 기본값 사용",
+		"followUnavailable": "관절이 없거나 따라갈 Standing 프레임이 없는 동작에서는 계속 숨겨져요.",
 		"copyFrom": "복사 원본: {name}",
 		"copyFrames": {
 			"other": "{from} 캐릭터에서 {name} 캐릭터에 누락된 프레임 {n}개를 추가해요. 생성할 필요가 없어요."
@@ -804,6 +827,17 @@
 		"behindBody": "몸체 뒤에 그리는 부위는 계속 뒤에 있어요.",
 		"drawOrderUndo": "새 아이템도 여기서 시작해요. 실행 취소하면 원래대로 돌아가요.",
 		"behaviorNote": "새 아이템이 붙는 방식과 그리기 시작 위치예요. 설정만 복사하고 아이템은 복사하지 않아요.",
+		"movesWith": "따라갈 관절",
+		"movesWithNote": "프레임이 없는 동작에서 이 카테고리의 아이템은 이 관절을 따라갈 수 있어요.",
+		"joints": {
+			"head": "머리",
+			"neck": "목",
+			"hand_r": "오른손",
+			"hand_l": "왼손",
+			"hip": "허리",
+			"foot_r": "오른발",
+			"foot_l": "왼발"
+		},
 		"right": "오른쪽",
 		"left": "왼쪽",
 		"creativeHint": "창작 힌트",
@@ -929,10 +963,8 @@
 		"favoriteSaveFailed": "즐겨찾기를 저장하지 못했어요. 다시 시도해 주세요.",
 		"moveItemTo": "슬롯으로 이동",
 		"dragItem": "{name}을(를) 드래그 중입니다. 다른 슬롯에 놓으세요.",
-
 		"moveItemBack": "아이템 작업으로 돌아가기",
 		"moveItemTookOff": "{names} 장착을 해제했습니다.",
-
 		"itemMoved": "{name}을(를) {label}(으)로 옮겼습니다.",
 		"itemMoveBusy": "이 아이템을 옮기기 전에 관련 생성을 완료하거나 폐기하세요.",
 		"itemMoveChanged": "아이템 또는 슬롯이 변경되었습니다. 다시 시도하세요.",
@@ -1254,7 +1286,8 @@
 		"notInHistory": "이 단계는 더 이상 기록에 없어요.",
 		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요.",
 		"showWholeUnder": "아래의 {name} 전체 표시",
-		"trimUnder": "아래의 {name} 다듬기"
+		"trimUnder": "아래의 {name} 다듬기",
+		"missingFrames": "{name}의 빠진 프레임"
 	},
 	"export": {
 		"includesShared": "{names}의 공유 이미지가 포함됩니다.",
@@ -1416,7 +1449,11 @@
 			"missingFacing": {
 				"other": "{item} 쪽에 {view} 프레임 {count}개 중 {missing}개가 빠져 있어요"
 			},
-			"noFrames": "{item} 쪽에 {views} 프레임이 없어요"
+			"noFrames": "{item} 쪽에 {views} 프레임이 없어요",
+			"followed": "아이템 {item}: 동작 {moves}에서 관절을 따라감(대략적인 프레임)",
+			"followedCheck": {
+				"other": "아이템 {item}: 관절을 따라간 프레임 {count}개를 확인해야 해요"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "대신 소스 PNG를 다운로드할 수 있어요.",
@@ -3162,6 +3199,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "{directions} 방향의 관절 확인에 드는 {gens}젠이 포함돼요.",
+		"jointChecks": "관절 측정에 {gens} gens가 포함돼요. 프레임이 없는 아이템이 관절을 따라갈 수 있어요.",
+		"jointsUnmeasured": "State를 저장했지만 관절을 측정하지 못했어요. 프레임이 없는 아이템은 거기서 계속 숨겨져요. 동작에서 관절을 맞추세요.",
+		"jointsPartly": "State를 저장했지만 일부 방향에 관절이 없어요. 프레임이 없는 아이템은 거기서 계속 숨겨져요. 동작에서 관절을 맞추세요.",
 		"continueIntro": "아직 전송하지 않은 방향의 이미지를 생성할 수 있습니다. 완료된 이미지는 유지됩니다.",
 		"continueAccount": "이 상태를 계속하려면 원래 PixelLab 키로 다시 연결하세요.",
 		"continueViews": "유지할 방향: {kept}. 생성할 방향: {remaining}.",
@@ -3386,7 +3426,6 @@
 			"discardDraft": "{when}에 저장된 초안 삭제",
 			"discardDraftBody": "선택한 초안이 삭제됩니다.",
 			"effect": "몸체를 편집하면 착용 상태를 검토할 때까지 장비가 숨겨질 수 있어요.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "뒤쪽",

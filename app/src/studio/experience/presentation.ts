@@ -9,6 +9,7 @@ import {
 	type Frame
 } from '../../lib/compose/compose.ts';
 import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
+import { followView } from '../../lib/compose/follow.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
 import { deriveClip, parseDerivedClipId, sourceFrames } from '../../lib/rig/derivedClips.ts';
@@ -158,11 +159,13 @@ export interface PresentationOptions {
 	allowPartialAnimations?: boolean;
 }
 
-/** Rebuild when the project, its images, or coverage changes. No requests or storage writes occur here. */
+/** Rebuild when the project, its images, or coverage changes. No requests or storage writes occur here. Pass the authored
+ *  project: Play mode shows it with joint follow filling item gaps (followView), as every export does. */
 export function buildPresentation(
-	project: Project,
+	authored: Project,
 	options: PresentationOptions = {}
 ): PresentationAvailability {
+	const project = followView(authored);
 	const m = project.manifest,
 		metadataIssues: string[] = [];
 	const directions = [
@@ -326,10 +329,12 @@ export function buildPresentation(
 	const fittingAt = (items: Preset['items'], key: CellKey) => {
 		let select = fittingByOutfit.get(items);
 		if (!select) {
-			select = prepareBodyFitting(project, items, bodyFitting);
+			// Fitting fingerprints the authored cells; joint follow fills the fitted projection's gaps afterwards.
+			select = prepareBodyFitting(authored, items, bodyFitting);
 			fittingByOutfit.set(items, select);
 		}
-		return select(key);
+		const fitted = select(key);
+		return { ...fitted, project: followView(fitted.project) };
 	};
 
 	return {

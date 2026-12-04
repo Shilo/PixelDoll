@@ -1083,9 +1083,11 @@ async function preparePreview(
 		delete doc.drafts[slot];
 		const { [slot]: _replaced, ...rest } = sharedPreviews.slots;
 		sharedPreviews.slots = { ...rest, [slot]: { entry, copy } };
-		const m = view.project?.manifest;
-		if (m) displaceSharedPreviews(slot, { ...doc.items, [slot]: copy.item.id });
-		const shown = m && experience.mode === 'preview' ? wearClip(m, copy.item, ui.anim) : undefined;
+		const project = view.project,
+			m = project?.manifest;
+		if (project) displaceSharedPreviews(slot, { ...doc.items, [slot]: copy.item.id });
+		const shown =
+			project && experience.mode === 'preview' ? wearClip(project, copy.item, ui.anim) : undefined;
 		if (shown) {
 			ui.anim = shown;
 			ui.frame = 0;
@@ -3170,7 +3172,10 @@ export function wear(id: string, quiet = false): Message | undefined {
 	// Put on while Preview shows a move it has no frames for: it would be worn and invisible, so Preview shows one that has
 	// them (the Wear row of the tile's menu names it).
 	const m = store.project?.manifest,
-		shown = !on && m && experience.mode === 'preview' ? wearClip(m, it, ui.anim) : undefined;
+		shown =
+			!on && store.project && experience.mode === 'preview'
+				? wearClip(store.project, it, ui.anim)
+				: undefined;
 	if (shown) {
 		ui.anim = shown;
 		ui.frame = 0;
@@ -3540,6 +3545,20 @@ export function toggleUntuck(itemId: string, slot: string) {
 				: [...(it.untucks ?? []), slot];
 			if (next.length) it.untucks = next;
 			else delete it.untucks;
+		},
+		{ keepHand: it.slot }
+	);
+}
+
+/** How the item shows in a move without its frames (joint-follow.md); undefined returns to its category's default. */
+export function setFollow(itemId: string, mode: Item['follow']) {
+	const it = itemById(itemId)!;
+	if (it.follow === mode) return;
+	commit(
+		message('history.missingFrames', { name: it.name }),
+		() => {
+			if (mode) it.follow = mode;
+			else delete it.follow;
 		},
 		{ keepHand: it.slot }
 	);

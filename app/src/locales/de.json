@@ -586,6 +586,29 @@
 		"refitIntro": "Kostenlos an den Gegenstand von {from} angepasst. Prüfe diese Frames:",
 		"remakeToFit": "Erstelle eine Version, die zu {name} passt.",
 		"moveGaps": "Der Gegenstand fehlt in einigen {move}-Frames in Blickrichtung {directions}.",
+		"moveFollowed": "In {move} zeigt der Gegenstand ungefähre Frames, die seinem Gelenk folgen.",
+		"clipFollowed": "Ungefähr: folgt seinem Gelenk",
+		"followHeading": "Wenn eine Animation keine Frames für diesen Gegenstand hat",
+		"followHide": "Ausblenden",
+		"followJoint": {
+			"head": "Dem Kopf folgen",
+			"neck": "Dem Hals folgen",
+			"hand_r": "Der rechten Hand folgen",
+			"hand_l": "Der linken Hand folgen",
+			"hip": "Der Taille folgen",
+			"foot_r": "Dem rechten Fuß folgen",
+			"foot_l": "Dem linken Fuß folgen"
+		},
+		"turnWith": {
+			"forearm": "Mit dem Unterarm drehen",
+			"lowerLeg": "Mit dem Unterschenkel drehen",
+			"head": "Mit dem Kopf drehen",
+			"body": "Mit dem Körper drehen"
+		},
+		"followNote": "Zeigt seinen Standing-Frame, mit dem Gelenk verschoben. Erzeuge die Animation für genaue Frames.",
+		"followHideNote": "In Animationen ohne seine Frames wird er ausgeblendet.",
+		"followReset": "Standard der Kategorie verwenden",
+		"followUnavailable": "Animationen ohne Gelenke oder ohne Standing-Frame zum Folgen blenden ihn weiterhin aus.",
 		"copyFrom": "Von {name} kopieren",
 		"copyFrames": {
 			"one": "Ergänzt {n} fehlenden Frame bei {name} aus {from}. Keine Generierung nötig.",
@@ -827,6 +850,17 @@
 		"behindBody": "Teile hinter dem Grundkörper bleiben dahinter.",
 		"drawOrderUndo": "Auch neue Gegenstände beginnen hier. Mit „Rückgängig“ stellst du die vorige Reihenfolge wieder her.",
 		"behaviorNote": "Bestimmt, wie neue Gegenstände befestigt werden und auf welcher Ebene sie beginnen. Kopiert nur Einstellungen, keine Gegenstände.",
+		"movesWith": "Bewegt sich mit",
+		"movesWithNote": "In Animationen ohne ihre Frames können Gegenstände hier diesem Gelenk folgen.",
+		"joints": {
+			"head": "Kopf",
+			"neck": "Hals",
+			"hand_r": "Rechte Hand",
+			"hand_l": "Linke Hand",
+			"hip": "Taille",
+			"foot_r": "Rechter Fuß",
+			"foot_l": "Linker Fuß"
+		},
 		"right": "Rechts",
 		"left": "Links",
 		"creativeHint": "Gestaltungshinweis",
@@ -954,10 +988,8 @@
 		"favoriteSaveFailed": "Die Favoriten konnten nicht gespeichert werden. Versuch es erneut.",
 		"moveItemTo": "In Slot verschieben",
 		"dragItem": "{name} wird gezogen. Lege den Gegenstand in einem anderen Slot ab.",
-
 		"moveItemBack": "Zurück zu den Aktionen",
 		"moveItemTookOff": "{names} abgelegt.",
-
 		"itemMoved": "{name} wurde nach {label} verschoben.",
 		"itemMoveBusy": "Schließe die zugehörige Generierung ab oder verwirf sie, bevor du den Gegenstand verschiebst.",
 		"itemMoveChanged": "Der Gegenstand oder Slot hat sich geändert. Versuche es erneut.",
@@ -1290,7 +1322,8 @@
 		"notInHistory": "Dieser Schritt ist nicht mehr im Verlauf.",
 		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut.",
 		"showWholeUnder": "{name} darunter ganz zeigen",
-		"trimUnder": "{name} darunter kürzen"
+		"trimUnder": "{name} darunter kürzen",
+		"missingFrames": "Fehlende Frames bei {name}"
 	},
 	"export": {
 		"includesShared": "Enthält geteilte Grafiken für {names}.",
@@ -1459,7 +1492,12 @@
 				"one": "Fehlende Frames bei {item} für {view}: {missing} von {count}",
 				"other": "Fehlende Frames bei {item} für {view}: {missing} von {count}"
 			},
-			"noFrames": "Für {item} gibt es keine Frames für {views}"
+			"noFrames": "Für {item} gibt es keine Frames für {views}",
+			"followed": "{item} folgt seinem Gelenk in {moves} (ungefähre Frames)",
+			"followedCheck": {
+				"one": "{item}: {count} gefolgter Frame sollte geprüft werden",
+				"other": "{item}: {count} gefolgte Frames sollten geprüft werden"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "Du kannst stattdessen die Quell-PNGs herunterladen.",
@@ -3247,6 +3285,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "Enthält {gens} Gens für Gelenkprüfungen in {directions}.",
+		"jointChecks": "Enthält {gens} Gens zum Messen seiner Gelenke, damit Gegenstände ohne Frames dafür ihnen folgen können.",
+		"jointsUnmeasured": "Der State wurde gespeichert, aber seine Gelenke konnten nicht gemessen werden. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
+		"jointsPartly": "Der State wurde gespeichert, aber einige Ansichten haben keine Gelenke. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
 		"continueIntro": "Du kannst die noch nicht gesendeten Ansichten fertigstellen. Fertige Ansichten bleiben erhalten.",
 		"continueAccount": "Verbinde dich erneut mit dem ursprünglichen PixelLab-Schlüssel, um diesen Zustand fortzusetzen.",
 		"continueViews": "Behaltene Ansichten: {kept}. Zu erzeugende Ansichten: {remaining}.",
@@ -3472,7 +3513,6 @@
 			"discardDraft": "Entwurf vom {when} verwerfen",
 			"discardDraftBody": "Der ausgewählte Entwurf wird gelöscht.",
 			"effect": "Körperänderungen können Ausrüstung bis zur Passformprüfung ausblenden.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Hinterer Teil",

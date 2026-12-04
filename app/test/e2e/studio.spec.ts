@@ -2902,7 +2902,20 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await editor
 		.getByRole('combobox', { name: 'Draws above', exact: true })
 		.selectOption('torso_outer');
+	// Moves with: the joint its items follow in moves without their frames (a plain accessory starts at the neck).
+	const joint = editor.getByRole('combobox', { name: 'Moves with', exact: true });
+	await expect(joint).toHaveValue('neck');
+	await joint.selectOption('head');
 	await editor.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(editor).toBeHidden();
+	await header('accessory').click();
+	await menu.getByRole('menuitem', { name: 'Edit slot…', exact: true }).click();
+	const saved = page.getByRole('dialog', { name: 'Brooch', exact: true });
+	await expect(saved.getByRole('combobox', { name: 'Moves with', exact: true })).toHaveValue(
+		'head'
+	);
+	await saved.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(saved).toBeHidden();
 	await header('accessory').focus();
 	await page.keyboard.press('Enter');
 	await menu.getByRole('menuitem', { name: 'Move up', exact: true }).click();
@@ -16021,6 +16034,22 @@ test('a hand item can be two-handed, takes both hands, and offers a matching ite
 	await expect(itemMenu(page).getByRole('menuitem', { name: /^Make one for the/ })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	let details = await openItemDetails(page, 'Steel longsword');
+	// Moves without its frames: a held item follows its hand and turns with the forearm by default; Hide is one choice away.
+	await openItemSection(details, 'Moves & States');
+	const follow = details.getByRole('radiogroup', {
+		name: 'When a move has no frames for this item',
+		exact: true
+	});
+	const turn = details.getByRole('switch', { name: 'Turn with forearm', exact: true });
+	await expect(follow.getByRole('radio', { name: 'Follow right hand', exact: true })).toBeChecked();
+	await expect(turn).toBeChecked();
+	await follow.getByRole('radio', { name: 'Hide', exact: true }).check();
+	await expect(turn).toHaveCount(0);
+	await details.getByRole('button', { name: 'Use category default', exact: true }).click();
+	await expect(turn).toBeChecked();
+	await expect(
+		details.getByRole('button', { name: 'Use category default', exact: true })
+	).toHaveCount(0);
 	await openItemSection(details, 'Outfit');
 	let twoHanded = details.getByRole('switch', { name: 'Two-handed', exact: true });
 	await expect(twoHanded).not.toBeChecked();

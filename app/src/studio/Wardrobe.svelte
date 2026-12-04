@@ -279,7 +279,7 @@
 	/** Preview's move has no frame of the item in any view, so the stage would not show it there: its tile dims, worn
 	 * or not, so a move's usable items can be scanned at a glance. */
 	const offMove = (it: NonNullable<typeof m>['items'][number]) =>
-		!!m && experience.mode === 'preview' && notShownIn(m, it, ui.anim);
+		!!store.project && experience.mode === 'preview' && notShownIn(store.project, it, ui.anim);
 	let choice = $state<ItemChoiceMenu>(),
 		choiceFor = $state(''),
 		choiceOpen = $state(false);

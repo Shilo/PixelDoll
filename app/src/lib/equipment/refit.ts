@@ -107,7 +107,7 @@ export function standingMove(m: Manifest, dir: DirectionName): string | undefine
 		)?.id;
 }
 /** Joints of one cell as drawn (measured, else requested); a standing move uses its standing view's. */
-function keypointsAt(
+export function keypointsAt(
 	m: Manifest,
 	anim: string,
 	dir: DirectionName,

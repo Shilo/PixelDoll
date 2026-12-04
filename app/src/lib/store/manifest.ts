@@ -102,6 +102,9 @@ export interface Slot {
 	bgZ?: number;
 	class: 'base' | 'rigid' | 'held' | 'worn';
 	anchor?: string;
+	/** @internal Custom categories only: the joint their items follow where they have no frames ("Moves with"); absent = `anchor`.
+	 *  Follow only: generation, sharing and hand rules keep reading `anchor`. */
+	joint?: 'head' | 'neck' | 'hand_r' | 'hand_l' | 'hip' | 'foot_r' | 'foot_l';
 	required?: boolean;
 	hides?: string[];
 	clips?: string[]; // B14: slots tucked under this slot's item (hair under a helmet: only what hangs below the brim shows); hides wins
@@ -148,6 +151,9 @@ export interface Item {
 	dressed?: Partial<Record<DirectionName, Sha256>>; // skeleton-pose: dressed chroma keyframes
 	/** Standing clip bound to retained dressed references, including items made before rig setup. */
 	standing?: string;
+	/** @internal Where the item has no frames: hide it, or show its Standing art moved ('move') or moved and turned ('turn') with its
+	 *  slot's joint (docs/architecture/joint-follow.md). Absent = the slot's default. Exports bake the frames and drop it. */
+	follow?: 'off' | 'move' | 'turn';
 	/** Base px this item hides per cell (ear tips under a hood), as sorted y * rig.cell.w + x indices; generated directions only
 	 *  (a mirrored direction flips its source). Studio clears them while the item is worn; exports bake each valid equipment combination. */
 	baseCut?: Record<string, Partial<Record<DirectionName, (number[] | null)[]>>>;

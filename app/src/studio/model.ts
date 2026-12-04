@@ -15,6 +15,7 @@ import type {
 import { GATES, isAction, ITEM_GRID_REGISTRATION_NOTICE, SLOTS } from '../lib/items/items.ts';
 import { appearanceFinding } from '../lib/items/appearance-findings.ts';
 import { coverageGaps, missingFrames } from '../lib/dress/dress.ts';
+import { followView } from '../lib/compose/follow.ts';
 import {
 	DEFAULT_MOVE,
 	DIRECTIONS,
@@ -429,14 +430,19 @@ export function missingFramesNote(m: Manifest, it: Item): Message | '' {
 		move: moveLabel(moves[0], m.rig.animations)
 	});
 }
-/** No view of `anim` has every frame of the item, so the stage shows none of it there (an incomplete view is hidden whole). */
-export const notShownIn = (m: Manifest, it: Item, anim: string): boolean =>
-	m.rig.directions.every((d) => missingFrames(m, it, anim, d.id).length > 0);
+/** No view of `anim` has every frame of the item as Play mode shows it (followed frames count), so the stage shows none
+ *  of it there (an incomplete view is hidden whole). */
+export function notShownIn(p: Project, it: Item, anim: string): boolean {
+	const { manifest: m } = followView(p);
+	const shown = m.items.find((item) => item.id === it.id) ?? it;
+	return m.rig.directions.every((d) => missingFrames(m, shown, anim, d.id).length > 0);
+}
 /** Where Preview goes when the item is put on while `anim` does not show it: Standing, else the first move or State that
  *  shows it. Undefined when `anim` shows it or nothing does. */
-export function wearClip(m: Manifest, it: Item, anim: string): string | undefined {
-	if (!notShownIn(m, it, anim)) return;
-	const shows = (id: string) => id !== anim && !notShownIn(m, it, id);
+export function wearClip(p: Project, it: Item, anim: string): string | undefined {
+	if (!notShownIn(p, it, anim)) return;
+	const m = p.manifest;
+	const shows = (id: string) => id !== anim && !notShownIn(p, it, id);
 	return m.rig.animations.some((a) => a.id === DEFAULT_MOVE) && shows(DEFAULT_MOVE)
 		? DEFAULT_MOVE
 		: m.rig.animations.find((a) => shows(a.id))?.id;

@@ -586,6 +586,29 @@
 		"refitIntro": "Fitted for free from {from}’s item. Review these frames:",
 		"remakeToFit": "Create a version fitted to {name}.",
 		"moveGaps": "The item won’t show in some {move} frames facing {directions}.",
+		"moveFollowed": "In {move}, the item shows approximate frames that follow its joint.",
+		"clipFollowed": "Approximate: follows its joint",
+		"followHeading": "When a move has no frames for this item",
+		"followHide": "Hide",
+		"followJoint": {
+			"head": "Follow head",
+			"neck": "Follow neck",
+			"hand_r": "Follow right hand",
+			"hand_l": "Follow left hand",
+			"hip": "Follow waist",
+			"foot_r": "Follow right foot",
+			"foot_l": "Follow left foot"
+		},
+		"turnWith": {
+			"forearm": "Turn with forearm",
+			"lowerLeg": "Turn with lower leg",
+			"head": "Turn with head",
+			"body": "Turn with body"
+		},
+		"followNote": "It shows its Standing frame, moved with the joint. Generate the move for exact frames.",
+		"followHideNote": "It is hidden in moves it has no frames for.",
+		"followReset": "Use category default",
+		"followUnavailable": "Moves without joints or without a Standing frame to follow still hide it.",
 		"copyFrom": "Copy from {name}",
 		"copyFrames": {
 			"one": "Adds {n} missing frame to {name} from {from}. No generation needed.",
@@ -827,6 +850,17 @@
 		"behindBody": "Parts drawn behind the body stay behind it.",
 		"drawOrderUndo": "New items start here too. Undo puts it back.",
 		"behaviorNote": "How new items attach and where they start drawing. Copies settings, never items.",
+		"movesWith": "Moves with",
+		"movesWithNote": "In moves without their frames, items here can follow this joint.",
+		"joints": {
+			"head": "Head",
+			"neck": "Neck",
+			"hand_r": "Right hand",
+			"hand_l": "Left hand",
+			"hip": "Waist",
+			"foot_r": "Right foot",
+			"foot_l": "Left foot"
+		},
 		"right": "Right",
 		"left": "Left",
 		"creativeHint": "Creative hint",
@@ -1290,7 +1324,8 @@
 		"notInHistory": "This step is no longer in the history.",
 		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again.",
 		"showWholeUnder": "Show all of {name} under it",
-		"trimUnder": "Trim {name} under it"
+		"trimUnder": "Trim {name} under it",
+		"missingFrames": "Missing frames for {name}"
 	},
 	"export": {
 		"includesShared": "Includes shared artwork for {names}.",
@@ -1459,7 +1494,12 @@
 				"one": "{item} is missing {missing} of {count} frame for {view}",
 				"other": "{item} is missing {missing} of {count} frames for {view}"
 			},
-			"noFrames": "{item} has no frames for {views}"
+			"noFrames": "{item} has no frames for {views}",
+			"followed": "{item} follows its joint in {moves} (approximate frames)",
+			"followedCheck": {
+				"one": "{item}: {count} followed frame needs a look",
+				"other": "{item}: {count} followed frames need a look"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "You can download the source PNGs instead.",
@@ -3247,6 +3287,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "Includes {gens} gens for joint checks in {directions}.",
+		"jointChecks": "Includes {gens} gens to measure its joints, so gear without frames for it can follow them.",
+		"jointsUnmeasured": "The State was saved, but its joints could not be measured, so gear without frames for it stays hidden there. Fit its joints from Moves.",
+		"jointsPartly": "The State was saved, but some views have no joints, so gear without frames for it stays hidden in them. Fit its joints from Moves.",
 		"continueIntro": "You can finish the views that were never sent. Completed views will be kept.",
 		"continueAccount": "Reconnect with the original PixelLab key to continue this state.",
 		"continueViews": "Views kept: {kept}. Views to generate: {remaining}.",

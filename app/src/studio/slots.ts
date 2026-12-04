@@ -571,6 +571,8 @@ export interface SlotSettings {
 	profile: Exclude<SlotProfile, 'body'>;
 	icon: SlotIcon;
 	hand?: 'left' | 'right';
+	/** The joint a worn category's items follow in moves without their frames; its anchor when unset. */
+	joint?: NonNullable<Slot['joint']>;
 	above?: string;
 	hint: string;
 }
@@ -600,6 +602,10 @@ export function applySettings(m: Editable, key: string, o: SlotSettings) {
 	if (o.above && o.above !== drawsAbove(m, key)) setDrawsAbove(m, key, o.above);
 	setIcon(m, key, o.icon);
 	setHint(m, key, o.hint);
+	// Only where items are missing frames: attachment, depth and generation keep the anchor.
+	const after = m.slots.find((x) => x.id === key)!;
+	if (after.class !== 'held' && o.joint && o.joint !== after.anchor) after.joint = o.joint;
+	else delete after.joint;
 }
 /** Only a custom category's drawing changes: built-ins always show their behavior's icon. */
 export function setIcon(m: Pick<Manifest, 'slots'>, key: string, icon: SlotIcon) {

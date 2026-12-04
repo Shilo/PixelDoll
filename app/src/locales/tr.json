@@ -586,6 +586,29 @@
 		"refitIntro": "{from} karakterinin eşyasından ücretsiz uyarlandı. Bu kareleri kontrol et:",
 		"remakeToFit": "{name} için uyarlanmış bir sürüm oluştur.",
 		"moveGaps": "Eşya, {directions} yönündeki bazı {move} karelerinde görünmez.",
+		"moveFollowed": "Bu animasyonda ({move}) eşya, eklemini takip eden yaklaşık kareler gösterir.",
+		"clipFollowed": "Yaklaşık: eklemini takip eder",
+		"followHeading": "Bir animasyonda bu eşyanın karesi yoksa",
+		"followHide": "Gizle",
+		"followJoint": {
+			"head": "Başı takip et",
+			"neck": "Boynu takip et",
+			"hand_r": "Sağ eli takip et",
+			"hand_l": "Sol eli takip et",
+			"hip": "Beli takip et",
+			"foot_r": "Sağ ayağı takip et",
+			"foot_l": "Sol ayağı takip et"
+		},
+		"turnWith": {
+			"forearm": "Ön kolla birlikte döndür",
+			"lowerLeg": "Alt bacakla birlikte döndür",
+			"head": "Başla birlikte döndür",
+			"body": "Gövdeyle birlikte döndür"
+		},
+		"followNote": "Standing karesini eklemle birlikte kaydırarak gösterir. Tam kareler için animasyonu oluşturun.",
+		"followHideNote": "Karesi olmayan animasyonlarda gizlenir.",
+		"followReset": "Kategori varsayılanını kullan",
+		"followUnavailable": "Eklemi olmayan veya takip edilecek Standing karesi olmayan animasyonlarda gizli kalmaya devam eder.",
 		"copyFrom": "{name} karakterinden kopyalayın",
 		"copyFrames": {
 			"one": "{from} karakterinden {name} karakterine {n} eksik kare ekler. Üretim gerekmez.",
@@ -827,6 +850,17 @@
 		"behindBody": "Gövdenin arkasına çizilen parçalar arkada kalır.",
 		"drawOrderUndo": "Yeni eşyalar da bu sıradan başlar. Geri alarak önceki sıraya döndürebilirsiniz.",
 		"behaviorNote": "Yeni eşyaların nasıl takılacağını ve hangi sırada çizilmeye başlayacağını belirler. Yalnızca ayarları kopyalar, eşyaları değil.",
+		"movesWith": "Birlikte hareket ettiği eklem",
+		"movesWithNote": "Karesi olmayan animasyonlarda buradaki eşyalar bu eklemi takip edebilir.",
+		"joints": {
+			"head": "Baş",
+			"neck": "Boyun",
+			"hand_r": "Sağ el",
+			"hand_l": "Sol el",
+			"hip": "Bel",
+			"foot_r": "Sağ ayak",
+			"foot_l": "Sol ayak"
+		},
 		"right": "Sağ",
 		"left": "Sol",
 		"creativeHint": "Tasarım ipucu",
@@ -954,10 +988,8 @@
 		"favoriteSaveFailed": "Favoriler kaydedilemedi. Tekrar deneyin.",
 		"moveItemTo": "Yuvaya taşı",
 		"dragItem": "{name} sürükleniyor. Başka bir yuvaya bırak.",
-
 		"moveItemBack": "Eşya işlemlerine dön",
 		"moveItemTookOff": "{names} çıkarıldı.",
-
 		"itemMoved": "{name}, {label} yuvasına taşındı.",
 		"itemMoveBusy": "Bu eşyayı taşımadan önce ilgili üretimi tamamla veya iptal et.",
 		"itemMoveChanged": "Eşya veya yuva değişti. Tekrar dene.",
@@ -1290,7 +1322,8 @@
 		"notInHistory": "Bu adım artık geçmişte değil.",
 		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin.",
 		"showWholeUnder": "Altındaki {name} tamamen gösterilsin",
-		"trimUnder": "Altındaki {name} kırpılsın"
+		"trimUnder": "Altındaki {name} kırpılsın",
+		"missingFrames": "Eksik kareler: {name}"
 	},
 	"export": {
 		"includesShared": "{names} için paylaşılan çizimleri içerir.",
@@ -1459,7 +1492,12 @@
 				"one": "{item}, {view} görünümü için {count} kareden {missing} tanesi eksik",
 				"other": "{item}, {view} görünümü için {count} kareden {missing} tanesi eksik"
 			},
-			"noFrames": "{item} için şu görünümlerde hiç kare yok: {views}"
+			"noFrames": "{item} için şu görünümlerde hiç kare yok: {views}",
+			"followed": "Eşya {item}, şu animasyonlarda eklemini takip eder: {moves} (yaklaşık kareler)",
+			"followedCheck": {
+				"one": "Eşya {item}: takip eden {count} kare kontrol edilmeli",
+				"other": "Eşya {item}: takip eden {count} kare kontrol edilmeli"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "Bunun yerine kaynak PNG dosyalarını indirebilirsiniz.",
@@ -3247,6 +3285,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "{directions} için eklem denetimine harcanan {gens} gen dahildir.",
+		"jointChecks": "Eklemlerini ölçmek için {gens} gens içerir; böylece karesi olmayan eşyalar onları takip edebilir.",
+		"jointsUnmeasured": "State kaydedildi ancak eklemleri ölçülemedi, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
+		"jointsPartly": "State kaydedildi ancak bazı görünümlerde eklem yok, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
 		"continueIntro": "Hiç gönderilmemiş görünümleri tamamlayabilirsiniz. Tamamlanan görünümler korunur.",
 		"continueAccount": "Bu duruma devam etmek için ilk PixelLab anahtarınızla yeniden bağlanın.",
 		"continueViews": "Korunan görünümler: {kept}. Oluşturulacak görünümler: {remaining}.",
@@ -3472,7 +3513,6 @@
 			"discardDraft": "{when} tarihli taslağı sil",
 			"discardDraftBody": "Seçili taslak silinecek.",
 			"effect": "Gövde düzenlemeleri, uyum kontrolüne kadar ekipmanı gizleyebilir.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Arka parça",

@@ -575,6 +575,29 @@
 		"refitIntro": "Disesuaikan gratis dari item {from}. Periksa frame berikut:",
 		"remakeToFit": "Buat versi yang disesuaikan untuk {name}.",
 		"moveGaps": "Item tidak akan terlihat di sebagian frame {move} yang menghadap {directions}.",
+		"moveFollowed": "Di {move}, item menampilkan frame perkiraan yang mengikuti sendinya.",
+		"clipFollowed": "Perkiraan: mengikuti sendinya",
+		"followHeading": "Saat animasi tidak punya frame untuk item ini",
+		"followHide": "Sembunyikan",
+		"followJoint": {
+			"head": "Ikuti kepala",
+			"neck": "Ikuti leher",
+			"hand_r": "Ikuti tangan kanan",
+			"hand_l": "Ikuti tangan kiri",
+			"hip": "Ikuti pinggang",
+			"foot_r": "Ikuti kaki kanan",
+			"foot_l": "Ikuti kaki kiri"
+		},
+		"turnWith": {
+			"forearm": "Putar dengan lengan bawah",
+			"lowerLeg": "Putar dengan tungkai bawah",
+			"head": "Putar dengan kepala",
+			"body": "Putar dengan tubuh"
+		},
+		"followNote": "Menampilkan frame Standing-nya, digeser bersama sendi. Buat animasinya untuk frame yang tepat.",
+		"followHideNote": "Disembunyikan di animasi yang tidak punya frame-nya.",
+		"followReset": "Gunakan bawaan kategori",
+		"followUnavailable": "Animasi tanpa sendi atau tanpa frame Standing untuk diikuti tetap menyembunyikannya.",
 		"copyFrom": "Salin dari {name}",
 		"copyFrames": {
 			"other": "Menambahkan {n} frame yang hilang ke {name} dari {from}. Tidak perlu pembuatan."
@@ -804,6 +827,17 @@
 		"behindBody": "Bagian yang digambar di belakang tubuh tetap berada di belakangnya.",
 		"drawOrderUndo": "Item baru juga mulai di sini. Pilih Urungkan untuk mengembalikan urutannya.",
 		"behaviorNote": "Menentukan cara item baru dipasang dan posisi awalnya dalam urutan lapisan. Hanya pengaturan yang disalin, bukan item.",
+		"movesWith": "Bergerak bersama",
+		"movesWithNote": "Di animasi tanpa frame-nya, item di sini dapat mengikuti sendi ini.",
+		"joints": {
+			"head": "Kepala",
+			"neck": "Leher",
+			"hand_r": "Tangan kanan",
+			"hand_l": "Tangan kiri",
+			"hip": "Pinggang",
+			"foot_r": "Kaki kanan",
+			"foot_l": "Kaki kiri"
+		},
 		"right": "Kanan",
 		"left": "Kiri",
 		"creativeHint": "Petunjuk kreatif",
@@ -929,10 +963,8 @@
 		"favoriteSaveFailed": "Favorit tidak dapat disimpan. Coba lagi.",
 		"moveItemTo": "Pindahkan ke slot",
 		"dragItem": "Menyeret {name}. Lepaskan di slot lain.",
-
 		"moveItemBack": "Kembali ke tindakan item",
 		"moveItemTookOff": "Melepas {names}.",
-
 		"itemMoved": "{name} dipindahkan ke {label}.",
 		"itemMoveBusy": "Selesaikan atau buang generasi terkait sebelum memindahkan item ini.",
 		"itemMoveChanged": "Item atau slot berubah. Coba lagi.",
@@ -1254,7 +1286,8 @@
 		"notInHistory": "Langkah ini sudah tidak ada di riwayat.",
 		"saveFailed": "Perubahan terakhir Anda tidak dapat disimpan. Atasi kesalahan penyimpanan, lalu coba lagi.",
 		"showWholeUnder": "Tampilkan {name} utuh di bawahnya",
-		"trimUnder": "Pangkas {name} di bawahnya"
+		"trimUnder": "Pangkas {name} di bawahnya",
+		"missingFrames": "Frame yang kurang untuk {name}"
 	},
 	"export": {
 		"includesShared": "Menyertakan gambar bersama untuk {names}.",
@@ -1416,7 +1449,11 @@
 			"missingFacing": {
 				"other": "{item} tidak memiliki {missing} dari {count} frame untuk {view}"
 			},
-			"noFrames": "{item} tidak memiliki frame untuk {views}"
+			"noFrames": "{item} tidak memiliki frame untuk {views}",
+			"followed": "{item} mengikuti sendinya di {moves} (frame perkiraan)",
+			"followedCheck": {
+				"other": "{item}: {count} frame yang mengikuti sendi perlu dicek"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "Sebagai gantinya, Anda dapat mengunduh PNG sumber.",
@@ -3162,6 +3199,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "Termasuk {gens} gens untuk pemeriksaan sendi pada {directions}.",
+		"jointChecks": "Termasuk {gens} gens untuk mengukur sendinya, agar item tanpa frame untuknya dapat mengikutinya.",
+		"jointsUnmeasured": "State tersimpan, tetapi sendinya tidak dapat diukur, jadi item tanpa frame untuknya tetap tersembunyi di sana. Sesuaikan sendinya dari Animasi.",
+		"jointsPartly": "State tersimpan, tetapi beberapa tampilan tidak punya sendi, jadi item tanpa frame untuknya tetap tersembunyi di sana. Sesuaikan sendinya dari Animasi.",
 		"continueIntro": "Anda dapat menyelesaikan tampilan yang belum pernah dikirim. Tampilan yang sudah selesai akan disimpan.",
 		"continueAccount": "Hubungkan kembali dengan kunci PixelLab awal untuk melanjutkan status ini.",
 		"continueViews": "Tampilan yang disimpan: {kept}. Tampilan yang akan dibuat: {remaining}.",
@@ -3386,7 +3426,6 @@
 			"discardDraft": "Buang draf dari {when}",
 			"discardDraftBody": "Draf yang dipilih akan dihapus.",
 			"effect": "Edit tubuh dapat menyembunyikan perlengkapan hingga kecocokan ditinjau.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Belakang",

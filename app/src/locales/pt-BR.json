@@ -586,6 +586,29 @@
 		"refitIntro": "Adaptado de graça a partir do item de {from}. Confira estes quadros:",
 		"remakeToFit": "Crie uma versão ajustada para {name}.",
 		"moveGaps": "O item não aparece em alguns quadros de {move} voltados para {directions}.",
+		"moveFollowed": "Em {move}, o item mostra quadros aproximados que seguem a articulação.",
+		"clipFollowed": "Aproximado: segue a articulação",
+		"followHeading": "Quando uma animação não tem quadros deste item",
+		"followHide": "Ocultar",
+		"followJoint": {
+			"head": "Seguir a cabeça",
+			"neck": "Seguir o pescoço",
+			"hand_r": "Seguir a mão direita",
+			"hand_l": "Seguir a mão esquerda",
+			"hip": "Seguir a cintura",
+			"foot_r": "Seguir o pé direito",
+			"foot_l": "Seguir o pé esquerdo"
+		},
+		"turnWith": {
+			"forearm": "Girar com o antebraço",
+			"lowerLeg": "Girar com a perna",
+			"head": "Girar com a cabeça",
+			"body": "Girar com o corpo"
+		},
+		"followNote": "Mostra o quadro de Standing, movido com a articulação. Gere a animação para ter quadros exatos.",
+		"followHideNote": "Fica oculto nas animações em que não tem quadros.",
+		"followReset": "Usar o padrão da categoria",
+		"followUnavailable": "Animações sem articulações ou sem um quadro de Standing para seguir continuam a ocultá-lo.",
 		"copyFrom": "Copiar de {name}",
 		"copyFrames": {
 			"one": "Adiciona {n} quadro ausente a {name} a partir de {from}. Não precisa gerar.",
@@ -827,6 +850,17 @@
 		"behindBody": "As partes desenhadas atrás do corpo continuam atrás.",
 		"drawOrderUndo": "Novos itens também começam aqui. Use Desfazer para voltar ao ponto anterior.",
 		"behaviorNote": "Como os novos itens se prendem ao corpo e em que camada começam. Copia as configurações, nunca os itens.",
+		"movesWith": "Move-se com",
+		"movesWithNote": "Nas animações sem os quadros deles, os itens daqui podem seguir esta articulação.",
+		"joints": {
+			"head": "Cabeça",
+			"neck": "Pescoço",
+			"hand_r": "Mão direita",
+			"hand_l": "Mão esquerda",
+			"hip": "Cintura",
+			"foot_r": "Pé direito",
+			"foot_l": "Pé esquerdo"
+		},
 		"right": "Direita",
 		"left": "Esquerda",
 		"creativeHint": "Dica criativa",
@@ -955,10 +989,8 @@
 		"favoriteSaveFailed": "Não foi possível salvar os favoritos. Tente novamente.",
 		"moveItemTo": "Mover para espaço",
 		"dragItem": "Arrastando {name}. Solte em outro espaço.",
-
 		"moveItemBack": "Voltar às ações do item",
 		"moveItemTookOff": "{names} saiu do visual.",
-
 		"itemMoved": "{name} foi movido para {label}.",
 		"itemMoveBusy": "Conclua ou descarte a geração relacionada antes de mover este item.",
 		"itemMoveChanged": "O item ou o espaço mudou. Tente novamente.",
@@ -1292,7 +1324,8 @@
 		"notInHistory": "Esta etapa não está mais no histórico.",
 		"saveFailed": "Não foi possível salvar suas últimas alterações. Resolva o erro de armazenamento e tente novamente.",
 		"showWholeUnder": "Mostrar {name} inteiro embaixo",
-		"trimUnder": "Recortar {name} embaixo"
+		"trimUnder": "Recortar {name} embaixo",
+		"missingFrames": "Quadros que faltam em {name}"
 	},
 	"export": {
 		"includesShared": "Inclui a arte compartilhada de {names}.",
@@ -1463,7 +1496,12 @@
 				"one": "Em {item}, falta {missing} de {count} quadro para {view}",
 				"other": "Em {item}, faltam {missing} de {count} quadros para {view}"
 			},
-			"noFrames": "{item} não tem quadros para {views}"
+			"noFrames": "{item} não tem quadros para {views}",
+			"followed": "{item} segue a articulação em {moves} (quadros aproximados)",
+			"followedCheck": {
+				"one": "{item}: {count} quadro seguido precisa de revisão",
+				"other": "{item}: {count} quadros seguidos precisam de revisão"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "Como alternativa, você pode baixar os PNGs originais.",
@@ -3255,6 +3293,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "Inclui {gens} gens para verificar as articulações em {directions}.",
+		"jointChecks": "Inclui {gens} gens para medir as articulações, assim os itens sem quadros para ele podem segui-las.",
+		"jointsUnmeasured": "O State foi salvo, mas não foi possível medir as articulações, então os itens sem quadros para ele ficam ocultos nele. Ajuste as articulações em Animações.",
+		"jointsPartly": "O State foi salvo, mas algumas vistas não têm articulações, então os itens sem quadros para ele ficam ocultos nelas. Ajuste as articulações em Animações.",
 		"continueIntro": "Você pode concluir as vistas que nunca foram enviadas. As vistas concluídas serão mantidas.",
 		"continueAccount": "Reconecte-se com a chave original do PixelLab para continuar este estado.",
 		"continueViews": "Vistas mantidas: {kept}. Vistas a gerar: {remaining}.",
@@ -3480,7 +3521,6 @@
 			"discardDraft": "Descartar rascunho de {when}",
 			"discardDraftBody": "O rascunho selecionado será excluído.",
 			"effect": "Alterações no corpo podem ocultar o equipamento até a revisão do ajuste.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Parte de trás",

@@ -43,6 +43,7 @@ import { checkExportIdentity } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
 import { projectBodyFittingForExport } from './body-fitting.ts';
+import { followInfo, materializeFollow } from '../compose/follow.ts';
 
 import {
 	actionSheets,
@@ -226,6 +227,9 @@ export async function exportFiles(
 			problem: 'The body frames no longer match this character.',
 			problemMessage: message('export.problem.bodyMismatch')
 		};
+	// Gear without frames for a move follows its slot's joint (joint-follow.md); every file below reads the filled cells,
+	// derived clips included.
+	const followed = await materializeFollow(engineSource);
 	// Play mode's attacks and jumps made from another clip (derivedClips.ts) ship as ordinary one-shot clips, so every
 	// runtime plays them as Play mode does. RPG Maker sheets hold only walking frames.
 	const derivedSpecs = o.engines.some((engine) => engine.startsWith('rpg-maker'))
@@ -234,8 +238,8 @@ export async function exportFiles(
 				...new Set(
 					Object.values(o.roles ?? {}).flatMap((list) => (list ?? []).map(({ clip }) => clip))
 				)
-			].flatMap((id) => deriveClip(engineSource, id) ?? []);
-	const { project: derivedSource, ids: derivedIds } = addDerivedClips(engineSource, derivedSpecs);
+			].flatMap((id) => deriveClip(followed, id) ?? []);
+	const { project: derivedSource, ids: derivedIds } = addDerivedClips(followed, derivedSpecs);
 	const p = projectExportIdentity(await withTuckVariants(derivedSource), o.itemIds); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
 	const errors = validate(p, { exported: true });
 	const errorMessages: (Message | undefined)[] = errors.map(() => undefined);
@@ -330,6 +334,27 @@ export async function exportFiles(
 					message('export.gaps.noFrames', { item: item.name, views: whole.map(({ view }) => view) })
 				);
 		}
+	}
+	// Followed frames are approximate: name them, and the ones a check flagged, so they can be drawn for real.
+	for (const [id, { cells, checks }] of followInfo(followed)) {
+		const item = followed.manifest.items.find((it) => it.id === id);
+		if (!item) continue;
+		const clips = [...new Set(cells.map((key) => key.split('/')[0]!))];
+		warnings.push(`${item.name}: Follows its joint in ${clips.join(', ')} (approximate frames).`);
+		warningMessages.set(
+			warnings.at(-1)!,
+			message('export.gaps.followed', {
+				item: item.name,
+				moves: clips.map((move) => ({ move }))
+			})
+		);
+		const flagged = Object.keys(checks).length;
+		if (!flagged) continue;
+		warnings.push(`${item.name}: ${flagged} followed frames need a look.`);
+		warningMessages.set(
+			warnings.at(-1)!,
+			message('export.gaps.followedCheck', { item: item.name, count: flagged })
+		);
 	}
 	if (rpg && o.engines.length > 1)
 		return {

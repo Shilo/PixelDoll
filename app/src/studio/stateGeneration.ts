@@ -51,6 +51,8 @@ import {
 	stateReviewReceipts
 } from './stateRecovery.ts';
 import { groundToSource } from './stateGrounding.ts';
+import { measureNewStateJoints } from './stateJointFit.ts';
+import { EST } from './movePricing.ts';
 import {
 	artworkSide,
 	customShapes,
@@ -85,6 +87,8 @@ export interface StateAttempt {
 	/** Made from the Riding pose idea, so the review checks it as a riding stance. */
 	riding?: boolean;
 	plan: ReadyStatePlan & { cost: StateGenerationCost };
+	/** Generations approved, in the shown price, to measure the saved State's joints so gear can follow it. */
+	measureJoints?: number;
 	continuation?: {
 		model: StateGenerationModel;
 		description: string;
@@ -121,6 +125,8 @@ export interface PreparedState {
 	plan?: StateAttempt['plan'];
 	cost: StateGenerationCost;
 	jointFit?: { quote: Awaited<ReturnType<typeof quoteItemJoints>>; directions: DirectionName[] };
+	/** Generations included in `cost` to measure the new State's joints once it is saved (joint-follow.md). */
+	measureJoints?: number;
 	parentName?: string;
 }
 
@@ -148,6 +154,7 @@ export interface StateReview {
 	ungrounded: Partial<Record<DirectionName, Img>>;
 	provenance: ReturnType<typeof provOf>[];
 	childId?: string;
+	measureJoints?: number;
 }
 
 type StateErrorKey =
@@ -314,6 +321,15 @@ function costWithJoints(cost: StateGenerationCost, jointFit: PreparedState['join
 			}
 		: cost;
 }
+
+const withMeasuring = (cost: StateGenerationCost, generations: number | undefined) =>
+	generations
+		? {
+				kind: 'estimate' as const,
+				minGenerations: +(cost.minGenerations + generations).toFixed(2),
+				maxGenerations: +(cost.maxGenerations + generations).toFixed(2)
+			}
+		: cost;
 
 async function routeRidingState(
 	rec: StoredProject,
@@ -526,7 +542,13 @@ async function prepareStatePlan(
 			'PixelLab could not confirm this account. Check your connection and try again.',
 			'connect'
 		);
-	for (const route of [endpoint, ...(jointFit?.quote.generations ? ['/estimate-skeleton'] : [])]) {
+	// A State drawn without a skeleton gets its joints measured once saved, so gear can follow it: one check per drawn facing.
+	const measureJoints =
+		endpoint === '/animate-with-skeleton-v3' ? undefined : +(source.views.length * EST).toFixed(2);
+	for (const route of [
+		endpoint,
+		...(jointFit?.quote.generations || measureJoints ? ['/estimate-skeleton'] : [])
+	]) {
 		const restriction = planRestriction(app.balance, {
 			method: 'POST',
 			endpoint: route,
@@ -547,8 +569,9 @@ async function prepareStatePlan(
 		sourceVersion: source.version,
 		keyRevision,
 		plan: candidate && { ...candidate, cost },
-		cost: costWithJoints(cost, jointFit),
+		cost: withMeasuring(costWithJoints(cost, jointFit), measureJoints),
 		jointFit,
+		...(measureJoints && { measureJoints }),
 		parentName
 	};
 }
@@ -686,7 +709,8 @@ async function readReview(
 		token: attempt.token,
 		sourceVersion: attempt.sourceVersion,
 		endpoint: plan.endpoint,
-		provenance: records.map((record) => provOf(record))
+		provenance: records.map((record) => provOf(record)),
+		...(attempt.measureJoints && { measureJoints: attempt.measureJoints })
 	};
 }
 
@@ -816,7 +840,8 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		...(riding && { riding }),
 		source: { ...sourceFrame },
 		sourceVersion: source.version,
-		plan
+		plan,
+		...(prepared.measureJoints && { measureJoints: prepared.measureJoints })
 	};
 	const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 	const parentLooks = characterLooks(rec);
@@ -1277,4 +1302,5 @@ async function publishState(review: StateReview, riding: boolean): Promise<void>
 	ui.frame = 0;
 	ui.tab = 'states';
 	toast(message(riding ? 'stateGeneration.savedRiding' : 'stateGeneration.saved'));
+	if (review.measureJoints) void measureNewStateJoints(projectId, id, review.measureJoints);
 }

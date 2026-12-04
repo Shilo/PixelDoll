@@ -42,6 +42,7 @@
 		blockedByWork
 	} from './state.svelte.ts';
 	import { bakedFrame, composeCell, equipped } from '../lib/compose/compose.ts';
+	import { followView } from '../lib/compose/follow.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import { clipItemCoverage, clipMissingItems } from './itemGeneration.ts';
 	import { savedClipItemGeneration } from './savedClipItemGeneration.ts';
@@ -109,7 +110,8 @@
 	// ---------- preview: the character as dressed now, every facing, one shared crop ----------
 	const rows = $derived.by((): Img[][] => {
 		void doc.rev;
-		const project = view.project;
+		// Shown as Play mode and exports draw it: joint follow fills item gaps.
+		const project = view.project && followView(view.project);
 		if (!project || !clip || !m) return [];
 		const items = view.items;
 		const bounds = bakedFrame({ ...project.manifest, items: equipped(project.manifest, items) });

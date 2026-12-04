@@ -14,8 +14,10 @@
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import GroupIcon from './GroupIcon.svelte';
 	import * as db from '../lib/store/db.ts';
-	import type { SlotIcon, SlotProfile } from '../lib/store/manifest.ts';
+	import type { Slot, SlotIcon, SlotProfile } from '../lib/store/manifest.ts';
+	type FollowJoint = NonNullable<Slot['joint']>;
 	import { savedProfile } from '../lib/items/slots.ts';
+	import { FOLLOW_JOINTS, followJoint } from '../lib/compose/follow.ts';
 	import {
 		ui,
 		doc,
@@ -151,6 +153,7 @@
 		behavior: '' as SlotProfile,
 		icon: 'accessory' as SlotIcon,
 		hand: 'right',
+		joint: 'neck' as FollowJoint,
 		above: '',
 		hint: ''
 	});
@@ -174,6 +177,8 @@
 				: slotDef(m, p);
 	const handOfBehavior = (p: SlotProfile) =>
 		behaviorDef(p)?.anchor === 'hand_l' ? 'left' : 'right';
+	/** The joint a behavior's items follow; plain accessories sit at the neck. */
+	const jointOfBehavior = (p: SlotProfile): FollowJoint => followJoint(behaviorDef(p)) ?? 'neck';
 	const heldChoice = $derived(behaviorDef(form.behavior)?.class === 'held');
 	let startForm = '';
 	// The form starts from the slot's saved settings once.
@@ -185,6 +190,7 @@
 			behavior: savedProfile(def.profile) ?? 'accessory',
 			icon: savedProfile(def.icon ?? def.profile) ?? 'accessory',
 			hand: def.anchor === 'hand_l' ? 'left' : 'right',
+			joint: followJoint(def) ?? 'neck',
 			above: drawsAbove(m, edited.key),
 			hint: def.promptTemplate ?? ''
 		};
@@ -224,7 +230,7 @@
 				label: form.name,
 				profile: form.behavior as Exclude<SlotProfile, 'body'>,
 				icon: form.icon,
-				...(heldChoice ? { hand: form.hand as 'left' | 'right' } : {}),
+				...(heldChoice ? { hand: form.hand as 'left' | 'right' } : { joint: form.joint }),
 				...(form.above !== startAbove ? { above: form.above } : {}),
 				hint: form.hint
 			});
@@ -332,6 +338,7 @@
 						bind:value={form.behavior}
 						onchange={() => {
 							form.hand = handOfBehavior(form.behavior);
+							form.joint = jointOfBehavior(form.behavior);
 							followDepth();
 						}}
 						disabled={!!locked}
@@ -365,6 +372,21 @@
 						{/each}
 					</div>
 				</div>
+			{:else}
+				<label class="field"
+					><span class="label">{t('slotsSheet.movesWith')}</span>
+					<span class="select-wrap boxed"
+						><select
+							class="bu-select select"
+							bind:value={form.joint}
+							aria-describedby="slot-joint-note"
+							>{#each FOLLOW_JOINTS as joint (joint)}<option value={joint}
+									>{t(`slotsSheet.joints.${joint}`)}</option
+								>{/each}</select
+						><ChevronDown size={12} /></span
+					>
+				</label>
+				<p class="faint small" id="slot-joint-note">{t('slotsSheet.movesWithNote')}</p>
 			{/if}
 			<div class="field">
 				<span class="label" id="slot-icon-label">{t('slotsSheet.icon')}</span>

@@ -49,7 +49,7 @@
 	const move = $derived(displayMove(clip, m?.rig.animations ?? []));
 	const on = $derived(!!it && doc.items[it.slot] === it.id && !doc.drafts[it.slot]);
 	/** Where Preview goes when it is put on (wear in state.svelte.ts), named on the Wear row. */
-	const shownIn = $derived(m && it && wearClip(m, it, clip));
+	const shownIn = $derived(store.project && it && wearClip(store.project, it, clip));
 	const pending = $derived(!!it && pendingMoves(projectId, it.id).some((spec) => spec.id === clip));
 	const choice = $derived(currentItemDrawing());
 	const record = $derived(activeStoredProject(projectId));

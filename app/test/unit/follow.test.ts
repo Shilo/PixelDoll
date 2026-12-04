@@ -1,0 +1,393 @@
+import { expect, test } from 'vitest';
+import {
+	followAngle,
+	followDefault,
+	followInfo,
+	followMode,
+	followPixels,
+	followView,
+	materializeFollow
+} from '../../src/lib/compose/follow.ts';
+import { composeCell, layerCell, missingCells } from '../../src/lib/runtime/paperdoll.js';
+import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { LABELS } from '../../src/lib/rig/poses.ts';
+import { cellHash, DEFAULT_MOVE, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
+import { exportFiles } from '../../src/lib/export/export.ts';
+import { SLOTS } from '../../src/lib/items/slots.ts';
+import {
+	CURRENT_FORMAT,
+	type DirectionName,
+	type Item,
+	type Layer,
+	type Project,
+	type Sha256
+} from '../../src/lib/store/manifest.ts';
+
+type Px = [number, number];
+const POSE: Record<string, Px> = {
+	NOSE: [32, 14],
+	NECK: [32, 20],
+	'RIGHT SHOULDER': [28, 22],
+	'RIGHT ELBOW': [27, 30],
+	'RIGHT ARM': [27, 36],
+	'LEFT SHOULDER': [36, 22],
+	'LEFT ELBOW': [37, 30],
+	'LEFT ARM': [37, 36],
+	'RIGHT HIP': [30, 40],
+	'RIGHT KNEE': [30, 48],
+	'RIGHT LEG': [30, 56],
+	'LEFT HIP': [34, 40],
+	'LEFT KNEE': [34, 48],
+	'LEFT LEG': [34, 56],
+	'RIGHT EYE': [30, 13],
+	'LEFT EYE': [34, 13],
+	'RIGHT EAR': [28, 14],
+	'LEFT EAR': [36, 14]
+};
+/** POSE moved by (dx, dy) with some joints elsewhere, as normalized keypoints. */
+const pose = (dx = 0, dy = 0, at: Record<string, Px> = {}): Keypoint[] =>
+	LABELS.map((label) => {
+		const [x, y] = at[label] ?? POSE[label];
+		return { label, x: (x + dx + 0.5) / 64, y: (y + dy + 0.5) / 64 };
+	});
+const fill = (im: Img, x0: number, y0: number, w: number, h: number, rgba: number[]) => {
+	for (let y = y0; y < y0 + h; y++)
+		for (let x = x0; x < x0 + w; x++) im.data.set(rgba, (y * im.w + x) * 4);
+};
+const opaque = (im: Img) => {
+	const out: string[] = [];
+	for (let i = 0; i < im.w * im.h; i++)
+		if (im.data[i * 4 + 3]) out.push(`${i % im.w},${Math.floor(i / im.w)}`);
+	return out.sort();
+};
+const h = (c: string) => `sha256:${c.repeat(64)}` as Sha256;
+
+/** A 64 px character: south drawn, east drawn and west mirroring east; a standing Default and a two-frame walk whose second
+ *  frame moves the body 3 px right and 2 px down and raises the right forearm to horizontal. A held sword (1 x 12 blade
+ *  above a 3 px guard) and a hat on the head have Standing art only. */
+function character(o: { follow?: Item['follow']; slot?: string; walk1?: Record<string, Px> } = {}) {
+	const images = new Map<string, Img>();
+	const body = makeImg(64, 64);
+	fill(body, 26, 12, 12, 48, [180, 120, 90, 255]);
+	images.set(h('b'), body);
+	const sword = makeImg(64, 64);
+	fill(sword, 27, 24, 1, 12, [200, 200, 210, 255]);
+	fill(sword, 26, 36, 3, 1, [90, 60, 30, 255]);
+	images.set(h('s'), sword);
+	const walk = [pose(), pose(3, 2, o.walk1 ?? { 'RIGHT ELBOW': [21, 34], 'RIGHT ARM': [27, 34] })];
+	const rest = pose();
+	const rig: Rig = {
+		cell: { w: 64, h: 64 },
+		pivot: { x: 32, y: 60 },
+		directions: [{ id: 'south' }, { id: 'east' }, { id: 'west', mirrorOf: 'east' }],
+		animations: [
+			{ id: DEFAULT_MOVE, cells: 1, loop: true, frames: [{ cell: 0, ms: 100 }] },
+			{
+				id: 'walk',
+				cells: 2,
+				loop: true,
+				frames: [
+					{ cell: 0, ms: 100 },
+					{ cell: 1, ms: 100 }
+				],
+				sources: {
+					south: { route: 'skeleton-v3', reference: h('b'), keypoints: walk, provenance: [] },
+					east: { route: 'skeleton-v3', reference: h('b'), keypoints: walk, provenance: [] }
+				}
+			}
+		],
+		baseItem: 'base',
+		baseHash: h('0'),
+		rest: {
+			south: { image: h('b'), keypoints: rest },
+			east: { image: h('b'), keypoints: rest }
+		}
+	} as Rig;
+	const slot = o.slot ?? 'main_hand';
+	const items: Item[] = [
+		{
+			id: 'base',
+			name: 'Body',
+			slot: 'body',
+			status: 'accepted',
+			mirror: 'flip',
+			materials: [],
+			prompt: '',
+			baseHash: h('0'),
+			provenance: [],
+			layers: [
+				{
+					id: 'main',
+					role: 'fg',
+					z: 10,
+					cells: {
+						[DEFAULT_MOVE]: { south: [h('b')], east: [h('b')] },
+						walk: { south: [h('b'), h('b')], east: [h('b'), h('b')] }
+					}
+				}
+			]
+		},
+		{
+			id: 'sword',
+			name: 'Sword',
+			slot,
+			status: 'accepted',
+			mirror: 'flip',
+			materials: [],
+			prompt: '',
+			baseHash: h('0'),
+			provenance: [],
+			coverage: [`${DEFAULT_MOVE}/south/0`, `${DEFAULT_MOVE}/east/0`],
+			...(o.follow ? { follow: o.follow } : {}),
+			layers: [
+				{
+					id: 'main',
+					role: 'fg',
+					z: 150,
+					cells: { [DEFAULT_MOVE]: { south: [h('s')], east: [h('s')] } }
+				}
+			]
+		}
+	];
+	const project: Project = {
+		manifest: {
+			format: 1,
+			rig,
+			slots: SLOTS.map((s) => ({ ...s })),
+			items,
+			materials: [],
+			presets: []
+		} as unknown as Project['manifest'],
+		images
+	};
+	return project;
+}
+const cellOf = (p: Project, clip: string, dir: 'south' | 'east' | 'west', i: number) => {
+	const sword = p.manifest.items.find((it) => it.id === 'sword')!;
+	return layerCell(p, sword.layers[0], clip, dir, i);
+};
+
+test('defaults: held turns, head and back move, worn and hair hide, a custom slot follows what it copies', () => {
+	const slot = (id: string) => SLOTS.find((s) => s.id === id)!;
+	expect(followDefault(slot('main_hand'))).toBe('turn');
+	expect(followDefault(slot('off_hand'))).toBe('turn');
+	expect(followDefault(slot('head'))).toBe('move');
+	expect(followDefault(slot('back'))).toBe('move');
+	expect(followDefault(slot('hair'))).toBe('off');
+	expect(followDefault(slot('torso_outer'))).toBe('off');
+	expect(followDefault({ ...slot('head'), id: 'crown', profile: 'head' })).toBe('move');
+	expect(
+		followDefault({ id: 'pouch', z: 55, class: 'worn', anchor: 'neck', profile: 'accessory' })
+	).toBe('off');
+	expect(followDefault({ ...slot('main_hand'), id: 'lantern', profile: 'off_hand' })).toBe('turn');
+	expect(followDefault(slot('body'))).toBe('off');
+});
+
+test('the body never follows and an explicit choice beats the slot default', () => {
+	const p = character({ follow: 'off' });
+	const m = p.manifest;
+	expect(followMode(m, m.items[0])).toBe('off');
+	expect(followMode(m, m.items[1])).toBe('off');
+	expect(followView(p)).toBe(p);
+});
+
+test('move: the Standing art is copied exactly, shifted by the joint, in every drawn and mirrored facing', () => {
+	const p = character({ follow: 'move', walk1: {} });
+	const view = followView(p);
+	expect(view).not.toBe(p);
+	const standing = p.images.get(h('s'))!;
+	const first = cellOf(view, 'walk', 'south', 0);
+	expect(first.valid).toBe(true);
+	expect(opaque(first.image!)).toEqual(opaque(standing));
+	const second = cellOf(view, 'walk', 'south', 1);
+	const shifted = opaque(standing).map((s) => {
+		const [x, y] = s.split(',').map(Number);
+		return `${x + 3},${y + 2}`;
+	});
+	expect(opaque(second.image!)).toEqual(shifted.sort());
+	// West mirrors east: the filled east row is read, so the whole clip is drawn there too.
+	const sword = view.manifest.items[1];
+	const read = (l: Layer, c: string, d: DirectionName, i: number) => layerCell(view, l, c, d, i);
+	for (const dir of ['south', 'east', 'west'] as const)
+		expect(missingCells(view.manifest, sword, 'walk', dir, [0, 1], read)).toEqual([]);
+	expect(sword.coverage).toContain('walk/east/1');
+	expect(followInfo(view).get('sword')!.cells).toEqual([
+		'walk/south/0',
+		'walk/south/1',
+		'walk/east/0',
+		'walk/east/1'
+	]);
+	// The source project is unchanged and the view is memoized.
+	expect(p.manifest.items[1].layers[0].cells!.walk).toBeUndefined();
+	expect(followView(p)).toBe(view);
+	expect(followView(view)).toBe(view);
+});
+
+test('turn: the item turns with the forearm about the wrist; a straight-down to horizontal forearm turns 90 degrees', () => {
+	const p = character({ follow: 'turn' });
+	const view = followView(p);
+	const turned = cellOf(view, 'walk', 'south', 1).image!;
+	// Standing forearm points down (elbow 27,30 to wrist 27,36); frame 1 points right (21,34 to 27,34): -90 degrees.
+	// The blade (27, 24..35) above the wrist at (27, 36) turns counterclockwise to the left of the new wrist (30, 36).
+	const blade = opaque(turned).filter((s) => s.endsWith(',36') && +s.split(',')[0] < 30);
+	expect(blade.length).toBeGreaterThanOrEqual(12);
+	expect(followInfo(view).get('sword')!.checks).toEqual({});
+});
+
+test('turn: angles inside the dead band stay put, larger ones snap to 22.5 degree steps, a foreshortened bone keeps Standing', () => {
+	expect(followAngle({ x: 0, y: 6 }, { x: 1, y: 6 })).toEqual({ angle: 0 });
+	expect(followAngle({ x: 0, y: 6 }, { x: 6, y: 0 }).angle).toBe(-90);
+	expect(followAngle({ x: 0, y: 6 }, { x: -6, y: 0 }).angle).toBe(90);
+	expect(followAngle({ x: 0, y: 6 }, { x: 0, y: -6 }).angle).toBe(180);
+	expect(followAngle({ x: 0, y: 6 }, { x: 3, y: 5 }).angle).toBe(-22.5);
+	expect(followAngle({ x: 0, y: 6 }, { x: 0, y: 2 })).toEqual({ angle: 0, check: 'angle' });
+	expect(followAngle(undefined, { x: 0, y: 6 })).toEqual({ angle: 0, check: 'angle' });
+});
+
+test('pixels: quarter turns are exact swaps, every output pixel is a source pixel, and clipping is counted', () => {
+	const src = makeImg(8, 8);
+	fill(src, 4, 1, 1, 3, [10, 20, 30, 255]);
+	fill(src, 4, 4, 1, 1, [40, 50, 60, 255]);
+	// y points down, so a positive angle turns clockwise: the stick above the pivot ends up to its right.
+	const quarter = followPixels(src, [4, 4], 0, 0, 90);
+	expect(opaque(quarter.image)).toEqual(['4,4', '5,4', '6,4', '7,4']);
+	expect(followPixels(src, [4, 4], 0, 0, 180).image.data[(7 * 8 + 4) * 4 + 3]).toBe(255);
+	const colors = new Set<string>();
+	const odd = followPixels(src, [4, 4], 0, 0, 22.5).image;
+	for (let i = 0; i < 64; i++)
+		if (odd.data[i * 4 + 3]) colors.add(odd.data.slice(i * 4, i * 4 + 3).join());
+	expect([...colors].every((c) => c === '10,20,30' || c === '40,50,60')).toBe(true);
+	expect(followPixels(src, [4, 4], 0, 6, 0).clipped).toBeGreaterThan(0);
+	expect(followPixels(src, [4, 4], 0, 0, 0).clipped).toBe(0);
+});
+
+test('drawn frames and authored transparency win; one frame without joints keeps the whole facing hidden', () => {
+	const p = character({ follow: 'move' });
+	const sword = p.manifest.items[1];
+	sword.layers[0].cells!.walk = { south: [null] };
+	sword.coverage!.push('walk/south/0');
+	// No joints for the second walk frame facing east.
+	const east = p.manifest.rig.animations[1].sources!.east!;
+	delete east.keypoints;
+	east.measured = [pose(), []];
+	const view = followView(p);
+	expect(cellOf(view, 'walk', 'south', 0)).toEqual({ valid: true, source: 'south' });
+	expect(cellOf(view, 'walk', 'south', 1).valid).toBe(true);
+	expect(cellOf(view, 'walk', 'east', 1).valid).toBe(false);
+	const read = (l: Layer, c: string, d: DirectionName, i: number) => layerCell(view, l, c, d, i);
+	// All or nothing: the east walk keeps hiding the item instead of showing it in one frame.
+	expect(missingCells(view.manifest, view.manifest.items[1], 'walk', 'east', [0, 1], read)).toEqual(
+		[0, 1]
+	);
+	expect(followInfo(view).get('sword')!.cells).toEqual(['walk/south/1']);
+});
+
+test('a running draft keeps its pending facing loading, and unfitted or stale items never follow', () => {
+	const p = character({ follow: 'move' });
+	p.manifest.items[1].pending = ['walk/south/1'];
+	const view = followView(p);
+	expect(cellOf(view, 'walk', 'south', 0).valid).toBe(false);
+	expect(cellOf(view, 'walk', 'east', 1).valid).toBe(true);
+	const unfitted = character({ follow: 'move' });
+	unfitted.manifest.items[1].unfitted = [];
+	expect(followView(unfitted)).toBe(unfitted);
+	const stale = character({ follow: 'move' });
+	stale.manifest.items[1].baseHash = h('9');
+	expect(followView(stale)).toBe(stale);
+});
+
+test('an item pushed off the body is flagged for a look', () => {
+	const p = character({ follow: 'move', walk1: {} });
+	// The body does not move in the second walk frame while the wrist moves 3 px right and 2 px down; push it further.
+	p.manifest.rig.animations[1].sources!.south!.keypoints = [pose(), pose(20, 0)];
+	const view = followView(p);
+	expect(followInfo(view).get('sword')!.checks['walk/south/1']).toContain('body');
+	expect(followInfo(view).get('sword')!.checks['walk/south/0']).toBeUndefined();
+});
+
+test('a followed cell never cuts the body', () => {
+	const p = character({ follow: 'move' });
+	p.manifest.items[1].baseCut = { walk: { south: [[100], [101]] } };
+	const view = followView(p);
+	expect(view.manifest.items[1].baseCut!.walk!.south).toEqual([null, null]);
+	expect(p.manifest.items[1].baseCut!.walk!.south).toEqual([[100], [101]]);
+});
+
+test('patch-tracked anchors are preferred over keypoints when both cells have them', () => {
+	const p = character({ follow: 'move' });
+	p.manifest.rig.anchors = {
+		hand_r: {
+			[DEFAULT_MOVE]: { south: [[27, 36]] },
+			walk: {
+				south: [
+					[27, 36],
+					[37, 30]
+				]
+			}
+		}
+	};
+	const view = followView(p);
+	const moved = opaque(cellOf(view, 'walk', 'south', 1).image!);
+	expect(moved).toContain(`${27 + 10},${24 - 6}`);
+});
+
+test('the composed frame draws the followed item over the body, and exports get ordinary hashes', async () => {
+	const p = character({ follow: 'move' });
+	const view = followView(p);
+	const frame = composeCell(view, { main_hand: 'sword' }, 'walk', 'south', 1);
+	expect(Array.from(frame.data.slice((24 * 64 + 27 + 3) * 4, (24 * 64 + 27 + 3) * 4 + 4))).toEqual([
+		200, 200, 210, 255
+	]);
+	const exported = await materializeFollow(p);
+	const row = exported.manifest.items[1].layers[0].cells!.walk!.south!;
+	expect(row.every((hash) => typeof hash === 'string' && hash.startsWith('sha256:'))).toBe(true);
+	expect(row.every((hash) => exported.images.has(hash!))).toBe(true);
+	expect(followInfo(exported).get('sword')!.cells).toHaveLength(4);
+	const again = composeCell(exported, { main_hand: 'sword' }, 'walk', 'south', 1);
+	expect(again.data).toEqual(frame.data);
+});
+
+/** The character with content hashes, as a saved project has them. */
+async function saved(p: Project): Promise<Project> {
+	const rename = new Map<string, Sha256>();
+	for (const [hash, image] of p.images) rename.set(hash, await cellHash(image));
+	const text = JSON.stringify(p.manifest).replace(
+		/sha256:[0-9a-z]{64}/g,
+		(hash) => rename.get(hash) ?? hash
+	);
+	return {
+		manifest: JSON.parse(text),
+		images: new Map([...p.images].map(([hash, image]) => [rename.get(hash)!, image]))
+	};
+}
+
+test('exports bake the followed frames into ordinary cells, note them, and drop the setting', async () => {
+	const p = await saved(character({ follow: 'turn' }));
+	Object.assign(p.manifest, { format: CURRENT_FORMAT, name: 'Hero', app: 'test' });
+	p.manifest.presets = [
+		{ id: 'default', name: 'Default', items: { body: 'base', main_hand: 'sword' }, variants: {} }
+	];
+	const result = await exportFiles(p, { engines: ['phaser'], baked: false });
+	expect(result.errors).toEqual([]);
+	expect(result.warnings).toContain('Sword: Follows its joint in walk (approximate frames).');
+	const manifest = JSON.parse(
+		new TextDecoder().decode(
+			result.entries.find(({ name }) => name.endsWith('manifest.json'))!.data
+		)
+	);
+	const sword = manifest.items.find((item: Item) => item.name === 'Sword');
+	expect(sword.follow).toBeUndefined();
+	expect(sword.layers[0].sheets.walk).toBeTruthy();
+	expect(manifest.export?.omissions ?? []).not.toContainEqual(
+		expect.objectContaining({ item: sword.id })
+	);
+	// The source project keeps the setting and no derived cells.
+	expect(p.manifest.items[1].layers[0].cells!.walk).toBeUndefined();
+});
+
+test('nothing follows where the body itself has no frames, even with joints there', () => {
+	const p = character({ follow: 'move' });
+	delete p.manifest.items[0].layers[0].cells!.walk!.east;
+	const cells = followInfo(followView(p)).get('sword')!.cells;
+	expect(cells).toEqual(['walk/south/0', 'walk/south/1']);
+});

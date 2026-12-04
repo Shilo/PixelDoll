@@ -5,7 +5,7 @@
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
-import { LocalizedError } from '../lib/message.ts';
+import { LocalizedError, message } from '../lib/message.ts';
 import { localizedPlanRestriction, planRestriction } from '../lib/pixellab/plans.ts';
 import { canReopenQueuedCancellation, live, queue, type JobRec } from '../lib/pixellab/queue.ts';
 import { clipQa, type ClipQa } from '../lib/rig/clips.ts';
@@ -35,6 +35,7 @@ import {
 	flushSave,
 	openProject,
 	syncStoredProject,
+	toast,
 	withPaidStateOwnership
 } from './state.svelte.ts';
 import type { ReadyStatePlan } from './stateGenerationTransport.ts';
@@ -513,4 +514,20 @@ async function save(review: StateJointFitReview): Promise<void> {
 	});
 	if (doc.id === projectId) await openProject(projectId, { quiet: true });
 	else await syncStoredProject(projectId);
+}
+
+/** Measures a just-saved generated State's joints with the generations its price included, so gear can follow it there
+ *  (joint-follow.md). Nothing is resent: a check that stops leaves those facings without joints, and Fit joints in Moves
+ *  offers them again. */
+export async function measureNewStateJoints(projectId: string, stateId: string, approved: number) {
+	try {
+		const quote = await quoteStateJointFit(projectId, stateId);
+		if (quote.generations > approved) throw changed();
+		const review = await measureStateJoints(quote);
+		if (review.views.length) await saveStateJointFit(review);
+		if (!review.notFitted.length && !review.unchecked.length) return;
+		toast(message('stateGeneration.jointsPartly'), { tone: 'warning' });
+	} catch (error) {
+		toast(message('stateGeneration.jointsUnmeasured'), { tone: 'warning', error });
+	}
 }

@@ -3195,7 +3195,13 @@ export async function poseItemClip(
 export const ITEM_MOVE_SAVE_CONFLICT =
 	'This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity.';
 function clipArtwork(item: Item) {
-	const { materials: _materials, hides: _hides, untucks: _untucks, ...artwork } = itemContent(item);
+	const {
+		materials: _materials,
+		hides: _hides,
+		untucks: _untucks,
+		follow: _follow,
+		...artwork
+	} = itemContent(item);
 	return stableStringify(artwork);
 }
 
@@ -3516,6 +3522,8 @@ async function publishClip(
 		else out.hides = currentItem.hides;
 		if (currentItem.untucks === undefined) delete out.untucks;
 		else out.untucks = currentItem.untucks;
+		if (currentItem.follow === undefined) delete out.follow;
+		else out.follow = currentItem.follow;
 	});
 }
 

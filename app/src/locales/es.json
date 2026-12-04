@@ -586,6 +586,29 @@
 		"refitIntro": "Ajustado gratis a partir del objeto de {from}. Revisa estos fotogramas:",
 		"remakeToFit": "Crea una versión ajustada a {name}.",
 		"moveGaps": "El objeto no se verá en algunos fotogramas de {move} hacia {directions}.",
+		"moveFollowed": "En {move}, el objeto muestra fotogramas aproximados que siguen su articulación.",
+		"clipFollowed": "Aproximado: sigue su articulación",
+		"followHeading": "Cuando una animación no tiene fotogramas de este objeto",
+		"followHide": "Ocultar",
+		"followJoint": {
+			"head": "Seguir la cabeza",
+			"neck": "Seguir el cuello",
+			"hand_r": "Seguir la mano derecha",
+			"hand_l": "Seguir la mano izquierda",
+			"hip": "Seguir la cintura",
+			"foot_r": "Seguir el pie derecho",
+			"foot_l": "Seguir el pie izquierdo"
+		},
+		"turnWith": {
+			"forearm": "Girar con el antebrazo",
+			"lowerLeg": "Girar con la pierna",
+			"head": "Girar con la cabeza",
+			"body": "Girar con el cuerpo"
+		},
+		"followNote": "Muestra su fotograma de Standing, movido con la articulación. Genera la animación para tener fotogramas exactos.",
+		"followHideNote": "Se oculta en las animaciones en las que no tiene fotogramas.",
+		"followReset": "Usar el valor de la categoría",
+		"followUnavailable": "Las animaciones sin articulaciones o sin un fotograma de Standing que seguir lo siguen ocultando.",
 		"copyFrom": "Copiar de {name}",
 		"copyFrames": {
 			"one": "Añade {n} fotograma faltante a {name} desde {from}. No hace falta generar.",
@@ -827,6 +850,17 @@
 		"behindBody": "Las partes dibujadas detrás del cuerpo se quedan detrás.",
 		"drawOrderUndo": "Los objetos nuevos también usan este orden. Puedes revertir el cambio con Deshacer.",
 		"behaviorNote": "Cómo se sujetan los objetos nuevos y dónde empiezan a dibujarse. Copia ajustes, nunca objetos.",
+		"movesWith": "Se mueve con",
+		"movesWithNote": "En las animaciones sin sus fotogramas, los objetos de aquí pueden seguir esta articulación.",
+		"joints": {
+			"head": "Cabeza",
+			"neck": "Cuello",
+			"hand_r": "Mano derecha",
+			"hand_l": "Mano izquierda",
+			"hip": "Cintura",
+			"foot_r": "Pie derecho",
+			"foot_l": "Pie izquierdo"
+		},
 		"right": "Derecha",
 		"left": "Izquierda",
 		"creativeHint": "Pista creativa",
@@ -954,10 +988,8 @@
 		"favoriteSaveFailed": "No se pudieron guardar los favoritos. Inténtalo de nuevo.",
 		"moveItemTo": "Mover a ranura",
 		"dragItem": "Estás arrastrando {name}. Suéltalo en otra ranura.",
-
 		"moveItemBack": "Volver a las acciones",
 		"moveItemTookOff": "Se quitó {names}.",
-
 		"itemMoved": "{name} se movió a {label}.",
 		"itemMoveBusy": "Termina o descarta la generación relacionada antes de mover este objeto.",
 		"itemMoveChanged": "El objeto o la ranura cambió. Inténtalo de nuevo.",
@@ -1290,7 +1322,8 @@
 		"notInHistory": "Este paso ya no está en el historial.",
 		"saveFailed": "No se pudieron guardar tus últimos cambios. Resuelve el error de almacenamiento y vuelve a intentarlo.",
 		"showWholeUnder": "Mostrar {name} completo debajo",
-		"trimUnder": "Recortar {name} debajo"
+		"trimUnder": "Recortar {name} debajo",
+		"missingFrames": "Fotogramas que faltan de {name}"
 	},
 	"export": {
 		"includesShared": "Incluye el material gráfico compartido de {names}.",
@@ -1459,7 +1492,12 @@
 				"one": "{item}: faltan {missing} de {count} en los fotogramas de {view}",
 				"other": "{item}: faltan {missing} de {count} en los fotogramas de {view}"
 			},
-			"noFrames": "{item} no tiene fotogramas para {views}"
+			"noFrames": "{item} no tiene fotogramas para {views}",
+			"followed": "{item} sigue su articulación en {moves} (fotogramas aproximados)",
+			"followedCheck": {
+				"one": "{item}: {count} fotograma seguido necesita revisión",
+				"other": "{item}: {count} fotogramas seguidos necesitan revisión"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "En su lugar, puedes descargar los PNG de origen.",
@@ -3247,6 +3285,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "Incluye {gens} gens para comprobar las articulaciones en {directions}.",
+		"jointChecks": "Incluye {gens} gens para medir sus articulaciones, así los objetos sin fotogramas para él pueden seguirlas.",
+		"jointsUnmeasured": "El State se guardó, pero no se pudieron medir sus articulaciones, así que los objetos sin fotogramas para él siguen ocultos ahí. Ajusta sus articulaciones desde Animaciones.",
+		"jointsPartly": "El State se guardó, pero algunas vistas no tienen articulaciones, así que los objetos sin fotogramas para él siguen ocultos en ellas. Ajusta sus articulaciones desde Animaciones.",
 		"continueIntro": "Puedes terminar las vistas que no se enviaron. Se conservarán las vistas completadas.",
 		"continueAccount": "Vuelve a conectar con la clave original de PixelLab para continuar este estado.",
 		"continueViews": "Vistas conservadas: {kept}. Vistas por generar: {remaining}.",
@@ -3472,7 +3513,6 @@
 			"discardDraft": "Descartar borrador del {when}",
 			"discardDraftBody": "Se eliminará el borrador seleccionado.",
 			"effect": "Los cambios en el cuerpo pueden ocultar el equipo hasta revisar el ajuste.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Parte trasera",

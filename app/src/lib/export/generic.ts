@@ -498,6 +498,7 @@ export function exportManifest(
 		delete item.copiedFrom;
 		delete item.drawnFor;
 		delete item.twoHandedOutsideSlot;
+		delete item.follow;
 	}
 	if (src.rig.mountSeatOffsets) {
 		const offsets = Object.fromEntries(
