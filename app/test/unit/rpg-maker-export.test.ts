@@ -688,3 +688,35 @@ test('walk frames that drift off the ground are moved back to the standing feet 
 		frameAt(vx, 3, 2, 2)!.y
 	]).toEqual([front, front, front, front]);
 });
+
+test('gear missing a walk frame in one facing is left off that whole row, as Play mode hides it', async () => {
+	const p = await project({ names: ['Current look', 'Night'] });
+	const mark = p.manifest.items.find(({ id }) => id === 'mark1')!;
+	const east = [...mark.layers[0].cells!.walk!.east!];
+	delete east[1];
+	mark.layers[0].cells!.walk!.east = east;
+	const m = exportManifest(p, { engines: ['rpg-maker'], baked: false }).manifest;
+	// West mirrors east, so it misses the same frame.
+	expect(m.export?.omissions).toEqual([
+		{ clip: 'walk', direction: 'east', items: ['mark1'] },
+		{ clip: 'walk', direction: 'west', items: ['mark1'] }
+	]);
+	const files = rpgMakerFiles(p, m, 'vx').files;
+	const night = sheet(files, '$Hero_Knight_Night.png');
+	// The mark's own pixel (red 1, green 1) in one cell of the 3 x 4 sheet.
+	const marked = (col: number, row: number) => {
+		const w = night.w / 3,
+			h = night.h / 4;
+		for (let y = row * h; y < (row + 1) * h; y++)
+			for (let x = col * w; x < (col + 1) * w; x++) {
+				const i = (y * night.w + x) * 4;
+				if (night.data[i + 3] && night.data[i] === 1 && night.data[i + 1] === 1) return true;
+			}
+		return false;
+	};
+	// Rows are down, left, right, up. The walk's steps (columns 0 and 2) show the mark facing south and north, never
+	// east or its mirror west; the standing column is the Default pose, which has every frame.
+	for (const col of [0, 2])
+		expect([0, 1, 2, 3].map((row) => marked(col, row))).toEqual([true, false, false, true]);
+	expect([0, 1, 2, 3].map((row) => marked(1, row))).toEqual([true, true, true, true]);
+});

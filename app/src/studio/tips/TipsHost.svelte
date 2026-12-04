@@ -8,7 +8,14 @@
 	import { doc, ui } from '../state.svelte.ts';
 	import { experience } from '../experience/state.svelte.ts';
 	import Tip from './Tip.svelte';
-	import { catalog, outfitKey, outfitNow, visit, type TipSpec } from './catalog.svelte.ts';
+	import {
+		catalog,
+		outfitKey,
+		outfitNow,
+		revealTarget,
+		visit,
+		type TipSpec
+	} from './catalog.svelte.ts';
 	import { completeTip, tipDone, tips, tipsEnabled, TIP_IDS } from './tips.svelte.ts';
 	import { coveredByLayer, fullyVisible } from './visibility.ts';
 
@@ -41,11 +48,12 @@
 	});
 
 	// Each tip is done the moment its action shows in app state: on a change to true, so tips asked for again are not
-	// consumed by a state that already held (an open sheet, an existing character).
+	// consumed by a state that already held (an open sheet, an existing character), and neither is one the page starts
+	// in (a refresh that reopens Customize has not opened it).
 	for (const spec of catalog) {
 		if (!spec.doneWhen) continue;
 		const check = spec.doneWhen;
-		let before: boolean | undefined;
+		let before = untrack(() => tipsEnabled && check());
 		$effect(() => {
 			const now = tipsEnabled && check();
 			if (now && !before) completeTip(spec.id);
@@ -152,7 +160,11 @@
 			if (spec.onePerVisit && spent === `${arrival}|${tips.request}` && shown?.spec !== spec)
 				continue;
 			const anchor = spec.anchor();
-			if (anchor && fullyVisible(anchor, spec.reveal) && !coveredByLayer(anchor))
+			if (
+				anchor &&
+				fullyVisible(revealTarget(spec, anchor), spec.reveal) &&
+				!coveredByLayer(anchor)
+			)
 				ready.push({ spec, anchor });
 		}
 		// The tip on screen stays while it still applies; otherwise the first in catalog order shows.

@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { exportFiles } from '../../src/lib/export/export.ts';
+import { bakedSheet } from '../../src/lib/export/sheets.ts';
 import type { BodyFitting } from '../../src/lib/frames/body-fit-record.ts';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
@@ -23,6 +24,7 @@ import {
 	canExportLayerAction,
 	composeLayeredAction,
 	exportedActionDraws,
+	exportOutfit,
 	holdActionWalk,
 	layerOffset,
 	over,
@@ -166,6 +168,10 @@ async function fixture(): Promise<Project> {
 		materials: [],
 		prompt: '',
 		provenance: [],
+		// Equipment records the cells it covers (manifest-spec); the base has none.
+		...(slot === 'body'
+			? {}
+			: { coverage: ['walk/south/0', 'walk/south/1', 'slash/south/0', 'slash/south/1'] }),
 		layers: [
 			{
 				id: 'main',
@@ -628,6 +634,65 @@ test('exports ship precut source layers and exact integer hip registration only 
 	expect(steered.playAction('slash', 'south')).toBe('layered');
 });
 
+test('a compact export draws a mirrored layered action exactly as the full export does', async () => {
+	const p = withGearCoverageGaps(await fixture());
+	p.manifest.rig.directions.push({ id: 'west', mirrorOf: 'south' });
+	// Raised arms left of the pivot make both precut fragments asymmetric, so a missing or misplaced flip shows.
+	const base = p.manifest.items[0].layers[0].cells!;
+	const arms = structuredClone(p.images.get(base.slash.south![0]!)!);
+	arms.data.set([90, 0, 0, 255], (20 * 64 + 20) * 4);
+	arms.data.set([90, 0, 0, 255], (49 * 64 + 22) * 4);
+	const armsHash = await cellHash(arms);
+	p.images.set(armsHash, arms);
+	base.slash.south = [armsHash, armsHash];
+	const load = async (mirroredFrames: boolean) => {
+		const exported = await exportFiles(p, {
+			engines: ['javascript'],
+			baked: false,
+			mirroredFrames,
+			actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+		});
+		expect(exported.errors).toEqual([]);
+		const files = new Map(exported.entries.map(({ name, data }) => [name, data]));
+		const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
+		const { loadPaperdoll, Paperdoll } = await import(
+			`data:text/javascript;base64,${module.toString('base64')}`
+		);
+		const root = 'https://example.test/hero/';
+		const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+			const bytes = files.get(String(url).slice(root.length));
+			return bytes ? new Response(bytes.slice()) : new Response(null, { status: 404 });
+		});
+		const asset = await loadPaperdoll(new URL('manifest.json', root)).finally(() =>
+			fetch.mockRestore()
+		);
+		const doll = new Paperdoll(asset);
+		doll.setActionLayering(true);
+		return { rows: asset.manifest.export.rows, doll };
+	};
+	const compact = await load(false),
+		full = await load(true);
+	expect(compact.rows).toEqual(['south']);
+	expect(full.rows).toBeUndefined();
+	for (const direction of ['west', 'south']) {
+		for (const { doll } of [compact, full]) {
+			doll.play('walk', direction, true);
+			expect(doll.playAction('slash', direction)).toBe('layered');
+		}
+		for (let step = 0; step < 4; step++) {
+			const fragments = compact.doll
+				.layers()
+				.filter(({ sheet }: { sheet: string }) => /\.(lower|upper)\.png$/.test(sheet));
+			expect(fragments).toHaveLength(2);
+			expect(
+				fragments.every(({ flipX }: { flipX: boolean }) => flipX === (direction === 'west'))
+			).toBe(true);
+			expect(compact.doll.frame(), `${direction} step ${step}`).toEqual(full.doll.frame());
+			for (const { doll } of [compact, full]) doll.update(30);
+		}
+	}
+});
+
 function withGearCoverageGaps(project: Project) {
 	const [, boots, , trousers, cape] = project.manifest.items;
 	delete cape.layers[0].cells!.slash;
@@ -657,8 +722,19 @@ test('only gear visible through the full attack can block the layered attack', a
 	const manifest = JSON.parse(
 		new TextDecoder().decode(files.entries.find(({ name }) => name === 'manifest.json')!.data)
 	);
-	expect(manifest.actionLayers.omissions).toEqual([
+	// Every clip's facing lists the gear Play mode hides there, the action's included.
+	expect(manifest.export.omissions).toEqual([
+		{ clip: 'walk', direction: 'south', items: ['trousers'] },
 		{ clip: 'slash', direction: 'south', items: ['boots', 'cape'] }
+	]);
+	expect(manifest.actionLayers.omissions).toBeUndefined();
+	// The export notes name exactly the gear the omissions hide.
+	expect(
+		files.warnings.filter((text) => text.includes('No frames') || text.includes('frames are empty'))
+	).toEqual([
+		'trousers: No frames for walk facing south.',
+		'boots: No frames for slash facing south.',
+		'cape: No frames for slash facing south.'
 	]);
 	expect(manifest.actionLayers.pairs[0].blocked).toEqual(['trousers']);
 	for (const layered of [true, false])
@@ -799,6 +875,17 @@ func verify():
 	ok = ok and doll.equip("legs", "trousers") and not doll._action_layered and doll.is_action_playing()
 	ok = ok and doll.equip("legs", "") and not doll._action_layered and doll.is_action_playing()
 	ok = ok and doll.set_direction("south") and not doll._action_layered and doll._action_elapsed == 10.0
+	# West mirrors south and the sheets store it once: a west action draws south's fragments flipped.
+	ok = ok and not doll.manifest["export"]["rows"].has("west")
+	doll.set_action_layering(true)
+	ok = ok and doll.play_anim("walk", "west") and doll.play_action("slash", "west") == "layered"
+	doll._process(0.01)
+	var west_fragments = doll._action_nodes.filter(func(node): return node.visible)
+	ok = ok and west_fragments.size() == 2 and west_fragments.all(func(node): return node.flip_h)
+	ok = ok and doll.play_anim("walk", "south", true) and doll.play_action("slash", "south") == "layered"
+	doll._process(0.01)
+	ok = ok and doll._action_nodes.filter(func(node): return node.visible).all(func(node): return not node.flip_h)
+	doll.set_action_layering(false)
 	doll.play_anim("walk", "south")
 	ok = ok and not doll.is_action_playing()
 	print("ACTION_GODOT_PASS" if ok else "ACTION_GODOT_FAIL")
@@ -816,3 +903,166 @@ func verify():
 	},
 	90000
 );
+
+test('exported dolls hide partly drawn gear for the whole clip facing, as Play mode does', async () => {
+	const p = await fixture();
+	const cape = p.manifest.items.find(({ id }) => id === 'cape')!;
+	// The cape hides the trousers, and its back layer misses the second walk frame.
+	cape.hides = ['legs'];
+	const row = [cape.layers[0].cells!.walk!.south![0]];
+	row.length = 2; // a hole: no entry, unlike null (authored transparency)
+	cape.layers[0].cells!.walk!.south = row;
+	const items = { feet: 'boots', main_hand: 'sword', legs: 'trousers', back: 'cape' };
+	const js = await exportFiles(p, { engines: ['javascript'], baked: true });
+	expect(js.errors).toEqual([]);
+	const files = new Map(js.entries.map(({ name, data }) => [name, data]));
+	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')!));
+	expect(manifest.export.omissions).toEqual([
+		{ clip: 'walk', direction: 'south', items: ['cape'] }
+	]);
+	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
+	const { Paperdoll } = await import(`data:text/javascript;base64,${module.toString('base64')}`);
+	const doll = new Paperdoll({ manifest }, { items, variants: {} });
+	const worn = () => [...new Set(doll.layers().map(({ item }: { item: string }) => item))].sort();
+	// Hidden for the whole walk, so the trousers it hides show; whole again in the attack.
+	doll.play('walk', 'south');
+	expect(worn()).toEqual(['base', 'boots', 'sword', 'trousers']);
+	doll.update(50);
+	expect(doll.cell).toBe(1);
+	expect(worn()).toEqual(['base', 'boots', 'sword', 'trousers']);
+	doll.play('slash', 'south');
+	expect(worn()).toEqual(['base', 'boots', 'cape', 'sword']);
+	expect(doll.playAction('walk', 'south')).toBe('full');
+	expect(worn()).toEqual(['base', 'boots', 'sword', 'trousers']);
+	// Studio's Play mode hides the same gear: the same outfit draws.
+	const a = buildPresentation(p);
+	for (const clip of ['walk', 'slash'])
+		for (const cell of [0, 1]) {
+			const shown = renderPresentation(
+				a,
+				items,
+				resolvePreview(a, { clip, direction: 'south' }),
+				cell
+			);
+			expect(shown.hiddenItems.map(({ id }) => id)).toEqual(clip === 'walk' ? ['cape'] : []);
+			expect(
+				Object.entries(shown.composition!.items)
+					.filter(([, id]) => id)
+					.sort()
+			).toEqual(
+				Object.entries(clip === 'walk' ? { ...items, back: null } : items)
+					.filter(([, id]) => id)
+					.sort()
+			);
+		}
+	// A baked outfit sheet draws what the runtime draws.
+	const sheet = bakedSheet(p, items, 'walk', undefined, (worn, dir) =>
+		exportOutfit(manifest, worn, 'walk', dir)
+	);
+	expect(sheet.data).toEqual(bakedSheet(p, { ...items, back: null }, 'walk').data);
+	expect(sheet.data).not.toEqual(bakedSheet(p, items, 'walk').data);
+});
+
+test('gear an attack leaves out no longer hides what blocks layering, in Studio and the exports', async () => {
+	const project = withGearCoverageGaps(await fixture());
+	const cape = project.manifest.items.find(({ id }) => id === 'cape')!;
+	// The cape (missing from the attack) hides the trousers (missing from the walk).
+	cape.hides = ['legs'];
+	const walk = { clip: 'walk', direction: 'south', cell: 0 } as const;
+	const action = { ...walk, clip: 'slash' };
+	const frame = { w: 64, h: 64, x: 32, y: 51 };
+	const gear = { back: 'cape', legs: 'trousers' };
+	// Studio drops the cape for the attack, so the trousers show and block layering.
+	const a = buildPresentation(project);
+	const shown = renderPresentation(
+		a,
+		gear,
+		resolvePreview(a, { clip: 'slash', direction: 'south' })
+	);
+	expect(shown.hiddenItems.map(({ id }) => id)).toEqual(['cape']);
+	expect(
+		composeLayeredAction(project, shown.composition!.items, walk, action, 0, frame)
+	).toMatchObject({ image: null, fallback: 'gear-loss' });
+	const files = await exportFiles(project, {
+		engines: ['phaser'],
+		baked: false,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	const manifest = JSON.parse(
+		new TextDecoder().decode(files.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	expect(manifest.actionLayers.pairs[0].blocked).toEqual(['trousers']);
+	expect(canExportLayerAction(manifest, gear, 'walk', 'south', 'slash')).toBe(false);
+	expect(canExportLayerAction(manifest, { back: 'cape' }, 'walk', 'south', 'slash')).toBe(true);
+});
+
+test('an attack frame drawn empty on purpose keeps the gear in layered and full attacks alike', async () => {
+	const project = await fixture();
+	const sword = project.manifest.items.find(({ id }) => id === 'sword')!;
+	// The sword swings out of view on the second frame: authored transparency, not a gap.
+	sword.layers[0].cells!.slash!.south = [sword.layers[0].cells!.slash!.south![0], null];
+	const walk = { clip: 'walk', direction: 'south', cell: 0 } as const;
+	const action = { ...walk, clip: 'slash' };
+	const frame = { w: 64, h: 64, x: 32, y: 51 };
+	const a = buildPresentation(project);
+	const full = renderPresentation(
+		a,
+		{ main_hand: 'sword' },
+		resolvePreview(a, { clip: 'slash', direction: 'south' })
+	);
+	expect(full.hiddenItems).toEqual([]);
+	const layered = composeLayeredAction(project, { main_hand: 'sword' }, walk, action, 0, frame);
+	expect(layered.fallback).toBeNull();
+	expect(layered.image!.data).not.toEqual(
+		composeLayeredAction(project, {}, walk, action, 0, frame).image!.data
+	);
+	const files = await exportFiles(project, {
+		engines: ['phaser'],
+		baked: false,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	const manifest = JSON.parse(
+		new TextDecoder().decode(files.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	expect(manifest.export.omissions).toBeUndefined();
+	expect(manifest.actionLayers.pairs[0].blocked).toEqual([]);
+});
+
+test('a lower layer the walk tucks away entirely never blocks the layered attack', async () => {
+	const project = await fixture();
+	// The cape tucks the boots, and during the walk its long hem hides every boot pixel.
+	const hem = pixels(20, 60, 24, 2, 150);
+	const hemHash = await cellHash(hem);
+	project.images.set(hemHash, hem);
+	const cape = project.manifest.items.find(({ id }) => id === 'cape')!;
+	cape.layers[0].cells!.walk!.south = [hemHash, hemHash];
+	project.manifest.slots.find(({ id }) => id === 'back')!.clips = ['feet'];
+	const walk = { clip: 'walk', direction: 'south', cell: 0 } as const;
+	const action = { ...walk, clip: 'slash' };
+	const frame = { w: 64, h: 64, x: 32, y: 51 };
+	const gear = { back: 'cape', feet: 'boots' };
+	const studio = composeLayeredAction(project, gear, walk, action, 0, frame);
+	expect(studio.fallback).toBeNull();
+	expect(studio.image).not.toBeNull();
+	const files = await exportFiles(project, {
+		engines: ['phaser'],
+		baked: false,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	expect(files.errors).toEqual([]);
+	const manifest = JSON.parse(
+		new TextDecoder().decode(files.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	// The baked tuck variant stores the fully hidden walk cells as authored transparency, not gaps.
+	const tucked = manifest.items.find(
+		(item: Item) => item.variantOf === 'boots' && item.under === 'cape'
+	);
+	expect(tucked).toBeDefined();
+	expect(manifest.export.omissions).toBeUndefined();
+	expect(manifest.actionLayers.pairs[0].blocked).toEqual([]);
+	expect(canExportLayerAction(manifest, gear, 'walk', 'south', 'slash')).toBe(true);
+	const drawn = (layered: boolean) =>
+		exportedActionDraws(manifest, gear, action, walk, layered).map(({ item }) => item.id);
+	expect(drawn(true)).toContain(tucked.id);
+	expect(drawn(false)).toContain(tucked.id);
+});

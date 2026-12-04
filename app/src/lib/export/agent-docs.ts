@@ -33,7 +33,8 @@ this file first, then follow the section for your target engine below.
 - Every layer shares the body cell: draw it at the same position, pivoted at rig.pivot. The pivot is a pixel-edge
   point: the cell boundary at rig.pivot (usually the feet) sits on the object's x, y. A layer with its own cell and
   pivot in manifest.json overrides both; use the values it declares.
-- A sheet's rows follow rig.directions and its columns are stored cells. Play rig.animations[].frames in order, each entry
+- A sheet's rows follow export.rows when manifest.json lists it, otherwise rig.directions, and its columns are stored
+  cells. Play rig.animations[].frames in order, each entry
   for its own milliseconds, repeated cell indices included. Repeat only when that move's loop is true.
 - Draw layers by their z (items[].layers[].z). A slot's zOverrides then win in this order: per cell, then per move, then
   per direction, the last matching entry winning. Equal z breaks by slot order in manifest.json, back layer before front
@@ -50,8 +51,54 @@ this file first, then follow the section for your target engine below.
 - With moving attack layers enabled, turning the gait away during a layered action holds the last gait cell in the
   action's facing. Turning back resumes drawing the current gait cell. Both clocks keep running. An unsupported
   outfit can downgrade the action to full for the rest of that action.
-- Mirroring is already baked into the exported views; do not flip a sheet that manifest.json lists on its own.
+- A rig direction missing from export.rows mirrors its rig.directions[].mirrorOf source: draw the source's row flipped
+  horizontally about each layer's pivot (always its cell's center). Never flip a direction that has its own row.
 - Resolve the manifest's sheet paths relative to manifest.json. Keep those paths when copying the assets.
+
+## Play mode actions: idle, walk, run, jump, attack
+
+PixelDoll's Play mode lets the person pick which clip the character uses for each action, with fallbacks (Run uses
+Walk when there is no run clip; Attack and Jump use a short clip made from Run's, Walk's or Idle's frames, such as walk-attack). manifest.json carries those choices in export.roles, and every runtime plays them
+the way Play mode does. Prefer them over hard-coded clip ids whenever the game has idle, walk, run, jump or attack.
+
+- Ask for the action and where the character goes or aims: one of the eight compass directions (south, south-east,
+  east, ...) or the movement or aim vector itself. playRole('walk', 'north-east') or playRole('walk', { x, y }) with
+  screen axes, x right and y down (Godot play_role with a Vector2; Unity PlayRole with a Vector2, y up). The runtime
+  turns to the nearest facing that has art and returns the clip and facing it chose. A character drawn only facing
+  east and west walks east when asked for north-east, and keeps its current side when asked for due north. Pass the
+  stick vector itself for analog input: it picks exactly what Play mode picks.
+- Call it when the action or the direction changes. Repeating the same choice keeps a looping clip running, but it
+  replays a finished one-shot (jump) and cancels an action started with playAction, so do not call it every frame
+  while an action plays.
+- Standing still: playRole('idle', { x: 0, y: 0 }) (Godot Vector2.ZERO, Unity Vector2.zero) keeps the facing shown, or
+  the character's starting facing (south, else east) before anything has played. Moving: 'walk' or 'run' with the
+  movement. Turning while walking keeps the walk's frame, and starting or stopping on the same clip starts it over,
+  as in Play mode.
+- Jump plays in the character's facing nearest the request and only when the jump clip has art there; pass the zero
+  vector to jump the way the doll faces now.
+- Attack plays the attack clip nearest the aim; a zero aim or a tie keeps the facing shown now. For a side-scroller,
+  set doll.sideScroller = true (Godot side_scroller, Unity sideScroller) so attacks show only side profiles, as
+  PixelDoll's Side-scroller does, and pick attackUp or attackDown yourself for steep aims. To attack while walking,
+  resolve it and play it as an action:
+  const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction).
+- Calling playRole('attack', aim) again carries on a swing that picks the same clip and facing, and starts it over
+  when the facing or clip changes. To steer one that is already playing while keeping its progress, call resolveRole('attack', aim); when the pick's clip is the clip playing now, setDirection(pick.direction)
+  keeps the swing's frame. A different clip starts that clip over. An attack started with playAction keeps its starting
+  facing until it ends or the action is cancelled. Whether an attack can be steered at all is the game's choice; most
+  action games lock the direction for the whole swing.
+- canLayerAction(clip, direction) checks only the art: a precut pair for the walk playing now, the facing and that
+  attack, and no worn gear blocking it. It does not know the game's state. Decide the rest before calling playAction;
+  PixelDoll's Play mode layers only while the character is on the ground, not mounted, moving with its Walk clip, and
+  facing the way it attacks. Otherwise play the attack as a full-body action.
+- When an equipped item has no art for some frames of a clip in one facing, the runtime hides that item for the whole
+  clip in that facing, the way PixelDoll's Play mode does, instead of letting it blink. The item stays equipped and shows
+  again in clips and facings where it is complete. A hidden item also stops hiding other slots for those frames, so hair
+  can show under an incomplete hood. Export notes name each item and view hidden this way so it can be fixed.
+- When the action has nothing to play, the JavaScript-family runtimes throw before changing anything; Godot returns {}
+  and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first. Play mode then
+  holds the current pose: through the flight for a jump, for an attack's length (280 to 360 ms) for an attack.
+- Not exported: Play mode's run speed, jump timing and mounts.
+- An export made without Play mode data has no export.roles: play clips by id with play().
 
 ## Do not
 
@@ -71,7 +118,7 @@ The loader registers Phaser atlases from the PNG paths and grid geometry in mani
     const model = await loadPaperdoll(this, '${runtimePath ? '<folder>' : 'assets'}/<character>/')   // the folder with manifest.json
     const doll = new Paperdoll(this, 200, 150, model)                // 200,150 is the pivot: the feet
     doll.play('walk', 'south')
-    doll.playRole('walk', 'south')                                  // the clip PixelDoll's Play mode walks with
+    doll.playRole('walk', 'north-east')                             // walks as Play mode does; see AGENTS.md
     doll.applyPreset(model.presets[0].id)                            // items and colors together; it also replaces setVariants choices
     doll.equip('body', 'vest_leather')                               // after a preset; null empties a slot
     doll.setVariants({ '<material-id>': '<variant-id>' })             // only ids listed in manifest.json
@@ -144,7 +191,7 @@ manifest's "screen".`
     // in its enter(), synchronously:
     const doll = new Paperdoll(game, 360, 640, hero)          // 360,640 is the pivot: the feet
     doll.play('<move-id>', '<direction>')
-    doll.playRole('walk', '<direction>')                      // the clip PixelDoll's Play mode walks with
+    doll.playRole('walk', '<direction>')                      // walks as Play mode does; see AGENTS.md
     doll.applyPreset(hero.presets[0].id)                      // items and colors together
     doll.equip('<slot-id>', '<item-id>')                      // after a preset; null empties a slot
     doll.setVariants({ '<material-id>': '<variant-id>' })     // only ids listed in manifest.json
@@ -166,7 +213,7 @@ godot/library.tres, which retains the manifest and every equipment resource.
     var doll = preload("res://characters/<character>/godot/Paperdoll.tscn").instantiate()
     add_child(doll)
     doll.play_anim("walk", "south")
-    doll.play_role("walk", "south")     # the clip PixelDoll's Play mode walks with
+    doll.play_role("walk", "north-east")  # walks as Play mode does; see AGENTS.md
     doll.set_preset("outfit_id")        # items and colors together; it replaces earlier selections
     doll.equip("main_hand", "sword")    # after a preset; "" empties a slot
 
@@ -201,7 +248,7 @@ run Tools > PixelDoll > <export id> > Import. Then in play mode:`
 }
 
     doll.Play("walk", "south");
-    doll.PlayRole("walk", "south");       // the clip PixelDoll's Play mode walks with
+    doll.PlayRole("walk", "north-east");  // walks as Play mode does; see AGENTS.md
     doll.Equip("main_hand", "sword");     // null or "" empties a slot
     doll.ApplyPreset("outfit_id");
 
@@ -223,7 +270,7 @@ In a later JavaScript event:
     const doll = library.dolls[0];
     doll.x = 320; doll.y = 240;            // the shared pivot
     doll.play('walk', 'south');
-    doll.playRole('walk', 'south');        // the clip PixelDoll's Play mode walks with
+    doll.playRole('walk', 'north-east');   // walks as Play mode does; see AGENTS.md
     doll.equip('main_hand', 'sword');      // null empties a slot
     doll.applyPreset('outfit_id');
 
@@ -250,12 +297,36 @@ Start with manifest.json. Load the paths from items[].layers[].sheets relative t
 sourceSheets where present and apply exact RGB swaps using the source ramp, material defaults, linked selections and
 the outfit's requested variants.
 
-A grid's rows follow rig.directions, including mirrored views. Select the column from the current playlist entry
+A grid's rows follow export.rows when present, otherwise rig.directions. A rig direction
+missing from export.rows mirrors its mirrorOf source: draw that row flipped horizontally about the layer's pivot, whose
+x is the cell's horizontal center; keep both pivot coordinates. Select the column from the current playlist entry
 (rig.animations[].frames[].cell). Keep repeated entries and time each entry with its own ms value. Repeat only when
 the clip's loop flag is true. Draw the resolved visible layers in depth order, offset by each layer's own pivot.
 
-Each optional horizontal strip is one grid row. The _stripN suffix lets GameMaker split the image into N stored cells.
-Optional outfit grids are flattened with the dimensions and pivot from export.bakedCell and export.bakedPivot.
+Each optional horizontal strip is one direction row, mirrored directions included. The _stripN suffix lets GameMaker
+split the image into N stored cells. Optional outfit grids are flattened with the dimensions and pivot from
+export.bakedCell and export.bakedPivot, and their rows match the layer grids.
+`;
+
+const RPGMAKER = `# RPG Maker MZ, MV, VX Ace, VX
+
+Sheets sit at the root of this export, one per outfit. Full guide: README.txt.
+
+Copy the PNGs into img/characters (MZ, MV) or Graphics/Characters (VX Ace, VX) and pick one as an actor or event image.
+The "$" prefix tells the engine the image holds a single character. Rows are down, left, right, up; the middle column
+is standing and the outer columns are the walk steps. MZ and MV use 48 px tiles and VX Ace and VX 32 px tiles.
+
+Use the flat walking sheet as the character graphic.
+`;
+
+const RPGMAKERXP = `# RPG Maker XP / Pokemon Essentials
+
+Sheets sit at the root of this export, one per outfit. Full guide: README.txt.
+
+Copy the PNGs into Graphics/Characters and pick one as an actor or event image. Rows are down, left, right, up; the
+first column is standing, then step, passing, other step. XP uses 32 px tiles.
+
+Use the flat walking sheet as the character graphic.
 `;
 
 const API: Record<Engine, string | ((runtimePath?: string) => string)> = {
@@ -268,6 +339,7 @@ Import loadPaperdoll and Paperdoll from ${runtimePath ?? 'javascript/paperdoll.m
 Keep manifest.json and the referenced PNG sheets together. The API is described below.
 Load the asset once, create one Paperdoll per actor, and call update(deltaMs) from the game's loop.
 Use layers() for ordered sheet draws or frame() for straight RGBA pixels and the pivot.
+doll.playRole('walk', 'north-east') walks as PixelDoll's Play mode does; see AGENTS.md.
 The ES module has no dependencies and does not require a DOM or a particular renderer.
 `,
 	godot,
@@ -339,7 +411,9 @@ export function packageReadme(
 	} else {
 		contents.push(
 			'manifest.json describes the rig, clips, layers, colors and outfits. Read sheet paths relative to this file.',
-			'layers/ holds PNG grids by item and clip. Rows follow rig direction order, including mirrored views.',
+			m.export?.rows
+				? 'layers/ holds PNG grids by item and clip. Rows follow export.rows. Draw a direction missing there from its mirrorOf source row, flipped horizontally.'
+				: 'layers/ holds PNG grids by item and clip. Rows follow rig direction order, including mirrored views.',
 			'layers/base/ is the character’s body. Every other folder is an item; an item you named "Base" exports as base_2.',
 			'Columns are stored cells, including transparent cells. The playlist controls playback order, timing and looping.',
 			'Use each layer’s cell size and pivot. Use nearest-neighbor filtering and whole-pixel positions.'
@@ -348,13 +422,13 @@ export function packageReadme(
 			contents.push('.behind.png grids hold the part of an item drawn behind the body.');
 		if (files.some(({ name }) => name.endsWith('.source.png')))
 			contents.push(
-				'.source.png grids hold original ramp pixels where the normal grid uses a default colorway.'
+				'.source.png grids hold original ramp pixels where the normal grid uses a default colorway, in the same rows.'
 			);
 		if (files.some(({ name }) => /\.(lower|upper)\.png$/.test(name)))
 			contents.push('.lower.png and .upper.png are precut action fragments for the runtime.');
 		if (has('outfits/'))
 			contents.push(
-				'outfits/ holds flattened outfit grids. Their size and pivot are export.bakedCell and export.bakedPivot.'
+				'outfits/ holds flattened outfit grids. Their size and pivot are export.bakedCell and export.bakedPivot, and their rows match layers/.'
 			);
 		if (has('strips/'))
 			contents.push(

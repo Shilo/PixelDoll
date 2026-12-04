@@ -26,8 +26,10 @@ const MAX_SIDE = 16384;
 function gridAtlas(m, item, layer, clip, sheet) {
   const { w, h, x, y } = layerFrame(m.rig, layer);
   const frames = {};
-  // Sheet rows follow rig order, even when the clip only plays in some directions.
-  m.rig.directions.forEach((dir, row) => {
+  // Every facing gets frames, even when the clip only plays in some directions. A mirrored facing the sheet does not
+  // store names its source's row, and sync() flips the sprite.
+  for (const dir of m.rig.directions) {
+    const { row } = sheetFacing(m, dir.id);
     for (let cell = 0; cell < clip.cells; cell++)
       frames[clip.id + '_' + dir.id + '_' + cell] = {
         frame: { x: cell * w, y: row * h, w, h },
@@ -37,13 +39,13 @@ function gridAtlas(m, item, layer, clip, sheet) {
         sourceSize: { w, h },
         pivot: { x: x / w, y: y / h }
       };
-  });
+  }
   return {
     frames,
     // Keep customData.meta.image relative to the phaser folder as in earlier exports.
     meta: {
       app: m.app, version: m.format, image: '../' + sheet, format: 'RGBA8888',
-      size: { w: clip.cells * w, h: m.rig.directions.length * h }, scale: '1'
+      size: { w: clip.cells * w, h: sheetRows(m).length * h }, scale: '1'
     },
     pixeldoll: { item: item.id, layer: layer.id, slot: item.slot, role: layer.role, z: layer.z, anim: clip.id }
   };
@@ -149,6 +151,8 @@ export async function loadPaperdoll(scene, base) {
 }
 
 export class Paperdoll {
+  /** True plays attacks only in side profiles, as PixelDoll's Side-scroller does. */
+  sideScroller = false;
   constructor(scene, x, y, manifest, preset = manifest.presets[0] ?? { items: {}, variants: {} }) {
     const resolved = resolvePreset(manifest, preset);
     this.scene = scene;
@@ -184,19 +188,29 @@ export class Paperdoll {
     const move = this.m.rig.animations.find((a) => a.id === anim);
     if (!move || !available(this.m, move).some((d) => d.id === dir)) throw new Error('PixelDoll: unavailable move/direction ' + anim + '/' + dir);
     this.cancelAction();
-    this.anim = anim; this.dir = dir;
+    this.anim = anim; this.dir = dir; this.roleMoving = null;
     this.body.play(animKey(this.m, anim, dir), !restart);
     this.sync();
   }
 
-  /** The clip a Play mode action plays in this facing (see roleClip in the core), or null. */
-  roleClip(role, dir) { return roleClip(this.m, role, dir); }
-  /** Plays the clip a Play mode action uses in this facing and returns its ID; throws before any change when none. */
+  /** The clip and facing a Play mode action plays when asked to face dir, as Play mode picks them (see resolveRole in
+   *  the core), or null. */
+  resolveRole(role, dir) {
+    return resolveRole(this.m, role, dir, this.dir ?? null, this.roleIntended ?? null, !!this.sideScroller);
+  }
+  /** Plays resolveRole(role, dir) and returns it; throws before any change when the action has nothing to play. A gait
+   *  that keeps its clip keeps its progress through a turn, and starts over when it starts or stops moving. */
   playRole(role, dir, restart = false) {
-    const anim = roleClip(this.m, role, dir);
-    if (anim === null) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + dir);
-    this.play(anim, dir, restart);
-    return anim;
+    const pick = this.resolveRole(role, dir);
+    if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(dir));
+    const step = roleStep(role, pick.clip, this.anim, this.roleMoving);
+    if (step.turn && !restart && pick.direction !== this.dir) {
+      this.cancelAction();
+      this.setDirection(pick.direction);
+    } else this.play(pick.clip, pick.direction, restart || step.restart);
+    this.roleMoving = step.moving;
+    if (pick.intended) this.roleIntended = pick.intended;
+    return pick;
   }
 
   /** Turns the active move without restarting it: playlist entry, time, loop count and completion are kept. */
@@ -281,11 +295,16 @@ export class Paperdoll {
     return key;
   }
 
-  /** The item drawn in a slot: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it exists. */
+  /** The item drawn in a slot now: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
+   *  exists, and nothing while another worn item hides the slot or the playing clip and facing leave the item out
+   *  (export.omissions). */
   shown(slot) {
-    return shownItems(this.m, equipped(this.m, this.equipped)).find((item) => item.slot === slot)?.id;
+    const action = this.action;
+    const on = equipped(this.m, exportOutfit(this.m, this.equipped, action ? action.move.id : this.anim, action ? action.dir : this.dir));
+    return hiddenSlots(this.m, on).has(slot) ? undefined : shownItems(this.m, on).find((item) => item.slot === slot)?.id;
   }
 
+  /** The item and layer a node draws now (shown), or nothing. */
   layerOf(n) {
     const it = this.m.items.find((i) => i.id === this.shown(n.slot.id));
     return it && { item: it, layer: it.layers.find((l) => l.role === n.role) };
@@ -315,7 +334,8 @@ export class Paperdoll {
         sprite.pdOrder = order;
         sprite.setTexture(this.texture(draw.item, draw.layer, draw.clip, draw.part), draw.clip + '_' + draw.direction + '_' + draw.cell);
         const { w, h, x, y } = layerFrame(this.m.rig, draw.layer);
-        sprite.setOrigin(x / w, y / h).setPosition(draw.point.x, draw.point.y).setVisible(true);
+        sprite.setOrigin(x / w, y / h).setPosition(draw.point.x, draw.point.y)
+          .setFlipX(sheetFacing(this.m, draw.direction).flipX).setVisible(true);
       });
       this.container.sort('pdOrder', (a, b) => a.pdOrder - b.pdOrder);
       return;
@@ -323,8 +343,10 @@ export class Paperdoll {
     const frame = this.body.anims.currentFrame;
     if (!frame) return;
     const name = frame.textureFrame, cell = +name.slice(name.lastIndexOf('_') + 1);
-    const draws = drawList(this.m, this.equipped, this.anim, this.dir, cell);
+    const draws = exportedDraws(this.m, this.equipped, this.anim, this.dir, cell);
+    const { flipX } = sheetFacing(this.m, this.dir);
     for (const n of this.nodes) {
+      n.sprite.setFlipX(flipX);
       const order = draws.findIndex((draw) => draw.slot.id === n.slot.id && draw.layer.role === n.role);
       const hit = draws[order];
       n.sprite.pdOrder = order < 0 ? draws.length : order;
@@ -341,7 +363,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 13,
+	revision: 18,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }
@@ -389,7 +411,7 @@ Call setActionLayering(true) to enable moving attacks when the ${folder ? 'chara
 
 play(anim, dir) preserves an active clip's progress, starts changed moves/directions at the beginning and replays a completed once-only clip. Pass true as the third argument to restart explicitly.
 doll.setDirection(dir) turns the active move (e.g. an aimed attack) while keeping its frame, time, loop position and completion; it emits no start or complete events. The current direction is a no-op; an unavailable direction or no active move throws before changing state.
-doll.playRole(role, dir) plays the clip PixelDoll's Play mode uses for an action in that facing (idle, walk, run, jump, attack, attackUp or attackDown), including the character's Play mode choices and fallbacks, and returns its ID; it throws before changing state when the action has no clip there. doll.roleClip(role, dir) returns the same ID or null, for example to start an attack over the walk with playAction.
+doll.playRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (screen axes: x right, y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. { x: 0, y: 0 } keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns { clip, direction, intended } and throws before changing the doll when the action has nothing to play. Set doll.sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. doll.resolveRole(role, dir) returns the same choice without playing, for example to attack over the walk: const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction);
 Invalid move/direction, equipment and outfit IDs throw before changing state. Equip an item with doll.equip(slot, itemId); null empties any slot but the base.
 Recolor with doll.setVariants({ "<material-id>": "<variant-id>" }).
 setVariants replaces all explicit color selections. Omitted keys or null restore material defaults; an empty-string selection uses source colors. Linked materials follow their target's selection. Only variants listed in materials[].variants can be selected; an unknown material or variant id selects nothing.

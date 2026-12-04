@@ -972,8 +972,8 @@ test('the ZIP carries the Play mode clips and rebuilds when a Play mode choice c
 	const clips: string[] = automatic.rig.animations.map((move: { id: string }) => move.id);
 	expect(clips).toContain('walk');
 	// Automatic detection walks with the walk clip, and Run falls back to it.
-	expect(automatic.export.roles.walk).toEqual({ south: 'walk' });
-	expect(automatic.export.roles.run).toEqual({ south: 'walk' });
+	expect(automatic.export.roles.walk[0]).toEqual({ clip: 'walk', directions: ['south'] });
+	expect(automatic.export.roles.run[0]).toEqual({ clip: 'walk', directions: ['south'] });
 	const other = clips.find((clip) => clip !== 'walk' && clip !== 'default')!;
 	// Downloading closes Export. Reopen it and change the choice after the ZIP is prepared.
 	await page.getByRole('banner').getByRole('button', { name: 'Export', exact: true }).click();
@@ -988,8 +988,8 @@ test('the ZIP carries the Play mode clips and rebuilds when a Play mode choice c
 		{ id, other }
 	);
 	const chosen = await exported();
-	expect(chosen.export.roles.walk).toEqual({ south: other });
-	expect(chosen.export.roles.run).toEqual({ south: other });
+	expect(chosen.export.roles.walk[0].clip).toBe(other);
+	expect(chosen.export.roles.run[0].clip).toBe(other);
 });
 
 test('loading global preferences preserves native focus and permits settings navigation before the read completes', async ({
@@ -1254,7 +1254,10 @@ test('global Export choices survive a browser restart, character changes and dyn
 			firstExport.rig.animations.map((move: { id: string; loop: boolean }) => [move.id, move.loop])
 		).toEqual([
 			['renamed-walk', true],
-			['new-move', true]
+			['new-move', true],
+			// Play mode's attack and jump made from the walk, named after its public id.
+			['renamed-walk-attack', true],
+			['renamed-walk-jump', true]
 		]);
 		await page.evaluate(async (second) => {
 			const path = '/src/studio/state.svelte.ts',
@@ -1869,12 +1872,19 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 		const { data, w, h, x, y } = doll.frame();
 		const bakedUrl = new URL('outfits/current/walk.png', manifestUrl);
 		const baked = await decodePngBytes(new Uint8Array(await (await fetch(bakedUrl)).arrayBuffer()));
-		const row = asset.manifest.rig.directions.findIndex((dir: { id: string }) => dir.id === 'west');
+		// The manifest's reader rule: a mirrored view the sheets do not store is its source's row, flipped.
+		const { rig, export: info } = asset.manifest;
+		const rows: string[] = info.rows ?? rig.directions.map((dir: { id: string }) => dir.id);
+		const mirror = rig.directions.find((dir: { id: string }) => dir.id === 'west').mirrorOf;
+		const flip = !rows.includes('west');
+		const row = rows.indexOf(flip ? mirror : 'west');
 		const expected = new Uint8ClampedArray(w * h * 4);
-		for (let line = 0; line < h; line++) {
-			const start = ((row * h + line) * baked.w + doll.cell * w) * 4;
-			expected.set(baked.data.subarray(start, start + w * 4), line * w * 4);
-		}
+		for (let line = 0; line < h; line++)
+			for (let column = 0; column < w; column++) {
+				const start =
+					((row * h + line) * baked.w + doll.cell * w + (flip ? w - 1 - column : column)) * 4;
+				expected.set(baked.data.subarray(start, start + 4), (line * w + column) * 4);
+			}
 		const canvas = (width: number, height: number) => {
 			const surface = document.createElement('canvas');
 			surface.width = width;
@@ -1907,11 +1917,13 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 				`#version 300 es
 				precision highp float;
 				uniform highp sampler2D sheet;
-				uniform vec2 size, destination, origin;
+				uniform vec2 size, destination, origin, dimensions;
+				uniform bool flip;
 				out vec4 color;
 				void main() {
-					vec2 pixel = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
-					color = texelFetch(sheet, ivec2(pixel - destination + origin), 0);
+					vec2 local = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) - destination;
+					if (flip) local.x = dimensions.x - local.x;
+					color = texelFetch(sheet, ivec2(local + origin), 0);
 				}`
 			]
 		] as const) {
@@ -1930,6 +1942,7 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 		const destination = gl.getUniformLocation(program, 'destination');
 		const dimensions = gl.getUniformLocation(program, 'dimensions');
 		const origin = gl.getUniformLocation(program, 'origin');
+		const flipped = gl.getUniformLocation(program, 'flip');
 		gl.enable(gl.BLEND);
 		gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -1948,7 +1961,12 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 			source.getContext('2d')!.putImageData(new ImageData(sheet.data, sheet.w, sheet.h), 0, 0);
 			const left = x + draw.x,
 				top = y + draw.y;
-			ctx.drawImage(source, draw.sx, draw.sy, draw.w, draw.h, left, top, draw.w, draw.h);
+			// flipX: draw the rectangle mirrored in place, as every renderer below does.
+			ctx.save();
+			ctx.translate(draw.flipX ? left + draw.w : left, top);
+			ctx.scale(draw.flipX ? -1 : 1, 1);
+			ctx.drawImage(source, draw.sx, draw.sy, draw.w, draw.h, 0, 0, draw.w, draw.h);
+			ctx.restore();
 			const texture = gl.createTexture();
 			gl.bindTexture(gl.TEXTURE_2D, texture);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -1966,6 +1984,7 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 			gl.uniform2f(destination, left, top);
 			gl.uniform2f(dimensions, draw.w, draw.h);
 			gl.uniform2f(origin, draw.sx, draw.sy);
+			gl.uniform1i(flipped, draw.flipX ? 1 : 0);
 			gl.drawArrays(gl.TRIANGLES, 0, 6);
 			const url = source.toDataURL();
 			const viewport = document.createElementNS(ns, 'svg');
@@ -1979,9 +1998,13 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 			svgImage.setAttribute('width', String(sheet.w));
 			svgImage.setAttribute('height', String(sheet.h));
 			viewport.append(svgImage);
-			svg.append(viewport);
+			const mirror = document.createElementNS(ns, 'g');
+			if (draw.flipX)
+				mirror.setAttribute('transform', `translate(${2 * left + draw.w} 0) scale(-1 1)`);
+			mirror.append(viewport);
+			svg.append(mirror);
 			const clip = document.createElement('div');
-			clip.style.cssText = `position:absolute; overflow:hidden; left:${left}px; top:${top}px; width:${draw.w}px; height:${draw.h}px`;
+			clip.style.cssText = `position:absolute; overflow:hidden; left:${left}px; top:${top}px; width:${draw.w}px; height:${draw.h}px${draw.flipX ? '; transform:scaleX(-1)' : ''}`;
 			const image = new Image();
 			image.style.cssText = `position:absolute; left:${-draw.sx}px; top:${-draw.sy}px; image-rendering:pixelated`;
 			image.src = url;
@@ -2130,6 +2153,9 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 	const playback = (animations: { id: string; loop: boolean }[]) =>
 		Object.fromEntries(animations.map((move) => [move.id, move.loop]));
 	const expected = { walk: false, 'cross-punch': true };
+	// The attack and jump Play mode makes from the walk (the demo has no jump and a south-only punch) ship as game
+	// clips that loop as the walk does; the editable project never holds them.
+	const shipped = { ...expected, 'walk-attack': expected.walk, 'walk-jump': expected.walk };
 	for (const [engine, label] of [
 		['godot', 'Godot'],
 		['unity', 'Unity'],
@@ -2179,7 +2205,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 		const text = (name: string) => new TextDecoder().decode(file(name));
 		const manifest = JSON.parse(text('manifest.json'));
 		expect(manifest.export.engines).toEqual([engine]);
-		expect(playback(manifest.rig.animations)).toEqual(expected);
+		expect(playback(manifest.rig.animations)).toEqual(shipped);
 		expect(playback(JSON.parse(text('.pixeldoll/project.json')).manifest.rig.animations)).toEqual(
 			expected
 		);
@@ -2206,7 +2232,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 				expect(flags, name).toEqual(wanted);
 			}
 		} else if (engine === 'unity') {
-			expect(playback(JSON.parse(text('unity/pixeldoll_unity.json')).animations)).toEqual(expected);
+			expect(playback(JSON.parse(text('unity/pixeldoll_unity.json')).animations)).toEqual(shipped);
 		} else if (engine === 'phaser-ae') {
 			// every file the game manifest must list is in the ZIP, under the folder the README suggests
 			const assets: string[] = JSON.parse(text('phaser-ae/assets.json'));
@@ -2221,7 +2247,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			expect(text('gdevelop/Paperdoll.js')).toBe(code + '\n');
 			const embedded = code.match(/\n  const m = (.+);\n  const names = /);
 			expect(embedded).not.toBeNull();
-			expect(playback(JSON.parse(embedded![1]).rig.animations)).toEqual(expected);
+			expect(playback(JSON.parse(embedded![1]).rig.animations)).toEqual(shipped);
 		} else if (engine === 'aseprite') {
 			const files = [...entries.keys()].filter((name) => name.endsWith('.aseprite'));
 			expect(files).toHaveLength(1);
@@ -2524,7 +2550,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 50 : 49})`;
+	const placeholder = `Search (${folderAvailable ? 51 : 50})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');

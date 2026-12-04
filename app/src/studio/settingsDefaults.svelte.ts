@@ -95,6 +95,7 @@ function isDefaultExport(settings: ExportSettings) {
 		settings.engine === defaults.engine &&
 		settings.dressedCharacterSheets === defaults.dressedCharacterSheets &&
 		settings.directionStrips === defaults.directionStrips &&
+		settings.mirroredFrames === defaults.mirroredFrames &&
 		settings.actionLayers === defaults.actionLayers &&
 		settings.playOnce.length === 0
 	);

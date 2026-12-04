@@ -29,8 +29,12 @@ export async function compareWebGpuLayers({
 			await (await fetch(new URL('outfits/current/walk.png', manifestUrl))).arrayBuffer()
 		)
 	);
-	const row = asset.manifest.rig.directions.findIndex(
-		(dir: { id: string }) => dir.id === direction
+	// The manifest's reader rule: a mirrored view the sheets do not store is its source's row, flipped.
+	const { rig, export: info } = asset.manifest;
+	const rows: string[] = info.rows ?? rig.directions.map((dir: { id: string }) => dir.id);
+	const flip = !rows.includes(direction);
+	const row = rows.indexOf(
+		flip ? rig.directions.find((dir: { id: string }) => dir.id === direction).mirrorOf : direction
 	);
 	// Exercise a readback stride larger than the requested row width.
 	const width = frame.w + 3,
@@ -41,7 +45,7 @@ export async function compareWebGpuLayers({
 		device.pushErrorScope('validation');
 		const shader = device.createShaderModule({
 			code: `
-				struct Draw { destination: vec2f, source: vec2f, size: vec2f, screen: vec2f }
+				struct Draw { destination: vec2f, source: vec2f, size: vec2f, screen: vec2f, flip: vec2f }
 				@group(0) @binding(0) var sheet: texture_2d<f32>;
 				@group(0) @binding(1) var<uniform> draw: Draw;
 				@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
@@ -50,7 +54,9 @@ export async function compareWebGpuLayers({
 					return vec4f(point.x * 2 - 1, 1 - point.y * 2, 0, 1);
 				}
 				@fragment fn fragment(@builtin(position) p: vec4f) -> @location(0) vec4f {
-					let rgba = textureLoad(sheet, vec2i(p.xy - draw.destination + draw.source), 0);
+					var local = p.xy - draw.destination;
+					if (draw.flip.x > 0.5) { local.x = draw.size.x - local.x; }
+					let rgba = textureLoad(sheet, vec2i(local + draw.source), 0);
 					return vec4f(rgba.rgb * rgba.a, rgba.a);
 				}
 			`
@@ -80,7 +86,8 @@ export async function compareWebGpuLayers({
 				h: number;
 				data: Uint8Array<ArrayBuffer> | Uint8ClampedArray<ArrayBuffer>;
 			},
-			rectangle: number[]
+			rectangle: number[],
+			flipX = false
 		) => {
 			const texture = device.createTexture({
 				size: [sheet.w, sheet.h],
@@ -92,10 +99,14 @@ export async function compareWebGpuLayers({
 				sheet.h
 			]);
 			const buffer = device.createBuffer({
-				size: 32,
+				size: 48,
 				usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
 			});
-			device.queue.writeBuffer(buffer, 0, new Float32Array([...rectangle, width, height]));
+			device.queue.writeBuffer(
+				buffer,
+				0,
+				new Float32Array([...rectangle, width, height, flipX ? 1 : 0, 0])
+			);
 			pass.setBindGroup(
 				0,
 				device.createBindGroup({
@@ -111,7 +122,11 @@ export async function compareWebGpuLayers({
 		for (const draw of doll.layers()) {
 			const source = asset.sheets.get(draw.sheet);
 			const sheet = draw.colors.size ? applyPalette(source, draw.colors) : source;
-			drawSheet(sheet, [frame.x + draw.x, frame.y + draw.y, draw.sx, draw.sy, draw.w, draw.h]);
+			drawSheet(
+				sheet,
+				[frame.x + draw.x, frame.y + draw.y, draw.sx, draw.sy, draw.w, draw.h],
+				draw.flipX
+			);
 		}
 		// Two translucent layers at a spare pixel catch an incorrect alpha blend factor.
 		for (const data of [new Uint8Array([100, 0, 0, 128]), new Uint8Array([0, 50, 0, 128])])
@@ -133,7 +148,8 @@ export async function compareWebGpuLayers({
 		let mismatchedChannels = 0;
 		for (let y = 0; y < height; y++) {
 			for (let x = 0; x < width; x++) {
-				const start = ((row * frame.h + y) * baked.w + doll.cell * frame.w + x) * 4;
+				const column = flip && x < frame.w ? frame.w - 1 - x : x;
+				const start = ((row * frame.h + y) * baked.w + doll.cell * frame.w + column) * 4;
 				const alpha = x < frame.w && y < frame.h ? baked.data[start + 3] : 0;
 				for (let channel = 0; channel < 4; channel++) {
 					const expected =

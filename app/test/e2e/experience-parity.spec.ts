@@ -6120,11 +6120,10 @@ test.describe('live views actions', () => {
 			'data-menu',
 			'true'
 		);
-		// Above and west of the body: no south art within 90°, and never the walk's east facing.
-		await expect(host).toHaveAttribute('data-attack', /^missing (west|north-west)$/);
-		await expect(page.locator('.world-notes')).toContainText(
-			/No (west|northwest|north-west) frames for Cross punch\./i
-		);
+		// Above and west of the body: Cross punch has no art within 90°, so the attack is made from the walk's own frames
+		// (derivedClips.ts) facing the aim, never the walk's east facing, and nothing is refused.
+		await expect(host).toHaveAttribute('data-attack', /^walk (west|north)$/);
+		await expect(page.locator('.world-notes')).not.toContainText(/frames for Cross punch/i);
 		await expect(page.locator('.toast')).toHaveCount(0);
 		// Chorded buttons: walking to a left-press point continues while the right button aims and attacks.
 		await page.mouse.move(ax + 300, ay - 20);
@@ -6418,7 +6417,9 @@ test.describe('live views actions', () => {
 		const open = () => settings.getByRole('button', { name: 'Play mode', exact: true }).click();
 		await open();
 		await expect(
-			settings.getByText('Animations your character uses in Top-down and Side-scroller.')
+			settings.getByText(
+				'Animations your character uses in Top-down, Side-scroller and exported games.'
+			)
 		).toBeVisible();
 		const attack = settings.getByRole('button', { name: /^Attack: / });
 		await expect(attack).toHaveAccessibleName('Attack: Automatic: Cross punch');
@@ -6551,7 +6552,7 @@ test.describe('live views actions', () => {
 					beforeAttack + 1
 				);
 				await expect(page.locator('.stick-control-held')).toBeVisible();
-				await expect(host).toHaveAttribute('data-attack', /^(cross-punch|missing) /);
+				await expect(host).toHaveAttribute('data-attack', /^(cross-punch|walk) /);
 				// Dragged down, it aims south: the demo's south punch.
 				await attacked(page, 'south', async () => {
 					await touch('touchMove', [

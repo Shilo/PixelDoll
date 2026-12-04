@@ -40,7 +40,7 @@ or finished sprites for a fixed outfit.
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | Godot 4            | A scene, animation resources, and a runtime for swapping equipment.                                                          |
 | Unity 6            | An Editor importer that builds a layered prefab, animation clips, and a controller.                                          |
-| Phaser 3.80+ and 4 | Shared PNG sheets and a JavaScript container that builds atlases in memory.                                                      |
+| Phaser 3.80+ and 4 | Shared PNG sheets and a JavaScript container that builds atlases in memory.                                                  |
 | Phaser AE          | Layer sheets and a runtime for Phaser Game Agent projects.                                                                   |
 | GDevelop           | An editable project with Sprite objects and a controller event.                                                              |
 | RPG Maker          | Finished walking sheets per outfit for MZ, MV, VX Ace, VX, XP, and Pokémon Essentials. Requires front, side, and back views. |
@@ -70,9 +70,28 @@ doll.set_preset("base-only")
 doll.equip("main_hand", "sword_steel")
 ```
 
-Later, call `doll.equip("main_hand", "")` to clear that slot while the walk continues. The runtime APIs also cover
+Later, call `doll.equip("main_hand", "")` to clear that slot while the walk continues.
+
+To move the character the way PixelDoll's Play mode does, ask for an action and a direction or the stick's vector. The
+runtime runs the same code as Play mode: it picks the clip you chose (or its fallback, such as Walk when there is no
+Run) and turns to the nearest facing that has art:
+
+```gdscript
+doll.play_role("walk", "north-east")      # a character drawn only facing east and west walks east
+doll.play_role("walk", input_vector)      # an analog stick picks exactly what Play mode picks
+doll.play_role("idle", Vector2.ZERO)      # stop, keeping the current facing
+```
+
+A character with no Attack or Jump clip still attacks and jumps: the export adds a short clip made from three of its
+Run, Walk or Idle poses (a wind-up, the widest stride, a recovery), such as `walk-attack`, so no runtime needs extra
+code. With none of those in a facing, `play_role` leaves the doll as it is and returns an empty Dictionary, so the game
+can hold the current pose, as Play mode does.
+
+Every runtime has the same calls (`playRole` and `resolveRole` in JavaScript, Phaser, Phaser AE and GDevelop; `PlayRole`
+and `ResolveRole` in Unity). See [Play mode actions](docs/manifest-spec.md) in the manifest reference. The runtime APIs also cover
 turning, applying saved outfits, changing exported palette variants, and playing one-shot actions. Compatible
-exports can layer an attack over a walk. See the [Godot demo walkthrough](docs/user-guide.md#try-the-runtime-in-godot)
+exports can layer an attack over a walk. An attack can also be steered mid-swing, and gear missing art for part of a
+clip stays hidden for that clip in that facing instead of blinking. See the [Godot demo walkthrough](docs/user-guide.md#try-the-runtime-in-godot)
 and [runtime operations by engine](docs/architecture/javascript-runtime.md#cross-engine-behavior-contract).
 
 ## Costs, saving, and help

@@ -483,9 +483,21 @@ test('the demo quick ZIP carries its Play mode clips', async ({ page }, info) =>
 	const files = await unzip(new Uint8Array(await readFile((await (await downloaded).path())!)));
 	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')!));
 	// The demo has no saved record, yet its Play mode walk and attack still reach the game files.
-	const everywhere = { south: 'walk', north: 'walk', east: 'walk', west: 'walk' };
-	expect(manifest.export.roles.walk).toEqual(everywhere);
-	expect(manifest.export.roles.attack).toEqual({ south: 'cross-punch' });
+	expect(manifest.export.roles.walk[0].clip).toBe('walk');
+	expect([...manifest.export.roles.walk[0].directions].sort()).toEqual([
+		'east',
+		'north',
+		'south',
+		'west'
+	]);
+	// Cross punch faces south only; every other aim plays the attack made from the walk, shipped as its own clip.
+	expect(manifest.export.roles.attack).toEqual([
+		{ clip: 'cross-punch', directions: ['south'] },
+		{ clip: 'walk-attack', directions: ['south', 'east', 'north', 'west'] }
+	]);
+	expect(manifest.rig.animations.some((clip: { id: string }) => clip.id === 'walk-attack')).toBe(
+		true
+	);
 });
 
 test('unselected demo shows its facts after reload', async ({ page }, info) => {
@@ -1644,6 +1656,8 @@ test('character directions can be mirrored and unlinked on import and after savi
 		directions.map(async (direction, index) => {
 			const sprite = makeImg(48, 48);
 			sprite.data.set([180, 100, 80, 255], (30 * 48 + 16 + index) * 4);
+			// A second pixel lower down, so moving the art up can cut the body without erasing it (Adjust frame).
+			sprite.data.set([180, 100, 80, 255], (34 * 48 + 16 + index) * 4);
 			return { name: `rotations/${direction}.png`, data: await encodePngBytes(sprite) };
 		})
 	);
@@ -1941,6 +1955,55 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(frame).toBeHidden();
 	await page.locator('.header-redo').click();
 	await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Adjust frame');
+	frame = await openFrame();
+	await expect(size).toHaveValue('64');
+	// Trim removes the empty space without cutting anything, so it saves at once.
+	await frame.getByRole('button', { name: 'Trim', exact: true }).click();
+	await expect(frame.getByRole('status').filter({ hasText: 'Trimmed.' })).toBeVisible();
+	const trimmed = Number(await size.inputValue());
+	expect(trimmed).toBeLessThan(64);
+	await save.click();
+	await expect(frame).toBeHidden();
+	frame = await openFrame();
+	await expect(size).toHaveValue(String(trimmed));
+	await frame.getByRole('button', { name: 'Trim', exact: true }).click();
+	await expect(frame).toContainText('There is no empty space left to trim.');
+	// Moving the art past its edge names what it cuts; Save then asks first, with before and after previews of each.
+	await position.focus();
+	const clipped = frame.getByRole('status').filter({ hasText: 'This cuts off part of:' });
+	for (let rows = 0; rows < trimmed && !(await clipped.isVisible()); rows++)
+		await page.keyboard.press('ArrowUp');
+	await expect(clipped).toContainText('Character body');
+	const moved = await position.getAttribute('aria-valuetext');
+	const cropSave = frame.getByRole('button', { name: 'Save…', exact: true });
+	await cropSave.click();
+	const crop = page.getByRole('alertdialog', { name: 'Cut off artwork?', exact: true });
+	const cut = crop.getByRole('list', { name: 'Artwork that gets cut' }).getByRole('listitem');
+	await expect(cut).toHaveCount(1);
+	await expect(cut).toContainText('Character body');
+	await expect(cut.getByRole('img', { name: /^Character body before cropping/ })).toBeVisible();
+	await expect(cut.getByRole('img', { name: /^Character body after cropping/ })).toBeVisible();
+	// Undo ends with the page, so the alert offers the character's ZIP before anything is cut.
+	const backup = page.waitForEvent('download');
+	await crop.getByRole('button', { name: 'Download backup', exact: true }).click();
+	expect((await backup).suggestedFilename()).toMatch(/\.zip$/);
+	await crop.getByRole('button', { name: 'Back', exact: true }).click();
+	await expect(crop).toBeHidden();
+	await expect(frame).toBeVisible();
+	await expect(cropSave).toBeFocused();
+	await cropSave.click();
+	await crop.getByRole('button', { name: 'Save and crop', exact: true }).click();
+	await expect(frame).toBeHidden();
+	await expect(notice).toContainText(moved!);
+	// The crop is one history step: its notice's Undo brings the cut pixels back, and the Trim before it undoes too.
+	await notice.getByRole('button', { name: /Frame adjusted/ }).click();
+	frame = await openFrame();
+	await expect(size).toHaveValue(String(trimmed));
+	await frame.getByRole('button', { name: 'Trim', exact: true }).click();
+	await expect(frame).toContainText('There is no empty space left to trim.');
+	await page.keyboard.press('Escape');
+	await expect(frame).toBeHidden();
+	await page.locator('.header-undo').click();
 	frame = await openFrame();
 	await expect(size).toHaveValue('64');
 	await page.keyboard.press('Escape');
@@ -3158,7 +3221,10 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await host.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
 	const hideBody = host.getByRole('button', { name: 'Hide Body', exact: true });
-	if (!(await hideBody.isVisible())) await host.getByRole('button', { name: 'Layers' }).click();
+	const layers = host.getByRole('list', { name: 'Layers' });
+	if (!(await layers.isVisible())) await host.getByRole('button', { name: 'Layers' }).click();
+	// Pixiful shows a layer's eye only while the row is hovered or focused.
+	await layers.getByRole('button', { name: 'Body', exact: true }).hover();
 	await hideBody.click();
 	await close.click();
 	await expect(editor).toBeHidden();

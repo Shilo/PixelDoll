@@ -15,7 +15,7 @@ export type {
 export type Hex = `#${string}`;
 export type CellKey = `${string}/${DirectionName}/${number}`;
 export const CURRENT_FORMAT = 'pixeldoll/3' as const;
-export const SHEET_LAYOUT = 'pixeldoll-sheets/3';
+export const SHEET_LAYOUT = 'pixeldoll-sheets/4';
 export const supportedFormat = (value: unknown): value is Manifest['format'] =>
 	value === CURRENT_FORMAT;
 
@@ -36,7 +36,6 @@ export interface Manifest {
 
 export interface ActionLayers {
 	planes: ActionPlane[];
-	omissions?: { clip: string; direction: DirectionName; items: string[] }[];
 	pairs: {
 		walk: string;
 		action: string;
@@ -327,15 +326,29 @@ export const EXPORT_ENGINES = [
 export type Engine = (typeof EXPORT_ENGINES)[number];
 export interface ExportInfo {
 	exportedAt: string;
-	layout: 'pixeldoll-sheets/3';
+	layout: 'pixeldoll-sheets/4';
+	/** The directions stored as sheet rows, top to bottom, in rig order. A rig direction missing here has a stored
+	 *  `mirrorOf` source and is drawn from that row, flipped horizontally about the pivot. Absent: every rig direction
+	 *  has its own row. */
+	rows?: DirectionName[];
 	engines: Engine[];
 	pixelsPerUnit: number;
 	baked?: string[];
 	bakedCell?: { w: number; h: number }; // v1.3.1: baked composite cell = union of every exported layer around the pivot
 	bakedPivot?: { x: number; y: number };
-	/** The clip each Play mode action plays per facing, as public clip IDs, resolved by the Studio at export time (its
-	 *  choices, Automatic detection and fallbacks). Absent roles or facings have no clip. Read by `roleClip`/`playRole`. */
-	roles?: Partial<Record<PlayRole, Partial<Record<DirectionName, string>>>>;
+	/** Each Play mode action's clips in fallback order (the character's Play mode choices or Automatic detection, then
+	 *  their fallbacks), as public clip IDs, each with the facings Play mode can play it in. `resolveRole`/`playRole`
+	 *  turn an action to the nearest of those facings exactly as Play mode does. An absent action has no clip. */
+	roles?: Partial<Record<PlayRole, RoleCandidate[]>>;
+	/** Equipped gear a clip's facing leaves out, as Play mode hides gear with frames missing there: one row per clip and
+	 *  facing with any, listing exported item IDs (never the body). Runtimes drop them before hides and tucks. */
+	omissions?: { clip: string; direction: DirectionName; items: string[] }[];
+}
+
+/** One clip a Play mode action can play, and the facings it has art for. */
+export interface RoleCandidate {
+	clip: string;
+	directions: DirectionName[];
 }
 
 /** Studio Play mode actions (Settings > Play mode); exports carry each one's clip per facing. */

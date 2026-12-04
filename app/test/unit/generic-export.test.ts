@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { bakedFrame, cellImg, composeCell } from '../../src/lib/compose/compose.ts';
+import { flipH, sheetFacing } from '../../src/lib/runtime/paperdoll.js';
 import { recolor } from '../../src/lib/dress/dress.ts';
 import { exportFiles, exportZip } from '../../src/lib/export/export.ts';
 import { exportManifest, validate } from '../../src/lib/export/generic.ts';
@@ -207,10 +208,13 @@ test('encoded strips and oversized baked sheets match the compositor, including 
 	for (const pr of p.manifest.presets)
 		for (const a of m.rig.animations) {
 			const baked = await decodePngBytes(files.get(`outfits/${pr.id}/${a.id}.png`)!);
-			for (const [row, d] of m.rig.directions.entries())
+			for (const d of m.rig.directions)
 				for (let c = 0; c < a.cells; c++) {
+					// A compact export draws a mirrored view from its source's row, flipped.
+					const { row, flipX } = sheetFacing(m, d.id);
+					const cell = crop(baked, c * 96, row * 96, 96, 96);
 					expectPixels(
-						crop(baked, c * 96, row * 96, 96, 96),
+						flipX ? flipH(cell) : cell,
 						composeCell(recolor(p, pr.variants), pr.items, a.id, d.id, c, bakedFrame(m)),
 						`${pr.id}/${a.id}/${d.id}/${c}`
 					);

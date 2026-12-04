@@ -465,6 +465,7 @@
 				? viewPending
 				: undefined}
 		blocked={!!blocked}
+		backup={id}
 		oncancel={() => (confirm = false)}
 		onconfirm={() => void save()}
 	>

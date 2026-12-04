@@ -37,7 +37,9 @@ Preserve engine-defined entry points, including their case.
 
 Use lossless straight RGBA PNG grids and one authoritative JSON manifest for
 portable playback. A grid stores one layer of one clip. Direction order comes
-from the rig, with mirrored views already reflected. Columns are the stored
+from the rig, with mirrored views already reflected, unless the manifest lists
+`export.rows`: then the grid stores only those rows, and a missing direction is
+its `mirrorOf` source's row drawn flipped about the pivot. Columns are the stored
 cells, including transparent cells. Use the ordered playlist for cell reuse,
 duration and loop behavior. A State uses the same representation as a Move,
 with one cell. Use the exported clip ID, including `standing` for the standing
@@ -104,17 +106,17 @@ The same S2 character and outfit demonstrate the change from the former default
 to the initial v2 default, before the English category naming change was merged.
 Sizes are compressed ZIP bytes. The counts include documentation.
 
-| Target | Previous files | Initial v2 files | Previous ZIP bytes | Initial v2 ZIP bytes |
-| --- | ---: | ---: | ---: | ---: |
-| PNG + JSON | 444 | 33 | 357,638 | 59,212 |
-| Godot | 397 | 51 | 318,977 | 85,151 |
-| Phaser | 410 | 36 | 341,361 | 87,618 |
-| Phaser AE | 384 | 38 | 326,688 | 92,788 |
-| Unity | 385 | 39 | 306,137 | 72,279 |
-| GDevelop | 768 | 422 | 521,369 | 287,610 |
-| Aseprite | 381 | 35 | 372,880 | 139,140 |
-| RPG Maker | 348 | 6 | 207,384 | 17,478 |
-| RPG Maker XP | 348 | 6 | 210,830 | 20,939 |
+| Target       | Previous files | Current files | Previous ZIP bytes | Current ZIP bytes |
+| ------------ | -------------: | ------------: | -----------------: | ----------------: |
+| PNG + JSON   |            444 |            33 |            357,638 |            59,212 |
+| Godot        |            397 |            51 |            318,977 |            85,151 |
+| Phaser       |            410 |            36 |            341,361 |            87,618 |
+| Phaser AE    |            384 |            38 |            326,688 |            92,788 |
+| Unity        |            385 |            39 |            306,137 |            72,279 |
+| GDevelop     |            768 |           422 |            521,369 |           287,610 |
+| Aseprite     |            381 |            35 |            372,880 |           139,140 |
+| RPG Maker    |            348 |             6 |            207,384 |            17,478 |
+| RPG Maker XP |            348 |             6 |            210,830 |            20,939 |
 
 The earlier PNG + JSON export included 342 editable source files, 64 direction
 strips and 4 flattened outfits. Phaser also emitted 28 atlas JSON sidecars.

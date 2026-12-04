@@ -5,7 +5,7 @@ import { playbackClips } from '../runtime/timeline.js';
 import type { ActionSheetOptions } from './sheets.ts';
 import { exportZip, type ExportOptions, type ExportResult, type NoteTerm } from './export.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
-import { coverageGaps, missingFrames, moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
+import { moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
 import { pruneOutfitItems } from '../equipment/outfit-items.ts';
 import { itemHashes } from '../equipment/copy.ts';
 import { artworkRefs } from '../store/workspace.ts';
@@ -27,15 +27,7 @@ import {
 } from '../store/import.ts';
 import { DROPPED_EDIT_HISTORY, frameHistoryRefs, matchesArtworkSize } from '../store/artwork.ts';
 import { scopeBodyFitting } from '../store/body-fitting-archive.ts';
-import type {
-	DirectionName,
-	Engine,
-	Item,
-	Manifest,
-	Preset,
-	Project,
-	Sha256
-} from '../store/manifest.ts';
+import type { Engine, Item, Manifest, Preset, Project, Sha256 } from '../store/manifest.ts';
 
 type ExportScope = { itemId: string } | { outfitId: string } | { moveId: string };
 
@@ -85,6 +77,7 @@ async function requestedExport(
 		baked: boolean;
 		includeEditable?: boolean;
 		directionStrips?: boolean;
+		mirroredFrames?: boolean;
 		look: Look;
 		settings: ExportSettings;
 		projectData?: ImportedCharacter['extra'];
@@ -179,32 +172,6 @@ async function requestedExport(
 					directions: directions.map((direction): NoteTerm => ({ direction }))
 				})
 			);
-		}
-		for (const item of manifest.items) {
-			if (!item.coverage || item.variantOf || item.baseHash !== manifest.rig.baseHash) continue;
-			const whole: { label: string; view: Message }[] = [];
-			for (const gap of coverageGaps(manifest, item)) {
-				const [move, direction] = gap.split('/') as [string, DirectionName];
-				const count = manifest.rig.animations.find(({ id }) => id === move)!.cells;
-				// A populated layer still ships when its authoring coverage record is incomplete.
-				const missing = missingFrames(manifest, item, move, direction).filter(
-					(frame) => !item.layers.some((layer) => layer.cells?.[move]?.[direction]?.[frame])
-				).length;
-				if (!missing) continue;
-				const label = `${exportedClips.get(move) ?? move} facing ${direction}`;
-				const view = message('export.notes.rigIssue', { move: { move }, direction: { direction } });
-				if (missing === count) whole.push({ label, view });
-				else
-					note(
-						`${item.name}: ${missing} of ${count} frames are empty for ${label}.`,
-						message('export.gaps.missingFacing', { item: item.name, missing, count, view })
-					);
-			}
-			if (whole.length)
-				note(
-					`${item.name}: No frames for ${whole.map(({ label }) => label).join(', ')}.`,
-					message('export.gaps.noFrames', { item: item.name, views: whole.map(({ view }) => view) })
-				);
 		}
 	}
 	const blocked = (problem: string, problemMessage: Message, error?: unknown) => ({
@@ -357,6 +324,7 @@ async function requestedExport(
 			baked: o.baked,
 			includeEditable,
 			directionStrips: o.directionStrips,
+			mirroredFrames: o.mirroredFrames,
 			projectData,
 			scopeEngineProject:
 				fittingMove === undefined ? undefined : (project) => moveProject(project, fittingMove),

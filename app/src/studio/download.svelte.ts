@@ -134,6 +134,7 @@ async function zipOf(
 		engine: 'generic',
 		baked: false,
 		includeEditable: true,
+		mirroredFrames: settings.mirroredFrames,
 		look,
 		settings,
 		projectData: editableData(record),

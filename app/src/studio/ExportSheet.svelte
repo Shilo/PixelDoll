@@ -216,6 +216,15 @@
 	let savedProjects = $state.raw<StoredProject[]>([]);
 	let formatChoice = $state<Engine | null>(null);
 	const engine = $derived(formatChoice ?? preferences?.engine ?? DEFAULT_EXPORT_ENGINE);
+	/** Formats whose runtime plays the character's Play mode animations (playRole). */
+	const PLAY_ROLE_ENGINES = new Set<Engine>([
+		'javascript',
+		'phaser',
+		'phaser-ae',
+		'godot',
+		'unity',
+		'gdevelop'
+	]);
 	const supportsActionLayers = $derived(ACTION_LAYER_ENGINES.includes(engine));
 	const actionLayers = $derived(preferences?.actionLayers ?? false);
 	const selected = $derived(
@@ -658,6 +667,7 @@
 					baked: b,
 					includeEditable: editable,
 					directionStrips: exportPreferences?.directionStrips,
+					mirroredFrames: exportPreferences?.mirroredFrames,
 					look,
 					settings: exportPreferences!,
 					projectData: editableData(rec),
@@ -946,6 +956,23 @@
 			</p>
 		</div>
 		<hr class="bu-separator export-divider" />
+		<div class="export-dressed" data-setting="mirrored-frames" tabindex="-1">
+			<label class="check">
+				<input
+					type="checkbox"
+					checked={preferences?.mirroredFrames ?? false}
+					disabled={saving || !ready}
+					aria-describedby="export-mirrored-description"
+					onchange={(e) =>
+						changeSetting(e.currentTarget, { mirroredFrames: e.currentTarget.checked })}
+				/>
+				<span class="settings-label">{t('export.settings.mirroredFrames')}</span>
+			</label>
+			<p class="bu-muted settings-description" id="export-mirrored-description">
+				{t('export.settings.mirroredFramesHint')}
+			</p>
+		</div>
+		<hr class="bu-separator export-divider" />
 		<div class="export-dressed" data-setting="action-layers" tabindex="-1">
 			<label class="check">
 				<input
@@ -1095,7 +1122,8 @@
 								key="export.sheet.description"
 								vars={{ detail: t(selected.detail) }}
 								slots={{ name: engineName }}
-							/>
+							/>{#if PLAY_ROLE_ENGINES.has(engine)}
+								{' '}{t('export.sheet.playModeNote')}{/if}
 						</p>{/if}
 					{#if walks.length > 1}<label class="field"
 							><span class="label small">{t('export.settings.walkMove')}</span><select

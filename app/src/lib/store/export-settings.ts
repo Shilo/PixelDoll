@@ -10,6 +10,8 @@ export interface ExportSettings {
 	dressedCharacterSheets: boolean;
 	/** Include one horizontal PNG strip per facing for the PNG + JSON target. */
 	directionStrips?: boolean;
+	/** Bake mirrored directions into their own sheet rows instead of letting runtimes flip their source rows. */
+	mirroredFrames?: boolean;
 	/** Include pre-cut upper/lower body fragments for moving attacks when the target supports them. */
 	actionLayers: boolean;
 	playOnce: string[];
@@ -18,6 +20,7 @@ export type ExportSettingChange =
 	| { engine: Engine }
 	| { dressedCharacterSheets: boolean }
 	| { directionStrips: boolean }
+	| { mirroredFrames: boolean }
 	| { actionLayers: boolean }
 	| { animation: string; playOnce: boolean };
 export const EXPORT_SETTINGS_KEY = 'studio-export-settings';
@@ -87,6 +90,7 @@ export function checkedSettings(value: unknown): ExportSettings {
 		!EXPORT_ENGINES.some((engine) => engine === stored.engine) ||
 		typeof stored.dressedCharacterSheets !== 'boolean' ||
 		(stored.directionStrips !== undefined && typeof stored.directionStrips !== 'boolean') ||
+		(stored.mirroredFrames !== undefined && typeof stored.mirroredFrames !== 'boolean') ||
 		(stored.actionLayers !== undefined && typeof stored.actionLayers !== 'boolean') ||
 		!Array.isArray(stored.playOnce)
 	)
@@ -102,6 +106,7 @@ export function checkedSettings(value: unknown): ExportSettings {
 		engine: stored.engine!,
 		dressedCharacterSheets: stored.dressedCharacterSheets,
 		...(stored.directionStrips === true ? { directionStrips: true } : {}),
+		...(stored.mirroredFrames === true ? { mirroredFrames: true } : {}),
 		actionLayers: stored.actionLayers === true,
 		playOnce: [...names].sort()
 	};
@@ -152,6 +157,11 @@ export async function saveExportSetting(change: ExportSettingChange): Promise<Ex
 			if (typeof change.actionLayers !== 'boolean')
 				throw new Error('Include moving attack layers must be true or false.');
 			settings.actionLayers = change.actionLayers;
+		} else if ('mirroredFrames' in change) {
+			if (typeof change.mirroredFrames !== 'boolean')
+				throw new Error('Include mirrored frames must be true or false.');
+			if (change.mirroredFrames) settings.mirroredFrames = true;
+			else delete settings.mirroredFrames;
 		} else if ('directionStrips' in change) {
 			if (typeof change.directionStrips !== 'boolean')
 				throw new Error('Include direction strips must be true or false.');

@@ -1,8 +1,10 @@
 // Which State or Move each Live Views action plays (docs/design/live-view-controls-plan.md). Pure: the saved choices
-// live in liveSettings.ts. Exports and generation never read these; they only drive Top-down and Side-scroller.
+// live in liveSettings.ts. They drive Top-down and Side-scroller, and exports carry the same chains as export.roles
+// (liveViews.ts exportPlayRoles) for every runtime to play; generation never reads them.
 import { clipKind } from '../../lib/runtime/timeline.js';
 import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
+import { derivedClipId } from '../../lib/rig/derivedClips.ts';
 import type { PlayRole, RigAnimation } from '../../lib/store/manifest.ts';
 
 export const LIVE_ROLES = [
@@ -88,14 +90,18 @@ export interface LiveClips {
 	walk: string[];
 	/** Sprinting; falls back to Walk, played faster. */
 	run: string[];
-	/** Empty when the character has no clip for the action. */
+	/** Its own clip, then each Run clip but Standing made into an attack (derivedClips.ts). Past the last, the body holds
+	 *  its pose for the attack's length. */
 	attack: string[];
+	/** Its own clip, then each Run clip but Standing made into a jump. Past the last, the body holds its pose in the air. */
 	jump: string[];
 	attackUp: string[];
 	attackDown: string[];
 }
 
-/** Idle falls back to Standing, Walk to Idle, Run to Walk; Attack up and down fall back to Attack. */
+/** Idle falls back to Standing, Walk to Idle, Run to Walk. Attack and Jump fall back to Run's clips (Run, then Walk and
+ *  Idle), each made into an attack or jump from its own frames; past those the body holds whatever pose it shows, which
+ *  reads better than snapping to Standing. Attack up and down fall back to Attack. */
 export function liveClips(
 	animations: readonly RigAnimation[],
 	choices?: LiveRoleChoices
@@ -106,14 +112,18 @@ export function liveClips(
 		...new Set(clips.filter((clip): clip is string => !!clip))
 	];
 	const idle = chain(pick('idle') ?? 'idle', DEFAULT_MOVE);
-	const attack = chain(pick('attack'));
 	const walk = chain(pick('walk') ?? 'walk', ...idle);
+	// Run's own clip first: its stride is wider and more forceful than a walk's, and a run has a real airborne phase.
+	const gaits = chain(pick('run'), ...walk);
+	// Standing has one pose, so an attack or jump made from it is a held pose: holding the current one reads better.
+	const moving = gaits.filter((clip) => clip !== DEFAULT_MOVE);
+	const attack = chain(pick('attack'), ...moving.map((clip) => derivedClipId(clip, 'attack')));
 	return {
 		idle,
 		walk,
-		run: chain(pick('run'), ...walk),
+		run: gaits,
 		attack,
-		jump: chain(pick('jump')),
+		jump: chain(pick('jump'), ...moving.map((clip) => derivedClipId(clip, 'jump'))),
 		attackUp: chain(pick('attackUp'), ...attack),
 		attackDown: chain(pick('attackDown'), ...attack)
 	};

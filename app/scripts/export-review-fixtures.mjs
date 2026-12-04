@@ -115,7 +115,10 @@ async function fixtureArchive(engine, dir) {
 			engines: [engine],
 			baked: true,
 			exportedAt: '2026-10-28T00:00:00.000Z',
-			roles: { walk: { south: ['walk'] }, jump: { south: ['jump'] } }
+			roles: {
+				walk: [{ clip: 'walk', directions: ['south'] }],
+				jump: [{ clip: 'jump', directions: ['south'] }]
+			}
 		}
 	);
 	assert.deepEqual(result.errors, []);

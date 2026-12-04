@@ -193,6 +193,7 @@ test('global writes atomically patch latest settings, normalize case and persist
 		saveExportSetting({ engine: 'unity' }),
 		saveExportSetting({ dressedCharacterSheets: true }),
 		saveExportSetting({ directionStrips: true }),
+		saveExportSetting({ mirroredFrames: true }),
 		saveExportSetting({ actionLayers: true }),
 		saveExportSetting({ animation: ' Jump ', playOnce: true })
 	]);
@@ -203,14 +204,17 @@ test('global writes atomically patch latest settings, normalize case and persist
 		engine: 'unity',
 		dressedCharacterSheets: true,
 		directionStrips: true,
+		mirroredFrames: true,
 		actionLayers: true,
 		playOnce: ['jump-loop']
 	});
 	expect(await readExportSettings()).toEqual(committed);
 	committed.playOnce.push('changed-by-caller');
 	expect((await readExportSettings()).playOnce).toEqual(['jump-loop']);
-	const disabled = await saveExportSetting({ directionStrips: false });
+	await saveExportSetting({ directionStrips: false });
+	const disabled = await saveExportSetting({ mirroredFrames: false });
 	expect(disabled).not.toHaveProperty('directionStrips');
+	expect(disabled).not.toHaveProperty('mirroredFrames');
 	expect(await readExportSettings()).toEqual(disabled);
 	expect(database.records.size).toBe(1);
 	expect(
@@ -327,6 +331,7 @@ test('invalid saved preferences and failed writes surface errors instead of sile
 		{ engine: 'godot', dressedCharacterSheets: 'false', playOnce: [] },
 		{ engine: 'godot', dressedCharacterSheets: true, actionLayers: 'true', playOnce: [] },
 		{ engine: 'godot', dressedCharacterSheets: true, directionStrips: 'true', playOnce: [] },
+		{ engine: 'godot', dressedCharacterSheets: true, mirroredFrames: 1, playOnce: [] },
 		{ engine: 'godot', dressedCharacterSheets: true, playOnce: ['Jump'] },
 		{ engine: 'godot', dressedCharacterSheets: true, playOnce: ['jump', 'jump'] },
 		{ engine: 'godot', dressedCharacterSheets: true, playOnce: ['jump/../walk'] },

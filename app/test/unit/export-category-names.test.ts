@@ -8,7 +8,7 @@ import { behaviorOf, exportSlotIds, EXPORT_SLOT_NAMES, SLOTS } from '../../src/l
 import { baseSlot, composeCell, resolvePreset } from '../../src/lib/runtime/paperdoll.js';
 import { newItemExportId } from '../../src/lib/store/identity.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
-import type { Manifest, Project } from '../../src/lib/store/manifest.ts';
+import { SHEET_LAYOUT, type Manifest, type Project } from '../../src/lib/store/manifest.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { addCustom, categories, iconOf, keyFor, profileOf } from '../../src/studio/slots.ts';
 
@@ -92,7 +92,7 @@ test('exports name folders by item and keeps the base and torso categories disti
 		for (const layer of item.layers)
 			for (const path of Object.values(layer.sheets ?? {}))
 				expect(path.startsWith(`layers/${item.id}/`), path).toBe(true);
-	expect(manifest.export?.layout).toBe('pixeldoll-sheets/3');
+	expect(manifest.export?.layout).toBe(SHEET_LAYOUT);
 	expect(baseSlot(manifest)).toBe('base');
 	expect(manifest.rig.baseItem).toBe('base');
 	expect(names.some((name) => name.startsWith('strips/base_2/'))).toBe(true);

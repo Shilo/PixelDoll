@@ -591,6 +591,20 @@ try {
 																	'equipment: unequip'
 																);
 																doll.equip('head', 'hat');
+																// shown(slot) answers as drawn: gear the clip's facing leaves out (export.omissions) is not shown
+																const omissions = doll.m.export.omissions;
+																check(doll.shown('head') === 'hat', 'shown: the worn hat');
+																doll.m.export.omissions = [
+																	{ clip: doll.anim, direction: doll.dir, items: ['hat'] }
+																];
+																doll.sync();
+																check(
+																	doll.shown('head') === undefined &&
+																		!doll.nodes.find((n) => n.slot.id === 'head').sprite.visible,
+																	'shown: gear the clip leaves out'
+																);
+																doll.m.export.omissions = omissions;
+																doll.sync();
 																doll.applyPreset(m.presets[1]);
 																check(
 																	doll.body.anims.currentFrame.index === before.index &&
@@ -632,16 +646,27 @@ try {
 																	),
 																'synchronization: restart'
 															);
-															const role = m.export?.roles?.walk?.[dir] ?? null;
+															// The bundled facing rules are unit-tested against Play mode; this checks the wiring.
+															const chain = m.export?.roles?.walk ?? [];
+															const pick = doll.resolveRole('walk', dir);
 															check(
-																doll.roleClip('walk', dir) === role &&
-																	doll.roleClip('toString', dir) === null,
-																'role: roleClip reads the exported role for this facing'
+																doll.resolveRole('toString', dir) === null &&
+																	(chain.length
+																		? !!pick &&
+																			chain.some(
+																				(c) =>
+																					c.clip === pick.clip &&
+																					c.directions.includes(pick.direction)
+																			) &&
+																			(!chain[0].directions.includes(dir) ||
+																				(pick.clip === chain[0].clip && pick.direction === dir))
+																		: pick === null),
+																'role: resolveRole picks an exported walk clip and facing, the asked facing first'
 															);
-															if (role === move.id) {
+															if (pick?.clip === move.id && pick.direction === dir) {
 																const index = doll.body.anims.currentFrame.index;
 																check(
-																	doll.playRole('walk', dir) === move.id &&
+																	doll.playRole('walk', dir).clip === move.id &&
 																		doll.body.anims.currentFrame.index === index,
 																	'role: playRole keeps progress like play'
 																);
@@ -713,9 +738,17 @@ try {
 																		canvas.width,
 																		canvas.height
 																	).data;
-																	for (const [row, direction] of m.rig.directions.entries()) {
+																	for (const direction of m.rig.directions) {
 																		if (move.directions && !move.directions.includes(direction.id))
 																			continue;
+																		// The manifest's reader rule, independent of the runtime: a view absent from
+																		// export.rows is its mirrorOf source's row, mirrored.
+																		const rows =
+																			m.export.rows ?? m.rig.directions.map(({ id }) => id);
+																		const mirrored = !rows.includes(direction.id);
+																		const row = rows.indexOf(
+																			mirrored ? direction.mirrorOf : direction.id
+																		);
 																		doll.play(
 																			move.id,
 																			control === 'wrong-direction' && direction.id === 'west'
@@ -754,7 +787,7 @@ try {
 																					const source =
 																						((row * size.h + y) * canvas.width +
 																							frame.cell * size.w +
-																							x) *
+																							(mirrored ? size.w - 1 - x : x)) *
 																						4;
 																					const target = (y * size.w + x) * 4,
 																						alpha = expected[source + 3] / 255;

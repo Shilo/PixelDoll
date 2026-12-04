@@ -320,15 +320,22 @@ test.each([
 		}
 		for (const pixel of sentinels) expect(expectedBody.data[pixel * 4 + 3]).toBe(255);
 		expect(body.data).toEqual(before);
-		const output = await exportFiles(p, { engines: ['generic'], baked: true });
-		expect(output.errors).toEqual([]);
-		const sheet = await decodePngBytes(
-			output.entries.find((entry) => entry.name === 'layers/base~cape~hood/idle.png')!.data
-		);
+		const sheetOf = async (mirroredFrames: boolean) => {
+			const output = await exportFiles(p, { engines: ['generic'], baked: true, mirroredFrames });
+			expect(output.errors).toEqual([]);
+			return decodePngBytes(
+				output.entries.find((entry) => entry.name === 'layers/base~cape~hood/idle.png')!.data
+			);
+		};
+		const sheet = await sheetOf(true);
 		expect(sheet.w).toBe(w);
 		expect(sheet.h).toBe(2 * h);
 		expect(sheet.data.subarray(0, w * h * 4)).toEqual(expectedBody.data);
 		expect(sheet.data.subarray(w * h * 4)).toEqual(flipH(expectedBody).data);
+		// By default the mirrored view is its source's row, which runtimes flip.
+		const compact = await sheetOf(false);
+		expect({ w: compact.w, h: compact.h }).toEqual({ w, h });
+		expect(compact.data).toEqual(expectedBody.data);
 	}
 );
 

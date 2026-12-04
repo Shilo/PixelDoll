@@ -16,6 +16,7 @@ import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
 import {
 	CURRENT_FORMAT,
+	SHEET_LAYOUT,
 	type ItemQa,
 	type Manifest,
 	type Project
@@ -406,7 +407,7 @@ test('PNG + JSON starts with only playback essentials and adds strips on request
 		'manifest.json'
 	]);
 	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
-	expect(manifest.export?.layout).toBe('pixeldoll-sheets/3');
+	expect(manifest.export?.layout).toBe(SHEET_LAYOUT);
 	expect(manifest.export?.baked).toBeUndefined();
 	for (const item of manifest.items) {
 		const layer = item.layers[0];

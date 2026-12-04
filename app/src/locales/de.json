@@ -1308,7 +1308,8 @@
 			"editableSourceHint": "Speichert die Originalgrafiken und Bearbeitungsdaten in der ZIP-Datei, damit du sie später wieder in PixelDoll importieren kannst.",
 			"downloadArtwork": "Grafiken als ZIP herunterladen",
 			"downloadSize": "ZIP herunterladen · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Nutzt deine Animationen aus dem Spielmodus für Ruhe, Gehen, Rennen, Sprung und Angriff."
 		},
 		"settings": {
 			"loadInvalid": "Gespeicherte Exporteinstellungen konnten nicht gelesen werden.",
@@ -1326,6 +1327,8 @@
 			"actionLayers": "Ebenen für Laufangriffe",
 			"directionStrips": "Richtungsstreifen einschließen",
 			"directionStripsHint": "Nur für PNG + JSON. Fügt der ZIP-Datei und dem verknüpften Projektordner horizontale PNGs für Werkzeuge wie GameMaker hinzu.",
+			"mirroredFrames": "Gespiegelte Frames einschließen",
+			"mirroredFramesHint": "Speichert jede gespiegelte Ansicht, etwa Westen als Spiegelung von Osten, in eigenen Sheet-Zeilen für Werkzeuge, die Sheets selbst zerlegen. Sonst speichern die Sheets sie nur einmal und die mitgelieferten Runtimes spiegeln sie. Aseprite und RPG Maker speichern gespiegelte Ansichten immer mit.",
 			"actionLayersHint": "Fügt dem ZIP Körperteile für kompatible Laufangriffe hinzu. Verwendet die Einstellungen für Bewegungen und Taille aus dem Spielmodus, auch wenn „Beim Angriff weiterlaufen“ dort aus ist. Nur Phaser, GDevelop, Godot und Unity verwenden diese Ebenen.",
 			"actionLayersOn": "An",
 			"actionLayersOff": "Aus",
@@ -3691,6 +3694,30 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Platz schaffen",
 		"makeRoomHelp": "Verschiebt die Figur gerade so weit, dass Platz zum Gehen bleibt, und vergrößert den Frame nur, wenn das Verschieben nicht reicht.",
+		"trim": "Zuschneiden",
+		"trimHelp": "Zuschneiden entfernt leeren Rand um jeden Frame, ohne etwas abzuschneiden.",
+		"trimmed": "Zugeschnitten. Prüfe die Vorschau und speichere dann.",
+		"keptPoints": "Um {px} px verschoben, damit Füße und Gelenke im Frame bleiben.",
+		"tight": "Es gibt keinen leeren Rand mehr zum Zuschneiden.",
+		"body": "Körper der Figur",
+		"clipsTitle": "Das schneidet einen Teil hiervon ab:",
+		"clipFrames": {
+			"one": "{n} Frame in {moves}",
+			"other": "{n} Frames in {moves}"
+		},
+		"clipSupport": "Nur Referenzen und frühere Versionen",
+		"review": "Speichern…",
+		"cropTitle": "Grafik abschneiden?",
+		"cropIntro": "Die roten Pixel liegen außerhalb des neuen Frames und werden aus jedem aufgeführten Frame entfernt. Du kannst das rückgängig machen.",
+		"cropList": "Grafik, die abgeschnitten wird",
+		"cropFrame": "Am stärksten beschnitten: {move}, {direction}, Frame {n}",
+		"before": "Vorher",
+		"after": "Nachher",
+		"cropBefore": "{name} vor dem Zuschneiden, {frame}",
+		"cropAfter": "{name} nach dem Zuschneiden, {frame}",
+		"cropSave": "Speichern und abschneiden",
+		"cropSupport": "Referenzen und frühere Versionen zum Rückgängigmachen werden genauso beschnitten.",
+		"cropSupportFrame": "Eine Referenz oder frühere Version",
 		"madeRoom": "Platz geschaffen. Prüfe die Vorschau und speichere dann.",
 		"roomy": "Diese Figur hat schon Platz für Animationen.",
 		"short": "Animationen können über diesen Frame hinausgehen. Platz schaffen behebt das kostenlos.",
@@ -3711,7 +3738,10 @@
 			"unchanged": "Ändere zuerst die Frame-Größe oder die Position.",
 			"limit": "Selbst ein {size}-px-Frame bietet dieser Figur keinen Platz für Animationen.",
 			"resolveDrafts": "Behalte oder verwirf die Gegenstandsentwürfe dieser Figur, bevor du den Frame anpasst.",
-			"changed": "Diese Figur hat sich geändert. Öffne Frame anpassen erneut, um die neueste Version zu prüfen."
+			"changed": "Diese Figur hat sich geändert. Öffne Frame anpassen erneut, um die neueste Version zu prüfen.",
+			"points": "Dadurch liegen die Füße oder Gelenke der Figur außerhalb des Frames.",
+			"cropUndo": "Dieses Abschneiden lässt sich gerade nicht rückgängig machen, daher wurde nichts abgeschnitten.",
+			"erased": "Dadurch wird die ganze Figur aus einem Frame geschnitten."
 		}
 	},
 	"costSheet": {
@@ -4004,7 +4034,7 @@
 		"automaticStill": "Automatisch: steht still",
 		"controls": "Steuerung",
 		"title": "Spielmodus",
-		"animationHelp": "Animationen deiner Figur in Draufsicht und Seitenansicht.",
+		"animationHelp": "Animationen deiner Figur in Draufsicht, Seitenansicht und exportierten Spielen.",
 		"idle": "Ruhe",
 		"walk": "Gehen",
 		"run": "Rennen",

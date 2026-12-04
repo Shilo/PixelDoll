@@ -3,7 +3,7 @@
 import type { Manifest } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
 import { layerFrame, resolveZ } from '../compose/compose.ts';
-import { baseSlot, ownValue } from '../runtime/paperdoll.js';
+import { baseSlot, ownValue, sheetFacing } from '../runtime/paperdoll.js';
 import { boundedFileStem } from './paths.ts';
 
 const q = JSON.stringify;
@@ -30,7 +30,10 @@ export function spriteFramesTres(
 		anims: string[] = [];
 	for (const a of clips) {
 		const msBase = Math.min(...a.frames.map((f) => f.ms));
-		rig.directions.forEach((d, r) => {
+		// Every facing gets an animation; a mirrored facing the sheets do not store uses its source's row, and the
+		// controller flips the node.
+		rig.directions.forEach((d) => {
+			const r = sheetFacing(m, d.id).row;
 			for (let c = 0; c < a.cells; c++)
 				subs.push(
 					`[sub_resource type="AtlasTexture" id=${rid(`${a.id}_${d.id}_${c}`)}]\natlas = ExtResource(${rid(a.id)})\nregion = Rect2(${c * w}, ${r * h}, ${w}, ${h})\nfilter_clip = true\n`
@@ -79,6 +82,8 @@ export function paperdollTscn(m: Manifest, folder = false): string {
 	const res = [...new Set([...nodes.values()].flatMap((n) => (n.res ? [n.res] : [])))];
 	if (nodes.size > 8193) throw new Error('Godot: supports at most 8193 paperdoll layer nodes.');
 	const first = initial ? `${initial.id}_${initialDir}` : '';
+	// The editor previews the initial facing as the game shows it: a mirrored one draws its source's cells flipped.
+	const flipped = initial ? sheetFacing(m, initialDir).flipX : false;
 	const out = [
 		'[gd_scene format=3]\n',
 		`[ext_resource type="Script" path=${q(folder ? '../../pixeldoll-godot/paperdoll.gd' : 'paperdoll.gd')} id="script"]`,
@@ -109,6 +114,7 @@ export function paperdollTscn(m: Manifest, folder = false): string {
 				...(n.res
 					? [`sprite_frames = ExtResource(${rid(n.res)})`, `animation = &${q(first)}`]
 					: []),
+				...(flipped ? ['flip_h = true'] : []),
 				'centered = false',
 				`offset = Vector2(${-n.pivot.x}, ${-n.pivot.y})`,
 				`metadata/slot = ${q(n.slot)}`,
@@ -137,6 +143,8 @@ var _refreshing := false
 var _frame_cache := {}
 var _texture_cache := {}
 var _hidden := {}
+var _draw_states := {}
+var _layer_outfit := {}
 var _action: Dictionary = {}
 var _action_elapsed := 0.0
 var _action_duration := 0.0
@@ -176,6 +184,7 @@ func play_anim(a: String, d: String, restart: bool = false) -> bool:
 		push_warning("PixelDoll: unavailable move/direction %s/%s" % [a, d])
 		return false
 	_cancel_action()
+	_role_moving = null
 	anim = a
 	dir = d
 	if restart:
@@ -185,20 +194,249 @@ func play_anim(a: String, d: String, restart: bool = false) -> bool:
 	return true
 
 
-## The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays in facing d, as PixelDoll
-## resolved it at export with the character's choices and fallbacks; "" when there is none.
-func role_clip(role: String, d: String) -> String:
-	var clip = manifest.get("export", {}).get("roles", {}).get(role, {}).get(d, "")
-	return clip if clip is String else ""
+const _FACINGS := {
+	"south": [0.0, -1.0],
+	"east": [1.0, 0.0],
+	"north": [0.0, 1.0],
+	"west": [-1.0, 0.0],
+	"south-east": [0.7071067811865476, -0.7071067811865476],
+	"north-east": [0.7071067811865476, 0.7071067811865476],
+	"south-west": [-0.7071067811865476, -0.7071067811865476],
+	"north-west": [-0.7071067811865476, 0.7071067811865476],
+}
+## An exact tie with no remembered facing turns to a side view first, then front, then back.
+const _FACING_TIES := ["east", "west", "south", "north", "south-east", "north-east", "south-west", "north-west"]
+const _ROLE_RULES := {
+	"idle": "gait", "walk": "gait", "run": "gait", "jump": "exact",
+	"attack": "attack", "attackUp": "attack", "attackDown": "attack",
+}
+var _role_intended := ""
+var _role_moving = null
+## Plays attacks only in side profiles, as PixelDoll's Side-scroller does.
+@export var side_scroller := false
 
 
-## Plays role_clip(role, d) and returns its ID; warns and returns "" without changing state when there is none.
-func play_role(role: String, d: String, restart: bool = false) -> String:
-	var a := role_clip(role, d)
-	if a.is_empty():
-		push_warning("PixelDoll: no clip for role/direction %s/%s" % [role, d])
+# Facing rules shared with PixelDoll's Play mode and the JavaScript runtimes (runtime/facing.js); keep them aligned.
+func _compass(id) -> String:
+	if not id is String:
 		return ""
-	return a if play_anim(a, d, restart) else ""
+	var key: String = id.to_lower().replace("-", "")
+	for facing in _FACINGS:
+		if facing.replace("-", "") == key:
+			return facing
+	return ""
+
+
+func _facing_vector(id) -> Array:
+	var facing := _compass(id)
+	return _FACINGS[facing] if not facing.is_empty() else []
+
+
+func _nearest_facing(directions: Array, v: Array, history: Array) -> String:
+	var valid: Array = []
+	for d in directions:
+		if d is String and not _compass(d).is_empty() and not valid.has(d):
+			valid.append(d)
+	if valid.is_empty() or not (is_finite(v[0]) and is_finite(v[1])):
+		return ""
+	var length: float = sqrt(v[0] * v[0] + v[1] * v[1])
+	var u: Array = [v[0] / length, v[1] / length] if length > 0.0 else [0.0, 0.0]
+	var scores: Array = []
+	var best := -INF
+	for d in valid:
+		var f: Array = _facing_vector(d)
+		var score: float = u[0] * f[0] + u[1] * f[1]
+		scores.append(score)
+		best = maxf(best, score)
+	var ties: Array = []
+	for i in valid.size():
+		if best - scores[i] <= 1e-8:
+			ties.append(valid[i])
+	for preference in history:
+		var wanted := _compass(preference)
+		if wanted.is_empty():
+			continue
+		for t in ties:
+			if _compass(t) == wanted:
+				return t
+	var pick: String = ties[0]
+	for t in ties:
+		if _FACING_TIES.find(_compass(t)) < _FACING_TIES.find(_compass(pick)):
+			pick = t
+	return pick
+
+
+func _role_facing(candidates: Array, rule: String, toward: Array, intended: String, history: Array) -> Dictionary:
+	var facing: Array = _facing_vector(intended)
+	if facing.is_empty():
+		facing = [0.0, -1.0]
+	for candidate in candidates:
+		if not candidate is Dictionary:
+			continue
+		var clip = candidate.get("clip", "")
+		var directions = candidate.get("directions", [])
+		if not clip is String or not directions is Array:
+			continue
+		if rule == "exact":
+			if not intended.is_empty() and directions.has(intended):
+				return {"clip": clip, "direction": intended}
+			continue
+		var eligible: Array = []
+		for d in directions:
+			var v: Array = _facing_vector(d)
+			if v.is_empty():
+				continue
+			var ok: bool = (
+				v[0] * toward[0] + v[1] * toward[1] > 1e-6
+				if rule == "attack"
+				else v[0] * facing[0] + v[1] * facing[1] >= -1e-8
+			)
+			if ok:
+				eligible.append(d)
+		var direction: String = (
+			intended
+			if rule == "gait" and not intended.is_empty() and eligible.has(intended)
+			else _nearest_facing(eligible, toward, history)
+		)
+		if not direction.is_empty():
+			return {"clip": clip, "direction": direction}
+	return {}
+
+
+func _unit_aim(v: Array) -> Array:
+	if not (is_finite(v[0]) and is_finite(v[1])):
+		return []
+	var length: float = sqrt(v[0] * v[0] + v[1] * v[1])
+	return [v[0] / length, v[1] / length] if length > 1e-6 else [0.0, 0.0]
+
+
+## The facing a character starts in: south, else east, else its first facing.
+func _start_facing(declared: Array) -> String:
+	for wanted in ["south", "east"]:
+		for id in declared:
+			if _compass(id) == wanted:
+				return id
+	return declared[0] if not declared.is_empty() else ""
+
+
+## The character's own facing for a gait: the declared facing nearest the travel, or, standing still, the first of
+## history it declares, else its starting facing.
+func _gait_intent(declared: Array, travel: Array, history: Array) -> String:
+	var u := _unit_aim(travel)
+	if u.is_empty():
+		return ""
+	if u[0] != 0.0 or u[1] != 0.0:
+		return _nearest_facing(declared, u, history)
+	for preference in history:
+		var wanted := _compass(preference)
+		if wanted.is_empty():
+			continue
+		for id in declared:
+			if _compass(id) == wanted:
+				return id
+	return _start_facing(declared)
+
+
+## The attack clip and facing for an aim. A zero aim attacks along the facing shown now; a side-scroller shows only side
+## profiles: the aim's side, or the side shown now when aimed near vertically.
+func _attack_facing(candidates: Array, aim: Array, current: String, side: bool) -> Dictionary:
+	var facing: Array = _facing_vector(current)
+	if facing.is_empty():
+		facing = [0.0, -1.0]
+	var u := _unit_aim(aim)
+	if u.is_empty():
+		u = [0.0, 0.0]
+	var along: Array = u if (u[0] != 0.0 or u[1] != 0.0) else facing
+	var toward: Array = along
+	var shown: Array = candidates
+	if side:
+		var sx: float = signf(along[0]) if absf(along[0]) > 0.25 else (signf(facing[0]) if facing[0] != 0.0 else 1.0)
+		toward = [sx, 0.0]
+		shown = []
+		for candidate in candidates:
+			if not candidate is Dictionary:
+				continue
+			var kept: Array = []
+			for d in candidate.get("directions", []):
+				var v: Array = _facing_vector(d)
+				if not v.is_empty() and v[0] == sx and v[1] == 0.0:
+					kept.append(d)
+			shown.append({"clip": candidate.get("clip", ""), "directions": kept})
+	return _role_facing(shown, "attack", toward, "", [current])
+
+
+## How play_role continues from the clip playing now, as Play mode's clock does: a gait that keeps its clip and whether
+## it is moving keeps its progress through a turn; one that starts or stops moving on the same clip starts over.
+func _role_step(role: String, clip: String, playing: String, moving_now) -> Dictionary:
+	if _ROLE_RULES.get(role, "") != "gait":
+		return {"turn": false, "restart": false, "moving": null}
+	var moving: bool = role != "idle"
+	var same: bool = clip == playing and moving_now is bool
+	return {"turn": same and moving == moving_now, "restart": same and moving != moving_now, "moving": moving}
+
+
+## The clip a Play mode action (idle, walk, run, jump, attack, attackUp, attackDown) plays, and the facing it plays in,
+## as PixelDoll's Play mode picks them: the character's choices and fallbacks, turned to the nearest facing with art.
+## d is a compass id or a movement or aim Vector2 (x right, y down); Vector2.ZERO keeps the facing shown now. With
+## side_scroller on, attacks play only in side profiles. Returns {"clip", "direction", "intended"}, or {} when the
+## action has nothing to play.
+func resolve_role(role: String, d) -> Dictionary:
+	var roles = manifest.get("export", {}).get("roles", {})
+	if not roles is Dictionary or not roles.has(role) or not _ROLE_RULES.has(role):
+		return {}
+	var candidates = roles[role]
+	var aim: Array = []
+	if d is Vector2 or d is Vector2i:
+		aim = [float(d.x), -float(d.y)]
+	elif d is String:
+		aim = _facing_vector(d)
+	if not candidates is Array or aim.is_empty() or _unit_aim(aim).is_empty():
+		return {}
+	var rule: String = _ROLE_RULES[role]
+	var declared: Array = []
+	for entry in manifest.get("rig", {}).get("directions", []):
+		declared.append(entry.get("id", ""))
+	if rule == "attack":
+		var hit := _attack_facing(candidates, aim, dir, side_scroller)
+		if hit.is_empty():
+			return {}
+		hit["intended"] = ""
+		return hit
+	var history: Array = [dir, _role_intended]
+	var intended := _gait_intent(declared, aim, history)
+	var pick: Dictionary
+	if rule == "exact":
+		pick = _role_facing(candidates, "exact", aim, intended, history)
+	else:
+		var travel := _unit_aim(aim)
+		var toward: Array = travel if (travel[0] != 0.0 or travel[1] != 0.0) else _facing_vector(intended)
+		if toward.is_empty():
+			toward = aim
+		pick = _role_facing(candidates, "gait", toward, intended, history)
+	if pick.is_empty():
+		return {}
+	pick["intended"] = intended
+	return pick
+
+
+## Plays resolve_role(role, d) and returns it; warns and returns {} without changing state when there is nothing to
+## play. A gait that keeps its clip keeps its progress through a turn, and starts over when it starts or stops moving.
+func play_role(role: String, d, restart: bool = false) -> Dictionary:
+	var pick := resolve_role(role, d)
+	if pick.is_empty():
+		push_warning("PixelDoll: no clip for role/direction %s/%s" % [role, d])
+		return {}
+	var step := _role_step(role, pick["clip"], anim, _role_moving)
+	if step["turn"] and not restart and pick["direction"] != dir:
+		_cancel_action()
+		if not set_direction(pick["direction"]):
+			return {}
+	elif not play_anim(pick["clip"], pick["direction"], restart or step["restart"]):
+		return {}
+	_role_moving = step["moving"]
+	if not String(pick["intended"]).is_empty():
+		_role_intended = pick["intended"]
+	return pick
 
 
 ## Turns the active move to d without restarting it: playlist entry, progress, playing state and speed are kept.
@@ -245,8 +483,11 @@ func _action_outfit_supported(a: String, d: String) -> bool:
 	var pair := _action_pair(a, d)
 	if pair.is_empty():
 		return false
-	for slot in equipped:
-		if not _hidden.has(slot) and pair["blocked"].has(_shown(slot)):
+	# The outfit the action draws: gear its frames leave out neither shows nor hides other slots.
+	var state := _draw_state(a, d)
+	var outfit: Dictionary = state["outfit"]
+	for slot in outfit:
+		if not state["hidden"].has(slot) and pair["blocked"].has(_shown_in(slot, outfit)):
 			return false
 	return true
 
@@ -325,17 +566,13 @@ func _render_action() -> void:
 	if _action_layered and dir == _action_dir:
 		_action_lower_index = body.frame
 	var offset := _pair_offset(a, _action_dir, int(frames[index]["cell"])) if _action_layered else {}
-	var omitted: Array = []
-	for row in manifest.get("actionLayers", {}).get("omissions", []):
-		if row["clip"] == a and row["direction"] == _action_dir:
-			omitted = row["items"]
-			break
+	var state := _draw_state(a, _action_dir)
 	var draws: Array = []
 	if offset.is_empty():
-		_action_stack(draws, a, _action_dir, index, "", Vector2.ZERO, omitted)
+		_action_stack(draws, a, _action_dir, index, "", Vector2.ZERO, state)
 	else:
-		_action_stack(draws, anim, _action_dir, _action_lower_index, "lower", Vector2.ZERO, omitted)
-		_action_stack(draws, a, _action_dir, index, "upper", Vector2(offset["x"], offset["y"]), omitted)
+		_action_stack(draws, anim, _action_dir, _action_lower_index, "lower", Vector2.ZERO, state)
+		_action_stack(draws, a, _action_dir, index, "upper", Vector2(offset["x"], offset["y"]), state)
 	draws.sort_custom(func(x, y): return x["z"] < y["z"] if x["z"] != y["z"] else x["order"] < y["order"])
 	var start := maxi(-4096, mini(0, 4097 - draws.size()))
 	for i in draws.size():
@@ -347,25 +584,27 @@ func _render_action() -> void:
 		var draw: Dictionary = draws[i]
 		var node := _action_nodes[i]
 		node.texture = draw["texture"]
+		node.flip_h = _flipped(_action_dir)
 		node.offset = draw["pivot"]
 		node.position = draw["position"]
 		node.z_index = mini(4096, start + i)
 		node.show()
 
 
-func _action_stack(draws: Array, a: String, d: String, index: int, part: String, pos: Vector2, omitted: Array) -> void:
+func _action_stack(draws: Array, a: String, d: String, index: int, part: String, pos: Vector2, state: Dictionary) -> void:
 	var move := _find(manifest["rig"]["animations"], a)
 	var cell := int(move["frames"][index]["cell"])
 	var nodes := _layers()
 	for order in nodes.size():
 		var node: Node = nodes[order]
 		var slot: String = node.get_meta("slot")
-		if _hidden.has(slot) or omitted.has(_shown(slot)):
+		if state["hidden"].has(slot):
 			continue
-		var layer := _layer_of(node)
+		var it := _find(manifest["items"], _shown_in(slot, state["outfit"]))
+		var layer := _find(it.get("layers", []), node.get_meta("role"), "role")
 		if layer.is_empty() or (not part.is_empty() and not layer.get("actionSheets", {}).get(part, {}).has(a)):
 			continue
-		var frames := _colored_frames(_find(manifest["items"], _shown(slot)), layer, part)
+		var frames := _colored_frames(it, layer, part)
 		var pv: Dictionary = layer.get("pivot", manifest["rig"]["pivot"])
 		var slot_order: int = manifest["slots"].find(_find(manifest["slots"], slot))
 		draws.append({
@@ -454,16 +693,11 @@ func _hides_of(it: Dictionary) -> Array:
 	return targets
 
 
-func _refresh() -> void:
-	_refreshing = true
-	var clock_frame := body.frame
-	var clock_progress := body.frame_progress
-	var clock_playing := body.is_playing()
-	var clock_speed := body.get_playing_speed() / body.speed_scale if body.speed_scale != 0.0 else 1.0
+func _hidden_slots(outfit: Dictionary) -> Dictionary:
 	var hidden := {}
 	var hides := {}
-	for slot in equipped:
-		var it := _find(manifest["items"], equipped[slot])
+	for slot in outfit:
+		var it := _find(manifest["items"], outfit[slot])
 		if not it.is_empty():
 			hides[slot] = _hides_of(it)
 	var order: Array = manifest["slots"].map(func(s): return s["id"])
@@ -476,27 +710,63 @@ func _refresh() -> void:
 		if not yields:
 			for h in hides[slot]:
 				hidden[h] = true
-	_hidden = hidden
+	return hidden
+
+
+func _draw_state(a: String, d: String) -> Dictionary:
+	var key := "%s/%s" % [a, d]
+	if not _draw_states.has(key):
+		var outfit := equipped
+		for row in manifest.get("export", {}).get("omissions", []):
+			if row["clip"] == a and row["direction"] == d:
+				for slot in equipped:
+					# The item shown in the slot (a tuck variant has its own art) decides, as in Play mode.
+					if row["items"].has(_shown(slot)):
+						if outfit == equipped:
+							outfit = equipped.duplicate()
+						outfit.erase(slot)
+				break
+		_draw_states[key] = {"outfit": outfit, "hidden": _hidden if outfit == equipped else _hidden_slots(outfit)}
+	return _draw_states[key]
+
+
+func _refresh() -> void:
+	_hidden = _hidden_slots(equipped)
+	_draw_states.clear()
 	if _action_layered and is_action_playing():
 		_action_layered = _action_outfit_supported(_action["id"], _action_dir)
+	var state := _draw_state(anim, dir)
+	_set_layer_frames(state)
+	_sync()
+	equipment_changed.emit()
+
+
+func _set_layer_frames(state: Dictionary) -> void:
+	_refreshing = true
+	var outfit: Dictionary = state["outfit"]
+	var clock_frames := body.sprite_frames
+	var clock_frame := body.frame
+	var clock_progress := body.frame_progress
+	var clock_playing := body.is_playing()
+	var clock_speed := body.get_playing_speed() / body.speed_scale if body.speed_scale != 0.0 else 1.0
 	for node in _layers():
-		var layer := _layer_of(node)
-		node.visible = not layer.is_empty() and not hidden.has(node.get_meta("slot"))
+		var it := _find(manifest["items"], _shown_in(node.get_meta("slot"), outfit))
+		var layer := _find(it.get("layers", []), node.get_meta("role"), "role")
+		node.visible = not layer.is_empty() and not state["hidden"].has(node.get_meta("slot"))
 		if not layer.is_empty():
-			var frames := _colored_frames(_find(manifest["items"], _shown(node.get_meta("slot"))), layer)
+			var frames := _colored_frames(it, layer)
 			if node.sprite_frames != frames:
 				node.sprite_frames = frames
 			var pv: Dictionary = layer.get("pivot", manifest["rig"]["pivot"])
 			node.offset = -Vector2(pv["x"], pv["y"])
-	if not anim.is_empty():
+	if not anim.is_empty() and body.sprite_frames != clock_frames:
 		if clock_playing:
 			body.play("%s_%s" % [anim, dir], clock_speed)
 		else:
 			body.animation = "%s_%s" % [anim, dir]
 		body.set_frame_and_progress(clock_frame, clock_progress)
 	_refreshing = false
-	_sync()
-	equipment_changed.emit()
+	_layer_outfit = outfit.duplicate()
 
 
 func _sync() -> void:
@@ -509,12 +779,19 @@ func _sync() -> void:
 			node.hide()
 		_render_action()
 		return
+	var state := _draw_state(anim, dir)
+	var outfit: Dictionary = state["outfit"]
+	if _layer_outfit != outfit:
+		_set_layer_frames(state)
 	var frames: Array = _find(manifest["rig"]["animations"], anim)["frames"]
 	var cell := int(frames[mini(body.frame, frames.size() - 1)]["cell"])
 	var visible := []
+	var flipped := _flipped(dir)
 	for node in _layers():
-		var layer := _layer_of(node)
-		node.visible = not layer.is_empty() and not _hidden.has(node.get_meta("slot"))
+		node.flip_h = flipped
+		var it := _find(manifest["items"], _shown_in(node.get_meta("slot"), outfit))
+		var layer := _find(it.get("layers", []), node.get_meta("role"), "role")
+		node.visible = not layer.is_empty() and not state["hidden"].has(node.get_meta("slot"))
 		if layer.is_empty():
 			continue
 		if node.visible:
@@ -603,23 +880,32 @@ func _z(slot: String, layer: Dictionary, cell: int, a: String, d: String) -> int
 	return z
 
 
+## A mirrored facing the sheets do not store (absent from export.rows) plays its source's frames, flipped about the
+## pivot. Compact exports keep every layer's pivot on its cell's center, so flip_h within the cell is that flip.
+func _flipped(d: String) -> bool:
+	var rows = manifest.get("export", {}).get("rows")
+	return rows is Array and not rows.has(d)
+
+
 func _layers() -> Array:
 	return get_children().filter(func(n): return n is AnimatedSprite2D and n.has_meta("slot"))
 
 
-func _layer_of(node: Node) -> Dictionary:
-	var it := _find(manifest["items"], _shown(node.get_meta("slot")))
-	return _find(it.get("layers", []), node.get_meta("role"), "role")
-
-
 ## The item drawn in slot: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it exists.
 func _shown(slot: String) -> String:
-	var id: String = equipped.get(slot, "")
+	return _shown_in(slot, equipped)
+
+
+func _shown_in(slot: String, outfit: Dictionary) -> String:
+	var id: String = outfit.get(slot, "")
+	if id.is_empty():
+		return ""
 	var shown := id
 	var count := 0
+	var worn := outfit.values()
 	for variant in manifest["items"]:
 		var required: Array = variant.get("underAll", [variant["under"]] if variant.has("under") else [])
-		if variant.get("variantOf", "") == id and required.size() > count and required.all(func(cover): return equipped.values().has(cover)):
+		if variant.get("variantOf", "") == id and required.size() > count and required.all(func(cover): return worn.has(cover)):
 			shown = variant["id"]
 			count = required.size()
 	return shown
@@ -633,7 +919,7 @@ func _find(list: Array, id: String, key := "id") -> Dictionary:
 `;
 
 export const godotRuntime = {
-	revision: 4,
+	revision: 9,
 	files: [{ name: 'paperdoll.gd', data: PAPERDOLL_GD }]
 };
 
@@ -673,7 +959,8 @@ export function godotFiles(m: Manifest, folder = false): OutFile[] {
 this character folder. When copying the character, copy pixeldoll-godot too and keep them in the same parent folder.`
 				: 'Copy the whole export folder into your Godot 4 project, then instance godot/Paperdoll.tscn.'
 		}
-API: play_anim(anim, dir, restart = false), play_role(role, dir, restart = false) (the clip PixelDoll's Play mode uses for idle, walk, run, jump, attack, attackUp or attackDown in that facing, with its fallbacks; returns the clip ID, or "" with a warning when there is none), role_clip(role, dir), set_direction(dir), equip(slot, item_id) ("" = empty slot), set_preset(preset_id), set_variant(material_id, variant_name).
+API: play_anim(anim, dir, restart = false), play_role(role, dir, restart = false), resolve_role(role, dir), set_direction(dir), equip(slot, item_id) ("" = empty slot), set_preset(preset_id), set_variant(material_id, variant_name).
+play_role(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (a Vector2, x right and y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. Vector2.ZERO keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns {"clip", "direction", "intended"}, or warns and returns {} without changing playback when the action has nothing to play. Set side_scroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. resolve_role(role, dir) returns the same choice without playing, for example to attack over the walk: var hit = resolve_role("attack", aim); if hit: play_action(hit.clip, hit.direction)
 Call set_action_layering(true) to enable moving attacks when the ${folder ? 'character export' : 'ZIP'} contains precut fragments. can_layer_action(move, direction) checks the whole action set and equipped gear. Invalid play_action calls warn and return an empty string without changing playback. play_action(move, direction) returns "layered" or "full", plays once and leaves the gait clock running. Call is_action_playing() to check completion. Calling play_anim cancels the action. An unsupported outfit switches a layered action to full for the rest of that action. A layered action holds the last gait cell in the action's direction when the gait faces away. Turning back resumes drawing the current gait cell. Both clocks keep running.
 play_anim preserves active progress, starts changed moves/directions at the beginning and replays completed once-only clips. Pass true to restart explicitly.
 set_direction turns the active move (e.g. an aimed attack) and keeps its frame, progress and completion without replaying it; the current direction is a no-op.
