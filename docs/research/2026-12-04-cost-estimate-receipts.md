@@ -33,6 +33,7 @@ V3 stores a character at its body size. Its artwork's longest side measured 92-1
 - **Registration** (0.25) is paid once by a drawn character's first template move, outside retries. Templates are planned only where Studio could register the character: a square frame of 32-256 px, the mannequin template, no slight turn, and only south, east and north drawn (west mirrored). Otherwise moves use the standalone route and an added State is a local Pro edit.
 - **Saved riding and Pro Flash States** price by their own routes, and a keyless saved item's remake is priced as a new design with skeleton fits.
 - **All characters** counts a provider job kept by a restored copy once.
+- **State joint checks**: every generated State except a riding one adds 0.1 gens per drawn facing, measured once after it is saved ([joint follow](../architecture/joint-follow.md)), outside retries.
 - **Retries** default to 1 (one full repeat budgeted), down from 2.
 - **Recorded spend** now keeps the joint checks of each move's motion and rendered frames as receipts (one per distinct frame), so Spent matches the bill.
 

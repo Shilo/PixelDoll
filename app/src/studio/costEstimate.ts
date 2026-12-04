@@ -973,6 +973,14 @@ export function characterCost(
 	const jointGens = sharedChecks.size * EST;
 	items.gens += jointGens;
 	items.toGo += jointGens;
+	// A generated State gets its drawn facings' joints measured once it is saved, so gear can follow it (joint-follow.md);
+	// riding States are posed on known joints. Measured once per saved State, so outside retries.
+	const measured = (route: StateRoute) => !free && route !== 'capture' && route !== 'riding';
+	const measuring = +(drawn.length * EST).toFixed(2);
+	const addedMeasuring = measured(addedRoute) ? measuring * addedStates : 0;
+	states.gens +=
+		c.states.slice(0, inputs.states).filter(measured).length * measuring + addedMeasuring;
+	states.toGo += addedMeasuring;
 	// Registration is bought once; a retried move reuses it.
 	moves.gens += registration;
 	moves.toGo += registration;

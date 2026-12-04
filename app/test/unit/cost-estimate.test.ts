@@ -1003,7 +1003,8 @@ describe('cost estimate', () => {
 		const c = of(m);
 		expect(c.addedState).toEqual({ route: 'managed', assumed: false });
 		const r = characterCost(c, { ...firstPass(seedInputs(c)), states: 2 });
-		expect(r.states.toGo).toBeCloseTo(15);
+		// 15 gens plus one 0.1 joint check per drawn facing once it is saved.
+		expect(r.states.toGo).toBeCloseTo(15.4);
 		const unsaved = of(manifest({ cell: 92, directions: FOUR }));
 		expect(
 			characterCost(unsaved, { ...firstPass(seedInputs(unsaved)), states: 1 }).states
@@ -1026,9 +1027,11 @@ describe('cost estimate', () => {
 		const c = characterOf('rig-test', m, { ...defaults, stateModel: 'pro-flash' });
 		const r = characterCost(c, { ...firstPass(seedInputs(c)), states: 2 });
 		// Riding poses each of the four facings with a 3-frame skeleton-v3 call (2 gens); the added State packs the four
-		// 64 px facings into one 128 px Pro Flash edit (6 gens, as quoted live), not Pro's price.
-		expect(r.states.gens).toBe(4 * 2 + 6);
-		expect(r.states).toMatchObject({ route: 'pro-flash', toGo: 6 });
+		// 64 px facings into one 128 px Pro Flash edit (6 gens, as quoted live), not Pro's price. Only the Pro Flash State
+		// has its four facings' joints measured; riding poses on known joints.
+		expect(r.states.gens).toBeCloseTo(4 * 2 + 6.4);
+		expect(r.states.toGo).toBeCloseTo(6.4);
+		expect(r.states.route).toBe('pro-flash');
 	});
 
 	test('forecasts managed Pro States for eligible registered and planned characters', () => {
@@ -1036,8 +1039,11 @@ describe('cost estimate', () => {
 		const linked = characterOf('rig-test', m, defaults, true);
 		const unlinked = characterOf('rig-test', m, defaults);
 		const planned = newCharacter({ body: 104, frame: 128, directions: MIRRORED_FOUR }, defaults);
-		const price = (c: typeof linked, moves = 0) =>
-			characterCost(c, { ...firstPass(seedInputs(c)), states: 1, moves }).states;
+		// The State's own price, without the 0.1 joint check per drawn facing that follows its save.
+		const price = (c: typeof linked, moves = 0) => {
+			const r = characterCost(c, { ...firstPass(seedInputs(c)), states: 1, moves });
+			return { ...r.states, toGo: +(r.states.toGo - r.drawn.length * 0.1).toFixed(2) };
+		};
 		expect(price(linked)).toMatchObject({ route: 'managed', toGo: 25 });
 		// A new character is registered only by its first template move (Walk is the second suggestion).
 		expect(price(planned)).toMatchObject({ route: 'pro', toGo: 10 });
@@ -1061,6 +1067,15 @@ describe('cost estimate', () => {
 		// Nothing registers a character whose west is drawn on its own, so its States stay local Pro edits.
 		const westDrawn = newCharacter({ body: 96, frame: 128, directions: FOUR }, defaults);
 		expect(price(westDrawn, 2)).toMatchObject({ route: 'pro', toGo: 10 });
+	});
+
+	test('measures each saved State once, outside the retries', () => {
+		const c = of(manifest({ cell: 64, directions: FOUR }));
+		const added = (retries: number) =>
+			characterCost(c, { ...firstPass(seedInputs(c)), states: 1, retries }).states;
+		expect(added(0)).toMatchObject({ route: 'pro', toGo: 10.4 });
+		// Four drawn facings add 0.4 gens of joint checks, measured once however many retries are budgeted.
+		expect(added(2).toGo).toBeCloseTo(3 * 10 + 0.4);
 	});
 
 	test('registers a planned character once, outside the retries', () => {
