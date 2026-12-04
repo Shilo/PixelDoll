@@ -3,7 +3,8 @@
 	// the action. It stays centered at every size, unlike sheets, and Cancel takes focus so Enter never destroys.
 	import type { Snippet } from 'svelte';
 	import { t } from 'svelte-whisper';
-	import { TriangleAlert } from './icons.ts';
+	import { Download, TriangleAlert } from './icons.ts';
+	import { downloadCharacterZip } from './download.svelte.ts';
 	import { backdropDismiss } from './backdropDismiss.ts';
 	import { claimSheetExit } from './sheetExit.ts';
 	let {
@@ -15,6 +16,7 @@
 		problem = '',
 		problemAction,
 		blocked = false,
+		backup,
 		actionButton,
 		onconfirm,
 		oncancel,
@@ -32,6 +34,9 @@
 		problemAction?: Snippet;
 		/** The action cannot run now (problem says why). */
 		blocked?: boolean;
+		/** The character whose saved artwork the action changes in place: offers its ZIP first, since Undo ends with the
+		 *  page. */
+		backup?: string;
 		actionButton?: Snippet<[label: string, disabled: boolean, activate: () => void]>;
 		onconfirm: () => void;
 		oncancel: () => void;
@@ -84,6 +89,15 @@
 >
 	<h2 id="{id}-title" bind:this={heading} tabindex="-1">{title}</h2>
 	{#if children}<div id="{id}-body" class="confirm-body">{@render children()}</div>{/if}
+	{#if backup}<button
+			class="bu-action backup"
+			data-variant="quiet"
+			type="button"
+			data-trail="confirm.backup"
+			disabled={busy}
+			onclick={() => void downloadCharacterZip(backup)}
+			><Download size={16} aria-hidden="true" />{t('directionsSheet.downloadBackup')}</button
+		>{/if}
 	{#if problem}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
 			<TriangleAlert size={16} aria-hidden="true" /><span>{problem}</span>
 		</p>{/if}
@@ -142,6 +156,9 @@
 	.bu-notice {
 		margin: 12px 0 0;
 		text-align: left;
+	}
+	.backup {
+		margin: 12px auto 0;
 	}
 	.problem-action {
 		margin-top: 8px;

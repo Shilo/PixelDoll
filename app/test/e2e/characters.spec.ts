@@ -1976,6 +1976,10 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(cut).toContainText('Character body');
 	await expect(cut.getByRole('img', { name: /^Character body before cropping/ })).toBeVisible();
 	await expect(cut.getByRole('img', { name: /^Character body after cropping/ })).toBeVisible();
+	// Undo ends with the page, so the alert offers the character's ZIP before anything is cut.
+	const backup = page.waitForEvent('download');
+	await crop.getByRole('button', { name: 'Download backup', exact: true }).click();
+	expect((await backup).suggestedFilename()).toMatch(/\.zip$/);
 	await crop.getByRole('button', { name: 'Back', exact: true }).click();
 	await expect(crop).toBeHidden();
 	await expect(frame).toBeVisible();

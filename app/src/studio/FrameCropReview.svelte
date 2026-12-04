@@ -21,6 +21,7 @@
 		busy,
 		problem,
 		blocked,
+		backup,
 		onconfirm,
 		oncancel
 	}: {
@@ -33,6 +34,8 @@
 		problem: string;
 		/** Saving cannot run now (problem says why). */
 		blocked: boolean;
+		/** The character's ID, for its backup ZIP. */
+		backup: string;
 		onconfirm: () => void;
 		oncancel: () => void;
 	} = $props();
@@ -151,6 +154,7 @@
 	action={t('adjustFrame.cropSave')}
 	busyAction={t('directionsSheet.saving')}
 	cancel={t('common.back')}
+	{backup}
 	{busy}
 	{problem}
 	{blocked}

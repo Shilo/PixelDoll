@@ -541,6 +541,7 @@
 		title={t('fixFrames.restoreTitle', { count: restorable, n: formatNumber(restorable) })}
 		action={t('fixFrames.restoreAction')}
 		{busy}
+		backup={doc.id}
 		oncancel={() => (confirmRestore = false)}
 		onconfirm={() => void restore()}><p>{t('fixFrames.restoreBody', { name })}</p></ConfirmDialog
 	>

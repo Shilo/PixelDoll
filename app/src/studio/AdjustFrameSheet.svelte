@@ -426,6 +426,7 @@
 		images={loaded.project.images}
 		from={current}
 		change={{ size, dy }}
+		backup={id}
 		{busy}
 		problem={error ? displayTabMessage(error) : displayTabError(blocked)}
 		blocked={!!blocked}
