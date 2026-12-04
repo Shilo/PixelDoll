@@ -457,6 +457,47 @@ test('nothing is promoted where the back layer already draws above the body', ()
 	expect(opaque(layerCell(view, bg, 'walk', 'south', 1).image!)).toHaveLength(6);
 });
 
+test('only body layers drawn between the item layers pull back pixels forward', () => {
+	// The body also has a back layer (z 0, under the item's back layer) reaching x 20 to 25: the blade already covers it.
+	const back = makeImg(64, 64);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(null, back, { follow: 'move' });
+	const under = makeImg(64, 64);
+	fill(under, 20, 12, 6, 48, [60, 40, 30, 255]);
+	p.images.set(h('u'), under);
+	const base = p.manifest.items[0];
+	base.layers.push({
+		...base.layers[0],
+		id: 'bg',
+		role: 'bg',
+		z: 0,
+		cells: JSON.parse(JSON.stringify(base.layers[0].cells).replaceAll(h('b'), h('u')))
+	});
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(opaque(layerCell(view, fg, 'walk', 'south', 1).image!)).toEqual([
+		'26,38',
+		'27,38',
+		'28,38'
+	]);
+	expect(opaque(layerCell(view, bg, 'walk', 'south', 1).image!)).toEqual([
+		'23,38',
+		'24,38',
+		'25,38'
+	]);
+});
+
+test('a moved held item whose back pixels come forward still counts as kept on the body', () => {
+	// No front art; the blade lies over the body in Standing and stays over it in frame 1, now in the front layer.
+	const back = makeImg(64, 64);
+	fill(back, 26, 36, 6, 1, BLADE);
+	const view = followView(split(null, back, { follow: 'move' }));
+	expect(
+		opaque(layerCell(view, view.manifest.items[1].layers[0], 'walk', 'south', 1).image!)
+	).toHaveLength(6);
+	expect(followInfo(view).get('sword')!.checks).toEqual({});
+});
+
 test('a promoted pixel the front canvas cannot hold stays behind and flags the frame', () => {
 	// The front canvas covers body x 32 to 37 only, so blade pixels landing on 26 to 28 cannot move into it.
 	const back = makeImg(64, 64);

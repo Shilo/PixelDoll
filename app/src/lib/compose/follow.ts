@@ -325,9 +325,10 @@ export function followView(project: Project): Project {
 		fg: Img | null,
 		bg: Img,
 		frames: readonly [ReturnType<typeof layerFrame>, ReturnType<typeof layerFrame>],
-		to: [string, DirectionName, number]
+		to: [string, DirectionName, number],
+		between: readonly number[]
 	) => {
-		const bodies = bodyAt(...to);
+		const bodies = bodyAt(...to)?.filter((_, n) => between.includes(n));
 		const [ff, fb] = frames;
 		const front = fg ? { ...fg, data: new Uint8ClampedArray(fg.data) } : makeImg(ff.w, ff.h),
 			back = makeImg(bg.w, bg.h);
@@ -352,7 +353,7 @@ export function followView(project: Project): Project {
 		return { fg: front, bg: back, stuck };
 	};
 	const drawOrder = compareDraws(m);
-	/** Whether a body layer draws between an item's back and front layers in a cell (layer depths can vary by cell). */
+	/** The body layers drawn between an item's back and front layers in a cell (layer depths can vary by cell). */
 	const bodyBetween = (
 		item: Item,
 		back: Layer,
@@ -367,9 +368,9 @@ export function followView(project: Project): Project {
 		});
 		const b = draw(item, back),
 			f = draw(item, front);
-		return !!body?.layers.some((layer) => {
-			const d = draw(body, layer);
-			return drawOrder(b, d) < 0 && drawOrder(d, f) < 0;
+		return (body?.layers ?? []).flatMap((layer, n) => {
+			const d = draw(body!, layer);
+			return drawOrder(b, d) < 0 && drawOrder(d, f) < 0 ? [n] : [];
 		});
 	};
 	/** Promotions by the moved back image's key and the target body's cells: frames sharing both share one result. */
@@ -507,15 +508,19 @@ export function followView(project: Project): Project {
 					});
 					const fg = made[fgOf],
 						bg = made[bgOf];
+					// Promotion moves pixels between layers, not across the frame, so body contact is scored before it.
+					const moved = made.slice();
+					const between =
+						bg && cellRows[fgOf]
+							? bodyBetween(item, item.layers[bgOf], item.layers[fgOf], [clip.id, dir, i])
+							: [];
 					// Both layers follow here and the body draws between them; an empty Standing front (art all beside the body)
-					// still takes promoted pixels.
-					if (
-						bg &&
-						cellRows[fgOf] &&
-						bodyBetween(item, item.layers[bgOf], item.layers[fgOf], [clip.id, dir, i])
-					) {
-						const bodyCells = body!.layers.map((l) => l.cells?.[clip.id]?.[dir]?.[i]);
-						const onto = bodyCells.every(Boolean) ? bodyCells.join('+') : `${clip.id}/${i}`;
+					// still takes promoted pixels. Only the body layers drawn between them hide back pixels.
+					if (bg && between.length) {
+						const bodyCells = between.map((n) => body!.layers[n].cells?.[clip.id]?.[dir]?.[i]);
+						const onto = bodyCells.every(Boolean)
+							? bodyCells.join('+')
+							: `${clip.id}/${i}#${between}`;
 						const memo = `${bg.hash}@${onto}`;
 						const result = () => {
 							let hit = promoted.get(memo);
@@ -526,7 +531,8 @@ export function followView(project: Project): Project {
 										fg?.make().image ?? null,
 										bg.make().image,
 										[layerFrame(rig, item.layers[fgOf]), layerFrame(rig, item.layers[bgOf])],
-										[clip.id, dir, i]
+										[clip.id, dir, i],
+										between
 									))
 								);
 							return hit;
@@ -572,7 +578,7 @@ export function followView(project: Project): Project {
 								sources,
 								[standing, dir, 0],
 								[clip.id, dir, i],
-								outs.map((o) => o?.image ?? null)
+								moved.map((piece) => piece?.make().image ?? null)
 							)
 						)
 							found.push('body');

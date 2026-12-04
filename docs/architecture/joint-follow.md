@@ -82,19 +82,22 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    Opaque pixels that would leave the layer canvas are dropped and the cell is flagged `clipped`. A moved (not turned)
    item that no longer sits on the body (under 70% of its on-body pixels within 2 px of the body) is flagged `body`.
    A held item whose front and back layers both follow, with a body layer drawn between them in that cell, moves its
-   back pixels that now lie over the target frame's body into the front layer where the front has no pixel, so a blade
+   back pixels that now lie over those body layers in the target frame into the front layer where the front has no
+   pixel, so a blade
    or shield swung over a leg or arm is not cut by it. Front pixels stay in front, and every pixel stays an exact copy
    of a source pixel. This also applies when the Standing front is empty (art all beside the body). A promoted pixel
    the front canvas cannot hold stays behind and flags the cell `clipped`. Accepted limits: a held item is always drawn
-   over the body where it crosses it (an item in the far hand too), and a frame whose front layer has its own art keeps
-   its split as drawn.
+   over the body where it crosses it (an item in the far hand too), a frame whose front layer has its own art keeps
+   its split as drawn, and a mirrored facing reads its source's split even where custom depths order the body
+   differently there (as its drawn frames do). Body contact (`body`) is scored before promotion, which moves pixels
+   between layers but not across the frame.
 7. The view adds the filled cells to `coverage` (when the item has one) and nulls existing `baseCut` entries for them; it
    never creates a cut record, so a followed item never becomes a body cover and export body variants do not grow.
 8. `followInfo(view)` returns, per item id, the followed cells and (lazily) the flagged ones.
 
 Images: the view's image map computes followed pixels on first read, keyed by a deterministic string
 (`follow:<item>/<layer>/<standing>/<facing>:<pivot>:<dx>,<dy>:<angle>`). A held item's promoted back layer appends
-`@<target body cell hashes>` (or `@<clip>/<cell>` without them) and its front adds `><front layer id>`, so frames with
+`@<hashes of the target body cells drawn between its layers>` (or `@<clip>/<cell>#<body layer indexes>` without them) and its front adds `><front layer id>`, so frames with
 the same transform and body share one result. Owner-local recolor maps (`layerImages`) move to the new layer objects.
 `materializeFollow(project): Promise<Project>` (export) re-keys them with the real `cellHash` so every exported file and
 validator sees ordinary sha256 hashes; a followed image with no pixels is stored as `null` (authored transparency).
