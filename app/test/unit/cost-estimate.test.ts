@@ -226,6 +226,60 @@ describe('cost estimate', () => {
 		expect(result.item(1).gens).toBe(5);
 		expect(result.item(2).gens).toBe(0);
 		expect(characterCost(c, { ...seed, items: 4 }).items).toEqual({ gens: 15, toGo: 5 });
+		// Pro Flash sheets and multi-frame Pro edits also share one charge across the looks they made.
+		for (const endpoint of ['/edit-image-pro-flash', '/edit-animation-v2']) {
+			const looks = call(endpoint, 6, { jobId: `looks-${endpoint}` });
+			const shared = of(
+				manifest({
+					cell: 64,
+					directions: [{ id: 'south' }],
+					items: [
+						{ id: 'hat', route: 'ea2-anchor', extra: { provenance: [looks] } },
+						{ id: 'coat', route: 'ea2-anchor', extra: { provenance: [{ ...looks }] } }
+					]
+				})
+			);
+			const cost = characterCost(shared, firstPass(seedInputs(shared)));
+			expect(cost.items.gens, endpoint).toBe(6);
+			expect(cost.item(0).gens, endpoint).toBe(3);
+		}
+		// One look kept from a Pro Flash sheet carries the whole sheet's charge, not a single-image estimate.
+		const sheet = call('/edit-image-pro-flash', 6, { jobId: 'one-look' });
+		const kept = of(
+			manifest({
+				cell: 64,
+				directions: [{ id: 'south' }],
+				items: [{ id: 'hat', route: 'ea2-anchor', extra: { provenance: [sheet] } }]
+			})
+		);
+		expect(characterCost(kept, firstPass(seedInputs(kept))).item(0).gens).toBe(6);
+		// Restored looks have no job ID; the request hash still groups them, and a USD-only receipt is not a free design.
+		const restored = call('/edit-image-pro-flash', 6, { jobId: undefined });
+		const pair = of(
+			manifest({
+				cell: 64,
+				directions: [{ id: 'south' }],
+				items: [
+					{ id: 'hat', route: 'ea2-anchor', extra: { provenance: [restored] } },
+					{ id: 'coat', route: 'ea2-anchor', extra: { provenance: [{ ...restored }] } }
+				]
+			})
+		);
+		expect(characterCost(pair, firstPass(seedInputs(pair))).items.gens).toBe(6);
+		const usd = of(
+			manifest({
+				cell: 64,
+				directions: [{ id: 'south' }],
+				items: [
+					{
+						id: 'hat',
+						route: 'ea2-anchor',
+						extra: { provenance: [call('/edit-image-pro-flash', 0, { usage: { usd: 0.03 } })] }
+					}
+				]
+			})
+		);
+		expect(characterCost(usd, firstPass(seedInputs(usd))).item(0).gens).toBeGreaterThan(0);
 	});
 
 	test('prices standing items with the current model preference and Studio fallback', () => {

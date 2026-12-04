@@ -4176,6 +4176,7 @@
 			"pro": "あらゆるキャラクターの装備",
 			"proDetail": "対応するすべてのキャラクターで使え、参考画像も手がかりにできます。",
 			"proLimit": "一度に作成できる見た目は1つです。",
+			"proLooksLimit": "見た目が似通うことがあります。",
 			"unavailable": "このアイテムでは Pro Flash を使えません。",
 			"categoryLimit": "Pro Flash はキャラクターが身につけるアイテムに使えます。",
 			"sizeLimit": "このフレームサイズでは Pro Flash を使えません。",

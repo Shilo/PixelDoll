@@ -4288,6 +4288,7 @@
 			"pro": "Her karakter için ekipman",
 			"proDetail": "Desteklenen her karakterle çalışır ve bir referans görselini izleyebilir.",
 			"proLimit": "Bir seferde bir görünüm oluşturur.",
+			"proLooksLimit": "Görünümler birbirine benzeyebilir.",
 			"unavailable": "Pro Flash bu eşya için kullanılamıyor.",
 			"categoryLimit": "Pro Flash’ı karakterin giydiği eşyalar için kullanın.",
 			"sizeLimit": "Pro Flash bu kare boyutunda kullanılamıyor.",

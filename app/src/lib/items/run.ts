@@ -574,10 +574,12 @@ export function identifiedOutputs(d: Draft, k: number, r: JobRec) {
 			index >= plan.count
 		)
 			return undefined;
+		// Pro edits return one frame per look after the reference frame, and at least the endpoint's minimum.
+		const refs = Number(!!plan.referenceCell);
 		const output =
 			plan.layout || plan.endpoint === '/edit-image-pro-flash'
 				? indexedOutputs(r, 1)?.[0]
-				: indexedOutputs(r, EDIT_MIN_FRAMES)?.[index + Number(!!plan.referenceCell)];
+				: indexedOutputs(r, Math.max(EDIT_MIN_FRAMES, plan.count + refs))?.[index + refs];
 		return output ? [output] : undefined;
 	}
 	const anchor = Number(hasAnchor(k, c));

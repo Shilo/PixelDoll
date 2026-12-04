@@ -4176,6 +4176,7 @@
 			"pro": "适用于各类角色的装备",
 			"proDetail": "适用于所有受支持的角色，也可以参考图片。",
 			"proLimit": "每次制作一个造型。",
+			"proLooksLimit": "造型之间可能相似。",
 			"unavailable": "此物品无法使用 Pro Flash。",
 			"categoryLimit": "Pro Flash 适用于角色穿戴的物品。",
 			"sizeLimit": "此帧尺寸无法使用 Pro Flash。",

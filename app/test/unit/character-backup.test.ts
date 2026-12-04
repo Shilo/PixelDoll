@@ -317,6 +317,109 @@ test('missing standing artwork uses backup restore’s existing artwork recovery
 	expect(restored(character.id).standingRevisions).toEqual({ south: head });
 });
 
+test('backups keep Try on looks from a Pro Flash sheet and from one multi-frame Pro edit', async () => {
+	const art = async (w: number, h: number) => {
+		const png = await encodePngBytes(makeImg(w, h));
+		const hash = await sha256(png);
+		saved.blobs.set(hash, new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
+		return hash;
+	};
+	const requestHash = await sha256('looks request');
+	const looks = async (
+		id: string,
+		endpoint: ShopBatch['plan']['endpoint'],
+		layout: ShopBatch['plan']['layout'],
+		results: string[]
+	): Promise<ShopBatch> => {
+		saved.jobs.set(id, {
+			id,
+			label: 'Looks',
+			state: 'done',
+			method: 'POST',
+			endpoint,
+			params: {},
+			inputs: [],
+			requestHash,
+			attempts: 1,
+			nextAt: 0,
+			createdAt: 1,
+			jobs: [
+				{
+					id: 'provider-id',
+					done: true,
+					status: 'completed',
+					results: results.map((sha, index) => ({ label: `image/${index}`, sha }))
+				}
+			],
+			gens: 6,
+			usd: 0
+		});
+		return {
+			id,
+			input: { name: 'Hats', slot: 'head', prompt: 'hat', count: 4 },
+			plan: {
+				rigId: character.id,
+				version: 'f'.repeat(64),
+				requestHash,
+				endpoint,
+				layout,
+				spec: {
+					name: 'Hats',
+					slot: 'head',
+					prompt: 'hat',
+					method: 'anchor',
+					key: 'magenta',
+					dirs: ['south'],
+					anims: ['rest'],
+					standing: 'rest'
+				},
+				seed: 7,
+				count: 4,
+				cell: 'rest/south/0',
+				pad: 0,
+				aliases: [],
+				batches: [],
+				gens: 6,
+				finishGens: 0,
+				minimumTier: 1
+			},
+			receiptId: id,
+			finishes: {},
+			accepted: []
+		};
+	};
+	const frame = () => art(64, 64);
+	character.itemVariations = {
+		flash: await looks('flash', '/edit-image-pro-flash', { cols: 2, w: 128, h: 128 }, [
+			await art(128, 128)
+		]),
+		pro: await looks('pro', '/edit-animation-v2', null, [
+			await frame(),
+			await frame(),
+			await frame(),
+			await frame()
+		]),
+		short: await looks('short', '/edit-animation-v2', null, [await frame(), await frame()])
+	};
+	// Pro Flash never sends a reference cell, and its sheets stop at 192 px.
+	const reference = await looks('reference', '/edit-image-pro-flash', { cols: 2, w: 128, h: 192 }, [
+		await art(128, 192)
+	]);
+	reference.plan.referenceCell = true;
+	character.itemVariations.reference = reference;
+	character.itemVariations.large = await looks(
+		'large',
+		'/edit-image-pro-flash',
+		{ cols: 4, w: 256, h: 64 },
+		[await art(256, 64)]
+	);
+	const source = await readRestoreSource((await exportBackup([])).bytes);
+	expect(Object.keys(source.characters.get(character.id)!.itemVariations!).sort()).toEqual([
+		'flash',
+		'pro'
+	]);
+});
+
 test('completed Try on artwork survives both backup readers and a renamed restore collision', async () => {
 	const frames = await Promise.all(
 		[1, 2].map(async (red) => {

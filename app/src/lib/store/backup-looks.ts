@@ -1,4 +1,5 @@
 import { identifiedOutputs, itemVariantWork, type Draft } from '../items/run.ts';
+import { FLASH_SHEET_SIDE } from '../items/variations.ts';
 import type { JobRec } from '../pixellab/queue.ts';
 import { frameOrder } from '../pixellab/routes.ts';
 import type { StoredProject } from './project.ts';
@@ -90,22 +91,28 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 		!Array.isArray(plan.aliases) ||
 		!Array.isArray(plan.spec.anims) ||
 		!Array.isArray(plan.spec.dirs) ||
-		!['/edit-animation-v2', '/inpaint-v3'].includes(plan.endpoint)
+		!['/edit-animation-v2', '/edit-image-pro-flash', '/inpaint-v3'].includes(plan.endpoint)
 	)
 		return undefined;
 	if (batch.directionSource) manifestShape(batch.directionSource.manifest);
 	const frame = savingsFrame({ ...record, ...batch.directionSource }, batch);
 	const layout = plan.layout;
+	const flash = plan.endpoint === '/edit-image-pro-flash';
+	// Grids cut every look from one image; Pro edits return one frame per look (16 at most), single Pro Flash one.
+	// Pro Flash never sends a reference cell and its sheets stop at FLASH_SHEET_SIDE.
+	if (flash && (plan.referenceCell || (layout && Math.max(layout.w, layout.h) > FLASH_SHEET_SIDE)))
+		return undefined;
 	if (
-		plan.endpoint === '/inpaint-v3'
-			? !layout ||
+		layout
+			? plan.endpoint === '/edit-animation-v2' ||
 				!Number.isSafeInteger(layout.cols) ||
 				layout.cols < 1 ||
 				layout.w > 512 ||
 				layout.h > 512 ||
 				layout.w !== frame.w * layout.cols ||
 				layout.h !== frame.h * Math.ceil((plan.count + Number(!!plan.referenceCell)) / layout.cols)
-			: layout !== null || plan.count !== 1
+			: plan.endpoint === '/inpaint-v3' ||
+				(flash ? plan.count !== 1 : plan.count + Number(!!plan.referenceCell) > 16)
 	)
 		return undefined;
 	const source = savedResult(

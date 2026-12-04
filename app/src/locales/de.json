@@ -4288,6 +4288,7 @@
 			"pro": "Ausrüstung für jede Figur",
 			"proDetail": "Funktioniert mit jeder unterstützten Figur und kann einem Referenzbild folgen.",
 			"proLimit": "Erstellt jeweils einen Look.",
+			"proLooksLimit": "Looks können einander ähneln.",
 			"unavailable": "Pro Flash ist für diesen Gegenstand nicht verfügbar.",
 			"categoryLimit": "Nutze Pro Flash für Gegenstände, die die Figur trägt.",
 			"sizeLimit": "Pro Flash ist für diese Bildgröße nicht verfügbar.",

@@ -4288,6 +4288,7 @@
 			"pro": "Équipement pour tout personnage",
 			"proDetail": "Fonctionne avec tout personnage compatible et peut suivre une image de référence.",
 			"proLimit": "Crée un style à la fois.",
+			"proLooksLimit": "Les styles peuvent se ressembler.",
 			"unavailable": "Pro Flash est indisponible pour cet objet.",
 			"categoryLimit": "Utilisez Pro Flash pour les objets que le personnage porte sur lui.",
 			"sizeLimit": "Pro Flash est indisponible pour cette taille d’image.",

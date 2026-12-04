@@ -23,6 +23,7 @@ import {
 	changedItemVariant,
 	itemVariantVersionInput,
 	quoteItemVariants,
+	itemVariantCounts,
 	itemVariantFlashReason,
 	itemVariantHandUnguided,
 	planItemVariants,
@@ -127,7 +128,7 @@ type BatchView = {
 	version?: string;
 	candidates: Candidate[];
 };
-type Quote = {
+export type Quote = {
 	model: StandingItemModel;
 	endpoint: ItemVariantPlan['endpoint'];
 	gens: number;
@@ -278,12 +279,20 @@ function uncheckedFitPose(project: Project, key: CellKey) {
 
 export function itemVariationEligible(slot: string) {
 	const ctx = currentContext();
-	return !!slot && !!ctx && !!quoteItemVariants(ctx, slot);
+	return !!slot && !!ctx && itemVariantCounts(ctx, slot).length > 0;
 }
 
 export function itemVariationHandUnguided(slot: string) {
 	const ctx = currentContext();
 	return !!ctx && !!slot && itemVariantHandUnguided(ctx, slot);
+}
+export function itemVariationCounts(
+	slot: string,
+	hasReference: boolean,
+	model: StandingItemModel
+): number[] {
+	const ctx = currentContext();
+	return ctx && slot ? itemVariantCounts(ctx, slot, hasReference, model) : [];
 }
 export function itemVariationFlashReason(slot: string, hasReference: boolean) {
 	const ctx = currentContext();

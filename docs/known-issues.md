@@ -155,6 +155,11 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   gear. They do not establish matching design quality between Pro Flash and Pro across all categories or prompts. The
   AI model choice in Advanced offers Pro for the standing design. See the
   [live routing and item evidence](research/2026-12-01-low-direction-items/README.md).
+- **Try on looks from Pro and Pro Flash are less proven than Inpaint V3.** Choose for me keeps Inpaint V3, which passed
+  every tested look. Pro edits and Pro Flash sheets stop at 9 looks, the most the live tests covered. Pro looks can
+  resemble each other. Pro Flash sheets stop at 192 px because 240 and 256 px sheets drifted, and at 80 px half the
+  looks on a 160 px sheet needed a look for changed body pixels. Pro Flash stays with worn and rigid gear until held
+  looks pass on a rigged character. See the [Try on model tests](research/2026-12-04-try-on-models/README.md).
 - **Mirrored directions flip handedness and one-sided items** (west holds the sword in the left hand; an eyepatch, a single
   pauldron, a side part or a quiver on one shoulder moves to the other side). New forms default to Top-down 8, which
   mirrors the west views; Unique 8 or turning off a mirror gives independent views, and old projects stay mirrored.

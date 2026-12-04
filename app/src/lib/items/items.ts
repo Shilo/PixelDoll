@@ -675,6 +675,23 @@ export interface ItemSpec {
 	standing?: string;
 }
 
+/** Pro Flash draws one view, so every facing and move must reuse a single independently drawn standing view. */
+export function flashViewReason(
+	rig: Rig,
+	scope: Pick<ItemSpec, 'dirs' | 'standing' | 'anims'> | undefined
+) {
+	if (
+		!scope?.standing ||
+		scope.dirs.length !== 1 ||
+		rig.directions.length > 2 ||
+		!rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === scope.dirs[0])
+	)
+		return 'modelPicker.itemStanding.viewLimit' as const;
+	if (!scope.anims.every((anim) => reusesStanding(rig, scope, anim, scope.dirs[0])))
+		return 'modelPicker.itemStanding.unavailable' as const;
+	return undefined;
+}
+
 /** Any square edit canvas Pro Flash offers (its 32-256 px custom sizes in 4 px steps), using one independently drawn
  *  standing view. Mirror aliases reuse it locally. Custom sizes from 48 to 256 px passed QA at the presets' rate
  *  (docs/research/2026-12-04-pro-flash-sizes/README.md). */
@@ -687,15 +704,8 @@ export function standingItemFlashEligibility(
 	const { w, h } = rig.cell;
 	if (w !== h || w < 32 || w > 256 || w % 4)
 		return { reason: 'modelPicker.itemStanding.sizeLimit' } as const;
-	if (
-		!scope?.standing ||
-		scope.dirs.length !== 1 ||
-		rig.directions.length > 2 ||
-		!rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === scope.dirs[0])
-	)
-		return { reason: 'modelPicker.itemStanding.viewLimit' } as const;
-	if (!scope.anims.every((anim) => reusesStanding(rig, scope, anim, scope.dirs[0])))
-		return { reason: 'modelPicker.itemStanding.unavailable' } as const;
+	const view = flashViewReason(rig, scope);
+	if (view) return { reason: view } as const;
 	if (slot.class !== 'worn' && slot.class !== 'rigid')
 		return { reason: 'modelPicker.itemStanding.categoryLimit' } as const;
 	if (hasReference) return { reason: 'modelPicker.removePicture' } as const;

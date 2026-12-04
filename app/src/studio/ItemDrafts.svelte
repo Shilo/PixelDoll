@@ -4,6 +4,7 @@
 	import { formatNumber, t } from 'svelte-whisper';
 	import { app } from '../lib/app.svelte.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
+	import type { StandingItemModel } from '../lib/items/items.ts';
 	import { defaultItemVariantCount } from '../lib/items/variations.ts';
 	import { message } from '../lib/message.ts';
 	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
@@ -33,6 +34,7 @@
 		itemVariationReviewPoses,
 		itemVariationBatches,
 		itemVariationEligible,
+		itemVariationCounts,
 		itemVariationFlashReason,
 		itemVariationHandUnguided,
 		itemVariationFinishQuote,
@@ -50,7 +52,8 @@
 		trashItemVariation,
 		trashItemVariationBatch,
 		type DirectionLookFit,
-		type ItemVariationInput
+		type ItemVariationInput,
+		type Quote
 	} from './itemVariations.svelte.ts';
 	import { itemNameFrom } from './model.ts';
 	import ModelPicker from './ModelPicker.svelte';
@@ -256,69 +259,63 @@
 	let request = 0;
 	let enhancing = $state(false);
 	const preferredModel = $derived(form.model ?? form.defaultModel ?? 'automatic');
-	const automaticSingle = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference) : null
-	);
-	const automaticChoices = $derived.by(() => {
-		if (!automaticSingle) return [];
-		return automaticSingle.counts.flatMap(
-			(count) =>
-				(count === 1 ? automaticSingle : itemVariationQuote(slot, count, !!form.reference)) ?? []
+	/** Every look count each model can make in one request, priced like its paid request. */
+	function lookChoices(choiceModel: StandingItemModel) {
+		if (!form.open) return [];
+		const reference = !!form.reference;
+		return itemVariationCounts(slot, reference, choiceModel).flatMap(
+			(count) => itemVariationQuote(slot, count, reference, choiceModel) ?? []
 		);
-	});
-	const flashQuote = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro-flash') : null
+	}
+	function pickLooks(choices: Quote[]) {
+		return (
+			choices.find((choice) => choice.count === form.count) ??
+			choices.find(
+				(choice) => choice.count === defaultItemVariantCount(choices, accountTier(app.balance))
+			) ??
+			// No count fits the account tier: keep the cheapest so the slider stays and the upgrade notice explains why.
+			choices[0]
+		);
+	}
+	const automaticChoices = $derived(lookChoices('automatic'));
+	const flashChoices = $derived(lookChoices('pro-flash'));
+	const proChoices = $derived(lookChoices('pro'));
+	const automaticQuote = $derived(pickLooks(automaticChoices));
+	const flashQuote = $derived(pickLooks(flashChoices));
+	const proQuote = $derived(pickLooks(proChoices));
+	const flashUnavailable = $derived(
+		form.open ? itemVariationFlashReason(slot, !!form.reference) : undefined
 	);
-	const proQuote = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro') : null
-	);
-	const defaultCount = $derived(
-		defaultItemVariantCount(automaticChoices, accountTier(app.balance), proQuote?.gens)
-	);
-	const automaticQuote = $derived(
-		automaticChoices.find((choice) => choice.count === form.count) ??
-			automaticChoices.find((choice) => choice.count === defaultCount)
-	);
-	const multipleLooks = $derived((automaticQuote?.count ?? 1) > 1);
 	const savedModelUnavailable = $derived(
-		!form.model &&
-			preferredModel !== 'automatic' &&
-			(multipleLooks || (preferredModel === 'pro-flash' && !flashQuote))
+		!form.model && preferredModel === 'pro-flash' && !!flashUnavailable
 	);
-	const model = $derived(multipleLooks || savedModelUnavailable ? 'automatic' : preferredModel);
-	const flashReason = $derived(
-		multipleLooks
-			? t('modelPicker.itemStanding.proLimit')
-			: !flashQuote
-				? t(
-						itemVariationFlashReason(slot, !!form.reference) ??
-							'modelPicker.itemStanding.unavailable'
-					)
-				: undefined
+	const model = $derived(savedModelUnavailable ? 'automatic' : preferredModel);
+	const flashReason = $derived(flashUnavailable && t(flashUnavailable));
+	const choices = $derived(
+		model === 'automatic' ? automaticChoices : model === 'pro-flash' ? flashChoices : proChoices
 	);
 	const quote = $derived(
 		model === 'automatic' ? automaticQuote : model === 'pro-flash' ? flashQuote : proQuote
 	);
-	const choiceIndex = $derived(automaticQuote ? automaticChoices.indexOf(automaticQuote) : -1);
+	const choiceIndex = $derived(quote ? choices.indexOf(quote) : -1);
 	const modelPrices = $derived({
 		automatic: standingModelPrice(automaticQuote?.gens),
-		'pro-flash': standingModelPrice(multipleLooks ? undefined : flashQuote?.gens),
-		pro: standingModelPrice(multipleLooks ? undefined : proQuote?.gens)
+		'pro-flash': flashUnavailable
+			? ({ kind: 'unavailable' } as const)
+			: standingModelPrice(flashQuote?.gens),
+		pro: standingModelPrice(proQuote?.gens)
 	});
-	const automaticModel = $derived(
-		!automaticQuote
-			? undefined
-			: automaticQuote.endpoint === '/edit-image-pro-flash'
-				? MODEL_NAMES.proFlash
-				: automaticQuote.endpoint === '/inpaint-v3'
-					? `${MODEL_NAMES.inpaintV3} (${draftCount(automaticQuote.count)})`
-					: MODEL_NAMES.pro
-	);
+	const plannedModels = $derived({
+		...(automaticQuote && {
+			automatic: { model: `${MODEL_NAMES.inpaintV3} (${draftCount(automaticQuote.count)})` }
+		}),
+		pro: { model: MODEL_NAMES.pro, con: 'modelPicker.itemStanding.proLooksLimit' as const }
+	});
 	const referenceIssue = $derived(
 		form.reference &&
-			automaticSingle &&
-			(form.reference.width > automaticSingle.size.w ||
-				form.reference.height > automaticSingle.size.h)
+			automaticQuote &&
+			(form.reference.width > automaticQuote.size.w ||
+				form.reference.height > automaticQuote.size.h)
 			? t('itemRoute.errors.referenceNoFit')
 			: ''
 	);
@@ -333,7 +330,7 @@
 		name: form.name.trim() || suggestedName,
 		prompt: form.prompt.trim(),
 		model,
-		count: quote?.count ?? 1,
+		count: quote?.count ?? 0,
 		reference: form.reference && {
 			base64: form.reference.base64,
 			width: form.reference.width,
@@ -1104,24 +1101,23 @@
 			{@render categoryPicker()}
 			{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
 
-			{#if automaticQuote}
+			{#if quote}
 				<div class="pose-line">
 					<label for={countId}>{t('itemDrafts.quantity')}</label>
-					<span aria-hidden="true">{formatNumber(automaticQuote.count)}</span>
+					<span aria-hidden="true">{formatNumber(quote.count)}</span>
 				</div>
 				<input
 					id={countId}
 					class="bu-focus draft-count"
 					type="range"
 					min={0}
-					max={automaticChoices.length - 1}
+					max={choices.length - 1}
 					step={1}
 					value={choiceIndex}
-					aria-valuetext={formatNumber(automaticQuote.count)}
+					aria-valuetext={formatNumber(quote.count)}
 					aria-describedby={costId}
-					disabled={form.creating || automaticChoices.length < 2}
-					oninput={(event) =>
-						(form.count = automaticChoices[event.currentTarget.valueAsNumber]?.count)}
+					disabled={form.creating || choices.length < 2}
+					oninput={(event) => (form.count = choices[event.currentTarget.valueAsNumber]?.count)}
 				/>
 				<p id={costId} class="muted small">{quote ? estimate(quote.gens) : ''}</p>
 			{/if}
@@ -1140,11 +1136,11 @@
 					rows={2}
 				/>
 			</div>
-			{#if automaticSingle}
+			{#if automaticQuote}
 				<ReferenceField
 					bind:value={form.reference}
 					bind:loading={form.referenceLoading}
-					max={{ width: automaticSingle.size.w, height: automaticSingle.size.h }}
+					max={{ width: automaticQuote.size.w, height: automaticQuote.size.h }}
 					sideBySide
 					hint={t('newItem.referenceHint')}
 					issue={referenceIssue}
@@ -1168,11 +1164,8 @@
 						id={createId + '-model'}
 						value={model}
 						prices={modelPrices}
-						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
-						unavailable={{
-							'pro-flash': flashReason,
-							pro: multipleLooks ? t('modelPicker.itemStanding.proLimit') : undefined
-						}}
+						planned={plannedModels}
+						unavailable={{ 'pro-flash': flashReason }}
 						disabled={form.creating}
 						onpick={(next) => (form.model = next)}
 					/>
@@ -1196,7 +1189,7 @@
 						})}
 					</p>
 				{/if}
-				{#if automaticSingle && !quote && model === 'pro-flash'}
+				{#if automaticQuote && !quote && model === 'pro-flash'}
 					<p class="muted small" role="status">
 						{flashReason}
 						{t('modelPicker.itemStanding.choose')}

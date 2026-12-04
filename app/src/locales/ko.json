@@ -4176,6 +4176,7 @@
 			"pro": "모든 캐릭터용 장비",
 			"proDetail": "지원되는 모든 캐릭터에 사용할 수 있으며 참고 이미지를 따를 수 있습니다.",
 			"proLimit": "한 번에 외형을 하나만 만듭니다.",
+			"proLooksLimit": "외형끼리 비슷할 수 있습니다.",
 			"unavailable": "이 아이템에는 Pro Flash를 사용할 수 없습니다.",
 			"categoryLimit": "캐릭터가 착용하는 아이템에 Pro Flash를 사용하세요.",
 			"sizeLimit": "이 프레임 크기에서는 Pro Flash를 사용할 수 없습니다.",

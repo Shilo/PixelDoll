@@ -262,7 +262,8 @@ and asks for standing views. Missing item frames stay hidden in preview and empt
 In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. Pick a category and describe
 the item. You can attach a reference image to guide the design. The slider shows how many looks you’ll get and what
 they’ll cost. A 64 × 64 character starts with 16 looks for about 10 gens without a reference. Your description
-supplies the name unless you enter one under **Advanced**.
+supplies the name unless you enter one under **Advanced**. **Advanced** also lets you choose the AI model: Pro and Pro Flash
+make up to 9 looks in one request, fewer with a reference picture or a large character.
 
 The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
 or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.
