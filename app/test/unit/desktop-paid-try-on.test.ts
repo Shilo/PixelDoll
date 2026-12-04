@@ -235,6 +235,15 @@ test.each([false, true])('keeps Try On receipts (trashed first: %s)', async (tra
 	if (trashed) {
 		fixture.records.set(characterId, { manifest: { items: [], rig: {} } });
 		expect(await tryOn()).toMatchObject({ data: { repeated: true, outcome: 'discarded' } });
+		fixture.jobs = [];
+		fixture.records.set(characterId, {
+			manifest: { items: [], rig: {} },
+			itemVariations: { [automation!.batchId]: { accepted: [] } }
+		});
+		expect(await tryOn()).toMatchObject({
+			data: { repeated: true, outcome: 'review', reportedGenerations: 3 }
+		});
+		expect(await tryOn()).toMatchObject({ data: { repeated: true, outcome: 'review' } });
 	}
 	// Keeping the final candidate consumes the batch and saves the same candidate ID in the Wardrobe.
 	fixture.records.set(characterId, {
@@ -243,6 +252,7 @@ test.each([false, true])('keeps Try On receipts (trashed first: %s)', async (tra
 	expect(await tryOn()).toMatchObject({
 		data: { repeated: true, outcome: 'saved', reportedGenerations: 3 }
 	});
+	expect(fixture.startVariations).toHaveBeenCalledOnce();
 });
 
 test('a replayed request returns its receipt and cannot buy again', async () => {

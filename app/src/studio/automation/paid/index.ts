@@ -295,11 +295,15 @@ async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<R
 		const rows = requireReceiptRecords(value);
 		const current = rows[key];
 		if (!isStoredReceipt(current) || current.activityId !== receipt.activityId) return rows;
+		const restoreVariation =
+			discardedVariation(current) &&
+			discardedVariation(receipt) &&
+			(status.outcome === 'review' || status.outcome === 'saved');
 		const keepOutcome =
 			terminal(current.outcome) &&
 			status.outcome &&
 			status.outcome !== current.outcome &&
-			!(discardedVariation(current) && status.outcome === 'saved');
+			!restoreVariation;
 		return {
 			...rows,
 			[key]: {
@@ -373,8 +377,14 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 				id === shopCandidateKey(targetId, index)
 			);
 		});
-	// A user can restore a discarded Try On batch from Trash and keep a look later.
-	if (discardedVariation(receipt) && !keptVariation) return { ...receipt, ...charge };
+	// A restored batch already reached review before it was discarded. The queue may have
+	// dropped the original jobs after reconciliation, while Trash still held the artwork.
+	if (discardedVariation(receipt))
+		return {
+			...receipt,
+			...charge,
+			outcome: keptVariation ? 'saved' : variation ? 'review' : receipt.outcome
+		};
 	// A finish is recorded on its batch once its first call is admitted; its candidate id is the receipt target.
 	const finish =
 		kind === 'variationFinish' && targetId
@@ -429,7 +439,11 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	)
 		outcome = 'saved';
 	else if (jobs.some((job) => job.state === 'lost')) outcome = 'unknown';
-	else if (kind === 'variation' && variation && jobs.some((job) => job.state === 'done'))
+	else if (
+		kind === 'variation' &&
+		variation &&
+		(receipt.outcome === 'review' || jobs.some((job) => job.state === 'done'))
+	)
 		outcome = 'review';
 	else if (
 		finish &&
