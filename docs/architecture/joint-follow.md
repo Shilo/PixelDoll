@@ -39,7 +39,8 @@ ones automatically because nothing is stored.
 ## Data model (minimal)
 
 - `Item.follow?: 'off' | 'move' | 'turn'`. Absent means the slot default; the Studio stores a choice only when it differs.
-  Variants (`variantOf`) use their owner's value. Exports drop it (the frames are baked).
+  It is saved and undone with the item's hide rules (`DressState.rules`). `followMode` reports a variant's (`variantOf`)
+  owner value, but the view never fills variants themselves. Exports drop it (the frames are baked).
 - `Slot.joint?` (custom non-held categories, "Moves with"): the joint followed, else `Slot.anchor`. It is separate from
   `anchor` because sharing, compatibility, QA and generation read `anchor` as the attachment. Exports drop it.
 - Nothing derived is saved: no offsets, no cells, no hashes. Followed pixels are recomputed from Standing art and joints.
@@ -57,13 +58,15 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
 
 1. Target cells: the clip's cells where `missingCells` says the item is missing (a layer cell missing, invalid, or not in
    `coverage`). Drawn cells and authored transparency (`null`) inside coverage are never touched; art outside coverage
-   (unreviewed) is replaced, as it is hidden today. A facing with any cell in `item.pending` (a running draft) keeps
+   (unreviewed) is replaced, as it is hidden today. Within a missing cell, a layer with its own valid, covered art keeps
+   it; only the layers missing there follow. A facing with any cell in `item.pending` (a running draft) keeps
    loading instead. A mirrored facing without own rows on every layer is skipped: it reads the filled source row.
 2. Source: the item's own `standing` clip, else the character's (`standingMove`), when it is a one-cell clip other than
    the target and drawn there; cell 0, read per layer exactly as Play reads it (`cellImg`, mirror flip included). No
    Standing art in that facing means nothing to follow: the gap stays.
 3. All or nothing per clip and facing: if any missing cell lacks a joint, the whole facing stays hidden (no blinking).
-4. Joint position (body pixels), the same kind for source and target: `rig.anchors` when both cells have one, else
+4. Joint position (body pixels), the same kind for source and target. A skeleton whose hand labels are swapped (its
+   RIGHT ARM on the viewer's right facing south, refit's handedness rule) follows the other hand label for hand slots. `rig.anchors` when both cells have one, else
    observed keypoints (`keypointsAt`: measured, else requested; Standing uses `rig.rest`) averaged over the anchor's
    labels (`ANCHOR_LABELS` in `app/src/lib/rig/skeleton.ts`).
 5. Turn angle (mode `turn` only), from observed keypoints, bone = parent to joint:
@@ -94,6 +97,9 @@ every exported file and validator sees ordinary sha256 hashes.
   project. The classic `Stage` and `ClipWindow` compose from it; their editing intents keep the raw project. Wear's
   "shown in" choice (`notShownIn`, `wearClip`) reads the followed view. Editing surfaces (Frames, joint editors,
   generation inputs, Fix frames) keep the raw project: followed cells are never editable art and never sent to PixelLab.
+  With body fitting, each fitted projection is followed and judged complete on its own followed cells. Wardrobe tiles,
+  the item menu's missing-frames note and the RPG Maker gap notes count followed frames as present. A move export keeps
+  the Standing clips gear follows from.
 - Export: `exportFiles` runs `materializeFollow` after body fitting and scoping and before tuck variants, so sheets,
   baked outfits, omissions, action layers, RPG Maker and Aseprite all see the same filled cells. Source `project.json`
   (when included) is the raw project. Export notes add "<item> follows its joint in <moves> (approximate frames)" and,
@@ -107,7 +113,8 @@ every exported file and validator sees ordinary sha256 hashes.
   "Turn with <bone>" (forearm, lower leg, head, body). "Use category default" appears once the item differs.
   Followed moves read "Approximate: follows its joint" in the move list, and the current-move callout says the item
   shows approximate frames there instead of "won't show".
-- Export notes list flagged ("need a look") frames per item.
+- Export notes list flagged ("need a look") frames per item. A move followed in only some facings names the facings it
+  still hides.
 - Category settings (custom, non-held): "Moves with" select over the seven joints, reset to the behavior's joint when
   the behavior changes. Held categories keep their Hand control.
 
@@ -115,9 +122,11 @@ every exported file and validator sees ordinary sha256 hashes.
 
 New generated States drawn without a skeleton (every route but skeleton-v3, which already records its pose) include one
 estimate-skeleton check per drawn facing (0.1 generation each) in the shown price (`PreparedState.measureJoints`, kept on
-the attempt). Once the State is saved, `measureNewStateJoints` quotes, measures and saves the joints through the existing
+the attempt with the approving account's credential fingerprint). Once the State is saved with that account still
+connected, `measureNewStateJoints` quotes, measures and saves the joints through the existing
 State fit (stateJointFit.ts) without a separate review. A quote above the approved amount, a stopped check or a failure
-is never resent: the State stays saved without those joints, a warning says so, and "Fit joints" in Moves offers them.
+is never resent, and another account (or none) is never charged: the State stays saved without those joints, a warning
+says so, and "Fit joints" in Moves offers them. Nothing left to measure ends quietly.
 Existing States keep the explicit priced "Fit joints".
 
 ## Tests
@@ -125,12 +134,14 @@ Existing States keep the explicit priced "Fit joints".
 - Unit (`follow.test.ts`): move-only exact copy; turn with dead band and snapping; 90/180 exactness; foreshortened bone flag;
   clipped flag; mirror facings (east drawn, west mirrored); anchors vs keypoints source; missing joint leaves the gap and the
   whole clip hidden; drawn cells and authored null untouched; pending cells skipped; coverage and baseCut in the view;
-  determinism; defaults per slot; variants inherit the owner's mode; `off` changes nothing.
+  determinism; defaults per slot; variants inherit the owner's mode; `off` changes nothing; split layers keep their own
+  art; swapped hand labels; exports bake a followed view too. `dress-persistence.test.ts`: saved and merged follow rules.
 - Offline quality check on stored frames: `node --experimental-transform-types scripts/follow-bench.ts` hides each bench
   case's real walk and slash frames, follows from Standing and scores them against the real frames (results below).
 - Parity: exported sheet cell bytes equal Studio `composeCell` of the followed view for every followed cell; export
   omissions shrink accordingly; existing omission tests updated only where a default now fills a gap (each explained).
-- E2E: item pane control and category joint picker (studio -g), export notes (export-picker).
+- E2E: item pane control with Undo and reload, and category joint picker (studio -g); measuring a saved State and
+  its warnings (characters -g "State"). Export notes are unit-tested.
 - Live (paid, approved): two or more new characters, items in every built-in slot plus a custom slot, Standing only plus
   added moves and a State, each mode (Hide, Follow, Turn), checked in Play mode and in exported baked sheets and a native
   engine export.

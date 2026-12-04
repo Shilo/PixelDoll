@@ -350,7 +350,9 @@ export async function exportFiles(
 		);
 		const flagged = Object.keys(checks).length;
 		if (!flagged) continue;
-		warnings.push(`${item.name}: ${flagged} followed frames need a look.`);
+		warnings.push(
+			`${item.name}: ${flagged} followed ${flagged === 1 ? 'frame needs' : 'frames need'} a look.`
+		);
 		warningMessages.set(
 			warnings.at(-1)!,
 			message('export.gaps.followedCheck', { item: item.name, count: flagged })

@@ -13550,7 +13550,15 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(stateWindow.getByRole('button', { name: /^Generate items/ })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(stateWindow).toHaveCount(0);
-	// The dimmed tile asks instead of switching Preview to Standing: draw it for this move, or wear it anyway.
+	// Set to hide in moves without its frames (instead of following its hand), its tile dims there and asks instead of
+	// switching Preview to Standing: draw it for this move, or wear it anyway.
+	const itemDetails = await openItemDetails(page, fixture.itemName);
+	await openItemSection(itemDetails, 'Moves & States');
+	await itemDetails
+		.getByRole('radiogroup', { name: 'When a move has no frames for this item', exact: true })
+		.getByRole('radio', { name: 'Hide', exact: true })
+		.check();
+	await itemDetails.getByRole('button', { name: 'Close', exact: true }).click();
 	await equipmentGroup(page, 'Main hand');
 	const tile = page.locator(`[data-tile="${fixture.itemId}"]`);
 	const choice = page.locator('#item-choice');
@@ -16045,6 +16053,20 @@ test('a hand item can be two-handed, takes both hands, and offers a matching ite
 	await expect(turn).toBeChecked();
 	await follow.getByRole('radio', { name: 'Hide', exact: true }).check();
 	await expect(turn).toHaveCount(0);
+	// The choice can be undone, and it is saved with the character.
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await page
+		.getByRole('button', { name: 'Undo Missing frames for Steel longsword', exact: true })
+		.click();
+	details = await openItemDetails(page, 'Steel longsword');
+	await openItemSection(details, 'Moves & States');
+	await expect(follow.getByRole('radio', { name: 'Follow right hand', exact: true })).toBeChecked();
+	await follow.getByRole('radio', { name: 'Hide', exact: true }).check();
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await reloadStudio(page);
+	details = await openItemDetails(page, 'Steel longsword');
+	await openItemSection(details, 'Moves & States');
+	await expect(follow.getByRole('radio', { name: 'Hide', exact: true })).toBeChecked();
 	await details.getByRole('button', { name: 'Use category default', exact: true }).click();
 	await expect(turn).toBeChecked();
 	await expect(

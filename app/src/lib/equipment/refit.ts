@@ -120,13 +120,15 @@ export function keypointsAt(
 		(standingMove(m, dir) === anim ? m.rig.rest?.[dir]?.keypoints : undefined)
 	);
 }
-/** The character's right hand on the viewer's left when facing south. A swapped pair moves the item to the other hand. */
-const rightHanded = (m: Manifest) => {
+/** Whether the skeleton names the character's right hand on the viewer's left when facing south; undefined when either hand
+ *  is unknown. A swapped pair moves the item to the other hand. */
+export const handsAsDrawn = (m: Manifest) => {
 	const k = standingKeypoints(m.rig, 'south'),
 		r = kpAt(k, ['RIGHT ARM'], m.rig.cell, 0),
 		l = kpAt(k, ['LEFT ARM'], m.rig.cell, 0);
-	return !!r && !!l && r[0] < l[0];
+	return r && l ? r[0] < l[0] : undefined;
 };
+const rightHanded = (m: Manifest) => handsAsDrawn(m) === true;
 const forearm = (k: Keypoint[], side: string, cell: Rig['cell']) => {
 	const e = kpAt(k, [`${side} ELBOW`], cell, 0),
 		w = kpAt(k, [`${side} ARM`], cell, 0);

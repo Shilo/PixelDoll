@@ -14,7 +14,7 @@
 	import { downloadItemZip } from './download.svelte.ts';
 	import { navigateMenu } from './experience/focus.ts';
 	import GroupIcon from './GroupIcon.svelte';
-	import { HEALTH_LABEL, healthOf, missingFramesNote } from './model.ts';
+	import { HEALTH_LABEL, healthOf, missingFramesNote, shownMissingNote } from './model.ts';
 	import { extendable } from './movePricing.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import { canRecolor, recolorItem } from './recolorItem.ts';
@@ -22,6 +22,7 @@
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import {
 		doc,
+		store,
 		ui,
 		isDemo,
 		itemSlotTargets,
@@ -94,7 +95,7 @@
 		const health = healthOf(m, it);
 		if (health === 'look' || health === 'stale' || health === 'unfitted')
 			return displayMessage(HEALTH_LABEL[health]);
-		const missing = missingFramesNote(m, it);
+		const missing = store.project ? shownMissingNote(store.project, it) : missingFramesNote(m, it);
 		return missing ? displayMessage(missing) : '';
 	});
 </script>

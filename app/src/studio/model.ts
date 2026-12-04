@@ -430,6 +430,11 @@ export function missingFramesNote(m: Manifest, it: Item): Message | '' {
 		move: moveLabel(moves[0], m.rig.animations)
 	});
 }
+/** missingFramesNote as Play mode shows the item: a move it follows its joint in is not missing. */
+export function shownMissingNote(p: Project, it: Item): Message | '' {
+	const { manifest: m } = followView(p);
+	return missingFramesNote(m, m.items.find((item) => item.id === it.id) ?? it);
+}
 /** No view of `anim` has every frame of the item as Play mode shows it (followed frames count), so the stage shows none
  *  of it there (an incomplete view is hidden whole). */
 export function notShownIn(p: Project, it: Item, anim: string): boolean {

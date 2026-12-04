@@ -138,7 +138,12 @@ export interface PresentationAvailability {
 	fittingAt?: (
 		items: Preset['items'],
 		key: CellKey
-	) => { project: Project; items: Preset['items'] };
+	) => {
+		project: Project;
+		items: Preset['items'];
+		/** `complete` for the fitted project's items, whose followed cells exist only in that project. */
+		complete: PresentationAvailability['complete'];
+	};
 	directions: DirectionName[];
 	animations: Map<string, Map<DirectionName, BodySequence>>;
 	stills: Map<DirectionName, { clip: string; cell: number }>;
@@ -326,6 +331,7 @@ export function buildPresentation(
 	}
 	const { bodyFitting } = options;
 	const fittingByOutfit = new WeakMap<Preset['items'], ReturnType<typeof prepareBodyFitting>>();
+	const fittedChecks = new WeakMap<Project, PresentationAvailability['complete']>();
 	const fittingAt = (items: Preset['items'], key: CellKey) => {
 		let select = fittingByOutfit.get(items);
 		if (!select) {
@@ -334,7 +340,17 @@ export function buildPresentation(
 			fittingByOutfit.set(items, select);
 		}
 		const fitted = select(key);
-		return { ...fitted, project: followView(fitted.project) };
+		const followed = followView(fitted.project);
+		let check = fittedChecks.get(followed);
+		if (!check)
+			fittedChecks.set(
+				followed,
+				(check = (item, clip, direction, cells) =>
+					itemComplete(followed.manifest, item, clip, direction, cells, (layer, c, d, i) =>
+						layerCell(followed, layer, c, d, i)
+					))
+			);
+		return { ...fitted, project: followed, complete: check };
 	};
 
 	return {
@@ -769,6 +785,7 @@ export function renderPresentation(
 	const actualCell = cells.includes(cell) ? cell : cells[0];
 	const current = a.fittingAt?.(items, `${clip}/${direction}/${actualCell}`);
 	const project = current?.project ?? a.project;
+	const complete = current?.complete ?? a.complete;
 	const selection = current?.items ?? items;
 	const m = project.manifest;
 	const on = equipped(m, selection),
@@ -779,7 +796,7 @@ export function renderPresentation(
 		mirrored = m.rig.directions.find((d) => d.id === direction)?.mirrorOf;
 	for (const item of worn) {
 		if (item.id === m.rig.baseItem) continue;
-		if (!a.complete(item, clip, direction, cells)) {
+		if (!complete(item, clip, direction, cells)) {
 			filtered[item.slot] = null;
 			// a generating draft's cells are on their way, not missing
 			const pending = [

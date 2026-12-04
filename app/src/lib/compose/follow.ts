@@ -5,7 +5,7 @@
 // leaves the item hidden there, as before, instead of blinking.
 import { cellHash, type AnchorId, type Keypoint, type Rig } from '../rig/rig.ts';
 import { ANCHOR_LABELS } from '../rig/skeleton.ts';
-import { keypointsAt, standingMove } from '../equipment/refit.ts';
+import { handsAsDrawn, keypointsAt, standingMove } from '../equipment/refit.ts';
 import { kpAt } from '../items/items.ts';
 import { cellImg, layerCell, layerFrame, missingCells } from '../runtime/paperdoll.js';
 import type { Img } from '../image/png.ts';
@@ -220,11 +220,15 @@ function cachedPixels(src: Img, pivot: [number, number], dx: number, dy: number,
 	return hit;
 }
 
-/** A project's images plus followed images worked out on first read, so a view costs nothing for clips never drawn. */
+/** A project's images (read through, never copied, so later loads show) plus followed images worked out on first read, so
+ *  a view costs nothing for clips never drawn. */
 class FollowImages extends Map<string, Img> {
 	readonly recipes = new Map<string, () => Img>();
+	constructor(private readonly base: Map<string, Img>) {
+		super();
+	}
 	override get(key: string) {
-		const known = super.get(key);
+		const known = super.get(key) ?? this.base.get(key);
 		if (known || !this.recipes.has(key)) return known;
 		const image = this.recipes.get(key)!();
 		this.recipes.delete(key);
@@ -232,29 +236,27 @@ class FollowImages extends Map<string, Img> {
 		return image;
 	}
 	override has(key: string) {
-		return super.has(key) || this.recipes.has(key);
+		return super.has(key) || this.base.has(key) || this.recipes.has(key);
 	}
 	override get size() {
-		return super.size + this.recipes.size;
+		return this.base.size + super.size + this.recipes.size;
 	}
 	private settle() {
 		for (const key of [...this.recipes.keys()]) this.get(key);
 	}
-	override entries() {
+	override *entries(): MapIterator<[string, Img]> {
 		this.settle();
-		return super.entries();
+		yield* this.base.entries();
+		yield* super.entries();
 	}
-	override keys() {
-		this.settle();
-		return super.keys();
+	override *keys(): MapIterator<string> {
+		for (const [key] of this.entries()) yield key;
 	}
-	override values() {
-		this.settle();
-		return super.values();
+	override *values(): MapIterator<Img> {
+		for (const [, value] of this.entries()) yield value;
 	}
 	override forEach(fn: (value: Img, key: string, map: Map<string, Img>) => void, self?: unknown) {
-		this.settle();
-		super.forEach(fn, self);
+		for (const [key, value] of this.entries()) fn.call(self, value, key, this);
 	}
 	override [Symbol.iterator]() {
 		return this.entries();
@@ -335,11 +337,20 @@ export function followView(project: Project): Project {
 		});
 		return !over || Math.min(kept, over) / over >= KEPT_ON_BODY;
 	};
+	const swappedHands = handsAsDrawn(m) === false;
 	const items = m.items.map((item) => {
 		const mode = followMode(m, item);
-		const anchor = followJoint(m.slots.find((s) => s.id === item.slot));
+		const joint = followJoint(m.slots.find((s) => s.id === item.slot));
+		// A skeleton whose hand labels are swapped holds the item at the other label (refit's handedness rule).
+		const anchor =
+			swappedHands && (joint === 'hand_r' || joint === 'hand_l')
+				? joint === 'hand_r'
+					? 'hand_l'
+					: 'hand_r'
+				: joint;
 		if (mode === 'off' || !anchor || !item.layers.length || item.variantOf) return item;
 		const pending = new Set(item.pending ?? []);
+		const coverage = item.coverage && new Set(item.coverage);
 		// Filled rows per layer: clip -> facing -> cells, copied on first write.
 		const rows = item.layers.map(() => new Map<string, Map<DirectionName, (Sha256 | null)[]>>());
 		const followed: CellKey[] = [];
@@ -381,6 +392,17 @@ export function followView(project: Project): Project {
 					const key: CellKey = `${clip.id}/${dir}/${i}`;
 					const recipes: (() => { image: Img; clipped: number } | null)[] = [];
 					item.layers.forEach((layer, n) => {
+						// A layer with its own reviewed art here keeps it: only the layers missing this frame follow.
+						const own = read(layer, clip.id, dir, i);
+						if (
+							own.valid &&
+							(!coverage ||
+								coverage.has(key) ||
+								(!!own.source && coverage.has(`${clip.id}/${own.source}/${i}`)))
+						) {
+							recipes.push(() => null);
+							return;
+						}
 						const src = sources[n];
 						let hash: string | null = null;
 						if (src) {
@@ -480,8 +502,9 @@ export function followView(project: Project): Project {
 
 /** followView with content hashes, for exports: every file and validator sees ordinary sha256 cells. */
 export async function materializeFollow(project: Project): Promise<Project> {
+	// A view that already follows is its own followView: check its followed cells, not identity.
 	const view = followView(project);
-	if (view === project) return project;
+	if (!followInfo(view).size) return project;
 	const rename = new Map<string, Sha256>();
 	const images = new Map<string, Img>();
 	for (const [hash, image] of view.images) {

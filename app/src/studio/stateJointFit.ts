@@ -519,8 +519,16 @@ async function save(review: StateJointFitReview): Promise<void> {
 /** Measures a just-saved generated State's joints with the generations its price included, so gear can follow it there
  *  (joint-follow.md). Nothing is resent: a check that stops leaves those facings without joints, and Fit joints in Moves
  *  offers them again. */
-export async function measureNewStateJoints(projectId: string, stateId: string, approved: number) {
+export async function measureNewStateJoints(
+	projectId: string,
+	stateId: string,
+	/** Undefined: another account (or none) is connected than the one that approved the price. */
+	approved: number | undefined
+) {
 	try {
+		const { project } = await loadProject(projectId);
+		if (!(await stateJointFitTarget(project, stateId))?.views.length) return;
+		if (approved === undefined) throw changed();
 		const quote = await quoteStateJointFit(projectId, stateId);
 		if (quote.generations > approved) throw changed();
 		const review = await measureStateJoints(quote);

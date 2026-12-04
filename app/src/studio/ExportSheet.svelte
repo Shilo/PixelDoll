@@ -30,6 +30,7 @@
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { coverageGaps, missingFrames, moveDirs } from '../lib/dress/dress.ts';
+	import { followView } from '../lib/compose/follow.ts';
 	import { listProjects, readStoredImage, type StoredProject } from '../lib/store/project.ts';
 	import {
 		exportAnimationCatalog,
@@ -579,8 +580,9 @@
 	// The layered export supplies its own coverage notes. RPG Maker needs the Studio estimate for the selected
 	// standing and walking views, since it bakes only parts of those clips.
 	const gaps = $derived.by(() => {
-		const m = engineManifest;
-		if (!m || !rpg) return [];
+		if (!engineManifest || !rpg || !store.project) return [];
+		// Gear that follows its joint fills its gaps in the sheets, as the export bakes it (joint-follow.md).
+		const m = followView({ ...store.project, manifest: engineManifest }).manifest;
 		const out: Message[] = [],
 			walk = rpgWalk;
 		const facing = (key: string) => {
@@ -597,7 +599,8 @@
 				Object.values(o)
 			)
 		);
-		for (const it of items.filter((i) => worn.has(i.id))) {
+		for (const authored of items.filter((i) => worn.has(i.id))) {
+			const it = m.items.find((i) => i.id === authored.id) ?? authored;
 			const whole: string[] = [];
 			for (const g of coverageGaps(m, it).filter(used)) {
 				const [move, dir] = g.split('/') as [string, DirectionName],

@@ -476,11 +476,11 @@
 			)
 		);
 	}
-	// Every move and State the body has, with the directions this item lacks there (same rules as clipMissingItems).
 	// ---------- moves without frames: follow the slot's joint (joint-follow.md) ----------
-	const slotDefinition = $derived(m && it ? m.slots.find((s) => s.id === it.slot) : undefined);
-	const joint = $derived(followJoint(slotDefinition));
-	const followByDefault = $derived(followDefault(slotDefinition));
+	// Read through `m`: a slot's settings are edited in place, so the slot object alone would not change.
+	const slotOf = () => (m && it ? m.slots.find((s) => s.id === it.slot) : undefined);
+	const joint = $derived(m && followJoint(slotOf()));
+	const followByDefault = $derived(m ? followDefault(slotOf()) : 'off');
 	const following = $derived(m && it ? followMode(m, it) : 'off');
 	/** Read through `m`: a commit edits the item in place, so `it` alone would not change. */
 	const followChosen = $derived(m && it ? it.follow !== undefined : false);
@@ -510,8 +510,29 @@
 	const followed = $derived(
 		store.project && it && followable ? followInfo(followView(store.project)).get(it.id) : undefined
 	);
-	const followedClips = $derived(new Set(followed?.cells.map((key) => key.split('/')[0])));
+	/** The item's gaps as Play mode shows it: views it follows its joint in are not missing. */
+	const shownGaps = $derived.by(() => {
+		if (!followed || !store.project || !it) return gaps;
+		const view = followView(store.project).manifest;
+		const shown = view.items.find((item) => item.id === it!.id);
+		return shown ? coverageGaps(view, shown) : gaps;
+	});
+	/** Moves whose every missing view follows the joint. One with a view it cannot follow names its hidden views instead. */
+	const followedClips = $derived(
+		new Set(
+			followed?.cells
+				.map((key) => key.split('/')[0])
+				.filter((clip) => !shownGaps.some((gap) => gap.startsWith(`${clip}/`)))
+		)
+	);
+	const hiddenViews = (clip: string, directions: string[]) =>
+		followed
+			? directions.filter((direction) => shownGaps.includes(`${clip}/${direction}`))
+			: directions;
+	const partlyFollowed = (clip: string) =>
+		!!followed?.cells.some((key) => key.startsWith(`${clip}/`));
 
+	// Every move and State the body has, with the directions this item lacks there (same rules as clipMissingItems).
 	const clips = $derived(
 		m && it
 			? playbackClips(m.rig.animations).flatMap(({ key, kind }) => {
@@ -1117,7 +1138,7 @@
 							? t('itemPane.moveFollowed', { move: moveName })
 							: t('itemPane.moveGaps', {
 									move: moveName,
-									directions: formatList(moveGaps.map(directionName))
+									directions: formatList(hiddenViews(animId, moveGaps).map(directionName))
 								})) +
 						(remakeOnly && !isDemo() && !freeFrames
 							? ' ' + t('itemPane.remakeFits', { name: m.name })
@@ -1445,10 +1466,12 @@
 											? ''
 											: followedClips.has(clip.id)
 												? t('itemPane.clipFollowed')
-												: clip.none
+												: clip.none && !partlyFollowed(clip.id)
 													? t('itemPane.clipNoFrames')
 													: t('itemPane.clipMissingViews', {
-															directions: formatList(clip.missing.map(directionName))
+															directions: formatList(
+																hiddenViews(clip.id, clip.missing).map(directionName)
+															)
 														})}
 									{#if pickable}
 										<label class="clip-row bu-check" data-missing>

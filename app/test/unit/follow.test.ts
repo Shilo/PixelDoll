@@ -234,6 +234,32 @@ test('turn: the item turns with the forearm about the wrist; a straight-down to 
 	expect(followInfo(view).get('sword')!.checks).toEqual({});
 });
 
+test('a skeleton with swapped hand labels follows the hand that holds the item', () => {
+	// The holding hand rises 6 px in walk frame 1 while the body moves (3, 2), and its labels name it the left hand.
+	const p = character({ follow: 'move', walk1: { 'RIGHT ARM': [27, 30] } });
+	const swap = (k: Keypoint[]) =>
+		k.map((point) => ({
+			...point,
+			label: point.label.startsWith('RIGHT ')
+				? point.label.replace('RIGHT ', 'LEFT ')
+				: point.label.replace('LEFT ', 'RIGHT ')
+		}));
+	const { rig } = p.manifest;
+	for (const source of Object.values(rig.animations[1].sources!))
+		source!.keypoints = source!.keypoints!.map(swap);
+	for (const rest of Object.values(rig.rest!)) rest!.keypoints = swap(rest!.keypoints);
+	const standing = opaque(p.images.get(h('s'))!);
+	const moved = opaque(cellOf(followView(p), 'walk', 'south', 1).image!);
+	expect(moved).toEqual(
+		standing
+			.map((at) => {
+				const [x, y] = at.split(',').map(Number);
+				return `${x + 3},${y - 4}`;
+			})
+			.sort()
+	);
+});
+
 test('turn: angles inside the dead band stay put, larger ones snap to 22.5 degree steps, a foreshortened bone keeps Standing', () => {
 	expect(followAngle({ x: 0, y: 6 }, { x: 1, y: 6 })).toEqual({ angle: 0 });
 	expect(followAngle({ x: 0, y: 6 }, { x: 6, y: 0 }).angle).toBe(-90);
@@ -280,6 +306,30 @@ test('drawn frames and authored transparency win; one frame without joints keeps
 		[0, 1]
 	);
 	expect(followInfo(view).get('sword')!.cells).toEqual(['walk/south/1']);
+});
+
+test('a layer with its own art in a frame keeps it; only the layer missing there follows', () => {
+	const p = character({ follow: 'move' });
+	const sword = p.manifest.items[1];
+	const drawn = makeImg(64, 64);
+	fill(drawn, 40, 20, 2, 2, [10, 200, 10, 255]);
+	p.images.set(h('f'), drawn);
+	// The front layer has its walk frames; the back layer only Standing art.
+	sword.layers[0].cells!.walk = { south: [h('f'), h('f')] };
+	sword.coverage!.push('walk/south/0', 'walk/south/1');
+	sword.layers.push({
+		id: 'bg',
+		role: 'bg',
+		z: 5,
+		cells: { [DEFAULT_MOVE]: { south: [h('s')], east: [h('s')] } }
+	});
+	const view = followView(p);
+	const followed = view.manifest.items[1];
+	expect(followed.layers[0].cells!.walk!.south).toEqual([h('f'), h('f')]);
+	const back = layerCell(view, followed.layers[1], 'walk', 'south', 0);
+	expect(back.valid).toBe(true);
+	expect(opaque(back.image!)).toEqual(opaque(p.images.get(h('s'))!));
+	expect(followInfo(view).get('sword')!.cells).toContain('walk/south/0');
 });
 
 test('a running draft keeps its pending facing loading, and unfitted or stale items never follow', () => {
@@ -342,6 +392,9 @@ test('the composed frame draws the followed item over the body, and exports get 
 	const row = exported.manifest.items[1].layers[0].cells!.walk!.south!;
 	expect(row.every((hash) => typeof hash === 'string' && hash.startsWith('sha256:'))).toBe(true);
 	expect(row.every((hash) => exported.images.has(hash!))).toBe(true);
+	// A view that already follows bakes the same.
+	const fromView = await materializeFollow(followView(p));
+	expect(fromView.manifest.items[1].layers[0].cells!.walk!.south).toEqual(row);
 	expect(followInfo(exported).get('sword')!.cells).toHaveLength(4);
 	const again = composeCell(exported, { main_hand: 'sword' }, 'walk', 'south', 1);
 	expect(again.data).toEqual(frame.data);

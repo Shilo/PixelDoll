@@ -87,8 +87,8 @@ export interface StateAttempt {
 	/** Made from the Riding pose idea, so the review checks it as a riding stance. */
 	riding?: boolean;
 	plan: ReadyStatePlan & { cost: StateGenerationCost };
-	/** Generations approved, in the shown price, to measure the saved State's joints so gear can follow it. */
-	measureJoints?: number;
+	/** Approved in the shown price: measuring the saved State's joints so gear can follow it, with the approving account. */
+	measureJoints?: ApprovedMeasuring;
 	continuation?: {
 		model: StateGenerationModel;
 		description: string;
@@ -154,7 +154,7 @@ export interface StateReview {
 	ungrounded: Partial<Record<DirectionName, Img>>;
 	provenance: ReturnType<typeof provOf>[];
 	childId?: string;
-	measureJoints?: number;
+	measureJoints?: ApprovedMeasuring;
 }
 
 type StateErrorKey =
@@ -322,6 +322,16 @@ function costWithJoints(cost: StateGenerationCost, jointFit: PreparedState['join
 		: cost;
 }
 
+interface ApprovedMeasuring {
+	generations: number;
+	/** continuationCredential of the account that approved it: another account never pays for it. */
+	credential: string;
+}
+
+/** A State drawn without a skeleton gets its joints measured once saved, so gear can follow it: one check per drawn facing. */
+const measuringOf = ({ endpoint, source }: { endpoint: string; source: { views: unknown[] } }) =>
+	endpoint === '/animate-with-skeleton-v3' ? undefined : +(source.views.length * EST).toFixed(2);
+
 const withMeasuring = (cost: StateGenerationCost, generations: number | undefined) =>
 	generations
 		? {
@@ -479,7 +489,10 @@ export async function quoteStateModels(
 								model,
 								input.reference
 							);
-				return [model, costWithJoints(routed.cost, routed.jointFit)] as const;
+				return [
+					model,
+					withMeasuring(costWithJoints(routed.cost, routed.jointFit), measuringOf(routed))
+				] as const;
 			} catch {
 				return [model, null] as const;
 			}
@@ -542,9 +555,7 @@ async function prepareStatePlan(
 			'PixelLab could not confirm this account. Check your connection and try again.',
 			'connect'
 		);
-	// A State drawn without a skeleton gets its joints measured once saved, so gear can follow it: one check per drawn facing.
-	const measureJoints =
-		endpoint === '/animate-with-skeleton-v3' ? undefined : +(source.views.length * EST).toFixed(2);
+	const measureJoints = measuringOf({ endpoint, source });
 	for (const route of [
 		endpoint,
 		...(jointFit?.quote.generations || measureJoints ? ['/estimate-skeleton'] : [])
@@ -841,7 +852,12 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		source: { ...sourceFrame },
 		sourceVersion: source.version,
 		plan,
-		...(prepared.measureJoints && { measureJoints: prepared.measureJoints })
+		...(prepared.measureJoints && {
+			measureJoints: {
+				generations: prepared.measureJoints,
+				credential: await continuationCredential(token)
+			}
+		})
 	};
 	const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 	const parentLooks = characterLooks(rec);
@@ -1302,5 +1318,19 @@ async function publishState(review: StateReview, riding: boolean): Promise<void>
 	ui.frame = 0;
 	ui.tab = 'states';
 	toast(message(riding ? 'stateGeneration.savedRiding' : 'stateGeneration.saved'));
-	if (review.measureJoints) void measureNewStateJoints(projectId, id, review.measureJoints);
+	if (review.measureJoints) void measureApproved(projectId, id, review.token, review.measureJoints);
+}
+
+/** Measure only with the account that approved the price; another account or none leaves the State to fit from Moves. */
+async function measureApproved(
+	projectId: string,
+	stateId: string,
+	token: string,
+	{ generations, credential }: ApprovedMeasuring
+) {
+	const same = await continuationCredential(token).then(
+		(now) => now === credential,
+		() => false
+	);
+	return measureNewStateJoints(projectId, stateId, same ? generations : undefined);
 }

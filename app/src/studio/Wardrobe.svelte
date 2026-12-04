@@ -21,7 +21,14 @@
 	import { experience } from './experience/state.svelte.ts';
 	import { edgeFade, scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
 	import { scrollToSection, sectionInView, stickyTopOf } from './sectionScroll.ts';
-	import { HEALTH_LABEL, healthOf, missingFramesNote, notShownIn, unfitText } from './model.ts';
+	import {
+		HEALTH_LABEL,
+		healthOf,
+		missingFramesNote,
+		notShownIn,
+		shownMissingNote,
+		unfitText
+	} from './model.ts';
 	import { itemKey } from '../lib/equipment/copy.ts';
 	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 	import { matchesSearch } from '../lib/search/match.ts';
@@ -269,7 +276,7 @@
 							t
 						)
 					: '',
-			missing: m ? displayMessage(missingFramesNote(m, it)) : '',
+			missing: store.project ? displayMessage(shownMissingNote(store.project, it)) : '',
 			hidden: doc.items[it.slot] === it.id && hidden.has(it.slot),
 			// Worn, but the move Preview shows has no frame of it in any view: its tile is pressed while the stage shows
 			// nothing, and a tap to bring it back would take it off.

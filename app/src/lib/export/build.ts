@@ -8,6 +8,7 @@ import { errorTranslation, message, type Message } from '../message.ts';
 import { moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
 import { pruneOutfitItems } from '../equipment/outfit-items.ts';
 import { itemHashes } from '../equipment/copy.ts';
+import { standingMove } from '../equipment/refit.ts';
 import { artworkRefs } from '../store/workspace.ts';
 import { SLOTS } from '../items/slots.ts';
 import { retainMoveMetadata, retainMoves } from '../rig/moves.ts';
@@ -37,6 +38,11 @@ export async function moveProject(project: Project, moveId: string): Promise<Pro
 	if (!project.manifest.rig.animations.some((move) => move.id === moveId))
 		throw new Error('This move is no longer available.');
 	const ids = new Set([DEFAULT_MOVE, moveId]);
+	// Gear without frames in the move follows its joint from the character's Standing art (joint-follow.md).
+	for (const { id } of project.manifest.rig.directions) {
+		const standing = standingMove(project.manifest, id);
+		if (standing) ids.add(standing);
+	}
 	for (const item of project.manifest.items) {
 		if (item.standing) ids.add(item.standing);
 		if (item.route === 'ea2-anchor' && item.anchorCell) ids.add(item.anchorCell.split('/')[0]);

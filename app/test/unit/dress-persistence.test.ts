@@ -93,30 +93,35 @@ test('a delayed autosave preserves materials introduced by an accepted generatio
 	expect(saved.manifest.items.find((it) => it.id === 'hat')!.materials).toEqual(['hat_1']);
 });
 
-test('a stale outfit save keeps pulled hide rules and carries its own hide edits forward', async () => {
+test('a stale outfit save keeps pulled item rules and carries its own hide and follow edits forward', async () => {
 	const live = record(),
 		stale = structuredClone(live.manifest);
 	stale.items[0].hides = ['hair'];
-	const hides = dressOf(stale).hides;
+	const rules = dressOf(stale).rules;
 	live.manifest.items[0].hides = ['gloves'];
 	live.manifest.items[1].hides = ['hair'];
+	live.manifest.items[0].follow = 'move';
 	records.set(live.id, live);
-	// The view deliberately overrides the hat's hide rules while dressing.
+	// The view deliberately overrides the hat's hide and joint-follow rules while dressing.
 	stale.items[1].hides = [];
+	stale.items[1].follow = 'turn';
 	const saved = await saveDress(
 		live.id,
 		stale,
 		{ items: { head: 'hat' }, variants: {} },
 		{
 			base: stale.slots,
-			hides
+			rules
 		}
 	);
-	expect((records.get(live.id) as StoredProject).manifest.items.map((it) => it.hides)).toEqual([
-		['gloves'],
-		[]
+	const stored = (records.get(live.id) as StoredProject).manifest.items;
+	expect(stored.map((it) => [it.hides, it.follow])).toEqual([
+		[['gloves'], 'move'],
+		[[], 'turn']
 	]);
-	expect(saved).toMatchObject({ hides: { base: ['gloves'], hat: [] } });
+	expect(saved).toMatchObject({
+		rules: { base: { hides: ['gloves'], follow: 'move' }, hat: { hides: [], follow: 'turn' } }
+	});
 });
 
 test('an autosave from before an item move cannot restore its old equipment key', async () => {
