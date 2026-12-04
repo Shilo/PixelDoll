@@ -28,7 +28,6 @@ import type {
 	Project
 } from '../store/manifest.ts';
 import { portablePathId } from './paths.ts';
-import { fileStemHash } from '../runtime/paths.js';
 
 export const sheetPath = (
 	item: Pick<Item, 'id'>,
@@ -36,25 +35,28 @@ export const sheetPath = (
 	clip: string,
 	kind?: 'source' | 'lower' | 'upper'
 ) =>
-	`sprites/${portablePathId(item.id)}/${portablePathId(clip)}${layer.id === 'bg' ? '.behind' : ''}${kind ? '.' + kind : ''}.png`;
+	`layers/${portablePathId(item.id)}/${portablePathId(clip)}${layer.id === 'bg' ? '.behind' : ''}${kind ? '.' + kind : ''}.png`;
 
+/** GameMaker names an imported sprite after its file name without the folder or `_stripN`, and sprite names are
+ *  project-wide, so the stem names the character, item, clip and direction. `taken` holds the stems already used in
+ *  this export: a stem that normalizes to one of them takes the first free `_2`, `_3`… suffix, in export order. */
 export function stripPath(
 	character: string,
 	item: Pick<Item, 'id'>,
 	layer: Pick<Layer, 'id'>,
 	clip: string,
 	direction: DirectionName,
-	cells: number
+	cells: number,
+	taken: Set<string>
 ) {
-	const stem = [character, item.id, clip, direction]
+	const label = [character, item.id, clip, direction]
 		.map((part) => portablePathId(part, 48).replace(/[^a-z0-9_]/g, '_'))
 		.join('_');
-	const label = /^[a-z]/.test(stem) ? stem : `pd_${stem}`;
-	const hash = fileStemHash(JSON.stringify([character, item.id, layer.id, clip, direction])).slice(
-		0,
-		12
-	);
-	return `strips/${portablePathId(item.id)}/${label}${layer.id === 'bg' ? '_behind' : ''}_${hash}_strip${cells}.png`;
+	const want = `${/^[a-z]/.test(label) ? label : `pd_${label}`}${layer.id === 'bg' ? '_behind' : ''}`;
+	let stem = want;
+	for (let n = 2; taken.has(stem); n++) stem = `${want}_${n}`;
+	taken.add(stem);
+	return `strips/${portablePathId(item.id)}/${stem}_strip${cells}.png`;
 }
 
 function grid(
@@ -251,7 +253,7 @@ export function selfTest() {
 	);
 	console.assert(sheetRow(s, 1, 1).data.join() === s.data.slice(24, 48).join(), 'sheetRow');
 	console.assert(
-		sheetPath({ id: 'cape' }, { id: 'bg' }, 'walk') === 'sprites/cape/walk.behind.png',
+		sheetPath({ id: 'cape' }, { id: 'bg' }, 'walk') === 'layers/cape/walk.behind.png',
 		'sheetPath'
 	);
 	const big = layerSheet(

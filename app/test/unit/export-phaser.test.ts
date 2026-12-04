@@ -381,7 +381,7 @@ test('Phaser quick start selects the first playable move and its supported direc
 
 test('Phaser ZIPs embed the runtime and linked characters carry only the Phaser guide', () => {
 	const m = fixture();
-	m.items[0].layers[0].actionSheets = { lower: { walk: 'sprites/base/walk.lower.png' } };
+	m.items[0].layers[0].actionSheets = { lower: { walk: 'layers/base/walk.lower.png' } };
 	expect(phaserFiles(m).map((file) => file.name)).toEqual([
 		'phaser/PaperdollContainer.js',
 		'phaser/types.d.ts',
@@ -399,9 +399,9 @@ test.each([
 	},
 	{
 		layout: 'current',
-		layerSheet: (item: string) => `sprites/${item}/walk.png`,
-		source: 'sprites/base/walk.source.png',
-		upper: 'sprites/base/walk.upper.png'
+		layerSheet: (item: string) => `layers/${item}/walk.png`,
+		source: 'layers/base/walk.source.png',
+		upper: 'layers/base/walk.upper.png'
 	}
 ])(
 	'Phaser plays $layout sheet grids without downloading atlas JSON',

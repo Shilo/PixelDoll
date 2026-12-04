@@ -20,7 +20,7 @@ test('portable names handle Windows device stems without changing ordinary ident
 	}
 	for (const name of ['Editor', 'RESOURCES', 'Plugins', 'Gizmos', 'StreamingAssets']) {
 		expect(reservedPathSegment(name)).toBe(true);
-		expect(sheetPath({ id: name }, { id: 'main' }, 'walk')).toBe(`sprites/_${name}/walk.png`);
+		expect(sheetPath({ id: name }, { id: 'main' }, 'walk')).toBe(`layers/_${name}/walk.png`);
 	}
 	for (const name of ['control', 'auxiliary', 'com10', 'my-con.png', '_CON']) {
 		expect(reservedPathSegment(name)).toBe(false);
@@ -31,25 +31,27 @@ test('portable names handle Windows device stems without changing ordinary ident
 
 test('item directories and dotted layer suffixes keep sheet names distinct', () => {
 	const item = { id: 'walk' };
-	expect(sheetPath(item, { id: 'main' }, 'walk')).toBe('sprites/walk/walk.png');
-	expect(sheetPath(item, { id: 'main' }, 'walk_back')).toBe('sprites/walk/walk_back.png');
-	expect(sheetPath(item, { id: 'bg' }, 'walk')).toBe('sprites/walk/walk.behind.png');
-	expect(sheetPath(item, { id: 'fg' }, 'walk', 'source')).toBe('sprites/walk/walk.source.png');
-	expect(sheetPath(item, { id: 'bg' }, 'walk', 'lower')).toBe('sprites/walk/walk.behind.lower.png');
-	expect(sheetPath({ id: 'aux' }, { id: 'bg' }, 'con')).toBe('sprites/_aux/_con.behind.png');
-	expect(stripPath('hero', { id: 'cape' }, { id: 'bg' }, 'a'.repeat(101), 'south', 12)).toMatch(
-		/^strips\/cape\/hero_cape__[a-f0-9]{16}_south_behind_[a-f0-9]{12}_strip12\.png$/
-	);
+	expect(sheetPath(item, { id: 'main' }, 'walk')).toBe('layers/walk/walk.png');
+	expect(sheetPath(item, { id: 'main' }, 'walk_back')).toBe('layers/walk/walk_back.png');
+	expect(sheetPath(item, { id: 'bg' }, 'walk')).toBe('layers/walk/walk.behind.png');
+	expect(sheetPath(item, { id: 'fg' }, 'walk', 'source')).toBe('layers/walk/walk.source.png');
+	expect(sheetPath(item, { id: 'bg' }, 'walk', 'lower')).toBe('layers/walk/walk.behind.lower.png');
+	expect(sheetPath({ id: 'aux' }, { id: 'bg' }, 'con')).toBe('layers/_aux/_con.behind.png');
+	expect(
+		stripPath('hero', { id: 'cape' }, { id: 'bg' }, 'a'.repeat(101), 'south', 12, new Set())
+	).toMatch(/^strips\/cape\/hero_cape__[a-f0-9]{16}_south_behind_strip12\.png$/);
 });
 
-test('GameMaker strip stems disambiguate normalized IDs and joined words', () => {
-	const name = (item: string, clip: string) =>
-		stripPath('7hero', { id: item }, { id: 'main' }, clip, 'south', 3).split('/').at(-1)!;
-	expect(name('hat-1', 'walk')).not.toBe(name('hat_1', 'walk'));
-	expect(name('red_hat', 'walk')).not.toBe(name('red', 'hat_walk'));
-	expect(name('base~cape', 'walk')).toMatch(
-		/^pd_7hero_base_cape_walk_south_[a-f0-9]{12}_strip3\.png$/
-	);
+test('GameMaker strip stems stay readable and suffix only names that normalize alike', () => {
+	const taken = new Set<string>();
+	const name = (item: string, clip: string, layer: 'main' | 'bg' = 'main') =>
+		stripPath('7hero', { id: item }, { id: layer }, clip, 'south', 3, taken).split('/').at(-1)!;
+	expect(name('hat_1', 'walk')).toBe('pd_7hero_hat_1_walk_south_strip3.png');
+	expect(name('hat-1', 'walk')).toBe('pd_7hero_hat_1_walk_south_2_strip3.png');
+	expect(name('red', 'hat_walk')).toBe('pd_7hero_red_hat_walk_south_strip3.png');
+	expect(name('red_hat', 'walk')).toBe('pd_7hero_red_hat_walk_south_2_strip3.png');
+	expect(name('base~cape', 'walk')).toBe('pd_7hero_base_cape_walk_south_strip3.png');
+	expect(name('base~cape', 'walk', 'bg')).toBe('pd_7hero_base_cape_walk_south_behind_strip3.png');
 });
 
 async function fixture(): Promise<Project> {
@@ -109,7 +111,7 @@ test('reserved immutable move and outfit IDs export with portable collision-free
 	});
 	expect(result.errors).toEqual([]);
 	expect(result.entries.some((entry) => entry.name === 'outfits/_aux/_con.png')).toBe(true);
-	expect(result.entries.some((entry) => entry.name === 'sprites/base/_con.png')).toBe(true);
+	expect(result.entries.some((entry) => entry.name === 'layers/base/_con.png')).toBe(true);
 	for (const entry of result.entries)
 		if (!entry.name.startsWith('unity/Editor/'))
 			expect(entry.name.split('/').some(reservedPathSegment), entry.name).toBe(false);
@@ -121,7 +123,7 @@ test('reserved immutable move and outfit IDs export with portable collision-free
 	const bakedPath = bakedSheetPath(manifest.export.baked[0], manifest.rig.animations[0].id);
 	expect(bakedPath).toBe('outfits/_aux/_con.png');
 	expect(result.entries.find((entry) => entry.name === bakedPath)?.data.length).toBeGreaterThan(0);
-	expect(manifest.items[0].layers[0].sheets.con).toBe('sprites/base/_con.png');
+	expect(manifest.items[0].layers[0].sheets.con).toBe('layers/base/_con.png');
 });
 
 test('Resources, Editor and Gizmos keep their IDs but escape Unity folders in exported paths', async () => {
@@ -141,7 +143,7 @@ test('Resources, Editor and Gizmos keep their IDs but escape Unity folders in ex
 	const result = await exportFiles(project, { engines: ['unity'], baked: true });
 	expect(result.errors).toEqual([]);
 	const paths = result.entries.map(({ name }) => name);
-	expect(paths).toContain('sprites/_resources/_gizmos.png');
+	expect(paths).toContain('layers/_resources/_gizmos.png');
 	expect(paths).toContain('outfits/_editor/_gizmos.png');
 	expect(paths).toContain('unity/Editor/PixelDollImporter.cs');
 	manifest.rig.animations[0].exportId = 'walk.behind';

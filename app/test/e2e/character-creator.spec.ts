@@ -1773,7 +1773,7 @@ function offlineCreation(config: CreationCase) {
 		expect(Object.keys(manifest.rig.rest!)).toHaveLength(8);
 		expect(manifest.exportId).toBe('offline_creator_test');
 		expect(manifest.rig.baseItem).toBe('base');
-		const image = await decodePngBytes(entries.get('sprites/base/idle.png')!);
+		const image = await decodePngBytes(entries.get('layers/base/idle.png')!);
 		// The first standalone Idle keeps its approved eight-frame count while it fits Standing.
 		expect(image.w).toBe(config.frame * 8);
 		expect(image.h).toBe(config.frame * config.rows);

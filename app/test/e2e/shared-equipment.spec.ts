@@ -1481,7 +1481,7 @@ test('shared preview stays out of Wardrobe while the current look and saved outf
 		);
 		expect(sheets.length).toBeGreaterThan(0);
 		for (const path of sheets) {
-			expect(path.startsWith(`sprites/${retainedHat(manifest)!.id}/`)).toBe(true);
+			expect(path.startsWith(`layers/${retainedHat(manifest)!.id}/`)).toBe(true);
 			expect(zip.has(path)).toBe(true);
 		}
 		expect(zip.has('.pixeldoll/project.json')).toBe(editable);

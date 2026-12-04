@@ -563,17 +563,16 @@ export function genericFiles(
 	const files: OutFile[] = [];
 	const { rig } = m;
 	const character = m.exportId ?? defaultCharacterExportId(m.name);
+	const stripStems = new Set<string>();
 	if (o.strips)
 		for (const it of m.items)
 			for (const l of it.layers)
 				for (const a of rig.animations)
 					rig.directions.forEach((d, r) => {
+						// Reserve the name even for an empty strip, so editing artwork never moves a _2 suffix.
+						const name = stripPath(character, it, l, a.id, d.id, a.cells, stripStems);
 						const strip = sheetRow(sheets.get(l.sheets![a.id])!, r, layerFrame(rig, l).h);
-						if (strip.data.some((v, i) => i % 4 === 3 && v))
-							files.push({
-								name: stripPath(character, it, l, a.id, d.id, a.cells),
-								data: strip
-							}); // no empty strips
+						if (strip.data.some((v, i) => i % 4 === 3 && v)) files.push({ name, data: strip }); // no empty strips
 					});
 	const bf = bakedFrame(m);
 	if (o.baked)
@@ -689,7 +688,7 @@ export function selfTest() {
 		'stale item excluded and unequipped'
 	);
 	console.assert(
-		!m.items[0].layers[0].cells && m.items[0].layers[0].sheets!.walk === 'sprites/base/walk.png',
+		!m.items[0].layers[0].cells && m.items[0].layers[0].sheets!.walk === 'layers/base/walk.png',
 		'cells -> sheets'
 	);
 	console.assert(

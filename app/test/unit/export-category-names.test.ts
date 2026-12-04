@@ -83,15 +83,15 @@ test('exports name folders by item and keeps the base and torso categories disti
 	});
 	expect(result.errors).toEqual([]);
 	const names = result.entries.map((entry) => entry.name);
-	expect(names.some((name) => name.startsWith('sprites/base_2/'))).toBe(true);
-	expect(names.some((name) => name.startsWith('sprites/base/'))).toBe(true);
+	expect(names.some((name) => name.startsWith('layers/base_2/'))).toBe(true);
+	expect(names.some((name) => name.startsWith('layers/base/'))).toBe(true);
 	const manifest: Manifest = decode(
 		result.entries.find((entry) => entry.name === 'manifest.json')!.data
 	);
 	for (const item of manifest.items)
 		for (const layer of item.layers)
 			for (const path of Object.values(layer.sheets ?? {}))
-				expect(path.startsWith(`sprites/${item.id}/`), path).toBe(true);
+				expect(path.startsWith(`layers/${item.id}/`), path).toBe(true);
 	expect(manifest.export?.layout).toBe('pixeldoll-sheets/3');
 	expect(baseSlot(manifest)).toBe('base');
 	expect(manifest.rig.baseItem).toBe('base');
@@ -102,8 +102,8 @@ test('exports name folders by item and keeps the base and torso categories disti
 	]);
 	const baseSheets = manifest.items.find((item) => item.id === 'base')!.layers[0].sheets;
 	for (const clip of manifest.rig.animations) {
-		expect(baseSheets?.[clip.id]).toBe(`sprites/base/${clip.id}.png`);
-		expect(names).toContain(`sprites/base/${clip.id}.png`);
+		expect(baseSheets?.[clip.id]).toBe(`layers/base/${clip.id}.png`);
+		expect(names).toContain(`layers/base/${clip.id}.png`);
 	}
 	expect(manifest.items.find((item) => item.slot === 'body')?.id).toBe('base_2');
 	expect(

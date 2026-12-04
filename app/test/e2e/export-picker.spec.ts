@@ -1661,7 +1661,7 @@ test('an older ZIP finishing last cannot replace the latest engine and settings 
 		)
 		.toBe(entries);
 	await dialog.getByText('Files included', { exact: true }).click();
-	await expect(dialog.locator('pre')).toContainText('sprites/');
+	await expect(dialog.locator('pre')).toContainText('layers/');
 	await expect(dialog.locator('pre')).not.toContainText('unity/');
 	const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
 	const zip = await unzip(new Uint8Array(await readFile((await file.path())!)));
@@ -2471,7 +2471,7 @@ test('Export settings persist explicit None, list and All choices, and toggle co
 	expect(manifest.rig.animations.every((a: { loop: boolean }) => a.loop === false)).toBe(true);
 	expect(manifest.presets.length).toBeGreaterThan(1);
 	expect([...off.keys()].some((name) => name.startsWith('outfits/'))).toBe(false);
-	expect([...off.keys()].some((name) => name.startsWith('sprites/'))).toBe(true);
+	expect([...off.keys()].some((name) => name.startsWith('layers/'))).toBe(true);
 	expect([...off.keys()].some((name) => name.startsWith('.pixeldoll/'))).toBe(false);
 	expect([...off.keys()].some((name) => name.startsWith('strips/'))).toBe(false);
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
@@ -4689,7 +4689,7 @@ test('a linked project folder publishes, updates after changes, pauses on game e
 				const strips = await character.getDirectoryHandle('strips');
 				const base = await strips.getDirectoryHandle('base');
 				for await (const name of base.keys())
-					if (/_base_walk_south_[a-f0-9]{12}_strip2\.png$/.test(name)) return true;
+					if (/_base_walk_south_strip2\.png$/.test(name)) return true;
 				return false;
 			} catch (error) {
 				if (error instanceof DOMException && error.name === 'NotFoundError') return false;

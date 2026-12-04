@@ -117,7 +117,7 @@ test.each([
 
 // The files named as integration entry points must exist in their target package.
 const ENGINE_FILES: Record<string, string[]> = {
-	generic: ['sprites/base/idle.png'],
+	generic: ['layers/base/idle.png'],
 	godot: ['godot/Paperdoll.tscn', 'godot/paperdoll.gd', 'godot/library.tres'],
 	unity: ['unity/Runtime/Paperdoll.cs', 'unity/Editor/PixelDollImporter.cs'],
 	phaser: ['phaser/PaperdollContainer.js', 'phaser/types.d.ts'],
@@ -166,7 +166,7 @@ test('the first entry guides readers to the manifest and the files actually incl
 		const readme = new TextDecoder().decode(result.entries[0].data);
 		expect(readme).toContain('Read manifest.json');
 		expect(readme).toContain('See AGENTS.md');
-		expect(readme).toContain('sprites/');
+		expect(readme).toContain('layers/');
 		expect(readme).not.toContain('.source.png');
 		for (const path of ['outfits/', 'strips/', '.pixeldoll/project.json'])
 			expect(readme.includes(path), path).toBe(result === expanded);

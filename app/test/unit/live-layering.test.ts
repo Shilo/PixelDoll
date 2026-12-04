@@ -513,15 +513,15 @@ test('exports ship precut source layers and exact integer hip registration only 
 	});
 	expect(
 		on.entries.filter(({ name }) => name.match(/\.(lower|upper)\.png$/)).map(({ name }) => name)
-	).toEqual(['sprites/base/walk.lower.png', 'sprites/base/slash.upper.png']);
+	).toEqual(['layers/base/walk.lower.png', 'layers/base/slash.upper.png']);
 	expect(m.items.find(({ id }) => id === 'base')?.layers[0].actionSheets).toEqual({
-		lower: { walk: 'sprites/base/walk.lower.png' },
-		upper: { slash: 'sprites/base/slash.upper.png' }
+		lower: { walk: 'layers/base/walk.lower.png' },
+		upper: { slash: 'layers/base/slash.upper.png' }
 	});
 	expect(m.items.find(({ id }) => id === 'sword')?.layers[0].actionSheets?.upper?.slash).toBe(
-		'sprites/sword/slash.png'
+		'layers/sword/slash.png'
 	);
-	const upper = on.entries.find((f) => f.name === 'sprites/base/slash.upper.png');
+	const upper = on.entries.find((f) => f.name === 'layers/base/slash.upper.png');
 	expect(upper).toBeDefined();
 	const image = await decodePngBytes(upper!.data);
 	expect(image.data[(40 * image.w + 32) * 4 + 3]).toBe(0);
@@ -584,7 +584,7 @@ test('exports ship precut source layers and exact integer hip registration only 
 			.layers()
 			.map(({ sheet }: { sheet: string }) => sheet)
 			.filter((sheet: string) => sheet.match(/\.(lower|upper)\.png$/))
-	).toEqual(['sprites/base/walk.lower.png', 'sprites/base/slash.upper.png']);
+	).toEqual(['layers/base/walk.lower.png', 'layers/base/slash.upper.png']);
 	const frame = doll.frame();
 	const studio = composeLayeredAction(
 		p,

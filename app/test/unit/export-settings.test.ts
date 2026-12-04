@@ -142,7 +142,7 @@ for (const engine of [
 				expect([...files.keys()].filter((name) => name.startsWith('outfits/'))).toHaveLength(
 					baked ? 4 : 0
 				);
-				expect([...files.keys()].some((name) => name.startsWith('sprites/'))).toBe(true);
+				expect([...files.keys()].some((name) => name.startsWith('layers/'))).toBe(true);
 				const imported = await readCharacterZip(await zip(result.entries));
 				expect(imported.project.manifest.rig.animations.map((a) => a.loop)).toEqual([false, true]);
 				applyExportSettings(imported.project.manifest, defaultExportSettings());

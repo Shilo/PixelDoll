@@ -256,7 +256,7 @@ export async function asepriteFiles(m: Manifest, sheets: Map<string, Img>): Prom
 			data: `${name}.aseprite: the whole paperdoll as one layered Aseprite file (Aseprite 1.3+), no code needed.
 Layers: one per item layer, "<slot>.<item>" (".fg"/".bg" for items drawn in front of and behind the body), in draw order.
 Visible layers and colors match the first outfit in manifest.json (including default and linked colorways).
-The shared manifest and sprites/ grids also carry the artwork for portable integration.
+The shared manifest and layers/ grids also carry the artwork for portable integration.
 Show or hide layers to dress the character. Tags: "<move>_<direction>".
 Canvas ${bakedFrame(m).w}x${bakedFrame(m).h} (fits every layer); slice "pivot" marks the feet. Frame durations are the move's timing.
 Per-frame draw-order exceptions (slots[].zOverrides) are cel z-indexes. Other importers must support these to match the composite.

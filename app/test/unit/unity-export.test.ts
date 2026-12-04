@@ -183,7 +183,7 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 	const exported = await exportFiles(project, { engines: ['unity'], baked: true });
 	expect(exported.errors).toEqual([]);
 	const files = new Map(exported.entries.map((entry) => [entry.name, entry.data]));
-	const clipped = await decodePngBytes(files.get('sprites/base~hat/idle.png')!);
+	const clipped = await decodePngBytes(files.get('layers/base~hat/idle.png')!);
 	expect([...clipped.data.slice((5 * 64 + 10) * 4, (5 * 64 + 10) * 4 + 4)]).toEqual([0, 0, 0, 0]);
 	expect([...clipped.data.slice((30 * 64 + 10) * 4, (30 * 64 + 10) * 4 + 4)]).toEqual([
 		255, 0, 0, 255

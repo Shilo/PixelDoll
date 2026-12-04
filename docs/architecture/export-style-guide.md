@@ -10,14 +10,14 @@ includes the selected engine guide, and CLAUDE.md contains `@AGENTS.md`.
 <character>/
   README.txt
   manifest.json
-  sprites/
+  layers/
     <item>/<clip>.png
     <item>/<clip>.behind.png
     <item>/<clip>[.behind].source.png
     <item>/<clip>[.behind].lower.png
     <item>/<clip>[.behind].upper.png
   outfits/<outfit>/<clip>.png
-  strips/<item>/<character>_<item>_<clip>_<direction>[_behind]_<hash>_strip<count>.png
+  strips/<item>/<character>_<item>_<clip>_<direction>[_behind][_<n>]_strip<count>.png
   .pixeldoll/
     project.json
     cells/<rgba-sha256>.png

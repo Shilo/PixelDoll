@@ -4062,7 +4062,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	const [download] = await Promise.all([page.waitForEvent('download'), dl.click()]);
 	const bytes = readFileSync((await download.path())!);
 	assert.equal(bytes.subarray(0, 2).toString(), 'PK');
-	for (const f of ['manifest.json', 'sprites/hat_wizard/'])
+	for (const f of ['manifest.json', 'layers/hat_wizard/'])
 		assert.ok(bytes.includes(Buffer.from(f)), `zip has ${f}`);
 	step(`export ${download.suggestedFilename()} ${Math.round(bytes.length / 1024)} KB`);
 

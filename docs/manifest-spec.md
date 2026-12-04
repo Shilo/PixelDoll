@@ -661,8 +661,8 @@ are preserved; use the character root's depth for positioning among scene object
           "role": "fg",
           "z": 10,
           "sheets": {
-            "idle": "sprites/base/idle.png",
-            "walk": "sprites/base/walk.png",
+            "idle": "layers/base/idle.png",
+            "walk": "layers/base/walk.png",
           },
         },
       ],
@@ -759,8 +759,8 @@ are preserved; use the character root's depth for positioning among scene object
           "role": "fg",
           "z": 130,
           "sheets": {
-            "idle": "sprites/helmet_iron/idle.png",
-            "walk": "sprites/helmet_iron/walk.png",
+            "idle": "layers/helmet_iron/idle.png",
+            "walk": "layers/helmet_iron/walk.png",
           },
         },
       ],
@@ -860,8 +860,8 @@ are preserved; use the character root's depth for positioning among scene object
           "role": "fg",
           "z": 90,
           "sheets": {
-            "idle": "sprites/cape_red/idle.png",
-            "walk": "sprites/cape_red/walk.png",
+            "idle": "layers/cape_red/idle.png",
+            "walk": "layers/cape_red/walk.png",
           },
         },
         {
@@ -869,8 +869,8 @@ are preserved; use the character root's depth for positioning among scene object
           "role": "bg",
           "z": 4,
           "sheets": {
-            "idle": "sprites/cape_red/idle.behind.png",
-            "walk": "sprites/cape_red/walk.behind.png",
+            "idle": "layers/cape_red/idle.behind.png",
+            "walk": "layers/cape_red/walk.behind.png",
           },
         },
       ],
@@ -929,8 +929,12 @@ Manifest IDs do not change. For example, outfit `aux` and move `con` resolve to
 `sheets`, `sourceSheets` and `actionSheets`. The filename suffix order is
 `<clip>[.behind][.lower|.upper][.source].png`. The front and single layers use the bare clip stem. Clip IDs cannot
 contain dots. GameMaker strips use a letter-led, bounded stem containing only lowercase letters, digits and
-underscores plus a hash of the exact character, item, layer, clip and direction. The terminal `_strip<N>`
-gives GameMaker the number of stored cells. Baked integrations derive paths from `export.baked` and animation IDs
+underscores, built from the character, item, clip and direction. GameMaker drops the folder and names sprites
+project-wide, so a stem that normalizes like an earlier one in the export takes the first free `_2`, `_3`… suffix,
+in export order, counting strips left out because they are empty. Names are unique within one export only: two
+characters can clash in one GameMaker project when their IDs differ only by `-` and `_`, or when a character ID plus an
+item ID joins like another pair (`knight` + `red_cape` and `knight_red` + `cape`); rename one export ID to fix it.
+The terminal `_strip<N>` gives GameMaker the number of stored cells. Baked integrations derive paths from `export.baked` and animation IDs
 using this rule (`bakedSheetPath` in `app/src/lib/export/paths.ts`).
 
 The downloaded ZIP uses the character's display name, for example `Jorge.pixeldoll.zip`.
@@ -945,10 +949,10 @@ filesystems. Inside the archive, manifests and asset paths use the export IDs.
   manifest.json                                   # authoritative; everything below is derived from it
   README.txt                                      # quick start, contents, warnings and accepted artwork findings
   AGENTS.md, CLAUDE.md                         # engine integration instructions and @AGENTS.md
-  sprites/<item>/<anim>[.behind].png              # untrimmed layer grids
+  layers/<item>/<anim>[.behind].png               # untrimmed layer grids
                                                   #   rows = rig.directions (mirrored rows baked), cols = cells
-  sprites/<item>/<anim>[.behind].source.png       # original palette ramps, when needed
-  sprites/<item>/<anim>[.behind].<lower|upper>.png         # optional moving attack fragments
+  layers/<item>/<anim>[.behind].source.png        # original palette ramps, when needed
+  layers/<item>/<anim>[.behind].<lower|upper>.png  # optional moving attack fragments
   outfits/<preset>/<anim>.png              # optional flattened outfits on export.bakedCell
   .pixeldoll/project.json, .pixeldoll/cells/<rgba-sha256>.png # optional editable source (§7)
   godot/      <item>_<layer>.tres, library.tres, Paperdoll.tscn, paperdoll.gd, README.txt
@@ -957,7 +961,7 @@ filesystems. Inside the archive, manifests and asset paths use the export IDs.
   phaser-ae/  paperdoll.js, paperdoll.d.ts, types.d.ts, assets.json, README.txt
   javascript/ paperdoll.mjs, paperdoll.d.mts, types.d.ts, example.html, README.txt
   gdevelop/   game.json, Paperdoll.js, images/<registered-frame>.png, README.txt
-  strips/<item>/<character>_<item>_<anim>_<dir>[_behind]_<hash>_strip<N>.png # optional PNG + JSON strips
+  strips/<item>/<character>_<item>_<anim>_<dir>[_behind][_<n>]_strip<N>.png # optional PNG + JSON strips
   aseprite/   <name>.aseprite, README.txt          # B11: layered, zero-code path (§6.5)
 ```
 
@@ -967,8 +971,7 @@ The native walking sheets are the runtime assets.
 
 The [export style guide](architecture/export-style-guide.md) defines these paths for ZIPs and linked
 character folders. ZIPs embed their engine adapter. Linked folders with a shared runtime place the
-adapter beside the character, and omit editable source. Version 1 used `layers/`, `sources/`,
-`action/` and `baked/` at the character root.
+adapter beside the character, and omit editable source.
 
 The agent files are static text from `app/src/lib/export/agent-docs.ts`: they never include the character's name,
 prompts, keys or artwork, so every export ships the same map and a fresh agent can integrate the ZIP without PixelDoll's
@@ -1130,7 +1133,7 @@ match the first outfit's sheets with 0 differing pixels in the v1 S1, S2 and S5 
 ### 6.6 Generic
 
 - `manifest.json` and the shared grids are the portable deliverables. Optional
-  `strips/<item>/<character>_<item>_<anim>_<dir>[_behind]_<hash>_strip<N>.png` support GameMaker's `_stripN` convention.
+  `strips/<item>/<character>_<item>_<anim>_<dir>[_behind][_<n>]_strip<N>.png` support GameMaker's `_stripN` convention.
   Any engine: one sprite per layer. Advance the playlist (`frames[].cell`, held for `frames[].ms`), respecting `loop`;
   a sheet column is a source cell, not necessarily the next playback frame. Draw in resolved-z order, using
   `(worldPivot.x - layer.pivot.x, worldPivot.y - layer.pivot.y)` as each layer's top-left. Default colors are baked into

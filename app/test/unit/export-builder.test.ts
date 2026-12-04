@@ -400,17 +400,17 @@ test('PNG + JSON starts with only playback essentials and adds strips on request
 		'AGENTS.md',
 		'CLAUDE.md',
 		'README.txt',
-		'manifest.json',
-		'sprites/base/idle.png',
-		'sprites/hair/idle.png',
-		'sprites/hat/idle.png'
+		'layers/base/idle.png',
+		'layers/hair/idle.png',
+		'layers/hat/idle.png',
+		'manifest.json'
 	]);
 	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Manifest;
 	expect(manifest.export?.layout).toBe('pixeldoll-sheets/3');
 	expect(manifest.export?.baked).toBeUndefined();
 	for (const item of manifest.items) {
 		const layer = item.layers[0];
-		const sheet = `sprites/${item.id}/idle.png`;
+		const sheet = `layers/${item.id}/idle.png`;
 		expect(layer.sheets).toEqual({ idle: sheet });
 		expect(layer.sourceSheets).toBeUndefined();
 		expect(await decodePngBytes(files.get(sheet)!)).toEqual(
@@ -423,9 +423,9 @@ test('PNG + JSON starts with only playback essentials and adds strips on request
 	const added = [...stripFiles.keys()].filter((name) => !files.has(name)).sort();
 	expect(added).toHaveLength(3);
 	[
-		/^strips\/base\/review_base_idle_south_[a-f0-9]{12}_strip1\.png$/,
-		/^strips\/hair\/review_hair_idle_south_[a-f0-9]{12}_strip1\.png$/,
-		/^strips\/hat\/review_hat_idle_south_[a-f0-9]{12}_strip1\.png$/
+		/^strips\/base\/review_base_idle_south_strip1\.png$/,
+		/^strips\/hair\/review_hair_idle_south_strip1\.png$/,
+		/^strips\/hat\/review_hat_idle_south_strip1\.png$/
 	].forEach((expected, index) => expect(added[index]).toMatch(expected));
 	for (const [name, data] of files)
 		if (name !== 'README.txt') expect(stripFiles.get(name), name).toEqual(data);

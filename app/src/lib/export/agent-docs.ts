@@ -11,10 +11,10 @@ this file first, then follow the section for your target engine below.
 
 ## Which kind of export this is
 
-- manifest.json and sprites/ present: one PNG grid per item layer and clip, plus one
+- manifest.json and a layers/ folder present: one PNG grid per item layer and clip, plus one
   manifest that names every path, frame, pivot and draw order. Engines: generic, Godot, Unity, Phaser, Phaser AE,
   GDevelop, Aseprite.
-  sprites/base/ is the character's body. Every other folder is an item; items the user named "Base" export as
+  layers/base/ is the character's body. Every other folder is an item; items the user named "Base" export as
   base_2, base_3 and so on.
 - PNG sheets at the root and no manifest.json: an RPG Maker sheet export. Rows are down, left, right, up and the
   columns are that maker version's steps.
@@ -215,7 +215,7 @@ const GDEVELOP = `# GDevelop 5.6.285+
 Entry: gdevelop/game.json (open it, then Preview) and gdevelop/Paperdoll.js, a readable copy of the JavaScript event
 already embedded in the project. Every item layer is a native Sprite object with registered frames and a shared pivot.
  The native project registers frames from gdevelop/images/. The root manifest and
-sprites/ grids also carry the artwork for portable integration.
+layers/ grids also carry the artwork for portable integration.
 
 In a later JavaScript event:
 
@@ -238,7 +238,7 @@ the feet.
 
 No code is needed: open the file in Aseprite 1.3+ and show or hide layers to dress the character. Visible layers and
 colors match the first outfit in manifest.json; frame durations and tags follow the exported clips. The root
-manifest and sprites/ grids also carry the artwork for portable integration.
+manifest and layers/ grids also carry the artwork for portable integration.
 
 Godot's Aseprite Wizard: turn on "Only visible layers", turn off "Round fps", and with Centered off set Offset to the
 negated pivot slice position.
@@ -339,8 +339,8 @@ export function packageReadme(
 	} else {
 		contents.push(
 			'manifest.json describes the rig, clips, layers, colors and outfits. Read sheet paths relative to this file.',
-			'sprites/ holds PNG grids by item and clip. Rows follow rig direction order, including mirrored views.',
-			'sprites/base/ is the character’s body. Every other folder is an item; an item you named "Base" exports as base_2.',
+			'layers/ holds PNG grids by item and clip. Rows follow rig direction order, including mirrored views.',
+			'layers/base/ is the character’s body. Every other folder is an item; an item you named "Base" exports as base_2.',
 			'Columns are stored cells, including transparent cells. The playlist controls playback order, timing and looping.',
 			'Use each layer’s cell size and pivot. Use nearest-neighbor filtering and whole-pixel positions.'
 		);

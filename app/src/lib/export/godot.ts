@@ -720,7 +720,7 @@ export function selfTest() {
 			{
 				id: 'base',
 				slot: 'body',
-				layers: [{ id: 'main', role: 'fg', z: 10, sheets: { walk: 'sprites/base/walk.png' } }]
+				layers: [{ id: 'main', role: 'fg', z: 10, sheets: { walk: 'layers/base/walk.png' } }]
 			},
 			{
 				id: 'cape',
@@ -735,7 +735,7 @@ export function selfTest() {
 	} as unknown as Manifest;
 	const t = spriteFramesTres(m, 'base', 'main');
 	console.assert(
-		t.includes(`path="../sprites/base/walk.png" id=${rid('walk')}`) &&
+		t.includes(`path="../layers/base/walk.png" id=${rid('walk')}`) &&
 			t.includes('region = Rect2(64, 64, 64, 64)'),
 		'tres: relative path, west row 1 col 1'
 	);
