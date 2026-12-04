@@ -233,11 +233,11 @@ describe('GitHub API', () => {
 		expect(await read('art/hero/sprites/body.png')).toBe('body');
 		expect(
 			fake.requests.filter(({ method, path }) => method === 'POST' && path.endsWith('/git/blobs'))
-		).toHaveLength(4);
+		).toHaveLength(2);
 	});
 
 	it('replaces a nested export folder, preserving siblings and skipping identical commits', async () => {
-		const { api, repo, head, read, exportHero } = fixture();
+		const { fake, api, repo, head, read, exportHero } = fixture();
 		const base = await head();
 		const result = await exportHero();
 		expect(result.kind).toBe('committed');
@@ -248,6 +248,9 @@ describe('GitHub API', () => {
 		expect(await read('art/hero/manifest.json')).toBe('{}');
 		expect(await read('art/neighbors.png')).toBe('neighbor');
 		expect(await read('README.md')).toBe('keep');
+		const writes = fake.requests.filter(({ method }) => method === 'POST');
+		expect(writes.filter(({ path }) => path.endsWith('/git/blobs'))).toHaveLength(1);
+		expect(writes.filter(({ path }) => path.endsWith('/git/trees'))).toHaveLength(2);
 		const commitCount = repo.commits.size;
 		expect((await exportHero()).kind).toBe('unchanged');
 		expect(repo.commits.size).toBe(commitCount);
@@ -299,7 +302,7 @@ describe('GitHub API', () => {
 		);
 		expect(
 			fake.requests.filter(({ path, method }) => method === 'POST' && path.endsWith('/git/blobs'))
-		).toHaveLength(2);
+		).toHaveLength(1);
 	});
 
 	it('rejects a changed export target at selection time or during a ref race', async () => {

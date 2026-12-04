@@ -7,6 +7,7 @@ const API = 'https://api.github.com';
 const WRITE_ATTEMPTS = 4;
 const MAX_RATE_WAIT_MS = 60_000;
 const MAX_EXPORT_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_INLINE_EXPORT_BYTES = 256 * 1024;
 
 export interface GitHubRepositoryRef {
 	owner: string;
@@ -833,8 +834,7 @@ export class GitHubApi {
 		let original: GitHubTreeEntry | null | undefined;
 		let subtree: string | undefined;
 		let checked = false;
-		// Keep the original destination fixed across retries. Graft one directory name at a time so
-		// replacements use GitHub's documented same-path semantics and preserve every sibling.
+		// Keep the original destination fixed across retries. Replace only that tree entry.
 		return this.write(
 			repo,
 			branch,
@@ -847,11 +847,9 @@ export class GitHubApi {
 				}
 				if (original === undefined)
 					original = await this.findPath(repo, expectedHead?.treeSha ?? head.treeSha, folder, true);
-				const parents: (string | undefined)[] = [];
 				let entry: GitHubTreeEntry | undefined;
 				let base: string | undefined = head.treeSha;
 				for (const part of folders) {
-					parents.push(base);
 					entry = base
 						? (await this.getTree(repo, base)).find(({ path }) => path === part)
 						: undefined;
@@ -863,27 +861,41 @@ export class GitHubApi {
 
 				if (!subtree) {
 					const files: GitHubTreeChange[] = [];
+					let inlineBytes = 0;
+					let uploaded = 0;
+					const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 					for (const { name, data } of entries) {
+						let content: string | undefined;
+						if (
+							/\.(?:json|md|txt)$/i.test(name) &&
+							inlineBytes + data.byteLength <= MAX_INLINE_EXPORT_BYTES
+						) {
+							try {
+								const decoded = utf8.decode(data);
+								if (!decoded.includes('\0')) content = decoded;
+							} catch (error) {
+								if (!(error instanceof TypeError)) throw error;
+								// A text extension can still carry binary data. Upload its original bytes.
+							}
+						}
+						if (content !== undefined) inlineBytes += data.byteLength;
 						files.push({
 							path: name,
 							type: 'blob',
 							mode: '100644',
-							sha: await put(name, data)
+							...(content === undefined ? { sha: await put(name, data) } : { content })
 						});
-						onFile?.(files.length);
+						if (content === undefined) onFile?.(++uploaded);
 					}
 					subtree = await this.createTree(repo, files);
+					onFile?.(files.length);
 				}
 				if (subtree === entry?.sha) return head.treeSha;
-				let sha = subtree;
-				for (let i = folders.length - 1; i >= 0; i--) {
-					sha = await this.createTree(
-						repo,
-						[{ path: folders[i], type: 'tree', mode: '040000', sha }],
-						parents[i]
-					);
-				}
-				return sha;
+				return this.createTree(
+					repo,
+					[{ path: folder, type: 'tree', mode: '040000', sha: subtree }],
+					head.treeSha
+				);
 			},
 			{ review: mode === 'pull-request', checkRepository }
 		);

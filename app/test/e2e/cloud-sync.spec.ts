@@ -561,13 +561,14 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await expect.poll(() => repo.commits.size).toBe(2);
 	const uploaded = github.requests.flatMap(({ method, path, body }) =>
 		method === 'POST' && path.endsWith('/git/trees')
-			? (body as { tree: { path: string; sha: string }[] }).tree
+			? (body as { tree: ({ path: string } & ({ sha: string } | { content: string }))[] }).tree
 			: []
 	);
 	expect(uploaded.some(({ path }) => path.endsWith('.png'))).toBe(true);
 	expect(uploaded.some(({ path }) => path === 'source' || path.startsWith('source/'))).toBe(false);
 	const readme = uploaded.find(({ path }) => path === 'README.txt');
-	const guide = readme && repo.blobs.get(readme.sha)?.toString();
+	const guide =
+		readme && ('content' in readme ? readme.content : repo.blobs.get(readme.sha)?.toString());
 	expect(guide).toContain('Package contents');
 	expect(guide).not.toContain('source/project.json');
 	await page.context().close();
