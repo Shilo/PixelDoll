@@ -81,9 +81,12 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    copy of a source pixel (exact palettes, exact recolor). Multiples of 90 degrees use exact integer sin/cos.
    Opaque pixels that would leave the layer canvas are dropped and the cell is flagged `clipped`. A moved (not turned)
    item that no longer sits on the body (under 70% of its on-body pixels within 2 px of the body) is flagged `body`.
-   A held item whose front and back layers both follow is split again over the target frame's body (`splitFgBg`'s
-   rule: over the body in front, the rest behind), so pixels beside the body in Standing that swing over a leg or arm stay
-   visible instead of being cut by it. Those images are keyed per frame (`...@<clip>/<cell>`).
+   A held item whose front and back layers both follow moves its back pixels that now lie over the target frame's body
+   into the front layer, under its front pixels, so a blade or shield swung over a leg or arm is not cut by it. Front
+   pixels stay in front. This also applies when the Standing front is empty (art all beside the body). A promoted pixel
+   the front canvas cannot hold stays behind and flags the cell `clipped`. These images are keyed by the moved back
+   image and the target body's cells. Accepted limits: a held item is always drawn over the body where it crosses it
+   (an item in the far hand too), and a frame whose front layer has its own art keeps its split as drawn.
 7. The view adds the filled cells to `coverage` (when the item has one) and nulls existing `baseCut` entries for them; it
    never creates a cut record, so a followed item never becomes a body cover and export body variants do not grow.
 8. `followInfo(view)` returns, per item id, the followed cells and (lazily) the flagged ones.
@@ -137,7 +140,8 @@ Existing States keep the explicit priced "Fit joints".
 - Unit (`follow.test.ts`): move-only exact copy; turn with dead band and snapping; 90/180 exactness; foreshortened bone flag;
   clipped flag; mirror facings (east drawn, west mirrored); anchors vs keypoints source; missing joint leaves the gap and the
   whole clip hidden; drawn cells and authored null untouched; pending cells skipped; coverage and baseCut in the view;
-  determinism; defaults per slot; variants inherit the owner's mode; `off` changes nothing; split layers keep their own
+  determinism; held items brought in front where they swing over the body (empty Standing front, padded layers, front
+  kept in front, unholdable pixels flagged, empty exported halves stored as `null`); defaults per slot; variants inherit the owner's mode; `off` changes nothing; split layers keep their own
   art; swapped hand labels; exports bake a followed view too. `dress-persistence.test.ts`: saved and merged follow rules.
 - Offline quality check on stored frames: `node --experimental-transform-types scripts/follow-bench.ts` hides each bench
   case's real walk and slash frames, follows from Standing and scores them against the real frames (results below).

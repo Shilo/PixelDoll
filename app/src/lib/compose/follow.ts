@@ -7,7 +7,7 @@ import { cellHash, type AnchorId, type Keypoint, type Rig } from '../rig/rig.ts'
 import { ANCHOR_LABELS } from '../rig/skeleton.ts';
 import { handsAsDrawn, keypointsAt, standingMove } from '../equipment/refit.ts';
 import { kpAt } from '../items/items.ts';
-import { cellImg, layerCell, layerFrame, missingCells } from '../runtime/paperdoll.js';
+import { cellImg, layerCell, layerFrame, missingCells, over } from '../runtime/paperdoll.js';
 import { makeImg, type Img } from '../image/png.ts';
 import type {
 	CellKey,
@@ -307,38 +307,44 @@ export function followView(project: Project): Project {
 			return false;
 		});
 	/**
-	 * Followed front and back layers split again over the body they are now drawn on (splitFgBg's rule: over the body in
-	 * front, the rest behind). The Standing split only fits the Standing body: a held item swung over a leg kept the pixels
-	 * that were beside the body in Standing behind it, so the leg cut through the blade or shield.
+	 * A followed held item's back pixels that now lie over the body, moved under its front layer. The Standing split only
+	 * fits the Standing body: a blade or shield swung over a leg kept the pixels that were beside the body in Standing
+	 * behind it, so the leg cut through it. Front pixels stay in front, so gear drawn between the two layers (armor, the
+	 * other hand's item) keeps its order with them. `stuck` counts promoted pixels the front canvas cannot hold.
 	 */
-	const splitOver = (
-		fg: Img,
+	const promoteOver = (
+		fg: Img | null,
 		bg: Img,
 		frames: readonly [ReturnType<typeof layerFrame>, ReturnType<typeof layerFrame>],
 		to: [string, DirectionName, number]
 	) => {
 		const bodies = bodyAt(...to);
-		const outs = [makeImg(fg.w, fg.h), makeImg(bg.w, bg.h)] as const;
-		// Back first, so a front pixel wins where both layers had one.
-		[bg, fg].forEach((src, k) => {
-			const own = 1 - k,
-				from = frames[own];
-			for (let y = 0; y < src.h; y++)
-				for (let x = 0; x < src.w; x++) {
-					const s = (y * src.w + x) * 4;
-					if (!src.data[s + 3]) continue;
-					const bx = x - from.x + rig.pivot.x,
-						by = y - from.y + rig.pivot.y;
-					let n = onBody(bodies, bx, by, 0) ? 0 : 1,
-						X = bx - rig.pivot.x + frames[n].x,
-						Y = by - rig.pivot.y + frames[n].y;
-					// A pixel the other canvas cannot hold stays in its own layer.
-					if (X < 0 || Y < 0 || X >= outs[n].w || Y >= outs[n].h) [n, X, Y] = [own, x, y];
-					outs[n].data.set(src.data.subarray(s, s + 4), (Y * outs[n].w + X) * 4);
+		const [ff, fb] = frames;
+		const front = makeImg(ff.w, ff.h),
+			back = makeImg(bg.w, bg.h);
+		let stuck = 0;
+		for (let y = 0; y < bg.h; y++)
+			for (let x = 0; x < bg.w; x++) {
+				const s = (y * bg.w + x) * 4;
+				if (!bg.data[s + 3]) continue;
+				const bx = x - fb.x + rig.pivot.x,
+					by = y - fb.y + rig.pivot.y;
+				const X = bx - rig.pivot.x + ff.x,
+					Y = by - rig.pivot.y + ff.y;
+				const covers = onBody(bodies, bx, by, 0);
+				if (covers && X >= 0 && Y >= 0 && X < ff.w && Y < ff.h)
+					front.data.set(bg.data.subarray(s, s + 4), (Y * ff.w + X) * 4);
+				else {
+					if (covers) stuck++;
+					back.data.set(bg.data.subarray(s, s + 4), s);
 				}
-		});
-		return { fg: outs[0], bg: outs[1] };
+			}
+		// The front layer draws over the promoted pixels, as the compositor would (translucent pixels blend).
+		if (fg) over(front, fg);
+		return { fg: front, bg: back, stuck };
 	};
+	/** Promotions by the moved back image's key and the target body's cells: frames sharing both share one result. */
+	const promoted = new Map<string, ReturnType<typeof promoteOver>>();
 	/** Of the item's pixels over the body in the source cell, the share still over or beside the body once moved. */
 	const keptOnBody = (
 		item: Item,
@@ -472,23 +478,35 @@ export function followView(project: Project): Project {
 					});
 					const fg = made[fgOf],
 						bg = made[bgOf];
-					if (fg && bg) {
-						// Depends on this frame's body, so its images are keyed by the frame.
-						let split: ReturnType<typeof splitOver> | undefined;
-						const both = () =>
-							(split ??= splitOver(
-								fg.make().image,
-								bg.make().image,
-								[layerFrame(rig, item.layers[fgOf]), layerFrame(rig, item.layers[bgOf])],
-								[clip.id, dir, i]
-							));
+					// Both layers follow here; an empty Standing front (art all beside the body) still takes promoted pixels.
+					if (bg && cellRows[fgOf]) {
+						const bodyCells = body!.layers.map((l) => l.cells?.[clip.id]?.[dir]?.[i]);
+						const onto = bodyCells.every(Boolean) ? bodyCells.join('+') : `${clip.id}/${i}`;
+						const memo = `${bg.hash}@${onto}`;
+						const result = () => {
+							let hit = promoted.get(memo);
+							if (!hit)
+								promoted.set(
+									memo,
+									(hit = promoteOver(
+										fg?.make().image ?? null,
+										bg.make().image,
+										[layerFrame(rig, item.layers[fgOf]), layerFrame(rig, item.layers[bgOf])],
+										[clip.id, dir, i]
+									))
+								);
+							return hit;
+						};
 						made[fgOf] = {
-							make: () => ({ image: both().fg, clipped: fg.make().clipped }),
-							hash: `${fg.hash}@${clip.id}/${i}`
+							make: () => ({
+								image: result().fg,
+								clipped: (fg?.make().clipped ?? 0) + result().stuck
+							}),
+							hash: `${memo}>${item.layers[fgOf].id}`
 						};
 						made[bgOf] = {
-							make: () => ({ image: both().bg, clipped: bg.make().clipped }),
-							hash: `${bg.hash}@${clip.id}/${i}`
+							make: () => ({ image: result().bg, clipped: bg.make().clipped }),
+							hash: memo
 						};
 					}
 					item.layers.forEach((_, n) => {
@@ -579,11 +597,17 @@ export async function materializeFollow(project: Project): Promise<Project> {
 	// A view that already follows is its own followView: check its followed cells, not identity.
 	const view = followView(project);
 	if (!followInfo(view).size) return project;
-	const rename = new Map<string, Sha256>();
+	const rename = new Map<string, Sha256 | null>();
 	const images = new Map<string, Img>();
 	for (const [hash, image] of view.images) {
 		if (!hash.startsWith(FOLLOW_KEY)) {
 			images.set(hash, image);
+			continue;
+		}
+		// A followed image left with no pixels (all moved off its canvas, or a held item's front with nothing over the
+		// body) is stored as authored transparency, as generated layers store an empty half.
+		if (!image.data.some((v, i) => i % 4 === 3 && v > 0)) {
+			rename.set(hash, null);
 			continue;
 		}
 		const real = await cellHash(image);
@@ -605,7 +629,7 @@ export async function materializeFollow(project: Project): Promise<Project> {
 									Object.fromEntries(
 										Object.entries(dirs).map(([dir, row]) => [
 											dir,
-											row?.map((h) => (h && rename.get(h)) ?? h)
+											row?.map((h) => (h && rename.has(h) ? rename.get(h)! : h))
 										])
 									)
 								])
