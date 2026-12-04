@@ -116,6 +116,7 @@
 		pressedKey,
 		type Vector
 	} from './movement.ts';
+	import { ARROW_GROUPS } from './focus.ts';
 	let {
 		missing = $bindable(null),
 		fitting,
@@ -512,7 +513,7 @@
 	$effect(() => {
 		if (unifiedEditorLaunch.intent) untrack(stop);
 		else if (ui.sheet) {
-			keys.clear();
+			// Held movement keys carry on under the sheet (popupKey); presses and stick input end.
 			release();
 			letGo();
 		}
@@ -832,9 +833,10 @@
 	);
 	// A walk held on the keyboard continues through a plain mouse click on a control outside the stage (a wardrobe tile,
 	// a tab). The click takes focus; while it does (`handoff`), movement keys stay the stage's, and one frame after the
-	// button is released the stage takes focus back, so the held keys and the next ones still move the character.
-	// Whatever needs the keyboard, or can keep a key release from the page, ends the walk instead: a field, a menu, a
-	// dialog, another key, another mouse button (a native menu, autoscroll), a touch or pen press (a long press).
+	// button is released the stage takes focus back, so the held keys and the next ones still move the character. A
+	// sheet, menu or dialog the click opens keeps focus, and popupKey steers with the keys instead. Whatever needs the
+	// keyboard, or can keep a key release from the page, ends the walk: a field, another key, another mouse button (a
+	// native menu, autoscroll), a touch or pen press (a long press).
 	let handoff = false,
 		handback = 0;
 	// Let go of held presses before the stage moves under them (the panel opening or closing). A pre-effect runs
@@ -899,15 +901,35 @@
 		handback = requestAnimationFrame(() => {
 			handoff = false;
 			if (document.activeElement === host) return;
-			if (
-				ui.sheet ||
-				experience.mode === 'preview' ||
-				typing(document.activeElement) ||
-				document.querySelector('[popover]:popover-open, dialog[open]')
-			)
-				keys.clear();
-			else host?.focus({ preventScroll: true });
+			if (experience.mode === 'preview' || typing(document.activeElement)) keys.clear();
+			else if (!popupOpen()) host?.focus({ preventScroll: true });
 		});
+	}
+	const popupOpen = () =>
+		!!ui.sheet || !!document.querySelector('[popover]:popover-open, dialog[open]');
+	/** While a sheet, menu or dialog is open in a live view, movement keys pressed in it still steer the world, except
+	 *  where the focused control needs them: a field, or arrows in a tab list, menu or other arrow group. Controls that
+	 *  handle a key themselves prevent its default first, so this listens in the bubbling phase. */
+	function popupKey(e: KeyboardEvent) {
+		const k = pressedKey(e);
+		if (
+			!MOVEMENT_KEYS.has(k) ||
+			jumpKey(k) ||
+			e.defaultPrevented ||
+			experience.mode === 'preview' ||
+			e.ctrlKey ||
+			e.metaKey ||
+			e.altKey ||
+			e.isComposing ||
+			(e.target === host && !ui.sheet) ||
+			typing(e.target) ||
+			(k.startsWith('arrow') && e.target instanceof Element && e.target.closest(ARROW_GROUPS)) ||
+			!popupOpen()
+		)
+			return;
+		e.preventDefault();
+		if (e.repeat && !keys.has(k)) return;
+		keys.add(k);
 	}
 	/** Keys pressed while the click holds focus. Movement keys, held or new, are the stage's and never reach the clicked
 	 *  control (an arrow would move its tab or scroll its list). Any other key is the keyboard used on the interface. */
@@ -1365,7 +1387,8 @@
 				travelSpeed(experience.mode === 'side' ? 'side' : 'topdown', mountVisible) *
 				(sprinting ? MOTION.sprintMultiplier : 1);
 			// Resolve a new action before movement so the shown frame and travel use the same rate.
-			const paused = !!ui.sheet || document.hidden;
+			// The live views keep running under a sheet: held keys still walk there (popupKey).
+			const paused = document.hidden;
 			let velocity =
 				stick.origin && (stick.value.x || stick.value.y)
 					? { x: stick.value.x, y: -stick.value.y }
@@ -1789,7 +1812,7 @@
 				const mounted = mountedPresentation(mountFacing, p);
 				mountIssue =
 					mounted && !mounted.view ? displayMountIssue(mounted.failure, mounted.direction) : '';
-				if (mounted?.view && !ui.sheet && !document.hidden)
+				if (mounted?.view && (live || !ui.sheet) && !document.hidden)
 					mountElapsed += live
 						? airborne(actions.jump)
 							? 0 // the mount's gait holds in the air
@@ -2088,6 +2111,7 @@
 
 <svelte:window
 	onkeyup={keyup}
+	onkeydown={popupKey}
 	onblur={stop}
 	onresize={stop}
 	onpointerdowncapture={pressOutside}
@@ -2144,7 +2168,8 @@
 	onkeydown={key}
 	onfocusout={() => {
 		if (handoff) return;
-		keys.clear();
+		// A sheet, menu or dialog taking focus leaves the held movement keys walking (popupKey).
+		if (experience.mode === 'preview' || !popupOpen()) keys.clear();
 		shifts.clear();
 		jumpKeys.clear();
 		actions.release('key');

@@ -1944,7 +1944,7 @@ test('resizing stops held live input without teleporting, while a view change re
 	await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
 });
 
-test('a held keyboard walk continues through a click on a control and ends when a menu takes the keyboard', async ({
+test('a held keyboard walk continues through a click on a control and while a menu or sheet is open', async ({
 	page
 }) => {
 	await landing(page);
@@ -1991,15 +1991,36 @@ test('a held keyboard walk continues through a click on a control and ends when 
 	await colors.click({ button: 'right' });
 	await stopped();
 	await page.keyboard.up('ArrowRight');
-	// A menu needs the keyboard itself: the walk ends there too.
+	// A menu takes focus, but held and new movement keys still steer the world under it; its arrows stay its own.
 	await world(page).focus();
 	await page.keyboard.down('d');
 	const again = await x();
 	await expect.poll(x).toBeGreaterThan(again + 10);
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	const menu = page.locator('#experience-options');
+	await expect(menu).toBeVisible();
 	await expect(world(page)).not.toBeFocused();
-	await stopped();
+	const underMenu = await x();
+	await expect.poll(x).toBeGreaterThan(underMenu + 10);
 	await page.keyboard.up('d');
+	await stopped();
+	await page.keyboard.down('a');
+	const left = await x();
+	await expect.poll(x).toBeLessThan(left - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	// A sheet opened during a walk keeps the world running for the keyboard too. The walk heads left, away from the
+	// world's right edge that the walks above reached.
+	await world(page).focus();
+	await page.keyboard.down('a');
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeVisible();
+	const underSheet = await x();
+	await expect.poll(x).toBeLessThan(underSheet - 10);
+	await page.keyboard.up('a');
+	await stopped();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({

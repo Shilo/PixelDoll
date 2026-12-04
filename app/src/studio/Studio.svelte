@@ -7,7 +7,7 @@
 	import './experience/theme.css';
 	import './experience/layout.css';
 	import './experience/hoverActions.css';
-	import { rememberActivation } from './experience/focus.ts';
+	import { ARROW_GROUPS, rememberActivation } from './experience/focus.ts';
 	import {
 		closeSettings,
 		closeSettingsAccount,
@@ -480,9 +480,7 @@
 		const t = e.target as HTMLElement;
 		// T2: arrow keys (Home/End) move between the options of a segmented control, tab list, radio group or a [data-arrows]
 		// rail (selection follows focus, WAI-ARIA) and between the rows of a menu (focus only)
-		const group = t.closest?.(
-			'[role=tablist], [role=radiogroup], .seg[role=group], [role=menu], [data-arrows]'
-		);
+		const group = t.closest?.(ARROW_GROUPS);
 		if (group && /^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(e.key)) {
 			const menu = group.getAttribute('role') === 'menu';
 			const all = [...group.querySelectorAll<HTMLElement>(menu ? '.row' : 'button')].filter(
