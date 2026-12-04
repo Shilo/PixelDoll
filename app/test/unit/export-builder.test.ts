@@ -423,9 +423,9 @@ test('PNG + JSON starts with only playback essentials and adds strips on request
 	const added = [...stripFiles.keys()].filter((name) => !files.has(name)).sort();
 	expect(added).toHaveLength(3);
 	[
-		/^strips\/base\/review_base_idle_south_strip1\.png$/,
-		/^strips\/hair\/review_hair_idle_south_strip1\.png$/,
-		/^strips\/hat\/review_hat_idle_south_strip1\.png$/
+		/^strips\/base\/review_base_idle_south_0e97_strip1\.png$/,
+		/^strips\/hair\/review_hair_idle_south_0e97_strip1\.png$/,
+		/^strips\/hat\/review_hat_idle_south_0e97_strip1\.png$/
 	].forEach((expected, index) => expect(added[index]).toMatch(expected));
 	for (const [name, data] of files)
 		if (name !== 'README.txt') expect(stripFiles.get(name), name).toEqual(data);

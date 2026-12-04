@@ -39,19 +39,32 @@ test('item directories and dotted layer suffixes keep sheet names distinct', () 
 	expect(sheetPath({ id: 'aux' }, { id: 'bg' }, 'con')).toBe('layers/_aux/_con.behind.png');
 	expect(
 		stripPath('hero', { id: 'cape' }, { id: 'bg' }, 'a'.repeat(101), 'south', 12, new Set())
-	).toMatch(/^strips\/cape\/hero_cape__[a-f0-9]{16}_south_behind_strip12\.png$/);
+	).toMatch(/^strips\/cape\/hero_cape__[a-f0-9]{16}_south_behind_0a4d_strip12\.png$/);
 });
 
 test('GameMaker strip stems stay readable and suffix only names that normalize alike', () => {
 	const taken = new Set<string>();
 	const name = (item: string, clip: string, layer: 'main' | 'bg' = 'main') =>
 		stripPath('7hero', { id: item }, { id: layer }, clip, 'south', 3, taken).split('/').at(-1)!;
-	expect(name('hat_1', 'walk')).toBe('pd_7hero_hat_1_walk_south_strip3.png');
-	expect(name('hat-1', 'walk')).toBe('pd_7hero_hat_1_walk_south_2_strip3.png');
-	expect(name('red', 'hat_walk')).toBe('pd_7hero_red_hat_walk_south_strip3.png');
-	expect(name('red_hat', 'walk')).toBe('pd_7hero_red_hat_walk_south_2_strip3.png');
-	expect(name('base~cape', 'walk')).toBe('pd_7hero_base_cape_walk_south_strip3.png');
-	expect(name('base~cape', 'walk', 'bg')).toBe('pd_7hero_base_cape_walk_south_behind_strip3.png');
+	expect(name('hat_1', 'walk')).toBe('pd_7hero_hat_1_walk_south_5c45_strip3.png');
+	expect(name('hat-1', 'walk')).toBe('pd_7hero_hat_1_walk_south_2_5c45_strip3.png');
+	expect(name('red', 'hat_walk')).toBe('pd_7hero_red_hat_walk_south_5c45_strip3.png');
+	expect(name('red_hat', 'walk')).toBe('pd_7hero_red_hat_walk_south_2_5c45_strip3.png');
+	expect(name('base~cape', 'walk')).toBe('pd_7hero_base_cape_walk_south_5c45_strip3.png');
+	expect(name('base~cape', 'walk', 'bg')).toBe(
+		'pd_7hero_base_cape_walk_south_behind_5c45_strip3.png'
+	);
+});
+
+test('characters that normalize or join alike keep distinct GameMaker strip names', () => {
+	const name = (character: string, item: string) =>
+		stripPath(character, { id: item }, { id: 'main' }, 'walk', 'south', 6, new Set())
+			.split('/')
+			.at(-1)!;
+	expect(name('fire-knight', 'cape')).toBe('fire_knight_cape_walk_south_34ae_strip6.png');
+	expect(name('fire_knight', 'cape')).toBe('fire_knight_cape_walk_south_abf9_strip6.png');
+	expect(name('knight', 'red_cape')).toBe('knight_red_cape_walk_south_c6e2_strip6.png');
+	expect(name('knight_red', 'cape')).toBe('knight_red_cape_walk_south_c2a4_strip6.png');
 });
 
 test('strip stems are unique across the whole export, counting empty strips', () => {
@@ -79,7 +92,7 @@ test('strip stems are unique across the whole export, counting empty strips', ()
 	const names = genericFiles({} as Project, m, sheets, { strips: true, baked: false }).map(
 		(file) => file.name
 	);
-	expect(names).toEqual(['strips/hat-1/hero_hat_1_walk_south_2_strip1.png']);
+	expect(names).toEqual(['strips/hat-1/hero_hat_1_walk_south_2_0a4d_strip1.png']);
 });
 
 async function fixture(): Promise<Project> {

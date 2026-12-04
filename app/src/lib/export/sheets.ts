@@ -28,6 +28,7 @@ import type {
 	Project
 } from '../store/manifest.ts';
 import { portablePathId } from './paths.ts';
+import { fileStemHash } from '../runtime/paths.js';
 
 export const sheetPath = (
 	item: Pick<Item, 'id'>,
@@ -39,7 +40,10 @@ export const sheetPath = (
 
 /** GameMaker names an imported sprite after its file name without the folder or `_stripN`, and sprite names are
  *  project-wide, so the stem names the character, item, clip and direction. `taken` holds the stems already used in
- *  this export: a stem that normalizes to one of them takes the first free `_2`, `_3`… suffix, in export order. */
+ *  this export: a stem that normalizes to one of them takes the first free `_2`, `_3`… suffix, in export order. A
+ *  short code from the exact character export ID ends the stem, so two characters in one game share a name only if
+ *  both their readable stems and their codes match, even when their IDs normalize alike (`fire-knight`, `fire_knight`)
+ *  or join alike (`knight` + `red_cape`, `knight_red` + `cape`). */
 export function stripPath(
 	character: string,
 	item: Pick<Item, 'id'>,
@@ -56,7 +60,7 @@ export function stripPath(
 	let stem = want;
 	for (let n = 2; taken.has(stem); n++) stem = `${want}_${n}`;
 	taken.add(stem);
-	return `strips/${portablePathId(item.id)}/${stem}_strip${cells}.png`;
+	return `strips/${portablePathId(item.id)}/${stem}_${fileStemHash(character).slice(0, 4)}_strip${cells}.png`;
 }
 
 function grid(

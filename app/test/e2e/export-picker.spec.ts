@@ -4689,7 +4689,7 @@ test('a linked project folder publishes, updates after changes, pauses on game e
 				const strips = await character.getDirectoryHandle('strips');
 				const base = await strips.getDirectoryHandle('base');
 				for await (const name of base.keys())
-					if (/_base_walk_south_strip2\.png$/.test(name)) return true;
+					if (/_base_walk_south_[a-f0-9]{4}_strip2\.png$/.test(name)) return true;
 				return false;
 			} catch (error) {
 				if (error instanceof DOMException && error.name === 'NotFoundError') return false;

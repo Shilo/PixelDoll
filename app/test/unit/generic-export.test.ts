@@ -221,23 +221,23 @@ test('encoded strips and oversized baked sheets match the compositor, including 
 	);
 	expect(strips).toEqual(
 		expect.arrayContaining([
-			expect.stringMatching(/^strips\/sword\/export_contract_sword_walk_west_strip2\.png$/)
+			expect.stringMatching(/^strips\/sword\/export_contract_sword_walk_west_ed26_strip2\.png$/)
 		])
 	);
 	expect(strips).not.toEqual(
 		expect.arrayContaining([
-			expect.stringMatching(/^strips\/sword\/export_contract_sword_strike_south_strip2\.png$/)
+			expect.stringMatching(/^strips\/sword\/export_contract_sword_strike_south_ed26_strip2\.png$/)
 		])
 	);
 	expect(strips).not.toEqual(
 		expect.arrayContaining([
-			expect.stringMatching(/^strips\/base\/export_contract_base_strike_east_strip2\.png$/)
+			expect.stringMatching(/^strips\/base\/export_contract_base_strike_east_ed26_strip2\.png$/)
 		])
 	);
 	const west = await decodePngBytes(
 		files.get(
 			strips.find((path) =>
-				/^strips\/sword\/export_contract_sword_walk_west_strip2\.png$/.test(path)
+				/^strips\/sword\/export_contract_sword_walk_west_ed26_strip2\.png$/.test(path)
 			)!
 		)!
 	);
@@ -364,7 +364,7 @@ test('sparse moves remain exportable and empty moves produce an explicit playbac
 	expect(result.warnings).toContain('strike: No body frames to play.');
 	expect(
 		result.entries.some((e) =>
-			/^strips\/base\/export_contract_base_walk_south_strip2\.png$/.test(e.name)
+			/^strips\/base\/export_contract_base_walk_south_ed26_strip2\.png$/.test(e.name)
 		)
 	).toBe(true);
 });

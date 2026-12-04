@@ -931,10 +931,10 @@ Manifest IDs do not change. For example, outfit `aux` and move `con` resolve to
 contain dots. GameMaker strips use a letter-led, bounded stem containing only lowercase letters, digits and
 underscores, built from the character, item, clip and direction. GameMaker drops the folder and names sprites
 project-wide, so a stem that normalizes like an earlier one in the export takes the first free `_2`, `_3`… suffix,
-in export order, counting strips left out because they are empty. Names are unique within one export only: two
-characters can clash in one GameMaker project when their IDs differ only by `-` and `_`, or when a character ID plus an
-item ID joins like another pair (`knight` + `red_cape` and `knight_red` + `cape`); rename one export ID to fix it.
-The terminal `_strip<N>` gives GameMaker the number of stored cells. Baked integrations derive paths from `export.baked` and animation IDs
+in export order, counting strips left out because they are empty. The stem ends with the first 4 hex digits of
+`fileStemHash` of the exact character export ID, so characters whose IDs normalize alike (`fire-knight`, `fire_knight`)
+or join alike (`knight` + `red_cape`, `knight_red` + `cape`) keep distinct names in one GameMaker project, for example
+`knight_red_cape_walk_south_c6e2_strip6.png`. The terminal `_strip<N>` gives GameMaker the number of stored cells. Baked integrations derive paths from `export.baked` and animation IDs
 using this rule (`bakedSheetPath` in `app/src/lib/export/paths.ts`).
 
 The downloaded ZIP uses the character's display name, for example `Jorge.pixeldoll.zip`.
@@ -961,7 +961,7 @@ filesystems. Inside the archive, manifests and asset paths use the export IDs.
   phaser-ae/  paperdoll.js, paperdoll.d.ts, types.d.ts, assets.json, README.txt
   javascript/ paperdoll.mjs, paperdoll.d.mts, types.d.ts, example.html, README.txt
   gdevelop/   game.json, Paperdoll.js, images/<registered-frame>.png, README.txt
-  strips/<item>/<character>_<item>_<anim>_<dir>[_behind][_<n>]_strip<N>.png # optional PNG + JSON strips
+  strips/<item>/<character>_<item>_<anim>_<dir>[_behind][_<n>]_<code>_strip<N>.png # optional PNG + JSON strips
   aseprite/   <name>.aseprite, README.txt          # B11: layered, zero-code path (§6.5)
 ```
 
@@ -1133,7 +1133,7 @@ match the first outfit's sheets with 0 differing pixels in the v1 S1, S2 and S5 
 ### 6.6 Generic
 
 - `manifest.json` and the shared grids are the portable deliverables. Optional
-  `strips/<item>/<character>_<item>_<anim>_<dir>[_behind][_<n>]_strip<N>.png` support GameMaker's `_stripN` convention.
+  `strips/<item>/<character>_<item>_<anim>_<dir>[_behind][_<n>]_<code>_strip<N>.png` support GameMaker's `_stripN` convention.
   Any engine: one sprite per layer. Advance the playlist (`frames[].cell`, held for `frames[].ms`), respecting `loop`;
   a sheet column is a source cell, not necessarily the next playback frame. Draw in resolved-z order, using
   `(worldPivot.x - layer.pivot.x, worldPivot.y - layer.pivot.y)` as each layer's top-left. Default colors are baked into

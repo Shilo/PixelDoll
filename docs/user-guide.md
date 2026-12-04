@@ -477,7 +477,8 @@ A layered ZIP holds `manifest.json`, a `README.txt` quick start, `AGENTS.md` for
   `layers/base/` is the character's body, and a part drawn behind the body ends in `.behind.png`.
 - `outfits/<outfit>/<move>.png`: the finished character per outfit, with **Include dressed character sheets**.
 - `strips/<item>/`: one PNG per direction row, with **Include direction strips**. GameMaker names sprites after these
-  files; if two characters' strips clash in one GameMaker project, change one character's Export ID.
+  files, such as `knight_red_cape_walk_south_c6e2_strip6.png`; the short code before `_strip6` belongs to the
+  character, so several characters can share one GameMaker project.
 - `.pixeldoll/`: the editable copy, with **Include PixelDoll project**.
 - A folder for the chosen engine, such as `godot/` or `unity/`.
 

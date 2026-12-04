@@ -17,7 +17,7 @@ includes the selected engine guide, and CLAUDE.md contains `@AGENTS.md`.
     <item>/<clip>[.behind].lower.png
     <item>/<clip>[.behind].upper.png
   outfits/<outfit>/<clip>.png
-  strips/<item>/<character>_<item>_<clip>_<direction>[_behind][_<n>]_strip<count>.png
+  strips/<item>/<character>_<item>_<clip>_<direction>[_behind][_<n>]_<code>_strip<count>.png
   .pixeldoll/
     project.json
     cells/<rgba-sha256>.png

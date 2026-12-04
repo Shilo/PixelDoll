@@ -358,7 +358,7 @@ export function packageReadme(
 			);
 		if (has('strips/'))
 			contents.push(
-				'strips/ holds horizontal direction rows. _stripN gives the stored cell count; GameMaker names each sprite after the rest of the file name.'
+				'strips/ holds horizontal direction rows. _stripN gives the stored cell count; GameMaker names each sprite after the rest of the file name. The 4-character code before _stripN keeps different characters apart in one project.'
 			);
 		if (has('gdevelop/images/'))
 			contents.push(
