@@ -55,7 +55,7 @@ this file first, then the doc for your engine in docs/, which names the files to
 ## Play mode actions: idle, walk, run, jump, attack
 
 PixelDoll's Play mode lets the person pick which clip the character uses for each action, with fallbacks (Run uses
-Walk when there is no run clip; Attack and Jump use a short clip made from Run's or Walk's frames, such as walk-attack). manifest.json carries those choices in export.roles, and every runtime plays them
+Walk when there is no run clip; Attack and Jump use a short clip made from Run's, Walk's or Idle's frames, such as walk-attack). manifest.json carries those choices in export.roles, and every runtime plays them
 the way Play mode does. Prefer them over hard-coded clip ids whenever the game has idle, walk, run, jump or attack.
 
 - Ask for the action and where the character goes or aims: one of the eight compass directions (south, south-east,
@@ -92,7 +92,8 @@ the way Play mode does. Prefer them over hard-coded clip ids whenever the game h
   again in clips and facings where it is complete. A hidden item also stops hiding other slots for those frames, so hair
   can show under an incomplete hood. Export notes name each item and view hidden this way so it can be fixed.
 - When the action has nothing to play, the JavaScript-family runtimes throw before changing anything; Godot returns {}
-  and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first.
+  and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first. Play mode then
+  holds the current pose: through the flight for a jump, for an attack's length (280 to 360 ms) for an attack.
 - Not exported: Play mode's run speed, jump timing and mounts.
 - An export made without Play mode data has no export.roles: play clips by id with play().
 
