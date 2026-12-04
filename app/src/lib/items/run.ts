@@ -1260,19 +1260,27 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 				frames.push(bytesToBase64(await encodePngBytes(frame)));
 			} else frames.push(await blobB64(dressed.sha));
 		}
-		const slot = requireSlot(ctx.rec.manifest, d.spec.slot);
 		const mark = c.kind === 'dress' && heldSkel(slot, d.spec.method);
+		const mannequin = (key: string) =>
+			padImg(inputCell(baseCell(ctx, key, c.kind === 'dress'), route), pad);
 		const targets = c.cells.map((key) => {
-			const im = padImg(inputCell(baseCell(ctx, key, c.kind === 'dress'), route), pad),
+			const im = mannequin(key),
 				rest = rig.rest?.[key.split('/')[1] as DirectionName]?.keypoints;
 			if (mark && !hasAll(rest)) throw new Error(`${key}: no rest pose to mark the held hand`);
 			return mark ? markHand(im, rest!, slot, rig.cell, pad) : im;
 		});
-		// A held look's new views carry the wrist dot only when every one of them can, so the one prompt stays true.
+		// A held look's new views carry the wrist dot only when every one of them can, and the design they copy was dressed
+		// with one too, so the one prompt stays true for every frame.
 		const lookMarks = d.variation
 			? c.cells.map((key, i) => markHeldLook(ctx, slot, key as CellKey, targets[i], pad))
 			: [];
-		const lookMarked = lookMarks.length > 0 && lookMarks.every(Boolean);
+		const design = d.variation?.plan.cell;
+		const lookMarked =
+			lookMarks.length > 0 &&
+			lookMarks.every(Boolean) &&
+			(!design ||
+				!anchored(k, c.kind) ||
+				!!markHeldLook(ctx, slot, design, mannequin(design), pad));
 		for (const [i, im] of targets.entries())
 			frames.push(bytesToBase64(await encodePngBytes(lookMarked ? lookMarks[i]! : im)));
 		// held (S5): dress the marked rest views on the padded canvas, held naturally, one held item

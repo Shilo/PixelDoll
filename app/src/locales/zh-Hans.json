@@ -3080,7 +3080,7 @@
 		"finishUnavailable": "暂时无法添加这个款式。",
 		"newPreviews": "新款式",
 		"newLooksDescription": "预览同一件装备的多种设计，再完成你最喜欢的款式。",
-		"heldNoJoints": "PixelDoll 还无法标记这个角色的手部，因此某些造型可能会把装备拿在另一只手上。设置角色的关节即可解决。",
+		"heldNoJoints": "PixelDoll 还无法标记这个角色的手部，因此某些造型可能会把装备放在另一只手上或手的旁边。设置角色的关节即可解决。",
 		"tryingOnName": "正在试穿{name}",
 		"backToEquipped": "返回当前装备",
 		"showEquippedItems": "显示已装备的物品",

@@ -30,6 +30,7 @@ import {
 	itemRoute,
 	markHand,
 	meanSideGens,
+	cellKeypoints,
 	observedKeypoints,
 	packGrid,
 	padImg,
@@ -234,7 +235,9 @@ export function markHeldLook(ctx: RigCtx, slot: Slot, cell: CellKey, im: Img, pa
 		isBodyGuideInvalidated(ctx.rec.manifest, ctx.rec.bodyFitting, cell, 'skeleton')
 	)
 		return undefined;
-	const keypoints = standingCellKeypoints(ctx, cell);
+	// The requested joints, as ordinary held items and the G8 grip review use: a dot on the measured wrist could disagree
+	// with G8 and flag a correctly held look as the other hand.
+	const keypoints = cellKeypoints(ctx.rec.manifest.rig, cell) ?? standingCellKeypoints(ctx, cell);
 	if (!hasAll(keypoints)) return undefined;
 	try {
 		return markHand(im, keypoints!, slot, ctx.rec.manifest.rig.cell, pad);

@@ -3080,7 +3080,7 @@
 		"finishUnavailable": "Desain ini belum bisa ditambahkan.",
 		"newPreviews": "Desain baru",
 		"newLooksDescription": "Pratinjau beberapa desain untuk item yang sama, lalu selesaikan desain favoritmu.",
-		"heldNoJoints": "PixelDoll belum bisa menandai tangan karakter ini, jadi sebuah tampilan bisa memegang item di tangan yang lain. Siapkan sendi karakter untuk memperbaikinya.",
+		"heldNoJoints": "PixelDoll belum bisa menandai tangan karakter ini, jadi sebuah tampilan bisa menaruh item di tangan yang lain atau di samping tangan. Siapkan sendi karakter untuk memperbaikinya.",
 		"tryingOnName": "Mencoba {name}",
 		"backToEquipped": "Kembali ke perlengkapan",
 		"showEquippedItems": "Tampilkan item yang dipakai",
