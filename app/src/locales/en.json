@@ -4481,6 +4481,17 @@
 			"one": "Show the {count} file this removes",
 			"other": "Show the {count} files this removes"
 		},
+		"keptFiles": {
+			"one": "Show the {count} file this leaves as is",
+			"other": "Show the {count} files this leaves as is"
+		},
+		"replaceTheirs": {
+			"one": "Replace {count} file that PixelDoll didn’t write here or that changed since",
+			"other": "Replace {count} files that PixelDoll didn’t write here or that changed since"
+		},
+		"otherExport": "This folder holds another character’s export. Choose a different folder, unless it is this character’s own from before.",
+		"useFolder": "Use {folder}",
+		"blocked": "Something in this folder is in the way of these files, such as a folder, a link or a name that differs only in letter case. Choose a different folder.",
 		"phaseReviewing": "Reading {branch}…",
 		"phaseChecking": "Checking {branch}…",
 		"phaseUploading": "Uploading files: {done} of {total}",
@@ -4495,7 +4506,7 @@
 		"pullRequestOpened": "Pull request opened into {branch}.",
 		"upToDate": "{folder} already matches this export. Nothing was committed.",
 		"viewFolder": "View folder",
-		"exportFolderHint": "The export replaces everything in this folder, in one commit.",
+		"exportFolderHint": "One commit adds and updates this export’s files. Your other files in the folder stay.",
 		"viewPullRequest": "View pull request",
 		"viewCommit": "View commit",
 		"reviewDestination": "Review destination",

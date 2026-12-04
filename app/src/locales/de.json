@@ -4478,6 +4478,17 @@
 			"one": "Die {count} Datei anzeigen, die entfernt wird",
 			"other": "Die {count} Dateien anzeigen, die entfernt werden"
 		},
+		"keptFiles": {
+			"one": "Die {count} Datei anzeigen, die unverändert bleibt",
+			"other": "Die {count} Dateien anzeigen, die unverändert bleiben"
+		},
+		"replaceTheirs": {
+			"one": "{count} Datei ersetzen, die nicht von PixelDoll stammt oder seitdem geändert wurde",
+			"other": "{count} Dateien ersetzen, die nicht von PixelDoll stammen oder seitdem geändert wurden"
+		},
+		"otherExport": "Dieser Ordner enthält den Export einer anderen Figur. Wähle einen anderen Ordner, außer es ist ein früherer Export dieser Figur.",
+		"useFolder": "{folder} verwenden",
+		"blocked": "Etwas in diesem Ordner steht diesen Dateien im Weg, etwa ein Ordner, ein Link oder ein Name, der sich nur in Groß- und Kleinschreibung unterscheidet. Wähle einen anderen Ordner.",
 		"phaseReviewing": "{branch} wird gelesen…",
 		"phaseChecking": "{branch} wird geprüft…",
 		"phaseUploading": "Dateien werden hochgeladen: {done} von {total}",
@@ -4492,7 +4503,7 @@
 		"pullRequestOpened": "Pull Request für {branch} geöffnet.",
 		"upToDate": "{folder} entspricht bereits diesem Export. Es wurde nichts committet.",
 		"viewFolder": "Ordner ansehen",
-		"exportFolderHint": "Der Export ersetzt alles in diesem Ordner in einem Commit.",
+		"exportFolderHint": "Ein Commit fügt die Dateien dieses Exports hinzu und aktualisiert sie. Deine anderen Dateien im Ordner bleiben erhalten.",
 		"viewPullRequest": "Pull Request ansehen",
 		"viewCommit": "Commit ansehen",
 		"reviewDestination": "Ziel prüfen",

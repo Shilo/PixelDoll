@@ -1,7 +1,9 @@
 <script lang="ts">
 	// Commit an export to a GitHub folder: choose the destination, review exactly what changes at the branch head that was
-	// read, then confirm. The folder is replaced in one commit (or one pull request). A head that moved since the review is
-	// reviewed again and confirmed again; a write GitHub did not confirm is checked before it can be tried again.
+	// read, then confirm. One commit (or one pull request) writes the export's files and removes only files this
+	// character's last export wrote there, unchanged since (planExport); everything else in the folder stays. A head that
+	// moved since the review is reviewed again and confirmed again; a write GitHub did not confirm is checked before it can
+	// be tried again.
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import { displayError } from '../lib/i18n.ts';
@@ -15,13 +17,17 @@
 	import { SyncError } from '../lib/sync/providers/types.ts';
 	import { foldersOverlap, TEAM_FOLDER } from '../lib/sync/team-folder.ts';
 	import {
+		exportChanges,
+		exportNeedsDecision,
 		GitHubApi,
 		GitHubUncertainWrite,
 		type GitHubBranch,
 		type GitHubBranchOption,
+		type GitHubExportOwner,
 		type GitHubExportPreview,
 		type GitHubRepository
 	} from '../lib/sync/providers/github-api.ts';
+	import { sha256 } from '../lib/image/hash.ts';
 	import type { Engine } from '../lib/store/manifest.ts';
 	import type { ZipEntry } from '../lib/store/zip.ts';
 	import { SYNC_CONFIG } from '../lib/sync/config.ts';
@@ -54,6 +60,7 @@
 		head: GitHubBranch;
 		folder: string;
 		preview: GitHubExportPreview;
+		owner: GitHubExportOwner;
 		pullRequest: boolean;
 	}
 
@@ -76,6 +83,8 @@
 	let branch = $state('');
 	let folder = $state('');
 	let review = $state.raw<Review>();
+	/** The user approved replacing the files this review lists as not PixelDoll's. Each new review asks again. */
+	let replaceTheirs = $state(false);
 	let message = $state('');
 	let busy = $state(false);
 	let phase = $state<Phase>();
@@ -95,12 +104,28 @@
 	let library: Awaited<ReturnType<typeof connectedTeamLibrary>>;
 
 	const destinationFolder = $derived(folder.trim().replace(/^\/+|\/+$/g, ''));
+	const defaultFolder = $derived(`pixeldoll/${fileId}/${format}`);
+	/** Another folder for this character when one holds someone else's export: stable per character and folder. */
+	const otherFolder = $derived.by(() => {
+		if (!review) return;
+		const suffix = '_' + review.owner.character.slice(0, 4);
+		return review.folder === defaultFolder
+			? `pixeldoll/${fileId}${suffix}/${format}`
+			: review.folder + suffix;
+	});
+	const replaced = $derived(
+		review ? review.preview.replaced.length + review.preview.overwritten.length : 0
+	);
+	const blockedReview = $derived(
+		!!review &&
+			(review.preview.blocked.length > 0 ||
+				(review.preview.overwritten.length > 0 && !replaceTheirs))
+	);
 	const changes = $derived(
 		review &&
 			[
 				review.preview.added.length && t('github.added', { count: review.preview.added.length }),
-				review.preview.replaced.length &&
-					t('github.replaced', { count: review.preview.replaced.length }),
+				replaced && t('github.replaced', { count: replaced }),
 				review.preview.removed.length &&
 					t('github.removed', { count: review.preview.removed.length }),
 				review.preview.unchanged && t('github.unchangedFiles', { count: review.preview.unchanged })
@@ -160,7 +185,7 @@
 	}
 
 	onMount(() => {
-		folder = resume.folder ?? `pixeldoll/${fileId}/${format}`;
+		folder = resume.folder ?? defaultFolder;
 		message = t('github.defaultMessage', { character, format: formatName });
 		void load(resume);
 	});
@@ -185,10 +210,7 @@
 				...resume,
 				repo: repo?.id,
 				branch: branch || undefined,
-				folder:
-					destinationFolder === `pixeldoll/${fileId}/${format}`
-						? undefined
-						: destinationFolder || undefined
+				folder: destinationFolder === defaultFolder ? undefined : destinationFolder || undefined
 			});
 			await connectGitHub();
 		});
@@ -242,17 +264,21 @@
 			review = undefined;
 			return;
 		}
-		const preview = await github.previewSubtree(fresh, current.treeSha, path, entries);
+		// The character's storage ID never leaves the device as is: its digest only tells its exports apart.
+		const owner = { character: (await sha256(resume.character)).slice(0, 16), format };
+		const preview = await github.previewSubtree(fresh, current.treeSha, path, entries, owner);
 		const next: Review = {
 			repo: { ...fresh, canOpenPullRequest: destination.canOpenPullRequest },
 			head: current,
 			folder: path,
 			preview,
+			owner,
 			pullRequest: current.protected || previous?.pullRequest === true
 		};
 		if (previous && previous.head.sha !== current.sha) moved = true;
 		uncertain = false;
-		if (!preview.added.length && !preview.replaced.length && !preview.removed.length) {
+		replaceTheirs = false;
+		if (!exportChanges(preview) && !exportNeedsDecision(preview)) {
 			receipt = { kind: 'unchanged', folder: path, branch: current.name };
 			review = undefined;
 		} else review = next;
@@ -266,6 +292,15 @@
 		moved = false;
 		leftBranch = undefined;
 		void run(() => readReview(github, destination, branch, path));
+	}
+
+	/** Review this export in another folder of the same destination. */
+	function reviewIn(previous: Review, path: string) {
+		const github = api;
+		if (!github) return;
+		folder = path;
+		moved = false;
+		void run(() => readReview(github, previous.repo, previous.head.name, path));
 	}
 
 	/** Review the same destination again from its current head. */
@@ -283,6 +318,7 @@
 		const subject = message.trim();
 		if (!github || !reviewed || !subject) return;
 		if (uncertain) return recheck(reviewed);
+		if (blockedReview) return;
 		moved = false;
 		void run(async () => {
 			phase = 'checking';
@@ -298,6 +334,12 @@
 					expectedHead: reviewed.head,
 					expectedRepository: reviewed.repo,
 					reserved: reserved(reviewed.repo, reviewed.head.name),
+					owner: reviewed.owner,
+					overwrite: new Map(
+						replaceTheirs
+							? reviewed.preview.overwritten.map(({ path, found }) => [path, found])
+							: []
+					),
 					onFile: (count) => {
 						completedFiles = count;
 						phase = count >= entries.length ? 'committing' : 'uploading';
@@ -345,6 +387,14 @@
 	}
 </script>
 
+{#snippet paths(list: readonly string[])}
+	<div class="paths">
+		<ul>
+			{#each list as path (path)}<li><bdi>{path}</bdi></li>{/each}
+		</ul>
+	</div>
+{/snippet}
+
 {#snippet footer()}
 	{#if receipt}
 		<button type="button" class="bu-btn" data-variant="primary" onclick={onclose}>
@@ -355,7 +405,7 @@
 			type="button"
 			class="bu-btn"
 			data-variant="primary"
-			disabled={busy || (!uncertain && !message.trim())}
+			disabled={busy || (!uncertain && (!message.trim() || blockedReview))}
 			onclick={publish}
 		>
 			{uncertain
@@ -453,18 +503,51 @@
 				{#if walkChanged}
 					<p class="bu-muted">{t('github.walkChanged')}</p>
 				{/if}
+				{#if review.preview.otherExport}
+					<div class="bu-notice" data-size="compact" data-tone="warning" role="alert">
+						<TriangleAlert size={16} aria-hidden="true" /><span>{t('github.otherExport')}</span>
+					</div>
+					{#if otherFolder && otherFolder !== review.folder}
+						<button
+							type="button"
+							class="bu-btn"
+							data-variant="outline"
+							disabled={busy}
+							onclick={() => reviewIn(review!, otherFolder!)}
+							>{t('github.useFolder', { folder: otherFolder })}</button
+						>
+					{/if}
+				{/if}
+				{#if review.preview.blocked.length}
+					<div class="bu-notice" data-size="compact" data-tone="warning" role="alert">
+						<TriangleAlert size={16} aria-hidden="true" /><span>{t('github.blocked')}</span>
+					</div>
+					{@render paths(review.preview.blocked)}
+				{:else if review.preview.overwritten.length}
+					<label class="check">
+						<input type="checkbox" bind:checked={replaceTheirs} disabled={busy} />
+						<span>{t('github.replaceTheirs', { count: review.preview.overwritten.length })}</span>
+					</label>
+					{@render paths(review.preview.overwritten.map(({ path }) => path))}
+				{/if}
 				{#if review.preview.removed.length}
-					<details class="disclosure removed">
+					<details class="disclosure files">
 						<summary
 							><ChevronRight size={14} aria-hidden="true" />{t('github.removedFiles', {
 								count: review.preview.removed.length
 							})}</summary
 						>
-						<div>
-							<ul>
-								{#each review.preview.removed as path (path)}<li><bdi>{path}</bdi></li>{/each}
-							</ul>
-						</div>
+						{@render paths(review.preview.removed)}
+					</details>
+				{/if}
+				{#if review.preview.kept.length}
+					<details class="disclosure files">
+						<summary
+							><ChevronRight size={14} aria-hidden="true" />{t('github.keptFiles', {
+								count: review.preview.kept.length
+							})}</summary
+						>
+						{@render paths(review.preview.kept)}
 					</details>
 				{/if}
 				{#if review.repo.visibility === 'public' || (!review.repo.visibility && !review.repo.private)}
@@ -626,12 +709,13 @@
 	.changes {
 		font-weight: 600;
 	}
-	.removed ul {
+	.paths ul {
 		max-block-size: 160px;
 		margin: 0;
 		padding-inline-start: 20px;
 		overflow: auto;
 	}
+
 	.links {
 		display: flex;
 		align-items: center;

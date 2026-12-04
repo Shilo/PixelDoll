@@ -4561,6 +4561,44 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	expect(apiRequests).toEqual([]);
 });
 
+test('Export notes another saved character with the same Export ID and renames from there', async ({
+	page
+}, info) => {
+	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
+		.baseURL!;
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await page.route('https://*.pixellab.ai/**', (route) => route.abort());
+	await openStudio(page, dev);
+	// Two characters can share an Export ID, for example after Cloud Sync brings one in from another device.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+		const first = await state.copyDemo();
+		const alias = state.store.projects.find((entry) => entry.id === first)!.exportId;
+		await state.copyDemo();
+		await state.saveIdentity(state.doc.id, {}, undefined, alias);
+	});
+	if (await page.locator('.customize-action').isVisible())
+		await page.locator('.customize-action').click();
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
+	const notice = sheet.getByText('Another character in this workspace uses this Export ID.', {
+		exact: false
+	});
+	await expect(notice).toBeVisible();
+	await sheet.getByRole('button', { name: 'Rename…', exact: true }).click();
+	const rename = page.getByRole('dialog', { name: 'Rename character', exact: true });
+	await rename.locator('summary').click();
+	await rename.getByRole('textbox', { name: 'Export ID' }).fill('adventurer_rival');
+	await rename.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(rename).toHaveCount(0);
+	await expect(sheet).toBeVisible();
+	await expect(notice).toHaveCount(0);
+});
+
 test('RPG Maker walk choice updates omissions and accepted artwork findings', async ({
 	page
 }, info) => {

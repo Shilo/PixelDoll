@@ -4359,6 +4359,15 @@
 		"removedFiles": {
 			"other": "삭제되는 파일 {count}개 보기"
 		},
+		"keptFiles": {
+			"other": "그대로 두는 파일 {count}개 보기"
+		},
+		"replaceTheirs": {
+			"other": "PixelDoll이 쓰지 않았거나 그 뒤로 바뀐 파일 {count}개 바꾸기"
+		},
+		"otherExport": "이 폴더에는 다른 캐릭터의 내보내기가 있어요. 이 캐릭터의 이전 내보내기가 아니라면 다른 폴더를 선택하세요.",
+		"useFolder": "다음 폴더 사용: {folder}",
+		"blocked": "폴더, 링크, 대소문자만 다른 이름 등 이 폴더의 무언가가 이 파일들을 막고 있어요. 다른 폴더를 선택하세요.",
 		"phaseReviewing": "{branch} 읽는 중…",
 		"phaseChecking": "{branch} 확인 중…",
 		"phaseUploading": "파일 업로드 중: {total}개 중 {done}개",
@@ -4373,7 +4382,7 @@
 		"pullRequestOpened": "{branch}로 풀 리퀘스트를 열었습니다.",
 		"upToDate": "{folder}이(가) 이미 이 내보내기와 같습니다. 커밋하지 않았습니다.",
 		"viewFolder": "폴더 보기",
-		"exportFolderHint": "내보내기는 이 폴더의 모든 내용을 한 번의 커밋으로 교체합니다.",
+		"exportFolderHint": "커밋 한 번으로 이 내보내기의 파일을 추가하고 업데이트해요. 폴더의 다른 파일은 그대로 남아요.",
 		"viewPullRequest": "풀 리퀘스트 보기",
 		"viewCommit": "커밋 보기",
 		"reviewDestination": "대상 검토",

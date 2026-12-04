@@ -45,7 +45,15 @@
 		type ExportSettings
 	} from '../lib/store/export-settings.ts';
 	import type { DirectionName, Engine } from '../lib/store/manifest.ts';
-	import { ui, doc, store, toast, lookWithSharedPreviews } from './state.svelte.ts';
+	import {
+		ui,
+		doc,
+		store,
+		toast,
+		lookWithSharedPreviews,
+		characterExportIdHolder,
+		openRename
+	} from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
 	import { ChevronRight, CodeXml, Download, Github, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
@@ -313,6 +321,13 @@
 	let includeEditable = $state(resumeGitHub?.includeEditable === true);
 	const exportView = $derived(store.project && lookWithSharedPreviews(store.project));
 	const m = $derived(exportView?.project.manifest);
+	/** Another saved character exports under this one's Export ID: both can't go in the same game. */
+	const sharedExportId = $derived(
+		!!characterExportIdHolder(
+			doc.id,
+			store.projects.find((entry) => entry.id === doc.id && !entry.demo)?.exportId
+		)
+	);
 	const sharedNames = $derived(
 		exportView
 			? [
@@ -1150,6 +1165,18 @@
 							/>{#if PLAY_ROLE_ENGINES.has(engine)}
 								{' '}{t('export.sheet.playModeNote')}{/if}
 						</p>{/if}
+					{#if sharedExportId}
+						<div class="bu-notice export-id-notice" data-size="compact" data-tone="neutral">
+							<span>{t('renameSheet.characterIdConflict')}</span>
+							<button
+								type="button"
+								class="bu-btn"
+								data-variant="outline"
+								data-trail="export.rename"
+								onclick={() => openRename(doc.id, { back: 'export' })}>{t('toolbar.rename')}</button
+							>
+						</div>
+					{/if}
 					{#if walks.length > 1}<label class="field"
 							><span class="label small">{t('export.settings.walkMove')}</span><select
 								class="bu-input input"
@@ -1531,6 +1558,15 @@
 	.export-description {
 		margin: 0;
 		min-height: 3em;
+	}
+	.export-id-notice {
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.export-id-notice > span {
+		flex: 1 1 16em;
 	}
 	@media (max-width: 420px) {
 		.export-target {

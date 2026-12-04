@@ -4359,6 +4359,15 @@
 		"removedFiles": {
 			"other": "Tampilkan {count} file yang dihapus"
 		},
+		"keptFiles": {
+			"other": "Tampilkan {count} file yang dibiarkan apa adanya"
+		},
+		"replaceTheirs": {
+			"other": "Ganti {count} file yang tidak ditulis PixelDoll di sini atau yang sudah berubah sejak itu"
+		},
+		"otherExport": "Folder ini berisi ekspor karakter lain. Pilih folder lain, kecuali ini ekspor sebelumnya dari karakter ini.",
+		"useFolder": "Gunakan {folder}",
+		"blocked": "Ada sesuatu di folder ini yang menghalangi file-file ini, seperti folder, tautan, atau nama yang hanya berbeda huruf besar dan kecilnya. Pilih folder lain.",
 		"phaseReviewing": "Membaca {branch}…",
 		"phaseChecking": "Memeriksa {branch}…",
 		"phaseUploading": "Mengunggah file: {done} dari {total}",
@@ -4373,7 +4382,7 @@
 		"pullRequestOpened": "Pull request ke {branch} dibuka.",
 		"upToDate": "{folder} sudah sama dengan ekspor ini. Tidak ada commit.",
 		"viewFolder": "Lihat folder",
-		"exportFolderHint": "Ekspor mengganti semua isi folder ini dalam satu commit.",
+		"exportFolderHint": "Satu commit menambahkan dan memperbarui file ekspor ini. File Anda yang lain di folder ini tetap ada.",
 		"viewPullRequest": "Lihat pull request",
 		"viewCommit": "Lihat commit",
 		"reviewDestination": "Tinjau tujuan",

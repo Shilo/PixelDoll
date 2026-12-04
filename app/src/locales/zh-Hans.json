@@ -4359,6 +4359,15 @@
 		"removedFiles": {
 			"other": "查看将删除的 {count} 个文件"
 		},
+		"keptFiles": {
+			"other": "查看保持不变的 {count} 个文件"
+		},
+		"replaceTheirs": {
+			"other": "替换 {count} 个不是 PixelDoll 写入的或之后被修改过的文件"
+		},
+		"otherExport": "此文件夹中有另一个角色的导出。除非这是此角色之前的导出，否则请选择其他文件夹。",
+		"useFolder": "使用 {folder}",
+		"blocked": "此文件夹中的某些内容（例如文件夹、链接或仅大小写不同的名称）妨碍了这些文件。请选择其他文件夹。",
 		"phaseReviewing": "正在读取 {branch}…",
 		"phaseChecking": "正在检查 {branch}…",
 		"phaseUploading": "正在上传文件：{done} / {total}",
@@ -4373,7 +4382,7 @@
 		"pullRequestOpened": "已向 {branch} 发起拉取请求。",
 		"upToDate": "{folder} 已与此导出一致，未进行提交。",
 		"viewFolder": "查看文件夹",
-		"exportFolderHint": "导出会在一次提交中替换此文件夹中的全部内容。",
+		"exportFolderHint": "一次提交会添加并更新此导出的文件。文件夹中的其他文件会保留。",
 		"viewPullRequest": "查看拉取请求",
 		"viewCommit": "查看提交",
 		"reviewDestination": "检查目标",

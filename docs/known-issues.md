@@ -334,6 +334,12 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Project folder: an older tab stops instead of downgrading.** Once a newer PixelDoll tab has updated a folder's shared
   runtime, older tabs pause that folder with a Reload message. Separate browser profiles do not share PixelDoll's records,
   so another profile sees the runtime as files it did not write and asks before replacing them.
+- **GitHub export: files from exports before its record stay.** A folder exported before PixelDoll recorded its files
+  (`.pixeldoll-export.json`) is adopted at the paths the next export writes. Files only an older export wrote, such as a
+  deleted move's sheets or the old `sprites/` layout, are listed as left as is and stay until you delete them, because
+  nothing proves PixelDoll wrote them. The same goes for any file the record does not list.
+- **GitHub export: a file and a folder swapping places stops the export.** If a new export writes a folder where its last
+  one wrote a file (or the reverse), the review lists the path as in the way. Delete it on GitHub, then export again.
 - **Aseprite repeat metadata.** Play animation once exports tag repeat `1`; looping exports repeat `0`, which loops in the editor. Aseprite interprets `0` as unspecified for its own later export, so users must choose repetition there when exporting again. See [Aseprite tag repeats](https://www.aseprite.org/api/tag#tagrepeats).
 
 ## Imports

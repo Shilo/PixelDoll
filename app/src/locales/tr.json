@@ -4478,6 +4478,17 @@
 			"one": "Kaldırılacak {count} dosyayı göster",
 			"other": "Kaldırılacak {count} dosyayı göster"
 		},
+		"keptFiles": {
+			"one": "Olduğu gibi kalan {count} dosyayı göster",
+			"other": "Olduğu gibi kalan {count} dosyayı göster"
+		},
+		"replaceTheirs": {
+			"one": "PixelDoll’un buraya yazmadığı veya sonradan değişen {count} dosyayı değiştir",
+			"other": "PixelDoll’un buraya yazmadığı veya sonradan değişen {count} dosyayı değiştir"
+		},
+		"otherExport": "Bu klasörde başka bir karakterin dışa aktarması var. Bu karakterin önceki bir dışa aktarması değilse farklı bir klasör seçin.",
+		"useFolder": "Şu klasörü kullan: {folder}",
+		"blocked": "Bu klasördeki bir şey bu dosyaların önünde duruyor; örneğin bir klasör, bir bağlantı veya yalnızca büyük/küçük harfle farklılaşan bir ad. Farklı bir klasör seçin.",
 		"phaseReviewing": "{branch} okunuyor…",
 		"phaseChecking": "{branch} denetleniyor…",
 		"phaseUploading": "Dosyalar yükleniyor: {done} / {total}",
@@ -4492,7 +4503,7 @@
 		"pullRequestOpened": "{branch} dalına pull request açıldı.",
 		"upToDate": "{folder} zaten bu dışa aktarmayla aynı. Commit gönderilmedi.",
 		"viewFolder": "Klasörü görüntüle",
-		"exportFolderHint": "Dışa aktarma bu klasördeki her şeyi tek bir commit ile değiştirir.",
+		"exportFolderHint": "Tek bir commit bu dışa aktarmanın dosyalarını ekler ve günceller. Klasördeki diğer dosyalarınız olduğu gibi kalır.",
 		"viewPullRequest": "Pull request’i görüntüle",
 		"viewCommit": "Commit’i görüntüle",
 		"reviewDestination": "Hedefi incele",

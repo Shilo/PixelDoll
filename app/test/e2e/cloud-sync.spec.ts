@@ -607,7 +607,8 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await expect(
 		publish.getByText('main changed since your review.', { exact: false })
 	).toBeVisible();
-	await publish.getByText('Show the 1 file this removes').click();
+	// A file the export did not write stays.
+	await publish.getByText('Show the 1 file this leaves as is').click();
 	await expect(publish.getByText('late.txt', { exact: true })).toBeVisible();
 	expect(repo.commits.size).toBe(2);
 	await commit.click();
@@ -637,9 +638,38 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await expect(publish.getByLabel('Folder', { exact: true })).toHaveValue(
 		'pixeldoll/adventurer/generic'
 	);
+	// Another character's export holds the folder: the review offers this character's own folder instead.
+	github.commitFiles(repo, 'main', {
+		'pixeldoll/adventurer/generic/.pixeldoll-export.json': JSON.stringify({
+			schema: 'pixeldoll-export/1',
+			character: 'another-character',
+			format: 'generic',
+			files: {}
+		}),
+		'pixeldoll/adventurer/generic/README.txt': 'theirs'
+	});
 	await publish.getByRole('button', { name: 'Review destination' }).click();
+	await expect(publish.getByText('This folder holds another character’s export.')).toBeVisible();
+	const commitLayered = publish.getByRole('button', { name: 'Commit to main', exact: true });
+	await expect(commitLayered).toBeDisabled();
+	await publish
+		.getByRole('button', { name: /^Use pixeldoll\/adventurer_[0-9a-f]{4}\/generic$/ })
+		.click();
+	await expect(publish.getByText(/^pixeldoll\/adventurer_[0-9a-f]{4}\/generic\/$/)).toBeVisible();
+	// A file the user put where the export writes is replaced only after they agree.
+	const ownFolder = (await publish.getByText(/^pixeldoll\/adventurer_/).textContent())!.slice(
+		0,
+		-1
+	);
+	github.commitFiles(repo, 'main', { [`${ownFolder}/README.txt`]: 'mine' });
+	await publish.getByRole('button', { name: 'Back to Destination', exact: true }).click();
+	await publish.getByRole('button', { name: 'Review destination' }).click();
+	const replace = publish.getByRole('checkbox', { name: /^Replace 1 file that PixelDoll/ });
+	await expect(commitLayered).toBeDisabled();
+	await replace.check();
+	await expect(commitLayered).toBeEnabled();
 	const requestStart = github.requests.length;
-	await publish.getByRole('button', { name: 'Commit to main', exact: true }).click();
+	await commitLayered.click();
 	await expect(publish.getByRole('link', { name: 'View commit' })).toBeVisible({ timeout: 45000 });
 	const layered = github.requests
 		.slice(requestStart)

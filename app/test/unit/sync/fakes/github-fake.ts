@@ -145,6 +145,26 @@ export class GitHubFake {
 		return sha;
 	}
 
+	/** Commit one file with a mode other than a regular file: a symbolic link (120000) holds its target, an executable
+	 *  (100755) its bytes. */
+	commitMode(
+		repo: FakeRepo,
+		name: string,
+		path: string,
+		content: string,
+		mode: '120000' | '100755'
+	): string {
+		const branch = repo.branches.get(name)!;
+		const tree = this.editTree(
+			repo,
+			[{ path, mode, type: 'blob', sha: this.storeBlob(repo, Buffer.from(content)) }],
+			repo.commits.get(branch.sha)!.tree
+		);
+		const sha = this.storeCommit(repo, { tree, parents: [branch.sha], message: 'Change mode' });
+		repo.branches.set(name, { ...branch, sha });
+		return sha;
+	}
+
 	private page<T>(url: URL, all: T[], wrap: (items: T[]) => unknown = (items) => items) {
 		const page = Number(url.searchParams.get('page') ?? '1');
 		const size = Math.min(Number(url.searchParams.get('per_page') ?? '30'), this.pageSize);
