@@ -14,6 +14,8 @@ this file first, then follow the section for your target engine below.
 - manifest.json and sprites/ present: one PNG grid per item layer and clip, plus one
   manifest that names every path, frame, pivot and draw order. Engines: generic, Godot, Unity, Phaser, Phaser AE,
   GDevelop, Aseprite.
+  sprites/base/ is the character's body. Every other folder is an item; items the user named "Base" export as
+  base_2, base_3 and so on.
 - PNG sheets at the root and no manifest.json: an RPG Maker sheet export. Rows are down, left, right, up and the
   columns are that maker version's steps.
 
@@ -338,6 +340,7 @@ export function packageReadme(
 		contents.push(
 			'manifest.json describes the rig, clips, layers, colors and outfits. Read sheet paths relative to this file.',
 			'sprites/ holds PNG grids by item and clip. Rows follow rig direction order, including mirrored views.',
+			'sprites/base/ is the character’s body. Every other folder is an item; an item you named "Base" exports as base_2.',
 			'Columns are stored cells, including transparent cells. The playlist controls playback order, timing and looping.',
 			'Use each layer’s cell size and pivot. Use nearest-neighbor filtering and whole-pixel positions.'
 		);
