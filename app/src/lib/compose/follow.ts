@@ -7,7 +7,14 @@ import { cellHash, type AnchorId, type Keypoint, type Rig } from '../rig/rig.ts'
 import { ANCHOR_LABELS } from '../rig/skeleton.ts';
 import { handsAsDrawn, keypointsAt, standingMove } from '../equipment/refit.ts';
 import { kpAt } from '../items/items.ts';
-import { cellImg, layerCell, layerFrame, missingCells, over } from '../runtime/paperdoll.js';
+import {
+	cellImg,
+	compareDraws,
+	layerCell,
+	layerFrame,
+	missingCells,
+	resolveZ
+} from '../runtime/paperdoll.js';
 import { makeImg, type Img } from '../image/png.ts';
 import type {
 	CellKey,
@@ -310,7 +317,9 @@ export function followView(project: Project): Project {
 	 * A followed held item's back pixels that now lie over the body, moved under its front layer. The Standing split only
 	 * fits the Standing body: a blade or shield swung over a leg kept the pixels that were beside the body in Standing
 	 * behind it, so the leg cut through it. Front pixels stay in front, so gear drawn between the two layers (armor, the
-	 * other hand's item) keeps its order with them. `stuck` counts promoted pixels the front canvas cannot hold.
+	 * other hand's item) keeps its order with them. A back pixel under a front pixel stays behind: every output pixel stays
+	 * an exact copy of a source pixel (exact palettes and recolor). `stuck` counts promoted pixels the front canvas cannot
+	 * hold.
 	 */
 	const promoteOver = (
 		fg: Img | null,
@@ -320,7 +329,7 @@ export function followView(project: Project): Project {
 	) => {
 		const bodies = bodyAt(...to);
 		const [ff, fb] = frames;
-		const front = makeImg(ff.w, ff.h),
+		const front = fg ? { ...fg, data: new Uint8ClampedArray(fg.data) } : makeImg(ff.w, ff.h),
 			back = makeImg(bg.w, bg.h);
 		let stuck = 0;
 		for (let y = 0; y < bg.h; y++)
@@ -331,17 +340,37 @@ export function followView(project: Project): Project {
 					by = y - fb.y + rig.pivot.y;
 				const X = bx - rig.pivot.x + ff.x,
 					Y = by - rig.pivot.y + ff.y;
-				const covers = onBody(bodies, bx, by, 0);
-				if (covers && X >= 0 && Y >= 0 && X < ff.w && Y < ff.h)
-					front.data.set(bg.data.subarray(s, s + 4), (Y * ff.w + X) * 4);
+				const covers = onBody(bodies, bx, by, 0),
+					fits = X >= 0 && Y >= 0 && X < ff.w && Y < ff.h,
+					d = (Y * ff.w + X) * 4;
+				if (covers && fits && !front.data[d + 3]) front.data.set(bg.data.subarray(s, s + 4), d);
 				else {
-					if (covers) stuck++;
+					if (covers && !fits) stuck++;
 					back.data.set(bg.data.subarray(s, s + 4), s);
 				}
 			}
-		// The front layer draws over the promoted pixels, as the compositor would (translucent pixels blend).
-		if (fg) over(front, fg);
 		return { fg: front, bg: back, stuck };
+	};
+	const drawOrder = compareDraws(m);
+	/** Whether a body layer draws between an item's back and front layers in a cell (layer depths can vary by cell). */
+	const bodyBetween = (
+		item: Item,
+		back: Layer,
+		front: Layer,
+		[clip, dir, i]: [string, DirectionName, number]
+	) => {
+		const slotOf = (it: Item) => m.slots.find((s) => s.id === it.slot);
+		const draw = (it: Item, layer: Layer) => ({
+			item: it,
+			layer,
+			z: resolveZ(slotOf(it), layer, clip, dir, i)
+		});
+		const b = draw(item, back),
+			f = draw(item, front);
+		return !!body?.layers.some((layer) => {
+			const d = draw(body, layer);
+			return drawOrder(b, d) < 0 && drawOrder(d, f) < 0;
+		});
 	};
 	/** Promotions by the moved back image's key and the target body's cells: frames sharing both share one result. */
 	const promoted = new Map<string, ReturnType<typeof promoteOver>>();
@@ -478,8 +507,13 @@ export function followView(project: Project): Project {
 					});
 					const fg = made[fgOf],
 						bg = made[bgOf];
-					// Both layers follow here; an empty Standing front (art all beside the body) still takes promoted pixels.
-					if (bg && cellRows[fgOf]) {
+					// Both layers follow here and the body draws between them; an empty Standing front (art all beside the body)
+					// still takes promoted pixels.
+					if (
+						bg &&
+						cellRows[fgOf] &&
+						bodyBetween(item, item.layers[bgOf], item.layers[fgOf], [clip.id, dir, i])
+					) {
 						const bodyCells = body!.layers.map((l) => l.cells?.[clip.id]?.[dir]?.[i]);
 						const onto = bodyCells.every(Boolean) ? bodyCells.join('+') : `${clip.id}/${i}`;
 						const memo = `${bg.hash}@${onto}`;
@@ -629,7 +663,7 @@ export async function materializeFollow(project: Project): Promise<Project> {
 									Object.fromEntries(
 										Object.entries(dirs).map(([dir, row]) => [
 											dir,
-											row?.map((h) => (h && rename.has(h) ? rename.get(h)! : h))
+											row?.map((h) => (h && rename.has(h) ? (rename.get(h) ?? null) : h))
 										])
 									)
 								])

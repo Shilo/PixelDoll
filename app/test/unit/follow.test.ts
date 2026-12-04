@@ -414,6 +414,49 @@ test('a held item drawn wholly beside the body in Standing comes in front where 
 	);
 });
 
+test('promotion follows each frame body, even where the hand does not move', () => {
+	// Both walk frames keep the Standing pose, but frame 1's body also covers x 20 to 25 (a raised knee).
+	const back = makeImg(64, 64);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(null, back, { follow: 'move' });
+	const knee = makeImg(64, 64);
+	fill(knee, 20, 12, 18, 48, [180, 120, 90, 255]);
+	p.images.set(h('n'), knee);
+	const walk = p.manifest.rig.animations.find((a) => a.id === 'walk')!;
+	walk.sources!.south!.keypoints = [pose(), pose()];
+	p.manifest.items[0].layers[0].cells!.walk!.south = [h('b'), h('n')];
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(opaque(layerCell(view, fg, 'walk', 'south', 0).image!)).toEqual([]);
+	expect(opaque(layerCell(view, bg, 'walk', 'south', 0).image!)).toHaveLength(6);
+	expect(opaque(layerCell(view, fg, 'walk', 'south', 1).image!)).toHaveLength(6);
+	expect(opaque(layerCell(view, bg, 'walk', 'south', 1).image!)).toEqual([]);
+});
+
+test('a back pixel under a front pixel stays behind, so every pixel stays an exact source copy', () => {
+	// Imported layers may overlap: a translucent front pixel over a back pixel, both over the body.
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 27, 36, 1, 1, [255, 0, 0, 128]);
+	fill(back, 27, 36, 1, 1, [0, 0, 255, 255]);
+	const view = followView(split(front, back, { follow: 'move' }));
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(px(layerCell(view, fg, 'walk', 'south', 1).image!, 30, 38)).toEqual([255, 0, 0, 128]);
+	expect(px(layerCell(view, bg, 'walk', 'south', 1).image!, 30, 38)).toEqual([0, 0, 255, 255]);
+});
+
+test('nothing is promoted where the back layer already draws above the body', () => {
+	const back = makeImg(64, 64);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(null, back, { follow: 'move', backLayer: { z: 20 } });
+	// The slot's own depth overrides would put the back layer under the body again.
+	p.manifest.slots.find((s) => s.id === 'main_hand')!.zOverrides = [];
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(opaque(layerCell(view, fg, 'walk', 'south', 1).image ?? makeImg(64, 64))).toEqual([]);
+	expect(opaque(layerCell(view, bg, 'walk', 'south', 1).image!)).toHaveLength(6);
+});
+
 test('a promoted pixel the front canvas cannot hold stays behind and flags the frame', () => {
 	// The front canvas covers body x 32 to 37 only, so blade pixels landing on 26 to 28 cannot move into it.
 	const back = makeImg(64, 64);
