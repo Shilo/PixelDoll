@@ -642,6 +642,65 @@ test('exports ship precut source layers and exact integer hip registration only 
 	expect(steered.playAction('slash', 'south')).toBe('layered');
 });
 
+test('a compact export draws a mirrored layered action exactly as the full export does', async () => {
+	const p = withGearCoverageGaps(await fixture());
+	p.manifest.rig.directions.push({ id: 'west', mirrorOf: 'south' });
+	// Raised arms left of the pivot make both precut fragments asymmetric, so a missing or misplaced flip shows.
+	const base = p.manifest.items[0].layers[0].cells!;
+	const arms = structuredClone(p.images.get(base.slash.south![0]!)!);
+	arms.data.set([90, 0, 0, 255], (20 * 64 + 20) * 4);
+	arms.data.set([90, 0, 0, 255], (49 * 64 + 22) * 4);
+	const armsHash = await cellHash(arms);
+	p.images.set(armsHash, arms);
+	base.slash.south = [armsHash, armsHash];
+	const load = async (mirroredFrames: boolean) => {
+		const exported = await exportFiles(p, {
+			engines: ['javascript'],
+			baked: false,
+			mirroredFrames,
+			actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+		});
+		expect(exported.errors).toEqual([]);
+		const files = new Map(exported.entries.map(({ name, data }) => [name, data]));
+		const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
+		const { loadPaperdoll, Paperdoll } = await import(
+			`data:text/javascript;base64,${module.toString('base64')}`
+		);
+		const root = 'https://example.test/hero/';
+		const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+			const bytes = files.get(String(url).slice(root.length));
+			return bytes ? new Response(bytes.slice()) : new Response(null, { status: 404 });
+		});
+		const asset = await loadPaperdoll(new URL('manifest.json', root)).finally(() =>
+			fetch.mockRestore()
+		);
+		const doll = new Paperdoll(asset);
+		doll.setActionLayering(true);
+		return { rows: asset.manifest.export.rows, doll };
+	};
+	const compact = await load(false),
+		full = await load(true);
+	expect(compact.rows).toEqual(['south']);
+	expect(full.rows).toBeUndefined();
+	for (const direction of ['west', 'south']) {
+		for (const { doll } of [compact, full]) {
+			doll.play('walk', direction, true);
+			expect(doll.playAction('slash', direction)).toBe('layered');
+		}
+		for (let step = 0; step < 4; step++) {
+			const fragments = compact.doll
+				.layers()
+				.filter(({ sheet }: { sheet: string }) => sheet.startsWith('sprites/actions/'));
+			expect(fragments).toHaveLength(2);
+			expect(
+				fragments.every(({ flipX }: { flipX: boolean }) => flipX === (direction === 'west'))
+			).toBe(true);
+			expect(compact.doll.frame(), `${direction} step ${step}`).toEqual(full.doll.frame());
+			for (const { doll } of [compact, full]) doll.update(30);
+		}
+	}
+});
+
 function withGearCoverageGaps(project: Project) {
 	const [, boots, , trousers, cape] = project.manifest.items;
 	delete cape.layers[0].cells!.slash;

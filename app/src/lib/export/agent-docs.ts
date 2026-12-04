@@ -416,13 +416,13 @@ export function packageReadme(
 		);
 		if (has('sprites/palettes/'))
 			contents.push(
-				'sprites/palettes/ holds original ramp pixels where the normal grid uses a default colorway.'
+				'sprites/palettes/ holds original ramp pixels where the normal grid uses a default colorway, in the same rows.'
 			);
 		if (has('sprites/actions/'))
 			contents.push('sprites/actions/ holds precut action fragments for the runtime.');
 		if (has('sprites/outfits/'))
 			contents.push(
-				'sprites/outfits/ holds flattened outfit grids. Their size and pivot are export.bakedCell and export.bakedPivot.'
+				'sprites/outfits/ holds flattened outfit grids. Their size and pivot are export.bakedCell and export.bakedPivot, and their rows match sprites/layers/.'
 			);
 		if (has('extras/strips/'))
 			contents.push(

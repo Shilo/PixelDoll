@@ -36,6 +36,16 @@ test('native project registers all frames, source palettes, native origins and e
 		expect(GDEVELOP_RUNTIME).toContain(source.replace(/^export /gm, ''));
 	expect(() => gdevelopFiles(m, new Map())).toThrow('missing source sheet');
 	expect(gdObjectName('a_b', 'c')).not.toBe(gdObjectName('a', 'b_c'));
+	const readme = (manifest: Manifest) =>
+		gdevelopFiles(manifest, gdSheets()).find((f) => f.name === 'gdevelop/README.txt')!
+			.data as string;
+	expect(readme(m)).not.toContain('Mirrored facings');
+	// A facing the sheets omit shares its source's images, which the native Sprite editor shows unflipped.
+	const compact = gdFixture();
+	const stored = compact.rig.directions.map((d) => d.id);
+	compact.rig.directions.push({ id: 'west', mirrorOf: 'east' });
+	compact.export = { ...compact.export!, layout: 'pixeldoll-sheets/3', rows: stored };
+	expect(readme(compact)).toContain('Mirrored facings (west from east)');
 });
 
 test('generated controller preserves playlist boundaries, independent dolls, body protection, tuck and z order', () => {

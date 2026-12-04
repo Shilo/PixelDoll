@@ -306,11 +306,19 @@ try {
 				others.forEach((s, i) => (s.visible = shown[i]));
 				return pixels;
 			};
+			const shownTexture = () => d.nodes.get(bodyName).getRendererObject().texture;
 			d.play('stop', 'east', true);
-			const east = drawn();
+			const east = drawn(),
+				eastTexture = shownTexture();
 			d.play('stop', 'west', true);
 			const west = drawn();
-			const mirrored = { east, west, flipped: d.nodes.get(bodyName).isFlippedX() };
+			// West draws east's texture itself, so a recolored facing is not cached twice.
+			const mirrored = {
+				east,
+				west,
+				flipped: d.nodes.get(bodyName).isFlippedX(),
+				sharedTexture: shownTexture() === eastTexture
+			};
 			d.play('stop', 'east', true);
 			mirrored.eastUnflipped = !d.nodes.get(bodyName).isFlippedX();
 			// Later role checks settle ties by the facing shown, so face south again.
@@ -400,7 +408,9 @@ try {
 		gold = [255, 200, 0, 255];
 	assert.deepEqual(result.mirrored.east, [...blue, ...blue, ...blue, ...gold]);
 	assert.deepEqual(result.mirrored.west, [...blue, ...blue, ...gold, ...blue]);
-	assert.ok(result.mirrored.flipped && result.mirrored.eastUnflipped);
+	assert.ok(
+		result.mirrored.flipped && result.mirrored.eastUnflipped && result.mirrored.sharedTexture
+	);
 	assert.ok(result.repeatedPlay && result.replay && result.restart);
 	assert.deepEqual(result.roles, {
 		walk: { clip: 'walk', direction: 'south', intended: 'south' },
