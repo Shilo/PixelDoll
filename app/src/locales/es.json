@@ -3691,6 +3691,31 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Hacer espacio",
 		"makeRoomHelp": "Mueve al personaje lo justo para dejar espacio para caminar, y amplía el marco solo cuando moverlo no basta.",
+		"trim": "Recortar",
+		"trimHelp": "Recortar quita el espacio vacío alrededor de cada fotograma sin cortar nada.",
+		"trimmed": "Recortado. Revisa la vista previa y luego guarda.",
+		"keptPoints": "Movido {px} px para mantener los pies y las articulaciones dentro del marco.",
+		"tight": "No queda espacio vacío que recortar.",
+		"body": "Cuerpo del personaje",
+		"clipsTitle": "Esto corta parte de:",
+		"clipFrames": {
+			"one": "{n} fotograma en {moves}",
+			"other": "{n} fotogramas en {moves}"
+		},
+		"clipSupport": "Solo referencias y versiones anteriores",
+		"review": "Guardar…",
+		"cropTitle": "¿Cortar el arte?",
+		"cropIntro": "Los píxeles rojos quedan fuera del nuevo marco y se eliminan de cada fotograma de la lista. Puedes deshacerlo.",
+		"cropList": "Arte que se corta",
+		"cropFrame": "Más cortado: {move}, {direction}, fotograma {n}",
+		"before": "Antes",
+		"after": "Después",
+		"cropBefore": "{name} antes de cortar, {frame}",
+		"cropAfter": "{name} después de cortar, {frame}",
+		"cropSave": "Guardar y cortar",
+		"keepEditing": "Seguir editando",
+		"cropSupport": "Las referencias y versiones anteriores guardadas para deshacer se cortan igual.",
+		"cropSupportFrame": "Una referencia o versión anterior",
 		"madeRoom": "Espacio hecho. Revisa la vista previa y guarda.",
 		"roomy": "Este personaje ya tiene espacio para las animaciones.",
 		"short": "Las animaciones pueden salirse de este marco. Hacer espacio lo arregla gratis.",
@@ -3711,7 +3736,10 @@
 			"unchanged": "Cambia primero el tamaño o la posición del marco.",
 			"limit": "Ni siquiera un marco de {size} px puede dar espacio a este personaje para las animaciones.",
 			"resolveDrafts": "Conserva o descarta los borradores de objetos de este personaje antes de ajustar el marco.",
-			"changed": "Este personaje cambió. Vuelve a abrir Ajustar marco para revisar la versión más reciente."
+			"changed": "Este personaje cambió. Vuelve a abrir Ajustar marco para revisar la versión más reciente.",
+			"points": "Esto deja los pies o las articulaciones del personaje fuera del marco.",
+			"cropUndo": "Este corte no se puede deshacer ahora, así que no se cortó nada.",
+			"erased": "Esto saca al personaje entero de un fotograma."
 		}
 	},
 	"costSheet": {

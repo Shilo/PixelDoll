@@ -3691,6 +3691,31 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Platz schaffen",
 		"makeRoomHelp": "Verschiebt die Figur gerade so weit, dass Platz zum Gehen bleibt, und vergrößert den Frame nur, wenn das Verschieben nicht reicht.",
+		"trim": "Zuschneiden",
+		"trimHelp": "Zuschneiden entfernt leeren Rand um jeden Frame, ohne etwas abzuschneiden.",
+		"trimmed": "Zugeschnitten. Prüfe die Vorschau und speichere dann.",
+		"keptPoints": "Um {px} px verschoben, damit Füße und Gelenke im Frame bleiben.",
+		"tight": "Es gibt keinen leeren Rand mehr zum Zuschneiden.",
+		"body": "Körper der Figur",
+		"clipsTitle": "Das schneidet einen Teil hiervon ab:",
+		"clipFrames": {
+			"one": "{n} Frame in {moves}",
+			"other": "{n} Frames in {moves}"
+		},
+		"clipSupport": "Nur Referenzen und frühere Versionen",
+		"review": "Speichern…",
+		"cropTitle": "Grafik abschneiden?",
+		"cropIntro": "Die roten Pixel liegen außerhalb des neuen Frames und werden aus jedem aufgeführten Frame entfernt. Du kannst das rückgängig machen.",
+		"cropList": "Grafik, die abgeschnitten wird",
+		"cropFrame": "Am stärksten beschnitten: {move}, {direction}, Frame {n}",
+		"before": "Vorher",
+		"after": "Nachher",
+		"cropBefore": "{name} vor dem Zuschneiden, {frame}",
+		"cropAfter": "{name} nach dem Zuschneiden, {frame}",
+		"cropSave": "Speichern und abschneiden",
+		"keepEditing": "Weiter bearbeiten",
+		"cropSupport": "Referenzen und frühere Versionen zum Rückgängigmachen werden genauso beschnitten.",
+		"cropSupportFrame": "Eine Referenz oder frühere Version",
 		"madeRoom": "Platz geschaffen. Prüfe die Vorschau und speichere dann.",
 		"roomy": "Diese Figur hat schon Platz für Animationen.",
 		"short": "Animationen können über diesen Frame hinausgehen. Platz schaffen behebt das kostenlos.",
@@ -3711,7 +3736,10 @@
 			"unchanged": "Ändere zuerst die Frame-Größe oder die Position.",
 			"limit": "Selbst ein {size}-px-Frame bietet dieser Figur keinen Platz für Animationen.",
 			"resolveDrafts": "Behalte oder verwirf die Gegenstandsentwürfe dieser Figur, bevor du den Frame anpasst.",
-			"changed": "Diese Figur hat sich geändert. Öffne Frame anpassen erneut, um die neueste Version zu prüfen."
+			"changed": "Diese Figur hat sich geändert. Öffne Frame anpassen erneut, um die neueste Version zu prüfen.",
+			"points": "Dadurch liegen die Füße oder Gelenke der Figur außerhalb des Frames.",
+			"cropUndo": "Dieses Abschneiden lässt sich gerade nicht rückgängig machen, daher wurde nichts abgeschnitten.",
+			"erased": "Dadurch wird die ganze Figur aus einem Frame geschnitten."
 		}
 	},
 	"costSheet": {

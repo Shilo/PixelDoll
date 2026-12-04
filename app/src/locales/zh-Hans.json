@@ -3594,6 +3594,30 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "腾出空间",
 		"makeRoomHelp": "仅将角色移动到足以留出行走空间的程度；只有移动不够时才扩大帧。",
+		"trim": "裁剪留白",
+		"trimHelp": "裁剪留白会去掉每一帧周围的空白，不会裁掉任何内容。",
+		"trimmed": "已裁剪留白。请检查预览，然后保存。",
+		"keptPoints": "已移动 {px} px，让脚和关节留在帧内。",
+		"tight": "已没有可裁剪的空白。",
+		"body": "角色身体",
+		"clipsTitle": "这会裁掉以下内容的一部分：",
+		"clipFrames": {
+			"other": "{moves}中的 {n} 帧"
+		},
+		"clipSupport": "仅参考图和早期版本",
+		"review": "保存…",
+		"cropTitle": "裁掉图像？",
+		"cropIntro": "红色像素位于新帧之外，会从列出的每一帧中移除。你可以撤销。",
+		"cropList": "会被裁掉的图像",
+		"cropFrame": "裁掉最多：{move}，{direction}，第 {n} 帧",
+		"before": "之前",
+		"after": "之后",
+		"cropBefore": "裁剪前的{name}，{frame}",
+		"cropAfter": "裁剪后的{name}，{frame}",
+		"cropSave": "保存并裁剪",
+		"keepEditing": "继续编辑",
+		"cropSupport": "为撤销而保留的参考图和早期版本也会同样裁剪。",
+		"cropSupportFrame": "参考图或早期版本",
 		"madeRoom": "已腾出空间。请检查预览后保存。",
 		"roomy": "此角色已有足够的动作空间。",
 		"short": "动作可能超出此帧。“腾出空间”可免费解决。",
@@ -3614,7 +3638,10 @@
 			"unchanged": "请先更改帧尺寸或位置。",
 			"limit": "即使是 {size} px 的帧，也无法为此角色留出动作空间。",
 			"resolveDrafts": "调整帧前，请保留或放弃此角色的装备草稿。",
-			"changed": "此角色已更改。请重新打开“调整帧”查看最新版本。"
+			"changed": "此角色已更改。请重新打开“调整帧”查看最新版本。",
+			"points": "这会让角色的脚或关节移出帧外。",
+			"cropUndo": "目前无法撤销这次裁剪，因此没有裁掉任何内容。",
+			"erased": "这会把整个角色从某一帧中裁掉。"
 		}
 	},
 	"costSheet": {

@@ -2,7 +2,8 @@
 	import TabHandoff from './TabHandoff.svelte';
 	import { displayTabError, displayTabMessage, queueTabBlock } from './tabGuidance.svelte.ts';
 	// Adjust frame: move the character (every item, layer, frame and joint) up or down and change its frame, free and lossless
-	// (lib/rig/reframe.ts). One preview of the worn outfit inside the frame outline; nothing is saved until Save.
+	// (lib/rig/reframe.ts). One preview of the worn outfit inside the frame outline; nothing is saved until Save. A change
+	// that cuts artwork names each item it cuts, and Save then asks for consent with before and after previews.
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import Sheet from './Sheet.svelte';
@@ -16,16 +17,22 @@
 	import { loadProject, readStoredImage } from '../lib/store/project.ts';
 	import {
 		FRAME_COST_STEPS,
+		frameBlock,
+		frameClips,
 		frameFacts,
-		frameIssue,
+		frameUses,
+		pointsDy,
 		makeRoom,
 		roomShort,
+		trimFrame,
 		type FrameFacts
 	} from '../lib/rig/reframe.ts';
+	import FrameCropReview from './FrameCropReview.svelte';
+	import { frameClipText } from './frameClipText.ts';
 	import { DEFAULT_MOVE, type DirectionName } from '../lib/rig/rig.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { downloadCharacterZip } from './download.svelte.ts';
-	import { ArrowDown, ArrowUp, Download, WandSparkles } from './icons.ts';
+	import { ArrowDown, ArrowUp, Download, Scissors, WandSparkles } from './icons.ts';
 	import NumberStepper from './NumberStepper.svelte';
 	import { experience, setMode, setPanelOpen } from './experience/state.svelte.ts';
 	import {
@@ -48,13 +55,19 @@
 	let busy = $state(false);
 	let error = $state<string | Message>('');
 	let note = $state<string | Message>('');
+	let reviewing = $state(false);
 	const m = $derived(loaded?.project.manifest);
 	const current = $derived(facts?.size ?? 0);
 	const valid = $derived(Number.isInteger(size) && (size - current) % 2 === 0);
 	// A typed size can be anything; only the allowed range is ever drawn (a huge one would freeze the page).
 	const inRange = $derived(!!facts && size >= facts.min && size <= facts.max);
-	const issue = $derived(facts && valid ? frameIssue(facts, { size, dy }) : undefined);
+	const issue = $derived(facts && valid ? frameBlock(facts, { size, dy }) : undefined);
 	const changed = $derived(!!facts && valid && (size !== current || dy !== 0));
+	const uses = $derived(m ? frameUses(m) : undefined);
+	// What this change cuts, item by item: Save is allowed, after a review of exactly this.
+	const clips = $derived(
+		facts && m && uses && changed && !issue ? frameClips(facts, m, { size, dy }, uses) : []
+	);
 	const shopDrafts = $derived(!!Object.keys(loaded?.rec.itemVariations ?? {}).length);
 	const blocked = $derived(
 		frameEditsBlocked(id) ||
@@ -65,7 +78,19 @@
 					)
 				: '')
 	);
-	const short = $derived(!!facts?.room && roomShort(facts.room));
+	// The room the draft leaves around the standing views, so a tight Trim warns before it is saved.
+	const short = $derived.by(() => {
+		const room = facts?.room;
+		if (!room || !valid) return false;
+		const p = (size - current) / 2;
+		return roomShort({
+			...room,
+			top: room.top + p + dy,
+			below: room.below + p - dy,
+			left: room.left + p,
+			right: room.right + p
+		});
+	});
 	// The highest cost step the new frame crosses that the current one stays under: one consequence, at the decision.
 	const step = $derived(
 		valid ? [...FRAME_COST_STEPS].reverse().find((s) => size > s && current <= s) : undefined
@@ -163,13 +188,38 @@
 				? { key: 'adjustFrame.roomy' }
 				: { key: 'adjustFrame.madeRoom' };
 	}
-	async function save() {
+	// A smaller frame keeps the feet and joints inside by moving the art (exports need the pivot inside), and says so.
+	function sized() {
+		note = '';
+		if (!facts || !valid || !inRange) return;
+		const next = pointsDy(facts, { size, dy });
+		if (next === dy) return;
+		note = { key: 'adjustFrame.keptPoints', vars: { px: Math.abs(next - dy) } };
+		dy = next;
+	}
+	function trim() {
+		if (!facts) return;
+		const plan = trimFrame(facts);
+		if (!plan || (plan.size === size && plan.dy === dy)) {
+			note = { key: 'adjustFrame.tight' };
+			return;
+		}
+		size = plan.size;
+		dy = plan.dy;
+		note = { key: 'adjustFrame.trimmed' };
+	}
+	async function save(crop = false) {
 		if (!changed || issue || blocked || busy) return;
+		if (clips.length && !crop) {
+			error = '';
+			reviewing = true;
+			return;
+		}
 		busy = true;
 		error = '';
 		try {
 			// Saved only onto the version this preview showed: a change made elsewhere since then is refused, not overwritten.
-			await adjustCharacter(id, { size, dy }, { expect: loaded?.rec });
+			await adjustCharacter(id, { size, dy }, { expect: loaded?.rec, crop });
 			ui.sheet = null;
 		} catch (failure) {
 			error = errorMessage(failure);
@@ -223,18 +273,27 @@
 				<p class="faint small" id="adjust-frame-keys">{t('adjustFrame.keys')}</p>
 			</div>
 			<div class="controls">
-				<button
-					class="bu-action btn room"
-					data-variant="outline"
-					data-trail="adjustFrame.makeRoom"
-					disabled={busy}
-					onclick={room}><WandSparkles size={16} />{t('adjustFrame.makeRoom')}</button
-				>
-				<p class="muted small">{t('adjustFrame.makeRoomHelp')}</p>
+				<div class="buttons">
+					<button
+						class="bu-action btn room"
+						data-variant="outline"
+						data-trail="adjustFrame.makeRoom"
+						disabled={busy}
+						onclick={room}><WandSparkles size={16} />{t('adjustFrame.makeRoom')}</button
+					>
+					<button
+						class="bu-action btn room"
+						data-variant="outline"
+						data-trail="adjustFrame.trim"
+						disabled={busy}
+						onclick={trim}><Scissors size={16} />{t('adjustFrame.trim')}</button
+					>
+				</div>
+				<p class="muted small">{t('adjustFrame.makeRoomHelp')} {t('adjustFrame.trimHelp')}</p>
 				{#if note}<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
 						{displayMessage(note)}
 					</p>{/if}
-				{#if short && !changed}<p class="bu-notice" data-size="compact" data-tone="warning">
+				{#if short}<p class="bu-notice" data-size="compact" data-tone="warning">
 						{t('adjustFrame.short')}
 					</p>{/if}
 				{#if directions.length > 1}
@@ -280,13 +339,27 @@
 						labelledby="adjust-frame-size"
 						decreaseLabel={t('adjustFrame.smaller')}
 						increaseLabel={t('adjustFrame.larger')}
-						onchange={() => (note = '')}
+						onchange={sized}
 					/>
 				</div>
 				{#if issue}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 						{displayError(issue)}
 					</p>
-				{:else if step}<p class="bu-notice" data-size="compact" data-tone="neutral">
+				{:else if clips.length}<div
+						class="bu-notice clips"
+						data-size="compact"
+						data-tone="warning"
+						role="status"
+					>
+						<p>{t('adjustFrame.clipsTitle')}</p>
+						<ul>
+							{#each clips as clip (clip.item)}
+								{@const text = frameClipText(clip, m)}
+								<li><strong>{text.name}</strong> <span class="detail">{text.detail}</span></li>
+							{/each}
+						</ul>
+					</div>{/if}
+				{#if step && !issue}<p class="bu-notice" data-size="compact" data-tone="neutral">
 						{t(STEP_TEXT[step])}
 					</p>{/if}
 				{#if changed}<p class="muted small">{t('adjustFrame.consequences')}</p>{/if}
@@ -337,10 +410,29 @@
 			data-variant="primary"
 			disabled={!changed || !!issue || !!blocked || busy}
 			data-trail="adjustFrame.save"
-			onclick={() => void save()}>{busy ? t('directionsSheet.saving') : t('common.save')}</button
+			onclick={() => void save()}
+			>{busy
+				? t('directionsSheet.saving')
+				: clips.length
+					? t('adjustFrame.review')
+					: t('common.save')}</button
 		>
 	{/snippet}
 </Sheet>
+{#if reviewing && loaded && m && clips.length}
+	<FrameCropReview
+		{clips}
+		manifest={m}
+		images={loaded.project.images}
+		from={current}
+		change={{ size, dy }}
+		{busy}
+		problem={error ? displayTabMessage(error) : displayTabError(blocked)}
+		blocked={!!blocked}
+		oncancel={() => (reviewing = false)}
+		onconfirm={() => void save(true)}
+	/>
+{/if}
 
 <style>
 	/* Two columns only when the sheet itself has room; a narrow sheet (phone landscape) stacks instead of squeezing the preview. */
@@ -402,6 +494,17 @@
 	}
 	.room {
 		min-height: 44px;
-		justify-self: start;
+	}
+	/* The heading above its list, not beside it as a notice's icon would sit. */
+	.clips {
+		display: grid;
+		gap: 4px;
+	}
+	.clips p,
+	.clips ul {
+		margin: 0;
+	}
+	.clips ul {
+		padding-inline-start: 18px;
 	}
 </style>

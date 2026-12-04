@@ -2429,7 +2429,8 @@ function moveReviewHold(reviews: StoredProject['moveReviews']): LocalizedError |
 }
 /** Adjust frame: move the whole character up or down and change its frame (free and lossless), as one history step that
  *  its notice's Undo also reverses. `stoppedMove`: chosen from this character's stopped move review, which continues on the
- *  result. */
+ *  result. `crop`: the user reviewed and confirmed the artwork this cuts off (lib/rig/reframe.ts frameClips); it is saved
+ *  only with its undo step. */
 export async function adjustCharacter(
 	id: string,
 	change: FrameChange,
@@ -2437,8 +2438,15 @@ export async function adjustCharacter(
 		stoppedMove = false,
 		quiet = false,
 		expect,
-		continuing
-	}: { stoppedMove?: boolean; quiet?: boolean; expect?: StoredProject; continuing?: MoveSpec } = {}
+		continuing,
+		crop = false
+	}: {
+		stoppedMove?: boolean;
+		quiet?: boolean;
+		expect?: StoredProject;
+		continuing?: MoveSpec;
+		crop?: boolean;
+	} = {}
 ): Promise<void> {
 	const blocked = () => {
 		const reason = frameEditsBlocked(id, stoppedMove);
@@ -2465,7 +2473,8 @@ export async function adjustCharacter(
 		rec,
 		project.images,
 		change,
-		readStoredImage
+		readStoredImage,
+		{ crop }
 	);
 	const blobs = await pngBlobs(newImages);
 	const step = await prepareArtworkStep(
@@ -2478,6 +2487,11 @@ export async function adjustCharacter(
 		},
 		blobs
 	);
+	if (crop && !step)
+		throw new LocalizedError(
+			'This crop cannot be undone right now, so nothing was cut.',
+			'adjustFrame.errors.cropUndo'
+		);
 	if (continuing) await (await createFlow()).assertReframedMoveReplay(next, continuing);
 	blocked();
 	await duringCharacterEdit(() =>

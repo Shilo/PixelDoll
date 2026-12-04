@@ -9,6 +9,7 @@ import {
 	reframeAnimationJointObservation
 } from '../frames/animation-joints.ts';
 import { makeImg, type Img } from '../image/png.ts';
+import { layerFrame } from '../compose/compose.ts';
 import { padKeypoints } from '../items/items.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
 import type { Item, Layer, Manifest } from '../store/manifest.ts';
@@ -137,35 +138,7 @@ type FrameRecord = Pick<
 };
 /** Every image hash a character stores, including Fix frames and palette history. */
 function storedImages(m: Manifest): Sha256[] {
-	const out = new Set<Sha256>();
-	const add = (h: Sha256 | null | undefined) => h && out.add(h);
-	for (const rest of Object.values(m.rig.rest ?? {})) {
-		add(rest?.image);
-		add(rest?.registrationImage);
-	}
-	for (const a of m.rig.animations)
-		for (const s of Object.values(a.sources ?? {})) add(s?.reference);
-	for (const item of m.items) {
-		for (const layer of item.layers)
-			for (const rows of Object.values(layer.cells ?? {}))
-				for (const row of Object.values(rows ?? {})) for (const h of row ?? []) add(h);
-		for (const h of Object.values(item.dressed ?? {})) add(h);
-		for (const edit of item.frameEdits ?? [])
-			for (const f of edit.frames) {
-				add(f.rest);
-				for (const l of f.layers) {
-					add(l.before);
-					add(l.after);
-				}
-			}
-		for (const repair of item.paletteRepairs ?? [])
-			for (const f of repair.frames)
-				for (const l of f.layers) {
-					add(l.before);
-					add(l.after);
-				}
-	}
-	return [...out];
+	return [...frameUses(m).keys()];
 }
 const indexLists = (item: Item): (number[] | null | undefined)[] => [
 	...Object.values(item.baseCut ?? {}).flatMap((rows) => Object.values(rows ?? {}).flat()),
@@ -208,14 +181,13 @@ const within = (free: FrameFree, top: number, bottom: number, left: number, righ
 	free.left = Math.min(free.left, left);
 	free.right = Math.min(free.right, right);
 };
-function storedFree(record: FrameRecord, all: ReadonlyMap<Sha256, Img>): FrameFree {
+/** Free px around every rig point that must stay inside the frame: standing and move keypoints, joint observations,
+ *  skeletons, anchors and the pivot. Even a confirmed crop never moves these out (clamping one would change later poses,
+ *  equipment attachment or the exported origin). */
+function pointFree(record: FrameRecord): FrameFree {
 	const { rig } = record.manifest,
 		c = rig.cell.w,
 		free = unbounded();
-	for (const image of all.values()) {
-		const box = visibleBox(image);
-		if (box) within(free, box.y0, image.h - 1 - box.y1, box.x0, image.w - 1 - box.x1);
-	}
 	const edge = (x: number, y: number) => within(free, y, c - y, x, c - x); // pixel-edge points, 0..c
 	const kp = (k: Keypoint[] | undefined) => k?.forEach((point) => edge(point.x * c, point.y * c));
 	for (const rest of Object.values(rig.rest ?? {})) kp(rest?.keypoints);
@@ -242,10 +214,47 @@ function storedFree(record: FrameRecord, all: ReadonlyMap<Sha256, Img>): FrameFr
 	for (const track of Object.values(rig.anchors ?? {}))
 		for (const rows of Object.values(track ?? {}))
 			for (const pts of Object.values(rows ?? {})) pts?.forEach(([x, y]) => index(x, y));
-	for (const item of record.manifest.items)
-		for (const list of indexLists(item))
-			for (const i of list ?? []) index(i % c, Math.floor(i / c));
 	edge(rig.pivot.x, rig.pivot.y);
+	// A layer with its own canvas keeps its pivot on that canvas, which grows and shrinks by the same 2p.
+	for (const item of record.manifest.items)
+		for (const layer of item.layers)
+			if (layer.cell) {
+				const f = layerFrame(rig, layer);
+				within(free, f.y, f.h - f.y, f.x, f.w - f.x);
+			}
+	// A reviewed rider seat may sit in empty space; a change that moved it out would drop it.
+	for (const clip of rig.animations)
+		for (const { id } of rig.directions) {
+			const seat = reviewedSeatPoint(record.manifest, clip, id);
+			if (seat) edge(seat.x, seat.y);
+		}
+	return free;
+}
+/** Free px around the cut indices (pixel indices, 0..c-1): a crop drops the indices of the pixels it drops. */
+function indexFree(m: Manifest): FrameFree {
+	const c = m.rig.cell.w,
+		free = unbounded();
+	for (const item of m.items)
+		for (const list of indexLists(item))
+			for (const i of list ?? []) {
+				const x = i % c,
+					y = Math.floor(i / c);
+				within(free, y, c - 1 - y, x, c - 1 - x);
+			}
+	return free;
+}
+/** Free px between an image's visible pixels and its own canvas edges (held layers keep their padding); undefined when
+ *  it shows nothing. */
+function imageFree(image: Img): FrameFree | undefined {
+	const box = visibleBox(image);
+	return box
+		? { top: box.y0, bottom: image.h - 1 - box.y1, left: box.x0, right: image.w - 1 - box.x1 }
+		: undefined;
+}
+/** The tightest of several free margins, floored to whole px. */
+function merged(...all: (FrameFree | undefined)[]): FrameFree {
+	const free = unbounded();
+	for (const f of all) if (f) within(free, f.top, f.bottom, f.left, f.right);
 	return {
 		top: Math.floor(free.top),
 		bottom: Math.floor(free.bottom),
@@ -253,6 +262,29 @@ function storedFree(record: FrameRecord, all: ReadonlyMap<Sha256, Img>): FrameFr
 		right: Math.floor(free.right)
 	};
 }
+/** Whether a change drops every visible pixel of a `from` px image with these margins. */
+const erases = (free: FrameFree | undefined, change: FrameChange, from: number) => {
+	if (!free) return false;
+	const p = (change.size - from) / 2,
+		last = change.size - 1;
+	return (
+		from - 1 - free.bottom + p + change.dy < 0 ||
+		free.top + p + change.dy > last ||
+		from - 1 - free.right + p < 0 ||
+		free.left + p > last
+	);
+};
+/** Whether a change drops a visible pixel of an image with these margins (on its own canvas, which grows by the same 2p). */
+const cuts = (free: FrameFree | undefined, change: FrameChange, from: number) => {
+	if (!free) return false;
+	const p = (change.size - from) / 2;
+	return (
+		free.top + p + change.dy < 0 ||
+		free.bottom + p - change.dy < 0 ||
+		free.left + p < 0 ||
+		free.right + p < 0
+	);
+};
 /** Any visible alpha, not only opaque: a move or shrink must keep every stored byte that shows. */
 function visibleBox(im: Img): Box | null {
 	let x0 = im.w,
@@ -285,7 +317,14 @@ export interface FrameFacts {
 	size: number;
 	min: number;
 	max: number;
+	/** Everything stored: what a lossless change keeps inside. */
 	free: FrameFree;
+	/** The rig points alone: what even a confirmed crop keeps inside. */
+	points: FrameFree;
+	/** Each stored image's own margins (undefined: it shows nothing). */
+	art: ReadonlyMap<Sha256, FrameFree | undefined>;
+	/** The body's own frames: a crop may cut into them but never erase one. */
+	body: readonly Sha256[];
 	room?: FrameRoom;
 }
 export async function frameFacts(
@@ -294,14 +333,139 @@ export async function frameFacts(
 	read?: ReadImage
 ): Promise<FrameFacts> {
 	const m = record.manifest,
-		size = m.rig.cell.w;
+		size = m.rig.cell.w,
+		art = new Map<Sha256, FrameFree | undefined>();
+	for (const [hash, image] of await readAll(m, images, read)) art.set(hash, imageFree(image));
+	const points = merged(pointFree(record));
 	return {
 		size,
 		min: MIN_FRAME + ((size - MIN_FRAME) % 2),
 		max: frameMax(m),
-		free: storedFree(record, await readAll(m, images, read)),
+		free: merged(points, indexFree(m), ...art.values()),
+		points,
+		art,
+		body: [...frameUses(m)].flatMap(([hash, uses]) =>
+			uses.some((u) => u.item === m.rig.baseItem && u.clip !== undefined) ? [hash] : []
+		),
 		room: standingRoom(standingViews(m, images), size)
 	};
+}
+/** Trim: the smallest frame (the same parity, at least `min`) that keeps everything stored, moved as little as that allows;
+ *  undefined when no padding can go. Make room grows it again for moves. */
+export function trimFrame(facts: FrameFacts): FrameChange | undefined {
+	const { free } = facts;
+	const p = Math.max(
+		(facts.min - facts.size) / 2,
+		-Math.min(free.left, free.right),
+		-Math.floor((free.top + free.bottom) / 2)
+	);
+	if (!(p < 0)) return undefined;
+	return { size: facts.size + 2 * p, dy: Math.min(free.bottom + p, Math.max(-(free.top + p), 0)) };
+}
+/** Why a change cannot be saved even with a confirmed crop, or undefined: a size outside the allowed range, or a rig
+ *  point (joint, skeleton, anchor or the pivot at the feet) that would leave the frame. */
+export function frameBlock(facts: FrameFacts, change: FrameChange): LocalizedError | undefined {
+	const invalid = sizeIssue(facts, change);
+	if (invalid) return invalid;
+	if (cuts(facts.points, change, facts.size))
+		return new LocalizedError(
+			'This moves the character’s feet or joints outside the frame.',
+			'adjustFrame.errors.points'
+		);
+	if (facts.body.some((hash) => erases(facts.art.get(hash), change, facts.size)))
+		return new LocalizedError(
+			'This cuts the whole character out of a frame.',
+			'adjustFrame.errors.erased'
+		);
+	return undefined;
+}
+/** The move nearest `change.dy` that keeps every rig point inside a `change.size` frame (exports need the pivot inside),
+ *  so a smaller frame cuts artwork rather than refusing at the feet; `change.dy` when no move can. */
+export function pointsDy(facts: FrameFacts, change: FrameChange): number {
+	const p = (change.size - facts.size) / 2,
+		lo = -(facts.points.top + p),
+		hi = facts.points.bottom + p;
+	return lo > hi ? change.dy : Math.min(hi, Math.max(lo, change.dy));
+}
+/** Where a stored image is used: a frame of an item's layer, or (no clip) supporting artwork such as a standing view, a
+ *  reference, a dressed copy or an earlier version kept for undoing Fix frames and palette repairs. */
+export interface FrameUse {
+	item: string;
+	clip?: string;
+	dir?: DirectionName;
+	cell?: number;
+	layer?: Layer['id'];
+}
+/** Every stored image's uses; the base body's own supporting artwork belongs to the body item. */
+export function frameUses(m: Manifest): Map<Sha256, FrameUse[]> {
+	const uses = new Map<Sha256, FrameUse[]>();
+	const add = (h: Sha256 | null | undefined, use: FrameUse) => {
+		if (!h) return;
+		const list = uses.get(h);
+		if (list) list.push(use);
+		else uses.set(h, [use]);
+	};
+	const body = { item: m.rig.baseItem };
+	for (const rest of Object.values(m.rig.rest ?? {})) {
+		add(rest?.image, body);
+		add(rest?.registrationImage, body);
+	}
+	for (const a of m.rig.animations)
+		for (const s of Object.values(a.sources ?? {})) add(s?.reference, body);
+	for (const item of m.items) {
+		const own = { item: item.id };
+		for (const layer of item.layers)
+			for (const [clip, rows] of Object.entries(layer.cells ?? {}))
+				for (const [dir, row] of Object.entries(rows ?? {}))
+					row?.forEach((h, cell) =>
+						add(h, { item: item.id, clip, dir: dir as DirectionName, cell, layer: layer.id })
+					);
+		for (const h of Object.values(item.dressed ?? {})) add(h, own);
+		for (const edit of item.frameEdits ?? [])
+			for (const f of edit.frames) {
+				add(f.rest, own);
+				for (const l of f.layers) {
+					add(l.before, own);
+					add(l.after, own);
+				}
+			}
+		for (const repair of item.paletteRepairs ?? [])
+			for (const f of repair.frames)
+				for (const l of f.layers) {
+					add(l.before, own);
+					add(l.after, own);
+				}
+	}
+	return uses;
+}
+/** What a change cuts off one item (the base item: the character's body): its frames that lose visible pixels and its
+ *  other stored images (standing views, references, earlier versions) that do. */
+export interface ItemClip {
+	item: string;
+	frames: { hash: Sha256; use: FrameUse }[];
+	support: Sha256[];
+}
+/** Every item a change cuts, the body first, then in wardrobe order; empty when nothing visible is lost. */
+export function frameClips(
+	facts: FrameFacts,
+	m: Manifest,
+	change: FrameChange,
+	uses = frameUses(m)
+): ItemClip[] {
+	const byItem = new Map<string, ItemClip>();
+	for (const [hash, free] of facts.art) {
+		if (!cuts(free, change, facts.size)) continue;
+		const all = uses.get(hash) ?? [];
+		for (const item of new Set(all.map((u) => u.item))) {
+			let clip = byItem.get(item);
+			if (!clip) byItem.set(item, (clip = { item, frames: [], support: [] }));
+			const frames = all.filter((u) => u.item === item && u.clip !== undefined);
+			if (frames.length) clip.frames.push(...frames.map((use) => ({ hash, use })));
+			else clip.support.push(hash);
+		}
+	}
+	const order = [m.rig.baseItem, ...m.items.map((i) => i.id).filter((i) => i !== m.rig.baseItem)];
+	return order.flatMap((id) => byItem.get(id) ?? []);
 }
 /** A frame change: the new square size (changed by an even number of px, centered) and the rows the art then moves down
  *  (negative: up). */
@@ -311,20 +475,11 @@ export interface FrameChange {
 }
 /** Why a change cannot be saved, or undefined. Clipping names the edge in words, never by color alone. */
 export function frameIssue(facts: FrameFacts, change: FrameChange): LocalizedError | undefined {
-	const { size, dy } = change,
-		p = (size - facts.size) / 2,
+	const invalid = sizeIssue(facts, change);
+	if (invalid) return invalid;
+	const p = (change.size - facts.size) / 2,
+		{ dy } = change,
 		{ free } = facts;
-	if (!Number.isInteger(size) || !Number.isInteger(dy) || (size - facts.size) % 2)
-		return new LocalizedError(
-			'Choose a frame size that changes by an even number of pixels.',
-			'adjustFrame.errors.even'
-		);
-	if (size < facts.min || size > facts.max)
-		return new LocalizedError(
-			`Frame must be ${facts.min}–${facts.max} px for this character.`,
-			'adjustFrame.errors.range',
-			{ min: facts.min, max: facts.max }
-		);
 	const cut = (edge: number) => Math.max(0, -edge);
 	const top = cut(free.top + p + dy),
 		bottom = cut(free.bottom + p - dy),
@@ -346,6 +501,22 @@ export function frameIssue(facts: FrameFacts, change: FrameChange): LocalizedErr
 			`This cuts ${sides} px off the sides of the character or its items.`,
 			'adjustFrame.errors.clipSides',
 			{ px: sides }
+		);
+	return undefined;
+}
+/** A size that is not whole, not an even change or outside the character's range. */
+function sizeIssue(facts: FrameFacts, change: FrameChange): LocalizedError | undefined {
+	const { size, dy } = change;
+	if (!Number.isInteger(size) || !Number.isInteger(dy) || (size - facts.size) % 2)
+		return new LocalizedError(
+			'Choose a frame size that changes by an even number of pixels.',
+			'adjustFrame.errors.even'
+		);
+	if (size < facts.min || size > facts.max)
+		return new LocalizedError(
+			`Frame must be ${facts.min}–${facts.max} px for this character.`,
+			'adjustFrame.errors.range',
+			{ min: facts.min, max: facts.max }
 		);
 	return undefined;
 }
@@ -392,8 +563,19 @@ export function makeRoom(facts: FrameFacts, extra: FrameFree = unbounded()): Roo
 	return { limit: true, size: facts.max };
 }
 
+/** The visible px of `im` a canvas 2p larger (p < 0: smaller), `dy` rows lower, drops: shifted's count, without a copy. */
+export function cutPixels(im: Img, p: number, dy: number): number {
+	let cut = 0;
+	for (let y = 0; y < im.h; y++) {
+		const Y = y + p + dy,
+			row = Y < 0 || Y >= im.h + 2 * p;
+		for (let x = 0; x < im.w; x++)
+			if (im.data[(y * im.w + x) * 4 + 3] && (row || x + p < 0 || x + p >= im.w + 2 * p)) cut++;
+	}
+	return cut;
+}
 /** Copy `im` onto a canvas 2p larger (p < 0: smaller), `dy` rows lower, byte for byte; counts the visible px a crop drops. */
-function shifted(im: Img, p: number, dy: number): { img: Img; cut: number } {
+export function shifted(im: Img, p: number, dy: number): { img: Img; cut: number } {
 	const img = makeImg(im.w + 2 * p, im.h + 2 * p);
 	let cut = 0;
 	for (let y = 0; y < im.h; y++)
@@ -412,7 +594,9 @@ function shifted(im: Img, p: number, dy: number): { img: Img; cut: number } {
 
 /**
  * A character on a `size` px frame with its art `dy` rows lower: every image re-centered and moved (lossless both ways; a
- * change is refused if it would drop a visible pixel or move a joint, anchor, pivot or cut index outside), the pivot (so the
+ * change is refused if it would drop a visible pixel or move a joint, anchor, pivot or cut index outside; with `crop`, which
+ * the user confirmed after reviewing frameClips, only a rig point is refused: pixels and cut indices outside are dropped,
+ * history and references included), the pivot (so the
  * feet stay on the origin in every move and engine), anchors, skeletons, standing and move keypoints and cut indices moved
  * with it, rig.artOffset advanced by `dy`, `baseHash` rebased and a matching move-recovery receipt kept. The export unit
  * stays the old frame width (`rig.pixelsPerUnit`), so games keep the same in-game scale. Provenance, QA history and the
@@ -422,7 +606,8 @@ export async function reframeCharacter<R extends FrameRecord>(
 	record: R,
 	images: ReadonlyMap<string, Img>,
 	change: FrameChange,
-	read?: ReadImage
+	read?: ReadImage,
+	{ crop = false }: { crop?: boolean } = {}
 ): Promise<{ record: R; newImages: Map<Sha256, Img> }> {
 	const old = record.manifest.rig.cell.w,
 		{ size, dy } = change;
@@ -432,7 +617,7 @@ export async function reframeCharacter<R extends FrameRecord>(
 					'Change the frame size or position first.',
 					'adjustFrame.errors.unchanged'
 				)
-			: frameIssue(await frameFacts(record, images, read), change);
+			: (crop ? frameBlock : frameIssue)(await frameFacts(record, images, read), change);
 	if (issue) throw issue;
 	const all = await readAll(record.manifest, images, read);
 	const p = (size - old) / 2,
@@ -449,7 +634,7 @@ export async function reframeCharacter<R extends FrameRecord>(
 		let next = moved.get(h);
 		if (!next) {
 			const { img, cut } = shifted(all.get(h)!, p, dy);
-			if (cut) throw new Error(`Frame change would cut ${cut} px of ${h}.`); // frameIssue refuses this first
+			if (cut && !crop) throw new Error(`Frame change would cut ${cut} px of ${h}.`); // frameIssue refuses this first
 			next = cellHash(img).then((key) => {
 				if (!images.has(key)) newImages.set(key, img);
 				return key;
@@ -460,8 +645,20 @@ export async function reframeCharacter<R extends FrameRecord>(
 	};
 	const moveNull = async (h: Sha256 | null | undefined) => (h ? move(h) : (h ?? null));
 	const keypoints = (k: Keypoint[]) => padKeypoints(k, { w: old, h: old }, p, dy);
+	// A confirmed crop drops the indices of the pixels it drops; a lossless change keeps every one (frameIssue).
+	const inside = (i: number) => {
+		const x = (i % old) + p,
+			y = Math.floor(i / old) + q;
+		return x >= 0 && y >= 0 && x < size && y < size;
+	};
 	const index = (i: number) => (Math.floor(i / old) + q) * size + (i % old) + p;
-	const indices = (list: number[] | null) => (list ? list.map(index).sort((a, b) => a - b) : list);
+	const indices = (list: number[] | null) =>
+		list
+			? list
+					.filter(inside)
+					.map(index)
+					.sort((a, b) => a - b)
+			: list;
 
 	rig.cell = { w: size, h: size };
 	rig.pivot = { x: rig.pivot.x + p, y: rig.pivot.y + q };
@@ -554,6 +751,24 @@ export async function reframeCharacter<R extends FrameRecord>(
 					l.before = await move(l.before);
 					l.after = await move(l.after);
 				}
+		// A crop can remove everything a Fix frames import changed in a frame: such a frame, and an import left empty, is
+		// no longer a change (Fix frames history requires one).
+		if (crop && item.frameEdits) {
+			for (const edit of item.frameEdits)
+				edit.frames = edit.frames.filter((f) => f.layers.some((l) => l.before !== l.after));
+			item.frameEdits = item.frameEdits.filter((e) => e.frames.length);
+			if (!item.frameEdits.length) delete item.frameEdits;
+		}
+		// A crop can remove everything a palette repair changed in a layer: that layer, and a frame or repair left empty,
+		// is no longer a change (palette history requires one).
+		if (crop && item.paletteRepairs) {
+			for (const repair of item.paletteRepairs)
+				repair.frames = repair.frames.filter(
+					(f) => (f.layers = f.layers.filter((l) => l.before !== l.after)).length
+				);
+			item.paletteRepairs = item.paletteRepairs.filter((r) => r.frames.length);
+			if (!item.paletteRepairs.length) delete item.paletteRepairs;
+		}
 	}
 	if (result.skeletons)
 		result.skeletons = Object.fromEntries(

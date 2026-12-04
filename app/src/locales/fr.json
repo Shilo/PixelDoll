@@ -3691,6 +3691,31 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Faire de la place",
 		"makeRoomHelp": "Déplace le personnage juste assez pour laisser de la place à la marche, et n’agrandit le cadre que si cela ne suffit pas.",
+		"trim": "Rogner",
+		"trimHelp": "Rogner retire l’espace vide autour de chaque image sans rien couper.",
+		"trimmed": "Rogné. Vérifiez l’aperçu, puis enregistrez.",
+		"keptPoints": "Déplacé de {px} px pour garder les pieds et les articulations dans le cadre.",
+		"tight": "Il n’y a plus d’espace vide à rogner.",
+		"body": "Corps du personnage",
+		"clipsTitle": "Ceci coupe une partie de :",
+		"clipFrames": {
+			"one": "{n} image dans {moves}",
+			"other": "{n} images dans {moves}"
+		},
+		"clipSupport": "Seulement des références et des versions antérieures",
+		"review": "Enregistrer…",
+		"cropTitle": "Couper le dessin ?",
+		"cropIntro": "Les pixels rouges sortent du nouveau cadre et sont retirés de chaque image listée. Vous pouvez annuler.",
+		"cropList": "Dessin coupé",
+		"cropFrame": "Le plus coupé : {move}, {direction}, image {n}",
+		"before": "Avant",
+		"after": "Après",
+		"cropBefore": "{name} avant la coupe, {frame}",
+		"cropAfter": "{name} après la coupe, {frame}",
+		"cropSave": "Enregistrer et couper",
+		"keepEditing": "Continuer à modifier",
+		"cropSupport": "Les références et versions antérieures gardées pour l’annulation sont coupées de la même façon.",
+		"cropSupportFrame": "Une référence ou une version antérieure",
 		"madeRoom": "Place faite. Vérifiez l’aperçu, puis enregistrez.",
 		"roomy": "Ce personnage a déjà de la place pour les animations.",
 		"short": "Les animations peuvent dépasser ce cadre. Faire de la place le corrige gratuitement.",
@@ -3711,7 +3736,10 @@
 			"unchanged": "Changez d’abord la taille ou la position du cadre.",
 			"limit": "Même un cadre de {size} px ne laisse pas assez de place aux animations de ce personnage.",
 			"resolveDrafts": "Conservez ou ignorez les brouillons d’objets de ce personnage avant d’ajuster le cadre.",
-			"changed": "Ce personnage a changé. Rouvrez Ajuster le cadre pour vérifier la dernière version."
+			"changed": "Ce personnage a changé. Rouvrez Ajuster le cadre pour vérifier la dernière version.",
+			"points": "Les pieds ou les articulations du personnage sortiraient du cadre.",
+			"cropUndo": "Cette coupe ne peut pas être annulée pour l’instant, donc rien n’a été coupé.",
+			"erased": "Ceci coupe tout le personnage d’une image."
 		}
 	},
 	"costSheet": {

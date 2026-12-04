@@ -1649,6 +1649,8 @@ test('character directions can be mirrored and unlinked on import and after savi
 		directions.map(async (direction, index) => {
 			const sprite = makeImg(48, 48);
 			sprite.data.set([180, 100, 80, 255], (30 * 48 + 16 + index) * 4);
+			// A second pixel lower down, so moving the art up can cut the body without erasing it (Adjust frame).
+			sprite.data.set([180, 100, 80, 255], (34 * 48 + 16 + index) * 4);
 			return { name: `rotations/${direction}.png`, data: await encodePngBytes(sprite) };
 		})
 	);
@@ -1946,6 +1948,51 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await expect(frame).toBeHidden();
 	await page.locator('.header-redo').click();
 	await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Adjust frame');
+	frame = await openFrame();
+	await expect(size).toHaveValue('64');
+	// Trim removes the empty space without cutting anything, so it saves at once.
+	await frame.getByRole('button', { name: 'Trim', exact: true }).click();
+	await expect(frame.getByRole('status').filter({ hasText: 'Trimmed.' })).toBeVisible();
+	const trimmed = Number(await size.inputValue());
+	expect(trimmed).toBeLessThan(64);
+	await save.click();
+	await expect(frame).toBeHidden();
+	frame = await openFrame();
+	await expect(size).toHaveValue(String(trimmed));
+	await frame.getByRole('button', { name: 'Trim', exact: true }).click();
+	await expect(frame).toContainText('There is no empty space left to trim.');
+	// Moving the art past its edge names what it cuts; Save then asks first, with before and after previews of each.
+	await position.focus();
+	const clipped = frame.getByRole('status').filter({ hasText: 'This cuts off part of:' });
+	for (let rows = 0; rows < trimmed && !(await clipped.isVisible()); rows++)
+		await page.keyboard.press('ArrowUp');
+	await expect(clipped).toContainText('Character body');
+	const moved = await position.getAttribute('aria-valuetext');
+	const cropSave = frame.getByRole('button', { name: 'Save…', exact: true });
+	await cropSave.click();
+	const crop = page.getByRole('alertdialog', { name: 'Cut off artwork?', exact: true });
+	const cut = crop.getByRole('list', { name: 'Artwork that gets cut' }).getByRole('listitem');
+	await expect(cut).toHaveCount(1);
+	await expect(cut).toContainText('Character body');
+	await expect(cut.getByRole('img', { name: /^Character body before cropping/ })).toBeVisible();
+	await expect(cut.getByRole('img', { name: /^Character body after cropping/ })).toBeVisible();
+	await crop.getByRole('button', { name: 'Keep editing', exact: true }).click();
+	await expect(crop).toBeHidden();
+	await expect(frame).toBeVisible();
+	await expect(cropSave).toBeFocused();
+	await cropSave.click();
+	await crop.getByRole('button', { name: 'Save and crop', exact: true }).click();
+	await expect(frame).toBeHidden();
+	await expect(notice).toContainText(moved!);
+	// The crop is one history step: its notice's Undo brings the cut pixels back, and the Trim before it undoes too.
+	await notice.getByRole('button', { name: /Frame adjusted/ }).click();
+	frame = await openFrame();
+	await expect(size).toHaveValue(String(trimmed));
+	await frame.getByRole('button', { name: 'Trim', exact: true }).click();
+	await expect(frame).toContainText('There is no empty space left to trim.');
+	await page.keyboard.press('Escape');
+	await expect(frame).toBeHidden();
+	await page.locator('.header-undo').click();
 	frame = await openFrame();
 	await expect(size).toHaveValue('64');
 	await page.keyboard.press('Escape');

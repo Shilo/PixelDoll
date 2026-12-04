@@ -3594,6 +3594,30 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Beri ruang",
 		"makeRoomHelp": "Menggeser karakter secukupnya agar ada ruang untuk berjalan, dan memperbesar frame hanya bila menggeser tidak cukup.",
+		"trim": "Pangkas",
+		"trimHelp": "Pangkas menghapus ruang kosong di sekitar setiap frame tanpa memotong apa pun.",
+		"trimmed": "Sudah dipangkas. Periksa pratinjau, lalu simpan.",
+		"keptPoints": "Digeser {px} px agar kaki dan sendi tetap di dalam frame.",
+		"tight": "Tidak ada lagi ruang kosong untuk dipangkas.",
+		"body": "Tubuh karakter",
+		"clipsTitle": "Ini memotong sebagian dari:",
+		"clipFrames": {
+			"other": "{n} frame di {moves}"
+		},
+		"clipSupport": "Hanya referensi dan versi sebelumnya",
+		"review": "Simpan…",
+		"cropTitle": "Potong gambar?",
+		"cropIntro": "Piksel merah berada di luar frame baru dan dihapus dari setiap frame yang tercantum. Anda dapat membatalkannya.",
+		"cropList": "Gambar yang terpotong",
+		"cropFrame": "Paling terpotong: {move}, {direction}, frame {n}",
+		"before": "Sebelum",
+		"after": "Sesudah",
+		"cropBefore": "{name} sebelum dipotong, {frame}",
+		"cropAfter": "{name} sesudah dipotong, {frame}",
+		"cropSave": "Simpan dan potong",
+		"keepEditing": "Lanjut mengedit",
+		"cropSupport": "Referensi dan versi sebelumnya yang disimpan untuk membatalkan juga dipotong dengan cara yang sama.",
+		"cropSupportFrame": "Referensi atau versi sebelumnya",
 		"madeRoom": "Ruang dibuat. Periksa pratinjau, lalu simpan.",
 		"roomy": "Karakter ini sudah punya ruang untuk animasi.",
 		"short": "Animasi bisa melewati frame ini. Beri ruang bisa memperbaikinya secara gratis.",
@@ -3614,7 +3638,10 @@
 			"unchanged": "Ubah dulu ukuran atau posisi frame.",
 			"limit": "Bahkan frame {size} px tidak bisa memberi ruang animasi untuk karakter ini.",
 			"resolveDrafts": "Simpan atau tutup draf item karakter ini sebelum menyesuaikan frame.",
-			"changed": "Karakter ini berubah. Buka lagi Sesuaikan frame untuk meninjau versi terbaru."
+			"changed": "Karakter ini berubah. Buka lagi Sesuaikan frame untuk meninjau versi terbaru.",
+			"points": "Ini membuat kaki atau sendi karakter keluar dari frame.",
+			"cropUndo": "Pemotongan ini tidak dapat dibatalkan sekarang, jadi tidak ada yang dipotong.",
+			"erased": "Ini memotong seluruh karakter dari sebuah frame."
 		}
 	},
 	"costSheet": {

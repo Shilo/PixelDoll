@@ -40,6 +40,7 @@
 	const id = $props.id();
 	let dialog: HTMLDialogElement;
 	let keep: HTMLButtonElement;
+	let heading: HTMLHeadingElement;
 	function dismiss() {
 		if (!busy) oncancel();
 	}
@@ -48,10 +49,19 @@
 	$effect(() => {
 		const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		dialog.showModal();
-		keep.focus();
+		// An alert longer than the screen opens at its question with focus there, so its body is read before its buttons;
+		// a short one focuses the safe choice. showModal itself may already have scrolled to a control.
+		dialog.scrollTop = 0;
+		if (dialog.scrollHeight > dialog.clientHeight) heading.focus({ preventScroll: true });
+		else keep.focus();
 		return () => {
 			dialog.close();
-			if (opener?.isConnected && !document.activeElement?.closest('dialog[open]'))
+			// Focus left on a dialog itself (the sheet under the alert) has no control yet, so it returns to the opener.
+			const active = document.activeElement;
+			if (
+				opener?.isConnected &&
+				(active instanceof HTMLDialogElement || !active?.closest('dialog[open]'))
+			)
 				opener.focus({ preventScroll: true });
 		};
 	});
@@ -72,7 +82,7 @@
 		dismiss();
 	}}
 >
-	<h2 id="{id}-title">{title}</h2>
+	<h2 id="{id}-title" bind:this={heading} tabindex="-1">{title}</h2>
 	{#if children}<div id="{id}-body" class="confirm-body">{@render children()}</div>{/if}
 	{#if problem}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
 			<TriangleAlert size={16} aria-hidden="true" /><span>{problem}</span>
@@ -111,6 +121,10 @@
 	}
 	.confirm-dialog::backdrop {
 		background: var(--bu-scrim);
+	}
+	/* Focused only so a long alert is read from its question; it is not a control. */
+	h2:focus {
+		outline: none;
 	}
 	h2 {
 		margin: 0 0 8px;

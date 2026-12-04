@@ -3699,6 +3699,31 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Abrir espaço",
 		"makeRoomHelp": "Move o personagem só o necessário para deixar espaço para andar e amplia o quadro apenas quando mover não basta.",
+		"trim": "Aparar",
+		"trimHelp": "Aparar remove o espaço vazio ao redor de cada quadro sem cortar nada.",
+		"trimmed": "Aparado. Confira a prévia e depois salve.",
+		"keptPoints": "Movido {px} px para manter os pés e as articulações dentro do quadro.",
+		"tight": "Não há mais espaço vazio para aparar.",
+		"body": "Corpo do personagem",
+		"clipsTitle": "Isto corta parte de:",
+		"clipFrames": {
+			"one": "{n} quadro em {moves}",
+			"other": "{n} quadros em {moves}"
+		},
+		"clipSupport": "Só referências e versões anteriores",
+		"review": "Salvar…",
+		"cropTitle": "Cortar a arte?",
+		"cropIntro": "Os pixels vermelhos ficam fora do novo quadro e são removidos de cada quadro listado. Você pode desfazer isso.",
+		"cropList": "Arte que será cortada",
+		"cropFrame": "Mais cortado: {move}, {direction}, quadro {n}",
+		"before": "Antes",
+		"after": "Depois",
+		"cropBefore": "{name} antes do corte, {frame}",
+		"cropAfter": "{name} depois do corte, {frame}",
+		"cropSave": "Salvar e cortar",
+		"keepEditing": "Continuar editando",
+		"cropSupport": "Referências e versões anteriores guardadas para desfazer são cortadas do mesmo jeito.",
+		"cropSupportFrame": "Uma referência ou versão anterior",
 		"madeRoom": "Espaço aberto. Confira a prévia e salve.",
 		"roomy": "Este personagem já tem espaço para as animações.",
 		"short": "As animações podem passar deste quadro. Abrir espaço resolve isso de graça.",
@@ -3719,7 +3744,10 @@
 			"unchanged": "Mude o tamanho ou a posição do quadro primeiro.",
 			"limit": "Nem um quadro de {size} px consegue dar espaço para as animações deste personagem.",
 			"resolveDrafts": "Mantenha ou descarte os rascunhos de itens deste personagem antes de ajustar o quadro.",
-			"changed": "Este personagem mudou. Abra Ajustar quadro de novo para revisar a versão mais recente."
+			"changed": "Este personagem mudou. Abra Ajustar quadro de novo para revisar a versão mais recente.",
+			"points": "Isso deixa os pés ou as articulações do personagem fora do quadro.",
+			"cropUndo": "Este corte não pode ser desfeito agora, então nada foi cortado.",
+			"erased": "Isso corta o personagem inteiro de um quadro."
 		}
 	},
 	"costSheet": {

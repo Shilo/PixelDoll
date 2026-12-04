@@ -3691,6 +3691,31 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Yer aç",
 		"makeRoomHelp": "Karakteri yürüme için yer kalacak kadar taşır, taşımak yetmediğinde kareyi büyütür.",
+		"trim": "Kırp",
+		"trimHelp": "Kırp, hiçbir şeyi kesmeden her karenin etrafındaki boş alanı kaldırır.",
+		"trimmed": "Kırpıldı. Önizlemeyi kontrol edin, sonra kaydedin.",
+		"keptPoints": "Ayaklar ve eklemler karenin içinde kalsın diye {px} px taşındı.",
+		"tight": "Kırpılacak boş alan kalmadı.",
+		"body": "Karakter gövdesi",
+		"clipsTitle": "Bu, şunların bir kısmını keser:",
+		"clipFrames": {
+			"one": "{moves} içinde {n} kare",
+			"other": "{moves} içinde {n} kare"
+		},
+		"clipSupport": "Yalnızca referanslar ve önceki sürümler",
+		"review": "Kaydet…",
+		"cropTitle": "Çizim kesilsin mi?",
+		"cropIntro": "Kırmızı pikseller yeni karenin dışında kalır ve listelenen her kareden kaldırılır. Bunu geri alabilirsiniz.",
+		"cropList": "Kesilecek çizim",
+		"cropFrame": "En çok kesilen: {move}, {direction}, kare {n}",
+		"before": "Önce",
+		"after": "Sonra",
+		"cropBefore": "Kesmeden önce {name}, {frame}",
+		"cropAfter": "Kestikten sonra {name}, {frame}",
+		"cropSave": "Kaydet ve kes",
+		"keepEditing": "Düzenlemeye devam et",
+		"cropSupport": "Geri alma için saklanan referanslar ve önceki sürümler de aynı şekilde kesilir.",
+		"cropSupportFrame": "Bir referans veya önceki sürüm",
 		"madeRoom": "Yer açıldı. Önizlemeyi kontrol edip kaydedin.",
 		"roomy": "Bu karakterin animasyonlar için zaten yeri var.",
 		"short": "Animasyonlar bu karenin dışına taşabilir. Yer aç bunu ücretsiz düzeltir.",
@@ -3711,7 +3736,10 @@
 			"unchanged": "Önce kare boyutunu veya konumu değiştirin.",
 			"limit": "{size} px’lik bir kare bile bu karaktere animasyonlar için yer açamaz.",
 			"resolveDrafts": "Kareyi ayarlamadan önce bu karakterin eşya taslaklarını saklayın veya kapatın.",
-			"changed": "Bu karakter değişti. En son sürümü incelemek için Kareyi ayarla’yı yeniden açın."
+			"changed": "Bu karakter değişti. En son sürümü incelemek için Kareyi ayarla’yı yeniden açın.",
+			"points": "Bu, karakterin ayaklarını veya eklemlerini karenin dışına taşır.",
+			"cropUndo": "Bu kesme şu anda geri alınamıyor, bu yüzden hiçbir şey kesilmedi.",
+			"erased": "Bu, karakterin tamamını bir kareden keser."
 		}
 	},
 	"costSheet": {

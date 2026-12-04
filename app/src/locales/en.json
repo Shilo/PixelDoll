@@ -3691,6 +3691,31 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Make room",
 		"makeRoomHelp": "Moves the character just enough to leave room for walking, and enlarges the frame only when moving is not enough.",
+		"trim": "Trim",
+		"trimHelp": "Trim removes empty space around every frame without cutting anything.",
+		"trimmed": "Trimmed. Check the preview, then save.",
+		"keptPoints": "Moved {px} px to keep the feet and joints in the frame.",
+		"tight": "There is no empty space left to trim.",
+		"body": "Character body",
+		"clipsTitle": "This cuts off part of:",
+		"clipFrames": {
+			"one": "{n} frame in {moves}",
+			"other": "{n} frames in {moves}"
+		},
+		"clipSupport": "Only references and earlier versions",
+		"review": "Save…",
+		"cropTitle": "Cut off artwork?",
+		"cropIntro": "The red pixels fall outside the new frame and are removed from every frame listed. You can undo this.",
+		"cropList": "Artwork that gets cut",
+		"cropFrame": "Most cut: {move}, {direction}, frame {n}",
+		"before": "Before",
+		"after": "After",
+		"cropBefore": "{name} before cropping, {frame}",
+		"cropAfter": "{name} after cropping, {frame}",
+		"cropSave": "Save and crop",
+		"keepEditing": "Keep editing",
+		"cropSupport": "References and earlier versions kept for undo are cropped the same way.",
+		"cropSupportFrame": "A reference or earlier version",
 		"madeRoom": "Room made. Check the preview, then save.",
 		"roomy": "This character already has room for moves.",
 		"short": "Moves may step past this frame. Make room can fix that for free.",
@@ -3711,7 +3736,10 @@
 			"unchanged": "Change the frame size or position first.",
 			"limit": "Even a {size} px frame cannot give this character room for moves.",
 			"resolveDrafts": "Keep or dismiss this character’s item drafts before adjusting the frame.",
-			"changed": "This character changed. Reopen Adjust frame to review the latest version."
+			"changed": "This character changed. Reopen Adjust frame to review the latest version.",
+			"points": "This moves the character’s feet or joints outside the frame.",
+			"cropUndo": "This crop cannot be undone right now, so nothing was cut.",
+			"erased": "This cuts the whole character out of a frame."
 		}
 	},
 	"costSheet": {
