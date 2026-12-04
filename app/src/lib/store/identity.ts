@@ -11,13 +11,26 @@ export const CURRENT_OUTFIT_ID = 'current';
 export const validExportId = (id: string) =>
 	id.length <= MAX_EXPORT_ID_LENGTH && /^[a-z0-9][a-z0-9_-]*$/.test(id) && !reservedPathSegment(id);
 
-export function defaultCharacterExportId(recordId: string, name = 'character') {
-	const label = name
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '_')
-		.replace(/^_+|_+$/g, '')
-		.slice(0, 27);
-	return `${label || 'character'}_${recordId.replace(/[^a-z0-9]/g, '').slice(-12)}`;
+function isLegacyCharacterId(recordId: string, exportId: string) {
+	const suffix = `_${recordId.replace(/[^a-z0-9]/g, '').slice(-12)}`;
+	if (!exportId.endsWith(suffix)) return false;
+	// A rename kept the original alias. The old slug could end with an underscore when truncated.
+	const label = exportId.slice(0, -suffix.length);
+	return (
+		label.length <= 27 &&
+		/^[a-z0-9]+(?:_[a-z0-9]+)*_?$/.test(label) &&
+		(!label.endsWith('_') || label.length === 27)
+	);
+}
+
+export function defaultCharacterExportId(name = '', taken: ReadonlySet<string> = new Set()) {
+	return readableExportId(name, 'character', (id) => taken.has(id));
+}
+
+export function savedCharacterExportId(recordId: string, name: string, exportId?: string): string {
+	return typeof exportId !== 'string' || isLegacyCharacterId(recordId, exportId)
+		? defaultCharacterExportId(name)
+		: exportId;
 }
 
 export const itemExportId = (item: Pick<Item, 'id' | 'exportId'>) => item.exportId ?? item.id;
@@ -119,12 +132,9 @@ function exportIdStem(name: string) {
 		.replace(/_+$/, '');
 }
 
-function readableExportId(
-	names: readonly string[],
-	fallback: string,
-	taken: (id: string) => boolean
-) {
-	const stem = names.map(exportIdStem).find(validExportId) ?? fallback;
+function readableExportId(name: string, fallback: string, taken: (id: string) => boolean) {
+	const slug = exportIdStem(name);
+	const stem = validExportId(slug) ? slug : fallback;
 	if (!taken(stem)) return stem;
 	return suffixedExportId(stem.replace(/_\d+$/, ''), taken);
 }
@@ -134,9 +144,10 @@ export function newItemExportId(
 	item: Pick<Item, 'id' | 'name' | 'slot'>,
 	additionalTaken: (id: string) => boolean = () => false
 ): string {
+	const slot = exportSlotName(item.slot);
 	return readableExportId(
-		[item.name, exportSlotName(item.slot)],
-		'item',
+		item.name,
+		validExportId(slot) ? slot : 'item',
 		(id) => additionalTaken(id) || itemExportIdTaken(items, item.id, id)
 	);
 }
@@ -151,10 +162,14 @@ export function withDefaultItemExportIds(items: Item[]): Item[] {
 	return result;
 }
 
-export function restoredItemExportId(items: readonly Item[], item: Item): string {
-	return item.exportId !== undefined && !itemExportIdTaken(items, item.id, item.exportId)
+export function restoredItemExportId(items: Item[], item: Item): string {
+	const loaded = withDefaultItemExportIds(items);
+	const loadedTaken = (id: string) => itemExportIdTaken(loaded, item.id, id);
+	return item.exportId !== undefined &&
+		!itemExportIdTaken(items, item.id, item.exportId) &&
+		!loadedTaken(item.exportId)
 		? item.exportId
-		: newItemExportId(items, item);
+		: newItemExportId(items, item, loadedTaken);
 }
 
 /** Publish `next` over the current record's rig: keep its playback choices, move names and export IDs. A new move whose
@@ -198,16 +213,16 @@ export function editIdentity(
 	exportId?: string
 ) {
 	if (name !== undefined) checkName(name);
-	const target = itemId
-		? manifest.items.find((item) => item.id === itemId && !item.variantOf)
-		: manifest;
+	const items = itemId ? withDefaultItemExportIds(manifest.items) : manifest.items;
+	const target = itemId ? items.find((item) => item.id === itemId && !item.variantOf) : manifest;
 	if (!target) throw new LocalizedError('The item no longer exists.', 'renameSheet.itemMissing');
 	if (exportId !== undefined) {
 		checkId(exportId);
-		if (itemId && itemExportIdTaken(manifest.items, itemId, exportId)) throw duplicateExportId();
+		if (itemId && itemExportIdTaken(items, itemId, exportId)) throw duplicateExportId();
 		target.exportId = exportId;
-	} else if ('slot' in target) target.exportId ??= newItemExportId(manifest.items, target);
-	else manifest.exportId ??= defaultCharacterExportId(projectId);
+	} else if (!itemId)
+		manifest.exportId = savedCharacterExportId(projectId, manifest.name, manifest.exportId);
+	if (itemId) manifest.items = items;
 	if (name !== undefined) target.name = name.trim();
 	return { name: target.name, exportId: target.exportId };
 }

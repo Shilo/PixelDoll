@@ -10,7 +10,7 @@ import { artworkRefs, pruneHistory } from './workspace.ts';
 import { restoreMove } from '../rig/moves.ts';
 import { stableStringify } from '../image/hash.ts';
 import { reconcileItemSlots } from '../dress/project.ts';
-import { restoredItemExportId } from './identity.ts';
+import { defaultCharacterExportId, restoredItemExportId } from './identity.ts';
 import { retargetShopBatches, shopCandidateKey, validShopBatch } from './shop-batches.ts';
 import type { Preset } from './manifest.ts';
 import {
@@ -444,6 +444,10 @@ export async function restoreCharacter(
 			retargetShopBatches(record, next);
 			rebindCharacterStandingRevisions(record, next);
 			record.manifest.name = options.copyName(record.manifest.name);
+			record.manifest.exportId = defaultCharacterExportId(
+				record.manifest.name,
+				db.libraryCharacterExportIds(records)
+			);
 			record.restoredFrom = {
 				id: e.lineageId,
 				fingerprint: e.before.restoredFrom?.fingerprint ?? '',

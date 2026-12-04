@@ -60,7 +60,7 @@ import {
 	standingRoom,
 	type FrameChange
 } from '../lib/rig/reframe.ts';
-import { defaultCharacterExportId, itemContent, retainMoveChoices } from '../lib/store/identity.ts';
+import { itemContent, retainMoveChoices } from '../lib/store/identity.ts';
 import { HEADROOM_MIN, buildRig } from '../lib/rig/freeze.ts';
 import { liftToFit, normalize, opaqueBox } from '../lib/rig/normalize.ts';
 import { maskIoU } from '../lib/image/similarity.ts';
@@ -271,12 +271,15 @@ import {
 } from './movePricing.ts';
 import { activityStateMessage } from './generationStatus.ts';
 import type { WhisperKey } from 'svelte-whisper';
+import en from '../locales/en.json';
 
 /** The form sends an exact prompt, frame, camera and explicit direction plan. */
 export const createMinimumTier = (spec: Pick<CreateSpec, 'sideFacingAngle'>) =>
 	spec.sideFacingAngle === 22.5 ? PIXMINIMAX_MINIMUM_TIER : 0;
 
 export interface CreateSpec {
+	/** Displayed using the locale's default label, with the same public alias stem in every language. */
+	unnamed?: true;
 	sideFacingAngle?: SideFacingAngle;
 	facingRerolls?: Partial<Record<HorizontalFacing, number>>;
 	reference?: ImageReference;
@@ -1795,7 +1798,8 @@ async function placementOptions(
 /** Insert-only publication. Concurrent/recovered completion can never replace an already customized character. */
 export async function publishCreatedCharacter(
 	rec: StoredProject,
-	images: Map<Sha256, Img>
+	images: Map<Sha256, Img>,
+	unnamed = false
 ): Promise<string> {
 	if (!rec.creationSpec)
 		throw new LocalizedError(
@@ -1809,8 +1813,11 @@ export async function publishCreatedCharacter(
 			new Blob([(await encodePngBytes(im)) as Uint8Array<ArrayBuffer>], { type: 'image/png' })
 		);
 	try {
-		rec.manifest.exportId ??= defaultCharacterExportId(rec.id, rec.manifest.name);
-		await db.putCharacter(rec.id, rec, blobs);
+		const missingName = !rec.manifest.name.trim();
+		const record = missingName
+			? { ...rec, manifest: { ...rec.manifest, name: en.creationSettings.character } }
+			: rec;
+		await db.putCharacter(rec.id, record, blobs, unnamed || missingName ? 'character' : undefined);
 	} catch (error) {
 		if (!(await completedCreation(rec.id, rec.creationSpec))) throw error;
 	}
@@ -1840,6 +1847,7 @@ export async function createCharacter(
 	revision = queue.credentialRevision
 ): Promise<string> {
 	const projectId = spec.projectId ?? `rig-${crypto.randomUUID()}`;
+	const name = spec.name.trim() || en.creationSettings.character;
 	const activityScope = spec.activityScope ?? projectId;
 	if (!/^rig-[a-z0-9-]+$/.test(projectId))
 		throw new LocalizedError(
@@ -1945,8 +1953,8 @@ export async function createCharacter(
 	const base = await run(
 		draw,
 		{
-			text: `${spec.name} · creating`,
-			title: message('activity.titleDrawing', { name: spec.name })
+			text: `${name} · creating`,
+			title: message('activity.titleDrawing', { name })
 		},
 		'studio-base',
 		false,
@@ -2008,9 +2016,9 @@ export async function createCharacter(
 				const record = await run(
 					request,
 					{
-						text: `${spec.name} · slight turn ${d}`,
+						text: `${name} · slight turn ${d}`,
 						title: message('activity.titleFacingRotation', {
-							name: spec.name,
+							name,
 							direction: viewInline(d)
 						})
 					},
@@ -2117,7 +2125,7 @@ export async function createCharacter(
 		});
 	const manifest: Manifest = {
 		format: CURRENT_FORMAT,
-		name: spec.name,
+		name,
 		app: 'PixelDoll 0.1.0',
 		rig,
 		materials: [],
@@ -2158,7 +2166,7 @@ export async function createCharacter(
 	for (const d of Object.keys(rig.rest) as DirectionName[]) images.set(rig.rest[d]!.image, rest[d]);
 	for (const [d, image] of registrationViews) images.set(rig.rest[d]!.registrationImage!, image);
 	if (signal && dryRuns.get(signal)) throw new Unpaid('publish');
-	await publishCreatedCharacter(rec, images);
+	await publishCreatedCharacter(rec, images, spec.unnamed || !spec.name.trim());
 	db.askPersist();
 	return rec.id;
 }
@@ -6496,7 +6504,7 @@ export async function saveCopy(
 	const m: Manifest = structuredClone(p.manifest);
 	m.name = name;
 	const id = `rig-${m.rig.baseHash.slice(7, 19)}`;
-	m.exportId = defaultCharacterExportId(id, name);
+	delete m.exportId;
 	if (await db.get('projects', id)) return id;
 	const images = new Map(p.images);
 	// The bundled demo explicitly supplies its standing source; imported characters never guess a move by name.
@@ -6557,18 +6565,21 @@ export async function saveCopy(
 			h.slice(7),
 			new Blob([(await encodePngBytes(im)) as Uint8Array<ArrayBuffer>], { type: 'image/png' })
 		);
-	await db.updateCharacter<StoredProject>(
-		id,
-		blobs,
-		(current) =>
-			current ?? {
+	try {
+		await db.putCharacter(
+			id,
+			{
 				id,
 				savedAt: new Date().toISOString(),
 				manifest: m,
 				skeletons: {},
 				rigQa: { warnings: [], pivotFrom: '', tracks: [] },
 				origin: 'studio'
-			}
-	);
+			} satisfies StoredProject,
+			blobs
+		);
+	} catch (error) {
+		if (!(await db.get('projects', id))) throw error;
+	}
 	return id;
 }

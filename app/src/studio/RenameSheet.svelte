@@ -49,7 +49,7 @@
 			? outfit.id
 			: move
 				? moveExportId(move, m?.rig.animations)
-				: (character?.exportId ?? defaultCharacterExportId(target.projectId));
+				: (character?.exportId ?? defaultCharacterExportId(character?.name));
 	// Engines and RPG Maker sheets start from the standing move's fixed ID.
 	const idLocked = !!move && move.id === DEFAULT_MOVE;
 	let name = $state(originalName);

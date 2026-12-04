@@ -12,7 +12,7 @@ import type { Item, Manifest, Preset, Project, Sha256, Slot } from './manifest.t
 import { supportedFormat } from './manifest.ts';
 import { putItem } from '../items/items.ts';
 import {
-	defaultCharacterExportId,
+	savedCharacterExportId,
 	newItemExportId,
 	restoredItemExportId,
 	withDefaultItemExportIds
@@ -169,7 +169,7 @@ export async function loadProjectRecord(
 ): Promise<{ rec: StoredProject; project: Project; missingImages?: number }> {
 	const { id } = rec;
 	if (!supportedFormat(rec.manifest?.format)) throw new Error(OUTDATED);
-	rec.manifest.exportId ??= defaultCharacterExportId(id);
+	rec.manifest.exportId = savedCharacterExportId(id, rec.manifest.name, rec.manifest.exportId);
 	rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
 	const images = new Map<string, Img>();
 	const missing = new Set<string>();

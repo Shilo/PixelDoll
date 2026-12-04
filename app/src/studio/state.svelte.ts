@@ -96,10 +96,11 @@ import { artworkRefs } from '../lib/store/workspace.ts';
 import { sameClipName } from './clipName.ts';
 import {
 	CURRENT_OUTFIT_ID,
-	defaultCharacterExportId,
+	savedCharacterExportId,
 	editIdentity,
 	editMoveIdentity,
-	editOutfitIdentity
+	editOutfitIdentity,
+	withDefaultItemExportIds
 } from '../lib/store/identity.ts';
 import type {
 	CellKey,
@@ -1213,7 +1214,7 @@ function savedProjectRef(p: StoredProject): ProjectRef {
 	return {
 		id: p.id,
 		name: p.manifest.name,
-		exportId: p.manifest.exportId ?? defaultCharacterExportId(p.id),
+		exportId: savedCharacterExportId(p.id, p.manifest.name, p.manifest.exportId),
 		demo: false,
 		dev: p.origin === 'dev',
 		savedAt: p.savedAt,
@@ -5270,6 +5271,13 @@ async function writeIdentity(
 			throw new LocalizedError(
 				'This saved character is no longer available.',
 				'directionsSheet.characterUnavailable'
+			);
+		if (of.itemId) rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
+		else if (!of.moveId)
+			rec.manifest.exportId = savedCharacterExportId(
+				projectId,
+				rec.manifest.name,
+				rec.manifest.exportId
 			);
 		edit(rec.manifest);
 		return rec;
