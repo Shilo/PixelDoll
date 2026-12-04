@@ -848,3 +848,24 @@ test('a debugging backup carries its debug folder, and restore and Open as a cop
 	const copy = await readBackupCopy(file.bytes);
 	expect([...copy.projects.keys()]).toEqual(['rig-a']);
 });
+
+test('a restored character whose Export ID another saved character holds gets its own', async () => {
+	const alias = 'fixture';
+	restored('rig-a').manifest.exportId = alias;
+	const source = await readRestoreSource(await backup());
+	// Another library's character with the same name already holds that Export ID here.
+	const other = structuredClone(character);
+	other.manifest.exportId = alias;
+	saved.projects.delete('rig-a');
+	saved.projects.set('rig-other', { ...other, id: 'rig-other' });
+
+	const plan = await planRestore(source);
+	expect(plan.entries).toMatchObject([{ id: 'rig-a', action: 'add' }]);
+	await restoreCharacters(plan);
+	const exportId = restored('rig-a').manifest.exportId;
+	expect(exportId).toBeTruthy();
+	expect(exportId).not.toBe(alias);
+	expect(restored('rig-other').manifest.exportId).toBe(alias);
+	// Its new alias is not an edit: restoring the same file again skips it.
+	expect((await planRestore(source)).entries).toMatchObject([{ action: 'skip', match: 'rig-a' }]);
+});

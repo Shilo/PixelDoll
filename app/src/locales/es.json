@@ -3166,6 +3166,7 @@
 		"finishUnavailable": "Ahora mismo no se puede añadir este diseño.",
 		"newPreviews": "Nuevos diseños",
 		"newLooksDescription": "Previsualiza varios diseños de un mismo objeto y luego termina tus favoritos.",
+		"heldNoJoints": "PixelDoll aún no puede marcar la mano de este personaje, así que un look puede poner el objeto en la otra mano o junto a la mano. Configura las articulaciones del personaje para solucionarlo.",
 		"tryingOnName": "Probando {name}",
 		"backToEquipped": "Volver al equipo puesto",
 		"showEquippedItems": "Mostrar objetos equipados",

@@ -34,6 +34,7 @@
 		itemVariationBatches,
 		itemVariationEligible,
 		itemVariationFlashReason,
+		itemVariationHandUnguided,
 		itemVariationFinishQuote,
 		itemVariationQuote,
 		itemVariationPreview,
@@ -115,6 +116,7 @@
 		return () => clearInterval(timer);
 	});
 	const canCreate = $derived(itemVariationEligible(slot));
+	const handUnguided = $derived(canCreate && itemVariationHandUnguided(slot));
 	const showCreateTile = $derived(canCreate && batches.length === 0);
 	const shuffleChoices = $derived(
 		batches.flatMap((item) =>
@@ -1100,6 +1102,7 @@
 				{t('itemDrafts.newLooksDescription')}
 			</p>
 			{@render categoryPicker()}
+			{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
 
 			{#if automaticQuote}
 				<div class="pose-line">
