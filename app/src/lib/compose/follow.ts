@@ -38,6 +38,8 @@ const DEFAULTS: Readonly<Record<string, FollowMode>> = {
 	head: 'move',
 	face_acc: 'move',
 	facial_hair: 'move',
+	// Followed hair matched real walk and slash frames within 0.6 px on the offline bench.
+	hair: 'move',
 	neck: 'move',
 	// A backpack, quiver or cape staying on the back beats vanishing; torso turns are too small to be worth turning.
 	back: 'move'

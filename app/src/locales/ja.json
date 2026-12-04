@@ -1287,7 +1287,7 @@
 		"saveFailed": "最新の変更を保存できませんでした。ストレージのエラーを解決してから、もう一度お試しください。",
 		"showWholeUnder": "下の{name}をすべて表示",
 		"trimUnder": "下の{name}をトリミング",
-		"missingFrames": "{name}の足りないフレーム"
+		"missingFrames": "フレームがないモーションでの{name}の変更"
 	},
 	"export": {
 		"includesShared": "{names}の共有画像が含まれます。",

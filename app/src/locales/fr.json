@@ -1323,7 +1323,7 @@
 		"saveFailed": "Vos dernières modifications n’ont pas pu être enregistrées. Corrigez l’erreur de stockage, puis réessayez.",
 		"showWholeUnder": "Afficher {name} en entier dessous",
 		"trimUnder": "Rogner {name} dessous",
-		"missingFrames": "Images manquantes de {name}"
+		"missingFrames": "Modifier {name} dans les animations sans images"
 	},
 	"export": {
 		"includesShared": "Inclut les images partagées de {names}.",

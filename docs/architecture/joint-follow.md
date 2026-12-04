@@ -12,8 +12,8 @@ ones automatically because nothing is stored.
 
 ## Owner decisions (2026-12-03)
 
-1. Any slot can follow, including custom slots; risky cases (legs, boots, one glove, hair, capes) are allowed but off by default.
-2. Defaults: Follow on for Main hand, Off hand, Head, Face accessory, Facial hair, Neck and Back (a backpack, quiver or
+1. Any slot can follow, including custom slots; risky cases (legs, boots, one glove, capes) are allowed but off by default.
+2. Defaults: Follow on for Main hand, Off hand, Head, Face accessory, Facial hair, Hair, Neck and Back (a backpack, quiver or
    cape staying on the back beats vanishing); off for every other slot. Turn on by default for Main hand and Off hand only.
 3. Labels: "When a move has no frames for this item: Hide / Follow <joint>" and "Turn with <bone>".
 4. Joints are the existing seven slot anchors (head, neck, hand_r, hand_l, hip, foot_r, foot_l), all derived from

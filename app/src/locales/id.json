@@ -1287,7 +1287,7 @@
 		"saveFailed": "Perubahan terakhir Anda tidak dapat disimpan. Atasi kesalahan penyimpanan, lalu coba lagi.",
 		"showWholeUnder": "Tampilkan {name} utuh di bawahnya",
 		"trimUnder": "Pangkas {name} di bawahnya",
-		"missingFrames": "Frame yang kurang untuk {name}"
+		"missingFrames": "Ubah {name} di animasi tanpa frame"
 	},
 	"export": {
 		"includesShared": "Menyertakan gambar bersama untuk {names}.",

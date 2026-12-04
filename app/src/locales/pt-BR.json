@@ -1325,7 +1325,7 @@
 		"saveFailed": "Não foi possível salvar suas últimas alterações. Resolva o erro de armazenamento e tente novamente.",
 		"showWholeUnder": "Mostrar {name} inteiro embaixo",
 		"trimUnder": "Recortar {name} embaixo",
-		"missingFrames": "Quadros que faltam em {name}"
+		"missingFrames": "Alterar {name} em animações sem quadros"
 	},
 	"export": {
 		"includesShared": "Inclui a arte compartilhada de {names}.",

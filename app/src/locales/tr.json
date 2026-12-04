@@ -1323,7 +1323,7 @@
 		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin.",
 		"showWholeUnder": "Altındaki {name} tamamen gösterilsin",
 		"trimUnder": "Altındaki {name} kırpılsın",
-		"missingFrames": "Eksik kareler: {name}"
+		"missingFrames": "Kareleri olmayan animasyonlarda değiştirme: {name}"
 	},
 	"export": {
 		"includesShared": "{names} için paylaşılan çizimleri içerir.",

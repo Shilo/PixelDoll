@@ -1323,7 +1323,7 @@
 		"saveFailed": "No se pudieron guardar tus últimos cambios. Resuelve el error de almacenamiento y vuelve a intentarlo.",
 		"showWholeUnder": "Mostrar {name} completo debajo",
 		"trimUnder": "Recortar {name} debajo",
-		"missingFrames": "Fotogramas que faltan de {name}"
+		"missingFrames": "Cambiar {name} en animaciones sin fotogramas"
 	},
 	"export": {
 		"includesShared": "Incluye el material gráfico compartido de {names}.",

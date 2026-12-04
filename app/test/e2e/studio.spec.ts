@@ -16056,7 +16056,10 @@ test('a hand item can be two-handed, takes both hands, and offers a matching ite
 	// The choice can be undone, and it is saved with the character.
 	await details.getByRole('button', { name: 'Close', exact: true }).click();
 	await page
-		.getByRole('button', { name: 'Undo Missing frames for Steel longsword', exact: true })
+		.getByRole('button', {
+			name: 'Undo Change Steel longsword in moves without frames',
+			exact: true
+		})
 		.click();
 	details = await openItemDetails(page, 'Steel longsword');
 	await openItemSection(details, 'Moves & States');

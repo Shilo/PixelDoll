@@ -1323,7 +1323,7 @@
 		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut.",
 		"showWholeUnder": "{name} darunter ganz zeigen",
 		"trimUnder": "{name} darunter kürzen",
-		"missingFrames": "Fehlende Frames bei {name}"
+		"missingFrames": "{name} in Animationen ohne Frames ändern"
 	},
 	"export": {
 		"includesShared": "Enthält geteilte Grafiken für {names}.",

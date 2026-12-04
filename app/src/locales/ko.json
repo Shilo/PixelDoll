@@ -1287,7 +1287,7 @@
 		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요.",
 		"showWholeUnder": "아래의 {name} 전체 표시",
 		"trimUnder": "아래의 {name} 다듬기",
-		"missingFrames": "{name}의 빠진 프레임"
+		"missingFrames": "프레임 없는 동작에서 {name} 변경"
 	},
 	"export": {
 		"includesShared": "{names}의 공유 이미지가 포함됩니다.",

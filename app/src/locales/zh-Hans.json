@@ -1287,7 +1287,7 @@
 		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。",
 		"showWholeUnder": "完整显示下方的{name}",
 		"trimUnder": "裁剪下方的{name}",
-		"missingFrames": "{name}缺少的帧"
+		"missingFrames": "更改{name}在无帧动作中的显示"
 	},
 	"export": {
 		"includesShared": "包含 {names} 的共享图像。",

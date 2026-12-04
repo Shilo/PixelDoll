@@ -167,13 +167,13 @@ const cellOf = (p: Project, clip: string, dir: 'south' | 'east' | 'west', i: num
 	return layerCell(p, sword.layers[0], clip, dir, i);
 };
 
-test('defaults: held turns, head and back move, worn and hair hide, a custom slot follows what it copies', () => {
+test('defaults: held turns, head, hair and back move, worn hides, a custom slot follows what it copies', () => {
 	const slot = (id: string) => SLOTS.find((s) => s.id === id)!;
 	expect(followDefault(slot('main_hand'))).toBe('turn');
 	expect(followDefault(slot('off_hand'))).toBe('turn');
 	expect(followDefault(slot('head'))).toBe('move');
 	expect(followDefault(slot('back'))).toBe('move');
-	expect(followDefault(slot('hair'))).toBe('off');
+	expect(followDefault(slot('hair'))).toBe('move');
 	expect(followDefault(slot('torso_outer'))).toBe('off');
 	expect(followDefault({ ...slot('head'), id: 'crown', profile: 'head' })).toBe('move');
 	expect(

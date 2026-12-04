@@ -1325,7 +1325,7 @@
 		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again.",
 		"showWholeUnder": "Show all of {name} under it",
 		"trimUnder": "Trim {name} under it",
-		"missingFrames": "Missing frames for {name}"
+		"missingFrames": "Change {name} in moves without frames"
 	},
 	"export": {
 		"includesShared": "Includes shared artwork for {names}.",
