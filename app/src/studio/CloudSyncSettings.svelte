@@ -39,6 +39,7 @@
 	import {
 		Cloud,
 		ExternalLink,
+		LoaderCircle,
 		LogOut,
 		RefreshCw,
 		TriangleAlert,
@@ -422,15 +423,26 @@
 					class={['settings-description', { attention: $cloudSync.status !== 'synced' }]}
 					aria-live="polite"
 				>
+					{#if $cloudSync.status === 'syncing'}
+						<span class="sync-spinner" role="progressbar" aria-label={statusText}>
+							<LoaderCircle size={14} aria-hidden="true" />
+						</span>
+					{/if}
 					{statusText}
 				</p>
 			{/if}
 			{#if $cloudSync.status === 'syncing'}
-				<progress class="bu-progress sync-progress" aria-label={statusText}></progress>
+				{#if $cloudSync.downloaded}
+					<p class="bu-muted settings-description">
+						{t('cloudSync.downloaded', {
+							count: new Intl.NumberFormat(getLocale()).format($cloudSync.downloaded)
+						})}
+					</p>
+				{/if}
 				{#if $cloudSync.uploaded}
 					<p class="bu-muted settings-description">
 						{t('cloudSync.uploaded', {
-							count: new Intl.NumberFormat().format($cloudSync.uploaded)
+							count: new Intl.NumberFormat(getLocale()).format($cloudSync.uploaded)
 						})}
 					</p>
 				{/if}
@@ -759,8 +771,15 @@
 		display: grid;
 		gap: 8px;
 	}
-	.sync-progress {
-		inline-size: 100%;
+	.sync-spinner {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-inline-end: 4px;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.sync-spinner {
+			animation: spin 1.2s linear infinite;
+		}
 	}
 	.cloud-sync hr {
 		margin-block: 0;

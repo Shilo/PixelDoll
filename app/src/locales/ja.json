@@ -4300,6 +4300,7 @@
 		"working": "GitHub で処理中…"
 	},
 	"cloudSync": {
+		"downloaded": "今回の同期でダウンロードしたアイテム: {count}",
 		"uploaded": "今回の同期でアップロードしたファイル: {count}",
 		"restoredLocalDeletion": "クラウドから{name}を復元しました。このキャラクターはこの端末でのみ削除されていました。",
 		"rebuildHint": "この端末のキャラクターをアップロードします。以前のバージョンの一部は利用できない場合があります。",

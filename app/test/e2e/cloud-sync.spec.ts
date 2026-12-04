@@ -365,10 +365,33 @@ test('Google Drive connects and restores the saved character on another device',
 		)
 		.toBe(true);
 
-	const second = await (await device(browser, new DropboxFake(), { drive })).newPage();
-	await signIn(second);
-	settings = await openCloudSync(second);
-	await expect(settings.getByText('drive@example.com')).toBeVisible();
+	const secondContext = await device(browser, new DropboxFake(), { drive });
+	let downloads = 0;
+	let releaseDownloads!: () => void;
+	const holdDownloads = new Promise<void>((resolve) => (releaseDownloads = resolve));
+	await secondContext.route('https://www.googleapis.com/drive/v3/files/**', async (route) => {
+		const url = new URL(route.request().url());
+		const file = drive.nodes.get(url.pathname.split('/').at(-1) ?? '');
+		if (
+			url.searchParams.get('alt') === 'media' &&
+			file?.parents.some((parent) => drive.nodes.get(parent)?.name === 'objects') &&
+			++downloads > 1
+		)
+			await holdDownloads;
+		await route.fallback();
+	});
+	const second = await secondContext.newPage();
+	try {
+		await signIn(second);
+		settings = await openCloudSync(second);
+		await expect(settings.getByText('drive@example.com')).toBeVisible();
+		await expect(settings.getByRole('progressbar')).toBeVisible();
+		await expect(
+			settings.getByText('Items downloaded this sync: 1', { exact: true })
+		).toBeVisible();
+	} finally {
+		releaseDownloads();
+	}
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await showCharacters(second);
 	await expect(characterActions(second, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });

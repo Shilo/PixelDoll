@@ -37,6 +37,7 @@ export interface CloudState {
 	failedRecord?: string;
 	syncedAt?: number;
 	uploaded?: number;
+	downloaded?: number;
 	conflicts: number;
 }
 
@@ -89,7 +90,10 @@ const ATTENTION = new Set<CloudState['status']>([
 function publish(next: Partial<CloudState>, broadcast = true) {
 	state = { ...state, ...next };
 	if (next.status && !next.failedRecord) delete state.failedRecord;
-	if (next.status !== undefined && next.status !== 'syncing') delete state.uploaded;
+	if (next.status !== undefined && next.status !== 'syncing') {
+		delete state.uploaded;
+		delete state.downloaded;
+	}
 	studioHooks.attention(!!state.provider && (ATTENTION.has(state.status) || state.conflicts > 0));
 	for (const listener of listeners) listener(state);
 	if (broadcast) channel?.postMessage({ state });
@@ -190,7 +194,7 @@ export function syncNow(): Promise<unknown> {
 		const current = engine;
 		const hadWrites = timing.takeWrites();
 		const before = applied;
-		publish({ status: 'syncing', uploaded: 0 });
+		publish({ status: 'syncing', uploaded: 0, downloaded: 0 });
 		const status = await current.sync();
 		const complete = status === 'synced' || status === 'conflict';
 		nextPoll = Date.now() + timing.nextPoll(hadWrites || applied !== before || !complete);
@@ -400,7 +404,7 @@ async function connectEngine(saved: Connection) {
 		engine = new Engine(store, provider, library, {
 			account,
 			writes: team?.writes,
-			onUpload: (uploaded) => publish({ uploaded })
+			onTransfer: (direction, files) => publish({ [direction]: files })
 		});
 		await refreshConflicts();
 	} catch (error) {

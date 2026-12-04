@@ -4411,6 +4411,7 @@
 		"working": "GitHub’da işleniyor…"
 	},
 	"cloudSync": {
+		"downloaded": "Bu eşitlemede indirilen eşyalar: {count}",
 		"uploaded": "Bu eşitlemede yüklenen dosyalar: {count}",
 		"restoredLocalDeletion": "{name} buluttan geri yüklendi. Bu karakter yalnızca bu cihazdan silinmişti.",
 		"rebuildHint": "Bu cihazdaki karakterleri yükleyin. Bazı önceki sürümler kullanılamayabilir.",

@@ -4419,6 +4419,7 @@
 		"working": "Processando no GitHub…"
 	},
 	"cloudSync": {
+		"downloaded": "Itens baixados nesta sincronização: {count}",
 		"uploaded": "Arquivos enviados nesta sincronização: {count}",
 		"restoredLocalDeletion": "{name} foi restaurado da nuvem. A exclusão aconteceu apenas neste dispositivo.",
 		"rebuildHint": "Envie os personagens deste dispositivo. Algumas versões anteriores podem estar indisponíveis.",

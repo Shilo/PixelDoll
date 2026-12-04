@@ -37,7 +37,11 @@ describe('sync engine', () => {
 		const remote = new SimProvider();
 		const device = new Device(remote);
 		const uploaded = vi.fn();
-		const engine = new Engine(device.store, remote, device.library, { onUpload: uploaded });
+		const engine = new Engine(device.store, remote, device.library, {
+			onTransfer: (direction, count) => {
+				if (direction === 'uploaded') uploaded(count);
+			}
+		});
 		device.library.save(C, await character(device, 'Knight'));
 		const put = remote.put.bind(remote);
 		const writes = vi.spyOn(remote, 'put').mockImplementation(async (path, bytes) => {
@@ -69,6 +73,40 @@ describe('sync engine', () => {
 		expect(phone.library.get(C)).toEqual(desktop.library.get(C));
 		for (const hash of desktop.library.refs(desktop.library.get(C)))
 			expect(phone.library.blobs.get(hash)).toEqual(desktop.library.blobs.get(hash));
+	});
+
+	it('restores items in order while bounding parallel downloads', async () => {
+		const remote = new SimProvider();
+		const writer = new Device(remote);
+		const reader = new Device(remote);
+		const body = await character(
+			writer,
+			'Knight',
+			Array.from({ length: 15 }, (_, index) => `item-${index}`)
+		);
+		writer.library.save(C, body);
+		expect(await writer.sync()).toBe('synced');
+		const get = remote.get.bind(remote);
+		let active = 0;
+		let peak = 0;
+		vi.spyOn(remote, 'get').mockImplementation(async (path) => {
+			if (!path.startsWith('objects/')) return get(path);
+			peak = Math.max(peak, ++active);
+			try {
+				await new Promise<void>((resolve) => setTimeout(resolve, 0));
+				return await get(path);
+			} finally {
+				active--;
+			}
+		});
+		const onTransfer = vi.fn();
+		const engine = new Engine(reader.store, remote, reader.library, { onTransfer });
+		expect(await engine.sync()).toBe('synced');
+		expect(reader.library.get(C)).toEqual(body);
+		expect(peak).toBe(6);
+		expect(onTransfer.mock.calls.filter(([direction]) => direction === 'downloaded')).toEqual(
+			body.manifest.items.map((_, index) => ['downloaded', index + 1])
+		);
 	});
 
 	it.each([false, true])(

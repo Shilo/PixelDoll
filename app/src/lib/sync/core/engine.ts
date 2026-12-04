@@ -140,7 +140,7 @@ export interface EngineOptions {
 	writes?: boolean;
 	/** Stable destination identity. Each destination has its own device and revision history. */
 	account?: string;
-	onUpload?: (files: number) => void;
+	onTransfer?: (direction: 'uploaded' | 'downloaded', files: number) => void;
 }
 
 interface UploadBatch {
@@ -182,6 +182,8 @@ const invalidPath = Symbol();
 
 class IncompleteRecord extends Error {}
 
+const ITEM_DOWNLOAD_BATCH = 6;
+
 const folderGone = () => new SyncError('missing', 'The cloud folder is gone.');
 
 export function newDevice(): string {
@@ -201,7 +203,8 @@ export class Engine {
 	private remoteObjects = new Set<string>();
 	private failures = new Map<string, string>();
 	private uploaded = 0;
-	private readonly onUpload?: (files: number) => void;
+	private downloaded = 0;
+	private readonly onTransfer?: EngineOptions['onTransfer'];
 
 	constructor(
 		private store: SyncStore,
@@ -211,7 +214,7 @@ export class Engine {
 	) {
 		this.writes = options.writes ?? true;
 		this.account = options.account ?? '';
-		this.onUpload = options.onUpload;
+		this.onTransfer = options.onTransfer;
 	}
 	private writes: boolean;
 	private readonly account: string;
@@ -219,6 +222,7 @@ export class Engine {
 	async sync(): Promise<Status> {
 		this.status = 'syncing';
 		this.uploaded = 0;
+		this.downloaded = 0;
 		this.error = undefined;
 		this.failedRecord = undefined;
 		this.dag.clear();
@@ -737,10 +741,14 @@ export class Engine {
 	private async expand(body: unknown, remote = false) {
 		const value = body as { manifest?: { items?: unknown[] } } | null;
 		if (!Array.isArray(value?.manifest?.items)) return body;
-		const items = [];
-		for (const ref of value.manifest.items as string[]) {
+		const hashes = value.manifest.items.map((ref) => {
 			const hash = typeof ref === 'string' && ref.startsWith('obj:') ? ref.slice(4) : '';
 			if (!hex.test(hash)) throw new IncompleteRecord('Invalid item reference.');
+			return hash;
+		});
+		const items = new Map<string, unknown>();
+		const unique = [...new Set(hashes)];
+		const load = async (hash: string) => {
 			let item = await this.store.get('objects', hash);
 			if (item === undefined) {
 				if (!remote) throw new IncompleteRecord('An item is missing on this device.');
@@ -749,10 +757,21 @@ export class Engine {
 					throw new IncompleteRecord('An item in the cloud is missing or damaged.');
 				await this.store.put('objects', hash, item);
 				this.remoteObjects.add(hash);
+				if (this.status === 'syncing') this.onTransfer?.('downloaded', ++this.downloaded);
 			}
-			items.push(item);
+			items.set(hash, item);
+		};
+		// Settle every request in a batch before returning an error or moving on to the next character.
+		for (let offset = 0; offset < unique.length; offset += ITEM_DOWNLOAD_BATCH) {
+			const results = await Promise.allSettled(
+				unique.slice(offset, offset + ITEM_DOWNLOAD_BATCH).map(load)
+			);
+			for (const result of results) if (result.status === 'rejected') throw result.reason;
 		}
-		return { ...value, manifest: { ...value.manifest, items } };
+		return {
+			...value,
+			manifest: { ...value.manifest, items: hashes.map((hash) => items.get(hash)) }
+		};
 	}
 
 	// ---- graph walks ----
@@ -1224,7 +1243,7 @@ export class Engine {
 			return;
 		}
 		const entry = await this.remote.put(path, bytes);
-		this.onUpload?.(++this.uploaded);
+		this.onTransfer?.('uploaded', ++this.uploaded);
 		return entry;
 	}
 

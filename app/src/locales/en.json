@@ -4411,6 +4411,7 @@
 		"working": "Working with GitHub…"
 	},
 	"cloudSync": {
+		"downloaded": "Items downloaded this sync: {count}",
 		"uploaded": "Files uploaded this sync: {count}",
 		"restoredLocalDeletion": "Restored {name} from the cloud. It was deleted on this device only.",
 		"rebuildHint": "Upload the characters on this device. Some earlier versions may be unavailable.",
