@@ -824,6 +824,17 @@ func verify():
 	ok = ok and doll.equip("legs", "trousers") and not doll._action_layered and doll.is_action_playing()
 	ok = ok and doll.equip("legs", "") and not doll._action_layered and doll.is_action_playing()
 	ok = ok and doll.set_direction("south") and not doll._action_layered and doll._action_elapsed == 10.0
+	# West mirrors south and the sheets store it once: a west action draws south's fragments flipped.
+	ok = ok and not doll.manifest["export"]["rows"].has("west")
+	doll.set_action_layering(true)
+	ok = ok and doll.play_anim("walk", "west") and doll.play_action("slash", "west") == "layered"
+	doll._process(0.01)
+	var west_fragments = doll._action_nodes.filter(func(node): return node.visible)
+	ok = ok and west_fragments.size() == 2 and west_fragments.all(func(node): return node.flip_h)
+	ok = ok and doll.play_anim("walk", "south", true) and doll.play_action("slash", "south") == "layered"
+	doll._process(0.01)
+	ok = ok and doll._action_nodes.filter(func(node): return node.visible).all(func(node): return not node.flip_h)
+	doll.set_action_layering(false)
 	doll.play_anim("walk", "south")
 	ok = ok and not doll.is_action_playing()
 	print("ACTION_GODOT_PASS" if ok else "ACTION_GODOT_FAIL")

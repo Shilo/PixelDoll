@@ -66,7 +66,7 @@
 		}
 	},
 	"phaser-ae": {
-		"archive": "02d23917769360a6d5025b4d0f3e8b70442a94813360e7a64b3aa46549160727",
+		"archive": "18ecc76a88f5a001aa3d468bf845fcf745d887b662205257d1b38d5ee5b8e73b",
 		"entries": {
 			"README.txt": "80d9aab7734e82e2bbf4115b62720673153e334791995ed2ed80c1c04247c0e7",
 			"manifest.json": "74fcddb69139849616836a5041c18f73b998dc1e8a2482d551ffd00d7525362e",
@@ -82,7 +82,7 @@
 			"phaser-ae/paperdoll.d.ts": "1436b7f4f9b16b20e53be8b7bee38c0588cb4b8b0d57872831edf65328af984a",
 			"phaser-ae/types.d.ts": "b36c4f1aad404c06c086c270bcb1ac3badbb1e44f459761eaea5ade015307d12",
 			"phaser-ae/assets.json": "453bb38efb16ef46fd0b5a2647a30c6e881f473ad865ad73e83f310cc3e67af6",
-			"phaser-ae/README.txt": "06ae8dab90eb5e5ea0e65c3c1b15a0a2a0f735b8103823349eddb0f4d9029da2",
+			"phaser-ae/README.txt": "46d6b6c267241aee64553efa7aab19389fa9ffd3fe021f87600a6b93d1782ad3",
 			"AGENTS.md": "e7b4c3068935fe93a7b82260bd4389ee1287fd8bee1074332024cf205ef70488",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/phaser-ae.md": "87c3bd55573e136120886909cc4397ec1f3f34ab556fd5d01fc92bed4caadac0",
@@ -115,7 +115,7 @@
 		}
 	},
 	"gdevelop": {
-		"archive": "7ee65fd9732706f6a80c1c81bbeab7de8f394fc5c632d4f4792f7e598a250d17",
+		"archive": "a788c28712a0a9155d27662b2f399228fea75108c9ed2bdc761988093d877848",
 		"entries": {
 			"README.txt": "31c89dfa87062241b0a1c12e1651d128b87bbabc17c287eb78e68ddab671cfdc",
 			"manifest.json": "6f829651fed35ee5b801acdbcda8f1550d77c8372058eef03772ef61143c4fad",
@@ -130,8 +130,8 @@
 			"gdevelop/images/2cc3ab347943371b_0_0_0_0_0.png": "a1c889c7f6c09469634082d9fcfe06c492f3c937ea869ad770401abe69b2568f",
 			"gdevelop/images/2cc3ab347943371b_0_0_0_1_0.png": "8d447892b6efbc450beab391a7003090694cfcd0014d20766150112cab1675a0",
 			"gdevelop/images/2cc3ab347943371b_1_0_0_0_0.png": "afc7b0f71c139517459f97f247cba8b89a92a21f9bfee07dda8c7ced12297714",
-			"gdevelop/game.json": "5727433f0a2f4863bf5c86a03757548492ccddfe21439b2c0f890cefbeb29b8a",
-			"gdevelop/Paperdoll.js": "1b5536c6499ad0c3efb16a9225eb3303979999d01d121f777e9eb8fa8915baf8",
+			"gdevelop/game.json": "94b97d2c20d4b51fb716ca12a2736c0dbf608be4c570b37f6642422b028d3a56",
+			"gdevelop/Paperdoll.js": "a8b6f7d06802b9dca7cec396c15ab1a66117790f149cd8b7342b3b3fabfdc419",
 			"gdevelop/README.txt": "044c67b7e4a5bad356d8749d54080a65ac281650a92c27864dd991f4d4b965bc",
 			"AGENTS.md": "e7b4c3068935fe93a7b82260bd4389ee1287fd8bee1074332024cf205ef70488",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",

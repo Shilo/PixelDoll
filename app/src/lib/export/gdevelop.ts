@@ -128,10 +128,13 @@ ${Object.values(runtimeSources)
       if (!node) { node = scene.createObject(name); if (!node) throw new Error('PixelDoll: missing Sprite ' + name); d.nodes.set(key, node); }
       node.setLayer(d.layer); node.hide(false); node.setAnimationName(JSON.stringify(part ? [clip, direction, part] : [clip, direction])); node.setAnimationFrame(cell); node.pauseAnimation();
       // A mirrored facing's frames are its source's cells; the Sprite flips them about its centered origin.
-      node.flipX(sheetFacing(m, direction).flipX);
+      const { flipX } = sheetFacing(m, direction);
+      node.flipX(flipX);
       node.setPosition(d.x + point.x, d.y + point.y);
       node.updatePreRender(scene);
-      const ai = m.rig.animations.findIndex((v) => v.id === clip), row = m.rig.directions.findIndex((v) => v.id === direction);
+      // Textures come from the stored facing's resource, so a mirrored facing shares its recolored textures.
+      const shown = flipX ? m.rig.directions.find((v) => v.id === direction).mirrorOf : direction;
+      const ai = m.rig.animations.findIndex((v) => v.id === clip), row = m.rig.directions.findIndex((v) => v.id === shown);
       node.getRendererObject().texture = texture((part ? part + '_' : '') + name + '_' + ai + '_' + row + '_' + cell + '.png', paletteMap(m, item, d.variants));
       visible.push(node);
     }

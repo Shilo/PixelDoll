@@ -82,6 +82,8 @@ export function paperdollTscn(m: Manifest, folder = false): string {
 	const res = [...new Set([...nodes.values()].flatMap((n) => (n.res ? [n.res] : [])))];
 	if (nodes.size > 8193) throw new Error('Godot: supports at most 8193 paperdoll layer nodes.');
 	const first = initial ? `${initial.id}_${initialDir}` : '';
+	// The editor previews the initial facing as the game shows it: a mirrored one draws its source's cells flipped.
+	const flipped = initial ? sheetFacing(m, initialDir).flipX : false;
 	const out = [
 		'[gd_scene format=3]\n',
 		`[ext_resource type="Script" path=${q(folder ? '../../pixeldoll-godot/paperdoll.gd' : 'paperdoll.gd')} id="script"]`,
@@ -112,6 +114,7 @@ export function paperdollTscn(m: Manifest, folder = false): string {
 				...(n.res
 					? [`sprite_frames = ExtResource(${rid(n.res)})`, `animation = &${q(first)}`]
 					: []),
+				...(flipped ? ['flip_h = true'] : []),
 				'centered = false',
 				`offset = Vector2(${-n.pivot.x}, ${-n.pivot.y})`,
 				`metadata/slot = ${q(n.slot)}`,

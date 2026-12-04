@@ -706,7 +706,7 @@ doll.destroy() removes the doll before its scene ends; it is safe to call more t
 paperdoll.d.ts types the doll API (Paperdoll is generic over the game, so doll.actor is your game's Sprite) and
 types.d.ts the manifest data. Where a doll is stored or passed around, write its type as Paperdoll<typeof game>
 (for example "let player: Paperdoll<typeof game> | null"), so doll.actor keeps your game's Sprite type.
-Sheets: one grid per layer and move, a row per direction in manifest.rig.directions order and a column per cell.
+Sheets: one grid per layer and move, a row per stored direction and a column per cell. Rows follow manifest.export.rows when it is present, otherwise manifest.rig.directions order; a direction missing from export.rows is drawn as its mirrorOf source's row, flipped about the pivot.
 `
 		}
 	];
