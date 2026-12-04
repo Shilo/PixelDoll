@@ -471,6 +471,21 @@ In **Settings → Export**, **Include direction strips** adds horizontal PNGs to
 In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
 Linked project folders publish the same character asset paths and omit editable PixelDoll source.
 
+A layered ZIP holds `manifest.json`, a `README.txt` quick start, `AGENTS.md` for AI coding agents and these folders:
+
+- `layers/<item>/<move>.png`: one sheet per item and move. Rows are facing directions and columns are frames.
+  `layers/base/` is the character's body, and a part drawn behind the body ends in `.behind.png`.
+- `outfits/<outfit>/<move>.png`: the finished character per outfit, with **Include dressed character sheets**.
+- `strips/<item>/`: one PNG per direction row, with **Include direction strips**. GameMaker names sprites after these
+  files; if two characters' strips clash in one GameMaker project, change one character's Export ID.
+- `.pixeldoll/`: the editable copy, with **Include PixelDoll project**.
+- A folder for the chosen engine, such as `godot/` or `unity/`.
+
+Folder and file names use the **Export ID** of each character, item, outfit and move, which starts as a readable form of
+its name. Change it in **Rename**; a game that already uses the old ID needs the new one. The body is always `base`,
+so an item you name Base exports as `base_2`. The downloaded ZIP is named after the display name, such as
+`Jorge.pixeldoll.zip`.
+
 Shared equipment used in the current look or a saved outfit ships with the ZIP.
 The Export sheet lists that artwork. Saving a look keeps the previewed artwork with the outfit so it can be worn after the
 source is removed. Save an outfit or add the item to Wardrobe to include it in linked project updates.

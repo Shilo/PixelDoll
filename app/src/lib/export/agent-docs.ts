@@ -344,6 +344,8 @@ export function packageReadme(
 			'Columns are stored cells, including transparent cells. The playlist controls playback order, timing and looping.',
 			'Use each layer’s cell size and pivot. Use nearest-neighbor filtering and whole-pixel positions.'
 		);
+		if (files.some(({ name }) => /\.behind(\.[a-z]+)?\.png$/.test(name)))
+			contents.push('.behind.png grids hold the part of an item drawn behind the body.');
 		if (files.some(({ name }) => name.endsWith('.source.png')))
 			contents.push(
 				'.source.png grids hold original ramp pixels where the normal grid uses a default colorway.'
@@ -356,7 +358,7 @@ export function packageReadme(
 			);
 		if (has('strips/'))
 			contents.push(
-				'strips/ holds horizontal direction rows. The _stripN suffix gives the stored cell count.'
+				'strips/ holds horizontal direction rows. _stripN gives the stored cell count; GameMaker names each sprite after the rest of the file name.'
 			);
 		if (has('gdevelop/images/'))
 			contents.push(

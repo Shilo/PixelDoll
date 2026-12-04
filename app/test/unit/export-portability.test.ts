@@ -2,11 +2,11 @@ import { expect, test } from 'vitest';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { unityJson } from '../../src/lib/export/unity.ts';
 import { gdCharacterKey } from '../../src/lib/export/gdevelop.ts';
-import { exportManifest } from '../../src/lib/export/generic.ts';
+import { exportManifest, genericFiles } from '../../src/lib/export/generic.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { sheetPath, stripPath } from '../../src/lib/export/sheets.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
-import { CURRENT_FORMAT, type Project } from '../../src/lib/store/manifest.ts';
+import { CURRENT_FORMAT, type Manifest, type Project } from '../../src/lib/store/manifest.ts';
 import {
 	bakedSheetPath,
 	portableAssetName,
@@ -52,6 +52,34 @@ test('GameMaker strip stems stay readable and suffix only names that normalize a
 	expect(name('red_hat', 'walk')).toBe('pd_7hero_red_hat_walk_south_2_strip3.png');
 	expect(name('base~cape', 'walk')).toBe('pd_7hero_base_cape_walk_south_strip3.png');
 	expect(name('base~cape', 'walk', 'bg')).toBe('pd_7hero_base_cape_walk_south_behind_strip3.png');
+});
+
+test('strip stems are unique across the whole export, counting empty strips', () => {
+	const sheet = (alpha: number) => ({ w: 1, h: 1, data: new Uint8ClampedArray([9, 9, 9, alpha]) });
+	const item = (id: string, path: string) => ({
+		id,
+		layers: [{ id: 'main', sheets: { walk: path } }]
+	});
+	const m = {
+		exportId: 'hero',
+		rig: {
+			cell: { w: 1, h: 1 },
+			pivot: { x: 0, y: 0 },
+			directions: [{ id: 'south' }],
+			animations: [{ id: 'walk', cells: 1 }]
+		},
+		items: [item('hat_1', 'empty.png'), item('hat-1', 'drawn.png')],
+		slots: [],
+		presets: []
+	} as unknown as Manifest;
+	const sheets = new Map([
+		['empty.png', sheet(0)],
+		['drawn.png', sheet(255)]
+	]);
+	const names = genericFiles({} as Project, m, sheets, { strips: true, baked: false }).map(
+		(file) => file.name
+	);
+	expect(names).toEqual(['strips/hat-1/hero_hat_1_walk_south_2_strip1.png']);
 });
 
 async function fixture(): Promise<Project> {

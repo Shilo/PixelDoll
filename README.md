@@ -48,8 +48,9 @@ or finished sprites for a fixed outfit.
 | PNG + JSON         | Layer images, frame timing, anchor points, and equipment rules for a custom integration.                                     |
 
 Each export ZIP includes a quick start. Choose **3 & 4** or **AE** on the Phaser card to match your game.
-Layered exports share sprite grids and a manifest. You can add dressed character sheets, direction strips
-for PNG + JSON, or editable PixelDoll source to reopen a ZIP. See the [export style guide](docs/architecture/export-style-guide.md).
+Layered exports share one sheet per item and move in `layers/` and a manifest. You can add dressed character sheets
+(`outfits/`), direction strips for PNG + JSON (`strips/`), or editable PixelDoll source (`.pixeldoll/`) to reopen a ZIP.
+Folder and file names use readable Export IDs that you can change when renaming. See the [export style guide](docs/architecture/export-style-guide.md).
 In supported desktop browsers, **Project folder** can publish an export directly to your game's asset folder and
 update it as you edit. See [project-folder setup](docs/user-guide.md#publish-to-a-project-folder) and the
 [manifest reference](docs/manifest-spec.md).
