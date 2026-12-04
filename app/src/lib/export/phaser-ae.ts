@@ -393,7 +393,8 @@ export class Paperdoll {
       action.layered = canExportLayerAction(this.m, this.equipped, action.lower.clip, action.dir, action.move.id);
   }
 
-  /** The item drawn in a slot: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it exists. */
+  /** The item worn in a slot as drawn: "<item>~<other>" (baked: hair tucked under a worn helmet, slots[].clips) when it
+   *  exists. A clip and facing missing its frames still hide it there (export.omissions). */
   shown(slot) {
     return shownItems(this.m, equipped(this.m, this.equipped)).find((item) => item.slot === slot)?.id;
   }

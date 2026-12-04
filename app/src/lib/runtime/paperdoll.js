@@ -466,7 +466,8 @@ export function drawList(m, items, anim, dir, cell) {
  * @returns {Preset['items']}
  */
 export function exportOutfit(m, items, clip, dir) {
-	const omitted = m.export?.omissions?.find(
+	// Folder exports share one runtime with characters exported earlier, which listed only attacks' gaps.
+	const omitted = (m.export?.omissions ?? m.actionLayers?.omissions)?.find(
 		(row) => row.clip === clip && row.direction === dir
 	)?.items;
 	if (!omitted?.length) return items;
@@ -1014,29 +1015,18 @@ const actionSets = new WeakMap();
 
 /** @typedef {{fallback?: string, fragment?: DollFragment, draws?: (Draw & {image: Img, frame: Frame})[]}} DollActionPose */
 
-/** @param {Project} project @param {Item} item @param {Layer} layer @param {DollActionCell} pose */
-export function actionGearAvailable(project, item, layer, { clip, direction, cell }) {
-	if (!cellImg(project, layer, clip, direction, cell)) return false;
-	if (!item.coverage || item.id === project.manifest.rig.baseItem) return true;
-	if (item.coverage.includes(`${clip}/${direction}/${cell}`)) return true;
-	const mirror = project.manifest.rig.directions.find(({ id }) => id === direction)?.mirrorOf;
-	return (
-		!!mirror &&
-		!layer.cells?.[clip]?.[direction] &&
-		item.coverage.includes(`${clip}/${mirror}/${cell}`)
-	);
-}
-
-/** @param {Project} project @param {Item} item @param {string} clip @param {DirectionName} direction @param {Iterable<number>} cells */
+/**
+ * Whether gear draws every one of `cells` in an action pose: Play mode's own rule (itemComplete), so a layered action
+ * keeps exactly the gear a full one shows, authored transparency and fully tucked cells included. Gear with no
+ * layers draws nothing and never blocks.
+ * @param {Project} project @param {Item} item @param {string} clip @param {DirectionName} direction
+ * @param {Iterable<number>} cells
+ */
 export function actionGearComplete(project, item, clip, direction, cells) {
-	for (const cell of cells)
-		if (
-			item.layers.some(
-				(layer) => !actionGearAvailable(project, item, layer, { clip, direction, cell })
-			)
-		)
-			return false;
-	return true;
+	if (!item.layers.length) return true;
+	return itemComplete(project.manifest, item, clip, direction, [...cells], (layer, c, d, i) =>
+		layerCell(project, layer, c, d, i)
+	);
 }
 
 /**

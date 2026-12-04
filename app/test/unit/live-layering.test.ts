@@ -925,3 +925,58 @@ test('gear an attack leaves out no longer hides what blocks layering, in Studio 
 	expect(canExportLayerAction(manifest, gear, 'walk', 'south', 'slash')).toBe(false);
 	expect(canExportLayerAction(manifest, { back: 'cape' }, 'walk', 'south', 'slash')).toBe(true);
 });
+
+test("a shared runtime still hides an earlier character's attack gaps, listed under actionLayers", async () => {
+	const project = withGearCoverageGaps(await fixture());
+	const files = await exportFiles(project, {
+		engines: ['phaser'],
+		baked: false,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	const manifest = JSON.parse(
+		new TextDecoder().decode(files.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	// Earlier exports wrote only the attacks' rows, under actionLayers.
+	manifest.actionLayers.omissions = manifest.export.omissions.filter(
+		({ clip }: { clip: string }) => clip === 'slash'
+	);
+	delete manifest.export.omissions;
+	const gear = { back: 'cape', feet: 'boots' };
+	const action = { clip: 'slash', direction: 'south', cell: 0 } as const;
+	expect(
+		exportedActionDraws(manifest, gear, action, null, false).map(({ item }) => item.id)
+	).toEqual(['base']);
+	expect(exportOutfit(manifest, gear, 'walk', 'south')).toBe(gear);
+});
+
+test('an attack frame drawn empty on purpose keeps the gear in layered and full attacks alike', async () => {
+	const project = await fixture();
+	const sword = project.manifest.items.find(({ id }) => id === 'sword')!;
+	// The sword swings out of view on the second frame: authored transparency, not a gap.
+	sword.layers[0].cells!.slash!.south = [sword.layers[0].cells!.slash!.south![0], null];
+	const walk = { clip: 'walk', direction: 'south', cell: 0 } as const;
+	const action = { ...walk, clip: 'slash' };
+	const frame = { w: 64, h: 64, x: 32, y: 51 };
+	const a = buildPresentation(project);
+	const full = renderPresentation(
+		a,
+		{ main_hand: 'sword' },
+		resolvePreview(a, { clip: 'slash', direction: 'south' })
+	);
+	expect(full.hiddenItems).toEqual([]);
+	const layered = composeLayeredAction(project, { main_hand: 'sword' }, walk, action, 0, frame);
+	expect(layered.fallback).toBeNull();
+	expect(layered.image!.data).not.toEqual(
+		composeLayeredAction(project, {}, walk, action, 0, frame).image!.data
+	);
+	const files = await exportFiles(project, {
+		engines: ['phaser'],
+		baked: false,
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+	});
+	const manifest = JSON.parse(
+		new TextDecoder().decode(files.entries.find(({ name }) => name === 'manifest.json')!.data)
+	);
+	expect(manifest.export.omissions).toBeUndefined();
+	expect(manifest.actionLayers.pairs[0].blocked).toEqual([]);
+});

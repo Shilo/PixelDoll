@@ -1,6 +1,6 @@
 {
 	"generic": {
-		"archive": "a01b334da769e7b34726c0e3813195d6c96168d5d31adb085fb0e0a99bf01b14",
+		"archive": "197329cc8c6dcd2fa32ca8e3e0f8863507a0c30f42dfbeea547f1fbfbef714d9",
 		"entries": {
 			"README.txt": "ef5e0d1f933bba843d2babf144038923504c90d2bb4795d19992b9e2fcc641a5",
 			"manifest.json": "6cbf28aa3813a96a8a1ede90e87c3e3c95783c84178d4b7c1c35dc5bb8226f7b",
@@ -12,14 +12,14 @@
 			"sprites/outfits/current/walk.png": "2cc2934263fce7bfe904ce5455ab8fe2bdb71afcf6659270590c14b668ddd244",
 			"sprites/outfits/default/rest.png": "adaf5d179448ce3d77608394d3fc824658681c71b3b3dade218e5bfe765ce725",
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/generic.md": "462b7c34fc3379857153826684de234f83f7fb1f6a824f1c4f6c050ec3aab843",
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d"
 		}
 	},
 	"godot": {
-		"archive": "f4e4f6a3575baf14365ed9c32b597d8b1822c3b9844d408ba39f2e730e225d84",
+		"archive": "27b9dda4e26fdaf1cdf19b0287abd2193e427bb32014033e6cad4d1b0ffcf52d",
 		"entries": {
 			"README.txt": "e16b692fef85973fd725d90110ce7a6c02705e7d910627a75417fe64c2a9625a",
 			"manifest.json": "da6e0f2122a0379e3641ccd29d3838597257edbde13a063c7b7d1d76e9bddbb7",
@@ -35,16 +35,16 @@
 			"godot/hat_main.tres": "3b222aa5846032b4378efc26137e086ef4b4dcdeb508d0ff47335504fa4b7a57",
 			"godot/library.tres": "78a1c73644e5b7abb93c06156cca415a3db9412bf557ffa6c3746260dbc6ecaa",
 			"godot/Paperdoll.tscn": "087f4765ec84fe22e6d7ae7fa6a393891787a81bd30e5af47d8eaf530fa8b9bd",
-			"godot/paperdoll.gd": "5ffbfdda05a7399c391b6237a49318689f40e3d210c6c3d80f7d7e340073c826",
+			"godot/paperdoll.gd": "19b954a03c73be96667c3043d90081f4d13581221a713176ad96f977b95a2720",
 			"godot/README.txt": "db09b667535bc0aed1418145798ab419ffde13e4e0332c25c75243f6e174ff4a",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/godot.md": "3e5878bf6d4b293a4e983c2a7e0c021f295926202d759d3d8ec0020161ef3951",
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d"
 		}
 	},
 	"phaser": {
-		"archive": "8ea0d89a2224606adeaddae7c43a0a018083723ed52724e44e2a4bd0eb1fbf4e",
+		"archive": "f8a3c92b1e1123738314685631afecebbf31da8b779d5e89475f9f08bccf1eab",
 		"entries": {
 			"README.txt": "2dd21202d1a87d5e882b8b017d4d64d9e5d0a6c65dd25ec0f891b4b233a7c632",
 			"manifest.json": "68718316aa4730f5df94f935c42eb888a787d0e7840b8cb14e422739d0e1d18d",
@@ -56,17 +56,17 @@
 			"sprites/outfits/current/walk.png": "2cc2934263fce7bfe904ce5455ab8fe2bdb71afcf6659270590c14b668ddd244",
 			"sprites/outfits/default/rest.png": "adaf5d179448ce3d77608394d3fc824658681c71b3b3dade218e5bfe765ce725",
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
-			"phaser/PaperdollContainer.js": "ebaff2b68782dafbf07d37ee529d421de85f12464e8f700c2ea9cd44691b7f47",
-			"phaser/types.d.ts": "55f66112497a0bb23c25726e6fd541af7512eb63a641b3877f1af5be42f42c68",
+			"phaser/PaperdollContainer.js": "652418018c5ae11a0c8439da8a5c4912ee389449ff76c573e213c0cdb3f88df8",
+			"phaser/types.d.ts": "4a4c556a691287d9cc86dcb66c92b41a9df5528a90596750b0b2063387874983",
 			"phaser/README.txt": "869a555f09d2944d9f8eb3ff78caf7905b72bb53c0eb55d7cf39d9074ccb3247",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/phaser.md": "526bb8b0939c8695bfd57b33feebd0c1b882640f4d5d6a07edd5cd94668a1833",
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d"
 		}
 	},
 	"phaser-ae": {
-		"archive": "054337fcf169b9d3ec2639370ea84182fbeeebaac5a41c3e584c5d343b505251",
+		"archive": "99489bba07b84b5f8341d6ebf7805a6cb6d5988624e98db9f2f6132ce4065822",
 		"entries": {
 			"README.txt": "80d9aab7734e82e2bbf4115b62720673153e334791995ed2ed80c1c04247c0e7",
 			"manifest.json": "74fcddb69139849616836a5041c18f73b998dc1e8a2482d551ffd00d7525362e",
@@ -78,19 +78,19 @@
 			"sprites/outfits/current/walk.png": "2cc2934263fce7bfe904ce5455ab8fe2bdb71afcf6659270590c14b668ddd244",
 			"sprites/outfits/default/rest.png": "adaf5d179448ce3d77608394d3fc824658681c71b3b3dade218e5bfe765ce725",
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
-			"phaser-ae/paperdoll.js": "a0c9ff9e9d5e3876843f7ece4787d594cbe1d13785c17c981143fc15a466ea78",
+			"phaser-ae/paperdoll.js": "80242afed9f1e1e0df9e6f8719cac17e6951b1dd87c30a5ff6d51cf27c57644d",
 			"phaser-ae/paperdoll.d.ts": "1436b7f4f9b16b20e53be8b7bee38c0588cb4b8b0d57872831edf65328af984a",
-			"phaser-ae/types.d.ts": "55f66112497a0bb23c25726e6fd541af7512eb63a641b3877f1af5be42f42c68",
+			"phaser-ae/types.d.ts": "4a4c556a691287d9cc86dcb66c92b41a9df5528a90596750b0b2063387874983",
 			"phaser-ae/assets.json": "453bb38efb16ef46fd0b5a2647a30c6e881f473ad865ad73e83f310cc3e67af6",
 			"phaser-ae/README.txt": "06ae8dab90eb5e5ea0e65c3c1b15a0a2a0f735b8103823349eddb0f4d9029da2",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/phaser-ae.md": "87c3bd55573e136120886909cc4397ec1f3f34ab556fd5d01fc92bed4caadac0",
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d"
 		}
 	},
 	"unity": {
-		"archive": "afb1121a0e4f690085fc052a61600ab0870f915a1240e73b236837bdda937d14",
+		"archive": "efe944f17b81975c63585d820aa0692f5b86fa521e8db2961ff702f70c7583b5",
 		"entries": {
 			"README.txt": "62cf3a47a35719cf54bf4ad3addcb144bafdce1201328dc0b067f6886339777b",
 			"manifest.json": "c15b73e44c692020942f08a932edfc39af89e3df48aa0733b189e427c2c5ce24",
@@ -103,19 +103,19 @@
 			"sprites/outfits/default/rest.png": "adaf5d179448ce3d77608394d3fc824658681c71b3b3dade218e5bfe765ce725",
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
 			"unity/pixeldoll_unity.json": "0b39d594bf9bdcf7e83ae7e0f166dc957dbae848bfe5b5ee773cf23c5b2cda38",
-			"unity/Runtime/Paperdoll.cs": "6fe3443e50e87921483a8e807b1b8d10c3eb89d94fc969b98beddc66b5bf35f9",
+			"unity/Runtime/Paperdoll.cs": "0660d4b27e4145be5c3fab08754daf1b040b17f07dbd9507f750c941e8f17e53",
 			"unity/Runtime/PixelDoll.Runtime.asmdef": "555bf652cfb103be3450d8af998202c4bb399496a8a4dc6ae98a449087e41380",
 			"unity/Editor/PixelDollImporter.cs": "c50d6597109786f1cfe92d14912e3217b6ba16481dfd1a19a61b3887cd34d749",
 			"unity/Editor/PixelDoll.Editor.asmdef": "8c7a37d67f89d1f07cf5a382d987f0b62205a22fdd24ebaf08da987e00b8152c",
 			"unity/README.txt": "5c7c6ae5ffe92242175ea64446fe4943baaf58bd26ac54fd8177e00ec95b632c",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/unity.md": "31a391589b0c7061acbb840dfff1d0ffa0988d27ba4d3206069749b1995aecc0",
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d"
 		}
 	},
 	"gdevelop": {
-		"archive": "b1d153810ab83becf218eae1deb063417afffb306d24ffaf2ad160beb15f8b50",
+		"archive": "b8fcaef57c18088bee59a287968ffa88831aa3397381e6b68bb044e6ea6e31b0",
 		"entries": {
 			"README.txt": "31c89dfa87062241b0a1c12e1651d128b87bbabc17c287eb78e68ddab671cfdc",
 			"manifest.json": "6f829651fed35ee5b801acdbcda8f1550d77c8372058eef03772ef61143c4fad",
@@ -130,17 +130,17 @@
 			"gdevelop/images/2cc3ab347943371b_0_0_0_0_0.png": "a1c889c7f6c09469634082d9fcfe06c492f3c937ea869ad770401abe69b2568f",
 			"gdevelop/images/2cc3ab347943371b_0_0_0_1_0.png": "8d447892b6efbc450beab391a7003090694cfcd0014d20766150112cab1675a0",
 			"gdevelop/images/2cc3ab347943371b_1_0_0_0_0.png": "afc7b0f71c139517459f97f247cba8b89a92a21f9bfee07dda8c7ced12297714",
-			"gdevelop/game.json": "cc1389249c92a47caffcb81aa86c6470da2048d8528dd0ef46a9bfd755b59271",
-			"gdevelop/Paperdoll.js": "697ce0c61f247fc44a71b59257dd59ac5889f82047742cdef91a93b5ecece9b3",
+			"gdevelop/game.json": "792bcf3edc5a7474d14b455ec46bbec38b9e8e7392265e8ce04d3b220d6436a3",
+			"gdevelop/Paperdoll.js": "4e3919824e9496e6a19785d6af2f1b42a70d28ee9d0c066e5096838484fab165",
 			"gdevelop/README.txt": "044c67b7e4a5bad356d8749d54080a65ac281650a92c27864dd991f4d4b965bc",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/gdevelop.md": "a213e6bb5021147202d345510abb0031d5e54550f10c6171f24effc88826237b",
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d"
 		}
 	},
 	"aseprite": {
-		"archive": "e8a4dc1492333c318c92c4b9e36b2445a5ceb7b39b0bc76ef78939d4664d030d",
+		"archive": "d71c31f785a199433ea5d71f4b641c200d4e0defd498a83991096816cba941f9",
 		"entries": {
 			"README.txt": "64f2b155146856bc0f3b68a5ad7fcaa567a4ff534986b1a7b14c0d67934a3260",
 			"manifest.json": "7df9c9003720b1b6a58607a5beaf2d61a052e664fb37743cd54e02075b2352c4",
@@ -154,38 +154,38 @@
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
 			"aseprite/Fixture.aseprite": "1ed35399b016a531fe88d3d4c9968cb30fa80304adaf0603fa02be890827c91c",
 			"aseprite/README.txt": "3be56dabfc3ded8d79d0f67204cbff81ba3c025c8d145dffe97f4eac7152d5af",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/aseprite.md": "56a710b81d0f78624e5faf87dca641158624346841f6aee687b14b1f5dc256a7",
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d"
 		}
 	},
 	"rpg-maker": {
-		"archive": "d5c3982dd199a1b6da125d109db1f5e4b3bdaee27be62be1657181a30efe2d89",
+		"archive": "5f42dc1b3e490747000ec6c25b4451d8df379beaeaea22cb31d53ed2a32c668b",
 		"entries": {
 			"README.txt": "b3963de7b9b6d0abc84179926fc5736ef0336670d036ca9369b322ad85991956",
 			"$Fixture.png": "e314c2da063680ff35170b61f58d21dd385e9c8b9c8d1bb065ce86d2e3f683fb",
 			"$Fixture_Default.png": "4dab7e753f61707f45630b67ac66b569c22595141288ae6b05efd0d64d27341d",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/rpg-maker.md": "3776e40af483085d753a2b165e43a197d9c287b9ff14dd26849746af1fd86a6c",
 			"Export notes.txt": "9132992c243916bbdbd0947a181b93ffbbbc7848c6ec1fc03b134633cc4dc51e"
 		}
 	},
 	"rpg-maker-xp": {
-		"archive": "320667e6abc1de6244b3002848ed697309e1c82147cae3169ce3c163e414cbe0",
+		"archive": "651fba319beda3bb0e831553c7b1cb657cf84f834944a0b5e8c9f760f87d634e",
 		"entries": {
 			"README.txt": "0043fe24c6c4a9ea08708d199418c6b0b650734b2e12810b52f3981281afa688",
 			"Fixture.png": "e57e95ac17867796c726985e12b81d8a97ed2c72909cadf2cc263adb31f25068",
 			"Fixture_Default.png": "df9f2bb0d4a6465c4d3138ba456da9cc09675f6eb6c1121d1b5580c754076d39",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/rpg-maker-xp.md": "d0976425bc6d2c012ab0a4192b45391b42f33d37661ab6efbfeb1ee7007f2c2e",
 			"Export notes.txt": "9132992c243916bbdbd0947a181b93ffbbbc7848c6ec1fc03b134633cc4dc51e"
 		}
 	},
 	"javascript": {
-		"archive": "9c8698d66c1752cadecdbbc732180e18d5f411f7178e5980d530a13967765840",
+		"archive": "8fcfb02eda6b0c50f4354871b3cf15d58c25db4af2d459c6a7014bd3d90ab2f4",
 		"entries": {
 			"README.txt": "9eec03df6285fae4ac73b624da8eb2fe81bb66a6b78786a9a5379ac633bd9c9e",
 			"manifest.json": "85ceef573eed3a98b999cc431da5371c074541f78e1717048e5443a96877bcb8",
@@ -197,12 +197,12 @@
 			"sprites/outfits/current/walk.png": "2cc2934263fce7bfe904ce5455ab8fe2bdb71afcf6659270590c14b668ddd244",
 			"sprites/outfits/default/rest.png": "adaf5d179448ce3d77608394d3fc824658681c71b3b3dade218e5bfe765ce725",
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
-			"javascript/paperdoll.mjs": "2dcdc288ac1300819fe5c34a533025804749bb37defdfd87b6044655ebffa397",
+			"javascript/paperdoll.mjs": "fb7fe4b1f25bbe26bb3fe8730159d3cb3d6342af10ab38acb1875f5a71c63be3",
 			"javascript/paperdoll.d.mts": "00145c874b61a98a259117f9189ed8b9cfb31119625d298d059f4c0e82a7b1cd",
-			"javascript/types.d.ts": "55f66112497a0bb23c25726e6fd541af7512eb63a641b3877f1af5be42f42c68",
+			"javascript/types.d.ts": "4a4c556a691287d9cc86dcb66c92b41a9df5528a90596750b0b2063387874983",
 			"javascript/README.txt": "1acd8b3d8886d612164b3f109d656230cc75dcde06ad3f42d49c5439a4e616bd",
 			"javascript/example.html": "1d8e3695385d1dd853cde434eb9b3dd2185fa44452944cba24fa25912fc313c0",
-			"AGENTS.md": "811194234fc07e38242d080a0f2025ffa1f506e3ba4be45e3bc87203b2c1b183",
+			"AGENTS.md": "ea12bcc38ae6eecd198d87d5e6df15d9dc24476e2c65b8023111b8c9f8ece4ca",
 			"CLAUDE.md": "e0430a774aa267fcecfae3215c6e4411f9db124cde3dc5089a1cd52e66fd5710",
 			"docs/javascript.md": "1f555d7257eaeccb79929b2d912322e5a60b82fb7289f89ebf4adf10c086d9ab",
 			"Export notes.txt": "6eb3cc5765d015de1eb54bd157bdb4a573f1d608074f8e0ca644e926d57fe61d"

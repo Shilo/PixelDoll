@@ -144,6 +144,8 @@ namespace PixelDoll
         public PdAnim[] animations;
         public PdActionPair[] actionPairs;
         public PdOmission[] omissions;
+        /** Characters exported earlier list only attacks' gaps here; the shared runtime still reads them. */
+        public PdOmission[] actionOmissions;
         public PdSlot[] slots;
         public PdItem[] items;
         public PdEquip[] preset;
@@ -599,8 +601,8 @@ namespace PixelDoll
 
         List<PdEquip> DrawOutfit(string anim, string dir)
         {
-            var omitted = data.omissions == null ? null :
-                Array.Find(data.omissions, row => row.clip == anim && row.direction == dir)?.items;
+            var rows = data.omissions != null && data.omissions.Length > 0 ? data.omissions : data.actionOmissions;
+            var omitted = rows == null ? null : Array.Find(rows, row => row.clip == anim && row.direction == dir)?.items;
             if (omitted == null || omitted.Length == 0) return equipped;
             // The item shown in the slot (a tuck variant has its own art) decides, as in Play mode.
             return equipped.FindAll(e => Array.IndexOf(omitted, Shown(e.item, equipped)) < 0);

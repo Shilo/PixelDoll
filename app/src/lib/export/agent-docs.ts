@@ -88,7 +88,7 @@ the way Play mode does. Prefer them over hard-coded clip ids whenever the game h
 - When an equipped item has no art for some frames of a clip in one facing, the runtime hides that item for the whole
   clip in that facing, the way PixelDoll's Play mode does, instead of letting it blink. The item stays equipped and shows
   again in clips and facings where it is complete. A hidden item also stops hiding other slots for those frames, so hair
-  can show under an incomplete hood. Export notes list these gaps so they can be fixed.
+  can show under an incomplete hood. Export notes list missing frames so they can be fixed.
 - When the action has nothing to play, the JavaScript-family runtimes throw before changing anything; Godot returns {}
   and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first.
 - Not exported: Play mode's run speed, jump timing and mounts.

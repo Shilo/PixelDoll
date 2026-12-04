@@ -19,6 +19,8 @@ export interface Manifest {
 
 export interface ActionLayers {
 	planes: ActionPlane[];
+	/** Written by earlier exports in place of export.omissions, for attacks only. Runtimes still read it. */
+	omissions?: { clip: string; direction: DirectionName; items: string[] }[];
 	pairs: {
 		walk: string;
 		action: string;

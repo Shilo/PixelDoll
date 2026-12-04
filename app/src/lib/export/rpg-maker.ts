@@ -5,6 +5,7 @@
 // character's native size (no scaling).
 import { makeImg, type Img } from '../image/png.ts';
 import { bakedFrame, composeCell, over, type Frame } from '../compose/compose.ts';
+import { exportOutfit } from '../runtime/paperdoll.js';
 import { DEFAULT_MOVE, type DirectionName, type RigAnimation } from '../rig/rig.ts';
 import { moveWords, WALK_WORDS } from '../rig/clips.ts';
 import { moveDirs } from '../dress/dress.ts';
@@ -345,7 +346,8 @@ export function rpgMakerFiles(
 	for (const [i, pr] of m.presets.entries()) {
 		const op = outfitProject(p, m, pr);
 		const cell = (k: Pick, dir: DirectionName) => ({
-			im: composeCell(op, pr.items, k.anim, dir, k.cell, f),
+			// Gear missing any of the clip's frames in this facing stays hidden, as in Play mode and the runtimes.
+			im: composeCell(op, exportOutfit(m, pr.items, k.anim, dir), k.anim, dir, k.cell, f),
 			dy: drop(k, dir)
 		});
 		const selected = ROWS.map((dir) => {

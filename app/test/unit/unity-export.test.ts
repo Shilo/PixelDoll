@@ -294,6 +294,7 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 		'RenderStack(visible, action.id, actionDirection, upperCell, "upper", outfit, hidden'
 	);
 	expect(runtime).toContain('var outfit = DrawOutfit(anim, dir);');
+	expect(runtime).toContain('data.omissions.Length > 0 ? data.omissions : data.actionOmissions');
 	const importer = text.decode(files.get('unity/Editor/PixelDollImporter.cs'));
 	expect(importer.indexOf('doll.Sync();')).toBeGreaterThan(
 		importer.indexOf('doll.clock.sprite = body[')

@@ -387,8 +387,12 @@ from the aim (a game picks the role).
 least one incomplete item. `items` names exported item ids, a tuck variant judged on its own art; the body and its variants
 are never listed. A runtime hides a listed item for the whole clip in that facing, before applying slot hides and tucks. The item
 stays equipped and shows again in clips and facings where it is complete, and a hidden item stops hiding other slots for
-those frames. For a playAction draw, the action clip's row applies to the whole frame. Export notes also list these
-gaps.
+those frames. For a playAction draw, the action clip's row applies to the whole frame. An item is complete for a clip
+and facing when every layer has each reachable cell (a stored `null` is authored transparency and counts; a missing entry
+does not; a facing with no cells reads its mirror source) and, when it has a `coverage` record, that record lists each cell
+or its mirror source. Gear without a record is judged by its cells. Export notes list missing frames; the Play mode preview
+shows every item this rule hides. Characters exported earlier wrote only attacks' rows, as `actionLayers.omissions`, and
+runtimes still read that when `export.omissions` is absent.
 
 ### Rider seat contact
 
@@ -1124,7 +1128,8 @@ match the first outfit's sheets with 0 differing pixels in the v1 S1, S2 and S5 
 - **One file per character** (`aseprite/<name>.aseprite`, RGBA): one Aseprite layer per exported (item, layer), named
   `<slot>.<item>` (`<slot>.<item>.fg` / `.bg` for split items), stacked in draw order by static z (inv. 7 tie-breaks; bottom =
   lowest, so bg layers sit below the base). Every item is in the file; **visible** = equipped in `presets[0]` and not hidden
-  (inv. 9). Pixels apply the first outfit's colors from source sheets, including default and linked material selections.
+  (inv. 9). Cels are the editable source art, so gear missing frames keeps the frames it has here; the runtimes and
+  flattened sheets hide it for that clip and facing (`export.omissions`). Pixels apply the first outfit's colors from source sheets, including default and linked material selections.
 - **Timeline**: frames = every playlist entry of every move × each direction the move has (`rig.animations[].directions`), in
   rig order, each with its `ms`; one tag `<anim>_<dir>` per move-direction (forward; repeat 1 when `loop` is false). A cell that
   repeats inside a playlist is a linked cel; a transparent cell has no cel.
