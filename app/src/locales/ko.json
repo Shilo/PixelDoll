@@ -4293,7 +4293,7 @@
 		"noPrivateRepositories": "접근할 수 있는 비공개 저장소가 없어요.",
 		"readOnly": "GitHub 읽기 전용",
 		"readOnlyHint": "팀 라이브러리를 이 기기에 다운로드해요. 로컬 편집 내용은 이 기기에 남아요.",
-		"readOnlyConflicts": "쓰기 권한이 있는 팀원이 충돌을 해결할 수 있어요.",
+		"readOnlyConflicts": "이 기기에 충돌하는 버전이 있으며 변경 사항을 게시할 수 없어요.",
 		"readOnlySynced": "팀 라이브러리를 확인했어요",
 		"readOnlyOffline": "오프라인입니다. 다시 연결하면 팀 라이브러리가 업데이트됩니다.",
 		"readOnlyFailed": "팀 라이브러리를 다운로드하지 못했습니다.",

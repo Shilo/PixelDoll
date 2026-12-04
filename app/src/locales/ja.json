@@ -4293,7 +4293,7 @@
 		"noPrivateRepositories": "アクセス可能な非公開リポジトリーがありません。",
 		"readOnly": "GitHub で読み取り専用",
 		"readOnlyHint": "チームライブラリをこのデバイスにダウンロードします。編集内容はここにだけ保存されます。",
-		"readOnlyConflicts": "書き込み権限のあるチームメンバーが競合を解決できます。",
+		"readOnlyConflicts": "この端末には競合するバージョンがあり、変更を公開できません。",
 		"readOnlySynced": "チームライブラリを確認しました",
 		"readOnlyOffline": "オフラインです。再接続するとチームライブラリが更新されます。",
 		"readOnlyFailed": "チームライブラリをダウンロードできませんでした。",

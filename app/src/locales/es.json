@@ -4406,7 +4406,7 @@
 		"noPrivateRepositories": "No hay repositorios privados accesibles.",
 		"readOnly": "Solo lectura en GitHub",
 		"readOnlyHint": "El dispositivo descarga la biblioteca del equipo. Los cambios locales se quedan aquí.",
-		"readOnlyConflicts": "Un miembro del equipo con permiso de escritura puede resolver los conflictos.",
+		"readOnlyConflicts": "Este dispositivo tiene versiones en conflicto y no puede publicar cambios.",
 		"readOnlySynced": "Biblioteca del equipo comprobada",
 		"readOnlyOffline": "Sin conexión. La biblioteca del equipo se actualizará cuando vuelvas a conectarte.",
 		"readOnlyFailed": "No se pudo descargar la biblioteca del equipo.",

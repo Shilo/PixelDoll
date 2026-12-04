@@ -4414,7 +4414,7 @@
 		"noPrivateRepositories": "Nenhum repositório privado acessível.",
 		"readOnly": "Somente leitura no GitHub",
 		"readOnlyHint": "Este dispositivo baixa a biblioteca de equipe. As edições locais ficam aqui.",
-		"readOnlyConflicts": "Um membro da equipe com acesso de gravação pode resolver os conflitos.",
+		"readOnlyConflicts": "Este dispositivo tem versões em conflito e não pode publicar alterações.",
 		"readOnlySynced": "Biblioteca da equipe verificada",
 		"readOnlyOffline": "Offline. A biblioteca da equipe será atualizada quando você se reconectar.",
 		"readOnlyFailed": "Não foi possível baixar a biblioteca da equipe.",

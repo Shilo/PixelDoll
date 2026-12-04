@@ -4293,7 +4293,7 @@
 		"noPrivateRepositories": "Tidak ada repositori privat yang dapat diakses.",
 		"readOnly": "Hanya baca di GitHub",
 		"readOnlyHint": "Perangkat ini mengunduh pustaka tim. Edit lokal tetap di sini.",
-		"readOnlyConflicts": "Anggota tim dengan akses tulis dapat menyelesaikan konflik.",
+		"readOnlyConflicts": "Perangkat ini memiliki versi yang berbeda dan tidak dapat memublikasikan perubahan.",
 		"readOnlySynced": "Pustaka tim sudah diperiksa",
 		"readOnlyOffline": "Offline. Pustaka tim akan diperbarui saat Anda terhubung kembali.",
 		"readOnlyFailed": "Pustaka tim tidak dapat diunduh.",

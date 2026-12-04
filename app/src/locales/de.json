@@ -4406,7 +4406,7 @@
 		"noPrivateRepositories": "Keine zugänglichen privaten Repositorys gefunden.",
 		"readOnly": "Schreibgeschützt auf GitHub",
 		"readOnlyHint": "Dieses Gerät lädt die Teambibliothek herunter. Lokale Änderungen bleiben hier.",
-		"readOnlyConflicts": "Ein Teammitglied mit Schreibzugriff kann die Konflikte lösen.",
+		"readOnlyConflicts": "Auf diesem Gerät gibt es widersprüchliche Versionen. Es kann keine Änderungen veröffentlichen.",
 		"readOnlySynced": "Teambibliothek geprüft",
 		"readOnlyOffline": "Offline. Die Team-Bibliothek wird aktualisiert, sobald du wieder online bist.",
 		"readOnlyFailed": "Die Team-Bibliothek konnte nicht heruntergeladen werden.",

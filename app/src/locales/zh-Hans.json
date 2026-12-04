@@ -4293,7 +4293,7 @@
 		"noPrivateRepositories": "找不到有权访问的私有仓库。",
 		"readOnly": "在 GitHub 上仅可读取",
 		"readOnlyHint": "此设备下载团队角色库。你在本地所做的修改会留在这里。",
-		"readOnlyConflicts": "具有写入权限的团队成员可以解决冲突。",
+		"readOnlyConflicts": "此设备上存在冲突的版本，无法发布更改。",
 		"readOnlySynced": "已检查团队库",
 		"readOnlyOffline": "当前离线。重新连接后将更新团队素材库。",
 		"readOnlyFailed": "无法下载团队素材库。",

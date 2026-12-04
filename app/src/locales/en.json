@@ -4406,7 +4406,7 @@
 		"noPrivateRepositories": "No accessible private repositories found.",
 		"readOnly": "Read-only on GitHub",
 		"readOnlyHint": "This device downloads the team library. Local edits stay here.",
-		"readOnlyConflicts": "A teammate with write access can resolve the conflicts.",
+		"readOnlyConflicts": "This device has conflicting versions and can’t publish changes.",
 		"readOnlySynced": "Team library checked",
 		"readOnlyOffline": "Offline. The team library will update when you reconnect.",
 		"readOnlyFailed": "Couldn’t download the team library.",

@@ -4406,7 +4406,7 @@
 		"noPrivateRepositories": "Erişilebilir özel depo bulunamadı.",
 		"readOnly": "GitHub’da salt okunur",
 		"readOnlyHint": "Bu cihaz ekip kitaplığını indirir. Yerel düzenlemeler burada kalır.",
-		"readOnlyConflicts": "Yazma erişimi olan bir ekip üyesi çakışmaları çözebilir.",
+		"readOnlyConflicts": "Bu cihazda çakışan sürümler var ve değişiklikler yayımlanamıyor.",
 		"readOnlySynced": "Ekip kitaplığı kontrol edildi",
 		"readOnlyOffline": "Çevrimdışı. Yeniden bağlandığınızda ekip kitaplığı güncellenecek.",
 		"readOnlyFailed": "Ekip kitaplığı indirilemedi.",

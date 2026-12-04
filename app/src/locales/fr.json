@@ -4406,7 +4406,7 @@
 		"noPrivateRepositories": "Aucun dépôt privé accessible.",
 		"readOnly": "Lecture seule sur GitHub",
 		"readOnlyHint": "Cet appareil télécharge la bibliothèque d’équipe. Les modifications locales restent ici.",
-		"readOnlyConflicts": "Un membre de l’équipe disposant d’un accès en écriture peut résoudre les conflits.",
+		"readOnlyConflicts": "Cet appareil a des versions en conflit et ne peut pas publier de modifications.",
 		"readOnlySynced": "Bibliothèque d’équipe vérifiée",
 		"readOnlyOffline": "Hors ligne. La bibliothèque de l’équipe se mettra à jour à la reconnexion.",
 		"readOnlyFailed": "Impossible de télécharger la bibliothèque de l’équipe.",
