@@ -327,7 +327,17 @@ test('Play mode roles export as fallback chains and play through resolveRole and
 		{ clip: 'walk', directions: four },
 		{ clip: 'rest', directions: ['south'] }
 	]);
-	expect(roles.attack).toBeUndefined();
+	// No attack or jump clip: both play Run's chain, each clip made into an attack or jump (derivedClips.ts).
+	expect(roles.attack).toEqual([
+		{ clip: 'run~attack', directions: ['south', 'north'] },
+		{ clip: 'walk~attack', directions: four },
+		{ clip: 'rest~attack', directions: ['south'] }
+	]);
+	expect(roles.jump).toEqual([
+		{ clip: 'run~jump', directions: ['south', 'north'] },
+		{ clip: 'walk~jump', directions: four },
+		{ clip: 'rest~jump', directions: ['south'] }
+	]);
 	// Damaged data ships without roles and leaves recovery to the export.
 	const damaged = structuredClone(project.manifest);
 	(damaged.rig.animations[0] as { frames: unknown }).frames = [null];
@@ -346,8 +356,36 @@ test('Play mode roles export as fallback chains and play through resolveRole and
 			{ clip: 'run', directions: ['south', 'north'] },
 			{ clip: 'stroll', directions: four },
 			{ clip: 'rest', directions: ['south'] }
+		],
+		attack: [
+			{ clip: 'run-attack', directions: ['south', 'north'] },
+			{ clip: 'stroll-attack', directions: four },
+			{ clip: 'rest-attack', directions: ['south'] }
+		],
+		jump: [
+			{ clip: 'run-jump', directions: ['south', 'north'] },
+			{ clip: 'stroll-jump', directions: four },
+			{ clip: 'rest-jump', directions: ['south'] }
+		],
+		attackUp: [
+			{ clip: 'run-attack', directions: ['south', 'north'] },
+			{ clip: 'stroll-attack', directions: four },
+			{ clip: 'rest-attack', directions: ['south'] }
+		],
+		attackDown: [
+			{ clip: 'run-attack', directions: ['south', 'north'] },
+			{ clip: 'stroll-attack', directions: four },
+			{ clip: 'rest-attack', directions: ['south'] }
 		]
 	});
+	// Each ships as an ordinary clip of three frames copied from its source's cells, looping as its source does.
+	const strollAttack = manifest.rig.animations.find(
+		(a: { id: string }) => a.id === 'stroll-attack'
+	);
+	expect(strollAttack).toMatchObject({ cells: 3, loop: true });
+	expect(
+		strollAttack.frames.map((f: { ms: number }) => f.ms).reduce((a: number, b: number) => a + b)
+	).toBeGreaterThanOrEqual(280);
 	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
 	const { Paperdoll } = await import(`data:text/javascript;base64,${module.toString('base64')}`);
 	const doll = new Paperdoll({ manifest });
@@ -369,7 +407,18 @@ test('Play mode roles export as fallback chains and play through resolveRole and
 		direction: 'east'
 	});
 	expect(doll.resolveRole('idle', 'north')).toBeNull();
-	expect(doll.resolveRole('jump', 'south')).toBeNull();
+	expect(doll.resolveRole('jump', 'south')).toMatchObject({
+		clip: 'run-jump',
+		direction: 'south'
+	});
+	expect(doll.resolveRole('jump', 'east')).toMatchObject({
+		clip: 'stroll-jump',
+		direction: 'east'
+	});
+	expect(doll.resolveRole('attack', 'south')).toMatchObject({
+		clip: 'run-attack',
+		direction: 'south'
+	});
 	expect(doll.resolveRole('toString', 'south')).toBeNull();
 	expect(doll.resolveRole('walk', 'nowhere')).toBeNull();
 	expect(doll.playRole('walk', 'west')).toEqual({
@@ -383,7 +432,6 @@ test('Play mode roles export as fallback chains and play through resolveRole and
 	doll.update(120);
 	const before = doll.layers();
 	expect(() => doll.playRole('idle', 'north')).toThrow('no clip for role/direction idle/north');
-	expect(() => doll.playRole('attack', 'south')).toThrow('no clip');
 	expect(doll.cell).toBe(1);
 	expect(doll.layers()).toEqual(before);
 	expect(doll.playRole('run', 'south')).toMatchObject({ clip: 'run', direction: 'south' });

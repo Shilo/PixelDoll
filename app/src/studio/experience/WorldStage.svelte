@@ -84,6 +84,7 @@
 		resolvePreview,
 		resolveLive,
 		roleCandidates,
+		withDerivedClips,
 		renderPresentation,
 		liveActionFallback,
 		advancePlayback,
@@ -207,7 +208,7 @@
 	let sceneOptions: RenderOptions | null = null;
 	const secondaryTouches = new Map<number, { button: HTMLButtonElement; x: number; y: number }>();
 	let consumedTouch: { x: number; y: number; until: number } | null = null;
-	const availability = $derived.by(() => {
+	const bodyAvailability = $derived.by(() => {
 		void doc.rev;
 		return view.project
 			? buildPresentation(view.project, {
@@ -233,6 +234,8 @@
 	const mountVisible = $derived(experience.testMount);
 	// The saved Idle, Walk, Attack and Jump of the open character (Live views settings).
 	const roles = $derived(currentLiveClips(doc.id, view.project?.manifest.rig.animations ?? []));
+	// Attack and Jump fall back to Walk's clips made into an attack or jump (derivedClips.ts), playable here like any clip.
+	const availability = $derived(bodyAvailability && withDerivedClips(bodyAvailability, roles));
 	const riderPose = $derived(activeRiderPose(doc.id, view.project?.manifest));
 	// A State is drawn seated: cutting legs by standing or estimated joints would cut the wrong pixels.
 	const legMode = (clip: string | null) =>
@@ -1618,7 +1621,8 @@
 									mountVisible,
 									loco,
 									p,
-									roles.walk[0]
+									roles.walk[0],
+									!!actions.attack.sequence.derived
 								)
 							: 'no-action';
 					attackLayerFallback = fallback ?? '';

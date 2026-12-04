@@ -55,7 +55,7 @@ this file first, then the doc for your engine in docs/, which names the files to
 ## Play mode actions: idle, walk, run, jump, attack
 
 PixelDoll's Play mode lets the person pick which clip the character uses for each action, with fallbacks (Run uses
-Walk when there is no run clip). manifest.json carries those choices in export.roles, and every runtime plays them
+Walk when there is no run clip; Attack and Jump use a short clip made from Run's or Walk's frames, such as walk-attack). manifest.json carries those choices in export.roles, and every runtime plays them
 the way Play mode does. Prefer them over hard-coded clip ids whenever the game has idle, walk, run, jump or attack.
 
 - Ask for the action and where the character goes or aims: one of the eight compass directions (south, south-east,

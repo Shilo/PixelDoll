@@ -1254,7 +1254,10 @@ test('global Export choices survive a browser restart, character changes and dyn
 			firstExport.rig.animations.map((move: { id: string; loop: boolean }) => [move.id, move.loop])
 		).toEqual([
 			['renamed-walk', true],
-			['new-move', true]
+			['new-move', true],
+			// Play mode's attack and jump made from the walk, named after its public id.
+			['renamed-walk-attack', true],
+			['renamed-walk-jump', true]
 		]);
 		await page.evaluate(async (second) => {
 			const path = '/src/studio/state.svelte.ts',
@@ -2143,6 +2146,9 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 	const playback = (animations: { id: string; loop: boolean }[]) =>
 		Object.fromEntries(animations.map((move) => [move.id, move.loop]));
 	const expected = { walk: false, 'cross-punch': true };
+	// The attack and jump Play mode makes from the walk (the demo has no jump and a south-only punch) ship as game
+	// clips that loop as the walk does; the editable project never holds them.
+	const shipped = { ...expected, 'walk-attack': expected.walk, 'walk-jump': expected.walk };
 	for (const [engine, label] of [
 		['godot', 'Godot'],
 		['unity', 'Unity'],
@@ -2192,7 +2198,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 		const text = (name: string) => new TextDecoder().decode(file(name));
 		const manifest = JSON.parse(text('manifest.json'));
 		expect(manifest.export.engines).toEqual([engine]);
-		expect(playback(manifest.rig.animations)).toEqual(expected);
+		expect(playback(manifest.rig.animations)).toEqual(shipped);
 		expect(playback(JSON.parse(text('source/project.json')).manifest.rig.animations)).toEqual(
 			expected
 		);
@@ -2219,7 +2225,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 				expect(flags, name).toEqual(wanted);
 			}
 		} else if (engine === 'unity') {
-			expect(playback(JSON.parse(text('unity/pixeldoll_unity.json')).animations)).toEqual(expected);
+			expect(playback(JSON.parse(text('unity/pixeldoll_unity.json')).animations)).toEqual(shipped);
 		} else if (engine === 'phaser-ae') {
 			// every file the game manifest must list is in the ZIP, under the folder the README suggests
 			const assets: string[] = JSON.parse(text('phaser-ae/assets.json'));
@@ -2234,7 +2240,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			expect(text('gdevelop/Paperdoll.js')).toBe(code + '\n');
 			const embedded = code.match(/\n  const m = (.+);\n  const names = /);
 			expect(embedded).not.toBeNull();
-			expect(playback(JSON.parse(embedded![1]).rig.animations)).toEqual(expected);
+			expect(playback(JSON.parse(embedded![1]).rig.animations)).toEqual(shipped);
 		} else if (engine === 'aseprite') {
 			const files = [...entries.keys()].filter((name) => name.endsWith('.aseprite'));
 			expect(files).toHaveLength(1);

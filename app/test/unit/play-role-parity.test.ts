@@ -16,6 +16,7 @@ import {
 	buildPresentation,
 	resolveLive,
 	roleCandidates,
+	withDerivedClips,
 	type Presentation
 } from '../../src/studio/experience/presentation.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
@@ -152,14 +153,16 @@ test('Play mode and the exported runtime pick the same clip and facing for every
 		const file = result.entries.find(({ name }) => name === 'manifest.json');
 		expect(file, JSON.stringify(result.errors)).toBeDefined();
 		const manifest: Manifest = JSON.parse(new TextDecoder().decode(file!.data));
-		const a = buildPresentation(project);
 		const clips = liveClips(project.manifest.rig.animations);
+		const a = withDerivedClips(buildPresentation(project), clips);
+		// The exported clip a Walk made into an attack or jump ships as (derivedClips.ts addDerivedClips).
+		const exported = (clip: string) => clip.replace(/^default~/, 'standing~').replace('~', '-');
 		const declared = project.manifest.rig.directions.map(({ id }) => id);
 		const studioPick = (p: Presentation) =>
 			p.kind === 'animation' ? { clip: p.clip, direction: p.direction } : null;
 		const attackPick = (p: ReturnType<typeof resolveAttack>) =>
 			'sequence' in p && p.sequence
-				? { clip: p.sequence.clip, direction: p.sequence.direction }
+				? { clip: exported(p.sequence.derived ?? p.sequence.clip), direction: p.sequence.direction }
 				: null;
 		for (const shown of declared)
 			for (const asked of COMPASS) {
@@ -253,7 +256,9 @@ test('Play mode and the exported runtime pick the same clip and facing for every
 		for (const shown of declared) {
 			const leap = roleFacing(roleCandidates(a, clips.jump), 'exact', vector(shown), shown);
 			const jump = resolveRole(manifest, 'jump', shown);
-			expect(jump && { clip: jump.clip, direction: jump.direction }).toEqual(leap);
+			expect(jump && { clip: jump.clip, direction: jump.direction }).toEqual(
+				leap && { ...leap, clip: exported(leap.clip) }
+			);
 			compared++;
 		}
 	}

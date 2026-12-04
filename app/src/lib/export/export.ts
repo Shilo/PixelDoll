@@ -35,6 +35,7 @@ import { javascriptFiles, javascriptRuntime } from './javascript.ts';
 import { unityFiles, unityRuntime } from './unity.ts';
 import { gdevelopFiles } from './gdevelop.ts';
 import { rpgMakerFiles, walkMove } from './rpg-maker.ts';
+import { addDerivedClips, deriveClip } from '../rig/derivedClips.ts';
 import { checkArchivePixels, projectEntries, type ImportedCharacter } from '../store/import.ts';
 import { reservedPathSegment } from './paths.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
@@ -219,7 +220,17 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problem: 'The body frames no longer match this character.',
 			problemMessage: message('export.problem.bodyMismatch')
 		};
-	const p = projectExportIdentity(await withTuckVariants(engineSource)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
+	// Play mode's attacks and jumps made from another clip (derivedClips.ts) ship as ordinary one-shot clips, so every
+	// runtime plays them as Play mode does. RPG Maker sheets hold only walking frames.
+	const derivedSpecs = o.engines.some((engine) => engine.startsWith('rpg-maker'))
+		? []
+		: [
+				...new Set(
+					Object.values(o.roles ?? {}).flatMap((list) => (list ?? []).map(({ clip }) => clip))
+				)
+			].flatMap((id) => deriveClip(engineSource, id) ?? []);
+	const { project: derivedSource, ids: derivedIds } = addDerivedClips(engineSource, derivedSpecs);
+	const p = projectExportIdentity(await withTuckVariants(derivedSource)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
 	const errors = validate(p, { exported: true });
 	const errorMessages: (Message | undefined)[] = errors.map(() => undefined);
 	if (errors.length) return { entries: [], warnings: [], errors };
@@ -244,7 +255,10 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problemMessage: message('export.problem.noVisibleFrames')
 		};
 	}
-	const identities = new Map(playbackClips(source.rig.animations).map(({ key, id }) => [key, id]));
+	const identities = new Map(
+		playbackClips(derivedSource.manifest.rig.animations).map(({ key, id }) => [key, id])
+	);
+	const derivedPublic = new Set([...derivedIds.values()].map((key) => identities.get(key)));
 	const {
 		manifest: m,
 		warnings,
@@ -258,7 +272,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 				Object.entries(o.roles).map(([role, candidates]) => [
 					role,
 					(candidates ?? []).flatMap(({ clip, directions }) =>
-						(identities.has(clip) ? [identities.get(clip)!] : []).map((id) => ({
+						[identities.get(derivedIds.get(clip) ?? clip) ?? []].flat().map((id) => ({
 							clip: id,
 							directions
 						}))
@@ -282,7 +296,9 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	if (!rpg) {
 		const sourceKeys = new Map([...identities].map(([key, id]) => [id, key]));
 		const byItem = new Map<Item, GearGap[]>();
-		for (const gap of gaps) byItem.set(gap.item, [...(byItem.get(gap.item) ?? []), gap]);
+		// A clip made from another repeats that clip's gaps, which are already named.
+		for (const gap of gaps.filter(({ clip }) => !derivedPublic.has(clip)))
+			byItem.set(gap.item, [...(byItem.get(gap.item) ?? []), gap]);
 		const note = (text: string, display: Message) => {
 			warnings.push(text);
 			warningMessages.set(text, display);

@@ -1,6 +1,6 @@
 // The open tab's Live Views choices (experience.liveRoles), saved through liveSettings.ts.
 import type { PlayRole, Project, RigAnimation, RoleCandidate } from '../../lib/store/manifest.ts';
-import { buildPresentation, roleCandidates } from './presentation.ts';
+import { buildPresentation, roleCandidates, withDerivedClips } from './presentation.ts';
 import { liveClips, type LiveRole } from './liveRoles.ts';
 import {
 	DEFAULT_LIVE_LAYERING,
@@ -53,7 +53,8 @@ export const currentLiveClips = (projectId: string, animations: readonly RigAnim
 export function exportPlayRoles(projectId: string, project: Project) {
 	try {
 		const clips = currentLiveClips(projectId, project.manifest.rig.animations);
-		const availability = buildPresentation(project);
+		// The same derived attacks and jumps Play mode plays; the export ships each as a clip (derivedClips.ts).
+		const availability = withDerivedClips(buildPresentation(project), clips);
 		const roles: Partial<Record<PlayRole, RoleCandidate[]>> = {};
 		for (const [role, ids] of Object.entries(clips) as [PlayRole, string[]][]) {
 			const candidates = roleCandidates(availability, ids).filter(

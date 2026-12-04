@@ -11,6 +11,7 @@ import {
 import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
+import { deriveClip, parseDerivedClipId, sourceFrames } from '../../lib/rig/derivedClips.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
 import { gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
 import { itemComplete, layerCell } from '../../lib/runtime/paperdoll.js';
@@ -44,6 +45,9 @@ export interface BodySequence {
 	direction: DirectionName;
 	frames: RigAnimation['frames'];
 	duration: number;
+	/** The derived clip (derivedClips.ts) this plays when it is made from `clip`'s frames: an attack or jump the character
+	 *  has no clip for. */
+	derived?: string;
 }
 export interface Presentation {
 	kind: 'animation' | 'still' | 'unavailable';
@@ -549,6 +553,50 @@ export function resolveLive(
 	return withIssue(a, direction ? still(a, base, direction) : base);
 }
 
+const derivedCache = new WeakMap<
+	PresentationAvailability,
+	Map<string, Map<DirectionName, BodySequence> | undefined>
+>();
+/** The availability with every derived clip in `clips` playable (derivedClips.ts): in each facing its source clip plays,
+ *  a sequence that draws the source's own frames (so every worn item shows) in the recipe's order and timing. Worked out
+ *  once per availability, never in the animation loop. */
+export function withDerivedClips(
+	a: PresentationAvailability,
+	clips: LiveClips
+): PresentationAvailability {
+	const ids = [...new Set(Object.values(clips).flat())].filter(
+		(id) => parseDerivedClipId(id) && !a.animations.has(id)
+	);
+	if (!ids.length) return a;
+	let cache = derivedCache.get(a);
+	if (!cache) derivedCache.set(a, (cache = new Map()));
+	const animations = new Map(a.animations);
+	for (const id of ids) {
+		if (!cache.has(id)) {
+			const parsed = parseDerivedClipId(id)!;
+			const source = a.animations.get(parsed.source);
+			const clip = source?.size ? deriveClip(a.project, id) : undefined;
+			const sequences = new Map<DirectionName, BodySequence>();
+			if (source && clip)
+				for (const [direction, sequence] of source) {
+					const frames = sourceFrames(clip, direction);
+					if (frames)
+						sequences.set(direction, {
+							clip: sequence.clip,
+							direction,
+							frames,
+							duration: timelineDuration(frames),
+							derived: id
+						});
+				}
+			cache.set(id, sequences.size ? sequences : undefined);
+		}
+		const sequences = cache.get(id);
+		if (sequences) animations.set(id, sequences);
+	}
+	return { ...a, animations };
+}
+
 /** A role's clips in fallback order, each with the facings it can play in (roleFacing's candidates). */
 export function roleCandidates(
 	a: Pick<PresentationAvailability, 'animations'>,
@@ -672,9 +720,12 @@ export function liveActionFallback(
 	mounted: boolean,
 	walk: Presentation,
 	action: Presentation,
-	walkClip: string
+	walkClip: string,
+	/** The action is made from the walk's own frames, so there is no separate upper body to layer. */
+	derived = false
 ) {
 	if (!enabled) return 'disabled';
+	if (derived) return 'derived';
 	if (mounted) return 'mounted';
 	if (!grounded) return 'airborne';
 	if (!walk.moving || !walk.clip || walk.clip !== walkClip || walk.kind !== 'animation')

@@ -490,7 +490,14 @@ test('the demo quick ZIP carries its Play mode clips', async ({ page }, info) =>
 		'south',
 		'west'
 	]);
-	expect(manifest.export.roles.attack).toEqual([{ clip: 'cross-punch', directions: ['south'] }]);
+	// Cross punch faces south only; every other aim plays the attack made from the walk, shipped as its own clip.
+	expect(manifest.export.roles.attack).toEqual([
+		{ clip: 'cross-punch', directions: ['south'] },
+		{ clip: 'walk-attack', directions: ['south', 'east', 'north', 'west'] }
+	]);
+	expect(manifest.rig.animations.some((clip: { id: string }) => clip.id === 'walk-attack')).toBe(
+		true
+	);
 });
 
 test('unselected demo shows its facts after reload', async ({ page }, info) => {
