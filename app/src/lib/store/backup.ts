@@ -498,17 +498,25 @@ export async function restoreCharacters(
 		}
 	if (!writes.length && !opaque.size) return { added: [] };
 	// Hash each copy's final manifest. The transaction below checks that this exact library is still current.
+	// Export IDs stay unique in the library: an added character keeps its own unless another saved character holds it, and
+	// is then saved under a new one like a copy (keeping its name), so restoring the same file again still skips it.
 	const taken = new Set(basis.exportIds);
+	const renamed = new Set<string>();
 	for (const { id, action } of writes) {
 		if (action !== 'add') continue;
 		const { name, exportId } = source.characters.get(id)!.manifest;
-		taken.add(savedCharacterExportId(id, name, exportId));
+		const alias = savedCharacterExportId(id, name, exportId);
+		if (taken.has(alias)) renamed.add(id);
+		else taken.add(alias);
 	}
 	const copies = new Map<string, { name: string; exportId: string; copyFingerprint: string }>();
 	for (const { id, action } of writes) {
-		if (action !== 'copy') continue;
+		if (action !== 'copy' && !renamed.has(id)) continue;
 		const record = source.characters.get(id)!;
-		const name = options?.copyName(record.manifest.name) ?? record.manifest.name;
+		const name =
+			action === 'copy'
+				? (options?.copyName(record.manifest.name) ?? record.manifest.name)
+				: record.manifest.name;
 		const exportId = defaultCharacterExportId(name, taken);
 		taken.add(exportId);
 		const copyFingerprint = await characterFingerprint({

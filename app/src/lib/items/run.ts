@@ -202,6 +202,7 @@ import {
 	assertItemVariantPlan,
 	changedItemVariant,
 	itemVariantPhrase,
+	markHeldLook,
 	itemVariationFit,
 	itemVariantVersionInput,
 	variantStandingTargets,
@@ -1259,26 +1260,33 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 				frames.push(bytesToBase64(await encodePngBytes(frame)));
 			} else frames.push(await blobB64(dressed.sha));
 		}
-		const mark =
-			c.kind === 'dress' && heldSkel(requireSlot(ctx.rec.manifest, d.spec.slot), d.spec.method);
-		for (const key of c.cells) {
-			const im = padImg(inputCell(baseCell(ctx, key, c.kind === 'dress'), route), pad),
+		const mark = c.kind === 'dress' && heldSkel(slot, d.spec.method);
+		const mannequin = (key: string) =>
+			padImg(inputCell(baseCell(ctx, key, c.kind === 'dress'), route), pad);
+		const targets = c.cells.map((key) => {
+			const im = mannequin(key),
 				rest = rig.rest?.[key.split('/')[1] as DirectionName]?.keypoints;
 			if (mark && !hasAll(rest)) throw new Error(`${key}: no rest pose to mark the held hand`);
-			frames.push(
-				bytesToBase64(
-					await encodePngBytes(
-						mark
-							? markHand(im, rest!, requireSlot(ctx.rec.manifest, d.spec.slot), rig.cell, pad)
-							: im
-					)
-				)
-			);
-		}
+			return mark ? markHand(im, rest!, slot, rig.cell, pad) : im;
+		});
+		// A held look's new views carry the wrist dot only when every one of them can, and the design they copy was dressed
+		// with one too, so the one prompt stays true for every frame.
+		const lookMarks = d.variation
+			? c.cells.map((key, i) => markHeldLook(ctx, slot, key as CellKey, targets[i], pad))
+			: [];
+		const design = d.variation?.plan.cell;
+		const lookMarked =
+			lookMarks.length > 0 &&
+			lookMarks.every(Boolean) &&
+			(!design ||
+				!anchored(k, c.kind) ||
+				!!markHeldLook(ctx, slot, design, mannequin(design), pad));
+		for (const [i, im] of targets.entries())
+			frames.push(bytesToBase64(await encodePngBytes(lookMarked ? lookMarks[i]! : im)));
 		// held (S5): dress the marked rest views on the padded canvas, held naturally, one held item
-		const spec = { ...d.spec, slotConfig: requireSlot(ctx.rec.manifest, d.spec.slot) };
+		const spec = { ...d.spec, slotConfig: slot };
 		const description = itemPrompt(
-			d.variation ? itemVariantPhrase(spec) : dressItem(spec),
+			d.variation ? itemVariantPhrase(spec, lookMarked) : dressItem(spec),
 			route,
 			c.cells,
 			c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
