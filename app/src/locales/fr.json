@@ -4486,7 +4486,7 @@
 			"one": "Remplacer {count} fichier que PixelDoll n’a pas écrit ici ou qui a changé depuis",
 			"other": "Remplacer {count} fichiers que PixelDoll n’a pas écrits ici ou qui ont changé depuis"
 		},
-		"otherExport": "Ce dossier contient l’export d’un autre personnage. Choisissez un autre dossier.",
+		"otherExport": "Ce dossier contient l’export d’un autre personnage. Choisissez un autre dossier, sauf s’il s’agit d’un export précédent de ce personnage.",
 		"useFolder": "Utiliser {folder}",
 		"blocked": "Un élément de ce dossier gêne ces fichiers, par exemple un dossier, un lien ou un nom qui ne diffère que par la casse. Choisissez un autre dossier.",
 		"phaseReviewing": "Lecture de {branch}…",

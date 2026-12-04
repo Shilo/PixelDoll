@@ -4365,7 +4365,7 @@
 		"replaceTheirs": {
 			"other": "替换 {count} 个不是 PixelDoll 写入的或之后被修改过的文件"
 		},
-		"otherExport": "此文件夹中有另一个角色的导出。请选择其他文件夹。",
+		"otherExport": "此文件夹中有另一个角色的导出。除非这是此角色之前的导出，否则请选择其他文件夹。",
 		"useFolder": "使用 {folder}",
 		"blocked": "此文件夹中的某些内容（例如文件夹、链接或仅大小写不同的名称）妨碍了这些文件。请选择其他文件夹。",
 		"phaseReviewing": "正在读取 {branch}…",

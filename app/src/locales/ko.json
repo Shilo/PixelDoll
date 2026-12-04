@@ -4365,7 +4365,7 @@
 		"replaceTheirs": {
 			"other": "PixelDoll이 쓰지 않았거나 그 뒤로 바뀐 파일 {count}개 바꾸기"
 		},
-		"otherExport": "이 폴더에는 다른 캐릭터의 내보내기가 있어요. 다른 폴더를 선택하세요.",
+		"otherExport": "이 폴더에는 다른 캐릭터의 내보내기가 있어요. 이 캐릭터의 이전 내보내기가 아니라면 다른 폴더를 선택하세요.",
 		"useFolder": "다음 폴더 사용: {folder}",
 		"blocked": "폴더, 링크, 대소문자만 다른 이름 등 이 폴더의 무언가가 이 파일들을 막고 있어요. 다른 폴더를 선택하세요.",
 		"phaseReviewing": "{branch} 읽는 중…",

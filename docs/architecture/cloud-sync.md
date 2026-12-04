@@ -67,9 +67,11 @@ files that record lists and that are unchanged since. Writes follow the Project 
 replaced only when it holds what that export wrote, or bytes the user approved replacing in the review. Unlike a Project
 folder, whose record stays outside the folder so nothing in it can forge it, a repository has no private place every
 device and teammate reads. A forged record can at most get files it names replaced or removed while they still hold the
-bytes it lists, in a commit the user reviews. A folder without a record is adopted on its first export, and nothing in it is removed. A
-folder whose record names another character needs another folder; the review offers
-`pixeldoll/<export id>_<4 hex of this character's digest>/<format>`. Links, submodules, folders and names that differ
+bytes it lists, in a commit the user reviews. A folder without a record is adopted on its first export, and nothing in it is removed. For a
+folder whose record names another character, the review warns and offers
+`pixeldoll/<export id>_<4 hex of this character's digest>/<format>` (or the custom folder with that suffix). Taking the
+folder over, as after a re-import gave the character a new storage ID, needs approval of its record and differing
+files, and removes nothing of its. Links, submodules, folders and names that differ
 only in letter case block the paths they are in the way of.
 Both flows call GitHub from the browser with the GitHub App user grant.
 A revision is applied only after every cell it needs is available and verified (pack SHA-256, then each cell's pixel hash).

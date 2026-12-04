@@ -4486,7 +4486,7 @@
 			"one": "Reemplazar {count} archivo que PixelDoll no escribió aquí o que cambió desde entonces",
 			"other": "Reemplazar {count} archivos que PixelDoll no escribió aquí o que cambiaron desde entonces"
 		},
-		"otherExport": "Esta carpeta tiene la exportación de otro personaje. Elige otra carpeta.",
+		"otherExport": "Esta carpeta tiene la exportación de otro personaje. Elige otra carpeta, salvo que sea una exportación anterior de este personaje.",
 		"useFolder": "Usar {folder}",
 		"blocked": "Algo en esta carpeta bloquea estos archivos, como una carpeta, un enlace o un nombre que solo cambia en mayúsculas y minúsculas. Elige otra carpeta.",
 		"phaseReviewing": "Leyendo {branch}…",

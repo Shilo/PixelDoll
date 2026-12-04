@@ -4494,7 +4494,7 @@
 			"one": "Substituir {count} arquivo que o PixelDoll não escreveu aqui ou que mudou desde então",
 			"other": "Substituir {count} arquivos que o PixelDoll não escreveu aqui ou que mudaram desde então"
 		},
-		"otherExport": "Esta pasta tem a exportação de outro personagem. Escolha outra pasta.",
+		"otherExport": "Esta pasta tem a exportação de outro personagem. Escolha outra pasta, a menos que seja uma exportação anterior deste personagem.",
 		"useFolder": "Usar {folder}",
 		"blocked": "Algo nesta pasta impede estes arquivos, como uma pasta, um link ou um nome que só difere em maiúsculas e minúsculas. Escolha outra pasta.",
 		"phaseReviewing": "Lendo {branch}…",

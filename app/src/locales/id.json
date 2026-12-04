@@ -4365,7 +4365,7 @@
 		"replaceTheirs": {
 			"other": "Ganti {count} file yang tidak ditulis PixelDoll di sini atau yang sudah berubah sejak itu"
 		},
-		"otherExport": "Folder ini berisi ekspor karakter lain. Pilih folder lain.",
+		"otherExport": "Folder ini berisi ekspor karakter lain. Pilih folder lain, kecuali ini ekspor sebelumnya dari karakter ini.",
 		"useFolder": "Gunakan {folder}",
 		"blocked": "Ada sesuatu di folder ini yang menghalangi file-file ini, seperti folder, tautan, atau nama yang hanya berbeda huruf besar dan kecilnya. Pilih folder lain.",
 		"phaseReviewing": "Membaca {branch}…",

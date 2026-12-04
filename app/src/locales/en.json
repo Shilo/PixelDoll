@@ -4489,7 +4489,7 @@
 			"one": "Replace {count} file that PixelDoll didn’t write here or that changed since",
 			"other": "Replace {count} files that PixelDoll didn’t write here or that changed since"
 		},
-		"otherExport": "This folder holds another character’s export. Choose a different folder.",
+		"otherExport": "This folder holds another character’s export. Choose a different folder, unless it is this character’s own from before.",
 		"useFolder": "Use {folder}",
 		"blocked": "Something in this folder is in the way of these files, such as a folder, a link or a name that differs only in letter case. Choose a different folder.",
 		"phaseReviewing": "Reading {branch}…",

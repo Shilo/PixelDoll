@@ -206,16 +206,22 @@ describe('GitHub export preview', () => {
 		});
 	});
 
-	it("refuses a folder that holds another character's export", async () => {
-		const { preview, publish } = fixture({});
+	it("takes over another character's export only with approval of its record and files", async () => {
+		const { read, preview, publish, approveAll } = fixture({});
 		await publish([file('a.png', 'rival')], { owner: rival });
 		const review = await preview([file('a.png', 'hero')]);
 		expect(review).toMatchObject({ otherExport: true, removed: [], kept: [] });
+		// Taking it over, as after a re-import gave this character a new storage ID, needs approval of its record too.
+		expect(review.overwritten.map(({ path }) => path)).toEqual([EXPORT_INVENTORY, 'a.png']);
 		await expect(
 			publish([file('a.png', 'hero')], {
-				overwrite: new Map(review.overwritten.map(({ path, found }) => [path, found]))
+				overwrite: new Map([['a.png', review.overwritten[1].found]])
 			})
 		).resolves.toMatchObject({ kind: 'conflict' });
+		await expect(
+			publish([file('a.png', 'hero')], { overwrite: await approveAll([file('a.png', 'hero')]) })
+		).resolves.toMatchObject({ kind: 'committed' });
+		expect(JSON.parse((await read(`art/hero/${EXPORT_INVENTORY}`))!).character).toBe('hero');
 	});
 
 	it('blocks links, submodules, folders and letter-case twins in the way', async () => {

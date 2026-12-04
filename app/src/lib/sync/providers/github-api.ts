@@ -98,7 +98,8 @@ export interface GitHubExportPreview {
 	/** Paths the export cannot write safely: a folder, link or submodule there, a file in place of a folder above, or a
 	 *  path that differs from another only in letter case. */
 	blocked: string[];
-	/** The folder holds another character's export: this one needs another folder. */
+	/** The folder holds another character's export: replacing its record and files needs approval, and nothing of its is
+	 *  removed. */
 	otherExport: boolean;
 	/** Paths the new inventory records. */
 	owned: string[];
@@ -410,8 +411,9 @@ export function planExport(
 	}
 	const record = files.get(EXPORT_INVENTORY);
 	if (unwritable(EXPORT_INVENTORY)) preview.blocked.push(EXPORT_INVENTORY);
-	// A file in the inventory's place that is not one is the user's like any other.
-	else if (record && inventory === null)
+	// A file in the inventory's place that is not one is the user's like any other. Taking over another character's
+	// export, such as this character's own before a re-import gave it a new storage ID, needs the same approval.
+	else if (record && (inventory === null || preview.otherExport))
 		preview.overwritten.push({
 			path: EXPORT_INVENTORY,
 			found: record.sha,
@@ -454,9 +456,7 @@ export const exportChanges = (preview: GitHubExportPreview) =>
 
 /** Overwrites the user still has to approve, or paths nothing can write: the export cannot commit as it stands. */
 export const exportNeedsDecision = (preview: GitHubExportPreview) =>
-	preview.otherExport ||
-	preview.blocked.length > 0 ||
-	preview.overwritten.some(({ approved }) => !approved);
+	preview.blocked.length > 0 || preview.overwritten.some(({ approved }) => !approved);
 
 async function writtenShas(entries: readonly ZipEntry[]) {
 	const written = new Map<string, string>();

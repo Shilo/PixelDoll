@@ -105,17 +105,20 @@
 
 	const destinationFolder = $derived(folder.trim().replace(/^\/+|\/+$/g, ''));
 	const defaultFolder = $derived(`pixeldoll/${fileId}/${format}`);
-	/** Another folder for this character when the default holds someone else's export: stable per character. */
-	const otherFolder = $derived(
-		review && `pixeldoll/${fileId}_${review.owner.character.slice(0, 4)}/${format}`
-	);
+	/** Another folder for this character when one holds someone else's export: stable per character and folder. */
+	const otherFolder = $derived.by(() => {
+		if (!review) return;
+		const suffix = '_' + review.owner.character.slice(0, 4);
+		return review.folder === defaultFolder
+			? `pixeldoll/${fileId}${suffix}/${format}`
+			: review.folder + suffix;
+	});
 	const replaced = $derived(
 		review ? review.preview.replaced.length + review.preview.overwritten.length : 0
 	);
 	const blockedReview = $derived(
 		!!review &&
-			(review.preview.otherExport ||
-				review.preview.blocked.length > 0 ||
+			(review.preview.blocked.length > 0 ||
 				(review.preview.overwritten.length > 0 && !replaceTheirs))
 	);
 	const changes = $derived(
@@ -514,7 +517,8 @@
 							>{t('github.useFolder', { folder: otherFolder })}</button
 						>
 					{/if}
-				{:else if review.preview.blocked.length}
+				{/if}
+				{#if review.preview.blocked.length}
 					<div class="bu-notice" data-size="compact" data-tone="warning" role="alert">
 						<TriangleAlert size={16} aria-hidden="true" /><span>{t('github.blocked')}</span>
 					</div>

@@ -4486,7 +4486,7 @@
 			"one": "PixelDoll’un buraya yazmadığı veya sonradan değişen {count} dosyayı değiştir",
 			"other": "PixelDoll’un buraya yazmadığı veya sonradan değişen {count} dosyayı değiştir"
 		},
-		"otherExport": "Bu klasörde başka bir karakterin dışa aktarması var. Farklı bir klasör seçin.",
+		"otherExport": "Bu klasörde başka bir karakterin dışa aktarması var. Bu karakterin önceki bir dışa aktarması değilse farklı bir klasör seçin.",
 		"useFolder": "Şu klasörü kullan: {folder}",
 		"blocked": "Bu klasördeki bir şey bu dosyaların önünde duruyor; örneğin bir klasör, bir bağlantı veya yalnızca büyük/küçük harfle farklılaşan bir ad. Farklı bir klasör seçin.",
 		"phaseReviewing": "{branch} okunuyor…",
