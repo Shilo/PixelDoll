@@ -81,6 +81,11 @@ doll.play_role("walk", input_vector)      # an analog stick picks exactly what P
 doll.play_role("idle", Vector2.ZERO)      # stop, keeping the current facing
 ```
 
+A character with no Attack or Jump clip still attacks and jumps: the export adds a short clip made from three of its
+Run, Walk or Idle poses (a wind-up, the widest stride, a recovery), such as `walk-attack`, so no runtime needs extra
+code. With none of those in a facing, `play_role` leaves the doll as it is and returns an empty Dictionary, so the game
+can hold the current pose, as Play mode does.
+
 Every runtime has the same calls (`playRole` and `resolveRole` in JavaScript, Phaser, Phaser AE and GDevelop; `PlayRole`
 and `ResolveRole` in Unity). See [Play mode actions](docs/manifest-spec.md) in the manifest reference. The runtime APIs also cover
 turning, applying saved outfits, changing exported palette variants, and playing one-shot actions. Compatible
