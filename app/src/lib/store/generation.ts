@@ -2,6 +2,7 @@
 // here is stored separately: older records show whatever their provenance holds, and absent values are left out.
 import type { Item, Manifest, Provenance } from './manifest.ts';
 import { message, type Message } from '../message.ts';
+import { DEFAULT_MOVE } from '../rig/rig.ts';
 
 const TOOLS: Record<string, string> = {
 	'/create-character-v3': 'Character V3',
@@ -85,19 +86,29 @@ export function charactersRecordedCost(
 	scope: 'body' | 'all' | 'setup' = 'all'
 ) {
 	const receipts = new Map<string | symbol, Provenance>();
-	for (const m of manifests)
+	for (const m of manifests) {
+		// Joint checks of a move's or State's own frames belong to that clip, not to setup's Standing.
+		const clipChecks = new Set(
+			scope === 'setup'
+				? m.rig.animations
+						.filter((clip) => clip.id !== DEFAULT_MOVE)
+						.flatMap((clip) => Object.values(clip.sources ?? {}))
+						.flatMap((source) => source?.provenance ?? [])
+				: []
+		);
 		for (const item of m.items) {
 			const body = item.id === m.rig.baseItem;
 			if (!body && (scope !== 'all' || item.variantOf)) continue;
 			const provenance = item.provenance ?? [];
 			const first =
 				!body && item.copiedFrom ? (item.copiedFrom.inheritedReceipts ?? provenance.length) : 0;
-			for (const receipt of provenance.slice(first)) {
-				if (!receipt.requestHash) continue;
+			for (const [index, receipt] of provenance.entries()) {
+				if (index < first || !receipt.requestHash) continue;
 				if (
 					scope === 'setup' &&
-					receipt.endpoint !== '/estimate-skeleton' &&
-					!(receipt.endpoint === '/create-character-v3' && receipt.params?.direction_images)
+					(receipt.endpoint === '/estimate-skeleton'
+						? clipChecks.has(index)
+						: !(receipt.endpoint === '/create-character-v3' && receipt.params?.direction_images))
 				)
 					continue;
 				// Reused results can be referenced by several moves. The cached joint check is synchronous.
@@ -110,6 +121,7 @@ export function charactersRecordedCost(
 				if (!previous || (!hasUsage(previous) && hasUsage(receipt))) receipts.set(key, receipt);
 			}
 		}
+	}
 	return recordedCost([...receipts.values()]);
 }
 

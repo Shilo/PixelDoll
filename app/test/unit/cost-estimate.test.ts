@@ -902,6 +902,20 @@ describe('cost estimate', () => {
 		expect(total).toEqual({ generations: 0.2, usd: 0.16, unknown: 2, calls: 6, replaced: 2 });
 		expect(of(m).spent).toEqual(total);
 		expect(spentUsd(total, planRate(1))).toBeCloseTo(0.1612);
+
+		// A move's own joint check is move spend, not setup.
+		const moveCheck = { ...jointCheck, createdAt: '2026-11-22T00:02:00Z' };
+		const index = m.items[0].provenance.push(moveCheck) - 1;
+		m.rig.animations.push({
+			id: 'wave',
+			kind: 'move',
+			cells: 1,
+			loop: true,
+			frames: [{ cell: 0, ms: 100 }],
+			sources: { south: { route: 'v3', reference: moveCheck.requestHash, provenance: [index] } }
+		});
+		expect(characterRecordedCost(m, 'setup').generations).toBe(0.2);
+		expect(characterRecordedCost(m).generations).toBeCloseTo(0.3);
 	});
 
 	test('all characters count a provider job kept by a restored copy once', () => {
