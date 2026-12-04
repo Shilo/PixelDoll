@@ -75,7 +75,7 @@ test('editable ZIP retains the accepted head and leaves engine files byte-identi
 	expect(corrected.errors).toEqual([]);
 	expect(baseline.errors).toEqual([]);
 	const engineEntries = (result: typeof corrected) =>
-		result.entries.filter(({ name }) => name !== 'source/project.json');
+		result.entries.filter(({ name }) => name !== '.pixeldoll/project.json');
 	expect(engineEntries(corrected)).toEqual(engineEntries(baseline));
 	const engineEntry = corrected.entries.find(({ name }) => name === 'manifest.json')!;
 	const engine: Manifest = JSON.parse(decoder.decode(engineEntry.data));

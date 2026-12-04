@@ -61,6 +61,14 @@
 		type MoveSpec
 	} from './create.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
+	import {
+		followDefault,
+		followInfo,
+		followJoint,
+		followMode,
+		followView,
+		type FollowMode
+	} from '../lib/compose/follow.ts';
 	import { extendable } from './movePricing.ts';
 	import { redrawItem } from './redrawItem.ts';
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
@@ -110,6 +118,7 @@
 		toggleHide,
 		toggleUntuck,
 		toggleTwoHanded,
+		setFollow,
 		otherHandOf,
 		itemHiders,
 		showHiddenItem,
@@ -467,6 +476,62 @@
 			)
 		);
 	}
+	// ---------- moves without frames: follow the slot's joint (joint-follow.md) ----------
+	// Read through `m`: a slot's settings are edited in place, so the slot object alone would not change.
+	const slotOf = () => (m && it ? m.slots.find((s) => s.id === it.slot) : undefined);
+	const joint = $derived(m && followJoint(slotOf()));
+	const followByDefault = $derived(m ? followDefault(slotOf()) : 'off');
+	const following = $derived(m && it ? followMode(m, it) : 'off');
+	/** Read through `m`: a commit edits the item in place, so `it` alone would not change. */
+	const followChosen = $derived(m && it ? it.follow !== undefined : false);
+	/** The body, a copy worn as drawn for another body and a slot without a joint have nothing to follow. */
+	const followable = $derived(
+		!!m &&
+			!!it &&
+			!!joint &&
+			it.id !== m.rig.baseItem &&
+			!it.unfitted &&
+			!it.variantOf &&
+			it.baseHash === m.rig.baseHash
+	);
+	/** The part whose angle a turned item takes: the forearm or lower leg for hands and feet, else the head or body. */
+	const bone = $derived(
+		joint?.startsWith('hand')
+			? 'forearm'
+			: joint?.startsWith('foot')
+				? 'lowerLeg'
+				: joint === 'head'
+					? 'head'
+					: 'body'
+	);
+	/** Stores a choice only where it differs from the category's default, so the default can change under it. */
+	const chooseFollow = (mode: FollowMode) =>
+		it && setFollow(it.id, mode === followByDefault ? undefined : mode);
+	const followed = $derived(
+		store.project && it && followable ? followInfo(followView(store.project)).get(it.id) : undefined
+	);
+	/** The item's gaps as Play mode shows it: views it follows its joint in are not missing. */
+	const shownGaps = $derived.by(() => {
+		if (!followed || !store.project || !it) return gaps;
+		const view = followView(store.project).manifest;
+		const shown = view.items.find((item) => item.id === it!.id);
+		return shown ? coverageGaps(view, shown) : gaps;
+	});
+	/** Moves whose every missing view follows the joint. One with a view it cannot follow names its hidden views instead. */
+	const followedClips = $derived(
+		new Set(
+			followed?.cells
+				.map((key) => key.split('/')[0])
+				.filter((clip) => !shownGaps.some((gap) => gap.startsWith(`${clip}/`)))
+		)
+	);
+	const hiddenViews = (clip: string, directions: string[]) =>
+		followed
+			? directions.filter((direction) => shownGaps.includes(`${clip}/${direction}`))
+			: directions;
+	const partlyFollowed = (clip: string) =>
+		!!followed?.cells.some((key) => key.startsWith(`${clip}/`));
+
 	// Every move and State the body has, with the directions this item lacks there (same rules as clipMissingItems).
 	const clips = $derived(
 		m && it
@@ -1069,10 +1134,12 @@
 				return {
 					tone: 'warn',
 					text:
-						t('itemPane.moveGaps', {
-							move: moveName,
-							directions: formatList(moveGaps.map(directionName))
-						}) +
+						(followedClips.has(animId)
+							? t('itemPane.moveFollowed', { move: moveName })
+							: t('itemPane.moveGaps', {
+									move: moveName,
+									directions: formatList(hiddenViews(animId, moveGaps).map(directionName))
+								})) +
 						(remakeOnly && !isDemo() && !freeFrames
 							? ' ' + t('itemPane.remakeFits', { name: m.name })
 							: ''),
@@ -1397,11 +1464,15 @@
 										? t('activity.inProgress')
 										: clip.drawn
 											? ''
-											: clip.none
-												? t('itemPane.clipNoFrames')
-												: t('itemPane.clipMissingViews', {
-														directions: formatList(clip.missing.map(directionName))
-													})}
+											: followedClips.has(clip.id)
+												? t('itemPane.clipFollowed')
+												: clip.none && !partlyFollowed(clip.id)
+													? t('itemPane.clipNoFrames')
+													: t('itemPane.clipMissingViews', {
+															directions: formatList(
+																hiddenViews(clip.id, clip.missing).map(directionName)
+															)
+														})}
 									{#if pickable}
 										<label class="clip-row bu-check" data-missing>
 											<input
@@ -1450,6 +1521,64 @@
 									{/if}
 								{/snippet}
 							</fieldset>
+							{#if followable}
+								<section class="follow-rules" aria-labelledby="follow-{it.id}">
+									<h4 id="follow-{it.id}">{t('itemPane.followHeading')}</h4>
+									<div
+										class="bu-segmented follow-choice"
+										role="radiogroup"
+										aria-labelledby="follow-{it.id}"
+									>
+										{#each [false, true] as on (on)}
+											<label class="bu-segment">
+												<input
+													type="radio"
+													name="follow-{it.id}"
+													checked={(following !== 'off') === on}
+													data-trail="itemPane.follow"
+													onchange={() =>
+														chooseFollow(
+															on ? (followByDefault === 'off' ? 'move' : followByDefault) : 'off'
+														)}
+												/>
+												<span class="bu-segment-face"
+													>{on
+														? t(`itemPane.followJoint.${joint!}`)
+														: t('itemPane.followHide')}</span
+												>
+											</label>
+										{/each}
+									</div>
+									{#if following !== 'off'}
+										<label class="switch-row bu-check">
+											<span>{t(`itemPane.turnWith.${bone}`)}</span>
+											<input
+												class="bu-switch"
+												type="checkbox"
+												role="switch"
+												checked={following === 'turn'}
+												data-trail="itemPane.followTurn"
+												onchange={(event) =>
+													chooseFollow(event.currentTarget.checked ? 'turn' : 'move')}
+											/>
+										</label>
+									{/if}
+									<p class="faint small">
+										{t(following === 'off' ? 'itemPane.followHideNote' : 'itemPane.followNote')}
+										{#if following !== 'off' && clips.some((clip) => !clip.drawn && !followedClips.has(clip.id))}{t(
+												'itemPane.followUnavailable'
+											)}{/if}
+										{#if followChosen}<button
+												type="button"
+												class="bu-action btn plain callout-link"
+												data-variant="quiet"
+												data-trail="itemPane.followReset"
+												onclick={() => setFollow(it.id, undefined)}
+												>{t('itemPane.followReset')}</button
+											>{/if}
+									</p>
+								</section>
+							{/if}
 							{#if isDemo() && incomplete}
 								<!-- Why nothing here can be picked: the demo never spends; its copy can. -->
 								<p class="bu-notice demo-missing" data-size="compact" data-tone="neutral">
@@ -2636,6 +2765,17 @@
 		gap: 12px;
 		min-height: 44px;
 		font-size: var(--fs-sm);
+	}
+	.follow-rules {
+		display: grid;
+		gap: 8px;
+	}
+	.follow-choice {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.follow-choice .bu-segment {
+		min-width: 0;
 	}
 	.hide-rules {
 		display: grid;

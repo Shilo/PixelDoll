@@ -28,28 +28,36 @@ import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import { characterReference, costBody } from './characterConfig.ts';
 import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
-import { MOVE_TEMPLATES, type BaseAnim } from '../lib/pixellab/routes.ts';
+import {
+	MOVE_TEMPLATES,
+	proFlashImageGens,
+	proImageGens,
+	type BaseAnim
+} from '../lib/pixellab/routes.ts';
 import { moveReferenceView } from './moveSource.ts';
 import { FACING_ROTATION_GENS, sideRotationDirections } from './facingRotation.ts';
 
 /** Generations per uncached estimate-skeleton joint check. */
 export const EST = 0.1;
-
-/** Pro has no price quote and draws all eight views in one call: what it billed live (2026-11-13). */
-export const PRO_RECEIPTS = [
-	{ size: 48, gens: 10 },
-	{ size: 128, gens: 25 }
-] as const;
-/** Pro's draw price at a size: exact at a receipt; elsewhere provisional, from a straight line through the receipts up
- * to the nearer receipt. */
-export function proDrawGens(size: number): { lo: number; hi: number } {
-	const [a, b] = PRO_RECEIPTS,
-		line = a.gens + ((size - a.size) * (b.gens - a.gens)) / (b.size - a.size);
-	return {
-		lo: Math.ceil(Math.min(b.gens, Math.max(a.gens, line))),
-		hi: size <= a.size ? a.gens : Math.ceil(Math.max(b.gens, line))
-	};
-}
+/** Registering finished Standing views with PixelLab (create-character-v3 with every view supplied), which a template move
+ *  needs once on a character PixelLab does not hold yet. */
+export const STANDING_REGISTRATION_GENS = 0.25;
+/** Whether the rig's Standing views can be registered for a template move on these facings: the shape checks of
+ *  standingRegistrationPlan that need no artwork, so the cost estimate plans templates only where Studio offers them. */
+export const registrableRig = (
+	rig: Pick<Rig, 'cell' | 'template' | 'sideFacingAngle'>,
+	targets: readonly DirectionName[]
+) =>
+	rig.cell.w === rig.cell.h &&
+	Number.isInteger(rig.cell.w) &&
+	rig.cell.w >= 32 &&
+	rig.cell.w <= 256 &&
+	(!rig.template || rig.template === 'mannequin') &&
+	rig.sideFacingAngle !== 22.5 &&
+	targets.length > 0 &&
+	targets.every(
+		(direction) => direction === 'south' || direction === 'east' || direction === 'north'
+	);
 
 /** Cost to draw standing artwork. Later actions quote their own preparation when needed. */
 export function estimate(
@@ -61,14 +69,13 @@ export function estimate(
 		spec.sideFacingAngle === 22.5
 			? sideRotationDirections(spec.directions ?? []).length * FACING_ROTATION_GENS
 			: 0;
-	// Pro Flash's first image (GET /pro-flash/cost, provisional, 2026-11-12): 5 gens to 96 px, 6 to 208 px, then 9; V3's
-	// costs 1. The eight rotations are priced alike.
+	// Pro Flash's first image is quoted like an edit (proFlashImageGens); V3's costs 1. The eight rotations are priced alike.
 	if (spec.model === 'pro') {
-		const draw = proDrawGens(size);
-		return { gens: draw.lo + rotationGens, maxGens: draw.hi + rotationGens, minutes: 5 };
+		const gens = proImageGens(size) + rotationGens;
+		return { gens, maxGens: gens, minutes: 5 };
 	}
 	const source = !spec.model ? spec.reference : undefined;
-	const first = source ? 0 : spec.model !== 'pro-flash' ? 1 : size <= 96 ? 5 : size <= 208 ? 6 : 9;
+	const first = source ? 0 : spec.model !== 'pro-flash' ? 1 : proFlashImageGens(size);
 	// An oversized reference cannot be created, so it must not inflate the price either.
 	const area = source
 		? Math.min(source.width, characterReference.v3.max) *
@@ -281,9 +288,23 @@ export function nativeMoveGens(
 	frames: number
 ): number {
 	if (model === 'v3') return Math.ceil((cell.w * cell.h * frames) / 65_536);
-	return (
-		(cell.w === cell.h ? verifiedPixminimaxSquareCosts[cell.w]?.[frames / 4 - 1] : undefined) ?? 6
-	);
+	// PixMiniMax upscales each band (to 64, 65-128, 129-256 px) onto one canvas, so the price rises with size inside a band
+	// and drops past its end. An unlisted size is interpolated between the listed sizes of its band and rounded: that
+	// matched 11 of 12 live receipts (2026-12-04, 72 to 200 px, 8 to 28 frames; 92 px at 16 frames billed 1, not 2),
+	// where either neighbor alone missed two or three. Only a size beyond every band keeps the longest-clip price.
+	const side = Math.max(cell.w, cell.h);
+	const [bandStart, bandEnd] = side <= 64 ? [0, 64] : side <= 128 ? [65, 128] : [129, 256];
+	const band = Object.keys(verifiedPixminimaxSquareCosts)
+		.map(Number)
+		.filter((size) => size >= bandStart && size <= bandEnd)
+		.sort((a, b) => a - b);
+	const above = band.find((size) => size >= side);
+	const below = band.findLast((size) => size <= side) ?? above;
+	const price = (size: number | undefined) =>
+		size === undefined ? undefined : verifiedPixminimaxSquareCosts[size]?.[frames / 4 - 1];
+	const [lo, hi] = [price(below), price(above)];
+	if (lo === undefined || hi === undefined || below === undefined || above === undefined) return 6;
+	return above === below ? lo : Math.round(lo + ((hi - lo) * (side - below)) / (above - below));
 }
 
 export function moveMotionFrames(m: Manifest, spec: MoveFrameSpec): number {

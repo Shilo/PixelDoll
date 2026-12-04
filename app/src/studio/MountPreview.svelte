@@ -58,7 +58,11 @@
 	let {
 		visibility,
 		poseControls
-	}: { visibility: Snippet; poseControls: Snippet<[string | null]> } = $props();
+	}: {
+		visibility: Snippet;
+		/** Gets the clip Automatic plays: the Riding order without the chosen pose. */
+		poseControls: Snippet<[string | null]>;
+	} = $props();
 	const TURN_MS = 1400;
 	const REPEAT_DELAY_MS = 350;
 	const REPEAT_EVERY_MS = 75;
@@ -107,6 +111,20 @@
 					clips: currentLiveClips(rider.id, rider.project.manifest.rig.animations)
 				})
 			: null
+	);
+	// What Automatic plays, so the Riding pose menu can name it even while another pose is chosen.
+	const automaticClip = $derived(
+		!pose
+			? (presentation?.clip ?? null)
+			: rider && availability && (riding || editable)
+				? resolveLive(availability, {
+						velocity: { x: 0, y: 0 },
+						riding: true,
+						items: rider.items,
+						defaultDirection: facing,
+						clips: currentLiveClips(rider.id, rider.project.manifest.rig.animations)
+					}).clip
+				: null
 	);
 	const placement = $derived(
 		rider && presentation ? mountPlacement(rider.project, facing, presentation, grounding) : null
@@ -581,7 +599,7 @@
 	</div>
 {/if}
 
-{@render poseControls(presentation?.clip ?? null)}
+{@render poseControls(automaticClip)}
 
 <style>
 	.mount-preview {

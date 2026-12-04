@@ -789,9 +789,11 @@ test('skeleton Loop checks a custom start first without repeating the start pose
 	expect(poses.at(-1)).not.toEqual(poses[0]);
 	const saved = fixtureState.saved().manifest;
 	expect(saved.rig.animations[0].moveLoop).toBe(true);
+	// The start check, the render, then the rendered frames' joint check (the fixture answers every frame alike).
 	expect(saved.items[0].provenance.map((record) => record.endpoint)).toEqual([
 		'/estimate-skeleton',
-		'/animate-with-skeleton-v3'
+		'/animate-with-skeleton-v3',
+		'/estimate-skeleton'
 	]);
 });
 test('targeted replacement preserves every unselected body/item/pose row and clears only stale target diagnostics', async () => {
@@ -1247,6 +1249,7 @@ test('native measurement recovery without explicit directions retries only the a
 				.requestHash,
 			method: 'POST',
 			endpoint: '/estimate-skeleton',
+			params: {},
 			state: index === 0 ? 'lost' : 'done',
 			jobs: [],
 			createdAt: 0,
@@ -1302,6 +1305,19 @@ test('raw PixMiniMax estimates reflect provider pricing by canvas and frame coun
 	expect(nativeMoveGens('pixminimax', { w: 65, h: 65 }, 24)).toBe(1);
 	expect(nativeMoveGens('pixminimax', { w: 128, h: 128 }, 40)).toBe(6);
 	expect(nativeMoveGens('pixminimax', { w: 129, h: 129 }, 40)).toBe(2);
+	// Unlisted sizes interpolate between the listed sizes of their band, not the longest-clip price. Live receipts
+	// (2026-12-04) by [side, frames, billed]; 92 px at 16 frames billed 1 where interpolation says 2.
+	for (const [side, frames, billed] of [
+		[72, 8, 1],
+		[92, 8, 1],
+		[100, 16, 2],
+		[100, 24, 2],
+		[120, 28, 4],
+		[176, 20, 2],
+		[200, 8, 1],
+		[200, 24, 2]
+	])
+		expect(nativeMoveGens('pixminimax', { w: side, h: side }, frames)).toBe(billed);
 });
 
 test('described Skeleton v3 quotes the rounded-up managed PixMiniMax motion count', async () => {
@@ -1565,7 +1581,12 @@ test('managed motion drops one extra leading motion frame by position on describ
 		// one joint answer per expected motion frame; another check would fall through to the fixture and fail
 		for (let i = 0; i < count; i++)
 			f.enqueue.mockResolvedValueOnce({
+				id: `motion-check-${i}`,
 				state: 'done',
+				endpoint: '/estimate-skeleton',
+				params: {},
+				requestHash: `motion-check-${i}`,
+				createdAt: 0,
 				response: { keypoints: joints },
 				jobs: []
 			} as unknown as JobRec);
@@ -1696,7 +1717,12 @@ test('a managed motion with one unmeasured interior frame still renders the body
 		motionChecks++;
 		const image = (req.body as { image: { base64: string } }).image.base64;
 		return {
+			id: `motion-check-${motionChecks}`,
 			state: 'done',
+			endpoint: req.path,
+			params: req.body,
+			requestHash: `motion-check-${motionChecks}`,
+			createdAt: 0,
 			response: { keypoints: image === unmeasured ? [] : joints },
 			jobs: []
 		} as unknown as JobRec;
@@ -1820,7 +1846,12 @@ test.each([
 		} as unknown as JobRec);
 		for (let i = 0; i < count; i++)
 			f.enqueue.mockResolvedValueOnce({
+				id: `motion-check-${i}`,
 				state: 'done',
+				endpoint: '/estimate-skeleton',
+				params: {},
+				requestHash: `motion-check-${i}`,
+				createdAt: 0,
 				response: { keypoints: joints },
 				jobs: []
 			} as unknown as JobRec);
@@ -1994,6 +2025,10 @@ test('a new move whose body frames lack joints is kept body only, without poses,
 			? ({
 					id: 'joints',
 					state: 'done',
+					endpoint: req.path,
+					params: req.body,
+					requestHash: 'joint-check',
+					createdAt: 0,
 					response: { keypoints: [] },
 					jobs: []
 				} as unknown as JobRec)
@@ -2077,6 +2112,10 @@ test('one replaced view kept without poses loses only its own poses and fitted e
 			? ({
 					id: 'joints',
 					state: 'done',
+					endpoint: req.path,
+					params: req.body,
+					requestHash: 'joint-check',
+					createdAt: 0,
 					response: { keypoints: [] },
 					jobs: []
 				} as unknown as JobRec)

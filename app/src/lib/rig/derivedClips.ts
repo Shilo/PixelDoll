@@ -134,8 +134,8 @@ export function addDerivedClips(
 			id,
 			kind: 'move',
 			cells: count,
-			// Exported playback follows the source's loop setting (Export settings > play once), as any clip does.
-			loop: source.loop,
+			// Play mode plays a made attack or jump once, whatever its source's loop setting.
+			loop: false,
 			frames: clip.frames.map((f) => ({ ...f }))
 		};
 		m.rig.animations.push(animation);
@@ -145,7 +145,11 @@ export function addDerivedClips(
 			const out: Partial<Record<DirectionName, T[]>> = {};
 			for (const [dir, values] of Object.entries(byDir) as [DirectionName, T[]][]) {
 				const cells = clip.cells[dir];
-				if (cells && Array.isArray(values)) out[dir] = cells.map((c) => values[c]);
+				if (!cells || !Array.isArray(values)) continue;
+				// A missing source cell stays a hole: an explicit entry would read as authored transparency once baked.
+				const row: T[] = new Array(cells.length);
+				for (const [i, c] of cells.entries()) if (Object.hasOwn(values, c)) row[i] = values[c];
+				out[dir] = row;
 			}
 			return out;
 		};

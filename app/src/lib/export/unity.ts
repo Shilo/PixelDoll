@@ -5,8 +5,9 @@ import type { OutFile } from './generic.ts';
 import { handHides, hidesOf, layerFrame, variantCovers } from '../compose/compose.ts';
 import { portableAssetName } from './paths.ts';
 import { exportUnit } from '../rig/rig.ts';
+import { ownValue } from '../runtime/paperdoll.js';
 
-const UNITY_RUNTIME_REVISION = 9;
+const UNITY_RUNTIME_REVISION = 10;
 const UNITY_RUNTIME_FORMAT = 3;
 
 function exportId(m: Manifest): string {
@@ -97,9 +98,11 @@ export function unityJson(m: Manifest, folder = false) {
 					pivotX: f.x,
 					pivotY: f.y,
 					sheets: rig.animations.map((a) => l.sheets![a.id]),
-					sourceSheets: rig.animations.map((a) => l.sourceSheets?.[a.id] ?? l.sheets![a.id]),
-					lowerSheets: rig.animations.map((a) => l.actionSheets?.lower?.[a.id] ?? ''),
-					upperSheets: rig.animations.map((a) => l.actionSheets?.upper?.[a.id] ?? '')
+					sourceSheets: rig.animations.map(
+						(a) => ownValue(l.sourceSheets, a.id) ?? l.sheets![a.id]
+					),
+					lowerSheets: rig.animations.map((a) => ownValue(l.actionSheets?.lower, a.id) ?? ''),
+					upperSheets: rig.animations.map((a) => ownValue(l.actionSheets?.upper, a.id) ?? '')
 				};
 			})
 		})),
@@ -142,7 +145,7 @@ namespace PixelDoll
         public int cellW, cellH, pivotX, pivotY;
         public float ppu;
         public string[] directions;
-        /// Sheet rows top to bottom (pixeldoll-sheets/3), and each direction's mirror source ("" for none).
+        /// Sheet rows top to bottom (export.rows), and each direction's mirror source ("" for none).
         public string[] rows, mirrorOf;
         public PdRole[] roles;
         public PdAnim[] animations;
@@ -196,8 +199,8 @@ namespace PixelDoll
         public bool sideScroller;
         readonly List<SpriteRenderer> upperNodes = new List<SpriteRenderer>();
 
-        /// The base's category: body in older exports, base since categories export under their English names.
-        public string BaseSlot => Item(data.baseItem)?.slot ?? "body";
+        /// The frozen item's category in the manifest.
+        public string BaseSlot => Item(data.baseItem)?.slot ?? throw new InvalidOperationException("PixelDoll: missing base item " + data.baseItem);
         public SpriteRenderer Body => nodes.Find(n => n.slot == BaseSlot && n.role == "fg")?.renderer;
 
         /// Selects the generated state, preserving active playback and replaying a completed non-looping clip.

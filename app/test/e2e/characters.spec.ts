@@ -752,8 +752,8 @@ test('character actions download and delete an unopened character without select
 	const download = await downloaded;
 	const imported = await readCharacterZip(new Uint8Array(await readFile((await download.path())!)));
 	expect(imported.project.manifest.name).toBe('Disposable hero');
-	expect(imported.project.manifest.exportId).toMatch(/^adventurer_copy_[a-f0-9]{12}$/);
-	expect(download.suggestedFilename()).toBe(`${imported.project.manifest.exportId}.pixeldoll.zip`);
+	expect(imported.project.manifest.exportId).toBe('adventurer_copy');
+	expect(download.suggestedFilename()).toBe('Disposable hero.pixeldoll.zip');
 	expect(imported.project.manifest.items.length).toBeGreaterThan(1);
 	await row.locator('.character-more').click({ button: 'right' });
 	await menu.getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
@@ -1166,7 +1166,7 @@ test('experimental native attack imports with warnings and exact frame stepping 
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const exported = await unzip(await readFile((await (await downloading).path())!)),
-		project = JSON.parse(new TextDecoder().decode(exported.get('source/project.json')!));
+		project = JSON.parse(new TextDecoder().decode(exported.get('.pixeldoll/project.json')!));
 	expect(
 		project.manifest.items.every(
 			(item: { qa: { status: string; unmeasured: boolean } }) =>
@@ -5066,7 +5066,10 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await expect(ground).toBeChecked();
 	await ground.uncheck();
 	await stateReview.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByText('State saved', { exact: true })).toBeVisible();
+	// With no PixelLab key connected now, the joints its price included are left to fit from Moves.
+	await expect(
+		page.getByText(/^The State was saved, but its joints could not be measured/)
+	).toBeVisible();
 	await expect(pendingRow.filter({ hasText: 'Ready to review' })).toHaveCount(0);
 	await expect(page.locator('.clip-trigger[data-variant="quiet"]')).toHaveAttribute(
 		'value',
@@ -5360,10 +5363,17 @@ test('a paid State review keeps its usable facings and names missing, undownload
 	let images: Record<string, number[]> = {};
 	// The east download fails until it is released; north never comes back.
 	let eastDownloads = false;
+	// The saved State's joint checks wait until its saved notice was seen, then fail.
+	let releaseJoints!: () => void;
+	const jointsReleased = new Promise<void>((resolve) => (releaseJoints = resolve));
 	page.on('pageerror', (error) => pageErrors.push(error.message));
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const path = new URL(route.request().url()).pathname;
 		requests.push(`${route.request().method()} ${path}`);
+		if (path.endsWith('/estimate-skeleton')) {
+			await jointsReleased;
+			return route.abort();
+		}
 		if (path.endsWith('/balance'))
 			return route.fulfill({
 				json: {
@@ -5488,6 +5498,13 @@ test('a paid State review keeps its usable facings and names missing, undownload
 	expect(requests.slice(beforeRetry).every((request) => request.startsWith('GET '))).toBe(true);
 	await save.click();
 	await expect(page.getByText('State saved', { exact: true })).toBeVisible();
+	// Its price included measuring its joints, which runs once it is saved; a failed check is never resent.
+	const jointChecks = () => requests.filter((request) => request.endsWith('/estimate-skeleton'));
+	await expect.poll(() => jointChecks().length).toBeGreaterThan(0);
+	releaseJoints();
+	await expect(
+		page.getByText(/^The State was saved, but its joints could not be measured/)
+	).toBeVisible();
 	const saved = await page.evaluate(async (projectId) => {
 		const dbPath = '/src/lib/store/db.ts';
 		const db = await import(dbPath);
@@ -5600,7 +5617,13 @@ test('a paid State review keeps its usable facings and names missing, undownload
 	await saveCanceled.click();
 	await expect(canceledReview).toBeHidden();
 	await expect(states.getByText('Ready to review')).toHaveCount(0);
-	expect(requests.filter((request) => request.startsWith('POST')).length).toBe(submitted);
+	expect(
+		requests.filter(
+			(request) => request.startsWith('POST') && !request.endsWith('/estimate-skeleton')
+		).length
+	).toBe(submitted);
+	// One check per usable facing (south and east), each failed and not resent.
+	expect(jointChecks()).toHaveLength(2);
 	expect(pageErrors).toEqual([]);
 });
 
@@ -5706,11 +5729,12 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	const model = modelPicker(panel);
 	await model.open();
 	const listed = model.menu.locator('[value="pro-flash"]');
-	await expect(listed).toHaveAccessibleName(/^Clean pose edits, Pro Flash, ~\d+ gens$/);
+	// Every price includes measuring the saved State's joints.
+	await expect(listed).toHaveAccessibleName(/^Clean pose edits, Pro Flash, ~[\d.]+ gens$/);
 	const price = (await listed.locator('.row-price').textContent())!;
 	// Exact and estimated prices share one unit, and the cheapest choice for this draft is marked.
 	await expect(model.menu.locator('[value="pixen"]')).toHaveAccessibleName(
-		/^Rough pose drafts, Pixen, \d+ gens?, Lowest cost$/
+		/^Rough pose drafts, Pixen, ~?[\d.]+ gens?, Lowest cost$/
 	);
 	await listed.click();
 	await expect(model).toHaveAttribute('value', 'pro-flash');

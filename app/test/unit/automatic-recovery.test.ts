@@ -284,6 +284,7 @@ async function fixture(suspicious = false) {
 		items: [
 			{
 				id: 'base',
+				exportId: 'base',
 				name: 'Base',
 				slot: 'body',
 				prompt: '',

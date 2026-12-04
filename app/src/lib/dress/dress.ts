@@ -220,14 +220,19 @@ export function deriveMaterials(
 }
 
 export { variantOf } from '../runtime/colors.js';
-import { variantOf, recolor as recolorProject } from '../runtime/colors.js';
+import { variantOf, storedVariantRamp, recolor as recolorProject } from '../runtime/colors.js';
 
 /** Variant names: a swatch name, "#rrggbb", or "tint:<swatch|#hex>" (grayscale × tint). Stored names win. */
 export function variantRampOf(mat: Material, name: string): Hex[] | undefined {
-	if (mat.variants[name]) return mat.variants[name];
+	const stored = storedVariantRamp(mat, name);
+	if (stored) return stored;
 	const tint = name.startsWith('tint:'),
 		key = tint ? name.slice(5) : name;
-	const pick = SWATCHES[key] ?? (/^#[0-9a-f]{6}$/i.test(key) ? (key as Hex) : undefined);
+	const pick = Object.hasOwn(SWATCHES, key)
+		? SWATCHES[key]
+		: /^#[0-9a-f]{6}$/i.test(key)
+			? (key as Hex)
+			: undefined;
 	return pick && (tint ? tintRamp : variantRamp)(mat.ramp, pick);
 }
 
@@ -236,7 +241,7 @@ export function storeVariants(m: Manifest, ...selections: Preset['variants'][]) 
 	for (const v of selections)
 		for (const mat of m.materials) {
 			const name = variantOf(m, v, mat.id),
-				r = name && !mat.variants[name] && variantRampOf(mat, name);
+				r = name && !Object.hasOwn(mat.variants, name) && variantRampOf(mat, name);
 			if (name && r) mat.variants[name] = r;
 		}
 }

@@ -86,7 +86,7 @@
 			<span class="row-name">{t('toolbar.showMount')}</span>
 		</SettingsItemToggle>
 	{/snippet}
-	{#snippet poseControls(resolvedClip: string | null)}
+	{#snippet poseControls(automaticClip: string | null)}
 		{#if doc.id}
 			<div class="riding-pose" data-setting="riding-pose" tabindex="-1">
 				<PlaybackPicker
@@ -95,10 +95,9 @@
 					moveRefs={moves}
 					selected={pose ?? ''}
 					label={t('toolbar.riderPose')}
-					automatic={t('toolbar.riderPoseRide')}
-					valueLabel={!pose && resolvedClip
-						? t('liveViews.automaticClip', { clip: displayMove(resolvedClip, moves) })
-						: undefined}
+					automatic={automaticClip
+						? t('liveViews.automaticClip', { clip: displayMove(automaticClip, moves) })
+						: t('toolbar.riderPoseRide')}
 					{unavailable}
 					thumbnail={(key) =>
 						view.project && lookClipThumbnail(view.project, view.items, key, ui.dir)}

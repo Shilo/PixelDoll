@@ -6,6 +6,7 @@
 		displayDirectionShort
 	} from './displayDirection.ts';
 	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
+	import { followView } from '../lib/compose/follow.ts';
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import type { DirectionName } from '../lib/store/manifest.ts';
 	import Sprite from './Sprite.svelte';
@@ -177,10 +178,10 @@
 				})
 			: t('stage.characterFacing', { name, move, facing });
 	};
+	// Shown as Play mode and exports draw it: joint follow fills item gaps. Editing intents keep the authored project.
+	const drawn = $derived(view.project && followView(view.project));
 	const cellImg = (d: DirectionName) =>
-		view.project && view.anim
-			? composeCell(view.project, view.items, ui.anim, d, view.cell, frame)
-			: null;
+		drawn && view.anim ? composeCell(drawn, view.items, ui.anim, d, view.cell, frame) : null;
 	let actions: PreviewActions;
 	const inspectedIntent = $derived.by(() => {
 		const project = store.project;
@@ -218,15 +219,15 @@
 	}
 
 	const enlargedImage = $derived.by(() => {
-		const shown = enlarged;
-		const project = view.project;
-		if (!shown || !project) return null;
-		const cell = project.manifest.rig.animations.find(({ id }) => id === shown.clip)?.frames[
-			shown.occurrence
+		const open = enlarged;
+		const project = drawn;
+		if (!open || !project) return null;
+		const cell = project.manifest.rig.animations.find(({ id }) => id === open.clip)?.frames[
+			open.occurrence
 		]?.cell;
 		return cell === undefined
 			? null
-			: composeCell(project, view.items, shown.clip, shown.facing, cell, frame);
+			: composeCell(project, view.items, open.clip, open.facing, cell, frame);
 	});
 </script>
 

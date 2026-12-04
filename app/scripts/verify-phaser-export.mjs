@@ -10,6 +10,7 @@ import { chromium } from '@playwright/test';
 import { unzip } from '../src/lib/store/zip.ts';
 import { bakedSheetPath } from '../src/lib/export/paths.ts';
 import { PAPERDOLL_JS } from '../src/lib/export/phaser.ts';
+import { SHEET_LAYOUT } from '../src/lib/store/manifest.ts';
 import { reviewArchives } from './export-review-fixtures.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
@@ -75,16 +76,17 @@ const sharedRuntimePath = '/pixeldoll-phaser/PaperdollContainer.js';
 for (const archive of archives) {
 	archive.files = await unzip(archive.zip);
 	const manifest = JSON.parse(new TextDecoder().decode(archive.files.get('manifest.json')));
+	if (!archive.legacy) assert.equal(manifest.export?.layout, SHEET_LAYOUT, archive.label);
 	archive.bakedPaths = Object.fromEntries(
 		manifest.presets.map((preset) => [
 			preset.id,
 			Object.fromEntries(
 				manifest.rig.animations.map((move) => {
 					const path = bakedSheetPath(preset.id, move.id);
-					return [
-						move.id,
-						archive.files.has(path) ? path : path.replace(/^sprites\/outfits\//, 'baked/')
-					];
+					const candidates = archive.legacy
+						? [path, `sprites/${path}`, path.replace(/^outfits\//, 'baked/')]
+						: [path];
+					return [move.id, candidates.find((candidate) => archive.files.has(candidate)) ?? path];
 				})
 			)
 		])

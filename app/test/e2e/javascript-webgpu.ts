@@ -26,7 +26,7 @@ export async function compareWebGpuLayers({
 	const frame = doll.frame();
 	const baked = await decodePngBytes(
 		new Uint8Array(
-			await (await fetch(new URL('sprites/outfits/current/walk.png', manifestUrl))).arrayBuffer()
+			await (await fetch(new URL('outfits/current/walk.png', manifestUrl))).arrayBuffer()
 		)
 	);
 	// The manifest's reader rule: a mirrored view the sheets do not store is its source's row, flipped.

@@ -11,7 +11,12 @@ import * as db from './db.ts';
 import type { Item, Manifest, Preset, Project, Sha256, Slot } from './manifest.ts';
 import { supportedFormat } from './manifest.ts';
 import { putItem } from '../items/items.ts';
-import { defaultCharacterExportId, newItemExportId } from './identity.ts';
+import {
+	savedCharacterExportId,
+	newItemExportId,
+	restoredItemExportId,
+	withDefaultItemExportIds
+} from './identity.ts';
 import { stableStringify } from '../image/hash.ts';
 import { retainItemMoves } from '../rig/moves.ts';
 
@@ -164,7 +169,8 @@ export async function loadProjectRecord(
 ): Promise<{ rec: StoredProject; project: Project; missingImages?: number }> {
 	const { id } = rec;
 	if (!supportedFormat(rec.manifest?.format)) throw new Error(OUTDATED);
-	rec.manifest.exportId ??= defaultCharacterExportId(id);
+	rec.manifest.exportId = savedCharacterExportId(id, rec.manifest.name, rec.manifest.exportId);
+	rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
 	const images = new Map<string, Img>();
 	const missing = new Set<string>();
 	let damagedTrack = false;
@@ -233,12 +239,13 @@ export async function saveItem(
 		encoded ?? (await pngBlobs(images)),
 		(rec) => {
 			if (!rec) throw new Error(`project ${id} not found`);
+			rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
 			check?.(rec);
 			const previous = rec.manifest.items.find((entry) => entry.id === item.id);
 			const next = {
 				...item,
 				name: previous?.name ?? item.name,
-				exportId: previous ? previous.exportId : newItemExportId(rec.manifest.items, item.id)
+				exportId: previous?.exportId ?? newItemExportId(rec.manifest.items, item)
 			};
 			putItem(rec.manifest, next, ladder);
 			rec.savedAt = new Date().toISOString();
@@ -403,8 +410,7 @@ export function restoreRemoved(
 			continue;
 		}
 		const copy = structuredClone(item);
-		if (copy.exportId && m.items.some((it) => it.exportId === copy.exportId))
-			copy.exportId = newItemExportId(m.items, id);
+		if (!copy.variantOf) copy.exportId = restoredItemExportId(m.items, copy);
 		const at = b.items.findIndex((it) => it.id === id);
 		m.items.splice(Math.min(at, m.items.length), 0, copy);
 		// Frames for a move deleted since this item are dead weight: meet the moves the character still has.

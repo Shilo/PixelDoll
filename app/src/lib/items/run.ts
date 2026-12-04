@@ -46,7 +46,7 @@ import {
 	type BeforeWrite,
 	type StoredProject
 } from '../store/project.ts';
-import { itemContent, itemExportIdTaken } from '../store/identity.ts';
+import { itemContent, newItemExportId } from '../store/identity.ts';
 import type {
 	CellKey,
 	CellQa,
@@ -435,11 +435,6 @@ function itemCallStandingReview(
 }
 
 const seed = () => 1 + Math.floor(Math.random() * 2_000_000);
-const slug = (s: string) =>
-	s
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '_')
-		.replace(/^_+|_+$/g, '') || 'item';
 
 /** Default method for a rig: skeleton posing when every needed cell has keypoints (S4 Q4), else the anchor-cell edit route. */
 export function defaultMethod(
@@ -455,13 +450,22 @@ function uniqueItemSpec(
 	spec: Omit<ItemSpec, 'id'> & { id?: string },
 	taken: string[]
 ): ItemSpec {
-	let id = spec.id || slug(spec.name || spec.prompt.split(/\s+/).slice(0, 3).join(' '));
-	while (
-		taken.includes(id) ||
-		ctx.rec.manifest.items.some((i) => i.id === id) ||
-		itemExportIdTaken(ctx.rec.manifest.items, id, id)
-	)
-		id += '_2';
+	const items = ctx.rec.manifest.items;
+	const occupied = new Set([...taken, ...items.map(({ id }) => id)]);
+	let id = spec.id;
+	if (id) {
+		while (occupied.has(id)) id += '_2';
+	} else {
+		id = newItemExportId(
+			items,
+			{
+				id: '',
+				name: spec.name || spec.prompt.split(/\s+/).slice(0, 3).join(' '),
+				slot: spec.slot
+			},
+			(key) => occupied.has(key)
+		);
+	}
 	const s: ItemSpec = {
 		...spec,
 		slotConfig: structuredClone(requireSlot(ctx.rec.manifest, spec.slot)),
@@ -3191,7 +3195,13 @@ export async function poseItemClip(
 export const ITEM_MOVE_SAVE_CONFLICT =
 	'This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity.';
 function clipArtwork(item: Item) {
-	const { materials: _materials, hides: _hides, untucks: _untucks, ...artwork } = itemContent(item);
+	const {
+		materials: _materials,
+		hides: _hides,
+		untucks: _untucks,
+		follow: _follow,
+		...artwork
+	} = itemContent(item);
 	return stableStringify(artwork);
 }
 
@@ -3512,6 +3522,8 @@ async function publishClip(
 		else out.hides = currentItem.hides;
 		if (currentItem.untucks === undefined) delete out.untucks;
 		else out.untucks = currentItem.untucks;
+		if (currentItem.follow === undefined) delete out.follow;
+		else out.follow = currentItem.follow;
 	});
 }
 

@@ -1376,9 +1376,12 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await riderPose.click();
 	const poseMenu = page.getByRole('menu', { name: 'Riding pose', exact: true });
 	await expect(poseMenu).toBeVisible();
-	await expect(
-		poseMenu.getByRole('menuitemradio', { name: 'Automatic', exact: true })
-	).toBeChecked();
+	// Like Play mode's pickers, the Automatic row names the clip it plays.
+	const automaticPose = poseMenu.getByRole('menuitemradio', {
+		name: 'Automatic: Sidesaddle',
+		exact: true
+	});
+	await expect(automaticPose).toBeChecked();
 	// Moves sit left of States in the shared picker, and both are available as the pose.
 	const poseMoves = poseMenu.getByRole('group', { name: 'Moves', exact: true });
 	const poseStates = poseMenu.getByRole('group', { name: 'States', exact: true });
@@ -1389,6 +1392,10 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(world(page)).toHaveAttribute('data-clip', 'riding');
 	await expect(world(page)).toHaveAttribute('data-mount-legs', 'none');
 	await expect(legMode('Far leg')).toBeDisabled();
+	// A chosen pose still shows what Automatic would play instead.
+	await riderPose.click();
+	await expect(automaticPose).not.toBeChecked();
+	await page.keyboard.press('Escape');
 	// A Move is a Riding pose too: it plays while mounted and keeps the Hide leg setting.
 	await riderPose.click();
 	await poseMenu.locator('[value="walk"]').click();
@@ -1944,7 +1951,7 @@ test('resizing stops held live input without teleporting, while a view change re
 	await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
 });
 
-test('a held keyboard walk continues through a click on a control and ends when a menu takes the keyboard', async ({
+test('a held keyboard walk continues through a click on a control and while a menu or sheet is open', async ({
 	page
 }) => {
 	await landing(page);
@@ -1991,15 +1998,36 @@ test('a held keyboard walk continues through a click on a control and ends when 
 	await colors.click({ button: 'right' });
 	await stopped();
 	await page.keyboard.up('ArrowRight');
-	// A menu needs the keyboard itself: the walk ends there too.
+	// A menu takes focus, but held and new movement keys still steer the world under it; its arrows stay its own.
 	await world(page).focus();
 	await page.keyboard.down('d');
 	const again = await x();
 	await expect.poll(x).toBeGreaterThan(again + 10);
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	const menu = page.locator('#experience-options');
+	await expect(menu).toBeVisible();
 	await expect(world(page)).not.toBeFocused();
-	await stopped();
+	const underMenu = await x();
+	await expect.poll(x).toBeGreaterThan(underMenu + 10);
 	await page.keyboard.up('d');
+	await stopped();
+	await page.keyboard.down('a');
+	const left = await x();
+	await expect.poll(x).toBeLessThan(left - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	// A sheet opened during a walk keeps the world running for the keyboard too. The walk heads left, away from the
+	// world's right edge that the walks above reached.
+	await world(page).focus();
+	await page.keyboard.down('a');
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeVisible();
+	const underSheet = await x();
+	await expect.poll(x).toBeLessThan(underSheet - 10);
+	await page.keyboard.up('a');
+	await stopped();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({
@@ -6423,6 +6451,10 @@ test.describe('live views actions', () => {
 		).toBeVisible();
 		const attack = settings.getByRole('button', { name: /^Attack: / });
 		await expect(attack).toHaveAccessibleName('Attack: Automatic: Cross punch');
+		// The demo has no Jump: Automatic names the Walk it makes one from, as Play mode plays it.
+		await expect(settings.getByRole('button', { name: /^Jump: / })).toHaveAccessibleName(
+			'Jump: Automatic: Walk, as a jump'
+		);
 		await attack.click();
 		await page.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
 		await expect(attack).toHaveAccessibleName('Attack: Walk');

@@ -135,22 +135,22 @@ for (const engine of [
 				expect(manifest.presets).toHaveLength(2);
 				expect(manifest.export.engines).toEqual([engine]);
 				expect(
-					JSON.parse(text('source/project.json')).manifest.rig.animations.map(
+					JSON.parse(text('.pixeldoll/project.json')).manifest.rig.animations.map(
 						(a: { loop: boolean }) => a.loop
 					)
 				).toEqual([false, true]);
-				expect(
-					[...files.keys()].filter((name) => name.startsWith('sprites/outfits/'))
-				).toHaveLength(baked ? 4 : 0);
-				expect([...files.keys()].some((name) => name.startsWith('sprites/layers/'))).toBe(true);
+				expect([...files.keys()].filter((name) => name.startsWith('outfits/'))).toHaveLength(
+					baked ? 4 : 0
+				);
+				expect([...files.keys()].some((name) => name.startsWith('layers/'))).toBe(true);
 				const imported = await readCharacterZip(await zip(result.entries));
 				expect(imported.project.manifest.rig.animations.map((a) => a.loop)).toEqual([false, true]);
 				applyExportSettings(imported.project.manifest, defaultExportSettings());
 				expect(imported.project.manifest.rig.animations.every((a) => a.loop)).toBe(true);
 				expect(database.update).not.toHaveBeenCalled();
 				if (engine === 'godot') {
-					expect(text('godot/body_main.tres')).toMatch(/"loop": false,\n"name": &"walk_south"/);
-					expect(text('godot/body_main.tres')).toMatch(/"loop": true,\n"name": &"death_south"/);
+					expect(text('godot/base_main.tres')).toMatch(/"loop": false,\n"name": &"walk_south"/);
+					expect(text('godot/base_main.tres')).toMatch(/"loop": true,\n"name": &"death_south"/);
 				}
 				if (engine === 'unity')
 					expect(

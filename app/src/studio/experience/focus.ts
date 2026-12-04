@@ -248,6 +248,10 @@ export function popoverFocus(
 	}
 }
 
+/** Controls whose arrow keys move between their options or rows (Studio.svelte's T2 handler). */
+export const ARROW_GROUPS =
+	'[role=tablist], [role=radiogroup], .seg[role=group], [role=menu], [data-arrows]';
+
 /** Arrow keys, Home and End move focus through a menu's enabled items in DOM order. */
 export function navigateMenu(menu: HTMLElement, event: KeyboardEvent) {
 	// Nested menus own their own arrows; leave those keys to them.

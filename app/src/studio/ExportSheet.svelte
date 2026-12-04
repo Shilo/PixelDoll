@@ -22,6 +22,7 @@
 	import { tick, untrack } from 'svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { buildExport } from '../lib/export/build.ts';
+	import { downloadFilename } from '../lib/export/download-filename.ts';
 	import { projectBodyFittingForExport } from '../lib/export/body-fitting.ts';
 	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
@@ -29,6 +30,7 @@
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { coverageGaps, missingFrames, moveDirs } from '../lib/dress/dress.ts';
+	import { followView } from '../lib/compose/follow.ts';
 	import { listProjects, readStoredImage, type StoredProject } from '../lib/store/project.ts';
 	import {
 		exportAnimationCatalog,
@@ -280,6 +282,7 @@
 	let result = $state.raw<{
 		zip: Uint8Array | null;
 		fileId?: string;
+		downloadName?: string;
 		files: string[];
 		entries?: readonly ZipEntry[];
 		warnings: string[];
@@ -585,8 +588,10 @@
 	// The layered export supplies its own coverage notes. RPG Maker needs the Studio estimate for the selected
 	// standing and walking views, since it bakes only parts of those clips.
 	const gaps = $derived.by(() => {
-		const m = engineManifest;
-		if (!m || !rpg) return [];
+		if (!engineManifest || !rpg || !exportView) return [];
+		// Gear that follows its joint fills its gaps in the sheets, as the export bakes it (joint-follow.md).
+		// Shared preview copies keep their images in the export view's project.
+		const m = followView({ ...exportView.project, manifest: engineManifest }).manifest;
 		const out: Message[] = [],
 			walk = rpgWalk;
 		const facing = (key: string) => {
@@ -603,7 +608,8 @@
 				Object.values(o)
 			)
 		);
-		for (const it of items.filter((i) => worn.has(i.id))) {
+		for (const authored of items.filter((i) => worn.has(i.id))) {
+			const it = m.items.find((i) => i.id === authored.id) ?? authored;
 			const whole: string[] = [];
 			for (const g of coverageGaps(m, it).filter(used)) {
 				const [move, dir] = g.split('/') as [string, DirectionName],
@@ -691,6 +697,7 @@
 				result = {
 					zip: r.zip,
 					fileId: characterZipId(snapshot.manifest),
+					downloadName: snapshot.manifest.name,
 					files: r.entries.map((x) => x.name),
 					entries: r.kind === 'requested' ? (r.withoutEditable ?? r.entries) : undefined,
 					warnings: r.warnings,
@@ -763,12 +770,13 @@
 		result ? (result.problemMessage ? displayMessage(result.problemMessage) : result.problem) : ''
 	);
 	function download() {
-		if (!result?.zip || !result.fileId || busy || saving || refreshing || !ready) return;
-		const name = result.fileId;
-		const filename =
-			result.kind === 'recovery'
-				? `${name}-recovered-artwork.zip`
-				: `${name}-${engine}.pixeldoll.zip`;
+		if (!result?.zip || result.downloadName === undefined || busy || saving || refreshing || !ready)
+			return;
+		const name = result.downloadName;
+		const filename = downloadFilename(
+			[name],
+			result.kind === 'recovery' ? '-recovered-artwork.zip' : `-${engine}.pixeldoll.zip`
+		);
 		try {
 			saveZip(result.zip, filename);
 		} catch (error) {

@@ -70,6 +70,17 @@ test('export rejects archive-path IDs and malformed layer geometry before buildi
 	expect(validate(project())).toEqual([]);
 });
 
+test('export reports a missing base even when equipment has body clipping rules', async () => {
+	const p = project();
+	const gear = p.manifest.items[0];
+	gear.id = 'coat';
+	gear.slot = 'torso';
+	p.manifest.slots.push({ id: 'torso', z: 20, class: 'worn', clips: ['body'] });
+	const result = await exportFiles(p, { engines: ['generic'], baked: false });
+	expect(result.entries).toEqual([]);
+	expect(result.errors).toContain('exactly one item in slot "body" must be rig.baseItem');
+});
+
 test('sparse anchors remain editable and feed action sheets before portable projection', async () => {
 	const p = project();
 	const body = makeImg(64, 64);
@@ -117,7 +128,7 @@ test('sparse anchors remain editable and feed action sheets before portable proj
 	expect(portable.actionLayers?.planes[0].anchors[0].cells).toEqual([[33, 33], null, [33, 33]]);
 	expect(Object.hasOwn(walk, 1)).toBe(false);
 
-	const editable = json('source/project.json').manifest as Manifest;
+	const editable = json('.pixeldoll/project.json').manifest as Manifest;
 	expect(editable.rig.anchors?.hip?.walk?.south).toEqual([[32, 32], null, [32, 32]]);
 	const imported = await readCharacterZip(await zip(out.entries));
 	const row = imported.project.manifest.rig.anchors!.hip!.walk.south!;

@@ -1,11 +1,11 @@
 // Explicit, quoted joint fitting for saved generated State art so it can source a Move. Quote -> measure (paid,
-// estimate-skeleton per exact drawn facing) -> review -> save. Nothing is written before the review is saved, and the save
-// publishes sources, skeletons and provenance in one transaction. Paid checks are queue records keyed by request hash, so
+// estimate-skeleton per exact drawn facing) -> review -> save. Nothing is written before the review is saved (except the
+// receipts of checks when no facing fits), and the save publishes sources, skeletons and provenance in one transaction. Paid checks are queue records keyed by request hash, so
 // measuring again after a reload re-attaches to done or running checks and never resends a failed or lost one.
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
-import { LocalizedError } from '../lib/message.ts';
+import { LocalizedError, message } from '../lib/message.ts';
 import { localizedPlanRestriction, planRestriction } from '../lib/pixellab/plans.ts';
 import { canReopenQueuedCancellation, live, queue, type JobRec } from '../lib/pixellab/queue.ts';
 import { clipQa, type ClipQa } from '../lib/rig/clips.ts';
@@ -35,6 +35,7 @@ import {
 	flushSave,
 	openProject,
 	syncStoredProject,
+	toast,
 	withPaidStateOwnership
 } from './state.svelte.ts';
 import type { ReadyStatePlan } from './stateGenerationTransport.ts';
@@ -100,6 +101,8 @@ export interface StateJointFitReview {
 	}[];
 	/** One measurement receipt per view, in view order. */
 	provenance: Provenance[];
+	/** Receipts of paid checks whose joints were not used, naming the State cell they measured: recorded with the fit. */
+	unfitted: Provenance[];
 	/** Facings whose joints could not be measured: saved without them, and measured again on request. */
 	notFitted: DirectionName[];
 	/** Facings whose check stopped or failed: never resent here, so they are saved without joints. */
@@ -241,9 +244,11 @@ async function current(projectId: string, stateId: string) {
 /** Free: price the remaining checks. A stopped check blocks the quote because it is never resent automatically. */
 export async function quoteStateJointFit(
 	projectId: string,
-	stateId: string
+	stateId: string,
+	/** The account an earlier approval was checked against: a key changed since refuses the quote. */
+	approvedRevision?: number
 ): Promise<StateJointFitQuote> {
-	assertAccount();
+	assertAccount(approvedRevision);
 	const keyRevision = getKeyRevision();
 	const random = crypto.getRandomValues(new Uint32Array(2));
 	const attempt = (random[0] & 0x1fffff) * 2 ** 32 + random[1];
@@ -371,6 +376,7 @@ async function measure(
 		assertCurrent();
 		const views: StateJointFitReview['views'] = [];
 		const provenance: Provenance[] = [];
+		const unfitted: Provenance[] = [];
 		const notFitted: DirectionName[] = [];
 		const unchecked: DirectionName[] = [];
 		// One facing without usable joints no longer costs the others their paid measurement.
@@ -382,9 +388,13 @@ async function measure(
 				continue;
 			}
 			const { keypoints, record } = result.value;
+			const notUsed = () => {
+				notFitted.push(direction);
+				unfitted.push(provOf(record, [`${stateId}/${direction}/0`]));
+			};
 			const standing = readStandingInput(rec, direction);
 			if (standing.status === 'stale') {
-				notFitted.push(direction);
+				notUsed();
 				continue;
 			}
 			const restView =
@@ -411,19 +421,30 @@ async function measure(
 						})
 					: undefined;
 			if (!keypoints || !qa || qa.fails.length) {
-				notFitted.push(direction);
+				notUsed();
 				continue;
 			}
 			views.push({ direction, hash, keypoints, qa, standing: standingBinding(standing) });
 			provenance.push(provOf(record));
 		}
 		if (!views.length) {
+			// Nothing to review, but the checks were paid: keep their receipts.
+			if (unfitted.length) await recordChecks(projectId, unfitted);
 			const failed = results.find(
 				(result): result is PromiseRejectedResult => result.status === 'rejected'
 			);
 			throw notFitted.length || !failed ? noJoints(notFitted[0]) : failed.reason;
 		}
-		return { projectId, stateId, manifestVersion, views, provenance, notFitted, unchecked };
+		return {
+			projectId,
+			stateId,
+			manifestVersion,
+			views,
+			provenance,
+			unfitted,
+			notFitted,
+			unchecked
+		};
 	} catch (error) {
 		controller.abort(error);
 		throw error;
@@ -436,9 +457,10 @@ async function measure(
 export function applyStateJointFit(
 	manifest: Manifest,
 	skeletons: Record<string, Skeleton> | undefined,
-	review: Pick<StateJointFitReview, 'stateId' | 'provenance'> & {
-		views: Pick<StateJointFitReview['views'][number], 'direction' | 'hash' | 'keypoints'>[];
-	}
+	review: Pick<StateJointFitReview, 'stateId' | 'provenance'> &
+		Partial<Pick<StateJointFitReview, 'unfitted'>> & {
+			views: Pick<StateJointFitReview['views'][number], 'direction' | 'hash' | 'keypoints'>[];
+		}
 ): { manifest: Manifest; skeletons: Record<string, Skeleton> } {
 	const next = structuredClone(manifest);
 	const nextSkeletons = { ...skeletons };
@@ -447,7 +469,7 @@ export function applyStateJointFit(
 	const base = next.items.find((item) => item.id === rig.baseItem);
 	if (!clip || !base || review.provenance.length !== review.views.length) throw changed();
 	const start = base.provenance.length;
-	base.provenance = [...base.provenance, ...review.provenance];
+	base.provenance = withReceipts([...base.provenance, ...review.provenance], review.unfitted ?? []);
 	const sources = { ...clip.sources };
 	for (const [index, { direction, hash, keypoints }] of review.views.entries()) {
 		sources[direction] = {
@@ -469,6 +491,31 @@ export function applyStateJointFit(
 		if (original) nextSkeletons[cellKey(clip.id, id, 0)] = flipSkeleton(original, rig.cell.w);
 	}
 	return { manifest: next, skeletons: nextSkeletons };
+}
+
+/** Appends receipts not already recorded: measuring again re-attaches to the same paid check. */
+const withReceipts = (provenance: Provenance[], receipts: Provenance[]) => [
+	...provenance,
+	...receipts.filter(
+		(receipt) =>
+			!provenance.some(
+				({ requestHash, createdAt }) =>
+					requestHash === receipt.requestHash && createdAt === receipt.createdAt
+			)
+	)
+];
+
+/** Records the receipts of paid checks that fitted no facing, so recorded spend keeps them. */
+async function recordChecks(projectId: string, receipts: Provenance[]) {
+	await db.update<StoredProject>('projects', projectId, (record) => {
+		const base = record?.manifest.items.find((item) => item.id === record.manifest.rig.baseItem);
+		if (!record || !base) throw changed();
+		base.provenance = withReceipts(base.provenance, receipts);
+		record.savedAt = new Date().toISOString();
+		return record;
+	});
+	if (doc.id === projectId) await openProject(projectId, { quiet: true });
+	else await syncStoredProject(projectId);
 }
 
 /** Free: publishes reviewed joints, sources, skeletons and provenance together, or nothing. Gear is left unchanged. */
@@ -513,4 +560,30 @@ async function save(review: StateJointFitReview): Promise<void> {
 	});
 	if (doc.id === projectId) await openProject(projectId, { quiet: true });
 	else await syncStoredProject(projectId);
+}
+
+/** Measures a just-saved generated State's joints with the generations its price included, so gear can follow it there
+ *  (joint-follow.md). Nothing is resent: a check that stops leaves those facings without joints, and Fit joints in Moves
+ *  offers them again. */
+export async function measureNewStateJoints(
+	projectId: string,
+	stateId: string,
+	/** The approved generations and the key revision its account was verified at; undefined: another account (or none) is
+	 *  connected than the one that approved the price. */
+	approved: { generations: number; keyRevision: number } | undefined
+) {
+	try {
+		const { project } = await loadProject(projectId);
+		if (!(await stateJointFitTarget(project, stateId))?.views.length) return;
+		if (!approved) throw connect();
+		const quote = await quoteStateJointFit(projectId, stateId, approved.keyRevision);
+		if (quote.generations > approved.generations || quote.keyRevision !== approved.keyRevision)
+			throw changed();
+		const review = await measureStateJoints(quote);
+		if (review.views.length) await saveStateJointFit(review);
+		if (!review.notFitted.length && !review.unchecked.length) return;
+		toast(message('stateGeneration.jointsPartly'), { tone: 'warning' });
+	} catch (error) {
+		toast(message('stateGeneration.jointsUnmeasured'), { tone: 'warning', error });
+	}
 }

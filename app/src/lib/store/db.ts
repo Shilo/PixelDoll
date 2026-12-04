@@ -10,7 +10,11 @@ import {
 	RETAINED_ARCHIVE_PREFIX
 } from './incompatible.ts';
 import { workspaceCopy } from './workspace-mode.ts';
-import { defaultCharacterExportId } from './identity.ts';
+import {
+	defaultCharacterExportId,
+	savedCharacterExportId,
+	withDefaultItemExportIds
+} from './identity.ts';
 import { characterDeletion } from './character-deletion.ts';
 import { connectedHint } from '../sync/connection.ts';
 
@@ -305,26 +309,72 @@ export async function readWorkspaceSnapshot(
 export async function putCharacter(
 	id: string,
 	record: unknown,
-	blobs: Map<string, Blob>
+	blobs: Map<string, Blob>,
+	exportName?: string
 ): Promise<void> {
 	if (copy) {
 		if (copy.projects.has(id)) throw new Error('This character already exists.');
-		const saved = structuredClone(record);
+		const saved = structuredClone(
+			withNewCharacterIdentity(record, copy.projects.values(), exportName)
+		);
 		for (const [hash, blob] of blobs) copy.blobs.set(hash, blob);
 		copy.projects.set(id, saved);
 		return;
 	}
 	const db = await open();
-	return new Promise((res, rej) => {
+	return new Promise((resolve, reject) => {
 		const t = writable(db, ['projects', 'blobs']);
-		for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
-		t.objectStore('projects').add(record, id);
-		let error: DOMException | null = null;
-		t.oncomplete = () => res();
-		// A refused add reports on its request before the transaction aborts (t.error is still null then).
+		const projects = t.objectStore('projects');
+		const peers = projects.getAll(IDBKeyRange.bound('rig-', 'rig.', false, true));
+		let error: unknown;
+		peers.onsuccess = () => {
+			try {
+				const saved = withNewCharacterIdentity(record, peers.result, exportName);
+				for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
+				projects.add(saved, id);
+			} catch (cause) {
+				error = cause;
+				t.abort();
+			}
+		};
+		t.oncomplete = () => resolve();
 		t.onerror = (event) => (error ??= (event.target as IDBRequest).error);
-		t.onabort = () => rej(error ?? t.error);
+		t.onabort = () => reject(error ?? t.error);
 	});
+}
+
+export function libraryCharacterExportIds(records: Iterable<unknown>): Set<string> {
+	const ids = new Set<string>();
+	for (const value of records) {
+		const record = value as StoredProject | undefined;
+		if (
+			typeof record?.id === 'string' &&
+			record.id.startsWith('rig-') &&
+			typeof record.manifest?.name === 'string'
+		)
+			ids.add(savedCharacterExportId(record.id, record.manifest.name, record.manifest.exportId));
+	}
+	return ids;
+}
+
+function withNewCharacterIdentity(
+	record: unknown,
+	records: Iterable<unknown>,
+	exportName?: string
+) {
+	const value = record as StoredProject | undefined;
+	if (typeof value?.manifest?.name !== 'string') return record;
+	const manifest = value.manifest;
+	return {
+		...value,
+		manifest: {
+			...manifest,
+			...(Array.isArray(manifest.items) && { items: withDefaultItemExportIds(manifest.items) }),
+			exportId:
+				manifest.exportId ??
+				defaultCharacterExportId(exportName ?? manifest.name, libraryCharacterExportIds(records))
+		}
+	};
 }
 
 export interface CharacterSnapshot {
@@ -814,10 +864,17 @@ export async function saveIdleCharacter(
 
 /** A stored record as loadProject returns it: callers compare their loaded copy, which gains a default export id. */
 export function asLoaded(record: StoredProject | undefined): StoredProject | undefined {
-	if (!record?.manifest || record.manifest.exportId) return record;
+	if (!record?.manifest) return record;
+	const items = withDefaultItemExportIds(record.manifest.items);
+	const exportId = savedCharacterExportId(
+		record.id,
+		record.manifest.name,
+		record.manifest.exportId
+	);
+	if (items === record.manifest.items && exportId === record.manifest.exportId) return record;
 	return {
 		...record,
-		manifest: { ...record.manifest, exportId: defaultCharacterExportId(record.id) }
+		manifest: { ...record.manifest, items, exportId }
 	};
 }
 
@@ -1319,6 +1376,17 @@ export async function selfTest() {
 		console.assert(
 			seen.stored.has(image) && seen.records.has(added) && seen.records.has(taken),
 			'db addCharacters writes records and blobs together'
+		);
+		await Promise.all([del('projects', taken), del('projects', added)]);
+		const name = `Jórge ${crypto.randomUUID()}`.slice(0, 34);
+		await Promise.all(
+			[taken, added].map((id) => putCharacter(id, { id, manifest: { name } }, new Map()))
+		);
+		const aliases = libraryCharacterExportIds((await readCharacters([])).records.values());
+		const first = defaultCharacterExportId(name);
+		console.assert(
+			aliases.has(first) && aliases.has(`${first}_2`),
+			'db concurrent character inserts reserve different aliases'
 		);
 	} finally {
 		await Promise.all([

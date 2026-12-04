@@ -2,6 +2,7 @@
 // they all use once, in `pixeldoll-<engine>/`. A publish works on the picked folder with both, so one plan covers every
 // file before any is written; each path's trusted record is the character's or the shared runtime's.
 import type { Engine } from '../store/manifest.ts';
+import { portablePathId } from '../export/paths.ts';
 import type { FolderRecord, PlanAction } from './plan.ts';
 
 /** The name of PixelDoll's own folders inside the picked one, one per engine (pixeldoll-godot). The name and every
@@ -20,7 +21,7 @@ export const isSharedPath = (path: string) => isSharedDir(path.split('/')[0]);
 
 /** A character's subfolder for its export ID: the ID itself, unless it is one of PixelDoll's reserved folder names. */
 export const characterFolder = (exportId: string) =>
-	isSharedDir(exportId) ? `character-${exportId}` : exportId;
+	isSharedDir(exportId) ? `character-${exportId}` : portablePathId(exportId);
 
 /** The engines whose folder exports have a runtime shared by every character in the folder. */
 export const RUNTIME_ENGINES: readonly Engine[] = [

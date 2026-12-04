@@ -575,6 +575,29 @@
 		"refitIntro": "{from} 캐릭터의 아이템으로 무료로 맞췄어요. 이 프레임들을 확인하세요:",
 		"remakeToFit": "{name} 캐릭터에 맞는 버전을 만드세요.",
 		"moveGaps": "{directions} 방향의 {move} 프레임 일부에서는 아이템이 보이지 않아요.",
+		"moveFollowed": "이 동작({move})에서는 관절을 따라가는 대략적인 프레임으로 아이템을 보여 줘요.",
+		"clipFollowed": "대략적: 관절을 따라감",
+		"followHeading": "동작에 이 아이템의 프레임이 없을 때",
+		"followHide": "숨기기",
+		"followJoint": {
+			"head": "머리 따라가기",
+			"neck": "목 따라가기",
+			"hand_r": "오른손 따라가기",
+			"hand_l": "왼손 따라가기",
+			"hip": "허리 따라가기",
+			"foot_r": "오른발 따라가기",
+			"foot_l": "왼발 따라가기"
+		},
+		"turnWith": {
+			"forearm": "아래팔과 함께 회전",
+			"lowerLeg": "종아리와 함께 회전",
+			"head": "머리와 함께 회전",
+			"body": "몸과 함께 회전"
+		},
+		"followNote": "Standing 프레임을 관절에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
+		"followHideNote": "프레임이 없는 동작에서는 숨겨져요.",
+		"followReset": "카테고리 기본값 사용",
+		"followUnavailable": "관절이 없거나 따라갈 Standing 프레임이 없는 동작에서는 계속 숨겨져요.",
 		"copyFrom": "복사 원본: {name}",
 		"copyFrames": {
 			"other": "{from} 캐릭터에서 {name} 캐릭터에 누락된 프레임 {n}개를 추가해요. 생성할 필요가 없어요."
@@ -757,6 +780,7 @@
 		"duplicateOutfitExportId": "다른 코디가 이 내보내기 ID를 사용하고 있어요.",
 		"duplicateMoveExportId": "다른 동작이 이 내보내기 ID를 사용하고 있어요.",
 		"defaultMoveExportId": "게임은 서 있기 동작에서 시작하므로 이 동작의 내보내기 ID는 항상 standing이에요.",
+		"bodyExportId": "몸의 내보내기 ID는 항상 base예요.",
 		"characterIdConflict": "이 작업 공간의 다른 캐릭터가 이 내보내기 ID를 사용 중입니다. 같은 게임에서 둘 다 쓰려면 다른 ID를 사용하세요.",
 		"invalidName": "이름을 1~60자로 입력하세요.",
 		"itemMissing": "이 아이템은 더 이상 없어요.",
@@ -803,6 +827,17 @@
 		"behindBody": "몸체 뒤에 그리는 부위는 계속 뒤에 있어요.",
 		"drawOrderUndo": "새 아이템도 여기서 시작해요. 실행 취소하면 원래대로 돌아가요.",
 		"behaviorNote": "새 아이템이 붙는 방식과 그리기 시작 위치예요. 설정만 복사하고 아이템은 복사하지 않아요.",
+		"movesWith": "따라갈 관절",
+		"movesWithNote": "프레임이 없는 동작에서 이 카테고리의 아이템은 이 관절을 따라갈 수 있어요.",
+		"joints": {
+			"head": "머리",
+			"neck": "목",
+			"hand_r": "오른손",
+			"hand_l": "왼손",
+			"hip": "허리",
+			"foot_r": "오른발",
+			"foot_l": "왼발"
+		},
 		"right": "오른쪽",
 		"left": "왼쪽",
 		"creativeHint": "창작 힌트",
@@ -928,10 +963,8 @@
 		"favoriteSaveFailed": "즐겨찾기를 저장하지 못했어요. 다시 시도해 주세요.",
 		"moveItemTo": "슬롯으로 이동",
 		"dragItem": "{name}을(를) 드래그 중입니다. 다른 슬롯에 놓으세요.",
-
 		"moveItemBack": "아이템 작업으로 돌아가기",
 		"moveItemTookOff": "{names} 장착을 해제했습니다.",
-
 		"itemMoved": "{name}을(를) {label}(으)로 옮겼습니다.",
 		"itemMoveBusy": "이 아이템을 옮기기 전에 관련 생성을 완료하거나 폐기하세요.",
 		"itemMoveChanged": "아이템 또는 슬롯이 변경되었습니다. 다시 시도하세요.",
@@ -1253,7 +1286,8 @@
 		"notInHistory": "이 단계는 더 이상 기록에 없어요.",
 		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요.",
 		"showWholeUnder": "아래의 {name} 전체 표시",
-		"trimUnder": "아래의 {name} 다듬기"
+		"trimUnder": "아래의 {name} 다듬기",
+		"missingFrames": "프레임 없는 동작에서 {name} 변경"
 	},
 	"export": {
 		"includesShared": "{names}의 공유 이미지가 포함됩니다.",
@@ -1396,7 +1430,7 @@
 		},
 		"notes": {
 			"title": "내보내기 참고 사항",
-			"artworkWarning": "확인이 필요한 아트워크가 있어요. 사용 전에 내보내기 참고 사항을 보세요.",
+			"artworkWarning": "확인이 필요한 이미지가 있어요. 사용하기 전에 README.txt를 확인하세요.",
 			"checkArtwork": "사용 전에 이 아트워크를 확인해 주세요: {names}.",
 			"acceptedArtwork": "수락한 아트워크 점검 항목",
 			"acceptedFinding": "{item}({view}): {reason}",
@@ -1415,7 +1449,11 @@
 			"missingFacing": {
 				"other": "{item} 쪽에 {view} 프레임 {count}개 중 {missing}개가 빠져 있어요"
 			},
-			"noFrames": "{item} 쪽에 {views} 프레임이 없어요"
+			"noFrames": "{item} 쪽에 {views} 프레임이 없어요",
+			"followed": "아이템 {item}: 동작 {moves}에서 관절을 따라감(대략적인 프레임)",
+			"followedCheck": {
+				"other": "아이템 {item}: 관절을 따라간 프레임 {count}개를 확인해야 해요"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "대신 소스 PNG를 다운로드할 수 있어요.",
@@ -1737,7 +1775,7 @@
 		"failed": "{label} 다운로드에 실패했어요.",
 		"failedRetry": "{label} 다운로드에 실패했어요. 다시 시도해 주세요.",
 		"recoveryStarted": "전체 내보내기를 사용할 수 없어요. 소스 PNG 다운로드를 시작했어요.",
-		"startedNotes": "다운로드를 시작했어요. ZIP의 내보내기 참고 사항을 보세요.",
+		"startedNotes": "다운로드를 시작했어요. ZIP의 README.txt를 확인하세요.",
 		"started": "내보내기 다운로드를 시작했어요.",
 		"paidStarted": "결제된 결과 다운로드를 시작했어요."
 	},
@@ -2049,7 +2087,6 @@
 		"plan": {
 			"selectedSeed": "이 작업을 실행할 때 새 시드가 선택돼요.",
 			"knownSelectedSeed": "알려진 필드만. {seed}",
-			"proPrice": "Pro는 가격 견적이 없어요. {size}px 기준 약 생성 {range}회이며, {firstSize}px에서 생성 {firstGens}회, {secondSize}px에서 생성 {secondGens}회가 든 영수증으로 추정했어요.",
 			"checkProgress": "생성 진행 상황 확인",
 			"checkProgressNote": "반환된 각 작업 ID마다 반복되고, 폴링으로 생성이 전송되지는 않아요.",
 			"downloadResults": "결과 이미지 다운로드",
@@ -3162,6 +3199,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "{directions} 방향의 관절 확인에 드는 {gens}젠이 포함돼요.",
+		"jointChecks": "관절 측정에 {gens} gens가 포함돼요. 프레임이 없는 아이템이 관절을 따라갈 수 있어요.",
+		"jointsUnmeasured": "State를 저장했지만 관절을 측정하지 못했어요. 프레임이 없는 아이템은 거기서 계속 숨겨져요. 동작에서 관절을 맞추세요.",
+		"jointsPartly": "State를 저장했지만 일부 방향에 관절이 없어요. 프레임이 없는 아이템은 거기서 계속 숨겨져요. 동작에서 관절을 맞추세요.",
 		"continueIntro": "아직 전송하지 않은 방향의 이미지를 생성할 수 있습니다. 완료된 이미지는 유지됩니다.",
 		"continueAccount": "이 상태를 계속하려면 원래 PixelLab 키로 다시 연결하세요.",
 		"continueViews": "유지할 방향: {kept}. 생성할 방향: {remaining}.",
@@ -3386,7 +3426,6 @@
 			"discardDraft": "{when}에 저장된 초안 삭제",
 			"discardDraftBody": "선택한 초안이 삭제됩니다.",
 			"effect": "몸체를 편집하면 착용 상태를 검토할 때까지 장비가 숨겨질 수 있어요.",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "뒤쪽",
@@ -3731,7 +3770,6 @@
 		},
 		"someMoves": "동작 {n}개 중 {covered}개",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "Pro로 계산",
 		"stateAssumed": "상태 설정 기준",
 		"recordedUsage": "기록된 사용량",
 		"savedArtworkOnly": "저장된 아트만",
@@ -3937,7 +3975,9 @@
 		"attackUp": "위로 공격",
 		"attackDown": "아래로 공격",
 		"automaticClip": "자동: {clip}",
-		"automaticNone": "자동: 없음",
+		"automaticAsAttack": "자동: {clip}, 공격으로",
+		"automaticAsJump": "자동: {clip}, 점프로",
+		"automaticHold": "자동: 자세 유지",
 		"sameAsAttack": "공격과 같음",
 		"sideAttackHelp": "사이드 스크롤러에서 위나 아래를 조준하면 위로 공격이나 아래로 공격을 재생해요.",
 		"notSaved": "플레이 모드 설정을 바꿨지만 이 브라우저에 저장하지 못했어요.",
@@ -3968,7 +4008,7 @@
 	},
 	"projectFolder": {
 		"title": "프로젝트 폴더",
-		"hint": "이 캐릭터의 내보내기 파일을 게임 프로젝트에 두어요.",
+		"hint": "이 캐릭터의 내보내기 파일을 게임 프로젝트에 두어요. 내보내기 경고는 프로젝트 폴더의 README.txt에서 확인하세요.",
 		"choose": "폴더 선택…",
 		"change": "폴더 변경",
 		"stop": "연결 해제",

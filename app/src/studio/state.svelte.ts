@@ -18,10 +18,10 @@ import { formatNumber, getLocale, type WhisperKey, type WhisperVars } from 'svel
 import { PaidStepError, RequestStoppedError, type PaidStep } from '../lib/pixellab/paid-results.ts';
 import {
 	applyDress,
-	applyItemHides,
+	applyItemRules,
 	dressOf,
-	hideEdits,
-	itemHides,
+	ruleEdits,
+	itemRules,
 	archiveFixtureDress,
 	mergeSlotEdits,
 	mergeOutfitEdits,
@@ -96,10 +96,11 @@ import { artworkRefs } from '../lib/store/workspace.ts';
 import { sameClipName } from './clipName.ts';
 import {
 	CURRENT_OUTFIT_ID,
-	defaultCharacterExportId,
+	savedCharacterExportId,
 	editIdentity,
 	editMoveIdentity,
-	editOutfitIdentity
+	editOutfitIdentity,
+	withDefaultItemExportIds
 } from '../lib/store/identity.ts';
 import type {
 	CellKey,
@@ -940,14 +941,14 @@ class DeletedList {
 	loadCause = $state.raw<unknown>();
 }
 export const deleted = new DeletedList();
-/** An undo or redo step: the dress state to go back to, and the slot definitions (JSON) and hide rules right after the step,
- *  so applying it reverts only its own changes to slots and hide rules. */
+/** An undo or redo step: the dress state to go back to, and the slot definitions (JSON) and item rules right after the step,
+ *  so applying it reverts only its own changes to slots and item rules. */
 export interface UndoStep {
 	label: Message;
 	/** The dress state to go back to. A delete step has none: it names its recovery entry instead. */
 	snap?: string;
 	from?: string;
-	hidesFrom?: string;
+	rulesFrom?: string;
 	/** A deleted entry Undo puts back exactly, instead of replaying a dress snapshot. */
 	trash?: string;
 	/** A change to the saved record (artwork, names, the move description, an item's category) that Undo and Redo write
@@ -1082,9 +1083,11 @@ async function preparePreview(
 		delete doc.drafts[slot];
 		const { [slot]: _replaced, ...rest } = sharedPreviews.slots;
 		sharedPreviews.slots = { ...rest, [slot]: { entry, copy } };
-		const m = view.project?.manifest;
-		if (m) displaceSharedPreviews(slot, { ...doc.items, [slot]: copy.item.id });
-		const shown = m && experience.mode === 'preview' ? wearClip(m, copy.item, ui.anim) : undefined;
+		const project = view.project,
+			m = project?.manifest;
+		if (project) displaceSharedPreviews(slot, { ...doc.items, [slot]: copy.item.id });
+		const shown =
+			project && experience.mode === 'preview' ? wearClip(project, copy.item, ui.anim) : undefined;
 		if (shown) {
 			ui.anim = shown;
 			ui.frame = 0;
@@ -1213,7 +1216,7 @@ function savedProjectRef(p: StoredProject): ProjectRef {
 	return {
 		id: p.id,
 		name: p.manifest.name,
-		exportId: p.manifest.exportId ?? defaultCharacterExportId(p.id),
+		exportId: savedCharacterExportId(p.id, p.manifest.name, p.manifest.exportId),
 		demo: false,
 		dev: p.origin === 'dev',
 		savedAt: p.savedAt,
@@ -1365,7 +1368,7 @@ export async function openProject(
 		const pr = r.current ?? m.presets[0] ?? { items: {}, variants: {} };
 		const savedSlots = structuredClone(m.slots),
 			savedPresets = structuredClone(m.presets),
-			savedHides = structuredClone(itemHides(m.items)),
+			savedRules = structuredClone(itemRules(m.items)),
 			savedMaterials = structuredClone(m.materials);
 		const unsaved = takeUnsaved(id, m);
 		// Recover the snapshot's edits over the saved outfit, including on a quiet Cloud Sync reload.
@@ -1451,7 +1454,7 @@ export async function openProject(
 			id,
 			slots: savedSlots,
 			presets: savedPresets,
-			hides: savedHides,
+			rules: savedRules,
 			materials: savedMaterials,
 			current: pr
 		};
@@ -1564,7 +1567,7 @@ const snap = () =>
 		})
 	);
 const slotsNow = () => JSON.stringify(store.project!.manifest.slots);
-const hidesNow = () => JSON.stringify(itemHides(store.project!.manifest.items));
+const rulesNow = () => JSON.stringify(itemRules(store.project!.manifest.items));
 /** Apply an undo or redo step. A slot the step removes stays while it holds items or item attempts (an attempt's own
  *  definition must not disappear under it), and the person is told. */
 function restore(e: UndoStep) {
@@ -1583,7 +1586,7 @@ function restore(e: UndoStep) {
 		)
 	);
 	d.presets = d.presets.filter((preset) => !trashed.has(preset.id));
-	d.hides = e.hidesFrom ? hideEdits(JSON.parse(e.hidesFrom), d.hides) : {};
+	d.rules = e.rulesFrom ? ruleEdits(JSON.parse(e.rulesFrom), d.rules) : {};
 	applyDress(m, d);
 	doc.items = { ...d.current!.items };
 	// An item deleted for good since the snapshot (its Trash entry gone, or another tab) is not worn as a dangling id.
@@ -1608,7 +1611,7 @@ export function commit(
 	if (!o.keepRedo) clearRedo(doc.id);
 	const before = { ...doc.items };
 	fn();
-	doc.undo = [...doc.undo.slice(-99), { ...step, from: slotsNow(), hidesFrom: hidesNow() }];
+	doc.undo = [...doc.undo.slice(-99), { ...step, from: slotsNow(), rulesFrom: rulesNow() }];
 	const changed = Object.keys(doc.items).filter(
 		(s) =>
 			handSide(store.project!.manifest, s) &&
@@ -1664,7 +1667,7 @@ export async function undo() {
 	const back = snap();
 	doc.undo = doc.undo.slice(0, -1);
 	restore(e);
-	doc.redo = [...doc.redo, { label: e.label, snap: back, from: slotsNow(), hidesFrom: hidesNow() }];
+	doc.redo = [...doc.redo, { label: e.label, snap: back, from: slotsNow(), rulesFrom: rulesNow() }];
 }
 export async function redo() {
 	const e = doc.redo.at(-1);
@@ -1674,7 +1677,7 @@ export async function redo() {
 	const back = snap();
 	doc.redo = doc.redo.slice(0, -1);
 	restore(e);
-	doc.undo = [...doc.undo, { label: e.label, snap: back, from: slotsNow(), hidesFrom: hidesNow() }];
+	doc.undo = [...doc.undo, { label: e.label, snap: back, from: slotsNow(), rulesFrom: rulesNow() }];
 }
 /** A step that writes the saved record is running: the next Undo or Redo waits for it instead of overtaking it. */
 let stepping = false;
@@ -1992,9 +1995,9 @@ export async function refreshRestoredLibrary() {
 	identityChannel?.postMessage({ libraryRestored: true });
 	await refreshProjects();
 }
-/** The last saved slot definitions, outfits, hides and current outfit this view continues from. */
+/** The last saved slot definitions, outfits, item rules and current outfit this view continues from. */
 let dressBase:
-	| ({ id: string } & Pick<DressState, 'slots' | 'presets' | 'hides' | 'materials'> & {
+	| ({ id: string } & Pick<DressState, 'slots' | 'presets' | 'rules' | 'materials'> & {
 				current: Outfit;
 			})
 	| null = null;
@@ -2036,12 +2039,12 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 			for (const s of base) keep.add(s.id);
 		}
 	}
-	const mineHides = structuredClone(itemHides(m.items));
+	const mineRules = structuredClone(itemRules(m.items));
 	const saved = await saveDress(id, { ...m, slots: mine, presets: minePresets }, cur, {
 		base,
 		keep,
 		presets: baseline?.presets,
-		hides: baseline?.hides ?? mineHides,
+		rules: baseline?.rules ?? mineRules,
 		current: baseline?.current,
 		materials: baseline?.materials
 	});
@@ -2052,21 +2055,21 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 		owners = new Set(live.items.map((item) => item.id)),
 		savedMaterials = saved.materials.filter((mat) => owners.has(mat.owner)),
 		materials = mergeMaterialEdits(mineMaterials, live.materials, savedMaterials),
-		liveHides = itemHides(live.items),
-		pendingHides = hideEdits(mineHides, liveHides);
-	applyItemHides(live.items, saved.hides);
+		liveRules = itemRules(live.items),
+		pendingRules = ruleEdits(mineRules, liveRules);
+	applyItemRules(live.items, saved.rules);
 	// A follower may still show an item's old category. Track the rules as applied to this view
 	// so filtering out its own category never becomes an edit on the next save.
-	const savedHides = Object.fromEntries(
-		Object.entries(itemHides(live.items)).filter(([id]) => Object.hasOwn(saved.hides, id))
+	const savedRules = Object.fromEntries(
+		Object.entries(itemRules(live.items)).filter(([id]) => Object.hasOwn(saved.rules, id))
 	);
-	dressBase = { id, ...saved, materials: savedMaterials, hides: { ...mineHides, ...savedHides } };
+	dressBase = { id, ...saved, materials: savedMaterials, rules: { ...mineRules, ...savedRules } };
 	// Take back the saved slot and color values this view left unchanged (a pull, restore or another tab may have replaced
 	// them): the view then shows what is saved, and its next autosave never writes the stale values back.
 	adoptOutfit(saved.current, cur);
-	applyItemHides(live.items, pendingHides);
+	applyItemRules(live.items, pendingRules);
 	if (
-		stableStringify(liveHides) !== stableStringify(itemHides(live.items)) ||
+		stableStringify(liveRules) !== stableStringify(itemRules(live.items)) ||
 		stableStringify(next) !== stableStringify(live.slots) ||
 		stableStringify(presets) !== stableStringify(live.presets) ||
 		stableStringify(materials) !== stableStringify(live.materials)
@@ -2112,7 +2115,7 @@ function save() {
 }
 
 // IndexedDB writes started while a page unloads may never finish, so the unsaved dress state (the undo snapshot: outfit,
-// colors, saved outfits, layer order, hides) also goes to localStorage (synchronous) until a save lands; openProject
+// colors, saved outfits, layer order, item rules) also goes to localStorage (synchronous) until a save lands; openProject
 // re-applies it with applyDress and saves it.
 function keepUnsaved() {
 	// While another character loads, doc and store.project still describe this one, so its snapshot stays consistent.
@@ -2125,7 +2128,7 @@ function keepUnsaved() {
 				...JSON.parse(snap()),
 				slotBase: base?.slots,
 				presetBase: base?.presets,
-				hideBase: base?.hides,
+				ruleBase: base?.rules,
 				outfitBase: base?.current,
 				materialBase: base?.materials
 			})
@@ -2150,7 +2153,7 @@ function takeUnsaved(
 		| (DressState & {
 				slotBase?: Slot[];
 				presetBase?: Preset[];
-				hideBase?: DressState['hides'];
+				ruleBase?: DressState['rules'];
 				outfitBase?: Outfit;
 				materialBase?: DressState['materials'];
 		  })
@@ -2166,8 +2169,16 @@ function takeUnsaved(
 		ids = (v: unknown) =>
 			Array.isArray(v) && v.every((entry) => obj(entry) && typeof entry.id === 'string'),
 		preset = (v: unknown) => obj(v) && obj(v.items) && obj(v.variants),
-		hidesValid = (v: unknown) =>
-			obj(v) && Object.values(v).every((slots) => slots === null || Array.isArray(slots)),
+		rulesValid = (v: unknown) =>
+			obj(v) &&
+			Object.values(v).every(
+				(rule) =>
+					obj(rule) &&
+					(!Object.hasOwn(rule, 'hides') || rule.hides === null || Array.isArray(rule.hides)) &&
+					(!Object.hasOwn(rule, 'follow') ||
+						rule.follow === null ||
+						['off', 'move', 'turn'].includes(rule.follow as string))
+			),
 		current = d?.current;
 	if (
 		d?.format !== CURRENT_FORMAT ||
@@ -2181,8 +2192,8 @@ function takeUnsaved(
 		!ids(d.slots) ||
 		(d.slotBase != null && !ids(d.slotBase)) ||
 		(d.presetBase != null && (!ids(d.presetBase) || !d.presetBase.every(preset))) ||
-		(d.hides != null && !hidesValid(d.hides)) ||
-		(d.hideBase != null && !hidesValid(d.hideBase)) ||
+		(d.rules != null && !rulesValid(d.rules)) ||
+		(d.ruleBase != null && !rulesValid(d.ruleBase)) ||
 		(d.outfitBase != null && !preset(d.outfitBase)) ||
 		(d.materialBase != null && !ids(d.materialBase))
 	)
@@ -2196,11 +2207,11 @@ function takeUnsaved(
 		const slots = d.slotBase ? mergeSlotEdits(d.slotBase, d.slots, m.slots, keep) : m.slots;
 		// Likewise only its outfit changes: an outfit moved to the Trash or restored since stays that way.
 		const presets = d.presetBase ? mergePresetEdits(d.presetBase, d.presets, m.presets) : m.presets;
-		const hides = d.hideBase && d.hides ? hideEdits(d.hideBase, d.hides) : {};
+		const rules = d.ruleBase && d.rules ? ruleEdits(d.ruleBase, d.rules) : {};
 		const materials = d.materialBase
 			? mergeMaterialEdits(d.materialBase, d.materials, m.materials)
 			: m.materials;
-		applyDress(m, { ...d, slots, presets, hides, materials });
+		applyDress(m, { ...d, slots, presets, rules, materials });
 		// An item deleted since (another tab) is dropped rather than worn as a dangling id.
 		return {
 			current: {
@@ -3169,7 +3180,10 @@ export function wear(id: string, quiet = false): Message | undefined {
 	// Put on while Preview shows a move it has no frames for: it would be worn and invisible, so Preview shows one that has
 	// them (the Wear row of the tile's menu names it).
 	const m = store.project?.manifest,
-		shown = !on && m && experience.mode === 'preview' ? wearClip(m, it, ui.anim) : undefined;
+		shown =
+			!on && store.project && experience.mode === 'preview'
+				? wearClip(store.project, it, ui.anim)
+				: undefined;
 	if (shown) {
 		ui.anim = shown;
 		ui.frame = 0;
@@ -3544,6 +3558,20 @@ export function toggleUntuck(itemId: string, slot: string) {
 	);
 }
 
+/** How the item shows in a move without its frames (joint-follow.md); undefined returns to its category's default. */
+export function setFollow(itemId: string, mode: Item['follow']) {
+	const it = itemById(itemId)!;
+	if (it.follow === mode) return;
+	commit(
+		message('history.missingFrames', { name: it.name }),
+		() => {
+			if (mode) it.follow = mode;
+			else delete it.follow;
+		},
+		{ keepHand: it.slot }
+	);
+}
+
 const hideTargets = (m: Manifest, it: Item) =>
 	it.hides ?? m.slots.find((s) => s.id === it.slot)?.hides ?? [];
 
@@ -3897,7 +3925,7 @@ async function refreshSaved(projectId: string, request: number) {
 			id: projectId,
 			slots: structuredClone(manifest.slots),
 			presets: structuredClone(manifest.presets),
-			hides: structuredClone(itemHides(manifest.items)),
+			rules: structuredClone(itemRules(manifest.items)),
 			materials: structuredClone(manifest.materials),
 			current
 		};
@@ -4695,7 +4723,7 @@ export async function moveItemToSlot(
 				id: projectId,
 				slots: structuredClone(record.manifest.slots),
 				presets: structuredClone(record.manifest.presets),
-				hides: structuredClone(itemHides(record.manifest.items)),
+				rules: structuredClone(itemRules(record.manifest.items)),
 				materials: structuredClone(record.manifest.materials),
 				current: structuredClone(
 					record.dress?.current ?? record.manifest.presets[0] ?? { items: {}, variants: {} }
@@ -5284,6 +5312,13 @@ async function writeIdentity(
 			throw new LocalizedError(
 				'This saved character is no longer available.',
 				'directionsSheet.characterUnavailable'
+			);
+		if (of.itemId) rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
+		else if (!of.moveId)
+			rec.manifest.exportId = savedCharacterExportId(
+				projectId,
+				rec.manifest.name,
+				rec.manifest.exportId
 			);
 		edit(rec.manifest);
 		return rec;

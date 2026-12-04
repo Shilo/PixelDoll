@@ -110,7 +110,7 @@ test('all engine exports preserve body and equipment palettes, tuck masks, mirro
 				0,
 				bakedFrame(p.manifest)
 			);
-			const baked = await decodePngBytes(files.get(`sprites/outfits/${preset.id}/idle.png`)!);
+			const baked = await decodePngBytes(files.get(`outfits/${preset.id}/idle.png`)!);
 			const { row, flipX } = sheetFacing(m, dir);
 			const cell = {
 				w: 64,

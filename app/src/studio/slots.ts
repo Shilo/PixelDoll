@@ -19,7 +19,7 @@ import {
 	SLOTS,
 	slotLadder
 } from '../lib/items/slots.ts';
-import { reservedPathSegment } from '../lib/export/paths.ts';
+import { windowsDeviceName } from '../lib/export/paths.ts';
 import { BASE_CLOTHES, UNDERWEAR_CLOTHES } from './model.ts';
 import { LocalizedError, message, type Message } from '../lib/message.ts';
 import type { WhisperKey } from 'svelte-whisper';
@@ -257,7 +257,7 @@ export function nextLabel(m: Pick<Manifest, 'slots'>, base = ACCESSORY): string 
 	}
 }
 /** A permanent, portable key suggested once from a name: lowercase ASCII words joined by underscores, never a built-in or
- *  reserved path name; names without Latin letters get "slot". Numbered (_2, _3) when taken, hidden built-ins included. */
+ *  Windows device name; names without Latin letters get "slot". Numbered (_2, _3) when taken, hidden built-ins included. */
 export function keyFor(m: Pick<Manifest, 'slots'>, label: string): string {
 	let base = label
 		.normalize('NFKD')
@@ -269,9 +269,9 @@ export function keyFor(m: Pick<Manifest, 'slots'>, label: string): string {
 		.replace(/_+$/, '');
 	if (!base) base = 'slot';
 	else if (!/^[a-z]/.test(base)) base = `slot_${base}`.slice(0, 32);
-	if (reservedPathSegment(base)) base = `${base}_slot`;
+	if (windowsDeviceName(base)) base = `${base}_slot`;
 	const taken = new Set([...RESERVED, ...m.slots.map((s) => s.id.toLowerCase())]);
-	// Adding a category must leave existing exported category names and sheet paths usable.
+	// Adding a category must leave existing exported category names usable.
 	for (const id of exportSlotIds(m.slots).values()) taken.add(id.toLowerCase());
 	for (let i = 1; ; i++) {
 		const key = i === 1 ? base : `${base}_${i}`;
@@ -571,6 +571,8 @@ export interface SlotSettings {
 	profile: Exclude<SlotProfile, 'body'>;
 	icon: SlotIcon;
 	hand?: 'left' | 'right';
+	/** The joint a worn category's items follow in moves without their frames; its anchor when unset. */
+	joint?: NonNullable<Slot['joint']>;
 	above?: string;
 	hint: string;
 }
@@ -600,6 +602,10 @@ export function applySettings(m: Editable, key: string, o: SlotSettings) {
 	if (o.above && o.above !== drawsAbove(m, key)) setDrawsAbove(m, key, o.above);
 	setIcon(m, key, o.icon);
 	setHint(m, key, o.hint);
+	// Only where items are missing frames: attachment, depth and generation keep the anchor.
+	const after = m.slots.find((x) => x.id === key)!;
+	if (after.class !== 'held' && o.joint && o.joint !== after.anchor) after.joint = o.joint;
+	else delete after.joint;
 }
 /** Only a custom category's drawing changes: built-ins always show their behavior's icon. */
 export function setIcon(m: Pick<Manifest, 'slots'>, key: string, icon: SlotIcon) {

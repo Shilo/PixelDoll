@@ -44,7 +44,7 @@ test('native project registers all frames, source palettes, native origins and e
 	const compact = gdFixture();
 	const stored = compact.rig.directions.map((d) => d.id);
 	compact.rig.directions.push({ id: 'west', mirrorOf: 'east' });
-	compact.export = { ...compact.export!, layout: 'pixeldoll-sheets/3', rows: stored };
+	compact.export = { ...compact.export!, rows: stored };
 	expect(readme(compact)).toContain('Mirrored facings (west from east)');
 });
 

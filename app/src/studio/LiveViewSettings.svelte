@@ -8,6 +8,9 @@
 	import { displayMove } from './displayMove.ts';
 
 	import { chosenClip, liveClips, type LiveRole } from './experience/liveRoles.ts';
+	import { parseDerivedClipId } from '../lib/rig/derivedClips.ts';
+	import { buildPresentation, withDerivedClips } from './experience/presentation.ts';
+	import { automaticPlay } from './experience/automaticPlay.ts';
 
 	import Help from './Help.svelte';
 
@@ -30,6 +33,8 @@
 	import { doc, store, toast, ui, view } from './state.svelte.ts';
 
 	const moves = $derived(store.project?.manifest.rig.animations ?? []);
+	/** The art Play mode plays, so Automatic names the clip that actually plays. */
+	const availability = $derived(view.project ? buildPresentation(view.project) : undefined);
 
 	const clips = $derived(playbackClips(moves));
 
@@ -56,18 +61,23 @@
 
 	function automatic(role: LiveRole) {
 		if (role === 'attackUp' || role === 'attackDown') return t('liveViews.sameAsAttack');
-		const automaticClips = liveClips(moves, { ...choices, [role]: undefined });
-		const clip = automaticClips[role].find((id) => moves.some((move) => move.id === id));
-		// Run without its own clip sprints with Walk, played faster.
-		if (role === 'run' && clip && automaticClips.walk.includes(clip))
-			return t('liveViews.automaticFaster', { clip: displayMove(clip, moves) });
-		// With no Idle, Walk or Standing the character still shows its art standing still (presentation.ts stills).
-
-		return clip
-			? t('liveViews.automaticClip', { clip: displayMove(clip, moves) })
-			: role === 'idle' || role === 'walk' || role === 'run'
-				? t('liveViews.automaticStill')
-				: t('liveViews.automaticNone');
+		const clips = liveClips(moves, { ...choices, [role]: undefined });
+		const a = availability && withDerivedClips(availability, clips);
+		const play = automaticPlay(clips, role, (id) =>
+			a
+				? !!a.animations.get(id)?.size
+				: moves.some((move) => move.id === (parseDerivedClipId(id)?.source ?? id))
+		);
+		if (play.kind === 'still') return t('liveViews.automaticStill');
+		if (play.kind === 'hold') return t('liveViews.automaticHold');
+		const clip = displayMove(play.clip, moves);
+		if (play.kind === 'faster') return t('liveViews.automaticFaster', { clip });
+		if (play.kind === 'made')
+			return t(
+				play.recipe === 'jump' ? 'liveViews.automaticAsJump' : 'liveViews.automaticAsAttack',
+				{ clip }
+			);
+		return t('liveViews.automaticClip', { clip });
 	}
 
 	function setLayering(on: boolean, waist: number) {

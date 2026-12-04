@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SurfaceHeader from './SurfaceHeader.svelte';
 	import type { DirectionName } from '../lib/store/manifest.ts';
+	import { downloadFilename } from '../lib/export/download-filename.ts';
 	import Sprite from './Sprite.svelte';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { doc, store, ui, view } from './state.svelte.ts';
@@ -104,16 +105,6 @@
 			typeof navigator.canShare === 'function' &&
 			navigator.canShare({ files: [file] })
 	);
-	const name = $derived(
-		(
-			store.projects.find((project) => project.id === doc.id)?.name ??
-			store.project?.manifest.name ??
-			'character'
-		)
-			.replace(/[^a-z0-9-]+/gi, '-')
-			.replace(/^-|-$/g, '')
-			.toLowerCase() || 'character'
-	);
 	const omittedText = $derived.by(() => {
 		const missing = planned.media?.omitted ?? [];
 		if (!missing.length) return '';
@@ -165,15 +156,6 @@
 	$effect(() => {
 		const media = planned.media;
 		const size = scale;
-		const scope =
-			move === ALL_CLIPS
-				? 'all-states-and-moves'
-				: move === ALL_STATES
-					? 'all-states'
-					: move === ALL_MOVES
-						? 'all-moves'
-						: move;
-		const filename = `${name}-${scope}-${direction === ALL_DIRECTIONS ? 'all-directions' : direction}`;
 		file = null;
 		png = null;
 		feedback = null;
@@ -182,6 +164,22 @@
 			encoding = false;
 			return;
 		}
+		const scope =
+			move === ALL_CLIPS
+				? t('share.allClips')
+				: move === ALL_STATES
+					? t('share.allStates')
+					: move === ALL_MOVES
+						? t('share.allMoves')
+						: displayMove(move, moveRefs);
+		const facing =
+			direction === ALL_DIRECTIONS
+				? t('stage.allDirections')
+				: displayDirection(direction as DirectionName);
+		const filename = downloadFilename(
+			[store.project?.manifest.name ?? '', scope, facing],
+			`.${media.extension}`
+		);
 		encoding = true;
 		const run = ++serial;
 		const controller = new AbortController();
@@ -196,7 +194,7 @@
 					? await encodeShareMedia(media, size, controller.signal)
 					: pngBytes;
 				if (run !== serial) return;
-				file = new File([bytes as Uint8Array<ArrayBuffer>], `${filename}.${media.extension}`, {
+				file = new File([bytes as Uint8Array<ArrayBuffer>], filename, {
 					type: media.mime
 				});
 				encoding = false;

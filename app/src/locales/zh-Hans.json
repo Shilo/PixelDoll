@@ -575,6 +575,29 @@
 		"refitIntro": "已从{from}的装备免费适配。请检查这些帧：",
 		"remakeToFit": "为{name}创建适配版本。",
 		"moveGaps": "朝向{directions}的部分{move}帧中不会显示该装备。",
+		"moveFollowed": "在{move}中，装备显示跟随其关节的近似帧。",
+		"clipFollowed": "近似：跟随其关节",
+		"followHeading": "动作中没有此装备的帧时",
+		"followHide": "隐藏",
+		"followJoint": {
+			"head": "跟随头部",
+			"neck": "跟随颈部",
+			"hand_r": "跟随右手",
+			"hand_l": "跟随左手",
+			"hip": "跟随腰部",
+			"foot_r": "跟随右脚",
+			"foot_l": "跟随左脚"
+		},
+		"turnWith": {
+			"forearm": "随前臂旋转",
+			"lowerLeg": "随小腿旋转",
+			"head": "随头部旋转",
+			"body": "随身体旋转"
+		},
+		"followNote": "显示其 Standing 帧，并随关节移动。生成该动作可获得准确的帧。",
+		"followHideNote": "在没有其帧的动作中隐藏。",
+		"followReset": "使用类别默认值",
+		"followUnavailable": "没有关节或没有可跟随的 Standing 帧的动作中仍会隐藏。",
 		"copyFrom": "从{name}复制",
 		"copyFrames": {
 			"other": "从{from}为{name}补充 {n} 个缺失帧，无需生成。"
@@ -757,6 +780,7 @@
 		"duplicateOutfitExportId": "其他套装已使用此导出 ID。",
 		"duplicateMoveExportId": "其他动作已使用此导出 ID。",
 		"defaultMoveExportId": "游戏从站立动作开始，因此它的导出 ID 始终为 standing。",
+		"bodyExportId": "身体的导出 ID 始终为 base。",
 		"characterIdConflict": "此工作区中的另一个角色正在使用此导出 ID。若要在同一游戏中使用两个角色，请为它们设置不同的 ID。",
 		"invalidName": "请输入 1 到 60 个字符的名称。",
 		"itemMissing": "此装备已不存在。",
@@ -803,6 +827,17 @@
 		"behindBody": "绘制在身体后方的部件会保持在身体后方。",
 		"drawOrderUndo": "新装备也会从这里开始绘制。撤销可恢复原状。",
 		"behaviorNote": "新装备如何附着，以及从哪里开始绘制。只会复制设置，不会复制装备。",
+		"movesWith": "跟随关节",
+		"movesWithNote": "在没有其帧的动作中，此处的装备可以跟随此关节。",
+		"joints": {
+			"head": "头部",
+			"neck": "颈部",
+			"hand_r": "右手",
+			"hand_l": "左手",
+			"hip": "腰部",
+			"foot_r": "右脚",
+			"foot_l": "左脚"
+		},
 		"right": "右",
 		"left": "左",
 		"creativeHint": "创意提示",
@@ -928,10 +963,8 @@
 		"favoriteSaveFailed": "无法保存收藏。请重试。",
 		"moveItemTo": "移至槽位",
 		"dragItem": "正在拖动{name}。请放到其他槽位。",
-
 		"moveItemBack": "返回物品操作",
 		"moveItemTookOff": "已卸下{names}。",
-
 		"itemMoved": "已将{name}移至{label}。",
 		"itemMoveBusy": "请先完成或丢弃相关生成，再移动此装备。",
 		"itemMoveChanged": "装备或槽位已变更。请重试。",
@@ -1253,7 +1286,8 @@
 		"notInHistory": "此步骤已不在历史记录中。",
 		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。",
 		"showWholeUnder": "完整显示下方的{name}",
-		"trimUnder": "裁剪下方的{name}"
+		"trimUnder": "裁剪下方的{name}",
+		"missingFrames": "更改{name}在无帧动作中的显示"
 	},
 	"export": {
 		"includesShared": "包含 {names} 的共享图像。",
@@ -1396,7 +1430,7 @@
 		},
 		"notes": {
 			"title": "导出说明",
-			"artworkWarning": "部分图像需要检查。使用前请查看导出说明。",
+			"artworkWarning": "部分美术素材需要检查。使用前请查看 README.txt。",
 			"checkArtwork": "使用前请检查此图像：{names}。",
 			"acceptedArtwork": "已接受的图像检查结果",
 			"acceptedFinding": "{item}（{view}）：{reason}",
@@ -1415,7 +1449,11 @@
 			"missingFacing": {
 				"other": "{item}缺少{view}的 {count} 帧中的 {missing} 帧"
 			},
-			"noFrames": "{item}没有{views}的帧"
+			"noFrames": "{item}没有{views}的帧",
+			"followed": "{item}在{moves}中跟随其关节（近似帧）",
+			"followedCheck": {
+				"other": "{item}：{count} 个跟随帧需要检查"
+			}
 		},
 		"recovery": {
 			"canDownloadSources": "你可以改为下载源 PNG。",
@@ -1737,7 +1775,7 @@
 		"failed": "无法下载{label}。",
 		"failedRetry": "无法下载{label}。请重试。",
 		"recoveryStarted": "完整导出不可用。源 PNG 下载已开始。",
-		"startedNotes": "下载已开始。请查看 ZIP 中的导出说明。",
+		"startedNotes": "下载已开始。请查看 ZIP 中的 README.txt。",
 		"started": "导出下载已开始。",
 		"paidStarted": "已开始下载付费结果。"
 	},
@@ -2049,7 +2087,6 @@
 		"plan": {
 			"selectedSeed": "运行此操作时会选择新的种子。",
 			"knownSelectedSeed": "仅已知字段。{seed}",
-			"proPrice": "Pro 没有价格报价：约 {range} 次生成，尺寸 {size} px，依据 {firstGens} 次生成（{firstSize} px）和 {secondGens} 次生成（{secondSize} px）的收据估算。",
 			"checkProgress": "检查生成进度",
 			"checkProgressNote": "对每个返回的任务 ID 重复；轮询不会提交生成。",
 			"downloadResults": "下载结果图像",
@@ -3162,6 +3199,9 @@
 	},
 	"stateGeneration": {
 		"ridingJointChecks": "包含在 {directions} 检查关节所需的 {gens} gens。",
+		"jointChecks": "包含 {gens} gens 用于测量其关节，让没有对应帧的装备可以跟随。",
+		"jointsUnmeasured": "State 已保存，但无法测量其关节，因此没有对应帧的装备在其中仍会隐藏。请在动作中调整其关节。",
+		"jointsPartly": "State 已保存，但部分朝向没有关节，因此没有对应帧的装备在其中仍会隐藏。请在动作中调整其关节。",
 		"continueIntro": "你可以完成从未提交的视角。已完成的视角将保留。",
 		"continueAccount": "请使用原来的 PixelLab 密钥重新连接，以继续生成此状态。",
 		"continueViews": "保留的视角：{kept}。待生成的视角：{remaining}。",
@@ -3386,7 +3426,6 @@
 			"discardDraft": "丢弃 {when} 的草稿",
 			"discardDraftBody": "所选草稿将被删除。",
 			"effect": "编辑身体后，装备可能会隐藏，直到检查其贴合情况。",
-
 			"titleFor": "Pixiful · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "后侧",
@@ -3731,7 +3770,6 @@
 		},
 		"someMoves": "{n} 个动作中的 {covered} 个",
 		"stateSetting": "{n} · {route}",
-		"flashAsPro": "按 Pro 计算",
 		"stateAssumed": "按你的状态设置",
 		"recordedUsage": "已记录用量",
 		"savedArtworkOnly": "仅已保存的美术",
@@ -3937,7 +3975,9 @@
 		"attackUp": "向上攻击",
 		"attackDown": "向下攻击",
 		"automaticClip": "自动：{clip}",
-		"automaticNone": "自动：无",
+		"automaticAsAttack": "自动：{clip}，作为攻击",
+		"automaticAsJump": "自动：{clip}，作为跳跃",
+		"automaticHold": "自动：保持姿势",
 		"sameAsAttack": "与攻击相同",
 		"sideAttackHelp": "在横版视图中向上或向下瞄准时，播放向上攻击或向下攻击。",
 		"notSaved": "游玩模式设置已更改，但此浏览器无法保存。",
@@ -3968,7 +4008,7 @@
 	},
 	"projectFolder": {
 		"title": "项目文件夹",
-		"hint": "将此角色的导出文件保存在你的游戏项目中。",
+		"hint": "将此角色的导出文件保存在你的游戏项目中。 导出警告见项目文件夹中的 README.txt。",
 		"choose": "选择文件夹…",
 		"change": "更换文件夹",
 		"stop": "取消关联",

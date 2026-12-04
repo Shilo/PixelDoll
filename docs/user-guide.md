@@ -135,7 +135,7 @@ A tile's icons sit in its top-left corner, up to four to a row, in this order, a
 | No-entry, red           | Can't be worn here (its tile dims)                                    |
 | Puzzle piece, amber     | Not fitted to this body                                               |
 | Warning triangle, amber | Check the fit, the item needs a look, or it was made for another body |
-| Clapperboard, amber     | Missing frames in some moves; it hides there                          |
+| Clapperboard, amber     | Missing frames in some moves that it can't follow; it hides there     |
 | Crossed-out eye, grey   | Hidden by another worn item (its tile dims)                           |
 
 Click, right-click, tap, or long-press a shared item to preview it and open its menu. The tile says
@@ -311,6 +311,10 @@ compare the weapon on the original body: removing the model's temporary body col
   what the checks found and fixes one view, and **Outfit** sets its layer order and which categories it hides while worn,
   with a preview of the outfit beside them. Headwear trims the hair under it to what hangs below its edge; turn on
   **Show all of Hair under it** for a crown or circlet that should leave the hair whole. Its own ⋮ has Recolor, Rename, Create a variant and Move to Trash.
+- **Moves without an item's frames:** instead of hiding there, an item can show its Standing frame moved with its joint
+  (**Follow**), and held items also turn with the forearm. Weapons, shields, headwear, hair, face and neck accessories and
+  back items follow by default; set **Hide** or **Follow** under **Moves & States** in Details. Followed frames are approximate
+  and exported as they look in Play mode; generate the move for exact frames. A move without joints still hides the item.
 - **Undo** and **Redo** are in the toolbar (Ctrl+Z, Ctrl+Shift+Z). Besides dressing, they cover renames, moving an item to
   another slot, the move description, Adjust frame, Directions, Fix frames and Match item colors. Each character keeps its
   own history while the page is open. A step that something newer has changed since (in this tab or another) is refused
@@ -471,13 +475,29 @@ In **Settings → Export**, **Include direction strips** adds horizontal PNGs to
 In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
 Linked project folders publish the same character asset paths and omit editable PixelDoll source.
 
+A layered ZIP holds `manifest.json`, a `README.txt` quick start, `AGENTS.md` for AI coding agents and these folders:
+
+- `layers/<item>/<move>.png`: one sheet per item and move. Rows are facing directions and columns are frames.
+  `layers/base/` is the character's body, and a part drawn behind the body ends in `.behind.png`.
+- `outfits/<outfit>/<move>.png`: the finished character per outfit, with **Include dressed character sheets**.
+- `strips/<item>/`: one PNG per direction row, with **Include direction strips**. GameMaker names sprites after these
+  files, such as `knight_red_cape_walk_south_c6e2_strip6.png`; the short code before `_strip6` belongs to the
+  character, so several characters can share one GameMaker project.
+- `.pixeldoll/`: the editable copy, with **Include PixelDoll project**.
+- A folder for the chosen engine, such as `godot/` or `unity/`.
+
+Folder and file names use the **Export ID** of each character, item, outfit and move, which starts as a readable form of
+its name. Change it in **Rename**; a game that already uses the old ID needs the new one. The body is always `base`,
+so an item you name Base exports as `base_2`. The downloaded ZIP is named after the display name, such as
+`Jorge.pixeldoll.zip`.
+
 Shared equipment used in the current look or a saved outfit ships with the ZIP.
 The Export sheet lists that artwork. Saving a look keeps the previewed artwork with the outfit so it can be worn after the
 source is removed. Save an outfit or add the item to Wardrobe to include it in linked project updates.
 Unused shared offers stay out of the export. Layered exports also include saved wardrobe items for equipment swaps.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
-`Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
+`README.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
 facing to inspect.
 If the selected format cannot be built, or the export is too large, **Download artwork ZIP** saves the source PNGs
 PixelDoll can read, along with a frame list. It does not include full alignment or game settings and is not a game-ready

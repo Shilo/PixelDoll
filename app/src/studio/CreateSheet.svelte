@@ -39,7 +39,7 @@
 		sideFacingAngleOf,
 		styleOf
 	} from './characterConfig.ts';
-	import { nameFrom, bodyQualityNote as plain } from './model.ts';
+	import { bodyQualityNote as plain } from './model.ts';
 	import {
 		ui,
 		creates,
@@ -122,9 +122,8 @@
 					}
 				}
 			: {}),
-		name:
-			d.name.trim() ||
-			(d.details ? nameFrom(d.details) : d.kind !== 'Not set' ? d.kind : 'My character'),
+		name: d.name.trim() || t('creationSettings.character'),
+		...(!d.name.trim() && { unnamed: true }),
 		seed: d.seed ? Number(d.seed) : 0,
 		size: d.body || 0,
 		frame: frameSize,

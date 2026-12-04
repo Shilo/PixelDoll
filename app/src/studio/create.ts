@@ -60,7 +60,7 @@ import {
 	standingRoom,
 	type FrameChange
 } from '../lib/rig/reframe.ts';
-import { defaultCharacterExportId, itemContent, retainMoveChoices } from '../lib/store/identity.ts';
+import { itemContent, retainMoveChoices } from '../lib/store/identity.ts';
 import { HEADROOM_MIN, buildRig } from '../lib/rig/freeze.ts';
 import { liftToFit, normalize, opaqueBox } from '../lib/rig/normalize.ts';
 import { maskIoU } from '../lib/image/similarity.ts';
@@ -271,12 +271,15 @@ import {
 } from './movePricing.ts';
 import { activityStateMessage } from './generationStatus.ts';
 import type { WhisperKey } from 'svelte-whisper';
+import en from '../locales/en.json';
 
 /** The form sends an exact prompt, frame, camera and explicit direction plan. */
 export const createMinimumTier = (spec: Pick<CreateSpec, 'sideFacingAngle'>) =>
 	spec.sideFacingAngle === 22.5 ? PIXMINIMAX_MINIMUM_TIER : 0;
 
 export interface CreateSpec {
+	/** Displayed using the locale's default label, with the same public alias stem in every language. */
+	unnamed?: true;
 	sideFacingAngle?: SideFacingAngle;
 	facingRerolls?: Partial<Record<HorizontalFacing, number>>;
 	reference?: ImageReference;
@@ -928,6 +931,8 @@ interface ClipOut {
 	measured: (Keypoint[] | undefined)[];
 	qa: ClipQa;
 	recs: JobRec[];
+	/** The joint checks of the returned frames, kept as receipts. */
+	checks: JobRec[];
 	processing?: ClipSource['processing'];
 }
 /** The raw skeleton-v3 body render action: the move's label, never the user's description, whose prop words were drawn
@@ -1011,9 +1016,10 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 		: { frames: rawFrames };
 	const frames = candidate.frames;
 	// Observation failures retain the generated art. Never re-roll it or silently freeze an incomplete rig.
+	const checks: JobRec[] = [];
 	const measured = await settledAll(
 		frames.map(async (f) => {
-			const k = await joints(f, true, j.signal, j.activityScope);
+			const k = await joints(f, true, j.signal, j.activityScope, (record) => checks.push(record));
 			j.tick();
 			return k;
 		}),
@@ -1043,6 +1049,7 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 		measured,
 		qa,
 		recs: [r],
+		checks,
 		...('processing' in candidate ? { processing: candidate.processing } : {})
 	};
 }
@@ -1230,6 +1237,7 @@ async function motion(
 ): Promise<{
 	keypoints: Keypoint[][];
 	record: JobRec;
+	checks: JobRec[];
 	motionEcho?: ClipSource['motionEcho'];
 	motionBridged?: number[];
 	short?: true;
@@ -1254,10 +1262,13 @@ async function motion(
 	const { motionEcho, short } = normalized,
 		seam = trimStandingSeam(normalized.frames, standing, loop),
 		frames = seam.frames;
+	const checks: JobRec[] = [];
 	const kps = await settledAll(
 		frames.map(async (f) => {
 			// An empty frame has no joints to measure; it is bridged from its neighbors or the view stops below.
-			const k = opaqueBox(f) ? await joints(f, true, signal, activityScope) : undefined;
+			const k = opaqueBox(f)
+				? await joints(f, true, signal, activityScope, (record) => checks.push(record))
+				: undefined;
 			tick();
 			return k;
 		}),
@@ -1290,6 +1301,7 @@ async function motion(
 	return {
 		keypoints: filled,
 		record: r,
+		checks,
 		...(motionEcho ? { motionEcho } : {}),
 		...(motionBridged.length ? { motionBridged } : {}),
 		...(short ? { short } : {})
@@ -1795,7 +1807,8 @@ async function placementOptions(
 /** Insert-only publication. Concurrent/recovered completion can never replace an already customized character. */
 export async function publishCreatedCharacter(
 	rec: StoredProject,
-	images: Map<Sha256, Img>
+	images: Map<Sha256, Img>,
+	unnamed = false
 ): Promise<string> {
 	if (!rec.creationSpec)
 		throw new LocalizedError(
@@ -1809,8 +1822,11 @@ export async function publishCreatedCharacter(
 			new Blob([(await encodePngBytes(im)) as Uint8Array<ArrayBuffer>], { type: 'image/png' })
 		);
 	try {
-		rec.manifest.exportId ??= defaultCharacterExportId(rec.id, rec.manifest.name);
-		await db.putCharacter(rec.id, rec, blobs);
+		const missingName = !rec.manifest.name.trim();
+		const record = missingName
+			? { ...rec, manifest: { ...rec.manifest, name: en.creationSettings.character } }
+			: rec;
+		await db.putCharacter(rec.id, record, blobs, unnamed || missingName ? 'character' : undefined);
 	} catch (error) {
 		if (!(await completedCreation(rec.id, rec.creationSpec))) throw error;
 	}
@@ -1840,6 +1856,7 @@ export async function createCharacter(
 	revision = queue.credentialRevision
 ): Promise<string> {
 	const projectId = spec.projectId ?? `rig-${crypto.randomUUID()}`;
+	const name = spec.name.trim() || en.creationSettings.character;
 	const activityScope = spec.activityScope ?? projectId;
 	if (!/^rig-[a-z0-9-]+$/.test(projectId))
 		throw new LocalizedError(
@@ -1945,8 +1962,8 @@ export async function createCharacter(
 	const base = await run(
 		draw,
 		{
-			text: `${spec.name} · creating`,
-			title: message('activity.titleDrawing', { name: spec.name })
+			text: `${name} · creating`,
+			title: message('activity.titleDrawing', { name })
 		},
 		'studio-base',
 		false,
@@ -2008,9 +2025,9 @@ export async function createCharacter(
 				const record = await run(
 					request,
 					{
-						text: `${spec.name} · slight turn ${d}`,
+						text: `${name} · slight turn ${d}`,
 						title: message('activity.titleFacingRotation', {
-							name: spec.name,
+							name,
 							direction: viewInline(d)
 						})
 					},
@@ -2117,7 +2134,7 @@ export async function createCharacter(
 		});
 	const manifest: Manifest = {
 		format: CURRENT_FORMAT,
-		name: spec.name,
+		name,
 		app: 'PixelDoll 0.1.0',
 		rig,
 		materials: [],
@@ -2158,7 +2175,7 @@ export async function createCharacter(
 	for (const d of Object.keys(rig.rest) as DirectionName[]) images.set(rig.rest[d]!.image, rest[d]);
 	for (const [d, image] of registrationViews) images.set(rig.rest[d]!.registrationImage!, image);
 	if (signal && dryRuns.get(signal)) throw new Unpaid('publish');
-	await publishCreatedCharacter(rec, images);
+	await publishCreatedCharacter(rec, images, spec.unnamed || !spec.name.trim());
 	db.askPersist();
 	return rec.id;
 }
@@ -4832,6 +4849,8 @@ async function bodyClip(
 	keypoints: Keypoint[][];
 	out: ClipOut;
 	motion?: JobRec;
+	/** The motion frames' joint checks. */
+	motionChecks?: JobRec[];
 	motionEcho?: ClipSource['motionEcho'];
 	motionBridged?: number[];
 }> {
@@ -4873,6 +4892,7 @@ async function bodyClip(
 	}
 	let keypoints: Keypoint[][],
 		source: JobRec | undefined,
+		motionChecks: JobRec[] | undefined,
 		motionEcho: ClipSource['motionEcho'],
 		motionBridged: number[] | undefined,
 		notes: FrameNotes | undefined;
@@ -4915,6 +4935,7 @@ async function bodyClip(
 		);
 		keypoints = result.keypoints;
 		source = result.record;
+		motionChecks = result.checks;
 		motionEcho = result.motionEcho;
 		motionBridged = result.motionBridged;
 		if (motionBridged || result.short)
@@ -4932,6 +4953,7 @@ async function bodyClip(
 		d,
 		keypoints,
 		...(source ? { motion: source } : {}),
+		...(motionChecks?.length ? { motionChecks } : {}),
 		...(motionEcho ? { motionEcho } : {}),
 		...(motionBridged ? { motionBridged } : {}),
 		out: await renderClip({
@@ -6095,8 +6117,15 @@ async function addBodyClip(
 	for (const [index, c] of clips.entries()) {
 		const produced = c.out.frames.map((_, i) => cellKey(spec.id, c.d, i) as CellKey);
 		const sources = [...extra[index], ...(c.motion ? [c.motion] : [])];
-		const idx = [...sources, ...c.out.recs].map(
-			(r, j) => baseIt.provenance.push(provOf(r, j >= sources.length ? produced : [])) - 1
+		// Joint checks are receipts too: they follow the render and produce no cell. Repeated frames share one check.
+		const checks = [
+			...new Map([...(c.motionChecks ?? []), ...c.out.checks].map((r) => [r.id, r])).values()
+		];
+		const idx = [...sources, ...c.out.recs, ...checks].map(
+			(r, j) =>
+				baseIt.provenance.push(
+					provOf(r, j >= sources.length && j < sources.length + c.out.recs.length ? produced : [])
+				) - 1
 		);
 		const reference = moveRequestReference(rec, spec, c.d)!;
 		const src: ClipSource = {
@@ -6496,7 +6525,7 @@ export async function saveCopy(
 	const m: Manifest = structuredClone(p.manifest);
 	m.name = name;
 	const id = `rig-${m.rig.baseHash.slice(7, 19)}`;
-	m.exportId = defaultCharacterExportId(id, name);
+	delete m.exportId;
 	if (await db.get('projects', id)) return id;
 	const images = new Map(p.images);
 	// The bundled demo explicitly supplies its standing source; imported characters never guess a move by name.
@@ -6557,18 +6586,21 @@ export async function saveCopy(
 			h.slice(7),
 			new Blob([(await encodePngBytes(im)) as Uint8Array<ArrayBuffer>], { type: 'image/png' })
 		);
-	await db.updateCharacter<StoredProject>(
-		id,
-		blobs,
-		(current) =>
-			current ?? {
+	try {
+		await db.putCharacter(
+			id,
+			{
 				id,
 				savedAt: new Date().toISOString(),
 				manifest: m,
 				skeletons: {},
 				rigQa: { warnings: [], pivotFrom: '', tracks: [] },
 				origin: 'studio'
-			}
-	);
+			} satisfies StoredProject,
+			blobs
+		);
+	} catch (error) {
+		if (!(await db.get('projects', id))) throw error;
+	}
 	return id;
 }

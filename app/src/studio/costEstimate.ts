@@ -41,7 +41,7 @@ import {
 	type RecordedCost
 } from '../lib/store/generation.ts';
 import { spentUsd, usdOf, type Rate } from '../lib/pixellab/plans.ts';
-import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
+import { MOVE_TEMPLATES, proFlashImageGens } from '../lib/pixellab/routes.ts';
 import {
 	EST,
 	estimate,
@@ -50,13 +50,19 @@ import {
 	isAuthoredAction,
 	itemJointHashes,
 	moveEstimate,
-	moveFrames
+	moveFrames,
+	moveTemplate,
+	registrableRig,
+	STANDING_REGISTRATION_GENS
 } from './movePricing.ts';
 import { moveFrameCounts, type MoveAnimationModel } from './moveAnimationOptions.ts';
 import { moveReferenceView, resolveMoveSource } from './moveSource.ts';
 import {
+	customShapes,
+	DRAWN_ART_RATIO,
 	managedStateCost,
 	planStateGeneration,
+	ridingStateCost,
 	type StateGenerationModel
 } from './stateGenerationPlan.ts';
 import { promptSuggestionDefaults } from './promptSuggestionDefaults.ts';
@@ -95,10 +101,13 @@ export interface CostItem {
 	/** Copied from another character or bundled with the demo: its saved art cost this character nothing. */
 	inherited: boolean;
 }
-/** A State's route as saved: a local capture is free; Pro Flash has no offline price and is estimated as Pro. */
-export type StateRoute = StateGenerationModel | 'managed' | 'capture';
-/** The route added States take: the latest generated one, or the State settings when none is saved. */
-export type AddedStateRoute = { route: Exclude<StateRoute, 'capture'>; assumed: boolean };
+/** A State's route as saved: a local capture is free; a riding State poses each facing with skeleton-v3. */
+export type StateRoute = StateGenerationModel | 'managed' | 'riding' | 'capture';
+/** The route added States take: the latest generated one (riding States need a mount), or the State settings. */
+export type AddedStateRoute = {
+	route: Exclude<StateRoute, 'capture' | 'riding'>;
+	assumed: boolean;
+};
 export interface CostCharacter {
 	id: string;
 	kind: 'character' | 'demo' | 'copy' | 'new';
@@ -110,6 +119,9 @@ export interface CostCharacter {
 	items: CostItem[];
 	states: StateRoute[];
 	addedState: AddedStateRoute;
+	/** PixelLab holds the character's Standing views, so managed States and template moves can use them. A character
+	 *  drawn here is registered by its first template move. */
+	registered: boolean;
 	moveModel: MoveAnimationModel;
 	/** Settings > Creation > Moves: the fitting choice used to price new work. */
 	itemDrawing: ItemDrawing;
@@ -135,7 +147,7 @@ export interface CostInputs {
 	/** Move coverage by item index, where the user narrowed it. */
 	coverage: Record<number, Coverage>;
 }
-export const DEFAULT_RETRIES = 2;
+export const DEFAULT_RETRIES = 1;
 
 // ---------- reading a character ----------
 const CREATORS: Record<string, Exclude<CharacterModel, 'v3'> | undefined> = {
@@ -151,8 +163,12 @@ const STATE_ROUTES: Record<string, StateRoute> = {
 	'/edit-animation-v2': 'pro',
 	'/transfer-outfit-v2': 'pro',
 	'/edit-image-pixen': 'pixen',
-	'/edit-image-pro-flash': 'pro-flash'
+	'/edit-image-pro-flash': 'pro-flash',
+	'/animate-with-skeleton-v3': 'riding'
 };
+/** Pro Flash's edit canvases as PixelLab offers them (GET /pro-flash/capabilities, 2026-12-04): custom sizes from 32 to
+ *  256 px in 4 px steps, which include every native preset. The live State flow reads them before it quotes. */
+const FLASH_EDIT_SHAPES = customShapes({ width: 32, height: 32 }, { width: 256, height: 256 }, 4);
 const drawnOf = (directions: readonly RigDirection[]) =>
 	directions.filter((d) => !d.mirrorOf).map((d) => d.id);
 export const isMove = (a: RigAnimation) => a.kind !== 'state' && a.id !== DEFAULT_MOVE;
@@ -241,10 +257,14 @@ export function characterOf(
 	const size = created?.params?.image_size;
 	const states = m.rig.animations.filter((a) => a.kind === 'state' && a.id !== DEFAULT_MOVE);
 	const routes = states.map(stateRoute);
-	const generated = routes.filter((r): r is AddedStateRoute['route'] => r !== 'capture');
+	const generated = routes.filter(
+		(r): r is AddedStateRoute['route'] => r !== 'capture' && r !== 'riding'
+	);
 	const kind = id.startsWith('fixture:') ? 'demo' : hasBundledArtwork(base) ? 'copy' : 'character';
+	const drawn = !!created && kind === 'character';
+	// A drawn character becomes registered with its first template move; characterCost prices it as unregistered otherwise.
 	const defaultState =
-		registered &&
+		(registered || drawn) &&
 		!m.rig.sideFacingAngle &&
 		defaults.stateModel === 'pro' &&
 		m.rig.animations.some((a) => a.id === DEFAULT_MOVE)
@@ -281,6 +301,7 @@ export function characterOf(
 		addedState: generated.length
 			? { route: generated.at(-1)!, assumed: false }
 			: { route: defaultState, assumed: true },
+		registered,
 		moveModel: defaults.moveModel,
 		itemDrawing: defaults.itemDrawing,
 		itemModel: defaults.itemModel,
@@ -334,6 +355,7 @@ export function newCharacter(
 			route: defaults.stateModel === 'pro' ? 'managed' : defaults.stateModel,
 			assumed: true
 		},
+		registered: false,
 		moveModel: defaults.moveModel,
 		itemDrawing: defaults.itemDrawing,
 		itemModel: defaults.itemModel,
@@ -359,18 +381,23 @@ const SUGGESTED = promptSuggestionDefaults.move.flatMap((s) => (s.action ? [s.ac
 
 /** The moves added after the saved ones: the Moves sheet's suggestions it has not made yet, in the sheet's order, then
  *  copies of its most common move (an eight-frame described move when it has none). */
-export function addedMoves(c: CostCharacter): { suggested: BodySpec[]; typical: BodySpec } {
+export function addedMoves(
+	c: CostCharacter,
+	drawn: readonly DirectionName[] = drawnOf(c.manifest.rig.directions)
+): { suggested: BodySpec[]; typical: BodySpec } {
 	const model = c.moveModel;
 	const taken = new Set(c.manifest.rig.animations.map((a) => a.id));
+	// A character drawn here takes its suggestions' templates where PixelLab holds it or Studio can register it for these
+	// facings; an imported one may not be registered, so it is priced on the standalone route.
+	const managed =
+		c.setup.kind === 'draw' && (c.registered || registrableRig(c.manifest.rig, drawn));
 	const suggested = SUGGESTED.filter((action) => !taken.has(action)).map((action): BodySpec => ({
 		id: action,
 		action,
 		frames: 8,
 		animation: { model },
-		// A character drawn here is registered with PixelLab, so its suggestions take their template where one exists; an
-		// imported one may not be, so it is priced on the standalone route.
 		...(model === 'skeleton-v3' && !isAuthoredAction(action)
-			? { motionSource: c.setup.kind === 'draw' ? ('managed' as const) : ('standalone' as const) }
+			? { motionSource: managed ? ('managed' as const) : ('standalone' as const) }
 			: {})
 	}));
 	const counts = new Map<string, { spec: BodySpec; n: number }>();
@@ -457,7 +484,7 @@ export function characterCost(
 	const bundledArt = c.kind === 'demo' || c.kind === 'copy';
 	const seeded = drawnOf(c.manifest.rig.directions);
 	const original = c.manifest;
-	const added = addedMoves(c);
+	const added = addedMoves(c, drawn);
 	const savedMoves = Math.min(inputs.moves, c.moves.length);
 	const suggestedEnd = Math.min(inputs.moves, c.moves.length + added.suggested.length);
 	const editedFrames = (index: number) => inputs.frames[index] !== undefined;
@@ -820,7 +847,14 @@ export function characterCost(
 		const needsNewStandingView = drawn.some((dir) => !seeded.includes(dir) && !item.dressed?.[dir]);
 		if (saved && !canExtend && (toGo > 0 || needsNewStandingView)) {
 			checks.clear();
-			const fresh = { ...item, id: `${item.id}#remake`, route: undefined, dressed: undefined };
+			// A new design gets the chroma key design() prices it with, so its fits can be skeleton posed like any new item.
+			const fresh = {
+				...item,
+				id: `${item.id}#remake`,
+				key: item.key ?? 'green',
+				route: undefined,
+				dressed: undefined
+			};
 			const remade =
 				design(fresh) +
 				listed
@@ -857,17 +891,54 @@ export function characterCost(
 		...(generic ? [{ gens: generic.gens * genericCount, toGo: generic.toGo * genericCount }] : [])
 	]);
 
-	// States: saved ones at their own route, added ones at the character's latest route.
+	// A drawn character PixelLab does not hold yet is registered once, by its first new template move.
+	const registers =
+		!free &&
+		!c.registered &&
+		c.setup.kind === 'draw' &&
+		[...listed, ...(typicalCount > 0 ? [typicalIndex] : [])].some(
+			(index) => !savedMoveAt(index) && !!moveTemplate(specAt(index))
+		);
+	const registration = registers ? STANDING_REGISTRATION_GENS : 0;
+	// States: saved ones at their own route, added ones at the character's latest route. Managed States need the
+	// registered Standing views (a saved managed State proves them); without them Pro edits the images instead.
+	const addedRoute =
+		c.addedState.route === 'managed' && c.addedState.assumed && !c.registered && !registers
+			? 'pro'
+			: c.addedState.route;
 	const cellSize = { width: rig.cell.w, height: rig.cell.h };
 	const stateGens = (route: StateRoute): number => {
 		if (route === 'capture') return 0;
-		if (route === 'managed') return managedStateCost(cellSize).maxGenerations;
-		const plan = planStateGeneration({ model: route, cellSize, facingIds: drawn });
+		if (route === 'riding') return ridingStateCost(drawn.length).maxGenerations;
+		// The State sheet measures the parent's artwork; a drawn character's body size forecasts it.
+		if (route === 'managed')
+			return managedStateCost(
+				cellSize,
+				c.setup.kind === 'draw' ? c.setup.size * DRAWN_ART_RATIO : undefined
+			).maxGenerations;
+		const plan = planStateGeneration({
+			model: route,
+			cellSize,
+			facingIds: drawn,
+			...(route === 'pro-flash' ? { flashNativeShapes: FLASH_EDIT_SHAPES } : {})
+		});
 		if (plan.kind === 'ready' && plan.cost) return plan.cost.maxGenerations;
+		// The live flow quotes each Pro Flash canvas before it generates; offline, the quote's size bands price it.
+		if (plan.kind === 'ready' && plan.endpoint === '/edit-image-pro-flash')
+			return plan.batches.reduce(
+				(sum, batch) =>
+					sum +
+					proFlashImageGens(
+						batch.transport === 'sheet'
+							? Math.max(batch.canvas.width, batch.canvas.height)
+							: Math.max(rig.cell.w, rig.cell.h)
+					),
+				0
+			);
 		return route === 'pro' ? 0 : stateGens('pro');
 	};
 	const addedStates = Math.max(0, inputs.states - c.states.length);
-	const addedEach = free ? 0 : stateGens(c.addedState.route);
+	const addedEach = free ? 0 : stateGens(addedRoute);
 	const statesLine = sumLines([
 		...c.states
 			.slice(0, inputs.states)
@@ -902,6 +973,17 @@ export function characterCost(
 	const jointGens = sharedChecks.size * EST;
 	items.gens += jointGens;
 	items.toGo += jointGens;
+	// A generated State gets its drawn facings' joints measured once it is saved, so gear can follow it (joint-follow.md);
+	// riding States are posed on known joints. Measured once per saved State, so outside retries.
+	const measured = (route: StateRoute) => !free && route !== 'capture' && route !== 'riding';
+	const measuring = +(drawn.length * EST).toFixed(2);
+	const addedMeasuring = measured(addedRoute) ? measuring * addedStates : 0;
+	states.gens +=
+		c.states.slice(0, inputs.states).filter(measured).length * measuring + addedMeasuring;
+	states.toGo += addedMeasuring;
+	// Registration is bought once; a retried move reuses it.
+	moves.gens += registration;
+	moves.toGo += registration;
 	return {
 		attempts,
 		drawn,
@@ -911,7 +993,7 @@ export function characterCost(
 		itemJointGens: jointGens,
 		states: {
 			...states,
-			route: c.addedState.route,
+			route: addedRoute,
 			assumed: c.addedState.assumed
 		},
 		total: setup.gens + moves.gens + items.gens + states.gens,

@@ -572,6 +572,7 @@ test('a synced revival keeps its local receipts and drafts while applying the pu
 
 test('a deleted character restores without Undo history whose artwork is gone', async () => {
 	const { record } = await withHistory();
+	record.manifest.exportId = 'published_character';
 	const entry = deletedEntry({
 		kind: 'character',
 		record,
@@ -581,9 +582,9 @@ test('a deleted character restores without Undo history whose artwork is gone', 
 	});
 	saved.projects.set(entry.id, entry);
 	await restoreCharacter(entry.id, { copyName: (name) => `${name} copy` });
-	const hat = (saved.projects.get(record.id) as StoredProject).manifest.items.find(
-		(item) => item.id === 'hat'
-	)!;
+	const restored = saved.projects.get(record.id) as StoredProject;
+	expect(restored.manifest.exportId).toBe('published_character');
+	const hat = restored.manifest.items.find((item) => item.id === 'hat')!;
 	expect(hat.frameEdits?.map((edit) => edit.id)).toEqual(['kept']);
 	expect(hat.paletteRepairs).toEqual([]);
 	expect(saved.projects.has(entry.id)).toBe(false);
@@ -692,7 +693,7 @@ test('outfit-only artwork follows its last saved look into and out of Trash', as
 	const { preset } = await restoreOutfitEntry(entry.id);
 	expect(preset).toEqual(look);
 	const restored = saved.projects.get(live.id) as StoredProject;
-	expect(restored.manifest.items.filter(outfitOnlyItem)).toEqual([hat]);
+	expect(restored.manifest.items.filter(outfitOnlyItem)).toEqual([{ ...hat, exportId: 'hat' }]);
 	expect(restored.manifest.materials.some(({ owner }) => owner === hat.id)).toBe(true);
 	expect(saved.projects.has(entry.id)).toBe(false);
 });
@@ -1257,6 +1258,7 @@ test('restoring a character as a copy retargets its Shop plans and keeps its fol
 	expect(id).not.toBe(record.id);
 	await expect(deleteForever(character.id)).resolves.toBeUndefined();
 	const copied = saved.projects.get(id) as StoredProject;
+	expect(copied.manifest.exportId).toBe('fixture_copy');
 	expect(copied.itemVariations?.[liveId]).toMatchObject({
 		plan: { rigId: id },
 		finishes: {

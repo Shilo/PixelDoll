@@ -13,14 +13,19 @@ export function variantOf(manifest, variants, id, seen = new Set()) {
 	seen.add(id);
 	return material.linkTo
 		? variantOf(manifest, variants, material.linkTo, seen)
-		: (variants[id] ?? material.defaultVariant);
+		: ((Object.hasOwn(variants, id) ? variants[id] : undefined) ?? material.defaultVariant);
+}
+
+/** @param {ColorMaterial} material @param {string} name */
+export function storedVariantRamp(material, name) {
+	return Object.hasOwn(material.variants, name) ? material.variants[name] : undefined;
 }
 
 /** @type {WeakMap<ColorImg, {sig: string, idx: Int16Array, table?: string, out?: ColorImg}>} */
 const cache = new WeakMap();
 
 /** @param {import('./types.d.ts').Project} p @param {ColorSelections} variants @param {(material: ColorMaterial, name: string) => ColorHex[] | undefined} [resolveRamp] @returns {import('./types.d.ts').Project} */
-export function recolor(p, variants, resolveRamp = (material, name) => material.variants[name]) {
+export function recolor(p, variants, resolveRamp = storedVariantRamp) {
 	const m = p.manifest;
 	let images = null;
 	const layerImages = new Map();
@@ -74,12 +79,7 @@ export function recolor(p, variants, resolveRamp = (material, name) => material.
 }
 
 /** @param {ColorManifest} manifest @param {ColorItem} item @param {ColorSelections} variants @param {(material: ColorMaterial, name: string) => ColorHex[] | undefined} [resolveRamp] */
-function materialPalette(
-	manifest,
-	item,
-	variants,
-	resolveRamp = (material, name) => material.variants[name]
-) {
+function materialPalette(manifest, item, variants, resolveRamp = storedVariantRamp) {
 	const table = new Map();
 	for (const id of item.materials) {
 		const material = manifest.materials.find(

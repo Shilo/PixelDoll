@@ -661,6 +661,7 @@ test('an imported ZIP lists only its own items, and a name in use is kept as “
 	}))!;
 	const name = hatOf(target).name;
 	expect(item.name).toBe(`${name} 2`);
+	expect(item.exportId).toBe(`${itemExportId(hatOf(target))}_2`);
 	expect(item.copiedFrom).toEqual({
 		id: 'zip:friend',
 		name: 'Friend',
@@ -734,14 +735,14 @@ test('the exported runtime equips an unfitted copy and draws it exactly as the a
 
 	// The separate editable copy preserves the saved representation for a PixelDoll round-trip.
 	const exported: Project = {
-		manifest: JSON.parse(new TextDecoder().decode(file('source/project.json'))).manifest,
+		manifest: JSON.parse(new TextDecoder().decode(file('.pixeldoll/project.json'))).manifest,
 		images: new Map()
 	};
 	for (const h of new Set([hash, ...item.layers[0].cells!.rest!.south!.filter((x) => !!x)]))
 		exported.images.set(
 			h!,
 			await decodePng(
-				new Blob([file(`source/cells/${h!.slice(7)}.png`) as Uint8Array<ArrayBuffer>])
+				new Blob([file(`.pixeldoll/cells/${h!.slice(7)}.png`) as Uint8Array<ArrayBuffer>])
 			)
 		);
 	const runtime = new Function(

@@ -12,6 +12,7 @@ import { runtimeSources } from '../../src/lib/runtime/sources.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
 import { exportPlayRoles } from '../../src/studio/experience/liveViews.ts';
 import { experience } from '../../src/studio/experience/state.svelte.ts';
+import { SHEET_LAYOUT } from '../../src/lib/store/manifest.ts';
 
 vi.hoisted(() => Object.assign(globalThis, { $state: <T>(value: T) => value }));
 
@@ -88,7 +89,7 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 		return [...data.slice((y * w + x) * 4, (y * w + x) * 4 + 4)];
 	};
 	expect(pixel(20, 19)).toEqual([0, 0, 255, 127]);
-	const baked = await decodePngBytes(files.get('sprites/outfits/default/walk.png')!);
+	const baked = await decodePngBytes(files.get('outfits/default/walk.png')!);
 	for (let row = 0; row < frame.h; row++) {
 		const from = ((2 * frame.h + row) * baked.w + frame.w) * 4;
 		expect(frame.data.subarray(row * frame.w * 4, (row + 1) * frame.w * 4)).toEqual(
@@ -98,7 +99,7 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 	doll.setVariants({});
 	expect(pixel(20, 19)).toEqual([255, 0, 0, 127]);
 	expect(other.layers().at(-1).colors.get(0x787878)).toBe(0x0000ff);
-	doll.setVariants({ hat: '' });
+	doll.setVariants({ hat_1: '' });
 	expect(pixel(20, 19)).toEqual([120, 120, 120, 127]);
 	doll.update(80);
 	doll.play('walk', 'east');
@@ -238,20 +239,20 @@ test('compact exports store mirrored views once and every runtime frame matches 
 	const manifest = (files: Map<string, Uint8Array>) =>
 		JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
 	expect(manifest(compactFiles).export).toMatchObject({
-		layout: 'pixeldoll-sheets/3',
+		layout: SHEET_LAYOUT,
 		rows: ['south', 'east', 'north']
 	});
-	expect(manifest(bakedFiles).export.layout).toBe('pixeldoll-sheets/2');
+	expect(manifest(bakedFiles).export.layout).toBe(SHEET_LAYOUT);
 	expect(manifest(bakedFiles).export.rows).toBeUndefined();
 	for (const [name, data] of compactFiles)
-		if (name.startsWith('sprites/')) {
+		if (name.startsWith('layers/') || name.startsWith('outfits/')) {
 			const compact = await decodePngBytes(data),
 				baked = await decodePngBytes(bakedFiles.get(name)!);
 			expect(compact.h * 4, name).toBe(baked.h * 3);
 		}
 	// Strips are standalone images for tools that never read the manifest: every view keeps one.
 	const strips = (files: Map<string, Uint8Array>) =>
-		[...files.keys()].filter((name) => name.startsWith('extras/strips/')).sort();
+		[...files.keys()].filter((name) => name.startsWith('strips/')).sort();
 	expect(strips(compactFiles)).toEqual(strips(bakedFiles));
 	expect(strips(compactFiles).some((name) => name.includes('_west_'))).toBe(true);
 	const compact = await loadExport(compactFiles),
@@ -282,7 +283,7 @@ test('a mirrored view with its own artwork keeps its sheet rows', async () => {
 	expect(result.errors).toEqual([]);
 	const files = new Map(result.entries.map(({ name, data }) => [name, data]));
 	const { export: info } = JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
-	expect(info.layout).toBe('pixeldoll-sheets/2');
+	expect(info.layout).toBe(SHEET_LAYOUT);
 	expect(info.rows).toBeUndefined();
 	const { doll } = await loadExport(files);
 	doll.play('walk', 'west', true);
@@ -382,7 +383,7 @@ test('Play mode roles export as fallback chains and play through resolveRole and
 	const strollAttack = manifest.rig.animations.find(
 		(a: { id: string }) => a.id === 'stroll-attack'
 	);
-	expect(strollAttack).toMatchObject({ cells: 3, loop: true });
+	expect(strollAttack).toMatchObject({ cells: 3, loop: false });
 	expect(
 		strollAttack.frames.map((f: { ms: number }) => f.ms).reduce((a: number, b: number) => a + b)
 	).toBeGreaterThanOrEqual(280);

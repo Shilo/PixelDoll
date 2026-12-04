@@ -133,7 +133,7 @@ test('exports add each as a one-shot clip over the same artwork, coverage and an
 	// "walk-attack" is taken by the character's own clip, so the derived one is numbered.
 	expect(ids.get('walk~attack')).toBe('walk-attack_2');
 	const clip = out.manifest.rig.animations.find((a) => a.id === 'walk-attack_2') as RigAnimation;
-	expect(clip).toMatchObject({ cells: 3, loop: true, frames: attack.frames });
+	expect(clip).toMatchObject({ cells: 3, loop: false, frames: attack.frames });
 	expect(clip.moveLoop).toBeUndefined();
 	for (const item of out.manifest.items) {
 		const cells = item.layers[0].cells!;
@@ -142,4 +142,18 @@ test('exports add each as a one-shot clip over the same artwork, coverage and an
 	}
 	// The source project is untouched.
 	expect(project.manifest.rig.animations.some((a) => a.id === 'walk-attack_2')).toBe(false);
+});
+
+test('a missing source frame stays a gap in the derived clip, never authored transparency', async () => {
+	const project = await walking(eight);
+	const item = project.manifest.items.find((it) => it.id !== project.manifest.rig.baseItem)!;
+	const attack = deriveClip(project, 'walk~attack')!;
+	const gap = attack.cells.east![1];
+	delete item.layers[0].cells!.walk.east![gap];
+	const { project: out } = addDerivedClips(project, [attack]);
+	const row = out.manifest.items.find((it) => it.id === item.id)!.layers[0].cells!['walk-attack']
+		.east!;
+	expect(row).toHaveLength(attack.cells.east!.length);
+	expect(Object.hasOwn(row, 1)).toBe(false);
+	expect(Object.hasOwn(row, 0)).toBe(true);
 });

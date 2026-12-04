@@ -51,7 +51,11 @@ import {
 	stateReviewReceipts
 } from './stateRecovery.ts';
 import { groundToSource } from './stateGrounding.ts';
+import { measureNewStateJoints } from './stateJointFit.ts';
+import { EST } from './movePricing.ts';
 import {
+	artworkSide,
+	customShapes,
 	localStateCost,
 	managedStateCost,
 	planStateGeneration,
@@ -83,6 +87,8 @@ export interface StateAttempt {
 	/** Made from the Riding pose idea, so the review checks it as a riding stance. */
 	riding?: boolean;
 	plan: ReadyStatePlan & { cost: StateGenerationCost };
+	/** Approved in the shown price: measuring the saved State's joints so gear can follow it, with the approving account. */
+	measureJoints?: ApprovedMeasuring;
 	continuation?: {
 		model: StateGenerationModel;
 		description: string;
@@ -119,6 +125,8 @@ export interface PreparedState {
 	plan?: StateAttempt['plan'];
 	cost: StateGenerationCost;
 	jointFit?: { quote: Awaited<ReturnType<typeof quoteItemJoints>>; directions: DirectionName[] };
+	/** Generations included in `cost` to measure the new State's joints once it is saved (joint-follow.md). */
+	measureJoints?: number;
 	parentName?: string;
 }
 
@@ -146,6 +154,7 @@ export interface StateReview {
 	ungrounded: Partial<Record<DirectionName, Img>>;
 	provenance: ReturnType<typeof provOf>[];
 	childId?: string;
+	measureJoints?: ApprovedMeasuring;
 }
 
 type StateErrorKey =
@@ -271,11 +280,8 @@ export async function flashShapes(reference: boolean) {
 		typeof step === 'number' &&
 		Number.isSafeInteger(step) &&
 		step >= 4
-	) {
-		for (let width = minimum.width; width <= maximum.width; width += step)
-			for (let height = minimum.height; height <= maximum.height; height += step)
-				shapes.push({ width, height });
-	}
+	)
+		shapes.push(...customShapes(minimum, maximum, step));
 	return shapes;
 }
 
@@ -315,6 +321,25 @@ function costWithJoints(cost: StateGenerationCost, jointFit: PreparedState['join
 			}
 		: cost;
 }
+
+interface ApprovedMeasuring {
+	generations: number;
+	/** continuationCredential of the account that approved it: another account never pays for it. */
+	credential: string;
+}
+
+/** A State drawn without a skeleton gets its joints measured once saved, so gear can follow it: one check per drawn facing. */
+const measuringOf = ({ endpoint, source }: { endpoint: string; source: { views: unknown[] } }) =>
+	endpoint === '/animate-with-skeleton-v3' ? undefined : +(source.views.length * EST).toFixed(2);
+
+const withMeasuring = (cost: StateGenerationCost, generations: number | undefined) =>
+	generations
+		? {
+				kind: 'estimate' as const,
+				minGenerations: +(cost.minGenerations + generations).toFixed(2),
+				maxGenerations: +(cost.maxGenerations + generations).toFixed(2)
+			}
+		: cost;
 
 async function routeRidingState(
 	rec: StoredProject,
@@ -408,7 +433,7 @@ async function routeState(
 	const cost =
 		candidate.cost ??
 		(candidate.endpoint === '/create-character-state'
-			? managedStateCost(source.size)
+			? managedStateCost(source.size, artworkSide(source.views.map(({ image }) => image)))
 			: await flashCost(candidate));
 	return {
 		source,
@@ -464,7 +489,10 @@ export async function quoteStateModels(
 								model,
 								input.reference
 							);
-				return [model, costWithJoints(routed.cost, routed.jointFit)] as const;
+				return [
+					model,
+					withMeasuring(costWithJoints(routed.cost, routed.jointFit), measuringOf(routed))
+				] as const;
 			} catch {
 				return [model, null] as const;
 			}
@@ -527,7 +555,11 @@ async function prepareStatePlan(
 			'PixelLab could not confirm this account. Check your connection and try again.',
 			'connect'
 		);
-	for (const route of [endpoint, ...(jointFit?.quote.generations ? ['/estimate-skeleton'] : [])]) {
+	const measureJoints = measuringOf({ endpoint, source });
+	for (const route of [
+		endpoint,
+		...(jointFit?.quote.generations || measureJoints ? ['/estimate-skeleton'] : [])
+	]) {
 		const restriction = planRestriction(app.balance, {
 			method: 'POST',
 			endpoint: route,
@@ -548,8 +580,9 @@ async function prepareStatePlan(
 		sourceVersion: source.version,
 		keyRevision,
 		plan: candidate && { ...candidate, cost },
-		cost: costWithJoints(cost, jointFit),
+		cost: withMeasuring(costWithJoints(cost, jointFit), measureJoints),
 		jointFit,
+		...(measureJoints && { measureJoints }),
 		parentName
 	};
 }
@@ -687,7 +720,8 @@ async function readReview(
 		token: attempt.token,
 		sourceVersion: attempt.sourceVersion,
 		endpoint: plan.endpoint,
-		provenance: records.map((record) => provOf(record))
+		provenance: records.map((record) => provOf(record)),
+		...(attempt.measureJoints && { measureJoints: attempt.measureJoints })
 	};
 }
 
@@ -817,7 +851,13 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		...(riding && { riding }),
 		source: { ...sourceFrame },
 		sourceVersion: source.version,
-		plan
+		plan,
+		...(prepared.measureJoints && {
+			measureJoints: {
+				generations: prepared.measureJoints,
+				credential: await continuationCredential(token)
+			}
+		})
 	};
 	const seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 	const parentLooks = characterLooks(rec);
@@ -1278,4 +1318,21 @@ async function publishState(review: StateReview, riding: boolean): Promise<void>
 	ui.frame = 0;
 	ui.tab = 'states';
 	toast(message(riding ? 'stateGeneration.savedRiding' : 'stateGeneration.saved'));
+	if (review.measureJoints) void measureApproved(projectId, id, review.token, review.measureJoints);
+}
+
+/** Measure only with the account that approved the price; another account or none leaves the State to fit from Moves. The
+ *  key revision is taken before the check, so a key changed during it is refused rather than charged. */
+async function measureApproved(
+	projectId: string,
+	stateId: string,
+	token: string,
+	{ generations, credential }: ApprovedMeasuring
+) {
+	const keyRevision = getKeyRevision();
+	const same = await continuationCredential(token).then(
+		(now) => now === credential,
+		() => false
+	);
+	return measureNewStateJoints(projectId, stateId, same ? { generations, keyRevision } : undefined);
 }

@@ -10,6 +10,7 @@ import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
+import { defaultCharacterExportId, savedCharacterExportId } from '../../src/lib/store/identity.ts';
 
 afterEach(() => vi.restoreAllMocks());
 const spec: CreateSpec = {
@@ -88,6 +89,27 @@ test('new attempt publication never replaces a customized character with the sam
 	expect(records.size).toBe(2);
 	expect(records.get(old.id)).toEqual(old);
 	expect(put.mock.calls[0][0]).toBe(spec.projectId);
+});
+
+test('saved character aliases drop legacy record suffixes and preserve chosen aliases', () => {
+	const id = 'rig-abc-123456789012';
+	expect(savedCharacterExportId(id, 'Jórge', 'character_123456789012')).toBe('jorge');
+	expect(savedCharacterExportId(id, 'Jórge', 'original_label_123456789012')).toBe('jorge');
+	expect(savedCharacterExportId(id, 'Jórge', 'hero_123456789013')).toBe('hero_123456789013');
+	expect(defaultCharacterExportId('Jórge', new Set(['jorge', 'jorge_2']))).toBe('jorge_3');
+});
+
+test('an unnamed creation publishes the default label and uses character as its alias stem', async () => {
+	const next = project(spec.projectId!, await fingerprint(spec));
+	next.manifest.name = ' ';
+	const insert = vi.spyOn(db, 'putCharacter').mockResolvedValue();
+	await publishCreatedCharacter(next, new Map());
+	expect(insert).toHaveBeenCalledWith(
+		next.id,
+		expect.objectContaining({ manifest: expect.objectContaining({ name: 'Character' }) }),
+		new Map(),
+		'character'
+	);
 });
 
 test('concurrent same-attempt completion keeps the published winner and customized state byte-for-byte', async () => {

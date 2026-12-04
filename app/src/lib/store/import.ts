@@ -23,7 +23,7 @@ import { roomFrame, standingRoom } from '../rig/reframe.ts';
 import type { CellKey, Layer, Manifest, Project } from './manifest.ts';
 import { CURRENT_FORMAT, supportedFormat } from './manifest.ts';
 import type { StoredProject } from './project.ts';
-import { checkExportIdentity, defaultCharacterExportId } from './identity.ts';
+import { checkExportIdentity } from './identity.ts';
 import { unzip, type ZipEntry } from './zip.ts';
 import {
 	DROPPED_EDIT_HISTORY,
@@ -352,7 +352,8 @@ export async function readCharacterZip(
 	equipment?: (stateIds: readonly string[]) => Promise<ReadonlyMap<string, Uint8Array>>
 ): Promise<ImportedCharacter> {
 	let files = await unzip(bytes);
-	// Downloads often wrap the character in one enclosing folder.
+	// Layered exports put their editable copy under .pixeldoll/. Other downloads may wrap it
+	// in one enclosing folder. Locate the project root in either case.
 	if (!['project.json', 'metadata.json'].some((p) => files.has(p))) {
 		const roots = [...files.keys()].filter((p) => /\/(project|metadata)\.json$/.test(p));
 		const prefixes = new Set(roots.map((p) => p.slice(0, p.lastIndexOf('/') + 1)));
@@ -1628,7 +1629,7 @@ export async function saveImportedCharacter(
 	const manifest = structuredClone(imported.project.manifest);
 	manifest.name = name.trim();
 	const id = `rig-${crypto.randomUUID()}`; // Always a new copy; never overwrite another character with the same body.
-	manifest.exportId ??= defaultCharacterExportId(id, manifest.name);
+	delete manifest.exportId;
 	const extra = { ...imported.extra };
 	if (extra.standingRevisions)
 		extra.standingRevisions = rebindStandingRevisions(extra.standingRevisions, id);

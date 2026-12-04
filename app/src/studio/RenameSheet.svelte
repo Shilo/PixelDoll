@@ -11,7 +11,7 @@
 	import {
 		CURRENT_OUTFIT_ID,
 		defaultCharacterExportId,
-		itemExportId,
+		projectItemExportIds,
 		itemExportIdTaken,
 		MAX_EXPORT_ID_LENGTH,
 		moveExportId,
@@ -28,6 +28,7 @@
 	const outfit = target.outfitId && m?.presets.find((entry) => entry.id === target.outfitId);
 	const move = target.moveId && m?.rig.animations.find((entry) => entry.id === target.moveId);
 	const character = store.projects.find((entry) => entry.id === target.projectId);
+	const isBody = !!item && item.id === m?.rig.baseItem;
 	const missing = target.itemId
 		? !item && t('renameSheet.itemMissing')
 		: target.outfitId
@@ -43,15 +44,15 @@
 				: move
 					? (move.name ?? displayMove(move.id))
 					: character?.name) ?? '';
-	const originalId = item
-		? itemExportId(item)
-		: outfit
-			? outfit.id
-			: move
-				? moveExportId(move, m?.rig.animations)
-				: (character?.exportId ?? defaultCharacterExportId(target.projectId));
-	// Engines and RPG Maker sheets start from the standing move's fixed ID.
-	const idLocked = !!move && move.id === DEFAULT_MOVE;
+	const originalId =
+		item && m
+			? (projectItemExportIds(m.items, m.rig.baseItem).get(item.id) ?? '')
+			: outfit
+				? outfit.id
+				: move
+					? moveExportId(move, m?.rig.animations)
+					: (character?.exportId ?? defaultCharacterExportId(character?.name));
+	const idLocked = isBody || (!!move && move.id === DEFAULT_MOVE);
 	let name = $state(originalName);
 	let exportId = $state(originalId);
 	let busy = $state(false),
@@ -187,7 +188,11 @@
 				/>
 				<p id="rename-export-id-help" class="small" aria-live="polite">
 					{idError ||
-						(idLocked ? t('renameSheet.defaultMoveExportId') : t('renameSheet.exportIdHelp'))}
+						(isBody
+							? t('renameSheet.bodyExportId')
+							: idLocked
+								? t('renameSheet.defaultMoveExportId')
+								: t('renameSheet.exportIdHelp'))}
 				</p>
 				{#if characterConflict}<p
 						class="bu-notice"

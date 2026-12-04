@@ -142,7 +142,12 @@ async function fixture(validAttempts: boolean[]) {
 			const marker = image.data[(10 * 64 + 25) * 4],
 				attempt = Math.floor((marker - 100) / 10);
 			return {
+				id: `check-${marker}`,
 				state: 'done',
+				endpoint: req.path,
+				params: req.body,
+				requestHash: `check-${marker}`,
+				createdAt: 0,
 				response: { keypoints: validAttempts[attempt] ? requested.get(marker) : [] },
 				jobs: []
 			} as unknown as JobRec;

@@ -122,7 +122,7 @@ test('v1 remains the editable format without heads and engine entries are byte-i
 	expect(old.errors).toEqual([]);
 	expect(edited.errors).toEqual([]);
 	const editable = (entries: typeof old.entries) =>
-		JSON.parse(decode.decode(entries.find(({ name }) => name === 'source/project.json')!.data));
+		JSON.parse(decode.decode(entries.find(({ name }) => name === '.pixeldoll/project.json')!.data));
 	expect(editable(old.entries)).toEqual({
 		format: 'pixeldoll-project/1',
 		manifest: project.manifest,
@@ -133,7 +133,7 @@ test('v1 remains the editable format without heads and engine entries are byte-i
 		editorState: { standingRevisions: extra.standingRevisions, bodyFitting: null }
 	});
 	const otherFiles = (entries: typeof old.entries) =>
-		entries.filter(({ name }) => name !== 'source/project.json');
+		entries.filter(({ name }) => name !== '.pixeldoll/project.json');
 	expect(otherFiles(edited.entries)).toEqual(otherFiles(old.entries));
 	expect((await readCharacterZip(await zip(old.entries))).extra).toEqual(details);
 });

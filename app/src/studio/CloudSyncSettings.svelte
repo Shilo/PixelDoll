@@ -31,7 +31,7 @@
 	import { SyncError } from '../lib/sync/providers/types.ts';
 	import { copyShell } from '../lib/equipment/copy.ts';
 	import { putItem, slotLadder } from '../lib/items/items.ts';
-	import { newItemExportId } from '../lib/store/identity.ts';
+	import { newItemExportId, withDefaultItemExportIds } from '../lib/store/identity.ts';
 	import type { Item, Manifest } from '../lib/store/manifest.ts';
 	import { removeItems, type DressedRecord } from '../lib/store/project.ts';
 	import { displayDate, displayError } from '../lib/i18n.ts';
@@ -243,7 +243,8 @@
 			else delete item.coverage;
 			if (other.qa) item.qa = structuredClone(other.qa);
 			else delete item.qa;
-			item.exportId = newItemExportId(manifest.items, item.id);
+			manifest.items = withDefaultItemExportIds(manifest.items);
+			item.exportId = newItemExportId(manifest.items, item);
 			putItem(manifest, item, slotLadder(manifest.rig));
 			manifest.materials.push(...materials);
 			return body;

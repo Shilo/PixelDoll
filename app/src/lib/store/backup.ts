@@ -3,6 +3,7 @@
 import { sha256, stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import * as db from './db.ts';
+import { defaultCharacterExportId, savedCharacterExportId } from './identity.ts';
 import { incompatibleKind, RETAINED_ARCHIVE_PREFIX as retainedPrefix } from './incompatible.ts';
 import {
 	incompatibleIndexPath,
@@ -382,7 +383,7 @@ export interface RestorePlan {
 	blockers: RestoreBlocker[];
 	/** What the plan was decided against: saved records by ID, and each file character's artwork. restoreCharacters writes only
 	 *  while the records are unchanged. */
-	basis: { records: Map<string, string>; refs: Map<string, string[]> };
+	basis: { records: Map<string, string>; refs: Map<string, string[]>; exportIds: Set<string> };
 }
 
 /** Preview a restore against the characters saved now. It writes nothing. */
@@ -407,7 +408,11 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 	const includeJobs = characters.some(({ lookRefs }) => lookRefs.length > 0);
 	const { records, stored, jobs } = await db.readCharacters(borrowed, includeJobs);
 	const local = new Map<string, { fingerprint?: string; restoredFrom?: RestoredFrom }>();
-	const basis: RestorePlan['basis'] = { records: new Map(), refs: new Map() };
+	const basis: RestorePlan['basis'] = {
+		records: new Map(),
+		refs: new Map(),
+		exportIds: db.libraryCharacterExportIds(records.values())
+	};
 	for (const [id, value] of records) {
 		basis.records.set(id, stateKey(value, jobs));
 		const record = value as StoredProject;
@@ -492,18 +497,26 @@ export async function restoreCharacters(
 			opaque.set(pack.id, pack);
 		}
 	if (!writes.length && !opaque.size) return { added: [] };
-	const renamedCopies = new Map<string, { name: string; copyFingerprint: string }>();
-	if (options)
-		for (const { id, action } of writes) {
-			if (action !== 'copy') continue;
-			const record = source.characters.get(id)!;
-			const name = options.copyName(record.manifest.name);
-			const copyFingerprint = await characterFingerprint({
-				...record,
-				manifest: { ...record.manifest, name }
-			});
-			renamedCopies.set(id, { name, copyFingerprint });
-		}
+	// Hash each copy's final manifest. The transaction below checks that this exact library is still current.
+	const taken = new Set(basis.exportIds);
+	for (const { id, action } of writes) {
+		if (action !== 'add') continue;
+		const { name, exportId } = source.characters.get(id)!.manifest;
+		taken.add(savedCharacterExportId(id, name, exportId));
+	}
+	const copies = new Map<string, { name: string; exportId: string; copyFingerprint: string }>();
+	for (const { id, action } of writes) {
+		if (action !== 'copy') continue;
+		const record = source.characters.get(id)!;
+		const name = options?.copyName(record.manifest.name) ?? record.manifest.name;
+		const exportId = defaultCharacterExportId(name, taken);
+		taken.add(exportId);
+		const copyFingerprint = await characterFingerprint({
+			...record,
+			manifest: { ...record.manifest, name, exportId }
+		});
+		copies.set(id, { name, exportId, copyFingerprint });
+	}
 	const hashes = [...new Set(writes.flatMap(({ id }) => basis.refs.get(id)!))];
 	const at = new Date().toISOString();
 	const stale = new Error('The saved characters changed since the restore plan.');
@@ -527,8 +540,11 @@ export async function restoreCharacters(
 					const record = structuredClone(source.characters.get(from)!);
 					if (id !== from) rebindCharacterStandingRevisions(record, id);
 					retargetShopBatches(record, id);
-					const renamed = renamedCopies.get(from);
-					if (renamed) record.manifest.name = renamed.name;
+					const copy = copies.get(from);
+					if (copy) {
+						record.manifest.name = copy.name;
+						record.manifest.exportId = copy.exportId;
+					}
 					for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
 					out.records.set(id, {
 						...record,
@@ -540,7 +556,7 @@ export async function restoreCharacters(
 							fingerprint,
 							at,
 							build: source.build,
-							...(renamed && { copyFingerprint: renamed.copyFingerprint })
+							...(copy && { copyFingerprint: copy.copyFingerprint })
 						}
 					} satisfies StoredProject);
 					added.push({ from, id });
