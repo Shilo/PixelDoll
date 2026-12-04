@@ -129,3 +129,23 @@ test('equipping an outfit-only item conflicts with removing its last saved outfi
 	const note = (await b.engine.conflicts()).get(id)?.find(({ path }) => !path.length);
 	expect([note?.a, note?.b]).toEqual(expect.arrayContaining([aEdit, bEdit]));
 });
+
+test('characters created on two devices with the same Export ID both keep it and converge', async () => {
+	const { a, b, id } = await devices();
+	const knight = (from: typeof a, record: string, name: string) => {
+		const body = structuredClone(from.library.records.get(id)) as StoredProject;
+		body.manifest.name = name;
+		body.manifest.exportId = 'knight';
+		from.library.records.set(record, body);
+	};
+	knight(a, 'rig-knight-a', 'Knight');
+	knight(b, 'rig-knight-b', 'Knight');
+	expect(await a.engine.sync()).toBe('synced');
+	expect(await b.engine.sync()).toBe('synced');
+	expect(await a.engine.sync()).toBe('synced');
+	// Nothing renames either one: a game may already use the ID. Export surfaces the duplicate instead.
+	for (const { library } of [a, b])
+		for (const record of ['rig-knight-a', 'rig-knight-b'])
+			expect((library.records.get(record) as StoredProject).manifest.exportId).toBe('knight');
+	expect(b.library.records).toEqual(a.library.records);
+});
