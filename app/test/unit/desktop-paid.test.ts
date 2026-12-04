@@ -341,6 +341,9 @@ describe('desktop paid tools', () => {
 	test('omitting a request ID still deduplicates matching arguments across connections', async () => {
 		await approve();
 		await start('client-a', 'unused', { requestId: undefined });
+		await expect(start('client-a', 'unused', { requestId: undefined })).resolves.toMatchObject({
+			data: { repeated: true, nextAction: expect.stringContaining('new random v4 UUID') }
+		});
 		revokePaidSession('client-a');
 		await approve('client-b');
 		await expect(start('client-b', 'unused', { requestId: undefined })).rejects.toThrow(

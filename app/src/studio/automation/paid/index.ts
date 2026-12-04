@@ -12,6 +12,7 @@ import {
 } from '../../../lib/renderer.ts';
 import * as db from '../../../lib/store/db.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
+import { shopCandidateKey } from '../../../lib/store/shop-batches.ts';
 import { hasCompleteCells } from '../../../lib/dress/dress.ts';
 import type { DirectionName } from '../../../lib/store/manifest.ts';
 import { creates, gens, moving, paidStudioReady } from '../../state.svelte.ts';
@@ -352,6 +353,21 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	const review = moveId && rec?.moveReviews?.[moveId];
 	const variation =
 		kind === 'variation' && receipt.targetId ? rec?.itemVariations?.[receipt.targetId] : undefined;
+	const previewCount = receipt.price.count;
+	const keptVariation =
+		kind === 'variation' &&
+		!variation &&
+		targetId &&
+		typeof previewCount === 'number' &&
+		m?.items.some(({ id }) => {
+			const index = Number(id.split('_').at(-1));
+			return (
+				Number.isSafeInteger(index) &&
+				index >= 0 &&
+				index < previewCount &&
+				id === shopCandidateKey(targetId, index)
+			);
+		});
 	// A finish is recorded on its batch once its first call is admitted; its candidate id is the receipt target.
 	const finish =
 		kind === 'variationFinish' && targetId
@@ -368,6 +384,7 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	const directions = (receipt.price.directions ?? []) as DirectionName[];
 	let outcome: Outcome = receipt.outcome;
 	if (kind === 'character' && m) outcome = 'created';
+	else if (keptVariation) outcome = 'saved';
 	else if (
 		item &&
 		(kind === 'item' ||
@@ -543,7 +560,13 @@ const startView = async (
 	data: {
 		...publicReceipt(requireReceipt(await refreshReceipt(key, row))),
 		budget: budgetView(scope),
-		repeated: true
+		repeated: true,
+		...(!row.requestId
+			? {
+					nextAction:
+						'This is the earlier receipt. For intentional new work, use a new random v4 UUID as requestId.'
+				}
+			: {})
 	}
 });
 

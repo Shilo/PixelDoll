@@ -75,6 +75,11 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 			expect(names.includes(paid)).toBe(
 				transport === 'assistant' || (transport === 'webmcp' && paid !== 'request_budget')
 			);
+			if (transport === 'webmcp' && paid !== 'request_budget') {
+				const description = tools.find(({ name }) => name === paid)?.description;
+				expect(description).toContain('asks the user to approve each paid tool call');
+				expect(description).not.toContain('budget');
+			}
 		}
 	}
 });

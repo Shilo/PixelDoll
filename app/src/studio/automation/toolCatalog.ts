@@ -56,10 +56,9 @@ const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(witho
 // Browser calls have no trusted conversation ID. WebMCP asks inside each paid call.
 const browser = index(assistant.filter(({ name }) => !needsSession.has(name)));
 const webmcpDescriptions: Partial<Record<string, string>> = {
-	create_item_variations:
-		'Price and generate Try On wardrobe previews. Use dryRun first. PixelDoll asks the user to approve each paid tool call.',
+	create_item_variations: 'Price and generate Try On wardrobe previews. Use dryRun first.',
 	finish_item_variation:
-		'Use dryRun and retain its quote. Start finishing the exact selected look with expectedQuote. PixelDoll asks the user to approve each paid tool call. Use accept_try_on_candidate for a completed look.'
+		'Use dryRun and retain its quote. Start finishing the exact selected look with expectedQuote. Use accept_try_on_candidate for a completed look.'
 };
 const catalogByTransport = {
 	desktop: index(desktop),
@@ -67,7 +66,14 @@ const catalogByTransport = {
 	webmcp: index(
 		assistant
 			.filter(({ name }) => name !== 'request_budget')
-			.map((tool) => ({ ...tool, description: webmcpDescriptions[tool.name] ?? tool.description }))
+			.map((tool) =>
+				needsSession.has(tool.name)
+					? {
+							...tool,
+							description: `${webmcpDescriptions[tool.name] ?? tool.description} PixelDoll asks the user to approve each paid tool call.`
+						}
+					: tool
+			)
 	),
 	browser
 } satisfies Record<ToolTransport, Map<string, CatalogTool>>;

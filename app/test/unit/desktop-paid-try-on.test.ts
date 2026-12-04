@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { shopCandidateKey } from '../../src/lib/store/shop-batches.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import {
 	answerApproval,
@@ -231,6 +232,13 @@ test('an approved start keeps its receipt and paid scope open until the preview 
 			reportedGenerations: 3
 		})
 	);
+	// Keeping the final candidate consumes the batch and saves the same candidate ID in the Wardrobe.
+	fixture.records.set(characterId, {
+		manifest: { items: [{ id: shopCandidateKey(automation!.batchId, 0) }], rig: {} }
+	});
+	expect(await tryOn()).toMatchObject({
+		data: { repeated: true, outcome: 'saved', reportedGenerations: 3 }
+	});
 });
 
 test('a replayed request returns its receipt and cannot buy again', async () => {

@@ -200,6 +200,25 @@ test('renders real demo frames and checks that another client cannot edit the wr
 	expect(openProject).toHaveBeenCalledOnce();
 });
 
+test('keeps the newly selected hand item when previewing a conflicting outfit', async () => {
+	const project = await openDemoFixture();
+	const sword = project.manifest.items.find(({ slot }) => slot === 'main_hand')!;
+	const mainHand = project.manifest.slots.find(({ id }) => id === sword.slot)!;
+	project.manifest.slots.push({ ...mainHand, id: 'off_hand', anchor: 'hand_l' });
+	const shield = { ...sword, id: 'shield-preview', slot: 'off_hand', hides: ['main_hand'] };
+	project.manifest.items.push(shield);
+	view.items.main_hand = sword.id;
+	await expect(
+		callTool(
+			'render_frames',
+			{ move: 'walk', outfit: { off_hand: shield.id }, directions: ['south'], frames: [0] },
+			new AbortController().signal
+		)
+	).resolves.toMatchObject({ data: { outfit: { main_hand: null, off_hand: shield.id } } });
+	expect(view.items.main_hand).toBe(sword.id);
+	expect(view.items.off_hand).toBeUndefined();
+});
+
 test('selects a later character render page without changing its evidence indices', async () => {
 	const project = await openDemoFixture();
 	const walk = project.manifest.rig.animations.find(({ id }) => id === 'walk')!;

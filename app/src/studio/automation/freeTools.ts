@@ -10,6 +10,7 @@ import {
 	composeCell,
 	layerFrame,
 	over,
+	handSide,
 	settleHands,
 	unionFrame,
 	rigFrame,
@@ -676,14 +677,22 @@ export const freeTools: Record<string, ToolHandler> = {
 		if (args.review === true) return renderReview(args, signal);
 		const c = await look(args.characterId, signal),
 			p = c.project;
-		const outfit = { ...c.outfit };
-		for (const [slot, id] of Object.entries((args.outfit ?? {}) as Record<string, unknown>)) {
+		const overrides = Object.entries((args.outfit ?? {}) as Record<string, unknown>);
+		let outfit = { ...c.outfit };
+		for (const [slot, id] of overrides) {
 			if (
 				(id !== null && typeof id !== 'string') ||
 				!validEquipment(p.manifest, slot, id as string | null)
 			)
 				throw new AgentError(`No item "${String(id)}" in slot "${slot}".`, 'not_found');
 			outfit[slot] = id as string | null;
+		}
+		if (overrides.length) {
+			const changedHands = overrides.filter(
+				([slot, id]) => id && id !== c.outfit[slot] && handSide(p.manifest, slot)
+			);
+			const keep = changedHands.length === 1 ? changedHands[0][0] : undefined;
+			outfit = settleHands(p.manifest, outfit, keep).items;
 		}
 		const move = moveOf(p, args.move);
 		const { images, evidence, defects } = frameSheet(p, {
