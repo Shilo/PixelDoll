@@ -20,7 +20,8 @@ import { SyncError, type Provider } from './providers/types.ts';
 import { SyncSchedule } from './schedule.ts';
 import { readDownloadedFolder } from './downloaded-folder.ts';
 import { LocalizedError } from '../message.ts';
-import { projectWrites } from '../store/db.ts';
+import { libraryCharacterExportIds, projectWrites, readCharacters } from '../store/db.ts';
+import { addedCharacterExportId } from '../store/identity.ts';
 import type { StoredProject } from '../store/project.ts';
 import { rebindCharacterStandingRevisions } from '../store/standing-archive.ts';
 import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks } from './connection.ts';
@@ -613,15 +614,23 @@ export const resolve = (
 		})
 		.finally(notifyApplied);
 
-/** Keep the character on this device and save the other version under its own Library ID. */
-export const keepBothCharacters = (record: string, note: ConflictNote) =>
-	resolve(record, note, {
+/** Keep the character on this device and save the other version under its own Library ID. Like any character added to
+ *  the library, the copy keeps its Export ID unless another saved character holds it, and then gets a free one. */
+export async function keepBothCharacters(record: string, note: ConflictNote) {
+	const taken = libraryCharacterExportIds((await readCharacters([])).records.values());
+	return resolve(record, note, {
 		copy(body, id): StoredProject {
 			const copy = { ...(body as StoredProject), id };
 			rebindCharacterStandingRevisions(copy, id);
+			const { name, exportId } = copy.manifest;
+			copy.manifest = {
+				...copy.manifest,
+				exportId: addedCharacterExportId(id, name, exportId, taken)
+			};
 			return copy;
 		}
 	});
+}
 
 export const versions = (record: string) =>
 	serial(async () => (engine ? engine.history(record) : []));

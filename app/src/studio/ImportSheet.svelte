@@ -48,6 +48,7 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { firstUnifiedBodyFrame, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
 	import {
+		characterExportIdHolder,
 		ui,
 		doc,
 		store,
@@ -639,10 +640,7 @@
 			customize();
 			ui.sheet = null;
 			const alias = store.projects.find((entry) => entry.id === projectId)?.exportId;
-			if (
-				alias &&
-				store.projects.some((entry) => entry.id !== projectId && entry.exportId === alias)
-			)
+			if (characterExportIdHolder(projectId, alias))
 				toast(message('renameSheet.characterIdConflict'), { tone: 'warning', report: false });
 			else
 				toast(
