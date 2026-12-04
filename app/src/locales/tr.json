@@ -780,6 +780,7 @@
 		"duplicateOutfitExportId": "Başka bir kıyafet bu dışa aktarma kimliğini kullanıyor.",
 		"duplicateMoveExportId": "Başka bir animasyon bu dışa aktarma kimliğini kullanıyor.",
 		"defaultMoveExportId": "Oyunlar Ayakta pozuyla başlar, bu yüzden dışa aktarma kimliği her zaman standing olur.",
+		"bodyExportId": "Gövde her zaman base dışa aktarma kimliğini kullanır.",
 		"characterIdConflict": "Bu çalışma alanındaki başka bir karakter bu dışa aktarma kimliğini kullanıyor. İkisini aynı oyuna eklemek için farklı kimlikler kullanın.",
 		"invalidName": "1 ile 60 karakter arasında bir ad girin.",
 		"itemMissing": "Bu eşya artık mevcut değil.",
@@ -1434,7 +1435,7 @@
 		},
 		"notes": {
 			"title": "Dışa aktarım notları",
-			"artworkWarning": "Bazı görsellerin kontrol edilmesi gerekiyor. Kullanmadan önce dışa aktarım notlarını okuyun.",
+			"artworkWarning": "Bazı görselleri kontrol etmek gerekiyor. Kullanmadan önce README.txt dosyasına bakın.",
 			"checkArtwork": "Şu görselleri kullanmadan önce kontrol edin: {names}.",
 			"acceptedArtwork": "Kabul edilen çizim bulguları",
 			"acceptedFinding": "{item} ({view}): {reason}",
@@ -1788,7 +1789,7 @@
 		"failed": "{label} indirilemedi.",
 		"failedRetry": "{label} indirilemedi. Tekrar deneyin.",
 		"recoveryStarted": "Tam dışa aktarım kullanılamıyor. Kaynak PNG dosyaları indirilmeye başladı.",
-		"startedNotes": "İndirme başladı. ZIP dosyasındaki dışa aktarım notlarına bakın.",
+		"startedNotes": "İndirme başladı. ZIP içindeki README.txt dosyasına bakın.",
 		"started": "Dışa aktarım indirilmeye başladı.",
 		"paidStarted": "Ücretli sonuçların indirilmesi başladı."
 	},
@@ -4047,7 +4048,7 @@
 	},
 	"projectFolder": {
 		"title": "Proje klasörü",
-		"hint": "Bu karakterin dışa aktarılan dosyalarını oyun projenizde tutun.",
+		"hint": "Bu karakterin dışa aktarılan dosyalarını oyun projenizde tutun. Dışa aktarma uyarıları için proje klasöründeki README.txt dosyasına bakın.",
 		"choose": "Klasör seçin…",
 		"change": "Klasörü değiştir",
 		"stop": "Bağlantıyı kaldır",

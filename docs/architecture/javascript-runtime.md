@@ -19,7 +19,7 @@ compositor on the selected sheet cells and returns straight RGBA. The adapter ta
 milliseconds from the host and retains only the last composed frame per doll. The module needs
 no DOM or renderer. The included Canvas example runs from a static HTTP server.
 
-The JavaScript target keeps the existing grid paths, so large layers and mirrors have the
+The JavaScript loader accepts `pixeldoll-sheets/3` and reads the grid paths stored in the manifest, so large layers and mirrors have the
 same representation across targets. It fills the last position in Engines and frameworks
 without changing the keyboard order of the established engine cards. One ES module suffices
 for a `<script type="module">`, workers and bundled games.
@@ -144,7 +144,7 @@ const image = composeCell(
 `project` is `{ manifest, images }`, with decoded RGBA images `{ w, h, data: Uint8ClampedArray }` in a
 `Map` keyed by the full cell hash. To reconstruct it from an export, read the manifest inside
 `project.json` and decode each referenced adjacent `cells/<hash without sha256:>.png` into that map.
-The main Export dialog includes these files under `source/` when requested.
+The main Export dialog includes these files under `.pixeldoll/` when requested.
 The separate `manifest.json` describes atlas/sheet assets and omits layer cell references; it is not
 a decoded compositor project and cannot be passed directly to `composeCell`.
 Optional `layerImages` preserves owner-local recoloring when layers share a
@@ -288,8 +288,9 @@ Folder publishing places one runtime per engine in `pixeldoll-<engine>/`, alongs
 folders that use it. JavaScript, Godot, Phaser, Phaser AE and Unity publish a shared bundle. Each character keeps
 its own data, sheets and integration guides. ZIP exports still embed their runtime in the archive.
 
-Every new bundle revision must load and play character data written by all earlier revisions of that
-engine's folder export. Characters can remain on disk indefinitely and can use the same shared runtime
+Within a supported data layout, every new bundle revision must load and play character data written
+by earlier revisions of that engine's folder export. The move to `pixeldoll-sheets/3` is a breaking
+preview change for the JavaScript loader. Characters can remain on disk and can use the same shared runtime
 as newly published characters. Keep existing entry paths and integration APIs usable. Unity's integer
 `runtimeFormat` is the character data contract. The shared importer accepts positive formats up to its
 supported version, with no `exportId`. ZIP manifests keep their assembly-specific `exportId`.
@@ -343,7 +344,7 @@ PNG/JSON integration assets, Aseprite records the first outfit's visible layers 
 and RPG Maker deliberately resamples a walk into its fixed step-sheet layout. Those formats do not
 provide a live controller API equivalent to Phaser, Godot, Unity or GDevelop.
 
-Exported path segments escape Windows device IDs with a leading underscore (`con` becomes `_con`)
+Exported path segments escape Unity special folder names and Windows device IDs with a leading underscore (`con` becomes `_con`)
 without changing the manifest's immutable IDs. Valid IDs cannot start with an underscore, so this
 cannot collide with an unescaped valid ID. Layer `sheets`/`sourceSheets` contain the resulting paths;
 baked paths use the same escaping for outfit and move IDs. Display-derived Unity/Aseprite/RPG Maker

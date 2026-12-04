@@ -780,6 +780,7 @@
 		"duplicateOutfitExportId": "Outro traje usa este ID de exportação.",
 		"duplicateMoveExportId": "Outra animação usa este ID de exportação.",
 		"defaultMoveExportId": "Os jogos começam pela pose Em pé, então o ID de exportação dela é sempre standing.",
+		"bodyExportId": "O corpo sempre usa o ID de exportação base.",
 		"characterIdConflict": "Outro personagem neste espaço usa este ID de exportação. Use IDs diferentes para colocar os dois no mesmo jogo.",
 		"invalidName": "Insira um nome de 1 a 60 caracteres.",
 		"itemMissing": "Este item não existe mais.",
@@ -1438,7 +1439,7 @@
 		},
 		"notes": {
 			"title": "Notas de exportação",
-			"artworkWarning": "Parte da arte precisa de revisão. Consulte as notas de exportação antes de usá-la.",
+			"artworkWarning": "Algumas artes precisam de revisão. Consulte README.txt antes de usá-las.",
 			"checkArtwork": "Confira esta arte antes de usá-la: {names}.",
 			"acceptedArtwork": "Observações de arte aceitas",
 			"acceptedFinding": "{item} ({view}): {reason}",
@@ -1793,7 +1794,7 @@
 		"failed": "Não foi possível baixar {label}.",
 		"failedRetry": "Não foi possível baixar {label}. Tente novamente.",
 		"recoveryStarted": "Exportação completa indisponível. Download dos PNGs originais iniciado.",
-		"startedNotes": "Download iniciado. Consulte as notas de exportação no ZIP.",
+		"startedNotes": "Download iniciado. Consulte README.txt no ZIP.",
 		"started": "Download da exportação iniciado.",
 		"paidStarted": "Download dos resultados pagos iniciado."
 	},
@@ -4055,7 +4056,7 @@
 	},
 	"projectFolder": {
 		"title": "Pasta do projeto",
-		"hint": "Mantenha os arquivos exportados deste personagem no seu projeto de jogo.",
+		"hint": "Mantenha os arquivos exportados deste personagem no seu projeto de jogo. Consulte README.txt na pasta do projeto para ver os avisos de exportação.",
 		"choose": "Escolher pasta…",
 		"change": "Trocar pasta",
 		"stop": "Desvincular",

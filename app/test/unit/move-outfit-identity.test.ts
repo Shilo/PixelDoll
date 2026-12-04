@@ -67,9 +67,11 @@ test('a move export ID renames every exported reference exactly like an internal
 	expect([...actual.keys()].some((name) => /walk|cross-punch/.test(name))).toBe(false);
 	// The editable manifest keeps internal IDs so frames, jobs and drafts still find their move.
 	for (const [name, data] of actual)
-		if (name !== 'source/project.json') expect(data, name).toBe(expected.get(name));
+		if (name !== '.pixeldoll/project.json') expect(data, name).toBe(expected.get(name));
 	const editable = JSON.parse(
-		new TextDecoder().decode(a.entries.find((entry) => entry.name === 'source/project.json')!.data)
+		new TextDecoder().decode(
+			a.entries.find((entry) => entry.name === '.pixeldoll/project.json')!.data
+		)
 	);
 	expect(editable.manifest.rig.animations[0]).toMatchObject({
 		id: 'walk',
@@ -243,9 +245,7 @@ test('renamed outfits reach exports under their new IDs', async () => {
 		'knight_set',
 		'Knight'
 	]);
-	expect(result.entries.some((entry) => entry.name.startsWith('sprites/outfits/knight_set/'))).toBe(
-		true
-	);
+	expect(result.entries.some((entry) => entry.name.startsWith('outfits/knight_set/'))).toBe(true);
 	expect(result.entries.some((entry) => entry.name.includes('adventurer'))).toBe(false);
 });
 

@@ -88,7 +88,7 @@ test('the exported JavaScript module loads sheet grids and plays, turns and reco
 		return [...data.slice((y * w + x) * 4, (y * w + x) * 4 + 4)];
 	};
 	expect(pixel(20, 19)).toEqual([0, 0, 255, 127]);
-	const baked = await decodePngBytes(files.get('sprites/outfits/default/walk.png')!);
+	const baked = await decodePngBytes(files.get('outfits/default/walk.png')!);
 	for (let row = 0; row < frame.h; row++) {
 		const from = ((2 * frame.h + row) * baked.w + frame.w) * 4;
 		expect(frame.data.subarray(row * frame.w * 4, (row + 1) * frame.w * 4)).toEqual(

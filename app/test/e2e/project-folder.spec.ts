@@ -82,7 +82,7 @@ const inSyncVariant = async (page: Page, path: string) => {
 	if (!text) return null;
 	try {
 		const manifest = JSON.parse(text);
-		return (manifest.presets?.[0]?.variants?.base_body_1 ?? null) as string | null;
+		return (manifest.presets?.[0]?.variants?.base_1 ?? null) as string | null;
 	} catch {
 		return 'invalid JSON';
 	}

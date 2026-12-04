@@ -352,7 +352,8 @@ export async function readCharacterZip(
 	equipment?: (stateIds: readonly string[]) => Promise<ReadonlyMap<string, Uint8Array>>
 ): Promise<ImportedCharacter> {
 	let files = await unzip(bytes);
-	// Downloads often wrap the character in one enclosing folder.
+	// Layered exports put their editable copy under .pixeldoll/. Other downloads may wrap it
+	// in one enclosing folder. Locate the project root in either case.
 	if (!['project.json', 'metadata.json'].some((p) => files.has(p))) {
 		const roots = [...files.keys()].filter((p) => /\/(project|metadata)\.json$/.test(p));
 		const prefixes = new Set(roots.map((p) => p.slice(0, p.lastIndexOf('/') + 1)));

@@ -10,7 +10,7 @@ import {
 	MAX_BODY_CUT_VARIANTS,
 	withTuckVariants
 } from '../compose/compose.ts';
-import { agentFiles, packageReadme, runtimeAgentFiles } from './agent-docs.ts';
+import { agentFiles, engineGuide, packageReadme, runtimeAgentFiles } from './agent-docs.ts';
 import { asepriteFiles } from './aseprite.ts';
 import { coreFiles, exportManifest, genericFiles, validate, type OutFile } from './generic.ts';
 import { godotFiles, godotRuntime } from './godot.ts';
@@ -21,7 +21,7 @@ import { unityFiles, unityRuntime } from './unity.ts';
 import { gdevelopFiles } from './gdevelop.ts';
 import { rpgMakerFiles, walkMove } from './rpg-maker.ts';
 import { checkArchivePixels, projectEntries, type ImportedCharacter } from '../store/import.ts';
-import { reservedPathSegment } from './paths.ts';
+import { EDITABLE_EXPORT_DIR, reservedPathSegment } from './paths.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
 import { checkExportIdentity } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
@@ -68,6 +68,8 @@ export interface ExportOptions {
 	 *  the first one it includes as `export.roles`. */
 	roles?: Partial<Record<PlayRole, Partial<Record<DirectionName, readonly string[]>>>>;
 	engines: Engine[];
+	/** Public item IDs allocated before narrowing to one outfit, move or item. */
+	itemIds?: Map<string, string>;
 	baked: boolean;
 	/** Includes a re-importable PixelDoll project and its original cells in the ZIP. */
 	includeEditable?: boolean;
@@ -98,7 +100,7 @@ export interface ExportResult {
 	errors: string[];
 	/** Localized counterparts aligned with `errors`; an empty slot keeps that English message. */
 	errorMessages?: (Message | undefined)[];
-	/** Display messages keyed by an English warning; the warning itself stays English in the ZIP's notes. */
+	/** Display messages keyed by the English warning printed in README.txt. */
 	warningMessages?: Map<string, Message>;
 	appearanceNotes?: { text: string; display: Message }[];
 	problem?: string;
@@ -110,7 +112,11 @@ export interface ExportResult {
 /** A note variable the Studio shows in the active language; an array of them reads as a list. */
 export type NoteTerm = { direction: DirectionName } | { slot: string } | { move: string };
 
-export async function exportFiles(src: Project, o: ExportOptions): Promise<ExportResult> {
+export async function exportFiles(
+	src: Project,
+	o: ExportOptions,
+	notes: readonly string[] = []
+): Promise<ExportResult> {
 	const folder = o.layout === 'folder';
 	if (folder && o.engines.length !== 1) throw new Error('Folder exports require one engine.');
 	const engine = o.engines[0];
@@ -143,7 +149,8 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		invalid.push('Pixels per unit must be a positive finite number.');
 		invalidMessages.push(message('export.error.pixelsPerUnit'));
 	}
-	const bodyVariants = bodyCutVariantCount(source);
+	const base = source.items.find((it) => it.id === source.rig.baseItem);
+	const bodyVariants = base ? bodyCutVariantCount(source) : 0;
 	if (bodyVariants > MAX_BODY_CUT_VARIANTS) {
 		invalid.push(bodyCutVariantLimit(bodyVariants));
 		invalidMessages.push(
@@ -187,7 +194,6 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	}
 	if (invalid.length)
 		return { entries: [], warnings: [], errors: invalid, errorMessages: invalidMessages };
-	const base = source.items.find((it) => it.id === source.rig.baseItem);
 	if (base && base.baseHash !== source.rig.baseHash)
 		return {
 			entries: [],
@@ -197,7 +203,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problem: 'The body frames no longer match this character.',
 			problemMessage: message('export.problem.bodyMismatch')
 		};
-	const p = projectExportIdentity(await withTuckVariants(engineSource)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
+	const p = projectExportIdentity(await withTuckVariants(engineSource), o.itemIds); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
 	const errors = validate(p, { exported: true });
 	const errorMessages: (Message | undefined)[] = errors.map(() => undefined);
 	if (errors.length) return { entries: [], warnings: [], errors };
@@ -377,28 +383,50 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		}
 	}
 	files.push(...agentFiles(o.engines, runtimePath));
+	for (const engine of o.engines) {
+		const guide = files.find(({ name }) => name === `${engine}/README.txt`);
+		if (typeof guide?.data === 'string')
+			guide.data = engineGuide(engine, runtimePath).trimEnd() + '\n\n' + guide.data;
+	}
+	const encoder = new TextEncoder();
 	const projectFiles =
 		o.includeEditable && !folder
 			? (await projectEntries(src, o.projectData, o.historyArtwork)).map(({ name, data }) => ({
-					name: `source/${name}`,
+					name: `${EDITABLE_EXPORT_DIR}/${name}`,
 					data
 				}))
 			: [];
 	try {
 		checkArchivePixels(
-			projectFiles.filter(({ name }) => name.startsWith('source/cells/')).map(({ data }) => data)
+			projectFiles
+				.filter(({ name }) => name.startsWith(`${EDITABLE_EXPORT_DIR}/cells/`))
+				.map(({ data }) => data)
 		);
 	} catch {
 		return { ...oversizedExport(), warnings, warningMessages };
 	}
-	files.unshift({
-		name: 'README.txt',
-		data: packageReadme(m, files, { runtimePath, includeEditable: !!projectFiles.length, rpgGuide })
-	});
+	const appearanceNotes = acceptedAppearanceNotes(p, m, identities, composites, o.damagedClips);
+	const readme = (includeEditable: boolean) =>
+		packageReadme(m, files, {
+			runtimePath,
+			includeEditable,
+			rpgGuide,
+			warnings: [...new Set([...notes, ...warnings])],
+			appearance: appearanceNotes?.map(({ text }) => text)
+		});
+	files.unshift({ name: 'README.txt', data: readme(!!projectFiles.length) });
 	const names = new Set<string>();
+	const directories = new Set<string>();
 	for (const { name } of [...files, ...projectFiles]) {
-		if (name.split('/').some(reservedPathSegment)) {
-			errors.push(`Reserved Windows export path: ${name}. This export cannot be packaged safely.`);
+		const segments = name.split('/');
+		if (
+			segments.some(
+				(segment, index) =>
+					reservedPathSegment(segment) &&
+					!(index === 1 && segment === 'Editor' && segments[0] === 'unity' && segments.length === 3)
+			)
+		) {
+			errors.push(`Reserved export path: ${name}. This export cannot be packaged safely.`);
 			errorMessages.push(message('export.error.reservedPath', { path: name }));
 		}
 		if (
@@ -410,11 +438,18 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			errorMessages.push(message('export.error.unsafePath', { path: name }));
 		}
 		const pathKey = name.toLowerCase();
-		if (names.has(pathKey)) {
+		const folders = segments.slice(0, -1).map((_, index) =>
+			segments
+				.slice(0, index + 1)
+				.join('/')
+				.toLowerCase()
+		);
+		if (names.has(pathKey) || directories.has(pathKey) || folders.some((dir) => names.has(dir))) {
 			errors.push(`Duplicate export path: ${name}`);
 			errorMessages.push(message('export.error.duplicatePath', { path: name }));
 		}
 		names.add(pathKey);
+		for (const dir of folders) directories.add(dir);
 	}
 	if (errors.length)
 		return {
@@ -426,13 +461,12 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problem: 'Some file names cannot be packaged safely.',
 			problemMessage: message('export.problem.unsafeNames')
 		};
-	const enc = new TextEncoder();
 	const entries = await Promise.all(
 		files.map(async (f: OutFile) => ({
 			name: f.name,
 			data:
 				typeof f.data === 'string'
-					? enc.encode(f.data)
+					? encoder.encode(f.data)
 					: f.data instanceof Uint8Array
 						? f.data
 						: await encodePngBytes(f.data)
@@ -442,9 +476,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		? [
 				{
 					name: 'README.txt',
-					data: enc.encode(
-						packageReadme(m, files, { runtimePath, includeEditable: false, rpgGuide })
-					)
+					data: encoder.encode(readme(false))
 				},
 				...entries.slice(1)
 			]
@@ -466,13 +498,13 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 						files: [
 							...runtime.files,
 							...runtimeAgentFiles(runtimeEngine, runtime.files[0]!.name)
-						].map(({ name, data }) => ({ name, data: enc.encode(data) }))
+						].map(({ name, data }) => ({ name, data: encoder.encode(data) }))
 					}
 				}
 			: {}),
 		warnings,
 		warningMessages,
-		appearanceNotes: acceptedAppearanceNotes(p, m, identities, composites, o.damagedClips),
+		appearanceNotes,
 		errors,
 		errorMessages,
 		...(o.filesOnly || folder
@@ -537,21 +569,10 @@ export async function exportZip(
 	notes?: string[],
 	noteMessages?: Map<string, Message>
 ): Promise<ExportResult & { zip: Uint8Array | null }> {
-	const r = await exportFiles(p, o);
+	const r = await exportFiles(p, o, notes);
 	const warningMessages = new Map([...(noteMessages ?? []), ...(r.warningMessages ?? [])]);
 	const warnings = [...new Set([...(notes ?? []), ...r.warnings])];
 	if (r.errors.length) return { ...r, warnings, warningMessages, zip: null };
-	const sections = notes && warnings.length ? [warnings.join('\n')] : [];
-	const appearance = r.appearanceNotes?.map(({ text }) => text) ?? [];
-	if (appearance.length) sections.push(['Accepted artwork findings', ...appearance].join('\n'));
-	if (sections.length) {
-		const entry = {
-			name: 'Export notes.txt',
-			data: new TextEncoder().encode(sections.join('\n\n'))
-		};
-		r.entries.push(entry);
-		if (r.withoutEditable) r.withoutEditable = [...r.withoutEditable, entry];
-	}
 	const oversized = () => ({ ...oversizedExport(), warnings, warningMessages, zip: null });
 	if (!fitsEditableZip(r.entries)) return oversized();
 	if (o.filesOnly || o.layout === 'folder')

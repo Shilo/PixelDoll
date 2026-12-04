@@ -165,9 +165,7 @@ test('public export materializes procedural defaults, linked defaults and every 
 		expect(mat.variants.azure).toHaveLength(1);
 		expect(mat.variants['tint:#ff0000']).toHaveLength(1);
 	}
-	expect(m.items[1].layers[0].sourceSheets?.walk).toBe(
-		'sprites/palettes/main_hand/sword/main/walk.png'
-	);
+	expect(m.items[1].layers[0].sourceSheets?.walk).toBe('sprites/sword/walk.source.png');
 	expect(p.manifest).toEqual(before);
 	const result = await exportFiles(p, opts());
 	expect(result.errors).toEqual([]);
@@ -175,18 +173,16 @@ test('public export materializes procedural defaults, linked defaults and every 
 	for (const item of m.items)
 		for (const layer of item.layers)
 			for (const clip of m.rig.animations) {
-				expect(layer.sheets?.[clip.id]).toBe(
-					`sprites/layers/${item.slot}/${item.id}/${layer.id}/${clip.id}.png`
-				);
-				expect(layer.sourceSheets?.[clip.id]).toBe(
-					`sprites/palettes/${item.slot}/${item.id}/${layer.id}/${clip.id}.png`
-				);
+				expect(layer.sheets?.[clip.id]).toBe(`sprites/${item.id}/${clip.id}.png`);
+				expect(layer.sourceSheets?.[clip.id]).toBe(`sprites/${item.id}/${clip.id}.source.png`);
 				expect(files.has(layer.sheets![clip.id])).toBe(true);
 				expect(files.has(layer.sourceSheets![clip.id])).toBe(true);
 			}
 	for (const item of m.items) {
 		const l = item.layers[0],
-			src = p.manifest.items.find((it) => it.id === item.id)!.layers[0];
+			src = p.manifest.items.find(
+				(it) => it.id === (item.id === m.rig.baseItem ? p.manifest.rig.baseItem : item.id)
+			)!.layers[0];
 		const canonical = await decodePngBytes(files.get(l.sheets!.walk)!);
 		const source = await decodePngBytes(files.get(l.sourceSheets!.walk)!);
 		const w = l.cell!.w,
@@ -210,7 +206,7 @@ test('encoded strips and oversized baked sheets match the compositor, including 
 	expect(m.export?.bakedPivot).toEqual({ x: 48, y: 76 });
 	for (const pr of p.manifest.presets)
 		for (const a of m.rig.animations) {
-			const baked = await decodePngBytes(files.get(`sprites/outfits/${pr.id}/${a.id}.png`)!);
+			const baked = await decodePngBytes(files.get(`outfits/${pr.id}/${a.id}.png`)!);
 			for (const [row, d] of m.rig.directions.entries())
 				for (let c = 0; c < a.cells; c++) {
 					expectPixels(
@@ -221,18 +217,40 @@ test('encoded strips and oversized baked sheets match the compositor, including 
 				}
 		}
 	const strips = [...files.keys()].filter(
-		(path) => path.startsWith('extras/strips/') && path.endsWith('.png')
+		(path) => path.startsWith('strips/') && path.endsWith('.png')
 	);
-	expect(strips).toContain('extras/strips/main_hand/sword/main/walk_west_strip2.png');
-	expect(strips).not.toContain('extras/strips/main_hand/sword/main/strike_south_strip2.png');
-	expect(strips).not.toContain('extras/strips/base/base/main/strike_east_strip2.png');
+	expect(strips).toEqual(
+		expect.arrayContaining([
+			expect.stringMatching(
+				/^strips\/sword\/export_contract_sword_walk_west_[a-f0-9]{12}_strip2\.png$/
+			)
+		])
+	);
+	expect(strips).not.toEqual(
+		expect.arrayContaining([
+			expect.stringMatching(
+				/^strips\/sword\/export_contract_sword_strike_south_[a-f0-9]{12}_strip2\.png$/
+			)
+		])
+	);
+	expect(strips).not.toEqual(
+		expect.arrayContaining([
+			expect.stringMatching(
+				/^strips\/base\/export_contract_base_strike_east_[a-f0-9]{12}_strip2\.png$/
+			)
+		])
+	);
 	const west = await decodePngBytes(
-		files.get('extras/strips/main_hand/sword/main/walk_west_strip2.png')!
+		files.get(
+			strips.find((path) =>
+				/^strips\/sword\/export_contract_sword_walk_west_[a-f0-9]{12}_strip2\.png$/.test(path)
+			)!
+		)!
 	);
 	const expected = cellImg(recolor(p, {}), p.manifest.items[1].layers[0], 'walk', 'west', 0)!;
 	expectPixels(crop(west, 0, 0, 96, 96), expected);
 	expect(m.rig.animations[0].frames).toEqual(p.manifest.rig.animations[0].frames);
-	expect(new TextDecoder().decode(files.get('docs/generic.md'))).toContain('Keep repeated entries');
+	expect(new TextDecoder().decode(files.get('AGENTS.md'))).toContain('Keep repeated entries');
 });
 
 test('opt-in source in a PNG + JSON ZIP round-trips with exact outfit pixels', async () => {
@@ -240,11 +258,11 @@ test('opt-in source in a PNG + JSON ZIP round-trips with exact outfit pixels', a
 	const result = await exportZip(p, { ...opts(), baked: false, includeEditable: true });
 	expect(result.errors).toEqual([]);
 	const sourcePaths = result.entries
-		.filter(({ name }) => name.startsWith('source/'))
+		.filter(({ name }) => name.startsWith('.pixeldoll/'))
 		.map(({ name }) => name);
 	expect(sourcePaths.sort()).toEqual([
-		...[...p.images.keys()].map((hash) => `source/cells/${hash.slice(7)}.png`).sort(),
-		'source/project.json'
+		...[...p.images.keys()].map((hash) => `.pixeldoll/cells/${hash.slice(7)}.png`).sort(),
+		'.pixeldoll/project.json'
 	]);
 	const restored = (await readCharacterZip(result.zip!)).project;
 	for (const pr of p.manifest.presets)
@@ -312,7 +330,7 @@ test('stale exclusion preserves linked outfit palettes while removing dangling o
 			bakedFrame(m)
 		);
 		expectPixels(
-			crop(await decodePngBytes(files.get(`sprites/outfits/${pr.id}/walk.png`)!), 0, 0, 96, 96),
+			crop(await decodePngBytes(files.get(`outfits/${pr.id}/walk.png`)!), 0, 0, 96, 96),
 			expected,
 			pr.id
 		);
@@ -351,7 +369,9 @@ test('sparse moves remain exportable and empty moves produce an explicit playbac
 	expect(result.errors).toEqual([]);
 	expect(result.warnings).toContain('strike: No body frames to play.');
 	expect(
-		result.entries.some((e) => e.name === 'extras/strips/base/base/main/walk_south_strip2.png')
+		result.entries.some((e) =>
+			/^strips\/base\/export_contract_base_walk_south_[a-f0-9]{12}_strip2\.png$/.test(e.name)
+		)
 	).toBe(true);
 });
 

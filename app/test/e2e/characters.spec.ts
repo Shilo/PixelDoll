@@ -1154,7 +1154,7 @@ test('experimental native attack imports with warnings and exact frame stepping 
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const exported = await unzip(await readFile((await (await downloading).path())!)),
-		project = JSON.parse(new TextDecoder().decode(exported.get('source/project.json')!));
+		project = JSON.parse(new TextDecoder().decode(exported.get('.pixeldoll/project.json')!));
 	expect(
 		project.manifest.items.every(
 			(item: { qa: { status: string; unmeasured: boolean } }) =>

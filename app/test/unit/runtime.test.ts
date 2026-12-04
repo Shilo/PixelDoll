@@ -423,9 +423,24 @@ test('palette null restores defaults while empty and unknown selections preserve
 			expect([...runtime.paletteMap(manifest, manifest.items[0], selection)]).toEqual([
 				[0x646464, 0x0000ff]
 			]);
-		for (const selection of [{ base: '' }, { base: 'unknown' }])
+		for (const selection of [
+			{ base: '' },
+			{ base: 'unknown' },
+			{ base: 'constructor' },
+			{ base: 'toString' }
+		])
 			expect([...runtime.paletteMap(manifest, manifest.items[0], selection)]).toEqual([]);
 		expect([...runtime.paletteMap(manifest, manifest.items[0], { missing: 'red' })]).toEqual([
+			[0x646464, 0x0000ff]
+		]);
+	}
+	manifest.materials[0].variants['constructor'] = ['#ff0000'];
+	for (const runtime of [colors, delivered()]) {
+		expect([...runtime.paletteMap(manifest, manifest.items[0], { base: 'constructor' })]).toEqual([
+			[0x646464, 0xff0000]
+		]);
+		const inheritedSelection = Object.create({ base: 'constructor' });
+		expect([...runtime.paletteMap(manifest, manifest.items[0], inheritedSelection)]).toEqual([
 			[0x646464, 0x0000ff]
 		]);
 	}

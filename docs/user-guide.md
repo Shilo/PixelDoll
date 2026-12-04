@@ -477,7 +477,7 @@ source is removed. Save an outfit or add the item to Wardrobe to include it in l
 Unused shared offers stay out of the export. Layered exports also include saved wardrobe items for equipment swaps.
 
 If some frames or equipment are missing, check **Export notes** for what was left out. Build warnings also appear in
-`Export notes.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
+`README.txt` inside the ZIP and the published Project folder. Accepted artwork findings name the item, move and
 facing to inspect.
 If the selected format cannot be built, or the export is too large, **Download artwork ZIP** saves the source PNGs
 PixelDoll can read, along with a frame list. It does not include full alignment or game settings and is not a game-ready

@@ -757,6 +757,7 @@
 		"duplicateOutfitExportId": "Setelan lain memakai ID ekspor ini.",
 		"duplicateMoveExportId": "Animasi lain memakai ID ekspor ini.",
 		"defaultMoveExportId": "Game dimulai dari pose Berdiri, jadi ID ekspornya selalu standing.",
+		"bodyExportId": "Tubuh selalu menggunakan ID ekspor base.",
 		"characterIdConflict": "Karakter lain di ruang kerja ini memakai ID ekspor ini. Gunakan ID yang berbeda agar keduanya dapat dipakai dalam satu game.",
 		"invalidName": "Masukkan nama dengan 1 hingga 60 karakter.",
 		"itemMissing": "Item ini sudah tidak ada.",
@@ -1393,7 +1394,7 @@
 		},
 		"notes": {
 			"title": "Catatan ekspor",
-			"artworkWarning": "Sebagian gambar perlu diperiksa. Lihat Catatan ekspor sebelum memakainya.",
+			"artworkWarning": "Beberapa gambar perlu diperiksa. Baca README.txt sebelum menggunakannya.",
 			"checkArtwork": "Periksa gambar berikut sebelum memakainya: {names}.",
 			"acceptedArtwork": "Temuan grafis yang diterima",
 			"acceptedFinding": "{item} ({view}): {reason}",
@@ -1734,7 +1735,7 @@
 		"failed": "Tidak dapat mengunduh {label}.",
 		"failedRetry": "Tidak dapat mengunduh {label}. Coba lagi.",
 		"recoveryStarted": "Ekspor lengkap tidak tersedia. Pengunduhan PNG sumber dimulai.",
-		"startedNotes": "Pengunduhan dimulai. Lihat Catatan ekspor di dalam ZIP.",
+		"startedNotes": "Unduhan dimulai. Lihat README.txt di ZIP.",
 		"started": "Pengunduhan hasil ekspor dimulai.",
 		"paidStarted": "Unduhan hasil berbayar dimulai."
 	},
@@ -3939,7 +3940,7 @@
 	},
 	"projectFolder": {
 		"title": "Folder proyek",
-		"hint": "Simpan file ekspor karakter ini di proyek game Anda.",
+		"hint": "Simpan file ekspor karakter ini di proyek game Anda. Lihat README.txt di folder proyek untuk peringatan ekspor.",
 		"choose": "Pilih folder…",
 		"change": "Ganti folder",
 		"stop": "Putuskan",

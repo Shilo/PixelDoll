@@ -4,6 +4,7 @@ import { unityJson } from '../../src/lib/export/unity.ts';
 import { gdCharacterKey } from '../../src/lib/export/gdevelop.ts';
 import { exportManifest } from '../../src/lib/export/generic.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
+import { sheetPath, stripPath } from '../../src/lib/export/sheets.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { CURRENT_FORMAT, type Project } from '../../src/lib/store/manifest.ts';
 import {
@@ -17,11 +18,38 @@ test('portable names handle Windows device stems without changing ordinary ident
 		expect(reservedPathSegment(name)).toBe(true);
 		expect(reservedPathSegment(portableAssetName(name))).toBe(false);
 	}
+	for (const name of ['Editor', 'RESOURCES', 'Plugins', 'Gizmos', 'StreamingAssets']) {
+		expect(reservedPathSegment(name)).toBe(true);
+		expect(sheetPath({ id: name }, { id: 'main' }, 'walk')).toBe(`sprites/_${name}/walk.png`);
+	}
 	for (const name of ['control', 'auxiliary', 'com10', 'my-con.png', '_CON']) {
 		expect(reservedPathSegment(name)).toBe(false);
 		expect(portableAssetName(name)).toBe(name);
 	}
 	expect(portableAssetName('CON.png')).toBe('CON_.png');
+});
+
+test('item directories and dotted layer suffixes keep sheet names distinct', () => {
+	const item = { id: 'walk' };
+	expect(sheetPath(item, { id: 'main' }, 'walk')).toBe('sprites/walk/walk.png');
+	expect(sheetPath(item, { id: 'main' }, 'walk_back')).toBe('sprites/walk/walk_back.png');
+	expect(sheetPath(item, { id: 'bg' }, 'walk')).toBe('sprites/walk/walk.behind.png');
+	expect(sheetPath(item, { id: 'fg' }, 'walk', 'source')).toBe('sprites/walk/walk.source.png');
+	expect(sheetPath(item, { id: 'bg' }, 'walk', 'lower')).toBe('sprites/walk/walk.behind.lower.png');
+	expect(sheetPath({ id: 'aux' }, { id: 'bg' }, 'con')).toBe('sprites/_aux/_con.behind.png');
+	expect(stripPath('hero', { id: 'cape' }, { id: 'bg' }, 'a'.repeat(101), 'south', 12)).toMatch(
+		/^strips\/cape\/hero_cape__[a-f0-9]{16}_south_behind_[a-f0-9]{12}_strip12\.png$/
+	);
+});
+
+test('GameMaker strip stems disambiguate normalized IDs and joined words', () => {
+	const name = (item: string, clip: string) =>
+		stripPath('7hero', { id: item }, { id: 'main' }, clip, 'south', 3).split('/').at(-1)!;
+	expect(name('hat-1', 'walk')).not.toBe(name('hat_1', 'walk'));
+	expect(name('red_hat', 'walk')).not.toBe(name('red', 'hat_walk'));
+	expect(name('base~cape', 'walk')).toMatch(
+		/^pd_7hero_base_cape_walk_south_[a-f0-9]{12}_strip3\.png$/
+	);
 });
 
 async function fixture(): Promise<Project> {
@@ -80,21 +108,46 @@ test('reserved immutable move and outfit IDs export with portable collision-free
 		baked: true
 	});
 	expect(result.errors).toEqual([]);
-	expect(result.entries.some((entry) => entry.name === 'sprites/outfits/_aux/_con.png')).toBe(true);
-	expect(
-		result.entries.some((entry) => entry.name === 'sprites/layers/base/base/main/_con.png')
-	).toBe(true);
+	expect(result.entries.some((entry) => entry.name === 'outfits/_aux/_con.png')).toBe(true);
+	expect(result.entries.some((entry) => entry.name === 'sprites/base/_con.png')).toBe(true);
 	for (const entry of result.entries)
-		expect(entry.name.split('/').some(reservedPathSegment), entry.name).toBe(false);
+		if (!entry.name.startsWith('unity/Editor/'))
+			expect(entry.name.split('/').some(reservedPathSegment), entry.name).toBe(false);
 	const manifest = JSON.parse(
 		new TextDecoder().decode(result.entries.find((entry) => entry.name === 'manifest.json')!.data)
 	);
 	expect(manifest.rig.animations[0].id).toBe('con');
 	expect(manifest.presets[0].id).toBe('aux');
 	const bakedPath = bakedSheetPath(manifest.export.baked[0], manifest.rig.animations[0].id);
-	expect(bakedPath).toBe('sprites/outfits/_aux/_con.png');
+	expect(bakedPath).toBe('outfits/_aux/_con.png');
 	expect(result.entries.find((entry) => entry.name === bakedPath)?.data.length).toBeGreaterThan(0);
-	expect(manifest.items[0].layers[0].sheets.con).toBe('sprites/layers/base/base/main/_con.png');
+	expect(manifest.items[0].layers[0].sheets.con).toBe('sprites/base/_con.png');
+});
+
+test('Resources, Editor and Gizmos keep their IDs but escape Unity folders in exported paths', async () => {
+	const project = await fixture();
+	const { manifest } = project;
+	manifest.slots.push({ id: 'head', z: 100, class: 'rigid' });
+	manifest.items.push({
+		...structuredClone(manifest.items[0]),
+		id: 'hat',
+		name: 'Resources',
+		exportId: 'resources',
+		slot: 'head'
+	});
+	manifest.presets[0].id = 'editor';
+	manifest.presets[0].items.head = 'hat';
+	manifest.rig.animations[0].exportId = 'gizmos';
+	const result = await exportFiles(project, { engines: ['unity'], baked: true });
+	expect(result.errors).toEqual([]);
+	const paths = result.entries.map(({ name }) => name);
+	expect(paths).toContain('sprites/_resources/_gizmos.png');
+	expect(paths).toContain('outfits/_editor/_gizmos.png');
+	expect(paths).toContain('unity/Editor/PixelDollImporter.cs');
+	manifest.rig.animations[0].exportId = 'walk.behind';
+	expect((await exportFiles(project, { engines: ['unity'], baked: false })).errors).toContain(
+		'Invalid export ID.'
+	);
 });
 
 test('display names become portable Unity asset and Aseprite file names', async () => {

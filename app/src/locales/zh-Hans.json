@@ -757,6 +757,7 @@
 		"duplicateOutfitExportId": "其他套装已使用此导出 ID。",
 		"duplicateMoveExportId": "其他动作已使用此导出 ID。",
 		"defaultMoveExportId": "游戏从站立动作开始，因此它的导出 ID 始终为 standing。",
+		"bodyExportId": "身体的导出 ID 始终为 base。",
 		"characterIdConflict": "此工作区中的另一个角色正在使用此导出 ID。若要在同一游戏中使用两个角色，请为它们设置不同的 ID。",
 		"invalidName": "请输入 1 到 60 个字符的名称。",
 		"itemMissing": "此装备已不存在。",
@@ -1393,7 +1394,7 @@
 		},
 		"notes": {
 			"title": "导出说明",
-			"artworkWarning": "部分图像需要检查。使用前请查看导出说明。",
+			"artworkWarning": "部分美术素材需要检查。使用前请查看 README.txt。",
 			"checkArtwork": "使用前请检查此图像：{names}。",
 			"acceptedArtwork": "已接受的图像检查结果",
 			"acceptedFinding": "{item}（{view}）：{reason}",
@@ -1734,7 +1735,7 @@
 		"failed": "无法下载{label}。",
 		"failedRetry": "无法下载{label}。请重试。",
 		"recoveryStarted": "完整导出不可用。源 PNG 下载已开始。",
-		"startedNotes": "下载已开始。请查看 ZIP 中的导出说明。",
+		"startedNotes": "下载已开始。请查看 ZIP 中的 README.txt。",
 		"started": "导出下载已开始。",
 		"paidStarted": "已开始下载付费结果。"
 	},
@@ -3939,7 +3940,7 @@
 	},
 	"projectFolder": {
 		"title": "项目文件夹",
-		"hint": "将此角色的导出文件保存在你的游戏项目中。",
+		"hint": "将此角色的导出文件保存在你的游戏项目中。 导出警告见项目文件夹中的 README.txt。",
 		"choose": "选择文件夹…",
 		"change": "更换文件夹",
 		"stop": "取消关联",

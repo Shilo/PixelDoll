@@ -15,6 +15,7 @@ import {
 	composeCell,
 	layerFrame,
 	over,
+	ownValue,
 	type Frame
 } from '../runtime/paperdoll.js';
 import type {
@@ -27,16 +28,34 @@ import type {
 	Project
 } from '../store/manifest.ts';
 import { portablePathId } from './paths.ts';
-
-export const sheetLayerPath = (item: Pick<Item, 'id' | 'slot'>, layer: Pick<Layer, 'id'>) =>
-	[item.slot, item.id, layer.id].map(portablePathId).join('/');
+import { fileStemHash } from '../runtime/paths.js';
 
 export const sheetPath = (
-	item: Pick<Item, 'id' | 'slot'>,
+	item: Pick<Item, 'id'>,
 	layer: Pick<Layer, 'id'>,
-	anim: string,
-	kind: 'layers' | 'palettes' | 'actions/lower' | 'actions/upper' = 'layers'
-) => `sprites/${kind}/${sheetLayerPath(item, layer)}/${portablePathId(anim)}.png`;
+	clip: string,
+	kind?: 'source' | 'lower' | 'upper'
+) =>
+	`sprites/${portablePathId(item.id)}/${portablePathId(clip)}${layer.id === 'bg' ? '.behind' : ''}${kind ? '.' + kind : ''}.png`;
+
+export function stripPath(
+	character: string,
+	item: Pick<Item, 'id'>,
+	layer: Pick<Layer, 'id'>,
+	clip: string,
+	direction: DirectionName,
+	cells: number
+) {
+	const stem = [character, item.id, clip, direction]
+		.map((part) => portablePathId(part, 48).replace(/[^a-z0-9_]/g, '_'))
+		.join('_');
+	const label = /^[a-z]/.test(stem) ? stem : `pd_${stem}`;
+	const hash = fileStemHash(JSON.stringify([character, item.id, layer.id, clip, direction])).slice(
+		0,
+		12
+	);
+	return `strips/${portablePathId(item.id)}/${label}${layer.id === 'bg' ? '_behind' : ''}_${hash}_strip${cells}.png`;
+}
 
 function grid(
 	p: Project,
@@ -113,11 +132,11 @@ export function actionSheets(p: Project, manifest: Manifest, options: ActionShee
 				layer.actionSheets ??= {};
 				const paths = (layer.actionSheets[part] ??= {});
 				if (!body) {
-					paths[clip] = layer.sourceSheets?.[clip] ?? layer.sheets![clip];
+					paths[clip] = ownValue(layer.sourceSheets, clip) ?? layer.sheets![clip];
 					continue;
 				}
 				const frame = layerFrame(rig, original);
-				const name = sheetPath(item, layer, clip, `actions/${part}`);
+				const name = sheetPath(item, layer, clip, part);
 				const sheet = grid(p, clip, frame, (dir, cell) => {
 					const pose = poses[dir][cell],
 						image = cellImg(p, original, clip, dir, cell);
@@ -232,8 +251,7 @@ export function selfTest() {
 	);
 	console.assert(sheetRow(s, 1, 1).data.join() === s.data.slice(24, 48).join(), 'sheetRow');
 	console.assert(
-		sheetPath({ id: 'cape', slot: 'back' }, { id: 'bg' }, 'walk') ===
-			'sprites/layers/back/cape/bg/walk.png',
+		sheetPath({ id: 'cape' }, { id: 'bg' }, 'walk') === 'sprites/cape/walk.behind.png',
 		'sheetPath'
 	);
 	const big = layerSheet(

@@ -173,7 +173,7 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 		JSON.parse(new TextDecoder().decode(packed.entries.find((entry) => entry.name === name)!.data));
 	const engineFile: Manifest = json('manifest.json');
 	expect(engineFile.items.map(({ id }) => id)).toEqual(['base', 'scarf']);
-	expect(json('source/project.json')).toMatchObject({
+	expect(json('.pixeldoll/project.json')).toMatchObject({
 		format: 'pixeldoll-project/3',
 		manifest: accepted,
 		editorState: { bodyFitting: staged.bodyFitting }
@@ -517,7 +517,7 @@ test.each([
 
 	const decoder = new TextDecoder();
 	const text = decoder.decode(
-		packed.entries.find(({ name }) => name === 'source/project.json')!.data
+		packed.entries.find(({ name }) => name === '.pixeldoll/project.json')!.data
 	);
 	const engine: Manifest = JSON.parse(
 		decoder.decode(packed.entries.find(({ name }) => name === 'manifest.json')!.data)
@@ -527,9 +527,9 @@ test.each([
 	for (const hash of [privateArt, privateHistoryHash]) {
 		expect(text).not.toContain(hash);
 		expect(imported.project.images.has(hash)).toBe(false);
-		expect(packed.entries.some(({ name }) => name === `source/cells/${hash.slice(7)}.png`)).toBe(
-			false
-		);
+		expect(
+			packed.entries.some(({ name }) => name === `.pixeldoll/cells/${hash.slice(7)}.png`)
+		).toBe(false);
 		const png = await encodePngBytes(project.images.get(hash)!);
 		expect(packed.entries.map(({ data }) => data)).not.toContainEqual(png);
 	}
@@ -557,16 +557,13 @@ test.each([
 	expect(lean.kind).toBe('requested');
 	expect(lean.errors).toEqual([]);
 	expect(options.readFrameArtwork).not.toHaveBeenCalled();
-	expect(lean.entries.some(({ name }) => name.startsWith('source/'))).toBe(false);
+	expect(lean.entries.some(({ name }) => name.startsWith('.pixeldoll/'))).toBe(false);
 	expect(lean.warnings.some((text) => text.startsWith('The editable PixelDoll copy'))).toBe(false);
 	expect(lean.warnings).toEqual(
 		editable.warnings.filter((text) => !text.startsWith('The editable PixelDoll copy'))
 	);
 	const engineFiles = (result: typeof lean) =>
-		result.entries.filter(
-			({ name }) =>
-				!name.startsWith('source/') && name !== 'README.txt' && name !== 'Export notes.txt'
-		);
+		result.entries.filter(({ name }) => !name.startsWith('.pixeldoll/') && name !== 'README.txt');
 	expect(engineFiles(lean)).toEqual(engineFiles(editable));
 	const engine: Manifest = JSON.parse(
 		new TextDecoder().decode(lean.entries.find(({ name }) => name === 'manifest.json')!.data)
@@ -624,7 +621,7 @@ test.each([
 	});
 	expect(packed.kind).toBe('recovery');
 	expect(packed.problemMessage).toMatchObject({ key: 'import.error.unreadableFile' });
-	expect(packed.entries.some(({ name }) => name === 'source/project.json')).toBe(false);
+	expect(packed.entries.some(({ name }) => name === '.pixeldoll/project.json')).toBe(false);
 	const index = packed.entries.find(({ name }) => name === 'frames.json')!;
 	expect(new TextDecoder().decode(index.data)).not.toContain('Private scarf');
 });

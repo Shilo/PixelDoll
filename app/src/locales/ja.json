@@ -757,6 +757,7 @@
 		"duplicateOutfitExportId": "別のコーディネートがこのエクスポートIDを使用しています。",
 		"duplicateMoveExportId": "別のモーションがこのエクスポートIDを使用しています。",
 		"defaultMoveExportId": "ゲームは立ちポーズから始まるため、そのエクスポートIDは常に standing です。",
+		"bodyExportId": "素体のエクスポートIDは常に base です。",
 		"characterIdConflict": "この作業スペースの別のキャラクターがこのエクスポートIDを使用しています。同じゲームで両方を使うには、別々のIDを指定してください。",
 		"invalidName": "名前は1〜60文字で入力してください。",
 		"itemMissing": "このアイテムは削除されました。",
@@ -1393,7 +1394,7 @@
 		},
 		"notes": {
 			"title": "エクスポートの注意事項",
-			"artworkWarning": "確認が必要なアートワークがあります。使用する前にエクスポートの注意事項を確認してください。",
+			"artworkWarning": "確認が必要な画像があります。使用前に README.txt を確認してください。",
 			"checkArtwork": "使用する前にこのアートワークを確認してください：{names}。",
 			"acceptedArtwork": "承認済みの画像チェック結果",
 			"acceptedFinding": "{item}（{view}）：{reason}",
@@ -1734,7 +1735,7 @@
 		"failed": "{label}をダウンロードできませんでした。",
 		"failedRetry": "{label}をダウンロードできませんでした。もう一度お試しください。",
 		"recoveryStarted": "完全なエクスポートはできません。元のPNGのダウンロードを開始しました。",
-		"startedNotes": "ダウンロードを開始しました。ZIP内のエクスポートの注意事項を確認してください。",
+		"startedNotes": "ダウンロードを開始しました。ZIP 内の README.txt を確認してください。",
 		"started": "エクスポートのダウンロードを開始しました。",
 		"paidStarted": "支払い済みの結果のダウンロードを開始しました。"
 	},
@@ -3939,7 +3940,7 @@
 	},
 	"projectFolder": {
 		"title": "プロジェクトフォルダー",
-		"hint": "このキャラクターのエクスポートファイルをゲームプロジェクトに置いておきます。",
+		"hint": "このキャラクターのエクスポートファイルをゲームプロジェクトに置いておきます。 エクスポートの警告はプロジェクトフォルダー内の README.txt で確認できます。",
 		"choose": "フォルダーを選択…",
 		"change": "フォルダーを変更",
 		"stop": "リンク解除",

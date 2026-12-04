@@ -15,6 +15,7 @@ export type {
 export type Hex = `#${string}`;
 export type CellKey = `${string}/${DirectionName}/${number}`;
 export const CURRENT_FORMAT = 'pixeldoll/3' as const;
+export const SHEET_LAYOUT = 'pixeldoll-sheets/3';
 export const supportedFormat = (value: unknown): value is Manifest['format'] =>
 	value === CURRENT_FORMAT;
 
@@ -326,7 +327,7 @@ export const EXPORT_ENGINES = [
 export type Engine = (typeof EXPORT_ENGINES)[number];
 export interface ExportInfo {
 	exportedAt: string;
-	layout: 'pixeldoll-sheets/1' | 'pixeldoll-sheets/2';
+	layout: 'pixeldoll-sheets/3';
 	engines: Engine[];
 	pixelsPerUnit: number;
 	baked?: string[];

@@ -109,7 +109,7 @@ test('all engine exports preserve body and equipment palettes, tuck masks, mirro
 				0,
 				bakedFrame(p.manifest)
 			);
-			const baked = await decodePngBytes(files.get(`sprites/outfits/${preset.id}/idle.png`)!);
+			const baked = await decodePngBytes(files.get(`outfits/${preset.id}/idle.png`)!);
 			const row = p.manifest.rig.directions.findIndex((d) => d.id === dir);
 			expectBytes(baked.data.slice(row * 64 * 64 * 4, (row + 1) * 64 * 64 * 4), expected.data, dir);
 		}

@@ -6,8 +6,11 @@ import { validate } from '../../src/lib/export/generic.ts';
 import { projectExportIdentity } from '../../src/lib/export/identity.ts';
 import { behaviorOf, exportSlotIds, EXPORT_SLOT_NAMES, SLOTS } from '../../src/lib/items/slots.ts';
 import { baseSlot, composeCell, resolvePreset } from '../../src/lib/runtime/paperdoll.js';
+import { newItemExportId } from '../../src/lib/store/identity.ts';
+import { readCharacterZip } from '../../src/lib/store/import.ts';
 import type { Manifest, Project } from '../../src/lib/store/manifest.ts';
-import { addCustom, categories, iconOf, profileOf } from '../../src/studio/slots.ts';
+import { zip } from '../../src/lib/store/zip.ts';
+import { addCustom, categories, iconOf, keyFor, profileOf } from '../../src/studio/slots.ts';
 
 const fixture = () =>
 	loadFixture(
@@ -59,10 +62,18 @@ test('custom categories keep their key unless it is a built-in export name, then
 		'pixellab-arms': 'pixellab-arms'
 	});
 	expect(new Set(ids.values()).size).toBe(ids.size);
+	expect(keyFor({ slots: [] }, 'Resources')).toBe('resources');
 });
 
-test('exports name folders, manifests and outfits by export name while project.json keeps saved IDs', async () => {
+test('exports name folders by item and keeps the base and torso categories distinct', async () => {
 	const p = await fixture();
+	const shirt = p.manifest.items.find((item) => item.slot === 'torso_inner')!;
+	const body = p.manifest.items.find((item) => item.id === p.manifest.rig.baseItem)!;
+	body.exportId = 'base_body';
+	shirt.name = 'Base';
+	expect(newItemExportId(p.manifest.items, shirt)).toBe('base_2');
+	shirt.exportId = 'base'; // an editable copy from before the base ID was reserved
+	p.manifest.presets[0].items.torso_inner = shirt.id;
 	const result = await exportFiles(p, {
 		engines: ['generic', 'phaser', 'godot', 'unity', 'gdevelop', 'aseprite'],
 		baked: true,
@@ -72,30 +83,43 @@ test('exports name folders, manifests and outfits by export name while project.j
 	});
 	expect(result.errors).toEqual([]);
 	const names = result.entries.map((entry) => entry.name);
-	const shirt = p.manifest.items.find((item) => item.slot === 'torso_inner')!;
-	expect(names.some((name) => name.startsWith('sprites/layers/base/'))).toBe(true);
-	expect(names.some((name) => name.startsWith('sprites/layers/body/'))).toBe(true);
-	expect(
-		names.some((name) =>
-			/^sprites\/layers\/(torso_inner|arm_acc|face_acc|torso_outer)\//.test(name)
-		)
-	).toBe(false);
+	expect(names.some((name) => name.startsWith('sprites/base_2/'))).toBe(true);
+	expect(names.some((name) => name.startsWith('sprites/base/'))).toBe(true);
 	const manifest: Manifest = decode(
 		result.entries.find((entry) => entry.name === 'manifest.json')!.data
 	);
-	expect(manifest.export?.layout).toBe('pixeldoll-sheets/2');
+	for (const item of manifest.items)
+		for (const layer of item.layers)
+			for (const path of Object.values(layer.sheets ?? {}))
+				expect(path.startsWith(`sprites/${item.id}/`), path).toBe(true);
+	expect(manifest.export?.layout).toBe('pixeldoll-sheets/3');
 	expect(baseSlot(manifest)).toBe('base');
-	expect(names.some((name) => name.startsWith('extras/strips/base/'))).toBe(true);
-	expect(names.some((name) => name.startsWith('extras/strips/body/'))).toBe(true);
-	expect(manifest.items.find((item) => item.slot === 'body')?.layers[0].sheets).toBeTruthy();
+	expect(manifest.rig.baseItem).toBe('base');
+	expect(names.some((name) => name.startsWith('strips/base_2/'))).toBe(true);
+	expect(names.some((name) => name.startsWith('strips/base/'))).toBe(true);
+	expect(manifest.items.filter((item) => item.id === 'base')).toEqual([
+		expect.objectContaining({ slot: 'base' })
+	]);
+	const baseSheets = manifest.items.find((item) => item.id === 'base')!.layers[0].sheets;
+	for (const clip of manifest.rig.animations) {
+		expect(baseSheets?.[clip.id]).toBe(`sprites/base/${clip.id}.png`);
+		expect(names).toContain(`sprites/base/${clip.id}.png`);
+	}
+	expect(manifest.items.find((item) => item.slot === 'body')?.id).toBe('base_2');
+	expect(
+		manifest.slots.every((slot) => slot.profile === undefined && slot.origin === undefined)
+	).toBe(true);
+	expect(names.some((path) => path.includes('base_body'))).toBe(false);
+	expect(manifest.items.some((item) => item.id.includes('base_body'))).toBe(false);
 	expect(manifest.slots.map((slot) => slot.id)).not.toContain('torso_inner');
 	const outfit = resolvePreset(manifest, manifest.presets[0]);
-	expect(outfit.items.base).toBe(manifest.rig.baseItem);
+	expect(manifest.presets[0].items.base).toBe('base');
+	expect(outfit.items.base).toBe('base');
 	expect(Object.keys(outfit.items)).not.toContain('torso_inner');
-	if (p.manifest.presets[0].items.torso_inner)
-		expect(outfit.items.body).toBe(p.manifest.presets[0].items.torso_inner);
+	expect(manifest.presets[0].items.body).toBe('base_2');
+	expect(outfit.items.body).toBe('base_2');
 	const editable = decode(
-		result.entries.find((entry) => entry.name === 'source/project.json')!.data
+		result.entries.find((entry) => entry.name === '.pixeldoll/project.json')!.data
 	);
 	expect(editable.manifest.items.find((item: { id: string }) => item.id === shirt.id).slot).toBe(
 		'torso_inner'
@@ -104,6 +128,10 @@ test('exports name folders, manifests and outfits by export name while project.j
 	expect(
 		editable.manifest.items.find((item: { id: string }) => item.id === p.manifest.rig.baseItem).slot
 	).toBe('body');
+	const imported = await readCharacterZip(await zip(result.entries));
+	expect(imported.project.manifest.items.find((item) => item.id === shirt.id)?.exportId).toBe(
+		'base'
+	);
 });
 
 test('the runtime draws a renamed export exactly like the saved character, shirt and base apart', async () => {

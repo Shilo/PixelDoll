@@ -780,6 +780,7 @@
 		"duplicateOutfitExportId": "Otro atuendo usa este ID de exportación.",
 		"duplicateMoveExportId": "Otra animación usa este ID de exportación.",
 		"defaultMoveExportId": "Los juegos empiezan con la pose De pie, así que su ID de exportación siempre es standing.",
+		"bodyExportId": "El cuerpo siempre usa el ID de exportación base.",
 		"characterIdConflict": "Otro personaje de este espacio usa este ID de exportación. Usa ID distintos para incluir ambos en el mismo juego.",
 		"invalidName": "Introduce un nombre de 1 a 60 caracteres.",
 		"itemMissing": "Este objeto ya no existe.",
@@ -1434,7 +1435,7 @@
 		},
 		"notes": {
 			"title": "Notas de exportación",
-			"artworkWarning": "Algunas imágenes requieren revisión. Consulta las notas de exportación antes de usarlas.",
+			"artworkWarning": "Algunos gráficos necesitan revisión. Consulta README.txt antes de usarlos.",
 			"checkArtwork": "Revisa estas imágenes antes de usarlas: {names}.",
 			"acceptedArtwork": "Observaciones gráficas aceptadas",
 			"acceptedFinding": "{item} ({view}): {reason}",
@@ -1788,7 +1789,7 @@
 		"failed": "No se pudo descargar {label}.",
 		"failedRetry": "No se pudo descargar {label}. Inténtalo de nuevo.",
 		"recoveryStarted": "La exportación completa no está disponible. Comenzó la descarga de los PNG de origen.",
-		"startedNotes": "Comenzó la descarga. Consulta las notas de exportación en el ZIP.",
+		"startedNotes": "Descarga iniciada. Consulta README.txt en el ZIP.",
 		"started": "Comenzó la descarga de la exportación.",
 		"paidStarted": "Se inició la descarga de los resultados pagados."
 	},
@@ -4047,7 +4048,7 @@
 	},
 	"projectFolder": {
 		"title": "Carpeta del proyecto",
-		"hint": "Mantén los archivos exportados de este personaje en tu proyecto de juego.",
+		"hint": "Mantén los archivos exportados de este personaje en tu proyecto de juego. Consulta README.txt en la carpeta del proyecto para ver los avisos de exportación.",
 		"choose": "Elegir carpeta…",
 		"change": "Cambiar carpeta",
 		"stop": "Desvincular",

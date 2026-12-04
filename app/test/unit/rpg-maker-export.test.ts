@@ -414,7 +414,7 @@ test('a walk exported under another ID still drives the steps', async () => {
 		moves: [{ move: 'cross-punch' }]
 	});
 	const sheets = (r: typeof plain) =>
-		r.entries.filter((e) => e.name.endsWith('.png') && !e.name.startsWith('source/'));
+		r.entries.filter((e) => e.name.endsWith('.png') && !e.name.startsWith('.pixeldoll/'));
 	expect(sheets(renamed).map((e) => [e.name, [...e.data]])).toEqual(
 		sheets(plain).map((e) => [e.name, [...e.data]])
 	);
@@ -533,8 +533,7 @@ test('the default zip holds only the native sheets, README and agent docs', asyn
 				sheetName.replace('Hero_Knight', 'Hero_Knight_night_2'),
 				'README.txt',
 				'AGENTS.md',
-				'CLAUDE.md',
-				`docs/${engine}.md`
+				'CLAUDE.md'
 			].sort()
 		);
 	}

@@ -28,7 +28,8 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 	const hat = 'hat_wizard';
 	const internal = 'rig-test';
 	editIdentity(source, internal, undefined, '旅人', 'travel_hero');
-	editIdentity(source, internal, base, undefined, 'travel_body');
+	expect(() => editIdentity(source, internal, base, undefined, 'travel_body')).toThrow(/always/);
+	editIdentity(source, internal, base, 'Travel Body');
 	editIdentity(source, internal, hair, 'Braids', 'travel_hair');
 	editIdentity(source, internal, hat, undefined, 'travel_hat');
 	const hairItem = source.items.find(({ id }) => id === hair)!;
@@ -80,7 +81,7 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 	expect(exported).toMatchObject({
 		name: '旅人',
 		exportId: 'travel_hero',
-		rig: { baseItem: 'travel_body' }
+		rig: { baseItem: 'base' }
 	});
 	expect(exported.items.find((item) => item.id === 'travel_hair~travel_hat')).toMatchObject({
 		variantOf: 'travel_hair',
@@ -98,7 +99,7 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 	);
 	expect(validEquipment(exported, 'hair', 'travel_hair')).toBe(true);
 	expect(validEquipment(exported, 'hair', hair)).toBe(false);
-	expect(resolvePreset(exported, exported.presets[0]).items.base).toBe('travel_body');
+	expect(resolvePreset(exported, exported.presets[0]).items.base).toBe('base');
 	for (const item of exported.items)
 		for (const layer of item.layers)
 			for (const path of Object.values(layer.sheets ?? {})) expect(paths.has(path)).toBe(true);

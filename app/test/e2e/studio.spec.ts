@@ -4062,7 +4062,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	const [download] = await Promise.all([page.waitForEvent('download'), dl.click()]);
 	const bytes = readFileSync((await download.path())!);
 	assert.equal(bytes.subarray(0, 2).toString(), 'PK');
-	for (const f of ['manifest.json', 'layers/head/hat_wizard/'])
+	for (const f of ['manifest.json', 'sprites/hat_wizard/'])
 		assert.ok(bytes.includes(Buffer.from(f)), `zip has ${f}`);
 	step(`export ${download.suggestedFilename()} ${Math.round(bytes.length / 1024)} KB`);
 
@@ -4701,7 +4701,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await download).path())!)));
-	const data = JSON.parse(new TextDecoder().decode(files.get('source/project.json')));
+	const data = JSON.parse(new TextDecoder().decode(files.get('.pixeldoll/project.json')));
 	data.manifest.rig.directions = [
 		'south',
 		'south-east',
@@ -4727,7 +4727,7 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 		}
 		if (it.coverage) it.coverage = [...covered];
 	}
-	files.set('source/project.json', new TextEncoder().encode(JSON.stringify(data)));
+	files.set('.pixeldoll/project.json', new TextEncoder().encode(JSON.stringify(data)));
 	const bytes = await zip([...files].map(([name, data]) => ({ name, data })));
 	await page.locator('.project-btn').click();
 	await page
@@ -5911,7 +5911,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: /Download ZIP/ }).click();
 	const files = await unzip(new Uint8Array(readFileSync((await (await downloading).path())!)));
-	const data = JSON.parse(new TextDecoder().decode(files.get('source/project.json')));
+	const data = JSON.parse(new TextDecoder().decode(files.get('.pixeldoll/project.json')));
 	const m = data.manifest;
 	m.name = 'Connection draft fixture';
 	const poses = JSON.parse(readFileSync('dev-fixtures/s4rig/keypoints.json', 'utf8'));
@@ -5948,7 +5948,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		Object.entries(m.rig.rest).map(([d, r]) => [d, (r as { image: string }).image])
 	);
 	data.character = { id: 'offline-draft-fixture', looks: 'Stored offline test artwork' };
-	files.set('source/project.json', new TextEncoder().encode(JSON.stringify(data)));
+	files.set('.pixeldoll/project.json', new TextEncoder().encode(JSON.stringify(data)));
 	const archive = await zip([...files].map(([name, data]) => ({ name, data })));
 	await page.locator('.project-btn').click();
 	await page

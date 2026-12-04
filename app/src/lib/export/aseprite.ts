@@ -15,6 +15,7 @@ import type { OutFile } from './generic.ts';
 import { boundedFileStem, portableAssetName } from './paths.ts';
 import { variantRampOf } from '../dress/dress.ts';
 import { applyPalette, paletteMap } from '../runtime/colors.js';
+import { ownValue } from '../runtime/paperdoll.js';
 
 type Bytes = ArrayLike<number>;
 const w16 = (v: number) => [v & 255, (v >> 8) & 255]; // also SHORT (two's complement)
@@ -142,7 +143,7 @@ export async function asepriteFile(m: Manifest, sheets: Map<string, Img>): Promi
 		const colors = paletteMap(m, l.item, m.presets[0]?.variants ?? {}, variantRampOf);
 		const local = new Map<string, Img>();
 		for (const anim of new Set(frames.map((fr) => fr.anim))) {
-			const path = l.layer.sourceSheets?.[anim] ?? l.layer.sheets?.[anim],
+			const path = ownValue(l.layer.sourceSheets, anim) ?? ownValue(l.layer.sheets, anim),
 				sheet = path && sheets.get(path);
 			if (!sheet) throw new Error(`Aseprite missing sheet for ${l.item.id}.${l.layer.id}/${anim}.`);
 			local.set(anim, colors.size ? applyPalette(sheet, colors) : sheet);

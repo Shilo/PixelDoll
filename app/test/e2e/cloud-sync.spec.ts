@@ -524,11 +524,13 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 			: []
 	);
 	expect(uploaded.some(({ path }) => path.endsWith('.png'))).toBe(true);
-	expect(uploaded.some(({ path }) => path === 'source' || path.startsWith('source/'))).toBe(false);
+	expect(uploaded.some(({ path }) => path === '.pixeldoll' || path.startsWith('.pixeldoll/'))).toBe(
+		false
+	);
 	const readme = uploaded.find(({ path }) => path === 'README.txt');
 	const guide = readme && repo.blobs.get(readme.sha)?.toString();
 	expect(guide).toContain('Package contents');
-	expect(guide).not.toContain('source/project.json');
+	expect(guide).not.toContain('.pixeldoll/project.json');
 	await page.context().close();
 });
 

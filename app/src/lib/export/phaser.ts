@@ -97,9 +97,9 @@ export async function loadPaperdoll(scene, base) {
         m._atlases[key] = gridAtlas(m, it, l, a, sheet);
         entries.push({ key, sheet, exact });
       };
-      add(l.sourceSheets?.[a.id] ?? l.sheets[a.id], null);
+      add(ownValue(l.sourceSheets, a.id) ?? l.sheets[a.id], null);
       for (const part of ['lower', 'upper']) {
-        const sheet = l.actionSheets?.[part]?.[a.id];
+        const sheet = ownValue(l.actionSheets?.[part], a.id);
         if (sheet) add(sheet, part);
       }
     }
@@ -341,7 +341,7 @@ export class Paperdoll {
 `;
 
 export const phaserRuntime = {
-	revision: 12,
+	revision: 13,
 	files: [
 		{ name: 'PaperdollContainer.js', data: PAPERDOLL_JS },
 		{ name: 'types.d.ts', data: runtimeTypes }

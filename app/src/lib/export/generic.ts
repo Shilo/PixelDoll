@@ -13,14 +13,15 @@ import type {
 	Project
 } from '../store/manifest.ts';
 import { mountSeatOffset, reviewedSeatPoint, riderSeatOffset } from '../rig/riderSeat.ts';
-import { CURRENT_FORMAT } from '../store/manifest.ts';
+import { CURRENT_FORMAT, SHEET_LAYOUT } from '../store/manifest.ts';
 import { behaviorOf, exportSlotName, savedProfile, SLOTS } from '../items/slots.ts';
-import { bakedSheet, layerSheet, sheetLayerPath, sheetPath, sheetRow } from './sheets.ts';
+import { bakedSheet, layerSheet, sheetPath, sheetRow, stripPath } from './sheets.ts';
+import { defaultCharacterExportId } from '../store/identity.ts';
 import { moveDirs, recolor, storeVariants, variantOf, variantRampOf } from '../dress/dress.ts';
 import { bakedFrame, layerFrame, tuckedId, variantCovers } from '../compose/compose.ts';
 import { validFrameEdits, validPaletteRepairs } from '../dress/item-palette.ts';
 import { resolvePreset } from '../runtime/paperdoll.js';
-import { bakedSheetPath, portablePathId } from './paths.ts';
+import { bakedSheetPath } from './paths.ts';
 import { message, type Message } from '../message.ts';
 import { detachExportPalettes } from './palette-projection.ts';
 
@@ -228,7 +229,7 @@ export function validate(p: Project, { exported = false } = {}): string[] {
 		}
 		if (slot.label !== undefined && typeof slot.label !== 'string')
 			e.push(`${slot.id}: label must be text`);
-		if (slot.origin !== undefined) {
+		if (!exported && slot.origin !== undefined) {
 			if (
 				typeof slot.origin !== 'string' ||
 				!SLOTS.some((builtin) => builtin.id === savedProfile(slot.origin))
@@ -237,7 +238,7 @@ export function validate(p: Project, { exported = false } = {}): string[] {
 			else if (slot.id !== baseKey && slot.origin === 'body')
 				e.push(`${slot.id}: only the Base slot can originate from body`);
 		}
-		if (slot.profile !== undefined) {
+		if (!exported && slot.profile !== undefined) {
 			if (typeof slot.profile !== 'string') e.push(`${slot.id}: profile must be text`);
 			else {
 				try {
@@ -252,7 +253,7 @@ export function validate(p: Project, { exported = false } = {}): string[] {
 				if (slot.profile === 'body' && slot.id !== baseKey)
 					e.push(`${slot.id}: profile body is reserved for the Base slot`);
 			}
-		} else
+		} else if (!exported)
 			try {
 				const resolved = behaviorOf(slot);
 				if (resolved !== 'accessory' && !SLOTS.some((builtin) => builtin.id === resolved))
@@ -484,7 +485,7 @@ export function exportManifest(
 			l.sheets = Object.fromEntries(m.rig.animations.map((a) => [a.id, sheetPath(it, l, a.id)]));
 			if (it.materials.some((id) => variantOf(m, {}, id)))
 				l.sourceSheets = Object.fromEntries(
-					m.rig.animations.map((a) => [a.id, sheetPath(it, l, a.id, 'palettes')])
+					m.rig.animations.map((a) => [a.id, sheetPath(it, l, a.id, 'source')])
 				);
 			else delete l.sourceSheets;
 			Object.assign(l, { cell: { w: f.w, h: f.h }, pivot: { x: f.x, y: f.y } }); // explicit in manifest.json: readers never default
@@ -517,7 +518,7 @@ export function exportManifest(
 	const roles = playRoles(m, o.roles);
 	m.export = {
 		exportedAt: o.exportedAt ?? new Date().toISOString(),
-		layout: 'pixeldoll-sheets/2',
+		layout: SHEET_LAYOUT,
 		engines: o.engines,
 		pixelsPerUnit: o.pixelsPerUnit ?? exportUnit(m.rig),
 		...(o.baked
@@ -561,6 +562,7 @@ export function genericFiles(
 ): OutFile[] {
 	const files: OutFile[] = [];
 	const { rig } = m;
+	const character = m.exportId ?? defaultCharacterExportId(m.name);
 	if (o.strips)
 		for (const it of m.items)
 			for (const l of it.layers)
@@ -569,7 +571,7 @@ export function genericFiles(
 						const strip = sheetRow(sheets.get(l.sheets![a.id])!, r, layerFrame(rig, l).h);
 						if (strip.data.some((v, i) => i % 4 === 3 && v))
 							files.push({
-								name: `extras/strips/${sheetLayerPath(it, l)}/${portablePathId(a.id)}_${d.id}_strip${a.cells}.png`,
+								name: stripPath(character, it, l, a.id, d.id, a.cells),
 								data: strip
 							}); // no empty strips
 					});
@@ -687,8 +689,7 @@ export function selfTest() {
 		'stale item excluded and unequipped'
 	);
 	console.assert(
-		!m.items[0].layers[0].cells &&
-			m.items[0].layers[0].sheets!.walk === 'sprites/layers/body/base/main/walk.png',
+		!m.items[0].layers[0].cells && m.items[0].layers[0].sheets!.walk === 'sprites/base/walk.png',
 		'cells -> sheets'
 	);
 	console.assert(

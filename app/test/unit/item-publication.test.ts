@@ -8,7 +8,13 @@ import {
 } from '../../src/lib/store/project.ts';
 import type { Item } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
-import { editIdentity, itemExportId, newItemExportId } from '../../src/lib/store/identity.ts';
+import {
+	editIdentity,
+	itemExportId,
+	newItemExportId,
+	projectItemExportIds,
+	restoredItemExportId
+} from '../../src/lib/store/identity.ts';
 afterEach(() => vi.restoreAllMocks());
 const item = (name: string): Item => ({
 	id: 'sword',
@@ -124,13 +130,13 @@ test('publishing two variations with one name keeps their draft keys and assigns
 	]);
 });
 
-test('readable aliases skip the body and occupied suffixes and fit the whole alias in 40 characters', () => {
-	const body = { ...item('Hat'), slot: 'body', id: 'hat' };
+test('readable aliases skip occupied IDs and suffixes and fit the whole alias in 40 characters', () => {
+	const first = { ...item('Hat'), id: 'hat' };
 	const second = { ...item('Hat 2'), exportId: 'hat_2' };
 	const long = 'a'.repeat(40);
-	expect(newItemExportId([body, second], { ...item('Hat'), id: 'draft' })).toBe('hat_3');
-	expect(newItemExportId([body, second], { ...item('Hat 2'), id: 'draft' })).toBe('hat_3');
-	expect(newItemExportId([{ ...body, id: long }], item(long))).toBe('a'.repeat(38) + '_2');
+	expect(newItemExportId([first, second], { ...item('Hat'), id: 'draft' })).toBe('hat_3');
+	expect(newItemExportId([first, second], { ...item('Hat 2'), id: 'draft' })).toBe('hat_3');
+	expect(newItemExportId([{ ...first, id: long }], item(long))).toBe('a'.repeat(38) + '_2');
 	expect(newItemExportId([], { ...item('帽子'), slot: 'arms' })).toBe('hands');
 	expect(newItemExportId([], { ...item('帽子'), slot: 'custom-slot' })).toBe('custom-slot');
 	expect(newItemExportId([], { ...item('CON'), slot: 'aux' })).toBe('item');
@@ -143,6 +149,36 @@ test('loading an older character gives implicit aliases readable IDs in manifest
 		const { project } = await loadProjectRecord(structuredClone(current));
 		expect(project.manifest.items.map(itemExportId)).toEqual(['sun_hat', 'sun_hat_2']);
 	}
+});
+
+test('the frozen body reserves base even when absent from the item list', async () => {
+	const saved = fixture();
+	const base = { ...item('Renamed body'), id: 'base', slot: 'body', exportId: 'old_body' };
+	const legacy = { ...item('Renamed gear'), id: 'legacy', exportId: 'base' };
+	const second = { ...item('Second'), id: 'base_2', exportId: 'base_2' };
+	const gear = { ...item('Base'), id: 'draft' };
+	saved.manifest.items = [base, legacy, second, gear];
+	expect(newItemExportId([], gear)).toBe('base_2');
+	expect(newItemExportId([], item('Body'))).toBe('body');
+	expect([...projectItemExportIds([legacy, second])]).toEqual([
+		['legacy', 'base_3'],
+		['base_2', 'base_2']
+	]);
+	expect(restoredItemExportId([second], legacy)).toBe('base_3');
+	const { project } = await loadProjectRecord(saved);
+	expect(project.manifest.items.map(itemExportId)).toEqual(['base', 'base_3', 'base_2', 'base_4']);
+	expect([...projectItemExportIds(project.manifest.items)]).toEqual([
+		['base', 'base'],
+		['legacy', 'base_3'],
+		['base_2', 'base_2'],
+		['draft', 'base_4']
+	]);
+	expect(() => editIdentity(saved.manifest, saved.id, second.id, undefined, 'base')).toThrow(
+		/uses this export ID/
+	);
+	expect(() => editIdentity(saved.manifest, saved.id, base.id, undefined, 'hero')).toThrow(
+		/always uses/
+	);
 });
 
 test('restoring an item checks whether an implicit alias already holds its export ID', () => {

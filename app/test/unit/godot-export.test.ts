@@ -90,8 +90,16 @@ test('Godot retains every alternate item as a scene dependency and uses raw sour
 	const library = files.get('godot/library.tres')!;
 	for (const name of ['base', 'a', 'b']) expect(library).toContain(`path="${name}_main.tres"`);
 	expect(library).toContain('metadata/manifest = {');
-	expect(files.get('godot/a_main.tres')).toContain('../sprites/palettes/hair/a/main/walk-fast.png');
+	expect(files.get('godot/a_main.tres')).toContain('../sprites/a/walk-fast.source.png');
 	expect(files.get('godot/README.txt')).toContain('selected-scene');
+});
+
+test('Godot initial equipment ignores inherited outfit entries', async () => {
+	const m = (await fixture()).manifest;
+	m.presets[0].items = Object.create({ hair: 'a' });
+	expect(paperdollTscn(m)).not.toContain('path="a_main.tres"');
+	m.presets[0].items.hair = 'a';
+	expect(paperdollTscn(m)).toContain('path="a_main.tres"');
 });
 
 test('Godot move resource IDs remain unique for hyphens and underscores and preserve playlist timing', async () => {
@@ -147,7 +155,7 @@ test('Godot refuses more layer nodes than its native z range can represent', asy
 	expect(() => paperdollTscn(m)).toThrow('Godot: supports at most 8193');
 });
 
-const nativeBodyId = 'body'.padEnd(40, 'b');
+const nativeBodyId = 'base';
 const nativeHatId = 'alt_hat'.padEnd(40, 'a');
 const nativeCapeId = 'woven_cape'.padEnd(40, 'c');
 
@@ -256,7 +264,7 @@ test.skipIf(!process.env.GODOT_BIN)(
 		for (const item of project.manifest.items.slice(1)) item.layers[0].z = 9999;
 		project.manifest.slots[1].zOverrides = [{ layer: 'fg', cell: 0, z: 10001 }];
 		project.manifest.exportId = 'native_doll';
-		project.manifest.items[0].exportId = nativeBodyId;
+		project.manifest.items[0].exportId = 'body'.padEnd(40, 'b');
 		project.manifest.items.find((item) => item.id === 'hat')!.exportId = nativeHatId;
 		project.manifest.items.find((item) => item.id === 'cape')!.exportId = nativeCapeId;
 		const output = await exportFiles(project, {
@@ -392,6 +400,8 @@ func run() -> void:
 	check(doll.dir == "south", "Unavailable view must not replace active playback")
 	check(not doll.play_anim("empty", "south"), "Unavailable move reports failure")
 	check(doll.anim == "walk-fast", "Empty move must not replace active playback")
+	doll.manifest.presets[0].items["base"] = null
+	check(doll.set_preset(doll.manifest.presets[0].id), "Default outfit can be restored")
 	check(doll.equipped.base == "${nativeBodyId}", "Default must retain frozen base even with base:null")
 	check(color(doll, "hair") == Color.BLUE, "Default must use sourceSheets and defaultVariant")
 	check(color(doll, "base") == Color8(100, 100, 100), "Equal source RGBs must remain owner-local")

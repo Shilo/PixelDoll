@@ -780,6 +780,7 @@
 		"duplicateOutfitExportId": "Another outfit uses this export ID.",
 		"duplicateMoveExportId": "Another move uses this export ID.",
 		"defaultMoveExportId": "Games start from the Standing move, so its export ID is always standing.",
+		"bodyExportId": "The body always uses the export ID base.",
 		"characterIdConflict": "Another character in this workspace uses this Export ID. Use different IDs to put both in the same game.",
 		"invalidName": "Enter a name of 1 to 60 characters.",
 		"itemMissing": "This item no longer exists.",
@@ -1434,7 +1435,7 @@
 		},
 		"notes": {
 			"title": "Export notes",
-			"artworkWarning": "Some artwork needs a check. See Export notes before using it.",
+			"artworkWarning": "Some artwork needs a check. Review README.txt before using it.",
 			"checkArtwork": "Check this artwork before using it: {names}.",
 			"acceptedArtwork": "Accepted artwork findings",
 			"acceptedFinding": "{item} ({view}): {reason}",
@@ -1788,7 +1789,7 @@
 		"failed": "Could not download {label}.",
 		"failedRetry": "Could not download {label}. Try again.",
 		"recoveryStarted": "Full export unavailable. Source PNG download started.",
-		"startedNotes": "Download started. See Export notes in the ZIP.",
+		"startedNotes": "Download started. See README.txt in the ZIP.",
 		"started": "Export download started.",
 		"paidStarted": "Paid results download started."
 	},
@@ -4047,7 +4048,7 @@
 	},
 	"projectFolder": {
 		"title": "Project folder",
-		"hint": "Keep this character’s export files in your game project.",
+		"hint": "Keep this character’s export files in your game project. See README.txt in the project folder for export warnings.",
 		"choose": "Choose folder…",
 		"change": "Change folder",
 		"stop": "Unlink",

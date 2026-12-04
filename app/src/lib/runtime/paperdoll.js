@@ -17,6 +17,12 @@
  * @returns {Img}
  */
 const makeImg = (w, h) => ({ w, h, data: new Uint8ClampedArray(w * h * 4) });
+
+/** @template {object} T @template {keyof T} K
+ * @param {T | undefined | null} object @param {K} key @returns {T[K] | undefined} */
+export function ownValue(object, key) {
+	return object && Object.hasOwn(object, key) ? object[key] : undefined;
+}
 /**
  * @param {Img} im
  * @returns {Img}
@@ -85,7 +91,9 @@ export function roleClip(manifest, role, direction) {
 }
 /** The base's category: saved characters call it body, exports name it after its English label. @param {Manifest} manifest */
 export function baseSlot(manifest) {
-	return manifest.items.find((item) => item.id === manifest.rig.baseItem)?.slot;
+	const base = manifest.items.find((item) => item.id === manifest.rig.baseItem);
+	if (!base) throw new Error('PixelDoll: missing base item ' + manifest.rig.baseItem);
+	return base.slot;
 }
 /**
  * @param {Manifest} m
@@ -93,7 +101,7 @@ export function baseSlot(manifest) {
  * @returns {Item[]}
  */
 export function equipped(m, items) {
-	return m.items.filter((it) => it.id === m.rig.baseItem || items[it.slot] === it.id);
+	return m.items.filter((it) => it.id === m.rig.baseItem || ownValue(items, it.slot) === it.id);
 }
 /**
  * @param {Manifest} manifest
@@ -104,7 +112,7 @@ export function resolvePreset(manifest, preset) {
 	const selected =
 		typeof preset === 'string' ? manifest.presets.find((entry) => entry.id === preset) : preset;
 	if (!selected) throw new Error('PixelDoll: unknown outfit');
-	const base = baseSlot(manifest) ?? 'body';
+	const base = baseSlot(manifest);
 	const items = { ...selected.items, [base]: manifest.rig.baseItem };
 	for (const [slot, itemId] of Object.entries(items)) {
 		if (slot === base) continue;
@@ -299,7 +307,7 @@ export const shownItems = (m, on) =>
  */
 export const affectsBody = (m, item) =>
 	!!item.baseCut ||
-	(m.slots.find((s) => s.id === item.slot)?.clips ?? []).includes(baseSlot(m) ?? 'body');
+	(m.slots.find((s) => s.id === item.slot)?.clips?.includes(baseSlot(m)) ?? false);
 /**
  * @param {Manifest} m
  * @param {Item} item
@@ -309,7 +317,7 @@ export const affectsBody = (m, item) =>
  * @returns {number[] | null}
  */
 export function cutAt(m, item, anim, dir, cell) {
-	const stored = item.baseCut?.[anim]?.[dir];
+	const stored = ownValue(item.baseCut, anim)?.[dir];
 	if (stored) return stored[cell] ?? null;
 	const src = m.rig.directions.find((d) => d.id === dir)?.mirrorOf,
 		w = m.rig.cell.w,
@@ -480,7 +488,7 @@ export function drawList(m, items, anim, dir, cell) {
  * @returns {Img | null}
  */
 export function cellImg(p, layer, anim, dir, cell) {
-	const stored = layer.cells?.[anim]?.[dir];
+	const stored = ownValue(layer.cells, anim)?.[dir];
 	if (stored) {
 		const h = stored[cell];
 		return h ? (p.layerImages?.get(layer)?.get(h) ?? p.images.get(h) ?? null) : null;
@@ -615,7 +623,7 @@ export function actionHip(rig, clip, dir, cell) {
 		legs: segments(['HIP', 'KNEE', 'LEG']),
 		arms: segments(['SHOULDER', 'ELBOW', 'ARM'])
 	};
-	const track = rig.anchors?.hip?.[clip];
+	const track = ownValue(rig.anchors?.hip, clip);
 	const own = track?.[dir]?.[cell],
 		anchor = own ?? (mirror ? track?.[mirror]?.[cell] : undefined);
 	const candidates = /** @type {{hip: DollPoint, source: DollHipSource}[]} */ ([]);
@@ -936,7 +944,7 @@ export function actionGearAvailable(project, item, layer, { clip, direction, cel
 	const mirror = project.manifest.rig.directions.find(({ id }) => id === direction)?.mirrorOf;
 	return (
 		!!mirror &&
-		!layer.cells?.[clip]?.[direction] &&
+		!ownValue(layer.cells, clip)?.[direction] &&
 		item.coverage.includes(`${clip}/${mirror}/${cell}`)
 	);
 }
@@ -1158,7 +1166,8 @@ export function exportedActionDraws(manifest, items, action, lower, layering) {
 		drawList(manifest, items, pose.clip, pose.direction, pose.cell)
 			.filter(
 				({ item, layer }) =>
-					!omitted?.includes(item.id) && (!part || !!layer.actionSheets?.[part]?.[pose.clip])
+					!omitted?.includes(item.id) &&
+					(!part || !!ownValue(layer.actionSheets?.[part], pose.clip))
 			)
 			.map((draw) => ({ ...draw, ...pose, part, point }));
 	const origin = { x: 0, y: 0 };

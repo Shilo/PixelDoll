@@ -780,6 +780,7 @@
 		"duplicateOutfitExportId": "Ein anderes Outfit verwendet diese Export-ID.",
 		"duplicateMoveExportId": "Eine andere Animation verwendet diese Export-ID.",
 		"defaultMoveExportId": "Spiele starten mit der Standpose, daher ist ihre Export-ID immer standing.",
+		"bodyExportId": "Der Grundkörper verwendet immer die Export-ID base.",
 		"characterIdConflict": "Eine andere Figur in diesem Arbeitsbereich nutzt diese Export-ID. Verwende unterschiedliche IDs, um beide im selben Spiel zu nutzen.",
 		"invalidName": "Gib einen Namen mit 1 bis 60 Zeichen ein.",
 		"itemMissing": "Diesen Gegenstand gibt es nicht mehr.",
@@ -1434,7 +1435,7 @@
 		},
 		"notes": {
 			"title": "Exporthinweise",
-			"artworkWarning": "Einige Grafiken solltest du prüfen. Lies vor der Verwendung die Exporthinweise.",
+			"artworkWarning": "Prüfe die Hinweise in README.txt, bevor du die Grafiken verwendest.",
 			"checkArtwork": "Prüfe diese Grafiken vor der Verwendung: {names}.",
 			"acceptedArtwork": "Akzeptierte Befunde zur Grafik",
 			"acceptedFinding": "{item} ({view}): {reason}",
@@ -1788,7 +1789,7 @@
 		"failed": "{label} konnte nicht heruntergeladen werden.",
 		"failedRetry": "{label} konnte nicht heruntergeladen werden. Versuch es noch einmal.",
 		"recoveryStarted": "Der vollständige Export ist nicht verfügbar. Der Download der Quell-PNGs wurde gestartet.",
-		"startedNotes": "Download gestartet. Die Exporthinweise findest du im ZIP.",
+		"startedNotes": "Download gestartet. Siehe README.txt in der ZIP-Datei.",
 		"started": "Download des Exports gestartet.",
 		"paidStarted": "Download der bezahlten Ergebnisse gestartet."
 	},
@@ -4047,7 +4048,7 @@
 	},
 	"projectFolder": {
 		"title": "Projektordner",
-		"hint": "Halte die Exportdateien dieser Figur in deinem Spielprojekt.",
+		"hint": "Halte die Exportdateien dieser Figur in deinem Spielprojekt. Exportwarnungen stehen in README.txt im Projektordner.",
 		"choose": "Ordner wählen…",
 		"change": "Ordner ändern",
 		"stop": "Trennen",

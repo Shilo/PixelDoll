@@ -183,7 +183,7 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 	const exported = await exportFiles(project, { engines: ['unity'], baked: true });
 	expect(exported.errors).toEqual([]);
 	const files = new Map(exported.entries.map((entry) => [entry.name, entry.data]));
-	const clipped = await decodePngBytes(files.get('sprites/layers/base/base~hat/main/idle.png')!);
+	const clipped = await decodePngBytes(files.get('sprites/base~hat/idle.png')!);
 	expect([...clipped.data.slice((5 * 64 + 10) * 4, (5 * 64 + 10) * 4 + 4)]).toEqual([0, 0, 0, 0]);
 	expect([...clipped.data.slice((30 * 64 + 10) * 4, (30 * 64 + 10) * 4 + 4)]).toEqual([
 		255, 0, 0, 255
@@ -193,7 +193,7 @@ test('Unity resolves a clipped canonical body for both the prefab preview and ru
 	over(visible, hat);
 	const expected = composeCell(project, project.manifest.presets[0].items, 'idle', 'south', 0);
 	expect(visible).toEqual(expected);
-	expect(await decodePngBytes(files.get('sprites/outfits/default/idle.png')!)).toEqual(expected);
+	expect(await decodePngBytes(files.get('outfits/default/idle.png')!)).toEqual(expected);
 	const text = new TextDecoder(),
 		data = JSON.parse(text.decode(files.get('unity/pixeldoll_unity.json'))) as ReturnType<
 			typeof unityJson

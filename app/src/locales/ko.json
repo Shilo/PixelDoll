@@ -757,6 +757,7 @@
 		"duplicateOutfitExportId": "다른 코디가 이 내보내기 ID를 사용하고 있어요.",
 		"duplicateMoveExportId": "다른 동작이 이 내보내기 ID를 사용하고 있어요.",
 		"defaultMoveExportId": "게임은 서 있기 동작에서 시작하므로 이 동작의 내보내기 ID는 항상 standing이에요.",
+		"bodyExportId": "몸의 내보내기 ID는 항상 base예요.",
 		"characterIdConflict": "이 작업 공간의 다른 캐릭터가 이 내보내기 ID를 사용 중입니다. 같은 게임에서 둘 다 쓰려면 다른 ID를 사용하세요.",
 		"invalidName": "이름을 1~60자로 입력하세요.",
 		"itemMissing": "이 아이템은 더 이상 없어요.",
@@ -1393,7 +1394,7 @@
 		},
 		"notes": {
 			"title": "내보내기 참고 사항",
-			"artworkWarning": "확인이 필요한 아트워크가 있어요. 사용 전에 내보내기 참고 사항을 보세요.",
+			"artworkWarning": "확인이 필요한 이미지가 있어요. 사용하기 전에 README.txt를 확인하세요.",
 			"checkArtwork": "사용 전에 이 아트워크를 확인해 주세요: {names}.",
 			"acceptedArtwork": "수락한 아트워크 점검 항목",
 			"acceptedFinding": "{item}({view}): {reason}",
@@ -1734,7 +1735,7 @@
 		"failed": "{label} 다운로드에 실패했어요.",
 		"failedRetry": "{label} 다운로드에 실패했어요. 다시 시도해 주세요.",
 		"recoveryStarted": "전체 내보내기를 사용할 수 없어요. 소스 PNG 다운로드를 시작했어요.",
-		"startedNotes": "다운로드를 시작했어요. ZIP의 내보내기 참고 사항을 보세요.",
+		"startedNotes": "다운로드를 시작했어요. ZIP의 README.txt를 확인하세요.",
 		"started": "내보내기 다운로드를 시작했어요.",
 		"paidStarted": "결제된 결과 다운로드를 시작했어요."
 	},
@@ -3939,7 +3940,7 @@
 	},
 	"projectFolder": {
 		"title": "프로젝트 폴더",
-		"hint": "이 캐릭터의 내보내기 파일을 게임 프로젝트에 두어요.",
+		"hint": "이 캐릭터의 내보내기 파일을 게임 프로젝트에 두어요. 내보내기 경고는 프로젝트 폴더의 README.txt에서 확인하세요.",
 		"choose": "폴더 선택…",
 		"change": "폴더 변경",
 		"stop": "연결 해제",

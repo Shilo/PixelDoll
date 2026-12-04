@@ -26,7 +26,7 @@ export async function compareWebGpuLayers({
 	const frame = doll.frame();
 	const baked = await decodePngBytes(
 		new Uint8Array(
-			await (await fetch(new URL('sprites/outfits/current/walk.png', manifestUrl))).arrayBuffer()
+			await (await fetch(new URL('outfits/current/walk.png', manifestUrl))).arrayBuffer()
 		)
 	);
 	const row = asset.manifest.rig.directions.findIndex(

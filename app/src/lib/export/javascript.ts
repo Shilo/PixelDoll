@@ -1,6 +1,7 @@
 import { runtimeSources, runtimeTypes } from '../runtime/sources.ts';
 import type { OutFile } from './generic.ts';
 import { generatedHeader } from '../repository.ts';
+import { SHEET_LAYOUT } from '../store/manifest.ts';
 
 const runtime =
 	generatedHeader +
@@ -52,7 +53,7 @@ export async function loadPaperdoll(manifestUrl, { signal } = {}) {
   try {
     const { manifest, base } = await read(manifestUrl, async (response) => {
       const manifest = await response.json();
-      if (manifest.export?.layout !== 'pixeldoll-sheets/2' || !manifest.rig?.animations?.length)
+      if (manifest.export?.layout !== '${SHEET_LAYOUT}' || !manifest.rig?.animations?.length)
         throw new Error('Expected a PixelDoll layer-sheet manifest');
       return { manifest, base: response.url || manifestUrl };
     });
@@ -61,8 +62,8 @@ export async function loadPaperdoll(manifestUrl, { signal } = {}) {
     for (const { layers } of manifest.items) for (const layer of layers) {
       const { w, h } = layerFrame(manifest.rig, layer);
       for (const clip of manifest.rig.animations) {
-        for (const path of [layer.sourceSheets?.[clip.id] ?? layer.sheets[clip.id],
-          layer.actionSheets?.lower?.[clip.id], layer.actionSheets?.upper?.[clip.id]]) {
+        for (const path of [ownValue(layer.sourceSheets, clip.id) ?? layer.sheets[clip.id],
+          ownValue(layer.actionSheets?.lower, clip.id), ownValue(layer.actionSheets?.upper, clip.id)]) {
           if (path) grids.set(path, { w: w * clip.cells, h: h * manifest.rig.directions.length });
         }
       }
@@ -230,7 +231,7 @@ export class Paperdoll {
     return draws.map(({ item, layer, clip, direction, cell, part, point, z }) => {
       const { w, h, x, y } = layerFrame(rig, layer);
       return {
-        sheet: part ? layer.actionSheets[part][clip] : layer.sourceSheets?.[clip] ?? layer.sheets[clip],
+        sheet: part ? layer.actionSheets[part][clip] : ownValue(layer.sourceSheets, clip) ?? layer.sheets[clip],
         sx: cell * w, sy: rig.directions.findIndex((dir) => dir.id === direction) * h,
         x: point.x - x, y: point.y - y, w, h, z, item: item.id, layer: layer.id,
         colors: paletteMap(this.manifest, item, this.#variants)
@@ -308,7 +309,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 5,
+	revision: 6,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },
