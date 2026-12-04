@@ -44,7 +44,7 @@
 		}
 	},
 	"phaser": {
-		"archive": "ca9abdd3e2c7ffae65ac3d22dd6cac2a40d6d22c8c24cfffae19fdae6882f1cf",
+		"archive": "1bb7853c996cc806f55982cce224b51df5248ede525a58da6f32434ac9b66cb2",
 		"entries": {
 			"README.txt": "2dd21202d1a87d5e882b8b017d4d64d9e5d0a6c65dd25ec0f891b4b233a7c632",
 			"manifest.json": "68718316aa4730f5df94f935c42eb888a787d0e7840b8cb14e422739d0e1d18d",
@@ -56,7 +56,7 @@
 			"sprites/outfits/current/walk.png": "2cc2934263fce7bfe904ce5455ab8fe2bdb71afcf6659270590c14b668ddd244",
 			"sprites/outfits/default/rest.png": "adaf5d179448ce3d77608394d3fc824658681c71b3b3dade218e5bfe765ce725",
 			"sprites/outfits/default/walk.png": "fbe5926069296a4869c6ca607ecc6f8450262fa0891a94303061d33a10ad2edb",
-			"phaser/PaperdollContainer.js": "9fd80a294708205bc3eeee139a912810d8d97e610f7ba8b832ea979a3210f8c1",
+			"phaser/PaperdollContainer.js": "c7b082808e5f55e524a0226f608083b77eadc1318abdca2e293bbc1806452024",
 			"phaser/types.d.ts": "55f66112497a0bb23c25726e6fd541af7512eb63a641b3877f1af5be42f42c68",
 			"phaser/README.txt": "869a555f09d2944d9f8eb3ff78caf7905b72bb53c0eb55d7cf39d9074ccb3247",
 			"AGENTS.md": "a99a8763d4494e14c6bf64e1fc2cc384ad63459bd1e0b615c4379be0a47afe9f",

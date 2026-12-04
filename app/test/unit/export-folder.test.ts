@@ -51,7 +51,7 @@ const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>>
 		13: 'c0418bbf71cfead927a944c1844e11b419efe17c31c764fbc7e0a3b2b13bb567',
 		14: '91fcef8e42c1583c0d253dceb0b611a484ceda556c33c7925e5dd7c293d54826',
 		15: '4d76f0e3aad990642de74613d63cf2d214c449c165b3f6f6b7680908b5265115',
-		16: '5f6c25733d9762c4ec3f22a7b97e178bcf6ce30f5af1fba3d9a95e73059cc665'
+		16: 'f4e43c084bdc34c199c44524da6debaf35cd39ed159c40a3bf85226c19fc5b2e'
 	},
 	'phaser-ae': {
 		1: 'dd4f21b017a8a5fa43a356d7b9dc69dc7e24e3da63ba5207c873fec71b81fc1c',

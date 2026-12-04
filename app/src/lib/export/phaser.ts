@@ -302,6 +302,12 @@ export class Paperdoll {
     return hiddenSlots(this.m, on).has(slot) ? undefined : shownItems(this.m, on).find((item) => item.slot === slot)?.id;
   }
 
+  /** The item and layer a node draws now (shown), or nothing. */
+  layerOf(n) {
+    const it = this.m.items.find((i) => i.id === this.shown(n.slot.id));
+    return it && { item: it, layer: it.layers.find((l) => l.role === n.role) };
+  }
+
   /** Most specific zOverride (cell > anim > dir > none, later wins on ties), else the layer's z. */
   z(slot, layer, cell) {
     return resolveZ(slot, layer, this.anim, this.dir, cell);
