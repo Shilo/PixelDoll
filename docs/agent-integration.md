@@ -73,8 +73,10 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 
 | Workflow | Integration needed |
 | --- | --- |
-| Transfer full outfits and customize character import | Use Studio for outfit ZIPs and for custom standing, State, or direction choices during character import. |
+| Import full outfits and customize character import | Use Studio to import an outfit ZIP or select custom standing, State, or direction options during character import. |
 | Expand generation | Use Studio for outfit references, rig setup, States, and artwork repairs. |
+| Organize the library and wardrobe | Use Studio to rename saved work, change item layer rules, or move saved work to Trash and restore it. |
+| Stop and recover generation | `cancel_draft` stops a running item draft. Use Studio for other supported cancellations and for recovery that needs a new reviewed charge. |
 | Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
 
 ## Use your phone through the desktop host
