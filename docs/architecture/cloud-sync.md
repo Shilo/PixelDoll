@@ -66,8 +66,8 @@ An export never removes the user's files. It commits `.pixeldoll-export.json` be
 files that record lists and that are unchanged since. Writes follow the Project folder rule (`planPublish`): a file is
 replaced only when it holds what that export wrote, or bytes the user approved replacing in the review. Unlike a Project
 folder, whose record stays outside the folder so nothing in it can forge it, a repository has no private place every
-device and teammate reads. A forged record can at most get files removed that are unchanged since it named them, in a
-commit the user reviews. A folder without a record is adopted on its first export, and nothing in it is removed. A
+device and teammate reads. A forged record can at most get files it names replaced or removed while they still hold the
+bytes it lists, in a commit the user reviews. A folder without a record is adopted on its first export, and nothing in it is removed. A
 folder whose record names another character needs another folder; the review offers
 `pixeldoll/<export id>_<4 hex of this character's digest>/<format>`. Links, submodules, folders and names that differ
 only in letter case block the paths they are in the way of.

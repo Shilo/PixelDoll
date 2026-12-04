@@ -617,6 +617,7 @@ export const resolve = (
 /** Keep the character on this device and save the other version under its own Library ID. Like any character added to
  *  the library, the copy keeps its Export ID unless another saved character holds it, and then gets a free one. */
 export async function keepBothCharacters(record: string, note: ConflictNote) {
+	// Read before the sync lock: a pull finishing in between can still bring in the same ID, a duplicate Export shows.
 	const taken = libraryCharacterExportIds((await readCharacters([])).records.values());
 	return resolve(record, note, {
 		copy(body, id): StoredProject {

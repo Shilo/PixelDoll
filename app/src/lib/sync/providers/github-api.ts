@@ -243,8 +243,8 @@ async function blobSha(bytes: Uint8Array) {
  * PixelDoll's record of what an export wrote in its folder, committed with it: the character (a digest of its storage
  * ID) and each file's blob hash. Unlike a Project folder, whose record stays outside the user's folder because anything
  * inside could forge it (project-folder/plan.ts), a repository has no private place that every device and teammate
- * reads. A forged record can at most get files removed that are unchanged since it named them, in a commit the user
- * reviews, which anyone who can forge it could do directly. It never allows replacing a file.
+ * reads. A forged record can at most get files it names replaced or removed while they still hold the bytes it lists,
+ * in a commit the user reviews, which anyone who can forge it could do directly.
  */
 export const EXPORT_INVENTORY = '.pixeldoll-export.json';
 const INVENTORY_SCHEMA = 'pixeldoll-export/1';
@@ -316,6 +316,8 @@ function ancestors(path: string) {
 /** A folder's files (every non-folder entry by path) and its inventory as one snapshot read them. */
 export interface ExportFolder {
 	files: ReadonlyMap<string, GitHubTreeEntry>;
+	/** Every folder by path, empty ones included. */
+	folders: ReadonlySet<string>;
 	/** Undefined without an inventory file, null for one that is not a valid inventory. */
 	inventory: ExportInventory | null | undefined;
 }
@@ -337,7 +339,7 @@ export function planExport(
 ): GitHubExportPreview {
 	const { files, inventory } = folder;
 	const ours = inventory?.character === owner.character ? inventory.files : undefined;
-	const directories = new Set([...files.keys()].flatMap(ancestors));
+	const directories = new Set([...folder.folders, ...[...files.keys()].flatMap(ancestors)]);
 	const spellings = new Map<string, Set<string>>();
 	for (const path of [
 		...files.keys(),
@@ -391,7 +393,15 @@ export function planExport(
 		else if (approvals.has(path))
 			preview.overwritten.push({ path, found: approvals.get(path)!, approved: true });
 		else if (kind === 'create') preview.added.push(path);
-		else if (kind === 'update') preview.replaced.push(path);
+		// Executable is a change someone made since: replacing the file would drop it.
+		else if (kind === 'update' && files.get(path)?.mode !== '100644') {
+			const current = files.get(path)!.sha;
+			preview.overwritten.push({
+				path,
+				found: current,
+				approved: overwrite?.get(path) === current
+			});
+		} else if (kind === 'update') preview.replaced.push(path);
 		else preview.unchanged++;
 		// Identical bytes PixelDoll did not record writing stay the user's, as in a Project folder. A folder without an
 		// inventory is adopted whole: an export from before PixelDoll recorded them, which a later one would otherwise
@@ -1158,20 +1168,23 @@ export class GitHubApi {
 		root: GitHubTreeEntry | null
 	): Promise<ExportFolder> {
 		const files = new Map<string, GitHubTreeEntry>();
+		const folders = new Set<string>();
 		const pending = root ? [{ prefix: '', sha: root.sha }] : [];
 		for (let next = pending.pop(); next; next = pending.pop()) {
 			for (const entry of await this.getTree(repo, next.sha)) {
 				const path = next.prefix + entry.path;
-				if (entry.type === 'tree') pending.push({ prefix: path + '/', sha: entry.sha });
-				else files.set(path, entry);
+				if (entry.type === 'tree') {
+					folders.add(path);
+					pending.push({ prefix: path + '/', sha: entry.sha });
+				} else files.set(path, entry);
 			}
 		}
 		const record = files.get(EXPORT_INVENTORY);
 		const inventory =
-			record?.type === 'blob' && record.mode === '100644'
+			record && regularFile(record)
 				? (parseInventory(await this.getBlob(repo, record.sha)) ?? null)
 				: record && null;
-		return { files, inventory };
+		return { files, folders, inventory };
 	}
 
 	/** What `exportSubtree` would change in `folder` at this tree snapshot (see planExport). */

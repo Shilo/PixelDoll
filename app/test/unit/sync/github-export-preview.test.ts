@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	EXPORT_INVENTORY,
 	GitHubApi,
+	planExport,
 	type GitHubExportOwner
 } from '../../../src/lib/sync/providers/github-api.ts';
 import { GitHubFake } from './fakes/github-fake.ts';
@@ -223,7 +224,7 @@ describe('GitHub export preview', () => {
 			'art/hero/layers': 'a file',
 			'art/hero/dir/x.png': 'x'
 		});
-		fake.commitLink(repo, 'main', 'art/hero/link.png', 'target');
+		fake.commitMode(repo, 'main', 'art/hero/link.png', 'target', '120000');
 		const review = await preview([
 			file('body.png', 'b'),
 			file('layers/a.png', 'a'),
@@ -236,5 +237,31 @@ describe('GitHub export preview', () => {
 		// Two spellings of one folder above the destination.
 		fake.commitFiles(repo, 'main', { 'Art/readme.txt': 'r' });
 		expect((await preview([file('ok.png', 'ok')])).blocked).toEqual(['Art/']);
+	});
+
+	it('keeps an executable inventory and executable files from changing hands silently', async () => {
+		const { fake, repo, read, preview, publish } = fixture({});
+		await publish([file('a.png', 'rival'), file('b.png', 'b')], { owner: rival });
+		const inventory = (await read(`art/hero/${EXPORT_INVENTORY}`))!;
+		fake.commitMode(repo, 'main', `art/hero/${EXPORT_INVENTORY}`, inventory, '100755');
+		await expect(preview([file('a.png', 'hero')])).resolves.toMatchObject({ otherExport: true });
+		// The same character's file that someone made executable is replaced only with approval.
+		fake.commitMode(repo, 'main', 'art/hero/b.png', 'b', '100755');
+		const review = await preview([file('b.png', 'b2')], rival);
+		expect(review.replaced).toEqual([]);
+		expect(review.overwritten).toMatchObject([{ path: 'b.png', approved: false }]);
+	});
+
+	it('counts empty folders in the way', () => {
+		const written = new Map([
+			['sprites', 'a'.repeat(40)],
+			['ok.png', 'b'.repeat(40)]
+		]);
+		const plan = planExport(
+			{ files: new Map(), folders: new Set(['sprites', 'OK.png']), inventory: undefined },
+			written,
+			hero
+		);
+		expect(plan.blocked).toEqual(['ok.png', 'sprites']);
 	});
 });
