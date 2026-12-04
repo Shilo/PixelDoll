@@ -741,7 +741,7 @@ test('character actions download and delete an unopened character without select
 	const imported = await readCharacterZip(new Uint8Array(await readFile((await download.path())!)));
 	expect(imported.project.manifest.name).toBe('Disposable hero');
 	expect(imported.project.manifest.exportId).toMatch(/^adventurer_copy_[a-f0-9]{12}$/);
-	expect(download.suggestedFilename()).toBe(`${imported.project.manifest.exportId}.pixeldoll.zip`);
+	expect(download.suggestedFilename()).toBe('Disposable hero.pixeldoll.zip');
 	expect(imported.project.manifest.items.length).toBeGreaterThan(1);
 	await row.locator('.character-more').click({ button: 'right' });
 	await menu.getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();

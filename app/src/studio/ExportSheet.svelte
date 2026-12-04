@@ -22,6 +22,7 @@
 	import { tick, untrack } from 'svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { buildExport } from '../lib/export/build.ts';
+	import { downloadFilename } from '../lib/export/download-filename.ts';
 	import { projectBodyFittingForExport } from '../lib/export/body-fitting.ts';
 	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
@@ -270,6 +271,7 @@
 	let result = $state.raw<{
 		zip: Uint8Array | null;
 		fileId?: string;
+		downloadName?: string;
 		files: string[];
 		entries?: readonly ZipEntry[];
 		warnings: string[];
@@ -673,6 +675,7 @@
 				result = {
 					zip: r.zip,
 					fileId: characterZipId(snapshot.manifest),
+					downloadName: snapshot.manifest.name,
 					files: r.entries.map((x) => x.name),
 					entries: r.kind === 'requested' ? (r.withoutEditable ?? r.entries) : undefined,
 					warnings: r.warnings,
@@ -730,12 +733,13 @@
 		result ? (result.problemMessage ? displayMessage(result.problemMessage) : result.problem) : ''
 	);
 	function download() {
-		if (!result?.zip || !result.fileId || busy || saving || refreshing || !ready) return;
-		const name = result.fileId;
-		const filename =
-			result.kind === 'recovery'
-				? `${name}-recovered-artwork.zip`
-				: `${name}-${engine}.pixeldoll.zip`;
+		if (!result?.zip || result.downloadName === undefined || busy || saving || refreshing || !ready)
+			return;
+		const name = result.downloadName;
+		const filename = downloadFilename(
+			[name],
+			result.kind === 'recovery' ? '-recovered-artwork.zip' : `-${engine}.pixeldoll.zip`
+		);
 		try {
 			saveZip(result.zip, filename);
 		} catch (error) {

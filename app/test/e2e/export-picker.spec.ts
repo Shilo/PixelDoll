@@ -1665,7 +1665,7 @@ test('an older ZIP finishing last cannot replace the latest engine and settings 
 	await expect(dialog.locator('pre')).not.toContainText('unity/');
 	const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
 	const zip = await unzip(new Uint8Array(await readFile((await file.path())!)));
-	expect(file.suggestedFilename()).toMatch(/-generic\.pixeldoll\.zip$/);
+	expect(file.suggestedFilename()).toBe('Export settings test-generic.pixeldoll.zip');
 	const manifest = JSON.parse(new TextDecoder().decode(zip.get('manifest.json')!));
 	expect(manifest.export.engines).toEqual(['generic']);
 	expect(manifest.rig.animations.find((a: { id: string }) => a.id === 'walk').loop).toBe(false);
@@ -2892,9 +2892,7 @@ test('quick download reports a missing module, then recovers working images afte
 	const downloaded = page.waitForEvent('download');
 	await downloadZip.click();
 	const download = await downloaded;
-	expect(download.suggestedFilename()).toMatch(
-		/^export_settings_test_[a-f0-9]{12}-recovered-artwork\.zip$/
-	);
+	expect(download.suggestedFilename()).toBe('Export settings test-recovered-artwork.zip');
 	const files = await unzip(new Uint8Array(await readFile((await download.path())!)));
 	expect(files.has('project.json')).toBe(false);
 	expect(files.has('frames/1.png')).toBe(true);
@@ -3937,7 +3935,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 		popover.getByRole('button', { name: 'Download GIF' }).click()
 	]);
 	const gifBytes = await readFile((await gif.path())!);
-	expect(gif.suggestedFilename()).toMatch(/-walk-south\.gif$/);
+	expect(gif.suggestedFilename()).toBe('Adventurer - Walk - South.gif');
 	expect(gifBytes.subarray(0, 6).toString()).toBe('GIF89a');
 	// Only the icon-only X carries a tooltip.
 	await expect(popover.locator('[title]:not(.surface-close)')).toHaveCount(0);
@@ -3990,7 +3988,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 		popover.getByRole('button', { name: 'Download PNG' }).click()
 	]);
 	const pngBytes = await readFile((await png.path())!);
-	expect(png.suggestedFilename()).toMatch(/-walk-south\.png$/);
+	expect(png.suggestedFilename()).toBe('Adventurer - Walk - South.png');
 	expect([...pngBytes.subarray(0, 4)]).toEqual([137, 80, 78, 71]);
 	await popover.getByRole('button', { name: 'Copy PNG', exact: true }).click();
 	await expect(popover.getByRole('status')).toHaveText('PNG copied');
@@ -4056,7 +4054,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 			page.evaluate(() => (window as unknown as { __shared?: { name: string } }).__shared?.name)
 		)
 		.toBe(fallbackPng.suggestedFilename());
-	expect(fallbackPng.suggestedFilename()).toMatch(/-cross-punch-east\.png$/);
+	expect(fallbackPng.suggestedFilename()).toBe('Adventurer - Cross punch - East.png');
 	await popover.getByRole('combobox', { name: 'Direction' }).selectOption('__all_directions__');
 	await expect(
 		popover.getByRole('combobox', { name: 'Direction' }).locator('option[value="east"]')

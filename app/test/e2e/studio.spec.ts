@@ -4069,7 +4069,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	// zip names (stored uncompressed in the zip headers)
 	assert.ok(bytes.includes(Buffer.from('README.txt')), 'zip has README.txt');
 	assert.ok(!bytes.includes(Buffer.from('godot/')), 'the default ZIP has no Godot adapter');
-	assert.ok(download.suggestedFilename().startsWith('adventurer-'), download.suggestedFilename());
+	expect(download.suggestedFilename()).toBe('Adventurer-generic.pixeldoll.zip');
 	await expect(page.locator('dialog[open]')).toHaveCount(0);
 	await expect(page.locator('.toast').getByText('Export download started.')).toBeVisible();
 	finish();
@@ -14842,9 +14842,7 @@ for (const kind of ['outfit', 'move'] as const) {
 		const downloaded = page.waitForEvent('download');
 		await menu.getByRole('menuitem', { name: 'Download ZIP', exact: true }).click();
 		const download = await downloaded;
-		expect(download.suggestedFilename()).toMatch(
-			kind === 'outfit' ? /saved-menu-look\.pixeldoll\.zip$/ : /walk\.pixeldoll\.zip$/
-		);
+		expect(download.suggestedFilename()).toBe(`Adventurer copy - ${name}.pixeldoll.zip`);
 		const { readCharacterZip } = await import('../../src/lib/store/import.ts');
 		const imported = await readCharacterZip(new Uint8Array(readFileSync((await download.path())!)));
 		if (kind === 'outfit') expect(imported.project.manifest.presets).toHaveLength(1);
@@ -14994,7 +14992,7 @@ test('item long-press opens without wearing, cancels on movement, and downloads 
 	const downloaded = page.waitForEvent('download');
 	await itemMenu(page).getByRole('menuitem', { name: 'Download ZIP', exact: true }).click();
 	const download = await downloaded;
-	expect(download.suggestedFilename()).toMatch(/-hat_wizard\.pixeldoll\.zip$/);
+	expect(download.suggestedFilename()).toBe('Adventurer copy - Wizard hat.pixeldoll.zip');
 	const bytes = readFileSync((await download.path())!);
 	const { readCharacterZip } = await import('../../src/lib/store/import.ts');
 	const imported = await readCharacterZip(new Uint8Array(bytes));
@@ -16251,7 +16249,7 @@ test('Fix frames: download, edit, review, replace, Undo and Restore for an item 
 		page.waitForEvent('download'),
 		sheet.getByRole('button', { name: 'Download PNG' }).click()
 	]);
-	expect(download.suggestedFilename()).toMatch(/-walk\.png$/);
+	expect(download.suggestedFilename()).toBe('Adventurer copy - Steel helmet - Walk.png');
 	const png = await decodePngBytes(readFileSync((await download.path())!));
 	expect([png.w, png.h]).toEqual([512, 256]);
 	const edit = (x: number, y: number) => {

@@ -924,6 +924,13 @@ Manifest IDs do not change. For example, outfit `aux` and move `con` resolve to
 `sheets` and `sourceSheets`. Baked integrations derive paths from `export.baked` and animation IDs
 using this rule (`bakedSheetPath` in `app/src/lib/export/paths.ts`).
 
+The downloaded ZIP uses the character's display name, for example `Jorge.pixeldoll.zip`.
+Scoped downloads add the item, outfit, move, or State's display name after a spaced hyphen,
+for example `Jorge - Chapeu de aniversario ushanka 6.pixeldoll.zip`. The Export sheet adds the
+format, as in `Jorge-godot.pixeldoll.zip`. Artwork-only recovery downloads end in
+`-recovered-artwork.zip`. Download names preserve case and Unicode and are made safe for local
+filesystems. Inside the archive, manifests and asset paths use the export IDs.
+
 ```
 <name>.pixeldoll.zip
   manifest.json                                   # authoritative; everything below is derived from it
