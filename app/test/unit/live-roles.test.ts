@@ -59,14 +59,8 @@ describe('Live views roles', () => {
 			walk: ['walking', 'idle_breathing', 'default'],
 			run: ['running', 'walking', 'idle_breathing', 'default'],
 			// Attack and Jump: their own clip, then Run's chain, each clip made into one.
-			attack: [
-				'walk_attack',
-				'running~attack',
-				'walking~attack',
-				'idle_breathing~attack',
-				'default~attack'
-			],
-			jump: ['move-3', 'running~jump', 'walking~jump', 'idle_breathing~jump', 'default~jump']
+			attack: ['walk_attack', 'running~attack', 'walking~attack', 'idle_breathing~attack'],
+			jump: ['move-3', 'running~jump', 'walking~jump', 'idle_breathing~jump']
 		});
 		expect(automaticClip([clip('IdleLoop'), clip('StrollSlow')], 'walk')).toBe('StrollSlow');
 		expect(automaticClip([clip('IdleLoop')], 'idle')).toBe('IdleLoop');
@@ -85,15 +79,15 @@ describe('Live views roles', () => {
 		expect(automaticClip([clip('default', 'state')], 'idle')).toBeUndefined();
 	});
 
-	test('every action ends at Standing: Run, Walk, Idle; Attack and Jump through Walk made into one', () => {
+	test('Idle, Walk and Run end at Standing; Attack and Jump end at the last gait made into one, then hold the pose', () => {
 		const animations = [clip('default', 'state'), clip('idle'), clip('punch'), clip('uppercut')];
-		const attack = ['punch', 'walk~attack', 'idle~attack', 'default~attack'];
+		const attack = ['punch', 'walk~attack', 'idle~attack'];
 		expect(liveClips(animations)).toEqual({
 			idle: ['idle', 'default'],
 			walk: ['walk', 'idle', 'default'],
 			run: ['walk', 'idle', 'default'],
 			attack,
-			jump: ['walk~jump', 'idle~jump', 'default~jump'],
+			jump: ['walk~jump', 'idle~jump'],
 			attackUp: attack,
 			attackDown: attack
 		});
@@ -102,13 +96,13 @@ describe('Live views roles', () => {
 		expect(chosen.walk).toEqual(['idle', 'default']);
 		expect(chosen.run).toEqual(['idle', 'default']);
 		expect(liveClips([...animations, clip('run')]).run).toEqual(['run', 'walk', 'idle', 'default']);
-		expect(chosen.attackUp).toEqual(['uppercut', 'punch', 'idle~attack', 'default~attack']);
+		expect(chosen.attackUp).toEqual(['uppercut', 'punch', 'idle~attack']);
 		// A trashed or deleted clip plays Automatic until it exists again.
 		expect(liveClips(animations, { attack: 'gone' }).attack).toEqual(attack);
 		// Without an attack, jump or run clip, both play Walk's chain made into one.
 		expect(liveClips([clip('default', 'state'), clip('walking')])).toMatchObject({
-			attack: ['walking~attack', 'idle~attack', 'default~attack'],
-			jump: ['walking~jump', 'idle~jump', 'default~jump']
+			attack: ['walking~attack', 'idle~attack'],
+			jump: ['walking~jump', 'idle~jump']
 		});
 	});
 });

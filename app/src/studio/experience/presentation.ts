@@ -48,6 +48,8 @@ export interface BodySequence {
 	/** The derived clip (derivedClips.ts) this plays when it is made from `clip`'s frames: an attack or jump the character
 	 *  has no clip for. */
 	derived?: string;
+	/** An attack the character has no clip for in that facing: the body holds the pose it showed (attack.ts heldAttack). */
+	held?: true;
 }
 export interface Presentation {
 	kind: 'animation' | 'still' | 'unavailable';

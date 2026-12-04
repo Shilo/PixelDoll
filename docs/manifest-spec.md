@@ -353,10 +353,11 @@ type PlayRole =
 `export.roles` records how PixelDoll's Play mode plays each action, so a game plays it the same way. Each role lists
 its candidate clips in fallback order, from the character's Play mode choices (or Automatic detection) and their
 fallbacks: Idle falls back to Standing, Walk to Idle, Run to Walk, and Attack up and Attack down to Attack. Attack
-and Jump fall back to Run's candidates (Run, then Walk's), each made into an attack or jump from its own frames: a wind-up, the widest
+and Jump fall back to Run's candidates (Run, then Walk's) other than Standing, each made into an attack or jump from its own frames: a wind-up, the widest
 stride and a recovery, found by time so any frame count, timing or starting pose works (`lib/rig/derivedClips.ts`).
-The export ships each one as an ordinary one-shot clip named after its source (`walk-attack`, `standing-jump`) whose
-cells are copies of the source's cells, so every action ends at Standing and no runtime needs new code. Each
+The export ships each one as an ordinary one-shot clip named after its source (`walk-attack`, `idle-jump`) whose
+cells are copies of the source's cells, so no runtime needs new code. Past the last candidate, Play mode holds the pose
+shown; `resolveRole` returns null there (`playRole` throws without changing the doll), so a game can do the same. Each
 candidate names a public (exported) clip id and the facings Play mode can show it in (the same body artwork checks, so
 a mirrored facing follows the facing it mirrors) that this export includes. A candidate with no such facing is left
 out, a role with no candidate is left out, and the whole field is absent when no role has one.

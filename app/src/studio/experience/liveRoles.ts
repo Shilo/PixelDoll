@@ -90,17 +90,18 @@ export interface LiveClips {
 	walk: string[];
 	/** Sprinting; falls back to Walk, played faster. */
 	run: string[];
-	/** Its own clip, then each Run clip made into an attack (derivedClips.ts). */
+	/** Its own clip, then each Run clip but Standing made into an attack (derivedClips.ts). Past the last, the body holds
+	 *  its pose for the attack's length. */
 	attack: string[];
-	/** Its own clip, then each Run clip made into a jump. */
+	/** Its own clip, then each Run clip but Standing made into a jump. Past the last, the body holds its pose in the air. */
 	jump: string[];
 	attackUp: string[];
 	attackDown: string[];
 }
 
-/** Idle falls back to Standing, Walk to Idle, Run to Walk. Attack and Jump fall back to Run's clips (Run, then Walk,
- *  Idle and Standing), each made into an attack or jump from its own frames, so every action ends at Standing. Attack up
- *  and down fall back to Attack. */
+/** Idle falls back to Standing, Walk to Idle, Run to Walk. Attack and Jump fall back to Run's clips (Run, then Walk and
+ *  Idle), each made into an attack or jump from its own frames; past those the body holds whatever pose it shows, which
+ *  reads better than snapping to Standing. Attack up and down fall back to Attack. */
 export function liveClips(
 	animations: readonly RigAnimation[],
 	choices?: LiveRoleChoices
@@ -114,13 +115,15 @@ export function liveClips(
 	const walk = chain(pick('walk') ?? 'walk', ...idle);
 	// Run's own clip first: its stride is wider and more forceful than a walk's, and a run has a real airborne phase.
 	const gaits = chain(pick('run'), ...walk);
-	const attack = chain(pick('attack'), ...gaits.map((clip) => derivedClipId(clip, 'attack')));
+	// Standing has one pose, so an attack or jump made from it is a held pose: holding the current one reads better.
+	const moving = gaits.filter((clip) => clip !== DEFAULT_MOVE);
+	const attack = chain(pick('attack'), ...moving.map((clip) => derivedClipId(clip, 'attack')));
 	return {
 		idle,
 		walk,
 		run: gaits,
 		attack,
-		jump: chain(pick('jump'), ...gaits.map((clip) => derivedClipId(clip, 'jump'))),
+		jump: chain(pick('jump'), ...moving.map((clip) => derivedClipId(clip, 'jump'))),
 		attackUp: chain(pick('attackUp'), ...attack),
 		attackDown: chain(pick('attackDown'), ...attack)
 	};

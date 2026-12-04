@@ -6,8 +6,10 @@ import { COMPASS, directionInfo, dot, nearestDirection, unit, type Vector } from
 import {
 	roleCandidates,
 	type BodySequence,
+	type Presentation,
 	type PresentationAvailability
 } from './presentation.ts';
+import { CLIP_RECIPES } from '../../lib/rig/derivedClips.ts';
 import { attackFacing } from '../../lib/runtime/facing.js';
 
 export type AttackFailure =
@@ -15,6 +17,20 @@ export type AttackFailure =
 export type AttackSector = 'up' | 'down' | 'level';
 export type AttackChoice =
 	{ sequence: BodySequence; sector: AttackSector } | { failure: AttackFailure };
+
+/** An attack with nothing to play: the body holds `cell` of the pose it shows for as long as an attack made from that
+ *  clip would last, so the attack still happens without snapping to Standing. */
+export function heldAttack(pose: Presentation, cell: number): BodySequence | undefined {
+	if (!pose.clip || !pose.direction) return;
+	const ms = CLIP_RECIPES.attack.duration(pose.sequence?.duration ?? 0);
+	return {
+		clip: pose.clip,
+		direction: pose.direction,
+		frames: [{ cell, ms }],
+		duration: ms,
+		held: true
+	};
+}
 
 /** Degrees past the 45° boundary an aim must cross to change sector while an attack turns, so it never flickers there. */
 const SECTOR_DEADBAND = 8;

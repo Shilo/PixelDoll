@@ -67,7 +67,7 @@
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { showMount } from '../mountPreview.ts';
-	import { resolveAttack, type AttackFailure } from './attack.ts';
+	import { heldAttack, resolveAttack, type AttackFailure } from './attack.ts';
 	import { roleFacing } from '../../lib/runtime/facing.js';
 	import { LiveActions } from './liveActions.ts';
 	import { airborne, JUMP, jumpReflection } from './jump.ts';
@@ -1419,7 +1419,12 @@
 						attackNote = '';
 						attackNoteUntil = 0;
 					} else {
-						actions.refused();
+						// No clip can play it: the body holds the pose it shows for the attack's length.
+						const held =
+							loco &&
+							heldAttack(loco, loco.kind === 'animation' ? (clock?.cell ?? loco.cell) : loco.cell);
+						if (held) actions.start(held);
+						else actions.refused();
 						attackNote = describeAttackGap(choice.failure);
 						attackNoteUntil = now + 4000;
 					}
@@ -1622,7 +1627,7 @@
 									loco,
 									p,
 									roles.walk[0],
-									!!actions.attack.sequence.derived
+									!!(actions.attack.sequence.derived || actions.attack.sequence.held)
 								)
 							: 'no-action';
 					attackLayerFallback = fallback ?? '';
