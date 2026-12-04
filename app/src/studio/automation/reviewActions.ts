@@ -54,11 +54,19 @@ function decideMove(accept: boolean): ToolHandler {
 				throw new AgentError(error.message, 'busy');
 			throw error;
 		}
+		let refreshError: string | undefined;
 		if (doc.id === characterId && !openingProjectId()) {
-			if (accept) await openProject(characterId, { quiet: true });
-			else await refreshMoveReviews(characterId);
+			try {
+				if (accept) {
+					await openProject(characterId, { quiet: true });
+					if (doc.id === characterId && doc.error) throw new Error('Studio reload failed');
+				} else await refreshMoveReviews(characterId);
+			} catch {
+				console.warn('PixelDoll could not refresh Studio after saving a move decision.');
+				refreshError = 'Studio could not refresh the saved decision. Reopen the character.';
+			}
 		}
-		const target = { characterId, moveId, candidateId };
+		const target = { characterId, moveId, candidateId, ...(refreshError && { refreshError }) };
 		if (!accept) return { data: { ...target, outcome: 'discarded' } };
 
 		const saved = { ...target, outcome: 'saved' };

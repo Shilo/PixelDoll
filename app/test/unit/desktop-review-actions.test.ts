@@ -154,6 +154,26 @@ test('neither draft decision acts on stale review artwork', async () => {
 	});
 });
 
+test.each(['accept_move', 'discard_move'] as const)(
+	'%s reports its saved decision when Studio cannot refresh',
+	async (tool) => {
+		const accept = tool === 'accept_move';
+		studio.loadProject.mockResolvedValue({ rec: { manifest: { items: [] } }, project: {} });
+		(accept ? studio.openProject : studio.refreshMoveReviews).mockRejectedValueOnce(
+			new Error('read failed after commit')
+		);
+		const args = {
+			characterId: 'rig-one',
+			moveId: 'wave',
+			candidateId: await candidateIdOf(candidate)
+		};
+		await expect(reviewActions[tool](args, signal())).resolves.toMatchObject({
+			data: { outcome: accept ? 'saved' : 'discarded', refreshError: expect.any(String) }
+		});
+		expect(studio.saveReviewedMove).toHaveBeenCalledExactlyOnceWith('rig-one', candidate, accept);
+	}
+);
+
 test('both move decisions refuse changed artwork even when the seed and activity scope match', async () => {
 	const args = {
 		characterId: 'rig-two',

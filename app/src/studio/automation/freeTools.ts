@@ -487,6 +487,7 @@ const GUIDE = [
 	'Use render_frames for PNG evidence and inspect_item for quality details.',
 	'Open the character before editing its outfit and pass its id with every edit.',
 	'Use prepare_character_reference to open a character draft for a person to pick an image and review the price.',
+	'Use get_activity to check running work and decisions waiting for review.',
 	'Review item drafts with inspect_item and move candidates with render_frames review true before making a decision.'
 ].join('\n');
 const PAID_GUIDE = [
@@ -507,7 +508,7 @@ export const freeTools: Record<string, ToolHandler> = {
 						: GUIDE,
 				connection: { connected: !!app.key && !app.keyRejected, tier: accountTier(app.balance) },
 				openCharacter: doc.id ? { id: doc.id, name: view.project?.manifest.name ?? '' } : null,
-				budget: (await (await import('./paid/index.ts')).paidActivity(session)).budget,
+				budget: await (await import('./paid/index.ts')).paidBudget(session),
 				tabRole: queue.role
 			}
 		};

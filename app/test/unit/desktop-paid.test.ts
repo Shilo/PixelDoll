@@ -11,6 +11,7 @@ import {
 import { GRANT_DURATION_MS, Grant } from '../../src/studio/automation/paid/ledger.ts';
 import {
 	paidActivity,
+	paidBudget,
 	paidTools,
 	reconcilePaidActivity,
 	revokePaidSession
@@ -179,12 +180,26 @@ test('two WebMCP calls from the same tab cannot share a generation approval', as
 });
 
 test('distinguishes client-reported labels and refuses a competing spending prompt as busy', async () => {
+	const invoke = vi.fn(async (command: string) =>
+		command === 'desktop_build' ? { rendererGeneration: 1 } : { automatic: false, enabled: false }
+	);
+	Object.assign(window, { __TAURI__: { core: { invoke } } });
+	vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
 	const ask = (session: string, name?: string) =>
 		paidTools.request_budget({ generations: 2, purpose: 'Draw a knight' }, signal(), session, name);
 	await ask('client-a', ' Fixture A\u202e\n ');
 	expect(visible?.clientLabel).toBe('Fixture A');
 	const first = visible!;
 	await expect(ask('client-b', 'Fixture B')).rejects.toMatchObject({ code: 'busy' });
+	await expect(paidActivity('client-b')).resolves.toMatchObject({
+		agentWork: [],
+		budget: { request: null }
+	});
+	expect(invoke).toHaveBeenCalledWith('desktop_spending', {
+		session: 'client-b',
+		rendererGeneration: 1,
+		action: { kind: 'cancel', id: expect.any(String) }
+	});
 	expect(visible).toEqual(first);
 	expect(answerApproval(first.id, false)).toBe(true);
 	await vi.waitFor(async () =>
@@ -195,6 +210,19 @@ test('distinguishes client-reported labels and refuses a competing spending prom
 	expect(answerApproval(visible!.id, false)).toBe(true);
 	await ask('client-b', 'Fixture B');
 	expect(visible?.clientLabel).toBe('Fixture B');
+	expect(answerApproval(visible!.id, false)).toBe(true);
+	await vi.waitFor(async () =>
+		expect(await paidBudget('client-b')).toMatchObject({ request: { answer: 'denied' } })
+	);
+});
+
+test('the current budget remains readable when durable receipt storage is damaged', async () => {
+	await approve('client-a');
+	fixture.records.set('studio-paid-receipts', 'invalid');
+	await expect(paidActivity('client-a')).rejects.toMatchObject({ code: 'needs_user' });
+	await expect(paidBudget('client-a')).resolves.toMatchObject({ active: true, remaining: 5 });
+	await expect(start('client-a')).rejects.toMatchObject({ code: 'needs_user' });
+	expect(fixture.start).not.toHaveBeenCalled();
 });
 
 test('a failed policy write leaves only the approved request and consumes the opt-in once', async () => {

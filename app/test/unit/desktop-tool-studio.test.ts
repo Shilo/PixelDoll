@@ -45,9 +45,10 @@ const savePreset = vi.hoisted(() =>
 	>()
 );
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
-const { downloadOutfit, exportSource } = vi.hoisted(() => ({
+const { downloadOutfit, exportSource, paidBudget } = vi.hoisted(() => ({
 	downloadOutfit: vi.fn(),
-	exportSource: vi.fn()
+	exportSource: vi.fn(),
+	paidBudget: vi.fn()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
@@ -56,7 +57,7 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadOutfitZip: downloadOutfit,
 	exportSource
 }));
-vi.mock('../../src/studio/automation/paid/index.ts', () => ({ paidActivity }));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({ paidActivity, paidBudget }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	DEMO: 'fixture:s2',
 	commit,
@@ -106,7 +107,10 @@ beforeEach(() => {
 	});
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
 
 async function openDemoFixture() {
 	const fixture = new URL('../../public/fixtures/s2/', import.meta.url);
@@ -115,6 +119,19 @@ async function openDemoFixture() {
 	view.items = { body: project.manifest.rig.baseItem };
 	return project;
 }
+
+test('overview reports the current budget without reading generation receipts', async () => {
+	await openDemoFixture();
+	vi.stubGlobal('__APP_VERSION__', '1.0.0');
+	paidBudget.mockResolvedValue({ active: true, remaining: 2 });
+	const result = await callTool('pixeldoll_overview', {}, new AbortController().signal, 'desktop');
+	expect(result.data).toMatchObject({
+		openCharacter: { id: doc.id },
+		budget: { active: true, remaining: 2 }
+	});
+	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
+	expect(paidActivity).not.toHaveBeenCalled();
+});
 
 test('takes off shared preview artwork without adding an undo step', async () => {
 	const project = await openDemoFixture();

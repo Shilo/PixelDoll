@@ -175,6 +175,12 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 	const clientLabel = cleanClientName(clientName) ?? 'AI app';
 	const nativeSession = isDesktop() && !isAssistantSession(id);
 	let spending: SpendingRequest | undefined;
+	const cancelPending = () => {
+		if (spending && !spending.result.automatic)
+			void spending
+				.cancel()
+				.catch(() => console.warn('PixelDoll could not clear an unused approval.'));
+	};
 	try {
 		if (nativeSession) {
 			try {
@@ -191,8 +197,8 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				console.warn('PixelDoll could not check the automatic spending policy.', error);
 			}
 		}
-		scope.request = request;
 		if (!valid() || spending?.result.automatic) {
+			scope.request = request;
 			request.answer = valid() ? 'allowed' : 'canceled';
 			if (request.answer === 'allowed') activate(spending);
 			else if (spending) {
@@ -203,11 +209,6 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			return { data: { ...request, budget: budgetView(scope) } };
 		}
 		const pendingSpending = spending;
-		const cancelPending = () => {
-			void pendingSpending
-				?.cancel()
-				.catch(() => console.warn('PixelDoll could not clear an unused approval.'));
-		};
 		let committed = false;
 		const decision = askApproval(
 			{
@@ -252,6 +253,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				}),
 			cancelPending
 		);
+		scope.request = request;
 		void decision
 			.then((answer) => {
 				request.answer = committed || valid() || answer === 'timeout' ? answer : 'canceled';
@@ -264,10 +266,9 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			.finally(finish);
 		return { data: { ...request, budget: budgetView(scope) } };
 	} catch (error) {
-		stopWatching();
-		scope.pending = undefined;
+		finish();
+		cancelPending();
 		if (error instanceof AgentError) throw error;
-		if (scope.request === request) request.answer = 'failed';
 		throw new AgentError('A spending prompt could not open. Check PixelDoll.', 'needs_user');
 	}
 };
@@ -539,6 +540,16 @@ export async function reconcilePaidActivity(activityId: string, jobs: JobRec[]):
 	return !!receipt && receipt.outcome !== 'review';
 }
 
+async function checkedSession(id?: string) {
+	const scope = id ? sessions.get(id) : undefined;
+	if (scope?.automatic && scope.grant?.active) await scope.automatic.verify();
+	return scope;
+}
+
+export async function paidBudget(session?: string) {
+	return budgetView(await checkedSession(session));
+}
+
 export async function paidActivity(
 	session?: string,
 	activityIds: readonly string[] = [],
@@ -546,8 +557,7 @@ export async function paidActivity(
 ): Promise<{ agentWork: Json[]; budget: Json }> {
 	const id = session;
 	if (!id) return { agentWork: [], budget: budgetView() };
-	const scope = sessions.get(id);
-	if (scope?.automatic && scope.grant?.active) await scope.automatic.verify();
+	const scope = await checkedSession(id);
 	const owner = await sha256(id);
 	// Filter for presentation only. The stored keys still prevent duplicate paid requests.
 	const rows = Object.entries(requireReceiptRecords(await readReceipts()))

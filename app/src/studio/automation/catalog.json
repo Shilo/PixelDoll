@@ -2,7 +2,7 @@
 	{
 		"name": "pixeldoll_overview",
 		"title": "PixelDoll overview",
-		"description": "Start here. How PixelDoll works, the workflow for agents, connection state, the open character, approved budget and running work.",
+		"description": "Start here for tool workflows, connection state, the open character, and the current spending budget. Use get_activity for running work and pending reviews.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {},
@@ -106,7 +106,7 @@
 	{
 		"name": "inspect_item",
 		"title": "Inspect item or draft",
-		"description": "Quality checks, cost and frames of one saved item or item draft of any character, without opening it: sheets of the item alone (cropped tight to it) and worn on the base body, plus its stored dressed source views with source true (rows = directions, columns = frames; hatched cells have no frame). MCP returns one PNG per call. To retrieve another page or view, repeat the same request with imageIndex set to its zero-based position in evidence. defects lists small detached parts of the item alone with boxes in uncropped frame pixels, outlined on the sheet; some may be intentional.",
+		"description": "Quality checks, cost and frames of one saved item or item draft, without opening its character. See the item alone or worn on the base body. With source true, also see one row of stored dressed source directions. Read row and column labels in evidence. MCP returns one PNG per call. To retrieve another page or view, repeat the same request with imageIndex set to its zero-based position in evidence. defects lists small detached parts in uncropped frame pixels; some may be intentional.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -177,7 +177,7 @@
 	{
 		"name": "render_frames",
 		"title": "Render frames",
-		"description": "Any outfit on any move of any character, without opening it: a labeled sheet of composed frames (rows = directions, columns = frames, hatched where no frame exists) at whole-pixel scale, with a detached-pixel digest. Omit outfit for what the character wears now. With review true, the move review waiting for a decision instead: the body alone, its checks and the candidateId accept_move and discard_move need.",
+		"description": "Any outfit on any move of any character, without opening it: a labeled sheet of composed frames and a detached-pixel digest. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for what the character wears now. With review true, see the unsaved move's body frames, checks and candidateId for accept_move or discard_move.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["move"],
@@ -506,7 +506,7 @@
 	{
 		"name": "request_budget",
 		"title": "Request a generation budget",
-		"description": "Ask the user to approve PixelLab generations for this AI connection. Returns an activityId immediately. Check its answer in get_activity. The dialog stays open for up to five minutes. After two refusals, ask the user before requesting again.",
+		"description": "Request approval for PixelLab generations for this AI connection. The user's auto-approval policy can allow it immediately. Otherwise PixelDoll prompts for up to five minutes. Follow the returned activityId in get_activity. After two refusals, ask the user before requesting again.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["generations", "purpose"],
@@ -1050,7 +1050,7 @@
 	{
 		"name": "import_pixellab_character",
 		"title": "Import PixelLab character",
-		"description": "Import the body from a public PixelLab character ZIP as a new character in the local library. Accepts a UUID or PixelLab creator link. This uses no generations.",
+		"description": "Import the body and compatible clips supplied in a public PixelLab character ZIP as a new character. Accepts a UUID or PixelLab creator link. This uses no generations.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
