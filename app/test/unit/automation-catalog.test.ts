@@ -4,6 +4,7 @@ import {
 	clearCopiedBrowserToolsConsent,
 	requestBrowserTools
 } from '../../src/lib/renderer.ts';
+import { EXPORT_ENGINES } from '../../src/lib/store/manifest.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import catalog from '../../src/studio/automation/catalog.json';
 import { assertToolSupported, listTools } from '../../src/studio/automation/toolCatalog.ts';
@@ -76,6 +77,11 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 			);
 		}
 	}
+});
+
+test('character ZIP export advertises every Studio engine', () => {
+	const tool = assertToolSupported('desktop', 'export_character');
+	expect(tool.inputSchema.properties?.engine?.enum).toEqual(EXPORT_ENGINES);
 });
 
 test('publishing discovery requires folder support while folder status remains visible', () => {

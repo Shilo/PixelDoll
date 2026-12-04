@@ -1,7 +1,7 @@
 // Download ZIP in the ⋮ menus: one click, no format choice. PNG + JSON works in any engine with a little code, and its
 // editable copy imports back into PixelDoll; engine formats stay in Export.
 import type { buildExport, Look } from '../lib/export/build.ts';
-import { downloadFilename } from '../lib/export/download-filename.ts';
+import { downloadFilename, exportZipFilename } from '../lib/export/download-filename.ts';
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
 import { loadProjectRecord, readStoredImage, type StoredProject } from '../lib/store/project.ts';
@@ -182,7 +182,9 @@ async function download(
 	action: DownloadAction,
 	id: string,
 	label: string,
-	build: (mark: MarkStep) => Promise<Awaited<ReturnType<typeof zipOf>> & { names: string[] }>,
+	build: (
+		mark: MarkStep
+	) => Promise<Awaited<ReturnType<typeof zipOf>> & { names: string[]; engine?: Engine }>,
 	signal?: AbortSignal,
 	deliver?: CharacterZipDelivery
 ) {
@@ -193,7 +195,9 @@ async function download(
 	if (!signal) toast(message('download.preparing', { label }), { pending: true });
 	let step: DownloadStep = 'source';
 	try {
-		const { zip, names, recovery, hasNotes, problem } = await build((next) => (step = next));
+		const { zip, names, engine, recovery, hasNotes, problem } = await build(
+			(next) => (step = next)
+		);
 		if (signal?.aborted) return 'canceled';
 		if (!zip) {
 			if (deliver) return 'failed';
@@ -204,10 +208,7 @@ async function download(
 			return reportDownloadResult ? 'failed' : undefined;
 		}
 		step = 'save';
-		const filename = downloadFilename(
-			names,
-			recovery ? '-recovered-artwork.zip' : '.pixeldoll.zip'
-		);
+		const filename = exportZipFilename(names, recovery, engine);
 		if (deliver) {
 			await deliver({
 				bytes: zip,
@@ -265,10 +266,8 @@ export function downloadCharacterZip(
 			const snapshot = await exportSource(projectId, true);
 			return {
 				...(await zipOf(snapshot, mark, { engine })),
-				names:
-					engine && engine !== 'generic'
-						? [snapshot.project.manifest.name, engine]
-						: [snapshot.project.manifest.name]
+				names: [snapshot.project.manifest.name],
+				engine
 			};
 		},
 		signal,
