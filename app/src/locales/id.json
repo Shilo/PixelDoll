@@ -1271,7 +1271,8 @@
 			"editableSourceHint": "Menyimpan gambar asli dan data pengeditan di ZIP agar kamu bisa mengimpornya kembali ke PixelDoll nanti.",
 			"downloadArtwork": "Unduh ZIP gambar",
 			"downloadSize": "Unduh ZIP · {size} KB",
-			"description": "{name}: {detail}"
+			"description": "{name}: {detail}",
+			"playModeNote": "Memakai animasi Mode bermain untuk diam, berjalan, berlari, lompat, dan serangan."
 		},
 		"settings": {
 			"loadInvalid": "Pengaturan ekspor tersimpan tidak dapat dibaca.",
@@ -1289,6 +1290,8 @@
 			"actionLayers": "Lapisan serangan sambil berjalan",
 			"directionStrips": "Sertakan strip per arah",
 			"directionStripsHint": "Khusus PNG + JSON. Menambahkan PNG horizontal untuk alat seperti GameMaker ke ZIP dan folder proyek tertaut.",
+			"mirroredFrames": "Sertakan frame cermin",
+			"mirroredFramesHint": "Menyimpan setiap tampilan cermin, misalnya barat yang mencerminkan timur, di baris sheet tersendiri untuk alat yang memotong sheet sendiri. Jika tidak, sheet menyimpannya sekali dan runtime yang disertakan membaliknya. Aseprite dan RPG Maker selalu ikut menyimpan tampilan cermin.",
 			"actionLayersHint": "Menambahkan bagian tubuh untuk serangan sambil berjalan yang kompatibel ke ZIP. Memakai pengaturan gerakan dan pinggang dari mode bermain, meski \"Berjalan saat menyerang\" dimatikan di sana. Hanya Phaser, GDevelop, Godot, dan Unity yang memakai lapisan ini.",
 			"actionLayersOn": "Aktif",
 			"actionLayersOff": "Nonaktif",
@@ -1637,7 +1640,7 @@
 			"pixelLabEmpty": "PixelLab mengembalikan ekspor kosong.",
 			"equipmentPending": "PixelLab masih membuat perlengkapan karakter ini. Coba lagi setelah selesai.",
 			"equipmentExport": "Unduhan perlengkapan PixelLab gagal ({status}). Coba lagi nanti.",
-			"equipmentNotYours": "PixelLab hanya membagikan perlengkapan karakter kepada akun yang membuatnya."
+			"equipmentNotYours": "Akun PixelLab Anda tidak memiliki karakter ini, jadi item perlengkapan apa pun dan animasi yang digambar dengannya tidak diimpor."
 		},
 		"titleFile": "Impor dari file",
 		"movesLeftOut": "Animasi dan varian tanpa gambar di arah ini tidak disertakan: {moves}.",
@@ -1646,6 +1649,8 @@
 			"withoutItems": "Untuk sementara karakter diimpor tanpa item perlengkapannya.",
 			"withoutStateItems": "Untuk sementara varian “{state}” diimpor tanpa item perlengkapannya.",
 			"withoutSomeItems": "Untuk sementara beberapa variannya diimpor tanpa item perlengkapannya.",
+			"notYoursState": "Akun PixelLab Anda tidak memiliki varian “{state}”, jadi varian itu diimpor tanpa item perlengkapannya.",
+			"notYoursSome": "Akun PixelLab Anda tidak memiliki beberapa variannya, jadi varian tersebut diimpor tanpa item perlengkapannya.",
 			"connect": "Hubungkan PixelLab untuk juga membawa item perlengkapan boneka kertas.",
 			"loading": "Mengambil perlengkapan dari PixelLab…"
 		}
@@ -2058,7 +2063,7 @@
 			"downloadZip": "Unduh ZIP karakter",
 			"downloadZipNote": "Memerlukan UUID karakter yang valid atau tautan pembuat karakter PixelLab. Unduhan publik tanpa token akun dan tanpa generasi. ZIP diperiksa dan disimpan secara lokal.",
 			"downloadEquipment": "Unduh ZIP perlengkapan",
-			"downloadEquipmentNote": "Pembacaan diotorisasi oleh akun, tanpa generasi. Menambahkan item boneka kertas sebagai lapisan terpisah. PixelLab menjawab 404 jika karakter tidak memiliki perlengkapan.",
+			"downloadEquipmentNote": "Pembacaan diotorisasi oleh akun, tanpa generasi. Menambahkan item boneka kertas sebagai lapisan terpisah. PixelLab menjawab 404 jika karakter tidak memiliki perlengkapan. Penolakan “tidak ditemukan” sama untuk karakter milik akun lain dan karakter yang tidak ada, jadi pembacaan karakter gratis lalu memeriksa yang mana.",
 			"createBase": "Buat karakter dasar",
 			"facingRotation": "Buat putaran kecil · {direction}",
 			"dressFrozen": {
@@ -3591,6 +3596,29 @@
 		"sizeReadout": "{size} × {size} px",
 		"makeRoom": "Beri ruang",
 		"makeRoomHelp": "Menggeser karakter secukupnya agar ada ruang untuk berjalan, dan memperbesar frame hanya bila menggeser tidak cukup.",
+		"trim": "Pangkas",
+		"trimHelp": "Pangkas menghapus ruang kosong di sekitar setiap frame tanpa memotong apa pun.",
+		"trimmed": "Sudah dipangkas. Periksa pratinjau, lalu simpan.",
+		"keptPoints": "Digeser {px} px agar kaki dan sendi tetap di dalam frame.",
+		"tight": "Tidak ada lagi ruang kosong untuk dipangkas.",
+		"body": "Tubuh karakter",
+		"clipsTitle": "Ini memotong sebagian dari:",
+		"clipFrames": {
+			"other": "{n} frame di {moves}"
+		},
+		"clipSupport": "Hanya referensi dan versi sebelumnya",
+		"review": "Simpan…",
+		"cropTitle": "Potong gambar?",
+		"cropIntro": "Piksel merah berada di luar frame baru dan dihapus dari setiap frame yang tercantum. Anda dapat membatalkannya.",
+		"cropList": "Gambar yang terpotong",
+		"cropFrame": "Paling terpotong: {move}, {direction}, frame {n}",
+		"before": "Sebelum",
+		"after": "Sesudah",
+		"cropBefore": "{name} sebelum dipotong, {frame}",
+		"cropAfter": "{name} sesudah dipotong, {frame}",
+		"cropSave": "Simpan dan potong",
+		"cropSupport": "Referensi dan versi sebelumnya yang disimpan untuk membatalkan juga dipotong dengan cara yang sama.",
+		"cropSupportFrame": "Referensi atau versi sebelumnya",
 		"madeRoom": "Ruang dibuat. Periksa pratinjau, lalu simpan.",
 		"roomy": "Karakter ini sudah punya ruang untuk animasi.",
 		"short": "Animasi bisa melewati frame ini. Beri ruang bisa memperbaikinya secara gratis.",
@@ -3611,7 +3639,10 @@
 			"unchanged": "Ubah dulu ukuran atau posisi frame.",
 			"limit": "Bahkan frame {size} px tidak bisa memberi ruang animasi untuk karakter ini.",
 			"resolveDrafts": "Simpan atau tutup draf item karakter ini sebelum menyesuaikan frame.",
-			"changed": "Karakter ini berubah. Buka lagi Sesuaikan frame untuk meninjau versi terbaru."
+			"changed": "Karakter ini berubah. Buka lagi Sesuaikan frame untuk meninjau versi terbaru.",
+			"points": "Ini membuat kaki atau sendi karakter keluar dari frame.",
+			"cropUndo": "Pemotongan ini tidak dapat dibatalkan sekarang, jadi tidak ada yang dipotong.",
+			"erased": "Ini memotong seluruh karakter dari sebuah frame."
 		}
 	},
 	"costSheet": {
@@ -3893,7 +3924,7 @@
 		"automaticStill": "Otomatis: diam di tempat",
 		"controls": "Kontrol",
 		"title": "Mode bermain",
-		"animationHelp": "Animasi karaktermu di Tampak atas dan Gulir samping.",
+		"animationHelp": "Animasi karaktermu di Tampak atas, Gulir samping, dan game yang diekspor.",
 		"idle": "Diam",
 		"walk": "Berjalan",
 		"run": "Berlari",

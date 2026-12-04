@@ -24,3 +24,15 @@ if (typeof import.meta.env !== 'undefined' && import.meta.env.DEV)
 	} catch {
 		// Storage blocked or malformed: the defaults stay.
 	}
+
+// The native shell opens OAuth in a separate browser profile, which cannot read this profile's pending PKCE attempt.
+// Keep every provider disabled here until a native sign-in flow can complete in the initiating profile.
+if (
+	typeof window !== 'undefined' &&
+	typeof (window as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core
+		?.invoke === 'function'
+) {
+	SYNC_CONFIG.googleClientId = '';
+	SYNC_CONFIG.dropboxAppKey = '';
+	SYNC_CONFIG.githubClientId = '';
+}

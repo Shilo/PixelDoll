@@ -56,6 +56,15 @@ const png = (im) => {
 	]);
 };
 const m = gdFixture();
+// West mirrors east and the sheets store it once, as the compact export does, so the runtime must flip east's cells.
+m.rig.directions.push({ id: 'west', mirrorOf: 'east' });
+m.rig.animations.find((a) => a.id === 'stop').directions = ['south', 'east', 'west'];
+m.export = {
+	...m.export,
+	layout: 'pixeldoll-sheets/3',
+	rows: ['south', 'east'],
+	roles: { walk: [{ clip: 'walk', directions: ['south'] }] }
+};
 const other = gdFixture();
 other.rig.baseHash = 'sha256:' + '2'.repeat(64);
 const stateId = 'ready-stance';
@@ -286,6 +295,34 @@ try {
 			d.update(60);
 			d.play('stop', 'south', true);
 			const restart = d.elapsed === 0 && d.cell === 0;
+			// Read the body as the scene draws it, alone: extracting the Sprite by itself ignores its own flip.
+			const drawn = () => {
+				const others = body.parent.children.filter((s) => s !== body),
+					shown = others.map((s) => s.visible);
+				for (const s of others) s.visible = false;
+				const pixels = [
+					...game.getRenderer().getPIXIRenderer().extract.pixels(body.parent, body.getBounds())
+				];
+				others.forEach((s, i) => (s.visible = shown[i]));
+				return pixels;
+			};
+			const shownTexture = () => d.nodes.get(bodyName).getRendererObject().texture;
+			d.play('stop', 'east', true);
+			const east = drawn(),
+				eastTexture = shownTexture();
+			d.play('stop', 'west', true);
+			const west = drawn();
+			// West draws east's texture itself, so a recolored facing is not cached twice.
+			const mirrored = {
+				east,
+				west,
+				flipped: d.nodes.get(bodyName).isFlippedX(),
+				sharedTexture: shownTexture() === eastTexture
+			};
+			d.play('stop', 'east', true);
+			mirrored.eastUnflipped = !d.nodes.get(bodyName).isFlippedX();
+			// Later role checks settle ties by the facing shown, so face south again.
+			d.play('stop', 'south', true);
 			d.equip('head', null);
 			const hatHidden = d.nodes.get(hatName).isHidden();
 			d.m.items.find((i) => i.id === 'hat').hides = ['hair'];
@@ -299,6 +336,21 @@ try {
 			} catch {
 				rejects = true;
 			}
+			const roleBefore = [d.anim.id, d.dir, d.elapsed];
+			let roleRejects = false;
+			try {
+				d.playRole('jump', 'south');
+			} catch {
+				roleRejects = JSON.stringify([d.anim.id, d.dir, d.elapsed]) === JSON.stringify(roleBefore);
+			}
+			const roles = {
+				// Walk only faces south, so heading south-east turns to it.
+				walk: d.resolveRole('walk', 'south-east'),
+				missing: d.resolveRole('walk', 'up'),
+				played: d.playRole('walk', 'south', true).clip,
+				anim: d.anim.id,
+				rejects: roleRejects
+			};
 			d.destroy();
 			const destroyed = d.nodes.size === 0 && second.nodes.size > 0;
 			return {
@@ -320,9 +372,11 @@ try {
 				turnKeeps,
 				replay,
 				restart,
+				mirrored,
 				hatHidden,
 				hiddenHair,
 				rejects,
+				roles,
 				destroyed,
 				distinctLibraries
 			};
@@ -350,7 +404,21 @@ try {
 	});
 	assert.deepEqual(result.origins, { body: [319, 238], hat: [318, 237] });
 	assert.equal(result.stopped, 1);
+	const blue = [0, 0, 255, 255],
+		gold = [255, 200, 0, 255];
+	assert.deepEqual(result.mirrored.east, [...blue, ...blue, ...blue, ...gold]);
+	assert.deepEqual(result.mirrored.west, [...blue, ...blue, ...gold, ...blue]);
+	assert.ok(
+		result.mirrored.flipped && result.mirrored.eastUnflipped && result.mirrored.sharedTexture
+	);
 	assert.ok(result.repeatedPlay && result.replay && result.restart);
+	assert.deepEqual(result.roles, {
+		walk: { clip: 'walk', direction: 'south', intended: 'south' },
+		missing: null,
+		played: 'walk',
+		anim: 'walk',
+		rejects: true
+	});
 	assert.deepEqual(result.stateStart, { id: stateId, cell: 0, marker: [255, 0, 255, 255] });
 	assert.ok(
 		result.stateContinues &&
@@ -383,7 +451,7 @@ try {
 		)
 	);
 	console.log(
-		'Actual shipped GDevelop runtime passed timing, State playback, origin resources, tuck, z, palettes, independent dolls, stop, unequip and destroy checks.'
+		'Actual shipped GDevelop runtime passed timing, State playback, mirrored facings, origin resources, tuck, z, palettes, independent dolls, stop, unequip and destroy checks.'
 	);
 } finally {
 	await browser.close();

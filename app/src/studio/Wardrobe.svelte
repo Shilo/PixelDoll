@@ -2085,12 +2085,6 @@
 								event.preventDefault();
 								if (!overviewMenuOpen) overviewMenu?.showPopover({ source });
 							}}
-							data-tip-anchor={tryingOn &&
-							tryOnHeader &&
-							!tryOnHeader.createOpen &&
-							!tryOnHeader.hasEmptyTile
-								? 'add-drafts-header'
-								: undefined}
 						>
 							{#if canTryOn}
 								<div class="overview-tabs" role="tablist" aria-label={t('experience.tabWardrobe')}>
@@ -2158,6 +2152,9 @@
 											type="button"
 											class="bu-action section-action"
 											data-variant="quiet"
+											data-tip-anchor={!tryOnHeader.createOpen && !tryOnHeader.hasEmptyTile
+												? 'add-drafts-header'
+												: undefined}
 											data-trail="shop.newDraftsHeader"
 											aria-label={t(
 												tryOnHeader.createOpen ? 'common.close' : 'itemDrafts.newPreviews'
@@ -2325,7 +2322,6 @@
 										class="bu-action section-menu"
 										aria-label={s.label}
 										aria-describedby={count ? `${sectionId(s.key)}-count` : undefined}
-										data-tip-anchor="new-item"
 										data-slot-button={s.key}
 										data-trail="wardrobe.slotMenu"
 										popovertarget="slot-menu"
@@ -2363,6 +2359,7 @@
 								{#if !s.fromOthers}<button
 										class="bu-action section-action"
 										data-variant="quiet"
+										data-tip-anchor="new-item"
 										data-trail="wardrobe.newItem"
 										aria-label={t('wardrobe.newLowerItem', { lower })}
 										title={t('wardrobe.newLowerItem', { lower })}
@@ -3128,7 +3125,14 @@
 	/* Keep the native tab stops and return-focus targets while removing the idle actions from the row. */
 	@media (hover: hover) and (pointer: fine) {
 		:global(.experience:not(.phone-layout))
-			.slot-section:not(:hover, :has(:focus-visible, .section-more[aria-expanded='true']))
+			.slot-section:not(
+				:hover,
+				:has(
+					:focus-visible,
+					.section-more[aria-expanded='true'],
+					.section-action[data-tip-revealed]
+				)
+			)
 			> .wardrobe-section-head {
 			& .section-action {
 				clip-path: inset(50%);

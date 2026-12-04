@@ -1,7 +1,15 @@
 // Project -> export zip entries (manifest-spec §5 layout). Pure; runs in the browser and in node (scripts/export-fixture.ts).
 import type { Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
-import type { DirectionName, Engine, Manifest, Project } from '../store/manifest.ts';
+import type {
+	DirectionName,
+	Engine,
+	Item,
+	Manifest,
+	PlayRole,
+	Project,
+	RoleCandidate
+} from '../store/manifest.ts';
 import { fitsEditableZip, MAX_ZIP_BYTES, zip, type ZipEntry } from '../store/zip.ts';
 import {
 	bodyCutVariantCount,
@@ -12,7 +20,14 @@ import {
 } from '../compose/compose.ts';
 import { agentFiles, packageReadme, runtimeAgentFiles } from './agent-docs.ts';
 import { asepriteFiles } from './aseprite.ts';
-import { coreFiles, exportManifest, genericFiles, validate, type OutFile } from './generic.ts';
+import {
+	coreFiles,
+	exportManifest,
+	genericFiles,
+	validate,
+	type GearGap,
+	type OutFile
+} from './generic.ts';
 import { godotFiles, godotRuntime } from './godot.ts';
 import { phaserFiles, phaserRuntime } from './phaser.ts';
 import { phaserAeFiles, phaserAeRuntime } from './phaser-ae.ts';
@@ -20,6 +35,7 @@ import { javascriptFiles, javascriptRuntime } from './javascript.ts';
 import { unityFiles, unityRuntime } from './unity.ts';
 import { gdevelopFiles } from './gdevelop.ts';
 import { rpgMakerFiles, walkMove } from './rpg-maker.ts';
+import { addDerivedClips, deriveClip } from '../rig/derivedClips.ts';
 import { checkArchivePixels, projectEntries, type ImportedCharacter } from '../store/import.ts';
 import { reservedPathSegment } from './paths.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
@@ -28,7 +44,13 @@ import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
 import { projectBodyFittingForExport } from './body-fitting.ts';
 
-import { actionSheets, type ActionSheetOptions } from './sheets.ts';
+import {
+	actionSheets,
+	compactRows,
+	keepRows,
+	manifestGrids,
+	type ActionSheetOptions
+} from './sheets.ts';
 import { acceptedAppearanceNotes, hasAppearanceReview } from './appearance.ts';
 
 /** Engines whose runtime consumes the pre-cut moving-attack fragments. */
@@ -64,12 +86,16 @@ export interface RuntimeBundle {
 
 export interface ExportOptions {
 	actionLayering?: ActionSheetOptions;
+	/** Each Play mode action's clips (editable keys) in fallback order, with the facings Play mode can play each in. */
+	roles?: Partial<Record<PlayRole, readonly RoleCandidate[]>>;
 	engines: Engine[];
 	baked: boolean;
 	/** Includes a re-importable PixelDoll project and its original cells in the ZIP. */
 	includeEditable?: boolean;
 	/** Adds horizontal direction strips for PNG + JSON. */
 	directionStrips?: boolean;
+	/** Bakes each mirrored direction into its own sheet row. Otherwise sheets store only the rows runtimes cannot flip. */
+	mirroredFrames?: boolean;
 	pixelsPerUnit?: number;
 	exportedAt?: string;
 	/** Build the files without packing a ZIP (project folder publishing writes them one by one). `zip` is then empty. */
@@ -194,7 +220,17 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problem: 'The body frames no longer match this character.',
 			problemMessage: message('export.problem.bodyMismatch')
 		};
-	const p = projectExportIdentity(await withTuckVariants(engineSource)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
+	// Play mode's attacks and jumps made from another clip (derivedClips.ts) ship as ordinary one-shot clips, so every
+	// runtime plays them as Play mode does. RPG Maker sheets hold only walking frames.
+	const derivedSpecs = o.engines.some((engine) => engine.startsWith('rpg-maker'))
+		? []
+		: [
+				...new Set(
+					Object.values(o.roles ?? {}).flatMap((list) => (list ?? []).map(({ clip }) => clip))
+				)
+			].flatMap((id) => deriveClip(engineSource, id) ?? []);
+	const { project: derivedSource, ids: derivedIds } = addDerivedClips(engineSource, derivedSpecs);
+	const p = projectExportIdentity(await withTuckVariants(derivedSource)); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
 	const errors = validate(p, { exported: true });
 	const errorMessages: (Message | undefined)[] = errors.map(() => undefined);
 	if (errors.length) return { entries: [], warnings: [], errors };
@@ -219,7 +255,31 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			problemMessage: message('export.problem.noVisibleFrames')
 		};
 	}
-	const { manifest: m, warnings, warningMessages } = exportManifest(p, o);
+	const identities = new Map(
+		playbackClips(derivedSource.manifest.rig.animations).map(({ key, id }) => [key, id])
+	);
+	const derivedPublic = new Set([...derivedIds.values()].map((key) => identities.get(key)));
+	const {
+		manifest: m,
+		warnings,
+		warningMessages,
+		gaps
+	} = exportManifest(p, {
+		...o,
+		roles:
+			o.roles &&
+			Object.fromEntries(
+				Object.entries(o.roles).map(([role, candidates]) => [
+					role,
+					(candidates ?? []).flatMap(({ clip, directions }) =>
+						[identities.get(derivedIds.get(clip) ?? clip) ?? []].flat().map((id) => ({
+							clip: id,
+							directions
+						}))
+					)
+				])
+			)
+	});
 	for (const { name } of excludedItems) {
 		const warning = `${name}: Left out of the game files until its fit on the edited body is reviewed.`;
 		warnings.push(warning);
@@ -231,6 +291,40 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 		: o.engines.includes('rpg-maker-xp')
 			? 'xp'
 			: null;
+	// The gear Play mode and the runtimes leave out (export.omissions), so it can be fixed. RPG Maker sheets bake
+	// only their walking clips.
+	if (!rpg) {
+		const sourceKeys = new Map([...identities].map(([key, id]) => [id, key]));
+		const byItem = new Map<Item, GearGap[]>();
+		// A clip made from another repeats that clip's gaps, which are already named.
+		for (const gap of gaps.filter(({ clip }) => !derivedPublic.has(clip)))
+			byItem.set(gap.item, [...(byItem.get(gap.item) ?? []), gap]);
+		const note = (text: string, display: Message) => {
+			warnings.push(text);
+			warningMessages.set(text, display);
+		};
+		for (const [item, list] of byItem) {
+			const whole: { label: string; view: Message }[] = [];
+			for (const { clip, direction, missing, count } of list) {
+				const label = `${clip} facing ${direction}`;
+				const view = message('export.notes.rigIssue', {
+					move: { move: sourceKeys.get(clip) ?? clip },
+					direction: { direction }
+				});
+				if (missing === count) whole.push({ label, view });
+				else
+					note(
+						`${item.name}: ${missing} of ${count} frames are empty for ${label}.`,
+						message('export.gaps.missingFacing', { item: item.name, missing, count, view })
+					);
+			}
+			if (whole.length)
+				note(
+					`${item.name}: No frames for ${whole.map(({ label }) => label).join(', ')}.`,
+					message('export.gaps.noFrames', { item: item.name, views: whole.map(({ view }) => view) })
+				);
+		}
+	}
 	if (rpg && o.engines.length > 1)
 		return {
 			entries: [],
@@ -239,7 +333,6 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 			errors: ['RPG Maker sheets export on their own; choose one format.'],
 			errorMessages: [message('export.error.rpgAlone')]
 		};
-	const identities = new Map(playbackClips(source.rig.animations).map(({ key, id }) => [key, id]));
 	const composites = rpg
 		? new Map(m.items.filter(hasAppearanceReview).map(({ id }) => [id, new Set<string>()]))
 		: undefined;
@@ -273,6 +366,8 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 				baked: o.baked
 			})
 		);
+	// Aseprite slices the full grids into one cel per facing; the shared sheets keep only rows runtimes cannot flip.
+	const engineSheets = rpg || o.mirroredFrames ? sheets : compactSheets(m, files, sheets);
 	if (o.engines.includes('godot')) {
 		try {
 			files.push(...godotFiles(m, folder));
@@ -294,7 +389,7 @@ export async function exportFiles(src: Project, o: ExportOptions): Promise<Expor
 	if (o.engines.includes('unity')) files.push(...unityFiles(m, folder));
 	if (o.engines.includes('gdevelop')) {
 		try {
-			files.push(...gdevelopFiles(m, sheets));
+			files.push(...gdevelopFiles(m, engineSheets));
 		} catch (error) {
 			if (!(error instanceof Error) || !error.message.startsWith('GDevelop: ')) throw error;
 			return {
@@ -470,6 +565,27 @@ function manifestForms(m: Manifest): string[] {
 		indented,
 		JSON.stringify(indented).slice(1, -1)
 	];
+}
+
+/** Drops mirrored rows that are exact flips from every grid, then records the stored rows in the manifest. */
+function compactSheets(m: Manifest, files: OutFile[], sheets: Map<string, Img>): Map<string, Img> {
+	// Every written grid, outfit sheets included, must prove the flip.
+	const written = new Map(
+		files.flatMap((f) =>
+			typeof f.data === 'object' && 'w' in f.data ? [[f.name, f.data] as [string, Img]] : []
+		)
+	);
+	const grids = manifestGrids(m, written);
+	const rows = compactRows(m, grids.values());
+	if (!rows) return sheets;
+	const compact = new Map(sheets);
+	const kept = new Map([...grids].map(([path, grid]) => [path, keepRows(m, grid, rows)]));
+	for (const path of sheets.keys()) if (kept.has(path)) compact.set(path, kept.get(path)!);
+	m.export = { ...m.export!, layout: 'pixeldoll-sheets/3', rows };
+	for (const file of files)
+		if (file.name === 'manifest.json') file.data = JSON.stringify(m, null, 2) + '\n';
+		else if (kept.has(file.name)) file.data = kept.get(file.name)!;
+	return compact;
 }
 
 /** The export's files with another export time. A build is deterministic, so the two differ only where the time appears:

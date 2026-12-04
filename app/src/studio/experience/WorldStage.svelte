@@ -67,7 +67,8 @@
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { showMount } from '../mountPreview.ts';
-	import { resolveAttack, type AttackFailure } from './attack.ts';
+	import { heldAttack, resolveAttack, type AttackFailure } from './attack.ts';
+	import { roleFacing } from '../../lib/runtime/facing.js';
 	import { LiveActions } from './liveActions.ts';
 	import { airborne, JUMP, jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
@@ -82,6 +83,8 @@
 		buildPresentation,
 		resolvePreview,
 		resolveLive,
+		roleCandidates,
+		withDerivedClips,
 		renderPresentation,
 		liveActionFallback,
 		advancePlayback,
@@ -205,7 +208,7 @@
 	let sceneOptions: RenderOptions | null = null;
 	const secondaryTouches = new Map<number, { button: HTMLButtonElement; x: number; y: number }>();
 	let consumedTouch: { x: number; y: number; until: number } | null = null;
-	const availability = $derived.by(() => {
+	const bodyAvailability = $derived.by(() => {
 		void doc.rev;
 		return view.project
 			? buildPresentation(view.project, {
@@ -231,6 +234,8 @@
 	const mountVisible = $derived(experience.testMount);
 	// The saved Idle, Walk, Attack and Jump of the open character (Live views settings).
 	const roles = $derived(currentLiveClips(doc.id, view.project?.manifest.rig.animations ?? []));
+	// Attack and Jump fall back to Walk's clips made into an attack or jump (derivedClips.ts), playable here like any clip.
+	const availability = $derived(bodyAvailability && withDerivedClips(bodyAvailability, roles));
 	const riderPose = $derived(activeRiderPose(doc.id, view.project?.manifest));
 	// A State is drawn seated: cutting legs by standing or estimated joints would cut the wrong pixels.
 	const legMode = (clip: string | null) =>
@@ -1414,7 +1419,12 @@
 						attackNote = '';
 						attackNoteUntil = 0;
 					} else {
-						actions.refused();
+						// No clip can play it: the body holds the pose it shows for the attack's length.
+						const held =
+							loco &&
+							heldAttack(loco, loco.kind === 'animation' ? (clock?.cell ?? loco.cell) : loco.cell);
+						if (held) actions.start(held);
+						else actions.refused();
 						attackNote = describeAttackGap(choice.failure);
 						attackNoteUntil = now + 4000;
 					}
@@ -1574,10 +1584,12 @@
 				if (!fittingPose && loco) {
 					const flying = airborne(actions.jump);
 					// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
-					const flight =
+					// Jump plays only in the walking facing, as in every exported runtime (roleFacing's exact rule).
+					const leap =
 						flying && loco.direction
-							? roles.jump.map((clip) => a.animations.get(clip)?.get(loco.direction!)).find(Boolean)
-							: undefined;
+							? roleFacing(roleCandidates(a, roles.jump), 'exact', { x: 0, y: 0 }, loco.direction)
+							: null;
+					const flight = leap ? a.animations.get(leap.clip)?.get(leap.direction) : undefined;
 					const shown = actions.attack?.sequence ?? flight;
 					if (shown) {
 						p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });
@@ -1614,7 +1626,8 @@
 									mountVisible,
 									loco,
 									p,
-									roles.walk[0]
+									roles.walk[0],
+									!!(actions.attack.sequence.derived || actions.attack.sequence.held)
 								)
 							: 'no-action';
 					attackLayerFallback = fallback ?? '';

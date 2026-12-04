@@ -83,7 +83,7 @@ test('exports name folders, manifests and outfits by export name while project.j
 	const manifest: Manifest = decode(
 		result.entries.find((entry) => entry.name === 'manifest.json')!.data
 	);
-	expect(manifest.export?.layout).toBe('pixeldoll-sheets/2');
+	expect(manifest.export?.layout).toBe('pixeldoll-sheets/3');
 	expect(baseSlot(manifest)).toBe('base');
 	expect(names.some((name) => name.startsWith('extras/strips/base/'))).toBe(true);
 	expect(names.some((name) => name.startsWith('extras/strips/body/'))).toBe(true);

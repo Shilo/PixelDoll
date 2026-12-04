@@ -78,6 +78,7 @@ export async function orderingProbe() {
 				setVisible(value: boolean) {
 					this.visible = value;
 				},
+				setFlipX() {},
 				setTexture(key: string) {
 					this.key = key;
 				}
@@ -105,6 +106,7 @@ export async function orderingProbe() {
 				},
 				setLayer() {},
 				setAnimationName() {},
+				flipX() {},
 				setAnimationFrame() {},
 				pauseAnimation() {},
 				setPosition() {},

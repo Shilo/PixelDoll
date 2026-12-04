@@ -153,7 +153,7 @@ Each prints a sign-in URL: open it in a private window, sign in with the spare a
 2. In the installed app: Settings › Cloud Sync › Connect Google Drive, sign in with the spare account. Note whether you came back to the installed app or ended up in Safari.
 3. Make a copy of the demo character on the desktop (connected to the same account). Bring the phone app to the foreground to check immediately, or wait for its next foreground sync.
 4. Rename it on the phone; check the desktop.
-5. Repeat 2 to 4 with Dropbox (disconnect Google first).
+5. Repeat 2 to 4 with Dropbox (disconnect Google first). Verify that the deployed browser can exchange and refresh a token using `https://api.dropboxapi.com/oauth2/token`.
 6. Write what failed in `docs/handoff/cloud-save/phone-test.md`, or tell the team.
 
 **17. Verify GitHub on desktop and phone.** Connect GitHub from Settings › Cloud Sync. Confirm the unselected private repository stays absent. Join the same library on two browsers, copy the demo into one, and rename it on the other. Try read-only access, revoke the grant under GitHub Settings → Applications → Authorized GitHub Apps, and reconnect. Export a sprite to a folder containing only test files. Confirm a neighboring file survives, the protected target offers a pull request, and its branch does not advance. Add a branch named `release/sprites` and verify direct export, then require pull requests there and verify an export PR names it as the base. Confirm cross-origin access to GitHub and the Worker. Check the `POST /graphql` preflight and that the app's user grant can update a branch with `updateRefs`. Confirm a concurrent branch move rejects the stale ref update, and that repository rules requiring a pull request offer that action. Check private-repository pagination, conditional branch reads, and an export near the supported size cap. Verify that two tabs continue after a refresh and both stop using a grant after signing out. Keep real sign-in activity confined to the test repositories.
@@ -162,7 +162,8 @@ Each prints a sign-in URL: open it in a private window, sign in with the spare a
 
 ## Before the final release
 
-- Finish initializing a disposable Drive destination on one device before connecting the second. If simultaneous setup creates separate folders, download both before reconnecting.
+- Finish initializing a disposable Drive destination on one device before connecting the second. In a separate disposable destination, try simultaneous first sync. Drive listings may temporarily hide folders created by another device. If separate folders become visible and sync pauses, download both before reconnecting.
+- Confirm that the installed PixelDoll desktop app keeps provider sign-in and GitHub publishing unavailable after the browser pilot values are configured. The phone test above uses the browser or installed web app.
 - Clear site data in a disposable browser profile. Reconnect from the empty Characters library and verify the restored library and version history. Test a missing GitHub library as both a writer and a reader. The writer confirms the named repository before rebuilding. The reader can retry or disconnect.
 - Keep Google Drive on the Standard Tier and check the project's quota dashboard. Google lists Standard Tier as free and gives April 1, 2027 as the Scaled Tier billing start date. [Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
 - In a disposable Drive destination, upload a test file larger than 5 MiB through the resumable adapter. Interrupt and resume it. Confirm the deployed browser can read the session `Location` and resume `Range` headers. [Drive resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads#resume-upload)

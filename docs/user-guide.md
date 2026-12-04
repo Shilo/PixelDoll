@@ -216,12 +216,12 @@ Press **Import** on the Characters screen or choose the character menu → **Imp
 
 Supported ZIP layouts:
 
-| Layout                        | What it needs                                                                                                                           |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Current PixelLab export       | `metadata.json` with its state/frame paths, plus those PNGs. State folders and frame filenames can vary because the metadata maps them. |
-| Older PixelLab frame export   | `metadata.json`, `rotations/<direction>.png`, and optional `animations/<move>/<direction>/frame_<number>.png`.                          |
-| PixelLab paper-doll download  | The website's layered download of a paper-doll character: `layers/paperdoll.json` with its base and slot layer PNGs.                    |
-| PixelLab equipment export     | The API's equipment download of a paper-doll character: `outfit.json` with its `bare/` body and each item's layer PNGs under `items/`.   |
+| Layout                             | What it needs                                                                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Current PixelLab export            | `metadata.json` with its state/frame paths, plus those PNGs. State folders and frame filenames can vary because the metadata maps them.                                         |
+| Older PixelLab frame export        | `metadata.json`, `rotations/<direction>.png`, and optional `animations/<move>/<direction>/frame_<number>.png`.                                                                  |
+| PixelLab paper-doll download       | The website's layered download of a paper-doll character: `layers/paperdoll.json` with its base and slot layer PNGs.                                                            |
+| PixelLab equipment export          | The API's equipment download of a paper-doll character: `outfit.json` with its `bare/` body and each item's layer PNGs under `items/`.                                          |
 | PixelDoll ZIP with editable source | The ZIP contains an editable project and its original cells. Turn on **Include PixelDoll project** in Export, or use a character, item, move or outfit menu's **Download ZIP**. |
 
 These layouts may sit inside enclosing folders. Several candidate enclosing character folders are refused rather than guessed. For a PixelLab character with multiple states, choose the **Standing pose**. Device ZIPs and PixelLab link or library imports select all available Moves and compatible States by default. A state drawn at another size or camera view can't add its moves to this character, so it starts unchecked with a note; import it as its own character instead. Uncheck anything you don't want. Moves keep their source state's appearance, including any clothes or hair. States containing only standing artwork add no invented animations.
@@ -562,11 +562,38 @@ to keep the art crisp.
 
 ![A helmet-and-sword outfit in four directions during a slash animation rendered in Godot 4](media/godot-render-slash.png)
 
-*A separate Adventurer outfit playing Slash in Godot.*
+_A separate Adventurer outfit playing Slash in Godot._
 
 To support attacking while walking, turn on **Moving attack layers** in Export for a supported engine, then enable
 layered playback in your game. See the [action-layer runtime options](architecture/javascript-runtime.md#one-shot-actions-over-a-loop)
-for the API and artwork requirements.
+for the API and artwork requirements. The runtime layers only over a walk playing in the attack's facing, with
+matching art and no blocking gear. Your game decides the rest, such as whether the character is grounded, unmounted
+and actually moving.
+
+### Play your Play mode animations in a game
+
+The **Play mode** settings in Top-down and Side-scroller choose which animation the character uses to stand, walk, run,
+jump and attack. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop and JavaScript carry those choices, so the game
+can play an action the same way Play mode does, with the same code. Ask for the action and a direction or the
+movement itself:
+
+```gdscript
+doll.play_role("walk", "north-east")
+doll.play_role("walk", input_vector)
+doll.play_role("idle", Vector2.ZERO)
+```
+
+The runtime uses your choice, or its fallback when the character has no such animation (Run uses Walk, for example),
+and turns to the nearest view that has art, so a character with only east and west views walks east when asked for
+north-east. For a side-scroller, turn on `side_scroller` so attacks show only side views, as the Side-scroller does.
+The other engines use `playRole` and `sideScroller` (`PlayRole` in Unity). Play mode's run speed, jump timing and
+mounts stay in PixelDoll. Each export's README and AGENTS.md give the details.
+
+Ask for an attack again in a new facing and it starts over. To steer an attack played with `play_role` without losing
+its progress, resolve the role and turn with `set_direction` when the pick is the clip already playing; a different clip
+starts over. An attack played over the walk with `play_action` keeps the facing it started with. Gear that
+lacks art for part of a clip in a facing is hidden for that whole clip in that facing, so it never blinks, and it shows
+again where it is complete.
 
 ### Export finished sheets or editable artwork
 

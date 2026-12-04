@@ -34,6 +34,10 @@ export async function folderExportFixture() {
 		const [first] = cells.rest.south!;
 		const row = [first, first, first];
 		cells.walk = { south: row, north: row, east: row, west: row };
+		// Gear records the cells it covers, so Play mode and the exports show it while walking.
+		if (item.coverage)
+			for (const { id } of rig.directions)
+				for (const cell of [0, 1, 2]) item.coverage.push(`walk/${id}/${cell}`);
 	}
 	return project;
 }

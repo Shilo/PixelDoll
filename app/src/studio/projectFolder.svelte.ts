@@ -53,6 +53,7 @@ import { editableData } from './download.svelte.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { characterZipId, exportSource } from './download.svelte.ts';
 import { exportActionLayering } from './exportLayering.ts';
+import { exportPlayRoles } from './experience/liveViews.ts';
 import { openSettings } from './settingsNavigation.svelte.ts';
 import {
 	dismissToast,
@@ -274,11 +275,13 @@ async function snapshot(id: string) {
 	// A saved character whose artwork cannot all be read would publish a broken export over a working one.
 	if (missingImages) return null;
 	const manifest = structuredClone(project.manifest);
+	const copy = { ...project, manifest };
 	return {
-		project: { ...project, manifest },
+		project: copy,
 		look,
 		projectData: editableData(record),
-		actionLayering: exportActionLayering(id, manifest.rig.animations, true)
+		actionLayering: exportActionLayering(id, manifest.rig.animations, true),
+		roles: exportPlayRoles(id, copy)
 	};
 }
 type Snapshot = NonNullable<Awaited<ReturnType<typeof snapshot>>>;
@@ -301,7 +304,8 @@ const fingerprint = (
 				[...input.project.images].map(([hash, image]) => [hash, image.w, image.h]),
 				input.look,
 				input.projectData?.bodyFitting,
-				input.actionLayering
+				input.actionLayering,
+				input.roles
 			])
 		)
 	);
@@ -336,6 +340,7 @@ async function buildFiles(
 		engine: link.engine,
 		baked: settings.dressedCharacterSheets,
 		directionStrips: settings.directionStrips,
+		mirroredFrames: settings.mirroredFrames,
 		look: input.look,
 		settings,
 		projectData: input.projectData,
@@ -344,6 +349,7 @@ async function buildFiles(
 			settings.actionLayers && ACTION_LAYER_ENGINES.includes(link.engine)
 				? input.actionLayering
 				: undefined,
+		roles: input.roles,
 		exportedAt,
 		filesOnly: true,
 		layout: 'folder'

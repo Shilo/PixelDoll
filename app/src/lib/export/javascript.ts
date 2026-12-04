@@ -52,18 +52,19 @@ export async function loadPaperdoll(manifestUrl, { signal } = {}) {
   try {
     const { manifest, base } = await read(manifestUrl, async (response) => {
       const manifest = await response.json();
-      if (manifest.export?.layout !== 'pixeldoll-sheets/2' || !manifest.rig?.animations?.length)
+      if (!['pixeldoll-sheets/2', 'pixeldoll-sheets/3'].includes(manifest.export?.layout) || !manifest.rig?.animations?.length)
         throw new Error('Expected a PixelDoll layer-sheet manifest');
       return { manifest, base: response.url || manifestUrl };
     });
     const sheets = new Map();
     const grids = new Map();
+    const rows = sheetRows(manifest).length;
     for (const { layers } of manifest.items) for (const layer of layers) {
       const { w, h } = layerFrame(manifest.rig, layer);
       for (const clip of manifest.rig.animations) {
         for (const path of [layer.sourceSheets?.[clip.id] ?? layer.sheets[clip.id],
           layer.actionSheets?.lower?.[clip.id], layer.actionSheets?.upper?.[clip.id]]) {
-          if (path) grids.set(path, { w: w * clip.cells, h: h * manifest.rig.directions.length });
+          if (path) grids.set(path, { w: w * clip.cells, h: h * rows });
         }
       }
     }
@@ -126,6 +127,10 @@ export class Paperdoll {
   get cell() {
     return this.#move ? sampleTimeline(this.#move.frames, this.#clock.elapsed, this.#move.loop) : null;
   }
+  /** The facing the active move plays in, or null before the first play. */
+  get direction() {
+    return this.#direction;
+  }
 
   #findMove(id, direction) {
     const { rig } = this.manifest;
@@ -155,7 +160,27 @@ export class Paperdoll {
       this.#clock = { elapsed: 0, error: 0 };
     this.#move = move;
     this.#direction = direction;
+    this.#moving = null;
     this.cancelAction();
+  }
+  #intended = null;
+  #moving = null;
+  /** True plays attacks only in side profiles, as PixelDoll's Side-scroller does. */
+  sideScroller = false;
+  resolveRole(role, direction) {
+    return resolveRole(this.manifest, role, direction, this.#direction, this.#intended, this.sideScroller);
+  }
+  playRole(role, direction, restart = false) {
+    const pick = this.resolveRole(role, direction);
+    if (!pick) throw new Error('PixelDoll: no clip for role/direction ' + role + '/' + roleAskText(direction));
+    const step = roleStep(role, pick.clip, this.#move?.id, this.#moving);
+    if (step.turn && !restart && pick.direction !== this.#direction) {
+      this.cancelAction();
+      this.setDirection(pick.direction);
+    } else this.play(pick.clip, pick.direction, restart || step.restart);
+    this.#moving = step.moving;
+    if (pick.intended) this.#intended = pick.intended;
+    return pick;
   }
   setDirection(direction) {
     if (!this.#move) throw new Error('PixelDoll: no active move');
@@ -218,14 +243,16 @@ export class Paperdoll {
     const walk = this.#walk(), action = this.#actionPose(), { rig } = this.manifest;
     const draws = action
       ? exportedActionDraws(this.manifest, this.#items, action, this.#action.lower, this.#action.layered)
-      : walk ? drawList(this.manifest, this.#items, walk.clip, walk.direction, walk.cell)
+      : walk ? exportedDraws(this.manifest, this.#items, walk.clip, walk.direction, walk.cell)
         .map((draw) => ({ ...draw, ...walk, part: null, point: { x: 0, y: 0 } })) : [];
     return draws.map(({ item, layer, clip, direction, cell, part, point, z }) => {
       const { w, h, x, y } = layerFrame(rig, layer);
+      const { row, flipX } = sheetFacing(this.manifest, direction);
       return {
         sheet: part ? layer.actionSheets[part][clip] : layer.sourceSheets?.[clip] ?? layer.sheets[clip],
-        sx: cell * w, sy: rig.directions.findIndex((dir) => dir.id === direction) * h,
-        x: point.x - x, y: point.y - y, w, h, z, item: item.id, layer: layer.id,
+        sx: cell * w, sy: row * h, flipX,
+        // A flipped cell mirrors about its pivot.
+        x: point.x - (flipX ? w - x : x), y: point.y - y, w, h, z, item: item.id, layer: layer.id,
         colors: paletteMap(this.manifest, item, this.#variants)
       };
     });
@@ -241,7 +268,7 @@ export class Paperdoll {
       ? unionFrame([this.#bounds, ...layers.map(({ w, h, x, y }) => ({ w, h, x: -x, y: -y }))])
       : this.#bounds;
     const frame = { ...bounds, data: new Uint8ClampedArray(bounds.w * bounds.h * 4) };
-    for (const { sheet, sx, sy, x, y, w, h, colors } of layers) {
+    for (const { sheet, sx, sy, flipX, x, y, w, h, colors } of layers) {
       const source = sheets.get(sheet);
       if (!source) throw new Error('PixelDoll: missing decoded sheet ' + sheet);
       const data = new Uint8ClampedArray(w * h * 4);
@@ -249,7 +276,7 @@ export class Paperdoll {
         const start = ((sy + row) * source.w + sx) * 4;
         data.set(source.data.subarray(start, start + w * 4), row * w * 4);
       }
-      const image = { w, h, data };
+      const image = flipX ? flipH({ w, h, data }) : { w, h, data };
       over(frame, colors.size ? applyPalette(image, colors) : image, bounds.x + x, bounds.y + y);
     }
     this.#poseKey = key;
@@ -259,8 +286,12 @@ export class Paperdoll {
 }
 `;
 
-const declarations = `import type { DirectionName, Img, Manifest, Preset, RigAnimation } from './types.d.ts';
+const declarations = `import type { DirectionName, Img, Manifest, PlayRole, Preset, RigAnimation } from './types.d.ts';
 export type Outfit = string | { items: Preset['items']; variants: Record<string, string | null> };
+/** The clip a Play mode action plays and the facing it plays in; \`intended\` is the character's facing nearest the ask. */
+export interface RolePick { clip: string; direction: DirectionName; intended: DirectionName | null }
+/** A movement or aim vector in screen space: x right, y down. A zero vector keeps the facing shown now. */
+export interface RoleVector { x: number; y: number }
 export interface PaperdollAssets {
   readonly manifest: Manifest;
   readonly sheets: ReadonlyMap<string, Img>;
@@ -268,6 +299,8 @@ export interface PaperdollAssets {
 export interface LayerDraw {
   sheet: string;
   sx: number; sy: number; w: number; h: number;
+  /** Draw the source rectangle mirrored horizontally (a direction stored as its mirror's row). */
+  flipX: boolean;
   x: number; y: number; z: number;
   item: string; layer: string;
   colors: ReadonlyMap<number, number>;
@@ -282,8 +315,14 @@ export class Paperdoll {
   get manifest(): Manifest;
   get completed(): boolean;
   get cell(): number | null;
+  get direction(): DirectionName | null;
   get actionPlaying(): boolean;
   play(id: string, direction: DirectionName, restart?: boolean): void;
+  /** True plays attacks only in side profiles, as PixelDoll's Side-scroller does. */
+  sideScroller: boolean;
+  /** direction: a compass id, or a movement or aim vector in screen space (x right, y down). */
+  resolveRole(role: PlayRole, direction: DirectionName | RoleVector): RolePick | null;
+  playRole(role: PlayRole, direction: DirectionName | RoleVector, restart?: boolean): RolePick;
   setDirection(direction: DirectionName): void;
   update(deltaMs: number): void;
   equip(slot: string, item: string | null): void;
@@ -299,7 +338,7 @@ export class Paperdoll {
 `;
 
 export const javascriptRuntime = {
-	revision: 4,
+	revision: 10,
 	files: [
 		{ name: 'paperdoll.mjs', data: runtime },
 		{ name: 'paperdoll.d.mts', data: declarations },
@@ -364,6 +403,8 @@ playAction(moveId, direction) runs a one-shot action over the active move. The m
 ticking. setActionLayering(true) enables precut moving attacks when included; canLayerAction checks
 eligibility and playAction returns 'layered' or 'full'. Read actionPlaying or call cancelAction().
 
+playRole(role, dir) plays a Play mode action (idle, walk, run, jump, attack, attackUp or attackDown) the way PixelDoll's Play mode does, with the character's Play mode choices and fallbacks (Run uses Walk when there is no run clip, for example). Pass a compass direction or the movement or aim vector itself (screen axes: x right, y down): the doll turns to the nearest facing that has art (a character drawn only facing east and west walks east when asked for north-east), and a stick vector picks exactly what Play mode picks. { x: 0, y: 0 } keeps the facing shown, for idle or an unaimed attack. Turning while walking keeps the walk's frame; starting or stopping on the same clip starts it over. It returns { clip, direction, intended } and throws before changing the doll when the action has nothing to play. Set doll.sideScroller = true for a side-scroller: attacks then show only side profiles, as the Side-scroller does. resolveRole(role, dir) returns the same choice without playing, for example to attack over the walk: const hit = doll.resolveRole('attack', aim); if (hit) doll.playAction(hit.clip, hit.direction);
+
 Use frame() for straight RGBA pixels and a pivot measured from the frame's top left. Read its
 size and pivot each time, since layered attack offsets can change them. Treat the
 returned data and loaded assets as read-only. The current rendered frame is reused while its pose
@@ -375,8 +416,10 @@ bytes into its own image or linear memory.
 
 Use layers() to render the pieces yourself, back to front in the returned order. Each command gives
 a manifest-relative sheet path, a source rectangle (sx, sy, w, h) and a destination (x, y) relative to
-the doll's pivot. Preserve array order when batching. Layers can share a z value. Mirrors are
-already in the sheets. colors maps packed 0xRRGGBB values to replacements for that item.
+the doll's pivot. Preserve array order when batching. Layers can share a z value. When flipX is true,
+draw the rectangle mirrored horizontally at that destination: the sheets store a mirrored facing
+(west mirroring east, for example) once, as its source's row. colors maps packed 0xRRGGBB values to
+replacements for that item.
 For exact recoloring, use applyPalette on decoded straight RGBA or apply the map in a shader
 before blending. If your renderer manages textures and recoloring, use new Paperdoll({ manifest })
 to get commands without decoded sheets. The supplied applyPalette helper needs CPU pixels from
