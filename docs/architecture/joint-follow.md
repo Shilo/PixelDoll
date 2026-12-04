@@ -81,6 +81,9 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    copy of a source pixel (exact palettes, exact recolor). Multiples of 90 degrees use exact integer sin/cos.
    Opaque pixels that would leave the layer canvas are dropped and the cell is flagged `clipped`. A moved (not turned)
    item that no longer sits on the body (under 70% of its on-body pixels within 2 px of the body) is flagged `body`.
+   A held item whose front and back layers both follow is split again over the target frame's body (`splitFgBg`'s
+   rule: over the body in front, the rest behind), so pixels beside the body in Standing that swing over a leg or arm stay
+   visible instead of being cut by it. Those images are keyed per frame (`...@<clip>/<cell>`).
 7. The view adds the filled cells to `coverage` (when the item has one) and nulls existing `baseCut` entries for them; it
    never creates a cut record, so a followed item never becomes a body cover and export body variants do not grow.
 8. `followInfo(view)` returns, per item id, the followed cells and (lazily) the flagged ones.
