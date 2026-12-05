@@ -40,7 +40,7 @@ Use `edit_identity` to change a saved name or Export ID on the open character. P
 
 Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entries. For an entry with kind `character`, pass its Trash entry ID as `trashId` to `restore_character_from_trash`. Use the returned `characterId` to open the restored character. If the reply is lost and the entry disappears from Trash, check `list_characters`. When the previous ID was occupied, the restored copy has a new name and ID.
 
-Use `trash_character` with a saved character ID to move that character and its drafts to Trash. Save the returned `trashId` for restoration. The operation uses the library's existing Cloud Sync behavior when sync is connected. If Trash is full, restore an entry before trying again.
+Use `trash_character` with a saved character ID to move that character and its drafts to Trash. Save the returned `trashId` for restoration. When Cloud Sync is connected, use Studio to move the character to Trash and review the synced deletion there. If local Trash is full, restore an entry before trying again.
 
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 

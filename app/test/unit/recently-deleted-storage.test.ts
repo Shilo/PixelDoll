@@ -4,6 +4,7 @@ import { characterDeletionKey } from '../../src/lib/store/character-deletion.ts'
 import { selectLocalWork } from '../../src/lib/store/local-work.ts';
 import {
 	deletedEntry,
+	hasTrashRoom,
 	KEEP_MS,
 	MAX_ENTRIES,
 	pruneKeys
@@ -76,6 +77,45 @@ test('a never-connected profile retains its Trash entry without writing a sync i
 	expect(await db.get('projects', entry.id)).toBeDefined();
 	expect(await db.get('projects', characterDeletionKey(record.id))).toBeUndefined();
 	expect((await pixeldollLibrary.read()).deleted.size).toBe(0);
+});
+
+test('the character removal transaction preserves full Trash and fills the last free spot', async () => {
+	const stamp = Date.now();
+	const existing = deletedEntry({
+		kind: 'character',
+		record,
+		name: 'Earlier character',
+		context: '',
+		scope: {}
+	});
+	const keys = Array.from({ length: MAX_ENTRIES }, (_, index) => `recently-deleted:held-${index}`);
+	for (const id of keys) await db.put('projects', id, { ...existing, id });
+	const drafts = { id: 'studio-drafts', gens: [{ draft: { id: 'hat', rigId: record.id } }] };
+	await db.put('projects', drafts.id, drafts);
+	const checkWrite: db.CharacterRemovalGuard = (_record, records) => {
+		if (!hasTrashRoom(records, stamp)) throw new Error('Trash is full');
+	};
+
+	await expect(trashCharacter(stamp, checkWrite)).rejects.toThrow('Trash is full');
+	expect(await db.get('projects', record.id)).toEqual(record);
+	expect(await db.get('projects', drafts.id)).toEqual(drafts);
+	expect(await db.get('projects', characterDeletionKey(record.id))).toBeUndefined();
+	expect(
+		(await db.all<{ id: string }>('projects')).filter(({ id }) => keys.includes(id))
+	).toHaveLength(MAX_ENTRIES);
+
+	const removed = keys.pop()!;
+	await db.del('projects', removed);
+	vi.stubGlobal('localStorage', { getItem: () => null });
+	const saved = await trashCharacter(stamp, checkWrite);
+	await db.deleteProjectRecords((records) => pruneKeys(records, stamp));
+	expect(saved.drafts).toEqual([{ list: 'gens', entry: drafts.gens[0] }]);
+	expect(await db.get('projects', record.id)).toBeUndefined();
+	expect(await db.get('projects', characterDeletionKey(record.id))).toBeUndefined();
+	const retained = (await db.all<{ id: string }>('projects')).filter(({ id }) =>
+		id.startsWith('recently-deleted:')
+	);
+	expect(retained.map(({ id }) => id).sort()).toEqual([...keys, saved.id].sort());
 });
 
 test.each(['permanent deletion', 'expiration', 'cap'])(

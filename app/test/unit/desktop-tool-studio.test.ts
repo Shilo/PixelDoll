@@ -5,6 +5,7 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import * as trash from '../../src/lib/store/recently-deleted.ts';
+import { CONNECTED_HINT } from '../../src/lib/sync/connection.ts';
 import { LocalizedError, type Message } from '../../src/lib/message.ts';
 import * as evidence from '../../src/studio/automation/evidence.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
@@ -303,6 +304,19 @@ test('moving a character to Trash protects existing entries and returns a recove
 	});
 	await expect(callTool('trash_character', { characterId: record.id }, signal)).resolves.toEqual({
 		data: { characterId: record.id, trashId: entry.id, name: entry.name, movedToTrash: true }
+	});
+	removeProject.mockImplementationOnce(async (_id, checkWrite) => {
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => (key === CONNECTED_HINT ? '1' : null)
+		});
+		checkWrite(record, []);
+		return entry;
+	});
+	await expect(
+		callTool('trash_character', { characterId: record.id }, signal)
+	).rejects.toMatchObject({
+		code: 'needs_user',
+		message: expect.stringContaining('Cloud Sync')
 	});
 });
 

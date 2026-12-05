@@ -394,6 +394,9 @@ export function listEntries(values: readonly unknown[], now = Date.now()): Recen
 		.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
 }
 
+export const hasTrashRoom = (values: readonly unknown[], now = Date.now()) =>
+	listEntries(values, now).length < MAX_ENTRIES;
+
 const readable = (values: readonly unknown[]) =>
 	values.map(readEntry).filter((e): e is RecentlyDeleted => !!e);
 

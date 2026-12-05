@@ -475,7 +475,7 @@
 	{
 		"name": "trash_character",
 		"title": "Move character to Trash",
-		"description": "Move one saved character and its drafts to Trash and return its recovery entry. Follows the library's Cloud Sync behavior. Refuses if the action would evict a recoverable entry.",
+		"description": "Move one saved character and its drafts to local Trash and return its recovery entry. Requires room in Trash and a library with Cloud Sync disconnected.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -494,7 +494,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
-			"openWorldHint": true
+			"openWorldHint": false
 		}
 	},
 	{
@@ -519,7 +519,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": false
+			"openWorldHint": true
 		}
 	},
 	{

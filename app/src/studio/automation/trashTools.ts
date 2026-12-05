@@ -1,10 +1,10 @@
 import { LocalizedError } from '../../lib/message.ts';
 import {
-	listEntries,
-	MAX_ENTRIES,
+	hasTrashRoom,
 	readDeleted,
 	RECENTLY_DELETED_PREFIX
 } from '../../lib/store/recently-deleted.ts';
+import { connectedHint } from '../../lib/sync/connection.ts';
 import { removeProject, restoreDeletedCharacter } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
@@ -88,7 +88,12 @@ const trash_character: ToolHandler = async (args, signal) => {
 					'The character is no longer saved. Check list_trash if a prior move may have completed.',
 					'not_found'
 				);
-			if (listEntries(records).length >= MAX_ENTRIES)
+			if (connectedHint())
+				throw new AgentError(
+					'Use Studio to move this character to Trash while Cloud Sync is connected.',
+					'needs_user'
+				);
+			if (!hasTrashRoom(records))
 				throw new AgentError(
 					'Trash is full. Restore an entry before moving another character to Trash.',
 					'needs_user'
@@ -97,15 +102,23 @@ const trash_character: ToolHandler = async (args, signal) => {
 		if (!entry) throw new AgentError('PixelDoll could not confirm the Trash entry.', 'failed');
 		return { data: { characterId: id, trashId: entry.id, name: entry.name, movedToTrash: true } };
 	} catch (error) {
-		if (
-			error instanceof LocalizedError &&
-			[
-				'state.finishBeforeCharacterRemoval',
-				'state.waitForCharacter',
-				'state.manageCharactersInOtherTab'
-			].includes(error.translation.key)
-		)
-			throw new AgentError(error.message, 'busy');
+		if (error instanceof LocalizedError) {
+			switch (error.translation.key) {
+				case 'state.finishBeforeCharacterRemoval':
+					throw new AgentError(
+						'Wait for pending generation work to finish before moving this character to Trash. Check get_activity.',
+						'busy'
+					);
+				case 'state.waitForCharacter':
+				case 'state.manageCharactersInOtherTab':
+				case 'tabGuidance.checking':
+					throw new AgentError(error.message, 'busy');
+				case 'appearance.reviewPending':
+				case 'state.update.loadFailed':
+				case 'recentlyDeleted.errors.full':
+					throw new AgentError(error.message, 'needs_user');
+			}
+		}
 		throw error;
 	}
 };
