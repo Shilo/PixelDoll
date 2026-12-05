@@ -152,7 +152,8 @@ The final app check passed. Vitest passed 4,192 tests, with four expected failur
 
 - Windows WebView2 passed both MCP fixtures with the save-time revocation fix and the Studio startup wait. The SDK imported the selected Steel helmet, verified its layer sheet in the Godot ZIP, confirmed the excluded Red cape had no layer sheets in the output, and recovered both receipts on a new connection. With the browser folder picker disabled, the fixture also read a ZIP through the native grant and verified removal through Settings.
 - Debian 12 passed all seven native folder Rust tests, including Unix symlink rejection, in a disposable Linux container. A separate WebKitGTK 4.1 loopback fixture delivered a 66,060,402-byte ZIP as an `ArrayBuffer`, matched its SHA-256 digest, and rejected the same grant after removal. The transfer and checks took 797 ms in that run. This fixture used a preapproved folder.
-- Qualification still needs an owner-selected folder and a restart on Linux, plus macOS WKWebView and OS privacy checks. Neither Linux fixture installed a release package or connected a real AI client.
+- A follow-up Debian 12 fixture used the actual GTK folder chooser under X11 with no preseeded approval. After restarting the shell, the fixture found the same grant ID, verified the same ZIP over WebKitGTK, and revoked the grant. The restarted transfer and checks took 580 ms.
+- macOS WKWebView and OS privacy checks remain open. The Linux fixtures used loopback pages and an isolated shell on X11. They did not install a release package, test Wayland or a network-backed folder, or connect a real AI client.
 
 ### Not verified
 
