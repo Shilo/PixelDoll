@@ -5363,18 +5363,20 @@ export async function saveIdentity(
 	projectId: string,
 	of: Pick<RenameOf, 'itemId' | 'moveId'>,
 	name: string | undefined,
-	exportId?: string
+	exportId?: string,
+	checkWrite?: () => void
 ) {
 	if (projectId.startsWith('fixture:')) return;
 	const sides: { from?: Identity; to?: Identity } = {};
 	await writeIdentity(projectId, of, (m) => {
+		checkWrite?.();
 		sides.from = identityOf(m, of);
 		if (of.moveId) editMoveIdentity(m, of.moveId, name, exportId);
 		else editIdentity(m, projectId, of.itemId, name, exportId);
 		sides.to = identityOf(m, of);
 	});
 	const { from, to } = sides;
-	if (!from || !to || stableStringify(from) === stableStringify(to)) return;
+	if (!from || !to || stableStringify(from) === stableStringify(to)) return to;
 	pushStep(projectId, {
 		label: message(
 			of.moveId
@@ -5390,6 +5392,7 @@ export async function saveIdentity(
 				putIdentity(m, projectId, of, target);
 			})
 	});
+	return to;
 }
 
 /** Save the description new moves use, as one history step that writes back only over the text it replaced. */

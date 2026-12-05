@@ -44,6 +44,7 @@ const savePreset = vi.hoisted(() =>
 		(name: string, onSaved?: (outfitId: string, characterId: string) => void) => Promise<boolean>
 	>()
 );
+const saveIdentity = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -87,6 +88,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	reconcileWornPreview,
 	refreshProjects: vi.fn(async () => true),
 	redo,
+	saveIdentity,
 	savePreset,
 	sharedPreviews: { slots: {} },
 	store: {
@@ -131,6 +133,45 @@ async function openDemoFixture() {
 	view.items = { body: project.manifest.rig.baseItem };
 	return project;
 }
+
+test('identity edits select one saved target and preserve the transaction guard', async () => {
+	await openDemoFixture();
+	doc.id = 'rig-other';
+	const controller = new AbortController();
+	const args = {
+		characterId: doc.id,
+		itemId: 'hat_wizard',
+		name: 'Pointy hat',
+		exportId: 'pointy'
+	};
+	saveIdentity.mockImplementationOnce(async (_id, _target, name, exportId, checkWrite) => {
+		checkWrite();
+		return { name, exportId };
+	});
+	await expect(callTool('edit_identity', args, controller.signal)).resolves.toMatchObject({
+		data: {
+			characterId: doc.id,
+			itemId: args.itemId,
+			name: args.name,
+			exportIdOverride: 'pointy',
+			saved: true
+		}
+	});
+	expect(saveIdentity).toHaveBeenCalledWith(
+		doc.id,
+		{ itemId: args.itemId, moveId: undefined },
+		args.name,
+		args.exportId,
+		expect.any(Function)
+	);
+	saveIdentity.mockImplementationOnce(async (_id, _target, _name, _exportId, checkWrite) => {
+		controller.abort();
+		checkWrite();
+	});
+	await expect(callTool('edit_identity', args, controller.signal)).rejects.toMatchObject({
+		code: 'canceled'
+	});
+});
 
 test('overview reports the current budget without reading generation receipts', async () => {
 	await openDemoFixture();
@@ -344,7 +385,7 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 	const { manifest } = await openDemoFixture();
 	const { signal } = new AbortController();
 	const original = await callTool('inspect_character', {}, signal);
-	type ItemSummary = { id: string; name: string; slot: string };
+	type ItemSummary = { id: string; name: string; slot: string; exportId: string };
 	type Inspection = {
 		items: ItemSummary[];
 		pagination?: Record<string, { total: number; nextOffset: number | null }>;
@@ -356,12 +397,13 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 	const copies = Array.from({ length: 320 }, (_, index) => ({
 		...sword,
 		id: `wardrobe-sword-${index}`,
+		exportId: `festival-sword-${index}`,
 		name: `Sword ${index} 🗡️ "Festival" \\ ${'式典用の剣'.repeat(35)}`
 	}));
 	manifest.items.push(...copies);
 	const expected = [
 		...read(original).items,
-		...copies.map(({ id, name }) => ({ ...summary, id, name }))
+		...copies.map(({ id, name, exportId }) => ({ ...summary, id, name, exportId }))
 	];
 	const unlimited = JSON.stringify({ ...(original.data as object), items: expected });
 	expect(

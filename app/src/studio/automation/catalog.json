@@ -454,6 +454,45 @@
 		}
 	},
 	{
+		"name": "edit_identity",
+		"title": "Edit saved name or Export ID",
+		"description": "Edit the open character's name or Export ID, or the name or Export ID of one of its saved items, Moves or States. Changes form one undo step. Read effective Export IDs with inspect_character.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open editable character. If itemId and clipId are omitted, edit the character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"clipId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"name": {
+					"type": "string",
+					"description": "New display name. Omit to keep the current name.",
+					"minLength": 1,
+					"maxLength": 60
+				},
+				"exportId": {
+					"type": "string",
+					"description": "New ID used in exports. Use lowercase letters, digits, underscores or hyphens. Omit to keep the current Export ID.",
+					"minLength": 1,
+					"maxLength": 40
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "capture_state",
 		"title": "Capture a State",
 		"description": "Save the body artwork from a frame of an existing Move or State as a new State and select it in Studio. Free and local. Open the saved, editable character first. If the reply is lost, repeat the same name and check inspect_character if it is taken.",

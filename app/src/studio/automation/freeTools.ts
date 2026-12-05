@@ -18,7 +18,9 @@ import {
 } from '../../lib/compose/compose.ts';
 import { SWATCHES, recolor, variantRampOf } from '../../lib/dress/dress.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
+import { playbackClips } from '../../lib/runtime/timeline.js';
 import type { Engine, Item, Preset, Project } from '../../lib/store/manifest.ts';
+import { projectItemExportIds, savedCharacterExportId } from '../../lib/store/identity.ts';
 import { generationDetails } from '../../lib/store/generation.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import {
@@ -36,6 +38,7 @@ import {
 	reconcileWornPreview,
 	redo,
 	refreshProjects,
+	saveIdentity,
 	savePreset,
 	setVariant,
 	sharedPreviews,
@@ -555,9 +558,12 @@ export const freeTools: Record<string, ToolHandler> = {
 			? { canAdd: true }
 			: { canAdd: false, code: addMove.code, reason: addMove.reason };
 		const sections = characterSections(args);
+		const itemExportIds = projectItemExportIds(m.items, m.rig.baseItem);
+		const clipExportIds = new Map(playbackClips(m.rig.animations).map(({ key, id }) => [key, id]));
 		sections.add('moves', m.rig.animations, (a) => ({
 			id: a.id,
 			name: a.name ?? a.id,
+			exportId: clipExportIds.get(a.id) ?? a.id,
 			frames: a.cells,
 			loop: a.loop,
 			loopIntent: a.moveLoop ?? null,
@@ -572,7 +578,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		sections.add(
 			'items',
 			m.items.filter((it) => it.id !== m.rig.baseItem && !it.variantOf),
-			(it) => itemSummary(p, it, c.outfit)
+			(it) => ({ ...itemSummary(p, it, c.outfit), exportId: itemExportIds.get(it.id) ?? null })
 		);
 		sections.add('colors', m.materials, (mat) => ({
 			material: mat.id,
@@ -590,6 +596,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const data = {
 			id: c.id,
 			name: m.name,
+			exportId: savedCharacterExportId(c.id, m.name, m.exportId),
 			open: c.open,
 			editable: !c.id.startsWith('fixture:'),
 			frame: m.rig.cell,
@@ -901,6 +908,45 @@ export const freeTools: Record<string, ToolHandler> = {
 		if (!applied || !destination)
 			throw new AgentError('PixelDoll could not save the outfit. Check the Studio.', 'failed');
 		return { data: { ...destination, ...(await saved()) } };
+	},
+	async edit_identity(args, signal) {
+		await ready(signal);
+		const { id } = editing(args.characterId);
+		if (id.startsWith('fixture:'))
+			throw new AgentError(
+				'Copy the demo or open a saved, editable character first.',
+				'unsupported'
+			);
+		const { itemId, clipId, name, exportId } = args as Record<string, string | undefined>;
+		if (itemId && clipId) throw new AgentError('Choose one saved item or clip to edit.');
+		if (name === undefined && exportId === undefined)
+			throw new AgentError('Provide the name, the Export ID, or both.');
+		let result;
+		try {
+			result = await saveIdentity(id, { itemId, moveId: clipId }, name, exportId, () => {
+				checkAbort(signal);
+				editing(id);
+			});
+		} catch (error) {
+			if (error instanceof LocalizedError && error.translation.key.startsWith('renameSheet.')) {
+				const missing =
+					error.translation.key === 'renameSheet.itemMissing' ||
+					error.translation.key === 'renameSheet.moveMissing';
+				throw new AgentError(error.message, missing ? 'not_found' : 'invalid');
+			}
+			throw error;
+		}
+		if (!result) throw new AgentError('PixelDoll could not confirm the saved identity.', 'failed');
+		return {
+			data: {
+				characterId: id,
+				itemId: itemId ?? null,
+				clipId: clipId ?? null,
+				name: result.name ?? null,
+				exportIdOverride: result.exportId ?? null,
+				saved: true
+			}
+		};
 	},
 	async capture_state(args, signal) {
 		await ready(signal);

@@ -2336,6 +2336,13 @@ describe('undo history', () => {
 
 	test('a rename is a step that writes back only over the name it set', async () => {
 		const { s, saved } = await opened('rig-a');
+		await expect(
+			s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Unsaved hat', undefined, () => {
+				throw new Error('Edit canceled');
+			})
+		).rejects.toThrow('Edit canceled');
+		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Wizard hat');
+		expect(s.doc.undo).toEqual([]);
 		await s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Pointy hat');
 		expect(s.doc.undo.map((step) => step.label)).toEqual([message('renameSheet.titleRenameItem')]);
 		await s.undo();
