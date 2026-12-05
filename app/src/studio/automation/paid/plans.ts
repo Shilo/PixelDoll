@@ -1,14 +1,19 @@
 import { app } from '../../../lib/app.svelte.ts';
+import { sha256 } from '../../../lib/image/hash.ts';
+import { pngSize } from '../../../lib/image/png.ts';
+import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
 import { setupRedoMoves } from '../../../lib/rig/setup.ts';
 import { loadProject, type StoredProject } from '../../../lib/store/project.ts';
 import * as db from '../../../lib/store/db.ts';
+import { unzip } from '../../../lib/store/zip.ts';
 import { requireSlot } from '../../../lib/items/slots.ts';
 import { message, PreflightWarning, type Message } from '../../../lib/message.ts';
 import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
 import { moveLooks } from '../../appearanceDescription.ts';
 import {
 	autoFrame,
+	characterReference,
 	draftErrors,
 	facingOf,
 	freshSeed,
@@ -69,7 +74,7 @@ import {
 	startItem,
 	startMove
 } from '../../state.svelte.ts';
-import { AgentError, MoveAdmissionError, type Json } from '../contract.ts';
+import { AgentError, checkAbort, MoveAdmissionError, type Json } from '../contract.ts';
 import type { Kind, Receipt } from './ledger.ts';
 
 type Args = Record<string, unknown>;
@@ -100,7 +105,41 @@ const warningsOf = (warnings: PreflightWarning[]) =>
 export const changed = () =>
 	new AgentError('The character or price changed. Review a new dry run.', 'busy');
 
-export function characterPlan(args: Args): Planned {
+async function characterReferenceFromZip(input: unknown, frame: number, signal: AbortSignal) {
+	const { fileName, archiveSha256 } = input as { fileName: string; archiveSha256: string };
+	if (!/^[0-9a-f]{64}$/i.test(archiveSha256))
+		throw new AgentError('archiveSha256 must be a 64-character hexadecimal checksum.');
+	const { readAgentZip } = await import('../../../desktop/agentFolder.ts');
+	const { file } = await readAgentZip(fileName, signal);
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	checkAbort(signal);
+	if ((await sha256(bytes)) !== archiveSha256.toLowerCase())
+		throw new AgentError(
+			'The reference ZIP changed. Check the file and its checksum.',
+			'not_ready'
+		);
+	checkAbort(signal);
+	const entries = await unzip(bytes);
+	const png = entries.get('reference.png');
+	if (entries.size !== 1 || !png)
+		throw new AgentError('The ZIP must contain one file named reference.png at its root.');
+	if (png.byteLength > REFERENCE_MAX_MB * 1024 * 1024)
+		throw new AgentError(`Use a reference PNG no larger than ${REFERENCE_MAX_MB} MB.`);
+	const dimensions = pngSize(png);
+	const limit = characterReference.v3.max;
+	if (!dimensions?.w || !dimensions.h || Math.max(dimensions.w, dimensions.h) > limit)
+		throw new AgentError(`Use a valid reference PNG no larger than ${limit} × ${limit} px.`);
+	checkAbort(signal);
+	const reference = await readReference(
+		new File([png as Uint8Array<ArrayBuffer>], 'reference.png', { type: 'image/png' }),
+		{ width: frame, height: frame },
+		false
+	);
+	checkAbort(signal);
+	return reference;
+}
+
+export async function characterPlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const details = text(args.details);
 	if (!details) throw new AgentError('Describe the character first.');
 	const draft = newCharacterDraft();
@@ -117,6 +156,10 @@ export function characterPlan(args: Args): Planned {
 		writeTrait(draft, key, option);
 	}
 	writeDetails(draft, details);
+	const frame = autoFrame(draft.body ?? 0);
+	if (args.referenceZip !== undefined) {
+		draft.reference = await characterReferenceFromZip(args.referenceZip, frame, signal);
+	}
 	const issues = draftErrors(draft);
 	const warnings = warningsOf(issues.filter((issue) => issue instanceof PreflightWarning));
 	const errors = issues
@@ -127,18 +170,30 @@ export function characterPlan(args: Args): Planned {
 		description: draft.prompt,
 		exactPrompt: true,
 		size: draft.body ?? 0,
-		frame: autoFrame(draft.body ?? 0),
+		frame,
 		view: draft.view,
 		directions: facingOf(draft),
 		seed: freshSeed(),
 		acceptedWarnings: warnings.map(({ id }) => id),
 		...styleOf(draft)
 	};
+	const reference = draft.reference;
+	if (reference) {
+		const { base64, width, height } = reference;
+		spec.reference = { base64, width, height };
+	}
 	const quote = estimate(spec);
 	const price = {
 		generations: quote.gens,
 		maxGenerations: quote.maxGens,
 		minutes: quote.minutes,
+		...(reference && {
+			reference: {
+				width: reference.width,
+				height: reference.height,
+				...(reference.resizedFrom && { resizedFrom: { ...reference.resizedFrom } })
+			}
+		}),
 		warnings,
 		errors
 	};

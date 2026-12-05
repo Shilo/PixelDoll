@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { readAgentZip } from '../../src/desktop/agentFolder.ts';
+import { sha256 } from '../../src/lib/image/hash.ts';
+import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { readReference } from '../../src/lib/image/reference.ts';
 import * as db from '../../src/lib/store/db.ts';
 import * as projects from '../../src/lib/store/project.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
+import { zip } from '../../src/lib/store/zip.ts';
 import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { itemRoute } from '../../src/studio/itemRoute.ts';
@@ -27,6 +32,11 @@ const fixture = vi.hoisted(() => ({
 	startItem: vi.fn(),
 	startMove: vi.fn(),
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'move_review' | 'busy' | undefined>()
+}));
+vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip: vi.fn() }));
+vi.mock('../../src/lib/image/reference.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/image/reference.ts')>()),
+	readReference: vi.fn()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
@@ -127,7 +137,10 @@ test('stopped Move work blocks quotes and late admissions without starting a gen
 });
 
 test('character automation quotes the current V3 standing draw and forwards its activity scope', async () => {
-	const result = characterPlan({ details: 'A green knight', name: 'Knight', acceptWarnings: true });
+	const result = await characterPlan(
+		{ details: 'A green knight', name: 'Knight', acceptWarnings: true },
+		signal
+	);
 	expect(result).toHaveProperty('plan');
 	if (!('plan' in result)) return;
 	expect(result.plan.purpose).toMatchObject({
@@ -143,6 +156,40 @@ test('character automation quotes the current V3 standing draw and forwards its 
 		name: 'Knight',
 		exactPrompt: true
 	});
+});
+
+test('character planning binds approved reference input to its ZIP checksum', async () => {
+	const png = await encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray([20, 40, 80, 255]) });
+	const archive = await zip([{ name: 'reference.png', data: png }]);
+	const fileName = 'knight-reference.zip';
+	vi.mocked(readAgentZip).mockResolvedValue({
+		file: new File([archive as Uint8Array<ArrayBuffer>], fileName),
+		commit: (save) => save()
+	});
+	const args = {
+		details: 'A green knight',
+		referenceZip: { fileName, archiveSha256: '0'.repeat(64) }
+	};
+	await expect(characterPlan(args, signal)).rejects.toMatchObject({ code: 'not_ready' });
+	expect(readReference).not.toHaveBeenCalled();
+	expect(fixture.startCreate).not.toHaveBeenCalled();
+
+	const reference = { base64: 'png', width: 1, height: 1 };
+	vi.mocked(readReference).mockResolvedValue({
+		...reference,
+		name: 'reference.png',
+		previewBox: '0 0 1 1'
+	});
+	args.referenceZip.archiveSha256 = await sha256(archive);
+	const result = await characterPlan(args, signal);
+	if (!('plan' in result)) throw new Error('Expected the reference to be priced.');
+	expect(readAgentZip).toHaveBeenLastCalledWith(fileName, signal);
+	const readFile = vi.mocked(readReference).mock.calls[0][0];
+	expect(new Uint8Array(await readFile.arrayBuffer())).toEqual(png);
+	expect(result.plan.price.reference).toEqual({ width: 1, height: 1 });
+	expect(fixture.startCreate).not.toHaveBeenCalled();
+	await result.plan.start(launch('character'));
+	expect(fixture.startCreate).toHaveBeenCalledWith(expect.objectContaining({ reference }));
 });
 
 test('item automation passes the current standing quote and its credential revision to Studio', async () => {

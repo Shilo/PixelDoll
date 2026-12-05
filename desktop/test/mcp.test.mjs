@@ -1413,6 +1413,25 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	t.diagnostic('A second MCP connection recovered the ZIP round trip without importing another character or writing another file.');
 	const nativeName = 'native-source.zip';
 	await copyFile(selectedZip, join(f.root, 'fixture-imports', nativeName));
+	const referencePng = join(f.root, 'reference.png');
+	const referenceArchive = join(f.root, 'fixture-imports', 'reference.zip');
+	await writeFile(referencePng, Buffer.from(rendered.content.find(({ type }) => type === 'image').data, 'base64'));
+	await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+		$ErrorActionPreference = 'Stop'
+		Compress-Archive -LiteralPath $env:PIXELDOLL_FIXTURE_REFERENCE_PNG -DestinationPath $env:PIXELDOLL_FIXTURE_REFERENCE_ZIP
+	`], {
+		env: { ...process.env, PIXELDOLL_FIXTURE_REFERENCE_PNG: referencePng, PIXELDOLL_FIXTURE_REFERENCE_ZIP: referenceArchive },
+		windowsHide: true,
+		timeout: 10_000
+	});
+	const referenceQuote = {
+		details: 'A green knight',
+		dryRun: true,
+		referenceZip: {
+			fileName: 'reference.zip',
+			archiveSha256: createHash('sha256').update(await readFile(referenceArchive)).digest('hex')
+		}
+	};
 	await cdp.evaluate(`(() => {
 		const picker = window.showDirectoryPicker;
 		window.showDirectoryPicker = undefined;
@@ -1422,6 +1441,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		const nativeFolder = await cdp.invoke('desktop_import_folder_status');
 		assert.equal(nativeFolder.name, 'fixture-imports');
 		assert.equal(nativeFolder.ready, true);
+		const quote = data(await runTool(b, 'create_character', referenceQuote));
+		assert.equal(quote.dryRun, true);
+		assert.equal(quote.started, false);
+		assert(quote.reference.width > 0 && quote.reference.height > 0);
 		const nativeInput = { fileName: nativeName };
 		const nativeInspection = data(await runTool(b, 'inspect_local_character_zip', nativeInput));
 		assert.equal(nativeInspection.archiveSha256, createHash('sha256').update(Buffer.from(archiveBytes, 'base64')).digest('hex'));
@@ -1442,6 +1465,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			.find((button) => button.textContent.trim() === 'Remove access').click()`);
 		await until('native ZIP folder revoked', async () => (await cdp.invoke('desktop_import_folder_status')) === null);
 		errorMatching(await runTool(b, 'inspect_local_character_zip', nativeInput), /choose the folder/i);
+		errorMatching(await runTool(b, 'create_character', referenceQuote), /choose the folder/i);
 		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
 	} finally {
 		await cdp.evaluate('window.__restoreChromiumFolderPicker()');

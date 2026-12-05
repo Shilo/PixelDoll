@@ -562,6 +562,16 @@
 					"enum": [48, 64, 96, 128],
 					"description": "Body height in px (default 64)."
 				},
+				"referenceZip": {
+					"type": "object",
+					"description": "Optional front-facing reference. Place a ZIP containing only reference.png (up to 256 × 256 px and 8 MB) in the desktop approved intake folder. Use the same archive checksum in the dry run and paid start.",
+					"required": ["fileName", "archiveSha256"],
+					"properties": {
+						"fileName": { "type": "string", "maxLength": 255 },
+						"archiveSha256": { "type": "string", "minLength": 64, "maxLength": 64 }
+					},
+					"additionalProperties": false
+				},
 				"underwear": {
 					"type": "boolean",
 					"description": "Plain underwear on the base (default true)."

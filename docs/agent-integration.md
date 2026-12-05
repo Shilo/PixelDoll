@@ -26,7 +26,9 @@ For Cursor, VS Code and Copilot, Gemini CLI, Windsurf, or Zed, use the setup off
 
 Ask the client to call `pixeldoll_overview`, `list_characters`, then `render_frames` for a small preview. These operations use the local desktop library and need no PixelLab key. Continue listing with `nextCursor` if there are more characters. Use `imageIndex` to fetch another preview page with the same arguments. If a page is too large to return, request fewer frames or directions, or a smaller scale. For item review, inspect the draft and pass the returned `candidateId` with the review decision.
 
-To start from an image, ask the assistant to use `prepare_character_reference` with a description of the new character. In Studio, choose the image, review the thumbnail, name, and estimate, then choose **Create** if you want to spend the shown generations. Keep the image in a local file you can select. The tool opens the form and leaves submission to you.
+To start from an image on desktop, check whether `create_character` lists `referenceZip`. Put a ZIP containing a single front-facing `reference.png` in the **Approved folder**. Use a PNG up to 256 × 256 px and 8 MB. Pass the ZIP filename and its SHA-256 as `referenceZip: { "fileName": "knight.zip", "archiveSha256": "<64 hexadecimal characters>" }`. Run with `dryRun: true` first. The quote shows the prepared dimensions and any resizing. Use the same checksum for the approved start. PixelDoll checks it against the ZIP again before preparing the paid request.
+
+To choose and review the image yourself, ask the assistant to use `prepare_character_reference`. In Studio, choose the image, review the thumbnail, name, and estimate, and choose **Create** when ready.
 
 For a large character, `inspect_character` provides a `pagination` entry for each incomplete list. Use its section name and `nextOffset` to continue. If an individual entry is split, use `entry.nextPart` to retrieve its remaining JSON fragments in order before advancing to the next entry.
 

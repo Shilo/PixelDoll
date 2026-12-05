@@ -38,10 +38,9 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		isSecureContext: true,
 		showSaveFilePicker: vi.fn()
 	});
-	expect(listTools('desktop', true, true)).toEqual(
-		catalog.filter(
-			({ name }) => name !== 'publish_project_folder' && name !== 'inspect_local_character_zip'
-		)
+	vi.stubGlobal('navigator', { locks: {} });
+	expect(listTools('desktop', true, true, true)).toEqual(
+		catalog.filter(({ name }) => name !== 'publish_project_folder')
 	);
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
 		const tools = listTools(transport);
@@ -170,6 +169,15 @@ test('read-only native folder discovery does not advertise browser folder publis
 	expect(desktop).toContain('inspect_local_character_zip');
 	expect(desktop).not.toContain('publish_project_folder');
 	expect(listTools('desktop').map(({ name }) => name)).not.toContain('inspect_local_character_zip');
+	const referenceSchema = (nativeImport: boolean) =>
+		listTools('desktop', false, false, nativeImport).find(({ name }) => name === 'create_character')
+			?.inputSchema.properties;
+	expect(referenceSchema(true)).toHaveProperty('referenceZip');
+	expect(referenceSchema(false)).not.toHaveProperty('referenceZip');
+	for (const transport of ['assistant', 'webmcp'] as const)
+		expect(
+			assertToolSupported(transport, 'create_character').inputSchema.properties
+		).not.toHaveProperty('referenceZip');
 });
 
 test('WebMCP Try On descriptions tell callers to expect individual approval prompts', () => {

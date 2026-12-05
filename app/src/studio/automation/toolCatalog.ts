@@ -33,8 +33,15 @@ const needsSession = new Set([
 	'finish_item_variation'
 ]);
 
+function withoutReferenceZip(tool: CatalogTool): CatalogTool {
+	const { referenceZip: _referenceZip, ...properties } = tool.inputSchema.properties ?? {};
+	return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
+}
+
 function withoutNativeDelivery({ annotations, ...tool }: CatalogTool): CatalogTool {
 	const { desktop: _desktop, ...publicAnnotations } = annotations;
+	if (tool.name === 'create_character')
+		return withoutReferenceZip({ ...tool, annotations: publicAnnotations });
 	if (tool.name !== 'export_character') return { ...tool, annotations: publicAnnotations };
 	const { requestId: _requestId, ...properties } = tool.inputSchema.properties ?? {};
 	return {
@@ -82,12 +89,15 @@ const catalogByTransport = {
 	browser
 } satisfies Record<ToolTransport, Map<string, CatalogTool>>;
 
+function canUseIntakeFolder(nativeImport: boolean) {
+	return (
+		!workspaceCopy &&
+		(supportsFolderPublishing() || (nativeImport && !!globalThis.navigator?.locks))
+	);
+}
+
 function canDiscover(name: string, nativeImport = false) {
-	if (name === 'inspect_local_character_zip')
-		return (
-			!workspaceCopy &&
-			(supportsFolderPublishing() || (nativeImport && !!globalThis.navigator?.locks))
-		);
+	if (name === 'inspect_local_character_zip') return canUseIntakeFolder(nativeImport);
 	return name !== 'publish_project_folder' || supportsFolderPublishing();
 }
 
@@ -99,6 +109,8 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean) {
 	return desktop
 		.filter(({ name }) => canDiscover(name, nativeImport) && (save || !pickerOnly.has(name)))
 		.map((tool) => {
+			if (tool.name === 'create_character' && !canUseIntakeFolder(nativeImport))
+				return withoutReferenceZip(tool);
 			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
 			const base = save ? tool : withoutNativeDelivery(tool);
