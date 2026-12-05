@@ -2817,7 +2817,7 @@ export class Queue {
 					record.state === 'canceled' &&
 					!record.requestStarted &&
 					!record.jobs.length &&
-					this.unsaved(record.id)
+					this.failedConditionalWrite(record.id)
 				) {
 					const stored = await this.saveIf(record, queuedWithoutJobs);
 					if (stored) {
@@ -2827,6 +2827,13 @@ export class Queue {
 				}
 			})
 		);
+	}
+
+	private failedConditionalWrite(id: string) {
+		const write = this.writes.get(id);
+		// A scheduler cancellation may still have a persisted submitting row.
+		// Leave its plain write and automatic retry in charge of that transition.
+		return !!write?.failed && !write.pending && !write.retry;
 	}
 
 	async cancel(id: string, queuedOnly = false) {

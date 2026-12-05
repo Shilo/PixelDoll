@@ -14,7 +14,8 @@ afterEach(() => {
 
 async function queueFixture(
 	api: (...args: unknown[]) => Promise<unknown>,
-	beforeSend?: () => void
+	beforeSend?: () => void,
+	beforeWrite?: (record: JobRec) => Promise<void>
 ) {
 	const { Queue, authorizePaidScope, cancelPaidScopeBeforeSubmit } =
 		await import('../../src/lib/pixellab/queue.ts');
@@ -25,6 +26,7 @@ async function queueFixture(
 		all: async () => [...records.values()].map((record) => structuredClone(record)),
 		get: async (id: string) => structuredClone(records.get(id)),
 		put: async (id: string, record: JobRec) => {
+			if (beforeWrite) await beforeWrite(record);
 			records.set(id, structuredClone(record));
 			if (record.state === 'submitting' && record.requestStarted) beforeSend?.();
 		},
@@ -87,6 +89,42 @@ test('explicit operation cancellation wins at the final send marker', async () =
 	const job = await queue.enqueue(request, { activityScope });
 	await queue.tick();
 	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
+	expect(api).not.toHaveBeenCalled();
+	expect(close()).toMatchObject({ postInvoked: false, canceledBeforeSubmit: true });
+});
+
+test('a repeated cancellation leaves a pending scheduler cancellation write intact', async () => {
+	const api = vi.fn(async () => ({}));
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => (release = resolve));
+	let writingCancellation = false;
+	const h = await queueFixture(
+		api,
+		() => {
+			h.cancelPaidScopeBeforeSubmit(activityScope);
+		},
+		async (record) => {
+			if (record.state !== 'canceled') return;
+			writingCancellation = true;
+			await gate;
+		}
+	);
+	const queue = await h.connect();
+	const close = h.authorizePaidScope(activityScope, () => true);
+	const job = await queue.enqueue(request, { activityScope });
+	const settled = queue.settled(job.id);
+	const tick = queue.tick();
+	try {
+		await vi.waitFor(() => expect(writingCancellation).toBe(true));
+		expect(h.records.get(job.id)?.state).toBe('submitting');
+		await queue.cancelQueuedPaidScope(activityScope);
+		expect(queue.snapshot().jobs.find(({ id }) => id === job.id)?.state).toBe('canceled');
+	} finally {
+		release();
+		await tick;
+	}
+	await expect(settled).resolves.toMatchObject({ state: 'canceled', requestStarted: false });
+	expect(h.records.get(job.id)?.state).toBe('canceled');
 	expect(api).not.toHaveBeenCalled();
 	expect(close()).toMatchObject({ postInvoked: false, canceledBeforeSubmit: true });
 });
