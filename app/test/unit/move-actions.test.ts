@@ -94,10 +94,18 @@ test('guarded Move removal refuses a dependency saved after the open character l
 	const before = structuredClone(record);
 	record.manifest.items[1].standing = 'walk';
 	vi.mocked(db.get).mockResolvedValueOnce(structuredClone(record));
-	vi.mocked(db.update).mockImplementationOnce(async (_store, _id, update, _keys, preserve) => {
-		preserve?.(record, []);
-		return update(record);
-	});
+	vi.mocked(db.update).mockImplementationOnce(
+		async (
+			_store,
+			_id,
+			update,
+			_keys?: readonly string[],
+			preserve?: (previous: StoredProject, trash: readonly unknown[]) => unknown
+		) => {
+			preserve?.(record, []);
+			return update(record);
+		}
+	);
 	await expect(removeMove('walk', () => {})).rejects.toMatchObject({
 		translation: { key: 'moveRemoval.required' }
 	});
