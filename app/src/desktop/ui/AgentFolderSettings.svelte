@@ -80,7 +80,13 @@
 		<p><bdi>{folder.name}</bdi></p>
 		{#if !folder.ready}
 			<p class="bu-muted" role="status">
-				{t(exportDestination ? 'desktop.agentExportExpired' : 'desktop.agentFolderExpired')}
+				{t(
+					exportDestination
+						? 'desktop.agentExportExpired'
+						: folder.reconnect
+							? 'desktop.agentFolderExpired'
+							: 'desktop.agentFolderFailed'
+				)}
 			</p>
 		{/if}
 	{/if}

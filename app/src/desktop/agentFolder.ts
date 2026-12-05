@@ -5,17 +5,45 @@ import {
 } from '../lib/project-folder/links.ts';
 import { supportsFolderPublishing } from '../lib/project-folder/support.ts';
 import { pathParts } from '../lib/project-folder/target.ts';
+import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { AgentError, checkAbort } from '../studio/automation/contract.ts';
-import { isDesktop } from './native.ts';
+import { desktopChannel, invoke, isDesktop, type DesktopRendererBuild } from './native.ts';
 
 const LOCK = 'pixeldoll-desktop-agent-folder';
 const access = { mode: 'read' } as const;
 
-export const supportsAgentFolder = () =>
-	isDesktop() && !workspaceCopy && supportsFolderPublishing();
+export const supportsAgentFolder = (native = false) =>
+	isDesktop() &&
+	!workspaceCopy &&
+	(supportsFolderPublishing() || (native && !!globalThis.navigator?.locks));
 
-export async function agentFolderStatus() {
+interface NativeFolderStatus {
+	id: string;
+	name: string;
+	ready: boolean;
+}
+
+const nativeStatus = () => invoke<NativeFolderStatus | null>('desktop_import_folder_status');
+
+async function usesNativeFolder() {
+	if (supportsAgentFolder()) return false;
+	if (supportsAgentFolder(true)) {
+		const build = await invoke<DesktopRendererBuild>('desktop_build');
+		if (build.rendererFeatures?.includes('agent-import-folder')) return true;
+	}
+	throw new AgentError(
+		'This desktop app does not support an approved folder. Omit fileName to use the picker.',
+		'unsupported'
+	);
+}
+
+export async function agentFolderStatus(): Promise<{
+	name: string;
+	ready: boolean;
+	reconnect?: () => Promise<PermissionState>;
+} | null> {
+	if (await usesNativeFolder()) return nativeStatus();
 	const grant = await getAgentFolderGrant();
 	if (!grant) return null;
 	const { handle } = grant;
@@ -27,6 +55,10 @@ export async function agentFolderStatus() {
 }
 
 export async function chooseAgentFolder() {
+	if (!supportsAgentFolder() && (await usesNativeFolder())) {
+		await navigator.locks.request(LOCK, () => invoke('desktop_choose_import_folder'));
+		return;
+	}
 	const handle = await showDirectoryPicker({ ...access, id: 'pixeldoll-agent-folder' });
 	await navigator.locks.request(LOCK, () =>
 		saveAgentFolderGrant({ id: crypto.randomUUID(), handle })
@@ -34,8 +66,17 @@ export async function chooseAgentFolder() {
 }
 
 export async function revokeAgentFolder() {
-	await navigator.locks.request(LOCK, deleteAgentFolderGrant);
+	const native = await usesNativeFolder();
+	await navigator.locks.request(LOCK, () =>
+		native ? invoke<void>('desktop_remove_import_folder') : deleteAgentFolderGrant()
+	);
 }
+
+const folderNeeded = () =>
+	new AgentError(
+		'Ask the user to reconnect or choose the folder in Settings > AI apps.',
+		'needs_user'
+	);
 
 async function currentGrant(expected?: string) {
 	const grant = await getAgentFolderGrant();
@@ -44,25 +85,18 @@ async function currentGrant(expected?: string) {
 		(expected && grant.id !== expected) ||
 		(await grant.handle.queryPermission(access)) !== 'granted'
 	)
-		throw new AgentError(
-			'Ask the user to reconnect or choose the folder in Settings > AI apps.',
-			'needs_user'
-		);
+		throw folderNeeded();
 	return grant;
 }
 
 export async function readAgentZip(name: string, signal: AbortSignal) {
-	if (!supportsAgentFolder())
-		throw new AgentError(
-			'This desktop app does not support an approved folder. Omit fileName to use the picker.',
-			'unsupported'
-		);
 	try {
 		if (!/\.zip$/i.test(name) || pathParts(name).length !== 1) throw new Error();
 	} catch {
 		throw new AgentError('Use the name of a ZIP directly in the approved folder.', 'invalid');
 	}
 	checkAbort(signal);
+	if (await usesNativeFolder()) return readNativeZip(name, signal);
 	const { handle, id } = await currentGrant();
 	checkAbort(signal);
 	let file: File;
@@ -91,4 +125,63 @@ export async function readAgentZip(name: string, signal: AbortSignal) {
 				return save();
 			})
 	};
+}
+
+async function readNativeZip(name: string, signal: AbortSignal) {
+	const folder = await nativeStatus();
+	checkAbort(signal);
+	if (!folder?.ready) throw folderNeeded();
+	const grantId = folder.id;
+	let abort: (() => void) | undefined;
+	try {
+		const data = new Promise<ArrayBuffer | number[]>((resolve, reject) => {
+			abort = () => reject(new AgentError('The call was canceled.', 'canceled'));
+			signal.addEventListener('abort', abort, { once: true });
+			try {
+				const bytes = desktopChannel(resolve);
+				void invoke('desktop_read_agent_zip', { grantId, filename: name, bytes }).catch(reject);
+			} catch (error) {
+				reject(error);
+			}
+		});
+		const raw = await data;
+		checkAbort(signal);
+		if (raw instanceof ArrayBuffer ? raw.byteLength > MAX_ZIP_BYTES : raw.length > MAX_ZIP_BYTES)
+			throw 'import_zip_too_large';
+		const contents = raw instanceof ArrayBuffer ? new Uint8Array(raw) : Uint8Array.from(raw);
+		const file = new File([contents], name);
+		return {
+			file,
+			commit: <T>(save: () => Promise<T>) =>
+				navigator.locks.request(LOCK, { signal }, async () => {
+					await verifyNativeGrant(grantId);
+					checkAbort(signal);
+					return save();
+				})
+		};
+	} catch (error) {
+		checkAbort(signal);
+		if (error === 'import_folder_expired') throw folderNeeded();
+		if (error === 'import_zip_not_found')
+			throw new AgentError(
+				`That ZIP could not be found in the approved folder “${folder.name}”.`,
+				'not_found'
+			);
+		if (error === 'import_zip_too_large')
+			throw new AgentError('Choose a ZIP smaller than 64 MB.', 'invalid');
+		if (error === 'invalid_import_zip')
+			throw new AgentError('Use the name of a ZIP directly in the approved folder.', 'invalid');
+		throw new AgentError('Could not read the ZIP in the approved folder.', 'failed');
+	} finally {
+		if (abort) signal.removeEventListener('abort', abort);
+	}
+}
+
+async function verifyNativeGrant(grantId: string) {
+	try {
+		await invoke('desktop_check_import_grant', { grantId });
+	} catch (error) {
+		if (error === 'import_folder_expired') throw folderNeeded();
+		throw new AgentError('Could not verify the approved folder before saving.', 'failed');
+	}
 }

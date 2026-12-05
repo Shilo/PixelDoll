@@ -81,18 +81,22 @@ const catalogByTransport = {
 	browser
 } satisfies Record<ToolTransport, Map<string, CatalogTool>>;
 
-function canDiscover(name: string) {
-	if (name === 'inspect_local_character_zip') return !workspaceCopy && supportsFolderPublishing();
+function canDiscover(name: string, nativeImport = false) {
+	if (name === 'inspect_local_character_zip')
+		return (
+			!workspaceCopy &&
+			(supportsFolderPublishing() || (nativeImport && !!globalThis.navigator?.locks))
+		);
 	return name !== 'publish_project_folder' || supportsFolderPublishing();
 }
 
 // These tools return only after the user confirms a save destination, so they need the picker.
 const pickerOnly = new Set(['share_media', 'export_item', 'export_move', 'export_library_backup']);
 
-function desktopTools(folder: boolean, replay: boolean) {
+function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean) {
 	const save = supportsArtifactSave();
 	return desktop
-		.filter(({ name }) => canDiscover(name) && (save || !pickerOnly.has(name)))
+		.filter(({ name }) => canDiscover(name, nativeImport) && (save || !pickerOnly.has(name)))
 		.map((tool) => {
 			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
@@ -124,11 +128,12 @@ function desktopTools(folder: boolean, replay: boolean) {
 export function listTools(
 	transport: ToolTransport,
 	agentExportFolder = false,
-	agentExportReplay = false
+	agentExportReplay = false,
+	agentImportFolder = false
 ) {
 	return structuredClone(
 		transport === 'desktop'
-			? desktopTools(agentExportFolder && !workspaceCopy, agentExportReplay)
+			? desktopTools(agentExportFolder && !workspaceCopy, agentExportReplay, agentImportFolder)
 			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
 	);
 }

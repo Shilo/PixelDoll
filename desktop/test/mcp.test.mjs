@@ -240,6 +240,7 @@ async function fixture(t, liveUrl) {
 	const env = {
 		PIXELDOLL_DESKTOP_TEST_ROOT: root,
 		PIXELDOLL_DESKTOP_TEST_EXPORT_FOLDER: '1',
+		PIXELDOLL_DESKTOP_TEST_IMPORT_FOLDER: '1',
 		PIXELDOLL_DESKTOP_TEST_WEBVIEW_PORTS: `${debugPort},${proxyPort}`,
 		...(liveUrl ? { PIXELDOLL_DESKTOP_TEST_LIVE_URL: liveUrl } : {})
 	};
@@ -1406,6 +1407,31 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	}
 	t.diagnostic('A folder granted through desktop Settings enabled a direct ZIP import and revocation blocked the next call.');
 	t.diagnostic('A second MCP connection recovered the ZIP round trip without importing another character or writing another file.');
+	const nativeName = 'native-source.zip';
+	await copyFile(selectedZip, join(f.root, 'fixture-imports', nativeName));
+	await cdp.evaluate(`(() => {
+		const picker = window.showDirectoryPicker;
+		window.showDirectoryPicker = undefined;
+		window.__restoreChromiumFolderPicker = () => { window.showDirectoryPicker = picker; };
+	})()`);
+	try {
+		const nativeFolder = await cdp.invoke('desktop_import_folder_status');
+		assert.equal(nativeFolder.name, 'fixture-imports');
+		assert.equal(nativeFolder.ready, true);
+		const nativeInput = { fileName: nativeName };
+		const nativeInspection = data(await runTool(b, 'inspect_local_character_zip', nativeInput));
+		assert.equal(nativeInspection.archiveSha256, createHash('sha256').update(Buffer.from(archiveBytes, 'base64')).digest('hex'));
+		const nativeImport = data(await runTool(b, 'import_local_character', {
+			...nativeInput, archiveSha256: nativeInspection.archiveSha256, itemIds: []
+		}));
+		assert.equal(nativeImport.review.itemCount, 0);
+		assert(data(await runTool(b, 'list_characters')).characters.some(({ id }) => id === nativeImport.characterId));
+		await cdp.invoke('desktop_remove_import_folder');
+		errorMatching(await runTool(b, 'inspect_local_character_zip', nativeInput), /choose the folder/i);
+	} finally {
+		await cdp.evaluate('window.__restoreChromiumFolderPicker()');
+	}
+	t.diagnostic('Without a Chromium folder picker, MCP read a real native ZIP and respected grant removal.');
 	// Substitute only the selection. The renderer writes bytes through WebView2's actual file stream.
 	const realPicker = await cdp.evaluate(`(async () => {
 		const root = await navigator.storage.getDirectory();

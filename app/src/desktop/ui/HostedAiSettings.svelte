@@ -59,7 +59,7 @@
 			$desktopDispatcherFailure !== 'disconnected'}
 	/>
 	<SpendingSettings {disabled} />
-	{#if supportsAgentFolder()}
+	{#if supportsAgentFolder(build.rendererFeatures?.includes('agent-import-folder'))}
 		<AgentFolderSettings {disabled} />
 	{/if}
 	{#if !workspaceCopy && build.rendererFeatures?.includes('agent-export-folder')}

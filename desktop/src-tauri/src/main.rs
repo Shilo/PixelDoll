@@ -1,6 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod agent_export;
+mod agent_folder;
+mod agent_import;
 mod commands;
 mod i18n;
 mod native_update;
@@ -72,6 +74,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(i18n::Language::new())
         .manage(agent_export::ExportFolder::default())
+        .manage(agent_import::ImportFolder::default())
         .plugin(tauri_plugin_single_instance::init(move |app, args, _| {
             if !args.iter().skip(1).any(|arg| arg == HIDDEN_ARG) {
                 show_on_duplicate.store(true, Ordering::Relaxed);
@@ -102,7 +105,12 @@ fn main() {
             agent_export::desktop_choose_export_folder,
             agent_export::desktop_remove_export_folder,
             agent_export::desktop_write_export_zip,
-            agent_export::desktop_recover_export_zip
+            agent_export::desktop_recover_export_zip,
+            agent_import::desktop_import_folder_status,
+            agent_import::desktop_choose_import_folder,
+            agent_import::desktop_remove_import_folder,
+            agent_import::desktop_read_agent_zip,
+            agent_import::desktop_check_import_grant
         ])
         .setup(move |app| {
             match own_profile(app) {
@@ -129,6 +137,8 @@ fn main() {
             };
             #[cfg(feature = "test-isolation")]
             agent_export::initialize_fixture_grant(app.handle())?;
+            #[cfg(feature = "test-isolation")]
+            agent_import::initialize_fixture_grant(app.handle())?;
             let live = live_studio_url()?;
             let desktop = commands::Desktop::start(app.handle())?;
             let broker_available = desktop.broker_available();

@@ -50,7 +50,7 @@ pub fn desktop_build(app: AppHandle) -> Value {
         "rendererAbiMax": RENDERER_ABI,
         "rendererGeneration": desktop.as_ref().map(|state| state.renderer_generation().to_string()),
         "brokerAvailable": desktop.is_some_and(|state| state.broker_available()),
-        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "agent-export-folder", "agent-export-replay"],
+        "rendererFeatures": ["reload-fence", "spending-policy", "hosted-ai-settings", "native-locale", "agent-export-folder", "agent-export-replay", "agent-import-folder"],
         "nativeUpdater": crate::native_update::enabled(&app),
         "testIsolation": cfg!(feature = "test-isolation")
     })

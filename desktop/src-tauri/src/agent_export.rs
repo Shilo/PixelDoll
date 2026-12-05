@@ -1,8 +1,6 @@
-use cap_fs_ext::{FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
-use cap_std::{
-    ambient_authority,
-    fs::{Dir, OpenOptions},
-};
+use crate::agent_folder::{self, FolderStatus, Grant, zip_name};
+use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
+use cap_std::fs::{Dir, OpenOptions};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -25,45 +23,6 @@ const UNSUPPORTED_FS: &str = "export_folder_no_safe_write";
 
 #[derive(Default)]
 pub struct ExportFolder(Mutex<u64>);
-
-#[derive(Serialize, Deserialize)]
-struct Grant {
-    id: Uuid,
-    path: PathBuf,
-    device: u64,
-    inode: u64,
-}
-
-impl Grant {
-    fn choose(path: &Path) -> Result<Self, &'static str> {
-        let path = path.canonicalize().map_err(|_| UNAVAILABLE)?;
-        let dir = Dir::open_ambient_dir(&path, ambient_authority()).map_err(|_| UNAVAILABLE)?;
-        let info = dir.dir_metadata().map_err(|_| UNAVAILABLE)?;
-        Ok(Self {
-            id: Uuid::new_v4(),
-            path,
-            device: info.dev(),
-            inode: info.ino(),
-        })
-    }
-
-    fn reopen(&self) -> Result<Dir, &'static str> {
-        let dir = Dir::open_ambient_dir(&self.path, ambient_authority()).map_err(|_| EXPIRED)?;
-        let info = dir.dir_metadata().map_err(|_| EXPIRED)?;
-        if (info.dev(), info.ino()) != (self.device, self.inode) {
-            return Err(EXPIRED);
-        }
-        Ok(dir)
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FolderStatus {
-    id: String,
-    name: String,
-    ready: bool,
-}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,37 +76,15 @@ struct SavedExport {
 }
 
 fn grant_path(app: &AppHandle) -> Result<PathBuf, &'static str> {
-    #[cfg(feature = "test-isolation")]
-    let root = {
-        let _ = app;
-        crate::commands::test_root().map_err(|_| UNAVAILABLE)?
-    };
-    #[cfg(not(feature = "test-isolation"))]
-    let root = app.path().app_local_data_dir().map_err(|_| UNAVAILABLE)?;
-    Ok(root.join("agent-export-folder.json"))
+    agent_folder::record_path(app, "agent-export-folder.json").map_err(|_| UNAVAILABLE)
 }
 
 fn read_grant(path: &Path) -> Result<Option<Grant>, &'static str> {
-    match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(|_| UNAVAILABLE),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(UNAVAILABLE),
-    }
-}
-
-fn store_grant(path: &Path, grant: &Grant) -> Result<(), &'static str> {
-    store_record(path, grant)
+    agent_folder::read_grant(path).map_err(|_| UNAVAILABLE)
 }
 
 fn store_record(path: &Path, value: &impl Serialize) -> Result<(), &'static str> {
-    let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or(UNAVAILABLE)?)
-        .map_err(|_| UNAVAILABLE)?;
-    serde_json::to_writer(&mut file, value).map_err(|_| UNAVAILABLE)?;
-    file.as_file().sync_all().map_err(|_| UNAVAILABLE)?;
-    file.persist(path).map_err(|_| UNAVAILABLE)?;
-    Ok(())
+    agent_folder::store_record(path, value).map_err(|_| UNAVAILABLE)
 }
 
 #[cfg(feature = "test-isolation")]
@@ -159,7 +96,7 @@ pub fn initialize_fixture_grant(app: &AppHandle) -> Result<(), &'static str> {
     let folder = record.parent().ok_or(UNAVAILABLE)?.join("fixture-exports");
     if !folder.exists() {
         fs::create_dir(&folder).map_err(|_| UNAVAILABLE)?;
-        store_grant(&record, &Grant::choose(&folder)?)?;
+        store_record(&record, &Grant::choose(&folder).map_err(|_| UNAVAILABLE)?)?;
     }
     Ok(())
 }
@@ -186,18 +123,9 @@ pub async fn desktop_export_folder_status(
     window: WebviewWindow,
 ) -> Result<Option<FolderStatus>, &'static str> {
     let grant = folder_work(&window, |app, _| read_grant(&grant_path(app)?)).await?;
-    async_runtime::spawn_blocking(move || {
-        grant.map(|grant| FolderStatus {
-            id: grant.id.to_string(),
-            name: grant.path.file_name().map_or_else(
-                || grant.path.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
-            ),
-            ready: grant.reopen().is_ok(),
-        })
-    })
-    .await
-    .map_err(|_| UNAVAILABLE)
+    async_runtime::spawn_blocking(move || grant.map(|grant| grant.status()))
+        .await
+        .map_err(|_| UNAVAILABLE)
 }
 
 #[tauri::command]
@@ -219,9 +147,9 @@ pub async fn desktop_choose_export_folder(window: WebviewWindow) -> Result<(), &
         if *current != revision {
             return Err(EXPIRED);
         }
-        let grant = Grant::choose(&path)?;
-        check_publish_support(&grant.reopen()?)?;
-        store_grant(&grant_path(app)?, &grant)?;
+        let grant = Grant::choose(&path).map_err(|_| UNAVAILABLE)?;
+        check_publish_support(&grant.reopen().map_err(|_| EXPIRED)?)?;
+        store_record(&grant_path(app)?, &grant)?;
         *current = current.wrapping_add(1);
         Ok(())
     })
@@ -254,29 +182,6 @@ fn check_publish_support(dir: &Dir) -> Result<(), &'static str> {
         return Err(UNAVAILABLE);
     }
     published.map_err(|_| UNSUPPORTED_FS)
-}
-
-fn zip_name(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    let stem = lower.split('.').next().unwrap_or_default().trim_end();
-    let device = matches!(stem, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
-        || ["com", "lpt"].iter().any(|prefix| {
-            stem.strip_prefix(prefix).is_some_and(|n| {
-                matches!(
-                    n,
-                    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-                )
-            })
-        });
-    name.len() <= 255
-        && !stem.is_empty()
-        && lower.ends_with(".zip")
-        && !device
-        && !name.chars().any(|c| {
-            c.is_control()
-                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-                || r#"\/:*?"<>|"#.contains(c)
-        })
 }
 
 fn publish_new(dir: &Dir, staged: &str, filename: &str) -> Result<String, &'static str> {
@@ -489,7 +394,7 @@ pub async fn desktop_recover_export_zip(
             &request.receipt_path(&path)?,
             &request,
             &grant,
-            &grant.reopen()?,
+            &grant.reopen().map_err(|_| EXPIRED)?,
         )
     })
     .await
@@ -561,7 +466,7 @@ pub async fn desktop_write_export_zip(
             .map(|request| request.receipt_path(&path))
             .transpose()?;
         write_export(
-            &grant.reopen()?,
+            &grant.reopen().map_err(|_| EXPIRED)?,
             &filename,
             &bytes,
             flags,
@@ -732,12 +637,12 @@ mod tests {
         fs::create_dir(&original).unwrap();
         let grant = Grant::choose(&original).unwrap();
         let record = root.path().join("grant.json");
-        store_grant(&record, &grant).unwrap();
+        store_record(&record, &grant).unwrap();
         let saved = read_grant(&record).unwrap().unwrap();
         assert_eq!(saved.id, grant.id);
         fs::rename(&original, root.path().join("previous")).unwrap();
         fs::create_dir(&original).unwrap();
-        assert!(matches!(saved.reopen(), Err(EXPIRED)));
+        assert!(saved.reopen().is_err());
     }
 
     #[test]

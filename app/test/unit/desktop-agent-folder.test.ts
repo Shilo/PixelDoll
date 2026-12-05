@@ -6,15 +6,23 @@ import {
 	revokeAgentFolder
 } from '../../src/desktop/agentFolder.ts';
 
-const { grant } = vi.hoisted(() => ({ grant: { value: undefined as unknown } }));
+const { grant, invoke, browserPicker } = vi.hoisted(() => ({
+	grant: { value: undefined as unknown },
+	invoke: vi.fn(),
+	browserPicker: vi.fn(() => true)
+}));
 vi.mock('../../src/lib/project-folder/links.ts', () => ({
 	getAgentFolderGrant: async () => grant.value,
 	saveAgentFolderGrant: async (value: unknown) => void (grant.value = value),
 	deleteAgentFolderGrant: async () => void (grant.value = undefined)
 }));
-vi.mock('../../src/desktop/native.ts', () => ({ isDesktop: () => true }));
+vi.mock('../../src/desktop/native.ts', () => ({
+	isDesktop: () => true,
+	invoke,
+	desktopChannel: (onmessage: (bytes: number[]) => void) => ({ onmessage })
+}));
 vi.mock('../../src/lib/project-folder/support.ts', () => ({
-	supportsFolderPublishing: () => true
+	supportsFolderPublishing: browserPicker
 }));
 
 const file = new File(['data'], 'knight.zip');
@@ -30,6 +38,7 @@ const read = (name = file.name) => readAgentZip(name, new AbortController().sign
 beforeEach(() => {
 	grant.value = undefined;
 	vi.clearAllMocks();
+	browserPicker.mockReturnValue(true);
 	vi.stubGlobal('showDirectoryPicker', choose);
 	vi.stubGlobal('navigator', {
 		locks: {
@@ -86,10 +95,40 @@ test('reconnect can request the existing folder without opening a new picker', a
 	expect(handle.requestPermission).not.toHaveBeenCalled();
 	const status = await agentFolderStatus();
 	expect(status?.ready).toBe(false);
-	await expect(status?.reconnect()).resolves.toBe('granted');
+	await expect(status?.reconnect?.()).resolves.toBe('granted');
 	expect(handle.requestPermission).toHaveBeenCalledWith({ mode: 'read' });
 	expect(choose).toHaveBeenCalledOnce();
 	expect((await read()).file).toBe(file);
+});
+
+test('native intake works without the browser picker and rechecks its grant before saving', async () => {
+	browserPicker.mockReturnValue(false);
+	const status = { id: 'native-grant', name: 'Exchange', ready: true };
+	const bytes = [80, 75, 3, 4, 255];
+	invoke.mockImplementation(async (command, args) => {
+		switch (command) {
+			case 'desktop_build':
+				return { rendererFeatures: ['agent-import-folder'] };
+			case 'desktop_import_folder_status':
+				return status;
+			case 'desktop_read_agent_zip':
+				expect(args).toMatchObject({ grantId: status.id, filename: file.name });
+				args.bytes.onmessage(bytes);
+				break;
+			case 'desktop_check_import_grant':
+				expect(args).toEqual({ grantId: status.id });
+				throw 'import_folder_expired';
+		}
+	});
+	expect(await agentFolderStatus()).toMatchObject(status);
+	const zip = await read();
+	expect([...new Uint8Array(await zip.file.arrayBuffer())]).toEqual(bytes);
+	const save = vi.fn();
+	await revokeAgentFolder();
+	expect(invoke).toHaveBeenLastCalledWith('desktop_remove_import_folder');
+	await expect(zip.commit(save)).rejects.toMatchObject({ code: 'needs_user' });
+	expect(save).not.toHaveBeenCalled();
+	expect(choose).not.toHaveBeenCalled();
 });
 
 test('only a missing ZIP reveals the name of the approved folder', async () => {

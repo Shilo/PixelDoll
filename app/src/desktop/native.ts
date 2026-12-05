@@ -3,6 +3,7 @@ import { isDesktop } from '../lib/renderer.ts';
 export { isDesktop };
 
 interface NativeRuntime {
+	Channel?: new <T>(onmessage: (value: T) => void) => object;
 	invoke<T>(
 		command: string,
 		args?: Record<string, unknown> | Uint8Array,
@@ -20,6 +21,12 @@ interface NativeEvent {
 
 const runtime = () =>
 	(window as Window & { __TAURI__?: { core?: NativeRuntime; event?: NativeEvent } }).__TAURI__;
+
+export function desktopChannel<T>(onmessage: (value: T) => void) {
+	const Channel = runtime()?.core?.Channel;
+	if (!Channel) throw new Error('The desktop binary channel is unavailable.');
+	return new Channel(onmessage);
+}
 
 export function invoke<T>(
 	command: string,
@@ -82,6 +89,7 @@ export async function checkDesktopRendererAbi() {
 	return {
 		abi,
 		rendererGeneration: build.rendererGeneration,
+		agentImportFolder: build.rendererFeatures?.includes('agent-import-folder') === true,
 		agentExportFolder: build.rendererFeatures?.includes('agent-export-folder') === true,
 		agentExportReplay: build.rendererFeatures?.includes('agent-export-replay') === true
 	};

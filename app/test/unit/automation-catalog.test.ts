@@ -163,6 +163,14 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 	).toEqual(['download', 'picker']);
 });
 
+test('read-only native folder discovery does not advertise browser folder publishing', () => {
+	vi.stubGlobal('navigator', { locks: {} });
+	const desktop = listTools('desktop', false, false, true).map(({ name }) => name);
+	expect(desktop).toContain('inspect_local_character_zip');
+	expect(desktop).not.toContain('publish_project_folder');
+	expect(listTools('desktop').map(({ name }) => name)).not.toContain('inspect_local_character_zip');
+});
+
 test('WebMCP Try On descriptions tell callers to expect individual approval prompts', () => {
 	for (const name of ['create_item_variations', 'finish_item_variation']) {
 		const tool = assertToolSupported('webmcp', name);
