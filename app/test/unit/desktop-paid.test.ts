@@ -347,8 +347,8 @@ async function approve(session = 'client-a', generations = 5) {
 describe('desktop paid tools', () => {
 	test('cancels only the owning connection’s unsent paid operation and replays that receipt', async () => {
 		await approve('client-a', 5);
-		const deferred = Promise.withResolvers<void>();
-		fixture.start.mockReturnValueOnce(deferred.promise);
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
 		fixture.postInvoked = false;
 		fixture.cancelScope.mockReturnValueOnce('canceled');
 		const result = await start('client-a');
@@ -372,7 +372,7 @@ describe('desktop paid tools', () => {
 			});
 			expect(fixture.start).toHaveBeenCalledOnce();
 		} finally {
-			deferred.resolve();
+			finish();
 		}
 		await vi.waitFor(async () =>
 			expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 })
