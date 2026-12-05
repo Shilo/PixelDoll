@@ -514,7 +514,13 @@ class ResultNotStored extends Error {
 
 const paidScopes = new Map<
 	string,
-	{ approved: () => boolean; verify?: () => Promise<boolean>; postCount: number; canceled: boolean }
+	{
+		approved: () => boolean;
+		verify?: () => Promise<boolean>;
+		postCount: number;
+		canceled: boolean;
+		reused: boolean;
+	}
 >();
 
 function paidPostScope(method: JobRec['method'], scope?: string) {
@@ -533,7 +539,8 @@ export function authorizePaidScope(
 		approved: (): boolean => !approval.canceled && approved(),
 		verify,
 		postCount: 0,
-		canceled: false
+		canceled: false,
+		reused: false
 	};
 	paidScopes.set(scope, approval);
 	return () => {
@@ -551,6 +558,7 @@ export function cancelPaidScopeBeforeSubmit(scope: string) {
 	const approval = paidScopes.get(scope);
 	if (!approval) return 'inactive';
 	if (approval.postCount) return 'submitted';
+	if (approval.reused) return 'reused';
 	approval.canceled = true;
 	return 'canceled';
 }
@@ -1670,6 +1678,16 @@ export class Queue {
 			if (paid && live(r) && !r.jobs.length && r.activityScope !== meta.activityScope)
 				throw new Error('A matching request is already pending under another approval.');
 		};
+		const claimPaidReuse = (record: JobRec) => {
+			const approval = paid ? paidScopes.get(paid) : undefined;
+			if (approval?.canceled) throw new Error('The AI app canceled this operation.');
+			// Restored flows can read prior work without a live budget. A live operation that
+			// already consumed a result cannot promise that no work will be saved.
+			if (approval && !(record.activityScope === paid && queuedWithoutJobs(record)))
+				approval.reused = true;
+		};
+		const stopIfExplicitlyCanceled = (record: JobRec) =>
+			paid && paidScopes.get(paid)?.canceled ? this.cancel(record.id, true) : undefined;
 		if (meta.quotedEstimate && (req.method !== 'POST' || req.path !== '/estimate-skeleton'))
 			throw new Error('Quoted joint checks can only estimate a skeleton.');
 		const projectPurchase = meta.tag === 'studio-state' || meta.tag === 'studio-item-variations';
@@ -1761,6 +1779,7 @@ export class Queue {
 			assertPaidReusable(active);
 			if (active.submitCredential !== undefined || meta.standingReview)
 				await assertReusable(active);
+			claimPaidReuse(active);
 			this.observeScope(active.id, meta.signal, meta.attempt);
 			if (this.pollSubmitted(active)) {
 				await this.save(active);
@@ -1773,12 +1792,18 @@ export class Queue {
 			return active;
 		}
 		const done = matches.find((r) => r.state === 'done');
-		if (done && (seeded || meta.cache || resumeSafe)) return this.stored(done);
+		if (done && (seeded || meta.cache || resumeSafe)) {
+			claimPaidReuse(done);
+			return this.stored(done);
+		}
 		let retryOf: string | undefined;
 		if (meta.estimateRetry) {
 			// Deterministic record identity also prevents two follower tabs from creating two retries for one consent.
 			const previous = matches.find((r) => r.estimateRecovery?.id === meta.estimateRetry!.id);
-			if (previous) return this.stored(previous); // including another unknown outcome: reload never grants a second submission
+			if (previous) {
+				claimPaidReuse(previous);
+				return this.stored(previous); // including another unknown outcome: reload never grants a second submission
+			}
 			const source = matches.find((r) => meta.estimateRetry!.recordIds.includes(r.id));
 			if (source) {
 				if (!retryableEstimate(source) || matches[0]?.id !== source.id)
@@ -1788,7 +1813,10 @@ export class Queue {
 		}
 		if (resumeSafe && !retryOf) {
 			const terminal = matches.find((r) => !canReopenQueuedCancellation(r, meta.attempt));
-			if (terminal) return this.stored(terminal);
+			if (terminal) {
+				claimPaidReuse(terminal);
+				return this.stored(terminal);
+			}
 		}
 		assertPaidAdmission();
 		const now = this.deps.now();
@@ -1887,6 +1915,7 @@ export class Queue {
 			if (!inserted) assertPaidReusable(result);
 			if (!inserted && (result.submitCredential !== undefined || meta.standingReview))
 				await assertReusable(result);
+			if (!inserted) claimPaidReuse(result);
 			if (owned !== result) this.recs.set(claimed.id, result);
 			this.observeScope(result.id, meta.signal, meta.attempt);
 			try {
@@ -1906,9 +1935,12 @@ export class Queue {
 			}
 			this.chan?.postMessage({ rec: result.id } satisfies Msg);
 			this.emit();
+			const stopping = inserted && stopIfExplicitlyCanceled(result);
+			if (stopping) await stopping;
 			return result;
 		}
 		assertAdmission();
+		assertPaidAdmission();
 		if (bindSubmit && !rec.submitCredential) throw reconnect();
 		this.persisting.add(rec.id);
 		this.recs.set(rec.id, rec);
@@ -1922,6 +1954,8 @@ export class Queue {
 		} finally {
 			this.persisting.delete(rec.id);
 		}
+		const stopping = stopIfExplicitlyCanceled(rec);
+		if (stopping) await stopping;
 		return rec;
 	}
 
@@ -2771,6 +2805,30 @@ export class Queue {
 	}
 
 	// ---- user actions ----
+	async cancelQueuedPaidScope(scope: string) {
+		if (!paidScopes.get(scope)?.canceled) return;
+		const records = [...this.recs.values()].filter(
+			(record) => record.activityScope === scope && !this.persisting.has(record.id)
+		);
+		await Promise.all(
+			records.map(async (record) => {
+				if (queuedWithoutJobs(record)) await this.cancel(record.id, true);
+				else if (
+					record.state === 'canceled' &&
+					!record.requestStarted &&
+					!record.jobs.length &&
+					this.unsaved(record.id)
+				) {
+					const stored = await this.saveIf(record, queuedWithoutJobs);
+					if (stored) {
+						this.recs.set(stored.id, stored);
+						this.emit();
+					}
+				}
+			})
+		);
+	}
+
 	async cancel(id: string, queuedOnly = false) {
 		if (this.reloading)
 			await this.reloading.catch(() => {

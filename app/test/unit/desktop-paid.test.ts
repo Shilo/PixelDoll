@@ -31,6 +31,8 @@ const fixture = vi.hoisted(() => ({
 	failedWrite: false,
 	postInvoked: true,
 	cancelScope: vi.fn(),
+	cancelQueuedScope: vi.fn(),
+	scopeCanceled: false,
 	admit: vi.fn(),
 	start: vi.fn(async (_options?: { setTarget(id: string): Promise<void> }) => {}),
 	state: { key: 'fake-credential', keyRejected: false, balance: null },
@@ -43,11 +45,15 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({
 	getKeyRevision: () => fixture.revision
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
-	authorizePaidScope: vi.fn(() => () => ({ postInvoked: fixture.postInvoked })),
+	authorizePaidScope: vi.fn(() => () => ({
+		postInvoked: fixture.postInvoked,
+		canceledBeforeSubmit: fixture.scopeCanceled ? true : undefined
+	})),
 	cancelPaidScopeBeforeSubmit: fixture.cancelScope,
 	live: () => false,
 	queue: {
 		key: fixture.state.key,
+		cancelQueuedPaidScope: fixture.cancelQueuedScope,
 		role: 'leader',
 		snapshot: () => ({ jobs: fixture.jobs }),
 		subscribe: (listener: (snapshot: { role: string }) => void) => {
@@ -107,6 +113,8 @@ beforeEach(() => {
 	fixture.start.mockClear();
 	fixture.admit.mockReset();
 	fixture.cancelScope.mockReset();
+	fixture.cancelQueuedScope.mockReset();
+	fixture.scopeCanceled = false;
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.gens.length = 0;
@@ -367,6 +375,7 @@ describe('desktop paid tools', () => {
 					data: { activityId, canceled: true, providerRequestSent: false }
 				});
 			expect(fixture.cancelScope).toHaveBeenCalledOnce();
+			expect(fixture.cancelQueuedScope).toHaveBeenCalledExactlyOnceWith(activityId);
 			await expect(start('client-a')).resolves.toMatchObject({
 				data: { activityId, repeated: true, outcome: 'canceled', canceledBeforeSubmit: true }
 			});
@@ -377,6 +386,41 @@ describe('desktop paid tools', () => {
 		await vi.waitFor(async () =>
 			expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 })
 		);
+	});
+
+	test('the finishing operation saves cancellation if the first receipt write fails', async () => {
+		await approve('client-a', 5);
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		fixture.postInvoked = false;
+		fixture.cancelScope.mockImplementationOnce(() => {
+			fixture.scopeCanceled = true;
+			return 'canceled';
+		});
+		const { data } = await start('client-a');
+		const { activityId } = data as { activityId: string };
+		fixture.failedWrite = true;
+		try {
+			await expect(
+				paidTools.cancel_operation({ activityId }, signal(), 'client-a')
+			).rejects.toMatchObject({
+				code: 'busy',
+				message: expect.stringContaining('could not confirm the saved cancellation')
+			});
+		} finally {
+			fixture.failedWrite = false;
+			finish();
+		}
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).agentWork).toContainEqual(
+				expect.objectContaining({
+					activityId,
+					outcome: 'canceled',
+					canceledBeforeSubmit: true
+				})
+			)
+		);
+		expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 });
 	});
 
 	test('failed Move admission refunds the desktop budget and keeps its request ID available', async () => {

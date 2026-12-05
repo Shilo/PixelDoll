@@ -105,6 +105,45 @@ test('operation cancellation refuses once the first provider request has begun',
 	expect(close()).toEqual({ postInvoked: true, postCount: 1 });
 });
 
+test('canceling paid work settles a queued record without waiting for a paused scheduler', async () => {
+	const api = vi.fn(async () => ({}));
+	const h = await queueFixture(api);
+	const queue = await h.connect();
+	const close = h.authorizePaidScope(activityScope, () => true);
+	const job = await queue.enqueue(request, { activityScope });
+	const settled = queue.settled(job.id);
+	queue.paused = 'credits';
+	expect(h.cancelPaidScopeBeforeSubmit(activityScope)).toBe('canceled');
+	await queue.cancelQueuedPaidScope(activityScope);
+	await expect(settled).resolves.toMatchObject({ state: 'canceled', requestStarted: false });
+	expect(h.records.get(job.id)?.state).toBe('canceled');
+	expect(api).not.toHaveBeenCalled();
+	expect(close()).toMatchObject({ postInvoked: false, canceledBeforeSubmit: true });
+});
+
+test('canceling paid work cannot consume an existing result or interrupt its reuse', async () => {
+	const api = vi.fn(async () => ({}));
+	const h = await queueFixture(api);
+	const queue = await h.connect();
+	const prior = await queue.enqueue(request);
+	await queue.tick();
+	expect(h.records.get(prior.id)?.state).toBe('done');
+
+	const close = h.authorizePaidScope(activityScope, () => true);
+	expect(h.cancelPaidScopeBeforeSubmit(activityScope)).toBe('canceled');
+	await expect(queue.enqueue(request, { activityScope })).rejects.toThrow(
+		/canceled this operation/
+	);
+	close();
+
+	const reuseScope = 'paid:uses-existing-work';
+	const closeReuse = h.authorizePaidScope(reuseScope, () => true);
+	expect((await queue.enqueue(request, { activityScope: reuseScope })).id).toBe(prior.id);
+	expect(h.cancelPaidScopeBeforeSubmit(reuseScope)).toBe('reused');
+	expect(closeReuse()).toEqual({ postInvoked: false, postCount: 0 });
+	expect(api).toHaveBeenCalledOnce();
+});
+
 test('revokes a local assistant POST at the send marker and guards it without an adapter', async () => {
 	vi.stubGlobal('window', {});
 	const api = vi.fn(async () => ({}));

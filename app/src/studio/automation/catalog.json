@@ -1775,7 +1775,7 @@
 	{
 		"name": "cancel_operation",
 		"title": "Cancel unsent operation",
-		"description": "Cancel this connection’s paid operation by its Activity ID before any provider request is sent. Use get_activity if submission already began. Repeating a successful cancellation recovers that outcome.",
+		"description": "Cancel this connection's paid operation by its Activity ID before it sends a provider request or starts using existing provider work. Check get_activity if either boundary has passed. Repeating a confirmed cancellation recovers that outcome.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

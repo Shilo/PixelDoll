@@ -60,7 +60,7 @@ A desktop budget belongs to the requesting AI app's MCP connection. If the app u
 
 Have the client generate a random v4 UUID for `requestId` before any paid start and retain it with the exact tool arguments. If it loses its connection, it can call `get_activity` with the original activity ID, or repeat that exact request and UUID to recover the retained receipt. A paid request already sent can finish or charge. If neither recovery identifier is available, check **Activity** in PixelDoll before asking for new work. Follow-up requests with a different ID can start new paid work and need a current budget.
 
-Use `cancel_operation` with the Activity ID to stop work started by the same connection before its first provider request. The cancellation receipt is safe to replay. If a provider request already began, check **Activity** for its outcome and charges.
+Use `cancel_operation` with the Activity ID to stop work started by the same connection before it sends a provider request or starts using an existing result. Replay a confirmed cancellation to recover its receipt. If submission already began or PixelDoll could not confirm that it saved the cancellation, check **Activity** before retrying.
 
 When `requestId` is omitted, PixelDoll deduplicates identical arguments across connections. Review the original receipt in **Activity**, then supply a new random v4 UUID if you intend to buy the same work again.
 

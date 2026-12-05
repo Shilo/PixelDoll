@@ -851,17 +851,31 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 			'PixelDoll already started a provider request for this operation. Check get_activity for its status and charges.',
 			'not_ready'
 		);
+	if (result === 'reused')
+		throw new AgentError(
+			'This operation is already using existing provider work. Check get_activity for its outcome.',
+			'not_ready'
+		);
 	if (result === 'inactive')
 		throw new AgentError(
 			'This operation no longer has active work to cancel. Check get_activity.',
 			'not_ready'
 		);
-	const canceled = requireReceipt(
-		await saveReceipt(key, receipt, {
-			outcome: 'canceled',
-			canceledBeforeSubmit: true
-		})
-	);
+	let canceled: StoredReceipt;
+	try {
+		await queue.cancelQueuedPaidScope(receipt.activityId);
+		canceled = requireReceipt(
+			await saveReceipt(key, receipt, {
+				outcome: 'canceled',
+				canceledBeforeSubmit: true
+			})
+		);
+	} catch {
+		throw new AgentError(
+			'PixelDoll blocked further requests but could not confirm the saved cancellation. Check get_activity before retrying.',
+			'busy'
+		);
+	}
 	if (!canceled.canceledBeforeSubmit)
 		throw new AgentError(
 			'The operation finished before cancellation was saved. Check get_activity.',

@@ -72,7 +72,7 @@ The catalog has **49 tool definitions**. Read the [machine-readable input schema
 |  46 | `export_move`                 | `characterId`, `clipId`                 | Write the selected editable Move or State ZIP using a supported desktop picker.                                                                                               |
 |  47 | `import_assets_from_zip`      | `characterId`, `kind`                   | Desktop picker and Studio review for assets. Selection, fit decisions, and any paid work require Studio.                                                                      |
 |  48 | `inspect_local_character_zip` | `fileName`                              | Read the ZIP checksum, Wardrobe item IDs and available State IDs and compatibility from an approved folder, without writing to the library.                                    |
-|  49 | `cancel_operation`           | `activityId`                            | Stop the connection's own paid operation before its first provider request starts. Recover the cancellation receipt on retry.                                                  |
+|  49 | `cancel_operation`           | `activityId`                            | Stop the connection's own paid operation before a provider request starts or an existing result is reused. Recover the confirmed cancellation receipt on retry.              |
 
 ## Workflow coverage and proposed tools
 
