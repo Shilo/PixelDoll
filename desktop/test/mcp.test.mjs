@@ -1433,6 +1433,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		`));
 		assert.equal(await cdp.evaluate(`[...(${importFolder}).querySelectorAll('button')]
 			.some((button) => /reconnect/i.test(button.textContent))`), false);
+		errorMatching(await runTool(b, 'inspect_local_character_zip', nativeInput), /Ask the user to choose the folder/i);
 		await cdp.evaluate(`[...(${importFolder}).querySelectorAll('button')]
 			.find((button) => button.textContent.trim() === 'Remove access').click()`);
 		await until('native ZIP folder revoked', async () => (await cdp.invoke('desktop_import_folder_status')) === null);

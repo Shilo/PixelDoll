@@ -46,7 +46,7 @@ jobs:
       - name: Build isolated desktop pair
         run: npm run build:isolated -- --no-bundle
         working-directory: desktop
-      - name: Test native folder grants and ZIP delivery
+      - name: Test native folder grants and ZIP filesystem operations
         shell: pwsh
         working-directory: desktop
         run: |

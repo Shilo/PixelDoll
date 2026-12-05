@@ -41,10 +41,13 @@ pub fn initialize_fixture_grant(app: &AppHandle) -> Result<(), &'static str> {
 }
 
 fn current_grant(app: &AppHandle, expected: Uuid) -> Result<Grant, &'static str> {
-    agent_folder::read_grant(&grant_path(app)?)
+    let grant = agent_folder::read_grant(&grant_path(app)?)
         .map_err(|_| UNAVAILABLE)?
-        .filter(|grant| grant.id == expected)
-        .ok_or(EXPIRED)
+        .ok_or(EXPIRED)?;
+    if grant.id != expected {
+        return Err("import_folder_changed");
+    }
+    Ok(grant)
 }
 
 async fn folder_work<T: Send + 'static>(
@@ -185,11 +188,16 @@ pub async fn desktop_read_agent_zip(
 pub async fn desktop_check_import_grant(
     window: WebviewWindow,
     grant_id: Uuid,
+    check_folder: bool,
 ) -> Result<(), &'static str> {
+    if check_folder {
+        let grant = folder_work(&window, move |app, _| current_grant(app, grant_id)).await?;
+        async_runtime::spawn_blocking(move || grant.reopen().map(|_| ()).map_err(|_| EXPIRED))
+            .await
+            .map_err(|_| UNAVAILABLE)??;
+    }
     folder_work(&window, move |app, _| {
-        current_grant(app, grant_id)?
-            .reopen()
-            .map_err(|_| EXPIRED)?;
+        current_grant(app, grant_id)?;
         Ok(())
     })
     .await

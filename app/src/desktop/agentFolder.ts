@@ -25,12 +25,23 @@ interface NativeFolderStatus {
 	ready: boolean;
 }
 
-const nativeStatus = () => invoke<NativeFolderStatus | null>('desktop_import_folder_status');
+async function nativeStatus() {
+	try {
+		return await invoke<NativeFolderStatus | null>('desktop_import_folder_status');
+	} catch {
+		throw new AgentError('Could not read the approved folder settings.', 'failed');
+	}
+}
 
 async function usesNativeFolder() {
 	if (supportsAgentFolder()) return false;
 	if (supportsAgentFolder(true)) {
-		const build = await invoke<DesktopRendererBuild>('desktop_build');
+		const build = await invoke<DesktopRendererBuild>('desktop_build').catch(() => {
+			throw new AgentError(
+				'Could not check whether this desktop app supports approved folders.',
+				'failed'
+			);
+		});
 		if (build.rendererFeatures?.includes('agent-import-folder')) return true;
 	}
 	throw new AgentError(
@@ -79,6 +90,12 @@ const folderNeeded = (native = false) =>
 			? 'Ask the user to choose the folder in Settings > AI apps.'
 			: 'Ask the user to reconnect or choose the folder in Settings > AI apps.',
 		'needs_user'
+	);
+
+const folderChanged = () =>
+	new AgentError(
+		'The approved folder changed during this call. Inspect the ZIP in the new folder before importing.',
+		'not_ready'
 	);
 
 async function currentGrant(expected?: string) {
@@ -167,16 +184,21 @@ async function readNativeZip(name: string, signal: AbortSignal) {
 		const file = new File([contents], name);
 		return {
 			file,
-			commit: <T>(save: () => Promise<T>) =>
-				navigator.locks.request(LOCK, { signal }, async () => {
-					await verifyNativeGrant(grantId);
+			commit: async <T>(save: () => Promise<T>) => {
+				// Filesystem checks may stall. Only the grant check and save need to exclude revocation.
+				await verifyNativeGrant(grantId, true);
+				checkAbort(signal);
+				return navigator.locks.request(LOCK, { signal }, async () => {
+					await verifyNativeGrant(grantId, false);
 					checkAbort(signal);
 					return save();
-				})
+				});
+			}
 		};
 	} catch (error) {
 		checkAbort(signal);
 		if (error === 'import_folder_expired') throw folderNeeded(true);
+		if (error === 'import_folder_changed') throw folderChanged();
 		if (error === 'import_zip_delivery_failed')
 			throw new AgentError(
 				'PixelDoll did not receive the ZIP from the approved folder. Try the same request again.',
@@ -199,11 +221,12 @@ async function readNativeZip(name: string, signal: AbortSignal) {
 	}
 }
 
-async function verifyNativeGrant(grantId: string) {
+async function verifyNativeGrant(grantId: string, checkFolder: boolean) {
 	try {
-		await invoke('desktop_check_import_grant', { grantId });
+		await invoke('desktop_check_import_grant', { grantId, checkFolder });
 	} catch (error) {
 		if (error === 'import_folder_expired') throw folderNeeded(true);
+		if (error === 'import_folder_changed') throw folderChanged();
 		throw new AgentError('Could not verify the approved folder before saving.', 'failed');
 	}
 }

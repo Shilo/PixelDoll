@@ -34,6 +34,13 @@ const handle = {
 };
 const choose = vi.fn(async () => handle);
 const read = (name = file.name) => readAgentZip(name, new AbortController().signal);
+const lock = vi.fn(
+	async (
+		_name: string,
+		options: LockOptions | (() => Promise<unknown>),
+		callback?: () => Promise<unknown>
+	) => (typeof options === 'function' ? options() : callback?.())
+);
 
 beforeEach(() => {
 	grant.value = undefined;
@@ -41,13 +48,7 @@ beforeEach(() => {
 	browserPicker.mockReturnValue(true);
 	vi.stubGlobal('showDirectoryPicker', choose);
 	vi.stubGlobal('navigator', {
-		locks: {
-			request: async (
-				_name: string,
-				options: LockOptions | (() => Promise<unknown>),
-				callback?: () => Promise<unknown>
-			) => (typeof options === 'function' ? options() : callback?.())
-		}
+		locks: { request: lock }
 	});
 });
 afterEach(() => {
@@ -121,8 +122,8 @@ test.each(['binary', 'fallback'] as const)(
 					args.bytes.onmessage(delivery === 'binary' ? Uint8Array.from(bytes).buffer : bytes);
 					break;
 				case 'desktop_check_import_grant':
-					expect(args).toEqual({ grantId: status.id });
-					throw 'import_folder_expired';
+					expect(args.grantId).toBe(status.id);
+					if (!args.checkFolder) throw 'import_folder_expired';
 			}
 		});
 		expect(await agentFolderStatus()).toMatchObject(status);
@@ -136,6 +137,50 @@ test.each(['binary', 'fallback'] as const)(
 		expect(choose).not.toHaveBeenCalled();
 	}
 );
+
+test('revocation can finish while the native save-time filesystem check is stalled', async () => {
+	browserPicker.mockReturnValue(false);
+	let resumeCheck: () => void = () => {
+		throw new Error('The filesystem check did not start.');
+	};
+	let revoked = false;
+	invoke.mockImplementation(async (command, args) => {
+		switch (command) {
+			case 'desktop_build':
+				return { rendererFeatures: ['agent-import-folder'] };
+			case 'desktop_import_folder_status':
+				return { id: 'original-grant', name: 'Exchange', ready: true };
+			case 'desktop_read_agent_zip':
+				args.bytes.onmessage(Uint8Array.of(80, 75, 3, 4).buffer);
+				return;
+			case 'desktop_remove_import_folder':
+				revoked = true;
+				return;
+			case 'desktop_check_import_grant':
+				if (args.checkFolder)
+					return new Promise<void>((resolve) => {
+						resumeCheck = resolve;
+					});
+				if (revoked) throw 'import_folder_expired';
+		}
+	});
+	const zip = await read();
+	const save = vi.fn();
+	const committing = zip.commit(save);
+	expect(invoke).toHaveBeenLastCalledWith('desktop_check_import_grant', {
+		grantId: 'original-grant',
+		checkFolder: true
+	});
+	expect(lock).not.toHaveBeenCalled();
+	await revokeAgentFolder();
+	expect(revoked).toBe(true);
+	resumeCheck();
+	await expect(committing).rejects.toMatchObject({
+		code: 'needs_user',
+		message: 'Ask the user to choose the folder in Settings > AI apps.'
+	});
+	expect(save).not.toHaveBeenCalled();
+});
 
 test('native intake stops waiting if Tauri completes the command without delivering the ZIP', async () => {
 	vi.useFakeTimers();
