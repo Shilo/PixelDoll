@@ -7,7 +7,7 @@ import {
 import { connectedHint } from '../../lib/sync/connection.ts';
 import { removeProject, restoreDeletedAsset, restoreDeletedCharacter } from '../state.svelte.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
+import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
 
 const list_trash: ToolHandler = async (args, signal) => {
 	await ready(signal);
@@ -123,7 +123,7 @@ const trash_character: ToolHandler = async (args, signal) => {
 	}
 };
 
-const restore_asset_from_trash: ToolHandler = async (args, signal) => {
+const restore_asset_from_trash: ToolHandler = async (args, signal): Promise<ToolResult> => {
 	const id = String(args.trashId);
 	const characterId = String(args.characterId);
 	if (!id.startsWith(RECENTLY_DELETED_PREFIX))
@@ -147,7 +147,28 @@ const restore_asset_from_trash: ToolHandler = async (args, signal) => {
 					);
 			}
 		});
-		return { data: { trashId: id, ...result, saved: true } };
+		const data = {
+			trashId: id,
+			characterId: result.characterId,
+			kind: result.kind,
+			name: result.name,
+			saved: true
+		};
+		switch (result.kind) {
+			case 'outfit':
+				return { data: { ...data, outfitId: result.outfitId } };
+			case 'move':
+				return { data: { ...data, clipId: result.clipId } };
+			case 'items':
+				return {
+					data: {
+						...data,
+						itemsRestored: result.itemsRestored,
+						outfitsUpdated: result.outfitsUpdated,
+						skipped: result.skipped
+					}
+				};
+		}
 	} catch (error) {
 		if (error instanceof LocalizedError) {
 			switch (error.translation.key) {
