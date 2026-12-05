@@ -169,7 +169,7 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Confirm Release A is on main with providers disabled and that the live home page links to the privacy policy.
 - [ ] Confirm production provider approval and configuration, then verify OAuth, refresh, and provider API requests from the deployed web origin. The public Cloud Sync settings still show no sign-in configuration. Keep the localhost pilot overrides out of the release.
 - [x] Publish the Google OAuth app. The live Audience page shows External and In production. The Verification Center says scope verification is not required because the app requests no sensitive or restricted scopes.
-- [ ] Finish Google branding verification. Submitted it and observed Verification in progress on the Branding page.
+- [x] Finish Google branding verification. Published the verified branding and confirmed the console says it is being shown to users.
 - [x] Confirm Dropbox is a scoped App Folder app with additional users enabled and both redirect URIs registered. Saved the existing PixelDoll icons, publisher, description, website, and privacy policy in Dropbox Branding.
 - [x] Submit the Dropbox production application and request early review. Included a view-only screenshot of the live integration with the test account address redacted. The App Console says Awaiting review pending app eligibility.
 - [ ] Obtain Dropbox production approval. Dropbox normally reviews at 50 linked users. If early review is unavailable, use a limited rollout and track the 50-link threshold and two-week approval window. Keep Dropbox out of the unrestricted rollout until approved. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
