@@ -4474,6 +4474,7 @@
 		"agentFolderChoose": "Escolher pasta",
 		"agentFolderRevoke": "Remover acesso",
 		"agentFolderExpired": "Reconecte esta pasta para restaurar o acesso.",
+		"agentNativeFolderExpired": "Esta pasta está indisponível. Selecione-a novamente para restaurar o acesso.",
 		"agentFolderFailed": "Não foi possível alterar o acesso à pasta. Tente novamente.",
 		"addApp": "Adicionar",
 		"removeApp": "Remover configuração",

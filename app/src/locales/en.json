@@ -4469,6 +4469,7 @@
 		"agentFolderChoose": "Choose folder",
 		"agentFolderRevoke": "Remove access",
 		"agentFolderExpired": "Reconnect this folder to restore access.",
+		"agentNativeFolderExpired": "This folder is unavailable. Choose it again to restore access.",
 		"agentFolderFailed": "Could not update folder access. Try again.",
 		"addApp": "Add",
 		"removeApp": "Remove setup",

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { extname, isAbsolute, join, relative } from 'node:path';
@@ -1426,8 +1426,18 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		}));
 		assert.equal(nativeImport.review.itemCount, 0);
 		assert(data(await runTool(b, 'list_characters')).characters.some(({ id }) => id === nativeImport.characterId));
-		await cdp.invoke('desktop_remove_import_folder');
+		await rename(join(f.root, 'fixture-imports'), join(f.root, 'fixture-imports-moved'));
+		await cdp.invoke('desktop_show', { settings: true });
+		await until('the expired native folder message', () => cdp.evaluate(`
+			(${importFolder})?.querySelector('[role="status"]')?.textContent.includes('Choose it again')
+		`));
+		assert.equal(await cdp.evaluate(`[...(${importFolder}).querySelectorAll('button')]
+			.some((button) => /reconnect/i.test(button.textContent))`), false);
+		await cdp.evaluate(`[...(${importFolder}).querySelectorAll('button')]
+			.find((button) => button.textContent.trim() === 'Remove access').click()`);
+		await until('native ZIP folder revoked', async () => (await cdp.invoke('desktop_import_folder_status')) === null);
 		errorMatching(await runTool(b, 'inspect_local_character_zip', nativeInput), /choose the folder/i);
+		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
 	} finally {
 		await cdp.evaluate('window.__restoreChromiumFolderPicker()');
 	}

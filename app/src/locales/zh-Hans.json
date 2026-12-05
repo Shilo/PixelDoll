@@ -4353,6 +4353,7 @@
 		"agentFolderChoose": "选择文件夹",
 		"agentFolderRevoke": "移除访问权限",
 		"agentFolderExpired": "请重新连接此文件夹以恢复访问。",
+		"agentNativeFolderExpired": "此文件夹不可用。请重新选择以恢复访问。",
 		"agentFolderFailed": "无法更改文件夹访问权限。请重试。",
 		"addApp": "添加",
 		"removeApp": "移除配置",

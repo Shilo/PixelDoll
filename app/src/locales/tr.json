@@ -4466,6 +4466,7 @@
 		"agentFolderChoose": "Klasör seç",
 		"agentFolderRevoke": "Erişimi kaldır",
 		"agentFolderExpired": "Erişimi yeniden sağlamak için bu klasörü yeniden bağlayın.",
+		"agentNativeFolderExpired": "Bu klasör kullanılamıyor. Erişimi yeniden sağlamak için klasörü tekrar seçin.",
 		"agentFolderFailed": "Klasör erişimi değiştirilemedi. Tekrar deneyin.",
 		"addApp": "Ekle",
 		"removeApp": "Kurulumu kaldır",

@@ -164,12 +164,18 @@ pub async fn desktop_read_agent_zip(
     filename: String,
     bytes: Channel<InvokeResponseBody>,
 ) -> Result<(), &'static str> {
+    let grant = folder_work(&window, move |app, _| current_grant(app, grant_id)).await?;
+    // Revoking the grant must stay available while the filesystem resolves the selected file.
+    let data = async_runtime::spawn_blocking(move || {
+        let dir = grant.reopen().map_err(|_| EXPIRED)?;
+        read_zip(&dir, &filename)
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)??;
     folder_work(&window, move |app, _| {
-        let dir = current_grant(app, grant_id)?
-            .reopen()
-            .map_err(|_| EXPIRED)?;
+        current_grant(app, grant_id)?;
         bytes
-            .send(InvokeResponseBody::Raw(read_zip(&dir, &filename)?))
+            .send(InvokeResponseBody::Raw(data))
             .map_err(|_| UNAVAILABLE)
     })
     .await

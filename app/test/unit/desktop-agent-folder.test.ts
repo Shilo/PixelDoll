@@ -19,7 +19,7 @@ vi.mock('../../src/lib/project-folder/links.ts', () => ({
 vi.mock('../../src/desktop/native.ts', () => ({
 	isDesktop: () => true,
 	invoke,
-	desktopChannel: (onmessage: (bytes: number[]) => void) => ({ onmessage })
+	desktopChannel: (onmessage: (bytes: ArrayBuffer | number[]) => void) => ({ onmessage })
 }));
 vi.mock('../../src/lib/project-folder/support.ts', () => ({
 	supportsFolderPublishing: browserPicker
@@ -50,7 +50,10 @@ beforeEach(() => {
 		}
 	});
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 
 test('only the Settings picker grants read access and canceling keeps the existing folder', async () => {
 	await expect(read()).rejects.toMatchObject({ code: 'needs_user' });
@@ -101,34 +104,53 @@ test('reconnect can request the existing folder without opening a new picker', a
 	expect((await read()).file).toBe(file);
 });
 
-test('native intake works without the browser picker and rechecks its grant before saving', async () => {
+test.each(['binary', 'fallback'] as const)(
+	'native %s intake rechecks its grant before saving',
+	async (delivery) => {
+		browserPicker.mockReturnValue(false);
+		const status = { id: 'native-grant', name: 'Exchange', ready: true };
+		const bytes = [80, 75, 3, 4, 255];
+		invoke.mockImplementation(async (command, args) => {
+			switch (command) {
+				case 'desktop_build':
+					return { rendererFeatures: ['agent-import-folder'] };
+				case 'desktop_import_folder_status':
+					return status;
+				case 'desktop_read_agent_zip':
+					expect(args).toMatchObject({ grantId: status.id, filename: file.name });
+					args.bytes.onmessage(delivery === 'binary' ? Uint8Array.from(bytes).buffer : bytes);
+					break;
+				case 'desktop_check_import_grant':
+					expect(args).toEqual({ grantId: status.id });
+					throw 'import_folder_expired';
+			}
+		});
+		expect(await agentFolderStatus()).toMatchObject(status);
+		const zip = await read();
+		expect([...new Uint8Array(await zip.file.arrayBuffer())]).toEqual(bytes);
+		const save = vi.fn();
+		await revokeAgentFolder();
+		expect(invoke).toHaveBeenLastCalledWith('desktop_remove_import_folder');
+		await expect(zip.commit(save)).rejects.toMatchObject({ code: 'needs_user' });
+		expect(save).not.toHaveBeenCalled();
+		expect(choose).not.toHaveBeenCalled();
+	}
+);
+
+test('native intake stops waiting if Tauri completes the command without delivering the ZIP', async () => {
+	vi.useFakeTimers();
 	browserPicker.mockReturnValue(false);
-	const status = { id: 'native-grant', name: 'Exchange', ready: true };
-	const bytes = [80, 75, 3, 4, 255];
-	invoke.mockImplementation(async (command, args) => {
-		switch (command) {
-			case 'desktop_build':
-				return { rendererFeatures: ['agent-import-folder'] };
-			case 'desktop_import_folder_status':
-				return status;
-			case 'desktop_read_agent_zip':
-				expect(args).toMatchObject({ grantId: status.id, filename: file.name });
-				args.bytes.onmessage(bytes);
-				break;
-			case 'desktop_check_import_grant':
-				expect(args).toEqual({ grantId: status.id });
-				throw 'import_folder_expired';
-		}
+	invoke.mockImplementation(async (command) => {
+		if (command === 'desktop_build') return { rendererFeatures: ['agent-import-folder'] };
+		if (command === 'desktop_import_folder_status')
+			return { id: 'grant', name: 'Exchange', ready: true };
 	});
-	expect(await agentFolderStatus()).toMatchObject(status);
-	const zip = await read();
-	expect([...new Uint8Array(await zip.file.arrayBuffer())]).toEqual(bytes);
-	const save = vi.fn();
-	await revokeAgentFolder();
-	expect(invoke).toHaveBeenLastCalledWith('desktop_remove_import_folder');
-	await expect(zip.commit(save)).rejects.toMatchObject({ code: 'needs_user' });
-	expect(save).not.toHaveBeenCalled();
-	expect(choose).not.toHaveBeenCalled();
+	const pending = expect(read()).rejects.toMatchObject({
+		code: 'failed',
+		message: expect.stringContaining('did not receive the ZIP')
+	});
+	await vi.advanceTimersByTimeAsync(30_001);
+	await pending;
 });
 
 test('only a missing ZIP reveals the name of the approved folder', async () => {

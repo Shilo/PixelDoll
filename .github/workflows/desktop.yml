@@ -46,6 +46,13 @@ jobs:
       - name: Build isolated desktop pair
         run: npm run build:isolated -- --no-bundle
         working-directory: desktop
+      - name: Test native folder grants and ZIP delivery
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $env:TAURI_CONFIG = Get-Content -Raw 'src-tauri/tauri.isolated.conf.json'
+          $env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'target/shell-isolated'
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features test-isolation agent_
       - name: Build hosted Studio fixture
         run: npm run build:pages
         working-directory: app

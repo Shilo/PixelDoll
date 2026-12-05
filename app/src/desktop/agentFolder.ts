@@ -12,6 +12,7 @@ import { desktopChannel, invoke, isDesktop, type DesktopRendererBuild } from './
 
 const LOCK = 'pixeldoll-desktop-agent-folder';
 const access = { mode: 'read' } as const;
+const CHANNEL_DELIVERY_TIMEOUT_MS = 30_000;
 
 export const supportsAgentFolder = (native = false) =>
 	isDesktop() &&
@@ -72,9 +73,11 @@ export async function revokeAgentFolder() {
 	);
 }
 
-const folderNeeded = () =>
+const folderNeeded = (native = false) =>
 	new AgentError(
-		'Ask the user to reconnect or choose the folder in Settings > AI apps.',
+		native
+			? 'Ask the user to choose the folder in Settings > AI apps.'
+			: 'Ask the user to reconnect or choose the folder in Settings > AI apps.',
 		'needs_user'
 	);
 
@@ -130,16 +133,28 @@ export async function readAgentZip(name: string, signal: AbortSignal) {
 async function readNativeZip(name: string, signal: AbortSignal) {
 	const folder = await nativeStatus();
 	checkAbort(signal);
-	if (!folder?.ready) throw folderNeeded();
+	if (!folder?.ready) throw folderNeeded(true);
 	const grantId = folder.id;
 	let abort: (() => void) | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let waitingForBytes = true;
 	try {
 		const data = new Promise<ArrayBuffer | number[]>((resolve, reject) => {
 			abort = () => reject(new AgentError('The call was canceled.', 'canceled'));
 			signal.addEventListener('abort', abort, { once: true });
 			try {
-				const bytes = desktopChannel(resolve);
-				void invoke('desktop_read_agent_zip', { grantId, filename: name, bytes }).catch(reject);
+				const bytes = desktopChannel<ArrayBuffer | number[]>((raw) => {
+					waitingForBytes = false;
+					resolve(raw);
+				});
+				void invoke('desktop_read_agent_zip', { grantId, filename: name, bytes }).then(() => {
+					// Tauri can complete the command before the WebView fetches the channel payload.
+					if (waitingForBytes)
+						timer = setTimeout(
+							() => reject('import_zip_delivery_failed'),
+							CHANNEL_DELIVERY_TIMEOUT_MS
+						);
+				}, reject);
 			} catch (error) {
 				reject(error);
 			}
@@ -161,7 +176,12 @@ async function readNativeZip(name: string, signal: AbortSignal) {
 		};
 	} catch (error) {
 		checkAbort(signal);
-		if (error === 'import_folder_expired') throw folderNeeded();
+		if (error === 'import_folder_expired') throw folderNeeded(true);
+		if (error === 'import_zip_delivery_failed')
+			throw new AgentError(
+				'PixelDoll did not receive the ZIP from the approved folder. Try the same request again.',
+				'failed'
+			);
 		if (error === 'import_zip_not_found')
 			throw new AgentError(
 				`That ZIP could not be found in the approved folder “${folder.name}”.`,
@@ -173,6 +193,8 @@ async function readNativeZip(name: string, signal: AbortSignal) {
 			throw new AgentError('Use the name of a ZIP directly in the approved folder.', 'invalid');
 		throw new AgentError('Could not read the ZIP in the approved folder.', 'failed');
 	} finally {
+		waitingForBytes = false;
+		clearTimeout(timer);
 		if (abort) signal.removeEventListener('abort', abort);
 	}
 }
@@ -181,7 +203,7 @@ async function verifyNativeGrant(grantId: string) {
 	try {
 		await invoke('desktop_check_import_grant', { grantId });
 	} catch (error) {
-		if (error === 'import_folder_expired') throw folderNeeded();
+		if (error === 'import_folder_expired') throw folderNeeded(true);
 		throw new AgentError('Could not verify the approved folder before saving.', 'failed');
 	}
 }

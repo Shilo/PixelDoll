@@ -4353,6 +4353,7 @@
 		"agentFolderChoose": "Pilih folder",
 		"agentFolderRevoke": "Hapus akses",
 		"agentFolderExpired": "Hubungkan kembali folder ini untuk memulihkan akses.",
+		"agentNativeFolderExpired": "Folder ini tidak tersedia. Pilih lagi untuk memulihkan akses.",
 		"agentFolderFailed": "Tidak dapat mengubah akses folder. Silakan coba lagi.",
 		"addApp": "Tambahkan",
 		"removeApp": "Hapus setelan",

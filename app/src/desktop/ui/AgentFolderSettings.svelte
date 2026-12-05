@@ -85,7 +85,7 @@
 						? 'desktop.agentExportExpired'
 						: folder.reconnect
 							? 'desktop.agentFolderExpired'
-							: 'desktop.agentFolderFailed'
+							: 'desktop.agentNativeFolderExpired'
 				)}
 			</p>
 		{/if}

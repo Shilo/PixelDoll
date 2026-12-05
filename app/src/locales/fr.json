@@ -4466,6 +4466,7 @@
 		"agentFolderChoose": "Choisir un dossier",
 		"agentFolderRevoke": "Retirer l’accès",
 		"agentFolderExpired": "Reconnectez ce dossier pour rétablir l’accès.",
+		"agentNativeFolderExpired": "Ce dossier est indisponible. Sélectionnez-le à nouveau pour rétablir l’accès.",
 		"agentFolderFailed": "Impossible de modifier l’accès au dossier. Réessayez.",
 		"addApp": "Ajouter",
 		"removeApp": "Retirer la configuration",

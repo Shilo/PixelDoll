@@ -4466,6 +4466,7 @@
 		"agentFolderChoose": "Ordner auswählen",
 		"agentFolderRevoke": "Zugriff entfernen",
 		"agentFolderExpired": "Verbinde diesen Ordner erneut, um den Zugriff wiederherzustellen.",
+		"agentNativeFolderExpired": "Dieser Ordner ist nicht verfügbar. Wähle ihn erneut aus, um den Zugriff wiederherzustellen.",
 		"agentFolderFailed": "Der Ordnerzugriff konnte nicht geändert werden. Versuche es erneut.",
 		"addApp": "Hinzufügen",
 		"removeApp": "Einrichtung entfernen",

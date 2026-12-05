@@ -4466,6 +4466,7 @@
 		"agentFolderChoose": "Elegir carpeta",
 		"agentFolderRevoke": "Quitar acceso",
 		"agentFolderExpired": "Vuelve a conectar esta carpeta para recuperar el acceso.",
+		"agentNativeFolderExpired": "Esta carpeta no está disponible. Vuelve a seleccionarla para recuperar el acceso.",
 		"agentFolderFailed": "No se pudo cambiar el acceso a la carpeta. Inténtalo de nuevo.",
 		"addApp": "Añadir",
 		"removeApp": "Quitar configuración",
