@@ -34,7 +34,7 @@ For a large character, `inspect_character` provides a `pagination` entry for eac
 
 To save a frame as a State, open the editable character and call `capture_state` with its ID, a saved Move or State ID, the zero-based index into `inspect_character`’s `playback` array, and a new State name. To render that pose first, pass the playback entry’s `cell` to `render_frames`. Capture uses the saved body artwork, selects the new State in Studio, and costs no PixelLab generations. The result includes the saved State ID and source cell. If a reply is lost, retry with the same name and inspect any matching State before choosing another name.
 
-To start a Move from a saved pose, pass `startFrom` with the source `clip` ID and `cell` number to `add_move`. For a State with one cell, use `0`. Run a dry run first and pass its `quote` as `expectedQuote` when starting the approved work. If the source changes, run a fresh dry run and review the new quote.
+To start a Move from a saved pose, pass `startFrom` with the source `clip` ID and a `cell` from its reported playback to `add_move`. For a State with one cell, use `0`. For Standing, omit `startFrom`. Run a dry run first and pass its `quote` as `expectedQuote` when starting the approved work. If the source changes, run a fresh dry run and review the new quote.
 
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 

@@ -3,6 +3,7 @@ import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { pngSize } from '../../../lib/image/png.ts';
 import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
+import { DEFAULT_MOVE } from '../../../lib/rig/rig.ts';
 import { setupRedoMoves } from '../../../lib/rig/setup.ts';
 import { loadProject, type StoredProject } from '../../../lib/store/project.ts';
 import * as db from '../../../lib/store/db.ts';
@@ -55,6 +56,7 @@ import {
 	moveFrames,
 	moveTemplate,
 	partialMoveTemplateIssue,
+	redrawModelFitsSource,
 	retainedTemplateRoutes
 } from '../../movePricing.ts';
 import {
@@ -341,10 +343,12 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		: drawn;
 	const selectedSource = args.startFrom as (MoveSourceSelection & { cell: number }) | undefined;
 	if (selectedSource) {
+		if (selectedSource.clip === DEFAULT_MOVE)
+			throw new AgentError('Omit startFrom to use the character’s Standing pose.');
 		const clip = manifest.rig.animations.find(({ id }) => id === selectedSource.clip);
 		if (!clip) throw new AgentError('The starting clip is no longer saved.', 'not_found');
-		if (selectedSource.cell >= clip.cells)
-			throw new AgentError('Choose an available starting cell from inspect_character.');
+		if (!clip.frames.some(({ cell }) => cell === selectedSource.cell))
+			throw new AgentError('Choose a starting cell from the clip’s playback in inspect_character.');
 	}
 	const startFrom = selectedSource
 		? resolveMoveSource(manifest, selectedSource, dirs, false, rec.bodyFitting)
@@ -363,13 +367,6 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		);
 	}
 	const preferences = openingCreationSettings('moves');
-	const priorModel = dirs
-		.map((dir) => prior?.sources?.[dir]?.route)
-		.find((route) => route && route !== 'import');
-	const model =
-		moveModels.find((option) => option === args.model) ??
-		moveModels.find((option) => option === priorModel) ??
-		preferences.model;
 	const looping =
 		typeof args.loop === 'boolean'
 			? args.loop
@@ -381,6 +378,24 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	const description = prompt || prior?.source?.action_description || suggested || canonical;
 	const builtIn = (action || redraw) && description.trim() === canonical;
 	const motionAction = builtIn ? action || redraw : undefined;
+	const keptFrames = prior && dirs.length < drawn.length ? prior.cells : undefined;
+	const priorModels = dirs.flatMap((dir) => {
+		const route = moveModels.find((option) => option === prior?.sources?.[dir]?.route);
+		return route ? [route] : [];
+	});
+	const explicitModel = moveModels.find((option) => option === args.model);
+	let defaultModel = priorModels[0] ?? preferences.model;
+	if (selectedSource && prior && !explicitModel) {
+		const targetFrames =
+			keptFrames ?? moveFrames(manifest, { action: motionAction, frames: prior.cells });
+		defaultModel =
+			[...priorModels, 'skeleton-v3' as const, ...moveModels].find(
+				(option) =>
+					redrawModelFitsSource(option, true, motionAction) &&
+					moveFrameCounts(option, manifest.rig.cell.w).includes(targetFrames)
+			) ?? 'pixminimax';
+	}
+	const model = explicitModel ?? defaultModel;
 	const linked =
 		model === 'skeleton-v3' &&
 		!startFrom &&
@@ -396,7 +411,6 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	const access = linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined;
 	const motionSource = access?.source ?? 'standalone';
 	const counts = moveFrameCounts(model, manifest.rig.cell.w);
-	const keptFrames = prior && dirs.length < drawn.length ? prior.cells : undefined;
 	const frames =
 		args.frames ??
 		keptFrames ??
@@ -471,6 +485,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	};
 	if (selectedSource) {
 		price.startFrom = { clip: selectedSource.clip, cell: selectedSource.cell };
+		price.startingJointChecks = spec.approvedStartChecks;
 		const approval = await sha256(
 			stableStringify({
 				characterId,
@@ -484,6 +499,8 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 				price
 			})
 		);
+		if (args.dryRun !== true && !args.expectedQuote)
+			throw new AgentError('Run a dry run and pass its quote as expectedQuote.');
 		if (args.dryRun !== true && args.expectedQuote !== approval)
 			throw new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'busy');
 		price.quote = approval;

@@ -318,7 +318,7 @@ test('a chosen Move source needs a matching quote and remains pinned through adm
 		startFrom: { clip: 'walk', cell: 1 },
 		acceptWarnings: true
 	};
-	await expect(movePlan(args, signal)).rejects.toMatchObject({ code: 'busy' });
+	await expect(movePlan(args, signal)).rejects.toMatchObject({ code: 'invalid' });
 	const dryRun = await movePlan({ ...args, dryRun: true }, signal);
 	if (!('plan' in dryRun)) throw new Error('Expected a quote for the saved starting cell.');
 	expect(dryRun.plan.price.startFrom).toEqual(args.startFrom);
@@ -327,6 +327,9 @@ test('a chosen Move source needs a matching quote and remains pinned through adm
 	await expect(
 		movePlan({ ...args, startFrom: { clip: 'walk', cell: 0 }, expectedQuote }, signal)
 	).rejects.toMatchObject({ code: 'busy' });
+	await expect(
+		movePlan({ ...args, startFrom: { clip: DEFAULT_MOVE, cell: 0 }, dryRun: true }, signal)
+	).rejects.toMatchObject({ code: 'invalid', message: expect.stringContaining('Omit startFrom') });
 
 	const result = await movePlan({ ...args, expectedQuote }, signal);
 	if (!('plan' in result)) throw new Error('Expected the quoted Move plan.');
@@ -343,6 +346,54 @@ test('a chosen Move source needs a matching quote and remains pinned through adm
 	vi.mocked(db.get).mockResolvedValue(latest);
 	await expect(result.plan.start(launch('move'))).rejects.toMatchObject({ code: 'busy' });
 	expect(fixture.startMove).toHaveBeenCalledOnce();
+});
+
+test('a saved source quote includes missing joint checks and rejects changed joint input', async () => {
+	const walk = fixture.record!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	const joints = walk.sources!.south!;
+	joints.measured = joints.keypoints;
+	const args = {
+		characterId,
+		prompt: 'Jump forward in place',
+		model: 'skeleton-v3',
+		startFrom: { clip: walk.id, cell: 1 },
+		acceptWarnings: true
+	};
+	const fit = await movePlan({ ...args, dryRun: true }, signal);
+	if (!('plan' in fit)) throw new Error('Expected a quote for the fitted source.');
+	expect(fit.plan.price.startingJointChecks).toEqual([]);
+	delete walk.sources;
+	await expect(
+		movePlan({ ...args, expectedQuote: fit.plan.price.quote }, signal)
+	).rejects.toMatchObject({ code: 'busy' });
+	const unfitted = await movePlan({ ...args, dryRun: true }, signal);
+	if (!('plan' in unfitted)) throw new Error('Expected a quote with a joint check.');
+	expect(unfitted.plan.price.startingJointChecks).toEqual(['south']);
+	await unfitted.plan.start(launch('move'));
+	const spec = fixture.startMove.mock.calls[0][1] as MoveSpec;
+	expect(spec.approvedStartChecks).toEqual(['south']);
+	expect(unfitted.plan.maximum).toBe(Math.ceil(moveEstimate(fixture.record!.manifest, spec).gens));
+	walk.frames = walk.frames.filter(({ cell }) => cell !== 1);
+	await expect(movePlan({ ...args, dryRun: true }, signal)).rejects.toMatchObject({
+		code: 'invalid',
+		message: expect.stringContaining('playback')
+	});
+});
+
+test('an explicit pose redraw does not default to an incompatible prior skeleton model', async () => {
+	const walk = fixture.record!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	walk.sources!.south!.route = 'skeleton-v3';
+	const args = {
+		characterId,
+		redraw: 'walk',
+		prompt: 'Walk with extra weight',
+		startFrom: { clip: 'walk', cell: 1 },
+		acceptWarnings: true,
+		dryRun: true
+	};
+	const redraw = await movePlan(args, signal);
+	if (!('plan' in redraw)) throw new Error('Expected a quote for the redraw.');
+	expect(redraw.plan.price.model).toBe('pixminimax');
 });
 
 test('equipment automation runs the current missing-frame offer with review intact', async () => {

@@ -1727,4 +1727,25 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(cdp.mocks.creates, 2, 'Budget admission alone did not submit a generation.');
 	assert.deepEqual(cdp.mocks.unexpected, []);
 	t.diagnostic('The saved policy survived reload and two MCP clients could not reserve more than the shared limit.');
+
+	data(await runTool(observer, 'open_character', { characterId }));
+	const capture = data(await runTool(observer, 'capture_state', {
+		characterId, sourceClipId: renderArgs.move, frame: 0, name: 'Fixture starting pose'
+	}));
+	assert.equal(capture.saved, true);
+	assert.equal(capture.stateId, 'fixture-starting-pose');
+	const moveFromState = {
+		characterId, prompt: 'Leap forward', model: 'v3',
+		startFrom: { clip: capture.stateId, cell: 0 }, acceptWarnings: true
+	};
+	const moveQuote = data(await runTool(observer, 'add_move', { ...moveFromState, dryRun: true }));
+	assert.equal(moveQuote.started, false);
+	assert.deepEqual(moveQuote.startFrom, moveFromState.startFrom);
+	assert.match(moveQuote.quote, /^[a-f0-9]{64}$/);
+	errorMatching(await runTool(observer, 'add_move', {
+		...moveFromState, expectedQuote: '0'.repeat(64)
+	}), /fresh dry run/i);
+	assert.equal(cdp.mocks.creates, 2);
+	assert.deepEqual(cdp.mocks.unexpected, [], 'State capture and Move quoting sent no provider requests.');
+	t.diagnostic('MCP captured a saved frame, quoted a Move from it, and refused a mismatched quote.');
 });

@@ -103,6 +103,7 @@
 		moveMotionFrames,
 		moveTemplate,
 		partialMoveTemplateIssue,
+		redrawModelFitsSource,
 		retainedTemplateRoutes,
 		isAuthoredAction,
 		itemFitEstimate,
@@ -557,7 +558,7 @@
 	const fitsKept = (option: MoveAnimationModel) =>
 		keptFrames === undefined || moveFrameCounts(option, canvas).includes(keptFrames);
 	const fitsSource = (option: MoveAnimationModel) =>
-		option !== 'skeleton-v3' || !startFrom || (!describing && isAuthoredAction(action));
+		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
 	const model = $derived.by(() => {
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
 		if (!replacing) return preferences?.model ?? creationDefaults.moves.model;

@@ -26,7 +26,7 @@ import { hasCompleteCells } from '../lib/dress/dress.ts';
 import { itemAnimationSlot } from '../lib/items/slots.ts';
 import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import { characterReference, costBody } from './characterConfig.ts';
-import { defaultMoveFrameCount } from './moveAnimationOptions.ts';
+import { defaultMoveFrameCount, type MoveAnimationModel } from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
 import {
 	MOVE_TEMPLATES,
@@ -118,6 +118,12 @@ export function itemJointHashes(m: Manifest, spec: Pick<MoveSpec, 'id' | 'dirs'>
 /** Frames of a move: the authored table's length, or the text frame count. */
 export const isAuthoredAction = (action?: string): action is string =>
 	!!action && Object.hasOwn(ACTIONS, action);
+
+export const redrawModelFitsSource = (
+	model: MoveAnimationModel,
+	hasStartFrame: boolean,
+	action?: string
+) => model !== 'skeleton-v3' || !hasStartFrame || isAuthoredAction(action);
 /** The PixelLab template a Skeleton V3 move suggestion animates with, when the template can honor the request: the
  *  suggestion's own action (its text unedited, or the sheet would send no action), on a registered character (a resolved
  *  managed source, or a saved template move's spec, which has none), with no start frame, start reference or imported
