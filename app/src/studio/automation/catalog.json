@@ -456,7 +456,7 @@
 	{
 		"name": "edit_identity",
 		"title": "Edit saved name or Export ID",
-		"description": "Edit the open character's name or Export ID, or the name or Export ID of one of its saved items, Moves or States. Changes form one undo step. Read effective Export IDs with inspect_character.",
+		"description": "Edit the open character's name or Export ID, or the name or Export ID of one of its saved items, Moves or States. The result gives the effective Export ID. An edit with changed: false adds no undo step.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -467,8 +467,18 @@
 					"minLength": 1,
 					"maxLength": 200
 				},
-				"itemId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"clipId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"itemId": {
+					"type": "string",
+					"description": "ID from inspect_character items. Omit when editing the character or a clip.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Move or State ID from inspect_character moves.",
+					"minLength": 1,
+					"maxLength": 200
+				},
 				"name": {
 					"type": "string",
 					"description": "New display name. Omit to keep the current name.",

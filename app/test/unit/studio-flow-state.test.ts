@@ -2345,6 +2345,13 @@ describe('undo history', () => {
 		expect(s.doc.undo).toEqual([]);
 		await s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Pointy hat');
 		expect(s.doc.undo.map((step) => step.label)).toEqual([message('renameSheet.titleRenameItem')]);
+		await expect(
+			s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Pointy hat')
+		).resolves.toMatchObject({
+			name: 'Pointy hat',
+			changed: false
+		});
+		expect(s.doc.undo).toHaveLength(1);
 		await s.undo();
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Wizard hat');
 		expect(s.store.project!.manifest.items.find((i) => i.id === 'hat_wizard')!.name).toBe(
@@ -2358,6 +2365,16 @@ describe('undo history', () => {
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Other hat');
 		expect(s.ui.toast).toEqual(message('history.changed'));
 		expect(s.doc.undo).toEqual([]);
+	});
+
+	test('an unchanged clip identity reports the effective Export ID without an undo step', async () => {
+		const { s } = await opened('rig-a');
+		await expect(s.saveIdentity('rig-a', { moveId: 'walk' }, undefined, 'walk')).resolves.toEqual({
+			name: 'walk',
+			exportId: 'walk',
+			changed: false
+		});
+		expect(s.doc.undo).toHaveLength(0);
 	});
 
 	test('undo and redo restore the body name while preserving its reserved export ID', async () => {

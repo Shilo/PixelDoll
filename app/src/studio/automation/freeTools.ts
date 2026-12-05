@@ -18,7 +18,7 @@ import {
 } from '../../lib/compose/compose.ts';
 import { SWATCHES, recolor, variantRampOf } from '../../lib/dress/dress.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
-import { playbackClips } from '../../lib/runtime/timeline.js';
+import { clipKind, playbackClips } from '../../lib/runtime/timeline.js';
 import type { Engine, Item, Preset, Project } from '../../lib/store/manifest.ts';
 import { projectItemExportIds, savedCharacterExportId } from '../../lib/store/identity.ts';
 import { generationDetails } from '../../lib/store/generation.ts';
@@ -564,6 +564,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			id: a.id,
 			name: a.name ?? a.id,
 			exportId: clipExportIds.get(a.id) ?? a.id,
+			kind: clipKind(a),
 			frames: a.cells,
 			loop: a.loop,
 			loopIntent: a.moveLoop ?? null,
@@ -937,13 +938,19 @@ export const freeTools: Record<string, ToolHandler> = {
 			throw error;
 		}
 		if (!result) throw new AgentError('PixelDoll could not confirm the saved identity.', 'failed');
+		const warnings =
+			!itemId &&
+			!clipId &&
+			store.projects.some((project) => project.id !== id && project.exportId === result.exportId)
+				? [displayMessage(message('renameSheet.characterIdConflict'))]
+				: [];
 		return {
 			data: {
 				characterId: id,
 				itemId: itemId ?? null,
 				clipId: clipId ?? null,
-				name: result.name ?? null,
-				exportIdOverride: result.exportId ?? null,
+				...result,
+				warnings,
 				saved: true
 			}
 		};

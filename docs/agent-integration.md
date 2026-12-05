@@ -36,7 +36,7 @@ To save a frame as a State, open the editable character and call `capture_state`
 
 To start a Move from a saved pose, pass `startFrom` with the source `clip` ID and a `cell` from its reported playback to `add_move`. For a State with one cell, use `0`. For Standing, omit `startFrom`. Run a dry run first and pass its `quote` as `expectedQuote` when starting the approved work. If the source changes, run a fresh dry run and review the new quote.
 
-Use `edit_identity` to change a saved name or Export ID on the open character. Pass `itemId` for an item, or `clipId` for a Move or State. With both omitted, the edit applies to the character. The edit is undoable. `inspect_character` reports the effective Export IDs, including defaults for entries without an override.
+Use `edit_identity` to change a saved name or Export ID on the open character. Pass `itemId` for an item, or `clipId` for a Move or State. With both omitted, the edit applies to the character. The result reports the effective name and Export ID. An edit with `changed: false` adds no undo step. Check `warnings` for character Export IDs already used in the library.
 
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 

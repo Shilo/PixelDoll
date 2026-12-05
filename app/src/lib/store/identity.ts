@@ -285,7 +285,7 @@ export function editMoveIdentity(
 	if (name !== undefined) checkName(name);
 	const move = manifest.rig.animations.find((entry) => entry.id === moveId);
 	if (!move) throw new LocalizedError('The move no longer exists.', 'renameSheet.moveMissing');
-	if (exportId !== undefined) {
+	if (exportId !== undefined && !(moveId === DEFAULT_MOVE && exportId === 'standing')) {
 		if (!clearsStandingAlias(manifest.rig.animations, moveId, exportId))
 			checkMoveExportId(moveId, exportId);
 		if (moveExportIdTaken(manifest.rig.animations, moveId, exportId)) throw duplicateMoveExportId();

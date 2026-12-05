@@ -96,7 +96,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 			return view.project;
 		},
 		results: {},
-		projects: [{ id: 'fixture:s2' }, { id: 'rig-other' }]
+		projects: [{ id: 'fixture:s2' }, { id: 'rig-other', exportId: 'shared' }]
 	},
 	undo,
 	view,
@@ -146,14 +146,15 @@ test('identity edits select one saved target and preserve the transaction guard'
 	};
 	saveIdentity.mockImplementationOnce(async (_id, _target, name, exportId, checkWrite) => {
 		checkWrite();
-		return { name, exportId };
+		return { name, exportId, changed: true };
 	});
 	await expect(callTool('edit_identity', args, controller.signal)).resolves.toMatchObject({
 		data: {
 			characterId: doc.id,
 			itemId: args.itemId,
 			name: args.name,
-			exportIdOverride: 'pointy',
+			exportId: 'pointy',
+			changed: true,
 			saved: true
 		}
 	});
@@ -170,6 +171,21 @@ test('identity edits select one saved target and preserve the transaction guard'
 	});
 	await expect(callTool('edit_identity', args, controller.signal)).rejects.toMatchObject({
 		code: 'canceled'
+	});
+	const signal = new AbortController().signal;
+	await expect(
+		callTool('edit_identity', { ...args, clipId: 'walk' }, signal)
+	).rejects.toMatchObject({
+		code: 'invalid'
+	});
+	expect(saveIdentity).toHaveBeenCalledTimes(2);
+
+	doc.id = 'rig-open';
+	saveIdentity.mockResolvedValueOnce({ name: 'Adventurer', exportId: 'shared', changed: false });
+	await expect(
+		callTool('edit_identity', { characterId: doc.id, exportId: 'shared' }, signal)
+	).resolves.toMatchObject({
+		data: { exportId: 'shared', changed: false, warnings: ['renameSheet.characterIdConflict'] }
 	});
 });
 

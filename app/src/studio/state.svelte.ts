@@ -101,6 +101,8 @@ import {
 	editIdentity,
 	editMoveIdentity,
 	editOutfitIdentity,
+	moveExportId,
+	projectItemExportIds,
 	withDefaultItemExportIds
 } from '../lib/store/identity.ts';
 import type {
@@ -5356,6 +5358,7 @@ async function writeIdentity(
 	applySavedIdentity(projectId, of, request, updated.manifest!);
 	identityChannel?.postMessage({ projectId, ...of });
 	await refreshProjects();
+	return updated.manifest!;
 }
 /** Rename a character, item or move, or change its export ID, as one history step. Its Undo and Redo write the saved record
  *  only while it still holds the other side, so a newer rename (here or in another tab) is never overwritten. */
@@ -5368,7 +5371,7 @@ export async function saveIdentity(
 ) {
 	if (projectId.startsWith('fixture:')) return;
 	const sides: { from?: Identity; to?: Identity } = {};
-	await writeIdentity(projectId, of, (m) => {
+	const manifest = await writeIdentity(projectId, of, (m) => {
 		checkWrite?.();
 		sides.from = identityOf(m, of);
 		if (of.moveId) editMoveIdentity(m, of.moveId, name, exportId);
@@ -5376,7 +5379,18 @@ export async function saveIdentity(
 		sides.to = identityOf(m, of);
 	});
 	const { from, to } = sides;
-	if (!from || !to || stableStringify(from) === stableStringify(to)) return to;
+	if (!from || !to) return;
+	const clip = of.moveId && manifest.rig.animations.find(({ id }) => id === of.moveId);
+	const result = {
+		name: to.name ?? of.moveId ?? null,
+		exportId: clip
+			? moveExportId(clip, manifest.rig.animations)
+			: of.itemId
+				? (projectItemExportIds(manifest.items, manifest.rig.baseItem).get(of.itemId) ?? null)
+				: savedCharacterExportId(projectId, manifest.name, manifest.exportId),
+		changed: stableStringify(from) !== stableStringify(to)
+	};
+	if (!result.changed) return result;
 	pushStep(projectId, {
 		label: message(
 			of.moveId
@@ -5385,14 +5399,15 @@ export async function saveIdentity(
 					? 'renameSheet.titleRenameItem'
 					: 'renameSheet.titleRenameCharacter'
 		),
-		edit: (redo) =>
-			writeIdentity(projectId, of, (m) => {
+		edit: async (redo) => {
+			await writeIdentity(projectId, of, (m) => {
 				const [expect, target] = redo ? [from, to] : [to, from];
 				if (stableStringify(identityOf(m, of)) !== stableStringify(expect)) throw historyChanged();
 				putIdentity(m, projectId, of, target);
-			})
+			});
+		}
 	});
-	return to;
+	return result;
 }
 
 /** Save the description new moves use, as one history step that writes back only over the text it replaced. */
