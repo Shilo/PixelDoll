@@ -1779,6 +1779,20 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(cdp.mocks.unexpected, [], 'State capture and Move quoting sent no provider requests.');
 	t.diagnostic('MCP captured a saved frame, quoted a Move from it, and refused a mismatched quote.');
 
+	errorMatching(await runTool(observer, 'trash_clip', { characterId, clipId: 'default' }), /standing views/i);
+	const trashedState = data(await runTool(observer, 'trash_clip', { characterId, clipId: capture.stateId }));
+	assert.equal(trashedState.clipId, capture.stateId);
+	assert.equal(trashedState.movedToTrash, true);
+	const withoutState = data(await runTool(observer, 'inspect_character', { characterId }));
+	assert(!withoutState.moves.some(({ id }) => id === capture.stateId));
+	const restoredState = data(await runTool(observer, 'restore_asset_from_trash', {
+		characterId, trashId: trashedState.trashId
+	}));
+	assert.equal(restoredState.clipId, capture.stateId);
+	const recoveredState = data(await runTool(observer, 'inspect_character', { characterId }));
+	assert(recoveredState.moves.some(({ id, kind }) => id === capture.stateId && kind === 'state'));
+	t.diagnostic('MCP protected Standing and recovered a trashed State by its recovery ID.');
+
 	const trashed = data(await runTool(observer, 'trash_character', { characterId }));
 	assert.equal(trashed.movedToTrash, true);
 	assert.equal(trashed.characterId, characterId);

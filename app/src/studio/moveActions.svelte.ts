@@ -22,7 +22,13 @@ import * as db from '../lib/store/db.ts';
 import { assignNewClipExportId } from '../lib/store/identity.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import { copyMissingArtwork } from '../lib/store/workspace-mode.ts';
-import { deletedEntry, quotaError, type RecentlyDeleted } from '../lib/store/recently-deleted.ts';
+import {
+	deletedEntry,
+	quotaError,
+	RECENTLY_DELETED_PREFIX,
+	type RecentlyDeleted
+} from '../lib/store/recently-deleted.ts';
+import { studioHooks } from '../lib/sync/connection.ts';
 import { LocalizedError, message } from '../lib/message.ts';
 import { moveLabel } from './model.ts';
 import { clipNameId, sameClipName, withClipWriteLock } from './clipName.ts';
@@ -37,6 +43,7 @@ import {
 	ui,
 	gens,
 	flushSave,
+	notifyLibraryChanged,
 	openProject,
 	syncStoredProject,
 	pendingBodyMoveName,
@@ -337,8 +344,10 @@ async function captureStateUnlocked(
 	}
 }
 
-export function moveDeletionBlocked(id: string): LocalizedError | '' {
-	const manifest = store.project?.manifest;
+export function moveDeletionBlocked(
+	id: string,
+	manifest = store.project?.manifest
+): LocalizedError | '' {
 	if (!manifest?.rig.animations.some((move) => move.id === id))
 		return new LocalizedError('This move is no longer available.', 'moveRemoval.unavailable');
 	if (id === DEFAULT_MOVE)
@@ -369,7 +378,7 @@ export function moveDeletionBlocked(id: string): LocalizedError | '' {
 	return deletionBlocked(undefined, 'move');
 }
 
-export async function removeMove(id: string) {
+export async function removeMove(id: string, checkWrite?: db.CharacterRemovalGuard) {
 	const blocked = moveDeletionBlocked(id);
 	if (blocked) throw blocked;
 	const projectId = doc.id;
@@ -419,7 +428,17 @@ export async function removeMove(id: string) {
 					return record;
 				},
 				[],
-				(previous) => {
+				(previous, trash) => {
+					checkWrite?.(previous, trash);
+					if (checkWrite) {
+						const invalid = moveDeletionBlocked(id, previous?.manifest);
+						if (invalid) throw invalid;
+						if (!studioHooks.mayWrite(projectId))
+							throw new LocalizedError(
+								'Your latest changes could not be saved. Resolve the storage error, then try again.',
+								'history.saveFailed'
+							);
+					}
 					if (!previous?.manifest.rig.animations.some((clip) => clip.id === id)) return undefined;
 					const entry = deletedEntry({
 						kind: 'move',
@@ -430,7 +449,9 @@ export async function removeMove(id: string) {
 					});
 					kept = entry;
 					return { key: entry.id, record: entry };
-				}
+				},
+				[],
+				checkWrite ? RECENTLY_DELETED_PREFIX : undefined
 			)
 		);
 	} catch (error) {
@@ -438,6 +459,7 @@ export async function removeMove(id: string) {
 		throw error;
 	}
 	await refreshRecentlyDeleted();
+	if (checkWrite) notifyLibraryChanged(projectId);
 	if (doc.id === projectId) {
 		// Quietly: the deleted clip stays undoable from the history as well as the notice.
 		await openProject(projectId, { quiet: true });
@@ -451,4 +473,5 @@ export async function removeMove(id: string) {
 			action: () => void restoreDeleted(kept!.id)
 		});
 	else toast(label);
+	return kept;
 }

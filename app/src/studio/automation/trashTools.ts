@@ -6,6 +6,7 @@ import {
 	RECENTLY_DELETED_PREFIX
 } from '../../lib/store/recently-deleted.ts';
 import { connectedHint } from '../../lib/sync/connection.ts';
+import { removeMove } from '../moveActions.svelte.ts';
 import {
 	doc,
 	openingProjectId,
@@ -96,6 +97,15 @@ function requireLocalTrashRoom(records: readonly unknown[]) {
 		);
 }
 
+function checkOpenTrashTarget(characterId: string, signal: AbortSignal) {
+	checkAbort(signal);
+	if (doc.id !== characterId || openingProjectId())
+		throw new AgentError(
+			'Open the selected character with open_character, then try again.',
+			'not_ready'
+		);
+}
+
 function rethrowTrashRemoval(error: unknown): never {
 	if (error instanceof LocalizedError) {
 		switch (error.translation.key) {
@@ -146,23 +156,15 @@ const trash_wardrobe_item: ToolHandler = async (args, signal) => {
 	if (!characterId.startsWith('rig-'))
 		throw new AgentError('Choose a saved, editable character from list_characters.', 'unsupported');
 	await ready(signal);
-	const checkTarget = () => {
-		checkAbort(signal);
-		if (doc.id !== characterId || openingProjectId())
-			throw new AgentError(
-				'Open the selected character with open_character, then try again.',
-				'not_ready'
-			);
-	};
 	const missing = () =>
 		new AgentError(
 			'This item is no longer in the Wardrobe. Check list_trash if a prior call may have completed.',
 			'not_found'
 		);
-	checkTarget();
+	checkOpenTrashTarget(characterId, signal);
 	try {
 		const entry = await trashWardrobeSelection([itemId], new Map(), (record, records) => {
-			checkTarget();
+			checkOpenTrashTarget(characterId, signal);
 			const manifest = record?.manifest;
 			const item = manifest?.items.find((saved) => saved.id === itemId);
 			if (!manifest || !item) throw missing();
@@ -195,6 +197,60 @@ const trash_wardrobe_item: ToolHandler = async (args, signal) => {
 				'Check that the item is still on the open character and that its generation work is settled. Use inspect_character and get_activity.',
 				'not_ready'
 			);
+		rethrowTrashRemoval(error);
+	}
+};
+
+const trash_clip: ToolHandler = async (args, signal) => {
+	const characterId = String(args.characterId);
+	const clipId = String(args.clipId);
+	if (!characterId.startsWith('rig-'))
+		throw new AgentError('Choose a saved, editable character from list_characters.', 'unsupported');
+	await ready(signal);
+	checkOpenTrashTarget(characterId, signal);
+	try {
+		const entry = await removeMove(clipId, (record, records) => {
+			checkOpenTrashTarget(characterId, signal);
+			if (!record?.manifest)
+				throw new AgentError(
+					'This character is no longer saved. Check list_characters.',
+					'not_found'
+				);
+			requireLocalTrashRoom(records);
+		});
+		if (!entry) throw new AgentError('PixelDoll could not confirm the Trash entry.', 'failed');
+		return {
+			data: { characterId, clipId, trashId: entry.id, name: entry.name, movedToTrash: true }
+		};
+	} catch (error) {
+		if (error instanceof LocalizedError) {
+			switch (error.translation.key) {
+				case 'moveRemoval.unavailable':
+					throw new AgentError(
+						'The clip is no longer on this character. Check list_trash if a prior removal may have completed.',
+						'not_found'
+					);
+				case 'detailsSheet.notSaved':
+					throw new AgentError(error.message, 'not_found');
+				case 'moveRemoval.keepStanding':
+				case 'moveRemoval.keepOne':
+				case 'moveRemoval.required':
+					throw new AgentError(error.message, 'unsupported');
+				case 'moveRemoval.selectedCharacterChanged':
+				case 'moveRemoval.concurrentEdit':
+					throw new AgentError(
+						'Inspect the current character and retry if the clip is still the intended target.',
+						'not_ready'
+					);
+				case 'state.manageMovesInOtherTab':
+				case 'moveRemoval.resolveDrafts':
+				case 'state.finishBeforeMoveRemoval':
+					throw new AgentError(
+						'Pending work holds this edit. Check get_activity and finish or dismiss the work before retrying.',
+						'not_ready'
+					);
+			}
+		}
 		rethrowTrashRemoval(error);
 	}
 };
@@ -308,5 +364,6 @@ export const trashTools = {
 	restore_character_from_trash,
 	trash_character,
 	restore_asset_from_trash,
-	trash_wardrobe_item
+	trash_wardrobe_item,
+	trash_clip
 };

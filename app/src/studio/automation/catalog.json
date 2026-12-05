@@ -523,6 +523,37 @@
 		}
 	},
 	{
+		"name": "trash_clip",
+		"title": "Move a saved Move or State to Trash",
+		"description": "Move one saved Move or State on the open character to local Trash and return its recovery ID. Standing, the last clip, and poses required by saved items stay protected. Requires room in Trash and a library with Cloud Sync disconnected.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "clipId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "The open saved character ID from inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Move or State ID from moves in inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "trash_wardrobe_item",
 		"title": "Move a Wardrobe item to Trash",
 		"description": "Move one saved Wardrobe item on the open character to local Trash and return its recovery ID. Requires room in Trash and a library with Cloud Sync disconnected. For an item with dependent variants, review the removal in Studio.",
