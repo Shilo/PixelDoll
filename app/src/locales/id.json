@@ -3745,11 +3745,13 @@
 		},
 		"details": "Detail",
 		"billingCycles": {
-			"title": "Kuota paket",
-			"count": {
-				"other": "Cukup dalam {n} bulan"
+			"shortCount": {
+				"other": "{n} bulan penagihan"
 			},
-			"basis": "Tersisa {remaining} dengan kuota {allowance}. Perkiraan mengasumsikan kuota penuh tersedia setiap bulan.",
+			"count": {
+				"other": "Cukup dalam {n} bulan penagihan"
+			},
+			"basis": "Tersisa {remaining} dengan kuota {allowance}.",
 			"paidOnly": "Pilih paket berbayar untuk mengetahui berapa bulan yang diperlukan.",
 			"noWork": "Tidak perlu generasi"
 		},

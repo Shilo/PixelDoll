@@ -3848,12 +3848,15 @@
 		},
 		"details": "Détails",
 		"billingCycles": {
-			"title": "Quota du forfait",
-			"count": {
-				"one": "Tient dans {n} mois",
-				"other": "Tient dans {n} mois"
+			"shortCount": {
+				"one": "{n} mois de facturation",
+				"other": "{n} mois de facturation"
 			},
-			"basis": "Il reste {remaining} à raison de {allowance}. Le calcul suppose un quota complet chaque mois.",
+			"count": {
+				"one": "Tient dans {n} mois de facturation",
+				"other": "Tient dans {n} mois de facturation"
+			},
+			"basis": "Il reste {remaining} à raison de {allowance}.",
 			"paidOnly": "Choisissez un forfait payant pour savoir de combien de mois vous aurez besoin.",
 			"noWork": "Aucune génération nécessaire"
 		},

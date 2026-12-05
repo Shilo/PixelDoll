@@ -3848,12 +3848,15 @@
 		},
 		"details": "Details",
 		"billingCycles": {
-			"title": "Tarifkontingent",
-			"count": {
-				"one": "Passt in {n} Monat",
-				"other": "Passt in {n} Monate"
+			"shortCount": {
+				"one": "{n} Abrechnungsmonat",
+				"other": "{n} Abrechnungsmonate"
 			},
-			"basis": "Noch {remaining} bei {allowance}. Das volle Kontingent pro Monat wird vorausgesetzt.",
+			"count": {
+				"one": "Passt in {n} Abrechnungsmonat",
+				"other": "Passt in {n} Abrechnungsmonate"
+			},
+			"basis": "Noch {remaining} bei {allowance}.",
 			"paidOnly": "Wähle einen kostenpflichtigen Tarif, um zu sehen, wie viele Monate du brauchst.",
 			"noWork": "Keine Generierungen nötig"
 		},

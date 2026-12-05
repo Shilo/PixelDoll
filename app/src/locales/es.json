@@ -3848,12 +3848,15 @@
 		},
 		"details": "Detalles",
 		"billingCycles": {
-			"title": "Cuota del plan",
-			"count": {
-				"one": "Cabe en {n} mes",
-				"other": "Cabe en {n} meses"
+			"shortCount": {
+				"one": "{n} mes de facturación",
+				"other": "{n} meses de facturación"
 			},
-			"basis": "Quedan {remaining} con {allowance}. Se supone que la cuota completa está disponible cada mes.",
+			"count": {
+				"one": "Cabe en {n} mes de facturación",
+				"other": "Cabe en {n} meses de facturación"
+			},
+			"basis": "Quedan {remaining} con {allowance}.",
 			"paidOnly": "Elige un plan de pago para saber cuántos meses necesitarás.",
 			"noWork": "No hacen falta generaciones"
 		},

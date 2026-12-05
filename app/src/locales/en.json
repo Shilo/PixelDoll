@@ -3851,12 +3851,15 @@
 		},
 		"details": "Details",
 		"billingCycles": {
-			"title": "Plan allowance",
-			"count": {
-				"one": "Fits in {n} month",
-				"other": "Fits in {n} months"
+			"shortCount": {
+				"one": "{n} billing month",
+				"other": "{n} billing months"
 			},
-			"basis": "{remaining} remaining at {allowance}. Assumes a full allowance each month.",
+			"count": {
+				"one": "Fits in {n} billing month",
+				"other": "Fits in {n} billing months"
+			},
+			"basis": "{remaining} remaining at {allowance}.",
 			"paidOnly": "Choose a paid plan to see how many months you’ll need.",
 			"noWork": "No gens needed"
 		},

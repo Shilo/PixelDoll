@@ -3745,11 +3745,13 @@
 		},
 		"details": "详情",
 		"billingCycles": {
-			"title": "方案额度",
-			"count": {
-				"other": "{n} 个月的额度足够"
+			"shortCount": {
+				"other": "{n} 个计费月"
 			},
-			"basis": "还需 {remaining}，额度为 {allowance}。计算假设每个月都可使用全部额度。",
+			"count": {
+				"other": "{n} 个计费月的额度足够"
+			},
+			"basis": "还需 {remaining}，额度为 {allowance}。",
 			"paidOnly": "请选择付费方案来查看需要几个月的额度。",
 			"noWork": "无需生成"
 		},

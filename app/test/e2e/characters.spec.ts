@@ -574,17 +574,21 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await expect(estimate.getByText('Estimate for 1 new character', { exact: true })).toBeVisible();
 	await expect(estimate.getByRole('spinbutton', { name: 'Additional states' })).toHaveValue('0');
 	await expect(estimate.getByText('Standing is included with the character.')).toBeVisible();
+	const readout = estimate.locator('.readout');
+	await expect(readout).toContainText(/gens? · 1 billing month/);
 	const details = estimate.locator('details.details > summary');
 	await details.click();
-	const quota = estimate.locator('.line').filter({ hasText: 'Plan allowance' });
-	await expect(quota).toContainText('Fits in 1 month');
+	const quota = estimate.locator('.receipt > .line').first();
+	await expect(quota).toContainText('Fits in 1 billing month');
 	const tier = estimate.getByRole('combobox', { name: /^Tier/ });
 	await tier.selectOption('0');
+	await expect(readout).not.toContainText('billing month');
 	await expect(quota).toContainText('Choose a paid plan to see how many months you’ll need.');
 	await tier.selectOption('2');
 	await expect(quota).toContainText('5,000 gens / month');
 	await estimate.getByRole('spinbutton', { name: 'Characters', exact: true }).fill('3000');
-	await expect(quota).toContainText(/Fits in [\d,]+ months/);
+	await expect(readout).toContainText(/gens? · [\d,]+ billing months/);
+	await expect(quota).toContainText(/Fits in [\d,]+ billing months/);
 	await reset.click();
 	await details.click();
 	const cents = async () => Math.round(Number((await amount.textContent())!.slice(1)) * 100);
@@ -605,12 +609,13 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 		true
 	);
 	expect(report).toContain('\n-# Estimate for 3 new characters\n');
+	expect(report).toMatch(/gens? · 1 billing month\n/);
 	expect(report).toContain('\n### Settings\n');
 	expect(report).toContain('\n- Characters · 3\n');
 	expect(report).toContain(
 		'\n- Additional states · 0 · Standing is included with the character.\n'
 	);
-	expect(report).toContain('\n- Plan allowance · Fits in 1 month · ');
+	expect(report).toContain('\n- Fits in 1 billing month · ');
 	expect(report).toMatch(/\n- Moves · 1 move · \*\*\$\d+\.\d\d\*\* · [\d.,]+ gens?\n  - /);
 	// A much bigger planned character crosses the item design price bands (a 160 px frame).
 	const three = await cents();

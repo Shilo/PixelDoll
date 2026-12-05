@@ -3848,12 +3848,15 @@
 		},
 		"details": "Ayrıntılar",
 		"billingCycles": {
-			"title": "Plan kotası",
-			"count": {
-				"one": "{n} aya sığar",
-				"other": "{n} aya sığar"
+			"shortCount": {
+				"one": "{n} fatura ayı",
+				"other": "{n} fatura ayı"
 			},
-			"basis": "{allowance} ile kalan miktar {remaining}. Her ay kotanın tamamının kullanılabildiği varsayılır.",
+			"count": {
+				"one": "{n} fatura ayına sığar",
+				"other": "{n} fatura ayına sığar"
+			},
+			"basis": "{allowance} ile kalan miktar {remaining}.",
 			"paidOnly": "Kaç ay gerekeceğini görmek için ücretli bir plan seçin.",
 			"noWork": "Üretim gerekmiyor"
 		},

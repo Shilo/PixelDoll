@@ -222,8 +222,9 @@
 	const allowance = $derived(
 		t('costSheet.allowance', { count: rate.generations, n: formatNumber(rate.generations) })
 	);
+	const billingMonths = $derived(billingCyclesNeeded(toGo, rate));
 	const quota = $derived.by(() => {
-		const count = billingCyclesNeeded(toGo, rate);
+		const count = billingMonths;
 		if (count === 0) return t('costSheet.billingCycles.noWork');
 		if (tier === 0) return t('costSheet.billingCycles.paidOnly');
 		return t('costSheet.billingCycles.count', { count, n: formatNumber(count) });
@@ -262,6 +263,17 @@
 	});
 	/** Short facts shown together under a row name. */
 	const notes = (...parts: (string | false)[]) => parts.filter(Boolean).join(' · ');
+	const headlineEstimate = $derived(
+		notes(
+			range,
+			tier > 0 &&
+				billingMonths > 0 &&
+				t('costSheet.billingCycles.shortCount', {
+					count: billingMonths,
+					n: formatNumber(billingMonths)
+				})
+		)
+	);
 	const stateDetail = $derived(
 		inputs && result && inputs.states > 0
 			? notes(
@@ -565,7 +577,7 @@
 		const blocks: Block[] = [
 			{ heading: parts(t('costSheet.title'), scopeName) },
 			{ paragraph: { bold: usd(projected) } },
-			{ paragraph: range },
+			{ paragraph: headlineEstimate },
 			{ subtext: basis },
 			...(scope === 'new'
 				? []
@@ -604,7 +616,7 @@
 					]
 				: []),
 			{ heading: t('costSheet.details'), level: 3 },
-			{ list: [parts(t('costSheet.billingCycles.title'), quota, quotaNote)] },
+			{ list: [parts(quota, quotaNote)] },
 			...details.notes.map((note) => ({ subtext: note })),
 			{ list: details.lines }
 		];
@@ -681,7 +693,7 @@
 					</p>
 				{:else}<p class="readout" role="status" aria-atomic="true">
 						<strong class="amount num">{usd(projected)}</strong>
-						<span class="faint small num">{range}</span>
+						<span class="faint small num">{headlineEstimate}</span>
 						<span class="faint small">{basis}</span>
 						{#if scope !== 'new'}<span class="spent small num"
 								>{t('costSheet.spentToGo', {
@@ -858,9 +870,7 @@
 					{#if !priced.failure && (scope === 'all' || result)}
 						<div class="line">
 							<div class="label">
-								<span
-									>{t('costSheet.billingCycles.title')} · <strong class="num">{quota}</strong></span
-								>
+								<strong class="num">{quota}</strong>
 								{#if quotaNote}<span class="faint small">{quotaNote}</span>{/if}
 							</div>
 						</div>

@@ -3856,12 +3856,15 @@
 		},
 		"details": "Detalhes",
 		"billingCycles": {
-			"title": "Cota do plano",
-			"count": {
-				"one": "Cabe em {n} mês",
-				"other": "Cabe em {n} meses"
+			"shortCount": {
+				"one": "{n} mês de cobrança",
+				"other": "{n} meses de cobrança"
 			},
-			"basis": "Restam {remaining} com {allowance}. A estimativa considera a cota completa de cada mês.",
+			"count": {
+				"one": "Cabe em {n} mês de cobrança",
+				"other": "Cabe em {n} meses de cobrança"
+			},
+			"basis": "Restam {remaining} com {allowance}.",
 			"paidOnly": "Escolha um plano pago para saber de quantos meses você precisa.",
 			"noWork": "Nenhuma geração necessária"
 		},

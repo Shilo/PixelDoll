@@ -3745,11 +3745,13 @@
 		},
 		"details": "詳細",
 		"billingCycles": {
-			"title": "プランの利用枠",
-			"count": {
-				"other": "{n} か月分の枠に収まります"
+			"shortCount": {
+				"other": "{n} か月分"
 			},
-			"basis": "残り {remaining}、利用枠は {allowance} です。毎月、全枠を使える前提です。",
+			"count": {
+				"other": "{n} か月分の請求期間に収まります"
+			},
+			"basis": "残り {remaining}、利用枠は {allowance} です。",
 			"paidOnly": "必要な月数を確認するには、有料プランを選択してください。",
 			"noWork": "生成は不要です"
 		},
