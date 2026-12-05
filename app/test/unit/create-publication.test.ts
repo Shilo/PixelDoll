@@ -10,7 +10,11 @@ import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
-import { defaultCharacterExportId, savedCharacterExportId } from '../../src/lib/store/identity.ts';
+import {
+	addedCharacterExportId,
+	defaultCharacterExportId,
+	savedCharacterExportId
+} from '../../src/lib/store/identity.ts';
 
 afterEach(() => vi.restoreAllMocks());
 const spec: CreateSpec = {
@@ -97,6 +101,14 @@ test('saved character aliases drop legacy record suffixes and preserve chosen al
 	expect(savedCharacterExportId(id, 'Jórge', 'original_label_123456789012')).toBe('jorge');
 	expect(savedCharacterExportId(id, 'Jórge', 'hero_123456789013')).toBe('hero_123456789013');
 	expect(defaultCharacterExportId('Jórge', new Set(['jorge', 'jorge_2']))).toBe('jorge_3');
+});
+
+test('a Keep both copy keeps its own Export ID unless another saved character holds it', () => {
+	const taken = new Set(['knight']);
+	// A concurrent rename made the other version's ID differ: the copy keeps it.
+	expect(addedCharacterExportId('rig-copy', 'Knight', 'paladin', taken)).toBe('paladin');
+	expect(addedCharacterExportId('rig-copy-2', 'Knight', 'knight', taken)).toBe('knight_2');
+	expect(taken).toEqual(new Set(['knight', 'paladin', 'knight_2']));
 });
 
 test('an unnamed creation publishes the default label and uses character as its alias stem', async () => {

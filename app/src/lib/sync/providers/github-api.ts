@@ -1,5 +1,7 @@
 import { base64ToBytes, bytesToBase64 } from '../../image/png.ts';
 import type { ZipEntry } from '../../store/zip.ts';
+import { NOT_A_FILE, planPublish } from '../../project-folder/plan.ts';
+import { foldersOverlap, TEAM_FOLDER, TEAM_MARKER } from '../team-folder.ts';
 import { authorized, browserTransport, expectOk, type Transport } from './http.ts';
 import { SyncError, type TokenSource } from './types.ts';
 
@@ -7,6 +9,7 @@ const API = 'https://api.github.com';
 const WRITE_ATTEMPTS = 4;
 const MAX_RATE_WAIT_MS = 60_000;
 const MAX_EXPORT_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_INLINE_EXPORT_BYTES = 256 * 1024;
 
 export interface GitHubRepositoryRef {
 	owner: string;
@@ -61,6 +64,46 @@ export type GitHubWriteResult =
 	| { kind: 'committed'; sha: string; treeSha: string }
 	| { kind: 'conflict'; path: string; head: GitHubBranch; reviewBranch?: string }
 	| { kind: 'requires-pull-request'; head: GitHubBranch };
+
+/** What a folder holds for a team library: a library to join, nothing yet, files of something else, or a place inside
+ *  another library. */
+export type TeamFolderState = 'join' | 'create' | 'occupied' | 'nested';
+
+/** Who an export belongs to: a digest of the character's storage ID (never shown, never an account) and its format. */
+export interface GitHubExportOwner {
+	character: string;
+	format: string;
+}
+
+/** A differing file at a path the export writes, with the blob hash found there: replacing it needs approval of exactly
+ *  those bytes. */
+export interface GitHubExportOverwrite {
+	path: string;
+	found: string;
+	approved: boolean;
+}
+
+/** An export folder's changes by Git blob hash. Paths are relative to the folder. A repository is shared: nothing
+ *  outside `removed` is deleted, and only files this character's last export wrote, unchanged since, are removed. */
+export interface GitHubExportPreview {
+	added: string[];
+	/** Files this character's last export wrote and nobody changed since. */
+	replaced: string[];
+	/** Files that export did not write, or that changed or were deleted since. */
+	overwritten: GitHubExportOverwrite[];
+	removed: string[];
+	/** Files the export leaves as they are. */
+	kept: string[];
+	unchanged: number;
+	/** Paths the export cannot write safely: a folder, link or submodule there, a file in place of a folder above, or a
+	 *  path that differs from another only in letter case. */
+	blocked: string[];
+	/** The folder holds another character's export: replacing its record and files needs approval, and nothing of its is
+	 *  removed. */
+	otherExport: boolean;
+	/** Paths the new inventory records. */
+	owned: string[];
+}
 
 export type GitHubExportResult =
 	| GitHubWriteResult
@@ -171,6 +214,18 @@ function checkWritePaths(paths: string[]) {
 	}
 }
 
+/** A write GitHub may or may not have applied. Unlike every other failure, it can be published already. */
+export class GitHubUncertainWrite extends SyncError {
+	/** The review branch of a pull request GitHub did not confirm opening: look for it before opening another. */
+	pullRequestFrom?: string;
+}
+
+/** Folders a team library writes. A folder holding only these lost nothing but its marker. */
+const LIBRARY_FOLDERS = new Set(['devices', 'objects', 'packs', 'revs']);
+
+const outsideLibrary = () => new SyncError('failed', 'Choose a folder outside the team library.');
+const teamMarker = ({ path, type }: GitHubTreeEntry) => path === TEAM_MARKER && type === 'blob';
+
 function sameEntry(a: GitHubTreeEntry | null, b: GitHubTreeEntry | null) {
 	return a?.sha === b?.sha && a?.mode === b?.mode && a?.type === b?.type;
 }
@@ -183,6 +238,232 @@ async function blobSha(bytes: Uint8Array) {
 	object.set(bytes, header.length);
 	const hash = await crypto.subtle.digest('SHA-1', object);
 	return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * PixelDoll's record of what an export wrote in its folder, committed with it: the character (a digest of its storage
+ * ID) and each file's blob hash. Unlike a Project folder, whose record stays outside the user's folder because anything
+ * inside could forge it (project-folder/plan.ts), a repository has no private place that every device and teammate
+ * reads. A forged record can at most get files it names replaced or removed while they still hold the bytes it lists,
+ * in a commit the user reviews, which anyone who can forge it could do directly.
+ */
+export const EXPORT_INVENTORY = '.pixeldoll-export.json';
+const INVENTORY_SCHEMA = 'pixeldoll-export/1';
+
+interface ExportInventory {
+	character: string;
+	files: Map<string, string>;
+}
+
+/** Undefined for anything that is not a valid inventory, which then proves nothing and removes nothing. */
+function parseInventory(bytes: Uint8Array): ExportInventory | undefined {
+	let value: unknown;
+	try {
+		value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+	} catch (error) {
+		if (error instanceof TypeError || error instanceof SyntaxError) return undefined;
+		throw error;
+	}
+	const record = value as Partial<Record<'schema' | 'character' | 'files', unknown>> | null;
+	const files = record?.files;
+	if (
+		record?.schema !== INVENTORY_SCHEMA ||
+		typeof record.character !== 'string' ||
+		typeof files !== 'object' ||
+		files === null ||
+		Array.isArray(files)
+	)
+		return undefined;
+	const owned = new Map<string, string>();
+	for (const [path, sha] of Object.entries(files)) {
+		if (typeof sha !== 'string' || !/^[0-9a-f]{40}$/.test(sha)) return undefined;
+		try {
+			pathParts(path);
+		} catch (error) {
+			if (error instanceof SyncError) return undefined;
+			throw error;
+		}
+		owned.set(path, sha);
+	}
+	return { character: record.character, files: owned };
+}
+
+function inventoryText(owner: GitHubExportOwner, files: ReadonlyMap<string, string>) {
+	const sorted = [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+	return (
+		JSON.stringify(
+			{
+				schema: INVENTORY_SCHEMA,
+				// Ownership is the character's alone: the same character may switch a folder to another format.
+				character: owner.character,
+				format: owner.format,
+				files: Object.fromEntries(sorted)
+			},
+			null,
+			'\t'
+		) + '\n'
+	);
+}
+
+const regularFile = (entry: GitHubTreeEntry | undefined) =>
+	entry?.type === 'blob' && (entry.mode === '100644' || entry.mode === '100755');
+
+/** Every folder above `path`, nearest last. */
+function ancestors(path: string) {
+	const parts = path.split('/');
+	return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join('/'));
+}
+
+/** A folder's files (every non-folder entry by path) and its inventory as one snapshot read them. */
+export interface ExportFolder {
+	files: ReadonlyMap<string, GitHubTreeEntry>;
+	/** Every folder by path, empty ones included. */
+	folders: ReadonlySet<string>;
+	/** Undefined without an inventory file, null for one that is not a valid inventory. */
+	inventory: ExportInventory | null | undefined;
+}
+
+/**
+ * Plan an export over a folder snapshot. The review and the commit both use it on the same folder tree, so the commit
+ * does exactly what was reviewed. Writes follow the Project folder's rule (planPublish): a file is replaced only when
+ * it holds what this character's last export wrote there, or bytes the user approved replacing. On top of it, files
+ * that export wrote and the new one no longer has are removed if still unchanged. Nothing else is ever deleted.
+ *
+ * @param written the export's files, path to blob hash
+ * @param overwrite paths the user approved replacing, each with the blob hash they saw there
+ */
+export function planExport(
+	folder: ExportFolder,
+	written: ReadonlyMap<string, string>,
+	owner: GitHubExportOwner,
+	overwrite?: ReadonlyMap<string, string>
+): GitHubExportPreview {
+	const { files, inventory } = folder;
+	const ours = inventory?.character === owner.character ? inventory.files : undefined;
+	const directories = new Set([...folder.folders, ...[...files.keys()].flatMap(ancestors)]);
+	const spellings = new Map<string, Set<string>>();
+	for (const path of [
+		...files.keys(),
+		...directories,
+		...written.keys(),
+		...[...written.keys()].flatMap(ancestors)
+	]) {
+		const key = path.toLowerCase();
+		spellings.set(key, (spellings.get(key) ?? new Set()).add(path));
+	}
+	// Two spellings of one path become one file on Windows and macOS checkouts: one would hide the other.
+	const caseTwin = (path: string) =>
+		[path, ...ancestors(path)].some((part) =>
+			[...(spellings.get(part.toLowerCase()) ?? [])].some((other) => other !== part)
+		);
+	const unwritable = (path: string) =>
+		(files.has(path) && !regularFile(files.get(path))) ||
+		directories.has(path) ||
+		ancestors(path).some((parent) => files.has(parent)) ||
+		caseTwin(path);
+	const disk = new Map<string, string | null>();
+	for (const path of written.keys())
+		disk.set(path, unwritable(path) ? NOT_A_FILE : (files.get(path)?.sha ?? null));
+	const plan = planPublish({
+		next: written,
+		record: { written: Object.fromEntries(ours ?? []), kept: [] },
+		disk,
+		overwrite
+	});
+	const preview: GitHubExportPreview = {
+		added: [],
+		replaced: [],
+		overwritten: [],
+		removed: [],
+		kept: [],
+		unchanged: 0,
+		blocked: [],
+		otherExport: !!inventory && !ours,
+		owned: []
+	};
+	const approvals = new Map(plan.approved.map(({ path, found }) => [path, found!]));
+	for (const { path, kind, reason, found } of plan.actions) {
+		if (kind === 'conflict' && reason === 'folder') {
+			preview.blocked.push(path);
+			continue;
+		}
+		// A file its last export wrote that someone deleted comes back: adding a file loses nothing.
+		if (kind === 'conflict' && reason === 'deleted') preview.added.push(path);
+		else if (kind === 'conflict')
+			preview.overwritten.push({ path, found: found!, approved: false });
+		else if (approvals.has(path))
+			preview.overwritten.push({ path, found: approvals.get(path)!, approved: true });
+		else if (kind === 'create') preview.added.push(path);
+		// Executable is a change someone made since: replacing the file would drop it.
+		else if (kind === 'update' && files.get(path)?.mode !== '100644') {
+			const current = files.get(path)!.sha;
+			preview.overwritten.push({
+				path,
+				found: current,
+				approved: overwrite?.get(path) === current
+			});
+		} else if (kind === 'update') preview.replaced.push(path);
+		else preview.unchanged++;
+		// Identical bytes PixelDoll did not record writing stay the user's, as in a Project folder. A folder without an
+		// inventory is adopted whole: an export from before PixelDoll recorded them, which a later one would otherwise
+		// ask to replace file by file. So are the files a takeover of another character's export writes. What only the other
+		// export wrote stays as is.
+		if (kind !== 'foreign' || inventory === undefined || preview.otherExport)
+			preview.owned.push(path);
+	}
+	const record = files.get(EXPORT_INVENTORY);
+	if (unwritable(EXPORT_INVENTORY)) preview.blocked.push(EXPORT_INVENTORY);
+	// A file in the inventory's place that is not one is the user's like any other. Taking over another character's
+	// export, such as this character's own before a re-import gave it a new storage ID, needs the same approval.
+	else if (record && (inventory === null || preview.otherExport))
+		preview.overwritten.push({
+			path: EXPORT_INVENTORY,
+			found: record.sha,
+			approved: overwrite?.get(EXPORT_INVENTORY) === record.sha
+		});
+	for (const [path, sha] of ours ?? []) {
+		const current = files.get(path);
+		if (
+			!written.has(path) &&
+			path !== EXPORT_INVENTORY &&
+			current?.type === 'blob' &&
+			current.mode === '100644' &&
+			current.sha === sha
+		)
+			preview.removed.push(path);
+	}
+	const removed = new Set(preview.removed);
+	for (const path of files.keys())
+		if (!written.has(path) && !removed.has(path) && path !== EXPORT_INVENTORY)
+			preview.kept.push(path);
+	for (const list of [
+		preview.added,
+		preview.replaced,
+		preview.removed,
+		preview.kept,
+		preview.blocked,
+		preview.owned
+	])
+		list.sort();
+	preview.overwritten.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+	return preview;
+}
+
+/** Whether an export changes anything. The inventory alone never needs a commit. */
+export const exportChanges = (preview: GitHubExportPreview) =>
+	preview.added.length +
+	preview.replaced.length +
+	preview.overwritten.length +
+	preview.removed.length;
+
+/** Overwrites the user still has to approve, or paths nothing can write: the export cannot commit as it stands. */
+export const exportNeedsDecision = (preview: GitHubExportPreview) =>
+	preview.blocked.length > 0 || preview.overwritten.some(({ approved }) => !approved);
+
+async function writtenShas(entries: readonly ZipEntry[]) {
+	const written = new Map<string, string>();
+	for (const { name, data } of entries) written.set(name, await blobSha(data));
+	return written;
 }
 
 function remember<T>(cache: Map<string, T>, key: string, value: T) {
@@ -284,7 +565,7 @@ export class GitHubApi {
 						}
 					}
 					if (uncertainMessage && response.status >= 500)
-						return new SyncError(
+						return new GitHubUncertainWrite(
 							networkFailure ? 'offline' : 'failed',
 							uncertainMessage,
 							networkFailure
@@ -463,6 +744,96 @@ export class GitHubApi {
 		return null;
 	}
 
+	/** Read `folder` for a team library in one snapshot. A marker in the folder or any folder above it is a library. */
+	async teamFolderState(
+		repo: GitHubRepositoryRef,
+		treeSha: string,
+		folder: string
+	): Promise<TeamFolderState> {
+		let tree = treeSha;
+		for (const part of pathParts(folder)) {
+			const entries = await this.getTree(repo, tree);
+			if (entries.some(teamMarker)) return 'nested';
+			const entry = entries.find(({ path }) => path === part);
+			if (!entry) return 'create';
+			if (entry.type !== 'tree') return 'occupied';
+			tree = entry.sha;
+		}
+		return (await this.getTree(repo, tree)).some(teamMarker) ? 'join' : 'occupied';
+	}
+
+	/** The pull request opened from `branch`, open or closed, if GitHub lists one. */
+	async pullRequestFrom(repo: GitHubRepositoryRef, branch: string) {
+		const pulls = await this.json<{ number: number; html_url: string }[]>(
+			repoPath(repo) +
+				'/pulls?state=all&per_page=1&head=' +
+				encodeURIComponent(repo.owner + ':' + branch),
+			'Find GitHub pull request'
+		);
+		return pulls[0] && { number: pulls[0].number, url: pulls[0].html_url };
+	}
+
+	/**
+	 * Whether `folder` at this head is a team library that lost only its marker: it holds nothing but library folders,
+	 * and the marker's own history on this branch shows a library started there. Writing the marker restores it.
+	 */
+	async teamLibraryLostMarker(repo: GitHubRepositoryRef, head: GitHubBranch, folder: string) {
+		const entry = await this.findPath(repo, head.treeSha, folder, false);
+		if (entry?.type !== 'tree') return false;
+		const entries = await this.getTree(repo, entry.sha);
+		if (!entries.every(({ path, type }) => type === 'tree' && LIBRARY_FOLDERS.has(path)))
+			return false;
+		const history = await this.json<unknown[]>(
+			repoPath(repo) +
+				'/commits?per_page=1&sha=' +
+				encodeURIComponent(head.sha) +
+				'&path=' +
+				encodeURIComponent(folder + '/' + TEAM_MARKER),
+			'Read GitHub history'
+		);
+		return history.length > 0;
+	}
+
+	/** Whether replacing `folder` in this snapshot would replace, enter or remove a team library. */
+	async exportTouchesLibrary(
+		repo: GitHubRepositoryRef,
+		head: GitHubBranch,
+		folder: string
+	): Promise<boolean> {
+		const state = await this.teamFolderState(repo, head.treeSha, folder);
+		if (state === 'join' || state === 'nested') return true;
+		let ancestor = '';
+		for (const part of pathParts(folder)) {
+			ancestor = ancestor ? ancestor + '/' + part : part;
+			if (await this.teamLibraryLostMarker(repo, head, ancestor)) return true;
+		}
+		if (state === 'create') return false;
+		const entry = await this.findPath(repo, head.treeSha, folder, false);
+		if (entry?.type !== 'tree') return false;
+		// One recursive read of the folder about to be replaced. An incomplete listing could hide a library: fail closed.
+		const result = await this.json<{ tree: GitHubTreeEntry[]; truncated: boolean }>(
+			repoPath(repo) + '/git/trees/' + encodeURIComponent(entry.sha) + '?recursive=1',
+			'Read GitHub folder'
+		);
+		if (result.truncated)
+			throw new SyncError(
+				'failed',
+				'This GitHub folder is too large to check for a team library. Choose a smaller folder.'
+			);
+		const candidates = new Set<string>();
+		for (const { path, type } of result.tree) {
+			const slash = path.lastIndexOf('/');
+			if (slash < 0) continue;
+			const name = path.slice(slash + 1);
+			if (type === 'blob' && name === TEAM_MARKER) return true;
+			if (type === 'tree' && LIBRARY_FOLDERS.has(name))
+				candidates.add(folder + '/' + path.slice(0, slash));
+		}
+		for (const candidate of candidates)
+			if (await this.teamLibraryLostMarker(repo, head, candidate)) return true;
+		return false;
+	}
+
 	async getBlob(repo: GitHubRepositoryRef, sha: string): Promise<Uint8Array> {
 		const blob = await this.json<{ encoding: string; content: string }>(
 			repoPath(repo) + '/git/blobs/' + encodeURIComponent(sha),
@@ -627,10 +998,10 @@ export class GitHubApi {
 			// GitHub documents no stale beforeOid error code. A different head cannot confirm
 			// the cause of this error or prove that GitHub never applied the mutation.
 			const detail = messages.filter(Boolean).join('\n').slice(0, 300);
-			throw new SyncError('failed', detail ? uncertain + ' ' + detail : uncertain);
+			throw new GitHubUncertainWrite('failed', detail ? uncertain + ' ' + detail : uncertain);
 		}
 		if (result?.data?.updateRefs?.clientMutationId !== clientMutationId)
-			throw new SyncError('failed', uncertain);
+			throw new GitHubUncertainWrite('failed', uncertain);
 	}
 
 	private async write(
@@ -695,6 +1066,10 @@ export class GitHubApi {
 				}
 				const changed = await checkRepository?.();
 				if (changed) return { kind: 'conflict', path: changed, head: current, reviewBranch };
+				const unconfirmed =
+					'GitHub did not confirm the pull request from ' +
+					reviewBranch +
+					'. Check GitHub before starting another export.';
 				const pr = await this.json<{ number: number; html_url: string }>(
 					repoPath(repo) + '/pulls',
 					'Open GitHub pull request from ' + reviewBranch,
@@ -702,10 +1077,18 @@ export class GitHubApi {
 						method: 'POST',
 						body: JSON.stringify({ title: message, head: reviewBranch, base: branch })
 					},
-					'GitHub did not confirm the pull request from ' +
-						reviewBranch +
-						'. Check GitHub before starting another export.'
-				);
+					unconfirmed
+				).catch((error: unknown) => {
+					// A rejection GitHub reported opened nothing. Anything else, even an unreadable success, may have.
+					if (error instanceof SyncError && !(error instanceof GitHubUncertainWrite)) throw error;
+					const uncertain =
+						error instanceof GitHubUncertainWrite
+							? error
+							: new GitHubUncertainWrite('failed', unconfirmed, { cause: error });
+					// The base branch is unchanged either way: only the review branch shows whether it opened.
+					uncertain.pullRequestFrom = reviewBranch;
+					throw uncertain;
+				});
 				return {
 					kind: 'pull-request',
 					sha,
@@ -734,7 +1117,9 @@ export class GitHubApi {
 		message: string,
 		changes: readonly GitHubPathChange[],
 		expectedHead?: GitHubBranch,
-		checkRepository?: () => Promise<void>
+		checkRepository?: () => Promise<void>,
+		/** Checked against every head the commit is built on. Returns a conflicting path, if any. */
+		checkHead?: (head: GitHubBranch) => Promise<string | void>
 	): Promise<GitHubWriteResult> {
 		if (expectedHead && expectedHead.name !== branch)
 			throw new SyncError('failed', 'The selected GitHub branch changed.');
@@ -747,6 +1132,8 @@ export class GitHubApi {
 			branch,
 			message,
 			async (head) => {
+				const changed = await checkHead?.(head);
+				if (changed) return { conflict: changed };
 				const edits: GitHubTreeChange[] = [];
 				for (const { path, bytes } of changes) {
 					const entry = await this.findPath(repo, head.treeSha, path, true);
@@ -777,7 +1164,70 @@ export class GitHubApi {
 		return result;
 	}
 
-	/** Replace exactly one directory. Pass the branch snapshot used to preview the destination, if any. */
+	/** Every file in a folder tree, and its inventory. An unreadable or incomplete folder fails instead of undercounting. */
+	private async readExportFolder(
+		repo: GitHubRepositoryRef,
+		root: GitHubTreeEntry | null
+	): Promise<ExportFolder> {
+		const files = new Map<string, GitHubTreeEntry>();
+		const folders = new Set<string>();
+		const pending = root ? [{ prefix: '', sha: root.sha }] : [];
+		for (let next = pending.pop(); next; next = pending.pop()) {
+			for (const entry of await this.getTree(repo, next.sha)) {
+				const path = next.prefix + entry.path;
+				if (entry.type === 'tree') {
+					folders.add(path);
+					pending.push({ prefix: path + '/', sha: entry.sha });
+				} else files.set(path, entry);
+			}
+		}
+		const record = files.get(EXPORT_INVENTORY);
+		const inventory =
+			record && regularFile(record)
+				? (parseInventory(await this.getBlob(repo, record.sha)) ?? null)
+				: record && null;
+		return { files, folders, inventory };
+	}
+
+	/** What `exportSubtree` would change in `folder` at this tree snapshot (see planExport). */
+	async previewSubtree(
+		repo: GitHubRepositoryRef,
+		treeSha: string,
+		folder: string,
+		entries: readonly ZipEntry[],
+		owner: GitHubExportOwner
+	): Promise<GitHubExportPreview> {
+		const root = await this.findPath(repo, treeSha, folder, true);
+		if (root && root.type !== 'tree')
+			throw new SyncError('failed', 'A GitHub folder path is occupied: ' + folder);
+		const preview = planExport(
+			await this.readExportFolder(repo, root),
+			await writtenShas(entries),
+			owner
+		);
+		// Another spelling of the folder or a folder above it would split the export in two on Windows and macOS.
+		const twin = await this.caseTwin(repo, treeSha, folder);
+		if (twin) preview.blocked.unshift(twin + '/');
+		return preview;
+	}
+
+	/** Another spelling of `folder` or of a folder above it at this snapshot, from the root. */
+	private async caseTwin(repo: GitHubRepositoryRef, treeSha: string, folder: string) {
+		let tree: string | undefined = treeSha;
+		let path = '';
+		for (const part of pathParts(folder)) {
+			const entries: readonly GitHubTreeEntry[] = tree ? await this.getTree(repo, tree) : [];
+			const twin = entries.find(
+				(entry) => entry.path !== part && entry.path.toLowerCase() === part.toLowerCase()
+			);
+			if (twin) return path + twin.path;
+			path += part + '/';
+			tree = entries.find((entry) => entry.path === part && entry.type === 'tree')?.sha;
+		}
+	}
+
+	/** Write an export into exactly one directory as planExport plans it. Pass the branch snapshot used to preview the
+	 *  destination, if any, and the overwrites the user approved there. */
 	async exportSubtree(options: {
 		repo: GitHubRepositoryRef;
 		branch: string;
@@ -787,6 +1237,11 @@ export class GitHubApi {
 		mode: 'direct' | 'pull-request';
 		expectedHead?: GitHubBranch;
 		expectedRepository?: GitHubRepository;
+		/** Team library folders on this branch that the export must neither replace, enter nor contain. */
+		reserved?: readonly string[];
+		owner: GitHubExportOwner;
+		/** Paths the user approved replacing, each with the blob hash they saw there. */
+		overwrite?: ReadonlyMap<string, string>;
 		onFile?: (completed: number) => void;
 	}): Promise<GitHubExportResult> {
 		const {
@@ -798,15 +1253,20 @@ export class GitHubApi {
 			mode,
 			expectedHead,
 			expectedRepository,
+			reserved = [],
+			owner,
+			overwrite,
 			onFile
 		} = options;
 		const repo = expectedRepository ? { ...target, id: expectedRepository.id } : target;
 		checkWritePaths([folder]);
 		const folders = pathParts(folder);
-		if (folders[0]?.toLowerCase() === 'pixeldoll-sync')
-			throw new SyncError('failed', 'Choose a folder outside the reserved team library.');
+		if ([TEAM_FOLDER, ...reserved].some((library) => foldersOverlap(folder, library)))
+			throw outsideLibrary();
 		const paths = entries.map(({ name }) => name);
 		checkWritePaths(paths);
+		if (paths.includes(EXPORT_INVENTORY))
+			throw new SyncError('failed', `${EXPORT_INVENTORY} is reserved for PixelDoll's record.`);
 		if (!entries.length || entries.some(({ data }) => data.byteLength > MAX_EXPORT_FILE_BYTES))
 			throw new SyncError(
 				'failed',
@@ -831,10 +1291,12 @@ export class GitHubApi {
 			});
 
 		let original: GitHubTreeEntry | null | undefined;
+		let reviewedSha: string | undefined;
 		let subtree: string | undefined;
 		let checked = false;
-		// Keep the original destination fixed across retries. Graft one directory name at a time so
-		// replacements use GitHub's documented same-path semantics and preserve every sibling.
+		const written = writtenShas(entries);
+		// Keep the original destination fixed across retries, so the plan made on it stays exact. Replace only that tree
+		// entry.
 		return this.write(
 			repo,
 			branch,
@@ -845,45 +1307,101 @@ export class GitHubApi {
 					if (changed) return { conflict: changed };
 					checked = true;
 				}
-				if (original === undefined)
-					original = await this.findPath(repo, expectedHead?.treeSha ?? head.treeSha, folder, true);
-				const parents: (string | undefined)[] = [];
+				if (original === undefined) {
+					const snapshot = expectedHead ?? head;
+					reviewedSha = snapshot.sha;
+					original = await this.findPath(repo, snapshot.treeSha, folder, true);
+					// A library this device is not connected to: refuse its folder, any folder inside it and any folder
+					// holding one. An unchanged destination entry below keeps that last check valid on later heads.
+					if (await this.exportTouchesLibrary(repo, snapshot, folder)) throw outsideLibrary();
+				}
+				if (head.sha !== reviewedSha) {
+					let ancestor = '';
+					for (const part of folders.slice(0, -1)) {
+						ancestor = ancestor ? ancestor + '/' + part : part;
+						if (await this.teamLibraryLostMarker(repo, head, ancestor)) return { conflict: folder };
+					}
+				}
 				let entry: GitHubTreeEntry | undefined;
 				let base: string | undefined = head.treeSha;
 				for (const part of folders) {
-					parents.push(base);
-					entry = base
-						? (await this.getTree(repo, base)).find(({ path }) => path === part)
-						: undefined;
+					const tree: readonly GitHubTreeEntry[] = base ? await this.getTree(repo, base) : [];
+					// A library created above the destination since the snapshot.
+					if (tree.some(teamMarker)) return { conflict: folder };
+					entry = tree.find(({ path }) => path === part);
 					if (entry && entry.type !== 'tree') return { conflict: folder };
+					// Another spelling appeared since the review.
+					if (tree.some(({ path }) => path !== part && path.toLowerCase() === part.toLowerCase()))
+						return { conflict: folder };
 					base = entry?.sha;
 				}
 				if (!sameEntry(original, entry ?? null)) return { conflict: folder };
 				if (validateOnly) return head.treeSha;
 
 				if (!subtree) {
+					const shas = await written;
+					const plan = planExport(
+						await this.readExportFolder(repo, entry ?? null),
+						shas,
+						owner,
+						overwrite
+					);
+					// The folder is the reviewed one, so this only stops a caller that skipped the review.
+					if (exportNeedsDecision(plan)) return { conflict: folder };
+					if (!exportChanges(plan)) return head.treeSha;
+					const writes = new Set([
+						...plan.added,
+						...plan.replaced,
+						...plan.overwritten.map(({ path }) => path)
+					]);
 					const files: GitHubTreeChange[] = [];
+					let inlineBytes = 0;
+					let uploaded = 0;
+					const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 					for (const { name, data } of entries) {
+						if (!writes.has(name)) continue;
+						let content: string | undefined;
+						if (
+							/\.(?:json|md|txt)$/i.test(name) &&
+							inlineBytes + data.byteLength <= MAX_INLINE_EXPORT_BYTES
+						) {
+							try {
+								const decoded = utf8.decode(data);
+								if (!decoded.includes('\0')) content = decoded;
+							} catch (error) {
+								if (!(error instanceof TypeError)) throw error;
+								// A text extension can still carry binary data. Upload its original bytes.
+							}
+						}
+						if (content !== undefined) inlineBytes += data.byteLength;
 						files.push({
 							path: name,
 							type: 'blob',
 							mode: '100644',
-							sha: await put(name, data)
+							...(content === undefined ? { sha: await put(name, data) } : { content })
 						});
-						onFile?.(files.length);
+						if (content === undefined) onFile?.(++uploaded);
 					}
-					subtree = await this.createTree(repo, files);
+					for (const path of plan.removed)
+						files.push({ path, type: 'blob', mode: '100644', sha: null });
+					files.push({
+						path: EXPORT_INVENTORY,
+						type: 'blob',
+						mode: '100644',
+						content: inventoryText(
+							owner,
+							new Map(plan.owned.map((path) => [path, shas.get(path)!]))
+						)
+					});
+					subtree = await this.createTree(repo, files, entry?.sha);
+					onFile?.(entries.length);
 				}
 				if (subtree === entry?.sha) return head.treeSha;
-				let sha = subtree;
-				for (let i = folders.length - 1; i >= 0; i--) {
-					sha = await this.createTree(
-						repo,
-						[{ path: folders[i], type: 'tree', mode: '040000', sha }],
-						parents[i]
-					);
-				}
-				return sha;
+				return this.createTree(
+					repo,
+					[{ path: folder, type: 'tree', mode: '040000', sha: subtree }],
+					head.treeSha
+				);
 			},
 			{ review: mode === 'pull-request', checkRepository }
 		);

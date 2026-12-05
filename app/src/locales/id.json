@@ -4299,8 +4299,32 @@
 		"removePicture": "Hapus gambar untuk memakai model ini."
 	},
 	"github": {
+		"walkChanged": "Animasi berjalan yang dipilih tidak lagi tersedia. Tinjau ekspor yang diperbarui.",
+		"intro": "Kirim ekspor ke repositori Anda, atau bagikan pustaka tim dengan rekan tim.",
+		"signedIn": "Masuk sebagai {login}",
+		"exportReady": "Ekspor kini dapat mengirim karakter ke repositori Anda.",
+		"openCharacter": "Buka karakter untuk mengekspornya.",
+		"openExport": "Buka Ekspor",
+		"setUpLibrary": "Siapkan pustaka tim",
+		"setUpHint": "Pustaka tim menyinkronkan karakter dengan semua orang yang punya akses ke repositori privat. Selama terhubung, perubahan diunggah dan diunduh secara otomatis.",
+		"privateRepository": "Repositori privat",
+		"folderHint": "Pustaka tetap berada di folder ini. Untuk memakai folder lain nanti, putuskan sambungan lalu siapkan lagi.",
+		"invalidFolder": "Gunakan huruf, angka, titik, tanda hubung, dan garis bawah, dengan garis miring di antara folder.",
+		"joinLibrary": "Gabung ke pustaka tim",
+		"createLibrary": "Buat pustaka tim",
+		"joinHint": {
+			"other": "Folder ini berisi pustaka tim. {count} karakter di perangkat ini akan disinkronkan dengannya."
+		},
+		"createHint": {
+			"other": "Folder ini belum berisi pustaka tim. Membuatnya akan mengunggah {count} karakter dari perangkat ini."
+		},
+		"noLibrary": "Folder ini tidak berisi pustaka tim, dan Anda hanya dapat membaca repositori ini. Minta rekan tim dengan akses tulis untuk menyiapkannya.",
+		"folderOccupied": "Folder ini sudah berisi file lain. Pilih folder baru atau kosong.",
+		"folderNested": "Folder ini berada di dalam pustaka tim lain. Pilih folder lain.",
+		"folderChanged": "Folder telah berubah. Tinjau lagi.",
+		"outsideLibrary": "Folder ini tumpang tindih dengan pustaka tim. Pilih folder lain.",
+		"signInExportHint": "Masuk ke GitHub untuk mengirim ekspor ini. Setelah itu Anda kembali ke sini, dan tidak ada yang dikirim sebelum Anda mengonfirmasi.",
 		"rebuildHint": "Unggah karakter di perangkat ini ke {repository}. Tindakan ini memperbarui pustaka bersama. Beberapa versi sebelumnya mungkin tidak tersedia.",
-		"connectExportHint": "Hubungkan GitHub di Pengaturan, lalu kembali ke Ekspor.",
 		"disconnectLibraryHint": "Putuskan pustaka saat ini sebelum bergabung dengan pustaka tim.",
 		"signOut": "Keluar dari GitHub",
 		"repositoryPermission": "PixelDoll dapat membaca dan mengubah berkas di repositori ini.",
@@ -4309,23 +4333,60 @@
 		"teamLibrary": "Pustaka tim GitHub",
 		"teamDescription": "Bagikan pustaka dengan tim melalui repositori GitHub privat.",
 		"noPrivateRepositories": "Tidak ada repositori privat yang dapat diakses.",
-		"shareLibrary": "Karakter di perangkat ini dapat diunggah ke repositori. Semua orang yang memiliki akses dapat melihatnya.",
 		"readOnly": "Hanya baca di GitHub",
 		"readOnlyHint": "Perangkat ini mengunduh pustaka tim. Edit lokal tetap di sini.",
-		"readOnlyConflicts": "Anggota tim dengan akses tulis dapat menyelesaikan konflik.",
+		"readOnlyConflicts": "Perangkat ini memiliki versi yang berbeda dan tidak dapat memublikasikan perubahan.",
 		"readOnlySynced": "Pustaka tim sudah diperiksa",
 		"readOnlyOffline": "Offline. Pustaka tim akan diperbarui saat Anda terhubung kembali.",
 		"readOnlyFailed": "Pustaka tim tidak dapat diunduh.",
-		"connectLibrary": "Hubungkan pustaka tim",
 		"commit": "Kirim commit ke GitHub",
+		"defaultMessage": "Ekspor {character} untuk {format}",
+		"commitMessage": "Pesan commit",
+		"commitTo": "Commit ke {branch}",
+		"pullRequestInto": "Buka pull request ke {branch}",
+		"added": {
+			"other": "{count} file ditambahkan"
+		},
+		"replaced": {
+			"other": "{count} file diganti"
+		},
+		"removed": {
+			"other": "{count} file dihapus"
+		},
+		"unchangedFiles": {
+			"other": "{count} tidak berubah"
+		},
+		"removedFiles": {
+			"other": "Tampilkan {count} file yang dihapus"
+		},
+		"keptFiles": {
+			"other": "Tampilkan {count} file yang dibiarkan apa adanya"
+		},
+		"replaceTheirs": {
+			"other": "Ganti {count} file yang tidak ditulis PixelDoll di sini atau yang sudah berubah sejak itu"
+		},
+		"otherExport": "Folder ini berisi ekspor karakter lain. Pilih folder lain, kecuali ini ekspor sebelumnya dari karakter ini.",
+		"useFolder": "Gunakan {folder}",
+		"blocked": "Ada sesuatu di folder ini yang menghalangi file-file ini, seperti folder, tautan, atau nama yang hanya berbeda huruf besar dan kecilnya. Pilih folder lain.",
+		"phaseReviewing": "Membaca {branch}…",
+		"phaseChecking": "Memeriksa {branch}…",
+		"phaseUploading": "Mengunggah file: {done} dari {total}",
+		"phaseCommitting": "Melakukan commit ke {branch}…",
+		"phasePullRequest": "Membuka pull request ke {branch}…",
+		"branchMoved": "{branch} berubah sejak Anda meninjaunya. Ini perubahannya sekarang. Konfirmasi lagi untuk melanjutkan.",
+		"reviewBranchLeft": "Branch tinjauan yang tidak terpakai tertinggal di GitHub:",
+		"uncertain": "GitHub tidak mengonfirmasi apakah ekspor ini tersimpan. Periksa lagi sebelum mencoba sekali lagi.",
+		"checkAgain": "Periksa lagi",
+		"checkOnGitHub": "Periksa di GitHub",
+		"committed": "Commit ke {branch} selesai.",
+		"pullRequestOpened": "Pull request ke {branch} dibuka.",
+		"upToDate": "{folder} sudah sama dengan ekspor ini. Tidak ada commit.",
+		"viewFolder": "Lihat folder",
+		"exportFolderHint": "Satu commit menambahkan dan memperbarui file ekspor ini. File Anda yang lain di folder ini tetap ada.",
 		"viewPullRequest": "Lihat pull request",
 		"viewCommit": "Lihat commit",
-		"openPullRequest": "Buka pull request",
 		"reviewDestination": "Tinjau tujuan",
 		"destination": "Tujuan",
-		"published": "Ekspor dipublikasikan ke GitHub.",
-		"unchanged": "Ekspor ini sudah terbaru.",
-		"replaceFolder": "Semua file di folder ini akan digantikan oleh ekspor.",
 		"publicRepository": "Repositori ini bersifat publik. Siapa pun dapat melihat file ekspor.",
 		"internalRepository": "Semua anggota perusahaan GitHub ini dapat melihat file yang diekspor.",
 		"protected": "Branch ini perlu ditinjau. PixelDoll akan membuka pull request.",
@@ -4341,6 +4402,8 @@
 		"working": "Memproses di GitHub…"
 	},
 	"cloudSync": {
+		"downloaded": "Item yang diunduh pada sinkronisasi ini: {count}",
+		"uploaded": "File yang diunggah pada sinkronisasi ini: {count}",
 		"restoredLocalDeletion": "{name} dipulihkan dari cloud. Karakter ini hanya dihapus di perangkat ini.",
 		"rebuildHint": "Unggah karakter di perangkat ini. Beberapa versi sebelumnya mungkin tidak tersedia.",
 		"title": "Sinkronisasi Cloud",

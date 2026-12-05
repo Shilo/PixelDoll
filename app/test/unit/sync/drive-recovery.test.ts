@@ -13,6 +13,19 @@ function drive() {
 	return { fake, open, named };
 }
 
+it('reserves file IDs in batches when publishing a library', async () => {
+	const { fake, open, named } = drive();
+	let reservations = 0;
+	const provider = open(async (input, init) => {
+		if (new URL(String(input)).pathname.endsWith('/generateIds')) reservations++;
+		return fake.fetch(input, init);
+	});
+	for (let i = 0; i < 40; i++) await provider.put(`objects/${i}.json.gz`, Uint8Array.of(i));
+	expect(reservations).toBe(2);
+	expect(await open().list('objects/')).toHaveLength(40);
+	expect(named('objects')).toHaveLength(1);
+});
+
 it.each(['network', 'server'] as const)(
 	'commits folder and multipart creates once when their receipts are lost (%s)',
 	async (failure) => {

@@ -78,6 +78,7 @@
 	import { reportDialog } from './report.svelte.ts';
 	import LibraryBackupButton from './LibraryBackupButton.svelte';
 	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
+	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
 	import { offerReleaseNews, releaseNews, startReleaseNews } from './releaseNews.svelte.ts';
 	import TipsHost from './tips/TipsHost.svelte';
@@ -169,6 +170,12 @@
 				(!listed || store.projects.some((p) => !p.demo))
 			)
 				previewNotice();
+			// Back from a GitHub sign-in that Export started: reopen Export for the same character.
+			const githubExport = workspaceCopy ? undefined : pendingGitHubExport();
+			if (githubExport && store.projects.some((p) => p.id === githubExport.character)) {
+				await restoreCharacter(githubExport.character);
+				if (doc.id === githubExport.character) ui.sheet = 'export';
+			}
 			if (!doc.id && !restoringCharacter) {
 				const initial = lastProject();
 				const project = store.projects.find((p) => p.id === initial);

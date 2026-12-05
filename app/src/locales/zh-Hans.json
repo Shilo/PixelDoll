@@ -4299,8 +4299,32 @@
 		"removePicture": "移除图片后才能使用此模型。"
 	},
 	"github": {
+		"walkChanged": "所选的行走动画已不可用。请检查更新后的导出内容。",
+		"intro": "将导出提交到你的仓库，或与团队成员共享团队角色库。",
+		"signedIn": "已登录为 {login}",
+		"exportReady": "现在可以在导出中将角色提交到你的仓库。",
+		"openCharacter": "请先打开要导出的角色。",
+		"openExport": "打开导出",
+		"setUpLibrary": "设置团队角色库",
+		"setUpHint": "团队角色库会与所有能访问私有仓库的人同步角色。连接期间，更改会自动上传和下载。",
+		"privateRepository": "私有仓库",
+		"folderHint": "角色库会固定在此文件夹。以后要换文件夹，请断开连接后重新设置。",
+		"invalidFolder": "请使用字母、数字、点、连字符和下划线，文件夹之间用斜杠分隔。",
+		"joinLibrary": "加入团队角色库",
+		"createLibrary": "创建团队角色库",
+		"joinHint": {
+			"other": "此文件夹中已有团队角色库。此设备上的 {count} 个角色将与它同步。"
+		},
+		"createHint": {
+			"other": "此文件夹中还没有团队角色库。创建后会从此设备上传 {count} 个角色。"
+		},
+		"noLibrary": "此文件夹中没有团队角色库，而你对此仓库只有读取权限。请让有写入权限的团队成员来设置。",
+		"folderOccupied": "此文件夹中已有其他文件。请选择新的或空的文件夹。",
+		"folderNested": "此文件夹位于另一个团队角色库中。请选择其他文件夹。",
+		"folderChanged": "文件夹已更改。请重新检查。",
+		"outsideLibrary": "此文件夹与团队角色库重叠。请选择其他文件夹。",
+		"signInExportHint": "登录 GitHub 以提交此导出。登录后会返回这里，在你确认之前不会提交任何内容。",
 		"rebuildHint": "将此设备上的角色上传到 {repository}，以更新共享库。部分旧版本可能无法使用。",
-		"connectExportHint": "在设置中连接 GitHub，然后返回导出。",
 		"disconnectLibraryHint": "加入团队库前，请先断开当前的库。",
 		"signOut": "退出 GitHub",
 		"repositoryPermission": "PixelDoll 可以读取和更改此仓库中的文件。",
@@ -4309,23 +4333,60 @@
 		"teamLibrary": "GitHub 团队角色库",
 		"teamDescription": "通过私有 GitHub 仓库与团队共享角色库。",
 		"noPrivateRepositories": "找不到有权访问的私有仓库。",
-		"shareLibrary": "此设备上的角色可能会上传到此仓库。有权访问仓库的人均可查看。",
 		"readOnly": "在 GitHub 上仅可读取",
 		"readOnlyHint": "此设备下载团队角色库。你在本地所做的修改会留在这里。",
-		"readOnlyConflicts": "具有写入权限的团队成员可以解决冲突。",
+		"readOnlyConflicts": "此设备上存在冲突的版本，无法发布更改。",
 		"readOnlySynced": "已检查团队库",
 		"readOnlyOffline": "当前离线。重新连接后将更新团队素材库。",
 		"readOnlyFailed": "无法下载团队素材库。",
-		"connectLibrary": "连接团队角色库",
 		"commit": "提交到 GitHub",
+		"defaultMessage": "为 {format} 导出 {character}",
+		"commitMessage": "提交说明",
+		"commitTo": "提交到 {branch}",
+		"pullRequestInto": "向 {branch} 发起拉取请求",
+		"added": {
+			"other": "添加 {count} 个文件"
+		},
+		"replaced": {
+			"other": "替换 {count} 个文件"
+		},
+		"removed": {
+			"other": "删除 {count} 个文件"
+		},
+		"unchangedFiles": {
+			"other": "{count} 个未变"
+		},
+		"removedFiles": {
+			"other": "查看将删除的 {count} 个文件"
+		},
+		"keptFiles": {
+			"other": "查看保持不变的 {count} 个文件"
+		},
+		"replaceTheirs": {
+			"other": "替换 {count} 个不是 PixelDoll 写入的或之后被修改过的文件"
+		},
+		"otherExport": "此文件夹中有另一个角色的导出。除非这是此角色之前的导出，否则请选择其他文件夹。",
+		"useFolder": "使用 {folder}",
+		"blocked": "此文件夹中的某些内容（例如文件夹、链接或仅大小写不同的名称）妨碍了这些文件。请选择其他文件夹。",
+		"phaseReviewing": "正在读取 {branch}…",
+		"phaseChecking": "正在检查 {branch}…",
+		"phaseUploading": "正在上传文件：{done} / {total}",
+		"phaseCommitting": "正在提交到 {branch}…",
+		"phasePullRequest": "正在向 {branch} 发起拉取请求…",
+		"branchMoved": "你检查后 {branch} 已有变化。以下是现在的更改。请再次确认以继续。",
+		"reviewBranchLeft": "GitHub 上留下了一个未使用的审查分支：",
+		"uncertain": "GitHub 未确认此导出是否已保存。再次尝试前请重新检查。",
+		"checkAgain": "重新检查",
+		"checkOnGitHub": "在 GitHub 上检查",
+		"committed": "已提交到 {branch}。",
+		"pullRequestOpened": "已向 {branch} 发起拉取请求。",
+		"upToDate": "{folder} 已与此导出一致，未进行提交。",
+		"viewFolder": "查看文件夹",
+		"exportFolderHint": "一次提交会添加并更新此导出的文件。文件夹中的其他文件会保留。",
 		"viewPullRequest": "查看拉取请求",
 		"viewCommit": "查看提交",
-		"openPullRequest": "创建拉取请求",
 		"reviewDestination": "检查目标",
 		"destination": "目标",
-		"published": "已发布到 GitHub。",
-		"unchanged": "此导出已是最新版本。",
-		"replaceFolder": "此次导出将替换此文件夹中的所有文件。",
 		"publicRepository": "此仓库为公开仓库。任何人都能看到导出的文件。",
 		"internalRepository": "此 GitHub 企业的所有成员都能看到导出的文件。",
 		"protected": "此分支需要审核。PixelDoll 将创建拉取请求。",
@@ -4341,6 +4402,8 @@
 		"working": "正在与 GitHub 通信…"
 	},
 	"cloudSync": {
+		"downloaded": "本次同步已下载物品：{count} 个",
+		"uploaded": "本次同步已上传文件：{count} 个",
 		"restoredLocalDeletion": "已从云端恢复{name}。此角色仅在此设备上被删除。",
 		"rebuildHint": "上传此设备上的角色。部分旧版本可能无法使用。",
 		"title": "云同步",

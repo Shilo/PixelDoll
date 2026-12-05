@@ -135,6 +135,30 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 
 ## Tests and release
 
+### Pilot results and release gates
+
+- [x] Register the Google Drive, Dropbox, and GitHub test apps, deploy the token Worker, and sign in with test accounts from the localhost pilot.
+- [x] Google Drive: upload and restore characters in a second browser. Dropbox: upload a disposable character and restore it in a second browser.
+- [x] GitHub: create a private team library in a custom folder, sync and restore a character across browsers, and sign back in after revoking the grant.
+- [x] GitHub: join a private organization library as a Read collaborator and rename the imported copy locally. The branch stayed at `1f12df4`.
+- [x] GitHub: publish exports to a private repo, including a direct export to `release/sprites` that left `main` unchanged.
+- [x] GitHub: publish a public export, verify the visibility warning and confirm the neighboring README survived. Open a PR targeting protected `release/sprites` and verify the target head stayed unchanged. [Pilot PR](https://github.com/Shilocity/pixeldoll-cloud-sync-test2/pull/1)
+- [x] Restore an earlier version in the live disposable GitHub writer profile. Renamed the test character, restored it, and verified its original name and saved status.
+- [ ] Repeat version restore after reconnecting from an empty profile. Test a missing GitHub library live as a writer and as a reader.
+- [x] Verify GitHub App repository isolation and conditional branch reads in the live pilot. The selected private pilot was visible, the unselected private desktop staging repository was absent, and an unchanged conditional branch read returned 304.
+- [x] Verify live nested GitHub export and stale review rejection on a disposable branch. The sibling survived, the stale file was removed, inline UTF-8 with BOM and CRLF compared unchanged, and a stale review left the competing commit in place. [Pilot branch](https://github.com/Shilocity/pixeldoll-readonly-pilot/tree/pilot/export-tree-5d37536c)
+- [x] Verify the live export review guard recognizes a custom team library with a deleted marker, including exports aimed above or below it. The disposable branch did not advance during those checks.
+- [x] Verify live GitHub token refresh across two tabs. Both tabs used the refreshed grant and could read the pilot branch afterward.
+- [ ] Verify sign-out across two tabs, private repository pagination, and an export near the size cap live.
+- [ ] Resolve Export ID collisions across synced characters and shared GitHub destinations. A pull-time rename based only on this device's used IDs can produce conflicting renames across devices. Verify convergence and preserve existing game references before enabling automatic allocation. [Design follow-up](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=328940181)
+- [ ] Verify interrupted Drive upload and resume for a file over 5 MiB, simultaneous first connections to a disposable Drive destination, and Standard Tier quota settings.
+- [x] Merge main at `ac76cb6d8` and run the local checks. Both previously failing Dropbox cross-tab tests passed in the 60-test Cloud Sync, Export Picker, and Project Folder run.
+- [x] Recheck the branch after merging main at `6734905ce`. Type, localization, formatting, 4,688 unit tests, and all 51 Cloud Sync and Export Picker browser tests passed. Browser fixtures cover clean-context version restore, missing-library writer and reader behavior, resumed format selection, and layered GitHub exports.
+- [x] Confirm Release A is on main with providers disabled and that the live home page links to the privacy policy.
+- [ ] Confirm production provider approval and configuration, then verify the Worker and GitHub API from the deployed web origin. Keep the localhost pilot overrides out of the release.
+- [ ] Check Google Drive and Dropbox two-way sync and OAuth callbacks in the installed phone web app, and GitHub sign-in and export on phone. Verify that the installed desktop app keeps provider actions unavailable as designed.
+- [ ] Obtain owner sign-off and merge/deploy the final release.
+
 **15. Test accounts.** Use a spare Google account and a spare Dropbox account, never your own. After the team has put the values from steps 8, 9 and 13 in the app, from `app/` with nothing running on port 5199:
 
 ```powershell

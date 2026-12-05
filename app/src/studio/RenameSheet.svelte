@@ -21,7 +21,14 @@
 		reservedMoveExportId,
 		validExportId
 	} from '../lib/store/identity.ts';
-	import { ui, doc, store, saveIdentity, renameOutfit } from './state.svelte.ts';
+	import {
+		ui,
+		doc,
+		store,
+		saveIdentity,
+		renameOutfit,
+		characterExportIdHolder
+	} from './state.svelte.ts';
 	const target = ui.renameTarget ?? { projectId: doc.id };
 	const m = store.project?.manifest;
 	const item = target.itemId && m?.items.find((entry) => entry.id === target.itemId);
@@ -65,7 +72,7 @@
 		!target.itemId &&
 			!target.outfitId &&
 			!target.moveId &&
-			store.projects.some((entry) => entry.id !== target.projectId && entry.exportId === exportId)
+			!!characterExportIdHolder(target.projectId, exportId)
 	);
 	const idError = $derived(
 		!idChanged
@@ -143,7 +150,9 @@
 			? (store.projects.find((project) => project.id === target.projectId)?.name ?? name)
 			: target.back === 'clip'
 				? name
-				: undefined}
+				: target.back === 'export'
+					? t('export.sheet.title')
+					: undefined}
 	dirty={nameChanged || idChanged}
 	onclose={close}
 >

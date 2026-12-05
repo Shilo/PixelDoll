@@ -131,6 +131,7 @@ export class GoogleDrive implements Provider {
 	private rootCheckAfter = 0;
 	/** Folder path ("objects", "revs/rig-x") to id. */
 	private folders = new Map<string, { id: string; checkAfter: number }>();
+	private readonly reservedIds: string[] = [];
 	private files = new Map<string, Cached>();
 
 	constructor(
@@ -175,12 +176,17 @@ export class GoogleDrive implements Provider {
 	}
 
 	private async generateId() {
-		const response = await this.request(`${FILES}/generateIds?count=1`);
+		const reserved = this.reservedIds.pop();
+		if (reserved) return reserved;
+		// Keep the ID on each logical create for retries, while avoiding one reservation round trip per file.
+		const response = await this.request(`${FILES}/generateIds?count=32`);
 		const { ids } = (await (
 			await expectOk(response, 'Reserving a Google Drive file ID')
 		).json()) as { ids?: string[] };
-		if (!ids?.[0]) throw new SyncError('failed', 'Google Drive did not return a file ID.');
-		return ids[0];
+		const [id, ...spare] = ids ?? [];
+		if (!id) throw new SyncError('failed', 'Google Drive did not return a file ID.');
+		this.reservedIds.push(...spare);
+		return id;
 	}
 
 	private async checkParentFailure(response: Response, parent: string | undefined) {

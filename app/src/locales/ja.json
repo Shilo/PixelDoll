@@ -4299,8 +4299,32 @@
 		"removePicture": "このモデルを使うには画像を削除してください。"
 	},
 	"github": {
+		"walkChanged": "選択した歩行アニメーションは利用できなくなりました。更新後のエクスポートを確認してください。",
+		"intro": "エクスポートをリポジトリーにコミットしたり、チームライブラリをチームと共有したりできます。",
+		"signedIn": "{login} としてサインイン中",
+		"exportReady": "エクスポートからキャラクターをリポジトリーにコミットできるようになりました。",
+		"openCharacter": "エクスポートするキャラクターを開いてください。",
+		"openExport": "エクスポートを開く",
+		"setUpLibrary": "チームライブラリを設定",
+		"setUpHint": "チームライブラリは、非公開リポジトリーにアクセスできる全員とキャラクターを同期します。接続中は変更が自動的にアップロード・ダウンロードされます。",
+		"privateRepository": "非公開リポジトリー",
+		"folderHint": "ライブラリはこのフォルダーに固定されます。後で別のフォルダーを使うには、接続を解除して設定し直してください。",
+		"invalidFolder": "英字、数字、ピリオド、ハイフン、アンダースコアを使い、フォルダーの区切りにはスラッシュを使ってください。",
+		"joinLibrary": "チームライブラリに参加",
+		"createLibrary": "チームライブラリを作成",
+		"joinHint": {
+			"other": "このフォルダーにはチームライブラリがあります。このデバイスのキャラクター{count}体が同期されます。"
+		},
+		"createHint": {
+			"other": "このフォルダーにはまだチームライブラリがありません。作成すると、このデバイスのキャラクター{count}体がアップロードされます。"
+		},
+		"noLibrary": "このフォルダーにはチームライブラリがなく、このリポジトリーは読み取りのみ可能です。書き込み権限のあるメンバーに設定を依頼してください。",
+		"folderOccupied": "このフォルダーには他のファイルがすでにあります。新しいフォルダーか空のフォルダーを選んでください。",
+		"folderNested": "このフォルダーは別のチームライブラリの中にあります。別のフォルダーを選んでください。",
+		"folderChanged": "フォルダーが変更されました。もう一度確認してください。",
+		"outsideLibrary": "このフォルダーはチームライブラリと重なっています。別のフォルダーを選んでください。",
+		"signInExportHint": "このエクスポートをコミットするには GitHub にサインインしてください。サインイン後はここに戻り、確認するまで何もコミットされません。",
 		"rebuildHint": "この端末のキャラクターを {repository} にアップロードして、共有ライブラリを更新します。一部の以前のバージョンは利用できなくなることがあります。",
-		"connectExportHint": "設定でGitHubに接続してから、エクスポートに戻ってください。",
 		"disconnectLibraryHint": "チームライブラリに参加する前に、現在のライブラリの接続を解除してください。",
 		"signOut": "GitHubからサインアウト",
 		"repositoryPermission": "PixelDollはこのリポジトリ内のファイルを読み取り、変更できます。",
@@ -4309,23 +4333,60 @@
 		"teamLibrary": "GitHub チームライブラリ",
 		"teamDescription": "非公開の GitHub リポジトリーでチームとライブラリを共有します。",
 		"noPrivateRepositories": "アクセス可能な非公開リポジトリーがありません。",
-		"shareLibrary": "このデバイスのキャラクターがリポジトリーにアップロードされる場合があります。アクセス権のある人は閲覧できます。",
 		"readOnly": "GitHub で読み取り専用",
 		"readOnlyHint": "チームライブラリをこのデバイスにダウンロードします。編集内容はここにだけ保存されます。",
-		"readOnlyConflicts": "書き込み権限のあるチームメンバーが競合を解決できます。",
+		"readOnlyConflicts": "この端末には競合するバージョンがあり、変更を公開できません。",
 		"readOnlySynced": "チームライブラリを確認しました",
 		"readOnlyOffline": "オフラインです。再接続するとチームライブラリが更新されます。",
 		"readOnlyFailed": "チームライブラリをダウンロードできませんでした。",
-		"connectLibrary": "チームライブラリに接続",
 		"commit": "GitHub にコミット",
+		"defaultMessage": "{character} を {format} 用にエクスポート",
+		"commitMessage": "コミットメッセージ",
+		"commitTo": "{branch} にコミット",
+		"pullRequestInto": "{branch} へのプルリクエストを作成",
+		"added": {
+			"other": "{count} 件のファイルを追加"
+		},
+		"replaced": {
+			"other": "{count} 件のファイルを置き換え"
+		},
+		"removed": {
+			"other": "{count} 件のファイルを削除"
+		},
+		"unchangedFiles": {
+			"other": "{count} 件は変更なし"
+		},
+		"removedFiles": {
+			"other": "削除される {count} 件のファイルを表示"
+		},
+		"keptFiles": {
+			"other": "そのまま残る {count} 件のファイルを表示"
+		},
+		"replaceTheirs": {
+			"other": "PixelDoll が書き込んでいない、またはその後変更された {count} 件のファイルを置き換える"
+		},
+		"otherExport": "このフォルダーには別のキャラクターのエクスポートがあります。このキャラクターの以前のエクスポートでない限り、別のフォルダーを選んでください。",
+		"useFolder": "{folder} を使う",
+		"blocked": "このフォルダー内のフォルダー、リンク、大文字と小文字だけが異なる名前などが、これらのファイルの書き込みを妨げています。別のフォルダーを選んでください。",
+		"phaseReviewing": "{branch} を読み込んでいます…",
+		"phaseChecking": "{branch} を確認しています…",
+		"phaseUploading": "ファイルをアップロード中: {done} / {total}",
+		"phaseCommitting": "{branch} にコミットしています…",
+		"phasePullRequest": "{branch} へのプルリクエストを作成しています…",
+		"branchMoved": "確認後に {branch} が変更されました。現在の変更内容です。続けるにはもう一度確定してください。",
+		"reviewBranchLeft": "使われていないレビュー用ブランチが GitHub に残っています:",
+		"uncertain": "このエクスポートが保存されたかどうか GitHub が確認できませんでした。もう一度試す前に再確認してください。",
+		"checkAgain": "再確認",
+		"checkOnGitHub": "GitHub で確認",
+		"committed": "{branch} にコミットしました。",
+		"pullRequestOpened": "{branch} へのプルリクエストを作成しました。",
+		"upToDate": "{folder} はすでにこのエクスポートと同じです。コミットはしていません。",
+		"viewFolder": "フォルダーを表示",
+		"exportFolderHint": "1 回のコミットでこのエクスポートのファイルを追加・更新します。フォルダー内のほかのファイルはそのまま残ります。",
 		"viewPullRequest": "プルリクエストを表示",
 		"viewCommit": "コミットを表示",
-		"openPullRequest": "プルリクエストを作成",
 		"reviewDestination": "公開先を確認",
 		"destination": "公開先",
-		"published": "GitHub にエクスポートしました。",
-		"unchanged": "このエクスポートは最新です。",
-		"replaceFolder": "このフォルダー内のすべてのファイルがエクスポートで置き換わります。",
 		"publicRepository": "このリポジトリーは公開されています。だれでもファイルを閲覧できます。",
 		"internalRepository": "この GitHub Enterprise のメンバー全員がエクスポートしたファイルを閲覧できます。",
 		"protected": "このブランチにはレビューが必要です。PixelDoll がプルリクエストを作成します。",
@@ -4341,6 +4402,8 @@
 		"working": "GitHub で処理中…"
 	},
 	"cloudSync": {
+		"downloaded": "今回の同期でダウンロードしたアイテム: {count}",
+		"uploaded": "今回の同期でアップロードしたファイル: {count}",
 		"restoredLocalDeletion": "クラウドから{name}を復元しました。このキャラクターはこの端末でのみ削除されていました。",
 		"rebuildHint": "この端末のキャラクターをアップロードします。以前のバージョンの一部は利用できない場合があります。",
 		"title": "クラウド同期",

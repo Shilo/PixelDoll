@@ -39,6 +39,7 @@
 	import {
 		Cloud,
 		ExternalLink,
+		LoaderCircle,
 		LogOut,
 		RefreshCw,
 		TriangleAlert,
@@ -412,6 +413,9 @@
 					</p>{/if}
 				{#if provider === 'github' && $cloudSync.repository}
 					<p class="bu-muted settings-description email"><bdi>{$cloudSync.repository}</bdi></p>
+					{#if $cloudSync.folder}<p class="bu-muted settings-description email">
+							<bdi>{$cloudSync.folder}/</bdi>
+						</p>{/if}
 				{/if}
 			</div>
 			{#if readOnly}
@@ -423,8 +427,29 @@
 					class={['settings-description', { attention: $cloudSync.status !== 'synced' }]}
 					aria-live="polite"
 				>
+					{#if $cloudSync.status === 'syncing'}
+						<span class="sync-spinner" role="progressbar" aria-label={statusText}>
+							<LoaderCircle size={14} aria-hidden="true" />
+						</span>
+					{/if}
 					{statusText}
 				</p>
+			{/if}
+			{#if $cloudSync.status === 'syncing'}
+				{#if $cloudSync.downloaded}
+					<p class="bu-muted settings-description">
+						{t('cloudSync.downloaded', {
+							count: new Intl.NumberFormat(getLocale()).format($cloudSync.downloaded)
+						})}
+					</p>
+				{/if}
+				{#if $cloudSync.uploaded}
+					<p class="bu-muted settings-description">
+						{t('cloudSync.uploaded', {
+							count: new Intl.NumberFormat(getLocale()).format($cloudSync.uploaded)
+						})}
+					</p>
+				{/if}
 			{/if}
 			{#if $cloudSync.status === 'failed'}
 				{#if $cloudSync.error}<p class="bu-muted settings-description">
@@ -749,6 +774,16 @@
 	.conflict-character {
 		display: grid;
 		gap: 8px;
+	}
+	.sync-spinner {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-inline-end: 4px;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.sync-spinner {
+			animation: spin 1.2s linear infinite;
+		}
 	}
 	.cloud-sync hr {
 		margin-block: 0;

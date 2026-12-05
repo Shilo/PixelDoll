@@ -5257,9 +5257,16 @@ export type RenameOf = {
 	itemId?: string;
 	outfitId?: string;
 	moveId?: string;
-	/** The window Rename returns to (Back and after saving): an item's or a character's. */
-	back?: 'item' | 'details' | 'clip';
+	/** The window Rename returns to (Back and after saving): an item's, a character's or Export. */
+	back?: 'item' | 'details' | 'clip' | 'export';
 };
+
+/** Another saved character using this Export ID. That is allowed, as each game takes one, but the two clash in the same
+ *  game. Cloud Sync can bring one in from another device, and Rename and Import allow one. */
+export const characterExportIdHolder = (projectId: string, exportId: string | undefined) =>
+	exportId === undefined
+		? undefined
+		: store.projects.find((entry) => entry.id !== projectId && entry.exportId === exportId);
 
 /** Saved characters only, except outfits: a demo's outfits are part of its saved dress-up state. */
 export function openRename(projectId: string, of: RenameOf = {}) {
