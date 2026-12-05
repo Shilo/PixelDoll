@@ -15,6 +15,7 @@
 		"src/studio/gifenc.d.ts",
 		"vitest.config.ts",
 		"playwright.config.ts",
+		"playwright.cloud-sync.config.ts",
 		"playwright.stress.config.ts"
 	]
 }

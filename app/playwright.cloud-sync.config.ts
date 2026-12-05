@@ -1,0 +1,17 @@
+import { defineConfig } from '@playwright/test';
+import base from './playwright.config.ts';
+
+const studio = base.projects!.find(({ name }) => name === 'studio')!;
+
+export default defineConfig({
+	...base,
+	projects: (['chromium', 'firefox', 'webkit'] as const).map((browserName) => ({
+		name: browserName,
+		testMatch: 'cloud-sync.spec.ts',
+		use: {
+			...studio.use,
+			browserName,
+			...(browserName !== 'chromium' ? { launchOptions: {}, channel: undefined } : {})
+		}
+	}))
+});

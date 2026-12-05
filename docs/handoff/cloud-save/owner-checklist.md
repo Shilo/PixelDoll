@@ -159,7 +159,7 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Verify phone-width Dropbox authorization and offline reconnection with a simulated provider. An independently edited character with the same record ID is offered as a conflict, and Keep both restores both versions on both browsers.
 - [x] Stress all three adapters against simulated services. Both devices read the same empty destination before publishing, then a fresh device recovered both libraries. A separate three-device test preserved simultaneous edits, new characters, and an offline save after restarting the provider adapter. Revocation at publication preserved work until reconnect.
 - [x] Verify a live Dropbox save from a second phone-width tab appears in the already-open Studio tab, with both tabs sharing one browser profile. Restored the pilot character's original name afterward.
-- [ ] Reconcile Google Drive folders that already split under delayed listings. Acknowledged folder creation now works even while search hides the new folder. A fresh reader can still miss a previously populated alternate root, and duplicate child folders can still pause sync.
+- [x] Recover split Google Drive folders in the provider simulator. Fresh and reloaded devices recover characters, artwork and prior versions across roots. Divergent copies of one device's heads are both read, and a published deletion stays deleted.
 - [x] Confirm Release A is on main with providers disabled and that the live home page links to the privacy policy.
 - [ ] Confirm production provider approval and configuration, then verify the Worker and GitHub API from the deployed web origin. Keep the localhost pilot overrides out of the release.
 - [ ] Google Auth Platform currently shows External and Testing. Confirm public publishing and any verification requirements before enabling Google Drive sign-in for users.
@@ -167,6 +167,43 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Verify the deployed token Worker permits preflight from the production web origin and rejects an unrelated origin. This check used no account or OAuth code.
 - [ ] Check Google Drive and Dropbox two-way sync and OAuth callbacks in the installed phone web app, and GitHub sign-in and export on phone. Verify that the installed desktop app keeps provider actions unavailable as designed.
 - [ ] Obtain owner sign-off and merge/deploy the final release.
+
+#### Multi-device release test matrix
+
+For each run, record the commit, provider, browser engine and whether the devices had separate storage. Use disposable
+accounts and libraries for live tests. Verify the actual library contents and artwork on a fresh device after writers
+settle. A successful sync status alone does not prove recovery.
+
+| Scenario | Required result | Automated coverage and remaining live checks |
+| --- | --- | --- |
+| First sign-in and existing libraries | The demo stays separate. Both devices keep their own characters and recover the other's characters and artwork. | Provider contract and browser suites cover fresh and existing libraries. Repeat against real Drive, Dropbox and private GitHub with two independent profiles. |
+| Simultaneous work | Independent edits merge. Conflicting versions stay available. Deletions cannot erase a concurrent edit or resurrect a deleted character. | Engine convergence and provider contract tests. Exercise the same character while a second tab is open and while another device has pending generation results. |
+| Interrupted sync | Offline edits and artwork survive reload. Reconnect resumes publication without duplicate characters. A rejected write leaves the prior cloud version usable. | Engine, provider and browser fixture tests. Verify a real Drive resumable upload over 5 MiB and the headers exposed by the deployed origin. |
+| Recovery | A fresh device restores current and prior versions. Lost cloud folders require confirmation before rebuilding. A read-only member keeps local edits and cannot publish. | Engine and browser fixture tests. Repeat missing-library recovery with a live private GitHub writer and reader. |
+| Browser and device behavior | Tabs coordinate without stale writes. Phone sign-in returns to a usable app and a subsequent save reaches the desktop. | Run `npm run e2e -- --config=playwright.cloud-sync.config.ts` for Chromium, Firefox and WebKit. Use T3 for visual checks at desktop and phone widths and a physical phone for installed-web-app callbacks. |
+| Drive delayed search | Fresh and reloaded devices recover both libraries, artwork and history when duplicate root or child folders become visible. | Deterministic Drive fake. Attempt concurrent first sync against a disposable live destination and verify the result from an independent profile. |
+| Release controls | Public sign-in works at the production origin. Private GitHub repository access remains restricted and the desktop shell hides provider sign-in. | Verify provider approval, deployed OAuth and installed desktop behavior before enabling providers. |
+
+The Windows Playwright WebKit build fails the standalone IndexedDB artwork Blob probe with `UnknownError`. It also
+fails the editable-copy flow at that write. Chromium and Firefox pass the same probe. Recheck artwork persistence,
+generation and restore on Safari or an installed iOS web app before counting that browser as covered. The WebKit
+phone-width Dropbox sign-in fixture does pass after replacing Playwright's unsupported navigation redirect response.
+
+In the live T3 Dropbox pilot, unequipping an item on a phone-width tab persisted and appeared on desktop after reload.
+The desktop wardrobe already open in the same profile kept its original preview until reload. The item was re-equipped
+after the test.
+
+The integrity review also found two open cases. An independently deleted revision or item object can still be missing
+when the owner's heads file and local cache look current. A restore test must verify the referenced data on a fresh
+device. Two tabs without Web Locks can both act as writers. Validate the supported-browser requirement or provide a
+safe fallback before allowing simultaneous use on those browsers.
+
+The engine now repairs its own unreadable heads file using the existing recovery path. A regression test corrupts that
+file, runs the owner once, then verifies the character on a fresh device.
+
+The simulated phone generation test holds the PixelLab response while a second profile publishes a rename. It checks
+that the generated character reaches the desktop's existing session when it returns to the foreground, and that the
+rename reaches the phone. The provider and generation responses are fixtures, so this spends no credits.
 
 **15. Test accounts.** Use a spare Google account and a spare Dropbox account, never your own. After the team has put the values from steps 8, 9 and 13 in the app, from `app/` with nothing running on port 5199:
 
@@ -195,7 +232,7 @@ Each prints a sign-in URL: open it in a private window, sign in with the spare a
 
 ## Before the final release
 
-- Finish initializing a disposable Drive destination on one device before connecting the second. In a separate disposable destination, try simultaneous first sync. Drive listings may temporarily hide folders created by another device. If separate folders become visible and sync pauses, download both before reconnecting.
+- Finish initializing a disposable Drive destination on one device before connecting the second. In a separate disposable destination, try simultaneous first sync. If Drive creates separate folders, leave both intact and verify recovery after they appear in listings.
 - Confirm that the installed PixelDoll desktop app keeps provider sign-in and GitHub publishing unavailable after the browser pilot values are configured. The phone test above uses the browser or installed web app.
 - Clear site data in a disposable browser profile. Reconnect from the empty Characters library and verify the restored library and version history. Test a missing GitHub library as both a writer and a reader. The writer confirms the named repository before rebuilding. The reader can retry or disconnect.
 - Keep Google Drive on the Standard Tier and check the project's quota dashboard. Google lists Standard Tier as free and gives April 1, 2027 as the Scaled Tier billing start date. [Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)

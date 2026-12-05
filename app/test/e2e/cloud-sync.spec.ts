@@ -7,17 +7,28 @@ import {
 	type Browser,
 	type BrowserContext,
 	type Locator,
-	type Page
+	type Page,
+	type Route
 } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { zip } from '../../src/lib/store/zip.ts';
 import { GitHubFake } from '../unit/sync/fakes/github-fake.ts';
 import { DriveFake } from '../unit/sync/fakes/drive-fake.ts';
 import { DropboxFake } from '../unit/sync/fakes/dropbox-fake.ts';
+import { CharacterApi } from '../fixtures/character-api.ts';
 import { TIP_IDS } from '../../src/studio/tips/ids.ts';
-import { openStudio } from './immersive-helpers.ts';
+import { openAccount, openStudio } from './immersive-helpers.ts';
 
 const baseURL = `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}`;
+
+function oauthReturn(route: Route, callback: URL) {
+	// Playwright's WebKit routing cannot fulfill a navigation with a redirect response.
+	const url = JSON.stringify(callback.href).replaceAll('<', '\\u003c');
+	return route.fulfill({
+		contentType: 'text/html',
+		body: `<!doctype html><script>location.replace(${url})</script>`
+	});
+}
 
 async function device(
 	browser: Browser,
@@ -25,6 +36,7 @@ async function device(
 	{ github, drive }: { github?: GitHubFake; drive?: DriveFake } = {}
 ) {
 	const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
 	await context.addInitScript(
 		({ withGitHub, withDrive }) => {
 			localStorage.setItem('pixeldoll.agentKey', 'off');
@@ -72,7 +84,7 @@ async function device(
 			const back = new URL(asked.searchParams.get('redirect_uri')!);
 			back.searchParams.set('code', 'fake-drive-code');
 			back.searchParams.set('state', asked.searchParams.get('state')!);
-			return route.fulfill({ status: 302, headers: { location: back.href } });
+			return oauthReturn(route, back);
 		});
 		await context.route('**/_fake-sync-token/*', (route) => {
 			const claims = Buffer.from(
@@ -108,7 +120,7 @@ async function device(
 			const back = new URL(asked.searchParams.get('redirect_uri')!);
 			back.searchParams.set('code', 'fake-github-code');
 			back.searchParams.set('state', asked.searchParams.get('state')!);
-			return route.fulfill({ status: 302, headers: { location: back.href } });
+			return oauthReturn(route, back);
 		});
 		await context.route('**/_fake-sync-token/github/**', (route) =>
 			route.fulfill({
@@ -220,6 +232,44 @@ async function openCloudSync(page: Page) {
 	await settings.getByRole('button', { name: 'Cloud Sync' }).click();
 	return settings;
 }
+
+test('the browser can persist an artwork blob in IndexedDB', async ({ browser }) => {
+	const context = await browser.newContext({ baseURL });
+	try {
+		await context.route('**/_cloud-sync-storage-probe', (route) =>
+			route.fulfill({ contentType: 'text/html', body: '<!doctype html>' })
+		);
+		const page = await context.newPage();
+		await page.goto('/_cloud-sync-storage-probe');
+		const actual = await page.evaluate(async () => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const open = indexedDB.open('cloud-sync-storage-probe');
+				open.onupgradeneeded = () => open.result.createObjectStore('artwork');
+				open.onsuccess = () => resolve(open.result);
+				open.onerror = () => reject(open.error);
+			});
+			try {
+				await new Promise<void>((resolve, reject) => {
+					const tx = db.transaction('artwork', 'readwrite');
+					tx.oncomplete = () => resolve();
+					tx.onabort = () => reject(tx.error);
+					tx.objectStore('artwork').put(new Blob([Uint8Array.of(9, 18, 27)]), 'fixture');
+				});
+				const blob = await new Promise<Blob>((resolve, reject) => {
+					const read = db.transaction('artwork').objectStore('artwork').get('fixture');
+					read.onsuccess = () => resolve(read.result as Blob);
+					read.onerror = () => reject(read.error);
+				});
+				return Array.from(new Uint8Array(await blob.arrayBuffer()));
+			} finally {
+				db.close();
+			}
+		});
+		expect(actual).toEqual([9, 18, 27]);
+	} finally {
+		await context.close();
+	}
+});
 
 test('a character saved on one device appears on another, and an edit there comes back', async ({
 	browser
@@ -341,6 +391,83 @@ test('joining with an independently edited copy of the same character can keep b
 	await desktop.context().close();
 });
 
+test('phone generation reaches an already-open desktop without losing the desktop edit', async ({
+	browser
+}) => {
+	test.setTimeout(120_000);
+	const cloud = new DropboxFake();
+	const desktopContext = await device(browser, cloud);
+	const phoneContext = await device(browser, cloud);
+	await desktopContext.addInitScript(fakeVisibility);
+	let release!: () => void;
+	let started!: () => void;
+	const drawing = new Promise<void>((resolve) => (release = resolve));
+	const requestStarted = new Promise<void>((resolve) => (started = resolve));
+	const api = new CharacterApi();
+	await phoneContext.route('https://*.pixellab.ai/**', async (route) => {
+		const request = route.request();
+		if (new URL(request.url()).pathname === '/v2/create-character-v3') {
+			started();
+			await drawing;
+		}
+		const response = await api.handle(request.method(), request.url(), request.postDataJSON());
+		await route.fulfill({
+			status: response.status,
+			headers: Object.fromEntries(response.headers),
+			body: Buffer.from(await response.arrayBuffer())
+		});
+	});
+	try {
+		const desktop = await connected(desktopContext);
+		await copyDemo(desktop);
+		const phone = await phoneContext.newPage();
+		await phone.setViewportSize({ width: 390, height: 844 });
+		await openStudio(phone, '/');
+		await connectStoredDropbox(phone);
+		await showCharacters(phone);
+		await expect(characterActions(phone, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
+		await openAccount(phone);
+		const connect = phone.getByRole('dialog', { name: 'Connect PixelLab' });
+		await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('test-fixture');
+		await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+		await expect(connect).toBeHidden();
+		await phone.getByRole('button', { name: 'Add character', exact: true }).click();
+		await phone.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		const sheet = phone.getByRole('dialog', { name: 'New character', exact: true });
+		await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Generated on the phone');
+		await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
+		await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
+		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+		await requestStarted;
+		await renameCharacter(desktop, 'Adventurer copy', 'Edited during generation');
+		await expect
+			.poll(() => cloudText(cloud).includes('Edited during generation'), { timeout: 30_000 })
+			.toBe(true);
+		release();
+		await sheet
+			.getByRole('button', { name: 'Open character', exact: true })
+			.click({ timeout: 60_000 });
+		await expect
+			.poll(() => cloudText(cloud).includes('Generated on the phone'), { timeout: 30_000 })
+			.toBe(true);
+		// Returning to the still-open desktop is a pull trigger, independent of the idle poll interval.
+		await setVisibility(desktop, 'hidden');
+		await setVisibility(desktop, 'visible');
+		await expect(characterActions(desktop, 'Generated on the phone')).toBeVisible({
+			timeout: 30_000
+		});
+		await expect(characterActions(desktop, 'Edited during generation')).toBeVisible();
+		await showCharacters(phone);
+		await expect(characterActions(phone, 'Edited during generation')).toBeVisible({
+			timeout: 30_000
+		});
+		expect(api.calls.filter(({ path }) => path === '/v2/create-character-v3')).toHaveLength(1);
+	} finally {
+		release();
+		await Promise.all([desktopContext.close(), phoneContext.close()]);
+	}
+});
+
 test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect', async ({
 	browser
 }) => {
@@ -354,7 +481,7 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 		const back = new URL(asked.searchParams.get('redirect_uri')!);
 		back.searchParams.set('code', 'fake-code');
 		back.searchParams.set('state', asked.searchParams.get('state')!);
-		return route.fulfill({ status: 302, headers: { location: back.href } });
+		return oauthReturn(route, back);
 	});
 	const page = await context.newPage();
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -686,12 +813,15 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	const otherTab = await page.context().newPage();
 	await openStudio(otherTab, '/');
 	await page.route('https://github.com/login/oauth/authorize**', async (route) => {
+		await otherTab.bringToFront();
 		await otherTab.evaluate(async () => {
 			const path = '/src/lib/store/export-settings.ts';
 			await (await import(path)).saveExportSetting({ engine: 'generic' });
 		});
+		await page.bringToFront();
 		await route.fallback();
 	});
+	await page.bringToFront();
 	await githubSignIn(page, publish.getByRole('button', { name: 'Connect GitHub', exact: true }));
 	await otherTab.close();
 	await expect(sheet.getByRole('checkbox', { name: 'Include PixelDoll project' })).toBeChecked();
@@ -952,6 +1082,14 @@ test('remote deletion waits for a follower character view and preserves its pend
 
 		const tombstones = () => [...cloudText(cloud).matchAll(/"deleted":true/g)].length;
 		const removeRemotely = async (count: number) => {
+			await expect
+				.poll(() =>
+					remote.evaluate(async ({ path, id }) => !!(await import(path)).deletionBlocked(id), {
+						path: studioPath,
+						id
+					})
+				)
+				.toBe(false);
 			await remote.evaluate(async ({ path, id }) => (await import(path)).removeProject(id), {
 				path: studioPath,
 				id
