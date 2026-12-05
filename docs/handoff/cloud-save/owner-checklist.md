@@ -107,7 +107,7 @@ Keep the client secret window open for step 9; do not save it anywhere else.
 
 **13. Hand over** the **App key** (public).
 
-**14. Later.** After the app reaches 50 linked users, apply and obtain free production approval within two weeks to keep accepting new sign-ins. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
+**14. Production approval.** You can submit the application before the app reaches 50 linked users. Dropbox normally starts review at 50 and gives the app two weeks from that threshold to obtain approval before freezing new connections. Request early review if the rollout calls for it. [Dropbox production approval](https://docs.dropboxapi.com/dropbox-api/docs/developer-resources/developer-guide#production-approval)
 
 ## GitHub App
 
@@ -163,6 +163,7 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Confirm Release A is on main with providers disabled and that the live home page links to the privacy policy.
 - [ ] Confirm production provider approval and configuration, then verify the Worker and GitHub API from the deployed web origin. Keep the localhost pilot overrides out of the release.
 - [ ] Google Auth Platform currently shows External and Testing. Confirm public publishing and any verification requirements before enabling Google Drive sign-in for users.
+- [x] Inspect the Dropbox app in the developer console. It is a scoped App Folder app in Development with additional users enabled (1 of 500 linked). Both `https://pixeldoll.app/` and `http://localhost:5199/` are registered redirect URIs.
 - [x] Verify the deployed token Worker permits preflight from the production web origin and rejects an unrelated origin. This check used no account or OAuth code.
 - [ ] Check Google Drive and Dropbox two-way sync and OAuth callbacks in the installed phone web app, and GitHub sign-in and export on phone. Verify that the installed desktop app keeps provider actions unavailable as designed.
 - [ ] Obtain owner sign-off and merge/deploy the final release.
