@@ -908,7 +908,10 @@ export const freeTools: Record<string, ToolHandler> = {
 		checkAbort(signal);
 		const { id, project } = editing(args.characterId);
 		if (id.startsWith('fixture:'))
-			throw new AgentError('Copy the demo or open a saved, editable character first.', 'invalid');
+			throw new AgentError(
+				'Copy the demo or open a saved, editable character first.',
+				'unsupported'
+			);
 		const clipId = moveOf(project, args.sourceClipId).id;
 		const frame = Number(args.frame);
 		const source = stateCaptureSource(project.manifest, clipId);
@@ -917,11 +920,50 @@ export const freeTools: Record<string, ToolHandler> = {
 			throw new AgentError('Choose a frame with saved body artwork in the source clip.', 'invalid');
 		const destination = stateId(String(args.name));
 		if (!destination) throw new AgentError('Choose a State name.');
-		const clip = await captureState(id, clipId, frame, destination, source.version, () =>
-			checkAbort(signal)
-		);
+		try {
+			await captureState(id, clipId, frame, destination, source.version, () => checkAbort(signal));
+		} catch (error) {
+			if (error instanceof LocalizedError) {
+				switch (error.translation.key) {
+					case 'stateCapture.takenName':
+						throw new AgentError(
+							`State name "${destination}" is already used or pending. Check inspect_character and get_activity for the original result before choosing another name.`
+						);
+					case 'stateCapture.concurrentEdit':
+						throw new AgentError(
+							'The saved source changed. Inspect the clip again before retrying.',
+							'busy'
+						);
+					case 'stateCapture.blocked':
+						throw new AgentError(
+							'Resolve the character’s pending work before capturing a State.',
+							'busy'
+						);
+					case 'moveRemoval.selectedCharacterChanged':
+						throw new AgentError(
+							'The selected character changed. Open the intended character before retrying.',
+							'not_ready'
+						);
+					case 'detailsSheet.notSaved':
+						throw new AgentError('The character is no longer saved.', 'not_found');
+					case 'frameEditor.fittingChangeBlocked':
+						throw new AgentError(
+							'This frame could not be captured with the current body fitting. Review its fitting in Studio.',
+							'needs_user'
+						);
+				}
+			}
+			throw error;
+		}
 		return {
-			data: { characterId: id, stateId: clip.id, sourceClipId: clipId, frame, saved: true }
+			data: {
+				characterId: id,
+				stateId: destination,
+				sourceClipId: clipId,
+				frame,
+				cell,
+				saved: true
+			}
 		};
 	},
 	async undo(args, signal) {

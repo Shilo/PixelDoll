@@ -456,7 +456,7 @@
 	{
 		"name": "capture_state",
 		"title": "Capture a State",
-		"description": "Save the body artwork from a frame of an existing Move or State as a new State. Free and local. Open the saved, editable character first. Choose an unused State name.",
+		"description": "Save the body artwork from a frame of an existing Move or State as a new State and select it in Studio. Free and local. Open the saved, editable character first. If the reply is lost, repeat the same name and check inspect_character if it is taken.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "sourceClipId", "frame", "name"],
@@ -475,7 +475,7 @@
 				},
 				"frame": {
 					"type": "integer",
-					"description": "Zero-based position in the clip timeline.",
+					"description": "Zero-based index into inspect_character's playback array. The corresponding playback entry's cell is the number to use with render_frames.",
 					"minimum": 0
 				},
 				"name": { "type": "string", "minLength": 1, "maxLength": 80 }

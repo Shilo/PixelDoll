@@ -129,7 +129,9 @@ const capture = (position = 0) =>
 	);
 
 test('MCP captures a State from a saved frame and cancels before the library write', async () => {
-	const args = { characterId: record.id, sourceClipId: 'walk', frame: 1, name: 'Salute' };
+	const walk = record.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	walk.frames.reverse();
+	const args = { characterId: record.id, sourceClipId: 'walk', frame: 0, name: 'Salute' };
 	const controller = new AbortController();
 	beforeCommit = () => controller.abort();
 	await expect(callTool('capture_state', args, controller.signal)).rejects.toMatchObject({
@@ -143,12 +145,17 @@ test('MCP captures a State from a saved frame and cancels before the library wri
 		characterId: record.id,
 		stateId: 'salute',
 		sourceClipId: 'walk',
-		frame: 1,
+		frame: 0,
+		cell: 1,
 		saved: true
 	});
 	const cells = record.manifest.items[0].layers[0].cells!;
 	expect(cells.salute?.south).toEqual([cells.walk.south![1]]);
 	expect(record.manifest.rig.animations.at(-1)?.kind).toBe('state');
+	await expect(callTool('capture_state', args, new AbortController().signal)).rejects.toMatchObject(
+		{ code: 'invalid', message: expect.stringContaining('Check inspect_character') }
+	);
+	expect(record.manifest.rig.animations.filter(({ id }) => id === 'salute')).toHaveLength(1);
 });
 
 test('captures edited art offline and preserves ordered fitting proof without restoring denied guides', async () => {

@@ -32,7 +32,7 @@ To choose and review the image yourself, ask the assistant to use `prepare_chara
 
 For a large character, `inspect_character` provides a `pagination` entry for each incomplete list. Use its section name and `nextOffset` to continue. If an individual entry is split, use `entry.nextPart` to retrieve its remaining JSON fragments in order before advancing to the next entry.
 
-To save a frame as a State, open the editable character and call `capture_state` with its ID, a saved Move or State ID, the zero-based frame position, and a new State name. Capture uses the saved body artwork and costs no PixelLab generations. The result returns the saved State ID.
+To save a frame as a State, open the editable character and call `capture_state` with its ID, a saved Move or State ID, the zero-based index into `inspect_character`’s `playback` array, and a new State name. To render that pose first, pass the playback entry’s `cell` to `render_frames`. Capture uses the saved body artwork, selects the new State in Studio, and costs no PixelLab generations. The result includes the saved State ID and source cell. If a reply is lost, retry with the same name and inspect any matching State before choosing another name.
 
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 
