@@ -435,8 +435,8 @@ export async function removeMove(id: string, checkWrite?: db.CharacterRemovalGua
 						if (invalid) throw invalid;
 						if (!studioHooks.mayWrite(projectId))
 							throw new LocalizedError(
-								'Your latest changes could not be saved. Resolve the storage error, then try again.',
-								'history.saveFailed'
+								'This character changed before the move could go to the Trash. Try again.',
+								'moveRemoval.concurrentEdit'
 							);
 					}
 					if (!previous?.manifest.rig.animations.some((clip) => clip.id === id)) return undefined;

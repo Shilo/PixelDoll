@@ -239,14 +239,19 @@ const trash_clip: ToolHandler = async (args, signal) => {
 				case 'moveRemoval.selectedCharacterChanged':
 				case 'moveRemoval.concurrentEdit':
 					throw new AgentError(
-						'Inspect the current character and retry if the clip is still the intended target.',
+						'Inspect the current character and retry once Studio has saved its latest changes.',
 						'not_ready'
 					);
 				case 'state.manageMovesInOtherTab':
-				case 'moveRemoval.resolveDrafts':
+					throw new AgentError(error.message, 'busy');
 				case 'state.finishBeforeMoveRemoval':
 					throw new AgentError(
-						'Pending work holds this edit. Check get_activity and finish or dismiss the work before retrying.',
+						`${error.message} Check get_activity for the current outcome before retrying.`,
+						'busy'
+					);
+				case 'moveRemoval.resolveDrafts':
+					throw new AgentError(
+						`${error.message} Use accept_draft or discard_draft for drafts available to this connection.`,
 						'not_ready'
 					);
 			}

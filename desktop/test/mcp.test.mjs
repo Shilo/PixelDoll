@@ -1779,6 +1779,15 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(cdp.mocks.unexpected, [], 'State capture and Move quoting sent no provider requests.');
 	t.diagnostic('MCP captured a saved frame, quoted a Move from it, and refused a mismatched quote.');
 
+	const stateFrames = { ...renderArgs, characterId, move: capture.stateId };
+	const statePng = async () => {
+		const result = await runTool(observer, 'render_frames', stateFrames);
+		data(result);
+		const png = result.content.find(({ type }) => type === 'image');
+		assert(png, 'The State renders as an image.');
+		return png.data;
+	};
+	const savedStatePng = await statePng();
 	errorMatching(await runTool(observer, 'trash_clip', { characterId, clipId: 'default' }), /standing views/i);
 	const trashedState = data(await runTool(observer, 'trash_clip', { characterId, clipId: capture.stateId }));
 	assert.equal(trashedState.clipId, capture.stateId);
@@ -1791,6 +1800,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(restoredState.clipId, capture.stateId);
 	const recoveredState = data(await runTool(observer, 'inspect_character', { characterId }));
 	assert(recoveredState.moves.some(({ id, kind }) => id === capture.stateId && kind === 'state'));
+	assert.equal(await statePng(), savedStatePng, 'Restoring the State recovers its artwork.');
 	t.diagnostic('MCP protected Standing and recovered a trashed State by its recovery ID.');
 
 	const trashed = data(await runTool(observer, 'trash_character', { characterId }));

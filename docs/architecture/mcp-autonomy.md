@@ -80,7 +80,7 @@ The catalog has **57 tool definitions**. Read the [machine-readable input schema
 |  54 | `trash_character`             | `characterId` | Move one character and its drafts to local Trash and return the recovery ID. Requires room in Trash and a library with Cloud Sync disconnected. |
 |  55 | `restore_asset_from_trash`    | `trashId`, `characterId` | Restore a Wardrobe item, Move, State, or outfit to its original character and report the saved result. |
 |  56 | `trash_wardrobe_item`         | `characterId`, `itemId` | Move one saved Wardrobe item to local Trash and return the recovery ID. Requires an open character, room in Trash, and Cloud Sync disconnected. |
-|  57 | `trash_clip`                  | `characterId`, `clipId` | Move one saved Move or State to local Trash and return the recovery ID. Preserves Standing and poses required by saved items. |
+|  57 | `trash_clip`                  | `characterId`, `clipId` | Move one saved Move or State to local Trash and return the recovery ID. Requires an open character, room in Trash, and Cloud Sync disconnected. Preserves Standing and poses required by saved items. |
 
 ## Workflow coverage and proposed tools
 

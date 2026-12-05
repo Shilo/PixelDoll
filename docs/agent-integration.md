@@ -46,7 +46,7 @@ For a Wardrobe item, Move, State, or saved outfit, use `restore_asset_from_trash
 
 To move one saved Wardrobe item to Trash, open its character and call `trash_wardrobe_item` with its `characterId` and `itemId` from `inspect_character`. Use the returned `trashId` with `restore_asset_from_trash` to recover it. This requires space in local Trash and Cloud Sync disconnected. Review an item with dependent variants in Studio.
 
-Use `trash_clip` to move one saved Move or State to Trash. Pass the open `characterId` and the ID from `inspect_character` → `moves` as `clipId`. Standing and poses required by Wardrobe items are protected. Use the returned `trashId` to restore the clip.
+Use `trash_clip` to move one saved Move or State to Trash. Pass the open `characterId` and the ID from `moves` in `inspect_character` as `clipId`. The library must have Cloud Sync disconnected and space in local Trash. Standing and poses required by Wardrobe items are protected. Use the returned `trashId` to restore the clip.
 
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 
