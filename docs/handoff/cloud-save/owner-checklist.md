@@ -167,9 +167,10 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Verify a live Dropbox save from a second phone-width tab appears in the already-open Studio tab, with both tabs sharing one browser profile. Restored the pilot character's original name afterward.
 - [x] Recover split Google Drive folders in the provider simulator. Fresh and reloaded devices recover characters, artwork and prior versions across roots. Divergent copies of one device's heads are both read, and a published deletion stays deleted.
 - [x] Confirm Release A is on main with providers disabled and that the live home page links to the privacy policy.
-- [ ] Confirm production provider approval and configuration, then verify the Worker and GitHub API from the deployed web origin. Keep the localhost pilot overrides out of the release.
-- [ ] Google Auth Platform currently shows External and Testing. Confirm public publishing and any verification requirements before enabling Google Drive sign-in for users.
+- [ ] Confirm production provider approval and configuration, then verify OAuth, refresh, and provider API requests from the deployed web origin. The public Cloud Sync settings still show no sign-in configuration. Keep the localhost pilot overrides out of the release.
+- [ ] Publish the Google OAuth app and confirm any verification requirements. The live Audience page still shows External and Testing. The Verification Center says verification is not required in Testing, which only admits test users.
 - [x] Inspect the Dropbox app in the developer console. It is a scoped App Folder app in Development with additional users enabled (1 of 500 linked). Both `https://pixeldoll.app/` and `http://localhost:5199/` are registered redirect URIs.
+- [ ] Obtain Dropbox production access. The live app console still shows Development and offers Apply for production.
 - [x] Verify the deployed token Worker permits preflight from the production web origin and rejects an unrelated origin. This check used no account or OAuth code.
 - [ ] Verify that the installed desktop app keeps provider actions unavailable as designed.
 - Safari and installed iOS qualification is deferred indefinitely because no Mac or iOS device is available. [Later card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330218841)
