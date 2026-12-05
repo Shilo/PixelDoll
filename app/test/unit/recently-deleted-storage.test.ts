@@ -10,7 +10,7 @@ import {
 	pruneKeys
 } from '../../src/lib/store/recently-deleted.ts';
 import { deleteForever, restoreCharacter } from '../../src/lib/store/trash-recovery.ts';
-import { deleteItem, type StoredProject } from '../../src/lib/store/project.ts';
+import { deleteItems, type StoredProject } from '../../src/lib/store/project.ts';
 import { CONNECTED_HINT } from '../../src/lib/sync/connection.ts';
 import { pixeldollLibrary, syncedBody } from '../../src/lib/sync/pixeldoll.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -93,10 +93,12 @@ test('guarded item removal writes the item and its recovery entry together', asy
 		await db.put('projects', id, { ...entry, id });
 	}
 	const remove = () =>
-		deleteItem(
+		deleteItems(
 			record.id,
-			item.id,
+			[item.id],
+			() => {},
 			() => ({ key: entry.id, entry }),
+			[],
 			(_record, records) => {
 				if (!hasTrashRoom(records)) throw new Error('Trash is full');
 			}

@@ -9,10 +9,10 @@ import { connectedHint } from '../../lib/sync/connection.ts';
 import {
 	doc,
 	openingProjectId,
-	removeItem,
 	removeProject,
 	restoreDeletedAsset,
-	restoreDeletedCharacter
+	restoreDeletedCharacter,
+	trashWardrobeSelection
 } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
@@ -110,7 +110,7 @@ function rethrowTrashRemoval(error: unknown): never {
 				throw new AgentError(error.message, 'busy');
 			case 'appearance.reviewPending':
 			case 'state.update.loadFailed':
-			case 'state.theLatestChangesCouldNotBeSaved':
+			case 'history.saveFailed':
 			case 'recentlyDeleted.errors.full':
 				throw new AgentError(error.message, 'needs_user');
 		}
@@ -161,12 +161,17 @@ const trash_wardrobe_item: ToolHandler = async (args, signal) => {
 		);
 	checkTarget();
 	try {
-		const entry = await removeItem(itemId, undefined, (record, records) => {
+		const entry = await trashWardrobeSelection([itemId], new Map(), (record, records) => {
 			checkTarget();
 			const manifest = record?.manifest;
 			const item = manifest?.items.find((saved) => saved.id === itemId);
 			if (!manifest || !item) throw missing();
-			if (item.id === manifest.rig.baseItem || item.variantOf || outfitOnlyItem(item))
+			if (outfitOnlyItem(item))
+				throw new AgentError(
+					'This item belongs to a saved outfit. Move the outfit to Trash to remove it.',
+					'unsupported'
+				);
+			if (item.id === manifest.rig.baseItem || item.variantOf)
 				throw new AgentError('Choose a saved Wardrobe item from inspect_character.', 'unsupported');
 			if (
 				manifest.items.some(
@@ -175,7 +180,7 @@ const trash_wardrobe_item: ToolHandler = async (args, signal) => {
 				)
 			)
 				throw new AgentError(
-					'This item has saved variants that depend on it. Review the item in Studio.',
+					'This item has dependent export variants. Review the item in Studio.',
 					'needs_user'
 				);
 			requireLocalTrashRoom(records);
@@ -185,6 +190,11 @@ const trash_wardrobe_item: ToolHandler = async (args, signal) => {
 			data: { characterId, itemId, trashId: entry.id, name: entry.name, movedToTrash: true }
 		};
 	} catch (error) {
+		if (error instanceof LocalizedError && error.translation.key === 'bulkEdit.changed')
+			throw new AgentError(
+				'Check that the item is still on the open character and that its generation work is settled. Use inspect_character and get_activity.',
+				'not_ready'
+			);
 		rethrowTrashRemoval(error);
 	}
 };

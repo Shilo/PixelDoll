@@ -1408,20 +1408,33 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
 		const prior = data(await runTool(b, 'list_characters')).open;
 		const wardrobeTarget = { characterId: direct.characterId, itemId: selected.id };
-		data(await runTool(b, 'open_character', { characterId: direct.characterId }));
-		const beforeTrash = data(await runTool(b, 'inspect_character', { characterId: direct.characterId }));
-		assert(beforeTrash.items.some(({ id }) => id === selected.id));
-		const trashedItem = data(await runTool(b, 'trash_wardrobe_item', wardrobeTarget));
-		assert.equal(trashedItem.movedToTrash, true);
-		assert.equal(trashedItem.itemId, selected.id);
-		const readWardrobe = () => runTool(b, 'inspect_character', { characterId: direct.characterId }).then(data);
-		assert(!(await readWardrobe()).items.some(({ id }) => id === selected.id));
-		const recoveredItem = data(await runTool(b, 'restore_asset_from_trash', {
-			characterId: direct.characterId, trashId: trashedItem.trashId
-		}));
-		assert.equal(recoveredItem.itemsRestored, 1);
-		assert((await readWardrobe()).items.some(({ id }) => id === selected.id));
-		if (prior) data(await runTool(b, 'open_character', { characterId: prior }));
+		assert.notEqual(prior, direct.characterId, 'ZIP import leaves another character open.');
+		errorMatching(await runTool(b, 'trash_wardrobe_item', wardrobeTarget), /open the selected character/i);
+		try {
+			data(await runTool(b, 'open_character', { characterId: direct.characterId }));
+			data(await runTool(b, 'set_outfit', { characterId: direct.characterId, wear: [selected.id] }));
+			const readWardrobe = () => runTool(b, 'inspect_character', { characterId: direct.characterId }).then(data);
+			const beforeTrash = await readWardrobe();
+			const equipped = beforeTrash.categories.find(({ worn }) => worn === selected.id);
+			assert(equipped, 'The imported item is worn before removal.');
+			const trashedItem = data(await runTool(b, 'trash_wardrobe_item', wardrobeTarget));
+			assert.equal(trashedItem.movedToTrash, true);
+			assert.equal(trashedItem.itemId, selected.id);
+			const trash = data(await runTool(b, 'list_trash'));
+			assert(trash.entries.some(({ id, projectId }) => id === trashedItem.trashId && projectId === direct.characterId));
+			const withoutItem = await readWardrobe();
+			assert(!withoutItem.items.some(({ id }) => id === selected.id));
+			assert.equal(withoutItem.categories.find(({ slot }) => slot === equipped.slot)?.worn, null);
+			const recoveredItem = data(await runTool(b, 'restore_asset_from_trash', {
+				characterId: direct.characterId, trashId: trashedItem.trashId
+			}));
+			assert.equal(recoveredItem.itemsRestored, 1);
+			const restored = await readWardrobe();
+			assert(restored.items.some(({ id }) => id === selected.id));
+			assert.equal(restored.categories.find(({ slot }) => slot === equipped.slot)?.worn, selected.id);
+		} finally {
+			if (prior) data(await runTool(b, 'open_character', { characterId: prior }));
+		}
 		t.diagnostic('MCP moved a selected Wardrobe item to Trash and restored it by recovery ID.');
 	} finally {
 		await cdp.evaluate('window.__restoreDesktopTestFolderPicker()');

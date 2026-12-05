@@ -4399,32 +4399,26 @@ async function trashStoredItem(
 	itemId: string,
 	name: string,
 	beforeToast?: () => void,
-	expectedSlot?: string,
-	checkWrite?: db.CharacterRemovalGuard
+	expectedSlot?: string
 ) {
 	let kept: RecentlyDeleted | undefined;
 	const shifted = expectedSlot ? historyChanged() : undefined;
 	try {
-		kept = await deleteItem<RecentlyDeleted>(
-			projectId,
-			itemId,
-			(rec) => {
-				if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
-				// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
-				const live = rec.manifest.items.find((item) => item.id === itemId);
-				if (shifted && live?.slot !== expectedSlot) throw shifted;
-				if (!live) return undefined;
-				const entry = deletedEntry({
-					kind: 'items',
-					record: rec,
-					name: checkWrite ? live.name : name,
-					context: rec.manifest.name,
-					scope: { itemIds: [itemId] }
-				});
-				return { key: entry.id, entry };
-			},
-			checkWrite
-		);
+		kept = await deleteItem<RecentlyDeleted>(projectId, itemId, (rec) => {
+			if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
+			// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
+			const live = rec.manifest.items.find((item) => item.id === itemId);
+			if (shifted && live?.slot !== expectedSlot) throw shifted;
+			if (!live) return undefined;
+			const entry = deletedEntry({
+				kind: 'items',
+				record: rec,
+				name,
+				context: rec.manifest.name,
+				scope: { itemIds: [itemId] }
+			});
+			return { key: entry.id, entry };
+		});
 	} catch (error) {
 		if (shifted && error === shifted) return undefined;
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
@@ -4433,30 +4427,21 @@ async function trashStoredItem(
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(projectId);
 	beforeToast?.();
-	if (!kept && !checkWrite) toast(message('state.removedName', { name }));
-	else if (kept)
-		toast(message('state.removedName', { name: kept.name }), {
+	if (!kept) toast(message('state.removedName', { name }));
+	else
+		toast(message('state.removedName', { name }), {
 			duration: 10000,
 			actionLabel: message('common.undo'),
 			action: () => void restoreDeleted(kept!.id)
 		});
 	return kept;
 }
-export async function removeItem(
-	itemId: string,
-	expectedSlot?: string,
-	checkWrite?: db.CharacterRemovalGuard
-) {
+export async function removeItem(itemId: string, expectedSlot?: string) {
 	const it = itemById(itemId);
 	if (!it || isDemo()) return;
 	const projectId = doc.id,
 		request = openRequest;
 	await flushSave();
-	if (checkWrite && edits !== savedEdits)
-		throw new LocalizedError(
-			'The latest changes could not be saved. Save them before continuing.',
-			'state.theLatestChangesCouldNotBeSaved'
-		);
 	// The deleted item cannot be inspected any more: close its pane first, so the notice that offers Undo is on screen.
 	const kept = await trashStoredItem(
 		projectId,
@@ -4465,26 +4450,24 @@ export async function removeItem(
 		() => {
 			if (ui.sheet === 'item' && ui.selected === itemId) ui.sheet = null;
 		},
-		expectedSlot,
-		checkWrite
+		expectedSlot
 	);
-	if ((expectedSlot || checkWrite) && !kept) return;
+	if (expectedSlot && !kept) return;
 	if (doc.id === projectId && request === openRequest) {
 		// Quietly: the delete stays undoable, and only the slot it held is cleared from the live outfit.
 		await openProject(projectId, { quiet: true });
-		if (!checkWrite) delete doc.drafts[it.slot];
+		delete doc.drafts[it.slot];
 		if (doc.items[it.slot] === itemId) doc.items[it.slot] = null;
 		bump();
-		// The guarded transaction saved the outfit. A second write could overwrite another tab's newer change.
-		if (!checkWrite) save();
-		if (kept) pushRecovery(message('history.deleteItem', { name: kept.name }), kept.id);
+		save();
+		if (kept) pushRecovery(message('history.deleteItem', { name: it.name }), kept.id);
 	}
-	return kept;
 }
 
 export async function trashWardrobeSelection(
 	ids: readonly string[],
-	looks: ReadonlyMap<string, string[]>
+	looks: ReadonlyMap<string, string[]>,
+	checkWrite?: db.CharacterRemovalGuard
 ) {
 	const projectId = doc.id;
 	const request = openRequest;
@@ -4500,7 +4483,7 @@ export async function trashWardrobeSelection(
 		(!ids.length && !looks.size) ||
 		isDemo() ||
 		!m ||
-		items.some((item) => !item || outfitOnlyItem(item))
+		(!checkWrite && items.some((item) => !item || outfitOnlyItem(item)))
 	)
 		throw changed();
 	const startingEdits = edits;
@@ -4558,7 +4541,8 @@ export async function trashWardrobeSelection(
 					record: rec.dress?.current ? rec : { ...rec, dress: initialDress(rec) },
 					name:
 						count === 1
-							? (items[0]?.name ?? [...prepared.values()][0].name)
+							? (rec.manifest.items.find((item) => item.id === ids[0])?.name ??
+								[...prepared.values()][0].name)
 							: displayMessage(message('bulkEdit.itemCount', { count, n: formatNumber(count) })),
 					context: rec.manifest.name,
 					scope: {
@@ -4574,7 +4558,8 @@ export async function trashWardrobeSelection(
 				});
 				return { key: entry.id, entry };
 			},
-			[MOVE_KEY]
+			[MOVE_KEY],
+			checkWrite
 		);
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
@@ -4602,6 +4587,7 @@ export async function trashWardrobeSelection(
 			action: () => void restoreDeleted(id)
 		});
 	}
+	return entry;
 }
 
 let relocating = $state(false);

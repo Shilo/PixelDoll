@@ -50,7 +50,7 @@ const saveIdentity = vi.hoisted(() => vi.fn());
 const restoreDeletedCharacter = vi.hoisted(() => vi.fn());
 const restoreDeletedAsset = vi.hoisted(() => vi.fn());
 const removeProject = vi.hoisted(() => vi.fn());
-const removeItem = vi.hoisted(() => vi.fn());
+const trashWardrobeSelection = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -97,7 +97,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	restoreDeletedCharacter,
 	restoreDeletedAsset,
 	removeProject,
-	removeItem,
+	trashWardrobeSelection,
 	saveIdentity,
 	savePreset,
 	sharedPreviews: { slots: {} },
@@ -395,7 +395,7 @@ test('Wardrobe Trash checks the open target at the write and returns the saved r
 	const args = { characterId, itemId: item.id };
 	const signal = new AbortController().signal;
 	doc.id = characterId;
-	removeItem.mockImplementationOnce(async (_id, _expectedSlot, check) => {
+	trashWardrobeSelection.mockImplementationOnce(async (_ids, _looks, check) => {
 		doc.id = 'rig-other';
 		check(record, []);
 	});
@@ -405,7 +405,7 @@ test('Wardrobe Trash checks the open target at the write and returns the saved r
 	});
 	doc.id = characterId;
 	const trashId = 'recently-deleted:item';
-	removeItem.mockImplementationOnce(async (_id, _expectedSlot, check) => {
+	trashWardrobeSelection.mockImplementationOnce(async (_ids, _looks, check) => {
 		check(record, []);
 		return { id: trashId, name: item.name };
 	});

@@ -19,6 +19,7 @@ import {
 } from './identity.ts';
 import { stableStringify } from '../image/hash.ts';
 import { retainItemMoves } from '../rig/moves.ts';
+import { RECENTLY_DELETED_PREFIX } from './recently-deleted.ts';
 
 export interface StoredProject {
 	id: string;
@@ -486,25 +487,9 @@ export function restoreRemoved(
 export async function deleteItem<T>(
 	id: string,
 	itemId: string,
-	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined,
-	checkWrite?: db.CharacterRemovalGuard
+	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
-	if (checkWrite) {
-		await db.editIdleCharacter(id, 'delete', (projects, records) => {
-			const record = records.find((r) => r?.id === id) as DressedRecord | undefined;
-			checkWrite(record, records);
-			if (!record || itemId === record.manifest.rig.baseItem) return false;
-			const archived = keep?.(record);
-			if (!archived) return false;
-			const next = structuredClone(record);
-			removeItems(next, new Set([itemId]));
-			projects.put(archived.entry, archived.key);
-			projects.put(next, id);
-			keptOut = archived.entry;
-		});
-		return keptOut;
-	}
 	await db.update<DressedRecord>(
 		'projects',
 		id,
@@ -535,7 +520,8 @@ export async function deleteItems<T>(
 	itemIds: readonly string[],
 	finish: (rec: DressedRecord, related: db.RelatedRecord) => void,
 	keep?: (rec: DressedRecord) => KeptDeletion<T>,
-	relatedKeys: readonly string[] = []
+	relatedKeys: readonly string[] = [],
+	checkWrite?: db.CharacterRemovalGuard
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
@@ -555,13 +541,16 @@ export async function deleteItems<T>(
 		},
 		relatedKeys,
 		keep
-			? (previous) => {
+			? (previous, trash) => {
+					checkWrite?.(previous, trash);
 					if (!previous) return undefined;
 					const out = keep(previous);
 					keptOut = out.entry;
 					return kept(out);
 				}
-			: undefined
+			: undefined,
+		[],
+		checkWrite ? RECENTLY_DELETED_PREFIX : undefined
 	);
 	return keptOut;
 }
