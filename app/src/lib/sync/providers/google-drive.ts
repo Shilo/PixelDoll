@@ -165,14 +165,15 @@ export class GoogleDrive implements Provider {
 	}
 
 	/** The oldest folder matching `q`, created by `create` when there is none (and `create` is given). */
-	private async settle(q: string, create?: () => Promise<void>) {
+	private async settle(q: string, create?: () => Promise<string>) {
 		const found = oldest(await this.query(q, 'id,createdTime'));
 		if (found || !create) return found?.id;
-		await create();
+		const created = await create();
 		// When the index has caught up, competing creates adopt the same oldest folder. If devices only see their
 		// own new folders, they can publish to different roots. Drive has no atomic create by app property, and
 		// switching fully initialized roots later could hide published data, so each adapter keeps its chosen root.
-		return oldest(await this.query(q, 'id,createdTime'))?.id;
+		// Acknowledged creates are usable by ID even when the search index has not found them yet.
+		return oldest(await this.query(q, 'id,createdTime'))?.id ?? created;
 	}
 
 	private async generateId() {
@@ -230,7 +231,9 @@ export class GoogleDrive implements Provider {
 			headers: { 'content-type': 'application/json; charset=UTF-8' },
 			body: JSON.stringify({ ...body, id, mimeType: FOLDER })
 		});
-		await this.finishCreate(response, id, body.parents?.[0], 'Creating a Google Drive folder');
+		return (
+			await this.finishCreate(response, id, body.parents?.[0], 'Creating a Google Drive folder')
+		).id;
 	}
 
 	private async root(create: boolean) {
@@ -275,8 +278,9 @@ export class GoogleDrive implements Provider {
 			const q = `name = ${quote(name)} and ${quote(parent)} in parents and mimeType = '${FOLDER}' and trashed = false`;
 			let matches = await this.query(q, 'id');
 			if (!known && !matches.length && create) {
-				await this.createFolder({ name, parents: [parent] });
+				const created = await this.createFolder({ name, parents: [parent] });
 				matches = await this.query(q, 'id');
+				if (!matches.length) matches = [{ id: created }];
 			}
 			if (matches.length > 1 || (known && matches[0] && matches[0].id !== known.id)) {
 				// Selecting a different folder can hide files already published under the old one.

@@ -268,6 +268,29 @@ it.each([
 	expect(writes).toEqual([]);
 });
 
+it('writes through acknowledged folders even if Drive search still hides them', async () => {
+	const { fake, open, named } = drive();
+	let indexReady = false;
+	const provider = open(async (input, init) => {
+		const query = new URL(String(input)).searchParams.get('q');
+		if (
+			!indexReady &&
+			(query?.startsWith('appProperties has') || query?.startsWith("name = 'devices' and"))
+		)
+			return json(200, { files: [] });
+		return fake.fetch(input, init);
+	});
+
+	await provider.put('devices/a.json', Uint8Array.of(1));
+	await provider.put('devices/b.json', Uint8Array.of(2));
+	expect(named('PixelDoll')).toHaveLength(1);
+	expect(named('devices')).toHaveLength(1);
+	indexReady = true;
+	const fresh = open();
+	expect(await fresh.get('devices/a.json')).toEqual(Uint8Array.of(1));
+	expect(await fresh.get('devices/b.json')).toEqual(Uint8Array.of(2));
+});
+
 it('stops a split Drive root after both roots become visible', async () => {
 	const { fake, open, named } = drive();
 	let isolate = true;
