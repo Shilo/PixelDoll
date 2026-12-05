@@ -1164,6 +1164,12 @@
 					"maxLength": 64,
 					"description": "The exact checksum returned by inspect_local_character_zip. Required with selection or itemIds."
 				},
+				"requestId": {
+					"type": "string",
+					"minLength": 36,
+					"maxLength": 36,
+					"description": "A fresh UUID v4 for one intended copy. Requires fileName and archiveSha256. Repeat with the same options to recover the saved character ID and import review."
+				},
 				"itemIds": {
 					"type": "array",
 					"maxItems": 500,

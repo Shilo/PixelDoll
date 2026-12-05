@@ -6,6 +6,7 @@ import { LocalizedError } from '../../lib/message.ts';
 import { jobError } from './jobError.ts';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export interface JsonSchema {
 	type: 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
 	description?: string;

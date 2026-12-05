@@ -1,5 +1,5 @@
 import { isDesktop } from '../../desktop/native.ts';
-import { sha256 } from '../../lib/image/hash.ts';
+import { sha256, stableStringify } from '../../lib/image/hash.ts';
 import { LocalizedError, errorText, message } from '../../lib/message.ts';
 import {
 	CharacterImportError,
@@ -9,6 +9,7 @@ import {
 	type CharacterImportState
 } from '../../lib/store/import.ts';
 import type { Manifest } from '../../lib/store/manifest.ts';
+import { get, ZIP_IMPORT_RECEIPT_PREFIX } from '../../lib/store/db.ts';
 import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
 import {
 	doc,
@@ -22,7 +23,14 @@ import {
 	type ImportKind
 } from '../state.svelte.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
+import {
+	AgentError,
+	checkAbort,
+	UUID_V4,
+	type Json,
+	type ToolHandler,
+	type ToolResult
+} from './contract.ts';
 
 async function readZip(file: File, signal: AbortSignal) {
 	if (!/\.zip$/i.test(file.name))
@@ -110,6 +118,44 @@ export const inspectLocalCharacterZip: ToolHandler = async (args, signal): Promi
 	}
 };
 
+interface ImportReplay {
+	requestId: string;
+	key: string;
+	fingerprint: string;
+}
+
+interface SavedImport {
+	fingerprint: string;
+	characterId: string;
+	review: Json;
+}
+
+async function existingImport(
+	replay: ImportReplay,
+	signal: AbortSignal
+): Promise<SavedImport | undefined> {
+	const receipt = await get<SavedImport>('projects', replay.key);
+	checkAbort(signal);
+	if (
+		receipt !== undefined &&
+		(receipt?.fingerprint !== replay.fingerprint || typeof receipt.characterId !== 'string')
+	)
+		throw new AgentError('This requestId is already bound to another ZIP import.');
+	return receipt;
+}
+
+async function replayResult(replay: ImportReplay, saved: SavedImport): Promise<ToolResult> {
+	return {
+		data: {
+			requestId: replay.requestId,
+			replayed: true,
+			characterId: saved.characterId,
+			review: saved.review,
+			libraryRefreshed: await refreshProjects()
+		}
+	};
+}
+
 export const importLocalCharacter: ToolHandler = async (args, signal) => {
 	if (!isDesktop())
 		throw new AgentError(
@@ -120,13 +166,37 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 		{ standingStateId: string; moveStateIds: string[]; poseStateIds: string[] } | undefined;
 	const itemIds = args.itemIds as string[] | undefined;
 	const archiveSha256 = args.archiveSha256 as string | undefined;
+	const requestId = (args.requestId as string | undefined)?.toLowerCase();
+	if (requestId !== undefined && (!UUID_V4.test(requestId) || !archiveSha256 || !args.fileName))
+		throw new AgentError(
+			'A replayable ZIP import requires a UUID v4 requestId, fileName and archiveSha256.'
+		);
 	if ((selection || itemIds || archiveSha256 !== undefined) && typeof args.fileName !== 'string')
 		throw new AgentError('These options require a ZIP in the approved folder.');
 	if ((selection || itemIds) && archiveSha256 === undefined)
 		throw new AgentError('Pass the archiveSha256 returned by inspect_local_character_zip.');
 	if (archiveSha256 !== undefined && !/^[0-9a-f]{64}$/i.test(archiveSha256))
 		throw new AgentError('archiveSha256 must be a 64-character hexadecimal checksum.');
+	const replay =
+		requestId === undefined
+			? undefined
+			: {
+					requestId,
+					key: ZIP_IMPORT_RECEIPT_PREFIX + requestId,
+					fingerprint: await sha256(
+						stableStringify({
+							fileName: args.fileName,
+							archiveSha256: archiveSha256?.toLowerCase(),
+							selection,
+							itemIds
+						})
+					)
+				};
 	await ready(signal);
+	if (replay) {
+		const saved = await existingImport(replay, signal);
+		if (saved) return replayResult(replay, saved);
+	}
 	const folderZip =
 		typeof args.fileName === 'string'
 			? await (await import('../../desktop/agentFolder.ts')).readAgentZip(args.fileName, signal)
@@ -139,7 +209,8 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 
 	let characterId: string;
 	let name: string;
-	let review;
+	let review: Json | undefined;
+	let repeated: SavedImport | undefined;
 	try {
 		const bytes = await readZip(file, signal);
 		if (archiveSha256 !== undefined && (await sha256(bytes)) !== archiveSha256.toLowerCase())
@@ -191,7 +262,18 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 			};
 		}
 		name = imported.project.manifest.name.trim().slice(0, 60);
-		const save = () => saveImportedCharacter(imported, name, () => checkAbort(signal));
+		const save = async () => {
+			if (replay) {
+				repeated = await existingImport(replay, signal);
+				if (repeated) return repeated.characterId;
+			}
+			return saveImportedCharacter(
+				imported,
+				name,
+				() => checkAbort(signal),
+				replay && { key: replay.key, fingerprint: replay.fingerprint, review }
+			);
+		};
 		characterId = folderZip ? await folderZip.commit(save) : await save();
 	} catch (error) {
 		checkAbort(signal);
@@ -219,9 +301,17 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 		);
 		throw error;
 	}
+	if (replay && repeated) return replayResult(replay, repeated);
 	const libraryRefreshed = await refreshProjects();
 	if (libraryRefreshed) toast(message('import.imported', { name }));
-	return { data: { characterId, libraryRefreshed, ...(review && { review }) } };
+	return {
+		data: {
+			characterId,
+			libraryRefreshed,
+			...(review && { review }),
+			...(replay && { requestId: replay.requestId, replayed: false })
+		}
+	};
 };
 
 function importTarget(characterId: string) {

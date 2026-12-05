@@ -1262,9 +1262,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		errorMatching(await runTool(b, 'import_local_character', {
 			...folderZip, archiveSha256: '0'.repeat(64)
 		}), /does not match the inspected checksum/i);
-		const direct = data(await runTool(b, 'import_local_character', {
-			...folderZip, archiveSha256: inspection.archiveSha256, itemIds: []
-		}));
+		const directArgs = {
+			...folderZip, archiveSha256: inspection.archiveSha256, itemIds: [], requestId: randomUUID()
+		};
+		const direct = data(await runTool(b, 'import_local_character', directArgs));
 		assert.notEqual(direct.characterId, importedId);
 		assert.equal(direct.libraryRefreshed, true);
 		assert.equal(direct.review.itemCount, 0, 'An explicit empty Wardrobe selection saves only the body.');
@@ -1284,6 +1285,19 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 					button.textContent.trim() === 'Choose folder' && !button.disabled);
 		})()`));
 		errorMatching(await runTool(b, 'import_local_character', folderZip), /choose the folder/i);
+		const retry = await f.connect('ZIP import recovery fixture');
+		try {
+			const recovered = data(await runTool(retry, 'import_local_character', directArgs));
+			assert.equal(recovered.replayed, true);
+			assert.equal(recovered.characterId, direct.characterId);
+			assert.deepEqual(recovered.review, direct.review);
+			assert.equal(
+				data(await runTool(retry, 'list_characters')).characters.length,
+				afterImport.characters.length + 1
+			);
+		} finally {
+			await retry.close();
+		}
 		const exportFolder = folderSettings('Export folder');
 		assert(await cdp.evaluate(`Boolean((${exportFolder})?.querySelector('bdi'))`),
 			'Revoking import access leaves the separate export grant active.');

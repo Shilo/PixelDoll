@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { installWorkspaceCopy } from '../../src/lib/store/db.ts';
+import { installWorkspaceCopy, ZIP_IMPORT_RECEIPT_PREFIX } from '../../src/lib/store/db.ts';
+import { sha256 } from '../../src/lib/image/hash.ts';
 import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
@@ -248,6 +249,33 @@ test('selects exact Wardrobe items without saving excluded outfit entries or ima
 	expect(saved.manifest.presets[0].items.head).toBe('hat');
 	expect(saved.manifest.presets[0].items.back).toBeNull();
 	expect(blobs.has(removedHash.slice(7))).toBe(false);
+});
+
+test('a retry recovers its committed character and review without reopening the ZIP', async () => {
+	const requestId = crypto.randomUUID();
+	const args = { requestId, fileName: 'character.zip', archiveSha256: await sha256(bytes) };
+	const commit = vi.fn((save: () => Promise<string>) => save());
+	const controller = new AbortController();
+	readAgentZip.mockResolvedValueOnce({ file: zip(), commit });
+	onEncode.mockImplementationOnce(() => controller.abort());
+	await expect(importLocalCharacter(args, controller.signal)).rejects.toMatchObject({
+		code: 'canceled'
+	});
+	expect(projects.size).toBe(0);
+
+	const { signal } = new AbortController();
+	readAgentZip.mockResolvedValueOnce({ file: zip(), commit });
+	const saved = await importLocalCharacter(args, signal);
+	expect(saved.data).toMatchObject({ requestId, replayed: false, review: expect.any(Object) });
+	expect(projects.has(ZIP_IMPORT_RECEIPT_PREFIX + requestId)).toBe(true);
+	expect(await importLocalCharacter(args, signal)).toMatchObject({
+		data: { ...(saved.data as object), replayed: true }
+	});
+	await expect(importLocalCharacter({ ...args, itemIds: [] }, signal)).rejects.toMatchObject({
+		code: 'invalid'
+	});
+	expect(readAgentZip).toHaveBeenCalledTimes(2);
+	expect([...projects.keys()].filter((id) => id.startsWith('rig-'))).toHaveLength(1);
 });
 
 test('rejects non-desktop calls and respects cancellation without reading a file', async () => {

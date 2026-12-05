@@ -305,22 +305,29 @@ export async function readWorkspaceSnapshot(
 	});
 }
 
+export const ZIP_IMPORT_RECEIPT_PREFIX = 'mcp-zip-import:';
+
 /** Encoding happens before this transaction, so garbage collection cannot sweep an import's partial blob writes. */
 export async function putCharacter(
 	id: string,
 	record: unknown,
 	blobs: Map<string, Blob>,
 	exportName?: string,
-	beforeCommit?: () => void
+	beforeCommit?: () => void,
+	receipt?: { key: string; value: unknown }
 ): Promise<void> {
 	if (copy) {
 		if (copy.projects.has(id)) throw new Error('This character already exists.');
+		if (receipt && copy.projects.has(receipt.key))
+			throw new Error('This import already completed.');
 		const saved = structuredClone(
 			withNewCharacterIdentity(record, copy.projects.values(), exportName)
 		);
+		const savedReceipt = receipt && structuredClone(receipt.value);
 		beforeCommit?.();
 		for (const [hash, blob] of blobs) copy.blobs.set(hash, blob);
 		copy.projects.set(id, saved);
+		if (receipt) copy.projects.set(receipt.key, savedReceipt);
 		return;
 	}
 	const db = await open();
@@ -335,6 +342,7 @@ export async function putCharacter(
 				beforeCommit?.();
 				for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
 				projects.add(saved, id);
+				if (receipt) projects.add(receipt.value, receipt.key);
 			} catch (cause) {
 				error = cause;
 				t.abort();

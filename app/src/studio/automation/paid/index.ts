@@ -20,6 +20,7 @@ import {
 	AgentError,
 	checkAbort,
 	cleanClientName,
+	UUID_V4,
 	type Json,
 	type ToolHandler,
 	type ToolResult
@@ -64,7 +65,6 @@ type Session = {
 const sessions = new Map<string, Session>();
 const active = new Set<string>();
 const RECEIPTS = 'studio-paid-receipts';
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const rateUsd = (generations: number) =>
 	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
 

@@ -1658,7 +1658,8 @@ export async function scopeImportedItems(
 export async function saveImportedCharacter(
 	imported: ImportedCharacter,
 	name: string,
-	beforeCommit?: () => void
+	beforeCommit?: () => void,
+	replay?: { key: string; fingerprint: string; review: unknown }
 ): Promise<string> {
 	if (!name.trim() || name.trim().length > 60)
 		throw new LocalizedError(
@@ -1685,7 +1686,11 @@ export async function saveImportedCharacter(
 		...extra,
 		origin: 'studio'
 	};
-	await db.putCharacter(id, rec, blobs, undefined, beforeCommit);
+	const receipt = replay && {
+		key: replay.key,
+		value: { fingerprint: replay.fingerprint, characterId: id, review: replay.review }
+	};
+	await db.putCharacter(id, rec, blobs, undefined, beforeCommit, receipt);
 	db.askPersist();
 	return id;
 }
