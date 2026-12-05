@@ -8,8 +8,22 @@ import { SyncError, type TokenSource } from './types.ts';
 const API = 'https://api.github.com';
 const WRITE_ATTEMPTS = 4;
 const MAX_RATE_WAIT_MS = 60_000;
-const MAX_EXPORT_FILE_BYTES = 50 * 1024 * 1024;
+// A raw file expands by a third in the REST API's base64 JSON request. A live 50 MiB-range export
+// was rejected by that endpoint, while a 32 MiB blob and its commit were accepted.
+const GITHUB_BLOB_LIMIT_MIB = 32;
 const MAX_INLINE_EXPORT_BYTES = 256 * 1024;
+
+export function checkGitHubBlobSize(bytes: Uint8Array): void {
+	if (bytes.byteLength > GITHUB_BLOB_LIMIT_MIB * 1024 * 1024)
+		throw new SyncError(
+			'failed',
+			`GitHub uploads are limited to ${GITHUB_BLOB_LIMIT_MIB} MiB per file.`
+		);
+}
+
+function checkExportSizes(entries: readonly ZipEntry[]) {
+	for (const { data } of entries) checkGitHubBlobSize(data);
+}
 
 export interface GitHubRepositoryRef {
 	owner: string;
@@ -846,6 +860,7 @@ export class GitHubApi {
 
 	/** Reuse known objects within this repository, including concurrent uploads of the same bytes. */
 	async putBlob(repo: GitHubRepositoryRef, bytes: Uint8Array): Promise<string> {
+		checkGitHubBlobSize(bytes);
 		const snapshot = new Uint8Array(bytes);
 		const sha = await blobSha(snapshot);
 		return this.uploadBlob(repo, snapshot, sha);
@@ -1197,6 +1212,7 @@ export class GitHubApi {
 		entries: readonly ZipEntry[],
 		owner: GitHubExportOwner
 	): Promise<GitHubExportPreview> {
+		checkExportSizes(entries);
 		const root = await this.findPath(repo, treeSha, folder, true);
 		if (root && root.type !== 'tree')
 			throw new SyncError('failed', 'A GitHub folder path is occupied: ' + folder);
@@ -1267,11 +1283,9 @@ export class GitHubApi {
 		checkWritePaths(paths);
 		if (paths.includes(EXPORT_INVENTORY))
 			throw new SyncError('failed', `${EXPORT_INVENTORY} is reserved for PixelDoll's record.`);
-		if (!entries.length || entries.some(({ data }) => data.byteLength > MAX_EXPORT_FILE_BYTES))
-			throw new SyncError(
-				'failed',
-				'GitHub exports require at least one file and allow up to 50 MiB per file.'
-			);
+		if (!entries.length)
+			throw new SyncError('failed', 'A GitHub export requires at least one file.');
+		checkExportSizes(entries);
 		if (expectedHead && expectedHead.name !== branch)
 			throw new SyncError('failed', 'The GitHub destination branch changed.');
 		if (mode === 'pull-request' && expectedRepository?.canOpenPullRequest === false)

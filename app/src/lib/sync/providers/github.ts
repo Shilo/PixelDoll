@@ -1,6 +1,7 @@
 // A team folder on the default branch. Only a successful ref update publishes a batch.
 import { TEAM_FOLDER, TEAM_MARKER as MARKER } from '../team-folder.ts';
 import {
+	checkGitHubBlobSize,
 	GitHubApi,
 	type GitHubBranch,
 	type GitHubRepository,
@@ -9,7 +10,6 @@ import {
 import { SyncError, type Entry, type FileChange, type Provider } from './types.ts';
 
 const REPOSITORY_CHECK_MS = 5 * 60_000;
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 function regularFile(entry: GitHubTreeEntry) {
 	return entry.type === 'blob' && (entry.mode === '100644' || entry.mode === '100755');
@@ -164,8 +164,7 @@ export class GitHubProvider implements Provider {
 				'A protected GitHub default branch can only be used read-only.'
 			);
 		const paths = changes.map(({ path, bytes }) => {
-			if (bytes && bytes.byteLength > MAX_FILE_BYTES)
-				throw new SyncError('failed', 'GitHub team library files are limited to 50 MiB.');
+			if (bytes) checkGitHubBlobSize(bytes);
 			return { path: this.scoped(path), bytes };
 		});
 		// Check eligibility again before uploading. Repository visibility and user access can change

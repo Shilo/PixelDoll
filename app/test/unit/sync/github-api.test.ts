@@ -56,6 +56,26 @@ function fixture(protectedBranch = false) {
 }
 
 describe('GitHub API', () => {
+	it('rejects an oversized export before reviewing or uploading it', async () => {
+		const { api, fake } = fixture();
+		const entries = [{ name: 'large.png', data: new Uint8Array(32 * 1024 * 1024 + 1) }];
+		await expect(api.previewSubtree(target, 'unused', 'art/hero', entries, owner)).rejects.toThrow(
+			'32 MiB'
+		);
+		await expect(
+			api.exportSubtree({
+				repo: target,
+				branch,
+				folder: 'art/hero',
+				message: 'Export hero',
+				entries,
+				mode: 'direct',
+				owner
+			})
+		).rejects.toThrow('32 MiB');
+		expect(fake.requests).toHaveLength(0);
+	});
+
 	it('paginates installation-selected repositories and branch options, including read-only repos', async () => {
 		const { fake, repo, api } = fixture();
 		fake.pageSize = 1;

@@ -150,9 +150,12 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Verify live nested GitHub export and stale review rejection on a disposable branch. The sibling survived, the stale file was removed, inline UTF-8 with BOM and CRLF compared unchanged, and a stale review left the competing commit in place. [Pilot branch](https://github.com/Shilocity/pixeldoll-readonly-pilot/tree/pilot/export-tree-5d37536c)
 - [x] Verify the live export review guard recognizes a custom team library with a deleted marker, including exports aimed above or below it. The disposable branch did not advance during those checks.
 - [x] Verify live GitHub token refresh across two tabs. Both tabs used the refreshed grant and could read the pilot branch afterward.
-- [ ] Verify sign-out across two tabs, private repository pagination, and an export near the size cap live.
+- [x] Verify the GitHub adapter follows live branch pagination in the private pilot repository. The test requested one branch per page and matched the unpaginated result.
+- [x] Verify the export size boundary on a disposable private branch. GitHub rejected a file just under the former 50 MiB limit. A 32 MiB export succeeded and the stored file's size and digest matched. The default branch stayed unchanged. [Pilot branch](https://github.com/Shilocity/pixeldoll-readonly-pilot/tree/pilot/near-export-cap-6194fecf)
+- [ ] Verify sign-out across two tabs and pagination across private repositories selected by the GitHub App live.
 - [x] Preserve game-facing Export IDs across sync, surface duplicates for explicit resolution, and protect GitHub export destinations and user files. Shipped with providers disabled in [PR #22](https://github.com/Shilo/PixelDoll/pull/22). [Design follow-up](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=328940181)
-- [ ] Verify interrupted Drive upload and resume for a file over 5 MiB, simultaneous first connections to a disposable Drive destination, and Standard Tier quota settings.
+- [x] Confirm the PixelDoll Google Cloud project is on Standard Tier in the Google Workspace dashboard and inspect the Drive API quota page.
+- [ ] Verify interrupted Drive upload and resume for a file over 5 MiB and simultaneous first connections to a disposable Drive destination.
 - [x] Merge main at `ac76cb6d8` and run the local checks. Both previously failing Dropbox cross-tab tests passed in the 60-test Cloud Sync, Export Picker, and Project Folder run.
 - [x] Recheck the branch after merging main at `6734905ce`. Type, localization, formatting, 4,688 unit tests, and all 51 Cloud Sync and Export Picker browser tests passed. Browser fixtures cover clean-context version restore, missing-library writer and reader behavior, resumed format selection, and layered GitHub exports.
 - [x] Verify existing-library onboarding with independent browser storage and simulated providers. Drive and a phone-sized Dropbox browser kept both libraries' characters and synced them back. A GitHub read-only browser kept its own character without publishing. The concurrency regression also verifies that independent outfit edits survive on both devices.
@@ -165,7 +168,8 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [ ] Google Auth Platform currently shows External and Testing. Confirm public publishing and any verification requirements before enabling Google Drive sign-in for users.
 - [x] Inspect the Dropbox app in the developer console. It is a scoped App Folder app in Development with additional users enabled (1 of 500 linked). Both `https://pixeldoll.app/` and `http://localhost:5199/` are registered redirect URIs.
 - [x] Verify the deployed token Worker permits preflight from the production web origin and rejects an unrelated origin. This check used no account or OAuth code.
-- [ ] Check Google Drive and Dropbox two-way sync and OAuth callbacks in the installed phone web app, and GitHub sign-in and export on phone. Verify that the installed desktop app keeps provider actions unavailable as designed.
+- [ ] Verify that the installed desktop app keeps provider actions unavailable as designed.
+- Safari and installed iOS qualification is deferred indefinitely because no Mac or iOS device is available. [Later card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330218841)
 - [ ] Obtain owner sign-off and merge/deploy the final release.
 
 #### Multi-device release test matrix
