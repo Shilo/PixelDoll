@@ -4461,7 +4461,7 @@
 		"agentFolderHelp": "Yapay zekâ uygulamaları, seçtiğiniz klasörden ZIP dosyalarını doğrudan içe aktarabilir. Paylaşmak istediğiniz dosyalar için bir klasör seçin.",
 		"agentFolderChoose": "Klasör seç",
 		"agentFolderRevoke": "Erişimi kaldır",
-		"agentFolderExpired": "Erişimi geri vermek için bu klasörü yeniden bağlayın.",
+		"agentFolderExpired": "Erişimi yeniden sağlamak için bu klasörü yeniden bağlayın.",
 		"agentFolderFailed": "Klasör erişimi değiştirilemedi. Tekrar deneyin.",
 		"addApp": "Ekle",
 		"removeApp": "Kurulumu kaldır",

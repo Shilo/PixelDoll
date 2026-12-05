@@ -44,7 +44,10 @@ async function currentGrant(expected?: string) {
 		(expected && grant.id !== expected) ||
 		(await grant.handle.queryPermission(access)) !== 'granted'
 	)
-		throw new AgentError('Ask the user to choose the folder in Settings > AI apps.', 'needs_user');
+		throw new AgentError(
+			'Ask the user to reconnect or choose the folder in Settings > AI apps.',
+			'needs_user'
+		);
 	return grant;
 }
 

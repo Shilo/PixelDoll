@@ -52,6 +52,7 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 		characterId = folderZip ? await folderZip.commit(save) : await save();
 	} catch (error) {
 		checkAbort(signal);
+		if (error instanceof AgentError) throw error;
 		toast(
 			error instanceof LocalizedError
 				? error.translation
