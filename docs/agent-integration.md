@@ -42,7 +42,7 @@ Call `inspect_local_character_zip` to get the checksum and Wardrobe item IDs. Pa
 
 For a PixelLab ZIP with a State list, inspection also reports State names and compatibility against the returned standing State. Pass your preferred `standingStateId` to another inspection if you want to change the standing artwork. Then pass the returned `archiveSha256` and a `selection` with `standingStateId`, `moveStateIds`, and `poseStateIds` to `import_local_character`. Include the standing State's ID in `moveStateIds` to bring in its own Moves. Folder imports report the saved clips and items and any import warnings. Omitting `fileName` opens the existing picker.
 
-For a folder import, pass a fresh UUID v4 as `requestId` with `fileName` and `archiveSha256`. If the reply is lost, repeat the same arguments to recover the original character ID and review. The reply includes `replayed: true` when it recovers a completed import. Use a fresh ID for another intentional copy.
+For a folder import, pass a fresh UUID v4 as `requestId` with `fileName` and `archiveSha256`. If the reply is lost, repeat the same arguments, including the order of any lists, to recover the original character ID and review. The reply includes `replayed: true` when it recovers a completed import. Use a fresh ID for another intentional copy. Without a request ID, each call imports another copy.
 
 `list_pixellab_characters` browses the connected account. `import_pixellab_character` creates a local entry from a PixelLab ID or creator link, and `link_pixellab_character` verifies a match against a saved character before linking. These tools do not generate artwork.
 

@@ -69,6 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 });
 
 test('imports the chosen ZIP and returns the exact new project ID even if refresh fails', async () => {
@@ -276,6 +277,40 @@ test('a retry recovers its committed character and review without reopening the 
 	});
 	expect(readAgentZip).toHaveBeenCalledTimes(2);
 	expect([...projects.keys()].filter((id) => id.startsWith('rig-'))).toHaveLength(1);
+	const { characterId } = saved.data as { characterId: string };
+	projects.delete(characterId);
+	await expect(importLocalCharacter(args, signal)).rejects.toMatchObject({ code: 'not_found' });
+	expect(readAgentZip).toHaveBeenCalledTimes(2);
+});
+
+test('an overlapping retry waits for the first import before attempting a file read', async () => {
+	let pending = Promise.resolve();
+	const request = vi.fn((_name: string, _options: LockOptions, work: () => Promise<unknown>) => {
+		const current = pending.then(work);
+		pending = current.then(
+			() => undefined,
+			() => undefined
+		);
+		return current;
+	});
+	vi.stubGlobal('navigator', { locks: { request } });
+	const args = {
+		requestId: crypto.randomUUID(),
+		fileName: 'character.zip',
+		archiveSha256: await sha256(bytes)
+	};
+	readAgentZip.mockResolvedValueOnce({
+		file: zip(),
+		commit: (save: () => Promise<string>) => save()
+	});
+	const signal = new AbortController().signal;
+	const [original, repeat] = await Promise.all([
+		importLocalCharacter(args, signal),
+		importLocalCharacter(args, signal)
+	]);
+	expect(original.data).toMatchObject({ replayed: false });
+	expect(repeat.data).toMatchObject({ ...(original.data as object), replayed: true });
+	expect(readAgentZip).toHaveBeenCalledOnce();
 });
 
 test('rejects non-desktop calls and respects cancellation without reading a file', async () => {

@@ -144,7 +144,18 @@ async function existingImport(
 	return receipt;
 }
 
-async function replayResult(replay: ImportReplay, saved: SavedImport): Promise<ToolResult> {
+async function replayResult(
+	replay: ImportReplay,
+	saved: SavedImport,
+	signal: AbortSignal
+): Promise<ToolResult> {
+	const character = await get('projects', saved.characterId);
+	checkAbort(signal);
+	if (!character)
+		throw new AgentError(
+			'This import completed, but its character is no longer in the library. Restore it or use a new requestId to import another copy.',
+			'not_found'
+		);
 	return {
 		data: {
 			requestId: replay.requestId,
@@ -162,6 +173,23 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 			'Local character ZIP import requires the PixelDoll desktop app.',
 			'unsupported'
 		);
+	const requestId = typeof args.requestId === 'string' ? args.requestId.toLowerCase() : undefined;
+	const locks = globalThis.navigator?.locks;
+	if (!requestId || !UUID_V4.test(requestId) || !locks) return importCharacter(args, signal);
+	try {
+		return await locks.request(ZIP_IMPORT_RECEIPT_PREFIX + requestId, { signal }, () =>
+			importCharacter(args, signal)
+		);
+	} catch (error) {
+		checkAbort(signal);
+		throw error;
+	}
+};
+
+async function importCharacter(
+	args: Record<string, unknown>,
+	signal: AbortSignal
+): Promise<ToolResult> {
 	const selection = args.selection as
 		{ standingStateId: string; moveStateIds: string[]; poseStateIds: string[] } | undefined;
 	const itemIds = args.itemIds as string[] | undefined;
@@ -195,7 +223,7 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 	await ready(signal);
 	if (replay) {
 		const saved = await existingImport(replay, signal);
-		if (saved) return replayResult(replay, saved);
+		if (saved) return replayResult(replay, saved, signal);
 	}
 	const folderZip =
 		typeof args.fileName === 'string'
@@ -301,7 +329,7 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 		);
 		throw error;
 	}
-	if (replay && repeated) return replayResult(replay, repeated);
+	if (replay && repeated) return replayResult(replay, repeated, signal);
 	const libraryRefreshed = await refreshProjects();
 	if (libraryRefreshed) toast(message('import.imported', { name }));
 	return {
@@ -312,7 +340,7 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 			...(replay && { requestId: replay.requestId, replayed: false })
 		}
 	};
-};
+}
 
 function importTarget(characterId: string) {
 	const project = store.project;
