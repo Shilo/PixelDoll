@@ -3232,7 +3232,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await host.getByRole('button', { name: 'Right', exact: true }).click();
 	await save.click();
 	await expect(save).toHaveAccessibleDescription(/This edit is too large to recover automatically/);
-	await host.getByRole('button', { name: /^Document:/ }).click();
+	// Pixiful labels this menu "Main menu" in newer revisions.
+	const mainMenu = host.getByRole('button', { name: /^(?:Main menu|Document):/ });
+	await mainMenu.click();
 	await host
 		.getByText(/^Discard draft from /)
 		.first()
@@ -3255,7 +3257,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect.poll(() => countDrafts()).toBe(7);
 
 	await trigger.click();
-	await host.getByRole('button', { name: /^Document:/ }).click();
+	await mainMenu.click();
 	await host
 		.getByText(/^Restore draft from /)
 		.first()

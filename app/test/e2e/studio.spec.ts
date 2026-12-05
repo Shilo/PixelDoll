@@ -17208,10 +17208,11 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await canvas.press('Space');
 	await showOptions(moveScope);
 	await expect(moveScope).toHaveValue('all');
-	await editor
-		.getByRole('button', { name: 'More options', exact: true })
-		.filter({ visible: true })
-		.click();
+	// Pixiful renamed the options trigger while keeping the same details popover.
+	const toolOptions = editor
+		.getByRole('button', { name: /^(?:Tool options|More options)$/ })
+		.filter({ visible: true });
+	await toolOptions.click();
 	await expect(
 		editor.getByText(fixture.walk.cells + ' source frames', { exact: true })
 	).toBeVisible();
@@ -17241,10 +17242,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await showOptions(moveScope);
 	await expect(moveScope).toHaveValue('range');
 	await expect(editor.getByRole('combobox', { name: 'Last playback frame' })).toHaveValue('2');
-	await editor
-		.getByRole('button', { name: 'More options', exact: true })
-		.filter({ visible: true })
-		.click();
+	await toolOptions.click();
 	await expect(editor.getByText('3 source frames', { exact: true })).toBeVisible();
 	await canvas.press('Escape');
 	await canvas.press('ArrowLeft');
