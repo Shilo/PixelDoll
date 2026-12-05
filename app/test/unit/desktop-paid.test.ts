@@ -375,7 +375,10 @@ describe('desktop paid tools', () => {
 					data: { activityId, canceled: true, providerRequestSent: false }
 				});
 			expect(fixture.cancelScope).toHaveBeenCalledOnce();
-			expect(fixture.cancelQueuedScope).toHaveBeenCalledExactlyOnceWith(activityId);
+			expect(fixture.cancelQueuedScope).toHaveBeenCalledExactlyOnceWith(
+				activityId,
+				expect.any(AbortSignal)
+			);
 			await expect(start('client-a')).resolves.toMatchObject({
 				data: { activityId, repeated: true, outcome: 'canceled', canceledBeforeSubmit: true }
 			});

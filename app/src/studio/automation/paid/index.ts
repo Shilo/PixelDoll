@@ -863,7 +863,8 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 		);
 	let canceled: StoredReceipt;
 	try {
-		await queue.cancelQueuedPaidScope(receipt.activityId);
+		await queue.cancelQueuedPaidScope(receipt.activityId, signal);
+		checkAbort(signal);
 		canceled = requireReceipt(
 			await saveReceipt(key, receipt, {
 				outcome: 'canceled',

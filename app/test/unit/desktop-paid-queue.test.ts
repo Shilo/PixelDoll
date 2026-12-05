@@ -114,15 +114,23 @@ test('a repeated cancellation leaves a pending scheduler cancellation write inta
 	const job = await queue.enqueue(request, { activityScope });
 	const settled = queue.settled(job.id);
 	const tick = queue.tick();
+	let confirmed = false;
+	let cancellation: Promise<void> | undefined;
 	try {
 		await vi.waitFor(() => expect(writingCancellation).toBe(true));
 		expect(h.records.get(job.id)?.state).toBe('submitting');
-		await queue.cancelQueuedPaidScope(activityScope);
+		cancellation = queue.cancelQueuedPaidScope(activityScope).then(() => {
+			confirmed = true;
+		});
+		await Promise.resolve();
+		expect(confirmed).toBe(false);
 		expect(queue.snapshot().jobs.find(({ id }) => id === job.id)?.state).toBe('canceled');
 	} finally {
 		release();
 		await tick;
 	}
+	await cancellation;
+	expect(confirmed).toBe(true);
 	await expect(settled).resolves.toMatchObject({ state: 'canceled', requestStarted: false });
 	expect(h.records.get(job.id)?.state).toBe('canceled');
 	expect(api).not.toHaveBeenCalled();

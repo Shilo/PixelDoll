@@ -2805,7 +2805,7 @@ export class Queue {
 	}
 
 	// ---- user actions ----
-	async cancelQueuedPaidScope(scope: string) {
+	async cancelQueuedPaidScope(scope: string, signal?: AbortSignal) {
 		if (!paidScopes.get(scope)?.canceled) return;
 		const records = [...this.recs.values()].filter(
 			(record) => record.activityScope === scope && !this.persisting.has(record.id)
@@ -2825,6 +2825,10 @@ export class Queue {
 						this.emit();
 					}
 				}
+				// A scheduler write can still be replacing the durable pre-POST marker.
+				// Confirm cancellation only after the ledger can survive a reload.
+				if (this.recs.get(record.id)?.state === 'submitting' || this.unsaved(record.id))
+					await this.settled(record.id, signal);
 			})
 		);
 	}
