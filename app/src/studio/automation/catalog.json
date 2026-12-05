@@ -564,7 +564,7 @@
 				},
 				"referenceZip": {
 					"type": "object",
-					"description": "Optional front-facing reference. Place a ZIP containing only reference.png (up to 256 × 256 px and 8 MB) in the desktop approved intake folder. Use the same archive checksum in the dry run and paid start.",
+					"description": "Optional front-facing reference. Place a ZIP containing only reference.png (up to 256 × 256 px and 8 MB) in the desktop approved intake folder. PixelDoll fits the image to the character frame (80 px at the default body size). Use the same lowercase archive checksum in the dry run and paid start.",
 					"required": ["fileName", "archiveSha256"],
 					"properties": {
 						"fileName": { "type": "string", "maxLength": 255 },

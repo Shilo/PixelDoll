@@ -168,8 +168,11 @@ test('character planning binds approved reference input to its ZIP checksum', as
 	});
 	const args = {
 		details: 'A green knight',
-		referenceZip: { fileName, archiveSha256: '0'.repeat(64) }
+		referenceZip: { fileName, archiveSha256: 'A'.repeat(64) }
 	};
+	await expect(characterPlan(args, signal)).rejects.toMatchObject({ code: 'invalid' });
+	expect(readAgentZip).not.toHaveBeenCalled();
+	args.referenceZip.archiveSha256 = '0'.repeat(64);
 	await expect(characterPlan(args, signal)).rejects.toMatchObject({ code: 'not_ready' });
 	expect(readReference).not.toHaveBeenCalled();
 	expect(fixture.startCreate).not.toHaveBeenCalled();
@@ -191,6 +194,33 @@ test('character planning binds approved reference input to its ZIP checksum', as
 	await result.plan.start(launch('character'));
 	expect(fixture.startCreate).toHaveBeenCalledWith(expect.objectContaining({ reference }));
 });
+
+test.each(['extra file', 'oversized PNG'])(
+	'character reference planning rejects an archive with %s before decoding',
+	async (problem) => {
+		const png = await encodePngBytes({
+			w: 1,
+			h: 1,
+			data: new Uint8ClampedArray([20, 40, 80, 255])
+		});
+		if (problem === 'oversized PNG') new DataView(png.buffer, png.byteOffset).setUint32(16, 257);
+		const entries = [{ name: 'reference.png', data: png }];
+		if (problem === 'extra file') entries.push({ name: 'other.png', data: png });
+		const archive = await zip(entries);
+		const fileName = 'reference.zip';
+		vi.mocked(readAgentZip).mockResolvedValue({
+			file: new File([archive as Uint8Array<ArrayBuffer>], fileName),
+			commit: (save) => save()
+		});
+		await expect(
+			characterPlan(
+				{ details: 'A knight', referenceZip: { fileName, archiveSha256: await sha256(archive) } },
+				signal
+			)
+		).rejects.toMatchObject({ code: 'invalid' });
+		expect(readReference).not.toHaveBeenCalled();
+	}
+);
 
 test('item automation passes the current standing quote and its credential revision to Studio', async () => {
 	fixture.startItem.mockResolvedValue('hood');

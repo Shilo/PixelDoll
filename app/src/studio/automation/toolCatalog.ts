@@ -109,8 +109,13 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean) {
 	return desktop
 		.filter(({ name }) => canDiscover(name, nativeImport) && (save || !pickerOnly.has(name)))
 		.map((tool) => {
-			if (tool.name === 'create_character' && !canUseIntakeFolder(nativeImport))
-				return withoutReferenceZip(tool);
+			if (tool.name === 'create_character')
+				return canUseIntakeFolder(nativeImport)
+					? {
+							...tool,
+							description: `${tool.description} Use referenceZip to draw from a PNG in the approved folder.`
+						}
+					: withoutReferenceZip(tool);
 			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
 			const base = save ? tool : withoutNativeDelivery(tool);

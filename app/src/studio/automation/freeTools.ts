@@ -486,7 +486,7 @@ const GUIDE = [
 	'Start with list_characters and inspect_character. Copy the demo to get an editable character.',
 	'Use render_frames for PNG evidence and inspect_item for quality details.',
 	'Open the character before editing its outfit and pass its id with every edit.',
-	'Use prepare_character_reference to open a character draft for a person to pick an image and review the price.',
+	'Use create_character with referenceZip when the tool offers it. For Studio review, prepare_character_reference opens a draft for the user to pick an image.',
 	'Use get_activity to check running work and decisions waiting for review.',
 	'Review item drafts with inspect_item and move candidates with render_frames review true before making a decision.'
 ].join('\n');

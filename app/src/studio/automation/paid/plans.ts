@@ -107,13 +107,13 @@ export const changed = () =>
 
 async function characterReferenceFromZip(input: unknown, frame: number, signal: AbortSignal) {
 	const { fileName, archiveSha256 } = input as { fileName: string; archiveSha256: string };
-	if (!/^[0-9a-f]{64}$/i.test(archiveSha256))
-		throw new AgentError('archiveSha256 must be a 64-character hexadecimal checksum.');
+	if (!/^[0-9a-f]{64}$/.test(archiveSha256))
+		throw new AgentError('archiveSha256 must be a 64-character lowercase hexadecimal checksum.');
 	const { readAgentZip } = await import('../../../desktop/agentFolder.ts');
 	const { file } = await readAgentZip(fileName, signal);
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	checkAbort(signal);
-	if ((await sha256(bytes)) !== archiveSha256.toLowerCase())
+	if ((await sha256(bytes)) !== archiveSha256)
 		throw new AgentError(
 			'The reference ZIP changed. Check the file and its checksum.',
 			'not_ready'

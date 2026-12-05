@@ -32,6 +32,12 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+const intakeCatalog = catalog.map((tool) =>
+	tool.name === 'create_character'
+		? { ...tool, description: expect.stringContaining('Use referenceZip') }
+		: tool
+);
+
 test('preserves desktop metadata and restricts discovery by connection', () => {
 	vi.stubGlobal('window', {
 		__TAURI__: { core: { invoke: vi.fn() } },
@@ -40,7 +46,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 	});
 	vi.stubGlobal('navigator', { locks: {} });
 	expect(listTools('desktop', true, true, true)).toEqual(
-		catalog.filter(({ name }) => name !== 'publish_project_folder')
+		intakeCatalog.filter(({ name }) => name !== 'publish_project_folder')
 	);
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
 		const tools = listTools(transport);
@@ -118,7 +124,7 @@ test('publishing discovery requires folder support while folder status remains v
 		isSecureContext: true,
 		showSaveFilePicker: vi.fn()
 	});
-	expect(listTools('desktop', true, true)).toEqual(catalog);
+	expect(listTools('desktop', true, true)).toEqual(intakeCatalog);
 	expect(
 		listTools('desktop', true).find(({ name }) => name === 'export_character')?.inputSchema
 			.properties
