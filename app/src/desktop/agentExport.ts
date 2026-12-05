@@ -121,6 +121,16 @@ function exportError(error: unknown) {
 				'A file already uses the name reserved for this request. Check that file before starting a new export with a new requestId.',
 				'needs_user'
 			);
+		case 'export_publish_uncertain':
+			return new AgentError(
+				'The ZIP may have been saved. Repeat the same arguments and requestId to check for it.',
+				'not_ready'
+			);
+		case 'export_publish_failed':
+			return new AgentError(
+				'The ZIP was not saved. Retry with the same arguments and requestId.',
+				'failed'
+			);
 		case 'export_file_exists':
 			return new AgentError(
 				'The export folder has no unused name for this ZIP. Move older ZIPs or choose another folder.',

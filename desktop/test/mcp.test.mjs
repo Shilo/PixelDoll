@@ -9,6 +9,7 @@ import { extname, isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { unzip } from '../../app/src/lib/store/zip.ts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -1293,18 +1294,20 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			inspection.archiveSha256,
 			createHash('sha256').update(Buffer.from(archiveBytes, 'base64')).digest('hex')
 		);
-		assert(inspection.itemCount > 0, 'The ZIP fixture must have Wardrobe items to exclude.');
+		const selected = inspection.items.find(({ name }) => name === 'Steel helmet');
+		const excluded = inspection.items.find(({ name }) => name === 'Red cape');
+		assert(selected && excluded, 'The ZIP fixture must contain the selected and excluded items.');
 		assert.equal(data(await runTool(b, 'list_characters')).characters.length, afterImport.characters.length);
 		errorMatching(await runTool(b, 'import_local_character', {
 			...folderZip, archiveSha256: '0'.repeat(64)
 		}), /does not match the inspected checksum/i);
 		const directArgs = {
-			...folderZip, archiveSha256: inspection.archiveSha256, itemIds: [], requestId: randomUUID()
+			...folderZip, archiveSha256: inspection.archiveSha256, itemIds: [selected.id], requestId: randomUUID()
 		};
 		const direct = data(await runTool(b, 'import_local_character', directArgs));
 		assert.notEqual(direct.characterId, importedId);
 		assert.equal(direct.libraryRefreshed, true);
-		assert.equal(direct.review.itemCount, 0, 'An explicit empty Wardrobe selection saves only the body.');
+		assert.deepEqual(direct.review.items, [selected], 'The import reports the chosen Wardrobe item.');
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
 		const exportArgs = {
 			characterId: direct.characterId, engine: 'godot', delivery: 'folder', requestId: randomUUID()
@@ -1314,8 +1317,22 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		const exportDir = join(f.root, 'fixture-exports');
 		const filesBeforeRetry = (await readdir(exportDir)).sort();
 		const savedBytes = await readFile(join(exportDir, savedZip.filename));
-		assert(savedBytes.includes(Buffer.from('godot/Paperdoll.tscn')));
+		const savedEntries = await unzip(savedBytes);
+		assert(savedEntries.has('godot/Paperdoll.tscn'));
 		assert.equal(createHash('sha256').update(savedBytes).digest('hex'), savedZip.sha256);
+		const manifest = JSON.parse(Buffer.from(savedEntries.get('manifest.json')).toString('utf8'));
+		const keptItems = manifest.items.filter(({ slot, variantOf }) => slot !== 'base' && !variantOf);
+		assert.deepEqual(keptItems.map(({ name }) => name), [selected.name]);
+		assert(keptItems[0].layers.some(({ sheets }) =>
+			Object.values(sheets ?? {}).some((path) => savedEntries.has(path))
+		), 'The selected item has a real layer sheet in the engine ZIP.');
+		const inputEntries = await unzip(Buffer.from(archiveBytes, 'base64'));
+		const inputManifest = JSON.parse(Buffer.from(inputEntries.get('manifest.json')).toString('utf8'));
+		const excludedSheets = inputManifest.items.find(({ name }) => name === excluded.name).layers
+			.flatMap(({ sheets }) => Object.values(sheets ?? {}))
+			.filter((path) => inputEntries.has(path));
+		assert(excludedSheets.length > 0 && excludedSheets.every((path) => !savedEntries.has(path)),
+			'No layer sheet from the excluded item reaches the engine ZIP.');
 		await cdp.invoke('desktop_show', { settings: true });
 		await until('the folder revoke action', () => cdp.evaluate(`(() => {
 			const button = [...((${importFolder})?.querySelectorAll('button') ?? [])]

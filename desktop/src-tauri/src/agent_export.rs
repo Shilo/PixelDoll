@@ -448,24 +448,30 @@ fn write_export(
         store_record(path, &saved)?;
         let final_name = &saved.receipt.delivery.filename;
         if let Err(error) = dir.hard_link(staged, dir, final_name) {
-            let occupied = error.kind() == io::ErrorKind::AlreadyExists;
             let missing = dir
                 .symlink_metadata(final_name)
                 .is_err_and(|failure| failure.kind() == io::ErrorKind::NotFound);
-            // A remote filesystem can leave publication uncertain. Keep the receipt in that case.
-            if occupied || missing {
-                if let Err(cleanup) = fs::remove_file(path) {
-                    eprintln!("PixelDoll could not clear an unpublished ZIP receipt: {cleanup}");
-                }
-            }
-            return Err(if occupied {
-                "export_request_name_taken"
-            } else {
-                UNAVAILABLE
-            });
+            return Err(publication_error(path, error.kind(), missing));
         }
         Ok(saved.receipt)
     })
+}
+
+fn publication_error(path: &Path, kind: io::ErrorKind, missing: bool) -> &'static str {
+    let occupied = kind == io::ErrorKind::AlreadyExists;
+    // A remote filesystem can leave publication uncertain. Keep the receipt in that case.
+    if !occupied && !missing {
+        return "export_publish_uncertain";
+    }
+    if let Err(cleanup) = fs::remove_file(path) {
+        eprintln!("PixelDoll could not clear an unpublished ZIP receipt: {cleanup}");
+        return "export_publish_uncertain";
+    }
+    if occupied {
+        "export_request_name_taken"
+    } else {
+        "export_publish_failed"
+    }
 }
 
 #[tauri::command]
@@ -678,6 +684,24 @@ mod tests {
         dir.remove_file(&occupied).unwrap();
         assert_eq!(publish().unwrap().delivery.filename, occupied);
         assert_eq!(dir.entries().unwrap().count(), 1);
+    }
+
+    #[test]
+    fn an_uncertain_publish_preserves_the_receipt_but_a_confirmed_failure_clears_it() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("receipt.json");
+        fs::write(&path, b"receipt").unwrap();
+        let failed_link = io::ErrorKind::PermissionDenied;
+        assert_eq!(
+            publication_error(&path, failed_link, false),
+            "export_publish_uncertain"
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"receipt");
+        assert_eq!(
+            publication_error(&path, failed_link, true),
+            "export_publish_failed"
+        );
+        assert!(!path.exists());
     }
 
     #[test]
