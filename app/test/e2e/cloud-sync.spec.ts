@@ -354,6 +354,18 @@ test('a character saved on one device appears on another, and an edit there come
 	await history
 		.getByLabel('Character', { exact: true })
 		.selectOption({ label: 'Renamed on the phone' });
+	// Settings can cover or unmount the character list. Verify the restored data in IndexedDB.
+	expect(
+		await restored.evaluate(async () => {
+			const dbPath = '/src/lib/store/db.ts';
+			const { all } = await import(dbPath);
+			return (await all('projects')).some(
+				(record: { manifest?: { name?: string; items?: unknown[] } }) =>
+					record.manifest?.name === 'Renamed on the phone' &&
+					(record.manifest.items?.length ?? 0) > 0
+			);
+		})
+	).toBe(true);
 	await history.getByRole('button', { name: 'Restore…', exact: true }).first().click();
 	await restored
 		.getByRole('alertdialog', { name: /Restore the version from/ })

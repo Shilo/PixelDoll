@@ -1,12 +1,13 @@
 # Cloud Sync iteration status
 
-Updated 2026-12-02. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
+Updated 2026-12-05. Release verification is on `test/cloud-sync-multidevice`.
 
 ## Current phase
 
 Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
-The parent roadmap card is in Progress for live provider registration and verification. See the
-[handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
+The public build still has provider sign-in disabled. Google OAuth is in production with verified branding, and Dropbox is awaiting production review. The approved pilot accounts passed live provider tests and the three exact production redirects using a locally served release candidate. The candidate also passed the desktop guard in a real isolated Windows WebView2 shell.
+
+The [owner checklist](owner-checklist.md) tracks deployment, public-site and installed-desktop smoke tests, and release sign-off. Safari and installed iOS are deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
 ## Main integration on 2026-12-02
 
