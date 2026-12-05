@@ -8,16 +8,27 @@ import { validateBodyFitting } from '../../src/lib/store/body-fitting-archive.ts
 import * as db from '../../src/lib/store/db.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
+import { callTool } from '../../src/studio/automation/tools.ts';
 import { captureState, stateCaptureSource } from '../../src/studio/moveActions.svelte.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
+vi.mock('../../src/studio/download.svelte.ts', () => ({}));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({}));
+vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-test' },
-	store: {},
+	store: {
+		get project() {
+			return project;
+		}
+	},
 	directionEditsBlocked: () => '',
 	pendingBodyMoveName: async () => false,
 	flushSave: async () => {},
 	openProject: async () => {},
+	openingProjectId: () => '',
+	paidStudioReady: () => true,
 	ui: {},
 	toast: vi.fn()
 }));
@@ -116,6 +127,29 @@ const capture = (position = 0) =>
 		'salute',
 		stateCaptureSource(record.manifest, 'walk')!.version
 	);
+
+test('MCP captures a State from a saved frame and cancels before the library write', async () => {
+	const args = { characterId: record.id, sourceClipId: 'walk', frame: 1, name: 'Salute' };
+	const controller = new AbortController();
+	beforeCommit = () => controller.abort();
+	await expect(callTool('capture_state', args, controller.signal)).rejects.toMatchObject({
+		code: 'canceled'
+	});
+	expect(record.manifest.rig.animations.some(({ id }) => id === 'salute')).toBe(false);
+
+	beforeCommit = () => {};
+	const result = await callTool('capture_state', args, new AbortController().signal);
+	expect(result.data).toEqual({
+		characterId: record.id,
+		stateId: 'salute',
+		sourceClipId: 'walk',
+		frame: 1,
+		saved: true
+	});
+	const cells = record.manifest.items[0].layers[0].cells!;
+	expect(cells.salute?.south).toEqual([cells.walk.south![1]]);
+	expect(record.manifest.rig.animations.at(-1)?.kind).toBe('state');
+});
 
 test('captures edited art offline and preserves ordered fitting proof without restoring denied guides', async () => {
 	const { rig } = record.manifest;

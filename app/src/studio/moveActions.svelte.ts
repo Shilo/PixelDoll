@@ -111,10 +111,11 @@ export function captureState(
 	moveId: string,
 	position: number,
 	id: string,
-	sourceVersion: string
+	sourceVersion: string,
+	checkWrite?: () => void
 ) {
 	return withClipWriteLock(projectId, id, () =>
-		captureStateUnlocked(projectId, moveId, position, id, sourceVersion)
+		captureStateUnlocked(projectId, moveId, position, id, sourceVersion, checkWrite)
 	);
 }
 
@@ -123,9 +124,11 @@ async function captureStateUnlocked(
 	moveId: string,
 	position: number,
 	id: string,
-	sourceVersion: string
+	sourceVersion: string,
+	checkWrite?: () => void
 ) {
 	const check = () => {
+		checkWrite?.();
 		if (doc.id !== projectId)
 			throw new LocalizedError(
 				'The selected character changed.',
@@ -321,7 +324,10 @@ async function captureStateUnlocked(
 			missing: fittingBlocked
 		});
 	else await db.update('projects', projectId, write);
-	if (doc.id !== projectId) return syncStoredProject(projectId);
+	if (doc.id !== projectId) {
+		await syncStoredProject(projectId);
+		return clip;
+	}
 	await openProject(projectId, { quiet: true });
 	if (
 		doc.id === projectId &&
@@ -332,6 +338,7 @@ async function captureStateUnlocked(
 		ui.tab = 'states';
 		toast(message('stateCapture.saved'));
 	}
+	return clip;
 }
 
 export function moveDeletionBlocked(id: string): LocalizedError | '' {

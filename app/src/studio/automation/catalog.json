@@ -454,6 +454,43 @@
 		}
 	},
 	{
+		"name": "capture_state",
+		"title": "Capture a State",
+		"description": "Save the body artwork from a frame of an existing Move or State as a new State. Free and local. Open the saved, editable character first. Choose an unused State name.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "sourceClipId", "frame", "name"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"sourceClipId": {
+					"type": "string",
+					"description": "ID of the saved Move or State as listed by inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"frame": {
+					"type": "integer",
+					"description": "Zero-based position in the clip timeline.",
+					"minimum": 0
+				},
+				"name": { "type": "string", "minLength": 1, "maxLength": 80 }
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "undo",
 		"title": "Undo",
 		"description": "Undo the latest change in the open character’s Studio history (the user’s or an agent’s), like the Undo button.",

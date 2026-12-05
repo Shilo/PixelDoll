@@ -902,6 +902,28 @@ export const freeTools: Record<string, ToolHandler> = {
 			throw new AgentError('PixelDoll could not save the outfit. Check the Studio.', 'failed');
 		return { data: { ...destination, ...(await saved()) } };
 	},
+	async capture_state(args, signal) {
+		await ready(signal);
+		const { stateId, stateCaptureSource, captureState } = await import('../moveActions.svelte.ts');
+		checkAbort(signal);
+		const { id, project } = editing(args.characterId);
+		if (id.startsWith('fixture:'))
+			throw new AgentError('Copy the demo or open a saved, editable character first.', 'invalid');
+		const clipId = moveOf(project, args.sourceClipId).id;
+		const frame = Number(args.frame);
+		const source = stateCaptureSource(project.manifest, clipId);
+		const cell = source?.move.frames[frame]?.cell;
+		if (!source || cell === undefined || !source.drawn.some(({ id }) => source.cells[id]?.[cell]))
+			throw new AgentError('Choose a frame with saved body artwork in the source clip.', 'invalid');
+		const destination = stateId(String(args.name));
+		if (!destination) throw new AgentError('Choose a State name.');
+		const clip = await captureState(id, clipId, frame, destination, source.version, () =>
+			checkAbort(signal)
+		);
+		return {
+			data: { characterId: id, stateId: clip.id, sourceClipId: clipId, frame, saved: true }
+		};
+	},
 	async undo(args, signal) {
 		await ready(signal);
 		editing(args.characterId);
