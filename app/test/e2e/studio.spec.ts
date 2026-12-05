@@ -17304,10 +17304,10 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await expect(editor.getByRole('button', { name: 'Fill', exact: true })).toBeVisible();
 	await expect(editor.getByRole('button', { name: 'Shapes', exact: true })).toBeVisible();
 	await expect(editor.getByRole('button', { name: 'Select', exact: true })).toBeVisible();
-	await editor.getByRole('button', { name: /^Colours:/ }).click();
-	await expect(editor.getByRole('textbox', { name: 'Hex colour' })).toBeVisible();
+	await editor.getByRole('button', { name: /^Colou?rs:/ }).click();
+	await expect(editor.getByRole('textbox', { name: /^Hex colou?r$/ })).toBeVisible();
 	await expect(
-		editor.getByRole('button', { name: 'Add this colour to the palette' })
+		editor.getByRole('button', { name: /^Add this colou?r to the palette$/ })
 	).toBeVisible();
 	await page.keyboard.press('Escape');
 	await page.mouse.click(point.x, point.y);
