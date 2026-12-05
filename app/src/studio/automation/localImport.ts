@@ -16,15 +16,20 @@ import {
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
 
-export const importLocalCharacter: ToolHandler = async (_args, signal) => {
+export const importLocalCharacter: ToolHandler = async (args, signal) => {
 	if (!isDesktop())
 		throw new AgentError(
 			'Local character ZIP import requires the PixelDoll desktop app.',
 			'unsupported'
 		);
 	await ready(signal);
-	const { pickLocalCharacterZip } = await import('../../desktop/localImportPicker.ts');
-	const file = await pickLocalCharacterZip(signal);
+	const folderZip =
+		typeof args.fileName === 'string'
+			? await (await import('../../desktop/agentFolder.ts')).readAgentZip(args.fileName, signal)
+			: undefined;
+	const file =
+		folderZip?.file ??
+		(await (await import('../../desktop/localImportPicker.ts')).pickLocalCharacterZip(signal));
 	checkAbort(signal);
 	if (!file) throw new AgentError('The ZIP selection was canceled in PixelDoll.', 'canceled');
 
@@ -43,7 +48,8 @@ export const importLocalCharacter: ToolHandler = async (_args, signal) => {
 		const imported = await readCharacterZip(bytes, undefined, 'all');
 		checkAbort(signal);
 		name = imported.project.manifest.name.trim().slice(0, 60);
-		characterId = await saveImportedCharacter(imported, name, () => checkAbort(signal));
+		const save = () => saveImportedCharacter(imported, name, () => checkAbort(signal));
+		characterId = folderZip ? await folderZip.commit(save) : await save();
 	} catch (error) {
 		checkAbort(signal);
 		toast(

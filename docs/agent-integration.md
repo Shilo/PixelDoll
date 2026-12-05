@@ -2,6 +2,8 @@
 
 This guide describes setup for PixelDoll Desktop on Windows, macOS, and Linux, plus browser assistants through WebMCP. For recorded results by client and platform, see the [desktop research and verification notes](research/2026-11-29-desktop-mcp/README.md).
 
+For the complete current tool catalog and the proposed tools for zero-click workflows, see [MCP autonomy](architecture/mcp-autonomy.md).
+
 ## Register the local MCP server
 
 Install PixelDoll and open **Settings > AI apps**. Select **Add** beside the app you want to set up, or choose **Set up** for manual instructions and turn on **Allow AI apps to access PixelDoll**. Restart the client. While access is on, programs running under your sign-in can use the companion to read and edit the local library. AI providers may receive tool results. Approve PixelLab spending in Studio or turn on **Auto-approve future requests** to approve future desktop requests up to your chosen daily limit. [Desktop installation](user-guide.md#use-pixeldoll-desktop-with-ai-apps)
@@ -32,7 +34,7 @@ Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such 
 
 On desktop with a supported save picker, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes. On macOS and Linux, use the ZIP download or Studio's Share, Export, and Library backup controls. For a game folder that the user already linked in Studio, call `get_project_folder` and pass its `linkedAt` value to `publish_project_folder` when that tool is listed. If files changed on disk, resolve the conflict in Studio.
 
-`import_local_character` opens a picker for one character ZIP and creates a local library entry. `list_pixellab_characters` browses the connected account. `import_pixellab_character` creates a local entry from a PixelLab ID or creator link, and `link_pixellab_character` verifies a match against a saved character before linking. These tools do not generate artwork.
+`import_local_character` imports one character ZIP and returns its new library ID. If **Settings → AI apps** offers **Approved folder**, the owner can choose a folder once and the agent can pass a ZIP's `fileName` from that folder without a picker. Call once per intended copy. Omitting `fileName` opens the existing picker. `list_pixellab_characters` browses the connected account. `import_pixellab_character` creates a local entry from a PixelLab ID or creator link, and `link_pixellab_character` verifies a match against a saved character before linking. These tools do not generate artwork.
 
 For shared wardrobe items, page through `list_shared_items`, call `preview_shared_item`, and check the worn result with `render_frames`. Use `keep_shared_item` for the same candidate, with the fit acknowledgment if needed. For generated Try On looks, price the preview with `create_item_variations`, inspect the results, then price and finish the chosen candidate with `finish_item_variation`. Use `accept_try_on_candidate` to keep a completed result without another charge.
 

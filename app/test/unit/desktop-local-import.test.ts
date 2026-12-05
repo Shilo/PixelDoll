@@ -16,7 +16,9 @@ const { isDesktop, pickFile, pickReviewFile, refreshProjects, toast, onEncode, d
 		doc: { id: 'saved', loading: false, error: '' },
 		openImport: vi.fn()
 	}));
+const readAgentZip = vi.hoisted(() => vi.fn());
 vi.mock('../../src/desktop/native.ts', () => ({ isDesktop }));
+vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip }));
 vi.mock('../../src/desktop/localImportPicker.ts', () => ({
 	pickLocalCharacterZip: pickFile,
 	pickLocalReviewZip: pickReviewFile
@@ -73,6 +75,19 @@ test('imports the chosen ZIP and returns the exact new project ID even if refres
 	expect(firstId).not.toBe(secondId);
 	expect(projects.get(secondId)?.manifest.name).toBe('Quality check');
 	expect(blobs.size).toBeGreaterThan(0);
+});
+
+test('imports from the approved folder through the same library write without opening a picker', async () => {
+	const commit = vi.fn((save: () => Promise<string>) => save());
+	readAgentZip.mockResolvedValueOnce({ file: zip(), commit });
+	const { signal } = new AbortController();
+	const result = await importLocalCharacter({ fileName: 'character.zip' }, signal);
+
+	expect(readAgentZip).toHaveBeenCalledWith('character.zip', signal);
+	expect(pickFile).not.toHaveBeenCalled();
+	expect(commit).toHaveBeenCalledOnce();
+	expect(projects.size).toBe(1);
+	expect(result.data).toEqual({ characterId: [...projects.keys()][0], libraryRefreshed: true });
 });
 
 test('rejects non-desktop calls and respects cancellation without reading a file', async () => {

@@ -2,9 +2,11 @@
 	import { onDestroy } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import { repository } from '../../lib/repository.ts';
+	import { supportsAgentFolder } from '../agentFolder.ts';
 	import { checkDesktopUpdate, type DesktopBuild } from '../desktopUpdates.ts';
 	import { selectDesktopRendererAbi, type DesktopRendererBuild } from '../native.ts';
 	import { desktopDispatcherFailure } from '../studioWork.ts';
+	import AgentFolderSettings from './AgentFolderSettings.svelte';
 	import ConnectAiApps from './ConnectAiApps.svelte';
 	import SpendingSettings from './SpendingSettings.svelte';
 
@@ -56,6 +58,9 @@
 			$desktopDispatcherFailure !== 'disconnected'}
 	/>
 	<SpendingSettings {disabled} />
+	{#if supportsAgentFolder()}
+		<AgentFolderSettings {disabled} />
+	{/if}
 </div>
 
 {#snippet installLink(url?: string)}

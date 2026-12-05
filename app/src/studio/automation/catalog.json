@@ -1111,10 +1111,17 @@
 	{
 		"name": "import_local_character",
 		"title": "Import character from a ZIP",
-		"description": "Desktop only. Ask the user to choose one character ZIP in PixelDoll, then import it as a new character and return its library ID. This uses no generations. Wait for the user to select a file.",
+		"description": "Desktop only. Import a character ZIP as a new character and return its library ID. Omit fileName to ask the user to choose a ZIP in PixelDoll. With an approved folder, pass the name of a ZIP directly inside it. This uses no generations. Call only once per intended copy.",
 		"inputSchema": {
 			"type": "object",
-			"properties": {},
+			"properties": {
+				"fileName": {
+					"type": "string",
+					"minLength": 5,
+					"maxLength": 255,
+					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+				}
+			},
 			"additionalProperties": false
 		},
 		"annotations": {
