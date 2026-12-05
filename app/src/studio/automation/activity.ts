@@ -7,10 +7,17 @@ import {
 	moving,
 	openingProjectId,
 	paidStudioReady,
+	stoppedMove,
 	store,
 	type Gen
 } from '../state.svelte.ts';
-import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
+import {
+	AgentError,
+	checkAbort,
+	STOPPED_MOVE_ACTION,
+	type Json,
+	type ToolHandler
+} from './contract.ts';
 import { jobError } from './jobError.ts';
 
 export function pollDelay(ms: number, signal: AbortSignal) {
@@ -175,12 +182,14 @@ async function activity(ids: string[], session?: string) {
 		moving.spec && visible(moving.spec.activityScope)
 			? moveEntry(moving.projectId, moving.spec)
 			: null;
+	const stopped = stoppedMove();
 	const move =
 		current && matches(current.id, current.activityId)
 			? {
 					...current,
 					running: !moving.done && !moving.error,
 					done: moving.done,
+					...(stopped && { outcome: 'stopped', nextAction: STOPPED_MOVE_ACTION }),
 					step: moving.progress?.step ?? null,
 					error: jobError(moving.error)
 				}
@@ -222,6 +231,7 @@ async function activity(ids: string[], session?: string) {
 		itemDrafts,
 		characterCreations,
 		move,
+		...(stopped && { moveAdmission: { code: 'stopped_work', nextAction: STOPPED_MOVE_ACTION } }),
 		queuedMoves,
 		queue: jobs,
 		truncated

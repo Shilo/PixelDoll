@@ -76,6 +76,9 @@ export class AgentError extends Error {
 	}
 }
 
+export const STOPPED_MOVE_ACTION =
+	'Ask the user to resume or dismiss the stopped Move in Studio before requesting more Move or equipment work.';
+
 /** Unexpected errors can contain request details. Log that the call failed without copying the error. */
 export const FAILED =
 	'PixelDoll could not finish this call. Nothing paid was resent; check get_activity before trying again.';

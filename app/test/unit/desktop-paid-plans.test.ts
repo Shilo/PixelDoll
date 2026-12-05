@@ -26,6 +26,7 @@ const fixture = vi.hoisted(() => ({
 	startCreate: vi.fn(),
 	startItem: vi.fn(),
 	startMove: vi.fn(),
+	moveInProgress: vi.fn(() => false),
 	stoppedMove: vi.fn(() => false)
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app }));
@@ -33,6 +34,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-fixture' },
 	flushSave: async () => {},
 	pendingMoves: () => [],
+	moveInProgress: fixture.moveInProgress,
 	stoppedMove: fixture.stoppedMove,
 	startCreate: fixture.startCreate,
 	startItem: fixture.startItem,
@@ -68,6 +70,7 @@ beforeEach(async () => {
 	vi.clearAllMocks();
 	fixture.app.key = '';
 	fixture.stoppedMove.mockReturnValue(false);
+	fixture.moveInProgress.mockReturnValue(false);
 	const project = (fixture.project = await equipmentFixture());
 	const { rig, items } = project.manifest;
 	rig.animations[0].id = DEFAULT_MOVE;
@@ -116,6 +119,9 @@ test('stopped Move work blocks quotes and late admissions without starting a gen
 		equipmentPlan({ characterId, itemId: 'unused', moveId: 'walk' })
 	).rejects.toMatchObject(stopped);
 	await expect(quoted.plan.start(launch('move'))).rejects.toMatchObject(stopped);
+	fixture.stoppedMove.mockReturnValue(false);
+	fixture.moveInProgress.mockReturnValue(true);
+	await expect(movePlan(args, signal)).rejects.toMatchObject({ code: 'busy' });
 	expect(fixture.startMove).not.toHaveBeenCalled();
 });
 

@@ -20,6 +20,7 @@ import {
 	AgentError,
 	checkAbort,
 	cleanClientName,
+	STOPPED_MOVE_ACTION,
 	UUID_V4,
 	type Json,
 	type ToolHandler,
@@ -495,7 +496,14 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 
 function publicReceipt(receipt: StoredReceipt) {
 	const { owner: _owner, replayByRequestId: _replayByRequestId, ...safe } = receipt;
-	return receiptView(safe);
+	return {
+		...receiptView(safe),
+		...(receipt.stopReason === 'stopped_work' && { stopAction: STOPPED_MOVE_ACTION }),
+		...(receipt.stopReason === 'busy' && {
+			stopAction:
+				'Wait for Studio’s Move to finish, then price the work again before using a new requestId.'
+		})
+	};
 }
 
 async function refreshReceipt(
@@ -718,9 +726,11 @@ function handler(
 		active.add(receipt.activityId);
 		let claimed: StoredReceipt;
 		try {
-			const rows = await db.update<Record<string, unknown>>('projects', RECEIPTS, (current) =>
-				claimReceipt(requireReceiptRecords(current), key, receipt)
-			);
+			const rows = await db.update<Record<string, unknown>>('projects', RECEIPTS, (current) => {
+				const records = requireReceiptRecords(current);
+				if (!Object.hasOwn(records, key)) plan.admit?.();
+				return claimReceipt(records, key, receipt);
+			});
 			claimed = requireReceipt(rows[key]);
 		} catch (error) {
 			active.delete(receipt.activityId);
@@ -783,6 +793,14 @@ function handler(
 						requireReceipt(await saveReceipt(key, receipt, { targetId }));
 					}
 				});
+			} catch (error) {
+				if (
+					plan.admit &&
+					error instanceof AgentError &&
+					(error.code === 'stopped_work' || error.code === 'busy')
+				)
+					requireReceipt(await saveReceipt(key, receipt, { stopReason: error.code }));
+				else throw error;
 			} finally {
 				const { postInvoked, postCount } = closeScope();
 				if (!postInvoked) refund();

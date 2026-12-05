@@ -63,13 +63,14 @@ import {
 	doc,
 	flushSave,
 	paidItemCompletion,
+	moveInProgress,
 	pendingMoves,
 	startCreate,
 	startItem,
 	startMove,
 	stoppedMove
 } from '../../state.svelte.ts';
-import { AgentError, type Json } from '../contract.ts';
+import { AgentError, STOPPED_MOVE_ACTION, type Json } from '../contract.ts';
 import type { Kind, Receipt } from './ledger.ts';
 
 type Args = Record<string, unknown>;
@@ -89,6 +90,7 @@ export interface Plan {
 	maximum: number;
 	tier: number;
 	price: Record<string, Json>;
+	admit?: () => void;
 	start: (start: Start) => Promise<void>;
 }
 
@@ -235,8 +237,13 @@ export async function itemPlan(args: Args): Promise<Planned> {
 function requireMoveWorkAvailable() {
 	if (stoppedMove())
 		throw new AgentError(
-			'A Move is stopped in Studio. Check get_activity before requesting spending for more Move or equipment work.',
+			`A Move is stopped. Check get_activity. ${STOPPED_MOVE_ACTION}`,
 			'stopped_work'
+		);
+	if (moveInProgress())
+		throw new AgentError(
+			'Studio is already working on a Move. Check get_activity before trying again.',
+			'busy'
 		);
 }
 
@@ -400,6 +407,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			maximum,
 			tier: minimumTier,
 			price,
+			admit: requireMoveWorkAvailable,
 			async start({ receipt }) {
 				const now = await db.get<StoredProject>('projects', characterId);
 				requireMoveWorkAvailable();
@@ -463,6 +471,7 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 			maximum: offer.gens,
 			tier: minimumTier,
 			price,
+			admit: requireMoveWorkAvailable,
 			async start({ receipt }) {
 				for (const spec of offer.specs) {
 					requireMoveWorkAvailable();

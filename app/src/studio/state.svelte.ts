@@ -5796,6 +5796,7 @@ export function startupResumed() {
 /** Stopped item drafts, moves, setups and new characters: each waits for the user and blocks related edits. */
 /** A failed move or item job that holds the queue (it counts as stopped work once). */
 export const stoppedMove = () => !!heldMove() && !!moving.error && !moveRunning;
+export const moveInProgress = () => moveRunning || moveReviewPublishing;
 export const stoppedWork = () =>
 	gens.filter((g) => g.phase === 'failed').length +
 	(stoppedMove() ? 1 : 0) +
@@ -7659,7 +7660,7 @@ export async function startMove(projectId: string, spec: MoveSpec, announce = tr
 		});
 		return;
 	}
-	if (moveRunning || moveReviewPublishing) {
+	if (moveInProgress()) {
 		toast(message('state.anotherMoveIsStillBeingAddedSo'), {
 			tone: 'warning',
 			report: false,

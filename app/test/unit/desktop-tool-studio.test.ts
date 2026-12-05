@@ -45,6 +45,15 @@ const savePreset = vi.hoisted(() =>
 	>()
 );
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
+const { stoppedMove, moving } = vi.hoisted(() => ({
+	stoppedMove: vi.fn(() => false),
+	moving: {
+		queued: [],
+		spec: null as { id: string; activityScope?: string } | null,
+		projectId: '',
+		done: false
+	}
+}));
 const { downloadOutfit, exportSource, paidBudget } = vi.hoisted(() => ({
 	downloadOutfit: vi.fn(),
 	exportSource: vi.fn(),
@@ -68,7 +77,8 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc,
 	genProgress: () => ({ pct: 100 }),
 	gens,
-	moving: { queued: [], spec: null },
+	moving,
+	stoppedMove,
 	openingProjectId: () => '',
 	openProject,
 	paidStudioReady: () => true,
@@ -102,6 +112,8 @@ beforeEach(() => {
 	doc.undo = [];
 	doc.redo = [];
 	vi.resetAllMocks();
+	stoppedMove.mockReturnValue(false);
+	moving.spec = null;
 	openProject.mockImplementation(async (id: string) => {
 		doc.id = id;
 	});
@@ -578,4 +590,17 @@ test('only returns queue jobs tied to the caller’s paid receipts', async () =>
 	} finally {
 		mock.mockRestore();
 	}
+});
+
+test('Activity reports a stopped Move without leaking a different session’s paid work', async () => {
+	stoppedMove.mockReturnValue(true);
+	moving.spec = { id: 'private-move', activityScope: 'paid:other' };
+	moving.projectId = 'rig-private';
+	paidActivity.mockResolvedValue({ agentWork: [], budget: null });
+	const result = await callTool('get_activity', {}, new AbortController().signal, 'other');
+	expect(result.data).toMatchObject({
+		move: null,
+		moveAdmission: { code: 'stopped_work', nextAction: expect.stringContaining('in Studio') }
+	});
+	expect(JSON.stringify(result.data)).not.toMatch(/private-move|rig-private|paid:other/);
 });

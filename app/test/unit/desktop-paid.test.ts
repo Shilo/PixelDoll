@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import { message } from '../../src/lib/message.ts';
 import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
+import { AgentError } from '../../src/studio/automation/contract.ts';
 import {
 	answerApproval,
 	askApproval,
@@ -29,6 +30,7 @@ const fixture = vi.hoisted(() => ({
 	onCommit: undefined as (() => void) | undefined,
 	failedWrite: false,
 	postInvoked: true,
+	admit: vi.fn(),
 	start: vi.fn(async (_options?: { setTarget(id: string): Promise<void> }) => {}),
 	state: { key: 'fake-credential', keyRejected: false, balance: null },
 	listeners: new Set<(snapshot: { role: string }) => void>()
@@ -81,7 +83,8 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 			...(kind === 'equipment'
 				? { moveId: 'walk', targetId: 'hat', price: { generations: 1, directions: ['south'] } }
 				: { price: { generations: 1 } }),
-			start: fixture.start
+			start: fixture.start,
+			...(kind === 'move' || kind === 'equipment' ? { admit: fixture.admit } : {})
 		}
 	});
 	return {
@@ -100,6 +103,7 @@ let unsubscribe: () => void;
 
 beforeEach(() => {
 	fixture.start.mockClear();
+	fixture.admit.mockReset();
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.gens.length = 0;
@@ -176,6 +180,51 @@ test('two WebMCP calls from the same tab cannot share a generation approval', as
 	allowed = false;
 	expect(answerApproval(visible!.id, true)).toBe(true);
 	await expect(next).rejects.toMatchObject({ code: 'budget' });
+	expect(fixture.start).toHaveBeenCalledOnce();
+});
+
+test('a Move that stops during browser approval refuses before claiming a paid receipt', async () => {
+	vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
+	vi.stubGlobal('sessionStorage', { getItem: () => '1' });
+	const session = 'webmcp:stopped-move';
+	const result = paidTools.add_move(
+		{ requestId: 'move-approval', action: 'walk' },
+		signal(),
+		session
+	);
+	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
+	fixture.admit.mockImplementationOnce(() => {
+		throw new AgentError('Stopped Move', 'stopped_work');
+	});
+	expect(answerApproval(visible!.id, true)).toBe(true);
+	await expect(result).rejects.toMatchObject({ code: 'stopped_work' });
+	expect(fixture.start).not.toHaveBeenCalled();
+	expect((await paidActivity(session)).agentWork).toEqual([]);
+});
+
+test('a Move start refusal after admission remains visible in its exact paid receipt', async () => {
+	vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
+	vi.stubGlobal('sessionStorage', { getItem: () => '1' });
+	const session = 'webmcp:late-move-refusal';
+	const args = { requestId: 'late-move-refusal', action: 'walk' };
+	fixture.postInvoked = false;
+	fixture.start.mockRejectedValueOnce(new AgentError('Stopped Move', 'stopped_work'));
+	const result = paidTools.add_move(args, signal(), session);
+	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
+	expect(answerApproval(visible!.id, true)).toBe(true);
+	await result;
+	await vi.waitFor(async () =>
+		expect((await paidActivity(session)).agentWork).toEqual([
+			expect.objectContaining({
+				outcome: 'stopped',
+				stopReason: 'stopped_work',
+				stopAction: expect.stringContaining('in Studio')
+			})
+		])
+	);
+	await expect(paidTools.add_move(args, signal(), session)).resolves.toMatchObject({
+		data: { repeated: true, stopReason: 'stopped_work' }
+	});
 	expect(fixture.start).toHaveBeenCalledOnce();
 });
 
