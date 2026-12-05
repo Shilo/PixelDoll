@@ -152,7 +152,8 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Verify live GitHub token refresh across two tabs. Both tabs used the refreshed grant and could read the pilot branch afterward.
 - [x] Verify the GitHub adapter follows live branch pagination in the private pilot repository. The test requested one branch per page and matched the unpaginated result.
 - [x] Verify the export size boundary on a disposable private branch. GitHub rejected a file just under the former 50 MiB limit. A 32 MiB export succeeded and the stored file's size and digest matched. The default branch stayed unchanged. [Pilot branch](https://github.com/Shilocity/pixeldoll-readonly-pilot/tree/pilot/near-export-cap-6194fecf)
-- [ ] Verify sign-out across two tabs and pagination across private repositories selected by the GitHub App live.
+- [x] Verify live pagination across repositories selected by the GitHub App. With Shilo signed in, one repository per page produced three responses and the same three repository IDs as the default listing.
+- [x] Verify live GitHub sign-out across two tabs sharing the disposable browser profile. After signing out in Cloud Sync settings, the other tab lost the shared sign-in and its existing token source refused a repository request before contacting GitHub. Dropbox stayed connected.
 - [x] Preserve game-facing Export IDs across sync, surface duplicates for explicit resolution, and protect GitHub export destinations and user files. Shipped with providers disabled in [PR #22](https://github.com/Shilo/PixelDoll/pull/22). [Design follow-up](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=328940181)
 - [x] Confirm the PixelDoll Google Cloud project is on Standard Tier in the Google Workspace dashboard and inspect the Drive API quota page.
 - [ ] Verify interrupted Drive upload and resume for a file over 5 MiB and simultaneous first connections to a disposable Drive destination.
