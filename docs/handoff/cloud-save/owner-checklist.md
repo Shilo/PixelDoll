@@ -44,7 +44,7 @@ Google's brand review needs both live, and the phone tests need the code on pixe
 | Authorized domains              | `pixeldoll.app`                                                           |
 | Developer contact email         | your email                                                                |
 
-**4. Verify the domain.** The team checked: pixeldoll.app has no TXT records yet (`nslookup -type=TXT pixeldoll.app`, 2026-11-22), so verification is needed.
+**4. Verify the domain.** DNS now returns a Google site verification TXT record for `pixeldoll.app`. Check ownership in Search Console before adding or replacing any record. If the project owner is unverified, follow the steps below.
 
 1. Open [Google Search Console](https://search.google.com/search-console) with the same Google account, add a **Domain** property `pixeldoll.app`.
 2. Copy the `google-site-verification=…` TXT value it shows.
@@ -170,7 +170,7 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [ ] Confirm production provider approval and configuration, then verify OAuth, refresh, and provider API requests from the deployed web origin. The public Cloud Sync settings still show no sign-in configuration. Keep the localhost pilot overrides out of the release.
 - [ ] Publish the Google OAuth app and confirm any verification requirements. The live Audience page still shows External and Testing. The Verification Center says verification is not required in Testing, which only admits test users.
 - [x] Inspect the Dropbox app in the developer console. It is a scoped App Folder app in Development with additional users enabled (1 of 500 linked). Both `https://pixeldoll.app/` and `http://localhost:5199/` are registered redirect URIs.
-- [ ] Obtain Dropbox production access. The live app console still shows Development and offers Apply for production.
+- [ ] Submit the Dropbox production application and request early review for the existing user base. The live App Console shows Development and offers Apply for production. Dropbox normally reviews at 50 linked users. If early review is unavailable, use a limited rollout and track the 50-link threshold and two-week approval window. Keep Dropbox out of the unrestricted rollout until approved. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
 - [x] Verify the deployed token Worker permits preflight from the production web origin and rejects an unrelated origin. This check used no account or OAuth code.
 - [ ] Verify that the installed desktop app keeps provider actions unavailable as designed.
 - Safari and installed iOS qualification is deferred indefinitely because no Mac or iOS device is available. [Later card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330218841)
