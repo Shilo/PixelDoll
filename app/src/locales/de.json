@@ -3834,7 +3834,8 @@
 		"increase": "{name} erhöhen",
 		"moves": "Animationen",
 		"items": "Gegenstände",
-		"states": "Zustände",
+		"states": "Zusätzliche Zustände",
+		"standingIncluded": "Die Standpose ist im Charakter enthalten.",
 		"directionCount": {
 			"one": "{n} Blickrichtung · {drawn} gezeichnet",
 			"other": "{n} Blickrichtungen · {drawn} gezeichnet"
@@ -3846,6 +3847,16 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Details",
+		"billingCycles": {
+			"title": "Tarifkontingent",
+			"count": {
+				"one": "Passt in {n} Monat",
+				"other": "Passt in {n} Monate"
+			},
+			"basis": "Noch {remaining} bei {allowance}. Das volle Kontingent pro Monat wird vorausgesetzt.",
+			"paidOnly": "Wähle einen kostenpflichtigen Tarif, um zu sehen, wie viele Monate du brauchst.",
+			"noWork": "Keine Generierungen nötig"
+		},
 		"breakdownNote": "Jeder Teil unten zeigt seinen vollen Preis von Grund auf, Wiederholungen eingeschlossen. Die Summe oben ist das Ausgegebene plus das, was noch fehlt, daher können die Teile zusammen mehr ergeben.",
 		"setup": "Figurenbilder",
 		"setupRecorded": "Erfasste Einrichtungskosten",

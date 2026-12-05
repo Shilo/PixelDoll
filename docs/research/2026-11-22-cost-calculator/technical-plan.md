@@ -1,5 +1,10 @@
 # Cost estimate sheet: technical plan
 
+## Current planner decisions
+
+- Show **Plan allowance** first in Details and in the copied report. Use remaining generations and the selected paid tier's published monthly allowance to show whether the work fits in one month or needs several. Assume a full allowance each month. Calendar timing would require the user's available balance, renewal date, and processing time. Free / Trial has a separate daily refill policy and tool restrictions, so its Tier 1 price fallback supplies no quota estimate.
+- Label the stepper **Additional states** and initialize a new character at zero. Standing is part of character artwork. The stepper budgets the States beyond it and seeds existing characters from their saved additional States.
+
 November 22, 2026 · branch `claude/pixellab-cost-calculator-e4bedd` at `646c8bdc6` · Phase 1 (investigation only, no app code changed). Implements [implementation-plan.md](implementation-plan.md); the [plan corrections](#plan-corrections-and-risks) at the end need a decision before Phase 2. Line numbers are at this revision; paths start at `app/src/`.
 
 ## Files

@@ -3732,7 +3732,8 @@
 		"increase": "{name} 늘리기",
 		"moves": "동작",
 		"items": "아이템",
-		"states": "상태",
+		"states": "추가 상태",
+		"standingIncluded": "서 있는 자세는 캐릭터에 포함됩니다.",
 		"directionCount": {
 			"other": "방향 {n}개 · {drawn}개 그림"
 		},
@@ -3743,6 +3744,15 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "세부 정보",
+		"billingCycles": {
+			"title": "요금제 한도",
+			"count": {
+				"other": "{n}개월치 한도로 충분해요"
+			},
+			"basis": "남은 양은 {remaining}이며 한도는 {allowance}입니다. 매월 한도를 모두 사용할 수 있다고 가정합니다.",
+			"paidOnly": "몇 개월이 필요한지 보려면 유료 요금제를 선택하세요.",
+			"noWork": "생성이 필요 없어요"
+		},
 		"breakdownNote": "아래 각 항목은 재시도를 포함해 처음부터 만드는 전체 가격이에요. 위의 합계는 이미 사용한 양과 남은 양이라서 항목을 더하면 더 클 수 있어요.",
 		"setup": "캐릭터 이미지",
 		"setupRecorded": "기록된 설정 비용",

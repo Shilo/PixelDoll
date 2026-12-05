@@ -44,6 +44,7 @@
 	} from './characterConfig.ts';
 	import {
 		DEFAULT_RETRIES,
+		billingCyclesNeeded,
 		characterCost,
 		characterOf,
 		covers,
@@ -218,6 +219,20 @@
 	const gens = (value: number) =>
 		t('generationDetails.gens', { value: formatNumber(value, { maximumFractionDigits: 2 }) });
 	const listUsd = (value: number) => usd(usdOf(value, rate));
+	const allowance = $derived(
+		t('costSheet.allowance', { count: rate.generations, n: formatNumber(rate.generations) })
+	);
+	const quota = $derived.by(() => {
+		const count = billingCyclesNeeded(toGo, rate);
+		if (count === 0) return t('costSheet.billingCycles.noWork');
+		if (tier === 0) return t('costSheet.billingCycles.paidOnly');
+		return t('costSheet.billingCycles.count', { count, n: formatNumber(count) });
+	});
+	const quotaNote = $derived(
+		tier > 0 && toGo > 0
+			? t('costSheet.billingCycles.basis', { remaining: gens(toGo), allowance })
+			: ''
+	);
 	// The headline is the end cost: money really spent plus the estimated work still to go.
 	const paid = $derived(spent ?? recordedCost([]));
 	const projected = $derived(projectedUsd(paid, toGo, rate));
@@ -247,6 +262,20 @@
 	});
 	/** Short facts shown together under a row name. */
 	const notes = (...parts: (string | false)[]) => parts.filter(Boolean).join(' · ');
+	const stateDetail = $derived(
+		inputs && result && inputs.states > 0
+			? notes(
+					t('costSheet.stateSetting', {
+						n: formatNumber(inputs.states),
+						route: choiceLabel(
+							'state',
+							result.states.route === 'managed' ? 'pro' : result.states.route
+						)
+					}),
+					result.states.assumed && t('costSheet.stateAssumed')
+				)
+			: formatNumber(0)
+	);
 	const moveName = (index: number) => {
 		const id = result!.move(index).id;
 		return id.startsWith('cost-move')
@@ -468,16 +497,7 @@
 							: [])
 					]
 				},
-				parts(
-					t('costSheet.states'),
-					t('costSheet.stateSetting', {
-						count: input.states,
-						n: formatNumber(input.states),
-						route: choiceLabel('state', r.states.route === 'managed' ? 'pro' : r.states.route)
-					}),
-					r.states.assumed && t('costSheet.stateAssumed'),
-					priceOf(r.states.gens)
-				),
+				parts(t('costSheet.states'), stateDetail, priceOf(r.states.gens)),
 				...(scope === 'new' ? [] : recordedLine())
 			],
 			notes: [
@@ -488,18 +508,21 @@
 	}
 	function settingLines(): ListItem[] {
 		const lines: ListItem[] = [
-			parts(
-				t('costSheet.tier'),
-				tierName(tier),
-				t('costSheet.allowance', { count: rate.generations, n: formatNumber(rate.generations) })
-			),
+			parts(t('costSheet.tier'), tierName(tier), tier > 0 && allowance),
 			parts(
 				t('costSheet.retries'),
 				formatNumber(scope === 'all' ? allRetries : (inputs?.retries ?? DEFAULT_RETRIES))
 			)
 		];
 		if (scope === 'all' || !inputs || !result) return lines;
-		for (const { key, label } of counts) lines.push(parts(t(label), formatNumber(inputs[key])));
+		for (const { key, label } of counts)
+			lines.push(
+				parts(
+					t(label),
+					formatNumber(inputs[key]),
+					key === 'states' && t('costSheet.standingIncluded')
+				)
+			);
 		if (scope === 'new')
 			lines.push(
 				parts(
@@ -581,6 +604,7 @@
 					]
 				: []),
 			{ heading: t('costSheet.details'), level: 3 },
+			{ list: [parts(t('costSheet.billingCycles.title'), quota, quotaNote)] },
 			...details.notes.map((note) => ({ subtext: note })),
 			{ list: details.lines }
 		];
@@ -708,14 +732,10 @@
 
 			<div class="controls">
 				<label class="control">
-					<span
-						>{t('costSheet.tier')}<span class="faint small hint"
-							>{t('costSheet.allowance', {
-								count: rate.generations,
-								n: formatNumber(rate.generations)
-							})}</span
-						></span
-					>
+					<span>
+						{t('costSheet.tier')}
+						{#if tier > 0}<span class="faint small hint">{allowance}</span>{/if}
+					</span>
 					<select
 						class="bu-input tier"
 						value={tier}
@@ -746,7 +766,12 @@
 				{#if scope !== 'all' && inputs && result}
 					{#each counts as { key, label, min } (key)}
 						<div class="control">
-							<span id="cost-{key}">{t(label)}</span>
+							<span>
+								<span id="cost-{key}">{t(label)}</span>
+								{#if key === 'states'}<span class="faint small hint"
+										>{t('costSheet.standingIncluded')}</span
+									>{/if}
+							</span>
 							<div class="count">
 								<NumberStepper
 									value={inputs[key]}
@@ -830,6 +855,16 @@
 			<details class="disclosure details">
 				<summary><ChevronRight size={14} />{t('costSheet.details')}</summary>
 				<div class="receipt">
+					{#if !priced.failure && (scope === 'all' || result)}
+						<div class="line">
+							<div class="label">
+								<span
+									>{t('costSheet.billingCycles.title')} · <strong class="num">{quota}</strong></span
+								>
+								{#if quotaNote}<span class="faint small">{quotaNote}</span>{/if}
+							</div>
+						</div>
+					{/if}
 					{#if scope === 'all'}
 						{#each allResults as { c, r } (c.id)}
 							<button
@@ -1019,19 +1054,7 @@
 						</details>
 						<div class="line">
 							<span class="label"
-								>{t('costSheet.states')}<span class="faint small"
-									>{notes(
-										t('costSheet.stateSetting', {
-											count: inputs.states,
-											n: formatNumber(inputs.states),
-											route: choiceLabel(
-												'state',
-												result.states.route === 'managed' ? 'pro' : result.states.route
-											)
-										}),
-										result.states.assumed && t('costSheet.stateAssumed')
-									)}</span
-								></span
+								>{t('costSheet.states')}<span class="faint small">{stateDetail}</span></span
 							>{@render cost(result.states.gens)}
 						</div>
 						{#if scope !== 'new'}{@render recorded()}{/if}

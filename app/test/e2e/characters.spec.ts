@@ -572,6 +572,21 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	// Plan budgets several characters: three cost three times one.
 	await estimate.getByRole('radio', { name: 'Plan', exact: true }).check();
 	await expect(estimate.getByText('Estimate for 1 new character', { exact: true })).toBeVisible();
+	await expect(estimate.getByRole('spinbutton', { name: 'Additional states' })).toHaveValue('0');
+	await expect(estimate.getByText('Standing is included with the character.')).toBeVisible();
+	const details = estimate.locator('details.details > summary');
+	await details.click();
+	const quota = estimate.locator('.line').filter({ hasText: 'Plan allowance' });
+	await expect(quota).toContainText('Fits in 1 month');
+	const tier = estimate.getByRole('combobox', { name: /^Tier/ });
+	await tier.selectOption('0');
+	await expect(quota).toContainText('Choose a paid plan to see how many months you’ll need.');
+	await tier.selectOption('2');
+	await expect(quota).toContainText('5,000 gens / month');
+	await estimate.getByRole('spinbutton', { name: 'Characters', exact: true }).fill('3000');
+	await expect(quota).toContainText(/Fits in [\d,]+ months/);
+	await reset.click();
+	await details.click();
 	const cents = async () => Math.round(Number((await amount.textContent())!.slice(1)) * 100);
 	await estimate.getByRole('button', { name: 'Increase Moves', exact: true }).click();
 	const one = await cents();
@@ -592,6 +607,10 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	expect(report).toContain('\n-# Estimate for 3 new characters\n');
 	expect(report).toContain('\n### Settings\n');
 	expect(report).toContain('\n- Characters · 3\n');
+	expect(report).toContain(
+		'\n- Additional states · 0 · Standing is included with the character.\n'
+	);
+	expect(report).toContain('\n- Plan allowance · Fits in 1 month · ');
 	expect(report).toMatch(/\n- Moves · 1 move · \*\*\$\d+\.\d\d\*\* · [\d.,]+ gens?\n  - /);
 	// A much bigger planned character crosses the item design price bands (a 160 px frame).
 	const three = await cents();

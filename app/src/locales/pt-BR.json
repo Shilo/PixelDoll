@@ -3842,7 +3842,8 @@
 		"increase": "Aumentar {name}",
 		"moves": "Animações",
 		"items": "Itens",
-		"states": "Estados",
+		"states": "Estados adicionais",
+		"standingIncluded": "A pose em pé já vem com o personagem.",
 		"directionCount": {
 			"one": "{n} direção · {drawn} desenhadas",
 			"other": "{n} direções · {drawn} desenhadas"
@@ -3854,6 +3855,16 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Detalhes",
+		"billingCycles": {
+			"title": "Cota do plano",
+			"count": {
+				"one": "Cabe em {n} mês",
+				"other": "Cabe em {n} meses"
+			},
+			"basis": "Restam {remaining} com {allowance}. A estimativa considera a cota completa de cada mês.",
+			"paidOnly": "Escolha um plano pago para saber de quantos meses você precisa.",
+			"noWork": "Nenhuma geração necessária"
+		},
 		"breakdownNote": "Cada parte abaixo mostra o preço completo do zero, com novas tentativas incluídas. O total acima é o que foi gasto mais o que falta, então as partes podem somar mais.",
 		"setup": "Arte do personagem",
 		"setupRecorded": "Gasto registrado com a configuração",

@@ -3834,7 +3834,8 @@
 		"increase": "Artırın: {name}",
 		"moves": "Animasyonlar",
 		"items": "Eşyalar",
-		"states": "Durumlar",
+		"states": "Ek durumlar",
+		"standingIncluded": "Ayakta duruş karaktere dahildir.",
 		"directionCount": {
 			"one": "Yön: {n} · çizilen: {drawn}",
 			"other": "Yön: {n} · çizilen: {drawn}"
@@ -3846,6 +3847,16 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Ayrıntılar",
+		"billingCycles": {
+			"title": "Plan kotası",
+			"count": {
+				"one": "{n} aya sığar",
+				"other": "{n} aya sığar"
+			},
+			"basis": "{allowance} ile kalan miktar {remaining}. Her ay kotanın tamamının kullanılabildiği varsayılır.",
+			"paidOnly": "Kaç ay gerekeceğini görmek için ücretli bir plan seçin.",
+			"noWork": "Üretim gerekmiyor"
+		},
 		"breakdownNote": "Aşağıdaki her bölüm, yeniden denemeler dahil sıfırdan tam fiyatını gösterir. Yukarıdaki toplam harcanan ile kalanın toplamıdır, bu yüzden bölümlerin toplamı daha fazla olabilir.",
 		"setup": "Karakter çizimi",
 		"setupRecorded": "Kayıtlı kurulum harcaması",

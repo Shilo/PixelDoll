@@ -3834,7 +3834,8 @@
 		"increase": "Augmenter : {name}",
 		"moves": "Animations",
 		"items": "Objets",
-		"states": "États",
+		"states": "États supplémentaires",
+		"standingIncluded": "La pose debout est incluse avec le personnage.",
 		"directionCount": {
 			"one": "{n} direction · {drawn} dessinée(s)",
 			"other": "{n} directions · {drawn} dessinées"
@@ -3846,6 +3847,16 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Détails",
+		"billingCycles": {
+			"title": "Quota du forfait",
+			"count": {
+				"one": "Tient dans {n} mois",
+				"other": "Tient dans {n} mois"
+			},
+			"basis": "Il reste {remaining} à raison de {allowance}. Le calcul suppose un quota complet chaque mois.",
+			"paidOnly": "Choisissez un forfait payant pour savoir de combien de mois vous aurez besoin.",
+			"noWork": "Aucune génération nécessaire"
+		},
 		"breakdownNote": "Chaque partie ci-dessous indique son prix complet depuis zéro, nouvelles tentatives comprises. Le total ci-dessus correspond à ce qui a été dépensé plus ce qui reste, donc les parties peuvent dépasser ce total.",
 		"setup": "Images du personnage",
 		"setupRecorded": "Coût de configuration enregistré",

@@ -3837,7 +3837,8 @@
 		"increase": "Increase {name}",
 		"moves": "Moves",
 		"items": "Items",
-		"states": "States",
+		"states": "Additional states",
+		"standingIncluded": "Standing is included with the character.",
 		"directionCount": {
 			"one": "{n} direction · {drawn} drawn",
 			"other": "{n} directions · {drawn} drawn"
@@ -3849,6 +3850,16 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Details",
+		"billingCycles": {
+			"title": "Plan allowance",
+			"count": {
+				"one": "Fits in {n} month",
+				"other": "Fits in {n} months"
+			},
+			"basis": "{remaining} remaining at {allowance}. Assumes a full allowance each month.",
+			"paidOnly": "Choose a paid plan to see how many months you’ll need.",
+			"noWork": "No gens needed"
+		},
 		"breakdownNote": "Each part below is its full price from scratch, retries included. The total above is what was spent plus what is still to go, so the parts can add up to more.",
 		"setup": "Character artwork",
 		"setupRecorded": "Recorded setup spend",
