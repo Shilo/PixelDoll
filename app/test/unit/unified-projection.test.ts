@@ -88,9 +88,9 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	let range: UnifiedMoveRange | undefined;
 	const bound = projection.bind(mapping, () => range);
 	const main = bound.target(east, 0)!;
-	const swatches = bound.palette(main);
+	const swatches = projection.session.palette!;
 	expect(swatches.slice(0, 5)).toEqual(expect.arrayContaining(['#d04123', '#f8e5be']));
-	expect(swatches).toHaveLength(15);
+	expect(new Set(swatches).size).toBe(swatches.length);
 	expect(swatches).toContain('#080808');
 	const second = bound.target(east, 1)!;
 	const standingBody = bound.target(standing, 0, 'base')!;
@@ -132,6 +132,15 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 		readProposed: () => ({ x: 0, y: 0, width: pad.w, height: pad.h, data: pad.data })
 	};
 	expect(projection.session.policy?.preflight?.(proposal)).toBeUndefined();
+	const newColor = new Uint8ClampedArray(pad.data);
+	newColor.set([1, 254, 2, 180]);
+	expect(
+		projection.session.policy?.preflight?.({
+			...proposal,
+			label: 'Paste',
+			readProposed: () => ({ ...proposal.readProposed(), data: newColor })
+		})
+	).toBeUndefined();
 	range.end = 1;
 	projection.session.policy?.moveGroup?.(main);
 	expect(projection.session.policy?.preflight?.(proposal)).toBe(false);

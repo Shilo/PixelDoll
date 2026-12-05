@@ -3388,9 +3388,9 @@
 		"noArtworkResized": "Tidak ada bagian gambar yang terlihat setelah diubah ukurannya. Pilih gambar lain.",
 		"noArtwork": "Gambar ini tidak memiliki bagian yang terlihat. Pilih file lain."
 	},
-	"frameEditor": {
+	"imageEditor": {
 		"unified": {
-			"title": "Pixiful",
+			"title": "Editor gambar",
 			"enlarge": "Perbesar",
 			"edit": "Edit",
 			"openBody": "Edit frame tubuh dasar",
@@ -3402,7 +3402,6 @@
 			"standing": "Referensi berdiri",
 			"context": "Animasi",
 			"direction": "Arah",
-			"range": "Pindahkan frame",
 			"rangeStart": "Frame pertama dalam pemutaran",
 			"rangeEnd": "Frame terakhir dalam pemutaran",
 			"rangeSingle": "Frame saat ini",
@@ -3419,7 +3418,7 @@
 			"jointHelp": "Koreksi posisi sendi yang terukur pada frame ini.",
 			"draftConflict": "Draf edit yang tersimpan telah berubah.",
 			"draftLimit": "Edit ini terlalu besar untuk dipulihkan secara otomatis.",
-			"projectLimit": "Karakter ini terlalu besar untuk dibuka di Pixiful.",
+			"projectLimit": "Karakter ini terlalu besar untuk editor gambar.",
 			"unavailable": "Gambar ini tidak dapat diedit.",
 			"loading": "Membuka gambar karakter…",
 			"recover": "Pulihkan draf dari {when}",
@@ -3427,12 +3426,15 @@
 			"discardDraft": "Buang draf dari {when}",
 			"discardDraftBody": "Draf yang dipilih akan dihapus.",
 			"effect": "Edit tubuh dapat menyembunyikan perlengkapan hingga kecocokan ditinjau.",
-			"titleFor": "Pixiful · {name}",
+			"titleFor": "Editor gambar · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Belakang",
 			"frontPiece": "Depan",
-			"palette": "Pilih warna dari gambar terpilih.",
-			"jointConflict": "Sebelum menyimpan, batalkan perubahan gambar atau koreksi sendi pada frame terkait."
+			"jointConflict": "Sebelum menyimpan, batalkan perubahan gambar atau koreksi sendi pada frame terkait.",
+			"moveLayerRange": "Pindahkan bingkai lapisan",
+			"moveSelectionScope": "Piksel yang dipilih berpindah pada bingkai saat ini.",
+			"downloadFrame": "Unduh bingkai saat ini sebagai PNG",
+			"sessionSettings": "Perubahan palet dan tampilan lapisan berlaku selama sesi editor ini."
 		},
 		"fitting": {
 			"pending": "Kecocokan perlu ditinjau",
@@ -3730,7 +3732,8 @@
 		"increase": "Tambah {name}",
 		"moves": "Animasi",
 		"items": "Item",
-		"states": "Keadaan",
+		"states": "Status tambahan",
+		"standingIncluded": "Pose berdiri sudah termasuk dalam karakter.",
 		"directionCount": {
 			"other": "{n} arah · {drawn} digambar"
 		},
@@ -3741,6 +3744,17 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Detail",
+		"billingCycles": {
+			"shortCount": {
+				"other": "{n} bulan penagihan"
+			},
+			"count": {
+				"other": "Cukup dalam {n} bulan penagihan"
+			},
+			"basis": "Tersisa {remaining} dengan kuota {allowance}.",
+			"paidOnly": "Pilih paket berbayar untuk mengetahui berapa bulan yang diperlukan.",
+			"noWork": "Tidak perlu generasi"
+		},
 		"breakdownNote": "Setiap bagian di bawah menunjukkan harga penuhnya dari awal, termasuk percobaan ulang. Total di atas adalah yang sudah dipakai ditambah sisanya, jadi jumlah bagian bisa lebih besar.",
 		"setup": "Gambar karakter",
 		"setupRecorded": "Biaya penyiapan tercatat",

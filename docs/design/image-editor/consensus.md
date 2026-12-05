@@ -1,4 +1,4 @@
-# Frame Editor: agreement and decision record
+# Image Editor: agreement and decision record
 
 Date: 2026-10-23. Status: agreed planning direction; not implemented. User scope: a separate standalone-feeling editor embedded inside PixelDoll, supporting body/character and item frames, alignment, pixel drawing/erasing, joints, saving and return. This task covers brainstorming, research/spike planning, documentation and a scoped commit only.
 
@@ -37,7 +37,7 @@ The agreed canonical package is [product/UX](README.md), [data and safety](data-
 
 ## Agreed implementation boundary
 
-The core release is an embedded **Frame Editor**, not merely a renamed inspector or several modal tools. It includes body/item local pixel editing, safe alignment and direct detected-joint correction, shared filmstrip/context and durable Save/return. It uses existing TypeScript/Svelte/custom app appearance, IndexedDB, content-addressed images and transactional/candidate infrastructure.
+The core release is an embedded **Image Editor**, not merely a renamed inspector or several modal tools. It includes body/item local pixel editing, safe alignment and direct detected-joint correction, shared filmstrip/context and durable Save/return. It uses existing TypeScript/Svelte/custom app appearance, IndexedDB, content-addressed images and transactional/candidate infrastructure.
 
 The delivery order is offline UX/data spikes → revisions/recovery/archive foundation → screen/context → body/item local tools → joint/fitting integration → coherent local release. Optional mapped replacements, custom-color ownership, finer masks/partial export and explicitly paid pose candidates extend that same editor later. Body editing is not permanently deferred, and paid quality limitations do not remove free local controls.
 

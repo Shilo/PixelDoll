@@ -53,7 +53,7 @@
 
 	function frameLabel(key: CellKey) {
 		const [move, dir, index] = key.split('/') as [string, DirectionName, string];
-		return t('frameEditor.fitting.frameLabel', {
+		return t('imageEditor.fitting.frameLabel', {
 			move: displayMove(move, project?.manifest.rig.animations),
 			view: t('fixFrames.frameLabel', {
 				dir: displayDirection(dir),
@@ -80,11 +80,11 @@
 	}
 </script>
 
-<Sheet title={t('frameEditor.fitting.review')} {onclose} locked={saving} overlay>
+<Sheet title={t('imageEditor.fitting.review')} {onclose} locked={saving} overlay>
 	{#if scope && request}
-		<p>{t('frameEditor.fitting.inspect', { name: itemName })}</p>
+		<p>{t('imageEditor.fitting.inspect', { name: itemName })}</p>
 		<label class="frame-picker">
-			{t('frameEditor.fitting.pendingFrame')}
+			{t('imageEditor.fitting.pendingFrame')}
 			<select
 				class="bu-input input"
 				bind:this={picker}
@@ -103,22 +103,22 @@
 			</select>
 		</label>
 		{#await request.preview}
-			<p role="status">{t('frameEditor.loading')}</p>
+			<p role="status">{t('imageEditor.loading')}</p>
 		{:then preview}
 			{#if preview}
 				<div class="fitting-preview">
 					<Sprite img={preview.image} k={4} limit={240} checker label={frameLabel(scope.key)} />
 				</div>
 			{:else}
-				{@render problem(t('frameEditor.fitting.unavailable'))}
+				{@render problem(t('imageEditor.fitting.unavailable'))}
 			{/if}
 		{:catch error}
 			{@render problem(displayMessage(errorMessage(error)))}
 		{/await}
 	{:else if saved}
-		<p bind:this={completion} tabindex="-1" role="status">{t('frameEditor.fitting.saved')}</p>
+		<p bind:this={completion} tabindex="-1" role="status">{t('imageEditor.fitting.saved')}</p>
 	{:else}
-		{@render problem(t('frameEditor.fitting.changed'))}
+		{@render problem(t('imageEditor.fitting.changed'))}
 	{/if}
 
 	{#if saveError}{@render problem(displayMessage(saveError))}{/if}
@@ -134,7 +134,7 @@
 						type="button"
 						aria-disabled={saving}
 						onclick={() => void confirm(prepared, preview.receipt)}
-						>{t(saving ? 'frameEditor.saving' : 'frameEditor.fitting.compatible')}</button
+						>{t(saving ? 'imageEditor.saving' : 'imageEditor.fitting.compatible')}</button
 					>
 				{/if}
 			{:catch}

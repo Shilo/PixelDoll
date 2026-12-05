@@ -805,7 +805,7 @@ test('legacy artwork writers retain accepted body fitting review', async () => {
 		'import moves into'
 	] as const) {
 		await expect(db.saveIdleCharacter(original, next, new Map(), action)).rejects.toMatchObject({
-			translation: { key: 'frameEditor.fittingChangeBlocked' }
+			translation: { key: 'imageEditor.fittingChangeBlocked' }
 		});
 	}
 	expect(await db.get('projects', original.id)).toEqual(original);

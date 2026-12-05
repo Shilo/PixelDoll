@@ -572,6 +572,25 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	// Plan budgets several characters: three cost three times one.
 	await estimate.getByRole('radio', { name: 'Plan', exact: true }).check();
 	await expect(estimate.getByText('Estimate for 1 new character', { exact: true })).toBeVisible();
+	await expect(estimate.getByRole('spinbutton', { name: 'Additional states' })).toHaveValue('0');
+	await expect(estimate.getByText('Standing is included with the character.')).toBeVisible();
+	const readout = estimate.locator('.readout');
+	await expect(readout).toContainText(/gens? · 1 billing month/);
+	const details = estimate.locator('details.details > summary');
+	await details.click();
+	const quota = estimate.locator('.receipt > .line').first();
+	await expect(quota).toContainText('Fits in 1 billing month');
+	const tier = estimate.getByRole('combobox', { name: /^Tier/ });
+	await tier.selectOption('0');
+	await expect(readout).not.toContainText('billing month');
+	await expect(quota).toContainText('Choose a paid plan to see how many months you’ll need.');
+	await tier.selectOption('2');
+	await expect(quota).toContainText('5,000 gens / month');
+	await estimate.getByRole('spinbutton', { name: 'Characters', exact: true }).fill('3000');
+	await expect(readout).toContainText(/gens? · [\d,]+ billing months/);
+	await expect(quota).toContainText(/Fits in [\d,]+ billing months/);
+	await reset.click();
+	await details.click();
 	const cents = async () => Math.round(Number((await amount.textContent())!.slice(1)) * 100);
 	await estimate.getByRole('button', { name: 'Increase Moves', exact: true }).click();
 	const one = await cents();
@@ -590,8 +609,13 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 		true
 	);
 	expect(report).toContain('\n-# Estimate for 3 new characters\n');
+	expect(report).toMatch(/gens? · 1 billing month\n/);
 	expect(report).toContain('\n### Settings\n');
 	expect(report).toContain('\n- Characters · 3\n');
+	expect(report).toContain(
+		'\n- Additional states · 0 · Standing is included with the character.\n'
+	);
+	expect(report).toContain('\n- Fits in 1 billing month · ');
 	expect(report).toMatch(/\n- Moves · 1 move · \*\*\$\d+\.\d\d\*\* · [\d.,]+ gens?\n  - /);
 	// A much bigger planned character crosses the item design price bands (a 160 px frame).
 	const three = await cents();
@@ -3038,7 +3062,7 @@ test('Character details opens measured animation joints without a Standing measu
 	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
 	await trigger.click();
 
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	await expect
 		.poll(() =>
 			editor.evaluate((node) => {
@@ -3151,7 +3175,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(trigger).toHaveAccessibleDescription(/Standing reference · East/);
 	await trigger.click();
 
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	const editor = page.getByRole('dialog', { name: /^Image editor/ });
 	const host = editor.locator('pixiful-editor');
 	const close = host.getByRole('button', { name: 'Close', exact: true });
 	const save = host.getByRole('button', { name: 'Save', exact: true });
@@ -3208,7 +3232,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await host.getByRole('button', { name: 'Right', exact: true }).click();
 	await save.click();
 	await expect(save).toHaveAccessibleDescription(/This edit is too large to recover automatically/);
-	await host.getByRole('button', { name: /^Document:/ }).click();
+	// Pixiful labels this menu "Main menu" in newer revisions.
+	const mainMenu = host.getByRole('button', { name: /^(?:Main menu|Document):/ });
+	await mainMenu.click();
 	await host
 		.getByText(/^Discard draft from /)
 		.first()
@@ -3231,7 +3257,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect.poll(() => countDrafts()).toBe(7);
 
 	await trigger.click();
-	await host.getByRole('button', { name: /^Document:/ }).click();
+	await mainMenu.click();
 	await host
 		.getByText(/^Restore draft from /)
 		.first()
@@ -3293,7 +3319,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
 	await trigger.click();
 	await expect(
-		editor.getByRole('alert').filter({ hasText: 'This character is too large to open in Pixiful.' })
+		editor
+			.getByRole('alert')
+			.filter({ hasText: 'This character is too large for the image editor.' })
 	).toBeVisible();
 	await expect(page.getByRole('dialog', { name: 'Edit standing joints', exact: true })).toHaveCount(
 		0

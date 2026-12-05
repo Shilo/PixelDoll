@@ -3388,9 +3388,9 @@
 		"noArtworkResized": "縮小後に表示できる部分が残りませんでした。別の画像を選択してください。",
 		"noArtwork": "この画像には表示できる内容がありません。別のファイルを選択してください。"
 	},
-	"frameEditor": {
+	"imageEditor": {
 		"unified": {
-			"title": "Pixiful",
+			"title": "画像エディター",
 			"enlarge": "拡大",
 			"edit": "編集",
 			"openBody": "素体のフレームを編集",
@@ -3402,7 +3402,6 @@
 			"standing": "立ち姿のリファレンス",
 			"context": "アニメーション",
 			"direction": "向き",
-			"range": "フレームの移動",
 			"rangeStart": "再生範囲の最初のフレーム",
 			"rangeEnd": "再生範囲の最後のフレーム",
 			"rangeSingle": "現在のフレーム",
@@ -3419,7 +3418,7 @@
 			"jointHelp": "このフレームで計測された関節の位置を修正します。",
 			"draftConflict": "保存済みの編集の下書きが変更されました。",
 			"draftLimit": "編集内容が大きすぎるため、自動で復元できません。",
-			"projectLimit": "このキャラクターはサイズが大きすぎるため、Pixifulで開けません。",
+			"projectLimit": "このキャラクターは画像エディターで開くには大きすぎます。",
 			"unavailable": "この画像は編集できません。",
 			"loading": "キャラクター画像を開いています…",
 			"recover": "{when}の下書きを復元",
@@ -3427,12 +3426,15 @@
 			"discardDraft": "{when}の下書きを破棄",
 			"discardDraftBody": "選択した下書きが削除されます。",
 			"effect": "素体を編集すると、装着確認まで装備が非表示になる場合があります。",
-			"titleFor": "Pixiful · {name}",
+			"titleFor": "画像エディター · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "奥側",
 			"frontPiece": "手前側",
-			"palette": "選択した画像から色を選んでください。",
-			"jointConflict": "保存する前に、該当フレームの画像編集か関節の修正を元に戻してください。"
+			"jointConflict": "保存する前に、該当フレームの画像編集か関節の修正を元に戻してください。",
+			"moveLayerRange": "レイヤーのフレームを移動",
+			"moveSelectionScope": "選択したピクセルは現在のフレームで移動します。",
+			"downloadFrame": "現在のフレームをPNGでダウンロード",
+			"sessionSettings": "パレットとレイヤー表示の変更は、この編集セッション中に適用されます。"
 		},
 		"fitting": {
 			"pending": "装着状態の確認が必要",
@@ -3730,7 +3732,8 @@
 		"increase": "{name}を増やす",
 		"moves": "モーション",
 		"items": "アイテム",
-		"states": "ステート",
+		"states": "追加ステート",
+		"standingIncluded": "立ち姿はキャラクターに含まれます。",
 		"directionCount": {
 			"other": "{n}方向・{drawn}方向を描画"
 		},
@@ -3741,6 +3744,17 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "詳細",
+		"billingCycles": {
+			"shortCount": {
+				"other": "{n} か月分"
+			},
+			"count": {
+				"other": "{n} か月分の請求期間に収まります"
+			},
+			"basis": "残り {remaining}、利用枠は {allowance} です。",
+			"paidOnly": "必要な月数を確認するには、有料プランを選択してください。",
+			"noWork": "生成は不要です"
+		},
 		"breakdownNote": "下の各項目は、再試行を含めて最初から作る場合の価格です。上の合計は使用済みの分と残りの分なので、項目の合計の方が大きくなることがあります。",
 		"setup": "キャラクター画像",
 		"setupRecorded": "記録されたセットアップ費用",

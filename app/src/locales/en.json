@@ -3476,9 +3476,9 @@
 		"noArtworkResized": "No visible artwork remains after resizing. Choose a different image.",
 		"noArtwork": "This image has no visible artwork. Choose a different file."
 	},
-	"frameEditor": {
+	"imageEditor": {
 		"unified": {
-			"title": "Pixiful",
+			"title": "Image editor",
 			"enlarge": "Enlarge",
 			"edit": "Edit",
 			"openBody": "Edit body frames",
@@ -3490,7 +3490,6 @@
 			"standing": "Standing reference",
 			"context": "Animation",
 			"direction": "Facing",
-			"range": "Move frames",
 			"rangeStart": "First playback frame",
 			"rangeEnd": "Last playback frame",
 			"rangeSingle": "Current frame",
@@ -3508,7 +3507,7 @@
 			"jointHelp": "Correct measured joints on this frame.",
 			"draftConflict": "The saved editor draft has changed.",
 			"draftLimit": "This edit is too large to recover automatically.",
-			"projectLimit": "This character is too large to open in Pixiful.",
+			"projectLimit": "This character is too large for the image editor.",
 			"unavailable": "This artwork isn’t available to edit.",
 			"loading": "Opening character artwork…",
 			"recover": "Restore draft from {when}",
@@ -3517,12 +3516,15 @@
 			"discardDraftBody": "The selected draft will be deleted.",
 			"effect": "Body edits may hide gear until you check its fit.",
 
-			"titleFor": "Pixiful · {name}",
+			"titleFor": "Image editor · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Back",
 			"frontPiece": "Front",
-			"palette": "Pick a color from the selected artwork.",
-			"jointConflict": "Undo the artwork change or the joint correction on the affected frame before saving."
+			"jointConflict": "Undo the artwork change or the joint correction on the affected frame before saving.",
+			"moveLayerRange": "Move layer frames",
+			"moveSelectionScope": "Selected pixels move on the current frame.",
+			"downloadFrame": "Download current frame PNG",
+			"sessionSettings": "Palette and layer view changes last for this editor session."
 		},
 		"fitting": {
 			"pending": "Needs fitting review",
@@ -3835,7 +3837,8 @@
 		"increase": "Increase {name}",
 		"moves": "Moves",
 		"items": "Items",
-		"states": "States",
+		"states": "Additional states",
+		"standingIncluded": "Standing is included with the character.",
 		"directionCount": {
 			"one": "{n} direction · {drawn} drawn",
 			"other": "{n} directions · {drawn} drawn"
@@ -3847,6 +3850,19 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Details",
+		"billingCycles": {
+			"shortCount": {
+				"one": "{n} billing month",
+				"other": "{n} billing months"
+			},
+			"count": {
+				"one": "Fits in {n} billing month",
+				"other": "Fits in {n} billing months"
+			},
+			"basis": "{remaining} remaining at {allowance}.",
+			"paidOnly": "Choose a paid plan to see how many months you’ll need.",
+			"noWork": "No gens needed"
+		},
 		"breakdownNote": "Each part below is its full price from scratch, retries included. The total above is what was spent plus what is still to go, so the parts can add up to more.",
 		"setup": "Character artwork",
 		"setupRecorded": "Recorded setup spend",

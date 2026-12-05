@@ -112,7 +112,7 @@
 		cost: () => import('./CostSheet.svelte'),
 		workspace: () => import('./WorkspaceSheet.svelte'),
 		projectFolder: () => import('./ProjectFolderAuto.svelte'),
-		unifiedEditor: () => import('./UnifiedFrameEditor.svelte')
+		unifiedEditor: () => import('./UnifiedImageEditor.svelte')
 	};
 
 	$effect(() => {
@@ -267,7 +267,9 @@
 			? savedView.viewEntry
 			: charactersEntry;
 	let returningToView = false;
-	let frameEditorEntry = false;
+	let imageEditorEntry = false;
+	// History entries can outlive a reload, including entries created before the editor was renamed.
+	const imageEditorHistoryKey = 'frameEditor';
 	let restoreRequest = 0;
 	const sheetOpen = () => !!ui.sheet || ui.settingsOverlay || ui.releaseOverlay;
 	const historyView = () => ({
@@ -301,14 +303,14 @@
 		if (restoringCharacter) return;
 		const studio = experience.screen === 'studio';
 		const sheet = sheetOpen();
-		const frameEditor = !!unifiedEditorLaunch.intent;
+		const imageEditor = !!unifiedEditorLaunch.intent;
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
 		// closed must still reach the entry a refresh reopens.
 		const id = doc.id;
 		if (returningToView) return;
-		if (frameEditorEntry) {
-			if (!frameEditor) {
-				frameEditorEntry = false;
+		if (imageEditorEntry) {
+			if (!imageEditor) {
+				imageEditorEntry = false;
 				returningToView = true;
 				expectAppTraversal();
 				history.back();
@@ -337,9 +339,9 @@
 		}
 		if (studio && !workspaceCopy && id !== history.state?.projectId)
 			history.replaceState(historyView(), '');
-		if (frameEditor) {
-			frameEditorEntry = true;
-			history.pushState({ ...historyView(), frameEditor: true }, '');
+		if (imageEditor) {
+			imageEditorEntry = true;
+			history.pushState({ ...historyView(), [imageEditorHistoryKey]: true }, '');
 		}
 	}
 	$effect(syncViewHistory);
@@ -400,10 +402,10 @@
 
 	function onpop(event: PopStateEvent) {
 		if (
-			!frameEditorEntry &&
+			!imageEditorEntry &&
 			!unifiedEditorLaunch.intent &&
 			event.state?.historySession === historySession &&
-			event.state.frameEditor === true
+			event.state[imageEditorHistoryKey] === true
 		) {
 			// A closed local editor cannot be restored by Forward. Return to its invoking view.
 			returningToView = true;
@@ -411,9 +413,13 @@
 			history.back();
 			return;
 		}
-		if (frameEditorEntry && unifiedEditorLaunch.intent && event.state?.frameEditor !== true) {
-			frameEditorEntry = false;
-			if (document.querySelector('dialog.unified-frame-editor:modal')) sheetBrowserBack();
+		if (
+			imageEditorEntry &&
+			unifiedEditorLaunch.intent &&
+			event.state?.[imageEditorHistoryKey] !== true
+		) {
+			imageEditorEntry = false;
+			if (document.querySelector('dialog.unified-image-editor:modal')) sheetBrowserBack();
 			else closeUnifiedEditor();
 			syncViewHistory();
 			return;

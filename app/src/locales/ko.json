@@ -3388,9 +3388,9 @@
 		"noArtworkResized": "크기를 줄인 뒤 남은 보이는 그림이 없어요. 다른 이미지를 선택하세요.",
 		"noArtwork": "이 이미지에는 보이는 그림이 없어요. 다른 파일을 선택하세요."
 	},
-	"frameEditor": {
+	"imageEditor": {
 		"unified": {
-			"title": "Pixiful",
+			"title": "이미지 편집기",
 			"enlarge": "확대",
 			"edit": "편집",
 			"openBody": "기본 몸체 프레임 편집",
@@ -3402,7 +3402,6 @@
 			"standing": "서 있는 자세 참조",
 			"context": "애니메이션",
 			"direction": "방향",
-			"range": "프레임 이동",
 			"rangeStart": "재생 범위의 첫 프레임",
 			"rangeEnd": "재생 범위의 마지막 프레임",
 			"rangeSingle": "현재 프레임",
@@ -3419,7 +3418,7 @@
 			"jointHelp": "이 프레임에서 측정한 관절 위치를 보정하세요.",
 			"draftConflict": "저장된 편집 초안이 변경됐어요.",
 			"draftLimit": "편집 내용이 너무 커서 자동으로 복구할 수 없어요.",
-			"projectLimit": "이 캐릭터는 용량이 너무 커서 Pixiful에서 열 수 없어요.",
+			"projectLimit": "이 캐릭터는 이미지 편집기에서 열기에는 너무 커요.",
 			"unavailable": "이 이미지는 편집할 수 없어요.",
 			"loading": "캐릭터 이미지 여는 중…",
 			"recover": "초안 복구 · {when}",
@@ -3427,12 +3426,15 @@
 			"discardDraft": "{when}에 저장된 초안 삭제",
 			"discardDraftBody": "선택한 초안이 삭제됩니다.",
 			"effect": "몸체를 편집하면 착용 상태를 검토할 때까지 장비가 숨겨질 수 있어요.",
-			"titleFor": "Pixiful · {name}",
+			"titleFor": "이미지 편집기 · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "뒤쪽",
 			"frontPiece": "앞쪽",
-			"palette": "선택한 이미지에서 색상을 고르세요.",
-			"jointConflict": "저장하기 전에 해당 프레임의 이미지 편집이나 관절 보정을 실행 취소하세요."
+			"jointConflict": "저장하기 전에 해당 프레임의 이미지 편집이나 관절 보정을 실행 취소하세요.",
+			"moveLayerRange": "레이어 프레임 이동",
+			"moveSelectionScope": "선택한 픽셀은 현재 프레임에서 이동합니다.",
+			"downloadFrame": "현재 프레임을 PNG로 다운로드",
+			"sessionSettings": "팔레트와 레이어 보기 변경은 이번 편집 세션 동안 적용됩니다."
 		},
 		"fitting": {
 			"pending": "착용 상태 검토 필요",
@@ -3730,7 +3732,8 @@
 		"increase": "{name} 늘리기",
 		"moves": "동작",
 		"items": "아이템",
-		"states": "상태",
+		"states": "추가 상태",
+		"standingIncluded": "서 있는 자세는 캐릭터에 포함됩니다.",
 		"directionCount": {
 			"other": "방향 {n}개 · {drawn}개 그림"
 		},
@@ -3741,6 +3744,17 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "세부 정보",
+		"billingCycles": {
+			"shortCount": {
+				"other": "{n}개월치"
+			},
+			"count": {
+				"other": "{n}개월치 결제 한도로 충분해요"
+			},
+			"basis": "남은 양은 {remaining}이며 한도는 {allowance}입니다.",
+			"paidOnly": "몇 개월이 필요한지 보려면 유료 요금제를 선택하세요.",
+			"noWork": "생성이 필요 없어요"
+		},
 		"breakdownNote": "아래 각 항목은 재시도를 포함해 처음부터 만드는 전체 가격이에요. 위의 합계는 이미 사용한 양과 남은 양이라서 항목을 더하면 더 클 수 있어요.",
 		"setup": "캐릭터 이미지",
 		"setupRecorded": "기록된 설정 비용",
