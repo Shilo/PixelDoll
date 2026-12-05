@@ -9,6 +9,17 @@ The public build still has provider sign-in disabled. Google OAuth is in product
 
 The [owner checklist](owner-checklist.md) tracks deployment, public-site and installed-desktop smoke tests, and release sign-off. Safari and installed iOS are deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
+## Production candidate verification on 2026-12-05
+
+Tested `309f00b07` with Node 24.22.1 and the Pixiful revision that deployment CI resolved, `9c062e316`.
+Type checking, formatting, locale consistency and the distribution guard passed. The full unit run passed 4,742 tests across 329 files, with four expected failures and 12 skips.
+
+The provider-enabled Chromium run finished with 531 passes and 15 failures. The failures exposed browser test setup that assumed the backup tip was dismissed or GitHub was disabled, and a layered GitHub export whose paced writes reached the test's receipt deadline. The remaining failures were an animation timing assertion and two multi-tab workspace startup timeouts.
+
+The single-worker rerun passed 12 of the 15 cases, including the layered GitHub export and all three unchanged timing and startup cases. The three remaining failures shared a character test setup hook that supplied a stale tip list on each navigation. All three passed against `f841390a4`, which replaces the hook's list with the shared tip catalog. Each of the 546 cases passed across the full run and focused reruns.
+
+The provider-enabled candidate then passed all 13 Firefox and mixed Chromium-to-Firefox Cloud Sync tests. The matrix exercised artwork persistence, restore, simultaneous edits, offline recovery, tab handoff, remote deletion, and simulated phone generation with separate profiles. The browser automation used provider and PixelLab fixtures. T3 also verified the real onboarding tip, Settings buttons, and character menu against the same build at desktop and phone widths.
+
 ## Main integration on 2026-12-02
 
 The merge brought in main's shared outfit equipment, paid Try on preservation during rig setup, and portable export
@@ -37,7 +48,7 @@ passed the distribution guard. Verification used fake provider and PixelLab resp
 ## Latest hardening
 
 - The browser lock and IndexedDB fixes protect newer connections and avoid writing stale sync metadata after a failed read.
-- Drive verifies resumable upload receipts and stops writing when it finds a split root. Dropbox honors long throttles and checks uncertain writes. GitHub retries retain confirmed uploads for the current batch.
+- Drive verifies resumable upload receipts and reads across roots created during concurrent first connections. Dropbox honors long throttles and checks uncertain writes. GitHub retries retain confirmed uploads for the current batch.
 - Version restore keeps the displaced save and artwork available before publication. Backup repair verifies item objects. Cloud revival recovers local drafts, and outfit saves preserve concurrent hide-rule updates.
 - An empty Characters library offers recovery. Writers can rebuild a missing GitHub team library after confirming the repository.
 - The [owner checklist](owner-checklist.md) covers deployed OAuth and CORS, interrupted Drive uploads, GitHub GraphQL and branch rules, spare Dropbox accounts, and installed phones.
@@ -141,13 +152,13 @@ The completed cards cover [name](https://github.com/users/Shilo/projects/7/views
 
 ## Live verification
 
-Provider sign-in, GitHub slash-branch routing and GraphQL CORS, the deployed Worker, and installed-phone flows remain in the [owner checklist](owner-checklist.md). Test with disposable accounts and repositories before enabling sign-in for users.
+Spare-account sign-in and recovery, GitHub branch routing, and the deployed Worker results are in the [owner checklist](owner-checklist.md). The public build and installed desktop app still need a smoke test after rollout.
 
-## Next three actions
+## Remaining release steps
 
-1. Register the provider applications using the [owner checklist](owner-checklist.md).
-2. Configure the D34 Worker and the public app IDs.
-3. Validate live sign-in, CORS, desktop sync, and installed-phone flows.
+1. Finish qualifying the release candidate and obtain owner sign-off.
+2. Confirm Dropbox production approval before including it in the unrestricted rollout.
+3. Deploy the approved provider configuration and verify sign-in, refresh, restore, and the desktop guard on the public build.
 
 ## Open disagreements
 
