@@ -179,7 +179,8 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Verify the real Google callback, Worker exchange and refresh, and Drive restore at `https://pixeldoll.app/` with the provider-enabled candidate served locally at that origin. The spare library appeared and the app showed that it had saved to the cloud. The original cold restore made 357 successful Drive reads and the 90-second UI assertion timed out. The public build still needs a post-deploy smoke test.
 - [x] Measure the Drive item lookup improvement with two clean in-memory devices reading the same real spare library. Both restored five characters and 1,727 artwork blobs without a Drive write. Prefetching the first page of item IDs reduced reads from 354 to 195, including eliminating all 155 item name lookups in that run. The measured time was 29 seconds with prefetching and 36 seconds without it.
 - [x] Merge main through `bb48d27ae` into the local release candidate. Type, localization, formatting, 4,739 unit tests, and all 56 Cloud Sync and Export Picker browser tests passed on Node 24.22.1.
-- [ ] Verify that the installed desktop app keeps provider actions unavailable as designed.
+- [x] Verify the provider-enabled candidate in an isolated Windows desktop shell using the real WebView2 runtime and Tauri bridge. Regular export opened. All three provider connection buttons and Commit to GitHub were absent. The installed user's application and library stayed untouched.
+- [ ] Confirm the installed desktop app against the public provider-enabled build after deployment.
 - Safari and installed iOS qualification is deferred indefinitely because no Mac or iOS device is available. [Later card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330218841)
 - [ ] Obtain owner sign-off and merge/deploy the final release.
 
