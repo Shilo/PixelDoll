@@ -9,7 +9,6 @@ import { extname, isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { unzip } from '../../app/src/lib/store/zip.ts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -92,6 +91,30 @@ async function until(label, read, timeout = 20_000) {
 		await delay(100);
 	} while (Date.now() < deadline);
 	throw new Error(`Timed out waiting for ${label}.`);
+}
+
+async function readZipInventory(file) {
+	const { stdout } = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+		$ErrorActionPreference = 'Stop'
+		[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+		Add-Type -AssemblyName System.IO.Compression.FileSystem
+		$zip = [IO.Compression.ZipFile]::OpenRead($env:PIXELDOLL_FIXTURE_ZIP_INVENTORY)
+		try {
+			$reader = [IO.StreamReader]::new($zip.GetEntry('manifest.json').Open())
+			try {
+				ConvertTo-Json -Compress -InputObject @{
+					manifest = $reader.ReadToEnd()
+					names = @($zip.Entries | ForEach-Object { $_.FullName })
+				}
+			} finally { $reader.Dispose() }
+		} finally { $zip.Dispose() }
+	`], {
+		env: { ...process.env, PIXELDOLL_FIXTURE_ZIP_INVENTORY: file },
+		windowsHide: true,
+		timeout: 10_000
+	});
+	const { manifest, names } = JSON.parse(stdout);
+	return { manifest: JSON.parse(manifest), names: new Set(names) };
 }
 
 async function binary(key, marker) {
@@ -1316,22 +1339,20 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(savedZip.result, 'saved');
 		const exportDir = join(f.root, 'fixture-exports');
 		const filesBeforeRetry = (await readdir(exportDir)).sort();
-		const savedBytes = await readFile(join(exportDir, savedZip.filename));
-		const savedEntries = await unzip(savedBytes);
-		assert(savedEntries.has('godot/Paperdoll.tscn'));
+		const savedPath = join(exportDir, savedZip.filename);
+		const savedBytes = await readFile(savedPath);
 		assert.equal(createHash('sha256').update(savedBytes).digest('hex'), savedZip.sha256);
-		const manifest = JSON.parse(Buffer.from(savedEntries.get('manifest.json')).toString('utf8'));
-		const keptItems = manifest.items.filter(({ slot, variantOf }) => slot !== 'base' && !variantOf);
+		const [saved, input] = await Promise.all([readZipInventory(savedPath), readZipInventory(selectedZip)]);
+		assert(saved.names.has('godot/Paperdoll.tscn'));
+		const keptItems = saved.manifest.items.filter(({ id, variantOf }) => id !== saved.manifest.rig.baseItem && !variantOf);
 		assert.deepEqual(keptItems.map(({ name }) => name), [selected.name]);
 		assert(keptItems[0].layers.some(({ sheets }) =>
-			Object.values(sheets ?? {}).some((path) => savedEntries.has(path))
+			Object.values(sheets ?? {}).some((path) => saved.names.has(path))
 		), 'The selected item has a real layer sheet in the engine ZIP.');
-		const inputEntries = await unzip(Buffer.from(archiveBytes, 'base64'));
-		const inputManifest = JSON.parse(Buffer.from(inputEntries.get('manifest.json')).toString('utf8'));
-		const excludedSheets = inputManifest.items.find(({ name }) => name === excluded.name).layers
+		const excludedSheets = input.manifest.items.find(({ name }) => name === excluded.name).layers
 			.flatMap(({ sheets }) => Object.values(sheets ?? {}))
-			.filter((path) => inputEntries.has(path));
-		assert(excludedSheets.length > 0 && excludedSheets.every((path) => !savedEntries.has(path)),
+			.filter((path) => input.names.has(path));
+		assert(excludedSheets.length > 0 && excludedSheets.every((path) => !saved.names.has(path)),
 			'No layer sheet from the excluded item reaches the engine ZIP.');
 		await cdp.invoke('desktop_show', { settings: true });
 		await until('the folder revoke action', () => cdp.evaluate(`(() => {
