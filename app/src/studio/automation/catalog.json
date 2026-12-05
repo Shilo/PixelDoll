@@ -781,14 +781,14 @@
 	{
 		"name": "export_character",
 		"title": "Export character",
-		"description": "Export an editable PixelDoll or engine-specific ZIP. By default starts a download. In the desktop app, delivery picker asks the user for a destination and returns saved only after the file write completes.",
+		"description": "Export an editable PixelDoll or engine-specific ZIP. By default starts a download. In the desktop app, picker asks for a destination and folder uses the approved export folder.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
 				"delivery": {
 					"type": "string",
-					"enum": ["download", "picker"],
-					"description": "Use picker for a confirmed, user-selected desktop save."
+					"enum": ["download", "picker", "folder"],
+					"description": "Use picker for a confirmed save or folder to save and verify a new ZIP without another picker. Folder exports never overwrite an existing file."
 				},
 				"characterId": {
 					"type": "string",

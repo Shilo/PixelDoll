@@ -4,7 +4,7 @@ import { requestFilePicker } from '../../src/desktop/filePickerPrompt.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import {
-	exportCharacterToPicker,
+	exportCharacterToDestination,
 	exportItemToPicker,
 	exportMoveToPicker,
 	saveShareMedia
@@ -71,7 +71,12 @@ function chooseFile() {
 	prompt.choose();
 }
 const exportZip = (signal = new AbortController().signal) =>
-	exportCharacterToPicker({ characterId: 'saved', engine: 'godot' }, signal, 'session', 'AI app');
+	exportCharacterToDestination(
+		{ characterId: 'saved', engine: 'godot' },
+		signal,
+		'session',
+		'AI app'
+	);
 
 beforeAll(async () => {
 	const dir = new URL('../../public/fixtures/s2/', import.meta.url);
@@ -104,6 +109,34 @@ beforeEach(() => {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
+});
+
+test('folder delivery binds the chosen grant to the verified ZIP write without a picker', async () => {
+	const receipt = {
+		filename: archive.filename,
+		sizeBytes: archive.bytes.length,
+		sha256: 'a'.repeat(64)
+	};
+	invoke
+		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder'] })
+		.mockResolvedValueOnce({ id: 'chosen-grant', ready: true })
+		.mockResolvedValueOnce(receipt);
+	const { signal } = new AbortController();
+	const result = await exportCharacterToDestination(
+		{ characterId: 'saved', engine: 'godot', delivery: 'folder' },
+		signal
+	);
+	expect(invoke).toHaveBeenLastCalledWith('desktop_write_export_zip', archive.bytes, {
+		headers: { 'x-pixeldoll-grant': 'chosen-grant', 'x-pixeldoll-filename': 'export.zip' }
+	});
+	expect(mount).not.toHaveBeenCalled();
+	expect(result.data).toEqual({
+		result: 'saved',
+		characterId: 'saved',
+		engine: 'godot',
+		hasNotes: true,
+		...receipt
+	});
 });
 
 test('ZIP reports the picked filename only after the staged write closes', async () => {
@@ -143,7 +176,7 @@ test('confirmed outfit ZIP identifies the saved outfit alongside the committed f
 		await deliver({ ...archive, recovery: false });
 		return 'saved';
 	});
-	const result = exportCharacterToPicker({ characterId: source.id, outfitId }, signal);
+	const result = exportCharacterToDestination({ characterId: source.id, outfitId }, signal);
 	await vi.waitFor(() => expect(prompt).toBeDefined());
 	chooseFile();
 	await expect(result).resolves.toMatchObject({

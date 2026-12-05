@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod agent_export;
 mod commands;
 mod i18n;
 mod native_update;
@@ -70,6 +71,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(i18n::Language::new())
+        .manage(agent_export::ExportFolder::default())
         .plugin(tauri_plugin_single_instance::init(move |app, args, _| {
             if !args.iter().skip(1).any(|arg| arg == HIDDEN_ARG) {
                 show_on_duplicate.store(true, Ordering::Relaxed);
@@ -95,7 +97,11 @@ fn main() {
             commands::desktop_set_enabled,
             commands::desktop_register_client,
             commands::desktop_setup,
-            i18n::desktop_set_locale
+            i18n::desktop_set_locale,
+            agent_export::desktop_export_folder_status,
+            agent_export::desktop_choose_export_folder,
+            agent_export::desktop_remove_export_folder,
+            agent_export::desktop_write_export_zip
         ])
         .setup(move |app| {
             match own_profile(app) {
@@ -120,6 +126,8 @@ fn main() {
                     return Ok(());
                 }
             };
+            #[cfg(feature = "test-isolation")]
+            agent_export::initialize_fixture_grant(app.handle())?;
             let live = live_studio_url()?;
             let desktop = commands::Desktop::start(app.handle())?;
             let broker_available = desktop.broker_available();

@@ -25,6 +25,10 @@
     "allow-desktop-set-enabled",
     "allow-desktop-register-client",
     "allow-desktop-setup",
-    "allow-desktop-set-locale"
+    "allow-desktop-set-locale",
+    "allow-desktop-export-folder-status",
+    "allow-desktop-choose-export-folder",
+    "allow-desktop-remove-export-folder",
+    "allow-desktop-write-export-zip"
   ]
 }

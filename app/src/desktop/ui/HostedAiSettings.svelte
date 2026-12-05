@@ -61,6 +61,9 @@
 	{#if supportsAgentFolder()}
 		<AgentFolderSettings {disabled} />
 	{/if}
+	{#if build.rendererFeatures?.includes('agent-export-folder')}
+		<AgentFolderSettings {disabled} exportDestination />
+	{/if}
 </div>
 
 {#snippet installLink(url?: string)}

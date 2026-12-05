@@ -104,10 +104,13 @@ async function dispatchTool(
 			clientName
 		);
 	}
-	if (name === 'share_media' || (name === 'export_character' && input.delivery === 'picker')) {
-		const { exportCharacterToPicker, saveShareMedia } = await import('./artifactTools.ts');
+	if (
+		name === 'share_media' ||
+		(name === 'export_character' && (input.delivery === 'picker' || input.delivery === 'folder'))
+	) {
+		const { exportCharacterToDestination, saveShareMedia } = await import('./artifactTools.ts');
 		checkAbort(signal);
-		return (name === 'share_media' ? saveShareMedia : exportCharacterToPicker)(
+		return (name === 'share_media' ? saveShareMedia : exportCharacterToDestination)(
 			input,
 			signal,
 			session,

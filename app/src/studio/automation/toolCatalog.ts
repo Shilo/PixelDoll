@@ -88,19 +88,35 @@ function canDiscover(name: string) {
 // These tools return only after the user confirms a save destination, so they need the picker.
 const pickerOnly = new Set(['share_media', 'export_item', 'export_move', 'export_library_backup']);
 
-function desktopTools() {
+function desktopTools(folder: boolean) {
 	const save = supportsArtifactSave();
 	return desktop
 		.filter(({ name }) => canDiscover(name) && (save || !pickerOnly.has(name)))
-		.map((tool) =>
-			!save && tool.name === 'export_character' ? withoutNativeDelivery(tool) : tool
-		);
+		.map((tool) => {
+			if (tool.name !== 'export_character' || (save && folder)) return tool;
+			if (!save && !folder) return withoutNativeDelivery(tool);
+			const base = save ? tool : withoutNativeDelivery(tool);
+			const delivery = save ? 'picker' : 'folder';
+			return {
+				...base,
+				description: save
+					? 'Export an editable PixelDoll or engine-specific ZIP. Use picker for a confirmed desktop save.'
+					: 'Export an editable PixelDoll or engine-specific ZIP. Use folder to verify a new ZIP in the approved export folder.',
+				inputSchema: {
+					...base.inputSchema,
+					properties: {
+						...base.inputSchema.properties,
+						delivery: { type: 'string' as const, enum: ['download', delivery] }
+					}
+				}
+			};
+		});
 }
 
-export function listTools(transport: ToolTransport) {
+export function listTools(transport: ToolTransport, agentExportFolder = false) {
 	return structuredClone(
 		transport === 'desktop'
-			? desktopTools()
+			? desktopTools(agentExportFolder && !workspaceCopy)
 			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
 	);
 }

@@ -215,6 +215,7 @@ async function fixture(t, liveUrl) {
 	await new Promise((resolve, reject) => portReservation.close((error) => error ? reject(error) : resolve()));
 	const env = {
 		PIXELDOLL_DESKTOP_TEST_ROOT: root,
+		PIXELDOLL_DESKTOP_TEST_EXPORT_FOLDER: '1',
 		PIXELDOLL_DESKTOP_TEST_WEBVIEW_PORTS: `${debugPort},${proxyPort}`,
 		...(liveUrl ? { PIXELDOLL_DESKTOP_TEST_LIVE_URL: liveUrl } : {})
 	};
@@ -1162,6 +1163,20 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		await cdp.evaluate('window.__restoreDesktopTestExport()');
 	}
 	t.diagnostic('The Godot MCP export prepared an engine ZIP and requested its download.');
+	const delivered = data(await runTool(b, 'export_character', {
+		characterId: demo.id, engine: 'godot', delivery: 'folder'
+	}));
+	assert.equal(delivered.result, 'saved');
+	const output = await readFile(join(f.root, 'fixture-exports', delivered.filename));
+	assert.equal(output.length, delivered.sizeBytes);
+	assert.equal(createHash('sha256').update(output).digest('hex'), delivered.sha256);
+	assert.equal(output.readUInt32LE(0), 0x04034b50);
+	assert(output.includes(Buffer.from('godot/Paperdoll.tscn')));
+	errorMatching(await runTool(b, 'export_character', {
+		characterId: demo.id, engine: 'godot', delivery: 'folder'
+	}), /already exists/i);
+	assert.deepEqual(await readFile(join(f.root, 'fixture-exports', delivered.filename)), output);
+	t.diagnostic('MCP delivered a verified engine ZIP without a picker and preserved the file on a name collision.');
 	const projectFolder = data(await runTool(b, 'get_project_folder', { characterId }));
 	assert.equal(projectFolder.linked, false, 'A new copy has no linked project folder.');
 	errorMatching(await runTool(b, 'import_local_character', { path: 'forbidden.zip' }), /unknown property/i);

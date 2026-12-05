@@ -3,7 +3,11 @@ import { isDesktop } from '../lib/renderer.ts';
 export { isDesktop };
 
 interface NativeRuntime {
-	invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+	invoke<T>(
+		command: string,
+		args?: Record<string, unknown> | Uint8Array,
+		options?: { headers: Record<string, string> }
+	): Promise<T>;
 }
 
 interface NativeEvent {
@@ -17,11 +21,15 @@ interface NativeEvent {
 const runtime = () =>
 	(window as Window & { __TAURI__?: { core?: NativeRuntime; event?: NativeEvent } }).__TAURI__;
 
-export function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export function invoke<T>(
+	command: string,
+	args?: Record<string, unknown> | Uint8Array,
+	options?: { headers: Record<string, string> }
+): Promise<T> {
 	const bridge = runtime()?.core;
 	if (!isDesktop() || !bridge)
 		return Promise.reject(new Error('PixelDoll desktop is unavailable.'));
-	return bridge.invoke<T>(command, args);
+	return options ? bridge.invoke<T>(command, args, options) : bridge.invoke<T>(command, args);
 }
 
 const MIN_RENDERER_ABI = 2;
@@ -73,7 +81,8 @@ export async function checkDesktopRendererAbi() {
 		);
 	return {
 		abi,
-		rendererGeneration: build.rendererGeneration
+		rendererGeneration: build.rendererGeneration,
+		agentExportFolder: build.rendererFeatures?.includes('agent-export-folder') === true
 	};
 }
 

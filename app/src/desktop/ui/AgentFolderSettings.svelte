@@ -1,11 +1,24 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
+	import { chooseExportFolder, exportFolderStatus, removeExportFolder } from '../agentExport.ts';
 	import { agentFolderStatus, chooseAgentFolder, revokeAgentFolder } from '../agentFolder.ts';
 
-	let { disabled = false }: { disabled?: boolean } = $props();
+	let {
+		disabled = false,
+		exportDestination = false
+	}: {
+		disabled?: boolean;
+		exportDestination?: boolean;
+	} = $props();
 	const id = $props.id();
-	let folder = $state<Awaited<ReturnType<typeof agentFolderStatus>>>();
+	let folder = $state<{
+		name: string;
+		ready: boolean;
+		reconnect?: () => Promise<PermissionState>;
+	} | null>();
+	const choose = $derived(exportDestination ? chooseExportFolder : chooseAgentFolder);
+	const revoke = $derived(exportDestination ? removeExportFolder : revokeAgentFolder);
 	let busy = $state(false);
 	let failed = $state(false);
 	let statusFailed = $state(false);
@@ -14,7 +27,7 @@
 	async function refresh() {
 		const expected = ++revision;
 		try {
-			const status = await agentFolderStatus();
+			const status = await (exportDestination ? exportFolderStatus() : agentFolderStatus());
 			if (revision === expected) {
 				folder = status;
 				statusFailed = false;
@@ -25,10 +38,10 @@
 	}
 
 	function reconnect() {
-		const current = folder;
-		if (!current) return;
+		const reconnect = folder?.reconnect;
+		if (!reconnect) return;
 		void change(async () => {
-			await current.reconnect();
+			await reconnect();
 		});
 	}
 
@@ -38,10 +51,7 @@
 		try {
 			await action();
 		} catch (error) {
-			if (
-				action !== chooseAgentFolder ||
-				!(error instanceof DOMException && error.name === 'AbortError')
-			)
+			if (action !== choose || !(error instanceof DOMException && error.name === 'AbortError'))
 				failed = true;
 		} finally {
 			await refresh();
@@ -59,26 +69,27 @@
 />
 
 <section aria-labelledby={id}>
-	<h4 {id} class="settings-label">{t('desktop.agentFolderTitle')}</h4>
-	<p class="bu-muted">{t('desktop.agentFolderHelp')}</p>
+	<h4 {id} class="settings-label">
+		{t(exportDestination ? 'desktop.agentExportTitle' : 'desktop.agentFolderTitle')}
+	</h4>
+	<p class="bu-muted">
+		{t(exportDestination ? 'desktop.agentExportHelp' : 'desktop.agentFolderHelp')}
+	</p>
 	{#if folder}
 		<p><bdi>{folder.name}</bdi></p>
 		{#if !folder.ready}
-			<p class="bu-muted" role="status">{t('desktop.agentFolderExpired')}</p>
+			<p class="bu-muted" role="status">
+				{t(exportDestination ? 'desktop.agentExportExpired' : 'desktop.agentFolderExpired')}
+			</p>
 		{/if}
 	{/if}
 	<div class="folder-actions">
-		{#if folder && !folder.ready}
+		{#if folder?.reconnect && !folder.ready}
 			<button class="bu-btn" type="button" disabled={disabled || busy} onclick={reconnect}>
 				{t('projectFolder.reconnect')}
 			</button>
 		{/if}
-		<button
-			class="bu-btn"
-			type="button"
-			disabled={disabled || busy}
-			onclick={() => change(chooseAgentFolder)}
-		>
+		<button class="bu-btn" type="button" disabled={disabled || busy} onclick={() => change(choose)}>
 			{t('desktop.agentFolderChoose')}
 		</button>
 		{#if folder || statusFailed}
@@ -86,7 +97,7 @@
 				class="bu-btn"
 				type="button"
 				disabled={disabled || busy}
-				onclick={() => change(revokeAgentFolder)}
+				onclick={() => change(revoke)}
 			>
 				{t('desktop.agentFolderRevoke')}
 			</button>

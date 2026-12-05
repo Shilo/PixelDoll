@@ -20,7 +20,7 @@ vi.mock('../../src/studio/automation/freeTools.ts', () => ({
 	freeTools: { export_character: exportCharacter }
 }));
 vi.mock('../../src/studio/automation/artifactTools.ts', () => ({
-	exportCharacterToPicker: exportToPicker,
+	exportCharacterToDestination: exportToPicker,
 	saveShareMedia: vi.fn()
 }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
@@ -38,7 +38,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		isSecureContext: true,
 		showSaveFilePicker: vi.fn()
 	});
-	expect(listTools('desktop')).toEqual(
+	expect(listTools('desktop', true)).toEqual(
 		catalog.filter(
 			({ name }) => name !== 'publish_project_folder' && name !== 'inspect_local_character_zip'
 		)
@@ -117,7 +117,7 @@ test('publishing discovery requires folder support while folder status remains v
 		isSecureContext: true,
 		showSaveFilePicker: vi.fn()
 	});
-	expect(listTools('desktop')).toEqual(catalog);
+	expect(listTools('desktop', true)).toEqual(catalog);
 	for (const transport of transports) {
 		expect(listTools(transport).map(({ name }) => name)).toContain(publish);
 		expect(assertToolSupported(transport, publish, args).name).toBe(publish);
@@ -140,6 +140,10 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 	expect(exported.inputSchema.properties?.delivery?.enum).toEqual(['download']);
 	expect(exported.description).toBe('Download an editable PixelDoll or engine-specific ZIP.');
 	expect(exported.annotations).not.toHaveProperty('desktop');
+	expect(
+		listTools('desktop', true).find(({ name }) => name === 'export_character')!.inputSchema
+			.properties?.delivery?.enum
+	).toEqual(['download', 'folder']);
 	expect(assertToolSupported('desktop', 'export_character', { delivery: 'picker' }).name).toBe(
 		'export_character'
 	);

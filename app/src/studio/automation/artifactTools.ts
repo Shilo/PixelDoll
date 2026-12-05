@@ -1,4 +1,5 @@
 import { saveArtifact, savePicker } from '../../desktop/artifactSave.ts';
+import { approvedExportFolder, writeExportZip } from '../../desktop/agentExport.ts';
 import { downloadFilename } from '../../lib/export/download-filename.ts';
 import { playbackClips } from '../../lib/runtime/timeline.js';
 import type { Engine } from '../../lib/store/manifest.ts';
@@ -21,19 +22,26 @@ import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
 import { listed, savedOutfitSource } from './freeTools.ts';
 
+type ZipDelivery = NonNullable<Parameters<typeof downloadCharacterZip>[3]>;
+type ZipArtifact = Parameters<ZipDelivery>[0];
+type SavedZip = Awaited<ReturnType<typeof saveArtifact>> & { sha256?: string };
+
+function zipPicker(signal: AbortSignal, clientName?: string) {
+	const picker = savePicker();
+	return (artifact: ZipArtifact) =>
+		saveArtifact(picker, { ...artifact, kind: 'zip' }, signal, clientName);
+}
+
 async function confirmedZip(
-	picker: ReturnType<typeof savePicker>,
+	write: (artifact: ZipArtifact) => Promise<SavedZip>,
 	scope: Record<string, string>,
 	signal: AbortSignal,
-	clientName: string | undefined,
-	build: (
-		deliver: NonNullable<Parameters<typeof downloadCharacterZip>[3]>
-	) => ReturnType<typeof downloadItemZip>
+	build: (deliver: ZipDelivery) => ReturnType<typeof downloadItemZip>
 ): Promise<ToolResult> {
-	let delivered: (Awaited<ReturnType<typeof saveArtifact>> & { hasNotes: boolean }) | undefined;
+	let delivered: (SavedZip & { hasNotes: boolean }) | undefined;
 	const status = await build(async (artifact) => {
 		delivered = {
-			...(await saveArtifact(picker, { ...artifact, kind: 'zip' }, signal, clientName)),
+			...(await write(artifact)),
 			hasNotes: artifact.hasNotes
 		};
 	});
@@ -50,8 +58,16 @@ async function confirmedZip(
 	};
 }
 
-export const exportCharacterToPicker: ToolHandler = async (args, signal, _session, clientName) => {
-	const picker = savePicker();
+export const exportCharacterToDestination: ToolHandler = async (
+	args,
+	signal,
+	_session,
+	clientName
+) => {
+	const grantId = args.delivery === 'folder' ? await approvedExportFolder() : undefined;
+	const write = grantId
+		? ({ filename, bytes }: ZipArtifact) => writeExportZip(grantId, filename, bytes, signal)
+		: zipPicker(signal, clientName);
 	await ready(signal);
 	const characterId = String(args.characterId || doc.id);
 	await listed(characterId);
@@ -60,10 +76,9 @@ export const exportCharacterToPicker: ToolHandler = async (args, signal, _sessio
 	const outfitId = args.outfitId as string | undefined;
 	const source = outfitId ? await savedOutfitSource(characterId, outfitId, signal) : undefined;
 	return confirmedZip(
-		picker,
+		write,
 		{ characterId, engine: requestedEngine ?? 'generic', ...(outfitId && { outfitId }) },
 		signal,
-		clientName,
 		(deliver) =>
 			outfitId && source
 				? downloadOutfitZip(outfitId, { source, engine: requestedEngine, signal, deliver })
@@ -74,7 +89,7 @@ export const exportCharacterToPicker: ToolHandler = async (args, signal, _sessio
 const exportScopedZip =
 	(kind: 'item' | 'move'): ToolHandler =>
 	async (args, signal, _session, clientName) => {
-		const picker = savePicker();
+		const write = zipPicker(signal, clientName);
 		await ready(signal);
 		const characterId = args.characterId as string;
 		const key = kind === 'item' ? 'itemId' : 'clipId';
@@ -99,7 +114,7 @@ const exportScopedZip =
 			);
 
 		const download = kind === 'item' ? downloadItemZip : downloadMoveZip;
-		return confirmedZip(picker, { characterId, [key]: id }, signal, clientName, (deliver) =>
+		return confirmedZip(write, { characterId, [key]: id }, signal, (deliver) =>
 			download(id, { characterId, source, signal, deliver })
 		);
 	};
