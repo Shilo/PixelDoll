@@ -332,6 +332,187 @@ test('a layer with its own art in a frame keeps it; only the layer missing there
 	expect(followInfo(view).get('sword')!.cells).toContain('walk/south/0');
 });
 
+/** The sword as a held item split on its Standing body: `front` over the body, `back` beside it (both 64 px unless a
+ *  layer frame is given, with its art drawn in that frame). Walk frame 1 moves the hand 3 px right over the same body. */
+function split(
+	front: Img | null,
+	back: Img,
+	o: { follow?: Item['follow']; frontLayer?: Partial<Layer>; backLayer?: Partial<Layer> } = {}
+) {
+	const p = character({ follow: o.follow, walk1: {} });
+	if (front) p.images.set(h('f'), front);
+	p.images.set(h('k'), back);
+	const sword = p.manifest.items[1];
+	const f = front ? h('f') : null;
+	sword.layers[0] = {
+		...sword.layers[0],
+		...o.frontLayer,
+		cells: { [DEFAULT_MOVE]: { south: [f], east: [f] } }
+	};
+	sword.layers.push({
+		id: 'bg',
+		role: 'bg',
+		z: 1,
+		...o.backLayer,
+		cells: { [DEFAULT_MOVE]: { south: [h('k')], east: [h('k')] } }
+	});
+	return p;
+}
+const px = (im: Img, x: number, y: number) =>
+	Array.from(im.data.slice((y * im.w + x) * 4, (y * im.w + x) * 4 + 4));
+const BLADE = [200, 200, 210, 255],
+	GUARD = [90, 60, 30, 255];
+
+test('a followed held item stays whole where its back pixels swing over the body', () => {
+	// Standing: the guard over the body is in front, the blade beside the body (x 20 to 25) is behind it.
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 26, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(front, back, { follow: 'move' });
+	// Frame 1: blade pixels 26 to 28 now lie over the body.
+	const view = followView(p);
+	const frame = composeCell(view, { main_hand: 'sword' }, 'walk', 'south', 1);
+	for (const x of [23, 24, 25, 26, 27, 28]) expect(px(frame, x, 38)).toEqual(BLADE);
+	const followed = view.manifest.items[1];
+	const behind = layerCell(view, followed.layers[1], 'walk', 'south', 1).image!;
+	expect(opaque(behind)).toEqual(['23,38', '24,38', '25,38']);
+	// Standing itself is unchanged.
+	expect(layerCell(view, followed.layers[1], DEFAULT_MOVE, 'south', 0).image).toBe(back);
+});
+
+test('front pixels of a followed held item stay in front even where they leave the body', () => {
+	// The guard's right end (35 to 37) moves to 38 to 40, beside the body: still in front of gear drawn between the layers.
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 35, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 1, 1, BLADE);
+	const view = followView(split(front, back, { follow: 'move' }));
+	const fg = layerCell(view, view.manifest.items[1].layers[0], 'walk', 'south', 1).image!;
+	expect(opaque(fg)).toEqual(['38,38', '39,38', '40,38']);
+});
+
+test('a held item drawn wholly beside the body in Standing comes in front where it swings over the body', async () => {
+	// No front art at all (stored as authored transparency); the back layer is padded to 80 px around a moved pivot, and
+	// the item uses its slot's default (turn, within the dead band here).
+	const back = makeImg(80, 80);
+	fill(back, 20 + 8, 36 + 10, 6, 1, BLADE);
+	const p = split(null, back, {
+		backLayer: { cell: { w: 80, h: 80 }, pivot: { x: 40, y: 70 } }
+	});
+	const view = followView(p);
+	const frame = composeCell(view, { main_hand: 'sword' }, 'walk', 'south', 1);
+	for (const x of [23, 24, 25, 26, 27, 28]) expect(px(frame, x, 38)).toEqual(BLADE);
+	expect(followInfo(view).get('sword')!.checks).toEqual({});
+	// Exports bake the same pixels; a front with nothing over the body is stored as authored transparency.
+	const exported = await materializeFollow(p);
+	const row = exported.manifest.items[1].layers[0].cells!.walk!.south!;
+	expect(row[0]).toBeNull();
+	expect(row[1]).toMatch(/^sha256:/);
+	expect(composeCell(exported, { main_hand: 'sword' }, 'walk', 'south', 1).data).toEqual(
+		frame.data
+	);
+});
+
+test('promotion follows each frame body, even where the hand does not move', () => {
+	// Both walk frames keep the Standing pose, but frame 1's body also covers x 20 to 25 (a raised knee).
+	const back = makeImg(64, 64);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(null, back, { follow: 'move' });
+	const knee = makeImg(64, 64);
+	fill(knee, 20, 12, 18, 48, [180, 120, 90, 255]);
+	p.images.set(h('n'), knee);
+	const walk = p.manifest.rig.animations.find((a) => a.id === 'walk')!;
+	walk.sources!.south!.keypoints = [pose(), pose()];
+	p.manifest.items[0].layers[0].cells!.walk!.south = [h('b'), h('n')];
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(opaque(layerCell(view, fg, 'walk', 'south', 0).image!)).toEqual([]);
+	expect(opaque(layerCell(view, bg, 'walk', 'south', 0).image!)).toHaveLength(6);
+	expect(opaque(layerCell(view, fg, 'walk', 'south', 1).image!)).toHaveLength(6);
+	expect(opaque(layerCell(view, bg, 'walk', 'south', 1).image!)).toEqual([]);
+});
+
+test('a back pixel under a front pixel stays behind, so every pixel stays an exact source copy', () => {
+	// Imported layers may overlap: a translucent front pixel over a back pixel, both over the body.
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 27, 36, 1, 1, [255, 0, 0, 128]);
+	fill(back, 27, 36, 1, 1, [0, 0, 255, 255]);
+	const view = followView(split(front, back, { follow: 'move' }));
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(px(layerCell(view, fg, 'walk', 'south', 1).image!, 30, 38)).toEqual([255, 0, 0, 128]);
+	expect(px(layerCell(view, bg, 'walk', 'south', 1).image!, 30, 38)).toEqual([0, 0, 255, 255]);
+});
+
+test('nothing is promoted where the back layer already draws above the body', () => {
+	const back = makeImg(64, 64);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(null, back, { follow: 'move', backLayer: { z: 20 } });
+	// The slot's own depth overrides would put the back layer under the body again.
+	p.manifest.slots.find((s) => s.id === 'main_hand')!.zOverrides = [];
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(opaque(layerCell(view, fg, 'walk', 'south', 1).image ?? makeImg(64, 64))).toEqual([]);
+	expect(opaque(layerCell(view, bg, 'walk', 'south', 1).image!)).toHaveLength(6);
+});
+
+test('only body layers drawn between the item layers pull back pixels forward', () => {
+	// The body also has a back layer (z 0, under the item's back layer) reaching x 20 to 25: the blade already covers it.
+	const back = makeImg(64, 64);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(null, back, { follow: 'move' });
+	const under = makeImg(64, 64);
+	fill(under, 20, 12, 6, 48, [60, 40, 30, 255]);
+	p.images.set(h('u'), under);
+	const base = p.manifest.items[0];
+	base.layers.push({
+		...base.layers[0],
+		id: 'bg',
+		role: 'bg',
+		z: 0,
+		cells: JSON.parse(JSON.stringify(base.layers[0].cells).replaceAll(h('b'), h('u')))
+	});
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	expect(opaque(layerCell(view, fg, 'walk', 'south', 1).image!)).toEqual([
+		'26,38',
+		'27,38',
+		'28,38'
+	]);
+	expect(opaque(layerCell(view, bg, 'walk', 'south', 1).image!)).toEqual([
+		'23,38',
+		'24,38',
+		'25,38'
+	]);
+});
+
+test('a moved held item whose back pixels come forward still counts as kept on the body', () => {
+	// No front art; the blade lies over the body in Standing and stays over it in frame 1, now in the front layer.
+	const back = makeImg(64, 64);
+	fill(back, 26, 36, 6, 1, BLADE);
+	const view = followView(split(null, back, { follow: 'move' }));
+	expect(
+		opaque(layerCell(view, view.manifest.items[1].layers[0], 'walk', 'south', 1).image!)
+	).toHaveLength(6);
+	expect(followInfo(view).get('sword')!.checks).toEqual({});
+});
+
+test('a promoted pixel the front canvas cannot hold stays behind and flags the frame', () => {
+	// The front canvas covers body x 32 to 37 only, so blade pixels landing on 26 to 28 cannot move into it.
+	const back = makeImg(64, 64);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const view = followView(
+		split(null, back, {
+			follow: 'move',
+			frontLayer: { cell: { w: 6, h: 64 }, pivot: { x: 0, y: 60 } }
+		})
+	);
+	const behind = layerCell(view, view.manifest.items[1].layers[1], 'walk', 'south', 1).image!;
+	expect(opaque(behind)).toEqual(['23,38', '24,38', '25,38', '26,38', '27,38', '28,38']);
+	expect(followInfo(view).get('sword')!.checks['walk/south/1']).toContain('clipped');
+});
+
 test('a running draft keeps its pending facing loading, and unfitted or stale items never follow', () => {
 	const p = character({ follow: 'move' });
 	p.manifest.items[1].pending = ['walk/south/1'];

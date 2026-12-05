@@ -81,14 +81,27 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    copy of a source pixel (exact palettes, exact recolor). Multiples of 90 degrees use exact integer sin/cos.
    Opaque pixels that would leave the layer canvas are dropped and the cell is flagged `clipped`. A moved (not turned)
    item that no longer sits on the body (under 70% of its on-body pixels within 2 px of the body) is flagged `body`.
+   A held item whose front and back layers both follow, with a body layer drawn between them in that cell, moves its
+   back pixels that now lie over those body layers in the target frame into the front layer where the front has no
+   pixel, so a blade or shield swung over a leg or arm is not cut by it. Front pixels stay in front, and every pixel
+   stays an exact copy of a source pixel. This also applies when the Standing front is empty (art all beside the
+   body). A promoted pixel the front canvas cannot hold stays behind and flags the cell `clipped`. Body contact
+   (`body`) is scored before promotion, which moves pixels between layers but not across the frame. Accepted limits:
+   a held item is always drawn over the body where it crosses it (an item in the far hand too); a frame whose front
+   layer has its own art keeps its split as drawn; a mirrored facing reads its source's split even where custom
+   depths order the body differently there (as its drawn frames do); and the view does not know the worn outfit, so
+   promotion reads the uncut body and a pixel over a body pixel a cover cuts or tucks (such as an ear tip under a
+   helmet) also comes in front of that cover.
 7. The view adds the filled cells to `coverage` (when the item has one) and nulls existing `baseCut` entries for them; it
    never creates a cut record, so a followed item never becomes a body cover and export body variants do not grow.
 8. `followInfo(view)` returns, per item id, the followed cells and (lazily) the flagged ones.
 
 Images: the view's image map computes followed pixels on first read, keyed by a deterministic string
-(`follow:<item>/<layer>/<standing>/<facing>:<pivot>:<dx>,<dy>:<angle>`); owner-local recolor maps (`layerImages`) move
-to the new layer objects. `materializeFollow(project): Promise<Project>` (export) re-keys them with the real `cellHash` so
-every exported file and validator sees ordinary sha256 hashes.
+(`follow:<item>/<layer>/<standing>/<facing>:<pivot>:<dx>,<dy>:<angle>`). A held item's promoted back layer appends
+`@<hashes of the target body cells drawn between its layers>` (or `@<clip>/<cell>#<body layer indexes>` without
+them) and its front adds `><front layer id>`, so frames with the same transform and body share one result. Owner-local recolor maps (`layerImages`) move to the new layer objects.
+`materializeFollow(project): Promise<Project>` (export) re-keys them with the real `cellHash` so every exported file and
+validator sees ordinary sha256 hashes; a followed image with no pixels is stored as `null` (authored transparency).
 
 ## Integration
 
@@ -134,7 +147,8 @@ Existing States keep the explicit priced "Fit joints".
 - Unit (`follow.test.ts`): move-only exact copy; turn with dead band and snapping; 90/180 exactness; foreshortened bone flag;
   clipped flag; mirror facings (east drawn, west mirrored); anchors vs keypoints source; missing joint leaves the gap and the
   whole clip hidden; drawn cells and authored null untouched; pending cells skipped; coverage and baseCut in the view;
-  determinism; defaults per slot; variants inherit the owner's mode; `off` changes nothing; split layers keep their own
+  determinism; held items brought in front where they swing over the body (empty Standing front, padded layers, front
+  kept in front, unholdable pixels flagged, empty exported halves stored as `null`); defaults per slot; variants inherit the owner's mode; `off` changes nothing; split layers keep their own
   art; swapped hand labels; exports bake a followed view too. `dress-persistence.test.ts`: saved and merged follow rules.
 - Offline quality check on stored frames: `node --experimental-transform-types scripts/follow-bench.ts` hides each bench
   case's real walk and slash frames, follows from Standing and scores them against the real frames (results below).

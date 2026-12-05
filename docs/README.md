@@ -66,6 +66,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 ## Current review handoffs and research
 
+- [Held Try on wording](research/2026-12-04-held-try-on-wording/README.md) tests held-specific fit and design wording for Main hand and Off hand looks against the current prompt and keeps the current prompt.
 - [Cost estimate receipts](research/2026-12-04-cost-estimate-receipts.md) prices every endpoint the Cost estimate uses against live charges and records the pricing rules and remaining gaps.
 - [Pro Flash standing items at every frame size](research/2026-12-04-pro-flash-sizes/README.md) benchmarks Pro Flash item designs at custom frame sizes against the presets and the current route, and allows them at every square frame of 32-256 px.
 - [Low-direction equipment cost](research/2026-12-01-low-direction-items/README.md) measures the standing item charge for one, two and more authored facings and tests separate equipment designs in shared paid requests.
