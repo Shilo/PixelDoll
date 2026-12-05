@@ -422,7 +422,7 @@ export interface RestoredCharacter {
  *  delete removed and the child entries that belong to it. One transaction: all of it comes back or none does. */
 export async function restoreCharacter(
 	id: string,
-	options: { copyName: (name: string) => string }
+	options: { copyName: (name: string) => string; checkWrite?: () => void }
 ): Promise<RestoredCharacter> {
 	const entry = readEntry(await db.get<unknown>('projects', id));
 	if (!entry) throw gone(id);
@@ -431,8 +431,10 @@ export async function restoreCharacter(
 	const has = await availableArtwork(entry);
 	let out: RestoredCharacter | undefined;
 	await db.editIdleCharacter(entry.projectId, 'restore', (projects, records) => {
+		options.checkWrite?.();
 		const e = readEntry(records.find((r) => r?.id === id));
 		if (!e) throw gone(id);
+		if (e.kind !== 'character') throw wrongKind();
 		if (expired(e)) throw expiredError();
 		const taken = records.some((r) => r?.id === e.projectId),
 			next = taken ? `rig-${crypto.randomUUID()}` : e.projectId;

@@ -21,6 +21,9 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 			return import('./pixelLabTools.ts').then(({ pixelLabTools }) => pixelLabTools[name]);
 		case 'get_project_folder':
 			return import('./folderTools.ts').then(({ folderTools }) => folderTools[name]);
+		case 'list_trash':
+		case 'restore_character_from_trash':
+			return import('./trashTools.ts').then(({ trashTools }) => trashTools[name]);
 		case 'list_shared_items':
 		case 'preview_shared_item':
 		case 'keep_shared_item':

@@ -114,6 +114,16 @@ test('restoring a character clears its local deletion intent', async () => {
 	for (const layer of entry.before.manifest.items.flatMap((item) => item.layers))
 		for (const hash of layer.cells?.rest?.south ?? [])
 			if (hash) await db.put('blobs', hash.slice(7), new Blob());
+	await expect(
+		restoreCharacter(entry.id, {
+			copyName: (name) => name,
+			checkWrite: () => {
+				throw new Error('Restore canceled');
+			}
+		})
+	).rejects.toThrow('Restore canceled');
+	expect(await db.get('projects', entry.id)).toBeDefined();
+	expect(await db.get('projects', record.id)).toBeUndefined();
 	expect(await restoreCharacter(entry.id, { copyName: (name) => name })).toMatchObject({
 		id: record.id,
 		copied: false

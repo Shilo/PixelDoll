@@ -2947,8 +2947,9 @@ function dropTrashSteps(keys: Iterable<string>) {
 
 async function restoreDeletedEntry(
 	id: string,
-	onError?: (text: Message | string, cause: unknown) => void
-): Promise<boolean> {
+	onError?: (text: Message | string, cause: unknown) => void,
+	checkCharacterRestore?: () => void
+) {
 	try {
 		const entry =
 			deleted.entries.find((e) => e.id === id) ?? (await readDeleted()).find((e) => e.id === id);
@@ -2956,6 +2957,11 @@ async function restoreDeletedEntry(
 			throw new LocalizedError(
 				'That deleted item is no longer available.',
 				'recentlyDeleted.errors.gone'
+			);
+		if (checkCharacterRestore && entry.kind !== 'character')
+			throw new LocalizedError(
+				'Choose a character entry from Trash.',
+				'recentlyDeleted.errors.wrongKind'
 			);
 		const {
 			restoreCharacter,
@@ -3052,7 +3058,8 @@ async function restoreDeletedEntry(
 			return true;
 		}
 		const out = await restoreCharacter(id, {
-			copyName: (name) => displayMessage(message('librarySettings.restoredName', { name }))
+			copyName: (name) => displayMessage(message('librarySettings.restoredName', { name })),
+			checkWrite: checkCharacterRestore
 		});
 		await refreshProjects();
 		await refreshRecentlyDeleted();
@@ -3075,7 +3082,7 @@ async function restoreDeletedEntry(
 			),
 			{ tone: 'success' }
 		);
-		return true;
+		return out;
 	} catch (error) {
 		const text = queueTabBlock(error)
 			? displayTabError(error)
@@ -3092,6 +3099,21 @@ export async function restoreDeleted(
 ): Promise<boolean> {
 	const restored = await restoreDeletedEntry(id, onError);
 	if (restored) dropTrashSteps([id]);
+	return !!restored;
+}
+
+/** Restore and report the exact saved character, including a copy under a new ID after a collision. */
+export async function restoreDeletedCharacter(id: string, checkWrite: () => void) {
+	const restored = await restoreDeletedEntry(
+		id,
+		(_text, error) => {
+			throw error;
+		},
+		checkWrite
+	);
+	if (!restored || restored === true)
+		throw new Error('Character restore returned no saved result.');
+	dropTrashSteps([id]);
 	return restored;
 }
 

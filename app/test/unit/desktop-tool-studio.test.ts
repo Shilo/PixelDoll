@@ -4,6 +4,7 @@ import { mcpResult } from '../../src/desktop/mcp-result.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
+import * as trash from '../../src/lib/store/recently-deleted.ts';
 import type { Message } from '../../src/lib/message.ts';
 import * as evidence from '../../src/studio/automation/evidence.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
@@ -45,6 +46,7 @@ const savePreset = vi.hoisted(() =>
 	>()
 );
 const saveIdentity = vi.hoisted(() => vi.fn());
+const restoreDeletedCharacter = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -88,6 +90,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	reconcileWornPreview,
 	refreshProjects: vi.fn(async () => true),
 	redo,
+	restoreDeletedCharacter,
 	saveIdentity,
 	savePreset,
 	sharedPreviews: { slots: {} },
@@ -187,6 +190,54 @@ test('identity edits select one saved target and preserve the transaction guard'
 	).resolves.toMatchObject({
 		data: { exportId: 'shared', changed: false, warnings: ['renameSheet.characterIdConflict'] }
 	});
+});
+
+test('Trash discovery returns only summaries and character restore returns the saved library ID', async () => {
+	const { manifest } = await openDemoFixture();
+	const entry = trash.deletedEntry({
+		kind: 'character',
+		record: { id: 'rig-old', origin: 'studio', savedAt: new Date().toISOString(), manifest },
+		name: 'Adventurer',
+		context: '',
+		scope: {}
+	});
+	vi.spyOn(trash, 'readDeleted').mockResolvedValue([entry]);
+	const signal = new AbortController().signal;
+	await expect(callTool('list_trash', {}, signal)).resolves.toEqual({
+		data: {
+			entries: [
+				{
+					id: entry.id,
+					kind: 'character',
+					projectId: 'rig-old',
+					name: 'Adventurer',
+					context: '',
+					deletedAt: entry.deletedAt
+				}
+			],
+			total: 1,
+			nextOffset: null
+		}
+	});
+	restoreDeletedCharacter.mockResolvedValue({
+		id: 'rig-new',
+		name: 'Adventurer copy',
+		copied: true,
+		drafts: 1
+	});
+	await expect(
+		callTool('restore_character_from_trash', { trashId: entry.id }, signal)
+	).resolves.toEqual({
+		data: {
+			trashId: entry.id,
+			characterId: 'rig-new',
+			name: 'Adventurer copy',
+			copied: true,
+			draftsRestored: 1,
+			saved: true
+		}
+	});
+	expect(restoreDeletedCharacter).toHaveBeenCalledExactlyOnceWith(entry.id, expect.any(Function));
 });
 
 test('overview reports the current budget without reading generation receipts', async () => {

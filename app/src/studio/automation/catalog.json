@@ -454,6 +454,50 @@
 		}
 	},
 	{
+		"name": "list_trash",
+		"title": "List Trash",
+		"description": "List recoverable entries from the local Trash, newest first. Returns names, kinds and entry IDs without saved artwork or drafts.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"offset": { "type": "integer", "minimum": 0 },
+				"limit": { "type": "integer", "minimum": 1, "maximum": 25 }
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "restore_character_from_trash",
+		"title": "Restore character from Trash",
+		"description": "Restore one character entry from Trash. Returns the saved character ID. If its old ID is taken, the restored character is a separate copy.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["trashId"],
+			"properties": {
+				"trashId": {
+					"type": "string",
+					"description": "ID from a list_trash entry with kind character.",
+					"minLength": 1,
+					"maxLength": 128
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "edit_identity",
 		"title": "Edit saved name or Export ID",
 		"description": "Edit the open character's name or Export ID, or the name or Export ID of one of its saved items, Moves or States. The result gives the effective Export ID. An edit with changed: false adds no undo step.",
