@@ -5,7 +5,7 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import * as trash from '../../src/lib/store/recently-deleted.ts';
-import type { Message } from '../../src/lib/message.ts';
+import { LocalizedError, type Message } from '../../src/lib/message.ts';
 import * as evidence from '../../src/studio/automation/evidence.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
@@ -238,6 +238,31 @@ test('Trash discovery returns only summaries and character restore returns the s
 		}
 	});
 	expect(restoreDeletedCharacter).toHaveBeenCalledExactlyOnceWith(entry.id, expect.any(Function));
+	vi.spyOn(trash, 'readDeleted').mockResolvedValue([
+		entry,
+		{ ...entry, id: 'recently-deleted:older' }
+	]);
+	await expect(callTool('list_trash', { limit: 1 }, signal)).resolves.toMatchObject({
+		data: { entries: [{ id: entry.id }], total: 2, nextOffset: 1 }
+	});
+	await expect(callTool('list_trash', { offset: 1, limit: 1 }, signal)).resolves.toMatchObject({
+		data: { entries: [{ id: 'recently-deleted:older' }], total: 2, nextOffset: null }
+	});
+});
+
+test.each([
+	['state.finishBeforeRestore', 'busy', 'get_activity'],
+	['recentlyDeleted.errors.gone', 'not_found', 'new name and ID'],
+	['recentlyDeleted.errors.wrongKind', 'invalid', 'Choose a character'],
+	['recentlyDeleted.errors.missingArtwork', 'unsupported', 'Saved artwork is missing.']
+] as const)('Trash restore maps %s to actionable MCP results', async (key, code, guidance) => {
+	const signal = new AbortController().signal;
+	restoreDeletedCharacter.mockRejectedValueOnce(
+		new LocalizedError('Saved artwork is missing.', key)
+	);
+	await expect(
+		callTool('restore_character_from_trash', { trashId: 'recently-deleted:fixture' }, signal)
+	).rejects.toMatchObject({ code, message: expect.stringContaining(guidance) });
 });
 
 test('overview reports the current budget without reading generation receipts', async () => {

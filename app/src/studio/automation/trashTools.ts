@@ -54,11 +54,16 @@ const restore_character_from_trash: ToolHandler = async (args, signal) => {
 				case 'recentlyDeleted.errors.gone':
 				case 'recentlyDeleted.errors.expired':
 					throw new AgentError(
-						'This entry is no longer in Trash. Check list_characters if a prior restore may have completed.',
+						'This entry is no longer in Trash. If a prior restore may have completed, check list_characters. A restored copy has a new name and ID.',
 						'not_found'
 					);
+				case 'state.finishBeforeRestore':
+					throw new AgentError(
+						'Wait for pending generation work to finish before restoring. Check get_activity before retrying.',
+						'busy'
+					);
 				case 'recentlyDeleted.errors.missingArtwork':
-					throw new AgentError(error.message, 'needs_user');
+					throw new AgentError(error.message, 'unsupported');
 			}
 		}
 		throw error;

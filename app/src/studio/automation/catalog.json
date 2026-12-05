@@ -456,7 +456,7 @@
 	{
 		"name": "list_trash",
 		"title": "List Trash",
-		"description": "List recoverable entries from the local Trash, newest first. Returns names, kinds and entry IDs without saved artwork or drafts.",
+		"description": "List recoverable entries from the local Trash, newest first. Returns entry IDs, kinds, names, character context and deletion times.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

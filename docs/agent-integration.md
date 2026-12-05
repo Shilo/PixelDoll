@@ -38,7 +38,7 @@ To start a Move from a saved pose, pass `startFrom` with the source `clip` ID an
 
 Use `edit_identity` to change a saved name or Export ID on the open character. Pass `itemId` for an item, or `clipId` for a Move or State. With both omitted, the edit applies to the character. The result reports the effective name and Export ID. An edit with `changed: false` adds no undo step. Check `warnings` for character Export IDs already used in the library.
 
-Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entries. For an entry with kind `character`, pass its Trash entry ID as `trashId` to `restore_character_from_trash`. Use the returned `characterId` to open the restored character. If its previous ID is taken, the result reports that it was restored as a copy.
+Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entries. For an entry with kind `character`, pass its Trash entry ID as `trashId` to `restore_character_from_trash`. Use the returned `characterId` to open the restored character. If the reply is lost and the entry disappears from Trash, check `list_characters`. When the previous ID was occupied, the restored copy has a new name and ID.
 
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 
