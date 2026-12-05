@@ -1,6 +1,12 @@
 import { isDesktop } from '../../desktop/native.ts';
+import { sha256 } from '../../lib/image/hash.ts';
 import { LocalizedError, errorText, message } from '../../lib/message.ts';
-import { readCharacterZip, saveImportedCharacter } from '../../lib/store/import.ts';
+import {
+	CharacterImportError,
+	readCharacterZip,
+	saveImportedCharacter,
+	type CharacterImportState
+} from '../../lib/store/import.ts';
 import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
 import {
 	doc,
@@ -16,12 +22,80 @@ import {
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
 
+async function readZip(file: File, signal: AbortSignal) {
+	if (!/\.zip$/i.test(file.name))
+		throw new LocalizedError(
+			'Choose a ZIP file exported from PixelLab or PixelDoll.',
+			'import.error.chooseZip'
+		);
+	if (file.size > MAX_ZIP_BYTES)
+		throw new LocalizedError('Choose a ZIP smaller than 64 MB.', 'zip.tooLarge');
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	checkAbort(signal);
+	return bytes;
+}
+
+function describeStates(states: CharacterImportState[]) {
+	return states.map(({ id, name, animations, movesCompatible }) => ({
+		id,
+		name: name.slice(0, 160),
+		animations,
+		movesCompatible: movesCompatible ?? null
+	}));
+}
+
+const describeWarnings = (warnings: string[]) => ({
+	warnings: warnings.slice(0, 20).map((warning) => warning.slice(0, 320)),
+	warningCount: warnings.length
+});
+
+export const inspectLocalCharacterZip: ToolHandler = async (args, signal) => {
+	await ready(signal);
+	const { readAgentZip } = await import('../../desktop/agentFolder.ts');
+	const { file } = await readAgentZip(args.fileName as string, signal);
+	const bytes = await readZip(file, signal);
+	const archiveSha256 = await sha256(bytes);
+	checkAbort(signal);
+	try {
+		const imported = await readCharacterZip(bytes, undefined, []);
+		checkAbort(signal);
+		return {
+			data: {
+				archiveSha256,
+				name: imported.project.manifest.name.slice(0, 160),
+				standingStateId: imported.stateId ?? null,
+				states: describeStates(imported.states ?? []),
+				...describeWarnings(imported.warnings)
+			}
+		};
+	} catch (error) {
+		checkAbort(signal);
+		if (!(error instanceof CharacterImportError) || !error.states.length) throw error;
+		// A different standing State may work even when the archive's default cannot be read.
+		return {
+			data: {
+				archiveSha256,
+				standingStateId: error.stateId ?? null,
+				states: describeStates(error.states),
+				reviewError: error.message.slice(0, 320)
+			}
+		};
+	}
+};
+
 export const importLocalCharacter: ToolHandler = async (args, signal) => {
 	if (!isDesktop())
 		throw new AgentError(
 			'Local character ZIP import requires the PixelDoll desktop app.',
 			'unsupported'
 		);
+	const selection = args.selection as
+		{ standingStateId: string; moveStateIds: string[]; poseStateIds: string[] } | undefined;
+	const archiveSha256 = args.archiveSha256 as string | undefined;
+	if ((selection || archiveSha256 !== undefined) && typeof args.fileName !== 'string')
+		throw new AgentError('These options require a ZIP in the approved folder.');
+	if (selection && archiveSha256 === undefined)
+		throw new AgentError('Pass the archiveSha256 returned by inspect_local_character_zip.');
 	await ready(signal);
 	const folderZip =
 		typeof args.fileName === 'string'
@@ -35,18 +109,34 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 
 	let characterId: string;
 	let name: string;
+	let review;
 	try {
-		if (!/\.zip$/i.test(file.name))
-			throw new LocalizedError(
-				'Choose a ZIP file exported from PixelLab or PixelDoll.',
-				'import.error.chooseZip'
-			);
-		if (file.size > MAX_ZIP_BYTES)
-			throw new LocalizedError('Choose a ZIP smaller than 64 MB.', 'zip.tooLarge');
-		const bytes = new Uint8Array(await file.arrayBuffer());
+		const bytes = await readZip(file, signal);
+		if (archiveSha256 !== undefined && (await sha256(bytes)) !== archiveSha256)
+			throw new AgentError('The ZIP does not match the inspected checksum. Inspect it again.');
 		checkAbort(signal);
-		const imported = await readCharacterZip(bytes, undefined, 'all');
+		const imported = await readCharacterZip(
+			bytes,
+			selection?.standingStateId,
+			selection?.moveStateIds ?? 'all',
+			selection?.poseStateIds
+		);
 		checkAbort(signal);
+		if (selection && (!imported.stateId || !imported.states?.length))
+			throw new AgentError('This ZIP does not include a selectable PixelLab State list.');
+		if (selection) {
+			const clips = imported.project.manifest.rig.animations;
+			review = {
+				standingStateId: imported.stateId ?? null,
+				clips: clips.slice(0, 100).map(({ id, name, kind }) => ({
+					id,
+					name: (name ?? id).slice(0, 160),
+					kind: kind ?? 'move'
+				})),
+				clipCount: clips.length,
+				...describeWarnings(imported.warnings)
+			};
+		}
 		name = imported.project.manifest.name.trim().slice(0, 60);
 		const save = () => saveImportedCharacter(imported, name, () => checkAbort(signal));
 		characterId = folderZip ? await folderZip.commit(save) : await save();
@@ -63,7 +153,7 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 	}
 	const libraryRefreshed = await refreshProjects();
 	if (libraryRefreshed) toast(message('import.imported', { name }));
-	return { data: { characterId, libraryRefreshed } };
+	return { data: { characterId, libraryRefreshed, ...(review && { review }) } };
 };
 
 function importTarget(characterId: string) {

@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { installWorkspaceCopy } from '../../src/lib/store/db.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
-import { MAX_ZIP_BYTES } from '../../src/lib/store/zip.ts';
-import { importLocalCharacter, importToReview } from '../../src/studio/automation/localImport.ts';
-import { archiveZip, cell } from './import-fixtures.ts';
+import { MAX_ZIP_BYTES, zip as packZip } from '../../src/lib/store/zip.ts';
+import {
+	importLocalCharacter,
+	importToReview,
+	inspectLocalCharacterZip
+} from '../../src/studio/automation/localImport.ts';
+import { archive, archiveZip, cell } from './import-fixtures.ts';
 
 const { isDesktop, pickFile, pickReviewFile, refreshProjects, toast, onEncode, doc, openImport } =
 	vi.hoisted(() => ({
@@ -88,6 +92,63 @@ test('imports from the approved folder through the same library write without op
 	expect(commit).toHaveBeenCalledOnce();
 	expect(projects.size).toBe(1);
 	expect(result.data).toEqual({ characterId: [...projects.keys()][0], libraryRefreshed: true });
+});
+
+test('a ZIP selection is bound to the inspected bytes and imports only the requested poses and Moves', async () => {
+	const [metadata, ...frames] = await archive(cell());
+	const original = JSON.parse(new TextDecoder().decode(metadata.data));
+	const south = original.frames.rotations.south as string;
+	const states = ['Idle', 'Ready', 'Rest'].map((name) => ({
+		character: { ...original.character, id: name.toLowerCase(), name },
+		frames: {
+			rotations: original.frames.rotations,
+			animations: { [`move-${name.toLowerCase()}`]: { south: [south, south] } }
+		}
+	}));
+	const data = await packZip([
+		{
+			...metadata,
+			data: new TextEncoder().encode(JSON.stringify({ name: 'Three States', states }))
+		},
+		...frames
+	]);
+	const file = new File([new Uint8Array(data)], 'choices.zip');
+	const commit = vi.fn((save: () => Promise<string>) => save());
+	const input = { fileName: file.name };
+	const { signal } = new AbortController();
+	readAgentZip.mockResolvedValueOnce({ file, commit });
+	const inspection = await inspectLocalCharacterZip(input, signal);
+	expect(inspection.data).toMatchObject({
+		states: states.map(({ character }) => ({ id: character.id, name: character.name }))
+	});
+	expect(projects.size).toBe(0);
+	expect(commit).not.toHaveBeenCalled();
+	const { archiveSha256 } = inspection.data as { archiveSha256: string };
+	const selection = { standingStateId: 'ready', moveStateIds: ['idle'], poseStateIds: ['rest'] };
+
+	readAgentZip.mockResolvedValueOnce({ file: zip(), commit });
+	await expect(
+		importLocalCharacter({ ...input, archiveSha256, selection }, signal)
+	).rejects.toThrow('does not match the inspected checksum');
+	expect(projects.size).toBe(0);
+	expect(commit).not.toHaveBeenCalled();
+
+	readAgentZip.mockResolvedValueOnce({ file, commit });
+	const imported = await importLocalCharacter({ ...input, archiveSha256, selection }, signal);
+	expect(imported.data).toMatchObject({
+		review: {
+			standingStateId: 'ready',
+			clips: expect.arrayContaining([
+				expect.objectContaining({ id: 'move-idle', kind: 'move' }),
+				expect.objectContaining({ kind: 'state' })
+			])
+		}
+	});
+	const [saved] = projects.values();
+	expect(saved.manifest.name).toBe('Three States');
+	expect(saved.manifest.rig.animations.map(({ id }) => id)).not.toContain('move-rest');
+	expect(saved.manifest.rig.animations.map(({ id }) => id)).not.toContain('move-ready');
+	expect(pickFile).not.toHaveBeenCalled();
 });
 
 test('rejects non-desktop calls and respects cancellation without reading a file', async () => {

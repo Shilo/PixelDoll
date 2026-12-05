@@ -37,6 +37,10 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 			return import('./referenceTools.ts').then(
 				({ prepareCharacterReference }) => prepareCharacterReference
 			);
+		case 'inspect_local_character_zip':
+			return import('./localImport.ts').then(
+				({ inspectLocalCharacterZip }) => inspectLocalCharacterZip
+			);
 	}
 }
 

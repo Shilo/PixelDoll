@@ -1230,7 +1230,18 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			cdp.evaluate('document.querySelector(".settings-panel bdi")?.textContent === "MCP ZIP fixture"')
 		);
 		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
-		const direct = data(await runTool(b, 'import_local_character', folderZip));
+		const inspection = data(await runTool(b, 'inspect_local_character_zip', folderZip));
+		assert.equal(
+			inspection.archiveSha256,
+			createHash('sha256').update(Buffer.from(archiveBytes, 'base64')).digest('hex')
+		);
+		assert.equal(data(await runTool(b, 'list_characters')).characters.length, afterImport.characters.length);
+		errorMatching(await runTool(b, 'import_local_character', {
+			...folderZip, archiveSha256: '0'.repeat(64)
+		}), /does not match the inspected checksum/i);
+		const direct = data(await runTool(b, 'import_local_character', {
+			...folderZip, archiveSha256: inspection.archiveSha256
+		}));
 		assert.notEqual(direct.characterId, importedId);
 		assert.equal(direct.libraryRefreshed, true);
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);

@@ -34,7 +34,7 @@ Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such 
 
 On desktop with a supported save picker, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes. On macOS and Linux, use the ZIP download or Studio's Share, Export, and Library backup controls. For a game folder that the user already linked in Studio, call `get_project_folder` and pass its `linkedAt` value to `publish_project_folder` when that tool is listed. If files changed on disk, resolve the conflict in Studio.
 
-`import_local_character` imports one character ZIP and returns its new library ID. If **Settings > AI apps** offers **Approved folder**, the owner can choose a folder and the agent can pass a ZIP's `fileName` from that folder without a picker while permission is active. If permission expires, use **Reconnect folder**. Removing access waits for an import already saving and prevents later imports from using that grant. Call once per intended copy. Omitting `fileName` opens the existing picker. `list_pixellab_characters` browses the connected account. `import_pixellab_character` creates a local entry from a PixelLab ID or creator link, and `link_pixellab_character` verifies a match against a saved character before linking. These tools do not generate artwork.
+`import_local_character` imports one character ZIP and returns its new library ID. If **Settings > AI apps** offers **Approved folder**, the owner can choose a folder and the agent can pass a ZIP's `fileName` from that folder without a picker while permission is active. If permission expires, use **Reconnect folder**. Removing access waits for an import already saving and prevents later imports from using that grant. For a PixelLab ZIP with a State list, call `inspect_local_character_zip` first, then pass its `archiveSha256` and a `selection` with `standingStateId`, `moveStateIds`, and `poseStateIds` to `import_local_character`. The result reports the clips actually imported and any import warnings. Call once per intended copy. Omitting `fileName` opens the existing picker. `list_pixellab_characters` browses the connected account. `import_pixellab_character` creates a local entry from a PixelLab ID or creator link, and `link_pixellab_character` verifies a match against a saved character before linking. These tools do not generate artwork.
 
 For shared wardrobe items, page through `list_shared_items`, call `preview_shared_item`, and check the worn result with `render_frames`. Use `keep_shared_item` for the same candidate, with the fit acknowledgment if needed. For generated Try On looks, price the preview with `create_item_variations`, inspect the results, then price and finish the chosen candidate with `finish_item_variation`. Use `accept_try_on_candidate` to keep a completed result without another charge.
 
@@ -66,7 +66,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Approve and follow work | `request_budget`, `get_activity` |
 | Generate | `prepare_character_reference`, `create_character`, `create_item`, `add_move`, `pose_equipment` |
 | Review | `accept_draft`, `discard_draft`, `cancel_draft`, `accept_move`, `discard_move` |
-| Import and link | `import_local_character`, `list_pixellab_characters`, `import_pixellab_character`, `link_pixellab_character` |
+| Import and link | `inspect_local_character_zip`, `import_local_character`, `list_pixellab_characters`, `import_pixellab_character`, `link_pixellab_character` |
 | Transfer items, Moves, and States | `export_item`, `export_move`, `import_assets_from_zip` |
 | Share wardrobe items | `list_shared_items`, `preview_shared_item`, `keep_shared_item` |
 | Generate and review Try On looks | `create_item_variations`, `list_try_on_candidates`, `inspect_try_on_candidate`, `finish_item_variation`, `accept_try_on_candidate` |
@@ -75,7 +75,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 
 | Workflow | Integration needed |
 | --- | --- |
-| Import full outfits and customize character import | Use Studio to import an outfit ZIP or select custom standing, State, or direction options during character import. |
+| Import full outfits and customize directions | Use Studio to import an outfit ZIP or choose character directions and mirrors during import. |
 | Expand generation | Use Studio for outfit references, rig setup, States, and artwork repairs. |
 | Organize the library and wardrobe | Use Studio to rename saved work, change item layer rules, or move saved work to Trash and restore it. |
 | Stop and recover generation | `cancel_draft` stops a running item draft. Use Studio for other supported cancellations and for recovery that needs a new reviewed charge. |

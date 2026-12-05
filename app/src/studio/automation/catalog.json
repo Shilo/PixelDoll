@@ -1109,9 +1109,34 @@
 		}
 	},
 	{
+		"name": "inspect_local_character_zip",
+		"title": "Inspect a character ZIP",
+		"description": "Read one ZIP directly in the approved desktop folder without importing it. Return the archive checksum and the selectable PixelLab States. Use the checksum with import_local_character to apply a selection.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["fileName"],
+			"properties": {
+				"fileName": {
+					"type": "string",
+					"minLength": 5,
+					"maxLength": 255,
+					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "import_local_character",
 		"title": "Import character from a ZIP",
-		"description": "Desktop only. Import a character ZIP as a new character and return its library ID. Omit fileName to ask the user to choose a ZIP in PixelDoll. With an approved folder, pass the name of a ZIP directly inside it. This uses no generations. Call only once per intended copy.",
+		"description": "Desktop only. Import a character ZIP as a new character and return its library ID. Omit fileName to use the picker. With an approved folder, inspect the ZIP first to choose the standing State, extra poses, and Move sources. This uses no generations. Call only once per intended copy.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1120,6 +1145,37 @@
 					"minLength": 5,
 					"maxLength": 255,
 					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+				},
+				"archiveSha256": {
+					"type": "string",
+					"minLength": 64,
+					"maxLength": 64,
+					"description": "The exact checksum returned by inspect_local_character_zip. Required with selection."
+				},
+				"selection": {
+					"type": "object",
+					"required": ["standingStateId", "moveStateIds", "poseStateIds"],
+					"properties": {
+						"standingStateId": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 128,
+							"description": "Use this State's artwork for the standing character."
+						},
+						"moveStateIds": {
+							"type": "array",
+							"maxItems": 100,
+							"items": { "type": "string", "minLength": 1, "maxLength": 128 },
+							"description": "Import Moves from these State IDs. An empty array imports no Moves."
+						},
+						"poseStateIds": {
+							"type": "array",
+							"maxItems": 100,
+							"items": { "type": "string", "minLength": 1, "maxLength": 128 },
+							"description": "Import the standing artwork from these additional State IDs as poses."
+						}
+					},
+					"additionalProperties": false
 				}
 			},
 			"additionalProperties": false

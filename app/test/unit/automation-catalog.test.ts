@@ -39,7 +39,9 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		showSaveFilePicker: vi.fn()
 	});
 	expect(listTools('desktop')).toEqual(
-		catalog.filter(({ name }) => name !== 'publish_project_folder')
+		catalog.filter(
+			({ name }) => name !== 'publish_project_folder' && name !== 'inspect_local_character_zip'
+		)
 	);
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
 		const tools = listTools(transport);
@@ -47,6 +49,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		expect(names).toEqual(expect.arrayContaining(['render_frames', 'set_outfit']));
 		for (const native of [
 			'import_local_character',
+			'inspect_local_character_zip',
 			'import_assets_from_zip',
 			'share_media',
 			'preview_library_backup',

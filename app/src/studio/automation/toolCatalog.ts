@@ -11,6 +11,7 @@ type CatalogTool = ToolMetadata & {
 
 const desktopOnly = new Set([
 	'import_local_character',
+	'inspect_local_character_zip',
 	'import_assets_from_zip',
 	'share_media',
 	'preview_library_backup',
@@ -79,7 +80,10 @@ const catalogByTransport = {
 } satisfies Record<ToolTransport, Map<string, CatalogTool>>;
 
 function canDiscover(name: string) {
-	return name !== 'publish_project_folder' || supportsFolderPublishing();
+	return (
+		(name !== 'publish_project_folder' && name !== 'inspect_local_character_zip') ||
+		supportsFolderPublishing()
+	);
 }
 
 // These tools return only after the user confirms a save destination, so they need the picker.
