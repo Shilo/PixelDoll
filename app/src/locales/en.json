@@ -4537,6 +4537,7 @@
 		"notConfigured": "This version of PixelDoll has no cloud sign-in set up yet.",
 		"canceled": "Sign-in canceled",
 		"noDriveAccess": "PixelDoll needs permission to keep its files in your Google Drive. Connect again and leave that permission checked.",
+		"locksRequired": "Cloud Sync needs a browser that supports Web Locks. Your work stays on this device.",
 		"attention": "Cloud Sync needs your attention",
 		"status": {
 			"local": "Saved on this device",

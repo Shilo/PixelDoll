@@ -4534,6 +4534,7 @@
 		"notConfigured": "Esta versión de PixelDoll aún no tiene configurado el inicio de sesión en la nube.",
 		"canceled": "Inicio de sesión cancelado",
 		"noDriveAccess": "PixelDoll necesita permiso para guardar sus archivos en tu Google Drive. Vuelve a conectar y deja ese permiso marcado.",
+		"locksRequired": "Cloud Sync necesita un navegador compatible con Web Locks. Tu trabajo se queda en este dispositivo.",
 		"attention": "La sincronización en la nube necesita tu atención",
 		"status": {
 			"local": "Guardado en este dispositivo",

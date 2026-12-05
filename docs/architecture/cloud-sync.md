@@ -25,7 +25,7 @@ an in-flight flush and the next leader's sync. If a browser suspends a tab durin
 waits for the state lock until the suspended work resumes or the browser releases it. An already-open disconnected tab
 starts its sync client when another tab connects. A remote deletion waits while a local tab still has that character
 open, including in the background. After a tab releases the view lock, an unload snapshot also defers the deletion
-until it is recovered and saved. Browsers without Web Locks keep remote deletions deferred.
+until it is recovered and saved. Browsers without Web Locks pause Cloud Sync and keep local editing available.
 
 ## Remote layout
 
@@ -42,7 +42,8 @@ while other characters continue syncing. A complete successor can publish when o
 a cloud rollback republishes cached dependencies before updating heads. Before applying a merge, the engine saves
 the proposed revision and the changes it was built from so it can resume if the tab closes between database writes.
 When publishing edits, the engine repairs missing cached revision ancestors and item objects, and recreates missing
-artwork indexes from archives it verifies. Idle sync keeps its normal request budget.
+artwork indexes from archives it verifies. Drive and Dropbox read the item inventory and the edited revision graph
+before publication. Idle sync keeps its normal request budget.
 Personal cloud deletion targets Cloud Sync files in the destination. Dropbox validates a file ID and revision at deletion.
 Dropbox checks content hashes after ambiguous overwrites and pauses through the provider's throttle window. Drive reuses a
 pre-generated ID for resumable creates and verifies ambiguous completions against the exact file. When delayed Drive

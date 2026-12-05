@@ -4413,6 +4413,7 @@
 		"notConfigured": "Versi PixelDoll ini belum memiliki pengaturan masuk ke cloud.",
 		"canceled": "Masuk dibatalkan",
 		"noDriveAccess": "PixelDoll memerlukan izin untuk menyimpan filenya di Google Drive Anda. Hubungkan lagi dan biarkan izin itu tetap dicentang.",
+		"locksRequired": "Cloud Sync memerlukan browser yang mendukung Web Locks. Pekerjaan Anda tetap tersimpan di perangkat ini.",
 		"attention": "Sinkronisasi Cloud memerlukan perhatian Anda",
 		"status": {
 			"local": "Tersimpan di perangkat ini",

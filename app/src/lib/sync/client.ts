@@ -27,6 +27,13 @@ import { rebindCharacterStandingRevisions } from '../store/standing-archive.ts';
 import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks } from './connection.ts';
 import { folderOf, parseTeamFolder, TEAM_FOLDER, type TeamConnection } from './team-folder.ts';
 
+export const SYNC_LOCKS_REQUIRED =
+	'Cloud Sync needs a browser that supports Web Locks. Your work stays on this device.';
+
+function requireSyncLocks() {
+	if (!navigator.locks) throw new LocalizedError(SYNC_LOCKS_REQUIRED, 'cloudSync.locksRequired');
+}
+
 export interface CloudState {
 	provider?: OAuthProvider;
 	email?: string;
@@ -247,7 +254,8 @@ let leadership: AbortController | undefined;
 let releaseLeader: (() => void) | undefined;
 
 function lead() {
-	if (leadership || !engine || !visible()) return;
+	const locks = navigator.locks;
+	if (leadership || !engine || !visible() || !locks) return;
 	const controller = (leadership = new AbortController());
 	const wait = async () => {
 		if (controller.signal.aborted || !visible() || !engine) return;
@@ -256,9 +264,7 @@ function lead() {
 		void syncNow();
 		await new Promise<void>((resolve) => (releaseLeader = resolve));
 	};
-	const request = navigator.locks
-		? navigator.locks.request('pixeldoll-sync', { signal: controller.signal }, wait)
-		: wait();
+	const request = locks.request('pixeldoll-sync', { signal: controller.signal }, wait);
 	void request
 		.catch((error: unknown) => {
 			if (
@@ -405,6 +411,11 @@ async function connectEngine(saved: Connection) {
 		},
 		false
 	);
+	if (!navigator.locks) {
+		// Without an origin-wide lock, two tabs can publish different heads for this device ID.
+		publish({ status: 'failed', error: SYNC_LOCKS_REQUIRED }, false);
+		return;
+	}
 	try {
 		provider = await providerFor(saved);
 		engine = new Engine(store, provider, library, {
@@ -468,6 +479,8 @@ async function finishSignIn() {
 // ---- actions ----
 
 export async function connect(kind: OAuthProvider) {
+	// GitHub sign-in is also used by Export and keeps its own grant-lock check.
+	if (kind !== 'github') requireSyncLocks();
 	location.assign(await signInUrl(kind, auth));
 }
 
@@ -479,6 +492,7 @@ export async function connectTeamLibrary(
 	folder: string,
 	expected: 'join' | 'create'
 ) {
+	requireSyncLocks();
 	await serial(async () => {
 		if (!repo.private || (writes && !repo.canPush) || (expected === 'create' && !writes))
 			throw new SyncError('failed', 'Choose a private GitHub repository with the required access.');

@@ -4534,6 +4534,7 @@
 		"notConfigured": "PixelDoll’un bu sürümünde bulut girişi henüz ayarlanmadı.",
 		"canceled": "Giriş iptal edildi",
 		"noDriveAccess": "PixelDoll, dosyalarını Google Drive’ınızda tutmak için izin istiyor. Yeniden bağlanın ve bu izni işaretli bırakın.",
+		"locksRequired": "Cloud Sync, Web Locks destekleyen bir tarayıcı gerektirir. Çalışmanız bu cihazda kalır.",
 		"attention": "Bulut Eşitleme ilginizi bekliyor",
 		"status": {
 			"local": "Bu cihaza kaydedildi",

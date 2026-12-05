@@ -16,6 +16,7 @@
 		retrySync,
 		restoreVersion,
 		start,
+		SYNC_LOCKS_REQUIRED,
 		syncNow,
 		versions,
 		type CloudState
@@ -78,7 +79,8 @@
 		[NOT_CONFIGURED]: 'cloudSync.notConfigured',
 		[CANCELED]: 'cloudSync.canceled',
 		[SUPERSEDED]: 'connectSheet.connectionChanged',
-		[NO_DRIVE_ACCESS]: 'cloudSync.noDriveAccess'
+		[NO_DRIVE_ACCESS]: 'cloudSync.noDriveAccess',
+		[SYNC_LOCKS_REQUIRED]: 'cloudSync.locksRequired'
 	};
 
 	const googleAvailable = !!(SYNC_CONFIG.googleClientId && SYNC_CONFIG.tokenEndpoint);
@@ -86,6 +88,7 @@
 	const githubAvailable = !!(SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint);
 	const provider = $derived($cloudSync.provider);
 	const readOnly = $derived(provider === 'github' && $cloudSync.readOnly);
+	const locksRequired = $derived($cloudSync.error === SYNC_LOCKS_REQUIRED);
 	let busy = $state(false);
 	let ready = $state(false);
 	let connectingTeam = $state(false);
@@ -458,9 +461,11 @@
 							><br />{/if}
 						{signInError($cloudSync.error)}
 					</p>{/if}
-				<SettingsItemButton disabled={busy} onclick={() => run(retrySync)}>
-					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
-				</SettingsItemButton>
+				{#if !locksRequired}
+					<SettingsItemButton disabled={busy} onclick={() => run(retrySync)}>
+						<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
+					</SettingsItemButton>
+				{/if}
 			{:else if $cloudSync.status === 'reconnect'}
 				<SettingsItemButton disabled={busy} onclick={() => connectTo(provider)}>
 					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.reconnect')}
@@ -550,7 +555,7 @@
 			</section>
 		{/if}
 
-		{#if !readOnly}
+		{#if !readOnly && !locksRequired}
 			<hr class="bu-separator" />
 			<section class="cloud-task" aria-labelledby="{statusId}-restore">
 				<h4 class="settings-label" id="{statusId}-restore">{t('cloudSync.restore.title')}</h4>
@@ -589,7 +594,7 @@
 		{/if}
 	{/if}
 
-	{#if ready && githubAvailable && provider !== 'github'}
+	{#if ready && githubAvailable && provider !== 'github' && navigator.locks}
 		<hr class="bu-separator" />
 		<GitHubTeamSettings
 			disabled={busy}
@@ -647,7 +652,7 @@
 			</a>
 		</section>
 	{/if}
-	{#if provider && provider !== 'github'}
+	{#if provider && provider !== 'github' && !locksRequired}
 		<hr class="bu-separator" />
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.delete.description')}</p>

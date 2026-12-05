@@ -29,7 +29,11 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 - **GitHub repository visibility applies immediately.** PixelDoll checks it before publishing, and GitHub checks the
   expected branch head atomically. A GitHub administrator can change repository visibility independently.
 - **Remote deletions wait for open character views.** Switch away from the character in all local tabs to let the
-  next sync apply a remote deletion. Browsers without Web Locks keep these deletions deferred.
+  next sync apply a remote deletion.
+- **Cloud Sync requires Web Locks.** Browsers without them keep changes on this device. You can still edit locally,
+  import a downloaded copy, and disconnect the device. Use a browser with Web Locks for automatic sync.
+- **Publishing checks for missing cloud history and item files.** PixelDoll repairs missing files it still has locally
+  before publishing. Idle sync does not audit every cloud file, and older history needs a surviving copy to recover.
 - **GitHub sync may take several minutes for large first uploads.** The browser stages the batch and sends each distinct
   changed blob through GitHub's rate-limited API. Git history keeps old snapshots. To start a smaller history, use a
   fresh private repository and keep the original available as long as collaborators need it.
