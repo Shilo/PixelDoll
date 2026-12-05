@@ -1771,5 +1771,29 @@
 			"destructiveHint": false,
 			"openWorldHint": false
 		}
+	},
+	{
+		"name": "cancel_operation",
+		"title": "Cancel unsent operation",
+		"description": "Cancel this connection’s paid operation by its Activity ID before any provider request is sent. Use get_activity if submission already began. Repeating a successful cancellation recovers that outcome.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"activityId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["activityId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
 	}
 ]

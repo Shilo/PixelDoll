@@ -20,7 +20,7 @@ PixelDoll can stay open or run in the background while an agent works. Full auto
 
 ## Every current MCP tool
 
-The catalog has **48 tool definitions**. Read the [machine-readable input schemas](../../app/src/studio/automation/catalog.json) for every parameter, enum, validation constraint, and description, and [use the setup guide](../agent-integration.md) to connect a client. Required arguments below are the schema minimum. Some modes require additional arguments, as noted. Desktop exposes up to 48, the private in-app adapter up to 39, WebMCP up to 38, and the developer console up to 32. Folder operations and confirmed saves are filtered by host capabilities. The in-app adapter is groundwork and has no shipping chat UI on this revision. [Catalog filtering](../../app/src/studio/automation/toolCatalog.ts)
+The catalog has **49 tool definitions**. Read the [machine-readable input schemas](../../app/src/studio/automation/catalog.json) for every parameter, enum, validation constraint, and description, and [use the setup guide](../agent-integration.md) to connect a client. Required arguments below are the schema minimum. Some modes require additional arguments, as noted. Desktop exposes up to 49, the private in-app adapter up to 40, WebMCP up to 38, and the developer console up to 32. Folder operations and confirmed saves are filtered by host capabilities. The in-app adapter is groundwork and has no shipping chat UI on this revision. [Catalog filtering](../../app/src/studio/automation/toolCatalog.ts)
 
 |   # | Tool                          | Required inputs                         | Current behavior and limits                                                                                                                                                   |
 | --: | ----------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -72,6 +72,7 @@ The catalog has **48 tool definitions**. Read the [machine-readable input schema
 |  46 | `export_move`                 | `characterId`, `clipId`                 | Write the selected editable Move or State ZIP using a supported desktop picker.                                                                                               |
 |  47 | `import_assets_from_zip`      | `characterId`, `kind`                   | Desktop picker and Studio review for assets. Selection, fit decisions, and any paid work require Studio.                                                                      |
 |  48 | `inspect_local_character_zip` | `fileName`                              | Read the ZIP checksum, Wardrobe item IDs and available State IDs and compatibility from an approved folder, without writing to the library.                                    |
+|  49 | `cancel_operation`           | `activityId`                            | Stop the connection's own paid operation before its first provider request starts. Recover the cancellation receipt on retry.                                                  |
 
 ## Workflow coverage and proposed tools
 

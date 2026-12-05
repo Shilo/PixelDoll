@@ -60,6 +60,8 @@ A desktop budget belongs to the requesting AI app's MCP connection. If the app u
 
 Have the client generate a random v4 UUID for `requestId` before any paid start and retain it with the exact tool arguments. If it loses its connection, it can call `get_activity` with the original activity ID, or repeat that exact request and UUID to recover the retained receipt. A paid request already sent can finish or charge. If neither recovery identifier is available, check **Activity** in PixelDoll before asking for new work. Follow-up requests with a different ID can start new paid work and need a current budget.
 
+Use `cancel_operation` with the Activity ID to stop work started by the same connection before its first provider request. The cancellation receipt is safe to replay. If a provider request already began, check **Activity** for its outcome and charges.
+
 When `requestId` is omitted, PixelDoll deduplicates identical arguments across connections. Review the original receipt in **Activity**, then supply a new random v4 UUID if you intend to buy the same work again.
 
 If PixelDoll reports a damaged receipt, check **Activity** for the original job and charge before asking for new work. PixelDoll retains the request key to prevent duplicate submission and keeps queue records when it cannot reconcile their charges.
@@ -92,7 +94,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Import full outfits and customize directions | Use Studio to import an outfit ZIP or choose character directions and mirrors during import. |
 | Expand generation | Use Studio for outfit references, rig setup, States, and artwork repairs. |
 | Organize the library and wardrobe | Use Studio to rename saved work, change item layer rules, or move saved work to Trash and restore it. |
-| Stop and recover generation | `cancel_draft` stops a running item draft. Use Studio for other supported cancellations and for recovery that needs a new reviewed charge. |
+| Stop and recover generation | `cancel_operation` stops a paid operation before its first provider request. `cancel_draft` stops a running item draft. Use Studio for other supported cancellations and for recovery that needs a new reviewed charge. |
 | Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
 
 ## Use your phone through the desktop host

@@ -2,7 +2,13 @@ import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { message } from '../../../lib/message.ts';
 import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
-import { authorizePaidScope, live, queue, type JobRec } from '../../../lib/pixellab/queue.ts';
+import {
+	authorizePaidScope,
+	cancelPaidScopeBeforeSubmit,
+	live,
+	queue,
+	type JobRec
+} from '../../../lib/pixellab/queue.ts';
 import { invoke } from '../../../desktop/native.ts';
 import {
 	isAssistantSession,
@@ -795,7 +801,7 @@ function handler(
 					requireReceipt(await saveReceipt(key, receipt, { stopReason: error.reason }));
 				else throw error;
 			} finally {
-				const { postInvoked, postCount } = closeScope();
+				const { postInvoked, postCount, canceledBeforeSubmit } = closeScope();
 				if (!postInvoked) refund();
 				const jobs = queue
 					.snapshot()
@@ -805,6 +811,10 @@ function handler(
 				} finally {
 					active.delete(receipt.activityId);
 				}
+				if (canceledBeforeSubmit)
+					requireReceipt(
+						await saveReceipt(key, receipt, { outcome: 'canceled', canceledBeforeSubmit })
+					);
 				const records = requireReceiptRecords(await readReceipts());
 				const current = requireReceipt(records[key]);
 				if (current.activityId !== receipt.activityId) throw damagedReceipt();
@@ -820,7 +830,48 @@ function handler(
 	};
 }
 
+const cancelOperation: ToolHandler = async (args, signal, session) => {
+	if (!session) throw new AgentError('Reconnect this AI app to cancel its work.', 'not_ready');
+	const owner = await sha256(session);
+	const entries = Object.entries(requireReceiptRecords(await readReceipts())).filter(
+		([, value]) => isStoredReceipt(value) && value.activityId === args.activityId
+	);
+	if (entries.length !== 1)
+		throw new AgentError('No matching operation owned by this connection.', 'not_found');
+	const [[key, value]] = entries;
+	const receipt = requireReceipt(value);
+	if (receipt.owner !== owner)
+		throw new AgentError('No matching operation owned by this connection.', 'not_found');
+	checkAbort(signal);
+	if (receipt.canceledBeforeSubmit)
+		return { data: { activityId: receipt.activityId, canceled: true, providerRequestSent: false } };
+	const result = cancelPaidScopeBeforeSubmit(receipt.activityId);
+	if (result === 'submitted')
+		throw new AgentError(
+			'PixelDoll already started a provider request for this operation. Check get_activity for its status and charges.',
+			'not_ready'
+		);
+	if (result === 'inactive')
+		throw new AgentError(
+			'This operation no longer has active work to cancel. Check get_activity.',
+			'not_ready'
+		);
+	const canceled = requireReceipt(
+		await saveReceipt(key, receipt, {
+			outcome: 'canceled',
+			canceledBeforeSubmit: true
+		})
+	);
+	if (!canceled.canceledBeforeSubmit)
+		throw new AgentError(
+			'The operation finished before cancellation was saved. Check get_activity.',
+			'not_ready'
+		);
+	return { data: { activityId: receipt.activityId, canceled: true, providerRequestSent: false } };
+};
+
 export const paidTools = {
+	cancel_operation: cancelOperation,
 	request_budget: ask,
 	create_character: handler('character', characterPlan),
 	create_item: handler('item', itemPlan),

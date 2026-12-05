@@ -514,7 +514,7 @@ class ResultNotStored extends Error {
 
 const paidScopes = new Map<
 	string,
-	{ approved: () => boolean; verify?: () => Promise<boolean>; postCount: number }
+	{ approved: () => boolean; verify?: () => Promise<boolean>; postCount: number; canceled: boolean }
 >();
 
 function paidPostScope(method: JobRec['method'], scope?: string) {
@@ -529,12 +529,30 @@ export function authorizePaidScope(
 ) {
 	if (!scope.startsWith('paid:') || paidScopes.has(scope))
 		throw new Error('This spending approval is unavailable.');
-	const approval = { approved, verify, postCount: 0 };
+	const approval = {
+		approved: (): boolean => !approval.canceled && approved(),
+		verify,
+		postCount: 0,
+		canceled: false
+	};
 	paidScopes.set(scope, approval);
 	return () => {
 		if (paidScopes.get(scope) === approval) paidScopes.delete(scope);
-		return { postInvoked: approval.postCount > 0, postCount: approval.postCount };
+		return {
+			postInvoked: approval.postCount > 0,
+			postCount: approval.postCount,
+			...(approval.canceled && { canceledBeforeSubmit: true as const })
+		};
 	};
+}
+
+/** The scheduler checks this fence in the same turn in which it starts counting a POST. */
+export function cancelPaidScopeBeforeSubmit(scope: string) {
+	const approval = paidScopes.get(scope);
+	if (!approval) return 'inactive';
+	if (approval.postCount) return 'submitted';
+	approval.canceled = true;
+	return 'canceled';
 }
 
 export class Queue {

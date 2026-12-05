@@ -16,7 +16,8 @@ async function queueFixture(
 	api: (...args: unknown[]) => Promise<unknown>,
 	beforeSend?: () => void
 ) {
-	const { Queue, authorizePaidScope } = await import('../../src/lib/pixellab/queue.ts');
+	const { Queue, authorizePaidScope, cancelPaidScopeBeforeSubmit } =
+		await import('../../src/lib/pixellab/queue.ts');
 	const records = new Map<string, JobRec>();
 	const claimProject = vi.fn();
 	let now = 100;
@@ -63,11 +64,46 @@ async function queueFixture(
 		);
 		return queue;
 	};
-	return { authorizePaidScope, connect, records, claimProject, forward: () => (now += 60_000) };
+	return {
+		authorizePaidScope,
+		cancelPaidScopeBeforeSubmit,
+		connect,
+		records,
+		claimProject,
+		forward: () => (now += 60_000)
+	};
 }
 
 const request = { method: 'POST', path: '/create-character-v3', body: { seed: 42 } } as const;
 const activityScope = 'paid:test-fixture';
+
+test('explicit operation cancellation wins at the final send marker', async () => {
+	const api = vi.fn(async () => ({}));
+	const h = await queueFixture(api, () => {
+		expect(h.cancelPaidScopeBeforeSubmit(activityScope)).toBe('canceled');
+	});
+	const queue = await h.connect();
+	const close = h.authorizePaidScope(activityScope, () => true);
+	const job = await queue.enqueue(request, { activityScope });
+	await queue.tick();
+	expect(h.records.get(job.id)).toMatchObject({ state: 'canceled', requestStarted: false });
+	expect(api).not.toHaveBeenCalled();
+	expect(close()).toMatchObject({ postInvoked: false, canceledBeforeSubmit: true });
+});
+
+test('operation cancellation refuses once the first provider request has begun', async () => {
+	const api = vi.fn(async () => {
+		expect(h.cancelPaidScopeBeforeSubmit(activityScope)).toBe('submitted');
+		return {};
+	});
+	const h = await queueFixture(api);
+	const queue = await h.connect();
+	const close = h.authorizePaidScope(activityScope, () => true);
+	await queue.enqueue(request, { activityScope });
+	await queue.tick();
+	expect(api).toHaveBeenCalledOnce();
+	expect(close()).toEqual({ postInvoked: true, postCount: 1 });
+});
 
 test('revokes a local assistant POST at the send marker and guards it without an adapter', async () => {
 	vi.stubGlobal('window', {});

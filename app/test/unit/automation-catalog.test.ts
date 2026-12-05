@@ -47,6 +47,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		const tools = listTools(transport);
 		const names = tools.map(({ name }) => name);
 		expect(names).toEqual(expect.arrayContaining(['render_frames', 'set_outfit']));
+		expect(names.includes('cancel_operation')).toBe(transport === 'assistant');
 		for (const native of [
 			'import_local_character',
 			'inspect_local_character_zip',

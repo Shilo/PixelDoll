@@ -30,6 +30,7 @@ const fixture = vi.hoisted(() => ({
 	onCommit: undefined as (() => void) | undefined,
 	failedWrite: false,
 	postInvoked: true,
+	cancelScope: vi.fn(),
 	admit: vi.fn(),
 	start: vi.fn(async (_options?: { setTarget(id: string): Promise<void> }) => {}),
 	state: { key: 'fake-credential', keyRejected: false, balance: null },
@@ -43,6 +44,7 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	authorizePaidScope: vi.fn(() => () => ({ postInvoked: fixture.postInvoked })),
+	cancelPaidScopeBeforeSubmit: fixture.cancelScope,
 	live: () => false,
 	queue: {
 		key: fixture.state.key,
@@ -104,6 +106,7 @@ let unsubscribe: () => void;
 beforeEach(() => {
 	fixture.start.mockClear();
 	fixture.admit.mockReset();
+	fixture.cancelScope.mockReset();
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.gens.length = 0;
@@ -342,6 +345,40 @@ async function approve(session = 'client-a', generations = 5) {
 }
 
 describe('desktop paid tools', () => {
+	test('cancels only the owning connection’s unsent paid operation and replays that receipt', async () => {
+		await approve('client-a', 5);
+		const deferred = Promise.withResolvers<void>();
+		fixture.start.mockReturnValueOnce(deferred.promise);
+		fixture.postInvoked = false;
+		fixture.cancelScope.mockReturnValueOnce('canceled');
+		const result = await start('client-a');
+		const { activityId } = result.data as { activityId: string };
+		try {
+			await expect(
+				paidTools.cancel_operation({ activityId }, signal(), 'client-b')
+			).rejects.toMatchObject({
+				code: 'not_found'
+			});
+			expect(fixture.cancelScope).not.toHaveBeenCalled();
+			for (let retry = 0; retry < 2; retry++)
+				await expect(
+					paidTools.cancel_operation({ activityId }, signal(), 'client-a')
+				).resolves.toMatchObject({
+					data: { activityId, canceled: true, providerRequestSent: false }
+				});
+			expect(fixture.cancelScope).toHaveBeenCalledOnce();
+			await expect(start('client-a')).resolves.toMatchObject({
+				data: { activityId, repeated: true, outcome: 'canceled', canceledBeforeSubmit: true }
+			});
+			expect(fixture.start).toHaveBeenCalledOnce();
+		} finally {
+			deferred.resolve();
+		}
+		await vi.waitFor(async () =>
+			expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 })
+		);
+	});
+
 	test('failed Move admission refunds the desktop budget and keeps its request ID available', async () => {
 		await approve('client-a', 5);
 		const args = { requestId: 'blocked-move', action: 'walk' };

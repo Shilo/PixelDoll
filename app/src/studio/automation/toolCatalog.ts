@@ -23,6 +23,7 @@ const desktopOnly = new Set([
 ]);
 
 const needsSession = new Set([
+	'cancel_operation',
 	'request_budget',
 	'create_character',
 	'create_item',
@@ -68,7 +69,7 @@ const catalogByTransport = {
 	assistant: index(assistant),
 	webmcp: index(
 		assistant
-			.filter(({ name }) => name !== 'request_budget')
+			.filter(({ name }) => name !== 'request_budget' && name !== 'cancel_operation')
 			.map((tool) =>
 				needsSession.has(tool.name)
 					? {
