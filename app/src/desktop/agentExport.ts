@@ -54,8 +54,13 @@ export async function writeExportZip(
 		switch (error) {
 			case 'export_file_exists':
 				throw new AgentError(
-					'An export with that file name already exists. Move it or choose another folder.',
-					'busy'
+					'The export folder has no unused name for this ZIP. Move older ZIPs or choose another folder.',
+					'needs_user'
+				);
+			case 'export_folder_no_safe_write':
+				throw new AgentError(
+					'This folder cannot publish a ZIP without replacing an existing file. Choose another export folder.',
+					'needs_user'
 				);
 			case 'export_folder_expired':
 				throw new AgentError(

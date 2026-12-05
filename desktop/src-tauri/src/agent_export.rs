@@ -12,7 +12,7 @@ use std::{
     sync::Mutex,
 };
 use tauri::{
-    AppHandle, Manager, State, WebviewWindow, async_runtime,
+    AppHandle, Manager, WebviewWindow, async_runtime,
     ipc::{InvokeBody, Request},
 };
 use tauri_plugin_dialog::DialogExt;
@@ -21,6 +21,7 @@ use uuid::Uuid;
 const MAX_PACKAGE: usize = 64 * 1024 * 1024;
 const UNAVAILABLE: &str = "export_folder_unavailable";
 const EXPIRED: &str = "export_folder_expired";
+const UNSUPPORTED_FS: &str = "export_folder_no_safe_write";
 
 #[derive(Default)]
 pub struct ExportFolder(Mutex<u64>);
@@ -116,35 +117,43 @@ pub fn initialize_fixture_grant(app: &AppHandle) -> Result<(), &'static str> {
     Ok(())
 }
 
-#[tauri::command]
-pub fn desktop_export_folder_status(
-    window: WebviewWindow,
-    state: State<'_, ExportFolder>,
-) -> Result<Option<FolderStatus>, &'static str> {
-    if window.label() != crate::MAIN {
-        return Err(UNAVAILABLE);
-    }
-    let _lock = state.0.lock().map_err(|_| UNAVAILABLE)?;
-    Ok(
-        read_grant(&grant_path(window.app_handle())?)?.map(|grant| FolderStatus {
-            id: grant.id.to_string(),
-            name: grant.path.to_string_lossy().into_owned(),
-            ready: grant.reopen().is_ok(),
-        }),
-    )
-}
-
-#[tauri::command]
-pub async fn desktop_choose_export_folder(window: WebviewWindow) -> Result<(), &'static str> {
+async fn folder_work<T: Send + 'static>(
+    window: &WebviewWindow,
+    work: impl FnOnce(&AppHandle, &mut u64) -> Result<T, &'static str> + Send + 'static,
+) -> Result<T, &'static str> {
     if window.label() != crate::MAIN {
         return Err(UNAVAILABLE);
     }
     let app = window.app_handle().clone();
-    let revision = *app
-        .state::<ExportFolder>()
-        .0
-        .lock()
-        .map_err(|_| UNAVAILABLE)?;
+    async_runtime::spawn_blocking(move || {
+        let state = app.state::<ExportFolder>();
+        let mut revision = state.0.lock().map_err(|_| UNAVAILABLE)?;
+        work(&app, &mut revision)
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)?
+}
+
+#[tauri::command]
+pub async fn desktop_export_folder_status(
+    window: WebviewWindow,
+) -> Result<Option<FolderStatus>, &'static str> {
+    folder_work(&window, |app, _| {
+        Ok(read_grant(&grant_path(app)?)?.map(|grant| FolderStatus {
+            id: grant.id.to_string(),
+            name: grant.path.file_name().map_or_else(
+                || grant.path.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            ),
+            ready: grant.reopen().is_ok(),
+        }))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn desktop_choose_export_folder(window: WebviewWindow) -> Result<(), &'static str> {
+    let revision = folder_work(&window, |_, revision| Ok(*revision)).await?;
     let (send, receive) = tokio::sync::oneshot::channel();
     window
         .dialog()
@@ -157,38 +166,51 @@ pub async fn desktop_choose_export_folder(window: WebviewWindow) -> Result<(), &
         return Ok(());
     };
     let path = path.into_path().map_err(|_| UNAVAILABLE)?;
-    let state = app.state::<ExportFolder>();
-    let mut current = state.0.lock().map_err(|_| UNAVAILABLE)?;
-    if *current != revision {
-        return Err(EXPIRED);
-    }
-    store_grant(&grant_path(&app)?, &Grant::choose(&path)?)?;
-    *current = current.wrapping_add(1);
-    Ok(())
+    folder_work(&window, move |app, current| {
+        if *current != revision {
+            return Err(EXPIRED);
+        }
+        let grant = Grant::choose(&path)?;
+        check_publish_support(&grant.reopen()?)?;
+        store_grant(&grant_path(app)?, &grant)?;
+        *current = current.wrapping_add(1);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn desktop_remove_export_folder(
-    window: WebviewWindow,
-    state: State<'_, ExportFolder>,
-) -> Result<(), &'static str> {
-    if window.label() != crate::MAIN {
+pub async fn desktop_remove_export_folder(window: WebviewWindow) -> Result<(), &'static str> {
+    folder_work(&window, |app, revision| {
+        match fs::remove_file(grant_path(app)?) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return Err(UNAVAILABLE),
+        }
+        *revision = revision.wrapping_add(1);
+        Ok(())
+    })
+    .await
+}
+
+fn check_publish_support(dir: &Dir) -> Result<(), &'static str> {
+    let source = format!(".pixeldoll-{}.tmp", Uuid::new_v4());
+    let link = format!("{source}.link");
+    dir.open_with(&source, OpenOptions::new().write(true).create_new(true))
+        .map_err(|_| UNSUPPORTED_FS)?;
+    let published = dir.hard_link(&source, dir, &link);
+    let cleanup_link = published.is_ok().then(|| dir.remove_file(&link));
+    let cleanup_source = dir.remove_file(&source);
+    if cleanup_link.is_some_and(|result| result.is_err()) || cleanup_source.is_err() {
         return Err(UNAVAILABLE);
     }
-    let mut revision = state.0.lock().map_err(|_| UNAVAILABLE)?;
-    match fs::remove_file(grant_path(window.app_handle())?) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(_) => return Err(UNAVAILABLE),
-    }
-    *revision = revision.wrapping_add(1);
-    Ok(())
+    published.map_err(|_| UNSUPPORTED_FS)
 }
 
 fn zip_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let stem = lower.split('.').next().unwrap_or_default().trim_end();
-    let device = matches!(stem, "con" | "prn" | "aux" | "nul")
+    let device = matches!(stem, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
         || ["com", "lpt"].iter().any(|prefix| {
             stem.strip_prefix(prefix).is_some_and(|n| {
                 matches!(
@@ -201,9 +223,38 @@ fn zip_name(name: &str) -> bool {
         && !stem.is_empty()
         && lower.ends_with(".zip")
         && !device
-        && !name
-            .chars()
-            .any(|c| c.is_control() || r#"\/:*?"<>|"#.contains(c))
+        && !name.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                || r#"\/:*?"<>|"#.contains(c)
+        })
+}
+
+fn publish_new(dir: &Dir, staged: &str, filename: &str) -> Result<String, &'static str> {
+    let extension = if filename.ends_with(".pixeldoll.zip") {
+        ".pixeldoll.zip"
+    } else {
+        ".zip"
+    };
+    let stem = &filename[..filename.len() - extension.len()];
+    for index in 1..=1000 {
+        let name = if index == 1 {
+            filename.to_owned()
+        } else {
+            let suffix = format!(" ({index}){extension}");
+            let mut end = stem.len().min(255 - suffix.len());
+            while !stem.is_char_boundary(end) {
+                end -= 1;
+            }
+            format!("{}{suffix}", &stem[..end])
+        };
+        match dir.hard_link(staged, dir, &name) {
+            Ok(()) => return Ok(name),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(_) => return Err(UNSUPPORTED_FS),
+        }
+    }
+    Err("export_file_exists")
 }
 
 fn write_zip(dir: &Dir, filename: &str, bytes: &[u8]) -> Result<Delivery, &'static str> {
@@ -227,15 +278,9 @@ fn write_zip(dir: &Dir, filename: &str, bytes: &[u8]) -> Result<Delivery, &'stat
         if size_bytes != bytes.len() as u64 || verified != Sha256::digest(bytes) {
             return Err("export_verification_failed");
         }
-        dir.hard_link(&staged, dir, filename).map_err(|error| {
-            if error.kind() == io::ErrorKind::AlreadyExists {
-                "export_file_exists"
-            } else {
-                UNAVAILABLE
-            }
-        })?;
+        let filename = publish_new(dir, &staged, filename)?;
         Ok(Delivery {
-            filename: filename.into(),
+            filename,
             size_bytes,
             sha256: format!("{verified:x}"),
         })
@@ -245,6 +290,22 @@ fn write_zip(dir: &Dir, filename: &str, bytes: &[u8]) -> Result<Delivery, &'stat
         eprintln!("PixelDoll could not remove an export staging file: {error}");
     }
     result
+}
+
+fn package_bytes(body: &InvokeBody) -> Result<Vec<u8>, &'static str> {
+    let bytes = match body {
+        InvokeBody::Raw(bytes) if bytes.len() <= MAX_PACKAGE => bytes.clone(),
+        InvokeBody::Json(serde_json::Value::Array(items)) if items.len() <= MAX_PACKAGE => items
+            .iter()
+            .map(|item| {
+                item.as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .ok_or("invalid_export_zip")
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => return Err("invalid_export_zip"),
+    };
+    Ok(bytes)
 }
 
 #[tauri::command]
@@ -268,24 +329,17 @@ pub async fn desktop_write_export_zip(
     .decode_utf8()
     .map_err(|_| "invalid_export_zip")?
     .into_owned();
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("invalid_export_zip");
-    };
-    if !zip_name(&filename) || bytes.len() > MAX_PACKAGE {
+    if !zip_name(&filename) {
         return Err("invalid_export_zip");
     }
-    let bytes = bytes.clone();
-    let app = window.app_handle().clone();
-    async_runtime::spawn_blocking(move || {
-        let state = app.state::<ExportFolder>();
-        let _lock = state.0.lock().map_err(|_| UNAVAILABLE)?;
-        let grant = read_grant(&grant_path(&app)?)?
+    let bytes = package_bytes(request.body())?;
+    folder_work(&window, move |app, _| {
+        let grant = read_grant(&grant_path(app)?)?
             .filter(|grant| grant.id == id)
             .ok_or(EXPIRED)?;
         write_zip(&grant.reopen()?, &filename, &bytes)
     })
     .await
-    .map_err(|_| UNAVAILABLE)?
 }
 
 #[cfg(test)]
@@ -301,17 +355,16 @@ mod tests {
         let delivery = write_zip(&dir, "Knight's look.zip", original).unwrap();
         assert_eq!(delivery.size_bytes, original.len() as u64);
         assert_eq!(delivery.sha256, format!("{:x}", Sha256::digest(original)));
-        assert!(matches!(
-            write_zip(&dir, &delivery.filename, b"PK\x03\x04another"),
-            Err("export_file_exists")
-        ));
+        let another = write_zip(&dir, &delivery.filename, b"PK\x03\x04another").unwrap();
+        assert_eq!(another.filename, "Knight's look (2).zip");
         assert!(matches!(
             write_zip(&dir, "../outside.zip", original),
             Err("invalid_export_zip")
         ));
         assert!(!zip_name("COM¹.zip"));
         assert_eq!(dir.read(&delivery.filename).unwrap(), original);
-        assert_eq!(dir.entries().unwrap().count(), 1);
+        assert_eq!(dir.read(&another.filename).unwrap(), b"PK\x03\x04another");
+        assert_eq!(dir.entries().unwrap().count(), 2);
     }
 
     #[test]
@@ -327,5 +380,19 @@ mod tests {
         fs::rename(&original, root.path().join("previous")).unwrap();
         fs::create_dir(&original).unwrap();
         assert!(matches!(saved.reopen(), Err(EXPIRED)));
+    }
+
+    #[test]
+    fn raw_and_message_fallback_payloads_decode_to_the_same_bytes() {
+        let raw = InvokeBody::Raw(vec![80, 75, 3, 4, 255]);
+        let fallback = InvokeBody::Json(serde_json::json!([80, 75, 3, 4, 255]));
+        assert_eq!(
+            package_bytes(&raw).unwrap(),
+            package_bytes(&fallback).unwrap()
+        );
+        assert_eq!(
+            package_bytes(&InvokeBody::Json(serde_json::json!([256, -1]))),
+            Err("invalid_export_zip")
+        );
     }
 }

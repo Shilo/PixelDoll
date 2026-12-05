@@ -4469,6 +4469,7 @@
 		"agentExportTitle": "Pasta de exportação",
 		"agentExportHelp": "Os apps de IA podem salvar novos arquivos ZIP nesta pasta sem perguntar a cada vez. Os arquivos existentes são preservados.",
 		"agentExportExpired": "Esta pasta não está disponível. Escolha uma pasta de exportação novamente.",
+		"agentExportFileSystem": "O PixelDoll não conseguiu criar novos arquivos ZIP com segurança nesta pasta. Escolha outra pasta.",
 		"agentFolderHelp": "Os apps de IA podem importar arquivos ZIP diretamente da pasta que você escolher. Escolha uma pasta para os arquivos que quer compartilhar com eles.",
 		"agentFolderChoose": "Escolher pasta",
 		"agentFolderRevoke": "Remover acesso",

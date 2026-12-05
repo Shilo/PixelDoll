@@ -4461,6 +4461,7 @@
 		"agentExportTitle": "Exportordner",
 		"agentExportHelp": "KI-Apps können neue ZIP-Dateien in diesem Ordner speichern, ohne jedes Mal nachzufragen. Vorhandene Dateien bleiben erhalten.",
 		"agentExportExpired": "Dieser Ordner ist nicht verfügbar. Wähle erneut einen Exportordner aus.",
+		"agentExportFileSystem": "PixelDoll konnte in diesem Ordner keine neuen ZIP-Dateien sicher erstellen. Wähle einen anderen Ordner.",
 		"agentFolderHelp": "KI-Apps können ZIP-Dateien direkt aus dem ausgewählten Ordner importieren. Wähle einen Ordner für Dateien, die du freigeben möchtest.",
 		"agentFolderChoose": "Ordner auswählen",
 		"agentFolderRevoke": "Zugriff entfernen",

@@ -4461,6 +4461,7 @@
 		"agentExportTitle": "Dışa aktarma klasörü",
 		"agentExportHelp": "Yapay zekâ uygulamaları her seferinde onay istemeden bu klasöre yeni ZIP dosyaları kaydedebilir. Mevcut dosyalar korunur.",
 		"agentExportExpired": "Bu klasör kullanılamıyor. Dışa aktarma klasörünü yeniden seçin.",
+		"agentExportFileSystem": "PixelDoll bu klasörde güvenli bir şekilde yeni ZIP dosyaları oluşturamadı. Başka bir klasör seçin.",
 		"agentFolderHelp": "Yapay zekâ uygulamaları, seçtiğiniz klasörden ZIP dosyalarını doğrudan içe aktarabilir. Paylaşmak istediğiniz dosyalar için bir klasör seçin.",
 		"agentFolderChoose": "Klasör seç",
 		"agentFolderRevoke": "Erişimi kaldır",

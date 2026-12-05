@@ -4461,6 +4461,7 @@
 		"agentExportTitle": "Dossier d’exportation",
 		"agentExportHelp": "Les applications d’IA peuvent enregistrer de nouveaux fichiers ZIP dans ce dossier sans demander à chaque fois. Les fichiers existants sont conservés.",
 		"agentExportExpired": "Ce dossier est indisponible. Choisissez à nouveau un dossier d’exportation.",
+		"agentExportFileSystem": "PixelDoll n’a pas pu créer de nouveaux fichiers ZIP en toute sécurité dans ce dossier. Choisissez un autre dossier.",
 		"agentFolderHelp": "Les applications d’IA peuvent importer des fichiers ZIP directement depuis le dossier choisi. Choisissez un dossier pour les fichiers que vous souhaitez partager avec elles.",
 		"agentFolderChoose": "Choisir un dossier",
 		"agentFolderRevoke": "Retirer l’accès",

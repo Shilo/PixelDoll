@@ -4348,6 +4348,7 @@
 		"agentExportTitle": "エクスポート先フォルダー",
 		"agentExportHelp": "AI アプリは毎回確認せずに、このフォルダーに新しい ZIP ファイルを保存できます。既存のファイルはそのまま残ります。",
 		"agentExportExpired": "このフォルダーは利用できません。エクスポート先を選び直してください。",
+		"agentExportFileSystem": "このフォルダーに新しい ZIP ファイルを安全に作成できませんでした。別のフォルダーを選んでください。",
 		"agentFolderHelp": "AI アプリは、選んだフォルダーから ZIP ファイルを直接読み込めます。AI アプリと共有したいファイル用のフォルダーを選んでください。",
 		"agentFolderChoose": "フォルダーを選ぶ",
 		"agentFolderRevoke": "アクセスを解除",

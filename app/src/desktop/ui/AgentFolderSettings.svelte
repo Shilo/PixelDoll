@@ -20,7 +20,7 @@
 	const choose = $derived(exportDestination ? chooseExportFolder : chooseAgentFolder);
 	const revoke = $derived(exportDestination ? removeExportFolder : revokeAgentFolder);
 	let busy = $state(false);
-	let failed = $state(false);
+	let problem = $state<'agentFolderFailed' | 'agentExportFileSystem'>();
 	let statusFailed = $state(false);
 	let revision = 0;
 
@@ -47,12 +47,13 @@
 
 	async function change(action: () => Promise<void>) {
 		busy = true;
-		failed = false;
+		problem = undefined;
 		try {
 			await action();
 		} catch (error) {
-			if (action !== choose || !(error instanceof DOMException && error.name === 'AbortError'))
-				failed = true;
+			if (error === 'export_folder_no_safe_write') problem = 'agentExportFileSystem';
+			else if (action !== choose || !(error instanceof DOMException && error.name === 'AbortError'))
+				problem = 'agentFolderFailed';
 		} finally {
 			await refresh();
 			busy = false;
@@ -103,9 +104,9 @@
 			</button>
 		{/if}
 	</div>
-	{#if failed || statusFailed}
+	{#if problem || statusFailed}
 		<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
-			{t('desktop.agentFolderFailed')}
+			{t(`desktop.${problem ?? 'agentFolderFailed'}`)}
 		</p>
 	{/if}
 </section>

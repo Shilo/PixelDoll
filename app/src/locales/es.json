@@ -4461,6 +4461,7 @@
 		"agentExportTitle": "Carpeta de exportación",
 		"agentExportHelp": "Las apps de IA pueden guardar archivos ZIP nuevos en esta carpeta sin preguntar cada vez. Los archivos existentes se conservan.",
 		"agentExportExpired": "Esta carpeta no está disponible. Vuelve a elegir una carpeta de exportación.",
+		"agentExportFileSystem": "PixelDoll no pudo crear archivos ZIP nuevos de forma segura en esta carpeta. Elige otra carpeta.",
 		"agentFolderHelp": "Las apps de IA pueden importar archivos ZIP directamente de la carpeta que elijas. Elige una carpeta para los archivos que quieras compartir con ellas.",
 		"agentFolderChoose": "Elegir carpeta",
 		"agentFolderRevoke": "Quitar acceso",

@@ -4348,6 +4348,7 @@
 		"agentExportTitle": "Folder ekspor",
 		"agentExportHelp": "Aplikasi AI dapat menyimpan file ZIP baru ke folder ini tanpa meminta izin setiap kali. File yang ada tetap utuh.",
 		"agentExportExpired": "Folder ini tidak tersedia. Silakan pilih kembali folder ekspor.",
+		"agentExportFileSystem": "PixelDoll tidak dapat membuat file ZIP baru dengan aman di folder ini. Pilih folder lain.",
 		"agentFolderHelp": "Aplikasi AI dapat mengimpor file ZIP langsung dari folder yang Anda pilih. Pilih folder untuk file yang ingin Anda bagikan.",
 		"agentFolderChoose": "Pilih folder",
 		"agentFolderRevoke": "Hapus akses",

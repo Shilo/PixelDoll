@@ -1151,6 +1151,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			HTMLAnchorElement.prototype.click = originalClick;
 		};
 	})()`);
+	const folderSettings = (heading) => `[...document.querySelectorAll('.settings-panel section')]
+		.find((section) => section.querySelector('h4')?.textContent.trim() === ${JSON.stringify(heading)})`;
+	const importFolder = folderSettings('Approved folder');
 	try {
 		const exported = data(await runTool(b, 'export_character', { characterId: demo.id, engine: 'godot' }));
 		assert.equal(exported.result, 'started');
@@ -1172,9 +1175,13 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(createHash('sha256').update(output).digest('hex'), delivered.sha256);
 	assert.equal(output.readUInt32LE(0), 0x04034b50);
 	assert(output.includes(Buffer.from('godot/Paperdoll.tscn')));
-	errorMatching(await runTool(b, 'export_character', {
+	const numbered = data(await runTool(b, 'export_character', {
 		characterId: demo.id, engine: 'godot', delivery: 'folder'
-	}), /already exists/i);
+	}));
+	assert.equal(numbered.result, 'saved');
+	assert.notEqual(numbered.filename, delivered.filename);
+	const secondOutput = await readFile(join(f.root, 'fixture-exports', numbered.filename));
+	assert.equal(createHash('sha256').update(secondOutput).digest('hex'), numbered.sha256);
 	assert.deepEqual(await readFile(join(f.root, 'fixture-exports', delivered.filename)), output);
 	t.diagnostic('MCP delivered a verified engine ZIP without a picker and preserved the file on a name collision.');
 	const projectFolder = data(await runTool(b, 'get_project_folder', { characterId }));
@@ -1235,14 +1242,14 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	try {
 		await cdp.invoke('desktop_show', { settings: true });
 		await until('the approved folder settings', () => cdp.evaluate(`(() => {
-			const button = [...document.querySelectorAll('.settings-panel button')]
+			const button = [...((${importFolder})?.querySelectorAll('button') ?? [])]
 				.find((button) => button.textContent.trim() === 'Choose folder');
 			if (!button || button.disabled) return false;
 			button.click();
 			return true;
 		})()`));
 		await until('the chosen folder name', () =>
-			cdp.evaluate('document.querySelector(".settings-panel bdi")?.textContent === "MCP ZIP fixture"')
+			cdp.evaluate(`(${importFolder})?.querySelector('bdi')?.textContent === 'MCP ZIP fixture'`)
 		);
 		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
 		const inspection = data(await runTool(b, 'inspect_local_character_zip', folderZip));
@@ -1264,16 +1271,33 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
 		await cdp.invoke('desktop_show', { settings: true });
 		await until('the folder revoke action', () => cdp.evaluate(`(() => {
-			const button = [...document.querySelectorAll('.settings-panel button')]
+			const button = [...((${importFolder})?.querySelectorAll('button') ?? [])]
 				.find((button) => button.textContent.trim() === 'Remove access');
 			if (!button || button.disabled) return false;
 			button.click();
 			return true;
 		})()`));
-		await until('folder access removed', () => cdp.evaluate(
-			'[...document.querySelectorAll(".settings-panel button")].some((button) => button.textContent.trim() === "Choose folder" && !button.disabled) && !document.querySelector(".settings-panel bdi")'
-		));
+		await until('folder access removed', () => cdp.evaluate(`(() => {
+			const section = ${importFolder};
+			return section && !section.querySelector('bdi') &&
+				[...section.querySelectorAll('button')].some((button) =>
+					button.textContent.trim() === 'Choose folder' && !button.disabled);
+		})()`));
 		errorMatching(await runTool(b, 'import_local_character', folderZip), /choose the folder/i);
+		const exportFolder = folderSettings('Export folder');
+		assert(await cdp.evaluate(`Boolean((${exportFolder})?.querySelector('bdi'))`),
+			'Revoking import access leaves the separate export grant active.');
+		await cdp.evaluate(`(() => {
+			const button = [...(${exportFolder}).querySelectorAll('button')]
+				.find((button) => button.textContent.trim() === 'Remove access');
+			button.click();
+		})()`);
+		await until('export folder access removed', () => cdp.evaluate(`
+			Boolean((${exportFolder})) && !(${exportFolder}).querySelector('bdi')
+		`));
+		errorMatching(await runTool(b, 'export_character', {
+			characterId: demo.id, engine: 'godot', delivery: 'folder'
+		}), /choose an export folder/i);
 		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
 	} finally {
 		await cdp.evaluate('window.__restoreDesktopTestFolderPicker()');

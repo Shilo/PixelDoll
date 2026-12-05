@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import { repository } from '../../lib/repository.ts';
+	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { supportsAgentFolder } from '../agentFolder.ts';
 	import { checkDesktopUpdate, type DesktopBuild } from '../desktopUpdates.ts';
 	import { selectDesktopRendererAbi, type DesktopRendererBuild } from '../native.ts';
@@ -61,7 +62,7 @@
 	{#if supportsAgentFolder()}
 		<AgentFolderSettings {disabled} />
 	{/if}
-	{#if build.rendererFeatures?.includes('agent-export-folder')}
+	{#if !workspaceCopy && build.rendererFeatures?.includes('agent-export-folder')}
 		<AgentFolderSettings {disabled} exportDestination />
 	{/if}
 </div>
