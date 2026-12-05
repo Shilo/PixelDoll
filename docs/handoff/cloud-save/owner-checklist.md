@@ -150,12 +150,14 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Verify the live export review guard recognizes a custom team library with a deleted marker, including exports aimed above or below it. The disposable branch did not advance during those checks.
 - [x] Verify live GitHub token refresh across two tabs. Both tabs used the refreshed grant and could read the pilot branch afterward.
 - [ ] Verify sign-out across two tabs, private repository pagination, and an export near the size cap live.
-- [ ] Resolve Export ID collisions across synced characters and shared GitHub destinations. A pull-time rename based only on this device's used IDs can produce conflicting renames across devices. Verify convergence and preserve existing game references before enabling automatic allocation. [Design follow-up](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=328940181)
+- [x] Preserve game-facing Export IDs across sync, surface duplicates for explicit resolution, and protect GitHub export destinations and user files. Shipped with providers disabled in [PR #22](https://github.com/Shilo/PixelDoll/pull/22). [Design follow-up](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=328940181)
 - [ ] Verify interrupted Drive upload and resume for a file over 5 MiB, simultaneous first connections to a disposable Drive destination, and Standard Tier quota settings.
 - [x] Merge main at `ac76cb6d8` and run the local checks. Both previously failing Dropbox cross-tab tests passed in the 60-test Cloud Sync, Export Picker, and Project Folder run.
 - [x] Recheck the branch after merging main at `6734905ce`. Type, localization, formatting, 4,688 unit tests, and all 51 Cloud Sync and Export Picker browser tests passed. Browser fixtures cover clean-context version restore, missing-library writer and reader behavior, resumed format selection, and layered GitHub exports.
+- [x] Verify existing-library onboarding with independent browser storage and simulated providers. Drive and a phone-sized Dropbox browser kept both libraries' characters and synced them back. A GitHub read-only browser kept its own character without publishing. The concurrency regression also verifies that independent outfit edits survive on both devices.
 - [x] Confirm Release A is on main with providers disabled and that the live home page links to the privacy policy.
 - [ ] Confirm production provider approval and configuration, then verify the Worker and GitHub API from the deployed web origin. Keep the localhost pilot overrides out of the release.
+- [x] Verify the deployed token Worker permits preflight from the production web origin and rejects an unrelated origin. This check used no account or OAuth code.
 - [ ] Check Google Drive and Dropbox two-way sync and OAuth callbacks in the installed phone web app, and GitHub sign-in and export on phone. Verify that the installed desktop app keeps provider actions unavailable as designed.
 - [ ] Obtain owner sign-off and merge/deploy the final release.
 

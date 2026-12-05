@@ -17,7 +17,7 @@ export function conflictChoices({ a, b }: Conflict) {
 }
 
 export interface MergePolicy {
-	/** Paths whose changes never raise a conflict: side A simply wins (what a character wears right now). */
+	/** Atomic values that can resolve concurrent changes without a conflict note. */
 	quiet?: (path: Path) => boolean;
 }
 
@@ -56,7 +56,6 @@ export function merge3(
 	if (eq(a, b)) return a;
 	if (eq(base, a)) return b;
 	if (eq(base, b)) return a;
-	if (policy.quiet?.(path)) return a === undefined ? b : a;
 	if (isObject(a) && isObject(b)) {
 		const origin = isObject(base) ? base : {};
 		const result: Record<string, unknown> = {};

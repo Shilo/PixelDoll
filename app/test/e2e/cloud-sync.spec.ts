@@ -142,6 +142,11 @@ async function device(
 async function connected(context: BrowserContext) {
 	const page = await context.newPage();
 	await openStudio(page, '/');
+	await connectStoredDropbox(page);
+	return page;
+}
+
+async function connectStoredDropbox(page: Page) {
 	await page.evaluate(async () => {
 		const storePath = '/src/lib/sync/core/store.ts';
 		const { IndexedSyncStore } = await import(storePath);
@@ -154,7 +159,6 @@ async function connected(context: BrowserContext) {
 		localStorage.setItem('pixeldoll.cloudSync', '1');
 	});
 	await openStudio(page, '/');
-	return page;
 }
 
 async function showCharacters(page: Page) {
@@ -182,6 +186,28 @@ async function renameCharacter(page: Page, previous: string, next: string) {
 	await expect(characterActions(page, next)).toBeVisible();
 }
 
+/** Use real demo artwork but model an independently generated character with a different record ID. */
+async function seedIndependentCharacter(page: Page, name: string) {
+	await copyDemo(page);
+	await renameCharacter(page, 'Adventurer copy', name);
+	await page.evaluate(async (name) => {
+		const dbPath = '/src/lib/store/db.ts';
+		const standingPath = '/src/lib/store/standing-archive.ts';
+		const db = await import(dbPath);
+		const { rebindCharacterStandingRevisions } = await import(standingPath);
+		const record = (await db.all('projects')).find(
+			(value: { manifest?: { name?: string } }) => value?.manifest?.name === name
+		);
+		if (!record) throw new Error('Missing independent character fixture');
+		const original = record.id;
+		record.id = `rig-${crypto.randomUUID()}`;
+		rebindCharacterStandingRevisions(record, record.id);
+		await db.put('projects', record.id, record);
+		await db.del('projects', original);
+	}, name);
+	await openStudio(page, '/');
+}
+
 const uploaded = (cloud: DropboxFake) =>
 	[...cloud.files.keys()].some((path) => path.startsWith('/devices/'));
 
@@ -202,7 +228,13 @@ test('a character saved on one device appears on another, and an edit there come
 	await renameCharacter(desktop, 'Adventurer copy', 'Synced hero');
 	await expect.poll(() => cloudText(cloud).includes('Synced hero'), { timeout: 30_000 }).toBe(true);
 
-	const phone = await connected(await device(browser, cloud));
+	const phone = await (await device(browser, cloud)).newPage();
+	await phone.setViewportSize({ width: 390, height: 844 });
+	await openStudio(phone, '/');
+	await seedIndependentCharacter(phone, 'Existing phone character');
+	await connectStoredDropbox(phone);
+	await showCharacters(phone);
+	await expect(characterActions(phone, 'Existing phone character')).toBeVisible();
 	await renameCharacter(phone, 'Synced hero', 'Renamed on the phone');
 	await expect
 		.poll(() => cloudText(cloud).includes('Renamed on the phone'), { timeout: 30_000 })
@@ -210,6 +242,7 @@ test('a character saved on one device appears on another, and an edit there come
 	await openStudio(desktop, '/');
 	await showCharacters(desktop);
 	await expect(characterActions(desktop, 'Renamed on the phone')).toBeVisible({ timeout: 30_000 });
+	await expect(characterActions(desktop, 'Existing phone character')).toBeVisible();
 	await phone.context().close();
 
 	const archive = await zip(
@@ -247,10 +280,11 @@ test('a character saved on one device appears on another, and an edit there come
 		mimeType: 'application/zip',
 		buffer: Buffer.from(archive)
 	});
-	await expect(recovery.getByText('Added 1 character.', { exact: true })).toBeVisible();
+	await expect(recovery.getByText('Added 2 characters.', { exact: true })).toBeVisible();
 	await recovery.getByRole('button', { name: 'Close', exact: true }).click();
 	await showCharacters(recovered);
 	await expect(characterActions(recovered, 'Renamed on the phone')).toBeVisible();
+	await expect(characterActions(recovered, 'Existing phone character')).toBeVisible();
 	await recovered.context().close();
 });
 
@@ -385,6 +419,8 @@ test('Google Drive connects and restores the saved character on another device',
 	});
 	const second = await secondContext.newPage();
 	try {
+		await openStudio(second, '/');
+		await seedIndependentCharacter(second, 'Existing Drive device character');
 		await signIn(second);
 		settings = await openCloudSync(second);
 		await expect(settings.getByText('drive@example.com')).toBeVisible();
@@ -398,6 +434,12 @@ test('Google Drive connects and restores the saved character on another device',
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await showCharacters(second);
 	await expect(characterActions(second, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
+	await expect(characterActions(second, 'Existing Drive device character')).toBeVisible();
+	await openStudio(first, '/');
+	await showCharacters(first);
+	await expect(characterActions(first, 'Existing Drive device character')).toBeVisible({
+		timeout: 30_000
+	});
 	await first.context().close();
 	await second.context().close();
 });
@@ -530,6 +572,7 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	repo.canPush = false;
 	const teammate = await (await device(browser, new DropboxFake(), { github })).newPage();
 	await openStudio(teammate, '/');
+	await seedIndependentCharacter(teammate, 'Reader local character');
 	settings = await openCloudSync(teammate);
 	await githubSignIn(
 		teammate,
@@ -547,6 +590,7 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await showCharacters(teammate);
 	await expect(characterActions(teammate, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
+	await expect(characterActions(teammate, 'Reader local character')).toBeVisible();
 	expect(repo.branches.get('main')?.sha).toBe(published);
 	const missing = github.commitFiles(repo, 'main', { 'art/team': null });
 	settings = await openCloudSync(teammate);

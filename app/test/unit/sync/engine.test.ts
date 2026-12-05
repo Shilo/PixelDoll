@@ -791,12 +791,24 @@ describe('sync engine', () => {
 
 	it('what a character wears syncs without conflicts', async () => {
 		const { desktop, phone } = await pair();
-		edit(desktop, (c) => (c.dress = { head: 'helmet' }));
-		edit(phone, (c) => (c.dress = { head: 'none' }));
+		edit(desktop, (c) => (c.dress = { current: { items: { head: 'helmet' } } }));
+		edit(phone, (c) => (c.dress = { current: { items: { head: 'none' } } }));
 		await desktop.sync();
 		expect(await phone.sync()).toBe('synced');
 		expect(await desktop.sync()).toBe('synced');
 		expect(desktop.library.get(C).dress).toEqual(phone.library.get(C).dress);
+	});
+
+	it('preserves independent current outfit edits made before either device syncs', async () => {
+		const { desktop, phone } = await pair();
+		edit(desktop, (c) => (c.dress = { current: { items: { head: 'helmet' } } }));
+		edit(phone, (c) => (c.dress = { current: { variants: { boots: 'blue' } } }));
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		expect(await desktop.sync()).toBe('synced');
+		const expected = { current: { items: { head: 'helmet' }, variants: { boots: 'blue' } } };
+		expect(desktop.library.get(C).dress).toEqual(expected);
+		expect(phone.library.get(C).dress).toEqual(expected);
 	});
 
 	it.each(['missing', 'corrupt'])(

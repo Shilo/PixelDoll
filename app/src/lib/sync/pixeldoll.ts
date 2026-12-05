@@ -418,7 +418,7 @@ export const pixeldollLibrary: Library = {
 		return fittingValid(record, (hash) => art.get(hash));
 	},
 	policy: {
-		// What a character wears right now: the latest pick wins, it is never worth a question.
-		quiet: (path: Path) => path.length === 1 && path[0] === 'dress'
+		// Keep independent outfit changes. Resolve competing transient selections deterministically.
+		quiet: (path: Path) => path[0] === 'dress' && path[1] === 'current'
 	}
 };
