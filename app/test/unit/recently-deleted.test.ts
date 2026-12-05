@@ -681,6 +681,29 @@ test('a deleted outfit keeps only its choices and comes back without items delet
 	expect(saved.projects.has(entry.id)).toBe(false);
 });
 
+test('canceling an outfit restore inside the write keeps the record and Trash unchanged', async () => {
+	const record = await stored();
+	record.manifest.presets.push({ id: 'look', name: 'Look', items: {}, variants: {} });
+	const entry = deletedEntry({
+		kind: 'outfit',
+		record,
+		name: 'Look',
+		context: record.manifest.name,
+		scope: { presetId: 'look' }
+	});
+	record.manifest.presets.pop();
+	saved.projects.set(record.id, record);
+	saved.projects.set(entry.id, entry);
+
+	await expect(
+		restoreOutfitEntry(entry.id, () => {
+			throw new Error('Canceled in write');
+		})
+	).rejects.toThrow('Canceled in write');
+	expect(saved.projects.get(record.id)).toEqual(record);
+	expect(saved.projects.get(entry.id)).toEqual(entry);
+});
+
 test('outfit-only artwork follows its last saved look into and out of Trash', async () => {
 	const live = await stored();
 	const m = live.manifest;

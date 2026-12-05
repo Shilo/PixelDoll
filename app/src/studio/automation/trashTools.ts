@@ -140,9 +140,17 @@ const restore_asset_from_trash: ToolHandler = async (args, signal): Promise<Tool
 				);
 			if (current && entry.kind === 'items') {
 				const ids = new Set(entry.scope.itemIds);
+				const archive = entry.before.manifest;
 				if (current.manifest.items.some((item) => ids.has(item.id)))
 					throw new AgentError(
 						'An item ID from this entry is already in the Wardrobe. This entry is still in Trash.',
+						'needs_user'
+					);
+				const slots = new Set([...current.manifest.slots, ...archive.slots].map((slot) => slot.id));
+				const items = archive.items.filter((item) => ids.has(item.id));
+				if (items.length !== ids.size || items.some((item) => !slots.has(item.slot)))
+					throw new AgentError(
+						'Some item or category data is missing. PixelDoll kept the entry in Trash.',
 						'needs_user'
 					);
 			}
@@ -190,6 +198,7 @@ const restore_asset_from_trash: ToolHandler = async (args, signal): Promise<Tool
 					);
 				case 'state.finishBeforeMoveRemoval':
 				case 'state.manageMovesInOtherTab':
+				case 'state.waitForCharacter':
 				case 'tabGuidance.checking':
 					throw new AgentError(
 						'Wait for the pending Studio work before restoring. Check get_activity.',
@@ -205,6 +214,7 @@ const restore_asset_from_trash: ToolHandler = async (args, signal): Promise<Tool
 				case 'recentlyDeleted.errors.movePresent':
 				case 'recentlyDeleted.errors.outfitPresent':
 				case 'moveRemoval.resolveDrafts':
+				case 'state.update.loadFailed':
 					throw new AgentError(error.message, 'needs_user');
 				case 'recentlyDeleted.errors.missingArtwork':
 				case 'recentlyDeleted.errors.partsGeometry':

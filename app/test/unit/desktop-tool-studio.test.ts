@@ -293,6 +293,43 @@ test('asset restore validates the entry target and reports the actual saved clip
 	});
 });
 
+test.each([
+	['state.waitForCharacter', 'busy'],
+	['state.update.loadFailed', 'needs_user']
+] as const)('asset restore maps %s to %s', async (key, code) => {
+	restoreDeletedAsset.mockRejectedValueOnce(new LocalizedError('Study the saved work.', key));
+	await expect(
+		callTool(
+			'restore_asset_from_trash',
+			{ trashId: 'recently-deleted:fixture', characterId: 'rig-selected' },
+			new AbortController().signal
+		)
+	).rejects.toMatchObject({ code });
+});
+
+test('asset restore refuses a partial restore when a required category is missing', async () => {
+	const trashId = 'recently-deleted:fixture';
+	const characterId = 'rig-selected';
+	restoreDeletedAsset.mockImplementationOnce(async (_id, check) => {
+		check(
+			{
+				id: trashId,
+				projectId: characterId,
+				kind: 'items',
+				scope: { itemIds: ['hat'] },
+				before: { manifest: { items: [{ id: 'hat', slot: 'head' }], slots: [] } }
+			},
+			{ manifest: { items: [], slots: [] } }
+		);
+	});
+	await expect(
+		callTool('restore_asset_from_trash', { trashId, characterId }, new AbortController().signal)
+	).rejects.toMatchObject({
+		code: 'needs_user',
+		message: expect.stringContaining('kept the entry in Trash')
+	});
+});
+
 test('moving a character to Trash protects existing entries and returns a recovery ID', async () => {
 	const { manifest } = await openDemoFixture();
 	const record = {

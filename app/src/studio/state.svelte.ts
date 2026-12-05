@@ -83,6 +83,7 @@ import type { ExactFittingReceipt } from '../lib/frames/body-fit-record.ts';
 import type { BodySaveChange } from '../lib/frames/body-save.ts';
 import {
 	deletedEntry,
+	lineageOf,
 	listEntries,
 	pruneKeys,
 	readDeleted,
@@ -2953,8 +2954,10 @@ async function restoreDeletedEntry(
 		| { kind: 'asset'; check: (entry: RecentlyDeleted, current?: StoredProject) => void }
 ) {
 	try {
-		const entry =
-			deleted.entries.find((e) => e.id === id) ?? (await readDeleted()).find((e) => e.id === id);
+		const entry = guard
+			? readEntry(await db.get<unknown>('projects', id))
+			: (deleted.entries.find((e) => e.id === id) ??
+				(await readDeleted()).find((e) => e.id === id));
 		if (!entry)
 			throw new LocalizedError(
 				'That deleted item is no longer available.',
@@ -2989,7 +2992,7 @@ async function restoreDeletedEntry(
 		if (entry.kind !== 'character') {
 			// A child entry needs its character: say so by name when that character is waiting in the list.
 			const live = await db.get<StoredProject>('projects', entry.projectId).catch(() => undefined);
-			if (!live?.manifest) {
+			if (!live?.manifest || (checkAsset && lineageOf(live) !== entry.lineageId)) {
 				const parent = (await readDeleted()).find(
 					(e) => e.kind === 'character' && e.lineageId === entry.lineageId
 				);
