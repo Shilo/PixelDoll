@@ -5,13 +5,21 @@ const studio = base.projects!.find(({ name }) => name === 'studio')!;
 
 export default defineConfig({
 	...base,
-	projects: (['chromium', 'firefox', 'webkit'] as const).map((browserName) => ({
-		name: browserName,
-		testMatch: 'cloud-sync.spec.ts',
-		use: {
-			...studio.use,
-			browserName,
-			...(browserName !== 'chromium' ? { launchOptions: {}, channel: undefined } : {})
+	projects: [
+		...(['chromium', 'firefox', 'webkit'] as const).map((browserName) => ({
+			name: browserName,
+			testMatch: 'cloud-sync.spec.ts',
+			use: {
+				...studio.use,
+				browserName,
+				...(browserName !== 'chromium' ? { launchOptions: {}, channel: undefined } : {})
+			}
+		})),
+		{
+			name: 'chromium-to-firefox',
+			testMatch: 'cloud-sync.spec.ts',
+			grep: /phone generation reaches/,
+			use: { ...studio.use, browserName: 'chromium' }
 		}
-	}))
+	]
 });

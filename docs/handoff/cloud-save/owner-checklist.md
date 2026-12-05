@@ -184,26 +184,37 @@ settle. A successful sync status alone does not prove recovery.
 | Drive delayed search | Fresh and reloaded devices recover both libraries, artwork and history when duplicate root or child folders become visible. | Deterministic Drive fake. Attempt concurrent first sync against a disposable live destination and verify the result from an independent profile. |
 | Release controls | Public sign-in works at the production origin. Private GitHub repository access remains restricted and the desktop shell hides provider sign-in. | Verify provider approval, deployed OAuth and installed desktop behavior before enabling providers. |
 
-The Windows Playwright WebKit build fails the standalone IndexedDB artwork Blob probe with `UnknownError`. It also
-fails the editable-copy flow at that write. Chromium and Firefox pass the same probe. Recheck artwork persistence,
-generation and restore on Safari or an installed iOS web app before counting that browser as covered. The WebKit
-phone-width Dropbox sign-in fixture does pass after replacing Playwright's unsupported navigation redirect response.
+On Windows, Playwright WebKit fails the standalone IndexedDB artwork Blob probe in an ephemeral context. The same
+probe passes in a persistent profile. The WebKit browser tests therefore give each simulated device its own temporary
+persistent profile. The mocked Drive upload lets Playwright capture the same multipart bytes in memory when WebKit
+would omit a Blob from the intercepted request. Recheck native artwork persistence, generation, uploads, and restore
+on Safari and the installed iOS web app before counting those devices as covered.
+
+The persistent Windows WebKit runs passed the private GitHub team-library and export flows and the two-tab no-lock
+guard. The standalone artwork probe passed after reload in a persistent profile, including a 256 KiB Blob. The
+Dropbox multi-device and generation flows still timed out, including a browser artwork read error. Drive initial
+sign-in succeeded, but the character upload progress test still timed out. Chromium completed the same Drive round
+trip.
 
 In the live T3 Dropbox pilot, unequipping an item on a phone-width tab persisted and appeared on desktop after reload.
 The desktop wardrobe already open in the same profile kept its original preview until reload. The item was re-equipped
 after the test.
 
-The integrity review also found two open cases. An independently deleted revision or item object can still be missing
-when the owner's heads file and local cache look current. A restore test must verify the referenced data on a fresh
-device. Two tabs without Web Locks can both act as writers. Validate the supported-browser requirement or provide a
-safe fallback before allowing simultaneous use on those browsers.
+Publishing checks for missing item objects and cached parent revisions before advancing a character's cloud version.
+It reconstructs a missing artwork index from a verified archive. Provider regression tests delete those files and
+verify a new device can restore the updated character and its history after the edit publishes. Idle sync still does
+not audit every cloud file. Older history requires at least one surviving copy.
+
+Cloud Sync pauses on browsers without Web Locks. A two-tab browser regression verifies both tabs keep local work
+and neither publishes, even when both retry at once. Downloaded-copy import and disconnect stay available.
 
 The engine now repairs its own unreadable heads file using the existing recovery path. A regression test corrupts that
 file, runs the owner once, then verifies the character on a fresh device.
 
 The simulated phone generation test holds the PixelLab response while a second profile publishes a rename. It checks
 that the generated character reaches the desktop's existing session when it returns to the foreground, and that the
-rename reaches the phone. The provider and generation responses are fixtures, so this spends no credits.
+rename reaches the phone. The browser matrix includes a Chromium desktop with a Firefox phone-width context. The
+provider and generation responses are fixtures, so this spends no credits.
 
 **15. Test accounts.** Use a spare Google account and a spare Dropbox account, never your own. After the team has put the values from steps 8, 9 and 13 in the app, from `app/` with nothing running on port 5199:
 

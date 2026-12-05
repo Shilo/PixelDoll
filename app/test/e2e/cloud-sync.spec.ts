@@ -3,6 +3,7 @@
 // Merge rules and failure cases are unit-tested (test/unit/sync); this covers the wiring and the Settings controls.
 import {
 	expect,
+	firefox,
 	test,
 	type Browser,
 	type BrowserContext,
@@ -21,6 +22,14 @@ import { openAccount, openStudio } from './immersive-helpers.ts';
 
 const baseURL = `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}`;
 
+function isolatedContext(browser: Browser) {
+	const options = { baseURL, viewport: { width: 1440, height: 900 } };
+	// Ephemeral WebKit on Windows can refuse IndexedDB Blob writes. Each persistent launch gets a separate temp profile.
+	return browser.browserType().name() === 'webkit'
+		? browser.browserType().launchPersistentContext('', options)
+		: browser.newContext(options);
+}
+
 function oauthReturn(route: Route, callback: URL) {
 	// Playwright's WebKit routing cannot fulfill a navigation with a redirect response.
 	const url = JSON.stringify(callback.href).replaceAll('<', '\\u003c');
@@ -35,8 +44,20 @@ async function device(
 	cloud: DropboxFake,
 	{ github, drive }: { github?: GitHubFake; drive?: DriveFake } = {}
 ) {
-	const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+	const context = await isolatedContext(browser);
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
+	if (drive && browser.browserType().name() === 'webkit') {
+		// WebKit's Playwright interceptor omits file-backed Blob bodies. Give it the same bytes in memory.
+		await context.addInitScript(() => {
+			const fetchRequest = globalThis.fetch.bind(globalThis);
+			globalThis.fetch = async (input, init) =>
+				typeof input === 'string' &&
+				input.startsWith('https://www.googleapis.com/upload/drive/v3/files') &&
+				init?.body instanceof Blob
+					? fetchRequest(input, { ...init, body: await init.body.arrayBuffer() })
+					: fetchRequest(input, init);
+		});
+	}
 	await context.addInitScript(
 		({ withGitHub, withDrive }) => {
 			localStorage.setItem('pixeldoll.agentKey', 'off');
@@ -234,14 +255,14 @@ async function openCloudSync(page: Page) {
 }
 
 test('the browser can persist an artwork blob in IndexedDB', async ({ browser }) => {
-	const context = await browser.newContext({ baseURL });
+	const context = await isolatedContext(browser);
 	try {
 		await context.route('**/_cloud-sync-storage-probe', (route) =>
 			route.fulfill({ contentType: 'text/html', body: '<!doctype html>' })
 		);
 		const page = await context.newPage();
 		await page.goto('/_cloud-sync-storage-probe');
-		const actual = await page.evaluate(async () => {
+		await page.evaluate(async () => {
 			const db = await new Promise<IDBDatabase>((resolve, reject) => {
 				const open = indexedDB.open('cloud-sync-storage-probe');
 				open.onupgradeneeded = () => open.result.createObjectStore('artwork');
@@ -253,19 +274,34 @@ test('the browser can persist an artwork blob in IndexedDB', async ({ browser })
 					const tx = db.transaction('artwork', 'readwrite');
 					tx.oncomplete = () => resolve();
 					tx.onabort = () => reject(tx.error);
-					tx.objectStore('artwork').put(new Blob([Uint8Array.of(9, 18, 27)]), 'fixture');
+					const bytes = new Uint8Array(256 * 1024);
+					bytes.set([9, 18, 27], bytes.length - 3);
+					tx.objectStore('artwork').put(new Blob([bytes], { type: 'image/png' }), 'fixture');
 				});
+			} finally {
+				db.close();
+			}
+		});
+		await page.reload();
+		const actual = await page.evaluate(async () => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const open = indexedDB.open('cloud-sync-storage-probe');
+				open.onsuccess = () => resolve(open.result);
+				open.onerror = () => reject(open.error);
+			});
+			try {
 				const blob = await new Promise<Blob>((resolve, reject) => {
 					const read = db.transaction('artwork').objectStore('artwork').get('fixture');
 					read.onsuccess = () => resolve(read.result as Blob);
 					read.onerror = () => reject(read.error);
 				});
-				return Array.from(new Uint8Array(await blob.arrayBuffer()));
+				const bytes = new Uint8Array(await blob.arrayBuffer());
+				return { type: blob.type, size: bytes.length, tail: Array.from(bytes.slice(-3)) };
 			} finally {
 				db.close();
 			}
 		});
-		expect(actual).toEqual([9, 18, 27]);
+		expect(actual).toEqual({ type: 'image/png', size: 256 * 1024, tail: [9, 18, 27] });
 	} finally {
 		await context.close();
 	}
@@ -393,11 +429,13 @@ test('joining with an independently edited copy of the same character can keep b
 
 test('phone generation reaches an already-open desktop without losing the desktop edit', async ({
 	browser
-}) => {
+}, testInfo) => {
 	test.setTimeout(120_000);
 	const cloud = new DropboxFake();
 	const desktopContext = await device(browser, cloud);
-	const phoneContext = await device(browser, cloud);
+	const separateBrowser =
+		testInfo.project.name === 'chromium-to-firefox' ? await firefox.launch() : undefined;
+	const phoneContext = await device(separateBrowser ?? browser, cloud);
 	await desktopContext.addInitScript(fakeVisibility);
 	let release!: () => void;
 	let started!: () => void;
@@ -420,6 +458,9 @@ test('phone generation reaches an already-open desktop without losing the deskto
 	try {
 		const desktop = await connected(desktopContext);
 		await copyDemo(desktop);
+		await expect
+			.poll(() => cloudText(cloud).includes('Adventurer copy'), { timeout: 30_000 })
+			.toBe(true);
 		const phone = await phoneContext.newPage();
 		await phone.setViewportSize({ width: 390, height: 844 });
 		await openStudio(phone, '/');
@@ -465,6 +506,7 @@ test('phone generation reaches an already-open desktop without losing the deskto
 	} finally {
 		release();
 		await Promise.all([desktopContext.close(), phoneContext.close()]);
+		await separateBrowser?.close();
 	}
 });
 
@@ -555,6 +597,7 @@ test('Google Drive connects and restores the saved character on another device',
 	await signIn(first);
 	let settings = await openCloudSync(first);
 	await expect(settings.getByText('drive@example.com')).toBeVisible();
+	await expect(settings.getByText('Saved to the cloud')).toBeVisible({ timeout: 30_000 });
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	let uploads = 0;
 	let release!: () => void;
@@ -674,6 +717,57 @@ test('Cloud Sync tip waits for an own character and also reaches an existing lib
 	await page.reload();
 	await expect(more).toBeVisible();
 	await expect(tip).toHaveCount(0);
+});
+
+test('tabs without Web Locks keep local work and pause automatic publication', async ({
+	browser
+}) => {
+	const cloud = new DropboxFake();
+	const context = await device(browser, cloud);
+	await context.addInitScript(() =>
+		Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined })
+	);
+	try {
+		const first = await connected(context);
+		await copyDemo(first);
+		await renameCharacter(first, 'Adventurer copy', 'Local work without Web Locks');
+		const second = await context.newPage();
+		await openStudio(second, '/');
+		await showCharacters(second);
+		await expect(characterActions(second, 'Local work without Web Locks')).toBeVisible();
+		await Promise.all(
+			[first, second].map((tab) =>
+				tab.evaluate(async () => {
+					const path = '/src/lib/sync/client.ts';
+					await (await import(path)).retrySync();
+				})
+			)
+		);
+		for (const tab of [first, second]) {
+			await showCharacters(tab);
+			const settings = await openCloudSync(tab);
+			await expect(
+				settings.getByText(
+					'Cloud Sync needs a browser that supports Web Locks. Your work stays on this device.'
+				)
+			).toBeVisible();
+			await expect(settings.getByRole('button', { name: 'Delete cloud copy…' })).toHaveCount(0);
+			await expect(settings.getByRole('button', { name: 'Disconnect this device' })).toBeVisible();
+			await expect(
+				settings.getByRole('button', { name: 'Import a downloaded copy' })
+			).toBeVisible();
+		}
+		const settings = second.getByRole('dialog', { name: 'Settings', exact: true });
+		await settings.getByRole('button', { name: 'Disconnect this device' }).click();
+		const connect = settings.getByRole('button', { name: 'Connect Dropbox' });
+		await connect.click();
+		await expect(settings.getByRole('alert')).toContainText(
+			'Cloud Sync needs a browser that supports Web Locks.'
+		);
+		expect(cloud.files.size).toBe(0);
+	} finally {
+		await context.close();
+	}
 });
 
 async function githubSignIn(page: Page, button: Locator) {
