@@ -76,6 +76,8 @@ export const inspectLocalCharacterZip: ToolHandler = async (args, signal): Promi
 	} catch (error) {
 		checkAbort(signal);
 		if (!(error instanceof CharacterImportError) || !error.states.length) throw error;
+		if (standingStateId && error.translation.key === 'import.error.selectedState')
+			throw new AgentError('The ZIP does not contain that standing State ID.', 'not_found');
 		// A different standing State may work even when the archive's default cannot be read.
 		return {
 			data: {
@@ -161,11 +163,13 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 				'import.poseMismatch',
 				'import.error.stateMismatch',
 				'import.error.selectedState',
-				'import.error.selectedMoves'
+				'import.error.selectedMoves',
+				'import.error.fixState',
+				'import.error.stateMetadata'
 			].includes(error.translation.key)
 		)
 			throw new AgentError(
-				'Some selected States cannot be imported together. Inspect the ZIP with the chosen standingStateId and revise the selection.'
+				`Inspect the ZIP with the chosen standingStateId and revise the selection. ${error.message.slice(0, 320)}`
 			);
 		toast(
 			error instanceof LocalizedError
