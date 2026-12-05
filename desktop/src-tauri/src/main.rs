@@ -101,7 +101,8 @@ fn main() {
             agent_export::desktop_export_folder_status,
             agent_export::desktop_choose_export_folder,
             agent_export::desktop_remove_export_folder,
-            agent_export::desktop_write_export_zip
+            agent_export::desktop_write_export_zip,
+            agent_export::desktop_recover_export_zip
         ])
         .setup(move |app| {
             match own_profile(app) {

@@ -35,13 +35,14 @@ const needsSession = new Set([
 function withoutNativeDelivery({ annotations, ...tool }: CatalogTool): CatalogTool {
 	const { desktop: _desktop, ...publicAnnotations } = annotations;
 	if (tool.name !== 'export_character') return { ...tool, annotations: publicAnnotations };
+	const { requestId: _requestId, ...properties } = tool.inputSchema.properties;
 	return {
 		...tool,
 		description: 'Download an editable PixelDoll or engine-specific ZIP.',
 		inputSchema: {
 			...tool.inputSchema,
 			properties: {
-				...tool.inputSchema.properties,
+				...properties,
 				delivery: { type: 'string', enum: ['download'] }
 			}
 		},
@@ -88,35 +89,46 @@ function canDiscover(name: string) {
 // These tools return only after the user confirms a save destination, so they need the picker.
 const pickerOnly = new Set(['share_media', 'export_item', 'export_move', 'export_library_backup']);
 
-function desktopTools(folder: boolean) {
+function desktopTools(folder: boolean, replay: boolean) {
 	const save = supportsArtifactSave();
 	return desktop
 		.filter(({ name }) => canDiscover(name) && (save || !pickerOnly.has(name)))
 		.map((tool) => {
-			if (tool.name !== 'export_character' || (save && folder)) return tool;
+			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
 			const base = save ? tool : withoutNativeDelivery(tool);
-			const delivery = save ? 'picker' : 'folder';
+			const { requestId, ...properties } = tool.inputSchema.properties;
 			return {
 				...base,
-				description: save
-					? 'Export an editable PixelDoll or engine-specific ZIP. Use picker for a confirmed desktop save.'
-					: 'Export an editable PixelDoll or engine-specific ZIP. Use folder to verify a new ZIP in the approved export folder.',
+				description:
+					save && folder
+						? tool.description
+						: save
+							? 'Export an editable PixelDoll or engine-specific ZIP. Use picker for a confirmed desktop save.'
+							: 'Export an editable PixelDoll or engine-specific ZIP. Use folder to verify a new ZIP in the approved export folder.',
 				inputSchema: {
 					...base.inputSchema,
 					properties: {
-						...base.inputSchema.properties,
-						delivery: { type: 'string' as const, enum: ['download', delivery] }
+						...properties,
+						...(folder && replay && { requestId }),
+						delivery: {
+							type: 'string' as const,
+							enum: ['download', ...(save ? ['picker'] : []), ...(folder ? ['folder'] : [])]
+						}
 					}
 				}
 			};
 		});
 }
 
-export function listTools(transport: ToolTransport, agentExportFolder = false) {
+export function listTools(
+	transport: ToolTransport,
+	agentExportFolder = false,
+	agentExportReplay = false
+) {
 	return structuredClone(
 		transport === 'desktop'
-			? desktopTools(agentExportFolder && !workspaceCopy)
+			? desktopTools(agentExportFolder && !workspaceCopy, agentExportReplay)
 			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
 	);
 }

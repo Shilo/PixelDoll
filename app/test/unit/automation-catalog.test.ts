@@ -38,7 +38,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		isSecureContext: true,
 		showSaveFilePicker: vi.fn()
 	});
-	expect(listTools('desktop', true)).toEqual(
+	expect(listTools('desktop', true, true)).toEqual(
 		catalog.filter(
 			({ name }) => name !== 'publish_project_folder' && name !== 'inspect_local_character_zip'
 		)
@@ -65,6 +65,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		}
 		const exported = tools.find(({ name }) => name === 'export_character')!;
 		expect(exported.inputSchema.properties?.delivery?.enum).toEqual(['download']);
+		expect(exported.inputSchema.properties).not.toHaveProperty('requestId');
 		expect(exported.annotations).not.toHaveProperty('desktop');
 		for (const paid of [
 			'request_budget',
@@ -117,7 +118,11 @@ test('publishing discovery requires folder support while folder status remains v
 		isSecureContext: true,
 		showSaveFilePicker: vi.fn()
 	});
-	expect(listTools('desktop', true)).toEqual(catalog);
+	expect(listTools('desktop', true, true)).toEqual(catalog);
+	expect(
+		listTools('desktop', true).find(({ name }) => name === 'export_character')?.inputSchema
+			.properties
+	).not.toHaveProperty('requestId');
 	for (const transport of transports) {
 		expect(listTools(transport).map(({ name }) => name)).toContain(publish);
 		expect(assertToolSupported(transport, publish, args).name).toBe(publish);

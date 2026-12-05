@@ -29,6 +29,7 @@
     "allow-desktop-export-folder-status",
     "allow-desktop-choose-export-folder",
     "allow-desktop-remove-export-folder",
-    "allow-desktop-write-export-zip"
+    "allow-desktop-write-export-zip",
+    "allow-desktop-recover-export-zip"
   ]
 }

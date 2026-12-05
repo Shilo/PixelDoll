@@ -106,7 +106,8 @@ async function dispatchTool(
 	}
 	if (
 		name === 'share_media' ||
-		(name === 'export_character' && (input.delivery === 'picker' || input.delivery === 'folder'))
+		(name === 'export_character' &&
+			(input.delivery === 'picker' || input.delivery === 'folder' || input.requestId !== undefined))
 	) {
 		const { exportCharacterToDestination, saveShareMedia } = await import('./artifactTools.ts');
 		checkAbort(signal);

@@ -241,7 +241,7 @@ export function startDesktop() {
 				let catalog: unknown;
 				if (firstPoll) {
 					const { listTools } = await import('../studio/automation/toolCatalog.ts');
-					catalog = listTools('desktop', renderer.agentExportFolder);
+					catalog = listTools('desktop', renderer.agentExportFolder, renderer.agentExportReplay);
 				}
 				if (closed) break;
 				call = await invoke<Call | null>('desktop_next', {

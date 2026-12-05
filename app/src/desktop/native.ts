@@ -82,7 +82,8 @@ export async function checkDesktopRendererAbi() {
 	return {
 		abi,
 		rendererGeneration: build.rendererGeneration,
-		agentExportFolder: build.rendererFeatures?.includes('agent-export-folder') === true
+		agentExportFolder: build.rendererFeatures?.includes('agent-export-folder') === true,
+		agentExportReplay: build.rendererFeatures?.includes('agent-export-replay') === true
 	};
 }
 

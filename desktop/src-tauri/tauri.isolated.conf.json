@@ -23,7 +23,7 @@
             "allow-desktop-register-client", "allow-desktop-setup",
             "allow-desktop-set-locale",
             "allow-desktop-export-folder-status", "allow-desktop-choose-export-folder",
-            "allow-desktop-remove-export-folder", "allow-desktop-write-export-zip"
+            "allow-desktop-remove-export-folder", "allow-desktop-write-export-zip", "allow-desktop-recover-export-zip"
           ]
         },
         {
@@ -44,7 +44,7 @@
             "allow-desktop-set-enabled", "allow-desktop-register-client", "allow-desktop-setup",
             "allow-desktop-set-locale",
             "allow-desktop-export-folder-status", "allow-desktop-choose-export-folder",
-            "allow-desktop-remove-export-folder", "allow-desktop-write-export-zip"
+            "allow-desktop-remove-export-folder", "allow-desktop-write-export-zip", "allow-desktop-recover-export-zip"
           ]
         }
       ]

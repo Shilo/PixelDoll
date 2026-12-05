@@ -1,4 +1,4 @@
-use cap_fs_ext::MetadataExt;
+use cap_fs_ext::{FollowSymlinks, MetadataExt, OpenOptionsFollowExt};
 use cap_std::{
     ambient_authority,
     fs::{Dir, OpenOptions},
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{self, Seek, Write},
+    io::{self, Read, Seek, Write},
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -65,12 +65,55 @@ pub struct FolderStatus {
     ready: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Delivery {
     filename: String,
     size_bytes: u64,
     sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportRequest {
+    id: Uuid,
+    fingerprint: String,
+}
+
+impl ExportRequest {
+    fn receipt_path(&self, grant_path: &Path) -> Result<PathBuf, &'static str> {
+        if self.id.get_version() != Some(uuid::Version::Random)
+            || self.fingerprint.len() != 64
+            || !self
+                .fingerprint
+                .bytes()
+                .all(|digit| digit.is_ascii_hexdigit())
+        {
+            return Err("invalid_export_zip");
+        }
+        Ok(grant_path
+            .with_file_name("agent-export-receipts")
+            .join(format!("{}.json", self.id)))
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportReceipt {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    replayed: Option<bool>,
+    #[serde(flatten)]
+    delivery: Delivery,
+    recovery: bool,
+    has_notes: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedExport {
+    fingerprint: String,
+    grant: Uuid,
+    receipt: ExportReceipt,
 }
 
 fn grant_path(app: &AppHandle) -> Result<PathBuf, &'static str> {
@@ -95,9 +138,13 @@ fn read_grant(path: &Path) -> Result<Option<Grant>, &'static str> {
 }
 
 fn store_grant(path: &Path, grant: &Grant) -> Result<(), &'static str> {
+    store_record(path, grant)
+}
+
+fn store_record(path: &Path, value: &impl Serialize) -> Result<(), &'static str> {
     let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or(UNAVAILABLE)?)
         .map_err(|_| UNAVAILABLE)?;
-    serde_json::to_writer(&mut file, grant).map_err(|_| UNAVAILABLE)?;
+    serde_json::to_writer(&mut file, value).map_err(|_| UNAVAILABLE)?;
     file.as_file().sync_all().map_err(|_| UNAVAILABLE)?;
     file.persist(path).map_err(|_| UNAVAILABLE)?;
     Ok(())
@@ -259,7 +306,12 @@ fn publish_new(dir: &Dir, staged: &str, filename: &str) -> Result<String, &'stat
     Err("export_file_exists")
 }
 
-fn write_zip(dir: &Dir, filename: &str, bytes: &[u8]) -> Result<Delivery, &'static str> {
+fn stage_zip<T>(
+    dir: &Dir,
+    filename: &str,
+    bytes: &[u8],
+    publish: impl FnOnce(&str, Delivery) -> Result<T, &'static str>,
+) -> Result<T, &'static str> {
     if !zip_name(filename) || bytes.len() > MAX_PACKAGE || !bytes.starts_with(b"PK\x03\x04") {
         return Err("invalid_export_zip");
     }
@@ -280,18 +332,151 @@ fn write_zip(dir: &Dir, filename: &str, bytes: &[u8]) -> Result<Delivery, &'stat
         if size_bytes != bytes.len() as u64 || verified != Sha256::digest(bytes) {
             return Err("export_verification_failed");
         }
-        let filename = publish_new(dir, &staged, filename)?;
-        Ok(Delivery {
-            filename,
-            size_bytes,
-            sha256: format!("{verified:x}"),
-        })
+        publish(
+            &staged,
+            Delivery {
+                filename: filename.to_owned(),
+                size_bytes,
+                sha256: format!("{verified:x}"),
+            },
+        )
     })();
     drop(file);
     if let Err(error) = dir.remove_file(&staged) {
         eprintln!("PixelDoll could not remove an export staging file: {error}");
     }
     result
+}
+
+fn recover_export(
+    path: &Path,
+    request: &ExportRequest,
+    grant: &Grant,
+    dir: &Dir,
+) -> Result<Option<ExportReceipt>, &'static str> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(UNAVAILABLE),
+    };
+    let saved: SavedExport = serde_json::from_slice(&bytes).map_err(|_| UNAVAILABLE)?;
+    if saved.fingerprint != request.fingerprint {
+        return Err("export_request_mismatch");
+    }
+    if saved.grant != grant.id {
+        return Err(EXPIRED);
+    }
+    let mut receipt = saved.receipt;
+    let delivery = &receipt.delivery;
+    if !zip_name(&delivery.filename) || delivery.size_bytes > MAX_PACKAGE as u64 {
+        return Err(UNAVAILABLE);
+    }
+    let metadata = dir.symlink_metadata(&delivery.filename).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            "export_receipt_missing"
+        } else {
+            UNAVAILABLE
+        }
+    })?;
+    if !metadata.is_file() || metadata.len() != delivery.size_bytes {
+        return Err("export_receipt_changed");
+    }
+    let file = dir
+        .open_with(
+            &delivery.filename,
+            OpenOptions::new().read(true).follow(FollowSymlinks::No),
+        )
+        .map_err(|_| UNAVAILABLE)?;
+    let mut hash = Sha256::new();
+    let size =
+        io::copy(&mut file.take(delivery.size_bytes + 1), &mut hash).map_err(|_| UNAVAILABLE)?;
+    if size != delivery.size_bytes || format!("{:x}", hash.finalize()) != delivery.sha256 {
+        return Err("export_receipt_changed");
+    }
+    receipt.replayed = Some(true);
+    Ok(Some(receipt))
+}
+
+fn write_export(
+    dir: &Dir,
+    filename: &str,
+    bytes: &[u8],
+    (recovery, has_notes): (bool, bool),
+    replay: Option<(&Path, &ExportRequest, &Grant)>,
+) -> Result<ExportReceipt, &'static str> {
+    if let Some((path, request, grant)) = replay {
+        if let Some(receipt) = recover_export(path, request, grant, dir)? {
+            return Ok(receipt);
+        }
+    }
+    stage_zip(dir, filename, bytes, |staged, mut delivery| {
+        let Some((path, request, grant)) = replay else {
+            delivery.filename = publish_new(dir, staged, filename)?;
+            return Ok(ExportReceipt {
+                replayed: None,
+                delivery,
+                recovery,
+                has_notes,
+            });
+        };
+        // Keep one name for this request, even if Studio loses the reply after the link succeeds.
+        let extension = if filename.ends_with(".pixeldoll.zip") {
+            ".pixeldoll.zip"
+        } else {
+            ".zip"
+        };
+        let stem = &filename[..filename.len() - extension.len()];
+        let suffix = format!(" ({}){extension}", request.id);
+        let mut end = stem.len().min(255 - suffix.len());
+        while !stem.is_char_boundary(end) {
+            end -= 1;
+        }
+        delivery.filename = format!("{}{suffix}", &stem[..end]);
+        let receipt = ExportReceipt {
+            replayed: None,
+            delivery,
+            recovery,
+            has_notes,
+        };
+        let saved = SavedExport {
+            fingerprint: request.fingerprint.clone(),
+            grant: grant.id,
+            receipt,
+        };
+        fs::create_dir_all(path.parent().ok_or(UNAVAILABLE)?).map_err(|_| UNAVAILABLE)?;
+        // Persist before publishing so a crash after publication cannot lead to a second file.
+        store_record(path, &saved)?;
+        dir.hard_link(staged, dir, &saved.receipt.delivery.filename)
+            .map_err(|error| {
+                if error.kind() == io::ErrorKind::AlreadyExists {
+                    "export_receipt_changed"
+                } else {
+                    UNAVAILABLE
+                }
+            })?;
+        Ok(saved.receipt)
+    })
+}
+
+#[tauri::command]
+pub async fn desktop_recover_export_zip(
+    window: WebviewWindow,
+    grant_id: Uuid,
+    request: ExportRequest,
+) -> Result<Option<ExportReceipt>, &'static str> {
+    folder_work(&window, move |app, _| {
+        let path = grant_path(app)?;
+        let grant = read_grant(&path)?
+            .filter(|grant| grant.id == grant_id)
+            .ok_or(EXPIRED)?;
+        recover_export(
+            &request.receipt_path(&path)?,
+            &request,
+            &grant,
+            &grant.reopen()?,
+        )
+    })
+    .await
 }
 
 fn package_bytes(body: &InvokeBody) -> Result<Vec<u8>, &'static str> {
@@ -314,7 +499,7 @@ fn package_bytes(body: &InvokeBody) -> Result<Vec<u8>, &'static str> {
 pub async fn desktop_write_export_zip(
     window: WebviewWindow,
     request: Request<'_>,
-) -> Result<Delivery, &'static str> {
+) -> Result<ExportReceipt, &'static str> {
     if window.label() != crate::MAIN {
         return Err(UNAVAILABLE);
     }
@@ -334,12 +519,41 @@ pub async fn desktop_write_export_zip(
     if !zip_name(&filename) {
         return Err("invalid_export_zip");
     }
+    let replay = match (
+        header("x-pixeldoll-request"),
+        header("x-pixeldoll-fingerprint"),
+    ) {
+        (None, None) => None,
+        (Some(id), Some(fingerprint)) => Some(ExportRequest {
+            id: Uuid::parse_str(id).map_err(|_| "invalid_export_zip")?,
+            fingerprint: fingerprint.to_owned(),
+        }),
+        _ => return Err("invalid_export_zip"),
+    };
+    let flags = (
+        header("x-pixeldoll-recovery") == Some("1"),
+        header("x-pixeldoll-notes") == Some("1"),
+    );
     let bytes = package_bytes(request.body())?;
     folder_work(&window, move |app, _| {
-        let grant = read_grant(&grant_path(app)?)?
+        let path = grant_path(app)?;
+        let grant = read_grant(&path)?
             .filter(|grant| grant.id == id)
             .ok_or(EXPIRED)?;
-        write_zip(&grant.reopen()?, &filename, &bytes)
+        let receipt_path = replay
+            .as_ref()
+            .map(|request| request.receipt_path(&path))
+            .transpose()?;
+        write_export(
+            &grant.reopen()?,
+            &filename,
+            &bytes,
+            flags,
+            receipt_path
+                .as_deref()
+                .zip(replay.as_ref())
+                .map(|(path, request)| (path, request, &grant)),
+        )
     })
     .await
 }
@@ -347,6 +561,79 @@ pub async fn desktop_write_export_zip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn write_zip(dir: &Dir, filename: &str, bytes: &[u8]) -> Result<Delivery, &'static str> {
+        write_export(dir, filename, bytes, (false, false), None).map(|receipt| receipt.delivery)
+    }
+
+    #[test]
+    fn a_recorded_export_recovers_one_file_and_refuses_a_missing_or_changed_file() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("exports");
+        fs::create_dir(&folder).unwrap();
+        let grant = Grant::choose(&folder).unwrap();
+        let dir = grant.reopen().unwrap();
+        let request = ExportRequest {
+            id: Uuid::new_v4(),
+            fingerprint: "a".repeat(64),
+        };
+        let path = request
+            .receipt_path(&root.path().join("grant.json"))
+            .unwrap();
+        let replay = Some((path.as_path(), &request, &grant));
+        let original = write_export(
+            &dir,
+            "look.pixeldoll.zip",
+            b"PK\x03\x04original",
+            (true, true),
+            replay,
+        )
+        .unwrap();
+        let retry = write_export(
+            &dir,
+            "changed-name.zip",
+            b"PK\x03\x04different",
+            (false, false),
+            replay,
+        )
+        .unwrap();
+        assert_eq!(retry.replayed, Some(true));
+        assert!(retry.recovery && retry.has_notes);
+        assert_eq!(original.delivery.filename, retry.delivery.filename);
+        assert_eq!(original.delivery.sha256, retry.delivery.sha256);
+        assert_eq!(dir.entries().unwrap().count(), 1);
+        let other = ExportRequest {
+            id: request.id,
+            fingerprint: "b".repeat(64),
+        };
+        assert!(matches!(
+            recover_export(&path, &other, &grant, &dir),
+            Err("export_request_mismatch")
+        ));
+        let new_grant = Grant::choose(&folder).unwrap();
+        assert!(matches!(
+            recover_export(&path, &request, &new_grant, &dir),
+            Err(EXPIRED)
+        ));
+        dir.write(&original.delivery.filename, b"PK\x03\x04modified")
+            .unwrap();
+        assert!(matches!(
+            recover_export(&path, &request, &grant, &dir),
+            Err("export_receipt_changed")
+        ));
+        dir.remove_file(&original.delivery.filename).unwrap();
+        assert!(matches!(
+            write_export(
+                &dir,
+                "look.zip",
+                b"PK\x03\x04original",
+                (false, false),
+                replay
+            ),
+            Err("export_receipt_missing")
+        ));
+        assert_eq!(dir.entries().unwrap().count(), 0);
+    }
 
     #[test]
     fn verifies_bytes_without_replacing_existing_exports() {

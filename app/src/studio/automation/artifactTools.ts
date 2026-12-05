@@ -1,6 +1,11 @@
 import { saveArtifact, savePicker } from '../../desktop/artifactSave.ts';
-import { approvedExportFolder, writeExportZip } from '../../desktop/agentExport.ts';
+import {
+	approvedExportFolder,
+	recoverExportZip,
+	writeExportZip
+} from '../../desktop/agentExport.ts';
 import { downloadFilename } from '../../lib/export/download-filename.ts';
+import { sha256, stableStringify } from '../../lib/image/hash.ts';
 import { playbackClips } from '../../lib/runtime/timeline.js';
 import type { Engine } from '../../lib/store/manifest.ts';
 import { displayMove } from '../displayMove.ts';
@@ -19,12 +24,17 @@ import {
 } from '../shareMedia.ts';
 import { doc, ui, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
+import { AgentError, checkAbort, UUID_V4, type ToolHandler, type ToolResult } from './contract.ts';
 import { listed, savedOutfitSource } from './freeTools.ts';
 
 type ZipDelivery = NonNullable<Parameters<typeof downloadCharacterZip>[3]>;
 type ZipArtifact = Parameters<ZipDelivery>[0];
-type SavedZip = Awaited<ReturnType<typeof saveArtifact>> & { sha256?: string };
+type SavedZip = Awaited<ReturnType<typeof saveArtifact>> & {
+	sha256?: string;
+	recovery?: boolean;
+	hasNotes?: boolean;
+	replayed?: boolean;
+};
 
 function zipPicker(signal: AbortSignal, clientName?: string) {
 	const picker = savePicker();
@@ -41,19 +51,20 @@ async function confirmedZip(
 	let delivered: (SavedZip & { hasNotes: boolean }) | undefined;
 	const status = await build(async (artifact) => {
 		delivered = {
-			...(await write(artifact)),
-			hasNotes: artifact.hasNotes
+			hasNotes: artifact.hasNotes,
+			...(await write(artifact))
 		};
 	});
 	if (status === 'pending') return { data: { result: status, ...scope } };
 	if (status === 'canceled') checkAbort(signal);
 	if (!delivered || (status !== 'saved' && status !== 'recovery'))
 		throw new AgentError('PixelDoll could not prepare the ZIP.', 'failed');
+	const { recovery, ...receipt } = delivered;
 	return {
 		data: {
-			result: status === 'recovery' ? 'recovery_saved' : 'saved',
+			result: (recovery ?? status === 'recovery') ? 'recovery_saved' : 'saved',
 			...scope,
-			...delivered
+			...receipt
 		}
 	};
 }
@@ -64,25 +75,65 @@ export const exportCharacterToDestination: ToolHandler = async (
 	_session,
 	clientName
 ) => {
-	const grantId = args.delivery === 'folder' ? await approvedExportFolder() : undefined;
+	const requestId = args.requestId as string | undefined;
+	if (
+		requestId !== undefined &&
+		(!UUID_V4.test(requestId) || args.delivery !== 'folder' || !args.characterId)
+	)
+		throw new AgentError(
+			'A UUID v4 requestId requires folder delivery and an explicit characterId.',
+			'invalid'
+		);
+	const requestedEngine = args.engine as Engine | undefined;
+	const outfitId = args.outfitId as string | undefined;
+	const grantId =
+		args.delivery === 'folder' ? await approvedExportFolder(requestId !== undefined) : undefined;
+	const request = requestId && {
+		id: requestId.toLowerCase(),
+		fingerprint: await sha256(
+			stableStringify({ characterId: args.characterId, engine: requestedEngine, outfitId })
+		)
+	};
+	const exportScope = (characterId: string) => ({
+		characterId,
+		engine: requestedEngine ?? 'generic',
+		...(outfitId && { outfitId }),
+		...(request && { requestId: request.id })
+	});
+	if (request && grantId) {
+		checkAbort(signal);
+		const recovered = await recoverExportZip(grantId, request);
+		checkAbort(signal);
+		if (recovered) {
+			const { recovery, ...receipt } = recovered;
+			return {
+				data: {
+					result: recovery ? 'recovery_saved' : 'saved',
+					...exportScope(String(args.characterId)),
+					...receipt
+				}
+			};
+		}
+	}
 	const write = grantId
-		? ({ filename, bytes }: ZipArtifact) => writeExportZip(grantId, filename, bytes, signal)
+		? ({ filename, bytes, recovery, hasNotes }: ZipArtifact) =>
+				writeExportZip(
+					grantId,
+					filename,
+					bytes,
+					signal,
+					request ? { request, recovery, hasNotes } : undefined
+				)
 		: zipPicker(signal, clientName);
 	await ready(signal);
 	const characterId = String(args.characterId || doc.id);
 	await listed(characterId);
 	checkAbort(signal);
-	const requestedEngine = args.engine as Engine | undefined;
-	const outfitId = args.outfitId as string | undefined;
 	const source = outfitId ? await savedOutfitSource(characterId, outfitId, signal) : undefined;
-	return confirmedZip(
-		write,
-		{ characterId, engine: requestedEngine ?? 'generic', ...(outfitId && { outfitId }) },
-		signal,
-		(deliver) =>
-			outfitId && source
-				? downloadOutfitZip(outfitId, { source, engine: requestedEngine, signal, deliver })
-				: downloadCharacterZip(characterId, requestedEngine, signal, deliver)
+	return confirmedZip(write, exportScope(characterId), signal, (deliver) =>
+		outfitId && source
+			? downloadOutfitZip(outfitId, { source, engine: requestedEngine, signal, deliver })
+			: downloadCharacterZip(characterId, requestedEngine, signal, deliver)
 	);
 };
 

@@ -23,6 +23,7 @@ fn main() {
         "desktop_choose_export_folder",
         "desktop_remove_export_folder",
         "desktop_write_export_zip",
+        "desktop_recover_export_zip",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("Build PixelDoll desktop command manifest");

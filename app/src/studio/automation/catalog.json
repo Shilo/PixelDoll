@@ -790,6 +790,11 @@
 					"enum": ["download", "picker", "folder"],
 					"description": "Use picker for a confirmed save or folder to save and verify a new ZIP without another picker. Folder exports never overwrite an existing file."
 				},
+				"requestId": {
+					"type": "string",
+					"description": "UUID v4 for exact retry recovery. Requires folder delivery and an explicit characterId. Repeat the same arguments and ID after a lost response to recover the original verified file.",
+					"maxLength": 36
+				},
 				"characterId": {
 					"type": "string",
 					"description": "Character id from list_characters. Omit for the character open in the Studio. Reading another character never opens it.",

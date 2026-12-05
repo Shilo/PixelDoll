@@ -139,6 +139,40 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 	});
 });
 
+test('folder export recovers the original ZIP result without rebuilding the character', async () => {
+	const receipt = {
+		filename: archive.filename,
+		sizeBytes: archive.bytes.length,
+		sha256: 'a'.repeat(64),
+		recovery: true,
+		hasNotes: true,
+		replayed: true
+	};
+	const id = 'abc12345-67ab-4def-8012-123456789abc';
+	invoke
+		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-replay'] })
+		.mockResolvedValueOnce({ id: 'chosen-grant', ready: true })
+		.mockResolvedValueOnce(receipt);
+	const result = await exportCharacterToDestination(
+		{ characterId: 'saved', engine: 'godot', delivery: 'folder', requestId: id },
+		new AbortController().signal
+	);
+	expect(invoke).toHaveBeenLastCalledWith('desktop_recover_export_zip', {
+		grantId: 'chosen-grant',
+		request: { id, fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) }
+	});
+	expect(ready).not.toHaveBeenCalled();
+	expect(download).not.toHaveBeenCalled();
+	const { recovery: _recovery, ...delivery } = receipt;
+	expect(result.data).toEqual({
+		...delivery,
+		result: 'recovery_saved',
+		engine: 'godot',
+		characterId: 'saved',
+		requestId: id
+	});
+});
+
 test('ZIP reports the picked filename only after the staged write closes', async () => {
 	let confirmWrite!: () => void;
 	close.mockReturnValue(new Promise<void>((resolve) => (confirmWrite = resolve)));

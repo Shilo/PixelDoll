@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { extname, isAbsolute, join, relative } from 'node:path';
@@ -1184,6 +1184,20 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(createHash('sha256').update(secondOutput).digest('hex'), numbered.sha256);
 	assert.deepEqual(await readFile(join(f.root, 'fixture-exports', delivered.filename)), output);
 	t.diagnostic('MCP delivered a verified engine ZIP without a picker and preserved the file on a name collision.');
+	const exportArgs = {
+		characterId: demo.id, engine: 'godot', delivery: 'folder', requestId: randomUUID()
+	};
+	const savedZip = data(await runTool(b, 'export_character', exportArgs));
+	assert.equal(savedZip.result, 'saved');
+	const exportDir = join(f.root, 'fixture-exports');
+	const filesBeforeRetry = (await readdir(exportDir)).sort();
+	const savedBytes = await readFile(join(exportDir, savedZip.filename));
+	assert.equal(createHash('sha256').update(savedBytes).digest('hex'), savedZip.sha256);
+	const recoveredZip = data(await runTool(a, 'export_character', exportArgs));
+	assert.deepEqual(recoveredZip, { ...savedZip, replayed: true });
+	errorMatching(await runTool(a, 'export_character', { ...exportArgs, engine: 'phaser' }), /belongs to another ZIP export/i);
+	assert.deepEqual((await readdir(exportDir)).sort(), filesBeforeRetry);
+	t.diagnostic('A second MCP connection recovered the verified ZIP without writing another file.');
 	const projectFolder = data(await runTool(b, 'get_project_folder', { characterId }));
 	assert.equal(projectFolder.linked, false, 'A new copy has no linked project folder.');
 	errorMatching(await runTool(b, 'import_local_character', { path: 'forbidden.zip' }), /unknown property/i);
@@ -1195,6 +1209,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	})`);
 	const selectedZip = join(f.root, 'selected.pixeldoll.zip');
 	await writeFile(selectedZip, Buffer.from(archiveBytes, 'base64'));
+	assert.equal(data(await runTool(b, 'list_characters')).open, characterId, 'The saved copy is open before asking for the import picker.');
 	const importResult = runTool(b, 'import_local_character').then(
 		(result) => ({ result }),
 		(error) => ({ error })
@@ -1205,6 +1220,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		});
 		return result.objectId;
 	});
+	assert.equal(data(await runTool(b, 'list_characters')).open, characterId, 'Opening the import picker keeps the saved copy open.');
 	const captureDirectory = process.env.PIXELDOLL_DESKTOP_TEST_CAPTURE;
 	if (captureDirectory) {
 		await mkdir(captureDirectory, { recursive: true });

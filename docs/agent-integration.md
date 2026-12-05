@@ -36,6 +36,8 @@ On desktop with a supported save picker, pass `delivery: "picker"` to confirm a 
 
 When `export_character` lists `delivery: "folder"`, the owner can choose an **Export folder** in **Settings > AI apps**. Folder delivery writes and reads back a ZIP of up to 64 MiB, then returns the filename, byte count, and SHA-256. If the name is already in use, PixelDoll adds a number and returns the name it used. The folder's filesystem must support hard links for publishing without overwrites. Removing access prevents exports that have yet to start writing.
 
+When folder export also lists `requestId`, pass a fresh UUID v4 with an explicit `characterId`. PixelDoll includes the ID in the filename. If the reply is lost, repeat the same arguments and ID under the same folder grant to verify the existing ZIP and recover its receipt with `replayed: true`. If the ZIP was removed, changed, or interrupted before publication, check the folder before starting a new export with a fresh ID.
+
 `import_local_character` imports one character ZIP and returns its new library ID. If **Settings > AI apps** offers **Approved folder**, the owner can choose a folder and the agent can pass a ZIP's `fileName` from that folder without a picker while permission is active. If permission expires, use **Reconnect folder**. Removing access waits for an import already saving and prevents later imports from using that grant.
 
 Call `inspect_local_character_zip` to get the checksum and Wardrobe item IDs. Pass `nextItemOffset` as `itemOffset` to inspect more items. To import just some items, pass the checksum as `archiveSha256` and their IDs as `itemIds` to `import_local_character`. Use an empty list for a body-only import.
