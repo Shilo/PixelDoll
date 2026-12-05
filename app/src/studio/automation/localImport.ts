@@ -20,7 +20,7 @@ import {
 	type ImportKind
 } from '../state.svelte.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
+import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
 
 async function readZip(file: File, signal: AbortSignal) {
 	if (!/\.zip$/i.test(file.name))
@@ -49,7 +49,7 @@ const describeWarnings = (warnings: string[]) => ({
 	warningCount: warnings.length
 });
 
-export const inspectLocalCharacterZip: ToolHandler = async (args, signal) => {
+export const inspectLocalCharacterZip: ToolHandler = async (args, signal): Promise<ToolResult> => {
 	await ready(signal);
 	const { readAgentZip } = await import('../../desktop/agentFolder.ts');
 	const { file } = await readAgentZip(args.fileName as string, signal);
