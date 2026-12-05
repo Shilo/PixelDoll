@@ -290,17 +290,24 @@ export type DressedRecord = StoredProject & {
 
 /** Remove items with their materials (links to them dropped), outfit entries and color choices. The base is never removed. */
 export function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
-	const m = rec.manifest;
+	removeManifestItems(rec.manifest, itemIds, rec.dress?.current);
+	rec.savedAt = new Date().toISOString();
+}
+
+export function removeManifestItems(
+	m: Manifest,
+	itemIds: ReadonlySet<string>,
+	current?: Pick<Preset, 'items' | 'variants'>
+) {
 	const materials = new Set(m.materials.filter((x) => itemIds.has(x.owner)).map((x) => x.id));
 	m.items = m.items.filter((i) => i.id === m.rig.baseItem || !itemIds.has(i.id));
 	m.materials = m.materials.filter((x) => !materials.has(x.id));
 	for (const mat of m.materials) if (mat.linkTo && materials.has(mat.linkTo)) delete mat.linkTo;
-	for (const preset of [...m.presets, ...(rec.dress?.current ? [rec.dress.current] : [])]) {
+	for (const preset of [...m.presets, ...(current ? [current] : [])]) {
 		for (const slot of Object.keys(preset.items))
 			if (itemIds.has(preset.items[slot]!)) preset.items[slot] = null;
 		for (const material of materials) delete preset.variants[material];
 	}
-	rec.savedAt = new Date().toISOString();
 }
 
 /** Point outfits and the current look at a replacement item, so removing the old one keeps them dressed. */

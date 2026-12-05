@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { installWorkspaceCopy } from '../../src/lib/store/db.ts';
+import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
+import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { MAX_ZIP_BYTES, zip as packZip } from '../../src/lib/store/zip.ts';
 import {
@@ -59,6 +61,7 @@ const run = (controller = new AbortController()) => importLocalCharacter({}, con
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	readAgentZip.mockReset();
 	projects.clear();
 	blobs.clear();
 	doc.id = 'saved';
@@ -134,12 +137,16 @@ test('a ZIP selection is bound to the inspected bytes and imports only the reque
 	const alternate = await inspectLocalCharacterZip({ ...input, standingStateId: 'ready' }, signal);
 	expect(alternate.data).toMatchObject({
 		standingStateId: 'ready',
-		scope: 'standing-and-compatibility',
+		scope: 'standing-items-and-compatibility',
 		states: expect.arrayContaining([
 			expect.objectContaining({ id: 'rest', poseCompatible: true, movesCompatible: true }),
 			expect.objectContaining({ id: 'side', poseCompatible: false, movesCompatible: false })
 		])
 	});
+	readAgentZip.mockResolvedValueOnce({ file, commit });
+	await expect(
+		inspectLocalCharacterZip({ ...input, standingStateId: 'missing' }, signal)
+	).rejects.toMatchObject({ code: 'not_found' });
 	expect(projects.size).toBe(0);
 	expect(commit).not.toHaveBeenCalled();
 	const { archiveSha256 } = inspection.data as { archiveSha256: string };
@@ -188,6 +195,59 @@ test('a ZIP selection is bound to the inspected bytes and imports only the reque
 	expect(saved.manifest.rig.animations.map(({ id }) => id)).not.toContain('move-rest');
 	expect(saved.manifest.rig.animations.map(({ id }) => id)).not.toContain('move-ready');
 	expect(pickFile).not.toHaveBeenCalled();
+});
+
+test('selects exact Wardrobe items without saving excluded outfit entries or image blobs', async () => {
+	const { project } = await readCharacterZip(bytes);
+	const { manifest, images } = project;
+	const body = manifest.items.find(({ id }) => id === manifest.rig.baseItem)!;
+	const aLayer = body.layers[0];
+	const original = images.get(aLayer.cells!.default.south![0]!)!;
+	const removedImage = structuredClone(original);
+	const opaque = removedImage.data.findIndex((value, i) => i % 4 === 3 && value === 255);
+	removedImage.data[opaque - 3] = removedImage.data[opaque - 3]! ^ 1;
+	const removedHash = await cellHash(removedImage);
+	images.set(removedHash, removedImage);
+	for (const [id, name, slot, z, category] of [
+		['hat', 'Hat', 'head', 130, 'rigid'],
+		['cape', 'Cape', 'back', 90, 'worn']
+	] as const) {
+		manifest.slots.push({ id: slot, z, class: category });
+		const item = { ...structuredClone(body), id, name, slot, materials: [] };
+		if (id === 'cape') item.layers[0].cells!.default.south = [removedHash];
+		manifest.items.push(item);
+		manifest.presets[0].items[slot] = id;
+	}
+	const data = await packZip(await projectEntries(project));
+	const file = new File([new Uint8Array(data)], 'wardrobe.zip');
+	const fileArg = { fileName: file.name };
+	const { signal } = new AbortController();
+	const commit = vi.fn((save: () => Promise<string>) => save());
+	readAgentZip.mockResolvedValue({ file, commit });
+	const preview = await inspectLocalCharacterZip(fileArg, signal);
+	expect(preview.data).toMatchObject({
+		items: [
+			{ id: 'hat', name: 'Hat', slot: 'head' },
+			{ id: 'cape', name: 'Cape', slot: 'back' }
+		],
+		itemCount: 2
+	});
+	const { archiveSha256 } = preview.data as { archiveSha256: string };
+	await expect(
+		importLocalCharacter({ ...fileArg, archiveSha256, itemIds: ['missing'] }, signal)
+	).rejects.toMatchObject({ code: 'not_found' });
+	expect(commit).not.toHaveBeenCalled();
+
+	const result = await importLocalCharacter(
+		{ ...fileArg, archiveSha256, itemIds: ['hat'] },
+		signal
+	);
+	expect(result.data).toMatchObject({ review: { itemCount: 1, items: [{ id: 'hat' }] } });
+	const [saved] = projects.values();
+	expect(saved.manifest.items.map(({ id }) => id)).toEqual([body.id, 'hat']);
+	expect(saved.manifest.presets[0].items.head).toBe('hat');
+	expect(saved.manifest.presets[0].items.back).toBeNull();
+	expect(blobs.has(removedHash.slice(7))).toBe(false);
 });
 
 test('rejects non-desktop calls and respects cancellation without reading a file', async () => {

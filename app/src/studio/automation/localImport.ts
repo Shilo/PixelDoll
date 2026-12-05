@@ -5,8 +5,10 @@ import {
 	CharacterImportError,
 	readCharacterZip,
 	saveImportedCharacter,
+	scopeImportedItems,
 	type CharacterImportState
 } from '../../lib/store/import.ts';
+import type { Manifest } from '../../lib/store/manifest.ts';
 import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
 import {
 	doc,
@@ -50,6 +52,22 @@ const describeWarnings = (warnings: string[]) => ({
 	warningCount: warnings.length
 });
 
+function itemPage(manifest: Manifest, offset = 0) {
+	const items = manifest.items.filter(
+		(item) => item.id !== manifest.rig.baseItem && !item.variantOf
+	);
+	const pageSize = 50;
+	return {
+		items: items.slice(offset, offset + pageSize).map(({ id, name, slot }) => ({
+			id,
+			name: name.slice(0, 160),
+			slot
+		})),
+		itemCount: items.length,
+		nextItemOffset: offset + pageSize < items.length ? offset + pageSize : null
+	};
+}
+
 export const inspectLocalCharacterZip: ToolHandler = async (args, signal): Promise<ToolResult> => {
 	await ready(signal);
 	const { readAgentZip } = await import('../../desktop/agentFolder.ts');
@@ -66,10 +84,11 @@ export const inspectLocalCharacterZip: ToolHandler = async (args, signal): Promi
 		return {
 			data: {
 				archiveSha256,
-				scope: 'standing-and-compatibility',
+				scope: 'standing-items-and-compatibility',
 				name: imported.project.manifest.name.slice(0, 160),
 				standingStateId: imported.stateId ?? null,
 				states: describeStates(imported.states ?? []),
+				...itemPage(imported.project.manifest, args.itemOffset as number | undefined),
 				...describeWarnings(imported.warnings)
 			}
 		};
@@ -99,10 +118,11 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 		);
 	const selection = args.selection as
 		{ standingStateId: string; moveStateIds: string[]; poseStateIds: string[] } | undefined;
+	const itemIds = args.itemIds as string[] | undefined;
 	const archiveSha256 = args.archiveSha256 as string | undefined;
-	if ((selection || archiveSha256 !== undefined) && typeof args.fileName !== 'string')
+	if ((selection || itemIds || archiveSha256 !== undefined) && typeof args.fileName !== 'string')
 		throw new AgentError('These options require a ZIP in the approved folder.');
-	if (selection && archiveSha256 === undefined)
+	if ((selection || itemIds) && archiveSha256 === undefined)
 		throw new AgentError('Pass the archiveSha256 returned by inspect_local_character_zip.');
 	if (archiveSha256 !== undefined && !/^[0-9a-f]{64}$/i.test(archiveSha256))
 		throw new AgentError('archiveSha256 must be a 64-character hexadecimal checksum.');
@@ -128,7 +148,7 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 				'not_ready'
 			);
 		checkAbort(signal);
-		const imported = await readCharacterZip(
+		let imported = await readCharacterZip(
 			bytes,
 			selection?.standingStateId,
 			selection?.moveStateIds ?? 'all',
@@ -137,6 +157,25 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 		checkAbort(signal);
 		if (selection && (!imported.stateId || !imported.states?.length))
 			throw new AgentError('This ZIP does not include a selectable PixelLab State list.');
+		if (itemIds) {
+			const { items, rig } = imported.project.manifest;
+			const available = new Set(
+				items.filter((item) => item.id !== rig.baseItem && !item.variantOf).map(({ id }) => id)
+			);
+			const missing = itemIds.find((id) => !available.has(id));
+			if (missing !== undefined)
+				throw new AgentError(
+					`No selectable Wardrobe item with ID “${missing}” in this import.`,
+					'not_found'
+				);
+			const scoped = await scopeImportedItems(imported, itemIds);
+			checkAbort(signal);
+			if (!scoped)
+				throw new AgentError(
+					'This item selection could not preserve the character and its fitting data.'
+				);
+			imported = scoped;
+		}
 		if (folderZip) {
 			const clips = imported.project.manifest.rig.animations;
 			review = {
@@ -147,6 +186,7 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 					kind: kind ?? 'move'
 				})),
 				clipCount: clips.length,
+				...itemPage(imported.project.manifest),
 				...describeWarnings(imported.warnings)
 			};
 		}

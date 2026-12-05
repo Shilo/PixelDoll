@@ -1240,10 +1240,11 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			...folderZip, archiveSha256: '0'.repeat(64)
 		}), /does not match the inspected checksum/i);
 		const direct = data(await runTool(b, 'import_local_character', {
-			...folderZip, archiveSha256: inspection.archiveSha256
+			...folderZip, archiveSha256: inspection.archiveSha256, itemIds: []
 		}));
 		assert.notEqual(direct.characterId, importedId);
 		assert.equal(direct.libraryRefreshed, true);
+		assert.equal(direct.review.itemCount, 0, 'An explicit empty Wardrobe selection saves only the body.');
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
 		await cdp.invoke('desktop_show', { settings: true });
 		await until('the folder revoke action', () => cdp.evaluate(`(() => {

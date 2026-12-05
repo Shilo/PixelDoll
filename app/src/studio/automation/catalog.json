@@ -1111,7 +1111,7 @@
 	{
 		"name": "inspect_local_character_zip",
 		"title": "Inspect a character ZIP",
-		"description": "Read the checksum and check pose and Move compatibility in a ZIP from the approved desktop folder without importing it. Compatibility is relative to the returned standingStateId. Inspect again with another standingStateId to consider that choice. Use the checksum with import_local_character.",
+		"description": "Read the checksum, Wardrobe items, and State compatibility in a ZIP from the approved desktop folder without importing it. Compatibility is relative to the returned standingStateId. Inspect again with another standingStateId to consider that choice. Use the checksum with import_local_character.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["fileName"],
@@ -1127,6 +1127,12 @@
 					"minLength": 1,
 					"maxLength": 128,
 					"description": "State to evaluate as the standing artwork. Omit to inspect the archive's default."
+				},
+				"itemOffset": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 1000,
+					"description": "Use nextItemOffset from an inspection to read more Wardrobe items."
 				}
 			},
 			"additionalProperties": false
@@ -1142,7 +1148,7 @@
 	{
 		"name": "import_local_character",
 		"title": "Import character from a ZIP",
-		"description": "Desktop only. Import a character ZIP as a new character and return its library ID. Omit fileName to use the picker. With an approved folder, inspect the ZIP first to choose the standing State, extra poses, and Move sources. This uses no generations. Call only once per intended copy.",
+		"description": "Desktop only. Import a character ZIP as a new character and return its library ID. Omit fileName to use the picker. With an approved folder, inspect the ZIP first to choose Wardrobe items, the standing State, extra poses, and Move sources. This uses no generations. Call only once per intended copy.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1156,7 +1162,13 @@
 					"type": "string",
 					"minLength": 64,
 					"maxLength": 64,
-					"description": "The exact checksum returned by inspect_local_character_zip. Required with selection."
+					"description": "The exact checksum returned by inspect_local_character_zip. Required with selection or itemIds."
+				},
+				"itemIds": {
+					"type": "array",
+					"maxItems": 500,
+					"items": { "type": "string", "minLength": 1, "maxLength": 200 },
+					"description": "Keep these Wardrobe item IDs. Omit to keep all items or pass an empty array to keep only the body."
 				},
 				"selection": {
 					"type": "object",
