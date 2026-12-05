@@ -441,13 +441,13 @@ describe('google drive specifics', () => {
 		expect((await provider.list('packs/'))[0].size).toBe(data.length);
 	});
 
-	it('adopts the oldest of two root folders', async () => {
+	it('refuses to combine Drive roots with different format markers', async () => {
 		const { fake, open } = drive();
 		const older = fake.root();
 		const newer = fake.root();
 		fake.create({ name: 'pixeldoll-sync.json', parents: [newer.id], bytes: text('newer') });
 		fake.create({ name: 'pixeldoll-sync.json', parents: [older.id], bytes: text('older') });
-		expect(await open().get('pixeldoll-sync.json')).toEqual(text('older'));
+		await expect(open().get('pixeldoll-sync.json')).rejects.toMatchObject({ code: 'update' });
 	});
 
 	it('tolerates duplicate names, preferring the newest for device files', async () => {
@@ -469,7 +469,10 @@ describe('google drive specifics', () => {
 		fake.create({ name: 'a.json.gz', parents: [objects.id], bytes: text('same') });
 		const provider = open();
 		expect(await provider.get('devices/d.json')).toEqual(text('new'));
-		expect(await provider.list('devices/')).toHaveLength(1);
+		const heads = await provider.list('devices/');
+		expect(heads).toHaveLength(2);
+		const older = heads.find(({ path }) => path !== 'devices/d.json')!;
+		expect(await provider.get(older.path)).toEqual(text('old'));
 		expect(await provider.list('objects/')).toHaveLength(1);
 		expect(await provider.get('objects/a.json.gz')).toEqual(text('same'));
 		await provider.put('devices/d.json', text('newest'));

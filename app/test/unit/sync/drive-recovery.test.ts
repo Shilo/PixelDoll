@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { GoogleDrive, RootMissingError } from '../../../src/lib/sync/providers/google-drive.ts';
+import { character, Device } from './devices.ts';
 import { DriveFake, json } from './fakes/drive-fake.ts';
 
 const large = new Uint8Array(5 * 1024 * 1024 + 1).fill(17);
@@ -283,6 +284,12 @@ it('writes through acknowledged folders even if Drive search still hides them', 
 
 	await provider.put('devices/a.json', Uint8Array.of(1));
 	await provider.put('devices/b.json', Uint8Array.of(2));
+	const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+	try {
+		expect(await provider.list('devices/')).toHaveLength(2);
+	} finally {
+		now.mockRestore();
+	}
 	expect(named('PixelDoll')).toHaveLength(1);
 	expect(named('devices')).toHaveLength(1);
 	indexReady = true;
@@ -291,7 +298,44 @@ it('writes through acknowledged folders even if Drive search still hides them', 
 	expect(await fresh.get('devices/b.json')).toEqual(Uint8Array.of(2));
 });
 
-it('stops a split Drive root after both roots become visible', async () => {
+it('writes to the older visible root when search still hides a competing acknowledged root', async () => {
+	const { fake, open, named } = drive();
+	const older = fake.root();
+	const provider = open(async (input, init) => {
+		if (new URL(String(input)).searchParams.get('q')?.startsWith('appProperties has'))
+			return json(200, { files: named('PixelDoll').length < 2 ? [] : [older] });
+		return fake.fetch(input, init);
+	});
+	await provider.put('devices/a.json', Uint8Array.of(1));
+	expect(named('PixelDoll')).toHaveLength(2);
+	expect(named('devices')[0].parents).toEqual([older.id]);
+	expect(await open().get('devices/a.json')).toEqual(Uint8Array.of(1));
+});
+
+it('requires recovery confirmation when either known split root is trashed', async () => {
+	const { fake, open, named } = drive();
+	const provider = open();
+	await provider.put('devices/a.json', Uint8Array.of(1));
+	const alternate = fake.root();
+	const devices = fake.create({
+		name: 'devices',
+		parents: [alternate.id],
+		mimeType: 'application/vnd.google-apps.folder'
+	});
+	fake.create({ name: 'b.json', parents: [devices.id], bytes: Uint8Array.of(2) });
+	const fresh = open();
+	expect(await fresh.list('devices/')).toHaveLength(2);
+	fake.trash(alternate.id);
+	const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+	try {
+		await expect(fresh.list('devices/')).rejects.toBeInstanceOf(RootMissingError);
+		expect(named('a.json')).toHaveLength(1);
+	} finally {
+		now.mockRestore();
+	}
+});
+
+it('recovers both libraries after split Drive roots become visible', async () => {
 	const { fake, open, named } = drive();
 	let isolate = true;
 	const connect = () => {
@@ -314,41 +358,52 @@ it('stops a split Drive root after both roots become visible', async () => {
 			return response;
 		});
 	};
-	const left = connect();
-	const right = connect();
-	await Promise.all([
-		left.put('devices/a.json', Uint8Array.of(1)),
-		right.put('devices/b.json', Uint8Array.of(2))
-	]);
+	const left = new Device(connect());
+	const right = new Device(connect());
+	const first = await character(left, 'First library');
+	const second = await character(right, 'Second library');
+	left.library.save('rig-first', first);
+	right.library.save('rig-second', second);
+	expect(await Promise.all([left.sync(), right.sync()])).toEqual(['synced', 'synced']);
 
 	expect(named('PixelDoll')).toHaveLength(2);
-	expect(await left.list('devices/')).toEqual([
-		expect.objectContaining({ path: 'devices/a.json' })
-	]);
-	expect(await right.list('devices/')).toEqual([
-		expect.objectContaining({ path: 'devices/b.json' })
-	]);
+	expect(await left.remote.list('devices/')).toHaveLength(1);
+	expect(await right.remote.list('devices/')).toHaveLength(1);
+	left.library.remove('rig-first');
+	expect(await left.sync()).toBe('synced');
 	isolate = false;
 	const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
 	try {
-		const results = await Promise.allSettled([left.list('devices/'), right.list('devices/')]);
-		expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
-		expect(results).toContainEqual({
-			status: 'rejected',
-			reason: expect.objectContaining({ message: expect.stringContaining('Download both folders') })
-		});
-		const split = results[0].status === 'rejected' ? left : right;
-		await expect(split.put('devices/late.json', Uint8Array.of(3))).rejects.toThrow(
-			'Download both folders'
+		const fresh = new Device(open());
+		const originalHeads = await fresh.remote.list('devices/');
+		expect(originalHeads).toHaveLength(2);
+		for (const device of [fresh, left, right]) {
+			expect(await device.sync()).toBe('synced');
+			expect(device.library.records).toEqual(new Map([['rig-second', second]]));
+			for (const hash of device.library.refs(second))
+				expect(device.library.blobs.get(hash)).toEqual(right.library.blobs.get(hash));
+		}
+		const edited = await character(left, 'Edited from the other root');
+		left.library.save('rig-second', edited);
+		expect(await left.sync()).toBe('synced');
+		right.remote = open();
+		right.reload();
+		expect(await right.sync()).toBe('synced');
+		expect(right.library.get('rig-second')).toEqual(edited);
+		const history = await right.engine.history('rig-second');
+		expect(history).toHaveLength(2);
+		expect(await right.engine.restore('rig-second', history[1].id)).toBe(true);
+		expect(right.library.get('rig-second')).toEqual(second);
+		expect(await right.remote.list('devices/')).toEqual(
+			expect.arrayContaining(originalHeads.map(({ path }) => expect.objectContaining({ path })))
 		);
-		expect(await open().list('devices/')).toHaveLength(1);
 		expect(named('PixelDoll')).toHaveLength(2);
 	} finally {
 		now.mockRestore();
 	}
 });
 
-it('pauses sync once concurrent devices folders under one root become visible', async () => {
+it('reads all concurrent devices folders under one root and updates heads in place', async () => {
 	const { fake, open, named } = drive();
 	await open().put('pixeldoll-sync.json', Uint8Array.of(1));
 	let isolate = true;
@@ -377,12 +432,47 @@ it('pauses sync once concurrent devices folders under one root become visible', 
 	isolate = false;
 	const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
 	try {
-		await expect(left.put('devices/a.json', Uint8Array.of(3))).rejects.toThrow('duplicate');
-		await expect(right.list('devices/')).rejects.toThrow('duplicate');
-		await expect(open().list('devices/')).rejects.toThrow('duplicate');
+		await left.put('devices/a.json', Uint8Array.of(3));
+		for (const adapter of [right, open()]) {
+			expect((await adapter.list('devices/')).map(({ path }) => path).sort()).toEqual([
+				'devices/a.json',
+				'devices/b.json'
+			]);
+			expect(await adapter.get('devices/a.json')).toEqual(Uint8Array.of(3));
+		}
 		expect(named('a.json')).toHaveLength(1);
 		expect(named('b.json')).toHaveLength(1);
 	} finally {
 		now.mockRestore();
 	}
+});
+
+it('recovers both revisions from divergent copies of one device heads file', async () => {
+	const { fake, open, named } = drive();
+	const first = new Device(open());
+	const second = new Device(open());
+	const one = await character(first, 'Before the split');
+	const two = await character(second, 'After the split');
+	first.library.save('rig-first', one);
+	expect(await first.sync()).toBe('synced');
+	second.library.save('rig-second', two);
+	expect(await second.sync()).toBe('synced');
+	const firstPath = (await first.remote.list('devices/'))[0].path;
+	const head = named(firstPath.split('/')[1])[0];
+	const original = JSON.parse(new TextDecoder().decode(head.bytes));
+	const later = [...fake.nodes.values()].find(
+		(node) => node.id !== head.id && node.parents[0] === head.parents[0]
+	)!;
+	later.name = head.name;
+	const latest = JSON.parse(new TextDecoder().decode(later.bytes));
+	later.bytes = new TextEncoder().encode(JSON.stringify({ ...latest, device: original.device }));
+
+	const fresh = new Device(open());
+	expect(await fresh.sync()).toBe('synced');
+	expect(fresh.library.records).toEqual(
+		new Map([
+			['rig-first', one],
+			['rig-second', two]
+		])
+	);
 });

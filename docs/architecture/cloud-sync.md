@@ -43,8 +43,10 @@ a cloud rollback republishes cached dependencies before updating heads. Before a
 the proposed revision and the changes it was built from so it can resume if the tab closes between database writes.
 Personal cloud deletion targets Cloud Sync files in the destination. Dropbox validates a file ID and revision at deletion.
 Dropbox checks content hashes after ambiguous overwrites and pauses through the provider's throttle window. Drive reuses a
-pre-generated ID for resumable creates and verifies ambiguous completions against the exact file. It stops writing if a
-pinned sync root loses canonical selection once duplicate first-time folders become visible.
+pre-generated ID for resumable creates and verifies ambiguous completions against the exact file. When delayed Drive
+listings expose more than one sync folder, it reads all visible copies. Reconciliation reads divergent copies of a
+device's heads so both revision histories remain reachable. New files use a single folder and existing device heads
+are updated in place. Alternate folders stay on Drive because they can still hold referenced history and artwork.
 
 Version restore checkpoints the displaced revision and its verified artwork until publication. A cloud revival restores
 local Trash receipts and drafts in the workspace transaction. Draft saves update touched IDs, and an outfit save only

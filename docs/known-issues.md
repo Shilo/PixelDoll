@@ -57,7 +57,7 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **A missing Google Drive folder** pauses a device that has published to that destination. Confirm Rebuild to republish
   the copies and history still available on the device. Writers can also rebuild a missing GitHub team library after confirming its repository.
 - **Two first-time Drive connections can create separate folders** if Drive has yet to show each device the other's folder.
-  Let one device finish setup first. If Cloud Sync flags separate folders, download both before reconnecting.
+  Once Drive listings catch up, PixelDoll reads both folders. Keep both folders because either can hold artwork or history.
 - **If the Google sign-in helper is down or over its free daily limit,** Google Drive sync pauses with Reconnect-style
   status after real failures; local work and Dropbox are unaffected.
 - **Losing the Google OAuth client** (suspension or recreation) leaves the files in Drive but invisible to a new client

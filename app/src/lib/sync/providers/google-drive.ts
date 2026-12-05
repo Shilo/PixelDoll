@@ -11,6 +11,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FOLDER = 'application/vnd.google-apps.folder';
 const ROOT_RECHECK_MS = 5 * 60_000;
 const ROOT_QUERY = `appProperties has { key='pixeldollSync' and value='root' } and mimeType = '${FOLDER}' and trashed = false`;
+const MARKER = 'pixeldoll-sync.json';
 /** Drive documents multipart uploads for files of 5 MB or less and resumable sessions above that. */
 const MULTIPART_MAX = 5 * 1024 * 1024;
 const FILE_FIELDS = 'id,name,size,md5Checksum,version,modifiedTime,createdTime,trashed';
@@ -79,22 +80,26 @@ const quote = (value: string) => `'${value.replace(/\\/g, '\\\\').replace(/'/g, 
 /** Devices that see the same candidates pick the same folder. */
 function oldest(files: DriveFile[]) {
 	return files.toSorted(
-		(a, b) => (a.createdTime ?? '').localeCompare(b.createdTime ?? '') || a.id.localeCompare(b.id)
+		(a, b) =>
+			(a.createdTime ?? '\uffff').localeCompare(b.createdTime ?? '\uffff') ||
+			a.id.localeCompare(b.id)
 	)[0];
 }
 
 /** Files rewritten in place by one device; a duplicate left by a lost race is stale, so the newest wins. Every other
  *  file is named by its content, so any duplicate is as good as another. */
-const mutable = (path: string) => path === 'pixeldoll-sync.json' || path.startsWith('devices/');
+const mutable = (path: string) => path === MARKER || path.startsWith('devices/');
 function pick(files: DriveFile[], path: string) {
 	if (!mutable(path)) return files[0];
-	return files.toSorted((a, b) => (b.modifiedTime ?? '').localeCompare(a.modifiedTime ?? ''))[0];
+	return files.toSorted(
+		(a, b) => (b.modifiedTime ?? '').localeCompare(a.modifiedTime ?? '') || a.id.localeCompare(b.id)
+	)[0];
 }
 
 const cached = (file: DriveFile, size = Number(file.size ?? 0)): Cached => ({
 	id: file.id,
 	size,
-	etag: file.md5Checksum ?? file.version ?? ''
+	etag: file.md5Checksum ?? `${file.id}:${file.version ?? ''}`
 });
 
 function split(path: string) {
@@ -129,8 +134,8 @@ export class GoogleDrive implements Provider {
 	readonly kind = 'google' as const;
 	private rootId: string | undefined;
 	private rootCheckAfter = 0;
-	/** Folder path ("objects", "revs/rig-x") to id. */
-	private folders = new Map<string, { id: string; checkAfter: number }>();
+	private roots: DriveFile[] = [];
+	private folders = new Map<string, { files: DriveFile[]; checkAfter: number }>();
 	private readonly reservedIds: string[] = [];
 	private files = new Map<string, Cached>();
 
@@ -162,18 +167,6 @@ export class GoogleDrive implements Provider {
 			pageToken = page.nextPageToken;
 		} while (pageToken);
 		return out;
-	}
-
-	/** The oldest folder matching `q`, created by `create` when there is none (and `create` is given). */
-	private async settle(q: string, create?: () => Promise<string>) {
-		const found = oldest(await this.query(q, 'id,createdTime'));
-		if (found || !create) return found?.id;
-		const created = await create();
-		// When the index has caught up, competing creates adopt the same oldest folder. If devices only see their
-		// own new folders, they can publish to different roots. Drive has no atomic create by app property, and
-		// switching fully initialized roots later could hide published data, so each adapter keeps its chosen root.
-		// Acknowledged creates are usable by ID even when the search index has not found them yet.
-		return oldest(await this.query(q, 'id,createdTime'))?.id ?? created;
 	}
 
 	private async generateId() {
@@ -226,76 +219,102 @@ export class GoogleDrive implements Provider {
 		appProperties?: Record<string, string>;
 	}) {
 		const id = await this.generateId();
-		const response = await this.request(`${FILES}?fields=id,trashed`, {
+		const response = await this.request(`${FILES}?fields=id,createdTime,trashed`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json; charset=UTF-8' },
 			body: JSON.stringify({ ...body, id, mimeType: FOLDER })
 		});
-		return (
-			await this.finishCreate(response, id, body.parents?.[0], 'Creating a Google Drive folder')
-		).id;
+		return this.finishCreate(response, id, body.parents?.[0], 'Creating a Google Drive folder');
 	}
 
-	private async root(create: boolean) {
-		if (!this.rootId) {
-			this.rootId = await this.settle(
-				ROOT_QUERY,
-				create
-					? () => this.createFolder({ name: 'PixelDoll', appProperties: { pixeldollSync: 'root' } })
-					: undefined
-			);
-			this.rootCheckAfter = Date.now() + ROOT_RECHECK_MS;
+	private async rootFolders(create: boolean) {
+		if (this.rootId && this.roots.length && Date.now() < this.rootCheckAfter) return this.roots;
+		const roots = await this.query(ROOT_QUERY, 'id,createdTime');
+		for (const known of this.roots) {
+			if (roots.some(({ id }) => id === known.id)) continue;
+			if (!(await this.isGone(known.id))) roots.push(known);
+			else {
+				this.forget();
+				throw new RootMissingError();
+			}
 		}
-		return this.rootId;
-	}
-
-	private async verifyRootSelection() {
-		if (!this.rootId || Date.now() < this.rootCheckAfter) return;
-		const preferred = await this.settle(ROOT_QUERY);
-		if (preferred !== this.rootId) {
-			await this.checkRoot();
-			if (preferred)
-				throw new SyncError(
-					'failed',
-					'Google Drive has another PixelDoll folder. Download both folders before reconnecting.'
-				);
+		if (!roots.length && create) {
+			const created = await this.createFolder({
+				name: 'PixelDoll',
+				appProperties: { pixeldollSync: 'root' }
+			});
+			roots.push(...(await this.query(ROOT_QUERY, 'id,createdTime')));
+			if (!roots.some(({ id }) => id === created.id)) roots.push(created);
 		}
+		if (roots.length > 1) await this.checkSplitFormats(roots);
+		this.rootId ??= oldest(roots)?.id;
+		if (
+			roots.length !== this.roots.length ||
+			roots.some(({ id }) => !this.roots.some((previous) => previous.id === id))
+		)
+			this.folders.clear();
+		this.roots = roots;
 		this.rootCheckAfter = Date.now() + ROOT_RECHECK_MS;
+		return roots;
+	}
+
+	private async checkSplitFormats(roots: DriveFile[]) {
+		let format: string | undefined;
+		for (const { id } of roots) {
+			const markers = await this.query(
+				`name = ${quote(MARKER)} and ${quote(id)} in parents and mimeType != '${FOLDER}' and trashed = false`,
+				'id'
+			);
+			for (const marker of markers) {
+				const bytes = await this.download(marker.id);
+				if (!bytes) continue;
+				const digest = await sha256(bytes);
+				if (format && digest !== format)
+					throw new SyncError(
+						'update',
+						'The PixelDoll folders in Google Drive use different formats.'
+					);
+				format = digest;
+			}
+		}
 	}
 
 	private async folder(dir: string, create: boolean) {
-		let id = await this.root(create);
+		let parents = await this.rootFolders(create);
 		let path = '';
 		for (const name of dir ? dir.split('/') : []) {
-			if (!id) return undefined;
+			if (!parents.length) break;
 			path = path ? `${path}/${name}` : name;
 			const known = this.folders.get(path);
 			if (known && Date.now() < known.checkAfter) {
-				id = known.id;
+				parents = known.files;
 				continue;
 			}
-			const parent = id;
-			const q = `name = ${quote(name)} and ${quote(parent)} in parents and mimeType = '${FOLDER}' and trashed = false`;
-			let matches = await this.query(q, 'id');
-			if (!known && !matches.length && create) {
-				const created = await this.createFolder({ name, parents: [parent] });
-				matches = await this.query(q, 'id');
-				if (!matches.length) matches = [{ id: created }];
-			}
-			if (matches.length > 1 || (known && matches[0] && matches[0].id !== known.id)) {
-				// Selecting a different folder can hide files already published under the old one.
-				if (known && matches.length === 1 && (await this.isGone(known.id)))
-					throw new StaleFolderError();
-				throw new SyncError(
-					'failed',
-					`Google Drive has duplicate PixelDoll folders at ${path}. Download both folders before reconnecting.`
+			const query = (parent: string) =>
+				this.query(
+					`name = ${quote(name)} and ${quote(parent)} in parents and mimeType = '${FOLDER}' and trashed = false`,
+					'id,createdTime'
 				);
+			const matches: DriveFile[] = [];
+			for (const { id } of parents) matches.push(...(await query(id)));
+			for (const file of known?.files ?? []) {
+				if (matches.some(({ id }) => id === file.id)) continue;
+				if (!(await this.isGone(file.id))) matches.push(file);
 			}
-			id = known?.id ?? matches[0]?.id;
-			if (id) this.folders.set(path, { id, checkAfter: Date.now() + ROOT_RECHECK_MS });
-			else if (parent !== this.rootId && (await this.isGone(parent))) throw new StaleFolderError();
+			if (!matches.length && create) {
+				const parent = oldest(parents)!.id;
+				const created = await this.createFolder({ name, parents: [parent] });
+				matches.push(...(await query(parent)));
+				if (!matches.some(({ id }) => id === created.id)) matches.push(created);
+			}
+			if (!matches.length) {
+				for (const { id } of parents) if (await this.isGone(id)) throw new StaleFolderError();
+			} else {
+				this.folders.set(path, { files: matches, checkAfter: Date.now() + ROOT_RECHECK_MS });
+			}
+			parents = matches;
 		}
-		return id;
+		return parents;
 	}
 
 	private forgetChildren() {
@@ -305,6 +324,7 @@ export class GoogleDrive implements Provider {
 
 	private forget() {
 		this.rootId = undefined;
+		this.roots = [];
 		this.forgetChildren();
 	}
 
@@ -336,6 +356,7 @@ export class GoogleDrive implements Provider {
 				if (!(error instanceof StaleFolderError)) throw error;
 				// Check before resolving again so a deleted root still requires the user's approval.
 				await this.checkRoot();
+				this.rootCheckAfter = 0;
 				this.forgetChildren();
 				if (attempt > 0) throw error;
 			}
@@ -344,18 +365,16 @@ export class GoogleDrive implements Provider {
 
 	private findFiles(dir: string, filter = '') {
 		return this.recoverFolder(async () => {
-			const parent = await this.folder(dir, false);
-			const files = parent
-				? await this.query(
-						`${filter}${quote(parent)} in parents and mimeType != '${FOLDER}' and trashed = false`
-					)
-				: [];
-			if (files.length) return files;
-			// Empty listings already check for a deleted root. Check the parent instead when the
-			// folder exists, since Drive also marks children of trashed folders as trashed.
-			if (parent && dir) {
-				if (await this.isGone(parent)) throw new StaleFolderError();
-			} else await this.checkRoot();
+			const parents = await this.folder(dir, false);
+			const files: DriveFile[] = [];
+			for (const { id } of parents) {
+				const found = await this.query(
+					`${filter}${quote(id)} in parents and mimeType != '${FOLDER}' and trashed = false`
+				);
+				if (!found.length && (await this.isGone(id))) throw new StaleFolderError();
+				files.push(...found);
+			}
+			if (!parents.length) await this.checkRoot();
 			return files;
 		});
 	}
@@ -366,18 +385,34 @@ export class GoogleDrive implements Provider {
 	}
 
 	async list(prefix: string) {
-		if (prefix === 'devices/') await this.verifyRootSelection();
 		const dir = prefix.slice(0, -1);
 		const out: Entry[] = [];
 		const groups = new Map<string, DriveFile[]>();
 		for (const file of await this.findFiles(dir))
 			groups.set(file.name ?? '', [...(groups.get(file.name ?? '') ?? []), file]);
-		for (const path of this.files.keys()) if (split(path).dir === dir) this.files.delete(path);
+		for (const path of this.files.keys())
+			if (split(path).dir === dir || (dir === 'devices' && path.startsWith(prefix)))
+				this.files.delete(path);
 		for (const [name, group] of groups) {
 			const path = prefix + name;
-			const file = cached(pick(group, path));
+			const selected = pick(group, path);
+			const file = cached(selected);
 			this.files.set(path, file);
 			out.push({ path, size: file.size, etag: file.etag });
+			if (prefix !== 'devices/') continue;
+			for (const alternate of group) {
+				if (
+					alternate.id === selected.id ||
+					(selected.md5Checksum && alternate.md5Checksum === selected.md5Checksum)
+				)
+					continue;
+				// Old split libraries can contain independently updated copies of one device's heads.
+				// Give each copy a distinct read identity so reconciliation sees every revision.
+				const copy = `${path}/${alternate.id}`;
+				const entry = cached(alternate);
+				this.files.set(copy, entry);
+				out.push({ path: copy, size: entry.size, etag: entry.etag });
+			}
 		}
 		return out;
 	}
@@ -598,9 +633,11 @@ export class GoogleDrive implements Provider {
 	}
 
 	async put(path: string, bytes: Uint8Array) {
-		await this.verifyRootSelection();
-		if (this.files.has(path)) await this.recoverFolder(() => this.folder(split(path).dir, false));
-		const known = this.files.get(path)?.id;
+		const { dir, name } = split(path);
+		const parents = await this.recoverFolder(() => this.folder(dir, false));
+		const listed =
+			mutable(path) && parents.length > 1 ? pick(await this.lookup(path), path) : undefined;
+		const known = listed?.id ?? this.files.get(path)?.id;
 		let file = known ? await this.upload(bytes, known, {}) : null;
 		if (!file && mutable(path)) {
 			// A file another device may have written is looked up first so it is replaced in place.
@@ -608,8 +645,7 @@ export class GoogleDrive implements Provider {
 			if (match && match.id !== known) file = await this.upload(bytes, match.id, {});
 		}
 		file ??= await this.recoverFolder(async () => {
-			const { dir, name } = split(path);
-			const parent = await this.folder(dir, true);
+			const parent = oldest(await this.folder(dir, true))?.id;
 			if (!parent) throw new SyncError('failed', 'The Google Drive folder could not be created.');
 			return (await this.upload(bytes, undefined, { name, parents: [parent] })) as DriveFile;
 		});
@@ -627,12 +663,16 @@ export class GoogleDrive implements Provider {
 	async del(path: string) {
 		const known = this.files.get(path);
 		this.files.delete(path);
-		for (const id of known ? [known.id] : (await this.lookup(path)).map((file) => file.id))
+		const matches = await this.lookup(path);
+		for (const id of new Set([...(known ? [known.id] : []), ...matches.map((file) => file.id)]))
 			await this.remove(id);
 	}
 
 	async destroy() {
-		const roots = await this.query(ROOT_QUERY, 'id');
+		const roots = new Set([
+			...this.roots.map(({ id }) => id),
+			...(await this.query(ROOT_QUERY, 'id')).map(({ id }) => id)
+		]);
 		const markers: string[] = [];
 		const children = (parent: string) =>
 			this.query(`${quote(parent)} in parents and trashed = false`, 'id,name,mimeType');
@@ -642,10 +682,9 @@ export class GoogleDrive implements Provider {
 					await this.remove(file.id);
 		};
 		for (const root of roots) {
-			for (const entry of await children(root.id)) {
+			for (const entry of await children(root)) {
 				const folder = SYNC_FOLDERS.find((name) => name === entry.name);
-				if (entry.name === 'pixeldoll-sync.json' && entry.mimeType !== FOLDER)
-					markers.push(entry.id);
+				if (entry.name === MARKER && entry.mimeType !== FOLDER) markers.push(entry.id);
 				else if (entry.mimeType === FOLDER) {
 					if (folder === 'revs') {
 						for (const dir of await children(entry.id))
