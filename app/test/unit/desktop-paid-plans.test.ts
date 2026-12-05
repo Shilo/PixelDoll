@@ -25,14 +25,15 @@ const fixture = vi.hoisted(() => ({
 	record: undefined as StoredProject | undefined,
 	startCreate: vi.fn(),
 	startItem: vi.fn(),
-	startMove: vi.fn()
+	startMove: vi.fn(),
+	stoppedMove: vi.fn(() => false)
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-fixture' },
 	flushSave: async () => {},
 	pendingMoves: () => [],
-	stoppedMove: () => false,
+	stoppedMove: fixture.stoppedMove,
 	startCreate: fixture.startCreate,
 	startItem: fixture.startItem,
 	startMove: fixture.startMove,
@@ -66,6 +67,7 @@ const launch = (kind: Receipt['kind']) => ({
 beforeEach(async () => {
 	vi.clearAllMocks();
 	fixture.app.key = '';
+	fixture.stoppedMove.mockReturnValue(false);
 	const project = (fixture.project = await equipmentFixture());
 	const { rig, items } = project.manifest;
 	rig.animations[0].id = DEFAULT_MOVE;
@@ -102,6 +104,20 @@ beforeEach(async () => {
 	vi.spyOn(db, 'get').mockImplementation(() => Promise.resolve(fixture.record as never));
 });
 afterEach(() => vi.restoreAllMocks());
+
+test('stopped Move work blocks quotes and late admissions without starting a generation', async () => {
+	const args = { characterId, redraw: 'walk', prompt: 'A slower walk', acceptWarnings: true };
+	const quoted = await movePlan(args, signal);
+	if (!('plan' in quoted)) throw new Error('Expected the fixture Move to be priced.');
+	fixture.stoppedMove.mockReturnValue(true);
+	const stopped = { code: 'stopped_work', message: expect.stringContaining('get_activity') };
+	await expect(movePlan(args, signal)).rejects.toMatchObject(stopped);
+	await expect(
+		equipmentPlan({ characterId, itemId: 'unused', moveId: 'walk' })
+	).rejects.toMatchObject(stopped);
+	await expect(quoted.plan.start(launch('move'))).rejects.toMatchObject(stopped);
+	expect(fixture.startMove).not.toHaveBeenCalled();
+});
 
 test('character automation quotes the current V3 standing draw and forwards its activity scope', async () => {
 	const result = characterPlan({ details: 'A green knight', name: 'Knight', acceptWarnings: true });

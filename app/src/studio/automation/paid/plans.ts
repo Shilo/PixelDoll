@@ -232,8 +232,17 @@ export async function itemPlan(args: Args): Promise<Planned> {
 	};
 }
 
+function requireMoveWorkAvailable() {
+	if (stoppedMove())
+		throw new AgentError(
+			'A Move is stopped in Studio. Check get_activity before requesting spending for more Move or equipment work.',
+			'stopped_work'
+		);
+}
+
 export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const { id: characterId, rec, project } = await characterTarget(args);
+	requireMoveWorkAvailable();
 	const manifest = rec.manifest;
 	const action = text(args.action);
 	const redraw = text(args.redraw);
@@ -393,13 +402,13 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			price,
 			async start({ receipt }) {
 				const now = await db.get<StoredProject>('projects', characterId);
+				requireMoveWorkAvailable();
 				if (
 					!now ||
 					moveRigVersion(now) !== version ||
 					now.character?.verifyStanding !== rec.character?.verifyStanding ||
 					moveLooks(now) !== moveLooks(rec) ||
 					Object.hasOwn(now.moveReviews ?? {}, id) ||
-					stoppedMove() ||
 					pendingMoves(characterId).some((move) => move.id === id)
 				)
 					throw changed();
@@ -411,6 +420,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 
 export async function equipmentPlan(args: Args): Promise<Planned> {
 	const { id: characterId, rec, project } = await characterTarget(args);
+	requireMoveWorkAvailable();
 	const { manifest } = rec;
 	const itemId = text(args.itemId);
 	const moveId = text(args.moveId);
@@ -455,8 +465,8 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 			price,
 			async start({ receipt }) {
 				for (const spec of offer.specs) {
-					if (stoppedMove() || pendingMoves(characterId).some((move) => move.id === moveId))
-						throw changed();
+					requireMoveWorkAvailable();
+					if (pendingMoves(characterId).some((move) => move.id === moveId)) throw changed();
 					await startMove(characterId, { ...spec, activityScope: receipt.activityId }, false);
 				}
 			}

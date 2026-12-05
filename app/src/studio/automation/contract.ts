@@ -64,6 +64,7 @@ export class AgentError extends Error {
 			| 'invalid'
 			| 'not_found'
 			| 'not_ready'
+			| 'stopped_work'
 			| 'needs_user'
 			| 'budget'
 			| 'busy'
