@@ -144,7 +144,8 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] GitHub: publish exports to a private repo, including a direct export to `release/sprites` that left `main` unchanged.
 - [x] GitHub: publish a public export, verify the visibility warning and confirm the neighboring README survived. Open a PR targeting protected `release/sprites` and verify the target head stayed unchanged. [Pilot PR](https://github.com/Shilocity/pixeldoll-cloud-sync-test2/pull/1)
 - [x] Restore an earlier version in the live disposable GitHub writer profile. Renamed the test character, restored it, and verified its original name and saved status.
-- [ ] Repeat version restore after reconnecting from an empty profile. Test a missing GitHub library live as a writer and as a reader.
+- [x] Reconnect a demo-only browser profile to the Dropbox pilot, verify that its saved character downloads, then rename and restore the character from cloud history. The restored character opened in Wardrobe at phone width.
+- [ ] Test a missing GitHub library live as a writer and as a reader.
 - [x] Verify GitHub App repository isolation and conditional branch reads in the live pilot. The selected private pilot was visible, the unselected private desktop staging repository was absent, and an unchanged conditional branch read returned 304.
 - [x] Verify live nested GitHub export and stale review rejection on a disposable branch. The sibling survived, the stale file was removed, inline UTF-8 with BOM and CRLF compared unchanged, and a stale review left the competing commit in place. [Pilot branch](https://github.com/Shilocity/pixeldoll-readonly-pilot/tree/pilot/export-tree-5d37536c)
 - [x] Verify the live export review guard recognizes a custom team library with a deleted marker, including exports aimed above or below it. The disposable branch did not advance during those checks.
