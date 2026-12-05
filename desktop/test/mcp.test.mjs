@@ -1748,4 +1748,19 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(cdp.mocks.creates, 2);
 	assert.deepEqual(cdp.mocks.unexpected, [], 'State capture and Move quoting sent no provider requests.');
 	t.diagnostic('MCP captured a saved frame, quoted a Move from it, and refused a mismatched quote.');
+
+	const trashed = data(await runTool(observer, 'trash_character', { characterId }));
+	assert.equal(trashed.movedToTrash, true);
+	assert.equal(trashed.characterId, characterId);
+	assert(!data(await runTool(observer, 'list_characters')).characters.some(({ id }) => id === characterId));
+	const trash = data(await runTool(observer, 'list_trash'));
+	assert(trash.entries.some(({ id, projectId }) => id === trashed.trashId && projectId === characterId));
+	const recoveredCharacter = data(await runTool(observer, 'restore_character_from_trash', { trashId: trashed.trashId }));
+	assert.equal(recoveredCharacter.characterId, characterId);
+	assert.equal(recoveredCharacter.copied, false);
+	const recoveredLook = data(await runTool(observer, 'inspect_character', { characterId }));
+	assert(recoveredLook.moves.some(({ id }) => id === capture.stateId));
+	assert.equal(cdp.mocks.creates, 2);
+	assert.deepEqual(cdp.mocks.unexpected, []);
+	t.diagnostic('MCP moved a disposable character to Trash and restored its ID and saved State.');
 });

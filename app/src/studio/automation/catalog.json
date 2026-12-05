@@ -473,6 +473,31 @@
 		}
 	},
 	{
+		"name": "trash_character",
+		"title": "Move character to Trash",
+		"description": "Move one saved character and its drafts to Trash and return its recovery entry. Follows the library's Cloud Sync behavior. Refuses if the action would evict a recoverable entry.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Explicit saved character ID from list_characters.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": true
+		}
+	},
+	{
 		"name": "restore_character_from_trash",
 		"title": "Restore character from Trash",
 		"description": "Restore one character entry from Trash. Returns the saved character ID. If its old ID is taken, the restored character is a separate copy.",

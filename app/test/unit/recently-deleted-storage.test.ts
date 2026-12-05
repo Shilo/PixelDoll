@@ -43,24 +43,35 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-async function trashCharacter(at = Date.now()) {
-	const entry = await db.deleteCharacter(record.id, (before, drafts) => {
-		const entry = deletedEntry({
-			kind: 'character',
-			record: before,
-			name: before.manifest.name,
-			context: '',
-			scope: {},
-			drafts
-		});
-		entry.deletedAt = new Date(at).toISOString();
-		return { key: entry.id, entry };
-	});
+async function trashCharacter(at = Date.now(), checkWrite?: db.CharacterRemovalGuard) {
+	const entry = await db.deleteCharacter(
+		record.id,
+		(before, drafts) => {
+			const entry = deletedEntry({
+				kind: 'character',
+				record: before,
+				name: before.manifest.name,
+				context: '',
+				scope: {},
+				drafts
+			});
+			entry.deletedAt = new Date(at).toISOString();
+			return { key: entry.id, entry };
+		},
+		checkWrite
+	);
 	return entry!;
 }
 
 test('a never-connected profile retains its Trash entry without writing a sync intent', async () => {
 	vi.stubGlobal('localStorage', { getItem: () => null });
+	await expect(
+		trashCharacter(Date.now(), () => {
+			throw new Error('Blocked removal');
+		})
+	).rejects.toThrow('Blocked removal');
+	expect(await db.get('projects', record.id)).toEqual(record);
+	expect(await db.all('projects')).toEqual([record]);
 	const entry = await trashCharacter();
 	expect(await db.get('projects', entry.id)).toBeDefined();
 	expect(await db.get('projects', characterDeletionKey(record.id))).toBeUndefined();

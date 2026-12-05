@@ -20,7 +20,7 @@ PixelDoll can stay open or run in the background while an agent works. Full auto
 
 ## Every current MCP tool
 
-The catalog has **53 tool definitions**. Read the [machine-readable input schemas](../../app/src/studio/automation/catalog.json) for every parameter, enum, validation constraint, and description, and [use the setup guide](../agent-integration.md) to connect a client. Required arguments below are the schema minimum. Some modes require additional arguments, as noted. Desktop exposes up to 53, the private in-app adapter up to 44, WebMCP up to 42, and the developer console up to 36. Folder operations and confirmed saves are filtered by host capabilities. The in-app adapter is groundwork and has no shipping chat UI on this revision. [Catalog filtering](../../app/src/studio/automation/toolCatalog.ts)
+The catalog has **54 tool definitions**. Read the [machine-readable input schemas](../../app/src/studio/automation/catalog.json) for every parameter, enum, validation constraint, and description, and [use the setup guide](../agent-integration.md) to connect a client. Required arguments below are the schema minimum. Some modes require additional arguments, as noted. Desktop exposes up to 54, the private in-app adapter up to 45, WebMCP up to 43, and the developer console up to 37. Folder operations and confirmed saves are filtered by host capabilities. The in-app adapter is groundwork and has no shipping chat UI on this revision. [Catalog filtering](../../app/src/studio/automation/toolCatalog.ts)
 
 |   # | Tool                          | Required inputs                         | Current behavior and limits                                                                                                                                                   |
 | --: | ----------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -77,6 +77,7 @@ The catalog has **53 tool definitions**. Read the [machine-readable input schema
 |  51 | `edit_identity`              | `characterId` | Change the name or Export ID of the open character, a saved item, or a Move or State. One undo step. |
 |  52 | `list_trash`                  | None | List recoverable local Trash metadata, with pagination. |
 |  53 | `restore_character_from_trash` | `trashId` | Restore a character and report its saved ID, including a new ID if restored as a copy. |
+|  54 | `trash_character`             | `characterId` | Move one character and its drafts to Trash and return the recovery ID. Refuses when existing recoverable entries fill Trash. |
 
 ## Workflow coverage and proposed tools
 

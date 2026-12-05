@@ -3139,7 +3139,7 @@ function forgetPose(entry: RecentlyDeleted) {
 	}
 }
 
-export async function removeProject(id = doc.id): Promise<void> {
+export async function removeProject(id = doc.id, checkWrite?: db.CharacterRemovalGuard) {
 	const reason = deletionBlocked(id);
 	if (reason) throw reason;
 	const request = openRequest,
@@ -3151,20 +3151,24 @@ export async function removeProject(id = doc.id): Promise<void> {
 	let kept: RecentlyDeleted | undefined;
 	try {
 		kept = await duringCharacterEdit(() =>
-			db.deleteCharacter<RecentlyDeleted>(id, (record, drafts) => {
-				const blocked = deletionBlocked(id);
-				if (blocked) throw blocked;
-				if (Object.keys(record.appearanceEdits ?? {}).length) throw appearanceReviewHold();
-				const entry = deletedEntry({
-					kind: 'character',
-					record,
-					name: record.manifest.name || name,
-					context: '',
-					scope: {},
-					drafts
-				});
-				return { key: entry.id, entry };
-			})
+			db.deleteCharacter<RecentlyDeleted>(
+				id,
+				(record, drafts) => {
+					const blocked = deletionBlocked(id);
+					if (blocked) throw blocked;
+					if (Object.keys(record.appearanceEdits ?? {}).length) throw appearanceReviewHold();
+					const entry = deletedEntry({
+						kind: 'character',
+						record,
+						name: record.manifest.name || name,
+						context: '',
+						scope: {},
+						drafts
+					});
+					return { key: entry.id, entry };
+				},
+				checkWrite
+			)
 		);
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
@@ -3194,6 +3198,7 @@ export async function removeProject(id = doc.id): Promise<void> {
 			actionLabel: message('common.undo'),
 			action: () => void restoreDeleted(kept!.id)
 		});
+	return kept;
 }
 
 // ---- edits ----

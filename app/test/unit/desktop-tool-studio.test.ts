@@ -47,6 +47,7 @@ const savePreset = vi.hoisted(() =>
 );
 const saveIdentity = vi.hoisted(() => vi.fn());
 const restoreDeletedCharacter = vi.hoisted(() => vi.fn());
+const removeProject = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -91,6 +92,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	refreshProjects: vi.fn(async () => true),
 	redo,
 	restoreDeletedCharacter,
+	removeProject,
 	saveIdentity,
 	savePreset,
 	sharedPreviews: { slots: {} },
@@ -263,6 +265,45 @@ test.each([
 	await expect(
 		callTool('restore_character_from_trash', { trashId: 'recently-deleted:fixture' }, signal)
 	).rejects.toMatchObject({ code, message: expect.stringContaining(guidance) });
+});
+
+test('moving a character to Trash protects existing entries and returns a recovery ID', async () => {
+	const { manifest } = await openDemoFixture();
+	const record = {
+		id: 'rig-selected',
+		origin: 'studio' as const,
+		savedAt: new Date().toISOString(),
+		manifest
+	};
+	const entry = trash.deletedEntry({
+		kind: 'character',
+		record,
+		name: 'Adventurer',
+		context: '',
+		scope: {}
+	});
+	const full = Array.from({ length: trash.MAX_ENTRIES }, (_, index) => ({
+		...entry,
+		id: `recently-deleted:held-${index}`
+	}));
+	const signal = new AbortController().signal;
+	removeProject.mockImplementationOnce(async (_id, checkWrite) => {
+		checkWrite(record, full);
+		return entry;
+	});
+	await expect(
+		callTool('trash_character', { characterId: record.id }, signal)
+	).rejects.toMatchObject({
+		code: 'needs_user',
+		message: expect.stringContaining('Trash is full')
+	});
+	removeProject.mockImplementationOnce(async (_id, checkWrite) => {
+		checkWrite(record, full.slice(1));
+		return entry;
+	});
+	await expect(callTool('trash_character', { characterId: record.id }, signal)).resolves.toEqual({
+		data: { characterId: record.id, trashId: entry.id, name: entry.name, movedToTrash: true }
+	});
 });
 
 test('overview reports the current budget without reading generation receipts', async () => {

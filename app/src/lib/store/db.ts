@@ -758,6 +758,11 @@ export async function editIdleCharacter(
 	});
 }
 
+export type CharacterRemovalGuard = (
+	record: StoredProject | undefined,
+	records: readonly unknown[]
+) => void;
+
 /** Delete a local character and its drafts atomically, refusing work that could later write it back. Shared blobs stay.
  *  `keep` receives the record and drafts just before they are removed, and returns the recovery entry to write in the same
  *  transaction: a delete is never left without one, and a refused entry writes deletes nothing. */
@@ -766,11 +771,13 @@ export async function deleteCharacter<T>(
 	keep?: (
 		record: StoredProject,
 		drafts: { list: 'gens' | 'drafts'; entry: unknown }[]
-	) => { key: string; entry: T }
+	) => { key: string; entry: T },
+	checkWrite?: CharacterRemovalGuard
 ): Promise<T | undefined> {
 	let kept: T | undefined;
 	await editIdleCharacter(id, 'delete', (projects, records) => {
 		const record = records.find((r) => r?.id === id) as StoredProject | undefined;
+		checkWrite?.(record, records);
 		if (record && keep) {
 			const out = keep(
 				record,

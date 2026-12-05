@@ -40,6 +40,8 @@ Use `edit_identity` to change a saved name or Export ID on the open character. P
 
 Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entries. For an entry with kind `character`, pass its Trash entry ID as `trashId` to `restore_character_from_trash`. Use the returned `characterId` to open the restored character. If the reply is lost and the entry disappears from Trash, check `list_characters`. When the previous ID was occupied, the restored copy has a new name and ID.
 
+Use `trash_character` with a saved character ID to move that character and its drafts to Trash. Save the returned `trashId` for restoration. The operation uses the library's existing Cloud Sync behavior when sync is connected. If Trash is full, restore an entry before trying again.
+
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 
 On desktop with a supported save picker, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes. For a game folder that the user already linked in Studio, call `get_project_folder` and pass its `linkedAt` value to `publish_project_folder` when that tool is listed. If files changed on disk, resolve the conflict in Studio.
@@ -103,7 +105,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | --- | --- |
 | Import full outfits and customize directions | Use Studio to import an outfit ZIP or choose character directions and mirrors during import. |
 | Expand generation | Use Studio for outfit references, rig setup, States, and artwork repairs. |
-| Organize the library and wardrobe | Use Studio to change item layer rules, move saved work to Trash, and restore entries for individual items, clips, outfits, or drafts. |
+| Organize the library and wardrobe | Use Studio to change item layer rules and to move or restore individual items, clips, outfits, or drafts in Trash. |
 | Stop and recover generation | `cancel_operation` stops a paid operation before its first provider request. `cancel_draft` stops a running item draft. Use Studio for other supported cancellations and for recovery that needs a new reviewed charge. |
 | Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
 

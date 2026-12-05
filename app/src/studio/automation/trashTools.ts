@@ -1,6 +1,11 @@
 import { LocalizedError } from '../../lib/message.ts';
-import { readDeleted, RECENTLY_DELETED_PREFIX } from '../../lib/store/recently-deleted.ts';
-import { restoreDeletedCharacter } from '../state.svelte.ts';
+import {
+	listEntries,
+	MAX_ENTRIES,
+	readDeleted,
+	RECENTLY_DELETED_PREFIX
+} from '../../lib/store/recently-deleted.ts';
+import { removeProject, restoreDeletedCharacter } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
 
@@ -70,4 +75,39 @@ const restore_character_from_trash: ToolHandler = async (args, signal) => {
 	}
 };
 
-export const trashTools = { list_trash, restore_character_from_trash };
+const trash_character: ToolHandler = async (args, signal) => {
+	const id = String(args.characterId);
+	if (!id.startsWith('rig-'))
+		throw new AgentError('Choose a saved, editable character from list_characters.', 'unsupported');
+	await ready(signal);
+	try {
+		const entry = await removeProject(id, (record, records) => {
+			checkAbort(signal);
+			if (!record)
+				throw new AgentError(
+					'The character is no longer saved. Check list_trash if a prior move may have completed.',
+					'not_found'
+				);
+			if (listEntries(records).length >= MAX_ENTRIES)
+				throw new AgentError(
+					'Trash is full. Restore an entry before moving another character to Trash.',
+					'needs_user'
+				);
+		});
+		if (!entry) throw new AgentError('PixelDoll could not confirm the Trash entry.', 'failed');
+		return { data: { characterId: id, trashId: entry.id, name: entry.name, movedToTrash: true } };
+	} catch (error) {
+		if (
+			error instanceof LocalizedError &&
+			[
+				'state.finishBeforeCharacterRemoval',
+				'state.waitForCharacter',
+				'state.manageCharactersInOtherTab'
+			].includes(error.translation.key)
+		)
+			throw new AgentError(error.message, 'busy');
+		throw error;
+	}
+};
+
+export const trashTools = { list_trash, restore_character_from_trash, trash_character };
