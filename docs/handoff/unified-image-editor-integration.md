@@ -2,9 +2,9 @@
 
 ## Assignment for the receiving session
 
-Embed Pixiful as the Studio editing surface for **pixels, frames, layers and layer movement, and skeleton joints**. Adapt its canvas, tools, layers, timeline, and history through the package's host APIs. PixelDoll supplies the selected artwork, the Joints interaction, and direct Save back to the correct character, item, Move, State, or other supported asset. “Frame Editor” is the name of the existing board card for this work. The [integration decisions](../design/frame-editor/unified-integration-decisions.md) describe the current GitHub dependency. The tarball below was the original integration baseline.
+Embed Pixiful as the Studio editing surface for **pixels, frames, layers and layer movement, and skeleton joints**. Adapt its canvas, tools, layers, timeline, and history through the package's host APIs. PixelDoll supplies the selected artwork, the Joints interaction, and direct Save back to the correct character, item, Move, State, or other supported asset. “Image Editor” is the name of the existing board card for this work. The [integration decisions](../design/image-editor/unified-integration-decisions.md) describe the current GitHub dependency. The tarball below was the original integration baseline.
 
-Use **GPT-6.2 Sol, medium reasoning effort** for every subagent. Use as many subagents as needed. Give implementation agents distinct file ownership and dedicated worktrees where needed. The coordinator owns the integration. Read each checkout's repository instructions before editing. Track the work on the existing Frame Editor card.
+Use **GPT-6.2 Sol, medium reasoning effort** for every subagent. Use as many subagents as needed. Give implementation agents distinct file ownership and dedicated worktrees where needed. The coordinator owns the integration. Read each checkout's repository instructions before editing. Track the work on the existing Image Editor card.
 
 Keep the image editor's original theme and retain its real editor UI throughout. Tailor controls through supported APIs. Open on the asset, frame, layer and tool implied by the user's entry point. Users can switch among the relevant tools, layers, frames, moves and facings inside the same workspace. Aim for the same discoverability and control on desktop and mobile.
 
@@ -26,14 +26,14 @@ Everyone on the team, including the coordinator and implementation agents, must 
 | Original integration baseline | Pixiful commit `dbab40cbe64523b9b3246c22a5ce543c8b97963d` on the local branch `feat/host-clips-and-tools`. |
 | Original integration tarball | `C:/Programming_Files/Shilocity/pixeldoll-editor-dbab40c/pixeldoll-editor-0.1.0.tgz`, SHA-256 `efc488dcb8cdc9c7b6ab2c4a0aaaf1c1d576f609f047c35202f5d13a0c34846c`. |
 
-Use the named frame-editor checkout. The main `PixelDoll` checkout is shared with other sessions. The local artifacts in the table document the original integration test runs.
+Use the named continuation checkout. The main `PixelDoll` checkout is shared with other sessions. The local artifacts in the table document the original integration test runs.
 
-- [Frame Editor roadmap](../design/frame-editor/delivery-plan.md)
-- [Frame Editor user model](../design/frame-editor/README.md)
-- [Data and safety contract](../design/frame-editor/data-and-safety.md)
+- [Image Editor roadmap](../design/image-editor/delivery-plan.md)
+- [Image Editor user model](../design/image-editor/README.md)
+- [Data and safety contract](../design/image-editor/data-and-safety.md)
 - [Pixiful host controller contract](https://github.com/Shilo/pixiful/blob/main/docs/architecture/host-controller.md)
 - [Pixiful iteration 6 report](https://github.com/Shilo/pixiful/blob/main/docs/iterations/iteration-6/report.md)
-- [Frame Editor board card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=282482235)
+- [Image Editor board card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=282482235)
 - [Deferred theme task](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=323349344)
 
 ### Packed consumer qualification
@@ -62,7 +62,7 @@ Both archives preserve implementation and UX experiments. Their layouts, entry p
 | Embedded editor on `archive/embedded-frame-editor` | The local editor package could edit native RGBA. Equipment drafts, mixed equipment and Standing edits with shared Undo, checked saves, fitting review and archive protection were exercised in narrower flows. | The host hid the editor chrome and rebuilt controls. Equipment focused on one item, move and facing, body opened one frame at a time, and Joints used a separate Standing context. Users could not move freely among body, gear, frames and joints. An older demo body hash also triggered artwork-only export after a body edit. Recheck save helpers on a cross-asset draft before reuse. |
 | Standalone Standing editor on `archive/skeleton-joint-editor` | Linked-facing correction, named selection, drag and pixel nudges, atomic save, reload and Undo worked in the archived offline flow. The alternative placement designs were mockups with their own evidence. | Entry required a complete measured Standing pose. It covered Standing only and had separate UI. Blank presses could move the selected point, touch scrolling fought the canvas, and overlapping or filled markers made precision difficult. Pose provenance and behavior with incomplete or animation-frame data need separate review. |
 
-Read the [archived Standing joint editor handoff](https://github.com/Shilo/PixelDoll/blob/b6b19c36086f5872dd720c30a75f33db0837cbdb/docs/handoff/standing-joint-editor.md) at `docs/handoff/standing-joint-editor.md` on `archive/skeleton-joint-editor`. It documents the implemented flow, competing concepts, verified behavior and unresolved gaps. Read the archived integration alongside the [milestone and constraints record](../design/frame-editor/delivery-plan.md). Use the old workflows as benchmarks to beat.
+Read the [archived Standing joint editor handoff](https://github.com/Shilo/PixelDoll/blob/b6b19c36086f5872dd720c30a75f33db0837cbdb/docs/handoff/standing-joint-editor.md) at `docs/handoff/standing-joint-editor.md` on `archive/skeleton-joint-editor`. It documents the implemented flow, competing concepts, verified behavior and unresolved gaps. Read the archived integration alongside the [milestone and constraints record](../design/image-editor/delivery-plan.md). Use the old workflows as benchmarks to beat.
 
 ## One workspace with contextual entry points
 
@@ -104,7 +104,7 @@ From `app`, run the [Studio browser case](../../app/test/e2e/studio.spec.ts) aga
 npm run e2e -- studio --workers=1 -g "unified Studio editor publishes"
 ```
 
-See the [integration decisions](../design/frame-editor/unified-integration-decisions.md) for the current package, Studio Save evidence, and remaining release gates.
+See the [integration decisions](../design/image-editor/unified-integration-decisions.md) for the current package, Studio Save evidence, and remaining release gates.
 
 ## Acceptance for the receiving session
 

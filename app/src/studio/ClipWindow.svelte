@@ -303,7 +303,7 @@
 							{#if frameIntent}
 								<ToolRow
 									icon={Pencil}
-									label={t('frameEditor.unified.openBody')}
+									label={t('imageEditor.unified.openBody')}
 									aside=""
 									opens
 									trail="clipWindow.unifiedBody"
@@ -313,7 +313,7 @@
 							{#if jointsIntent}
 								<ToolRow
 									icon={PersonStanding}
-									label={t('frameEditor.unified.editJoints')}
+									label={t('imageEditor.unified.editJoints')}
 									detail={t('fixFrames.frameLabel', {
 										dir: displayDirection(jointsIntent.facing),
 										n: formatNumber(jointsIntent.occurrence + 1)

@@ -1,10 +1,10 @@
-# Peer challenge: one embedded Frame Editor
+# Peer challenge: one embedded Image Editor
 
 Date: 2026-10-23. Status: planning/research contribution; no application changes or paid API calls.
 
 ## Position
 
-Adopt one full-screen **Frame Editor** inside PixelDoll. Enter from the Studio's current frame, an equipment action or a result issue; return to the same Studio context. The editor owns one recoverable draft spanning character artwork, equipment artwork and joint corrections. It is a focused authoring surface for PixelDoll assets, not a separate project, service or general animation application.
+Adopt one full-screen **Image Editor** inside PixelDoll. Enter from the Studio's current frame, an equipment action or a result issue; return to the same Studio context. The editor owns one recoverable draft spanning character artwork, equipment artwork and joint corrections. It is a focused authoring surface for PixelDoll assets, not a separate project, service or general animation application.
 
 The existing review's equipment-first safety sequence was reasonable, but permanent body protection would fail this request. Body pixels and body alignment must be editable in the agreed end design. Safeguards belong in revision publication and dependency review, not an artificial distinction between editable gear and untouchable character art.
 
@@ -44,7 +44,7 @@ The toolbar may group Draw/Erase/Picker under Pixels on compact screens. This is
 ## Layout proposal
 
 ```text
-← Studio     Frame Editor · Character name       Undo Redo    Draft saved    Save
+← Studio     Image Editor · Character name       Undo Redo    Draft saved    Save
 
 Objects / visibility      Move · Walk  Direction · East       Contextual inspector
 ● Character               Frame 3 · source cell 2             Move artwork

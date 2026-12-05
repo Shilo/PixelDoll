@@ -7,6 +7,8 @@ work and [known issues](known-issues.md) for accepted limits.
 For the Studio workflow, see the [user guide](user-guide.md). For local setup, testing and deployment, see the
 [development guide](development.md).
 
+For Pixiful in Studio, see the [Image Editor design and integration principles](design/image-editor/README.md).
+
 The [shared JavaScript runtime and cross-engine API contract](architecture/javascript-runtime.md) documents canonical application/JavaScript behavior, native-port responsibilities and required parity checks. The [cross-engine audit](testing/cross-engine-api-contract-2026-11-12.md) records the challenged fixes and verification.
 
 The [export style guide](architecture/export-style-guide.md) defines the character package layout, optional files and native entry points shared by ZIPs and linked project folders.

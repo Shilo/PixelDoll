@@ -151,7 +151,7 @@ async function captureStateUnlocked(
 	const fittingBlocked = () =>
 		new LocalizedError(
 			'This change would invalidate the saved body fitting review.',
-			'frameEditor.fittingChangeBlocked'
+			'imageEditor.fittingChangeBlocked'
 		);
 	const rig = manifest.rig;
 	const capture = stateCaptureSource(manifest, moveId);

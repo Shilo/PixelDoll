@@ -9,18 +9,18 @@ import type { FramesPlan } from './fix.ts';
 import { boundCarriedFit, type BodyFitting } from './body-fit-record.ts';
 import { mirrorFollowsSource } from './mirror-ownership.ts';
 
-export interface FrameEditorTarget {
+export interface ImageEditorFrameTarget {
 	itemId: string;
 	clip: string;
 	facing: DirectionName;
 }
 
-export interface FrameEditorIntent extends FrameEditorTarget {
+export interface ImageEditorFrameIntent extends ImageEditorFrameTarget {
 	cell: number;
 }
 
 const unavailable = () =>
-	new LocalizedError('This equipment frame is unavailable for editing.', 'frameEditor.unavailable');
+	new LocalizedError('This equipment frame is unavailable for editing.', 'imageEditor.unavailable');
 
 /** Editing needs the source gear even when the Studio preview is waiting for fitting review. */
 export function withCarriedEditorArtwork(project: Project, fitting?: BodyFitting): Project {
@@ -34,7 +34,7 @@ export function withCarriedEditorArtwork(project: Project, fitting?: BodyFitting
 	return { ...project, manifest: { ...manifest, items } };
 }
 
-function equipmentTarget({ manifest }: Project, intent: FrameEditorTarget) {
+function equipmentTarget({ manifest }: Project, intent: ImageEditorFrameTarget) {
 	const { rig } = manifest;
 	const item = manifest.items.find((candidate) => candidate.id === intent.itemId);
 	const clip = rig.animations.find((candidate) => candidate.id === intent.clip);
@@ -87,7 +87,7 @@ function equipmentParts(
 	return parts;
 }
 
-export function canEditEquipmentFrame(project: Project, intent: FrameEditorIntent): boolean {
+export function canEditEquipmentFrame(project: Project, intent: ImageEditorFrameIntent): boolean {
 	const target = equipmentTarget(project, intent);
 	return !!target && !!equipmentParts(project, target, intent.cell);
 }
@@ -147,7 +147,7 @@ function equipmentFrameAt(
 	return { ...target, bounds, cell, parts, separate };
 }
 
-export function equipmentFrame(project: Project, intent: FrameEditorIntent, separate = false) {
+export function equipmentFrame(project: Project, intent: ImageEditorFrameIntent, separate = false) {
 	const target = equipmentTarget(project, intent);
 	if (!target) throw unavailable();
 	return equipmentFrameAt(project, target, intent.cell, separate);

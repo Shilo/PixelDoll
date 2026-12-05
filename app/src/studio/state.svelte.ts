@@ -4210,7 +4210,7 @@ export async function saveEditorFittingReview(
 	const changed = () =>
 		new LocalizedError(
 			'This fitting changed. Open the review again.',
-			'frameEditor.fitting.changed'
+			'imageEditor.fitting.changed'
 		);
 	await flushSave();
 	assertBodyEditorTarget(projectId, request, bodyFittingReviewEnabled);
@@ -4226,8 +4226,8 @@ export async function saveEditorFittingReview(
 		await recordBodyEditorStep(
 			projectId,
 			result.change,
-			message('frameEditor.fitting.review'),
-			message('frameEditor.fitting.saved'),
+			message('imageEditor.fitting.review'),
+			message('imageEditor.fitting.saved'),
 			bodyFittingReviewEnabled
 		);
 	await refreshSaved(projectId, request);

@@ -79,12 +79,12 @@ visual, touch and new-generation quality limits. No paid generations were used f
 Open work is the [PixelDoll board](https://github.com/users/Shilo/projects/7): Ready (approved, in priority order) → Progress → Done; deferred ideas wait in Later; dropped cards are archived.
 Releases: bump `app/package.json`, annotated tag `vX.Y.Z`, `gh release create`; CI deploys `main`.
 
-## Frame Editor planning (2026-10-23)
+## Image Editor planning (2026-10-23)
 
-The [unified Frame Editor plan](docs/design/frame-editor/README.md) defines a separate full-screen tool embedded in
+The [unified Image Editor plan](docs/design/image-editor/README.md) defines a separate full-screen tool embedded in
 PixelDoll for both body and equipment frames: alignment, Draw/Erase, detected joints and desired-pose drafts, one
 recoverable editing session and explicit reviewed Save/return. It replaces the earlier equipment-only planning boundary.
-Implementation has not started in this task. The [delivery sequence](docs/design/frame-editor/delivery-plan.md) begins
+Implementation has not started in this task. The [delivery sequence](docs/design/image-editor/delivery-plan.md) begins
 with offline UX/data spikes, then revisions/history/portable recovery, the shared screen and a coherent local editor
 including body edits. Paid pose candidates remain a later qualified capability in that same screen. Research, precise
 body/gear safety contracts and reviewer agreement are linked from the plan; existing audits remain historical evidence.
@@ -121,10 +121,10 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 - D16 (2026-10-22, professional audit): New character forms default to independent directions. Mirrored economy is
   optional with an explicit held-hand warning; missing policy in historical drafts/specs retains mirrored behavior.
   Existing frozen projects are not regenerated or silently converted.
-- D17 (2026-10-23, user scope and team planning): Plan one embedded full-screen Frame Editor for body and equipment,
+- D17 (2026-10-23, user scope and team planning): Plan one embedded full-screen Image Editor for body and equipment,
   with visible target/frame/tool choices, local pixel/alignment/joint edits, durable drafts and explicit revision-safe
   saving. Body edits require fitting review rather than a permanent lock or automatic paid refit. No implementation,
-  dependency change or API spend is included in this planning decision. See the [canonical package](docs/design/frame-editor/README.md).
+  dependency change or API spend is included in this planning decision. See the [canonical package](docs/design/image-editor/README.md).
 - D18 (2026-10-24, user): `transfer-outfit-v2` is allowed for reference-image dressing (it was only superseded as a per-clip
   design lock), because items from a concept image are planned. Judge external ideas by output quality, not by the model list.
   See the [external pipeline review](docs/research/paperdoll-py-asset-review-2026-10-24.md).

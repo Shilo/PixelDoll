@@ -1,4 +1,4 @@
-# Frame Editor: data and safety contract
+# Image Editor: data and safety contract
 
 Date: 2026-10-23. Status: planned contract; no schema or source implementation has changed. Product behavior is defined in [README.md](README.md); delivery gates are in [delivery-plan.md](delivery-plan.md).
 
@@ -71,11 +71,11 @@ Do not rely on a UI lock, idle GC or a cross-tab notification for correctness. A
 ## Raster editing and palette identity
 
 - Never mutate a shared `Img.data` or cached recolored image. Copy, edit, hash and replace only addressed references; invalidate relevant image-object and palette caches.
-- Pencil uses binary alpha and exact source values. Erase clears the selected target pixels only. Existing partial alpha, when imported, is preserved outside edited pixels; pencil does not silently antialias it.
-- Default paint colors are the target's existing source palette/ramp shades, including existing fixed source colors. Preview applies current selected variants; the picker samples the selected target's source at that point, not an arbitrary topmost composite RGB.
+- Pixel edits use straight RGBA at native resolution. Pencil uses the chosen color, including its alpha. Erase clears selected target pixels. The editor applies no antialiasing to pixel edges.
+- The editor seeds its editable palette with source colors and material ramp shades. Pixiful owns the picker and palette for the session. Palette edits affect drawing choices and do not change Studio material definitions.
 - If several source roles render the same preview color, select the material/region explicitly. Never guess role ownership from a displayed RGB or silently recolor other items/materials.
 - Body skin/shirt/shorts identity, including the existing blue-LSB region encoding, is preserved or deliberately encoded by a region-aware write. Do not re-derive all body materials after an unrelated pixel stroke.
-- Freely adding fixed/custom colors needs a qualified ownership representation: an RGB that also belongs to a recolor ramp cannot be both fixed and recolorable without extra identity. Existing source colors ship first; new fixed colors/material-role authoring is a planned power extension gated by the palette spike. Label this limit rather than silently quantizing arbitrary input or permanently excluding the extension.
+- Users can paint custom colors. Studio recolors exact material ramp matches. A color outside the ramps retains its painted value. Assigning a new material role requires an explicit material workflow, since one RGB value cannot be both fixed and recolorable without additional identity.
 
 Store both semantic operation information and final image references where useful, but final accepted pixels are authoritative. Do not replay a manual patch after extraction against unrelated regenerated art.
 

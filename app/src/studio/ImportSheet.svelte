@@ -661,7 +661,7 @@
 				const target =
 					project && firstUnifiedBodyFrame(project, project.manifest.rig.directions, preferred);
 				if (target) launchUnifiedEditor({ ...target, projectId, tool: 'pencil' });
-				else toast(message('frameEditor.unified.unavailable'), { tone: 'warning' });
+				else toast(message('imageEditor.unified.unavailable'), { tone: 'warning' });
 			}
 		} catch (e) {
 			if (alive) fail(e);
@@ -1155,7 +1155,7 @@
 				aria-haspopup="dialog"
 				disabled={!previewValid || busy || !name.trim() || !!directionError}
 				data-trail="import.saveAndEdit"
-				onclick={() => save(true)}>{t('frameEditor.unified.importAndEdit')}</button
+				onclick={() => save(true)}>{t('imageEditor.unified.importAndEdit')}</button
 			>
 		{/if}
 		<button

@@ -3474,9 +3474,9 @@
 		"noArtworkResized": "Küçültmeden sonra görünür bir çizim kalmadı. Farklı bir görsel seçin.",
 		"noArtwork": "Bu görselde görünür bir çizim yok. Farklı bir dosya seçin."
 	},
-	"frameEditor": {
+	"imageEditor": {
 		"unified": {
-			"title": "Pixiful",
+			"title": "Görsel düzenleyici",
 			"enlarge": "Büyüt",
 			"edit": "Düzenle",
 			"openBody": "Gövde karelerini düzenle",
@@ -3488,7 +3488,6 @@
 			"standing": "Ayakta duruş referansı",
 			"context": "Animasyon",
 			"direction": "Yön",
-			"range": "Animasyon kareleri",
 			"rangeStart": "Oynatılacak ilk kare",
 			"rangeEnd": "Oynatılacak son kare",
 			"rangeSingle": "Geçerli kare",
@@ -3506,7 +3505,7 @@
 			"jointHelp": "Bu karede ölçülen eklem konumlarını düzeltin.",
 			"draftConflict": "Düzenleyicide kaydedilen taslak değişti.",
 			"draftLimit": "Bu düzenleme otomatik olarak geri yüklenemeyecek kadar büyük.",
-			"projectLimit": "Bu karakter Pixiful’da açılamayacak kadar büyük.",
+			"projectLimit": "Bu karakter görsel düzenleyici için çok büyük.",
 			"unavailable": "Bu çizim düzenlenemiyor.",
 			"loading": "Karakter çizimi açılıyor…",
 			"recover": "Taslağı geri yükle ({when})",
@@ -3514,12 +3513,15 @@
 			"discardDraft": "{when} tarihli taslağı sil",
 			"discardDraftBody": "Seçili taslak silinecek.",
 			"effect": "Gövde düzenlemeleri, uyum kontrolüne kadar ekipmanı gizleyebilir.",
-			"titleFor": "Pixiful · {name}",
+			"titleFor": "Görsel düzenleyici · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Arka parça",
 			"frontPiece": "Ön parça",
-			"palette": "Seçili çizimden bir renk seçin.",
-			"jointConflict": "Kaydetmeden önce ilgili karedeki çizim değişikliğini veya eklem düzeltmesini geri alın."
+			"jointConflict": "Kaydetmeden önce ilgili karedeki çizim değişikliğini veya eklem düzeltmesini geri alın.",
+			"moveLayerRange": "Katman karelerini taşı",
+			"moveSelectionScope": "Seçili pikseller geçerli karede taşınır.",
+			"downloadFrame": "Geçerli kareyi PNG olarak indir",
+			"sessionSettings": "Palet ve katman görünümü değişiklikleri bu düzenleyici oturumu boyunca geçerlidir."
 		},
 		"fitting": {
 			"pending": "Uyum incelemesi gerekiyor",

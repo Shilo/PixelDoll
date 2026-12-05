@@ -12,6 +12,8 @@
 	import { tick, untrack } from 'svelte';
 	import { formatNumber, t } from 'svelte-whisper';
 	import { displayMessage } from '../lib/i18n.ts';
+	import { downloadFilename } from '../lib/export/download-filename.ts';
+	import { encodePngBytes } from '../lib/image/pngraw.ts';
 	import { errorMessage, LocalizedError } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { MOTION_EDGES } from '../lib/rig/motion.ts';
@@ -35,6 +37,7 @@
 		type UnifiedEditorIntent
 	} from '../lib/frames/unified-projection.ts';
 	import { publishUnifiedFrameEdit } from '../lib/frames/unified-save.ts';
+	import { saveFile } from './download.svelte.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import {
@@ -57,7 +60,6 @@
 		close: () => void;
 	} = $props();
 	let contexts = $state.raw<readonly UnifiedContext[]>([]);
-	let paintPalette = $state.raw<readonly string[]>([]);
 	let context = $state.raw<UnifiedContext>();
 	let editorState = $state.raw<HostEditorState>();
 	let jointView = $state.raw<UnifiedJointView>();
@@ -76,6 +78,7 @@
 	let nudge: (dx: number, dy: number) => void;
 	let recover: (ref: Recovery) => Promise<void>;
 	let discard: (ref: Recovery) => Promise<void>;
+	let downloadFrame: (() => Promise<void>) | undefined;
 	let prepareClose: (() => boolean | Promise<boolean>) | undefined;
 	let checkingClose = false;
 	type Recovery = Awaited<ReturnType<ReturnType<typeof unifiedDraftStore>['list']>>[number];
@@ -104,30 +107,30 @@
 			: 1
 	);
 	const jointNudges = $derived([
-		['left', -1, 0, t('frameEditor.left')],
-		['up', 0, -1, t('frameEditor.up')],
-		['down', 0, 1, t('frameEditor.down')],
-		['right', 1, 0, t('frameEditor.right')]
+		['left', -1, 0, t('imageEditor.left')],
+		['up', 0, -1, t('imageEditor.up')],
+		['down', 0, 1, t('imageEditor.down')],
+		['right', 1, 0, t('imageEditor.right')]
 	] as const);
 	const jointNames = $derived<Record<string, string>>({
-		NOSE: t('frameEditor.standing.nose'),
-		NECK: t('frameEditor.standing.neck'),
-		'RIGHT SHOULDER': t('frameEditor.standing.rightShoulder'),
-		'RIGHT ELBOW': t('frameEditor.standing.rightElbow'),
-		'RIGHT ARM': t('frameEditor.standing.rightWrist'),
-		'LEFT SHOULDER': t('frameEditor.standing.leftShoulder'),
-		'LEFT ELBOW': t('frameEditor.standing.leftElbow'),
-		'LEFT ARM': t('frameEditor.standing.leftWrist'),
-		'RIGHT HIP': t('frameEditor.standing.rightHip'),
-		'RIGHT KNEE': t('frameEditor.standing.rightKnee'),
-		'RIGHT LEG': t('frameEditor.standing.rightAnkle'),
-		'LEFT HIP': t('frameEditor.standing.leftHip'),
-		'LEFT KNEE': t('frameEditor.standing.leftKnee'),
-		'LEFT LEG': t('frameEditor.standing.leftAnkle'),
-		'RIGHT EYE': t('frameEditor.standing.rightEye'),
-		'LEFT EYE': t('frameEditor.standing.leftEye'),
-		'RIGHT EAR': t('frameEditor.standing.rightEar'),
-		'LEFT EAR': t('frameEditor.standing.leftEar')
+		NOSE: t('imageEditor.standing.nose'),
+		NECK: t('imageEditor.standing.neck'),
+		'RIGHT SHOULDER': t('imageEditor.standing.rightShoulder'),
+		'RIGHT ELBOW': t('imageEditor.standing.rightElbow'),
+		'RIGHT ARM': t('imageEditor.standing.rightWrist'),
+		'LEFT SHOULDER': t('imageEditor.standing.leftShoulder'),
+		'LEFT ELBOW': t('imageEditor.standing.leftElbow'),
+		'LEFT ARM': t('imageEditor.standing.leftWrist'),
+		'RIGHT HIP': t('imageEditor.standing.rightHip'),
+		'RIGHT KNEE': t('imageEditor.standing.rightKnee'),
+		'RIGHT LEG': t('imageEditor.standing.rightAnkle'),
+		'LEFT HIP': t('imageEditor.standing.leftHip'),
+		'LEFT KNEE': t('imageEditor.standing.leftKnee'),
+		'LEFT LEG': t('imageEditor.standing.leftAnkle'),
+		'RIGHT EYE': t('imageEditor.standing.rightEye'),
+		'LEFT EYE': t('imageEditor.standing.leftEye'),
+		'RIGHT EAR': t('imageEditor.standing.rightEar'),
+		'LEFT EAR': t('imageEditor.standing.leftEar')
 	});
 
 	async function requestClose() {
@@ -167,12 +170,12 @@
 			{
 				id: 'move-scope',
 				kind: 'select',
-				label: t('frameEditor.unified.range'),
+				label: t('imageEditor.unified.moveLayerRange'),
 				value: moveScope,
 				options: [
-					{ value: 'current', label: t('frameEditor.unified.rangeSingle') },
-					{ value: 'all', label: t('frameEditor.unified.rangeAll') },
-					{ value: 'range', label: t('frameEditor.unified.rangeSelected') }
+					{ value: 'current', label: t('imageEditor.unified.rangeSingle') },
+					{ value: 'all', label: t('imageEditor.unified.rangeAll') },
+					{ value: 'range', label: t('imageEditor.unified.rangeSelected') }
 				],
 				onChange(value) {
 					if (value === 'all') {
@@ -194,8 +197,8 @@
 				label: formatNumber(index + 1)
 			}));
 			for (const [edge, label] of [
-				['start', t('frameEditor.unified.rangeStart')],
-				['end', t('frameEditor.unified.rangeEnd')]
+				['start', t('imageEditor.unified.rangeStart')],
+				['end', t('imageEditor.unified.rangeEnd')]
 			] as const)
 				controls.push({
 					id: edge,
@@ -210,14 +213,20 @@
 		}
 		const detail =
 			range && (occurrence < range.start || occurrence > range.end)
-				? t('frameEditor.unified.rangeOutside')
-				: t('frameEditor.unified.rangeCount', { count: rangeCount, n: formatNumber(rangeCount) });
-		return { tool: 'move', controls, details: [detail] };
+				? t('imageEditor.unified.rangeOutside')
+				: t('imageEditor.unified.rangeCount', { count: rangeCount, n: formatNumber(rangeCount) });
+		const options = {
+			tool: 'move' as const,
+			wholeLayerOnly: true,
+			controls,
+			details: [detail, t('imageEditor.unified.moveSelectionScope')]
+		};
+		return options;
 	}
 
 	function jointOptions(): HostChrome['toolOptions'] {
-		if (!jointView) return { tool: jointInteraction, details: [t('frameEditor.unified.noJoints')] };
-		const chooseJoint = t('frameEditor.standing.chooseJoint');
+		if (!jointView) return { tool: jointInteraction, details: [t('imageEditor.unified.noJoints')] };
+		const chooseJoint = t('imageEditor.standing.chooseJoint');
 		return {
 			tool: jointInteraction,
 			controls: [
@@ -254,14 +263,14 @@
 				{
 					id: 'artwork',
 					kind: 'select',
-					label: t('frameEditor.unified.context'),
+					label: t('imageEditor.unified.context'),
 					value:
 						moves.find((c) => c.clip === context?.clip && c.standing === context.standing)?.key ??
 						'',
 					options: moves.map((move) => ({
 						value: move.key,
 						label: move.standing
-							? t('frameEditor.unified.standing')
+							? t('imageEditor.unified.standing')
 							: move.name.split(' · ').slice(0, -1).join(' · ')
 					})),
 					onChange: (value) => selectContext(value, pickArtwork)
@@ -269,7 +278,7 @@
 				{
 					id: 'facing',
 					kind: 'select',
-					label: t('frameEditor.unified.direction'),
+					label: t('imageEditor.unified.direction'),
 					value: context.key,
 					options: facings.map((facing) => ({
 						value: facing.key,
@@ -289,14 +298,9 @@
 			)
 				toolOptions = moveOptions(context);
 		}
-		const message = error || feedback || (missingCel && t('frameEditor.unified.unavailable'));
+		const message = error || feedback || (missingCel && t('imageEditor.unified.unavailable'));
 		return {
 			timelineControls: controls,
-			fullscreen: {
-				enterLabel: t('fullscreenButton.enterFullScreen'),
-				exitLabel: t('fullscreenButton.exitFullScreen')
-			},
-			paintPalette,
 			renameLayers: false,
 			toolOptions,
 			status: message ? { text: message, tone: error ? 'error' : 'info' } : undefined
@@ -307,8 +311,8 @@
 	$effect(() => {
 		if (!editorController || loading || error) return;
 		const detail = [
-			draftSaved && !workspaceCopy && t('frameEditor.draftSaved'),
-			bodyChanged && t('frameEditor.unified.effect')
+			draftSaved && !workspaceCopy && t('imageEditor.draftSaved'),
+			bodyChanged && t('imageEditor.unified.effect')
 		]
 			.filter(Boolean)
 			.join(' ');
@@ -381,12 +385,15 @@
 			closeLabel: untrack(() => t('common.close')),
 			theme: untrack(() => ui.theme),
 			projectDownload: false,
-			documentMenuItems: () =>
-				recoveries.flatMap((entry) => {
+			documentMenuItems: () => [
+				...(downloadFrame && !loading && !error
+					? [{ label: t('imageEditor.unified.downloadFrame'), disabled: busy, run: downloadFrame }]
+					: []),
+				...recoveries.flatMap((entry) => {
 					const when = new Date(entry.updatedAt).toLocaleString();
 					const remove = {
 						label: t(
-							entry.stale ? 'frameEditor.unified.discardStale' : 'frameEditor.unified.discardDraft',
+							entry.stale ? 'imageEditor.unified.discardStale' : 'imageEditor.unified.discardDraft',
 							{ when }
 						),
 						disabled: busy,
@@ -398,13 +405,14 @@
 						? [remove]
 						: [
 								{
-									label: t('frameEditor.unified.recover', { when }),
+									label: t('imageEditor.unified.recover', { when }),
 									disabled: busy || dirty,
 									run: () => recover(entry)
 								},
 								remove
 							];
 				})
+			]
 		};
 		container.append(host);
 		const listeners = new AbortController();
@@ -490,24 +498,23 @@
 					restored: restored?.edits,
 					drafts: restored?.joints,
 					clipName: ({ clip, facing, standing }) =>
-						`${standing ? t('frameEditor.unified.standing') : displayMove(clip, project.rec.manifest.rig.animations)} · ${displayDirection(facing)}`,
+						`${standing ? t('imageEditor.unified.standing') : displayMove(clip, project.rec.manifest.rig.animations)} · ${displayDirection(facing)}`,
 					layerName: (item, part) =>
 						item.id === bodyId
 							? t('fixFrames.body')
 							: item.layers.length === 1
 								? item.name
-								: t('frameEditor.unified.piece', {
+								: t('imageEditor.unified.piece', {
 										name: item.name,
 										piece: t(
 											part.role === 'bg'
-												? 'frameEditor.unified.backPiece'
-												: 'frameEditor.unified.frontPiece'
+												? 'imageEditor.unified.backPiece'
+												: 'imageEditor.unified.frontPiece'
 										)
 									}),
 					messages: {
-						palette: t('frameEditor.unified.palette'),
-						bodyEmpty: t('frameEditor.body.empty'),
-						moveRange: t('frameEditor.unified.unavailable')
+						bodyEmpty: t('imageEditor.body.empty'),
+						moveRange: t('imageEditor.unified.unavailable')
 					}
 				});
 			let projection = projectionFor();
@@ -551,8 +558,8 @@
 			const joints = createUnifiedJoints({
 				controller,
 				button: {
-					label: t('frameEditor.unified.jointTool'),
-					about: t('frameEditor.unified.jointHelp'),
+					label: t('imageEditor.unified.jointTool'),
+					about: t('imageEditor.unified.jointHelp'),
 					key: 'J',
 					icon: [
 						'M7 18l10-12',
@@ -560,7 +567,7 @@
 						'M6 22a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM18 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'
 					]
 				},
-				editLabel: t('frameEditor.unified.jointEdit'),
+				editLabel: t('imageEditor.unified.jointEdit'),
 				hitRadiusCss: 12,
 				resolve: ({ target }) => jointTarget(target),
 				render: (ctx, view) => drawJoints(host, ctx, view),
@@ -626,8 +633,6 @@
 					jointToolVisible = showJoints;
 					controller.setHostTools(showJoints ? [joints.tool] : []);
 				}
-				const colors = bound.palette(current.target);
-				if (colors !== paintPalette) paintPalette = colors;
 				editorState = current;
 				jointView = current.hostTool ? joints.getView() : undefined;
 			}
@@ -666,6 +671,41 @@
 						next
 				);
 
+			downloadFrame = async () => {
+				if (!active || busy || !context) return;
+				try {
+					const state = controller.getState();
+					const display = bound.display(context, readDisplayCel, () => state.layers);
+					const label = context.standing
+						? t('imageEditor.unified.standing')
+						: displayMove(context.clip, baseline.manifest.rig.animations);
+					const filename = downloadFilename(
+						[
+							name,
+							label,
+							displayDirection(context.facing),
+							String((state.displayOccurrence ?? state.activeOccurrence ?? 0) + 1)
+						],
+						'.png'
+					);
+					let bytes: Uint8Array;
+					if (display) {
+						const { width, height, data } = display.render(state.displayFrameId);
+						bytes = await encodePngBytes({
+							w: width,
+							h: height,
+							data: new Uint8ClampedArray(data)
+						});
+					} else {
+						const frame = state.frames.findIndex(({ id }) => id === state.displayFrameId);
+						bytes = new Uint8Array(await (await host.exportImage({ frame })).arrayBuffer());
+					}
+					if (active) saveFile(bytes, filename, 'image/png');
+				} catch (failure) {
+					if (active) feedback = displayMessage(errorMessage(failure));
+				}
+			};
+
 			function install(p: typeof projection, occurrence: number, nextSource = source) {
 				const mapping = controller.load(p.session);
 				projection = p;
@@ -689,7 +729,6 @@
 				if (target.tool === 'joints' && jointToolVisible)
 					controller.setInteraction(joints.tool.interaction);
 				else controller.setTool(target.tool === 'joints' ? 'pencil' : target.tool);
-				controller.fit();
 				sync();
 			}
 
@@ -832,7 +871,7 @@
 					)
 						throw new LocalizedError(
 							'The saved editor draft has changed.',
-							'frameEditor.unified.draftConflict'
+							'imageEditor.unified.draftConflict'
 						);
 					const next = projectionFor(restored, accepted);
 					unsubscribe?.();
@@ -864,7 +903,19 @@
 			};
 
 			async function save(c: HostEditorController) {
-				if (busy || !dirty) return;
+				if (busy) return;
+				// Palette and layer-view changes use Pixiful's session history, with no Studio publication.
+				if (!dirty) {
+					const state = c.getState();
+					if (!state.dirty) return;
+					try {
+						c.acknowledgeSaved(c.capture().token);
+						feedback = t('imageEditor.unified.sessionSettings');
+					} catch (failure) {
+						feedback = displayMessage(errorMessage(failure));
+					}
+					return;
+				}
 				const version = editVersion;
 				let captured: ReturnType<HostEditorController['capture']> | undefined;
 				let change: Parameters<typeof finishUnifiedFrameSave>[1] | undefined;
@@ -874,7 +925,7 @@
 				const unavailable = () =>
 					new LocalizedError(
 						'These frames changed after you opened the editor. Your draft is still available.',
-						'frameEditor.conflict'
+						'imageEditor.conflict'
 					);
 				try {
 					captured = publishing ?? c.capture();
@@ -926,7 +977,7 @@
 									if (applied.status !== 'ready')
 										throw new LocalizedError(
 											'Undo the artwork change or the joint correction on the affected frame before saving.',
-											'frameEditor.unified.jointConflict'
+											'imageEditor.unified.jointConflict'
 										);
 									Object.assign(staged, applied.next);
 									stagedBinding = unifiedDraftContent(staged);
@@ -936,7 +987,7 @@
 							if (result.status === 'empty-body')
 								throw new LocalizedError(
 									'Keep at least one visible body pixel.',
-									'frameEditor.body.empty'
+									'imageEditor.body.empty'
 								);
 							if (result.status === 'conflict' && result.cause instanceof LocalizedError)
 								throw result.cause;
@@ -979,7 +1030,7 @@
 					if (acknowledged.status !== 'saved') throw unavailable();
 					reconcileDirty();
 					draftSaved = false;
-					c.setSaveState({ status: 'saved', message: t('frameEditor.unified.saved', { name }) });
+					c.setSaveState({ status: 'saved', message: t('imageEditor.unified.saved', { name }) });
 					await refreshRecoveries().catch(reportDraftError);
 				} catch (failure) {
 					const retryApplied = checkpoint && (await checkpoint.wasApplied().catch(() => undefined));
@@ -1069,19 +1120,19 @@
 </script>
 
 <dialog
-	class="unified-frame-editor"
-	aria-label={name ? t('frameEditor.unified.titleFor', { name }) : t('frameEditor.unified.title')}
+	class="unified-image-editor"
+	aria-label={name ? t('imageEditor.unified.titleFor', { name }) : t('imageEditor.unified.title')}
 	{@attach mountSurface}
 	oncancel={(event) => {
 		event.preventDefault();
-		if (!document.fullscreenElement) requestSurfaceExit();
+		requestSurfaceExit();
 	}}
 >
 	<div class="editor-mount" class:opening={loading || !!error} {@attach mountEditor}></div>
 	<div class="sr" role="status" aria-atomic="true" data-joint-position>
 		{#if jointView?.selected && jointView.selectedPosition}
 			{jointNames[jointView.selected] ?? jointView.selected}.
-			{t('frameEditor.unified.jointPosition', {
+			{t('imageEditor.unified.jointPosition', {
 				x: formatNumber(jointView.selectedPosition.x, { maximumFractionDigits: 1 }),
 				y: formatNumber(jointView.selectedPosition.y, { maximumFractionDigits: 1 })
 			})}
@@ -1089,7 +1140,7 @@
 	</div>
 	{#if loading || error}
 		<div class="editor-failure">
-			<p role={error ? 'alert' : 'status'}>{error || t('frameEditor.unified.loading')}</p>
+			<p role={error ? 'alert' : 'status'}>{error || t('imageEditor.unified.loading')}</p>
 			<button class="bu-btn" type="button" onclick={requestClose}>{t('common.close')}</button>
 		</div>
 	{/if}
@@ -1115,12 +1166,12 @@
 		oncancel={() => (discarding = undefined)}
 		onconfirm={() => discarding && void discard(discarding)}
 	>
-		<p>{t('frameEditor.unified.discardDraftBody')}</p>
+		<p>{t('imageEditor.unified.discardDraftBody')}</p>
 	</ConfirmDialog>
 {/if}
 
 <style>
-	.unified-frame-editor {
+	.unified-image-editor {
 		position: fixed;
 		inset: 0;
 		box-sizing: border-box;

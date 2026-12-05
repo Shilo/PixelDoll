@@ -3038,7 +3038,7 @@ test('Character details opens measured animation joints without a Standing measu
 	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
 	await trigger.click();
 
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	await expect
 		.poll(() =>
 			editor.evaluate((node) => {
@@ -3151,7 +3151,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(trigger).toHaveAccessibleDescription(/Standing reference · East/);
 	await trigger.click();
 
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	const editor = page.getByRole('dialog', { name: /^Image editor/ });
 	const host = editor.locator('pixiful-editor');
 	const close = host.getByRole('button', { name: 'Close', exact: true });
 	const save = host.getByRole('button', { name: 'Save', exact: true });
@@ -3293,7 +3293,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
 	await trigger.click();
 	await expect(
-		editor.getByRole('alert').filter({ hasText: 'This character is too large to open in Pixiful.' })
+		editor
+			.getByRole('alert')
+			.filter({ hasText: 'This character is too large for the image editor.' })
 	).toBeVisible();
 	await expect(page.getByRole('dialog', { name: 'Edit standing joints', exact: true })).toHaveCount(
 		0

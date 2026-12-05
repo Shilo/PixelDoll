@@ -3474,9 +3474,9 @@
 		"noArtworkResized": "Nach der Größenänderung ist keine sichtbare Grafik übrig. Wähle ein anderes Bild.",
 		"noArtwork": "Dieses Bild enthält keine sichtbare Grafik. Wähle eine andere Datei."
 	},
-	"frameEditor": {
+	"imageEditor": {
 		"unified": {
-			"title": "Pixiful",
+			"title": "Bildeditor",
 			"enlarge": "Vergrößern",
 			"edit": "Bearbeiten",
 			"openBody": "Körperframes bearbeiten",
@@ -3488,7 +3488,6 @@
 			"standing": "Standreferenz",
 			"context": "Animation",
 			"direction": "Blickrichtung",
-			"range": "Animationsframes",
 			"rangeStart": "Erster Frame der Wiedergabe",
 			"rangeEnd": "Letzter Frame der Wiedergabe",
 			"rangeSingle": "Aktueller Frame",
@@ -3506,7 +3505,7 @@
 			"jointHelp": "Korrigiere die gemessenen Gelenkpositionen in diesem Frame.",
 			"draftConflict": "Der gespeicherte Editorentwurf wurde geändert.",
 			"draftLimit": "Diese Bearbeitung ist zu umfangreich für die automatische Wiederherstellung.",
-			"projectLimit": "Dieser Charakter ist zu groß für Pixiful.",
+			"projectLimit": "Diese Figur ist zu groß für den Bildeditor.",
 			"unavailable": "Diese Grafik kann nicht bearbeitet werden.",
 			"loading": "Charaktergrafik wird geöffnet…",
 			"recover": "Entwurf vom {when} wiederherstellen",
@@ -3514,12 +3513,15 @@
 			"discardDraft": "Entwurf vom {when} verwerfen",
 			"discardDraftBody": "Der ausgewählte Entwurf wird gelöscht.",
 			"effect": "Körperänderungen können Ausrüstung bis zur Passformprüfung ausblenden.",
-			"titleFor": "Pixiful · {name}",
+			"titleFor": "Bildeditor · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Hinterer Teil",
 			"frontPiece": "Vorderer Teil",
-			"palette": "Wähle eine Farbe aus der ausgewählten Grafik.",
-			"jointConflict": "Mache vor dem Speichern die Grafikänderung oder die Gelenkkorrektur im betroffenen Frame rückgängig."
+			"jointConflict": "Mache vor dem Speichern die Grafikänderung oder die Gelenkkorrektur im betroffenen Frame rückgängig.",
+			"moveLayerRange": "Ebenenbilder verschieben",
+			"moveSelectionScope": "Ausgewählte Pixel werden im aktuellen Bild verschoben.",
+			"downloadFrame": "Aktuelles Bild als PNG herunterladen",
+			"sessionSettings": "Änderungen an Palette und Ebenenansicht gelten für diese Editorsitzung."
 		},
 		"fitting": {
 			"pending": "Passform prüfen",
