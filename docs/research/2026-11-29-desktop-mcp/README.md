@@ -148,6 +148,12 @@ The production Windows NSIS build generated the x64 installer. Authenticode repo
 
 The final app check passed. Vitest passed 4,192 tests, with four expected failures and two skips. All 519 browser cases passed across the full run and retries. The first run overlapped a Studio source edit that invalidated the dev server's module state. A fresh server passed 173 of the 177 affected cases. The remaining four passed without code changes at one worker.
 
+### December 5 approved-folder ZIP verification
+
+- Windows WebView2 passed both MCP fixtures with the save-time revocation fix and the Studio startup wait. The SDK imported the selected Steel helmet, verified its layer sheet in the Godot ZIP, confirmed the excluded Red cape had no layer sheets in the output, and recovered both receipts on a new connection. With the browser folder picker disabled, the fixture also read a ZIP through the native grant and verified removal through Settings.
+- Debian 12 passed all seven native folder Rust tests, including Unix symlink rejection, in a disposable Linux container. A separate WebKitGTK 4.1 loopback fixture delivered a 66,060,402-byte ZIP as an `ArrayBuffer`, matched its SHA-256 digest, and rejected the same grant after removal. The transfer and checks took 797 ms in that run. This fixture used a preapproved folder.
+- Qualification still needs an owner-selected folder and a restart on Linux, plus macOS WKWebView and OS privacy checks. Neither Linux fixture installed a release package or connected a real AI client.
+
 ### Not verified
 
 - The production installer in a fresh Windows profile with WebView2 bootstrap, SmartScreen, shortcuts, downgrades, WiX migration, and display scaling. The NSIS runs used a separate test identifier and the installed WebView2 runtime.
