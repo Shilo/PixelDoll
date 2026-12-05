@@ -909,6 +909,26 @@
 					"description": "Id of a saved move to redraw (inspect_character moves).",
 					"maxLength": 60
 				},
+				"startFrom": {
+					"type": "object",
+					"description": "Use body artwork from a saved State or Move as the starting pose. Run a dry run and pass its quote as expectedQuote.",
+					"required": ["clip", "cell"],
+					"properties": {
+						"clip": { "type": "string", "minLength": 1, "maxLength": 200 },
+						"cell": {
+							"type": "integer",
+							"minimum": 0,
+							"description": "Saved cell number, as used by render_frames. For a playback frame, use its cell value from inspect_character."
+						}
+					},
+					"additionalProperties": false
+				},
+				"expectedQuote": {
+					"type": "string",
+					"description": "Quote returned by a dry run of this Move with startFrom. Required for a paid start with startFrom.",
+					"minLength": 64,
+					"maxLength": 64
+				},
 				"directions": {
 					"type": "array",
 					"items": {

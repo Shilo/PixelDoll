@@ -310,6 +310,41 @@ test('move automation stages a body review and retains the priced starting views
 	});
 });
 
+test('a chosen Move source needs a matching quote and remains pinned through admission', async () => {
+	const args = {
+		characterId,
+		prompt: 'Jump forward in place',
+		model: 'v3',
+		startFrom: { clip: 'walk', cell: 1 },
+		acceptWarnings: true
+	};
+	await expect(movePlan(args, signal)).rejects.toMatchObject({ code: 'busy' });
+	const dryRun = await movePlan({ ...args, dryRun: true }, signal);
+	if (!('plan' in dryRun)) throw new Error('Expected a quote for the saved starting cell.');
+	expect(dryRun.plan.price.startFrom).toEqual(args.startFrom);
+	const expectedQuote = dryRun.plan.price.quote;
+	expect(expectedQuote).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
+	await expect(
+		movePlan({ ...args, startFrom: { clip: 'walk', cell: 0 }, expectedQuote }, signal)
+	).rejects.toMatchObject({ code: 'busy' });
+
+	const result = await movePlan({ ...args, expectedQuote }, signal);
+	if (!('plan' in result)) throw new Error('Expected the quoted Move plan.');
+	await result.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({
+		startFrom: {
+			...args.startFrom,
+			views: { south: { image: expect.stringMatching(/^sha256:/) } }
+		},
+		motionSource: 'standalone'
+	});
+	const latest = structuredClone(fixture.record!);
+	latest.manifest.items[0].layers[0].cells!.walk.south![1] = null;
+	vi.mocked(db.get).mockResolvedValue(latest);
+	await expect(result.plan.start(launch('move'))).rejects.toMatchObject({ code: 'busy' });
+	expect(fixture.startMove).toHaveBeenCalledOnce();
+});
+
 test('equipment automation runs the current missing-frame offer with review intact', async () => {
 	const result = await equipmentPlan({ characterId, itemId: 'hat', moveId: 'walk' });
 	expect(result).toHaveProperty('plan');

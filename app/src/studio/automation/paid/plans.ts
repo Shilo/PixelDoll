@@ -1,5 +1,5 @@
 import { app } from '../../../lib/app.svelte.ts';
-import { sha256 } from '../../../lib/image/hash.ts';
+import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { pngSize } from '../../../lib/image/png.ts';
 import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
@@ -57,7 +57,15 @@ import {
 	partialMoveTemplateIssue,
 	retainedTemplateRoutes
 } from '../../movePricing.ts';
-import { moveReferenceView, moveStartImages, savedReplacementSource } from '../../moveSource.ts';
+import {
+	moveReferenceView,
+	moveSourceMatches,
+	moveSourceMissingViews,
+	moveStartImages,
+	resolveMoveSource,
+	savedReplacementSource,
+	type MoveSourceSelection
+} from '../../moveSource.ts';
 import { moveName, nameFrom } from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
@@ -331,7 +339,29 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	const dirs = requested.length
 		? drawn.filter((direction) => requested.includes(direction))
 		: drawn;
-	const startFrom = redraw ? savedReplacementSource(manifest, id, dirs) : undefined;
+	const selectedSource = args.startFrom as (MoveSourceSelection & { cell: number }) | undefined;
+	if (selectedSource) {
+		const clip = manifest.rig.animations.find(({ id }) => id === selectedSource.clip);
+		if (!clip) throw new AgentError('The starting clip is no longer saved.', 'not_found');
+		if (selectedSource.cell >= clip.cells)
+			throw new AgentError('Choose an available starting cell from inspect_character.');
+	}
+	const startFrom = selectedSource
+		? resolveMoveSource(manifest, selectedSource, dirs, false, rec.bodyFitting)
+		: redraw
+			? savedReplacementSource(manifest, id, dirs)
+			: undefined;
+	if (selectedSource && !startFrom) {
+		const missing = moveSourceMissingViews(manifest, selectedSource, dirs);
+		if (missing.length)
+			throw new AgentError(
+				`The starting frame is missing body artwork for ${missing.join(', ')}. Choose another source.`,
+				'invalid'
+			);
+		throw new AgentError(
+			'Choose a saved source clip and an available cell from inspect_character.'
+		);
+	}
 	const preferences = openingCreationSettings('moves');
 	const priorModel = dirs
 		.map((dir) => prior?.sources?.[dir]?.route)
@@ -429,7 +459,8 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	const quote = moveEstimate(manifest, spec);
 	const maximum = Math.ceil(quote.gens);
 	const minimumTier = moveMinimumTier(manifest, spec);
-	const price = {
+	const version = moveRigVersion(rec);
+	const price: Record<string, Json> = {
 		moveId: id,
 		model,
 		frames: quote.frames,
@@ -438,8 +469,26 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		minimumTier,
 		warnings
 	};
+	if (selectedSource) {
+		price.startFrom = { clip: selectedSource.clip, cell: selectedSource.cell };
+		const approval = await sha256(
+			stableStringify({
+				characterId,
+				version,
+				startFrom,
+				description,
+				motionAction: spec.action,
+				animation: spec.animation,
+				startChecks: spec.approvedStartChecks,
+				appearance: spec.appearance,
+				price
+			})
+		);
+		if (args.dryRun !== true && args.expectedQuote !== approval)
+			throw new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'busy');
+		price.quote = approval;
+	}
 	if (warnings.length && args.acceptWarnings !== true) return { blocked: price };
-	const version = moveRigVersion(rec);
 	return {
 		plan: {
 			kind: 'move',
@@ -461,6 +510,9 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 					!now ||
 					moveRigVersion(now) !== version ||
 					now.character?.verifyStanding !== rec.character?.verifyStanding ||
+					(selectedSource &&
+						startFrom &&
+						!moveSourceMatches(now.manifest, startFrom, dirs, now.bodyFitting)) ||
 					moveLooks(now) !== moveLooks(rec) ||
 					Object.hasOwn(now.moveReviews ?? {}, id) ||
 					pendingMoves(characterId).some((move) => move.id === id)
