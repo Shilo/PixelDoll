@@ -3,14 +3,14 @@
 // not registered that provider yet: its Connect button explains that instead of starting a sign-in.
 export const SYNC_CONFIG = {
 	/** Google Cloud project "PixelDoll", OAuth client of type Web application. */
-	googleClientId: '',
+	googleClientId: '771651026461-2gpc3ulb8nrp0h70tqb03ina1mtvuovd.apps.googleusercontent.com',
 	/** Dropbox app "PixelDoll" (Scoped access, App folder), App key. */
 	dropboxAppKey: '',
 	/** GitHub App client ID and installation page slug. */
-	githubClientId: '',
+	githubClientId: 'Iv23liRjGYXuk84byTg9',
 	githubAppSlug: 'pixeldoll-cloud-sync-by-shilo',
 	/** The D34 token endpoint: POST /exchange and /refresh. */
-	tokenEndpoint: ''
+	tokenEndpoint: 'https://pixeldoll-sync-token.shilo86.workers.dev'
 };
 
 /** Where both providers send the browser back after sign-in: the app root, which the service worker already serves. */
