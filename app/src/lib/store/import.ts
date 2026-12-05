@@ -61,7 +61,7 @@ export interface CharacterImportState {
 	/** False when the state's moves use another size or camera view than the standing state, so they cannot be added. */
 	movesCompatible?: boolean;
 }
-type PoseSelection = readonly string[] | { exclude: readonly string[] };
+type PoseSelection = readonly string[] | { exclude: readonly string[] } | 'inspect';
 export interface ImportedCharacter {
 	format?: 'pixellab';
 	project: Project;
@@ -807,10 +807,11 @@ async function pixelLab(
 			};
 			if (stateId) stateId = spelled(stateId);
 			if (Array.isArray(animationStateIds)) animationStateIds = animationStateIds.map(spelled);
-			poseStateIds =
-				'exclude' in poseStateIds
-					? { exclude: poseStateIds.exclude.map(spelled) }
-					: poseStateIds.map(spelled);
+			if (poseStateIds !== 'inspect')
+				poseStateIds =
+					'exclude' in poseStateIds
+						? { exclude: poseStateIds.exclude.map(spelled) }
+						: poseStateIds.map(spelled);
 			const declared = new Set<string>(),
 				owners = new Map<string, Set<string>>();
 			const parsed = meta.states.map((state) => {
@@ -1014,7 +1015,7 @@ async function pixelLab(
 					return { dir, path: alternate };
 				});
 			};
-			if ('exclude' in poseStateIds) {
+			if (poseStateIds === 'inspect' || 'exclude' in poseStateIds) {
 				for (const [index, sibling] of meta.states.entries()) {
 					const state = states[index];
 					if (state.id === stateId) continue;
@@ -1031,7 +1032,7 @@ async function pixelLab(
 						continue;
 					}
 					state.poseCompatible = true;
-					if (!poseStateIds.exclude.includes(state.id))
+					if (poseStateIds !== 'inspect' && !poseStateIds.exclude.includes(state.id))
 						poses.push({ name: state.name, rotations: views });
 				}
 			} else {

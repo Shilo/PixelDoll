@@ -36,11 +36,12 @@ async function readZip(file: File, signal: AbortSignal) {
 }
 
 function describeStates(states: CharacterImportState[]) {
-	return states.map(({ id, name, animations, movesCompatible }) => ({
+	return states.map(({ id, name, animations, movesCompatible, poseCompatible }) => ({
 		id,
 		name: name.slice(0, 160),
 		animations,
-		movesCompatible: movesCompatible ?? null
+		movesCompatible: movesCompatible ?? null,
+		poseCompatible: poseCompatible ?? null
 	}));
 }
 
@@ -55,13 +56,17 @@ export const inspectLocalCharacterZip: ToolHandler = async (args, signal): Promi
 	const { file } = await readAgentZip(args.fileName as string, signal);
 	const bytes = await readZip(file, signal);
 	const archiveSha256 = await sha256(bytes);
+	const standingStateId = args.standingStateId as string | undefined;
 	checkAbort(signal);
 	try {
-		const imported = await readCharacterZip(bytes, undefined, []);
+		const imported = await readCharacterZip(bytes, standingStateId, [], 'inspect');
 		checkAbort(signal);
+		if (standingStateId && !imported.states?.length)
+			throw new AgentError('This ZIP does not include a selectable PixelLab State list.');
 		return {
 			data: {
 				archiveSha256,
+				scope: 'standing-and-compatibility',
 				name: imported.project.manifest.name.slice(0, 160),
 				standingStateId: imported.stateId ?? null,
 				states: describeStates(imported.states ?? []),
@@ -75,6 +80,7 @@ export const inspectLocalCharacterZip: ToolHandler = async (args, signal): Promi
 		return {
 			data: {
 				archiveSha256,
+				scope: 'standing-and-compatibility',
 				standingStateId: error.stateId ?? null,
 				states: describeStates(error.states),
 				reviewError: error.message.slice(0, 320)
@@ -96,6 +102,8 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 		throw new AgentError('These options require a ZIP in the approved folder.');
 	if (selection && archiveSha256 === undefined)
 		throw new AgentError('Pass the archiveSha256 returned by inspect_local_character_zip.');
+	if (archiveSha256 !== undefined && !/^[0-9a-f]{64}$/i.test(archiveSha256))
+		throw new AgentError('archiveSha256 must be a 64-character hexadecimal checksum.');
 	await ready(signal);
 	const folderZip =
 		typeof args.fileName === 'string'
@@ -112,8 +120,11 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 	let review;
 	try {
 		const bytes = await readZip(file, signal);
-		if (archiveSha256 !== undefined && (await sha256(bytes)) !== archiveSha256)
-			throw new AgentError('The ZIP does not match the inspected checksum. Inspect it again.');
+		if (archiveSha256 !== undefined && (await sha256(bytes)) !== archiveSha256.toLowerCase())
+			throw new AgentError(
+				'The ZIP does not match the inspected checksum. Inspect it again.',
+				'not_ready'
+			);
 		checkAbort(signal);
 		const imported = await readCharacterZip(
 			bytes,
@@ -124,7 +135,7 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 		checkAbort(signal);
 		if (selection && (!imported.stateId || !imported.states?.length))
 			throw new AgentError('This ZIP does not include a selectable PixelLab State list.');
-		if (selection) {
+		if (folderZip) {
 			const clips = imported.project.manifest.rig.animations;
 			review = {
 				standingStateId: imported.stateId ?? null,
@@ -143,6 +154,19 @@ export const importLocalCharacter: ToolHandler = async (args, signal) => {
 	} catch (error) {
 		checkAbort(signal);
 		if (error instanceof AgentError) throw error;
+		if (
+			selection &&
+			error instanceof CharacterImportError &&
+			[
+				'import.poseMismatch',
+				'import.error.stateMismatch',
+				'import.error.selectedState',
+				'import.error.selectedMoves'
+			].includes(error.translation.key)
+		)
+			throw new AgentError(
+				'Some selected States cannot be imported together. Inspect the ZIP with the chosen standingStateId and revise the selection.'
+			);
 		toast(
 			error instanceof LocalizedError
 				? error.translation

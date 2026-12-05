@@ -1111,7 +1111,7 @@
 	{
 		"name": "inspect_local_character_zip",
 		"title": "Inspect a character ZIP",
-		"description": "Read one ZIP directly in the approved desktop folder without importing it. Return the archive checksum and the selectable PixelLab States. Use the checksum with import_local_character to apply a selection.",
+		"description": "Read the checksum and check pose and Move compatibility in a ZIP from the approved desktop folder without importing it. Compatibility is relative to the returned standingStateId. Inspect again with another standingStateId to consider that choice. Use the checksum with import_local_character.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["fileName"],
@@ -1121,6 +1121,12 @@
 					"minLength": 5,
 					"maxLength": 255,
 					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+				},
+				"standingStateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 128,
+					"description": "State to evaluate as the standing artwork. Omit to inspect the archive's default."
 				}
 			},
 			"additionalProperties": false
@@ -1166,7 +1172,7 @@
 							"type": "array",
 							"maxItems": 100,
 							"items": { "type": "string", "minLength": 1, "maxLength": 128 },
-							"description": "Import Moves from these State IDs. An empty array imports no Moves."
+							"description": "Import Moves from these State IDs. Include the standing State ID to import its own Moves. An empty array imports no Moves."
 						},
 						"poseStateIds": {
 							"type": "array",

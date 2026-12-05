@@ -1,4 +1,5 @@
 import { supportsFolderPublishing } from '../../lib/project-folder/support.ts';
+import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 import { supportsArtifactSave } from '../../desktop/artifactSaveSupport.ts';
 import catalog from './catalog.json';
 import { AgentError, validate, type ToolMetadata } from './contract.ts';
@@ -80,10 +81,8 @@ const catalogByTransport = {
 } satisfies Record<ToolTransport, Map<string, CatalogTool>>;
 
 function canDiscover(name: string) {
-	return (
-		(name !== 'publish_project_folder' && name !== 'inspect_local_character_zip') ||
-		supportsFolderPublishing()
-	);
+	if (name === 'inspect_local_character_zip') return !workspaceCopy && supportsFolderPublishing();
+	return name !== 'publish_project_folder' || supportsFolderPublishing();
 }
 
 // These tools return only after the user confirms a save destination, so they need the picker.

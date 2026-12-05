@@ -91,15 +91,24 @@ test('imports from the approved folder through the same library write without op
 	expect(pickFile).not.toHaveBeenCalled();
 	expect(commit).toHaveBeenCalledOnce();
 	expect(projects.size).toBe(1);
-	expect(result.data).toEqual({ characterId: [...projects.keys()][0], libraryRefreshed: true });
+	expect(result.data).toMatchObject({
+		characterId: [...projects.keys()][0],
+		libraryRefreshed: true,
+		review: { clipCount: expect.any(Number), warnings: expect.any(Array) }
+	});
 });
 
 test('a ZIP selection is bound to the inspected bytes and imports only the requested poses and Moves', async () => {
 	const [metadata, ...frames] = await archive(cell());
 	const original = JSON.parse(new TextDecoder().decode(metadata.data));
 	const south = original.frames.rotations.south as string;
-	const states = ['Idle', 'Ready', 'Rest'].map((name) => ({
-		character: { ...original.character, id: name.toLowerCase(), name },
+	const states = ['Idle', 'Ready', 'Rest', 'Side'].map((name) => ({
+		character: {
+			...original.character,
+			id: name.toLowerCase(),
+			name,
+			view: name === 'Idle' ? undefined : name === 'Side' ? 'side' : 'low top-down'
+		},
 		frames: {
 			rotations: original.frames.rotations,
 			animations: { [`move-${name.toLowerCase()}`]: { south: [south, south] } }
@@ -121,6 +130,16 @@ test('a ZIP selection is bound to the inspected bytes and imports only the reque
 	expect(inspection.data).toMatchObject({
 		states: states.map(({ character }) => ({ id: character.id, name: character.name }))
 	});
+	readAgentZip.mockResolvedValueOnce({ file, commit });
+	const alternate = await inspectLocalCharacterZip({ ...input, standingStateId: 'ready' }, signal);
+	expect(alternate.data).toMatchObject({
+		standingStateId: 'ready',
+		scope: 'standing-and-compatibility',
+		states: expect.arrayContaining([
+			expect.objectContaining({ id: 'rest', poseCompatible: true, movesCompatible: true }),
+			expect.objectContaining({ id: 'side', poseCompatible: false, movesCompatible: false })
+		])
+	});
 	expect(projects.size).toBe(0);
 	expect(commit).not.toHaveBeenCalled();
 	const { archiveSha256 } = inspection.data as { archiveSha256: string };
@@ -129,12 +148,32 @@ test('a ZIP selection is bound to the inspected bytes and imports only the reque
 	readAgentZip.mockResolvedValueOnce({ file: zip(), commit });
 	await expect(
 		importLocalCharacter({ ...input, archiveSha256, selection }, signal)
-	).rejects.toThrow('does not match the inspected checksum');
+	).rejects.toMatchObject({ code: 'not_ready', message: expect.stringContaining('checksum') });
 	expect(projects.size).toBe(0);
 	expect(commit).not.toHaveBeenCalled();
 
 	readAgentZip.mockResolvedValueOnce({ file, commit });
-	const imported = await importLocalCharacter({ ...input, archiveSha256, selection }, signal);
+	await expect(
+		importLocalCharacter(
+			{
+				...input,
+				archiveSha256,
+				selection: { ...selection, poseStateIds: ['side'] }
+			},
+			signal
+		)
+	).rejects.toMatchObject({
+		code: 'invalid',
+		message: expect.stringContaining('revise the selection')
+	});
+	expect(projects.size).toBe(0);
+	expect(toast).not.toHaveBeenCalled();
+
+	readAgentZip.mockResolvedValueOnce({ file, commit });
+	const imported = await importLocalCharacter(
+		{ ...input, archiveSha256: archiveSha256.toUpperCase(), selection },
+		signal
+	);
 	expect(imported.data).toMatchObject({
 		review: {
 			standingStateId: 'ready',
