@@ -4461,7 +4461,7 @@
 		"agentFolderHelp": "Las apps de IA pueden importar archivos ZIP directamente de la carpeta que elijas. Elige una carpeta para los archivos que quieras compartir con ellas.",
 		"agentFolderChoose": "Elegir carpeta",
 		"agentFolderRevoke": "Quitar acceso",
-		"agentFolderExpired": "Vuelve a elegir la carpeta para recuperar el acceso.",
+		"agentFolderExpired": "Vuelve a conectar esta carpeta para recuperar el acceso.",
 		"agentFolderFailed": "No se pudo cambiar el acceso a la carpeta. Inténtalo de nuevo.",
 		"addApp": "Añadir",
 		"removeApp": "Quitar configuración",

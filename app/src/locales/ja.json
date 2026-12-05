@@ -4348,7 +4348,7 @@
 		"agentFolderHelp": "AI アプリは、選んだフォルダーから ZIP ファイルを直接読み込めます。AI アプリと共有したいファイル用のフォルダーを選んでください。",
 		"agentFolderChoose": "フォルダーを選ぶ",
 		"agentFolderRevoke": "アクセスを解除",
-		"agentFolderExpired": "アクセスを再開するには、フォルダーを選び直してください。",
+		"agentFolderExpired": "アクセスを再開するには、このフォルダーを再接続してください。",
 		"agentFolderFailed": "フォルダーへのアクセスを変更できませんでした。もう一度お試しください。",
 		"addApp": "追加",
 		"removeApp": "設定を削除",

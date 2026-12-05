@@ -8,16 +8,28 @@
 	let folder = $state<Awaited<ReturnType<typeof agentFolderStatus>>>();
 	let busy = $state(false);
 	let failed = $state(false);
+	let statusFailed = $state(false);
 	let revision = 0;
 
 	async function refresh() {
 		const expected = ++revision;
 		try {
 			const status = await agentFolderStatus();
-			if (revision === expected) folder = status;
+			if (revision === expected) {
+				folder = status;
+				statusFailed = false;
+			}
 		} catch {
-			if (revision === expected) failed = true;
+			if (revision === expected) statusFailed = true;
 		}
+	}
+
+	function reconnect() {
+		const current = folder;
+		if (!current) return;
+		void change(async () => {
+			await current.reconnect();
+		});
 	}
 
 	async function change(action: () => Promise<void>) {
@@ -56,6 +68,11 @@
 		{/if}
 	{/if}
 	<div class="folder-actions">
+		{#if folder && !folder.ready}
+			<button class="bu-btn" type="button" disabled={disabled || busy} onclick={reconnect}>
+				{t('projectFolder.reconnect')}
+			</button>
+		{/if}
 		<button
 			class="bu-btn"
 			type="button"
@@ -64,7 +81,7 @@
 		>
 			{t('desktop.agentFolderChoose')}
 		</button>
-		{#if folder}
+		{#if folder || statusFailed}
 			<button
 				class="bu-btn"
 				type="button"
@@ -75,7 +92,7 @@
 			</button>
 		{/if}
 	</div>
-	{#if failed}
+	{#if failed || statusFailed}
 		<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
 			{t('desktop.agentFolderFailed')}
 		</p>

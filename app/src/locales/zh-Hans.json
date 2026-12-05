@@ -4348,7 +4348,7 @@
 		"agentFolderHelp": "AI 应用可以直接从所选文件夹导入 ZIP 文件。请选择一个文件夹来存放要与这些应用共享的文件。",
 		"agentFolderChoose": "选择文件夹",
 		"agentFolderRevoke": "移除访问权限",
-		"agentFolderExpired": "请重新选择文件夹以恢复访问。",
+		"agentFolderExpired": "请重新连接此文件夹以恢复访问。",
 		"agentFolderFailed": "无法更改文件夹访问权限。请重试。",
 		"addApp": "添加",
 		"removeApp": "移除配置",

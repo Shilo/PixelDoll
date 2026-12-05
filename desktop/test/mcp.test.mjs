@@ -433,7 +433,11 @@ class Cdp {
 		return result.value;
 	}
 
-	invoke(command, args = {}) {
+	async invoke(command, args = {}) {
+		// CDP can report the Studio URL before Tauri's initialization script has run.
+		await until('the Tauri invoke bridge', () =>
+			this.evaluate('typeof window.__TAURI_INTERNALS__?.invoke === "function"')
+		);
 		return this.evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
 	}
 
@@ -1194,6 +1198,59 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(afterImport.characters.some(({ id }) => id === importedId));
 	assert.equal(afterImport.open, characterId, 'Import keeps the current character open.');
 	t.diagnostic('MCP imported a ZIP selected through WebView2 and the saved character appeared in the library.');
+	const folderZip = { fileName: 'agent-character.zip' };
+	errorMatching(await runTool(b, 'import_local_character', folderZip), /choose the folder/i);
+	await cdp.evaluate(`(async () => {
+		const root = await navigator.storage.getDirectory();
+		const folder = await root.getDirectoryHandle('MCP ZIP fixture', { create: true });
+		const zip = await folder.getFileHandle('agent-character.zip', { create: true });
+		const stream = await zip.createWritable();
+		await stream.write(window.__desktopTestArchive);
+		await stream.close();
+		const picker = Object.getOwnPropertyDescriptor(window, 'showDirectoryPicker');
+		if (typeof window.showDirectoryPicker !== 'function') throw new Error('No folder picker');
+		Object.defineProperty(window, 'showDirectoryPicker', {
+			configurable: true, value: async () => folder
+		});
+		window.__restoreDesktopTestFolderPicker = () => {
+			if (picker) Object.defineProperty(window, 'showDirectoryPicker', picker);
+			else delete window.showDirectoryPicker;
+		};
+	})()`);
+	try {
+		await cdp.invoke('desktop_show', { settings: true });
+		await until('the approved folder settings', () => cdp.evaluate(`(() => {
+			const button = [...document.querySelectorAll('.settings-panel button')]
+				.find((button) => button.textContent.trim() === 'Choose folder');
+			if (!button || button.disabled) return false;
+			button.click();
+			return true;
+		})()`));
+		await until('the chosen folder name', () =>
+			cdp.evaluate('document.querySelector(".settings-panel bdi")?.textContent === "MCP ZIP fixture"')
+		);
+		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
+		const direct = data(await runTool(b, 'import_local_character', folderZip));
+		assert.notEqual(direct.characterId, importedId);
+		assert.equal(direct.libraryRefreshed, true);
+		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
+		await cdp.invoke('desktop_show', { settings: true });
+		await until('the folder revoke action', () => cdp.evaluate(`(() => {
+			const button = [...document.querySelectorAll('.settings-panel button')]
+				.find((button) => button.textContent.trim() === 'Remove access');
+			if (!button || button.disabled) return false;
+			button.click();
+			return true;
+		})()`));
+		await until('folder access removed', () => cdp.evaluate(
+			'[...document.querySelectorAll(".settings-panel button")].some((button) => button.textContent.trim() === "Choose folder" && !button.disabled) && !document.querySelector(".settings-panel bdi")'
+		));
+		errorMatching(await runTool(b, 'import_local_character', folderZip), /choose the folder/i);
+		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
+	} finally {
+		await cdp.evaluate('window.__restoreDesktopTestFolderPicker()');
+	}
+	t.diagnostic('A folder granted through desktop Settings enabled a direct ZIP import and revocation blocked the next call.');
 	// Substitute only the selection. The renderer writes bytes through WebView2's actual file stream.
 	const realPicker = await cdp.evaluate(`(async () => {
 		const root = await navigator.storage.getDirectory();

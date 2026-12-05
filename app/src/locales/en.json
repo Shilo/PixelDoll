@@ -4464,7 +4464,7 @@
 		"agentFolderHelp": "AI apps can import ZIP files directly from the folder you choose. Choose a folder for files you want to share with them.",
 		"agentFolderChoose": "Choose folder",
 		"agentFolderRevoke": "Remove access",
-		"agentFolderExpired": "Choose the folder again to restore access.",
+		"agentFolderExpired": "Reconnect this folder to restore access.",
 		"agentFolderFailed": "Could not update folder access. Try again.",
 		"addApp": "Add",
 		"removeApp": "Remove setup",

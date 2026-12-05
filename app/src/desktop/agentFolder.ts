@@ -1,44 +1,44 @@
+import {
+	deleteAgentFolderGrant,
+	getAgentFolderGrant,
+	saveAgentFolderGrant
+} from '../lib/project-folder/links.ts';
 import { supportsFolderPublishing } from '../lib/project-folder/support.ts';
 import { pathParts } from '../lib/project-folder/target.ts';
-import { del, get, put } from '../lib/store/db.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { AgentError, checkAbort } from '../studio/automation/contract.ts';
 import { isDesktop } from './native.ts';
 
-const KEY = 'desktop-agent-folder';
 const LOCK = 'pixeldoll-desktop-agent-folder';
 const access = { mode: 'read' } as const;
-
-interface Grant {
-	id: string;
-	handle: FileSystemDirectoryHandle;
-}
 
 export const supportsAgentFolder = () =>
 	isDesktop() && !workspaceCopy && supportsFolderPublishing();
 
 export async function agentFolderStatus() {
-	const grant = await get<Grant>('projects', KEY);
+	const grant = await getAgentFolderGrant();
 	if (!grant) return null;
+	const { handle } = grant;
 	return {
-		name: grant.handle.name,
-		ready: (await grant.handle.queryPermission(access)) === 'granted'
+		name: handle.name,
+		ready: (await handle.queryPermission(access)) === 'granted',
+		reconnect: () => handle.requestPermission(access)
 	};
 }
 
 export async function chooseAgentFolder() {
 	const handle = await showDirectoryPicker({ ...access, id: 'pixeldoll-agent-folder' });
 	await navigator.locks.request(LOCK, () =>
-		put('projects', KEY, { id: crypto.randomUUID(), handle } satisfies Grant)
+		saveAgentFolderGrant({ id: crypto.randomUUID(), handle })
 	);
 }
 
 export async function revokeAgentFolder() {
-	await navigator.locks.request(LOCK, () => del('projects', KEY));
+	await navigator.locks.request(LOCK, deleteAgentFolderGrant);
 }
 
 async function currentGrant(expected?: string) {
-	const grant = await get<Grant>('projects', KEY);
+	const grant = await getAgentFolderGrant();
 	if (
 		!grant ||
 		(expected && grant.id !== expected) ||
@@ -50,7 +50,10 @@ async function currentGrant(expected?: string) {
 
 export async function readAgentZip(name: string, signal: AbortSignal) {
 	if (!supportsAgentFolder())
-		throw new AgentError('This desktop app does not support an approved folder.', 'unsupported');
+		throw new AgentError(
+			'This desktop app does not support an approved folder. Omit fileName to use the picker.',
+			'unsupported'
+		);
 	try {
 		if (!/\.zip$/i.test(name) || pathParts(name).length !== 1) throw new Error();
 	} catch {
@@ -68,7 +71,10 @@ export async function readAgentZip(name: string, signal: AbortSignal) {
 			error instanceof DOMException &&
 			['NotFoundError', 'TypeMismatchError'].includes(error.name)
 		)
-			throw new AgentError('That ZIP could not be found in the approved folder.', 'not_found');
+			throw new AgentError(
+				`That ZIP could not be found in the approved folder “${handle.name}”.`,
+				'not_found'
+			);
 		throw new AgentError('Could not read the ZIP in the approved folder.', 'failed');
 	}
 	checkAbort(signal);

@@ -35,13 +35,25 @@ const FILES = 'files';
 /** Every folder ever linked, by id, kept after its links go, so the shared runtime's record and revision floor stay tied
  *  to that folder when it is picked again. */
 const DESTINATIONS = 'destinations';
+const AGENT_DB = 'pixeldoll-agent-folders';
+const AGENT_ACCESS = 'agent-access';
+const AGENT_GRANT = 'approved-folder';
 
-function open(): Promise<IDBDatabase> {
+export interface AgentFolderGrant {
+	id: string;
+	handle: FileSystemDirectoryHandle;
+}
+
+function open(agentAccess = false): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
 		if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB is unavailable'));
-		const request = indexedDB.open(DB, 3);
+		const request = agentAccess ? indexedDB.open(AGENT_DB, 1) : indexedDB.open(DB, 3);
 		request.onupgradeneeded = () => {
 			const db = request.result;
+			if (agentAccess) {
+				db.createObjectStore(AGENT_ACCESS);
+				return;
+			}
 			if (!db.objectStoreNames.contains(STORE))
 				db.createObjectStore(STORE, { keyPath: 'characterId' });
 			if (!db.objectStoreNames.contains(FILES))
@@ -72,7 +84,7 @@ async function run<T>(
 	work: (store: IDBObjectStore) => IDBRequest,
 	name = STORE
 ): Promise<T> {
-	const db = await open();
+	const db = await open(name === AGENT_ACCESS);
 	try {
 		return await new Promise<T>((resolve, reject) => {
 			const tx = db.transaction(name, mode);
@@ -84,6 +96,14 @@ async function run<T>(
 		db.close();
 	}
 }
+
+// The desktop AI grant has no character link and never enters the library database.
+export const getAgentFolderGrant = () =>
+	run<AgentFolderGrant | undefined>('readonly', (s) => s.get(AGENT_GRANT), AGENT_ACCESS);
+export const saveAgentFolderGrant = (grant: AgentFolderGrant) =>
+	run<void>('readwrite', (s) => s.put(grant, AGENT_GRANT), AGENT_ACCESS);
+export const deleteAgentFolderGrant = () =>
+	run<void>('readwrite', (s) => s.delete(AGENT_GRANT), AGENT_ACCESS);
 
 const isLink = (value: unknown): value is FolderLink => {
 	const v = value as Partial<FolderLink> | undefined;

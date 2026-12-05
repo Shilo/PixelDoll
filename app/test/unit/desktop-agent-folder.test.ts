@@ -6,11 +6,11 @@ import {
 	revokeAgentFolder
 } from '../../src/desktop/agentFolder.ts';
 
-const { records } = vi.hoisted(() => ({ records: new Map<string, unknown>() }));
-vi.mock('../../src/lib/store/db.ts', () => ({
-	get: async (_store: string, key: string) => records.get(key),
-	put: async (_store: string, key: string, value: unknown) => void records.set(key, value),
-	del: async (_store: string, key: string) => void records.delete(key)
+const { grant } = vi.hoisted(() => ({ grant: { value: undefined as unknown } }));
+vi.mock('../../src/lib/project-folder/links.ts', () => ({
+	getAgentFolderGrant: async () => grant.value,
+	saveAgentFolderGrant: async (value: unknown) => void (grant.value = value),
+	deleteAgentFolderGrant: async () => void (grant.value = undefined)
 }));
 vi.mock('../../src/desktop/native.ts', () => ({ isDesktop: () => true }));
 vi.mock('../../src/lib/project-folder/support.ts', () => ({
@@ -21,13 +21,14 @@ const file = new File(['data'], 'knight.zip');
 const handle = {
 	name: 'Exchange',
 	queryPermission: vi.fn(async (): Promise<PermissionState> => 'granted'),
+	requestPermission: vi.fn(async (): Promise<PermissionState> => 'granted'),
 	getFileHandle: vi.fn(async () => ({ getFile: async () => file }))
 };
 const choose = vi.fn(async () => handle);
 const read = (name = file.name) => readAgentZip(name, new AbortController().signal);
 
 beforeEach(() => {
-	records.clear();
+	grant.value = undefined;
 	vi.clearAllMocks();
 	vi.stubGlobal('showDirectoryPicker', choose);
 	vi.stubGlobal('navigator', {
@@ -49,7 +50,7 @@ test('only the Settings picker grants read access and canceling keeps the existi
 	expect(choose).toHaveBeenCalledWith({ mode: 'read', id: 'pixeldoll-agent-folder' });
 	choose.mockRejectedValueOnce(new DOMException('Canceled', 'AbortError'));
 	await expect(chooseAgentFolder()).rejects.toMatchObject({ name: 'AbortError' });
-	expect(await agentFolderStatus()).toEqual({ name: 'Exchange', ready: true });
+	expect(await agentFolderStatus()).toMatchObject({ name: 'Exchange', ready: true });
 	const zip = await read();
 	expect(zip.file).toBe(file);
 	const save = vi.fn(async () => 'new-character');
@@ -76,4 +77,32 @@ test('expired permission and names outside the folder are rejected before a file
 		await expect(read(name)).rejects.toMatchObject({ code: 'invalid' });
 	}
 	expect(handle.getFileHandle).not.toHaveBeenCalled();
+});
+
+test('reconnect can request the existing folder without opening a new picker', async () => {
+	await chooseAgentFolder();
+	handle.queryPermission.mockResolvedValueOnce('prompt').mockResolvedValueOnce('prompt');
+	await expect(read()).rejects.toMatchObject({ code: 'needs_user' });
+	expect(handle.requestPermission).not.toHaveBeenCalled();
+	const status = await agentFolderStatus();
+	expect(status?.ready).toBe(false);
+	await expect(status?.reconnect()).resolves.toBe('granted');
+	expect(handle.requestPermission).toHaveBeenCalledWith({ mode: 'read' });
+	expect(choose).toHaveBeenCalledOnce();
+	expect((await read()).file).toBe(file);
+});
+
+test('only a missing ZIP reveals the name of the approved folder', async () => {
+	await chooseAgentFolder();
+	handle.getFileHandle
+		.mockRejectedValueOnce(new DOMException('Missing', 'NotFoundError'))
+		.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
+	await expect(read()).rejects.toMatchObject({
+		code: 'not_found',
+		message: expect.stringContaining('Exchange')
+	});
+	await expect(read()).rejects.toMatchObject({
+		code: 'failed',
+		message: 'Could not read the ZIP in the approved folder.'
+	});
 });

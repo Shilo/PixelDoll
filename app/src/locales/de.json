@@ -4461,7 +4461,7 @@
 		"agentFolderHelp": "KI-Apps können ZIP-Dateien direkt aus dem ausgewählten Ordner importieren. Wähle einen Ordner für Dateien, die du freigeben möchtest.",
 		"agentFolderChoose": "Ordner auswählen",
 		"agentFolderRevoke": "Zugriff entfernen",
-		"agentFolderExpired": "Wähle den Ordner erneut aus, um den Zugriff wiederherzustellen.",
+		"agentFolderExpired": "Verbinde diesen Ordner erneut, um den Zugriff wiederherzustellen.",
 		"agentFolderFailed": "Der Ordnerzugriff konnte nicht geändert werden. Versuche es erneut.",
 		"addApp": "Hinzufügen",
 		"removeApp": "Einrichtung entfernen",
