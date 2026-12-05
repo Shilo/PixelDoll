@@ -138,17 +138,19 @@ async fn folder_work<T: Send + 'static>(
 pub async fn desktop_export_folder_status(
     window: WebviewWindow,
 ) -> Result<Option<FolderStatus>, &'static str> {
-    folder_work(&window, |app, _| {
-        Ok(read_grant(&grant_path(app)?)?.map(|grant| FolderStatus {
+    let grant = folder_work(&window, |app, _| read_grant(&grant_path(app)?)).await?;
+    async_runtime::spawn_blocking(move || {
+        grant.map(|grant| FolderStatus {
             id: grant.id.to_string(),
             name: grant.path.file_name().map_or_else(
                 || grant.path.display().to_string(),
                 |name| name.to_string_lossy().into_owned(),
             ),
             ready: grant.reopen().is_ok(),
-        }))
+        })
     })
     .await
+    .map_err(|_| UNAVAILABLE)
 }
 
 #[tauri::command]
@@ -251,7 +253,7 @@ fn publish_new(dir: &Dir, staged: &str, filename: &str) -> Result<String, &'stat
         match dir.hard_link(staged, dir, &name) {
             Ok(()) => return Ok(name),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(_) => return Err(UNSUPPORTED_FS),
+            Err(_) => return Err(UNAVAILABLE),
         }
     }
     Err("export_file_exists")

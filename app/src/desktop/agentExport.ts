@@ -1,3 +1,4 @@
+import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { AgentError, checkAbort } from '../studio/automation/contract.ts';
 import { invoke, type DesktopRendererBuild } from './native.ts';
@@ -43,6 +44,8 @@ export async function writeExportZip(
 	signal: AbortSignal
 ) {
 	checkAbort(signal);
+	if (bytes.byteLength > MAX_ZIP_BYTES)
+		throw new AgentError('The ZIP exceeds the 64 MiB limit for approved folders.', 'invalid');
 	try {
 		return await invoke<VerifiedZip>('desktop_write_export_zip', bytes, {
 			headers: {
@@ -55,11 +58,6 @@ export async function writeExportZip(
 			case 'export_file_exists':
 				throw new AgentError(
 					'The export folder has no unused name for this ZIP. Move older ZIPs or choose another folder.',
-					'needs_user'
-				);
-			case 'export_folder_no_safe_write':
-				throw new AgentError(
-					'This folder cannot publish a ZIP without replacing an existing file. Choose another export folder.',
 					'needs_user'
 				);
 			case 'export_folder_expired':
