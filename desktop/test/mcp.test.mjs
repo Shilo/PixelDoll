@@ -1235,6 +1235,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			inspection.archiveSha256,
 			createHash('sha256').update(Buffer.from(archiveBytes, 'base64')).digest('hex')
 		);
+		assert(inspection.itemCount > 0, 'The ZIP fixture must have Wardrobe items to exclude.');
 		assert.equal(data(await runTool(b, 'list_characters')).characters.length, afterImport.characters.length);
 		errorMatching(await runTool(b, 'import_local_character', {
 			...folderZip, archiveSha256: '0'.repeat(64)

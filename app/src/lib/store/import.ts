@@ -6,6 +6,7 @@ import { ALPHA_THRESHOLD, detectCompressedPalette } from '../image/resampling.ts
 import { isCharacterId } from '../pixellab/library.ts';
 import { cellImg, layerFrame, variantCovers } from '../compose/compose.ts';
 import { validate } from '../export/generic.ts';
+import { detachExportPalettes } from '../export/palette-projection.ts';
 import {
 	baseHashOf,
 	cellHash,
@@ -1636,12 +1637,16 @@ export async function scopeImportedItems(
 			.map(({ id }) => id)
 	);
 	if (!removed.size) return imported;
+	const retained = new Set(
+		source.manifest.items.filter(({ id }) => !removed.has(id)).map(({ id }) => id)
+	);
 	const extra = { ...imported.extra };
 	if (extra.bodyFitting) {
-		extra.bodyFitting = await scopeBodyFitting(extra.bodyFitting, source, kept);
+		extra.bodyFitting = await scopeBodyFitting(extra.bodyFitting, source, retained);
 		if (!extra.bodyFitting) return;
 	}
 	const manifest = structuredClone(source.manifest);
+	detachExportPalettes(manifest, retained, { preserveEmpty: true });
 	removeManifestItems(manifest, removed);
 	const hashes = blobReferences([manifest, extra]);
 	const images = new Map([...source.images].filter(([hash]) => hashes.has(hash.slice(7))));

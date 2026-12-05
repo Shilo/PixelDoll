@@ -5,7 +5,7 @@ import type { Manifest } from '../store/manifest.ts';
 export function detachExportPalettes(
 	manifest: Manifest,
 	owners: ReadonlySet<string>,
-	options?: { runtimeOwners: ReadonlySet<string>; preserveEmpty: boolean }
+	options?: { runtimeOwners?: ReadonlySet<string>; preserveEmpty: boolean }
 ) {
 	const detached = manifest.materials
 		.filter(({ owner, linkTo }) => {

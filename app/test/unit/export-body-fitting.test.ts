@@ -16,7 +16,7 @@ import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
 import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
-import { readCharacterZip } from '../../src/lib/store/import.ts';
+import { readCharacterZip, scopeImportedItems } from '../../src/lib/store/import.ts';
 import type { Item, Manifest, Sha256 } from '../../src/lib/store/manifest.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
@@ -121,6 +121,29 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 		manifest: projected.manifest,
 		images: new Map([...project.images, ...staged.images])
 	};
+	const imported = {
+		project: { manifest: accepted, images: engine.images },
+		extra: { bodyFitting: staged.bodyFitting },
+		warnings: []
+	};
+	const scoped = await scopeImportedItems(imported, ['scarf']);
+	expect(scoped?.project.manifest.items.map(({ id }) => id)).toEqual(['base', 'scarf']);
+	expect(scoped?.extra.bodyFitting?.carried).toEqual(
+		staged.bodyFitting.carried.filter(({ itemId }) => itemId !== 'hat')
+	);
+	expect(scoped?.extra.bodyFitting?.guideDenials).toEqual(staged.bodyFitting.guideDenials);
+	expect(scoped?.project.manifest.presets.map(({ variants }) => variants)).toEqual([
+		{ scarf: '' },
+		{ scarf: 'red' },
+		{ scarf: 'blue' }
+	]);
+	expect(variantOf(scoped!.project.manifest, {}, 'scarf')).toBe('blue');
+	expect(
+		await scopeImportedItems(
+			{ ...imported, extra: { bodyFitting: { ...staged.bodyFitting, body: '' } } },
+			['scarf']
+		)
+	).toBeUndefined();
 	expect(validate(engine)).toEqual([]);
 	const exported = exportManifest(engine, { engines: ['generic'], baked: true }).manifest;
 	const kept = exported.items.find(({ id }) => id === 'scarf')!;
