@@ -4399,26 +4399,32 @@ async function trashStoredItem(
 	itemId: string,
 	name: string,
 	beforeToast?: () => void,
-	expectedSlot?: string
+	expectedSlot?: string,
+	checkWrite?: db.CharacterRemovalGuard
 ) {
 	let kept: RecentlyDeleted | undefined;
 	const shifted = expectedSlot ? historyChanged() : undefined;
 	try {
-		kept = await deleteItem<RecentlyDeleted>(projectId, itemId, (rec) => {
-			if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
-			// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
-			const live = rec.manifest.items.find((item) => item.id === itemId);
-			if (shifted && live?.slot !== expectedSlot) throw shifted;
-			if (!live) return undefined;
-			const entry = deletedEntry({
-				kind: 'items',
-				record: rec,
-				name,
-				context: rec.manifest.name,
-				scope: { itemIds: [itemId] }
-			});
-			return { key: entry.id, entry };
-		});
+		kept = await deleteItem<RecentlyDeleted>(
+			projectId,
+			itemId,
+			(rec) => {
+				if (rec.appearanceEdits?.[itemId]) throw appearanceReviewHold();
+				// Another tab may have deleted it already: nothing was removed, so nothing needs an entry.
+				const live = rec.manifest.items.find((item) => item.id === itemId);
+				if (shifted && live?.slot !== expectedSlot) throw shifted;
+				if (!live) return undefined;
+				const entry = deletedEntry({
+					kind: 'items',
+					record: rec,
+					name: checkWrite ? live.name : name,
+					context: rec.manifest.name,
+					scope: { itemIds: [itemId] }
+				});
+				return { key: entry.id, entry };
+			},
+			checkWrite
+		);
 	} catch (error) {
 		if (shifted && error === shifted) return undefined;
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
@@ -4427,21 +4433,30 @@ async function trashStoredItem(
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(projectId);
 	beforeToast?.();
-	if (!kept) toast(message('state.removedName', { name }));
-	else
-		toast(message('state.removedName', { name }), {
+	if (!kept && !checkWrite) toast(message('state.removedName', { name }));
+	else if (kept)
+		toast(message('state.removedName', { name: kept.name }), {
 			duration: 10000,
 			actionLabel: message('common.undo'),
 			action: () => void restoreDeleted(kept!.id)
 		});
 	return kept;
 }
-export async function removeItem(itemId: string, expectedSlot?: string) {
+export async function removeItem(
+	itemId: string,
+	expectedSlot?: string,
+	checkWrite?: db.CharacterRemovalGuard
+) {
 	const it = itemById(itemId);
 	if (!it || isDemo()) return;
 	const projectId = doc.id,
 		request = openRequest;
 	await flushSave();
+	if (checkWrite && edits !== savedEdits)
+		throw new LocalizedError(
+			'The latest changes could not be saved. Save them before continuing.',
+			'state.theLatestChangesCouldNotBeSaved'
+		);
 	// The deleted item cannot be inspected any more: close its pane first, so the notice that offers Undo is on screen.
 	const kept = await trashStoredItem(
 		projectId,
@@ -4450,18 +4465,21 @@ export async function removeItem(itemId: string, expectedSlot?: string) {
 		() => {
 			if (ui.sheet === 'item' && ui.selected === itemId) ui.sheet = null;
 		},
-		expectedSlot
+		expectedSlot,
+		checkWrite
 	);
-	if (expectedSlot && !kept) return;
+	if ((expectedSlot || checkWrite) && !kept) return;
 	if (doc.id === projectId && request === openRequest) {
 		// Quietly: the delete stays undoable, and only the slot it held is cleared from the live outfit.
 		await openProject(projectId, { quiet: true });
-		delete doc.drafts[it.slot];
+		if (!checkWrite) delete doc.drafts[it.slot];
 		if (doc.items[it.slot] === itemId) doc.items[it.slot] = null;
 		bump();
-		save();
-		if (kept) pushRecovery(message('history.deleteItem', { name: it.name }), kept.id);
+		// The guarded transaction saved the outfit. A second write could overwrite another tab's newer change.
+		if (!checkWrite) save();
+		if (kept) pushRecovery(message('history.deleteItem', { name: kept.name }), kept.id);
 	}
+	return kept;
 }
 
 export async function trashWardrobeSelection(

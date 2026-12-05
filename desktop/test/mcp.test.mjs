@@ -1406,6 +1406,23 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			characterId: demo.id, engine: 'godot', delivery: 'folder'
 		}), /choose an export folder/i);
 		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
+		const prior = data(await runTool(b, 'list_characters')).open;
+		const wardrobeTarget = { characterId: direct.characterId, itemId: selected.id };
+		data(await runTool(b, 'open_character', { characterId: direct.characterId }));
+		const beforeTrash = data(await runTool(b, 'inspect_character', { characterId: direct.characterId }));
+		assert(beforeTrash.items.some(({ id }) => id === selected.id));
+		const trashedItem = data(await runTool(b, 'trash_wardrobe_item', wardrobeTarget));
+		assert.equal(trashedItem.movedToTrash, true);
+		assert.equal(trashedItem.itemId, selected.id);
+		const readWardrobe = () => runTool(b, 'inspect_character', { characterId: direct.characterId }).then(data);
+		assert(!(await readWardrobe()).items.some(({ id }) => id === selected.id));
+		const recoveredItem = data(await runTool(b, 'restore_asset_from_trash', {
+			characterId: direct.characterId, trashId: trashedItem.trashId
+		}));
+		assert.equal(recoveredItem.itemsRestored, 1);
+		assert((await readWardrobe()).items.some(({ id }) => id === selected.id));
+		if (prior) data(await runTool(b, 'open_character', { characterId: prior }));
+		t.diagnostic('MCP moved a selected Wardrobe item to Trash and restored it by recovery ID.');
 	} finally {
 		await cdp.evaluate('window.__restoreDesktopTestFolderPicker()');
 	}

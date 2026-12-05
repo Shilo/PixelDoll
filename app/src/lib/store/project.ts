@@ -486,9 +486,25 @@ export function restoreRemoved(
 export async function deleteItem<T>(
 	id: string,
 	itemId: string,
-	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined
+	keep?: (rec: DressedRecord) => KeptDeletion<T> | undefined,
+	checkWrite?: db.CharacterRemovalGuard
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
+	if (checkWrite) {
+		await db.editIdleCharacter(id, 'delete', (projects, records) => {
+			const record = records.find((r) => r?.id === id) as DressedRecord | undefined;
+			checkWrite(record, records);
+			if (!record || itemId === record.manifest.rig.baseItem) return false;
+			const archived = keep?.(record);
+			if (!archived) return false;
+			const next = structuredClone(record);
+			removeItems(next, new Set([itemId]));
+			projects.put(archived.entry, archived.key);
+			projects.put(next, id);
+			keptOut = archived.entry;
+		});
+		return keptOut;
+	}
 	await db.update<DressedRecord>(
 		'projects',
 		id,

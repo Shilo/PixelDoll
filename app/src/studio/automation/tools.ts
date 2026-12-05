@@ -25,6 +25,7 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'restore_character_from_trash':
 		case 'restore_asset_from_trash':
 		case 'trash_character':
+		case 'trash_wardrobe_item':
 			return import('./trashTools.ts').then(({ trashTools }) => trashTools[name]);
 		case 'list_shared_items':
 		case 'preview_shared_item':

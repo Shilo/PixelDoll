@@ -1,11 +1,19 @@
 import { LocalizedError } from '../../lib/message.ts';
+import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
 import {
 	hasTrashRoom,
 	readDeleted,
 	RECENTLY_DELETED_PREFIX
 } from '../../lib/store/recently-deleted.ts';
 import { connectedHint } from '../../lib/sync/connection.ts';
-import { removeProject, restoreDeletedAsset, restoreDeletedCharacter } from '../state.svelte.ts';
+import {
+	doc,
+	openingProjectId,
+	removeItem,
+	removeProject,
+	restoreDeletedAsset,
+	restoreDeletedCharacter
+} from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
 
@@ -75,6 +83,41 @@ const restore_character_from_trash: ToolHandler = async (args, signal) => {
 	}
 };
 
+function requireLocalTrashRoom(records: readonly unknown[]) {
+	if (connectedHint())
+		throw new AgentError(
+			'Use Studio to review this removal while Cloud Sync is connected.',
+			'needs_user'
+		);
+	if (!hasTrashRoom(records))
+		throw new AgentError(
+			'Trash is full. Restore an entry before moving another asset to Trash.',
+			'needs_user'
+		);
+}
+
+function rethrowTrashRemoval(error: unknown): never {
+	if (error instanceof LocalizedError) {
+		switch (error.translation.key) {
+			case 'state.finishBeforeCharacterRemoval':
+				throw new AgentError(
+					'Wait for pending generation work to finish before moving this to Trash. Check get_activity.',
+					'busy'
+				);
+			case 'state.waitForCharacter':
+			case 'state.manageCharactersInOtherTab':
+			case 'tabGuidance.checking':
+				throw new AgentError(error.message, 'busy');
+			case 'appearance.reviewPending':
+			case 'state.update.loadFailed':
+			case 'state.theLatestChangesCouldNotBeSaved':
+			case 'recentlyDeleted.errors.full':
+				throw new AgentError(error.message, 'needs_user');
+		}
+	}
+	throw error;
+}
+
 const trash_character: ToolHandler = async (args, signal) => {
 	const id = String(args.characterId);
 	if (!id.startsWith('rig-'))
@@ -88,38 +131,61 @@ const trash_character: ToolHandler = async (args, signal) => {
 					'The character is no longer saved. Check list_trash if a prior move may have completed.',
 					'not_found'
 				);
-			if (connectedHint())
-				throw new AgentError(
-					'Use Studio to move this character to Trash while Cloud Sync is connected.',
-					'needs_user'
-				);
-			if (!hasTrashRoom(records))
-				throw new AgentError(
-					'Trash is full. Restore an entry before moving another character to Trash.',
-					'needs_user'
-				);
+			requireLocalTrashRoom(records);
 		});
 		if (!entry) throw new AgentError('PixelDoll could not confirm the Trash entry.', 'failed');
 		return { data: { characterId: id, trashId: entry.id, name: entry.name, movedToTrash: true } };
 	} catch (error) {
-		if (error instanceof LocalizedError) {
-			switch (error.translation.key) {
-				case 'state.finishBeforeCharacterRemoval':
-					throw new AgentError(
-						'Wait for pending generation work to finish before moving this character to Trash. Check get_activity.',
-						'busy'
-					);
-				case 'state.waitForCharacter':
-				case 'state.manageCharactersInOtherTab':
-				case 'tabGuidance.checking':
-					throw new AgentError(error.message, 'busy');
-				case 'appearance.reviewPending':
-				case 'state.update.loadFailed':
-				case 'recentlyDeleted.errors.full':
-					throw new AgentError(error.message, 'needs_user');
-			}
-		}
-		throw error;
+		rethrowTrashRemoval(error);
+	}
+};
+
+const trash_wardrobe_item: ToolHandler = async (args, signal) => {
+	const characterId = String(args.characterId);
+	const itemId = String(args.itemId);
+	if (!characterId.startsWith('rig-'))
+		throw new AgentError('Choose a saved, editable character from list_characters.', 'unsupported');
+	await ready(signal);
+	const checkTarget = () => {
+		checkAbort(signal);
+		if (doc.id !== characterId || openingProjectId())
+			throw new AgentError(
+				'Open the selected character with open_character, then try again.',
+				'not_ready'
+			);
+	};
+	const missing = () =>
+		new AgentError(
+			'This item is no longer in the Wardrobe. Check list_trash if a prior call may have completed.',
+			'not_found'
+		);
+	checkTarget();
+	try {
+		const entry = await removeItem(itemId, undefined, (record, records) => {
+			checkTarget();
+			const manifest = record?.manifest;
+			const item = manifest?.items.find((saved) => saved.id === itemId);
+			if (!manifest || !item) throw missing();
+			if (item.id === manifest.rig.baseItem || item.variantOf || outfitOnlyItem(item))
+				throw new AgentError('Choose a saved Wardrobe item from inspect_character.', 'unsupported');
+			if (
+				manifest.items.some(
+					(saved) =>
+						saved.variantOf === itemId || saved.under === itemId || saved.underAll?.includes(itemId)
+				)
+			)
+				throw new AgentError(
+					'This item has saved variants that depend on it. Review the item in Studio.',
+					'needs_user'
+				);
+			requireLocalTrashRoom(records);
+		});
+		if (!entry) throw missing();
+		return {
+			data: { characterId, itemId, trashId: entry.id, name: entry.name, movedToTrash: true }
+		};
+	} catch (error) {
+		rethrowTrashRemoval(error);
 	}
 };
 
@@ -231,5 +297,6 @@ export const trashTools = {
 	list_trash,
 	restore_character_from_trash,
 	trash_character,
-	restore_asset_from_trash
+	restore_asset_from_trash,
+	trash_wardrobe_item
 };

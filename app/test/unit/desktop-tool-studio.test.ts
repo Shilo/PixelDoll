@@ -50,6 +50,7 @@ const saveIdentity = vi.hoisted(() => vi.fn());
 const restoreDeletedCharacter = vi.hoisted(() => vi.fn());
 const restoreDeletedAsset = vi.hoisted(() => vi.fn());
 const removeProject = vi.hoisted(() => vi.fn());
+const removeItem = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -96,6 +97,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	restoreDeletedCharacter,
 	restoreDeletedAsset,
 	removeProject,
+	removeItem,
 	saveIdentity,
 	savePreset,
 	sharedPreviews: { slots: {} },
@@ -379,6 +381,36 @@ test('moving a character to Trash protects existing entries and returns a recove
 	).rejects.toMatchObject({
 		code: 'needs_user',
 		message: expect.stringContaining('Cloud Sync')
+	});
+});
+
+test('Wardrobe Trash checks the open target at the write and returns the saved recovery entry', async () => {
+	const { manifest } = await openDemoFixture();
+	const characterId = 'rig-wardrobe';
+	const item = manifest.items.find((saved) => saved.id !== manifest.rig.baseItem)!;
+	const record = {
+		id: characterId,
+		manifest: { ...manifest, items: [item] }
+	};
+	const args = { characterId, itemId: item.id };
+	const signal = new AbortController().signal;
+	doc.id = characterId;
+	removeItem.mockImplementationOnce(async (_id, _expectedSlot, check) => {
+		doc.id = 'rig-other';
+		check(record, []);
+	});
+	await expect(callTool('trash_wardrobe_item', args, signal)).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringContaining('open_character')
+	});
+	doc.id = characterId;
+	const trashId = 'recently-deleted:item';
+	removeItem.mockImplementationOnce(async (_id, _expectedSlot, check) => {
+		check(record, []);
+		return { id: trashId, name: item.name };
+	});
+	await expect(callTool('trash_wardrobe_item', args, signal)).resolves.toEqual({
+		data: { ...args, trashId, name: item.name, movedToTrash: true }
 	});
 });
 

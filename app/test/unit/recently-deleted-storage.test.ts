@@ -10,7 +10,7 @@ import {
 	pruneKeys
 } from '../../src/lib/store/recently-deleted.ts';
 import { deleteForever, restoreCharacter } from '../../src/lib/store/trash-recovery.ts';
-import type { StoredProject } from '../../src/lib/store/project.ts';
+import { deleteItem, type StoredProject } from '../../src/lib/store/project.ts';
 import { CONNECTED_HINT } from '../../src/lib/sync/connection.ts';
 import { pixeldollLibrary, syncedBody } from '../../src/lib/sync/pixeldoll.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -77,6 +77,39 @@ test('a never-connected profile retains its Trash entry without writing a sync i
 	expect(await db.get('projects', entry.id)).toBeDefined();
 	expect(await db.get('projects', characterDeletionKey(record.id))).toBeUndefined();
 	expect((await pixeldollLibrary.read()).deleted.size).toBe(0);
+});
+
+test('guarded item removal writes the item and its recovery entry together', async () => {
+	const item = record.manifest.items.find((item) => item.id === 'hat')!;
+	const entry = deletedEntry({
+		kind: 'items',
+		record,
+		name: item.name,
+		context: record.manifest.name,
+		scope: { itemIds: [item.id] }
+	});
+	for (let i = 0; i < MAX_ENTRIES; i++) {
+		const id = `recently-deleted:held-${i}`;
+		await db.put('projects', id, { ...entry, id });
+	}
+	const remove = () =>
+		deleteItem(
+			record.id,
+			item.id,
+			() => ({ key: entry.id, entry }),
+			(_record, records) => {
+				if (!hasTrashRoom(records)) throw new Error('Trash is full');
+			}
+		);
+	await expect(remove()).rejects.toThrow('Trash is full');
+	expect(await db.get('projects', record.id)).toEqual(record);
+	expect(await db.get('projects', entry.id)).toBeUndefined();
+	await db.del('projects', 'recently-deleted:held-0');
+	await expect(remove()).resolves.toEqual(entry);
+	const saved = await db.get<StoredProject>('projects', record.id);
+	expect(saved?.manifest.items.some(({ id }) => id === item.id)).toBe(false);
+	expect(await db.get('projects', entry.id)).toEqual(entry);
+	expect((await db.all('projects')).length).toBe(MAX_ENTRIES + 1);
 });
 
 test('the character removal transaction preserves full Trash and fills the last free spot', async () => {
