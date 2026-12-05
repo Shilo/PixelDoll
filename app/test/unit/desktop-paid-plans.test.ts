@@ -26,16 +26,14 @@ const fixture = vi.hoisted(() => ({
 	startCreate: vi.fn(),
 	startItem: vi.fn(),
 	startMove: vi.fn(),
-	moveInProgress: vi.fn(() => false),
-	stoppedMove: vi.fn(() => false)
+	moveWorkBlock: vi.fn<() => 'stopped_work' | 'move_review' | 'busy' | undefined>()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-fixture' },
 	flushSave: async () => {},
 	pendingMoves: () => [],
-	moveInProgress: fixture.moveInProgress,
-	stoppedMove: fixture.stoppedMove,
+	moveWorkBlock: fixture.moveWorkBlock,
 	startCreate: fixture.startCreate,
 	startItem: fixture.startItem,
 	startMove: fixture.startMove,
@@ -69,8 +67,7 @@ const launch = (kind: Receipt['kind']) => ({
 beforeEach(async () => {
 	vi.clearAllMocks();
 	fixture.app.key = '';
-	fixture.stoppedMove.mockReturnValue(false);
-	fixture.moveInProgress.mockReturnValue(false);
+	fixture.moveWorkBlock.mockReturnValue(undefined);
 	const project = (fixture.project = await equipmentFixture());
 	const { rig, items } = project.manifest;
 	rig.animations[0].id = DEFAULT_MOVE;
@@ -112,16 +109,20 @@ test('stopped Move work blocks quotes and late admissions without starting a gen
 	const args = { characterId, redraw: 'walk', prompt: 'A slower walk', acceptWarnings: true };
 	const quoted = await movePlan(args, signal);
 	if (!('plan' in quoted)) throw new Error('Expected the fixture Move to be priced.');
-	fixture.stoppedMove.mockReturnValue(true);
+	fixture.moveWorkBlock.mockReturnValue('stopped_work');
 	const stopped = { code: 'stopped_work', message: expect.stringContaining('get_activity') };
 	await expect(movePlan(args, signal)).rejects.toMatchObject(stopped);
 	await expect(
 		equipmentPlan({ characterId, itemId: 'unused', moveId: 'walk' })
 	).rejects.toMatchObject(stopped);
 	await expect(quoted.plan.start(launch('move'))).rejects.toMatchObject(stopped);
-	fixture.stoppedMove.mockReturnValue(false);
-	fixture.moveInProgress.mockReturnValue(true);
+	fixture.moveWorkBlock.mockReturnValue('busy');
 	await expect(movePlan(args, signal)).rejects.toMatchObject({ code: 'busy' });
+	fixture.moveWorkBlock.mockReturnValue('move_review');
+	await expect(movePlan(args, signal)).rejects.toMatchObject({
+		code: 'needs_user',
+		message: expect.stringContaining('pending Move repair review')
+	});
 	expect(fixture.startMove).not.toHaveBeenCalled();
 });
 
@@ -252,6 +253,7 @@ test('equipment automation runs the current missing-frame offer with review inta
 			dirs: ['south'],
 			itemReview: quote!.specs[0].itemReview
 		}),
-		false
+		false,
+		expect.any(Function)
 	);
 });

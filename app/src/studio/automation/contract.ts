@@ -76,8 +76,22 @@ export class AgentError extends Error {
 	}
 }
 
-export const STOPPED_MOVE_ACTION =
-	'Ask the user to resume or dismiss the stopped Move in Studio before requesting more Move or equipment work.';
+export const MOVE_ADMISSION_ACTION = {
+	stopped_work: 'Ask the user to resume or dismiss the stopped Move in Studio.',
+	move_review: 'Ask the user to resolve the pending Move repair review in Studio.',
+	busy: 'Wait for Studio’s Move to finish before pricing new work.'
+} as const;
+
+export type MoveAdmissionReason = keyof typeof MOVE_ADMISSION_ACTION;
+
+export class MoveAdmissionError extends AgentError {
+	constructor(readonly reason: MoveAdmissionReason) {
+		super(
+			`${MOVE_ADMISSION_ACTION[reason]} Check get_activity.`,
+			reason === 'move_review' ? 'needs_user' : reason
+		);
+	}
+}
 
 /** Unexpected errors can contain request details. Log that the call failed without copying the error. */
 export const FAILED =

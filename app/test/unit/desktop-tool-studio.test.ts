@@ -45,8 +45,8 @@ const savePreset = vi.hoisted(() =>
 	>()
 );
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
-const { stoppedMove, moving } = vi.hoisted(() => ({
-	stoppedMove: vi.fn(() => false),
+const { moveWorkBlock, moving } = vi.hoisted(() => ({
+	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
 	moving: {
 		queued: [],
 		spec: null as { id: string; activityScope?: string } | null,
@@ -78,7 +78,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	genProgress: () => ({ pct: 100 }),
 	gens,
 	moving,
-	stoppedMove,
+	moveWorkBlock,
 	openingProjectId: () => '',
 	openProject,
 	paidStudioReady: () => true,
@@ -112,7 +112,7 @@ beforeEach(() => {
 	doc.undo = [];
 	doc.redo = [];
 	vi.resetAllMocks();
-	stoppedMove.mockReturnValue(false);
+	moveWorkBlock.mockReturnValue(undefined);
 	moving.spec = null;
 	openProject.mockImplementation(async (id: string) => {
 		doc.id = id;
@@ -592,15 +592,18 @@ test('only returns queue jobs tied to the caller’s paid receipts', async () =>
 	}
 });
 
-test('Activity reports a stopped Move without leaking a different session’s paid work', async () => {
-	stoppedMove.mockReturnValue(true);
-	moving.spec = { id: 'private-move', activityScope: 'paid:other' };
-	moving.projectId = 'rig-private';
-	paidActivity.mockResolvedValue({ agentWork: [], budget: null });
-	const result = await callTool('get_activity', {}, new AbortController().signal, 'other');
-	expect(result.data).toMatchObject({
-		move: null,
-		moveAdmission: { code: 'stopped_work', nextAction: expect.stringContaining('in Studio') }
-	});
-	expect(JSON.stringify(result.data)).not.toMatch(/private-move|rig-private|paid:other/);
-});
+test.each(['stopped_work', 'busy'] as const)(
+	'Activity reports %s without leaking a different session’s Move',
+	async (block) => {
+		moveWorkBlock.mockReturnValue(block);
+		moving.spec = { id: 'private-move', activityScope: 'paid:other' };
+		moving.projectId = 'rig-private';
+		paidActivity.mockResolvedValue({ agentWork: [], budget: null });
+		const result = await callTool('get_activity', {}, new AbortController().signal, 'other');
+		expect(result.data).toMatchObject({
+			move: null,
+			moveAdmission: { code: block, nextAction: expect.any(String) }
+		});
+		expect(JSON.stringify(result.data)).not.toMatch(/private-move|rig-private|paid:other/);
+	}
+);

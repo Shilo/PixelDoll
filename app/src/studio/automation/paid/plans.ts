@@ -63,14 +63,13 @@ import {
 	doc,
 	flushSave,
 	paidItemCompletion,
-	moveInProgress,
+	moveWorkBlock,
 	pendingMoves,
 	startCreate,
 	startItem,
-	startMove,
-	stoppedMove
+	startMove
 } from '../../state.svelte.ts';
-import { AgentError, STOPPED_MOVE_ACTION, type Json } from '../contract.ts';
+import { AgentError, MoveAdmissionError, type Json } from '../contract.ts';
 import type { Kind, Receipt } from './ledger.ts';
 
 type Args = Record<string, unknown>;
@@ -235,16 +234,8 @@ export async function itemPlan(args: Args): Promise<Planned> {
 }
 
 function requireMoveWorkAvailable() {
-	if (stoppedMove())
-		throw new AgentError(
-			`A Move is stopped. Check get_activity. ${STOPPED_MOVE_ACTION}`,
-			'stopped_work'
-		);
-	if (moveInProgress())
-		throw new AgentError(
-			'Studio is already working on a Move. Check get_activity before trying again.',
-			'busy'
-		);
+	const reason = moveWorkBlock();
+	if (reason) throw new MoveAdmissionError(reason);
 }
 
 export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned> {
@@ -420,7 +411,12 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 					pendingMoves(characterId).some((move) => move.id === id)
 				)
 					throw changed();
-				await startMove(characterId, { ...spec, activityScope: receipt.activityId }, false);
+				await startMove(
+					characterId,
+					{ ...spec, activityScope: receipt.activityId },
+					false,
+					requireMoveWorkAvailable
+				);
 			}
 		}
 	};
@@ -476,7 +472,12 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 				for (const spec of offer.specs) {
 					requireMoveWorkAvailable();
 					if (pendingMoves(characterId).some((move) => move.id === moveId)) throw changed();
-					await startMove(characterId, { ...spec, activityScope: receipt.activityId }, false);
+					await startMove(
+						characterId,
+						{ ...spec, activityScope: receipt.activityId },
+						false,
+						requireMoveWorkAvailable
+					);
 				}
 			}
 		}

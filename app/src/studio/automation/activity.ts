@@ -7,14 +7,14 @@ import {
 	moving,
 	openingProjectId,
 	paidStudioReady,
-	stoppedMove,
+	moveWorkBlock,
 	store,
 	type Gen
 } from '../state.svelte.ts';
 import {
 	AgentError,
 	checkAbort,
-	STOPPED_MOVE_ACTION,
+	MOVE_ADMISSION_ACTION,
 	type Json,
 	type ToolHandler
 } from './contract.ts';
@@ -182,14 +182,17 @@ async function activity(ids: string[], session?: string) {
 		moving.spec && visible(moving.spec.activityScope)
 			? moveEntry(moving.projectId, moving.spec)
 			: null;
-	const stopped = stoppedMove();
+	const moveBlock = moveWorkBlock();
 	const move =
 		current && matches(current.id, current.activityId)
 			? {
 					...current,
 					running: !moving.done && !moving.error,
 					done: moving.done,
-					...(stopped && { outcome: 'stopped', nextAction: STOPPED_MOVE_ACTION }),
+					...(moveBlock === 'stopped_work' && {
+						outcome: 'stopped',
+						nextAction: MOVE_ADMISSION_ACTION.stopped_work
+					}),
 					step: moving.progress?.step ?? null,
 					error: jobError(moving.error)
 				}
@@ -231,7 +234,13 @@ async function activity(ids: string[], session?: string) {
 		itemDrafts,
 		characterCreations,
 		move,
-		...(stopped && { moveAdmission: { code: 'stopped_work', nextAction: STOPPED_MOVE_ACTION } }),
+		...(moveBlock && {
+			moveAdmission: {
+				code: moveBlock === 'move_review' ? 'needs_user' : moveBlock,
+				reason: moveBlock,
+				nextAction: MOVE_ADMISSION_ACTION[moveBlock]
+			}
+		}),
 		queuedMoves,
 		queue: jobs,
 		truncated

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import { message } from '../../src/lib/message.ts';
 import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
-import { AgentError } from '../../src/studio/automation/contract.ts';
+import { AgentError, MoveAdmissionError } from '../../src/studio/automation/contract.ts';
 import {
 	answerApproval,
 	askApproval,
@@ -194,7 +194,7 @@ test('a Move that stops during browser approval refuses before claiming a paid r
 	);
 	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
 	fixture.admit.mockImplementationOnce(() => {
-		throw new AgentError('Stopped Move', 'stopped_work');
+		throw new MoveAdmissionError('stopped_work');
 	});
 	expect(answerApproval(visible!.id, true)).toBe(true);
 	await expect(result).rejects.toMatchObject({ code: 'stopped_work' });
@@ -202,29 +202,37 @@ test('a Move that stops during browser approval refuses before claiming a paid r
 	expect((await paidActivity(session)).agentWork).toEqual([]);
 });
 
-test('a Move start refusal after admission remains visible in its exact paid receipt', async () => {
+test.each([
+	{ error: new MoveAdmissionError('stopped_work'), stopReason: 'stopped_work' },
+	{
+		error: new AgentError('The Move or price changed. Review a new dry run.', 'busy'),
+		stopReason: undefined
+	}
+])('a late Move refusal keeps its own reason ($stopReason)', async ({ error, stopReason }) => {
 	vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
 	vi.stubGlobal('sessionStorage', { getItem: () => '1' });
 	const session = 'webmcp:late-move-refusal';
 	const args = { requestId: 'late-move-refusal', action: 'walk' };
 	fixture.postInvoked = false;
-	fixture.start.mockRejectedValueOnce(new AgentError('Stopped Move', 'stopped_work'));
+	fixture.start.mockRejectedValueOnce(error);
 	const result = paidTools.add_move(args, signal(), session);
 	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
 	expect(answerApproval(visible!.id, true)).toBe(true);
 	await result;
 	await vi.waitFor(async () =>
-		expect((await paidActivity(session)).agentWork).toEqual([
-			expect.objectContaining({
-				outcome: 'stopped',
-				stopReason: 'stopped_work',
-				stopAction: expect.stringContaining('in Studio')
-			})
-		])
+		expect((await paidActivity(session)).agentWork).toMatchObject([{ outcome: 'stopped' }])
 	);
-	await expect(paidTools.add_move(args, signal(), session)).resolves.toMatchObject({
-		data: { repeated: true, stopReason: 'stopped_work' }
-	});
+	const replay = await paidTools.add_move(args, signal(), session);
+	expect(replay.data).toHaveProperty('repeated', true);
+	if (stopReason)
+		expect(replay.data).toMatchObject({
+			stopReason,
+			stopAction: expect.stringContaining('in Studio')
+		});
+	else {
+		expect(replay.data).not.toHaveProperty('stopReason');
+		expect(replay.data).not.toHaveProperty('stopAction');
+	}
 	expect(fixture.start).toHaveBeenCalledOnce();
 });
 
@@ -334,6 +342,24 @@ async function approve(session = 'client-a', generations = 5) {
 }
 
 describe('desktop paid tools', () => {
+	test('failed Move admission refunds the desktop budget and keeps its request ID available', async () => {
+		await approve('client-a', 5);
+		const args = { requestId: 'blocked-move', action: 'walk' };
+		fixture.admit.mockImplementationOnce(() => {
+			throw new MoveAdmissionError('move_review');
+		});
+		await expect(paidTools.add_move(args, signal(), 'client-a')).rejects.toMatchObject({
+			code: 'needs_user'
+		});
+		expect(await paidBudget('client-a')).toMatchObject({ active: true, remaining: 5 });
+		expect(fixture.start).not.toHaveBeenCalled();
+		expect((await paidActivity('client-a')).agentWork).toHaveLength(1);
+		await expect(paidTools.add_move(args, signal(), 'client-a')).resolves.toMatchObject({
+			data: { started: true }
+		});
+		expect(fixture.start).toHaveBeenCalledOnce();
+	});
+
 	test('dry run, unrelated session and a pending or denied budget cannot dispatch', async () => {
 		expect(await start('client-a', 'fixture-1', { dryRun: true })).toMatchObject({
 			data: { started: false, maxGenerations: 2 }

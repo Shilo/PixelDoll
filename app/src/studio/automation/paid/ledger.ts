@@ -1,5 +1,5 @@
 import { DIRECTIONS, type DirectionName } from '../../../lib/rig/rig.ts';
-import type { Json } from '../contract.ts';
+import { MOVE_ADMISSION_ACTION, type Json, type MoveAdmissionReason } from '../contract.ts';
 
 export const MAX_GENERATIONS = 500;
 export const GRANT_DURATION_MS = 15 * 60_000;
@@ -86,7 +86,7 @@ export interface Receipt {
 	startedAt: string;
 	started: boolean;
 	outcome: Outcome;
-	stopReason?: 'stopped_work' | 'busy';
+	stopReason?: MoveAdmissionReason;
 	mayHaveUnknownCharge?: boolean;
 	reportedGenerations?: number;
 	price: Record<string, Json>;
@@ -153,8 +153,8 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 		optionalString(value.targetId) &&
 		optionalString(value.moveId) &&
 		(value.stopReason === undefined ||
-			value.stopReason === 'stopped_work' ||
-			value.stopReason === 'busy') &&
+			(typeof value.stopReason === 'string' &&
+				Object.hasOwn(MOVE_ADMISSION_ACTION, value.stopReason))) &&
 		(value.replayByRequestId === undefined || value.replayByRequestId === true) &&
 		(value.reportedGenerations === undefined || usage(value.reportedGenerations)) &&
 		(value.mayHaveUnknownCharge === undefined || typeof value.mayHaveUnknownCharge === 'boolean') &&

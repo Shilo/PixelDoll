@@ -20,7 +20,8 @@ import {
 	AgentError,
 	checkAbort,
 	cleanClientName,
-	STOPPED_MOVE_ACTION,
+	MOVE_ADMISSION_ACTION,
+	MoveAdmissionError,
 	UUID_V4,
 	type Json,
 	type ToolHandler,
@@ -498,11 +499,7 @@ function publicReceipt(receipt: StoredReceipt) {
 	const { owner: _owner, replayByRequestId: _replayByRequestId, ...safe } = receipt;
 	return {
 		...receiptView(safe),
-		...(receipt.stopReason === 'stopped_work' && { stopAction: STOPPED_MOVE_ACTION }),
-		...(receipt.stopReason === 'busy' && {
-			stopAction:
-				'Wait for Studio’s Move to finish, then price the work again before using a new requestId.'
-		})
+		...(receipt.stopReason && { stopAction: MOVE_ADMISSION_ACTION[receipt.stopReason] })
 	};
 }
 
@@ -794,12 +791,8 @@ function handler(
 					}
 				});
 			} catch (error) {
-				if (
-					plan.admit &&
-					error instanceof AgentError &&
-					(error.code === 'stopped_work' || error.code === 'busy')
-				)
-					requireReceipt(await saveReceipt(key, receipt, { stopReason: error.code }));
+				if (error instanceof MoveAdmissionError)
+					requireReceipt(await saveReceipt(key, receipt, { stopReason: error.reason }));
 				else throw error;
 			} finally {
 				const { postInvoked, postCount } = closeScope();

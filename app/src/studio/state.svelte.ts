@@ -5797,6 +5797,14 @@ export function startupResumed() {
 /** A failed move or item job that holds the queue (it counts as stopped work once). */
 export const stoppedMove = () => !!heldMove() && !!moving.error && !moveRunning;
 export const moveInProgress = () => moveRunning || moveReviewPublishing;
+export const moveWorkBlock = () =>
+	stoppedMove()
+		? 'stopped_work'
+		: moveInProgress()
+			? 'busy'
+			: moving.repairReview
+				? 'move_review'
+				: undefined;
 export const stoppedWork = () =>
 	gens.filter((g) => g.phase === 'failed').length +
 	(stoppedMove() ? 1 : 0) +
@@ -7642,9 +7650,15 @@ export async function pendingBodyMoveName(projectId: string, id: string) {
 	);
 }
 
-export async function startMove(projectId: string, spec: MoveSpec, announce = true) {
+export async function startMove(
+	projectId: string,
+	spec: MoveSpec,
+	announce = true,
+	admit?: () => void
+) {
 	if (hmrReloading) return;
 	if (relocating) await saving;
+	admit?.();
 	if (moving.repairReview) {
 		toast(message('repairReview.finishFirst'), {
 			tone: 'warning',
