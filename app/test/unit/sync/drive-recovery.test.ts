@@ -27,6 +27,70 @@ it('reserves file IDs in batches when publishing a library', async () => {
 	expect(named('objects')).toHaveLength(1);
 });
 
+it('shares one item listing across cold reads and still finds a late item', async () => {
+	const { fake, open } = drive();
+	const writer = open();
+	const paths = ['a', 'b', 'c'].map((letter) => `objects/${letter.repeat(64)}.json.gz`);
+	await writer.put(paths[0]!, Uint8Array.of(1));
+	await writer.put(paths[1]!, Uint8Array.of(2));
+	const reader = open();
+	fake.requests.length = 0;
+	expect(await Promise.all(paths.slice(0, 2).map((path) => reader.get(path)))).toEqual([
+		Uint8Array.of(1),
+		Uint8Array.of(2)
+	]);
+	const objectQueries = fake.requests
+		.map((request) => new URL(request.split(' ')[1]!).searchParams.get('q'))
+		.filter((query) => query?.includes('mimeType !='));
+	expect(objectQueries).toHaveLength(1);
+	expect(objectQueries[0]).not.toContain('name =');
+
+	await writer.put(paths[2]!, Uint8Array.of(3));
+	expect(await reader.get(paths[2]!)).toEqual(Uint8Array.of(3));
+});
+
+it('falls back to a targeted item lookup when the prefetch is partial or unavailable', async () => {
+	const { fake, open } = drive();
+	const writer = open();
+	const first = `objects/${'a'.repeat(64)}.json.gz`;
+	const second = `objects/${'b'.repeat(64)}.json.gz`;
+	await writer.put(first, Uint8Array.of(1));
+	await writer.put(second, Uint8Array.of(2));
+	fake.pageSize = 1;
+	for (const fail of [false, true]) {
+		const pages: (string | null)[] = [];
+		const reader = open((input, init) => {
+			const url = new URL(String(input));
+			const query = url.searchParams.get('q');
+			if (query?.includes('mimeType !=') && !query.startsWith('name =')) {
+				pages.push(url.searchParams.get('pageToken'));
+				if (fail) return Promise.resolve(json(400, {}));
+			}
+			return fake.fetch(input, init);
+		});
+		expect(await reader.get(second)).toEqual(Uint8Array.of(2));
+		expect(pages).toEqual([null]);
+	}
+});
+
+it('does not retry a rate-limited item prefetch through a second query', async () => {
+	const { fake, open } = drive();
+	const path = `objects/${'a'.repeat(64)}.json.gz`;
+	await open().put(path, Uint8Array.of(1));
+	const queries: string[] = [];
+	const reader = open((input, init) => {
+		const query = new URL(String(input)).searchParams.get('q');
+		if (query?.includes('mimeType !=')) {
+			queries.push(query);
+			return Promise.resolve(json(429, {}));
+		}
+		return fake.fetch(input, init);
+	});
+	await expect(reader.get(path)).rejects.toMatchObject({ code: 'failed' });
+	expect(queries).toHaveLength(4);
+	expect(queries.every((query) => !query.startsWith('name ='))).toBe(true);
+});
+
 it.each(['network', 'server'] as const)(
 	'commits folder and multipart creates once when their receipts are lost (%s)',
 	async (failure) => {

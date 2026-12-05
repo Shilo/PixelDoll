@@ -138,6 +138,8 @@ export class GoogleDrive implements Provider {
 	private folders = new Map<string, { files: DriveFile[]; checkAfter: number }>();
 	private readonly reservedIds: string[] = [];
 	private files = new Map<string, Cached>();
+	private objectScan?: Promise<void>;
+	private cacheGeneration = 0;
 
 	constructor(
 		private token: TokenSource,
@@ -148,7 +150,7 @@ export class GoogleDrive implements Provider {
 		return authorized(url, init, this.token, this.transport, own);
 	}
 
-	private async query(q: string, fields = FILE_FIELDS) {
+	private async query(q: string, fields = FILE_FIELDS, firstPageOnly = false) {
 		const out: DriveFile[] = [];
 		let pageToken: string | undefined;
 		do {
@@ -158,14 +160,17 @@ export class GoogleDrive implements Provider {
 				fields: `nextPageToken,files(${fields})`
 			});
 			if (pageToken) params.set('pageToken', pageToken);
-			const response = await expectOk(
-				await this.request(`${FILES}?${params}`),
-				'Listing Google Drive'
-			);
+			const response = await this.request(`${FILES}?${params}`);
+			if (firstPageOnly && response.status === 400) {
+				// If Drive rejects the optional broad query, the targeted lookup can still run.
+				await response.body?.cancel();
+				return out;
+			}
+			await expectOk(response, 'Listing Google Drive');
 			const page = (await response.json()) as { files: DriveFile[]; nextPageToken?: string };
 			out.push(...page.files);
 			pageToken = page.nextPageToken;
-		} while (pageToken);
+		} while (pageToken && !firstPageOnly);
 		return out;
 	}
 
@@ -320,6 +325,7 @@ export class GoogleDrive implements Provider {
 	private forgetChildren() {
 		this.folders.clear();
 		this.files.clear();
+		this.cacheGeneration++;
 	}
 
 	private forget() {
@@ -363,13 +369,15 @@ export class GoogleDrive implements Provider {
 		}
 	}
 
-	private findFiles(dir: string, filter = '') {
+	private findFiles(dir: string, filter = '', firstPageOnly = false) {
 		return this.recoverFolder(async () => {
 			const parents = await this.folder(dir, false);
 			const files: DriveFile[] = [];
 			for (const { id } of parents) {
 				const found = await this.query(
-					`${filter}${quote(id)} in parents and mimeType != '${FOLDER}' and trashed = false`
+					`${filter}${quote(id)} in parents and mimeType != '${FOLDER}' and trashed = false`,
+					FILE_FIELDS,
+					firstPageOnly
 				);
 				if (!found.length && (await this.isGone(id))) throw new StaleFolderError();
 				files.push(...found);
@@ -382,6 +390,17 @@ export class GoogleDrive implements Provider {
 	private lookup(path: string) {
 		const { dir, name } = split(path);
 		return this.findFiles(dir, `name = ${quote(name)} and `);
+	}
+
+	private async prefetchObjectIds() {
+		const generation = this.cacheGeneration;
+		// Bound the cost for warm clients that only need one item from a large library.
+		const files = await this.findFiles('objects', '', true);
+		if (generation !== this.cacheGeneration) return;
+		for (const file of files) {
+			const path = `objects/${file.name}`;
+			if (isSyncFile(path) && !this.files.has(path)) this.files.set(path, cached(file));
+		}
 	}
 
 	async list(prefix: string) {
@@ -430,6 +449,19 @@ export class GoogleDrive implements Provider {
 	}
 
 	async get(path: string) {
+		if (!this.files.has(path) && path.startsWith('objects/') && isSyncFile(path)) {
+			// Parallel reads share the scan. The lookup below covers items absent from its results.
+			const generation = this.cacheGeneration;
+			const scan = (this.objectScan ??= this.prefetchObjectIds());
+			try {
+				await scan;
+			} catch (error) {
+				if (this.objectScan === scan) this.objectScan = undefined;
+				throw error;
+			}
+			if (generation !== this.cacheGeneration && this.objectScan === scan)
+				this.objectScan = undefined;
+		}
 		const known = this.files.get(path);
 		if (known) {
 			const bytes = await this.download(known.id);
