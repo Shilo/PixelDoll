@@ -35,7 +35,7 @@ const needsSession = new Set([
 function withoutNativeDelivery({ annotations, ...tool }: CatalogTool): CatalogTool {
 	const { desktop: _desktop, ...publicAnnotations } = annotations;
 	if (tool.name !== 'export_character') return { ...tool, annotations: publicAnnotations };
-	const { requestId: _requestId, ...properties } = tool.inputSchema.properties;
+	const { requestId: _requestId, ...properties } = tool.inputSchema.properties ?? {};
 	return {
 		...tool,
 		description: 'Download an editable PixelDoll or engine-specific ZIP.',
@@ -97,7 +97,7 @@ function desktopTools(folder: boolean, replay: boolean) {
 			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
 			const base = save ? tool : withoutNativeDelivery(tool);
-			const { requestId, ...properties } = tool.inputSchema.properties;
+			const { requestId, ...properties } = tool.inputSchema.properties ?? {};
 			return {
 				...base,
 				description:
@@ -110,7 +110,7 @@ function desktopTools(folder: boolean, replay: boolean) {
 					...base.inputSchema,
 					properties: {
 						...properties,
-						...(folder && replay && { requestId }),
+						...(folder && replay && requestId && { requestId }),
 						delivery: {
 							type: 'string' as const,
 							enum: ['download', ...(save ? ['picker'] : []), ...(folder ? ['folder'] : [])]
