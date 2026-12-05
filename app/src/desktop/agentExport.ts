@@ -20,7 +20,10 @@ interface VerifiedZip {
 
 export async function approvedExportFolder() {
 	if (workspaceCopy)
-		throw new AgentError('Approved export folders are unavailable in workspace copies.', 'unsupported');
+		throw new AgentError(
+			'Approved export folders are unavailable in workspace copies.',
+			'unsupported'
+		);
 	const build = await invoke<DesktopRendererBuild>('desktop_build');
 	if (!build.rendererFeatures?.includes('agent-export-folder'))
 		throw new AgentError('Update PixelDoll Desktop to use approved-folder exports.', 'unsupported');
