@@ -1202,9 +1202,12 @@ export class Engine {
 
 	/** Learn which artwork the cloud holds: packs this device has not seen yet, from their small hash lists. */
 	private async loadPacks() {
+		const listed = new Set<string>();
 		for (const entry of await this.remote.list('packs/')) {
 			const match = /^packs\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
-			if (!match || this.state.packs[match[1]]) continue;
+			if (!match) continue;
+			listed.add(match[1]);
+			if (this.state.packs[match[1]]) continue;
 			const bytes = await this.remote.get(entry.path);
 			if (!bytes) continue;
 			try {
@@ -1215,6 +1218,7 @@ export class Engine {
 				// An unreadable list only hides that pack's artwork until it is written again.
 			}
 		}
+		return listed;
 	}
 
 	// ---- push: artwork first, then items, then revisions, then this device's heads file ----
@@ -1258,6 +1262,28 @@ export class Engine {
 		this.state.pending = this.state.pending.filter((id) => id !== rev.id);
 	}
 
+	private async recoverMissingParents(pending: Map<string, Rev>, history: Set<string>) {
+		const checked = new Set<string>();
+		for (const rev of [...pending.values()]) {
+			if (!rev.parents.length || this.failures.has(rev.record)) continue;
+			const graph = await this.graph(rev.record);
+			const parents = [...rev.parents];
+			while (parents.length) {
+				const id = parents.pop()!;
+				if (checked.has(id)) continue;
+				const published = graph.get(id);
+				const cached = pending.get(id) ?? (published ? undefined : await this.cachedRevision(id));
+				if (!published && cached?.record !== rev.record) continue;
+				if (!published && cached && !pending.has(id)) {
+					pending.set(id, cached);
+					history.add(id);
+				}
+				checked.add(id);
+				parents.push(...(published?.parents ?? cached?.parents ?? []));
+			}
+		}
+	}
+
 	private async push(batch?: UploadBatch) {
 		const state = this.state;
 		const pending = new Map<string, Rev>();
@@ -1288,6 +1314,7 @@ export class Engine {
 			}
 		}
 		if (pending.size) {
+			if (!state.verifying) await this.recoverMissingParents(pending, history);
 			const required = new Map<Rev, string[]>();
 			const existing = new Set<string>();
 			const optional = new Set<string>();
@@ -1323,19 +1350,24 @@ export class Engine {
 				if (!history.has(rev.id) && !blocked(rev) && hashes.some((hash) => !available.has(hash)))
 					this.failures.set(rev.record, 'A character is missing verified artwork.');
 
-			if (batch && !state.verifying)
+			if (!state.verifying && [...required.keys()].some((rev) => !blocked(rev))) {
+				const listed = new Set<string>();
 				for (const entry of await this.remote.list('objects/')) {
 					const match = /^objects\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
-					if (match) this.remoteObjects.add(match[1]);
+					if (match) listed.add(match[1]);
 				}
+				// A pending edit must not reuse a reference to a cloud file that was removed.
+				for (const hash of this.remoteObjects)
+					if (!listed.has(hash)) this.remoteObjects.delete(hash);
+				if (batch) for (const hash of listed) this.remoteObjects.add(hash);
+			}
 			for (const rev of required.keys()) {
 				if (blocked(rev)) continue;
 				const refs = (rev.body as { manifest?: { items?: string[] } } | null)?.manifest?.items;
 				const items = Array.isArray(refs) ? refs : [];
 				for (const ref of items) {
 					const hash = ref.slice(4);
-					// Recovery clears this set. Thereafter it records verified objects so an interrupted
-					// non-atomic push can resume without probing the same items again.
+					// The listing and earlier writes in this push let shared items be uploaded once.
 					if (this.remoteObjects.has(hash)) continue;
 					if (!state.verifying || (await this.remoteItem(hash)) === undefined)
 						await this.put(
@@ -1381,7 +1413,7 @@ export class Engine {
 	) {
 		const available = new Set<string>();
 		if (!required.size && !optional.size) return available;
-		await this.loadPacks();
+		const listed = await this.loadPacks();
 		const index = this.packIndex();
 		let batch: { name: string; data: Uint8Array }[] = [],
 			size = 0;
@@ -1411,6 +1443,16 @@ export class Engine {
 			if (size >= PACK_LIMIT) await flush();
 		}
 		await flush();
+		// A cached index can locate artwork even when that index is gone from the provider.
+		// Rebuild it from the verified archive so a fresh device can find the same artwork.
+		for (const [pack, files] of this.art) {
+			if (listed.has(pack) || !files.size) continue;
+			const hashes = [...files.keys()].filter((hash) => hex.test(hash));
+			if (hashes.length) {
+				await this.put(`packs/${pack}.json.gz`, await packJson(hashes), upload);
+				this.state.packs[pack] = hashes;
+			}
+		}
 		return available;
 	}
 }

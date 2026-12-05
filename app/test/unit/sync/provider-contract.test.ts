@@ -208,6 +208,40 @@ describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 		expect(fresh.library.get(id)).toEqual(edited);
 	});
 
+	it.each(['item object', 'parent revision', 'artwork index'])(
+		'repairs a missing %s before publishing an edit',
+		async (missing) => {
+			const { provider, peer } = make();
+			const desktop = new Device(provider);
+			const id = 'rig-repair';
+			const original = await character(desktop, 'Before cloud damage');
+			desktop.library.save(id, original);
+			expect(await desktop.sync()).toBe('synced');
+			const prefix =
+				missing === 'item object'
+					? 'objects/'
+					: missing === 'artwork index'
+						? 'packs/'
+						: `revs/${id}/`;
+			const [path] = (await paths(peer(), prefix)).filter((path) => path.endsWith('.json.gz'));
+			expect(path).toBeDefined();
+			await peer().del(path);
+			expect(await peer().get(path)).toBeNull();
+
+			const edited = desktop.library.get(id);
+			edited.manifest.name = 'Edited on desktop';
+			desktop.library.save(id, edited);
+			expect(await desktop.sync()).toBe('synced');
+			expect(await peer().get(path)).not.toBeNull();
+			const fresh = new Device(peer());
+			expect(await fresh.sync()).toBe('synced');
+			expect(fresh.library.get(id)).toEqual(edited);
+			expect(await fresh.engine.history(id)).toHaveLength(2);
+			for (const hash of fresh.library.refs(edited))
+				expect(fresh.library.blobs.get(hash)).toEqual(desktop.library.blobs.get(hash));
+		}
+	);
+
 	it('converges across three devices after simultaneous saves and an offline reopen', async () => {
 		const { provider, peer } = make();
 		const desktop = new Device(provider);
@@ -217,9 +251,13 @@ describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 		const original = await character(desktop, 'Shared character');
 		desktop.library.save(shared, original);
 		expect(await desktop.sync()).toBe('synced');
+		const [sharedArtworkIndex] = (await paths(peer(), 'packs/')).filter((path) =>
+			path.endsWith('.json.gz')
+		);
 		returning.library.save('rig-existing', await character(returning, 'Existing local character'));
 		expect(await returning.sync()).toBe('synced');
 		expect(await phone.sync()).toBe('synced');
+		await peer().del(sharedArtworkIndex);
 		const changeItem = (device: Device, index: number, color: string) => {
 			const record = device.library.get(shared);
 			record.manifest.items[index].color = color;
@@ -260,6 +298,7 @@ describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 		for (const device of [desktop, phone, returning, desktop, phone, fresh]) {
 			expect(await device.sync()).toBe('synced');
 		}
+		expect(await peer().get(sharedArtworkIndex)).not.toBeNull();
 		for (const device of [desktop, phone, returning, fresh]) {
 			expect(device.library.records).toEqual(expected);
 			for (const record of expected.values())

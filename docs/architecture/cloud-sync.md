@@ -41,6 +41,8 @@ Drive and Dropbox write artwork, items, revisions, then heads. A damaged current
 while other characters continue syncing. A complete successor can publish when older artwork is missing. Recovery from
 a cloud rollback republishes cached dependencies before updating heads. Before applying a merge, the engine saves
 the proposed revision and the changes it was built from so it can resume if the tab closes between database writes.
+When publishing edits, the engine repairs missing cached revision ancestors and item objects, and recreates missing
+artwork indexes from archives it verifies. Idle sync keeps its normal request budget.
 Personal cloud deletion targets Cloud Sync files in the destination. Dropbox validates a file ID and revision at deletion.
 Dropbox checks content hashes after ambiguous overwrites and pauses through the provider's throttle window. Drive reuses a
 pre-generated ID for resumable creates and verifies ambiguous completions against the exact file. When delayed Drive
