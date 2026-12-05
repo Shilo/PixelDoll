@@ -356,6 +356,31 @@ test('scoped ZIPs keep fitting review after the body returns to its previous has
 	}
 });
 
+test('ZIP item selection keeps a valid tucked body and the original ramp for an unknown linked colorway', async () => {
+	const project = await equipmentFixture();
+	const { manifest } = project;
+	const [base, hat] = manifest.items;
+	const variant = tuckedId(base.id, hat.id);
+	manifest.slots.find(({ id }) => id === hat.slot)!.clips = ['body'];
+	manifest.slots.push({ id: 'neck', class: 'worn', z: 120 });
+	manifest.items.push(
+		{ ...structuredClone(base), id: variant, variantOf: base.id, under: hat.id },
+		{ ...structuredClone(hat), id: 'scarf', slot: 'neck', materials: ['scarf'] }
+	);
+	manifest.materials.find(({ id }) => id === 'base')!.linkTo = 'scarf';
+	manifest.materials.push({
+		id: 'scarf',
+		owner: 'scarf',
+		label: 'Scarf',
+		ramp: ['#787878'],
+		variants: { customScarf: ['#44cc88'] },
+		defaultVariant: 'customScarf'
+	});
+	const scoped = await scopeImportedItems({ project, extra: {}, warnings: [] }, ['hat']);
+	expect(scoped?.project.manifest.items.map(({ id }) => id)).toEqual(['base', 'hat', variant]);
+	expect(variantOf(scoped!.project.manifest, {}, 'base')).toBe('');
+});
+
 async function appendedFittingFixture() {
 	const project = await equipmentFixture();
 	const { manifest, images } = project;

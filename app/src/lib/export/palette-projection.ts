@@ -1,4 +1,4 @@
-import { variantOf } from '../dress/dress.ts';
+import { variantOf, variantRampOf } from '../dress/dress.ts';
 import type { Manifest } from '../store/manifest.ts';
 
 /** Resolve the links before dropping owners so a retained material keeps its own colorways. */
@@ -14,11 +14,18 @@ export function detachExportPalettes(
 			const runtime = options?.runtimeOwners;
 			return !owners.has(target) || (runtime?.has(owner) && !runtime.has(target));
 		})
-		.map((mat) => ({
-			mat,
-			baseline: variantOf(manifest, {}, mat.id),
-			selections: manifest.presets.map((preset) => variantOf(manifest, preset.variants, mat.id))
-		}));
+		.map((mat) => {
+			const resolved = (variants: Manifest['presets'][number]['variants']) => {
+				const name = variantOf(manifest, variants, mat.id);
+				// A colorway stored on the removed owner can be unknown to the dependent material.
+				return name && options?.preserveEmpty && !variantRampOf(mat, name) ? '' : name;
+			};
+			return {
+				mat,
+				baseline: resolved({}),
+				selections: manifest.presets.map((preset) => resolved(preset.variants))
+			};
+		});
 	for (const { mat, baseline, selections } of detached) {
 		delete mat.linkTo;
 		delete mat.defaultVariant;
