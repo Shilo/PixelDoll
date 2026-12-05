@@ -350,6 +350,20 @@ describe('sync engine', () => {
 		expect(await fresh.engine.history(C)).toHaveLength(3);
 	});
 
+	it('repairs an unreadable heads file owned by this device', async () => {
+		const { remote, desktop } = await pair();
+		const { device } = (await desktop.store.get<{ device: string }>('kv', 'state:first'))!;
+		const path = `devices/${device}.json`;
+		await remote.put(path, new TextEncoder().encode('{unreadable'));
+
+		expect(await desktop.sync()).toBe('synced');
+		const repaired = JSON.parse(new TextDecoder().decode((await remote.get(path))!));
+		expect(repaired).toMatchObject({ device, heads: { [C]: expect.any(String) } });
+		const fresh = new Device(remote);
+		expect(await fresh.sync()).toBe('synced');
+		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
+	});
+
 	it.each(['replacement', 'deletion'])(
 		'recovery: publishes a %s with a queued ancestor whose artwork is gone',
 		async (outcome) => {

@@ -577,7 +577,12 @@ export class Engine {
 						this.verifyRemote(); // A restored snapshot can still contain our heads file.
 				} catch (error) {
 					if (error instanceof SyncError) throw error;
-					continue; // unreadable: ignored like a missing file
+					if (this.writes && entry.path === mine && state.devices[mine]) {
+						if (!(await this.remote.get(MARKER))) throw folderGone();
+						delete state.devices[mine];
+						this.verifyRemote();
+					}
+					continue; // Only the owner can restore an unreadable device file.
 				}
 				state.devices[entry.path] = file;
 			}
