@@ -799,7 +799,7 @@ describe('sync engine', () => {
 		expect(desktop.library.get(C).dress).toEqual(phone.library.get(C).dress);
 	});
 
-	it('preserves independent current outfit edits made before either device syncs', async () => {
+	it('preserves independent concurrent edits to a previously synced outfit', async () => {
 		const { desktop, phone } = await pair();
 		edit(desktop, (c) => (c.dress = { current: { items: { head: 'helmet' } } }));
 		edit(phone, (c) => (c.dress = { current: { variants: { boots: 'blue' } } }));
@@ -809,6 +809,21 @@ describe('sync engine', () => {
 		const expected = { current: { items: { head: 'helmet' }, variants: { boots: 'blue' } } };
 		expect(desktop.library.get(C).dress).toEqual(expected);
 		expect(phone.library.get(C).dress).toEqual(expected);
+	});
+
+	it('keeps a current outfit edit when another device removes its dress state', async () => {
+		const { desktop, phone } = await pair();
+		edit(desktop, (c) => (c.dress = { current: { items: { head: 'helmet' } } }));
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		edit(desktop, (c) => delete c.dress);
+		const updated = { current: { items: { head: 'hood' } } };
+		edit(phone, (c) => (c.dress = updated));
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		expect(await desktop.sync()).toBe('synced');
+		expect(desktop.library.get(C).dress).toEqual(updated);
+		expect(phone.library.get(C).dress).toEqual(updated);
 	});
 
 	it.each(['missing', 'corrupt'])(

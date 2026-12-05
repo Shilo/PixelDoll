@@ -213,7 +213,9 @@ const uploaded = (cloud: DropboxFake) =>
 
 async function openCloudSync(page: Page) {
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
+	await page
+		.getByRole('button', { name: /^Settings…(?: Cloud Sync needs your attention)?$/ })
+		.click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	await settings.getByRole('button', { name: 'Cloud Sync' }).click();
 	return settings;
@@ -235,14 +237,23 @@ test('a character saved on one device appears on another, and an edit there come
 	await connectStoredDropbox(phone);
 	await showCharacters(phone);
 	await expect(characterActions(phone, 'Existing phone character')).toBeVisible();
-	await renameCharacter(phone, 'Synced hero', 'Renamed on the phone');
+	await expect(characterActions(phone, 'Synced hero')).toBeVisible({ timeout: 30_000 });
+	await phone.context().setOffline(true);
+	try {
+		await renameCharacter(phone, 'Synced hero', 'Renamed on the phone');
+		expect(cloudText(cloud)).not.toContain('Renamed on the phone');
+	} finally {
+		await phone.context().setOffline(false);
+	}
 	await expect
 		.poll(() => cloudText(cloud).includes('Renamed on the phone'), { timeout: 30_000 })
 		.toBe(true);
 	await openStudio(desktop, '/');
 	await showCharacters(desktop);
 	await expect(characterActions(desktop, 'Renamed on the phone')).toBeVisible({ timeout: 30_000 });
-	await expect(characterActions(desktop, 'Existing phone character')).toBeVisible();
+	await expect(characterActions(desktop, 'Existing phone character')).toBeVisible({
+		timeout: 30_000
+	});
 	await phone.context().close();
 
 	const archive = await zip(
@@ -288,7 +299,51 @@ test('a character saved on one device appears on another, and an edit there come
 	await recovered.context().close();
 });
 
-test('Cloud Sync settings: sign-in round trip, status and disconnect', async ({ browser }) => {
+test('joining with an independently edited copy of the same character can keep both versions', async ({
+	browser
+}) => {
+	const cloud = new DropboxFake();
+	const desktop = await connected(await device(browser, cloud));
+	await copyDemo(desktop);
+	await renameCharacter(desktop, 'Adventurer copy', 'Desktop original');
+	await expect
+		.poll(() => cloudText(cloud).includes('Desktop original'), { timeout: 30_000 })
+		.toBe(true);
+
+	const phone = await (await device(browser, cloud)).newPage();
+	await phone.setViewportSize({ width: 390, height: 844 });
+	await openStudio(phone, '/');
+	// The built-in demo copy gets the same record ID in each browser.
+	await copyDemo(phone);
+	await renameCharacter(phone, 'Adventurer copy', 'Phone original');
+	await connectStoredDropbox(phone);
+	const attention = phone
+		.getByRole('banner')
+		.getByText('Cloud Sync needs your attention', { exact: true });
+	await expect(attention).toBeAttached({
+		timeout: 30_000
+	});
+	const settings = await openCloudSync(phone);
+	await expect(settings.getByText('The whole character', { exact: true })).toBeVisible({
+		timeout: 30_000
+	});
+	await settings.getByRole('button', { name: 'Keep both', exact: true }).click();
+	await expect(settings.getByText('The whole character', { exact: true })).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	await showCharacters(phone);
+	await expect(characterActions(phone, 'Desktop original')).toBeVisible();
+	await expect(characterActions(phone, 'Phone original')).toBeVisible();
+	await openStudio(desktop, '/');
+	await showCharacters(desktop);
+	await expect(characterActions(desktop, 'Desktop original')).toBeVisible({ timeout: 30_000 });
+	await expect(characterActions(desktop, 'Phone original')).toBeVisible({ timeout: 30_000 });
+	await phone.context().close();
+	await desktop.context().close();
+});
+
+test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect', async ({
+	browser
+}) => {
 	const cloud = new DropboxFake();
 	const context = await device(browser, cloud);
 	// Dropbox's sign-in page: send the browser straight back with a code, as after Allow.
@@ -302,6 +357,7 @@ test('Cloud Sync settings: sign-in round trip, status and disconnect', async ({ 
 		return route.fulfill({ status: 302, headers: { location: back.href } });
 	});
 	const page = await context.newPage();
+	await page.setViewportSize({ width: 390, height: 844 });
 	await openStudio(page, '/');
 	// Two IndexedDB connections trying to consume the same persisted sign-in can only read it once.
 	const takes = await page.evaluate(async () => {
@@ -315,7 +371,10 @@ test('Cloud Sync settings: sign-in round trip, status and disconnect', async ({ 
 	});
 	expect(takes.filter(Boolean)).toEqual([{ provider: 'dropbox' }]);
 	let settings = await openCloudSync(page);
-	await settings.getByRole('button', { name: 'Connect Dropbox' }).click();
+	await Promise.all([
+		page.waitForResponse('https://api.dropboxapi.com/oauth2/token'),
+		settings.getByRole('button', { name: 'Connect Dropbox' }).click()
+	]);
 	await page.waitForURL((url) => !url.searchParams.has('code'));
 	settings = await openCloudSync(page);
 	await expect(settings.getByText('someone@example.com')).toBeVisible();
