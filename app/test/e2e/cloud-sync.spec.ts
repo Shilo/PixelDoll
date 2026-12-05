@@ -1009,7 +1009,9 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await expect(commitLayered).toBeEnabled();
 	const requestStart = github.requests.length;
 	await commitLayered.click();
-	await expect(publish.getByRole('link', { name: 'View commit' })).toBeVisible({ timeout: 45000 });
+	// The real GitHub adapter spaces writes one second apart. The layered fixture took
+	// almost 45 seconds just to update the branch when the full suite ran in parallel.
+	await expect(publish.getByRole('link', { name: 'View commit' })).toBeVisible({ timeout: 60_000 });
 	const layered = github.requests
 		.slice(requestStart)
 		.flatMap(({ method, path, body }) =>

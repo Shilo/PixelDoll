@@ -5491,10 +5491,6 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	});
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
 		localStorage.setItem('pixeldoll.visited', '1');
 	});
 	await openStudio(page, '/#/');
@@ -14975,7 +14971,7 @@ for (const kind of ['outfit', 'move'] as const) {
 test('a character moved to the Trash from the selection list hands focus to the row that took its place', async ({
 	page
 }) => {
-	await editableCopy(page);
+	await editableCopy(page, undefined, ['cloud-sync']);
 	await page.getByRole('button', { name: 'Characters', exact: true }).click();
 	const rows = page.locator('.character-rows');
 	const copy = rows.locator('.character-entry').filter({ hasText: /copy/ });

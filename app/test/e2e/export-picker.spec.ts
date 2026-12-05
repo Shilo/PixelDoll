@@ -926,6 +926,9 @@ async function releaseProjectTransaction(page: Page) {
 test('externally refreshed playback settings rebuild the already prepared ZIP', async ({
 	page
 }, info) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.devSyncConfig', JSON.stringify({ githubClientId: '' }));
+	});
 	await savedExport(
 		page,
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!

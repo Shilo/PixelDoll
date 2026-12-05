@@ -9,7 +9,8 @@ import {
 	openClipTool,
 	openItemSection,
 	pickItem,
-	openPlaybackPicker
+	openPlaybackPicker,
+	skipTips
 } from './immersive-helpers.ts';
 import './setup-concurrency.ts';
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -503,10 +504,6 @@ test('the demo quick ZIP carries its Play mode clips', async ({ page }, info) =>
 test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
 		localStorage.setItem('pixeldoll.visited', '1');
 	});
 	await page.goto(
@@ -722,10 +719,6 @@ test('character actions download and delete an unopened character without select
 }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
 		localStorage.setItem('pixeldoll.visited', '1');
 	});
 	await page.goto(
@@ -1218,12 +1211,9 @@ test('experimental native attack imports with warnings and exact frame stepping 
 	expect(errors).toEqual([]);
 });
 test.beforeEach(async ({ context }) => {
+	await skipTips(context);
 	await context.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
 		localStorage.setItem('pixeldoll.visited', '1');
 	});
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort()); // stay offline by default; a test's own route overrides this
