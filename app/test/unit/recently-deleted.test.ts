@@ -609,6 +609,27 @@ test('a deleted item restores without Undo history whose artwork is gone', async
 	expect(hat.paletteRepairs).toEqual([]);
 });
 
+test('a deleted item stays in Trash if its character key now belongs to another lineage', async () => {
+	const { record } = await withHistory();
+	const entry = deletedEntry({
+		kind: 'items',
+		record,
+		name: 'hat',
+		context: 'Fixture',
+		scope: { itemIds: ['hat'] }
+	});
+	const other = withoutHat(structuredClone(record) as DressedRecord);
+	other.restoredFrom = { id: 'rig-other', fingerprint: '', at: '', build: '' };
+	saved.projects.set(other.id, other);
+	saved.projects.set(entry.id, entry);
+
+	await expect(restoreParts(entry.id)).rejects.toMatchObject({
+		translation: { key: 'detailsSheet.notSaved' }
+	});
+	expect(saved.projects.get(other.id)).toEqual(other);
+	expect(saved.projects.has(entry.id)).toBe(true);
+});
+
 test('a deleted character missing artwork it shows is still refused', async () => {
 	const { record, shown } = await withHistory();
 	saved.blobs.delete(shown.slice(7));

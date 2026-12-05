@@ -523,6 +523,37 @@
 		}
 	},
 	{
+		"name": "restore_asset_from_trash",
+		"title": "Restore a saved asset from Trash",
+		"description": "Restore a Wardrobe item, Move, State, or outfit to the character it came from. Read the saved asset ID or item counts from the result. The parent character must be saved first.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["trashId", "characterId"],
+			"properties": {
+				"trashId": {
+					"type": "string",
+					"description": "ID from a list_trash entry with kind items, move, or outfit.",
+					"minLength": 1,
+					"maxLength": 128
+				},
+				"characterId": {
+					"type": "string",
+					"description": "The projectId of that list_trash entry.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
 		"name": "edit_identity",
 		"title": "Edit saved name or Export ID",
 		"description": "Edit the open character's name or Export ID, or the name or Export ID of one of its saved items, Moves or States. The result gives the effective Export ID. An edit with changed: false adds no undo step.",

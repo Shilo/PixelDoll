@@ -23,6 +23,7 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 			return import('./folderTools.ts').then(({ folderTools }) => folderTools[name]);
 		case 'list_trash':
 		case 'restore_character_from_trash':
+		case 'restore_asset_from_trash':
 		case 'trash_character':
 			return import('./trashTools.ts').then(({ trashTools }) => trashTools[name]);
 		case 'list_shared_items':

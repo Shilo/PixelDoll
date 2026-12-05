@@ -48,6 +48,7 @@ const savePreset = vi.hoisted(() =>
 );
 const saveIdentity = vi.hoisted(() => vi.fn());
 const restoreDeletedCharacter = vi.hoisted(() => vi.fn());
+const restoreDeletedAsset = vi.hoisted(() => vi.fn());
 const removeProject = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
@@ -93,6 +94,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	refreshProjects: vi.fn(async () => true),
 	redo,
 	restoreDeletedCharacter,
+	restoreDeletedAsset,
 	removeProject,
 	saveIdentity,
 	savePreset,
@@ -266,6 +268,29 @@ test.each([
 	await expect(
 		callTool('restore_character_from_trash', { trashId: 'recently-deleted:fixture' }, signal)
 	).rejects.toMatchObject({ code, message: expect.stringContaining(guidance) });
+});
+
+test('asset restore validates the entry target and reports the actual saved clip ID', async () => {
+	const trashId = 'recently-deleted:fixture';
+	const characterId = 'rig-selected';
+	const args = { trashId, characterId };
+	const signal = new AbortController().signal;
+	const entry = { id: trashId, projectId: characterId, kind: 'move' };
+	restoreDeletedAsset.mockImplementationOnce(async (_id, check) => {
+		check(entry);
+		check({ ...entry, projectId: 'rig-moved' });
+	});
+	await expect(callTool('restore_asset_from_trash', args, signal)).rejects.toMatchObject({
+		code: 'invalid',
+		message: expect.stringContaining('another character')
+	});
+	restoreDeletedAsset.mockImplementationOnce(async (_id, check) => {
+		check(entry);
+		return { kind: 'move', characterId, name: 'Hurt', clipId: 'hurt' };
+	});
+	await expect(callTool('restore_asset_from_trash', args, signal)).resolves.toMatchObject({
+		data: { trashId, characterId, kind: 'move', clipId: 'hurt', saved: true }
+	});
 });
 
 test('moving a character to Trash protects existing entries and returns a recovery ID', async () => {

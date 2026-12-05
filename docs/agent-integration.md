@@ -42,6 +42,8 @@ Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entri
 
 Use `trash_character` with a saved character ID to move that character and its drafts to Trash. Save the returned `trashId` for restoration. When Cloud Sync is connected, use Studio to move the character to Trash and review the synced deletion there. If local Trash is full, restore an entry before trying again.
 
+For a Wardrobe item, Move, State, or saved outfit, use `restore_asset_from_trash` with the entry's `trashId` and its `projectId` as `characterId`. A State appears under kind `move`. Restore the character first if it is also in Trash, then look up the asset entry again. Restoring an outfit reconciles it with the current Wardrobe, so inspect it afterward if items or palettes have since changed.
+
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 
 On desktop with a supported save picker, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes. For a game folder that the user already linked in Studio, call `get_project_folder` and pass its `linkedAt` value to `publish_project_folder` when that tool is listed. If files changed on disk, resolve the conflict in Studio.

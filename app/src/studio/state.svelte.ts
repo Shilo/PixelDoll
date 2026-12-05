@@ -2948,7 +2948,9 @@ function dropTrashSteps(keys: Iterable<string>) {
 async function restoreDeletedEntry(
 	id: string,
 	onError?: (text: Message | string, cause: unknown) => void,
-	checkCharacterRestore?: () => void
+	guard?:
+		| { kind: 'character'; check: () => void }
+		| { kind: 'asset'; check: (entry: RecentlyDeleted, current?: StoredProject) => void }
 ) {
 	try {
 		const entry =
@@ -2958,11 +2960,23 @@ async function restoreDeletedEntry(
 				'That deleted item is no longer available.',
 				'recentlyDeleted.errors.gone'
 			);
-		if (checkCharacterRestore && entry.kind !== 'character')
+		if (guard?.kind === 'character' && entry.kind !== 'character')
 			throw new LocalizedError(
 				'Choose a character entry from Trash.',
 				'recentlyDeleted.errors.wrongKind'
 			);
+		const checkAsset =
+			guard?.kind === 'asset'
+				? (fresh: RecentlyDeleted, current?: StoredProject) => {
+						if (fresh.kind !== entry.kind)
+							throw new LocalizedError(
+								'That deleted item is no longer available.',
+								'recentlyDeleted.errors.gone'
+							);
+						guard.check(fresh, current);
+					}
+				: undefined;
+		checkAsset?.(entry);
 		const {
 			restoreCharacter,
 			restoreMoveEntry,
@@ -2996,13 +3010,18 @@ async function restoreDeletedEntry(
 			return true;
 		}
 		if (entry.kind === 'outfit') {
-			const out = await restoreOutfitEntry(id);
+			const out = await restoreOutfitEntry(id, checkAsset);
 			syncOutfitSteps(out.projectId, out.preset.id, out.preset);
 			await refreshRecentlyDeleted();
 			notifyLibraryChanged(out.projectId);
 			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
 			toast(message('recentlyDeleted.restored', { name: out.name }), { tone: 'success' });
-			return true;
+			return {
+				kind: entry.kind,
+				characterId: out.projectId,
+				name: out.name,
+				outfitId: out.preset.id
+			};
 		}
 		if (entry.kind === 'move') {
 			// The same work that blocks deleting a move can overwrite it while a restore lands.
@@ -3013,15 +3032,15 @@ async function restoreDeletedEntry(
 					'Finish or discard this character’s item drafts before restoring a move.',
 					'moveRemoval.resolveDrafts'
 				);
-			const out = await duringCharacterEdit(() => restoreMoveEntry(id));
+			const out = await duringCharacterEdit(() => restoreMoveEntry(id, checkAsset));
 			await refreshRecentlyDeleted();
 			notifyLibraryChanged(out.projectId);
 			if (doc.id === out.projectId) await openProject(out.projectId, { quiet: true });
 			toast(message('recentlyDeleted.restored', { name: out.name }), { tone: 'success' });
-			return true;
+			return { kind: entry.kind, characterId: out.projectId, name: out.name, clipId: out.clipId };
 		}
 		if (entry.kind !== 'character') {
-			const out = await restoreParts(id);
+			const out = await restoreParts(id, checkAsset);
 			const savedParts = out.items || entry.kind === 'category';
 			if (savedParts && viewing(out.projectId)) await openProject(out.projectId, { quiet: true });
 			if (savedParts && viewing(out.projectId)) {
@@ -3055,11 +3074,20 @@ async function restoreDeletedEntry(
 				}),
 				{ tone: 'success' }
 			);
-			return true;
+			return entry.kind === 'items'
+				? {
+						kind: entry.kind,
+						characterId: out.projectId,
+						name: out.name,
+						itemsRestored: out.items,
+						outfitsUpdated: out.outfits,
+						skipped: out.skipped
+					}
+				: true;
 		}
 		const out = await restoreCharacter(id, {
 			copyName: (name) => displayMessage(message('librarySettings.restoredName', { name })),
-			checkWrite: checkCharacterRestore
+			checkWrite: guard?.kind === 'character' ? guard.check : undefined
 		});
 		await refreshProjects();
 		await refreshRecentlyDeleted();
@@ -3109,10 +3137,27 @@ export async function restoreDeletedCharacter(id: string, checkWrite: () => void
 		(_text, error) => {
 			throw error;
 		},
-		checkWrite
+		{ kind: 'character', check: checkWrite }
 	);
-	if (!restored || restored === true)
+	if (!restored || restored === true || !('id' in restored))
 		throw new Error('Character restore returned no saved result.');
+	dropTrashSteps([id]);
+	return restored;
+}
+
+export async function restoreDeletedAsset(
+	id: string,
+	check: (entry: RecentlyDeleted, current?: StoredProject) => void
+) {
+	const restored = await restoreDeletedEntry(
+		id,
+		(_text, error) => {
+			throw error;
+		},
+		{ kind: 'asset', check }
+	);
+	if (!restored || restored === true || !('kind' in restored))
+		throw new Error('Asset restore returned no saved result.');
 	dropTrashSteps([id]);
 	return restored;
 }

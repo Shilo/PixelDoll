@@ -5,7 +5,7 @@ import {
 	RECENTLY_DELETED_PREFIX
 } from '../../lib/store/recently-deleted.ts';
 import { connectedHint } from '../../lib/sync/connection.ts';
-import { removeProject, restoreDeletedCharacter } from '../state.svelte.ts';
+import { removeProject, restoreDeletedAsset, restoreDeletedCharacter } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
 
@@ -123,4 +123,82 @@ const trash_character: ToolHandler = async (args, signal) => {
 	}
 };
 
-export const trashTools = { list_trash, restore_character_from_trash, trash_character };
+const restore_asset_from_trash: ToolHandler = async (args, signal) => {
+	const id = String(args.trashId);
+	const characterId = String(args.characterId);
+	if (!id.startsWith(RECENTLY_DELETED_PREFIX))
+		throw new AgentError('Choose an asset entry ID from list_trash.');
+	await ready(signal);
+	try {
+		const result = await restoreDeletedAsset(id, (entry, current) => {
+			checkAbort(signal);
+			if (entry.kind !== 'items' && entry.kind !== 'move' && entry.kind !== 'outfit')
+				throw new AgentError('Choose an items, move, or outfit entry from list_trash.');
+			if (entry.projectId !== characterId)
+				throw new AgentError(
+					'The entry belongs to another character. Check projectId in list_trash.'
+				);
+			if (current && entry.kind === 'items') {
+				const ids = new Set(entry.scope.itemIds);
+				if (current.manifest.items.some((item) => ids.has(item.id)))
+					throw new AgentError(
+						'An item ID from this entry is already in the Wardrobe. This entry is still in Trash.',
+						'needs_user'
+					);
+			}
+		});
+		return { data: { trashId: id, ...result, saved: true } };
+	} catch (error) {
+		if (error instanceof LocalizedError) {
+			switch (error.translation.key) {
+				case 'recentlyDeleted.errors.gone':
+				case 'recentlyDeleted.errors.expired':
+					throw new AgentError(
+						'The entry is no longer in Trash. Check inspect_character if an earlier restore may have completed.',
+						'not_found'
+					);
+				case 'detailsSheet.notSaved':
+					throw new AgentError(
+						'The original character is unavailable. Check list_trash and list_characters.',
+						'not_found'
+					);
+				case 'recentlyDeleted.errors.wrongKind':
+					throw new AgentError(
+						'Restore the parent character first, then check list_trash for its new projectId.',
+						'not_ready'
+					);
+				case 'state.finishBeforeMoveRemoval':
+				case 'state.manageMovesInOtherTab':
+				case 'tabGuidance.checking':
+					throw new AgentError(
+						'Wait for the pending Studio work before restoring. Check get_activity.',
+						'busy'
+					);
+				case 'moveRemoval.concurrentEdit':
+					throw new AgentError(
+						'The character changed during the restore. Inspect it and retry.',
+						'busy'
+					);
+				case 'recentlyDeleted.errors.moveItemsMissing':
+					throw new AgentError(error.message, 'not_ready');
+				case 'recentlyDeleted.errors.movePresent':
+				case 'recentlyDeleted.errors.outfitPresent':
+				case 'moveRemoval.resolveDrafts':
+					throw new AgentError(error.message, 'needs_user');
+				case 'recentlyDeleted.errors.missingArtwork':
+				case 'recentlyDeleted.errors.partsGeometry':
+				case 'recentlyDeleted.errors.moveGeometry':
+				case 'history.changed':
+					throw new AgentError(error.message, 'unsupported');
+			}
+		}
+		throw error;
+	}
+};
+
+export const trashTools = {
+	list_trash,
+	restore_character_from_trash,
+	trash_character,
+	restore_asset_from_trash
+};
