@@ -173,6 +173,31 @@ test('folder export recovers the original ZIP result without rebuilding the char
 	});
 });
 
+test.each([
+	['export_receipt_changed', 'needs_user', /does not match/],
+	['export_request_other_grant', 'invalid', /earlier export-folder approval/],
+	['export_request_name_taken', 'needs_user', /already uses the name/]
+])(
+	'folder export reports a terminal recovery failure for %s',
+	async (nativeError, code, message) => {
+		invoke
+			.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-replay'] })
+			.mockResolvedValueOnce({ id: 'chosen-grant', ready: true })
+			.mockRejectedValueOnce(nativeError);
+		await expect(
+			exportCharacterToDestination(
+				{
+					characterId: 'saved',
+					delivery: 'folder',
+					requestId: 'abc12345-67ab-4def-8012-123456789abc'
+				},
+				new AbortController().signal
+			)
+		).rejects.toMatchObject({ code, message: expect.stringMatching(message) });
+		expect(download).not.toHaveBeenCalled();
+	}
+);
+
 test('ZIP reports the picked filename only after the staged write closes', async () => {
 	let confirmWrite!: () => void;
 	close.mockReturnValue(new Promise<void>((resolve) => (confirmWrite = resolve)));

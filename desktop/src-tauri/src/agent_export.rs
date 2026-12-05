@@ -364,7 +364,7 @@ fn recover_export(
         return Err("export_request_mismatch");
     }
     if saved.grant != grant.id {
-        return Err(EXPIRED);
+        return Err("export_request_other_grant");
     }
     let mut receipt = saved.receipt;
     let delivery = &receipt.delivery;
@@ -446,14 +446,24 @@ fn write_export(
         fs::create_dir_all(path.parent().ok_or(UNAVAILABLE)?).map_err(|_| UNAVAILABLE)?;
         // Persist before publishing so a crash after publication cannot lead to a second file.
         store_record(path, &saved)?;
-        dir.hard_link(staged, dir, &saved.receipt.delivery.filename)
-            .map_err(|error| {
-                if error.kind() == io::ErrorKind::AlreadyExists {
-                    "export_receipt_changed"
-                } else {
-                    UNAVAILABLE
+        let final_name = &saved.receipt.delivery.filename;
+        if let Err(error) = dir.hard_link(staged, dir, final_name) {
+            let occupied = error.kind() == io::ErrorKind::AlreadyExists;
+            let missing = dir
+                .symlink_metadata(final_name)
+                .is_err_and(|failure| failure.kind() == io::ErrorKind::NotFound);
+            // A remote filesystem can leave publication uncertain. Keep the receipt in that case.
+            if occupied || missing {
+                if let Err(cleanup) = fs::remove_file(path) {
+                    eprintln!("PixelDoll could not clear an unpublished ZIP receipt: {cleanup}");
                 }
-            })?;
+            }
+            return Err(if occupied {
+                "export_request_name_taken"
+            } else {
+                UNAVAILABLE
+            });
+        }
         Ok(saved.receipt)
     })
 }
@@ -613,7 +623,7 @@ mod tests {
         let new_grant = Grant::choose(&folder).unwrap();
         assert!(matches!(
             recover_export(&path, &request, &new_grant, &dir),
-            Err(EXPIRED)
+            Err("export_request_other_grant")
         ));
         dir.write(&original.delivery.filename, b"PK\x03\x04modified")
             .unwrap();
@@ -633,6 +643,41 @@ mod tests {
             Err("export_receipt_missing")
         ));
         assert_eq!(dir.entries().unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_known_publish_failure_leaves_no_receipt_and_allows_a_retry() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("exports");
+        fs::create_dir(&folder).unwrap();
+        let grant = Grant::choose(&folder).unwrap();
+        let dir = grant.reopen().unwrap();
+        let request = ExportRequest {
+            id: Uuid::new_v4(),
+            fingerprint: "a".repeat(64),
+        };
+        let path = request
+            .receipt_path(&root.path().join("grant.json"))
+            .unwrap();
+        let replay = Some((path.as_path(), &request, &grant));
+        let occupied = format!("look ({}).zip", request.id);
+        dir.write(&occupied, b"existing file").unwrap();
+
+        let publish = || {
+            write_export(
+                &dir,
+                "look.zip",
+                b"PK\x03\x04example",
+                (false, false),
+                replay,
+            )
+        };
+        assert!(matches!(publish(), Err("export_request_name_taken")));
+        assert!(!path.exists());
+        assert_eq!(dir.read(&occupied).unwrap(), b"existing file");
+        dir.remove_file(&occupied).unwrap();
+        assert_eq!(publish().unwrap().delivery.filename, occupied);
+        assert_eq!(dir.entries().unwrap().count(), 1);
     }
 
     #[test]

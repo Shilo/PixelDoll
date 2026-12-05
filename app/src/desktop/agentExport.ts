@@ -109,7 +109,17 @@ function exportError(error: unknown) {
 		case 'export_receipt_changed':
 			return new AgentError(
 				'The file for this request does not match its ZIP receipt. Check the file before starting a new export with a new requestId.',
-				'not_ready'
+				'needs_user'
+			);
+		case 'export_request_other_grant':
+			return new AgentError(
+				'This requestId was recorded under an earlier export-folder approval. Check the earlier folder before exporting again with a new requestId.',
+				'invalid'
+			);
+		case 'export_request_name_taken':
+			return new AgentError(
+				'A file already uses the name reserved for this request. Check that file before starting a new export with a new requestId.',
+				'needs_user'
 			);
 		case 'export_file_exists':
 			return new AgentError(

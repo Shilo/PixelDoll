@@ -1184,20 +1184,6 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(createHash('sha256').update(secondOutput).digest('hex'), numbered.sha256);
 	assert.deepEqual(await readFile(join(f.root, 'fixture-exports', delivered.filename)), output);
 	t.diagnostic('MCP delivered a verified engine ZIP without a picker and preserved the file on a name collision.');
-	const exportArgs = {
-		characterId: demo.id, engine: 'godot', delivery: 'folder', requestId: randomUUID()
-	};
-	const savedZip = data(await runTool(b, 'export_character', exportArgs));
-	assert.equal(savedZip.result, 'saved');
-	const exportDir = join(f.root, 'fixture-exports');
-	const filesBeforeRetry = (await readdir(exportDir)).sort();
-	const savedBytes = await readFile(join(exportDir, savedZip.filename));
-	assert.equal(createHash('sha256').update(savedBytes).digest('hex'), savedZip.sha256);
-	const recoveredZip = data(await runTool(a, 'export_character', exportArgs));
-	assert.deepEqual(recoveredZip, { ...savedZip, replayed: true });
-	errorMatching(await runTool(a, 'export_character', { ...exportArgs, engine: 'phaser' }), /belongs to another ZIP export/i);
-	assert.deepEqual((await readdir(exportDir)).sort(), filesBeforeRetry);
-	t.diagnostic('A second MCP connection recovered the verified ZIP without writing another file.');
 	const projectFolder = data(await runTool(b, 'get_project_folder', { characterId }));
 	assert.equal(projectFolder.linked, false, 'A new copy has no linked project folder.');
 	errorMatching(await runTool(b, 'import_local_character', { path: 'forbidden.zip' }), /unknown property/i);
@@ -1227,12 +1213,46 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
 		await writeFile(join(captureDirectory, 'desktop-import-zip.png'), Buffer.from(screenshot.data, 'base64'));
 	}
+	await cdp.evaluate(`(() => {
+		const controller = new AbortController();
+		const events = [];
+		const snapshot = () => ({
+			projectId: history.state?.projectId,
+			screen: history.state?.viewEntry,
+			selected: localStorage.getItem('pixeldoll.studio.project'),
+			searchActive: !!document.querySelector('.cast-search input')?.value,
+			focus: document.activeElement?.getAttribute('data-trail') ?? document.activeElement?.tagName
+		});
+		const record = (event) => {
+			if (events.length >= 24) return;
+			events.push({
+				type: event.type,
+				control: event.target?.closest?.('[data-trail]')?.getAttribute('data-trail'),
+				...snapshot()
+			});
+		};
+		for (const type of ['click', 'focusin', 'popstate', 'change', 'visibilitychange'])
+			window.addEventListener(type, record, { capture: true, signal: controller.signal });
+		const originalError = console.error;
+		console.error = (area, ...args) => {
+			if (area === 'open' || area === 'projects')
+				record({ type: area + ':' + (args[0]?.name ?? 'unknown') });
+			originalError.call(console, area, ...args);
+		};
+		window.__finishImportTrace = () => {
+			controller.abort();
+			console.error = originalError;
+			return { events, current: snapshot() };
+		};
+	})()`);
 	await cdp.send('DOM.setFileInputFiles', { files: [selectedZip], objectId: inputObject });
 	const imported = await importResult;
 	if (imported.error) throw imported.error;
 	const importedId = data(imported.result).characterId;
 	assert.notEqual(importedId, characterId);
 	const afterImport = data(await runTool(b, 'list_characters'));
+	const importTrace = await cdp.evaluate('window.__finishImportTrace?.() ?? null');
+	if (afterImport.open !== characterId) t.diagnostic(JSON.stringify(importTrace));
 	assert(afterImport.characters.some(({ id }) => id === importedId));
 	assert.equal(afterImport.open, characterId, 'Import keeps the current character open.');
 	t.diagnostic('MCP imported a ZIP selected through WebView2 and the saved character appeared in the library.');
@@ -1286,6 +1306,16 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(direct.libraryRefreshed, true);
 		assert.equal(direct.review.itemCount, 0, 'An explicit empty Wardrobe selection saves only the body.');
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
+		const exportArgs = {
+			characterId: direct.characterId, engine: 'godot', delivery: 'folder', requestId: randomUUID()
+		};
+		const savedZip = data(await runTool(b, 'export_character', exportArgs));
+		assert.equal(savedZip.result, 'saved');
+		const exportDir = join(f.root, 'fixture-exports');
+		const filesBeforeRetry = (await readdir(exportDir)).sort();
+		const savedBytes = await readFile(join(exportDir, savedZip.filename));
+		assert(savedBytes.includes(Buffer.from('godot/Paperdoll.tscn')));
+		assert.equal(createHash('sha256').update(savedBytes).digest('hex'), savedZip.sha256);
 		await cdp.invoke('desktop_show', { settings: true });
 		await until('the folder revoke action', () => cdp.evaluate(`(() => {
 			const button = [...((${importFolder})?.querySelectorAll('button') ?? [])]
@@ -1301,7 +1331,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 					button.textContent.trim() === 'Choose folder' && !button.disabled);
 		})()`));
 		errorMatching(await runTool(b, 'import_local_character', folderZip), /choose the folder/i);
-		const retry = await f.connect('ZIP import recovery fixture');
+		const retry = await f.connect('ZIP round-trip recovery fixture');
 		try {
 			const recovered = data(await runTool(retry, 'import_local_character', directArgs));
 			assert.equal(recovered.replayed, true);
@@ -1311,6 +1341,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 				data(await runTool(retry, 'list_characters')).characters.length,
 				afterImport.characters.length + 1
 			);
+			const recoveredZip = data(await runTool(retry, 'export_character', exportArgs));
+			assert.deepEqual(recoveredZip, { ...savedZip, replayed: true });
+			errorMatching(await runTool(retry, 'export_character', { ...exportArgs, engine: 'phaser' }), /belongs to another ZIP export/i);
+			assert.deepEqual((await readdir(exportDir)).sort(), filesBeforeRetry);
 		} finally {
 			await retry.close();
 		}
@@ -1333,6 +1367,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		await cdp.evaluate('window.__restoreDesktopTestFolderPicker()');
 	}
 	t.diagnostic('A folder granted through desktop Settings enabled a direct ZIP import and revocation blocked the next call.');
+	t.diagnostic('A second MCP connection recovered the ZIP round trip without importing another character or writing another file.');
 	// Substitute only the selection. The renderer writes bytes through WebView2's actual file stream.
 	const realPicker = await cdp.evaluate(`(async () => {
 		const root = await navigator.storage.getDirectory();
