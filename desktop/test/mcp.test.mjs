@@ -1754,6 +1754,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			const tx = db.transaction('projects');
 			const record = tx.objectStore('projects').getKey('studio-move');
 			record.onerror = () => reject(record.error);
+			tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Could not check stopped Move storage')); };
 			tx.oncomplete = () => { db.close(); resolve(record.result === undefined); };
 		};
 	})`), true, 'The stopped Move was removed from IndexedDB.');
