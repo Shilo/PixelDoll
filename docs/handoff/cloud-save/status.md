@@ -13,7 +13,7 @@ The [owner checklist](owner-checklist.md) tracks the completed rollout and remai
 
 PixelDoll 2.1.23 added **Settings → Trash → Recover from cloud**. On the deployed site, a disposable Dropbox character recovered a deleted item, a deleted State and the full character after its local Trash entry was removed. All three recoveries reached a second browser profile. A local library backup skipped an identical character, rejected a corrupt ZIP and restored changed content as a separate copy. The original test character remained intact. [Pages deployment](https://github.com/Shilo/PixelDoll/actions/runs/47625614377)
 
-Google Drive and GitHub passed authenticated backup and sync checks on the deployed site before this release. Their new Trash recovery flows passed automated adapter tests with simulated services. Authenticated Trash recovery on those two providers remains to be checked.
+A GitHub team writer also recovered a whole character after clearing its local Trash entry. GitHub received the restored character in a commit to an isolated folder in the private test repository. Google Drive passed authenticated backup and sync checks on the deployed site before this release. Its Trash recovery passed automated adapter tests with simulated services. Authenticated Trash recovery on Drive remains to be checked.
 
 ## Production candidate verification on 2026-12-05
 

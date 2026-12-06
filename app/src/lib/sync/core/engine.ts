@@ -477,7 +477,7 @@ export class Engine {
 			| { kind: 'copy'; apply: (before: unknown, id: string) => unknown }
 	): Promise<RecoveryResult> {
 		if (!this.writes || !safeRecord.test(record) || !hex.test(revision)) return 'stale';
-		const { heads, blocked } = await this.recoveryHeads(record);
+		const { heads, blocked, knownDevices } = await this.recoveryHeads(record);
 		if (blocked) return 'stale';
 		const head = await this.recoveryHead(record, heads.get(record));
 		const meta = this.state.records[record];
@@ -519,7 +519,7 @@ export class Engine {
 
 		// Recheck the publication after potentially slow downloads. A later remote edit still goes
 		// through the normal merge. The local character, deletion intent and blobs commit together.
-		const { heads: latest, blocked: changed } = await this.recoveryHeads(record);
+		const { heads: latest, blocked: changed } = await this.recoveryHeads(record, knownDevices);
 		if (changed || (await this.recoveryHead(record, latest.get(record)))?.id !== head.id)
 			return 'stale';
 		if (action.kind === 'copy' && latest.has(target)) return 'alreadyCopied';
@@ -541,15 +541,15 @@ export class Engine {
 		}
 	}
 
-	private async recoveryHeads(record?: string) {
+	private async recoveryHeads(record?: string, reviewedDevices?: ReadonlySet<string>) {
 		this.state = await this.load();
-		const knownDevices = new Set(
-			record
-				? Object.entries(this.state.devices)
-						.filter(([, file]) => file.heads && Object.hasOwn(file.heads, record))
-						.map(([path]) => path)
-				: []
-		);
+		const knownDevices = new Set(reviewedDevices);
+		const rememberDevices = () => {
+			if (record === undefined) return;
+			for (const [path, file] of Object.entries(this.state.devices))
+				if (file.heads && Object.hasOwn(file.heads, record)) knownDevices.add(path);
+		};
+		rememberDevices();
 		this.formatChecked = false;
 		this.dag.clear();
 		this.art.clear();
@@ -561,13 +561,13 @@ export class Engine {
 			? new Map<string, Set<string>>()
 			: await this.pull((path, missing, invalidRecord) => {
 					incomplete = true;
-					// Retry unstable listings and degraded heads that previously covered this character.
-					// Unrelated malformed files still leave independently verified history recoverable.
+					// An unrelated malformed file leaves independently verified history recoverable.
 					blocked ||=
 						missing ||
-						(knownDevices.has(path) && (invalidRecord === undefined || invalidRecord === record));
-				});
-		return { heads, incomplete, blocked };
+						(invalidRecord === undefined ? knownDevices.has(path) : invalidRecord === record);
+				}, knownDevices);
+		rememberDevices();
+		return { heads, incomplete, blocked, knownDevices };
 	}
 
 	private async recoveryHead(record: string, ids?: ReadonlySet<string>) {
@@ -747,30 +747,41 @@ export class Engine {
 	// ---- pull: read changed heads files, then the head revisions this device lacks ----
 
 	private async pull(
-		onIncomplete?: (path: string, missing: boolean, invalidRecord?: string) => void
+		onIncomplete?: (path: string, missing: boolean, invalidRecord?: string) => void,
+		recoveryDevices?: ReadonlySet<string>
 	) {
 		const state = this.state,
 			heads = new Map<string, Set<string>>();
 		const listed = await this.remote.list('devices/');
 		const mine = `devices/${state.device}.json`;
 		// A delayed listing can hide our last successful write, including a lost first receipt.
-		let unlisted: Uint8Array | null | undefined;
+		const unlisted = new Map<string, Uint8Array>();
 		if (
 			this.writes &&
 			(state.devices[mine] || state.pending.length) &&
 			!listed.some((entry) => entry.path === mine)
 		) {
-			unlisted = await this.remote.get(mine);
-			if (unlisted) listed.push({ path: mine, etag: '', size: unlisted.byteLength });
+			const bytes = await this.remote.get(mine);
+			if (bytes) unlisted.set(mine, bytes);
 			else if (state.devices[mine]) {
 				if (!(await this.remote.get(MARKER))) throw folderGone();
 				this.forgetRemote();
 			}
 		}
+		if (recoveryDevices?.size) {
+			const paths = new Set(listed.map((entry) => entry.path));
+			// Drive listings can lag. Check a previously relevant peer by path before trusting the frontier.
+			for (const path of recoveryDevices) {
+				if (path === mine || paths.has(path)) continue;
+				const bytes = await this.remote.get(path);
+				if (bytes) unlisted.set(path, bytes);
+			}
+		}
+		for (const [path, bytes] of unlisted) listed.push({ path, etag: '', size: bytes.byteLength });
 		for (const entry of listed) {
 			let file = state.devices[entry.path];
-			if (!file || file.etag !== entry.etag || (entry.path === mine && unlisted)) {
-				const bytes = (entry.path === mine && unlisted) || (await this.remote.get(entry.path));
+			if (!file || file.etag !== entry.etag || unlisted.has(entry.path)) {
+				const bytes = unlisted.get(entry.path) ?? (await this.remote.get(entry.path));
 				if (!bytes) {
 					onIncomplete?.(entry.path, true);
 					continue; // listed but gone: next time
@@ -780,9 +791,10 @@ export class Engine {
 					if (typeof json?.format !== 'string') throw new SyntaxError('Malformed device heads');
 					if (json.format !== FORMAT)
 						throw new SyncError('update', 'A device uses a newer PixelDoll.');
+					if (!json.heads || typeof json.heads !== 'object' || Array.isArray(json.heads))
+						throw new SyntaxError('Malformed device heads');
 					const previous = file;
-					if (json.heads == null) onIncomplete?.(entry.path, false);
-					file = { etag: entry.etag, heads: json.heads ?? {} };
+					file = { etag: entry.etag, heads: json.heads };
 					if (
 						this.writes &&
 						entry.path === mine &&

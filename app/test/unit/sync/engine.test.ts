@@ -84,7 +84,36 @@ describe('sync engine', () => {
 		expect(await phone.sync()).toBe('synced');
 		const review = (await phone.engine.recoveryVersions(C, 0))!;
 		const state = (await desktop.store.get<{ device: string }>('kv', `state:${desktop.account}`))!;
-		await remote.put(`devices/${state.device}.json`, new TextEncoder().encode('{'));
+		const path = `devices/${state.device}.json`;
+		await remote.put(path, new TextEncoder().encode('{"format":"pixeldoll-sync/1","heads":null}'));
+		expect(await phone.sync()).toBe('synced');
+		const list = remote.list.bind(remote);
+		const delayed = vi.spyOn(remote, 'list').mockImplementation(async (prefix) => {
+			return (await list(prefix)).filter((entry) => entry.path !== path);
+		});
+		expect(
+			await phone.engine.recover(C, review.head, review.versions[0].id, { kind: 'character' })
+		).toBe('stale');
+		expect(phone.library.get(C)).toBeUndefined();
+		remote.files.delete(path);
+		expect(
+			await phone.engine.recover(C, review.head, review.versions[0].id, { kind: 'character' })
+		).toBe('restored');
+		delayed.mockRestore();
+	});
+
+	it('refuses a malformed target head from a device that was never cached', async () => {
+		const { remote, desktop, phone } = await pair();
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		const review = (await phone.engine.recoveryVersions(C, 0))!;
+		await remote.put(
+			'devices/' + 'f'.repeat(32) + '.json',
+			new TextEncoder().encode(
+				JSON.stringify({ format: 'pixeldoll-sync/1', heads: { [C]: 'bad' } })
+			)
+		);
 		expect(
 			await phone.engine.recover(C, review.head, review.versions[0].id, { kind: 'character' })
 		).toBe('stale');
