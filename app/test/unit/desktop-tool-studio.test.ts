@@ -60,6 +60,7 @@ const readCharacterForExport = vi.hoisted(() => vi.fn());
 const saveMountSeatOffsets = vi.hoisted(() => vi.fn());
 const stoppedMoveDetails = vi.hoisted(() => vi.fn());
 const historyBusy = vi.hoisted(() => vi.fn(() => false));
+const toggleTwoHanded = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -125,6 +126,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 		results: {},
 		projects: [{ id: 'fixture:s2' }, { id: 'rig-other', exportId: 'shared' }]
 	},
+	toggleTwoHanded,
 	undo,
 	view,
 	wearDraft: (id: string) => {
@@ -346,6 +348,36 @@ test('mount seat edits target one facing and carry cancellation to the write', a
 		[{ facing: 'north-east', before: { x: 2, y: -1 }, after: { x: 0, y: 0 } }],
 		expect.any(Function)
 	);
+});
+
+test('setting handedness refuses non-held items and reports the saved outfit change', async () => {
+	const project = await openDemoFixture();
+	const characterId = doc.id;
+	const { manifest } = project;
+	const held = manifest.items.find(({ slot }) => slot === 'main_hand')!;
+	const hat = manifest.items.find(({ slot }) => slot === 'head')!;
+	const signal = new AbortController().signal;
+	await expect(
+		callTool('set_item_handedness', { characterId, itemId: hat.id, twoHanded: true }, signal)
+	).rejects.toMatchObject({ code: 'unsupported' });
+	expect(toggleTwoHanded).not.toHaveBeenCalled();
+
+	doc.items = { main_hand: held.id, off_hand: 'shield' };
+	toggleTwoHanded.mockImplementationOnce(() => {
+		held.hides = ['off_hand'];
+		delete doc.items.off_hand;
+		return true;
+	});
+	const args = { characterId, itemId: held.id, twoHanded: true };
+	await expect(callTool('set_item_handedness', args, signal)).resolves.toMatchObject({
+		data: {
+			...args,
+			changed: true,
+			saved: true,
+			unequipped: [{ slot: 'off_hand', itemId: 'shield' }]
+		}
+	});
+	expect(toggleTwoHanded).toHaveBeenCalledWith(held.id, true);
 });
 
 test('identity edits select one saved target and preserve the transaction guard', async () => {

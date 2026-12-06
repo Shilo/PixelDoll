@@ -12,6 +12,7 @@ import {
 	over,
 	handSide,
 	settleHands,
+	twoHanded,
 	unionFrame,
 	rigFrame,
 	type Frame
@@ -57,6 +58,7 @@ import {
 	setVariant,
 	sharedPreviews,
 	store,
+	toggleTwoHanded,
 	undo,
 	view,
 	wearDraft
@@ -427,6 +429,7 @@ function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
 		status: it.status ?? null,
 		health: healthOf(m, it),
 		worn: (outfit[it.slot] ?? null) === it.id,
+		twoHanded: handSide(m, it.slot) ? twoHanded(m, it) : null,
 		moves: Object.keys(it.layers[0]?.cells ?? {}),
 		qaStatus: it.qa?.status ?? null,
 		cost: { generations: cost.generations, usd: cost.usd, unknownCalls: cost.unknown ?? 0 }
@@ -1006,6 +1009,37 @@ export const freeTools: Record<string, ToolHandler> = {
 				candidates: playCandidates(exportPlayRoles(id, project), role),
 				saved: persisted,
 				warning: persisted ? null : 'The choice applies in this tab. The browser could not save it.'
+			}
+		};
+	},
+	async set_item_handedness(args, signal) {
+		await ready(signal);
+		const { id, project } = editing(args.characterId);
+		const { manifest } = project;
+		const item = manifest.items.find(({ id }) => id === args.itemId);
+		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
+		if (
+			item.id === manifest.rig.baseItem ||
+			item.variantOf ||
+			item.outfitOnly ||
+			!handSide(manifest, item.slot)
+		)
+			throw new AgentError('Handedness can be set for a saved held Wardrobe item.', 'unsupported');
+		checkAbort(signal);
+		const before = { ...doc.items };
+		const requested = args.twoHanded === true;
+		const changed = toggleTwoHanded(item.id, requested);
+		const unequipped = Object.entries(before).flatMap(([slot, itemId]) =>
+			itemId && !doc.items[slot] ? [{ slot, itemId }] : []
+		);
+		return {
+			data: {
+				characterId: id,
+				itemId: item.id,
+				twoHanded: twoHanded(manifest, item),
+				changed,
+				unequipped,
+				...(await saved())
 			}
 		};
 	},

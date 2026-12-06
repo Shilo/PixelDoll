@@ -369,6 +369,31 @@
 		}
 	},
 	{
+		"name": "set_item_handedness",
+		"title": "Set item handedness",
+		"description": "Set a saved held Wardrobe item to one-handed or two-handed on the open character. Read twoHanded in inspect_character.items. If the target is worn, a two-handed setting may unequip items in the other hand. Reports saved status and any items unequipped by the edit.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "itemId", "twoHanded"],
+			"properties": {
+				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"itemId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"twoHanded": {
+					"type": "boolean",
+					"description": "True for two-handed. False for one-handed."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
 		"name": "set_mount_seat",
 		"title": "Adjust a mount seat",
 		"description": "Save the open character's test-mount seat offset for one facing. Mirrored facings have separate offsets. Engine exports include these whole-pixel adjustments. Set x and y to zero to restore Automatic for that facing.",

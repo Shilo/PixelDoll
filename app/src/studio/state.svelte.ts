@@ -3718,13 +3718,14 @@ export const otherHandOf = (m: Manifest, slot: string) => {
 };
 /** A two-handed item takes both hands: it hides the other hand while worn (the same rule as a hood hiding hair). Turning it
  *  off removes every other-hand target, so no custom held slot stays hidden. */
-export function toggleTwoHanded(itemId: string) {
+export function toggleTwoHanded(itemId: string, enabled?: boolean) {
 	const m = store.project!.manifest,
 		it = itemById(itemId),
 		target = it && otherHandOf(m, it.slot);
-	if (!it || !target) return;
-	const both = twoHanded(m, it),
-		cur = it.hides ?? m.slots.find((s) => s.id === it.slot)?.hides ?? [],
+	if (!it || !target) return false;
+	const both = twoHanded(m, it);
+	if (both === enabled) return false;
+	const cur = it.hides ?? m.slots.find((s) => s.id === it.slot)?.hides ?? [],
 		others = new Set([target, ...oppositeHands(m, it.slot)]);
 	commit(
 		message(both ? 'history.oneHanded' : 'itemMenu.twoHanded'),
@@ -3735,6 +3736,7 @@ export function toggleTwoHanded(itemId: string) {
 		},
 		{ keepHand: it.slot }
 	);
+	return true;
 }
 
 /** The project with the item worn. An unworn item is placed as if it were worn, even when a worn item hides its category,

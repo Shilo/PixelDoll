@@ -2432,6 +2432,26 @@ describe('undo history', () => {
 		expect(saved.get('rig-a').manifest.rig.mountSeatOffsets).toEqual({ north: original.north });
 	});
 
+	test('setting handedness keeps the target worn, saves its rule and adds only one history step', async () => {
+		const { s, saved } = await opened('rig-a');
+		const { manifest } = s.store.project!;
+		const sword = manifest.items.find(({ slot }) => slot === 'main_hand')!;
+		const hand = manifest.slots.find(({ id }) => id === 'main_hand')!;
+		manifest.slots.push({ ...hand, id: 'off_hand', anchor: 'hand_l', hides: [] });
+		manifest.items.push({ ...sword, id: 'shield', slot: 'off_hand', hides: [] });
+		s.toggleTwoHanded(sword.id, false);
+		s.wear(sword.id);
+		s.wear('shield');
+		const historyLength = s.doc.undo.length;
+		expect(s.doc.items.off_hand).toBe('shield');
+		expect(s.toggleTwoHanded(sword.id, true)).toBe(true);
+		expect(s.toggleTwoHanded(sword.id, true)).toBe(false);
+		expect(s.doc.items).toMatchObject({ main_hand: sword.id, off_hand: null });
+		expect(s.doc.undo).toHaveLength(historyLength + 1);
+		await s.flushSave();
+		expect(itemIn(saved.get('rig-a'), sword.id).hides).toContain('off_hand');
+	});
+
 	test('a rename is a step that writes back only over the name it set', async () => {
 		const { s, saved } = await opened('rig-a');
 		await expect(
