@@ -241,6 +241,7 @@ async function fixture(t, liveUrl) {
 		PIXELDOLL_DESKTOP_TEST_ROOT: root,
 		PIXELDOLL_DESKTOP_TEST_EXPORT_FOLDER: '1',
 		PIXELDOLL_DESKTOP_TEST_IMPORT_FOLDER: '1',
+		...(!liveUrl && { PIXELDOLL_DESKTOP_TEST_BACKUP_FOLDER: '1' }),
 		PIXELDOLL_DESKTOP_TEST_WEBVIEW_PORTS: `${debugPort},${proxyPort}`,
 		...(liveUrl ? { PIXELDOLL_DESKTOP_TEST_LIVE_URL: liveUrl } : {})
 	};
@@ -1719,6 +1720,18 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		const targetId = nativeImport.characterId;
 		const target = beforeBackup.characters.find(({ id }) => id === targetId);
 		assert(target, 'The native import saved a disposable character.');
+		const folderBackupArgs = { delivery: 'folder', requestId: randomUUID() };
+		assert.equal(await cdp.invoke('desktop_export_folder_status'), null);
+		const backupGrant = await cdp.invoke('desktop_backup_folder_status');
+		assert.equal(backupGrant.name, 'fixture-backups');
+		assert.equal(backupGrant.ready, true);
+		const backupDestination = join(f.root, 'fixture-backups');
+		const folderBackup = data(await runTool(b, 'export_library_backup', folderBackupArgs));
+		assert.equal(folderBackup.result, 'saved');
+		assert.match(folderBackup.filename, /\.backup\.zip$/);
+		const folderBackupBytes = await readFile(join(backupDestination, folderBackup.filename));
+		assert.equal(folderBackupBytes.length, folderBackup.sizeBytes);
+		assert.equal(createHash('sha256').update(folderBackupBytes).digest('hex'), folderBackup.sha256);
 		const backupInput = { fileName: 'mcp-library.backup.zip' };
 		const { saved: backup } = await saveToOpfs('export_library_backup', backupInput.fileName);
 		const backupBytes = Buffer.from(await cdp.evaluate(`new Promise((resolve, reject) => {
@@ -1747,6 +1760,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			return { planId: preview.planId, library };
 		};
 		const reviewed = await previewMissingCharacter(targetId);
+		const replay = data(await runTool(b, 'export_library_backup', folderBackupArgs));
+		assert.deepEqual(replay, { ...folderBackup, replayed: true });
+		assert.deepEqual(await readdir(backupDestination), [folderBackup.filename]);
 		const backupPath = join(nativeFolderPath, backupInput.fileName);
 		await writeFile(backupPath, 'This replacement is not the reviewed ZIP.');
 		const restored = data(await runTool(b, 'restore_library_backup', { planId: reviewed.planId }));
@@ -1761,6 +1777,15 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		const revoked = await previewMissingCharacter(importedId);
 		await rename(nativeFolderPath, movedFolderPath);
 		await cdp.invoke('desktop_show', { settings: true });
+		const backupFolder = folderSettings('Backup folder');
+		await until('the approved Backup folder in Settings', () => cdp.evaluate(
+			`Boolean((${backupFolder})?.querySelector('bdi'))`
+		));
+		await cdp.evaluate(`[...(${backupFolder}).querySelectorAll('button')]
+			.find((button) => button.textContent.trim() === 'Remove access').click()`);
+		await until('Backup folder revoked', async () => (await cdp.invoke('desktop_backup_folder_status')) === null);
+		errorMatching(await runTool(b, 'export_library_backup', folderBackupArgs), /choose a backup folder/i);
+		assert.equal((await cdp.invoke('desktop_import_folder_status')).id, nativeFolder.id);
 		await until('the expired native folder message', () => cdp.evaluate(`
 			(${importFolder})?.querySelector('[role="status"]')?.textContent.includes('Choose it again')
 		`));

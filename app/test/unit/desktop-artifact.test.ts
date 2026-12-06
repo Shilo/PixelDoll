@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { approvedBackupFolder } from '../../src/desktop/agentExport.ts';
 import { requestFilePicker } from '../../src/desktop/filePickerPrompt.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
@@ -137,6 +138,24 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 		hasNotes: true,
 		...receipt
 	});
+});
+
+test('only a current Backup folder grant can approve a private ZIP write', async () => {
+	invoke.mockImplementation(async (command) => {
+		if (command === 'desktop_build')
+			return { rendererFeatures: ['agent-export-folder', 'agent-import-folder'] };
+		if (command === 'desktop_export_folder_status') return { id: 'ordinary', ready: true };
+		return null;
+	});
+	await expect(approvedBackupFolder()).rejects.toMatchObject({ code: 'unsupported' });
+	expect(invoke.mock.calls).toEqual([['desktop_build']]);
+
+	invoke.mockClear();
+	invoke.mockResolvedValueOnce({
+		rendererFeatures: ['agent-export-folder', 'agent-import-folder', 'agent-backup-folder']
+	});
+	await expect(approvedBackupFolder()).rejects.toMatchObject({ code: 'needs_user' });
+	expect(invoke.mock.calls).toEqual([['desktop_build'], ['desktop_backup_folder_status']]);
 });
 
 test('folder export recovers the original ZIP result without rebuilding the character', async () => {

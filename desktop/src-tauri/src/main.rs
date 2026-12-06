@@ -73,7 +73,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(i18n::Language::new())
-        .manage(agent_export::ExportFolder::default())
+        .manage(agent_export::ExportFolders::default())
         .manage(agent_import::ImportFolder::default())
         .plugin(tauri_plugin_single_instance::init(move |app, args, _| {
             if !args.iter().skip(1).any(|arg| arg == HIDDEN_ARG) {
@@ -106,6 +106,11 @@ fn main() {
             agent_export::desktop_remove_export_folder,
             agent_export::desktop_write_export_zip,
             agent_export::desktop_recover_export_zip,
+            agent_export::desktop_backup_folder_status,
+            agent_export::desktop_choose_backup_folder,
+            agent_export::desktop_remove_backup_folder,
+            agent_export::desktop_write_backup_zip,
+            agent_export::desktop_recover_backup_zip,
             agent_import::desktop_import_folder_status,
             agent_import::desktop_choose_import_folder,
             agent_import::desktop_remove_import_folder,

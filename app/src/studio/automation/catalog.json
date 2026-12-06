@@ -1830,7 +1830,7 @@
 	{
 		"name": "plan_project_folder_publish",
 		"title": "Preview linked project folder publish",
-		"description": "Compare the open character’s saved export with the linked project folder and report planned file changes and conflicts without writing. Pass the exact linkedAt value from get_project_folder.",
+		"description": "Preview the saved character export in its linked project folder without writing. Pass the exact linkedAt from get_project_folder. On Desktop MCP and in the Studio assistant, a plan without conflicts returns a short-lived planId for this session. Other connections receive the preview only.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1859,7 +1859,7 @@
 	{
 		"name": "publish_project_folder",
 		"title": "Publish to linked project folder",
-		"description": "Publish the open character to the folder already linked by the user. Pass the linkedAt value from get_project_folder. If files conflict, ask the user to review in PixelDoll.",
+		"description": "Publish the exact saved export previewed by plan_project_folder_publish. Pass its planId with the same characterId and linkedAt. Preview again if the plan is stale. Only the user can approve file conflicts in Studio.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1872,9 +1872,14 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 64
+				},
+				"planId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 36
 				}
 			},
-			"required": ["characterId", "linkedAt"],
+			"required": ["characterId", "linkedAt", "planId"],
 			"additionalProperties": false
 		},
 		"annotations": {
@@ -2207,10 +2212,22 @@
 	{
 		"name": "export_library_backup",
 		"title": "Save a library backup",
-		"description": "Desktop only. Ask the user where to save a private library backup ZIP and report the completed write.",
+		"description": "Desktop only. Save a private library backup ZIP. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the confirmed save picker where supported.",
 		"inputSchema": {
 			"type": "object",
-			"properties": {},
+			"properties": {
+				"delivery": {
+					"type": "string",
+					"enum": ["folder"],
+					"description": "Write only to the separately approved Backup folder. Omit to use the confirmed save picker where supported."
+				},
+				"requestId": {
+					"type": "string",
+					"minLength": 36,
+					"maxLength": 36,
+					"description": "UUID v4 required for folder delivery. Use a fresh ID for a new backup."
+				}
+			},
 			"additionalProperties": false
 		},
 		"annotations": {
@@ -2441,7 +2458,7 @@
 	{
 		"name": "review_stopped_move",
 		"title": "Review stopped Move work",
-		"description": "Review a settled stopped Move or equipment run started by this connection. Use the activityId and characterId from get_activity. For a body Move, pass direction from cachedBody to see up to eight frames and use nextFrameOffset for the next page. For pose_equipment, get counts of verified saved frames, saved frames with unverified origin, and missing frames for the receipt's item and Move. Pass a priced direction to narrow the counts. Use inspect_item or render_frames to see the saved artwork. The review sends no provider requests and changes no saved work.",
+		"description": "Review a settled stopped Move or equipment run started by this connection. Use the activityId and characterId from get_activity. For a body Move, pass direction from cachedBody to see up to eight frames and use nextFrameOffset for the next page. For pose_equipment, get counts of verified saved frames, saved frames with unverified origin, and missing frames for the receipt's item and Move. Pass a priced direction to narrow frame coverage. The review also counts retained completed POST records across the activity and shows how many match saved provenance on the target item, including replaced sources. Cleanup can reduce these counts, and original cached results may disappear after dismissal. Use inspect_item or render_frames to see the saved artwork. The review sends no provider requests and changes no saved work.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

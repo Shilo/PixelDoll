@@ -17,14 +17,36 @@ import {
 	projectFolder,
 	publishObserved,
 	runtimePath,
+	type FolderPublishBinding,
 	type PublishObservation
 } from '../projectFolder.svelte.ts';
+import { isBrowserToolSession } from '../../lib/renderer.ts';
 import type { FolderLink } from '../../lib/project-folder/links.ts';
 import type { Plan, PlanAction, PlanKind } from '../../lib/project-folder/plan.ts';
 
 const WHERE = 'Settings, Export, Project folder';
 const MAX_FILES = 50;
 const HASH = /^[0-9a-f]{64}$/;
+const PLAN_TTL_MS = 5 * 60_000;
+const MAX_PLANS = 32;
+const plans = new Map<string, FolderPublishBinding & { session: string; expiresAt: number }>();
+const REPLAN = 'Call plan_project_folder_publish again in this session before publishing.';
+
+function issuePlan(binding: FolderPublishBinding, session: string) {
+	const now = performance.now();
+	for (const [id, plan] of plans) if (now >= plan.expiresAt) plans.delete(id);
+	if (plans.size >= MAX_PLANS) plans.delete(plans.keys().next().value!);
+	const id = crypto.randomUUID();
+	const { characterId, linkedAt, destinationId, handle, subfolder, engine, auto, publishedAt } =
+		binding.link;
+	plans.set(id, {
+		...binding,
+		link: { characterId, linkedAt, destinationId, handle, subfolder, engine, auto, publishedAt },
+		session,
+		expiresAt: now + PLAN_TTL_MS
+	});
+	return id;
+}
 
 /** Text from the user's disk (a folder or file name) is data: cut to length and stripped of control characters. */
 const plain = (text: string, max: number) =>
@@ -124,6 +146,8 @@ function describe(end: PublishObservation): Record<string, Json> {
 			return { state: end.kind, next: `The user can choose another folder in ${WHERE}.` };
 		case 'superseded':
 			return { state: 'link_changed', next: 'The folder link changed. Call get_project_folder.' };
+		case 'stale_plan':
+			return { state: 'stale_plan', next: REPLAN };
 		case 'publishing':
 			return { state: 'publishing' };
 		case 'idle':
@@ -215,7 +239,7 @@ export const folderTools: Record<string, ToolHandler> = {
 		};
 	},
 
-	async plan_project_folder_publish(args, signal): Promise<ToolResult> {
+	async plan_project_folder_publish(args, signal, session): Promise<ToolResult> {
 		const characterId = await openCharacter(args, signal);
 		const linkedAt = args.linkedAt as string;
 		const end = await previewFolderPublish(characterId, linkedAt, signal);
@@ -223,7 +247,15 @@ export const folderTools: Record<string, ToolHandler> = {
 		const base = { characterId, linkedAt };
 		switch (end.kind) {
 			case 'planned':
-				return { data: { ...base, ...summarizePlan(end.plan) } };
+				return {
+					data: {
+						...base,
+						...summarizePlan(end.plan),
+						...(session &&
+							!isBrowserToolSession(session) &&
+							end.plan.conflicts.length === 0 && { planId: issuePlan(end.binding, session) })
+					}
+				};
 			case 'unsupported':
 				return { data: { characterId, result: 'unsupported', next: folderUnavailable } };
 			case 'not_linked':
@@ -264,28 +296,29 @@ export const folderTools: Record<string, ToolHandler> = {
 		}
 	},
 
-	async publish_project_folder(args, signal): Promise<ToolResult> {
+	async publish_project_folder(args, signal, session): Promise<ToolResult> {
+		if (!session || isBrowserToolSession(session))
+			throw new AgentError('Project folder publishing requires an agent session.', 'unsupported');
 		const id = await openCharacter(args, signal);
-		const link = await linkOf(id, signal);
-		if (link === 'unsupported')
-			return { data: { characterId: id, result: 'unsupported', next: folderUnavailable } };
-		if (!link)
-			return {
-				data: {
-					characterId: id,
-					result: 'not_linked',
-					next: `The user links a game folder in ${WHERE}; an agent cannot.`
-				}
-			};
-		// The agent publishes the link it was shown, never one the user replaced since.
-		if (args.linkedAt !== link.linkedAt)
-			throw new AgentError('The folder link changed. Call get_project_folder again.', 'not_found');
 		checkAbort(signal);
-		const end = await publishObserved(link, signal);
-		// Canceled before the first write: nothing changed. After one, what happened is reported as it was.
+		const planId = args.planId as string;
+		const reviewed = plans.get(planId);
+		if (
+			!reviewed ||
+			reviewed.session !== session ||
+			reviewed.link.characterId !== id ||
+			reviewed.link.linkedAt !== args.linkedAt ||
+			performance.now() >= reviewed.expiresAt
+		)
+			return { data: { characterId: id, result: 'stale_plan', next: REPLAN } };
+		plans.delete(planId);
+		if ((await checkFolderSupport()) !== 'supported')
+			return { data: { characterId: id, result: 'unsupported', next: folderUnavailable } };
+		const end = await publishObserved(reviewed, signal);
+		// A stop before committing the file writes reports cancellation. Once committed, report the actual outcome.
 		if (signal.aborted && (!end || end.kind === 'idle')) checkAbort(signal);
 		if (!end) return { data: { characterId: id, result: 'unsupported' } };
-		const base = { characterId: id, link: shown(link) };
+		const base = { characterId: id, link: shown(reviewed.link) };
 		if (end.kind === 'done')
 			return {
 				data: {

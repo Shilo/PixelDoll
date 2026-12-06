@@ -37,6 +37,10 @@ Lowering the daily limit affects new automatic approvals. Existing grants retain
 
 Hosted Studio writes the policy from Settings or while answering a tracked, pending request. A device-salted credential fingerprint prevents an earlier account’s policy from carrying over when the key changes. The policy and Activity journal live outside the library, preferences, backups and tool catalog. The hosted Studio can change local consent, client setup and spending policy. A compromised deployment can use that same access, and those changes can survive a later healthy deployment. MCP tools, preferences and backup restoration have no access to these settings.
 
+### Private library backups
+
+Private library backups use a separate, optional **Backup folder** grant in AI apps settings. The owner approves it with the native folder picker to allow unattended backups, and the existing per-save picker remains the default where supported. The `agent-backup-folder` renderer feature advertises the native commands within ABI 2. The shell stores the Backup grant and request receipts independently of intake and ordinary export. Choosing the same directory for both grants still requires two approvals. Backup writes are bound to the grant checked before archive construction, reopen the approved directory at publication, and share ZIP staging, verification, and no-overwrite publication with ordinary exports. Exact request replay verifies the first backup on disk and returns its recorded summary before reading the current library.
+
 ### Hosted tool results
 
 A hosted Studio compromise could send misleading tool results to connected AI apps, which may have permission to run commands or edit files. Relevant paths include a malicious dependency, takeover of a GitHub account or the CI pipeline, and DNS or domain hijacking.

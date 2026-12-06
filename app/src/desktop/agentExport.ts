@@ -3,15 +3,20 @@ import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { AgentError, checkAbort } from '../studio/automation/contract.ts';
 import { invoke, type DesktopRendererBuild } from './native.ts';
 
-interface Destination {
+interface FolderStatus {
 	id: string;
 	name: string;
 	ready: boolean;
 }
 
-export const exportFolderStatus = () => invoke<Destination | null>('desktop_export_folder_status');
-export const chooseExportFolder = () => invoke<void>('desktop_choose_export_folder');
-export const removeExportFolder = () => invoke<void>('desktop_remove_export_folder');
+type Destination = 'export' | 'backup';
+
+export const zipFolderStatus = (destination: Destination) =>
+	invoke<FolderStatus | null>(`desktop_${destination}_folder_status`);
+export const chooseZipFolder = (destination: Destination) =>
+	invoke<void>(`desktop_choose_${destination}_folder`);
+export const removeZipFolder = (destination: Destination) =>
+	invoke<void>(`desktop_remove_${destination}_folder`);
 
 interface VerifiedZip {
 	filename: string;
@@ -28,36 +33,65 @@ interface RecoveredZip extends VerifiedZip {
 	recovery: boolean;
 	hasNotes: boolean;
 	replayed?: boolean;
+	backup?: BackupSummary;
 }
 
-export async function approvedExportFolder(replay = false) {
+interface BackupSummary {
+	characters: number;
+	hasOmissions: boolean;
+}
+
+export const approvedExportFolder = (replay = false) => approvedZipFolder('export', replay);
+export const approvedBackupFolder = () => approvedZipFolder('backup', false);
+
+async function approvedZipFolder(destination: Destination, replay: boolean) {
 	if (workspaceCopy)
 		throw new AgentError(
-			'Approved export folders are unavailable in workspace copies.',
+			`Approved ${destination} folders are unavailable in workspace copies.`,
 			'unsupported'
 		);
 	const build = await invoke<DesktopRendererBuild>('desktop_build');
-	if (!build.rendererFeatures?.includes('agent-export-folder'))
-		throw new AgentError('Update PixelDoll Desktop to use approved-folder exports.', 'unsupported');
+	if (!build.rendererFeatures?.includes(`agent-${destination}-folder`))
+		throw new AgentError(
+			`Update PixelDoll Desktop to use the approved ${destination} folder.`,
+			'unsupported'
+		);
 	if (replay && !build.rendererFeatures.includes('agent-export-replay'))
 		throw new AgentError(
 			'Update PixelDoll Desktop to recover ZIP exports by requestId.',
 			'unsupported'
 		);
-	const destination = await exportFolderStatus();
-	if (!destination?.ready)
+	const status = await zipFolderStatus(destination);
+	if (!status?.ready)
 		throw new AgentError(
-			'Ask the user to choose an export folder in Settings > AI apps.',
+			destination === 'export'
+				? 'Ask the user to choose an export folder in Settings > AI apps.'
+				: 'Ask the user to choose a backup folder in Settings > AI apps.',
 			'needs_user'
 		);
-	return destination.id;
+	return status.id;
 }
 
 export async function recoverExportZip(grantId: string, request: ExportRequest) {
+	const receipt = await recoverZip('export', grantId, request);
+	if (!receipt) return null;
+	const { backup: _backup, ...delivery } = receipt;
+	return delivery;
+}
+
+export async function recoverBackupZip(grantId: string, request: ExportRequest) {
+	const receipt = await recoverZip('backup', grantId, request);
+	return receipt && backupReceipt(receipt);
+}
+
+async function recoverZip(destination: Destination, grantId: string, request: ExportRequest) {
 	try {
-		return await invoke<RecoveredZip | null>('desktop_recover_export_zip', { grantId, request });
+		return await invoke<RecoveredZip | null>(`desktop_recover_${destination}_zip`, {
+			grantId,
+			request
+		});
 	} catch (error) {
-		throw exportError(error);
+		throw exportError(error, destination);
 	}
 }
 
@@ -68,33 +102,74 @@ export async function writeExportZip(
 	signal: AbortSignal,
 	replay?: { request: ExportRequest; recovery: boolean; hasNotes: boolean }
 ) {
+	const {
+		recovery,
+		hasNotes,
+		replayed,
+		backup: _backup,
+		...delivery
+	} = await writeZip('export', grantId, filename, bytes, signal, replay);
+	return { ...delivery, ...(replayed && { recovery, hasNotes, replayed }) };
+}
+
+export async function writeBackupZip(
+	grantId: string,
+	filename: string,
+	bytes: Uint8Array,
+	signal: AbortSignal,
+	request: ExportRequest,
+	backup: BackupSummary
+) {
+	return backupReceipt(
+		await writeZip('backup', grantId, filename, bytes, signal, { request, backup })
+	);
+}
+
+function backupReceipt(receipt: RecoveredZip) {
+	const { backup, filename, sizeBytes, sha256, replayed } = receipt;
+	if (!backup) throw exportError(undefined, 'backup');
+	return { filename, sizeBytes, sha256, ...backup, ...(replayed && { replayed }) };
+}
+
+async function writeZip(
+	destination: Destination,
+	grantId: string,
+	filename: string,
+	bytes: Uint8Array,
+	signal: AbortSignal,
+	replay?: {
+		request: ExportRequest;
+		recovery?: boolean;
+		hasNotes?: boolean;
+		backup?: BackupSummary;
+	}
+) {
 	checkAbort(signal);
 	if (bytes.byteLength > MAX_ZIP_BYTES)
 		throw new AgentError('The ZIP exceeds the 64 MiB limit for approved folders.', 'invalid');
 	try {
-		const { recovery, hasNotes, replayed, ...delivery } = await invoke<RecoveredZip>(
-			'desktop_write_export_zip',
-			bytes,
-			{
-				headers: {
-					'x-pixeldoll-grant': grantId,
-					'x-pixeldoll-filename': encodeURIComponent(filename),
-					...(replay && {
-						'x-pixeldoll-request': replay.request.id,
-						'x-pixeldoll-fingerprint': replay.request.fingerprint,
-						'x-pixeldoll-recovery': replay.recovery ? '1' : '0',
-						'x-pixeldoll-notes': replay.hasNotes ? '1' : '0'
-					})
-				}
+		return await invoke<RecoveredZip>(`desktop_write_${destination}_zip`, bytes, {
+			headers: {
+				'x-pixeldoll-grant': grantId,
+				'x-pixeldoll-filename': encodeURIComponent(filename),
+				...(replay && {
+					'x-pixeldoll-request': replay.request.id,
+					'x-pixeldoll-fingerprint': replay.request.fingerprint,
+					'x-pixeldoll-recovery': replay.recovery ? '1' : '0',
+					'x-pixeldoll-notes': replay.hasNotes ? '1' : '0'
+				}),
+				...(replay?.backup && {
+					'x-pixeldoll-characters': String(replay.backup.characters),
+					'x-pixeldoll-omissions': replay.backup.hasOmissions ? '1' : '0'
+				})
 			}
-		);
-		return { ...delivery, ...(replayed && { recovery, hasNotes, replayed }) };
+		});
 	} catch (error) {
-		throw exportError(error);
+		throw exportError(error, destination);
 	}
 }
 
-function exportError(error: unknown) {
+function exportError(error: unknown, destination: Destination) {
 	switch (error) {
 		case 'export_request_mismatch':
 			return new AgentError(
@@ -113,7 +188,7 @@ function exportError(error: unknown) {
 			);
 		case 'export_request_other_grant':
 			return new AgentError(
-				'This requestId was recorded under an earlier export-folder approval. Check the earlier folder before exporting again with a new requestId.',
+				`This requestId was recorded under an earlier ${destination}-folder approval. Check the earlier folder before exporting again with a new requestId.`,
 				'invalid'
 			);
 		case 'export_request_name_taken':
@@ -138,7 +213,7 @@ function exportError(error: unknown) {
 			);
 		case 'export_folder_expired':
 			return new AgentError(
-				'The export folder changed. Check it in Settings > AI apps and try again.',
+				`The ${destination} folder changed. Check it in Settings > AI apps and try again.`,
 				'needs_user'
 			);
 		case 'invalid_export_zip':
@@ -148,7 +223,7 @@ function exportError(error: unknown) {
 			);
 		default:
 			return new AgentError(
-				'PixelDoll could not verify a ZIP save in the approved export folder.',
+				`PixelDoll could not verify a ZIP save in the approved ${destination} folder.`,
 				'failed'
 			);
 	}

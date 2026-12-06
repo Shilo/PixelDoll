@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
 	pick: vi.fn<(signal: AbortSignal) => Promise<File | null>>(),
 	prepareWorkspaceExport: vi.fn(async () => {}),
 	refreshRestoredLibrary: vi.fn(async () => {}),
+	approvedBackupFolder:
+		vi.fn<typeof import('../../src/desktop/agentExport.ts').approvedBackupFolder>(),
+	recoverBackupZip: vi.fn<typeof import('../../src/desktop/agentExport.ts').recoverBackupZip>(),
+	writeBackupZip: vi.fn<typeof import('../../src/desktop/agentExport.ts').writeBackupZip>(),
 	savePicker: vi.fn(() => vi.fn()),
 	saveArtifact: vi.fn<typeof import('../../src/desktop/artifactSave.ts').saveArtifact>(
 		async () => ({ filename: 'chosen.backup.zip', sizeBytes: 100 })
@@ -28,6 +32,11 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../../src/desktop/native.ts', () => ({ isDesktop: mocks.isDesktop }));
 vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip: mocks.readAgentZip }));
+vi.mock('../../src/desktop/agentExport.ts', () => ({
+	approvedBackupFolder: mocks.approvedBackupFolder,
+	recoverBackupZip: mocks.recoverBackupZip,
+	writeBackupZip: mocks.writeBackupZip
+}));
 vi.mock('../../src/desktop/localImportPicker.ts', () => ({ pickLocalBackupZip: mocks.pick }));
 vi.mock('../../src/desktop/artifactSave.ts', () => ({
 	saveArtifact: mocks.saveArtifact,
@@ -313,4 +322,75 @@ test('export sends a private library backup through the confirmed desktop save p
 		characters: 1,
 		hasOmissions: false
 	});
+});
+
+const folderBackup = {
+	delivery: 'folder',
+	requestId: '00000000-0000-4000-8000-000000000000'
+};
+
+test('an invalid request or an unavailable backup grant stops before work or a picker', async () => {
+	await expect(
+		exportLibraryBackup({ delivery: 'folder' }, signal(), session)
+	).rejects.toMatchObject({
+		code: 'invalid'
+	});
+	await expect(
+		exportLibraryBackup({ requestId: folderBackup.requestId }, signal(), session)
+	).rejects.toMatchObject({ code: 'invalid' });
+	expect(mocks.approvedBackupFolder).not.toHaveBeenCalled();
+	mocks.approvedBackupFolder.mockRejectedValueOnce(
+		new AgentError('Choose a backup folder.', 'needs_user')
+	);
+	await expect(exportLibraryBackup(folderBackup, signal(), session)).rejects.toMatchObject({
+		code: 'needs_user'
+	});
+	expect(mocks.prepareWorkspaceExport).not.toHaveBeenCalled();
+	expect(mocks.savePicker).not.toHaveBeenCalled();
+	expect(mocks.recoverBackupZip).not.toHaveBeenCalled();
+	expect(mocks.writeBackupZip).not.toHaveBeenCalled();
+});
+
+test('folder delivery writes the private archive and replays its original summary without building again', async () => {
+	mocks.projects.set(character.id, character);
+	for (const [hash, blob] of artwork) mocks.blobs.set(hash, blob);
+	const abort = signal();
+	mocks.approvedBackupFolder.mockResolvedValueOnce('backup-grant');
+	mocks.recoverBackupZip.mockResolvedValueOnce(null);
+	mocks.writeBackupZip.mockImplementationOnce(
+		async (_, filename, bytes, _signal, _request, summary) => ({
+			filename,
+			sizeBytes: bytes.byteLength,
+			sha256: await sha256(bytes),
+			...summary
+		})
+	);
+	const first = await exportLibraryBackup(folderBackup, abort, session);
+	const [grant, filename, bytes, writeSignal, request, summary] =
+		mocks.writeBackupZip.mock.calls[0];
+	expect(grant).toBe('backup-grant');
+	expect(filename).toMatch(/\.backup\.zip$/);
+	expect(writeSignal).toBe(abort);
+	expect(request).toMatchObject({
+		id: folderBackup.requestId,
+		fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/)
+	});
+	expect(summary).toEqual({ characters: 1, hasOmissions: false });
+	expect((await readRestoreSource(bytes)).characters.has(character.id)).toBe(true);
+	const receipt = await mocks.writeBackupZip.mock.results[0].value;
+	expect(first.data).toMatchObject({ result: 'saved', ...receipt });
+
+	mocks.projects.clear();
+	mocks.approvedBackupFolder.mockResolvedValueOnce('backup-grant');
+	mocks.recoverBackupZip.mockResolvedValueOnce({ ...receipt, replayed: true });
+	expect((await exportLibraryBackup(folderBackup, signal(), session)).data).toEqual({
+		result: 'saved',
+		requestId: folderBackup.requestId,
+		...receipt,
+		replayed: true
+	});
+	expect(mocks.recoverBackupZip).toHaveBeenLastCalledWith(grant, request);
+	expect(mocks.prepareWorkspaceExport).toHaveBeenCalledTimes(1);
+	expect(mocks.writeBackupZip).toHaveBeenCalledTimes(1);
+	expect(mocks.savePicker).not.toHaveBeenCalled();
 });

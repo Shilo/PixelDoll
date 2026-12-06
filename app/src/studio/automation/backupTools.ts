@@ -17,7 +17,7 @@ import {
 import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
 import { prepareWorkspaceExport, refreshRestoredLibrary } from '../state.svelte.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
+import { AgentError, checkAbort, UUID_V4, type Json, type ToolHandler } from './contract.ts';
 
 const PLAN_TTL_MS = 5 * 60_000;
 const MAX_PENDING_PLANS = 4;
@@ -218,10 +218,7 @@ export const restoreLibraryBackup: ToolHandler = async (args, signal, session) =
 	};
 };
 
-export const exportLibraryBackup: ToolHandler = async (_args, signal, session, clientName) => {
-	desktopSession(session);
-	const { saveArtifact, savePicker } = await import('../../desktop/artifactSave.ts');
-	const picker = savePicker();
+async function buildLibraryBackup(signal: AbortSignal) {
 	await ready(signal);
 	await prepareWorkspaceExport();
 	checkAbort(signal);
@@ -229,12 +226,62 @@ export const exportLibraryBackup: ToolHandler = async (_args, signal, session, c
 	const { bytes, characters, hasOmissions } = await exportBackup(credentials);
 	checkAbort(signal);
 	const date = new Date().toISOString().slice(0, 10);
-	const saved = await saveArtifact(
-		picker,
-		{ bytes, filename: `pixeldoll-${date}.backup.zip`, kind: 'zip' },
-		signal,
-		clientName
-	);
+	return {
+		artifact: { bytes, filename: `pixeldoll-${date}.backup.zip`, kind: 'zip' as const },
+		characters,
+		hasOmissions,
+		credentials
+	};
+}
+
+export const exportLibraryBackup: ToolHandler = async (args, signal, session, clientName) => {
+	desktopSession(session);
+	const requestId = args.requestId as string | undefined;
+	if (args.delivery === 'folder') {
+		if (!requestId || !UUID_V4.test(requestId))
+			throw new AgentError('Folder delivery requires a UUID v4 requestId.', 'invalid');
+		const { approvedBackupFolder, recoverBackupZip, writeBackupZip } =
+			await import('../../desktop/agentExport.ts');
+		const grant = await approvedBackupFolder();
+		const request = {
+			id: requestId.toLowerCase(),
+			// Bind to the tool and delivery arguments, independent of the library snapshot.
+			fingerprint: await sha256('export_library_backup:folder:v1')
+		};
+		checkAbort(signal);
+		const recovered = await recoverBackupZip(grant, request);
+		checkAbort(signal);
+		let saved;
+		let credentials: string[] = [];
+		if (recovered) saved = recovered;
+		else {
+			const backup = await buildLibraryBackup(signal);
+			credentials = backup.credentials;
+			saved = await writeBackupZip(
+				grant,
+				backup.artifact.filename,
+				backup.artifact.bytes,
+				signal,
+				request,
+				{ characters: backup.characters, hasOmissions: backup.hasOmissions }
+			);
+		}
+		const forms = keyForms([...credentials, ...keys()]);
+		return {
+			data: {
+				result: 'saved',
+				requestId: scrubText(request.id, forms),
+				...saved,
+				filename: scrubText(saved.filename, forms)
+			}
+		};
+	}
+	if (requestId !== undefined)
+		throw new AgentError('A requestId requires folder delivery.', 'invalid');
+	const { saveArtifact, savePicker } = await import('../../desktop/artifactSave.ts');
+	const picker = savePicker();
+	const { artifact, characters, hasOmissions, credentials } = await buildLibraryBackup(signal);
+	const saved = await saveArtifact(picker, artifact, signal, clientName);
 	return {
 		data: {
 			result: 'saved',

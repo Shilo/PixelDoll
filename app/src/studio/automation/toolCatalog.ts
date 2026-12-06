@@ -27,8 +27,11 @@ const sessionControls = new Set([
 	'dismiss_stopped_move',
 	'review_stopped_move',
 	'keep_stopped_move',
-	'request_budget'
+	'request_budget',
+	'publish_project_folder'
 ]);
+
+const folderPublishTools = new Set(['publish_project_folder', 'plan_project_folder_publish']);
 
 const needsSession = new Set([
 	...sessionControls,
@@ -72,7 +75,7 @@ function index(tools: CatalogTool[]) {
 
 const desktop = catalog as CatalogTool[];
 const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(withoutNativeDelivery);
-// Browser calls have no trusted conversation ID. WebMCP asks inside each paid call.
+// Browser and WebMCP callers have no trusted conversation ID. WebMCP asks inside each paid call.
 const browser = index(assistant.filter(({ name }) => !needsSession.has(name)));
 const webmcpDescriptions: Partial<Record<string, string>> = {
 	create_item_variations: 'Price and generate Try On wardrobe previews. Use dryRun first.',
@@ -106,18 +109,21 @@ function canUseIntakeFolder(nativeImport: boolean) {
 
 function canDiscover(name: string, nativeImport = false) {
 	if (name === 'inspect_local_character_zip') return canUseIntakeFolder(nativeImport);
-	if (name === 'publish_project_folder' || name === 'plan_project_folder_publish')
-		return supportsFolderPublishing();
+	if (folderPublishTools.has(name)) return supportsFolderPublishing();
 	return true;
 }
 
 // These tools return only after the user confirms a save destination, so they need the picker.
-const pickerOnly = new Set(['share_media', 'export_item', 'export_move', 'export_library_backup']);
+const pickerOnly = new Set(['share_media', 'export_item', 'export_move']);
 
-function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean) {
+function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean, backup: boolean) {
 	const save = supportsArtifactSave();
 	return desktop
-		.filter(({ name }) => canDiscover(name, nativeImport) && (save || !pickerOnly.has(name)))
+		.filter(
+			({ name }) =>
+				canDiscover(name, nativeImport) &&
+				(save || (!pickerOnly.has(name) && (name !== 'export_library_backup' || backup)))
+		)
 		.map((tool) => {
 			if (tool.name === 'create_character')
 				return canUseIntakeFolder(nativeImport)
@@ -132,6 +138,21 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean) {
 					description: `${tool.description} Ask the user to select the ZIP in the picker.`,
 					inputSchema: { ...tool.inputSchema, properties: {} }
 				};
+			if (tool.name === 'export_library_backup') {
+				if (!backup)
+					return {
+						...tool,
+						description:
+							'Desktop only. Ask the user where to save a private library backup ZIP and report the completed write.',
+						inputSchema: { ...tool.inputSchema, properties: {} }
+					};
+				return save
+					? tool
+					: {
+							...tool,
+							inputSchema: { ...tool.inputSchema, required: ['delivery', 'requestId'] }
+						};
+			}
 			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
 			const base = save ? tool : withoutNativeDelivery(tool);
@@ -163,11 +184,17 @@ export function listTools(
 	transport: ToolTransport,
 	agentExportFolder = false,
 	agentExportReplay = false,
-	agentImportFolder = false
+	agentImportFolder = false,
+	agentBackupFolder = false
 ) {
 	return structuredClone(
 		transport === 'desktop'
-			? desktopTools(agentExportFolder && !workspaceCopy, agentExportReplay, agentImportFolder)
+			? desktopTools(
+					agentExportFolder && !workspaceCopy,
+					agentExportReplay,
+					agentImportFolder,
+					agentBackupFolder && !workspaceCopy
+				)
 			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
 	);
 }

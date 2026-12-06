@@ -33,6 +33,7 @@ const fixture = vi.hoisted(() => ({
 		phase: string;
 	}[],
 	beforeUpdate: undefined as (() => void) | undefined,
+	read: vi.fn(),
 	onCommit: undefined as (() => void) | undefined,
 	failedWrite: false,
 	postInvoked: true,
@@ -82,7 +83,10 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	}
 }));
 vi.mock('../../src/lib/store/db.ts', () => ({
-	get: async (_store: string, key: string) => structuredClone(fixture.records.get(key)),
+	get: async (store: string, key: string) => {
+		fixture.read(store, key);
+		return structuredClone(fixture.records.get(key));
+	},
 	update: async (
 		_store: string,
 		key: string,
@@ -166,6 +170,7 @@ let visible: Approval | null;
 let unsubscribe: () => void;
 
 beforeEach(() => {
+	fixture.read.mockClear();
 	fixture.start.mockClear();
 	fixture.admit.mockReset();
 	fixture.cancelScope.mockReset();
@@ -1133,7 +1138,7 @@ describe('desktop paid tools', () => {
 		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
 	});
 
-	test('stopped equipment review reports current saved coverage without changing work', async () => {
+	test('stopped equipment review reports saved coverage and retained POST attribution without changing work', async () => {
 		await approve();
 		let finish!: () => void;
 		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
@@ -1177,6 +1182,12 @@ describe('desktop paid tools', () => {
 								requestHash: 'sha256:fixture-hash',
 								jobId: 'other-job',
 								produced: ['walk/south/1']
+							},
+							{
+								requestHash: 'sha256:fixture-hash',
+								jobId: 'replaced-job',
+								produced: ['walk/south/0'],
+								replaced: true
 							}
 						]
 					}
@@ -1198,11 +1209,19 @@ describe('desktop paid tools', () => {
 			jobs: [{ id: 'other-job' }],
 			gens: 4
 		} as JobRec;
+		const replaced = { ...worked, jobs: [{ id: 'replaced-job' }], gens: 0.5 } as JobRec;
+		const unattributed = { ...worked, jobs: [{ id: 'unattributed-job' }], gens: 0.25 } as JobRec;
+		const get = { ...worked, method: 'GET', gens: 4 } as JobRec;
+		savedProject.manifest.items.push({
+			...savedProject.manifest.items[0],
+			id: 'other-item',
+			provenance: [{ requestHash: 'sha256:fixture-hash', jobId: 'unattributed-job', produced: [] }]
+		});
 		const lost = { activityScope: activityId, method: 'POST', state: 'lost', gens: 0 } as JobRec;
 		fixture.beforeUpdate = vi.fn();
 		fixture.jobs = [worked, other, { ...lost, state: 'queued' }];
 		await expect(review()).rejects.toMatchObject({ code: 'busy' });
-		fixture.jobs = [worked, other, lost];
+		fixture.jobs = [worked, replaced, unattributed, get, other, lost];
 		await expect(review({}, 'client-b')).rejects.toMatchObject({ code: 'not_found' });
 		await expect(
 			paidTools.keep_stopped_move({ ...args, reviewId: 'a'.repeat(64) }, signal(), 'client-a')
@@ -1211,16 +1230,27 @@ describe('desktop paid tools', () => {
 		await expect(review({ direction: 'south', frameOffset: 0 })).rejects.toMatchObject({
 			code: 'invalid'
 		});
+		fixture.read.mockClear();
 		const { data: result, images } = await review({ direction: 'south' });
+		expect(fixture.read.mock.calls).toEqual([
+			['projects', 'studio-paid-receipts'],
+			['projects', 'rig-fixture']
+		]);
 		expect(images).toBeUndefined();
 		expect(result).toMatchObject({
 			activityId,
 			itemId: 'hat',
 			moveId: 'walk',
 			outcome: 'unknown',
-			reportedGenerations: 1.25,
+			reportedGenerations: 2,
 			mayHaveUnknownCharge: true,
 			unavailable: null,
+			retainedCompletedPosts: {
+				total: 3,
+				withSavedItemProvenance: 2,
+				withoutMatchingSavedItemProvenance: 1,
+				note: expect.stringContaining('original cached results may disappear after dismissal')
+			},
 			savedCoverage: [
 				{
 					direction: 'south',
@@ -1237,6 +1267,11 @@ describe('desktop paid tools', () => {
 		fixture.jobs = [other, lost];
 		await expect(review()).resolves.toMatchObject({
 			data: {
+				retainedCompletedPosts: {
+					total: 0,
+					withSavedItemProvenance: 0,
+					withoutMatchingSavedItemProvenance: 0
+				},
 				savedCoverage: [
 					{ direction: 'south', coverage: { verifiedFrames: 0, unverifiedSavedFrames: 2 } }
 				]
