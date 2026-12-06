@@ -674,9 +674,10 @@ test('a phone sign-in that returns to another storage context offers a safe retr
 	}
 });
 
-test('Google Drive connects and restores the saved character on another device', async ({
+test('Google Drive syncs a character and recovers it from Trash on a clean device', async ({
 	browser
 }) => {
+	test.setTimeout(150_000);
 	const drive = new DriveFake();
 	async function signIn(page: Page) {
 		await openStudio(page, '/');
@@ -762,6 +763,43 @@ test('Google Drive connects and restores the saved character on another device',
 	await expect(characterActions(first, 'Existing Drive device character')).toBeVisible({
 		timeout: 30_000
 	});
+
+	await characterActions(first, 'Adventurer copy').click();
+	await first.getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
+	await first
+		.getByRole('alertdialog')
+		.getByRole('button', { name: 'Move to Trash', exact: true })
+		.click();
+	await openStudio(second, '/');
+	await showCharacters(second);
+	await expect(characterActions(second, 'Existing Drive device character')).toBeVisible();
+	await expect(characterActions(second, 'Adventurer copy')).toBeHidden({ timeout: 30_000 });
+
+	const clean = await (await device(browser, new DropboxFake(), { drive })).newPage();
+	await signIn(clean);
+	const cleanSettings = await openCloudSync(clean);
+	await expect(
+		cleanSettings.getByRole('option', { name: 'Existing Drive device character', exact: true })
+	).toBeAttached({ timeout: 30_000 });
+	await cleanSettings.getByRole('button', { name: 'Recover from cloud', exact: true }).click();
+	const recovery = cleanSettings.getByRole('region', { name: 'Cloud Sync' });
+	await recovery.getByRole('button', { name: 'Recover from cloud', exact: true }).click();
+	const deleted = recovery.getByRole('option', { name: /Adventurer copy/ });
+	await expect(deleted).toBeAttached({ timeout: 30_000 });
+	await recovery
+		.getByRole('combobox', { name: 'Character', exact: true })
+		.selectOption((await deleted.getAttribute('value'))!);
+	const versions = recovery.getByRole('combobox', { name: 'Saved version', exact: true });
+	const saved = versions.getByRole('option', { name: /Adventurer copy/ }).first();
+	await expect(saved).toBeAttached();
+	await versions.selectOption((await saved.getAttribute('value'))!);
+	await recovery.getByRole('button', { name: 'Restore Adventurer copy', exact: true }).click();
+	await expect(recovery.getByText('Version restored.', { exact: true })).toBeVisible();
+	await openStudio(second, '/');
+	await showCharacters(second);
+	await expect(characterActions(second, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
+	await expect(characterActions(second, 'Existing Drive device character')).toBeVisible();
+	await clean.context().close();
 	await first.context().close();
 	await second.context().close();
 });
