@@ -580,19 +580,24 @@ const STILL_GENERATING = (id: string) =>
 
 const COVERAGE_LIMIT = 20;
 
-/** The saved items' moves and directions without frames, which the export notes name and pose_equipment can fill.
- *  Called after the export finished, so a failed read is reported beside that success instead of replacing it. */
+/** The worn saved items' moves and directions without frames, which the export notes name and pose_equipment can fill.
+ *  Unworn wardrobe items are left out: the user is dressing the worn look. Newest items come first (the wardrobe keeps
+ *  them in the order they were added), so the item just made leads instead of an old gap. Called after the export
+ *  finished, so a failed read is reported beside that success instead of replacing it. */
 export async function missingCoverage(characterId: string): Promise<Record<string, Json>> {
-	let m;
+	let m, worn;
 	try {
-		m = (await exportSource(characterId)).project.manifest;
-	} catch {
-		console.warn('PixelDoll could not list the frames the export left out.');
+		const source = await exportSource(characterId);
+		m = source.project.manifest;
+		worn = new Set(Object.values(source.look.items));
+	} catch (error) {
+		console.warn('PixelDoll could not list the frames the export left out.', error);
 		return { coverageUnavailable: true };
 	}
 	const gaps: Json[] = [];
-	for (const item of m.items) {
+	for (const item of [...m.items].reverse()) {
 		if (item.id === m.rig.baseItem || item.variantOf || item.status !== 'accepted') continue;
+		if (!worn.has(item.id)) continue;
 		if (item.baseHash !== m.rig.baseHash) continue;
 		for (const clip of m.rig.animations) {
 			const directions = (clip.directions ?? m.rig.directions.map(({ id }) => id)).filter(

@@ -165,7 +165,11 @@ beforeEach(() => {
 	doc.redo = [];
 	vi.resetAllMocks();
 	readCharacterForExport.mockImplementation(() => ({ project: view.project }));
-	exportSource.mockImplementation(async () => ({ id: doc.id, project: view.project }));
+	exportSource.mockImplementation(async () => ({
+		id: doc.id,
+		project: view.project,
+		look: { items: { ...view.items }, variants: {} }
+	}));
 	moveWorkBlock.mockReturnValue(undefined);
 	moving.spec = null;
 	moving.queued = [];
@@ -1364,13 +1368,17 @@ test.each([
 	expect(download).toHaveBeenCalledWith(doc.id, undefined, signal, undefined, undefined);
 });
 
-test('an export names the item moves it has no frames for and prices posing them', async () => {
+test('an export names the worn item moves it has no frames for and prices posing them', async () => {
 	const project = structuredClone(await openDemoFixture());
-	const item = project.manifest.items.find(
+	const [unworn, item] = project.manifest.items.filter(
 		({ id, status }) => id !== project.manifest.rig.baseItem && status === 'accepted'
-	)!;
-	for (const layer of item.layers) delete layer.cells?.walk?.south;
-	exportSource.mockResolvedValue({ id: doc.id, project });
+	);
+	for (const layer of [...item.layers, ...unworn.layers]) delete layer.cells?.walk?.south;
+	exportSource.mockResolvedValue({
+		id: doc.id,
+		project,
+		look: { items: { [item.slot]: item.id }, variants: {} }
+	});
 	download.mockResolvedValue('saved');
 	const { data } = await callTool(
 		'export_character',
@@ -1383,10 +1391,12 @@ test('an export names the item moves it has no frames for and prices posing them
 			{ ...gap, directions: expect.arrayContaining(['south']) }
 		])
 	});
+	expect(JSON.stringify(data)).not.toContain(`"itemId":"${unworn.id}"`);
 	expect((data as { next: unknown[] }).next).toContainEqual(
 		expect.objectContaining({
 			tool: 'pose_equipment',
-			args: expect.objectContaining({ itemId: expect.any(String), dryRun: true })
+			why: expect.stringContaining('never estimate'),
+			args: expect.objectContaining({ itemId: item.id, dryRun: true })
 		})
 	);
 });

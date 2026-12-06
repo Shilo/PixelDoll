@@ -72,7 +72,7 @@ function exported(data: Data, characterId: string | undefined): NextStep[] {
 			? [
 					{
 						tool: 'pose_equipment',
-						why: `The export has no ${str(gap.item) ?? 'item'} frames for ${gap.moveId} facing ${Array.isArray(gap.directions) ? gap.directions.join(', ') : 'some directions'}. Price fitting it (paid), then export again.`,
+						why: `The export has no ${str(gap.item) ?? 'item'} frames for ${gap.moveId} facing ${Array.isArray(gap.directions) ? gap.directions.join(', ') : 'some directions'}. This dry run returns the price; quote it to the user and never estimate it. Fit it (paid), then export again.`,
 						args: { characterId, itemId: gap.itemId!, moveId: gap.moveId!, dryRun: true }
 					}
 				]
