@@ -3461,7 +3461,6 @@
 			"jointConflict": "保存する前に、該当フレームの画像編集か関節の修正を元に戻してください。",
 			"moveLayerRange": "レイヤーのフレームを移動",
 			"moveSelectionScope": "選択したピクセルは現在のフレームで移動します。",
-			"downloadFrame": "現在のフレームをPNGでダウンロード",
 			"sessionSettings": "パレットとレイヤー表示の変更は、この編集セッション中に適用されます。"
 		},
 		"fitting": {

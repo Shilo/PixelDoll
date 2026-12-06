@@ -3461,7 +3461,6 @@
 			"jointConflict": "保存前，请撤销受影响帧的图像修改或关节修正。",
 			"moveLayerRange": "移动图层帧",
 			"moveSelectionScope": "选中的像素只会在当前帧移动。",
-			"downloadFrame": "将当前帧下载为 PNG",
 			"sessionSettings": "调色板和图层显示更改仅在本次编辑会话中生效。"
 		},
 		"fitting": {

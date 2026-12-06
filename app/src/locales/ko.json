@@ -3461,7 +3461,6 @@
 			"jointConflict": "저장하기 전에 해당 프레임의 이미지 편집이나 관절 보정을 실행 취소하세요.",
 			"moveLayerRange": "레이어 프레임 이동",
 			"moveSelectionScope": "선택한 픽셀은 현재 프레임에서 이동합니다.",
-			"downloadFrame": "현재 프레임을 PNG로 다운로드",
 			"sessionSettings": "팔레트와 레이어 보기 변경은 이번 편집 세션 동안 적용됩니다."
 		},
 		"fitting": {

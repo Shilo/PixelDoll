@@ -3551,7 +3551,6 @@
 			"jointConflict": "Undo the artwork change or the joint correction on the affected frame before saving.",
 			"moveLayerRange": "Move layer frames",
 			"moveSelectionScope": "Selected pixels move on the current frame.",
-			"downloadFrame": "Download current frame as PNG",
 			"sessionSettings": "Palette and layer view changes last for this editor session."
 		},
 		"fitting": {

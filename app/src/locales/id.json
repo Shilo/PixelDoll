@@ -3461,7 +3461,6 @@
 			"jointConflict": "Sebelum menyimpan, batalkan perubahan gambar atau koreksi sendi pada frame terkait.",
 			"moveLayerRange": "Pindahkan bingkai lapisan",
 			"moveSelectionScope": "Piksel yang dipilih berpindah pada bingkai saat ini.",
-			"downloadFrame": "Unduh bingkai saat ini sebagai PNG",
 			"sessionSettings": "Perubahan palet dan tampilan lapisan berlaku selama sesi editor ini."
 		},
 		"fitting": {

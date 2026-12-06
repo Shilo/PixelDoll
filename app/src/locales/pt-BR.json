@@ -3556,7 +3556,6 @@
 			"jointConflict": "Antes de salvar, desfaça a alteração na arte ou a correção da articulação no quadro afetado.",
 			"moveLayerRange": "Mover quadros da camada",
 			"moveSelectionScope": "Os pixels selecionados são movidos no quadro atual.",
-			"downloadFrame": "Baixar quadro atual em PNG",
 			"sessionSettings": "As alterações da paleta e da visualização das camadas valem nesta sessão."
 		},
 		"fitting": {
