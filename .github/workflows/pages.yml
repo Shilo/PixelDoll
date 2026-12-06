@@ -32,23 +32,21 @@ concurrency:
 
 jobs:
   pixiful:
-    name: Resolve latest Pixiful release
+    name: Resolve Pixiful main
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
-      commit: ${{ steps.release.outputs.commit }}
-      version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.source.outputs.commit }}
     steps:
-      - id: release
+      - id: source
         run: |
           set -euo pipefail
-          tags=$(git ls-remote --exit-code --tags --refs --sort=-version:refname https://github.com/Shilo/pixiful.git 'v*')
-          release=$(awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ && !found { print; found = 1 }' <<< "$tags")
-          read -r commit ref <<< "$release"
+          head=$(git ls-remote --exit-code --heads https://github.com/Shilo/pixiful.git refs/heads/main)
+          read -r commit ref <<< "$head"
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          echo "Resolved ${ref#refs/tags/} at $commit"
+          [[ "$ref" == refs/heads/main ]]
+          echo "Resolved Pixiful main at $commit"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "version=${ref#refs/tags/v}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: pixiful
@@ -74,14 +72,23 @@ jobs:
         run: |
           npm install --package-lock-only -E "git+https://github.com/Shilo/pixiful.git#$PIXIFUL_COMMIT"
           npm ci
-      - name: Verify bundled Pixiful version
+      - name: Verify Pixiful source and build
         env:
-          PIXIFUL_VERSION: ${{ needs.pixiful.outputs.version }}
+          PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
         run: |
           node --input-type=module -e '
             import { pixifulVersion } from "pixiful";
             import assert from "node:assert/strict";
-            assert.equal(pixifulVersion, process.env.PIXIFUL_VERSION);
+            import { readFileSync } from "node:fs";
+            const { packages } = JSON.parse(readFileSync("package-lock.json", "utf8"));
+            const { resolved } = packages["node_modules/pixiful"];
+            const commit = process.env.PIXIFUL_COMMIT;
+            assert.equal(resolved.split("#").at(-1), commit);
+            assert.ok(typeof pixifulVersion === "string" && pixifulVersion.trim() && pixifulVersion !== "dev",
+              "Missing Pixiful build version");
+            const revision = /^dev \(([0-9a-f]{7,40})\)$/.exec(pixifulVersion)?.[1];
+            if (revision) assert.ok(commit.startsWith(revision), "Pixiful embedded source revision differs from CI");
+            console.log(`Pixiful ${pixifulVersion} from ${commit}`);
           '
       - run: npm run check
       - run: npm test

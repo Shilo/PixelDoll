@@ -42,9 +42,9 @@ The unified entry points are available for eligible saved characters in Studio. 
 - The council evaluated a combined timeline across clips and a separate State picker. Clip-scoped playback preserves meaningful order and timing, and the same artwork picker already lists Moves and States. Source review and browser tests challenged long localized controls, missing gear cels, repeat occurrences, tool-option focus, Back and draft ownership.
 - Standing has no playback filmstrip. On short landscape screens, native Options opens beside the artwork when space permits. The compact Save button keeps the localized action visible and retains the full character destination in its accessible name and tooltip.
 
-PixelDoll installs [Pixiful](https://github.com/Shilo/pixiful) from GitHub and embeds it as `<pixiful-editor>`. The dependency points to a stable Pixiful release tag, and the lockfile records the exact snapshot for repeatable local installs with `npm ci`.
+PixelDoll installs [Pixiful](https://github.com/Shilo/pixiful) from GitHub and embeds it as `<pixiful-editor>`. The dependency follows Pixiful’s `main` branch. The lockfile records the exact source commit for repeatable local installs with `npm ci`. Run `npm update pixiful` from `app/` to advance the local pin.
 
-The CI and Pages workflow resolves the highest stable Pixiful release tag once per run. The build and every browser-test shard install that exact snapshot. CI checks the version exported by the installed library against the tag before publishing. An incompatible release leaves the previous deployment available.
+The CI and Pages workflow resolves Pixiful’s `main` once per run. The build and every browser test shard install that exact source commit. npm builds the Pixiful library from that source, and CI verifies the resolved commit and the installed library’s version export. If the checks fail, the previous deployment stays available.
 
 PixelDoll's PWA update stages the editor together with the rest of the app. Settings About and the embedded Help menu use the version stamped into the editor bundle, including when an installed PWA is still using a cached build. PixelDoll defers reloading a tab with an open Image Editor, including one opened directly from the stage. Keeping the existing bundle for the lifetime of the tab preserves editor history, gestures, and pending writes.
 

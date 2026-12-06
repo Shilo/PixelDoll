@@ -24,6 +24,7 @@ import {
 	type Page,
 	type TestInfo
 } from '@playwright/test';
+import { pixifulVersion } from 'pixiful';
 import { modelPicker } from './model-picker.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -661,7 +662,8 @@ test('Settings About opens a page with build details and copies them', async ({ 
 	await expect(settings.getByText('Pre-release', { exact: true })).toHaveCount(0);
 	const version = await settings.getByText(/^Version \d+\.\d+\.\d+$/).innerText();
 	const summary = settings.locator('.about-header');
-	const editorVersion = await summary.getByText(/^Pixiful \d+\.\d+\.\d+$/).innerText();
+	const editorVersion = `Pixiful ${pixifulVersion}`;
+	await expect(summary.getByText(editorVersion, { exact: true })).toBeVisible();
 	const repository = 'https://github.com/Shilo/PixelDoll';
 	const source = settings.getByRole('button', { name: 'Open source Shilo/PixelDoll', exact: true });
 	await expect(settings.getByText('Powered by PixelLab.', { exact: true })).toBeVisible();

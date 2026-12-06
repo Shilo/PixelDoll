@@ -647,6 +647,8 @@ async function openAbout(page: Page) {
 const cachedPixifulVersion = `${pixifulVersion}-cached`;
 const releaseWithCachedPixiful = (label: string, version: string) =>
 	testRelease(label, version, (files) => {
+		if (!pixifulVersion.trim() || pixifulVersion === 'dev')
+			throw new Error('Cached Pixiful fixtures require an identifiable editor build version.');
 		// Give the installed and staged bundles different editor identities without rebuilding the fixture.
 		for (const [path, bytes] of files) {
 			if (!path.startsWith('assets/') || !path.endsWith('.js')) continue;
