@@ -208,7 +208,7 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [ ] Repeat Dropbox sign-in, sync, and recovery with a fresh account after production approval. The App Console still showed “Awaiting review pending app eligibility” on December 6, 2026.
 - [x] Test Dropbox sign-in return and bidirectional sync between the installed web app on the Android 36 emulator and Edge on desktop.
 - [x] Verify Google Drive sign-in, clean restore, and a deleted-character recovery between the installed Android emulator app and desktop Edge. Publication resumed after reloading Android.
-- [ ] Verify GitHub sign-in on installed Android. Physical Android hardware has not been tested.
+- [x] Verify GitHub sign-in on the installed Android emulator app. The two-factor retry returned to PixelDoll, and the export picker listed the private pilot repository and loaded its main branch. Physical Android hardware has not been tested.
 - [ ] Qualify Safari and installed iOS when Apple hardware is available. This check is deferred. Windows and Linux WebKit are tracked separately.
 
 #### Multi-device release test matrix

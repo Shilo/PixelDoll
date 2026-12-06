@@ -29,6 +29,8 @@ Google Drive sign-in returned to the installed Android web app and restored all 
 
 Dropbox sign-in returned to the installed Chrome web app on the Android 36 emulator. The app restored the pilot character. A rename from Android reached desktop Edge, and restoring the original name in Edge synced back to Android.
 
+GitHub sign-in on installed Android passed after a new authorization and two-factor approval. The export picker listed the private pilot repository and loaded all three branches, including main. The test ended before submitting an export.
+
 The Dropbox App Console still showed “Awaiting review pending app eligibility.” All four authentication Worker routes accepted production-origin preflight requests.
 
 ## Production candidate verification on 2026-12-05
