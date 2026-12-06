@@ -4550,6 +4550,7 @@
 		"notConfigured": "Cette version de PixelDoll n’a pas encore de connexion au cloud configurée.",
 		"canceled": "Connexion annulée",
 		"noDriveAccess": "PixelDoll a besoin d’une autorisation pour ranger ses fichiers dans votre Google Drive. Reconnectez-vous et laissez cette autorisation cochée.",
+		"dropboxSignInFailed": "La connexion à Dropbox n’a pas abouti. Réessaie plus tard.",
 		"signInContextMissing": "La connexion n’a pas pu se terminer ici. Recommence dans l’onglet du navigateur ou l’app de l’écran d’accueil que tu veux connecter.",
 		"locksRequired": "Cloud Sync nécessite un navigateur compatible avec Web Locks. Votre travail reste sur cet appareil.",
 		"attention": "La synchronisation cloud demande votre attention",

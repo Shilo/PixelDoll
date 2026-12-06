@@ -160,6 +160,8 @@
 				action: () => openSettings('cloud', 'cloud-sync')
 			});
 		};
+		const previousDropboxSignInFailed = studioHooks.dropboxSignInFailed;
+		studioHooks.dropboxSignInFailed = () => openSettings('cloud', 'cloud-sync');
 		const off = initUi();
 		const stopTabGuidance = trackTabGuidance();
 		const stopTrail = installTrail();
@@ -238,6 +240,7 @@
 			stopReleaseNews?.();
 			stopTabGuidance?.();
 			studioHooks.signInContextMissing = previousSignInContextMissing;
+			studioHooks.dropboxSignInFailed = previousDropboxSignInFailed;
 			off();
 			stopTrail();
 			delete document.documentElement.dataset.app;

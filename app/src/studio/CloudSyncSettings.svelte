@@ -379,6 +379,11 @@
 </script>
 
 <div class="cloud-sync" aria-busy={busy}>
+	{#if $cloudSync.dropboxSignInFailed}
+		<p class="notice warn small" role="alert">
+			<TriangleAlert size={14} aria-hidden="true" />{t('cloudSync.dropboxSignInFailed')}
+		</p>
+	{/if}
 	{#if problem}<p class="notice bad small action-problem" role="alert" bind:this={problemNotice}>
 			<TriangleAlert size={14} aria-hidden="true" />{problem}
 		</p>{/if}

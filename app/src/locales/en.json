@@ -4553,6 +4553,7 @@
 		"notConfigured": "This version of PixelDoll has no cloud sign-in set up yet.",
 		"canceled": "Sign-in canceled",
 		"noDriveAccess": "PixelDoll needs permission to keep its files in your Google Drive. Connect again and leave that permission checked.",
+		"dropboxSignInFailed": "Dropbox sign-in didn’t finish. Try again later.",
 		"signInContextMissing": "Sign-in couldn’t finish here. Start again in the browser tab or Home Screen app where you want to connect.",
 		"locksRequired": "Cloud Sync needs a browser that supports Web Locks. Your work stays on this device.",
 		"attention": "Cloud Sync needs your attention",

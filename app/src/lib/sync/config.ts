@@ -7,16 +7,11 @@ const nativeShell =
 	typeof (window as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core
 		?.invoke === 'function';
 
-const DROPBOX_PILOT_PREF = 'pixeldoll.dropboxPilot';
-let devDropboxAppKey: string | undefined;
-
 export const SYNC_CONFIG = {
 	/** Google Cloud project "PixelDoll", OAuth client of type Web application. */
 	googleClientId: '771651026461-2gpc3ulb8nrp0h70tqb03ina1mtvuovd.apps.googleusercontent.com',
 	/** Dropbox app "PixelDoll" (Scoped access, App folder), App key. */
-	get dropboxAppKey() {
-		return nativeShell ? '' : (devDropboxAppKey ?? dropboxPilotAppKey());
-	},
+	dropboxAppKey: 'ax0fxged57howsr',
 	/** GitHub App client ID and installation page slug. */
 	githubClientId: 'Iv23liRjGYXuk84byTg9',
 	githubAppSlug: 'pixeldoll-cloud-sync-by-shilo',
@@ -31,33 +26,13 @@ export const redirectUri = () => new URL(import.meta.env.BASE_URL, location.orig
 // removed from every build, so production always uses the values above.
 if (typeof import.meta.env !== 'undefined' && import.meta.env.DEV)
 	try {
-		const { dropboxAppKey, ...overrides } = JSON.parse(
-			localStorage.getItem('pixeldoll.devSyncConfig') ?? '{}'
-		);
-		devDropboxAppKey = dropboxAppKey;
-		Object.assign(SYNC_CONFIG, overrides);
+		Object.assign(SYNC_CONFIG, JSON.parse(localStorage.getItem('pixeldoll.devSyncConfig') ?? '{}'));
 	} catch {
 		// Storage blocked or malformed: the defaults stay.
 	}
 
 if (nativeShell) {
 	SYNC_CONFIG.googleClientId = '';
+	SYNC_CONFIG.dropboxAppKey = '';
 	SYNC_CONFIG.githubClientId = '';
-} else if (typeof location !== 'undefined') {
-	try {
-		// The OAuth callback has no invitation parameter, so record the opt-in in the initiating profile.
-		if (new URLSearchParams(location.search).get('dropboxPilot') === '1')
-			localStorage.setItem(DROPBOX_PILOT_PREF, '1');
-	} catch {
-		// The opt-in is unavailable if this context cannot store it.
-	}
-}
-
-function dropboxPilotAppKey(): string {
-	try {
-		// An already open tab may take over syncing after a second tab opts in and connects.
-		return localStorage.getItem(DROPBOX_PILOT_PREF) === '1' ? 'ax0fxged57howsr' : '';
-	} catch {
-		return '';
-	}
 }

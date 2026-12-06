@@ -107,11 +107,9 @@ Keep the client secret window open for step 9; do not save it anywhere else.
 
 **13. Hand over** the **App key** (public).
 
-**14. Dropbox pilot and production approval.** Invite a limited group of testers to open PixelDoll with
-`dropboxPilot=1` in the URL query. Open the invitation separately in each browser profile or installed web app.
-The opt-in remains in that profile through sign-in and reload. Testers connect Dropbox from Cloud Sync and
-can disconnect the same way as any other provider. Verify a save and restore across two opted-in profiles.
-Use the Developer Console to track linked accounts and review status as the group approaches 50.
+**14. Dropbox development access and production approval.** Users can connect from Cloud Sync while Dropbox reviews
+PixelDoll. Dropbox can stop accepting new connections until review is complete. If the provider returns a sign-in error,
+PixelDoll shows a retry message in Cloud Sync settings. Use the Developer Console to track linked accounts and review status.
 
 You can submit the application before the app reaches 50 linked users. Dropbox normally starts review at 50 and gives the app two weeks from that threshold to obtain approval before freezing new connections. Request early review if the rollout calls for it. [Dropbox production approval](https://docs.dropboxapi.com/dropbox-api/docs/developer-resources/developer-guide#production-approval)
 
@@ -186,7 +184,7 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Finish Google branding verification. Published the verified branding and confirmed the console says it is being shown to users.
 - [x] Confirm Dropbox is a scoped App Folder app with additional users enabled and both redirect URIs registered. Saved the existing PixelDoll icons, publisher, description, website, and privacy policy in Dropbox Branding.
 - [x] Submit the Dropbox production application and request early review. Included a view-only screenshot of the live integration with the test account address redacted. The App Console says Awaiting review pending app eligibility.
-- [ ] Obtain Dropbox production approval. Dropbox normally reviews at 50 linked users. If early review is unavailable, use a limited rollout and track the 50-link threshold and two-week approval window. Keep Dropbox out of the unrestricted rollout until approved. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
+- [ ] Obtain Dropbox production approval. Dropbox normally reviews at 50 linked users. Track that threshold and the two-week approval window while users connect through development access. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
 - [x] Verify the deployed token Worker on all four routes, `/exchange`, `/refresh`, `/github/exchange` and `/github/refresh`. All 16 checks passed for production-origin preflight, untrusted-origin rejection, unsupported methods and uncached errors for missing grants. These checks used no account or OAuth code.
 - [x] Build an isolated provider-enabled candidate with the public client IDs and Worker CSP origin. The local web build showed all three provider connection buttons and GitHub export. In a separate browser page with the native bridge injected before startup, all three connection buttons and GitHub export were unavailable. The separate installed app check below also passed.
 - [x] Verify the real GitHub App callback and token exchange with `https://pixeldoll.app/` as both the app origin and registered redirect. An isolated Edge profile served the candidate build locally at that origin, signed in as the read-only collaborator, and listed the selected private pilot repository. The public-site checks above also passed.

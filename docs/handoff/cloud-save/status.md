@@ -158,7 +158,7 @@ The current Cloud Sync matrix passed all 27 Chromium, Firefox and mixed-browser 
 
 ## Remaining release steps
 
-Live Dropbox sign-in, save, restore, and two-way sync passed in two independent browser profiles. Confirm Dropbox production approval, then enable Dropbox by default and recheck those flows.
+Live Dropbox sign-in, save, restore, and two-way sync passed in two independent browser profiles. The default Dropbox option uses the same client ID under Dropbox’s development access limits. When Dropbox grants production approval, repeat the live checks. Approval lifts Dropbox’s account limit without an app update.
 
 ## Open disagreements
 

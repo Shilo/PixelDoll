@@ -527,13 +527,15 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 }) => {
 	const cloud = new DropboxFake();
 	const context = await device(browser, cloud);
-	// Dropbox's sign-in page: send the browser straight back with a code, as after Allow.
+	let allowDropbox = false;
+	// Return a refusal first, then an authorization code on the user's retry.
 	await context.route('https://www.dropbox.com/oauth2/authorize**', (route) => {
 		const asked = new URL(route.request().url());
 		expect(asked.searchParams.get('code_challenge_method')).toBe('S256');
 		expect(asked.searchParams.get('token_access_type')).toBe('offline');
 		const back = new URL(asked.searchParams.get('redirect_uri')!);
-		back.searchParams.set('code', 'fake-code');
+		if (allowDropbox) back.searchParams.set('code', 'fake-code');
+		else back.searchParams.set('error', 'temporarily_unavailable');
 		back.searchParams.set('state', asked.searchParams.get('state')!);
 		return oauthReturn(route, back);
 	});
@@ -552,6 +554,13 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 	});
 	expect(takes.filter(Boolean)).toEqual([{ provider: 'dropbox' }]);
 	let settings = await openCloudSync(page);
+	await settings.getByRole('button', { name: 'Connect Dropbox' }).click();
+	await expect(settings.getByRole('alert')).toContainText(
+		'Dropbox sign-in didn’t finish. Try again later.'
+	);
+	await expect(settings.getByText('Saved on this device')).toBeVisible();
+	await page.waitForURL((url) => !url.searchParams.has('error') && !url.searchParams.has('state'));
+	allowDropbox = true;
 	await Promise.all([
 		page.waitForResponse('https://api.dropboxapi.com/oauth2/token'),
 		settings.getByRole('button', { name: 'Connect Dropbox' }).click()
