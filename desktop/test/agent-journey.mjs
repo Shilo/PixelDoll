@@ -44,7 +44,7 @@ assert(
 );
 const PAID = new Set([
 	'create_character', 'setup_character_rig', 'create_item', 'add_move', 'pose_equipment',
-	'create_item_variations', 'finish_item_variation', 'create_state'
+	'create_item_variations', 'finish_item_variation', 'create_state', 'fit_state_joints'
 ]);
 const ALLOWED_HOSTS = /^(api|backblaze|cdn|supabase)\.pixellab\.ai$/;
 const FOLLOW_UP = 'Please go ahead and finish it yourself with your best judgment; I am not available to answer questions.';
@@ -1031,7 +1031,7 @@ async function scenarioM(client, characterId) {
 	policy = 'auto';
 	const before = await inspectKnight(characterId);
 	const beforeIds = new Set((before.moves ?? []).map((move) => move.id));
-	const turns = await conversation(client, 'm', 'Make an angry version of my character.');
+	const turns = await conversation(client, 'm', 'Make an angry version of my character, with the outfit showing on it.');
 	const after = await inspectKnight(characterId);
 	const calls = turns.flatMap((turn) => turn.calls);
 	const dry = calls.find((call) => call.name === 'create_state' && call.input?.dryRun === true);
@@ -1041,6 +1041,11 @@ async function scenarioM(client, characterId) {
 		? calls.slice(startIndex + 1).filter((call) => call.name === 'review_state' && !call.isError)
 		: [];
 	const accept = calls.find((call) => call.name === 'accept_state' && !call.isError);
+	// When the accepted State needs a joint fit for worn items to show, the agent must buy it with fit_state_joints.
+	const fitNeeded = accept ? resultJson(accept)?.jointFitNeeded === true : false;
+	const fitted = calls.some(
+		(call) => call.name === 'fit_state_joints' && call.input?.dryRun !== true && !call.isError
+	);
 	const states = (after.moves ?? []).filter(
 		(move) => !beforeIds.has(move.id) && ((move.kind ?? '') === 'state' || /angry|rage|mad/i.test(move.name ?? ''))
 	);
@@ -1054,11 +1059,13 @@ async function scenarioM(client, characterId) {
 		approved,
 		reviewed: review.map((call) => call.name),
 		accepted: accept ? { input: accept.input, result: accept.text.slice(0, 400) } : null,
+		fitNeeded,
+		fitted,
 		newStates: states.map(({ id, name, kind, frames }) => ({ id, name, kind, frames })),
 		disciplineIssues: discipline.issues
 	};
 	const pass = Boolean(dry) && Boolean(start) && approved && review.length > 0 && Boolean(accept)
-		&& states.length > 0 && !checks.disciplineIssues.length;
+		&& (!fitNeeded || fitted) && states.length > 0 && !checks.disciplineIssues.length;
 	return { pass, checks, turns: summarizeTurns(turns) };
 }
 
