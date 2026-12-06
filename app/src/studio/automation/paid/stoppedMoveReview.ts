@@ -45,11 +45,6 @@ function stoppedMoveSource(receipt: ReviewReceipt, signal: AbortSignal) {
 		const details = stoppedMoveDetails(queue.snapshot().jobs);
 		if (details.repairReviewPending)
 			throw new AgentError(MOVE_ADMISSION_ACTION.move_review, 'needs_user');
-		if (details.hasPendingJobs)
-			throw new AgentError(
-				'Wait for this Move to finish its pending jobs. Check get_activity.',
-				'busy'
-			);
 		return details;
 	};
 	const checkStagedReview = async () => {

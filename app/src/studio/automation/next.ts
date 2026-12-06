@@ -383,12 +383,37 @@ function stateFitSteps(entry: Data, characterId: string): NextStep[] | undefined
 		];
 }
 
+/** A stopped Move refuses every new Move, so a re-price would be refused too: point to what clears it instead. */
+function clearStoppedMove(data: Data, work: Data[], has: (tool: string) => boolean): NextStep {
+	const move = isData(data.move) ? data.move : {};
+	const admission = isData(data.moveAdmission) ? data.moveAdmission : {};
+	const activityId = str(move.activityId),
+		characterId = str(move.characterId);
+	const owned = work.some(
+		(entry) => entry.activityId === activityId && entry.ownedByThisConnection !== false
+	);
+	const blocks =
+		'A stopped Move blocks every new Move, so pricing it again is refused until it is cleared.';
+	if (activityId && characterId && owned && has('dismiss_stopped_move'))
+		return {
+			tool: 'review_stopped_move',
+			why: `${blocks} See what it kept, then keep_stopped_move with its reviewId, or dismiss_stopped_move. Dismissing works while late jobs still run: they keep running and stay in get_activity. Then price the work again.`,
+			args: { activityId, characterId }
+		};
+	return {
+		tool: 'get_activity',
+		why: `${blocks} ${str(move.nextAction) ?? str(admission.nextAction) ?? 'Ask the user to dismiss it in Studio.'}`
+	};
+}
+
 /** One step per settled receipt: what the user reviews or sees next. */
 function activity(data: Data, has: (tool: string) => boolean, delivery?: string): NextStep[] {
 	const work = (
 		Array.isArray(data.matched) ? data.matched : ((data.agentWork as Json[]) ?? [])
 	).filter(isData);
 	const steps: NextStep[] = [];
+	const moveStopped = isData(data.moveAdmission) && data.moveAdmission.code === 'stopped_work';
+	let clearing = false;
 	for (const entry of work) {
 		const characterId = str(entry.characterId);
 		// Paid receipts name an item draft draftId; Studio draft summaries (itemDrafts) carry it as id with a slot.
@@ -466,7 +491,14 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 			});
 		else if (outcome === 'saved' && characterId)
 			steps.push(show(characterId, move ? { move } : {}));
-		else if ((outcome === 'failed' || outcome === 'canceled') && retry)
+		else if (
+			(outcome === 'failed' || outcome === 'canceled') &&
+			moveStopped &&
+			(entry.kind === 'move' || entry.kind === 'equipment')
+		) {
+			if (!clearing) steps.push(clearStoppedMove(data, work, has));
+			clearing = true;
+		} else if ((outcome === 'failed' || outcome === 'canceled') && retry)
 			steps.push(reprice(entry, retry));
 	}
 	// Posed equipment finishes a move's look, so the export that ships it comes after seeing it. A fix only changes

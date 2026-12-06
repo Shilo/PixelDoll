@@ -8437,8 +8437,7 @@ export async function dismissStoppedMove(
 		stoppedMove() &&
 		!moveReviewPublishing &&
 		!moving.repairReview &&
-		!moving.queued.length &&
-		!stoppedMoveDetails(queue.snapshot().jobs).hasPendingJobs;
+		!moving.queued.length;
 	moveDismissal = duringCharacterEdit(async () => {
 		await moveWrites;
 		if (!eligible()) return false;

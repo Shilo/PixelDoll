@@ -169,6 +169,45 @@ test('activity outcomes lead to review, the new character or recovery without re
 	]);
 });
 
+test('a stopped Move points to clearing it instead of a re-price that admission refuses', () => {
+	const stoppedWork = (owned: boolean) => ({
+		agentWork: [
+			receipt({ kind: 'move', outcome: 'failed', moveId: 'walk' }),
+			receipt({ kind: 'equipment', outcome: 'failed', targetId: 'bow', moveId: 'walk' })
+		].map((entry) => ({
+			...(entry as object),
+			...(owned ? {} : { ownedByThisConnection: false })
+		})),
+		move: {
+			activityId: 'paid:1',
+			characterId: 'rig-1',
+			outcome: 'stopped',
+			nextAction: 'Ask the user.'
+		},
+		moveAdmission: { code: 'stopped_work', nextAction: 'Ask the user.' }
+	});
+	const steps = nextSteps('get_activity', {}, stoppedWork(true) as Json, all);
+	expect(tools(steps)).not.toContain('add_move');
+	expect(tools(steps)).not.toContain('pose_equipment');
+	expect(steps.filter(({ tool }) => tool === 'review_stopped_move')).toEqual([
+		expect.objectContaining({
+			args: { activityId: 'paid:1', characterId: 'rig-1' },
+			why: expect.stringMatching(/keep_stopped_move.*dismiss_stopped_move.*late jobs/)
+		})
+	]);
+	// Without the dismiss tool, the admission's own action is the way out.
+	const studio = nextSteps(
+		'get_activity',
+		{},
+		stoppedWork(true) as Json,
+		(tool) => tool !== 'dismiss_stopped_move'
+	);
+	expect(studio).toContainEqual(
+		expect.objectContaining({ tool: 'get_activity', why: expect.stringContaining('Ask the user.') })
+	);
+	expect(tools(studio)).not.toContain('add_move');
+});
+
 test('failed work is priced again with what its receipt knows, and stopped foreign work asks for control', () => {
 	const failed = nextSteps(
 		'get_activity',

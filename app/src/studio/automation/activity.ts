@@ -229,11 +229,8 @@ async function activity(ids: string[], session?: string) {
 	let recoveryAction: string = MOVE_ADMISSION_ACTION.stopped_work;
 	if (stopped?.repairReviewPending) {
 		recoveryAction = MOVE_ADMISSION_ACTION.move_review;
-	} else if (stopped?.hasPendingJobs) {
-		recoveryAction =
-			snapshot.paused || snapshot.role === 'follower'
-				? 'Check the queue in the Studio tab managing generation before retrying.'
-				: 'Wait for these jobs to settle and check get_activity again.';
+	} else if (stopped?.hasPendingJobs && (snapshot.paused || snapshot.role === 'follower')) {
+		recoveryAction = 'Check the queue in the Studio tab managing generation before retrying.';
 	} else if (stopped?.hasPendingJobs === null) {
 		recoveryAction = 'Check Studio Activity for pending requests before retrying this Move.';
 	} else if (stopped && moving.queued.length) {
@@ -242,8 +239,12 @@ async function activity(ids: string[], session?: string) {
 	} else if (stopped && snapshot.role === 'follower') {
 		recoveryAction = 'Check the Studio tab managing generation to recover or dismiss this Move.';
 	} else if (stopped && receipt && !isBrowserToolSession(session)) {
+		recoveryAction = stopped.hasPendingJobs
+			? 'Some jobs are still running. Use review_stopped_move, then keep_stopped_move or dismiss_stopped_move now: late jobs keep running and their receipts stay in get_activity.'
+			: 'Use dismiss_stopped_move for a run this connection started, or recover it in Studio.';
+	} else if (stopped?.hasPendingJobs) {
 		recoveryAction =
-			'Use dismiss_stopped_move for a run this connection started, or recover it in Studio.';
+			'Wait for these jobs to settle and check get_activity again, or ask the user to dismiss this Move in Studio.';
 	}
 	const move =
 		current && matches(current.id, current.activityId)

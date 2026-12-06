@@ -2792,7 +2792,7 @@
 	{
 		"name": "dismiss_stopped_move",
 		"title": "Dismiss stopped Move work",
-		"description": "Dismiss a stopped Move or equipment run started by this connection. Use its activityId and characterId from get_activity. Keeps saved results and the paid receipt. Requires no pending jobs, repair review, or queued Moves. Repeating a confirmed dismissal returns its result. This action sends no provider requests.",
+		"description": "Dismiss a stopped Move or equipment run started by this connection. Use its activityId and characterId from get_activity. Keeps saved results and the paid receipt. Works while late jobs still run: they keep running and their receipts stay in get_activity. Requires no repair review or queued Moves. Repeating a confirmed dismissal returns its result. This action sends no provider requests.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2835,7 +2835,7 @@
 	{
 		"name": "review_stopped_move",
 		"title": "Review stopped Move work",
-		"description": "Review a settled stopped Move or equipment run started by this connection. Use the activityId and characterId from get_activity. For a body Move, pass direction from cachedBody to see up to eight frames and use nextFrameOffset for the next page. For pose_equipment, get counts of verified saved frames, saved frames with unverified origin, and missing frames for the receipt's item and Move. Pass a priced direction to narrow frame coverage. The review also counts retained completed POST records across the activity and shows how many match saved provenance on the target item, including replaced sources. Cleanup can reduce these counts, and original cached results may disappear after dismissal. Use inspect_item or render_frames to see the saved artwork. The review sends no provider requests and changes no saved work.",
+		"description": "Review a stopped Move, even while late jobs still run, or a settled equipment run started by this connection. Use the activityId and characterId from get_activity. For a body Move, pass direction from cachedBody to see up to eight frames and use nextFrameOffset for the next page. For pose_equipment, get counts of verified saved frames, saved frames with unverified origin, and missing frames for the receipt's item and Move. Pass a priced direction to narrow frame coverage. The review also counts retained completed POST records across the activity and shows how many match saved provenance on the target item, including replaced sources. Cleanup can reduce these counts, and original cached results may disappear after dismissal. Use inspect_item or render_frames to see the saved artwork. The review sends no provider requests and changes no saved work.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

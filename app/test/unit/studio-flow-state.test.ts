@@ -968,11 +968,10 @@ test('dismissing a stopped Move leaves queued work and pending provider jobs alo
 	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(false);
 	expect(s.moving.queued).toEqual([otherMove]);
 	s.moving.queued = [];
-	ledger.jobs = [{ id: 'pending', state: 'running', activityScope } as JobRec];
-	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(false);
-	expect(s.moving.spec).toEqual(spec);
 	expect(commit).not.toHaveBeenCalled();
-	ledger.jobs = [];
+	// Like Studio's Discard, late provider jobs do not block dismissal: they keep running in the queue.
+	const pending = { id: 'pending', state: 'running', activityScope } as JobRec;
+	ledger.jobs = [pending];
 
 	commit.mockRejectedValueOnce(new Error('Storage full'));
 	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).rejects.toThrow(
@@ -981,6 +980,8 @@ test('dismissing a stopped Move leaves queued work and pending provider jobs alo
 	expect(s.moving.spec).toEqual(spec);
 	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(true);
 	expect(s.moving.spec).toBeNull();
+	expect(ledger.jobs).toEqual([pending]);
+	ledger.jobs = [];
 	expect(mocks.move).not.toHaveBeenCalled();
 });
 
