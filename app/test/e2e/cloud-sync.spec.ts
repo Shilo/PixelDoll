@@ -793,13 +793,13 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 				const [setup, later, stop] = Array.from(row.querySelectorAll('button'), (button) =>
 					button.getBoundingClientRect()
 				);
-				return [
-					Math.abs(setup.left - left),
-					Math.abs(later.left + later.width / 2 - (left + width / 2)),
-					Math.abs(stop.right - right)
-				];
+				return {
+					setup: Math.abs(setup.left - left),
+					later: Math.abs(later.left + later.width / 2 - (left + width / 2)),
+					stop: Math.abs(stop.right - right)
+				};
 			});
-			expect(Math.max(...alignment)).toBeLessThan(1);
+			expect(Math.max(...Object.values(alignment)), JSON.stringify(alignment)).toBeLessThan(1);
 			const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
 			await playback.getByRole('button', { name: /^Move:/ }).click({ trial: true });
 		}

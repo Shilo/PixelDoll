@@ -275,7 +275,6 @@
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		align-items: center;
-		justify-items: center;
 		gap: 4px;
 		margin-block-start: 6px;
 	}
@@ -285,10 +284,11 @@
 		justify-content: center;
 		gap: 4px;
 		min-inline-size: 0;
-		max-inline-size: 100%;
+		inline-size: 100%;
 		block-size: auto;
 		min-block-size: var(--ctl-h);
 		padding-block: 4px;
+		padding-inline: 6px;
 		white-space: normal;
 		overflow-wrap: anywhere;
 		text-align: center;
@@ -298,10 +298,12 @@
 		block-size: 14px;
 	}
 	.cloud-reminder-actions > button:first-child {
-		justify-self: start;
+		justify-content: start;
+		text-align: start;
 	}
 	.cloud-reminder-actions > button:last-child {
-		justify-self: end;
+		justify-content: end;
+		text-align: end;
 	}
 	.toast :global(.toast-actions) {
 		display: flex;
