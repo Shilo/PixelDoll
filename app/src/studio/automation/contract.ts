@@ -84,12 +84,27 @@ export const MOVE_ADMISSION_ACTION = {
 
 export type MoveAdmissionReason = keyof typeof MOVE_ADMISSION_ACTION;
 
-export class MoveAdmissionError extends AgentError {
-	constructor(readonly reason: MoveAdmissionReason) {
-		super(
-			`${MOVE_ADMISSION_ACTION[reason]} Check get_activity.`,
-			reason === 'move_review' ? 'needs_user' : reason
-		);
+export const WORK_ADMISSION_ACTION = {
+	...MOVE_ADMISSION_ACTION,
+	setup_running: 'Wait for the current rig setup to finish before starting another.',
+	setup_stopped: 'Ask the user to review or dismiss the stopped rig setup in Studio.',
+	setup_target_changed: 'Open the selected character with open_character, then retry.'
+} as const;
+
+export type WorkAdmissionReason = keyof typeof WORK_ADMISSION_ACTION;
+
+export class WorkAdmissionError extends AgentError {
+	constructor(
+		readonly reason: WorkAdmissionReason,
+		code: AgentError['code']
+	) {
+		super(`${WORK_ADMISSION_ACTION[reason]} Check get_activity.`, code);
+	}
+}
+
+export class MoveAdmissionError extends WorkAdmissionError {
+	constructor(reason: MoveAdmissionReason) {
+		super(reason, reason === 'move_review' ? 'needs_user' : reason);
 	}
 }
 

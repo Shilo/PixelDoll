@@ -8446,7 +8446,7 @@ export async function resumeSetup() {
 			});
 		if (!rec?.spec || !current() || (settingUp.spec && !settingUp.done)) return;
 		const { projectId } = rec.spec;
-		let needsReview = halted(rec);
+		let needsReview = halted(rec) || rec.spec.activityScope?.startsWith('paid:') === true;
 		let published = false;
 		try {
 			const project =

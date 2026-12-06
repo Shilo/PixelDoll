@@ -658,6 +658,23 @@ test.each(['failed', 'running'] as const)(
 	}
 );
 
+test('an interrupted MCP setup waits for fresh approval after reload', async () => {
+	const state = await import('../../src/studio/state.svelte.ts');
+	const spec = { projectId: 'rig-fixture', activityScope: 'paid:setup-approval', seed: 1 };
+	mocks.get.mockImplementation(async (_store, id) =>
+		id === 'studio-setup'
+			? { spec, status: 'running', requestText: state.REQUEST_TEXT }
+			: { id: spec.projectId }
+	);
+	await state.resumeSetup();
+	expect(state.settingUp.spec).toEqual(spec);
+	expect(state.settingUp.error).toMatchObject({
+		translation: message('generation.outcome.setupStopped')
+	});
+	expect(mocks.setup).not.toHaveBeenCalled();
+	expect(state.studioRetrySpec(spec).activityScope).toBeUndefined();
+});
+
 test.each(['read the character', 'remove the stale setup'])(
 	'keeps setup available for review without restarting if storage cannot %s',
 	async (operation) => {
@@ -769,7 +786,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		mocks[kind].mockRejectedValue(new Error('Known terminal failure'));
 		const first = await import('../../src/studio/state.svelte.ts');
 		const activityScope = 'paid:expired-grant';
-		await start(first, kind === 'setup' ? spec : { ...spec, activityScope });
+		await start(first, { ...spec, activityScope });
 		const failed = structuredClone(records.get(key));
 		expect(failed).toMatchObject({ status: 'failed', error: 'Known terminal failure', spec });
 		expect(stateOf(first).error).toBe('Known terminal failure');
@@ -791,7 +808,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			error: 'Known terminal failure',
 			progress: null
 		});
-		if (kind !== 'setup') expect(stateOf(restored).spec?.activityScope).toBe(activityScope);
+		expect(stateOf(restored).spec?.activityScope).toBe(activityScope);
 		const { queue } = await import('../../src/lib/pixellab/queue.ts');
 		expect(queue.canYield()).toBe(false);
 		await expect(restored.prepareForUpdate()).resolves.toBeUndefined();
@@ -803,15 +820,10 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		}
 		mocks[kind].mockReturnValueOnce(retry.promise);
 		const fresh = { ...failed.spec, seed: 2 };
-		const running = start(
-			restored,
-			kind === 'setup' ? fresh : restored.studioRetrySpec(fresh),
-			true
-		);
+		const running = start(restored, restored.studioRetrySpec(fresh), true);
 		await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
 		expect(records.get(key)).toMatchObject({ status: 'running', spec: { seed: 2 } });
-		if (kind !== 'setup')
-			expect(records.get(key).spec.activityScope).toMatch(new RegExp(`^${kind}:2:`));
+		expect(records.get(key).spec.activityScope).toMatch(new RegExp(`^${kind}:2:`));
 		expect(records.get(key).error).toBeUndefined();
 		expect(stateOf(restored).error).toBe('');
 		retry.reject(new Error('Explicit retry stopped'));

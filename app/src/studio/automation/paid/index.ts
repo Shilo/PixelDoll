@@ -26,8 +26,8 @@ import {
 	AgentError,
 	checkAbort,
 	cleanClientName,
-	MOVE_ADMISSION_ACTION,
-	MoveAdmissionError,
+	WORK_ADMISSION_ACTION,
+	WorkAdmissionError,
 	UUID_V4,
 	type Json,
 	type ToolHandler,
@@ -507,7 +507,7 @@ function publicReceipt(receipt: StoredReceipt) {
 	const { owner: _owner, replayByRequestId: _replayByRequestId, ...safe } = receipt;
 	return {
 		...receiptView(safe),
-		...(receipt.stopReason && { stopAction: MOVE_ADMISSION_ACTION[receipt.stopReason] })
+		...(receipt.stopReason && { stopAction: WORK_ADMISSION_ACTION[receipt.stopReason] })
 	};
 }
 
@@ -799,7 +799,7 @@ function handler(
 					}
 				});
 			} catch (error) {
-				if (error instanceof MoveAdmissionError)
+				if (error instanceof WorkAdmissionError)
 					requireReceipt(await saveReceipt(key, receipt, { stopReason: error.reason }));
 				else throw error;
 			} finally {

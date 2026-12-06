@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import { message } from '../../src/lib/message.ts';
 import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
-import { AgentError, MoveAdmissionError } from '../../src/studio/automation/contract.ts';
+import {
+	AgentError,
+	MoveAdmissionError,
+	WorkAdmissionError
+} from '../../src/studio/automation/contract.ts';
 import {
 	answerApproval,
 	askApproval,
@@ -205,6 +209,28 @@ test('rig setup recovers the saved activity without running a new setup', async 
 	await vi.waitFor(async () => {
 		expect(await paidTools.setup_character_rig(input, signal(), 'client-b')).toMatchObject({
 			data: { activityId, outcome: 'saved', repeated: true }
+		});
+	});
+	expect(fixture.start).toHaveBeenCalledOnce();
+});
+
+test('late rig setup admission reports the blocker on its unpaid receipt', async () => {
+	const requestId = crypto.randomUUID();
+	const input = { characterId: 'rig-fixture', requestId };
+	const approval = await request('client-a', 1);
+	expect(answerApproval(approval, true)).toBe(true);
+	fixture.postInvoked = false;
+	fixture.start.mockRejectedValueOnce(new WorkAdmissionError('setup_running', 'busy'));
+	await paidTools.setup_character_rig(input, signal(), 'client-a');
+	await vi.waitFor(async () => {
+		expect(await paidTools.setup_character_rig(input, signal(), 'client-a')).toMatchObject({
+			data: {
+				outcome: 'stopped',
+				stopReason: 'setup_running',
+				stopAction: expect.stringContaining('Wait for the current rig setup'),
+				reportedGenerations: 0,
+				budget: { remaining: 1 }
+			}
 		});
 	});
 	expect(fixture.start).toHaveBeenCalledOnce();

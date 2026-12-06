@@ -1,5 +1,5 @@
 import { DIRECTIONS, type DirectionName } from '../../../lib/rig/rig.ts';
-import { MOVE_ADMISSION_ACTION, type Json, type MoveAdmissionReason } from '../contract.ts';
+import { WORK_ADMISSION_ACTION, type Json, type WorkAdmissionReason } from '../contract.ts';
 
 export const MAX_GENERATIONS = 500;
 export const GRANT_DURATION_MS = 15 * 60_000;
@@ -87,7 +87,7 @@ export interface Receipt {
 	startedAt: string;
 	started: boolean;
 	outcome: Outcome;
-	stopReason?: MoveAdmissionReason;
+	stopReason?: WorkAdmissionReason;
 	canceledBeforeSubmit?: true;
 	mayHaveUnknownCharge?: boolean;
 	reportedGenerations?: number;
@@ -157,7 +157,7 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 		optionalString(value.moveId) &&
 		(value.stopReason === undefined ||
 			(typeof value.stopReason === 'string' &&
-				Object.hasOwn(MOVE_ADMISSION_ACTION, value.stopReason))) &&
+				Object.hasOwn(WORK_ADMISSION_ACTION, value.stopReason))) &&
 		(value.replayByRequestId === undefined || value.replayByRequestId === true) &&
 		(value.canceledBeforeSubmit === undefined ||
 			(value.canceledBeforeSubmit === true && value.outcome === 'canceled')) &&

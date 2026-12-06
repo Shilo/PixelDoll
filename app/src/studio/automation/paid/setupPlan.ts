@@ -5,7 +5,7 @@ import { characterLooks } from '../../appearanceDescription.ts';
 import { freshSeed } from '../../characterConfig.ts';
 import { savedSetupPlan, setupArtwork, setupGens, setupInputs } from '../../setup.ts';
 import { doc, openingProjectId, setupWorkBlock, startSetup } from '../../state.svelte.ts';
-import { AgentError, checkAbort, UUID_V4 } from '../contract.ts';
+import { AgentError, checkAbort, UUID_V4, WorkAdmissionError } from '../contract.ts';
 import { text, type Planned } from './plans.ts';
 
 export async function setupRigPlan(
@@ -18,21 +18,10 @@ export async function setupRigPlan(
 	const admit = () => {
 		checkAbort(signal);
 		if (doc.id !== characterId || openingProjectId())
-			throw new AgentError(
-				'Open the selected character with open_character, then retry.',
-				'not_ready'
-			);
+			throw new WorkAdmissionError('setup_target_changed', 'not_ready');
 		const block = setupWorkBlock();
-		if (block === 'stopped')
-			throw new AgentError(
-				'A rig setup is stopped. Review or dismiss it in Studio before starting a new setup.',
-				'stopped_work'
-			);
-		if (block)
-			throw new AgentError(
-				'A rig setup is running. Wait for it to finish before starting another.',
-				'busy'
-			);
+		if (block === 'stopped') throw new WorkAdmissionError('setup_stopped', 'stopped_work');
+		if (block) throw new WorkAdmissionError('setup_running', 'busy');
 	};
 	admit();
 	if (args.dryRun !== true && !UUID_V4.test(text(args.requestId)))
