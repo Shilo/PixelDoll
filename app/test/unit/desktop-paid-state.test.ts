@@ -171,6 +171,19 @@ async function approve(generations = 50) {
 	);
 }
 
+test('a State for a character that is not open names open_character, not a changed price', async () => {
+	const dryRun = paidTools.create_state(
+		{ ...args, characterId: 'rig-other', dryRun: true },
+		signal(),
+		'client-a'
+	);
+	await expect(dryRun).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringMatching(/"rig-other" is not the open character\. Call open_character/)
+	});
+	expect(fixture.prepare).not.toHaveBeenCalled();
+});
+
 test('a dry run prices every State model with the picker copy and explains the default', async () => {
 	const { data } = await create({ dryRun: true });
 	expect(data).toMatchObject({
@@ -384,4 +397,8 @@ test('maps the saved attempt and its job to the receipt outcome', () => {
 	// Discarded, or another connection's attempt: the shared rules decide.
 	expect(stateOutcome(record(false), scope, 'angry', [], false)).toBeUndefined();
 	expect(stateOutcome(record(true), 'paid:2', 'other', job('done'), false)).toBeUndefined();
+	// A failed attempt that is gone was discarded, so get_activity stops recommending discard_state.
+	expect(stateOutcome(record(false), scope, 'angry', [], false, 'failed')).toBe('discarded');
+	expect(stateOutcome(record(false), scope, 'angry', [], true, 'failed')).toBeUndefined();
+	expect(stateOutcome(null, scope, 'angry', [], false, 'failed')).toBeUndefined();
 });

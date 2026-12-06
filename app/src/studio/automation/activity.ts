@@ -228,7 +228,7 @@ async function activity(ids: string[], session?: string) {
 		stopped && workEntries.find(({ activityId }) => activityId === current?.activityId);
 	let recoveryAction: string = MOVE_ADMISSION_ACTION.stopped_work;
 	if (stopped?.repairReviewPending) {
-		recoveryAction = 'Ask the user to resolve the pending repair review in Studio.';
+		recoveryAction = MOVE_ADMISSION_ACTION.move_review;
 	} else if (stopped?.hasPendingJobs) {
 		recoveryAction =
 			snapshot.paused || snapshot.role === 'follower'

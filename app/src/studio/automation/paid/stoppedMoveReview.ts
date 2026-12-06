@@ -10,7 +10,7 @@ import {
 	stoppedMoveDetails
 } from '../../state.svelte.ts';
 import { queue } from '../../../lib/pixellab/queue.ts';
-import { AgentError, checkAbort, type ToolResult } from '../contract.ts';
+import { AgentError, checkAbort, MOVE_ADMISSION_ACTION, type ToolResult } from '../contract.ts';
 import { planEvidence } from '../evidence.ts';
 import type { StoredReceipt } from './ledger.ts';
 
@@ -44,7 +44,7 @@ function stoppedMoveSource(receipt: ReviewReceipt, signal: AbortSignal) {
 			throw new AgentError('The stopped Move changed. Check get_activity again.', 'not_ready');
 		const details = stoppedMoveDetails(queue.snapshot().jobs);
 		if (details.repairReviewPending)
-			throw new AgentError('Resolve the pending Move repair review in Studio.', 'needs_user');
+			throw new AgentError(MOVE_ADMISSION_ACTION.move_review, 'needs_user');
 		if (details.hasPendingJobs)
 			throw new AgentError(
 				'Wait for this Move to finish its pending jobs. Check get_activity.',

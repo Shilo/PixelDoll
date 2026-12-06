@@ -8359,9 +8359,10 @@ export async function resumeMove() {
 	else void startMove(r.projectId, r.spec, false);
 }
 
-/** `keepFailed`: an item sheet's review also keeps the views that failed a check (unselected by default). */
+/** `keepFailed`: an item sheet's review also keeps the views that failed a check (unselected by default). Resolves true
+ *  once the decision is saved; Moves queued behind the review then start without being awaited. */
 export async function resolveRepairReview(useRepair: boolean, keepFailed = false) {
-	if (moveRunning || !moving.repairReview || queue.role === 'follower') return;
+	if (moveRunning || !moving.repairReview || queue.role === 'follower') return false;
 	const projectId = moving.projectId,
 		review = $state.snapshot(moving.repairReview),
 		record = moveRecord;
@@ -8397,9 +8398,9 @@ export async function resolveRepairReview(useRepair: boolean, keepFailed = false
 	} finally {
 		moveRunning = moving.resolvingRepair = false;
 	}
-	if (moving.done && moving.queued.length) {
-		await startQueuedMove();
-	}
+	const decided = moving.done && !moving.repairReview;
+	if (decided && moving.queued.length) void startQueuedMove();
+	return decided;
 }
 function clearMove(queued: QueuedMove[]) {
 	moveRevision++;

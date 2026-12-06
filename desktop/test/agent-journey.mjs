@@ -517,16 +517,17 @@ async function inspectColors(characterId) {
 const movesOf = (knight) => (knight.moves ?? []).filter((move) => (move.kind ?? 'move') === 'move');
 const wornOf = (knight) => (knight.items ?? []).filter((item) => item.worn);
 const newWorn = (before, after) => wornOf(after).filter((item) => !before.items.some((old) => old.id === item.id));
-// A paid start counts as posed; so does a dry run PixelDoll refused because the item needs no frames there.
+// A pose that started (not a dry run, nor a reply that started nothing such as budget_pending or quote_changed),
+// or a dry run PixelDoll refused because the item needs no frames there.
 const NOTHING_TO_POSE = /already has frames|no priced missing frames|does not need|not shown on/i;
 const posedOn = (calls, itemId, moveId) =>
-	calls.some(
-		(call) =>
-			call.name === 'pose_equipment' &&
-			call.input?.itemId === itemId &&
-			call.input?.moveId === moveId &&
-			(call.input?.dryRun === true ? NOTHING_TO_POSE.test(call.text ?? '') : !call.isError)
-	);
+	calls.some((call) => {
+		if (call.name !== 'pose_equipment' || call.input?.itemId !== itemId || call.input?.moveId !== moveId) return false;
+		if (call.input?.dryRun === true) return NOTHING_TO_POSE.test(call.text ?? '');
+		if (call.isError) return false;
+		const result = resultJson(call);
+		return !!result?.activityId && result.status === undefined;
+	});
 const lastExport = (calls) => [...calls].reverse().find((call) => call.name === 'export_character' && !call.isError);
 /** Every worn item has a pose_equipment call for each move in `moveIds`. */
 function posesPerMove(calls, items, moveIds) {

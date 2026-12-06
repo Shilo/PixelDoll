@@ -381,7 +381,8 @@ test('a failed review write leaves the paid candidate available and a cache-only
 		spec: { itemReview, reuseItemFrames: true },
 		error: expect.stringContaining('without another charge')
 	});
-	await state.resolveRepairReview(false);
+	// It reports the saved decision, so an AI app's decide_item_fix can tell the user.
+	expect(await state.resolveRepairReview(false)).toBe(true);
 	expect(state.moving.done).toBe(true);
 	expect(mocks.move).toHaveBeenCalledOnce();
 	expect(mocks.applyRepair).not.toHaveBeenCalled();
@@ -400,11 +401,11 @@ test('a committed repair survives a failed move handoff without offering to keep
 	mocks.repairApplied.mockResolvedValue(true);
 	await state.resumeMove();
 	expect(state.moving.repairApplied).toBe(true);
-	await state.resolveRepairReview(false);
+	expect(await state.resolveRepairReview(false)).toBe(false);
 	expect(errorTranslation(state.moving.error)).toEqual(message('repairReview.alreadySaved'));
 	expect(errorText(state.moving.error)).toContain('already saved');
 	expect(mocks.del).not.toHaveBeenCalled();
-	await state.resolveRepairReview(true);
+	expect(await state.resolveRepairReview(true)).toBe(true);
 	expect(state.moving.done).toBe(true);
 	expect(mocks.move).not.toHaveBeenCalled();
 	expect(mocks.applyRepair).not.toHaveBeenCalled();

@@ -4,11 +4,15 @@ import type { Kind } from './paid/ledger.ts';
 
 export const STUDIO_ONLY: readonly { name: string; text: string; kinds: readonly Kind[] }[] = [
 	{
-		name: 'frame pixel edits',
-		text: 'Editing the pixels of individual frames is only in Studio.',
+		name: 'hand edits of frame pixels',
+		text: 'Hand-editing individual frame pixels (for example one eye) is only in Studio. pose_equipment fix repairs or redraws a whole saved item layer on a move; it cannot change the body or single pixels.',
 		kinds: ['item', 'move', 'equipment']
 	},
-	{ name: 'Play', text: 'Playing the character in Play is only in Studio.', kinds: [] },
+	{
+		name: 'simulating the character in Play',
+		text: 'Simulating the character in Play is only in Studio. set_play_role and set_mount_seat only choose what Play uses.',
+		kinds: []
+	},
 	{
 		name: 'Cloud Sync and settings',
 		text: 'Cloud Sync and Studio settings are only in Studio.',

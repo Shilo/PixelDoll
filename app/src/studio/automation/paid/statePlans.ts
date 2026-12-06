@@ -12,7 +12,7 @@ import { prepareState, type PreparedState } from '../../stateGeneration.ts';
 import type { StateGenerationModel } from '../../stateGenerationPlan.ts';
 import { stateGenerationSource, type StateSourceFrame } from '../../stateGenerationSource.ts';
 import { generateState } from '../../stateJobs.svelte.ts';
-import { AgentError, type Json } from '../contract.ts';
+import { AgentError, notOpenCharacter, type Json } from '../contract.ts';
 import { modelChoice, modelSelection, retryArgs } from './modelGuidance.ts';
 import { changed, characterTarget, text, type Planned } from './plans.ts';
 
@@ -100,7 +100,8 @@ async function price(
 export async function statePlan(args: Args): Promise<Planned> {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	// Studio prices and admits States against the open character only.
-	if (doc.id !== characterId || openingProjectId()) throw changed();
+	if (openingProjectId()) throw changed();
+	if (doc.id !== characterId) throw notOpenCharacter(characterId);
 	const prompt = text(args.prompt);
 	if (!prompt) throw new AgentError('Describe the State: the pose or expression to draw.');
 	const name = text(args.name);
