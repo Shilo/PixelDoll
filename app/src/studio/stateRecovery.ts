@@ -6,11 +6,18 @@ import type { StateAttempt } from './stateGeneration.ts';
 
 type RecoveryAttempt = {
 	token: StateAttempt['token'];
+	scope?: StateAttempt['scope'];
 	plan: Pick<StateAttempt['plan'], 'endpoint'> & {
 		batches: readonly unknown[];
 		parentId?: string;
 	};
 };
+
+/** A batch's Activity scope: the AI app's paid activity for an attempt it bought (one request), or the attempt's own. */
+export const attemptBatchScope = (
+	attempt: Pick<RecoveryAttempt, 'token' | 'scope'>,
+	index: number
+) => attempt.scope ?? stateBatchScope(attempt.token, index);
 
 function stateRecoveryBatches(attempt: RecoveryAttempt, ledger: readonly JobRec[]) {
 	const { endpoint, batches } = attempt.plan;
@@ -21,7 +28,7 @@ function stateRecoveryBatches(attempt: RecoveryAttempt, ledger: readonly JobRec[
 	// Batches that ended without results: their facings are missing from review and never resent.
 	const ended: number[] = [];
 	for (const [index] of batches.entries()) {
-		const scope = stateBatchScope(attempt.token, index);
+		const scope = attemptBatchScope(attempt, index);
 		const matches = ledger.filter((entry) => entry.activityScope === scope);
 		if (!matches.length && !managed) {
 			missing.push(index);
@@ -83,7 +90,7 @@ export function claimStateBatch(
 ): StoredProject {
 	const pending = project.stateGenerations?.[attempt.token];
 	const continuation = pending?.continuation;
-	const scope = stateBatchScope(attempt.token, index);
+	const scope = attemptBatchScope(attempt, index);
 	// A receipt in another scope cannot represent this batch in recovery, even if its request is identical.
 	if (
 		!pending ||
@@ -124,9 +131,7 @@ export function stateAttemptStatus(
 	attempt: ContinuableAttempt & { source?: unknown },
 	ledger: readonly JobRec[]
 ): StateAttemptStatus {
-	const scopes = new Set(
-		attempt.plan.batches.map((_, index) => stateBatchScope(attempt.token, index))
-	);
+	const scopes = new Set(attempt.plan.batches.map((_, index) => attemptBatchScope(attempt, index)));
 	if (
 		ledger.some(
 			(record) => record.activityScope && scopes.has(record.activityScope) && live(record)
@@ -158,7 +163,7 @@ export function stateProgressOf(
 	const done = attempt.plan.batches.filter((_, index) =>
 		ledger.some(
 			(record) =>
-				record.activityScope === stateBatchScope(attempt.token, index) && record.state === 'done'
+				record.activityScope === attemptBatchScope(attempt, index) && record.state === 'done'
 		)
 	).length;
 	return {

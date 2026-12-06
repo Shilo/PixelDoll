@@ -4560,7 +4560,8 @@
 			"redrawMove": "Animation „{move}“ für „{character}“ neu zeichnen",
 			"equipment": "„{item}“ ({slot}) an die Animation „{move}“ von „{character}“ anpassen",
 			"variation": "Vorschau der Varianten von „{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",
-			"finishVariation": "Anprobe „{candidate}“ für „{character}“ im Ausrüstungsplatz {slot} fertigstellen"
+			"finishVariation": "Anprobe „{candidate}“ für „{character}“ im Ausrüstungsplatz {slot} fertigstellen",
+			"state": "Zustand „{state}“ für „{character}“ erstellen"
 		},
 		"approve": "{gens} genehmigen",
 		"generations": {

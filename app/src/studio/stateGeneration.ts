@@ -5,7 +5,6 @@ import { sha256, stableStringify } from '../lib/image/hash.ts';
 import { base64ToBytes, bytesToBase64, decodePng, type Img } from '../lib/image/png.ts';
 import type { ImageReference } from '../lib/image/reference.ts';
 import { LocalizedError, message, type Message } from '../lib/message.ts';
-import { stateBatchScope } from '../lib/pixellab/activity.ts';
 import { api, API_BASE, ApiError } from '../lib/pixellab/client.ts';
 import { planRestriction, localizedPlanRestriction } from '../lib/pixellab/plans.ts';
 import { live, managedStateSubmitChildId, queue, type JobRec } from '../lib/pixellab/queue.ts';
@@ -43,6 +42,7 @@ import {
 	withPaidStateOwnership
 } from './state.svelte.ts';
 import {
+	attemptBatchScope,
 	claimStateBatch,
 	stateAttempts,
 	stateContinuationBatches,
@@ -89,6 +89,8 @@ export interface StateAttempt {
 	plan: ReadyStatePlan & { cost: StateGenerationCost };
 	/** Approved in the shown price: measuring the saved State's joints so gear can follow it, with the approving account. */
 	measureJoints?: ApprovedMeasuring;
+	/** The AI app's paid activity its one request is billed to, so the app's approval fences the purchase. */
+	scope?: string;
 	continuation?: {
 		model: StateGenerationModel;
 		description: string;
@@ -127,6 +129,10 @@ export interface PreparedState {
 	jointFit?: { quote: Awaited<ReturnType<typeof quoteItemJoints>>; directions: DirectionName[] };
 	/** Generations included in `cost` to measure the new State's joints once it is saved (joint-follow.md). */
 	measureJoints?: number;
+	/** Priced without measuring the saved State's joints: an AI app buys that as its own priced step. */
+	unmeasured?: true;
+	/** See StateAttempt.scope: only a plan with one request can be bought under it. */
+	scope?: string;
 	parentName?: string;
 }
 
@@ -508,9 +514,20 @@ export async function prepareState(
 	description: string,
 	model: StateGenerationModel,
 	reference?: ImageReference,
-	guided = false
+	guided = false,
+	measure = true
 ): Promise<PreparedState> {
-	return prepareStatePlan(projectId, source, id, description, model, reference, undefined, guided);
+	return prepareStatePlan(
+		projectId,
+		source,
+		id,
+		description,
+		model,
+		reference,
+		undefined,
+		guided,
+		measure
+	);
 }
 
 async function prepareStatePlan(
@@ -521,7 +538,8 @@ async function prepareStatePlan(
 	model: StateGenerationModel,
 	reference?: ImageReference,
 	continuationToken?: string,
-	guided = false
+	guided = false,
+	measure = true
 ): Promise<PreparedState> {
 	assertSelected(projectId);
 	if (!app.key) throw error('Connect to PixelLab to check the route and price.', 'connect');
@@ -555,7 +573,7 @@ async function prepareStatePlan(
 			'PixelLab could not confirm this account. Check your connection and try again.',
 			'connect'
 		);
-	const measureJoints = measuringOf({ endpoint, source });
+	const measureJoints = measure ? measuringOf({ endpoint, source }) : undefined;
 	for (const route of [
 		endpoint,
 		...(jointFit?.quote.generations || measureJoints ? ['/estimate-skeleton'] : [])
@@ -583,6 +601,7 @@ async function prepareStatePlan(
 		cost: withMeasuring(costWithJoints(cost, jointFit), measureJoints),
 		jointFit,
 		...(measureJoints && { measureJoints }),
+		...(!measure && { unmeasured: true as const }),
 		parentName
 	};
 }
@@ -763,7 +782,8 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		description,
 		model,
 		reference,
-		prepared.guided
+		prepared.guided,
+		!prepared.unmeasured
 	);
 	if (
 		fresh.sourceVersion !== prepared.sourceVersion ||
@@ -843,7 +863,7 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		if (!prepared.jointFit && stableStringify(plan) !== stableStringify(prepared.plan))
 			throw changed();
 	}
-	if (!plan) throw changed();
+	if (!plan || (prepared.scope && plan.batches.length !== 1)) throw changed();
 	const attempt: StateAttempt = {
 		token,
 		id,
@@ -852,6 +872,7 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		source: { ...sourceFrame },
 		sourceVersion: source.version,
 		plan,
+		...(prepared.scope && { scope: prepared.scope }),
 		...(prepared.measureJoints && {
 			measureJoints: {
 				generations: prepared.measureJoints,
@@ -1110,7 +1131,7 @@ async function submitStateBatches(
 					false,
 					true,
 					controller.signal,
-					stateBatchScope(attempt.token, index),
+					attemptBatchScope(attempt, index),
 					undefined,
 					projectAdmission
 				)
@@ -1175,9 +1196,7 @@ async function clearStateAttempt(projectId: string, token: string): Promise<void
 	assertSelected(projectId);
 	const attempt = (await db.get<StoredProject>('projects', projectId))?.stateGenerations?.[token];
 	if (!attempt) return;
-	const scopes = new Set(
-		attempt.plan.batches.map((_, index) => stateBatchScope(attempt.token, index))
-	);
+	const scopes = new Set(attempt.plan.batches.map((_, index) => attemptBatchScope(attempt, index)));
 	const records = await db.all<JobRec>('jobs');
 	if (
 		records.some(

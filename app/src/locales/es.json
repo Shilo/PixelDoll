@@ -4560,7 +4560,8 @@
 			"redrawMove": "Redibujar la animación «{move}» de «{character}»",
 			"equipment": "Ajustar «{item}» ({slot}) a la animación «{move}» de «{character}»",
 			"variation": "Previsualizar variantes de «{item}» en la ranura {slot} para «{character}»",
-			"finishVariation": "Finalizar la prueba de «{candidate}» en la ranura {slot} para «{character}»"
+			"finishVariation": "Finalizar la prueba de «{candidate}» en la ranura {slot} para «{character}»",
+			"state": "Generar el estado «{state}» de «{character}»"
 		},
 		"approve": "Aprobar {gens}",
 		"generations": {

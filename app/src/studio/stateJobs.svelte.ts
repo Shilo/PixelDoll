@@ -75,11 +75,13 @@ function track(projectId: string, token: string, id: string, finished: Promise<u
 }
 
 /** Like a Move, a State generates in the background: it is listed under States and announced when it can be reviewed.
- *  Rejects before a drawing attempt starts, so the form can show why. */
+ *  Rejects before a drawing attempt starts, so the form can show why. `finished` settles when its views are back (an AI
+ *  app's paid start waits on it); it is wrapped so this call does not wait for them. */
 export async function generateState(prepared: PreparedState, riding: boolean) {
 	const { token, finished } = await startState(prepared, riding);
 	track(prepared.projectId, token, prepared.id, finished);
 	await refreshStateAttempts(prepared.projectId);
+	return { token, finished };
 }
 
 /** Sends the views an interrupted State never sent, in the background like the first run. */

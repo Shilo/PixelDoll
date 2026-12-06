@@ -26,7 +26,11 @@ const TIPS: [tool: string, tip: string][] = [
 		'prepare_character_reference',
 		'prepare_character_reference opens a Studio draft where the user picks a reference image for create_character.'
 	],
-	['capture_state', 'capture_state saves an existing frame locally.']
+	['capture_state', 'capture_state saves an existing frame locally.'],
+	[
+		'create_state',
+		'create_state draws a new pose or expression as a State (paid), then review_state and accept_state.'
+	]
 ];
 
 export function recipes(has: (tool: string) => boolean, delivery?: string) {

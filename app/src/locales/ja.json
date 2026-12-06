@@ -4445,7 +4445,8 @@
 			"redrawMove": "「{character}」のモーション「{move}」を描き直す",
 			"equipment": "「{character}」のモーション「{move}」に「{item}」（{slot}）を合わせる",
 			"variation": "「{character}」の装備スロット「{slot}」用に「{item}」のバリエーションを試着",
-			"finishVariation": "「{character}」の装備スロット「{slot}」で試着した「{candidate}」を仕上げる"
+			"finishVariation": "「{character}」の装備スロット「{slot}」で試着した「{candidate}」を仕上げる",
+			"state": "「{character}」のステート「{state}」を生成"
 		},
 		"approve": "{gens}を承認",
 		"generations": {

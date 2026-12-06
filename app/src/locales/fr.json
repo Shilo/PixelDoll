@@ -4560,7 +4560,8 @@
 			"redrawMove": "Redessiner l’animation « {move} » de « {character} »",
 			"equipment": "Adapter « {item} » ({slot}) à l’animation « {move} » de « {character} »",
 			"variation": "Prévisualiser les variantes de « {item} » dans l’emplacement {slot} de « {character} »",
-			"finishVariation": "Finaliser l’essai « {candidate} » dans l’emplacement {slot} de « {character} »"
+			"finishVariation": "Finaliser l’essai « {candidate} » dans l’emplacement {slot} de « {character} »",
+			"state": "Générer l’état « {state} » de « {character} »"
 		},
 		"approve": "Autoriser {gens}",
 		"generations": {

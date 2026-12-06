@@ -1,0 +1,184 @@
+// Review tools for a State an AI app bought with create_state. They read and decide Studio's saved attempt with its own
+// review, save and discard; nothing here sends a request or charges. States started in Studio stay with Studio's review.
+import { sha256, stableStringify } from '../../lib/image/hash.ts';
+import { LocalizedError } from '../../lib/message.ts';
+import { cellHash } from '../../lib/rig/rig.ts';
+import { loadProject, type StoredProject } from '../../lib/store/project.ts';
+import { get } from '../../lib/store/db.ts';
+import { doc, openingProjectId, store } from '../state.svelte.ts';
+import {
+	discardState,
+	pendingState,
+	saveState,
+	type StateAttempt,
+	type StateReview
+} from '../stateGeneration.ts';
+import { stateGenerationSource } from '../stateGenerationSource.ts';
+import { refreshStateAttempts } from '../stateJobs.svelte.ts';
+import { stateAttempts } from '../stateRecovery.ts';
+import { ready } from './activity.ts';
+import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
+import { planEvidence, type SheetCell } from './evidence.ts';
+
+const JOINTS =
+	'Joints are not measured for a State an AI app made: worn items without frames for it stay hidden on it until the user fits its joints from Moves in Studio.';
+
+/** Studio reviews and saves States on the open character only. */
+function openCharacter(characterId: unknown) {
+	const id = typeof characterId === 'string' ? characterId : '';
+	if (!id || id !== doc.id || openingProjectId())
+		throw new AgentError(
+			`"${id}" is not the open character ("${doc.id}"). Call open_character first, so the user sees the State.`,
+			'invalid'
+		);
+	if (doc.error || !store.project) throw new AgentError('No character is open.', 'not_ready');
+	return id;
+}
+
+/** This connection's paid attempt for the named State. */
+async function ownAttempt(args: Record<string, unknown>, session?: string) {
+	const characterId = openCharacter(args.characterId);
+	const stateId = typeof args.stateId === 'string' ? args.stateId : '';
+	const record = await get<StoredProject>('projects', characterId);
+	const attempt = stateAttempts(record).find(({ id }) => id === stateId);
+	if (!attempt)
+		throw new AgentError(
+			`No unsaved State "${stateId}" on this character. Check get_activity: a saved State is listed by inspect_character.`,
+			'not_found'
+		);
+	if (!attempt.scope)
+		throw new AgentError(
+			'This State was started in Studio. Ask the user to review it in Studio.',
+			'unsupported'
+		);
+	const { requireDraftOwner } = await import('./paid/index.ts');
+	await requireDraftOwner(attempt.scope, session);
+	return { characterId, stateId, attempt };
+}
+
+/** The views as saved now, or why they cannot be reviewed yet. */
+async function reviewOf(characterId: string, attempt: StateAttempt) {
+	try {
+		const review = await pendingState(characterId, attempt.token);
+		if (!review)
+			throw new AgentError('This State is no longer pending. Check get_activity.', 'not_found');
+		return review;
+	} catch (error) {
+		if (error instanceof LocalizedError)
+			throw new AgentError(
+				`${error.message} Follow get_activity until the State's outcome is review.`,
+				'not_ready'
+			);
+		throw error;
+	}
+}
+
+/** Binds a decision to the exact views reviewed: a retry that read other views is refused. */
+async function candidateIdOf(review: StateReview) {
+	const views = await Promise.all(
+		review.views.map(async ({ direction, image }) => [direction, await cellHash(image)])
+	);
+	return sha256(stableStringify({ token: review.token, views, missing: review.missing }));
+}
+
+const review_state: ToolHandler = async (args, signal, session) => {
+	await ready(signal);
+	const { characterId, stateId, attempt } = await ownAttempt(args, session);
+	const review = await reviewOf(characterId, attempt);
+	checkAbort(signal);
+	const { project } = await loadProject(characterId);
+	const source = stateGenerationSource(project, review.source);
+	const originals = new Map(source?.views.map(({ direction, image }) => [direction, image]));
+	const rows = review.views.map(({ direction, image }) => {
+		const original = originals.get(direction);
+		const cells: SheetCell[] = [
+			{ image: original ?? null, covered: !!original },
+			{ image, covered: true }
+		];
+		return { label: direction, cells };
+	});
+	const data: Record<string, Json> = {
+		characterId,
+		stateId,
+		candidateId: await candidateIdOf(review),
+		prompt: review.description ?? null,
+		source: { clipId: review.source.clip, frame: review.source.frame },
+		// Saving drops these facings and their mirrors; a missing facing is never bought again here.
+		missing: review.missing,
+		// Moved back onto the source's ground line, as Studio's review shows them.
+		regrounded: Object.keys(review.ungrounded),
+		sourceChanged: source?.version !== review.sourceVersion,
+		joints: JOINTS
+	};
+	const requested = Number(args.scale ?? 4);
+	const scale = Number.isInteger(requested) ? Math.min(16, Math.max(1, requested)) : 4;
+	const [first] = review.views;
+	const sheets = planEvidence(
+		[
+			{
+				label: `${stateId}: State review`,
+				kind: 'source',
+				axes: { rows: 'direction', columns: 'image' },
+				columns: ['source', 'state'],
+				rows
+			}
+		],
+		{ w: first.image.w, h: first.image.h },
+		scale
+	);
+	return {
+		data: { ...data, evidence: sheets.map(({ meta }) => meta) },
+		images: sheets.map(({ meta, spec }) => ({
+			label: meta.label,
+			width: meta.width,
+			height: meta.height,
+			scale: meta.scale,
+			page: spec
+		}))
+	};
+};
+
+const accept_state: ToolHandler = async (args, signal, session) => {
+	await ready(signal);
+	const { characterId, stateId, attempt } = await ownAttempt(args, session);
+	const review = await reviewOf(characterId, attempt);
+	if ((await candidateIdOf(review)) !== args.candidateId)
+		throw new AgentError('This State changed. Look at it again with review_state first.', 'busy');
+	checkAbort(signal);
+	try {
+		await saveState(review);
+	} catch (error) {
+		if (error instanceof LocalizedError) throw new AgentError(error.message, 'busy');
+		throw error;
+	}
+	return {
+		data: {
+			saved: true,
+			characterId,
+			stateId,
+			dropped: review.missing,
+			joints: JOINTS
+		}
+	};
+};
+
+const discard_state: ToolHandler = async (args, signal, session) => {
+	await ready(signal);
+	const { characterId, stateId, attempt } = await ownAttempt(args, session);
+	checkAbort(signal);
+	try {
+		await discardState(characterId, attempt.token);
+	} catch (error) {
+		if (error instanceof LocalizedError)
+			throw new AgentError(`${error.message} Follow get_activity, then retry.`, 'busy');
+		throw error;
+	}
+	await refreshStateAttempts(characterId);
+	return { data: { discarded: true, characterId, stateId } };
+};
+
+export const stateTools: Record<string, ToolHandler> = {
+	review_state,
+	accept_state,
+	discard_state
+};

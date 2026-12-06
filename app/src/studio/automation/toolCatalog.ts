@@ -42,7 +42,8 @@ const needsSession = new Set([
 	'pose_equipment',
 	'setup_character_rig',
 	'create_item_variations',
-	'finish_item_variation'
+	'finish_item_variation',
+	'create_state'
 ]);
 
 function withoutReferenceZip(tool: CatalogTool): CatalogTool {

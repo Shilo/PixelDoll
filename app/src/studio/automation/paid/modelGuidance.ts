@@ -69,7 +69,9 @@ const workflows = {
 	variation:
 		'Generate Try On previews before fitting a whole item. Use automatic for multiple looks; review and select one before finishing.',
 	variationFinish:
-		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_candidate.'
+		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_candidate.',
+	state:
+		'Draw a new State (a one-frame pose or expression) by editing a saved frame. capture_state is different: it copies an existing frame for free. The result waits for review: review_state, then accept_state or discard_state.'
 } satisfies Record<Kind, string>;
 
 /** Approximate USD beside a generation count, with its basis. An unknown plan gets no number. */
@@ -87,10 +89,13 @@ export function usdFields(generations: number, key: 'approxUsd' | 'approxMaxUsd'
 }
 
 /** Where a resolved model came from, so an agent can tell a user preference from a route PixelDoll picked. */
-export type DefaultSource = 'explicit' | 'settings' | 'retained' | 'sourceFallback' | 'automatic';
+export type DefaultSource =
+	'explicit' | 'settings' | 'stateSettings' | 'retained' | 'sourceFallback' | 'automatic';
 const defaultReasons: Record<DefaultSource, string> = {
 	explicit: 'The request chose this model.',
 	settings: 'The default from Studio Settings for Moves (Skeleton V3 unless the user changed it).',
+	stateSettings:
+		'The default from Studio Settings for States (Pro unless the user changed it). Pro keeps the pose most consistent across views.',
 	retained: 'Keeps the route this saved Move already uses in these directions.',
 	sourceFallback:
 		'The first model that fits the saved starting pose, its motion and the kept frame count.',
@@ -166,7 +171,6 @@ export interface ModelGuidanceInputs {
 
 const STUDIO_ONLY = [
 	'Character drawing models other than V3 are not available via MCP yet. Use Studio.',
-	'Paid State generation is not available via MCP yet. Use Studio.',
 	'Frame editing is not available via MCP yet. Use Studio.'
 ];
 
@@ -273,6 +277,13 @@ export function modelGuidance(
 				})
 			};
 		}
+		case 'state':
+			return {
+				...base,
+				...(typeof price.model === 'string' && { choice: modelChoice('state', price.model) }),
+				joints:
+					'Studio measures a new State’s joints when it is saved, so worn items follow it. That is a separate paid step AI apps cannot buy yet: until the user fits its joints from Moves in Studio, worn items without frames for this State stay hidden on it.'
+			};
 		case 'variationFinish':
 			return {
 				...base,

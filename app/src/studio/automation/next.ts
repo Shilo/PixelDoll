@@ -31,7 +31,8 @@ const PAID_BY_KIND: Record<string, string> = {
 	move: 'add_move',
 	equipment: 'pose_equipment',
 	variation: 'create_item_variations',
-	variationFinish: 'finish_item_variation'
+	variationFinish: 'finish_item_variation',
+	state: 'create_state'
 };
 /** What a public receipt cannot supply for a new dry run of its kind: the original request's other inputs. */
 const RETRY_NEEDS: Record<string, string> = {
@@ -40,7 +41,8 @@ const RETRY_NEEDS: Record<string, string> = {
 	equipment: 'the same itemId as before',
 	move: 'the same action or prompt (and any options) as before',
 	variation: 'the same slot and prompt as before',
-	variationFinish: 'the same batchId and candidateId as before'
+	variationFinish: 'the same batchId and candidateId as before',
+	state: 'the same name and prompt as before (discard_state the failed one first)'
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
 const MAX_STEPS = 4;
@@ -250,6 +252,25 @@ function reprice(entry: Data, retry: string): NextStep {
 	};
 }
 
+/** A paid State's step: review it, see it saved, or clear a failed one so its name is free to price again. */
+function stateStep(entry: Data, characterId: string): NextStep | undefined {
+	const stateId = str(entry.stateId);
+	if (!stateId) return undefined;
+	if (entry.outcome === 'review')
+		return {
+			tool: 'review_state',
+			why: `Review the new State beside its source, then accept_state with its candidateId, or discard_state. ${REVIEW_ART}`,
+			args: { characterId, stateId }
+		};
+	if (entry.outcome === 'saved') return show(characterId, { move: stateId });
+	if (entry.outcome === 'failed')
+		return {
+			tool: 'discard_state',
+			why: 'The State has no usable views. Tell the user, and ask before pricing it again; discarding frees its name.',
+			args: { characterId, stateId }
+		};
+}
+
 /** One step per settled receipt: what the user reviews or sees next. */
 function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 	const work = (
@@ -277,6 +298,8 @@ function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 				args: { activityId: entry.activityId!, characterId }
 			});
 		else if (entry.ownedByThisConnection === false && LIVE.has(String(outcome))) continue;
+		else if (entry.kind === 'state' && characterId && stateStep(entry, characterId))
+			steps.push(stateStep(entry, characterId)!);
 		else if (outcome === 'review' && entry.kind === 'move' && characterId)
 			steps.push({
 				tool: 'render_frames',
@@ -419,6 +442,16 @@ export function nextSteps(
 			},
 			exportStep(characterId, delivery)
 		];
+	else if (tool === 'review_state' && str(data.candidateId) && characterId)
+		steps = [
+			{
+				tool: 'accept_state',
+				why: `Save the State if it looks right; otherwise discard_state. ${REVIEW_ART}`,
+				args: { characterId, stateId: data.stateId as Json, candidateId: data.candidateId }
+			}
+		];
+	else if (tool === 'accept_state' && characterId && str(data.stateId))
+		steps = [show(characterId, { move: data.stateId })];
 	else if (tool === 'accept_move' && characterId)
 		steps = [
 			{

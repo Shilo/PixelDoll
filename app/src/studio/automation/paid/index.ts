@@ -65,6 +65,7 @@ import {
 import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
 import { accountUsd, modelGuidance, usdFields } from './modelGuidance.ts';
 import { planQuote } from './quote.ts';
+import { stateOutcome } from './stateOutcome.ts';
 
 import {
 	AutomaticGrant,
@@ -461,8 +462,13 @@ async function observed(
 	const body = m?.items.find((item) => item.id === m.rig.baseItem);
 	const recorded = (source: Provenance) => provenanceRecorded(jobs, source);
 	const directions = (receipt.price.directions ?? []) as DirectionName[];
+	const state =
+		kind === 'state'
+			? stateOutcome(rec, activityId, receipt.targetId, jobs, active.has(activityId))
+			: undefined;
 	let outcome: Outcome = receipt.outcome;
-	if (kind === 'character' && m) outcome = 'created';
+	if (state) outcome = state;
+	else if (kind === 'character' && m) outcome = 'created';
 	else if (kind === 'setup' && rec?.setupReceipt === activityId) outcome = 'saved';
 	else if (keptVariation) outcome = 'saved';
 	else if (
@@ -1537,5 +1543,6 @@ export const paidTools = {
 	),
 	finish_item_variation: handler('variationFinish', async (args) =>
 		(await import('./variationPlans.ts')).finishPlan(args)
-	)
+	),
+	create_state: handler('state', async (args) => (await import('./statePlans.ts')).statePlan(args))
 } satisfies Record<string, ToolHandler>;

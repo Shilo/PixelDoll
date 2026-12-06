@@ -4445,7 +4445,8 @@
 			"redrawMove": "重绘“{character}”的“{move}”动作",
 			"equipment": "将“{item}”（{slot}）适配到“{character}”的“{move}”动作",
 			"variation": "在“{character}”的{slot}装备栏中预览“{item}”的变体",
-			"finishVariation": "完成“{character}”在{slot}装备栏中试穿的“{candidate}”"
+			"finishVariation": "完成“{character}”在{slot}装备栏中试穿的“{candidate}”",
+			"state": "为“{character}”生成“{state}”状态"
 		},
 		"approve": "批准 {gens}",
 		"generations": {

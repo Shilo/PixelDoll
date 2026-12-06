@@ -43,7 +43,7 @@ test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 });
 
 test('every dry run says it submits nothing, names remote checks and lists Studio-only work', () => {
-	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation'];
+	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation', 'state'];
 	for (const kind of kinds) {
 		const guide = modelGuidance(kind, {}, false, {});
 		expect(guide.dryRun).toEqual({
@@ -51,9 +51,9 @@ test('every dry run says it submits nothing, names remote checks and lists Studi
 			remoteVerification: null,
 			text: 'This dry run submitted no generation and spent no credits.'
 		});
-		expect(guide.studioOnly.join(' ')).toMatch(
-			/models other than V3.*State generation.*Frame editing/
-		);
+		// Paid States are available via MCP (create_state), so they are no longer listed as Studio-only.
+		expect(guide.studioOnly.join(' ')).toMatch(/models other than V3.*Frame editing/);
+		expect(guide.studioOnly.join(' ')).not.toMatch(/State generation/);
 	}
 	const linked = modelGuidance('move', {}, false, {
 		remoteVerification: 'It read the linked PixelLab character with free GET requests.',

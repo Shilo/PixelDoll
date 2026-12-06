@@ -4445,7 +4445,8 @@
 			"redrawMove": "Gambar ulang animasi “{move}” untuk “{character}”",
 			"equipment": "Sesuaikan “{item}” ({slot}) dengan animasi “{move}” untuk “{character}”",
 			"variation": "Pratinjau variasi “{item}” di slot {slot} untuk “{character}”",
-			"finishVariation": "Selesaikan hasil uji pakai “{candidate}” di slot {slot} untuk “{character}”"
+			"finishVariation": "Selesaikan hasil uji pakai “{candidate}” di slot {slot} untuk “{character}”",
+			"state": "Buat keadaan “{state}” untuk “{character}”"
 		},
 		"approve": "Setujui {gens}",
 		"generations": {

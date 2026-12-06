@@ -176,7 +176,7 @@ test('a dry run quotes the Studio preview and never reaches the send', async () 
 				summary: expect.stringMatching(/^Pro Flash for 1 Try On look in the head category\. /)
 			},
 			dryRun: { submitsGeneration: false, remoteVerification: null },
-			studioOnly: expect.arrayContaining([expect.stringContaining('State generation')])
+			studioOnly: expect.arrayContaining([expect.stringContaining('Frame editing')])
 		}
 	});
 	expect(fixture.quote).toHaveBeenCalledWith('head', 1, false, 'automatic');
