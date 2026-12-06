@@ -473,8 +473,6 @@ can lose unexported work.
   free stage height instead of 60% (Characters) and slightly less than 75% on Customize.
 - Windows shorter than about 250 px (for example 320×240) hide the equipment panel until the window grows, so only the
   stage and playback remain.
-- In short phone landscape (568×320) the Preview notice spans the width under the header and covers the Characters
-  search box until it is dismissed.
 - Side-panel landscape sizes (844×390, 667×375, 568×320) shift the world image off-center when centering it on the
   character would need more than 1.3× upscaling; the horizon still stays at eye level.
 

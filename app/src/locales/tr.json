@@ -938,9 +938,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Çalışma alanı kopyası · PixelDoll",
-		"previewTitle": "Ön sürüm · v{version}",
-		"previewRisk": "Kayıtlı karakterler güncellemelerden sonra çalışmayabilir.",
-		"previewBackupDescription": "Karakterlerinizin ve çizimlerinizin yerel bir kopyasını saklayın.",
 		"youReOfflineEditAndExportLocally": "Çevrimdışısınız. Yerel olarak düzenleyebilir ve dışa aktarabilirsiniz.",
 		"titleInspectCharacter": "Kareleri görüntüle",
 		"titleWorkspaceCopy": "Çalışma alanı kopyası",
@@ -3441,7 +3438,6 @@
 	},
 	"versionRow": {
 		"development": "Geliştirme",
-		"preRelease": "Ön sürüm",
 		"openSource": "Açık kaynak",
 		"description": "2B oyun karakterlerinizi piksel hassasiyetinde bir kâğıt bebek gibi giydirin. Karelerle hizalanmış, değiştirilebilir ekipman katmanları oluşturun ve bunları istediğiniz oyun motoruna aktarın.",
 		"viewCommit": "Commit’i görüntüle",

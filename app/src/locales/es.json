@@ -938,9 +938,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Copia del espacio de trabajo · PixelDoll",
-		"previewTitle": "Versión preliminar · v{version}",
-		"previewRisk": "Los personajes guardados pueden dejar de funcionar tras las actualizaciones.",
-		"previewBackupDescription": "Conserva una copia local de tus personajes e ilustraciones.",
 		"youReOfflineEditAndExportLocally": "No tienes conexión. Edita y exporta en local.",
 		"titleInspectCharacter": "Ver fotogramas",
 		"titleWorkspaceCopy": "Copia del espacio de trabajo",
@@ -3441,7 +3438,6 @@
 	},
 	"versionRow": {
 		"development": "Desarrollo",
-		"preRelease": "Versión preliminar",
 		"openSource": "Código abierto",
 		"description": "Viste a tus personajes de videojuegos 2D con capas de papel recortable precisas al píxel. Genera capas de equipamiento intercambiables y alineadas fotograma a fotograma y expórtalas a cualquier motor de videojuegos.",
 		"viewCommit": "Ver commit",

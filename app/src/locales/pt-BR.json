@@ -938,9 +938,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Cópia do espaço de trabalho · PixelDoll",
-		"previewTitle": "Versão preliminar · v{version}",
-		"previewRisk": "Personagens salvos podem parar de funcionar após atualizações.",
-		"previewBackupDescription": "Guarde uma cópia local dos seus personagens e das suas artes.",
 		"youReOfflineEditAndExportLocally": "Você está offline. Edite e exporte neste dispositivo.",
 		"titleInspectCharacter": "Ver quadros",
 		"titleWorkspaceCopy": "Cópia do espaço de trabalho",
@@ -3449,7 +3446,6 @@
 	},
 	"versionRow": {
 		"development": "Desenvolvimento",
-		"preRelease": "Pré-lançamento",
 		"openSource": "Código aberto",
 		"description": "Vista seus personagens de jogos 2D com camadas de boneca de papel precisas até o pixel. Gere camadas de equipamentos intercambiáveis e alinhadas quadro a quadro e exporte-as para qualquer motor de jogos.",
 		"viewCommit": "Ver commit",

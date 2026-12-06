@@ -938,9 +938,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Arbeitsbereichskopie · PixelDoll",
-		"previewTitle": "Vorabversion · v{version}",
-		"previewRisk": "Gespeicherte Figuren funktionieren nach Updates möglicherweise nicht mehr.",
-		"previewBackupDescription": "Bewahre eine lokale Kopie deiner Figuren und Grafiken auf.",
 		"youReOfflineEditAndExportLocally": "Du bist offline. Bearbeiten und Exportieren geht weiterhin lokal.",
 		"titleInspectCharacter": "Frames ansehen",
 		"titleWorkspaceCopy": "Arbeitsbereichskopie",
@@ -3441,7 +3438,6 @@
 	},
 	"versionRow": {
 		"development": "Entwicklung",
-		"preRelease": "Vorabversion",
 		"openSource": "Quellcode",
 		"description": "Kleide deine 2D-Spielfiguren mit pixelgenauen Papierpuppen-Ebenen ein. Erstelle austauschbare, an den Einzelbildern ausgerichtete Ausrüstungsebenen und exportiere sie in jede Spiel-Engine.",
 		"viewCommit": "Commit ansehen",

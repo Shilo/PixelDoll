@@ -938,9 +938,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Workspace copy · PixelDoll",
-		"previewTitle": "Pre-release · v{version}",
-		"previewRisk": "Saved characters may stop working after updates.",
-		"previewBackupDescription": "Keep a local copy of your characters and artwork.",
 		"youReOfflineEditAndExportLocally": "You’re offline. Edit and export locally.",
 		"titleInspectCharacter": "View frames",
 		"titleWorkspaceCopy": "Workspace copy",
@@ -3443,7 +3440,6 @@
 	},
 	"versionRow": {
 		"development": "Development",
-		"preRelease": "Pre-release",
 		"openSource": "Open source",
 		"description": "Dress up your 2D game characters with pixel-perfect paper dolling. Generate swappable, frame-aligned equipment layers and export them to any game engine.",
 		"viewCommit": "View commit",

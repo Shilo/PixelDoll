@@ -914,9 +914,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "工作区副本 · PixelDoll",
-		"previewTitle": "预发布版 · v{version}",
-		"previewRisk": "已保存的角色可能在更新后无法使用。",
-		"previewBackupDescription": "在本地保留角色和美术素材的副本。",
 		"youReOfflineEditAndExportLocally": "你处于离线状态。可在本地编辑和导出。",
 		"titleInspectCharacter": "查看帧",
 		"titleWorkspaceCopy": "工作区副本",
@@ -3355,7 +3352,6 @@
 	},
 	"versionRow": {
 		"development": "开发版",
-		"preRelease": "预发行版",
 		"openSource": "开源代码",
 		"description": "像装扮纸娃娃一样，为 2D 游戏角色进行像素级换装。生成逐帧对齐、可替换的装备图层，并导出到任意游戏引擎。",
 		"viewCommit": "查看提交",

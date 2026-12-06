@@ -100,7 +100,7 @@ export interface Problem {
 export interface ReportEnvironment {
 	version: string;
 	commit: string;
-	/** development, pre-release or stable. */
+	/** development or stable. */
 	channel: string;
 	userAgent: string;
 	/** navigator.userAgentData brands, when the browser has them. */
@@ -609,14 +609,14 @@ export function screenClassOf(env: ReportEnvironment): string {
 }
 
 /** This browser's allow-listed environment. `locale` is the app's active language. */
-export function browserEnvironment(locale: string, preRelease: boolean): ReportEnvironment {
+export function browserEnvironment(locale: string): ReportEnvironment {
 	const nav = navigator as Navigator & {
 		userAgentData?: { brands?: { brand: string; version: string }[] };
 	};
 	return {
 		version: __APP_VERSION__,
 		commit: __APP_COMMIT__,
-		channel: import.meta.env.DEV ? 'development' : preRelease ? 'pre-release' : 'stable',
+		channel: import.meta.env.DEV ? 'development' : 'stable',
 		userAgent: nav.userAgent,
 		brands: nav.userAgentData?.brands,
 		locale,

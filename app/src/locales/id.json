@@ -914,9 +914,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Salinan ruang kerja · PixelDoll",
-		"previewTitle": "Prarilis · v{version}",
-		"previewRisk": "Karakter tersimpan mungkin tidak bisa digunakan setelah pembaruan.",
-		"previewBackupDescription": "Simpan salinan lokal karakter dan karya Anda.",
 		"youReOfflineEditAndExportLocally": "Anda sedang offline. Edit dan ekspor secara lokal.",
 		"titleInspectCharacter": "Lihat frame",
 		"titleWorkspaceCopy": "Salinan ruang kerja",
@@ -3355,7 +3352,6 @@
 	},
 	"versionRow": {
 		"development": "Pengembangan",
-		"preRelease": "Prarilis",
 		"openSource": "Sumber terbuka",
 		"description": "Dandani karakter game 2D dengan lapisan boneka kertas yang presisi hingga ke piksel. Buat lapisan perlengkapan yang dapat ditukar dan selaras di setiap bingkai, lalu ekspor ke mesin game apa pun.",
 		"viewCommit": "Lihat commit",

@@ -18,7 +18,6 @@
 	import { checkForUpdate, pwa, requestUpdate } from '../lib/pwa.ts';
 	import { updateNotice } from './updateNotice.svelte.ts';
 	import PendingIndicator from './PendingIndicator.svelte';
-	import { PRE_RELEASE } from './previewNotice.ts';
 	import { toast } from './state.svelte.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
@@ -30,13 +29,8 @@
 	const id = $props.id();
 	const externalHint = `${id}-external`;
 	const statusId = `${id}-update-status`;
-	const modeKey = import.meta.env.DEV
-		? 'versionRow.development'
-		: PRE_RELEASE
-			? 'versionRow.preRelease'
-			: undefined;
 	const version = $derived(t('toolbar.version', { version: __APP_VERSION__ }));
-	const mode = $derived(modeKey ? t(modeKey) : undefined);
+	const mode = $derived(import.meta.env.DEV ? t('versionRow.development') : undefined);
 	const ready = $derived($pwa.ready ? $pwa.available : null);
 	const checking = $derived($pwa.checking && !ready);
 	const updateAction = $derived(

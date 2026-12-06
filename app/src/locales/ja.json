@@ -914,9 +914,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "ワークスペースのコピー・PixelDoll",
-		"previewTitle": "プレリリース版・v{version}",
-		"previewRisk": "保存したキャラクターは、アップデート後に動作しなくなる場合があります。",
-		"previewBackupDescription": "キャラクターとイラストのコピーを手元に保存できます。",
 		"youReOfflineEditAndExportLocally": "オフラインです。ローカルで編集とエクスポートができます。",
 		"titleInspectCharacter": "フレームを表示",
 		"titleWorkspaceCopy": "ワークスペースのコピー",
@@ -3355,7 +3352,6 @@
 	},
 	"versionRow": {
 		"development": "開発版",
-		"preRelease": "プレリリース",
 		"openSource": "ソースコード",
 		"description": "ピクセル単位でぴったり合う着せ替えで、2Dゲームのキャラクターを装飾できます。フレームごとに位置を合わせた交換可能な装備レイヤーを生成し、任意のゲームエンジンに書き出せます。",
 		"viewCommit": "コミットを表示",

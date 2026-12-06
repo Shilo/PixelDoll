@@ -337,9 +337,6 @@
 		gap: 8px;
 		margin-block-start: 6px;
 	}
-	.toast :global(.toast-actions > .compact-backup) {
-		margin-block-start: 0;
-	}
 	@media (pointer: coarse) {
 		.toast-controls-only {
 			pointer-events: none;

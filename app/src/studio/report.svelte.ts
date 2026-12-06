@@ -13,7 +13,6 @@ import { englishMessage } from '../lib/report/english.ts';
 import { queueErrorParts, type JobRec } from '../lib/pixellab/queue.ts';
 import { app } from '../lib/app.svelte.ts';
 import type { Message } from '../lib/message.ts';
-import { PRE_RELEASE } from './previewNotice.ts';
 import { captureProblem } from './problemCapture.svelte.ts';
 import { settledAt } from './trail.svelte.ts';
 
@@ -25,7 +24,7 @@ export const reportDialog = $state({ report: null as ProblemReport | null });
  *  moment's page state: that describes the press, not the failure. */
 export function reportProblem(problem: Problem) {
 	reportDialog.report = buildReport(captureProblem(problem, problem.failedAt, false), {
-		env: browserEnvironment(getLocale() || 'en', PRE_RELEASE),
+		env: browserEnvironment(getLocale() || 'en'),
 		english: englishMessage,
 		// The folder of the page, so a copy served from a subpath still finds its own files.
 		base: new URL('.', location.href).href.replace(/\/$/, ''),
