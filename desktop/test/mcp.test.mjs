@@ -1763,7 +1763,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		await until('native ZIP folder revoked', async () => (await cdp.invoke('desktop_import_folder_status')) === null);
 		// Put the ZIP back at its original path so revocation alone blocks the pending write.
 		await rename(movedFolderPath, nativeFolderPath);
-		errorMatching(await runTool(b, 'restore_library_backup', { planId: revoked.planId }), /choose the folder/i);
+	errorMatching(await runTool(b, 'restore_library_backup', { planId: revoked.planId }), /preview the backup again/i);
 		assert.deepEqual(await listLibrary(), revoked.library, 'A revoked restore leaves the absent character unrestored.');
 		errorMatching(await runTool(b, 'inspect_local_character_zip', nativeInput), /choose the folder/i);
 		errorMatching(await runTool(b, 'create_character', referenceQuote), /choose the folder/i);

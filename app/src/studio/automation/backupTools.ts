@@ -198,11 +198,13 @@ export const restoreLibraryBackup: ToolHandler = async (args, signal, session) =
 			reviewed.commit &&
 			error instanceof AgentError &&
 			(error.code === 'needs_user' || error.code === 'not_ready')
-		)
+		) {
+			checkAbort(signal);
 			throw new AgentError(
-				'Preview the backup again using the current approved folder. If the folder is unavailable, ask the user to choose it in Settings > AI apps.',
+				'Preview the backup again using the current approved folder. If access is unavailable, ask the user to reconnect or choose the folder in Settings > AI apps.',
 				error.code
 			);
+		}
 		throw error;
 	}
 	if (result.added.length) await refreshRestoredLibrary();
