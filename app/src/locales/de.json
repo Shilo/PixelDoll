@@ -93,6 +93,7 @@
 		"scopeDebug": "Gespeicherte Figuren, Grafiken, archivierte Daten und Debugging-Details sichern.",
 		"debugNotSaved": "Der Browser konnte diese Einstellung nicht speichern.",
 		"backup": "Bibliothek sichern",
+		"downloadBackup": "Backup herunterladen",
 		"originals": "Originalgenerierungen herunterladen",
 		"originalsHint": "Die Rohbilder, die PixelLab für gespeicherte Charaktere zurückgegeben hat, bevor PixelDoll sie verarbeitet hat, mit den Anfragen, die sie gekauft haben. Nur Anfragen, die noch auf diesem Gerät gespeichert sind, werden einbezogen.",
 		"originalsName": "Originalgenerierungen",
@@ -4564,10 +4565,10 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Die Cloud-Synchronisierung sichert deine Figuren und hält sie auf allen Geräten auf dem neuesten Stand.",
-			"setup": "Cloud-Synchronisierung einrichten",
-			"later": "Nicht jetzt",
-			"stop": "Nicht mehr erinnern",
+			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
+			"action": "Cloud-Sync",
+			"later": "Später erinnern",
+			"stop": "Nicht erinnern",
 			"enable": "Erinnerungen zur Cloud-Synchronisierung wieder anzeigen"
 		},
 		"downloaded": "Bei dieser Synchronisierung heruntergeladene Ausrüstung: {count}",

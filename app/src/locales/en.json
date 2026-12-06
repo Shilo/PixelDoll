@@ -93,6 +93,7 @@
 		"scopeDebug": "Back up saved characters, artwork, archived data, and debugging details.",
 		"debugNotSaved": "The browser could not save this setting.",
 		"backup": "Back up library",
+		"downloadBackup": "Download backup",
 		"originals": "Download original generations",
 		"originalsHint": "The raw images PixelLab returned for saved characters, before PixelDoll processed them, with the requests that bought them. Only requests still kept on this device are included.",
 		"originalsName": "original generations",
@@ -4567,10 +4568,10 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Cloud Sync backs up your characters and keeps them up to date across devices.",
-			"setup": "Set up\nCloud Sync",
-			"later": "Not now",
-			"stop": "Don’t remind me",
+			"body": "Save online backups and use your characters across devices.",
+			"action": "Cloud Sync",
+			"later": "Remind me later",
+			"stop": "Don’t remind",
 			"enable": "Show Cloud Sync reminders again"
 		},
 		"downloaded": "Items downloaded this sync: {count}",

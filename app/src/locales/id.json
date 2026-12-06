@@ -89,6 +89,7 @@
 		"scopeDebug": "Cadangkan karakter, artwork, data arsip, dan detail debugging.",
 		"debugNotSaved": "Browser tidak dapat menyimpan pengaturan ini.",
 		"backup": "Cadangkan pustaka",
+		"downloadBackup": "Unduh cadangan",
 		"originals": "Unduh hasil asli",
 		"originalsHint": "Gambar mentah yang dikembalikan PixelLab untuk karakter tersimpan, sebelum diproses PixelDoll, beserta permintaan yang membelinya. Hanya permintaan yang masih tersimpan di perangkat ini yang disertakan.",
 		"originalsName": "hasil asli",
@@ -4441,10 +4442,10 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Sinkronisasi Cloud mencadangkan karakter Anda dan menjaganya tetap terkini di semua perangkat Anda.",
-			"setup": "Siapkan Sinkronisasi Cloud",
-			"later": "Nanti",
-			"stop": "Jangan ingatkan lagi",
+			"body": "Cadangkan karakter secara online dan gunakan di perangkat lain.",
+			"action": "Sinkronisasi Cloud",
+			"later": "Ingatkan saya nanti",
+			"stop": "Jangan ingatkan",
 			"enable": "Tampilkan lagi pengingat Sinkronisasi Cloud"
 		},
 		"downloaded": "Item yang diunduh pada sinkronisasi ini: {count}",

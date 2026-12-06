@@ -124,6 +124,7 @@
 		return () => window.removeEventListener('beforeunload', warn);
 	});
 
+	let backingUp = $state(false);
 	let cloudReminderReady = $state(false);
 	const cloudReminder = $derived(
 		cloudReminderReady &&
@@ -583,7 +584,10 @@
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
 		</div>{/if}
-	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast {cloudReminder} />{/if}
+	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast
+			{cloudReminder}
+			bind:backingUp
+		/>{/if}
 
 	{#if ui.sheet === 'inspect'}<Lazy load={parts.notes} />{/if}
 	{#if ui.sheet === 'connect'}<Lazy load={parts.connect} />{/if}

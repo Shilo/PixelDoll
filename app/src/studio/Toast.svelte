@@ -6,16 +6,19 @@
 	import { t } from 'svelte-whisper';
 	import { ui, activateToast, dismissToast, pauseToast, resumeToast } from './state.svelte.ts';
 	import { experience, experienceLayout } from './experience/state.svelte.ts';
-	import { rememberActivation, restoreTrigger } from './experience/focus.ts';
+	import { restoreTrigger } from './experience/focus.ts';
 	import { updateNotice } from './updateNotice.svelte.ts';
 	import PwaNotice from './PwaNotice.svelte';
 	import { pwa } from '../lib/pwa.ts';
 	import PendingIndicator from './PendingIndicator.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { snoozeCloudSyncReminder, stopCloudSyncReminders } from './cloudSyncReminder.svelte.ts';
-	import { openSettings } from './settingsNavigation.svelte.ts';
+	import BackupNoticeActions from './BackupNoticeActions.svelte';
 
-	let { cloudReminder = false }: { cloudReminder?: boolean } = $props();
+	let {
+		cloudReminder = false,
+		backingUp = $bindable(false)
+	}: { cloudReminder?: boolean; backingUp?: boolean } = $props();
 	let host = $state<HTMLDivElement>();
 	let hidden = $state(document.hidden);
 	const showUpdate = $derived(updateNotice.visible && !updateNotice.aboutOpen);
@@ -27,9 +30,14 @@
 	$effect(() => {
 		void ui.toast;
 		void showUpdate;
-		const label = t('toast.dismiss');
-		for (const button of host?.querySelectorAll('.bu-notice-dismiss') ?? [])
-			button.setAttribute('aria-label', label);
+		void showCloudReminder;
+		const dismiss = t('toast.dismiss');
+		const remindLater = t('cloudSync.reminder.later');
+		for (const button of host?.querySelectorAll('.bu-notice-dismiss') ?? []) {
+			const reminder = button.closest('.cloud-reminder');
+			button.setAttribute('aria-label', reminder ? remindLater : dismiss);
+			if (reminder) button.setAttribute('title', remindLater);
+		}
 	});
 	const toastId = $props.id();
 	$effect(() => {
@@ -64,15 +72,6 @@
 	});
 	function restoreNoticeFocus() {
 		if (host?.contains(document.activeElement)) restoreTrigger(focusFrom);
-	}
-	function setupCloudSync() {
-		const trigger =
-			focusFrom ??
-			document.querySelector<HTMLElement>(
-				'.experience-header [popovertarget="experience-options"]'
-			);
-		if (trigger) rememberActivation(trigger);
-		openSettings('cloud', 'cloud-sync');
 	}
 	function dismissCloudReminder(permanently: boolean) {
 		restoreNoticeFocus();
@@ -159,18 +158,6 @@
 	const showCloudReminder = $derived(
 		cloudReminder && !ui.toast && !updateNotice.visible && !hidden && place.height >= 84
 	);
-	let cloudReminderScrolls = $state(false);
-	$effect(() => {
-		const region = host;
-		const notice = showCloudReminder && region?.querySelector('.cloud-reminder');
-		if (!region || !notice) return;
-		const measure = () => (cloudReminderScrolls = region.scrollHeight > region.clientHeight);
-		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(region);
-		observer.observe(notice);
-		return () => observer.disconnect();
-	});
 	onDestroy(() => {
 		resumeToast('pointer');
 		resumeToast('focus');
@@ -179,6 +166,7 @@
 </script>
 
 {#snippet pendingIndicator()}<PendingIndicator />{/snippet}
+{#snippet cloudIndicator()}<Cloud size={20} />{/snippet}
 
 <svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
 <svelte:window bind:innerWidth={viewportWidth} bind:innerHeight={viewportHeight} />
@@ -186,7 +174,7 @@
 	<div
 		class="toast bu-toast-region"
 		class:toast-controls-only={typeof ui.toast === 'function' && !showUpdate}
-		class:cloud-reminder-controls-only={showCloudReminder && !cloudReminderScrolls}
+		class:cloud-reminder-controls-only={showCloudReminder}
 		data-placement="top"
 		style:--bu-toast-top="{place.top}px"
 		style:--bu-toast-center="{place.center}px"
@@ -246,31 +234,14 @@
 			</Notice>{/if}
 		{#if showUpdate}<PwaNotice ondismiss={restoreNoticeFocus} />{/if}
 		{#if showCloudReminder}
-			<Notice class="bu-toast cloud-reminder" tone="info" size="compact">
-				<span role="status">{t('cloudSync.reminder.body')}</span>
-				<div class="cloud-reminder-actions">
-					<button
-						type="button"
-						class="bu-action btn sm"
-						data-variant="outline"
-						onclick={setupCloudSync}
-					>
-						<Cloud size={14} aria-hidden="true" />
-						<span>{t('cloudSync.reminder.setup')}</span>
-					</button>
-					<button
-						type="button"
-						class="bu-action btn sm"
-						data-variant="quiet"
-						onclick={() => dismissCloudReminder(false)}>{t('cloudSync.reminder.later')}</button
-					>
-					<button
-						type="button"
-						class="bu-action btn sm"
-						data-variant="quiet"
-						onclick={() => dismissCloudReminder(true)}>{t('cloudSync.reminder.stop')}</button
-					>
-				</div>
+			<Notice
+				class="bu-toast cloud-reminder"
+				tone="info"
+				indicator={cloudIndicator}
+				ondismiss={() => dismissCloudReminder(false)}
+			>
+				<span class="cloud-reminder-message" role="status">{t('cloudSync.reminder.body')}</span>
+				<BackupNoticeActions bind:pending={backingUp} onstop={() => dismissCloudReminder(true)} />
 			</Notice>
 		{/if}
 	</div>
@@ -283,52 +254,49 @@
 	.cloud-reminder-controls-only :global(button) {
 		pointer-events: auto;
 	}
-	.toast :global(.cloud-reminder) {
+	.toast:has(:global(.backup-notice-actions)) {
+		inline-size: min(var(--bu-toast-max, 420px), var(--bu-toast-room));
+	}
+	.toast :global(.bu-toast.cloud-reminder) {
 		align-items: flex-start;
 	}
-	.cloud-reminder-actions {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 0.65fr) minmax(0, 1fr);
-		align-items: center;
-		gap: 4px;
-		margin-block-start: 6px;
-		/* Give the actions the width below the compact notice's 16px indicator and 8px gap. */
-		margin-inline-start: calc(-1 * var(--bu-space-6));
+	.toast :global(.bu-toast.cloud-reminder > .bu-notice-dismiss) {
+		position: absolute;
+		inset-block-start: var(--bu-space-1);
+		inset-inline-end: var(--bu-space-1);
+		margin: 0;
 	}
-	.cloud-reminder-actions > button {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 4px;
-		min-inline-size: 0;
-		inline-size: 100%;
-		block-size: auto;
-		min-block-size: var(--ctl-h);
-		padding-block: 4px;
-		padding-inline: 6px;
-		white-space: normal;
-		overflow-wrap: anywhere;
-		hyphens: auto;
-		text-wrap: balance;
-		text-align: center;
+	.cloud-reminder-message {
+		display: flow-root;
 	}
-	.cloud-reminder-actions > button :global(svg) {
-		flex: none;
-		inline-size: 14px;
-		block-size: 14px;
+	.cloud-reminder-message::before {
+		content: '';
+		float: inline-end;
+		inline-size: 44px;
+		block-size: 36px;
 	}
-	.cloud-reminder-actions > button:first-child {
-		justify-content: start;
-		gap: var(--bu-space-2);
-		line-height: var(--bu-line-height);
-		text-align: start;
+	.toast :global(.bu-toast.cloud-reminder > .bu-notice-dismiss) {
+		min-inline-size: 44px;
+		min-block-size: 44px;
 	}
-	.cloud-reminder-actions > button:first-child > span {
-		white-space: pre-line;
+	/* The zoom toolbar shares the reminder's top-right corner on short or narrow screens. */
+	:global(.studio-app:has(.scene-zoom))
+		.toast
+		:global(.bu-toast.cloud-reminder > .bu-notice-dismiss) {
+		inset-block: auto var(--bu-space-3);
+		inset-inline-end: var(--bu-space-3);
 	}
-	.cloud-reminder-actions > button:last-child {
-		justify-content: end;
-		text-align: end;
+	:global(.studio-app:has(.scene-zoom)) .cloud-reminder-message::before {
+		display: none;
+	}
+	:global(.studio-app:has(.scene-zoom)) .toast :global(.cloud-reminder .backup-notice-actions) {
+		margin-inline-end: 44px;
+	}
+	@media (max-width: 420px) {
+		.toast :global(.bu-toast.cloud-reminder) {
+			gap: var(--bu-space-2);
+			padding-inline: var(--bu-space-3);
+		}
 	}
 	.toast :global(.toast-actions) {
 		display: flex;

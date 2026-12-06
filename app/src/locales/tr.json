@@ -93,6 +93,7 @@
 		"scopeDebug": "Kayıtlı karakterleri, çizimleri, arşivlenmiş verileri ve hata ayıklama ayrıntılarını yedekle.",
 		"debugNotSaved": "Tarayıcı bu ayarı kaydedemedi.",
 		"backup": "Kitaplığı yedekle",
+		"downloadBackup": "Yedeği indir",
 		"originals": "Orijinal üretimleri indir",
 		"originalsHint": "PixelLab’in kayıtlı karakterler için PixelDoll işlemeden önce döndürdüğü ham görseller ve bunları satın alan istekler. Yalnızca bu cihazda hâlâ saklanan istekler eklenir.",
 		"originalsName": "orijinal üretimler",
@@ -4564,9 +4565,9 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Bulut Eşitleme, karakterlerinizi yedekler ve tüm cihazlarınızda güncel tutar.",
-			"setup": "Bulut Eşitlemeyi ayarla",
-			"later": "Şimdi değil",
+			"body": "Çevrimiçi yedek alın ve karakterlerinizi diğer cihazlarınızda kullanın.",
+			"action": "Bulut Eşitleme",
+			"later": "Daha sonra hatırlat",
 			"stop": "Bir daha hatırlatma",
 			"enable": "Bulut Eşitleme hatırlatıcılarını yeniden göster"
 		},
