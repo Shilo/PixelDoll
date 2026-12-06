@@ -29,7 +29,7 @@ import {
 	type SubmitResponse,
 	type Usage
 } from './routes.ts';
-import { planCapacity, requestedSlots } from './capacity.ts';
+import { endpointLimit, planCapacity, requestedSlots } from './capacity.ts';
 import { PLAN_JOB_LIMITS, planRestriction, requestTier } from './plans.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { base64ToBytes, bytesToBase64, pngSize } from '../image/png.ts';
@@ -2189,6 +2189,9 @@ export class Queue {
 			now >= this.capacityRetryAt
 		) {
 			let active = this.activeSlots();
+			const sending = new Map<string, number>();
+			for (const r of this.recs.values())
+				if (r.state === 'submitting') sending.set(r.endpoint, (sending.get(r.endpoint) ?? 0) + 1);
 			const key = this.key;
 			const revision = this.keyRevision;
 			for (const r of [...this.recs.values()].sort((a, b) => a.createdAt - b.createdAt)) {
@@ -2226,6 +2229,9 @@ export class Queue {
 				const slots = requestedSlots(r.endpoint, r.params);
 				// A request needing more slots than the plan allows runs alone; the server is the final authority on acceptance.
 				if (active && active + slots > this.concurrency) continue;
+				const endpointSending = sending.get(r.endpoint) ?? 0;
+				if (endpointSending >= endpointLimit(r.endpoint)) continue;
+				sending.set(r.endpoint, endpointSending + 1);
 				active += slots;
 				const probe = this.throttled ? {} : null;
 				if (probe) this.capacityProbe = probe;
@@ -2458,7 +2464,7 @@ export class Queue {
 					await cancelBeforeSend();
 					return;
 				}
-				// A missing or refused response cannot justify refunding a POST we invoked.
+				// A missing or refused response cannot justify refunding a POST we invoked; only a capacity requeue can (below).
 				approval.postCount++;
 			}
 			const response = this.deps.api<SubmitResponse>(
@@ -2515,7 +2521,13 @@ export class Queue {
 				r.response = strip(err.body); // retain the known identifiers for manual review without resubmitting
 				r.error = `PixelLab returned job evidence with an error (${err.message}). The request may have run and been charged; not resent.`;
 				this.finish(r, 'lost'); // unknown cost unless the error body reported usage
-			} else if (paid && paidRequestRejected(r.endpoint, err.status, err.body)) {
+			} else if (
+				paid &&
+				paidRequestRejected(r.endpoint, err.status, err.body) &&
+				(err.kind !== 'retry' || r.tag === 'studio-state')
+			) {
+				// 401 and 402 wait for the user. A capacity refusal (429 or no jobs started) falls through to the capacity
+				// requeue below, like Studio work.
 				r.paidRefusal = true;
 				if (currentCredential && (err.kind === 'auth' || err.kind === 'credits'))
 					this.paused = err.kind;
@@ -2575,6 +2587,11 @@ export class Queue {
 				r.state === 'queued' &&
 				(r.method !== 'POST' || paidRequestRejected(r.endpoint, err.status, err.body))
 			) {
+				// Sending it again inside the same approval is not a paid resend: PixelLab refused this POST before starting
+				// any job (docs/research/pixellab/pixellab_current_capabilities_2026-10.md: 429 is the concurrency limit), so
+				// nothing was charged. The refused POST leaves the scope's count so settlement matches the POSTs it can see.
+				const approval = paid && r.submittedAt !== undefined ? paidScopes.get(paid) : undefined;
+				if (approval && approval.postCount > 0) approval.postCount--;
 				r.requestStarted = false;
 				delete r.submittedAt;
 			}

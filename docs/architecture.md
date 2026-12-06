@@ -458,7 +458,9 @@ only as a comparison/engine option. Export: source-ramp sheets + `materials` (+ 
   their minimum tier before their first paid request and remain queued until eligible. Count remote jobs rather than requests. The leader shares
   capacity and cooldown with other tabs. Proven capacity refusals (429 or the narrowly validated no-jobs-started response) apply a
   queue-wide jittered backoff up to 60 s, honoring longer exposed `Retry-After` values; after waiting, single in-flight
-  probes refill the account ceiling. Accepted jobs keep polling. Initial balance detection gates submission; periodic
+  probes refill the account ceiling. Agent-approved POSTs wait the same way inside their approval, since a refusal
+  charged nothing; 401 and 402 stay terminal for them. `/estimate-skeleton` never has more than 3 requests in flight.
+  Accepted jobs keep polling. Initial balance detection gates submission; periodic
   refreshes do not interrupt work using a known ceiling. Cooldowns survive reload and first connection.
   Paid retry requires a documented 429 refusal. Generic 423/503/529, network uncertainty and ambiguous 5xx responses leave
   a paid POST `lost` ("may have run, check pixellab.ai"), never automatically resent. Accepted background-job identifiers
