@@ -1648,6 +1648,17 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		});
 	};
 	await reloadCharactersForTip();
+	// The ambiguous create above stays as a stopped row awaiting review, which keeps AI apps discovery away. It is
+	// restored a moment after Characters appears, so discard it rather than racing its restore.
+	await until('the stopped character create to offer review', () => cdp.evaluate(`(() => {
+		const review = document.querySelector('[data-trail="characters.reviewFailedCreate"]');
+		review?.click();
+		return !!review;
+	})()`));
+	await until('the stopped character create to be discarded', () => cdp.evaluate(`(() => {
+		document.querySelector('[data-trail="create.discard"]:not(:disabled)')?.click();
+		return !document.querySelector('.pending-character, dialog[open]');
+	})()`));
 	assert.equal(await cdp.invoke('desktop_enabled'), true);
 	assert.equal(await cdp.evaluate(`Boolean(document.querySelector('[data-tip="ai-apps"]'))`), false);
 	await cdp.invoke('desktop_set_enabled', { enabled: false });
