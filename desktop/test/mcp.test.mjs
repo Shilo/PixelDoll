@@ -671,7 +671,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		.find((section) => section.querySelector('h4')?.textContent.trim() === ${JSON.stringify(heading)})`;
 	const importFolder = folderSettings('Approved folder');
 	try {
-		const exported = data(await runTool(b, 'export_character', { characterId: demo.id, engine: 'godot' }));
+		// Without delivery an approved folder is used; ask for a download explicitly to check its honest status.
+		const exported = data(
+			await runTool(b, 'export_character', { characterId: demo.id, engine: 'godot', delivery: 'download' })
+		);
 		assert.equal(exported.result, 'started');
 		assert.equal(exported.delivery, 'started', 'A browser download is never reported as a verified file.');
 		assert.equal(exported.engine, 'godot');
