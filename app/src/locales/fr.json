@@ -4569,9 +4569,9 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Vos personnages sont enregistrés ici. Le cloud ajoute une sauvegarde en ligne.",
+			"body": "Gardez une copie en ligne et utilisez vos personnages sur vos autres appareils.",
 			"setup": "Configurer la synchronisation cloud",
-			"later": "Plus tard",
+			"later": "Me le rappeler plus tard",
 			"stop": "Ne plus me le rappeler",
 			"enable": "Réafficher les rappels de synchronisation cloud"
 		},

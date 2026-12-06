@@ -4577,9 +4577,9 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Seus personagens ficam salvos aqui. A nuvem também guarda uma cópia online.",
+			"body": "Guarde uma cópia extra online e use seus personagens em seus outros dispositivos.",
 			"setup": "Configurar sincronização na nuvem",
-			"later": "Agora não",
+			"later": "Lembrar mais tarde",
 			"stop": "Não me lembre novamente",
 			"enable": "Mostrar lembretes de sincronização novamente"
 		},

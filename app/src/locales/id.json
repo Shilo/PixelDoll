@@ -4446,9 +4446,9 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Karakter tersimpan di sini. Sinkronisasi Cloud juga mencadangkannya secara online.",
+			"body": "Simpan salinan tambahan secara online dan gunakan karakter Anda di perangkat lain.",
 			"setup": "Siapkan Sinkronisasi Cloud",
-			"later": "Nanti",
+			"later": "Ingatkan saya nanti",
 			"stop": "Jangan ingatkan lagi",
 			"enable": "Tampilkan lagi pengingat Sinkronisasi Cloud"
 		},

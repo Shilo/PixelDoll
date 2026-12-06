@@ -4569,9 +4569,9 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Figuren bleiben hier gespeichert. Cloud-Sync sichert sie auch online.",
+			"body": "Sichere eine Kopie online und nutze deine Figuren auf anderen Geräten.",
 			"setup": "Cloud-Sync\neinrichten",
-			"later": "Nicht jetzt",
+			"later": "Später erinnern",
 			"stop": "Nicht mehr erinnern",
 			"enable": "Erinnerungen zur Cloud-Synchronisierung wieder anzeigen"
 		},

@@ -4569,9 +4569,9 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Tus personajes se guardan aquí. La nube añade una copia en línea.",
+			"body": "Guarda una copia extra en línea y usa tus personajes en tus otros dispositivos.",
 			"setup": "Configurar sincronización en la nube",
-			"later": "Ahora no",
+			"later": "Recordármelo más tarde",
 			"stop": "No volver a recordarme",
 			"enable": "Volver a mostrar los recordatorios de sincronización"
 		},

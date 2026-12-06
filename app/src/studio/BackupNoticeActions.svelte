@@ -15,14 +15,12 @@
 		disabled = false,
 		pending = $bindable(false),
 		onsetup,
-		onlater,
 		onstop
 	}: {
 		canSetUp: boolean;
 		disabled?: boolean;
 		pending?: boolean;
 		onsetup?: () => void;
-		onlater?: () => void;
 		onstop?: () => void;
 	} = $props();
 
@@ -52,7 +50,7 @@
 	}
 </script>
 
-<div class="backup-notice-actions">
+<div class="backup-notice-actions" class:reminder-actions={onstop}>
 	{#if canSetUp}
 		<button
 			type="button"
@@ -61,7 +59,7 @@
 			onclick={setup}
 		>
 			<Cloud size={20} aria-hidden="true" />
-			<span>{t('cloudSync.reminder.setup')}</span>
+			<span>{t(onstop ? 'cloudSync.title' : 'cloudSync.reminder.setup')}</span>
 		</button>
 	{/if}
 	<LibraryBackupButton notice {disabled} bind:pending onbackup={download} />
@@ -80,16 +78,6 @@
 			{t('cloudSync.reminder.stop')}
 		</button>
 	{/if}
-	{#if onlater}
-		<button
-			type="button"
-			class="bu-action btn sm dismiss-choice"
-			data-variant="quiet"
-			onclick={onlater}
-		>
-			{t('cloudSync.reminder.later')}
-		</button>
-	{/if}
 </div>
 
 <style>
@@ -99,6 +87,9 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--bu-space-1) var(--bu-space-2);
 		margin-block-start: var(--bu-space-2);
+	}
+	.reminder-actions {
+		column-gap: var(--bu-space-1);
 	}
 	.backup-notice-actions > :global(button) {
 		min-inline-size: 0;
@@ -118,16 +109,14 @@
 		gap: var(--bu-space-2);
 		text-align: start;
 	}
-	.backup-notice-actions > :global(.backup-notice-choice > span:not(.debug-mark)) {
+	.backup-notice-actions:not(.reminder-actions)
+		> :global(.backup-notice-choice > span:not(.debug-mark)) {
 		white-space: pre-line;
 	}
 	.dismiss-choice {
+		grid-column: 1 / -1;
 		justify-self: start;
 		text-align: start;
-	}
-	.dismiss-choice:last-child {
-		justify-self: end;
-		text-align: end;
 	}
 	.backup-notice-actions :global(svg) {
 		flex-shrink: 0;
@@ -140,7 +129,15 @@
 		grid-column: 1 / -1;
 	}
 	@container (max-width: 256px) {
-		.backup-notice-actions > :global(.backup-notice-choice) {
+		.reminder-actions > :global(.backup-notice-choice) {
+			justify-content: center;
+			padding-inline: calc(var(--bu-space-1) / 2);
+			text-align: center;
+		}
+		.reminder-actions > :global(.backup-notice-choice > svg:not(.backup-spinner)) {
+			display: none;
+		}
+		.backup-notice-actions:not(.reminder-actions) > :global(.backup-notice-choice) {
 			flex-direction: column;
 			justify-content: center;
 			gap: var(--bu-space-1);

@@ -4569,9 +4569,9 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Karakterleriniz bu cihazda saklanır. Bulut Eşitleme çevrimiçi yedek de tutar.",
+			"body": "Çevrimiçi bir yedek tutun ve karakterlerinizi diğer cihazlarınızda kullanın.",
 			"setup": "Bulut Eşitlemeyi ayarla",
-			"later": "Şimdi değil",
+			"later": "Daha sonra hatırlat",
 			"stop": "Bir daha hatırlatma",
 			"enable": "Bulut Eşitleme hatırlatıcılarını yeniden göster"
 		},

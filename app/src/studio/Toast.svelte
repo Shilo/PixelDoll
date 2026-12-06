@@ -29,9 +29,14 @@
 	$effect(() => {
 		void ui.toast;
 		void showUpdate;
-		const label = t('toast.dismiss');
-		for (const button of host?.querySelectorAll('.bu-notice-dismiss') ?? [])
-			button.setAttribute('aria-label', label);
+		void showCloudReminder;
+		const dismiss = t('toast.dismiss');
+		const remindLater = t('cloudSync.reminder.later');
+		for (const button of host?.querySelectorAll('.bu-notice-dismiss') ?? []) {
+			const reminder = button.closest('.cloud-reminder');
+			button.setAttribute('aria-label', reminder ? remindLater : dismiss);
+			if (reminder) button.setAttribute('title', remindLater);
+		}
 	});
 	const toastId = $props.id();
 	$effect(() => {
@@ -227,12 +232,15 @@
 			</Notice>{/if}
 		{#if showUpdate}<PwaNotice ondismiss={restoreNoticeFocus} />{/if}
 		{#if showCloudReminder}
-			<Notice class="bu-toast cloud-reminder" tone="info">
-				<span role="status">{t('cloudSync.reminder.body')}</span>
+			<Notice
+				class="bu-toast cloud-reminder"
+				tone="info"
+				ondismiss={() => dismissCloudReminder(false)}
+			>
+				<span class="reminder-message" role="status">{t('cloudSync.reminder.body')}</span>
 				<BackupNoticeActions
 					canSetUp
 					bind:pending={backingUp}
-					onlater={() => dismissCloudReminder(false)}
 					onstop={() => dismissCloudReminder(true)}
 				/>
 			</Notice>
@@ -246,6 +254,14 @@
 	}
 	.cloud-reminder-controls-only :global(button) {
 		pointer-events: auto;
+	}
+	.reminder-message {
+		display: block;
+		padding-inline-end: 44px;
+	}
+	.toast :global(.cloud-reminder > .bu-notice-dismiss) {
+		min-inline-size: 44px;
+		min-block-size: 44px;
 	}
 	.toast:has(:global(.backup-notice-actions)) {
 		inline-size: min(var(--bu-toast-max, 420px), var(--bu-toast-room));
