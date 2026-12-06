@@ -680,7 +680,9 @@ function earlierView(current: StoredReceipt) {
 		...(current.reportedGenerations !== undefined && {
 			reportedGenerations: current.reportedGenerations
 		}),
-		...((unknown || current.mayHaveUnknownCharge) && { mayHaveUnknownCharge: true }),
+		...((unknown || current.mayHaveUnknownCharge !== undefined) && {
+			mayHaveUnknownCharge: unknown || current.mayHaveUnknownCharge === true
+		}),
 		ownedByThisConnection: false,
 		controlAction: controlHint(current)
 	} satisfies Record<string, Json>;

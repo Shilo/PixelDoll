@@ -1288,7 +1288,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(await cdp.evaluate(`[...document.querySelectorAll('dialog[open][role="alertdialog"]')].some(
 		(dialog) => dialog.textContent.replace(/[\\u2068\\u2069]/g, '').includes('Requested by Isolated budget requester')
 	)`));
-	errorMatching(await runTool(b, 'request_budget', { generations, purpose: 'Competing fixture approval' }), /another spending approval/i);
+	errorMatching(await runTool(b, 'request_budget', { generations, purpose: 'Competing fixture approval' }), /another approval prompt/i);
 	assert(await visibleApproval(), 'The competing request leaves the original approval open.');
 	await f.killCompanion(lostClient);
 	await until('the lost client approval to close', async () => !(await visibleApproval()));
