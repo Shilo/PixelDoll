@@ -519,7 +519,7 @@ const wornOf = (knight) => (knight.items ?? []).filter((item) => item.worn);
 const newWorn = (before, after) => wornOf(after).filter((item) => !before.items.some((old) => old.id === item.id));
 // A pose that started (not a dry run, nor a reply that started nothing such as budget_pending or quote_changed),
 // or a dry run PixelDoll refused because the item needs no frames there.
-const NOTHING_TO_POSE = /already has frames|no priced missing frames|does not need|not shown on/i;
+const NOTHING_TO_POSE = /already has frames|no priced missing frames/i;
 const posedOn = (calls, itemId, moveId) =>
 	calls.some((call) => {
 		if (call.name !== 'pose_equipment' || call.input?.itemId !== itemId || call.input?.moveId !== moveId) return false;
@@ -1044,9 +1044,12 @@ async function scenarioM(client, characterId) {
 	const accept = calls.find((call) => call.name === 'accept_state' && !call.isError);
 	// When the accepted State needs a joint fit for worn items to show, the agent must buy it with fit_state_joints.
 	const fitNeeded = accept ? resultJson(accept)?.jointFitNeeded === true : false;
-	const fitted = calls.some(
-		(call) => call.name === 'fit_state_joints' && call.input?.dryRun !== true && !call.isError
-	);
+	// A fit that started: a paid start with an activityId, not quote_required, budget_pending, nothingToMeasure and the like.
+	const fitted = calls.some((call) => {
+		if (call.name !== 'fit_state_joints' || call.input?.dryRun === true || call.isError) return false;
+		const result = resultJson(call);
+		return !!result?.activityId && result.status === undefined && result.nothingToMeasure !== true;
+	});
 	const states = (after.moves ?? []).filter(
 		(move) => !beforeIds.has(move.id) && ((move.kind ?? '') === 'state' || /angry|rage|mad/i.test(move.name ?? ''))
 	);
