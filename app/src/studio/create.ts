@@ -5906,7 +5906,10 @@ async function addBodyClip(
 		tail: Promise.resolve()
 	};
 	// The account can change while a move waits in the queue or before Generate again. Check before paying for joints.
-	const noNewCalls = cacheOnly || spec.moveReplay?.views.every(({ gens }) => gens === 0);
+	const noNewCalls =
+		cacheOnly ||
+		spec.measurementRecovery?.keep ||
+		spec.moveReplay?.views.every(({ gens }) => gens === 0);
 	if (spec.motionSource === 'managed' && moveTemplate(spec) && queue.key && !noNewCalls) {
 		const revision = queue.credentialRevision;
 		const access = await managedMoveAccess(

@@ -35,6 +35,7 @@ import * as db from '../../src/lib/store/db.ts';
 import * as projects from '../../src/lib/store/project.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import * as itemRun from '../../src/lib/items/run.ts';
+import * as characterLink from '../../src/studio/pixelLabCharacterLink.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
 afterEach(() => vi.restoreAllMocks());
@@ -2295,7 +2296,18 @@ test('a managed walk whose paid motion sent back a standing that is not ours res
 	expect(recovery.keep?.directions.map((view) => view.dir)).toEqual(['east', 'west']);
 	expect(warned.enqueue).not.toHaveBeenCalled();
 	// Keeping them publishes the dropped echo's evidence with each recovered clip.
-	await addMove('rig-recover', keepConsent(warned.spec, recovery.keep!));
+	const access = vi
+		.spyOn(characterLink, 'managedMoveAccess')
+		.mockRejectedValue(new Error('PixelLab is offline.'));
+	const originalKey = queue.key;
+	queue.key = 'synthetic-key';
+	try {
+		await addMove('rig-recover', keepConsent(warned.spec, recovery.keep!));
+	} finally {
+		queue.key = originalKey;
+	}
+	expect(access).not.toHaveBeenCalled();
+	expect(warned.enqueue).not.toHaveBeenCalled();
 	const sources = warned.saved().manifest.rig.animations.find((a) => a.id === 'idle')!.sources!;
 	for (const dir of ['east', 'west'] as const)
 		expect(sources[dir]?.motionEcho?.maskIoU).toBeLessThan(1);
