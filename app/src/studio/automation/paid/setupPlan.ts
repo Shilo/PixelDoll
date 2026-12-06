@@ -2,7 +2,7 @@ import { LocalizedError, message } from '../../../lib/message.ts';
 import { loadProject } from '../../../lib/store/project.ts';
 import { characterLooks } from '../../appearanceDescription.ts';
 import { freshSeed } from '../../characterConfig.ts';
-import { savedSetupPlan, setupArtwork, setupGens, setupInputs } from '../../setup.ts';
+import { savedSetupPlan, setupArtwork, setupInputs, setupQuote } from '../../setup.ts';
 import { doc, openingProjectId, setupWorkBlock, startSetup } from '../../state.svelte.ts';
 import { AgentError, checkAbort, UUID_V4, WorkAdmissionError } from '../contract.ts';
 import { text, type Planned } from './plans.ts';
@@ -37,10 +37,11 @@ export async function setupRigPlan(
 		throw new AgentError('Choose a saved standing reference from inspect_character.', 'not_found');
 	let prepared: Awaited<ReturnType<typeof savedSetupPlan>>;
 	let maximum: number;
+	let checks: number;
 	try {
 		prepared = await savedSetupPlan(saved, standingClipId);
 		checkAbort(signal);
-		maximum = await setupGens(prepared);
+		({ gens: maximum, checks } = await setupQuote(prepared));
 	} catch (error) {
 		if (error instanceof LocalizedError) {
 			switch (error.translation.key) {
@@ -66,6 +67,7 @@ export async function setupRigPlan(
 			name: rec.manifest.name,
 			purpose: message('desktop.generationPurpose.setup', { character: rec.manifest.name }),
 			maximum,
+			checks,
 			tier: 0,
 			price: {
 				characterId,

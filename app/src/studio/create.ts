@@ -250,7 +250,11 @@ import {
 	sameMessage,
 	type Message
 } from '../lib/message.ts';
-import { localizedPlanRestriction, PIXMINIMAX_MINIMUM_TIER } from '../lib/pixellab/plans.ts';
+import {
+	CREDIT_USD_PER_CHECK,
+	localizedPlanRestriction,
+	PIXMINIMAX_MINIMUM_TIER
+} from '../lib/pixellab/plans.ts';
 import {
 	EST,
 	estimate,
@@ -259,6 +263,7 @@ import {
 	genDirs,
 	IMPORTED_MOTION,
 	isAuthoredAction,
+	itemJointChecks,
 	itemJointHashes,
 	itemMoveFrameIssue,
 	moveAnimationModel,
@@ -3094,7 +3099,7 @@ async function inspectMeasurementRecovery(
 		checkHashes: [...needed].sort(),
 		checks: needed.size,
 		gens: +(needed.size * EST).toFixed(2),
-		usd: +(needed.size * 0.00513).toFixed(5),
+		usd: +(needed.size * CREDIT_USD_PER_CHECK).toFixed(5),
 		rigVersion,
 		rawHashes,
 		equipment: recoveryEquipment(rec.manifest, spec),
@@ -3701,7 +3706,7 @@ export function reviewItemMove(
 	const gens = plan
 		? plan.reduce(
 				(sum, call) => sum + itemPoseBatchGens(call, call.cell),
-				spec.measureItemJoints ? itemJointHashes(m, spec).length * EST : 0
+				itemJointChecks(m, spec) * EST
 			)
 		: moveEstimate(m, spec).items;
 	return {

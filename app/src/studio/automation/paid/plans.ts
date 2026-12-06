@@ -69,6 +69,7 @@ import {
 	fixedPoses,
 	genDirs,
 	isAuthoredAction,
+	itemJointChecks,
 	moveEstimate,
 	moveFrames,
 	moveTemplate,
@@ -139,6 +140,8 @@ export interface Plan {
 	moveId?: string;
 	targetId?: string;
 	maximum: number;
+	/** Joint checks included in maximum: USD credits bill them at their own rate (approxUsd). */
+	checks: number;
 	tier: number;
 	price: Record<string, Json>;
 	/** Inputs that decide the paid work beyond its price. The quote hashes them with the price. */
@@ -324,6 +327,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 			purpose: message('desktop.generationPurpose.character', { character: spec.name }),
 			characterId: `rig-${crypto.randomUUID()}`,
 			maximum: quote.maxGens,
+			checks: 0,
 			tier: 0,
 			price,
 			binding: { ...spec, seed: null },
@@ -396,6 +400,7 @@ export async function itemPlan(args: Args): Promise<Planned> {
 				slot: slotLabelMessage(manifest, input.slot)
 			}),
 			maximum: gens,
+			checks: 0,
 			tier: minimumTier,
 			price,
 			binding: { characterId: id, input, rig: manifest.rig, standingInputs },
@@ -793,6 +798,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 				{ character: manifest.name, move: moveName(id, manifest.rig.animations) }
 			),
 			maximum,
+			checks: quote.checks,
 			tier: minimumTier,
 			price,
 			binding: { characterId, version, spec: { ...spec, seed: null } },
@@ -1038,6 +1044,7 @@ function equipmentPlanned(
 	{ manifest, item, specs, offerHash, price }: Awaited<ReturnType<typeof prepareEquipmentQuote>>
 ): Planned {
 	const { characterId, moveId, itemId } = price;
+	const checks = specs.reduce((sum, spec) => sum + itemJointChecks(manifest, spec), 0);
 	return {
 		unacceptedWarnings: price.warnings.length > 0 && args.acceptWarnings !== true,
 		plan: {
@@ -1060,6 +1067,7 @@ function equipmentPlanned(
 				}
 			),
 			maximum: price.generations,
+			checks,
 			tier: price.minimumTier,
 			price,
 			binding: offerHash,

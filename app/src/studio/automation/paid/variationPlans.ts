@@ -162,6 +162,7 @@ export async function variationPlan(args: Args): Promise<Planned> {
 			}),
 			targetId: batchId,
 			maximum: quote.gens,
+			checks: 0,
 			tier: quote.tier,
 			price,
 			binding: { characterId, name, slot, prompt, count, quote },
@@ -217,6 +218,7 @@ export async function finishPlan(args: Args): Promise<Planned> {
 			}),
 			targetId: candidateId,
 			maximum: offer.gens,
+			checks: 0,
 			tier: offer.tier,
 			price: {
 				batchId,

@@ -3,6 +3,7 @@
 // paid receipt.
 import { sha256 } from '../../../lib/image/hash.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';
+import { EST } from '../../../lib/pixellab/plans.ts';
 import { clipKind } from '../../../lib/runtime/timeline.js';
 import { doc, openingProjectId } from '../../state.svelte.ts';
 import {
@@ -124,6 +125,8 @@ export async function stateFitPlan(args: Args): Promise<Planned> {
 			}),
 			targetId: stateId,
 			maximum: quote.generations,
+			// Every generation of a State fit is a joint check.
+			checks: Math.round(quote.generations / EST),
 			tier: 0,
 			price: {
 				stateId,
