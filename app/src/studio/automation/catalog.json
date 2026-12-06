@@ -1391,7 +1391,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a move (animation) to the base body of an editable character, as Add move does: a template action, a described move, or a redraw of chosen directions of a saved move. To animate from a saved pose, provide startFrom and use its dry-run quote. The character must be ready for moves (inspect_character addMove). A new move covers every drawn direction; equipment is not posed on it here. dryRun true returns the plan, warnings and price only. Follow the receipt with get_activity, look at it with render_frames review true, then call accept_move or discard_move with its candidateId. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
+		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon. Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. For a saved starting pose, pass startFrom and its dry-run quote. A new Move covers all drawn directions. Use dryRun for modelGuidance, warnings, and price. Follow get_activity, then render_frames with review true before accept_move or discard_move with its candidateId.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
