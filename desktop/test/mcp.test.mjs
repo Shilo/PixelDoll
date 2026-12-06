@@ -1642,12 +1642,17 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 				(result) => ({ result }),
 				(error) => ({ error })
 			);
-			const { x, y } = await until(`the ${tool} save confirmation`, () => cdp.evaluate(`(() => {
+			let settled;
+			void request.then((outcome) => (settled = outcome));
+			const { x, y } = await until(`the ${tool} save confirmation`, () => {
+				if (settled) throw new Error(`${tool} ended before its save confirmation: ${JSON.stringify(settled.error?.message ?? settled.result)}`);
+				return cdp.evaluate(`(() => {
 				const button = document.querySelector('dialog[open] button[data-variant="primary"]');
 				if (!button) return null;
 				const box = button.getBoundingClientRect();
 				return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-			})()`));
+			})()`);
+			});
 			assert.match(await cdp.evaluate('document.querySelector("dialog[open]").textContent'), /PixelDoll media fixture/);
 			if (screenshot && captureDirectory) {
 				const image = await cdp.send('Page.captureScreenshot', { format: 'png' });
@@ -2144,9 +2149,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(moveQuote.started, false);
 	assert.deepEqual(moveQuote.startFrom, moveFromState.startFrom);
 	assert.match(moveQuote.quote, /^[a-f0-9]{64}$/);
-	errorMatching(await runTool(observer, 'add_move', {
+	assert.equal(data(await runTool(observer, 'add_move', {
 		...moveFromState, expectedQuote: '0'.repeat(64)
-	}), /fresh dry run/i);
+	})).status, 'quote_changed');
 	assert.equal(cdp.mocks.creates, 2);
 	assert.deepEqual(cdp.mocks.unexpected, [], 'State capture and Move quoting sent no provider requests.');
 	t.diagnostic('MCP captured a saved frame, quoted a Move from it, and refused a mismatched quote.');
@@ -2161,9 +2166,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		setupQuote.modelGuidance.routes.map(({ model }) => model),
 		setupQuote.reconnect || !setupQuote.framesForMeasurement ? ['V3'] : ['V3', 'Estimate Skeleton']
 	);
-	errorMatching(await runTool(observer, 'setup_character_rig', {
+	assert.equal(data(await runTool(observer, 'setup_character_rig', {
 		...setupArgs, requestId: randomUUID(), expectedQuote: '0'.repeat(64)
-	}), /fresh dry run/i);
+	})).status, 'quote_changed');
 	assert.deepEqual(cdp.mocks.unexpected, [], 'Rig setup quoting sent no provider requests.');
 	t.diagnostic('MCP quoted rig setup and refused a mismatched quote before provider work.');
 
