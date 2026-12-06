@@ -7,6 +7,8 @@ import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
 import {
 	AgentError,
 	MoveAdmissionError,
+	SENT_CHARGE_NOTE,
+	UUID_V4,
 	WorkAdmissionError
 } from '../../src/studio/automation/contract.ts';
 import {
@@ -840,6 +842,16 @@ describe('desktop paid tools', () => {
 		try {
 			// The original connection closes, which ends its budget.
 			revokePaidSession('client-a');
+			// A reconnected app sees the running work unasked, without the requestId that could replay it.
+			const listed = (await paidActivity('client-b')).agentWork.find(
+				(row) => (row as { activityId?: string }).activityId === activityId
+			);
+			expect(listed).toMatchObject({
+				kind: 'character',
+				ownedByThisConnection: false,
+				controlAction: expect.stringContaining('get_activity')
+			});
+			expect(listed).not.toHaveProperty('requestId');
 			// Running work keeps spending under the earlier approval, so it cannot change connections yet.
 			expect(await seen()).toMatchObject({
 				ownedByThisConnection: false,
@@ -858,6 +870,8 @@ describe('desktop paid tools', () => {
 			expect(visible).toBeNull();
 			fail(new Error('The provider stopped.'));
 			await vi.waitFor(async () => expect(await seen()).toMatchObject({ outcome: 'stopped' }));
+			// Settled work from another connection stays hidden unless its activityId is presented.
+			expect((await paidActivity('client-b')).agentWork).toEqual([]);
 			expect(await seen()).toMatchObject({
 				controlAction: expect.stringContaining('request_operation_control')
 			});
@@ -1002,7 +1016,12 @@ describe('desktop paid tools', () => {
 			const cancel = (client = 'client-a') =>
 				paidTools.cancel_operation({ activityId }, signal(), client);
 			const expected = {
-				data: { activityId, providerRequestSent: true, remainingSubmissionsStopped: true }
+				data: {
+					activityId,
+					providerRequestSent: true,
+					remainingSubmissionsStopped: true,
+					charge: SENT_CHARGE_NOTE
+				}
 			};
 			try {
 				await expect(cancel('client-b')).rejects.toMatchObject({ code: 'not_found' });
@@ -1097,7 +1116,12 @@ describe('desktop paid tools', () => {
 		expect(queued.state).toBe('canceled');
 		expect((await start('client-a')).data).not.toHaveProperty('canceledBeforeSubmit');
 		await expect(cancel()).resolves.toEqual({
-			data: { activityId, providerRequestSent: true, remainingSubmissionsStopped: true }
+			data: {
+				activityId,
+				providerRequestSent: true,
+				remainingSubmissionsStopped: true,
+				charge: SENT_CHARGE_NOTE
+			}
 		});
 		expect(fixture.cancelScope).toHaveBeenCalledOnce();
 		expect(fixture.cancelQueuedScope).toHaveBeenCalledTimes(2);
@@ -1303,6 +1327,30 @@ describe('desktop paid tools', () => {
 			data: { requestId, started: true }
 		});
 		expect(fixture.start).toHaveBeenCalledTimes(2);
+	});
+
+	test('each dry run offers a new random requestId that starts the work once', async () => {
+		await approve();
+		const dryRun = async () =>
+			(
+				await paidTools.create_character(
+					{ details: 'A green knight', dryRun: true },
+					signal(),
+					'client-a'
+				)
+			).data as { quote: string; requestId: string };
+		const [first, second] = [await dryRun(), await dryRun()];
+		expect(first.requestId).toMatch(UUID_V4);
+		expect(second.requestId).not.toBe(first.requestId);
+		const begin = () =>
+			paidTools.create_character(
+				{ details: 'A green knight', expectedQuote: first.quote, requestId: first.requestId },
+				signal(),
+				'client-a'
+			);
+		expect((await begin()).data).toMatchObject({ started: true, requestId: first.requestId });
+		expect((await begin()).data).toMatchObject({ repeated: true });
+		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 
 	test('a fresh connection can recover a lost first reply with the same random ID and invocation', async () => {

@@ -262,7 +262,7 @@
 	{
 		"name": "get_activity",
 		"title": "Get activity",
-		"description": "Get recent generation work and budget, or pass ids for specific starts and their queue charges. Omit waitSeconds for an immediate snapshot. Set it to 25 to wait for a change or idle. Longer waits require a host with a longer tool timeout.",
+		"description": "Get recent generation work and budget, or pass ids for specific starts and their queue charges. Omit waitSeconds for an immediate snapshot. Set it to 25 to wait for a change or idle; 25 is the longest useful wait per call, and longer values can make your client time out. Call again to keep waiting.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -319,7 +319,7 @@
 	{
 		"name": "copy_demo_character",
 		"title": "Copy the demo character",
-		"description": "Save an editable copy of the demo Adventurer with its walk and standing frames. Pass the returned characterId to open_character.",
+		"description": "Save an editable copy of the demo Adventurer with its walk and standing frames, or return the existing copy (reused true) with its edits. Pass the returned characterId to open_character.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {},
@@ -1013,7 +1013,7 @@
 	{
 		"name": "create_character",
 		"title": "Create character",
-		"description": "Paid. Draw and register a new base body using Character V3 only. If the user requires another character model, direct them to Studio before calling this tool. The dry run returns the estimate, validation, quote and modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and a fresh UUID v4 requestId, then get_activity.",
+		"description": "Paid. Draw and register a new base body using Character V3 only. If the user requires another character model, direct them to Studio before calling this tool. The dry run returns the estimate, validation, quote and modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["details"],
@@ -1072,7 +1072,7 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
+					"description": "Use the requestId the dry run returned (or your own random UUID v4) and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
 					"maxLength": 100
 				},
 				"dryRun": {
@@ -1092,7 +1092,7 @@
 	{
 		"name": "setup_character_rig",
 		"title": "Set up a saved character rig",
-		"description": "Paid. Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and a fresh UUID v4 requestId, then get_activity.",
+		"description": "Paid. Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -1127,7 +1127,7 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required UUID v4 for a paid start. Replay the same arguments and ID to recover its receipt without resubmitting.",
+					"description": "Required UUID v4 for a paid start: use the requestId the dry run returned. Replay the same arguments and ID to recover its receipt without resubmitting.",
 					"minLength": 36,
 					"maxLength": 36
 				}
@@ -1176,7 +1176,7 @@
 	{
 		"name": "create_item",
 		"title": "Create item",
-		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. The dry run returns the plan, price, quote, coverage by clip and direction, and modelGuidance to explain the selected route and tradeoffs. Use pose_equipment for other moves. Run dryRun, then request_budget, then start with expectedQuote and a fresh UUID v4 requestId, then get_activity. Activity reports the draft id and outcome.",
+		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. The dry run returns the plan, price, quote, coverage by clip and direction, and modelGuidance to explain the selected route and tradeoffs. Use pose_equipment for other moves. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Activity reports the draft id and outcome.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["slot", "prompt", "characterId"],
@@ -1210,7 +1210,7 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
+					"description": "Use the requestId the dry run returned (or your own random UUID v4) and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
 					"maxLength": 100
 				},
 				"dryRun": {
@@ -1332,7 +1332,7 @@
 	{
 		"name": "export_character",
 		"title": "Export character",
-		"description": "Export a character or saved outfit ZIP with optional contents. By default starts a download. In the desktop app, picker asks for a destination and folder uses the approved export folder. Results report delivery: \"verified\" for a confirmed picker or folder write with filename and sizeBytes, or \"started\" when a browser download only began. Treat only verified as complete; for started, tell the user to check their downloads. package \"recovery\" means recovered artwork only.",
+		"description": "Export a character or saved outfit ZIP with optional contents. In the desktop app, use delivery folder (the approved export folder) or picker (asks for a destination); download, the default, is the last resort because PixelDoll cannot verify it. Results report delivery: \"verified\" for a confirmed picker or folder write with filename and sizeBytes, or \"started\" when a browser download only began. Treat only verified as complete; for started, tell the user to check their downloads. package \"recovery\" means recovered artwork only.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1411,7 +1411,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon. Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and a fresh UUID v4 requestId, then get_activity. Then use render_frames with review true before accept_move or discard_move with its candidateId.",
+		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon. Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Then use render_frames with review true before accept_move or discard_move with its candidateId.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1487,7 +1487,7 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
+					"description": "Use the requestId the dry run returned (or your own random UUID v4) and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
 					"maxLength": 100
 				},
 				"dryRun": {
@@ -1508,7 +1508,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and a fresh UUID v4 requestId, then get_activity.",
+		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1540,7 +1540,7 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "A fresh UUID v4 is required for a new paid start. Repeat the exact original arguments and ID to recover the receipt without resubmitting.",
+					"description": "A fresh UUID v4 is required for a new paid start: use the requestId the dry run returned. Repeat the exact original arguments and ID to recover the receipt without resubmitting.",
 					"maxLength": 100
 				},
 				"dryRun": {
@@ -2126,7 +2126,7 @@
 	{
 		"name": "create_item_variations",
 		"title": "Generate Try On previews",
-		"description": "Paid. Price and generate Try On wardrobe previews. The dry run's modelGuidance gives the resolved route and priced alternatives, and an incompatible model or count returns eligible false with a correction to retry. Use automatic for multiple looks, then inspect and choose one candidate to finish. Run dryRun, then request_budget, then start with expectedQuote and a fresh UUID v4 requestId, then get_activity.",
+		"description": "Paid. Price and generate Try On wardrobe previews. The dry run's modelGuidance gives the resolved route and priced alternatives, and an incompatible model or count returns eligible false with a correction to retry. Use automatic for multiple looks, then inspect and choose one candidate to finish. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2170,7 +2170,7 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 200,
-					"description": "Cryptographically random UUID v4. Reuse the same ID and arguments to recover the original receipt."
+					"description": "Cryptographically random UUID v4, such as the requestId the dry run returned. Reuse the same ID and arguments to recover the original receipt."
 				},
 				"dryRun": {
 					"type": "boolean"
@@ -2269,7 +2269,7 @@
 	{
 		"name": "finish_item_variation",
 		"title": "Finish a priced Try On candidate",
-		"description": "Paid. Fit the selected Try On preview to its remaining standing views. Use accept_try_on_candidate for a completed look. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and a fresh UUID v4 requestId, then get_activity.",
+		"description": "Paid. Fit the selected Try On preview to its remaining standing views. Use accept_try_on_candidate for a completed look. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2301,7 +2301,7 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 200,
-					"description": "Cryptographically random UUID v4. Reuse the exact arguments and ID to recover the receipt."
+					"description": "Cryptographically random UUID v4, such as the requestId the dry run returned. Reuse the exact arguments and ID to recover the receipt."
 				}
 			},
 			"required": ["characterId", "batchId", "candidateId"],

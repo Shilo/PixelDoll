@@ -1,5 +1,5 @@
 import { LocalizedError } from '../../lib/message.ts';
-import { queue } from '../../lib/pixellab/queue.ts';
+import { queue, wasRequested } from '../../lib/pixellab/queue.ts';
 import { setupRedoMoves } from '../../lib/rig/setup.ts';
 import { get } from '../../lib/store/db.ts';
 import { loadProject, type StoredProject } from '../../lib/store/project.ts';
@@ -18,7 +18,7 @@ import {
 	type Gen
 } from '../state.svelte.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type ToolHandler } from './contract.ts';
+import { AgentError, checkAbort, SENT_CHARGE_NOTE, type ToolHandler } from './contract.ts';
 import { draftCandidateId } from './draftReview.ts';
 import { draftOn, listed } from './freeTools.ts';
 import { jobError } from './jobError.ts';
@@ -169,8 +169,29 @@ export const reviewActions: Record<string, ToolHandler> = {
 		if (queue.role === 'follower')
 			throw new AgentError('Cancel it in the PixelDoll tab that runs the jobs.', 'busy');
 		checkAbort(signal);
+		const calls = new Set(gen.draft.calls.map((call) => call.recId));
+		const scope = gen.draft.activityScope;
+		const sent = () =>
+			queue
+				.snapshot()
+				.jobs.some(
+					(job) =>
+						job.method === 'POST' &&
+						(calls.has(job.id) || (!!scope && job.activityScope === scope)) &&
+						wasRequested(job)
+				);
+		// Read before canceling too: cleanup after the cancel may drop finished rows from the queue.
+		const sentBefore = sent();
 		if (!(await cancelGen(gen))) throw new AgentError('The draft was not canceled.', 'busy');
-		return { data: { canceled: true, error: jobError(gen.error) } };
+		const providerRequestSent = sentBefore || sent();
+		return {
+			data: {
+				canceled: true,
+				providerRequestSent,
+				...(providerRequestSent && { charge: SENT_CHARGE_NOTE }),
+				error: jobError(gen.error)
+			}
+		};
 	},
 	accept_move: decideMove(true),
 	discard_move: decideMove(false)

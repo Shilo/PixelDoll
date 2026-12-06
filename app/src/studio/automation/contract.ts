@@ -76,6 +76,10 @@ export class AgentError extends Error {
 	}
 }
 
+/** For a stop after paid requests went out: those requests can still be charged, so the stop never means "free". */
+export const SENT_CHARGE_NOTE =
+	'Paid requests were already sent to PixelLab, so their charge may already be spent. Do not tell the user nothing was charged; check get_activity for the reported cost.';
+
 export const MOVE_ADMISSION_ACTION = {
 	stopped_work:
 		'Ask the user to resume or dismiss the stopped Move in Studio. If this AI app started it before reconnecting, request_operation_control can let this connection manage it.',

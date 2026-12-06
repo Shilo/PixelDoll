@@ -53,6 +53,7 @@ export function draftSummary(g: Gen, jobs: JobRec[], includeScope = false) {
 	const result = store.results[g.draft.spec.id];
 	return {
 		id: g.draft.spec.id,
+		...(g.draft.acceptedAt ? { itemId: g.draft.spec.id } : {}),
 		...(includeScope ? { activityId: g.draft.activityScope ?? null } : {}),
 		characterId: g.draft.rigId,
 		name: g.input.name,
@@ -122,6 +123,7 @@ const revision = (entries: ActivityEntry[]) =>
 	);
 
 const ACTIVITY_LIMIT = 30;
+const LIVE_JOB = new Set<JobRec['state']>(['queued', 'submitting', 'running']);
 
 async function activity(ids: string[], session?: string) {
 	const { paidActivity } = await import('./paid/index.ts');
@@ -142,8 +144,16 @@ async function activity(ids: string[], session?: string) {
 	);
 	const { agentWork, budget } = await paidActivity(session, [...new Set([...ids, ...scopes])], ids);
 	const workEntries = agentWork.filter(isEntry);
-	const owned = new Set(workEntries.map((entry) => entry.activityId));
-	const visible = (scope?: string) => !scope?.startsWith('paid:') || owned.has(scope);
+	const owned = new Set(
+		workEntries
+			.filter((entry) => entry.ownedByThisConnection !== false)
+			.map((entry) => entry.activityId)
+	);
+	const earlier = (scope?: string) => !!scope?.startsWith('paid:') && !owned.has(scope);
+	// Another connection's paid work shows only while it runs, so a reconnected AI app waits for it instead of buying it again.
+	const visible = (scope: string | undefined, running: boolean) => running || !earlier(scope);
+	const mark = (scope?: string): ActivityEntry =>
+		earlier(scope) ? { ownedByThisConnection: false } : {};
 	const matches = (...keys: (Json | undefined)[]) =>
 		!ids.length || keys.some((key) => typeof key === 'string' && ids.includes(key));
 	let truncated = false;
@@ -157,15 +167,17 @@ async function activity(ids: string[], session?: string) {
 	const itemDrafts = recent(
 		gens
 			.filter(
-				({ draft }) => visible(draft.activityScope) && matches(draft.spec.id, draft.activityScope)
+				({ draft, phase }) =>
+					visible(draft.activityScope, phase === 'running') &&
+					matches(draft.spec.id, draft.activityScope)
 			)
 			.reverse()
-	).map((g) => draftSummary(g, snapshot.jobs, true));
+	).map((g) => ({ ...draftSummary(g, snapshot.jobs, true), ...mark(g.draft.activityScope) }));
 	const characterCreations = recent(
 		creates
 			.filter(
-				({ id, spec, projectId }) =>
-					visible(spec.activityScope) && matches(id, spec.activityScope, projectId)
+				({ id, spec, projectId, running }) =>
+					visible(spec.activityScope, running) && matches(id, spec.activityScope, projectId)
 			)
 			.reverse()
 	).map(({ id, spec, projectId, running, progress, error }) => ({
@@ -175,19 +187,22 @@ async function activity(ids: string[], session?: string) {
 		name: spec.name,
 		outcome: running ? 'running' : error ? 'failed' : projectId ? 'created' : 'stopped',
 		step: progress?.step ?? null,
-		error: jobError(error)
+		error: jobError(error),
+		...mark(spec.activityScope)
 	}));
 	const moveEntry = (projectId: string, spec: { id: string; activityScope?: string }) => ({
 		id: moveId(projectId, spec.id),
 		activityId: spec.activityScope ?? null,
 		characterId: projectId,
-		move: spec.id
+		move: spec.id,
+		...mark(spec.activityScope)
 	});
+	const moveBlock = moveWorkBlock();
+	const moveRunning = !moving.done && !moving.error && moveBlock !== 'stopped_work';
 	const current =
-		moving.spec && visible(moving.spec.activityScope)
+		moving.spec && visible(moving.spec.activityScope, moveRunning)
 			? moveEntry(moving.projectId, moving.spec)
 			: null;
-	const moveBlock = moveWorkBlock();
 	const stopped =
 		current && moveBlock === 'stopped_work' ? stoppedMoveDetails(snapshot.jobs) : undefined;
 	const receipt =
@@ -230,13 +245,16 @@ async function activity(ids: string[], session?: string) {
 			: null;
 	const queuedMoves = recent(
 		moving.queued
-			.filter(({ spec }) => visible(spec.activityScope))
+			.filter(({ spec }) => visible(spec.activityScope, true))
 			.map(({ projectId, spec }) => ({ ...moveEntry(projectId, spec), state: 'queued' }))
 			.filter((entry) => matches(entry.id, entry.activityId))
 	);
 	const jobs = recent(
 		snapshot.jobs
-			.filter((job) => visible(job.activityScope) && matches(job.id, job.activityScope))
+			.filter(
+				(job) =>
+					visible(job.activityScope, LIVE_JOB.has(job.state)) && matches(job.id, job.activityScope)
+			)
 			.sort(
 				(a, b) =>
 					Number(ids.includes(b.id)) - Number(ids.includes(a.id)) || b.createdAt - a.createdAt
@@ -249,7 +267,8 @@ async function activity(ids: string[], session?: string) {
 		generations: gens,
 		usd,
 		costUnknown: !!costUnknown,
-		error: jobError(jobs.find((job) => job.error)?.error ?? error)
+		error: jobError(jobs.find((job) => job.error)?.error ?? error),
+		...mark(activityScope)
 	}));
 	return {
 		tabRole: snapshot.role,
@@ -308,22 +327,26 @@ export const getActivity: ToolHandler = async (args, signal, session) => {
 	const ids = (args.ids as string[] | undefined) ?? [];
 	let state = await activity(ids, session);
 	let entries = matching(state, ids, true);
-	const initial = revision(entries);
+	// Unlisted queue work (such as a Studio retry) still counts, so stillRunning agrees with jobs.
+	const busy = () =>
+		entries.some(active) || (!ids.length && state.jobs.running + state.jobs.pending > 0);
+	const current = () => revision(entries) + (ids.length ? '' : JSON.stringify(state.jobs));
+	const initial = current();
 	let changed = false;
 	const until = Date.now() + 1000 * Number(args.waitSeconds ?? 0);
-	while (!changed && entries.some(active) && Date.now() < until) {
+	while (!changed && busy() && Date.now() < until) {
 		await pollDelay(Math.min(1000, until - Date.now()), signal);
 		checkAbort(signal);
 		state = await activity(ids, session);
 		entries = matching(state, ids, false);
-		changed = revision(entries) !== initial;
+		changed = current() !== initial;
 	}
 	checkAbort(signal);
 	return {
 		data: {
 			...state,
 			...(ids.length ? { matched: entries } : {}),
-			stillRunning: entries.some(active),
+			stillRunning: busy(),
 			changed
 		} as Json
 	};

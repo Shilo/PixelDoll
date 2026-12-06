@@ -6546,6 +6546,9 @@ export async function resolveMoveCandidate(
 }
 
 /** Copy a loaded (fixture) project into IndexedDB as an editable rig project, so items can be generated for it. */
+/** One copy per body: saveCopy returns an existing copy, with its edits, instead of saving another. */
+export const savedCopyId = (m: Manifest) => `rig-${m.rig.baseHash.slice(7, 19)}`;
+
 export async function saveCopy(
 	p: { manifest: Manifest; images: Map<string, Img> },
 	name: string,
@@ -6553,7 +6556,7 @@ export async function saveCopy(
 ): Promise<string> {
 	const m: Manifest = structuredClone(p.manifest);
 	m.name = name;
-	const id = `rig-${m.rig.baseHash.slice(7, 19)}`;
+	const id = savedCopyId(m);
 	delete m.exportId;
 	if (await db.get('projects', id)) return id;
 	const images = new Map(p.images);

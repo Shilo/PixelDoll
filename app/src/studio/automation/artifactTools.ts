@@ -25,9 +25,16 @@ import {
 } from '../shareMedia.ts';
 import { doc, ui, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, UUID_V4, type ToolHandler, type ToolResult } from './contract.ts';
+import {
+	AgentError,
+	checkAbort,
+	UUID_V4,
+	type Json,
+	type ToolHandler,
+	type ToolResult
+} from './contract.ts';
 import { deliveryOf } from './delivery.ts';
-import { listed, savedOutfitSource } from './freeTools.ts';
+import { listed, missingCoverage, savedOutfitSource } from './freeTools.ts';
 
 type ZipDelivery = NonNullable<Parameters<typeof downloadCharacterZip>[3]>;
 type ZipArtifact = Parameters<ZipDelivery>[0];
@@ -121,7 +128,10 @@ export const exportCharacterToDestination: ToolHandler = async (
 					result: recovery ? 'recovery_saved' : 'saved',
 					...exportScope(String(args.characterId)),
 					...receipt,
-					...deliveryOf('verified', recovery)
+					...deliveryOf('verified', recovery),
+					...(receipt.hasNotes && !recovery && !outfitId
+						? await missingCoverage(String(args.characterId))
+						: {})
 				}
 			};
 		}
@@ -141,7 +151,7 @@ export const exportCharacterToDestination: ToolHandler = async (
 	await listed(characterId);
 	checkAbort(signal);
 	const source = outfitId ? await savedOutfitSource(characterId, outfitId, signal) : undefined;
-	return confirmedZip(write, exportScope(characterId), signal, (deliver) =>
+	const result = await confirmedZip(write, exportScope(characterId), signal, (deliver) =>
 		outfitId && source
 			? downloadOutfitZip(outfitId, {
 					source,
@@ -152,6 +162,11 @@ export const exportCharacterToDestination: ToolHandler = async (
 				})
 			: downloadCharacterZip(characterId, requestedEngine, signal, deliver, options)
 	);
+	// The ZIP notes list missing frames as text; name them here so the AI app can fix them.
+	const data = result.data as Record<string, Json>;
+	if (!outfitId && data.result === 'saved' && data.hasNotes)
+		return { ...result, data: { ...data, ...(await missingCoverage(characterId)) } };
+	return result;
 };
 
 const exportScopedZip =

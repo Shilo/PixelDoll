@@ -9,7 +9,12 @@ import { doc, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { isEditableCharacter, type ToolResult } from './contract.ts';
 import { DIRECTION_WORDS, type NextStep } from './next.ts';
-import { isListed, unavailableTools, type ToolTransport } from './toolCatalog.ts';
+import {
+	isListed,
+	preferredExportDelivery,
+	unavailableTools,
+	type ToolTransport
+} from './toolCatalog.ts';
 
 export const GUIDE = instructions.trim();
 
@@ -29,16 +34,16 @@ const TIPS: [tool: string, tip: string][] = [
 	['capture_state', 'capture_state saves an existing frame locally.']
 ];
 
-export function recipes(has: (tool: string) => boolean) {
-	const start = `dryRun true${has('request_budget') ? ' -> request_budget' : ''} -> same call with expectedQuote and a newly generated UUID v4 requestId -> get_activity`;
+export function recipes(has: (tool: string) => boolean, delivery?: string) {
+	const start = `dryRun true${has('request_budget') ? ' -> request_budget' : ''} -> same call with expectedQuote and the dry run's requestId -> get_activity`;
 	return {
 		create: `create_character ${start} -> open_character`,
-		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} -> inspect_item draftId -> accept_draft candidateId (it is now worn) -> pose_equipment for each other move (paid, same steps) -> export`,
+		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles. Outcome saved: it passed checks and is already saved and worn (inspect_item itemId). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
 		animate: `add_move ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each worn item on the new move (paid, same steps)`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
 		capture: `render_frames characterId, optional move (omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
-		export: `export_character characterId and engine: ${EXPORT_ENGINES.join(', ')}. Use delivery folder when listed, or picker. Only delivery verified is complete; for started, tell the user to check their downloads`
+		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads`
 	};
 }
 
@@ -82,7 +87,7 @@ export async function overview(
 			openCharacter: open,
 			budget: await (await import('./paid/index.ts')).paidBudget(session),
 			tabRole: queue.role,
-			recipes: recipes(has),
+			recipes: recipes(has, preferredExportDelivery(transport)),
 			tips: TIPS.filter(([tool]) => has(tool)).map(([, tip]) => tip),
 			unavailableTools: unavailableTools(transport),
 			next: next as unknown as ToolResult['data']

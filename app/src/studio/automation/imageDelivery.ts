@@ -40,7 +40,8 @@ export interface DeliveryRequest {
 }
 
 const NOTES: Record<ImageDelivery['status'], string> = {
-	delivered: 'You received every sheet this call produced.',
+	delivered:
+		'Every PNG sheet this call produced was delivered to your client. If your model cannot view images, do not describe them; ask the user to look in Studio.',
 	partial:
 		'You received only some sheets. Request the others with imageIndex before describing them.',
 	omitted:

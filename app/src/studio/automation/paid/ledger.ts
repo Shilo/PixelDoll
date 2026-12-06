@@ -191,7 +191,12 @@ export function receiptView(receipt: Receipt) {
 	return {
 		...price,
 		...summary,
-		...(receipt.kind === 'item' && targetId ? { draftId: targetId } : {}),
+		// A saved item has no draft left: name it by itemId so inspect_item finds it.
+		...(receipt.kind === 'item' && targetId
+			? receipt.outcome === 'saved'
+				? { itemId: targetId }
+				: { draftId: targetId }
+			: {}),
 		...(receipt.kind === 'variation' && targetId ? { batchId: targetId } : {})
 	};
 }

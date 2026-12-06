@@ -17,6 +17,8 @@ export const DIRECTION_WORDS = 'Front is south, back is north, left is west and 
 // A placeholder id would be copied verbatim and collide across paid tools, so the start leaves requestId to the model.
 const FRESH_ID =
 	'Add requestId: generate a new random UUID v4 for this start only. To recover this same start, repeat that id.';
+const DRY_RUN_ID =
+	'requestId is the new id this dry run made for this start: use it once, and repeat it only to recover this same start.';
 const SEE_ART =
 	'Describe only art you received: imageDelivery.status delivered, or the delivered page when partial.';
 const REVIEW_ART =
@@ -42,6 +44,9 @@ const RETRY_NEEDS: Record<string, string> = {
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
 const MAX_STEPS = 4;
+/** The longest wait per get_activity call that common MCP clients finish before their own tool timeout. */
+export const WAIT_SECONDS = 25;
+const LIVE = new Set(['running', 'queued', 'submitting']);
 
 function show(characterId: string | undefined, extra: Data = {}): NextStep {
 	return {
@@ -51,12 +56,28 @@ function show(characterId: string | undefined, extra: Data = {}): NextStep {
 	};
 }
 
-function exportStep(characterId: string): NextStep {
+function exportStep(characterId: string, delivery?: string): NextStep {
 	return {
 		tool: 'export_character',
-		why: 'Export per-layer spritesheets for a game engine. Use delivery folder when listed, or picker. Only delivery "verified" is complete; for "started", tell the user to check their downloads.',
-		args: { characterId, engine: 'godot' }
+		why: 'Export per-layer spritesheets for a game engine. Use delivery folder when listed, or picker; download is the last resort. Only delivery "verified" is complete; for "started", tell the user to check their downloads.',
+		args: { characterId, engine: 'godot', ...(delivery ? { delivery } : {}) }
 	};
+}
+
+/** Paid dry runs for the item moves an export left without frames, at most two so the list stays readable. */
+function exported(data: Data, characterId: string | undefined): NextStep[] {
+	const gaps = Array.isArray(data.missingCoverage) ? data.missingCoverage.filter(isData) : [];
+	return gaps.slice(0, 2).flatMap((gap) =>
+		characterId && str(gap.itemId) && str(gap.moveId)
+			? [
+					{
+						tool: 'pose_equipment',
+						why: `The export has no ${str(gap.item) ?? 'item'} frames for ${gap.moveId} facing ${Array.isArray(gap.directions) ? gap.directions.join(', ') : 'some directions'}. Price fitting it (paid), then export again.`,
+						args: { characterId, itemId: gap.itemId!, moveId: gap.moveId!, dryRun: true }
+					}
+				]
+			: []
+	);
 }
 
 function characters(data: Data): NextStep[] {
@@ -84,7 +105,7 @@ function characters(data: Data): NextStep[] {
 	return steps;
 }
 
-function character(data: Data): NextStep[] {
+function character(data: Data, delivery?: string): NextStep[] {
 	const id = str(data.id);
 	if (!id) return [];
 	if (data.editable === false)
@@ -116,7 +137,7 @@ function character(data: Data): NextStep[] {
 			why: 'Animate it: price a new body move. Starting it is paid.',
 			args: { characterId: id, dryRun: true }
 		},
-		exportStep(id)
+		exportStep(id, delivery)
 	];
 }
 
@@ -127,7 +148,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			{
 				tool: 'get_activity',
 				why: 'Follow the work. If the outcome is unknown, check here and never resend the paid call.',
-				args: { ids: [activityId], waitSeconds: 30 }
+				args: { ids: [activityId], waitSeconds: WAIT_SECONDS }
 			}
 		];
 	// acceptWarnings stays out of args: only the user's review of the warnings may add it.
@@ -188,8 +209,12 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			: []),
 		{
 			tool,
-			why: `Start it with the same arguments and the quote.${warned} ${FRESH_ID}`,
-			args: { ...start, ...(quote ? { expectedQuote: quote } : {}) }
+			why: `Start it with the same arguments and the quote.${warned} ${str(data.requestId) ? DRY_RUN_ID : FRESH_ID}`,
+			args: {
+				...start,
+				...(quote ? { expectedQuote: quote } : {}),
+				...(str(data.requestId) ? { requestId: data.requestId! } : {})
+			}
 		}
 	];
 }
@@ -225,14 +250,20 @@ function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 		const move = str(entry.moveId) ?? str(entry.move);
 		const outcome = entry.outcome;
 		const retry = PAID_BY_KIND[String(entry.kind)];
-		if (entry.ownedByThisConnection === false && str(entry.activityId) && characterId) {
-			if (['stopped', 'unknown', 'running', 'queued', 'review'].includes(String(outcome)))
-				steps.push({
-					tool: 'request_operation_control',
-					why: 'An earlier connection started this. If this AI app started it, ask the user to let this connection manage it.',
-					args: { activityId: entry.activityId!, characterId }
-				});
-		} else if (outcome === 'review' && entry.kind === 'move' && characterId)
+		// Only stopped work changes connections; running work from an earlier connection is followed with get_activity.
+		if (
+			entry.ownedByThisConnection === false &&
+			str(entry.activityId) &&
+			characterId &&
+			['stopped', 'unknown', 'failed'].includes(String(outcome))
+		)
+			steps.push({
+				tool: 'request_operation_control',
+				why: 'An earlier connection started this and it stopped. If this AI app started it, ask the user to let this connection manage it.',
+				args: { activityId: entry.activityId!, characterId }
+			});
+		else if (entry.ownedByThisConnection === false && LIVE.has(String(outcome))) continue;
+		else if (outcome === 'review' && entry.kind === 'move' && characterId)
 			steps.push({
 				tool: 'render_frames',
 				why: `Review the new move, then accept_move or discard_move with its candidateId. ${REVIEW_ART}`,
@@ -262,6 +293,12 @@ function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 				why: 'Open the new character to dress it.',
 				args: { characterId }
 			});
+		else if (outcome === 'saved' && characterId && str(entry.itemId))
+			steps.push({
+				tool: 'inspect_item',
+				why: `The item passed checks and was saved and worn automatically, so there is no draft to accept. ${SEE_ART}`,
+				args: { characterId, itemId: entry.itemId! }
+			});
 		else if (outcome === 'saved' && characterId)
 			steps.push(show(characterId, move ? { move } : {}));
 		else if ((outcome === 'failed' || outcome === 'canceled') && retry)
@@ -279,11 +316,30 @@ function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 			tool: 'get_activity',
 			why: 'An outcome is not settled. Never resend that paid call; follow its nextAction or stopAction, or ask the user to check Activity in Studio.'
 		});
+	else if (
+		[
+			...work,
+			...['itemDrafts', 'characterCreations', 'queuedMoves', 'queue', 'move'].flatMap(
+				(key) => data[key] ?? []
+			)
+		]
+			.filter(isData)
+			.some(
+				(entry) =>
+					entry.ownedByThisConnection === false &&
+					(entry.running === true || LIVE.has(String(entry.outcome ?? entry.state)))
+			)
+	)
+		steps.unshift({
+			tool: 'get_activity',
+			why: 'Work an earlier connection started is still running and may already be charged. Wait for it here; do not cancel or restart it.',
+			args: { waitSeconds: WAIT_SECONDS }
+		});
 	else if (data.stillRunning === true)
 		steps.unshift({
 			tool: 'get_activity',
 			why: 'Work is still running. Wait for it here.',
-			args: { waitSeconds: 30 }
+			args: { waitSeconds: WAIT_SECONDS }
 		});
 	return steps;
 }
@@ -292,13 +348,15 @@ export function nextSteps(
 	tool: string,
 	input: Data,
 	data: Json,
-	has: (tool: string) => boolean
+	has: (tool: string) => boolean,
+	delivery?: string
 ): NextStep[] {
 	if (!isData(data)) return [];
 	const characterId = str(data.characterId) ?? str(input.characterId);
 	let steps: NextStep[] = [];
 	if (tool === 'list_characters') steps = characters(data);
-	else if (tool === 'inspect_character') steps = character(data);
+	else if (tool === 'inspect_character') steps = character(data, delivery);
+	else if (tool === 'export_character') steps = exported(data, characterId);
 	else if (PAID.has(tool)) steps = paid(tool, input, data, has);
 	else if (tool === 'get_activity') steps = activity(data, has);
 	else if (tool === 'copy_demo_character' && characterId)
@@ -344,7 +402,7 @@ export function nextSteps(
 					dryRun: true
 				}
 			},
-			exportStep(characterId)
+			exportStep(characterId, delivery)
 		];
 	else if (tool === 'accept_move' && characterId)
 		steps = [
@@ -362,7 +420,7 @@ export function nextSteps(
 				why: 'Keep this look as a named outfit.',
 				args: { characterId, name: '<outfit name>' }
 			},
-			exportStep(characterId)
+			exportStep(characterId, delivery)
 		];
 	return steps.filter((step) => has(step.tool)).slice(0, MAX_STEPS);
 }

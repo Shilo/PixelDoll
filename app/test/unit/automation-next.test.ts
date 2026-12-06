@@ -76,7 +76,7 @@ test('a dry run leads to a budget and a quoted start, only where the budget tool
 	expect(tools(webmcp)).toEqual(['create_item']);
 	expect(nextSteps('create_item', input, { started: false, code: 'needs_user' }, all)).toEqual([]);
 	expect(nextSteps('create_item', {}, { activityId: 'paid:1', outcome: 'queued' }, all)).toEqual([
-		expect.objectContaining({ tool: 'get_activity', args: { ids: ['paid:1'], waitSeconds: 30 } })
+		expect.objectContaining({ tool: 'get_activity', args: { ids: ['paid:1'], waitSeconds: 25 } })
 	]);
 });
 
@@ -217,6 +217,94 @@ test('a saved draft leads to the next piece, posing and export without set_outfi
 	]);
 	expect(steps[2].args).toMatchObject({ itemId: 'hat' });
 	expect(steps[3].why).toContain('verified');
+});
+
+test('a dry run passes on its own requestId for the start', () => {
+	const input = { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', dryRun: true };
+	const requestId = crypto.randomUUID();
+	const [start] = nextSteps(
+		'pose_equipment',
+		input,
+		{ started: false, dryRun: true, maxGenerations: 2, quote: 'q1', requestId },
+		(tool) => tool !== 'request_budget'
+	);
+	expect(start).toMatchObject({
+		tool: 'pose_equipment',
+		args: { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', expectedQuote: 'q1', requestId },
+		why: expect.stringContaining('this dry run made')
+	});
+});
+
+test('running work from an earlier connection is waited for, never taken over or restarted', () => {
+	const running = {
+		...(receipt({ kind: 'item', outcome: 'running', targetId: 'hood' }) as object),
+		ownedByThisConnection: false
+	};
+	const steps = nextSteps(
+		'get_activity',
+		{},
+		{ agentWork: [running] as Json[], stillRunning: true },
+		all
+	);
+	expect(steps).toEqual([
+		{
+			tool: 'get_activity',
+			why: expect.stringMatching(/may already be charged.*do not cancel or restart/),
+			args: { waitSeconds: 25 }
+		}
+	]);
+	const draft = { id: 'hood', slot: 'head', outcome: 'running', ownedByThisConnection: false };
+	expect(
+		nextSteps('get_activity', {}, { agentWork: [], itemDrafts: [draft], stillRunning: true }, all)
+	).toEqual([expect.objectContaining({ why: expect.stringContaining('earlier connection') })]);
+});
+
+test('a saved item is inspected by itemId, since no draft is left to accept', () => {
+	const saved = receipt({ kind: 'item', outcome: 'saved', targetId: 'winter_trousers' });
+	expect(saved).toMatchObject({ itemId: 'winter_trousers' });
+	expect(saved).not.toHaveProperty('draftId');
+	expect(receipt({ kind: 'item', outcome: 'review', targetId: 'hood' })).toMatchObject({
+		draftId: 'hood'
+	});
+	expect(nextSteps('get_activity', {}, { agentWork: [saved] }, all)).toEqual([
+		expect.objectContaining({
+			tool: 'inspect_item',
+			args: { characterId: 'rig-1', itemId: 'winter_trousers' },
+			why: expect.stringContaining('worn automatically')
+		})
+	]);
+});
+
+test('an export with missing item frames prices posing them; Desktop exports name their verified delivery', () => {
+	const missingCoverage = [
+		{ itemId: 'cloak', item: 'Winter cloak', moveId: 'walk', directions: ['south'] },
+		{ itemId: 'cloak', item: 'Winter cloak', moveId: 'jump', directions: ['north'] },
+		{ itemId: 'hat', item: 'Hat', moveId: 'walk', directions: ['east'] }
+	];
+	const steps = nextSteps(
+		'export_character',
+		{},
+		{ result: 'saved', characterId: 'rig-1', missingCoverage },
+		all
+	);
+	expect(steps.map(({ args }) => args)).toEqual([
+		{ characterId: 'rig-1', itemId: 'cloak', moveId: 'walk', dryRun: true },
+		{ characterId: 'rig-1', itemId: 'cloak', moveId: 'jump', dryRun: true }
+	]);
+	expect(nextSteps('export_character', {}, { result: 'saved', characterId: 'rig-1' }, all)).toEqual(
+		[]
+	);
+	const open = { id: 'rig-1', editable: true, open: true };
+	const exportArgs = (delivery?: string) =>
+		nextSteps('inspect_character', {}, open, all, delivery).find(
+			({ tool }) => tool === 'export_character'
+		)?.args;
+	expect(exportArgs('folder')).toEqual({
+		characterId: 'rig-1',
+		engine: 'godot',
+		delivery: 'folder'
+	});
+	expect(exportArgs()).toEqual({ characterId: 'rig-1', engine: 'godot' });
 });
 
 test('next is added once and never replaces a result of its own', () => {

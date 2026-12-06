@@ -97,6 +97,11 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({ paidActivity, paidBudget }));
 vi.mock('../../src/studio/outfitActions.svelte.ts', () => ({ removeOutfit }));
+const saveCopy = vi.hoisted(() => vi.fn());
+vi.mock('../../src/studio/create.ts', () => ({
+	saveCopy,
+	savedCopyId: () => 'rig-demo-copy'
+}));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	DEMO: 'fixture:s2',
 	commit,
@@ -158,6 +163,7 @@ beforeEach(() => {
 	doc.redo = [];
 	vi.resetAllMocks();
 	readCharacterForExport.mockImplementation(() => ({ project: view.project }));
+	exportSource.mockImplementation(async () => ({ id: doc.id, project: view.project }));
 	moveWorkBlock.mockReturnValue(undefined);
 	moving.spec = null;
 	moving.queued = [];
@@ -1345,6 +1351,7 @@ test.each([
 	['pending', 'pending', { delivery: 'pending', package: 'normal' }],
 	['failed', 'failed', {}]
 ])('reports export download status %s as %s', async (status, result, delivery) => {
+	await openDemoFixture();
 	const { signal } = new AbortController();
 	const args = { characterId: doc.id };
 	download.mockResolvedValue(status);
@@ -1355,7 +1362,35 @@ test.each([
 	expect(download).toHaveBeenCalledWith(doc.id, undefined, signal, undefined, undefined);
 });
 
+test('an export names the item moves it has no frames for and prices posing them', async () => {
+	const project = structuredClone(await openDemoFixture());
+	const item = project.manifest.items.find(
+		({ id, status }) => id !== project.manifest.rig.baseItem && status === 'accepted'
+	)!;
+	for (const layer of item.layers) delete layer.cells?.walk?.south;
+	exportSource.mockResolvedValue({ id: doc.id, project });
+	download.mockResolvedValue('saved');
+	const { data } = await callTool(
+		'export_character',
+		{ characterId: doc.id },
+		new AbortController().signal
+	);
+	const gap = { itemId: item.id, item: item.name, moveId: 'walk' };
+	expect(data).toMatchObject({
+		missingCoverage: expect.arrayContaining([
+			{ ...gap, directions: expect.arrayContaining(['south']) }
+		])
+	});
+	expect((data as { next: unknown[] }).next).toContainEqual(
+		expect.objectContaining({
+			tool: 'pose_equipment',
+			args: expect.objectContaining({ itemId: expect.any(String), dryRun: true })
+		})
+	);
+});
+
 test('routes an engine ZIP request through the shared Studio download', async () => {
+	await openDemoFixture();
 	const args = {
 		characterId: doc.id,
 		engine: 'godot',
@@ -1411,7 +1446,45 @@ test('shows shared drafts without disclosing their paid receipt lookup identifie
 	expect(JSON.stringify(data)).not.toContain('paid:private');
 });
 
-test('only returns queue jobs tied to the caller’s paid receipts', async () => {
+test('a reconnected app sees an earlier connection’s generating draft and is told to wait for it', async () => {
+	await openDemoFixture();
+	paidActivity.mockResolvedValue({ agentWork: [], budget: null });
+	gens.push({
+		draft: { rigId: doc.id, spec: { id: 'hood', slot: 'head' }, activityScope: 'paid:earlier' },
+		input: { name: 'Hood', slot: 'head', prompt: 'A fur hood' },
+		phase: 'running' as 'review'
+	});
+	const { signal } = new AbortController();
+	expect((await callTool('get_activity', {}, signal, 'second')).data).toMatchObject({
+		itemDrafts: [{ id: 'hood', outcome: 'running', ownedByThisConnection: false }],
+		stillRunning: true
+	});
+	await expect(
+		callTool('inspect_item', { characterId: doc.id, draftId: 'hood' }, signal)
+	).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringMatching(/still generating.*waitSeconds 25; do not cancel or restart/)
+	});
+});
+
+test('copying the demo again says it returned the existing copy', async () => {
+	await openDemoFixture();
+	readCharacterForExport.mockResolvedValue({ project: view.project });
+	saveCopy.mockResolvedValue('rig-demo-copy');
+	const get = vi.spyOn(db, 'get').mockResolvedValue(undefined);
+	const { signal } = new AbortController();
+	expect((await callTool('copy_demo_character', {}, signal)).data).toMatchObject({
+		characterId: 'rig-demo-copy',
+		reused: false
+	});
+	get.mockResolvedValue({ id: 'rig-demo-copy' });
+	expect((await callTool('copy_demo_character', {}, signal)).data).toMatchObject({
+		reused: true,
+		note: expect.stringContaining('No new copy')
+	});
+});
+
+test('shows another connection’s paid queue jobs only while they run, marked as not owned', async () => {
 	const job = {
 		id: 'job-one',
 		state: 'running',
@@ -1433,6 +1506,13 @@ test('only returns queue jobs tied to the caller’s paid receipts', async () =>
 		const result = await callTool('get_activity', args, signal, 'first');
 		expect(result.data).toMatchObject({ matched: [{ id: job.id }], stillRunning: true });
 		expect(paidActivity).toHaveBeenCalledWith('first', [job.id, job.activityScope], [job.id]);
+		// A reconnected app must wait for running work it may have started, not buy it again.
+		expect((await callTool('get_activity', args, signal, 'second')).data).toMatchObject({
+			matched: [{ id: job.id, ownedByThisConnection: false }],
+			stillRunning: true,
+			next: [{ tool: 'get_activity', why: expect.stringContaining('do not cancel or restart') }]
+		});
+		job.state = 'done';
 		await expect(callTool('get_activity', args, signal, 'second')).rejects.toMatchObject({
 			code: 'not_found'
 		});
@@ -1441,7 +1521,19 @@ test('only returns queue jobs tied to the caller’s paid receipts', async () =>
 	}
 });
 
-test.each(['stopped_work', 'busy'] as const)(
+test('Activity marks a different session’s running Move as not owned', async () => {
+	moveWorkBlock.mockReturnValue('busy');
+	moving.spec = { id: 'running-move', activityScope: 'paid:other' };
+	moving.projectId = 'rig-other';
+	paidActivity.mockResolvedValue({ agentWork: [], budget: null });
+	const result = await callTool('get_activity', {}, new AbortController().signal, 'other');
+	expect(result.data).toMatchObject({
+		move: { move: 'running-move', running: true, ownedByThisConnection: false },
+		stillRunning: true
+	});
+});
+
+test.each(['stopped_work'] as const)(
 	'Activity reports %s without leaking a different session’s Move',
 	async (block) => {
 		moveWorkBlock.mockReturnValue(block);

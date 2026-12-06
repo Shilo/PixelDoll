@@ -4,13 +4,16 @@ import { draftCandidateId } from '../../src/studio/automation/draftReview.ts';
 import { reviewActions } from '../../src/studio/automation/reviewActions.ts';
 import { candidateIdOf } from '../../src/studio/automation/reviews.ts';
 import type { MoveCandidate } from '../../src/studio/replaceMove.ts';
+import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { SENT_CHARGE_NOTE } from '../../src/studio/automation/contract.ts';
 import type { Gen } from '../../src/studio/state.svelte.ts';
 
 const studio = vi.hoisted(() => ({
 	doc: { id: 'rig-one' },
 	opening: '',
 	gens: [] as Gen[],
-	queue: { role: 'leader' },
+	jobs: [] as JobRec[],
+	queue: { role: 'leader', snapshot: () => ({ jobs: studio.jobs }) },
 	get: vi.fn(),
 	acceptGen: vi.fn(),
 	cancelGen: vi.fn(),
@@ -24,7 +27,11 @@ const studio = vi.hoisted(() => ({
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
-vi.mock('../../src/lib/pixellab/queue.ts', () => ({ queue: studio.queue }));
+// The real queue module opens storage; this stand-in reads only the fixture's request flag.
+vi.mock('../../src/lib/pixellab/queue.ts', () => ({
+	queue: studio.queue,
+	wasRequested: (job: JobRec) => job.requestStarted === true
+}));
 vi.mock('../../src/lib/store/db.ts', () => ({ get: studio.get }));
 vi.mock('../../src/lib/store/project.ts', () => ({ loadProject: studio.loadProject }));
 vi.mock('../../src/lib/rig/setup.ts', () => ({ setupRedoMoves: () => [] }));
@@ -61,6 +68,7 @@ beforeEach(() => {
 	studio.doc.id = 'rig-one';
 	studio.opening = '';
 	studio.queue.role = 'leader';
+	studio.jobs = [];
 	studio.gens.splice(0, studio.gens.length, {
 		phase: 'review',
 		draft: {
@@ -127,7 +135,7 @@ test('running drafts go through Studio cancellation before they can be discarded
 		return true;
 	});
 	await expect(reviewActions.cancel_draft(draftArgs, signal())).resolves.toMatchObject({
-		data: { canceled: true }
+		data: { canceled: true, providerRequestSent: false }
 	});
 	studio.discardGen.mockResolvedValue(true);
 	gen.draft.calls = [];
@@ -135,6 +143,22 @@ test('running drafts go through Studio cancellation before they can be discarded
 		data: { discarded: true }
 	});
 	expect(studio.discardGen).toHaveBeenCalledWith(gen, { draft: gen.draft, phase: 'failed' });
+});
+
+test('canceling a draft whose paid request already went out never reads as free', async () => {
+	const gen = studio.gens[0];
+	gen.phase = 'running';
+	studio.jobs = [
+		{ id: 'first', method: 'POST', attempts: 1, requestStarted: true, state: 'running' } as JobRec
+	];
+	studio.cancelGen.mockImplementation(async () => {
+		// Cleanup may drop the canceled row, so the cancel reads what was sent beforehand.
+		studio.jobs = [];
+		return true;
+	});
+	await expect(reviewActions.cancel_draft(draftArgs, signal())).resolves.toMatchObject({
+		data: { canceled: true, providerRequestSent: true, charge: SENT_CHARGE_NOTE }
+	});
 });
 
 test('neither draft decision acts on stale review artwork', async () => {

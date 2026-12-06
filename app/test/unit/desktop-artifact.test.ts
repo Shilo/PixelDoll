@@ -22,6 +22,7 @@ const {
 	exportSource,
 	isDesktop,
 	listed,
+	missingCoverage,
 	ready,
 	view
 } = vi.hoisted(() => ({
@@ -35,6 +36,7 @@ const {
 	exportSource: vi.fn(),
 	isDesktop: vi.fn(),
 	listed: vi.fn(),
+	missingCoverage: vi.fn(),
 	ready: vi.fn(),
 	view: { project: null as Project | null, items: {} }
 }));
@@ -51,6 +53,7 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({
 	listed,
+	missingCoverage,
 	savedOutfitSource: exportSource
 }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready }));
@@ -131,6 +134,8 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 		headers: { 'x-pixeldoll-grant': 'chosen-grant', 'x-pixeldoll-filename': 'export.zip' }
 	});
 	expect(mount).not.toHaveBeenCalled();
+	const missing = [{ itemId: 'cloak', item: 'Cloak', moveId: 'walk', directions: ['south'] }];
+	expect(missingCoverage).toHaveBeenCalledWith('saved');
 	expect(result.data).toEqual({
 		result: 'saved',
 		characterId: 'saved',
@@ -140,6 +145,20 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 		delivery: 'verified',
 		package: 'normal'
 	});
+	// A ZIP with notes names the item moves it has no frames for.
+	invoke
+		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder'] })
+		.mockResolvedValueOnce({ id: 'chosen-grant', ready: true })
+		.mockResolvedValueOnce(receipt);
+	missingCoverage.mockResolvedValueOnce({ missingCoverage: missing });
+	expect(
+		(
+			await exportCharacterToDestination(
+				{ characterId: 'saved', engine: 'godot', delivery: 'folder' },
+				signal
+			)
+		).data
+	).toMatchObject({ result: 'saved', missingCoverage: missing });
 });
 
 test('only a current Backup folder grant can approve a private ZIP write', async () => {

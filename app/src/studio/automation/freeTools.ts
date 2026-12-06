@@ -23,7 +23,7 @@ import {
 	itemFollowJoint,
 	type FollowMode
 } from '../../lib/compose/follow.ts';
-import { SWATCHES, recolor, variantRampOf } from '../../lib/dress/dress.ts';
+import { SWATCHES, hasCompleteCells, recolor, variantRampOf } from '../../lib/dress/dress.ts';
 import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
 import { clipKind, playbackClips } from '../../lib/runtime/timeline.js';
@@ -575,13 +575,41 @@ function characterSections(args: Record<string, unknown>) {
 	};
 }
 
+const STILL_GENERATING = (id: string) =>
+	`Draft "${id}" is still generating. Wait with get_activity waitSeconds 25; do not cancel or restart it.`;
+
+const COVERAGE_LIMIT = 20;
+
+/** The saved items' moves and directions without frames, which the export notes name and pose_equipment can fill. */
+export async function missingCoverage(characterId: string) {
+	const m = (await exportSource(characterId)).project.manifest;
+	const gaps: Json[] = [];
+	for (const item of m.items) {
+		if (item.id === m.rig.baseItem || item.variantOf || item.status !== 'accepted') continue;
+		if (item.baseHash !== m.rig.baseHash) continue;
+		for (const clip of m.rig.animations) {
+			const directions = (clip.directions ?? m.rig.directions.map(({ id }) => id)).filter(
+				(direction) => !hasCompleteCells(m, item, clip.id, direction)
+			);
+			if (directions.length)
+				gaps.push({ itemId: item.id, item: item.name, moveId: clip.id, directions });
+		}
+	}
+	return gaps.length
+		? {
+				missingCoverage: gaps.slice(0, COVERAGE_LIMIT),
+				...(gaps.length > COVERAGE_LIMIT && { missingCoverageTruncated: true })
+			}
+		: {};
+}
+
 export function draftOn(args: Record<string, unknown>) {
 	const draft = gens.find(
 		(g) => g.draft.rigId === args.characterId && g.draft.spec.id === args.draftId
 	);
 	if (!draft)
 		throw new AgentError(
-			`No draft "${String(args.draftId)}" on that character. Call get_activity.`,
+			`No draft "${String(args.draftId)}" on that character. If it was saved, use inspect_item with itemId; otherwise call get_activity.`,
 			'not_found'
 		);
 	return draft;
@@ -786,6 +814,8 @@ export const freeTools: Record<string, ToolHandler> = {
 			await readGenReview(draft);
 		checkAbort(signal);
 		const preview = draft ? store.results[draft.draft.spec.id]?.preview : null;
+		if (draft?.phase === 'running' && !preview)
+			throw new AgentError(STILL_GENERATING(draft.draft.spec.id), 'not_ready');
 		if (draft && !preview)
 			throw new AgentError(
 				`Draft "${draft.draft.spec.id}" has no frames yet (phase ${draft.phase}).`,
@@ -939,13 +969,18 @@ export const freeTools: Record<string, ToolHandler> = {
 	async copy_demo_character(_args, signal) {
 		await ready(signal);
 		const demo = await readSavedCharacter(DEMO);
-		const { saveCopy } = await import('../create.ts');
+		const { saveCopy, savedCopyId } = await import('../create.ts');
+		const reused = !!(await get('projects', savedCopyId(demo.project.manifest)));
 		checkAbort(signal);
 		const id = await saveCopy(demo.project, 'Adventurer copy', 'walk');
 		const refreshed = await refreshProjects();
 		return {
 			data: {
 				characterId: id,
+				reused,
+				...(reused && {
+					note: 'This is the existing demo copy, with any earlier edits, items and moves. No new copy was made.'
+				}),
 				open: doc.id === id,
 				libraryRefreshed: refreshed
 			}
@@ -1488,6 +1523,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				characterId: id,
 				engine: engine ?? 'generic',
 				...(outfitId && { outfitId }),
+				...(status === 'saved' && !outfitId && (await missingCoverage(id))),
 				...(status === 'pending' && deliveryOf('pending')),
 				...((status === 'saved' || status === 'recovery') &&
 					deliveryOf('started', status === 'recovery'))

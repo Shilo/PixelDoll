@@ -40,6 +40,7 @@ import {
 	AgentError,
 	checkAbort,
 	cleanClientName,
+	SENT_CHARGE_NOTE,
 	WORK_ADMISSION_ACTION,
 	WorkAdmissionError,
 	UUID_V4,
@@ -92,7 +93,7 @@ const sessions = new Map<string, Session>();
 const active = new Set<string>();
 const RECEIPTS = 'studio-paid-receipts';
 const paidStart = (singleUse: boolean) =>
-	`dryRun, then ${singleUse ? '' : 'request_budget, then '}start with expectedQuote and a fresh UUID v4 requestId, then get_activity.`;
+	`dryRun, then ${singleUse ? '' : 'request_budget, then '}start with expectedQuote and the dry run's requestId, then get_activity.`;
 
 export function revokePaidSession(id: string) {
 	const session = sessions.get(id);
@@ -614,36 +615,70 @@ export async function paidActivity(
 	if (!id) return { agentWork: [], budget: budgetView() };
 	const scope = await checkedSession(id);
 	const owner = await sha256(id);
+	const asked = (row: StoredReceipt) =>
+		!activityIds.length ||
+		activityIds.includes(row.activityId) ||
+		(!!row.targetId && activityIds.includes(row.targetId));
 	// Filter for presentation only. The stored keys still prevent duplicate paid requests.
 	const rows = Object.entries(requireReceiptRecords(await readReceipts()))
 		.filter((entry): entry is [string, StoredReceipt] => isStoredReceipt(entry[1]))
 		.filter(([, row]) => {
+			if (row.owner === owner) return asked(row);
 			// Target IDs and IDs derived from them cannot recover another connection's receipt.
-			if (row.owner !== owner) return presentedIds.includes(row.activityId);
-			return (
-				!activityIds.length ||
-				activityIds.includes(row.activityId) ||
-				(!!row.targetId && activityIds.includes(row.targetId))
-			);
+			return presentedIds.includes(row.activityId) || (asked(row) && inProgress(row));
 		})
 		.sort(([, a], [, b]) => b.startedAt.localeCompare(a.startedAt))
 		.slice(0, 30);
-	const receipts = await Promise.all(rows.map(([key, row]) => refreshReceipt(key, row)));
+	const receipts = await Promise.all(
+		rows.map(([key, row]) =>
+			row.owner === owner || presentedIds.includes(row.activityId)
+				? refreshReceipt(key, row)
+				: earlierWork(row)
+		)
+	);
 	return {
 		agentWork: [
 			...(scope?.request ? [{ kind: 'budget', ...scope.request }] : []),
 			...receipts
 				.filter((row) => row !== undefined)
-				.map((row) => ({
-					...publicReceipt(row),
-					...(row.owner !== owner && {
-						ownedByThisConnection: false,
-						controlAction: controlHint(row)
-					})
-				}))
+				.map((row) =>
+					'owner' in row
+						? {
+								...publicReceipt(row),
+								...(row.owner !== owner && {
+									ownedByThisConnection: false,
+									controlAction: controlHint(row)
+								})
+							}
+						: row
+				)
 		],
 		budget: budgetView(scope)
 	};
+}
+
+/** Running work from an earlier connection, read-only and without its requestId (a replay capability), so a reconnected
+ *  AI app waits for it instead of buying it again. Settled work stays hidden unless its activityId is presented. */
+async function earlierWork(row: StoredReceipt) {
+	const current = await observed(
+		row,
+		false,
+		queue.snapshot().jobs.filter((job) => job.activityScope === row.activityId)
+	);
+	if (!inProgress(current)) return undefined;
+	const { activityId, kind, characterId, targetId, moveId, name, startedAt, outcome } = current;
+	return {
+		activityId,
+		kind,
+		characterId,
+		...(kind === 'item' && targetId ? { draftId: targetId } : {}),
+		...(moveId ? { moveId } : {}),
+		name,
+		startedAt,
+		outcome,
+		ownedByThisConnection: false,
+		controlAction: FOLLOW_UNTIL_STOPPED
+	} satisfies Record<string, Json>;
 }
 
 const startView = async (
@@ -758,12 +793,14 @@ function handler(
 			approxMaxUsd: rateUsd(plan.maximum),
 			quote
 		};
+		// A fresh server-made id for this start, so small models never invent sequential ones. Starts still accept any v4 id.
 		if (dryRun)
 			return {
 				data: {
 					started: false,
 					dryRun: true,
 					...price,
+					requestId: crypto.randomUUID(),
 					modelGuidance: modelGuidance(kind, plan.price, singleUse, result)
 				}
 			};
@@ -1107,7 +1144,8 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 		data: {
 			activityId: receipt.activityId,
 			remainingSubmissionsStopped: true,
-			providerRequestSent: true
+			providerRequestSent: true,
+			charge: SENT_CHARGE_NOTE
 		}
 	};
 	if (receipt.canceledBeforeSubmit)

@@ -10,6 +10,7 @@ import catalog from '../../src/studio/automation/catalog.json';
 import {
 	assertToolSupported,
 	listTools,
+	preferredExportDelivery,
 	unavailableTools
 } from '../../src/studio/automation/toolCatalog.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
@@ -243,6 +244,11 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 		listTools('desktop', true).find(({ name }) => name === 'export_character')!.inputSchema
 			.properties?.delivery?.enum
 	).toEqual(['download', 'folder']);
+	// Next steps and recipes name the verified delivery the connection was offered, never a download.
+	expect(preferredExportDelivery('desktop')).toBe('folder');
+	unavailableTools('desktop');
+	expect(preferredExportDelivery('desktop')).toBe('folder');
+	expect(preferredExportDelivery('browser')).toBeUndefined();
 	expect(assertToolSupported('desktop', 'export_character', { delivery: 'picker' }).name).toBe(
 		'export_character'
 	);
@@ -255,6 +261,7 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 		listTools('desktop').find(({ name }) => name === 'export_character')!.inputSchema.properties
 			?.delivery?.enum
 	).toEqual(['download', 'picker']);
+	expect(preferredExportDelivery('desktop')).toBe('picker');
 });
 
 test('read-only native folder discovery does not advertise browser folder publishing', () => {

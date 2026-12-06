@@ -144,6 +144,10 @@ export interface JobRec {
 	saving?: true; // snapshot only: finished in this tab, its result is still being stored (shown in progress, no Stop)
 }
 
+/** The request may have reached PixelLab, so a POST may already be charged. */
+export const wasRequested = (r: JobRec) =>
+	r.attempts > 0 && r.requestStarted !== false && !/nothing was sent/i.test(r.error ?? '');
+
 export const canReuseActivity = (
 	record: Pick<JobRec, 'state' | 'activityScope' | 'boundActivity'>,
 	activityScope?: string,
@@ -1163,13 +1167,10 @@ export class Queue {
 		for (const rec of this.recs.values()) {
 			if (
 				(selected.has(rec.id) || (activityScope && rec.activityScope === activityScope)) &&
-				this.wasRequested(rec)
+				wasRequested(rec)
 			)
 				await this.restoreActivity(rec);
 		}
-	}
-	private wasRequested(r: JobRec) {
-		return r.attempts > 0 && r.requestStarted !== false && !/nothing was sent/i.test(r.error ?? '');
 	}
 	/** This tab's explicit Stop failed to save and the stored row is only an automatic cancel: keep the Stop (and its failed
 	 *  write) so its Try again can replace the cancel, which could otherwise be reopened later. */
@@ -1312,7 +1313,7 @@ export class Queue {
 		// Reattach known remote jobs before polling, so reported usage belongs to their original paid submission.
 		if (this.deps.api === realApi)
 			for (const r of [...this.recs.values()]
-				.filter((r) => this.wasRequested(r))
+				.filter((r) => wasRequested(r))
 				.sort((a, b) => a.createdAt - b.createdAt)
 				.slice(-200))
 				await this.restoreActivity(r);
@@ -1353,7 +1354,7 @@ export class Queue {
 		const current = this.recs.get(r.id) ?? r;
 		// The live client records this request next. Only restore interrupted submissions after load marks them lost.
 		if (current.state === 'submitting') return;
-		if (!this.wasRequested(current)) return;
+		if (!wasRequested(current)) return;
 		restoreActivityRequest({
 			queueId: current.id,
 			queueTag: current.tag,

@@ -10,7 +10,12 @@ import {
 	type ToolResult
 } from './contract.ts';
 import { nextSteps, withNext } from './next.ts';
-import { assertToolSupported, isListed, type ToolTransport } from './toolCatalog.ts';
+import {
+	assertToolSupported,
+	isListed,
+	preferredExportDelivery,
+	type ToolTransport
+} from './toolCatalog.ts';
 
 export type { Json, ToolResult } from './contract.ts';
 
@@ -76,8 +81,12 @@ export async function callTool(
 		const result = await dispatchTool(name, input, signal, session, clientName, transport);
 		return withNext(
 			result,
-			nextSteps(name, input as Record<string, Json>, result.data, (tool) =>
-				isListed(transport, tool)
+			nextSteps(
+				name,
+				input as Record<string, Json>,
+				result.data,
+				(tool) => isListed(transport, tool),
+				preferredExportDelivery(transport)
 			)
 		);
 	} finally {
