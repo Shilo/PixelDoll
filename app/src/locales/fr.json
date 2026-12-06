@@ -4569,7 +4569,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Vos personnages sont enregistrés sur cet appareil. La synchronisation cloud ajoute une sauvegarde en ligne et les garde à jour sur tous vos appareils.",
+			"body": "Vos personnages sont enregistrés ici. Le cloud ajoute une sauvegarde en ligne.",
 			"setup": "Configurer la synchronisation cloud",
 			"later": "Plus tard",
 			"stop": "Ne plus me le rappeler",

@@ -4446,7 +4446,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Karakter Anda tersimpan di perangkat ini. Sinkronisasi Cloud menambahkan cadangan online dan menjaganya tetap terkini di semua perangkat Anda.",
+			"body": "Karakter tersimpan di sini. Sinkronisasi Cloud juga mencadangkannya secara online.",
 			"setup": "Siapkan Sinkronisasi Cloud",
 			"later": "Nanti",
 			"stop": "Jangan ingatkan lagi",

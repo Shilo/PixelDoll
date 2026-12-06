@@ -4572,7 +4572,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Your characters save on this device. Cloud Sync adds an online backup and keeps them up to date across devices.",
+			"body": "Characters save here. Cloud Sync adds an online backup.",
 			"setup": "Set up\nCloud Sync",
 			"later": "Not now",
 			"stop": "Don’t remind me",

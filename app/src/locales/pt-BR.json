@@ -4577,7 +4577,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Seus personagens são salvos neste dispositivo. A sincronização na nuvem adiciona um backup online e os mantém atualizados em todos os seus dispositivos.",
+			"body": "Seus personagens ficam salvos aqui. A nuvem também guarda uma cópia online.",
 			"setup": "Configurar sincronização na nuvem",
 			"later": "Agora não",
 			"stop": "Não me lembre novamente",

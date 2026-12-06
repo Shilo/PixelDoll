@@ -4569,7 +4569,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Deine Figuren werden hier gespeichert. Die Cloud-Synchronisierung sichert sie auch online und hält alle Geräte aktuell.",
+			"body": "Figuren bleiben hier gespeichert. Cloud-Sync sichert sie auch online.",
 			"setup": "Cloud-Sync\neinrichten",
 			"later": "Nicht jetzt",
 			"stop": "Nicht mehr erinnern",

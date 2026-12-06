@@ -838,7 +838,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		const reminderMessage = notice.getByRole('status');
 		await expect(reminderMessage).toHaveText(
-			'Your characters save on this device. Cloud Sync adds an online backup and keeps them up to date across devices.'
+			'Characters save here. Cloud Sync adds an online backup.'
 		);
 		const messageBox = await reminderMessage.boundingBox();
 		if (!messageBox) throw new Error('The Cloud Sync reminder message has no visible bounds.');

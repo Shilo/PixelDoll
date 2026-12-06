@@ -152,22 +152,6 @@
 	const showCloudReminder = $derived(
 		cloudReminder && !ui.toast && !updateNotice.visible && !hidden && place.height >= 84
 	);
-	let backupNoticeScrolls = $state(false);
-	$effect(() => {
-		const region = host;
-		if (!region || (!showCloudReminder && !showToast)) return;
-		const notice = region.querySelector('.bu-toast:has(.backup-notice-actions)');
-		if (!notice) {
-			backupNoticeScrolls = false;
-			return;
-		}
-		const measure = () => (backupNoticeScrolls = region.scrollHeight > region.clientHeight);
-		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(region);
-		observer.observe(notice);
-		return () => observer.disconnect();
-	});
 	onDestroy(() => {
 		resumeToast('pointer');
 		resumeToast('focus');
@@ -182,10 +166,8 @@
 {#if showUpdate || showToast || showCloudReminder}
 	<div
 		class="toast bu-toast-region"
-		class:toast-controls-only={typeof ui.toast === 'function' &&
-			!showUpdate &&
-			!backupNoticeScrolls}
-		class:cloud-reminder-controls-only={showCloudReminder && !backupNoticeScrolls}
+		class:toast-controls-only={typeof ui.toast === 'function' && !showUpdate}
+		class:cloud-reminder-controls-only={showCloudReminder}
 		data-placement="top"
 		style:--bu-toast-top="{place.top}px"
 		style:--bu-toast-center="{place.center}px"

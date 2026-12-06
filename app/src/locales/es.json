@@ -4569,7 +4569,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Tus personajes se guardan en este dispositivo. La sincronización en la nube añade una copia en línea y los mantiene al día en todos tus dispositivos.",
+			"body": "Tus personajes se guardan aquí. La nube añade una copia en línea.",
 			"setup": "Configurar sincronización en la nube",
 			"later": "Ahora no",
 			"stop": "No volver a recordarme",
