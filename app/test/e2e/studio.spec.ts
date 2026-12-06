@@ -24,12 +24,10 @@ import {
 	type Page,
 	type TestInfo
 } from '@playwright/test';
-import { pixifulVersion } from 'pixiful';
+import { pixifulVersion, pixifulVersionDetails } from 'pixiful';
 import { modelPicker } from './model-picker.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { readPixifulCommit } from '../../scripts/pixiful-version.ts';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
 import { projectEntries } from '../../src/lib/store/import.ts';
 import { CURRENT_FORMAT, type Manifest } from '../../src/lib/store/manifest.ts';
@@ -713,12 +711,8 @@ test('Settings About opens a page with build details and copies them', async ({ 
 		)
 		.toBe(
 			[
-				'PixelDoll',
-				version,
-				editorVersion,
-				`https://github.com/Shilo/pixiful/commit/${readPixifulCommit(fileURLToPath(new URL('../../package-lock.json', import.meta.url)))}`,
-				repository,
-				`${repository}/commit/${hash}`
+				`PixelDoll ${version.replace(/^Version /, '')} (${repository}/commit/${hash})`,
+				pixifulVersionDetails
 			].join('\n')
 		);
 	await page.setViewportSize({ width: 320, height: 568 });

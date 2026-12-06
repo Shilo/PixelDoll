@@ -1,10 +1,10 @@
 <script lang="ts">
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import AffiliationNotice from './AffiliationNotice.svelte';
-	import { pixifulVersion } from 'pixiful';
+	import { pixifulVersion, pixifulVersionDetails } from 'pixiful';
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
-	import { appCommitUrl, appName, appVersion, pixifulSourceUrl } from '../lib/app-build.ts';
+	import { appBuildDetails, appCommitUrl, appName, appVersion } from '../lib/app-build.ts';
 	import { message } from '../lib/message.ts';
 	import { repository } from '../lib/repository.ts';
 	import {
@@ -60,11 +60,7 @@
 
 	async function copyDetails() {
 		try {
-			await navigator.clipboard.writeText(
-				[appName, version, mode, pixiful, pixifulSourceUrl(), repository, appCommitUrl]
-					.filter(Boolean)
-					.join('\n')
-			);
+			await navigator.clipboard.writeText(`${appBuildDetails}\n${pixifulVersionDetails}`);
 			toast(message('toolbar.copiedPrompt'));
 		} catch {
 			toast(message('versionRow.copyFailed'), { tone: 'warning' });

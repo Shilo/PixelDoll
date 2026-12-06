@@ -1,7 +1,5 @@
-import { fileURLToPath } from 'node:url';
-import { readPixifulCommit } from '../../scripts/pixiful-version.ts';
 import { test, expect, type Page, type Locator } from '@playwright/test';
-import { pixifulVersion } from 'pixiful';
+import { pixifulVersion, pixifulVersionDetails } from 'pixiful';
 import { enterStudio, equipmentMode } from './immersive-helpers.ts';
 import { pwaServer, testRelease, type TestRelease } from './pwa-test-server.ts';
 
@@ -646,11 +644,13 @@ async function openAbout(page: Page) {
 	return settings;
 }
 
-const pixifulLockCommit = readPixifulCommit(
-	fileURLToPath(new URL('../../package-lock.json', import.meta.url))
-);
-const pixifulSourceUrl = `https://github.com/Shilo/pixiful/commit/${pixifulLockCommit}`;
 const cachedPixifulVersion = `${pixifulVersion}-cached`;
+const cachedPixifulVersionDetails = pixifulVersionDetails.replace(
+	`Pixiful ${pixifulVersion}`,
+	`Pixiful ${cachedPixifulVersion}`
+);
+const appBuildLine = ({ release: { version, commit } }: TestRelease) =>
+	`PixelDoll ${version}${/^[a-f0-9]{7,40}$/i.test(commit) ? ` (https://github.com/Shilo/PixelDoll/commit/${commit})` : ''}`;
 const releaseWithCachedPixiful = (label: string, version: string) =>
 	testRelease(label, version, (files) => {
 		if (!/^\d+\.\d+\.\d+$/.test(pixifulVersion))
@@ -661,10 +661,12 @@ const releaseWithCachedPixiful = (label: string, version: string) =>
 		for (const [path, bytes] of files) {
 			if (!path.startsWith('assets/') || !path.endsWith('.js')) continue;
 			const code = bytes.toString();
-			const cached = code.replace(literal, (_match, quote: string) => {
-				replacements++;
-				return quote + cachedPixifulVersion + quote;
-			});
+			const cached = code
+				.replace(literal, (_match, quote: string) => {
+					replacements++;
+					return quote + cachedPixifulVersion + quote;
+				})
+				.replaceAll(pixifulVersionDetails, cachedPixifulVersionDetails);
 			if (cached !== code) files.set(path, Buffer.from(cached));
 		}
 		if (!replacements) throw new Error('The bundled Pixiful version literal was not found.');
@@ -696,7 +698,7 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		await copy.click();
 		await expect
 			.poll(() => page.evaluate(async () => (await navigator.clipboard.readText()).split(/\r?\n/)))
-			.toEqual(expect.arrayContaining([editorVersion, pixifulSourceUrl]));
+			.toEqual([appBuildLine(a), cachedPixifulVersionDetails]);
 		const action = panel.getByRole('button').first();
 		const leadingIcon = (name: string) => action.locator(`:scope > svg.lucide-${name}:first-child`);
 		const notice = page.locator('.bu-toast').filter({ hasText: 'Update to v8.8.2' });
@@ -819,12 +821,8 @@ test('a PixelDoll update keeps another tab’s cached Pixiful editor and artwork
 			name: /^Pixiful /
 		});
 	};
-	const expectCopiedBuild = async (item: Locator, pixiful: string, build: TestRelease) => {
-		const { version, commit } = build.release;
-		const lines = [`Pixiful ${pixiful}`, pixifulSourceUrl, `PixelDoll ${version}`];
-		if (/^[a-f0-9]{7,40}$/i.test(commit)) {
-			lines.push(`https://github.com/Shilo/PixelDoll/commit/${commit}`);
-		}
+	const expectCopiedBuild = async (item: Locator, editorDetails: string, build: TestRelease) => {
+		const lines = [editorDetails, appBuildLine(build)];
 		await expect(item).toHaveAccessibleDescription('Copy version details');
 		await item.click();
 		await expect
@@ -900,11 +898,15 @@ test('a PixelDoll update keeps another tab’s cached Pixiful editor and artwork
 			undo: { ok: true, changed: true }
 		});
 		await page.bringToFront();
-		await expectCopiedBuild(help, cachedPixifulVersion, installed);
+		await expectCopiedBuild(help, cachedPixifulVersionDetails, installed);
 
 		await page.reload();
 		await expectLoadedBuild(page, updated);
-		await expectCopiedBuild(await openEditorHelp(await openEditor()), pixifulVersion, updated);
+		await expectCopiedBuild(
+			await openEditorHelp(await openEditor()),
+			pixifulVersionDetails,
+			updated
+		);
 	} finally {
 		await context.setOffline(false);
 		await other.close();
