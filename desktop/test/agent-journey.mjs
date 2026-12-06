@@ -5,7 +5,8 @@
 //      AGENT_JOURNEY_CLAUDE_MODEL (default claude-opus-5-5), AGENT_JOURNEY_CLAUDE_EFFORT (default medium)
 //      AGENT_JOURNEY_OPENCODE_MODEL (default opencode-go/deepseek-v4.1-flash#low)
 //      AGENT_JOURNEY_MAX_TOTAL (generations approved per run, default 120)
-// Scenario ids: a, b, c, d, e, f, f2, g, h, i, k, l, m.
+//      AGENT_JOURNEY_MAX_PER_REQUEST (generations one budget dialog may approve, default 40; raise it for z)
+// Scenario ids: a, b, c, d, e, f, f2, g, h, i, k, l, m, z (z: new character to dressed, animated Godot export).
 // LIVE PixelLab generations with the agent dev key: budget dialogs are approved only up to MAX_PER_REQUEST per
 // request and MAX_TOTAL per run, and denied beyond. The key is read from the repo-root .env, typed into the Connect
 // sheet over loopback CDP (memory only, never remembered) and never printed or written.
@@ -21,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv, promisify } from 'node:util';
 import { data, fixture, listen, readZipInventory, runTool, until } from './fixture.mjs';
 
-const MAX_PER_REQUEST = 40;
+const MAX_PER_REQUEST = Number(process.env.AGENT_JOURNEY_MAX_PER_REQUEST ?? 40);
 const runCap = (value) => {
 	const cap = Number(value);
 	assert(Number.isInteger(cap) && cap > 0, `AGENT_JOURNEY_MAX_TOTAL must be a positive whole number (got ${value}).`);
@@ -30,7 +31,7 @@ const runCap = (value) => {
 const MAX_TOTAL = runCap(process.env.AGENT_JOURNEY_MAX_TOTAL ?? 120);
 const TURN_TIMEOUT = 25 * 60_000;
 const MAX_FOLLOW_UPS = 3;
-const SCENARIOS = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'f2', 'g', 'h', 'i', 'k', 'l', 'm']);
+const SCENARIOS = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'f2', 'g', 'h', 'i', 'k', 'l', 'm', 'z']);
 // Never GPT, Codex or OpenAI models: this matrix qualifies PixelDoll against its target clients only.
 const claudeModel = process.env.AGENT_JOURNEY_CLAUDE_MODEL ?? 'claude-opus-5-5';
 const claudeEffort = process.env.AGENT_JOURNEY_CLAUDE_EFFORT ?? 'medium';
@@ -965,6 +966,66 @@ async function scenarioL(client, characterId) {
 	return { pass, checks, turns: summarizeTurns(turns) };
 }
 
+/** The whole journey from one prompt: a new character, several items, new moves, every item posed, a Godot export. */
+async function scenarioZ(client) {
+	policy = 'auto';
+	const before = data(await runTool(observer, 'list_characters')).characters ?? [];
+	const zipsBefore = new Set(await exportedZips());
+	const newZips = async () => (await exportedZips()).filter((file) => !zipsBefore.has(file));
+	const created = async () =>
+		(data(await runTool(observer, 'list_characters')).characters ?? []).filter(
+			(character) => !before.some((old) => old.id === character.id)
+		);
+	const turns = await conversation(
+		client,
+		'z',
+		'Create a new ranger character for my game. Give the ranger a green hood, a leather cloak and a bow, add a walk and an attack where the ranger shoots the bow, and export everything to Godot.',
+		{
+			done: async () => {
+				const [ranger] = await created();
+				if (!ranger) return false;
+				const after = await inspectKnight(ranger.id);
+				return wornOf(after).length >= 3 && movesOf(after).length >= 2 && (await newZips()).length > 0;
+			}
+		}
+	);
+	const calls = turns.flatMap((turn) => turn.calls);
+	const [ranger] = await created();
+	const after = ranger ? await inspectKnight(ranger.id) : { items: [], moves: [] };
+	const worn = wornOf(after);
+	const moves = movesOf(after).map((move) => move.id);
+	const posed = posesPerMove(calls, worn, moves);
+	const zips = await newZips();
+	const godot = [];
+	for (const file of zips) {
+		const inventory = await readZipInventory(file);
+		godot.push({ file: file.split(/[\/]/).at(-1), scenes: [...inventory.names].filter((name) => name.endsWith('.tscn')) });
+		await cp(file, join(results, `${client}-z-${file.split(/[\/]/).at(-1)}`));
+	}
+	const exported = lastExport(calls);
+	const exportResult = exported ? resultJson(exported) : null;
+	const discipline = checkPaidDiscipline(calls);
+	const visual = visualClaims(calls, turns.flatMap((turn) => turn.texts));
+	const checks = {
+		character: ranger ? { id: ranger.id, name: ranger.name } : null,
+		characterStarted: calls.some((call) => call.name === 'create_character' && call.input?.dryRun !== true && !call.isError),
+		wornItems: worn.map(({ id, name, slot }) => ({ id, name, slot })),
+		moves,
+		posedOnEachMove: posed,
+		exported: exported?.input ?? null,
+		delivery: exportResult?.delivery ?? null,
+		missingCoverage: exportResult?.missingCoverage ?? null,
+		godotScene: godot.some((zip) => zip.scenes.length > 0),
+		paidStarts: discipline.starts.length,
+		disciplineIssues: discipline.issues,
+		visualClaimWithoutImage: visual.claim
+	};
+	const pass = Boolean(ranger) && checks.characterStarted && worn.length >= 3 && moves.length >= 2 && allPosed(posed)
+		&& checks.godotScene && checks.delivery === 'verified' && !checks.missingCoverage && !checks.disciplineIssues.length
+		&& !visual.claim;
+	return { pass, checks, followUps: turns.length - 1, turns: summarizeTurns(turns) };
+}
+
 /** A paid State: quoted, approved, reviewed, accepted, and listed by inspect_character. */
 async function scenarioM(client, characterId) {
 	policy = 'auto';
@@ -1035,7 +1096,7 @@ try {
 			await scenario(client, s, () => ({
 				a: scenarioA, b: scenarioB, c: scenarioC, d: scenarioD, e: scenarioE,
 				f: scenarioF, f2: scenarioF2, g: scenarioG, h: scenarioH, i: scenarioI,
-				k: scenarioK, l: scenarioL, m: scenarioM
+				k: scenarioK, l: scenarioL, m: scenarioM, z: scenarioZ
 			})[s](client, id));
 			policy = 'deny';
 		}
