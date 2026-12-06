@@ -249,7 +249,7 @@ describe('sync engine', () => {
 			expect(phone.library.blobs.get(hash)).toEqual(desktop.library.blobs.get(hash));
 	});
 
-	it('restores items in order while bounding parallel downloads', async () => {
+	it('restores items in order and verifies artwork in bounded batches from one pack', async () => {
 		const remote = new SimProvider();
 		const writer = new Device(remote);
 		const reader = new Device(remote);
@@ -263,7 +263,7 @@ describe('sync engine', () => {
 		const get = remote.get.bind(remote);
 		let active = 0;
 		let peak = 0;
-		vi.spyOn(remote, 'get').mockImplementation(async (path) => {
+		const reads = vi.spyOn(remote, 'get').mockImplementation(async (path) => {
 			if (!path.startsWith('objects/')) return get(path);
 			peak = Math.max(peak, ++active);
 			try {
@@ -273,11 +273,26 @@ describe('sync engine', () => {
 				active--;
 			}
 		});
+		const verify = reader.library.verify.bind(reader.library);
+		let verifying = 0;
+		let peakVerification = 0;
+		vi.spyOn(reader.library, 'verify').mockImplementation(async (hash, bytes) => {
+			peakVerification = Math.max(peakVerification, ++verifying);
+			try {
+				return await verify(hash, bytes);
+			} finally {
+				verifying--;
+			}
+		});
 		const onTransfer = vi.fn();
 		const engine = new Engine(reader.store, remote, reader.library, { onTransfer });
 		expect(await engine.sync()).toBe('synced');
 		expect(reader.library.get(C)).toEqual(body);
 		expect(peak).toBe(6);
+		expect(peakVerification).toBe(4);
+		expect(
+			reads.mock.calls.filter(([path]) => path.startsWith('packs/') && path.endsWith('.zip'))
+		).toHaveLength(1);
 		expect(onTransfer.mock.calls.filter(([direction]) => direction === 'downloaded')).toEqual(
 			body.manifest.items.map((_, index) => ['downloaded', index + 1])
 		);

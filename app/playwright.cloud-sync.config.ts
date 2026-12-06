@@ -9,6 +9,8 @@ export default defineConfig({
 		...(['chromium', 'firefox', 'webkit'] as const).map((browserName) => ({
 			name: browserName,
 			testMatch: 'cloud-sync.spec.ts',
+			// Each Windows WebKit profile launches a separate process. Per-action waits still apply.
+			...(browserName === 'webkit' && process.platform === 'win32' ? { timeout: 240_000 } : {}),
 			use: {
 				...studio.use,
 				browserName,

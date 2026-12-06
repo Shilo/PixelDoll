@@ -33,6 +33,10 @@ GitHub sign-in on installed Android passed after a new authorization and two-fac
 
 The Dropbox App Console still showed “Awaiting review pending app eligibility.” All four authentication Worker routes accepted production-origin preflight requests.
 
+## Artwork verification performance follow-up
+
+Windows WebKit traces found a gap of about 19 seconds between the Dropbox pack listing and the first artwork upload. The fake CDN and cloud requests returned in milliseconds. Bounded artwork reads cut that gap to about four seconds in a comparable run. The engine verifies each image against its pixel hash and shares one ZIP download between concurrent readers. The unit regression checks both the verification limit and the single ZIP read.
+
 ## Production candidate verification on 2026-12-05
 
 Tested `309f00b07` with Node 24.22.1 and the Pixiful revision that deployment CI resolved, `9c062e316`.

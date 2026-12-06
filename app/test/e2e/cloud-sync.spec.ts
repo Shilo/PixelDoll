@@ -677,7 +677,8 @@ test('a phone sign-in that returns to another storage context offers a safe retr
 test('Google Drive syncs a character and recovers it from Trash on a clean device', async ({
 	browser
 }) => {
-	test.setTimeout(150_000);
+	// Three isolated profiles navigate through sign-in and sync in sequence.
+	test.setTimeout(210_000);
 	const drive = new DriveFake();
 	async function signIn(page: Page) {
 		await openStudio(page, '/');
@@ -833,8 +834,11 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(notice).toBeVisible();
 		await expect(page.locator('[data-tip="cloud-sync"]')).toHaveCount(0);
 		await page.locator('.customize-action').click();
+		const exportButton = page.getByRole('button', { name: 'Export', exact: true });
+		await expect(exportButton).toBeEnabled();
 		await page.reload();
 		await expect(page.getByRole('button', { name: 'Characters', exact: true })).toBeVisible();
+		await expect(exportButton).toBeEnabled();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		const reminderMessage = notice.getByRole('status');
 		await expect(reminderMessage).toHaveText(
@@ -1055,6 +1059,13 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	await setUp(page, settings, 'Create team library');
 	await expect(settings.getByText('art/team/', { exact: true })).toBeVisible();
 	await expect.poll(() => repo.branches.get('main')?.sha, { timeout: 60000 }).not.toBe(emptyHead);
+	// The fake branch can advance before the app finishes its current sync.
+	const finishCurrentSync = (target: Page) =>
+		target.evaluate(async () => {
+			const path = '/src/lib/sync/client.ts';
+			await (await import(path)).syncNow();
+		});
+	await finishCurrentSync(page);
 	const removed = github.commitFiles(repo, 'main', { 'art/team': null });
 	await page.evaluate(() => window.dispatchEvent(new Event('online')));
 	await expect(
@@ -1093,6 +1104,7 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	await expect(characterActions(teammate, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
 	await expect(characterActions(teammate, 'Reader local character')).toBeVisible();
 	expect(repo.branches.get('main')?.sha).toBe(published);
+	await finishCurrentSync(teammate);
 	const missing = github.commitFiles(repo, 'main', { 'art/team': null });
 	settings = await openCloudSync(teammate);
 	await teammate.evaluate(() => window.dispatchEvent(new Event('online')));
