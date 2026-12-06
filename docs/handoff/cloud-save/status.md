@@ -35,7 +35,7 @@ The Dropbox App Console still showed “Awaiting review pending app eligibility.
 
 ## Artwork verification performance follow-up
 
-Windows WebKit traces found a gap of about 19 seconds between the Dropbox pack listing and the first artwork upload. The fake CDN and cloud requests returned in milliseconds. Bounded artwork reads cut that gap to about four seconds in a comparable run. The engine verifies each image against its pixel hash and shares one ZIP download between concurrent readers. The unit regression checks both the verification limit and the single ZIP read. A second regression covers a synced rename arriving while Studio is opening the character. Studio discards the older read so the open character and its library summary show the saved name.
+Windows WebKit traces found a gap of about 19 seconds between the Dropbox pack listing and the first artwork upload. The fake CDN and cloud requests returned in milliseconds. Bounded artwork reads cut that gap to about four seconds in a comparable run. Sync and version history verify artwork against its pixel hash in bounded batches. Concurrent readers share one ZIP download. The unit regression checks both the verification limit and the single ZIP read. A second regression covers a synced rename arriving while Studio is opening the character. Studio discards the older read so the open character and its library summary show the saved name.
 
 ## Production candidate verification on 2026-12-05
 

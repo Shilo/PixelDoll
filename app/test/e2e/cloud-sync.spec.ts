@@ -313,7 +313,11 @@ test('a character saved on one device appears on another, and an edit there come
 	const desktop = await connected(await device(browser, cloud));
 	await copyDemo(desktop);
 	await renameCharacter(desktop, 'Adventurer copy', 'Synced hero');
-	await expect.poll(() => cloudText(cloud).includes('Synced hero'), { timeout: 30_000 }).toBe(true);
+	await expect
+		.poll(() => cloudText(cloud, { publishedOnly: true }).includes('Synced hero'), {
+			timeout: 30_000
+		})
+		.toBe(true);
 
 	const phone = await (await device(browser, cloud)).newPage();
 	await phone.setViewportSize({ width: 390, height: 844 });
@@ -383,7 +387,9 @@ test('a character saved on one device appears on another, and an edit there come
 		.getByRole('button', { name: 'Move to Trash', exact: true })
 		.click();
 	await expect
-		.poll(() => cloudText(cloud).includes('"deleted":true'), { timeout: 30_000 })
+		.poll(() => cloudText(cloud, { publishedOnly: true }).includes('"deleted":true'), {
+			timeout: 30_000
+		})
 		.toBe(true);
 	await restored.context().close();
 
@@ -838,10 +844,13 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await page.locator('.customize-action').click();
 		const exportButton = page.getByRole('button', { name: 'Export', exact: true });
 		await expect(exportButton).toBeEnabled();
-		await page.reload();
-		await expect(page.getByRole('button', { name: 'Characters', exact: true })).toBeVisible();
-		// A cold restore decodes the saved character before the reminder can appear.
-		await expect(exportButton).toBeEnabled({ timeout: 30_000 });
+		const reloadCustomize = async () => {
+			await page.reload();
+			await expect(page.getByRole('button', { name: 'Characters', exact: true })).toBeVisible();
+			// A cold restore decodes the saved character before the reminder can appear.
+			await expect(exportButton).toBeEnabled({ timeout: 30_000 });
+		};
+		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		const reminderMessage = notice.getByRole('status');
 		await expect(reminderMessage).toHaveText(
@@ -927,17 +936,18 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(notice).toHaveCount(0);
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(notice).toHaveCount(0);
-		await page.reload();
+		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 
 		await notice.getByRole('button', { name: 'Remind me later', exact: true }).click();
-		await page.reload();
+		await reloadCustomize();
 		await expect(notice).toHaveCount(0);
 		await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
-		await page.reload();
+		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		await notice.getByRole('button', { name: 'Don’t remind', exact: true }).click();
-		await page.reload();
+		await reloadCustomize();
+		await expect(notice).toHaveCount(0);
 		await openCloudSync(page);
 		await settings.getByRole('button', { name: 'Show Cloud Sync reminders again' }).click();
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();

@@ -399,27 +399,27 @@ export class Engine {
 		for (const rev of local.values()) if (rev.record === record) ids.add(rev.id);
 		const out: Version[] = [];
 		const verified = new Map<string, boolean>();
-		let index: Map<string, string[]> | undefined;
+		let index: Promise<Map<string, string[]>> | undefined;
+		const verify = async (hash: string) => {
+			if ((await this.verifiedLocalArt(hash)) || (await this.verifiedStagedArt(hash))) return true;
+			index ??= this.loadPacks().then(() => this.packIndex());
+			return !!(await this.packedArt(hash, (await index).get(hash)));
+		};
 		for (const id of ids) {
 			const rev = await this.rev(record, id).catch((error: unknown) => {
 				if (error instanceof SyncError && error.code === 'update') return undefined;
 				throw error;
 			});
 			if (!rev || (!rev.deleted && this.library.check(rev.body) !== 'ok')) continue;
+			const hashes = [...new Set(rev.deleted ? [] : this.library.refs(rev.body))];
+			if (hashes.some((hash) => verified.get(hash) === false)) continue;
 			let restorable = true;
-			for (const hash of rev.deleted ? [] : this.library.refs(rev.body)) {
-				if (!verified.has(hash)) {
-					if ((await this.verifiedLocalArt(hash)) || (await this.verifiedStagedArt(hash)))
-						verified.set(hash, true);
-					else {
-						if (!index) {
-							await this.loadPacks();
-							index = this.packIndex();
-						}
-						verified.set(hash, !!(await this.packedArt(hash, index.get(hash))));
-					}
-				}
-				if (!verified.get(hash)) {
+			for await (const [hash, valid] of artworkReads(
+				hashes.filter((hash) => !verified.has(hash)),
+				verify
+			)) {
+				verified.set(hash, valid);
+				if (!valid) {
 					restorable = false;
 					break;
 				}
