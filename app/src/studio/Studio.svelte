@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ownTabTitle, trackTabGuidance } from './tabGuidance.svelte.ts';
 	import { message } from '../lib/message.ts';
+	import { studioHooks } from '../lib/sync/connection.ts';
 	import { t } from 'svelte-whisper';
 	import './studio.css';
 	import './share.css';
@@ -78,6 +79,7 @@
 	import { reportDialog } from './report.svelte.ts';
 	import LibraryBackupButton from './LibraryBackupButton.svelte';
 	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
+	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
 	import { studioPwaAvailable } from '../lib/renderer.ts';
 	import { offerReleaseNews, releaseNews, startReleaseNews } from './releaseNews.svelte.ts';
@@ -112,7 +114,7 @@
 		cost: () => import('./CostSheet.svelte'),
 		workspace: () => import('./WorkspaceSheet.svelte'),
 		projectFolder: () => import('./ProjectFolderAuto.svelte'),
-		unifiedEditor: () => import('./UnifiedFrameEditor.svelte')
+		unifiedEditor: () => import('./UnifiedImageEditor.svelte')
 	};
 
 	$effect(() => {
@@ -150,6 +152,17 @@
 				reviewFailedCreate,
 				loadGens
 			};
+		const previousSignInContextMissing = studioHooks.signInContextMissing;
+		studioHooks.signInContextMissing = () => {
+			toast(message('cloudSync.signInContextMissing'), {
+				tone: 'warning',
+				duration: 0,
+				actionLabel: message('cloudSync.title'),
+				action: () => openSettings('cloud', 'cloud-sync')
+			});
+		};
+		const previousDropboxSignInFailed = studioHooks.dropboxSignInFailed;
+		studioHooks.dropboxSignInFailed = () => openSettings('cloud', 'cloud-sync');
 		const off = initUi();
 		const stopTabGuidance = trackTabGuidance();
 		const stopTrail = installTrail();
@@ -170,6 +183,12 @@
 				(!listed || store.projects.some((p) => !p.demo))
 			)
 				previewNotice();
+			// Back from a GitHub sign-in that Export started: reopen Export for the same character.
+			const githubExport = workspaceCopy ? undefined : pendingGitHubExport();
+			if (githubExport && store.projects.some((p) => p.id === githubExport.character)) {
+				await restoreCharacter(githubExport.character);
+				if (doc.id === githubExport.character) ui.sheet = 'export';
+			}
 			if (!doc.id && !restoringCharacter) {
 				const initial = lastProject();
 				const project = store.projects.find((p) => p.id === initial);
@@ -221,6 +240,8 @@
 		return () => {
 			stopReleaseNews?.();
 			stopTabGuidance?.();
+			studioHooks.signInContextMissing = previousSignInContextMissing;
+			studioHooks.dropboxSignInFailed = previousDropboxSignInFailed;
 			off();
 			stopTrail();
 			delete document.documentElement.dataset.app;
@@ -261,7 +282,9 @@
 			? savedView.viewEntry
 			: charactersEntry;
 	let returningToView = false;
-	let frameEditorEntry = false;
+	let imageEditorEntry = false;
+	// History entries can outlive a reload, including entries created before the editor was renamed.
+	const imageEditorHistoryKey = 'frameEditor';
 	let restoreRequest = 0;
 	const sheetOpen = () => !!ui.sheet || ui.settingsOverlay || ui.releaseOverlay;
 	const historyView = () => ({
@@ -295,14 +318,14 @@
 		if (restoringCharacter) return;
 		const studio = experience.screen === 'studio';
 		const sheet = sheetOpen();
-		const frameEditor = !!unifiedEditorLaunch.intent;
+		const imageEditor = !!unifiedEditorLaunch.intent;
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
 		// closed must still reach the entry a refresh reopens.
 		const id = doc.id;
 		if (returningToView) return;
-		if (frameEditorEntry) {
-			if (!frameEditor) {
-				frameEditorEntry = false;
+		if (imageEditorEntry) {
+			if (!imageEditor) {
+				imageEditorEntry = false;
 				returningToView = true;
 				expectAppTraversal();
 				history.back();
@@ -331,9 +354,9 @@
 		}
 		if (studio && !workspaceCopy && id !== history.state?.projectId)
 			history.replaceState(historyView(), '');
-		if (frameEditor) {
-			frameEditorEntry = true;
-			history.pushState({ ...historyView(), frameEditor: true }, '');
+		if (imageEditor) {
+			imageEditorEntry = true;
+			history.pushState({ ...historyView(), [imageEditorHistoryKey]: true }, '');
 		}
 	}
 	$effect(syncViewHistory);
@@ -394,10 +417,10 @@
 
 	function onpop(event: PopStateEvent) {
 		if (
-			!frameEditorEntry &&
+			!imageEditorEntry &&
 			!unifiedEditorLaunch.intent &&
 			event.state?.historySession === historySession &&
-			event.state.frameEditor === true
+			event.state[imageEditorHistoryKey] === true
 		) {
 			// A closed local editor cannot be restored by Forward. Return to its invoking view.
 			returningToView = true;
@@ -405,9 +428,13 @@
 			history.back();
 			return;
 		}
-		if (frameEditorEntry && unifiedEditorLaunch.intent && event.state?.frameEditor !== true) {
-			frameEditorEntry = false;
-			if (document.querySelector('dialog.unified-frame-editor:modal')) sheetBrowserBack();
+		if (
+			imageEditorEntry &&
+			unifiedEditorLaunch.intent &&
+			event.state?.[imageEditorHistoryKey] !== true
+		) {
+			imageEditorEntry = false;
+			if (document.querySelector('dialog.unified-image-editor:modal')) sheetBrowserBack();
 			else closeUnifiedEditor();
 			syncViewHistory();
 			return;

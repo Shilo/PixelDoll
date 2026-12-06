@@ -3474,9 +3474,9 @@
 		"noArtworkResized": "Küçültmeden sonra görünür bir çizim kalmadı. Farklı bir görsel seçin.",
 		"noArtwork": "Bu görselde görünür bir çizim yok. Farklı bir dosya seçin."
 	},
-	"frameEditor": {
+	"imageEditor": {
 		"unified": {
-			"title": "Pixiful",
+			"title": "Görsel düzenleyici",
 			"enlarge": "Büyüt",
 			"edit": "Düzenle",
 			"openBody": "Gövde karelerini düzenle",
@@ -3488,7 +3488,6 @@
 			"standing": "Ayakta duruş referansı",
 			"context": "Animasyon",
 			"direction": "Yön",
-			"range": "Animasyon kareleri",
 			"rangeStart": "Oynatılacak ilk kare",
 			"rangeEnd": "Oynatılacak son kare",
 			"rangeSingle": "Geçerli kare",
@@ -3506,7 +3505,7 @@
 			"jointHelp": "Bu karede ölçülen eklem konumlarını düzeltin.",
 			"draftConflict": "Düzenleyicide kaydedilen taslak değişti.",
 			"draftLimit": "Bu düzenleme otomatik olarak geri yüklenemeyecek kadar büyük.",
-			"projectLimit": "Bu karakter Pixiful’da açılamayacak kadar büyük.",
+			"projectLimit": "Bu karakter görsel düzenleyici için çok büyük.",
 			"unavailable": "Bu çizim düzenlenemiyor.",
 			"loading": "Karakter çizimi açılıyor…",
 			"recover": "Taslağı geri yükle ({when})",
@@ -3514,12 +3513,15 @@
 			"discardDraft": "{when} tarihli taslağı sil",
 			"discardDraftBody": "Seçili taslak silinecek.",
 			"effect": "Gövde düzenlemeleri, uyum kontrolüne kadar ekipmanı gizleyebilir.",
-			"titleFor": "Pixiful · {name}",
+			"titleFor": "Görsel düzenleyici · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Arka parça",
 			"frontPiece": "Ön parça",
-			"palette": "Seçili çizimden bir renk seçin.",
-			"jointConflict": "Kaydetmeden önce ilgili karedeki çizim değişikliğini veya eklem düzeltmesini geri alın."
+			"jointConflict": "Kaydetmeden önce ilgili karedeki çizim değişikliğini veya eklem düzeltmesini geri alın.",
+			"moveLayerRange": "Katman karelerini taşı",
+			"moveSelectionScope": "Seçili pikseller geçerli karede taşınır.",
+			"downloadFrame": "Geçerli kareyi PNG olarak indir",
+			"sessionSettings": "Palet ve katman görünümü değişiklikleri bu düzenleyici oturumu boyunca geçerlidir."
 		},
 		"fitting": {
 			"pending": "Uyum incelemesi gerekiyor",
@@ -3832,7 +3834,8 @@
 		"increase": "Artırın: {name}",
 		"moves": "Animasyonlar",
 		"items": "Eşyalar",
-		"states": "Durumlar",
+		"states": "Ek durumlar",
+		"standingIncluded": "Ayakta duruş karaktere dahildir.",
 		"directionCount": {
 			"one": "Yön: {n} · çizilen: {drawn}",
 			"other": "Yön: {n} · çizilen: {drawn}"
@@ -3844,6 +3847,19 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Ayrıntılar",
+		"billingCycles": {
+			"shortCount": {
+				"one": "{n} fatura ayı",
+				"other": "{n} fatura ayı"
+			},
+			"count": {
+				"one": "{n} fatura ayına sığar",
+				"other": "{n} fatura ayına sığar"
+			},
+			"basis": "{allowance} ile kalan miktar {remaining}.",
+			"paidOnly": "Kaç ay gerekeceğini görmek için ücretli bir plan seçin.",
+			"noWork": "Üretim gerekmiyor"
+		},
 		"breakdownNote": "Aşağıdaki her bölüm, yeniden denemeler dahil sıfırdan tam fiyatını gösterir. Yukarıdaki toplam harcanan ile kalanın toplamıdır, bu yüzden bölümlerin toplamı daha fazla olabilir.",
 		"setup": "Karakter çizimi",
 		"setupRecorded": "Kayıtlı kurulum harcaması",
@@ -4553,8 +4569,34 @@
 		"vsCodeLocalLabel": "VS Code (yerel ortam)"
 	},
 	"github": {
+		"walkChanged": "Seçilen yürüme animasyonu artık kullanılamıyor. Güncellenen dışa aktarımı inceleyin.",
+		"intro": "Dışa aktarımları depolarınıza commit olarak gönderin veya ekip kitaplığını ekip arkadaşlarınızla paylaşın.",
+		"signedIn": "Oturum açan hesap: {login}",
+		"exportReady": "Dışa aktarma artık karakterleri depolarınıza commit olarak gönderebilir.",
+		"openCharacter": "Dışa aktarmak için bir karakter açın.",
+		"openExport": "Dışa aktarmayı açın",
+		"setUpLibrary": "Ekip kitaplığını kurun",
+		"setUpHint": "Ekip kitaplığı, karakterleri özel bir depoya erişimi olan herkesle eşitler. Bağlıyken değişiklikler otomatik olarak yüklenir ve indirilir.",
+		"privateRepository": "Özel depo",
+		"folderHint": "Kitaplık bu klasörde kalır. Daha sonra başka bir klasör kullanmak için bağlantıyı kesip yeniden kurun.",
+		"invalidFolder": "Harf, rakam, nokta, kısa çizgi ve alt çizgi kullanın; klasörleri eğik çizgiyle ayırın.",
+		"joinLibrary": "Ekip kitaplığına katılın",
+		"createLibrary": "Ekip kitaplığını oluşturun",
+		"joinHint": {
+			"one": "Bu klasörde bir ekip kitaplığı var. Bu cihazdaki {count} karakter onunla eşitlenecek.",
+			"other": "Bu klasörde bir ekip kitaplığı var. Bu cihazdaki {count} karakter onunla eşitlenecek."
+		},
+		"createHint": {
+			"one": "Bu klasörde henüz ekip kitaplığı yok. Oluşturmak bu cihazdan {count} karakter yükler.",
+			"other": "Bu klasörde henüz ekip kitaplığı yok. Oluşturmak bu cihazdan {count} karakter yükler."
+		},
+		"noLibrary": "Bu klasörde ekip kitaplığı yok ve bu depoyu yalnızca okuyabilirsiniz. Yazma erişimi olan bir ekip arkadaşınızdan kurmasını isteyin.",
+		"folderOccupied": "Bu klasörde zaten başka dosyalar var. Yeni veya boş bir klasör seçin.",
+		"folderNested": "Bu klasör başka bir ekip kitaplığının içinde. Farklı bir klasör seçin.",
+		"folderChanged": "Klasör değişti. Yeniden gözden geçirin.",
+		"outsideLibrary": "Bu klasör bir ekip kitaplığıyla çakışıyor. Farklı bir klasör seçin.",
+		"signInExportHint": "Bu dışa aktarımı commit olarak göndermek için GitHub’da oturum açın. Ardından buraya dönersiniz ve siz onaylayana kadar hiçbir şey gönderilmez.",
 		"rebuildHint": "Bu cihazdaki karakterleri {repository} deposuna yükleyin. Bu işlem paylaşılan kütüphaneyi günceller. Bazı eski sürümlere erişilemeyebilir.",
-		"connectExportHint": "Ayarlarda GitHub’a bağlanın, ardından Dışa Aktar’a dönün.",
 		"disconnectLibraryHint": "Ekip kitaplığına katılmadan önce mevcut kitaplığın bağlantısını kesin.",
 		"signOut": "GitHub oturumunu kapat",
 		"repositoryPermission": "PixelDoll bu depodaki dosyaları okuyabilir ve değiştirebilir.",
@@ -4563,23 +4605,67 @@
 		"teamLibrary": "GitHub ekip kitaplığı",
 		"teamDescription": "Kitaplığı özel bir GitHub deposunda ekibinizle paylaşın.",
 		"noPrivateRepositories": "Erişilebilir özel depo bulunamadı.",
-		"shareLibrary": "Bu cihazdaki karakterler depoya yüklenebilir. Depoya erişimi olan herkes onları görebilir.",
 		"readOnly": "GitHub’da salt okunur",
 		"readOnlyHint": "Bu cihaz ekip kitaplığını indirir. Yerel düzenlemeler burada kalır.",
-		"readOnlyConflicts": "Yazma erişimi olan bir ekip üyesi çakışmaları çözebilir.",
+		"readOnlyConflicts": "Bu cihazda çakışan sürümler var ve değişiklikler yayımlanamıyor.",
 		"readOnlySynced": "Ekip kitaplığı kontrol edildi",
 		"readOnlyOffline": "Çevrimdışı. Yeniden bağlandığınızda ekip kitaplığı güncellenecek.",
 		"readOnlyFailed": "Ekip kitaplığı indirilemedi.",
-		"connectLibrary": "Ekip kitaplığını bağla",
 		"commit": "GitHub’a commit gönder",
+		"defaultMessage": "{character}, {format} için dışa aktar",
+		"commitMessage": "Commit mesajı",
+		"commitTo": "{branch} dalına commit gönder",
+		"pullRequestInto": "{branch} dalına pull request aç",
+		"added": {
+			"one": "{count} dosya eklendi",
+			"other": "{count} dosya eklendi"
+		},
+		"replaced": {
+			"one": "{count} dosya değiştirildi",
+			"other": "{count} dosya değiştirildi"
+		},
+		"removed": {
+			"one": "{count} dosya kaldırıldı",
+			"other": "{count} dosya kaldırıldı"
+		},
+		"unchangedFiles": {
+			"one": "{count} değişmedi",
+			"other": "{count} değişmedi"
+		},
+		"removedFiles": {
+			"one": "Kaldırılacak {count} dosyayı göster",
+			"other": "Kaldırılacak {count} dosyayı göster"
+		},
+		"keptFiles": {
+			"one": "Olduğu gibi kalan {count} dosyayı göster",
+			"other": "Olduğu gibi kalan {count} dosyayı göster"
+		},
+		"replaceTheirs": {
+			"one": "PixelDoll’un buraya yazmadığı veya sonradan değişen {count} dosyayı değiştir",
+			"other": "PixelDoll’un buraya yazmadığı veya sonradan değişen {count} dosyayı değiştir"
+		},
+		"otherExport": "Bu klasörde başka bir karakterin dışa aktarması var. Bu karakterin önceki bir dışa aktarması değilse farklı bir klasör seçin.",
+		"useFolder": "Şu klasörü kullan: {folder}",
+		"blocked": "Bu klasördeki bir şey bu dosyaların önünde duruyor; örneğin bir klasör, bir bağlantı veya yalnızca büyük/küçük harfle farklılaşan bir ad. Farklı bir klasör seçin.",
+		"phaseReviewing": "{branch} okunuyor…",
+		"phaseChecking": "{branch} denetleniyor…",
+		"phaseUploading": "Dosyalar yükleniyor: {done} / {total}",
+		"phaseCommitting": "{branch} dalına commit gönderiliyor…",
+		"phasePullRequest": "{branch} dalına pull request açılıyor…",
+		"branchMoved": "{branch}, incelemenizden sonra değişti. Şu anki değişiklikler bunlar. Devam etmek için tekrar onaylayın.",
+		"reviewBranchLeft": "GitHub’da kullanılmayan bir inceleme dalı kaldı:",
+		"uncertain": "GitHub bu dışa aktarmanın kaydedilip kaydedilmediğini onaylamadı. Tekrar denemeden önce yeniden denetleyin.",
+		"checkAgain": "Yeniden denetle",
+		"checkOnGitHub": "GitHub’da denetle",
+		"committed": "{branch} dalına commit gönderildi.",
+		"pullRequestOpened": "{branch} dalına pull request açıldı.",
+		"upToDate": "{folder} zaten bu dışa aktarmayla aynı. Commit gönderilmedi.",
+		"viewFolder": "Klasörü görüntüle",
+		"exportFolderHint": "Tek bir commit bu dışa aktarmanın dosyalarını ekler ve günceller. Klasördeki diğer dosyalarınız olduğu gibi kalır.",
 		"viewPullRequest": "Pull request’i görüntüle",
 		"viewCommit": "Commit’i görüntüle",
-		"openPullRequest": "Pull request aç",
 		"reviewDestination": "Hedefi incele",
 		"destination": "Hedef",
-		"published": "Dışa aktarma GitHub’da yayımlandı.",
-		"unchanged": "Bu dışa aktarma zaten güncel.",
-		"replaceFolder": "Bu klasördeki tüm dosyalar dışa aktarılan dosyalarla değiştirilecek.",
 		"publicRepository": "Bu depo herkese açık. Dışa aktarılan dosyaları herkes görebilir.",
 		"internalRepository": "Bu GitHub kuruluşunun tüm kurumsal üyeleri dışa aktarılan dosyaları görebilir.",
 		"protected": "Bu dal inceleme gerektiriyor. PixelDoll bir pull request açacak.",
@@ -4595,6 +4681,8 @@
 		"working": "GitHub’da işleniyor…"
 	},
 	"cloudSync": {
+		"downloaded": "Bu eşitlemede indirilen eşyalar: {count}",
+		"uploaded": "Bu eşitlemede yüklenen dosyalar: {count}",
 		"restoredLocalDeletion": "{name} buluttan geri yüklendi. Bu karakter yalnızca bu cihazdan silinmişti.",
 		"rebuildHint": "Bu cihazdaki karakterleri yükleyin. Bazı önceki sürümler kullanılamayabilir.",
 		"title": "Bulut Eşitleme",
@@ -4604,6 +4692,9 @@
 		"notConfigured": "PixelDoll’un bu sürümünde bulut girişi henüz ayarlanmadı.",
 		"canceled": "Giriş iptal edildi",
 		"noDriveAccess": "PixelDoll, dosyalarını Google Drive’ınızda tutmak için izin istiyor. Yeniden bağlanın ve bu izni işaretli bırakın.",
+		"dropboxSignInFailed": "Dropbox oturumu açılamadı. Daha sonra tekrar dene.",
+		"signInContextMissing": "Oturum açma burada tamamlanamadı. Bağlanmak istediğin tarayıcı sekmesinde veya ana ekran uygulamasında yeniden başlat.",
+		"locksRequired": "Cloud Sync, Web Locks destekleyen bir tarayıcı gerektirir. Çalışmanız bu cihazda kalır.",
 		"attention": "Bulut Eşitleme ilginizi bekliyor",
 		"status": {
 			"local": "Bu cihaza kaydedildi",

@@ -8,6 +8,7 @@ import {
 import { SYNC_CONFIG } from './config.ts';
 import { IndexedSyncStore } from './core/store.ts';
 import { SyncError } from './providers/types.ts';
+import { folderOf, type TeamConnection } from './team-folder.ts';
 
 const store = new IndexedSyncStore();
 const key = 'github-grant';
@@ -52,4 +53,12 @@ export async function githubSession() {
 	if (current?.grant !== saved.grant)
 		current = { grant: saved.grant, token: githubTokenSource(saved.grant, grants) };
 	return { accountId: saved.accountId, login: saved.login, token: current.token };
+}
+
+/** The team library this device syncs with, so an export can keep out of its folder. */
+export async function connectedTeamLibrary() {
+	const saved = await store.get<{ provider: string }>('kv', 'credentials');
+	if (saved?.provider !== 'github') return undefined;
+	const team = saved as TeamConnection;
+	return { repo: team.repo, folder: folderOf(team) };
 }

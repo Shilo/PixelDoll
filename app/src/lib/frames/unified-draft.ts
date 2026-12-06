@@ -38,11 +38,11 @@ type DraftRef = Pick<StoredDraft, 'session' | 'revision'>;
 const maxDraftBytes = 64 * 1024 * 1024;
 const maxDrafts = 8;
 const unavailable = () =>
-	new LocalizedError('The saved editor draft has changed.', 'frameEditor.unified.draftConflict');
+	new LocalizedError('The saved editor draft has changed.', 'imageEditor.unified.draftConflict');
 const tooLarge = () =>
 	new LocalizedError(
 		'This edit is too large to recover automatically.',
-		'frameEditor.unified.draftLimit'
+		'imageEditor.unified.draftLimit'
 	);
 
 function bucketOf(key: string, record: unknown): DraftBucket {
@@ -66,6 +66,7 @@ export const unifiedDraftContent = (record: StoredProject) =>
 export const unifiedDraftBinding = (record: StoredProject) => sha256(unifiedDraftContent(record));
 
 export function unifiedDraftStore(projectId: string) {
+	// Keep this storage key so drafts made before the editor was renamed still reopen.
 	const key = `dress-unified-frame-editor:${projectId}`;
 	const owner = crypto.randomUUID();
 

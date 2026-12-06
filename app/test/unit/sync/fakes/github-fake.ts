@@ -145,6 +145,26 @@ export class GitHubFake {
 		return sha;
 	}
 
+	/** Commit one file with a mode other than a regular file: a symbolic link (120000) holds its target, an executable
+	 *  (100755) its bytes. */
+	commitMode(
+		repo: FakeRepo,
+		name: string,
+		path: string,
+		content: string,
+		mode: '120000' | '100755'
+	): string {
+		const branch = repo.branches.get(name)!;
+		const tree = this.editTree(
+			repo,
+			[{ path, mode, type: 'blob', sha: this.storeBlob(repo, Buffer.from(content)) }],
+			repo.commits.get(branch.sha)!.tree
+		);
+		const sha = this.storeCommit(repo, { tree, parents: [branch.sha], message: 'Change mode' });
+		repo.branches.set(name, { ...branch, sha });
+		return sha;
+	}
+
 	private page<T>(url: URL, all: T[], wrap: (items: T[]) => unknown = (items) => items) {
 		const page = Number(url.searchParams.get('page') ?? '1');
 		const size = Math.min(Number(url.searchParams.get('per_page') ?? '30'), this.pageSize);
@@ -175,6 +195,17 @@ export class GitHubFake {
 		const sha = oid('commit', Buffer.from(headers.join('\n') + '\n\n' + commit.message));
 		repo.commits.set(sha, commit);
 		return sha;
+	}
+
+	// https://docs.github.com/en/rest/git/trees#get-a-tree: recursive entries carry paths relative to the tree.
+	private flatten(repo: FakeRepo, tree: TreeEntry[], prefix = ''): TreeEntry[] {
+		return tree.flatMap((entry) => {
+			const path = prefix + entry.path;
+			const own = { ...entry, path };
+			return entry.type === 'tree'
+				? [own, ...this.flatten(repo, repo.trees.get(entry.sha)!, path + '/')]
+				: [own];
+		});
 	}
 
 	private storeTree(repo: FakeRepo, entries: TreeEntry[]) {
@@ -394,12 +425,12 @@ export class GitHubFake {
 			if (method === 'GET') {
 				const tree = repo.trees.get(sha);
 				if (!tree) return error(404, 'Not Found');
-				// Production reads must retrieve one directory at a time, never rely on a recursive result.
-				if (url.searchParams.has('recursive'))
-					throw new Error('Unexpected recursive GitHub tree request');
+				// Snapshot traversal reads one directory at a time. Only the export library check reads recursively,
+				// and it must treat a truncated result as incomplete.
+				const listed = url.searchParams.has('recursive') ? this.flatten(repo, tree) : tree;
 				return json(200, {
 					sha,
-					tree: tree.map((entry) => ({
+					tree: listed.map((entry) => ({
 						...entry,
 						size: repo.blobs.get(entry.sha)?.length
 					})),
@@ -455,6 +486,41 @@ export class GitHubFake {
 				number,
 				html_url: 'https://github.com/' + owner + '/' + name + '/pull/' + number
 			});
+		}
+		// https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
+		if (resource === 'pulls' && method === 'GET') {
+			const [headOwner, headBranch] = (url.searchParams.get('head') ?? '').split(':');
+			const pulls = repo.pulls.filter(
+				(pull) => !headBranch || (headOwner === repo.owner && pull.head === headBranch)
+			);
+			return this.page(
+				url,
+				pulls.map(({ number }) => ({
+					number,
+					html_url: 'https://github.com/' + owner + '/' + name + '/pull/' + number
+				}))
+			);
+		}
+
+		// https://docs.github.com/en/rest/commits/commits#list-commits: first-parent history of one path.
+		if (resource === 'commits' && !rest.length && method === 'GET') {
+			const path = url.searchParams.get('path') ?? '';
+			const at = (commit: string | undefined) =>
+				commit &&
+				path
+					.split('/')
+					.reduce<string | undefined>(
+						(tree, part) => tree && repo.trees.get(tree)?.find((entry) => entry.path === part)?.sha,
+						repo.commits.get(commit)?.tree
+					);
+			const touched: { sha: string }[] = [];
+			for (
+				let sha: string | undefined = url.searchParams.get('sha') ?? undefined;
+				sha && repo.commits.has(sha);
+				sha = repo.commits.get(sha)!.parents[0]
+			)
+				if (at(sha) !== at(repo.commits.get(sha)!.parents[0])) touched.push({ sha });
+			return this.page(url, touched);
 		}
 		throw new Error('Unimplemented GitHub API request: ' + method + ' ' + url.pathname);
 	}

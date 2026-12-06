@@ -3,6 +3,8 @@
 name = "pixeldoll-sync-token"
 main = "worker.ts"
 compatibility_date = "2026-11-01"
+# The OAuth relay rejects upstream redirects so credentials never follow them.
+compatibility_flags = ["fetch_redirect_error"]
 workers_dev = true
 
 # Nothing is logged: no request logs, no traces.

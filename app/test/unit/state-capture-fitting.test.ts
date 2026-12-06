@@ -39,7 +39,7 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 	updateCharacter: vi.fn()
 }));
 
-const refused = { translation: { key: 'frameEditor.fittingChangeBlocked' } };
+const refused = { translation: { key: 'imageEditor.fittingChangeBlocked' } };
 const skeleton = { NOSE: { x: 16, y: 20, z: 0 } };
 let project: Project;
 let record: StoredProject;

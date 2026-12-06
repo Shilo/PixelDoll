@@ -1,10 +1,10 @@
-# PixelDoll Frame Editor
+# PixelDoll Image Editor
 
 Date: 2026-10-23. This page records the agreed product scope. The [delivery plan](delivery-plan.md) records implementation progress. Review agreement is recorded in [consensus.md](consensus.md).
 
 ## Product decision
 
-Design **one full-screen Frame Editor embedded in PixelDoll**, accessible from the character, an equipment item, a frame preview or a generation-review issue. It feels like a focused standalone tool, but edits the same local character project, uses the app's appearance and returns to the same outfit and preview context.
+Design **one full-screen Image Editor embedded in PixelDoll**, accessible from the character, an equipment item, a frame preview or a generation-review issue. It feels like a focused standalone tool, but edits the same local character project, uses the app's appearance and returns to the same outfit and preview context.
 
 Character/body frames and equipment frames are first-class editable targets. Users can align artwork, draw or erase pixels, correct detected joints and prepare desired poses in the same session. A single working draft may contain changes to multiple targets and frames before one reviewed Save. The ordinary dress-up screen remains simple; editing is optional.
 
@@ -12,6 +12,7 @@ This expands the earlier equipment-only first-slice recommendation. Body editing
 
 ## Package and authority
 
+- [Integration principles and decisions](unified-integration-decisions.md#integration-principles): how PixelDoll uses Pixiful, when a change belongs upstream, and which safeguards the host owns.
 - This page: product scope, screen, interactions and user-visible behavior.
 - [Data and safety](data-and-safety.md): cells, palettes, joints, body fitting, publication, history and interchange.
 - [Research and spikes](research-and-spikes.md): primary sources, challenged alternatives, completed source investigations and bounded future experiments.
@@ -39,7 +40,7 @@ Do not make users choose between separate alignment, pixel and skeleton editors.
 Desktop schematic, not a new theme specification:
 
 ```text
-Back to character   Frame Editor / Adventurer   Undo Redo   Draft saved   Save   Done
+Back to character   Image Editor / Adventurer   Undo Redo   Draft saved   Save   Done
 ---------------------------------------------------------------------------------
 Body / equipment   Move Draw Erase Joints       Walk / South / Frame 4 / This frame
                    ---------------------------------------------------------------

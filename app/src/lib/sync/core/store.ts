@@ -47,10 +47,15 @@ export class IndexedSyncStore implements SyncStore {
 					db.close();
 					return;
 				}
+				// The browser can close IndexedDB unexpectedly. Let the next operation open a new connection.
+				const release = () => {
+					if (this.db === opening) this.db = undefined;
+				};
+				db.onclose = release;
 				// Delete local work removes this database: let it, and open again on the next use.
 				db.onversionchange = () => {
 					db.close();
-					if (this.db === opening) this.db = undefined;
+					release();
 				};
 				resolve(db);
 			};

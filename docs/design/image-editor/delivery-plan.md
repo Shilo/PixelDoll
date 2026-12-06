@@ -1,4 +1,4 @@
-# Frame Editor delivery plan
+# Image Editor delivery plan
 
 Date: 2026-10-23. This is the agreed target and delivery sequence. The internal milestone below records implementation evidence. Its partial coverage leaves the phase checklists open.
 
@@ -189,7 +189,7 @@ Exit: body-only drift, sword shift, stray pixel, missing contour and source-colo
 - [ ] Current QA, historical generation QA and human decisions remain separate. Structural failures are non-overridable.
 - [ ] Full acceptance matrix below passes on the actual integrated snapshot and the required pinned toolchain. Fresh visual task evidence qualifies what has been tested.
 
-Exit: release the coherent local Frame Editor, including Body. Publish accurate docs and limits; do not claim IK, general animation authoring, arbitrary RGB or paid single-frame repair if not qualified.
+Exit: release the coherent local Image Editor, including Body. Publish accurate docs and limits; do not claim IK, general animation authoring, arbitrary RGB or paid single-frame repair if not qualified.
 
 ## E5 — Qualified power and external finishing
 

@@ -76,7 +76,7 @@
 					role="menuitem"
 					onclick={() => choose(enlarge)}
 				>
-					<Maximize size={16} aria-hidden="true" />{t('frameEditor.unified.enlarge')}
+					<Maximize size={16} aria-hidden="true" />{t('imageEditor.unified.enlarge')}
 				</button>
 				<button
 					class="row bu-action"
@@ -84,7 +84,7 @@
 					role="menuitem"
 					onclick={() => choose(() => launchUnifiedEditor(intent, opener))}
 				>
-					<Pencil size={16} aria-hidden="true" />{t('frameEditor.unified.edit')}
+					<Pencil size={16} aria-hidden="true" />{t('imageEditor.unified.edit')}
 				</button>
 			</div>
 		{/if}

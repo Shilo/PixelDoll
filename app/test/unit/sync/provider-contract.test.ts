@@ -1,6 +1,6 @@
 // One contract for every cloud the sync engine talks to: the in-memory SimProvider and each real adapter against a fake
 // of its service, so an adapter that passes behaves like the simulation the engine is tested on.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Dropbox } from '../../../src/lib/sync/providers/dropbox.ts';
 import { GoogleDrive, RootMissingError } from '../../../src/lib/sync/providers/google-drive.ts';
 import { GitHubApi } from '../../../src/lib/sync/providers/github-api.ts';
@@ -14,11 +14,13 @@ import {
 import { DriveFake } from './fakes/drive-fake.ts';
 import { DropboxFake } from './fakes/dropbox-fake.ts';
 import { GitHubFake } from './fakes/github-fake.ts';
+import { character, Device, type Character } from './devices.ts';
 
 const MB = 1024 * 1024;
 
 interface Harness {
 	provider: Provider;
+	peer(): Provider;
 	/** Token refresh flags in call order. */
 	tokens: boolean[];
 	fake?: DriveFake | DropboxFake;
@@ -56,7 +58,12 @@ const cases = [
 		largeRoute: '',
 		make(): Harness {
 			const provider = new SimProvider();
-			return { provider, tokens: [], setQuota: (bytes) => (provider.quota = bytes) };
+			return {
+				provider,
+				peer: () => provider,
+				tokens: [],
+				setQuota: (bytes) => (provider.quota = bytes)
+			};
 		}
 	},
 	{
@@ -66,11 +73,9 @@ const cases = [
 		make(): Harness {
 			const fake = new DriveFake();
 			const tokens: boolean[] = [];
-			const provider = new GoogleDrive(tokenSource(tokens), {
-				fetch: fake.fetch,
-				sleep: async () => {}
-			});
-			return { provider, tokens, fake, setQuota: (bytes) => (fake.quota = bytes) };
+			const peer = () =>
+				new GoogleDrive(tokenSource(tokens), { fetch: fake.fetch, sleep: async () => {} });
+			return { provider: peer(), peer, tokens, fake, setQuota: (bytes) => (fake.quota = bytes) };
 		}
 	},
 	{
@@ -80,11 +85,9 @@ const cases = [
 		make(): Harness {
 			const fake = new DropboxFake();
 			const tokens: boolean[] = [];
-			const provider = new Dropbox(tokenSource(tokens), {
-				fetch: fake.fetch,
-				sleep: async () => {}
-			});
-			return { provider, tokens, fake, setQuota: (bytes) => (fake.quota = bytes) };
+			const peer = () =>
+				new Dropbox(tokenSource(tokens), { fetch: fake.fetch, sleep: async () => {} });
+			return { provider: peer(), peer, tokens, fake, setQuota: (bytes) => (fake.quota = bytes) };
 		}
 	},
 	{
@@ -92,8 +95,13 @@ const cases = [
 		large: 6 * MB,
 		largeRoute: '',
 		make(): Harness {
-			const { provider, tokens } = github();
-			return { provider, tokens };
+			const { provider, tokens, fake, repo } = github();
+			const peer = () =>
+				new GitHubProvider(
+					new GitHubApi(tokenSource(tokens), { fetch: fake.fetch, sleep: async () => {} }),
+					repo
+				);
+			return { provider, peer, tokens };
 		}
 	}
 ];
@@ -109,6 +117,195 @@ const paths = async (provider: Provider, prefix: string) =>
 
 describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 	const driveOrDropbox = name === 'google' || name === 'dropbox';
+
+	it('preserves both existing libraries when two devices first publish to an empty account at once', async () => {
+		const { provider, peer, fake } = make();
+		const desktop = new Device(provider);
+		const phone = new Device(peer());
+		const one = await character(desktop, 'Existing desktop character');
+		const two = await character(phone, 'Existing phone character');
+		desktop.library.save('rig-desktop', one);
+		phone.library.save('rig-phone', two);
+
+		// Both devices must observe the empty destination before either starts publishing.
+		let arrivals = 0;
+		let release!: () => void;
+		const pulled = new Promise<void>((resolve) => (release = resolve));
+		const gates = [...new Set([provider, phone.remote])].map((remote) => {
+			const list = remote.list.bind(remote);
+			return vi.spyOn(remote, 'list').mockImplementation(async (prefix) => {
+				const entries = await list(prefix);
+				if (prefix === 'devices/' && arrivals < 2) {
+					if (++arrivals === 2) release();
+					await pulled;
+				}
+				return entries;
+			});
+		});
+		try {
+			const initial = await Promise.all([desktop.sync(), phone.sync()]);
+			// GitHub rejects one atomic marker write when the other device initializes the branch first.
+			expect(initial.sort()).toEqual(
+				name === 'github' ? ['failed', 'synced'] : ['synced', 'synced']
+			);
+		} finally {
+			for (const gate of gates) gate.mockRestore();
+		}
+		for (const device of [desktop, phone, desktop, phone])
+			expect(await device.sync()).toBe('synced');
+		const fresh = new Device(peer());
+		expect(await paths(fresh.remote, 'devices/')).toHaveLength(2);
+		expect(await fresh.sync()).toBe('synced');
+		for (const device of [desktop, phone, fresh])
+			expect(device.library.records).toEqual(
+				new Map([
+					['rig-desktop', one],
+					['rig-phone', two]
+				])
+			);
+		if (fake instanceof DriveFake) {
+			const roots = [...fake.nodes.values()].filter(
+				({ appProperties }) => appProperties?.pixeldollSync === 'root'
+			);
+			const written = new Set([...fake.nodes.values()].flatMap(({ parents }) => parents));
+			// With up-to-date listings both writers choose the same root. Drive can still create an empty rival.
+			expect(roots.filter(({ id }) => written.has(id))).toHaveLength(1);
+		}
+	});
+
+	it('keeps pending work when authorization is lost at publication and resumes after reconnect', async () => {
+		const { provider, peer } = make();
+		const device = new Device(provider);
+		const id = 'rig-reconnect';
+		const original = await character(device, 'Before reconnect');
+		device.library.save(id, original);
+		expect(await device.sync()).toBe('synced');
+		const [head] = await provider.list('devices/');
+		const before = await provider.get(head.path);
+		const edited = await character(device, 'After reconnect');
+		device.library.save(id, edited);
+
+		const reject = () => new SyncError('reconnect', 'Test provider grant was revoked.');
+		const put = provider.put.bind(provider);
+		const write = provider.commitBatch
+			? vi.spyOn(provider, 'commitBatch').mockRejectedValueOnce(reject())
+			: vi.spyOn(provider, 'put').mockImplementation((path, bytes) => {
+					if (path === head.path) return Promise.reject(reject());
+					return put(path, bytes);
+				});
+		try {
+			expect(await device.sync()).toBe('reconnect');
+			expect(device.library.get(id)).toEqual(edited);
+			expect(await provider.get(head.path)).toEqual(before);
+		} finally {
+			write.mockRestore();
+		}
+		device.use(peer(), device.account);
+		expect(await device.sync()).toBe('synced');
+		expect(await paths(device.remote, 'devices/')).toEqual([head.path]);
+		const fresh = new Device(peer());
+		expect(await fresh.sync()).toBe('synced');
+		expect(fresh.library.get(id)).toEqual(edited);
+	});
+
+	it.each(['item object', 'parent revision', 'artwork index'])(
+		'repairs a missing %s before publishing an edit',
+		async (missing) => {
+			const { provider, peer } = make();
+			const desktop = new Device(provider);
+			const id = 'rig-repair';
+			const original = await character(desktop, 'Before cloud damage');
+			desktop.library.save(id, original);
+			expect(await desktop.sync()).toBe('synced');
+			const prefix =
+				missing === 'item object'
+					? 'objects/'
+					: missing === 'artwork index'
+						? 'packs/'
+						: `revs/${id}/`;
+			const [path] = (await paths(peer(), prefix)).filter((path) => path.endsWith('.json.gz'));
+			expect(path).toBeDefined();
+			await peer().del(path);
+			expect(await peer().get(path)).toBeNull();
+
+			const edited = desktop.library.get(id);
+			edited.manifest.name = 'Edited on desktop';
+			desktop.library.save(id, edited);
+			expect(await desktop.sync()).toBe('synced');
+			expect(await peer().get(path)).not.toBeNull();
+			const fresh = new Device(peer());
+			expect(await fresh.sync()).toBe('synced');
+			expect(fresh.library.get(id)).toEqual(edited);
+			expect(await fresh.engine.history(id)).toHaveLength(2);
+			for (const hash of fresh.library.refs(edited))
+				expect(fresh.library.blobs.get(hash)).toEqual(desktop.library.blobs.get(hash));
+		}
+	);
+
+	it('converges across three devices after simultaneous saves and an offline reopen', async () => {
+		const { provider, peer } = make();
+		const desktop = new Device(provider);
+		const phone = new Device(peer());
+		const returning = new Device(peer());
+		const shared = 'rig-shared';
+		const original = await character(desktop, 'Shared character');
+		desktop.library.save(shared, original);
+		expect(await desktop.sync()).toBe('synced');
+		const [sharedArtworkIndex] = (await paths(peer(), 'packs/')).filter((path) =>
+			path.endsWith('.json.gz')
+		);
+		returning.library.save('rig-existing', await character(returning, 'Existing local character'));
+		expect(await returning.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		await peer().del(sharedArtworkIndex);
+		const changeItem = (device: Device, index: number, color: string) => {
+			const record = device.library.get(shared);
+			record.manifest.items[index].color = color;
+			device.library.save(shared, record);
+		};
+		changeItem(desktop, 0, 'blue');
+		changeItem(phone, 1, 'red');
+		const desktopNew = await character(desktop, 'New desktop character');
+		const phoneNew = await character(phone, 'New phone character');
+		desktop.library.save('rig-desktop', desktopNew);
+		phone.library.save('rig-phone', phoneNew);
+		const offline = returning.library.get('rig-existing');
+		offline.manifest.name = 'Edited while offline';
+		returning.library.save('rig-existing', offline);
+		// A browser restart loses the adapter's file cache but keeps its local library and sync state.
+		returning.use(peer(), returning.account);
+
+		await Promise.all([desktop.sync(), phone.sync(), returning.sync()]);
+		const expected = new Map<string, Character>([
+			[
+				shared,
+				{
+					...original,
+					manifest: {
+						...original.manifest,
+						items: [
+							{ ...original.manifest.items[0], color: 'blue' },
+							{ ...original.manifest.items[1], color: 'red' }
+						]
+					}
+				}
+			],
+			['rig-desktop', desktopNew],
+			['rig-phone', phoneNew],
+			['rig-existing', offline]
+		]);
+		const fresh = new Device(peer());
+		for (const device of [desktop, phone, returning, desktop, phone, fresh]) {
+			expect(await device.sync()).toBe('synced');
+		}
+		expect(await peer().get(sharedArtworkIndex)).not.toBeNull();
+		for (const device of [desktop, phone, returning, fresh]) {
+			expect(device.library.records).toEqual(expected);
+			for (const record of expected.values())
+				for (const hash of device.library.refs(record))
+					expect(await device.library.verify(hash, device.library.blobs.get(hash)!)).toBe(true);
+		}
+	});
 
 	it('round-trips files in the root and nested folders', async () => {
 		const { provider } = make();
@@ -283,13 +480,13 @@ describe('google drive specifics', () => {
 		expect((await provider.list('packs/'))[0].size).toBe(data.length);
 	});
 
-	it('adopts the oldest of two root folders', async () => {
+	it('refuses to combine Drive roots with different format markers', async () => {
 		const { fake, open } = drive();
 		const older = fake.root();
 		const newer = fake.root();
 		fake.create({ name: 'pixeldoll-sync.json', parents: [newer.id], bytes: text('newer') });
 		fake.create({ name: 'pixeldoll-sync.json', parents: [older.id], bytes: text('older') });
-		expect(await open().get('pixeldoll-sync.json')).toEqual(text('older'));
+		await expect(open().get('pixeldoll-sync.json')).rejects.toMatchObject({ code: 'update' });
 	});
 
 	it('tolerates duplicate names, preferring the newest for device files', async () => {
@@ -311,7 +508,10 @@ describe('google drive specifics', () => {
 		fake.create({ name: 'a.json.gz', parents: [objects.id], bytes: text('same') });
 		const provider = open();
 		expect(await provider.get('devices/d.json')).toEqual(text('new'));
-		expect(await provider.list('devices/')).toHaveLength(1);
+		const heads = await provider.list('devices/');
+		expect(heads).toHaveLength(2);
+		const older = heads.find(({ path }) => path !== 'devices/d.json')!;
+		expect(await provider.get(older.path)).toEqual(text('old'));
 		expect(await provider.list('objects/')).toHaveLength(1);
 		expect(await provider.get('objects/a.json.gz')).toEqual(text('same'));
 		await provider.put('devices/d.json', text('newest'));

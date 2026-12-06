@@ -4325,7 +4325,7 @@ export async function saveEditorFittingReview(
 	const changed = () =>
 		new LocalizedError(
 			'This fitting changed. Open the review again.',
-			'frameEditor.fitting.changed'
+			'imageEditor.fitting.changed'
 		);
 	await flushSave();
 	assertBodyEditorTarget(projectId, request, bodyFittingReviewEnabled);
@@ -4341,8 +4341,8 @@ export async function saveEditorFittingReview(
 		await recordBodyEditorStep(
 			projectId,
 			result.change,
-			message('frameEditor.fitting.review'),
-			message('frameEditor.fitting.saved'),
+			message('imageEditor.fitting.review'),
+			message('imageEditor.fitting.saved'),
 			bodyFittingReviewEnabled
 		);
 	await refreshSaved(projectId, request);
@@ -5380,9 +5380,16 @@ export type RenameOf = {
 	itemId?: string;
 	outfitId?: string;
 	moveId?: string;
-	/** The window Rename returns to (Back and after saving): an item's or a character's. */
-	back?: 'item' | 'details' | 'clip';
+	/** The window Rename returns to (Back and after saving): an item's, a character's or Export. */
+	back?: 'item' | 'details' | 'clip' | 'export';
 };
+
+/** Another saved character using this Export ID. That is allowed, as each game takes one, but the two clash in the same
+ *  game. Cloud Sync can bring one in from another device, and Rename and Import allow one. */
+export const characterExportIdHolder = (projectId: string, exportId: string | undefined) =>
+	exportId === undefined
+		? undefined
+		: store.projects.find((entry) => entry.id !== projectId && entry.exportId === exportId);
 
 /** Saved characters only, except outfits: a demo's outfits are part of its saved dress-up state. */
 export function openRename(projectId: string, of: RenameOf = {}) {

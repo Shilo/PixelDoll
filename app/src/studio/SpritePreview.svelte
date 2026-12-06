@@ -232,9 +232,9 @@
 				data-variant="quiet"
 				aria-haspopup="dialog"
 				disabled={!editIntent}
-				title={editIntent ? undefined : t('frameEditor.unified.unavailable')}
+				title={editIntent ? undefined : t('imageEditor.unified.unavailable')}
 				onclick={(event) => openEditor(editIntent, event.currentTarget)}
-				><Pencil size={16} aria-hidden="true" />{t('frameEditor.unified.edit')}</button
+				><Pencil size={16} aria-hidden="true" />{t('imageEditor.unified.edit')}</button
 			>
 		</div>
 	{/if}

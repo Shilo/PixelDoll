@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
 	addedMoves,
+	billingCyclesNeeded,
 	characterCost,
 	characterOf,
 	currentGens,
@@ -682,12 +683,24 @@ describe('cost estimate', () => {
 		const c = newCharacter({ body: 64, frame: 80, model: 'v3', directions: EIGHT }, defaults);
 		const seed = seedInputs(c);
 		expect(seed).toMatchObject({ moves: 0, items: 0, states: 0, retries: 1 });
+		const standing = characterCost(c, firstPass(seed));
+		expect(standing.states.toGo).toBe(0);
+		expect(standing.toGo).toBeCloseTo(estimate({ directions: EIGHT, size: 64 }).maxGens);
 		const r = characterCost(c, { ...firstPass(seed), moves: 1, states: 1 });
-		expect(r.setup.toGo).toBeCloseTo(estimate({ directions: EIGHT, size: 64 }).maxGens);
+		expect(r.setup.toGo).toBe(standing.setup.toGo);
 		expect(r.move(0)).toMatchObject({ id: 'idle', frames: 4 });
 		expect(r.moves.gens).toBeCloseTo(5 * 3.4);
 		expect(r.states.gens).toBeGreaterThan(0);
 		expect(r.toGo).toBeCloseTo(r.total);
+	});
+
+	test('counts full monthly allowances for remaining generations on the selected paid tier', () => {
+		const tierOne = planRate(1);
+		expect(billingCyclesNeeded(0, tierOne)).toBe(0);
+		expect(billingCyclesNeeded(0.1, tierOne)).toBe(1);
+		expect(billingCyclesNeeded(2000.0000000000002, tierOne)).toBe(1);
+		expect(billingCyclesNeeded(2000.01, tierOne)).toBe(2);
+		expect(billingCyclesNeeded(2000.01, planRate(2))).toBe(1);
 	});
 
 	test('offers quality-safe savings that apply the change', () => {

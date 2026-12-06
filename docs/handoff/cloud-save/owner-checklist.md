@@ -44,7 +44,7 @@ Google's brand review needs both live, and the phone tests need the code on pixe
 | Authorized domains              | `pixeldoll.app`                                                           |
 | Developer contact email         | your email                                                                |
 
-**4. Verify the domain.** The team checked: pixeldoll.app has no TXT records yet (`nslookup -type=TXT pixeldoll.app`, 2026-11-22), so verification is needed.
+**4. Verify the domain.** DNS now returns a Google site verification TXT record for `pixeldoll.app`. Check ownership in Search Console before adding or replacing any record. If the project owner is unverified, follow the steps below.
 
 1. Open [Google Search Console](https://search.google.com/search-console) with the same Google account, add a **Domain** property `pixeldoll.app`.
 2. Copy the `google-site-verification=…` TXT value it shows.
@@ -107,7 +107,11 @@ Keep the client secret window open for step 9; do not save it anywhere else.
 
 **13. Hand over** the **App key** (public).
 
-**14. Later.** After the app reaches 50 linked users, apply and obtain free production approval within two weeks to keep accepting new sign-ins. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
+**14. Dropbox development access and production approval.** Users can connect from Cloud Sync while Dropbox reviews
+PixelDoll. Dropbox can stop accepting new connections until review is complete. If the provider returns a sign-in error,
+PixelDoll shows a retry message in Cloud Sync settings. Use the Developer Console to track linked accounts and review status.
+
+You can submit the application before the app reaches 50 linked users. Dropbox normally starts review at 50 and gives the app two weeks from that threshold to obtain approval before freezing new connections. Request early review if the rollout calls for it. [Dropbox production approval](https://docs.dropboxapi.com/dropbox-api/docs/developer-resources/developer-guide#production-approval)
 
 ## GitHub App
 
@@ -134,6 +138,121 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 6. Release the app update with **Manage connected apps** before updating a Worker previously serving the old Disconnect everywhere action. That older button depended on `/revoke`.
 
 ## Tests and release
+
+### Pilot results and release gates
+
+- [x] Register the Google Drive, Dropbox, and GitHub test apps, deploy the token Worker, and sign in with test accounts from the localhost pilot.
+- [x] Google Drive: upload and restore characters in a second browser. Dropbox: upload a disposable character and restore it in a second browser.
+- [x] GitHub: create a private team library in a custom folder, sync and restore a character across browsers, and sign back in after revoking the grant.
+- [x] GitHub: join a private organization library as a Read collaborator and rename the imported copy locally. The branch stayed at `1f12df4`.
+- [x] GitHub: publish exports to a private repo, including a direct export to `release/sprites` that left `main` unchanged.
+- [x] GitHub: publish a public export, verify the visibility warning and confirm the neighboring README survived. Open a PR targeting protected `release/sprites` and verify the target head stayed unchanged. [Pilot PR](https://github.com/Shilocity/pixeldoll-cloud-sync-test2/pull/1)
+- [x] Restore an earlier version in the live disposable GitHub writer profile. Renamed the test character, restored it, and verified its original name and saved status.
+- [x] Reconnect a demo-only browser profile to the Dropbox pilot, verify that its saved character downloads, then rename and restore the character from cloud history. The restored character opened in Wardrobe at phone width.
+- [x] Verify a missing GitHub library live with the GitHub App writer and read-only collaborator in separate browser profiles. Shilo's writer paused when the marker and then the whole folder were removed, preserved its character, and republished only after explicit rebuild. EverCrazey retained its local and downloaded characters when the folder disappeared and issued no write requests. Removed the disposable folder and verified the neighboring Git tree entries were unchanged. The browser fixture also covers the Settings controls for both roles.
+- [x] Verify GitHub App repository isolation and conditional branch reads in the live pilot. The selected private pilot was visible, the unselected private desktop staging repository was absent, and an unchanged conditional branch read returned 304.
+- [x] Verify live nested GitHub export and stale review rejection on a disposable branch. The sibling survived, the stale file was removed, inline UTF-8 with BOM and CRLF compared unchanged, and a stale review left the competing commit in place. [Pilot branch](https://github.com/Shilocity/pixeldoll-readonly-pilot/tree/pilot/export-tree-5d37536c)
+- [x] Verify the live export review guard recognizes a custom team library with a deleted marker, including exports aimed above or below it. The disposable branch did not advance during those checks.
+- [x] Verify live GitHub token refresh across two tabs. Both tabs used the refreshed grant and could read the pilot branch afterward.
+- [x] Verify the GitHub adapter follows live branch pagination in the private pilot repository. The test requested one branch per page and matched the unpaginated result.
+- [x] Verify the export size boundary on a disposable private branch. GitHub rejected a file just under the former 50 MiB limit. A 32 MiB export succeeded and the stored file's size and digest matched. The default branch stayed unchanged. [Pilot branch](https://github.com/Shilocity/pixeldoll-readonly-pilot/tree/pilot/near-export-cap-6194fecf)
+- [x] Verify live pagination across repositories selected by the GitHub App. With Shilo signed in, one repository per page produced three responses and the same three repository IDs as the default listing.
+- [x] Verify live GitHub sign-out across two tabs sharing the disposable browser profile. After signing out in Cloud Sync settings, the other tab lost the shared sign-in and its existing token source refused a repository request before contacting GitHub. Dropbox stayed connected.
+- [x] Preserve game-facing Export IDs across sync, surface duplicates for explicit resolution, and protect GitHub export destinations and user files. Shipped with providers disabled in [PR #22](https://github.com/Shilo/PixelDoll/pull/22). [Design follow-up](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=328940181)
+- [x] Confirm the PixelDoll Google Cloud project is on Standard Tier in the Google Workspace dashboard and inspect the Drive API quota page.
+- [x] Verify live Drive upload and resume in the localhost Edge pilot. After a 256 KiB partial upload of a 6 MiB file, the browser read the session `Location` and the probe's `308` and `Range`, resumed at the returned offset, and downloaded a matching SHA-256 digest. Removed the synthetic file afterward.
+- [x] Verify live simultaneous first connections in an isolated Drive namespace from the localhost Edge pilot. Two independent sync engines started in parallel and created two real roots. Both initial syncs succeeded, both reloaded engines converged, and a fresh engine restored both characters and all eight artwork blobs. Moved only the two synthetic roots to Drive Trash afterward.
+- [x] Verify live Google Drive sync in regular Edge and Firefox with separate signed-in profiles. Import a synthetic character through the Edge UI and observe it in the phone-width Firefox UI. Rename the same character differently in both browsers while Edge's Drive requests are blocked. The Edge edit survived reload, both versions appeared in the conflict review, and choosing the Edge version converged in Firefox. Moving only the synthetic character to Trash on Edge also removed it from the Firefox library. The conflict took more than 45 seconds to appear after reconnecting in this run, and Trash propagation took 56 seconds.
+- [x] Merge main at `ac76cb6d8` and run the local checks. Both previously failing Dropbox cross-tab tests passed in the 60-test Cloud Sync, Export Picker, and Project Folder run.
+- [x] Recheck the branch after merging main at `6734905ce`. Type, localization, formatting, 4,688 unit tests, and all 51 Cloud Sync and Export Picker browser tests passed. Browser fixtures cover clean-context version restore, missing-library writer and reader behavior, resumed format selection, and layered GitHub exports.
+- [x] Verify existing-library onboarding with independent browser storage and simulated providers. Drive and a phone-sized Dropbox browser kept both libraries' characters and synced them back. A GitHub read-only browser kept its own character without publishing. The concurrency regression also verifies that independent outfit edits survive on both devices.
+- [x] Verify phone-width Dropbox authorization and offline reconnection with a simulated provider. An independently edited character with the same record ID is offered as a conflict, and Keep both restores both versions on both browsers.
+- [x] Stress all three adapters against simulated services. Both devices read the same empty destination before publishing, then a fresh device recovered both libraries. A separate three-device test preserved simultaneous edits, new characters, and an offline save after restarting the provider adapter. Revocation at publication preserved work until reconnect.
+- [x] Verify a live Dropbox save from a second phone-width tab appears in the already-open Studio tab, with both tabs sharing one browser profile. Restored the pilot character's original name afterward.
+- [x] Recover split Google Drive folders in the provider simulator. Fresh and reloaded devices recover characters, artwork and prior versions across roots. Divergent copies of one device's heads are both read, and a published deletion stays deleted.
+- [x] Confirm Release A is on main with providers disabled and that the live home page links to the privacy policy.
+- [x] Release Google Drive and GitHub on the public site in PixelDoll 2.1.12. Keep Dropbox disabled while its production review is pending. [Build and Pages deployment](https://github.com/Shilo/PixelDoll/actions/runs/47596598497)
+- [x] Verify the deployed site shows Google Drive and GitHub sign-in. Browser requests to all four token routes reached the service and returned uncached errors for intentionally missing grants.
+- [x] Verify the Safari sign-in recovery on the public site. A callback with no matching sign-in offered a retry and the existing GitHub team library stayed connected. [Deployment](https://github.com/Shilo/PixelDoll/actions/runs/47602938422)
+- [x] Deploy the opt-in Dropbox pilot. The ordinary site offers Google Drive and GitHub. The invitation adds Dropbox, and the opt-in survives navigating back to the ordinary URL. CI passed all 16 browser shards. [Deployment](https://github.com/Shilo/PixelDoll/actions/runs/47603743113)
+- [x] Verify real Dropbox sign-in and sync on the deployed pilot with the spare test account. The pilot restored the test character with six items, uploaded a reversible rename, and retained the character and items after reopening.
+- [x] Verify live Dropbox restore and sync in two separate T3 browser profiles signed in to the same spare test account. The clean Default profile restored the pilot character with six items. Its reversible rename reached Incognito, and restoring the original name in Incognito reached Default after reload. Both profiles retained all six items.
+- [x] Verify deployed Google Drive sign-in and cold restore in a clean Edge profile. All five saved characters appeared alongside the demo. The existing profile refreshed its grant after updating. A reversible rename and its reversal synced from the clean profile to the existing profile. Both profiles held the same library and showed ten items on the pilot character.
+- [x] Verify deployed GitHub sign-in as the pilot writer, join the private pilot team library, and recover the saved character with six items. A PNG + JSON export added 60 generated files and one ownership record on a disposable branch. The exported manifest reported `pixeldoll-sheets/4`, and the pilot default branch stayed unchanged. [Export commit](https://github.com/Shilo/pixeldoll-cloud-sync-test/commit/149a06456be37fd0fbf308e091b1e2572c3e3667)
+  - After each provider callback, verify the account, cloud status, and at least one expected character with its items in a clean test profile. Confirm the character is still present after reopening the profile. Check IndexedDB directly if Settings covers the character list.
+- [x] Publish the Google OAuth app. The live Audience page shows External and In production. The Verification Center says scope verification is not required because the app requests no sensitive or restricted scopes.
+- [x] Finish Google branding verification. Published the verified branding and confirmed the console says it is being shown to users.
+- [x] Confirm Dropbox is a scoped App Folder app with additional users enabled and both redirect URIs registered. Saved the existing PixelDoll icons, publisher, description, website, and privacy policy in Dropbox Branding.
+- [x] Submit the Dropbox production application and request early review. Included a view-only screenshot of the live integration with the test account address redacted. The App Console says Awaiting review pending app eligibility.
+- [ ] Obtain Dropbox production approval. Dropbox normally reviews at 50 linked users. Track that threshold and the two-week approval window while users connect through development access. [Dropbox production approval](https://www.dropbox.com/developers/reference/developer-guide#production-approval)
+- [x] Verify the deployed token Worker on all four routes, `/exchange`, `/refresh`, `/github/exchange` and `/github/refresh`. All 16 checks passed for production-origin preflight, untrusted-origin rejection, unsupported methods and uncached errors for missing grants. These checks used no account or OAuth code.
+- [x] Build an isolated provider-enabled candidate with the public client IDs and Worker CSP origin. The local web build showed all three provider connection buttons and GitHub export. In a separate browser page with the native bridge injected before startup, all three connection buttons and GitHub export were unavailable. The separate installed app check below also passed.
+- [x] Verify the real GitHub App callback and token exchange with `https://pixeldoll.app/` as both the app origin and registered redirect. An isolated Edge profile served the candidate build locally at that origin, signed in as the read-only collaborator, and listed the selected private pilot repository. The public-site checks above also passed.
+- [x] Verify the real Google callback, Worker exchange and refresh, and Drive restore at `https://pixeldoll.app/` with the provider-enabled candidate served locally at that origin. The spare library appeared and the app showed that it had saved to the cloud. The original cold restore made 357 successful Drive reads and the 90-second UI assertion timed out. The public-site checks above also passed.
+- [x] Verify the real Dropbox callback, direct PKCE token exchange and refresh, and character restore at `https://pixeldoll.app/` with the provider-enabled candidate served locally at that origin. The callback tab needed a reload because the browser initially served public build assets after the cross-origin redirect. The harness saw 19 successful file responses and the saved status, and a separate read-only check in a reopened browser confirmed that the Dropbox pilot character and its items were persisted in IndexedDB. The public-site checks above also passed.
+- [x] Measure the Drive item lookup improvement with two clean in-memory devices reading the same real spare library. Both restored five characters and 1,727 artwork blobs without a Drive write. Prefetching the first page of item IDs reduced reads from 354 to 195, including eliminating all 155 item name lookups in that run. The measured time was 29 seconds with prefetching and 36 seconds without it.
+- [x] Merge main through `bb48d27ae` into the local release candidate. Type, localization, formatting, 4,739 unit tests, and all 56 Cloud Sync and Export Picker browser tests passed on Node 24.22.1.
+- [x] Verify the provider-enabled candidate in an isolated Windows desktop shell using the real WebView2 runtime and Tauri bridge. Regular export opened. All three provider connection buttons and Commit to GitHub were absent. The installed user's application and library stayed untouched.
+- [x] Run the full browser suite against the provider-enabled candidate with the dependency revision that deployment CI resolves. All 546 Chromium cases passed across the full run and focused reruns, as did 13 Firefox and mixed-browser Cloud Sync cases. [Test results](status.md#production-candidate-verification-on-2026-12-05)
+- [x] Verify the installed Windows PixelDoll 0.1.0 app in an isolated WebView2 profile. Its bundled app opened local Export and hid cloud provider sign-in and GitHub publishing. The installed app stayed on its bundled origin.
+- [x] Rerun the current Chromium, Firefox and mixed-browser Cloud Sync matrix after rollout. All 27 cases passed with provider fixtures.
+- [x] Repeat the live Drive resumable upload from the deployed origin with the spare test profile. Edge read the upload session `Location` and the 308 probe `Range`, resumed a 6 MiB file, and verified the downloaded SHA-256 digest. The synthetic file was moved to Trash.
+- Safari and installed iOS are support targets. Physical-device verification remains open because no Mac or iOS device is available. [Later card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330218841)
+- [x] Obtain owner sign-off and roll out Google Drive and GitHub. Obtain Dropbox approval before adding it to the public configuration.
+
+#### Multi-device release test matrix
+
+For each run, record the commit, provider, browser engine and whether the devices had separate storage. Use disposable
+accounts and libraries for live tests. Verify the actual library contents and artwork on a fresh device after writers
+settle. A successful sync status alone does not prove recovery.
+
+| Scenario | Required result | Automated coverage and remaining live checks |
+| --- | --- | --- |
+| First sign-in and existing libraries | The demo stays separate. Both devices keep their own characters and recover the other's characters and artwork. | Provider contract and browser suites cover fresh and existing libraries. Live pilots cover independent Drive, Dropbox and private GitHub profiles. The post-deploy smoke tests are recorded above. |
+| Simultaneous work | Independent edits merge. Conflicting versions stay available. Deletions cannot erase a concurrent edit or resurrect a deleted character. | Engine convergence, provider contracts, live Drive conflicts in Edge and Firefox, and browser fixtures for two-tab handoff and phone generation while a desktop edit syncs. |
+| Interrupted sync | Offline edits and artwork survive reload. Reconnect resumes publication without duplicate characters. A rejected write leaves the prior cloud version usable. | Engine, provider and browser fixtures, plus successful real 6 MiB Drive upload and resume checks on localhost and the public origin. The deployed browser read Location and Range, resumed at the reported offset, and downloaded a matching SHA-256 digest. |
+| Recovery | A fresh device restores current and prior versions. Lost cloud folders require confirmation before rebuilding. A read-only member keeps local edits and cannot publish. | Engine and browser fixtures, a real Dropbox version restore, and a real private GitHub missing-library test with a writer and reader. |
+| Browser and device behavior | Tabs coordinate without stale writes. Phone sign-in returns to a usable app and a subsequent save reaches the desktop. | Run `npm run e2e -- --config=playwright.cloud-sync.config.ts` for Chromium, Firefox and WebKit. Use T3 for visual checks at desktop and phone widths and a physical phone for installed-web-app callbacks. |
+| Drive delayed search | Fresh and reloaded devices recover both libraries, artwork and history when duplicate root or child folders become visible. | Deterministic Drive fake and a live race in an isolated Drive namespace. Two real roots converged and a fresh device restored both characters. |
+| Release controls | Public sign-in works at the production origin. Private GitHub repository access remains restricted and the desktop shell hides provider sign-in. | The local candidate passed real production-origin OAuth callbacks, GitHub isolation, and Windows WebView2 gating. Google Drive and GitHub passed live verification. The live Dropbox pilot passed in two profiles. Dropbox production approval remains open. |
+
+On Windows, Playwright WebKit fails the standalone IndexedDB artwork Blob probe in an ephemeral context. The same
+probe passes in a persistent profile. The WebKit browser tests therefore give each simulated device its own temporary
+persistent profile. The mocked Drive upload lets Playwright capture the same multipart bytes in memory when WebKit
+would omit a Blob from the intercepted request. Recheck native artwork persistence, generation, uploads, and restore
+on Safari and the installed iOS web app before counting those devices as covered.
+
+The persistent Windows WebKit runs passed the private GitHub team-library and export flows and the two-tab no-lock
+guard. The standalone artwork probe passed after reload in a persistent profile, including a 256 KiB Blob. The
+Dropbox multi-device and generation flows still timed out, including a browser artwork read error. Drive initial
+sign-in succeeded, but the character upload progress test still timed out. Chromium completed the same Drive round
+trip.
+
+The Safari sign-in recovery regression passes on Chromium and Windows WebKit at phone width. A callback arriving
+without its pending sign-in shows retry guidance, sends no authorization-code request, and leaves an existing
+connection able to sync. The normal phone sign-in and GitHub export also passed on Windows WebKit. The deployed
+source exhibited artwork read errors in the Windows WebKit comparison. Physical Apple device verification is
+tracked separately.
+
+In the live T3 Dropbox pilot, unequipping an item on a phone-width tab persisted and appeared on desktop after reload.
+The desktop wardrobe already open in the same profile kept its original preview until reload. The item was re-equipped
+after the test.
+
+Publishing checks for missing item objects and cached parent revisions before advancing a character's cloud version.
+It reconstructs a missing artwork index from a verified archive. Provider regression tests delete those files and
+verify a new device can restore the updated character and its history after the edit publishes. Idle sync still does
+not audit every cloud file. Older history requires at least one surviving copy.
+
+Cloud Sync pauses on browsers without Web Locks. A two-tab browser regression verifies both tabs keep local work
+and neither publishes, even when both retry at once. Downloaded-copy import and disconnect stay available.
+
+The engine now repairs its own unreadable heads file using the existing recovery path. A regression test corrupts that
+file, runs the owner once, then verifies the character on a fresh device.
+
+The simulated phone generation test holds the PixelLab response while a second profile publishes a rename. It checks
+that the generated character reaches the desktop's existing session when it returns to the foreground, and that the
+rename reaches the phone. The browser matrix includes a Chromium desktop with a Firefox phone-width context. The
+provider and generation responses are fixtures, so this spends no credits.
 
 **15. Test accounts.** Use a spare Google account and a spare Dropbox account, never your own. After the team has put the values from steps 8, 9 and 13 in the app, from `app/` with nothing running on port 5199:
 
@@ -162,8 +281,8 @@ Each prints a sign-in URL: open it in a private window, sign in with the spare a
 
 ## Before the final release
 
-- Finish initializing a disposable Drive destination on one device before connecting the second. In a separate disposable destination, try simultaneous first sync. Drive listings may temporarily hide folders created by another device. If separate folders become visible and sync pauses, download both before reconnecting.
+- Finish initializing a disposable Drive destination on one device before connecting the second. In a separate disposable destination, try simultaneous first sync. If Drive creates separate folders, leave both intact and verify recovery after they appear in listings.
 - Confirm that the installed PixelDoll desktop app keeps provider sign-in and GitHub publishing unavailable after the browser pilot values are configured. The phone test above uses the browser or installed web app.
 - Clear site data in a disposable browser profile. Reconnect from the empty Characters library and verify the restored library and version history. Test a missing GitHub library as both a writer and a reader. The writer confirms the named repository before rebuilding. The reader can retry or disconnect.
 - Keep Google Drive on the Standard Tier and check the project's quota dashboard. Google lists Standard Tier as free and gives April 1, 2027 as the Scaled Tier billing start date. [Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
-- In a disposable Drive destination, upload a test file larger than 5 MiB through the resumable adapter. Interrupt and resume it. Confirm the deployed browser can read the session `Location` and resume `Range` headers. [Drive resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads#resume-upload)
+- [x] Verify a resumable Drive upload over 5 MiB from the deployed origin in the disposable Drive account. Confirm the browser reads the session `Location` and resume `Range` headers and recovers the exact bytes. [Drive resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads#resume-upload)
