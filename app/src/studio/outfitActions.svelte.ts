@@ -3,9 +3,15 @@
 import * as db from '../lib/store/db.ts';
 import { pruneOutfitItems } from '../lib/equipment/outfit-items.ts';
 import type { DressedRecord, StoredProject } from '../lib/store/project.ts';
-import { deletedEntry, quotaError, type RecentlyDeleted } from '../lib/store/recently-deleted.ts';
+import {
+	deletedEntry,
+	quotaError,
+	RECENTLY_DELETED_PREFIX,
+	type RecentlyDeleted
+} from '../lib/store/recently-deleted.ts';
 import { fixtureManifest } from '../lib/dress/project.ts';
 import { LocalizedError, message } from '../lib/message.ts';
+import { studioHooks } from '../lib/sync/connection.ts';
 import {
 	commit,
 	doc,
@@ -70,7 +76,7 @@ export function deleteDemoOutfit(id: string) {
 const gone = () =>
 	new LocalizedError('This outfit is no longer available.', 'savedActions.outfitGone');
 
-export async function removeOutfit(id: string) {
+export async function removeOutfit(id: string, checkWrite?: db.CharacterRemovalGuard) {
 	const projectId = doc.id;
 	if (!outfitHasTrash(projectId))
 		throw new LocalizedError(
@@ -93,7 +99,13 @@ export async function removeOutfit(id: string) {
 				return record;
 			},
 			[],
-			(previous) => {
+			(previous, trash) => {
+				checkWrite?.(previous, trash);
+				if (checkWrite && !studioHooks.mayWrite(projectId))
+					throw new LocalizedError(
+						'The character changed. Wait for its edits to save before retrying.',
+						'history.changed'
+					);
 				if (!previous?.manifest)
 					throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 				const preset = previous.manifest.presets.find((entry) => entry.id === id);
@@ -109,7 +121,9 @@ export async function removeOutfit(id: string) {
 				});
 				kept = entry;
 				return { key: entry.id, record: entry };
-			}
+			},
+			[],
+			checkWrite ? RECENTLY_DELETED_PREFIX : undefined
 		);
 	} catch (error) {
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
@@ -127,4 +141,5 @@ export async function removeOutfit(id: string) {
 		actionLabel: message('common.undo'),
 		action: () => void restoreDeleted(kept!.id)
 	});
+	return kept;
 }

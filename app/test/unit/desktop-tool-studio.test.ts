@@ -51,6 +51,7 @@ const restoreDeletedCharacter = vi.hoisted(() => vi.fn());
 const restoreDeletedAsset = vi.hoisted(() => vi.fn());
 const removeProject = vi.hoisted(() => vi.fn());
 const trashWardrobeSelection = vi.hoisted(() => vi.fn());
+const removeOutfit = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -74,6 +75,7 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 	exportSource
 }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({ paidActivity, paidBudget }));
+vi.mock('../../src/studio/outfitActions.svelte.ts', () => ({ removeOutfit }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	DEMO: 'fixture:s2',
 	commit,
@@ -411,6 +413,29 @@ test('Wardrobe Trash checks the open target at the write and returns the saved r
 	});
 	await expect(callTool('trash_wardrobe_item', args, signal)).resolves.toEqual({
 		data: { ...args, trashId, name: item.name, movedToTrash: true }
+	});
+});
+
+test('outfit Trash checks the open character before writing and returns its recovery ID', async () => {
+	const args = { characterId: 'rig-outfit', outfitId: 'look' };
+	const signal = new AbortController().signal;
+	doc.id = args.characterId;
+	removeOutfit.mockImplementationOnce(async (_id, check) => {
+		doc.id = 'rig-other';
+		check(undefined, []);
+	});
+	await expect(callTool('trash_outfit', args, signal)).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringContaining('open_character')
+	});
+	doc.id = args.characterId;
+	const trashId = 'recently-deleted:outfit';
+	removeOutfit.mockImplementationOnce(async (_id, check) => {
+		check(undefined, []);
+		return { id: trashId, name: 'Saved look' };
+	});
+	await expect(callTool('trash_outfit', args, signal)).resolves.toEqual({
+		data: { ...args, trashId, name: 'Saved look', movedToTrash: true }
 	});
 });
 

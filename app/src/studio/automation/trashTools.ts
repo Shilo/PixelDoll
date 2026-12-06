@@ -7,6 +7,7 @@ import {
 } from '../../lib/store/recently-deleted.ts';
 import { connectedHint } from '../../lib/sync/connection.ts';
 import { removeMove } from '../moveActions.svelte.ts';
+import { removeOutfit } from '../outfitActions.svelte.ts';
 import {
 	doc,
 	openingProjectId,
@@ -170,7 +171,7 @@ const trash_wardrobe_item: ToolHandler = async (args, signal) => {
 			if (!manifest || !item) throw missing();
 			if (outfitOnlyItem(item))
 				throw new AgentError(
-					'This item belongs to a saved outfit. Move the outfit to Trash to remove it.',
+					'This item belongs to a saved outfit. Use trash_outfit to move the outfit itself to Trash.',
 					'unsupported'
 				);
 			if (item.id === manifest.rig.baseItem || item.variantOf)
@@ -254,6 +255,40 @@ const trash_clip: ToolHandler = async (args, signal) => {
 						`${error.message} Use accept_draft or discard_draft for drafts available to this connection.`,
 						'not_ready'
 					);
+			}
+		}
+		rethrowTrashRemoval(error);
+	}
+};
+
+const trash_outfit: ToolHandler = async (args, signal) => {
+	const characterId = String(args.characterId);
+	const outfitId = String(args.outfitId);
+	if (!characterId.startsWith('rig-'))
+		throw new AgentError('Choose a saved, editable character from list_characters.', 'unsupported');
+	await ready(signal);
+	checkOpenTrashTarget(characterId, signal);
+	try {
+		const entry = await removeOutfit(outfitId, (_record, records) => {
+			checkOpenTrashTarget(characterId, signal);
+			requireLocalTrashRoom(records);
+		});
+		if (!entry) throw new AgentError('PixelDoll could not confirm the Trash entry.', 'failed');
+		return {
+			data: { characterId, outfitId, trashId: entry.id, name: entry.name, movedToTrash: true }
+		};
+	} catch (error) {
+		if (error instanceof LocalizedError) {
+			switch (error.translation.key) {
+				case 'savedActions.outfitGone':
+					throw new AgentError(
+						'The saved outfit is gone. Check list_trash if a prior removal may have completed.',
+						'not_found'
+					);
+				case 'detailsSheet.notSaved':
+					throw new AgentError(error.message, 'not_found');
+				case 'history.changed':
+					throw new AgentError(error.message, 'busy');
 			}
 		}
 		rethrowTrashRemoval(error);
@@ -370,5 +405,6 @@ export const trashTools = {
 	trash_character,
 	restore_asset_from_trash,
 	trash_wardrobe_item,
-	trash_clip
+	trash_clip,
+	trash_outfit
 };

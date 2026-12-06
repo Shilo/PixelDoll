@@ -1432,6 +1432,22 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			const restored = await readWardrobe();
 			assert(restored.items.some(({ id }) => id === selected.id));
 			assert.equal(restored.categories.find(({ slot }) => slot === equipped.slot)?.worn, selected.id);
+			const savedLook = data(await runTool(b, 'save_outfit', {
+				characterId: direct.characterId, name: 'Recovery look'
+			}));
+			const outfitTarget = { characterId: direct.characterId, outfitId: savedLook.outfitId };
+			const trashedLook = data(await runTool(b, 'trash_outfit', outfitTarget));
+			assert.equal(trashedLook.outfitId, savedLook.outfitId);
+			assert.equal(trashedLook.movedToTrash, true);
+			const withoutLook = await readWardrobe();
+			assert(!withoutLook.outfits.some(({ id }) => id === savedLook.outfitId));
+			assert.equal(withoutLook.categories.find(({ slot }) => slot === equipped.slot)?.worn, selected.id);
+			const restoredLook = data(await runTool(b, 'restore_asset_from_trash', {
+				characterId: direct.characterId, trashId: trashedLook.trashId
+			}));
+			assert.equal(restoredLook.outfitId, savedLook.outfitId);
+			assert((await readWardrobe()).outfits.some(({ id }) => id === savedLook.outfitId));
+			t.diagnostic('MCP recovered a saved outfit without removing the equipped item.');
 		} finally {
 			if (prior) data(await runTool(b, 'open_character', { characterId: prior }));
 		}

@@ -48,6 +48,8 @@ To move one saved Wardrobe item to Trash, open its character and call `trash_war
 
 Use `trash_clip` to move one saved Move or State to Trash. Pass the open `characterId` and the ID from `moves` in `inspect_character` as `clipId`. The library must have Cloud Sync disconnected and space in local Trash. Standing and poses required by Wardrobe items are protected. Use the returned `trashId` to restore the clip.
 
+Use `trash_outfit` with the open `characterId` and a saved `outfitId` from `inspect_character`. This removes the saved outfit while keeping the character's current look. The library must have Cloud Sync disconnected and space in local Trash. Recover it with `restore_asset_from_trash`.
+
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 
 On desktop with a supported save picker, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes. For a game folder that the user already linked in Studio, call `get_project_folder` and pass its `linkedAt` value to `publish_project_folder` when that tool is listed. If files changed on disk, resolve the conflict in Studio.
