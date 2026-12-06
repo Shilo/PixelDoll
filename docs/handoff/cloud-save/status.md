@@ -23,7 +23,9 @@ The public build from `52170089b` passed selective Drive recovery across two Edg
 
 After the test character was moved to Trash, a disposable Edge profile was cleared and reauthorized with the spare Drive account. It recovered the five live pilot characters, then restored the earlier version of the deleted character from cloud history. The other profile received that version with all ten equipment items and matching artwork. The test character was moved back to Trash on both profiles.
 
-All 27 Chromium, Firefox and mixed-browser Cloud Sync tests passed with simulated providers. The Windows WebKit IndexedDB artwork probe passed. The Drive recovery and Dropbox generation cases still failed on Windows WebKit after a rerun. All 13 Linux WebKit cases passed, including the two flows that failed in Windows WebKit. The Linux production build passed the distribution guard. Safari and installed iOS still need physical-device qualification.
+All 27 Chromium, Firefox and mixed-browser Cloud Sync tests passed with simulated providers. The Windows WebKit IndexedDB artwork probe passed. The Drive recovery and Dropbox generation cases still failed on Windows WebKit after a rerun. All 13 Linux WebKit cases passed, including the two flows that failed in Windows WebKit. The Linux production build passed the distribution guard. Safari and installed iOS still need physical-device qualification. [Windows WebKit follow-up](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330855099)
+
+Google Drive sign-in returned to the installed Android web app and restored all five pilot characters. The app recovered the earlier deleted-character version. The first upload stayed in progress past the desktop wait, and reloading Android kept the recovered character and resumed its publication. Desktop Edge received the restore, put the test character back in Trash, and Android received that deletion.
 
 Dropbox sign-in returned to the installed Chrome web app on the Android 36 emulator. The app restored the pilot character. A rename from Android reached desktop Edge, and restoring the original name in Edge synced back to Android.
 

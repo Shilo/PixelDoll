@@ -207,7 +207,8 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Clear PixelDoll site data in a disposable Edge profile. Sign in and restore all five live Drive pilot characters. Recover an earlier version of the deleted test character and verify its ten equipment items and artwork on the other profile.
 - [ ] Repeat Dropbox sign-in, sync, and recovery with a fresh account after production approval. The App Console still showed “Awaiting review pending app eligibility” on December 6, 2026.
 - [x] Test Dropbox sign-in return and bidirectional sync between the installed web app on the Android 36 emulator and Edge on desktop.
-- [ ] Verify Google Drive and GitHub sign-in on installed Android. Physical Android hardware has not been tested.
+- [x] Verify Google Drive sign-in, clean restore, and a deleted-character recovery between the installed Android emulator app and desktop Edge. Publication resumed after reloading Android.
+- [ ] Verify GitHub sign-in on installed Android. Physical Android hardware has not been tested.
 - [ ] Qualify Safari and installed iOS when Apple hardware is available. This check is deferred. Windows and Linux WebKit are tracked separately.
 
 #### Multi-device release test matrix
