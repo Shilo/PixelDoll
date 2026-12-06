@@ -909,7 +909,7 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 	const repeat = () => ({ data: { characterId, activityId, dismissed: true, repeated: true } });
 	if (receipt.dismissedStoppedMove) return repeat();
 	const blocked = new AgentError(
-		'This stopped run cannot be dismissed now. Check get_activity. Resolve pending jobs or a repair review. Use Studio when other Moves are queued or the saved run cannot be confirmed.',
+		'Check get_activity for this run. Studio may have cleared it already. Resolve pending jobs or a repair review, and use Studio when other Moves are queued or the saved run cannot be confirmed.',
 		'not_ready'
 	);
 	if (active.has(activityId)) throw blocked;

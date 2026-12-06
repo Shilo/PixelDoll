@@ -7528,7 +7528,7 @@ type SavedMove = FlowDraft<MoveSpec> & {
 let moveRunning = $state(false),
 	moveReviewPublishing = $state(false),
 	moveRevision = 0;
-let moveDismissal: Promise<boolean> | undefined;
+let moveDismissal = $state<Promise<boolean> | undefined>();
 /** The stored move record without its queue (null: the current move is finished or dismissed). */
 let moveRecord: object | null = null,
 	moveWrites: Promise<unknown> = Promise.resolve();
@@ -7788,13 +7788,20 @@ export async function startMove(
 	projectId: string,
 	spec: MoveSpec,
 	announce = true,
-	admit?: () => void
+	admit?: (changedWhileSaving?: boolean) => void
 ) {
 	if (hmrReloading) return;
 	if (relocating) {
 		const revision = moveRevision;
 		await saving;
-		if (revision !== moveRevision) return;
+		if (revision !== moveRevision) {
+			admit?.(true);
+			toast(message('state.theCharacterChangedMeanwhileTryAgain'), {
+				tone: 'warning',
+				report: false
+			});
+			return;
+		}
 	}
 	admit?.();
 	if (moving.repairReview) {

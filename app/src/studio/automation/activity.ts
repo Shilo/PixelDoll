@@ -202,6 +202,11 @@ async function activity(ids: string[], session?: string) {
 				: 'Wait for these jobs to settle and check get_activity again.';
 	} else if (stopped?.hasPendingJobs === null) {
 		recoveryAction = 'Check Studio Activity for pending requests before retrying this Move.';
+	} else if (stopped && moving.queued.length) {
+		recoveryAction =
+			'Use Studio to recover or dismiss this Move and review the Moves waiting behind it.';
+	} else if (stopped && snapshot.role === 'follower') {
+		recoveryAction = 'Check the Studio tab managing generation to recover or dismiss this Move.';
 	} else if (stopped && receipt && !isBrowserToolSession(session)) {
 		recoveryAction =
 			'Use dismiss_stopped_move for a run this connection started, or recover it in Studio.';

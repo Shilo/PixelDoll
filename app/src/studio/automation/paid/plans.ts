@@ -84,7 +84,13 @@ import {
 	startItem,
 	startMove
 } from '../../state.svelte.ts';
-import { AgentError, checkAbort, MoveAdmissionError, type Json } from '../contract.ts';
+import {
+	AgentError,
+	checkAbort,
+	MoveAdmissionError,
+	WorkAdmissionError,
+	type Json
+} from '../contract.ts';
 import type { Kind, Receipt } from './ledger.ts';
 
 type Args = Record<string, unknown>;
@@ -298,9 +304,10 @@ export async function itemPlan(args: Args): Promise<Planned> {
 	};
 }
 
-function requireMoveWorkAvailable() {
+function requireMoveWorkAvailable(changedWhileSaving = false) {
 	const reason = moveWorkBlock();
 	if (reason) throw new MoveAdmissionError(reason);
+	if (changedWhileSaving) throw new WorkAdmissionError('move_changed', 'not_ready');
 }
 
 export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned> {

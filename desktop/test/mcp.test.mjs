@@ -1720,7 +1720,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 				projects.put({
 					...rows,
 					[target.activityId]: {
-						...ownReceipt, ...target, kind: 'move', moveId: 'walk', outcome: 'unknown'
+						...target, owner: ownReceipt.owner, fingerprint: target.activityId,
+						kind: 'move', moveId: 'walk', name: 'Stopped Move fixture',
+						startedAt: new Date().toISOString(), started: true, outcome: 'unknown',
+						mayHaveUnknownCharge: true, price: {}
 					}
 				}, receiptKey);
 				projects.put({
@@ -1743,6 +1746,17 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const afterDismissal = data(await runTool(b, 'get_activity', { ids: [stoppedMove.activityId] }));
 	assert.equal(afterDismissal.move, null);
 	assert.equal(afterDismissal.matched[0].mayHaveUnknownCharge, true);
+	assert.equal(await cdp.evaluate(`new Promise((resolve, reject) => {
+		const opened = indexedDB.open('pixeldoll');
+		opened.onerror = () => reject(opened.error);
+		opened.onsuccess = () => {
+			const db = opened.result;
+			const tx = db.transaction('projects');
+			const record = tx.objectStore('projects').getKey('studio-move');
+			record.onerror = () => reject(record.error);
+			tx.oncomplete = () => { db.close(); resolve(record.result === undefined); };
+		};
+	})`), true, 'The stopped Move was removed from IndexedDB.');
 	assert.equal(cdp.mocks.creates, 1);
 	assert.deepEqual(cdp.mocks.unexpected, []);
 	t.diagnostic('MCP dismissed a reloaded stopped Move and recovered its dismissal without sending another provider request.');

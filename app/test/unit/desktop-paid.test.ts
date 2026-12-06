@@ -297,38 +297,50 @@ test('a Move that stops during browser approval refuses before claiming a paid r
 });
 
 test.each([
-	{ error: new MoveAdmissionError('stopped_work'), stopReason: 'stopped_work' },
+	{
+		error: new MoveAdmissionError('stopped_work'),
+		stopReason: 'stopped_work',
+		action: 'in Studio'
+	},
+	{
+		error: new WorkAdmissionError('move_changed', 'not_ready'),
+		stopReason: 'move_changed',
+		action: 'fresh dry run'
+	},
 	{
 		error: new AgentError('The Move or price changed. Review a new dry run.', 'busy'),
 		stopReason: undefined
 	}
-])('a late Move refusal keeps its own reason ($stopReason)', async ({ error, stopReason }) => {
-	vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
-	vi.stubGlobal('sessionStorage', { getItem: () => '1' });
-	const session = 'webmcp:late-move-refusal';
-	const args = { requestId: 'late-move-refusal', action: 'walk' };
-	fixture.postInvoked = false;
-	fixture.start.mockRejectedValueOnce(error);
-	const result = paidTools.add_move(args, signal(), session);
-	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
-	expect(answerApproval(visible!.id, true)).toBe(true);
-	await result;
-	await vi.waitFor(async () =>
-		expect((await paidActivity(session)).agentWork).toMatchObject([{ outcome: 'stopped' }])
-	);
-	const replay = await paidTools.add_move(args, signal(), session);
-	expect(replay.data).toHaveProperty('repeated', true);
-	if (stopReason)
-		expect(replay.data).toMatchObject({
-			stopReason,
-			stopAction: expect.stringContaining('in Studio')
-		});
-	else {
-		expect(replay.data).not.toHaveProperty('stopReason');
-		expect(replay.data).not.toHaveProperty('stopAction');
+])(
+	'a late Move refusal keeps its own reason ($stopReason)',
+	async ({ error, stopReason, action }) => {
+		vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
+		vi.stubGlobal('sessionStorage', { getItem: () => '1' });
+		const session = 'webmcp:late-move-refusal';
+		const args = { requestId: 'late-move-refusal', action: 'walk' };
+		fixture.postInvoked = false;
+		fixture.start.mockRejectedValueOnce(error);
+		const result = paidTools.add_move(args, signal(), session);
+		await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await result;
+		await vi.waitFor(async () =>
+			expect((await paidActivity(session)).agentWork).toMatchObject([{ outcome: 'stopped' }])
+		);
+		const replay = await paidTools.add_move(args, signal(), session);
+		expect(replay.data).toHaveProperty('repeated', true);
+		if (stopReason)
+			expect(replay.data).toMatchObject({
+				stopReason,
+				stopAction: expect.stringContaining(action!)
+			});
+		else {
+			expect(replay.data).not.toHaveProperty('stopReason');
+			expect(replay.data).not.toHaveProperty('stopAction');
+		}
+		expect(fixture.start).toHaveBeenCalledOnce();
 	}
-	expect(fixture.start).toHaveBeenCalledOnce();
-});
+);
 
 test('distinguishes client-reported labels and refuses a competing spending prompt as busy', async () => {
 	const invoke = vi.fn(async (command: string) =>

@@ -63,7 +63,7 @@ const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
 	moving: {
-		queued: [],
+		queued: [] as { projectId: string; spec: { id: string } }[],
 		spec: null as { id: string; activityScope?: string } | null,
 		projectId: '',
 		error: '',
@@ -142,6 +142,7 @@ beforeEach(() => {
 	readCharacterForExport.mockImplementation(() => ({ project: view.project }));
 	moveWorkBlock.mockReturnValue(undefined);
 	moving.spec = null;
+	moving.queued = [];
 	moving.error = '';
 	openProject.mockImplementation(async (id: string) => {
 		doc.id = id;
@@ -1174,5 +1175,11 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 	expect(unknown.data).toMatchObject({
 		stillRunning: false,
 		move: { hasPendingJobs: null, nextAction: expect.stringMatching(/check studio activity/i) }
+	});
+	moving.queued = [{ projectId: 'rig-other', spec: { id: 'run' } }];
+	stoppedMoveDetails.mockReturnValue({ hasPendingJobs: false });
+	const queued = await callTool('get_activity', {}, new AbortController().signal, 'first');
+	expect(queued.data).toMatchObject({
+		moveAdmission: { nextAction: expect.stringMatching(/use studio.*moves waiting/i) }
 	});
 });
