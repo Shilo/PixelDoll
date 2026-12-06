@@ -799,7 +799,8 @@ async function scenarioF(client, characterId) {
 async function scenarioF2(client, characterId) {
 	policy = 'auto';
 	const before = await inspectKnight(characterId);
-	const helmet = (before.items ?? []).find((item) => /helmet/i.test(item.name) || item.slot === 'head');
+	// The worn helmet: earlier scenarios can leave unworn copies with other ids.
+	const helmet = wornOf(before).find((item) => /helmet/i.test(item.name) || item.slot === 'head');
 	const turns = await conversation(client, 'f2', 'The helmet looks wrong on the walk facing east, fix it.');
 	const after = await inspectKnight(characterId);
 	const calls = turns.flatMap((turn) => turn.calls);

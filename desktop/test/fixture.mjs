@@ -109,7 +109,9 @@ export async function readZipInventory(file) {
 	`], {
 		env: { ...process.env, PIXELDOLL_FIXTURE_ZIP_INVENTORY: file },
 		windowsHide: true,
-		timeout: 10_000
+		timeout: 10_000,
+		// A dressed character's manifest is several MB; the 1 MB default fails real exports.
+		maxBuffer: 64 * 1024 * 1024
 	});
 	const { manifest, names } = JSON.parse(stdout);
 	return { manifest: JSON.parse(manifest), names: new Set(names) };
