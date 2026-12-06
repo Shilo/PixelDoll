@@ -1397,7 +1397,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			if (previousCharacter) data(await runTool(b, 'open_character', { characterId: previousCharacter }));
 		}
 		const exportArgs = {
-			characterId: direct.characterId, engine: 'godot', delivery: 'folder', requestId: randomUUID()
+			characterId: direct.characterId, engine: 'godot', delivery: 'folder', requestId: randomUUID(),
+			options: { includeEditable: false, dressedCharacterSheets: true, mirroredFrames: true }
 		};
 		const savedZip = data(await runTool(b, 'export_character', exportArgs));
 		assert.equal(savedZip.result, 'saved');
@@ -1408,6 +1409,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(createHash('sha256').update(savedBytes).digest('hex'), savedZip.sha256);
 		const [saved, input] = await Promise.all([readZipInventory(savedPath), readZipInventory(selectedZip)]);
 		assert(saved.names.has('godot/Paperdoll.tscn'));
+		assert(!saved.names.has('.pixeldoll/project.json'));
+		assert([...saved.names].some((name) => name.startsWith('outfits/') && name.endsWith('.png')));
+		assert.equal(saved.manifest.export.rows, undefined);
 		assert.equal(saved.manifest.export.roles.idle[0].clip, idleClip.exportId);
 		assert(saved.manifest.export.roles.idle[0].directions.length > 0);
 		assert.deepEqual(saved.manifest.rig.mountSeatOffsets.south, { x: 3, y: -2 });
@@ -1449,10 +1453,22 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			const recoveredZip = data(await runTool(retry, 'export_character', exportArgs));
 			assert.deepEqual(recoveredZip, { ...savedZip, replayed: true });
 			errorMatching(await runTool(retry, 'export_character', { ...exportArgs, engine: 'phaser' }), /belongs to another ZIP export/i);
+			errorMatching(await runTool(retry, 'export_character', {
+				...exportArgs, options: { ...exportArgs.options, includeEditable: true }
+			}), /belongs to another ZIP export/i);
 			assert.deepEqual((await readdir(exportDir)).sort(), filesBeforeRetry);
 		} finally {
 			await retry.close();
 		}
+		const stripsZip = data(await runTool(b, 'export_character', {
+			characterId: direct.characterId, delivery: 'folder', requestId: randomUUID(),
+			options: { directionStrips: true }
+		}));
+		assert.equal(stripsZip.result, 'saved');
+		const strips = await readZipInventory(join(exportDir, stripsZip.filename));
+		assert(strips.names.has('.pixeldoll/project.json'));
+		assert([...strips.names].some((name) => name.startsWith('strips/') && name.endsWith('.png')));
+		assert(![...strips.names].some((name) => name.startsWith('outfits/')));
 		try {
 			data(await runTool(b, 'open_character', { characterId: direct.characterId }));
 			const reset = data(await runTool(b, 'set_mount_seat', {

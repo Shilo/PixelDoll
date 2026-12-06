@@ -987,7 +987,12 @@ test('exports a named saved outfit without applying it to the active character',
 	).resolves.toEqual({
 		data: { result: 'started', characterId: doc.id, engine: 'godot', outfitId: outfit.id }
 	});
-	expect(downloadOutfit).toHaveBeenCalledWith(outfit.id, { source, engine: 'godot', signal });
+	expect(downloadOutfit).toHaveBeenCalledWith(outfit.id, {
+		source,
+		engine: 'godot',
+		signal,
+		zipOptions: undefined
+	});
 	expect(view.items).toEqual(live);
 	expect(commit).not.toHaveBeenCalled();
 	expect(openProject).not.toHaveBeenCalled();
@@ -1213,17 +1218,26 @@ test.each([
 	await expect(callTool('export_character', args, signal)).resolves.toEqual({
 		data: { ...args, result, engine: 'generic' }
 	});
-	expect(download).toHaveBeenCalledWith(doc.id, undefined, signal);
+	expect(download).toHaveBeenCalledWith(doc.id, undefined, signal, undefined, undefined);
 });
 
 test('routes an engine ZIP request through the shared Studio download', async () => {
-	const args = { characterId: doc.id, engine: 'godot' };
+	const args = {
+		characterId: doc.id,
+		engine: 'godot',
+		options: { includeEditable: false, dressedCharacterSheets: true, mirroredFrames: true }
+	};
 	const { signal } = new AbortController();
 	download.mockResolvedValue('saved');
 	await expect(callTool('export_character', args, signal)).resolves.toEqual({
-		data: { ...args, result: 'started' }
+		data: { characterId: doc.id, engine: 'godot', result: 'started' }
 	});
-	expect(download).toHaveBeenCalledWith(doc.id, 'godot', signal);
+	expect(download).toHaveBeenCalledWith(doc.id, 'godot', signal, undefined, args.options);
+	download.mockClear();
+	await expect(
+		callTool('export_character', { ...args, options: { directionStrips: true } }, signal)
+	).rejects.toMatchObject({ code: 'invalid', message: expect.stringContaining('generic') });
+	expect(download).not.toHaveBeenCalled();
 });
 
 test('keeps an already-saved selection visible by applying Studio hand preview rules', async () => {

@@ -1,4 +1,5 @@
 import { beginDesktopStudioWork, isDesktop } from '../../lib/renderer.ts';
+import type { CharacterZipOptions } from '../download.svelte.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -83,6 +84,18 @@ async function dispatchTool(
 	session?: string,
 	clientName?: string
 ): Promise<ToolResult> {
+	if (name === 'export_character') {
+		const options = input.options as CharacterZipOptions | undefined;
+		const engine = input.engine ?? 'generic';
+		if (options?.directionStrips && engine !== 'generic')
+			throw new AgentError('Direction strips require the generic PNG + JSON format.');
+		if (engine === 'rpg-maker' || engine === 'rpg-maker-xp') {
+			if (options?.dressedCharacterSheets)
+				throw new AgentError('RPG Maker packages do not include dressed outfit sheets.');
+			if (options?.mirroredFrames !== undefined)
+				throw new AgentError('RPG Maker uses its own facing layout. Omit mirroredFrames.');
+		}
+	}
 	if (name === 'get_activity') {
 		const { getActivity } = await import('./activity.ts');
 		return getActivity(input, signal, session);

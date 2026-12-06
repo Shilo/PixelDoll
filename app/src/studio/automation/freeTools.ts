@@ -71,7 +71,12 @@ import {
 } from '../state.svelte.ts';
 import { categories, defaultFrontOrder } from '../slots.ts';
 import { healthOf } from '../model.ts';
-import { downloadCharacterZip, downloadOutfitZip, exportSource } from '../download.svelte.ts';
+import {
+	downloadCharacterZip,
+	downloadOutfitZip,
+	exportSource,
+	type CharacterZipOptions
+} from '../download.svelte.ts';
 import {
 	checkWork,
 	coverageOf,
@@ -1411,13 +1416,15 @@ export const freeTools: Record<string, ToolHandler> = {
 		checkAbort(signal);
 		const engine = args.engine as Engine | undefined;
 		const outfitId = args.outfitId as string | undefined;
+		const options = args.options as CharacterZipOptions | undefined;
 		const status = outfitId
 			? await downloadOutfitZip(outfitId, {
 					source: await savedOutfitSource(id, outfitId, signal),
 					engine,
-					signal
+					signal,
+					zipOptions: options
 				})
-			: await downloadCharacterZip(id, engine, signal);
+			: await downloadCharacterZip(id, engine, signal, undefined, options);
 		if (status === 'canceled') checkAbort(signal);
 		if (!status)
 			throw new AgentError('Download status is unavailable in this build.', 'unsupported');

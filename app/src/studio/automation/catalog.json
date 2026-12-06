@@ -1315,6 +1315,29 @@
 					"minLength": 1,
 					"maxLength": 200
 				},
+				"options": {
+					"type": "object",
+					"description": "Choose the contents of this ZIP without saving changes to Studio settings. Omitted fields use the normal quick ZIP defaults.",
+					"properties": {
+						"includeEditable": {
+							"type": "boolean",
+							"description": "Include a re-importable PixelDoll project. Defaults to true."
+						},
+						"directionStrips": {
+							"type": "boolean",
+							"description": "Add a horizontal PNG strip per direction, for generic PNG + JSON exports."
+						},
+						"mirroredFrames": {
+							"type": "boolean",
+							"description": "Give every mirrored facing its own sheet row. Omit for RPG Maker packages."
+						},
+						"dressedCharacterSheets": {
+							"type": "boolean",
+							"description": "Add composited outfit sheets alongside the separate layers. Defaults to false. Omit for RPG Maker packages."
+						}
+					},
+					"additionalProperties": false
+				},
 				"engine": {
 					"type": "string",
 					"description": "ZIP destination engine. Omit for the generic PNG + JSON PixelDoll archive.",

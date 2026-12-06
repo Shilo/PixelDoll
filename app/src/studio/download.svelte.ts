@@ -120,10 +120,25 @@ export const loadExportBuild = () => lazy(() => import('../lib/export/build.ts')
 /** Names the step a download is on, so its report can say where it failed. */
 type MarkStep = (step: DownloadStep) => void;
 
+export type CharacterZipOptions = {
+	includeEditable?: boolean;
+	directionStrips?: boolean;
+	mirroredFrames?: boolean;
+	dressedCharacterSheets?: boolean;
+};
+
 async function zipOf(
 	{ id, project, look, record }: DownloadSource,
 	mark: MarkStep,
-	{ engine, scope }: { engine?: Engine; scope?: Parameters<typeof buildExport>[1]['scope'] } = {}
+	{
+		engine,
+		scope,
+		zipOptions
+	}: {
+		engine?: Engine;
+		scope?: Parameters<typeof buildExport>[1]['scope'];
+		zipOptions?: CharacterZipOptions;
+	} = {}
 ) {
 	mark('builder');
 	const { buildExport } = await loadExportBuild();
@@ -132,10 +147,10 @@ async function zipOf(
 	mark('build');
 	const r = await buildExport(project, {
 		engine: engine ?? 'generic',
-		baked: false,
-		includeEditable: true,
-		...(engine ? { directionStrips: settings.directionStrips } : {}),
-		mirroredFrames: settings.mirroredFrames,
+		baked: zipOptions?.dressedCharacterSheets ?? false,
+		includeEditable: zipOptions?.includeEditable ?? true,
+		directionStrips: zipOptions?.directionStrips ?? (engine ? settings.directionStrips : undefined),
+		mirroredFrames: zipOptions?.mirroredFrames ?? settings.mirroredFrames,
 		look,
 		settings,
 		projectData: editableData(record),
@@ -255,7 +270,8 @@ export function downloadCharacterZip(
 	projectId: string,
 	engine?: Engine,
 	signal?: AbortSignal,
-	deliver?: CharacterZipDelivery
+	deliver?: CharacterZipDelivery,
+	zipOptions?: CharacterZipOptions
 ) {
 	const name = store.projects.find((p) => p.id === projectId)?.name ?? 'Character';
 	return download(
@@ -265,7 +281,7 @@ export function downloadCharacterZip(
 		async (mark) => {
 			const snapshot = await exportSource(projectId, true);
 			return {
-				...(await zipOf(snapshot, mark, { engine })),
+				...(await zipOf(snapshot, mark, { engine, zipOptions })),
 				names: [snapshot.project.manifest.name],
 				engine
 			};
@@ -338,6 +354,7 @@ export function downloadOutfitZip(
 		signal: AbortSignal;
 		engine?: Engine;
 		deliver?: CharacterZipDelivery;
+		zipOptions?: CharacterZipOptions;
 	}
 ) {
 	const projectId = options?.source.id ?? doc.id;
@@ -352,7 +369,11 @@ export function downloadOutfitZip(
 			const snapshot = options?.source ?? (await exportSource(projectId));
 			const engine = options?.engine;
 			return {
-				...(await zipOf(snapshot, mark, { engine, scope: { outfitId } })),
+				...(await zipOf(snapshot, mark, {
+					engine,
+					scope: { outfitId },
+					zipOptions: options?.zipOptions
+				})),
 				names: [snapshot.project.manifest.name, outfit.name],
 				engine
 			};

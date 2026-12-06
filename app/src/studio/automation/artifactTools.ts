@@ -14,7 +14,8 @@ import {
 	downloadItemZip,
 	downloadMoveZip,
 	downloadOutfitZip,
-	exportSource
+	exportSource,
+	type CharacterZipOptions
 } from '../download.svelte.ts';
 import {
 	buildShareMedia,
@@ -86,12 +87,18 @@ export const exportCharacterToDestination: ToolHandler = async (
 		);
 	const requestedEngine = args.engine as Engine | undefined;
 	const outfitId = args.outfitId as string | undefined;
+	const options = args.options as CharacterZipOptions | undefined;
 	const grantId =
 		args.delivery === 'folder' ? await approvedExportFolder(requestId !== undefined) : undefined;
 	const request = requestId && {
 		id: requestId.toLowerCase(),
 		fingerprint: await sha256(
-			stableStringify({ characterId: args.characterId, engine: requestedEngine, outfitId })
+			stableStringify({
+				characterId: args.characterId,
+				engine: requestedEngine,
+				outfitId,
+				options: options && Object.keys(options).length ? options : undefined
+			})
 		)
 	};
 	const exportScope = (characterId: string) => ({
@@ -132,8 +139,14 @@ export const exportCharacterToDestination: ToolHandler = async (
 	const source = outfitId ? await savedOutfitSource(characterId, outfitId, signal) : undefined;
 	return confirmedZip(write, exportScope(characterId), signal, (deliver) =>
 		outfitId && source
-			? downloadOutfitZip(outfitId, { source, engine: requestedEngine, signal, deliver })
-			: downloadCharacterZip(characterId, requestedEngine, signal, deliver)
+			? downloadOutfitZip(outfitId, {
+					source,
+					engine: requestedEngine,
+					signal,
+					deliver,
+					zipOptions: options
+				})
+			: downloadCharacterZip(characterId, requestedEngine, signal, deliver, options)
 	);
 };
 
