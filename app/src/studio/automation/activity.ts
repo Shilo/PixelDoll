@@ -279,7 +279,7 @@ async function activity(ids: string[], session?: string) {
 				(a, b) =>
 					Number(ids.includes(b.id)) - Number(ids.includes(a.id)) || b.createdAt - a.createdAt
 			)
-	).map(({ id, state, label, activityScope, gens, usd, costUnknown, error, jobs }) => ({
+	).map(({ id, state, label, activityScope, gens, usd, costUnknown, error, jobs, endpoint }) => ({
 		id,
 		state,
 		...(!earlier(activityScope) && { label }),
@@ -287,7 +287,7 @@ async function activity(ids: string[], session?: string) {
 		generations: gens,
 		usd,
 		costUnknown: !!costUnknown,
-		error: jobError(jobs.find((job) => job.error)?.error ?? error),
+		error: jobError(jobs.find((job) => job.error)?.error ?? error, endpoint),
 		...mark(activityScope)
 	}));
 	return {
