@@ -1954,7 +1954,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const beforeEquipmentQuote = cdp.mocks.successCalls.length + cdp.mocks.unexpected.length;
 	const equipmentQuote = data(await runTool(b, 'pose_equipment', { ...equipmentArgs, dryRun: true }));
 	assert.match(equipmentQuote.quote, /^[0-9a-f]{64}$/);
-	assert(equipmentQuote.maxGenerations > 0);
+	assert.equal(equipmentQuote.started, false);
+	assert(equipmentQuote.generations > 0);
 	errorMatching(await runTool(b, 'pose_equipment', {
 		...equipmentArgs, requestId: randomUUID(), expectedQuote: '0'.repeat(64)
 	}), /fresh dry run/i);

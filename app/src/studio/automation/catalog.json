@@ -1488,7 +1488,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer. Run dryRun to review the priced coverage, minimum tier, and warnings. Start with expectedQuote, a fresh UUID v4 requestId, and spending approval. Follow the receipt with get_activity.",
+		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer. Run dryRun to review the priced coverage, minimum tier, and warnings. Start with expectedQuote, a fresh UUID v4 requestId, and spending approval. If there are warnings, pass acceptWarnings after reviewing them. Follow the receipt with get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1507,6 +1507,10 @@
 					"type": "string",
 					"description": "Saved move id from inspect_character.",
 					"maxLength": 60
+				},
+				"acceptWarnings": {
+					"type": "boolean",
+					"description": "Confirm that you reviewed and accept the pose warnings in this equipment quote."
 				},
 				"expectedQuote": {
 					"type": "string",

@@ -16,6 +16,7 @@ import { itemRoute } from '../../src/studio/itemRoute.ts';
 import { estimate, moveEstimate } from '../../src/studio/movePricing.ts';
 import * as characterLink from '../../src/studio/pixelLabCharacterLink.ts';
 import type { CreateSpec, MoveSpec } from '../../src/studio/create.ts';
+import * as itemFitLabels from '../../src/studio/itemFitLabels.ts';
 import {
 	characterPlan,
 	equipmentPlan,
@@ -538,7 +539,7 @@ test('equipment quotes bind remaining saved pose batches and pass the reviewed S
 	});
 	const requestId = crypto.randomUUID();
 	await expect(equipmentPlan({ ...args, requestId })).rejects.toMatchObject({
-		code: 'not_ready',
+		code: 'invalid',
 		message: expect.stringContaining('expectedQuote')
 	});
 	const request = { ...args, requestId, expectedQuote: price.quote };
@@ -546,12 +547,18 @@ test('equipment quotes bind remaining saved pose batches and pass the reviewed S
 	await expect(equipmentPlan(dryRun)).resolves.toMatchObject({
 		plan: { price: { generations: 6 } }
 	});
-	await expect(equipmentPlan(request)).rejects.toMatchObject({ code: 'not_ready' });
+	await expect(equipmentPlan(request)).rejects.toMatchObject({ code: 'busy' });
 	expect(fixture.startMove).not.toHaveBeenCalled();
 	hat.coverage = coverage;
 
 	const result = await equipmentPlan(request);
 	if ('blocked' in result) throw new Error('Expected the approved equipment plan.');
+	hat.coverage = coverage.slice(0, -1);
+	await expect(result.plan.start(launch('equipment'))).rejects.toMatchObject({
+		reason: 'move_changed'
+	});
+	expect(fixture.startMove).not.toHaveBeenCalled();
+	hat.coverage = coverage;
 	expect(result.plan.purpose).toMatchObject({
 		key: 'desktop.generationPurpose.equipment',
 		vars: { character: 'Fixture', item: 'hat', slot: { key: 'studioSlots.labels.head' } }
@@ -576,4 +583,26 @@ test('equipment quotes bind remaining saved pose batches and pass the reviewed S
 		false,
 		expect.any(Function)
 	);
+	const originalOffer = itemFitLabels.quotedItemOffer;
+	const offerWithWarnings = vi
+		.spyOn(itemFitLabels, 'quotedItemOffer')
+		.mockImplementation((...input) => {
+			const offer = originalOffer(...input);
+			return offer && { ...offer, poseIssues: ['Pose needs review.'] };
+		});
+	try {
+		const reviewed = await equipmentPlan(dryRun);
+		if (!('blocked' in reviewed)) throw new Error('Expected an offer with a pose warning.');
+		expect(reviewed.blocked.warnings).toEqual(['Pose needs review.']);
+		expect(reviewed.blocked.quote).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
+		const startWithWarning = { ...request, expectedQuote: reviewed.blocked.quote };
+		await expect(equipmentPlan(startWithWarning)).resolves.toEqual(reviewed);
+		await expect(
+			equipmentPlan({ ...startWithWarning, acceptWarnings: true })
+		).resolves.toMatchObject({
+			plan: { price: reviewed.blocked }
+		});
+	} finally {
+		offerWithWarnings.mockRestore();
+	}
 });

@@ -87,7 +87,7 @@ export type MoveAdmissionReason = keyof typeof MOVE_ADMISSION_ACTION;
 export const WORK_ADMISSION_ACTION = {
 	...MOVE_ADMISSION_ACTION,
 	move_changed:
-		'The Move changed while Studio was saving. Check the current work and run a fresh dry run.',
+		'The Move or its quote changed before work started. Check the current work and run a fresh dry run.',
 	setup_running: 'Wait for the current rig setup to finish before starting another.',
 	setup_stopped: 'Ask the user to review or dismiss the stopped rig setup in Studio.',
 	setup_target_changed: 'Open the selected character with open_character, then retry.'

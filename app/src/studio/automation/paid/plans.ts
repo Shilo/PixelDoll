@@ -6,7 +6,11 @@ import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
 import { DEFAULT_MOVE } from '../../../lib/rig/rig.ts';
 import { setupRedoMoves } from '../../../lib/rig/setup.ts';
-import { loadProject, type StoredProject } from '../../../lib/store/project.ts';
+import {
+	loadProject,
+	ProjectNotFoundError,
+	type StoredProject
+} from '../../../lib/store/project.ts';
 import * as db from '../../../lib/store/db.ts';
 import { unzip } from '../../../lib/store/zip.ts';
 import { requireSlot } from '../../../lib/items/slots.ts';
@@ -555,14 +559,9 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	};
 }
 
-export async function equipmentPlan(args: Args): Promise<Planned> {
+async function prepareEquipmentQuote(args: Args) {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	requireMoveWorkAvailable();
-	const dryRun = args.dryRun === true;
-	if (!dryRun && !UUID_V4.test(text(args.requestId)))
-		throw new AgentError(
-			'Use a new UUID v4 requestId to pose equipment. Repeat the same ID to recover its receipt.'
-		);
 	const { manifest } = rec;
 	const itemId = text(args.itemId);
 	const moveId = text(args.moveId);
@@ -573,10 +572,7 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 		redo: setupRedoMoves(rec),
 		record: rec
 	});
-	const staleQuote = () =>
-		new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'not_ready');
 	if (!item || offer?.gens == null || !offer.specs.length || offer.gens <= 0) {
-		if (!dryRun) throw staleQuote();
 		throw new AgentError(
 			offer?.error
 				? displayNestedMessage(offer.error)
@@ -596,10 +592,32 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 		methods: offer.methods,
 		warnings: offer.poseIssues
 	};
-	const quote = await sha256(stableStringify({ price, specs: offer.specs }));
+	const quote = await sha256(
+		stableStringify({ price, specs: offer.specs, unposed: offer.unposed })
+	);
 	requireMoveWorkAvailable();
-	if (!dryRun && args.expectedQuote !== quote) throw staleQuote();
-	if (offer.poseIssues.length) return { blocked: price };
+	return {
+		manifest,
+		item,
+		specs: offer.specs,
+		price: { ...price, unposed: offer.unposed.map(displayNestedMessage), quote }
+	};
+}
+
+export async function equipmentPlan(args: Args): Promise<Planned> {
+	requireMoveWorkAvailable();
+	const dryRun = args.dryRun === true;
+	if (!dryRun && !UUID_V4.test(text(args.requestId)))
+		throw new AgentError(
+			'Use a new UUID v4 requestId to pose equipment. Repeat the same ID to recover its receipt.'
+		);
+	if (!dryRun && !args.expectedQuote)
+		throw new AgentError('Run a dry run and pass its quote as expectedQuote.');
+	const { manifest, item, specs, price } = await prepareEquipmentQuote(args);
+	const { characterId, moveId, itemId, quote } = price;
+	if (!dryRun && args.expectedQuote !== quote)
+		throw new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'busy');
+	if (price.warnings.length && args.acceptWarnings !== true) return { blocked: price };
 	return {
 		plan: {
 			kind: 'equipment',
@@ -613,18 +631,26 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 				slot: slotLabelMessage(manifest, item.slot),
 				move: moveName(moveId, manifest.rig.animations)
 			}),
-			maximum: offer.gens,
-			tier: minimumTier,
-			price: { ...price, quote },
+			maximum: price.generations,
+			tier: price.minimumTier,
+			price,
 			admit: requireMoveWorkAvailable,
 			async start({ receipt }) {
-				const seed = freshSeed();
-				for (const spec of offer.specs) {
+				const current = await prepareEquipmentQuote(args).catch((error: unknown) => {
+					if (
+						error instanceof ProjectNotFoundError ||
+						(error instanceof AgentError && error.code === 'unsupported')
+					)
+						throw new WorkAdmissionError('move_changed', 'busy');
+					throw error;
+				});
+				if (current.price.quote !== quote) throw new WorkAdmissionError('move_changed', 'busy');
+				for (const spec of specs) {
 					requireMoveWorkAvailable();
 					if (pendingMoves(characterId).some((move) => move.id === moveId)) throw changed();
 					await startMove(
 						characterId,
-						{ ...spec, seed, activityScope: receipt.activityId },
+						{ ...spec, seed: freshSeed(), activityScope: receipt.activityId },
 						false,
 						requireMoveWorkAvailable
 					);
