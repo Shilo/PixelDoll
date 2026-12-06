@@ -13,7 +13,7 @@ Welcome page and the unmerged hint-card attempt on `t3/quickstart-onboarding` (c
    at once.
 3. **Create invites, the form prices.** The Add character menu's Create row carries no paid warning, which discouraged
    trying it (maintainer decision, 2026-11-27); the New character form shows the estimate on its Create button.
-4. **Nine tips, one at a time,** each an arrow callout on the control it is about, with the Bronze UI accent rim. Each
+4. **Ten tips, one at a time,** each an arrow callout on the control it is about, with the Bronze UI accent rim. Each
    is stored once by id, whatever control it points at on a given screen size. When several apply, the lower number
    shows; the tip on screen stays while it still applies.
 
@@ -23,11 +23,12 @@ Welcome page and the unmerged hint-card attempt on `t3/quickstart-onboarding` (c
    | 2   | Make your own          | Add character on Characters                                                         | Same library rule, on a later arrival on Characters after #1 is done (not in the same breath as closing #1) | The Add character menu opens, or a character of your own is saved |
    | 3   | What is PixelLab?      | Start free trial in Connect's first-open guide (Get Secret API Key on later opens)  | Connect's key form                                                                                          | A PixelLab link followed, a key typed or pasted, or a connection  |
    | 4   | Try on gear            | A whole Wardrobe tile: unworn first (ready for the move on screen first), then worn | Any character's Customize, in Preview, Wardrobe open                                                        | The outfit changes from what was worn on arrival                  |
-   | 5   | Take it into your game | Export, or More options when the bar has moved Export into it                       | Same place, after #5                                                                                        | Export opens                                                      |
+   | 5   | Take it into your game | Export, or More options when the bar has moved Export into it                       | Same place, after #4                                                                                        | Export opens                                                      |
    | 6   | Add gear               | A slot's + (the New tile disappears once the slot has gear; + stays), kept visible  | Your own character's Wardrobe (never the bundled demo)                                                      | New item opens                                                    |
-   | 7   | Fit gear to this move  | The ⋮ of a move whose menu offers Generate items, kept visible while the tip shows  | Your own character's Moves                                                                                  | Generate items opens                                              |
-   | 8   | Add a move             | New move                                                                            | Your own character's Moves                                                                                  | New move is pressed                                               |
-   | 9   | Add a state            | New State                                                                           | Your own character's States                                                                                 | New State is pressed                                              |
+   | 7   | Try a few looks        | New looks, or the + in the Try on header                                            | Try on is open in your own character's Wardrobe                                                            | New looks opens                                                   |
+   | 8   | Fit gear to this move  | The ⋮ of a move whose menu offers Generate items, kept visible while the tip shows  | Your own character's Moves                                                                                  | Generate items opens                                              |
+   | 9   | Add a move             | New move                                                                            | Your own character's Moves                                                                                  | New move is pressed                                               |
+   | 10  | Add a state            | New State                                                                           | Your own character's States                                                                                 | New State is pressed                                              |
 
    Tapping or clicking anywhere on a tip also closes it. A tip's action ends it even when it never showed. Someone who
    creates a character first never sees #2. On that character's empty Wardrobe, Add gear comes first and Try on gear follows once an
@@ -46,9 +47,11 @@ Welcome page and the unmerged hint-card attempt on `t3/quickstart-onboarding` (c
 
 The existing Studio toast region offers Cloud Sync when there is at least one saved, user-owned character and an
 available provider. It covers both Characters and Customize Preview, including a reload that restores the open
-character. Ordinary toasts and open dialogs take priority. The reminder has no timeout. Opening setup leaves it
-eligible until the device connects. **Not now** defers it until the next launch after 24 hours, and **Don’t remind me**
-can be reversed in **Settings → Cloud Sync**. The bundled demo alone never triggers a reminder.
+character. Ordinary toasts and open dialogs take priority. The reminder has no timeout. Opening Cloud Sync settings
+keeps the reminder eligible. After a sign-in return, the app waits for the next launch before offering setup again.
+**Not now** defers it until the next launch after 24 hours, and **Don’t remind me** can be reversed in
+**Settings → Cloud Sync**. The bundled demo alone never triggers a reminder. When the translated text exceeds the
+space above the stage controls, the toast scrolls so its actions stay reachable.
 
 ## How it is built
 
