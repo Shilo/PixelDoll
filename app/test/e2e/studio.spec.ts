@@ -668,20 +668,28 @@ test('Settings About opens a page with build details and copies them', async ({ 
 	expect((await aboutLabel.boundingBox())?.x).toBe(labelX);
 	await expect(settings.getByText('Pre-release', { exact: true })).toBeVisible();
 	const version = await settings.getByText(/^Version \d+\.\d+\.\d+$/).innerText();
+	const summary = settings.locator('.about-header');
+	const editorVersion = await summary.getByText(/^Pixiful \d+\.\d+\.\d+$/).innerText();
 	const repository = 'https://github.com/Shilo/PixelDoll';
 	const source = settings.getByRole('button', { name: 'Open source Shilo/PixelDoll', exact: true });
 	await expect(settings.getByText('Powered by PixelLab.', { exact: true })).toBeVisible();
 	await expect(settings.getByText(/^Dress up your 2D game characters/)).toBeVisible();
 	const commit = settings.getByRole('button', { name: /^View commit [a-f0-9]{7}$/i });
-	const copy = settings.getByRole('button', { name: 'Copy details', exact: true });
+	const copy = summary.getByRole('button', { name: 'Copy details', exact: true });
 	const panelWidth = await settings.locator('.settings-panel').evaluate((panel) => {
 		const style = getComputedStyle(panel);
 		return panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
 	});
-	for (const action of [source, commit, copy]) {
+	for (const action of [source, commit]) {
 		await expect(action).toHaveCSS('border-top-style', 'solid');
 		expect((await action.boundingBox())?.width).toBeCloseTo(panelWidth, 0);
 	}
+	await expect(copy.locator('svg.lucide-copy')).toBeVisible();
+	const copyBounds = (await copy.boundingBox())!;
+	const summaryBounds = (await summary.boundingBox())!;
+	expect(copyBounds.width).toBe(44);
+	expect(copyBounds.height).toBe(44);
+	expect(copyBounds.x + copyBounds.width).toBeCloseTo(summaryBounds.x + summaryBounds.width, 0);
 	const opened = await page.evaluateHandle(() => {
 		const calls: string[][] = [];
 		window.open = (...args) => {
@@ -708,9 +716,17 @@ test('Settings About opens a page with build details and copies them', async ({ 
 			page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'))
 		)
 		.toBe(
-			['PixelDoll', version, 'Pre-release', repository, `${repository}/commit/${hash}`].join('\n')
+			[
+				'PixelDoll',
+				version,
+				'Pre-release',
+				editorVersion,
+				repository,
+				`${repository}/commit/${hash}`
+			].join('\n')
 		);
 	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(copy).toBeInViewport();
 	await expect(source).toBeInViewport();
 	await settings.getByRole('button', { name: 'Back to Settings', exact: true }).click();
 	await expect(about).toBeVisible();

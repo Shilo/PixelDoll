@@ -32,19 +32,23 @@ concurrency:
 
 jobs:
   pixiful:
-    name: Resolve Pixiful main
+    name: Resolve latest Pixiful release
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
-      commit: ${{ steps.head.outputs.commit }}
+      commit: ${{ steps.release.outputs.commit }}
+      version: ${{ steps.release.outputs.version }}
     steps:
-      - id: head
+      - id: release
         run: |
           set -euo pipefail
-          head=$(git ls-remote --exit-code https://github.com/Shilo/pixiful.git refs/heads/main)
-          commit=${head%%$'\t'*}
+          tags=$(git ls-remote --exit-code --tags --refs --sort=-version:refname https://github.com/Shilo/pixiful.git 'v*')
+          release=$(awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ && !found { print; found = 1 }' <<< "$tags")
+          read -r commit ref <<< "$release"
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "Resolved ${ref#refs/tags/} at $commit"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=${ref#refs/tags/v}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: pixiful
@@ -70,6 +74,15 @@ jobs:
         run: |
           npm install --package-lock-only -E "git+https://github.com/Shilo/pixiful.git#$PIXIFUL_COMMIT"
           npm ci
+      - name: Verify bundled Pixiful version
+        env:
+          PIXIFUL_VERSION: ${{ needs.pixiful.outputs.version }}
+        run: |
+          node --input-type=module -e '
+            import { pixifulVersion } from "pixiful";
+            import assert from "node:assert/strict";
+            assert.equal(pixifulVersion, process.env.PIXIFUL_VERSION);
+          '
       - run: npm run check
       - run: npm test
       - run: npm run build

@@ -218,6 +218,30 @@ test('a failed queue recovery explains why update and local deletion are unavail
 	});
 });
 
+test('an image editor opened directly from the stage blocks a PixelDoll reload', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { launchUnifiedEditor } = await import('../../src/studio/unifiedEditorLaunch.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	expect(s.ui.sheet).toBeNull();
+	expect(s.updateBlocked()).toBe('');
+
+	expect(
+		launchUnifiedEditor({
+			projectId: 'rig-editor',
+			itemId: 'body',
+			clip: 'walk',
+			facing: 'south',
+			occurrence: 0,
+			tool: 'pencil'
+		})
+	).toBe(true);
+	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
+	await expect(s.prepareForUpdate()).rejects.toMatchObject({
+		translation: { key: 'state.update.openPanel' }
+	});
+});
+
 test('the keyless Studio owner keeps a generation approval while Connect is open', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const { queue } = await import('../../src/lib/pixellab/queue.ts');

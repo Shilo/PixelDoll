@@ -22,7 +22,7 @@ Everyone on the team, including the coordinator and implementation agents, must 
 | --- | --- |
 | PixelDoll continuation checkout | `C:/Programming_Files/Shilocity/PixelLab/PixelDoll-frame-editor`. Start a dedicated implementation branch from the handoff commit on `prototype/unified-frame-editor`. The demo implementation is at `3c163766f`. |
 | Earlier Studio experiment | Local branch `archive/embedded-frame-editor` at `8c1605003`. The owner chose to keep the archive local. Reuse helpers where they meet the unified integration contract. |
-| Editor package | [Pixiful](https://github.com/Shilo/pixiful). PixelDoll depends on `github:Shilo/pixiful#main` and records the resolved commit in its lockfile. |
+| Editor package | [Pixiful](https://github.com/Shilo/pixiful). PixelDoll pins a stable release tag and records the resolved snapshot in its lockfile. |
 | Original integration baseline | Pixiful commit `dbab40cbe64523b9b3246c22a5ce543c8b97963d` on the local branch `feat/host-clips-and-tools`. |
 | Original integration tarball | `C:/Programming_Files/Shilocity/pixeldoll-editor-dbab40c/pixeldoll-editor-0.1.0.tgz`, SHA-256 `efc488dcb8cdc9c7b6ab2c4a0aaaf1c1d576f609f047c35202f5d13a0c34846c`. |
 
