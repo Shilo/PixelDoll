@@ -211,7 +211,10 @@ test('a named backup restores its preview snapshot under the current grant and r
 	checkGrant.mockImplementationOnce(() => {
 		throw grantError;
 	});
-	await expect(restore(first.planId)).rejects.toBe(grantError);
+	await expect(restore(first.planId)).rejects.toMatchObject({
+		code: 'needs_user',
+		message: expect.stringContaining('Preview the backup again')
+	});
 	expect(mocks.beforeTransaction).not.toHaveBeenCalled();
 	expect(mocks.projects.size).toBe(0);
 	expect(mocks.blobs.size).toBe(0);
@@ -226,6 +229,18 @@ test('a named backup restores its preview snapshot under the current grant and r
 	expect(checkGrant).toHaveBeenLastCalledWith(restoreSignal);
 	expect(mocks.readAgentZip).toHaveBeenCalledTimes(2);
 	await expect(restore(second.planId)).rejects.toMatchObject({ code: 'not_found' });
+});
+
+test('a backup file that becomes unreadable can be previewed again', async () => {
+	const file = await backupFile();
+	vi.spyOn(file, 'arrayBuffer').mockRejectedValueOnce(
+		new DOMException('The file changed.', 'NotReadableError')
+	);
+	await expect(preview(file)).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringContaining('preview it again')
+	});
+	await expect(preview(file)).resolves.toMatchObject({ counts: { add: 1 } });
 });
 
 test('cancellation at the write boundary leaves characters and artwork unwritten', async () => {

@@ -95,7 +95,18 @@ export const previewLibraryBackup: ToolHandler = async (args, signal, session) =
 			'Choose a backup ZIP no larger than 64 MB.',
 			'librarySettings.tooLarge'
 		);
-	const bytes = new Uint8Array(await file.arrayBuffer());
+	let bytes: Uint8Array<ArrayBuffer>;
+	try {
+		bytes = new Uint8Array(await file.arrayBuffer());
+	} catch (error) {
+		checkAbort(signal);
+		if (error instanceof DOMException && error.name === 'NotReadableError')
+			throw new AgentError(
+				'The backup ZIP could not be read. Check that it is available and preview it again.',
+				'not_ready'
+			);
+		throw error;
+	}
 	checkAbort(signal);
 	const archiveSha256 = folderZip && (await sha256(bytes));
 	checkAbort(signal);
@@ -182,6 +193,15 @@ export const restoreLibraryBackup: ToolHandler = async (args, signal, session) =
 			throw new AgentError(
 				'Your library changed. Preview the backup again before restoring.',
 				'not_ready'
+			);
+		if (
+			reviewed.commit &&
+			error instanceof AgentError &&
+			(error.code === 'needs_user' || error.code === 'not_ready')
+		)
+			throw new AgentError(
+				'Preview the backup again using the current approved folder. If the folder is unavailable, ask the user to choose it in Settings > AI apps.',
+				error.code
 			);
 		throw error;
 	}
