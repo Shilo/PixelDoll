@@ -369,6 +369,40 @@
 		}
 	},
 	{
+		"name": "adjust_item_layer_order",
+		"title": "Adjust item layer order",
+		"description": "Inspect the layers a saved Wardrobe item can cross in a clip and facing. Omit step to inspect. To move one overlapping layer forward or backward, use the returned revision as expectedRevision with the same context. The adjustment applies to the item's category. Set onlyFacing to true to restrict changes to the selected facing.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "itemId", "clipId", "facing"],
+			"properties": {
+				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"itemId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"clipId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"facing": { "type": "string", "minLength": 1, "maxLength": 20 },
+				"onlyFacing": {
+					"type": "boolean",
+					"description": "True for this facing. Defaults to all facings."
+				},
+				"step": { "type": "string", "enum": ["forward", "backward"] },
+				"expectedRevision": {
+					"type": "string",
+					"minLength": 64,
+					"maxLength": 64,
+					"description": "Required with step. The revision returned when inspecting the same context."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
 		"name": "set_item_handedness",
 		"title": "Set item handedness",
 		"description": "Set a saved held Wardrobe item to one-handed or two-handed on the open character. Read twoHanded in inspect_character.items. If the target is worn, a two-handed setting may unequip items in the other hand. Reports saved status and any items unequipped by the edit.",

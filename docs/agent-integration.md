@@ -42,6 +42,8 @@ Inspect the open character and read `history.undo` or `history.redo` for the nex
 
 Use `set_item_handedness` to set `twoHanded` on a saved held Wardrobe item. Copy the demo first if you want to edit its items. The result reports the confirmed setting, whether it was saved, and items unequipped from the visible outfit. If another character opens before confirmation, the setting is returned as `null`. Repeating the same setting adds no history step. Read `twoHanded` under `inspect_character.items` for the current setting.
 
+Call `adjust_item_layer_order` with a saved item, clip and facing to see the overlapping layers that Studio can move it past. Repeat the same context with `step: "forward"` or `step: "backward"` and the returned `revision` as `expectedRevision`. The edit applies to the item's category. Pass `onlyFacing: true` when the edit should apply only in the selected facing. The result includes the playback frame where the move is visible. Use the open character's history to undo it.
+
 Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entries. For an entry with kind `character`, pass its Trash entry ID as `trashId` to `restore_character_from_trash`. Use the returned `characterId` to open the restored character. If the reply is lost and the entry disappears from Trash, check `list_characters`. When the previous ID was occupied, the restored copy has a new name and ID.
 
 Use `trash_character` with a saved character ID to move that character and its drafts to Trash. Save the returned `trashId` for restoration. When Cloud Sync is connected, use Studio to move the character to Trash and review the synced deletion there. If local Trash is full, restore an entry before trying again.
@@ -114,7 +116,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | --- | --- |
 | Discover and inspect | `pixeldoll_overview`, `list_characters`, `inspect_character`, `inspect_item`, `render_frames` |
 | Open or copy | `open_character`, `copy_demo_character` |
-| Dress and recolor | `set_outfit`, `set_color`, `set_item_handedness`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
+| Dress and recolor | `set_outfit`, `set_color`, `set_item_handedness`, `adjust_item_layer_order`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
 | Approve and follow work | `request_budget`, `get_activity`, `cancel_operation`, `dismiss_stopped_move` |
 | Generate | `prepare_character_reference`, `create_character`, `setup_character_rig`, `create_item`, `add_move`, `pose_equipment` |
 | Play mode | `set_play_role`, `set_mount_seat` |

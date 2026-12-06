@@ -18,6 +18,7 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 	vi.hoisted(() => {
 		const doc = {
 			id: 'fixture:s2',
+			rev: 0,
 			loading: false,
 			error: '',
 			variants: {},
@@ -61,6 +62,11 @@ const saveMountSeatOffsets = vi.hoisted(() => vi.fn());
 const stoppedMoveDetails = vi.hoisted(() => vi.fn());
 const historyBusy = vi.hoisted(() => vi.fn(() => false));
 const toggleTwoHanded = vi.hoisted(() => vi.fn());
+const { itemLayerNeighbors, itemLayerPosition, moveLayer } = vi.hoisted(() => ({
+	itemLayerNeighbors: vi.fn(),
+	itemLayerPosition: vi.fn(),
+	moveLayer: vi.fn()
+}));
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -99,6 +105,9 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc,
 	genProgress: () => ({ pct: 100 }),
 	historyBusy,
+	itemLayerNeighbors,
+	itemLayerPosition,
+	moveLayer,
 	gens,
 	moving,
 	moveWorkBlock,
@@ -138,6 +147,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 beforeEach(() => {
 	gens.length = 0;
 	doc.id = 'fixture:s2';
+	doc.rev = 0;
 	doc.items = {};
 	doc.drafts = {};
 	doc.undo = [];
@@ -403,6 +413,45 @@ test('setting handedness refuses non-held items and reports the saved outfit cha
 	await expect(callTool('set_item_handedness', args, signal)).resolves.toMatchObject({
 		data: { twoHanded: null, changed: true, saved: false, unequipped: [] }
 	});
+});
+
+test('layer order binds a step to the inspected outfit, clip and facing', async () => {
+	const { manifest } = await openDemoFixture();
+	const characterId = (doc.id = 'rig-other');
+	const item = manifest.items.find(({ slot }) => slot === 'head')!;
+	const args = { characterId, itemId: item.id, clipId: 'walk', facing: 'south', onlyFacing: true };
+	itemLayerPosition.mockReturnValue({ position: 2, count: 3 });
+	itemLayerNeighbors.mockReturnValue({
+		behind: { itemId: 'hair', name: 'Hair', slot: 'hair', back: false, frame: 0 }
+	});
+	const signal = new AbortController().signal;
+	const preview = () => callTool('adjust_item_layer_order', args, signal);
+	const edit = (expectedRevision: string, facing = args.facing) =>
+		callTool(
+			'adjust_item_layer_order',
+			{ ...args, facing, expectedRevision, step: 'backward' },
+			signal
+		);
+	const first = await preview();
+	expect(first.data).toMatchObject({
+		position: 2,
+		count: 3,
+		behind: { itemId: 'hair', frame: 0 },
+		ahead: null
+	});
+	const { revision } = first.data as { revision: string };
+	expect(revision).toMatch(/^[a-f0-9]{64}$/);
+	await expect(edit(revision, 'east')).rejects.toMatchObject({ code: 'not_ready' });
+	doc.rev++;
+	await expect(edit(revision)).rejects.toMatchObject({ code: 'not_ready' });
+	expect(moveLayer).not.toHaveBeenCalled();
+
+	moveLayer.mockReturnValueOnce(0);
+	const fresh = (await preview()).data as { revision: string };
+	await expect(edit(fresh.revision)).resolves.toMatchObject({
+		data: { ...args, step: 'backward', playbackFrame: 0, changed: true, saved: true }
+	});
+	expect(moveLayer).toHaveBeenCalledWith(item.id, -1, true, 'walk', 'south', expect.any(Array));
 });
 
 test('identity edits select one saved target and preserve the transaction guard', async () => {

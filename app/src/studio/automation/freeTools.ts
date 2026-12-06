@@ -4,6 +4,7 @@ import { displayMessage } from '../../lib/i18n.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
 import { accountTier } from '../../lib/pixellab/plans.ts';
 import { makeImg } from '../../lib/image/png.ts';
+import { sha256, stableStringify } from '../../lib/image/hash.ts';
 import {
 	equipped,
 	cellImg,
@@ -45,6 +46,9 @@ import {
 	doc,
 	historyBusy,
 	gens,
+	itemLayerNeighbors,
+	itemLayerPosition,
+	moveLayer,
 	openingProjectId,
 	openProject,
 	prepareWorkspaceExport,
@@ -64,7 +68,7 @@ import {
 	view,
 	wearDraft
 } from '../state.svelte.ts';
-import { categories } from '../slots.ts';
+import { categories, defaultFrontOrder } from '../slots.ts';
 import { healthOf } from '../model.ts';
 import { downloadCharacterZip, downloadOutfitZip, exportSource } from '../download.svelte.ts';
 import {
@@ -180,6 +184,16 @@ function availableMountSeat(rig: Rig, facing: DirectionName) {
 }
 
 const historyIds = new WeakMap<typeof doc.undo, string>();
+const layerProjectIds = new WeakMap<Project, string>();
+
+function layerProjectId(project: Project) {
+	let id = layerProjectIds.get(project);
+	if (!id) {
+		id = crypto.randomUUID();
+		layerProjectIds.set(project, id);
+	}
+	return id;
+}
 
 function historyStepId(stack: typeof doc.undo) {
 	if (!stack.length) return null;
@@ -420,16 +434,11 @@ function qaOf(it: Item) {
 	};
 }
 
-function itemHandedness(manifest: Project['manifest'], item: Item) {
-	if (
-		item.id === manifest.rig.baseItem ||
-		item.variantOf ||
-		outfitOnlyItem(item) ||
-		!handSide(manifest, item.slot)
-	)
-		return null;
-	return twoHanded(manifest, item);
-}
+const wardrobeItem = (manifest: Project['manifest'], item: Item) =>
+	item.id !== manifest.rig.baseItem && !item.variantOf && !outfitOnlyItem(item);
+
+const itemHandedness = (manifest: Project['manifest'], item: Item) =>
+	wardrobeItem(manifest, item) && handSide(manifest, item.slot) ? twoHanded(manifest, item) : null;
 
 function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
 	const m = p.manifest,
@@ -1060,6 +1069,97 @@ export const freeTools: Record<string, ToolHandler> = {
 					? unequipped.filter(({ slot, itemId }) => view.items[slot] !== itemId)
 					: unequipped,
 				saved: persistence.saved && actual === requested
+			}
+		};
+	},
+	async adjust_item_layer_order(args, signal) {
+		await ready(signal);
+		const { id, project } = editing(args.characterId);
+		if (id.startsWith('fixture:'))
+			throw new AgentError(
+				'Copy the demo or open a saved, editable character first.',
+				'unsupported'
+			);
+		const { manifest } = project;
+		const item = manifest.items.find(({ id }) => id === args.itemId);
+		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
+		if (!wardrobeItem(manifest, item))
+			throw new AgentError('Layer order can be adjusted for saved Wardrobe items.', 'unsupported');
+		const clip = manifest.rig.animations.find(({ id }) => id === args.clipId);
+		const facing = manifest.rig.directions.find(({ id }) => id === args.facing)?.id;
+		const slot = manifest.slots.find(({ id }) => id === item.slot);
+		if (!clip || !facing || !slot)
+			throw new AgentError(
+				'Choose an available item, clip and facing from inspect_character.',
+				'not_found'
+			);
+		const onlyFacing = args.onlyFacing === true;
+		const context = {
+			characterId: id,
+			itemId: item.id,
+			slot: slot.id,
+			clipId: clip.id,
+			facing,
+			onlyFacing
+		};
+		const revision = doc.rev;
+		const orderRevision = await sha256(
+			stableStringify({ ...context, revision, project: layerProjectId(project) })
+		);
+		checkAbort(signal);
+		const stale = () =>
+			new AgentError(
+				'The layer order changed. Call adjust_item_layer_order without step to inspect it again.',
+				'not_ready'
+			);
+		if (editing(id).project !== project || doc.rev !== revision) throw stale();
+		const { step } = args;
+		if (step && args.expectedRevision !== orderRevision) throw stale();
+		const position = itemLayerPosition(item.id, clip.id, facing, onlyFacing);
+		if (!position)
+			throw new AgentError(
+				'The item has no foreground layer to order in this clip and facing.',
+				'not_ready'
+			);
+		if (!step) {
+			const { ahead, behind } = itemLayerNeighbors(item.id, clip.id, facing, onlyFacing);
+			const neighbor = (value: typeof ahead) =>
+				value ? { ...value, name: value.name.slice(0, 160) } : null;
+			return {
+				data: {
+					...context,
+					...position,
+					ahead: neighbor(ahead),
+					behind: neighbor(behind),
+					revision: orderRevision
+				}
+			};
+		}
+		const delta = step === 'forward' ? 1 : -1;
+		const playbackFrame = moveLayer(
+			item.id,
+			delta,
+			onlyFacing,
+			clip.id,
+			facing,
+			defaultFrontOrder(manifest, item)
+		);
+		if (playbackFrame === undefined)
+			throw new AgentError('There is no overlapping layer in that direction.', 'not_ready');
+		const requestedRules = stableStringify(slot.zOverrides ?? []);
+		const persistence = await saved();
+		const current = doc.id === id && !openingProjectId() ? store.project?.manifest : undefined;
+		const savedSlot = current?.slots.find(({ id }) => id === slot.id);
+		return {
+			data: {
+				...context,
+				step,
+				playbackFrame,
+				changed: true,
+				saved:
+					persistence.saved &&
+					!!savedSlot &&
+					stableStringify(savedSlot.zOverrides ?? []) === requestedRules
 			}
 		};
 	},
