@@ -5,7 +5,7 @@ Updated 2026-12-05. Release verification is on `test/cloud-sync-multidevice`.
 ## Current phase
 
 Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
-PixelDoll 2.1.12 enables Google Drive and GitHub on the public site. Dropbox remains disabled while its production application awaits approval. The app uses the verified Google OAuth branding, and both enabled providers passed authenticated smoke tests on the deployed site.
+PixelDoll 2.1.12 enables Google Drive and GitHub on the public site. Dropbox is available through an opt-in pilot while its production application awaits approval. The app uses the verified Google OAuth branding, and both enabled providers passed authenticated smoke tests on the deployed site.
 
 The [owner checklist](owner-checklist.md) tracks the completed rollout and remaining provider checks. Physical verification on Safari and installed iOS is deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
@@ -156,8 +156,8 @@ Spare-account sign-in and recovery, GitHub branch routing, and the deployed Work
 
 ## Remaining release steps
 
-1. Confirm Dropbox production approval before including it in the unrestricted rollout.
-2. Deploy Dropbox configuration and verify sign-in, refresh, and two-profile restore on the live site.
+1. Verify Dropbox pilot sign-in, refresh, and two-profile restore on the live site.
+2. Confirm Dropbox production approval, then enable Dropbox by default and recheck those flows.
 
 ## Open disagreements
 

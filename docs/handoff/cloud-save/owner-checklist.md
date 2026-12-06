@@ -107,7 +107,13 @@ Keep the client secret window open for step 9; do not save it anywhere else.
 
 **13. Hand over** the **App key** (public).
 
-**14. Production approval.** You can submit the application before the app reaches 50 linked users. Dropbox normally starts review at 50 and gives the app two weeks from that threshold to obtain approval before freezing new connections. Request early review if the rollout calls for it. [Dropbox production approval](https://docs.dropboxapi.com/dropbox-api/docs/developer-resources/developer-guide#production-approval)
+**14. Dropbox pilot and production approval.** Invite a limited group of testers to open PixelDoll with
+`dropboxPilot=1` in the URL query. Open the invitation separately in each browser profile or installed web app.
+The opt-in remains in that profile through sign-in and reload. Testers connect Dropbox from Cloud Sync and
+can disconnect the same way as any other provider. Verify a save and restore across two opted-in profiles.
+Use the Developer Console to track linked accounts and review status as the group approaches 50.
+
+You can submit the application before the app reaches 50 linked users. Dropbox normally starts review at 50 and gives the app two weeks from that threshold to obtain approval before freezing new connections. Request early review if the rollout calls for it. [Dropbox production approval](https://docs.dropboxapi.com/dropbox-api/docs/developer-resources/developer-guide#production-approval)
 
 ## GitHub App
 
