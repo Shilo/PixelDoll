@@ -262,7 +262,7 @@
 	{
 		"name": "get_activity",
 		"title": "Get activity",
-		"description": "Get recent generation work and budget, or pass ids for specific starts and their queue charges. Omit waitSeconds for an immediate snapshot. Set it to 25 to wait for a change or idle; 25 is the longest useful wait per call, and longer values can make your client time out. Call again to keep waiting.",
+		"description": "Get recent generation work and budget, or pass ids for specific starts and their queue charges. Omit waitSeconds for an immediate snapshot. Set it to wait for a change or idle: use the waitSeconds that next suggests (25 to 50, longer for longer work), or 25. Waits over 50 can make your client time out. Call again to keep waiting.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

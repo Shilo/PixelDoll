@@ -536,6 +536,23 @@ test('no next step passes a placeholder value an agent would copy', () => {
 	}
 });
 
+test('the get_activity wait scales with the expected minutes and stays below client timeouts', () => {
+	const wait = (data: Record<string, Json>) =>
+		nextSteps('create_item', {}, { activityId: 'paid:1', outcome: 'queued', ...data }, all)[0].args
+			?.waitSeconds;
+	expect(wait({ minutes: 1 })).toBe(25);
+	expect(wait({ minutes: 4 })).toBe(30);
+	expect(wait({ minutes: 7 })).toBe(50);
+	const running = receipt({
+		kind: 'move',
+		outcome: 'running',
+		price: { maxGenerations: 2, minutes: 4 }
+	});
+	expect(
+		nextSteps('get_activity', {}, { agentWork: [running] as Json[], stillRunning: true }, all)
+	).toEqual([expect.objectContaining({ args: { waitSeconds: 30 } })]);
+});
+
 test('next is added once and never replaces a result of its own', () => {
 	const steps = [{ tool: 'render_frames', why: 'See it.' }];
 	expect(withNext({ data: { ok: true } }, steps).data).toEqual({ ok: true, next: steps });

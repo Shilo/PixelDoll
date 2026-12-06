@@ -50,8 +50,20 @@ const PAID = new Set(Object.values(PAID_BY_KIND));
 const ITEM_ARGS =
 	"Add slot (a slot id from inspect_character categories) and prompt (the user's description, with colors).";
 const MAX_STEPS = 4;
-/** The longest wait per get_activity call that common MCP clients finish before their own tool timeout. */
+/** The default wait per get_activity call. */
 export const WAIT_SECONDS = 25;
+/** Common MCP clients end a tool call at 60 s (the MCP SDK's default request timeout, Cursor), so a hint stays below it
+ *  although the catalog allows 110 s, which only fits the broker's own 120 s deadline. */
+const MAX_WAIT_SECONDS = 50;
+
+/** About eight checks over the expected run time: longer work needs fewer polls, and a change still returns at once. */
+export function waitSeconds(...minutes: unknown[]) {
+	const longest = Math.max(
+		0,
+		...minutes.filter((m): m is number => typeof m === 'number' && m > 0)
+	);
+	return Math.min(MAX_WAIT_SECONDS, Math.max(WAIT_SECONDS, Math.round((longest * 60) / 8)));
+}
 const LIVE = new Set(['running', 'queued', 'submitting']);
 /** Reviews whose decision tools accept only the connection that owns the paid work. */
 const OWNED_REVIEWS = new Set(['item', 'state', 'equipment']);
@@ -198,7 +210,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			{
 				tool: 'get_activity',
 				why: 'Follow the work. If the outcome is unknown, check here and never resend the paid call.',
-				args: { ids: [activityId], waitSeconds: WAIT_SECONDS }
+				args: { ids: [activityId], waitSeconds: waitSeconds(data.minutes) }
 			}
 		];
 	// acceptWarnings stays out of args: only the user's review of the warnings may add it.
@@ -265,7 +277,13 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 				why: finished
 					? ALREADY_FINISHED
 					: 'This exact request already started. Follow it here; do not start it again.',
-				args: { ids: [existing], waitSeconds: WAIT_SECONDS }
+				args: {
+					ids: [existing],
+					waitSeconds: waitSeconds(
+						data.minutes,
+						isData(data.pendingReceipt) ? data.pendingReceipt.minutes : undefined
+					)
+				}
 			}
 		];
 	}
@@ -542,6 +560,9 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 				(entry.running === true || LIVE.has(String(entry.outcome ?? entry.state)))
 		)
 		.flatMap((entry) => str(entry.activityId) ?? str(entry.id) ?? []);
+	const wait = waitSeconds(
+		...work.filter((entry) => LIVE.has(String(entry.outcome))).map((entry) => entry.minutes)
+	);
 	if (
 		stopped.some(
 			(entry) => entry.ownedByThisConnection !== false || !has('request_operation_control')
@@ -556,13 +577,13 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 			tool: 'get_activity',
 			why: 'Work an earlier connection started is still running and may already be charged. Wait for it here; do not cancel or restart it.',
 			// Its ids keep its settled outcome visible here after it stops.
-			args: { ids: [...new Set(earlierRunning)], waitSeconds: WAIT_SECONDS }
+			args: { ids: [...new Set(earlierRunning)], waitSeconds: wait }
 		});
 	else if (data.stillRunning === true)
 		steps.unshift({
 			tool: 'get_activity',
 			why: 'Work is still running. Wait for it here.',
-			args: { waitSeconds: WAIT_SECONDS }
+			args: { waitSeconds: wait }
 		});
 	return steps;
 }

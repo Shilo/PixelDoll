@@ -333,12 +333,14 @@ test.each([
 		body: { detail: 'Failed to start any animation jobs' }
 	}
 ])(
-	'a $status refusal stops automation POSTs and keeps Studio retries',
+	'a $status capacity refusal requeues automation POSTs inside their approval, like Studio work',
 	async ({ path, status, body }) => {
 		const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+		let refuse = true;
 		const api = vi.fn(async (_key, method) => {
-			if (method !== 'POST') return {};
-			throw new ApiError(status, 'retry', body.detail, body);
+			if (method !== 'POST') return { status: 'processing' };
+			if (refuse) throw new ApiError(status, 'retry', body.detail, body);
+			return { background_job_id: 'accepted-after-refusal' };
 		});
 		const posts = () => api.mock.calls.filter(([, method]) => method === 'POST');
 		const h = await queueFixture(api);
@@ -346,20 +348,41 @@ test.each([
 		const revoke = h.authorizePaidScope(activityScope, () => true);
 		const job = await queue.enqueue({ ...request, path }, { activityScope });
 		await queue.tick();
-		expect(h.records.get(job.id)).toMatchObject({ state: 'failed', requestStarted: true });
-		expect(h.records.get(job.id)?.costUnknown).toBeUndefined();
+		expect(h.records.get(job.id)).toMatchObject({
+			state: 'queued',
+			requestStarted: false,
+			waitingForCapacity: true
+		});
+		expect(h.records.get(job.id)?.paidRefusal).toBeUndefined();
+		refuse = false;
 		h.forward();
 		await queue.tick();
-		expect(posts()).toHaveLength(1);
+		expect(posts()).toHaveLength(2);
+		expect(h.records.get(job.id)).toMatchObject({ state: 'running', waitingForCapacity: false });
+		// Only the accepted POST counts toward settlement.
 		expect(revoke()).toEqual({ postInvoked: true, postCount: 1 });
-		const studio = await queue.enqueue({ ...request, path, body: { seed: 43 } });
-		await queue.tick();
-		expect(h.records.get(studio.id)).toMatchObject({ state: 'queued', requestStarted: false });
-		h.forward();
-		await queue.tick();
-		expect(posts()).toHaveLength(3);
 	}
 );
+
+test.each([401, 402])('a paid %i refusal stays terminal', async (status) => {
+	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+	const api = vi.fn(async (_key, method) => {
+		if (method !== 'POST') return {};
+		throw new ApiError(status, status === 401 ? 'auth' : 'credits', 'refused', {
+			detail: 'refused'
+		});
+	});
+	const h = await queueFixture(api);
+	const queue = await h.connect();
+	const revoke = h.authorizePaidScope(activityScope, () => true);
+	const job = await queue.enqueue(request, { activityScope });
+	await queue.tick();
+	expect(h.records.get(job.id)).toMatchObject({ state: 'failed', paidRefusal: true });
+	h.forward();
+	await queue.tick();
+	expect(api.mock.calls.filter(([, method]) => method === 'POST')).toHaveLength(1);
+	expect(revoke()).toEqual({ postInvoked: true, postCount: 1 });
+});
 
 test('interrupted approval allows polling accepted jobs after restart but blocks unpaid stages', async () => {
 	const api = vi.fn(async (_key, method, path) => {
