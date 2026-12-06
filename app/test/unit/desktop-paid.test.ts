@@ -1199,6 +1199,14 @@ describe('desktop paid tools', () => {
 		expect(await start('client-a')).toMatchObject({
 			data: { repeated: true, started: true, activityId }
 		});
+		// A retry re-priced after a default change carries a new quote but is still the same request.
+		expect(
+			await paidTools.create_character(
+				{ requestId: 'fixture-1', details: 'A green knight', expectedQuote: 'e'.repeat(64) },
+				signal(),
+				'client-a'
+			)
+		).toMatchObject({ data: { repeated: true, activityId } });
 		await expect(start('client-a', 'fixture-1', { details: 'A blue knight' })).rejects.toThrow(
 			/bound to different/
 		);

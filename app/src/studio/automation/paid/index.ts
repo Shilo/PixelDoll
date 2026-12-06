@@ -706,7 +706,8 @@ function handler(
 		const id = session;
 		const singleUse = isBrowserToolSession(id);
 		const scope = id && !singleUse ? sessions.get(id) : undefined;
-		const { dryRun, requestId: rawId, ...input } = args;
+		// The quote only guards the start, so a re-priced retry of the same request still replays its receipt.
+		const { dryRun, requestId: rawId, expectedQuote: _quote, ...input } = args;
 		const requestId = typeof rawId === 'string' ? rawId.trim() : '';
 		const fingerprint = await sha256(stableStringify({ kind, input }));
 		// An omitted id still deduplicates the same arguments across timeouts and process restarts.
@@ -776,7 +777,16 @@ function handler(
 						'The plan or price changed since the dry run. Review the new quote, then start again with it as expectedQuote.'
 				}
 			};
-		if (result.unacceptedWarnings) return { data: { started: false, ...price } };
+		if (result.unacceptedWarnings)
+			return {
+				data: {
+					started: false,
+					status: 'warnings_required',
+					...price,
+					nextAction:
+						'Review the warnings with the user, then start again with acceptWarnings true and the same expectedQuote.'
+				}
+			};
 		preflight(plan.tier);
 		let grant = scope?.grant;
 		if (singleUse) {
