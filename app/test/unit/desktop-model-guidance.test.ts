@@ -1,7 +1,9 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { Json } from '../../src/studio/automation/contract.ts';
 import type { Kind } from '../../src/studio/automation/paid/ledger.ts';
 import { modelGuidance } from '../../src/studio/automation/paid/modelGuidance.ts';
+
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: { balance: undefined } }));
 
 test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 	{ kind: 'character', price: {}, models: ['V3'] },
@@ -38,4 +40,31 @@ test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 	];
 	expect([...new Set(routes)]).toEqual(models);
 	expect(price).toEqual(snapshot);
+});
+
+test('every dry run says it submits nothing, names remote checks and lists Studio-only work', () => {
+	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation'];
+	for (const kind of kinds) {
+		const guide = modelGuidance(kind, {}, false, {});
+		expect(guide.dryRun).toEqual({
+			submitsGeneration: false,
+			remoteVerification: null,
+			text: 'This dry run submitted no generation and spent no credits.'
+		});
+		expect(guide.studioOnly.join(' ')).toMatch(
+			/models other than V3.*State generation.*Frame editing/
+		);
+	}
+	const linked = modelGuidance('move', {}, false, {
+		remoteVerification: 'It read the linked PixelLab character with free GET requests.',
+		modelOptions: [
+			{ id: 'v3', generations: 4 },
+			{ id: 'pixminimax', eligible: false }
+		]
+	});
+	expect(linked.dryRun.text).toMatch(/no generation.*free GET/);
+	expect(linked.options).toEqual([
+		{ id: 'v3', generations: 4, approxMaxUsd: expect.any(Number) },
+		{ id: 'pixminimax', eligible: false }
+	]);
 });

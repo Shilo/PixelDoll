@@ -159,7 +159,16 @@ test('a dry run quotes the Studio preview and never reaches the send', async () 
 		generations: 3,
 		maxGenerations: 3,
 		minimumTier: 1,
-		modelGuidance: { resolvedModel: 'Pro Flash' }
+		modelGuidance: {
+			resolvedModel: 'Pro Flash',
+			selection: {
+				eligible: true,
+				default: { source: 'automatic' },
+				summary: expect.stringMatching(/^Pro Flash for 1 Try On look in the head category\. /)
+			},
+			dryRun: { submitsGeneration: false, remoteVerification: null },
+			studioOnly: expect.arrayContaining([expect.stringContaining('State generation')])
+		}
 	});
 	expect(fixture.quote).toHaveBeenCalledWith('head', 1, false, 'automatic');
 	expect(fixture.startVariations).not.toHaveBeenCalled();
@@ -181,12 +190,24 @@ test('a multi-look dry run only prices models that can draw the requested count'
 				expect.objectContaining({
 					id: 'automatic',
 					counts: [1, 4],
-					fitsRequestedCount: true,
-					generations: 3
+					eligible: true,
+					generations: 3,
+					retry: { ...args, count: 4, model: 'automatic', dryRun: true }
 				}),
-				expect.objectContaining({ id: 'pro', counts: [1], fitsRequestedCount: false }),
-				expect.objectContaining({ id: 'pro-flash', counts: [], fitsRequestedCount: false })
-			])
+				expect.objectContaining({
+					id: 'pro',
+					counts: [1],
+					eligible: false,
+					ineligibleReason: 'Pro cannot draw 4 looks for this category. It supports 1.'
+				}),
+				expect.objectContaining({ id: 'pro-flash', counts: [], eligible: false })
+			]),
+			selection: {
+				eligible: true,
+				resolvedModels: ['Inpaint V3'],
+				default: { source: 'automatic' },
+				fit: { slot: 'head', count: 4 }
+			}
 		}
 	});
 	const { options } = (
@@ -197,12 +218,44 @@ test('a multi-look dry run only prices models that can draw the requested count'
 	expect(
 		options.filter(({ generations }) => generations !== undefined).map(({ id }) => id)
 	).toEqual(['automatic']);
-	await expect(tryOn({ dryRun: true, model: 'pro', count: 4 })).rejects.toMatchObject({
-		code: 'unsupported',
-		message: expect.stringContaining('automatic: 1, 4')
+	const correction = {
+		model: 'automatic',
+		count: 4,
+		retry: { ...args, model: 'automatic', count: 4, dryRun: true }
+	};
+	const wrong = await tryOn({ dryRun: true, model: 'pro', count: 4 });
+	expect(wrong.data).toMatchObject({
+		started: false,
+		dryRun: true,
+		eligible: false,
+		reason: 'Pro cannot draw 4 looks for this category. It supports 1.',
+		correction,
+		modelGuidance: {
+			selection: { eligible: false, default: { source: 'explicit' }, correction },
+			dryRun: { submitsGeneration: false, remoteVerification: null }
+		}
 	});
+	// A real start with the same choice refuses before any approval or send, with the same correction.
+	const start = await tryOn({ model: 'pro', count: 4 }, 'try-on-wrong');
+	expect(start.data).toMatchObject({ started: false, eligible: false, correction });
 	expect(fixture.startVariations).not.toHaveBeenCalled();
 	expect(fixture.records.size).toBe(0);
+});
+
+test('a count no model can draw suggests the nearest count the chosen model supports', async () => {
+	fixture.quote.mockImplementation((_slot, count, _reference, model) =>
+		model === 'pro' && count === 1
+			? { ...quoted, model, count, counts: [1], endpoint: '/edit-animation-v2' }
+			: model === 'automatic' && [1, 4].includes(count)
+				? { ...quoted, model, count, counts: [1, 4], endpoint: '/inpaint-v3' }
+				: null
+	);
+	const result = await tryOn({ dryRun: true, count: 6 });
+	expect(result.data).toMatchObject({
+		eligible: false,
+		correction: { model: 'automatic', count: 4 },
+		modelGuidance: { selection: { default: { source: 'automatic' } } }
+	});
 });
 
 test('references, base slots and unsupported counts are refused before any price is offered', async () => {

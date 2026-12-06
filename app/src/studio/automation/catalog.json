@@ -1391,7 +1391,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon. Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. For a saved starting pose, pass startFrom and its dry-run quote. A new Move covers all drawn directions. Use dryRun for modelGuidance, warnings, and price. Follow get_activity, then render_frames with review true before accept_move or discard_move with its candidateId.",
+		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon. Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. For a saved starting pose, pass startFrom and its dry-run quote. A new Move covers all drawn directions. Use dryRun for price, warnings, and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Follow get_activity, then render_frames with review true before accept_move or discard_move with its candidateId.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1453,7 +1453,7 @@
 				"model": {
 					"type": "string",
 					"enum": ["pixminimax", "skeleton-v3", "v3"],
-					"description": "Animation model (default: the user's Settings, else skeleton-v3)."
+					"description": "Animation model. Default: the saved Move's route, a model that fits a saved starting pose, or Studio Settings (skeleton-v3 unless changed). modelGuidance names the source."
 				},
 				"frames": {
 					"type": "integer",
@@ -2106,7 +2106,7 @@
 	{
 		"name": "create_item_variations",
 		"title": "Generate Try On previews",
-		"description": "Paid. Price and generate Try On wardrobe previews. Use dryRun first. Use automatic for multiple looks, then inspect and choose one candidate to finish. Generation requires user-approved spending. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
+		"description": "Paid. Price and generate Try On wardrobe previews. Use dryRun first: modelGuidance gives the resolved route and priced alternatives, and an incompatible model or count returns eligible false with a correction to retry. Use automatic for multiple looks, then inspect and choose one candidate to finish. Generation requires user-approved spending.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2137,7 +2137,8 @@
 				},
 				"model": {
 					"type": "string",
-					"enum": ["automatic", "pro-flash", "pro"]
+					"enum": ["automatic", "pro-flash", "pro"],
+					"description": "Default automatic picks the route that can draw the count."
 				},
 				"requestId": {
 					"type": "string",
