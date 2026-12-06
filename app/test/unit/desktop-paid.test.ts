@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { sha256 } from '../../src/lib/image/hash.ts';
 import { message } from '../../src/lib/message.ts';
 import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
 import {
@@ -36,6 +37,7 @@ const fixture = vi.hoisted(() => ({
 	postInvoked: true,
 	cancelScope: vi.fn(),
 	cancelQueuedScope: vi.fn(),
+	dismissStoppedMove: vi.fn(),
 	scopeCanceled: false,
 	admit: vi.fn(),
 	start: vi.fn(
@@ -73,10 +75,22 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 }));
 vi.mock('../../src/lib/store/db.ts', () => ({
 	get: async (_store: string, key: string) => structuredClone(fixture.records.get(key)),
-	update: async (_store: string, key: string, update: (value: unknown) => unknown) => {
+	update: async (
+		_store: string,
+		key: string,
+		update: (value: unknown, related: (key: string) => unknown) => unknown,
+		relatedKeys: string[] = [],
+		_preserve?: unknown,
+		consume: string[] = []
+	) => {
 		if (fixture.failedWrite) throw new Error('Mock storage unavailable');
 		fixture.beforeUpdate?.();
-		const result = update(structuredClone(fixture.records.get(key)));
+		const result = update(structuredClone(fixture.records.get(key)), (relatedKey) =>
+			relatedKeys.includes(relatedKey)
+				? structuredClone(fixture.records.get(relatedKey))
+				: undefined
+		);
+		for (const consumed of consume) fixture.records.delete(consumed);
 		fixture.records.set(key, structuredClone(result));
 		fixture.onCommit?.();
 		return structuredClone(result);
@@ -87,6 +101,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	creates: [],
 	gens: fixture.gens,
 	moving: {},
+	dismissStoppedMove: fixture.dismissStoppedMove,
 	settingUp: {}
 }));
 vi.mock('../../src/studio/automation/paid/setupPlan.ts', () => ({
@@ -138,6 +153,7 @@ beforeEach(() => {
 	fixture.admit.mockReset();
 	fixture.cancelScope.mockReset();
 	fixture.cancelQueuedScope.mockReset();
+	fixture.dismissStoppedMove.mockReset();
 	fixture.scopeCanceled = false;
 	fixture.records.clear();
 	fixture.jobs = [];
@@ -420,6 +436,68 @@ async function approve(session = 'client-a', generations = 5) {
 }
 
 describe('desktop paid tools', () => {
+	test('dismissing a stopped run consumes its saved flow only with its owner and a durable receipt', async () => {
+		const receiptStore = 'studio-paid-receipts';
+		const flowKey = 'studio-move';
+		const args = { characterId: 'rig-fixture', activityId: 'paid:stopped-move' };
+		const row = {
+			...args,
+			owner: await sha256('client-a'),
+			fingerprint: 'exact-start',
+			kind: 'move',
+			name: 'Walk',
+			startedAt: '2026-12-05T05:00:00Z',
+			started: true,
+			outcome: 'unknown',
+			reportedGenerations: 1,
+			mayHaveUnknownCharge: true,
+			price: {}
+		};
+		fixture.records.set(receiptStore, { walk: row });
+		fixture.records.set(flowKey, { status: 'running' });
+		fixture.dismissStoppedMove.mockImplementation(async (_target, _scope, commit) => {
+			await commit(flowKey, (saved: { status: string }) => saved.status === 'failed');
+			return true;
+		});
+
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).rejects.toMatchObject({
+			code: 'not_found'
+		});
+		expect(fixture.dismissStoppedMove).not.toHaveBeenCalled();
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-a')).rejects.toMatchObject({
+			code: 'not_ready'
+		});
+		expect(fixture.records.get(flowKey)).toEqual({ status: 'running' });
+		expect(fixture.records.get(receiptStore)).toEqual({ walk: row });
+
+		fixture.records.set(flowKey, { status: 'failed' });
+		const controller = new AbortController();
+		fixture.beforeUpdate = () => controller.abort();
+		await expect(
+			paidTools.dismiss_stopped_move(args, controller.signal, 'client-a')
+		).rejects.toMatchObject({ code: 'canceled' });
+		expect(fixture.records.get(flowKey)).toEqual({ status: 'failed' });
+		expect(fixture.records.get(receiptStore)).toEqual({ walk: row });
+
+		fixture.beforeUpdate = undefined;
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-a')).resolves.toEqual({
+			data: { ...args, dismissed: true }
+		});
+		expect(fixture.records.has(flowKey)).toBe(false);
+		expect(fixture.records.get(receiptStore)).toEqual({
+			walk: { ...row, dismissedStoppedMove: true }
+		});
+		const laterMove = { status: 'running', projectId: 'rig-other' };
+		fixture.records.set(flowKey, laterMove);
+		fixture.dismissStoppedMove.mockClear();
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-a')).resolves.toEqual({
+			data: { ...args, dismissed: true, repeated: true }
+		});
+		expect(fixture.dismissStoppedMove).not.toHaveBeenCalled();
+		expect(fixture.records.get(flowKey)).toEqual(laterMove);
+		expect(fixture.start).not.toHaveBeenCalled();
+	});
+
 	test('cancels only the owning connection’s unsent paid operation and replays that receipt', async () => {
 		await approve('client-a', 5);
 		let finish!: () => void;

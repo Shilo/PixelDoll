@@ -2253,5 +2253,26 @@
 			"destructiveHint": true,
 			"openWorldHint": false
 		}
+	},
+	{
+		"name": "dismiss_stopped_move",
+		"title": "Dismiss stopped Move work",
+		"description": "Dismiss a stopped Move or equipment run started by this connection. Use its activityId and characterId from get_activity. Keeps saved results and the paid receipt. Requires no pending jobs, repair review, or queued Moves. Repeating a confirmed dismissal returns its result. This action sends no provider requests.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"activityId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 }
+			},
+			"required": ["activityId", "characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
 	}
 ]

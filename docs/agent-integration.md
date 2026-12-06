@@ -92,6 +92,8 @@ Use `cancel_operation` with the Activity ID to stop work started by the same con
 
 When `get_activity` shows a stopped Move or equipment run, its details indicate whether the latest attempt ended after saving partial results, jobs are still pending, Studio is waiting for a repair decision, or a charge remains uncertain. A `null` job or charge status means the available records do not establish that status. Follow `nextAction` before starting another paid attempt.
 
+The connection that started a stopped Move or equipment run can call `dismiss_stopped_move` with its `characterId` and `activityId` once its jobs have settled. Dismissal keeps saved results and the paid receipt. It refuses while a repair decision or another queued Move is waiting. Repeat the same dismissal on that connection to recover a confirmed result. Resume the run in Studio if you want to keep working from its earlier requests.
+
 When `requestId` is omitted, PixelDoll deduplicates identical arguments across connections. Review the original receipt in **Activity**, then supply a new random v4 UUID if you intend to buy the same work again.
 
 If PixelDoll reports a damaged receipt, check **Activity** for the original job and charge before asking for new work. PixelDoll retains the request key to prevent duplicate submission and keeps queue records when it cannot reconcile their charges.
@@ -109,7 +111,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Discover and inspect | `pixeldoll_overview`, `list_characters`, `inspect_character`, `inspect_item`, `render_frames` |
 | Open or copy | `open_character`, `copy_demo_character` |
 | Dress and recolor | `set_outfit`, `set_color`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
-| Approve and follow work | `request_budget`, `get_activity`, `cancel_operation` |
+| Approve and follow work | `request_budget`, `get_activity`, `cancel_operation`, `dismiss_stopped_move` |
 | Generate | `prepare_character_reference`, `create_character`, `setup_character_rig`, `create_item`, `add_move`, `pose_equipment` |
 | Play mode | `set_play_role`, `set_mount_seat` |
 | Organize and recover saved work | `edit_identity`, `list_trash`, `trash_character`, `trash_wardrobe_item`, `trash_clip`, `trash_outfit`, `restore_character_from_trash`, `restore_asset_from_trash` |
@@ -126,7 +128,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Import full outfits and customize directions | Use Studio to import an outfit ZIP or choose character directions and mirrors during import. |
 | Expand generation | Use Studio for outfit references, paid States, and artwork repairs. |
 | Organize the library and wardrobe | Use Studio to change item layer rules and to move or restore categories and Try On drafts or batches. |
-| Stop and recover generation | `cancel_operation` stops a paid operation before its first provider request. `cancel_draft` stops a running item draft. Use Studio for other supported cancellations and for recovery that needs a new reviewed charge. |
+| Stop and recover generation | `cancel_operation` stops a paid operation before its first provider request. `cancel_draft` stops a running item draft. `dismiss_stopped_move` clears a stopped Move or equipment run after its jobs settle. Use Studio for remaining cancellation and recovery actions. |
 | Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
 
 ## Use your phone through the desktop host

@@ -22,9 +22,10 @@ const desktopOnly = new Set([
 	'export_move'
 ]);
 
+const sessionControls = new Set(['cancel_operation', 'dismiss_stopped_move', 'request_budget']);
+
 const needsSession = new Set([
-	'cancel_operation',
-	'request_budget',
+	...sessionControls,
 	'create_character',
 	'create_item',
 	'add_move',
@@ -77,7 +78,7 @@ const catalogByTransport = {
 	assistant: index(assistant),
 	webmcp: index(
 		assistant
-			.filter(({ name }) => name !== 'request_budget' && name !== 'cancel_operation')
+			.filter(({ name }) => !sessionControls.has(name))
 			.map((tool) =>
 				needsSession.has(tool.name)
 					? {

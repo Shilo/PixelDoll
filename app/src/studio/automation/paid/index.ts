@@ -21,7 +21,14 @@ import type { StoredProject } from '../../../lib/store/project.ts';
 import { shopCandidateKey } from '../../../lib/store/shop-batches.ts';
 import { hasCompleteCells } from '../../../lib/dress/dress.ts';
 import type { DirectionName } from '../../../lib/store/manifest.ts';
-import { creates, gens, moving, paidStudioReady, settingUp } from '../../state.svelte.ts';
+import {
+	creates,
+	dismissStoppedMove,
+	gens,
+	moving,
+	paidStudioReady,
+	settingUp
+} from '../../state.svelte.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -832,11 +839,10 @@ function handler(
 	};
 }
 
-const cancelOperation: ToolHandler = async (args, signal, session) => {
-	if (!session) throw new AgentError('Reconnect this AI app to cancel its work.', 'not_ready');
+async function ownedOperation(activityId: unknown, session: string) {
 	const owner = await sha256(session);
 	const entries = Object.entries(requireReceiptRecords(await readReceipts())).filter(
-		([, value]) => isStoredReceipt(value) && value.activityId === args.activityId
+		([, value]) => isStoredReceipt(value) && value.activityId === activityId
 	);
 	if (entries.length !== 1)
 		throw new AgentError('No matching operation owned by this connection.', 'not_found');
@@ -844,6 +850,12 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 	const receipt = requireReceipt(value);
 	if (receipt.owner !== owner)
 		throw new AgentError('No matching operation owned by this connection.', 'not_found');
+	return [key, receipt] as const;
+}
+
+const cancelOperation: ToolHandler = async (args, signal, session) => {
+	if (!session) throw new AgentError('Reconnect this AI app to cancel its work.', 'not_ready');
+	const [key, receipt] = await ownedOperation(args.activityId, session);
 	checkAbort(signal);
 	if (receipt.canceledBeforeSubmit)
 		return { data: { activityId: receipt.activityId, canceled: true, providerRequestSent: false } };
@@ -887,8 +899,61 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 	return { data: { activityId: receipt.activityId, canceled: true, providerRequestSent: false } };
 };
 
+const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
+	if (!session) throw new AgentError('Reconnect this AI app to dismiss its work.', 'not_ready');
+	const [key, receipt] = await ownedOperation(args.activityId, session);
+	const { activityId, characterId, kind } = receipt;
+	if (characterId !== args.characterId || (kind !== 'move' && kind !== 'equipment'))
+		throw new AgentError('No matching Move or equipment run for that character.', 'not_found');
+	checkAbort(signal);
+	const repeat = () => ({ data: { characterId, activityId, dismissed: true, repeated: true } });
+	if (receipt.dismissedStoppedMove) return repeat();
+	const blocked = new AgentError(
+		'This stopped run cannot be dismissed now. Check get_activity. Resolve pending jobs or a repair review. Use Studio when other Moves are queued or the saved run cannot be confirmed.',
+		'not_ready'
+	);
+	if (active.has(activityId)) throw blocked;
+	const dismissed = await dismissStoppedMove(characterId, activityId, async (flowKey, matches) => {
+		await db.update<Record<string, unknown>>(
+			'projects',
+			RECEIPTS,
+			(value, related) => {
+				checkAbort(signal);
+				const rows = requireReceiptRecords(value);
+				const saved = requireReceipt(rows[key]);
+				if (
+					saved.owner !== receipt.owner ||
+					saved.activityId !== activityId ||
+					saved.characterId !== characterId ||
+					saved.kind !== kind ||
+					saved.dismissedStoppedMove ||
+					active.has(activityId) ||
+					!matches(related(flowKey))
+				)
+					throw blocked;
+				return { ...rows, [key]: { ...saved, dismissedStoppedMove: true } };
+			},
+			[flowKey],
+			undefined,
+			[flowKey]
+		);
+	}).catch((error: unknown) => {
+		if (error === blocked) return false;
+		throw error;
+	});
+	if (!dismissed) {
+		checkAbort(signal);
+		const [, latest] = await ownedOperation(activityId, session);
+		if (latest.dismissedStoppedMove && latest.characterId === characterId && latest.kind === kind)
+			return repeat();
+		throw blocked;
+	}
+	return { data: { characterId, activityId, dismissed: true } };
+};
+
 export const paidTools = {
 	cancel_operation: cancelOperation,
+	dismiss_stopped_move: dismissStoppedOperation,
 	request_budget: ask,
 	create_character: handler('character', characterPlan),
 	create_item: handler('item', itemPlan),

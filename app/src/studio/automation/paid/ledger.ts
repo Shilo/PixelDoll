@@ -89,6 +89,7 @@ export interface Receipt {
 	outcome: Outcome;
 	stopReason?: WorkAdmissionReason;
 	canceledBeforeSubmit?: true;
+	dismissedStoppedMove?: true;
 	mayHaveUnknownCharge?: boolean;
 	reportedGenerations?: number;
 	price: Record<string, Json>;
@@ -161,6 +162,9 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 		(value.replayByRequestId === undefined || value.replayByRequestId === true) &&
 		(value.canceledBeforeSubmit === undefined ||
 			(value.canceledBeforeSubmit === true && value.outcome === 'canceled')) &&
+		(value.dismissedStoppedMove === undefined ||
+			(value.dismissedStoppedMove === true &&
+				(value.kind === 'move' || value.kind === 'equipment'))) &&
 		(value.reportedGenerations === undefined || usage(value.reportedGenerations)) &&
 		(value.mayHaveUnknownCharge === undefined || typeof value.mayHaveUnknownCharge === 'boolean') &&
 		(directions === undefined

@@ -1698,6 +1698,55 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(cdp.mocks.unexpected, [], 'Only declared mock routes were requested.');
 	t.diagnostic('Denied and accepted budgets and an ambiguous receipt passed without a duplicate POST.');
 
+	const stoppedMove = { activityId: `paid:${randomUUID()}`, characterId };
+	await cdp.evaluate(`new Promise((resolve, reject) => {
+		const opened = indexedDB.open('pixeldoll');
+		opened.onerror = () => reject(opened.error);
+		opened.onsuccess = () => {
+			const db = opened.result;
+			const tx = db.transaction('projects', 'readwrite');
+			const projects = tx.objectStore('projects');
+			const receiptKey = 'studio-paid-receipts';
+			const receipts = projects.get(receiptKey);
+			tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Could not stage stopped Move')); };
+			tx.oncomplete = () => { db.close(); resolve(true); };
+			receipts.onsuccess = () => {
+				const rows = receipts.result;
+				const ownReceipt = Object.values(rows).find(({ activityId }) =>
+					activityId === ${JSON.stringify(started.activityId)}
+				);
+				if (!ownReceipt) { tx.abort(); return; }
+				const target = ${JSON.stringify(stoppedMove)};
+				projects.put({
+					...rows,
+					[target.activityId]: {
+						...ownReceipt, ...target, kind: 'move', moveId: 'walk', outcome: 'unknown'
+					}
+				}, receiptKey);
+				projects.put({
+					id: 'studio-move', projectId: target.characterId, status: 'failed',
+					spec: { id: 'walk', action: 'walk', frames: 4, seed: 41, items: [], activityScope: target.activityId },
+					error: 'Stopped Move fixture'
+				}, 'studio-move');
+			};
+		};
+	})`);
+	await cdp.send('Page.reload');
+	await until('the stopped Move to load', async () => {
+		const result = await runTool(b, 'get_activity', {});
+		return !result.isError && data(result).move?.activityId === stoppedMove.activityId;
+	});
+	assert.deepEqual(data(await runTool(b, 'dismiss_stopped_move', stoppedMove)), { ...stoppedMove, dismissed: true });
+	assert.deepEqual(data(await runTool(b, 'dismiss_stopped_move', stoppedMove)), {
+		...stoppedMove, dismissed: true, repeated: true
+	});
+	const afterDismissal = data(await runTool(b, 'get_activity', { ids: [stoppedMove.activityId] }));
+	assert.equal(afterDismissal.move, null);
+	assert.equal(afterDismissal.matched[0].mayHaveUnknownCharge, true);
+	assert.equal(cdp.mocks.creates, 1);
+	assert.deepEqual(cdp.mocks.unexpected, []);
+	t.diagnostic('MCP dismissed a reloaded stopped Move and recovered its dismissal without sending another provider request.');
+
 	const success = { ...create, name: 'Hidden test character', requestId: crypto.randomUUID() };
 	await answerBudget(b, cdp, { generations, purpose: 'Approve the hidden fixture generation' }, true);
 	await until('the native budget approval window to be visible', windowVisible);

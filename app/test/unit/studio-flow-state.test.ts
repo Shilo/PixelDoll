@@ -927,6 +927,38 @@ const recoverySpec = {
 	poseStyle: 'visible-side-v1' as const
 };
 
+test('dismissing a stopped Move leaves queued work and pending provider jobs alone', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const projectId = 'rig-a';
+	const activityScope = 'paid:stopped';
+	const spec = { ...recoverySpec, activityScope };
+	const otherMove = { projectId: 'rig-b', spec: recoverySpec };
+	Object.assign(s.moving, { projectId, spec, error: 'Stopped', queued: [otherMove] });
+	const saved = { projectId, spec, status: 'failed' };
+	const commit = vi.fn(async (_key: string, matches: (value: unknown) => boolean) => {
+		expect(matches(saved)).toBe(true);
+		expect(matches({ ...saved, status: 'running', requestText: -1 })).toBe(true);
+		expect(matches({ ...saved, queued: [otherMove] })).toBe(false);
+	});
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(false);
+	expect(s.moving.queued).toEqual([otherMove]);
+	s.moving.queued = [];
+	ledger.jobs = [{ id: 'pending', state: 'running', activityScope } as JobRec];
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(false);
+	expect(s.moving.spec).toEqual(spec);
+	expect(commit).not.toHaveBeenCalled();
+	ledger.jobs = [];
+
+	commit.mockRejectedValueOnce(new Error('Storage full'));
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).rejects.toThrow(
+		'Storage full'
+	);
+	expect(s.moving.spec).toEqual(spec);
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(true);
+	expect(s.moving.spec).toBeNull();
+	expect(mocks.move).not.toHaveBeenCalled();
+});
+
 test('stopped Move details distinguish saved partial results and related provider jobs', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const { LocalizedError } = await import('../../src/lib/message.ts');

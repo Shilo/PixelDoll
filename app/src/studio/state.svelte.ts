@@ -5922,7 +5922,7 @@ export function stoppedMoveDetails(jobs: readonly JobRec[]) {
 	};
 }
 
-export const moveInProgress = () => moveRunning || moveReviewPublishing;
+export const moveInProgress = () => moveRunning || moveReviewPublishing || !!moveDismissal;
 export const moveWorkBlock = () =>
 	stoppedMove()
 		? 'stopped_work'
@@ -7520,9 +7520,15 @@ export const moving = $state({
 	resolvingRepair: false
 });
 const MOVE_KEY = 'studio-move';
+type SavedMove = FlowDraft<MoveSpec> & {
+	projectId: string;
+	queued?: QueuedMove[];
+	repairReview?: RepairReview;
+};
 let moveRunning = $state(false),
 	moveReviewPublishing = $state(false),
 	moveRevision = 0;
+let moveDismissal: Promise<boolean> | undefined;
 /** The stored move record without its queue (null: the current move is finished or dismissed). */
 let moveRecord: object | null = null,
 	moveWrites: Promise<unknown> = Promise.resolve();
@@ -7570,6 +7576,8 @@ export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 				);
 			}
 		}
+		// Finish removing the stopped record before putting a new Move behind it.
+		if (moveDismissal) await moveDismissal.catch(() => {}); // the dismissal caller handles its write error
 		const added = specs.map((spec) => {
 			const entry = $state<QueuedMove>({ projectId, spec });
 			localQueuedMoves.add(entry);
@@ -7783,7 +7791,11 @@ export async function startMove(
 	admit?: () => void
 ) {
 	if (hmrReloading) return;
-	if (relocating) await saving;
+	if (relocating) {
+		const revision = moveRevision;
+		await saving;
+		if (revision !== moveRevision) return;
+	}
 	admit?.();
 	if (moving.repairReview) {
 		toast(message('repairReview.finishFirst'), {
@@ -8235,18 +8247,10 @@ export async function resumeMove() {
 	deferredPaidFlows.delete('move');
 	// An unreadable record is not an empty one: fail startup or takeover visibly instead of resuming as if no move were saved,
 	// and stay unresumed so a later resume reads it again.
-	const r = await db
-		.get<
-			FlowDraft<MoveSpec> & {
-				projectId: string;
-				queued?: QueuedMove[];
-				repairReview?: RepairReview;
-			}
-		>('projects', MOVE_KEY)
-		.catch((error: unknown) => {
-			moveResumed = false;
-			throw error;
-		});
+	const r = await db.get<SavedMove>('projects', MOVE_KEY).catch((error: unknown) => {
+		moveResumed = false;
+		throw error;
+	});
 	if (!r?.spec || !ownsQueue() || (moving.spec && !moving.done)) return;
 	// A move whose character is gone can never be opened to retry or dismiss. Moves queued behind it wait for a decision.
 	if (
@@ -8336,11 +8340,8 @@ export async function resolveRepairReview(useRepair: boolean, keepFailed = false
 		await startQueuedMove();
 	}
 }
-/** Drops the failed or finished move and the moves queued for the same character; other characters' queued moves go on. */
-export async function dismissMove() {
-	if (moveRunning) return;
+function clearMove(queued: QueuedMove[]) {
 	moveRevision++;
-	const others = moving.queued.filter((q) => q.projectId !== moving.projectId);
 	Object.assign(moving, {
 		spec: null,
 		projectId: '',
@@ -8350,8 +8351,65 @@ export async function dismissMove() {
 		warnings: [],
 		repairReview: null,
 		repairApplied: false,
-		queued: others
+		queued
 	});
+}
+
+/** Dismiss only the recorded stopped run; the receipt and the removal share one transaction. */
+export async function dismissStoppedMove(
+	projectId: string,
+	scope: string,
+	commit: (key: string, matches: (saved: unknown) => boolean) => Promise<void>
+) {
+	if (moveDismissal) {
+		await moveDismissal.catch(() => {}); // the first caller handles the error
+		return false;
+	}
+	const spec = moving.spec;
+	const eligible = () =>
+		!hmrReloading &&
+		queue.role !== 'follower' &&
+		moving.spec === spec &&
+		moving.projectId === projectId &&
+		spec?.activityScope === scope &&
+		stoppedMove() &&
+		!moveReviewPublishing &&
+		!moving.repairReview &&
+		!moving.queued.length &&
+		!stoppedMoveDetails(queue.snapshot().jobs).hasPendingJobs;
+	moveDismissal = duringCharacterEdit(async () => {
+		await moveWrites;
+		if (!eligible()) return false;
+		await commit(MOVE_KEY, (saved) => {
+			const record = saved as SavedMove | undefined;
+			return (
+				eligible() &&
+				!!record &&
+				halted(record) &&
+				record.status !== 'review' &&
+				record.projectId === projectId &&
+				record.spec?.activityScope === scope &&
+				!record.queued?.length &&
+				!record.repairReview
+			);
+		});
+		moveRecord = null;
+		clearMove([]);
+		return true;
+	});
+	try {
+		return await moveDismissal;
+	} finally {
+		moveDismissal = undefined;
+	}
+}
+
+/** Drops the failed or finished move and the moves queued for the same character; other characters' queued moves go on. */
+export async function dismissMove() {
+	const spec = moving.spec;
+	if (moveDismissal) await moveDismissal.catch(() => {}); // the first caller handles the error
+	if (moveRunning || moving.spec !== spec) return;
+	clearMove(moving.queued.filter((q) => q.projectId !== moving.projectId));
 	await storeMove(null);
 	// others stay queued until one starts: a move started meanwhile (e.g. an item repair) takes them up when it finishes
 	if (moveRunning || moving.spec || !moving.queued.length) return;
