@@ -13,6 +13,8 @@ import { LocalizedError, type Message } from '../../src/lib/message.ts';
 import * as evidence from '../../src/studio/automation/evidence.ts';
 import { livePreferences, LIVE_KEY } from '../../src/studio/experience/liveSettings.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
+import { missingCoverage } from '../../src/studio/automation/freeTools.ts';
+import { store } from '../../src/studio/state.svelte.ts';
 
 const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
 	vi.hoisted(() => {
@@ -1455,16 +1457,33 @@ test('a reconnected app sees an earlier connection’s generating draft and is t
 		phase: 'running' as 'review'
 	});
 	const { signal } = new AbortController();
-	expect((await callTool('get_activity', {}, signal, 'second')).data).toMatchObject({
+	const { data } = await callTool('get_activity', {}, signal, 'second');
+	expect(data).toMatchObject({
 		itemDrafts: [{ id: 'hood', outcome: 'running', ownedByThisConnection: false }],
 		stillRunning: true
 	});
-	await expect(
-		callTool('inspect_item', { characterId: doc.id, draftId: 'hood' }, signal)
-	).rejects.toMatchObject({
-		code: 'not_ready',
-		message: expect.stringMatching(/still generating.*waitSeconds 25; do not cancel or restart/)
-	});
+	// Waiting needs ids and progress, not what another connection asked for.
+	expect((data as { itemDrafts: object[] }).itemDrafts[0]).not.toHaveProperty('qaWarnings');
+	expect(JSON.stringify(data)).not.toMatch(/fur hood|Hood|"head"/);
+	// A partial preview is still changing, so a running draft is never reviewable.
+	store.results.hood = { preview: view.project } as (typeof store.results)[string];
+	try {
+		await expect(
+			callTool('inspect_item', { characterId: doc.id, draftId: 'hood' }, signal)
+		).rejects.toMatchObject({
+			code: 'not_ready',
+			message: expect.stringMatching(/still generating.*waitSeconds 25; do not cancel or restart/)
+		});
+	} finally {
+		delete store.results.hood;
+	}
+});
+
+test('a coverage read failure after a finished export is reported beside it, not as an error', async () => {
+	exportSource.mockRejectedValue(new Error('unreadable'));
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	await expect(missingCoverage('rig-other')).resolves.toEqual({ coverageUnavailable: true });
+	expect(warn).toHaveBeenCalledOnce();
 });
 
 test('copying the demo again says it returned the existing copy', async () => {
@@ -1511,6 +1530,11 @@ test('shows another connection’s paid queue jobs only while they run, marked a
 			matched: [{ id: job.id, ownedByThisConnection: false }],
 			stillRunning: true,
 			next: [{ tool: 'get_activity', why: expect.stringContaining('do not cancel or restart') }]
+		});
+		// A lost job may have been charged, so it stays visible after it stops running.
+		job.state = 'lost';
+		expect((await callTool('get_activity', args, signal, 'second')).data).toMatchObject({
+			matched: [{ id: job.id, state: 'lost', ownedByThisConnection: false }]
 		});
 		job.state = 'done';
 		await expect(callTool('get_activity', args, signal, 'second')).rejects.toMatchObject({

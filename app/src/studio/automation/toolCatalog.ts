@@ -113,12 +113,11 @@ function canDiscover(name: string, nativeImport = false) {
 // These tools return only after the user confirms a save destination, so they need the picker.
 const pickerOnly = new Set(['share_media', 'export_item', 'export_move']);
 
-/** Whether Desktop listed folder delivery to its AI apps, so next steps and recipes name a verified delivery. */
-let desktopExportFolder = false;
-
-export function preferredExportDelivery(transport: ToolTransport) {
+/** The verified delivery next steps and recipes name. exportFolder is whether this call's connection was listed
+ *  folder delivery, which the caller passes so no connection's catalog changes another's advice. */
+export function preferredExportDelivery(transport: ToolTransport, exportFolder = false) {
 	if (transport !== 'desktop') return undefined;
-	return desktopExportFolder ? 'folder' : supportsArtifactSave() ? 'picker' : undefined;
+	return exportFolder && !workspaceCopy ? 'folder' : supportsArtifactSave() ? 'picker' : undefined;
 }
 
 function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean, backup: boolean) {
@@ -192,23 +191,6 @@ export function listTools(
 	agentImportFolder = false,
 	agentBackupFolder = false
 ) {
-	if (transport === 'desktop') desktopExportFolder = agentExportFolder && !workspaceCopy;
-	return toolsFor(
-		transport,
-		agentExportFolder,
-		agentExportReplay,
-		agentImportFolder,
-		agentBackupFolder
-	);
-}
-
-function toolsFor(
-	transport: ToolTransport,
-	agentExportFolder = false,
-	agentExportReplay = false,
-	agentImportFolder = false,
-	agentBackupFolder = false
-) {
 	return structuredClone(
 		transport === 'desktop'
 			? desktopTools(
@@ -255,7 +237,7 @@ function missingReason(transport: ToolTransport, name: string) {
 
 /** Catalog tools this transport does not list, grouped by why. */
 export function unavailableTools(transport: ToolTransport) {
-	const listed = new Set(toolsFor(transport).map(({ name }) => name));
+	const listed = new Set(listTools(transport).map(({ name }) => name));
 	const groups = new Map<string, string[]>();
 	for (const { name } of desktop) {
 		if (listed.has(name)) continue;

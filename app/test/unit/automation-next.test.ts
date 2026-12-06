@@ -235,6 +235,29 @@ test('a dry run passes on its own requestId for the start', () => {
 	});
 });
 
+test('a dry run of a request that already started follows it instead of starting again', () => {
+	const steps = nextSteps(
+		'create_item',
+		{ characterId: 'rig-1', slot: 'head', prompt: 'hat', dryRun: true },
+		{
+			started: false,
+			dryRun: true,
+			maxGenerations: 2,
+			quote: 'q1',
+			existingActivityId: 'paid:1',
+			pendingReceipt: { outcome: 'running' }
+		},
+		all
+	);
+	expect(steps).toEqual([
+		{
+			tool: 'get_activity',
+			why: expect.stringContaining('already started'),
+			args: { ids: ['paid:1'], waitSeconds: 25 }
+		}
+	]);
+});
+
 test('running work from an earlier connection is waited for, never taken over or restarted', () => {
 	const running = {
 		...(receipt({ kind: 'item', outcome: 'running', targetId: 'hood' }) as object),
@@ -250,7 +273,8 @@ test('running work from an earlier connection is waited for, never taken over or
 		{
 			tool: 'get_activity',
 			why: expect.stringMatching(/may already be charged.*do not cancel or restart/),
-			args: { waitSeconds: 25 }
+			// The ids keep its outcome visible after it settles, when unasked listings hide it.
+			args: { ids: ['paid:1'], waitSeconds: 25 }
 		}
 	]);
 	const draft = { id: 'hood', slot: 'head', outcome: 'running', ownedByThisConnection: false };

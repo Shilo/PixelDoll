@@ -580,9 +580,16 @@ const STILL_GENERATING = (id: string) =>
 
 const COVERAGE_LIMIT = 20;
 
-/** The saved items' moves and directions without frames, which the export notes name and pose_equipment can fill. */
-export async function missingCoverage(characterId: string) {
-	const m = (await exportSource(characterId)).project.manifest;
+/** The saved items' moves and directions without frames, which the export notes name and pose_equipment can fill.
+ *  Called after the export finished, so a failed read is reported beside that success instead of replacing it. */
+export async function missingCoverage(characterId: string): Promise<Record<string, Json>> {
+	let m;
+	try {
+		m = (await exportSource(characterId)).project.manifest;
+	} catch {
+		console.warn('PixelDoll could not list the frames the export left out.');
+		return { coverageUnavailable: true };
+	}
 	const gaps: Json[] = [];
 	for (const item of m.items) {
 		if (item.id === m.rig.baseItem || item.variantOf || item.status !== 'accepted') continue;
@@ -812,10 +819,11 @@ export const freeTools: Record<string, ToolHandler> = {
 		// A draft's frames are its own preview project: nothing to open or read.
 		if (draft?.phase === 'review' && !store.results[draft.draft.spec.id])
 			await readGenReview(draft);
+		// A partial preview is still changing and has no candidateId, so a running draft is never reviewable.
+		if (draft?.phase === 'running')
+			throw new AgentError(STILL_GENERATING(draft.draft.spec.id), 'not_ready');
 		checkAbort(signal);
 		const preview = draft ? store.results[draft.draft.spec.id]?.preview : null;
-		if (draft?.phase === 'running' && !preview)
-			throw new AgentError(STILL_GENERATING(draft.draft.spec.id), 'not_ready');
 		if (draft && !preview)
 			throw new AgentError(
 				`Draft "${draft.draft.spec.id}" has no frames yet (phase ${draft.phase}).`,

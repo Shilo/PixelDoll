@@ -67,7 +67,9 @@ export async function callTool(
 	signal: AbortSignal,
 	session?: string,
 	clientName?: string,
-	transport: ToolTransport = 'desktop'
+	transport: ToolTransport = 'desktop',
+	/** Whether this connection's catalog listed folder delivery (Desktop only). */
+	exportFolder = false
 ): Promise<ToolResult> {
 	checkAbort(signal);
 	const raw = args === undefined ? {} : args;
@@ -78,7 +80,16 @@ export async function callTool(
 	const finish =
 		isDesktop() && tool.annotations.readOnlyHint !== true ? beginDesktopStudioWork() : undefined;
 	try {
-		const result = await dispatchTool(name, input, signal, session, clientName, transport);
+		const delivery = preferredExportDelivery(transport, exportFolder);
+		const result = await dispatchTool(
+			name,
+			input,
+			signal,
+			session,
+			clientName,
+			transport,
+			delivery
+		);
 		return withNext(
 			result,
 			nextSteps(
@@ -86,7 +97,7 @@ export async function callTool(
 				input as Record<string, Json>,
 				result.data,
 				(tool) => isListed(transport, tool),
-				preferredExportDelivery(transport)
+				delivery
 			)
 		);
 	} finally {
@@ -100,11 +111,12 @@ async function dispatchTool(
 	signal: AbortSignal,
 	session: string | undefined,
 	clientName: string | undefined,
-	transport: ToolTransport
+	transport: ToolTransport,
+	delivery: string | undefined
 ): Promise<ToolResult> {
 	if (name === 'pixeldoll_overview') {
 		const { overview } = await import('./overview.ts');
-		return overview(signal, session, transport);
+		return overview(signal, session, transport, delivery);
 	}
 	if (name === 'export_character') {
 		const options = input.options as CharacterZipOptions | undefined;

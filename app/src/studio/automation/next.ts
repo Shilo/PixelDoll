@@ -18,7 +18,7 @@ export const DIRECTION_WORDS = 'Front is south, back is north, left is west and 
 const FRESH_ID =
 	'Add requestId: generate a new random UUID v4 for this start only. To recover this same start, repeat that id.';
 const DRY_RUN_ID =
-	'requestId is the new id this dry run made for this start: use it once, and repeat it only to recover this same start.';
+	'requestId is the new id this dry run made for this start: use it once. If the start reply is lost, repeat the start with this same requestId; never re-price to recover.';
 const SEE_ART =
 	'Describe only art you received: imageDelivery.status delivered, or the delivered page when partial.';
 const REVIEW_ART =
@@ -196,6 +196,16 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 				args: retry
 			}
 		];
+	// The same request already started (a lost reply, then a new dry run): follow it, never buy it again.
+	const existing = str(data.existingActivityId);
+	if (existing && data.dryRun === true)
+		return [
+			{
+				tool: 'get_activity',
+				why: 'This exact request already started. Follow it here; do not start it again.',
+				args: { ids: [existing], waitSeconds: WAIT_SECONDS }
+			}
+		];
 	if (data.dryRun !== true || typeof data.maxGenerations !== 'number') return [];
 	return [
 		...(has('request_budget')
@@ -307,6 +317,19 @@ function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 	const stopped = work.filter(
 		(entry) => entry.outcome === 'unknown' || entry.outcome === 'stopped'
 	);
+	const earlierRunning = [
+		...work,
+		...['itemDrafts', 'characterCreations', 'queuedMoves', 'queue', 'move'].flatMap(
+			(key) => data[key] ?? []
+		)
+	]
+		.filter(isData)
+		.filter(
+			(entry) =>
+				entry.ownedByThisConnection === false &&
+				(entry.running === true || LIVE.has(String(entry.outcome ?? entry.state)))
+		)
+		.flatMap((entry) => str(entry.activityId) ?? str(entry.id) ?? []);
 	if (
 		stopped.some(
 			(entry) => entry.ownedByThisConnection !== false || !has('request_operation_control')
@@ -316,24 +339,12 @@ function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 			tool: 'get_activity',
 			why: 'An outcome is not settled. Never resend that paid call; follow its nextAction or stopAction, or ask the user to check Activity in Studio.'
 		});
-	else if (
-		[
-			...work,
-			...['itemDrafts', 'characterCreations', 'queuedMoves', 'queue', 'move'].flatMap(
-				(key) => data[key] ?? []
-			)
-		]
-			.filter(isData)
-			.some(
-				(entry) =>
-					entry.ownedByThisConnection === false &&
-					(entry.running === true || LIVE.has(String(entry.outcome ?? entry.state)))
-			)
-	)
+	else if (earlierRunning.length)
 		steps.unshift({
 			tool: 'get_activity',
 			why: 'Work an earlier connection started is still running and may already be charged. Wait for it here; do not cancel or restart it.',
-			args: { waitSeconds: WAIT_SECONDS }
+			// Its ids keep its settled outcome visible here after it stops.
+			args: { ids: [...new Set(earlierRunning)], waitSeconds: WAIT_SECONDS }
 		});
 	else if (data.stillRunning === true)
 		steps.unshift({

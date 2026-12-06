@@ -23,6 +23,7 @@ import {
 	paidBudget,
 	paidTools,
 	reconcilePaidActivity,
+	requireDraftOwner,
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
 
@@ -852,6 +853,7 @@ describe('desktop paid tools', () => {
 				controlAction: expect.stringContaining('get_activity')
 			});
 			expect(listed).not.toHaveProperty('requestId');
+			expect(listed).not.toHaveProperty('name');
 			// Running work keeps spending under the earlier approval, so it cannot change connections yet.
 			expect(await seen()).toMatchObject({
 				ownedByThisConnection: false,
@@ -870,6 +872,8 @@ describe('desktop paid tools', () => {
 			expect(visible).toBeNull();
 			fail(new Error('The provider stopped.'));
 			await vi.waitFor(async () => expect(await seen()).toMatchObject({ outcome: 'stopped' }));
+			// The presented id still delivers the settled outcome, without the replay id.
+			expect(await seen()).not.toHaveProperty('requestId');
 			// Settled work from another connection stays hidden unless its activityId is presented.
 			expect((await paidActivity('client-b')).agentWork).toEqual([]);
 			expect(await seen()).toMatchObject({
@@ -1292,9 +1296,12 @@ describe('desktop paid tools', () => {
 		expect((await paidActivity('client-b')).agentWork).toHaveLength(1);
 		expect((await paidActivity('client-b', [activityId])).agentWork).toHaveLength(1);
 		expect((await paidActivity('client-b', [activityId], ['fixture-1'])).agentWork).toHaveLength(1);
-		expect((await paidActivity('client-b', [activityId], [activityId])).agentWork).toContainEqual(
-			expect.objectContaining({ activityId, kind: 'character', started: true })
+		const presented = (await paidActivity('client-b', [activityId], [activityId])).agentWork;
+		expect(presented).toContainEqual(
+			expect.objectContaining({ activityId, kind: 'character', ownedByThisConnection: false })
 		);
+		// A presented activityId reports the outcome, never the replay id or what was asked for.
+		expect(JSON.stringify(presented)).not.toMatch(/fixture-1|requestId|Fixture|quote/);
 		expect((await paidActivity('client-b')).budget).toMatchObject({ remaining: 5 });
 		expect(fixture.start).toHaveBeenCalledTimes(1);
 	});
@@ -1370,6 +1377,117 @@ describe('desktop paid tools', () => {
 			}
 		});
 		expect(fixture.start).toHaveBeenCalledTimes(1);
+	});
+
+	test('only the connection that started a paid draft may cancel, accept or discard it', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const { data } = await paidTools.create_item(
+			await quoted('create_item', { requestId: crypto.randomUUID() }),
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		fixture.jobs = [
+			{ method: 'POST', activityScope: activityId, state: 'running', gens: 1, jobs: [] }
+		] as unknown as JobRec[];
+		try {
+			await expect(requireDraftOwner(activityId, 'client-a')).resolves.toEqual({
+				reportedGenerations: 1,
+				mayHaveUnknownCharge: false
+			});
+			for (const session of ['client-b', undefined])
+				await expect(requireDraftOwner(activityId, session)).rejects.toMatchObject({
+					code: 'not_ready',
+					message: expect.stringMatching(
+						new RegExp(`another connection.*${activityId}.*get_activity`)
+					)
+				});
+			await expect(requireDraftOwner('paid:missing', 'client-a')).rejects.toMatchObject({
+				code: 'needs_user'
+			});
+			// Studio's own drafts carry no paid scope and stay open to every caller.
+			await expect(requireDraftOwner(undefined, 'client-b')).resolves.toBeUndefined();
+			await expect(requireDraftOwner('studio:1', 'client-b')).resolves.toBeUndefined();
+		} finally {
+			finish();
+		}
+	});
+
+	test('earlier work lost while running stays visible to a reconnected app as a possible charge', async () => {
+		await approve();
+		// The provider call is lost mid-run, so nobody knows whether it was charged.
+		fixture.start.mockImplementationOnce(async (options) => {
+			fixture.jobs = [
+				{
+					method: 'POST',
+					activityScope: options!.receipt!.activityId,
+					state: 'lost',
+					gens: 0,
+					jobs: []
+				}
+			] as unknown as JobRec[];
+		});
+		const { data } = await start('client-a', crypto.randomUUID());
+		const { activityId } = data as { activityId: string };
+		revokePaidSession('client-a');
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-b')).agentWork).toEqual([
+				expect.objectContaining({
+					activityId,
+					outcome: 'unknown',
+					mayHaveUnknownCharge: true,
+					ownedByThisConnection: false,
+					controlAction: expect.stringMatching(
+						/Never restart it; ask the user to check PixelDoll Activity, or request_operation_control/
+					)
+				})
+			])
+		);
+	});
+
+	test('a dry run after a lost start reply offers that start’s requestId instead of a new purchase', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const dryRun = async (session: string) =>
+			(
+				await paidTools.create_character(
+					{ details: 'A green knight', dryRun: true },
+					signal(),
+					session
+				)
+			).data as Record<string, unknown>;
+		const first = await dryRun('client-a');
+		const begin = await paidTools.create_character(
+			{ details: 'A green knight', expectedQuote: first.quote, requestId: first.requestId },
+			signal(),
+			'client-a'
+		);
+		const { activityId } = begin.data as { activityId: string };
+		try {
+			for (const session of ['client-a', 'client-b'])
+				expect(await dryRun(session)).toMatchObject({
+					requestId: first.requestId,
+					existingActivityId: activityId,
+					pendingReceipt: { outcome: 'queued' },
+					nextAction: expect.stringContaining('already started')
+				});
+			// A different request still gets its own fresh id.
+			const other = (
+				await paidTools.create_character(
+					{ details: 'A blue knight', dryRun: true },
+					signal(),
+					'client-a'
+				)
+			).data as Record<string, unknown>;
+			expect(other).not.toHaveProperty('existingActivityId');
+			expect(other.requestId).not.toBe(first.requestId);
+		} finally {
+			finish();
+		}
+		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 
 	test('tracks a rerolled item by draft id while keeping its original charges', async () => {

@@ -123,7 +123,22 @@ const revision = (entries: ActivityEntry[]) =>
 	);
 
 const ACTIVITY_LIMIT = 30;
-const LIVE_JOB = new Set<JobRec['state']>(['queued', 'submitting', 'running']);
+/** Another connection's queue jobs that show unasked: live ones, and lost ones whose charge is unknown. */
+const SHOWN_EARLIER_JOB = new Set<JobRec['state']>(['queued', 'submitting', 'running', 'lost']);
+
+/** Another connection's item draft: enough to wait for it, without its prompt, name, slot or review notes. */
+function earlierDraft(g: Gen, jobs: JobRec[]): ActivityEntry {
+	return {
+		id: g.draft.spec.id,
+		activityId: g.draft.activityScope ?? null,
+		characterId: g.draft.rigId,
+		kind: 'item',
+		phase: g.phase,
+		outcome: draftOutcome(g),
+		percent: genProgress(g, jobs).pct,
+		ownedByThisConnection: false
+	};
+}
 
 async function activity(ids: string[], session?: string) {
 	const { paidActivity } = await import('./paid/index.ts');
@@ -172,7 +187,11 @@ async function activity(ids: string[], session?: string) {
 					matches(draft.spec.id, draft.activityScope)
 			)
 			.reverse()
-	).map((g) => ({ ...draftSummary(g, snapshot.jobs, true), ...mark(g.draft.activityScope) }));
+	).map((g) =>
+		earlier(g.draft.activityScope)
+			? earlierDraft(g, snapshot.jobs)
+			: draftSummary(g, snapshot.jobs, true)
+	);
 	const characterCreations = recent(
 		creates
 			.filter(
@@ -184,7 +203,7 @@ async function activity(ids: string[], session?: string) {
 		id,
 		activityId: spec.activityScope ?? null,
 		characterId: projectId || null,
-		name: spec.name,
+		...(!earlier(spec.activityScope) && { name: spec.name }),
 		outcome: running ? 'running' : error ? 'failed' : projectId ? 'created' : 'stopped',
 		step: progress?.step ?? null,
 		error: jobError(error),
@@ -253,7 +272,8 @@ async function activity(ids: string[], session?: string) {
 		snapshot.jobs
 			.filter(
 				(job) =>
-					visible(job.activityScope, LIVE_JOB.has(job.state)) && matches(job.id, job.activityScope)
+					visible(job.activityScope, SHOWN_EARLIER_JOB.has(job.state)) &&
+					matches(job.id, job.activityScope)
 			)
 			.sort(
 				(a, b) =>
@@ -262,7 +282,7 @@ async function activity(ids: string[], session?: string) {
 	).map(({ id, state, label, activityScope, gens, usd, costUnknown, error, jobs }) => ({
 		id,
 		state,
-		label,
+		...(!earlier(activityScope) && { label }),
 		activityId: activityScope ?? null,
 		generations: gens,
 		usd,

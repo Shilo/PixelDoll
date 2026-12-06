@@ -9,12 +9,7 @@ import { doc, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { isEditableCharacter, type ToolResult } from './contract.ts';
 import { DIRECTION_WORDS, type NextStep } from './next.ts';
-import {
-	isListed,
-	preferredExportDelivery,
-	unavailableTools,
-	type ToolTransport
-} from './toolCatalog.ts';
+import { isListed, unavailableTools, type ToolTransport } from './toolCatalog.ts';
 
 export const GUIDE = instructions.trim();
 
@@ -50,7 +45,8 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 export async function overview(
 	signal: AbortSignal,
 	session: string | undefined,
-	transport: ToolTransport
+	transport: ToolTransport,
+	delivery?: string
 ): Promise<ToolResult> {
 	await ready(signal);
 	const has = (tool: string) => isListed(transport, tool);
@@ -87,7 +83,7 @@ export async function overview(
 			openCharacter: open,
 			budget: await (await import('./paid/index.ts')).paidBudget(session),
 			tabRole: queue.role,
-			recipes: recipes(has, preferredExportDelivery(transport)),
+			recipes: recipes(has, delivery),
 			tips: TIPS.filter(([tool]) => has(tool)).map(([, tip]) => tip),
 			unavailableTools: unavailableTools(transport),
 			next: next as unknown as ToolResult['data']

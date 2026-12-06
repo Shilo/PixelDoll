@@ -628,59 +628,61 @@ export async function paidActivity(
 		.filter(([, row]) => {
 			if (row.owner === owner) return asked(row);
 			// Target IDs and IDs derived from them cannot recover another connection's receipt.
-			return presentedIds.includes(row.activityId) || (asked(row) && inProgress(row));
+			return presentedIds.includes(row.activityId) || (asked(row) && mayBeEarlier(row));
 		})
 		.sort(([, a], [, b]) => b.startedAt.localeCompare(a.startedAt))
 		.slice(0, 30);
 	const receipts = await Promise.all(
-		rows.map(([key, row]) =>
-			row.owner === owner || presentedIds.includes(row.activityId)
-				? refreshReceipt(key, row)
-				: earlierWork(row)
-		)
+		rows.map(async ([key, row]) => {
+			if (row.owner === owner || presentedIds.includes(row.activityId)) {
+				const current = await refreshReceipt(key, row);
+				// A presented activityId still reports its settled outcome, so a waiting connection learns the work finished.
+				return current && (row.owner === owner ? publicReceipt(current) : earlierView(current));
+			}
+			const current = await observed(row, false, scopeJobs(row.activityId));
+			return mayBeEarlier(current) ? earlierView(current) : undefined;
+		})
 	);
 	return {
 		agentWork: [
 			...(scope?.request ? [{ kind: 'budget', ...scope.request }] : []),
-			...receipts
-				.filter((row) => row !== undefined)
-				.map((row) =>
-					'owner' in row
-						? {
-								...publicReceipt(row),
-								...(row.owner !== owner && {
-									ownedByThisConnection: false,
-									controlAction: controlHint(row)
-								})
-							}
-						: row
-				)
+			...receipts.filter((row) => row !== undefined)
 		],
 		budget: budgetView(scope)
 	};
 }
 
-/** Running work from an earlier connection, read-only and without its requestId (a replay capability), so a reconnected
- *  AI app waits for it instead of buying it again. Settled work stays hidden unless its activityId is presented. */
-async function earlierWork(row: StoredReceipt) {
-	const current = await observed(
-		row,
-		false,
-		queue.snapshot().jobs.filter((job) => job.activityScope === row.activityId)
-	);
-	if (!inProgress(current)) return undefined;
-	const { activityId, kind, characterId, targetId, moveId, name, startedAt, outcome } = current;
+const scopeJobs = (activityId: string) =>
+	queue.snapshot().jobs.filter((job) => job.activityScope === activityId);
+const EARLIER_UNKNOWN_MS = 24 * 60 * 60_000;
+/** Another connection's work worth showing unasked: running, or lost within a day (it may have been charged). */
+const mayBeEarlier = (row: StoredReceipt) =>
+	inProgress(row) ||
+	(row.outcome === 'unknown' && Date.now() - Date.parse(row.startedAt) < EARLIER_UNKNOWN_MS);
+
+/** Another connection's work, read-only: no requestId (a replay capability), name or price, so a reconnected AI app
+ *  waits for it instead of buying it again without learning what another connection asked for. */
+function earlierView(current: StoredReceipt) {
+	const { activityId, kind, characterId, targetId, moveId, startedAt, outcome } = current;
+	const unknown = outcome === 'unknown';
 	return {
 		activityId,
 		kind,
 		characterId,
-		...(kind === 'item' && targetId ? { draftId: targetId } : {}),
+		...(kind === 'item' && targetId
+			? outcome === 'saved'
+				? { itemId: targetId }
+				: { draftId: targetId }
+			: {}),
 		...(moveId ? { moveId } : {}),
-		name,
 		startedAt,
 		outcome,
+		...(current.reportedGenerations !== undefined && {
+			reportedGenerations: current.reportedGenerations
+		}),
+		...((unknown || current.mayHaveUnknownCharge) && { mayHaveUnknownCharge: true }),
 		ownedByThisConnection: false,
-		controlAction: FOLLOW_UNTIL_STOPPED
+		controlAction: controlHint(current)
 	} satisfies Record<string, Json>;
 }
 
@@ -701,6 +703,36 @@ const startView = async (
 			: {})
 	}
 });
+
+const RECENT_START_MS = 30 * 60_000;
+const ALREADY_STARTED =
+	'This exact request already started. Follow get_activity with existingActivityId instead of starting again; if you start it anyway, use this requestId so it replays.';
+
+/** The newest receipt for the same kind and arguments (from any connection) that is running, lost, or finished in the
+ *  last 30 minutes. Its requestId is offered only where a start with it replays the receipt instead of buying again. */
+async function startedEarlier(fingerprint: string, owner: string) {
+	const rows = Object.values(requireReceiptRecords(await readReceipts()))
+		.filter((row): row is StoredReceipt => isStoredReceipt(row) && row.fingerprint === fingerprint)
+		.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+	for (const row of rows) {
+		const current = await observed(row, false, scopeJobs(row.activityId));
+		const recent = Date.now() - Date.parse(current.startedAt) < RECENT_START_MS;
+		if (
+			!inProgress(current) &&
+			current.outcome !== 'unknown' &&
+			!(recent && ['created', 'saved', 'review', 'stopped'].includes(current.outcome))
+		)
+			continue;
+		const replays = !!row.requestId && (row.owner === owner || row.replayByRequestId === true);
+		return {
+			existingActivityId: current.activityId,
+			pendingReceipt: { outcome: current.outcome, startedAt: current.startedAt },
+			...(replays && { requestId: row.requestId }),
+			nextAction: ALREADY_STARTED
+		};
+	}
+	return undefined;
+}
 
 function verifyReplay(row: StoredReceipt, owner: string, fingerprint: string) {
 	// A newly admitted random request ID can act as a receipt capability across connections.
@@ -771,6 +803,9 @@ function handler(
 		}
 		if (!paidStudioReady())
 			throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
+		// A client that lost a start reply and prices the same request again must follow that start, not buy it twice.
+		const pending = dryRun ? await startedEarlier(fingerprint, owner) : undefined;
+		checkAbort(signal);
 		const revision = getKeyRevision();
 		const result = await prepare(args, signal);
 		checkAbort(signal);
@@ -781,6 +816,7 @@ function handler(
 					...result.blocked,
 					...(dryRun === true && {
 						dryRun: true,
+						...pending,
 						modelGuidance: modelGuidance(kind, result.blocked, singleUse, result)
 					})
 				}
@@ -803,7 +839,7 @@ function handler(
 					started: false,
 					dryRun: true,
 					...price,
-					requestId: crypto.randomUUID(),
+					...(pending ?? { requestId: crypto.randomUUID() }),
 					modelGuidance: modelGuidance(kind, plan.price, singleUse, result)
 				}
 			};
@@ -1015,7 +1051,11 @@ const FOLLOW_UNTIL_STOPPED =
 	'This operation is still running. Follow it with get_activity until it stops.';
 const NOT_CONTROLLABLE = 'This operation has ended or waits in Studio. Check get_activity.';
 
+const UNKNOWN_EARLIER =
+	'This work was lost while running, so its outcome is unknown and it may have been charged (mayHaveUnknownCharge). Never restart it; ask the user to check PixelDoll Activity, or request_operation_control if this AI app started it.';
+
 function controlHint(receipt: StoredReceipt) {
+	if (receipt.outcome === 'unknown' && controllable(receipt)) return UNKNOWN_EARLIER;
 	if (controllable(receipt))
 		return 'If this AI app started this work before reconnecting, call request_operation_control with its activityId and characterId to manage it from this connection.';
 	return inProgress(receipt) ? FOLLOW_UNTIL_STOPPED : NOT_CONTROLLABLE;
@@ -1045,6 +1085,25 @@ async function ownedOperation(activityId: unknown, session: string) {
 	throw new AgentError(
 		`No matching operation owned by this connection.${refreshed ? ` ${controlHint(refreshed)}` : ''}`,
 		'not_found'
+	);
+}
+
+/** An item draft from paid work stays with the connection that started it: another connection cannot cancel, accept or
+ *  discard work spent under a budget it never saw. Drafts Studio started carry no paid scope and stay open to all.
+ *  Returns the receipt's charge evidence, so a stop can say what was already sent. */
+export async function requireDraftOwner(activityId: string | undefined, session?: string) {
+	if (!activityId?.startsWith('paid:')) return undefined;
+	const found = await operation(activityId);
+	// Read-only: a refusal to another connection must not rewrite its receipt.
+	const current = found && (await observed(found[1], false, scopeJobs(activityId)));
+	if (current && session && current.owner === (await sha256(session)))
+		return {
+			reportedGenerations: current.reportedGenerations ?? 0,
+			mayHaveUnknownCharge: current.mayHaveUnknownCharge === true
+		};
+	throw new AgentError(
+		`This draft belongs to paid work another connection started (activityId ${activityId}). ${current ? controlHint(current) : 'Ask the user to check PixelDoll Activity.'}`,
+		current && inProgress(current) ? 'not_ready' : 'needs_user'
 	);
 }
 

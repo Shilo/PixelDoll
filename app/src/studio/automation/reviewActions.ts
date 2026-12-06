@@ -127,10 +127,19 @@ async function verifyDraftDecision(gen: Gen, candidateId: unknown) {
 	return expected;
 }
 
+/** The draft named by the arguments, refused when another connection's paid work made it. */
+async function ownDraft(args: Record<string, unknown>, session?: string) {
+	const gen = draftOn(args);
+	const scope = gen.draft.activityScope;
+	if (!scope?.startsWith('paid:')) return { gen };
+	const { requireDraftOwner } = await import('./paid/index.ts');
+	return { gen, charge: await requireDraftOwner(scope, session) };
+}
+
 export const reviewActions: Record<string, ToolHandler> = {
-	async accept_draft(args, signal) {
+	async accept_draft(args, signal, session) {
 		await ready(signal);
-		const gen = draftOn(args);
+		const { gen } = await ownDraft(args, session);
 		if (gen.phase !== 'review' || gen.draft.acceptedAt)
 			throw new AgentError('Only an unsaved item draft in review can be saved.', 'not_ready');
 		const expected = await verifyDraftDecision(gen, args.candidateId);
@@ -146,9 +155,9 @@ export const reviewActions: Record<string, ToolHandler> = {
 			}
 		};
 	},
-	async discard_draft(args, signal) {
+	async discard_draft(args, signal, session) {
 		await ready(signal);
-		const gen = draftOn(args);
+		const { gen } = await ownDraft(args, session);
 		if (gen.draft.acceptedAt)
 			throw new AgentError('This draft is already saved. Manage the saved item in the Studio.');
 		if (gen.phase === 'running')
@@ -161,9 +170,9 @@ export const reviewActions: Record<string, ToolHandler> = {
 			throw new AgentError('The draft was not discarded.', 'busy');
 		return { data: { discarded: true } };
 	},
-	async cancel_draft(args, signal) {
+	async cancel_draft(args, signal, session) {
 		await ready(signal);
-		const gen = draftOn(args);
+		const { gen, charge } = await ownDraft(args, session);
 		if (gen.draft.acceptedAt || (gen.phase !== 'running' && !gen.cancelSaveFailed))
 			throw new AgentError('This item draft is no longer running.', 'not_ready');
 		if (queue.role === 'follower')
@@ -183,10 +192,14 @@ export const reviewActions: Record<string, ToolHandler> = {
 		// Read before canceling too: cleanup after the cancel may drop finished rows from the queue.
 		const sentBefore = sent();
 		if (!(await cancelGen(gen))) throw new AgentError('The draft was not canceled.', 'busy');
-		const providerRequestSent = sentBefore || sent();
+		// Cleanup may already have dropped the queue rows; the receipt keeps the reported and unknown charges.
+		const providerRequestSent =
+			sentBefore || sent() || !!charge?.reportedGenerations || !!charge?.mayHaveUnknownCharge;
 		return {
 			data: {
 				canceled: true,
+				draftId: gen.draft.spec.id,
+				activityId: scope ?? null,
 				providerRequestSent,
 				...(providerRequestSent && { charge: SENT_CHARGE_NOTE }),
 				error: jobError(gen.error)

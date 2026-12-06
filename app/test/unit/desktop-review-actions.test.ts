@@ -5,7 +5,7 @@ import { reviewActions } from '../../src/studio/automation/reviewActions.ts';
 import { candidateIdOf } from '../../src/studio/automation/reviews.ts';
 import type { MoveCandidate } from '../../src/studio/replaceMove.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
-import { SENT_CHARGE_NOTE } from '../../src/studio/automation/contract.ts';
+import { AgentError, SENT_CHARGE_NOTE } from '../../src/studio/automation/contract.ts';
 import type { Gen } from '../../src/studio/state.svelte.ts';
 
 const studio = vi.hoisted(() => ({
@@ -23,7 +23,8 @@ const studio = vi.hoisted(() => ({
 	openProject: vi.fn(),
 	refreshMoveReviews: vi.fn(),
 	loadProject: vi.fn(),
-	clipItemOffer: vi.fn()
+	clipItemOffer: vi.fn(),
+	requireDraftOwner: vi.fn()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
@@ -33,6 +34,9 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	wasRequested: (job: JobRec) => job.requestStarted === true
 }));
 vi.mock('../../src/lib/store/db.ts', () => ({ get: studio.get }));
+vi.mock('../../src/studio/automation/paid/index.ts', () => ({
+	requireDraftOwner: studio.requireDraftOwner
+}));
 vi.mock('../../src/lib/store/project.ts', () => ({ loadProject: studio.loadProject }));
 vi.mock('../../src/lib/rig/setup.ts', () => ({ setupRedoMoves: () => [] }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({}));
@@ -158,6 +162,36 @@ test('canceling a draft whose paid request already went out never reads as free'
 	});
 	await expect(reviewActions.cancel_draft(draftArgs, signal())).resolves.toMatchObject({
 		data: { canceled: true, providerRequestSent: true, charge: SENT_CHARGE_NOTE }
+	});
+});
+
+test('another connection’s paid draft is refused, while its owner’s cancel reports the receipt charge', async () => {
+	const gen = studio.gens[0];
+	gen.phase = 'running';
+	gen.draft.activityScope = 'paid:one';
+	const refusal = new AgentError(
+		'This draft belongs to paid work another connection started.',
+		'not_ready'
+	);
+	studio.requireDraftOwner.mockRejectedValue(refusal);
+	for (const action of ['cancel_draft', 'accept_draft', 'discard_draft'] as const)
+		await expect(reviewActions[action](draftArgs, signal(), 'second')).rejects.toBe(refusal);
+	expect(studio.requireDraftOwner).toHaveBeenCalledWith('paid:one', 'second');
+	expect(studio.cancelGen).not.toHaveBeenCalled();
+	// The queue rows are gone, but the owner's receipt still reports a charge.
+	studio.requireDraftOwner.mockResolvedValue({
+		reportedGenerations: 1,
+		mayHaveUnknownCharge: false
+	});
+	studio.cancelGen.mockResolvedValue(true);
+	await expect(reviewActions.cancel_draft(draftArgs, signal(), 'first')).resolves.toMatchObject({
+		data: {
+			canceled: true,
+			draftId: draftArgs.draftId,
+			activityId: 'paid:one',
+			providerRequestSent: true,
+			charge: SENT_CHARGE_NOTE
+		}
 	});
 });
 
