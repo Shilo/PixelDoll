@@ -4572,10 +4572,11 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Keep an extra copy online and use your characters across devices.",
+			"body": "Save online backups and use your characters across devices.",
+			"action": "Cloud Sync",
 			"setup": "Set up\nCloud Sync",
 			"later": "Remind me later",
-			"stop": "Don’t remind me",
+			"stop": "Don’t remind",
 			"enable": "Show Cloud Sync reminders again"
 		},
 		"downloaded": "Items downloaded this sync: {count}",

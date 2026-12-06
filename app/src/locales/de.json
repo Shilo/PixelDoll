@@ -4569,10 +4569,11 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Sichere eine Kopie online und nutze deine Figuren auf anderen Geräten.",
+			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
+			"action": "Cloud-Sync",
 			"setup": "Cloud-Sync\neinrichten",
 			"later": "Später erinnern",
-			"stop": "Nicht mehr erinnern",
+			"stop": "Nicht erinnern",
 			"enable": "Erinnerungen zur Cloud-Synchronisierung wieder anzeigen"
 		},
 		"downloaded": "Bei dieser Synchronisierung heruntergeladene Ausrüstung: {count}",

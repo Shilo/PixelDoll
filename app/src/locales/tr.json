@@ -4569,7 +4569,8 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Çevrimiçi bir yedek tutun ve karakterlerinizi diğer cihazlarınızda kullanın.",
+			"body": "Çevrimiçi yedek alın ve karakterlerinizi diğer cihazlarınızda kullanın.",
+			"action": "Bulut Eşitleme",
 			"setup": "Bulut Eşitlemeyi ayarla",
 			"later": "Daha sonra hatırlat",
 			"stop": "Bir daha hatırlatma",

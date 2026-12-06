@@ -838,7 +838,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		const reminderMessage = notice.getByRole('status');
 		await expect(reminderMessage).toHaveText(
-			'Keep an extra copy online and use your characters across devices.'
+			'Save online backups and use your characters across devices.'
 		);
 		const messageBox = await reminderMessage.boundingBox();
 		if (!messageBox) throw new Error('The Cloud Sync reminder message has no visible bounds.');
@@ -857,30 +857,25 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 			{ width: 568, height: 320 }
 		]) {
 			await page.setViewportSize(viewport);
-			for (const name of ['Cloud Sync', 'Download backup', 'Don’t remind me', 'Remind me later']) {
+			for (const name of ['Cloud Sync', 'Download backup', 'Don’t remind', 'Remind me later']) {
 				const action = notice.getByRole('button', { name, exact: true });
 				await action.click({ trial: true });
 			}
 			const alignment = await notice.locator('.backup-notice-actions').evaluate((row) => {
-				const { left, right, top } = row.getBoundingClientRect();
-				const indicator = row.closest('.cloud-reminder')!.querySelector(':scope > svg')!;
-				const [cloudIcon, downloadIcon] = Array.from(
-					row.querySelectorAll('.backup-notice-choice > svg'),
-					(svg) => svg.getBoundingClientRect().width
-				);
-				const [setup, download, stop] = Array.from(row.querySelectorAll('button'), (button) =>
-					button.getBoundingClientRect()
-				);
+				const [setup, download, stop] = Array.from(row.querySelectorAll('button'));
+				const rects = [setup, download, stop].map((button) => button.getBoundingClientRect());
 				return {
-					setup: Math.abs(setup.left - left),
-					download: Math.abs(download.right - right),
-					actionHeights: Math.abs(setup.height - download.height),
-					iconSizes: Math.abs(cloudIcon - downloadIcon),
-					stop: Math.abs(stop.left - left),
-					indicatorOverlap: Math.max(0, indicator.getBoundingClientRect().bottom - top)
+					topSpread:
+						Math.max(...rects.map((rect) => rect.top)) - Math.min(...rects.map((rect) => rect.top)),
+					setupVariant: setup.getAttribute('data-variant'),
+					iconOnly: download.textContent?.trim() === '',
+					targetSize: Math.min(...rects.flatMap((rect) => [rect.width, rect.height]))
 				};
 			});
-			expect(Math.max(...Object.values(alignment)), JSON.stringify(alignment)).toBeLessThan(1);
+			expect(alignment.topSpread).toBeLessThan(1);
+			expect(alignment.setupVariant).toBe('primary');
+			expect(alignment.iconOnly).toBe(true);
+			expect(alignment.targetSize).toBeGreaterThanOrEqual(44);
 			const closeBox = await notice.getByRole('button', { name: 'Remind me later' }).boundingBox();
 			expect(closeBox?.width).toBeGreaterThanOrEqual(44);
 			expect(closeBox?.height).toBeGreaterThanOrEqual(44);
@@ -899,7 +894,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		for (const name of [
 			'Sincronización en la nube',
 			'Descargar copia',
-			'No volver a recordarme',
+			'No recordar',
 			'Recordármelo más tarde'
 		])
 			await notice.getByRole('button', { name, exact: true }).click({ trial: true });
@@ -926,7 +921,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
 		await page.reload();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
-		await notice.getByRole('button', { name: 'Don’t remind me', exact: true }).click();
+		await notice.getByRole('button', { name: 'Don’t remind', exact: true }).click();
 		await page.reload();
 		await openCloudSync(page);
 		await settings.getByRole('button', { name: 'Show Cloud Sync reminders again' }).click();

@@ -8,6 +8,7 @@
 		settings = false,
 		menu = false,
 		notice = false,
+		iconOnly = false,
 		disabled = false,
 		pending = $bindable(false),
 		onbackup
@@ -15,10 +16,16 @@
 		settings?: boolean;
 		menu?: boolean;
 		notice?: boolean;
+		iconOnly?: boolean;
 		disabled?: boolean;
 		pending?: boolean;
 		onbackup: () => Promise<void>;
 	} = $props();
+
+	const downloadLabel = $derived(t('librarySettings.downloadBackup').replace(/\n/g, ' '));
+	const iconTitle = $derived(
+		debugBackupOn() ? `${downloadLabel} · ${t('librarySettings.backupWithDebug')}` : downloadLabel
+	);
 
 	async function startBackup() {
 		if (disabled || pending) return;
@@ -37,11 +44,11 @@
 			class="backup-spinner"
 			aria-hidden="true"
 		/>{:else}<Download size={notice ? 20 : 18} aria-hidden="true" />{/if}
-	<span class:row-name={menu}
-		>{t(notice ? 'librarySettings.downloadBackup' : 'librarySettings.backup')}</span
-	>
+	{#if !iconOnly}<span class:row-name={menu}
+			>{t(notice ? 'librarySettings.downloadBackup' : 'librarySettings.backup')}</span
+		>{/if}
 	<!-- A quiet mark says the file will also carry debug/ (Settings > Library, Developer mode). -->
-	{#if debugBackupOn()}<span
+	{#if !iconOnly && debugBackupOn()}<span
 			class="debug-mark bu-muted"
 			role="img"
 			aria-label={t('librarySettings.backupWithDebug')}
@@ -64,10 +71,14 @@
 		type="button"
 		class={menu
 			? 'row bu-action'
-			: notice
-				? 'bu-action btn sm backup-notice-choice'
-				: 'bu-action btn sm compact-backup'}
-		data-variant={menu ? 'quiet' : 'outline'}
+			: iconOnly
+				? 'bu-action icon backup-notice-download'
+				: notice
+					? 'bu-action btn sm backup-notice-choice'
+					: 'bu-action btn sm compact-backup'}
+		data-variant={menu || iconOnly ? 'quiet' : 'outline'}
+		aria-label={iconOnly ? downloadLabel : undefined}
+		title={iconOnly ? iconTitle : undefined}
 		data-trail="library.backup"
 		disabled={disabled || pending}
 		aria-busy={pending}

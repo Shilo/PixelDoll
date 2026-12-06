@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Notice } from '@shilo/bronze-ui/svelte';
+	import { Cloud } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { t } from 'svelte-whisper';
@@ -165,6 +166,7 @@
 </script>
 
 {#snippet pendingIndicator()}<PendingIndicator />{/snippet}
+{#snippet cloudIndicator()}<Cloud size={20} />{/snippet}
 
 <svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
 <svelte:window bind:innerWidth={viewportWidth} bind:innerHeight={viewportHeight} />
@@ -235,9 +237,10 @@
 			<Notice
 				class="bu-toast cloud-reminder"
 				tone="info"
+				indicator={cloudIndicator}
 				ondismiss={() => dismissCloudReminder(false)}
 			>
-				<span role="status">{t('cloudSync.reminder.body')}</span>
+				<span class="cloud-reminder-message" role="status">{t('cloudSync.reminder.body')}</span>
 				<BackupNoticeActions
 					canSetUp
 					bind:pending={backingUp}
@@ -267,12 +270,31 @@
 		inset-inline-end: var(--bu-space-1);
 		margin: 0;
 	}
-	/* Keep the reminder's dismissals together and clear of the scene zoom controls above. */
+	.cloud-reminder-message {
+		display: flow-root;
+	}
+	.cloud-reminder-message::before {
+		content: '';
+		float: inline-end;
+		inline-size: 44px;
+		block-size: 36px;
+	}
 	.toast :global(.bu-toast.cloud-reminder > .bu-notice-dismiss) {
-		inset-block: auto var(--bu-space-3);
-		inset-inline-end: var(--bu-space-3);
 		min-inline-size: 44px;
 		min-block-size: 44px;
+	}
+	/* The zoom toolbar shares the reminder's top-right corner on short or narrow screens. */
+	:global(.studio-app:has(.scene-zoom))
+		.toast
+		:global(.bu-toast.cloud-reminder > .bu-notice-dismiss) {
+		inset-block: auto var(--bu-space-3);
+		inset-inline-end: var(--bu-space-3);
+	}
+	:global(.studio-app:has(.scene-zoom)) .cloud-reminder-message::before {
+		display: none;
+	}
+	:global(.studio-app:has(.scene-zoom)) .toast :global(.cloud-reminder .backup-notice-actions) {
+		margin-inline-end: 44px;
 	}
 	.toast :global(.bu-toast:has(.backup-notice-actions) > .bu-notice-content > strong) {
 		padding-inline-end: var(--bu-control);

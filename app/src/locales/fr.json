@@ -4569,10 +4569,11 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Gardez une copie en ligne et utilisez vos personnages sur vos autres appareils.",
+			"body": "Sauvegardez vos personnages en ligne et utilisez-les sur vos autres appareils.",
+			"action": "Synchro cloud",
 			"setup": "Configurer la synchronisation cloud",
 			"later": "Me le rappeler plus tard",
-			"stop": "Ne plus me le rappeler",
+			"stop": "Ne plus rappeler",
 			"enable": "Réafficher les rappels de synchronisation cloud"
 		},
 		"downloaded": "Objets téléchargés pendant cette synchronisation : {count}",

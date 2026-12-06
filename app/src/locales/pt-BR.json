@@ -4577,10 +4577,11 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Guarde uma cópia extra online e use seus personagens em seus outros dispositivos.",
+			"body": "Salve backups online e use seus personagens em outros dispositivos.",
+			"action": "Sincronização na nuvem",
 			"setup": "Configurar sincronização na nuvem",
 			"later": "Lembrar mais tarde",
-			"stop": "Não me lembre novamente",
+			"stop": "Não lembrar",
 			"enable": "Mostrar lembretes de sincronização novamente"
 		},
 		"downloaded": "Itens baixados nesta sincronização: {count}",
