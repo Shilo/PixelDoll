@@ -48,7 +48,7 @@ function withoutNativeDelivery({ annotations, ...tool }: CatalogTool): CatalogTo
 	const { requestId: _requestId, ...properties } = tool.inputSchema.properties ?? {};
 	return {
 		...tool,
-		description: 'Download an editable PixelDoll or engine-specific ZIP.',
+		description: 'Download a character or saved outfit ZIP with optional contents.',
 		inputSchema: {
 			...tool.inputSchema,
 			properties: {
@@ -128,8 +128,8 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean) {
 					save && folder
 						? tool.description
 						: save
-							? 'Export an editable PixelDoll or engine-specific ZIP. Use picker for a confirmed desktop save.'
-							: 'Export an editable PixelDoll or engine-specific ZIP. Use folder to verify a new ZIP in the approved export folder.',
+							? 'Export a character or saved outfit ZIP. Use picker for a confirmed desktop save.'
+							: 'Export a character or saved outfit ZIP. Use folder to verify a new ZIP in the approved export folder.',
 				inputSchema: {
 					...base.inputSchema,
 					properties: {

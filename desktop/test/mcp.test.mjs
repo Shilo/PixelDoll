@@ -1460,15 +1460,24 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		} finally {
 			await retry.close();
 		}
-		const stripsZip = data(await runTool(b, 'export_character', {
+		const stripArgs = {
 			characterId: direct.characterId, delivery: 'folder', requestId: randomUUID(),
-			options: { directionStrips: true }
-		}));
+			options: { directionStrips: true, mirroredFrames: false }
+		};
+		const stripsZip = data(await runTool(b, 'export_character', stripArgs));
 		assert.equal(stripsZip.result, 'saved');
 		const strips = await readZipInventory(join(exportDir, stripsZip.filename));
 		assert(strips.names.has('.pixeldoll/project.json'));
 		assert([...strips.names].some((name) => name.startsWith('strips/') && name.endsWith('.png')));
 		assert(![...strips.names].some((name) => name.startsWith('outfits/')));
+		assert(strips.manifest.export.rows?.length < strips.manifest.rig.directions.length,
+			'The unbaked fixture packs fewer rows than the number of facings.');
+		const mirroredZip = data(await runTool(b, 'export_character', {
+			...stripArgs, requestId: randomUUID(), options: { ...stripArgs.options, mirroredFrames: true }
+		}));
+		assert.equal(mirroredZip.result, 'saved');
+		const mirrored = await readZipInventory(join(exportDir, mirroredZip.filename));
+		assert.equal(mirrored.manifest.export.rows, undefined);
 		try {
 			data(await runTool(b, 'open_character', { characterId: direct.characterId }));
 			const reset = data(await runTool(b, 'set_mount_seat', {
@@ -1482,8 +1491,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		const automatic = await readZipInventory(join(exportDir, automaticZip.filename));
 		assert.equal(automatic.manifest.rig.mountSeatOffsets?.south, undefined);
 		const exportFolder = folderSettings('Export folder');
-		assert(await cdp.evaluate(`Boolean((${exportFolder})?.querySelector('bdi'))`),
-			'Revoking import access leaves the separate export grant active.');
+		await cdp.invoke('desktop_show', { settings: true });
+		await until('the separate export grant remains active after revoking import access', () =>
+			cdp.evaluate(`Boolean((${exportFolder})?.querySelector('bdi'))`));
 		await cdp.evaluate(`(() => {
 			const button = [...(${exportFolder}).querySelectorAll('button')]
 				.find((button) => button.textContent.trim() === 'Remove access');

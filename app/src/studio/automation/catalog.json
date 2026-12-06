@@ -1290,7 +1290,7 @@
 	{
 		"name": "export_character",
 		"title": "Export character",
-		"description": "Export an editable PixelDoll or engine-specific ZIP. By default starts a download. In the desktop app, picker asks for a destination and folder uses the approved export folder.",
+		"description": "Export a character or saved outfit ZIP with optional contents. By default starts a download. In the desktop app, picker asks for a destination and folder uses the approved export folder.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1325,11 +1325,11 @@
 						},
 						"directionStrips": {
 							"type": "boolean",
-							"description": "Add a horizontal PNG strip per direction, for generic PNG + JSON exports."
+							"description": "Add a horizontal PNG strip per direction for PNG + JSON. If omitted, an explicit generic engine uses Settings > Export. With no engine or strip option, strips are off."
 						},
 						"mirroredFrames": {
 							"type": "boolean",
-							"description": "Give every mirrored facing its own sheet row. Omit for RPG Maker packages."
+							"description": "Give every mirrored facing its own sheet row. Defaults to Settings > Export. Omit for RPG Maker packages."
 						},
 						"dressedCharacterSheets": {
 							"type": "boolean",
