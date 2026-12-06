@@ -197,6 +197,10 @@ test('a multi-look dry run only prices models that can draw the requested count'
 	expect(
 		options.filter(({ generations }) => generations !== undefined).map(({ id }) => id)
 	).toEqual(['automatic']);
+	await expect(tryOn({ dryRun: true, model: 'pro', count: 4 })).rejects.toMatchObject({
+		code: 'unsupported',
+		message: expect.stringContaining('automatic: 1, 4')
+	});
 	expect(fixture.startVariations).not.toHaveBeenCalled();
 	expect(fixture.records.size).toBe(0);
 });

@@ -7,7 +7,7 @@ import { DEMO, creates, doc, pendingConnectionPurchase, store, ui } from '../sta
 import { experience } from '../experience/state.svelte.ts';
 import { missingMoves } from '../model.ts';
 import { gearTipCandidates } from '../savedClipItemGeneration.ts';
-import { tips, type TipId } from './tips.svelte.ts';
+import { tips, tipsEnabled, type TipId } from './tips.svelte.ts';
 import { coveredByLayer, fullyVisible } from './visibility.ts';
 import { canRemindAboutCloudSync } from '../cloudSyncReminder.svelte.ts';
 import { openSettings, settingsNavigation } from '../settingsNavigation.svelte.ts';
@@ -62,6 +62,8 @@ const creating = () =>
 		(run) => !run.projectId && !store.projects.some((project) => project.id === run.spec.projectId)
 	);
 export const aiAppsTipContext = () =>
+	tipsEnabled &&
+	window.top === window &&
 	experience.screen === 'characters' &&
 	!ui.sheet &&
 	!creating() &&

@@ -2211,4 +2211,45 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(cdp.mocks.creates, 2);
 	assert.deepEqual(cdp.mocks.unexpected, []);
 	t.diagnostic('MCP moved a disposable character to Trash and restored its ID and saved State.');
+
+	await cdp.invoke('desktop_show');
+	await cdp.evaluate(`localStorage.setItem('pixeldoll.tips', '["customize","new-character"]')`);
+	const reloadCharactersForTip = async () => {
+		const previous = (await cdp.invoke('desktop_build')).rendererGeneration;
+		await cdp.send('Page.reload');
+		await until('Characters after reloading Studio', async () => {
+			try {
+				if ((await cdp.invoke('desktop_build')).rendererGeneration === previous) return false;
+				return cdp.evaluate(`(() => {
+					document.querySelector('[data-trail="toolbar.characters"]')?.click();
+					return !!document.querySelector('.customize-action');
+				})()`);
+			} catch (error) {
+				if (/TAURI_INTERNALS|Cannot find context|Execution context was destroyed/i.test(error.message)) return false;
+				throw error;
+			}
+		});
+	};
+	await reloadCharactersForTip();
+	assert.equal(await cdp.invoke('desktop_enabled'), true);
+	assert.equal(await cdp.evaluate(`Boolean(document.querySelector('[data-tip="ai-apps"]'))`), false);
+	await cdp.invoke('desktop_set_enabled', { enabled: false });
+	const tipVisible = () => cdp.evaluate(`Boolean(document.querySelector('[data-tip="ai-apps"]'))`);
+	await until('the AI apps tip while Desktop access is off', tipVisible);
+	await cdp.invoke('desktop_set_enabled', { enabled: true });
+	await until('the AI apps tip to disappear when access is enabled', async () => !(await tipVisible()));
+	await cdp.invoke('desktop_set_enabled', { enabled: false });
+	await reloadCharactersForTip();
+	await until('the AI apps tip after access is turned off', () => cdp.evaluate(`(() => {
+		const action = [...document.querySelectorAll('[data-tip="ai-apps"] button')]
+			.find((button) => button.textContent.trim() === 'Open AI apps');
+		if (!action) return false;
+		action.click();
+		return true;
+	})()`));
+	await until('the tip opens AI apps settings', () =>
+		cdp.evaluate(`Boolean(document.querySelector('.settings-panel[aria-label="AI apps"]'))`)
+	);
+	assert.equal(await cdp.invoke('desktop_enabled'), false, 'The tip never grants access.');
+	t.diagnostic('A saved character exposed AI apps discovery only while Desktop access was off.');
 });

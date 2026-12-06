@@ -1,6 +1,4 @@
-// Every AI model picker in one place: what each option is called, what it is good and bad at, which one we recommend and
-// in which order they are listed. The English words live under "modelPicker" in locales/en.json; edit both here to
-// reword, reorder or re-recommend a choice everywhere it is offered (each window, Settings and the cost estimate).
+// Studio's display and pricing helpers for the shared picker options in modelPickerOptions.ts.
 import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
 import type { Method } from '../lib/items/items.ts';
 import type { ItemFitMethod } from './create.ts';

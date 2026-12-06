@@ -53,11 +53,20 @@ export async function variationPlan(args: Args): Promise<Planned> {
 	const chosen = standingItemModels.find((option) => option === model);
 	if (!chosen) throw new AgentError('Choose a supported Try On model.');
 	const quote = itemVariationQuote(slot, count, false, chosen);
-	if (!quote)
+	if (!quote) {
+		const available =
+			args.dryRun === true
+				? standingItemModels.flatMap((option) => {
+						const counts = itemVariationQuote(slot, 1, false, option)?.counts;
+						return counts?.length ? [`${option}: ${counts.join(', ')}`] : [];
+					})
+				: [];
 		throw new AgentError(
-			'This category cannot be previewed with that count or model.',
+			'This category cannot be previewed with that count or model.' +
+				(available.length ? ` Available models and look counts: ${available.join(' / ')}.` : ''),
 			'unsupported'
 		);
+	}
 	const name = text(args.name) || nameFrom(prompt);
 	const batchId = crypto.randomUUID();
 	const price = {

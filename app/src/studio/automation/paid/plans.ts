@@ -79,7 +79,7 @@ import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
 import { currentItemDrawing } from '../../settingsDefaults.svelte.ts';
-import { modelChoice } from './modelGuidance.ts';
+import { modelChoice, type ModelGuidanceInputs } from './modelGuidance.ts';
 import { slotLabelMessage } from '../../slots.ts';
 import {
 	doc,
@@ -122,11 +122,7 @@ export interface Plan {
 	start: (start: Start) => Promise<void>;
 }
 
-export type Planned = ({ plan: Plan } | { blocked: Record<string, Json> }) & {
-	modelOptions?: Json;
-	modelFitRoutes?: Json;
-	moveMotionModel?: 'pixminimax' | 'skeleton-v3';
-};
+export type Planned = ({ plan: Plan } | { blocked: Record<string, Json> }) & ModelGuidanceInputs;
 export const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const warningsOf = (warnings: PreflightWarning[]) =>
 	warnings.map((warning) => ({ id: warning.id, text: warning.message }));

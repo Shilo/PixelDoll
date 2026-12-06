@@ -40,7 +40,10 @@ function fitGuidance(methods: Json | undefined) {
 				id,
 				model: MODEL_NAMES[route.model],
 				bestFor: english(route.detail),
-				tradeoff: english(route.con)
+				tradeoff: english(route.con),
+				...((id === 'measure-and-reuse' || id === 'measure-and-redraw') && {
+					measurement: 'Estimate Skeleton measures missing body joints before fitting.'
+				})
 			}
 		];
 	});
@@ -67,20 +70,18 @@ const workflows = {
 		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_candidate.'
 } satisfies Record<Kind, string>;
 
+export interface ModelGuidanceInputs {
+	modelOptions?: Json;
+	modelFitRoutes?: Json;
+	moveMotionModel?: 'pixminimax' | 'skeleton-v3';
+}
+
 /** Display context only. Keep it out of the price, quote hash and receipt. */
 export function modelGuidance(
 	kind: Kind,
 	price: Record<string, Json>,
 	perCallApproval: boolean,
-	{
-		modelOptions,
-		modelFitRoutes,
-		moveMotionModel
-	}: {
-		modelOptions?: Json;
-		modelFitRoutes?: Json;
-		moveMotionModel?: 'pixminimax' | 'skeleton-v3';
-	}
+	{ modelOptions, modelFitRoutes, moveMotionModel }: ModelGuidanceInputs
 ) {
 	const base = {
 		intent: workflows[kind],
@@ -126,7 +127,7 @@ export function modelGuidance(
 				...(moveMotionModel && {
 					motion: {
 						...modelChoice('move', moveMotionModel),
-						role: 'Generate source motion for the Skeleton V3 render.'
+						role: 'This plan generates source motion with this model before the Skeleton V3 render.'
 					}
 				}),
 				jointChecks:

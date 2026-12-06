@@ -1005,7 +1005,7 @@
 	{
 		"name": "create_character",
 		"title": "Create character",
-		"description": "Paid. Draw a new base body (Character V3) and register it in the chosen directions. dryRun true returns the estimate and validation only. Follow the returned activityId with get_activity. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
+		"description": "Paid. Draw and register a new base body using Character V3 only. If the user requires another character model, direct them to Studio before calling this tool. Use dryRun for the estimate, validation, and modelGuidance. Follow the returned activityId with get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["details"],
