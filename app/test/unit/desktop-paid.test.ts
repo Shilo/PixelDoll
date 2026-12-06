@@ -1118,7 +1118,8 @@ describe('desktop paid tools', () => {
 			await expect(cancel()).resolves.toEqual(expected);
 			expect(fixture.cancelQueuedScope).toHaveBeenCalledTimes(3);
 			expect(fixture.start).toHaveBeenCalledOnce();
-			expect(await paidBudget('client-a')).toMatchObject({ remaining: 3 });
+			// The stopped run was charged 1 of the 2 it reserved; the other one returns to the budget.
+			expect(await paidBudget('client-a')).toMatchObject({ remaining: 4 });
 			if (budget === 'automatic') {
 				revokePaidSession('client-a');
 				expect(invoke).toHaveBeenCalledWith('desktop_spending', {
@@ -2156,6 +2157,57 @@ describe('desktop paid tools', () => {
 			);
 			expect(budget).toMatchObject({ remaining: 3 });
 		});
+	});
+
+	test('a settled operation returns the part of its reservation it was not charged', async () => {
+		await approve('client-a', 5);
+		const failedPost = (activityScope: string, gens: number): JobRec => ({
+			id: `post-${activityScope}`,
+			label: 'Mock generation',
+			method: 'POST',
+			endpoint: '/create-character-v3',
+			params: {},
+			inputs: [],
+			requestHash: 'fixture',
+			state: 'failed',
+			attempts: 1,
+			nextAt: 0,
+			createdAt: 0,
+			submittedAt: 1,
+			jobs: [],
+			gens,
+			usd: 0,
+			activityScope
+		});
+		// A failed run whose one POST reported 0.5 generations keeps 0.5 of its 2 reserved.
+		fixture.start.mockImplementationOnce(async (options) => {
+			fixture.jobs = [failedPost(options!.receipt!.activityId, 0.5)];
+			throw new Error('Mock generation failed');
+		});
+		await start('client-a', 'fixture-3');
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 4.5 })
+		);
+		// A failed POST that reported no usage may still have been charged: the whole reservation stays spent.
+		fixture.start.mockImplementationOnce(async (options) => {
+			fixture.jobs = [failedPost(options!.receipt!.activityId, 0)];
+			throw new Error('Mock generation failed');
+		});
+		await start('client-a', 'fixture-4');
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).agentWork).toContainEqual(
+				expect.objectContaining({ requestId: 'fixture-4', outcome: 'stopped' })
+			)
+		);
+		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 2.5 });
+	});
+
+	test('a partial refund keeps the charge rounded up to hundredths', () => {
+		const grant = new Grant(4, 3);
+		grant.activate();
+		grant.reserve(2)!(0.501);
+		// The kept charge rounds up to the next hundredth, as debits do.
+		expect(grant.view().remaining).toBe(2.49);
 	});
 
 	test('uses hundredths for fractional debits without over-allocation', () => {

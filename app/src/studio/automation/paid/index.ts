@@ -1108,15 +1108,16 @@ function handler(
 					throw error;
 				}
 			} finally {
-				const { postInvoked, postCount, canceledBeforeSubmit, remainingSubmissionsStopped } =
-					closeScope();
-				if (!postInvoked) refund();
+				const { postCount, canceledBeforeSubmit, remainingSubmissionsStopped } = closeScope();
 				const jobs = queue
 					.snapshot()
 					.jobs.filter((job) => job.activityScope === receipt.activityId);
+				// The settled operation keeps only what it was charged; an unknown or unfinished charge keeps the maximum.
+				const charged = chargedForOperation(plan.maximum, postCount, jobs);
+				refund(charged);
 				let current: StoredReceipt;
 				try {
-					finishAutomatic?.(chargedForOperation(plan.maximum, postCount, jobs));
+					finishAutomatic?.(charged);
 					const records = requireReceiptRecords(await readReceipts());
 					current = requireReceipt(records[key]);
 					if (current.activityId !== receipt.activityId) throw damagedReceipt();
