@@ -46,7 +46,9 @@ try {
 		await page.getByRole('heading', { name: 'Adventurer copy', exact: true }).waitFor();
 		await page.getByRole('button', { name: 'Characters', exact: true }).click();
 		const setupTip = page.locator('[data-tip="ai-apps"]');
-		const snooze = page.getByRole('button', { name: 'Not now', exact: true });
+		const snooze = page
+			.locator('.cloud-reminder')
+			.getByRole('button', { name: 'Remind me later', exact: true });
 		await snooze.waitFor();
 		assert.equal(await setupTip.count(), 0);
 		await snooze.click();
