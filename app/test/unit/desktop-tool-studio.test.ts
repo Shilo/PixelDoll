@@ -22,7 +22,7 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 			loading: false,
 			error: '',
 			variants: {},
-			items: {},
+			items: {} as Record<string, string | null>,
 			drafts: {} as Record<string, string>,
 			undo: [] as { label: Message }[],
 			redo: [] as { label: Message }[]
