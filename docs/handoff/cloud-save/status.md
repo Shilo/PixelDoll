@@ -13,9 +13,21 @@ The [owner checklist](owner-checklist.md) tracks the completed rollout and remai
 
 PixelDoll 2.1.23 added **Settings → Trash → Recover from cloud**. On the deployed site, a disposable Dropbox character recovered a deleted item, a deleted State and the full character after its local Trash entry was removed. All three recoveries reached a second browser profile. A local library backup skipped an identical character, rejected a corrupt ZIP and restored changed content as a separate copy. The original test character remained intact. [Pages deployment](https://github.com/Shilo/PixelDoll/actions/runs/47625614377)
 
-A GitHub team writer also recovered a whole character after clearing its local Trash entry. GitHub received the restored character in a commit to an isolated folder in the private test repository. Google Drive passed authenticated backup and sync checks on the deployed site before this release. A later authenticated adapter test used the deployed token Worker and an isolated folder in real Google Drive. It restored a deleted item while preserving a newer character name, recovered a synced character deletion on a clean device, verified the artwork, and synced the result to a second device. The disposable folder was moved to Drive Trash. A final check of the deployed Drive recovery UI in Edge remains open.
+A GitHub team writer also recovered a whole character after clearing its local Trash entry. GitHub received the restored character in a commit to an isolated folder in the private test repository. Google Drive passed authenticated backup and sync checks on the deployed site before this release. A later authenticated adapter test used the deployed token Worker and an isolated folder in real Google Drive. It restored a deleted item while preserving a newer character name, recovered a synced character deletion on a clean device, verified the artwork, and synced the result to a second device. The disposable folder was moved to Drive Trash. The deployed Drive recovery UI in Edge passed a later check described below.
 
 The Drive browser regression completes the same full-character round trip with a simulated provider. It observes the deletion on a second profile, recovers the character from a clean profile, and waits for it to return to the second profile while preserving that profile's existing character. [Browser check](https://github.com/Shilo/PixelDoll/actions/runs/47630357214/job/146021288178)
+
+## Production recovery qualification on 2026-12-06
+
+The public build from `52170089b` passed selective Drive recovery across two Edge profiles. A copied test character’s deleted cape propagated to the second profile. Restoring it from Cloud Sync kept the newer character name and restored the item on both profiles. All 62 checked cape artwork blobs decoded to matching pixels.
+
+After the test character was moved to Trash, a disposable Edge profile was cleared and reauthorized with the spare Drive account. It recovered the five live pilot characters, then restored the earlier version of the deleted character from cloud history. The other profile received that version with all ten equipment items and matching artwork. The test character was moved back to Trash on both profiles.
+
+All 27 Chromium, Firefox and mixed-browser Cloud Sync tests passed with simulated providers. The Windows WebKit IndexedDB artwork probe passed. The Drive recovery and Dropbox generation cases still failed on Windows WebKit after a rerun. All 13 Linux WebKit cases passed, including the two flows that failed in Windows WebKit. The Linux production build passed the distribution guard. Safari and installed iOS still need physical-device qualification.
+
+Dropbox sign-in returned to the installed Chrome web app on the Android 36 emulator. The app restored the pilot character. A rename from Android reached desktop Edge, and restoring the original name in Edge synced back to Android.
+
+The Dropbox App Console still showed “Awaiting review pending app eligibility.” All four authentication Worker routes accepted production-origin preflight requests.
 
 ## Production candidate verification on 2026-12-05
 
