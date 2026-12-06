@@ -134,6 +134,8 @@ const decide_item_fix: ToolHandler = async (args, signal, session) => {
 		throw new AgentError('Decide it in the PixelDoll tab that runs the jobs.', 'needs_user');
 	if (moveInProgress()) throw new AgentError('Studio is busy. Check get_activity.', 'busy');
 	checkAbort(signal);
+	// Studio starts Moves the user queued behind this review once it is decided; each runs under its own approval.
+	const queuedMoves = moving.queued.length;
 	if (!(await resolveRepairReview(keep, keepFailed)))
 		throw new AgentError(
 			!keep && moving.repairApplied
@@ -141,14 +143,21 @@ const decide_item_fix: ToolHandler = async (args, signal, session) => {
 				: (jobError(moving.error) ?? 'The item fix review was not decided. Check get_activity.'),
 			'busy'
 		);
+	const outcome = keep ? 'saved' : 'discarded';
+	const { recordFixDecision } = await import('./paid/index.ts');
+	await recordFixDecision(activityId, outcome);
 	return {
 		data: {
 			characterId,
 			activityId,
 			itemId: review.clip.out.id,
 			moveId: spec.id,
-			outcome: keep ? 'saved' : 'discarded',
-			...(keep && keepFailed && review.failed?.length && { keptFailedViews: review.failed })
+			outcome,
+			...(keep && keepFailed && review.failed?.length && { keptFailedViews: review.failed }),
+			...(queuedMoves && {
+				resumedQueuedMoves: queuedMoves,
+				note: `Studio now starts the ${queuedMoves === 1 ? 'Move' : `${queuedMoves} Moves`} already queued behind this review. They were approved separately; follow them with get_activity.`
+			})
 		}
 	};
 };

@@ -84,6 +84,8 @@ type Request = {
 	/** Set when the prompt never reached the user; not a refusal. */
 	error?: { code: 'not_ready'; message: string };
 	generations: number;
+	/** The part of generations left from the budget it replaces. */
+	carried?: number;
 	approxUsd?: number;
 	usdBasis: ReturnType<typeof accountUsd>['usdBasis'];
 };
@@ -126,7 +128,7 @@ const BUDGET_NEXT: Partial<Record<Request['answer'], string>> = {
 	pending:
 		'Wait for the answer with get_activity and this activityId. Start nothing until it is allowed.',
 	allowed:
-		'Start the priced call as its dry run said. This budget also covers later starts until it runs out or expires.',
+		'Start the priced call as its dry run said. This budget also covers later starts until it runs out or expires; a later request adds to what is left.',
 	denied:
 		'The user declined. Stop, tell them what was not made, and ask before requesting spending again.',
 	timeout: 'The user did not answer in time. Ask whether to request this budget again.'
@@ -194,11 +196,22 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			'Enter a budget from 0.01 to 500 generations, with up to two decimal places.'
 		);
 	}
-	const { usd, usdBasis } = accountUsd(generations);
+	// What is left of the active budget carries into the new one, so asking again never drops money the user approved.
+	// It is held out of the current budget while the user decides, so the total they see is never also spent meanwhile.
+	const left = budgetView(scope);
+	const held = left.active
+		? Math.floor(Math.min(left.remaining, MAX_GENERATIONS - generations) * 100 + 1e-6) / 100
+		: 0;
+	const release = held > 0 ? scope.grant?.reserve(held) : undefined;
+	const carried = release ? held : 0;
+	const total = Math.round((generations + carried) * 100) / 100;
+	if (carried) grant = new Grant(grant.revision, total);
+	const { usd, usdBasis } = accountUsd(total);
 	const request: Request = {
 		activityId: crypto.randomUUID(),
 		answer: 'pending',
-		generations,
+		generations: total,
+		...(carried && { carried }),
 		...(usd !== undefined && { approxUsd: usd }),
 		usdBasis
 	};
@@ -218,6 +231,8 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 	const finish = () => {
 		stopWatching();
 		scope.pending = undefined;
+		// Allowed: the held part moved into the new budget, which replaced the old one. Otherwise it returns to it.
+		release?.();
 	};
 	const activate = (automatic?: SpendingRequest) => {
 		scope.automatic?.close();
@@ -240,7 +255,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				spending = await requestSpending(
 					id,
 					request.activityId,
-					generations,
+					total,
 					clientLabel,
 					grant.revision,
 					app.key,
@@ -267,7 +282,8 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			{
 				id: request.activityId,
 				purpose,
-				generations,
+				generations: total,
+				...(carried && { carried }),
 				usd: request.approxUsd,
 				clientLabel,
 				...(pendingSpending && {
@@ -886,16 +902,20 @@ function handler(
 			quote
 		};
 		// A fresh server-made id for this start, so small models never invent sequential ones. Starts still accept any v4 id.
-		if (dryRun)
+		if (dryRun) {
+			// The current budget, so a dry run it already covers starts without asking the user again.
+			const { request: _request, ...budget } = budgetView(scope);
 			return {
 				data: {
 					started: false,
 					dryRun: true,
 					...price,
 					...(pending ?? { requestId: crypto.randomUUID() }),
+					...(!singleUse && { budget }),
 					modelGuidance: modelGuidance(kind, plan.price, singleUse, result)
 				}
 			};
+		}
 		// Compare before preflight, approval or reservation: a stale quote must not touch the budget.
 		if (args.expectedQuote !== quote)
 			return {
@@ -975,7 +995,7 @@ function handler(
 		const refund = grant.reserve(plan.maximum);
 		if (!refund)
 			throw new AgentError(
-				`${needs} The budget has ${left} left, short by ${Math.round((plan.maximum - left) * 100) / 100}. Request a new budget for this and the remaining work; it replaces the current one. Nothing started.`,
+				`${needs} The budget has ${left} left, short by ${Math.round((plan.maximum - left) * 100) / 100}. Request a budget for this and the remaining work; it adds to what is left. Nothing started.`,
 				'budget'
 			);
 		const finishAutomatic = automatic?.begin();
@@ -1181,6 +1201,19 @@ export async function requireDraftOwner(activityId: string | undefined, session?
 		`This draft belongs to paid work another connection started (activityId ${activityId}). ${current ? controlHint(current) : 'Ask the user to check PixelDoll Activity.'}`,
 		current && inProgress(current) ? 'not_ready' : 'needs_user'
 	);
+}
+
+/** A decided item fix review is its receipt's outcome: a keep may publish only the views that passed, which the
+ *  every-priced-facing saved rule would read as discarded once the review is gone. */
+export async function recordFixDecision(activityId: string, outcome: 'saved' | 'discarded') {
+	await db.update<Record<string, unknown>>('projects', RECEIPTS, (value) => {
+		const rows = requireReceiptRecords(value);
+		const entry = Object.entries(rows).find(
+			([, row]) => isStoredReceipt(row) && row.activityId === activityId
+		);
+		if (!entry || (entry[1] as StoredReceipt).kind !== 'equipment') return rows;
+		return { ...rows, [entry[0]]: { ...(entry[1] as StoredReceipt), outcome } };
+	});
 }
 
 /** Activity IDs with an open control prompt, so one operation never shows two. */

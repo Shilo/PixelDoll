@@ -7,12 +7,14 @@ const studio = vi.hoisted(() => ({
 	queue: { role: 'leader' },
 	busy: false,
 	resolveRepairReview: vi.fn(),
-	requireDraftOwner: vi.fn()
+	requireDraftOwner: vi.fn(),
+	recordFixDecision: vi.fn()
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({ queue: studio.queue }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
-	requireDraftOwner: studio.requireDraftOwner
+	requireDraftOwner: studio.requireDraftOwner,
+	recordFixDecision: studio.recordFixDecision
 }));
 vi.mock('../../src/lib/i18n.ts', () => ({ displayMessage: String }));
 vi.mock('../../src/studio/model.ts', () => ({ plainReason: (reason: string) => reason }));
@@ -46,7 +48,8 @@ beforeEach(() => {
 		projectId: 'rig-one',
 		repairReview: review(),
 		repairApplied: false,
-		error: ''
+		error: '',
+		queued: []
 	});
 });
 
@@ -78,10 +81,18 @@ test('keeps or discards only the reviewed fix, through Studio’s own review', a
 		data: { itemId: 'helmet', moveId: 'walk', outcome: 'saved' }
 	});
 	expect(studio.resolveRepairReview).toHaveBeenLastCalledWith(true, false);
-	await expect(decide({ decision: 'discard' })).resolves.toMatchObject({
-		data: { outcome: 'discarded' }
+	// The decision is the receipt's outcome: a keep of only the passing views must not later read as discarded.
+	expect(studio.recordFixDecision).toHaveBeenLastCalledWith('paid:fix', 'saved');
+	// Studio then starts Moves the user queued behind the review; the result says so.
+	studio.moving.queued = [{}, {}];
+	const discarded = await decide({ decision: 'discard' });
+	expect(discarded.data).toMatchObject({
+		outcome: 'discarded',
+		resumedQueuedMoves: 2,
+		note: expect.stringContaining('2 Moves already queued')
 	});
 	expect(studio.resolveRepairReview).toHaveBeenLastCalledWith(false, false);
+	expect(studio.recordFixDecision).toHaveBeenLastCalledWith('paid:fix', 'discarded');
 
 	// A fix that changed since it was reviewed is refused without deciding anything.
 	(studio.moving.repairReview as ReturnType<typeof review>).replacement[1] = frame(9);
@@ -133,4 +144,5 @@ test('refuses a fix Studio started, another connection’s fix, and a decision S
 			'client-a'
 		)
 	).rejects.toMatchObject({ code: 'busy' });
+	expect(studio.recordFixDecision).not.toHaveBeenCalled();
 });

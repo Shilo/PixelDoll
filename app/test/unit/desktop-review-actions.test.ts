@@ -9,6 +9,7 @@ import { AgentError, SENT_CHARGE_NOTE } from '../../src/studio/automation/contra
 import type { Gen } from '../../src/studio/state.svelte.ts';
 
 const studio = vi.hoisted(() => ({
+	missingCoverage: vi.fn(),
 	doc: { id: 'rig-one' },
 	opening: '',
 	gens: [] as Gen[],
@@ -40,6 +41,10 @@ vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 vi.mock('../../src/lib/store/project.ts', () => ({ loadProject: studio.loadProject }));
 vi.mock('../../src/lib/rig/setup.ts', () => ({ setupRedoMoves: () => [] }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({}));
+vi.mock('../../src/studio/automation/freeTools.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../src/studio/automation/freeTools.ts')>()),
+	missingCoverage: studio.missingCoverage
+}));
 vi.mock('../../src/studio/itemGeneration.ts', () => ({ clipItemOffer: studio.clipItemOffer }));
 vi.mock('../../src/studio/settingsDefaults.svelte.ts', () => ({
 	currentItemDrawing: () => 'sheet'
@@ -93,9 +98,13 @@ test('accepts only the unsaved review draft on the explicitly named character', 
 	).rejects.toMatchObject({ code: 'not_found' });
 	expect(studio.acceptGen).not.toHaveBeenCalled();
 	studio.acceptGen.mockResolvedValue(true);
+	// The moves the saved item still lacks, so its next steps pose it with real ids.
+	const missingCoverage = [{ itemId: 'draft-one', moveId: 'walk', directions: ['south'] }];
+	studio.missingCoverage.mockResolvedValue({ missingCoverage });
 	await expect(reviewActions.accept_draft(args, signal())).resolves.toEqual({
-		data: { saved: true, itemId: 'draft-one', characterId: 'rig-one', basis }
+		data: { saved: true, itemId: 'draft-one', characterId: 'rig-one', basis, missingCoverage }
 	});
+	expect(studio.missingCoverage).toHaveBeenCalledWith('rig-one', 'draft-one');
 	expect(studio.acceptGen).toHaveBeenCalledWith(gen, false, undefined, true, {
 		draft: gen.draft,
 		phase: 'review'

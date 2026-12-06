@@ -12,7 +12,7 @@ import {
 	saveStateJointFit,
 	stateJointFitTarget
 } from '../../stateJointFit.ts';
-import { AgentError } from '../contract.ts';
+import { AgentError, notOpenCharacter } from '../contract.ts';
 import { changed, characterTarget, text, type Planned } from './plans.ts';
 
 type Args = Record<string, unknown>;
@@ -21,10 +21,11 @@ function refusal(error: LocalizedError) {
 	const key = error.translation.key;
 	if (key === 'stateGeneration.connect') return new AgentError(error.message, 'needs_user');
 	if (key === 'stateGeneration.changed') return changed();
+	// Studio's Fit joints refuses the same way, so sending the user there would be a dead end.
 	if (key === 'stateGeneration.unfinished')
 		return new AgentError(
-			'Earlier joint checks for this State stopped and are never resent. Ask the user to fit its joints from Moves in Studio.',
-			'needs_user'
+			'Every joint check for this State stopped earlier, and stopped checks are never resent, so this State cannot be measured again here or in Studio. Tell the user; to show an item on it, give that item its own frames with pose_equipment (moveId: the stateId).',
+			'unsupported'
 		);
 	return new AgentError(error.message, 'unsupported');
 }
@@ -37,11 +38,8 @@ const nothing = (stateId: string, reason: string) => ({
 export async function stateFitPlan(args: Args): Promise<Planned> {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	// Studio measures and saves joints on the open character only.
-	if (doc.id !== characterId || openingProjectId())
-		throw new AgentError(
-			`"${characterId}" is not the open character. Call open_character first.`,
-			'invalid'
-		);
+	if (openingProjectId()) throw changed();
+	if (doc.id !== characterId) throw notOpenCharacter(characterId);
 	const stateId = text(args.stateId);
 	const clip = rec.manifest.rig.animations.find(
 		(entry) => entry.id === stateId && clipKind(entry) === 'state'
@@ -74,15 +72,34 @@ export async function stateFitPlan(args: Args): Promise<Planned> {
 		if (error instanceof LocalizedError) throw refusal(error);
 		throw error;
 	}
-	if (!quote.generations)
+	if (!quote.generations) {
+		if (quote.checks.some(({ status }) => status === 'running'))
+			return {
+				blocked: {
+					stateId,
+					checksRunning: true,
+					generations: 0,
+					reason:
+						'Earlier joint checks for this State are still running. Wait with get_activity, then dry run again: finished checks are reused at no charge.'
+				}
+			};
+		// Every check left already finished and was paid for: Studio reuses them without a request, so no approval is needed.
+		try {
+			await saveStateJointFit(await measureStateJoints(quote));
+		} catch (error) {
+			if (error instanceof LocalizedError) throw refusal(error);
+			throw error;
+		}
 		return {
 			blocked: {
 				stateId,
-				eligible: false,
+				saved: true,
+				generations: 0,
 				reason:
-					'The joint checks for this State already ran or are running, so fitting it costs nothing more. Ask the user to fit its joints from Moves in Studio.'
+					'Its joint checks had already finished, so their joints were saved now. Nothing was sent or charged.'
 			}
 		};
+	}
 	// A stopped check is never resent: its facing stays without joints.
 	const directions = quote.checks
 		.filter(({ status }) => status !== 'stopped')

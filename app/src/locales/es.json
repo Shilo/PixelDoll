@@ -4573,6 +4573,7 @@
 		},
 		"usdEstimate": "Equivale a unos {usd} según el plan mensual",
 		"budgetScope": "Este presupuesto para {app} cubre varias solicitudes de pago en la misma sesión durante un máximo de 15 minutos.",
+		"budgetCarried": "Incluye {gens} generaciones que quedan del presupuesto actual para {app}, al que este reemplaza.",
 		"pixelLabSpending": "Gasto en PixelLab",
 		"autoApproveFuture": "Aprobar automáticamente las solicitudes futuras",
 		"autoApproveScope": "Todas las apps de IA conectadas, hasta el límite diario",

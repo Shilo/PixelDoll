@@ -878,7 +878,7 @@ test('overview reports the current budget without reading generation receipts', 
 			recolor: expect.stringMatching(/colors.*set_color.*save_outfit/)
 		},
 		studioOnly: studioOnlyFor(),
-		next: [{ tool: 'list_characters' }]
+		next: [{ tool: 'list_characters' }, { tool: 'create_character', args: { dryRun: true } }]
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
 	expect(paidActivity).not.toHaveBeenCalled();
@@ -948,6 +948,12 @@ test('a #rrggbb recolor near the color a material already shows says the change 
 		signal
 	);
 	expect(darker.data).not.toHaveProperty('note');
+	// A reset, then a repeat of it, made no pick by value: no tone advice, and the repeat changed nothing.
+	const reset = { characterId: doc.id, material: 'cape_red_1' };
+	expect((await callTool('set_color', reset, signal)).data).not.toHaveProperty('note');
+	const again = await callTool('set_color', reset, signal);
+	expect(again.data).toMatchObject({ changed: false });
+	expect(again.data).not.toHaveProperty('note');
 	doc.variants = {};
 });
 
@@ -1474,6 +1480,33 @@ test('an export names the worn item moves it has no frames for and prices posing
 			tool: 'pose_equipment',
 			why: expect.stringContaining('never estimate'),
 			args: expect.objectContaining({ itemId: item.id, dryRun: true })
+		})
+	);
+});
+
+test('a saved item names only its own missing moves, so its next step poses it with real ids', async () => {
+	const project = structuredClone(await openDemoFixture());
+	const [other, item] = project.manifest.items.filter(
+		({ id, status }) => id !== project.manifest.rig.baseItem && status === 'accepted'
+	);
+	for (const layer of [...item.layers, ...other.layers]) delete layer.cells?.walk?.south;
+	exportSource.mockResolvedValue({
+		id: doc.id,
+		project,
+		look: { items: { [item.slot]: item.id, [other.slot]: other.id }, variants: {} }
+	});
+	const { data } = await callTool(
+		'inspect_item',
+		{ characterId: doc.id, itemId: item.id, move: 'walk', directions: ['south'], frames: [0] },
+		new AbortController().signal
+	);
+	const gaps = (data as { missingCoverage: { itemId: string; moveId: string }[] }).missingCoverage;
+	expect(gaps[0]).toMatchObject({ itemId: item.id, moveId: 'walk' });
+	expect(gaps.every(({ itemId }) => itemId === item.id)).toBe(true);
+	expect((data as { next: unknown[] }).next).toContainEqual(
+		expect.objectContaining({
+			tool: 'pose_equipment',
+			args: { characterId: doc.id, itemId: item.id, moveId: 'walk', dryRun: true }
 		})
 	);
 });

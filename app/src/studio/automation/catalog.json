@@ -546,7 +546,7 @@
 	{
 		"name": "set_color",
 		"title": "Set color",
-		"description": "Recolor a material of the open character by exact palette ramp: a variant it stores, a swatch name, \"#rrggbb\" (the material's new average tone, shading kept; compare it with its color in inspect_character colors), \"tint:<swatch or #rrggbb>\" (shading kept, hue replaced), or omit variant to restore the material default. One undo step.",
+		"description": "Recolor a material of the open character by exact palette ramp: a variant it stores, a swatch name, \"#rrggbb\" (the material's new average tone, shading kept; compare it with its color in inspect_character colors), \"tint:<swatch or #rrggbb>\" (shading kept, hue replaced), or omit variant to restore the material default. A shade such as dark red is no swatch: pass a #rrggbb (for example #7a1c1c) or the nearest swatch (crimson). One undo step.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["material", "characterId"],
@@ -982,7 +982,7 @@
 	{
 		"name": "request_budget",
 		"title": "Request a generation budget",
-		"description": "Request approval for PixelLab generations for this AI connection. The user's auto-approval policy can allow it immediately. Otherwise PixelDoll prompts for up to five minutes. Follow the returned activityId in get_activity. After one refusal, ask the user before requesting again; after two refusals or timeouts, this connection cannot request spending until the user reconnects this AI app.",
+		"description": "Request approval for PixelLab generations for this AI connection. The user's auto-approval policy can allow it immediately. Otherwise PixelDoll prompts for up to five minutes. Follow the returned activityId in get_activity. A new approval adds to what is left of the current budget; the user sees the total. After one refusal, ask the user before requesting again; after two refusals or timeouts, this connection cannot request spending until the user reconnects this AI app.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["generations", "purpose"],
@@ -1420,7 +1420,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon. Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Then use render_frames with review true before accept_move or discard_move with its candidateId.",
+		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the move in prompt. Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Then use render_frames with review true before accept_move or discard_move with its candidateId.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1433,7 +1433,7 @@
 				"action": {
 					"type": "string",
 					"enum": ["idle", "walk", "run", "slash", "hurt", "death", "cast"],
-					"description": "Template action for a new move. The character must not have it yet; to redraw one it has, use redraw."
+					"description": "Template action for a new move; slash is a melee swing. For a move no template fits (a bow shot, a throw), omit it and use prompt. The character must not have it yet; to redraw one it has, use redraw."
 				},
 				"prompt": {
 					"type": "string",
@@ -2490,7 +2490,7 @@
 	{
 		"name": "accept_state",
 		"title": "Save a reviewed State",
-		"description": "Save the State you reviewed with review_state. Free: no new PixelLab charge. It does not measure the State's joints: when jointFitNeeded is true, price that with fit_state_joints, or worn items without frames for the State stay hidden on it.",
+		"description": "Save the State you reviewed with review_state. Free: no new PixelLab charge. It does not measure the State's joints: when jointFitNeeded is true, price that with fit_state_joints, or worn items that follow a joint and have no frames for the State stay hidden on it.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2590,7 +2590,7 @@
 	{
 		"name": "decide_item_fix",
 		"title": "Keep or discard an item fix",
-		"description": "Decide an item fix you reviewed with review_item_fix: keep saves the fixed frames, discard keeps the current ones. Free: no new PixelLab charge; discarded generations stay spent.",
+		"description": "Decide an item fix you reviewed with review_item_fix: keep saves the fixed frames, discard keeps the current ones. Free: it starts nothing new and discarded generations stay spent. Moves already queued in Studio behind this review then continue under their own approval (resumedQueuedMoves).",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2633,7 +2633,7 @@
 	{
 		"name": "fit_state_joints",
 		"title": "Measure a State's joints",
-		"description": "Paid. Measure the joints of a saved State that create_state or Studio drew, as Studio does when it saves one, so worn items without frames for that State show on it and line up with the body. Estimate Skeleton checks each drawn facing that lacks joints; the joints are saved when the checks finish, with nothing to review. A State that needs no fit returns nothingToMeasure and spends nothing. modelGuidance explains the model, the cost and skipping it. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is saved.",
+		"description": "Paid. Measure the joints of a saved State that create_state or Studio drew, as Studio does when it saves one, so worn items that follow a joint (inspect_character items follow mode not off) and have no frames for that State show on it and line up with the body; an item whose follow is off needs pose_equipment there. Estimate Skeleton checks each drawn facing that lacks joints; the joints are saved when the checks finish, with nothing to review. A State that needs no fit returns nothingToMeasure and spends nothing. When every check left already finished (paid earlier), even a dry run saves their joints at no charge and returns saved true. modelGuidance explains the model, the cost and skipping it. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is saved.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

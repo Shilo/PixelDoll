@@ -4573,6 +4573,7 @@
 		},
 		"usdEstimate": "Entspricht ca. {usd} im Monatstarif",
 		"budgetScope": "Dieses Budget für {app} gilt in derselben Sitzung bis zu 15 Minuten lang und kann für mehrere kostenpflichtige Anfragen genutzt werden.",
+		"budgetCarried": "Enthält {gens} Gen., die vom aktuellen Budget für {app} übrig sind. Dieses Budget ersetzt es.",
 		"pixelLabSpending": "PixelLab-Ausgaben",
 		"autoApproveFuture": "Künftige Anfragen automatisch genehmigen",
 		"autoApproveScope": "Für alle verbundenen KI-Apps bis zum Tageslimit",

@@ -39,8 +39,8 @@ export function stateOutcome(
 }
 
 /** A paid joint fit's outcome from the saved State: saved once a priced facing has joints measured on its current art.
- *  Checks that all settled without a saved fit failed (no usable joints, or the State changed). Undefined while it runs
- *  or when a job was lost or canceled: the shared rules then decide. */
+ *  Settled checks without a saved fit failed when none gave usable joints, and stopped when a finished one was never
+ *  saved. Undefined while it runs or when a job was lost or canceled: the shared rules then decide. */
 export function stateFitOutcome(
 	record: Pick<StoredProject, 'manifest'> | null | undefined,
 	stateId: string | undefined,
@@ -61,5 +61,15 @@ export function stateFitOutcome(
 	)
 		return 'saved';
 	if (running || !jobs.length) return undefined;
-	return jobs.every((job) => job.state === 'done' || job.state === 'failed') ? 'failed' : undefined;
+	if (!jobs.every((job) => job.state === 'done' || job.state === 'failed')) return undefined;
+	// Studio records a finished check whose joints it could not use on the body; a finished check it never recorded was
+	// not saved yet (a reload or a changed State), and a new fit reuses it at no charge.
+	const unusable = (job: JobRec) =>
+		job.state === 'failed' ||
+		!!body?.provenance.some(
+			(source) =>
+				source.requestHash === `sha256:${job.requestHash}` &&
+				source.produced.some((cell) => cell.startsWith(`${stateId}/`))
+		);
+	return jobs.every(unusable) ? 'failed' : 'stopped';
 }

@@ -8,7 +8,7 @@ import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
 import { doc, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { isEditableCharacter, type ToolResult } from './contract.ts';
-import { DIRECTION_WORDS, type NextStep } from './next.ts';
+import { DIRECTION_WORDS, NEW_CHARACTER, type NextStep } from './next.ts';
 import { studioOnlyFor } from './studioOnly.ts';
 import { isListed, unavailableTools, type ToolTransport } from './toolCatalog.ts';
 
@@ -37,7 +37,7 @@ const TIPS: [tool: string, tip: string][] = [
 	],
 	[
 		'fit_state_joints',
-		'After accept_state, fit_state_joints measures the State’s joints (paid), as Studio does on save, so worn items without frames for it show on it.'
+		'After accept_state, fit_state_joints measures the State’s joints (paid), as Studio does on save, so worn items that follow a joint and have no frames for it show on it.'
 	]
 ];
 
@@ -45,17 +45,21 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 	const start = `dryRun true${has('request_budget') ? ' -> request_budget' : ''} -> same call with expectedQuote and the dry run's requestId -> get_activity`;
 	return {
 		create: `create_character ${start} -> open_character`,
-		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles. Outcome saved: it passed checks and is already saved and worn (inspect_item itemId). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
-		animate: `add_move ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each item in equipmentToPose, one at a time (paid, same steps) -> export`,
+		...(has('request_budget') && {
+			budget:
+				'Price each part you plan with its free dry run, then you may request_budget once for their sum, within what the user allows. A dry run the approved budget covers starts without another request; a new request adds to what is left'
+		}),
+		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles, once per piece the user named. Outcome saved: it passed checks and is already saved and worn (inspect_item itemId). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
+		animate: `add_move (action is a template: idle, walk, run, slash for a melee swing, hurt, death or cast; for anything else, such as shooting a bow, omit action and describe it in prompt) ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each item in equipmentToPose, one at a time (paid, same steps) -> export`,
 		fix: `render_frames the move to find the facing -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: review_item_fix -> decide_item_fix keep or discard with its candidateId. Only whole item layers, never single pixels or the body. Never use add_move redraw or create_item to fix one item`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
 		...(has('create_state') && {
-			state: `create_state ${start} until outcome review -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and worn items without frames for the State stay hidden on it) -> render_frames move stateId`
+			state: `create_state ${start} until outcome review -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames move stateId`
 		}),
 		...(has('set_color') && {
 			recolor:
-				'inspect_character section colors (owner is the item or body each material colors; items list their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:) -> render_frames to show it -> save_outfit to keep the look'
+				'inspect_character section colors (owner is the item or body each material colors; items list their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:; for a shade like dark red, a #rrggbb darker than its color) -> render_frames to show it -> save_outfit to keep the look'
 		}),
 		capture: `render_frames characterId, optional move (omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
 		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery === 'folder' ? '. Omit delivery to save to the approved folder; use picker only when the user asks to choose a location' : `${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker`}; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads`
@@ -84,9 +88,10 @@ export async function overview(
 					tool: 'inspect_character',
 					why: 'Read slots, items, moves and directions of the open character.',
 					args: { characterId: open.id }
-				}
+				},
+				NEW_CHARACTER
 			]
-		: [{ tool: 'list_characters', why: 'Find a character to work on.' }];
+		: [{ tool: 'list_characters', why: 'Find a character to work on.' }, NEW_CHARACTER];
 	return {
 		data: {
 			app: 'PixelDoll',
@@ -107,7 +112,7 @@ export async function overview(
 			tips: TIPS.filter(([tool]) => has(tool)).map(([, tip]) => tip),
 			unavailableTools: unavailableTools(transport),
 			studioOnly: studioOnlyFor(),
-			next: next as unknown as ToolResult['data']
+			next: next.filter((step) => has(step.tool)) as unknown as ToolResult['data']
 		}
 	};
 }

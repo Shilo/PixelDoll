@@ -25,6 +25,7 @@ import {
 	paidBudget,
 	paidTools,
 	reconcilePaidActivity,
+	recordFixDecision,
 	requireDraftOwner,
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
@@ -222,9 +223,21 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+/** What is left of the session's active budget, which a new request adds to. */
+const carriedFrom = async (session: string) => {
+	const budget = await paidBudget(session);
+	return budget.active ? budget.remaining : 0;
+};
+
 async function request(session: string, generations: number) {
+	const carried = await carriedFrom(session);
 	await paidTools.request_budget({ generations, purpose: 'Draw a knight' }, signal(), session);
-	expect(visible).toMatchObject({ purpose: 'Draw a knight', generations, clientLabel: 'AI app' });
+	expect(visible).toMatchObject({
+		purpose: 'Draw a knight',
+		generations: generations + carried,
+		clientLabel: 'AI app'
+	});
+	expect(visible?.carried).toBe(carried || undefined);
 	return visible!.id;
 }
 
@@ -527,11 +540,12 @@ test.each(['allowed', 'timeout', 'canceled'] as const)(
 );
 
 async function approve(session = 'client-a', generations = 5) {
+	const total = generations + (await carriedFrom(session));
 	answerApproval(await request(session, generations), true);
 	await vi.waitFor(async () =>
 		expect((await paidActivity(session)).budget).toMatchObject({
 			active: true,
-			remaining: generations
+			remaining: total
 		})
 	);
 }
@@ -1241,6 +1255,37 @@ describe('desktop paid tools', () => {
 		await expect(start('client-a')).resolves.toMatchObject({ data: { started: true } });
 	});
 
+	test('a new budget adds what is left of the active one, held aside until the user answers', async () => {
+		await approve('client-a', 5);
+		await start('client-a');
+		// The reply's next can skip request_budget: the dry run reports the budget that covers it.
+		const { data: dry } = await paidTools.create_character(
+			{ details: 'A green knight', dryRun: true },
+			signal(),
+			'client-a'
+		);
+		expect(dry).toMatchObject({ maxGenerations: 2, budget: { active: true, remaining: 3 } });
+		expect(dry).not.toHaveProperty('budget.request');
+
+		await paidTools.request_budget(
+			{ generations: 4, purpose: 'Draw a knight' },
+			signal(),
+			'client-a'
+		);
+		expect(visible).toMatchObject({ generations: 7, carried: 3 });
+		expect(await paidBudget('client-a')).toMatchObject({
+			remaining: 0,
+			request: { generations: 7, carried: 3 }
+		});
+		// Declined: the held part returns to the budget it came from.
+		expect(answerApproval(visible!.id, false)).toBe(true);
+		await vi.waitFor(async () =>
+			expect(await paidBudget('client-a')).toMatchObject({ active: true, remaining: 3 })
+		);
+		await approve('client-a', 4);
+		expect(await paidBudget('client-a')).toMatchObject({ approved: 7, remaining: 7 });
+	});
+
 	test('two refusals name the reconnect that lifts them', async () => {
 		for (let i = 0; i < 2; i++) {
 			const id = await request('client-a', 5);
@@ -1391,7 +1436,7 @@ describe('desktop paid tools', () => {
 		);
 		await start('client-a', 'fixture-2');
 		await expect(start('client-a', 'fixture-3')).rejects.toThrow(
-			/needs up to 2 generations\. The budget has 0 left, short by 2\. Request a new budget/
+			/needs up to 2 generations\. The budget has 0 left, short by 2\. Request a budget .* adds to what is left/
 		);
 		expect(fixture.start).toHaveBeenCalledTimes(2);
 	});
@@ -1679,6 +1724,22 @@ describe('desktop paid tools', () => {
 		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
 	});
 
+	test('a decided item fix keeps its outcome, even when a keep saved only the views that passed', async () => {
+		await approve();
+		const { data } = await paidTools.pose_equipment(
+			await quoted('pose_equipment', { itemId: 'hat', moveId: 'walk' }),
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		const receipt = async () => (await paidActivity('client-a', [activityId])).agentWork[1];
+		// No saved provenance for the priced facing: without the decision it would never read as saved.
+		await vi.waitFor(async () => expect(await receipt()).toMatchObject({ outcome: 'stopped' }));
+		await recordFixDecision(activityId, 'saved');
+		expect(await receipt()).toMatchObject({ outcome: 'saved' });
+		expect(await receipt()).toMatchObject({ outcome: 'saved' });
+	});
+
 	test('stopped equipment review reports saved coverage and retained POST attribution without changing work', async () => {
 		await approve();
 		let finish!: () => void;
@@ -1905,8 +1966,9 @@ describe('desktop paid tools', () => {
 		expect(stored).toEqual(expect.objectContaining({ [damagedKey]: badRow }));
 
 		await approve();
+		const { remaining } = await paidBudget('client-a');
 		await expect(start('client-a', 'damaged')).rejects.toThrow(/damaged receipt/i);
-		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 5 });
+		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining });
 		expect(fixture.start).toHaveBeenCalledTimes(2);
 	});
 

@@ -30,7 +30,9 @@ test('points a demo-only library to an editable copy and the back view', () => {
 			tool: 'render_frames',
 			args: { characterId: 'fixture:s2', directions: ['north'] }
 		}),
-		expect.objectContaining({ tool: 'copy_demo_character' })
+		expect.objectContaining({ tool: 'copy_demo_character' }),
+		// A request for a new character is not steered to the demo.
+		expect.objectContaining({ tool: 'create_character', args: { dryRun: true } })
 	]);
 });
 
@@ -78,6 +80,20 @@ test('a dry run leads to a budget and a quoted start, only where the budget tool
 	expect(nextSteps('create_item', {}, { activityId: 'paid:1', outcome: 'queued' }, all)).toEqual([
 		expect.objectContaining({ tool: 'get_activity', args: { ids: ['paid:1'], waitSeconds: 25 } })
 	]);
+	// A dry run the approved budget already covers starts without another prompt; one it does not cover still asks.
+	const budget = (remaining: number) => ({ ...data, budget: { active: true, remaining } });
+	const covered = nextSteps('create_item', input, budget(3), all);
+	expect(tools(covered)).toEqual(['create_item']);
+	expect(covered[0].why).toMatch(/^The approved budget covers it \(3 generations left\)/);
+	expect(tools(nextSteps('create_item', input, budget(2.9), all))).toEqual([
+		'request_budget',
+		'create_item'
+	]);
+	expect(
+		tools(
+			nextSteps('create_item', input, { ...data, budget: { active: false, remaining: 0 } }, all)
+		)
+	).toEqual(['request_budget', 'create_item']);
 });
 
 test('typed refusals lead to a dry run, the new quote or the user reviewing warnings', () => {
@@ -202,21 +218,44 @@ test('failed work is priced again with what its receipt knows, and stopped forei
 	).toEqual(['get_activity']);
 });
 
-test('a saved draft leads to the next piece, posing and export without set_outfit', () => {
+test('a saved item poses on the moves it lacks with real ids, then more pieces, then export', () => {
+	const missingCoverage = [
+		{ itemId: 'hat', moveId: 'walk', directions: ['south'] },
+		{ itemId: 'cape', moveId: 'walk', directions: ['south'] },
+		{ itemId: 'hat', moveId: 'attack', directions: ['east'] }
+	];
 	const steps = nextSteps(
 		'accept_draft',
 		{ characterId: 'rig-1', draftId: 'd', candidateId: 'c' },
-		{ saved: true, itemId: 'hat', characterId: 'rig-1' },
+		{ saved: true, itemId: 'hat', characterId: 'rig-1', missingCoverage },
 		all
 	);
 	expect(tools(steps)).toEqual([
 		'render_frames',
-		'create_item',
 		'pose_equipment',
+		'create_item',
 		'export_character'
 	]);
-	expect(steps[2].args).toMatchObject({ itemId: 'hat' });
+	expect(steps[1]).toMatchObject({
+		args: { characterId: 'rig-1', itemId: 'hat', moveId: 'walk', dryRun: true },
+		why: expect.stringContaining('walk, attack')
+	});
+	expect(steps[2].why).toMatch(/^Only if the user's request names another piece/);
+	expect(steps[3].why).toMatch(/^Only when every piece .* is posed/);
 	expect(steps[3].why).toContain('verified');
+	// An item saved by itself continues the same way from inspect_item, with no draft to accept.
+	expect(
+		nextSteps(
+			'inspect_item',
+			{ characterId: 'rig-1', itemId: 'hat' },
+			{ id: 'hat', characterId: 'rig-1', missingCoverage },
+			all
+		)
+	).toEqual(steps);
+	// No move lacks it: no pose step.
+	expect(
+		tools(nextSteps('accept_draft', {}, { saved: true, itemId: 'hat', characterId: 'rig-1' }, all))
+	).toEqual(['render_frames', 'create_item', 'export_character']);
 });
 
 test('a dry run passes on its own requestId for the start', () => {
@@ -367,12 +406,14 @@ test('a kept move prices posing its first item, names the rest and ends with exp
 	expect(pose.why).toContain('inspect_character');
 });
 
-test('posed equipment is shown and then exported', () => {
+test('posed equipment is shown and then exported after the remaining poses; a fix is not', () => {
 	const saved = receipt({ kind: 'equipment', outcome: 'saved', moveId: 'walk', targetId: 'cape' });
-	expect(tools(nextSteps('get_activity', {}, { agentWork: [saved, saved] }, all))).toEqual([
-		'render_frames',
-		'render_frames',
-		'export_character'
+	const steps = nextSteps('get_activity', {}, { agentWork: [saved, saved] }, all);
+	expect(tools(steps)).toEqual(['render_frames', 'render_frames', 'export_character']);
+	expect(steps[2].why).toMatch(/^Only after posing the remaining items/);
+	const fixed = { ...(saved as object), fix: 'repair' } as Json;
+	expect(tools(nextSteps('get_activity', {}, { agentWork: [fixed] }, all))).toEqual([
+		'render_frames'
 	]);
 });
 
@@ -528,6 +569,21 @@ test('an item fix in review leads to review_item_fix, then decide_item_fix, then
 		nextSteps('decide_item_fix', reviewed, { characterId: 'rig-1', moveId: 'walk' }, all)
 	).toEqual([
 		expect.objectContaining({ tool: 'render_frames', args: { characterId: 'rig-1', move: 'walk' } })
+	]);
+	// A discarded fix offers another try, priced again only if the user wants it.
+	const discarded = {
+		characterId: 'rig-1',
+		itemId: 'helmet',
+		moveId: 'walk',
+		outcome: 'discarded'
+	};
+	expect(nextSteps('decide_item_fix', reviewed, discarded, all)).toEqual([
+		expect.objectContaining({ tool: 'render_frames' }),
+		{
+			tool: 'pose_equipment',
+			why: expect.stringMatching(/^Only if the user wants another try: add fix/),
+			args: { characterId: 'rig-1', itemId: 'helmet', moveId: 'walk', dryRun: true }
+		}
 	]);
 });
 

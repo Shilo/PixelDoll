@@ -29,7 +29,7 @@ import {
 import { planEvidence, type SheetCell } from './evidence.ts';
 
 const JOINTS =
-	'Saving does not measure joints for a State an AI app made. After accept_state, fit_state_joints buys that measurement (paid); until then, worn items without frames for it stay hidden on it.';
+	'Saving does not measure joints for a State an AI app made. After accept_state, fit_state_joints buys that measurement (paid); until then, worn items that follow a joint and have no frames for it stay hidden on it. An item whose follow mode is off needs pose_equipment on the State.';
 
 /** Whether the saved State still has drawn facings without joints, so fit_state_joints has work. Null when unreadable. */
 async function jointFitNeeded(characterId: string, stateId: string) {

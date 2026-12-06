@@ -26,7 +26,8 @@ const fixture = vi.hoisted(() => ({
 	measure: vi.fn(),
 	save: vi.fn(),
 	generated: true,
-	characterId: 'rig-fixture'
+	characterId: 'rig-fixture',
+	doc: { id: 'rig-fixture' }
 }));
 const { characterId } = fixture;
 
@@ -54,7 +55,7 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	paidStudioReady: () => true,
-	doc: { id: fixture.characterId },
+	doc: fixture.doc,
 	openingProjectId: () => undefined,
 	creates: [],
 	gens: [],
@@ -137,6 +138,7 @@ beforeEach(() => {
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.generated = true;
+	fixture.doc.id = characterId;
 	fixture.target.mockReset().mockResolvedValue({
 		stateId: 'angry',
 		views: [{ direction: 'south' }, { direction: 'east' }, { direction: 'north' }],
@@ -180,7 +182,7 @@ test('a dry run prices one Estimate Skeleton check per facing and explains the c
 		quote: expect.stringMatching(/^[0-9a-f]{64}$/),
 		requestId: expect.any(String),
 		modelGuidance: {
-			intent: expect.stringMatching(/worn items show on it/),
+			intent: expect.stringMatching(/worn items that follow a joint show on it/),
 			routes: [expect.objectContaining({ model: 'Estimate Skeleton' })],
 			purpose: expect.stringMatching(/line up with the body/),
 			cost: expect.stringMatching(/0\.1 generations per facing/),
@@ -295,7 +297,13 @@ const job = (activityScope: string, state: string) =>
 function fitted(reference: string, art = 'hash-0') {
 	return {
 		manifest: {
-			items: [{ id: 'body', layers: [{ cells: { angry: { south: [art], east: ['hash-1'] } } }] }],
+			items: [
+				{
+					id: 'body',
+					provenance: [],
+					layers: [{ cells: { angry: { south: [art], east: ['hash-1'] } } }]
+				}
+			],
 			rig: {
 				baseItem: 'body',
 				animations: [
@@ -333,7 +341,23 @@ test('maps the saved State and the fit jobs to the receipt outcome', () => {
 	// Joints measured on older art are not this fit.
 	expect(outcome('old', ['done'], true)).toBeUndefined();
 	expect(outcome('old', ['running'])).toBeUndefined();
-	expect(outcome('old', ['done', 'failed'])).toBe('failed');
+	// Finished checks never saved (a reload, a changed character) are fitted again at no charge.
+	expect(outcome('old', ['done', 'failed'])).toBe('stopped');
+	expect(outcome('old', ['failed'])).toBe('failed');
+	// A finished check Studio recorded as giving no usable joints failed.
+	const unusable = record('old');
+	unusable!.manifest.items[0].provenance = [
+		{ requestHash: 'sha256:check-1', produced: ['angry/south/0'] }
+	] as never;
+	expect(
+		stateFitOutcome(
+			unusable,
+			'angry',
+			facings,
+			[{ ...job(scope, 'done'), requestHash: 'check-1' }, job(scope, 'failed')],
+			false
+		)
+	).toBe('failed');
 	// Lost or canceled checks, or none sent here: the shared rules decide.
 	expect(outcome('old', ['done', 'lost'])).toBeUndefined();
 	expect(outcome('old', ['canceled'])).toBeUndefined();
@@ -341,7 +365,7 @@ test('maps the saved State and the fit jobs to the receipt outcome', () => {
 	expect(stateFitOutcome(record('hash-0'), 'angry', ['east'], [], false)).toBeUndefined();
 });
 
-test('next prices the fit after accept_state, then shows the State and offers posing', () => {
+test('next prices the fit after accept_state, then shows the State, saves finished checks or retries', () => {
 	const all = () => true;
 	const saved = { saved: true, characterId, stateId: 'angry' };
 	expect(
@@ -357,7 +381,8 @@ test('next prices the fit after accept_state, then shows the State and offers po
 			({ tool }) => tool
 		)
 	).toEqual(['render_frames']);
-	const entry = (outcome: 'saved' | 'failed') =>
+	type Settled = 'saved' | 'failed' | 'stopped' | 'canceled';
+	const entry = (outcome: Settled) =>
 		receiptView({
 			fingerprint: 'f',
 			activityId: 'paid:1',
@@ -370,14 +395,30 @@ test('next prices the fit after accept_state, then shows the State and offers po
 			outcome,
 			price: { stateId: 'angry', directions: ['south'] }
 		}) as unknown as Json;
-	const activity = (outcome: 'saved' | 'failed') =>
+	const activity = (outcome: Settled) =>
 		nextSteps('get_activity', {}, { matched: [entry(outcome)] }, all);
+	// No pose step: it could not name a real itemId, so the why says where to get one.
 	expect(activity('saved')).toEqual([
-		expect.objectContaining({ tool: 'render_frames', args: { characterId, move: 'angry' } }),
 		expect.objectContaining({
-			tool: 'pose_equipment',
-			args: { characterId, moveId: 'angry', dryRun: true },
-			why: expect.stringMatching(/^Only if a worn item/)
+			tool: 'render_frames',
+			args: { characterId, move: 'angry' },
+			why: expect.stringMatching(/follow a joint.*pose_equipment with its itemId/)
+		})
+	]);
+	// Finished checks that were never saved: a free dry run saves them, with no general stop warning.
+	expect(activity('stopped')).toEqual([
+		expect.objectContaining({
+			tool: 'fit_state_joints',
+			args: { characterId, stateId: 'angry', dryRun: true },
+			why: expect.stringContaining('at no charge')
+		})
+	]);
+	// A retry already knows the State.
+	expect(activity('canceled')).toEqual([
+		expect.objectContaining({
+			tool: 'fit_state_joints',
+			args: { characterId, stateId: 'angry', dryRun: true },
+			why: expect.not.stringContaining('adding')
 		})
 	]);
 	expect(activity('failed')).toEqual([
@@ -386,4 +427,46 @@ test('next prices the fit after accept_state, then shows the State and offers po
 			why: expect.stringMatching(/do not resend the fit/)
 		})
 	]);
+});
+
+test('finished checks save at no charge without a budget, and running checks are waited for', async () => {
+	fixture.quote.mockImplementation(async () => quoted(['done', 'done', 'stopped']));
+	const { data } = await fit({ dryRun: true });
+	expect(data).toMatchObject({ started: false, stateId: 'angry', saved: true, generations: 0 });
+	expect(fixture.measure).toHaveBeenCalledWith(expect.objectContaining({ generations: 0 }));
+	expect(fixture.save).toHaveBeenCalledOnce();
+	expect(fixture.authorize).not.toHaveBeenCalled();
+	expect(fixture.records.size).toBe(0);
+	expect(nextSteps('fit_state_joints', args, data as Json, () => true)).toEqual([
+		expect.objectContaining({ tool: 'render_frames', args: { characterId, move: 'angry' } })
+	]);
+
+	fixture.measure.mockClear();
+	fixture.quote.mockImplementation(async () => quoted(['done', 'running', 'done']));
+	const running = (await fit({ dryRun: true })).data as Json;
+	expect(running).toMatchObject({ checksRunning: true, generations: 0 });
+	expect(fixture.measure).not.toHaveBeenCalled();
+	expect(nextSteps('fit_state_joints', args, running, () => true)).toEqual([
+		expect.objectContaining({ tool: 'get_activity' })
+	]);
+	// Nothing to measure also leads to seeing the State.
+	fixture.target.mockResolvedValue({ stateId: 'angry', views: [], fitted: ['south'] });
+	const nothing = (await fit({ dryRun: true })).data as Json;
+	expect(nextSteps('fit_state_joints', args, nothing, () => true)).toEqual([
+		expect.objectContaining({ tool: 'render_frames', args: { characterId, move: 'angry' } })
+	]);
+});
+
+test('a State whose checks all stopped is refused with the true next step, and another open character is named', async () => {
+	const { LocalizedError } = await import('../../src/lib/message.ts');
+	fixture.quote.mockRejectedValue(new LocalizedError('unfinished', 'stateGeneration.unfinished'));
+	await expect(fit({ dryRun: true })).rejects.toMatchObject({
+		code: 'unsupported',
+		message: expect.stringMatching(/cannot be measured again here or in Studio.*pose_equipment/)
+	});
+	fixture.doc.id = 'rig-other';
+	await expect(fit({ dryRun: true })).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringContaining('open_character')
+	});
 });

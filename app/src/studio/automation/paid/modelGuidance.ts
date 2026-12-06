@@ -97,7 +97,7 @@ const workflows = {
 	state:
 		'Draw a new State (a one-frame pose or expression) by editing a saved frame. capture_state is different: it copies an existing frame for free. The result waits for review: review_state, then accept_state or discard_state.',
 	stateFit:
-		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.'
+		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items that follow a joint show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.'
 } satisfies Record<Kind, string>;
 
 /** Approximate USD beside a generation count, with its basis. An unknown plan gets no number. */
@@ -320,7 +320,7 @@ export function modelGuidance(
 				...base,
 				...(typeof price.model === 'string' && { choice: modelChoice('state', price.model) }),
 				joints:
-					'Studio measures a new State’s joints when it is saved, so worn items follow it. This price leaves that out: after accept_state, price it with fit_state_joints. Until its joints are measured, worn items without frames for this State stay hidden on it.'
+					'Studio measures a new State’s joints when it is saved, so worn items follow it. This price leaves that out: after accept_state, price it with fit_state_joints. Until its joints are measured, worn items that follow a joint and have no frames for this State stay hidden on it.'
 			};
 		case 'stateFit':
 			return {

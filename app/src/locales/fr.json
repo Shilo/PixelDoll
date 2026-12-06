@@ -4573,6 +4573,7 @@
 		},
 		"usdEstimate": "Équivalent à environ {usd} au tarif mensuel",
 		"budgetScope": "Ce budget pour {app} couvre plusieurs requêtes payantes dans la même session pendant 15 minutes au maximum.",
+		"budgetCarried": "Inclut {gens} générations restantes du budget actuel pour {app}, que celui-ci remplace.",
 		"pixelLabSpending": "Dépenses PixelLab",
 		"autoApproveFuture": "Approuver automatiquement les prochaines demandes",
 		"autoApproveScope": "Toutes les applications d’IA connectées, dans la limite quotidienne",

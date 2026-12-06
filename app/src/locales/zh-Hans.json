@@ -4457,6 +4457,7 @@
 		},
 		"usdEstimate": "按月度套餐折算约 {usd}",
 		"budgetScope": "分配给{app}的这笔预算可用于同一会话中的多次付费请求，有效期最长为 15 分钟。",
+		"budgetCarried": "包含{app}当前预算中剩余的 {gens} 次生成，本预算将替换当前预算。",
 		"pixelLabSpending": "PixelLab 用量设置",
 		"autoApproveFuture": "自动批准后续请求",
 		"autoApproveScope": "适用于所有已连接的 AI 应用，受每日限额约束",

@@ -4457,6 +4457,7 @@
 		},
 		"usdEstimate": "월간 요금제 기준 약 {usd}",
 		"budgetScope": "{app} 전용 예산은 같은 세션에서 최대 15분 동안 여러 유료 요청에 사용할 수 있어요.",
+		"budgetCarried": "{app}의 현재 예산에서 남은 {gens}회가 포함돼요. 이 예산이 현재 예산을 대체해요.",
 		"pixelLabSpending": "PixelLab 지출",
 		"autoApproveFuture": "앞으로의 요청을 자동 승인",
 		"autoApproveScope": "연결된 모든 AI 앱에 일일 한도까지 적용",

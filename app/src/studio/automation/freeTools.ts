@@ -597,7 +597,11 @@ const COVERAGE_LIMIT = 20;
  *  Unworn wardrobe items are left out: the user is dressing the worn look. Newest items come first (the wardrobe keeps
  *  them in the order they were added), so the item just made leads instead of an old gap. Called after the export
  *  finished, so a failed read is reported beside that success instead of replacing it. */
-export async function missingCoverage(characterId: string): Promise<Record<string, Json>> {
+export async function missingCoverage(
+	characterId: string,
+	/** Only this item's gaps: where a just-saved item still needs pose_equipment. */
+	itemId?: string
+): Promise<Record<string, Json>> {
 	let m, worn;
 	try {
 		const source = await exportSource(characterId);
@@ -610,7 +614,7 @@ export async function missingCoverage(characterId: string): Promise<Record<strin
 	const gaps: Json[] = [];
 	for (const item of [...m.items].reverse()) {
 		if (item.id === m.rig.baseItem || item.variantOf || item.status !== 'accepted') continue;
-		if (!worn.has(item.id)) continue;
+		if (!worn.has(item.id) || (itemId && item.id !== itemId)) continue;
 		if (item.baseHash !== m.rig.baseHash) continue;
 		for (const clip of m.rig.animations) {
 			const directions = missingDirections(m, item, clip.id);
@@ -905,6 +909,8 @@ export const freeTools: Record<string, ToolHandler> = {
 				designWarnings: it.designWarnings ?? [],
 				frameEdits: it.frameEdits?.length ?? 0,
 				...(candidateId ? { candidateId } : {}),
+				// A saved item names the moves it still lacks, so the next steps pose it with real ids.
+				...(!draft && (await missingCoverage(c!.id, it.id))),
 				evidence,
 				defects
 			},
@@ -1110,14 +1116,19 @@ export const freeTools: Record<string, ToolHandler> = {
 			before = shownRamp(m, doc.variants, mat);
 		setVariant(mat.id, v ?? null);
 		const after = shownRamp(m, doc.variants, mat);
+		const distance = rampDistance(before, after);
+		// The tone advice is for a color picked by value; a reset or a repeated name only reports that nothing changed.
+		const picked = !!v && (v.startsWith('#') || v.startsWith('tint:'));
 		return {
 			data: {
 				material: mat.id,
 				variant: v ?? null,
 				color: rampColor(after),
-				...(rampDistance(before, after) < BARELY_VISIBLE && {
-					note: `Barely visible: the material already shows about ${rampColor(before)}. A #rrggbb sets the material's average tone and keeps its shading, so pick a clearly lighter, darker or different color, a swatch, or tint:.`
-				}),
+				...(distance === 0 && { changed: false }),
+				...(picked &&
+					distance < BARELY_VISIBLE && {
+						note: `Barely visible: the material already shows about ${rampColor(before)}. A #rrggbb sets the material's average tone and keeps its shading, so pick a clearly lighter, darker or different color, a swatch, or tint:.`
+					}),
 				...(await saved())
 			}
 		};

@@ -76,6 +76,9 @@
 				<bdi>{displayNestedMessage(approval.purpose)}</bdi>
 			</p>
 			{#if !approval.singleUse}<p>{t('desktop.budgetScope', { app })}</p>{/if}
+			{#if approval.carried}
+				<p>{t('desktop.budgetCarried', { app, gens: formatNumber(approval.carried) })}</p>
+			{/if}
 			{#if approval.usd !== undefined}
 				<p>
 					{t('desktop.usdEstimate', {

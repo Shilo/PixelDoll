@@ -5,6 +5,8 @@ export interface Approval {
 	id: string;
 	purpose: Message | string;
 	generations: number;
+	/** The part of `generations` left from the budget this one replaces, so the user sees the whole amount approved. */
+	carried?: number;
 	usd?: number;
 	clientLabel: string;
 	singleUse?: boolean;

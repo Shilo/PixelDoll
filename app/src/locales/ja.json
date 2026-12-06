@@ -4457,6 +4457,7 @@
 		},
 		"usdEstimate": "月額プラン換算で約{usd}",
 		"budgetScope": "{app}向けの予算は、同じセッション内で最大15分間、複数の有料リクエストに使用できます。",
+		"budgetCarried": "{app}の現在の予算の残り{gens}生成分を含みます。この予算が現在の予算に置き換わります。",
 		"pixelLabSpending": "PixelLab の利用枠",
 		"autoApproveFuture": "今後のリクエストを自動承認する",
 		"autoApproveScope": "日ごとの上限まで、接続済みのすべての AI アプリが対象",

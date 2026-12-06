@@ -44,8 +44,7 @@ const RETRY_NEEDS: Record<string, string> = {
 	move: 'the same action or prompt (and any options) as before',
 	variation: 'the same slot and prompt as before',
 	variationFinish: 'the same batchId and candidateId as before',
-	state: 'the same name and prompt as before (discard_state the failed one first)',
-	stateFit: 'the same stateId as before'
+	state: 'the same name and prompt as before (discard_state the failed one first)'
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
 const ITEM_ARGS =
@@ -64,15 +63,23 @@ function show(characterId: string | undefined, extra: Data = {}): NextStep {
 }
 
 // The engine is the user's choice, so the step names the options instead of picking one.
-function exportStep(characterId: string, delivery?: string): NextStep {
+function exportStep(characterId: string, delivery?: string, when = ''): NextStep {
 	return {
 		tool: 'export_character',
-		why: `Export per-layer spritesheets. Add engine: the one the user named (${EXPORT_ENGINES.join(', ')}); omit it for generic PNG and JSON. Use delivery folder when listed, or picker; download is the last resort. Only delivery "verified" is complete; for "started", tell the user to check their downloads.`,
+		why: `${when}Export per-layer spritesheets. Add engine: the one the user named (${EXPORT_ENGINES.join(', ')}); omit it for generic PNG and JSON. Use delivery folder when listed, or picker; download is the last resort. Only delivery "verified" is complete; for "started", tell the user to check their downloads.`,
 		args: { characterId, ...(delivery ? { delivery } : {}) }
 	};
 }
 
 const SHOWN_GAPS = 2;
+const AFTER_ALL =
+	'Only when every piece and move the user asked for is made and every item is posed on each move: ';
+const MORE_ITEMS = `Only if the user's request names another piece not made yet: price it in its own slot. ${ITEM_ARGS} Starting it is paid.`;
+export const NEW_CHARACTER: NextStep = {
+	tool: 'create_character',
+	why: 'Only when the user asks for a new character: price one with details (free dry run). Otherwise work on an existing character.',
+	args: { dryRun: true }
+};
 
 /** Paid dry runs for the item moves an export left without frames, at most two so the list stays readable. */
 function exported(data: Data, characterId: string | undefined): NextStep[] {
@@ -117,7 +124,7 @@ function characters(data: Data): NextStep[] {
 			tool: 'copy_demo_character',
 			why: 'Only to edit: the demo is read-only, so copy it for an editable character.'
 		});
-	return steps;
+	return [...steps, NEW_CHARACTER];
 }
 
 function character(data: Data, delivery?: string): NextStep[] {
@@ -152,7 +159,33 @@ function character(data: Data, delivery?: string): NextStep[] {
 			why: 'Animate it: price a new body move. Starting it is paid.',
 			args: { characterId: id, dryRun: true }
 		},
-		exportStep(id, delivery)
+		exportStep(id, delivery, AFTER_ALL)
+	];
+}
+
+/** After an item is saved: see it, pose it on each saved move it lacks (real ids from missingCoverage), make the next
+ *  piece only if the request names one, and export only when everything is done. */
+function itemSteps(
+	characterId: string,
+	itemId: string | undefined,
+	data: Data,
+	delivery?: string
+): NextStep[] {
+	const gaps = Array.isArray(data.missingCoverage) ? data.missingCoverage.filter(isData) : [];
+	const moves = gaps.flatMap((gap) => (gap.itemId === itemId ? (str(gap.moveId) ?? []) : []));
+	return [
+		show(characterId),
+		...(itemId && moves.length
+			? [
+					{
+						tool: 'pose_equipment',
+						why: `This item has no frames yet on ${moves.join(', ')}. Price ${moves[0]} now${moves.length > 1 ? ', then each next move in turn (same call with its moveId)' : ''}. Quote each price to the user. Paid.`,
+						args: { characterId, itemId, moveId: moves[0], dryRun: true }
+					}
+				]
+			: []),
+		{ tool: 'create_item', why: MORE_ITEMS, args: { characterId, dryRun: true } },
+		exportStep(characterId, delivery, AFTER_ALL)
 	];
 }
 
@@ -234,9 +267,28 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			}
 		];
 	}
+	const characterId = str(input.characterId);
+	const stateId = str(data.stateId);
+	if (tool === 'fit_state_joints' && characterId && stateId) {
+		if (data.saved === true || data.nothingToMeasure === true)
+			return [show(characterId, { move: stateId })];
+		if (data.checksRunning === true)
+			return [
+				{
+					tool: 'get_activity',
+					why: 'Earlier joint checks are still running. Wait here, then dry run fit_state_joints again: finished checks cost nothing.',
+					args: { waitSeconds: WAIT_SECONDS }
+				}
+			];
+	}
 	if (data.dryRun !== true || typeof data.maxGenerations !== 'number') return [];
+	// A budget the user already approved covers this start: asking again would only add a prompt.
+	const budget = isData(data.budget) ? data.budget : undefined;
+	const left =
+		budget?.active === true && typeof budget.remaining === 'number' ? budget.remaining : 0;
+	const covered = left >= data.maxGenerations;
 	return [
-		...(has('request_budget')
+		...(has('request_budget') && !covered
 			? [
 					{
 						tool: 'request_budget',
@@ -247,7 +299,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			: []),
 		{
 			tool,
-			why: `Start it with the same arguments and the quote.${warned} ${str(data.requestId) ? DRY_RUN_ID : FRESH_ID}`,
+			why: `${covered ? `The approved budget covers it (${left} generations left): tell the user the price and start it without request_budget. ` : ''}Start it with the same arguments and the quote.${warned} ${str(data.requestId) ? DRY_RUN_ID : FRESH_ID}`,
 			args: {
 				...start,
 				...(quote ? { expectedQuote: quote } : {}),
@@ -264,6 +316,7 @@ function reprice(entry: Data, retry: string): NextStep {
 	const args: Data = {
 		...(kind !== 'character' && characterId ? { characterId } : {}),
 		...(kind === 'equipment' && str(entry.moveId) ? { moveId: entry.moveId! } : {}),
+		...(kind === 'stateFit' && str(entry.stateId) ? { stateId: entry.stateId! } : {}),
 		dryRun: true
 	};
 	const needs = RETRY_NEEDS[kind];
@@ -299,24 +352,31 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 		};
 }
 
-/** A paid joint fit's steps: see the State with the outfit, then pose items that should have their own frames there. */
+/** A paid joint fit's steps: see the State with the outfit, or save finished checks at no charge. */
 function stateFitSteps(entry: Data, characterId: string): NextStep[] | undefined {
 	const stateId = str(entry.stateId);
 	if (!stateId) return undefined;
+	// No pose step: the receipt does not know which item is missing, so the why says where to get its id.
 	if (entry.outcome === 'saved')
 		return [
-			show(characterId, { move: stateId }),
 			{
-				tool: 'pose_equipment',
-				why: 'Only if a worn item is still missing or misplaced on this State in render_frames: price its own frames here, adding its itemId. Paid; skip when every item looks right.',
-				args: { characterId, moveId: stateId, dryRun: true }
+				...show(characterId, { move: stateId }),
+				why: `See the State with the outfit. Worn items that follow a joint show on it; an item whose follow mode is off, or that looks misplaced, needs its own frames: pose_equipment with its itemId (inspect_character items) and moveId ${stateId}, paid. ${SEE_ART}`
+			}
+		];
+	if (entry.outcome === 'stopped')
+		return [
+			{
+				tool: 'fit_state_joints',
+				why: 'The paid checks finished but their joints were not saved. This dry run reuses them and saves the fit at no charge, with no budget or start; if the State changed since, it returns a new price instead.',
+				args: { characterId, stateId, dryRun: true }
 			}
 		];
 	if (entry.outcome === 'failed')
 		return [
 			{
 				...show(characterId, { move: stateId }),
-				why: `No joints could be saved for this State, so worn items without frames for it stay hidden on it. Tell the user; do not resend the fit. ${SEE_ART}`
+				why: `No usable joints were measured for this State, so items without frames for it stay hidden on it. Tell the user; do not resend the fit. ${SEE_ART}`
 			}
 		];
 }
@@ -394,10 +454,10 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 				why: 'Open the new character to dress it.',
 				args: { characterId }
 			});
-		else if (outcome === 'saved' && characterId && str(entry.itemId))
+		else if (outcome === 'saved' && characterId && entry.kind === 'item' && str(entry.itemId))
 			steps.push({
 				tool: 'inspect_item',
-				why: `The item passed checks and was saved and worn automatically, so there is no draft to accept. ${SEE_ART}`,
+				why: `The item passed checks and was saved and worn automatically, so there is no draft to accept. Its next steps name the moves to pose it on. ${SEE_ART}`,
 				args: { characterId, itemId: entry.itemId! }
 			});
 		else if (outcome === 'saved' && characterId)
@@ -405,16 +465,27 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if ((outcome === 'failed' || outcome === 'canceled') && retry)
 			steps.push(reprice(entry, retry));
 	}
-	// Posed equipment finishes a move's look, so the export that ships it comes after seeing it.
+	// Posed equipment finishes a move's look, so the export that ships it comes after seeing it. A fix only changes
+	// frames the user already had.
 	const posed = work.find(
 		(entry) =>
 			entry.kind === 'equipment' &&
 			entry.outcome === 'saved' &&
+			!entry.fix &&
 			entry.ownedByThisConnection !== false
 	);
-	if (str(posed?.characterId)) steps.push(exportStep(posed!.characterId as string, delivery));
+	if (str(posed?.characterId))
+		steps.push(
+			exportStep(
+				posed!.characterId as string,
+				delivery,
+				'Only after posing the remaining items (each one accept_move listed in equipmentToPose, one pose_equipment at a time): '
+			)
+		);
+	// A stopped fit's own step saves it for free, so it needs no general warning.
 	const stopped = work.filter(
-		(entry) => entry.outcome === 'unknown' || entry.outcome === 'stopped'
+		(entry) =>
+			entry.outcome === 'unknown' || (entry.outcome === 'stopped' && entry.kind !== 'stateFit')
 	);
 	const earlierRunning = [
 		...work,
@@ -460,7 +531,7 @@ function movePoses(characterId: string, input: Data, data: Data, delivery?: stri
 	const items = Array.isArray(data.equipmentToPose)
 		? data.equipmentToPose.flatMap((id) => str(id) ?? [])
 		: null;
-	if (items && !items.length) return [exportStep(characterId, delivery)];
+	if (items && !items.length) return [exportStep(characterId, delivery, AFTER_ALL)];
 	const [first, ...rest] = items ?? [];
 	return [
 		{
@@ -475,7 +546,7 @@ function movePoses(characterId: string, input: Data, data: Data, delivery?: stri
 				dryRun: true
 			}
 		},
-		exportStep(characterId, delivery)
+		exportStep(characterId, delivery, AFTER_ALL)
 	];
 }
 
@@ -518,6 +589,8 @@ export function nextSteps(
 				args: { characterId: data.id }
 			}
 		];
+	else if (tool === 'inspect_item' && !str(data.candidateId) && characterId && str(input.itemId))
+		steps = itemSteps(characterId, str(input.itemId), data, delivery);
 	else if (tool === 'inspect_item' && str(data.candidateId) && characterId)
 		steps = [
 			{
@@ -528,24 +601,7 @@ export function nextSteps(
 		];
 	// A saved draft is already worn on its open character, so set_outfit is not needed here.
 	else if (tool === 'accept_draft' && characterId)
-		steps = [
-			show(characterId),
-			{
-				tool: 'create_item',
-				why: `Add the next piece of the look to another slot. ${ITEM_ARGS} Starting it is paid.`,
-				args: { characterId, dryRun: true }
-			},
-			{
-				tool: 'pose_equipment',
-				why: 'Before export, fit the item to each other move it should appear on: add moveId, one move id from inspect_character moves per dry run. Paid.',
-				args: {
-					characterId,
-					...(str(data.itemId) ? { itemId: data.itemId! } : {}),
-					dryRun: true
-				}
-			},
-			exportStep(characterId, delivery)
-		];
+		steps = itemSteps(characterId, str(data.itemId), data, delivery);
 	else if (tool === 'review_state' && str(data.candidateId) && characterId)
 		steps = [
 			{
@@ -560,7 +616,7 @@ export function nextSteps(
 				? [
 						{
 							tool: 'fit_state_joints',
-							why: 'Price measuring this State’s joints, so worn items without frames for it show on it. Paid; tell the user the price, or skip it and those items stay hidden on this State.',
+							why: 'Price measuring this State’s joints, so worn items that follow a joint and have no frames for it show on it (an item whose follow mode is off needs pose_equipment instead). Paid; tell the user the price, or skip it and those items stay hidden on this State.',
 							args: { characterId, stateId: data.stateId!, dryRun: true }
 						}
 					]
@@ -581,7 +637,18 @@ export function nextSteps(
 			}
 		];
 	else if (tool === 'decide_item_fix' && characterId)
-		steps = [show(characterId, str(data.moveId) ? { move: data.moveId! } : {})];
+		steps = [
+			show(characterId, str(data.moveId) ? { move: data.moveId! } : {}),
+			...(data.outcome === 'discarded' && str(data.itemId) && str(data.moveId)
+				? [
+						{
+							tool: 'pose_equipment',
+							why: 'Only if the user wants another try: add fix (repair keeps the design, redraw is a new attempt) and the same directions, then quote the new price. A new start needs a new requestId.',
+							args: { characterId, itemId: data.itemId!, moveId: data.moveId!, dryRun: true }
+						}
+					]
+				: [])
+		];
 	else if (tool === 'set_color' && characterId)
 		steps = [
 			show(characterId),

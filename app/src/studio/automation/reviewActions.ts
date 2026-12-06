@@ -20,7 +20,7 @@ import {
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, SENT_CHARGE_NOTE, type ToolHandler } from './contract.ts';
 import { draftCandidateId } from './draftReview.ts';
-import { draftOn, listed } from './freeTools.ts';
+import { draftOn, listed, missingCoverage } from './freeTools.ts';
 import { jobError } from './jobError.ts';
 import { candidateIdOf, reviewFor } from './reviews.ts';
 
@@ -151,7 +151,9 @@ export const reviewActions: Record<string, ToolHandler> = {
 				saved: true,
 				itemId: gen.draft.spec.id,
 				characterId: gen.draft.rigId,
-				basis: DECISION_BASIS
+				basis: DECISION_BASIS,
+				// The moves the saved item still lacks, so the next steps pose it with real ids.
+				...(await missingCoverage(gen.draft.rigId, gen.draft.spec.id))
 			}
 		};
 	},

@@ -4576,6 +4576,7 @@
 		},
 		"usdEstimate": "Approx. {usd} monthly-plan equivalent",
 		"budgetScope": "This budget for {app} covers multiple paid requests in the same session for up to 15 minutes.",
+		"budgetCarried": "Includes {gens} gens left from the current budget for {app}, which this one replaces.",
 		"pixelLabSpending": "PixelLab spending",
 		"autoApproveFuture": "Auto-approve future requests",
 		"autoApproveScope": "All connected AI apps, up to a daily limit",
