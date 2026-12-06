@@ -1184,16 +1184,16 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(initialFollow, { mode: 'turn', categoryDefault: 'turn', joint: 'hand_r', override: null });
 	const followArgs = { characterId, itemId: held.id, mode: 'off' };
 	const followed = data(await runTool(b, 'set_item_follow', followArgs));
-	const hidden = { ...initialFollow, mode: 'off', override: 'off' };
-	assert.deepEqual(followed.follow, hidden);
+	const hiddenFollow = { ...initialFollow, mode: 'off', override: 'off' };
+	assert.deepEqual(followed.follow, hiddenFollow);
 	assert.equal(followed.changed, true);
 	assert.equal(followed.saved, true);
 	const afterFollow = data(await runTool(a, 'inspect_character', { characterId }));
-	assert.deepEqual(afterFollow.items.find(({ id }) => id === held.id).follow, hidden);
+	assert.deepEqual(afterFollow.items.find(({ id }) => id === held.id).follow, hiddenFollow);
 	const itemInspection = data(await runTool(a, 'inspect_item', {
 		characterId, itemId: held.id, move: 'walk', directions: ['south'], frames: [0], scale: 1
 	}));
-	assert.deepEqual(itemInspection.follow, hidden);
+	assert.deepEqual(itemInspection.follow, hiddenFollow);
 	cdp = await f.attach();
 	assert.equal(await cdp.evaluate(`new Promise((resolve, reject) => {
 		const opened = indexedDB.open('pixeldoll');
