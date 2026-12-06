@@ -294,7 +294,7 @@ async function writeClientConfigs() {
 	await writeFile(join(f.root, 'oc-config', 'opencode.json'), JSON.stringify({
 		$schema: 'https://opencode.ai/config.json',
 		mcp: {
-			pixeldoll_test: { type: 'local', command: [f.launcher], environment: f.env, enabled: true, timeout: 30_000 }
+			pixeldoll_test: { type: 'local', command: [f.launcher], environment: f.env, enabled: true }
 		},
 		permission: { '*': 'deny', 'pixeldoll_test_*': 'allow' }
 	}, null, 2));
