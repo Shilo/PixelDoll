@@ -118,6 +118,63 @@ const paths = async (provider: Provider, prefix: string) =>
 describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 	const driveOrDropbox = name === 'google' || name === 'dropbox';
 
+	it('recovers a missing item and then the deleted character from two clean profiles', async () => {
+		const { provider, peer } = make();
+		const writer = new Device(provider);
+		const id = 'rig-recovery';
+		const original = await character(writer, 'Recoverable');
+		writer.library.save(id, original);
+		expect(await writer.sync()).toBe('synced');
+		const current = writer.library.get(id);
+		current.manifest.name = 'Newer name';
+		current.manifest.items.shift();
+		writer.library.save(id, current);
+		expect(await writer.sync()).toBe('synced');
+
+		const first = new Device(peer());
+		expect(await first.sync()).toBe('synced');
+		const itemHistory = (await first.engine.recoveryVersions(id, 0))!;
+		const itemVersion = itemHistory.versions.find(({ body }) =>
+			(body as Character).manifest.items.some(({ id }) => id === 'helmet')
+		)!;
+		expect(
+			await first.engine.recover(id, itemHistory.head, itemVersion.id, {
+				kind: 'part',
+				apply: async (live, before) => {
+					const next = live as Character;
+					next.manifest.items.unshift((before as Character).manifest.items[0]);
+					return next;
+				}
+			})
+		).toBe('restored');
+		expect(first.library.get(id)).toEqual({
+			...original,
+			manifest: { ...original.manifest, name: 'Newer name' }
+		});
+		expect(await first.sync()).toBe('synced');
+		expect(await writer.sync()).toBe('synced');
+
+		writer.library.remove(id);
+		expect(await writer.sync()).toBe('synced');
+		const clean = new Device(peer());
+		expect(await clean.sync()).toBe('synced');
+		expect(clean.library.get(id)).toBeUndefined();
+		const [deleted] = (await clean.engine.recoveryRecords()).records;
+		expect(deleted.record).toBe(id);
+		const history = (await clean.engine.recoveryVersions(id, 0))!;
+		expect(
+			await clean.engine.recover(id, history.head, history.versions[0].id, {
+				kind: 'character'
+			})
+		).toBe('restored');
+		expect(await clean.sync()).toBe('synced');
+		expect(await writer.sync()).toBe('synced');
+		expect(writer.library.get(id)).toEqual(clean.library.get(id));
+		for (const hash of clean.library.refs(clean.library.get(id))) {
+			expect(await clean.library.blob(hash)).toBeDefined();
+		}
+	});
+
 	it('preserves both existing libraries when two devices first publish to an empty account at once', async () => {
 		const { provider, peer, fake } = make();
 		const desktop = new Device(provider);

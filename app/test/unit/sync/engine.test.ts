@@ -33,6 +33,114 @@ const edit = (device: Device, change: (c: Character) => void) => {
 const item = (c: Character, id: string) => c.manifest.items.find((i) => i.id === id)!;
 
 describe('sync engine', () => {
+	it('refuses a stale restoration when a peer recovers first or a delete changes during the download', async () => {
+		const { desktop, phone } = await pair();
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		const review = (await desktop.engine.recoveryVersions(C, 0))!;
+		const version = review.versions[0].id;
+		const action = { kind: 'character' } as const;
+		const read = desktop.library.blob.bind(desktop.library);
+		const guard = vi.spyOn(desktop.library, 'blob').mockImplementationOnce(async (hash) => {
+			desktop.library.remove(C);
+			return read(hash);
+		});
+		expect(await desktop.engine.recover(C, review.head, version, action)).toBe('stale');
+		guard.mockRestore();
+		expect(desktop.library.get(C)).toBeUndefined();
+		expect(await phone.engine.recover(C, review.head, version, action)).toBe('restored');
+		expect(await phone.sync()).toBe('synced');
+		expect(await desktop.engine.recover(C, review.head, version, action)).toBe('stale');
+	});
+
+	it('keeps competing revivals as complete versions instead of combining their items', async () => {
+		const { desktop, phone } = await pair();
+		edit(desktop, (value) => {
+			value.manifest.name = 'Alternate';
+			value.manifest.items = value.manifest.items.slice(1);
+		});
+		expect(await desktop.sync()).toBe('synced');
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		const review = (await desktop.engine.recoveryVersions(C, 0))!;
+		for (const [device, version] of [
+			[desktop, review.versions[0]],
+			[phone, review.versions[1]]
+		] as const) {
+			expect(await device.engine.recover(C, review.head, version.id, { kind: 'character' })).toBe(
+				'restored'
+			);
+		}
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('conflict');
+		const [note] = (await phone.engine.conflicts()).get(C)!;
+		expect(note.path).toEqual([]);
+		expect([note.a, note.b]).toEqual(
+			expect.arrayContaining(review.versions.map(({ body }) => body))
+		);
+	});
+
+	it('keeps a copy idempotent and never revives its deleted original', async () => {
+		const { desktop, phone } = await pair();
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		const versions = (await phone.engine.recoveryVersions(C, 0))!;
+		const copy = { kind: 'copy' as const, apply: (body: unknown) => body };
+		expect(await phone.engine.recover(C, versions.head, versions.versions[0].id, copy)).toBe(
+			'restored'
+		);
+		expect(await phone.engine.recover(C, versions.head, versions.versions[0].id, copy)).toBe(
+			'alreadyCopied'
+		);
+		expect(await phone.sync()).toBe('synced');
+		expect(await desktop.sync()).toBe('synced');
+		expect(desktop.library.get(C)).toBeUndefined();
+		expect(desktop.library.records.size).toBe(1);
+	});
+
+	it('keeps a deleted character absent when artwork is unavailable or the destination is read-only', async () => {
+		const { remote, desktop } = await pair();
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('synced');
+		const clean = new Device(remote);
+		expect(await clean.sync()).toBe('synced');
+		const review = (await clean.engine.recoveryVersions(C, 0))!;
+		const before = review.versions[0].id;
+		const action = { kind: 'character' } as const;
+		const reader = new Engine(clean.store, remote, clean.library, {
+			account: clean.account,
+			writes: false
+		});
+		expect(await reader.recover(C, review.head, before, action)).toBe('stale');
+		for (const path of remote.files.keys()) if (path.endsWith('.zip')) remote.files.delete(path);
+		expect(await clean.engine.recover(C, review.head, before, action)).toBe('unavailable');
+		expect(clean.library.get(C)).toBeUndefined();
+		expect(clean.library.blobs.size).toBe(0);
+	});
+
+	it('warns about an unreadable retired device without hiding independently verified history', async () => {
+		const { remote, desktop } = await pair();
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('synced');
+		await remote.put('devices/' + 'f'.repeat(32) + '.json', new TextEncoder().encode('{'));
+		await remote.put('devices/' + 'e'.repeat(32) + '.json', new TextEncoder().encode('{}'));
+		const clean = new Device(remote);
+		expect(await clean.sync()).toBe('synced');
+		const catalog = await clean.engine.recoveryRecords();
+		expect(catalog.incomplete).toBe(true);
+		expect(catalog.records.map(({ record }) => record)).toEqual([C]);
+		const versions = (await clean.engine.recoveryVersions(C, 0))!;
+		expect(versions.incomplete).toBe(true);
+		expect(
+			await clean.engine.recover(C, versions.head, versions.versions[0].id, {
+				kind: 'character'
+			})
+		).toBe('restored');
+	});
+
 	it('reports completed uploads without counting a failed write or carrying progress into the retry', async () => {
 		const remote = new SimProvider();
 		const device = new Device(remote);

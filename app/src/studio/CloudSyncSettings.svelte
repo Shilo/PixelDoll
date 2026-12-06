@@ -42,6 +42,7 @@
 	import type { Item, Manifest } from '../lib/store/manifest.ts';
 	import { removeItems, type DressedRecord } from '../lib/store/project.ts';
 	import { displayDate, displayError } from '../lib/i18n.ts';
+	import { openSettings } from './settingsNavigation.svelte.ts';
 	import { store } from './state.svelte.ts';
 	import {
 		Cloud,
@@ -585,6 +586,11 @@
 			<hr class="bu-separator" />
 			<section class="cloud-task" aria-labelledby="{statusId}-restore">
 				<h4 class="settings-label" id="{statusId}-restore">{t('cloudSync.restore.title')}</h4>
+				<button
+					class="bu-action btn"
+					data-variant="outline"
+					onclick={() => openSettings('trash', 'cloud-recovery')}>{t('cloudRecovery.open')}</button
+				>
 				<select
 					class="bu-input input"
 					aria-label={t('cloudSync.restore.character')}

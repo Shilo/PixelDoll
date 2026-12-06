@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { getLocale, t } from 'svelte-whisper';
+	import CloudRecovery from './CloudRecovery.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import {
 		Clapperboard,
@@ -223,15 +224,14 @@
 			onconfirm={() => void deleteForever(entry.id)}
 		>
 			<p>
-				{t(
-					entry.kind === 'character'
-						? 'recentlyDeleted.confirmBodyCharacter'
-						: 'recentlyDeleted.confirmBody'
-				)}
+				{t('recentlyDeleted.confirmBody')}
 			</p>
+			{#if entry.kind === 'character'}<p>{t('recentlyDeleted.confirmBodyCharacter')}</p>{/if}
 		</ConfirmDialog>
 	{/if}
 {/if}
+
+<CloudRecovery />
 
 <style>
 	.trash-settings {

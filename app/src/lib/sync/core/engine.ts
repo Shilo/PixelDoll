@@ -71,6 +71,7 @@ export interface Library {
 		options?: {
 			expectedDeletion?: string | null;
 			localDelete?: boolean;
+			recovery?: 'restore' | 'copy';
 			restoresLocalDeletion?: boolean;
 		}
 	): Promise<boolean>;
@@ -94,6 +95,17 @@ export interface Version {
 	at?: number;
 	deleted?: boolean;
 }
+
+export interface RecoveryVersion {
+	id: string;
+	at: number;
+	body: unknown;
+}
+
+export type RecoveryResult =
+	'restored' | 'stale' | 'incompatible' | 'occupied' | 'unavailable' | 'alreadyCopied';
+
+export class RecoveryOccupiedError extends Error {}
 
 export type Status =
 	'idle' | 'syncing' | 'synced' | 'conflict' | Exclude<SyncErrorCode, 'failed'> | 'failed';
@@ -411,6 +423,185 @@ export class Engine {
 		return out.sort((x, y) => y.depth - x.depth || (x.id < y.id ? 1 : -1));
 	}
 
+	/** Discover deletions from published heads, including on a device with no local Trash. */
+	async recoveryRecords() {
+		const { heads, incomplete } = await this.recoveryHeads();
+		const { bodies } = await this.library.read();
+		let partial = incomplete;
+		const deleted: { record: string; at: number; body?: unknown }[] = [];
+		for (const [record, ids] of heads) {
+			if (bodies.has(record)) continue;
+			const head = await this.recoveryHead(record, ids);
+			if (!head) {
+				partial = true;
+				continue;
+			}
+			if (!head.deleted) continue;
+			const page = await this.recoveryPage(record, head, 0, 1);
+			partial ||= page.incomplete;
+			deleted.push({ record, at: head.at, body: page.versions[0]?.body });
+		}
+		return {
+			records: deleted.sort((a, b) => b.at - a.at || a.record.localeCompare(b.record)),
+			incomplete: partial
+		};
+	}
+
+	/** Expand a page of reachable snapshots, leaving artwork verification to the selected restore. */
+	async recoveryVersions(record: string, offset: number, reviewedHead?: string) {
+		if (!safeRecord.test(record)) return;
+		const { heads, incomplete } = await this.recoveryHeads();
+		const head = await this.recoveryHead(record, heads.get(record));
+		const meta = this.state.records[record];
+		if (
+			!head ||
+			meta?.applying ||
+			meta?.base !== head.id ||
+			(reviewedHead && head.id !== reviewedHead)
+		)
+			return;
+		const { bodies } = await this.library.read();
+		const current = bodies.get(record);
+		if (head.deleted === (current !== undefined)) return;
+		const page = await this.recoveryPage(record, head, offset, 8);
+		return { ...page, incomplete: incomplete || page.incomplete, head: head.id, current };
+	}
+
+	async recover(
+		record: string,
+		reviewedHead: string,
+		revision: string,
+		action:
+			| { kind: 'character' }
+			| { kind: 'part'; apply: (current: unknown, before: unknown) => Promise<unknown> }
+			| { kind: 'copy'; apply: (before: unknown, id: string) => unknown }
+	): Promise<RecoveryResult> {
+		if (!this.writes || !safeRecord.test(record) || !hex.test(revision)) return 'stale';
+		const { heads } = await this.recoveryHeads();
+		const head = await this.recoveryHead(record, heads.get(record));
+		const meta = this.state.records[record];
+		if (!head || head.id !== reviewedHead || meta?.applying || meta?.base !== head.id)
+			return 'stale';
+		const { bodies, deleted } = await this.library.read();
+		const current = bodies.get(record);
+		if (head.deleted === (current !== undefined)) return 'stale';
+		if ((action.kind === 'character' && !head.deleted) || (action.kind === 'part' && head.deleted))
+			return 'stale';
+		const ancestry = await this.recoveryAncestry(record, head);
+		if (!ancestry?.depths.has(revision)) return 'unavailable';
+		const rev = await this.rev(record, revision);
+		if (!rev || rev.deleted || this.library.check(rev.body) !== 'ok') return 'unavailable';
+
+		const target =
+			action.kind === 'copy'
+				? 'rig-' + (await sha256(stableStringify(['recovery', record, revision])))
+				: record;
+		if (action.kind === 'copy' && (bodies.has(target) || deleted.has(target) || heads.has(target)))
+			return 'alreadyCopied';
+		const next =
+			action.kind === 'part'
+				? await action.apply(structuredClone(current), structuredClone(rev.body))
+				: action.kind === 'copy'
+					? action.apply(structuredClone(rev.body), target)
+					: rev.body;
+		if (
+			next == null ||
+			this.library.check(next) !== 'ok' ||
+			this.library.checkOutfitSlots?.(next) === false
+		)
+			return 'incompatible';
+		// Even a local blob can be swept while it is referenced only by the version we are recovering.
+		const art = await this.download(this.library.refs(next), true);
+		if (!art) return 'unavailable';
+		if ((await this.library.checkMergeArtwork?.(next, async () => art)) === false)
+			return 'incompatible';
+
+		// Recheck the publication after potentially slow downloads. A later remote edit still goes
+		// through the normal merge. The local character, deletion intent and blobs commit together.
+		const { heads: latest } = await this.recoveryHeads();
+		if ((await this.recoveryHead(record, latest.get(record)))?.id !== head.id) return 'stale';
+		if (action.kind === 'copy' && latest.has(target)) return 'alreadyCopied';
+		try {
+			const applied = await this.library.apply(
+				target,
+				target === record ? current : undefined,
+				next,
+				art,
+				{
+					expectedDeletion: deleted.get(target) ?? null,
+					recovery: action.kind === 'copy' ? 'copy' : 'restore'
+				}
+			);
+			return applied ? 'restored' : 'stale';
+		} catch (error) {
+			if (error instanceof RecoveryOccupiedError) return 'occupied';
+			throw error;
+		}
+	}
+
+	private async recoveryHeads() {
+		this.state = await this.load();
+		this.formatChecked = false;
+		this.dag.clear();
+		this.art.clear();
+		this.failures.clear();
+		await this.remote.refresh?.();
+		let incomplete = false;
+		const heads = (await this.checkFormat())
+			? new Map<string, Set<string>>()
+			: await this.pull(() => (incomplete = true));
+		return { heads, incomplete };
+	}
+
+	private async recoveryHead(record: string, ids?: ReadonlySet<string>) {
+		if (!ids?.size || this.failures.has(record)) return;
+		const revisions: Rev[] = [];
+		for (const id of ids) {
+			const revision = await this.rev(record, id);
+			if (!revision) return;
+			revisions.push(revision);
+		}
+		const frontier: Rev[] = [];
+		for (const rev of revisions) {
+			let older = false;
+			for (const other of revisions) {
+				if (rev !== other && (await this.isAncestor(record, rev, other))) {
+					older = true;
+					break;
+				}
+			}
+			if (!older) frontier.push(rev);
+		}
+		// Let normal sync reconcile competing heads before enabling a restore.
+		return frontier.length === 1 ? frontier[0] : undefined;
+	}
+
+	private async recoveryAncestry(record: string, head: Rev) {
+		try {
+			return await this.ancestors(record, head);
+		} catch (error) {
+			if (error instanceof IncompleteRecord) return undefined;
+			throw error;
+		}
+	}
+
+	private async recoveryPage(record: string, head: Rev, offset: number, limit: number) {
+		const ancestry = await this.recoveryAncestry(record, head);
+		if (!ancestry) return { versions: [], more: undefined, incomplete: true };
+		const { depths, missingDepth } = ancestry;
+		const order = [...depths].sort(([a, ad], [b, bd]) => bd - ad || a.localeCompare(b));
+		const versions: RecoveryVersion[] = [];
+		let incomplete = missingDepth > 0;
+		let i = offset;
+		// Bound reads even if a long stretch of this character's history is missing or deleted.
+		for (; i < order.length && i < offset + limit * 3 && versions.length < limit; i++) {
+			const rev = await this.rev(record, order[i][0]);
+			if (!rev || (!rev.deleted && this.library.check(rev.body) !== 'ok')) incomplete = true;
+			else if (!rev.deleted) versions.push({ id: rev.id, at: rev.at, body: rev.body });
+		}
+		return { versions, more: i < order.length ? i : undefined, incomplete };
+	}
+
 	/** Make revision `id` the character's current version: an ordinary edit on top of what is there now. */
 	async restore(record: string, id: string) {
 		if (!safeRecord.test(record) || !hex.test(id)) return false;
@@ -538,7 +729,7 @@ export class Engine {
 
 	// ---- pull: read changed heads files, then the head revisions this device lacks ----
 
-	private async pull() {
+	private async pull(onIncomplete?: () => void) {
 		const state = this.state,
 			heads = new Map<string, Set<string>>();
 		const listed = await this.remote.list('devices/');
@@ -561,12 +752,17 @@ export class Engine {
 			let file = state.devices[entry.path];
 			if (!file || file.etag !== entry.etag || (entry.path === mine && unlisted)) {
 				const bytes = (entry.path === mine && unlisted) || (await this.remote.get(entry.path));
-				if (!bytes) continue; // listed but gone: next time
+				if (!bytes) {
+					onIncomplete?.();
+					continue; // listed but gone: next time
+				}
 				try {
 					const json = JSON.parse(dec.decode(bytes));
+					if (typeof json?.format !== 'string') throw new SyntaxError('Malformed device heads');
 					if (json.format !== FORMAT)
 						throw new SyncError('update', 'A device uses a newer PixelDoll.');
 					const previous = file;
+					if (json.heads == null) onIncomplete?.();
 					file = { etag: entry.etag, heads: json.heads ?? {} };
 					if (
 						this.writes &&
@@ -577,6 +773,7 @@ export class Engine {
 						this.verifyRemote(); // A restored snapshot can still contain our heads file.
 				} catch (error) {
 					if (error instanceof SyncError) throw error;
+					onIncomplete?.();
 					if (this.writes && entry.path === mine && state.devices[mine]) {
 						if (!(await this.remote.get(MARKER))) throw folderGone();
 						delete state.devices[mine];
@@ -586,8 +783,15 @@ export class Engine {
 				}
 				state.devices[entry.path] = file;
 			}
+			if (!file.heads || typeof file.heads !== 'object' || Array.isArray(file.heads)) {
+				onIncomplete?.();
+				continue;
+			}
 			for (const [record, rev] of Object.entries(file.heads)) {
-				if (!safeRecord.test(record) || !hex.test(rev)) continue;
+				if (!safeRecord.test(record) || typeof rev !== 'string' || !hex.test(rev)) {
+					onIncomplete?.();
+					continue;
+				}
 				if (!heads.has(record)) heads.set(record, new Set());
 				heads.get(record)!.add(rev);
 			}
@@ -874,8 +1078,8 @@ export class Engine {
 		const found: Conflict[] = [];
 		const left = value(a);
 		const right = value(b);
-		// With no common history, neither version can tell us which fields the other intentionally changed.
-		const independent = !base && left !== undefined && right !== undefined;
+		// Neither unrelated histories nor a shared deletion provides a live base for blending two versions.
+		const independent = (!base || base.deleted) && left !== undefined && right !== undefined;
 		const content = (body: unknown) =>
 			this.library.independentContent ? this.library.independentContent(body) : body;
 		const independentConflict =

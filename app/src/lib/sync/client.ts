@@ -13,6 +13,7 @@ import type { AuthStore, Credentials, OAuthProvider } from './auth/auth.ts';
 import { Engine, type ConflictChoice, type ConflictNote, type Status } from './core/engine.ts';
 import { IndexedSyncStore, MemoryStore } from './core/store.ts';
 import { pixeldollLibrary } from './pixeldoll.ts';
+import { recoveryParts, restoreRecoveryPart, type RecoveryPart } from './recovery.ts';
 import { Dropbox } from './providers/dropbox.ts';
 import { GoogleDrive } from './providers/google-drive.ts';
 import type { GitHubRepository } from './providers/github-api.ts';
@@ -608,8 +609,7 @@ export function prepareCloudDeletion() {
 }
 
 /** Run a Settings edit only for the connected library and when the device has write access. */
-function withCurrentEngine<T>(action: (current: Engine) => Promise<T>) {
-	const expected = active;
+function withCurrentEngine<T>(action: (current: Engine) => Promise<T>, expected = active) {
 	return serial(async () => {
 		if (expected?.provider === 'github' && !expected.writes) return undefined;
 		if (
@@ -673,6 +673,102 @@ export const restoreVersion = (record: string, rev: string) =>
 		if (done) noteWrite();
 		return done;
 	});
+
+/** Bind every read and confirmation to the destination the user opened. */
+export function openCloudRecovery() {
+	const connection = active;
+	const use = <T>(action: (current: Engine) => Promise<T>) =>
+		connection ? withCurrentEngine(action, connection) : Promise.resolve(undefined);
+	return {
+		target: !connection
+			? undefined
+			: connection.provider === 'github'
+				? connection.repo.owner + '/' + connection.repo.name + ' · ' + folderOf(connection)
+				: (connection.provider === 'google' ? 'Google Drive' : 'Dropbox') +
+					(connection.email ? ' · ' + connection.email : ''),
+		readOnly: connection?.provider === 'github' && !connection.writes,
+		async records() {
+			return use(async (engine) => {
+				const { records, incomplete } = await engine.recoveryRecords();
+				return {
+					records: records.map(({ record, at, body }) => ({
+						record,
+						at,
+						name: (body as StoredProject | undefined)?.manifest.name
+					})),
+					incomplete
+				};
+			});
+		},
+		async versions(record: string, offset = 0, head?: string) {
+			return use(async (engine) => {
+				const page = await engine.recoveryVersions(record, offset, head);
+				if (!page) return;
+				const current = page.current as StoredProject | undefined;
+				return {
+					head: page.head,
+					more: page.more,
+					incomplete: page.incomplete,
+					versions: page.versions
+						.map(({ id, at, body }) => {
+							const saved = body as StoredProject;
+							return {
+								id,
+								at,
+								name: saved.manifest.name,
+								parts: current ? recoveryParts(saved, current) : undefined
+							};
+						})
+						.filter(({ parts }) => parts === undefined || parts.length > 0)
+				};
+			});
+		},
+		async restore(
+			record: string,
+			head: string,
+			rev: string,
+			choice: 'character' | { part: RecoveryPart } | { copyName: string }
+		) {
+			try {
+				const result = await use((engine) =>
+					engine.recover(
+						record,
+						head,
+						rev,
+						choice === 'character'
+							? { kind: 'character' }
+							: 'part' in choice
+								? {
+										kind: 'part',
+										apply: (current, before) =>
+											restoreRecoveryPart(
+												current as StoredProject,
+												before as StoredProject,
+												choice.part
+											)
+									}
+								: {
+										kind: 'copy',
+										apply: (before, id) => {
+											const copy = before as StoredProject;
+											copy.id = id;
+											copy.manifest.name = choice.copyName;
+											delete copy.restoredFrom;
+											delete copy.manifest.exportId;
+											rebindCharacterStandingRevisions(copy, id);
+											return copy;
+										}
+									}
+					)
+				);
+				if (result === 'restored') noteWrite();
+				return result ?? 'stale';
+			} finally {
+				notifyApplied();
+			}
+		}
+	};
+}
 
 /** Read a downloaded copy of the cloud folder (ZIPs from the provider's website) into the library. Nothing is written to
  *  the folder; a connected device then syncs the result as usual. Returns how many characters were added. */

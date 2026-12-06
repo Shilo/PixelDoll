@@ -19,6 +19,8 @@ import {
 	restoreParts,
 	restoreShopEntry
 } from '../../src/lib/store/trash-recovery.ts';
+import { RecoveryOccupiedError } from '../../src/lib/sync/core/engine.ts';
+import { recoveryParts, restoreRecoveryPart } from '../../src/lib/sync/recovery.ts';
 import { restoreRemoved, type DressedRecord } from '../../src/lib/store/project.ts';
 import { retainMoveMetadata, retainMoves, restoreMove } from '../../src/lib/rig/moves.ts';
 import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
@@ -406,6 +408,118 @@ test('a deleted draft keeps the ledger ids its results resolve to', async () => 
 	expect(draftCallIds(entry).sort()).toEqual(['job-0', 'job-1']);
 });
 
+test('cloud recovery restores just the selected item and State and keeps newer outfits', async () => {
+	const { manifest } = await equipmentFixture();
+	manifest.rig.animations.push({ ...manifest.rig.animations[0], id: 'hurt', kind: 'state' });
+	for (const item of manifest.items)
+		item.layers[0].cells!.hurt = structuredClone(item.layers[0].cells!.rest);
+	const before = {
+		id: 'rig-hero',
+		origin: 'studio',
+		manifest,
+		savedAt: ''
+	} satisfies StoredProject;
+	const live = structuredClone(before);
+	live.manifest = await retainMoves(manifest, new Set(['rest']));
+	live.manifest.name = 'Newer name';
+	live.manifest.items = live.manifest.items.filter(({ id }) => id !== 'hat');
+	live.manifest.materials = live.manifest.materials.filter(({ owner }) => owner !== 'hat');
+	live.manifest.presets[0].items = { body: 'base' };
+	expect(recoveryParts(before, live).map(({ id }) => id)).toEqual(['hat', 'hurt']);
+
+	const state = { kind: 'state', id: 'hurt' } as const;
+	expect(await restoreRecoveryPart(structuredClone(live), before, state)).toBeUndefined();
+	const restored = await restoreRecoveryPart(live, before, { kind: 'item', id: 'hat' });
+	expect(restored?.manifest.items.find(({ id }) => id === 'hat')?.layers[0].cells?.rest).toEqual(
+		manifest.items[1].layers[0].cells?.rest
+	);
+	expect(restored?.manifest.presets[0].items).toEqual({ body: 'base' });
+	expect(restored?.manifest.items.map(({ id }) => id)).toEqual(['base', 'hat']);
+	expect(await restoreRecoveryPart(live, before, state)).toBe(live);
+	expect(live.manifest.name).toBe('Newer name');
+	expect(live.manifest.items.find(({ id }) => id === 'hat')?.layers[0].cells?.hurt).toEqual(
+		manifest.items[1].layers[0].cells?.hurt
+	);
+	expect(recoveryParts(before, live)).toEqual([]);
+});
+
+test('cloud history art for a redrawn body is available only as a separate character', async () => {
+	const { manifest } = await equipmentFixture();
+	const before = {
+		id: 'rig-hero',
+		origin: 'studio',
+		manifest,
+		savedAt: ''
+	} satisfies StoredProject;
+	const changed = structuredClone(before);
+	changed.manifest.items[0].layers[0].cells!.rest.south![0] =
+		manifest.items[1].layers[0].cells!.rest.south![0];
+	changed.manifest.items.pop();
+	const expected = structuredClone(changed);
+	expect(await restoreRecoveryPart(changed, before, { kind: 'item', id: 'hat' })).toBeUndefined();
+	expect(changed).toEqual(expected);
+});
+
+test('cloud State recovery refuses old metadata when an owning item or body pose changed', async () => {
+	const before = await stored();
+	const { manifest } = before;
+	manifest.rig.animations.push({ ...manifest.rig.animations[0], id: 'hurt', kind: 'state' });
+	manifest.items[0].layers[0].cells!.hurt = structuredClone(
+		manifest.items[0].layers[0].cells!.rest
+	);
+	const hat = manifest.items[1];
+	hat.baseCut = { hurt: { south: [[1]] } };
+	before.rigQa = { clips: {}, warnings: ['rest/south/0 old', 'hurt/south/0 saved'] };
+	before.skeletons = { 'rest/south/0': { points: [] } as never };
+	const part = { kind: 'state', id: 'hurt' } as const;
+	const live = {
+		...structuredClone(before),
+		manifest: await retainMoves(manifest, new Set(['rest']))
+	};
+
+	delete live.rigQa;
+	const differentHat = structuredClone(live);
+	differentHat.manifest.items[1].layers[0].cells!.rest.south![0] =
+		manifest.items[0].layers[0].cells!.rest.south![0];
+	expect(await restoreRecoveryPart(differentHat, before, part)).toBeUndefined();
+	const changedPose = { ...structuredClone(live), skeletons: {} };
+	expect(await restoreRecoveryPart(changedPose, before, part)).toBeUndefined();
+
+	expect(await restoreRecoveryPart(live, before, part)).toBe(live);
+	expect(live.manifest.items[1].baseCut?.hurt).toEqual({ south: [[1]] });
+	expect(live.rigQa).toMatchObject({ warnings: ['hurt/south/0 saved'] });
+});
+
+test('a recovered copy reserves its own export alias inside the library write', async () => {
+	const record = await stored();
+	record.manifest.name = 'Hero recovered';
+	record.manifest.exportId = 'hero_recovered';
+	saved.projects.set(record.id, record);
+	const copy = { ...structuredClone(record), id: 'rig-separate' };
+	delete copy.manifest.exportId;
+	expect(
+		await pixeldollLibrary.apply(copy.id, undefined, syncedBody(copy), new Map(), {
+			recovery: 'copy',
+			expectedDeletion: null
+		})
+	).toBe(true);
+	expect(saved.projects.get(copy.id)).toMatchObject({ manifest: { exportId: 'hero_recovered_2' } });
+	expect(saved.projects.get(record.id)).toEqual(record);
+});
+
+test('cloud recovery leaves an ID occupied by non-syncable local data intact', async () => {
+	const record = await stored();
+	const local = { id: record.id, retained: true };
+	saved.projects.set(record.id, local);
+	await expect(
+		pixeldollLibrary.apply(record.id, undefined, syncedBody(record), new Map(), {
+			recovery: 'restore',
+			expectedDeletion: null
+		})
+	).rejects.toBeInstanceOf(RecoveryOccupiedError);
+	expect(saved.projects.get(record.id)).toEqual(local);
+});
+
 test('a deleted move comes back with its clip, item frames and pose records', async () => {
 	const project = await equipmentFixture();
 	const source = project.manifest;
@@ -531,7 +645,7 @@ async function withHistory() {
 	return { record, shown };
 }
 
-test('a synced revival keeps its local receipts and drafts while applying the pulled character edit', async () => {
+test('a synced revival keeps the different Trash snapshot as well as local receipts and drafts', async () => {
 	const record = await stored();
 	record.setupReceipt = 'local-receipt';
 	const draft = { draft: { rigId: record.id, spec: { id: 'hat' }, calls: [{ recId: 'paid' }] } };
@@ -567,6 +681,25 @@ test('a synced revival keeps its local receipts and drafts while applying the pu
 		gens: [unrelated, { draft: { ...draft.draft, spec: { id: 'hat_2_2' } } }]
 	});
 	expect(saved.projects.get('m3-drafts')).toEqual({ id: 'm3-drafts', drafts: [devDraft] });
+	expect(saved.projects.get(trash.id)).toEqual(trash);
+});
+
+test('cloud revival consumes an identical Trash snapshot after restoring its local data', async () => {
+	const record = await stored();
+	const trash = deletedEntry({
+		kind: 'character',
+		record,
+		name: record.manifest.name,
+		context: '',
+		scope: {}
+	});
+	saved.projects.set(trash.id, trash);
+	expect(
+		await pixeldollLibrary.apply(record.id, undefined, syncedBody(record), new Map(), {
+			recovery: 'restore',
+			expectedDeletion: null
+		})
+	).toBe(true);
 	expect(saved.projects.has(trash.id)).toBe(false);
 });
 

@@ -16,6 +16,7 @@ import {
 	characterDeletionKey,
 	deletionToken
 } from '../store/character-deletion.ts';
+import { addedCharacterExportId } from '../store/identity.ts';
 import { blobReferences } from '../store/incompatible.ts';
 import { manifestShape } from '../store/import.ts';
 import { CURRENT_FORMAT, supportedFormat } from '../store/manifest.ts';
@@ -35,7 +36,7 @@ import {
 	DEVICE_LOCAL_CHARACTER_FIELDS,
 	studioCharacter
 } from '../store/workspace.ts';
-import type { Library } from './core/engine.ts';
+import { RecoveryOccupiedError, type Library } from './core/engine.ts';
 import type { Path } from './core/merge.ts';
 import { studioHooks } from './connection.ts';
 import { characterViewLock, unsavedDressKey } from './character-view.ts';
@@ -213,7 +214,14 @@ export const pixeldollLibrary: Library = {
 		}
 	},
 	async apply(id, expected, next, art, options) {
-		if (!studioHooks.mayWrite(id)) return false;
+		if (!studioHooks.mayWrite(id)) {
+			if (options?.recovery)
+				throw new LocalizedError(
+					'Finish saving this character before recovery.',
+					'cloudRecovery.finishSaving'
+				);
+			return false;
+		}
 		if (
 			next !== undefined &&
 			((next as Partial<StoredProject> | null)?.id !== id || pixeldollLibrary.check(next) !== 'ok')
@@ -232,7 +240,15 @@ export const pixeldollLibrary: Library = {
 				'restore',
 				(projects, records) => {
 					const current = records.find((r) => r?.id === id) as StoredProject | undefined;
+					// Recovery must never take over an ID occupied by a record outside Cloud Sync.
 					const now = current && studioCharacter(id, current) ? syncedBody(current) : undefined;
+					if (
+						options?.recovery &&
+						current &&
+						expected === undefined &&
+						(!now || !supportedFormat(current.manifest?.format))
+					)
+						throw new RecoveryOccupiedError();
 					if (stableStringify(now) !== stableStringify(expected)) throw new Refused();
 					const deletionKey = characterDeletionKey(id);
 					if (
@@ -291,6 +307,13 @@ export const pixeldollLibrary: Library = {
 					} as StoredProject;
 					if (local && directionsChanged(local, pulled))
 						retainShopDirectionSource(updated.itemVariations, local);
+					if (options?.recovery === 'copy')
+						updated.manifest.exportId = addedCharacterExportId(
+							id,
+							updated.manifest.name,
+							updated.manifest.exportId,
+							db.libraryCharacterExportIds(records)
+						);
 					updateLooks?.(updated);
 					if (revived.length) {
 						restoreDeletedDrafts(
@@ -299,7 +322,11 @@ export const pixeldollLibrary: Library = {
 							revived.flatMap((entry) => entry.drafts ?? []),
 							pulled.manifest.items
 						);
-						for (const entry of revived) projects.delete(entry.id);
+						const version = stableStringify(syncedBody(pulled));
+						// A cloud revival can predate an edit made on this device before deletion.
+						// Keep that Trash snapshot available as a copy after the shared character returns.
+						for (const entry of revived)
+							if (stableStringify(syncedBody(entry.before)) === version) projects.delete(entry.id);
 					}
 					projects.put(updated, id);
 					projects.delete(deletionKey);
@@ -324,7 +351,8 @@ export const pixeldollLibrary: Library = {
 			}
 		} catch (error) {
 			// Busy (generation work holds it) or changed since the sync read it: the next sync tries again.
-			if (error instanceof Refused || error instanceof LocalizedError) return false;
+			if (error instanceof Refused || (error instanceof LocalizedError && !options?.recovery))
+				return false;
 			throw error;
 		}
 		return true;
