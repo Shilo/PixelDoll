@@ -352,7 +352,7 @@ test('mount seat edits target one facing and carry cancellation to the write', a
 
 test('setting handedness refuses non-held items and reports the saved outfit change', async () => {
 	const project = await openDemoFixture();
-	const characterId = doc.id;
+	const characterId = (doc.id = 'rig-other');
 	const { manifest } = project;
 	const held = manifest.items.find(({ slot }) => slot === 'main_hand')!;
 	const hat = manifest.items.find(({ slot }) => slot === 'head')!;
@@ -362,22 +362,34 @@ test('setting handedness refuses non-held items and reports the saved outfit cha
 	).rejects.toMatchObject({ code: 'unsupported' });
 	expect(toggleTwoHanded).not.toHaveBeenCalled();
 
-	doc.items = { main_hand: held.id, off_hand: 'shield' };
-	toggleTwoHanded.mockImplementationOnce(() => {
+	view.items = { main_hand: held.id, off_hand: 'shield-preview' };
+	const apply = () => {
 		held.hides = ['off_hand'];
-		delete doc.items.off_hand;
+		delete view.items.off_hand;
 		return true;
-	});
+	};
+	toggleTwoHanded.mockImplementationOnce(apply);
 	const args = { characterId, itemId: held.id, twoHanded: true };
 	await expect(callTool('set_item_handedness', args, signal)).resolves.toMatchObject({
 		data: {
 			...args,
 			changed: true,
 			saved: true,
-			unequipped: [{ slot: 'off_hand', itemId: 'shield' }]
+			unequipped: [{ slot: 'off_hand', itemId: 'shield-preview' }]
 		}
 	});
 	expect(toggleTwoHanded).toHaveBeenCalledWith(held.id, true);
+
+	held.hides = [];
+	view.items.off_hand = 'shield-preview';
+	toggleTwoHanded.mockImplementationOnce(apply);
+	save.mockImplementationOnce(async () => {
+		held.hides = [];
+		view.items.off_hand = 'shield-preview';
+	});
+	await expect(callTool('set_item_handedness', args, signal)).resolves.toMatchObject({
+		data: { twoHanded: false, changed: true, saved: false, unequipped: [] }
+	});
 });
 
 test('identity edits select one saved target and preserve the transaction guard', async () => {

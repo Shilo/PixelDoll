@@ -18,6 +18,7 @@ import {
 	type Frame
 } from '../../lib/compose/compose.ts';
 import { SWATCHES, recolor, variantRampOf } from '../../lib/dress/dress.ts';
+import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
 import { clipKind, playbackClips } from '../../lib/runtime/timeline.js';
 import type { Engine, Item, Preset, Project, RoleCandidate } from '../../lib/store/manifest.ts';
@@ -419,6 +420,17 @@ function qaOf(it: Item) {
 	};
 }
 
+function itemHandedness(manifest: Project['manifest'], item: Item) {
+	if (
+		item.id === manifest.rig.baseItem ||
+		item.variantOf ||
+		outfitOnlyItem(item) ||
+		!handSide(manifest, item.slot)
+	)
+		return null;
+	return twoHanded(manifest, item);
+}
+
 function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
 	const m = p.manifest,
 		cost = generationDetails(m, it).cost;
@@ -429,7 +441,7 @@ function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
 		status: it.status ?? null,
 		health: healthOf(m, it),
 		worn: (outfit[it.slot] ?? null) === it.id,
-		twoHanded: handSide(m, it.slot) ? twoHanded(m, it) : null,
+		twoHanded: itemHandedness(m, it),
 		moves: Object.keys(it.layers[0]?.cells ?? {}),
 		qaStatus: it.qa?.status ?? null,
 		cost: { generations: cost.generations, usd: cost.usd, unknownCalls: cost.unknown ?? 0 }
@@ -1015,31 +1027,40 @@ export const freeTools: Record<string, ToolHandler> = {
 	async set_item_handedness(args, signal) {
 		await ready(signal);
 		const { id, project } = editing(args.characterId);
+		if (id.startsWith('fixture:'))
+			throw new AgentError(
+				'Copy the demo or open a saved, editable character first.',
+				'unsupported'
+			);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
 		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
-		if (
-			item.id === manifest.rig.baseItem ||
-			item.variantOf ||
-			item.outfitOnly ||
-			!handSide(manifest, item.slot)
-		)
+		if (itemHandedness(manifest, item) === null)
 			throw new AgentError('Handedness can be set for a saved held Wardrobe item.', 'unsupported');
 		checkAbort(signal);
-		const before = { ...doc.items };
+		const before = { ...view.items };
 		const requested = args.twoHanded === true;
 		const changed = toggleTwoHanded(item.id, requested);
 		const unequipped = Object.entries(before).flatMap(([slot, itemId]) =>
-			itemId && !doc.items[slot] ? [{ slot, itemId }] : []
+			itemId && view.items[slot] !== itemId ? [{ slot, itemId }] : []
 		);
+		const persistence = await saved();
+		const current = editing(id).project.manifest;
+		const savedItem = current.items.find(({ id }) => id === item.id);
+		if (!savedItem)
+			throw new AgentError(
+				'The held item is no longer in the Wardrobe. Check inspect_character.',
+				'not_found'
+			);
+		const actual = itemHandedness(current, savedItem);
 		return {
 			data: {
 				characterId: id,
 				itemId: item.id,
-				twoHanded: twoHanded(manifest, item),
+				twoHanded: actual,
 				changed,
-				unequipped,
-				...(await saved())
+				unequipped: unequipped.filter(({ slot, itemId }) => view.items[slot] !== itemId),
+				saved: persistence.saved && actual === requested
 			}
 		};
 	},

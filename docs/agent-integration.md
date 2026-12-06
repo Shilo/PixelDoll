@@ -40,7 +40,7 @@ Use `edit_identity` to change a saved name or Export ID on the open character. P
 
 Inspect the open character and read `history.undo` or `history.redo` for the next step and its label. Pass that `stepId` as `expectedStepId` to `undo` or `redo` so a newer edit cannot change what the call applies. When `history.busy` is true, wait for the current step to finish saving. Inspect the history again after any step change or renderer reload.
 
-Use `set_item_handedness` to set `twoHanded` on a saved held Wardrobe item. The result reports whether the edit was saved and any items unequipped from the current outfit. Repeating the same setting adds no history step. Read `twoHanded` under `inspect_character.items` for the current setting.
+Use `set_item_handedness` to set `twoHanded` on a saved held Wardrobe item. Copy the demo first if you want to edit its items. The result reports the confirmed setting, whether it was saved, and items unequipped from the visible outfit. Repeating the same setting adds no history step. Read `twoHanded` under `inspect_character.items` for the current setting.
 
 Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entries. For an entry with kind `character`, pass its Trash entry ID as `trashId` to `restore_character_from_trash`. Use the returned `characterId` to open the restored character. If the reply is lost and the entry disappears from Trash, check `list_characters`. When the previous ID was occupied, the restored copy has a new name and ID.
 
