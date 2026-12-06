@@ -4429,6 +4429,7 @@
 		"approveRequestTitle": "Setujui permintaan PixelLab ini?",
 		"controlTitle": "Izinkan aplikasi AI mengelola pekerjaan sebelumnya?",
 		"controlWork": "Pekerjaan yang belum selesai: “{name}”",
+		"controlReview": "Menunggu peninjauan: “{name}”",
 		"controlScope": "{app} tersambung ulang dan meminta untuk meninjau, menyimpan, mengabaikan, atau menghentikan pekerjaan ini saja. Menyimpan frame yang sudah dibuat gratis. Tidak ada anggaran yang diberikan: pengeluaran PixelLab baru tetap memerlukan persetujuan Anda.",
 		"controlAllow": "Izinkan",
 		"requestFrom": "Diminta oleh {app}",

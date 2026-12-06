@@ -4544,6 +4544,7 @@
 		"approveRequestTitle": "Bu PixelLab isteği onaylansın mı?",
 		"controlTitle": "Önceki işi bir yapay zekâ uygulaması yönetsin mi?",
 		"controlWork": "Tamamlanmamış iş: “{name}”",
+		"controlReview": "İnceleme bekliyor: “{name}”",
 		"controlScope": "Yeniden bağlanan uygulama ({app}) yalnızca bu işi incelemek, tutmak, kapatmak veya durdurmak istiyor. Önceden oluşturulmuş kareleri tutmak ücretsizdir. Bütçe verilmez: Yeni PixelLab harcamaları yine onayınızı gerektirir.",
 		"controlAllow": "İzin ver",
 		"requestFrom": "İstekte bulunan uygulama {app}",

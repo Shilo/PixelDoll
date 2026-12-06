@@ -36,6 +36,10 @@ const TIPS: [tool: string, tip: string][] = [
 		'create_state draws a new pose or expression as a State (paid), then review_state and accept_state.'
 	],
 	[
+		'request_operation_control',
+		'After a reconnect, work an earlier connection started that stopped or waits in review belongs to it. If this AI app started it, request_operation_control with its activityId: this asks the user in PixelDoll, spends nothing, and lets this connection decide it.'
+	],
+	[
 		'fit_state_joints',
 		'After accept_state, fit_state_joints measures the State’s joints (paid), as Studio does on save, so worn items that follow a joint and have no frames for it show on it.'
 	]

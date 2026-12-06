@@ -4429,6 +4429,7 @@
 		"approveRequestTitle": "この PixelLab リクエストを承認しますか？",
 		"controlTitle": "以前の作業を AI アプリに任せますか？",
 		"controlWork": "未完了の作業：「{name}」",
+		"controlReview": "確認待ち：「{name}」",
 		"controlScope": "{app}が再接続し、この作業だけの確認、保存、破棄、停止を求めています。作成済みのフレームの保存は無料です。予算は付与されません。新しい PixelLab の支出には引き続きあなたの承認が必要です。",
 		"controlAllow": "許可",
 		"requestFrom": "リクエスト元：{app}",

@@ -4544,6 +4544,7 @@
 		"approveRequestTitle": "Approuver cette demande PixelLab ?",
 		"controlTitle": "Autoriser une app d’IA à gérer un travail antérieur ?",
 		"controlWork": "Travail inachevé : « {name} »",
+		"controlReview": "En attente de vérification : « {name} »",
 		"controlScope": "{app} s’est reconnectée et demande à examiner, conserver, ignorer ou arrêter uniquement ce travail. Conserver les images déjà créées est gratuit. Aucun budget n’est accordé : toute nouvelle dépense PixelLab nécessite toujours votre accord.",
 		"controlAllow": "Autoriser",
 		"requestFrom": "Demande envoyée par {app}",

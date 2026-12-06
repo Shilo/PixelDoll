@@ -6,6 +6,7 @@ import { LocalizedError } from '../../lib/message.ts';
 import { jobError } from './jobError.ts';
 import { debugKeys } from '../../lib/debug/log.ts';
 import { keyForms, scrubText } from '../../lib/debug/sanitize.ts';
+import type { NextStep } from './next.ts';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -72,7 +73,9 @@ export class AgentError extends Error {
 			| 'busy'
 			| 'canceled'
 			| 'failed'
-			| 'unsupported' = 'invalid'
+			| 'unsupported' = 'invalid',
+		/** The step that resolves this refusal, such as asking for control of another connection's work. */
+		readonly next?: NextStep[]
 	) {
 		super(message);
 	}
@@ -128,8 +131,17 @@ export const finishedOutcome = (outcome: unknown) => outcome === 'created' || ou
  *  arguments, and answer the agent with FAILED. */
 export const FAILED =
 	'PixelDoll could not finish this call. Nothing paid was resent; check get_activity before trying again.';
-export function errorData(e: unknown): { error: string; code: AgentError['code'] | 'failed' } {
-	if (e instanceof AgentError) return { error: e.message, code: e.code };
+export function errorData(e: unknown): {
+	error: string;
+	code: AgentError['code'] | 'failed';
+	next?: Json;
+} {
+	if (e instanceof AgentError)
+		return {
+			error: e.message,
+			code: e.code,
+			...(e.next?.length && { next: e.next as unknown as Json })
+		};
 	if (e instanceof LocalizedError) {
 		const providerText =
 			e.translation.key === 'create.errors.requestStopped' ||

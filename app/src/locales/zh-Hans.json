@@ -4429,6 +4429,7 @@
 		"approveRequestTitle": "批准此 PixelLab 请求？",
 		"controlTitle": "允许 AI 应用管理之前的工作？",
 		"controlWork": "未完成的工作：“{name}”",
+		"controlReview": "等待审阅：“{name}”",
 		"controlScope": "{app}已重新连接，请求仅对此工作进行查看、保留、关闭或停止。保留已生成的帧免费。不会授予预算：新的 PixelLab 支出仍需你批准。",
 		"controlAllow": "允许",
 		"requestFrom": "请求来自 {app}",

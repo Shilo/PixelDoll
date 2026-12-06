@@ -36,6 +36,7 @@ import {
 	stoppedMove
 } from '../../state.svelte.ts';
 import { jobError } from '../jobError.ts';
+import type { NextStep } from '../next.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -714,10 +715,12 @@ export async function paidActivity(
 const scopeJobs = (activityId: string) =>
 	queue.snapshot().jobs.filter((job) => job.activityScope === activityId);
 const EARLIER_UNKNOWN_MS = 24 * 60 * 60_000;
-/** Another connection's work worth showing unasked: running, or lost within a day (it may have been charged). */
+/** Another connection's work worth showing unasked: running, lost within a day (it may have been charged), or waiting
+ *  for a free review decision that a reconnected app may take over. */
 const mayBeEarlier = (row: StoredReceipt) =>
 	inProgress(row) ||
-	(row.outcome === 'unknown' && Date.now() - Date.parse(row.startedAt) < EARLIER_UNKNOWN_MS);
+	((row.outcome === 'unknown' || row.outcome === 'review') &&
+		Date.now() - Date.parse(row.startedAt) < EARLIER_UNKNOWN_MS);
 
 /** Another connection's work, read-only: no requestId (a replay capability), name or price, so a reconnected AI app
  *  waits for it instead of buying it again without learning what another connection asked for. */
@@ -1137,7 +1140,11 @@ function handler(
 const controllable = (receipt: StoredReceipt) =>
 	!active.has(receipt.activityId) &&
 	!receipt.dismissedStoppedMove &&
-	(receipt.outcome === 'stopped' || receipt.outcome === 'failed' || receipt.outcome === 'unknown');
+	(receipt.outcome === 'stopped' ||
+		receipt.outcome === 'failed' ||
+		receipt.outcome === 'unknown' ||
+		// A review only needs a free decision: the reconnected app may make it once the user approves.
+		receipt.outcome === 'review');
 const inProgress = (receipt: StoredReceipt) =>
 	active.has(receipt.activityId) || receipt.outcome === 'queued' || receipt.outcome === 'running';
 const FOLLOW_UNTIL_STOPPED =
@@ -1146,11 +1153,26 @@ const NOT_CONTROLLABLE = 'This operation has ended or waits in Studio. Check get
 
 const UNKNOWN_EARLIER =
 	'This work was lost while running, so its outcome is unknown and it may have been charged (mayHaveUnknownCharge). Never restart it; ask the user to check PixelDoll Activity, or request_operation_control if this AI app started it.';
+const ASKS_FREE = 'It asks the user in PixelDoll and spends nothing.';
+/** The free decision for each kind of work that can wait in review. */
+const REVIEW_NEXT: Partial<Record<StoredReceipt['kind'], string>> = {
+	item: 'Review the draft with inspect_item, then accept_draft or discard_draft with its candidateId.',
+	move: 'Review the move with render_frames review true, then accept_move or discard_move with its candidateId.',
+	state: 'Use review_state, then accept_state with its candidateId, or discard_state.',
+	equipment: 'Use review_item_fix, then decide_item_fix with its candidateId.',
+	variation:
+		'Compare the looks with list_try_on_candidates and inspect_try_on_candidate, then accept_try_on_candidate for a finished look.',
+	variationFinish:
+		'Inspect the finished look with inspect_try_on_candidate, then accept_try_on_candidate.'
+};
 
 function controlHint(receipt: StoredReceipt) {
 	if (receipt.outcome === 'unknown' && controllable(receipt)) return UNKNOWN_EARLIER;
+	const call = `call request_operation_control with activityId ${receipt.activityId} and characterId ${receipt.characterId}`;
+	if (controllable(receipt) && receipt.outcome === 'review')
+		return `It waits for review under the connection that started it. If this AI app started it before reconnecting, ${call} to decide it from this connection. ${ASKS_FREE}`;
 	if (controllable(receipt))
-		return 'If this AI app started this work before reconnecting, call request_operation_control with its activityId and characterId to manage it from this connection.';
+		return `If this AI app started this work before reconnecting, ${call} to manage it from this connection. ${ASKS_FREE}`;
 	// The hint follows the reported outcome: work shown as review is never described as still running.
 	return inProgress(receipt) && receipt.outcome !== 'review'
 		? FOLLOW_UNTIL_STOPPED
@@ -1180,7 +1202,10 @@ async function ownedOperation(activityId: unknown, session: string) {
 		));
 	throw new AgentError(
 		`No matching operation owned by this connection.${refreshed ? ` ${controlHint(refreshed)}` : ''}`,
-		'not_found'
+		'not_found',
+		refreshed && controllable(refreshed) && !isBrowserToolSession(session)
+			? [controlStep(refreshed)]
+			: undefined
 	);
 }
 
@@ -1199,8 +1224,20 @@ export async function requireDraftOwner(activityId: string | undefined, session?
 		};
 	throw new AgentError(
 		`This draft belongs to paid work another connection started (activityId ${activityId}). ${current ? controlHint(current) : 'Ask the user to check PixelDoll Activity.'}`,
-		current && inProgress(current) ? 'not_ready' : 'needs_user'
+		current && inProgress(current) ? 'not_ready' : 'needs_user',
+		current && controllable(current) && session && !isBrowserToolSession(session)
+			? [controlStep(current)]
+			: undefined
 	);
+}
+
+/** The step that moves another connection's settled work here, with the user's approval and no spending. */
+function controlStep({ activityId, characterId, outcome }: StoredReceipt): NextStep {
+	return {
+		tool: 'request_operation_control',
+		why: `${outcome === 'review' ? 'This review belongs to the connection that started it.' : 'An earlier connection started this and it stopped.'} If this AI app started it, ask for control. ${ASKS_FREE}`,
+		args: { activityId, characterId }
+	};
 }
 
 /** A decided item fix review is its receipt's outcome: a keep may publish only the views that passed, which the
@@ -1239,9 +1276,11 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 			control,
 			budget: budgetView(sessions.get(session)),
 			nextAction:
-				current.kind === 'move' || current.kind === 'equipment'
-					? 'Use review_stopped_move, then keep_stopped_move to save cached frames with no new charge, or dismiss_stopped_move. Use cancel_operation for remaining requests. Buying the unfinished work is a new paid start that needs request_budget and a new requestId.'
-					: 'Use get_activity and cancel_operation for this work. New paid work needs request_budget.'
+				current.outcome === 'review'
+					? `${REVIEW_NEXT[current.kind] ?? 'Check get_activity for this review.'} Deciding is free; new paid work needs request_budget.`
+					: current.kind === 'move' || current.kind === 'equipment'
+						? 'Use review_stopped_move, then keep_stopped_move to save cached frames with no new charge, or dismiss_stopped_move. Use cancel_operation for remaining requests. Buying the unfinished work is a new paid start that needs request_budget and a new requestId.'
+						: 'Use get_activity and cancel_operation for this work. New paid work needs request_budget.'
 		}
 	});
 	if (receipt.owner === owner) return granted('already_owned', receipt);
@@ -1264,9 +1303,12 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 				{
 					id: crypto.randomUUID(),
 					// The receipt name came from an agent: strip controls and bidi overrides before the user reads it.
-					purpose: message('desktop.controlWork', {
-						name: cleanClientName(receipt.name) ?? receipt.kind
-					}),
+					purpose: message(
+						receipt.outcome === 'review' ? 'desktop.controlReview' : 'desktop.controlWork',
+						{
+							name: cleanClientName(receipt.name) ?? receipt.kind
+						}
+					),
 					generations: 0,
 					clientLabel: cleanClientName(clientName) ?? 'AI app',
 					control: true

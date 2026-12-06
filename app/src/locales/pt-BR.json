@@ -4552,6 +4552,7 @@
 		"approveRequestTitle": "Aprovar esta solicitação do PixelLab?",
 		"controlTitle": "Permitir que um app de IA gerencie um trabalho anterior?",
 		"controlWork": "Trabalho inacabado: “{name}”",
+		"controlReview": "Aguardando revisão: “{name}”",
 		"controlScope": "{app} se reconectou e pede para revisar, manter, dispensar ou parar apenas este trabalho. Manter os quadros já criados é grátis. Nenhum orçamento é concedido: novos gastos no PixelLab continuam precisando da sua aprovação.",
 		"controlAllow": "Permitir",
 		"requestFrom": "Solicitação de {app}",
