@@ -424,3 +424,19 @@ test('next is added once and never replaces a result of its own', () => {
 	expect(withNext({ data: { next: 'Reconnect.' } }, steps).data).toEqual({ next: 'Reconnect.' });
 	expect(withNext({ data: [1] }, steps).data).toEqual([1]);
 });
+
+test('a pending budget is waited for, both after asking and after a start it blocked', () => {
+	const asked = { activityId: 'b1', answer: 'pending', generations: 5 };
+	expect(nextSteps('request_budget', {}, asked, all)).toEqual([
+		expect.objectContaining({ tool: 'get_activity', args: { ids: ['b1'], waitSeconds: 25 } })
+	]);
+	expect(nextSteps('request_budget', {}, { ...asked, answer: 'denied' }, all)).toEqual([]);
+	const blocked = { started: false, status: 'budget_pending', budgetActivityId: 'b1' };
+	expect(nextSteps('create_item', { characterId: 'rig-1' }, blocked, all)).toEqual([
+		{
+			tool: 'get_activity',
+			why: expect.stringContaining('Nothing started'),
+			args: { ids: ['b1'], waitSeconds: 25 }
+		}
+	]);
+});

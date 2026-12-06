@@ -54,6 +54,7 @@ import { APPROVAL_UNAVAILABLE, askApproval, type ApprovalAnswer } from './approv
 import {
 	claimReceipt,
 	Grant,
+	GRANT_DURATION_MS,
 	isReceiptRecord,
 	isStoredReceipt,
 	MAX_GENERATIONS,
@@ -120,6 +121,22 @@ function sessionFor(id: string) {
 	return session;
 }
 
+const BUDGET_NEXT: Partial<Record<Request['answer'], string>> = {
+	pending:
+		'Wait for the answer with get_activity and this activityId. Start nothing until it is allowed.',
+	allowed:
+		'Start the priced call as its dry run said. This budget also covers later starts until it runs out or expires.',
+	denied:
+		'The user declined. Stop, tell them what was not made, and ask before requesting spending again.',
+	timeout: 'The user did not answer in time. Ask whether to request this budget again.'
+};
+
+/** A budget request with what the agent does next, so a denial reads as a stop and not as a retry. */
+const requestView = (request: Request) => ({
+	...request,
+	...(BUDGET_NEXT[request.answer] && { nextAction: BUDGET_NEXT[request.answer] })
+});
+
 function budgetView(session?: Session) {
 	const grant = session?.grant;
 	return {
@@ -130,7 +147,7 @@ function budgetView(session?: Session) {
 		!app.keyRejected
 			? grant.view()
 			: { active: false, approved: 0, remaining: 0, expiresAt: null }),
-		request: session?.request ?? null
+		request: session?.request ? requestView(session.request) : null
 	};
 }
 
@@ -158,9 +175,10 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 	checkAbort(signal);
 	preflight(0);
 	const scope = sessionFor(id);
+	// Only a new connection resets this, so the error names that instead of a retry that cannot work.
 	if (scope.refusals >= 2)
 		throw new AgentError(
-			'The user declined twice. Ask before requesting spending again.',
+			'The user declined or did not answer two budget requests, so this AI app connection cannot request spending again. Tell the user what was not made; spending can be requested again after they reconnect this AI app to PixelDoll.',
 			'needs_user'
 		);
 	if (scope.pending) throw new AgentError('A spending approval is already pending.', 'busy');
@@ -240,7 +258,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				void cleanup.catch(() => console.warn('PixelDoll could not release an unused approval.'));
 			}
 			finish();
-			return { data: { ...request, budget: budgetView(scope) } };
+			return { data: { ...requestView(request), budget: budgetView(scope) } };
 		}
 		const pendingSpending = spending;
 		let committed = false;
@@ -300,7 +318,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				if (request.answer === 'denied' || request.answer === 'timeout') scope.refusals++;
 			})
 			.finally(finish);
-		return { data: { ...request, budget: budgetView(scope) } };
+		return { data: { ...requestView(request), budget: budgetView(scope) } };
 	} catch (error) {
 		finish();
 		cancelPending();
@@ -655,7 +673,7 @@ export async function paidActivity(
 	);
 	return {
 		agentWork: [
-			...(scope?.request ? [{ kind: 'budget', ...scope.request }] : []),
+			...(scope?.request ? [{ kind: 'budget', ...requestView(scope.request) }] : []),
 			...receipts.filter((row) => row !== undefined)
 		],
 		budget: budgetView(scope)
@@ -884,6 +902,17 @@ function handler(
 						'Review the warnings with the user, then start again with acceptWarnings true and the same expectedQuote.'
 				}
 			};
+		// Spending under an older grant while the user is asked for a new one would show a prompt for money already spent.
+		if (scope?.pending && scope.request?.answer === 'pending')
+			return {
+				data: {
+					started: false,
+					status: 'budget_pending',
+					budgetActivityId: scope.request.activityId,
+					nextAction:
+						'A budget request is waiting for the user. Wait for its answer with get_activity, then start with the same arguments.'
+				}
+			};
 		preflight(plan.tier);
 		let grant = scope?.grant;
 		if (singleUse) {
@@ -910,6 +939,13 @@ function handler(
 			grant = new Grant(revision, maximum);
 			grant.activate();
 		}
+		const needs = `This start needs up to ${plan.maximum} generations.`;
+		// Only an activated grant is kept, so an inactive one has run past its time.
+		if (grant && !grant.active && !singleUse)
+			throw new AgentError(
+				`The budget expired (budgets last ${GRANT_DURATION_MS / 60_000} minutes). ${needs} Request a new budget for the remaining work; nothing started.`,
+				'budget'
+			);
 		if (!grant?.active || grant.revision !== revision || getKeyRevision() !== revision)
 			throw new AgentError('Call request_budget and wait for approval before starting.', 'budget');
 		const automatic = scope?.automatic;
@@ -920,10 +956,11 @@ function handler(
 			singleUse ? isBrowserAutomation() : sessions.get(id!) === scope && scope?.grant === grant;
 		if (!authorized() || getKeyRevision() !== revision)
 			throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
+		const left = grant.view().remaining;
 		const refund = grant.reserve(plan.maximum);
 		if (!refund)
 			throw new AgentError(
-				`This can use up to ${plan.maximum} generations. The current budget is too small.`,
+				`${needs} The budget has ${left} left, short by ${Math.round((plan.maximum - left) * 100) / 100}. Request a new budget for this and the remaining work; it replaces the current one. Nothing started.`,
 				'budget'
 			);
 		const finishAutomatic = automatic?.begin();

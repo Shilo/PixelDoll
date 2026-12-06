@@ -175,6 +175,15 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		Array.isArray(data.warnings) && data.warnings.length
 			? ' Review the warnings with the user first; only after they agree, add acceptWarnings true.'
 			: '';
+	const budgetId = str(data.budgetActivityId);
+	if (data.status === 'budget_pending' && budgetId)
+		return [
+			{
+				tool: 'get_activity',
+				why: 'Nothing started: a budget request is waiting for the user. Wait for its answer, then start this call again with the same arguments.',
+				args: { ids: [budgetId], waitSeconds: WAIT_SECONDS }
+			}
+		];
 	if (data.status === 'quote_required')
 		return [
 			{
@@ -418,6 +427,14 @@ export function nextSteps(
 	else if (tool === 'export_character') steps = exported(data, characterId);
 	else if (PAID.has(tool)) steps = paid(tool, input, data, has);
 	else if (tool === 'get_activity') steps = activity(data, has, delivery);
+	else if (tool === 'request_budget' && data.answer === 'pending' && str(data.activityId))
+		steps = [
+			{
+				tool: 'get_activity',
+				why: 'Wait for the user to answer. If allowed, start the priced call; if denied or timeout, stop and follow its nextAction.',
+				args: { ids: [data.activityId!], waitSeconds: WAIT_SECONDS }
+			}
+		];
 	else if (tool === 'copy_demo_character' && characterId)
 		steps = [
 			{

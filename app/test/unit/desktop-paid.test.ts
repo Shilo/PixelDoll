@@ -1209,14 +1209,51 @@ describe('desktop paid tools', () => {
 		expect(visible).toBeNull();
 		expect(fixture.start).not.toHaveBeenCalled();
 		const id = await request('client-a', 5);
-		await expect(start('client-a')).rejects.toThrow(/request_budget/);
+		// The connection waiting for an answer is told to wait; another connection still has no budget.
+		expect(await start('client-a')).toMatchObject({
+			data: { started: false, status: 'budget_pending', budgetActivityId: id }
+		});
 		await expect(start('client-b')).rejects.toThrow(/request_budget/);
 		expect(answerApproval('wrong-id', true)).toBe(false);
 		expect(answerApproval(id, false)).toBe(true);
 		await vi.waitFor(async () =>
-			expect((await paidActivity('client-a')).agentWork[0]).toMatchObject({ answer: 'denied' })
+			expect((await paidActivity('client-a')).agentWork[0]).toMatchObject({
+				answer: 'denied',
+				nextAction: expect.stringMatching(/Stop, tell them what was not made/)
+			})
 		);
 		expect(fixture.start).not.toHaveBeenCalled();
+	});
+
+	test('a start while a newer budget prompt waits never spends under the older grant', async () => {
+		await approve('client-a', 5);
+		const id = await request('client-a', 5);
+		expect(await start('client-a')).toMatchObject({
+			data: { status: 'budget_pending', budgetActivityId: id }
+		});
+		expect(fixture.start).not.toHaveBeenCalled();
+		expect(answerApproval(id, true)).toBe(true);
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).budget).toMatchObject({
+				request: { answer: 'allowed', nextAction: expect.stringContaining('later starts') }
+			})
+		);
+		await expect(start('client-a')).resolves.toMatchObject({ data: { started: true } });
+	});
+
+	test('two refusals name the reconnect that lifts them', async () => {
+		for (let i = 0; i < 2; i++) {
+			const id = await request('client-a', 5);
+			expect(answerApproval(id, false)).toBe(true);
+			await vi.waitFor(async () =>
+				expect((await paidActivity('client-a')).budget).toMatchObject({
+					request: { answer: 'denied' }
+				})
+			);
+		}
+		await expect(
+			paidTools.request_budget({ generations: 2, purpose: 'Draw a knight' }, signal(), 'client-a')
+		).rejects.toMatchObject({ code: 'needs_user', message: expect.stringMatching(/reconnect/) });
 	});
 
 	test('canceling the native call closes its pending approval and prevents a late grant', async () => {
@@ -1353,7 +1390,9 @@ describe('desktop paid tools', () => {
 			expect.objectContaining({ repeated: true })
 		);
 		await start('client-a', 'fixture-2');
-		await expect(start('client-a', 'fixture-3')).rejects.toThrow(/budget is too small/);
+		await expect(start('client-a', 'fixture-3')).rejects.toThrow(
+			/needs up to 2 generations\. The budget has 0 left, short by 2\. Request a new budget/
+		);
 		expect(fixture.start).toHaveBeenCalledTimes(2);
 	});
 
@@ -1917,7 +1956,10 @@ describe('desktop paid tools', () => {
 		await approve();
 		clock.mockReturnValue(approvedAt + GRANT_DURATION_MS);
 		expect((await paidActivity('client-a')).budget).toMatchObject({ active: false, remaining: 0 });
-		await expect(start('client-a')).rejects.toThrow(/request_budget/);
+		// Expiry is named as such, so the agent requests the remaining work instead of a bigger budget.
+		await expect(start('client-a')).rejects.toThrow(
+			/budget expired \(budgets last 15 minutes\).*needs up to 2 generations.*remaining work/
+		);
 		expect(fixture.start).not.toHaveBeenCalled();
 	});
 
