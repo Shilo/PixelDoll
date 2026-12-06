@@ -1889,8 +1889,18 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			const projects = tx.objectStore('projects');
 			const receiptKey = 'studio-paid-receipts';
 			const receipts = projects.get(receiptKey);
+			const quoteProject = projects.get(${JSON.stringify(characterId)});
 			tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Could not stage stopped Move')); };
 			tx.oncomplete = () => { db.close(); resolve(true); };
+			quoteProject.onsuccess = () => {
+				const project = quoteProject.result;
+				const hat = project?.manifest.items.find(({ id }) => id === ${JSON.stringify(wizardHat.id)});
+				const reference = hat?.layers[0].cells?.default?.south?.[0];
+				if (!reference) { tx.abort(); return; }
+				// A retained Standing design makes the hat eligible for a quote on the missing Move.
+				Object.assign(hat, { standing: 'default', route: 'ea2-anchor', key: 'green', dressed: { south: reference } });
+				projects.put(project, project.id);
+			};
 			receipts.onsuccess = () => {
 				const rows = receipts.result;
 				const ownReceipt = Object.values(rows).find(({ activityId }) =>
@@ -1956,6 +1966,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.match(equipmentQuote.quote, /^[0-9a-f]{64}$/);
 	assert.equal(equipmentQuote.dryRun, true);
 	assert.equal(equipmentQuote.started, false);
+	assert.deepEqual(equipmentQuote.directions, ['south']);
+	assert.deepEqual(equipmentQuote.methods, ['anchor']);
 	assert(equipmentQuote.generations > 0);
 	assert.equal(equipmentQuote.maxGenerations, equipmentQuote.generations);
 	assert(Array.isArray(equipmentQuote.warnings));
