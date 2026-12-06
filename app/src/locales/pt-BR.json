@@ -4432,7 +4432,9 @@
 		"removePicture": "Remova a imagem para usar este modelo."
 	},
 	"aiApps": {
-		"tip": "Conectar Claude ou Codex ao PixelDoll",
+		"tip": "Conecte um app de IA para vestir, visualizar ou exportar seus personagens.",
+		"browserTip": "Use um assistente de navegador compatível para trabalhar com seus personagens nesta aba.",
+		"openSettings": "Abrir apps de IA",
 		"browserTools": "Usar IA nesta aba",
 		"browserConsent": "Os assistentes conectados podem ler e editar esta biblioteca. Aprove gastos somente para solicitações que você reconheça nesta aba.",
 		"browserFailed": "Esta aba não conseguiu registrar as ferramentas de IA. Desative e reative o acesso.",

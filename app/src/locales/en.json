@@ -4427,7 +4427,9 @@
 		"removePicture": "Remove the picture to use this model."
 	},
 	"aiApps": {
-		"tip": "Connect Claude or Codex to PixelDoll",
+		"tip": "Connect an AI app to dress, preview, or export your characters.",
+		"browserTip": "Let a compatible browser assistant work with your characters in this tab.",
+		"openSettings": "Open AI apps",
 		"browserTools": "Use AI with this browser tab",
 		"browserConsent": "Connected assistants can read and edit this library. Only approve spending for requests you recognize in this tab.",
 		"browserFailed": "This browser tab could not register the AI tools. Turn access off and on to retry.",

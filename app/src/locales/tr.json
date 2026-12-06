@@ -4424,7 +4424,9 @@
 		"removePicture": "Bu modeli kullanmak için görseli kaldırın."
 	},
 	"aiApps": {
-		"tip": "Claude veya Codex’i PixelDoll’a bağla",
+		"tip": "Karakterlerini giydirmek, önizlemek veya dışa aktarmak için bir yapay zekâ uygulaması bağla.",
+		"browserTip": "Bu sekmede karakterlerinle çalışmak için uyumlu bir tarayıcı asistanı kullan.",
+		"openSettings": "Yapay zekâ uygulamalarını aç",
 		"browserTools": "Bu tarayıcı sekmesinde yapay zekâyı kullan",
 		"browserConsent": "Bağlı asistanlar bu kitaplığı okuyabilir ve düzenleyebilir. Yalnızca bu sekmede tanıdığınız isteklerin harcamalarını onaylayın.",
 		"browserFailed": "Bu sekme yapay zekâ araçlarını kaydedemedi. Erişimi kapatıp yeniden açın.",

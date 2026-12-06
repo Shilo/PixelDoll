@@ -53,6 +53,11 @@ keeps the reminder eligible. After a sign-in return, the app waits for the next 
 **Settings → Cloud Sync**. The bundled demo alone never triggers a reminder. When the translated text exceeds the
 space above the stage controls, the toast scrolls so its actions stay reachable.
 
+The **AI apps** tip points at **More options** on Characters after a real character is saved. **Open AI apps**
+takes the user straight to setup. The tip appears on Desktop while access is off or in a browser with a
+compatible assistant feature while access for the tab is off. It waits until a later Characters visit after
+the Cloud Sync reminder. Opening AI apps or dismissing the tip marks it done.
+
 ## How it is built
 
 The tips system observes the app and the page; the app never reports to it. Svelte runes are already signals, so

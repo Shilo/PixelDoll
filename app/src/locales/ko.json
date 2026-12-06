@@ -4310,7 +4310,9 @@
 		"removePicture": "이 모델을 쓰려면 그림을 제거하세요."
 	},
 	"aiApps": {
-		"tip": "Claude 또는 Codex를 PixelDoll에 연결",
+		"tip": "AI 앱을 연결해 캐릭터에 장비를 입히거나 미리 보거나 내보낼 수 있습니다.",
+		"browserTip": "호환되는 브라우저 어시스턴트로 이 탭에서 캐릭터를 작업할 수 있습니다.",
+		"openSettings": "AI 앱 열기",
 		"browserTools": "이 브라우저 탭에서 AI 사용",
 		"browserConsent": "연결된 어시스턴트가 이 라이브러리를 읽고 편집할 수 있습니다. 이 탭에서 알고 있는 요청의 비용만 승인하세요.",
 		"browserFailed": "이 탭에서 AI 도구를 등록하지 못했습니다. 액세스를 껐다가 다시 켜세요.",

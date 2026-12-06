@@ -38,11 +38,18 @@ try {
 		});
 		const page = await context.newPage();
 		await page.goto(url);
-		async function openAiApps() {
-			await page.getByRole('button', { name: 'More options', exact: true }).click();
-			await page.locator('[data-ai-apps-help]').click();
-		}
-		await openAiApps();
+		await page.locator('.customize-action').waitFor();
+		assert.equal(await page.locator('[data-tip="ai-apps"]').count(), 0);
+		await page.locator('.customize-action').click();
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+		await page.getByRole('heading', { name: 'Adventurer copy', exact: true }).waitFor();
+		await page.evaluate(() => localStorage.setItem('pixeldoll.cloudSyncReminder', 'off'));
+		await page.reload();
+		await page.getByRole('button', { name: 'Characters', exact: true }).click();
+		const setupTip = page.locator('[data-tip="ai-apps"]');
+		await setupTip.getByRole('button', { name: 'Open AI apps' }).click();
+		assert.equal(await setupTip.count(), 0);
 		const toggle = page.getByRole('switch', { name: 'Use AI with this browser tab' });
 		await toggle.waitFor();
 		assert.deepEqual(await page.webmcp.tools(), []);

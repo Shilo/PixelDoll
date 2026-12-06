@@ -4310,7 +4310,9 @@
 		"removePicture": "Hapus gambar untuk memakai model ini."
 	},
 	"aiApps": {
-		"tip": "Hubungkan Claude atau Codex ke PixelDoll",
+		"tip": "Hubungkan aplikasi AI untuk mendandani, melihat pratinjau, atau mengekspor karakter.",
+		"browserTip": "Gunakan asisten browser yang kompatibel untuk mengerjakan karakter di tab ini.",
+		"openSettings": "Buka aplikasi AI",
 		"browserTools": "Gunakan AI di tab browser ini",
 		"browserConsent": "Asisten yang terhubung dapat membaca dan mengedit pustaka ini. Setujui biaya hanya untuk permintaan yang Anda kenali di tab ini.",
 		"browserFailed": "Tab ini tidak dapat mendaftarkan alat AI. Matikan lalu aktifkan kembali akses.",

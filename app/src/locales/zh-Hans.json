@@ -4310,7 +4310,9 @@
 		"removePicture": "移除图片后才能使用此模型。"
 	},
 	"aiApps": {
-		"tip": "将 Claude 或 Codex 连接到 PixelDoll",
+		"tip": "连接 AI 应用，为角色换装、预览或导出。",
+		"browserTip": "在此标签页中使用兼容的浏览器助手处理你的角色。",
+		"openSettings": "打开 AI 应用",
 		"browserTools": "在此浏览器标签页使用 AI",
 		"browserConsent": "已连接的助手可以读取和编辑此图库。请只批准你在此标签页中确认过的请求费用。",
 		"browserFailed": "此标签页无法注册 AI 工具。请关闭访问权限后重新开启。",

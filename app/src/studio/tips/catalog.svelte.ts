@@ -2,13 +2,15 @@
  *  page; nothing here changes the app, and the app never calls in. See docs/design/onboarding.md. */
 import type { WhisperKey } from 'svelte-whisper';
 import { app } from '../../lib/app.svelte.ts';
-import { isDesktop } from '../../lib/renderer.ts';
+import { browserModelContext, browserToolsEnabled, isDesktop } from '../../lib/renderer.ts';
 import { DEMO, creates, doc, pendingConnectionPurchase, store, ui } from '../state.svelte.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { missingMoves } from '../model.ts';
 import { gearTipCandidates } from '../savedClipItemGeneration.ts';
 import { tips, type TipId } from './tips.svelte.ts';
 import { coveredByLayer, fullyVisible } from './visibility.ts';
+import { canRemindAboutCloudSync } from '../cloudSyncReminder.svelte.ts';
+import { openSettings, settingsNavigation } from '../settingsNavigation.svelte.ts';
 
 export type Side = 'bottom' | 'top' | 'left' | 'right';
 
@@ -48,6 +50,8 @@ export const visit = $state({
 	charactersEntry: 0,
 	/** The Characters arrival during which the Customize tip was done this visit; unset when it was done earlier. */
 	customizeDoneEntry: null as number | null,
+	desktopAiAccess: null as boolean | null,
+	cloudReminderEntry: null as number | null,
 	/** The outfit worn when this Customize visit began (or tips were asked for again), keyed by when it was taken. */
 	outfit: { key: '', value: '' }
 });
@@ -57,6 +61,14 @@ const creating = () =>
 	creates.some(
 		(run) => !run.projectId && !store.projects.some((project) => project.id === run.spec.projectId)
 	);
+export const aiAppsTipContext = () =>
+	experience.screen === 'characters' &&
+	!ui.sheet &&
+	!creating() &&
+	own().length > 0 &&
+	import.meta.env.MODE !== 'agent' &&
+	!canRemindAboutCloudSync() &&
+	visit.cloudReminderEntry !== visit.charactersEntry;
 /** Only the bundled demo is saved and nothing is being created: someone new, or anyone who asked for tips again. */
 const greeting = () =>
 	(store.projects.some((p) => p.demo) && !own().length && !creating()) || tips.requested;
@@ -137,14 +149,6 @@ const firstHeaderAction = (selector: string) =>
 
 export const catalog: TipSpec[] = [
 	{
-		id: 'ai-apps',
-		title: 'aiApps.title',
-		body: () => 'aiApps.tip',
-		anchor: () => first('#experience-options:popover-open [data-ai-apps-help]'),
-		when: () => !ui.sheet && isDesktop(),
-		doneOn: '[data-ai-apps-help]'
-	},
-	{
 		id: 'customize',
 		title: 'tips.customizeTitle',
 		body: () => 'tips.customizeBody',
@@ -171,6 +175,21 @@ export const catalog: TipSpec[] = [
 		after: ['customize'],
 		doneWhen: () => own().length > 0,
 		doneOn: '.selection-create, .new-character-row'
+	},
+	{
+		id: 'ai-apps',
+		title: 'aiApps.title',
+		body: () => (isDesktop() ? 'aiApps.tip' : 'aiApps.browserTip'),
+		anchor: () => first('.experience-header [popovertarget="experience-options"]'),
+		onePerVisit: true,
+		when: () =>
+			aiAppsTipContext() &&
+			(isDesktop()
+				? visit.desktopAiAccess === false
+				: !!browserModelContext() && !browserToolsEnabled()),
+		doneWhen: () => ui.sheet === 'settings' && settingsNavigation.section === 'ai-apps',
+		doneOn: '[data-ai-apps-help]',
+		action: { label: 'aiApps.openSettings', run: () => openSettings('ai-apps') }
 	},
 	{
 		id: 'pixellab',
