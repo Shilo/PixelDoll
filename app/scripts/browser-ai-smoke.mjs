@@ -85,6 +85,13 @@ try {
 		assert(!names.includes('request_budget'));
 		assert(names.includes('create_character'));
 		assert(!names.includes('import_local_character'));
+		const quote = await page.webmcp.callTool('create_character', {
+			details: 'A green knight with short dark hair',
+			dryRun: true
+		});
+		assert.equal(quote.ok, true, JSON.stringify(quote));
+		assert.equal(quote.data.modelGuidance.choice.id, 'v3');
+		assert.match(quote.data.modelGuidance.approval, /each paid call/);
 		const requested = page.webmcp.callTool('create_character', {
 			details: 'A green knight with short dark hair',
 			acceptWarnings: true

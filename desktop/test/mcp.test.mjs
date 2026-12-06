@@ -1866,6 +1866,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	};
 	const quote = data(await runTool(b, 'create_character', { ...create, dryRun: true }));
 	assert(quote.dryRun && quote.maxGenerations > 0);
+	assert.equal(quote.modelGuidance.choice.id, 'v3');
+	assert.match(quote.modelGuidance.approval, /budget/);
 	const generations = Math.ceil(quote.maxGenerations);
 	const lostClient = await f.connect('Isolated budget requester');
 	const purpose = 'Close the fixture companion before approving';
@@ -1993,6 +1995,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(equipmentQuote.started, false);
 	assert.deepEqual(equipmentQuote.directions, ['south']);
 	assert.deepEqual(equipmentQuote.methods, ['anchor']);
+	assert.deepEqual(equipmentQuote.modelGuidance.routes.map(({ model }) => model), ['Pro']);
 	assert(equipmentQuote.generations > 0);
 	assert.equal(equipmentQuote.maxGenerations, equipmentQuote.generations);
 	assert(Array.isArray(equipmentQuote.warnings));
@@ -2130,6 +2133,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		startFrom: { clip: capture.stateId, cell: 0 }, acceptWarnings: true
 	};
 	const moveQuote = data(await runTool(observer, 'add_move', { ...moveFromState, dryRun: true }));
+	assert.equal(moveQuote.modelGuidance.choice.id, moveQuote.model);
+	assert(moveQuote.modelGuidance.options.some(({ id, frameCounts }) => id === moveQuote.model && frameCounts.includes(moveQuote.frames)));
 	assert.equal(moveQuote.started, false);
 	assert.deepEqual(moveQuote.startFrom, moveFromState.startFrom);
 	assert.match(moveQuote.quote, /^[a-f0-9]{64}$/);
@@ -2146,6 +2151,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(setupQuote.standingClipId, 'default');
 	assert(setupQuote.maxGenerations > 0);
 	assert.match(setupQuote.quote, /^[a-f0-9]{64}$/);
+	assert.deepEqual(
+		setupQuote.modelGuidance.routes.map(({ model }) => model),
+		setupQuote.reconnect || !setupQuote.framesForMeasurement ? ['V3'] : ['V3', 'Estimate Skeleton']
+	);
 	errorMatching(await runTool(observer, 'setup_character_rig', {
 		...setupArgs, requestId: randomUUID(), expectedQuote: '0'.repeat(64)
 	}), /fresh dry run/i);

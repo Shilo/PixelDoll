@@ -334,11 +334,23 @@ test('a linked move only uses a managed template for verified target directions'
 
 test('move automation stages a body review and retains the priced starting views', async () => {
 	const result = await movePlan(
-		{ characterId, prompt: 'Jump forward in place', model: 'v3', acceptWarnings: true },
+		{
+			characterId,
+			prompt: 'Jump forward in place',
+			model: 'v3',
+			acceptWarnings: true,
+			dryRun: true
+		},
 		signal
 	);
 	expect(result).toHaveProperty('plan');
 	if (!('plan' in result)) return;
+	expect(result.modelOptions).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: 'v3', model: 'V3', frameCounts: expect.arrayContaining([4]) }),
+			expect.objectContaining({ id: 'skeleton-v3', recommended: true })
+		])
+	);
 	expect(result.plan.purpose).toMatchObject({
 		key: 'desktop.generationPurpose.addMove',
 		vars: { character: 'Fixture', move: 'Jump forward' }

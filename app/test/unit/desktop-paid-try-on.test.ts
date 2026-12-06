@@ -34,6 +34,7 @@ const quoted = {
 	tier: 1,
 	key: 'rest/south/0',
 	count: 1,
+	counts: [1, 4],
 	version: 'v1'
 };
 
@@ -157,9 +158,45 @@ test('a dry run quotes the Studio preview and never reaches the send', async () 
 		endpoint: '/edit-image-pro-flash',
 		generations: 3,
 		maxGenerations: 3,
-		minimumTier: 1
+		minimumTier: 1,
+		modelGuidance: { resolvedModel: 'Pro Flash' }
 	});
 	expect(fixture.quote).toHaveBeenCalledWith('head', 1, false, 'automatic');
+	expect(fixture.startVariations).not.toHaveBeenCalled();
+	expect(fixture.records.size).toBe(0);
+});
+
+test('a multi-look dry run only prices models that can draw the requested count', async () => {
+	fixture.quote.mockImplementation((_slot, count, _reference, model) => {
+		if (model === 'automatic') return { ...quoted, model, count, endpoint: '/inpaint-v3' };
+		return model === 'pro' && count === 1
+			? { ...quoted, model, count, counts: [1], endpoint: '/edit-animation-v2' }
+			: null;
+	});
+	const result = await tryOn({ dryRun: true, count: 4 });
+	expect(result.data).toMatchObject({
+		modelGuidance: {
+			resolvedModel: 'Inpaint V3',
+			options: expect.arrayContaining([
+				expect.objectContaining({
+					id: 'automatic',
+					counts: [1, 4],
+					fitsRequestedCount: true,
+					generations: 3
+				}),
+				expect.objectContaining({ id: 'pro', counts: [1], fitsRequestedCount: false }),
+				expect.objectContaining({ id: 'pro-flash', counts: [], fitsRequestedCount: false })
+			])
+		}
+	});
+	const { options } = (
+		result.data as {
+			modelGuidance: { options: { id: string; generations?: number }[] };
+		}
+	).modelGuidance;
+	expect(
+		options.filter(({ generations }) => generations !== undefined).map(({ id }) => id)
+	).toEqual(['automatic']);
 	expect(fixture.startVariations).not.toHaveBeenCalled();
 	expect(fixture.records.size).toBe(0);
 });

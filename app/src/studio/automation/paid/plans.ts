@@ -55,6 +55,7 @@ import {
 	dirsToCheckStart,
 	estimate,
 	extendable,
+	fixedPoses,
 	genDirs,
 	isAuthoredAction,
 	moveEstimate,
@@ -78,6 +79,7 @@ import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
 import { currentItemDrawing } from '../../settingsDefaults.svelte.ts';
+import { modelChoice } from './modelGuidance.ts';
 import { slotLabelMessage } from '../../slots.ts';
 import {
 	doc,
@@ -120,7 +122,11 @@ export interface Plan {
 	start: (start: Start) => Promise<void>;
 }
 
-export type Planned = { plan: Plan } | { blocked: Record<string, Json> };
+export type Planned = ({ plan: Plan } | { blocked: Record<string, Json> }) & {
+	modelOptions?: Json;
+	modelFitRoutes?: Json;
+	moveMotionModel?: 'pixminimax' | 'skeleton-v3';
+};
 export const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const warningsOf = (warnings: PreflightWarning[]) =>
 	warnings.map((warning) => ({ id: warning.id, text: warning.message }));
@@ -276,11 +282,13 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		directions: dirs,
 		clipDirections: Object.fromEntries(anims.map((clip) => [clip, clipDirs?.[clip] ?? dirs]))
 	};
-	if (poseIssues.length) return { blocked: { ...price, warnings: poseIssues } };
+	const modelFitRoutes = quote.fitRoutes;
+	if (poseIssues.length) return { blocked: { ...price, warnings: poseIssues }, modelFitRoutes };
 	input.method = method;
 	input.model = model;
 	const standingInputs = reviewItemStanding(ctx.rec, { ...newItemSpec(ctx, input), method });
 	return {
+		modelFitRoutes,
 		plan: {
 			kind: 'item',
 			characterId: id,
@@ -398,7 +406,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	});
 	const explicitModel = moveModels.find((option) => option === args.model);
 	let defaultModel = priorModels[0] ?? preferences.model;
-	if (selectedSource && prior && !explicitModel) {
+	if (selectedSource && prior) {
 		const targetFrames =
 			keptFrames ?? moveFrames(manifest, { action: motionAction, frames: prior.cells });
 		defaultModel =
@@ -496,6 +504,19 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		minimumTier,
 		warnings
 	};
+	const modelOptions =
+		args.dryRun === true
+			? moveModels.map((option) => {
+					const frameCounts = moveFrameCounts(option, manifest.rig.cell.w).filter(
+						(count) => keptFrames === undefined || count === keptFrames
+					);
+					return {
+						...modelChoice('move', option),
+						default: option === defaultModel,
+						frameCounts
+					};
+				})
+			: undefined;
 	if (selectedSource) {
 		price.startFrom = { clip: selectedSource.clip, cell: selectedSource.cell };
 		price.startingJointChecks = spec.approvedStartChecks;
@@ -518,8 +539,17 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			throw new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'busy');
 		price.quote = approval;
 	}
-	if (warnings.length && args.acceptWarnings !== true) return { blocked: price };
+	const moveMotionModel =
+		model === 'skeleton-v3' && !fixedPoses(spec)
+			? moveTemplate(spec)
+				? ('skeleton-v3' as const)
+				: ('pixminimax' as const)
+			: undefined;
+	if (warnings.length && args.acceptWarnings !== true)
+		return { blocked: price, modelOptions, moveMotionModel };
 	return {
+		modelOptions,
+		moveMotionModel,
 		plan: {
 			kind: 'move',
 			characterId,

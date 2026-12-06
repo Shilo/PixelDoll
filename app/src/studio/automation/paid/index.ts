@@ -60,6 +60,7 @@ import {
 	type StoredReceipt
 } from './ledger.ts';
 import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
+import { modelGuidance } from './modelGuidance.ts';
 
 import {
 	AutomaticGrant,
@@ -715,7 +716,17 @@ function handler(
 		const revision = getKeyRevision();
 		const result = await prepare(args, signal);
 		checkAbort(signal);
-		if ('blocked' in result) return { data: { started: false, ...result.blocked } };
+		if ('blocked' in result)
+			return {
+				data: {
+					started: false,
+					...result.blocked,
+					...(dryRun === true && {
+						dryRun: true,
+						modelGuidance: modelGuidance(kind, result.blocked, singleUse, result)
+					})
+				}
+			};
 		const { plan } = result;
 		const price = {
 			...plan.price,
@@ -724,7 +735,15 @@ function handler(
 		};
 		if (!Number.isFinite(plan.maximum) || plan.maximum <= 0)
 			throw new AgentError('A maximum generation estimate is unavailable for this work.', 'budget');
-		if (dryRun) return { data: { started: false, dryRun: true, ...price } };
+		if (dryRun)
+			return {
+				data: {
+					started: false,
+					dryRun: true,
+					...price,
+					modelGuidance: modelGuidance(kind, plan.price, singleUse, result)
+				}
+			};
 		preflight(plan.tier);
 		let grant = scope?.grant;
 		if (singleUse) {

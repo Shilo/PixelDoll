@@ -39,6 +39,27 @@ const intakeCatalog = catalog.map((tool) =>
 );
 const folderPublishTools = ['publish_project_folder', 'plan_project_folder_publish'];
 
+test('generation tool discovery advertises dry-run model guidance on each transport', () => {
+	const generationNames = [
+		'create_character',
+		'setup_character_rig',
+		'create_item',
+		'add_move',
+		'pose_equipment',
+		'create_item_variations',
+		'finish_item_variation'
+	];
+	for (const transport of ['desktop', 'assistant', 'webmcp'] as const) {
+		const tools = listTools(transport);
+		expect(new TextEncoder().encode(JSON.stringify(tools)).length).toBeLessThan(128 * 1024);
+		for (const name of generationNames) {
+			const tool = tools.find((candidate) => candidate.name === name);
+			expect(tool?.description).toContain('dryRun');
+			expect(tool?.description).toContain('modelGuidance');
+		}
+	}
+});
+
 test('preserves desktop metadata and restricts discovery by connection', () => {
 	vi.stubGlobal('window', {
 		__TAURI__: { core: { invoke: vi.fn() } },

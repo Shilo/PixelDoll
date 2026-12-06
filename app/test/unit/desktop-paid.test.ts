@@ -943,8 +943,17 @@ describe('desktop paid tools', () => {
 
 	test('dry run, unrelated session and a pending or denied budget cannot dispatch', async () => {
 		expect(await start('client-a', 'fixture-1', { dryRun: true })).toMatchObject({
-			data: { started: false, maxGenerations: 2 }
+			data: {
+				started: false,
+				maxGenerations: 2,
+				modelGuidance: { choice: { id: 'v3' }, approval: expect.stringContaining('budget') }
+			}
 		});
+		expect(await start('webmcp:fixture', 'fixture-1', { dryRun: true })).toMatchObject({
+			data: { modelGuidance: { approval: expect.stringContaining('each paid call') } }
+		});
+		expect(visible).toBeNull();
+		expect(fixture.start).not.toHaveBeenCalled();
 		const id = await request('client-a', 5);
 		await expect(start('client-a')).rejects.toThrow(/request_budget/);
 		await expect(start('client-b')).rejects.toThrow(/request_budget/);

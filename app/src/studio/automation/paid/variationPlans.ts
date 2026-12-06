@@ -14,6 +14,7 @@ import {
 } from '../../itemVariations.svelte.ts';
 import { standingItemModels } from '../../../lib/items/items.ts';
 import { AgentError } from '../contract.ts';
+import { modelChoice } from './modelGuidance.ts';
 import { changed, characterTarget, text, type Planned } from './plans.ts';
 
 type Args = Record<string, unknown>;
@@ -69,6 +70,19 @@ export async function variationPlan(args: Args): Promise<Planned> {
 		minimumTier: quote.tier
 	};
 	return {
+		...(args.dryRun === true && {
+			modelOptions: standingItemModels.map((option) => {
+				const trial = option === chosen ? quote : itemVariationQuote(slot, count, false, option);
+				const supported = trial ?? itemVariationQuote(slot, 1, false, option);
+				return {
+					...modelChoice('itemStanding', option),
+					default: option === 'automatic',
+					counts: [...(supported?.counts ?? [])],
+					fitsRequestedCount: !!trial,
+					...(trial && { generations: trial.gens, minimumTier: trial.tier })
+				};
+			})
+		}),
 		plan: {
 			kind: 'variation',
 			characterId,

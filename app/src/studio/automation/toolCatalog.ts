@@ -77,11 +77,6 @@ const desktop = catalog as CatalogTool[];
 const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(withoutNativeDelivery);
 // Browser and WebMCP callers have no trusted conversation ID. WebMCP asks inside each paid call.
 const browser = index(assistant.filter(({ name }) => !needsSession.has(name)));
-const webmcpDescriptions: Partial<Record<string, string>> = {
-	create_item_variations: 'Price and generate Try On wardrobe previews. Use dryRun first.',
-	finish_item_variation:
-		'Use dryRun and retain its quote. Start finishing the exact selected look with expectedQuote. Use accept_try_on_candidate for a completed look.'
-};
 const catalogByTransport = {
 	desktop: index(desktop),
 	assistant: index(assistant),
@@ -92,7 +87,7 @@ const catalogByTransport = {
 				needsSession.has(tool.name)
 					? {
 							...tool,
-							description: `${webmcpDescriptions[tool.name] ?? tool.description} PixelDoll asks the user to approve each paid tool call.`
+							description: `${tool.description} PixelDoll asks the user to approve each paid tool call.`
 						}
 					: tool
 			)

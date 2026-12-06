@@ -1005,7 +1005,7 @@
 	{
 		"name": "create_character",
 		"title": "Create character",
-		"description": "Paid. Draw a new base body (Character V3) and register it in the chosen directions. dryRun true returns the estimate and validation only. Follow the returned activityId with get_activity.",
+		"description": "Paid. Draw a new base body (Character V3) and register it in the chosen directions. dryRun true returns the estimate and validation only. Follow the returned activityId with get_activity. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["details"],
@@ -1078,7 +1078,7 @@
 	{
 		"name": "setup_character_rig",
 		"title": "Set up a saved character rig",
-		"description": "Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Run dryRun first. Start with expectedQuote and a UUID v4 requestId. Follow the receipt with get_activity.",
+		"description": "Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Run dryRun first. Start with expectedQuote and a UUID v4 requestId. Follow the receipt with get_activity. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -1162,7 +1162,7 @@
 	{
 		"name": "create_item",
 		"title": "Create item",
-		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. dryRun true returns the plan, price, and coverage by clip and direction. Use pose_equipment for other moves. Follow activityId for the draft id and outcome.",
+		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. dryRun true returns the plan, price, and coverage by clip and direction. Use pose_equipment for other moves. Follow activityId for the draft id and outcome. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["slot", "prompt", "characterId"],
@@ -1391,7 +1391,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a move (animation) to the base body of an editable character, as Add move does: a template action, a described move, or a redraw of chosen directions of a saved move. To animate from a saved pose, provide startFrom and use its dry-run quote. The character must be ready for moves (inspect_character addMove). A new move covers every drawn direction; equipment is not posed on it here. dryRun true returns the plan, warnings and price only. Follow the receipt with get_activity, look at it with render_frames review true, then call accept_move or discard_move with its candidateId.",
+		"description": "Paid. Add a move (animation) to the base body of an editable character, as Add move does: a template action, a described move, or a redraw of chosen directions of a saved move. To animate from a saved pose, provide startFrom and use its dry-run quote. The character must be ready for moves (inspect_character addMove). A new move covers every drawn direction; equipment is not posed on it here. dryRun true returns the plan, warnings and price only. Follow the receipt with get_activity, look at it with render_frames review true, then call accept_move or discard_move with its candidateId. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1488,7 +1488,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer. Run dryRun to review the priced coverage, minimum tier, and warnings. Start with expectedQuote, a fresh UUID v4 requestId, and spending approval. If there are warnings, pass acceptWarnings after reviewing them. Follow the receipt with get_activity.",
+		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer. Run dryRun to review the priced coverage, minimum tier, and warnings. Start with expectedQuote, a fresh UUID v4 requestId, and spending approval. If there are warnings, pass acceptWarnings after reviewing them. Follow the receipt with get_activity. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2106,7 +2106,7 @@
 	{
 		"name": "create_item_variations",
 		"title": "Generate Try On previews",
-		"description": "Price and generate Try On wardrobe previews. Use dryRun first. Generation requires a user-approved PixelDoll budget.",
+		"description": "Paid. Price and generate Try On wardrobe previews. Use dryRun first. Use automatic for multiple looks, then inspect and choose one candidate to finish. Generation requires user-approved spending. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2242,7 +2242,7 @@
 	{
 		"name": "finish_item_variation",
 		"title": "Finish a priced Try On candidate",
-		"description": "Use dryRun and retain its quote. Start finishing the exact selected look with expectedQuote and a user-approved budget. Use accept_try_on_candidate for a completed look.",
+		"description": "Paid. Fit the selected Try On preview to its remaining standing views. Use dryRun, retain its quote, then start with expectedQuote and user-approved spending. Use accept_try_on_candidate for a completed look. Use modelGuidance in the dry run to explain the selected route and tradeoffs.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

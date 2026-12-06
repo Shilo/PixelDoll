@@ -610,7 +610,13 @@ const GUIDE = [
 	'Open the character before editing its outfit and pass its id with every edit.',
 	'Use create_character with referenceZip when the tool offers it. For Studio review, prepare_character_reference opens a draft for the user to pick an image.',
 	'Use get_activity to check running work and decisions waiting for review.',
+	'Use capture_state to save an existing frame locally.',
 	'Review item drafts with inspect_item and move candidates with render_frames review true before making a decision.'
+].join('\n');
+const GENERATION_GUIDE = [
+	'Use create_character for a new body, setup_character_rig for an existing rig, create_item for standing gear, add_move for body motion, and pose_equipment for gear on a Move.',
+	'For looks to compare, use create_item_variations, then finish_item_variation for the selected preview.',
+	'Explain modelGuidance from the dry run. If add_move or create_item_variations needs a different model, dry-run that override before spending. The other generation tools resolve their route in PixelDoll.'
 ].join('\n');
 const PAID_GUIDE = [
 	'Run a dry run to price paid work, request a budget, then follow its activityId with get_activity.',
@@ -624,9 +630,9 @@ export const freeTools: Record<string, ToolHandler> = {
 				app: 'PixelDoll',
 				version: __APP_VERSION__,
 				guide: session?.startsWith('webmcp:')
-					? `${GUIDE}\nRun a dry run to price paid work. Each paid call needs its own approval in PixelDoll. Follow its activityId with get_activity.`
+					? `${GUIDE}\n${GENERATION_GUIDE}\nRun a dry run to price paid work. Each paid call needs its own approval in PixelDoll. Follow its activityId with get_activity.`
 					: session
-						? `${GUIDE}\n${PAID_GUIDE}`
+						? `${GUIDE}\n${GENERATION_GUIDE}\n${PAID_GUIDE}`
 						: GUIDE,
 				connection: { connected: !!app.key && !app.keyRejected, tier: accountTier(app.balance) },
 				openCharacter: doc.id ? { id: doc.id, name: view.project?.manifest.name ?? '' } : null,

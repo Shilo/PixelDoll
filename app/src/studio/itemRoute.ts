@@ -56,6 +56,7 @@ export interface ItemRoute {
 		gens: number;
 		method: Method;
 		model: 'pro-flash' | 'pro';
+		fitRoutes: ('skeleton' | 'grid')[];
 		jointViews: NonNullable<ReturnType<typeof standingItemJointSources>>;
 		minutes: number;
 		minimumTier: number;
@@ -122,6 +123,10 @@ export const chromaEdit: ItemRoute = {
 			}),
 			method,
 			model: p.some((call) => call.flashGens) ? 'pro-flash' : 'pro',
+			fitRoutes: [
+				...(p.some(({ kind }) => kind === 'pose') ? (['skeleton'] as const) : []),
+				...(p.some(({ kind }) => kind === 'grid') ? (['grid'] as const) : [])
+			],
 			jointViews:
 				method === 'skel' ? standingItemJointSources(ctx.rec.manifest, s.standing!, s.dirs)! : [],
 			...(pad ? { cell: rig.cell.w + 2 * pad } : {}),
