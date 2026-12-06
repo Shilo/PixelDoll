@@ -35,6 +35,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		create: `create_character ${start} -> open_character`,
 		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles. Outcome saved: it passed checks and is already saved and worn (inspect_item itemId). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
 		animate: `add_move ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each worn item on the new move (paid, same steps)`,
+		fix: `render_frames the move to find the facing -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: ask the user to compare and keep it in Studio. Never use add_move redraw or create_item to fix one item`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
 		capture: `render_frames characterId, optional move (omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,

@@ -1013,7 +1013,7 @@
 	{
 		"name": "create_character",
 		"title": "Create character",
-		"description": "Paid. Draw and register a new base body using Character V3 only. If the user requires another character model, direct them to Studio before calling this tool. The dry run returns the estimate, validation, quote and modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
+		"description": "Paid. Draw and register a new base body. model defaults to v3 (recommended: consistent views for moves, items and the rig); pro, pro-flash and standard are alternatives. The dry run returns the estimate, validation, quote and modelGuidance with every model priced. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["details"],
@@ -1032,6 +1032,11 @@
 					"type": "string",
 					"enum": ["eight", "four", "diagonal", "side", "unique"],
 					"description": "eight (default), four, diagonal, side (side-scroller 2) or unique (8 drawn, none mirrored)."
+				},
+				"model": {
+					"type": "string",
+					"enum": ["v3", "pro", "pro-flash", "standard"],
+					"description": "Drawing model (default v3). Use another only when the user asks for it or modelGuidance suggests it; the quote binds the model."
 				},
 				"bodySize": {
 					"type": "integer",
@@ -1508,7 +1513,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
+		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1527,6 +1532,31 @@
 					"type": "string",
 					"description": "Saved move id from inspect_character.",
 					"maxLength": 60
+				},
+				"fix": {
+					"type": "string",
+					"enum": ["repair", "redraw"],
+					"description": "Fix existing frames instead of filling missing ones: repair keeps the design and changes only the item area; redraw is a new attempt that may change shape or grip. Needs directions."
+				},
+				"directions": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
+					},
+					"minItems": 1,
+					"maxItems": 8,
+					"uniqueItems": true,
+					"description": "Facings to fix, with fix. A mirrored facing is fixed through the view it mirrors, which updates both."
 				},
 				"acceptWarnings": {
 					"type": "boolean",

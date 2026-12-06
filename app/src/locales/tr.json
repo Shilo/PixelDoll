@@ -4559,6 +4559,8 @@
 			"addMove": "“{character}” karakterine “{move}” animasyonunu ekle",
 			"redrawMove": "“{character}” karakterinin “{move}” animasyonunu yeniden çiz",
 			"equipment": "“{item}” eşyasını ({slot}) “{character}” karakterinin “{move}” animasyonuna uyarla",
+			"repairEquipment": "“{character}” karakterinin “{move}” animasyonunda “{item}” eşyasını ({slot}) onar",
+			"redrawEquipment": "“{character}” karakterinin “{move}” animasyonunda “{item}” eşyasını ({slot}) yeniden çiz",
 			"variation": "“{character}” karakterinin {slot} yuvasında “{item}” çeşitlerini önizle",
 			"finishVariation": "“{character}” karakterinin {slot} yuvasında denenen “{candidate}” görünümünü tamamla"
 		},

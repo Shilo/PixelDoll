@@ -4559,6 +4559,8 @@
 			"addMove": "Ajouter l’animation « {move} » à « {character} »",
 			"redrawMove": "Redessiner l’animation « {move} » de « {character} »",
 			"equipment": "Adapter « {item} » ({slot}) à l’animation « {move} » de « {character} »",
+			"repairEquipment": "Réparer « {item} » ({slot}) dans l’animation « {move} » de « {character} »",
+			"redrawEquipment": "Redessiner « {item} » ({slot}) dans l’animation « {move} » de « {character} »",
 			"variation": "Prévisualiser les variantes de « {item} » dans l’emplacement {slot} de « {character} »",
 			"finishVariation": "Finaliser l’essai « {candidate} » dans l’emplacement {slot} de « {character} »"
 		},
