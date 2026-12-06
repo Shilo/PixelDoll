@@ -585,7 +585,20 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		) {
 			if (!clearing) steps.push(clearStoppedMove(data, work, has));
 			clearing = true;
-		} else if ((outcome === 'failed' || outcome === 'canceled') && retry)
+		} else if (
+			entry.kind === 'setup' &&
+			entry.holdsCharacter === true &&
+			characterId &&
+			str(entry.activityId) &&
+			has('dismiss_stopped_move')
+		)
+			// Setup refuses a new price while the stopped one holds the character, so clear it first.
+			steps.push({
+				tool: 'dismiss_stopped_move',
+				why: `The rig setup stopped${str(entry.error) ? ` (${entry.error})` : ''} and holds this character: its move reviews and a new setup are refused until it is cleared. Dismissing keeps the receipt and spends nothing; then price setup_character_rig again.`,
+				args: { activityId: entry.activityId!, characterId }
+			});
+		else if ((outcome === 'failed' || outcome === 'canceled') && retry)
 			steps.push(reprice(entry, retry));
 	}
 	// Posed equipment finishes a move's look, so the export that ships it comes after seeing it. A fix only changes

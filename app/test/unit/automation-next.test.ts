@@ -208,6 +208,31 @@ test('a stopped Move points to clearing it instead of a re-price that admission 
 	expect(tools(studio)).not.toContain('add_move');
 });
 
+test('a failed setup that still holds its character points to dismissing it, not a refused re-price', () => {
+	const held = {
+		...(receipt({ kind: 'setup', outcome: 'failed' }) as object),
+		holdsCharacter: true,
+		error: 'joints: PixelLab could not find all 18 valid joints on a standing frame.'
+	};
+	const steps = nextSteps('get_activity', {}, { agentWork: [held] } as Json, all);
+	expect(tools(steps)).not.toContain('setup_character_rig');
+	expect(steps).toContainEqual(
+		expect.objectContaining({
+			tool: 'dismiss_stopped_move',
+			args: { activityId: 'paid:1', characterId: 'rig-1' },
+			why: expect.stringContaining('18 valid joints')
+		})
+	);
+	// Once Studio or the dismissal cleared it, the receipt prices setup again.
+	const cleared = nextSteps(
+		'get_activity',
+		{},
+		{ agentWork: [receipt({ kind: 'setup', outcome: 'failed' })] },
+		all
+	);
+	expect(tools(cleared)).toContain('setup_character_rig');
+});
+
 test('failed work is priced again with what its receipt knows, and stopped foreign work asks for control', () => {
 	const failed = nextSteps(
 		'get_activity',

@@ -50,6 +50,8 @@ const fixture = vi.hoisted(() => ({
 	cancelScope: vi.fn(),
 	cancelQueuedScope: vi.fn(),
 	dismissStoppedMove: vi.fn(),
+	dismissStoppedSetup: vi.fn(),
+	stoppedSetup: null as { projectId: string; activityScope: string } | null,
 	reviewMoveRecovery: vi.fn(),
 	keepMoveBody: vi.fn(),
 	moving: { projectId: '', spec: null as { id: string; activityScope: string } | null, queued: [] },
@@ -133,6 +135,8 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 		mayHaveUnknownCharge: false
 	}),
 	dismissStoppedMove: fixture.dismissStoppedMove,
+	dismissStoppedSetup: fixture.dismissStoppedSetup,
+	stoppedSetup: () => fixture.stoppedSetup,
 	keepMoveBody: fixture.keepMoveBody,
 	settingUp: {}
 }));
@@ -198,6 +202,8 @@ beforeEach(() => {
 	fixture.cancelScope.mockReset();
 	fixture.cancelQueuedScope.mockReset();
 	fixture.dismissStoppedMove.mockReset();
+	fixture.dismissStoppedSetup.mockReset();
+	fixture.stoppedSetup = null;
 	fixture.reviewMoveRecovery.mockReset();
 	fixture.keepMoveBody.mockReset();
 	fixture.moving.projectId = '';
@@ -854,6 +860,62 @@ describe('desktop paid tools', () => {
 		});
 		expect(fixture.start).not.toHaveBeenCalled();
 		expect(fixture.cancelScope).not.toHaveBeenCalled();
+	});
+
+	test('a reconnected connection clears a failed rig setup that holds its character', async () => {
+		const receiptStore = 'studio-paid-receipts';
+		const args = { characterId: 'rig-fixture', activityId: 'paid:failed-setup' };
+		const row = {
+			...args,
+			owner: await sha256('client-a'),
+			fingerprint: 'exact-start',
+			kind: 'setup',
+			name: 'Fixture',
+			startedAt: '2026-12-06T22:52:46Z',
+			started: true,
+			outcome: 'failed',
+			reportedGenerations: 0,
+			mayHaveUnknownCharge: false,
+			price: {}
+		};
+		fixture.records.set(receiptStore, { setup: row });
+		fixture.stoppedSetup = { projectId: args.characterId, activityScope: args.activityId };
+		fixture.dismissStoppedSetup.mockResolvedValue(true);
+
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).rejects.toMatchObject({
+			code: 'not_found',
+			next: [{ tool: 'request_operation_control', args }]
+		});
+		const approved = paidTools.request_operation_control(args, signal(), 'client-b', 'Agent B');
+		await vi.waitFor(() => expect(visible).toMatchObject({ control: true, generations: 0 }));
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await expect(approved).resolves.toMatchObject({
+			data: {
+				control: 'granted',
+				holdsCharacter: true,
+				nextAction: expect.stringContaining('dismiss_stopped_move')
+			}
+		});
+
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).resolves.toMatchObject(
+			{
+				data: {
+					...args,
+					dismissed: true,
+					nextAction: expect.stringContaining('setup_character_rig')
+				}
+			}
+		);
+		expect(fixture.dismissStoppedSetup).toHaveBeenCalledWith(args.characterId, args.activityId);
+		expect(fixture.records.get(receiptStore)).toMatchObject({
+			setup: { owner: await sha256('client-b'), dismissedStoppedMove: true }
+		});
+		fixture.dismissStoppedSetup.mockClear();
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).resolves.toEqual({
+			data: { ...args, dismissed: true, repeated: true }
+		});
+		expect(fixture.dismissStoppedSetup).not.toHaveBeenCalled();
+		expect(fixture.start).not.toHaveBeenCalled();
 	});
 
 	test('a connection stops asking for control after the user declines twice', async () => {

@@ -20,6 +20,7 @@ const studio = vi.hoisted(() => ({
 	cancelGen: vi.fn(),
 	discardGen: vi.fn(),
 	moveReviewBlocked: vi.fn(),
+	stoppedSetup: vi.fn(),
 	saveReviewedMove: vi.fn(),
 	openProject: vi.fn(),
 	refreshMoveReviews: vi.fn(),
@@ -256,6 +257,28 @@ test.each(['accept_move', 'discard_move'] as const)(
 		expect(studio.saveReviewedMove).toHaveBeenCalledExactlyOnceWith('rig-one', candidate, accept);
 	}
 );
+
+test('a move decision held by a stopped rig setup names the dismissal that frees it', async () => {
+	const args = {
+		characterId: 'rig-one',
+		moveId: 'wave',
+		candidateId: await candidateIdOf(candidate)
+	};
+	studio.moveReviewBlocked.mockReturnValue('directionsSheet.waitForGeneration');
+	studio.stoppedSetup.mockReturnValue({ projectId: 'rig-one', activityScope: 'paid:setup' });
+	for (const tool of ['accept_move', 'discard_move'] as const)
+		await expect(reviewActions[tool](args, signal())).rejects.toMatchObject({
+			code: 'stopped_work',
+			message: expect.stringContaining('dismiss_stopped_move'),
+			next: [
+				{ tool: 'dismiss_stopped_move', args: { activityId: 'paid:setup', characterId: 'rig-one' } }
+			]
+		});
+	// Another character's stopped setup does not hold this one: the generic refusal stays.
+	studio.stoppedSetup.mockReturnValue({ projectId: 'rig-two', activityScope: 'paid:setup' });
+	await expect(reviewActions.accept_move(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	expect(studio.saveReviewedMove).not.toHaveBeenCalled();
+});
 
 test('both move decisions refuse changed artwork even when the seed and activity scope match', async () => {
 	const args = {

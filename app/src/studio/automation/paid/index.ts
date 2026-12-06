@@ -29,11 +29,13 @@ import type { CellKey, DirectionName, Provenance } from '../../../lib/store/mani
 import {
 	creates,
 	dismissStoppedMove,
+	dismissStoppedSetup,
 	gens,
 	moving,
 	paidStudioReady,
 	settingUp,
-	stoppedMove
+	stoppedMove,
+	stoppedSetup
 } from '../../state.svelte.ts';
 import { jobError } from '../jobError.ts';
 import type { NextStep } from '../next.ts';
@@ -622,7 +624,18 @@ function publicReceipt(receipt: StoredReceipt) {
 	return {
 		...receiptView(safe),
 		...(receipt.stopReason && { stopAction: WORK_ADMISSION_ACTION[receipt.stopReason] }),
-		...(chargePending(receipt) && { chargePending: true, chargeNote: CHARGE_PENDING_NOTE })
+		...(chargePending(receipt) && { chargePending: true, chargeNote: CHARGE_PENDING_NOTE }),
+		...stoppedSetupView(receipt)
+	};
+}
+
+/** A failed setup still held in Studio blocks its character, so say why it failed and what clears it. */
+function stoppedSetupView({ kind, activityId }: StoredReceipt) {
+	if (kind !== 'setup' || stoppedSetup()?.activityScope !== activityId) return undefined;
+	return {
+		holdsCharacter: true,
+		error: jobError(settingUp.error),
+		nextAction: WORK_ADMISSION_ACTION.setup_stopped
 	};
 }
 
@@ -1307,7 +1320,9 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 					? `${REVIEW_NEXT[current.kind] ?? 'Check get_activity for this review.'} Deciding is free; new paid work needs request_budget.`
 					: current.kind === 'move' || current.kind === 'equipment'
 						? 'Use review_stopped_move, then keep_stopped_move to save cached frames with no new charge, or dismiss_stopped_move. Use cancel_operation for remaining requests. Buying the unfinished work is a new paid start that needs request_budget and a new requestId.'
-						: 'Use get_activity and cancel_operation for this work. New paid work needs request_budget.'
+						: current.kind === 'setup'
+							? `${WORK_ADMISSION_ACTION.setup_stopped} New paid work needs request_budget.`
+							: 'Use get_activity and cancel_operation for this work. New paid work needs request_budget.'
 		}
 	});
 	if (receipt.owner === owner) return granted('already_owned', receipt);
@@ -1434,11 +1449,18 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 	if (!session) throw new AgentError('Reconnect this AI app to dismiss its work.', 'not_ready');
 	const [key, receipt] = await ownedOperation(args.activityId, session);
 	const { activityId, characterId, kind } = receipt;
-	if (characterId !== args.characterId || (kind !== 'move' && kind !== 'equipment'))
-		throw new AgentError('No matching Move or equipment run for that character.', 'not_found');
+	if (
+		characterId !== args.characterId ||
+		(kind !== 'move' && kind !== 'equipment' && kind !== 'setup')
+	)
+		throw new AgentError(
+			'No matching Move, equipment or rig setup run for that character.',
+			'not_found'
+		);
 	checkAbort(signal);
 	const repeat = () => ({ data: { characterId, activityId, dismissed: true, repeated: true } });
 	if (receipt.dismissedStoppedMove) return repeat();
+	if (kind === 'setup') return dismissOwnedSetup(key, receipt, signal);
 	const blocked = new AgentError(
 		'Check get_activity for this run. Studio may have cleared it already. Resolve a repair review, and use Studio when other Moves are queued or the saved run cannot be confirmed.',
 		'not_ready'
@@ -1481,6 +1503,34 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 	}
 	return { data: { characterId, activityId, dismissed: true } };
 };
+
+/** A stopped rig setup holds its character (move reviews, new setups, Trash) until it is cleared, so the AI app that owns
+ *  its receipt clears it here instead of waiting for the user in Studio. Its receipt and charge history stay. */
+async function dismissOwnedSetup(key: string, receipt: StoredReceipt, signal: AbortSignal) {
+	const { activityId, characterId } = receipt;
+	if (active.has(activityId) || !(await dismissStoppedSetup(characterId, activityId)))
+		throw new AgentError(
+			'This rig setup is not stopped here: it may still be settling, or Studio cleared it already. Check get_activity, then price setup_character_rig again.',
+			'not_ready'
+		);
+	checkAbort(signal);
+	await db.update<Record<string, unknown>>('projects', RECEIPTS, (value) => {
+		const rows = requireReceiptRecords(value);
+		const saved = requireReceipt(rows[key]);
+		return saved.activityId === activityId
+			? { ...rows, [key]: { ...saved, dismissedStoppedMove: true } }
+			: rows;
+	});
+	return {
+		data: {
+			characterId,
+			activityId,
+			dismissed: true,
+			nextAction:
+				'The character is free again. Price setup_character_rig again with dryRun: it reuses paid checks that finished.'
+		}
+	};
+}
 
 async function ownedMove(
 	args: Args,

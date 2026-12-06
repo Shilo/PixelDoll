@@ -68,6 +68,10 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	startMove: fixture.startMove,
 	startSetup: fixture.startSetup,
 	setupWorkBlock: fixture.setupWorkBlock,
+	stoppedSetup: () =>
+		fixture.setupWorkBlock() === 'stopped'
+			? { projectId: 'rig-stopped', activityScope: 'paid:stopped-setup' }
+			: null,
 	paidItemCompletion: () => Promise.resolve()
 }));
 vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({ promptSuggestions: () => [] }));
@@ -180,7 +184,13 @@ test('rig setup quotes the exact saved artwork and refuses changed inputs or sto
 	);
 	fixture.setupWorkBlock.mockReturnValue('stopped');
 	await expect(setupRigPlan({ ...args, dryRun: true }, signal)).rejects.toMatchObject({
-		code: 'stopped_work'
+		code: 'stopped_work',
+		next: [
+			{
+				tool: 'dismiss_stopped_move',
+				args: { activityId: 'paid:stopped-setup', characterId: 'rig-stopped' }
+			}
+		]
 	});
 });
 afterEach(() => vi.restoreAllMocks());

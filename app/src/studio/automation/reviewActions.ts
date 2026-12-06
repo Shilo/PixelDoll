@@ -24,6 +24,7 @@ import { AgentError, checkAbort, SENT_CHARGE_NOTE, type ToolHandler } from './co
 import { draftCandidateId } from './draftReview.ts';
 import { draftOn, listed, missingCoverage } from './freeTools.ts';
 import { jobError } from './jobError.ts';
+import { stoppedSetupRefusal } from './paid/setupStopped.ts';
 import { candidateIdOf, reviewFor } from './reviews.ts';
 
 /** What a decision by candidateId proves. The id binds it to the current artwork and PixelDoll's automated checks, but any
@@ -55,7 +56,10 @@ function decideMove(accept: boolean): ToolHandler {
 			);
 		checkAbort(signal);
 		if (moveReviewBlocked(characterId))
-			throw new AgentError('This move review is blocked by other work. Check Activity.', 'busy');
+			throw (
+				stoppedSetupRefusal(characterId) ??
+				new AgentError('This move review is blocked by other work. Check Activity.', 'busy')
+			);
 		try {
 			await saveReviewedMove(characterId, candidate, accept);
 		} catch (error) {

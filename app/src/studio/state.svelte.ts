@@ -8639,6 +8639,14 @@ export async function resumeSetup() {
 		setupRecovering = false;
 	}
 }
+/** The stopped setup that holds its character until it is retried or dismissed. */
+export const stoppedSetup = () => (setupWorkBlock() === 'stopped' ? settingUp.spec : null);
+/** Dismisses only the recorded stopped setup, so the AI app that owns its receipt can clear it without Studio. */
+export async function dismissStoppedSetup(projectId: string, scope: string) {
+	const spec = stoppedSetup();
+	if (spec?.projectId !== projectId || spec.activityScope !== scope) return false;
+	return dismissSetup();
+}
 export async function dismissSetup() {
 	if (setupRunning || (!settingUp.done && queue.role === 'follower')) return false;
 	setupRevision++;

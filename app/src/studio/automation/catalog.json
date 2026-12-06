@@ -2816,8 +2816,8 @@
 	},
 	{
 		"name": "dismiss_stopped_move",
-		"title": "Dismiss stopped Move work",
-		"description": "Dismiss a stopped Move or equipment run started by this connection. Use its activityId and characterId from get_activity. Keeps saved results and the paid receipt. Works while late jobs still run: they keep running and their receipts stay in get_activity. Requires no repair review or queued Moves. Repeating a confirmed dismissal returns its result. This action sends no provider requests.",
+		"title": "Dismiss stopped Move or setup work",
+		"description": "Dismiss a stopped Move, equipment run or rig setup started by this connection. A stopped rig setup holds its character (move reviews and new setups are refused) until it is dismissed; then price setup_character_rig again. Use its activityId and characterId from get_activity. Keeps saved results and the paid receipt. Works while late jobs still run: they keep running and their receipts stay in get_activity. Requires no repair review or queued Moves. Repeating a confirmed dismissal returns its result. This action sends no provider requests.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

@@ -6,6 +6,7 @@ import { savedSetupPlan, setupArtwork, setupInputs, setupQuote } from '../../set
 import { doc, openingProjectId, setupWorkBlock, startSetup } from '../../state.svelte.ts';
 import { AgentError, checkAbort, UUID_V4, WorkAdmissionError } from '../contract.ts';
 import { text, type Planned } from './plans.ts';
+import { stoppedSetupRefusal } from './setupStopped.ts';
 
 export async function setupRigPlan(
 	args: Record<string, unknown>,
@@ -19,7 +20,8 @@ export async function setupRigPlan(
 		if (doc.id !== characterId || openingProjectId())
 			throw new WorkAdmissionError('setup_target_changed', 'not_ready');
 		const block = setupWorkBlock();
-		if (block === 'stopped') throw new WorkAdmissionError('setup_stopped', 'stopped_work');
+		if (block === 'stopped')
+			throw stoppedSetupRefusal() ?? new WorkAdmissionError('setup_stopped', 'stopped_work');
 		if (block) throw new WorkAdmissionError('setup_running', 'busy');
 	};
 	admit();

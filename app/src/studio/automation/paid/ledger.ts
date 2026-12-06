@@ -183,7 +183,7 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 				value.canceledBeforeSubmit === undefined)) &&
 		(value.dismissedStoppedMove === undefined ||
 			(value.dismissedStoppedMove === true &&
-				(value.kind === 'move' || value.kind === 'equipment'))) &&
+				(value.kind === 'move' || value.kind === 'equipment' || value.kind === 'setup'))) &&
 		(value.keptReviewId === undefined ||
 			(value.kind === 'move' &&
 				value.outcome === 'saved' &&
