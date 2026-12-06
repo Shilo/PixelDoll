@@ -10,6 +10,7 @@ import {
 	type Picker
 } from '../../modelPickerOptions.ts';
 import type { Json } from '../contract.ts';
+import { studioOnlyFor } from '../studioOnly.ts';
 import type { Kind } from './ledger.ts';
 
 // The same descriptions shown to the user in Studio, in the MCP catalog's language.
@@ -164,12 +165,6 @@ export interface ModelGuidanceInputs {
 	remoteVerification?: string;
 }
 
-const STUDIO_ONLY = [
-	'Character drawing models other than V3 are not available via MCP yet. Use Studio.',
-	'Paid State generation is not available via MCP yet. Use Studio.',
-	'Frame editing is not available via MCP yet. Use Studio.'
-];
-
 // Options carry generations; add the account's approximate price beside each one.
 function pricedOptions(options: Json) {
 	if (!Array.isArray(options)) return options;
@@ -197,6 +192,7 @@ export function modelGuidance(
 		remoteVerification
 	}: ModelGuidanceInputs
 ) {
+	const studioOnly = studioOnlyFor(kind);
 	const base = {
 		intent: workflows[kind],
 		approval: perCallApproval
@@ -207,7 +203,7 @@ export function modelGuidance(
 			remoteVerification: remoteVerification ?? null,
 			text: `This dry run submitted no generation and spent no credits.${remoteVerification ? ` ${remoteVerification}` : ''}`
 		},
-		studioOnly: STUDIO_ONLY,
+		...(studioOnly.length && { studioOnly }),
 		...(selection && { selection }),
 		...(modelOptions !== undefined && { options: pricedOptions(modelOptions) })
 	};

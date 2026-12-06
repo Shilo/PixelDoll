@@ -9,6 +9,7 @@ import { doc, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { isEditableCharacter, type ToolResult } from './contract.ts';
 import { DIRECTION_WORDS, type NextStep } from './next.ts';
+import { studioOnlyFor } from './studioOnly.ts';
 import { isListed, unavailableTools, type ToolTransport } from './toolCatalog.ts';
 
 export const GUIDE = instructions.trim();
@@ -26,7 +27,10 @@ const TIPS: [tool: string, tip: string][] = [
 		'prepare_character_reference',
 		'prepare_character_reference opens a Studio draft where the user picks a reference image for create_character.'
 	],
-	['capture_state', 'capture_state saves an existing frame locally.']
+	[
+		'capture_state',
+		'capture_state copies an existing frame into a new State locally. It draws nothing new, so it never makes a new expression or pose.'
+	]
 ];
 
 export function recipes(has: (tool: string) => boolean, delivery?: string) {
@@ -86,6 +90,7 @@ export async function overview(
 			recipes: recipes(has, delivery),
 			tips: TIPS.filter(([tool]) => has(tool)).map(([, tip]) => tip),
 			unavailableTools: unavailableTools(transport),
+			studioOnly: studioOnlyFor(),
 			next: next as unknown as ToolResult['data']
 		}
 	};

@@ -1,7 +1,9 @@
 import { expect, test, vi } from 'vitest';
 import type { Json } from '../../src/studio/automation/contract.ts';
 import type { Kind } from '../../src/studio/automation/paid/ledger.ts';
+import instructions from '../../src/studio/automation/instructions.md?raw';
 import { modelGuidance } from '../../src/studio/automation/paid/modelGuidance.ts';
+import { STUDIO_ONLY } from '../../src/studio/automation/studioOnly.ts';
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: { balance: undefined } }));
 
@@ -42,7 +44,19 @@ test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 	expect(price).toEqual(snapshot);
 });
 
+test('the instructions name everything that is only in Studio', () => {
+	for (const { name } of STUDIO_ONLY) expect(instructions).toContain(name);
+});
+
 test('every dry run says it submits nothing, names remote checks and lists Studio-only work', () => {
+	// Each dry run lists only the Studio-only work its kind could be mistaken for.
+	expect(modelGuidance('character', {}, false, {}).studioOnly).toEqual([
+		expect.stringContaining('models other than V3')
+	]);
+	expect(modelGuidance('equipment', {}, false, {}).studioOnly).toEqual([
+		expect.stringContaining('pixels of individual frames')
+	]);
+	expect(modelGuidance('setup', {}, false, {})).not.toHaveProperty('studioOnly');
 	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation'];
 	for (const kind of kinds) {
 		const guide = modelGuidance(kind, {}, false, {});
@@ -51,9 +65,6 @@ test('every dry run says it submits nothing, names remote checks and lists Studi
 			remoteVerification: null,
 			text: 'This dry run submitted no generation and spent no credits.'
 		});
-		expect(guide.studioOnly.join(' ')).toMatch(
-			/models other than V3.*State generation.*Frame editing/
-		);
 	}
 	const linked = modelGuidance('move', {}, false, {
 		remoteVerification: 'It read the linked PixelLab character with free GET requests.',

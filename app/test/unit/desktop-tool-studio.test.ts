@@ -14,6 +14,7 @@ import * as evidence from '../../src/studio/automation/evidence.ts';
 import { livePreferences, LIVE_KEY } from '../../src/studio/experience/liveSettings.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 import { missingCoverage } from '../../src/studio/automation/freeTools.ts';
+import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { store } from '../../src/studio/state.svelte.ts';
 
 const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
@@ -868,6 +869,7 @@ test('overview reports the current budget without reading generation receipts', 
 		openCharacter: { id: doc.id, editable: false },
 		budget: { active: true, remaining: 2 },
 		recipes: { dress: expect.stringContaining('request_budget') },
+		studioOnly: studioOnlyFor(),
 		next: [{ tool: 'list_characters' }]
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
