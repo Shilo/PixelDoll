@@ -371,20 +371,20 @@
 	{
 		"name": "set_mount_seat",
 		"title": "Adjust a mount seat",
-		"description": "Save the rider seat offset for one facing of the open mount character. Offsets are whole frame pixels from the automatic seat and are included in engine exports. Set x and y to zero to restore Automatic for that facing.",
+		"description": "Save the open character's test-mount seat offset for one facing. Mirrored facings have separate offsets. Engine exports include these whole-pixel adjustments. Set x and y to zero to restore Automatic for that facing.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "facing", "x", "y"],
 			"properties": {
 				"characterId": {
 					"type": "string",
-					"description": "Open mount character ID from inspect_character.",
+					"description": "Open character ID from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
 				},
 				"facing": {
 					"type": "string",
-					"description": "Facing of the mount, from inspect_character.directions.",
+					"description": "Facing from inspect_character.mountSeatOffsets.",
 					"enum": [
 						"south",
 						"south-east",

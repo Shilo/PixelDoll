@@ -297,8 +297,20 @@ test('mount seat edits target one facing and carry cancellation to the write', a
 	const project = await openDemoFixture();
 	const characterId = 'rig-other';
 	doc.id = characterId;
-	project.manifest.rig.mountSeatOffsets = { south: { x: 2, y: -1 } };
-	const args = { characterId, facing: 'south', x: 0, y: 0 };
+	project.manifest.rig.directions = project.manifest.rig.directions.filter(
+		({ id }) => id !== 'north-east'
+	);
+	project.manifest.rig.mountSeatOffsets = { 'north-east': { x: 2, y: -1 } };
+	const args = { characterId, facing: 'north-east', x: 0, y: 0 };
+	vi.spyOn(db, 'get').mockResolvedValue({ id: characterId, manifest: project.manifest });
+	const inspected = await callTool(
+		'inspect_character',
+		{ characterId },
+		new AbortController().signal
+	);
+	expect(inspected.data).toMatchObject({
+		mountSeatOffsets: expect.arrayContaining([{ facing: 'north-east', x: 2, y: -1 }])
+	});
 	const controller = new AbortController();
 	saveMountSeatOffsets.mockImplementationOnce(async (_id, _changes, check) => {
 		controller.abort();
@@ -314,11 +326,17 @@ test('mount seat edits target one facing and carry cancellation to the write', a
 	await expect(
 		callTool('set_mount_seat', args, new AbortController().signal)
 	).resolves.toMatchObject({
-		data: { characterId, facing: 'south', offset: { x: 0, y: 0 }, automatic: true, saved: true }
+		data: {
+			characterId,
+			facing: 'north-east',
+			offset: { x: 0, y: 0 },
+			automatic: true,
+			saved: true
+		}
 	});
 	expect(saveMountSeatOffsets).toHaveBeenLastCalledWith(
 		characterId,
-		[{ facing: 'south', before: { x: 2, y: -1 }, after: { x: 0, y: 0 } }],
+		[{ facing: 'north-east', before: { x: 2, y: -1 }, after: { x: 0, y: 0 } }],
 		expect.any(Function)
 	);
 });

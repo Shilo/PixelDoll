@@ -52,7 +52,7 @@ Use `trash_outfit` with the open `characterId` and a saved `outfitId` from `insp
 
 Use `set_play_role` with the open character, a Play mode action, and a saved Move or State ID. Pass an empty `clipId` to restore Automatic for that action. Check `saved` in the result. The `playRoles` section of `inspect_character` shows the same playable candidates and facings that feed engine exports. Candidates with `derivedFrom` are generated fallbacks. Use a saved ID from `moves` when selecting a clip.
 
-Read `mountSeatOffsets` in `inspect_character` for the saved seat adjustment in each facing. Use `set_mount_seat` with whole-pixel offsets for the open character. Positive values move the seat right and down. Set `x` and `y` to zero to restore Automatic.
+Read `mountSeatOffsets` in `inspect_character` for the open character's facings and any additional saved offsets carried into engine exports. Use `set_mount_seat` with whole-pixel offsets for one facing. Positive values move the seat right and down. Set `x` and `y` to zero to restore Automatic.
 
 For saved rig readiness, read `inspect_character.rigSetup`. `hasMeasuredRig` means Studio recognizes sufficient saved poses to reconnect the rig without measuring it again. `hasRegistration` reports whether a registration is saved. `standingReference` identifies the default standing clip when Studio can resolve one, and `rigReferences` lists candidate clips for directions that lack saved standing originals. `moves[].unposedDirections` marks views Studio saved without poses for later repair. Bundled demos return `rigSetup: null`.
 

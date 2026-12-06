@@ -22,7 +22,7 @@ import { clipKind, playbackClips } from '../../lib/runtime/timeline.js';
 import type { Engine, Item, Preset, Project, RoleCandidate } from '../../lib/store/manifest.ts';
 import { projectItemExportIds, savedCharacterExportId } from '../../lib/store/identity.ts';
 import { generationDetails } from '../../lib/store/generation.ts';
-import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
+import { DEFAULT_MOVE, DIRECTIONS, type DirectionName, type Rig } from '../../lib/rig/rig.ts';
 import { parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
 import {
 	MAX_MOUNT_SEAT_OFFSET,
@@ -168,6 +168,11 @@ function editing(guard: unknown): { id: string; project: Project } {
 		);
 	if (doc.error || !store.project) throw new AgentError('No character is open.', 'not_ready');
 	return { id, project: store.project };
+}
+
+function availableMountSeat(rig: Rig, facing: DirectionName) {
+	const offset = mountSeatOffset(rig, facing);
+	if (offset.x || offset.y || rig.directions.some(({ id }) => id === facing)) return offset;
 }
 /** After an edit: whether the dress state is saved (a failed save was shown to the person). */
 const saved = async () => {
@@ -657,10 +662,10 @@ export const freeTools: Record<string, ToolHandler> = {
 			frame: m.rig.cell,
 			view: m.rig.view ?? null,
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
-			mountSeatOffsets: m.rig.directions.map(({ id }) => ({
-				facing: id,
-				...mountSeatOffset(m.rig, id)
-			})),
+			mountSeatOffsets: DIRECTIONS.flatMap((facing) => {
+				const offset = availableMountSeat(m.rig, facing);
+				return offset ? [{ facing, ...offset }] : [];
+			}),
 			swatches: Object.keys(SWATCHES),
 			addMove: moveAvailability,
 			rigSetup: references
@@ -973,19 +978,24 @@ export const freeTools: Record<string, ToolHandler> = {
 		await ready(signal);
 		const { id, project } = editing(args.characterId);
 		const rig = project.manifest.rig;
-		const facing = rig.directions.find(({ id }) => id === args.facing)?.id;
-		if (!facing) throw new AgentError('Choose a facing from inspect_character.', 'not_found');
+		const facing = DIRECTIONS.find((direction) => direction === args.facing);
+		const before = facing && availableMountSeat(rig, facing);
+		if (!facing || !before)
+			throw new AgentError('Choose a facing from inspect_character.mountSeatOffsets.', 'not_found');
 		const after = { x: Number(args.x), y: Number(args.y) };
 		if (!validMountSeatOffset(after))
 			throw new AgentError(
 				`Use whole-pixel offsets between -${MAX_MOUNT_SEAT_OFFSET} and ${MAX_MOUNT_SEAT_OFFSET}.`
 			);
 		try {
-			const offsets = await saveMountSeatOffsets(
-				id,
-				[{ facing, before: mountSeatOffset(rig, facing), after }],
-				() => checkAbort(signal)
-			);
+			const offsets = await saveMountSeatOffsets(id, [{ facing, before, after }], (storedRig) => {
+				checkAbort(signal);
+				if (storedRig && !availableMountSeat(storedRig, facing))
+					throw new AgentError(
+						'That facing is no longer available. Inspect the character again.',
+						'not_found'
+					);
+			});
 			const offset = mountSeatOffset({ mountSeatOffsets: offsets }, facing);
 			return {
 				data: {

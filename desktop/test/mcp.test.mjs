@@ -1353,6 +1353,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			}));
 			assert.equal(seat.saved, true);
 			assert.deepEqual(seat.offset, { x: 3, y: -2 });
+			const adjusted = data(await runTool(b, 'inspect_character', { characterId: direct.characterId }));
+			assert.deepEqual(adjusted.mountSeatOffsets.find(({ facing }) => facing === 'south'),
+				{ facing: 'south', x: 3, y: -2 });
 		} finally {
 			if (previousCharacter) data(await runTool(b, 'open_character', { characterId: previousCharacter }));
 		}
@@ -1413,6 +1416,18 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		} finally {
 			await retry.close();
 		}
+		try {
+			data(await runTool(b, 'open_character', { characterId: direct.characterId }));
+			const reset = data(await runTool(b, 'set_mount_seat', {
+				characterId: direct.characterId, facing: 'south', x: 0, y: 0
+			}));
+			assert.equal(reset.automatic, true);
+		} finally {
+			if (previousCharacter) data(await runTool(b, 'open_character', { characterId: previousCharacter }));
+		}
+		const automaticZip = data(await runTool(b, 'export_character', { ...exportArgs, requestId: randomUUID() }));
+		const automatic = await readZipInventory(join(exportDir, automaticZip.filename));
+		assert.equal(automatic.manifest.rig.mountSeatOffsets?.south, undefined);
 		const exportFolder = folderSettings('Export folder');
 		assert(await cdp.evaluate(`Boolean((${exportFolder})?.querySelector('bdi'))`),
 			'Revoking import access leaves the separate export grant active.');

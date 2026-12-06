@@ -2346,6 +2346,24 @@ describe('undo history', () => {
 		expect(opened2).toEqual(before);
 	});
 
+	test('a mount seat write checks the stored rig and preserves offsets for other facings', async () => {
+		const { s, saved } = await opened('rig-a');
+		const original = { south: { x: 2, y: -1 }, north: { x: -1, y: 3 } };
+		saved.get('rig-a').manifest.rig.mountSeatOffsets = original;
+		const change = [{ facing: 'south' as const, before: original.south, after: { x: 0, y: 0 } }];
+		await expect(
+			s.saveMountSeatOffsets('rig-a', change, (rig) => {
+				expect(rig?.mountSeatOffsets).toEqual(original);
+				throw new Error('Edit canceled');
+			})
+		).rejects.toThrow('Edit canceled');
+		expect(saved.get('rig-a').manifest.rig.mountSeatOffsets).toEqual(original);
+		await expect(s.saveMountSeatOffsets('rig-a', change)).resolves.toEqual({
+			north: original.north
+		});
+		expect(saved.get('rig-a').manifest.rig.mountSeatOffsets).toEqual({ north: original.north });
+	});
+
 	test('a rename is a step that writes back only over the name it set', async () => {
 		const { s, saved } = await opened('rig-a');
 		await expect(

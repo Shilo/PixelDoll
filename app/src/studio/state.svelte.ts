@@ -225,6 +225,7 @@ import {
 	DIRECTIONS,
 	type MountSeatOffset,
 	type MountSeatOffsets,
+	type Rig,
 	type Sha256
 } from '../lib/rig/rig.ts';
 import {
@@ -4040,7 +4041,7 @@ async function refreshSaved(projectId: string, request: number) {
 export async function saveMountSeatOffsets(
 	id: string,
 	changes: readonly { facing: DirectionName; before: MountSeatOffset; after: MountSeatOffset }[],
-	checkWrite?: () => void
+	checkWrite?: (storedRig?: Rig) => void
 ) {
 	const request = openRequest;
 	const changed = new LocalizedError(
@@ -4049,7 +4050,6 @@ export async function saveMountSeatOffsets(
 	);
 	if (doc.id !== id || opening) throw changed;
 	function updateOffsets(current: MountSeatOffsets | undefined) {
-		checkWrite?.();
 		if (doc.id !== id || request !== openRequest) throw changed;
 		const offsets = { ...current };
 		for (const { facing, before, after } of changes) {
@@ -4082,6 +4082,7 @@ export async function saveMountSeatOffsets(
 				'projects',
 				key,
 				(record) => {
+					checkWrite?.();
 					const current = record?.format === CURRENT_FORMAT ? record : fallback;
 					return {
 						id: key,
@@ -4110,11 +4111,7 @@ export async function saveMountSeatOffsets(
 		.update<StoredProject>('projects', id, (record) => {
 			if (doc.id !== id || request !== openRequest || record?.origin !== 'studio') throw changed;
 			const { rig } = record.manifest;
-			if (
-				checkWrite &&
-				changes.some(({ facing }) => !rig.directions.some(({ id }) => id === facing))
-			)
-				throw changed;
+			checkWrite?.(rig);
 			const offsets = updateOffsets(rig.mountSeatOffsets);
 			if (offsets) rig.mountSeatOffsets = offsets;
 			else delete rig.mountSeatOffsets;
