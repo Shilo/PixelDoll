@@ -135,7 +135,7 @@ export function errorData(e: unknown): { error: string; code: AgentError['code']
 			e.translation.key === 'create.errors.requestStoppedResume';
 		return { error: providerText ? (jobError(e) ?? FAILED) : e.message, code: 'failed' };
 	}
-	let detail = typeof e;
+	let detail: string = typeof e;
 	try {
 		detail = e instanceof Error ? `${e.name}: ${e.message}` : `${typeof e}: ${String(e)}`;
 	} catch {
