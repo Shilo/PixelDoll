@@ -12,6 +12,8 @@ PixelDoll Desktop adds a local MCP connection so an AI app can work with the Stu
 
 Keep Tauri and GitHub Releases. Tauri packages the native shell and MCP companion and preserves the current application identifiers and Windows upgrade hooks. Delay broader Linux packages until the installed companion has a stable path and can reach the user's GUI from an actual MCP host. AppImage is portable, but registering a companion from a temporary mount would leave a broken path after exit. Defer Windows ARM, Linux ARM, and stores. Apple Silicon and Intel can be built independently, which also avoids forwarding Tauri's universal target to the companion's Cargo build.
 
+macOS qualification and publication are deferred indefinitely. The protected signing workflow stages each platform independently. After scope and signing approval, a Windows candidate can proceed on its own. Add macOS installer and updater links only after qualification resumes and the platform passes.
+
 ## One release coordinator
 
 1. Keep the existing Friday cutoff and Saturday retry. **Release now** selects the Pages deployment live when the workflow was dispatched. The next scheduled release starts its notes at the last published SHA. See [Releasing](../releasing.md) for both release paths.
