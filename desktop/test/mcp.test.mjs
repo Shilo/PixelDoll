@@ -1612,10 +1612,57 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	}
 	t.diagnostic('A folder granted through desktop Settings enabled a direct ZIP import and revocation blocked the next call.');
 	t.diagnostic('A second MCP connection recovered the ZIP round trip without importing another character or writing another file.');
+	const saveToOpfs = async (tool, fileName, args, screenshot) => {
+		// Substitute only the selection. WebView2 still writes through the real file stream.
+		const realPicker = await cdp.evaluate(`(async () => {
+			const root = await navigator.storage.getDirectory();
+			const file = await root.getFileHandle(${JSON.stringify(fileName)}, { create: true });
+			const exposed = typeof window.showSaveFilePicker === 'function';
+			const picker = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
+			window.__desktopTestSavedFile = file;
+			Object.defineProperty(window, 'showSaveFilePicker', {
+				configurable: true, value: async () => file
+			});
+			window.__restoreDesktopTestPicker = () => {
+				if (picker) Object.defineProperty(window, 'showSaveFilePicker', picker);
+				else delete window.showSaveFilePicker;
+			};
+			return exposed;
+		})()`);
+		try {
+			const request = runTool(b, tool, args).then(
+				(result) => ({ result }),
+				(error) => ({ error })
+			);
+			const { x, y } = await until(`the ${tool} save confirmation`, () => cdp.evaluate(`(() => {
+				const button = document.querySelector('dialog[open] button[data-variant="primary"]');
+				if (!button) return null;
+				const box = button.getBoundingClientRect();
+				return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+			})()`));
+			assert.match(await cdp.evaluate('document.querySelector("dialog[open]").textContent'), /PixelDoll media fixture/);
+			if (screenshot && captureDirectory) {
+				const image = await cdp.send('Page.captureScreenshot', { format: 'png' });
+				await writeFile(join(captureDirectory, screenshot), Buffer.from(image.data, 'base64'));
+			}
+			await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+			await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+			const outcome = await request;
+			if (outcome.error) throw outcome.error;
+			const saved = data(outcome.result);
+			assert.equal(saved.result, 'saved');
+			assert.equal(saved.filename, fileName);
+			return { saved, realPicker };
+		} finally {
+			await cdp.evaluate('window.__restoreDesktopTestPicker()');
+		}
+	};
 	const nativeName = 'native-source.zip';
-	await copyFile(selectedZip, join(f.root, 'fixture-imports', nativeName));
+	const nativeFolderPath = join(f.root, 'fixture-imports');
+	const movedFolderPath = join(f.root, 'fixture-imports-moved');
+	await copyFile(selectedZip, join(nativeFolderPath, nativeName));
 	const referencePng = join(f.root, 'reference.png');
-	const referenceArchive = join(f.root, 'fixture-imports', 'reference.zip');
+	const referenceArchive = join(nativeFolderPath, 'reference.zip');
 	await writeFile(referencePng, Buffer.from(rendered.content.find(({ type }) => type === 'image').data, 'base64'));
 	await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
 		$ErrorActionPreference = 'Stop'
@@ -1661,8 +1708,49 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			...nativeInput, archiveSha256: nativeInspection.archiveSha256, itemIds: []
 		}));
 		assert.equal(nativeImport.review.itemCount, 0);
-		assert(data(await runTool(b, 'list_characters')).characters.some(({ id }) => id === nativeImport.characterId));
-		await rename(join(f.root, 'fixture-imports'), join(f.root, 'fixture-imports-moved'));
+		const listLibrary = () => runTool(b, 'list_characters').then(data);
+		const beforeBackup = await listLibrary();
+		const targetId = nativeImport.characterId;
+		const target = beforeBackup.characters.find(({ id }) => id === targetId);
+		assert(target, 'The native import saved a disposable character.');
+		const backupInput = { fileName: 'mcp-library.backup.zip' };
+		const { saved: backup } = await saveToOpfs('export_library_backup', backupInput.fileName);
+		const backupBytes = Buffer.from(await cdp.evaluate(`new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(reader.result.split(',')[1]);
+			reader.onerror = () => reject(reader.error);
+			window.__desktopTestSavedFile.getFile().then((file) => reader.readAsDataURL(file)).catch(reject);
+		})`), 'base64');
+		assert.equal(backup.sizeBytes, backupBytes.length);
+		const archiveSha256 = createHash('sha256').update(backupBytes).digest('hex');
+		await writeFile(join(nativeFolderPath, backupInput.fileName), backupBytes);
+		const previewMissingCharacter = async (targetId) => {
+			const trashed = data(await runTool(b, 'trash_character', { characterId: targetId }));
+			assert.equal(trashed.movedToTrash, true);
+			const library = await listLibrary();
+			assert(!library.characters.some(({ id }) => id === targetId));
+			const preview = data(await runTool(b, 'preview_library_backup', backupInput));
+			assert.equal(preview.archiveSha256, archiveSha256);
+			assert(preview.entries.some(({ id, action }) => id === targetId && action === 'add'));
+			assert.equal(
+				await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'),
+				false,
+				'Named preview completes without opening the backup picker.'
+			);
+			assert.deepEqual(await listLibrary(), library, 'Preview leaves the open character and library intact.');
+			return { planId: preview.planId, library };
+		};
+		const reviewed = await previewMissingCharacter(targetId);
+		const restored = data(await runTool(b, 'restore_library_backup', { planId: reviewed.planId }));
+		assert.equal(restored.addedCount, 1);
+		assert.deepEqual(restored.added, [{ from: targetId, id: targetId }]);
+		const afterRestore = await listLibrary();
+		assert.equal(afterRestore.characters.find(({ id }) => id === targetId)?.name, target.name);
+		assert.deepEqual({
+			...afterRestore, characters: afterRestore.characters.filter(({ id }) => id !== targetId)
+		}, reviewed.library, 'Restore preserves the open character and all existing character rows.');
+		const revoked = await previewMissingCharacter(importedId);
+		await rename(nativeFolderPath, movedFolderPath);
 		await cdp.invoke('desktop_show', { settings: true });
 		await until('the expired native folder message', () => cdp.evaluate(`
 			(${importFolder})?.querySelector('[role="status"]')?.textContent.includes('Choose it again')
@@ -1673,6 +1761,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		await cdp.evaluate(`[...(${importFolder}).querySelectorAll('button')]
 			.find((button) => button.textContent.trim() === 'Remove access').click()`);
 		await until('native ZIP folder revoked', async () => (await cdp.invoke('desktop_import_folder_status')) === null);
+		// Put the ZIP back at its original path so revocation alone blocks the pending write.
+		await rename(movedFolderPath, nativeFolderPath);
+		errorMatching(await runTool(b, 'restore_library_backup', { planId: revoked.planId }), /choose the folder/i);
+		assert.deepEqual(await listLibrary(), revoked.library, 'A revoked restore leaves the absent character unrestored.');
 		errorMatching(await runTool(b, 'inspect_local_character_zip', nativeInput), /choose the folder/i);
 		errorMatching(await runTool(b, 'create_character', referenceQuote), /choose the folder/i);
 		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
@@ -1680,54 +1772,16 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		await cdp.evaluate('window.__restoreChromiumFolderPicker()');
 	}
 	t.diagnostic('Without a Chromium folder picker, MCP read a real native ZIP and respected grant removal.');
-	// Substitute only the selection. The renderer writes bytes through WebView2's actual file stream.
-	const realPicker = await cdp.evaluate(`(async () => {
-		const root = await navigator.storage.getDirectory();
-		const file = await root.getFileHandle('mcp-share-test.png', { create: true });
-		const exposed = typeof window.showSaveFilePicker === 'function';
-		const picker = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
-		window.__desktopTestSavedFile = file;
-		Object.defineProperty(window, 'showSaveFilePicker', {
-			configurable: true, value: async () => file
-		});
-		window.__restoreDesktopTestPicker = () => {
-			if (picker) Object.defineProperty(window, 'showSaveFilePicker', picker);
-			else delete window.showSaveFilePicker;
-		};
-		return exposed;
+	t.diagnostic('MCP previewed the exported backup by name without a picker, restored one missing character, and refused a second restore after native grant removal.');
+	const { saved: sharedPng, realPicker } = await saveToOpfs(
+		'share_media', 'mcp-share-test.png', { characterId, format: 'png' }, 'desktop-save-share.png'
+	);
+	const sharedFile = await cdp.evaluate(`(async () => {
+		const file = await window.__desktopTestSavedFile.getFile();
+		return { size: file.size, magic: new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0) };
 	})()`);
-	try {
-		const share = runTool(b, 'share_media', { characterId, format: 'png' }).then(
-			(result) => ({ result }),
-			(error) => ({ error })
-		);
-		const { x, y } = await until('the Share save confirmation', () => cdp.evaluate(`(() => {
-			const button = document.querySelector('dialog[open] button[data-variant="primary"]');
-			if (!button) return null;
-			const box = button.getBoundingClientRect();
-			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-		})()`));
-		assert.match(await cdp.evaluate('document.querySelector("dialog[open]").textContent'), /PixelDoll media fixture/);
-		if (captureDirectory) {
-			const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-			await writeFile(join(captureDirectory, 'desktop-save-share.png'), Buffer.from(screenshot.data, 'base64'));
-		}
-		await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-		await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
-		const shared = await share;
-		if (shared.error) throw shared.error;
-		const saved = data(shared.result);
-		assert.equal(saved.result, 'saved');
-		assert.equal(saved.filename, 'mcp-share-test.png');
-		const file = await cdp.evaluate(`(async () => {
-			const file = await window.__desktopTestSavedFile.getFile();
-			return { size: file.size, magic: new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0) };
-		})()`);
-		assert.equal(saved.sizeBytes, file.size);
-		assert.equal(file.magic, 0x89504e47);
-	} finally {
-		await cdp.evaluate('window.__restoreDesktopTestPicker()');
-	}
+	assert.equal(sharedPng.sizeBytes, sharedFile.size);
+	assert.equal(sharedFile.magic, 0x89504e47);
 	t.diagnostic(`Share completed a real WebView2 file write after a test-selected destination. Native save picker exposed: ${realPicker}.`);
 	const callRender = () => runTool(b, 'render_frames', renderArgs).then(
 		(result) => ({ result }),
