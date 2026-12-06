@@ -1095,7 +1095,15 @@ function handler(
 			} catch (error) {
 				if (error instanceof WorkAdmissionError)
 					requireReceipt(await saveReceipt(key, receipt, { stopReason: error.reason }));
-				else throw error;
+				else {
+					// A fit that saved nothing keeps why per facing, so the agent can tell the user instead of resending it.
+					if (
+						receipt.kind === 'stateFit' &&
+						error instanceof (await import('../../stateJointFit.ts')).StateJointsUnusable
+					)
+						requireReceipt(await saveReceipt(key, receipt, { facingGates: error.gates }));
+					throw error;
+				}
 			} finally {
 				const { postInvoked, postCount, canceledBeforeSubmit, remainingSubmissionsStopped } =
 					closeScope();

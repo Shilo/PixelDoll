@@ -25,6 +25,7 @@ const fixture = vi.hoisted(() => ({
 	quote: vi.fn(),
 	measure: vi.fn(),
 	save: vi.fn(),
+	standingPose: vi.fn(),
 	generated: true,
 	characterId: 'rig-fixture',
 	doc: { id: 'rig-fixture' }
@@ -68,7 +69,8 @@ vi.mock('../../src/studio/stateJointFit.ts', async (importOriginal) => ({
 	stateJointFitTarget: fixture.target,
 	quoteStateJointFit: fixture.quote,
 	measureStateJoints: fixture.measure,
-	saveStateJointFit: fixture.save
+	saveStateJointFit: fixture.save,
+	standingPoseFacings: fixture.standingPose
 }));
 vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 	const { AgentError } = await import('../../src/studio/automation/contract.ts');
@@ -147,6 +149,7 @@ beforeEach(() => {
 	fixture.quote.mockReset().mockImplementation(async () => quoted());
 	fixture.measure.mockReset().mockResolvedValue({ views: [{ direction: 'south' }] });
 	fixture.save.mockReset().mockResolvedValue(undefined);
+	fixture.standingPose.mockReset().mockReturnValue([]);
 	fixture.authorize
 		.mockReset()
 		.mockImplementation(() => () => ({ postInvoked: true, postCount: 3 }));
@@ -190,9 +193,57 @@ test('a dry run prices one Estimate Skeleton check per facing and explains the c
 			dryRun: { submitsGeneration: false, remoteVerification: expect.any(String) }
 		}
 	});
+	expect(data).not.toHaveProperty('samePoseWarning');
 	expect(fixture.quote).toHaveBeenCalledWith(characterId, 'angry');
 	expect(fixture.measure).not.toHaveBeenCalled();
 	expect(fixture.records.size).toBe(0);
+});
+
+test('a dry run warns when every facing keeps the Standing pose, such as an expression-only State', async () => {
+	fixture.standingPose.mockReturnValue(['south', 'east']);
+	expect((await fit({ dryRun: true })).data).not.toHaveProperty('samePoseWarning');
+	fixture.standingPose.mockReturnValue(['south', 'east', 'north']);
+	expect((await fit({ dryRun: true })).data).toMatchObject({
+		samePoseWarning: expect.stringMatching(/only the expression.*facingGates.*pose_equipment/)
+	});
+});
+
+test('a fit that saves nothing keeps the failing check per facing on its receipt and in next', async () => {
+	const { StateJointsUnusable } = await import('../../src/studio/stateJointFit.ts');
+	await approve();
+	fixture.measure.mockRejectedValue(
+		new StateJointsUnusable('south', {
+			south: 'the joint check did not find every joint',
+			east: 'the joint check did not finish'
+		})
+	);
+	const { activityId } = (await fit()).data as { activityId: string };
+	fixture.jobs = [job(activityId, 'failed')];
+	let work: Json[] = [];
+	await vi.waitFor(async () => {
+		work = (await paidActivity('client-a', [activityId])).agentWork.filter(
+			(entry) => (entry as { activityId?: string }).activityId === activityId
+		);
+		expect(work).toEqual([
+			expect.objectContaining({
+				activityId,
+				outcome: 'failed',
+				facingGates: {
+					south: 'the joint check did not find every joint',
+					east: 'the joint check did not finish'
+				}
+			})
+		]);
+	});
+	expect(nextSteps('get_activity', {}, { matched: work }, () => true)).toEqual([
+		expect.objectContaining({
+			tool: 'render_frames',
+			why: expect.stringMatching(
+				/south: the joint check did not find every joint; east: the joint check did not finish.*pose_equipment/
+			)
+		})
+	]);
+	expect(fixture.save).not.toHaveBeenCalled();
 });
 
 test('checks that already finished are free and a stopped check is left out of the price', async () => {

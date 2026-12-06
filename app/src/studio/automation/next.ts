@@ -374,13 +374,19 @@ function stateFitSteps(entry: Data, characterId: string): NextStep[] | undefined
 				args: { characterId, stateId, dryRun: true }
 			}
 		];
-	if (entry.outcome === 'failed')
+	if (entry.outcome === 'failed') {
+		const gates = isData(entry.facingGates)
+			? Object.entries(entry.facingGates)
+					.map(([direction, gate]) => `${direction}: ${String(gate)}`)
+					.join('; ')
+			: '';
 		return [
 			{
 				...show(characterId, { move: stateId }),
-				why: `No usable joints were measured for this State, so items without frames for it stay hidden on it. Tell the user; do not resend the fit. ${SEE_ART}`
+				why: `No usable joints were measured for this State${gates ? ` (${gates})` : ''}, so items without frames for it stay hidden on it. Tell the user why; do not resend the fit. To show an item on it, pose_equipment with its itemId and moveId ${stateId} gives it its own frames (paid). ${SEE_ART}`
 			}
 		];
+	}
 }
 
 /** A stopped Move refuses every new Move, so a re-price would be refused too: point to what clears it instead. */

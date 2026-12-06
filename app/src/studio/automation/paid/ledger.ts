@@ -102,6 +102,8 @@ export interface Receipt {
 	keptReviewId?: string;
 	mayHaveUnknownCharge?: boolean;
 	reportedGenerations?: number;
+	/** A joint fit that saved nothing: the local check that stopped each facing. */
+	facingGates?: Partial<Record<DirectionName, string>>;
 	price: Record<string, Json>;
 }
 
@@ -188,6 +190,13 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 				/^[a-f0-9]{64}$/.test(value.keptReviewId))) &&
 		(value.reportedGenerations === undefined || usage(value.reportedGenerations)) &&
 		(value.mayHaveUnknownCharge === undefined || typeof value.mayHaveUnknownCharge === 'boolean') &&
+		(value.facingGates === undefined ||
+			(value.kind === 'stateFit' &&
+				isReceiptRecord(value.facingGates) &&
+				Object.entries(value.facingGates).every(
+					([direction, gate]) =>
+						DIRECTIONS.includes(direction as DirectionName) && typeof gate === 'string'
+				))) &&
 		(directions === undefined
 			? value.kind !== 'equipment'
 			: Array.isArray(directions) &&

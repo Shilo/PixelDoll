@@ -10,6 +10,7 @@ import {
 	measureStateJoints,
 	quoteStateJointFit,
 	saveStateJointFit,
+	standingPoseFacings,
 	stateJointFitTarget
 } from '../../stateJointFit.ts';
 import { AgentError, notOpenCharacter } from '../contract.ts';
@@ -104,6 +105,10 @@ export async function stateFitPlan(args: Args): Promise<Planned> {
 	const directions = quote.checks
 		.filter(({ status }) => status !== 'stopped')
 		.map(({ direction }) => direction);
+	// Studio has no free reuse of Standing joints for a State, so an unchanged pose is disclosed, not skipped.
+	const standingPose = standingPoseFacings(project, target);
+	const samePose =
+		directions.length > 0 && directions.every((direction) => standingPose.includes(direction));
 	return {
 		...(quote.checks.some(({ status }) => status === 'new') && {
 			remoteVerification:
@@ -127,7 +132,11 @@ export async function stateFitPlan(args: Args): Promise<Planned> {
 				unchecked: quote.checks
 					.filter(({ status }) => status === 'stopped')
 					.map(({ direction }) => direction),
-				generations: quote.generations
+				generations: quote.generations,
+				...(samePose && {
+					samePoseWarning:
+						'Every facing to check keeps the Standing silhouette, so this State likely changes only the expression. Joint checks on it may still find no usable joints: a failed fit is charged, saves nothing and names the failing check per facing (facingGates). Tell the user before buying. If items must show on it and the fit fails, pose_equipment with moveId the stateId gives an item its own frames (paid).'
+				})
 			},
 			binding: {
 				characterId,
