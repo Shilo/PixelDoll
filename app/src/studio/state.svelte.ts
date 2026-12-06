@@ -1691,6 +1691,7 @@ export async function redo(onApplied?: () => void) {
 }
 /** A step that writes the saved record is running: the next Undo or Redo waits for it instead of overtaking it. */
 let stepping = false;
+export const historyBusy = () => stepping;
 /** True, and says so, while a step is still being written: a write that never finishes must not leave Undo silently dead. */
 function waitForStep() {
 	if (stepping) toast(message('history.busy'), { tone: 'warning' });
@@ -2941,9 +2942,12 @@ export async function refreshRecentlyDeleted(): Promise<void> {
 /** Drop recovery steps that name entries which no longer exist: a restore through the toast or Trash, or a permanent delete. */
 function dropTrashSteps(keys: Iterable<string>) {
 	const gone = new Set(keys);
+	if (!gone.size) return;
 	for (const history of [doc, ...histories.values()]) {
-		history.undo = history.undo.filter((step) => !step.trash || !gone.has(step.trash));
-		history.redo = history.redo.filter((step) => !step.trash || !gone.has(step.trash));
+		for (const side of ['undo', 'redo'] as const) {
+			const kept = history[side].filter((step) => !step.trash || !gone.has(step.trash));
+			if (kept.length !== history[side].length) history[side] = kept;
+		}
 	}
 }
 

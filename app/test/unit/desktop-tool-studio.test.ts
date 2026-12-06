@@ -59,6 +59,7 @@ const removeOutfit = vi.hoisted(() => vi.fn());
 const readCharacterForExport = vi.hoisted(() => vi.fn());
 const saveMountSeatOffsets = vi.hoisted(() => vi.fn());
 const stoppedMoveDetails = vi.hoisted(() => vi.fn());
+const historyBusy = vi.hoisted(() => vi.fn(() => false));
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -96,6 +97,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	},
 	doc,
 	genProgress: () => ({ pct: 100 }),
+	historyBusy,
 	gens,
 	moving,
 	moveWorkBlock,
@@ -821,6 +823,13 @@ test.each(['undo', 'redo'] as const)(
 		invoke.mockImplementationOnce(async (applied) => applied?.());
 		const current = await nextId();
 		expect(current).not.toBe(prior);
+		historyBusy.mockReturnValueOnce(true);
+		await expect(
+			callTool(tool, { characterId, expectedStepId: current }, signal)
+		).rejects.toMatchObject({
+			code: 'busy'
+		});
+		expect(invoke).not.toHaveBeenCalled();
 		await expect(
 			callTool(tool, { characterId, expectedStepId: current }, signal)
 		).resolves.toMatchObject({

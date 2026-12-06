@@ -41,6 +41,7 @@ import {
 	commit,
 	discardSharedPreview,
 	doc,
+	historyBusy,
 	gens,
 	openingProjectId,
 	openProject,
@@ -197,6 +198,11 @@ function checkHistoryStep(stack: typeof doc.undo, expected: unknown) {
 		throw new AgentError(
 			'The next history step changed. Inspect the open character again.',
 			'not_ready'
+		);
+	if (historyBusy())
+		throw new AgentError(
+			'A history step is still saving. Wait, then inspect the history again.',
+			'busy'
 		);
 }
 /** After an edit: whether the dress state is saved (a failed save was shown to the person). */
@@ -685,7 +691,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			open: c.open,
 			history:
 				c.open && doc.id === c.id && !openingProjectId()
-					? { undo: historyStep(doc.undo), redo: historyStep(doc.redo) }
+					? { undo: historyStep(doc.undo), redo: historyStep(doc.redo), busy: historyBusy() }
 					: null,
 			editable: !c.id.startsWith('fixture:'),
 			frame: m.rig.cell,

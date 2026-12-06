@@ -38,7 +38,7 @@ To start a Move from a saved pose, pass `startFrom` with the source `clip` ID an
 
 Use `edit_identity` to change a saved name or Export ID on the open character. Pass `itemId` for an item, or `clipId` for a Move or State. With both omitted, the edit applies to the character. The result reports the effective name and Export ID. An edit with `changed: false` adds no undo step. Check `warnings` for character Export IDs already used in the library.
 
-Inspect the open character and read `history.undo` or `history.redo` for the next step and its label. Pass that `stepId` as `expectedStepId` to `undo` or `redo` so a newer edit cannot change what the call applies. If the step changed or the renderer reloaded, inspect the history again before retrying.
+Inspect the open character and read `history.undo` or `history.redo` for the next step and its label. Pass that `stepId` as `expectedStepId` to `undo` or `redo` so a newer edit cannot change what the call applies. When `history.busy` is true, wait for the current step to finish saving. Inspect the history again after any step change or renderer reload.
 
 Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entries. For an entry with kind `character`, pass its Trash entry ID as `trashId` to `restore_character_from_trash`. Use the returned `characterId` to open the restored character. If the reply is lost and the entry disappears from Trash, check `list_characters`. When the previous ID was occupied, the restored copy has a new name and ID.
 

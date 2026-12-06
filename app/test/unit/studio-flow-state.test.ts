@@ -2208,13 +2208,18 @@ describe('undo history', () => {
 		gate.land!();
 		await redoing;
 		expect(labels()).toEqual([[hat(), frame], []]);
-		// An Undo landing while a Trash update replaced the stacks (no action of the person) still joins Redo.
+		// A Trash refresh that removes no steps keeps their identities while Undo is saving.
 		gate = held();
 		const undoing = s.undo();
 		await vi.waitFor(() => expect(gate.land).toBeDefined());
+		const stacks = [s.doc.undo, s.doc.redo];
+		expect(s.historyBusy()).toBe(true);
 		await s.refreshRecentlyDeleted();
+		expect(s.doc.undo).toBe(stacks[0]);
+		expect(s.doc.redo).toBe(stacks[1]);
 		gate.land!();
 		await undoing;
+		expect(s.historyBusy()).toBe(false);
 		expect(labels()).toEqual([[hat()], [frame]]);
 		// An Undo landing after a new action, which cleared Redo, joins neither.
 		await s.redo();
