@@ -3156,6 +3156,40 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'View and edit…');
 	const character = page.locator('dialog.character-window[open]');
+	// A Standing preview offers the standing joints, since Standing pixels are not editable; a mirrored facing names
+	// the facing whose joints it edits.
+	const westPreview = character.getByRole('button', { name: /^More options for .* facing West$/ });
+	await westPreview.click();
+	const westMenu = page.getByRole('menu', { name: /facing West$/ });
+	await expect(westMenu.getByRole('menuitem')).toHaveText([
+		'Enlarge',
+		'Edit standing joints · East'
+	]);
+	await westMenu
+		.getByRole('menuitem', { name: 'Edit standing joints · East', exact: true })
+		.click();
+	const previewEditor = page
+		.getByRole('dialog', { name: /^Image editor/ })
+		.locator('pixiful-editor');
+	const expectStandingEast = async () => {
+		await expect(
+			previewEditor.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
+		).toHaveText('Standing reference');
+		await expect(
+			previewEditor.getByRole('combobox', { name: 'Facing' }).locator('option:checked')
+		).toHaveText('East');
+	};
+	await expectStandingEast();
+	await previewEditor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(westPreview).toBeFocused();
+	const eastPreview = character.getByRole('button', { name: /^More options for .* facing East$/ });
+	await eastPreview.click();
+	const eastMenu = page.getByRole('menu', { name: /facing East$/ });
+	await expect(eastMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit standing joints']);
+	await eastMenu.getByRole('menuitem', { name: 'Edit standing joints', exact: true }).click();
+	await expectStandingEast();
+	await previewEditor.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(eastPreview).toBeFocused();
 	await openItemSection(character, 'Frame & directions');
 	const direction = character.getByRole('combobox', { name: 'Direction', exact: true });
 	await expect(direction.getByRole('option')).toHaveText(['East', 'West direction · Mirrors East']);

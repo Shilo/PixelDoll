@@ -73,6 +73,7 @@
 						label: more,
 						enlarge: onopen(direction.id),
 						intent,
+						facing: direction.id,
 						pause
 					})}
 			>

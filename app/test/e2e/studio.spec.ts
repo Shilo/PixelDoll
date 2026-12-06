@@ -15525,6 +15525,13 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	await expectHatAndOutfit();
 	await editor.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(hat).toBeFocused();
+	// The hat covers Walk only facing south and east: saved art there stays editable, a missing view only opens.
+	await details.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
+	await expect(hat).toHaveAttribute('aria-haspopup', 'menu');
+	await expect(
+		details.getByRole('button', { name: 'Open North (missing)', exact: true })
+	).toHaveAttribute('aria-haspopup', 'dialog');
+	await details.getByRole('combobox', { name: 'Move', exact: true }).selectOption('default');
 	const forward = details.getByRole('button', { name: 'Bring forward', exact: true });
 	const backward = details.getByRole('button', { name: 'Send backward', exact: true });
 	// The hat is not worn; it is placed as if worn, so Backward works among the worn layers.
@@ -16762,6 +16769,20 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await inspectStage(page);
 	const inspection = page.locator('dialog.inspection-sheet');
 	const bar = inspection.getByRole('toolbar', { name: 'Preview controls' });
+	// Worn equipment keeps its Edit on Standing, where only the body's pixels are read-only.
+	await bar.getByRole('combobox', { name: 'Move', exact: true }).selectOption('default');
+	const standingSouth = inspection.getByRole('button', {
+		name: 'More options for Standing facing South',
+		exact: true
+	});
+	await standingSouth.click();
+	const standingMenu = inspection.getByRole('menu', {
+		name: 'More options for Standing facing South',
+		exact: true
+	});
+	await expect(standingMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
+	await page.keyboard.press('Escape');
+	await expect(standingSouth).toBeFocused();
 	await bar.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
 	await bar.getByRole('button', { name: 'Next frame', exact: true }).click();
 	await bar.getByRole('button', { name: 'All directions', exact: true }).click();
