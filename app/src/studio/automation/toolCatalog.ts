@@ -114,12 +114,16 @@ function canDiscover(name: string, nativeImport = false) {
 }
 
 // These tools return only after the user confirms a save destination, so they need the picker.
-const pickerOnly = new Set(['share_media', 'export_item', 'export_move', 'export_library_backup']);
+const pickerOnly = new Set(['share_media', 'export_item', 'export_move']);
 
-function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean) {
+function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean, backup: boolean) {
 	const save = supportsArtifactSave();
 	return desktop
-		.filter(({ name }) => canDiscover(name, nativeImport) && (save || !pickerOnly.has(name)))
+		.filter(
+			({ name }) =>
+				canDiscover(name, nativeImport) &&
+				(save || (!pickerOnly.has(name) && (name !== 'export_library_backup' || backup)))
+		)
 		.map((tool) => {
 			if (tool.name === 'create_character')
 				return canUseIntakeFolder(nativeImport)
@@ -134,6 +138,21 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean) {
 					description: `${tool.description} Ask the user to select the ZIP in the picker.`,
 					inputSchema: { ...tool.inputSchema, properties: {} }
 				};
+			if (tool.name === 'export_library_backup') {
+				if (!backup)
+					return {
+						...tool,
+						description:
+							'Desktop only. Ask the user where to save a private library backup ZIP and report the completed write.',
+						inputSchema: { ...tool.inputSchema, properties: {} }
+					};
+				return save
+					? tool
+					: {
+							...tool,
+							inputSchema: { ...tool.inputSchema, required: ['delivery', 'requestId'] }
+						};
+			}
 			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
 			const base = save ? tool : withoutNativeDelivery(tool);
@@ -165,11 +184,17 @@ export function listTools(
 	transport: ToolTransport,
 	agentExportFolder = false,
 	agentExportReplay = false,
-	agentImportFolder = false
+	agentImportFolder = false,
+	agentBackupFolder = false
 ) {
 	return structuredClone(
 		transport === 'desktop'
-			? desktopTools(agentExportFolder && !workspaceCopy, agentExportReplay, agentImportFolder)
+			? desktopTools(
+					agentExportFolder && !workspaceCopy,
+					agentExportReplay,
+					agentImportFolder,
+					agentBackupFolder && !workspaceCopy
+				)
 			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
 	);
 }

@@ -46,7 +46,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		showSaveFilePicker: vi.fn()
 	});
 	vi.stubGlobal('navigator', { locks: {} });
-	expect(listTools('desktop', true, true, true)).toEqual(
+	expect(listTools('desktop', true, true, true, true)).toEqual(
 		intakeCatalog.filter(({ name }) => !folderPublishTools.includes(name))
 	);
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
@@ -134,7 +134,7 @@ test('publish and plan discovery require folder support while folder status rema
 		isSecureContext: true,
 		showSaveFilePicker: vi.fn()
 	});
-	expect(listTools('desktop', true, true)).toEqual(intakeCatalog);
+	expect(listTools('desktop', true, true, false, true)).toEqual(intakeCatalog);
 	expect(
 		listTools('desktop', true).find(({ name }) => name === 'export_character')?.inputSchema
 			.properties
@@ -215,6 +215,27 @@ test('read-only native folder discovery does not advertise browser folder publis
 		expect(
 			assertToolSupported(transport, 'create_character').inputSchema.properties
 		).not.toHaveProperty('referenceZip');
+});
+
+test('only the backup-folder feature exposes private folder delivery', () => {
+	const desktop = {
+		__TAURI__: { core: { invoke: vi.fn() } },
+		isSecureContext: true
+	};
+	const backup = (nativeBackup: boolean) =>
+		listTools('desktop', true, true, true, nativeBackup).find(
+			({ name }) => name === 'export_library_backup'
+		);
+	vi.stubGlobal('window', desktop);
+	expect(backup(false)).toBeUndefined();
+	expect(backup(true)?.inputSchema).toMatchObject({
+		properties: { delivery: { enum: ['folder'] }, requestId: { type: 'string' } },
+		required: ['delivery', 'requestId']
+	});
+	vi.stubGlobal('window', { ...desktop, showSaveFilePicker: vi.fn() });
+	expect(backup(false)?.inputSchema.properties).toEqual({});
+	expect(backup(true)?.inputSchema.properties).toHaveProperty('requestId');
+	expect(backup(true)?.inputSchema.required).toBeUndefined();
 });
 
 test('WebMCP Try On descriptions tell callers to expect individual approval prompts', () => {

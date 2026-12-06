@@ -96,7 +96,11 @@ For shared wardrobe items, page through `list_shared_items`, call `preview_share
 
 To restore a library backup, call `preview_library_backup` and review the proposed additions. If the tool lists `fileName`, pass the name of a backup ZIP directly in the **Approved folder**. The preview includes `archiveSha256` for the bytes it reviewed. Omit `fileName` to choose the ZIP in the picker.
 
-Give `restore_library_backup` the returned plan ID within five minutes in the same client session. It adds characters from the preview without overwriting existing characters. If you remove, replace, or lose access to the approved folder before saving, reconnect or choose the folder and preview again. Where the save picker is supported, `export_library_backup` saves a private backup ZIP.
+Give `restore_library_backup` the returned plan ID within five minutes in the same client session. It adds characters from the preview without overwriting existing characters. If you remove, replace, or lose access to the approved folder before saving, reconnect or choose the folder and preview again.
+
+Where the save picker is supported, call `export_library_backup` with no arguments to ask the user to confirm a save. For unattended backups, the owner chooses a **Backup folder** in **Settings → AI apps**. That choice lets connected AI apps save the full private library, including archived data, to that folder without a prompt each time. It requires its own approval, including when the owner chooses the same location as another approved folder.
+
+If discovery lists folder delivery, call `export_library_backup` with `delivery: "folder"` and a fresh UUID v4 `requestId`. PixelDoll saves a new ZIP up to 64 MiB and returns its filename, size, SHA-256, character count, and whether any data was omitted. Repeat the same arguments to verify and recover the first saved backup, even if the library has changed. A verified retry returns `replayed: true`. Use a fresh ID for a new snapshot. If access was removed or the saved file is missing or changed, check the folder and its approval before starting a new backup.
 
 For paid work, connect PixelLab in PixelDoll. Ask for a `dryRun` estimate, then have the AI app call `request_budget` with the proposed generations and purpose. Review the reason and cap in PixelDoll on the host. The AI app can check the approval with `get_activity`. When it starts approved work, keep the returned `activityId` and use `get_activity` to follow the job and receipt. PixelLab account charges are separate from your AI app subscription.
 

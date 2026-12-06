@@ -2212,10 +2212,22 @@
 	{
 		"name": "export_library_backup",
 		"title": "Save a library backup",
-		"description": "Desktop only. Ask the user where to save a private library backup ZIP and report the completed write.",
+		"description": "Desktop only. Save a private library backup ZIP. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the confirmed save picker where supported.",
 		"inputSchema": {
 			"type": "object",
-			"properties": {},
+			"properties": {
+				"delivery": {
+					"type": "string",
+					"enum": ["folder"],
+					"description": "Write only to the separately approved Backup folder. Omit to use the confirmed save picker where supported."
+				},
+				"requestId": {
+					"type": "string",
+					"minLength": 36,
+					"maxLength": 36,
+					"description": "UUID v4 required for folder delivery. Use a fresh ID for a new backup."
+				}
+			},
 			"additionalProperties": false
 		},
 		"annotations": {

@@ -245,7 +245,8 @@ export function startDesktop() {
 						'desktop',
 						renderer.agentExportFolder,
 						renderer.agentExportReplay,
-						renderer.agentImportFolder
+						renderer.agentImportFolder,
+						renderer.agentBackupFolder
 					);
 				}
 				if (closed) break;

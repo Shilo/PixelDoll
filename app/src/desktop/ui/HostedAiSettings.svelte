@@ -63,7 +63,10 @@
 		<AgentFolderSettings {disabled} />
 	{/if}
 	{#if !workspaceCopy && build.rendererFeatures?.includes('agent-export-folder')}
-		<AgentFolderSettings {disabled} exportDestination />
+		<AgentFolderSettings {disabled} destination="export" />
+	{/if}
+	{#if !workspaceCopy && build.rendererFeatures?.includes('agent-backup-folder')}
+		<AgentFolderSettings {disabled} destination="backup" />
 	{/if}
 </div>
 

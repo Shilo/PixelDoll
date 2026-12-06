@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
-	import { chooseExportFolder, exportFolderStatus, removeExportFolder } from '../agentExport.ts';
+	import { chooseZipFolder, removeZipFolder, zipFolderStatus } from '../agentExport.ts';
 	import { agentFolderStatus, chooseAgentFolder, revokeAgentFolder } from '../agentFolder.ts';
 
 	let {
 		disabled = false,
-		exportDestination = false
+		destination
 	}: {
 		disabled?: boolean;
-		exportDestination?: boolean;
+		destination?: 'export' | 'backup';
 	} = $props();
 	const id = $props.id();
 	let folder = $state<{
@@ -17,8 +17,29 @@
 		ready: boolean;
 		reconnect?: () => Promise<PermissionState>;
 	} | null>();
-	const choose = $derived(exportDestination ? chooseExportFolder : chooseAgentFolder);
-	const revoke = $derived(exportDestination ? removeExportFolder : revokeAgentFolder);
+	const choose = () => (destination ? chooseZipFolder(destination) : chooseAgentFolder());
+	const revoke = () => (destination ? removeZipFolder(destination) : revokeAgentFolder());
+	const labels = $derived(
+		destination === 'backup'
+			? ({
+					title: 'desktop.agentBackupTitle',
+					help: 'desktop.agentBackupHelp',
+					expired: 'desktop.agentBackupExpired'
+				} as const)
+			: destination === 'export'
+				? ({
+						title: 'desktop.agentExportTitle',
+						help: 'desktop.agentExportHelp',
+						expired: 'desktop.agentExportExpired'
+					} as const)
+				: ({
+						title: 'desktop.agentFolderTitle',
+						help: 'desktop.agentFolderHelp',
+						expired: folder?.reconnect
+							? 'desktop.agentFolderExpired'
+							: 'desktop.agentNativeFolderExpired'
+					} as const)
+	);
 	let busy = $state(false);
 	let problem = $state<'agentFolderFailed' | 'agentExportFileSystem'>();
 	let statusFailed = $state(false);
@@ -27,7 +48,7 @@
 	async function refresh() {
 		const expected = ++revision;
 		try {
-			const status = await (exportDestination ? exportFolderStatus() : agentFolderStatus());
+			const status = await (destination ? zipFolderStatus(destination) : agentFolderStatus());
 			if (revision === expected) {
 				folder = status;
 				statusFailed = false;
@@ -71,22 +92,16 @@
 
 <section aria-labelledby={id}>
 	<h4 {id} class="settings-label">
-		{t(exportDestination ? 'desktop.agentExportTitle' : 'desktop.agentFolderTitle')}
+		{t(labels.title)}
 	</h4>
-	<p class="bu-muted">
-		{t(exportDestination ? 'desktop.agentExportHelp' : 'desktop.agentFolderHelp')}
+	<p id="{id}-help" class="bu-muted">
+		{t(labels.help)}
 	</p>
 	{#if folder}
 		<p><bdi>{folder.name}</bdi></p>
 		{#if !folder.ready}
 			<p class="bu-muted" role="status">
-				{t(
-					exportDestination
-						? 'desktop.agentExportExpired'
-						: folder.reconnect
-							? 'desktop.agentFolderExpired'
-							: 'desktop.agentNativeFolderExpired'
-				)}
+				{t(labels.expired)}
 			</p>
 		{/if}
 	{/if}
@@ -96,7 +111,13 @@
 				{t('projectFolder.reconnect')}
 			</button>
 		{/if}
-		<button class="bu-btn" type="button" disabled={disabled || busy} onclick={() => change(choose)}>
+		<button
+			class="bu-btn"
+			type="button"
+			aria-describedby="{id}-help"
+			disabled={disabled || busy}
+			onclick={() => change(choose)}
+		>
 			{t('desktop.agentFolderChoose')}
 		</button>
 		{#if folder || statusFailed}

@@ -22,7 +22,33 @@ const EXPIRED: &str = "export_folder_expired";
 const UNSUPPORTED_FS: &str = "export_folder_no_safe_write";
 
 #[derive(Default)]
-pub struct ExportFolder(Mutex<u64>);
+pub struct ExportFolders {
+    export: Mutex<u64>,
+    backup: Mutex<u64>,
+}
+
+#[derive(Clone, Copy)]
+enum Destination {
+    Export,
+    Backup,
+}
+
+impl Destination {
+    fn grant_path(self, app: &AppHandle) -> Result<PathBuf, &'static str> {
+        let file = match self {
+            Self::Export => "agent-export-folder.json",
+            Self::Backup => "agent-backup-folder.json",
+        };
+        agent_folder::record_path(app, file).map_err(|_| UNAVAILABLE)
+    }
+
+    fn receipt_dir(self) -> &'static str {
+        match self {
+            Self::Export => "agent-export-receipts",
+            Self::Backup => "agent-backup-receipts",
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,8 +66,13 @@ pub struct ExportRequest {
 }
 
 impl ExportRequest {
-    fn receipt_path(&self, grant_path: &Path) -> Result<PathBuf, &'static str> {
+    fn receipt_path(
+        &self,
+        destination: Destination,
+        grant_path: &Path,
+    ) -> Result<PathBuf, &'static str> {
         if self.id.get_version() != Some(uuid::Version::Random)
+            || self.id.get_variant() != uuid::Variant::RFC4122
             || self.fingerprint.len() != 64
             || !self
                 .fingerprint
@@ -51,7 +82,7 @@ impl ExportRequest {
             return Err("invalid_export_zip");
         }
         Ok(grant_path
-            .with_file_name("agent-export-receipts")
+            .with_file_name(destination.receipt_dir())
             .join(format!("{}.json", self.id)))
     }
 }
@@ -66,6 +97,15 @@ pub struct ExportReceipt {
     delivery: Delivery,
     recovery: bool,
     has_notes: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backup: Option<BackupSummary>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupSummary {
+    characters: u32,
+    has_omissions: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -75,12 +115,14 @@ struct SavedExport {
     receipt: ExportReceipt,
 }
 
-fn grant_path(app: &AppHandle) -> Result<PathBuf, &'static str> {
-    agent_folder::record_path(app, "agent-export-folder.json").map_err(|_| UNAVAILABLE)
-}
-
 fn read_grant(path: &Path) -> Result<Option<Grant>, &'static str> {
     agent_folder::read_grant(path).map_err(|_| UNAVAILABLE)
+}
+
+fn matching_grant(path: &Path, id: Uuid) -> Result<Grant, &'static str> {
+    read_grant(path)?
+        .filter(|grant| grant.id == id)
+        .ok_or(EXPIRED)
 }
 
 fn store_record(path: &Path, value: &impl Serialize) -> Result<(), &'static str> {
@@ -89,20 +131,34 @@ fn store_record(path: &Path, value: &impl Serialize) -> Result<(), &'static str>
 
 #[cfg(feature = "test-isolation")]
 pub fn initialize_fixture_grant(app: &AppHandle) -> Result<(), &'static str> {
-    if std::env::var("PIXELDOLL_DESKTOP_TEST_EXPORT_FOLDER").as_deref() != Ok("1") {
-        return Ok(());
-    }
-    let record = grant_path(app)?;
-    let folder = record.parent().ok_or(UNAVAILABLE)?.join("fixture-exports");
-    if !folder.exists() {
-        fs::create_dir(&folder).map_err(|_| UNAVAILABLE)?;
-        store_record(&record, &Grant::choose(&folder).map_err(|_| UNAVAILABLE)?)?;
+    for (destination, variable, name) in [
+        (
+            Destination::Export,
+            "PIXELDOLL_DESKTOP_TEST_EXPORT_FOLDER",
+            "fixture-exports",
+        ),
+        (
+            Destination::Backup,
+            "PIXELDOLL_DESKTOP_TEST_BACKUP_FOLDER",
+            "fixture-backups",
+        ),
+    ] {
+        if std::env::var(variable).as_deref() != Ok("1") {
+            continue;
+        }
+        let record = destination.grant_path(app)?;
+        let folder = record.parent().ok_or(UNAVAILABLE)?.join(name);
+        if !folder.exists() {
+            fs::create_dir(&folder).map_err(|_| UNAVAILABLE)?;
+            store_record(&record, &Grant::choose(&folder).map_err(|_| UNAVAILABLE)?)?;
+        }
     }
     Ok(())
 }
 
 async fn folder_work<T: Send + 'static>(
     window: &WebviewWindow,
+    destination: Destination,
     work: impl FnOnce(&AppHandle, &mut u64) -> Result<T, &'static str> + Send + 'static,
 ) -> Result<T, &'static str> {
     if window.label() != crate::MAIN {
@@ -110,8 +166,12 @@ async fn folder_work<T: Send + 'static>(
     }
     let app = window.app_handle().clone();
     async_runtime::spawn_blocking(move || {
-        let state = app.state::<ExportFolder>();
-        let mut revision = state.0.lock().map_err(|_| UNAVAILABLE)?;
+        let state = app.state::<ExportFolders>();
+        let lock = match destination {
+            Destination::Export => &state.export,
+            Destination::Backup => &state.backup,
+        };
+        let mut revision = lock.lock().map_err(|_| UNAVAILABLE)?;
         work(&app, &mut revision)
     })
     .await
@@ -122,7 +182,24 @@ async fn folder_work<T: Send + 'static>(
 pub async fn desktop_export_folder_status(
     window: WebviewWindow,
 ) -> Result<Option<FolderStatus>, &'static str> {
-    let grant = folder_work(&window, |app, _| read_grant(&grant_path(app)?)).await?;
+    folder_status(window, Destination::Export).await
+}
+
+#[tauri::command]
+pub async fn desktop_backup_folder_status(
+    window: WebviewWindow,
+) -> Result<Option<FolderStatus>, &'static str> {
+    folder_status(window, Destination::Backup).await
+}
+
+async fn folder_status(
+    window: WebviewWindow,
+    destination: Destination,
+) -> Result<Option<FolderStatus>, &'static str> {
+    let grant = folder_work(&window, destination, move |app, _| {
+        read_grant(&destination.grant_path(app)?)
+    })
+    .await?;
     async_runtime::spawn_blocking(move || grant.map(|grant| grant.status()))
         .await
         .map_err(|_| UNAVAILABLE)
@@ -130,7 +207,19 @@ pub async fn desktop_export_folder_status(
 
 #[tauri::command]
 pub async fn desktop_choose_export_folder(window: WebviewWindow) -> Result<(), &'static str> {
-    let revision = folder_work(&window, |_, revision| Ok(*revision)).await?;
+    choose_folder(window, Destination::Export).await
+}
+
+#[tauri::command]
+pub async fn desktop_choose_backup_folder(window: WebviewWindow) -> Result<(), &'static str> {
+    choose_folder(window, Destination::Backup).await
+}
+
+async fn choose_folder(
+    window: WebviewWindow,
+    destination: Destination,
+) -> Result<(), &'static str> {
+    let revision = folder_work(&window, destination, |_, revision| Ok(*revision)).await?;
     let (send, receive) = tokio::sync::oneshot::channel();
     window
         .dialog()
@@ -143,13 +232,13 @@ pub async fn desktop_choose_export_folder(window: WebviewWindow) -> Result<(), &
         return Ok(());
     };
     let path = path.into_path().map_err(|_| UNAVAILABLE)?;
-    folder_work(&window, move |app, current| {
+    folder_work(&window, destination, move |app, current| {
         if *current != revision {
             return Err(EXPIRED);
         }
         let grant = Grant::choose(&path).map_err(|_| UNAVAILABLE)?;
         check_publish_support(&grant.reopen().map_err(|_| EXPIRED)?)?;
-        store_record(&grant_path(app)?, &grant)?;
+        store_record(&destination.grant_path(app)?, &grant)?;
         *current = current.wrapping_add(1);
         Ok(())
     })
@@ -158,8 +247,20 @@ pub async fn desktop_choose_export_folder(window: WebviewWindow) -> Result<(), &
 
 #[tauri::command]
 pub async fn desktop_remove_export_folder(window: WebviewWindow) -> Result<(), &'static str> {
-    folder_work(&window, |app, revision| {
-        match fs::remove_file(grant_path(app)?) {
+    remove_folder(window, Destination::Export).await
+}
+
+#[tauri::command]
+pub async fn desktop_remove_backup_folder(window: WebviewWindow) -> Result<(), &'static str> {
+    remove_folder(window, Destination::Backup).await
+}
+
+async fn remove_folder(
+    window: WebviewWindow,
+    destination: Destination,
+) -> Result<(), &'static str> {
+    folder_work(&window, destination, move |app, revision| {
+        match fs::remove_file(destination.grant_path(app)?) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(_) => return Err(UNAVAILABLE),
@@ -307,6 +408,7 @@ fn write_export(
     filename: &str,
     bytes: &[u8],
     (recovery, has_notes): (bool, bool),
+    backup: Option<BackupSummary>,
     replay: Option<(&Path, &ExportRequest, &Grant)>,
 ) -> Result<ExportReceipt, &'static str> {
     if let Some((path, request, grant)) = replay {
@@ -322,10 +424,13 @@ fn write_export(
                 delivery,
                 recovery,
                 has_notes,
+                backup,
             });
         };
         // Keep one name for this request, even if Studio loses the reply after the link succeeds.
-        let extension = if filename.ends_with(".pixeldoll.zip") {
+        let extension = if backup.is_some() {
+            ".backup.zip"
+        } else if filename.ends_with(".pixeldoll.zip") {
             ".pixeldoll.zip"
         } else {
             ".zip"
@@ -342,6 +447,7 @@ fn write_export(
             delivery,
             recovery,
             has_notes,
+            backup,
         };
         let saved = SavedExport {
             fingerprint: request.fingerprint.clone(),
@@ -349,11 +455,19 @@ fn write_export(
             receipt,
         };
         fs::create_dir_all(path.parent().ok_or(UNAVAILABLE)?).map_err(|_| UNAVAILABLE)?;
+        // The approval is locked during staging, but the folder can move outside PixelDoll.
+        let rechecked = saved
+            .receipt
+            .backup
+            .as_ref()
+            .map(|_| grant.reopen().map_err(|_| EXPIRED))
+            .transpose()?;
+        let target = rechecked.as_ref().unwrap_or(dir);
         // Persist before publishing so a crash after publication cannot lead to a second file.
         store_record(path, &saved)?;
         let final_name = &saved.receipt.delivery.filename;
-        if let Err(error) = dir.hard_link(staged, dir, final_name) {
-            let missing = dir
+        if let Err(error) = dir.hard_link(staged, target, final_name) {
+            let missing = target
                 .symlink_metadata(final_name)
                 .is_err_and(|failure| failure.kind() == io::ErrorKind::NotFound);
             return Err(publication_error(path, error.kind(), missing));
@@ -385,13 +499,29 @@ pub async fn desktop_recover_export_zip(
     grant_id: Uuid,
     request: ExportRequest,
 ) -> Result<Option<ExportReceipt>, &'static str> {
-    folder_work(&window, move |app, _| {
-        let path = grant_path(app)?;
-        let grant = read_grant(&path)?
-            .filter(|grant| grant.id == grant_id)
-            .ok_or(EXPIRED)?;
+    recover_zip(window, Destination::Export, grant_id, request).await
+}
+
+#[tauri::command]
+pub async fn desktop_recover_backup_zip(
+    window: WebviewWindow,
+    grant_id: Uuid,
+    request: ExportRequest,
+) -> Result<Option<ExportReceipt>, &'static str> {
+    recover_zip(window, Destination::Backup, grant_id, request).await
+}
+
+async fn recover_zip(
+    window: WebviewWindow,
+    destination: Destination,
+    grant_id: Uuid,
+    request: ExportRequest,
+) -> Result<Option<ExportReceipt>, &'static str> {
+    folder_work(&window, destination, move |app, _| {
+        let path = destination.grant_path(app)?;
+        let grant = matching_grant(&path, grant_id)?;
         recover_export(
-            &request.receipt_path(&path)?,
+            &request.receipt_path(destination, &path)?,
             &request,
             &grant,
             &grant.reopen().map_err(|_| EXPIRED)?,
@@ -419,6 +549,22 @@ fn package_bytes(body: &InvokeBody) -> Result<Vec<u8>, &'static str> {
 #[tauri::command]
 pub async fn desktop_write_export_zip(
     window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<ExportReceipt, &'static str> {
+    write_zip(window, Destination::Export, request).await
+}
+
+#[tauri::command]
+pub async fn desktop_write_backup_zip(
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<ExportReceipt, &'static str> {
+    write_zip(window, Destination::Backup, request).await
+}
+
+async fn write_zip(
+    window: WebviewWindow,
+    destination: Destination,
     request: Request<'_>,
 ) -> Result<ExportReceipt, &'static str> {
     if window.label() != crate::MAIN {
@@ -455,21 +601,37 @@ pub async fn desktop_write_export_zip(
         header("x-pixeldoll-recovery") == Some("1"),
         header("x-pixeldoll-notes") == Some("1"),
     );
+    let backup = if matches!(destination, Destination::Backup) {
+        if replay.is_none() || !filename.ends_with(".backup.zip") {
+            return Err("invalid_export_zip");
+        }
+        Some(BackupSummary {
+            characters: header("x-pixeldoll-characters")
+                .and_then(|count| count.parse().ok())
+                .ok_or("invalid_export_zip")?,
+            has_omissions: match header("x-pixeldoll-omissions") {
+                Some("1") => true,
+                Some("0") => false,
+                _ => return Err("invalid_export_zip"),
+            },
+        })
+    } else {
+        None
+    };
     let bytes = package_bytes(request.body())?;
-    folder_work(&window, move |app, _| {
-        let path = grant_path(app)?;
-        let grant = read_grant(&path)?
-            .filter(|grant| grant.id == id)
-            .ok_or(EXPIRED)?;
+    folder_work(&window, destination, move |app, _| {
+        let path = destination.grant_path(app)?;
+        let grant = matching_grant(&path, id)?;
         let receipt_path = replay
             .as_ref()
-            .map(|request| request.receipt_path(&path))
+            .map(|request| request.receipt_path(destination, &path))
             .transpose()?;
         write_export(
             &grant.reopen().map_err(|_| EXPIRED)?,
             &filename,
             &bytes,
             flags,
+            backup,
             receipt_path
                 .as_deref()
                 .zip(replay.as_ref())
@@ -484,7 +646,78 @@ mod tests {
     use super::*;
 
     fn write_zip(dir: &Dir, filename: &str, bytes: &[u8]) -> Result<Delivery, &'static str> {
-        write_export(dir, filename, bytes, (false, false), None).map(|receipt| receipt.delivery)
+        write_export(dir, filename, bytes, (false, false), None, None)
+            .map(|receipt| receipt.delivery)
+    }
+
+    #[test]
+    fn backup_approvals_and_receipts_are_independent_even_for_the_same_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("shared");
+        fs::create_dir(&folder).unwrap();
+        let export = Grant::choose(&folder).unwrap();
+        let backup = Grant::choose(&folder).unwrap();
+        let export_grant = root.path().join("agent-export-folder.json");
+        let backup_grant = root.path().join("agent-backup-folder.json");
+        store_record(&export_grant, &export).unwrap();
+        assert!(matches!(
+            matching_grant(&backup_grant, export.id),
+            Err(EXPIRED)
+        ));
+        store_record(&backup_grant, &backup).unwrap();
+        assert!(matches!(
+            matching_grant(&backup_grant, export.id),
+            Err(EXPIRED)
+        ));
+        let dir = backup.reopen().unwrap();
+        let request = ExportRequest {
+            id: Uuid::new_v4(),
+            fingerprint: "a".repeat(64),
+        };
+        let export_receipt = request
+            .receipt_path(Destination::Export, &export_grant)
+            .unwrap();
+        let backup_receipt = request
+            .receipt_path(Destination::Backup, &backup_grant)
+            .unwrap();
+        let bytes = b"PK\x03\x04private";
+        let original = write_export(
+            &dir,
+            "library.backup.zip",
+            bytes,
+            (false, false),
+            Some(BackupSummary {
+                characters: 5,
+                has_omissions: true,
+            }),
+            Some((&backup_receipt, &request, &backup)),
+        )
+        .unwrap();
+        assert!(original.delivery.filename.ends_with(".backup.zip"));
+        assert_eq!(
+            original.delivery.sha256,
+            format!("{:x}", Sha256::digest(bytes))
+        );
+        assert!(
+            recover_export(&export_receipt, &request, &export, &dir)
+                .unwrap()
+                .is_none()
+        );
+        let recovered = recover_export(&backup_receipt, &request, &backup, &dir)
+            .unwrap()
+            .unwrap();
+        assert_eq!(recovered.replayed, Some(true));
+        assert_eq!(recovered.delivery.sha256, original.delivery.sha256);
+        let summary = recovered.backup.unwrap();
+        assert_eq!(summary.characters, 5);
+        assert!(summary.has_omissions);
+        fs::remove_file(&backup_grant).unwrap();
+        assert!(matches!(
+            matching_grant(&backup_grant, backup.id),
+            Err(EXPIRED)
+        ));
+        assert!(matching_grant(&export_grant, export.id).is_ok());
+        assert_eq!(dir.entries().unwrap().count(), 1);
     }
 
     #[test]
@@ -499,7 +732,7 @@ mod tests {
             fingerprint: "a".repeat(64),
         };
         let path = request
-            .receipt_path(&root.path().join("grant.json"))
+            .receipt_path(Destination::Export, &root.path().join("grant.json"))
             .unwrap();
         let replay = Some((path.as_path(), &request, &grant));
         let original = write_export(
@@ -507,6 +740,7 @@ mod tests {
             "look.pixeldoll.zip",
             b"PK\x03\x04original",
             (true, true),
+            None,
             replay,
         )
         .unwrap();
@@ -515,6 +749,7 @@ mod tests {
             "changed-name.zip",
             b"PK\x03\x04different",
             (false, false),
+            None,
             replay,
         )
         .unwrap();
@@ -549,6 +784,7 @@ mod tests {
                 "look.zip",
                 b"PK\x03\x04original",
                 (false, false),
+                None,
                 replay
             ),
             Err("export_receipt_missing")
@@ -568,7 +804,7 @@ mod tests {
             fingerprint: "a".repeat(64),
         };
         let path = request
-            .receipt_path(&root.path().join("grant.json"))
+            .receipt_path(Destination::Export, &root.path().join("grant.json"))
             .unwrap();
         let replay = Some((path.as_path(), &request, &grant));
         let occupied = format!("look ({}).zip", request.id);
@@ -580,6 +816,7 @@ mod tests {
                 "look.zip",
                 b"PK\x03\x04example",
                 (false, false),
+                None,
                 replay,
             )
         };
