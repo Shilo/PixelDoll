@@ -4562,6 +4562,7 @@
 		"notConfigured": "Esta versão do PixelDoll ainda não tem login na nuvem configurado.",
 		"canceled": "Login cancelado",
 		"noDriveAccess": "O PixelDoll precisa de permissão para guardar os arquivos dele no seu Google Drive. Conecte de novo e deixe essa permissão marcada.",
+		"dropboxSignInFailed": "Não foi possível concluir o login no Dropbox. Tente novamente mais tarde.",
 		"signInContextMissing": "Não foi possível concluir o login aqui. Comece de novo na aba do navegador ou no app da tela inicial que você quer conectar.",
 		"locksRequired": "O Cloud Sync precisa de um navegador compatível com Web Locks. Seu trabalho permanece neste dispositivo.",
 		"attention": "A sincronização na nuvem precisa da sua atenção",

@@ -4554,6 +4554,7 @@
 		"notConfigured": "PixelDoll’un bu sürümünde bulut girişi henüz ayarlanmadı.",
 		"canceled": "Giriş iptal edildi",
 		"noDriveAccess": "PixelDoll, dosyalarını Google Drive’ınızda tutmak için izin istiyor. Yeniden bağlanın ve bu izni işaretli bırakın.",
+		"dropboxSignInFailed": "Dropbox oturumu açılamadı. Daha sonra tekrar dene.",
 		"signInContextMissing": "Oturum açma burada tamamlanamadı. Bağlanmak istediğin tarayıcı sekmesinde veya ana ekran uygulamasında yeniden başlat.",
 		"locksRequired": "Cloud Sync, Web Locks destekleyen bir tarayıcı gerektirir. Çalışmanız bu cihazda kalır.",
 		"attention": "Bulut Eşitleme ilginizi bekliyor",

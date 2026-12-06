@@ -5,7 +5,7 @@ Updated 2026-12-05. Release verification is on `test/cloud-sync-multidevice`.
 ## Current phase
 
 Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
-PixelDoll 2.1.12 enabled Google Drive and GitHub on the public site. PixelDoll 2.1.13 added Safari sign-in recovery. PixelDoll 2.1.14 added an opt-in Dropbox pilot while the production application awaits approval. The app uses the verified Google OAuth branding, and both enabled providers passed authenticated smoke tests on the deployed site.
+PixelDoll 2.1.12 enabled Google Drive and GitHub on the public site. PixelDoll 2.1.13 added Safari sign-in recovery. PixelDoll 2.1.14 added an opt-in Dropbox pilot while the production application awaits approval. PixelDoll 2.1.15 reopens the Cloud Sync database after an unexpected browser close. The app uses the verified Google OAuth branding, and all three providers passed authenticated smoke tests on the deployed site.
 
 The [owner checklist](owner-checklist.md) tracks the completed rollout and remaining provider checks. Physical verification on Safari and installed iOS is deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
@@ -154,10 +154,11 @@ The completed cards cover [name](https://github.com/users/Shilo/projects/7/views
 
 Spare-account sign-in and recovery, GitHub branch routing, and the deployed Worker results are in the [owner checklist](owner-checklist.md). The Google Drive and GitHub public-site checks and the bundled Windows installation checks are complete.
 
+The current Cloud Sync matrix passed all 27 Chromium, Firefox and mixed-browser fixture cases. The deployed-origin Edge probe resumed a real 6 MiB Drive upload and downloaded the matching SHA-256 digest. Live endpoint preflights allowed the production origin for Drive resumable uploads, Dropbox content uploads and GitHub GraphQL.
+
 ## Remaining release steps
 
-1. Verify Dropbox restore and sync in a second profile on the live pilot. Live sign-in, restore, and saving passed in the first profile.
-2. Confirm Dropbox production approval, then enable Dropbox by default and recheck those flows.
+Live Dropbox sign-in, save, restore, and two-way sync passed in two independent browser profiles. The default Dropbox option is live under Dropbox’s development access limits and uses the same client ID as the pilot. All 16 CI browser shards passed. A public-site smoke test in a fresh profile verified the default button and an inline retry message after a simulated Dropbox refusal. When Dropbox grants production approval, repeat the live checks. Approval lifts Dropbox’s account limit without an app update.
 
 ## Open disagreements
 

@@ -4431,6 +4431,7 @@
 		"notConfigured": "이 버전의 PixelDoll에는 아직 클라우드 로그인이 설정되어 있지 않아요.",
 		"canceled": "로그인이 취소되었어요",
 		"noDriveAccess": "PixelDoll이 Google Drive에 파일을 보관하려면 권한이 필요해요. 다시 연결하고 그 권한을 선택된 상태로 두세요.",
+		"dropboxSignInFailed": "Dropbox 로그인을 완료하지 못했어요. 나중에 다시 시도하세요.",
 		"signInContextMissing": "여기에서 로그인을 완료할 수 없었어요. 연결할 브라우저 탭이나 홈 화면 앱에서 다시 시작하세요.",
 		"locksRequired": "Cloud Sync를 사용하려면 Web Locks를 지원하는 브라우저가 필요합니다. 작업은 이 기기에 남습니다.",
 		"attention": "클라우드 동기화에 확인이 필요해요",

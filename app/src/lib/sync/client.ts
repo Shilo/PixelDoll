@@ -3,6 +3,7 @@
 import {
 	authKV,
 	completeSignIn,
+	DropboxSignInError,
 	invalidateSignIn,
 	signInUrl,
 	stripCallback,
@@ -45,6 +46,8 @@ export interface CloudState {
 	status: Status | 'local';
 	/** What went wrong, for 'failed' (provider text) and sign-in errors. */
 	error?: string;
+	/** A failed Dropbox return can be shown beside an already-active provider. */
+	dropboxSignInFailed?: boolean;
 	failedRecord?: string;
 	syncedAt?: number;
 	uploaded?: number;
@@ -107,7 +110,10 @@ function publish(next: Partial<CloudState>, broadcast = true) {
 	}
 	studioHooks.attention(!!state.provider && (ATTENTION.has(state.status) || state.conflicts > 0));
 	for (const listener of listeners) listener(state);
-	if (broadcast) channel?.postMessage({ state });
+	if (broadcast) {
+		const { dropboxSignInFailed: _dropboxSignInFailed, ...sharedState } = state;
+		channel?.postMessage({ state: sharedState });
+	}
 }
 
 let engine: Engine | undefined;
@@ -469,6 +475,11 @@ async function finishSignIn() {
 		}
 		channel?.postMessage({ connected: true });
 	} catch (error) {
+		if (error instanceof DropboxSignInError) {
+			publish({ dropboxSignInFailed: true }, false);
+			studioHooks.dropboxSignInFailed();
+			return;
+		}
 		if (errorKey(error) === 'cloudSync.signInContextMissing') {
 			studioHooks.signInContextMissing();
 			return;
@@ -485,7 +496,9 @@ async function finishSignIn() {
 export async function connect(kind: OAuthProvider) {
 	// GitHub sign-in is also used by Export and keeps its own grant-lock check.
 	if (kind !== 'github') requireSyncLocks();
-	location.assign(await signInUrl(kind, auth));
+	const url = await signInUrl(kind, auth);
+	if (state.dropboxSignInFailed) publish({ dropboxSignInFailed: false }, false);
+	location.assign(url);
 }
 
 /** Connect to the team library in `folder`, as the user reviewed it: `join` an existing library or `create` a new one.

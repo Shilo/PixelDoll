@@ -4431,6 +4431,7 @@
 		"notConfigured": "此版本的 PixelDoll 尚未设置云端登录。",
 		"canceled": "已取消登录",
 		"noDriveAccess": "PixelDoll 需要权限才能将文件存放在你的 Google Drive 中。请重新连接，并保持勾选该权限。",
+		"dropboxSignInFailed": "未能完成 Dropbox 登录。请稍后重试。",
 		"signInContextMissing": "无法在此处完成登录。请在要连接的浏览器标签页或主屏幕应用中重新登录。",
 		"locksRequired": "云同步需要支持 Web Locks 的浏览器。你的作品会保留在此设备上。",
 		"attention": "云同步需要你处理",

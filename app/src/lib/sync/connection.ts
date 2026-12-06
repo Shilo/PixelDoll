@@ -73,5 +73,6 @@ export const studioHooks = {
 	restoredLocalDeletions: (_names: string[]) => {},
 	attention: (_needed: boolean) => {},
 	connected: () => {},
-	signInContextMissing: () => {}
+	signInContextMissing: () => {},
+	dropboxSignInFailed: () => {}
 };

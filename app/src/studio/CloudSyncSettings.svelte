@@ -389,9 +389,12 @@
 </script>
 
 <div class="cloud-sync" aria-busy={busy}>
-	{#if cloudSignInRecovery()}
+	{#if cloudSignInRecovery() || $cloudSync.dropboxSignInFailed}
 		<p class="notice warn small" role="alert">
-			<TriangleAlert size={14} aria-hidden="true" />{t('cloudSync.signInContextMissing')}
+			<TriangleAlert size={14} aria-hidden="true" />
+			{t(
+				cloudSignInRecovery() ? 'cloudSync.signInContextMissing' : 'cloudSync.dropboxSignInFailed'
+			)}
 		</p>
 	{/if}
 	{#each cloudRestoredLocalDeletions() as name, index (index)}
