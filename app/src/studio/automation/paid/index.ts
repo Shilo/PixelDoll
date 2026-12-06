@@ -1077,6 +1077,10 @@ async function reviewStoppedEquipment(
 	const item =
 		manifest &&
 		manifest.items.find((item) => item.id === targetId && item.id !== manifest.rig.baseItem);
+	const completedPosts = submitted.filter((job) => job.state === 'done');
+	const withSavedItemProvenance = completedPosts.filter((job) =>
+		item?.provenance.some((source) => provenanceRecorded([job], source))
+	).length;
 	const clip = manifest?.rig.animations.find((clip) => clip.id === moveId);
 	const unavailable =
 		!targetId || !moveId
@@ -1105,6 +1109,12 @@ async function reviewStoppedEquipment(
 					? (current.mayHaveUnknownCharge ?? null)
 					: null,
 			unavailable,
+			retainedCompletedPosts: {
+				total: completedPosts.length,
+				withSavedItemProvenance,
+				withoutMatchingSavedItemProvenance: completedPosts.length - withSavedItemProvenance,
+				note: 'Counts cover retained POST records in this activity, including matches to replaced item sources. Use them only to compare those records with saved item provenance. Pixel coverage, output validity, recoverability, exact price, and spending approval require separate evidence. Counts can change with cleanup, and original cached results may disappear after dismissal.'
+			},
 			savedCoverage: directions.map((direction) => {
 				const facing = manifest?.rig.directions.find(({ id }) => id === direction);
 				if (!manifest || !item || !clip || !facing) return { direction, coverage: null };
