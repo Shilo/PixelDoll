@@ -43,7 +43,8 @@ const fixture = vi.hoisted(() => ({
 	startSetup: vi.fn(),
 	setupWorkBlock: vi.fn<() => 'running' | 'stopped' | undefined>(),
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'move_review' | 'busy' | undefined>(),
-	moving: { spec: null as { activityScope?: string } | null }
+	moving: { spec: null as { activityScope?: string } | null },
+	settingUp: { spec: null as { activityScope?: string } | null }
 }));
 vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip: vi.fn() }));
 vi.mock('../../src/lib/image/reference.ts', async (original) => ({
@@ -63,6 +64,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	pendingMoves: () => [],
 	moveWorkBlock: fixture.moveWorkBlock,
 	moving: fixture.moving,
+	settingUp: fixture.settingUp,
 	startCreate: fixture.startCreate,
 	startItem: fixture.startItem,
 	startMove: fixture.startMove,
@@ -233,6 +235,36 @@ test('busy or stopped Move work still prices but blocks admission without starti
 			message: expect.stringContaining('review_item_fix, then decide_item_fix')
 		})
 	);
+	expect(fixture.startMove).not.toHaveBeenCalled();
+});
+
+test('an unfinished rig setup blocks a Move start before it is charged, naming the step that unblocks it', async () => {
+	const args = { characterId, redraw: 'walk', prompt: 'A slower walk', acceptWarnings: true };
+	const quoted = await movePlan(args, signal);
+	if (!('plan' in quoted)) throw new Error('Expected the fixture Move to be priced.');
+	fixture.setupWorkBlock.mockReturnValue('running');
+	fixture.settingUp.spec = { activityScope: 'paid:setup' };
+	expect(() => quoted.plan.admit?.()).toThrow(
+		expect.objectContaining({
+			code: 'busy',
+			message: expect.stringContaining('Wait for the rig setup to finish'),
+			next: [
+				expect.objectContaining({
+					tool: 'get_activity',
+					args: { ids: ['paid:setup'], waitSeconds: 50 }
+				})
+			]
+		})
+	);
+	fixture.settingUp.spec = null;
+	fixture.setupWorkBlock.mockReturnValue('stopped');
+	expect(() => quoted.plan.admit?.()).toThrow(
+		expect.objectContaining({
+			code: 'stopped_work',
+			next: [expect.objectContaining({ tool: 'dismiss_stopped_move' })]
+		})
+	);
+	await expect(quoted.plan.start(launch('move'))).rejects.toMatchObject({ code: 'stopped_work' });
 	expect(fixture.startMove).not.toHaveBeenCalled();
 });
 

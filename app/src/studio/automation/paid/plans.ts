@@ -103,6 +103,7 @@ import {
 	type ModelSelectionInput
 } from './modelGuidance.ts';
 import { MODEL_NAMES } from '../../modelPickerOptions.ts';
+import { stoppedSetupRefusal } from './setupStopped.ts';
 import { categories, slotLabelMessage } from '../../slots.ts';
 import {
 	doc,
@@ -111,6 +112,8 @@ import {
 	moveWorkBlock,
 	moving,
 	pendingMoves,
+	settingUp,
+	setupWorkBlock,
 	startCreate,
 	startItem,
 	startMove
@@ -470,6 +473,30 @@ export async function itemPlan(args: Args): Promise<Planned> {
  *  it. Pricing reads saved data only and never takes this check: a quote that the running flow changes is caught at
  *  start (quote_changed). */
 function requireMoveWorkAvailable(changedWhileSaving = false) {
+	// Setup re-measures the rig that moves and poses are drawn on, and a stopped one holds its character's reviews, so
+	// Studio disables both while setup is unfinished; refuse before charging rather than strand the result.
+	const setup = setupWorkBlock();
+	if (setup === 'stopped')
+		throw stoppedSetupRefusal() ?? new WorkAdmissionError('setup_stopped', 'stopped_work');
+	if (setup === 'running') {
+		const running = settingUp.spec?.activityScope?.startsWith('paid:')
+			? settingUp.spec.activityScope
+			: undefined;
+		throw new WorkAdmissionError(
+			'move_setup_running',
+			'busy',
+			' Nothing started for this call.',
+			running
+				? [
+						{
+							tool: 'get_activity',
+							why: 'Wait for the rig setup to settle, then start this again.',
+							args: { ids: [running], waitSeconds: 50 }
+						}
+					]
+				: undefined
+		);
+	}
 	const reason = moveWorkBlock();
 	if (reason)
 		throw new MoveAdmissionError(
