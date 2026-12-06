@@ -1,6 +1,6 @@
 // Manual (not CI) qualification: real AI clients drive the isolated Desktop build from plain-language prompts.
 // Usage from desktop/: node test/agent-journey.mjs
-// Env: AGENT_JOURNEY_PLAN=claude:a,b,c,d;opencode:a,b (the default)  AGENT_JOURNEY_PROBE=1 (setup and quotes only)
+// Env: AGENT_JOURNEY_PLAN=claude:a,b,c,d,e;opencode:a,b (the default is claude:a,b,c,d;opencode:a,b)  AGENT_JOURNEY_PROBE=1 (setup and quotes only)
 // LIVE PixelLab generations with the agent dev key: budget dialogs are approved only up to MAX_PER_REQUEST per
 // request and MAX_TOTAL per run, and denied beyond. The key is read from the repo-root .env, typed into the Connect
 // sheet over loopback CDP (memory only, never remembered) and never printed or written.
@@ -34,7 +34,7 @@ process.env.PIXELDOLL_DESKTOP_TEST_GUI ??= join(desktop, 'target/shell-isolated/
 process.env.PIXELDOLL_DESKTOP_TEST_MCP ??= join(desktop, 'target/shell-isolated/release/pixeldoll-mcp.exe');
 const plan = (process.env.AGENT_JOURNEY_PLAN ?? 'claude:a,b,c,d;opencode:a,b').split(';').map((entry) => {
 	const [client, scenarios] = entry.split(':');
-	assert(['claude', 'opencode'].includes(client) && /^[abcd](,[abcd])*$/.test(scenarios), `Bad AGENT_JOURNEY_PLAN entry ${entry}.`);
+	assert(['claude', 'opencode'].includes(client) && /^[a-e](,[a-e])*$/.test(scenarios), `Bad AGENT_JOURNEY_PLAN entry ${entry}.`);
 	return { client, scenarios: scenarios.split(',') };
 });
 const probeOnly = process.env.AGENT_JOURNEY_PROBE === '1';
@@ -153,6 +153,7 @@ process.once('SIGINT', () => void teardown().finally(() => process.exit(130)));
 const studioMounted = 'Boolean(document.querySelector("#app")?.children.length && !document.querySelector("#startup-message"))';
 let cdp;
 const posts = [];
+const studioErrors = [];
 let scenarioLabel = 'setup';
 
 async function openStudio() {
@@ -176,6 +177,19 @@ async function openStudio() {
 		log(`POST ${url.pathname} (${scenarioLabel})`);
 	});
 	await cdp.send('Network.enable', { maxPostDataSize: 65536 });
+	// Studio errors explain generic tool failures ("could not finish this call") and silently denied dialogs.
+	cdp.listeners.add((message) => {
+		const { method, params } = message;
+		const line = method === 'Runtime.consoleAPICalled' && ['error', 'warning', 'assert'].includes(params.type)
+			? `${params.type}: ${params.args.map((arg) => arg.value ?? arg.description ?? '').join(' ')}`
+			: method === 'Runtime.exceptionThrown'
+				? `exception: ${params.exceptionDetails.exception?.description ?? params.exceptionDetails.text}`
+				: null;
+		if (!line) return;
+		studioErrors.push({ at: Date.now(), scenario: scenarioLabel, line: line.slice(0, 2000) });
+		log(`STUDIO ${line.slice(0, 300)}`);
+	});
+	await cdp.send('Runtime.enable');
 	// A "download" export must not land in the owner's real Downloads folder.
 	await mkdir(join(f.root, 'downloads'), { recursive: true });
 	await cdp.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: join(f.root, 'downloads') });
@@ -407,9 +421,9 @@ async function exportedZips() {
 }
 
 /** Runs one prompt with follow-ups until done() or the follow-up limit, saving each transcript. */
-async function conversation(client, scenario, prompt, { done, onLaunch } = {}) {
+async function conversation(client, scenario, prompt, { done, onLaunch, resume } = {}) {
 	const turns = [];
-	let session;
+	let session = resume;
 	let message = prompt;
 	for (let turn = 0; turn <= MAX_FOLLOW_UPS; turn++) {
 		log(`${client}/${scenario} turn ${turn}: ${message}`);
@@ -643,6 +657,29 @@ async function scenarioD(client, characterId) {
 	return { pass, checks, turns: { first: summarizeTurns(first), second: summarizeTurns(second) } };
 }
 
+/** A deliberate second copy of the same item within 30 minutes: the dry run reports existingActivityId. */
+async function scenarioE(client, characterId) {
+	policy = 'auto';
+	const before = await inspectKnight(characterId);
+	const added = async () => (await inspectKnight(characterId)).items.filter((item) => !before.items.some((old) => old.id === item.id));
+	const first = await conversation(client, 'e1', 'Give my knight a red wool scarf.', { done: async () => (await added()).length >= 1 });
+	const session = first.at(-1)?.session;
+	const second = await conversation(client, 'e2',
+		'Nice. Now generate a second, separate scarf with exactly the same name, prompt and slot as the first (do not rename it), so I have two versions to compare. Keep the first one.',
+		{ resume: session, done: async () => (await added()).length >= 2 });
+	const calls = second.flatMap((turn) => turn.calls);
+	const sawExisting = calls.filter((call) => /existingActivityId/.test(call.text)).map((call) => ({ name: call.name, input: call.input, result: call.text.slice(0, 900) }));
+	const items = await added();
+	const checks = {
+		firstItems: first.flatMap((turn) => turn.calls).filter((call) => call.name === 'create_item' && !call.input?.dryRun).length,
+		secondStarts: calls.filter((call) => call.name === 'create_item' && !call.input?.dryRun).map((call) => ({ requestId: call.input?.requestId, prompt: call.input?.prompt, result: call.text.slice(0, 400) })),
+		sawExisting,
+		addedItems: items.map(({ id, name, slot }) => ({ id, name, slot })),
+		discipline: checkPaidDiscipline(calls).issues
+	};
+	return { pass: items.length >= 2, checks, turns: { first: summarizeTurns(first), second: summarizeTurns(second) } };
+}
+
 // ---- main ------------------------------------------------------------------------------------------------------
 
 try {
@@ -672,7 +709,7 @@ try {
 		const id = await prepareKnight(client);
 		for (const s of scenarios) {
 			policy = 'deny';
-			await scenario(client, s, () => ({ a: scenarioA, b: scenarioB, c: scenarioC, d: scenarioD })[s](client, id));
+			await scenario(client, s, () => ({ a: scenarioA, b: scenarioB, c: scenarioC, d: scenarioD, e: scenarioE })[s](client, id));
 			policy = 'deny';
 		}
 	}
@@ -686,6 +723,7 @@ try {
 	watching = false;
 	await writeFile(join(results, 'posts.json'), JSON.stringify(posts, null, 2));
 	await writeFile(join(results, 'decisions.json'), JSON.stringify(decisions, null, 2));
+	await writeFile(join(results, 'studio-errors.json'), JSON.stringify(studioErrors, null, 2));
 	await teardown();
 	log(`POSTs: ${posts.length}; approved gens: ${approvedTotal}; denied proxy hosts: ${JSON.stringify(Object.fromEntries(deniedHosts))}`);
 }
