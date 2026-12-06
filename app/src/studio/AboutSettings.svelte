@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import AffiliationNotice from './AffiliationNotice.svelte';
-	import { pixifulVersion, pixifulVersionDetails } from 'pixiful';
+	import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import { appBuildDetails, appCommitUrl, appName, appVersion } from '../lib/app-build.ts';

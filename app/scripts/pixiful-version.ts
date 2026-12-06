@@ -102,14 +102,14 @@ async function installedVersion(commit: string, fresh = false): Promise<string |
 	if (!existsSync(join(app, 'node_modules', 'pixiful', 'dist', 'index.js'))) return;
 	try {
 		if (readPixifulCommit(installedLock) !== commit) return;
-		if (!fresh) return (await import('pixiful')).pixifulVersion;
+		if (!fresh) return (await import('pixiful/version')).pixifulVersion;
 		// npm replaced the files, but the current process can still have the old module cached.
 		return execFileSync(
 			process.execPath,
 			[
 				'--input-type=module',
 				'-e',
-				'import { pixifulVersion } from "pixiful"; process.stdout.write(pixifulVersion);'
+				'import { pixifulVersion } from "pixiful/version"; process.stdout.write(pixifulVersion);'
 			],
 			{ cwd: app, encoding: 'utf8' }
 		);

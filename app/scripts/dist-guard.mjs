@@ -117,17 +117,35 @@ try {
 	)
 		bad.push(`${worker}: expected exactly one verified optional chunk per non-English locale`);
 	const audio = inventory.filter(
-		(file) => file.optional === true && !Object.hasOwn(file, 'locale')
+		(file) =>
+			file.optional === true &&
+			!Object.hasOwn(file, 'locale') &&
+			!Object.hasOwn(file, 'imageEditor')
 	);
 	const music = audio.find((file) => studioMusicAsset.test(file.path));
 	const playback = audio.find((file) => /^assets\/[^/]+\.js$/.test(file.path));
 	if (audio.length !== 2 || !playback || !music || !audio.every(validHash))
 		bad.push(`${worker}: expected verified optional playback JavaScript and content-hashed music`);
+	const editor = inventory.filter((file) => Object.hasOwn(file, 'imageEditor'));
+	if (
+		editor.filter((file) => /^assets\/UnifiedImageEditor-[^/]+\.js$/.test(file.path)).length !==
+			1 ||
+		editor.some(
+			(file) =>
+				file.imageEditor !== true ||
+				file.optional !== true ||
+				!file.path.startsWith('assets/') ||
+				!validHash(file)
+		)
+	)
+		bad.push(`${worker}: expected verified optional files for one image editor entry`);
 	const resources = [
 		...readFileSync(html, 'utf8').matchAll(/\b(?:src|href)=["']([^"']+)["']/g)
 	].map(([, path]) => path.replace(/^\.?\//, '').split('?')[0]);
 	if ((music && resources.includes(music.path)) || (playback && resources.includes(playback.path)))
 		bad.push(`${html}: optional audio is referenced by the app shell`);
+	if (editor.some((file) => resources.includes(file.path)))
+		bad.push(`${html}: an optional editor file is referenced by the app shell`);
 } catch {
 	bad.push(`${join(dist, 'sw.js')}: missing or malformed offline inventory`);
 }

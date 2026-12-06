@@ -24,7 +24,7 @@ import {
 	type Page,
 	type TestInfo
 } from '@playwright/test';
-import { pixifulVersion, pixifulVersionDetails } from 'pixiful';
+import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 import { modelPicker } from './model-picker.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

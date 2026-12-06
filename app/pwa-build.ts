@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Plugin } from 'vite';
+import type { Plugin, Rolldown } from 'vite';
 
 export interface PwaRelease {
 	build: string;
@@ -13,9 +13,11 @@ export interface PwaFile {
 	path: string;
 	hash: string;
 	optional?: true;
+	imageEditor?: true;
 	locale?: string;
 }
 export const studioMusicAsset = /^assets\/studio-ambient-[^/]+\.flac$/;
+const IMAGE_EDITOR_MODULE = /[\\/]src[\\/]studio[\\/]UnifiedImageEditor\.svelte$/;
 const AUDIO_PLAYBACK_MODULE = /[\\/]src[\\/]studio[\\/]audioPlayback\.ts$/;
 
 export function pwaCategory(path: string) {
@@ -48,12 +50,39 @@ export function revisionHtml(html: string, build: string) {
 		.replace('</head>', `<script src="./${revisionPath('install.js', build)}"></script>\n</head>`);
 }
 
-/** Keep lazy locales and audio in the verified inventory so they can be cached on demand. */
+/** Keep shared dependencies required, including dependencies reached through other lazy screens. */
+function imageEditorAssets(bundle: Rolldown.OutputBundle) {
+	const chunks = Object.values(bundle).filter((entry) => entry.type === 'chunk');
+	const editor = chunks.find((chunk) => IMAGE_EDITOR_MODULE.test(chunk.facadeModuleId ?? ''));
+	if (!editor?.isDynamicEntry || editor.isEntry)
+		throw new Error('PWA: expected one dynamically imported image editor entry');
+	function visit(path: string, seen: Set<string>, stop?: string) {
+		const entry = bundle[path];
+		if (!entry || path === stop || seen.has(path)) return;
+		seen.add(path);
+		if (entry.type === 'chunk') {
+			for (const dependency of entry.imports) visit(dependency, seen, stop);
+			for (const dependency of entry.dynamicImports) visit(dependency, seen, stop);
+		}
+		for (const asset of entry.viteMetadata?.importedCss ?? []) visit(asset, seen, stop);
+		for (const asset of entry.viteMetadata?.importedAssets ?? []) visit(asset, seen, stop);
+	}
+	const shared = new Set<string>();
+	for (const chunk of chunks) if (chunk.isEntry) visit(chunk.fileName, shared, editor.fileName);
+	if (chunks.some((chunk) => shared.has(chunk.fileName) && chunk.imports.includes(editor.fileName)))
+		throw new Error('PWA: the image editor is a static dependency of another app chunk');
+	const editorOnly = new Set<string>();
+	visit(editor.fileName, editorOnly);
+	return new Set([...editorOnly].filter((path) => !shared.has(path)));
+}
+
+/** Keep optional assets in the verified inventory so they can be cached on demand. */
 export function emitPwa(
 	outDir: string,
 	release: PwaRelease,
 	locales = new Map<string, string>(),
-	audioChunk?: string
+	audioChunk?: string,
+	imageEditor = new Set<string>()
 ) {
 	const manifestPath = join(outDir, 'manifest.webmanifest');
 	const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { icons: { src: string }[] };
@@ -74,10 +103,11 @@ export function emitPwa(
 				files.push({
 					path: revisionPath(path, release.build),
 					hash: createHash('sha256').update(readFileSync(absolute)).digest('hex'),
-					...(locale || studioMusicAsset.test(path) || path === audioChunk
+					...(locale || studioMusicAsset.test(path) || path === audioChunk || imageEditor.has(path)
 						? { optional: true }
 						: {}),
-					...(locale ? { locale } : {})
+					...(locale ? { locale } : {}),
+					...(imageEditor.has(path) ? { imageEditor: true } : {})
 				});
 			}
 		}
@@ -142,7 +172,7 @@ export function pwaBuild(release: PwaRelease): Plugin {
 			// unrelated test; release tests serve their own fixtures (scripts/e2e.mjs sets E2E_QUEUED).
 			if (process.env.E2E_QUEUED !== '1')
 				copyReleaseFiles(fileURLToPath(new URL('../releases/', import.meta.url)), outDir);
-			emitPwa(outDir, release, locales, audio.fileName);
+			emitPwa(outDir, release, locales, audio.fileName, imageEditorAssets(bundle));
 		}
 	};
 }

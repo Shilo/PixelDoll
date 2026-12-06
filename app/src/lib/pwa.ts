@@ -186,6 +186,94 @@ function cacheActiveLocale() {
 	cacheLocale(registration?.waiting ?? registration?.installing);
 }
 
+const workerBuilds = new WeakMap<ServiceWorker, string>();
+
+function editorWorkerScope() {
+	if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !window.isSecureContext)
+		return undefined;
+	return new URL(import.meta.env.BASE_URL, document.baseURI);
+}
+
+export async function prepareImageEditorImport() {
+	const scope = editorWorkerScope();
+	if (!scope) return;
+	let controller = navigator.serviceWorker.controller;
+	const workerUrl = new URL('sw.js', scope).href;
+	if (!controller || controller.scriptURL !== workerUrl) return;
+	async function buildOf(worker: ServiceWorker) {
+		try {
+			const build =
+				workerBuilds.get(worker) ?? readRelease(await workerMessage(worker, 'GET_RELEASE')).build;
+			workerBuilds.set(worker, build);
+			return build;
+		} catch (error) {
+			console.warn('PixelDoll could not identify the editor’s service worker:', error);
+		}
+	}
+	try {
+		let controllingBuild = await buildOf(controller);
+		if (controller !== navigator.serviceWorker.controller) {
+			controller = navigator.serviceWorker.controller;
+			if (!controller || controller.scriptURL !== workerUrl) return;
+			controllingBuild = await buildOf(controller);
+		}
+		if (controllingBuild === __APP_BUILD__ && controller === navigator.serviceWorker.controller)
+			return;
+
+		// A tab can keep this release's complete editor cache after another worker takes control.
+		try {
+			const cacheName = `pixeldoll-static:${scope.href}:${__APP_BUILD__}`;
+			const complete = await caches.match(new URL('.pwa-meta/image-editor-complete', scope), {
+				cacheName
+			});
+			const paths: unknown = await complete?.json();
+			if (
+				Array.isArray(paths) &&
+				paths.length &&
+				paths.every((path) => typeof path === 'string') &&
+				(await Promise.all(paths.map((path: string) => caches.match(path, { cacheName })))).every(
+					Boolean
+				)
+			)
+				return;
+		} catch (error) {
+			console.warn('PixelDoll could not read the retained image editor:', error);
+		}
+
+		// Recovery can serve a waiting release's shell under the previous worker. Populate that release's
+		// verified cache before the controller sees unfamiliar editor URLs.
+		const owned = registration ?? (await navigator.serviceWorker.getRegistration(scope.href));
+		for (const candidate of [owned?.waiting, owned?.active]) {
+			if (candidate?.scriptURL !== workerUrl || candidate === controller) continue;
+			if ((await buildOf(candidate)) !== __APP_BUILD__) continue;
+			const reply = await workerMessage(candidate, 'CACHE_IMAGE_EDITOR', __APP_BUILD__);
+			if (reply.ready === true) return;
+			break;
+		}
+	} catch (error) {
+		console.warn('PixelDoll could not verify the image editor for this tab:', error);
+	}
+	throw new Error('The image editor for this build is unavailable. Reconnect and reload.');
+}
+
+export function cacheImageEditorForOffline() {
+	const scope = editorWorkerScope();
+	if (!scope || !navigator.onLine || (stopped && !navigator.serviceWorker.controller)) return;
+	// The first page can load the editor before the worker installs, and remains uncontrolled after install.
+	void navigator.serviceWorker.ready
+		.then((ready) => {
+			if (ready.scope !== scope.href || !navigator.onLine) return;
+			for (const worker of new Set([
+				navigator.serviceWorker.controller,
+				ready.active,
+				ready.waiting
+			]))
+				if (worker?.scriptURL === new URL('sw.js', scope).href)
+					worker.postMessage({ type: 'CACHE_IMAGE_EDITOR', build: __APP_BUILD__ });
+		})
+		.catch((error) => console.warn('PixelDoll could not request the offline image editor:', error));
+}
+
 const preferredWorker = () => registration?.waiting ?? registration?.active;
 
 function forgetVerifiedWorker() {
@@ -220,6 +308,7 @@ async function inspectRelease(worker: ServiceWorker, build: string | undefined) 
 	let release: Release;
 	try {
 		release = readRelease(await workerMessage(worker, 'GET_RELEASE'));
+		workerBuilds.set(worker, release.build);
 	} catch (error) {
 		// A replaced worker can stop responding while a newer worker has already passed verification.
 		if (!targetStillPreferred() || latest?.build !== build) return;
