@@ -1,0 +1,91 @@
+// pixeldoll_overview: the entry point on every transport. The guide is the same text Desktop sends as MCP server
+// instructions (desktop/mcp/src/server.rs reads instructions.md at build time).
+import instructions from './instructions.md?raw';
+import { app } from '../../lib/app.svelte.ts';
+import { queue } from '../../lib/pixellab/queue.ts';
+import { accountTier } from '../../lib/pixellab/plans.ts';
+import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
+import { doc, view } from '../state.svelte.ts';
+import { ready } from './activity.ts';
+import { isEditableCharacter, type ToolResult } from './contract.ts';
+import { DIRECTION_WORDS, type NextStep } from './next.ts';
+import { isListed, unavailableTools, type ToolTransport } from './toolCatalog.ts';
+
+export const GUIDE = instructions.trim();
+
+const TIPS: [tool: string, tip: string][] = [
+	[
+		'create_item_variations',
+		'For looks to compare, use create_item_variations, then finish_item_variation for the chosen preview.'
+	],
+	[
+		'setup_character_rig',
+		'setup_character_rig rigs an existing character that has no measured rig yet.'
+	],
+	[
+		'prepare_character_reference',
+		'prepare_character_reference opens a Studio draft where the user picks a reference image for create_character.'
+	],
+	['capture_state', 'capture_state saves an existing frame locally.']
+];
+
+export function recipes(has: (tool: string) => boolean) {
+	const start = `dryRun true${has('request_budget') ? ' -> request_budget' : ''} -> same call with expectedQuote and a new UUID v4 requestId -> get_activity`;
+	return {
+		create: `create_character ${start} -> open_character`,
+		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} -> inspect_item draftId -> accept_draft candidateId -> set_outfit wear`,
+		animate: `add_move ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each worn item on the new move (paid, same steps)`,
+		review:
+			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction',
+		capture: `render_frames characterId, optional move (omit for the standing pose) and directions. ${DIRECTION_WORDS}`,
+		export: `export_character characterId and engine: ${EXPORT_ENGINES.join(', ')}`
+	};
+}
+
+export async function overview(
+	signal: AbortSignal,
+	session: string | undefined,
+	transport: ToolTransport
+): Promise<ToolResult> {
+	await ready(signal);
+	const has = (tool: string) => isListed(transport, tool);
+	const connected = !!app.key && !app.keyRejected;
+	const open = doc.id
+		? {
+				id: doc.id,
+				name: view.project?.manifest.name ?? '',
+				editable: isEditableCharacter(doc.id)
+			}
+		: null;
+	const next: NextStep[] = open?.editable
+		? [
+				{
+					tool: 'inspect_character',
+					why: 'Read slots, items, moves and directions of the open character.',
+					args: { characterId: open.id }
+				}
+			]
+		: [{ tool: 'list_characters', why: 'Find a character to work on.' }];
+	return {
+		data: {
+			app: 'PixelDoll',
+			version: __APP_VERSION__,
+			transport,
+			guide: GUIDE,
+			connection: {
+				connected,
+				tier: accountTier(app.balance),
+				...(connected
+					? {}
+					: { note: 'Paid work needs the user to connect PixelLab in PixelDoll first.' })
+			},
+			openCharacter: open,
+			budget: await (await import('./paid/index.ts')).paidBudget(session),
+			tabRole: queue.role,
+			recipes: recipes(has),
+			tips: TIPS.filter(([tool]) => has(tool)).map(([, tip]) => tip),
+			unavailableTools: unavailableTools(transport),
+			next: next as unknown as ToolResult['data']
+		}
+	};
+}

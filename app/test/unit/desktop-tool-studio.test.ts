@@ -851,8 +851,12 @@ test('overview reports the current budget without reading generation receipts', 
 	paidBudget.mockResolvedValue({ active: true, remaining: 2 });
 	const result = await callTool('pixeldoll_overview', {}, new AbortController().signal, 'desktop');
 	expect(result.data).toMatchObject({
-		openCharacter: { id: doc.id },
-		budget: { active: true, remaining: 2 }
+		transport: 'desktop',
+		guide: expect.stringContaining('copy_demo_character'),
+		openCharacter: { id: doc.id, editable: false },
+		budget: { active: true, remaining: 2 },
+		recipes: { dress: expect.stringContaining('request_budget') },
+		next: [{ tool: 'list_characters' }]
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
 	expect(paidActivity).not.toHaveBeenCalled();
@@ -893,7 +897,10 @@ test('reports the reconciled outfit when saving drops a concurrently removed ite
 			changes: [],
 			unchanged: ['head'],
 			alsoTookOff: [{ slot: 'head', item: item.id }],
-			saved: true
+			saved: true,
+			next: ['render_frames', 'save_outfit', 'export_character'].map((tool) =>
+				expect.objectContaining({ tool, args: expect.objectContaining({ characterId: doc.id }) })
+			)
 		}
 	});
 });
@@ -1069,6 +1076,25 @@ test('selects a later character render page without changing its evidence indice
 	const selected = await callTool('render_frames', { ...args, imageIndex: 1 }, signal);
 	expect(selected.images!.map(({ label }) => label)).toEqual([all.images![1].label]);
 	expect(selected.data).toEqual(all.data);
+});
+
+test('renders without a move and names valid moves, directions and slots', async () => {
+	const project = await openDemoFixture();
+	const moves = project.manifest.rig.animations.map(({ id }) => id);
+	// The demo has no standing "default" move, so the first move stands in.
+	expect(moves).not.toContain('default');
+	const { signal } = new AbortController();
+	const back = await callTool('render_frames', { directions: ['north'], frames: [0] }, signal);
+	expect(back.data).toMatchObject({ characterId: doc.id, move: moves[0] });
+	await expect(callTool('render_frames', { move: 'wave' }, signal)).rejects.toThrow(
+		`Moves: ${moves.join(', ')}. Use add_move`
+	);
+	await expect(callTool('render_frames', { directions: ['back'] }, signal)).rejects.toThrow(
+		/must be one of "south"/
+	);
+	await expect(callTool('render_frames', { outfit: { cape: null } }, signal)).rejects.toThrow(
+		/No slot "cape"\. Slots: .*head/
+	);
 });
 
 test('lists a large library page by page and reports an invalidated cursor', async () => {

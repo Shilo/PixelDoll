@@ -5,10 +5,12 @@ import {
 	checkAbort,
 	serial,
 	validate,
+	type Json,
 	type ToolHandler,
 	type ToolResult
 } from './contract.ts';
-import { assertToolSupported, type ToolTransport } from './toolCatalog.ts';
+import { nextSteps, withNext } from './next.ts';
+import { assertToolSupported, isListed, type ToolTransport } from './toolCatalog.ts';
 
 export type { Json, ToolResult } from './contract.ts';
 
@@ -71,7 +73,13 @@ export async function callTool(
 	const finish =
 		isDesktop() && tool.annotations.readOnlyHint !== true ? beginDesktopStudioWork() : undefined;
 	try {
-		return await dispatchTool(name, input, signal, session, clientName);
+		const result = await dispatchTool(name, input, signal, session, clientName, transport);
+		return withNext(
+			result,
+			nextSteps(name, input as Record<string, Json>, result.data, (tool) =>
+				isListed(transport, tool)
+			)
+		);
 	} finally {
 		finish?.();
 	}
@@ -81,9 +89,14 @@ async function dispatchTool(
 	name: string,
 	input: Record<string, unknown>,
 	signal: AbortSignal,
-	session?: string,
-	clientName?: string
+	session: string | undefined,
+	clientName: string | undefined,
+	transport: ToolTransport
 ): Promise<ToolResult> {
+	if (name === 'pixeldoll_overview') {
+		const { overview } = await import('./overview.ts');
+		return overview(signal, session, transport);
+	}
 	if (name === 'export_character') {
 		const options = input.options as CharacterZipOptions | undefined;
 		const engine = input.engine ?? 'generic';

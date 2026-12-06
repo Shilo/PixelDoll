@@ -4338,8 +4338,8 @@
 		"removePicture": "Hapus gambar untuk memakai model ini."
 	},
 	"aiApps": {
-		"tip": "Hubungkan aplikasi AI untuk mendandani, melihat pratinjau, atau mengekspor karakter.",
-		"browserTip": "Gunakan asisten browser yang kompatibel untuk mengerjakan karakter di tab ini.",
+		"tip": "Hubungkan aplikasi AI untuk mendandani, melihat pratinjau, atau mengekspor karakter. Lalu coba permintaan pertama gratis: **Gunakan PixelDoll untuk menampilkan karakter saya dari belakang.**",
+		"browserTip": "Gunakan asisten browser yang kompatibel untuk mengerjakan karakter di tab ini. Lalu coba permintaan pertama gratis: **Gunakan PixelDoll untuk menampilkan karakter saya dari belakang.**",
 		"openSettings": "Buka aplikasi AI",
 		"browserTools": "Gunakan AI di tab browser ini",
 		"browserConsent": "Asisten yang terhubung dapat membaca dan mengedit pustaka ini. Setujui biaya hanya untuk permintaan yang Anda kenali di tab ini.",
@@ -4353,7 +4353,7 @@
 			"other": "Tab ini menyediakan {count} alat PixelDoll untuk AI di browser ini. Biarkan tetap terbuka selama Anda bekerja."
 		},
 		"firstPrompt": "Coba di aplikasi AI Anda",
-		"prompt": "Gunakan PixelDoll untuk menampilkan daftar karakter saya dan pratinjau demo.",
+		"prompt": "Gunakan PixelDoll untuk menampilkan karakter saya dari belakang.",
 		"help": "Aplikasi AI yang terhubung dapat membaca dan mengedit pustaka Anda serta mengirim pratinjau ke penyedia AI-nya. Generasi PixelLab memakai kredit Anda dan menunggu persetujuan Anda di PixelDoll."
 	},
 	"desktop": {

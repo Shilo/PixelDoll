@@ -145,6 +145,23 @@ export function serial() {
 
 /** What set_outfit changes, all checked before anything is applied: saved items by slot (null takes the slot off) and worn
  *  drafts by slot (null takes the draft off). */
+/** Built-in fixtures such as the demo are read-only. copy_demo_character makes an editable copy. */
+export const isEditableCharacter = (id: string) => !id.startsWith('fixture:');
+export const readOnlyDemo = () =>
+	new AgentError(
+		'The demo is read-only. Call copy_demo_character, then open_character with the copy, or open a saved character.',
+		'unsupported'
+	);
+
+/** A refusal naming every valid slot, so the caller can retry without guessing. */
+export function unknownSlot(slot: string, slots: readonly string[]) {
+	return new AgentError(`No slot "${slot}". Slots: ${slots.join(', ')}.`, 'not_found');
+}
+
+export function requireSlotIn(slot: string, slots: readonly string[]) {
+	if (!slots.includes(slot)) throw unknownSlot(slot, slots);
+}
+
 export interface OutfitChange {
 	items: Record<string, string | null>;
 	drafts: Record<string, string | null>;
@@ -166,7 +183,11 @@ export function planOutfit(o: {
 		claimed.set(slot, by);
 	};
 	for (const slot of o.takeOff) {
-		if (!validEquipment(m, slot, null)) throw new AgentError(`No slot "${slot}".`, 'not_found');
+		if (!validEquipment(m, slot, null))
+			throw unknownSlot(
+				slot,
+				m.slots.filter(({ id }) => id !== baseSlot).map(({ id }) => id)
+			);
 		if (slot === baseSlot) throw new AgentError('The base body cannot be taken off.');
 		claim(slot, `takeOff ${slot}`);
 		change.items[slot] = null;

@@ -93,6 +93,11 @@ try {
 		assert(!names.includes('request_budget'));
 		assert(names.includes('create_character'));
 		assert(!names.includes('import_local_character'));
+		const overview = await page.webmcp.callTool('pixeldoll_overview', {});
+		assert.equal(overview.data.transport, 'webmcp', JSON.stringify(overview));
+		assert.match(overview.data.guide, /copy_demo_character/);
+		assert(overview.data.unavailableTools.some(({ tools }) => tools.includes('request_budget')));
+		assert.doesNotMatch(overview.data.recipes.create, /request_budget/);
 		const quote = await page.webmcp.callTool('create_character', {
 			details: 'A green knight with short dark hair',
 			dryRun: true
@@ -100,6 +105,10 @@ try {
 		assert.equal(quote.ok, true, JSON.stringify(quote));
 		assert.equal(quote.data.modelGuidance.choice.id, 'v3');
 		assert.match(quote.data.modelGuidance.approval, /each paid call/);
+		assert.deepEqual(
+			quote.data.next.map(({ tool }) => tool),
+			['create_character']
+		);
 		const requested = page.webmcp.callTool('create_character', {
 			details: 'A green knight with short dark hair',
 			acceptWarnings: true
@@ -127,8 +136,8 @@ try {
 		await page.reload();
 		await page.waitForFunction(() => Number(document.documentElement.dataset.webmcp) > 0);
 		assert.equal((await page.webmcp.callTool('get_activity', {})).data.budget.active, false);
+		// The free first prompt: the back view of the standing pose, with no move named.
 		const preview = await page.webmcp.callTool('render_frames', {
-			move: 'walk',
 			directions: ['north'],
 			frames: [0]
 		});

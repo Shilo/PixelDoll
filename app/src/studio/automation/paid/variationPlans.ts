@@ -1,9 +1,8 @@
-import { requireSlot } from '../../../lib/items/slots.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { live, queue } from '../../../lib/pixellab/queue.ts';
 import { message } from '../../../lib/message.ts';
 import { nameFrom } from '../../model.ts';
-import { slotLabelMessage } from '../../slots.ts';
+import { categories, slotLabelMessage } from '../../slots.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
 import {
 	finishItemVariation,
@@ -13,7 +12,7 @@ import {
 	startItemVariations
 } from '../../itemVariations.svelte.ts';
 import { standingItemModels } from '../../../lib/items/items.ts';
-import { AgentError } from '../contract.ts';
+import { AgentError, requireSlotIn } from '../contract.ts';
 import { modelChoice } from './modelGuidance.ts';
 import { changed, characterTarget, text, type Planned } from './plans.ts';
 
@@ -44,8 +43,10 @@ export async function variationPlan(args: Args): Promise<Planned> {
 	const slot = text(args.slot);
 	const prompt = text(args.prompt);
 	if (!prompt) throw new AgentError('Describe the item first.');
-	if (!slot || requireSlot(rec.manifest, slot).class === 'base')
-		throw new AgentError('Choose a wardrobe category for the item.');
+	requireSlotIn(
+		slot,
+		categories(rec.manifest).map(({ key }) => key)
+	);
 	const count = args.count === undefined ? 1 : args.count;
 	if (typeof count !== 'number' || !Number.isInteger(count))
 		throw new AgentError('Choose a whole number of variations.');

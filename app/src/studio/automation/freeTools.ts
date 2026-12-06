@@ -1,8 +1,6 @@
 import { LocalizedError, message } from '../../lib/message.ts';
-import { app } from '../../lib/app.svelte.ts';
 import { displayMessage } from '../../lib/i18n.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
-import { accountTier } from '../../lib/pixellab/plans.ts';
 import { makeImg } from '../../lib/image/png.ts';
 import { sha256, stableStringify } from '../../lib/image/hash.ts';
 import {
@@ -99,7 +97,10 @@ import { DefectDigest } from './defects.ts';
 import {
 	AgentError,
 	checkAbort,
+	isEditableCharacter,
 	planOutfit,
+	readOnlyDemo,
+	unknownSlot,
 	type Json,
 	type ToolHandler,
 	type ToolResult
@@ -194,6 +195,13 @@ function editing(guard: unknown): { id: string; project: Project } {
 	return { id, project: store.project };
 }
 
+/** The open character, refusing the read-only demo. */
+function editingSaved(guard: unknown) {
+	const open = editing(guard);
+	if (!isEditableCharacter(open.id)) throw readOnlyDemo();
+	return open;
+}
+
 function availableMountSeat(rig: Rig, facing: DirectionName) {
 	const offset = mountSeatOffset(rig, facing);
 	if (offset.x || offset.y || rig.directions.some(({ id }) => id === facing)) return offset;
@@ -254,7 +262,9 @@ const moveOf = (p: Project, id: unknown) => {
 	const move = moves.find((m) => m.id === (id ?? DEFAULT_MOVE)) ?? (id ? undefined : moves[0]);
 	if (!move)
 		throw new AgentError(
-			`No move "${String(id)}". Moves: ${moves.map((m) => m.id).join(', ')}.`,
+			`No move "${String(id)}". Moves: ${moves
+				.map((m) => (m.id === DEFAULT_MOVE ? `${m.id} (standing pose)` : m.id))
+				.join(', ')}. Use add_move for a new one.`,
 			'not_found'
 		);
 	return move;
@@ -265,7 +275,10 @@ const dirsOf = (p: Project, wanted: unknown): DirectionName[] => {
 	if (!Array.isArray(wanted) || !wanted.length) return all;
 	for (const d of wanted)
 		if (!all.includes(d))
-			throw new AgentError(`No direction "${d}". Directions: ${all.join(', ')}.`, 'not_found');
+			throw new AgentError(
+				`No direction "${d}". This character has: ${all.join(', ')}. Front is south, back is north, left is west and right is east.`,
+				'not_found'
+			);
 	return all.filter((d) => wanted.includes(d));
 };
 
@@ -604,43 +617,7 @@ export async function savedOutfitSource(
 	return source;
 }
 
-const GUIDE = [
-	'Start with list_characters and inspect_character. Copy the demo to get an editable character.',
-	'Use render_frames for PNG evidence and inspect_item for quality details.',
-	'Open the character before editing its outfit and pass its id with every edit.',
-	'Use create_character with referenceZip when the tool offers it. For Studio review, prepare_character_reference opens a draft for the user to pick an image.',
-	'Use get_activity to check running work and decisions waiting for review.',
-	'Use capture_state to save an existing frame locally.',
-	'Review item drafts with inspect_item and move candidates with render_frames review true before making a decision.'
-].join('\n');
-const GENERATION_GUIDE = [
-	'Use create_character for a new body, setup_character_rig for an existing rig, create_item for standing gear, add_move for body motion, and pose_equipment for gear on a Move.',
-	'For looks to compare, use create_item_variations, then finish_item_variation for the selected preview.',
-	'Explain modelGuidance from the dry run. If add_move or create_item_variations needs a different model, dry-run that override before spending. The other generation tools resolve their route in PixelDoll.'
-].join('\n');
-const PAID_GUIDE = [
-	'Run a dry run to price paid work, request a budget, then follow its activityId with get_activity.',
-	'Pass a requestId to paid calls so a retained receipt can be replayed. Check Activity before retrying an unknown outcome.'
-].join('\n');
 export const freeTools: Record<string, ToolHandler> = {
-	async pixeldoll_overview(_args, signal, session) {
-		await ready(signal);
-		return {
-			data: {
-				app: 'PixelDoll',
-				version: __APP_VERSION__,
-				guide: session?.startsWith('webmcp:')
-					? `${GUIDE}\n${GENERATION_GUIDE}\nRun a dry run to price paid work. Each paid call needs its own approval in PixelDoll. Follow its activityId with get_activity.`
-					: session
-						? `${GUIDE}\n${GENERATION_GUIDE}\n${PAID_GUIDE}`
-						: GUIDE,
-				connection: { connected: !!app.key && !app.keyRejected, tier: accountTier(app.balance) },
-				openCharacter: doc.id ? { id: doc.id, name: view.project?.manifest.name ?? '' } : null,
-				budget: await (await import('./paid/index.ts')).paidBudget(session),
-				tabRole: queue.role
-			}
-		};
-	},
 	async list_characters(args, signal) {
 		await ready(signal);
 		if (!(await refreshProjects()))
@@ -665,6 +642,7 @@ export const freeTools: Record<string, ToolHandler> = {
 						id: p.id,
 						name: name.length > 200 ? `${name.slice(0, 200).join('')}…` : p.name,
 						demo: p.demo,
+						editable: isEditableCharacter(p.id),
 						savedAt: p.savedAt,
 						facts: (p.facts ?? null) as Json
 					};
@@ -752,10 +730,12 @@ export const freeTools: Record<string, ToolHandler> = {
 				c.open && doc.id === c.id && !openingProjectId()
 					? { undo: historyStep(doc.undo), redo: historyStep(doc.redo), busy: historyBusy() }
 					: null,
-			editable: !c.id.startsWith('fixture:'),
+			editable: isEditableCharacter(c.id),
 			frame: m.rig.cell,
 			view: m.rig.view ?? null,
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
+			// Every view render_frames can show: these move ids in these directions.
+			moveIds: m.rig.animations.map((a) => a.id),
 			mountSeatOffsets: DIRECTIONS.flatMap((facing) => {
 				const offset = availableMountSeat(m.rig, facing);
 				return offset ? [{ facing, ...offset }] : [];
@@ -870,11 +850,19 @@ export const freeTools: Record<string, ToolHandler> = {
 		const overrides = Object.entries((args.outfit ?? {}) as Record<string, unknown>);
 		const requested: Preset['items'] = {};
 		for (const [slot, id] of overrides) {
+			if (!validEquipment(p.manifest, slot, null))
+				throw unknownSlot(
+					slot,
+					p.manifest.slots.map((s) => s.id)
+				);
 			if (
 				(id !== null && typeof id !== 'string') ||
 				!validEquipment(p.manifest, slot, id as string | null)
 			)
-				throw new AgentError(`No item "${String(id)}" in slot "${slot}".`, 'not_found');
+				throw new AgentError(
+					`No item "${String(id)}" in slot "${slot}". Read items in inspect_character.`,
+					'not_found'
+				);
 			requested[slot] = id as string | null;
 		}
 		let outfit = c.outfit;
@@ -1070,12 +1058,7 @@ export const freeTools: Record<string, ToolHandler> = {
 	},
 	async set_item_handedness(args, signal) {
 		await ready(signal);
-		const { id, project } = editing(args.characterId);
-		if (id.startsWith('fixture:'))
-			throw new AgentError(
-				'Copy the demo or open a saved, editable character first.',
-				'unsupported'
-			);
+		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
 		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
@@ -1109,12 +1092,7 @@ export const freeTools: Record<string, ToolHandler> = {
 	},
 	async set_item_follow(args, signal) {
 		await ready(signal);
-		const { id, project } = editing(args.characterId);
-		if (id.startsWith('fixture:'))
-			throw new AgentError(
-				'Copy the demo or open a saved, editable character first.',
-				'unsupported'
-			);
+		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
 		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
@@ -1168,12 +1146,7 @@ export const freeTools: Record<string, ToolHandler> = {
 	},
 	async adjust_item_layer_order(args, signal) {
 		await ready(signal);
-		const { id, project } = editing(args.characterId);
-		if (id.startsWith('fixture:'))
-			throw new AgentError(
-				'Copy the demo or open a saved, editable character first.',
-				'unsupported'
-			);
+		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
 		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
@@ -1342,12 +1315,7 @@ export const freeTools: Record<string, ToolHandler> = {
 	},
 	async edit_identity(args, signal) {
 		await ready(signal);
-		const { id } = editing(args.characterId);
-		if (id.startsWith('fixture:'))
-			throw new AgentError(
-				'Copy the demo or open a saved, editable character first.',
-				'unsupported'
-			);
+		const { id } = editingSaved(args.characterId);
 		const { itemId, clipId, name, exportId } = args as Record<string, string | undefined>;
 		if (itemId && clipId) throw new AgentError('Choose one saved item or clip to edit.');
 		if (name === undefined && exportId === undefined)
@@ -1389,12 +1357,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		await ready(signal);
 		const { stateId, stateCaptureSource, captureState } = await import('../moveActions.svelte.ts');
 		checkAbort(signal);
-		const { id, project } = editing(args.characterId);
-		if (id.startsWith('fixture:'))
-			throw new AgentError(
-				'Copy the demo or open a saved, editable character first.',
-				'unsupported'
-			);
+		const { id, project } = editingSaved(args.characterId);
 		const clipId = moveOf(project, args.sourceClipId).id;
 		const frame = Number(args.frame);
 		const source = stateCaptureSource(project.manifest, clipId);

@@ -205,3 +205,30 @@ export function assertToolSupported(transport: ToolTransport, name: string, args
 	if (args !== undefined) validate(tool.inputSchema, args);
 	return structuredClone(tool);
 }
+
+/** Whether discovery on this transport lists the tool, ignoring per-connection folder options. */
+export function isListed(transport: ToolTransport, name: string) {
+	return catalogByTransport[transport].has(name) && canDiscover(name);
+}
+
+function missingReason(transport: ToolTransport, name: string) {
+	if (desktopOnly.has(name) && transport !== 'desktop') return 'Needs PixelDoll Desktop.';
+	if (transport === 'webmcp' && sessionControls.has(name))
+		return 'Not offered here. PixelDoll asks the user to approve each paid call instead.';
+	if (transport === 'browser' && needsSession.has(name))
+		return 'Paid work needs a connected AI app (PixelDoll Desktop or WebMCP).';
+	if (folderPublishTools.has(name)) return 'This browser cannot write to a project folder.';
+	return 'Off in the current PixelDoll settings or this browser.';
+}
+
+/** Catalog tools this transport does not list, grouped by why. */
+export function unavailableTools(transport: ToolTransport) {
+	const listed = new Set(listTools(transport).map(({ name }) => name));
+	const groups = new Map<string, string[]>();
+	for (const { name } of desktop) {
+		if (listed.has(name)) continue;
+		const why = missingReason(transport, name);
+		groups.set(why, [...(groups.get(why) ?? []), name]);
+	}
+	return [...groups].map(([why, tools]) => ({ why, tools }));
+}

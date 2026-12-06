@@ -4460,8 +4460,8 @@
 		"removePicture": "Remova a imagem para usar este modelo."
 	},
 	"aiApps": {
-		"tip": "Conecte um app de IA para vestir, visualizar ou exportar seus personagens.",
-		"browserTip": "Use um assistente de navegador compatível para trabalhar com seus personagens nesta aba.",
+		"tip": "Conecte um app de IA para vestir, visualizar ou exportar seus personagens. Depois, experimente um primeiro pedido grátis: **Use o PixelDoll para me mostrar meu personagem de costas.**",
+		"browserTip": "Use um assistente de navegador compatível para trabalhar com seus personagens nesta aba. Depois, experimente um primeiro pedido grátis: **Use o PixelDoll para me mostrar meu personagem de costas.**",
 		"openSettings": "Abrir apps de IA",
 		"browserTools": "Usar IA nesta aba",
 		"browserConsent": "Os assistentes conectados podem ler e editar esta biblioteca. Aprove gastos somente para solicitações que você reconheça nesta aba.",
@@ -4476,7 +4476,7 @@
 			"other": "Esta aba oferece {count} ferramentas do PixelDoll para a IA deste navegador. Mantenha-a aberta enquanto trabalha."
 		},
 		"firstPrompt": "Experimente no seu app de IA",
-		"prompt": "Use o PixelDoll para listar meus personagens e me mostrar uma prévia da demo.",
+		"prompt": "Use o PixelDoll para me mostrar meu personagem de costas.",
 		"help": "Apps de IA conectados podem ler e editar sua biblioteca e enviar prévias ao provedor de IA deles. Gerações no PixelLab usam seus créditos e aguardam sua aprovação no PixelDoll."
 	},
 	"desktop": {
