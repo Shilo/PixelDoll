@@ -421,10 +421,10 @@ test('layer order binds a step to the inspected outfit, clip and facing', async 
 	const { manifest } = await openDemoFixture();
 	const characterId = (doc.id = 'rig-other');
 	const item = manifest.items.find(({ slot }) => slot === 'head')!;
-	const args = { characterId, itemId: item.id, clipId: 'walk', facing: 'south', onlyFacing: true };
+	const args = { characterId, itemId: item.id, clipId: 'walk', facing: 'south', onlyFacing: false };
 	itemLayerPosition.mockReturnValue({ position: 2, count: 3 });
 	itemLayerNeighbors.mockReturnValue({
-		behind: { itemId: 'hair', name: 'Hair', slot: 'hair', back: false, frame: 0, facing: 'south' }
+		behind: { itemId: 'hair', name: 'Hair', slot: 'hair', back: false, frame: 0, facing: 'east' }
 	});
 	const signal = new AbortController().signal;
 	const preview = () => callTool('adjust_item_layer_order', args, signal);
@@ -461,14 +461,18 @@ test('layer order binds a step to the inspected outfit, clip and facing', async 
 			...args,
 			step: 'backward',
 			playbackFrame: 0,
-			playbackFacing: 'south',
+			playbackFacing: 'east',
 			changed: true,
 			saved: true
 		}
 	});
-	expect(moveLayer).toHaveBeenCalledWith(item.id, -1, true, 'walk', 'south', expect.any(Array));
+	expect(moveLayer).toHaveBeenCalledWith(item.id, -1, false, 'walk', 'south', expect.any(Array));
+	itemHiders.mockReturnValue([{ id: 'hood' }]);
+	await expect(preview()).resolves.toMatchObject({ data: { position: 2 } });
 	doc.items[item.slot] = item.id;
-	itemHiders.mockReturnValueOnce([{ id: 'hood' }]);
+	doc.drafts[item.slot] = 'hat-draft';
+	await expect(preview()).resolves.toMatchObject({ data: { position: 2 } });
+	delete doc.drafts[item.slot];
 	await expect(preview()).rejects.toMatchObject({
 		code: 'not_ready',
 		message: expect.stringContaining('hidden by the current outfit')
