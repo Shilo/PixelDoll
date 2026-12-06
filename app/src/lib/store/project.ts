@@ -351,7 +351,7 @@ const kept = <T>(out: KeptDeletion<T> | undefined) =>
 export function restoreRemoved(
 	rec: DressedRecord,
 	before: DressedRecord,
-	scope: { itemIds: readonly string[]; slot?: string }
+	scope: { itemIds: readonly string[]; slot?: string; preserveCurrent?: boolean }
 ): {
 	items: number;
 	outfits: number;
@@ -390,7 +390,7 @@ export function restoreRemoved(
 		// Its own visibility comes back as it was: a category that had items and was hidden stays hidden.
 		m.slots.splice(at, 0, structuredClone(from));
 	}
-	for (const slot of m.slots) {
+	for (const slot of scope.preserveCurrent ? [] : m.slots) {
 		const was = b.slots.find((s) => s.id === slot.id);
 		if (!was) continue;
 		for (const field of ['hides', 'clips'] as const) {
@@ -401,7 +401,7 @@ export function restoreRemoved(
 		}
 	}
 	// A category can also be hidden by an item, and the delete stripped those edges from the other items.
-	for (const item of m.items) {
+	for (const item of scope.preserveCurrent ? [] : m.items) {
 		const was = b.items.find((it) => it.id === item.id);
 		for (const field of ['hides', 'untucks'] as const) {
 			const back = (was?.[field] ?? []).filter(
@@ -441,7 +441,7 @@ export function restoreRemoved(
 		m.materials.push(structuredClone(mat));
 	}
 	const present = new Set(m.materials.map((x) => x.id));
-	for (const mat of m.materials) {
+	for (const mat of scope.preserveCurrent ? [] : m.materials) {
 		const was = b.materials.find((x) => x.id === mat.id);
 		if (was?.linkTo && !mat.linkTo && present.has(was.linkTo)) mat.linkTo = was.linkTo;
 	}
@@ -452,13 +452,15 @@ export function restoreRemoved(
 	let outfits = 0,
 		worn: { slot: string; item: string }[] = [];
 	const variants: Preset['variants'] = {};
-	const presets: [Outfit | undefined, Outfit | undefined][] = [
-		...m.presets.map((preset): [Outfit | undefined, Outfit] => [
-			b.presets.find((x) => x.id === preset.id),
-			preset
-		]),
-		[wasCurrent, nowCurrent]
-	];
+	const presets: [Outfit | undefined, Outfit | undefined][] = scope.preserveCurrent
+		? []
+		: [
+				...m.presets.map((preset): [Outfit | undefined, Outfit] => [
+					b.presets.find((x) => x.id === preset.id),
+					preset
+				]),
+				[wasCurrent, nowCurrent]
+			];
 	for (const [was, now] of presets) {
 		if (!now) continue;
 		let changed = false;

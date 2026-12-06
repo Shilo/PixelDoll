@@ -104,6 +104,19 @@ this device creates a local Trash entry. A clean device honors the deletion with
 work removes local intent. If the deletion never reached the cloud, reconnecting can recover the last uploaded copy. If a same-ID character returns from a destination before
 this device has shared history with it, Studio explains that the deletion was local.
 
+## Recovery from Trash
+
+Cloud recovery reads the connected destination's published revision graph. It discovers deleted characters after a local
+wipe and shows saved versions with missing parts for active characters. A restore from a published deletion keeps the
+original character ID and keeps a different local Trash snapshot available as a copy. Different revivals of the same
+deletion become a whole-character conflict. Recovering an item or State checks compatible body artwork and adds the
+selected work. A recovered item leaves the current outfit and material links as they are. A separate copy is available
+when a part does not fit. Undo snapshots for clips absent from the live character stay with the archived version.
+
+Recovery verifies the selected artwork and compares the reviewed cloud head, current local record, and any intervening
+local deletion before writing. The record and artwork commit together, and normal sync publishes the result. The local
+Trash action removes its copy from this device. Earlier synced versions may remain available in cloud history.
+
 ## Changing the manifest
 
 Each new keyed collection (an array of objects with unique `id`) merges per id automatically. A field that must never

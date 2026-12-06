@@ -374,7 +374,43 @@ test('a character saved on one device appears on another, and an edit there come
 	await history.getByRole('button', { name: 'Close', exact: true }).click();
 	await showCharacters(restored);
 	await expect(characterActions(restored, 'Synced hero')).toBeVisible();
+	await characterActions(restored, 'Synced hero').click();
+	await restored.getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
+	await restored
+		.getByRole('alertdialog')
+		.getByRole('button', { name: 'Move to Trash', exact: true })
+		.click();
+	await expect
+		.poll(() => cloudText(cloud).includes('"deleted":true'), { timeout: 30_000 })
+		.toBe(true);
 	await restored.context().close();
+
+	const clean = await connected(await device(browser, cloud));
+	await clean.setViewportSize({ width: 390, height: 844 });
+	const cleanSettings = await openCloudSync(clean);
+	await expect(
+		cleanSettings.getByRole('option', { name: 'Existing phone character', exact: true })
+	).toBeAttached({ timeout: 30_000 });
+	await cleanSettings.getByRole('button', { name: 'Recover from cloud', exact: true }).click();
+	const cloudRecovery = cleanSettings.getByRole('region', { name: 'Cloud Sync' });
+	await cloudRecovery.getByRole('button', { name: 'Recover from cloud', exact: true }).click();
+	const deleted = cloudRecovery.getByRole('option', { name: /Synced hero|Renamed on the phone/ });
+	await expect(deleted).toBeAttached({ timeout: 30_000 });
+	await cloudRecovery
+		.getByRole('combobox', { name: 'Character', exact: true })
+		.selectOption((await deleted.getAttribute('value'))!);
+	const savedVersion = cloudRecovery.getByRole('combobox', { name: 'Saved version', exact: true });
+	const hero = savedVersion.getByRole('option', { name: /Synced hero/ }).first();
+	await expect(hero).toBeAttached();
+	await savedVersion.selectOption((await hero.getAttribute('value'))!);
+	await cloudRecovery.getByRole('button', { name: 'Restore Synced hero', exact: true }).click();
+	await expect(cloudRecovery.getByText('Version restored.', { exact: true })).toBeVisible({
+		timeout: 30_000
+	});
+	await cleanSettings.getByRole('button', { name: 'Close', exact: true }).click();
+	await showCharacters(clean);
+	await expect(characterActions(clean, 'Synced hero')).toBeVisible();
+	await clean.context().close();
 
 	const recovered = await (await device(browser, cloud)).newPage();
 	await openStudio(recovered, '/');

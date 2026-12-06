@@ -2999,7 +2999,11 @@ async function restoreDeletedEntry(
 			const live = await db.get<StoredProject>('projects', entry.projectId).catch(() => undefined);
 			if (!live?.manifest || (checkAsset && lineageOf(live) !== entry.lineageId)) {
 				const parent = (await readDeleted()).find(
-					(e) => e.kind === 'character' && e.lineageId === entry.lineageId
+					(e) =>
+						e.kind === 'character' &&
+						e.projectId === entry.projectId &&
+						e.lineageId === entry.lineageId &&
+						!e.retainedAfterRevival
 				);
 				throw parent
 					? new LocalizedError(

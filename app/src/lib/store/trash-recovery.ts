@@ -37,7 +37,7 @@ export async function deleteForever(id: string): Promise<RecentlyDeleted | undef
 		const entry = readEntry(values.find((value) => claimedId(value) === id));
 		removed = entry;
 		const doomed = new Set([id]);
-		if (entry?.kind === 'character')
+		if (entry?.kind === 'character' && !entry.retainedAfterRevival)
 			for (const value of values) {
 				const child = readEntry(value);
 				const loose = value as { kind?: unknown; projectId?: unknown };
@@ -448,7 +448,7 @@ export async function restoreCharacter(
 		if (!e) throw gone(id);
 		if (e.kind !== 'character') throw wrongKind();
 		if (expired(e)) throw expiredError();
-		const taken = records.some((r) => r?.id === e.projectId),
+		const taken = e.retainedAfterRevival || records.some((r) => r?.id === e.projectId),
 			next = taken ? `rig-${crypto.randomUUID()}` : e.projectId;
 		const record = structuredClone(e.before);
 		pruneHistory(record.manifest, has);
@@ -478,6 +478,7 @@ export async function restoreCharacter(
 		for (const r of records) {
 			const child = readEntry(r);
 			if (
+				e.retainedAfterRevival ||
 				!child ||
 				child.kind === 'character' ||
 				child.projectId !== e.projectId ||
