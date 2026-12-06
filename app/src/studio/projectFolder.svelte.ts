@@ -2,6 +2,7 @@
 // into it and keeps them current after each change. Strictly additive: where the browser cannot write folders this does
 // nothing, and every failure becomes a status (and, in the background, at most one notice), never a thrown error.
 import { lazy } from '../lib/lazy.ts';
+import { stableStringify } from '../lib/image/hash.ts';
 import { message, sameMessage, type Message } from '../lib/message.ts';
 import {
 	byScope,
@@ -61,9 +62,14 @@ import { editableData } from './download.svelte.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { characterZipId, exportSource } from './download.svelte.ts';
 import { exportActionLayering } from './exportLayering.ts';
-import { exportPlayRoles, hasUnsavedLiveChoices } from './experience/liveViews.ts';
+import {
+	currentLiveLayering,
+	currentLiveRoleChoices,
+	exportPlayRoles
+} from './experience/liveViews.ts';
 import { openSettings } from './settingsNavigation.svelte.ts';
 import {
+	characterEditRevision,
 	dismissToast,
 	doc,
 	hasUnsavedCharacterEdits,
@@ -534,21 +540,26 @@ async function filesAtPublishTime(
 	record: FolderRecord,
 	link: FolderLink,
 	now: string,
-	build: () => Promise<BuiltFiles | null>
+	build: () => Promise<BuiltFiles | null>,
+	signal?: AbortSignal
 ) {
 	const manifestPath = manifestOf(link);
 	const there = record.kept.includes(manifestPath)
 		? null
 		: await sameEarlierExport(target, manifestPath);
+	signal?.throwIfAborted();
 	const built = await build();
+	signal?.throwIfAborted();
 	if (there && built)
 		for (const earlier of new Set([link.exportedAt, there.exportedAt])) {
 			if (!earlier) continue;
 			const attempt = await built.at(earlier);
+			signal?.throwIfAborted();
 			const manifest = attempt?.find((f) => f.name === manifestPath);
 			if (manifest && (await sha256(manifest.data)) === there.hash)
 				return { files: attempt, exportedAt: earlier };
 		}
+	signal?.throwIfAborted();
 	return { files: (await built?.at(now)) ?? null, exportedAt: now };
 }
 
@@ -1009,6 +1020,7 @@ type FolderPublishPreview =
 	| { kind: 'unsupported' }
 	| { kind: 'not_linked' }
 	| { kind: 'character_changed' }
+	| { kind: 'inputs_changed' }
 	| { kind: 'unsaved' }
 	| Extract<
 			PublishObservation,
@@ -1024,12 +1036,21 @@ export async function previewFolderPublish(
 	linkedAt: string,
 	signal: AbortSignal
 ): Promise<FolderPublishPreview> {
+	const revision = () =>
+		stableStringify([
+			doc.rev,
+			characterEditRevision(),
+			currentLiveRoleChoices(id),
+			currentLiveLayering(id)
+		]);
+	let reviewedRevision: string | undefined;
 	const interrupted = () => {
 		if (signal.aborted) return { kind: 'idle' } as const;
 		if (doc.id !== id || openingProjectId()) return { kind: 'character_changed' } as const;
 		if (doc.error || !store.project) return { kind: 'unavailable' } as const;
-		if (hasUnsavedCharacterEdits() || hasUnsavedLiveChoices(id))
-			return { kind: 'unsaved' } as const;
+		if (hasUnsavedCharacterEdits()) return { kind: 'unsaved' } as const;
+		if (reviewedRevision !== undefined && revision() !== reviewedRevision)
+			return { kind: 'inputs_changed' } as const;
 	};
 	try {
 		if (workspaceCopy || (await folderSupport()) !== 'supported') return { kind: 'unsupported' };
@@ -1045,12 +1066,15 @@ export async function previewFolderPublish(
 			if ((await permission(link)) !== 'granted') return { kind: 'reconnect' };
 			const beforeSnapshot = interrupted();
 			if (beforeSnapshot) return beforeSnapshot;
+			reviewedRevision = revision();
 			const settings = await readExportSettings();
 			const input = await snapshot(id, true).catch((error: unknown) => {
 				console.warn('Could not read the saved character for the project folder plan', error);
 				return null;
 			});
 			if (!input) return { kind: 'unavailable' };
+			const afterSnapshot = interrupted();
+			if (afterSnapshot) return afterSnapshot;
 			const runtime = hasRuntime(link.engine) ? await sharedRuntime(link) : null;
 			const floor = runtime ? await readFloor(runtime.key) : 0;
 			if (runtime && floor > runtime.revision) return { kind: 'outdated' };
@@ -1064,6 +1088,8 @@ export async function previewFolderPublish(
 				link.exportedAt && !firstCheck(link)
 					? await buildFiles(link, input, settings, link.exportedAt)
 					: null;
+			const afterBuild = interrupted();
+			if (afterBuild) return afterBuild;
 			const next = same && (await hashFiles(same.files));
 			let files =
 				same && next && (await inSync(target, record, next, required)) ? same.files : null;
@@ -1074,7 +1100,8 @@ export async function previewFolderPublish(
 					record,
 					link,
 					now,
-					async () => same ?? (await buildFiles(link, input, settings, link.exportedAt ?? now))
+					async () => same ?? (await buildFiles(link, input, settings, link.exportedAt ?? now)),
+					signal
 				));
 			}
 			if (!files) return { kind: 'unavailable' };
@@ -1084,9 +1111,13 @@ export async function previewFolderPublish(
 			const latest = await stillLinked(link);
 			if (latest === 'unknown') return { kind: 'failed', reason: 'unknown' };
 			if (!latest) return { kind: 'superseded' };
+			if ((await permission(latest)) !== 'granted') return { kind: 'reconnect' };
+			if (stableStringify(settings) !== stableStringify(await readExportSettings()))
+				return { kind: 'inputs_changed' };
 			return interrupted() ?? { kind: 'planned', plan };
 		});
 	} catch (error) {
+		if (signal.aborted) return { kind: 'idle' };
 		console.warn('Could not plan the project folder publish', error);
 		if (newerStorage(error)) return { kind: 'outdated' };
 		const reason = failureReason(error);

@@ -239,6 +239,11 @@ export const folderTools: Record<string, ToolHandler> = {
 					'The open character changed. Call get_project_folder again.',
 					'invalid'
 				);
+			case 'inputs_changed':
+				throw new AgentError(
+					'The character or export settings changed. Preview the publish again.',
+					'not_ready'
+				);
 			case 'superseded':
 				throw new AgentError(
 					'The folder link changed. Call get_project_folder again.',
@@ -249,7 +254,7 @@ export const folderTools: Record<string, ToolHandler> = {
 					data: {
 						...base,
 						result: 'unsaved',
-						next: 'Wait for Studio to save the current edits, then preview the publish again.'
+						next: 'Check Studio for unsaved changes and preview the publish again after saving.'
 					}
 				};
 			default: {

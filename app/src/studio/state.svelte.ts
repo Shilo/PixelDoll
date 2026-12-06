@@ -2004,6 +2004,7 @@ export async function prepareWorkspaceExport() {
 }
 
 export const hasUnsavedCharacterEdits = () => !!pendingSave || edits !== savedEdits;
+export const characterEditRevision = () => edits;
 
 export async function refreshRestoredLibrary() {
 	identityChannel?.postMessage({ libraryRestored: true });

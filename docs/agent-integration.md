@@ -72,7 +72,7 @@ Pass `options` to choose the contents of one ZIP. Set `includeEditable: false` t
 
 On desktop with a supported save picker, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes.
 
-For a game folder the user already linked in Studio, call `get_project_folder` for the open character. Pass the same `characterId` and exact `linkedAt` to `plan_project_folder_publish` when listed. The read-only preview compares the saved export with the folder and returns counts by file action and up to 50 relative paths, with conflicts first. `unsaved` means Studio still has edits to save. `reconnect` means the owner needs to grant access again in Studio.
+For a game folder the user already linked in Studio, call `get_project_folder` for the open character. Pass the same `characterId` and exact `linkedAt` to `plan_project_folder_publish` when listed. The read-only preview compares the saved character and current Play choices with the folder and returns counts by file action and up to 50 relative paths, with conflicts first. Preview again if the character or export inputs change during the call. `unsaved` means Studio still has edits to save. `reconnect` means the owner needs to grant access again in Studio.
 
 Use `publish_project_folder` with the same inputs when the user wants to publish. It checks the disk again, and new changes can pause the publish. A preview grants no approval. The user reviews conflicts in **Settings > Export > Project folder**.
 

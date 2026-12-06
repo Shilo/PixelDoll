@@ -14,8 +14,10 @@ const studio = vi.hoisted(() => ({
 		projects: [{ id: 'hero' }, { id: 'mage' }]
 	},
 	ui: { toast: null as unknown },
+	currentLiveRoleChoices: vi.fn<() => Record<string, string> | undefined>(() => undefined),
 	toast: vi.fn(),
 	hasUnsavedCharacterEdits: vi.fn(() => false),
+	characterEditRevision: vi.fn(() => 0),
 	prepareWorkspaceExport: vi.fn(),
 	readCharacterForExport: vi.fn(),
 	openProject: vi.fn(),
@@ -53,6 +55,11 @@ vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
 vi.mock('../../src/studio/audio.svelte.ts', () => ({}));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.fn() }));
+vi.mock('../../src/studio/experience/liveViews.ts', () => ({
+	currentLiveLayering: vi.fn(),
+	currentLiveRoleChoices: studio.currentLiveRoleChoices,
+	exportPlayRoles: vi.fn()
+}));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.buildExport }));
 vi.mock('../../src/lib/store/export-settings.ts', () => ({ readExportSettings: async () => ({}) }));
 vi.mock('../../src/lib/project-folder/support.ts', () => ({
@@ -280,6 +287,26 @@ it('previews the same folder plan as publish, bound to saved edits and the exact
 	await expect(call(tool, { ...request, linkedAt: 'older-link' })).rejects.toMatchObject({
 		code: 'not_found'
 	});
+	studio.doc.items = { hat: 'live-preview' };
+	studio.buildExport.mockImplementationOnce(async (project, options) => {
+		studio.characterEditRevision.mockReturnValue(1);
+		return publishExport(project, options);
+	});
+	await expect(call(tool)).rejects.toMatchObject({ code: 'not_ready' });
+	studio.buildExport.mockImplementationOnce(async (project, options) => {
+		studio.currentLiveRoleChoices.mockReturnValue({ idle: 'walk' });
+		return publishExport(project, options);
+	});
+	await expect(call(tool)).rejects.toMatchObject({ code: 'not_ready' });
+	studio.currentLiveRoleChoices.mockReturnValue(undefined);
+	const controller = new AbortController();
+	studio.buildExport.mockImplementationOnce(async (project, options) => {
+		controller.abort();
+		return publishExport(project, options);
+	});
+	const builds = studio.buildExport.mock.calls.length;
+	await expect(call(tool, request, controller.signal)).rejects.toMatchObject({ code: 'canceled' });
+	expect(studio.buildExport).toHaveBeenCalledTimes(builds + 1);
 
 	const found = await sha256('owner sprite');
 	const expectedConflicts = [
@@ -344,6 +371,7 @@ it('previews the same folder plan as publish, bound to saved edits and the exact
 	])
 		expect(untouched).not.toHaveBeenCalled();
 
+	studio.doc.items = { hat: 'hero' };
 	await expect(call('publish_project_folder')).resolves.toMatchObject({
 		data: { result: 'conflict', conflicts: { total: 2, files: expectedConflicts } }
 	});

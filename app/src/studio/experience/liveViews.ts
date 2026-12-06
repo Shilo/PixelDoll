@@ -1,6 +1,5 @@
 // The open tab's Live Views choices (experience.liveRoles), saved through liveSettings.ts.
 import type { PlayRole, Project, RigAnimation, RoleCandidate } from '../../lib/store/manifest.ts';
-import { stableStringify } from '../../lib/image/hash.ts';
 import { buildPresentation, roleCandidates, withDerivedClips } from './presentation.ts';
 import { liveClips, type LiveRole } from './liveRoles.ts';
 import {
@@ -50,16 +49,6 @@ export const currentLiveClips = (projectId: string, animations: readonly RigAnim
 	liveClips(animations, experience.liveRoles[projectId]);
 
 export const currentLiveRoleChoices = (projectId: string) => experience.liveRoles[projectId];
-
-export function hasUnsavedLiveChoices(projectId: string) {
-	if (!unsaved) return false;
-	const saved = livePreferences.read();
-	return (
-		stableStringify(saved.roles[projectId]) !== stableStringify(experience.liveRoles[projectId]) ||
-		stableStringify(saved.layering?.[projectId]) !==
-			stableStringify(experience.liveLayering[projectId])
-	);
-}
 
 /** Each Play mode action's clips in fallback order, with the facings Play mode can play each in (the same candidates
  *  and body artwork checks as Play mode): what the export writes as `export.roles`. Editable clip ids. */
