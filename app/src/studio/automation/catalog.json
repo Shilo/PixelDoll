@@ -2401,7 +2401,7 @@
 	{
 		"name": "review_stopped_move",
 		"title": "Review stopped Move work",
-		"description": "Review cached body frames and remaining checks for a stopped Move started by this connection. Use the activityId and characterId from get_activity. The summary lists eligible facings and their quality warnings. Pass direction to see up to eight frames and use nextFrameOffset for the next page. The review sends no provider requests and changes no saved work.",
+		"description": "Review a settled stopped Move or equipment run started by this connection. Use the activityId and characterId from get_activity. For a body Move, pass direction from cachedBody to see up to eight frames and use nextFrameOffset for the next page. For pose_equipment, get counts of verified saved frames, saved frames with unverified origin, and missing frames for the receipt's item and Move. Pass a priced direction to narrow the counts. Use inspect_item or render_frames to see the saved artwork. The review sends no provider requests and changes no saved work.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2409,7 +2409,7 @@
 				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
 				"direction": {
 					"type": "string",
-					"description": "Facing from cachedBody in the review summary.",
+					"description": "Facing from cachedBody for body previews, or a facing priced on the equipment receipt to filter its coverage.",
 					"enum": [
 						"south",
 						"south-east",
@@ -2421,7 +2421,12 @@
 						"south-west"
 					]
 				},
-				"frameOffset": { "type": "integer", "minimum": 0, "maximum": 1024 }
+				"frameOffset": {
+					"type": "integer",
+					"description": "Body preview only. Requires direction.",
+					"minimum": 0,
+					"maximum": 1024
+				}
 			},
 			"required": ["activityId", "characterId"],
 			"additionalProperties": false

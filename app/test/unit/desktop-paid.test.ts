@@ -65,7 +65,8 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 		canceledBeforeSubmit: fixture.scopeCanceled ? true : undefined
 	})),
 	cancelPaidScopeBeforeSubmit: fixture.cancelScope,
-	live: () => false,
+	live: (job?: JobRec) =>
+		!!job && (job.state === 'queued' || job.state === 'submitting' || job.state === 'running'),
 	queue: {
 		key: fixture.state.key,
 		cancelQueuedPaidScope: fixture.cancelQueuedScope,
@@ -980,6 +981,126 @@ describe('desktop paid tools', () => {
 		await vi.waitFor(async () => expect(await receipt()).toMatchObject({ outcome: 'stopped' }));
 		provenance.jobId = 'scope-job';
 		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
+	});
+
+	test('stopped equipment review reports current saved coverage without changing work', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const { data } = await paidTools.pose_equipment(
+			{ itemId: 'hat', moveId: 'walk' },
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		const args = { characterId: 'rig-fixture', activityId };
+		const review = (extra = {}, owner = 'client-a') =>
+			paidTools.review_stopped_move({ ...args, ...extra }, signal(), owner);
+		await expect(review()).rejects.toMatchObject({ code: 'not_ready' });
+		finish();
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a', [activityId])).agentWork[1]).toMatchObject({
+				outcome: 'stopped'
+			})
+		);
+		fixture.records.set('rig-fixture', {
+			manifest: {
+				rig: {
+					baseItem: 'body',
+					directions: [{ id: 'south' }, { id: 'east' }],
+					animations: [{ id: 'walk', cells: 3 }]
+				},
+				items: [
+					{
+						id: 'hat',
+						coverage: ['walk/south/0', 'walk/south/1'],
+						layers: [{ cells: { walk: { south: [null, null, null] } } }],
+						qa: { cells: { 'walk/south/0': { provenance: 0 }, 'walk/south/1': { provenance: 1 } } },
+						provenance: [
+							{
+								requestHash: 'sha256:fixture-hash',
+								jobId: 'scope-job',
+								produced: ['walk/south/0', 'walk/south/1']
+							},
+							{
+								requestHash: 'sha256:fixture-hash',
+								jobId: 'other-job',
+								produced: ['walk/south/1']
+							}
+						]
+					}
+				]
+			}
+		});
+		const worked = {
+			activityScope: activityId,
+			requestHash: 'fixture-hash',
+			method: 'POST',
+			state: 'done',
+			jobs: [{ id: 'scope-job' }],
+			gens: 1.25
+		} as JobRec;
+		const other = {
+			...worked,
+			activityScope: 'paid:other',
+			jobs: [{ id: 'other-job' }],
+			gens: 4
+		} as JobRec;
+		const lost = { activityScope: activityId, method: 'POST', state: 'lost', gens: 0 } as JobRec;
+		fixture.beforeUpdate = vi.fn();
+		fixture.jobs = [worked, other, { ...lost, state: 'queued' }];
+		await expect(review()).rejects.toMatchObject({ code: 'busy' });
+		fixture.jobs = [worked, other, lost];
+		await expect(review({}, 'client-b')).rejects.toMatchObject({ code: 'not_found' });
+		await expect(
+			paidTools.keep_stopped_move({ ...args, reviewId: 'a'.repeat(64) }, signal(), 'client-a')
+		).rejects.toMatchObject({ code: 'not_found' });
+		await expect(review({ direction: 'east' })).rejects.toMatchObject({ code: 'not_found' });
+		await expect(review({ direction: 'south', frameOffset: 0 })).rejects.toMatchObject({
+			code: 'invalid'
+		});
+		const { data: result, images } = await review({ direction: 'south' });
+		expect(images).toBeUndefined();
+		expect(result).toMatchObject({
+			activityId,
+			itemId: 'hat',
+			moveId: 'walk',
+			outcome: 'stopped',
+			reportedGenerations: 1.25,
+			mayHaveUnknownCharge: true,
+			unavailable: null,
+			savedCoverage: [
+				{
+					direction: 'south',
+					coverage: {
+						frameCount: 3,
+						complete: false,
+						verifiedFrames: 1,
+						unverifiedSavedFrames: 1,
+						missingFrames: 1
+					}
+				}
+			]
+		});
+		fixture.jobs = [other, lost];
+		await expect(review()).resolves.toMatchObject({
+			data: {
+				savedCoverage: [
+					{ direction: 'south', coverage: { verifiedFrames: 0, unverifiedSavedFrames: 2 } }
+				]
+			}
+		});
+		fixture.records.delete('rig-fixture');
+		await expect(review()).resolves.toMatchObject({
+			data: {
+				unavailable: 'The saved character is unavailable.',
+				savedCoverage: [{ direction: 'south', coverage: null }]
+			}
+		});
+		expect(fixture.beforeUpdate).not.toHaveBeenCalled();
+		expect(fixture.start).toHaveBeenCalledTimes(1);
+		expect(fixture.cancelScope).not.toHaveBeenCalled();
+		expect(fixture.cancelQueuedScope).not.toHaveBeenCalled();
 	});
 
 	test('cleanup preserves known usage and an uncertain charge after the jobs are gone', async () => {

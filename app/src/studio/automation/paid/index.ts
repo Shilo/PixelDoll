@@ -23,8 +23,9 @@ import {
 	type StoredProject
 } from '../../../lib/store/project.ts';
 import { shopCandidateKey } from '../../../lib/store/shop-batches.ts';
-import { hasCompleteCells } from '../../../lib/dress/dress.ts';
-import type { DirectionName } from '../../../lib/store/manifest.ts';
+import { hasCompleteCells, missingFrames } from '../../../lib/dress/dress.ts';
+import { editedFrames } from '../../../lib/frames/history.ts';
+import type { CellKey, DirectionName, Provenance } from '../../../lib/store/manifest.ts';
 import {
 	creates,
 	dismissStoppedMove,
@@ -353,12 +354,8 @@ const terminal = (state: Outcome) =>
 const discardedVariation = (receipt: Receipt) =>
 	receipt.kind === 'variation' && receipt.outcome === 'discarded';
 
-/** Resolve outputs from Studio's durable data and its queue ledger. Never expose API bodies or errors. */
-async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: readonly JobRec[]) {
-	if (receipt.started === false)
-		return active.has(receipt.activityId) ? receipt : { ...receipt, outcome: 'canceled' as const };
-	const submitted = jobs.filter((job) => job.method === 'POST');
-	const charge = {
+function observedCharge(receipt: StoredReceipt, submitted: readonly JobRec[]) {
+	return {
 		mayHaveUnknownCharge:
 			receipt.mayHaveUnknownCharge === true ||
 			submitted.some((job) => job.costUnknown || job.state === 'lost'),
@@ -367,6 +364,22 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 			submitted.reduce((sum, job) => sum + job.gens, 0)
 		)
 	};
+}
+
+function provenanceRecorded(jobs: readonly JobRec[], { requestHash, jobId }: Provenance) {
+	return jobs.some(
+		(job) =>
+			`sha256:${job.requestHash}` === requestHash &&
+			(!jobId || job.jobs.some(({ id }) => id === jobId))
+	);
+}
+
+/** Resolve outputs from Studio's durable data and its queue ledger. Never expose API bodies or errors. */
+async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: readonly JobRec[]) {
+	if (receipt.started === false)
+		return active.has(receipt.activityId) ? receipt : { ...receipt, outcome: 'canceled' as const };
+	const submitted = jobs.filter((job) => job.method === 'POST');
+	const charge = observedCharge(receipt, submitted);
 	if (terminal(receipt.outcome) && !discardedVariation(receipt)) return { ...receipt, ...charge };
 	const { characterId, activityId, kind, moveId } = receipt;
 	if (kind === 'move') {
@@ -424,11 +437,7 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 					.find((draft) => draft?.activityScope === activityId)
 			: undefined;
 	const body = m?.items.find((item) => item.id === m.rig.baseItem);
-	const recorded = (hash: string, jobId?: string) =>
-		jobs.some(
-			(job) =>
-				`sha256:${job.requestHash}` === hash && (!jobId || job.jobs.some(({ id }) => id === jobId))
-		);
+	const recorded = (source: Provenance) => provenanceRecorded(jobs, source);
 	const directions = (receipt.price.directions ?? []) as DirectionName[];
 	let outcome: Outcome = receipt.outcome;
 	if (kind === 'character' && m) outcome = 'created';
@@ -436,9 +445,7 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	else if (keptVariation) outcome = 'saved';
 	else if (
 		item &&
-		(kind === 'item' ||
-			(kind === 'variationFinish' &&
-				item.provenance.some((source) => recorded(source.requestHash, source.jobId))))
+		(kind === 'item' || (kind === 'variationFinish' && item.provenance.some(recorded)))
 	)
 		outcome = 'saved';
 	else if (kind === 'move' && review && review.spec.activityScope === activityId)
@@ -447,8 +454,7 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 		kind === 'move' &&
 		moveId &&
 		body?.provenance.some(
-			(p) =>
-				p.produced.some((cell) => cell.startsWith(`${moveId}/`)) && recorded(p.requestHash, p.jobId)
+			(p) => p.produced.some((cell) => cell.startsWith(`${moveId}/`)) && recorded(p)
 		)
 	)
 		outcome = 'saved';
@@ -465,7 +471,7 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 					(p) =>
 						!p.replaced &&
 						p.produced.some((cell) => cell.startsWith(`${moveId}/${dir}/`)) &&
-						recorded(p.requestHash, p.jobId)
+						recorded(p)
 				)
 		)
 	)
@@ -968,22 +974,138 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 	return { data: { characterId, activityId, dismissed: true } };
 };
 
-async function ownedMove(args: Args, signal: AbortSignal, session?: string) {
+async function ownedMove(
+	args: Args,
+	signal: AbortSignal,
+	session?: string,
+	includeEquipment = false
+) {
 	if (!session) throw new AgentError('Reconnect this AI app to recover its work.', 'not_ready');
 	const [key, receipt] = await ownedOperation(args.activityId, session);
-	if (receipt.kind !== 'move' || receipt.characterId !== args.characterId)
+	if (
+		(receipt.kind !== 'move' && !(includeEquipment && receipt.kind === 'equipment')) ||
+		receipt.characterId !== args.characterId
+	)
 		throw new AgentError('No matching Move run for that character.', 'not_found');
 	if (receipt.dismissedStoppedMove || active.has(receipt.activityId))
-		throw new AgentError('No stopped Move is ready. Check get_activity.', 'not_ready');
+		throw new AgentError(
+			receipt.kind === 'equipment'
+				? 'No stopped equipment run is ready. Check get_activity.'
+				: 'No stopped Move is ready. Check get_activity.',
+			'not_ready'
+		);
 	checkAbort(signal);
 	return [key, receipt] as const;
+}
+
+async function reviewStoppedEquipment(
+	receipt: StoredReceipt,
+	args: Args,
+	signal: AbortSignal
+): Promise<ToolResult> {
+	const { activityId, characterId, targetId, moveId, outcome } = receipt;
+	if (!receipt.started || (outcome !== 'stopped' && outcome !== 'failed' && outcome !== 'unknown'))
+		throw new AgentError('No stopped equipment run is ready. Check get_activity.', 'not_ready');
+	if (args.frameOffset !== undefined)
+		throw new AgentError(
+			'Omit frameOffset for equipment review. Use inspect_item or render_frames to see frames.'
+		);
+	const priced = [...new Set(receipt.price.directions as DirectionName[])];
+	if (args.direction !== undefined && !priced.some((dir) => dir === args.direction))
+		throw new AgentError('Choose a facing priced by this equipment run.', 'not_found');
+	const directions = priced.filter((dir) => args.direction === undefined || dir === args.direction);
+	const record = await db.get<StoredProject>('projects', characterId);
+	checkAbort(signal);
+	const jobs = queue.snapshot().jobs.filter((job) => job.activityScope === activityId);
+	if (active.has(activityId) || jobs.some(live))
+		throw new AgentError(
+			'Wait for this equipment run to finish its pending jobs. Check get_activity.',
+			'busy'
+		);
+	const submitted = jobs.filter((job) => job.method === 'POST');
+	const charge = observedCharge(receipt, submitted);
+	const manifest = record?.manifest;
+	const item =
+		manifest &&
+		manifest.items.find((item) => item.id === targetId && item.id !== manifest.rig.baseItem);
+	const clip = manifest?.rig.animations.find((clip) => clip.id === moveId);
+	const unavailable =
+		!targetId || !moveId
+			? 'The receipt does not identify an item and Move.'
+			: !manifest
+				? 'The saved character is unavailable.'
+				: !item
+					? 'The saved item is unavailable.'
+					: !clip
+						? 'The saved Move is unavailable.'
+						: null;
+	const edited = manifest && item && clip ? editedFrames(manifest, item, clip.id) : undefined;
+	return {
+		data: {
+			characterId,
+			activityId,
+			itemId: targetId ?? null,
+			moveId: moveId ?? null,
+			outcome,
+			reportedGenerations:
+				submitted.length || receipt.reportedGenerations !== undefined
+					? charge.reportedGenerations
+					: null,
+			mayHaveUnknownCharge:
+				submitted.length || receipt.mayHaveUnknownCharge !== undefined
+					? charge.mayHaveUnknownCharge
+					: null,
+			unavailable,
+			savedCoverage: directions.map((direction) => {
+				if (
+					!manifest ||
+					!item ||
+					!clip ||
+					!manifest.rig.directions.some(({ id }) => id === direction)
+				)
+					return { direction, coverage: null };
+				const { id, cells } = clip;
+				const complete = hasCompleteCells(manifest, item, id, direction);
+				const missing = new Set(complete ? [] : missingFrames(manifest, item, id, direction));
+				let verified = 0;
+				for (let frame = 0; frame < cells; frame++) {
+					const key: CellKey = `${id}/${direction}/${frame}`;
+					if (missing.has(frame) || edited?.has(`${direction}/${frame}`)) continue;
+					// Regeneration appends provenance. The per-frame QA link selects the current source.
+					const index = item.qa?.cells[key]?.provenance;
+					const source = index === undefined ? undefined : item.provenance[index];
+					if (
+						source &&
+						!source.replaced &&
+						source.produced.includes(key) &&
+						provenanceRecorded(submitted, source)
+					)
+						verified++;
+				}
+				return {
+					direction,
+					coverage: {
+						frameCount: cells,
+						complete,
+						verifiedFrames: verified,
+						unverifiedSavedFrames: cells - missing.size - verified,
+						missingFrames: missing.size
+					}
+				};
+			}),
+			nextAction: unavailable
+				? 'Check the saved character and item in Studio. Use get_activity for this run.'
+				: 'Use inspect_item for this item and Move, or render_frames to see the saved outfit. Saved frames with unverified origin may include work from this run.'
+		}
+	};
 }
 
 export const paidTools = {
 	cancel_operation: cancelOperation,
 	dismiss_stopped_move: dismissStoppedOperation,
 	async review_stopped_move(args, signal, session) {
-		const [, receipt] = await ownedMove(args, signal, session);
+		const [, receipt] = await ownedMove(args, signal, session, true);
+		if (receipt.kind === 'equipment') return reviewStoppedEquipment(receipt, args, signal);
 		const { reviewStoppedMove } = await import('./stoppedMoveReview.ts');
 		return reviewStoppedMove(receipt, args, signal);
 	},
