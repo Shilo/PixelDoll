@@ -106,6 +106,13 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Canceling a managed State does not guarantee a refund.** In a trial-account check, PixelLab reported cancellation
   and $0 job usage, but the child later completed and the balance fell by 10 generations. Do not retry uncertain jobs
   or use that cancellation receipt as proof of no charge.
+- **A failed AI operation may still be charging.** A Move that stops (for example on a frame overflow) leaves requests
+  already sent running at PixelLab, and their usage arrives later. Until it does, the operation's receipt says
+  `chargePending`, `get_activity` counts those requests in `session.pendingCalls`, and the AI budget keeps the whole
+  reservation. A sent request PixelLab reports no usage for counts as unknown, never $0, so the budget also keeps the
+  maximum. In the 2026-12-06 Ranger run the balance fell $0.35 more than the recorded charges. Four
+  `/characters/animations` jobs from two failed attacks were still running when their receipts settled. Recorded
+  motion jobs also reported only about $0.01 each. Comparing with PixelLab's usage history would show which cause applies.
 - **API drift.** Template list, prices and Pro/Pro Flash behavior change; the OpenAPI snapshot in `research/pixellab/`
   is from 2026-10-20. The [November 2 contract capture](research/pixellab/2026-11-02-managed-custom-v3-contract.json)
   supersedes its managed custom `/characters/animations` description; see the folder's [contract note](research/pixellab/README.md).

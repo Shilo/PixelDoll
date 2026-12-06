@@ -1,3 +1,4 @@
+import { followView } from '../../lib/compose/follow.ts';
 import { LocalizedError } from '../../lib/message.ts';
 import { queue, wasRequested } from '../../lib/pixellab/queue.ts';
 import { setupRedoMoves } from '../../lib/rig/setup.ts';
@@ -18,6 +19,7 @@ import {
 	type Gen
 } from '../state.svelte.ts';
 import { ready } from './activity.ts';
+import { coverageGaps } from './coverageGaps.ts';
 import { AgentError, checkAbort, SENT_CHARGE_NOTE, type ToolHandler } from './contract.ts';
 import { draftCandidateId } from './draftReview.ts';
 import { draftOn, listed, missingCoverage } from './freeTools.ts';
@@ -102,7 +104,18 @@ function decideMove(accept: boolean): ToolHandler {
 				const offer = clipItemOffer(manifest, item.id, moveId, drawing, options);
 				return offer?.specs.length ? [item.id] : [];
 			});
-			return { data: { ...saved, equipmentToPose } };
+			// What the user sees on the new move before any posing, by the rule Play mode and exports use.
+			const shown = followView({ ...project, manifest }).manifest;
+			const followsAutomatically: string[] = [],
+				hiddenUntilPosed: string[] = [];
+			for (const item of manifest.items) {
+				if (item.id === manifest.rig.baseItem || item.variantOf || item.status !== 'accepted')
+					continue;
+				const gaps = coverageGaps(manifest, item, moveId, shown);
+				if (gaps.has('pose') || gaps.has('remake')) hiddenUntilPosed.push(item.id);
+				else if (gaps.has('followed')) followsAutomatically.push(item.id);
+			}
+			return { data: { ...saved, equipmentToPose, followsAutomatically, hiddenUntilPosed } };
 		} catch {
 			// The decision is already saved. A quote read failure must not make it look safe to retry.
 			console.error('PixelDoll could not read equipment offers after saving a move');

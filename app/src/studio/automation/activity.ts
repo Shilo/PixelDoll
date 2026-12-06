@@ -1,4 +1,4 @@
-import { queue, type JobRec } from '../../lib/pixellab/queue.ts';
+import { live, queue, type JobRec } from '../../lib/pixellab/queue.ts';
 import { isBrowserToolSession } from '../../lib/renderer.ts';
 import {
 	creates,
@@ -304,7 +304,11 @@ async function activity(ids: string[], session?: string) {
 		session: {
 			generations: snapshot.sessionGens,
 			usd: snapshot.sessionUsd,
-			unpricedCalls: snapshot.sessionUnknown
+			unpricedCalls: snapshot.sessionUnknown,
+			// Sent requests still running count in the totals only once PixelLab reports their usage.
+			pendingCalls: snapshot.jobs.filter(
+				(job) => job.method === 'POST' && job.submittedAt != null && live(job)
+			).length
 		},
 		agentWork: work,
 		budget,

@@ -607,11 +607,22 @@ async function observed(
 	return { ...receipt, targetId, outcome, ...charge };
 }
 
+/** A settled operation can still have requests running at PixelLab (a stopped Move leaves its late jobs running): their
+ *  charge arrives later, so the receipt's reported amount is not its final cost yet. */
+const CHARGE_PENDING_NOTE =
+	'Some of its paid requests are still running at PixelLab, so reportedGenerations and the queue amounts are not its final cost. Do not tell the user what it cost yet; check get_activity again.';
+const chargePending = (receipt: StoredReceipt) =>
+	!['queued', 'running'].includes(receipt.outcome) &&
+	scopeJobs(receipt.activityId).some(
+		(job) => job.method === 'POST' && job.submittedAt != null && live(job)
+	);
+
 function publicReceipt(receipt: StoredReceipt) {
 	const { owner: _owner, replayByRequestId: _replayByRequestId, ...safe } = receipt;
 	return {
 		...receiptView(safe),
-		...(receipt.stopReason && { stopAction: WORK_ADMISSION_ACTION[receipt.stopReason] })
+		...(receipt.stopReason && { stopAction: WORK_ADMISSION_ACTION[receipt.stopReason] }),
+		...(chargePending(receipt) && { chargePending: true, chargeNote: CHARGE_PENDING_NOTE })
 	};
 }
 
@@ -1108,15 +1119,16 @@ function handler(
 					throw error;
 				}
 			} finally {
-				const { postInvoked, postCount, canceledBeforeSubmit, remainingSubmissionsStopped } =
-					closeScope();
-				if (!postInvoked) refund();
+				const { postCount, canceledBeforeSubmit, remainingSubmissionsStopped } = closeScope();
 				const jobs = queue
 					.snapshot()
 					.jobs.filter((job) => job.activityScope === receipt.activityId);
+				// The settled operation keeps only what it was charged; an unknown or unfinished charge keeps the maximum.
+				const charged = chargedForOperation(plan.maximum, postCount, jobs);
+				refund(charged);
 				let current: StoredReceipt;
 				try {
-					finishAutomatic?.(chargedForOperation(plan.maximum, postCount, jobs));
+					finishAutomatic?.(charged);
 					const records = requireReceiptRecords(await readReceipts());
 					current = requireReceipt(records[key]);
 					if (current.activityId !== receipt.activityId) throw damagedReceipt();

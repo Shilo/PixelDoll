@@ -10,6 +10,7 @@
 import { bytesToBase64, type Img } from '../../lib/image/png.ts';
 import { opaqueBox, type Box } from '../../lib/rig/normalize.ts';
 import { missingAt, missingFrames } from '../../lib/dress/dress.ts';
+import type { FollowedItem } from '../../lib/compose/follow.ts';
 import type { DirectionName, Item, Manifest, Preset } from '../../lib/store/manifest.ts';
 import { AgentError } from './contract.ts';
 
@@ -29,6 +30,8 @@ export interface SheetCell {
 	covered: boolean;
 	/** Ids of worn items with no layer in this frame: it is drawn without them and marked by a bar under the cell. */
 	missing?: string[];
+	/** Ids of items drawn here by joint follow (their Standing art moved with a joint), as Play mode and exports show them. */
+	followed?: string[];
 	/** Top-left of the native image in the shared frame. */
 	offset?: Point;
 	/** Boxes outlined on the cell, in the image's own pixels: the detached parts the digest found. */
@@ -113,16 +116,32 @@ export const drawnCell = (
 
 /** Which cells of one view and direction have a frame. The item alone has none where the item has none. A composite has
  *  one wherever the body has one: worn items without that frame are listed for the cell (`missing`) instead, since the
- *  frame is still drawn without them. */
+ *  frame is still drawn without them. Pass a followView's manifest and its followInfo so followed frames count as
+ *  covered (as Play mode and exports draw them) and are listed as `followed`. */
 export function coverageOf(
 	m: Manifest,
 	view: { only?: Item; outfit: Preset['items'] },
 	anim: string,
-	dir: DirectionName
-): (cell: number) => Pick<SheetCell, 'covered' | 'missing'> {
+	dir: DirectionName,
+	follow: ReadonlyMap<string, FollowedItem> = new Map()
+): (cell: number) => Pick<SheetCell, 'covered' | 'missing' | 'followed'> {
+	// A mirrored facing reads its source's followed cells.
+	const src = m.rig.directions.find((d) => d.id === dir)?.mirrorOf;
+	const followedAt = (ids: string[], cell: number) =>
+		ids.filter((id) => {
+			const cells = follow.get(id)?.cells;
+			return (
+				!!cells?.includes(`${anim}/${dir}/${cell}`) ||
+				(!!src && !!cells?.includes(`${anim}/${src}/${cell}`))
+			);
+		});
 	if (view.only) {
 		const gaps = new Set(missingFrames(m, view.only, anim, dir));
-		return (cell) => ({ covered: !gaps.has(cell) });
+		const ids = [view.only.id];
+		return (cell) => {
+			const followed = followedAt(ids, cell);
+			return { covered: !gaps.has(cell), ...(followed.length ? { followed } : {}) };
+		};
 	}
 	const base = m.items.find((it) => it.id === m.rig.baseItem);
 	const body = new Set(base ? missingFrames(m, base, anim, dir) : []);
@@ -130,9 +149,17 @@ export function coverageOf(
 		id: it.id,
 		gaps: new Set(missingFrames(m, it, anim, dir))
 	}));
+	const shown = m.items
+		.filter((it) => it.id !== m.rig.baseItem && view.outfit[it.slot] === it.id)
+		.map(({ id }) => id);
 	return (cell) => {
 		const missing = worn.filter(({ gaps }) => gaps.has(cell)).map(({ id }) => id);
-		return { covered: !!base && !body.has(cell), ...(missing.length ? { missing } : {}) };
+		const followed = followedAt(shown, cell);
+		return {
+			covered: !!base && !body.has(cell),
+			...(missing.length ? { missing } : {}),
+			...(followed.length ? { followed } : {})
+		};
 	};
 }
 
@@ -248,6 +275,15 @@ export const emptyCells = (spec: Pick<SheetSpec, 'rows' | 'columns'>) => cellsWh
 /** Drawn cells that lack some worn items' layers. */
 export const partialCells = (spec: Pick<SheetSpec, 'rows' | 'columns'>) =>
 	cellsWhere(spec, isPartial);
+/** Cells where joint follow draws some worn items, with their ids: shown with approximate frames, not missing. */
+const followedItems = (spec: Pick<SheetSpec, 'rows' | 'columns'>) =>
+	spec.rows.flatMap((row) =>
+		row.cells.flatMap((cell, i) =>
+			cell.covered && cell.followed?.length
+				? [{ row: row.label, column: spec.columns[i], items: cell.followed }]
+				: []
+		)
+	);
 /** partialCells with the ids of the items each one lacks. */
 const missingItems = (spec: Pick<SheetSpec, 'rows' | 'columns'>) =>
 	spec.rows.flatMap((row) =>
@@ -318,7 +354,8 @@ export function planEvidence(sheets: SheetSpec[], frame: Size, requestedScale: n
 							covered: total - uncovered.length,
 							uncovered,
 							empty: emptyCells(spec),
-							missingItems: missingItems(spec)
+							missingItems: missingItems(spec),
+							followedItems: followedItems(spec)
 						}
 					}
 				});

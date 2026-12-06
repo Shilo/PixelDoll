@@ -43,10 +43,11 @@ export class Grant {
 			return;
 		this.#remaining -= debit;
 		let refunded = false;
-		return () => {
+		/** Returns the reservation except `kept` generations: what the operation was charged (0 returns all of it). */
+		return (kept = 0) => {
 			if (refunded) return;
 			refunded = true;
-			this.#remaining += debit;
+			this.#remaining += debit - Math.min(debit, Math.max(0, cents(kept)));
 		};
 	}
 

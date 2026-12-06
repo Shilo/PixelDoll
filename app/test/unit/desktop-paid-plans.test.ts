@@ -42,7 +42,8 @@ const fixture = vi.hoisted(() => ({
 	startMove: vi.fn(),
 	startSetup: vi.fn(),
 	setupWorkBlock: vi.fn<() => 'running' | 'stopped' | undefined>(),
-	moveWorkBlock: vi.fn<() => 'stopped_work' | 'move_review' | 'busy' | undefined>()
+	moveWorkBlock: vi.fn<() => 'stopped_work' | 'move_review' | 'busy' | undefined>(),
+	moving: { spec: null as { activityScope?: string } | null }
 }));
 vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip: vi.fn() }));
 vi.mock('../../src/lib/image/reference.ts', async (original) => ({
@@ -61,6 +62,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	flushSave: async () => {},
 	pendingMoves: () => [],
 	moveWorkBlock: fixture.moveWorkBlock,
+	moving: fixture.moving,
 	startCreate: fixture.startCreate,
 	startItem: fixture.startItem,
 	startMove: fixture.startMove,
@@ -183,24 +185,44 @@ test('rig setup quotes the exact saved artwork and refuses changed inputs or sto
 });
 afterEach(() => vi.restoreAllMocks());
 
-test('stopped Move work blocks quotes and late admissions without starting a generation', async () => {
+test('busy or stopped Move work still prices but blocks admission without starting a generation', async () => {
 	const args = { characterId, redraw: 'walk', prompt: 'A slower walk', acceptWarnings: true };
 	const quoted = await movePlan(args, signal);
 	if (!('plan' in quoted)) throw new Error('Expected the fixture Move to be priced.');
 	fixture.moveWorkBlock.mockReturnValue('stopped_work');
 	const stopped = { code: 'stopped_work', message: expect.stringContaining('get_activity') };
-	await expect(movePlan(args, signal)).rejects.toMatchObject(stopped);
-	await expect(
-		equipmentPlan({ characterId, itemId: 'unused', moveId: 'walk' })
-	).rejects.toMatchObject(stopped);
+	// Pricing is read-only: a dry run quotes the same while a Move is stopped or running.
+	await expect(movePlan(args, signal)).resolves.toMatchObject({
+		plan: { price: quoted.plan.price }
+	});
+	expect(() => quoted.plan.admit?.()).toThrow(expect.objectContaining(stopped));
 	await expect(quoted.plan.start(launch('move'))).rejects.toMatchObject(stopped);
 	fixture.moveWorkBlock.mockReturnValue('busy');
-	await expect(movePlan(args, signal)).rejects.toMatchObject({ code: 'busy' });
-	fixture.moveWorkBlock.mockReturnValue('move_review');
-	await expect(movePlan(args, signal)).rejects.toMatchObject({
-		code: 'needs_user',
-		message: expect.stringContaining('review_item_fix, then decide_item_fix')
+	fixture.moving.spec = { activityScope: 'paid:running' };
+	await expect(movePlan(args, signal)).resolves.toMatchObject({
+		plan: { price: quoted.plan.price }
 	});
+	// A refused start names the running work to wait on.
+	expect(() => quoted.plan.admit?.()).toThrow(
+		expect.objectContaining({
+			code: 'busy',
+			message: expect.stringContaining('Wait for paid:running with get_activity'),
+			next: [
+				expect.objectContaining({
+					tool: 'get_activity',
+					args: { ids: ['paid:running'], waitSeconds: 50 }
+				})
+			]
+		})
+	);
+	fixture.moving.spec = null;
+	fixture.moveWorkBlock.mockReturnValue('move_review');
+	expect(() => quoted.plan.admit?.()).toThrow(
+		expect.objectContaining({
+			code: 'needs_user',
+			message: expect.stringContaining('review_item_fix, then decide_item_fix')
+		})
+	);
 	expect(fixture.startMove).not.toHaveBeenCalled();
 });
 
