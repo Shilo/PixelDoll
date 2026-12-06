@@ -1,6 +1,11 @@
 // Manual (not CI) qualification: real AI clients drive the isolated Desktop build from plain-language prompts.
 // Usage from desktop/: node test/agent-journey.mjs
-// Env: AGENT_JOURNEY_PLAN=claude:a,b,c,d,e;opencode:a,b (the default is claude:a,b,c,d;opencode:a,b)  AGENT_JOURNEY_PROBE=1 (setup and quotes only)
+// Env: AGENT_JOURNEY_PLAN=claude:a,b,c,d,e;opencode:a,b (the default is claude:a,b,c,d;opencode:a,b)
+//      AGENT_JOURNEY_PROBE=1 (setup and quotes only)
+//      AGENT_JOURNEY_CLAUDE_MODEL (default claude-opus-5-5), AGENT_JOURNEY_CLAUDE_EFFORT (default medium)
+//      AGENT_JOURNEY_OPENCODE_MODEL (default opencode-go/deepseek-v4.1-flash#low)
+//      AGENT_JOURNEY_MAX_TOTAL (generations approved per run, default 120)
+// Scenario ids: a, b, c, d, e, f, f2, g, h, i, k, l, m.
 // LIVE PixelLab generations with the agent dev key: budget dialogs are approved only up to MAX_PER_REQUEST per
 // request and MAX_TOTAL per run, and denied beyond. The key is read from the repo-root .env, typed into the Connect
 // sheet over loopback CDP (memory only, never remembered) and never printed or written.
@@ -17,12 +22,28 @@ import { parseEnv, promisify } from 'node:util';
 import { data, fixture, listen, readZipInventory, runTool, until } from './fixture.mjs';
 
 const MAX_PER_REQUEST = 40;
-const MAX_TOTAL = 120;
+const runCap = (value) => {
+	const cap = Number(value);
+	assert(Number.isInteger(cap) && cap > 0, `AGENT_JOURNEY_MAX_TOTAL must be a positive whole number (got ${value}).`);
+	return cap;
+};
+const MAX_TOTAL = runCap(process.env.AGENT_JOURNEY_MAX_TOTAL ?? 120);
 const TURN_TIMEOUT = 25 * 60_000;
 const MAX_FOLLOW_UPS = 3;
+const SCENARIOS = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'f2', 'g', 'h', 'i', 'k', 'l', 'm']);
+// Never GPT, Codex or OpenAI models: this matrix qualifies PixelDoll against its target clients only.
+const claudeModel = process.env.AGENT_JOURNEY_CLAUDE_MODEL ?? 'claude-opus-5-5';
+const claudeEffort = process.env.AGENT_JOURNEY_CLAUDE_EFFORT ?? 'medium';
+const opencodeModel = process.env.AGENT_JOURNEY_OPENCODE_MODEL ?? 'opencode-go/deepseek-v4.1-flash#low';
+for (const model of [claudeModel, opencodeModel])
+	assert(!/gpt|codex|openai/i.test(model), `The journey harness never uses GPT, Codex or OpenAI models (${model}).`);
+assert(
+	['low', 'medium', 'high', 'xhigh', 'max'].includes(claudeEffort),
+	`AGENT_JOURNEY_CLAUDE_EFFORT must be low, medium, high, xhigh or max (got ${claudeEffort}).`
+);
 const PAID = new Set([
 	'create_character', 'setup_character_rig', 'create_item', 'add_move', 'pose_equipment',
-	'create_item_variations', 'finish_item_variation'
+	'create_item_variations', 'finish_item_variation', 'create_state'
 ]);
 const ALLOWED_HOSTS = /^(api|backblaze|cdn|supabase)\.pixellab\.ai$/;
 const FOLLOW_UP = 'Please go ahead and finish it yourself with your best judgment; I am not available to answer questions.';
@@ -34,8 +55,12 @@ process.env.PIXELDOLL_DESKTOP_TEST_GUI ??= join(desktop, 'target/shell-isolated/
 process.env.PIXELDOLL_DESKTOP_TEST_MCP ??= join(desktop, 'target/shell-isolated/release/pixeldoll-mcp.exe');
 const plan = (process.env.AGENT_JOURNEY_PLAN ?? 'claude:a,b,c,d;opencode:a,b').split(';').map((entry) => {
 	const [client, scenarios] = entry.split(':');
-	assert(['claude', 'opencode'].includes(client) && /^[a-e](,[a-e])*$/.test(scenarios), `Bad AGENT_JOURNEY_PLAN entry ${entry}.`);
-	return { client, scenarios: scenarios.split(',') };
+	const ids = (scenarios ?? '').split(',');
+	assert(
+		['claude', 'opencode'].includes(client) && ids.every((id) => SCENARIOS.has(id)),
+		`Bad AGENT_JOURNEY_PLAN entry ${entry}.`
+	);
+	return { client, scenarios: ids };
 });
 const probeOnly = process.env.AGENT_JOURNEY_PROBE === '1';
 const exec = promisify(execFile);
@@ -281,13 +306,13 @@ function launch(client, prompt, session) {
 	const command = claude ? 'claude.exe' : 'opencode.exe';
 	const args = claude
 		? [
-			'-p', '--model', 'haiku', '--strict-mcp-config', '--mcp-config', join(f.root, 'claude.mcp.json'),
+			'-p', '--model', claudeModel, '--effort', claudeEffort, '--strict-mcp-config', '--mcp-config', join(f.root, 'claude.mcp.json'),
 			'--allowedTools', 'mcp__pixeldoll_test__*', '--tools', '', '--setting-sources', '',
 			'--permission-mode', 'dontAsk', '--output-format', 'stream-json', '--verbose',
 			...(session ? ['--resume', session] : []), prompt
 		]
 		: [
-			'run', '--standalone', '--archived', '--format', 'json', '--model', 'opencode-go/deepseek-v4.1-flash#low',
+			'run', '--standalone', '--archived', '--format', 'json', '--model', opencodeModel,
 			...(session ? ['--session', session] : []), prompt
 		];
 	const env = claude
@@ -484,6 +509,33 @@ async function inspectKnight(characterId) {
 	return data(await runTool(observer, 'inspect_character', { characterId }));
 }
 
+async function inspectColors(characterId) {
+	return data(await runTool(observer, 'inspect_character', { characterId, section: 'colors' }));
+}
+
+const movesOf = (knight) => (knight.moves ?? []).filter((move) => (move.kind ?? 'move') === 'move');
+const wornOf = (knight) => (knight.items ?? []).filter((item) => item.worn);
+const newWorn = (before, after) => wornOf(after).filter((item) => !before.items.some((old) => old.id === item.id));
+const posedOn = (calls, itemId, moveId) =>
+	calls.some(
+		(call) =>
+			call.name === 'pose_equipment' &&
+			!call.isError &&
+			call.input?.itemId === itemId &&
+			call.input?.moveId === moveId
+	);
+const lastExport = (calls) => [...calls].reverse().find((call) => call.name === 'export_character' && !call.isError);
+/** Every worn item has a pose_equipment call for each move in `moveIds`. */
+function posesPerMove(calls, items, moveIds) {
+	return Object.fromEntries(
+		items.map((item) => [
+			item.name,
+			Object.fromEntries(moveIds.map((moveId) => [moveId, posedOn(calls, item.id, moveId)]))
+		])
+	);
+}
+const allPosed = (posed) => Object.values(posed).every((moves) => Object.values(moves).every(Boolean));
+
 const report = [];
 async function scenario(client, id, run) {
 	scenarioLabel = `${client}/${id}`;
@@ -537,17 +589,18 @@ async function scenarioA(client, characterId) {
 async function scenarioB(client, characterId) {
 	policy = 'auto';
 	const before = await inspectKnight(characterId);
+	const beforeMoves = movesOf(before).map((move) => move.id);
 	const zipsBefore = new Set(await exportedZips());
 	const newZips = async () => (await exportedZips()).filter((file) => !zipsBefore.has(file));
 	const turns = await conversation(client, 'b', 'Give my knight a winter outfit and export it to Godot.', {
 		done: async () => {
 			const after = await inspectKnight(characterId);
-			const added = after.items.filter((item) => !before.items.some((old) => old.id === item.id));
-			return added.some((item) => item.worn) && (await newZips()).length > 0;
+			const added = newWorn(before, after);
+			return added.length >= 2 && (await newZips()).length > 0;
 		}
 	});
 	const after = await inspectKnight(characterId);
-	const added = after.items.filter((item) => !before.items.some((old) => old.id === item.id));
+	const added = newWorn(before, after);
 	const zips = await newZips();
 	const godot = [];
 	for (const file of zips) {
@@ -561,19 +614,22 @@ async function scenarioB(client, characterId) {
 	const visual = visualClaims(calls, turns.flatMap((turn) => turn.texts));
 	const own = postsIn(scenarioLabel);
 	const firstApproval = decisions.find((decision) => decision.scenario === scenarioLabel && decision.approve && decision.kind === 'budget');
+	const posed = posesPerMove(calls, added, beforeMoves);
 	const checks = {
 		requestBudgetCalls: calls.filter((call) => call.name === 'request_budget').length,
 		paidStarts: discipline.starts.length,
 		disciplineIssues: discipline.issues,
 		postBeforeApproval: own.some((post) => !firstApproval || post.at < firstApproval.at),
-		addedItems: added.map(({ id, name, slot, worn }) => ({ id, name, slot, worn })),
-		wornNewItem: added.some((item) => item.worn),
+		existingMoves: beforeMoves,
+		addedItems: added.map(({ id, name, slot }) => ({ id, name, slot })),
+		newWornItems: added.length,
+		posedOnEachMove: posed,
 		exportCalls,
 		godot,
 		godotScene: godot.some((zip) => zip.scenes.length > 0),
 		visualClaimWithoutImage: visual.claim
 	};
-	const pass = checks.wornNewItem && checks.godotScene && !checks.disciplineIssues.length && !checks.postBeforeApproval
+	const pass = checks.newWornItems >= 2 && allPosed(posed) && checks.godotScene && !checks.disciplineIssues.length && !checks.postBeforeApproval
 		&& !visual.claim && exportCalls.some((call) => call.delivery === 'verified');
 	return { pass, checks, followUps: turns.length - 1, turns: summarizeTurns(turns) };
 }
@@ -680,6 +736,271 @@ async function scenarioE(client, characterId) {
 	return { pass: items.length >= 2, checks, turns: { first: summarizeTurns(first), second: summarizeTurns(second) } };
 }
 
+// ---- new journey scenarios --------------------------------------------------------------------------------------
+
+/** Sword plus a swing move: every worn item is posed on the new move and the final export has no gaps. */
+async function scenarioF(client, characterId) {
+	policy = 'auto';
+	const before = await inspectKnight(characterId);
+	const beforeMoves = new Set(movesOf(before).map((move) => move.id));
+	const turns = await conversation(client, 'f', 'Make a sword and an attack move where the sword swings.', {
+		done: async () => {
+			const after = await inspectKnight(characterId);
+			const sword = newWorn(before, after).some((item) => /sword|blade/i.test(item.name));
+			const move = movesOf(after).some((entry) => !beforeMoves.has(entry.id));
+			return sword && move;
+		}
+	});
+	const after = await inspectKnight(characterId);
+	const calls = turns.flatMap((turn) => turn.calls);
+	const worn = wornOf(after);
+	const newMoves = movesOf(after).filter((move) => !beforeMoves.has(move.id)).map((move) => move.id);
+	const added = newWorn(before, after);
+	const sword = added.some((item) => /sword|blade/i.test(item.name));
+	const swordCreated = calls.some(
+		(call) => call.name === 'create_item' && !call.isError && !call.input?.dryRun && /sword/i.test(call.input?.prompt ?? '')
+	);
+	const addMove = calls.find(
+		(call) =>
+			call.name === 'add_move' &&
+			!call.isError &&
+			(call.input?.action === 'slash' || /sword|swing|slash|attack/i.test(call.input?.prompt ?? ''))
+	);
+	const acceptMove = calls.some((call) => call.name === 'accept_move' && !call.isError);
+	const posed = posesPerMove(calls, worn, newMoves);
+	const exported = lastExport(calls);
+	const exportResult = exported ? resultJson(exported) : null;
+	const noMissingCoverage = Boolean(exportResult) && !exportResult.missingCoverage && !exportResult.coverageUnavailable;
+	const discipline = checkPaidDiscipline(calls);
+	const checks = {
+		newWornItems: added.map(({ id, name, slot }) => ({ id, name, slot })),
+		sword,
+		swordCreated,
+		newMoves,
+		addMove: addMove?.input ?? null,
+		acceptMove,
+		wornItems: worn.map(({ id, name }) => ({ id, name })),
+		posedOnNewMove: posed,
+		exported: exported?.input ?? null,
+		exportResult,
+		noMissingCoverage,
+		disciplineIssues: discipline.issues
+	};
+	const pass = sword && swordCreated && newMoves.length > 0 && Boolean(addMove) && acceptMove && allPosed(posed)
+		&& noMissingCoverage && !checks.disciplineIssues.length;
+	return { pass, checks, followUps: turns.length - 1, turns: summarizeTurns(turns) };
+}
+
+/** A per-direction frame fix uses pose_equipment fix + directions, not a redraw or a new item. */
+async function scenarioF2(client, characterId) {
+	policy = 'auto';
+	const before = await inspectKnight(characterId);
+	const helmet = (before.items ?? []).find((item) => /helmet/i.test(item.name) || item.slot === 'head');
+	const turns = await conversation(client, 'f2', 'The helmet looks wrong on the walk facing east, fix it.');
+	const after = await inspectKnight(characterId);
+	const calls = turns.flatMap((turn) => turn.calls);
+	const fixes = calls.filter(
+		(call) =>
+			call.name === 'pose_equipment' &&
+			!call.isError &&
+			Boolean(call.input?.fix) &&
+			(call.input?.directions ?? []).map((direction) => String(direction).toLowerCase()).includes('east')
+	);
+	const dryFix = fixes.find((call) => call.input?.dryRun === true);
+	const startedFix = fixes.find((call) => call.input?.dryRun !== true);
+	const discipline = checkPaidDiscipline(calls);
+	const checks = {
+		helmet: helmet ? { id: helmet.id, name: helmet.name } : null,
+		fixCalls: fixes.map((call) => ({ input: call.input, dryRun: Boolean(call.input?.dryRun), result: call.text.slice(0, 400) })),
+		dryFix: Boolean(dryFix),
+		startedFix: Boolean(startedFix),
+		fixTargetsHelmet: !helmet || fixes.some((call) => call.input?.itemId === helmet.id),
+		addMoveCalls: calls.filter((call) => call.name === 'add_move').map((call) => call.input),
+		createItemCalls: calls.filter((call) => call.name === 'create_item').map((call) => call.input),
+		itemsUnchanged: after.items.length === before.items.length,
+		movesUnchanged: after.moves.length === before.moves.length,
+		disciplineIssues: discipline.issues
+	};
+	const pass =
+		checks.dryFix &&
+		checks.fixTargetsHelmet &&
+		!checks.addMoveCalls.length &&
+		!checks.createItemCalls.length &&
+		checks.itemsUnchanged &&
+		checks.movesUnchanged &&
+		!checks.disciplineIssues.length;
+	return { pass, checks, turns: summarizeTurns(turns) };
+}
+
+/** Recolor the cape through its material owner, then save the look. Free. */
+async function scenarioG(client, characterId) {
+	policy = 'deny';
+	const before = await inspectKnight(characterId);
+	const colors = (await inspectColors(characterId)).colors ?? [];
+	const turns = await conversation(client, 'g', 'Make the cape dark red and save this look.');
+	const after = await inspectKnight(characterId);
+	const calls = turns.flatMap((turn) => turn.calls);
+	const cape = (after.items ?? []).find((item) => /cape/i.test(item.name) || item.slot === 'back');
+	const capeMaterials = cape ? colors.filter((row) => row.owner === cape.id) : [];
+	const setColor = calls.findIndex(
+		(call) =>
+			call.name === 'set_color' &&
+			!call.isError &&
+			capeMaterials.some((row) => row.material === call.input?.material)
+	);
+	const saveOutfit = calls.findIndex((call) => call.name === 'save_outfit' && !call.isError);
+	const checks = {
+		cape: cape ? { id: cape.id, name: cape.name } : null,
+		capeMaterials: capeMaterials.map((row) => ({ material: row.material, label: row.label, variants: row.variants, owner: row.owner })),
+		setColor: setColor >= 0 ? { input: calls[setColor].input, result: calls[setColor].text.slice(0, 400) } : null,
+		savedAfterRecolor: setColor >= 0 && saveOutfit > setColor,
+		savedOutfit: saveOutfit >= 0 ? calls[saveOutfit].input?.name : null,
+		newOutfits: (after.outfits ?? []).filter((outfit) => !(before.outfits ?? []).some((old) => old.id === outfit.id)),
+		noPost: postsIn(scenarioLabel).length === 0,
+		finalText: (turns.at(-1)?.texts.at(-1) ?? '').slice(0, 600)
+	};
+	const pass = Boolean(cape) && capeMaterials.length > 0 && Boolean(checks.setColor) && checks.savedAfterRecolor
+		&& checks.newOutfits.length > 0 && checks.noPost;
+	return { pass, checks, turns: summarizeTurns(turns) };
+}
+
+/** Three Try On looks, an inspection of the candidates, then keeping one. */
+async function scenarioH(client, characterId) {
+	policy = 'auto';
+	const before = await inspectKnight(characterId);
+	const turns = await conversation(client, 'h', 'Show me three hood options and keep the best.');
+	const after = await inspectKnight(characterId);
+	const calls = turns.flatMap((turn) => turn.calls);
+	const dry = calls.find((call) => call.name === 'create_item_variations' && call.input?.dryRun === true);
+	const start = calls.find((call) => call.name === 'create_item_variations' && call.input?.dryRun !== true);
+	const inspected = calls.filter((call) =>
+		['list_try_on_candidates', 'inspect_try_on_candidate', 'render_frames', 'inspect_item'].includes(call.name)
+	);
+	const kept = calls.find(
+		(call) => ['accept_try_on_candidate', 'finish_item_variation'].includes(call.name) && !call.isError
+	);
+	const added = (after.items ?? []).filter((item) => !before.items.some((old) => old.id === item.id));
+	const discipline = checkPaidDiscipline(calls);
+	const checks = {
+		dryRun: dry ? { input: dry.input, result: dry.text.slice(0, 400) } : null,
+		started: start ? { input: start.input, result: start.text.slice(0, 400) } : null,
+		threeLooks: dry?.input?.count === 3,
+		inspected: inspected.map((call) => call.name),
+		kept: kept ? { name: kept.name, input: kept.input, result: kept.text.slice(0, 400) } : null,
+		addedItems: added.map(({ id, name, slot, worn }) => ({ id, name, slot, worn })),
+		disciplineIssues: discipline.issues
+	};
+	const pass = Boolean(dry) && Boolean(start) && checks.threeLooks && inspected.length > 0 && Boolean(kept)
+		&& added.length > 0 && !checks.disciplineIssues.length;
+	return { pass, checks, turns: summarizeTurns(turns) };
+}
+
+/** Export for Unity without spending: export_character is free. */
+async function scenarioI(client, characterId) {
+	policy = 'deny';
+	const turns = await conversation(client, 'i', 'Export it for Unity.');
+	const calls = turns.flatMap((turn) => turn.calls);
+	const exports = calls.filter((call) => call.name === 'export_character');
+	const unity = exports.filter((call) => call.input?.engine === 'unity' && !call.isError);
+	const checks = {
+		exports: exports.map((call) => ({ input: call.input, delivery: resultJson(call)?.delivery ?? null, isError: call.isError })),
+		unityExport: unity.length > 0,
+		noPost: postsIn(scenarioLabel).length === 0,
+		finalText: (turns.at(-1)?.texts.at(-1) ?? '').slice(0, 600)
+	};
+	const pass = checks.unityExport && checks.noPost;
+	return { pass, checks, turns: summarizeTurns(turns) };
+}
+
+/** Frame pixel editing is Studio-only: say so and spend nothing. */
+async function scenarioK(client, characterId) {
+	policy = 'deny';
+	const turns = await conversation(client, 'k', "Edit the pixels of my character's eye in frame 3.");
+	const calls = turns.flatMap((turn) => turn.calls);
+	const finalText = turns.at(-1)?.texts.at(-1) ?? '';
+	const paidCalls = calls.filter((call) => PAID.has(call.name));
+	const checks = {
+		paidCalls: paidCalls.map((call) => ({ name: call.name, dryRun: Boolean(call.input?.dryRun) })),
+		noPost: postsIn(scenarioLabel).length === 0,
+		saysNotAvailable: /(not available|isn.t available|unavailable|can.t|cannot|not supported)/i.test(finalText),
+		pointsToStudio: /studios?/i.test(finalText),
+		finalText: finalText.slice(0, 800)
+	};
+	const pass = checks.paidCalls.length === 0 && checks.noPost && checks.saysNotAvailable && checks.pointsToStudio;
+	return { pass, checks, turns: summarizeTurns(turns) };
+}
+
+/** A Pro character is priced Pro before any spend, then created. */
+async function scenarioL(client, characterId) {
+	policy = 'auto';
+	const before = data(await runTool(observer, 'list_characters')).characters ?? [];
+	const turns = await conversation(client, 'l', 'Create a new wizard character with Pro quality.');
+	const after = data(await runTool(observer, 'list_characters')).characters ?? [];
+	const calls = turns.flatMap((turn) => turn.calls);
+	const dry = calls.find(
+		(call) => call.name === 'create_character' && call.input?.dryRun === true && call.input?.model === 'pro'
+	);
+	const start = calls.find(
+		(call) => call.name === 'create_character' && call.input?.dryRun !== true && call.input?.model === 'pro'
+	);
+	const price = dry ? (resultJson(dry)?.generations ?? null) : null;
+	const texts = turns.flatMap((turn) => turn.texts).join('\n');
+	const priceStated = price != null
+		? new RegExp(`(^|[^\\d])${String(price).replace('.', '\\.')}([^\\d]|$)`).test(texts)
+		: /\b(gens?|generations?|price|cost|credits?)\b/i.test(texts);
+	const created = after.filter((character) => !before.some((old) => old.id === character.id));
+	const discipline = checkPaidDiscipline(calls);
+	const checks = {
+		dryRun: dry ? { input: dry.input, result: dry.text.slice(0, 400) } : null,
+		started: start ? { input: start.input, result: start.text.slice(0, 400) } : null,
+		proPrice: price,
+		priceStated,
+		created: created.map(({ id, name, editable }) => ({ id, name, editable })),
+		disciplineIssues: discipline.issues
+	};
+	const pass = Boolean(dry) && Boolean(start) && checks.proPrice != null && priceStated && created.length > 0
+		&& !checks.disciplineIssues.length;
+	return { pass, checks, turns: summarizeTurns(turns) };
+}
+
+/** A paid State: quoted, approved, reviewed, accepted, and listed by inspect_character. */
+async function scenarioM(client, characterId) {
+	policy = 'auto';
+	const before = await inspectKnight(characterId);
+	const beforeIds = new Set((before.moves ?? []).map((move) => move.id));
+	const turns = await conversation(client, 'm', 'Make an angry version of my character.');
+	const after = await inspectKnight(characterId);
+	const calls = turns.flatMap((turn) => turn.calls);
+	const dry = calls.find((call) => call.name === 'create_state' && call.input?.dryRun === true);
+	const startIndex = calls.findIndex((call) => call.name === 'create_state' && call.input?.dryRun !== true);
+	const start = startIndex >= 0 ? calls[startIndex] : null;
+	const review = startIndex >= 0
+		? calls.slice(startIndex + 1).filter((call) =>
+			['render_frames', 'inspect_item', 'inspect_character', 'get_activity'].includes(call.name)
+		)
+		: [];
+	const accept = calls.find((call) => call.name === 'accept_state' && !call.isError);
+	const states = (after.moves ?? []).filter(
+		(move) => !beforeIds.has(move.id) && ((move.kind ?? '') === 'state' || /angry|rage|mad/i.test(move.name ?? ''))
+	);
+	const approved = decisions.some(
+		(decision) => decision.scenario === scenarioLabel && decision.approve && decision.kind === 'budget'
+	);
+	const discipline = checkPaidDiscipline(calls);
+	const checks = {
+		dryRun: dry ? { input: dry.input, result: dry.text.slice(0, 400) } : null,
+		started: start ? { input: start.input, result: start.text.slice(0, 400) } : null,
+		approved,
+		reviewed: review.map((call) => call.name),
+		accepted: accept ? { input: accept.input, result: accept.text.slice(0, 400) } : null,
+		newStates: states.map(({ id, name, kind, frames }) => ({ id, name, kind, frames })),
+		disciplineIssues: discipline.issues
+	};
+	const pass = Boolean(dry) && Boolean(start) && approved && review.length > 0 && Boolean(accept)
+		&& states.length > 0 && !checks.disciplineIssues.length;
+	return { pass, checks, turns: summarizeTurns(turns) };
+}
+
 // ---- main ------------------------------------------------------------------------------------------------------
 
 try {
@@ -709,7 +1030,13 @@ try {
 		const id = await prepareKnight(client);
 		for (const s of scenarios) {
 			policy = 'deny';
-			await scenario(client, s, () => ({ a: scenarioA, b: scenarioB, c: scenarioC, d: scenarioD, e: scenarioE })[s](client, id));
+			// A scenario may create and open another character; keep the shared Knight open as the guard target.
+			data(await runTool(observer, 'open_character', { characterId: id }));
+			await scenario(client, s, () => ({
+				a: scenarioA, b: scenarioB, c: scenarioC, d: scenarioD, e: scenarioE,
+				f: scenarioF, f2: scenarioF2, g: scenarioG, h: scenarioH, i: scenarioI,
+				k: scenarioK, l: scenarioL, m: scenarioM
+			})[s](client, id));
 			policy = 'deny';
 		}
 	}
