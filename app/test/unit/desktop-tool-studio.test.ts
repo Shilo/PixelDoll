@@ -390,6 +390,19 @@ test('setting handedness refuses non-held items and reports the saved outfit cha
 	await expect(callTool('set_item_handedness', args, signal)).resolves.toMatchObject({
 		data: { twoHanded: false, changed: true, saved: false, unequipped: [] }
 	});
+
+	doc.items = { main_hand: held.id };
+	toggleTwoHanded.mockImplementationOnce(() => {
+		held.hides = ['off_hand'];
+		delete view.items.main_hand; // A temporary preview can hide the target without taking it off.
+		return true;
+	});
+	save.mockImplementationOnce(async () => {
+		doc.id = 'rig-newly-open';
+	});
+	await expect(callTool('set_item_handedness', args, signal)).resolves.toMatchObject({
+		data: { twoHanded: null, changed: true, saved: false, unequipped: [] }
+	});
 });
 
 test('identity edits select one saved target and preserve the transaction guard', async () => {

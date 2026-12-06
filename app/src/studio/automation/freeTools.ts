@@ -1042,24 +1042,23 @@ export const freeTools: Record<string, ToolHandler> = {
 		const requested = args.twoHanded === true;
 		const changed = toggleTwoHanded(item.id, requested);
 		const unequipped = Object.entries(before).flatMap(([slot, itemId]) =>
-			itemId && view.items[slot] !== itemId ? [{ slot, itemId }] : []
+			itemId && view.items[slot] !== itemId && (itemId !== item.id || doc.items[slot] !== itemId)
+				? [{ slot, itemId }]
+				: []
 		);
 		const persistence = await saved();
-		const current = editing(id).project.manifest;
-		const savedItem = current.items.find(({ id }) => id === item.id);
-		if (!savedItem)
-			throw new AgentError(
-				'The held item is no longer in the Wardrobe. Check inspect_character.',
-				'not_found'
-			);
-		const actual = itemHandedness(current, savedItem);
+		const current = doc.id === id && !openingProjectId() ? store.project?.manifest : undefined;
+		const savedItem = current?.items.find(({ id }) => id === item.id);
+		const actual = current && savedItem ? itemHandedness(current, savedItem) : null;
 		return {
 			data: {
 				characterId: id,
 				itemId: item.id,
 				twoHanded: actual,
 				changed,
-				unequipped: unequipped.filter(({ slot, itemId }) => view.items[slot] !== itemId),
+				unequipped: current
+					? unequipped.filter(({ slot, itemId }) => view.items[slot] !== itemId)
+					: unequipped,
 				saved: persistence.saved && actual === requested
 			}
 		};
