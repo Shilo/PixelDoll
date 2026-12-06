@@ -1,6 +1,6 @@
 # Cloud Sync iteration status
 
-Updated 2026-12-05. Release verification is on `test/cloud-sync-multidevice`.
+Updated 2026-12-06.
 
 ## Current phase
 
@@ -8,6 +8,12 @@ Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub 
 PixelDoll 2.1.12 enabled Google Drive and GitHub on the public site. PixelDoll 2.1.13 added Safari sign-in recovery. PixelDoll 2.1.14 added an opt-in Dropbox pilot while the production application awaits approval. PixelDoll 2.1.15 reopens the Cloud Sync database after an unexpected browser close. The app uses the verified Google OAuth branding, and all three providers passed authenticated smoke tests on the deployed site.
 
 The [owner checklist](owner-checklist.md) tracks the completed rollout and remaining provider checks. Physical verification on Safari and installed iOS is deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
+
+## Cloud recovery release on 2026-12-06
+
+PixelDoll 2.1.23 added **Settings → Trash → Recover from cloud**. On the deployed site, a disposable Dropbox character recovered a deleted item, a deleted State and the full character after its local Trash entry was removed. All three recoveries reached a second browser profile. A local library backup skipped an identical character, rejected a corrupt ZIP and restored changed content as a separate copy. The original test character remained intact. [Pages deployment](https://github.com/Shilo/PixelDoll/actions/runs/47625614377)
+
+Google Drive and GitHub passed authenticated backup and sync checks on the deployed site before this release. Their new Trash recovery flows passed automated adapter tests with simulated services. Authenticated Trash recovery on those two providers remains to be checked.
 
 ## Production candidate verification on 2026-12-05
 

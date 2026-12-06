@@ -54,6 +54,43 @@ describe('sync engine', () => {
 		expect(await desktop.engine.recover(C, review.head, version, action)).toBe('stale');
 	});
 
+	it('refuses recovery when a listed device becomes unreadable during the download', async () => {
+		const { remote, desktop, phone } = await pair();
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		const review = (await phone.engine.recoveryVersions(C, 0))!;
+		const path = 'devices/' + 'f'.repeat(32) + '.json';
+		const read = phone.library.blob.bind(phone.library);
+		vi.spyOn(phone.library, 'blob').mockImplementationOnce(async (hash) => {
+			await remote.put(path, new TextEncoder().encode('{}'));
+			return read(hash);
+		});
+		const get = remote.get.bind(remote);
+		const delayed = vi.spyOn(remote, 'get').mockImplementation((key) => {
+			return key === path ? Promise.resolve(null) : get(key);
+		});
+		expect(
+			await phone.engine.recover(C, review.head, review.versions[0].id, { kind: 'character' })
+		).toBe('stale');
+		expect(phone.library.get(C)).toBeUndefined();
+		delayed.mockRestore();
+	});
+
+	it('refuses recovery when the reviewed character loses a known device head', async () => {
+		const { remote, desktop, phone } = await pair();
+		desktop.library.remove(C);
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		const review = (await phone.engine.recoveryVersions(C, 0))!;
+		const state = (await desktop.store.get<{ device: string }>('kv', `state:${desktop.account}`))!;
+		await remote.put(`devices/${state.device}.json`, new TextEncoder().encode('{'));
+		expect(
+			await phone.engine.recover(C, review.head, review.versions[0].id, { kind: 'character' })
+		).toBe('stale');
+		expect(phone.library.get(C)).toBeUndefined();
+	});
+
 	it('keeps competing revivals as complete versions instead of combining their items', async () => {
 		const { desktop, phone } = await pair();
 		edit(desktop, (value) => {

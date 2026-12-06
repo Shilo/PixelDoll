@@ -681,8 +681,47 @@ test('a synced revival keeps the different Trash snapshot as well as local recei
 		gens: [unrelated, { draft: { ...draft.draft, spec: { id: 'hat_2_2' } } }]
 	});
 	expect(saved.projects.get('m3-drafts')).toEqual({ id: 'm3-drafts', drafts: [devDraft] });
-	expect(saved.projects.get(trash.id)).toEqual(trash);
+	expect(saved.projects.get(trash.id)).toMatchObject({ retainedAfterRevival: true });
+	expect(saved.projects.get(trash.id)).not.toHaveProperty('drafts');
 });
+
+test.each(['restore', 'delete', 'expire'])(
+	'a retained pre-revival snapshot cannot claim a newer Trash entry on %s',
+	async (operation) => {
+		const { record } = await withHistory();
+		const parent = deletedEntry({
+			kind: 'character',
+			record,
+			name: 'Original',
+			context: '',
+			scope: {}
+		});
+		saved.projects.set(parent.id, parent);
+		const pulled = { ...record, manifest: { ...record.manifest, name: 'Revived' } };
+		expect(await pixeldollLibrary.apply(record.id, undefined, pulled, new Map())).toBe(true);
+		const child = deletedEntry({
+			kind: 'items',
+			record: pulled,
+			name: 'Hat',
+			context: 'Revived',
+			scope: { itemIds: ['hat'] }
+		});
+		saved.projects.set(child.id, child);
+		if (operation === 'restore') {
+			const copy = await restoreCharacter(parent.id, { copyName: (name) => `${name} copy` });
+			expect(copy.id).not.toBe(record.id);
+		} else if (operation === 'delete') {
+			await deleteForever(parent.id);
+		} else {
+			const retained = saved.projects.get(parent.id) as typeof parent;
+			retained.deletedAt = new Date(Date.now() - KEEP_MS - 1000).toISOString();
+			const expired = pruneKeys([...saved.projects.values()]);
+			expect(expired).toContain(parent.id);
+			for (const id of expired) saved.projects.delete(id);
+		}
+		expect(saved.projects.get(child.id)).toEqual(child);
+	}
+);
 
 test('cloud revival consumes an identical Trash snapshot after restoring its local data', async () => {
 	const record = await stored();

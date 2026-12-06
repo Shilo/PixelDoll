@@ -477,7 +477,8 @@ export class Engine {
 			| { kind: 'copy'; apply: (before: unknown, id: string) => unknown }
 	): Promise<RecoveryResult> {
 		if (!this.writes || !safeRecord.test(record) || !hex.test(revision)) return 'stale';
-		const { heads } = await this.recoveryHeads();
+		const { heads, blocked } = await this.recoveryHeads(record);
+		if (blocked) return 'stale';
 		const head = await this.recoveryHead(record, heads.get(record));
 		const meta = this.state.records[record];
 		if (!head || head.id !== reviewedHead || meta?.applying || meta?.base !== head.id)
@@ -518,8 +519,9 @@ export class Engine {
 
 		// Recheck the publication after potentially slow downloads. A later remote edit still goes
 		// through the normal merge. The local character, deletion intent and blobs commit together.
-		const { heads: latest } = await this.recoveryHeads();
-		if ((await this.recoveryHead(record, latest.get(record)))?.id !== head.id) return 'stale';
+		const { heads: latest, blocked: changed } = await this.recoveryHeads(record);
+		if (changed || (await this.recoveryHead(record, latest.get(record)))?.id !== head.id)
+			return 'stale';
 		if (action.kind === 'copy' && latest.has(target)) return 'alreadyCopied';
 		try {
 			const applied = await this.library.apply(
@@ -539,18 +541,33 @@ export class Engine {
 		}
 	}
 
-	private async recoveryHeads() {
+	private async recoveryHeads(record?: string) {
 		this.state = await this.load();
+		const knownDevices = new Set(
+			record
+				? Object.entries(this.state.devices)
+						.filter(([, file]) => file.heads && Object.hasOwn(file.heads, record))
+						.map(([path]) => path)
+				: []
+		);
 		this.formatChecked = false;
 		this.dag.clear();
 		this.art.clear();
 		this.failures.clear();
 		await this.remote.refresh?.();
 		let incomplete = false;
+		let blocked = false;
 		const heads = (await this.checkFormat())
 			? new Map<string, Set<string>>()
-			: await this.pull(() => (incomplete = true));
-		return { heads, incomplete };
+			: await this.pull((path, missing, invalidRecord) => {
+					incomplete = true;
+					// Retry unstable listings and degraded heads that previously covered this character.
+					// Unrelated malformed files still leave independently verified history recoverable.
+					blocked ||=
+						missing ||
+						(knownDevices.has(path) && (invalidRecord === undefined || invalidRecord === record));
+				});
+		return { heads, incomplete, blocked };
 	}
 
 	private async recoveryHead(record: string, ids?: ReadonlySet<string>) {
@@ -729,7 +746,9 @@ export class Engine {
 
 	// ---- pull: read changed heads files, then the head revisions this device lacks ----
 
-	private async pull(onIncomplete?: () => void) {
+	private async pull(
+		onIncomplete?: (path: string, missing: boolean, invalidRecord?: string) => void
+	) {
 		const state = this.state,
 			heads = new Map<string, Set<string>>();
 		const listed = await this.remote.list('devices/');
@@ -753,7 +772,7 @@ export class Engine {
 			if (!file || file.etag !== entry.etag || (entry.path === mine && unlisted)) {
 				const bytes = (entry.path === mine && unlisted) || (await this.remote.get(entry.path));
 				if (!bytes) {
-					onIncomplete?.();
+					onIncomplete?.(entry.path, true);
 					continue; // listed but gone: next time
 				}
 				try {
@@ -762,7 +781,7 @@ export class Engine {
 					if (json.format !== FORMAT)
 						throw new SyncError('update', 'A device uses a newer PixelDoll.');
 					const previous = file;
-					if (json.heads == null) onIncomplete?.();
+					if (json.heads == null) onIncomplete?.(entry.path, false);
 					file = { etag: entry.etag, heads: json.heads ?? {} };
 					if (
 						this.writes &&
@@ -773,7 +792,7 @@ export class Engine {
 						this.verifyRemote(); // A restored snapshot can still contain our heads file.
 				} catch (error) {
 					if (error instanceof SyncError) throw error;
-					onIncomplete?.();
+					onIncomplete?.(entry.path, false);
 					if (this.writes && entry.path === mine && state.devices[mine]) {
 						if (!(await this.remote.get(MARKER))) throw folderGone();
 						delete state.devices[mine];
@@ -784,12 +803,12 @@ export class Engine {
 				state.devices[entry.path] = file;
 			}
 			if (!file.heads || typeof file.heads !== 'object' || Array.isArray(file.heads)) {
-				onIncomplete?.();
+				onIncomplete?.(entry.path, false);
 				continue;
 			}
 			for (const [record, rev] of Object.entries(file.heads)) {
 				if (!safeRecord.test(record) || typeof rev !== 'string' || !hex.test(rev)) {
-					onIncomplete?.();
+					onIncomplete?.(entry.path, false, record);
 					continue;
 				}
 				if (!heads.has(record)) heads.set(record, new Set());

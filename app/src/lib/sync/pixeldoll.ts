@@ -56,7 +56,9 @@ const formatNumber = (format: unknown) =>
 class Refused extends Error {}
 
 const revivedCharacters = (records: readonly unknown[], id: string) =>
-	listEntries(records).filter((entry) => entry.kind === 'character' && entry.projectId === id);
+	listEntries(records).filter(
+		(entry) => entry.kind === 'character' && entry.projectId === id && !entry.retainedAfterRevival
+	);
 
 function setupRegistrations(record: StoredProject) {
 	const base = record.manifest.items.find(({ id }) => id === record.manifest.rig.baseItem);
@@ -325,8 +327,14 @@ export const pixeldollLibrary: Library = {
 						const version = stableStringify(syncedBody(pulled));
 						// A cloud revival can predate an edit made on this device before deletion.
 						// Keep that Trash snapshot available as a copy after the shared character returns.
-						for (const entry of revived)
+						for (const entry of revived) {
 							if (stableStringify(syncedBody(entry.before)) === version) projects.delete(entry.id);
+							else {
+								// Its drafts are back on the live character and must not be restored a second time.
+								const { drafts: _drafts, ...snapshot } = entry;
+								projects.put({ ...snapshot, retainedAfterRevival: true }, entry.id);
+							}
+						}
 					}
 					projects.put(updated, id);
 					projects.delete(deletionKey);
