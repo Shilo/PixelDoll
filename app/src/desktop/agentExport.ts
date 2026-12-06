@@ -72,8 +72,12 @@ async function approvedZipFolder(destination: Destination, replay: boolean) {
 	return status.id;
 }
 
-export const recoverExportZip = (grantId: string, request: ExportRequest) =>
-	recoverZip('export', grantId, request);
+export async function recoverExportZip(grantId: string, request: ExportRequest) {
+	const receipt = await recoverZip('export', grantId, request);
+	if (!receipt) return null;
+	const { backup: _backup, ...delivery } = receipt;
+	return delivery;
+}
 
 export async function recoverBackupZip(grantId: string, request: ExportRequest) {
 	const receipt = await recoverZip('backup', grantId, request);
