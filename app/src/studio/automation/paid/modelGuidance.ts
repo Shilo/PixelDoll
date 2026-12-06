@@ -100,17 +100,18 @@ const workflows = {
 		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items that follow a joint show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.'
 } satisfies Record<Kind, string>;
 
-/** Approximate USD beside a generation count, with its basis. An unknown plan gets no number. */
-export function accountUsd(generations: number) {
-	const quote = approxUsd(generations, app.balance);
+/** Approximate USD beside a generation count, with its basis. An unknown plan gets no number. `checks` counts the joint
+ *  checks included in `generations`, which USD credits bill at their own rate. */
+export function accountUsd(generations: number, checks = 0) {
+	const quote = approxUsd(generations, app.balance, checks);
 	return quote
 		? { usd: quote.usd, usdBasis: quote.basis }
 		: { usd: undefined, usdBasis: 'unknown' as const };
 }
 
 /** The account's approximate USD as JSON fields under `key`, omitting the number when the plan is unknown. */
-export function usdFields(generations: number, key: 'approxUsd' | 'approxMaxUsd') {
-	const { usd, usdBasis } = accountUsd(generations);
+export function usdFields(generations: number, key: 'approxUsd' | 'approxMaxUsd', checks = 0) {
+	const { usd, usdBasis } = accountUsd(generations, checks);
 	return { ...(usd !== undefined && { [key]: usd }), usdBasis };
 }
 

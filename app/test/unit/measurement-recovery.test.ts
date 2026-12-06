@@ -613,7 +613,7 @@ test('a rig change at the publication transaction preserves the current record w
 test('review is API-free and finds only exact cached raw-frame checks with honest estimates', async () => {
 	const f = await fixture(),
 		plan = await measurementRecoveryPlan('rig-recover', f.spec);
-	expect(plan).toMatchObject({ recordIds: f.lostIds.sort(), checks: 8, gens: 0.8, usd: 0.04104 });
+	expect(plan).toMatchObject({ recordIds: f.lostIds.sort(), checks: 8, gens: 0.8, usd: 0.044 });
 	expect(plan.rawHashes).toHaveLength(2);
 	expect(f.enqueue).not.toHaveBeenCalled();
 	expect(f.posts()).toBe(0);

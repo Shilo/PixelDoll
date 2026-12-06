@@ -3,6 +3,7 @@ import { sha256 } from '../lib/image/hash.ts';
 import { invoke, type DesktopRendererBuild } from './native.ts';
 import { GRANT_DURATION_MS, type Grant } from '../studio/automation/paid/ledger.ts';
 import type { JobRec } from '../lib/pixellab/queue.ts';
+import { creditChargeGens } from '../lib/pixellab/plans.ts';
 
 export type SpendingAudit =
 	| { kind: 'auto' | 'manual'; at: number; client: string; maximum: number; used: number }
@@ -184,11 +185,15 @@ export function chargedForOperation(maximum: number, postCount: number, jobs: re
 			(job) =>
 				job.costUnknown ||
 				!['done', 'failed', 'canceled'].includes(job.state) ||
-				(job.state !== 'done' && job.gens === 0 && !job.paidRefusal)
+				(job.state !== 'done' && job.gens === 0 && job.usd === 0 && !job.paidRefusal)
 		)
 	)
 		return maximum;
-	// Amounts exchanged with the durable ledger are exact hundredths.
-	const used = submitted.reduce((total, job) => total + job.gens, 0);
+	// Amounts exchanged with the durable ledger are exact hundredths. Work paid with USD credits reports no generations, so
+	// its charge counts at the rates its quote used.
+	const used = submitted.reduce(
+		(total, job) => total + job.gens + (job.usd ? creditChargeGens(job.usd, job.endpoint) : 0),
+		0
+	);
 	return used === 0 ? 0 : Math.min(maximum, Math.ceil(used * 100 - 1e-9) / 100);
 }

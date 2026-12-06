@@ -2,6 +2,9 @@ import { expect, test, vi } from 'vitest';
 import {
 	accountTier,
 	approxUsd,
+	CREDIT_USD_PER_CHECK,
+	CREDIT_USD_PER_GENERATION,
+	EST,
 	PLAN_JOB_LIMITS,
 	localizedPlanRestriction,
 	planMayExplain,
@@ -441,4 +444,27 @@ test('approximate USD follows the charge basis and never guesses an unknown plan
 	expect(approxUsd(dress, balance('Tier 3'))).toEqual({ usd: 0.05, basis: 'plan' });
 	expect(approxUsd(dress, balance('Enterprise', 'enterprise'))).toBeNull();
 	expect(approxUsd(dress, null)).toBeNull();
+});
+
+test('USD credits price joint checks at their own ceiling; a plan keeps 0.1 generation each', () => {
+	const credits: Balance = {
+		credits: { type: 'usd', usd: 5 },
+		subscription: { type: 'generations', status: 'none', plan: null, generations: 0, total: 0 }
+	};
+	// The highest of 146 live check receipts on a credit-paid account.
+	expect(CREDIT_USD_PER_CHECK).toBeGreaterThanOrEqual(0.005443);
+	const checkOnly = approxUsd(12 * EST, credits, 12);
+	expect(checkOnly?.basis).toBe('credits');
+	expect(checkOnly!.usd).toBeCloseTo(12 * CREDIT_USD_PER_CHECK, 10);
+	expect(checkOnly!.usd).toBeGreaterThan(12 * 0.005443);
+	// A move: 4 generations of renders and motion plus 20 checks.
+	expect(approxUsd(4 + 20 * EST, credits, 20)!.usd).toBeCloseTo(
+		4 * CREDIT_USD_PER_GENERATION + 20 * CREDIT_USD_PER_CHECK,
+		10
+	);
+	// Generation plans are unchanged: Tier 3 is $50 for 10,000 generations, checks included.
+	expect(approxUsd(4 + 20 * EST, balance('Tier 3'), 20)).toEqual(
+		approxUsd(4 + 20 * EST, balance('Tier 3'))
+	);
+	expect(approxUsd(4 + 20 * EST, balance('Tier 3'), 20)!.usd).toBeCloseTo(0.03, 10);
 });

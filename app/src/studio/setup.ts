@@ -122,8 +122,8 @@ const completed = () =>
 			.map((job) => job.requestHash)
 	);
 /** Joint checks `plan` still buys: one for each frame with no completed check. */
-async function jointCheckGens(plan: SetupPlan, done: Set<string>): Promise<number> {
-	let gens = 0;
+async function jointChecks(plan: SetupPlan, done: Set<string>): Promise<number> {
+	let checks = 0;
 	for (const image of plan.frames.values()) {
 		const check = routes.estimateSkeleton(png(await b64(skeletonInput(image).image)));
 		if (done.has((await requestIdentity(check)).requestHash)) continue;
@@ -133,9 +133,9 @@ async function jointCheckGens(plan: SetupPlan, done: Set<string>): Promise<numbe
 				'A joint check stopped at PixelLab. Review it in Activity before trying setup again.',
 				'setup.errors.checkStopped'
 			);
-		gens += EST;
+		checks++;
 	}
-	return gens;
+	return checks;
 }
 /** API-free: what resuming this stopped setup still buys, priced from the request cache: a joint check for each frame with
  *  no completed check, and the registration when it has none. Completed requests are reused, never bought again. */
@@ -147,7 +147,7 @@ export async function setupResumeGens(spec: SetupSpec): Promise<number> {
 
 async function setupRemainingGens(project: Project, plan: SetupPlan, spec: SetupSpec) {
 	const done = completed();
-	let gens = await jointCheckGens(plan, done);
+	let gens = (await jointChecks(plan, done)) * EST;
 	if (!done.has((await requestIdentity(await registration(project, plan, spec))).requestHash))
 		gens += STANDING_REGISTRATION_GENS;
 	return +gens.toFixed(2);
@@ -199,9 +199,12 @@ export async function setupRegistrationStuck(spec: SetupSpec): Promise<boolean> 
 
 /** API-free: what a new setup would charge now. Completed joint checks are reused; the registration always sends, as a new
  *  setup has a new seed. */
-export async function setupGens(plan: SetupPlan): Promise<number> {
-	return +((await jointCheckGens(plan, completed())) + STANDING_REGISTRATION_GENS).toFixed(2);
+/** What a setup buys: its joint checks (counted apart, as USD credits bill them at their own rate) and registration. */
+export async function setupQuote(plan: SetupPlan): Promise<{ gens: number; checks: number }> {
+	const checks = await jointChecks(plan, completed());
+	return { gens: +(checks * EST + STANDING_REGISTRATION_GENS).toFixed(2), checks };
 }
+export const setupGens = async (plan: SetupPlan) => (await setupQuote(plan)).gens;
 
 /** Edit the local generation description without registering again. Returns the previous text for undo. */
 export async function saveLooks(

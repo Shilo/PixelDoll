@@ -1,4 +1,5 @@
 import { LocalizedError, message } from '../../../lib/message.ts';
+import { EST } from '../../../lib/pixellab/plans.ts';
 import { DEFAULT_MOVE } from '../../../lib/rig/rig.ts';
 import {
 	openingCreationSettings,
@@ -211,6 +212,10 @@ export async function statePlan(args: Args): Promise<Planned> {
 			}),
 			targetId: id,
 			maximum: cost.maxGenerations,
+			// Measuring the drawn facings and fitting worn items' joints are joint checks only.
+			checks: Math.round(
+				((prepared.measureJoints ?? 0) + (prepared.jointFit?.quote.generations ?? 0)) / EST
+			),
 			tier: 0,
 			price: {
 				stateId: id,

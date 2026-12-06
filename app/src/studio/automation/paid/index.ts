@@ -904,7 +904,7 @@ function handler(
 		const price = {
 			...plan.price,
 			maxGenerations: plan.maximum,
-			...usdFields(plan.maximum, 'approxMaxUsd'),
+			...usdFields(plan.maximum, 'approxMaxUsd', plan.checks),
 			quote
 		};
 		// A fresh server-made id for this start, so small models never invent sequential ones. Starts still accept any v4 id.
@@ -966,7 +966,7 @@ function handler(
 					id: crypto.randomUUID(),
 					purpose: plan.purpose,
 					generations: maximum,
-					usd: accountUsd(maximum).usd,
+					usd: accountUsd(maximum, plan.checks).usd,
 					clientLabel: 'AI app',
 					singleUse: true
 				},
