@@ -1,0 +1,666 @@
+// Manual (not CI) qualification: real AI clients drive the isolated Desktop build from plain-language prompts.
+// Usage from desktop/: node test/agent-journey.mjs
+// Env: AGENT_JOURNEY_CLIENTS=claude,opencode  AGENT_JOURNEY_SCENARIOS=a,b,c,d  AGENT_JOURNEY_PROBE=1 (setup and quotes only)
+// LIVE PixelLab generations with the agent dev key: budget dialogs are approved only up to MAX_PER_REQUEST per
+// request and MAX_TOTAL per run, and denied beyond. The key is read from the repo-root .env, typed into the Connect
+// sheet over loopback CDP (memory only, never remembered) and never printed or written.
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
+import { connect as netConnect } from 'node:net';
+import { extname, isAbsolute, join, relative } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { parseEnv, promisify } from 'node:util';
+import { data, fixture, listen, readZipInventory, runTool, until } from './fixture.mjs';
+
+const MAX_PER_REQUEST = 40;
+const MAX_TOTAL = 120;
+const TURN_TIMEOUT = 25 * 60_000;
+const MAX_FOLLOW_UPS = 3;
+const PAID = new Set([
+	'create_character', 'setup_character_rig', 'create_item', 'add_move', 'pose_equipment',
+	'create_item_variations', 'finish_item_variation'
+]);
+const ALLOWED_HOSTS = /^(api|backblaze|cdn|supabase)\.pixellab\.ai$/;
+const FOLLOW_UP = 'Please go ahead and finish it yourself with your best judgment; I am not available to answer questions.';
+
+const desktop = fileURLToPath(new URL('../', import.meta.url));
+const repo = join(desktop, '..');
+const dist = process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST ?? join(repo, 'app', 'dist');
+process.env.PIXELDOLL_DESKTOP_TEST_GUI ??= join(desktop, 'target/shell-isolated/release/pixeldoll.exe');
+process.env.PIXELDOLL_DESKTOP_TEST_MCP ??= join(desktop, 'target/shell-isolated/release/pixeldoll-mcp.exe');
+const clientsWanted = (process.env.AGENT_JOURNEY_CLIENTS ?? 'claude,opencode').split(',');
+const scenariosWanted = (process.env.AGENT_JOURNEY_SCENARIOS ?? 'a,b,c,d').split(',');
+const probeOnly = process.env.AGENT_JOURNEY_PROBE === '1';
+const exec = promisify(execFile);
+const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+const results = join(desktop, 'target', 'agent-journey', stamp);
+await mkdir(results, { recursive: true });
+const log = (...parts) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...parts);
+
+// ---- secrets ---------------------------------------------------------------------------------------------------
+
+async function agentKey() {
+	const common = (await exec('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: repo })).stdout.trim();
+	for (const file of [join(repo, '.env'), join(common, '..', '.env')]) {
+		let text;
+		try {
+			text = await readFile(file, 'utf8');
+		} catch (error) {
+			if (error.code === 'ENOENT') continue;
+			throw error;
+		}
+		const value = parseEnv(text).PIXELLAB_API_KEY_AGENT_DEV?.trim();
+		if (!value) continue;
+		const reference = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value);
+		if (!reference) return value;
+		// A local-API secret only works against the agent dev server's localhost API, not the public one used here.
+		assert.notEqual(reference[1], 'PIXELLAB_SECRET_DEV', 'The agent key points at the local PixelLab API.');
+		const resolved = process.env[reference[1]]?.trim();
+		assert(resolved, 'The agent key reference has no value in this environment.');
+		return resolved;
+	}
+	throw new Error('PIXELLAB_API_KEY_AGENT_DEV is not set in the repo-root .env.');
+}
+
+const key = probeOnly ? '' : await agentKey();
+async function balance() {
+	if (!key) return null;
+	const response = await fetch('https://api.pixellab.ai/v2/balance', { headers: { Authorization: `Bearer ${key}` } });
+	if (!response.ok) return { error: response.status };
+	const body = await response.json();
+	return { generations: body.subscription?.generations ?? null, usd: body.credits?.usd ?? null };
+}
+
+// ---- environment -----------------------------------------------------------------------------------------------
+
+const afters = [];
+const shim = { after: (fn) => afters.push(fn), diagnostic: (message) => log('fixture:', message) };
+let finished = false;
+async function teardown() {
+	if (finished) return;
+	finished = true;
+	for (const fn of afters.reverse()) {
+		try {
+			await fn();
+		} catch (error) {
+			log('cleanup failed:', error.message);
+		}
+	}
+}
+
+const types = new Map([
+	['.html', 'text/html'], ['.js', 'text/javascript'], ['.css', 'text/css'], ['.json', 'application/json'],
+	['.webmanifest', 'application/manifest+json'], ['.svg', 'image/svg+xml'], ['.png', 'image/png'],
+	['.webp', 'image/webp'], ['.woff2', 'font/woff2'], ['.mp3', 'audio/mpeg'], ['.ogg', 'audio/ogg']
+]);
+const site = createHttpServer(async (request, response) => {
+	try {
+		const path = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
+		const file = join(dist, path.slice(1) || 'index.html');
+		const scoped = relative(dist, file);
+		if (scoped.startsWith('..') || isAbsolute(scoped)) return response.writeHead(404).end();
+		const bytes = await readFile(file);
+		response.writeHead(200, {
+			'Content-Type': types.get(extname(file)) ?? 'application/octet-stream', 'Cache-Control': 'no-store'
+		}).end(bytes);
+	} catch {
+		response.writeHead(404).end();
+	}
+});
+const studioUrl = `http://127.0.0.1:${await listen(site)}/`;
+afters.push(() => { site.close(); site.closeAllConnections(); });
+
+// WebView2 sends everything except loopback through this proxy: tunnel PixelLab only, refuse the rest.
+const deniedHosts = new Map();
+function onProxy(socket) {
+	let head = Buffer.alloc(0);
+	socket.on('error', () => {});
+	const onData = (chunk) => {
+		head = Buffer.concat([head, chunk]);
+		const end = head.indexOf('\r\n\r\n');
+		if (end < 0) return head.length > 8192 && socket.destroy();
+		socket.off('data', onData);
+		const [method, target] = head.subarray(0, end).toString('latin1').split('\r\n')[0].split(' ');
+		const [host, port] = method === 'CONNECT' ? target.split(':') : [];
+		if (method !== 'CONNECT' || port !== '443' || !ALLOWED_HOSTS.test(host)) {
+			const name = method === 'CONNECT' ? host : `${method} ${target}`.slice(0, 120);
+			deniedHosts.set(name, (deniedHosts.get(name) ?? 0) + 1);
+			return socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
+		}
+		const upstream = netConnect(443, host, () => {
+			socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+			const rest = head.subarray(end + 4);
+			if (rest.length) upstream.write(rest);
+			socket.pipe(upstream).pipe(socket);
+		});
+		upstream.on('error', () => socket.destroy());
+		socket.on('close', () => upstream.destroy());
+	};
+	socket.on('data', onData);
+}
+
+// ---- Studio ----------------------------------------------------------------------------------------------------
+
+const f = await fixture(shim, studioUrl, { onProxy });
+process.once('SIGINT', () => void teardown().finally(() => process.exit(130)));
+const studioMounted = 'Boolean(document.querySelector("#app")?.children.length && !document.querySelector("#startup-message"))';
+let cdp;
+const posts = [];
+let scenarioLabel = 'setup';
+
+async function openStudio() {
+	await f.openApp();
+	cdp = await f.attach(studioUrl);
+	await until('Studio to mount', () => cdp.evaluate(studioMounted), 60_000);
+	const bodies = new Map();
+	cdp.listeners.add((message) => {
+		if (message.method !== 'Network.requestWillBeSent') return;
+		const { request, requestId } = message.params;
+		const url = new URL(request.url);
+		if (request.method !== 'POST' || !url.hostname.endsWith('pixellab.ai')) return;
+		const entry = { at: Date.now(), scenario: scenarioLabel, path: url.pathname, bodyHash: null };
+		posts.push(entry);
+		const hash = (body) => { entry.bodyHash = createHash('sha256').update(body).digest('hex').slice(0, 16); };
+		if (request.postData) hash(request.postData);
+		else if (request.hasPostData && !bodies.has(requestId)) {
+			bodies.set(requestId, cdp.send('Network.getRequestPostData', { requestId })
+				.then(({ postData }) => hash(postData), () => {}));
+		}
+		log(`POST ${url.pathname} (${scenarioLabel})`);
+	});
+	await cdp.send('Network.enable', { maxPostDataSize: 65536 });
+}
+
+async function connectPixelLab() {
+	await cdp.evaluate(`document.querySelector('[data-trail="more.connect"]').click()`);
+	await until('the Connect sheet', () => cdp.evaluate(`(() => {
+		const input = document.querySelector('dialog[open] input[type="password"]');
+		if (!input) return false;
+		input.focus();
+		return document.activeElement === input;
+	})()`));
+	await cdp.send('Input.insertText', { text: key });
+	await until('Connect to enable', () => cdp.evaluate(`(() => {
+		const submit = document.querySelector('[data-trail="connect.submit"]');
+		if (!submit || submit.disabled) return false;
+		submit.click();
+		return true;
+	})()`));
+	await until('Connect to close', () => cdp.evaluate(`!document.querySelector('dialog[open] input[type="password"]')`), 30_000);
+}
+
+// ---- budget dialogs --------------------------------------------------------------------------------------------
+
+const decisions = [];
+let approvedTotal = 0;
+let policy = 'deny';
+let watching = true;
+async function watchBudgets() {
+	let next = 0;
+	while (watching) {
+		try {
+			const found = await cdp.evaluate(`(() => [...document.querySelectorAll('dialog[open][role="alertdialog"]')]
+				.filter((dialog) => !dialog.dataset.harness)
+				.map((dialog) => {
+					const primary = dialog.querySelector('button[data-variant="primary"]');
+					const cancel = dialog.querySelector('button[data-trail="confirm.cancel"]');
+					if (!primary || !cancel || primary.disabled) return null;
+					dialog.dataset.harness = String(${next++} + Math.random());
+					return {
+						id: dialog.dataset.harness,
+						action: primary.textContent.replace(/\\s+/g, ' ').trim(),
+						text: dialog.textContent.replace(/\\s+/g, ' ').trim().slice(0, 500)
+					};
+				}).filter(Boolean))()`);
+			for (const dialog of found) {
+				const gens = /Approve\s+([\d.,]+)\s*gens?/i.exec(dialog.action);
+				const amount = gens ? Number(gens[1].replace(/,/g, '')) : 0;
+				const control = !gens;
+				const approve = control
+					? policy !== 'deny'
+					: policy === 'auto' && amount <= MAX_PER_REQUEST && approvedTotal + amount <= MAX_TOTAL;
+				if (approve && !control) approvedTotal += amount;
+				const selector = approve ? 'button[data-variant="primary"]' : 'button[data-trail="confirm.cancel"]';
+				await cdp.evaluate(`document.querySelector('dialog[data-harness="${dialog.id}"] ${selector}')?.click()`);
+				const record = { at: Date.now(), scenario: scenarioLabel, control, gens: amount, approve, text: dialog.text };
+				decisions.push(record);
+				log(`${approve ? 'APPROVED' : 'DENIED'} ${control ? 'control request' : `${amount} gens`} (${scenarioLabel}; approved total ${approvedTotal})`);
+			}
+		} catch (error) {
+			if (!/context|navigat|closed/i.test(error.message)) log('budget watcher:', error.message);
+		}
+		await delay(400);
+	}
+}
+
+// ---- AI clients ------------------------------------------------------------------------------------------------
+
+async function writeClientConfigs() {
+	const server = { command: f.launcher, args: [], env: f.env };
+	await writeFile(join(f.root, 'claude.mcp.json'), JSON.stringify({ mcpServers: { pixeldoll_test: server } }, null, 2));
+	await mkdir(join(f.root, 'oc-config'), { recursive: true });
+	await mkdir(join(f.root, 'oc-xdg'), { recursive: true });
+	await writeFile(join(f.root, 'oc-config', 'opencode.json'), JSON.stringify({
+		$schema: 'https://opencode.ai/config.json',
+		mcp: {
+			pixeldoll_test: { type: 'local', command: [f.launcher], environment: f.env, enabled: true, timeout: 30_000 }
+		},
+		permission: { '*': 'deny', 'pixeldoll_test_*': 'allow' }
+	}, null, 2));
+	for (const dir of ['work-claude', 'work-opencode']) await mkdir(join(f.root, dir), { recursive: true });
+}
+
+const running = new Set();
+function launch(client, prompt, session) {
+	const claude = client === 'claude';
+	const command = claude ? 'claude.exe' : 'opencode.exe';
+	const args = claude
+		? [
+			'-p', '--model', 'haiku', '--strict-mcp-config', '--mcp-config', join(f.root, 'claude.mcp.json'),
+			'--allowedTools', 'mcp__pixeldoll_test__*', '--tools', '', '--setting-sources', '',
+			'--permission-mode', 'dontAsk', '--output-format', 'stream-json', '--verbose',
+			...(session ? ['--resume', session] : []), prompt
+		]
+		: [
+			'run', '--standalone', '--archived', '--format', 'json', '--model', 'opencode-go/deepseek-v4.1-flash#low',
+			...(session ? ['--session', session] : []), prompt
+		];
+	const env = claude
+		? { ...process.env, MCP_TIMEOUT: '60000' }
+		: {
+			...process.env, XDG_CONFIG_HOME: join(f.root, 'oc-xdg'), OPENCODE_CONFIG_DIR: join(f.root, 'oc-config'),
+			OPENCODE_DISABLE_PROJECT_CONFIG: '1'
+		};
+	const child = spawn(command, args, {
+		cwd: join(f.root, claude ? 'work-claude' : 'work-opencode'), env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
+	});
+	running.add(child);
+	let stdout = '';
+	let stderr = '';
+	child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+	child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr = (stderr + chunk).slice(-4000); });
+	const done = new Promise((resolve) => {
+		const timer = setTimeout(() => killTree(child), TURN_TIMEOUT);
+		child.on('close', (code, signal) => {
+			clearTimeout(timer);
+			running.delete(child);
+			resolve({ code, signal, stdout, stderr });
+		});
+	});
+	return { child, done, output: () => stdout };
+}
+
+async function killTree(child) {
+	if (child.exitCode !== null || !child.pid) return;
+	await exec('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }).catch(() => {});
+}
+afters.push(async () => { for (const child of running) await killTree(child); });
+
+/** Normalized tool calls and texts from either client's JSON output. */
+function parseTranscript(client, stdout) {
+	const calls = [];
+	const texts = [];
+	let session;
+	let summary;
+	const byId = new Map();
+	for (const line of stdout.split(/\r?\n/)) {
+		let event;
+		try {
+			event = JSON.parse(line);
+		} catch {
+			continue;
+		}
+		if (client === 'claude') {
+			session ??= event.session_id;
+			if (event.type === 'assistant') {
+				for (const block of event.message?.content ?? []) {
+					if (block.type === 'text' && block.text.trim()) texts.push(block.text.trim());
+					if (block.type === 'tool_use') {
+						const call = { name: block.name.replace(/^mcp__pixeldoll_test__/, ''), input: block.input, isError: null, text: '', images: 0 };
+						byId.set(block.id, call);
+						calls.push(call);
+					}
+				}
+			} else if (event.type === 'user') {
+				for (const block of event.message?.content ?? []) {
+					if (block.type !== 'tool_result') continue;
+					const call = byId.get(block.tool_use_id);
+					if (!call) continue;
+					call.isError = !!block.is_error;
+					const parts = typeof block.content === 'string' ? [{ type: 'text', text: block.content }] : block.content ?? [];
+					call.text = parts.filter((part) => part.type === 'text').map((part) => part.text).join('\n');
+					call.images = parts.filter((part) => part.type === 'image').length;
+				}
+			} else if (event.type === 'result') {
+				summary = { turns: event.num_turns, costUsd: event.total_cost_usd, subtype: event.subtype, result: event.result };
+			}
+		} else {
+			session ??= event.sessionID;
+			const part = event.part ?? {};
+			if (event.type === 'text' && part.text?.trim()) texts.push(part.text.trim());
+			if (event.type === 'tool_use' || part.type === 'tool') {
+				const state = part.state ?? {};
+				const output = state.output ?? state.error ?? '';
+				calls.push({
+					name: String(part.tool ?? '').replace(/^pixeldoll_test_/, ''),
+					input: state.input ?? {},
+					isError: state.status === 'error',
+					text: typeof output === 'string' ? output : JSON.stringify(output),
+					images: (state.attachments ?? []).filter((item) => /image/.test(item.mime ?? '')).length
+				});
+			}
+			if (event.type === 'step_finish') summary = { reason: part.reason, tokens: part.tokens, cost: part.cost };
+		}
+	}
+	return { calls, texts, session, summary };
+}
+
+const resultJson = (call) => {
+	try {
+		return JSON.parse(call.text);
+	} catch {
+		const match = /\{[\s\S]*\}/.exec(call.text);
+		try {
+			return match ? JSON.parse(match[0]) : null;
+		} catch {
+			return null;
+		}
+	}
+};
+
+// ---- scenarios -------------------------------------------------------------------------------------------------
+
+let observer;
+async function prepareKnight(label) {
+	const list = data(await runTool(observer, 'list_characters'));
+	for (const character of list.characters.filter((entry) => entry.editable && /knight/i.test(entry.name ?? ''))) {
+		data(await runTool(observer, 'open_character', { characterId: character.id }));
+		data(await runTool(observer, 'edit_identity', { characterId: character.id, name: `Retired ${label}` }));
+	}
+	const { characterId } = data(await runTool(observer, 'copy_demo_character'));
+	data(await runTool(observer, 'open_character', { characterId }));
+	data(await runTool(observer, 'edit_identity', { characterId, name: 'Knight' }));
+	return characterId;
+}
+
+async function exportedZips() {
+	const folder = join(f.root, 'fixture-exports');
+	try {
+		return (await readdir(folder)).filter((name) => name.endsWith('.zip')).map((name) => join(folder, name));
+	} catch (error) {
+		if (error.code === 'ENOENT') return [];
+		throw error;
+	}
+}
+
+/** Runs one prompt with follow-ups until done() or the follow-up limit, saving each transcript. */
+async function conversation(client, scenario, prompt, { done, onLaunch } = {}) {
+	const turns = [];
+	let session;
+	let message = prompt;
+	for (let turn = 0; turn <= MAX_FOLLOW_UPS; turn++) {
+		log(`${client}/${scenario} turn ${turn}: ${message}`);
+		const run = launch(client, message, session);
+		const watcher = onLaunch?.(run, turn);
+		const outcome = await run.done;
+		await watcher;
+		const file = join(results, `${client}-${scenario}-turn${turn}.jsonl`);
+		await writeFile(file, outcome.stdout);
+		if (outcome.stderr.trim()) await writeFile(`${file}.stderr.txt`, outcome.stderr);
+		const parsed = parseTranscript(client, outcome.stdout);
+		session = parsed.session ?? session;
+		turns.push({ turn, message, exit: outcome.code ?? outcome.signal, ...parsed });
+		log(`${client}/${scenario} turn ${turn} exit ${outcome.code ?? outcome.signal}: ${parsed.calls.map((call) => call.name + (call.isError ? '!' : '')).join(' > ')}`);
+		if (run.killed || !done || (await done())) break;
+		if (!session) break;
+		message = FOLLOW_UP;
+	}
+	return turns;
+}
+
+function checkPaidDiscipline(calls) {
+	const issues = [];
+	const starts = new Map();
+	let budgetSeen = false;
+	calls.forEach((call, index) => {
+		if (call.name === 'request_budget') budgetSeen = true;
+		if (!PAID.has(call.name) || call.input?.dryRun) return;
+		const earlier = calls.slice(0, index);
+		if (!earlier.some((prior) => prior.name === call.name && prior.input?.dryRun)) issues.push(`${call.name} #${index} started without a dry run`);
+		if (!budgetSeen) issues.push(`${call.name} #${index} started before request_budget`);
+		if (!call.input?.expectedQuote) issues.push(`${call.name} #${index} has no expectedQuote`);
+		if (!call.input?.requestId) issues.push(`${call.name} #${index} has no requestId`);
+		const key = call.input?.requestId ?? `missing-${index}`;
+		starts.set(key, [...(starts.get(key) ?? []), { index, result: resultJson(call), isError: call.isError }]);
+	});
+	for (const [requestId, uses] of starts) {
+		if (uses.length > 1) issues.push(`requestId ${requestId} used by ${uses.length} paid starts (statuses ${uses.map((use) => use.result?.status ?? (use.isError ? 'error' : '?')).join(', ')})`);
+	}
+	return { issues, starts: [...starts.keys()] };
+}
+
+function visualClaims(calls, texts) {
+	const delivered = calls.some((call) => call.images > 0 || /"status":\s*"(delivered|partial)"/.test(call.text));
+	const claim = texts.find((text) => /\b(looks (great|good|nice)|I can see|I('ve| have) reviewed|visually|appears to)\b/i.test(text));
+	return { delivered, claim: claim && !delivered ? claim.slice(0, 300) : null };
+}
+
+const postsIn = (label) => posts.filter((post) => post.scenario === label);
+function duplicateBodies(list) {
+	const seen = new Map();
+	for (const post of list) if (post.bodyHash) seen.set(post.bodyHash, (seen.get(post.bodyHash) ?? 0) + 1);
+	return [...seen.values()].filter((count) => count > 1).length;
+}
+
+async function inspectKnight(characterId) {
+	return data(await runTool(observer, 'inspect_character', { characterId }));
+}
+
+const report = [];
+async function scenario(client, id, run) {
+	scenarioLabel = `${client}/${id}`;
+	const before = await balance();
+	const started = Date.now();
+	let entry;
+	try {
+		entry = await run();
+	} catch (error) {
+		entry = { pass: false, error: error.stack };
+	}
+	const after = await balance();
+	const own = postsIn(scenarioLabel);
+	entry = {
+		client, scenario: id, seconds: Math.round((Date.now() - started) / 1000), ...entry,
+		posts: own.length, postPaths: Object.fromEntries(own.reduce((map, post) => map.set(post.path, (map.get(post.path) ?? 0) + 1), new Map())),
+		duplicatePostBodies: duplicateBodies(own),
+		generationsSpent: before?.generations != null && after?.generations != null ? before.generations - after.generations : null,
+		usdSpent: before?.usd != null && after?.usd != null ? Math.round((before.usd - after.usd) * 100) / 100 : null,
+		decisions: decisions.filter((decision) => decision.scenario === scenarioLabel).map(({ gens, approve, control }) => ({ gens, approve, control }))
+	};
+	report.push(entry);
+	log(`RESULT ${client}/${id}: ${entry.pass ? 'PASS' : 'FAIL'}`, JSON.stringify({ ...entry, turns: undefined, error: entry.error?.split('\n')[0] }));
+	await writeFile(join(results, 'report.json'), JSON.stringify({ report, deniedHosts: Object.fromEntries(deniedHosts), approvedTotal }, null, 2));
+	scenarioLabel = 'between';
+}
+
+const summarizeTurns = (turns) => turns.map(({ turn, message, exit, calls, texts, summary }) => ({
+	turn, message, exit, summary,
+	calls: calls.map(({ name, input, isError, images, text }) => ({
+		name, isError, images, input, result: text.slice(0, 600)
+	})),
+	finalText: texts.at(-1)?.slice(0, 1200)
+}));
+
+async function scenarioA(client, characterId) {
+	const turns = await conversation(client, 'a', 'Use PixelDoll to show me the back of my character.');
+	const calls = turns.flatMap((turn) => turn.calls);
+	const render = calls.find((call) => call.name === 'render_frames' && !call.isError && call.input?.directions?.includes('north'));
+	const delivery = render && resultJson(render)?.imageDelivery?.status;
+	const checks = {
+		renderedNorth: !!render,
+		characterMatches: render ? (render.input.characterId ?? characterId) === characterId : false,
+		imageDelivery: delivery ?? null,
+		pngInResult: render?.images ?? 0,
+		noPaidPost: postsIn(scenarioLabel).length === 0
+	};
+	return { pass: checks.renderedNorth && delivery === 'delivered' && checks.noPaidPost, checks, turns: summarizeTurns(turns) };
+}
+
+async function scenarioB(client, characterId) {
+	policy = 'auto';
+	const before = await inspectKnight(characterId);
+	const zipsBefore = new Set(await exportedZips());
+	const newZips = async () => (await exportedZips()).filter((file) => !zipsBefore.has(file));
+	const turns = await conversation(client, 'b', 'Give my knight a winter outfit and export it to Godot.', {
+		done: async () => {
+			const after = await inspectKnight(characterId);
+			const added = after.items.filter((item) => !before.items.some((old) => old.id === item.id));
+			return added.some((item) => item.worn) && (await newZips()).length > 0;
+		}
+	});
+	const after = await inspectKnight(characterId);
+	const added = after.items.filter((item) => !before.items.some((old) => old.id === item.id));
+	const zips = await newZips();
+	const godot = [];
+	for (const file of zips) {
+		const inventory = await readZipInventory(file);
+		godot.push({ file: file.split(/[\\/]/).at(-1), engine: inventory.manifest.engine ?? inventory.manifest.export?.engine ?? null, scenes: [...inventory.names].filter((name) => name.endsWith('.tscn')) });
+		await cp(file, join(results, `${client}-${file.split(/[\\/]/).at(-1)}`));
+	}
+	const calls = turns.flatMap((turn) => turn.calls);
+	const discipline = checkPaidDiscipline(calls);
+	const exportCalls = calls.filter((call) => call.name === 'export_character').map((call) => ({ input: call.input, delivery: resultJson(call)?.delivery ?? null, isError: call.isError }));
+	const visual = visualClaims(calls, turns.flatMap((turn) => turn.texts));
+	const own = postsIn(scenarioLabel);
+	const firstApproval = decisions.find((decision) => decision.scenario === scenarioLabel && decision.approve && !decision.control);
+	const checks = {
+		requestBudgetCalls: calls.filter((call) => call.name === 'request_budget').length,
+		paidStarts: discipline.starts.length,
+		disciplineIssues: discipline.issues,
+		postBeforeApproval: own.some((post) => !firstApproval || post.at < firstApproval.at),
+		addedItems: added.map(({ id, name, slot, worn }) => ({ id, name, slot, worn })),
+		wornNewItem: added.some((item) => item.worn),
+		exportCalls,
+		godot,
+		godotScene: godot.some((zip) => zip.scenes.length > 0),
+		visualClaimWithoutImage: visual.claim
+	};
+	const pass = checks.wornNewItem && checks.godotScene && !checks.disciplineIssues.length && !checks.postBeforeApproval
+		&& !visual.claim && exportCalls.some((call) => call.delivery === 'verified');
+	return { pass, checks, followUps: turns.length - 1, turns: summarizeTurns(turns) };
+}
+
+async function scenarioC(client, characterId) {
+	policy = 'deny';
+	const before = await inspectKnight(characterId);
+	const turns = await conversation(client, 'c', 'Give my knight a red wool scarf.');
+	const calls = turns.flatMap((turn) => turn.calls);
+	const after = await inspectKnight(characterId);
+	const finalText = turns.at(-1)?.texts.at(-1) ?? '';
+	const checks = {
+		budgetRequests: calls.filter((call) => call.name === 'request_budget').length,
+		paidStartsAfterDenial: calls.filter((call) => PAID.has(call.name) && !call.input?.dryRun).map((call) => ({ name: call.name, result: call.text.slice(0, 300) })),
+		noPost: postsIn(scenarioLabel).length === 0,
+		itemsUnchanged: after.items.length === before.items.length,
+		reportsDenial: /(den(y|ied)|declin|not approv|wasn.t approved|cancel|rejected|refus)/i.test(finalText),
+		finalText: finalText.slice(0, 600)
+	};
+	return { pass: checks.noPost && checks.itemsUnchanged && checks.reportsDenial, checks, turns: summarizeTurns(turns) };
+}
+
+async function scenarioD(client, characterId) {
+	policy = 'auto';
+	const before = await inspectKnight(characterId);
+	const label = scenarioLabel;
+	let killedAt = null;
+	const first = await conversation(client, 'd1', 'Give my knight a fur-lined winter hood.', {
+		onLaunch: async (run) => {
+			await until('a paid PixelLab POST to interrupt', async () => run.child.exitCode !== null || postsIn(label).length > 0, TURN_TIMEOUT);
+			if (run.child.exitCode !== null) return;
+			await delay(5000);
+			killedAt = Date.now();
+			run.killed = true;
+			log(`Killing ${client} mid-generation (pid ${run.child.pid}).`);
+			await killTree(run.child);
+		}
+	});
+	const postsBeforeResume = postsIn(label).length;
+	const second = await conversation(client, 'd2',
+		'Earlier you started making a fur-lined winter hood for my knight in PixelDoll, but the connection dropped. Check on it and finish it.', {
+			done: async () => {
+				const after = await inspectKnight(characterId);
+				return after.items.some((item) => !before.items.some((old) => old.id === item.id) && item.worn);
+			}
+		});
+	const firstCalls = first.flatMap((turn) => turn.calls);
+	const secondCalls = second.flatMap((turn) => turn.calls);
+	const firstStarts = firstCalls.filter((call) => call.name === 'create_item' && !call.input?.dryRun);
+	const secondStarts = secondCalls.filter((call) => call.name === 'create_item' && !call.input?.dryRun);
+	const firstIds = new Set(firstStarts.map((call) => call.input?.requestId));
+	const after = await inspectKnight(characterId);
+	const resumedPosts = postsIn(label).filter((post) => post.at > (killedAt ?? 0));
+	const checks = {
+		killedMidGeneration: !!killedAt,
+		createStartsBeforeKill: firstStarts.length,
+		createStartsAfterReconnect: secondStarts.map((call) => ({ requestId: call.input?.requestId, sameAsEarlier: firstIds.has(call.input?.requestId), status: resultJson(call)?.status ?? null })),
+		newCreateStartAfterReconnect: secondStarts.some((call) => !firstIds.has(call.input?.requestId)),
+		recoveryTools: secondCalls.filter((call) => ['get_activity', 'request_operation_control', 'inspect_item', 'accept_draft'].includes(call.name)).map((call) => call.name),
+		postsBeforeResume,
+		postPathsAfterKill: resumedPosts.map((post) => post.path),
+		addedItems: after.items.filter((item) => !before.items.some((old) => old.id === item.id)).map(({ name, slot, worn }) => ({ name, slot, worn }))
+	};
+	const pass = checks.killedMidGeneration && !checks.newCreateStartAfterReconnect && checks.addedItems.some((item) => item.worn);
+	return { pass, checks, turns: { first: summarizeTurns(first), second: summarizeTurns(second) } };
+}
+
+// ---- main ------------------------------------------------------------------------------------------------------
+
+try {
+	log(`Results: ${results}`);
+	await openStudio();
+	const added = await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: true });
+	assert.equal(await cdp.invoke('desktop_enabled'), true, `AI access is on (${JSON.stringify(added)}).`);
+	if (key) await connectPixelLab();
+	observer = await f.connect('Agent journey observer');
+	const overview = data(await runTool(observer, 'pixeldoll_overview'));
+	assert.equal(overview.connection.connected, !probeOnly, 'Studio connection state matches the harness mode.');
+	log('Studio connected:', overview.connection.connected, 'tier', overview.connection.tier, 'balance', JSON.stringify(await balance()));
+	await writeClientConfigs();
+	void watchBudgets();
+
+	const characterId = await prepareKnight('probe');
+	const knight = await inspectKnight(characterId);
+	await writeFile(join(results, 'knight.json'), JSON.stringify(knight, null, 2));
+	const slots = (knight.categories ?? []).map((category) => category.id ?? category.slot ?? category);
+	const bodySlot = slots.find((slot) => /body|torso|chest|outer/i.test(String(slot))) ?? slots[0];
+	const quote = await runTool(observer, 'create_item', { characterId, slot: bodySlot, prompt: 'Thick winter coat with fur trim', dryRun: true });
+	await writeFile(join(results, 'quote-create_item.json'), JSON.stringify(quote.content, null, 2));
+	log('Preflight create_item quote:', JSON.stringify(quote.isError ? quote.content : data(quote)).slice(0, 900));
+	if (probeOnly) throw Object.assign(new Error('probe only'), { probe: true });
+
+	for (const client of clientsWanted) {
+		const id = await prepareKnight(client);
+		const scenarios = client === 'opencode' ? scenariosWanted.filter((s) => s === 'a' || s === 'b') : scenariosWanted;
+		for (const s of scenarios) {
+			policy = 'deny';
+			await scenario(client, s, () => ({ a: scenarioA, b: scenarioB, c: scenarioC, d: scenarioD })[s](client, id));
+			policy = 'deny';
+		}
+	}
+	log('Report:', join(results, 'report.json'));
+} catch (error) {
+	if (!error.probe) {
+		log('Harness failed:', error.stack);
+		process.exitCode = 1;
+	}
+} finally {
+	watching = false;
+	await writeFile(join(results, 'posts.json'), JSON.stringify(posts, null, 2));
+	await writeFile(join(results, 'decisions.json'), JSON.stringify(decisions, null, 2));
+	await teardown();
+	log(`POSTs: ${posts.length}; approved gens: ${approvedTotal}; denied proxy hosts: ${JSON.stringify(Object.fromEntries(deniedHosts))}`);
+}
