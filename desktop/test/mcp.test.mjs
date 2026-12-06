@@ -1950,6 +1950,16 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(cdp.mocks.creates, 1);
 	assert.deepEqual(cdp.mocks.unexpected, []);
 	t.diagnostic('MCP dismissed a reloaded stopped Move and recovered its dismissal without sending another provider request.');
+	const equipmentArgs = { characterId, itemId: wizardHat.id, moveId: 'cross-punch' };
+	const beforeEquipmentQuote = cdp.mocks.successCalls.length + cdp.mocks.unexpected.length;
+	const equipmentQuote = data(await runTool(b, 'pose_equipment', { ...equipmentArgs, dryRun: true }));
+	assert.match(equipmentQuote.quote, /^[0-9a-f]{64}$/);
+	assert(equipmentQuote.maxGenerations > 0);
+	errorMatching(await runTool(b, 'pose_equipment', {
+		...equipmentArgs, requestId: randomUUID(), expectedQuote: '0'.repeat(64)
+	}), /fresh dry run/i);
+	assert.equal(cdp.mocks.successCalls.length + cdp.mocks.unexpected.length, beforeEquipmentQuote);
+	t.diagnostic('MCP quoted missing equipment coverage and refused a mismatched quote without a provider request.');
 
 	const success = { ...create, name: 'Hidden test character', requestId: crypto.randomUUID() };
 	await answerBudget(b, cdp, { generations, purpose: 'Approve the hidden fixture generation' }, true);
