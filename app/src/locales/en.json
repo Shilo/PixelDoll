@@ -4541,7 +4541,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Cloud Sync backs up your characters and keeps them up to date across devices.",
-			"setup": "Set up Cloud Sync",
+			"setup": "Set up\nCloud Sync",
 			"later": "Not now",
 			"stop": "Don’t remind me",
 			"enable": "Show Cloud Sync reminders again"

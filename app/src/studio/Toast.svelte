@@ -159,6 +159,18 @@
 	const showCloudReminder = $derived(
 		cloudReminder && !ui.toast && !updateNotice.visible && !hidden && place.height >= 84
 	);
+	let cloudReminderScrolls = $state(false);
+	$effect(() => {
+		const region = host;
+		const notice = showCloudReminder && region?.querySelector('.cloud-reminder');
+		if (!region || !notice) return;
+		const measure = () => (cloudReminderScrolls = region.scrollHeight > region.clientHeight);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(region);
+		observer.observe(notice);
+		return () => observer.disconnect();
+	});
 	onDestroy(() => {
 		resumeToast('pointer');
 		resumeToast('focus');
@@ -174,7 +186,7 @@
 	<div
 		class="toast bu-toast-region"
 		class:toast-controls-only={typeof ui.toast === 'function' && !showUpdate}
-		class:cloud-reminder-only={showCloudReminder}
+		class:cloud-reminder-controls-only={showCloudReminder && !cloudReminderScrolls}
 		data-placement="top"
 		style:--bu-toast-top="{place.top}px"
 		style:--bu-toast-center="{place.center}px"
@@ -265,18 +277,23 @@
 {/if}
 
 <style>
-	.cloud-reminder-only {
+	.cloud-reminder-controls-only {
 		pointer-events: none;
 	}
-	.cloud-reminder-only :global(button) {
+	.cloud-reminder-controls-only :global(button) {
 		pointer-events: auto;
+	}
+	.toast :global(.cloud-reminder) {
+		align-items: flex-start;
 	}
 	.cloud-reminder-actions {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: minmax(0, 1fr) minmax(0, 0.65fr) minmax(0, 1fr);
 		align-items: center;
 		gap: 4px;
 		margin-block-start: 6px;
+		/* Give the actions the width below the compact notice's 16px indicator and 8px gap. */
+		margin-inline-start: calc(-1 * var(--bu-space-6));
 	}
 	.cloud-reminder-actions > button {
 		display: inline-flex;
@@ -291,6 +308,8 @@
 		padding-inline: 6px;
 		white-space: normal;
 		overflow-wrap: anywhere;
+		hyphens: auto;
+		text-wrap: balance;
 		text-align: center;
 	}
 	.cloud-reminder-actions > button :global(svg) {
@@ -303,6 +322,9 @@
 		gap: var(--bu-space-2);
 		line-height: var(--bu-line-height);
 		text-align: start;
+	}
+	.cloud-reminder-actions > button:first-child > span {
+		white-space: pre-line;
 	}
 	.cloud-reminder-actions > button:last-child {
 		justify-content: end;

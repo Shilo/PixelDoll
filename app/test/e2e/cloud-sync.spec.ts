@@ -788,15 +788,20 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 				await expect(action).toBeInViewport({ ratio: 1 });
 				await action.click({ trial: true });
 			}
+			await expect
+				.poll(() => reminderMessage.evaluate((el) => getComputedStyle(el).pointerEvents))
+				.toBe('none');
 			const alignment = await notice.locator('.cloud-reminder-actions').evaluate((row) => {
-				const { left, width, right } = row.getBoundingClientRect();
+				const { left, width, right, top } = row.getBoundingClientRect();
+				const indicator = row.closest('.cloud-reminder')!.querySelector(':scope > svg')!;
 				const [setup, later, stop] = Array.from(row.querySelectorAll('button'), (button) =>
 					button.getBoundingClientRect()
 				);
 				return {
 					setup: Math.abs(setup.left - left),
 					later: Math.abs(later.left + later.width / 2 - (left + width / 2)),
-					stop: Math.abs(stop.right - right)
+					stop: Math.abs(stop.right - right),
+					indicatorOverlap: Math.max(0, indicator.getBoundingClientRect().bottom - top)
 				};
 			});
 			expect(Math.max(...Object.values(alignment)), JSON.stringify(alignment)).toBeLessThan(1);
@@ -808,21 +813,51 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 					const box = label.getBoundingClientRect();
 					const range = document.createRange();
 					range.selectNodeContents(label);
-					const lines = Array.from(range.getClientRects());
+					const lines = Array.from(range.getClientRects()).filter((line) => line.width > 0);
+					const text = label.firstChild!;
+					const cloudStart = text.textContent!.indexOf('Cloud');
+					range.setStart(text, 0);
+					range.setEnd(text, 'Set up'.length);
+					const firstLineBottom = range.getBoundingClientRect().bottom;
+					range.setStart(text, cloudStart);
+					range.setEnd(text, cloudStart + 'Cloud'.length);
 					return {
-						count: lines.length,
 						gap: box.left - icon.right,
 						centerOffset: Math.abs((box.top + box.bottom - icon.top - icon.bottom) / 2),
+						cloudStartsBelowSetup: range.getBoundingClientRect().top >= firstLineBottom,
 						lineStartOffset: Math.max(...lines.map((line) => Math.abs(line.left - box.left)))
 					};
 				});
 			expect(setupLabel.gap).toBeGreaterThanOrEqual(7);
 			expect(setupLabel.centerOffset).toBeLessThan(1);
 			expect(setupLabel.lineStartOffset).toBeLessThan(1);
-			if (viewport.width === 320) expect(setupLabel.count).toBeGreaterThan(1);
+			expect(setupLabel.cloudStartsBelowSetup).toBe(true);
 			const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
 			await playback.getByRole('button', { name: /^Move:/ }).click({ trial: true });
 		}
+
+		// A longer translation can exceed the stage's toast height on a small screen.
+		await page.setViewportSize({ width: 320, height: 500 });
+		const selectLocale = (locale: string) =>
+			page.evaluate(async (id) => {
+				const path = '/src/lib/i18n.ts';
+				await (await import(path)).selectLanguage(id);
+			}, locale);
+		await selectLocale('es');
+		const longLabel = notice.getByRole('button', {
+			name: 'Configurar sincronización en la nube'
+		});
+		await expect(longLabel).toBeVisible();
+		const region = page.locator('.bu-toast-region').filter({ has: notice });
+		await expect
+			.poll(() => region.evaluate((el) => el.scrollHeight - el.clientHeight))
+			.toBeGreaterThan(0);
+		await region.hover({ position: { x: 24, y: 24 } });
+		await page.mouse.wheel(0, 200);
+		await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+		await expect(longLabel).toBeInViewport({ ratio: 1 });
+		await selectLocale('en');
+		await page.setViewportSize({ width: 320, height: 568 });
 
 		await notice.getByRole('button', { name: 'Set up Cloud Sync', exact: true }).click();
 		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
