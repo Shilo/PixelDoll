@@ -569,9 +569,16 @@ test('a linked Skeleton V3 dry run discloses its free PixelLab verification', as
 	const args = { characterId, action: 'run', acceptWarnings: true, dryRun: true };
 	const linked = await movePlan({ ...args, model: 'skeleton-v3' }, signal);
 	expect(linked.remoteVerification).toContain('free GET');
+	// A failed read still sent a GET, but must not claim the template was verified.
+	vi.mocked(characterLink.managedMoveAccess).mockResolvedValueOnce({
+		source: 'standalone',
+		templateDirections: []
+	});
+	const unverified = await movePlan({ ...args, model: 'skeleton-v3' }, signal);
+	expect(unverified.remoteVerification).toContain('could not verify');
 	const local = await movePlan({ ...args, model: 'pixminimax' }, signal);
 	expect(local.remoteVerification).toBeUndefined();
-	expect(characterLink.managedMoveAccess).toHaveBeenCalledOnce();
+	expect(characterLink.managedMoveAccess).toHaveBeenCalledTimes(2);
 	expect(local.modelOptions).toEqual(
 		expect.arrayContaining([
 			expect.objectContaining({ id: 'skeleton-v3', verification: expect.any(String) })

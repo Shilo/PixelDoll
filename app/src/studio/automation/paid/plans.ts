@@ -459,9 +459,11 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			'needs_user'
 		);
 	const access = linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined;
-	const remoteVerification = access
-		? 'It read the linked PixelLab character with free GET requests to verify which directions can use its template.'
-		: undefined;
+	const remoteVerification = !access
+		? undefined
+		: access.source === 'managed' && !access.templateError && access.templateDirections.length
+			? 'It read the linked PixelLab character with free GET requests to verify which directions can use its template.'
+			: 'It tried to read the linked PixelLab character with free GET requests but could not verify its template, so no direction uses it.';
 	const canvas = manifest.rig.cell.w;
 	const requestedFrames = args.frames;
 	if (
@@ -549,9 +551,11 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	if (chosen.issue) {
 		// Nearest first: the same model at its closest frame count, then a model that keeps the requested frames.
 		const sameModel =
-			keptFrames === undefined && requestedFrames !== undefined
-				? evaluate(model, defaultMoveFrameCount(model, canvas, requestedFrames))
-				: undefined;
+			keptFrames !== undefined
+				? evaluate(model, keptFrames)
+				: requestedFrames !== undefined
+					? evaluate(model, defaultMoveFrameCount(model, canvas, requestedFrames))
+					: undefined;
 		const byDefault = (a: { option: string }, b: { option: string }) =>
 			Number(b.option === defaultModel) - Number(a.option === defaultModel);
 		const others = evaluated.filter(({ option }) => option !== model).sort(byDefault);
