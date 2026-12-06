@@ -3228,8 +3228,35 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 			{ id, seed }
 		);
 	expect(await countDrafts(true)).toBe(8);
+	// The seeded records share one owner. Simulate an editor still holding that owner's lock.
+	const ownerLock = await page.evaluate(async (projectId) => {
+		const dbPath = '/src/lib/store/db.ts';
+		const db = await import(dbPath);
+		const key = `dress-unified-frame-editor:${projectId}`;
+		const { drafts } = await db.get('projects', key);
+		const name = `${key}:owner:${drafts[0].owner}`;
+		await new Promise<void>((acquired) => {
+			void navigator.locks.request(name, () => {
+				acquired();
+				return new Promise<void>((release) => {
+					window.addEventListener('test-draft-owner-closed', () => release(), { once: true });
+				});
+			});
+		});
+		return name;
+	}, id);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await trigger.click();
+	const notice = host.getByRole('button', { name: 'View drafts' });
+	const badge = mainMenu.locator('.recovery-badge');
+	await expect(badge).toBeHidden();
+	await page.evaluate(async (lock) => {
+		window.dispatchEvent(new Event('test-draft-owner-closed'));
+		await navigator.locks.request(lock, () => {});
+		document.dispatchEvent(new Event('visibilitychange'));
+	}, ownerLock);
+	await expect(notice).toBeVisible();
+	await expect(badge).toBeVisible();
 	await host.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
 	await host.getByRole('button', { name: 'Right', exact: true }).click();
 	await save.click();
@@ -3237,7 +3264,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	// Recovery occupies one Main row even with a full draft store.
 	await mainMenu.click();
 	await expect(host.getByRole('menuitem', { name: /draft/i })).toHaveCount(0);
-	await host.getByRole('menuitem', { name: 'Recover work…' }).click();
+	const recoveryRow = host.getByRole('menuitem', { name: 'Recover work…' });
+	await expect(recoveryRow).toHaveAccessibleDescription('Draft edits are available.');
+	await recoveryRow.click();
 	const recovery = host.getByRole('dialog', { name: 'Recover work' });
 	await expect(recovery.getByRole('radio')).toHaveCount(8);
 	await expect(recovery.getByRole('radio', { name: /#1.*Joint edits.*Nose/ })).toBeVisible();
@@ -3256,6 +3285,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(recovery.getByRole('radio')).toHaveCount(7);
 	await recovery.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(recovery).toBeHidden();
+	await expect(badge).toBeHidden();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
 
 	await host.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -3271,8 +3301,11 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect.poll(() => countDrafts()).toBe(7);
 
 	await trigger.click();
+	await expect(badge).toBeHidden();
+	await expect(notice).toBeHidden();
 	await mainMenu.click();
-	await host.getByRole('menuitem', { name: 'Recover work…' }).click();
+	await expect(recoveryRow.locator('.recovery-badge')).toHaveCount(0);
+	await recoveryRow.click();
 	await recovery.getByRole('button', { name: 'Recover', exact: true }).click();
 	await expect(recovery).toBeHidden();
 	await save.click();

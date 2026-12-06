@@ -89,6 +89,7 @@ export function unifiedDraftStore(projectId: string) {
 	// Keep this storage key so drafts made before the editor was renamed still reopen.
 	const key = `dress-unified-frame-editor:${projectId}`;
 	const owner = crypto.randomUUID();
+	const lockPrefix = `${key}:owner:`;
 
 	async function update(change: (bucket: DraftBucket) => DraftBucket) {
 		return db.update<DraftBucket>(
@@ -132,13 +133,46 @@ export function unifiedDraftStore(projectId: string) {
 	}
 
 	return {
+		/** Browser-managed presence disappears when an editor closes or its tab exits. */
+		holdOwner(signal: AbortSignal) {
+			const locks = navigator.locks;
+			if (!locks || signal.aborted) return;
+			void locks
+				.request(
+					lockPrefix + owner,
+					{ signal },
+					() =>
+						new Promise<void>((release) => {
+							if (signal.aborted) release();
+							else signal.addEventListener('abort', () => release(), { once: true });
+						})
+				)
+				.catch(() => {});
+		},
+		async liveOwners() {
+			try {
+				const live = await navigator.locks?.query();
+				return (
+					live?.held &&
+					new Set(
+						live.held
+							.map(({ name }) => name ?? '')
+							.filter((name) => name.startsWith(lockPrefix))
+							.map((name) => name.slice(lockPrefix.length))
+					)
+				);
+			} catch {
+				return undefined;
+			}
+		},
 		async list(binding: string) {
 			const { drafts } = bucketOf(key, await db.get<DraftBucket>('projects', key));
 			return drafts
 				.sort((a, b) => b.updatedAt - a.updatedAt)
-				.map(({ session, revision, updatedAt, binding: saved, edits, joints, preview }) => ({
+				.map(({ session, revision, owner, updatedAt, binding: saved, edits, joints, preview }) => ({
 					session,
 					revision,
+					owner,
 					updatedAt,
 					stale: saved !== binding,
 					hasPreview: !!preview,

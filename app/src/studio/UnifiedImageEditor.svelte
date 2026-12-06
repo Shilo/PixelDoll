@@ -86,6 +86,7 @@
 	let checkingClose = false;
 	type Recovery = Awaited<ReturnType<ReturnType<typeof unifiedDraftStore>['list']>>[number];
 	let recoveries = $state.raw<Recovery[]>([]);
+	let unseenRecoveries = $state.raw<ReadonlySet<string>>(new Set());
 	const recoveryEntries = $derived.by(() => {
 		return recoveries.map((entry) => {
 			const summary =
@@ -108,7 +109,8 @@
 				savedAt: entry.updatedAt,
 				hasPreview: entry.hasPreview,
 				details: [summary, joint, artwork ?? facing].filter(Boolean).join(' · '),
-				unavailable: entry.stale ? t('imageEditor.unified.recoveryStale') : undefined
+				unavailable: entry.stale ? t('imageEditor.unified.recoveryStale') : undefined,
+				attention: unseenRecoveries.has(entry.revision)
 			};
 		});
 	});
@@ -421,6 +423,7 @@
 			projectDownload: false,
 			recovery: {
 				list: () => (loading || error ? [] : recoveryEntries),
+				acknowledge: acknowledgeRecoveries,
 				locale: () => getLocale(),
 				preview: async (id, signal) => {
 					signal.throwIfAborted();
@@ -447,6 +450,9 @@
 					empty: t('imageEditor.unified.recoveryEmpty'),
 					preview: t('imageEditor.unified.recoveryPreview'),
 					previewUnavailable: t('imageEditor.unified.recoveryPreviewUnavailable'),
+					attention: t('imageEditor.unified.recoveryAttention'),
+					viewDrafts: t('imageEditor.unified.recoveryViewDrafts'),
+					dismiss: t('imageEditor.unified.recoveryDismissNotice'),
 					changed: t('imageEditor.unified.draftConflict')
 				}
 			} satisfies RecoveryProvider,
@@ -483,6 +489,49 @@
 		window.addEventListener('blur', () => activePointers.clear(), { signal: listeners.signal });
 		let active = true;
 		const drafts = unifiedDraftStore(target.projectId);
+		drafts.holdOwner(listeners.signal);
+		const seenKey = `dress-editor-drafts-seen:${target.projectId}`;
+		const acknowledged = new Set<string>();
+		function readAcknowledged() {
+			try {
+				const saved: unknown = JSON.parse(localStorage.getItem(seenKey) ?? '[]');
+				if (Array.isArray(saved))
+					for (const id of saved) if (typeof id === 'string') acknowledged.add(id);
+			} catch {
+				// The in-memory acknowledgement still applies in this editor.
+			}
+		}
+		function acknowledgeRecoveries(ids: readonly string[]) {
+			readAcknowledged();
+			for (const id of ids) acknowledged.add(id);
+			unseenRecoveries = new Set([...unseenRecoveries].filter((id) => !acknowledged.has(id)));
+			try {
+				localStorage.setItem(seenKey, JSON.stringify([...acknowledged].slice(-32)));
+			} catch {
+				// Recovery itself does not require preference storage.
+			}
+		}
+		let attentionRefresh = 0;
+		async function refreshRecoveryAttention() {
+			const refresh = ++attentionRefresh;
+			const owners = await drafts.liveOwners();
+			if (!active || refresh !== attentionRefresh) return;
+			readAcknowledged();
+			unseenRecoveries = new Set(
+				owners
+					? recoveries
+							.filter(
+								(entry) =>
+									!entry.stale &&
+									(entry.hasArtwork || entry.hasJoints) &&
+									!owners.has(entry.owner) &&
+									!acknowledged.has(entry.revision)
+							)
+							.map(({ revision }) => revision)
+					: []
+			);
+			host.refreshRecoveryAttention();
+		}
 		let timeout: ReturnType<typeof setTimeout> | undefined;
 		let unsubscribe: (() => void) | undefined;
 		let removeOverlay: (() => void) | undefined;
@@ -780,9 +829,15 @@
 				sync();
 			}
 
+			let recoveryListRefresh = 0;
 			async function refreshRecoveries() {
-				const entries = await drafts.list(binding);
-				if (active) recoveries = entries.filter(({ session }) => session !== ref?.session);
+				const refresh = ++recoveryListRefresh;
+				const currentBinding = binding;
+				const entries = await drafts.list(currentBinding);
+				if (active && refresh === recoveryListRefresh && currentBinding === binding) {
+					recoveries = entries.filter(({ session }) => session !== ref?.session);
+					await refreshRecoveryAttention();
+				}
 			}
 
 			async function reportDraftError(failure: unknown) {
@@ -1198,8 +1253,25 @@
 			subscribe();
 			loading = false;
 			host.inert = false;
+			document.addEventListener(
+				'visibilitychange',
+				() => {
+					if (document.visibilityState === 'visible') void refreshRecoveries().catch(() => {});
+				},
+				{ signal: listeners.signal }
+			);
+			window.addEventListener(
+				'storage',
+				(event) => {
+					if (event.key === seenKey) void refreshRecoveryAttention();
+				},
+				{ signal: listeners.signal }
+			);
 			void tick().then(() => {
-				if (active) host.focus();
+				if (active) {
+					host.focus();
+					void refreshRecoveryAttention();
+				}
 			});
 		}
 		return () => {

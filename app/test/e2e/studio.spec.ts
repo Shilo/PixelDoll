@@ -17128,6 +17128,8 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await artwork.selectOption({ label: 'Walk' });
 	await expect.poll(async () => (await editorStatus()).layer).toBe(swordLayer);
 	const documentMenu = editor.getByRole('button', { name: /^(Document|Main menu): Adventurer/ });
+	await expect(documentMenu.locator('.recovery-badge')).toBeHidden();
+	await expect(editor.getByRole('button', { name: 'View drafts' })).toHaveCount(0);
 	await documentMenu.click();
 	const [frameDownload] = await Promise.all([
 		page.waitForEvent('download'),
@@ -17137,7 +17139,9 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const framePng = await decodePngBytes(readFileSync((await frameDownload.path())!));
 	expect(framePng.data.some((value, i) => i % 4 === 3 && value !== 0)).toBe(true);
 	await documentMenu.click();
-	await editor.getByRole('menuitem', { name: 'Recover work…' }).click();
+	const recoveryRow = editor.getByRole('menuitem', { name: 'Recover work…' });
+	await expect(recoveryRow.locator('.recovery-badge')).toHaveCount(0);
+	await recoveryRow.click();
 	const recovery = editor.getByRole('dialog', { name: 'Recover work' });
 	const stale = recovery.getByRole('radio', { name: /Out of date/ }).first();
 	await stale.check();
