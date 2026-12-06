@@ -426,7 +426,7 @@ test('item follow checks eligibility and confirms the normalized override on the
 	const signal = new AbortController().signal;
 	const args = { characterId, itemId: held.id, mode: 'off' };
 	const record = { manifest: structuredClone(manifest) };
-	vi.spyOn(db, 'get').mockResolvedValue(record);
+	const readSaved = vi.spyOn(db, 'get').mockResolvedValue(record);
 	held.unfitted = [];
 	await expect(callTool('set_item_follow', args, signal)).rejects.toMatchObject({
 		code: 'unsupported'
@@ -452,15 +452,26 @@ test('item follow checks eligibility and confirms the normalized override on the
 	expect(setFollow).toHaveBeenCalledTimes(1);
 	save.mockImplementationOnce(async () => delete stored.follow);
 	await expect(
-		callTool('set_item_follow', { ...args, mode: 'turn' }, signal)
+		callTool('set_item_follow', { ...args, mode: 'category' }, signal)
 	).resolves.toMatchObject({
 		data: { follow: { mode: 'turn', override: null }, changed: true, saved: true }
 	});
 	expect(setFollow).toHaveBeenLastCalledWith(held.id, undefined);
+	readSaved.mockRejectedValueOnce(new Error('Storage unavailable'));
+	await expect(callTool('set_item_follow', args, signal)).resolves.toMatchObject({
+		data: {
+			follow: { mode: 'off' },
+			changed: true,
+			saved: false,
+			warning: expect.stringContaining('saved follow rule')
+		}
+	});
 	save.mockImplementationOnce(async () => {
 		doc.id = 'rig-newly-open';
 	});
-	await expect(callTool('set_item_follow', args, signal)).resolves.toMatchObject({
+	await expect(
+		callTool('set_item_follow', { ...args, mode: 'turn' }, signal)
+	).resolves.toMatchObject({
 		data: { follow: null, changed: true, saved: false }
 	});
 });

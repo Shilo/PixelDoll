@@ -1125,8 +1125,16 @@ export const freeTools: Record<string, ToolHandler> = {
 		if (changed) setFollow(item.id, override);
 		const persistence = await saved();
 		const stillOpen = () => doc.id === id && !openingProjectId();
-		const stored =
-			persistence.saved && stillOpen() ? await get<StoredProject>('projects', id) : undefined;
+		let stored: StoredProject | undefined;
+		let warning: string | undefined;
+		if (persistence.saved && stillOpen()) {
+			try {
+				stored = await get<StoredProject>('projects', id);
+			} catch {
+				warning =
+					'PixelDoll could not read the saved follow rule. Inspect the character before retrying.';
+			}
+		}
 		const current = stillOpen() ? store.project?.manifest : undefined;
 		const setting = (m: Project['manifest'] | undefined) =>
 			m
@@ -1143,6 +1151,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				itemId: item.id,
 				follow,
 				changed,
+				...(warning && { warning }),
 				saved:
 					!!follow &&
 					follow.override === (override ?? null) &&
