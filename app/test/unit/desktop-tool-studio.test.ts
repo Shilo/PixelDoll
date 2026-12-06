@@ -4,7 +4,7 @@ import { mcpResult } from '../../src/desktop/mcp-result.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { deriveMaterials } from '../../src/lib/dress/dress.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
-import type { Project } from '../../src/lib/store/manifest.ts';
+import type { Item, Project } from '../../src/lib/store/manifest.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import * as db from '../../src/lib/store/db.ts';
@@ -67,6 +67,7 @@ const stoppedMoveDetails = vi.hoisted(() => vi.fn());
 const historyBusy = vi.hoisted(() => vi.fn(() => false));
 const toggleTwoHanded = vi.hoisted(() => vi.fn());
 const setFollow = vi.hoisted(() => vi.fn());
+const makeRoomFor = vi.hoisted(() => vi.fn());
 const { itemHiders, itemLayerNeighbors, itemLayerPosition, moveLayer } = vi.hoisted(() => ({
 	itemHiders: vi.fn(() => [] as unknown[]),
 	itemLayerNeighbors: vi.fn(),
@@ -140,6 +141,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	saveMountSeatOffsets,
 	savePreset,
 	setFollow,
+	makeRoomFor,
 	setVariant: (id: string, name: string | null) => {
 		if (name == null) delete doc.variants[id];
 		else doc.variants[id] = name;
@@ -457,6 +459,7 @@ test('item follow checks eligibility and confirms the normalized override on the
 	});
 	await expect(callTool('set_item_follow', args, signal)).resolves.toMatchObject({
 		data: {
+			requirement: expect.stringMatching(/^Follow draws no new art.*measured joints/),
 			follow: { mode: 'off', categoryDefault: 'turn', joint: 'hand_r', override: 'off' },
 			changed: true,
 			saved: false
@@ -492,6 +495,27 @@ test('item follow checks eligibility and confirms the normalized override on the
 	).resolves.toMatchObject({
 		data: { follow: null, changed: true, saved: false }
 	});
+});
+
+test("make_frame_room runs Studio's free Make room and reports a character that already has room", async () => {
+	const { manifest } = await openDemoFixture();
+	const characterId = (doc.id = 'rig-other');
+	const signal = new AbortController().signal;
+	const after = structuredClone(manifest);
+	after.rig.cell = { w: 96, h: 96 };
+	vi.spyOn(db, 'get').mockResolvedValue({ manifest: after });
+	await expect(callTool('make_frame_room', { characterId }, signal)).resolves.toMatchObject({
+		data: { characterId, changed: true, frame: { before: manifest.rig.cell.w, after: 96 } }
+	});
+	expect(makeRoomFor).toHaveBeenCalledWith(characterId);
+	makeRoomFor.mockRejectedValueOnce(
+		new LocalizedError('This character already has room for moves.', 'adjustFrame.roomy')
+	);
+	await expect(callTool('make_frame_room', { characterId }, signal)).resolves.toMatchObject({
+		data: { changed: false, note: 'This character already has room for moves.' }
+	});
+	makeRoomFor.mockRejectedValueOnce(new LocalizedError('Too big.', 'adjustFrame.errors.limit'));
+	await expect(callTool('make_frame_room', { characterId }, signal)).rejects.toThrow('Too big.');
 });
 
 test('layer order binds a step to the inspected outfit, clip and facing', async () => {
@@ -1451,11 +1475,22 @@ test.each([
 	expect(download).toHaveBeenCalledWith(doc.id, undefined, signal, undefined, undefined);
 });
 
+/** The demo's items are copies without a saved design; this one gets the design pose_equipment poses from. */
+function withDesign(project: Project, item: Item) {
+	Object.assign(item, {
+		route: 'skeleton-pose',
+		key: 'green',
+		baseHash: project.manifest.rig.baseHash,
+		dressed: { south: 'design' }
+	});
+}
+
 test('an export names the worn item moves it has no frames for and prices posing them', async () => {
 	const project = structuredClone(await openDemoFixture());
 	const [unworn, item] = project.manifest.items.filter(
 		({ id, status }) => id !== project.manifest.rig.baseItem && status === 'accepted'
 	);
+	withDesign(project, item);
 	for (const layer of [...item.layers, ...unworn.layers]) delete layer.cells?.walk?.south;
 	exportSource.mockResolvedValue({
 		id: doc.id,
@@ -1471,7 +1506,7 @@ test('an export names the worn item moves it has no frames for and prices posing
 	const gap = { itemId: item.id, item: item.name, moveId: 'walk' };
 	expect(data).toMatchObject({
 		missingCoverage: expect.arrayContaining([
-			{ ...gap, directions: expect.arrayContaining(['south']) }
+			{ ...gap, directions: expect.arrayContaining(['south']), fixable: 'pose' }
 		])
 	});
 	expect(JSON.stringify(data)).not.toContain(`"itemId":"${unworn.id}"`);
@@ -1489,6 +1524,7 @@ test('a saved item names only its own missing moves, so its next step poses it w
 	const [other, item] = project.manifest.items.filter(
 		({ id, status }) => id !== project.manifest.rig.baseItem && status === 'accepted'
 	);
+	withDesign(project, item);
 	for (const layer of [...item.layers, ...other.layers]) delete layer.cells?.walk?.south;
 	exportSource.mockResolvedValue({
 		id: doc.id,
@@ -1509,6 +1545,45 @@ test('a saved item names only its own missing moves, so its next step poses it w
 			args: { characterId: doc.id, itemId: item.id, moveId: 'walk', dryRun: true }
 		})
 	);
+});
+
+test('an export gap says when the item has no design to pose or the body lacks the facing', async () => {
+	const project = structuredClone(await openDemoFixture());
+	const m = project.manifest;
+	const item = m.items.find(({ id, status }) => id !== m.rig.baseItem && status === 'accepted')!;
+	const base = m.items.find(({ id }) => id === m.rig.baseItem)!;
+	for (const layer of item.layers) delete layer.cells?.walk?.south;
+	for (const layer of [...item.layers, ...base.layers]) delete layer.cells?.walk?.north;
+	exportSource.mockResolvedValue({
+		id: doc.id,
+		project,
+		look: { items: { [item.slot]: item.id }, variants: {} }
+	});
+	download.mockResolvedValue('saved');
+	const { data } = await callTool(
+		'export_character',
+		{ characterId: doc.id },
+		new AbortController().signal
+	);
+	const gaps = (data as { missingCoverage: Record<string, unknown>[] }).missingCoverage.filter(
+		(gap) => gap.moveId === 'walk'
+	);
+	expect(gaps).toHaveLength(2);
+	expect(gaps).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ directions: ['north'], fixable: 'bodyMissing' }),
+			expect.objectContaining({
+				directions: ['south'],
+				fixable: 'remake',
+				slot: item.slot,
+				prompt: item.prompt
+			})
+		])
+	);
+	expect((data as { next: { tool: string }[] }).next.map(({ tool }) => tool)).toEqual([
+		'create_item',
+		'add_move'
+	]);
 });
 
 test('routes an engine ZIP request through the shared Studio download', async () => {

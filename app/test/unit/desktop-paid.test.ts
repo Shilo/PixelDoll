@@ -1390,7 +1390,12 @@ describe('desktop paid tools', () => {
 			expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 3 });
 		});
 		const result = await start('client-a');
-		expect(result.data).toMatchObject({ started: true, maxGenerations: 2 });
+		expect(result.data).toMatchObject({
+			started: true,
+			maxGenerations: 2,
+			// A start is not the result: agents ended turns with work still running.
+			nextAction: expect.stringMatching(/^Started, not finished\. Keep calling get_activity/)
+		});
 		expect(fixture.start).toHaveBeenCalledTimes(1);
 		const [row] = (await paidActivity('client-a')).agentWork.filter(
 			(entry) =>

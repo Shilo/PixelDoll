@@ -87,7 +87,7 @@ const workflows = {
 	setup:
 		'Register the existing standing artwork and measure missing joints for future pose-guided work. Use create_character when you need new body artwork.',
 	item: 'Draw a new wardrobe item on Standing and compatible one-frame clips. PixelDoll selects the route for this character and item. Use pose_equipment to fill its frames on an existing Move.',
-	move: 'Animate or redraw the body. Omit model to use the saved Move route or Studio default when compatible. Pose wardrobe items separately.',
+	move: 'Animate or redraw the body. Omit model to use the saved Move route or Studio default when compatible. Describe the body motion only and never name worn or held items (sword, bow, cape): the move would paint them into the body. Pose wardrobe items separately with pose_equipment.',
 	equipment:
 		'Fit a saved item to an existing body Move. Studio selects eligible routes for missing coverage and retains verified batches. To fix frames that already exist, pass fix (repair or redraw) and the facings in directions.',
 	variation:

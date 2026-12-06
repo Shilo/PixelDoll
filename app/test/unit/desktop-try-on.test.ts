@@ -264,6 +264,12 @@ test('keeps a finished look with the Studio save and refuses an unfinished one',
 		{ ...input, candidateId: 'draft_a_0' },
 		signal()
 	);
-	expect(result.data).toMatchObject({ accepted: true, candidateId: 'draft_a_0' });
+	// The kept item keeps the candidate id, named as the item id the wardrobe tools take.
+	expect(result.data).toMatchObject({
+		accepted: true,
+		candidateId: 'draft_a_0',
+		itemId: 'draft_a_0',
+		note: expect.stringContaining('saved item id')
+	});
 	expect(h.accept).toHaveBeenCalledExactlyOnceWith('batch-a', 'draft_a_0', expect.any(Function));
 });

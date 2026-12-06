@@ -4,8 +4,7 @@ import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { pngSize } from '../../../lib/image/png.ts';
 import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
-import { missingDirections } from '../../../lib/dress/dress.ts';
-import { DEFAULT_MOVE } from '../../../lib/rig/rig.ts';
+import { DEFAULT_MOVE, type DirectionName } from '../../../lib/rig/rig.ts';
 import { setupRedoMoves } from '../../../lib/rig/setup.ts';
 import {
 	loadProject,
@@ -15,7 +14,8 @@ import {
 import * as db from '../../../lib/store/db.ts';
 import type { Manifest } from '../../../lib/store/manifest.ts';
 import { unzip } from '../../../lib/store/zip.ts';
-import { message, PreflightWarning, type Message } from '../../../lib/message.ts';
+import { LocalizedError, message, PreflightWarning, type Message } from '../../../lib/message.ts';
+import { handSide } from '../../../lib/compose/compose.ts';
 import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
 import { moveLooks } from '../../appearanceDescription.ts';
 import {
@@ -54,6 +54,7 @@ import {
 import { quotedItemOffer } from '../../itemFitLabels.ts';
 import { ITEM_FIXES, itemFixSpec, type ItemFix } from '../../itemFix.ts';
 import { reviewItemStanding } from '../../../lib/items/run.ts';
+import { savedSetupPlan, setupGens } from '../../setup.ts';
 import { itemRoute, newItemSpec, standingCoverage, type NewItemInput } from '../../itemRoute.ts';
 import {
 	defaultMoveFrameCount,
@@ -122,6 +123,7 @@ import {
 	WorkAdmissionError,
 	type Json
 } from '../contract.ts';
+import { coverageGaps } from '../coverageGaps.ts';
 import type { Kind, Receipt } from './ledger.ts';
 
 type Args = Record<string, unknown>;
@@ -341,6 +343,19 @@ export async function characterTarget(args: Args) {
 	return { id, ...(await loadProject(id)) };
 }
 
+/** Setup's price now, or null when it needs a choice first (its own dry run then says which). */
+async function rigSetupGens(saved: Awaited<ReturnType<typeof loadProject>>) {
+	try {
+		return await setupGens(await savedSetupPlan(saved));
+	} catch (error) {
+		if (error instanceof LocalizedError) return null;
+		throw error;
+	}
+}
+
+const heldWithoutRig = (generations: number | null) =>
+	`This held item would be drawn without measured hand positions, because the character's rig is not set up, so it would likely fail its grip checks. Run setup_character_rig first (${generations === null ? 'its dry run gives the price' : `about ${generations} generations`}), then price this item again.`;
+
 export async function itemPlan(args: Args): Promise<Planned> {
 	const { id, ...ctx } = await characterTarget(args);
 	if (doc.id !== id) throw changed();
@@ -358,12 +373,20 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		categories(manifest).map(({ key }) => key)
 	);
 	let quote = itemRoute.plan(manifest.rig, ctx, input);
+	let rigSetup: { tool: 'setup_character_rig'; generations: number | null } | undefined;
 	if (quote.jointViews.length) {
+		// A held item drawn without measured hand positions fails its grip checks, so it waits for the rig instead.
+		if (handSide(manifest, input.slot))
+			rigSetup = { tool: 'setup_character_rig', generations: await rigSetupGens(ctx) };
 		// Direct edit is itself priced. Measuring new standing joints needs a separate Studio review.
 		input.method = 'anchor';
 		quote = itemRoute.plan(manifest.rig, ctx, input);
 	}
-	const { gens, minimumTier, calls, cells, minutes, method, model, poseIssues } = quote;
+	const { gens, minimumTier, calls, cells, minutes, method, model } = quote;
+	const poseIssues = [
+		...(rigSetup ? [heldWithoutRig(rigSetup.generations)] : []),
+		...quote.poseIssues
+	];
 	const { anims, dirs, clipDirs, standing } = standingCoverage(ctx);
 	const price = {
 		calls,
@@ -376,7 +399,8 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		standingClip: standing!,
 		directions: dirs,
 		clipDirections: Object.fromEntries(anims.map((clip) => [clip, clipDirs?.[clip] ?? dirs])),
-		...(poseIssues.length > 0 && { warnings: poseIssues })
+		...(poseIssues.length > 0 && { warnings: poseIssues }),
+		...(rigSetup && { rigSetupFirst: rigSetup })
 	};
 	const modelFitRoutes = quote.fitRoutes;
 	input.method = method;
@@ -744,8 +768,31 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		})
 	)
 		throw new AgentError('The character is missing usable starting frames.', 'needs_user');
-	const warnings = warningsOf(movePreflightWarnings(project, spec));
-	spec.acceptedWarnings = warnings.map(({ id }) => id);
+	const preflight = movePreflightWarnings(project, spec);
+	spec.acceptedWarnings = preflight.map(({ id }) => id);
+	const stranded = redraw ? strandedItems(manifest, id, dirs) : [];
+	const named = prompt ? itemsNamedIn(manifest, prompt) : [];
+	const warnings = [
+		...warningsOf(preflight).map((warning) =>
+			warning.id === 'frame-room-move' ? { ...warning, text: frameRoomText(warning.text) } : warning
+		),
+		...(named.length
+			? [
+					{
+						id: 'prompt-names-items',
+						text: `The prompt names ${named.join(', ')}. A move draws only the body, so naming an item paints it into the body. Describe the body motion only (for example "draws back the right arm and releases"), then pose the item with pose_equipment.`
+					}
+				]
+			: []),
+		...(stranded.length
+			? [
+					{
+						id: 'redraw-strands-items',
+						text: `Redrawing ${id} removes these items' frames on it facing ${dirs.join(', ')}, and they have no saved design to pose again: ${stranded.join(', ')}. They stay hidden there unless each is made again with create_item and posed. To keep them, redraw only facings they do not cover, or leave the move as it is.`
+					}
+				]
+			: [])
+	];
 	const quote = chosen.quote!;
 	const maximum = Math.ceil(quote.gens);
 	const minimumTier = moveMinimumTier(manifest, spec);
@@ -823,6 +870,33 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	};
 }
 
+/** Saved items with frames on a move's redrawn facings that a redraw would remove and pose_equipment cannot fill again. */
+function strandedItems(manifest: Manifest, moveId: string, dirs: readonly DirectionName[]) {
+	return manifest.items.flatMap((item) => {
+		if (item.id === manifest.rig.baseItem || item.variantOf || item.status !== 'accepted')
+			return [];
+		if (extendable(manifest, item.id)) return [];
+		const lacking = [...coverageGaps(manifest, item, moveId).values()].flat();
+		return dirs.some((dir) => !lacking.includes(dir)) ? [item.name] : [];
+	});
+}
+
+/** Saved wardrobe items the move prompt names by their noun, the last word of the name: "bow" for "Hunting bow". */
+function itemsNamedIn(manifest: Manifest, prompt: string) {
+	const words = (text: string) => text.toLowerCase().match(/\p{L}{3,}/gu) ?? [];
+	const used = new Set(words(prompt));
+	return manifest.items.flatMap((item) => {
+		const noun = words(item.name).at(-1);
+		return item.id !== manifest.rig.baseItem && !item.variantOf && noun && used.has(noun)
+			? [item.name]
+			: [];
+	});
+}
+
+/** Studio's frame-room warning names its Make room button; an AI app has the same free change as a tool. */
+const frameRoomText = (text: string) =>
+	`${text} Make room with make_frame_room (free, no generations, undoable), then price this move again.`;
+
 /** The fix an equipment request asks for, if any. Mirrored facings are fixed through the drawn view they mirror, as in
  *  Studio, so `directions` here are always drawn views. */
 function itemFixRequest(args: Args, manifest: Manifest) {
@@ -872,6 +946,23 @@ function itemFixOffer(
 	return itemMoveOffer(manifest, specs as MoveSpec[], redo, record);
 }
 
+/** Why an item has nothing to pose on a move, in the terms of the tool that can change that. */
+function unposedReason(manifest: Manifest, itemId: string, moveId: string) {
+	const item = manifest.items.find(({ id }) => id === itemId);
+	if (!item || !manifest.rig.animations.some(({ id }) => id === moveId))
+		return 'Choose a saved item and move from inspect_character.';
+	const gaps = coverageGaps(manifest, item, moveId);
+	// Complete coverage: posing again would not change how it looks, and other paid tools would make new artwork.
+	if (!gaps.size)
+		return `"${item.name}" already has frames for every direction of ${moveId}. To fix how it looks, dry run pose_equipment again with fix "repair" (keeps the design) or "redraw" (a new attempt) and the facings in directions. Do not use add_move or create_item for this.`;
+	if (gaps.has('remake'))
+		return `"${item.name}" has no saved design to pose from (a copied or older item), so it cannot be posed onto new moves. To have it on ${moveId}, make it again with create_item in slot ${item.slot} from its saved prompt, then pose the new item.`;
+	const bodyMissing = gaps.get('bodyMissing');
+	if (bodyMissing)
+		return `The body has no ${moveId} frames facing ${bodyMissing.join(', ')}, so "${item.name}" cannot be posed there. Redraw those facings with add_move redraw ${moveId} and directions, then pose it.`;
+	return 'There are no priced missing frames to pose for this item and move.';
+}
+
 async function prepareEquipmentQuote(args: Args) {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	requireMoveWorkAvailable();
@@ -891,20 +982,11 @@ async function prepareEquipmentQuote(args: Args) {
 				redo,
 				record: rec
 			});
-	if (!item || offer?.gens == null || !offer.specs.length || offer.gens <= 0) {
-		const move = manifest.rig.animations.find(({ id }) => id === moveId);
+	if (!item || offer?.gens == null || !offer.specs.length || offer.gens <= 0)
 		throw new AgentError(
-			offer?.error
-				? displayNestedMessage(offer.error)
-				: item &&
-					  manifest.rig.animations.some(({ id }) => id === moveId) &&
-					  !missingDirections(manifest, item, moveId).length
-					? // Complete coverage: posing again would not change how it looks, and other paid tools would make new artwork.
-						`"${item.name}" already has frames for every direction of ${moveId}. To fix how it looks, dry run pose_equipment again with fix "repair" (keeps the design) or "redraw" (a new attempt) and the facings in directions. Do not use add_move or create_item for this.`
-					: 'There are no priced missing frames to pose for this item and move.',
+			offer?.error ? displayNestedMessage(offer.error) : unposedReason(manifest, itemId, moveId),
 			'unsupported'
 		);
-	}
 	const directions = offer.specs.flatMap((spec) => spec.dirs ?? []);
 	const minimumTier = Math.max(...offer.specs.map((spec) => moveMinimumTier(manifest, spec, rec)));
 	const price = {

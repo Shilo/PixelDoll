@@ -95,25 +95,58 @@ export const NEW_CHARACTER: NextStep = {
 	args: { dryRun: true }
 };
 
-/** Paid dry runs for the item moves an export left without frames, at most two so the list stays readable. */
+/** The next step for each export gap by how it can be filled, at most two so the list stays readable. Only a `pose` gap is
+ *  fillable by pose_equipment: a `remake` item has no saved design to pose from, and a `bodyMissing` gap is a facing the
+ *  move itself was never drawn in. */
 function exported(data: Data, characterId: string | undefined): NextStep[] {
+	if (!characterId) return [];
 	const gaps = Array.isArray(data.missingCoverage) ? data.missingCoverage.filter(isData) : [];
-	const more = gaps.length - SHOWN_GAPS;
-	const rest =
-		more > 0
-			? ` ${more} more ${more === 1 ? 'gap is' : 'gaps are'} in missingCoverage${data.missingCoverageTruncated === true ? ' (truncated: export again after posing to see the rest)' : ''}; price each the same way.`
-			: '';
-	return gaps.slice(0, SHOWN_GAPS).flatMap((gap) =>
-		characterId && str(gap.itemId) && str(gap.moveId)
+	const steps = new Map<string, NextStep>();
+	for (const gap of gaps) {
+		const itemId = str(gap.itemId),
+			moveId = str(gap.moveId);
+		if (!itemId || !moveId) continue;
+		const name = str(gap.item) ?? 'item';
+		const facing = Array.isArray(gap.directions) ? gap.directions.join(', ') : 'some directions';
+		if (gap.fixable === 'pose')
+			steps.set(`pose:${itemId}:${moveId}`, {
+				tool: 'pose_equipment',
+				why: `The export has no ${name} frames for ${moveId} facing ${facing}. This dry run returns the price; quote it to the user and never estimate it. Fit it (paid), then export again.`,
+				args: { characterId, itemId, moveId, dryRun: true }
+			});
+		else if (gap.fixable === 'remake')
+			steps.set(`remake:${itemId}`, {
+				tool: 'create_item',
+				why: `${name} has no saved design to pose from (a copied or older item), so pose_equipment cannot fill ${moveId} facing ${facing}. Only if the user wants it on every move: make it again from its saved prompt (paid), wear the new one with set_outfit if it is not worn, then pose it on each move.`,
+				args: {
+					characterId,
+					...(str(gap.slot) ? { slot: gap.slot! } : {}),
+					...(str(gap.prompt) ? { prompt: gap.prompt! } : {}),
+					name,
+					dryRun: true
+				}
+			});
+		else if (gap.fixable === 'bodyMissing')
+			steps.set(`body:${moveId}`, {
+				tool: 'add_move',
+				why: `The body itself has no ${moveId} frames facing ${facing}, so no item can be posed there and the export leaves those facings empty. Only if the user wants them: redraw ${moveId} in just those facings (paid; use drawn facings from inspect_character directions, a mirrored one follows its source), then pose each item on them.`,
+				args: { characterId, redraw: moveId, dryRun: true }
+			});
+	}
+	const shown = [...steps.values()].slice(0, SHOWN_GAPS);
+	const more = steps.size - shown.length;
+	const rest = [
+		...(more > 0
 			? [
-					{
-						tool: 'pose_equipment',
-						why: `The export has no ${str(gap.item) ?? 'item'} frames for ${gap.moveId} facing ${Array.isArray(gap.directions) ? gap.directions.join(', ') : 'some directions'}. This dry run returns the price; quote it to the user and never estimate it. Fit it (paid), then export again.${rest}`,
-						args: { characterId, itemId: gap.itemId!, moveId: gap.moveId!, dryRun: true }
-					}
+					`${more} more ${more === 1 ? 'gap is' : 'gaps are'} in missingCoverage; follow each one's fixable the same way.`
 				]
-			: []
-	);
+			: []),
+		...(data.missingCoverageTruncated === true
+			? ['missingCoverage is truncated: export again after filling these to see the rest.']
+			: [])
+	];
+	if (shown.length && rest.length) shown.at(-1)!.why += ` ${rest.join(' ')}`;
+	return shown;
 }
 
 function characters(data: Data): NextStep[] {
@@ -141,6 +174,13 @@ function characters(data: Data): NextStep[] {
 	return [...steps, NEW_CHARACTER];
 }
 
+/** Held items and posing items on moves need measured hands and joints, which a new character does not have yet. */
+const setupStep = (characterId: string): NextStep => ({
+	tool: 'setup_character_rig',
+	why: 'Its rig is not set up yet. Price measuring it (paid) before a held item (weapon, shield, bow) or posing items on moves: without it a held item fails its grip checks and items cannot be posed.',
+	args: { characterId, dryRun: true }
+});
+
 function character(data: Data, delivery?: string): NextStep[] {
 	const id = str(data.id);
 	if (!id) return [];
@@ -161,8 +201,9 @@ function character(data: Data, delivery?: string): NextStep[] {
 			},
 			show(id)
 		];
+	const rig = isData(data.rigSetup) && data.rigSetup.hasMeasuredRig === false;
 	return [
-		show(id),
+		rig ? setupStep(id) : show(id),
 		{
 			tool: 'create_item',
 			why: `Dress it: price a new item. ${ITEM_ARGS} Starting it is paid.`,
@@ -186,9 +227,20 @@ function itemSteps(
 	delivery?: string
 ): NextStep[] {
 	const gaps = Array.isArray(data.missingCoverage) ? data.missingCoverage.filter(isData) : [];
-	const moves = gaps.flatMap((gap) => (gap.itemId === itemId ? (str(gap.moveId) ?? []) : []));
+	const moves = gaps.flatMap((gap) =>
+		gap.itemId === itemId && gap.fixable === 'pose' ? (str(gap.moveId) ?? []) : []
+	);
 	return [
 		show(characterId),
+		...(itemId && data.worn === false
+			? [
+					{
+						tool: 'set_outfit',
+						why: 'The item is saved but not worn (its slot held another item). Put it on if the user asked for it on the character; its moves to pose show after it is worn.',
+						args: { characterId, wear: [itemId] }
+					}
+				]
+			: []),
 		...(itemId && moves.length
 			? [
 					{
@@ -308,6 +360,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		budget?.active === true && typeof budget.remaining === 'number' ? budget.remaining : 0;
 	const covered = left >= data.maxGenerations;
 	return [
+		...(isData(data.rigSetupFirst) && characterId ? [setupStep(characterId)] : []),
 		...(has('request_budget') && !covered
 			? [
 					{
@@ -504,13 +557,13 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if (outcome === 'created' && entry.kind === 'character' && characterId)
 			steps.push({
 				tool: 'open_character',
-				why: 'Open the new character to dress it.',
+				why: 'Open the new character to dress it. Its next steps price setup_character_rig first, which held items and posing items on moves need.',
 				args: { characterId }
 			});
 		else if (outcome === 'saved' && characterId && entry.kind === 'item' && str(entry.itemId))
 			steps.push({
 				tool: 'inspect_item',
-				why: `The item passed checks and was saved and worn automatically, so there is no draft to accept. Its next steps name the moves to pose it on. ${SEE_ART}`,
+				why: `The item passed checks and was saved, so there is no draft to accept. It is worn if its slot was empty or held the item it replaces; inspect_item shows worn, and its next steps put it on if not and name the moves to pose it on. ${SEE_ART}`,
 				args: { characterId, itemId: entry.itemId! }
 			});
 		else if (outcome === 'saved' && characterId)

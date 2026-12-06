@@ -6595,6 +6595,21 @@ const drop = (g: Gen) => {
 };
 /** Keep it (or `auto`: a clean draft saving itself). Keep it wears the item; a saved draft keeps the slot it was worn in (same id)
  *  and reloads the open character in place. True when saved. */
+/** Whether a saved draft goes on the open character: a Studio draft when the user wore it, and an item an AI app asked
+ *  for when that takes nothing else off (its slot is empty or holds the item it replaces). */
+export function savedDraftWorn(
+	g: {
+		draft: Pick<Draft, 'rigId' | 'activityScope'> & { spec: { id: string } };
+		input: { supersedes?: string };
+	},
+	slot: string
+) {
+	if (doc.drafts[slot] === g.draft.spec.id) return true;
+	if (!g.draft.activityScope || doc.id !== g.draft.rigId) return false;
+	const shown = doc.items[slot];
+	return !shown || shown === g.input.supersedes;
+}
+
 export async function acceptGen(
 	g: Gen,
 	auto = false,
@@ -6633,7 +6648,7 @@ export async function acceptGen(
 			keep === 'available'
 		);
 		if (part) g.draft.acceptedAt = part.acceptedAt;
-		const worn = doc.drafts[item.slot] === id;
+		const worn = savedDraftWorn(g, item.slot);
 		await saveGens([g.draft.spec.id]);
 		// a draft saving itself never cancels the open of another character the user just started
 		if (auto || guardNavigation ? viewing(g.draft.rigId) : doc.id === g.draft.rigId) {

@@ -3847,6 +3847,29 @@ test('a worn draft overlays the outfit but never reaches autosave, undo or saved
 	expect(s.doc.drafts).toEqual({});
 });
 
+test('a saved draft goes on when the user wore it, or when an AI app asked for it and it takes nothing off', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	s.doc.id = 'rig-a';
+	s.doc.drafts = {};
+	s.doc.items = { body: 'base', head: 'hat_wizard' };
+	const saved = (activityScope?: string, supersedes?: string) => ({
+		draft: { rigId: 'rig-a', spec: { id: 'new' }, ...(activityScope && { activityScope }) },
+		input: { supersedes }
+	});
+	// A Studio draft is worn only when the user wore it, as before.
+	expect(s.savedDraftWorn(saved(), 'back')).toBe(false);
+	s.doc.drafts = { back: 'new' };
+	expect(s.savedDraftWorn(saved(), 'back')).toBe(true);
+	s.doc.drafts = {};
+	// An AI app's item goes on an empty slot or in place of the item it replaces, never over another one.
+	expect(s.savedDraftWorn(saved('paid:1'), 'back')).toBe(true);
+	expect(s.savedDraftWorn(saved('paid:1'), 'head')).toBe(false);
+	expect(s.savedDraftWorn(saved('paid:1', 'hat_wizard'), 'head')).toBe(true);
+	// Another character is open: nothing to put it on.
+	s.doc.id = 'rig-b';
+	expect(s.savedDraftWorn(saved('paid:1'), 'back')).toBe(false);
+});
+
 describe('accepted draft publication', () => {
 	afterEach(() => vi.doUnmock('../../src/studio/itemRoute.ts'));
 

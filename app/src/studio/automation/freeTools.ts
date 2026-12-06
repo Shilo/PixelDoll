@@ -23,13 +23,7 @@ import {
 	itemFollowJoint,
 	type FollowMode
 } from '../../lib/compose/follow.ts';
-import {
-	SWATCHES,
-	missingDirections,
-	recolor,
-	shownRamp,
-	variantRampOf
-} from '../../lib/dress/dress.ts';
+import { SWATCHES, recolor, shownRamp, variantRampOf } from '../../lib/dress/dress.ts';
 import { rampColor, rampDistance } from '../../lib/dress/palette.ts';
 import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
@@ -63,6 +57,7 @@ import {
 	itemHiders,
 	itemLayerNeighbors,
 	itemLayerPosition,
+	makeRoomFor,
 	moveLayer,
 	openingProjectId,
 	openProject,
@@ -86,6 +81,7 @@ import {
 } from '../state.svelte.ts';
 import { categories, defaultFrontOrder } from '../slots.ts';
 import { healthOf } from '../model.ts';
+import { coverageGaps } from './coverageGaps.ts';
 import {
 	downloadCharacterZip,
 	downloadOutfitZip,
@@ -593,6 +589,10 @@ const STILL_GENERATING = (id: string) =>
 
 const COVERAGE_LIMIT = 20;
 
+/** Follow is free but draws nothing, so an agent reads what it can fill before relying on it as a fix. */
+const FOLLOW_REQUIREMENT =
+	'Follow draws no new art. It fills a move facing only where the item has no frames and the body has frames and measured joints for every frame of that facing; anywhere else the item stays hidden or keeps its drawn frames. It cannot fill a facing the body was never drawn in. Check with render_frames.';
+
 /** The worn saved items' moves and directions without frames, which the export notes name and pose_equipment can fill.
  *  Unworn wardrobe items are left out: the user is dressing the worn look. Newest items come first (the wardrobe keeps
  *  them in the order they were added), so the item just made leads instead of an old gap. Called after the export
@@ -617,9 +617,15 @@ export async function missingCoverage(
 		if (!worn.has(item.id) || (itemId && item.id !== itemId)) continue;
 		if (item.baseHash !== m.rig.baseHash) continue;
 		for (const clip of m.rig.animations) {
-			const directions = missingDirections(m, item, clip.id);
-			if (directions.length)
-				gaps.push({ itemId: item.id, item: item.name, moveId: clip.id, directions });
+			for (const [fixable, directions] of coverageGaps(m, item, clip.id))
+				gaps.push({
+					itemId: item.id,
+					item: item.name,
+					moveId: clip.id,
+					directions,
+					fixable,
+					...(fixable === 'remake' && { slot: item.slot, prompt: item.prompt })
+				});
 		}
 	}
 	return gaps.length
@@ -1189,6 +1195,30 @@ export const freeTools: Record<string, ToolHandler> = {
 			}
 		};
 	},
+	async make_frame_room(args, signal) {
+		await ready(signal);
+		const { id } = editingSaved(args.characterId);
+		checkAbort(signal);
+		const before = store.project?.manifest.rig.cell.w ?? null;
+		try {
+			// Studio's free Make room: the same reframe, saved as one undoable Adjust frame step.
+			await makeRoomFor(id);
+		} catch (error) {
+			if (error instanceof LocalizedError && error.translation.key === 'adjustFrame.roomy')
+				return { data: { characterId: id, changed: false, note: error.message } };
+			throw error;
+		}
+		const after = (await get<StoredProject>('projects', id))?.manifest.rig.cell.w ?? null;
+		return {
+			data: {
+				characterId: id,
+				changed: true,
+				frame: { before, after },
+				note: 'Saved for free. undo reverts it. Price the move again: its dry run checks the room anew.',
+				...(doc.id === id && { history: { undo: historyStep(doc.undo) } })
+			}
+		};
+	},
 	async set_item_follow(args, signal) {
 		await ready(signal);
 		const { id, project } = editingSaved(args.characterId);
@@ -1230,6 +1260,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const persisted = setting(stored?.manifest);
 		return {
 			data: {
+				requirement: FOLLOW_REQUIREMENT,
 				characterId: id,
 				itemId: item.id,
 				follow,

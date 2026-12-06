@@ -248,7 +248,17 @@ const accept_try_on_candidate: ToolHandler = async (args, signal) => {
 		if (error instanceof LocalizedError) throw new AgentError(error.message, 'busy');
 		throw error;
 	}
-	return { data: { accepted: true, characterId, batchId, candidateId } };
+	// The kept item keeps the candidate's id, which looks like a draft id: name it as the item id tools take.
+	return {
+		data: {
+			accepted: true,
+			characterId,
+			batchId,
+			candidateId,
+			itemId: candidateId,
+			note: 'itemId is the saved item id (it keeps the candidate id). Use it as itemId in set_outfit, inspect_item and pose_equipment; it is not a draft or outfit id.'
+		}
+	};
 };
 
 /** List and inspect wardrobe looks waiting to be tried on, and keep a finished one. */

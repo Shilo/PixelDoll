@@ -48,13 +48,13 @@ const TIPS: [tool: string, tip: string][] = [
 export function recipes(has: (tool: string) => boolean, delivery?: string) {
 	const start = `dryRun true${has('request_budget') ? ' -> request_budget' : ''} -> same call with expectedQuote and the dry run's requestId -> get_activity`;
 	return {
-		create: `create_character ${start} -> open_character`,
+		create: `create_character ${start} -> open_character${has('setup_character_rig') ? ` -> setup_character_rig ${start}, before any held item (weapon, shield, bow) or posing items on moves` : ''}`,
 		...(has('request_budget') && {
 			budget:
 				'Price each part you plan with its free dry run, then you may request_budget once for their sum, within what the user allows. A dry run the approved budget covers starts without another request; a new request adds to what is left'
 		}),
-		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles, once per piece the user named. Outcome saved: it passed checks and is already saved and worn (inspect_item itemId). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
-		animate: `add_move (action is a template: idle, walk, run, slash for a melee swing, hurt, death or cast; for anything else, such as shooting a bow, omit action and describe it in prompt) ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each item in equipmentToPose, one at a time (paid, same steps) -> export`,
+		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles, once per piece the user named. A held item needs a set-up rig (inspect_character rigSetup.hasMeasuredRig). Outcome saved: it passed checks and is saved, and worn if its slot was empty (inspect_item itemId shows worn; otherwise set_outfit). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
+		animate: `add_move (action is a template: idle, walk, run, slash for a melee swing, hurt, death or cast; for anything else, such as shooting a bow, omit action and describe it in prompt; describe body motion only, never worn or held items, or they are painted into the body) ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each item in equipmentToPose, one at a time (paid, same steps) -> export`,
 		fix: `render_frames the move to find the facing -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: review_item_fix -> decide_item_fix keep or discard with its candidateId. Only whole item layers, never single pixels or the body. Never use add_move redraw or create_item to fix one item`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',

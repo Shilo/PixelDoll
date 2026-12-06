@@ -29,6 +29,8 @@ import type { Receipt } from '../../src/studio/automation/paid/ledger.ts';
 import { planQuote } from '../../src/studio/automation/paid/quote.ts';
 import { setupRigPlan } from '../../src/studio/automation/paid/setupPlan.ts';
 import * as setup from '../../src/studio/setup.ts';
+import * as create from '../../src/studio/create.ts';
+import { PreflightWarning } from '../../src/lib/message.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 const fixture = vi.hoisted(() => ({
@@ -411,6 +413,39 @@ test('item pose issues are priced warnings to review, as in Studio, not a refusa
 	}
 });
 
+test('a held item on an unrigged character waits for rig setup instead of drawing without hands', async () => {
+	fixture.project!.manifest.slots.push({
+		id: 'main_hand',
+		class: 'held',
+		anchor: 'hand_r',
+		z: 140
+	} as never);
+	vi.spyOn(setup, 'savedSetupPlan').mockResolvedValue({} as never);
+	vi.spyOn(setup, 'setupGens').mockResolvedValue(0.75);
+	const original = itemRoute.plan.bind(itemRoute);
+	// Unmeasured standing joints: the skeleton route would need them, so the direct edit is priced instead.
+	const plan = vi.spyOn(itemRoute, 'plan').mockImplementation((rig, ctx, input) => ({
+		...original(rig, ctx, { ...input, method: 'anchor' }),
+		jointViews: input.method ? [] : ([{ hash: 'joints' }] as never)
+	}));
+	try {
+		const held = await itemPlan({ characterId, slot: 'main_hand', prompt: 'a bow', dryRun: true });
+		if (!('plan' in held)) throw new Error('Expected a priced item plan.');
+		expect(held.plan.price).toMatchObject({
+			warnings: [expect.stringMatching(/setup_character_rig first \(about 0\.75 generations\)/)],
+			rigSetupFirst: { tool: 'setup_character_rig', generations: 0.75 }
+		});
+		expect(held).toMatchObject({ unacceptedWarnings: true });
+		// A worn item keeps the silent direct edit: it has no grip to check.
+		const worn = await itemPlan({ characterId, slot: 'head', prompt: 'a hood', dryRun: true });
+		if (!('plan' in worn)) throw new Error('Expected a priced item plan.');
+		expect(worn.plan.price).not.toHaveProperty('rigSetupFirst');
+		expect(worn).toMatchObject({ unacceptedWarnings: false });
+	} finally {
+		plan.mockRestore();
+	}
+});
+
 test('an unnamed item is named after its description, not the last word or slot', async () => {
 	const result = await itemPlan({
 		characterId,
@@ -495,6 +530,79 @@ test('move automation stages a body review and retains the priced starting views
 		key: 'desktop.generationPurpose.redrawMove',
 		vars: { character: 'Fixture', move: 'Scout walk' }
 	});
+});
+
+test('a Move dry run warns when its prompt names an item, a redraw strands items, or the frame is tight', async () => {
+	const { manifest } = fixture.project!;
+	const hatCells = manifest.items[1].layers[0].cells![DEFAULT_MOVE].south!;
+	manifest.items.push({
+		...structuredClone(manifest.items[1]),
+		id: 'scarf',
+		name: 'Wool scarf',
+		route: undefined,
+		dressed: undefined,
+		key: undefined,
+		layers: [
+			{
+				id: 'main',
+				role: 'fg',
+				z: 130,
+				cells: { walk: { south: [...hatCells, ...hatCells, ...hatCells] } }
+			}
+		],
+		coverage: ['walk/south/0', 'walk/south/1', 'walk/south/2']
+	});
+	const room = vi
+		.spyOn(create, 'movePreflightWarnings')
+		.mockReturnValue([new PreflightWarning('frame-room-move', 'Tight.', 'moveSheet.frameRoom')]);
+	try {
+		const named = await movePlan(
+			{ characterId, prompt: 'Tip the hat and wave', model: 'v3', dryRun: true },
+			signal
+		);
+		if (!('plan' in named)) throw new Error('Expected a move quote.');
+		expect(named.plan.price.warnings).toEqual([
+			{ id: 'frame-room-move', text: expect.stringContaining('make_frame_room') },
+			{ id: 'prompt-names-items', text: expect.stringContaining('The prompt names hat.') }
+		]);
+		const redraw = await movePlan(
+			{ characterId, redraw: 'walk', model: 'v3', dryRun: true },
+			signal
+		);
+		if (!('plan' in redraw)) throw new Error('Expected a redraw quote.');
+		expect(redraw).toMatchObject({ unacceptedWarnings: true });
+		expect(redraw.plan.price.warnings).toContainEqual({
+			id: 'redraw-strands-items',
+			text: expect.stringMatching(/no saved design to pose again: Wool scarf\./)
+		});
+		// Only the Studio warnings are the spec's accepted ids; the agent ones gate the start only.
+		await redraw.plan.start(launch('move'));
+		expect(fixture.startMove.mock.calls[0][1].acceptedWarnings).toEqual(['frame-room-move']);
+	} finally {
+		room.mockRestore();
+	}
+});
+
+test('an item with nothing to pose says whether to remake it or redraw the body facing', async () => {
+	const offer = vi.spyOn(itemFitLabels, 'quotedItemOffer').mockReturnValue(null);
+	const { manifest } = fixture.project!;
+	try {
+		manifest.items.push({
+			...structuredClone(manifest.items[1]),
+			id: 'scarf',
+			name: 'Wool scarf',
+			route: undefined
+		});
+		await expect(
+			equipmentPlan({ characterId, itemId: 'scarf', moveId: 'walk', dryRun: true })
+		).rejects.toThrow(/"Wool scarf" has no saved design to pose from.*create_item in slot head/);
+		delete manifest.items[0].layers[0].cells!.walk;
+		await expect(
+			equipmentPlan({ characterId, itemId: 'hat', moveId: 'walk', dryRun: true })
+		).rejects.toThrow(/The body has no walk frames facing south.*add_move redraw walk/);
+	} finally {
+		offer.mockRestore();
+	}
 });
 
 test('a standing-source Move quote changes when the Move model default changes', async () => {
