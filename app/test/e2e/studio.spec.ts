@@ -1094,16 +1094,19 @@ test('the startup notice and More menu download a library backup with archives',
 	});
 	await page.goto(dev);
 	const notice = page.getByRole('status').filter({ hasText: /Pre-release · v/ });
-	const backupButton = notice.getByRole('button', { name: 'Back up library', exact: true });
+	const backupButton = notice.getByRole('button', { name: 'Download backup', exact: true });
+	const setupButton = notice.getByRole('button', { name: 'Set up Cloud Sync', exact: true });
 	let loadingHeight: number;
 	try {
 		await expect(backupButton).toBeVisible();
 		await expect(backupButton).toBeDisabled();
 		await expect(backupButton).toHaveAttribute('data-variant', 'outline');
-		const description = notice.getByText('Keep a local copy of your characters and artwork.');
+		const description = notice.getByText('Keep an extra copy of your characters and artwork.');
 		const descriptionBox = (await description.boundingBox())!;
 		const backupBox = (await backupButton.boundingBox())!;
-		expect(backupBox.x).toBeCloseTo(descriptionBox.x, 0);
+		const setupBox = (await setupButton.boundingBox())!;
+		expect(setupBox.x).toBeCloseTo(descriptionBox.x, 0);
+		expect(backupBox.x).toBeGreaterThan(setupBox.x + setupBox.width);
 		expect(backupBox.y).toBeGreaterThanOrEqual(descriptionBox.y + descriptionBox.height);
 		loadingHeight = await notice.evaluate((element) => element.clientHeight);
 	} finally {
@@ -1133,7 +1136,12 @@ test('the startup notice and More menu download a library backup with archives',
 	);
 	const archive = [...files.keys()].find((name) => name.startsWith('archives/'));
 	expect(archive).toMatch(/^archives\/[a-f0-9]{64}\.zip$/);
+	await expect(notice).toBeVisible();
+	await setupButton.click();
 	await expect(notice).toHaveCount(0);
+	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(page.getByText('Backup is ready to download.', { exact: true })).toHaveCount(0);
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	const menu = page.locator('#experience-options');

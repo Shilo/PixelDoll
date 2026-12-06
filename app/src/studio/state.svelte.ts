@@ -653,7 +653,8 @@ let toastRemaining = 0,
 let toastRevision = 0,
 	toastActivating: number | null = null;
 let onToastDismiss: (() => void) | undefined;
-const toastPauses = new Set<'pointer' | 'focus' | 'hidden'>();
+type ToastPause = 'pointer' | 'focus' | 'hidden' | 'backup';
+const toastPauses = new Set<ToastPause>();
 export interface ToastOptions {
 	title?: string | Message;
 	pending?: boolean;
@@ -741,14 +742,14 @@ function armToast() {
 	toastStarted = Date.now();
 	toastT = setTimeout(dismissToast, toastRemaining);
 }
-export function pauseToast(reason: 'pointer' | 'focus' | 'hidden') {
+export function pauseToast(reason: ToastPause) {
 	if (toastT) {
 		stopToastTimer();
 		toastRemaining = Math.max(1, toastRemaining - (Date.now() - toastStarted));
 	}
 	toastPauses.add(reason);
 }
-export function resumeToast(reason: 'pointer' | 'focus' | 'hidden') {
+export function resumeToast(reason: ToastPause) {
 	toastPauses.delete(reason);
 	if (!toastT) armToast();
 }

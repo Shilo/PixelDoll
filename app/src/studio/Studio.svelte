@@ -56,7 +56,6 @@
 		lastProject,
 		loadGens,
 		toast,
-		activateToast,
 		dismissToast,
 		resumeCreate,
 		resumeMove,
@@ -75,12 +74,11 @@
 	import { WifiOff } from './icons.ts';
 	import { PRE_RELEASE, PREVIEW_NOTICE } from './previewNotice.ts';
 	import Toast from './Toast.svelte';
-	import { canRemindAboutCloudSync } from './cloudSyncReminder.svelte.ts';
+	import { canRemindAboutCloudSync, canSetUpCloudSync } from './cloudSyncReminder.svelte.ts';
 	import { showCloudSignInRecovery } from './cloudSyncAttention.svelte.ts';
 	import ReportDialog from './ReportDialog.svelte';
 	import { reportDialog } from './report.svelte.ts';
-	import LibraryBackupButton from './LibraryBackupButton.svelte';
-	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
+	import BackupNoticeActions from './BackupNoticeActions.svelte';
 	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
 	import { offerReleaseNews, releaseNews, startReleaseNews } from './releaseNews.svelte.ts';
@@ -172,8 +170,7 @@
 		const off = initUi();
 		const stopTabGuidance = trackTabGuidance();
 		const stopTrail = installTrail();
-		const previewNotice = () =>
-			toast(previewNoticeDetails, { ...PREVIEW_NOTICE, action: downloadLibraryBackupWithFeedback });
+		const previewNotice = () => toast(previewNoticeDetails, PREVIEW_NOTICE);
 		// A first visit has no work at risk yet, so the warning waits for a later visit instead of greeting a newcomer
 		// with it. Any saved character brings it back at once.
 		const firstVisit = claimFirstVisit();
@@ -595,13 +592,12 @@
 {#snippet previewNoticeDetails()}
 	<div><strong class="preview-risk">{t('studio.previewRisk')}</strong></div>
 	<span>{t('studio.previewBackupDescription')}</span>
-	<div class="toast-actions">
-		<LibraryBackupButton
-			disabled={!store.project}
-			bind:pending={backingUp}
-			onbackup={activateToast}
-		/>
-	</div>
+	<BackupNoticeActions
+		canSetUp={canSetUpCloudSync()}
+		disabled={!store.project}
+		bind:pending={backingUp}
+		onsetup={dismissToast}
+	/>
 {/snippet}
 
 <svelte:window
@@ -624,7 +620,10 @@
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
 		</div>{/if}
-	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast {cloudReminder} />{/if}
+	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast
+			{cloudReminder}
+			bind:backingUp
+		/>{/if}
 
 	{#if ui.sheet === 'inspect'}<Lazy load={parts.notes} />{/if}
 	{#if ui.sheet === 'connect'}<Lazy load={parts.connect} />{/if}

@@ -7,12 +7,14 @@
 	let {
 		settings = false,
 		menu = false,
+		notice = false,
 		disabled = false,
 		pending = $bindable(false),
 		onbackup
 	}: {
 		settings?: boolean;
 		menu?: boolean;
+		notice?: boolean;
 		disabled?: boolean;
 		pending?: boolean;
 		onbackup: () => Promise<void>;
@@ -30,12 +32,15 @@
 </script>
 
 {#snippet label()}
-	{#if pending}<LoaderCircle size={18} class="backup-spinner" aria-hidden="true" />{:else}<Download
-			size={18}
+	{#if pending}<LoaderCircle
+			size={notice ? 16 : 18}
+			class="backup-spinner"
 			aria-hidden="true"
-		/>{/if}
-	<span class:row-name={menu}>{t('librarySettings.backup')}</span>
-	<!-- Same label everywhere; a quiet mark says the file will also carry debug/ (Settings > Library, Developer mode). -->
+		/>{:else}<Download size={notice ? 16 : 18} aria-hidden="true" />{/if}
+	<span class:row-name={menu}
+		>{t(notice ? 'librarySettings.downloadBackup' : 'librarySettings.backup')}</span
+	>
+	<!-- A quiet mark says the file will also carry debug/ (Settings > Library, Developer mode). -->
 	{#if debugBackupOn()}<span
 			class="debug-mark bu-muted"
 			role="img"
@@ -57,7 +62,11 @@
 {:else}
 	<button
 		type="button"
-		class={menu ? 'row bu-action' : 'bu-action btn sm compact-backup'}
+		class={menu
+			? 'row bu-action'
+			: notice
+				? 'bu-action btn sm backup-notice-choice'
+				: 'bu-action btn sm compact-backup'}
 		data-variant={menu ? 'quiet' : 'outline'}
 		data-trail="library.backup"
 		disabled={disabled || pending}

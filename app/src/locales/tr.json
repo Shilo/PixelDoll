@@ -93,6 +93,7 @@
 		"scopeDebug": "Kayıtlı karakterleri, çizimleri, arşivlenmiş verileri ve hata ayıklama ayrıntılarını yedekle.",
 		"debugNotSaved": "Tarayıcı bu ayarı kaydedemedi.",
 		"backup": "Kitaplığı yedekle",
+		"downloadBackup": "Yedeği indir",
 		"originals": "Orijinal üretimleri indir",
 		"originalsHint": "PixelLab’in kayıtlı karakterler için PixelDoll işlemeden önce döndürdüğü ham görseller ve bunları satın alan istekler. Yalnızca bu cihazda hâlâ saklanan istekler eklenir.",
 		"originalsName": "orijinal üretimler",
@@ -940,7 +941,7 @@
 		"workspaceCopyTabTitle": "Çalışma alanı kopyası · PixelDoll",
 		"previewTitle": "Ön sürüm · v{version}",
 		"previewRisk": "Kayıtlı karakterler güncellemelerden sonra çalışmayabilir.",
-		"previewBackupDescription": "Karakterlerinizin ve çizimlerinizin yerel bir kopyasını saklayın.",
+		"previewBackupDescription": "Karakterlerinizin ve çizimlerinizin ek bir kopyasını saklayın.",
 		"youReOfflineEditAndExportLocally": "Çevrimdışısınız. Yerel olarak düzenleyebilir ve dışa aktarabilirsiniz.",
 		"titleInspectCharacter": "Kareleri görüntüle",
 		"titleWorkspaceCopy": "Çalışma alanı kopyası",
@@ -4568,7 +4569,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Bulut Eşitleme, karakterlerinizi yedekler ve tüm cihazlarınızda güncel tutar.",
+			"body": "Karakterleriniz bu cihazda kaydedilir. Bulut Eşitleme çevrimiçi bir yedek ekler ve karakterlerinizi tüm cihazlarınızda güncel tutar.",
 			"setup": "Bulut Eşitlemeyi ayarla",
 			"later": "Şimdi değil",
 			"stop": "Bir daha hatırlatma",

@@ -89,6 +89,7 @@
 		"scopeDebug": "저장된 캐릭터, 아트워크, 보관된 데이터, 디버깅 정보를 백업합니다.",
 		"debugNotSaved": "브라우저가 이 설정을 저장하지 못했습니다.",
 		"backup": "라이브러리 백업하기",
+		"downloadBackup": "백업 다운로드",
 		"originals": "원본 생성 이미지 다운로드",
 		"originalsHint": "PixelDoll이 처리하기 전에 PixelLab이 저장된 캐릭터를 위해 반환한 원본 이미지와 이를 구매한 요청입니다. 이 기기에 아직 보관된 요청만 포함됩니다.",
 		"originalsName": "원본 생성 이미지",
@@ -916,7 +917,7 @@
 		"workspaceCopyTabTitle": "워크스페이스 사본 · PixelDoll",
 		"previewTitle": "출시 전 · v{version}",
 		"previewRisk": "저장된 캐릭터가 업데이트 후 작동하지 않을 수 있어요.",
-		"previewBackupDescription": "캐릭터와 아트워크의 사본을 기기에 보관하세요.",
+		"previewBackupDescription": "캐릭터와 아트워크의 사본을 추가로 보관하세요.",
 		"youReOfflineEditAndExportLocally": "오프라인 상태예요. 로컬에서 편집하고 내보낼 수 있어요.",
 		"titleInspectCharacter": "프레임 보기",
 		"titleWorkspaceCopy": "워크스페이스 사본",
@@ -4445,7 +4446,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "클라우드 동기화는 캐릭터를 백업하고 여러 기기에서 최신 상태로 유지해요.",
+			"body": "캐릭터는 이 기기에 저장돼요. 클라우드 동기화를 사용하면 온라인에도 백업되고 다른 기기에서도 최신 상태를 유지해요.",
 			"setup": "클라우드 동기화 설정",
 			"later": "나중에",
 			"stop": "다시 알리지 않기",

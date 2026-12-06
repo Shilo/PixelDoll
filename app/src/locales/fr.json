@@ -93,6 +93,7 @@
 		"scopeDebug": "Sauvegarder les personnages, illustrations, données archivées et détails de débogage.",
 		"debugNotSaved": "Le navigateur n’a pas pu enregistrer ce réglage.",
 		"backup": "Sauvegarder la bibliothèque",
+		"downloadBackup": "Télécharger une copie",
 		"originals": "Télécharger les générations d’origine",
 		"originalsHint": "Les images brutes renvoyées par PixelLab pour les personnages enregistrés, avant leur traitement par PixelDoll, avec les requêtes qui les ont achetées. Seules les requêtes encore conservées sur cet appareil sont incluses.",
 		"originalsName": "générations d’origine",
@@ -940,7 +941,7 @@
 		"workspaceCopyTabTitle": "Copie de l’espace de travail · PixelDoll",
 		"previewTitle": "Préversion · v{version}",
 		"previewRisk": "Les personnages enregistrés peuvent cesser de fonctionner après une mise à jour.",
-		"previewBackupDescription": "Conservez une copie locale de vos personnages et illustrations.",
+		"previewBackupDescription": "Conservez une copie supplémentaire de vos personnages et illustrations.",
 		"youReOfflineEditAndExportLocally": "Vous êtes hors ligne. Modifiez et exportez en local.",
 		"titleInspectCharacter": "Voir les images",
 		"titleWorkspaceCopy": "Copie de l’espace de travail",
@@ -4568,7 +4569,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "La synchronisation cloud sauvegarde vos personnages et les garde à jour sur tous vos appareils.",
+			"body": "Vos personnages sont enregistrés sur cet appareil. La synchronisation cloud ajoute une sauvegarde en ligne et les garde à jour sur tous vos appareils.",
 			"setup": "Configurer la synchronisation cloud",
 			"later": "Plus tard",
 			"stop": "Ne plus me le rappeler",

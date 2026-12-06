@@ -93,6 +93,7 @@
 		"scopeDebug": "Gespeicherte Figuren, Grafiken, archivierte Daten und Debugging-Details sichern.",
 		"debugNotSaved": "Der Browser konnte diese Einstellung nicht speichern.",
 		"backup": "Bibliothek sichern",
+		"downloadBackup": "Backup\nherunterladen",
 		"originals": "Originalgenerierungen herunterladen",
 		"originalsHint": "Die Rohbilder, die PixelLab für gespeicherte Charaktere zurückgegeben hat, bevor PixelDoll sie verarbeitet hat, mit den Anfragen, die sie gekauft haben. Nur Anfragen, die noch auf diesem Gerät gespeichert sind, werden einbezogen.",
 		"originalsName": "Originalgenerierungen",
@@ -939,8 +940,8 @@
 	"studio": {
 		"workspaceCopyTabTitle": "Arbeitsbereichskopie · PixelDoll",
 		"previewTitle": "Vorabversion · v{version}",
-		"previewRisk": "Gespeicherte Figuren funktionieren nach Updates möglicherweise nicht mehr.",
-		"previewBackupDescription": "Bewahre eine lokale Kopie deiner Figuren und Grafiken auf.",
+		"previewRisk": "Nach Updates können gespeicherte Figuren ausfallen.",
+		"previewBackupDescription": "Sichere Figuren und Grafiken zusätzlich.",
 		"youReOfflineEditAndExportLocally": "Du bist offline. Bearbeiten und Exportieren geht weiterhin lokal.",
 		"titleInspectCharacter": "Frames ansehen",
 		"titleWorkspaceCopy": "Arbeitsbereichskopie",
@@ -4568,8 +4569,8 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Die Cloud-Synchronisierung sichert deine Figuren und hält sie auf allen Geräten auf dem neuesten Stand.",
-			"setup": "Cloud-Synchronisierung einrichten",
+			"body": "Deine Figuren werden hier gespeichert. Die Cloud-Synchronisierung sichert sie auch online und hält alle Geräte aktuell.",
+			"setup": "Cloud-Sync\neinrichten",
 			"later": "Nicht jetzt",
 			"stop": "Nicht mehr erinnern",
 			"enable": "Erinnerungen zur Cloud-Synchronisierung wieder anzeigen"

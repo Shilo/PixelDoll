@@ -89,6 +89,7 @@
 		"scopeDebug": "保存したキャラクター、アートワーク、アーカイブ済みデータ、デバッグ情報をバックアップします。",
 		"debugNotSaved": "ブラウザーがこの設定を保存できませんでした。",
 		"backup": "ライブラリをバックアップ",
+		"downloadBackup": "バックアップをダウンロード",
 		"originals": "元の生成画像をダウンロード",
 		"originalsHint": "PixelDoll が処理する前に PixelLab が保存済みキャラクター用に返した元の画像と、それらを購入したリクエストです。この端末にまだ保存されているリクエストのみが含まれます。",
 		"originalsName": "元の生成画像",
@@ -916,7 +917,7 @@
 		"workspaceCopyTabTitle": "ワークスペースのコピー・PixelDoll",
 		"previewTitle": "プレリリース版・v{version}",
 		"previewRisk": "保存したキャラクターは、アップデート後に動作しなくなる場合があります。",
-		"previewBackupDescription": "キャラクターとイラストのコピーを手元に保存できます。",
+		"previewBackupDescription": "キャラクターとイラストの予備のコピーを保存しましょう。",
 		"youReOfflineEditAndExportLocally": "オフラインです。ローカルで編集とエクスポートができます。",
 		"titleInspectCharacter": "フレームを表示",
 		"titleWorkspaceCopy": "ワークスペースのコピー",
@@ -4445,7 +4446,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "クラウド同期はキャラクターをバックアップし、複数のデバイスで最新の状態に保ちます。",
+			"body": "キャラクターはこの端末に保存されます。クラウド同期を使うと、オンラインにもバックアップされ、他の端末でも最新の状態を使えます。",
 			"setup": "クラウド同期を設定",
 			"later": "今はしない",
 			"stop": "今後表示しない",
