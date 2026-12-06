@@ -44,6 +44,11 @@ vi.mock('../../src/lib/image/reference.ts', async (original) => ({
 	readReference: vi.fn()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app }));
+vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('../../src/lib/i18n.ts', () => ({
+	displayNestedMessage: (value: string | { key: string }) =>
+		typeof value === 'string' ? value : value.key
+}));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-fixture' },
 	openingProjectId: () => '',
