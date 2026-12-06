@@ -5,7 +5,7 @@ Updated 2026-12-06.
 ## Current phase
 
 Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
-PixelDoll 2.1.12 enabled Google Drive and GitHub on the public site. PixelDoll 2.1.13 added Safari sign-in recovery. PixelDoll 2.1.14 added an opt-in Dropbox pilot while the production application awaits approval. PixelDoll 2.1.15 reopens the Cloud Sync database after an unexpected browser close. The app uses the verified Google OAuth branding, and all three providers passed authenticated smoke tests on the deployed site.
+PixelDoll 2.1.12 enabled Google Drive and GitHub on the public site. PixelDoll 2.1.13 added Safari sign-in recovery. PixelDoll 2.1.14 added an opt-in Dropbox pilot. The public site now shows Dropbox using development access while Dropbox reviews the production application. PixelDoll 2.1.15 reopens the Cloud Sync database after an unexpected browser close. The app uses the verified Google OAuth branding, and all three providers passed authenticated smoke tests on the deployed site.
 
 The [owner checklist](owner-checklist.md) tracks the completed rollout and remaining provider checks. Physical verification on Safari and installed iOS is deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
@@ -170,4 +170,4 @@ Live Dropbox sign-in, save, restore, and two-way sync passed in two independent 
 
 ## Open disagreements
 
-The challenger preferred a banner and reminder. The team adopted the one-time tip, one active library per profile, and deferral of OneDrive. Decisions and reversal conditions are recorded in the [decision log](decisions.md).
+The team replaced the one-time tip with the Cloud Sync reminder. Each profile still uses one active library. OneDrive remains deferred. Decisions and reversal conditions are recorded in the [decision log](decisions.md).

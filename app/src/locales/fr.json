@@ -93,6 +93,7 @@
 		"scopeDebug": "Sauvegarder les personnages, illustrations, données archivées et détails de débogage.",
 		"debugNotSaved": "Le navigateur n’a pas pu enregistrer ce réglage.",
 		"backup": "Sauvegarder la bibliothèque",
+		"downloadBackup": "Télécharger une copie",
 		"originals": "Télécharger les générations d’origine",
 		"originalsHint": "Les images brutes renvoyées par PixelLab pour les personnages enregistrés, avant leur traitement par PixelDoll, avec les requêtes qui les ont achetées. Seules les requêtes encore conservées sur cet appareil sont incluses.",
 		"originalsName": "générations d’origine",
@@ -938,9 +939,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Copie de l’espace de travail · PixelDoll",
-		"previewTitle": "Préversion · v{version}",
-		"previewRisk": "Les personnages enregistrés peuvent cesser de fonctionner après une mise à jour.",
-		"previewBackupDescription": "Conservez une copie locale de vos personnages et illustrations.",
 		"youReOfflineEditAndExportLocally": "Vous êtes hors ligne. Modifiez et exportez en local.",
 		"titleInspectCharacter": "Voir les images",
 		"titleWorkspaceCopy": "Copie de l’espace de travail",
@@ -3441,7 +3439,6 @@
 	},
 	"versionRow": {
 		"development": "Développement",
-		"preRelease": "Version préliminaire",
 		"openSource": "Code source",
 		"description": "Habillez vos personnages de jeu 2D avec des couches de poupée de papier au pixel près. Générez des couches d’équipement interchangeables, alignées image par image, et exportez-les vers n’importe quel moteur de jeu.",
 		"viewCommit": "Voir le commit",
@@ -4715,10 +4712,10 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "La synchronisation cloud sauvegarde vos personnages et les garde à jour sur tous vos appareils.",
-			"setup": "Configurer la synchronisation cloud",
-			"later": "Plus tard",
-			"stop": "Ne plus me le rappeler",
+			"body": "Sauvegardez vos personnages en ligne et utilisez-les sur vos autres appareils.",
+			"action": "Synchro cloud",
+			"later": "Me le rappeler plus tard",
+			"stop": "Ne plus rappeler",
 			"enable": "Réafficher les rappels de synchronisation cloud"
 		},
 		"downloaded": "Objets téléchargés pendant cette synchronisation : {count}",

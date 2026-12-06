@@ -127,6 +127,8 @@ UI review of the client (by the UI specialist): tabs not connected now listen fo
 
 ## 20. First-character tip (2026-11-29)
 
+Superseded by the Cloud Sync reminder. It offers Cloud Sync and a library backup download after a character is saved, and can be snoozed or turned off in the browser profile.
+
 - **Options:** contextual tip with an action, recurring banner, or a modal.
 - **Decision:** one actionable tip on the Characters screen once an own character exists. A saved demo copy and an existing library qualify. Respect dismissal and prior successful connection. Suppress it when there is no configured provider and in workspace copies and agent/test modes.
 - **Dissent and reversal:** The challenger preferred a banner and one reminder. The lead and co-lead preferred the existing tip with a direct action and dismissal to keep the character screen operable. Consider a single reminder if users who dismiss the tip subsequently miss Cloud Sync when trying to recover. [Research](../../research/2026-11-29-cloud-sync/README.md)

@@ -183,7 +183,7 @@ A warm neutral palette (charcoal and parchment) with one bronze accent and four 
 
 ### Status
 
-- **Success, Warning, Danger, Info** (`success`, `warning`, `danger`, `info` and their `-light` pairs): toast and notice edge stripes and icons, badges, invalid field borders and destructive buttons. Warning is also the tone of the preview notice.
+- **Success, Warning, Danger, Info** (`success`, `warning`, `danger`, `info` and their `-light` pairs): toast and notice edge stripes and icons, badges, invalid field borders and destructive buttons.
 
 ### Named Rules
 

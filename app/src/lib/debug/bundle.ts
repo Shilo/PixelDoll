@@ -23,7 +23,6 @@ export interface DebugContext {
 	/** Every PixelLab key this tab knows: the connected and the remembered one. */
 	keys: readonly string[];
 	locale: string;
-	preRelease: boolean;
 	/** What the Studio holds in memory: screen, sheet, open character and unsaved edits. */
 	studio: Record<string, unknown>;
 }
@@ -70,7 +69,7 @@ async function environment(context: DebugContext) {
 	const worker = (w: ServiceWorker | null | undefined) =>
 		w ? { scriptURL: w.scriptURL, state: w.state } : null;
 	return {
-		report: browserEnvironment(context.locale, context.preRelease),
+		report: browserEnvironment(context.locale),
 		url: `${location.origin}${location.pathname}${location.search}${location.hash}`,
 		timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 		languages: navigator.languages,

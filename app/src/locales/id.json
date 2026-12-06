@@ -89,6 +89,7 @@
 		"scopeDebug": "Cadangkan karakter, artwork, data arsip, dan detail debugging.",
 		"debugNotSaved": "Browser tidak dapat menyimpan pengaturan ini.",
 		"backup": "Cadangkan pustaka",
+		"downloadBackup": "Unduh cadangan",
 		"originals": "Unduh hasil asli",
 		"originalsHint": "Gambar mentah yang dikembalikan PixelLab untuk karakter tersimpan, sebelum diproses PixelDoll, beserta permintaan yang membelinya. Hanya permintaan yang masih tersimpan di perangkat ini yang disertakan.",
 		"originalsName": "hasil asli",
@@ -914,9 +915,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Salinan ruang kerja · PixelDoll",
-		"previewTitle": "Prarilis · v{version}",
-		"previewRisk": "Karakter tersimpan mungkin tidak bisa digunakan setelah pembaruan.",
-		"previewBackupDescription": "Simpan salinan lokal karakter dan karya Anda.",
 		"youReOfflineEditAndExportLocally": "Anda sedang offline. Edit dan ekspor secara lokal.",
 		"titleInspectCharacter": "Lihat frame",
 		"titleWorkspaceCopy": "Salinan ruang kerja",
@@ -3355,7 +3353,6 @@
 	},
 	"versionRow": {
 		"development": "Pengembangan",
-		"preRelease": "Prarilis",
 		"openSource": "Sumber terbuka",
 		"description": "Dandani karakter game 2D dengan lapisan boneka kertas yang presisi hingga ke piksel. Buat lapisan perlengkapan yang dapat ditukar dan selaras di setiap bingkai, lalu ekspor ke mesin game apa pun.",
 		"viewCommit": "Lihat commit",
@@ -4590,10 +4587,10 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Sinkronisasi Cloud mencadangkan karakter Anda dan menjaganya tetap terkini di semua perangkat Anda.",
-			"setup": "Siapkan Sinkronisasi Cloud",
-			"later": "Nanti",
-			"stop": "Jangan ingatkan lagi",
+			"body": "Cadangkan karakter secara online dan gunakan di perangkat lain.",
+			"action": "Sinkronisasi Cloud",
+			"later": "Ingatkan saya nanti",
+			"stop": "Jangan ingatkan",
 			"enable": "Tampilkan lagi pengingat Sinkronisasi Cloud"
 		},
 		"downloaded": "Item yang diunduh pada sinkronisasi ini: {count}",

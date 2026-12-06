@@ -56,8 +56,6 @@
 		lastProject,
 		loadGens,
 		toast,
-		activateToast,
-		dismissToast,
 		resumeCreate,
 		resumeMove,
 		resumeSetup,
@@ -73,14 +71,11 @@
 	import { lazy } from '../lib/lazy.ts';
 	import { loadExportBuild } from './download.svelte.ts';
 	import { WifiOff } from './icons.ts';
-	import { PRE_RELEASE, PREVIEW_NOTICE } from './previewNotice.ts';
 	import Toast from './Toast.svelte';
 	import { canRemindAboutCloudSync } from './cloudSyncReminder.svelte.ts';
 	import { showCloudSignInRecovery } from './cloudSyncAttention.svelte.ts';
 	import ReportDialog from './ReportDialog.svelte';
 	import { reportDialog } from './report.svelte.ts';
-	import LibraryBackupButton from './LibraryBackupButton.svelte';
-	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
 	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
 	import { studioPwaAvailable } from '../lib/renderer.ts';
@@ -124,22 +119,13 @@
 			ui.sheet = null;
 	});
 	$effect(() => {
-		if (!restoringCharacter && experience.screen === 'characters') openedInCustomize = false;
-		if (
-			!openedInCustomize &&
-			experience.screen === 'studio' &&
-			ui.toast === previewNoticeDetails &&
-			!backingUp
-		)
-			untrack(dismissToast);
-	});
-	$effect(() => {
 		if (!workspaceCopy || !generationPending()) return;
 		const warn = (event: BeforeUnloadEvent) => event.preventDefault();
 		window.addEventListener('beforeunload', warn);
 		return () => window.removeEventListener('beforeunload', warn);
 	});
 
+	let backingUp = $state(false);
 	let cloudReminderReady = $state(false);
 	const cloudReminder = $derived(
 		cloudReminderReady &&
@@ -173,23 +159,11 @@
 		const off = initUi();
 		const stopTabGuidance = trackTabGuidance();
 		const stopTrail = installTrail();
-		const previewNotice = () =>
-			toast(previewNoticeDetails, { ...PREVIEW_NOTICE, action: downloadLibraryBackupWithFeedback });
-		// A first visit has no work at risk yet, so the warning waits for a later visit instead of greeting a newcomer
-		// with it. Any saved character brings it back at once.
 		const firstVisit = claimFirstVisit();
 		const stopReleaseNews = !workspaceCopy ? startReleaseNews(firstVisit) : undefined;
-		if (PRE_RELEASE && !workspaceCopy && !firstVisit) previewNotice();
 		void (async () => {
 			if (returningProject) await restoreCharacter(returningProject);
 			const listed = await refreshProjects();
-			if (
-				PRE_RELEASE &&
-				!workspaceCopy &&
-				firstVisit &&
-				(!listed || store.projects.some((p) => !p.demo))
-			)
-				previewNotice();
 			// Back from a GitHub sign-in that Export started: reopen Export for the same character.
 			const githubExport = workspaceCopy ? undefined : pendingGitHubExport();
 			if (githubExport && store.projects.some((p) => p.id === githubExport.character)) {
@@ -281,7 +255,6 @@
 			? savedView.projectId
 			: '';
 	let restoringCharacter = $state(!!returningProject);
-	let openedInCustomize = !!returningProject;
 	if (returningProject) customize();
 	const historySession = hasSavedView ? savedView.historySession : crypto.randomUUID();
 	const charactersEntry: ViewEntry = { studio: false, sheet: false };
@@ -590,20 +563,7 @@
 	// B15: offline (browser says so, or PixelLab got no answer and the queue paused): a small banner, never a blocker
 	let online = $state(navigator.onLine);
 	const offline = $derived(!online || $queue.paused === 'offline');
-	let backingUp = $state(false);
 </script>
-
-{#snippet previewNoticeDetails()}
-	<div><strong class="preview-risk">{t('studio.previewRisk')}</strong></div>
-	<span>{t('studio.previewBackupDescription')}</span>
-	<div class="toast-actions">
-		<LibraryBackupButton
-			disabled={!store.project}
-			bind:pending={backingUp}
-			onbackup={activateToast}
-		/>
-	</div>
-{/snippet}
 
 <svelte:window
 	onkeydown={onkey}
@@ -625,7 +585,10 @@
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
 		</div>{/if}
-	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast {cloudReminder} />{/if}
+	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast
+			{cloudReminder}
+			bind:backingUp
+		/>{/if}
 
 	{#if ui.sheet === 'inspect'}<Lazy load={parts.notes} />{/if}
 	{#if ui.sheet === 'connect'}<Lazy load={parts.connect} />{/if}
@@ -684,10 +647,3 @@
 				report={reportDialog.report}
 			/>{/key}{/if}
 </div>
-
-<style>
-	.preview-risk {
-		font-weight: 600;
-		text-wrap: pretty;
-	}
-</style>

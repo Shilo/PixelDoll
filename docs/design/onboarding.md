@@ -8,12 +8,9 @@ Welcome page and the unmerged hint-card attempt on `t3/quickstart-onboarding` (c
 1. **Characters, first visit.** The app opens on Characters with the bundled Adventurer selected; the first tip points
    at its Customize button. Characters stays the first screen: it shows both paths (the demo and Add character) and is
    where saved characters live.
-2. **No pre-release warning on a first visit.** The startup "Saved characters may stop working" toast waits for a later
-   visit (its own `pixeldoll.visited` flag, independent of tips). Any saved character or an unreadable library shows it
-   at once.
-3. **Create invites, the form prices.** The Add character menu's Create row carries no paid warning, which discouraged
+2. **Create invites, the form prices.** The Add character menu's Create row carries no paid warning, which discouraged
    trying it (maintainer decision, 2026-11-27); the New character form shows the estimate on its Create button.
-4. **Ten tips, one at a time,** each an arrow callout on the control it is about, with the Bronze UI accent rim. Each
+3. **Ten tips, one at a time,** each an arrow callout on the control it is about, with the Bronze UI accent rim. Each
    is stored once by id, whatever control it points at on a given screen size. When several apply, the lower number
    shows; the tip on screen stays while it still applies.
 
@@ -38,7 +35,7 @@ Welcome page and the unmerged hint-card attempt on `t3/quickstart-onboarding` (c
    Copy marks control names and key words in bold (`**…**` in the strings), and `{more}` / `{menu}` draw the More
    options (⋯) and row menu (⋮) icons inline, so people can tell which words name something on screen.
 
-5. **Show tips again** clears every done tip and lets them show again from where the person is (nothing navigates).
+4. **Show tips again** clears every done tip and lets them show again from where the person is (nothing navigates).
    Tips that otherwise greet only a newcomer show for the rest of that visit. It is in **More options > Help** and
    **Settings > Appearance** (searchable). Workspace copies (someone's backup opened for a look) never show tips and
    hide both rows.
@@ -47,11 +44,7 @@ Welcome page and the unmerged hint-card attempt on `t3/quickstart-onboarding` (c
 
 The existing Studio toast region offers Cloud Sync when there is at least one saved, user-owned character and an
 available provider. It covers both Characters and Customize Preview, including a reload that restores the open
-character. Ordinary toasts and open dialogs take priority. The reminder has no timeout. Opening Cloud Sync settings
-keeps the reminder eligible. After a sign-in return, the app waits for the next launch before offering setup again.
-**Not now** defers it until the next launch after 24 hours, and **Don’t remind me** can be reversed in
-**Settings → Cloud Sync**. The bundled demo alone never triggers a reminder. When the translated text exceeds the
-space above the stage controls, the toast scrolls so its actions stay reachable.
+character. Ordinary toasts and open dialogs take priority. The reminder has no timeout. Its primary **Cloud Sync** action opens Settings and hides the reminder for the current tab until the next launch. **Download backup** saves a ZIP and leaves the reminder open. The close button snoozes the reminder for 24 hours and until the next launch. **Don’t remind** can be reversed in **Settings → Cloud Sync**. The bundled demo alone never triggers a reminder. When the available stage space is short, the reminder scrolls so its actions stay reachable.
 
 The **AI apps** tip points at **More options** on Characters after a real character is saved. **Open AI apps**
 takes the user straight to setup. The tip appears on Desktop while access is off or in a browser with a

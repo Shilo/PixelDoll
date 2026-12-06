@@ -3248,9 +3248,7 @@ test('selection search shows an honest zero-result state and preserves native ed
 	const search = await revealCharacterSearch(page);
 	await expect(page.locator('.brand')).toContainText('PixelDoll');
 	const identityTitle = await page.locator('.identity').getAttribute('title');
-	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+ · Pre-release/);
-	expect(identityTitle).toContain('\n');
-	expect(identityTitle).toContain('About');
+	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+\nAbout$/);
 	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
 	await search.fill('There is no such saved character');
 	await expect(page.locator('.character-row')).toHaveCount(0);

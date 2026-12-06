@@ -89,6 +89,7 @@
 		"scopeDebug": "备份已保存的角色、图稿、归档数据和调试信息。",
 		"debugNotSaved": "浏览器无法保存此设置。",
 		"backup": "备份角色库",
+		"downloadBackup": "下载备份",
 		"originals": "下载原始生成图",
 		"originalsHint": "PixelLab 为已保存角色返回的、经 PixelDoll 处理之前的原始图像，以及购买这些图像的请求。仅包含仍保存在此设备上的请求。",
 		"originalsName": "原始生成图",
@@ -914,9 +915,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "工作区副本 · PixelDoll",
-		"previewTitle": "预发布版 · v{version}",
-		"previewRisk": "已保存的角色可能在更新后无法使用。",
-		"previewBackupDescription": "在本地保留角色和美术素材的副本。",
 		"youReOfflineEditAndExportLocally": "你处于离线状态。可在本地编辑和导出。",
 		"titleInspectCharacter": "查看帧",
 		"titleWorkspaceCopy": "工作区副本",
@@ -3355,7 +3353,6 @@
 	},
 	"versionRow": {
 		"development": "开发版",
-		"preRelease": "预发行版",
 		"openSource": "开源代码",
 		"description": "像装扮纸娃娃一样，为 2D 游戏角色进行像素级换装。生成逐帧对齐、可替换的装备图层，并导出到任意游戏引擎。",
 		"viewCommit": "查看提交",
@@ -4590,9 +4587,9 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "云同步会备份你的角色，并在各设备间保持更新。",
-			"setup": "设置云同步",
-			"later": "暂不",
+			"body": "保存在线备份，在其他设备上也能使用你的角色。",
+			"action": "云同步",
+			"later": "稍后提醒我",
 			"stop": "不再提醒",
 			"enable": "重新显示云同步提醒"
 		},

@@ -4943,6 +4943,11 @@ test('notifications preserve description-only calls, optional titles and persist
 		expect(s.ui.toast).toBe('Saved changes');
 		vi.advanceTimersByTime(1);
 		expect(s.ui.toast).toBe('');
+		s.toast('Check your connection.', { tone: 'warning' });
+		vi.advanceTimersByTime(7999);
+		expect(s.ui.toast).toBe('Check your connection.');
+		vi.advanceTimersByTime(1);
+		expect(s.ui.toast).toBe('');
 		s.toast('Could not save', { tone: 'danger' });
 		vi.advanceTimersByTime(60_000);
 		expect(s.ui.toast).toBe('Could not save');

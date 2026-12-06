@@ -93,6 +93,7 @@
 		"scopeDebug": "Faça backup de personagens, artes, dados arquivados e detalhes de depuração.",
 		"debugNotSaved": "O navegador não conseguiu salvar esta configuração.",
 		"backup": "Fazer backup da biblioteca",
+		"downloadBackup": "Baixar backup",
 		"originals": "Baixar gerações originais",
 		"originalsHint": "As imagens brutas que o PixelLab retornou para os personagens salvos, antes de o PixelDoll processá-las, com as solicitações que as compraram. Apenas as solicitações ainda mantidas neste dispositivo são incluídas.",
 		"originalsName": "gerações originais",
@@ -938,9 +939,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Cópia do espaço de trabalho · PixelDoll",
-		"previewTitle": "Versão preliminar · v{version}",
-		"previewRisk": "Personagens salvos podem parar de funcionar após atualizações.",
-		"previewBackupDescription": "Guarde uma cópia local dos seus personagens e das suas artes.",
 		"youReOfflineEditAndExportLocally": "Você está offline. Edite e exporte neste dispositivo.",
 		"titleInspectCharacter": "Ver quadros",
 		"titleWorkspaceCopy": "Cópia do espaço de trabalho",
@@ -3449,7 +3447,6 @@
 	},
 	"versionRow": {
 		"development": "Desenvolvimento",
-		"preRelease": "Pré-lançamento",
 		"openSource": "Código aberto",
 		"description": "Vista seus personagens de jogos 2D com camadas de boneca de papel precisas até o pixel. Gere camadas de equipamentos intercambiáveis e alinhadas quadro a quadro e exporte-as para qualquer motor de jogos.",
 		"viewCommit": "Ver commit",
@@ -4723,10 +4720,10 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "A sincronização na nuvem faz backup dos seus personagens e os mantém atualizados em todos os seus dispositivos.",
-			"setup": "Configurar sincronização na nuvem",
-			"later": "Agora não",
-			"stop": "Não me lembre novamente",
+			"body": "Salve backups online e use seus personagens em outros dispositivos.",
+			"action": "Sincronização na nuvem",
+			"later": "Lembrar mais tarde",
+			"stop": "Não lembrar",
 			"enable": "Mostrar lembretes de sincronização novamente"
 		},
 		"downloaded": "Itens baixados nesta sincronização: {count}",

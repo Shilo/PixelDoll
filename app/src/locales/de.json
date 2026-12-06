@@ -93,6 +93,7 @@
 		"scopeDebug": "Gespeicherte Figuren, Grafiken, archivierte Daten und Debugging-Details sichern.",
 		"debugNotSaved": "Der Browser konnte diese Einstellung nicht speichern.",
 		"backup": "Bibliothek sichern",
+		"downloadBackup": "Backup herunterladen",
 		"originals": "Originalgenerierungen herunterladen",
 		"originalsHint": "Die Rohbilder, die PixelLab für gespeicherte Charaktere zurückgegeben hat, bevor PixelDoll sie verarbeitet hat, mit den Anfragen, die sie gekauft haben. Nur Anfragen, die noch auf diesem Gerät gespeichert sind, werden einbezogen.",
 		"originalsName": "Originalgenerierungen",
@@ -938,9 +939,6 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Arbeitsbereichskopie · PixelDoll",
-		"previewTitle": "Vorabversion · v{version}",
-		"previewRisk": "Gespeicherte Figuren funktionieren nach Updates möglicherweise nicht mehr.",
-		"previewBackupDescription": "Bewahre eine lokale Kopie deiner Figuren und Grafiken auf.",
 		"youReOfflineEditAndExportLocally": "Du bist offline. Bearbeiten und Exportieren geht weiterhin lokal.",
 		"titleInspectCharacter": "Frames ansehen",
 		"titleWorkspaceCopy": "Arbeitsbereichskopie",
@@ -3441,7 +3439,6 @@
 	},
 	"versionRow": {
 		"development": "Entwicklung",
-		"preRelease": "Vorabversion",
 		"openSource": "Quellcode",
 		"description": "Kleide deine 2D-Spielfiguren mit pixelgenauen Papierpuppen-Ebenen ein. Erstelle austauschbare, an den Einzelbildern ausgerichtete Ausrüstungsebenen und exportiere sie in jede Spiel-Engine.",
 		"viewCommit": "Commit ansehen",
@@ -4715,10 +4712,10 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Die Cloud-Synchronisierung sichert deine Figuren und hält sie auf allen Geräten auf dem neuesten Stand.",
-			"setup": "Cloud-Synchronisierung einrichten",
-			"later": "Nicht jetzt",
-			"stop": "Nicht mehr erinnern",
+			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
+			"action": "Cloud-Sync",
+			"later": "Später erinnern",
+			"stop": "Nicht erinnern",
 			"enable": "Erinnerungen zur Cloud-Synchronisierung wieder anzeigen"
 		},
 		"downloaded": "Bei dieser Synchronisierung heruntergeladene Ausrüstung: {count}",

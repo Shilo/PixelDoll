@@ -838,7 +838,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		const reminderMessage = notice.getByRole('status');
 		await expect(reminderMessage).toHaveText(
-			'Cloud Sync backs up your characters and keeps them up to date across devices.'
+			'Save online backups and use your characters across devices.'
 		);
 		const messageBox = await reminderMessage.boundingBox();
 		if (!messageBox) throw new Error('The Cloud Sync reminder message has no visible bounds.');
@@ -857,55 +857,29 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 			{ width: 568, height: 320 }
 		]) {
 			await page.setViewportSize(viewport);
-			for (const name of ['Set up Cloud Sync', 'Not now', 'Don’t remind me']) {
+			for (const name of ['Cloud Sync', 'Download backup', 'Don’t remind', 'Remind me later']) {
 				const action = notice.getByRole('button', { name, exact: true });
 				await expect(action).toBeInViewport({ ratio: 1 });
 				await action.click({ trial: true });
 			}
-			await expect
-				.poll(() => reminderMessage.evaluate((el) => getComputedStyle(el).pointerEvents))
-				.toBe('none');
-			const alignment = await notice.locator('.cloud-reminder-actions').evaluate((row) => {
-				const { left, width, right, top } = row.getBoundingClientRect();
-				const indicator = row.closest('.cloud-reminder')!.querySelector(':scope > svg')!;
-				const [setup, later, stop] = Array.from(row.querySelectorAll('button'), (button) =>
-					button.getBoundingClientRect()
-				);
+			const alignment = await notice.locator('.backup-notice-actions').evaluate((row) => {
+				const [setup, download, stop] = Array.from(row.querySelectorAll('button'));
+				const rects = [setup, download, stop].map((button) => button.getBoundingClientRect());
 				return {
-					setup: Math.abs(setup.left - left),
-					later: Math.abs(later.left + later.width / 2 - (left + width / 2)),
-					stop: Math.abs(stop.right - right),
-					indicatorOverlap: Math.max(0, indicator.getBoundingClientRect().bottom - top)
+					topSpread:
+						Math.max(...rects.map((rect) => rect.top)) - Math.min(...rects.map((rect) => rect.top)),
+					setupVariant: setup.getAttribute('data-variant'),
+					iconOnly: download.textContent?.trim() === '',
+					targetSize: Math.min(...rects.flatMap((rect) => [rect.width, rect.height]))
 				};
 			});
-			expect(Math.max(...Object.values(alignment)), JSON.stringify(alignment)).toBeLessThan(1);
-			const setupLabel = await notice
-				.getByRole('button', { name: 'Set up Cloud Sync', exact: true })
-				.evaluate((button) => {
-					const icon = button.querySelector('svg')!.getBoundingClientRect();
-					const label = button.querySelector('span')!;
-					const box = label.getBoundingClientRect();
-					const range = document.createRange();
-					range.selectNodeContents(label);
-					const lines = Array.from(range.getClientRects()).filter((line) => line.width > 0);
-					const text = label.firstChild!;
-					const cloudStart = text.textContent!.indexOf('Cloud');
-					range.setStart(text, 0);
-					range.setEnd(text, 'Set up'.length);
-					const firstLineBottom = range.getBoundingClientRect().bottom;
-					range.setStart(text, cloudStart);
-					range.setEnd(text, cloudStart + 'Cloud'.length);
-					return {
-						gap: box.left - icon.right,
-						centerOffset: Math.abs((box.top + box.bottom - icon.top - icon.bottom) / 2),
-						cloudStartsBelowSetup: range.getBoundingClientRect().top >= firstLineBottom,
-						lineStartOffset: Math.max(...lines.map((line) => Math.abs(line.left - box.left)))
-					};
-				});
-			expect(setupLabel.gap).toBeGreaterThanOrEqual(7);
-			expect(setupLabel.centerOffset).toBeLessThan(1);
-			expect(setupLabel.lineStartOffset).toBeLessThan(1);
-			expect(setupLabel.cloudStartsBelowSetup).toBe(true);
+			expect(alignment.topSpread).toBeLessThan(1);
+			expect(alignment.setupVariant).toBe('primary');
+			expect(alignment.iconOnly).toBe(true);
+			expect(alignment.targetSize).toBeGreaterThanOrEqual(44);
+			const closeBox = await notice.getByRole('button', { name: 'Remind me later' }).boundingBox();
+			expect(closeBox?.width).toBeGreaterThanOrEqual(44);
+			expect(closeBox?.height).toBeGreaterThanOrEqual(44);
 			const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
 			await playback.getByRole('button', { name: /^Move:/ }).click({ trial: true });
 		}
@@ -918,10 +892,6 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 				await (await import(path)).selectLanguage(id);
 			}, locale);
 		await selectLocale('es');
-		const longLabel = notice.getByRole('button', {
-			name: 'Configurar sincronización en la nube'
-		});
-		await expect(longLabel).toBeVisible();
 		const region = page.locator('.bu-toast-region').filter({ has: notice });
 		await expect
 			.poll(() => region.evaluate((el) => el.scrollHeight - el.clientHeight))
@@ -929,23 +899,37 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await region.hover({ position: { x: 24, y: 24 } });
 		await page.mouse.wheel(0, 200);
 		await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-		await expect(longLabel).toBeInViewport({ ratio: 1 });
+		for (const name of [
+			'Sincronización en la nube',
+			'Descargar copia',
+			'No recordar',
+			'Recordármelo más tarde'
+		])
+			await notice.getByRole('button', { name, exact: true }).click({ trial: true });
 		await selectLocale('en');
 		await page.setViewportSize({ width: 320, height: 568 });
 
-		await notice.getByRole('button', { name: 'Set up Cloud Sync', exact: true }).click();
+		const [backup] = await Promise.all([
+			page.waitForEvent('download'),
+			notice.getByRole('button', { name: 'Download backup', exact: true }).click()
+		]);
+		expect(backup.suggestedFilename()).toMatch(/\.backup\.zip$/);
+		await expect(notice).toBeVisible();
+		await notice.getByRole('button', { name: 'Cloud Sync', exact: true }).click();
 		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
 		await expect(notice).toHaveCount(0);
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();
-		await expect(notice).toBeVisible();
+		await expect(notice).toHaveCount(0);
+		await page.reload();
+		await expect(notice).toBeVisible({ timeout: 15_000 });
 
-		await notice.getByRole('button', { name: 'Not now', exact: true }).click();
+		await notice.getByRole('button', { name: 'Remind me later', exact: true }).click();
 		await page.reload();
 		await expect(notice).toHaveCount(0);
 		await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
 		await page.reload();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
-		await notice.getByRole('button', { name: 'Don’t remind me', exact: true }).click();
+		await notice.getByRole('button', { name: 'Don’t remind', exact: true }).click();
 		await page.reload();
 		await openCloudSync(page);
 		await settings.getByRole('button', { name: 'Show Cloud Sync reminders again' }).click();

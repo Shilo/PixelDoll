@@ -2894,7 +2894,6 @@ test('quick download reports a missing module, then recovers working images afte
 		await db.put('projects', doc.id, rec);
 	});
 	await page.reload();
-	await page.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
 	const actions = page.getByRole('button', {
 		name: 'More actions for Export settings test',
 		exact: true
@@ -2924,7 +2923,6 @@ test('quick download reports a missing module, then recovers working images afte
 
 	await page.unroute(buildModule);
 	await page.reload();
-	await page.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
 	await actions.click();
 	const downloaded = page.waitForEvent('download');
 	await downloadZip.click();

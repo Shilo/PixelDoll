@@ -121,11 +121,6 @@ test.describe("What's new", () => {
 		return requested;
 	}
 	const seen = (page: Page) => page.evaluate(() => localStorage.getItem('pixeldoll.seenRelease'));
-	const closePreview = (page: Page) =>
-		page
-			.locator('.studio-toast')
-			.getByRole('button', { name: 'Dismiss notification', exact: true })
-			.click();
 
 	test('acknowledges the first visit and opens an unseen feature release once on return', async ({
 		page
@@ -147,14 +142,12 @@ test.describe("What's new", () => {
 
 		releases = [next, previous];
 		await page.reload();
-		await closePreview(page);
 		await expect(sheet.getByRole('heading', { name: 'A fresh look' })).toBeVisible();
 		await expect.poll(() => seen(page)).toBe(next.version);
 		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
 
 		const notes = `${next.version}/notes.en.json`;
 		await page.reload();
-		await closePreview(page);
 		await expect.poll(() => requests.filter((path) => path === 'latest.json').length).toBe(3);
 		expect(requests.filter((path) => path === 'index.json')).toHaveLength(1);
 		await expect(sheet).toBeHidden();
@@ -172,7 +165,6 @@ test.describe("What's new", () => {
 			localStorage.setItem('pixeldoll.theme', 'light');
 		});
 		await page.goto('/');
-		await closePreview(page);
 		const more = page.getByRole('button', { name: 'More options', exact: true });
 		await more.click();
 		await page.getByRole('button', { name: /^Help/ }).click();
@@ -666,7 +658,7 @@ test('Settings About opens a page with build details and copies them', async ({ 
 	await expect(heading).toBeFocused();
 	expect((await aboutIcon.boundingBox())?.x).toBe(iconX);
 	expect((await aboutLabel.boundingBox())?.x).toBe(labelX);
-	await expect(settings.getByText('Pre-release', { exact: true })).toBeVisible();
+	await expect(settings.getByText('Pre-release', { exact: true })).toHaveCount(0);
 	const version = await settings.getByText(/^Version \d+\.\d+\.\d+$/).innerText();
 	const summary = settings.locator('.about-header');
 	const editorVersion = await summary.getByText(/^Pixiful \d+\.\d+\.\d+$/).innerText();
@@ -716,14 +708,7 @@ test('Settings About opens a page with build details and copies them', async ({ 
 			page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'))
 		)
 		.toBe(
-			[
-				'PixelDoll',
-				version,
-				'Pre-release',
-				editorVersion,
-				repository,
-				`${repository}/commit/${hash}`
-			].join('\n')
+			['PixelDoll', version, editorVersion, repository, `${repository}/commit/${hash}`].join('\n')
 		);
 	await page.setViewportSize({ width: 320, height: 568 });
 	await expect(copy).toBeInViewport();
@@ -796,14 +781,13 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 	});
 	await page.goto(dev);
 	const notice = page.locator('.toast');
-	await expect(notice.locator('.bu-notice-content > strong')).toHaveText(
-		/^Pre-release · v\d+\.\d+\.\d+/
-	);
-	await expect(notice.locator('.bu-small strong')).toHaveText(
-		'Saved characters may stop working after updates.'
-	);
+	await showNotification(page, 'Check your connection.', {
+		title: 'Connection warning',
+		tone: 'warning'
+	});
+	await expect(notice.locator('.bu-notice-content > strong')).toHaveText('Connection warning');
+	await expect(notice).toContainText('Check your connection.');
 	await expect(notice.locator('[data-tone]')).toHaveAttribute('data-tone', 'warning');
-	await expect(notice).not.toContainText('—');
 	const world = page.locator('.selection-world');
 	await world.focus();
 	const dismiss = () => notice.getByRole('button', { name: 'Dismiss notification' });
@@ -954,9 +938,6 @@ test('tips point at each control in order, end on their action, and come back in
 	};
 	await expect(heading('Dress up the demo')).toBeVisible();
 	await pointsAt(customize);
-	// A first visit has no saved work at risk, so the pre-release warning waits for a later one.
-	const preview = page.getByRole('status').filter({ hasText: /Pre-release · v/ });
-	await expect(preview).toHaveCount(0);
 	// By keyboard, Tab from the control reaches the tip's close button. Closing returns focus to the control and never
 	// brings up the next tip in its place.
 	await customize.focus();
@@ -1002,7 +983,6 @@ test('tips point at each control in order, end on their action, and come back in
 		'["customize","export","gear","new-character","pixellab"]'
 	);
 	await page.reload();
-	await expect(preview).toBeVisible();
 	await enterStudio(page);
 	// A refresh that reopens Customize has not opened it: the demo tip, not done yet, still waits on Characters.
 	const notCustomized = '["export","gear","new-character","pixellab"]';
@@ -1051,79 +1031,31 @@ test('tips point at each control in order, end on their action, and come back in
 	expect(await page.evaluate(() => localStorage.getItem('pixeldoll.tips'))).toBe('["add-move"]');
 });
 
-test('the startup preview notice expires after eight seconds', async ({ page }, info) => {
-	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
-	const time = new Date('2026-11-02T12:00:00Z');
-	// Pause after the installed time: the installed clock runs until the pause, and pausing in its past throws (seen under load).
-	await page.clock.install({ time });
-	await page.clock.pauseAt(new Date(time.getTime() + 1000));
-	await page.addInitScript(() => {
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
-		localStorage.setItem('pixeldoll.visited', '1');
-	});
-	await page.goto(dev);
-	const preview = page.getByRole('status').filter({ hasText: /Pre-release · v/ });
-	await expect(preview).toBeVisible();
-	await page.clock.fastForward(7999);
-	await expect(preview).toBeVisible();
-	await page.clock.fastForward(1);
-	await expect(preview).toHaveCount(0);
-});
-
-test('the startup notice and More menu download a library backup with archives', async ({
+test('returning visits keep library backup in More options and preserve archives', async ({
 	page
 }, info) => {
 	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
-	let releaseFixture!: () => void;
-	const fixtureHeld = new Promise<void>((resolve) => {
-		releaseFixture = resolve;
-	});
-	await page.route('**/fixtures/s2/fixture.json', async (route) => {
-		await fixtureHeld;
-		await route.continue();
-	});
-	await page.addInitScript(() => {
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
-		localStorage.setItem('pixeldoll.visited', '1');
-	});
+	await page.addInitScript(() => localStorage.setItem('pixeldoll.visited', '1'));
 	await page.goto(dev);
-	const notice = page.getByRole('status').filter({ hasText: /Pre-release · v/ });
-	const backupButton = notice.getByRole('button', { name: 'Back up library', exact: true });
-	let loadingHeight: number;
-	try {
-		await expect(backupButton).toBeVisible();
-		await expect(backupButton).toBeDisabled();
-		await expect(backupButton).toHaveAttribute('data-variant', 'outline');
-		const description = notice.getByText('Keep a local copy of your characters and artwork.');
-		const descriptionBox = (await description.boundingBox())!;
-		const backupBox = (await backupButton.boundingBox())!;
-		expect(backupBox.x).toBeCloseTo(descriptionBox.x, 0);
-		expect(backupBox.y).toBeGreaterThanOrEqual(descriptionBox.y + descriptionBox.height);
-		loadingHeight = await notice.evaluate((element) => element.clientHeight);
-	} finally {
-		releaseFixture();
-	}
-	await expect(backupButton).toBeEnabled();
-	expect(await notice.evaluate((element) => element.clientHeight)).toBe(loadingHeight);
+	await expect(page.locator('.customize-action')).toBeVisible();
+	await expect(page.locator('.toast').filter({ hasText: /Pre-release · v/ })).toHaveCount(0);
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	const menu = page.locator('#experience-options');
+	const menuBackup = menu.getByRole('button', { name: 'Back up library', exact: true });
+	await expect(menuBackup.locator('+ button')).toHaveAccessibleName('Activity…');
 	await page.evaluate(async () => {
 		const dbPath = '/src/lib/store/db.ts';
 		const db = await import(dbPath);
 		await db.put('projects', 'rig-older', { id: 'rig-older', manifest: { format: 0 } });
 	});
-	await backupButton.evaluate((button) => {
+	await menuBackup.evaluate((button) => {
 		new MutationObserver(() => {
 			if (button.getAttribute('aria-busy') === 'true' && button.matches(':disabled'))
 				document.body.dataset.observedBackupBusy = 'true';
 		}).observe(button, { attributes: true });
 	});
 	const downloading = page.waitForEvent('download');
-	await backupButton.click();
+	await menuBackup.click();
 	const download = await downloading;
 	await expect(page.locator('body')).toHaveAttribute('data-observed-backup-busy', 'true');
 	expect(download.suggestedFilename()).toMatch(/\.backup\.zip$/);
@@ -1133,15 +1065,7 @@ test('the startup notice and More menu download a library backup with archives',
 	);
 	const archive = [...files.keys()].find((name) => name.startsWith('archives/'));
 	expect(archive).toMatch(/^archives\/[a-f0-9]{64}\.zip$/);
-	await expect(notice).toHaveCount(0);
 	await expect(page.getByText('Backup is ready to download.', { exact: true })).toHaveCount(0);
-	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	const menu = page.locator('#experience-options');
-	const menuBackup = menu.getByRole('button', { name: 'Back up library', exact: true });
-	await expect(menuBackup.locator('+ button')).toHaveAccessibleName('Activity…');
-	const [menuDownload] = await Promise.all([page.waitForEvent('download'), menuBackup.click()]);
-	const menuFiles = await unzip(new Uint8Array(readFileSync((await menuDownload.path())!)));
-	expect(menuFiles.has(archive!)).toBe(true);
 });
 
 test('Library deletes local work only after confirmation and offers a backup first', async ({
@@ -1984,19 +1908,17 @@ for (const [width, height] of [
 			page
 		}, info) => {
 			const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
-			// A returning visitor: the startup warning only shows once something could be at risk.
 			await page.addInitScript(() => {
 				localStorage.setItem(
 					'pixeldoll.tips',
 					'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
 				);
-				localStorage.setItem('pixeldoll.visited', '1');
 			});
 			await page.goto(dev);
 			const notice = page.locator('.toast'),
 				gesture = width < 1000 ? 'tap' : 'click';
-			await expect(notice).toBeVisible();
 			await showNotification(page, 'Dismiss this message', { duration: 0 });
+			await expect(notice).toBeVisible();
 			await notice
 				.getByRole('button', { name: 'Dismiss this message', exact: true })
 				[gesture]({ position: { x: 8, y: 8 } });
@@ -2077,12 +1999,12 @@ test('top notifications fit both themes across desktop, tablet and phone orienta
 						{
 							message:
 								tone === 'warning'
-									? 'Features and saved work may change. Export your work to keep a backup.'
+									? 'Changes made on another tab may take a moment to appear here. Check your work before continuing.'
 									: tone === 'danger'
 										? 'Could not save your character. Try again.'
 										: 'Saved changes',
 							options: {
-								title: tone === 'warning' ? 'Preview · v0.2.29-dev' : undefined,
+								title: tone === 'warning' ? 'Changes in another tab' : undefined,
 								tone,
 								duration: 0
 							}

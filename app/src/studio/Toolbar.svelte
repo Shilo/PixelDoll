@@ -22,7 +22,6 @@
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { characterFacts } from './model.ts';
-	import { PRE_RELEASE } from './previewNotice.ts';
 	import { openSettings } from './settingsNavigation.svelte.ts';
 	import {
 		ui,
@@ -334,9 +333,7 @@
 				data-trail="toolbar.about"
 				aria-haspopup="dialog"
 				aria-label={t('settings.about')}
-				title={`v${__APP_VERSION__}${
-					PRE_RELEASE && !import.meta.env.DEV ? ` · ${t('versionRow.preRelease')}` : ''
-				}\n${t('settings.about')}`}
+				title={`v${__APP_VERSION__}\n${t('settings.about')}`}
 				onclick={() => openSettings('about')}
 			>
 				<span class="app-mark" aria-hidden="true"><PersonStanding size={20} /></span>
