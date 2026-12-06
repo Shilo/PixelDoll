@@ -18,6 +18,7 @@ import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
 import { prepareWorkspaceExport, refreshRestoredLibrary } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, UUID_V4, type Json, type ToolHandler } from './contract.ts';
+import { deliveryOf } from './delivery.ts';
 
 const PLAN_TTL_MS = 5 * 60_000;
 const MAX_PENDING_PLANS = 4;
@@ -272,7 +273,8 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 				result: 'saved',
 				requestId: scrubText(request.id, forms),
 				...saved,
-				filename: scrubText(saved.filename, forms)
+				filename: scrubText(saved.filename, forms),
+				...deliveryOf('verified')
 			}
 		};
 	}
@@ -288,7 +290,8 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 			filename: scrubText(saved.filename, keyForms([...credentials, ...keys()])),
 			sizeBytes: saved.sizeBytes,
 			characters,
-			hasOmissions
+			hasOmissions,
+			...deliveryOf('verified')
 		}
 	};
 };

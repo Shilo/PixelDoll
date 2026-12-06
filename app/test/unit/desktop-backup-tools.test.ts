@@ -320,7 +320,9 @@ test('export sends a private library backup through the confirmed desktop save p
 		filename: 'chosen.backup.zip',
 		sizeBytes: 100,
 		characters: 1,
-		hasOmissions: false
+		hasOmissions: false,
+		delivery: 'verified',
+		package: 'normal'
 	});
 });
 
@@ -387,7 +389,9 @@ test('folder delivery writes the private archive and replays its original summar
 		result: 'saved',
 		requestId: folderBackup.requestId,
 		...receipt,
-		replayed: true
+		replayed: true,
+		delivery: 'verified',
+		package: 'normal'
 	});
 	expect(mocks.recoverBackupZip).toHaveBeenLastCalledWith(grant, request);
 	expect(mocks.prepareWorkspaceExport).toHaveBeenCalledTimes(1);

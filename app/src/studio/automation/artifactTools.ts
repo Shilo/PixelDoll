@@ -26,6 +26,7 @@ import {
 import { doc, ui, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, UUID_V4, type ToolHandler, type ToolResult } from './contract.ts';
+import { deliveryOf } from './delivery.ts';
 import { listed, savedOutfitSource } from './freeTools.ts';
 
 type ZipDelivery = NonNullable<Parameters<typeof downloadCharacterZip>[3]>;
@@ -56,16 +57,18 @@ async function confirmedZip(
 			...(await write(artifact))
 		};
 	});
-	if (status === 'pending') return { data: { result: status, ...scope } };
+	if (status === 'pending') return { data: { result: status, ...scope, ...deliveryOf('pending') } };
 	if (status === 'canceled') checkAbort(signal);
 	if (!delivered || (status !== 'saved' && status !== 'recovery'))
 		throw new AgentError('PixelDoll could not prepare the ZIP.', 'failed');
-	const { recovery, ...receipt } = delivered;
+	const { recovery: saved, ...receipt } = delivered;
+	const recovery = saved ?? status === 'recovery';
 	return {
 		data: {
-			result: (recovery ?? status === 'recovery') ? 'recovery_saved' : 'saved',
+			result: recovery ? 'recovery_saved' : 'saved',
 			...scope,
-			...receipt
+			...receipt,
+			...deliveryOf('verified', recovery)
 		}
 	};
 }
@@ -117,7 +120,8 @@ export const exportCharacterToDestination: ToolHandler = async (
 				data: {
 					result: recovery ? 'recovery_saved' : 'saved',
 					...exportScope(String(args.characterId)),
-					...receipt
+					...receipt,
+					...deliveryOf('verified', recovery)
 				}
 			};
 		}
@@ -240,6 +244,15 @@ export const saveShareMedia: ToolHandler = async (args, signal, _session, client
 	const bytes = await encodeShareMedia(media, scale, signal);
 	const saved = await saveArtifact(picker, { bytes, filename, kind: format }, signal, clientName);
 	return {
-		data: { result: 'saved', characterId, format, move: clip.id, direction, scale, ...saved }
+		data: {
+			result: 'saved',
+			characterId,
+			format,
+			move: clip.id,
+			direction,
+			scale,
+			...saved,
+			...deliveryOf('verified')
+		}
 	};
 };

@@ -630,7 +630,16 @@ export async function paidActivity(
 	return {
 		agentWork: [
 			...(scope?.request ? [{ kind: 'budget', ...scope.request }] : []),
-			...receipts.filter((row) => row !== undefined).map(publicReceipt)
+			...receipts
+				.filter((row) => row !== undefined)
+				.map((row) => ({
+					...publicReceipt(row),
+					...(row.owner !== owner && {
+						ownedByThisConnection: false,
+						controlAction:
+							'If this AI app started this work before reconnecting, call request_operation_control to manage it from this connection.'
+					})
+				}))
 		],
 		budget: budgetView(scope)
 	};
@@ -944,19 +953,106 @@ function handler(
 	};
 }
 
-async function ownedOperation(activityId: unknown, session: string) {
-	const owner = await sha256(session);
+const NOT_OWNED =
+	'No matching operation owned by this connection. If this AI app started it before reconnecting, call request_operation_control with its activityId and characterId.';
+
+async function operation(activityId: unknown) {
 	const entries = Object.entries(requireReceiptRecords(await readReceipts())).filter(
 		([, value]) => isStoredReceipt(value) && value.activityId === activityId
 	);
-	if (entries.length !== 1)
-		throw new AgentError('No matching operation owned by this connection.', 'not_found');
+	if (entries.length !== 1) return undefined;
 	const [[key, value]] = entries;
-	const receipt = requireReceipt(value);
-	if (receipt.owner !== owner)
-		throw new AgentError('No matching operation owned by this connection.', 'not_found');
-	return [key, receipt] as const;
+	return [key, requireReceipt(value)] as const;
 }
+
+async function ownedOperation(activityId: unknown, session: string) {
+	const owner = await sha256(session);
+	const found = await operation(activityId);
+	if (!found || found[1].owner !== owner) throw new AgentError(NOT_OWNED, 'not_found');
+	return found;
+}
+
+/** Activity IDs with an open control prompt, so one operation never shows two. */
+const controlPrompts = new Set<string>();
+
+/** A reconnected AI app gets a new session, so it no longer owns the work it started. With the user's approval in PixelDoll,
+ *  this moves that one receipt to the new connection. It grants no budget and sends nothing: keeping cached frames stays
+ *  free, and buying the remaining work needs a new budget and a new start. */
+const requestOperationControl: ToolHandler = async (args, signal, session, clientName) => {
+	if (!session) throw new AgentError('Reconnect this AI app to request control.', 'not_ready');
+	if (isBrowserToolSession(session))
+		throw new AgentError('Browser assistants cannot take over earlier work.', 'unsupported');
+	const owner = await sha256(session);
+	const found = await operation(args.activityId);
+	if (!found || found[1].characterId !== args.characterId)
+		throw new AgentError('No matching operation for that character.', 'not_found');
+	const [key, stored] = found;
+	const receipt = requireReceipt(await refreshReceipt(key, stored));
+	const { activityId } = receipt;
+	const granted = (control: 'already_owned' | 'granted', current: StoredReceipt) => ({
+		data: {
+			...publicReceipt(current),
+			control,
+			budget: budgetView(sessions.get(session)),
+			nextAction:
+				current.kind === 'move' || current.kind === 'equipment'
+					? 'Use review_stopped_move, then keep_stopped_move to save cached frames with no new charge, or dismiss_stopped_move. Use cancel_operation for remaining requests. Buying the unfinished work is a new paid start that needs request_budget and a new requestId.'
+					: 'Use get_activity and cancel_operation for this work. New paid work needs request_budget.'
+		}
+	});
+	if (receipt.owner === owner) return granted('already_owned', receipt);
+	if (terminal(receipt.outcome) || receipt.dismissedStoppedMove)
+		throw new AgentError('This operation has ended. Check get_activity.', 'not_ready');
+	if (controlPrompts.has(activityId))
+		throw new AgentError('PixelDoll is already asking the user about this operation.', 'busy');
+	checkAbort(signal);
+	controlPrompts.add(activityId);
+	try {
+		let answer: ApprovalAnswer;
+		try {
+			answer = await askApproval(
+				{
+					id: crypto.randomUUID(),
+					purpose: message('desktop.controlWork', { name: receipt.name }),
+					generations: 0,
+					clientLabel: cleanClientName(clientName) ?? 'AI app',
+					control: true
+				},
+				signal
+			);
+		} catch (error) {
+			if (error instanceof AgentError) throw error;
+			throw new AgentError('The control prompt could not open. Check PixelDoll.', 'needs_user');
+		}
+		if (answer === 'canceled') checkAbort(signal);
+		if (answer !== 'allowed')
+			throw new AgentError(
+				answer === 'denied'
+					? 'The user declined. The operation stays with the connection that started it; ask the user to manage it in Studio.'
+					: 'The user did not answer in time. Ask before requesting control again.',
+				answer === 'canceled' ? 'canceled' : 'needs_user'
+			);
+		const changed = new AgentError(
+			'This operation changed while the user decided. Check get_activity before asking again.',
+			'busy'
+		);
+		const saved = await db.update<Record<string, unknown>>('projects', RECEIPTS, (value) => {
+			const rows = requireReceiptRecords(value);
+			const current = requireReceipt(rows[key]);
+			if (
+				current.activityId !== activityId ||
+				current.owner !== receipt.owner ||
+				terminal(current.outcome) ||
+				current.dismissedStoppedMove
+			)
+				throw changed;
+			return { ...rows, [key]: { ...current, owner } };
+		});
+		return granted('granted', requireReceipt(saved[key]));
+	} finally {
+		controlPrompts.delete(activityId);
+	}
+};
 
 const cancelOperation: ToolHandler = async (args, signal, session) => {
 	if (!session) throw new AgentError('Reconnect this AI app to cancel its work.', 'not_ready');
@@ -1257,6 +1353,7 @@ export const paidTools = {
 		};
 	},
 	request_budget: ask,
+	request_operation_control: requestOperationControl,
 	create_character: handler('character', characterPlan),
 	create_item: handler('item', itemPlan),
 	add_move: handler('move', movePlan),

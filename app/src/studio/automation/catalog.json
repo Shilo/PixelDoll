@@ -1222,7 +1222,7 @@
 	{
 		"name": "accept_draft",
 		"title": "Accept item draft",
-		"description": "Save a finished item draft in review to its character (worn when that character is open). Inspect the draft first for its candidateId.",
+		"description": "Save a finished item draft in review to its character (worn when that character is open). Inspect the draft first for its candidateId. A matching candidateId confirms the draft and its automated checks, not that you saw the art: report a visual review only if inspect_item reported imageDelivery.status delivered or partial.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "draftId", "candidateId"],
@@ -1324,7 +1324,7 @@
 	{
 		"name": "export_character",
 		"title": "Export character",
-		"description": "Export a character or saved outfit ZIP with optional contents. By default starts a download. In the desktop app, picker asks for a destination and folder uses the approved export folder.",
+		"description": "Export a character or saved outfit ZIP with optional contents. By default starts a download. In the desktop app, picker asks for a destination and folder uses the approved export folder. Results report delivery: \"verified\" for a confirmed picker or folder write with filename and sizeBytes, or \"started\" when a browser download only began. Treat only verified as complete; for started, tell the user to check their downloads. package \"recovery\" means recovered artwork only.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1554,7 +1554,7 @@
 	{
 		"name": "accept_move",
 		"title": "Accept move review",
-		"description": "Save the move review you looked at (render_frames review true) to its character. equipmentToPose lists items the Studio can pose on the new move, also available through pose_equipment.",
+		"description": "Save the move review you looked at (render_frames review true) to its character. equipmentToPose lists items the Studio can pose on the new move, also available through pose_equipment. A matching candidateId confirms the candidate and PixelDoll's automated checks, not that you saw the art: report a visual review only if render_frames reported imageDelivery.status delivered or partial.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1905,7 +1905,7 @@
 	{
 		"name": "share_media",
 		"title": "Save Share artwork",
-		"description": "Desktop only. Save a PNG or animated GIF from the open character to a file the user chooses. The result confirms a committed save.",
+		"description": "Desktop only. Save a PNG or animated GIF from the open character to a file the user chooses. The result confirms a committed save. Treat it as complete only when delivery is \"verified\".",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2231,7 +2231,7 @@
 	{
 		"name": "export_library_backup",
 		"title": "Save a library backup",
-		"description": "Desktop only. Save a private library backup ZIP. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the confirmed save picker where supported.",
+		"description": "Desktop only. Save a private library backup ZIP. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the confirmed save picker where supported. Treat it as complete only when delivery is \"verified\".",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2344,7 +2344,7 @@
 	{
 		"name": "export_item",
 		"title": "Save an editable item ZIP",
-		"description": "Desktop only. Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it.",
+		"description": "Desktop only. Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it. Treat the export as complete only when delivery is \"verified\"; package \"recovery\" means recovered artwork only.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2374,7 +2374,7 @@
 	{
 		"name": "export_move",
 		"title": "Save an editable Move or State ZIP",
-		"description": "Desktop only. Save one stored Move or State as an editable ZIP. PixelDoll asks where to save it.",
+		"description": "Desktop only. Save one stored Move or State as an editable ZIP. PixelDoll asks where to save it. Treat the export as complete only when delivery is \"verified\"; package \"recovery\" means recovered artwork only.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2472,6 +2472,28 @@
 			"consequentialHint": true,
 			"untrustedContentHint": false,
 			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "request_operation_control",
+		"title": "Request control of earlier work",
+		"description": "After reconnecting, ask the user in PixelDoll to let this connection manage one unfinished paid operation that an earlier connection started. Use its activityId and characterId from get_activity ids. Waits for the user's answer. On approval, cancel_operation, review_stopped_move, keep_stopped_move and dismiss_stopped_move accept it from this connection. Grants no budget, sends no provider requests, and keeps the receipt's charge history. Keeping cached frames is free; buying the unfinished work needs request_budget and a new start.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"activityId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 }
+			},
+			"required": ["activityId", "characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": { "timeout": "interactive", "clientName": true },
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
 			"openWorldHint": false
 		}
 	},

@@ -27,6 +27,7 @@ const sessionControls = new Set([
 	'dismiss_stopped_move',
 	'review_stopped_move',
 	'keep_stopped_move',
+	'request_operation_control',
 	'request_budget',
 	'publish_project_folder'
 ]);
@@ -193,6 +194,11 @@ export function listTools(
 				)
 			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
 	);
+}
+
+/** Argument names a tool accepts on any transport. */
+export function toolInputProperties(name: string): Set<string> {
+	return new Set(Object.keys(catalogByTransport.desktop.get(name)?.inputSchema.properties ?? {}));
 }
 
 export function assertToolSupported(transport: ToolTransport, name: string, args?: unknown) {

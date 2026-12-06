@@ -8,6 +8,8 @@ export interface Approval {
 	usd?: number;
 	clientLabel: string;
 	singleUse?: boolean;
+	/** Asks to hand an AI app control of earlier paid work instead of a budget: it spends nothing. */
+	control?: boolean;
 	autoApproval?: { limit: number; enabled: boolean; blocked: boolean; approvedToday?: number };
 }
 

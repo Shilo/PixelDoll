@@ -1044,7 +1044,15 @@ test('exports a named saved outfit without applying it to the active character',
 	await expect(
 		callTool('export_character', { outfitId: outfit.id, engine: 'godot' }, signal)
 	).resolves.toEqual({
-		data: { result: 'started', characterId: doc.id, engine: 'godot', outfitId: outfit.id }
+		data: {
+			result: 'started',
+			characterId: doc.id,
+			engine: 'godot',
+			outfitId: outfit.id,
+			delivery: 'started',
+			package: 'normal',
+			nextAction: expect.stringContaining('check their downloads')
+		}
 	});
 	expect(downloadOutfit).toHaveBeenCalledWith(outfit.id, {
 		source,
@@ -1095,7 +1103,9 @@ test('lists a large library page by page and reports an invalidated cursor', asy
 		).toEqual(projects.map(({ id }) => id));
 		expect(read(first).characters[0].name).toBe(projects[0].name);
 		expect(read(last).nextCursor).toBe(null);
-		await expect(mcpResult(first)).resolves.not.toHaveProperty('isError');
+		await expect(
+			mcpResult(first, { name: 'list_characters', arguments: {} })
+		).resolves.not.toHaveProperty('isError');
 		await expect(callTool('list_characters', { cursor: 'removed' }, signal)).rejects.toThrow(
 			'Start again'
 		);
@@ -1138,14 +1148,18 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 	let nextOffset = read(first).pagination!.items.nextOffset;
 	expect(nextOffset).toBe(items.length);
 	expect(read(first).pagination!.items.total).toBe(expected.length);
-	await expect(mcpResult(first)).resolves.not.toHaveProperty('isError');
+	await expect(
+		mcpResult(first, { name: 'inspect_character', arguments: {} })
+	).resolves.not.toHaveProperty('isError');
 	while (nextOffset !== null) {
 		const page = await callTool(
 			'inspect_character',
 			{ section: 'items', offset: nextOffset },
 			signal
 		);
-		await expect(mcpResult(page)).resolves.not.toHaveProperty('isError');
+		await expect(
+			mcpResult(page, { name: 'inspect_character', arguments: {} })
+		).resolves.not.toHaveProperty('isError');
 		expect(page.data).not.toHaveProperty('moves');
 		const current = read(page);
 		expect(current.items.length).toBeGreaterThan(0);
@@ -1182,7 +1196,9 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 			part === 0 ? entryArgs : { ...entryArgs, part },
 			signal
 		);
-		await expect(mcpResult(page)).resolves.not.toHaveProperty('isError');
+		await expect(
+			mcpResult(page, { name: 'inspect_character', arguments: {} })
+		).resolves.not.toHaveProperty('isError');
 		const { entry } = page.data as { entry: { json: string; nextPart: number | null } };
 		parts.push(entry.json);
 		expect(entry.nextPart).toBe(entry.nextPart === null ? null : parts.length);
@@ -1207,8 +1223,16 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 	const encode = vi.spyOn(evidence, 'encodeSheet').mockResolvedValue('cG5n');
 	const all = await callTool('inspect_item', args, signal);
 	expect(all.images?.map(({ page }) => page.kind)).toEqual(['item', 'worn', 'source']);
-	await expect(mcpResult(all)).resolves.toMatchObject({
-		content: [{ type: 'text' }, { type: 'image' }, { type: 'text' }]
+	const delivered = (data: Record<string, unknown>) =>
+		expect.objectContaining({
+			type: 'text',
+			text: expect.stringContaining(JSON.stringify(data).slice(1, -1))
+		});
+	await expect(mcpResult(all, { name: 'inspect_item', arguments: args })).resolves.toEqual({
+		content: [
+			delivered({ status: 'partial', delivered: 1, produced: 3, pageCount: 3, imageIndex: 0 }),
+			expect.objectContaining({ type: 'image' })
+		]
 	});
 	expect(encode).toHaveBeenCalledExactlyOnceWith(all.images![0].page);
 
@@ -1222,17 +1246,37 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 		expect(result.data).toMatchObject({
 			evidence: [{ kind: 'item' }, { kind: 'worn' }, { kind: 'source' }]
 		});
-		await expect(mcpResult(result)).resolves.toMatchObject({
-			content: [{ type: 'text' }, { type: 'image' }]
+		await expect(
+			mcpResult(result, { name: 'inspect_item', arguments: { ...args, imageIndex } })
+		).resolves.toEqual({
+			content: [
+				delivered({ status: 'delivered', delivered: 1, produced: 1, pageCount: 3, imageIndex }),
+				expect.objectContaining({ type: 'image' })
+			]
 		});
 		expect(encode).toHaveBeenCalledExactlyOnceWith(result.images![0].page);
 	}
 
 	encode.mockResolvedValue('a'.repeat(100 * 1024));
 	const large = await callTool('inspect_item', { ...args, imageIndex: 2 }, signal);
-	await expect(mcpResult(large)).resolves.toMatchObject({
-		content: [{ type: 'text' }, { type: 'text', text: expect.stringContaining('omittedImages') }]
+	// The tool still succeeds, but the primary result says no PNG arrived and names a smaller request for the same target.
+	const omitted = await mcpResult(large, {
+		name: 'inspect_item',
+		arguments: { ...args, imageIndex: 2 }
 	});
+	expect(omitted.isError).toBeUndefined();
+	expect(omitted.content).toHaveLength(1);
+	const status = JSON.parse((omitted.content[0] as { text: string }).text).imageDelivery;
+	expect(status).toMatchObject({
+		status: 'omitted',
+		delivered: 0,
+		reason: 'size_limit',
+		imageIndex: 2,
+		nextImageIndex: null,
+		retry: { tool: 'inspect_item', arguments: { ...args, scale: expect.any(Number) } }
+	});
+	expect(status.retry.arguments.scale).toBeLessThan(large.images![0].scale);
+	expect(status.retry.arguments).not.toHaveProperty('imageIndex');
 	await expect(callTool('inspect_item', { ...args, imageIndex: 3 }, signal)).rejects.toThrow(
 		'imageIndex'
 	);
@@ -1265,18 +1309,20 @@ test.each(['undo', 'redo'] as const)(
 	}
 );
 
+// A browser download only starts: it must never read as a verified file.
 test.each([
-	['saved', 'started'],
-	['recovery', 'recovery_started'],
-	['pending', 'pending'],
-	['failed', 'failed']
-])('reports export download status %s as %s', async (status, result) => {
+	['saved', 'started', { delivery: 'started', package: 'normal' }],
+	['recovery', 'recovery_started', { delivery: 'started', package: 'recovery' }],
+	['pending', 'pending', { delivery: 'pending', package: 'normal' }],
+	['failed', 'failed', {}]
+])('reports export download status %s as %s', async (status, result, delivery) => {
 	const { signal } = new AbortController();
 	const args = { characterId: doc.id };
 	download.mockResolvedValue(status);
-	await expect(callTool('export_character', args, signal)).resolves.toEqual({
-		data: { ...args, result, engine: 'generic' }
-	});
+	const { data } = await callTool('export_character', args, signal);
+	expect(data).toMatchObject({ ...args, result, engine: 'generic', ...delivery });
+	if (!('delivery' in delivery)) expect(data).not.toHaveProperty('delivery');
+	if (status === 'recovery') expect(data).toHaveProperty('packageNote');
 	expect(download).toHaveBeenCalledWith(doc.id, undefined, signal, undefined, undefined);
 });
 
@@ -1288,8 +1334,8 @@ test('routes an engine ZIP request through the shared Studio download', async ()
 	};
 	const { signal } = new AbortController();
 	download.mockResolvedValue('saved');
-	await expect(callTool('export_character', args, signal)).resolves.toEqual({
-		data: { characterId: doc.id, engine: 'godot', result: 'started' }
+	await expect(callTool('export_character', args, signal)).resolves.toMatchObject({
+		data: { characterId: doc.id, engine: 'godot', result: 'started', delivery: 'started' }
 	});
 	expect(download).toHaveBeenCalledWith(doc.id, 'godot', signal, undefined, args.options);
 	download.mockClear();

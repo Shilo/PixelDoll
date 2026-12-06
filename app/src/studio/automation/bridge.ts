@@ -57,13 +57,17 @@ export function installAutomation(exposeConsole = true): () => void {
 			);
 			const images = result.images ?? [];
 			if (!images.length) return { ok: true, data: result.data, images: [] };
+			const { imageDelivery, withImageDelivery } = await import('./imageDelivery.ts');
 			const { createEvidencePanel } = await import('./panel.ts');
 			if (signal.aborted) throw new AgentError('The call was canceled.', 'canceled');
 			panel ??= createEvidencePanel();
 			panel.show(images);
-			let room = imageData ? MAX_IMAGE_DATA : 0;
+			// WebMCP serializes results as text, so its model never receives a PNG.
+			let room = imageData && transport === 'browser' ? MAX_IMAGE_DATA : 0;
 			let omitted = 0;
 			let clipped = 0;
+			let delivered = 0;
+			let fraction: number | undefined;
 			const sheets = [];
 			for (const { label, width, height, scale, page } of images) {
 				const fit = panel.fit({ label, width, height, scale, page });
@@ -72,16 +76,31 @@ export function installAutomation(exposeConsole = true): () => void {
 				const data = room > 0 ? await (await import('./evidence.ts')).encodeSheet(page) : undefined;
 				if (data !== undefined && data.length <= room) {
 					room -= data.length;
+					delivered++;
 					sheets.push({ ...sheet, data });
 				} else {
+					if (data !== undefined && !sheets.length) fraction = room / data.length;
 					omitted += Number(imageData);
 					room = 0;
 					sheets.push(sheet);
 				}
 			}
+			const status = imageDelivery({
+				request: { name, arguments: args },
+				data: result.data,
+				images,
+				delivered,
+				reason:
+					transport === 'webmcp'
+						? 'text_only_transport'
+						: imageData
+							? 'size_limit'
+							: 'not_requested',
+				fraction
+			});
 			return {
 				ok: true,
-				data: result.data,
+				data: withImageDelivery(result.data, status),
 				images: sheets,
 				...(!imageData || omitted
 					? { seeImages: 'Take a screenshot of PixelDoll. Use the arrows to see more sheets.' }

@@ -31,7 +31,8 @@ async function respond(call: Call, signal: AbortSignal) {
 	try {
 		const { callTool } = await import('../studio/automation/tools.ts');
 		value = await mcpResult(
-			await callTool(call.name, call.arguments, signal, call.session, call.client_name, 'desktop')
+			await callTool(call.name, call.arguments, signal, call.session, call.client_name, 'desktop'),
+			{ name: call.name, arguments: call.arguments }
 		);
 	} catch (error) {
 		value = mcpError(error);

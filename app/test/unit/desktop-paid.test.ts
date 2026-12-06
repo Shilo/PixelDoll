@@ -723,6 +723,120 @@ describe('desktop paid tools', () => {
 		expect(fixture.start).not.toHaveBeenCalled();
 	});
 
+	test('a reconnected connection manages a stopped Move only after the user approves control', async () => {
+		const receiptStore = 'studio-paid-receipts';
+		const args = { characterId: 'rig-fixture', activityId: 'paid:stopped-move' };
+		const row = {
+			...args,
+			owner: await sha256('client-a'),
+			fingerprint: 'exact-start',
+			kind: 'move',
+			moveId: 'walk',
+			name: 'Walk',
+			startedAt: '2026-12-05T05:00:00Z',
+			started: true,
+			outcome: 'stopped',
+			reportedGenerations: 1,
+			mayHaveUnknownCharge: true,
+			price: {}
+		};
+		fixture.records.set(receiptStore, { walk: row });
+		const control = (extra = {}, session = 'client-b') =>
+			paidTools.request_operation_control({ ...args, ...extra }, signal(), session, 'Agent B');
+		const owner = async () =>
+			(fixture.records.get(receiptStore) as { walk: { owner: string } }).walk.owner;
+
+		await expect(control({ activityId: 'paid:other' })).rejects.toMatchObject({
+			code: 'not_found'
+		});
+		await expect(control({ characterId: 'rig-other' })).rejects.toMatchObject({
+			code: 'not_found'
+		});
+		expect(visible).toBeNull();
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).rejects.toMatchObject({
+			code: 'not_found',
+			message: expect.stringContaining('request_operation_control')
+		});
+
+		const denied = control();
+		await vi.waitFor(() =>
+			expect(visible).toMatchObject({ control: true, generations: 0, clientLabel: 'Agent B' })
+		);
+		await expect(control({}, 'client-c')).rejects.toMatchObject({ code: 'busy' });
+		expect(answerApproval(visible!.id, false)).toBe(true);
+		await expect(denied).rejects.toMatchObject({ code: 'needs_user' });
+		expect(await owner()).toBe(row.owner);
+
+		const approved = control();
+		await vi.waitFor(() => expect(visible).not.toBeNull());
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await expect(approved).resolves.toMatchObject({
+			data: {
+				control: 'granted',
+				activityId: args.activityId,
+				reportedGenerations: 1,
+				mayHaveUnknownCharge: true,
+				budget: { active: false, remaining: 0 },
+				nextAction: expect.stringContaining('request_budget')
+			}
+		});
+		expect(await owner()).toBe(await sha256('client-b'));
+		await expect(control()).resolves.toMatchObject({ data: { control: 'already_owned' } });
+		expect(visible).toBeNull();
+
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-a')).rejects.toMatchObject({
+			code: 'not_found'
+		});
+		fixture.dismissStoppedMove.mockResolvedValueOnce(true);
+		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).resolves.toEqual({
+			data: { ...args, dismissed: true }
+		});
+		expect(fixture.start).not.toHaveBeenCalled();
+		expect(fixture.cancelScope).not.toHaveBeenCalled();
+	});
+
+	test('control of earlier work keeps its receipt replayable and its expired budget expired', async () => {
+		await approve('client-a', 5);
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const input = await quoted('create_character', {
+			details: 'A green knight',
+			requestId: crypto.randomUUID()
+		});
+		const { data } = await paidTools.create_character(input, signal(), 'client-a');
+		const { activityId } = data as { activityId: string };
+		try {
+			// The original connection closes, which ends its budget.
+			revokePaidSession('client-a');
+			const claim = paidTools.request_operation_control(
+				{ activityId, characterId: 'rig-fixture' },
+				signal(),
+				'client-b'
+			);
+			await vi.waitFor(() => expect(visible).toMatchObject({ control: true }));
+			expect(answerApproval(visible!.id, true)).toBe(true);
+			await expect(claim).resolves.toMatchObject({
+				data: { control: 'granted', activityId, budget: { active: false, remaining: 0 } }
+			});
+			expect(await paidBudget('client-a')).toMatchObject({ active: false, remaining: 0 });
+			expect(await paidBudget('client-b')).toMatchObject({ active: false, remaining: 0 });
+			for (const session of ['client-b', 'client-c'])
+				expect(await paidTools.create_character(input, signal(), session)).toMatchObject({
+					data: { repeated: true, activityId }
+				});
+			await expect(
+				paidTools.create_character(
+					{ ...input, requestId: crypto.randomUUID() },
+					signal(),
+					'client-b'
+				)
+			).rejects.toMatchObject({ code: 'budget' });
+			expect(fixture.start).toHaveBeenCalledOnce();
+		} finally {
+			finish();
+		}
+	});
+
 	test('cancels only the owning connection’s unsent paid operation and replays that receipt', async () => {
 		await approve('client-a', 5);
 		let finish!: () => void;

@@ -24,6 +24,16 @@ import { draftOn, listed } from './freeTools.ts';
 import { jobError } from './jobError.ts';
 import { candidateIdOf, reviewFor } from './reviews.ts';
 
+/** What a decision by candidateId proves. The id binds it to the current artwork and PixelDoll's automated checks, but any
+ *  caller can read an id without receiving a single image, so it never shows that anyone looked at the art. */
+const DECISION_BASIS = {
+	candidateMatched: true,
+	automatedChecks:
+		'Structural and quality checks by PixelDoll (frames, alignment, stray pixels), not a visual review.',
+	visualReview: 'not_confirmed',
+	note: 'Say you reviewed the art only if an earlier call for this candidate reported imageDelivery.status delivered or partial. Otherwise tell the user to look in Studio.'
+} as const;
+
 function decideMove(accept: boolean): ToolHandler {
 	return async (args, signal) => {
 		await ready(signal);
@@ -66,7 +76,13 @@ function decideMove(accept: boolean): ToolHandler {
 				refreshError = 'Studio could not refresh the saved decision. Reopen the character.';
 			}
 		}
-		const target = { characterId, moveId, candidateId, ...(refreshError && { refreshError }) };
+		const target = {
+			characterId,
+			moveId,
+			candidateId,
+			basis: DECISION_BASIS,
+			...(refreshError && { refreshError })
+		};
 		if (!accept) return { data: { ...target, outcome: 'discarded' } };
 
 		const saved = { ...target, outcome: 'saved' };
@@ -121,7 +137,14 @@ export const reviewActions: Record<string, ToolHandler> = {
 		checkAbort(signal);
 		if (!(await acceptGen(gen, false, undefined, true, expected)))
 			throw new AgentError('The draft could not be saved. Check the Studio.', 'busy');
-		return { data: { saved: true, itemId: gen.draft.spec.id, characterId: gen.draft.rigId } };
+		return {
+			data: {
+				saved: true,
+				itemId: gen.draft.spec.id,
+				characterId: gen.draft.rigId,
+				basis: DECISION_BASIS
+			}
+		};
 	},
 	async discard_draft(args, signal) {
 		await ready(signal);

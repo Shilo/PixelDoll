@@ -106,6 +106,7 @@ import {
 } from './contract.ts';
 import { reviewFor, reviewOf, withReview, moveFacts } from './reviews.ts';
 import { draftSummary, ready } from './activity.ts';
+import { deliveryOf } from './delivery.ts';
 import { draftCandidateId } from './draftReview.ts';
 import { chosenClip, LIVE_ROLES, type LiveRole } from '../experience/liveRoles.ts';
 /** A character as the Studio shows it: the open one live (with its worn drafts), any other read from its save with its
@@ -1519,7 +1520,15 @@ export const freeTools: Record<string, ToolHandler> = {
 		const result =
 			status === 'saved' ? 'started' : status === 'recovery' ? 'recovery_started' : status;
 		return {
-			data: { result, characterId: id, engine: engine ?? 'generic', ...(outfitId && { outfitId }) }
+			data: {
+				result,
+				characterId: id,
+				engine: engine ?? 'generic',
+				...(outfitId && { outfitId }),
+				...(status === 'pending' && deliveryOf('pending')),
+				...((status === 'saved' || status === 'recovery') &&
+					deliveryOf('started', status === 'recovery'))
+			}
 		};
 	}
 };

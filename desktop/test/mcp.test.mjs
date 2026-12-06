@@ -1270,6 +1270,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	try {
 		const exported = data(await runTool(b, 'export_character', { characterId: demo.id, engine: 'godot' }));
 		assert.equal(exported.result, 'started');
+		assert.equal(exported.delivery, 'started', 'A browser download is never reported as a verified file.');
 		assert.equal(exported.engine, 'godot');
 		const archive = await cdp.evaluate('window.__desktopTestExport');
 		assert.match(archive.filename, /-godot\.pixeldoll\.zip$/);

@@ -20,7 +20,7 @@ PixelDoll can stay open or run in the background while an agent works. Full auto
 
 ## Every current MCP tool
 
-The catalog has **68 tool definitions**. Read the [machine-readable input schemas](../../app/src/studio/automation/catalog.json) for every parameter, enum, validation constraint, and description, and [use the setup guide](../agent-integration.md) to connect a client. Required arguments below are the schema minimum. Some modes require additional arguments, as noted. Desktop exposes up to 68, the private in-app adapter up to 59, WebMCP up to 53, and the developer console up to 46. Folder operations and confirmed saves are filtered by host capabilities. The in-app adapter is groundwork and has no shipping chat UI on this revision. [Catalog filtering](../../app/src/studio/automation/toolCatalog.ts)
+The catalog has **69 tool definitions**. Read the [machine-readable input schemas](../../app/src/studio/automation/catalog.json) for every parameter, enum, validation constraint, and description, and [use the setup guide](../agent-integration.md) to connect a client. Required arguments below are the schema minimum. Some modes require additional arguments, as noted. Desktop exposes up to 69, the private in-app adapter up to 60, WebMCP up to 53, and the developer console up to 46. Folder operations and confirmed saves are filtered by host capabilities. The in-app adapter is groundwork and has no shipping chat UI on this revision. [Catalog filtering](../../app/src/studio/automation/toolCatalog.ts)
 
 |   # | Tool                          | Required inputs                         | Current behavior and limits                                                                                                                                                   |
 | --: | ----------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -91,7 +91,8 @@ The catalog has **68 tool definitions**. Read the [machine-readable input schema
 |  65 | `review_stopped_move`         | `characterId`, `activityId` | Inspect cached body frames and remaining checks, or saved equipment coverage and counts of retained completed POST records by target-item provenance, for a settled stopped run owned by this connection. Review is local and read-only. |
 |  66 | `keep_stopped_move`           | `characterId`, `activityId`, `reviewId` | Save only the reviewed cached body without a provider request. The original receipt retains its charge history. |
 |  67 | `set_item_follow`             | `characterId`, `itemId`, `mode` | Set how a fitted Wardrobe item fills missing frames from its joint, or inherit the category default. Report the setting and saved status. |
-|  68 | `plan_project_folder_publish` | `characterId`, `linkedAt` | Compare the saved export with the owner-linked folder. Return counts, bounded paths and conflicts. Desktop MCP and the in-app adapter also issue a single-use ID for a safe plan. |
+|  68 | `request_operation_control`   | `activityId`, `characterId` | Ask the user in PixelDoll to let a reconnected connection manage one unfinished paid operation an earlier connection started. Grants no budget, sends no provider request, and keeps the receipt's charge history and replay. |
+|  69 | `plan_project_folder_publish` | `characterId`, `linkedAt` | Compare the saved export with the owner-linked folder. Return counts, bounded paths and conflicts. Desktop MCP and the in-app adapter also issue a single-use ID for a safe plan. |
 
 ## Workflow coverage and proposed tools
 
