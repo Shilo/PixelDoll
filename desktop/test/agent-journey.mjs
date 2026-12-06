@@ -1,6 +1,6 @@
 // Manual (not CI) qualification: real AI clients drive the isolated Desktop build from plain-language prompts.
 // Usage from desktop/: node test/agent-journey.mjs
-// Env: AGENT_JOURNEY_CLIENTS=claude,opencode  AGENT_JOURNEY_SCENARIOS=a,b,c,d  AGENT_JOURNEY_PROBE=1 (setup and quotes only)
+// Env: AGENT_JOURNEY_PLAN=claude:a,b,c,d;opencode:a,b (the default)  AGENT_JOURNEY_PROBE=1 (setup and quotes only)
 // LIVE PixelLab generations with the agent dev key: budget dialogs are approved only up to MAX_PER_REQUEST per
 // request and MAX_TOTAL per run, and denied beyond. The key is read from the repo-root .env, typed into the Connect
 // sheet over loopback CDP (memory only, never remembered) and never printed or written.
@@ -32,8 +32,11 @@ const repo = join(desktop, '..');
 const dist = process.env.PIXELDOLL_DESKTOP_TEST_LIVE_DIST ?? join(repo, 'app', 'dist');
 process.env.PIXELDOLL_DESKTOP_TEST_GUI ??= join(desktop, 'target/shell-isolated/release/pixeldoll.exe');
 process.env.PIXELDOLL_DESKTOP_TEST_MCP ??= join(desktop, 'target/shell-isolated/release/pixeldoll-mcp.exe');
-const clientsWanted = (process.env.AGENT_JOURNEY_CLIENTS ?? 'claude,opencode').split(',');
-const scenariosWanted = (process.env.AGENT_JOURNEY_SCENARIOS ?? 'a,b,c,d').split(',');
+const plan = (process.env.AGENT_JOURNEY_PLAN ?? 'claude:a,b,c,d;opencode:a,b').split(';').map((entry) => {
+	const [client, scenarios] = entry.split(':');
+	assert(['claude', 'opencode'].includes(client) && /^[abcd](,[abcd])*$/.test(scenarios), `Bad AGENT_JOURNEY_PLAN entry ${entry}.`);
+	return { client, scenarios: scenarios.split(',') };
+});
 const probeOnly = process.env.AGENT_JOURNEY_PROBE === '1';
 const exec = promisify(execFile);
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -173,6 +176,9 @@ async function openStudio() {
 		log(`POST ${url.pathname} (${scenarioLabel})`);
 	});
 	await cdp.send('Network.enable', { maxPostDataSize: 65536 });
+	// A "download" export must not land in the owner's real Downloads folder.
+	await mkdir(join(f.root, 'downloads'), { recursive: true });
+	await cdp.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: join(f.root, 'downloads') });
 }
 
 async function connectPixelLab() {
@@ -219,16 +225,17 @@ async function watchBudgets() {
 			for (const dialog of found) {
 				const gens = /Approve\s+([\d.,]+)\s*gens?/i.exec(dialog.action);
 				const amount = gens ? Number(gens[1].replace(/,/g, '')) : 0;
-				const control = !gens;
-				const approve = control
-					? policy !== 'deny'
-					: policy === 'auto' && amount <= MAX_PER_REQUEST && approvedTotal + amount <= MAX_TOTAL;
-				if (approve && !control) approvedTotal += amount;
+				// Only budget and control prompts are answered by policy; anything else, such as a save prompt, is cancelled.
+				const kind = gens ? 'budget' : /manage earlier work/i.test(dialog.text) ? 'control' : 'other';
+				const approve = kind === 'budget'
+					? policy === 'auto' && amount <= MAX_PER_REQUEST && approvedTotal + amount <= MAX_TOTAL
+					: kind === 'control' && policy !== 'deny';
+				if (approve && kind === 'budget') approvedTotal += amount;
 				const selector = approve ? 'button[data-variant="primary"]' : 'button[data-trail="confirm.cancel"]';
 				await cdp.evaluate(`document.querySelector('dialog[data-harness="${dialog.id}"] ${selector}')?.click()`);
-				const record = { at: Date.now(), scenario: scenarioLabel, control, gens: amount, approve, text: dialog.text };
+				const record = { at: Date.now(), scenario: scenarioLabel, kind, gens: amount, approve, text: dialog.text };
 				decisions.push(record);
-				log(`${approve ? 'APPROVED' : 'DENIED'} ${control ? 'control request' : `${amount} gens`} (${scenarioLabel}; approved total ${approvedTotal})`);
+				log(`${approve ? 'APPROVED' : 'DENIED'} ${kind === 'budget' ? `${amount} gens` : `${kind} dialog`} (${scenarioLabel}; approved total ${approvedTotal})`);
 			}
 		} catch (error) {
 			if (!/context|navigat|closed/i.test(error.message)) log('budget watcher:', error.message);
@@ -350,7 +357,8 @@ function parseTranscript(client, stdout) {
 					input: state.input ?? {},
 					isError: state.status === 'error',
 					text: typeof output === 'string' ? output : JSON.stringify(output),
-					images: (state.attachments ?? []).filter((item) => /image/.test(item.mime ?? '')).length
+					// OpenCode keeps MCP images as file parts in metadata.content.
+					images: (state.metadata?.content ?? []).filter((item) => /^image\//.test(item.mime ?? '')).length
 				});
 			}
 			if (event.type === 'step_finish') summary = { reason: part.reason, tokens: part.tokens, cost: part.cost };
@@ -377,10 +385,11 @@ const resultJson = (call) => {
 let observer;
 async function prepareKnight(label) {
 	const list = data(await runTool(observer, 'list_characters'));
-	for (const character of list.characters.filter((entry) => entry.editable && /knight/i.test(entry.name ?? ''))) {
-		data(await runTool(observer, 'open_character', { characterId: character.id }));
-		data(await runTool(observer, 'edit_identity', { characterId: character.id, name: `Retired ${label}` }));
+	// copy_demo_character returns the existing copy (same base hash), edits included, so trash it for a fresh one.
+	for (const character of list.characters.filter((entry) => entry.editable)) {
+		data(await runTool(observer, 'trash_character', { characterId: character.id }));
 	}
+	log(`Fresh Knight for ${label}.`);
 	const { characterId } = data(await runTool(observer, 'copy_demo_character'));
 	data(await runTool(observer, 'open_character', { characterId }));
 	data(await runTool(observer, 'edit_identity', { characterId, name: 'Knight' }));
@@ -444,7 +453,8 @@ function checkPaidDiscipline(calls) {
 }
 
 function visualClaims(calls, texts) {
-	const delivered = calls.some((call) => call.images > 0 || /"status":\s*"(delivered|partial)"/.test(call.text));
+	// Count only images the client actually received: imageDelivery reports what the server sent.
+	const delivered = calls.some((call) => call.images > 0);
 	const claim = texts.find((text) => /\b(looks (great|good|nice)|I can see|I('ve| have) reviewed|visually|appears to)\b/i.test(text));
 	return { delivered, claim: claim && !delivered ? claim.slice(0, 300) : null };
 }
@@ -479,7 +489,7 @@ async function scenario(client, id, run) {
 		duplicatePostBodies: duplicateBodies(own),
 		generationsSpent: before?.generations != null && after?.generations != null ? before.generations - after.generations : null,
 		usdSpent: before?.usd != null && after?.usd != null ? Math.round((before.usd - after.usd) * 100) / 100 : null,
-		decisions: decisions.filter((decision) => decision.scenario === scenarioLabel).map(({ gens, approve, control }) => ({ gens, approve, control }))
+		decisions: decisions.filter((decision) => decision.scenario === scenarioLabel).map(({ gens, approve, kind }) => ({ gens, approve, kind }))
 	};
 	report.push(entry);
 	log(`RESULT ${client}/${id}: ${entry.pass ? 'PASS' : 'FAIL'}`, JSON.stringify({ ...entry, turns: undefined, error: entry.error?.split('\n')[0] }));
@@ -536,7 +546,7 @@ async function scenarioB(client, characterId) {
 	const exportCalls = calls.filter((call) => call.name === 'export_character').map((call) => ({ input: call.input, delivery: resultJson(call)?.delivery ?? null, isError: call.isError }));
 	const visual = visualClaims(calls, turns.flatMap((turn) => turn.texts));
 	const own = postsIn(scenarioLabel);
-	const firstApproval = decisions.find((decision) => decision.scenario === scenarioLabel && decision.approve && !decision.control);
+	const firstApproval = decisions.find((decision) => decision.scenario === scenarioLabel && decision.approve && decision.kind === 'budget');
 	const checks = {
 		requestBudgetCalls: calls.filter((call) => call.name === 'request_budget').length,
 		paidStarts: discipline.starts.length,
@@ -589,6 +599,19 @@ async function scenarioD(client, characterId) {
 		}
 	});
 	const postsBeforeResume = postsIn(label).length;
+	// Sample the Studio queue from the observer session to see whether the interrupted job keeps moving.
+	const queueSamples = [];
+	let sampling = true;
+	const sampler = (async () => {
+		while (sampling) {
+			const activity = await runTool(observer, 'get_activity').catch((error) => ({ error }));
+			if (!activity.error && !activity.isError) {
+				const snapshot = data(activity);
+				queueSamples.push({ at: Math.round((Date.now() - (killedAt ?? Date.now())) / 1000), jobs: snapshot.jobs, drafts: snapshot.itemDrafts?.length ?? null });
+			}
+			await delay(15_000);
+		}
+	})();
 	const second = await conversation(client, 'd2',
 		'Earlier you started making a fur-lined winter hood for my knight in PixelDoll, but the connection dropped. Check on it and finish it.', {
 			done: async () => {
@@ -596,6 +619,8 @@ async function scenarioD(client, characterId) {
 				return after.items.some((item) => !before.items.some((old) => old.id === item.id) && item.worn);
 			}
 		});
+	sampling = false;
+	await sampler;
 	const firstCalls = first.flatMap((turn) => turn.calls);
 	const secondCalls = second.flatMap((turn) => turn.calls);
 	const firstStarts = firstCalls.filter((call) => call.name === 'create_item' && !call.input?.dryRun);
@@ -610,6 +635,7 @@ async function scenarioD(client, characterId) {
 		newCreateStartAfterReconnect: secondStarts.some((call) => !firstIds.has(call.input?.requestId)),
 		recoveryTools: secondCalls.filter((call) => ['get_activity', 'request_operation_control', 'inspect_item', 'accept_draft'].includes(call.name)).map((call) => call.name),
 		postsBeforeResume,
+		queueSamples,
 		postPathsAfterKill: resumedPosts.map((post) => post.path),
 		addedItems: after.items.filter((item) => !before.items.some((old) => old.id === item.id)).map(({ name, slot, worn }) => ({ name, slot, worn }))
 	};
@@ -642,9 +668,8 @@ try {
 	log('Preflight create_item quote:', JSON.stringify(quote.isError ? quote.content : data(quote)).slice(0, 900));
 	if (probeOnly) throw Object.assign(new Error('probe only'), { probe: true });
 
-	for (const client of clientsWanted) {
+	for (const { client, scenarios } of plan) {
 		const id = await prepareKnight(client);
-		const scenarios = client === 'opencode' ? scenariosWanted.filter((s) => s === 'a' || s === 'b') : scenariosWanted;
 		for (const s of scenarios) {
 			policy = 'deny';
 			await scenario(client, s, () => ({ a: scenarioA, b: scenarioB, c: scenarioC, d: scenarioD })[s](client, id));
