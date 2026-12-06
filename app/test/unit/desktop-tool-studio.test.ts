@@ -4,6 +4,8 @@ import { mcpResult } from '../../src/desktop/mcp-result.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
+import { LABELS } from '../../src/lib/rig/poses.ts';
+import * as db from '../../src/lib/store/db.ts';
 import * as trash from '../../src/lib/store/recently-deleted.ts';
 import { CONNECTED_HINT } from '../../src/lib/sync/connection.ts';
 import { LocalizedError, type Message } from '../../src/lib/message.ts';
@@ -151,14 +153,12 @@ async function openDemoFixture() {
 test('character inspection shows saved rig setup facts and reusable standing sources without opening it', async () => {
 	const project = await openDemoFixture();
 	const characterId = 'rig-other';
-	readCharacterForExport.mockReturnValue({
-		project,
-		record: {
-			id: characterId,
-			manifest: project.manifest,
-			rigQa: { redo: ['walk/south'] },
-			character: { id: 'provider-registration-id' }
-		}
+	readCharacterForExport.mockReturnValue({ project });
+	vi.spyOn(db, 'get').mockResolvedValue({
+		id: characterId,
+		manifest: project.manifest,
+		rigQa: { redo: ['walk/south'] },
+		character: { id: 'provider-registration-id' }
 	});
 	const { signal } = new AbortController();
 	const inspected = await callTool('inspect_character', { characterId }, signal);
@@ -166,7 +166,6 @@ test('character inspection shows saved rig setup facts and reusable standing sou
 		id: characterId,
 		open: false,
 		rigSetup: {
-			inspected: true,
 			hasMeasuredRig: false,
 			hasRegistration: true,
 			standingReference: { missingStandingOriginals: true }
@@ -185,6 +184,46 @@ test('character inspection shows saved rig setup facts and reusable standing sou
 	});
 	expect(JSON.stringify(inspected.data)).not.toContain('provider-registration-id');
 	expect(openProject).not.toHaveBeenCalled();
+});
+
+test('rig readiness comes from the saved rig even when the prepared body references change', async () => {
+	const project = await openDemoFixture();
+	const manifest = structuredClone(project.manifest);
+	const clip = manifest.rig.animations[0];
+	manifest.rig.animations = [{ ...clip, cells: 1, frames: [clip.frames[0]] }];
+	const body = manifest.items.find(({ id }) => id === manifest.rig.baseItem)!;
+	const [original, preparedHash] = project.images.keys();
+	if (!original || !preparedHash) throw new Error('Fixture needs two images.');
+	const cells = Object.fromEntries(manifest.rig.directions.map(({ id }) => [id, [original]]));
+	body.layers[0].cells = { [clip.id]: cells };
+	manifest.rig.rest = Object.fromEntries(
+		manifest.rig.directions.map(({ id }) => [
+			id,
+			{ image: original, keypoints: LABELS.map((label) => ({ label, x: 0.5, y: 0.5 })) }
+		])
+	);
+	const prepared = structuredClone(manifest);
+	const preparedBody = prepared.items.find(({ id }) => id === prepared.rig.baseItem)!;
+	preparedBody.layers[0].cells![clip.id].south![0] = preparedHash;
+	const characterId = 'rig-other';
+	readCharacterForExport.mockReturnValue({
+		project: { manifest: prepared, images: project.images },
+		record: { id: characterId, manifest: prepared }
+	});
+	vi.spyOn(db, 'get').mockResolvedValue({ id: characterId, manifest });
+	const signal = new AbortController().signal;
+	const inspected = await callTool('inspect_character', { characterId }, signal);
+	expect(inspected.data).toMatchObject({
+		rigSetup: {
+			hasMeasuredRig: true,
+			hasRegistration: false,
+			standingReference: { missingStandingOriginals: false, availableChoices: 0 }
+		},
+		rigReferences: []
+	});
+	await expect(callTool('inspect_character', {}, signal)).resolves.toMatchObject({
+		data: { rigSetup: null, rigReferences: [] }
+	});
 });
 
 test('identity edits select one saved target and preserve the transaction guard', async () => {

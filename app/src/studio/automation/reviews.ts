@@ -8,9 +8,9 @@ import { moveReferenceView } from '../moveSource.ts';
 import { moveCandidateHasStructuralFailure, type MoveCandidate } from '../replaceMove.ts';
 import { AgentError } from './contract.ts';
 
-export async function moveFacts(id: string, project: Project, saved?: StoredProject) {
+export async function moveFacts(id: string, project: Project) {
 	const demo = id.startsWith('fixture:');
-	const record = demo ? undefined : (saved ?? (await get<StoredProject>('projects', id)));
+	const record = demo ? undefined : await get<StoredProject>('projects', id);
 	const manifest = record?.manifest;
 	const canAdd =
 		!!manifest &&

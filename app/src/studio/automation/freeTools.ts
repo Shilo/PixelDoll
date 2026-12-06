@@ -29,7 +29,6 @@ import {
 	setupStandingChoices,
 	unposedView
 } from '../../lib/rig/setup.ts';
-import type { StoredProject } from '../../lib/store/project.ts';
 import {
 	DEMO,
 	applyPreset,
@@ -84,7 +83,6 @@ interface Look {
 	open: boolean;
 	project: Project;
 	source: Project;
-	record?: StoredProject;
 	outfit: Preset['items'];
 	variants: Preset['variants'];
 }
@@ -111,7 +109,6 @@ async function look(characterId: unknown, signal: AbortSignal): Promise<Look> {
 		open: false,
 		project: recolor(read.project, saved.variants),
 		source: read.project,
-		record: read.record,
 		outfit: settleHands(m, saved.items).items,
 		variants: { ...saved.variants }
 	};
@@ -565,11 +562,13 @@ export const freeTools: Record<string, ToolHandler> = {
 			p = c.project,
 			m = p.manifest;
 		const jobs = queue.snapshot().jobs;
-		const { addMove, moveReviews, record } = await moveFacts(c.id, c.source, c.record);
+		// The prepared display project may have split body layers. Rig readiness needs the raw saved record.
+		const { addMove, moveReviews, record } = await moveFacts(c.id, p);
 		checkAbort(signal);
 		const hasMeasuredRig = rigReady(record, false);
 		const hasRegistration = Boolean(record?.character?.id);
 		const references = record ? setupStandingChoices(c.source) : undefined;
+		const referenceChoices = references?.needsReference ? references.choices : [];
 		const unposed = setupRedoMoves(record);
 		const moveAvailability: Json = addMove.canAdd
 			? { canAdd: true }
@@ -590,7 +589,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				.filter(({ id, mirrorOf }) => !mirrorOf && unposedView(unposed, a, id))
 				.map(({ id }) => id)
 		}));
-		sections.add('rigReferences', references?.choices ?? [], (clip) => ({
+		sections.add('rigReferences', referenceChoices, (clip) => ({
 			clipId: clip.id,
 			name: clip.name ?? clip.id,
 			kind: clipKind(clip)
@@ -630,18 +629,17 @@ export const freeTools: Record<string, ToolHandler> = {
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
 			swatches: Object.keys(SWATCHES),
 			addMove: moveAvailability,
-			rigSetup: {
-				inspected: Boolean(record),
-				hasMeasuredRig,
-				hasRegistration,
-				standingReference: references
-					? {
+			rigSetup: references
+				? {
+						hasMeasuredRig,
+						hasRegistration,
+						standingReference: {
 							canonicalClipId: references.canonical?.id ?? null,
 							missingStandingOriginals: references.needsReference,
-							availableChoices: references.choices.length
+							availableChoices: referenceChoices.length
 						}
-					: null
-			},
+					}
+				: null,
 			...sections.result()
 		};
 		if (args.images !== true) return { data };
