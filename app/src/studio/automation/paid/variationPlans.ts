@@ -1,6 +1,6 @@
 import { live, queue } from '../../../lib/pixellab/queue.ts';
 import { message } from '../../../lib/message.ts';
-import { nameFrom } from '../../model.ts';
+import { itemNameFrom } from '../../model.ts';
 import { categories, slotLabelMessage } from '../../slots.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
 import {
@@ -132,7 +132,7 @@ export async function variationPlan(args: Args): Promise<Planned> {
 			})
 		};
 	}
-	const name = text(args.name) || nameFrom(prompt);
+	const name = text(args.name) || itemNameFrom(prompt);
 	const batchId = crypto.randomUUID();
 	const price = {
 		slot,

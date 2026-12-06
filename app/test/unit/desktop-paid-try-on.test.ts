@@ -79,7 +79,7 @@ vi.mock('../../src/lib/items/slots.ts', async (importOriginal) => ({
 }));
 vi.mock('../../src/studio/model.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../src/studio/model.ts')>()),
-	nameFrom: (text: string) => text.slice(0, 8)
+	itemNameFrom: (text: string) => text.slice(0, 8)
 }));
 vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
 	itemVariationQuote: fixture.quote,

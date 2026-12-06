@@ -312,6 +312,15 @@ test('item automation passes the current standing quote and its credential revis
 	expect(setTarget).toHaveBeenCalledWith('hood');
 });
 
+test('an unnamed item is named after its description, not the last word or slot', async () => {
+	const result = await itemPlan({
+		characterId,
+		slot: 'head',
+		prompt: 'a tall pointed wizard hat on the head'
+	});
+	expect(result).toHaveProperty('plan.name', 'Tall pointed wizard hat');
+});
+
 test('a linked move only uses a managed template for verified target directions', async () => {
 	fixture.app.key = 'offline-test-key';
 	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };

@@ -79,7 +79,7 @@ import {
 	savedReplacementSource,
 	type MoveSourceSelection
 } from '../../moveSource.ts';
-import { moveName, nameFrom } from '../../model.ts';
+import { itemNameFrom, moveName, nameFrom } from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
@@ -277,7 +277,7 @@ export async function itemPlan(args: Args): Promise<Planned> {
 	if (!prompt) throw new AgentError('Describe the item first.');
 	const input: NewItemInput = {
 		slot: text(args.slot),
-		name: text(args.name) || nameFrom(prompt),
+		name: text(args.name) || itemNameFrom(prompt),
 		prompt
 	};
 	// A new item is drawn for a Wardrobe slot, never the base body.
