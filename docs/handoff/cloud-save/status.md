@@ -156,8 +156,7 @@ Spare-account sign-in and recovery, GitHub branch routing, and the deployed Work
 
 ## Remaining release steps
 
-1. Verify Dropbox restore and sync in a second profile on the live pilot. Live sign-in, restore, and saving passed in the first profile.
-2. Confirm Dropbox production approval, then enable Dropbox by default and recheck those flows.
+Live Dropbox sign-in, save, restore, and two-way sync passed in two independent browser profiles. Confirm Dropbox production approval, then enable Dropbox by default and recheck those flows.
 
 ## Open disagreements
 
