@@ -33,10 +33,10 @@
 
 {#snippet label()}
 	{#if pending}<LoaderCircle
-			size={notice ? 16 : 18}
+			size={notice ? 20 : 18}
 			class="backup-spinner"
 			aria-hidden="true"
-		/>{:else}<Download size={notice ? 16 : 18} aria-hidden="true" />{/if}
+		/>{:else}<Download size={notice ? 20 : 18} aria-hidden="true" />{/if}
 	<span class:row-name={menu}
 		>{t(notice ? 'librarySettings.downloadBackup' : 'librarySettings.backup')}</span
 	>

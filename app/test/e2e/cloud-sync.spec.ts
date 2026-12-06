@@ -864,6 +864,10 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 			const alignment = await notice.locator('.backup-notice-actions').evaluate((row) => {
 				const { left, right, top } = row.getBoundingClientRect();
 				const indicator = row.closest('.cloud-reminder')!.querySelector(':scope > svg')!;
+				const [cloudIcon, downloadIcon] = Array.from(
+					row.querySelectorAll('.backup-notice-choice > svg'),
+					(svg) => svg.getBoundingClientRect().width
+				);
 				const [setup, download, stop, later] = Array.from(
 					row.querySelectorAll('button'),
 					(button) => button.getBoundingClientRect()
@@ -872,6 +876,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 					setup: Math.abs(setup.left - left),
 					download: Math.abs(download.right - right),
 					actionHeights: Math.abs(setup.height - download.height),
+					iconSizes: Math.abs(cloudIcon - downloadIcon),
 					stop: Math.abs(stop.left - left),
 					later: Math.abs(later.right - right),
 					indicatorOverlap: Math.max(0, indicator.getBoundingClientRect().bottom - top)
@@ -899,7 +904,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 						iconHasRoom: icon.right <= box.left || icon.bottom <= box.top
 					};
 				});
-			expect(setupLabel.iconSize).toBe(16);
+			expect(setupLabel.iconSize).toBe(20);
 			expect(setupLabel.iconHasRoom).toBe(true);
 			expect(setupLabel.cloudStartsBelowSetup).toBe(true);
 			const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });

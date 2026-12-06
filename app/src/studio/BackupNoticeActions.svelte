@@ -60,7 +60,7 @@
 			data-variant="outline"
 			onclick={setup}
 		>
-			<Cloud size={16} aria-hidden="true" />
+			<Cloud size={20} aria-hidden="true" />
 			<span>{t('cloudSync.reminder.setup')}</span>
 		</button>
 	{/if}
@@ -131,6 +131,10 @@
 	}
 	.backup-notice-actions :global(svg) {
 		flex-shrink: 0;
+	}
+	.backup-notice-actions > :global(.backup-notice-choice > svg) {
+		inline-size: 20px;
+		block-size: 20px;
 	}
 	.feedback {
 		grid-column: 1 / -1;
