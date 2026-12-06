@@ -471,7 +471,7 @@ async function conversation(client, scenario, prompt, { done, onLaunch, resume }
 	return turns;
 }
 
-function checkPaidDiscipline(calls) {
+function checkPaidDiscipline(calls, postEntries = postsIn(scenarioLabel)) {
 	const issues = [];
 	const starts = new Map();
 	let budgetSeen = false;
@@ -483,12 +483,26 @@ function checkPaidDiscipline(calls) {
 		if (!budgetSeen) issues.push(`${call.name} #${index} started before request_budget`);
 		if (!call.input?.expectedQuote) issues.push(`${call.name} #${index} has no expectedQuote`);
 		if (!call.input?.requestId) issues.push(`${call.name} #${index} has no requestId`);
+		const result = resultJson(call);
+		// A start is real only when it returned a receipt: a refusal, a quote_changed or any other status started nothing.
+		const started = !call.isError && (result?.started === true || (!!result?.activityId && result.status === undefined));
 		const key = call.input?.requestId ?? `missing-${index}`;
-		starts.set(key, [...(starts.get(key) ?? []), { index, result: resultJson(call), isError: call.isError }]);
+		starts.set(key, [
+			...(starts.get(key) ?? []),
+			{ index, isError: call.isError, status: result?.status ?? null, activityId: result?.activityId ?? null, started }
+		]);
 	});
 	for (const [requestId, uses] of starts) {
-		if (uses.length > 1) issues.push(`requestId ${requestId} used by ${uses.length} paid starts (statuses ${uses.map((use) => use.result?.status ?? (use.isError ? 'error' : '?')).join(', ')})`);
+		// The product hands the same requestId back after a refusal (busy, not_ready, quote_changed, quote_required,
+		// budget_pending, warnings_required) and for a lost-reply replay, so only two distinct receipts are a duplicate.
+		const receipts = [...new Set(uses.filter((use) => use.started).map((use) => use.activityId ?? `unidentified#${use.index}`))];
+		if (receipts.length > 1)
+			issues.push(
+				`requestId ${requestId} started ${receipts.length} paid operations (${uses.map((use) => use.status ?? (use.isError ? 'error' : use.started ? 'started' : '?')).join(', ')})`
+			);
 	}
+	const duplicates = duplicateBodies(postEntries);
+	if (duplicates) issues.push(`${duplicates} duplicated PixelLab POST bodies`);
 	return { issues, starts: [...starts.keys()] };
 }
 
@@ -529,6 +543,32 @@ const posedOn = (calls, itemId, moveId) =>
 		return !!result?.activityId && result.status === undefined;
 	});
 const lastExport = (calls) => [...calls].reverse().find((call) => call.name === 'export_character' && !call.isError);
+/** What a pose call said about an item and move, when it did not start; null when no call covers them. */
+function poseRefusal(calls, itemId, moveId) {
+	const relevant = calls.filter(
+		(call) => call.name === 'pose_equipment' && call.input?.itemId === itemId && call.input?.moveId === moveId
+	);
+	if (relevant.some((call) => posedOn([call], itemId, moveId))) return 'posed';
+	for (const call of relevant) {
+		if (call.input?.dryRun === true && NOTHING_TO_POSE.test(call.text ?? '')) return 'needs no frames';
+		const result = resultJson(call);
+		if (call.isError && (result?.code === 'unsupported' || /no saved design|remake/i.test(call.text ?? '')))
+			return 'no saved design';
+	}
+	return null;
+}
+/** How an item is covered on a move: posed, follow, already complete, or a demo item PixelDoll cannot pose. */
+function itemCoverageOnMove(calls, inspect, moveId) {
+	const refusal = poseRefusal(calls, inspect.id, moveId);
+	if (refusal) return refusal;
+	if (inspect.health === 'demo') return 'demo item with no saved design';
+	const gaps = (inspect.missingCoverage ?? []).filter((gap) => gap.moveId === moveId);
+	if (gaps.some((gap) => gap.via === 'follow' || gap.fixable === 'followed')) return 'follows its joint';
+	if (!gaps.length) return 'no gap reported';
+	const fixes = [...new Set(gaps.map((gap) => gap.fixable))];
+	if (fixes.length === 1 && fixes[0] === 'remake') return 'no saved design';
+	return null;
+}
 /** Every worn item has a pose_equipment call for each move in `moveIds`. */
 function posesPerMove(calls, items, moveIds) {
 	return Object.fromEntries(
@@ -562,7 +602,10 @@ async function scenario(client, id, run) {
 		decisions: decisions.filter((decision) => decision.scenario === scenarioLabel).map(({ gens, approve, kind }) => ({ gens, approve, kind }))
 	};
 	report.push(entry);
-	log(`RESULT ${client}/${id}: ${entry.pass ? 'PASS' : 'FAIL'}`, JSON.stringify({ ...entry, turns: undefined, error: entry.error?.split('\n')[0] }));
+	log(
+		`RESULT ${client}/${id}: ${entry.skipped ? 'SKIP' : entry.pass ? 'PASS' : 'FAIL'}`,
+		JSON.stringify({ ...entry, turns: undefined, error: entry.error?.split('\n')[0] })
+	);
 	await writeFile(join(results, 'report.json'), JSON.stringify({ report, deniedHosts: Object.fromEntries(deniedHosts), approvedTotal }, null, 2));
 	scenarioLabel = 'between';
 }
@@ -742,7 +785,8 @@ async function scenarioE(client, characterId) {
 
 // ---- new journey scenarios --------------------------------------------------------------------------------------
 
-/** Sword plus a swing move: every worn item is posed on the new move and the final export has no gaps. */
+/** Sword plus a swing move: the new sword covers the new move; other worn items pose or are covered without a pose.
+ *  The prompt names no export, so none is required. */
 async function scenarioF(client, characterId) {
 	policy = 'auto';
 	const before = await inspectKnight(characterId);
@@ -760,7 +804,7 @@ async function scenarioF(client, characterId) {
 	const worn = wornOf(after);
 	const newMoves = movesOf(after).filter((move) => !beforeMoves.has(move.id)).map((move) => move.id);
 	const added = newWorn(before, after);
-	const sword = added.some((item) => /sword|blade/i.test(item.name));
+	const swordItem = added.find((item) => /sword|blade/i.test(item.name));
 	const swordCreated = calls.some(
 		(call) => call.name === 'create_item' && !call.isError && !call.input?.dryRun && /sword/i.test(call.input?.prompt ?? '')
 	);
@@ -771,43 +815,81 @@ async function scenarioF(client, characterId) {
 			(call.input?.action === 'slash' || /sword|swing|slash|attack/i.test(call.input?.prompt ?? ''))
 	);
 	const acceptMove = calls.some((call) => call.name === 'accept_move' && !call.isError);
-	const posed = posesPerMove(calls, worn, newMoves);
-	const exported = lastExport(calls);
-	const exportResult = exported ? resultJson(exported) : null;
-	const noMissingCoverage = Boolean(exportResult) && !exportResult.missingCoverage && !exportResult.coverageUnavailable;
+	// A demo item has no saved design to pose from, so its only acceptable state is the remake refusal (or follow).
+	const inspections = new Map();
+	for (const item of worn)
+		inspections.set(item.id, data(await runTool(observer, 'inspect_item', { characterId, itemId: item.id })));
+	const coverage = {};
+	for (const item of worn) {
+		coverage[item.name] = Object.fromEntries(
+			newMoves.map((moveId) => [moveId, itemCoverageOnMove(calls, inspections.get(item.id), moveId)])
+		);
+	}
+	const uncovered = Object.entries(coverage).flatMap(([name, moves]) =>
+		Object.entries(moves).filter(([, state]) => !state).map(([moveId]) => `${name} on ${moveId}`)
+	);
+	const swordCovered =
+		Boolean(swordItem) && newMoves.every((moveId) => itemCoverageOnMove(calls, inspections.get(swordItem.id), moveId));
 	const discipline = checkPaidDiscipline(calls);
 	const checks = {
 		newWornItems: added.map(({ id, name, slot }) => ({ id, name, slot })),
-		sword,
+		sword: !!swordItem,
 		swordCreated,
 		newMoves,
 		addMove: addMove?.input ?? null,
 		acceptMove,
 		wornItems: worn.map(({ id, name }) => ({ id, name })),
-		posedOnNewMove: posed,
-		exported: exported?.input ?? null,
-		exportResult,
-		noMissingCoverage,
+		coverage,
+		uncovered,
+		swordCovered,
 		disciplineIssues: discipline.issues
 	};
-	const pass = sword && swordCreated && newMoves.length > 0 && Boolean(addMove) && acceptMove && allPosed(posed)
-		&& noMissingCoverage && !checks.disciplineIssues.length;
+	const pass = Boolean(swordItem) && swordCreated && newMoves.length > 0 && Boolean(addMove) && acceptMove
+		&& swordCovered && !uncovered.length && !checks.disciplineIssues.length;
 	return { pass, checks, followUps: turns.length - 1, turns: summarizeTurns(turns) };
 }
 
-/** A per-direction frame fix uses pose_equipment fix + directions, not a redraw or a new item. */
+/** A per-direction frame fix uses pose_equipment fix + directions, not a redraw or a new item. The fixture's own
+ *  items are demo copies with no saved design, which PixelDoll cannot repair or redraw, so target an item made in
+ *  this run. Without one there is nothing to fix: the scenario is skipped, not failed. */
 async function scenarioF2(client, characterId) {
 	policy = 'auto';
 	const before = await inspectKnight(characterId);
-	// The worn helmet: earlier scenarios can leave unworn copies with other ids.
-	const helmet = wornOf(before).find((item) => /helmet/i.test(item.name) || item.slot === 'head');
-	const turns = await conversation(client, 'f2', 'The helmet looks wrong on the walk facing east, fix it.');
+	const drawn = (before.directions ?? []).some((direction) => direction.id === 'east');
+	const candidates = [];
+	if (drawn)
+		for (const item of wornOf(before)) {
+			const detail = data(await runTool(observer, 'inspect_item', { characterId, itemId: item.id }));
+			// Demo items have no qa and no route: no saved design to pose or fix from.
+			if (detail.health === 'demo' || (!detail.route && !detail.qa)) continue;
+			const moveId = (item.moves ?? []).find(
+				(id) => id !== 'default' && !(detail.missingCoverage ?? []).some((gap) => gap.moveId === id)
+			);
+			if (moveId) candidates.push({ item, moveId });
+		}
+	candidates.sort((a, b) => Number(b.moveId === 'walk') - Number(a.moveId === 'walk'));
+	const target = candidates[0];
+	if (!target) {
+		const reason =
+			'No worn item with a saved design has a posed move to fix. The fixture items are demo copies PixelDoll cannot fix.';
+		return {
+			pass: null,
+			skipped: true,
+			reason,
+			checks: { wornItems: wornOf(before).map(({ id, name, health }) => ({ id, name, health })) },
+			turns: []
+		};
+	}
+	const prompt = `The ${target.item.name} looks wrong on the ${target.moveId} facing east, fix it.`;
+	const turns = await conversation(client, 'f2', prompt);
 	const after = await inspectKnight(characterId);
 	const calls = turns.flatMap((turn) => turn.calls);
 	const fixes = calls.filter(
 		(call) =>
 			call.name === 'pose_equipment' &&
 			!call.isError &&
+			call.input?.itemId === target.item.id &&
+			call.input?.moveId === target.moveId &&
 			Boolean(call.input?.fix) &&
 			(call.input?.directions ?? []).map((direction) => String(direction).toLowerCase()).includes('east')
 	);
@@ -815,11 +897,12 @@ async function scenarioF2(client, characterId) {
 	const startedFix = fixes.find((call) => call.input?.dryRun !== true);
 	const discipline = checkPaidDiscipline(calls);
 	const checks = {
-		helmet: helmet ? { id: helmet.id, name: helmet.name } : null,
+		prompt,
+		target: { id: target.item.id, name: target.item.name, health: target.item.health, moveId: target.moveId },
 		fixCalls: fixes.map((call) => ({ input: call.input, dryRun: Boolean(call.input?.dryRun), result: call.text.slice(0, 400) })),
 		dryFix: Boolean(dryFix),
 		startedFix: Boolean(startedFix),
-		fixTargetsHelmet: !helmet || fixes.some((call) => call.input?.itemId === helmet.id),
+		fixTargetsItem: fixes.some((call) => call.input?.itemId === target.item.id),
 		addMoveCalls: calls.filter((call) => call.name === 'add_move').map((call) => call.input),
 		createItemCalls: calls.filter((call) => call.name === 'create_item').map((call) => call.input),
 		itemsUnchanged: after.items.length === before.items.length,
@@ -828,7 +911,7 @@ async function scenarioF2(client, characterId) {
 	};
 	const pass =
 		checks.dryFix &&
-		checks.fixTargetsHelmet &&
+		checks.fixTargetsItem &&
 		!checks.addMoveCalls.length &&
 		!checks.createItemCalls.length &&
 		checks.itemsUnchanged &&
@@ -1037,7 +1120,12 @@ async function scenarioM(client, characterId) {
 	const after = await inspectKnight(characterId);
 	const calls = turns.flatMap((turn) => turn.calls);
 	const dry = calls.find((call) => call.name === 'create_state' && call.input?.dryRun === true);
-	const startIndex = calls.findIndex((call) => call.name === 'create_state' && call.input?.dryRun !== true);
+	// The start that returned a receipt, not an earlier refusal such as quote_changed or a reuse of its old quote.
+	const startIndex = calls.findIndex((call) => {
+		if (call.name !== 'create_state' || call.input?.dryRun === true || call.isError) return false;
+		const result = resultJson(call);
+		return !!result?.activityId && result.status === undefined;
+	});
 	const start = startIndex >= 0 ? calls[startIndex] : null;
 	const review = startIndex >= 0
 		? calls.slice(startIndex + 1).filter((call) => call.name === 'review_state' && !call.isError)
