@@ -38,6 +38,8 @@ const fixture = vi.hoisted(() => ({
 	cancelScope: vi.fn(),
 	cancelQueuedScope: vi.fn(),
 	dismissStoppedMove: vi.fn(),
+	reviewMoveRecovery: vi.fn(),
+	moving: { projectId: '', spec: null as { id: string; activityScope: string } | null, queued: [] },
 	scopeCanceled: false,
 	admit: vi.fn(),
 	start: vi.fn(
@@ -100,10 +102,18 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	paidStudioReady: () => true,
 	creates: [],
 	gens: fixture.gens,
-	moving: {},
+	moving: fixture.moving,
+	stoppedMove: () => !!fixture.moving.spec,
+	moveInProgress: () => false,
+	stoppedMoveDetails: () => ({
+		partialResultSaved: false,
+		hasPendingJobs: false,
+		mayHaveUnknownCharge: false
+	}),
 	dismissStoppedMove: fixture.dismissStoppedMove,
 	settingUp: {}
 }));
+vi.mock('../../src/studio/create.ts', () => ({ reviewMoveRecovery: fixture.reviewMoveRecovery }));
 vi.mock('../../src/studio/automation/paid/setupPlan.ts', () => ({
 	setupRigPlan: () => ({
 		plan: {
@@ -154,6 +164,9 @@ beforeEach(() => {
 	fixture.cancelScope.mockReset();
 	fixture.cancelQueuedScope.mockReset();
 	fixture.dismissStoppedMove.mockReset();
+	fixture.reviewMoveRecovery.mockReset();
+	fixture.moving.projectId = '';
+	fixture.moving.spec = null;
 	fixture.scopeCanceled = false;
 	fixture.records.clear();
 	fixture.jobs = [];
@@ -448,6 +461,66 @@ async function approve(session = 'client-a', generations = 5) {
 }
 
 describe('desktop paid tools', () => {
+	test('reviews only an owned stopped Move and pages its cached body without changing the receipt', async () => {
+		const receiptStore = 'studio-paid-receipts';
+		const args = {
+			characterId: 'rig-fixture',
+			activityId: 'paid:stopped-move',
+			direction: 'south'
+		};
+		const row = {
+			characterId: args.characterId,
+			activityId: args.activityId,
+			owner: await sha256('client-a'),
+			fingerprint: 'exact-start',
+			kind: 'move',
+			moveId: 'walk',
+			name: 'Walk',
+			startedAt: '2026-12-05T05:00:00Z',
+			started: true,
+			outcome: 'unknown',
+			price: {},
+			mayHaveUnknownCharge: true
+		};
+		fixture.records.set(receiptStore, { walk: row });
+		fixture.records.set(args.characterId, { moveReviews: {} });
+		const spec = { id: row.moveId, activityScope: args.activityId };
+		fixture.moving.projectId = args.characterId;
+		fixture.moving.spec = spec;
+		const cell = { w: 1, h: 1, data: new Uint8ClampedArray([16, 52, 70, 255]) };
+		const keep = {
+			directions: [{ dir: 'south', frames: Array(10).fill(cell), warnings: ['Foot drift'] }]
+		};
+		fixture.reviewMoveRecovery.mockResolvedValue({ keep });
+		await expect(paidTools.review_stopped_move(args, signal(), 'client-b')).rejects.toMatchObject({
+			code: 'not_found'
+		});
+		expect(fixture.reviewMoveRecovery).not.toHaveBeenCalled();
+		const review = await paidTools.review_stopped_move(args, signal(), 'client-a');
+		expect(review.data).toMatchObject({
+			cachedBody: [{ direction: 'south', frameCount: 10, warnings: ['Foot drift'] }],
+			mayHaveUnknownCharge: true,
+			preview: { direction: 'south', frameOffset: 0, nextFrameOffset: 8 }
+		});
+		expect(review.images?.[0]?.page.columns).toEqual(['0', '1', '2', '3', '4', '5', '6', '7']);
+		const last = await paidTools.review_stopped_move(
+			{ ...args, frameOffset: 8 },
+			signal(),
+			'client-a'
+		);
+		expect(last.images?.[0]?.page.columns).toEqual(['8', '9']);
+		expect(last.data).toMatchObject({ preview: { frameOffset: 8, nextFrameOffset: null } });
+		fixture.reviewMoveRecovery.mockImplementationOnce(async () => {
+			fixture.moving.spec = { ...spec, id: 'run' };
+			return { keep };
+		});
+		await expect(paidTools.review_stopped_move(args, signal(), 'client-a')).rejects.toMatchObject({
+			code: 'not_ready'
+		});
+		expect(fixture.records.get(receiptStore)).toEqual({ walk: row });
+		expect(fixture.start).not.toHaveBeenCalled();
+	});
+
 	test('dismissing a stopped run consumes its saved flow only with its owner and a durable receipt', async () => {
 		const receiptStore = 'studio-paid-receipts';
 		const flowKey = 'studio-move';

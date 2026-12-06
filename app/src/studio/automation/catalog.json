@@ -2368,5 +2368,41 @@
 			"destructiveHint": true,
 			"openWorldHint": false
 		}
+	},
+	{
+		"name": "review_stopped_move",
+		"title": "Review stopped Move work",
+		"description": "Review cached body frames and remaining checks for a stopped Move started by this connection. Use the activityId and characterId from get_activity. The summary lists eligible facings and their quality warnings. Pass direction to see up to eight frames and use nextFrameOffset for the next page. The review sends no provider requests and changes no saved work.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"activityId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"direction": {
+					"type": "string",
+					"description": "Facing from cachedBody in the review summary.",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					]
+				},
+				"frameOffset": { "type": "integer", "minimum": 0, "maximum": 1024 }
+			},
+			"required": ["activityId", "characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
 	}
 ]

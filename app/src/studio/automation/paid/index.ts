@@ -954,6 +954,17 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 export const paidTools = {
 	cancel_operation: cancelOperation,
 	dismiss_stopped_move: dismissStoppedOperation,
+	async review_stopped_move(args, signal, session) {
+		if (!session) throw new AgentError('Reconnect this AI app to review its work.', 'not_ready');
+		const [, receipt] = await ownedOperation(args.activityId, session);
+		if (receipt.kind !== 'move' || receipt.characterId !== args.characterId)
+			throw new AgentError('No matching Move run for that character.', 'not_found');
+		if (receipt.dismissedStoppedMove || active.has(receipt.activityId))
+			throw new AgentError('No stopped Move is ready to review. Check get_activity.', 'not_ready');
+		checkAbort(signal);
+		const { reviewStoppedMove } = await import('./stoppedMoveReview.ts');
+		return reviewStoppedMove(receipt, args, signal);
+	},
 	request_budget: ask,
 	create_character: handler('character', characterPlan),
 	create_item: handler('item', itemPlan),

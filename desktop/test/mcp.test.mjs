@@ -1815,6 +1815,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		const result = await runTool(b, 'get_activity', {});
 		return !result.isError && data(result).move?.activityId === stoppedMove.activityId;
 	});
+	const noCachedBody = data(await runTool(b, 'review_stopped_move', stoppedMove));
+	assert.equal(noCachedBody.cachedBody, null);
+	assert.equal(noCachedBody.mayHaveUnknownCharge, true);
+	assert.equal(cdp.mocks.creates, 1, 'Reviewing a stopped Move does not submit another provider request.');
 	assert.deepEqual(data(await runTool(b, 'dismiss_stopped_move', stoppedMove)), { ...stoppedMove, dismissed: true });
 	assert.deepEqual(data(await runTool(b, 'dismiss_stopped_move', stoppedMove)), {
 		...stoppedMove, dismissed: true, repeated: true

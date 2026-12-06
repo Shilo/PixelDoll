@@ -22,7 +22,12 @@ const desktopOnly = new Set([
 	'export_move'
 ]);
 
-const sessionControls = new Set(['cancel_operation', 'dismiss_stopped_move', 'request_budget']);
+const sessionControls = new Set([
+	'cancel_operation',
+	'dismiss_stopped_move',
+	'review_stopped_move',
+	'request_budget'
+]);
 
 const needsSession = new Set([
 	...sessionControls,

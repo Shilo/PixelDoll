@@ -20,7 +20,7 @@ PixelDoll can stay open or run in the background while an agent works. Full auto
 
 ## Every current MCP tool
 
-The catalog has **64 tool definitions**. Read the [machine-readable input schemas](../../app/src/studio/automation/catalog.json) for every parameter, enum, validation constraint, and description, and [use the setup guide](../agent-integration.md) to connect a client. Required arguments below are the schema minimum. Some modes require additional arguments, as noted. Desktop exposes up to 64, the private in-app adapter up to 55, WebMCP up to 52, and the developer console up to 45. Folder operations and confirmed saves are filtered by host capabilities. The in-app adapter is groundwork and has no shipping chat UI on this revision. [Catalog filtering](../../app/src/studio/automation/toolCatalog.ts)
+The catalog has **65 tool definitions**. Read the [machine-readable input schemas](../../app/src/studio/automation/catalog.json) for every parameter, enum, validation constraint, and description, and [use the setup guide](../agent-integration.md) to connect a client. Required arguments below are the schema minimum. Some modes require additional arguments, as noted. Desktop exposes up to 65, the private in-app adapter up to 56, WebMCP up to 52, and the developer console up to 45. Folder operations and confirmed saves are filtered by host capabilities. The in-app adapter is groundwork and has no shipping chat UI on this revision. [Catalog filtering](../../app/src/studio/automation/toolCatalog.ts)
 
 |   # | Tool                          | Required inputs                         | Current behavior and limits                                                                                                                                                   |
 | --: | ----------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -88,6 +88,7 @@ The catalog has **64 tool definitions**. Read the [machine-readable input schema
 |  62 | `dismiss_stopped_move`       | `characterId`, `activityId` | Clear this connection's stopped Move or equipment run after its jobs settle. Preserve saved output and the paid receipt and replay the confirmed dismissal. |
 |  63 | `set_item_handedness`        | `characterId`, `itemId`, `twoHanded` | Set a saved held item to use one or both hands and report saved status and any unequipped items. |
 |  64 | `adjust_item_layer_order`     | `characterId`, `itemId`, `clipId`, `facing` | Inspect visible overlaps and move the item's category forward or backward by one layer with a matching revision. |
+|  65 | `review_stopped_move`         | `characterId`, `activityId` | Inspect cached body frames and remaining checks for a stopped Move owned by this connection. Review is local and read-only. |
 
 ## Workflow coverage and proposed tools
 
