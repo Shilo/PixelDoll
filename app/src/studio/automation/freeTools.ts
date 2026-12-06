@@ -19,10 +19,11 @@ import {
 import { SWATCHES, recolor, variantRampOf } from '../../lib/dress/dress.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
 import { clipKind, playbackClips } from '../../lib/runtime/timeline.js';
-import type { Engine, Item, Preset, Project } from '../../lib/store/manifest.ts';
+import type { Engine, Item, Preset, Project, RoleCandidate } from '../../lib/store/manifest.ts';
 import { projectItemExportIds, savedCharacterExportId } from '../../lib/store/identity.ts';
 import { generationDetails } from '../../lib/store/generation.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
+import { parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
 import {
 	rigReady,
 	setupRedoMoves,
@@ -396,6 +397,19 @@ const INSPECT_PAGE_BYTES = 32 * 1024;
 const INSPECT_PART_LENGTH = 4096;
 const inspectEncoder = new TextEncoder();
 
+function playCandidates(
+	roles: Partial<Record<LiveRole, RoleCandidate[]>> | undefined,
+	role: LiveRole
+) {
+	return roles
+		? (roles[role] ?? []).map(({ clip, directions }) => ({
+				clip,
+				directions,
+				derivedFrom: parseDerivedClipId(clip)?.source ?? null
+			}))
+		: null;
+}
+
 function characterSections(args: Record<string, unknown>) {
 	const { section, part } = args;
 	const start = Number(args.offset ?? 0);
@@ -564,7 +578,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			m = p.manifest;
 		const jobs = queue.snapshot().jobs;
 		// The prepared display project may have split body layers. Rig readiness needs the raw saved record.
-		const [{ addMove, moveReviews, record }, { currentLiveClips, currentLiveRoleChoices }] =
+		const [{ addMove, moveReviews, record }, { currentLiveRoleChoices, exportPlayRoles }] =
 			await Promise.all([moveFacts(c.id, p), import('../experience/liveViews.ts')]);
 		checkAbort(signal);
 		const hasMeasuredRig = rigReady(record, false);
@@ -579,7 +593,13 @@ export const freeTools: Record<string, ToolHandler> = {
 		const itemExportIds = projectItemExportIds(m.items, m.rig.baseItem);
 		const clipExportIds = new Map(playbackClips(m.rig.animations).map(({ key, id }) => [key, id]));
 		const roleChoices = currentLiveRoleChoices(c.id);
-		const roleClips = currentLiveClips(c.id, m.rig.animations);
+		const roleEvidence = args.section === 'playRoles';
+		const playable = roleEvidence ? exportPlayRoles(c.id, c.source) : undefined;
+		sections.add('playRoles', [...LIVE_ROLES], (role) => ({
+			role,
+			clipId: chosenClip(m.rig.animations, roleChoices, role) ?? null,
+			...(roleEvidence ? { candidates: playCandidates(playable, role) } : {})
+		}));
 		sections.add('moves', m.rig.animations, (a) => ({
 			id: a.id,
 			name: a.name ?? a.id,
@@ -633,11 +653,6 @@ export const freeTools: Record<string, ToolHandler> = {
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
 			swatches: Object.keys(SWATCHES),
 			addMove: moveAvailability,
-			playRoles: LIVE_ROLES.map((role) => ({
-				role,
-				clipId: chosenClip(m.rig.animations, roleChoices, role) ?? null,
-				fallbackClipIds: roleClips[role]
-			})),
 			rigSetup: references
 				? {
 						hasMeasuredRig,
@@ -924,7 +939,7 @@ export const freeTools: Record<string, ToolHandler> = {
 	},
 	async set_play_role(args, signal) {
 		await ready(signal);
-		const { chooseLiveRole, currentLiveClips } = await import('../experience/liveViews.ts');
+		const { chooseLiveRole, exportPlayRoles } = await import('../experience/liveViews.ts');
 		const { id, project } = editing(args.characterId);
 		const role = args.role as LiveRole;
 		const clipId = String(args.clipId);
@@ -938,7 +953,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				characterId: id,
 				role,
 				clipId: clipId || null,
-				fallbackClipIds: currentLiveClips(id, animations)[role],
+				candidates: playCandidates(exportPlayRoles(id, project), role),
 				saved: persisted,
 				warning: persisted ? null : 'The choice applies in this tab. The browser could not save it.'
 			}

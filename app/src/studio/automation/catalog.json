@@ -62,6 +62,7 @@
 					"enum": [
 						"moves",
 						"rigReferences",
+						"playRoles",
 						"categories",
 						"items",
 						"colors",
@@ -370,7 +371,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose the saved Move or State a Play mode action uses for the open character. Pass an empty clipId for Automatic. Returns the applied choice, fallback candidates, and whether it was saved. These settings also feed engine exports on this device.",
+		"description": "Choose the saved Move or State a Play mode action uses for the open character. Pass an empty clipId for Automatic. Returns the applied choice, playable candidates by facing, and whether it was saved. These settings also feed engine exports on this device.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "role", "clipId"],

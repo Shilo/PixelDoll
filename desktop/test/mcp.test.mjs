@@ -1337,6 +1337,20 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(direct.libraryRefreshed, true);
 		assert.deepEqual(direct.review.items, [selected], 'The import reports the chosen Wardrobe item.');
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
+		const previousCharacter = data(await runTool(b, 'list_characters')).open;
+		const exportedLook = data(await runTool(b, 'inspect_character', { characterId: direct.characterId }));
+		const idleClip = exportedLook.moves.find(({ id }) => id === 'default');
+		assert(idleClip, 'The editable fixture contains Standing.');
+		try {
+			data(await runTool(b, 'open_character', { characterId: direct.characterId }));
+			const selection = data(await runTool(b, 'set_play_role', {
+				characterId: direct.characterId, role: 'idle', clipId: idleClip.id
+			}));
+			assert.equal(selection.saved, true);
+			assert.equal(selection.candidates[0].clip, idleClip.id);
+		} finally {
+			if (previousCharacter) data(await runTool(b, 'open_character', { characterId: previousCharacter }));
+		}
 		const exportArgs = {
 			characterId: direct.characterId, engine: 'godot', delivery: 'folder', requestId: randomUUID()
 		};
@@ -1349,6 +1363,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(createHash('sha256').update(savedBytes).digest('hex'), savedZip.sha256);
 		const [saved, input] = await Promise.all([readZipInventory(savedPath), readZipInventory(selectedZip)]);
 		assert(saved.names.has('godot/Paperdoll.tscn'));
+		assert.equal(saved.manifest.export.roles.idle[0].clip, idleClip.exportId);
+		assert(saved.manifest.export.roles.idle[0].directions.length > 0);
 		const keptItems = saved.manifest.items.filter(({ id, variantOf }) => id !== saved.manifest.rig.baseItem && !variantOf);
 		assert.deepEqual(keptItems.map(({ name }) => name), [selected.name]);
 		assert(keptItems[0].layers.some(({ sheets }) =>
@@ -1836,7 +1852,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const play = { characterId, role: 'idle' };
 	const chosen = data(await runTool(observer, 'set_play_role', { ...play, clipId: capture.stateId }));
 	assert.equal(chosen.saved, true);
-	assert.equal(chosen.fallbackClipIds[0], capture.stateId);
+	assert.equal(chosen.candidates[0].clip, capture.stateId);
+	assert(chosen.candidates[0].directions.length > 0);
 	const savedRole = data(await runTool(observer, 'inspect_character', { characterId }));
 	assert.equal(savedRole.playRoles.find(({ role }) => role === play.role)?.clipId, capture.stateId);
 	const automatic = data(await runTool(observer, 'set_play_role', { ...play, clipId: '' }));

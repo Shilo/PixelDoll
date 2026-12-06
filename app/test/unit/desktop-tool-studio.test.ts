@@ -245,9 +245,10 @@ test('Play role editing saves one valid clip, rejects missing clips, and restore
 	doc.id = characterId;
 	vi.spyOn(db, 'get').mockResolvedValue({ id: characterId, manifest: project.manifest });
 	const storage = new Map<string, string>();
+	const setItem = vi.fn((key: string, value: string) => storage.set(key, value));
 	vi.stubGlobal('localStorage', {
 		getItem: (key: string) => storage.get(key) ?? null,
-		setItem: (key: string, value: string) => storage.set(key, value)
+		setItem
 	});
 	const signal = new AbortController().signal;
 	const role = 'attack';
@@ -259,11 +260,28 @@ test('Play role editing saves one valid clip, rejects missing clips, and restore
 		code: 'not_found'
 	});
 	expect(storage.has(LIVE_KEY)).toBe(false);
+	setItem.mockImplementationOnce(() => {
+		throw new Error('Storage unavailable.');
+	});
 	await expect(callTool('set_play_role', { ...args, clipId }, signal)).resolves.toMatchObject({
-		data: { clipId, saved: true, fallbackClipIds: expect.arrayContaining([clipId]) }
+		data: { clipId, saved: false, warning: expect.stringContaining('could not save') }
+	});
+	expect(storage.has(LIVE_KEY)).toBe(false);
+	await expect(callTool('set_play_role', { ...args, clipId }, signal)).resolves.toMatchObject({
+		data: {
+			clipId,
+			saved: true,
+			candidates: expect.arrayContaining([
+				expect.objectContaining({ clip: clipId, derivedFrom: null })
+			])
+		}
 	});
 	expect(livePreferences.read().roles[characterId]?.attack).toBe(clipId);
-	const inspected = await callTool('inspect_character', { characterId }, signal);
+	const inspected = await callTool(
+		'inspect_character',
+		{ characterId, section: 'playRoles' },
+		signal
+	);
 	expect(inspected.data).toMatchObject({
 		playRoles: expect.arrayContaining([expect.objectContaining({ role, clipId })])
 	});

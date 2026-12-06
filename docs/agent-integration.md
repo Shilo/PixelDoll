@@ -50,7 +50,7 @@ Use `trash_clip` to move one saved Move or State to Trash. Pass the open `charac
 
 Use `trash_outfit` with the open `characterId` and a saved `outfitId` from `inspect_character`. This removes the saved outfit while keeping the character's current look. The library must have Cloud Sync disconnected and space in local Trash. Recover it with `restore_asset_from_trash`.
 
-Use `set_play_role` with the open character, a Play mode action, and a saved Move or State ID. Pass an empty `clipId` to restore Automatic for that action. Check `saved` in the result and `playRoles` in `inspect_character` before exporting. Fallback clips are tried per facing using the same rules as Play mode.
+Use `set_play_role` with the open character, a Play mode action, and a saved Move or State ID. Pass an empty `clipId` to restore Automatic for that action. Check `saved` in the result. The `playRoles` section of `inspect_character` shows the same playable candidates and facings that feed engine exports. Candidates with `derivedFrom` are generated fallbacks. Use a saved ID from `moves` when selecting a clip.
 
 For saved rig readiness, read `inspect_character.rigSetup`. `hasMeasuredRig` means Studio recognizes sufficient saved poses to reconnect the rig without measuring it again. `hasRegistration` reports whether a registration is saved. `standingReference` identifies the default standing clip when Studio can resolve one, and `rigReferences` lists candidate clips for directions that lack saved standing originals. `moves[].unposedDirections` marks views Studio saved without poses for later repair. Bundled demos return `rigSetup: null`.
 
@@ -105,8 +105,10 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Discover and inspect | `pixeldoll_overview`, `list_characters`, `inspect_character`, `inspect_item`, `render_frames` |
 | Open or copy | `open_character`, `copy_demo_character` |
 | Dress and recolor | `set_outfit`, `set_color`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
-| Approve and follow work | `request_budget`, `get_activity` |
-| Generate | `prepare_character_reference`, `create_character`, `create_item`, `add_move`, `pose_equipment` |
+| Approve and follow work | `request_budget`, `get_activity`, `cancel_operation` |
+| Generate | `prepare_character_reference`, `create_character`, `setup_character_rig`, `create_item`, `add_move`, `pose_equipment` |
+| Play mode | `set_play_role` |
+| Organize and recover saved work | `edit_identity`, `list_trash`, `trash_character`, `trash_wardrobe_item`, `trash_clip`, `trash_outfit`, `restore_character_from_trash`, `restore_asset_from_trash` |
 | Review | `accept_draft`, `discard_draft`, `cancel_draft`, `accept_move`, `discard_move` |
 | Import and link | `inspect_local_character_zip`, `import_local_character`, `list_pixellab_characters`, `import_pixellab_character`, `link_pixellab_character` |
 | Transfer items, Moves, and States | `export_item`, `export_move`, `import_assets_from_zip` |
@@ -119,7 +121,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | --- | --- |
 | Import full outfits and customize directions | Use Studio to import an outfit ZIP or choose character directions and mirrors during import. |
 | Expand generation | Use Studio for outfit references, paid States, and artwork repairs. |
-| Organize the library and wardrobe | Use Studio to change item layer rules and to move or restore individual items, clips, outfits, or drafts in Trash. |
+| Organize the library and wardrobe | Use Studio to change item layer rules and to move or restore categories and Try On drafts or batches. |
 | Stop and recover generation | `cancel_operation` stops a paid operation before its first provider request. `cancel_draft` stops a running item draft. Use Studio for other supported cancellations and for recovery that needs a new reviewed charge. |
 | Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
 
