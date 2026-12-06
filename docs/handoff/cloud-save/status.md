@@ -37,6 +37,10 @@ The Dropbox App Console still showed “Awaiting review pending app eligibility.
 
 Windows WebKit traces found a gap of about 19 seconds between the Dropbox pack listing and the first artwork upload. The fake CDN and cloud requests returned in milliseconds. Bounded artwork reads cut that gap to about four seconds in a comparable run. Sync and version history verify artwork against its pixel hash in bounded batches. Concurrent readers share one ZIP download. The unit regression checks both the verification limit and the single ZIP read. A second regression covers a synced rename arriving while Studio is opening the character. Studio discards the older read so the open character and its library summary show the saved name.
 
+All 13 Cloud Sync cases passed on Windows WebKit across the full run and targeted reruns. The release commit `22ba00433` passed all 13 in one Linux WebKit run. Browser fixtures now wait for published device heads, completion of a GitHub sync before simulating removal of its files, and completion of Customize loading after a cold reload. The 14 Firefox and mixed-browser cases also passed across the suite and one isolated retry. The retry used a longer overall budget for the five-profile backup scenario after its first run reached the final import at the 90-second test deadline. All 16 Chromium CI shards passed. [Pages deployment](https://github.com/Shilo/PixelDoll/actions/runs/47654368102)
+
+The deployed build synced the Drive and Dropbox pilot libraries in foreground Edge. The installed Android app used its existing GitHub sign-in to read the private pilot repository and its main branch. These checks used live provider responses.
+
 ## Production candidate verification on 2026-12-05
 
 Tested `309f00b07` with Node 24.22.1 and the Pixiful revision that deployment CI resolved, `9c062e316`.
