@@ -31,7 +31,7 @@ const DECISION_BASIS = {
 	automatedChecks:
 		'Structural and quality checks by PixelDoll (frames, alignment, stray pixels), not a visual review.',
 	visualReview: 'not_confirmed',
-	note: 'Say you reviewed the art only if an earlier call for this candidate reported imageDelivery.status delivered or partial. Otherwise tell the user to look in Studio.'
+	note: 'Say you reviewed the art only if an earlier call for this candidate reported imageDelivery.status delivered. Partial delivery may have left out the sheets that matter, so otherwise tell the user to look in Studio.'
 } as const;
 
 function decideMove(accept: boolean): ToolHandler {

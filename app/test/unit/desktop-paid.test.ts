@@ -795,19 +795,72 @@ describe('desktop paid tools', () => {
 		expect(fixture.cancelScope).not.toHaveBeenCalled();
 	});
 
-	test('control of earlier work keeps its receipt replayable and its expired budget expired', async () => {
+	test('a connection stops asking for control after the user declines twice', async () => {
+		const receiptStore = 'studio-paid-receipts';
+		const args = { characterId: 'rig-fixture', activityId: 'paid:stopped-twice' };
+		fixture.records.set(receiptStore, {
+			walk: {
+				...args,
+				owner: await sha256('client-a'),
+				fingerprint: 'exact-start',
+				kind: 'move',
+				moveId: 'walk',
+				name: 'Walk‮',
+				startedAt: '2026-12-05T05:00:00Z',
+				started: true,
+				outcome: 'stopped',
+				price: {}
+			}
+		});
+		for (let refusal = 0; refusal < 2; refusal++) {
+			const asked = paidTools.request_operation_control(args, signal(), 'client-b', 'Agent B');
+			await vi.waitFor(() => expect(visible).toMatchObject({ control: true }));
+			expect(visible!.purpose).toEqual(message('desktop.controlWork', { name: 'Walk' }));
+			expect(answerApproval(visible!.id, false)).toBe(true);
+			await expect(asked).rejects.toMatchObject({ code: 'needs_user' });
+		}
+		await expect(
+			paidTools.request_operation_control(args, signal(), 'client-b', 'Agent B')
+		).rejects.toMatchObject({ code: 'needs_user', message: expect.stringContaining('twice') });
+		expect(visible).toBeNull();
+	});
+
+	test('control of earlier work waits until it stops, keeps its receipt replayable and its expired budget expired', async () => {
 		await approve('client-a', 5);
-		let finish!: () => void;
-		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		let fail!: (error: Error) => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((_, reject) => (fail = reject)));
 		const input = await quoted('create_character', {
 			details: 'A green knight',
 			requestId: crypto.randomUUID()
 		});
 		const { data } = await paidTools.create_character(input, signal(), 'client-a');
 		const { activityId } = data as { activityId: string };
+		const seen = async () =>
+			(await paidActivity('client-b', [activityId], [activityId])).agentWork[0];
 		try {
 			// The original connection closes, which ends its budget.
 			revokePaidSession('client-a');
+			// Running work keeps spending under the earlier approval, so it cannot change connections yet.
+			expect(await seen()).toMatchObject({
+				ownedByThisConnection: false,
+				controlAction: expect.not.stringContaining('request_operation_control')
+			});
+			await expect(
+				paidTools.request_operation_control(
+					{ activityId, characterId: 'rig-fixture' },
+					signal(),
+					'client-b'
+				)
+			).rejects.toMatchObject({
+				code: 'not_ready',
+				message: expect.stringContaining('get_activity')
+			});
+			expect(visible).toBeNull();
+			fail(new Error('The provider stopped.'));
+			await vi.waitFor(async () => expect(await seen()).toMatchObject({ outcome: 'stopped' }));
+			expect(await seen()).toMatchObject({
+				controlAction: expect.stringContaining('request_operation_control')
+			});
 			const claim = paidTools.request_operation_control(
 				{ activityId, characterId: 'rig-fixture' },
 				signal(),
@@ -833,7 +886,7 @@ describe('desktop paid tools', () => {
 			).rejects.toMatchObject({ code: 'budget' });
 			expect(fixture.start).toHaveBeenCalledOnce();
 		} finally {
-			finish();
+			fail(new Error('The test ended.'));
 		}
 	});
 

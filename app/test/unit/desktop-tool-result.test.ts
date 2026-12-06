@@ -54,13 +54,14 @@ const reviewRequest = {
 };
 
 test('names a smaller request for the same review: scale first, then frames, then directions', () => {
-	const target = { characterId: 'rig-hero', move: 'walk', review: true };
+	// imageIndex stays, so the retry asks for the same page; the fraction keeps headroom for the retried response's text.
+	const target = { characterId: 'rig-hero', move: 'walk', review: true, imageIndex: 0 };
 	const all = ['south', 'east', 'north', 'west'];
-	expect(smallerRequest(reviewRequest, review(4, all, [0, 1, 2, 3]), 0.25)).toEqual({
+	expect(smallerRequest(reviewRequest, review(4, all, [0, 1, 2, 3]), 0.3)).toEqual({
 		tool: 'render_frames',
 		arguments: { ...target, scale: 2 }
 	});
-	expect(smallerRequest(reviewRequest, review(1, all, [0, 1, 2, 3, 4, 5]), 0.5)).toEqual({
+	expect(smallerRequest(reviewRequest, review(1, all, [0, 1, 2, 3, 4, 5]), 0.6)).toEqual({
 		tool: 'render_frames',
 		arguments: { ...target, frames: [0, 1, 2] }
 	});
@@ -127,6 +128,20 @@ test('reports delivered, partial and omitted sheets with paging and text-only tr
 		reason: 'size_limit',
 		retry: { tool: 'render_frames', arguments: { move: 'walk', scale: 1 } }
 	});
+	// A later page keeps its index, and the note warns when fewer frames can renumber pages.
+	const later = imageDelivery({
+		request: { ...request, arguments: { move: 'walk', imageIndex: 2 } },
+		data,
+		images: [review(1, ['south'], [0, 1, 2, 3])],
+		delivered: 0,
+		reason: 'size_limit',
+		fraction: 0.5
+	});
+	expect(later.retry).toEqual({
+		tool: 'render_frames',
+		arguments: { move: 'walk', imageIndex: 2, frames: [0] }
+	});
+	expect(later.note).toMatch(/renumber/);
 });
 
 test('a sheet too large for the response is omitted in the primary result with a smaller request', async () => {

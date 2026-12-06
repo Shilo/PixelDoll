@@ -1230,7 +1230,7 @@
 	{
 		"name": "accept_draft",
 		"title": "Accept item draft",
-		"description": "Save a finished item draft in review to its character (worn when that character is open). Inspect the draft first for its candidateId. A matching candidateId confirms the draft and its automated checks, not that you saw the art: report a visual review only if inspect_item reported imageDelivery.status delivered or partial.",
+		"description": "Save a finished item draft in review to its character (worn when that character is open). Inspect the draft first for its candidateId. A matching candidateId confirms the draft and its automated checks, not that you saw the art: report a visual review only if inspect_item reported imageDelivery.status delivered.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "draftId", "candidateId"],
@@ -1562,7 +1562,7 @@
 	{
 		"name": "accept_move",
 		"title": "Accept move review",
-		"description": "Save the move review you looked at (render_frames review true) to its character. equipmentToPose lists items the Studio can pose on the new move, also available through pose_equipment. A matching candidateId confirms the candidate and PixelDoll's automated checks, not that you saw the art: report a visual review only if render_frames reported imageDelivery.status delivered or partial.",
+		"description": "Save the move review you looked at (render_frames review true) to its character. equipmentToPose lists items the Studio can pose on the new move, also available through pose_equipment. A matching candidateId confirms the candidate and PixelDoll's automated checks, not that you saw the art: report a visual review only if render_frames reported imageDelivery.status delivered.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2486,7 +2486,7 @@
 	{
 		"name": "request_operation_control",
 		"title": "Request control of earlier work",
-		"description": "After reconnecting, ask the user in PixelDoll to let this connection manage one unfinished paid operation that an earlier connection started. Use its activityId and characterId from get_activity ids. Waits for the user's answer. On approval, cancel_operation, review_stopped_move, keep_stopped_move and dismiss_stopped_move accept it from this connection. Grants no budget, sends no provider requests, and keeps the receipt's charge history. Keeping cached frames is free; buying the unfinished work needs request_budget and a new start.",
+		"description": "After reconnecting, ask the user in PixelDoll to let this connection manage one stopped, failed or unknown paid operation that an earlier connection started. Refused while it is queued or running: follow it with get_activity until it stops. Use its activityId and characterId from get_activity ids. Waits for the user's answer. On approval, cancel_operation, review_stopped_move, keep_stopped_move and dismiss_stopped_move accept it from this connection. Grants no budget, sends no provider requests, and keeps the receipt's charge history. Keeping cached frames is free; buying the unfinished work needs request_budget and a new start.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

@@ -72,17 +72,22 @@ function shown(image: Evidence) {
 	};
 }
 
+/** Share of the measured room a retried sheet may use: its response repeats the status and evidence labels, whose length
+ *  the omitted response cannot measure exactly. */
+const HEADROOM = 0.9;
+
 /** The smallest change that should bring one sheet under `fraction` of its current size, or null when the tool cannot ask
- *  for less. Scale goes first (it keeps every frame), then frames, then directions. */
+ *  for less. Scale goes first (it keeps every frame), then frames, then directions. imageIndex stays, so the retry asks
+ *  for the same page rather than the first one. */
 export function smallerRequest(
 	request: DeliveryRequest,
 	image: Evidence,
 	fraction: number
 ): ImageDelivery['retry'] {
 	const supported = toolInputProperties(request.name);
-	const { imageIndex: _imageIndex, ...base } = record(request.arguments);
-	const keep = (count: number) =>
-		Math.max(1, Math.min(count - 1, Math.floor(count * Math.max(0, fraction))));
+	const base = record(request.arguments);
+	const share = Math.max(0, fraction) * HEADROOM;
+	const keep = (count: number) => Math.max(1, Math.min(count - 1, Math.floor(count * share)));
 	const retry = (change: Record<string, Json>) => ({
 		tool: request.name,
 		arguments: { ...base, ...change }
@@ -90,7 +95,7 @@ export function smallerRequest(
 	if (supported.has('scale') && image.scale > 1)
 		// Area grows with the square of the scale.
 		return retry({
-			scale: Math.min(image.scale - 1, Math.max(1, Math.floor(image.scale * Math.sqrt(fraction))))
+			scale: Math.min(image.scale - 1, Math.max(1, Math.floor(image.scale * Math.sqrt(share))))
 		});
 	const { frames, directions } = shown(image);
 	if (supported.has('frames') && frames.length > 1)
@@ -119,6 +124,19 @@ export function imageDelivery(o: {
 	const status = delivered >= images.length ? 'delivered' : delivered ? 'partial' : 'omitted';
 	const reason = status === 'delivered' ? null : (o.reason ?? null);
 	const next = imageIndex + delivered;
+	const retry =
+		reason === 'size_limit' && !delivered && images[0]
+			? smallerRequest(request, images[0], o.fraction ?? 0.5)
+			: null;
+	const retryArgs = record(retry?.arguments);
+	const asked = record(request.arguments);
+	const reduces = (key: string) =>
+		key in retryArgs && JSON.stringify(retryArgs[key]) !== JSON.stringify(asked[key]);
+	// Fewer frames or directions can change which sheets a tool draws, and so their order.
+	const renumbers =
+		imageIndex > 0 && (reduces('frames') || reduces('directions'))
+			? ` The retry keeps imageIndex ${imageIndex}, but fewer frames or directions can renumber pages: check the evidence labels before describing it.`
+			: '';
 	return {
 		status,
 		delivered,
@@ -127,16 +145,13 @@ export function imageDelivery(o: {
 		imageIndex,
 		nextImageIndex: paged && delivered && next < pageCount ? next : null,
 		reason,
-		retry:
-			reason === 'size_limit' && !delivered && images[0]
-				? smallerRequest(request, images[0], o.fraction ?? 0.5)
-				: null,
+		retry,
 		note:
-			reason === 'text_only_transport'
+			(reason === 'text_only_transport'
 				? `${NOTES.omitted} This connection carries text only. PixelDoll shows the sheets in Studio for the user.`
 				: status === 'partial' && !paged
 					? 'You received only the first sheet. The user can see the others in Studio.'
-					: NOTES[status]
+					: NOTES[status]) + renumbers
 	};
 }
 

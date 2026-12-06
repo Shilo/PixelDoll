@@ -49,11 +49,11 @@ export function askApproval(
 ): Promise<ApprovalAnswer> {
 	if (pending)
 		throw new AgentError(
-			'Another spending approval is open in PixelDoll. Wait for it to close.',
+			'Another approval prompt is open in PixelDoll. Wait for it to close.',
 			'busy'
 		);
 	if (signal.aborted) return Promise.resolve('canceled');
-	if (!listeners.size) throw new Error('Open PixelDoll to review spending.');
+	if (!listeners.size) throw new Error('Open PixelDoll to answer this request.');
 	return new Promise((resolve) => {
 		let settled = false;
 		let answering = false;

@@ -49,7 +49,12 @@ const candidate = {
 
 const signal = () => new AbortController().signal;
 // Every decision states that a matching candidateId proves its checks, never a visual review.
-const basis = expect.objectContaining({ candidateMatched: true, visualReview: 'not_confirmed' });
+// Partial delivery may have skipped the candidate's sheet, so only full delivery supports a visual review.
+const basis = expect.objectContaining({
+	candidateMatched: true,
+	visualReview: 'not_confirmed',
+	note: expect.stringContaining('imageDelivery.status delivered. Partial')
+});
 
 beforeEach(() => {
 	vi.resetAllMocks();

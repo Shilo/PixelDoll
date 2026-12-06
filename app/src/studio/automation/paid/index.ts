@@ -85,6 +85,8 @@ type Session = {
 	request?: Request;
 	pending?: AbortController;
 	refusals: number;
+	/** Declined or unanswered control prompts, so one connection cannot ask the user forever. */
+	controlRefusals: number;
 };
 const sessions = new Map<string, Session>();
 const active = new Set<string>();
@@ -106,7 +108,7 @@ export function revokeAllPaidSessions() {
 function sessionFor(id: string) {
 	let session = sessions.get(id);
 	if (!session) {
-		session = { refusals: 0 };
+		session = { refusals: 0, controlRefusals: 0 };
 		sessions.set(id, session);
 	}
 	return session;
@@ -636,8 +638,7 @@ export async function paidActivity(
 					...publicReceipt(row),
 					...(row.owner !== owner && {
 						ownedByThisConnection: false,
-						controlAction:
-							'If this AI app started this work before reconnecting, call request_operation_control to manage it from this connection.'
+						controlAction: controlHint(row)
 					})
 				}))
 		],
@@ -963,8 +964,22 @@ function handler(
 	};
 }
 
-const NOT_OWNED =
-	'No matching operation owned by this connection. If this AI app started it before reconnecting, call request_operation_control with its activityId and characterId.';
+/** Only stopped work changes connections: running work would keep spending under a budget the new connection never saw. */
+const controllable = (receipt: StoredReceipt) =>
+	!active.has(receipt.activityId) &&
+	!receipt.dismissedStoppedMove &&
+	(receipt.outcome === 'stopped' || receipt.outcome === 'failed' || receipt.outcome === 'unknown');
+const inProgress = (receipt: StoredReceipt) =>
+	active.has(receipt.activityId) || receipt.outcome === 'queued' || receipt.outcome === 'running';
+const FOLLOW_UNTIL_STOPPED =
+	'This operation is still running. Follow it with get_activity until it stops.';
+const NOT_CONTROLLABLE = 'This operation has ended or waits in Studio. Check get_activity.';
+
+function controlHint(receipt: StoredReceipt) {
+	if (controllable(receipt))
+		return 'If this AI app started this work before reconnecting, call request_operation_control with its activityId and characterId to manage it from this connection.';
+	return inProgress(receipt) ? FOLLOW_UNTIL_STOPPED : NOT_CONTROLLABLE;
+}
 
 async function operation(activityId: unknown) {
 	const entries = Object.entries(requireReceiptRecords(await readReceipts())).filter(
@@ -978,8 +993,19 @@ async function operation(activityId: unknown) {
 async function ownedOperation(activityId: unknown, session: string) {
 	const owner = await sha256(session);
 	const found = await operation(activityId);
-	if (!found || found[1].owner !== owner) throw new AgentError(NOT_OWNED, 'not_found');
-	return found;
+	if (found?.[1].owner === owner) return found;
+	// Read-only: a refusal to another connection must not rewrite its receipt.
+	const refreshed =
+		found &&
+		(await observed(
+			found[1],
+			false,
+			queue.snapshot().jobs.filter((job) => job.activityScope === found[1].activityId)
+		));
+	throw new AgentError(
+		`No matching operation owned by this connection.${refreshed ? ` ${controlHint(refreshed)}` : ''}`,
+		'not_found'
+	);
 }
 
 /** Activity IDs with an open control prompt, so one operation never shows two. */
@@ -1011,8 +1037,14 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 		}
 	});
 	if (receipt.owner === owner) return granted('already_owned', receipt);
-	if (terminal(receipt.outcome) || receipt.dismissedStoppedMove)
-		throw new AgentError('This operation has ended. Check get_activity.', 'not_ready');
+	if (inProgress(receipt)) throw new AgentError(FOLLOW_UNTIL_STOPPED, 'not_ready');
+	if (!controllable(receipt)) throw new AgentError(NOT_CONTROLLABLE, 'not_ready');
+	const scope = sessionFor(session);
+	if (scope.controlRefusals >= 2)
+		throw new AgentError(
+			'The user declined control twice. Ask the user before requesting control again.',
+			'needs_user'
+		);
 	if (controlPrompts.has(activityId))
 		throw new AgentError('PixelDoll is already asking the user about this operation.', 'busy');
 	checkAbort(signal);
@@ -1023,7 +1055,10 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 			answer = await askApproval(
 				{
 					id: crypto.randomUUID(),
-					purpose: message('desktop.controlWork', { name: receipt.name }),
+					// The receipt name came from an agent: strip controls and bidi overrides before the user reads it.
+					purpose: message('desktop.controlWork', {
+						name: cleanClientName(receipt.name) ?? receipt.kind
+					}),
 					generations: 0,
 					clientLabel: cleanClientName(clientName) ?? 'AI app',
 					control: true
@@ -1035,6 +1070,7 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 			throw new AgentError('The control prompt could not open. Check PixelDoll.', 'needs_user');
 		}
 		if (answer === 'canceled') checkAbort(signal);
+		if (answer === 'denied' || answer === 'timeout') scope.controlRefusals++;
 		if (answer !== 'allowed')
 			throw new AgentError(
 				answer === 'denied'
@@ -1052,8 +1088,7 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 			if (
 				current.activityId !== activityId ||
 				current.owner !== receipt.owner ||
-				terminal(current.outcome) ||
-				current.dismissedStoppedMove
+				!controllable(current)
 			)
 				throw changed;
 			return { ...rows, [key]: { ...current, owner } };
