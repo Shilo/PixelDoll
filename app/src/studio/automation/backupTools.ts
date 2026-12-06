@@ -18,7 +18,7 @@ import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
 import { prepareWorkspaceExport, refreshRestoredLibrary } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, UUID_V4, type Json, type ToolHandler } from './contract.ts';
-import { deliveryOf } from './delivery.ts';
+import { deliveryOf, plain } from './delivery.ts';
 
 const PLAN_TTL_MS = 5 * 60_000;
 const MAX_PENDING_PLANS = 4;
@@ -250,7 +250,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 			fingerprint: await sha256('export_library_backup:folder:v1')
 		};
 		checkAbort(signal);
-		const recovered = await recoverBackupZip(grant, request);
+		const recovered = await recoverBackupZip(grant.id, request);
 		checkAbort(signal);
 		let saved;
 		let credentials: string[] = [];
@@ -259,7 +259,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 			const backup = await buildLibraryBackup(signal);
 			credentials = backup.credentials;
 			saved = await writeBackupZip(
-				grant,
+				grant.id,
 				backup.artifact.filename,
 				backup.artifact.bytes,
 				signal,
@@ -274,6 +274,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 				requestId: scrubText(request.id, forms),
 				...saved,
 				filename: scrubText(saved.filename, forms),
+				folder: plain(grant.name, 200),
 				...deliveryOf('verified')
 			}
 		};

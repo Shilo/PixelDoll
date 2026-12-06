@@ -5,6 +5,10 @@
  *  pending: the same export is already running, so nothing new was delivered by this call. */
 export type DeliveryState = 'verified' | 'started' | 'pending';
 
+/** Text from the user's disk (a folder or file name) is data: cut to length and stripped of control characters. */
+export const plain = (text: string, max: number) =>
+	[...text.replace(/\p{Cc}/gu, '?')].slice(0, max).join('');
+
 const RECOVERY_NOTE =
 	'This is a recovery ZIP with recovered artwork only, not a normal export. Tell the user which one they received.';
 

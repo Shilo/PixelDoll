@@ -8,6 +8,7 @@ import {
 	type ToolResult
 } from './contract.ts';
 import { ready } from './activity.ts';
+import { plain } from './delivery.ts';
 import { doc, openingProjectId, store } from '../state.svelte.ts';
 import {
 	checkFolderSupport,
@@ -47,10 +48,6 @@ function issuePlan(binding: FolderPublishBinding, session: string) {
 	});
 	return id;
 }
-
-/** Text from the user's disk (a folder or file name) is data: cut to length and stripped of control characters. */
-const plain = (text: string, max: number) =>
-	[...text.replace(/\p{Cc}/gu, '?')].slice(0, max).join('');
 
 /** The bytes a conflict found, as the hash approval is bound to (or the marker for a missing file or a folder). Anything
  *  else is dropped rather than passed on. */

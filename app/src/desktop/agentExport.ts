@@ -69,7 +69,8 @@ async function approvedZipFolder(destination: Destination, replay: boolean) {
 				: 'Ask the user to choose a backup folder in Settings > AI apps.',
 			'needs_user'
 		);
-	return status.id;
+	// The folder's display name only, never its full path, so the agent can tell the user where the ZIP went.
+	return { id: status.id, name: status.name };
 }
 
 export async function recoverExportZip(grantId: string, request: ExportRequest) {

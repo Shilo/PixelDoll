@@ -33,7 +33,7 @@ import {
 	type ToolHandler,
 	type ToolResult
 } from './contract.ts';
-import { deliveryOf } from './delivery.ts';
+import { deliveryOf, plain } from './delivery.ts';
 import { listed, missingCoverage, savedOutfitSource } from './freeTools.ts';
 
 type ZipDelivery = NonNullable<Parameters<typeof downloadCharacterZip>[3]>;
@@ -98,8 +98,9 @@ export const exportCharacterToDestination: ToolHandler = async (
 	const requestedEngine = args.engine as Engine | undefined;
 	const outfitId = args.outfitId as string | undefined;
 	const options = args.options as CharacterZipOptions | undefined;
-	const grantId =
+	const grant =
 		args.delivery === 'folder' ? await approvedExportFolder(requestId !== undefined) : undefined;
+	const grantId = grant?.id;
 	const request = requestId && {
 		id: requestId.toLowerCase(),
 		fingerprint: await sha256(
@@ -115,7 +116,8 @@ export const exportCharacterToDestination: ToolHandler = async (
 		characterId,
 		engine: requestedEngine ?? 'generic',
 		...(outfitId && { outfitId }),
-		...(request && { requestId: request.id })
+		...(request && { requestId: request.id }),
+		...(grant && { folder: plain(grant.name, 200) })
 	});
 	if (request && grantId) {
 		checkAbort(signal);

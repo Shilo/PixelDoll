@@ -123,7 +123,7 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 	};
 	invoke
 		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder'] })
-		.mockResolvedValueOnce({ id: 'chosen-grant', ready: true })
+		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 		.mockResolvedValueOnce(receipt);
 	const { signal } = new AbortController();
 	const result = await exportCharacterToDestination(
@@ -142,13 +142,15 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 		engine: 'godot',
 		hasNotes: true,
 		...receipt,
+		// The folder's display name, never its path, so the agent can say where the ZIP went.
+		folder: 'Exports',
 		delivery: 'verified',
 		package: 'normal'
 	});
 	// A ZIP with notes names the item moves it has no frames for.
 	invoke
 		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder'] })
-		.mockResolvedValueOnce({ id: 'chosen-grant', ready: true })
+		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 		.mockResolvedValueOnce(receipt);
 	missingCoverage.mockResolvedValueOnce({ missingCoverage: missing });
 	expect(
@@ -191,7 +193,7 @@ test('folder export recovers the original ZIP result without rebuilding the char
 	const id = 'abc12345-67ab-4def-8012-123456789abc';
 	invoke
 		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-replay'] })
-		.mockResolvedValueOnce({ id: 'chosen-grant', ready: true })
+		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 		.mockResolvedValueOnce(receipt);
 	const result = await exportCharacterToDestination(
 		{ characterId: 'saved', engine: 'godot', delivery: 'folder', requestId: id },
@@ -210,6 +212,7 @@ test('folder export recovers the original ZIP result without rebuilding the char
 		engine: 'godot',
 		characterId: 'saved',
 		requestId: id,
+		folder: 'Exports',
 		delivery: 'verified',
 		package: 'recovery',
 		packageNote: expect.stringContaining('recovered artwork only')
@@ -224,7 +227,7 @@ test.each([
 	async (nativeError, code, message) => {
 		invoke
 			.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-replay'] })
-			.mockResolvedValueOnce({ id: 'chosen-grant', ready: true })
+			.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 			.mockRejectedValueOnce(nativeError);
 		await expect(
 			exportCharacterToDestination(
@@ -247,7 +250,7 @@ test.each([
 ])('folder export reports the write outcome for %s', async (nativeError, code, message) => {
 	invoke
 		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-replay'] })
-		.mockResolvedValueOnce({ id: 'chosen-grant', ready: true })
+		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
 		.mockResolvedValueOnce(null)
 		.mockRejectedValueOnce(nativeError);
 	await expect(

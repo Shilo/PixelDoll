@@ -357,7 +357,7 @@ test('folder delivery writes the private archive and replays its original summar
 	mocks.projects.set(character.id, character);
 	for (const [hash, blob] of artwork) mocks.blobs.set(hash, blob);
 	const abort = signal();
-	mocks.approvedBackupFolder.mockResolvedValueOnce('backup-grant');
+	mocks.approvedBackupFolder.mockResolvedValueOnce({ id: 'backup-grant', name: 'Backups' });
 	mocks.recoverBackupZip.mockResolvedValueOnce(null);
 	mocks.writeBackupZip.mockImplementationOnce(
 		async (_, filename, bytes, _signal, _request, summary) => ({
@@ -380,16 +380,17 @@ test('folder delivery writes the private archive and replays its original summar
 	expect(summary).toEqual({ characters: 1, hasOmissions: false });
 	expect((await readRestoreSource(bytes)).characters.has(character.id)).toBe(true);
 	const receipt = await mocks.writeBackupZip.mock.results[0].value;
-	expect(first.data).toMatchObject({ result: 'saved', ...receipt });
+	expect(first.data).toMatchObject({ result: 'saved', folder: 'Backups', ...receipt });
 
 	mocks.projects.clear();
-	mocks.approvedBackupFolder.mockResolvedValueOnce('backup-grant');
+	mocks.approvedBackupFolder.mockResolvedValueOnce({ id: 'backup-grant', name: 'Backups' });
 	mocks.recoverBackupZip.mockResolvedValueOnce({ ...receipt, replayed: true });
 	expect((await exportLibraryBackup(folderBackup, signal(), session)).data).toEqual({
 		result: 'saved',
 		requestId: folderBackup.requestId,
 		...receipt,
 		replayed: true,
+		folder: 'Backups',
 		delivery: 'verified',
 		package: 'normal'
 	});
