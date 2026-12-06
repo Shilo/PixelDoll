@@ -1741,7 +1741,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			return { planId: preview.planId, library };
 		};
 		const reviewed = await previewMissingCharacter(targetId);
+		const backupPath = join(nativeFolderPath, backupInput.fileName);
+		await writeFile(backupPath, 'This replacement is not the reviewed ZIP.');
 		const restored = data(await runTool(b, 'restore_library_backup', { planId: reviewed.planId }));
+		await writeFile(backupPath, backupBytes);
 		assert.equal(restored.addedCount, 1);
 		assert.deepEqual(restored.added, [{ from: targetId, id: targetId }]);
 		const afterRestore = await listLibrary();
@@ -1763,7 +1766,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		await until('native ZIP folder revoked', async () => (await cdp.invoke('desktop_import_folder_status')) === null);
 		// Put the ZIP back at its original path so revocation alone blocks the pending write.
 		await rename(movedFolderPath, nativeFolderPath);
-	errorMatching(await runTool(b, 'restore_library_backup', { planId: revoked.planId }), /preview the backup again/i);
+		const refusedBackup = await runTool(b, 'restore_library_backup', { planId: revoked.planId });
+		errorMatching(refusedBackup, /current approved folder/i);
+		assert.equal(JSON.parse(refusedBackup.content[0].text).code, 'needs_user');
 		assert.deepEqual(await listLibrary(), revoked.library, 'A revoked restore leaves the absent character unrestored.');
 		errorMatching(await runTool(b, 'inspect_local_character_zip', nativeInput), /choose the folder/i);
 		errorMatching(await runTool(b, 'create_character', referenceQuote), /choose the folder/i);
