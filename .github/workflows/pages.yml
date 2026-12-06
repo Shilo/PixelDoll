@@ -81,9 +81,7 @@ jobs:
         env:
           PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
           PIXIFUL_RELEASE_VERSION: ${{ needs.pixiful.outputs.version }}
-        run: |
-          npm install --package-lock-only -E "git+https://github.com/Shilo/pixiful.git#$PIXIFUL_COMMIT"
-          npm run pixiful:install
+        run: npm run pixiful:install # installs PIXIFUL_COMMIT; the committed lock keeps following main
       - run: npm run check
       - run: npm test
       - run: npm run build
@@ -124,9 +122,7 @@ jobs:
         env:
           PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
           PIXIFUL_RELEASE_VERSION: ${{ needs.pixiful.outputs.version }}
-        run: |
-          npm install --package-lock-only -E "git+https://github.com/Shilo/pixiful.git#$PIXIFUL_COMMIT"
-          npm run pixiful:install
+        run: npm run pixiful:install # installs PIXIFUL_COMMIT; the committed lock keeps following main
       # Fails before any test runs unless every test has exactly one shard and Playwright selects exactly this one's tests.
       # The total comes from the matrix, so removing a shard entry reassigns its tests instead of dropping them.
       - name: e2e-shard

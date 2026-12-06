@@ -28,17 +28,55 @@ const cache = resolve(
 		)
 );
 
+const lockEntry =
+	/("node_modules\/pixiful": \{\s*"version": "[^"]*",\s*"resolved": "git\+(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/)Shilo\/pixiful\.git#)([^"]+)(",)(\s*"integrity": "[^"]*",)?/;
+
+/** The committed lock follows Pixiful main by name; only an install pins it, and only while npm ci runs. */
+export function setPixifulLockRef(text: string, ref: string): string {
+	if (!lockEntry.test(text))
+		throw new Error('The Pixiful lock entry must resolve to Shilo/pixiful.');
+	return text.replace(
+		lockEntry,
+		(_, head: string, _ref: string, tail: string) => head + ref + tail
+	);
+}
+
+export function readPixifulLockRef(text: string): string | undefined {
+	return lockEntry.exec(text)?.[2];
+}
+
+function writePixifulLockRef(ref: string) {
+	const text = readFileSync(lockfile, 'utf8');
+	const next = setPixifulLockRef(text, ref);
+	if (next !== text) writeFileSync(lockfile, next);
+}
+
+/** The exact commit npm installed, recorded in node_modules/.package-lock.json during the pinned npm ci. */
 export function readPixifulCommit(path: string): string {
-	const lock = JSON.parse(readFileSync(path, 'utf8'));
-	const resolved = lock.packages?.['node_modules/pixiful']?.resolved;
-	const match =
-		typeof resolved === 'string' &&
-		/^git\+(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/)Shilo\/pixiful\.git#([0-9a-f]{40})$/.exec(
-			resolved
+	const ref = readPixifulLockRef(readFileSync(path, 'utf8'));
+	if (!ref || !shaPattern.test(ref))
+		throw new Error(
+			'The installed Pixiful lock must resolve to an exact Shilo/pixiful source commit.'
 		);
-	if (!match)
-		throw new Error('The Pixiful lock must resolve to an exact Shilo/pixiful source commit.');
-	return match[1];
+	return ref;
+}
+
+function mainCommit(): string {
+	const pinned = process.env.PIXIFUL_COMMIT;
+	if (pinned) {
+		if (!shaPattern.test(pinned)) throw new Error('PIXIFUL_COMMIT must be a full commit SHA.');
+		return pinned;
+	}
+	const [commit, ref] = execFileSync(
+		'git',
+		['ls-remote', '--exit-code', '--heads', upstream, 'refs/heads/main'],
+		{ encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }
+	)
+		.trim()
+		.split(/\s+/);
+	if (!shaPattern.test(commit) || ref !== 'refs/heads/main')
+		throw new Error('Could not resolve Pixiful main.');
+	return commit;
 }
 
 async function countVersion(commit: string): Promise<string> {
@@ -118,23 +156,46 @@ async function installedVersion(commit: string, fresh = false): Promise<string |
 	}
 }
 
+function install(commit: string, version: string) {
+	const npm = process.env.npm_execpath;
+	if (!npm) throw new Error('Use npm run pixiful:install to install the stamped Pixiful package.');
+	console.log(`Installing dependencies with Pixiful ${version} at ${commit}`);
+	writePixifulLockRef(commit);
+	try {
+		execFileSync(process.execPath, [npm, 'ci'], {
+			cwd: app,
+			stdio: 'inherit',
+			env: { ...process.env, PIXIFUL_RELEASE_VERSION: version }
+		});
+	} finally {
+		writePixifulLockRef('main');
+	}
+}
+
 if (import.meta.main) {
 	const [operation, sha] = process.argv.slice(2);
 	if (operation === 'resolve') {
 		console.log(await sourceVersion(sha));
 	} else if (operation === 'ensure' || operation === 'install') {
-		const commit = readPixifulCommit(lockfile);
+		// npm writes the commit it resolved into the lock; PixelDoll always follows main instead.
+		writePixifulLockRef('main');
+		let commit: string;
+		try {
+			commit = mainCommit();
+		} catch (error) {
+			if (operation === 'install') throw error;
+			const installed = existsSync(installedLock) && readPixifulCommit(installedLock);
+			const running = installed && (await installedVersion(installed));
+			if (!running) throw error;
+			// Offline development keeps the stamped build already installed.
+			console.warn(
+				`Could not reach Pixiful main; using installed ${running} at ${installed}: ${error}`
+			);
+			process.exit(0);
+		}
 		const version = await sourceVersion(commit);
 		if (operation === 'install' || (await installedVersion(commit)) !== version) {
-			const npm = process.env.npm_execpath;
-			if (!npm)
-				throw new Error('Use npm run pixiful:install to install the stamped Pixiful package.');
-			console.log(`Installing dependencies with Pixiful ${version} at ${commit}`);
-			execFileSync(process.execPath, [npm, 'ci'], {
-				cwd: app,
-				stdio: 'inherit',
-				env: { ...process.env, PIXIFUL_RELEASE_VERSION: version }
-			});
+			install(commit, version);
 			if ((await installedVersion(commit, true)) !== version)
 				throw new Error(`Installed Pixiful does not match ${version} at ${commit}.`);
 		}
