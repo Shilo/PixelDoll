@@ -2,6 +2,7 @@ import * as db from '../../../lib/store/db.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
 import type { MoveSpec } from '../../create.ts';
 import {
+	keepMoveBody,
 	moveInProgress,
 	moving,
 	paidStudioReady,
@@ -19,13 +20,7 @@ type ReviewReceipt = Pick<
 >;
 const PREVIEW_FRAMES = 8;
 
-export async function reviewStoppedMove(
-	receipt: ReviewReceipt,
-	args: Record<string, unknown>,
-	signal: AbortSignal
-): Promise<ToolResult> {
-	if (args.frameOffset !== undefined && args.direction === undefined)
-		throw new AgentError('Choose a direction when using frameOffset.');
+function stoppedMoveSource(receipt: ReviewReceipt, signal: AbortSignal) {
 	const { activityId, characterId, moveId } = receipt;
 	const spec = moving.spec;
 	const snapshot = JSON.stringify(spec);
@@ -71,13 +66,22 @@ export async function reviewStoppedMove(
 			);
 	};
 	requireCurrent();
+	return { requireCurrent, checkStagedReview, spec: JSON.parse(snapshot) as MoveSpec };
+}
+
+export async function reviewStoppedMove(
+	receipt: ReviewReceipt,
+	args: Record<string, unknown>,
+	signal: AbortSignal
+): Promise<ToolResult> {
+	if (args.frameOffset !== undefined && args.direction === undefined)
+		throw new AgentError('Choose a direction when using frameOffset.');
+	const { activityId, characterId, moveId } = receipt;
+	const { requireCurrent, checkStagedReview, spec } = stoppedMoveSource(receipt, signal);
 	await checkStagedReview();
 	const { reviewMoveRecovery } = await import('../../create.ts');
 	requireCurrent();
-	const { keep, recovery, colorRepair, unavailable } = await reviewMoveRecovery(
-		characterId,
-		JSON.parse(snapshot) as MoveSpec
-	);
+	const { keep, recovery, colorRepair, unavailable } = await reviewMoveRecovery(characterId, spec);
 	await checkStagedReview();
 	const details = requireCurrent();
 	const summary = {
@@ -91,6 +95,7 @@ export async function reviewStoppedMove(
 		colorRepairAvailable: !!colorRepair,
 		unavailable: unavailable?.slice(0, 1200) ?? null,
 		reviewId: keep?.qaHash ?? null,
+		replacesBody: Boolean(spec.replace),
 		cachedBody: keep
 			? keep.directions.map(({ dir, frames, warnings }) => ({
 					direction: dir,
@@ -100,7 +105,7 @@ export async function reviewStoppedMove(
 			: null,
 		nextAction:
 			keep && !moving.queued.length
-				? 'Review a facing’s cached frames, then use Keep body in Studio to save them.'
+				? 'Review the cached frames, then pass reviewId to keep_stopped_move to save the body.'
 				: 'Check Studio for the remaining recovery options.'
 	};
 	if (!keep || args.direction === undefined) return { data: summary };
@@ -139,4 +144,26 @@ export async function reviewStoppedMove(
 		},
 		images: [{ label: meta.label, width: meta.width, height: meta.height, scale: meta.scale, page }]
 	};
+}
+
+export async function keepStoppedMove(
+	receipt: ReviewReceipt,
+	reviewId: string,
+	signal: AbortSignal
+) {
+	const { requireCurrent, checkStagedReview, spec } = stoppedMoveSource(receipt, signal);
+	const admit = (changedWhileSaving?: boolean) => {
+		requireCurrent();
+		if (changedWhileSaving)
+			throw new AgentError('The stopped Move changed. Review it again.', 'not_ready');
+		if (moving.queued.length || queue.role === 'follower')
+			throw new AgentError(
+				'Use the Studio tab managing generation to keep this Move while other work is queued or this tab is following.',
+				'needs_user'
+			);
+	};
+	admit();
+	await checkStagedReview();
+	admit();
+	await keepMoveBody(receipt.characterId, spec, { qaHash: reviewId }, admit);
 }

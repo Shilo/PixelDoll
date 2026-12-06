@@ -1295,6 +1295,39 @@ test('Keep saves only the reviewed cached body with its exact seed and refuses a
 	expect(s.moving.warnings).toEqual(['slash/east: silhouette bottom differs']);
 });
 
+test('a paid-scope cache recovery finishes before a new Studio Move can enter its queue', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const spec = { ...recoverySpec, activityScope: 'paid:recover' };
+	const review = { qaHash: 'c'.repeat(64), rigVersion: 'rig-fingerprint' };
+	mocks.keep.mockResolvedValue(review);
+	let finish!: (result: { warnings: string[] }) => void;
+	mocks.move.mockResolvedValue({ warnings: [] }).mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				finish = resolve;
+			})
+	);
+	Object.assign(s.moving, {
+		projectId: 'project',
+		spec,
+		error: 'Stopped',
+		done: false,
+		queued: []
+	});
+	const keeping = s.keepMoveBody('project', structuredClone(spec), review);
+	await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+	const waiting = s.queueMoves('another-project', [{ ...recoverySpec, itemsOnly: true }]);
+	try {
+		await Promise.resolve();
+		expect(s.moving.queued).toEqual([]);
+		expect(mocks.move).toHaveBeenCalledOnce();
+	} finally {
+		finish({ warnings: [] });
+		await Promise.all([keeping, waiting]);
+	}
+	expect(mocks.move.mock.calls.map(([id]) => id)).toEqual(['project', 'another-project']);
+});
+
 const palettePlan = {
 	...recoveryPlan,
 	checkHashes: ['a', 'b', 'c', 'd'].map((value) => value.repeat(64)),

@@ -48,6 +48,7 @@ export interface StoredProject {
 		originalRigVersion: string;
 		bodyRigVersion: string;
 		specHash: string;
+		kept?: { activityId: string; moveId: string; reviewId: string };
 	}; // internal atomic body-publication receipt; never exported
 	manifest: Manifest;
 	skeletons?: Record<string, Skeleton>; // cell key -> keypoints (mirrored cells flipped)

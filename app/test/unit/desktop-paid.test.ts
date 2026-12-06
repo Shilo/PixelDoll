@@ -39,6 +39,7 @@ const fixture = vi.hoisted(() => ({
 	cancelQueuedScope: vi.fn(),
 	dismissStoppedMove: vi.fn(),
 	reviewMoveRecovery: vi.fn(),
+	keepMoveBody: vi.fn(),
 	moving: { projectId: '', spec: null as { id: string; activityScope: string } | null, queued: [] },
 	scopeCanceled: false,
 	admit: vi.fn(),
@@ -111,6 +112,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 		mayHaveUnknownCharge: false
 	}),
 	dismissStoppedMove: fixture.dismissStoppedMove,
+	keepMoveBody: fixture.keepMoveBody,
 	settingUp: {}
 }));
 vi.mock('../../src/studio/create.ts', () => ({ reviewMoveRecovery: fixture.reviewMoveRecovery }));
@@ -165,6 +167,7 @@ beforeEach(() => {
 	fixture.cancelQueuedScope.mockReset();
 	fixture.dismissStoppedMove.mockReset();
 	fixture.reviewMoveRecovery.mockReset();
+	fixture.keepMoveBody.mockReset();
 	fixture.moving.projectId = '';
 	fixture.moving.spec = null;
 	fixture.scopeCanceled = false;
@@ -461,6 +464,83 @@ async function approve(session = 'client-a', generations = 5) {
 }
 
 describe('desktop paid tools', () => {
+	test('keeps a reviewed stopped Move only when its body is saved and reuses the saved result', async () => {
+		const receiptStore = 'studio-paid-receipts';
+		const args = {
+			characterId: 'rig-fixture',
+			activityId: 'paid:stopped-move',
+			reviewId: 'a'.repeat(64)
+		};
+		const row = {
+			characterId: args.characterId,
+			activityId: args.activityId,
+			owner: await sha256('client-a'),
+			fingerprint: 'exact-start',
+			kind: 'move',
+			moveId: 'walk',
+			name: 'Walk',
+			startedAt: '2026-12-05T05:00:00Z',
+			started: true,
+			outcome: 'unknown',
+			price: {},
+			mayHaveUnknownCharge: true
+		};
+		fixture.records.set(receiptStore, { walk: row });
+		fixture.records.set(args.characterId, { moveReviews: {} });
+		const spec = { id: row.moveId, activityScope: args.activityId };
+		fixture.moving.projectId = args.characterId;
+		fixture.moving.spec = spec;
+		await expect(paidTools.keep_stopped_move(args, signal(), 'client-b')).rejects.toMatchObject({
+			code: 'not_found'
+		});
+		expect(fixture.keepMoveBody).not.toHaveBeenCalled();
+		await expect(paidTools.keep_stopped_move(args, signal(), 'client-a')).rejects.toMatchObject({
+			code: 'not_ready',
+			message: expect.stringContaining('could not confirm')
+		});
+		fixture.keepMoveBody.mockImplementationOnce(async (_id, _spec, _review, admit) => {
+			admit();
+			fixture.jobs = [
+				{
+					activityScope: args.activityId,
+					method: 'POST',
+					state: 'done',
+					gens: 1,
+					requestHash: 'b'.repeat(64),
+					jobs: []
+				} as JobRec
+			];
+			fixture.records.set(args.characterId, {
+				moveRecovery: {
+					kept: { activityId: args.activityId, moveId: spec.id, reviewId: args.reviewId }
+				}
+			});
+		});
+		await expect(paidTools.keep_stopped_move(args, signal(), 'client-a')).resolves.toMatchObject({
+			data: {
+				result: 'saved',
+				outcome: 'saved',
+				reportedGenerations: 1,
+				mayHaveUnknownCharge: true
+			}
+		});
+		expect(fixture.keepMoveBody).toHaveBeenLastCalledWith(
+			args.characterId,
+			spec,
+			{ qaHash: args.reviewId },
+			expect.any(Function)
+		);
+		fixture.keepMoveBody.mockClear();
+		await expect(paidTools.keep_stopped_move(args, signal(), 'client-a')).resolves.toMatchObject({
+			data: { result: 'saved', outcome: 'saved', repeated: true }
+		});
+		await expect(
+			paidTools.keep_stopped_move({ ...args, reviewId: 'e'.repeat(64) }, signal(), 'client-a')
+		).resolves.toMatchObject({ data: { result: 'already_saved', keptReviewId: args.reviewId } });
+		expect(fixture.keepMoveBody).not.toHaveBeenCalled();
+		expect(fixture.start).not.toHaveBeenCalled();
+	});
+
 	test('reviews only an owned stopped Move and pages its cached body without changing the receipt', async () => {
 		const receiptStore = 'studio-paid-receipts';
 		const args = {

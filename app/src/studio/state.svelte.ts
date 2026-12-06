@@ -7537,6 +7537,7 @@ let moveRunning = $state(false),
 	moveReviewPublishing = $state(false),
 	moveRevision = 0;
 let moveDismissal = $state<Promise<boolean> | undefined>();
+let cachedMoveRun: Promise<void> | undefined;
 /** The stored move record without its queue (null: the current move is finished or dismissed). */
 let moveRecord: object | null = null,
 	moveWrites: Promise<unknown> = Promise.resolve();
@@ -7586,6 +7587,8 @@ export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 		}
 		// Finish removing the stopped record before putting a new Move behind it.
 		if (moveDismissal) await moveDismissal.catch(() => {}); // the dismissal caller handles its write error
+		// A cached recovery must finish before an independently requested Move enters the paid queue.
+		while (cachedMoveRun) await cachedMoveRun;
 		const added = specs.map((spec) => {
 			const entry = $state<QueuedMove>({ projectId, spec });
 			localQueuedMoves.add(entry);
@@ -7853,6 +7856,11 @@ export async function startMove(
 	}
 	spec = withActivityScope($state.snapshot(spec), 'move'); // queued specs are reactive proxies, which storage cannot clone
 	moveRunning = true;
+	let releaseCachedMove: (() => void) | undefined;
+	if (spec.measurementRecovery?.keep && spec.activityScope?.startsWith('paid:'))
+		cachedMoveRun = new Promise<void>((resolve) => {
+			releaseCachedMove = resolve;
+		});
 	const revision = ++moveRevision,
 		current = () =>
 			revision === moveRevision &&
@@ -8078,6 +8086,10 @@ export async function startMove(
 		}
 	} finally {
 		if (revision === moveRevision) moveRunning = false;
+		if (releaseCachedMove) {
+			cachedMoveRun = undefined;
+			releaseCachedMove();
+		}
 	}
 	// the live queue after the finish steps: a move queued while this one finished is never left behind
 	if (revision === moveRevision && moving.done && moving.queued.length) {
@@ -8154,11 +8166,17 @@ export async function retryMoveMeasurements(
 }
 /** Explicit consent to save the reviewed cached body frames with their warnings. Body only and cache-only: no PixelLab
  * request, no equipment poses; those stay separate priced choices afterward. */
-export async function keepMoveBody(projectId: string, spec: MoveSpec, reviewed: KeepBodyPlan) {
+export async function keepMoveBody(
+	projectId: string,
+	spec: MoveSpec,
+	reviewed: Pick<KeepBodyPlan, 'qaHash'> & Partial<Pick<KeepBodyPlan, 'rigVersion'>>,
+	admit?: (changedWhileSaving?: boolean) => void
+) {
 	const pending = JSON.stringify($state.snapshot(spec));
 	const unchanged = () =>
 		!hmrReloading &&
-		!moveRunning &&
+		!moveInProgress() &&
+		!moving.repairReview &&
 		moving.projectId === projectId &&
 		!!moving.error &&
 		!moving.done &&
@@ -8174,28 +8192,33 @@ export async function keepMoveBody(projectId: string, spec: MoveSpec, reviewed: 
 		!unchanged() ||
 		!current ||
 		current.qaHash !== reviewed.qaHash ||
-		current.rigVersion !== reviewed.rigVersion
+		(reviewed.rigVersion !== undefined && current.rigVersion !== reviewed.rigVersion)
 	)
 		throw new LocalizedError(
 			'These body frames or their quality checks changed. Review them again. Nothing was saved.',
 			'state.theseBodyFramesOrTheirQualityChecks'
 		);
-	await startMove(projectId, {
-		...$state.snapshot(spec),
-		items: [],
-		moveReplay: undefined,
-		recoveryQuote: undefined,
-		reviewBeforePublish: undefined,
-		reuseItemFrames: undefined,
-		itemReview: undefined,
-		measurementRecovery: {
-			id: crypto.randomUUID(),
-			recordIds: [],
-			checkHashes: [],
-			rigVersion: current.rigVersion,
-			keep: { qaHash: current.qaHash }
-		}
-	});
+	await startMove(
+		projectId,
+		{
+			...$state.snapshot(spec),
+			items: [],
+			moveReplay: undefined,
+			recoveryQuote: undefined,
+			reviewBeforePublish: undefined,
+			reuseItemFrames: undefined,
+			itemReview: undefined,
+			measurementRecovery: {
+				id: crypto.randomUUID(),
+				recordIds: [],
+				checkHashes: [],
+				rigVersion: current.rigVersion,
+				keep: { qaHash: current.qaHash }
+			}
+		},
+		true,
+		admit
+	);
 }
 /** Explicit bounded color cleanup on the reviewed cached body; all paid measurements still use the changed PNGs. */
 export async function matchMoveBodyColors(

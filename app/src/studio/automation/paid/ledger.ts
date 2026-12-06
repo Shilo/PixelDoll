@@ -90,6 +90,7 @@ export interface Receipt {
 	stopReason?: WorkAdmissionReason;
 	canceledBeforeSubmit?: true;
 	dismissedStoppedMove?: true;
+	keptReviewId?: string;
 	mayHaveUnknownCharge?: boolean;
 	reportedGenerations?: number;
 	price: Record<string, Json>;
@@ -165,6 +166,11 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 		(value.dismissedStoppedMove === undefined ||
 			(value.dismissedStoppedMove === true &&
 				(value.kind === 'move' || value.kind === 'equipment'))) &&
+		(value.keptReviewId === undefined ||
+			(value.kind === 'move' &&
+				value.outcome === 'saved' &&
+				typeof value.keptReviewId === 'string' &&
+				/^[a-f0-9]{64}$/.test(value.keptReviewId))) &&
 		(value.reportedGenerations === undefined || usage(value.reportedGenerations)) &&
 		(value.mayHaveUnknownCharge === undefined || typeof value.mayHaveUnknownCharge === 'boolean') &&
 		(directions === undefined

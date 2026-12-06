@@ -2404,5 +2404,27 @@
 			"destructiveHint": false,
 			"openWorldHint": false
 		}
+	},
+	{
+		"name": "keep_stopped_move",
+		"title": "Save cached Move body",
+		"description": "Save eligible cached body frames from a stopped Move owned by this connection. Review the frames first, then pass their reviewId. Replacing a body clears fitted equipment on the affected facings. This action sends no provider requests. If the operation already saved a body, the result reports already_saved.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"activityId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"reviewId": { "type": "string", "minLength": 64, "maxLength": 64 }
+			},
+			"required": ["activityId", "characterId", "reviewId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
 	}
 ]

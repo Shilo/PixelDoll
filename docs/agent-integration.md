@@ -100,7 +100,7 @@ Use `cancel_operation` with the Activity ID to stop work started by the same con
 
 When `get_activity` shows a stopped Move or equipment run, its details indicate whether the latest attempt ended after saving partial results, jobs are still pending, Studio is waiting for a repair decision, or a charge remains uncertain. A `null` job or charge status means the available records do not establish that status. Follow `nextAction` before starting another paid attempt.
 
-The connection that started a stopped Move can call `review_stopped_move` with its `characterId` and `activityId` once its jobs have settled. The summary lists eligible cached body frames, quality warnings, and any remaining joint checks. Pass a listed `direction` to see the frames and follow `nextFrameOffset` for more. If the returned `reviewId` changes between pages, start the review again. The review reads the cache and preserves the earlier charge information. Use Studio to keep the frames or run remaining checks.
+The connection that started a stopped Move can call `review_stopped_move` with its `characterId` and `activityId` once its jobs have settled. The summary lists eligible cached body frames, quality warnings, and any remaining joint checks. Pass a listed `direction` to see the frames and follow `nextFrameOffset` for more. If the returned `reviewId` changes between pages, start the review again. Pass the reviewed ID to `keep_stopped_move` to save only the eligible body frames without another provider request. A body replacement clears fitted equipment on the affected facings. The original charge information stays on the receipt. Repeat the same review ID and operation on that connection to recover a confirmed save. If the operation saved a different review, the tool returns `already_saved`. Use Studio to run any remaining joint checks.
 
 The connection that started a stopped Move or equipment run can call `dismiss_stopped_move` with its `characterId` and `activityId` once its jobs have settled. Dismissal keeps saved results and the paid receipt. It refuses while a repair decision or another queued Move is waiting. Repeat the same dismissal on that connection to recover a confirmed result.
 
@@ -121,7 +121,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Discover and inspect | `pixeldoll_overview`, `list_characters`, `inspect_character`, `inspect_item`, `render_frames` |
 | Open or copy | `open_character`, `copy_demo_character` |
 | Dress and recolor | `set_outfit`, `set_color`, `set_item_handedness`, `adjust_item_layer_order`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
-| Approve and follow work | `request_budget`, `get_activity`, `cancel_operation`, `review_stopped_move`, `dismiss_stopped_move` |
+| Approve and follow work | `request_budget`, `get_activity`, `cancel_operation`, `review_stopped_move`, `keep_stopped_move`, `dismiss_stopped_move` |
 | Generate | `prepare_character_reference`, `create_character`, `setup_character_rig`, `create_item`, `add_move`, `pose_equipment` |
 | Play mode | `set_play_role`, `set_mount_seat` |
 | Organize and recover saved work | `edit_identity`, `list_trash`, `trash_character`, `trash_wardrobe_item`, `trash_clip`, `trash_outfit`, `restore_character_from_trash`, `restore_asset_from_trash` |

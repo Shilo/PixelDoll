@@ -6336,7 +6336,11 @@ async function addBodyClip(
 				id: intent.id,
 				originalRigVersion: intent.rigVersion,
 				bodyRigVersion: moveRigVersion(cur),
-				specHash: receiptSpecHash!
+				specHash: receiptSpecHash!,
+				...(keep &&
+					spec.activityScope?.startsWith('paid:') && {
+						kept: { activityId: spec.activityScope, moveId: spec.id, reviewId: keep.qaHash }
+					})
 			};
 		cur.savedAt = new Date().toISOString();
 		return cur;

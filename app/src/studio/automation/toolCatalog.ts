@@ -26,6 +26,7 @@ const sessionControls = new Set([
 	'cancel_operation',
 	'dismiss_stopped_move',
 	'review_stopped_move',
+	'keep_stopped_move',
 	'request_budget'
 ]);
 

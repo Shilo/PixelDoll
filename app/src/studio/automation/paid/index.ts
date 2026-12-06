@@ -1,6 +1,6 @@
 import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
-import { message } from '../../../lib/message.ts';
+import { LocalizedError, message } from '../../../lib/message.ts';
 import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
 import {
 	authorizePaidScope,
@@ -364,6 +364,9 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	if (terminal(receipt.outcome) && !discardedVariation(receipt)) return { ...receipt, ...charge };
 	const { characterId, activityId, kind, moveId } = receipt;
 	const rec = await db.get<StoredProject>('projects', characterId);
+	const kept = rec?.moveRecovery?.kept;
+	if (kind === 'move' && kept?.activityId === activityId && kept.moveId === moveId)
+		return { ...receipt, ...charge, outcome: 'saved' as const, keptReviewId: kept.reviewId };
 	const m = rec?.manifest;
 	const draft =
 		kind === 'item'
@@ -529,13 +532,15 @@ async function refreshReceipt(
 		!active.has(receipt.activityId) &&
 		(updated.outcome !== receipt.outcome ||
 			updated.targetId !== receipt.targetId ||
+			updated.keptReviewId !== receipt.keptReviewId ||
 			updated.reportedGenerations !== receipt.reportedGenerations ||
 			updated.mayHaveUnknownCharge !== receipt.mayHaveUnknownCharge)
 	) {
-		const { outcome, targetId, reportedGenerations, mayHaveUnknownCharge } = updated;
+		const { outcome, targetId, keptReviewId, reportedGenerations, mayHaveUnknownCharge } = updated;
 		return saveReceipt(key, receipt, {
 			outcome,
 			targetId,
+			...(keptReviewId && { keptReviewId }),
 			reportedGenerations,
 			mayHaveUnknownCharge
 		});
@@ -951,19 +956,61 @@ const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
 	return { data: { characterId, activityId, dismissed: true } };
 };
 
+async function ownedMove(args: Args, signal: AbortSignal, session?: string) {
+	if (!session) throw new AgentError('Reconnect this AI app to recover its work.', 'not_ready');
+	const [key, receipt] = await ownedOperation(args.activityId, session);
+	if (receipt.kind !== 'move' || receipt.characterId !== args.characterId)
+		throw new AgentError('No matching Move run for that character.', 'not_found');
+	if (receipt.dismissedStoppedMove || active.has(receipt.activityId))
+		throw new AgentError('No stopped Move is ready. Check get_activity.', 'not_ready');
+	checkAbort(signal);
+	return [key, receipt] as const;
+}
+
 export const paidTools = {
 	cancel_operation: cancelOperation,
 	dismiss_stopped_move: dismissStoppedOperation,
 	async review_stopped_move(args, signal, session) {
-		if (!session) throw new AgentError('Reconnect this AI app to review its work.', 'not_ready');
-		const [, receipt] = await ownedOperation(args.activityId, session);
-		if (receipt.kind !== 'move' || receipt.characterId !== args.characterId)
-			throw new AgentError('No matching Move run for that character.', 'not_found');
-		if (receipt.dismissedStoppedMove || active.has(receipt.activityId))
-			throw new AgentError('No stopped Move is ready to review. Check get_activity.', 'not_ready');
-		checkAbort(signal);
+		const [, receipt] = await ownedMove(args, signal, session);
 		const { reviewStoppedMove } = await import('./stoppedMoveReview.ts');
 		return reviewStoppedMove(receipt, args, signal);
+	},
+	async keep_stopped_move(args, signal, session) {
+		const [key, receipt] = await ownedMove(args, signal, session);
+		const reviewId = String(args.reviewId ?? '');
+		if (!/^[a-f0-9]{64}$/.test(reviewId))
+			throw new AgentError('Pass reviewId from review_stopped_move.');
+		const latest = requireReceipt(await refreshReceipt(key, receipt));
+		if (latest.outcome === 'saved')
+			return {
+				data: {
+					...publicReceipt(latest),
+					...(latest.keptReviewId === reviewId
+						? { result: 'saved', repeated: true }
+						: { result: 'already_saved' })
+				}
+			};
+		if (terminal(latest.outcome))
+			throw new AgentError('This operation has ended. Check get_activity.', 'not_ready');
+		const { keepStoppedMove } = await import('./stoppedMoveReview.ts');
+		try {
+			await keepStoppedMove(latest, reviewId, signal);
+		} catch (error) {
+			if (error instanceof LocalizedError) throw new AgentError(error.message, 'not_ready');
+			throw error;
+		}
+		const result = requireReceipt(await refreshReceipt(key, latest));
+		if (result.outcome !== 'saved')
+			throw new AgentError(
+				'PixelDoll could not confirm the saved body. Check get_activity and review the cached frames again.',
+				'not_ready'
+			);
+		return {
+			data: {
+				...publicReceipt(result),
+				result: result.keptReviewId === reviewId ? 'saved' : 'already_saved'
+			}
+		};
 	},
 	request_budget: ask,
 	create_character: handler('character', characterPlan),

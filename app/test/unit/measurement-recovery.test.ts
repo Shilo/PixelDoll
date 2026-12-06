@@ -2301,13 +2301,19 @@ test('a managed walk whose paid motion sent back a standing that is not ours res
 		.mockRejectedValue(new Error('PixelLab is offline.'));
 	const originalKey = queue.key;
 	queue.key = 'synthetic-key';
+	const activityScope = 'paid:offline-keep';
 	try {
-		await addMove('rig-recover', keepConsent(warned.spec, recovery.keep!));
+		await addMove('rig-recover', { ...keepConsent(warned.spec, recovery.keep!), activityScope });
 	} finally {
 		queue.key = originalKey;
 	}
 	expect(access).not.toHaveBeenCalled();
 	expect(warned.enqueue).not.toHaveBeenCalled();
+	expect(warned.saved().moveRecovery?.kept).toEqual({
+		activityId: activityScope,
+		moveId: warned.spec.id,
+		reviewId: recovery.keep!.qaHash
+	});
 	const sources = warned.saved().manifest.rig.animations.find((a) => a.id === 'idle')!.sources!;
 	for (const dir of ['east', 'west'] as const)
 		expect(sources[dir]?.motionEcho?.maskIoU).toBeLessThan(1);
