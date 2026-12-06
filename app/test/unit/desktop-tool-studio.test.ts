@@ -5,6 +5,7 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
+import { cellHash } from '../../src/lib/rig/rig.ts';
 import * as db from '../../src/lib/store/db.ts';
 import * as trash from '../../src/lib/store/recently-deleted.ts';
 import { CONNECTED_HINT } from '../../src/lib/sync/connection.ts';
@@ -192,8 +193,16 @@ test('rig readiness comes from the saved rig even when the prepared body referen
 	const clip = manifest.rig.animations[0];
 	manifest.rig.animations = [{ ...clip, cells: 1, frames: [clip.frames[0]] }];
 	const body = manifest.items.find(({ id }) => id === manifest.rig.baseItem)!;
-	const [original, preparedHash] = project.images.keys();
-	if (!original || !preparedHash) throw new Error('Fixture needs two images.');
+	const [originalImage, preparedImage] = project.images.values();
+	if (!originalImage || !preparedImage) throw new Error('Fixture needs two images.');
+	const [original, preparedHash] = await Promise.all([
+		cellHash(originalImage),
+		cellHash(preparedImage)
+	]);
+	expect(preparedHash).not.toBe(original);
+	const images = new Map(project.images)
+		.set(original, originalImage)
+		.set(preparedHash, preparedImage);
 	const cells = Object.fromEntries(manifest.rig.directions.map(({ id }) => [id, [original]]));
 	body.layers[0].cells = { [clip.id]: cells };
 	manifest.rig.rest = Object.fromEntries(
@@ -207,7 +216,7 @@ test('rig readiness comes from the saved rig even when the prepared body referen
 	preparedBody.layers[0].cells![clip.id].south![0] = preparedHash;
 	const characterId = 'rig-other';
 	readCharacterForExport.mockReturnValue({
-		project: { manifest: prepared, images: project.images },
+		project: { manifest: prepared, images },
 		record: { id: characterId, manifest: prepared }
 	});
 	vi.spyOn(db, 'get').mockResolvedValue({ id: characterId, manifest });
