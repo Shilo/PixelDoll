@@ -375,7 +375,12 @@ function provenanceRecorded(jobs: readonly JobRec[], { requestHash, jobId }: Pro
 }
 
 /** Resolve outputs from Studio's durable data and its queue ledger. Never expose API bodies or errors. */
-async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: readonly JobRec[]) {
+async function observed(
+	receipt: StoredReceipt,
+	finishedHere: boolean,
+	jobs: readonly JobRec[],
+	loadedProject?: StoredProject | null
+) {
 	if (receipt.started === false)
 		return active.has(receipt.activityId) ? receipt : { ...receipt, outcome: 'canceled' as const };
 	const submitted = jobs.filter((job) => job.method === 'POST');
@@ -391,7 +396,10 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 		)
 			return { ...receipt, ...charge, outcome: 'saved' as const, keptReviewId: kept.reviewId };
 	}
-	const rec = await db.get<StoredProject>('projects', characterId);
+	const rec =
+		loadedProject === undefined
+			? await db.get<StoredProject>('projects', characterId)
+			: loadedProject;
 	const m = rec?.manifest;
 	const draft =
 		kind === 'item'
@@ -1003,8 +1011,8 @@ async function reviewStoppedEquipment(
 	args: Args,
 	signal: AbortSignal
 ): Promise<ToolResult> {
-	const { activityId, characterId, targetId, moveId, outcome } = receipt;
-	if (!receipt.started || (outcome !== 'stopped' && outcome !== 'failed' && outcome !== 'unknown'))
+	const { activityId, characterId, targetId, moveId } = receipt;
+	if (!receipt.started)
 		throw new AgentError('No stopped equipment run is ready. Check get_activity.', 'not_ready');
 	if (args.frameOffset !== undefined)
 		throw new AgentError(
@@ -1022,8 +1030,12 @@ async function reviewStoppedEquipment(
 			'Wait for this equipment run to finish its pending jobs. Check get_activity.',
 			'busy'
 		);
+	const current = await observed(receipt, false, jobs, record ?? null);
+	checkAbort(signal);
+	const { outcome } = current;
+	if (outcome !== 'stopped' && outcome !== 'failed' && outcome !== 'unknown')
+		throw new AgentError('No stopped equipment run is ready. Check get_activity.', 'not_ready');
 	const submitted = jobs.filter((job) => job.method === 'POST');
-	const charge = observedCharge(receipt, submitted);
 	const manifest = record?.manifest;
 	const item =
 		manifest &&
@@ -1049,26 +1061,30 @@ async function reviewStoppedEquipment(
 			outcome,
 			reportedGenerations:
 				submitted.length || receipt.reportedGenerations !== undefined
-					? charge.reportedGenerations
+					? (current.reportedGenerations ?? null)
 					: null,
 			mayHaveUnknownCharge:
 				submitted.length || receipt.mayHaveUnknownCharge !== undefined
-					? charge.mayHaveUnknownCharge
+					? (current.mayHaveUnknownCharge ?? null)
 					: null,
 			unavailable,
 			savedCoverage: directions.map((direction) => {
-				if (
-					!manifest ||
-					!item ||
-					!clip ||
-					!manifest.rig.directions.some(({ id }) => id === direction)
-				)
-					return { direction, coverage: null };
+				const facing = manifest?.rig.directions.find(({ id }) => id === direction);
+				if (!manifest || !item || !clip || !facing) return { direction, coverage: null };
 				const { id, cells } = clip;
 				const complete = hasCompleteCells(manifest, item, id, direction);
 				const missing = new Set(complete ? [] : missingFrames(manifest, item, id, direction));
+				const storedCells = item.layers.reduce(
+					(count, { cells: layers }) => {
+						const rows = layers?.[id];
+						const row = rows?.[direction] ?? (facing.mirrorOf && rows?.[facing.mirrorOf]);
+						return Math.min(count, row?.length ?? 0);
+					},
+					item.layers.length ? cells : 0
+				);
 				let verified = 0;
 				for (let frame = 0; frame < cells; frame++) {
+					if (frame >= storedCells) missing.add(frame);
 					const key: CellKey = `${id}/${direction}/${frame}`;
 					if (missing.has(frame) || edited?.has(`${direction}/${frame}`)) continue;
 					// Regeneration appends provenance. The per-frame QA link selects the current source.
@@ -1087,6 +1103,7 @@ async function reviewStoppedEquipment(
 					coverage: {
 						frameCount: cells,
 						complete,
+						...(!complete && !missing.size && { inconsistentLayerRows: true }),
 						verifiedFrames: verified,
 						unverifiedSavedFrames: cells - missing.size - verified,
 						missingFrames: missing.size

@@ -999,11 +999,12 @@ describe('desktop paid tools', () => {
 		await expect(review()).rejects.toMatchObject({ code: 'not_ready' });
 		finish();
 		await vi.waitFor(async () =>
-			expect((await paidActivity('client-a', [activityId])).agentWork[1]).toMatchObject({
-				outcome: 'stopped'
-			})
+			expect((await paidActivity('client-a', [activityId])).agentWork).toContainEqual(
+				expect.objectContaining({ activityId, outcome: 'stopped' })
+			)
 		);
-		fixture.records.set('rig-fixture', {
+		const storedReceipts = structuredClone(fixture.records.get('studio-paid-receipts'));
+		const savedProject = {
 			manifest: {
 				rig: {
 					baseItem: 'body',
@@ -1031,7 +1032,8 @@ describe('desktop paid tools', () => {
 					}
 				]
 			}
-		});
+		};
+		fixture.records.set('rig-fixture', savedProject);
 		const worked = {
 			activityScope: activityId,
 			requestHash: 'fixture-hash',
@@ -1065,7 +1067,7 @@ describe('desktop paid tools', () => {
 			activityId,
 			itemId: 'hat',
 			moveId: 'walk',
-			outcome: 'stopped',
+			outcome: 'unknown',
 			reportedGenerations: 1.25,
 			mayHaveUnknownCharge: true,
 			unavailable: null,
@@ -1090,6 +1092,14 @@ describe('desktop paid tools', () => {
 				]
 			}
 		});
+		const [hat] = savedProject.manifest.items;
+		hat.coverage.push('walk/south/2');
+		hat.layers[0].cells.walk.south.pop();
+		await expect(review()).resolves.toMatchObject({
+			data: {
+				savedCoverage: [{ direction: 'south', coverage: { complete: false, missingFrames: 1 } }]
+			}
+		});
 		fixture.records.delete('rig-fixture');
 		await expect(review()).resolves.toMatchObject({
 			data: {
@@ -1097,6 +1107,7 @@ describe('desktop paid tools', () => {
 				savedCoverage: [{ direction: 'south', coverage: null }]
 			}
 		});
+		expect(fixture.records.get('studio-paid-receipts')).toEqual(storedReceipts);
 		expect(fixture.beforeUpdate).not.toHaveBeenCalled();
 		expect(fixture.start).toHaveBeenCalledTimes(1);
 		expect(fixture.cancelScope).not.toHaveBeenCalled();
