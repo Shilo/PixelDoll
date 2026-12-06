@@ -5906,16 +5906,19 @@ const savedPartialMove = (error: unknown) =>
 export function stoppedMoveDetails(jobs: readonly JobRec[]) {
 	const scope = moving.spec?.activityScope;
 	const recIds = moving.progress?.recIds;
-	const related = jobs.filter((job) =>
-		scope ? job.activityScope === scope : recIds?.includes(job.id)
+	const related = jobs.filter(
+		(job) => recIds?.includes(job.id) || (scope && job.activityScope === scope)
+	);
+	const key = moving.error instanceof LocalizedError ? moving.error.translation.key : '';
+	const unknownCharge = related.some(
+		(job) => job.method === 'POST' && (job.costUnknown || job.state === 'lost')
 	);
 	return {
-		partialResultSaved: savedPartialMove(moving.error),
+		partialResultSaved:
+			key === 'create.errors.partialPoseSaved' || key.startsWith('create.errors.partialSaved'),
 		repairReviewPending: !!moving.repairReview,
-		hasPendingJobs: related.some(live),
-		mayHaveUnknownCharge: related.some(
-			(job) => job.method === 'POST' && (job.costUnknown || job.state === 'lost')
-		)
+		hasPendingJobs: related.some(live) || (scope ? false : null),
+		mayHaveUnknownCharge: unknownCharge || (scope?.startsWith('paid:') ? false : null)
 	};
 }
 

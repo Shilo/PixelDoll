@@ -90,7 +90,7 @@ Have the client generate a random v4 UUID for `requestId` before any paid start 
 
 Use `cancel_operation` with the Activity ID to stop work started by the same connection before it sends a provider request or starts using an existing result. Replay a confirmed cancellation to recover its receipt. If submission already began or PixelDoll could not confirm that it saved the cancellation, check **Activity** before retrying.
 
-When `get_activity` shows a stopped Move or equipment run, its details indicate whether the run saved partial results, jobs are still pending, Studio is waiting for a repair decision, or a charge remains uncertain. Follow `nextAction` before starting another paid attempt.
+When `get_activity` shows a stopped Move or equipment run, its details indicate whether the latest attempt ended after saving partial results, jobs are still pending, Studio is waiting for a repair decision, or a charge remains uncertain. A `null` job or charge status means the available records do not establish that status. Follow `nextAction` before starting another paid attempt.
 
 When `requestId` is omitted, PixelDoll deduplicates identical arguments across connections. Review the original receipt in **Activity**, then supply a new random v4 UUID if you intend to buy the same work again.
 

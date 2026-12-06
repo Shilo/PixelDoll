@@ -947,6 +947,15 @@ test('stopped Move details distinguish saved partial results and related provide
 		hasPendingJobs: true,
 		mayHaveUnknownCharge: false
 	});
+	s.moving.error = new LocalizedError('Saved working views', 'create.errors.partialSaved');
+	expect(s.stoppedMoveDetails([]).partialResultSaved).toBe(true);
+	s.moving.spec = { ...recoverySpec };
+	expect(s.stoppedMoveDetails([unrelated])).toMatchObject({
+		hasPendingJobs: null,
+		mayHaveUnknownCharge: null
+	});
+	s.moving.spec = null;
+	s.moving.error = '';
 });
 
 test('a fresh attempt of a failed move waits while one of its requests is still at PixelLab', async () => {

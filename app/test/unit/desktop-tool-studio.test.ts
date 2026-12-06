@@ -1150,6 +1150,20 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 			hasPendingJobs: true,
 			mayHaveUnknownCharge: true,
 			nextAction: expect.stringMatching(/wait for these jobs/i)
-		}
+		},
+		moveAdmission: { nextAction: expect.stringMatching(/wait for these jobs/i) }
+	});
+	stoppedMoveDetails.mockReturnValue({
+		partialResultSaved: true,
+		hasPendingJobs: false,
+		repairReviewPending: true
+	});
+	const review = await callTool('get_activity', {}, new AbortController().signal, 'first');
+	expect(review.data).toMatchObject({
+		move: {
+			repairReviewPending: true,
+			nextAction: expect.stringMatching(/resolve the pending repair/i)
+		},
+		moveAdmission: { nextAction: expect.stringMatching(/resolve the pending repair/i) }
 	});
 });

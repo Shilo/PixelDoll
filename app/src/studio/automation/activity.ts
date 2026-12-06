@@ -74,6 +74,7 @@ const isEntry = (value: Json): value is ActivityEntry =>
 const active = (entry: ActivityEntry) =>
 	entry.running === true ||
 	entry.hasPendingJobs === true ||
+	entry.hasPendingJobs === null ||
 	entry.answer === 'pending' ||
 	[entry.outcome, entry.state].some(
 		(state) =>
@@ -191,6 +192,17 @@ async function activity(ids: string[], session?: string) {
 		current && moveBlock === 'stopped_work' ? stoppedMoveDetails(snapshot.jobs) : undefined;
 	const receipt =
 		stopped && workEntries.find(({ activityId }) => activityId === current?.activityId);
+	let recoveryAction: string = MOVE_ADMISSION_ACTION.stopped_work;
+	if (stopped?.repairReviewPending) {
+		recoveryAction = 'Ask the user to resolve the pending repair review in Studio.';
+	} else if (stopped?.hasPendingJobs) {
+		recoveryAction =
+			snapshot.paused || snapshot.role === 'follower'
+				? 'Check the queue in the Studio tab managing generation before retrying.'
+				: 'Wait for these jobs to settle and check get_activity again.';
+	} else if (stopped?.hasPendingJobs === null) {
+		recoveryAction = 'Check Studio Activity for pending requests before retrying this Move.';
+	}
 	const move =
 		current && matches(current.id, current.activityId)
 			? {
@@ -201,12 +213,8 @@ async function activity(ids: string[], session?: string) {
 						outcome: 'stopped',
 						...stopped,
 						mayHaveUnknownCharge:
-							stopped.mayHaveUnknownCharge || receipt?.mayHaveUnknownCharge === true,
-						nextAction: stopped.hasPendingJobs
-							? 'Wait for these jobs to settle and check get_activity again.'
-							: stopped.repairReviewPending
-								? 'Ask the user to resolve the pending repair review in Studio.'
-								: MOVE_ADMISSION_ACTION.stopped_work
+							receipt?.mayHaveUnknownCharge === true ? true : stopped.mayHaveUnknownCharge,
+						nextAction: recoveryAction
 					}),
 					step: moving.progress?.step ?? null,
 					error: jobError(moving.error)
@@ -253,7 +261,7 @@ async function activity(ids: string[], session?: string) {
 			moveAdmission: {
 				code: moveBlock === 'move_review' ? 'needs_user' : moveBlock,
 				reason: moveBlock,
-				nextAction: MOVE_ADMISSION_ACTION[moveBlock]
+				nextAction: move?.nextAction ?? MOVE_ADMISSION_ACTION[moveBlock]
 			}
 		}),
 		queuedMoves,
