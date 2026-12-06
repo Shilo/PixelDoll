@@ -639,11 +639,14 @@ async function scenarioB(client, characterId) {
 	const beforeMoves = movesOf(before).map((move) => move.id);
 	const zipsBefore = new Set(await exportedZips());
 	const newZips = async () => (await exportedZips()).filter((file) => !zipsBefore.has(file));
+	// Keep following up until the outcome the pass check needs: an agent that exports first and asks before paying to pose
+	// the new items on the existing moves gets its yes.
 	const turns = await conversation(client, 'b', 'Give my knight a winter outfit and export it to Godot.', {
-		done: async () => {
+		done: async (sofar) => {
 			const after = await inspectKnight(characterId);
 			const added = newWorn(before, after);
-			return added.length >= 2 && (await newZips()).length > 0;
+			return added.length >= 2 && allPosed(posesPerMove(sofar.flatMap((turn) => turn.calls), added, beforeMoves))
+				&& (await newZips()).length > 0;
 		}
 	});
 	const after = await inspectKnight(characterId);
