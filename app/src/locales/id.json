@@ -4152,9 +4152,6 @@
 		"cantDrawOnMoves": "Belum bisa digambar pada gerakan"
 	},
 	"tips": {
-		"cloudSyncTitle": "Cadangkan karakter Anda",
-		"cloudSyncBody": "Karakter Anda tersimpan di browser ini. Sinkronisasi Cloud membantu memulihkannya jika data situs dihapus.",
-		"cloudSyncAction": "Siapkan Sinkronisasi Cloud",
 		"customizeTitle": "Dandani demo",
 		"customizeBody": "Coba perlengkapan atau ekspor **karakter demo** untuk game Anda. Tidak perlu kunci PixelLab.",
 		"gearTitle": "Coba perlengkapan",
@@ -4416,6 +4413,13 @@
 		"working": "Memproses di GitHub…"
 	},
 	"cloudSync": {
+		"reminder": {
+			"body": "Sinkronisasi Cloud menyimpan salinan karakter Anda di akun cloud Anda.",
+			"setup": "Siapkan",
+			"later": "Nanti",
+			"stop": "Jangan ingatkan lagi",
+			"enable": "Tampilkan lagi pengingat Sinkronisasi Cloud"
+		},
 		"downloaded": "Item yang diunduh pada sinkronisasi ini: {count}",
 		"uploaded": "File yang diunggah pada sinkronisasi ini: {count}",
 		"restoredLocalDeletion": "{name} dipulihkan dari cloud. Karakter ini hanya dihapus di perangkat ini.",

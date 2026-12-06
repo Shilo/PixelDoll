@@ -442,8 +442,8 @@ optional. PixelDoll saves on your device and syncs while the app is open.
    Google Drive, or **Apps/PixelDoll** in Dropbox.
 3. Back in PixelDoll, your library uploads by itself. On another device, connect the same account and it downloads.
 
-If browser storage was cleared, open **Cloud Sync** from the empty Characters library and reconnect the same account or
-team repository.
+If browser storage was cleared, open **More options → Settings → Cloud Sync** and reconnect the same account or team
+repository. You can also use **Import a downloaded copy** there.
 
 With PixelDoll open, saved edits usually sync after five seconds. It checks for remote changes on open and then
 every one to five minutes, depending on activity. Offline work syncs when you return online. If the same item was

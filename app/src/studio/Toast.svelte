@@ -5,14 +5,18 @@
 	import { t } from 'svelte-whisper';
 	import { ui, activateToast, dismissToast, pauseToast, resumeToast } from './state.svelte.ts';
 	import { experience, experienceLayout } from './experience/state.svelte.ts';
-	import { restoreTrigger } from './experience/focus.ts';
+	import { rememberActivation, restoreTrigger } from './experience/focus.ts';
 	import { updateNotice } from './updateNotice.svelte.ts';
 	import PwaNotice from './PwaNotice.svelte';
 	import { pwa } from '../lib/pwa.ts';
 	import PendingIndicator from './PendingIndicator.svelte';
 	import ReportButton from './ReportButton.svelte';
+	import { snoozeCloudSyncReminder, stopCloudSyncReminders } from './cloudSyncReminder.svelte.ts';
+	import { openSettings } from './settingsNavigation.svelte.ts';
 
+	let { cloudReminder = false }: { cloudReminder?: boolean } = $props();
 	let host = $state<HTMLDivElement>();
+	let hidden = $state(document.hidden);
 	const showUpdate = $derived(updateNotice.visible && !updateNotice.aboutOpen);
 	const showToast = $derived(
 		ui.toast &&
@@ -45,8 +49,7 @@
 	});
 	let focusFrom: HTMLElement | null = null;
 	let hovered = $state(false),
-		focused = $state(false),
-		hidden = $state(document.hidden);
+		focused = $state(false);
 	$effect(() => {
 		const phase = updateNotice.phase;
 		if (!updateNotice.visible || $pwa.reloading) return;
@@ -60,6 +63,20 @@
 	});
 	function restoreNoticeFocus() {
 		if (host?.contains(document.activeElement)) restoreTrigger(focusFrom);
+	}
+	function setupCloudSync() {
+		const trigger =
+			focusFrom ??
+			document.querySelector<HTMLElement>(
+				'.experience-header [popovertarget="experience-options"]'
+			);
+		if (trigger) rememberActivation(trigger);
+		openSettings('cloud', 'cloud-sync');
+	}
+	function dismissCloudReminder(permanently: boolean) {
+		restoreNoticeFocus();
+		if (permanently) stopCloudSyncReminders();
+		else snoozeCloudSyncReminder();
 	}
 	$effect(() => {
 		// A hidden tab stops the countdown: an Undo noticed on return is still there.
@@ -137,6 +154,10 @@
 			height: Math.min(viewportHeight * 0.45, bottom - g.toastTop)
 		};
 	});
+	// In a very short window, wait for room to read the reminder and reach its choices without covering playback.
+	const showCloudReminder = $derived(
+		cloudReminder && !ui.toast && !updateNotice.visible && !hidden && place.height >= 84
+	);
 	onDestroy(() => {
 		resumeToast('pointer');
 		resumeToast('focus');
@@ -148,10 +169,11 @@
 
 <svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
 <svelte:window bind:innerWidth={viewportWidth} bind:innerHeight={viewportHeight} />
-{#if showUpdate || showToast}
+{#if showUpdate || showToast || showCloudReminder}
 	<div
 		class="toast bu-toast-region"
 		class:toast-controls-only={typeof ui.toast === 'function' && !showUpdate}
+		class:cloud-reminder-only={showCloudReminder}
 		data-placement="top"
 		style:--bu-toast-top="{place.top}px"
 		style:--bu-toast-center="{place.center}px"
@@ -210,10 +232,44 @@
 				{/if}
 			</Notice>{/if}
 		{#if showUpdate}<PwaNotice ondismiss={restoreNoticeFocus} />{/if}
+		{#if showCloudReminder}
+			<Notice class="bu-toast cloud-reminder" tone="info" size="compact">
+				<span role="status">{t('cloudSync.reminder.body')}</span>
+				<div class="toast-actions">
+					<button
+						type="button"
+						class="bu-action btn sm"
+						data-variant="outline"
+						onclick={setupCloudSync}>{t('cloudSync.reminder.setup')}</button
+					>
+					<button
+						type="button"
+						class="bu-action btn sm"
+						data-variant="quiet"
+						onclick={() => dismissCloudReminder(false)}>{t('cloudSync.reminder.later')}</button
+					>
+					<button
+						type="button"
+						class="bu-action btn sm"
+						data-variant="quiet"
+						onclick={() => dismissCloudReminder(true)}>{t('cloudSync.reminder.stop')}</button
+					>
+				</div>
+			</Notice>
+		{/if}
 	</div>
 {/if}
 
 <style>
+	.cloud-reminder-only {
+		pointer-events: none;
+	}
+	.cloud-reminder-only :global(button) {
+		pointer-events: auto;
+	}
+	.cloud-reminder-only :global(.toast-actions) {
+		gap: 4px;
+	}
 	.toast :global(.toast-actions) {
 		display: flex;
 		flex-wrap: wrap;

@@ -2,7 +2,6 @@
 export const TIP_IDS = [
 	'customize',
 	'new-character',
-	'cloud-sync',
 	'pixellab',
 	'gear',
 	'export',

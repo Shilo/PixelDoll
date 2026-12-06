@@ -4152,9 +4152,6 @@
 		"cantDrawOnMoves": "아직 동작에 그릴 수 없어요"
 	},
 	"tips": {
-		"cloudSyncTitle": "캐릭터 백업하기",
-		"cloudSyncBody": "캐릭터는 이 브라우저에 저장돼요. 클라우드 동기화를 사용하면 사이트 데이터가 지워져도 복구할 수 있어요.",
-		"cloudSyncAction": "클라우드 동기화 설정",
 		"customizeTitle": "데모 꾸미기",
 		"customizeBody": "장비를 입혀 보거나 **데모 캐릭터**를 게임용으로 내보내 보세요. PixelLab 키가 필요 없어요.",
 		"gearTitle": "장비 입어 보기",
@@ -4416,6 +4413,13 @@
 		"working": "GitHub에서 처리 중…"
 	},
 	"cloudSync": {
+		"reminder": {
+			"body": "클라우드 동기화를 사용하면 내 클라우드 계정에 캐릭터 사본을 저장할 수 있어요.",
+			"setup": "설정하기",
+			"later": "나중에",
+			"stop": "다시 알리지 않기",
+			"enable": "클라우드 동기화 알림 다시 표시"
+		},
 		"downloaded": "이번 동기화에서 다운로드한 아이템: {count}개",
 		"uploaded": "이번 동기화에서 업로드한 파일: {count}개",
 		"restoredLocalDeletion": "클라우드에서 {name} 캐릭터를 복원했어요. 이 기기에서만 삭제된 캐릭터예요.",

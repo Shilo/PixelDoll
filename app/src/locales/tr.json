@@ -4266,9 +4266,6 @@
 		"cantDrawOnMoves": "Henüz hareketlere çizilemiyor"
 	},
 	"tips": {
-		"cloudSyncTitle": "Karakterlerinizi yedekleyin",
-		"cloudSyncBody": "Karakterleriniz bu tarayıcıda saklanır. Site verileri silinirse Bulut Eşitleme onları geri yüklemenize yardımcı olur.",
-		"cloudSyncAction": "Bulut Eşitlemeyi ayarla",
 		"customizeTitle": "Demoyu giydir",
 		"customizeBody": "Eşyaları dene ya da **demo karakteri** oyunun için dışa aktar. PixelLab anahtarı gerekmez.",
 		"gearTitle": "Ekipman deneyin",
@@ -4539,6 +4536,13 @@
 		"working": "GitHub’da işleniyor…"
 	},
 	"cloudSync": {
+		"reminder": {
+			"body": "Bulut Eşitleme, karakterlerinizin bir kopyasını bulut hesabınızda saklar.",
+			"setup": "Ayarla",
+			"later": "Şimdi değil",
+			"stop": "Bir daha hatırlatma",
+			"enable": "Bulut Eşitleme hatırlatıcılarını yeniden göster"
+		},
 		"downloaded": "Bu eşitlemede indirilen eşyalar: {count}",
 		"uploaded": "Bu eşitlemede yüklenen dosyalar: {count}",
 		"restoredLocalDeletion": "{name} buluttan geri yüklendi. Bu karakter yalnızca bu cihazdan silinmişti.",

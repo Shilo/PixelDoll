@@ -4266,9 +4266,6 @@
 		"cantDrawOnMoves": "Kann noch nicht in Bewegungen gezeichnet werden"
 	},
 	"tips": {
-		"cloudSyncTitle": "Sichere deine Figuren",
-		"cloudSyncBody": "Deine Figuren sind in diesem Browser gespeichert. Mit der Cloud-Synchronisierung kannst du sie wiederherstellen, wenn die Website-Daten gelöscht werden.",
-		"cloudSyncAction": "Cloud-Synchronisierung einrichten",
 		"customizeTitle": "Demo einkleiden",
 		"customizeBody": "Probiere Ausrüstung an oder exportiere die **Demo-Figur** für dein Spiel. Kein PixelLab-Schlüssel nötig.",
 		"gearTitle": "Ausrüstung anprobieren",
@@ -4539,6 +4536,13 @@
 		"working": "GitHub wird geladen…"
 	},
 	"cloudSync": {
+		"reminder": {
+			"body": "Die Cloud-Synchronisierung speichert eine Kopie deiner Figuren in deinem Cloud-Konto.",
+			"setup": "Einrichten",
+			"later": "Nicht jetzt",
+			"stop": "Nicht mehr erinnern",
+			"enable": "Erinnerungen zur Cloud-Synchronisierung wieder anzeigen"
+		},
 		"downloaded": "Bei dieser Synchronisierung heruntergeladene Ausrüstung: {count}",
 		"uploaded": "Bei dieser Synchronisierung hochgeladene Dateien: {count}",
 		"restoredLocalDeletion": "{name} wurde aus der Cloud wiederhergestellt. Die Figur wurde nur auf diesem Gerät gelöscht.",

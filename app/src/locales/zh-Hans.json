@@ -4152,9 +4152,6 @@
 		"cantDrawOnMoves": "暂时无法画到动作上"
 	},
 	"tips": {
-		"cloudSyncTitle": "备份你的角色",
-		"cloudSyncBody": "你的角色保存在此浏览器中。即使网站数据被清除，云同步也能帮助你恢复角色。",
-		"cloudSyncAction": "设置云同步",
 		"customizeTitle": "给演示角色换装",
 		"customizeBody": "试穿装备，或将**演示角色**导出到你的游戏中。无需 PixelLab 密钥。",
 		"gearTitle": "试穿装备",
@@ -4416,6 +4413,13 @@
 		"working": "正在与 GitHub 通信…"
 	},
 	"cloudSync": {
+		"reminder": {
+			"body": "云同步会在你的云账号中保存角色的副本。",
+			"setup": "设置",
+			"later": "暂不",
+			"stop": "不再提醒",
+			"enable": "重新显示云同步提醒"
+		},
 		"downloaded": "本次同步已下载物品：{count} 个",
 		"uploaded": "本次同步已上传文件：{count} 个",
 		"restoredLocalDeletion": "已从云端恢复{name}。此角色仅在此设备上被删除。",

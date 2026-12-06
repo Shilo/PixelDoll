@@ -4269,9 +4269,6 @@
 		"cantDrawOnMoves": "Can't be drawn on moves yet"
 	},
 	"tips": {
-		"cloudSyncTitle": "Back up your characters",
-		"cloudSyncBody": "Your characters are saved in this browser. Cloud Sync helps you recover them if its site data is cleared.",
-		"cloudSyncAction": "Set up Cloud Sync",
 		"customizeTitle": "Dress up the demo",
 		"customizeBody": "Try on gear or export the **demo character** for your game. No PixelLab key needed.",
 		"gearTitle": "Try on gear",
@@ -4542,6 +4539,13 @@
 		"working": "Working with GitHub…"
 	},
 	"cloudSync": {
+		"reminder": {
+			"body": "Cloud Sync keeps a copy of your characters in your cloud account.",
+			"setup": "Set up",
+			"later": "Not now",
+			"stop": "Don’t remind me",
+			"enable": "Show Cloud Sync reminders again"
+		},
 		"downloaded": "Items downloaded this sync: {count}",
 		"uploaded": "Files uploaded this sync: {count}",
 		"restoredLocalDeletion": "Restored {name} from the cloud. It was deleted on this device only.",

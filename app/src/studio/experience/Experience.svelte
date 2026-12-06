@@ -9,7 +9,6 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { contextMenu } from '../../lib/input/contextMenu.ts';
-	import { SYNC_CONFIG } from '../../lib/sync/config.ts';
 	import Toolbar from '../Toolbar.svelte';
 	import { openSettings, settingsNavigation } from '../settingsNavigation.svelte.ts';
 	import CharacterActions from '../CharacterActions.svelte';
@@ -170,8 +169,6 @@
 	const name = $derived(characterName());
 	const query = $derived(search);
 	const saved = $derived(store.projects.filter((p) => !p.dev));
-	const { dropboxAppKey, tokenEndpoint, googleClientId, githubClientId } = SYNC_CONFIG;
-	const cloudConfigured = dropboxAppKey || (tokenEndpoint && (googleClientId || githubClientId));
 	const allPending = $derived(
 		creates.filter(
 			(run) =>
@@ -1132,14 +1129,6 @@
 						>
 					</CharacterActions>
 				{/each}
-				{#if !workspaceCopy && cloudConfigured && saved.every((p) => p.demo)}
-					<button
-						class="bu-action btn"
-						data-variant="outline"
-						onclick={() => openSettings('cloud', 'cloud-sync')}
-						>{openerLabel(t('cloudSync.title'))}</button
-					>
-				{/if}
 			</div>
 			<button
 				class="bu-action customize-action"

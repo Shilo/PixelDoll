@@ -75,6 +75,8 @@
 	import { WifiOff } from './icons.ts';
 	import { PRE_RELEASE, PREVIEW_NOTICE } from './previewNotice.ts';
 	import Toast from './Toast.svelte';
+	import { canRemindAboutCloudSync } from './cloudSyncReminder.svelte.ts';
+	import { showCloudSignInRecovery } from './cloudSyncAttention.svelte.ts';
 	import ReportDialog from './ReportDialog.svelte';
 	import { reportDialog } from './report.svelte.ts';
 	import LibraryBackupButton from './LibraryBackupButton.svelte';
@@ -137,6 +139,15 @@
 		return () => window.removeEventListener('beforeunload', warn);
 	});
 
+	let cloudReminderReady = $state(false);
+	const cloudReminder = $derived(
+		cloudReminderReady &&
+			!doc.loading &&
+			(experience.screen === 'characters' || experience.mode === 'preview') &&
+			store.projects.some((project) => !project.demo && !project.dev) &&
+			canRemindAboutCloudSync()
+	);
+
 	// once on mount (an $effect would re-run on every state it reads, e.g. the theme)
 	onMount(() => {
 		document.documentElement.dataset.app = 'studio';
@@ -153,12 +164,8 @@
 			};
 		const previousSignInContextMissing = studioHooks.signInContextMissing;
 		studioHooks.signInContextMissing = () => {
-			toast(message('cloudSync.signInContextMissing'), {
-				tone: 'warning',
-				duration: 0,
-				actionLabel: message('cloudSync.title'),
-				action: () => openSettings('cloud', 'cloud-sync')
-			});
+			showCloudSignInRecovery();
+			openSettings('cloud', 'cloud-sync');
 		};
 		const off = initUi();
 		const stopTabGuidance = trackTabGuidance();
@@ -225,6 +232,7 @@
 			if (!listed)
 				return startupFailed(new Error('Your saved characters could not be read.'), true);
 			startupResumed();
+			cloudReminderReady = true;
 			// Once startup is done, fetch the on-demand code so it keeps working if the connection drops or a deploy replaces its
 			// files. Production only: the dev server would transform every module on each page load. lazy() logs failures.
 			if (import.meta.env.PROD)
@@ -613,7 +621,7 @@
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
 		</div>{/if}
-	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast />{/if}
+	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast {cloudReminder} />{/if}
 
 	{#if ui.sheet === 'inspect'}<Lazy load={parts.notes} />{/if}
 	{#if ui.sheet === 'connect'}<Lazy load={parts.connect} />{/if}
