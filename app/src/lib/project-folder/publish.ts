@@ -176,6 +176,8 @@ export async function planFolderFiles(
 	};
 }
 
+type DiskPlan = Awaited<ReturnType<typeof planFolderFiles>>;
+
 /**
  * @param record PixelDoll's trusted record for this folder
  * @param overwrite conflicting paths the user approved replacing, each with the bytes they saw there
@@ -183,6 +185,8 @@ export async function planFolderFiles(
  *   swap may or may not have happened, so a crash there leaves it to the user), then the new hash after it, or the
  *   previous hash again (null: none) when the write failed before swapping. If recording fails, no further write
  *   starts; writes already under way finish and are recorded, each under its own PENDING mark.
+ * @param confirmPlan lets a bound publish recheck a read-only plan before returning the snapshot it can write, or
+ *   null to stop. Runs even when the first disk read would report blocked or unchanged.
  * @param proceed asked once the plan is ready, with the writes it will make, just before the first; false stops without writing (such as
  *   automatic updates having been turned off meanwhile).
  * @param manifest the path written after every other file (default manifest.json).
@@ -197,6 +201,7 @@ export async function publishFiles(
 		record: FolderRecord;
 		overwrite?: ReadonlyMap<string, string>;
 		onRecord: (path: string, hash: string | null) => Promise<void>;
+		confirmPlan?: (readPlan: () => Promise<DiskPlan>) => Promise<DiskPlan | null>;
 		proceed?: (writes: readonly PlanAction[]) => Promise<boolean>;
 		required?: (path: string) => boolean;
 		manifest?: string;
@@ -208,7 +213,10 @@ export async function publishFiles(
 	// Approved files not yet written, listed again if a later file pauses this publish.
 	let approved: PlanAction[] = [];
 	try {
-		const { bytes, next, disk, plan } = await planFolderFiles(target, files, o);
+		const readPlan = () => planFolderFiles(target, files, o);
+		const snapshot = await (o.confirmPlan ? o.confirmPlan(readPlan) : readPlan());
+		if (!snapshot) return { kind: 'stopped' };
+		const { bytes, next, disk, plan } = snapshot;
 		// Files already holding the export's bytes that PixelDoll did not write: still the user's, but worth offering.
 		const matching = plan.actions.filter((a) => a.kind === 'foreign');
 		if (plan.conflicts.length) return { kind: 'blocked', conflicts: plan.conflicts, matching };

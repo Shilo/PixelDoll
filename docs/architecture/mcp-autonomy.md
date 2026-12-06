@@ -55,7 +55,7 @@ The catalog has **68 tool definitions**. Read the [machine-readable input schema
 |  29 | `link_pixellab_character`     | `characterId`, `pixelLabId`             | Verify local and provider artwork before linking the saved character. Replacement is explicit.                                                                                |
 |  30 | `import_local_character`      | None                                    | Import from an approved folder or desktop picker. Select Wardrobe items and supported State or Move sources with the inspected checksum. Retry a folder import with the exact request ID and arguments to recover its original result. |
 |  31 | `get_project_folder`          | `characterId`                           | Inspect the existing linked folder for the open character.                                                                                                                    |
-|  32 | `publish_project_folder`      | `characterId`, `linkedAt`               | Publish through an existing folder grant. A disk conflict requires Studio today.                                                                                              |
+|  32 | `publish_project_folder`      | `characterId`, `linkedAt`, `planId`     | Verify and apply an exact saved export through an existing folder grant. A disk conflict requires Studio. |
 |  33 | `share_media`                 | `format`                                | Prepare and save PNG or GIF through a supported desktop picker.                                                                                                               |
 |  34 | `list_shared_items`           | None                                    | Discover wardrobe items that may fit the open character.                                                                                                                      |
 |  35 | `preview_shared_item`         | `characterId`, `candidateId`            | Show one exact shared candidate as a temporary preview.                                                                                                                       |
@@ -91,7 +91,7 @@ The catalog has **68 tool definitions**. Read the [machine-readable input schema
 |  65 | `review_stopped_move`         | `characterId`, `activityId` | Inspect cached body frames and remaining checks, or saved equipment coverage and counts of retained completed POST records by target-item provenance, for a settled stopped run owned by this connection. Review is local and read-only. |
 |  66 | `keep_stopped_move`           | `characterId`, `activityId`, `reviewId` | Save only the reviewed cached body without a provider request. The original receipt retains its charge history. |
 |  67 | `set_item_follow`             | `characterId`, `itemId`, `mode` | Set how a fitted Wardrobe item fills missing frames from its joint, or inherit the category default. Report the setting and saved status. |
-|  68 | `plan_project_folder_publish` | `characterId`, `linkedAt` | Compare the current saved export with the owner-linked folder. Return counts and bounded paths and conflicts through the same disk planner used to publish. |
+|  68 | `plan_project_folder_publish` | `characterId`, `linkedAt` | Compare the saved export with the owner-linked folder. Return counts, bounded paths and conflicts, and a single-use same-session ID for a safe plan. |
 
 ## Workflow coverage and proposed tools
 

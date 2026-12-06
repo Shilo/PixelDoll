@@ -107,6 +107,8 @@ test('publish and plan discovery require folder support while folder status rema
 		characterId: 'hero',
 		linkedAt: '2026-12-03T00:00:00.000Z 6f0bcb7a-0fda-4a87-91d6-a4cc2e86e0e8'
 	};
+	const input = (name: string) =>
+		name === 'publish_project_folder' ? { ...args, planId: 'abc' } : args;
 	for (const transport of transports) {
 		const names = listTools(transport).map(({ name }) => name);
 		expect(names).toContain(inspect);
@@ -117,7 +119,8 @@ test('publish and plan discovery require folder support while folder status rema
 		}
 	}
 	for (const name of folderPublishTools)
-		expect(assertToolSupported('desktop', name, args).name).toBe(name);
+		expect(assertToolSupported('desktop', name, input(name)).name).toBe(name);
+	expect(() => assertToolSupported('desktop', 'publish_project_folder', args)).toThrow('planId');
 	vi.stubGlobal('isSecureContext', true);
 	vi.stubGlobal('showDirectoryPicker', vi.fn());
 	for (const name of folderPublishTools)
@@ -138,8 +141,10 @@ test('publish and plan discovery require folder support while folder status rema
 	).not.toHaveProperty('requestId');
 	for (const transport of transports) {
 		for (const name of folderPublishTools) {
-			expect(listTools(transport).map((tool) => tool.name)).toContain(name);
-			expect(assertToolSupported(transport, name, args).name).toBe(name);
+			const session = transport === 'desktop' || transport === 'assistant';
+			expect(listTools(transport).some((tool) => tool.name === name)).toBe(session);
+			if (session) expect(assertToolSupported(transport, name, input(name)).name).toBe(name);
+			else expect(() => assertToolSupported(transport, name, input(name))).toThrow('unavailable');
 		}
 	}
 	expect(

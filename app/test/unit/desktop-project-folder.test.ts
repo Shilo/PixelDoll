@@ -75,6 +75,8 @@ vi.mock('../../src/lib/project-folder/links.ts', () => ({
 
 const sprite = 'sprite.png';
 const exported = (look: string) => ({ kind: 'requested', entries: files({ [sprite]: look }) });
+const preview = 'plan_project_folder_publish';
+const publish = 'publish_project_folder';
 
 beforeEach(() => {
 	vi.resetModules();
@@ -193,9 +195,19 @@ async function agentStudio(engine: FolderLink['engine'] = 'generic') {
 	const call = (
 		name: string,
 		args: Record<string, unknown> = { characterId: 'hero', linkedAt: hero.link.linkedAt },
-		signal?: AbortSignal
-	) => folderTools[name](args, signal ?? new AbortController().signal);
-	return { api, call, hero, links, records };
+		signal?: AbortSignal,
+		session = 'session-a'
+	) => folderTools[name](args, signal ?? new AbortController().signal, session);
+	const review = async () => {
+		const { data } = await call(preview);
+		expect(data).toHaveProperty('planId', expect.any(String));
+		return {
+			characterId: 'hero',
+			linkedAt: hero.link.linkedAt,
+			planId: (data as { planId: string }).planId
+		};
+	};
+	return { api, call, hero, links, records, review };
 }
 
 it('reports the open character’s link without handing the agent any path or grant', async () => {
@@ -218,7 +230,7 @@ it('reports the open character’s link without handing the agent any path or gr
 it('says plainly when the browser cannot publish or nothing is linked', async () => {
 	const { call, links } = await agentStudio();
 	links.delete('hero');
-	await expect(call('publish_project_folder')).resolves.toMatchObject({
+	await expect(call(preview)).resolves.toMatchObject({
 		data: { result: 'not_linked' }
 	});
 	await expect(call('get_project_folder')).resolves.toMatchObject({ data: { linked: false } });
@@ -227,7 +239,7 @@ it('says plainly when the browser cannot publish or nothing is linked', async ()
 it('reports unsupported when this browser cannot write folders', async () => {
 	support.value = 'unsupported';
 	const { call } = await agentStudio();
-	await expect(call('publish_project_folder')).resolves.toMatchObject({
+	await expect(call(preview)).resolves.toMatchObject({
 		data: { result: 'unsupported' }
 	});
 	await expect(call('get_project_folder')).resolves.toMatchObject({ data: { supported: false } });
@@ -239,18 +251,31 @@ it('only acts on the open character it is named for, and on the link it was show
 		code: 'invalid'
 	});
 	await expect(call('get_project_folder', {})).rejects.toMatchObject({ code: 'invalid' });
-	await expect(
-		call('publish_project_folder', { characterId: 'hero', linkedAt: 'old-link' })
-	).rejects.toMatchObject({ code: 'not_found' });
+	await expect(call(preview, { characterId: 'hero', linkedAt: 'old-link' })).rejects.toMatchObject({
+		code: 'not_found'
+	});
 	expect(hero.disk.text(sprite)).toBeNull();
 });
 
 it('reports what it wrote, then that nothing changed', async () => {
-	const { call, hero } = await agentStudio();
-	const first = await call('publish_project_folder');
-	expect(first.data).toMatchObject({ result: 'completed', written: 1 });
+	const { call, hero, review } = await agentStudio();
+	studio.buildExport.mockImplementation(async (_, { look, exportedAt }) => ({
+		kind: 'requested',
+		entries: files({
+			[sprite]: look.items.hat,
+			'manifest.json': JSON.stringify({ export: { exportedAt } })
+		})
+	}));
+	const request = await review();
+	const time = studio.buildExport.mock.lastCall?.[1].exportedAt as string;
+	expect(typeof time).toBe('string');
+	studio.doc.items = { hat: 'live-preview' };
+	const first = await call(publish, request);
+	expect(first.data).toMatchObject({ result: 'completed', written: 2 });
 	expect(hero.disk.text(sprite)).toBe('hero');
-	await expect(call('publish_project_folder')).resolves.toMatchObject({
+	expect(hero.disk.text('manifest.json')).toBe(JSON.stringify({ export: { exportedAt: time } }));
+	expect(studio.prepareWorkspaceExport).not.toHaveBeenCalled();
+	await expect(call(publish, await review())).resolves.toMatchObject({
 		data: { result: 'unchanged', written: 0 }
 	});
 });
@@ -380,30 +405,31 @@ it('previews the same folder plan as publish, bound to saved edits and the exact
 	])
 		expect(untouched).not.toHaveBeenCalled();
 
-	studio.doc.items = { hat: 'hero' };
-	await expect(call('publish_project_folder')).resolves.toMatchObject({
-		data: { result: 'conflict', conflicts: { total: 2, files: expectedConflicts } }
+	await expect(call(publish)).resolves.toMatchObject({
+		data: { result: 'stale_plan' }
 	});
 });
 
 it('leaves a file the user changed, reporting its hash and path but not its contents', async () => {
 	const { call, hero } = await agentStudio();
 	hero.disk.set(sprite, 'my own sprite');
-	const { data } = await call('publish_project_folder');
+	const { data } = await call(preview);
 	expect(data).toMatchObject({
 		result: 'conflict',
-		conflicts: { total: 1, files: [{ path: 'hero/sprite.png', reason: 'not-ours' }] }
+		files: [{ path: 'hero/sprite.png', reason: 'not-ours' }]
 	});
-	const found = (data as { conflicts: { files: { found: string }[] } }).conflicts.files[0].found;
+	expect(data).not.toHaveProperty('planId');
+	const found = (data as { files: { found: string }[] }).files[0].found;
 	expect(found).toMatch(/^[0-9a-f]{64}$/);
 	expect(JSON.stringify(data)).not.toContain('my own sprite');
 	expect(hero.disk.text(sprite)).toBe('my own sprite');
 });
 
 it('asks the user to reconnect instead of asking the browser for access', async () => {
-	const { call, hero } = await agentStudio();
-	hero.queryPermission.mockResolvedValue('prompt');
-	await expect(call('publish_project_folder')).resolves.toMatchObject({
+	const { call, hero, review } = await agentStudio();
+	const request = await review();
+	hero.queryPermission.mockResolvedValueOnce('granted').mockResolvedValueOnce('prompt');
+	await expect(call(publish, request)).resolves.toMatchObject({
 		data: { result: 'reconnect' }
 	});
 	expect(
@@ -413,7 +439,8 @@ it('asks the user to reconnect instead of asking the browser for access', async 
 });
 
 it('runs its own publish after a running one, never merged with it', async () => {
-	const { api, call, hero } = await agentStudio();
+	const { api, call, hero, review } = await agentStudio();
+	const request = await review();
 	hero.disk.set(sprite, 'my own sprite');
 	let release!: () => void;
 	const hold = new Promise<void>((resolve) => (release = resolve));
@@ -427,7 +454,7 @@ it('runs its own publish after a running one, never merged with it', async () =>
 	const studioPublish = api.publishProjectFolder();
 	await building;
 	// The user approves replacing exactly what they saw while the agent's call is already waiting.
-	const agent = call('publish_project_folder');
+	const agent = call(publish, request);
 	const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('my own sprite'));
 	const found = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
 	const approval = api.publishProjectFolder(new Map([['hero/sprite.png', found]]));
@@ -436,42 +463,144 @@ it('runs its own publish after a running one, never merged with it', async () =>
 	await approval;
 	// The approval replaced the file for the user; the agent's own request still reports itself.
 	expect(hero.disk.text(sprite)).toBe('hero');
-	const result = (await agent).data as { result: string };
-	expect(['unchanged', 'completed']).toContain(result.result);
+	await expect(agent).resolves.toMatchObject({ data: { result: 'stale_plan' } });
 	expect(studio.buildExport.mock.calls.length).toBeGreaterThanOrEqual(2);
 });
 
 it('stops before the first write when the call is canceled', async () => {
-	const { call, hero } = await agentStudio();
+	const { call, hero, review } = await agentStudio();
+	const request = await review();
 	const controller = new AbortController();
-	studio.buildExport.mockImplementation(
-		async (_: unknown, o: { look: { items: { hat: string } } }) => {
-			controller.abort();
-			return exported(o.look.items.hat);
-		}
-	);
-	await expect(
-		call(
-			'publish_project_folder',
-			{ characterId: 'hero', linkedAt: 'link-hero' },
-			controller.signal
-		)
-	).rejects.toMatchObject({
+	hero.queryPermission.mockResolvedValueOnce('granted').mockImplementationOnce(async () => {
+		controller.abort();
+		return 'granted';
+	});
+	await expect(call(publish, request, controller.signal)).rejects.toMatchObject({
 		code: 'canceled'
 	});
+	await expect(call(publish, request)).resolves.toMatchObject({ data: { result: 'stale_plan' } });
 	expect(hero.disk.text(sprite)).toBeNull();
+	expect(studio.updateLink).not.toHaveBeenCalled();
+	expect(studio.recordWritten).not.toHaveBeenCalled();
 });
 
 it('reports a link the user replaced meanwhile instead of publishing into it', async () => {
-	const { call, hero, links } = await agentStudio();
+	const { call, hero, links, review } = await agentStudio();
+	const request = await review();
 	studio.buildExport.mockImplementation(
 		async (_: unknown, o: { look: { items: { hat: string } } }) => {
 			links.set('hero', { ...hero.link, linkedAt: 'replacement' });
 			return exported(o.look.items.hat);
 		}
 	);
-	await expect(call('publish_project_folder')).resolves.toMatchObject({
+	await expect(call(publish, request)).resolves.toMatchObject({
 		data: { result: 'link_changed' }
 	});
 	expect(hero.disk.text(sprite)).toBeNull();
 });
+
+it('only accepts the same session and consumes its successful plan once', async () => {
+	const { call, hero, review } = await agentStudio();
+	const request = await review();
+	await expect(call(publish, request, undefined, 'session-b')).resolves.toMatchObject({
+		data: { result: 'stale_plan' }
+	});
+	expect(hero.create).not.toHaveBeenCalled();
+	await expect(call(publish, request)).resolves.toMatchObject({ data: { result: 'completed' } });
+	await expect(call(publish, request)).resolves.toMatchObject({ data: { result: 'stale_plan' } });
+});
+
+it('refuses an expired plan without creating files', async () => {
+	const { call, hero, review } = await agentStudio();
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+	try {
+		const request = await review();
+		clock.mockReturnValue(5 * 60_000);
+		await expect(call(publish, request)).resolves.toMatchObject({ data: { result: 'stale_plan' } });
+		expect(hero.create).not.toHaveBeenCalled();
+	} finally {
+		clock.mockRestore();
+	}
+});
+
+it.each(['settings', 'saved outfit', 'Play roles', 'disk', 'ownership', 'keeps', 'floor'] as const)(
+	'refuses %s drift before any export or bookkeeping writes',
+	async (change) => {
+		const { call, hero, records, review } = await agentStudio('godot');
+		const { runtimeRevision } = await import('../../src/lib/export/export.ts');
+		const revision = runtimeRevision('godot')!;
+		const key = runtimeKey(hero.link.destinationId, 'godot');
+		studio.buildExport.mockImplementation(async (_, { look, roles }) => ({
+			...exported(`${look.items.hat}${roles?.idle?.[0]?.clip ?? ''}`),
+			bundle: { engine: 'godot', revision, files: files({ 'runtime.gd': 'runtime' }) }
+		}));
+		const { exportPlayRoles } = await import('../../src/studio/experience/liveViews.ts');
+		const request = await review();
+		switch (change) {
+			case 'settings':
+				studio.readExportSettings.mockResolvedValueOnce({}).mockResolvedValue({ fps: 30 });
+				break;
+			case 'saved outfit':
+				studio.readCharacterForExport.mockImplementationOnce(async (id) => {
+					const original = await studio.readCharacterForExport(id);
+					studio.readCharacterForExport.mockResolvedValue({
+						...original,
+						current: { items: { hat: 'new look' }, variants: {} }
+					});
+					return original;
+				});
+				break;
+			case 'Play roles':
+				vi.mocked(exportPlayRoles).mockReturnValue({
+					idle: [{ clip: 'new-idle', directions: ['south'] }]
+				});
+				break;
+			case 'disk':
+				studio.readExportSettings
+					.mockImplementationOnce(async () => ({}))
+					.mockImplementationOnce(async () => {
+						hero.disk.set(sprite, 'owner sprite');
+						return {};
+					});
+				break;
+			case 'ownership':
+				records.set(`${hero.link.characterId}:${hero.link.linkedAt}`, {
+					written: { 'previous.png': await sha256('owned') },
+					kept: []
+				});
+				break;
+			case 'keeps':
+				records.set(key, { written: {}, kept: ['runtime.gd'] });
+				break;
+			case 'floor':
+				studio.readFloor.mockResolvedValueOnce(0).mockResolvedValue(revision);
+				break;
+		}
+		await expect(call(publish, request)).resolves.toMatchObject({ data: { result: 'stale_plan' } });
+		expect(hero.disk.text(sprite)).toBe(change === 'disk' ? 'owner sprite' : null);
+		for (const write of [
+			hero.create,
+			hero.write,
+			studio.recordWritten,
+			studio.updateLink,
+			studio.setKept,
+			studio.raiseFloor
+		])
+			expect(write).not.toHaveBeenCalled();
+	}
+);
+
+it.each(['subfolder', 'handle'] as const)(
+	'refuses a changed %s on the same link ID',
+	async (field) => {
+		const { call, hero, links, review } = await agentStudio();
+		const request = await review();
+		const other = destination('mage', 'generic');
+		links.set('hero', { ...hero.link, [field]: other.link[field] });
+		await expect(call(publish, request)).resolves.toMatchObject({
+			data: { result: 'link_changed' }
+		});
+		for (const write of [hero.create, other.create, studio.recordWritten, studio.updateLink])
+			expect(write).not.toHaveBeenCalled();
+	}
+);

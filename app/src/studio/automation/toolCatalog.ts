@@ -30,6 +30,8 @@ const sessionControls = new Set([
 	'request_budget'
 ]);
 
+const folderPublishTools = new Set(['publish_project_folder', 'plan_project_folder_publish']);
+
 const needsSession = new Set([
 	...sessionControls,
 	'create_character',
@@ -72,8 +74,10 @@ function index(tools: CatalogTool[]) {
 
 const desktop = catalog as CatalogTool[];
 const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(withoutNativeDelivery);
-// Browser calls have no trusted conversation ID. WebMCP asks inside each paid call.
-const browser = index(assistant.filter(({ name }) => !needsSession.has(name)));
+// Browser and WebMCP callers have no trusted conversation ID. WebMCP asks inside each paid call.
+const browser = index(
+	assistant.filter(({ name }) => !needsSession.has(name) && !folderPublishTools.has(name))
+);
 const webmcpDescriptions: Partial<Record<string, string>> = {
 	create_item_variations: 'Price and generate Try On wardrobe previews. Use dryRun first.',
 	finish_item_variation:
@@ -84,7 +88,7 @@ const catalogByTransport = {
 	assistant: index(assistant),
 	webmcp: index(
 		assistant
-			.filter(({ name }) => !sessionControls.has(name))
+			.filter(({ name }) => !sessionControls.has(name) && !folderPublishTools.has(name))
 			.map((tool) =>
 				needsSession.has(tool.name)
 					? {
@@ -106,8 +110,7 @@ function canUseIntakeFolder(nativeImport: boolean) {
 
 function canDiscover(name: string, nativeImport = false) {
 	if (name === 'inspect_local_character_zip') return canUseIntakeFolder(nativeImport);
-	if (name === 'publish_project_folder' || name === 'plan_project_folder_publish')
-		return supportsFolderPublishing();
+	if (folderPublishTools.has(name)) return supportsFolderPublishing();
 	return true;
 }
 
