@@ -174,6 +174,8 @@ The full browser run on the preceding merged application passed 541 of 547 cases
 
 An isolated package from `805d0320b` passed nine native folder tests on Debian 12.15, including the Unix stale-directory-handle check. The package SHA-256 was `39225a90ec42bef8543a868052b9ec44b7e500489d7348dfd8d5c5100f2ec6da`. Raw MCP probes in the network-disconnected container staged copies of both executables in writable fixture roots and verified them against the package bytes. A second launch in the same D-Bus session timed out. Its probe passed in a fresh session. With separate fixture grants, the ZIP round trip imported only the Steel helmet, omitted the Red cape from the manifest, and verified the 59,320-byte Godot ZIP and exact replay. The backup probe verified the private ZIP and its exact replay, refused delivery with only an ordinary Export grant, and refused replay after the backup grant record was removed. Uninstall removed the installed binaries and desktop entry. These checks used fixture grants and left the packaged graphical approval flow untested.
 
+The same `805d0320b` Debian artifact also installed from scratch on Ubuntu 24.04.5 in a fresh container. Apt resolved its dependencies, both binaries were executable, and uninstall removed the binaries and desktop entry. The Ubuntu check covered package installation and removal. The graphical first-run check remains open for the production package.
+
 ### Not verified
 
 - The production installer in a fresh Windows profile with WebView2 bootstrap, SmartScreen, shortcuts, downgrades, WiX migration, and display scaling. The NSIS runs used a separate test identifier and the installed WebView2 runtime.
