@@ -158,6 +158,12 @@ The final app check passed. Vitest passed 4,192 tests, with four expected failur
 - OpenCode 2.2.6 independently cold-started the installed Studio in hidden mode and ran `render_frames` once. Its deterministic localhost inference fixture received a 574 × 146 PNG. OpenCode advertised `skill` despite the fixture's deny rule and did not call it. The Linux CLI came from the official release archive, verified against its published SHA-256 before the run. Removing the Debian package removed both installed binaries and the desktop entry. The container's document portal failed to mount. [OpenCode 2.2.6 release](https://github.com/anomalyco/opencode/releases/tag/v2.2.6)
 - macOS qualification is deferred indefinitely. Linux Wayland, network-backed folder access, and public-package qualification remain open.
 
+### Merged Windows candidate
+
+The local candidate at `5a73e3ccc` integrates main through `fa05e69b9`. Its Pages policy permits both Desktop IPC and the Cloud Sync token endpoint. The hosted Windows fixture verified offline startup, a hosted release update, and recovery in the same MCP session. The isolated WebView2 fixture quoted the missing south-facing Cross punch equipment for a copied character with a synthetic Standing design, returned the generation cap, and refused a mismatched quote without a provider request. That test seed was committed afterward in `58ae72041`. The backup scenario restored the previewed snapshot after the ZIP was replaced and refused a separate restore after the grant was revoked. Both Windows fixtures passed.
+
+The candidate passed `npm run check` before the Windows build. Vitest reported 5,037 passed, four expected failures, and 12 skips. The earlier integration snapshot at `1237b0b73` passed 542 of 547 browser cases in its full run. The five failed cases passed on a one-worker rerun in the candidate checkout. The Windows runs used test isolation and mocked provider responses. Public installation, signing, production updates, and the equivalent merged-build Linux checks remain open.
+
 ### Not verified
 
 - The production installer in a fresh Windows profile with WebView2 bootstrap, SmartScreen, shortcuts, downgrades, WiX migration, and display scaling. The NSIS runs used a separate test identifier and the installed WebView2 runtime.
