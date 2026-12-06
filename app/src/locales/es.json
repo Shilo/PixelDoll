@@ -4544,6 +4544,7 @@
 		"approveRequestTitle": "¿Aprobar esta solicitud de PixelLab?",
 		"controlTitle": "¿Permitir que una app de IA gestione un trabajo anterior?",
 		"controlWork": "Trabajo sin terminar: «{name}»",
+		"controlReview": "Pendiente de revisión: «{name}»",
 		"controlScope": "{app} se volvió a conectar y pide revisar, conservar, descartar o detener solo este trabajo. Conservar los fotogramas ya creados es gratis. No se concede presupuesto: cualquier gasto nuevo en PixelLab sigue necesitando tu aprobación.",
 		"controlAllow": "Permitir",
 		"requestFrom": "Solicitud de {app}",

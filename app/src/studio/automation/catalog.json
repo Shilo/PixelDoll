@@ -1239,7 +1239,7 @@
 	{
 		"name": "accept_draft",
 		"title": "Accept item draft",
-		"description": "Save a finished item draft in review to its character (worn when that character is open). Inspect the draft first for its candidateId. A matching candidateId confirms the draft and its automated checks, not that you saw the art: report a visual review only if inspect_item reported imageDelivery.status delivered.",
+		"description": "Save a finished item draft in review to its character (worn when that character is open). Inspect the draft first for its candidateId. A draft an earlier connection started needs request_operation_control first. A matching candidateId confirms the draft and its automated checks, not that you saw the art: report a visual review only if inspect_item reported imageDelivery.status delivered.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "draftId", "candidateId"],
@@ -2454,7 +2454,7 @@
 	{
 		"name": "review_state",
 		"title": "Review a generated State",
-		"description": "Show a State from create_state beside its source frame, per direction, with the candidateId accept_state needs. Free and read-only.",
+		"description": "Show a State from create_state beside its source frame, per direction, with the candidateId accept_state needs. Free and read-only. A State an earlier connection started needs request_operation_control first.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2554,7 +2554,7 @@
 	{
 		"name": "review_item_fix",
 		"title": "Review an item fix",
-		"description": "Show an item fix from pose_equipment that ended in review: each frame as it is now beside the fixed one, with findings, failed views and the candidateId decide_item_fix needs. Free and read-only.",
+		"description": "Show an item fix from pose_equipment that ended in review: each frame as it is now beside the fixed one, with findings, failed views and the candidateId decide_item_fix needs. Free and read-only. A fix an earlier connection started needs request_operation_control first.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2813,7 +2813,7 @@
 	{
 		"name": "request_operation_control",
 		"title": "Request control of earlier work",
-		"description": "After reconnecting, ask the user in PixelDoll to let this connection manage one stopped, failed or unknown paid operation that an earlier connection started. Refused while it is queued or running: follow it with get_activity until it stops. Use its activityId and characterId from get_activity ids. Waits for the user's answer. On approval, cancel_operation, review_stopped_move, keep_stopped_move and dismiss_stopped_move accept it from this connection. Grants no budget, sends no provider requests, and keeps the receipt's charge history. Keeping cached frames is free; buying the unfinished work needs request_budget and a new start.",
+		"description": "After reconnecting, ask the user in PixelDoll to let this connection manage one paid operation an earlier connection started that stopped, failed, is unknown or waits in review. Refused while it is queued or running: follow it with get_activity until it stops. Use its activityId and characterId from get_activity or the refusal's next. Waits for the user's answer. On approval, cancel_operation, the stopped Move tools and the review tools (accept_draft, discard_draft, review_state, accept_state, discard_state, review_item_fix, decide_item_fix) accept it from this connection. Grants no budget, sends no provider requests, and keeps the receipt's charge history. Keeping cached frames is free; buying the unfinished work needs request_budget and a new start.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

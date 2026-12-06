@@ -4429,6 +4429,7 @@
 		"approveRequestTitle": "이 PixelLab 요청을 승인할까요?",
 		"controlTitle": "AI 앱이 이전 작업을 관리하도록 허용할까요?",
 		"controlWork": "완료되지 않은 작업: “{name}”",
+		"controlReview": "검토 대기 중: “{name}”",
 		"controlScope": "다시 연결된 {app} 앱이 이 작업에 한해 검토, 보관, 닫기 또는 중지를 요청해요. 이미 만든 프레임을 보관하는 것은 무료예요. 예산은 부여되지 않으므로 새 PixelLab 지출에는 여전히 승인이 필요해요.",
 		"controlAllow": "허용",
 		"requestFrom": "요청 앱 {app}",

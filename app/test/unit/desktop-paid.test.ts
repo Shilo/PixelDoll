@@ -19,7 +19,11 @@ import {
 	subscribeApproval,
 	type Approval
 } from '../../src/studio/automation/paid/approval.ts';
-import { GRANT_DURATION_MS, Grant } from '../../src/studio/automation/paid/ledger.ts';
+import {
+	GRANT_DURATION_MS,
+	Grant,
+	type StoredReceipt
+} from '../../src/studio/automation/paid/ledger.ts';
 import {
 	paidActivity,
 	paidBudget,
@@ -1674,6 +1678,112 @@ describe('desktop paid tools', () => {
 		await expect(requireDraftOwner(activityId, 'client-b')).rejects.toMatchObject({
 			message: expect.not.stringContaining('still running')
 		});
+	});
+
+	test('a reconnected connection decides a paid draft in review once the user approves control', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(async (options) => {
+			await options!.setTarget('sword-draft');
+			fixture.gens.push({
+				draft: { rigId: 'rig-fixture', spec: { id: 'sword-draft' } },
+				phase: 'review'
+			});
+			await new Promise<void>((resolve) => (finish = resolve));
+		});
+		const { data } = await paidTools.create_item(
+			await quoted('create_item', { requestId: crypto.randomUUID() }),
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		const args = { activityId, characterId: 'rig-fixture' };
+		const control = (session = 'client-b') =>
+			paidTools.request_operation_control(args, signal(), session, 'Agent B');
+		const receipt = () =>
+			Object.values(
+				fixture.records.get('studio-paid-receipts') as Record<string, StoredReceipt>
+			).find((row) => row.activityId === activityId)!;
+
+		// Running work keeps spending under its own approval, so it cannot change connections.
+		await vi.waitFor(() => expect(fixture.gens).toHaveLength(1));
+		await expect(control()).rejects.toMatchObject({ code: 'not_ready' });
+		expect(visible).toBeNull();
+		finish();
+		// The original chat ends, which ends its budget.
+		revokePaidSession('client-a');
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-b')).agentWork).toEqual([
+				expect.objectContaining({
+					activityId,
+					outcome: 'review',
+					ownedByThisConnection: false,
+					controlAction: expect.stringContaining(
+						`request_operation_control with activityId ${activityId}`
+					)
+				})
+			])
+		);
+
+		// The refusal points to control with the real activityId, never to Studio first.
+		const refusal = await requireDraftOwner(activityId, 'client-b').catch((error) => error);
+		expect(errorData(refusal)).toEqual({
+			code: 'needs_user',
+			error: expect.stringMatching(
+				new RegExp(`request_operation_control with activityId ${activityId}.*spends nothing`)
+			),
+			next: [
+				{
+					tool: 'request_operation_control',
+					why: expect.stringContaining('asks the user in PixelDoll and spends nothing'),
+					args
+				}
+			]
+		});
+		expect(refusal.message).not.toMatch(/Studio/);
+
+		// Another connection is refused after two declines; the connection that asks is not.
+		for (let refusals = 0; refusals < 2; refusals++) {
+			const asked = control('client-c');
+			await vi.waitFor(() => expect(visible).toMatchObject({ control: true, generations: 0 }));
+			expect(visible!.purpose).toEqual(
+				message('desktop.controlReview', { name: receipt().name ?? 'item' })
+			);
+			expect(answerApproval(visible!.id, false)).toBe(true);
+			await expect(asked).rejects.toMatchObject({ code: 'needs_user' });
+		}
+		await expect(control('client-c')).rejects.toMatchObject({
+			code: 'needs_user',
+			message: expect.stringContaining('twice')
+		});
+		expect(visible).toBeNull();
+		expect(receipt().owner).toBe(await sha256('client-a'));
+
+		const approved = control();
+		await vi.waitFor(() => expect(visible).toMatchObject({ control: true, generations: 0 }));
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await expect(approved).resolves.toMatchObject({
+			data: {
+				control: 'granted',
+				activityId,
+				outcome: 'review',
+				draftId: 'sword-draft',
+				budget: { active: false, remaining: 0 },
+				nextAction: expect.stringContaining('accept_draft')
+			}
+		});
+		expect(receipt().owner).toBe(await sha256('client-b'));
+		// accept_draft and discard_draft check this owner: the new connection decides, the old one no longer can.
+		await expect(requireDraftOwner(activityId, 'client-b')).resolves.toMatchObject({
+			reportedGenerations: expect.any(Number)
+		});
+		await expect(requireDraftOwner(activityId, 'client-a')).rejects.toMatchObject({
+			code: 'needs_user'
+		});
+		// No budget moved and nothing new was sent.
+		expect(await paidBudget('client-a')).toMatchObject({ active: false, remaining: 0 });
+		expect(await paidBudget('client-b')).toMatchObject({ active: false, remaining: 0 });
+		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 
 	test('complete equipment coverage needs provenance from the paid activity to count as saved', async () => {

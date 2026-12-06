@@ -218,6 +218,44 @@ test('failed work is priced again with what its receipt knows, and stopped forei
 	).toEqual(['get_activity']);
 });
 
+test('a review another connection owns points to control, and control leads to the free decision', () => {
+	const foreign = (kind: string, extra: Record<string, Json> = {}) => ({
+		agentWork: [
+			{
+				...(receipt({ kind: kind as Receipt['kind'], outcome: 'review' }) as object),
+				...extra,
+				ownedByThisConnection: false
+			}
+		] as Json[]
+	});
+	for (const [kind, extra] of [
+		['item', { draftId: 'sword' }],
+		['state', { stateId: 'happy' }],
+		['equipment', { moveId: 'slash' }]
+	] as const)
+		expect(nextSteps('get_activity', {}, foreign(kind, extra), all)).toEqual([
+			{
+				tool: 'request_operation_control',
+				why: expect.stringContaining('asks the user in PixelDoll and spends nothing'),
+				args: { activityId: 'paid:1', characterId: 'rig-1' }
+			}
+		]);
+	// Any connection may decide a move, so it needs no control.
+	expect(tools(nextSteps('get_activity', {}, foreign('move', { moveId: 'slash' }), all))).toEqual([
+		'render_frames'
+	]);
+	const granted = {
+		...(receipt({ kind: 'item', outcome: 'review', targetId: 'sword' }) as object),
+		control: 'granted'
+	} as Json;
+	expect(nextSteps('request_operation_control', {}, granted, all)).toEqual([
+		expect.objectContaining({
+			tool: 'inspect_item',
+			args: { characterId: 'rig-1', draftId: 'sword' }
+		})
+	]);
+});
+
 test('a saved item poses on the moves it lacks with real ids, then more pieces, then export', () => {
 	const missingCoverage = [
 		{ itemId: 'hat', moveId: 'walk', directions: ['south'] },
@@ -544,8 +582,11 @@ test('an item fix in review leads to review_item_fix, then decide_item_fix, then
 			why: expect.stringContaining('decide_item_fix')
 		})
 	]);
+	// Another connection's fix is decided here only after the user approves control.
 	const other = { ...(fix as object), ownedByThisConnection: false } as Json;
-	expect(tools(nextSteps('get_activity', {}, { matched: [other] }, all))).toEqual([]);
+	expect(tools(nextSteps('get_activity', {}, { matched: [other] }, all))).toEqual([
+		'request_operation_control'
+	]);
 	const reviewed = {
 		characterId: 'rig-1',
 		activityId: 'paid:1',

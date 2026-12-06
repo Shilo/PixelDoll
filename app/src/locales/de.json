@@ -4544,6 +4544,7 @@
 		"approveRequestTitle": "Diese PixelLab-Anfrage genehmigen?",
 		"controlTitle": "Einer KI-App frühere Arbeit überlassen?",
 		"controlWork": "Unfertige Arbeit: „{name}“",
+		"controlReview": "Wartet auf Prüfung: „{name}“",
 		"controlScope": "{app} hat sich neu verbunden und möchte nur diese Arbeit prüfen, behalten, verwerfen oder stoppen. Bereits erstellte Frames zu behalten ist kostenlos. Es wird kein Budget gewährt: Neue PixelLab-Ausgaben brauchen weiterhin deine Genehmigung.",
 		"controlAllow": "Erlauben",
 		"requestFrom": "Anfragende App: {app}",

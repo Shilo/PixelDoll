@@ -53,6 +53,8 @@ const MAX_STEPS = 4;
 /** The longest wait per get_activity call that common MCP clients finish before their own tool timeout. */
 export const WAIT_SECONDS = 25;
 const LIVE = new Set(['running', 'queued', 'submitting']);
+/** Reviews whose decision tools accept only the connection that owns the paid work. */
+const OWNED_REVIEWS = new Set(['item', 'state', 'equipment']);
 
 function show(characterId: string | undefined, extra: Data = {}): NextStep {
 	return {
@@ -395,16 +397,18 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		const move = str(entry.moveId) ?? str(entry.move);
 		const outcome = entry.outcome;
 		const retry = PAID_BY_KIND[String(entry.kind)];
-		// Only stopped work changes connections; running work from an earlier connection is followed with get_activity.
+		// Only settled work changes connections; running work from an earlier connection is followed with get_activity.
+		// Moves and Try On looks in review need no control: any connection may decide them.
+		const review = outcome === 'review' && OWNED_REVIEWS.has(String(entry.kind));
 		if (
 			entry.ownedByThisConnection === false &&
 			str(entry.activityId) &&
 			characterId &&
-			['stopped', 'unknown', 'failed'].includes(String(outcome))
+			(review || ['stopped', 'unknown', 'failed'].includes(String(outcome)))
 		)
 			steps.push({
 				tool: 'request_operation_control',
-				why: 'An earlier connection started this and it stopped. If this AI app started it, ask the user to let this connection manage it.',
+				why: `${review ? 'An earlier connection started this and it waits for review.' : 'An earlier connection started this and it stopped.'} If this AI app started it, ask for control: this asks the user in PixelDoll and spends nothing.`,
 				args: { activityId: entry.activityId!, characterId }
 			});
 		else if (entry.ownedByThisConnection === false && LIVE.has(String(outcome))) continue;
@@ -565,6 +569,8 @@ export function nextSteps(
 	else if (tool === 'export_character') steps = exported(data, characterId);
 	else if (PAID.has(tool)) steps = paid(tool, input, data, has);
 	else if (tool === 'get_activity') steps = activity(data, has, delivery);
+	else if (tool === 'request_operation_control' && data.outcome === 'review')
+		steps = activity({ agentWork: [data] }, has, delivery);
 	else if (tool === 'request_budget' && data.answer === 'pending' && str(data.activityId))
 		steps = [
 			{
