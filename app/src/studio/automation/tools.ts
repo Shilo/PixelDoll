@@ -47,6 +47,10 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'inspect_try_on_candidate':
 		case 'accept_try_on_candidate':
 			return import('./tryOnTools.ts').then(({ tryOnTools }) => tryOnTools[name]);
+		case 'review_state':
+		case 'accept_state':
+		case 'discard_state':
+			return import('./stateTools.ts').then(({ stateTools }) => stateTools[name]);
 		case 'restore_library_backup':
 			return import('./backupTools.ts').then(({ restoreLibraryBackup }) => restoreLibraryBackup);
 		case 'prepare_character_reference':

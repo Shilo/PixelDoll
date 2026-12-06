@@ -173,9 +173,9 @@ import {
 import { live, queue, queueOwnershipYield, type JobRec } from '../lib/pixellab/queue.ts';
 import { itemJobs } from './itemJobs.ts';
 import { mirroredMove, type ElsewhereMove } from './elsewhereMove.ts';
-import { appearanceBatchScope, stateBatchScope } from '../lib/pixellab/activity.ts';
+import { appearanceBatchScope } from '../lib/pixellab/activity.ts';
 import { appearanceReviewHold } from './appearanceSource.ts';
-import { stateAttempts } from './stateRecovery.ts';
+import { attemptBatchScope, stateAttempts } from './stateRecovery.ts';
 import {
 	activityStateMessage,
 	isGenerationCancellation,
@@ -6894,7 +6894,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 	const stateScopes = new Set(
 		projects.flatMap((value) =>
 			stateAttempts(value as StoredProject).flatMap((attempt) =>
-				attempt.plan.batches.map((_, index) => stateBatchScope(attempt.token, index))
+				attempt.plan.batches.map((_, index) => attemptBatchScope(attempt, index))
 			)
 		)
 	);

@@ -1,0 +1,387 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { LocalizedError } from '../../src/lib/message.ts';
+import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import {
+	answerApproval,
+	subscribeApproval,
+	type Approval
+} from '../../src/studio/automation/paid/approval.ts';
+import {
+	paidActivity,
+	paidTools,
+	revokePaidSession
+} from '../../src/studio/automation/paid/index.ts';
+import { stateOutcome } from '../../src/studio/automation/paid/stateOutcome.ts';
+
+const fixture = vi.hoisted(() => ({
+	records: new Map<string, unknown>(),
+	jobs: [] as Partial<JobRec>[],
+	app: { key: 'fake-credential', keyRejected: false, balance: null },
+	prepare: vi.fn(),
+	generate: vi.fn(),
+	authorize: vi.fn(),
+	defaultModel: 'pro',
+	characterId: 'rig-fixture'
+}));
+const { characterId } = fixture;
+
+vi.mock('../../src/lib/app.svelte.ts', () => ({
+	app: fixture.app,
+	getKeyRevision: () => 0
+}));
+vi.mock('../../src/lib/pixellab/queue.ts', () => ({
+	authorizePaidScope: fixture.authorize,
+	live: (job?: { state: string }) => job?.state === 'running' || job?.state === 'queued',
+	managedStateSubmitChildId: () => undefined,
+	queue: {
+		key: fixture.app.key,
+		role: 'leader',
+		snapshot: () => ({ jobs: fixture.jobs }),
+		subscribe: (listener: (snapshot: unknown) => void) => {
+			listener({});
+			return () => {};
+		}
+	}
+}));
+vi.mock('../../src/lib/store/db.ts', () => ({
+	get: async (_store: string, key: string) => structuredClone(fixture.records.get(key)),
+	update: async (_store: string, key: string, update: (value: unknown) => unknown) => {
+		const result = update(structuredClone(fixture.records.get(key)));
+		fixture.records.set(key, structuredClone(result));
+		return structuredClone(result);
+	}
+}));
+vi.mock('../../src/studio/state.svelte.ts', () => ({
+	paidStudioReady: () => true,
+	doc: { id: fixture.characterId },
+	openingProjectId: () => undefined,
+	creates: [],
+	gens: [],
+	moving: {}
+}));
+vi.mock('../../src/studio/moveActions.svelte.ts', () => ({
+	stateId: (name: string) => name.trim().toLowerCase()
+}));
+vi.mock('../../src/studio/creationSettings.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../src/studio/creationSettings.ts')>()),
+	openingCreationSettings: () => ({ model: fixture.defaultModel })
+}));
+vi.mock('../../src/studio/stateGeneration.ts', () => ({ prepareState: fixture.prepare }));
+vi.mock('../../src/studio/stateJobs.svelte.ts', () => ({ generateState: fixture.generate }));
+vi.mock('../../src/studio/stateGenerationSource.ts', () => ({
+	stateGenerationSource: () => ({
+		size: { width: 64, height: 64 },
+		version: 'source-1',
+		views: [{ direction: 'south' }, { direction: 'east' }, { direction: 'north' }]
+	})
+}));
+vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
+	const { AgentError } = await import('../../src/studio/automation/contract.ts');
+	const stub = () => ({ blocked: {} });
+	return {
+		characterPlan: stub,
+		itemPlan: stub,
+		movePlan: stub,
+		equipmentPlan: stub,
+		text: (value: unknown) => (typeof value === 'string' ? value.trim() : ''),
+		changed: () => new AgentError('The character or price changed. Review a new dry run.', 'busy'),
+		characterTarget: async (args: { characterId?: string }) => ({
+			id: args.characterId,
+			rec: {
+				manifest: {
+					name: 'Ranger',
+					rig: { animations: [{ id: 'default', frames: [{ cell: 0, ms: 100 }] }] }
+				}
+			},
+			project: {}
+		})
+	};
+});
+
+const facings = ['south', 'east', 'north'];
+/** Studio's quote for each model: Pro in one request, Pro Flash in one sheet, Pixen split in two requests. */
+const quotes: Record<string, { endpoint: string; batches: number; min: number; max: number }> = {
+	pro: { endpoint: '/create-character-state', batches: 1, min: 10, max: 20 },
+	'pro-flash': { endpoint: '/edit-image-pro-flash', batches: 1, min: 6, max: 6 },
+	pixen: { endpoint: '/edit-image-pixen', batches: 2, min: 2, max: 2 }
+};
+function prepared(model: string, sourceVersion = 'source-1') {
+	const { endpoint, batches, min, max } = quotes[model];
+	return {
+		projectId: characterId,
+		id: 'angry',
+		model,
+		sourceVersion,
+		keyRevision: 0,
+		plan: {
+			kind: 'ready',
+			endpoint,
+			batches:
+				batches === 1
+					? [{ facingIds: facings }]
+					: [{ facingIds: ['south'] }, { facingIds: ['east', 'north'] }]
+		},
+		cost: { kind: 'estimate', minGenerations: min, maxGenerations: max },
+		unmeasured: true
+	};
+}
+
+const signal = () => new AbortController().signal;
+const args = { characterId, name: 'Angry', prompt: 'Arms crossed, scowling' };
+async function create(
+	extra: Record<string, unknown> = {},
+	requestId = 'f5c8a3b2-6d4e-4f1a-9b7c-2e3d4c5b6a71'
+) {
+	const input: Record<string, unknown> = { requestId, ...args, ...extra };
+	if (input.dryRun !== true && !('expectedQuote' in input)) {
+		const { data } = await paidTools.create_state({ ...input, dryRun: true }, signal(), 'client-a');
+		input.expectedQuote = (data as { quote: string }).quote;
+	}
+	return paidTools.create_state(input, signal(), 'client-a');
+}
+let visible: Approval | null;
+let unsubscribe: () => void;
+
+beforeEach(() => {
+	fixture.records.clear();
+	fixture.jobs = [];
+	fixture.defaultModel = 'pro';
+	fixture.prepare
+		.mockReset()
+		.mockImplementation(async (...call: unknown[]) => prepared(call[4] as string));
+	fixture.generate.mockReset().mockResolvedValue({ token: 't', finished: Promise.resolve() });
+	fixture.authorize
+		.mockReset()
+		.mockImplementation(() => () => ({ postInvoked: true, postCount: 1 }));
+	vi.stubGlobal('window', Object.assign({}, { top: undefined }));
+	Object.assign(window, { top: window });
+	unsubscribe = subscribeApproval((approval) => (visible = approval));
+});
+afterEach(() => {
+	revokePaidSession('client-a');
+	unsubscribe();
+	vi.unstubAllGlobals();
+});
+
+async function approve(generations = 50) {
+	await paidTools.request_budget({ generations, purpose: 'An angry State' }, signal(), 'client-a');
+	answerApproval(visible!.id, true);
+	await vi.waitFor(async () =>
+		expect((await paidActivity('client-a')).budget).toMatchObject({ active: true })
+	);
+}
+
+test('a dry run prices every State model with the picker copy and explains the default', async () => {
+	const { data } = await create({ dryRun: true });
+	expect(data).toMatchObject({
+		started: false,
+		dryRun: true,
+		stateId: 'angry',
+		model: 'pro',
+		endpoint: '/create-character-state',
+		minGenerations: 10,
+		generations: 20,
+		maxGenerations: 20,
+		jointsMeasured: false,
+		modelGuidance: {
+			choice: { id: 'pro', model: 'Pro', recommended: true },
+			selection: {
+				eligible: true,
+				resolvedModels: ['Pro'],
+				default: { source: 'stateSettings', reason: expect.stringMatching(/Settings for States/) }
+			},
+			joints: expect.stringMatching(/separate paid step/),
+			dryRun: { submitsGeneration: false, remoteVerification: expect.any(String) },
+			options: [
+				expect.objectContaining({
+					id: 'pro',
+					default: true,
+					eligible: true,
+					generations: 20,
+					minGenerations: 10,
+					bestFor: expect.any(String),
+					tradeoff: expect.any(String),
+					retry: { ...args, model: 'pro', dryRun: true }
+				}),
+				expect.objectContaining({
+					id: 'pro-flash',
+					model: 'Pro Flash',
+					eligible: true,
+					generations: 6
+				}),
+				expect.objectContaining({
+					id: 'pixen',
+					eligible: false,
+					ineligibleReason: expect.stringMatching(/Pixen needs 2 separate requests/)
+				})
+			]
+		}
+	});
+	// Each model is priced by Studio's planner without the joint measurement Studio buys on save.
+	expect(fixture.prepare).toHaveBeenCalledTimes(3);
+	for (const call of fixture.prepare.mock.calls)
+		expect(call).toEqual([
+			characterId,
+			{ clip: 'default', frame: 0 },
+			'angry',
+			args.prompt,
+			expect.any(String),
+			undefined,
+			false,
+			false
+		]);
+	expect(fixture.generate).not.toHaveBeenCalled();
+	expect(fixture.records.size).toBe(0);
+});
+
+test('a model that needs several requests is refused with a correction, before any spend', async () => {
+	const { data } = await create({ dryRun: true, model: 'pixen' });
+	const correction = {
+		model: 'pro',
+		retry: { ...args, model: 'pro', dryRun: true }
+	};
+	expect(data).toMatchObject({
+		started: false,
+		eligible: false,
+		model: 'pixen',
+		correction,
+		modelGuidance: { selection: { eligible: false, default: { source: 'explicit' }, correction } }
+	});
+	const start = await create({ model: 'pixen', expectedQuote: 'f'.repeat(64) });
+	expect(start.data).toMatchObject({ started: false, eligible: false });
+	expect(fixture.generate).not.toHaveBeenCalled();
+});
+
+test('the quote binds the model and the plan, and a changed plan returns quote_changed', async () => {
+	const pro = (await create({ dryRun: true })).data as { quote: string };
+	const flash = (await create({ dryRun: true, model: 'pro-flash' })).data as { quote: string };
+	expect(pro.quote).toMatch(/^[0-9a-f]{64}$/);
+	expect(flash.quote).not.toBe(pro.quote);
+	await approve();
+	// The source frame changed after the dry run: Studio's plan differs, so the start prices it again.
+	fixture.prepare.mockImplementation(async (...call: unknown[]) =>
+		prepared(call[4] as string, 'source-2')
+	);
+	const { data } = await create({ expectedQuote: pro.quote });
+	expect(data).toMatchObject({ started: false, status: 'quote_changed', maxGenerations: 20 });
+	expect((data as { quote: string }).quote).not.toBe(pro.quote);
+	expect(fixture.generate).not.toHaveBeenCalled();
+});
+
+test('a start buys the State under its receipt and a repeat replays it instead of spending again', async () => {
+	await approve();
+	let resolve!: () => void;
+	fixture.generate.mockResolvedValue({
+		token: 't',
+		finished: new Promise<void>((r) => (resolve = r))
+	});
+	const first = await create();
+	expect(first.data).toMatchObject({
+		started: true,
+		kind: 'state',
+		stateId: 'angry',
+		maxGenerations: 20
+	});
+	const { activityId } = first.data as { activityId: string };
+	expect(activityId).toMatch(/^paid:/);
+	await vi.waitFor(() => expect(fixture.generate).toHaveBeenCalledTimes(1));
+	// Studio's attempt carries the paid scope, so the queue fences its one request with this approval.
+	expect(fixture.generate.mock.calls[0]).toEqual([
+		expect.objectContaining({ id: 'angry', model: 'pro', unmeasured: true, scope: activityId }),
+		false
+	]);
+	expect(fixture.authorize).toHaveBeenCalledWith(activityId, expect.any(Function), undefined);
+
+	const again = await create();
+	expect(again.data).toMatchObject({ activityId, repeated: true });
+	expect(fixture.generate).toHaveBeenCalledTimes(1);
+
+	// The views are back: Studio saved the attempt under this scope and its job finished.
+	fixture.records.set(characterId, {
+		manifest: { items: [], rig: { animations: [] } },
+		stateGenerations: {
+			t: {
+				token: 't',
+				id: 'angry',
+				scope: activityId,
+				source: { clip: 'default', frame: 0 },
+				plan: { endpoint: '/edit-images-v2', batches: [{ facingIds: facings }] }
+			}
+		}
+	});
+	fixture.jobs = [
+		{
+			activityScope: activityId,
+			tag: 'studio-state',
+			method: 'POST',
+			endpoint: '/edit-images-v2',
+			state: 'done',
+			gens: 18,
+			jobs: []
+		}
+	];
+	resolve();
+	await vi.waitFor(async () =>
+		expect((await paidActivity('client-a', [activityId])).agentWork).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					activityId,
+					kind: 'state',
+					stateId: 'angry',
+					outcome: 'review',
+					reportedGenerations: 18
+				})
+			])
+		)
+	);
+});
+
+test('Studio errors that are not about the model refuse the call', async () => {
+	fixture.prepare.mockRejectedValue(
+		new LocalizedError('That State name is unavailable.', 'stateCapture.takenName')
+	);
+	await expect(create({ dryRun: true })).rejects.toThrow(/already used or pending/);
+	fixture.prepare.mockRejectedValue(
+		new LocalizedError(
+			'Connect to PixelLab to check the route and price.',
+			'stateGeneration.connect'
+		)
+	);
+	await expect(create({ dryRun: true })).rejects.toMatchObject({ code: 'needs_user' });
+	await expect(create({ dryRun: true, frame: 3 })).rejects.toThrow(/frame from 0 to 0/);
+	await expect(create({ dryRun: true, model: 'legacy' })).rejects.toThrow(/Choose a State model/);
+});
+
+test('maps the saved attempt and its job to the receipt outcome', () => {
+	const scope = 'paid:1';
+	const attempt = {
+		token: 't',
+		id: 'angry',
+		scope,
+		source: { clip: 'default', frame: 0 },
+		plan: { endpoint: '/edit-images-v2', batches: [{ facingIds: ['south'] }] }
+	};
+	const record = (withAttempt: boolean, saved = false) =>
+		({
+			manifest: { rig: { animations: saved ? [{ id: 'angry', kind: 'state' }] : [] } },
+			stateGenerations: withAttempt ? { t: attempt } : {}
+		}) as unknown as Parameters<typeof stateOutcome>[0];
+	const job = (state: string) =>
+		[
+			{
+				activityScope: scope,
+				tag: 'studio-state',
+				method: 'POST',
+				endpoint: '/edit-images-v2',
+				state
+			}
+		] as JobRec[];
+	expect(stateOutcome(record(true), scope, 'angry', job('running'), false)).toBe('running');
+	expect(stateOutcome(record(true), scope, 'angry', job('done'), true)).toBe('running');
+	expect(stateOutcome(record(true), scope, 'angry', job('done'), false)).toBe('review');
+	expect(stateOutcome(record(true), scope, 'angry', job('failed'), false)).toBe('failed');
+	expect(stateOutcome(record(false, true), scope, 'angry', [], false)).toBe('saved');
+	// Discarded, or another connection's attempt: the shared rules decide.
+	expect(stateOutcome(record(false), scope, 'angry', [], false)).toBeUndefined();
+	expect(stateOutcome(record(true), 'paid:2', 'other', job('done'), false)).toBeUndefined();
+});

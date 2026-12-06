@@ -4562,7 +4562,8 @@
 			"repairEquipment": "„{item}“ ({slot}) in der Animation „{move}“ von „{character}“ reparieren",
 			"redrawEquipment": "„{item}“ ({slot}) in der Animation „{move}“ von „{character}“ neu zeichnen",
 			"variation": "Vorschau der Varianten von „{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",
-			"finishVariation": "Anprobe „{candidate}“ für „{character}“ im Ausrüstungsplatz {slot} fertigstellen"
+			"finishVariation": "Anprobe „{candidate}“ für „{character}“ im Ausrüstungsplatz {slot} fertigstellen",
+			"state": "Zustand „{state}“ für „{character}“ erstellen"
 		},
 		"approve": "{gens} genehmigen",
 		"generations": {

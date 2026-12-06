@@ -883,7 +883,7 @@
 	{
 		"name": "capture_state",
 		"title": "Capture a State",
-		"description": "Save the body artwork from a frame of an existing Move or State as a new State and select it in Studio. Free and local. Open the saved, editable character first. If the reply is lost, repeat the same name and check inspect_character if it is taken.",
+		"description": "Save the body artwork from a frame of an existing Move or State as a new State and select it in Studio. Free and local: it copies an existing frame. To draw a new pose or expression, use create_state (paid). Open the saved, editable character first. If the reply is lost, repeat the same name and check inspect_character if it is taken.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "sourceClipId", "frame", "name"],
@@ -2380,6 +2380,174 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "create_state",
+		"title": "Generate a new State",
+		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. Then review_state, and accept_state or discard_state.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"name": {
+					"type": "string",
+					"description": "New State name, such as Angry.",
+					"minLength": 1,
+					"maxLength": 80
+				},
+				"prompt": {
+					"type": "string",
+					"description": "The pose or expression to draw, in plain words. Pixen takes up to 500 characters.",
+					"minLength": 1,
+					"maxLength": 2000
+				},
+				"model": {
+					"type": "string",
+					"enum": ["pro", "pro-flash", "pixen"],
+					"description": "Omit to use the Studio default. Price alternatives with a dry run first."
+				},
+				"sourceClipId": {
+					"type": "string",
+					"description": "Saved Move or State to draw from, as listed by inspect_character. Omit for the standing pose.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"frame": {
+					"type": "integer",
+					"description": "Zero-based index into the source clip's playback array. Default 0.",
+					"minimum": 0
+				},
+				"dryRun": {
+					"type": "boolean"
+				},
+				"expectedQuote": {
+					"type": "string",
+					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
+					"minLength": 64,
+					"maxLength": 64
+				},
+				"requestId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "Cryptographically random UUID v4, such as the requestId the dry run returned. Reuse the exact arguments and ID to recover the receipt."
+				}
+			},
+			"required": ["characterId", "name", "prompt"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "review_state",
+		"title": "Review a generated State",
+		"description": "Show a State from create_state beside its source frame, per direction, with the candidateId accept_state needs. Free and read-only.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"stateId": {
+					"type": "string",
+					"description": "stateId from create_state.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"scale": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 16
+				}
+			},
+			"required": ["characterId", "stateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "accept_state",
+		"title": "Save a reviewed State",
+		"description": "Save the State you reviewed with review_state. Free: no new PixelLab charge.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"stateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "candidateId from review_state.",
+					"minLength": 64,
+					"maxLength": 64
+				}
+			},
+			"required": ["characterId", "stateId", "candidateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "discard_state",
+		"title": "Discard a generated State",
+		"description": "Delete an unsaved State from create_state, such as one the user rejected or one that failed. Its generations stay spent.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"stateId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["characterId", "stateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
 			"openWorldHint": false
 		}
 	},

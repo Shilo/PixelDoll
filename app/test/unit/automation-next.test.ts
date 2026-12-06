@@ -440,3 +440,41 @@ test('a pending budget is waited for, both after asking and after a start it blo
 		}
 	]);
 });
+
+test('a paid State leads to its review, its decision and the saved State, or frees a failed name', () => {
+	const state = (outcome: Receipt['outcome']) =>
+		receipt({ kind: 'state', outcome, targetId: 'angry', price: { stateId: 'angry' } });
+	const steps = (outcome: Receipt['outcome']) =>
+		nextSteps('get_activity', {}, { matched: [state(outcome)] }, all);
+	expect(steps('review')).toEqual([
+		expect.objectContaining({
+			tool: 'review_state',
+			args: { characterId: 'rig-1', stateId: 'angry' },
+			why: expect.stringContaining('accept_state')
+		})
+	]);
+	expect(steps('saved')).toEqual([
+		expect.objectContaining({
+			tool: 'render_frames',
+			args: { characterId: 'rig-1', move: 'angry' }
+		})
+	]);
+	expect(tools(steps('failed'))).toEqual(['discard_state']);
+	const reviewed = { characterId: 'rig-1', stateId: 'angry', candidateId: 'c'.repeat(64) };
+	expect(nextSteps('review_state', reviewed, reviewed, all)).toEqual([
+		expect.objectContaining({ tool: 'accept_state', args: reviewed })
+	]);
+	expect(
+		nextSteps(
+			'accept_state',
+			reviewed,
+			{ saved: true, characterId: 'rig-1', stateId: 'angry' },
+			all
+		)
+	).toEqual([
+		expect.objectContaining({
+			tool: 'render_frames',
+			args: { characterId: 'rig-1', move: 'angry' }
+		})
+	]);
+});

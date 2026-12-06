@@ -29,7 +29,11 @@ const TIPS: [tool: string, tip: string][] = [
 	],
 	[
 		'capture_state',
-		'capture_state copies an existing frame into a new State locally. It draws nothing new, so it never makes a new expression or pose.'
+		'capture_state copies an existing frame into a new State locally. It draws nothing new; use create_state for a new expression or pose.'
+	],
+	[
+		'create_state',
+		'create_state draws a new pose or expression as a State (paid), then review_state and accept_state.'
 	]
 ];
 

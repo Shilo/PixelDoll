@@ -9,4 +9,4 @@ PixelDoll dresses pixel-art game characters in swappable, frame-aligned equipmen
 7. Export with export_character, delivery folder when listed or picker. Only delivery verified is complete; for started, tell the user to check downloads.
 8. Results include next: likely next tools and ids.
 9. A granted budget covers later starts until it runs out or expires.
-10. Not available here: frame pixel edits, new State artwork, Play, Cloud Sync and settings. Tell the user they are in Studio; never substitute another tool (such as capture_state copying another State, or a paid move).
+10. Not available here: frame pixel edits, Play, Cloud Sync and settings. Tell the user they are in Studio; never substitute another tool (such as capture_state copying another State, or a paid move).

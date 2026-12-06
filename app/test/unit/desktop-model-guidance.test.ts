@@ -58,7 +58,7 @@ test('every dry run says it submits nothing, names remote checks and lists Studi
 		expect.stringContaining('pixels of individual frames')
 	]);
 	expect(modelGuidance('setup', {}, false, {})).not.toHaveProperty('studioOnly');
-	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation'];
+	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation', 'state'];
 	for (const kind of kinds) {
 		const guide = modelGuidance(kind, {}, false, {});
 		expect(guide.dryRun).toEqual({

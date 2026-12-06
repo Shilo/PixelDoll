@@ -8,11 +8,6 @@ export const STUDIO_ONLY: readonly { name: string; text: string; kinds: readonly
 		text: 'Editing the pixels of individual frames is only in Studio.',
 		kinds: ['item', 'move', 'equipment']
 	},
-	{
-		name: 'new State artwork',
-		text: 'Generating new State artwork (a new expression or pose) is only in Studio. capture_state only copies an existing frame.',
-		kinds: []
-	},
 	{ name: 'Play', text: 'Playing the character in Play is only in Studio.', kinds: [] },
 	{
 		name: 'Cloud Sync and settings',

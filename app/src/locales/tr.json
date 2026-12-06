@@ -4562,7 +4562,8 @@
 			"repairEquipment": "“{character}” karakterinin “{move}” animasyonunda “{item}” eşyasını ({slot}) onar",
 			"redrawEquipment": "“{character}” karakterinin “{move}” animasyonunda “{item}” eşyasını ({slot}) yeniden çiz",
 			"variation": "“{character}” karakterinin {slot} yuvasında “{item}” çeşitlerini önizle",
-			"finishVariation": "“{character}” karakterinin {slot} yuvasında denenen “{candidate}” görünümünü tamamla"
+			"finishVariation": "“{character}” karakterinin {slot} yuvasında denenen “{candidate}” görünümünü tamamla",
+			"state": "“{character}” için “{state}” durumunu oluştur"
 		},
 		"approve": "{gens} onayla",
 		"generations": {

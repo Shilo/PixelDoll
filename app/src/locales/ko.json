@@ -4447,7 +4447,8 @@
 			"repairEquipment": "캐릭터 ‘{character}’의 ‘{move}’ 동작에서 ‘{item}’({slot}) 복구하기",
 			"redrawEquipment": "캐릭터 ‘{character}’의 ‘{move}’ 동작에서 ‘{item}’({slot}) 다시 그리기",
 			"variation": "캐릭터 ‘{character}’의 {slot} 슬롯에 넣을 ‘{item}’ 변형 미리 보기",
-			"finishVariation": "캐릭터 ‘{character}’의 {slot} 슬롯에서 입어 본 ‘{candidate}’ 완성하기"
+			"finishVariation": "캐릭터 ‘{character}’의 {slot} 슬롯에서 입어 본 ‘{candidate}’ 완성하기",
+			"state": "캐릭터 ‘{character}’의 ‘{state}’ 상태 만들기"
 		},
 		"approve": "{gens} 승인",
 		"generations": {

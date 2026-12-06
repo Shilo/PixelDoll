@@ -4562,7 +4562,8 @@
 			"repairEquipment": "Réparer « {item} » ({slot}) dans l’animation « {move} » de « {character} »",
 			"redrawEquipment": "Redessiner « {item} » ({slot}) dans l’animation « {move} » de « {character} »",
 			"variation": "Prévisualiser les variantes de « {item} » dans l’emplacement {slot} de « {character} »",
-			"finishVariation": "Finaliser l’essai « {candidate} » dans l’emplacement {slot} de « {character} »"
+			"finishVariation": "Finaliser l’essai « {candidate} » dans l’emplacement {slot} de « {character} »",
+			"state": "Générer l’état « {state} » de « {character} »"
 		},
 		"approve": "Autoriser {gens}",
 		"generations": {
