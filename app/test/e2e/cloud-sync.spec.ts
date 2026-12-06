@@ -762,9 +762,21 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await page.reload();
 		await expect(page.getByRole('button', { name: 'Characters', exact: true })).toBeVisible();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
-		await expect(notice.getByRole('status')).toHaveText(
+		const reminderMessage = notice.getByRole('status');
+		await expect(reminderMessage).toHaveText(
 			'Cloud Sync backs up your characters and keeps them up to date across devices.'
 		);
+		const messageBox = await reminderMessage.boundingBox();
+		if (!messageBox) throw new Error('The Cloud Sync reminder message has no visible bounds.');
+		await page.mouse.click(
+			messageBox.x + messageBox.width / 2,
+			messageBox.y + messageBox.height / 2
+		);
+		await expect(notice).toBeVisible();
+		await expect(settings).toHaveCount(0);
+		await page.clock.install();
+		await page.clock.fastForward(30_000);
+		await expect(notice).toBeVisible();
 
 		for (const viewport of [
 			{ width: 320, height: 568 },
@@ -776,6 +788,18 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 				await expect(action).toBeInViewport({ ratio: 1 });
 				await action.click({ trial: true });
 			}
+			const alignment = await notice.locator('.cloud-reminder-actions').evaluate((row) => {
+				const { left, width, right } = row.getBoundingClientRect();
+				const [setup, later, stop] = Array.from(row.querySelectorAll('button'), (button) =>
+					button.getBoundingClientRect()
+				);
+				return [
+					Math.abs(setup.left - left),
+					Math.abs(later.left + later.width / 2 - (left + width / 2)),
+					Math.abs(stop.right - right)
+				];
+			});
+			expect(Math.max(...alignment)).toBeLessThan(1);
 			const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
 			await playback.getByRole('button', { name: /^Move:/ }).click({ trial: true });
 		}

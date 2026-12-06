@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Notice } from '@shilo/bronze-ui/svelte';
+	import { Cloud } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
 	import { displayNestedMessage } from './nestedMessage.ts';
 	import { t } from 'svelte-whisper';
@@ -235,13 +236,16 @@
 		{#if showCloudReminder}
 			<Notice class="bu-toast cloud-reminder" tone="info" size="compact">
 				<span role="status">{t('cloudSync.reminder.body')}</span>
-				<div class="toast-actions">
+				<div class="cloud-reminder-actions">
 					<button
 						type="button"
 						class="bu-action btn sm"
 						data-variant="outline"
-						onclick={setupCloudSync}>{t('cloudSync.reminder.setup')}</button
+						onclick={setupCloudSync}
 					>
+						<Cloud size={14} aria-hidden="true" />
+						<span>{t('cloudSync.reminder.setup')}</span>
+					</button>
 					<button
 						type="button"
 						class="bu-action btn sm"
@@ -267,8 +271,37 @@
 	.cloud-reminder-only :global(button) {
 		pointer-events: auto;
 	}
-	.cloud-reminder-only :global(.toast-actions) {
+	.cloud-reminder-actions {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		align-items: center;
+		justify-items: center;
 		gap: 4px;
+		margin-block-start: 6px;
+	}
+	.cloud-reminder-actions > button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		min-inline-size: 0;
+		max-inline-size: 100%;
+		block-size: auto;
+		min-block-size: var(--ctl-h);
+		padding-block: 4px;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		text-align: center;
+	}
+	.cloud-reminder-actions > button :global(svg) {
+		inline-size: 14px;
+		block-size: 14px;
+	}
+	.cloud-reminder-actions > button:first-child {
+		justify-self: start;
+	}
+	.cloud-reminder-actions > button:last-child {
+		justify-self: end;
 	}
 	.toast :global(.toast-actions) {
 		display: flex;
