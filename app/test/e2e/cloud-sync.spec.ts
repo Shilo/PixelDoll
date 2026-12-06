@@ -331,7 +331,9 @@ test('a character saved on one device appears on another, and an edit there come
 		await phone.context().setOffline(false);
 	}
 	await expect
-		.poll(() => cloudText(cloud).includes('Renamed on the phone'), { timeout: 30_000 })
+		.poll(() => cloudText(cloud, { publishedOnly: true }).includes('Renamed on the phone'), {
+			timeout: 30_000
+		})
 		.toBe(true);
 	await openStudio(desktop, '/');
 	await showCharacters(desktop);
@@ -838,7 +840,8 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(exportButton).toBeEnabled();
 		await page.reload();
 		await expect(page.getByRole('button', { name: 'Characters', exact: true })).toBeVisible();
-		await expect(exportButton).toBeEnabled();
+		// A cold restore decodes the saved character before the reminder can appear.
+		await expect(exportButton).toBeEnabled({ timeout: 30_000 });
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		const reminderMessage = notice.getByRole('status');
 		await expect(reminderMessage).toHaveText(
@@ -1293,10 +1296,25 @@ function countRequests(page: Page) {
 	return counter;
 }
 
-/** The fake folder's files as text: revisions are gzipped JSON, the format marker is plain JSON. */
-function cloudText(cloud: DropboxFake) {
-	return [...cloud.files]
-		.filter(([path]) => path.startsWith('/revs/') && path.endsWith('.json.gz'))
+/** Read the fake cloud's revisions. Other devices can only pull a new revision after its head is published. */
+function cloudText(cloud: DropboxFake, { publishedOnly = false } = {}) {
+	const files = [...cloud.files];
+	const heads = new Set<string>();
+	if (publishedOnly) {
+		for (const [path, file] of files) {
+			if (!path.startsWith('/devices/') || !path.endsWith('.json')) continue;
+			const data = JSON.parse(Buffer.from(file.bytes).toString('utf8')) as {
+				heads: Record<string, string>;
+			};
+			for (const head of Object.values(data.heads)) heads.add(head);
+		}
+	}
+	return files
+		.filter(([path]) => {
+			if (!path.startsWith('/revs/') || !path.endsWith('.json.gz')) return false;
+			const rev = path.split('/').at(-1)!.split('.')[1];
+			return !publishedOnly || heads.has(rev);
+		})
 		.map(([, file]) => gunzipSync(file.bytes).toString('utf8'))
 		.join('\n');
 }

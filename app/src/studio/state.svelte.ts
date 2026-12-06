@@ -521,10 +521,13 @@ let identityChannel: BroadcastChannel | undefined;
 /** A deletion, restore or Cloud Sync write changed the library: re-read the lists. When it touched the open character's
  *  record, re-read it quietly so a stale outfit or outfit list is never saved over it; if it is gone, switch away instead
  *  of reporting that it could not be opened. */
-function libraryChangedHere(projectId?: string) {
+function libraryChangedHere(projectIds: readonly string[]) {
+	// An open may have read the previous record before Cloud Sync committed the new one.
+	if (projectIds.includes(opening)) openingIdentityRevision++;
 	void refreshProjects();
 	void refreshRecentlyDeleted();
-	if (projectId && viewing(projectId))
+	const projectId = doc.id;
+	if (projectIds.includes(projectId) && viewing(projectId))
 		void db.get<StoredProject>('projects', projectId).then(
 			async (record) => {
 				if (!viewing(projectId)) return;
@@ -557,9 +560,12 @@ export function initUi() {
 			// A deletion or restore here: re-read the lists another tab changed. The entry and the record were written together,
 			// so this only has to show their new state.
 			if (data?.libraryChanged === true) {
-				const touched = Array.isArray(data.projectIds) && data.projectIds.includes(doc.id);
 				libraryChangedHere(
-					touched ? doc.id : typeof data.projectId === 'string' ? data.projectId : undefined
+					Array.isArray(data.projectIds)
+						? data.projectIds
+						: typeof data.projectId === 'string'
+							? [data.projectId]
+							: []
 				);
 				if (Array.isArray(data.projectIds)) refreshSyncedDrafts(data.projectIds);
 				return;
@@ -2888,7 +2894,7 @@ export function notifyLibraryChanged(projectId?: string) {
 studioHooks.mayWrite = (id) => doc.id !== id || (!pendingSave && edits === savedEdits);
 studioHooks.applied = (ids) => {
 	identityChannel?.postMessage({ libraryChanged: true, projectIds: ids });
-	libraryChangedHere(ids.includes(doc.id) ? doc.id : undefined);
+	libraryChangedHere(ids);
 	refreshSyncedDrafts(ids);
 };
 

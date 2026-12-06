@@ -4518,6 +4518,25 @@ describe('optional review', () => {
 		}
 	});
 
+	test('Cloud Sync invalidates a stale read of the character that is opening', async () => {
+		routeMock(async () => null);
+		const first = pending<unknown>();
+		const stale = opened();
+		const latest = opened();
+		latest.project.manifest.name = 'Renamed on the phone';
+		mocks.source.mockReturnValueOnce(first.promise).mockResolvedValueOnce(latest);
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { studioHooks } = await import('../../src/lib/sync/connection.ts');
+		s.doc.id = 'previous';
+		const opening = s.openProject('next');
+		await vi.waitFor(() => expect(mocks.source).toHaveBeenCalledOnce());
+		studioHooks.applied(['next']);
+		first.resolve(stale);
+		await opening;
+		expect(s.doc.id).toBe('next');
+		expect(s.store.project?.manifest.name).toBe('Renamed on the phone');
+	});
+
 	test('a background item save invalidates a stale character read without canceling the switch', async () => {
 		const first = pending<unknown>();
 		const stale = opened();
