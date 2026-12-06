@@ -107,7 +107,11 @@
 				{/if}
 				<span class="update-label">
 					<span id={statusId + '-action'}>{updateAction}</span>
-					{#if updateStatus}<span id={statusId} class="bu-muted bu-small">{updateStatus}</span>{/if}
+					<span
+						id={statusId}
+						class="bu-muted bu-small"
+						aria-hidden={updateStatus ? undefined : 'true'}>{updateStatus || '\u00a0'}</span
+					>
 				</span>
 			</SettingsItemButton>
 			<span class="sr" role="status"
