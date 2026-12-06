@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import { readPixifulCommit } from '../../scripts/pixiful-version.ts';
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { pixifulVersion } from 'pixiful';
 import { enterStudio, equipmentMode } from './immersive-helpers.ts';
@@ -644,18 +646,28 @@ async function openAbout(page: Page) {
 	return settings;
 }
 
+const pixifulLockCommit = readPixifulCommit(
+	fileURLToPath(new URL('../../package-lock.json', import.meta.url))
+);
+const pixifulSourceUrl = `https://github.com/Shilo/pixiful/commit/${pixifulLockCommit}`;
 const cachedPixifulVersion = `${pixifulVersion}-cached`;
 const releaseWithCachedPixiful = (label: string, version: string) =>
 	testRelease(label, version, (files) => {
-		if (!pixifulVersion.trim() || pixifulVersion === 'dev')
-			throw new Error('Cached Pixiful fixtures require an identifiable editor build version.');
-		// Give the installed and staged bundles different editor identities without rebuilding the fixture.
+		if (!/^\d+\.\d+\.\d+$/.test(pixifulVersion))
+			throw new Error('Cached Pixiful fixtures require a numeric editor build version.');
+		// Minification can inline the exact string in both the Help menu and the exported version.
+		const literal = new RegExp('(["\'`])' + pixifulVersion.replaceAll('.', '\\.') + '\\1', 'g');
+		let replacements = 0;
 		for (const [path, bytes] of files) {
 			if (!path.startsWith('assets/') || !path.endsWith('.js')) continue;
 			const code = bytes.toString();
-			if (code.includes(pixifulVersion))
-				files.set(path, Buffer.from(code.replaceAll(pixifulVersion, cachedPixifulVersion)));
+			const cached = code.replace(literal, (_match, quote: string) => {
+				replacements++;
+				return quote + cachedPixifulVersion + quote;
+			});
+			if (cached !== code) files.set(path, Buffer.from(cached));
 		}
+		if (!replacements) throw new Error('The bundled Pixiful version literal was not found.');
 	});
 
 test('one About button checks, retries, tracks a staged update and reloads the verified build', async ({
@@ -683,8 +695,8 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		});
 		await copy.click();
 		await expect
-			.poll(() => page.evaluate(() => navigator.clipboard.readText()))
-			.toContain(editorVersion);
+			.poll(() => page.evaluate(async () => (await navigator.clipboard.readText()).split(/\r?\n/)))
+			.toEqual(expect.arrayContaining([editorVersion, pixifulSourceUrl]));
 		const action = panel.getByRole('button').first();
 		const leadingIcon = (name: string) => action.locator(`:scope > svg.lucide-${name}:first-child`);
 		const notice = page.locator('.bu-toast').filter({ hasText: 'Update to v8.8.2' });
@@ -809,7 +821,7 @@ test('a PixelDoll update keeps another tab’s cached Pixiful editor and artwork
 	};
 	const expectCopiedBuild = async (item: Locator, pixiful: string, build: TestRelease) => {
 		const { version, commit } = build.release;
-		const lines = [`Pixiful ${pixiful}`, `PixelDoll ${version}`];
+		const lines = [`Pixiful ${pixiful}`, pixifulSourceUrl, `PixelDoll ${version}`];
 		if (/^[a-f0-9]{7,40}$/i.test(commit)) {
 			lines.push(`https://github.com/Shilo/PixelDoll/commit/${commit}`);
 		}

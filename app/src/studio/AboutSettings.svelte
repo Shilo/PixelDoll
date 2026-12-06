@@ -4,7 +4,7 @@
 	import { pixifulVersion } from 'pixiful';
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
-	import { appCommitUrl, appName, appVersion } from '../lib/app-build.ts';
+	import { appCommitUrl, appName, appVersion, pixifulSourceUrl } from '../lib/app-build.ts';
 	import { message } from '../lib/message.ts';
 	import { repository } from '../lib/repository.ts';
 	import {
@@ -61,7 +61,9 @@
 	async function copyDetails() {
 		try {
 			await navigator.clipboard.writeText(
-				[appName, version, mode, pixiful, repository, appCommitUrl].filter(Boolean).join('\n')
+				[appName, version, mode, pixiful, pixifulSourceUrl(), repository, appCommitUrl]
+					.filter(Boolean)
+					.join('\n')
 			);
 			toast(message('toolbar.copiedPrompt'));
 		} catch {

@@ -9,6 +9,7 @@ import { appVersion } from './version.ts';
 import { randomUUID } from 'node:crypto';
 import { pwaBuild } from './pwa-build.ts';
 import { distDir } from './dist-dir.ts';
+import { readPixifulCommit } from './scripts/pixiful-version.ts';
 
 // Dev-only fixtures (s1, s4rig, s5): served at /fixtures/<name>/... by the dev server, never copied into dist.
 const DEV_FIXTURES = fileURLToPath(new URL('./dev-fixtures', import.meta.url));
@@ -248,6 +249,9 @@ export default defineConfig(({ command, mode }) => {
 		define: {
 			__APP_VERSION__: JSON.stringify(command === 'serve' ? `${version}-dev` : version),
 			__APP_COMMIT__: JSON.stringify(commit),
+			__PIXIFUL_COMMIT__: JSON.stringify(
+				readPixifulCommit(fileURLToPath(new URL('./package-lock.json', import.meta.url)))
+			),
 			__APP_BUILD__: JSON.stringify(build),
 			__AGENT_API_BASE__: JSON.stringify(apiBase ?? null)
 		},

@@ -7,7 +7,10 @@
 	"type": "module",
 	"scripts": {
 		"runtime:sync": "node scripts/sync-runtime.mjs",
-		"prebuild": "node scripts/sync-runtime.mjs --check",
+		"pixiful:install": "node scripts/pixiful-version.ts install",
+		"prebuild": "node scripts/pixiful-version.ts ensure && node scripts/sync-runtime.mjs --check",
+		"predev": "node scripts/pixiful-version.ts ensure",
+		"predev:agent": "node scripts/pixiful-version.ts ensure",
 		"dev": "vite",
 		"dev:agent": "vite --mode agent --port 5199 --strictPort",
 		"build": "vite build && node scripts/dist-guard.mjs",
