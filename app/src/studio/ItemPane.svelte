@@ -44,7 +44,7 @@
 	import { displayKey } from './displayKey.ts';
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
 	import { hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
-	import { canPoseItem, repairGridPlan, SLOTS } from '../lib/items/items.ts';
+	import { repairGridPlan, SLOTS } from '../lib/items/items.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import {
 		gapMoves,
@@ -72,11 +72,12 @@
 	} from '../lib/compose/follow.ts';
 	import { extendable } from './movePricing.ts';
 	import { redrawItem } from './redrawItem.ts';
+	import { itemFixSpec } from './itemFix.ts';
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
 	import { clipFitOffers, fitPriceLabel } from './itemFitLabels.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { app } from '../lib/app.svelte.ts';
-	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import GenerationDetails from './GenerationDetails.svelte';
@@ -606,47 +607,13 @@
 	function itemEditIntent(clip: string, facing: string, occurrence: number) {
 		return outfitEditIntent(clip, facing, occurrence, true);
 	}
-	function repairSpecFor(
-		manifest: Manifest | undefined,
-		itemId: string,
-		clipId: string,
-		direction: DirectionName
-	): MoveSpec | null {
-		const item = manifest?.items.find((entry) => entry.id === itemId);
-		const clip = manifest?.rig.animations.find((entry) => entry.id === clipId);
-		if (
-			!clip ||
-			!manifest ||
-			!item ||
-			!canPoseItem(manifest, item, [direction]) ||
-			!item.key ||
-			!item.dressed?.[direction] ||
-			clip.sources?.[direction]?.keypoints?.length !== clip.cells
-		)
-			return null;
-		return {
-			id: clip.id,
-			frames: clip.cells,
-			items: [item.id],
-			dirs: [direction],
-			itemMethod: 'grid',
-			preferTierOneRepair: (accountTier(app.balance) ?? 1) < 2 ? true : undefined,
-			itemsOnly: true,
-			seed: 0
-		};
-	}
-	const repairSpec = $derived(repairSpecFor(m, id, animId, sourceDir));
+	const repairSpec = $derived(itemFixSpec(m, id, animId, sourceDir));
 	const repairOffer = $derived(
 		m && repairSpec ? itemMoveOffer(m, [repairSpec], redo, record) : null
 	);
 	const redrawOffer = $derived(
 		m && repairSpec
-			? itemMoveOffer(
-					m,
-					[{ ...repairSpec, preferTierOneRepair: undefined, redrawItem: true }],
-					redo,
-					record
-				)
+			? itemMoveOffer(m, [itemFixSpec(m, id, animId, sourceDir, 'redraw')!], redo, record)
 			: null
 	);
 	// Fixing a facing that others mirror updates those too.
@@ -737,11 +704,13 @@
 			if (!current()) return;
 			const { manifest } = project;
 			const item = manifest?.items.find((entry) => entry.id === saved.id);
-			const next = repairSpecFor(manifest, saved.id, approved.id, direction);
-			if (next && redraw) {
-				next.preferTierOneRepair = undefined;
-				next.redrawItem = true;
-			}
+			const next = itemFixSpec(
+				manifest,
+				saved.id,
+				approved.id,
+				direction,
+				redraw ? 'redraw' : 'repair'
+			);
 			const latestRedo = setupRedoMoves(rec);
 			const fresh = manifest && next ? itemMoveOffer(manifest, [next], latestRedo, rec) : null;
 			const cell = item?.layers[0]?.cell ?? manifest?.rig.cell;
