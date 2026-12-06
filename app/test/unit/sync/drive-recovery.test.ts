@@ -539,4 +539,19 @@ it('recovers both revisions from divergent copies of one device heads file', asy
 			['rig-second', two]
 		])
 	);
+	const reader = open();
+	const alias = (await reader.list('devices/')).find(({ path }) => path.split('/').length === 3)!;
+	const id = alias.path.split('/').at(-1)!;
+	const node = fake.nodes.get(id)!;
+	const parents = [...node.parents];
+	const reloaded = open();
+	expect(await reloaded.get(alias.path)).toEqual(node.bytes);
+	node.parents = [fake.root().id];
+	expect(await open().get(alias.path)).toBeNull();
+	node.parents = parents;
+	node.name = 'unrelated.json';
+	expect(await open().get(alias.path)).toBeNull();
+	fake.nodes.delete(id);
+	fake.trash(fake.nodes.get(parents[0]!)!.parents[0]!);
+	await expect(reader.get(alias.path)).rejects.toBeInstanceOf(RootMissingError);
 });
