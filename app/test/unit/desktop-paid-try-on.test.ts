@@ -207,7 +207,7 @@ test('a multi-look dry run only prices models that can draw the requested count'
 					id: 'pro',
 					counts: [1],
 					eligible: false,
-					ineligibleReason: 'Pro cannot draw 4 looks for this category. It supports 1.'
+					ineligibleReason: 'Pro cannot draw 4 looks here. It supports 1.'
 				}),
 				expect.objectContaining({ id: 'pro-flash', counts: [], eligible: false })
 			]),
@@ -237,7 +237,7 @@ test('a multi-look dry run only prices models that can draw the requested count'
 		started: false,
 		dryRun: true,
 		eligible: false,
-		reason: 'Pro cannot draw 4 looks for this category. It supports 1.',
+		reason: 'Pro cannot draw 4 looks here. It supports 1.',
 		correction,
 		modelGuidance: {
 			selection: { eligible: false, default: { source: 'explicit' }, correction },

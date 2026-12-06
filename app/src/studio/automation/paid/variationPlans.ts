@@ -65,8 +65,8 @@ export async function variationPlan(args: Args): Promise<Planned> {
 	const unsupported = (option: StandingItemModel, counts: number[]) => {
 		const name = modelChoice('itemStanding', option).model;
 		return counts.length
-			? `${name} cannot draw ${count} ${count === 1 ? 'look' : 'looks'} for this category. It supports ${counts.join(', ')}.`
-			: `${name} cannot preview this category.`;
+			? `${name} cannot draw ${count} ${count === 1 ? 'look' : 'looks'} here. It supports ${counts.join(', ')}.`
+			: `${name} cannot preview this item on this character.`;
 	};
 	const fit = {
 		job: `${count} Try On ${count === 1 ? 'look' : 'looks'} in the ${slot} category`,
