@@ -801,10 +801,29 @@ test('a PixelDoll update keeps another tab’s cached Pixiful editor and artwork
 	const openEditorHelp = async (editor: Locator) => {
 		await editor.locator('.doc-btn').click();
 		await editor.getByRole('menuitem', { name: 'Help', exact: true }).click();
-		return editor.getByRole('menu', { name: 'Help', exact: true }).locator('.menu-note');
+		return editor.getByRole('menu', { name: 'Help', exact: true }).getByRole('menuitem', {
+			name: /^Pixiful /
+		});
+	};
+	const expectCopiedBuild = async (item: Locator, pixiful: string, build: TestRelease) => {
+		const { version, commit } = build.release;
+		const lines = [`Pixiful ${pixiful}`, `PixelDoll ${version}`];
+		if (/^[a-f0-9]{7,40}$/i.test(commit)) {
+			lines.push(`https://github.com/Shilo/PixelDoll/commit/${commit}`);
+		}
+		await expect(item).toHaveAccessibleDescription('Copy version details');
+		await item.click();
+		await expect
+			.poll(() =>
+				page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'))
+			)
+			.toBe(lines.join('\n'));
 	};
 	const other = await context.newPage();
 	try {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+			origin: new URL(server.url).origin
+		});
 		await openInstalled(page, server.url, installed);
 		await enterStudio(page);
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
@@ -866,10 +885,12 @@ test('a PixelDoll update keeps another tab’s cached Pixiful editor and artwork
 			alpha: 0,
 			undo: { ok: true, changed: true }
 		});
+		await page.bringToFront();
+		await expectCopiedBuild(help, cachedPixifulVersion, installed);
 
 		await page.reload();
 		await expectLoadedBuild(page, updated);
-		await expect(await openEditorHelp(await openEditor())).toHaveText(`Pixiful ${pixifulVersion}`);
+		await expectCopiedBuild(await openEditorHelp(await openEditor()), pixifulVersion, updated);
 	} finally {
 		await context.setOffline(false);
 		await other.close();

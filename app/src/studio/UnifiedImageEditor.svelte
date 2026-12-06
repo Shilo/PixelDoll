@@ -13,6 +13,7 @@
 	} from 'pixiful';
 	import { tick, untrack } from 'svelte';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { appCommitUrl, appName, appVersion } from '../lib/app-build.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { downloadFilename } from '../lib/export/download-filename.ts';
 	import { encodePngBytes } from '../lib/image/pngraw.ts';
@@ -417,6 +418,7 @@
 		host.setAttribute('safe-area', '');
 		host.options = {
 			chrome: 'full',
+			hostBuildDetails: [`${appName} ${appVersion}`, ...(appCommitUrl ? [appCommitUrl] : [])],
 			onClose: requestClose,
 			closeLabel: untrack(() => t('common.close')),
 			theme: untrack(() => ui.theme),
