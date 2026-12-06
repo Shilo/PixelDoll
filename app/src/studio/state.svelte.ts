@@ -8348,6 +8348,10 @@ let setupRunning = $state(false),
 	setupResumed = false,
 	setupRecovering = false,
 	setupRevision = 0;
+export function setupWorkBlock(): 'running' | 'stopped' | undefined {
+	if (setupRecovering || setupRunning) return 'running';
+	if (heldSetup()) return settingUp.error ? 'stopped' : 'running';
+}
 export function assertSetupIdle(projectId: string) {
 	if (settingUp.spec?.projectId === projectId && !settingUp.done && !settingUp.error)
 		throw new LocalizedError('Wait for setup to finish.', 'directionsSheet.waitForGeneration');

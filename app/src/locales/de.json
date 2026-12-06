@@ -4503,6 +4503,7 @@
 		"artifactRecovery": "Diese ZIP-Datei enthält nur wiederhergestellte Grafiken.",
 		"purposeProvided": "Vom Anfragenden angegebener Zweck",
 		"generationPurpose": {
+			"setup": "Rig für „{character}“ einrichten",
 			"character": "Figur „{character}“ erstellen",
 			"item": "„{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",
 			"addMove": "Animation „{move}“ zu „{character}“ hinzufügen",

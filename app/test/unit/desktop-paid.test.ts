@@ -34,7 +34,12 @@ const fixture = vi.hoisted(() => ({
 	cancelQueuedScope: vi.fn(),
 	scopeCanceled: false,
 	admit: vi.fn(),
-	start: vi.fn(async (_options?: { setTarget(id: string): Promise<void> }) => {}),
+	start: vi.fn(
+		async (_options?: {
+			setTarget(id: string): Promise<void>;
+			receipt?: { activityId: string };
+		}) => {}
+	),
 	state: { key: 'fake-credential', keyRejected: false, balance: null },
 	listeners: new Set<(snapshot: { role: string }) => void>()
 }));
@@ -77,7 +82,22 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	paidStudioReady: () => true,
 	creates: [],
 	gens: fixture.gens,
-	moving: {}
+	moving: {},
+	settingUp: {}
+}));
+vi.mock('../../src/studio/automation/paid/setupPlan.ts', () => ({
+	setupRigPlan: () => ({
+		plan: {
+			kind: 'setup',
+			characterId: 'rig-fixture',
+			name: 'Fixture',
+			purpose: message('desktop.generationPurpose.setup', { character: 'Fixture' }),
+			maximum: 0.25,
+			tier: 0,
+			price: { generations: 0.25 },
+			start: fixture.start
+		}
+	})
 }));
 vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 	const plan = (kind: string) => () => ({
@@ -167,6 +187,27 @@ test('in-app chats cannot spend each other’s budget and can replay across reco
 		first.close();
 		second.close();
 	}
+});
+
+test('rig setup recovers the saved activity without running a new setup', async () => {
+	const input = { characterId: 'rig-fixture', requestId: crypto.randomUUID() };
+	await expect(paidTools.setup_character_rig(input, signal(), 'client-a')).rejects.toMatchObject({
+		code: 'budget'
+	});
+	expect(fixture.start).not.toHaveBeenCalled();
+	const approval = await request('client-a', 1);
+	expect(answerApproval(approval, true)).toBe(true);
+	fixture.start.mockImplementationOnce(async (options) => {
+		fixture.records.set(input.characterId, { setupReceipt: options?.receipt?.activityId });
+	});
+	const started = await paidTools.setup_character_rig(input, signal(), 'client-a');
+	const { activityId } = started.data as { activityId: string };
+	await vi.waitFor(async () => {
+		expect(await paidTools.setup_character_rig(input, signal(), 'client-b')).toMatchObject({
+			data: { activityId, outcome: 'saved', repeated: true }
+		});
+	});
+	expect(fixture.start).toHaveBeenCalledOnce();
 });
 
 test('two WebMCP calls from the same tab cannot share a generation approval', async () => {

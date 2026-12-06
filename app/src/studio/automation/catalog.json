@@ -896,6 +896,59 @@
 		}
 	},
 	{
+		"name": "setup_character_rig",
+		"title": "Set up a saved character rig",
+		"description": "Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Run dryRun first. Start with expectedQuote and a UUID v4 requestId. Follow the receipt with get_activity.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Open saved character ID from inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"standingClipId": {
+					"type": "string",
+					"description": "Optional standing reference clip ID from inspect_character section rigReferences. Omit to use Studio's default.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"appearance": {
+					"type": "string",
+					"description": "Describe the character's existing appearance for PixelLab registration. Omit to use the saved description.",
+					"minLength": 1,
+					"maxLength": 1000
+				},
+				"dryRun": {
+					"type": "boolean",
+					"description": "Return the quote, maximum cost, and warnings without starting PixelLab work."
+				},
+				"expectedQuote": {
+					"type": "string",
+					"description": "Required to start. Use the quote from the dry run for these inputs.",
+					"minLength": 64,
+					"maxLength": 64
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Required UUID v4 for a paid start. Replay the same arguments and ID to recover its receipt without resubmitting.",
+					"minLength": 36,
+					"maxLength": 36
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
 		"name": "prepare_character_reference",
 		"title": "Prepare character reference",
 		"description": "Open New character with a description and name, then reveal its image picker. The user chooses the reference image and confirms any paid Create; this tool never reads or uploads a file and never spends credits.",

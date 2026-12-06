@@ -22,6 +22,8 @@ import {
 	movePlan
 } from '../../src/studio/automation/paid/plans.ts';
 import type { Receipt } from '../../src/studio/automation/paid/ledger.ts';
+import { setupRigPlan } from '../../src/studio/automation/paid/setupPlan.ts';
+import * as setup from '../../src/studio/setup.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 const fixture = vi.hoisted(() => ({
@@ -31,6 +33,8 @@ const fixture = vi.hoisted(() => ({
 	startCreate: vi.fn(),
 	startItem: vi.fn(),
 	startMove: vi.fn(),
+	startSetup: vi.fn(),
+	setupWorkBlock: vi.fn<() => 'running' | 'stopped' | undefined>(),
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'move_review' | 'busy' | undefined>()
 }));
 vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip: vi.fn() }));
@@ -41,12 +45,15 @@ vi.mock('../../src/lib/image/reference.ts', async (original) => ({
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: fixture.app }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-fixture' },
+	openingProjectId: () => '',
 	flushSave: async () => {},
 	pendingMoves: () => [],
 	moveWorkBlock: fixture.moveWorkBlock,
 	startCreate: fixture.startCreate,
 	startItem: fixture.startItem,
 	startMove: fixture.startMove,
+	startSetup: fixture.startSetup,
+	setupWorkBlock: fixture.setupWorkBlock,
 	paidItemCompletion: () => Promise.resolve()
 }));
 vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({ promptSuggestions: () => [] }));
@@ -78,6 +85,7 @@ beforeEach(async () => {
 	vi.clearAllMocks();
 	fixture.app.key = '';
 	fixture.moveWorkBlock.mockReturnValue(undefined);
+	fixture.setupWorkBlock.mockReturnValue(undefined);
 	const project = (fixture.project = await equipmentFixture());
 	const { rig, items } = project.manifest;
 	rig.animations[0].id = DEFAULT_MOVE;
@@ -112,6 +120,48 @@ beforeEach(async () => {
 	fixture.record = { id: characterId, savedAt: '', origin: 'studio', manifest: project.manifest };
 	vi.spyOn(projects, 'loadProject').mockResolvedValue({ rec: fixture.record, project });
 	vi.spyOn(db, 'get').mockImplementation(() => Promise.resolve(fixture.record as never));
+});
+
+test('rig setup quotes the exact saved artwork and refuses changed inputs or stopped setup', async () => {
+	const args = { characterId, appearance: 'Green coat', standingClipId: DEFAULT_MOVE };
+	const record = fixture.record!;
+	vi.spyOn(setup, 'savedSetupPlan').mockResolvedValue({
+		restAnim: DEFAULT_MOVE,
+		rest: {},
+		registrationDirections: 4,
+		fixedRest: true,
+		frames: new Map(),
+		skipped: [],
+		gens: 0.25,
+		warnings: [],
+		reconnect: true
+	});
+	vi.spyOn(setup, 'setupGens').mockResolvedValue(0.25);
+	const quoted = await setupRigPlan({ ...args, dryRun: true }, signal);
+	if ('blocked' in quoted) throw new Error('Expected a setup quote.');
+	const price = quoted.plan.price;
+	expect(price).toMatchObject({ reconnect: true, framesForMeasurement: 0 });
+	expect(fixture.startSetup).not.toHaveBeenCalled();
+	const request = { ...args, requestId: crypto.randomUUID(), expectedQuote: price.quote };
+	record.manifest.rig.pivot.x++;
+	await expect(setupRigPlan(request, signal)).rejects.toMatchObject({ code: 'not_ready' });
+	record.manifest.rig.pivot.x--;
+	const admitted = await setupRigPlan(request, signal);
+	if ('blocked' in admitted) throw new Error('Expected a setup plan.');
+	await admitted.plan.start(launch('setup'));
+	expect(fixture.startSetup).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({
+			projectId: characterId,
+			activityScope: activityId,
+			restAnim: DEFAULT_MOVE,
+			approvedGens: 0.25,
+			approvedArtwork: await setup.setupArtwork(record)
+		})
+	);
+	fixture.setupWorkBlock.mockReturnValue('stopped');
+	await expect(setupRigPlan({ ...args, dryRun: true }, signal)).rejects.toMatchObject({
+		code: 'stopped_work'
+	});
 });
 afterEach(() => vi.restoreAllMocks());
 

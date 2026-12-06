@@ -56,6 +56,7 @@ export interface SetupSpec {
 	looksBaseline?: string | null;
 	seed: number;
 	inputs?: string;
+	approvedArtwork?: string;
 	approvedGens?: number;
 	activityScope?: string;
 }
@@ -67,8 +68,14 @@ export async function setupInputs(plan: SetupPlan): Promise<string> {
 	);
 }
 
+export const setupArtwork = (record: StoredProject) =>
+	sha256(rigArtworkVersion(record.manifest.rig, record.character));
+
 async function approvedSetupPlan(saved: Awaited<ReturnType<typeof loadProject>>, spec: SetupSpec) {
-	if (saved.rec.manifest.rig.baseHash !== spec.baseHash)
+	if (
+		saved.rec.manifest.rig.baseHash !== spec.baseHash ||
+		(spec.approvedArtwork && (await setupArtwork(saved.rec)) !== spec.approvedArtwork)
+	)
 		throw new LocalizedError(
 			'The body changed since setup started. Start setup again for the current frames.',
 			'setup.errors.bodyChanged'

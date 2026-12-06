@@ -61,7 +61,8 @@ export class Grant {
 	}
 }
 
-export type Kind = 'character' | 'item' | 'move' | 'equipment' | 'variation' | 'variationFinish';
+export type Kind =
+	'character' | 'item' | 'move' | 'equipment' | 'variation' | 'variationFinish' | 'setup';
 export type Outcome =
 	| 'queued'
 	| 'running'
@@ -109,7 +110,8 @@ const kinds: readonly Kind[] = [
 	'move',
 	'equipment',
 	'variation',
-	'variationFinish'
+	'variationFinish',
+	'setup'
 ];
 const outcomes: readonly Outcome[] = [
 	'queued',

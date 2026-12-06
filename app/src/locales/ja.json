@@ -4390,6 +4390,7 @@
 		"artifactRecovery": "この ZIP には復元された画像のみが含まれます。",
 		"purposeProvided": "リクエスト元が提示した目的",
 		"generationPurpose": {
+			"setup": "「{character}」のリグをセットアップ",
 			"character": "キャラクター「{character}」を作成",
 			"item": "「{character}」の装備スロット「{slot}」用に「{item}」を作成",
 			"addMove": "「{character}」にモーション「{move}」を追加",

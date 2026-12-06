@@ -1797,6 +1797,18 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(cdp.mocks.unexpected, [], 'State capture and Move quoting sent no provider requests.');
 	t.diagnostic('MCP captured a saved frame, quoted a Move from it, and refused a mismatched quote.');
 
+	const setupArgs = { characterId, standingClipId: 'default', appearance: 'An armored adventurer' };
+	const setupQuote = data(await runTool(observer, 'setup_character_rig', { ...setupArgs, dryRun: true }));
+	assert.equal(setupQuote.started, false);
+	assert.equal(setupQuote.standingClipId, 'default');
+	assert(setupQuote.maxGenerations > 0);
+	assert.match(setupQuote.quote, /^[a-f0-9]{64}$/);
+	errorMatching(await runTool(observer, 'setup_character_rig', {
+		...setupArgs, requestId: randomUUID(), expectedQuote: '0'.repeat(64)
+	}), /fresh dry run/i);
+	assert.deepEqual(cdp.mocks.unexpected, [], 'Rig setup quoting sent no provider requests.');
+	t.diagnostic('MCP quoted rig setup and refused a mismatched quote before provider work.');
+
 	const stateFrames = { ...renderArgs, characterId, move: capture.stateId };
 	const statePng = async () => {
 		const result = await runTool(observer, 'render_frames', stateFrames);

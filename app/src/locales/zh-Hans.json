@@ -4390,6 +4390,7 @@
 		"artifactRecovery": "此 ZIP 文件只包含恢复的图像。",
 		"purposeProvided": "请求方提供的用途",
 		"generationPurpose": {
+			"setup": "为“{character}”设置骨骼",
 			"character": "创建角色“{character}”",
 			"item": "为“{character}”的{slot}装备栏创建“{item}”",
 			"addMove": "为“{character}”添加“{move}”动作",

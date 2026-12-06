@@ -4503,6 +4503,7 @@
 		"artifactRecovery": "Bu ZIP yalnızca kurtarılan görselleri içerir.",
 		"purposeProvided": "İstekte bulunanın belirttiği amaç",
 		"generationPurpose": {
+			"setup": "“{character}” için iskeleti kur",
 			"character": "“{character}” karakterini oluştur",
 			"item": "“{character}” için {slot} yuvasına “{item}” eşyasını oluştur",
 			"addMove": "“{character}” karakterine “{move}” animasyonunu ekle",

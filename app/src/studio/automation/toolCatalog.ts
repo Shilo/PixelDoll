@@ -29,6 +29,7 @@ const needsSession = new Set([
 	'create_item',
 	'add_move',
 	'pose_equipment',
+	'setup_character_rig',
 	'create_item_variations',
 	'finish_item_variation'
 ]);

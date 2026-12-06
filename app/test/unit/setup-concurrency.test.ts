@@ -9,6 +9,7 @@ import { cellHash, type Keypoint, type Sha256 } from '../../src/lib/rig/rig.ts';
 import type { Project, Provenance } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import {
+	setupArtwork,
 	setupCharacter,
 	setupRegistrationStuck,
 	setupResumeGens,
@@ -163,6 +164,21 @@ test('an increased setup quote stops before buying checks or registration', asyn
 	mocks.b64.mockImplementation(async (image: Img) => btoa(String(frameId(image))));
 	await expect(setupCharacter({ ...f.spec, approvedGens: 0.25 }, () => {})).rejects.toMatchObject({
 		translation: { key: 'setup.errors.priceChanged' }
+	});
+	expect(mocks.joints).not.toHaveBeenCalled();
+	expect(mocks.run).not.toHaveBeenCalled();
+});
+
+test('changed standing registration artwork stops a quoted setup before any provider work', async () => {
+	const f = await fixture(2);
+	const original = f.saved();
+	const approvedArtwork = await setupArtwork(original);
+	const changed = await equipmentFixture();
+	const record = structuredClone(original);
+	record.manifest.rig.artOffset = { south: 4 };
+	mocks.load.mockResolvedValueOnce({ rec: record, project: changed });
+	await expect(setupCharacter({ ...f.spec, approvedArtwork }, () => {})).rejects.toMatchObject({
+		translation: { key: 'setup.errors.bodyChanged' }
 	});
 	expect(mocks.joints).not.toHaveBeenCalled();
 	expect(mocks.run).not.toHaveBeenCalled();

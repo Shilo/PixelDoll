@@ -4511,6 +4511,7 @@
 		"artifactRecovery": "Este ZIP contém apenas as imagens recuperadas.",
 		"purposeProvided": "Finalidade informada pelo solicitante",
 		"generationPurpose": {
+			"setup": "Configurar o rig de “{character}”",
 			"character": "Criar o personagem “{character}”",
 			"item": "Criar “{item}” no espaço {slot} de “{character}”",
 			"addMove": "Adicionar a animação “{move}” a “{character}”",

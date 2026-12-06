@@ -4390,6 +4390,7 @@
 		"artifactRecovery": "이 ZIP에는 복구된 이미지만 들어 있습니다.",
 		"purposeProvided": "요청자가 제공한 목적",
 		"generationPurpose": {
+			"setup": "“{character}”의 리그 설정",
 			"character": "캐릭터 ‘{character}’ 만들기",
 			"item": "캐릭터 ‘{character}’의 {slot} 슬롯에 넣을 ‘{item}’ 만들기",
 			"addMove": "캐릭터 ‘{character}’에 ‘{move}’ 동작 추가하기",

@@ -21,7 +21,7 @@ import type { StoredProject } from '../../../lib/store/project.ts';
 import { shopCandidateKey } from '../../../lib/store/shop-batches.ts';
 import { hasCompleteCells } from '../../../lib/dress/dress.ts';
 import type { DirectionName } from '../../../lib/store/manifest.ts';
-import { creates, gens, moving, paidStudioReady } from '../../state.svelte.ts';
+import { creates, gens, moving, paidStudioReady, settingUp } from '../../state.svelte.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -410,6 +410,7 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	const directions = (receipt.price.directions ?? []) as DirectionName[];
 	let outcome: Outcome = receipt.outcome;
 	if (kind === 'character' && m) outcome = 'created';
+	else if (kind === 'setup' && rec?.setupReceipt === activityId) outcome = 'saved';
 	else if (keptVariation) outcome = 'saved';
 	else if (
 		item &&
@@ -490,7 +491,8 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	else if (
 		draft?.phase === 'failed' ||
 		creates.some((run) => run.spec.activityScope === activityId && run.error) ||
-		(moving.spec?.activityScope === activityId && moving.error)
+		(moving.spec?.activityScope === activityId && moving.error) ||
+		(kind === 'setup' && settingUp.spec?.activityScope === activityId && settingUp.error)
 	)
 		outcome = 'failed';
 	else if (draft?.phase === 'running') outcome = 'running';
@@ -892,6 +894,9 @@ export const paidTools = {
 	create_item: handler('item', itemPlan),
 	add_move: handler('move', movePlan),
 	pose_equipment: handler('equipment', equipmentPlan),
+	setup_character_rig: handler('setup', async (args, signal) =>
+		(await import('./setupPlan.ts')).setupRigPlan(args, signal)
+	),
 	// Loaded on demand: Try On's Studio module is only needed when its tool runs.
 	create_item_variations: handler('variation', async (args) =>
 		(await import('./variationPlans.ts')).variationPlan(args)

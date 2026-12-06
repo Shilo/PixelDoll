@@ -4506,6 +4506,7 @@
 		"artifactRecovery": "This ZIP contains recovered artwork only.",
 		"purposeProvided": "Purpose supplied by the requester",
 		"generationPurpose": {
+			"setup": "Set up the rig for “{character}”",
 			"character": "Create character “{character}”",
 			"item": "Create “{item}” in {slot} for “{character}”",
 			"addMove": "Add the “{move}” move to “{character}”",

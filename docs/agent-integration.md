@@ -52,6 +52,8 @@ Use `trash_outfit` with the open `characterId` and a saved `outfitId` from `insp
 
 For saved rig readiness, read `inspect_character.rigSetup`. `hasMeasuredRig` means Studio recognizes sufficient saved poses to reconnect the rig without measuring it again. `hasRegistration` reports whether a registration is saved. `standingReference` identifies the default standing clip when Studio can resolve one, and `rigReferences` lists candidate clips for directions that lack saved standing originals. `moves[].unposedDirections` marks views Studio saved without poses for later repair. Bundled demos return `rigSetup: null`.
 
+For paid rig setup, open the saved character and call `setup_character_rig` with `dryRun: true`. When Studio needs a standing reference, choose `standingClipId` from `inspect_character` section `rigReferences`. Supply `appearance` if there is no usable saved description. Review the quote and its warnings, obtain spending approval, then start with the same inputs plus `expectedQuote` and a fresh UUID v4 `requestId`. Follow the receipt with `get_activity`. After a lost response, repeat the exact request and ID to recover the receipt.
+
 Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such as `godot`, `unity` or `phaser` for a target-specific ZIP. Pass a saved `outfitId` from `inspect_character` to export just that look without changing what the character is wearing. PixelDoll reports when it requests the download. Check the desktop download location for the archive. `recovery_started` means PixelDoll offered an artwork-only recovery ZIP.
 
 On desktop with a supported save picker, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes. For a game folder that the user already linked in Studio, call `get_project_folder` and pass its `linkedAt` value to `publish_project_folder` when that tool is listed. If files changed on disk, resolve the conflict in Studio.
@@ -114,7 +116,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Workflow | Integration needed |
 | --- | --- |
 | Import full outfits and customize directions | Use Studio to import an outfit ZIP or choose character directions and mirrors during import. |
-| Expand generation | Use Studio for outfit references, rig setup, States, and artwork repairs. |
+| Expand generation | Use Studio for outfit references, paid States, and artwork repairs. |
 | Organize the library and wardrobe | Use Studio to change item layer rules and to move or restore individual items, clips, outfits, or drafts in Trash. |
 | Stop and recover generation | `cancel_operation` stops a paid operation before its first provider request. `cancel_draft` stops a running item draft. Use Studio for other supported cancellations and for recovery that needs a new reviewed charge. |
 | Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
