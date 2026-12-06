@@ -119,7 +119,7 @@ test('a repeated cancellation leaves a pending scheduler cancellation write inta
 	try {
 		await vi.waitFor(() => expect(writingCancellation).toBe(true));
 		expect(h.records.get(job.id)?.state).toBe('submitting');
-		cancellation = queue.cancelQueuedPaidScope(activityScope).then(() => {
+		cancellation = queue.cancelQueuedPaidScope(activityScope, 'canceled').then(() => {
 			confirmed = true;
 		});
 		await Promise.resolve();
@@ -155,7 +155,15 @@ test('late operation cancellation stops a queued POST while preserving the first
 		expect(h.records.get(unsent.id)?.state).toBe('queued');
 		queue.paused = 'credits';
 		expect(h.stopPaidScopeSubmissions(activityScope)).toBe('remaining');
-		await queue.cancelQueuedPaidScope(activityScope);
+		await expect(
+			queue.enqueue({ ...request, body: { seed: 44 } }, { activityScope })
+		).rejects.toThrow(/approval ended/);
+		expect(close()).toEqual({
+			postInvoked: true,
+			postCount: 1,
+			remainingSubmissionsStopped: true
+		});
+		await queue.cancelQueuedPaidScope(activityScope, 'remaining');
 		expect(h.records.get(unsent.id)).toMatchObject({ state: 'canceled', requestStarted: false });
 		expect(h.records.get(sent.id)).toMatchObject({ state: 'submitting', requestStarted: true });
 	} finally {
@@ -166,15 +174,7 @@ test('late operation cancellation stops a queued POST while preserving the first
 		state: 'running',
 		jobs: [{ id: 'sent-job' }]
 	});
-	await expect(
-		queue.enqueue({ ...request, body: { seed: 44 } }, { activityScope })
-	).rejects.toThrow(/approval ended/);
 	expect(api.mock.calls.map((call) => call[1])).toEqual(['POST']);
-	expect(close()).toEqual({
-		postInvoked: true,
-		postCount: 1,
-		remainingSubmissionsStopped: true
-	});
 });
 
 test('canceling paid work settles a queued record without waiting for a paused scheduler', async () => {
@@ -186,7 +186,7 @@ test('canceling paid work settles a queued record without waiting for a paused s
 	const settled = queue.settled(job.id);
 	queue.paused = 'credits';
 	expect(h.stopPaidScopeSubmissions(activityScope)).toBe('canceled');
-	await queue.cancelQueuedPaidScope(activityScope);
+	await queue.cancelQueuedPaidScope(activityScope, 'canceled');
 	await expect(settled).resolves.toMatchObject({ state: 'canceled', requestStarted: false });
 	expect(h.records.get(job.id)?.state).toBe('canceled');
 	expect(api).not.toHaveBeenCalled();

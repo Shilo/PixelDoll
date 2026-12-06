@@ -2816,10 +2816,9 @@ export class Queue {
 	}
 
 	// ---- user actions ----
-	async cancelQueuedPaidScope(scope: string, signal?: AbortSignal) {
-		const approval = paidScopes.get(scope);
-		if (!approval?.submissionsStopped) return;
-		const late = approval.postCount > 0;
+	/** Confirm a stop already fenced by stopPaidScopeSubmissions, including after its approval closes. */
+	async cancelQueuedPaidScope(scope: string, stop: 'canceled' | 'remaining', signal?: AbortSignal) {
+		const late = stop === 'remaining';
 		const records = [...this.recs.values()].filter(
 			(record) =>
 				record.activityScope === scope &&

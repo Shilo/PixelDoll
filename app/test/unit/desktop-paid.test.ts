@@ -723,6 +723,7 @@ describe('desktop paid tools', () => {
 			expect(fixture.cancelScope).toHaveBeenCalledOnce();
 			expect(fixture.cancelQueuedScope).toHaveBeenCalledExactlyOnceWith(
 				activityId,
+				'canceled',
 				expect.any(AbortSignal)
 			);
 			await expect(start('client-a')).resolves.toMatchObject({
@@ -773,7 +774,7 @@ describe('desktop paid tools', () => {
 	});
 
 	test.each(['manual', 'automatic'])(
-		'a late stop is owner-only, replays only after both saves, and retains the %s debit',
+		'a late stop confirms the saved receipt and settles the %s budget',
 		async (budget) => {
 			const invoke = vi.fn(async (command: string) =>
 				command === 'desktop_build' ? { rendererGeneration: 1 } : { automatic: true }
@@ -851,11 +852,66 @@ describe('desktop paid tools', () => {
 				expect(invoke).toHaveBeenCalledWith('desktop_spending', {
 					session: 'client-a',
 					rendererGeneration: 1,
-					action: { kind: 'settle', id: expect.any(String), used: 2 }
+					action: { kind: 'settle', id: expect.any(String), used: 1 }
 				});
 			}
 		}
 	);
+
+	test('completion confirms a fenced late stop after the interactive queue save fails', async () => {
+		await approve('client-a', 5);
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		fixture.cancelScope.mockImplementationOnce(() => {
+			fixture.remainingStopped = true;
+			return 'remaining';
+		});
+		const { data } = await start('client-a');
+		const { activityId } = data as { activityId: string };
+		const sent = {
+			activityScope: activityId,
+			method: 'POST',
+			state: 'done',
+			submittedAt: 1,
+			gens: 1
+		} as JobRec;
+		const queued = {
+			activityScope: activityId,
+			method: 'POST',
+			state: 'queued',
+			gens: 0
+		} as JobRec;
+		fixture.jobs = [sent, queued];
+		fixture.cancelQueuedScope.mockRejectedValueOnce(new Error('Queue save failed'));
+		fixture.cancelQueuedScope.mockImplementation(async () => {
+			queued.state = 'canceled';
+		});
+		const cancel = () => paidTools.cancel_operation({ activityId }, signal(), 'client-a');
+		try {
+			await expect(cancel()).rejects.toMatchObject({ code: 'busy' });
+			expect(fixture.remainingStopped).toBe(true);
+			expect((await start('client-a')).data).not.toHaveProperty('remainingSubmissionsStopped');
+		} finally {
+			finish();
+		}
+		await vi.waitFor(async () =>
+			expect((await start('client-a')).data).toMatchObject({
+				activityId,
+				repeated: true,
+				outcome: 'stopped',
+				remainingSubmissionsStopped: true,
+				reportedGenerations: 1
+			})
+		);
+		expect(queued.state).toBe('canceled');
+		expect((await start('client-a')).data).not.toHaveProperty('canceledBeforeSubmit');
+		await expect(cancel()).resolves.toEqual({
+			data: { activityId, providerRequestSent: true, remainingSubmissionsStopped: true }
+		});
+		expect(fixture.cancelScope).toHaveBeenCalledOnce();
+		expect(fixture.cancelQueuedScope).toHaveBeenCalledTimes(2);
+		expect(fixture.start).toHaveBeenCalledOnce();
+	});
 
 	test('failed Move admission refunds the desktop budget and keeps its request ID available', async () => {
 		await approve('client-a', 5);

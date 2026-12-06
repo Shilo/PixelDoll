@@ -665,6 +665,27 @@ function verifyReplay(row: StoredReceipt, owner: string, fingerprint: string) {
 		);
 }
 
+async function confirmOperationStop(
+	key: string,
+	receipt: StoredReceipt,
+	stop: 'canceled' | 'remaining',
+	signal?: AbortSignal
+) {
+	if (stop === 'remaining' ? receipt.remainingSubmissionsStopped : receipt.canceledBeforeSubmit)
+		return receipt;
+	await queue.cancelQueuedPaidScope(receipt.activityId, stop, signal);
+	if (signal) checkAbort(signal);
+	return requireReceipt(
+		await saveReceipt(
+			key,
+			receipt,
+			stop === 'remaining'
+				? { remainingSubmissionsStopped: true }
+				: { outcome: 'canceled', canceledBeforeSubmit: true }
+		)
+	);
+}
+
 function handler(
 	kind: Receipt['kind'],
 	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned
@@ -847,23 +868,21 @@ function handler(
 				const jobs = queue
 					.snapshot()
 					.jobs.filter((job) => job.activityScope === receipt.activityId);
+				let current: StoredReceipt;
 				try {
-					// A stop after submission keeps the operation's debit. Activity still tracks actual provider usage.
-					finishAutomatic?.(
-						remainingSubmissionsStopped
-							? plan.maximum
-							: chargedForOperation(plan.maximum, postCount, jobs)
-					);
+					finishAutomatic?.(chargedForOperation(plan.maximum, postCount, jobs));
+					const records = requireReceiptRecords(await readReceipts());
+					current = requireReceipt(records[key]);
+					if (current.activityId !== receipt.activityId) throw damagedReceipt();
+					if (remainingSubmissionsStopped || canceledBeforeSubmit)
+						current = await confirmOperationStop(
+							key,
+							current,
+							remainingSubmissionsStopped ? 'remaining' : 'canceled'
+						);
 				} finally {
 					active.delete(receipt.activityId);
 				}
-				if (canceledBeforeSubmit)
-					requireReceipt(
-						await saveReceipt(key, receipt, { outcome: 'canceled', canceledBeforeSubmit })
-					);
-				const records = requireReceiptRecords(await readReceipts());
-				const current = requireReceipt(records[key]);
-				if (current.activityId !== receipt.activityId) throw damagedReceipt();
 				requireReceipt(await refreshReceipt(key, current, true));
 			}
 		};
@@ -920,17 +939,7 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 	const late = result === 'remaining';
 	let canceled: StoredReceipt;
 	try {
-		await queue.cancelQueuedPaidScope(receipt.activityId, signal);
-		checkAbort(signal);
-		canceled = requireReceipt(
-			await saveReceipt(
-				key,
-				receipt,
-				late
-					? { remainingSubmissionsStopped: true }
-					: { outcome: 'canceled', canceledBeforeSubmit: true }
-			)
-		);
+		canceled = await confirmOperationStop(key, receipt, result, signal);
 	} catch {
 		throw new AgentError(
 			'PixelDoll blocked further requests but could not confirm the saved cancellation. Check get_activity before retrying.',
