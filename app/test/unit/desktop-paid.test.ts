@@ -43,6 +43,7 @@ const fixture = vi.hoisted(() => ({
 	keepMoveBody: vi.fn(),
 	moving: { projectId: '', spec: null as { id: string; activityScope: string } | null, queued: [] },
 	scopeCanceled: false,
+	remainingStopped: false,
 	admit: vi.fn(),
 	start: vi.fn(
 		async (_options?: {
@@ -62,9 +63,11 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	authorizePaidScope: vi.fn(() => () => ({
 		postInvoked: fixture.postInvoked,
-		canceledBeforeSubmit: fixture.scopeCanceled ? true : undefined
+		postCount: Number(fixture.postInvoked),
+		canceledBeforeSubmit: fixture.scopeCanceled ? true : undefined,
+		remainingSubmissionsStopped: fixture.remainingStopped ? true : undefined
 	})),
-	cancelPaidScopeBeforeSubmit: fixture.cancelScope,
+	stopPaidScopeSubmissions: fixture.cancelScope,
 	live: (job?: JobRec) =>
 		!!job && (job.state === 'queued' || job.state === 'submitting' || job.state === 'running'),
 	queue: {
@@ -173,6 +176,7 @@ beforeEach(() => {
 	fixture.moving.projectId = '';
 	fixture.moving.spec = null;
 	fixture.scopeCanceled = false;
+	fixture.remainingStopped = false;
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.gens.length = 0;
@@ -767,6 +771,91 @@ describe('desktop paid tools', () => {
 		);
 		expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 });
 	});
+
+	test.each(['manual', 'automatic'])(
+		'a late stop is owner-only, replays only after both saves, and retains the %s debit',
+		async (budget) => {
+			const invoke = vi.fn(async (command: string) =>
+				command === 'desktop_build' ? { rendererGeneration: 1 } : { automatic: true }
+			);
+			if (budget === 'automatic') {
+				Object.assign(window, { __TAURI__: { core: { invoke } } });
+				vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
+				await paidTools.request_budget(
+					{ generations: 5, purpose: 'Draw a knight' },
+					signal(),
+					'client-a'
+				);
+			} else await approve('client-a');
+			let finish!: () => void;
+			fixture.start.mockImplementationOnce(
+				() => new Promise<void>((resolve) => (finish = resolve))
+			);
+			fixture.cancelScope.mockImplementation(() => {
+				fixture.remainingStopped = true;
+				return 'remaining';
+			});
+			const { data } = await start('client-a');
+			const { activityId } = data as { activityId: string };
+			fixture.jobs = [
+				{
+					activityScope: activityId,
+					method: 'POST',
+					state: 'done',
+					submittedAt: 1,
+					gens: 1
+				} as JobRec,
+				{ activityScope: activityId, method: 'POST', state: 'queued', gens: 0 } as JobRec
+			];
+			const cancel = (client = 'client-a') =>
+				paidTools.cancel_operation({ activityId }, signal(), client);
+			const expected = {
+				data: { activityId, providerRequestSent: true, remainingSubmissionsStopped: true }
+			};
+			try {
+				await expect(cancel('client-b')).rejects.toMatchObject({ code: 'not_found' });
+				expect(fixture.cancelScope).not.toHaveBeenCalled();
+				fixture.cancelQueuedScope.mockRejectedValueOnce(new Error('Queue save failed'));
+				await expect(cancel()).rejects.toMatchObject({ code: 'busy' });
+				expect((await start('client-a')).data).not.toHaveProperty('remainingSubmissionsStopped');
+
+				fixture.cancelQueuedScope.mockImplementation(async () => {
+					fixture.jobs[1].state = 'canceled';
+				});
+				fixture.failedWrite = true;
+				await expect(cancel()).rejects.toMatchObject({ code: 'busy' });
+				fixture.failedWrite = false;
+				expect((await start('client-a')).data).not.toHaveProperty('remainingSubmissionsStopped');
+				await expect(cancel()).resolves.toEqual(expected);
+				await expect(cancel('client-b')).rejects.toMatchObject({ code: 'not_found' });
+			} finally {
+				fixture.failedWrite = false;
+				finish();
+			}
+			await vi.waitFor(async () =>
+				expect((await start('client-a')).data).toMatchObject({
+					activityId,
+					repeated: true,
+					outcome: 'stopped',
+					remainingSubmissionsStopped: true,
+					reportedGenerations: 1
+				})
+			);
+			expect((await start('client-a')).data).not.toHaveProperty('canceledBeforeSubmit');
+			await expect(cancel()).resolves.toEqual(expected);
+			expect(fixture.cancelQueuedScope).toHaveBeenCalledTimes(3);
+			expect(fixture.start).toHaveBeenCalledOnce();
+			expect(await paidBudget('client-a')).toMatchObject({ remaining: 3 });
+			if (budget === 'automatic') {
+				revokePaidSession('client-a');
+				expect(invoke).toHaveBeenCalledWith('desktop_spending', {
+					session: 'client-a',
+					rendererGeneration: 1,
+					action: { kind: 'settle', id: expect.any(String), used: 2 }
+				});
+			}
+		}
+	);
 
 	test('failed Move admission refunds the desktop budget and keeps its request ID available', async () => {
 		await approve('client-a', 5);

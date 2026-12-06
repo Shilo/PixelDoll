@@ -2384,8 +2384,8 @@
 	},
 	{
 		"name": "cancel_operation",
-		"title": "Cancel unsent operation",
-		"description": "Cancel this connection's paid operation by its Activity ID before it sends a provider request or starts using existing provider work. Check get_activity if either boundary has passed. Repeating a confirmed cancellation recovers that outcome.",
+		"title": "Stop paid submissions",
+		"description": "Use the Activity ID to stop unsent paid requests from this connection's operation. After a provider request starts, remainingSubmissionsStopped confirms the stop while submitted jobs, results, and charges remain in Activity. An operation that only reused existing work cannot be canceled. Repeating a confirmed stop returns the same result. Use get_activity to check pending work and charges.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

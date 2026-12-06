@@ -17,7 +17,7 @@ async function queueFixture(
 	beforeSend?: () => void,
 	beforeWrite?: (record: JobRec) => Promise<void>
 ) {
-	const { Queue, authorizePaidScope, cancelPaidScopeBeforeSubmit } =
+	const { Queue, authorizePaidScope, stopPaidScopeSubmissions } =
 		await import('../../src/lib/pixellab/queue.ts');
 	const records = new Map<string, JobRec>();
 	const claimProject = vi.fn();
@@ -68,7 +68,7 @@ async function queueFixture(
 	};
 	return {
 		authorizePaidScope,
-		cancelPaidScopeBeforeSubmit,
+		stopPaidScopeSubmissions,
 		connect,
 		records,
 		claimProject,
@@ -82,7 +82,7 @@ const activityScope = 'paid:test-fixture';
 test('explicit operation cancellation wins at the final send marker', async () => {
 	const api = vi.fn(async () => ({}));
 	const h = await queueFixture(api, () => {
-		expect(h.cancelPaidScopeBeforeSubmit(activityScope)).toBe('canceled');
+		expect(h.stopPaidScopeSubmissions(activityScope)).toBe('canceled');
 	});
 	const queue = await h.connect();
 	const close = h.authorizePaidScope(activityScope, () => true);
@@ -101,7 +101,7 @@ test('a repeated cancellation leaves a pending scheduler cancellation write inta
 	const h = await queueFixture(
 		api,
 		() => {
-			h.cancelPaidScopeBeforeSubmit(activityScope);
+			h.stopPaidScopeSubmissions(activityScope);
 		},
 		async (record) => {
 			if (record.state !== 'canceled') return;
@@ -137,18 +137,44 @@ test('a repeated cancellation leaves a pending scheduler cancellation write inta
 	expect(close()).toMatchObject({ postInvoked: false, canceledBeforeSubmit: true });
 });
 
-test('operation cancellation refuses once the first provider request has begun', async () => {
-	const api = vi.fn(async () => {
-		expect(h.cancelPaidScopeBeforeSubmit(activityScope)).toBe('submitted');
-		return {};
-	});
+test('late operation cancellation stops a queued POST while preserving the first provider job', async () => {
+	let finish!: (response: { background_job_id: string }) => void;
+	const api = vi.fn(
+		(_key: unknown, _method: unknown) =>
+			new Promise<{ background_job_id: string }>((resolve) => (finish = resolve))
+	);
 	const h = await queueFixture(api);
 	const queue = await h.connect();
+	queue.concurrency = 1;
 	const close = h.authorizePaidScope(activityScope, () => true);
-	await queue.enqueue(request, { activityScope });
-	await queue.tick();
-	expect(api).toHaveBeenCalledOnce();
-	expect(close()).toEqual({ postInvoked: true, postCount: 1 });
+	const sent = await queue.enqueue(request, { activityScope });
+	const unsent = await queue.enqueue({ ...request, body: { seed: 43 } }, { activityScope });
+	const tick = queue.tick();
+	try {
+		await vi.waitFor(() => expect(api).toHaveBeenCalledOnce());
+		expect(h.records.get(unsent.id)?.state).toBe('queued');
+		queue.paused = 'credits';
+		expect(h.stopPaidScopeSubmissions(activityScope)).toBe('remaining');
+		await queue.cancelQueuedPaidScope(activityScope);
+		expect(h.records.get(unsent.id)).toMatchObject({ state: 'canceled', requestStarted: false });
+		expect(h.records.get(sent.id)).toMatchObject({ state: 'submitting', requestStarted: true });
+	} finally {
+		finish?.({ background_job_id: 'sent-job' });
+		await tick;
+	}
+	expect(h.records.get(sent.id)).toMatchObject({
+		state: 'running',
+		jobs: [{ id: 'sent-job' }]
+	});
+	await expect(
+		queue.enqueue({ ...request, body: { seed: 44 } }, { activityScope })
+	).rejects.toThrow(/approval ended/);
+	expect(api.mock.calls.map((call) => call[1])).toEqual(['POST']);
+	expect(close()).toEqual({
+		postInvoked: true,
+		postCount: 1,
+		remainingSubmissionsStopped: true
+	});
 });
 
 test('canceling paid work settles a queued record without waiting for a paused scheduler', async () => {
@@ -159,7 +185,7 @@ test('canceling paid work settles a queued record without waiting for a paused s
 	const job = await queue.enqueue(request, { activityScope });
 	const settled = queue.settled(job.id);
 	queue.paused = 'credits';
-	expect(h.cancelPaidScopeBeforeSubmit(activityScope)).toBe('canceled');
+	expect(h.stopPaidScopeSubmissions(activityScope)).toBe('canceled');
 	await queue.cancelQueuedPaidScope(activityScope);
 	await expect(settled).resolves.toMatchObject({ state: 'canceled', requestStarted: false });
 	expect(h.records.get(job.id)?.state).toBe('canceled');
@@ -176,7 +202,7 @@ test('canceling paid work cannot consume an existing result or interrupt its reu
 	expect(h.records.get(prior.id)?.state).toBe('done');
 
 	const close = h.authorizePaidScope(activityScope, () => true);
-	expect(h.cancelPaidScopeBeforeSubmit(activityScope)).toBe('canceled');
+	expect(h.stopPaidScopeSubmissions(activityScope)).toBe('canceled');
 	await expect(queue.enqueue(request, { activityScope })).rejects.toThrow(
 		/canceled this operation/
 	);
@@ -185,7 +211,7 @@ test('canceling paid work cannot consume an existing result or interrupt its reu
 	const reuseScope = 'paid:uses-existing-work';
 	const closeReuse = h.authorizePaidScope(reuseScope, () => true);
 	expect((await queue.enqueue(request, { activityScope: reuseScope })).id).toBe(prior.id);
-	expect(h.cancelPaidScopeBeforeSubmit(reuseScope)).toBe('reused');
+	expect(h.stopPaidScopeSubmissions(reuseScope)).toBe('reused');
 	expect(closeReuse()).toEqual({ postInvoked: false, postCount: 0 });
 	expect(api).toHaveBeenCalledOnce();
 });

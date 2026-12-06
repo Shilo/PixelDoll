@@ -89,6 +89,7 @@ export interface Receipt {
 	outcome: Outcome;
 	stopReason?: WorkAdmissionReason;
 	canceledBeforeSubmit?: true;
+	remainingSubmissionsStopped?: true;
 	dismissedStoppedMove?: true;
 	keptReviewId?: string;
 	mayHaveUnknownCharge?: boolean;
@@ -163,6 +164,10 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 		(value.replayByRequestId === undefined || value.replayByRequestId === true) &&
 		(value.canceledBeforeSubmit === undefined ||
 			(value.canceledBeforeSubmit === true && value.outcome === 'canceled')) &&
+		(value.remainingSubmissionsStopped === undefined ||
+			(value.remainingSubmissionsStopped === true &&
+				value.started === true &&
+				value.canceledBeforeSubmit === undefined)) &&
 		(value.dismissedStoppedMove === undefined ||
 			(value.dismissedStoppedMove === true &&
 				(value.kind === 'move' || value.kind === 'equipment'))) &&

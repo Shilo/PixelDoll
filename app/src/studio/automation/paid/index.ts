@@ -4,9 +4,9 @@ import { LocalizedError, message } from '../../../lib/message.ts';
 import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
 import {
 	authorizePaidScope,
-	cancelPaidScopeBeforeSubmit,
 	live,
 	queue,
+	stopPaidScopeSubmissions,
 	type JobRec
 } from '../../../lib/pixellab/queue.ts';
 import { invoke } from '../../../desktop/native.ts';
@@ -841,13 +841,19 @@ function handler(
 					requireReceipt(await saveReceipt(key, receipt, { stopReason: error.reason }));
 				else throw error;
 			} finally {
-				const { postInvoked, postCount, canceledBeforeSubmit } = closeScope();
+				const { postInvoked, postCount, canceledBeforeSubmit, remainingSubmissionsStopped } =
+					closeScope();
 				if (!postInvoked) refund();
 				const jobs = queue
 					.snapshot()
 					.jobs.filter((job) => job.activityScope === receipt.activityId);
 				try {
-					finishAutomatic?.(chargedForOperation(plan.maximum, postCount, jobs));
+					// A stop after submission keeps the operation's debit. Activity still tracks actual provider usage.
+					finishAutomatic?.(
+						remainingSubmissionsStopped
+							? plan.maximum
+							: chargedForOperation(plan.maximum, postCount, jobs)
+					);
 				} finally {
 					active.delete(receipt.activityId);
 				}
@@ -888,14 +894,19 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 	if (!session) throw new AgentError('Reconnect this AI app to cancel its work.', 'not_ready');
 	const [key, receipt] = await ownedOperation(args.activityId, session);
 	checkAbort(signal);
+	const stopped = {
+		data: {
+			activityId: receipt.activityId,
+			remainingSubmissionsStopped: true,
+			providerRequestSent: true
+		}
+	};
 	if (receipt.canceledBeforeSubmit)
 		return { data: { activityId: receipt.activityId, canceled: true, providerRequestSent: false } };
-	const result = cancelPaidScopeBeforeSubmit(receipt.activityId);
-	if (result === 'submitted')
-		throw new AgentError(
-			'PixelDoll already started a provider request for this operation. Check get_activity for its status and charges.',
-			'not_ready'
-		);
+	if (receipt.remainingSubmissionsStopped) return stopped;
+	if (queue.role === 'follower')
+		throw new AgentError('Another PixelDoll tab runs generation jobs. Use that window.', 'busy');
+	const result = stopPaidScopeSubmissions(receipt.activityId);
 	if (result === 'reused')
 		throw new AgentError(
 			'This operation is already using existing provider work. Check get_activity for its outcome.',
@@ -906,15 +917,19 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 			'This operation no longer has active work to cancel. Check get_activity.',
 			'not_ready'
 		);
+	const late = result === 'remaining';
 	let canceled: StoredReceipt;
 	try {
 		await queue.cancelQueuedPaidScope(receipt.activityId, signal);
 		checkAbort(signal);
 		canceled = requireReceipt(
-			await saveReceipt(key, receipt, {
-				outcome: 'canceled',
-				canceledBeforeSubmit: true
-			})
+			await saveReceipt(
+				key,
+				receipt,
+				late
+					? { remainingSubmissionsStopped: true }
+					: { outcome: 'canceled', canceledBeforeSubmit: true }
+			)
 		);
 	} catch {
 		throw new AgentError(
@@ -922,12 +937,14 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 			'busy'
 		);
 	}
-	if (!canceled.canceledBeforeSubmit)
+	if (late ? !canceled.remainingSubmissionsStopped : !canceled.canceledBeforeSubmit)
 		throw new AgentError(
 			'The operation finished before cancellation was saved. Check get_activity.',
 			'not_ready'
 		);
-	return { data: { activityId: receipt.activityId, canceled: true, providerRequestSent: false } };
+	return late
+		? stopped
+		: { data: { activityId: receipt.activityId, canceled: true, providerRequestSent: false } };
 };
 
 const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {

@@ -104,7 +104,7 @@ A desktop budget belongs to the requesting AI app's MCP connection. If the app u
 
 Have the client generate a random v4 UUID for `requestId` before any paid start and retain it with the exact tool arguments. If it loses its connection, it can call `get_activity` with the original activity ID, or repeat that exact request and UUID to recover the retained receipt. A paid request already sent can finish or charge. If neither recovery identifier is available, check **Activity** in PixelDoll before asking for new work. Follow-up requests with a different ID can start new paid work and need a current budget.
 
-Use `cancel_operation` with the Activity ID to stop work started by the same connection before it sends a provider request or starts using an existing result. Replay a confirmed cancellation to recover its receipt. If submission already began or PixelDoll could not confirm that it saved the cancellation, check **Activity** before retrying.
+Use `cancel_operation` with the Activity ID from the same connection. Before the first provider request, a confirmed cancellation returns `canceled: true` and `providerRequestSent: false`. Once a request has started, `remainingSubmissionsStopped: true` and `providerRequestSent: true` confirm that PixelDoll stopped further submissions. Submitted jobs can still finish and charge, and their results remain available. The operation's budget debit remains reserved after this stop. Replay a confirmed stop to recover the same result. Use `get_activity` to check pending work, results, and charges, including when the operation has finished, only reused existing work, or the stop could not be confirmed.
 
 When `get_activity` shows a stopped Move or equipment run, its details indicate whether the latest attempt ended after saving partial results, jobs are still pending, Studio is waiting for a repair decision, or a charge remains uncertain. A `null` job or charge status means the available records do not establish that status. Follow `nextAction` before starting another paid attempt.
 
@@ -148,7 +148,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Import full outfits and customize directions | Use Studio to import an outfit ZIP or choose character directions and mirrors during import. |
 | Expand generation | Use Studio for outfit references, paid States, and artwork repairs. |
 | Organize the library and wardrobe | Use Studio to change item layer rules and to move or restore categories and Try On drafts or batches. |
-| Stop and recover generation | `cancel_operation` stops a paid operation before its first provider request. `cancel_draft` stops a running item draft. `dismiss_stopped_move` clears a stopped Move or equipment run after its jobs settle. Use Studio for remaining cancellation and recovery actions. |
+| Stop and recover generation | `cancel_operation` stops unsent requests in the connection's paid operation. `cancel_draft` stops a running item draft. `dismiss_stopped_move` clears a stopped Move or equipment run after its jobs settle. Use Studio for remaining cancellation and recovery actions. |
 | Manage account, storage, and permissions | Use Studio for credential setup, folder linking, conflict decisions, archived data, and permanent deletion. |
 
 ## Use your phone through the desktop host

@@ -518,7 +518,7 @@ const paidScopes = new Map<
 		approved: () => boolean;
 		verify?: () => Promise<boolean>;
 		postCount: number;
-		canceled: boolean;
+		submissionsStopped: boolean;
 		reused: boolean;
 	}
 >();
@@ -536,10 +536,10 @@ export function authorizePaidScope(
 	if (!scope.startsWith('paid:') || paidScopes.has(scope))
 		throw new Error('This spending approval is unavailable.');
 	const approval = {
-		approved: (): boolean => !approval.canceled && approved(),
+		approved: (): boolean => !approval.submissionsStopped && approved(),
 		verify,
 		postCount: 0,
-		canceled: false,
+		submissionsStopped: false,
 		reused: false
 	};
 	paidScopes.set(scope, approval);
@@ -548,19 +548,21 @@ export function authorizePaidScope(
 		return {
 			postInvoked: approval.postCount > 0,
 			postCount: approval.postCount,
-			...(approval.canceled && { canceledBeforeSubmit: true as const })
+			...(approval.submissionsStopped &&
+				(approval.postCount
+					? { remainingSubmissionsStopped: true as const }
+					: { canceledBeforeSubmit: true as const }))
 		};
 	};
 }
 
 /** The scheduler checks this fence in the same turn in which it starts counting a POST. */
-export function cancelPaidScopeBeforeSubmit(scope: string) {
+export function stopPaidScopeSubmissions(scope: string) {
 	const approval = paidScopes.get(scope);
 	if (!approval) return 'inactive';
-	if (approval.postCount) return 'submitted';
-	if (approval.reused) return 'reused';
-	approval.canceled = true;
-	return 'canceled';
+	if (!approval.postCount && approval.reused) return 'reused';
+	approval.submissionsStopped = true;
+	return approval.postCount ? 'remaining' : 'canceled';
 }
 
 export class Queue {
@@ -865,6 +867,14 @@ export class Queue {
 	}
 	/** Resolves with the record once it is finished (done, failed, canceled or lost). */
 	settled(id: string, signal?: AbortSignal): Promise<JobRec> {
+		return this.waitForStoredRecord(id, (record) => !live(record), signal);
+	}
+
+	private waitForStoredRecord(
+		id: string,
+		ready: (record: JobRec) => boolean,
+		signal?: AbortSignal
+	): Promise<JobRec> {
 		return new Promise((res, reject) => {
 			signal?.throwIfAborted();
 			let done = false;
@@ -876,7 +886,7 @@ export class Queue {
 			const un = this.subscribe((s) => {
 				const r = s.jobs.find((j) => j.id === id);
 				// Only a stored outcome counts: a dependent step never advances on a result that reload would not see.
-				if (!done && r && !live(r) && !this.unsaved(id)) {
+				if (!done && r && !this.unsaved(id) && ready(r)) {
 					done = true;
 					signal?.removeEventListener('abort', abort);
 					res(r);
@@ -1680,14 +1690,15 @@ export class Queue {
 		};
 		const claimPaidReuse = (record: JobRec) => {
 			const approval = paid ? paidScopes.get(paid) : undefined;
-			if (approval?.canceled) throw new Error('The AI app canceled this operation.');
+			if (approval?.submissionsStopped && !approval.postCount)
+				throw new Error('The AI app canceled this operation.');
 			// Restored flows can read prior work without a live budget. A live operation that
 			// already consumed a result cannot promise that no work will be saved.
 			if (approval && !(record.activityScope === paid && queuedWithoutJobs(record)))
 				approval.reused = true;
 		};
 		const stopIfExplicitlyCanceled = (record: JobRec) =>
-			paid && paidScopes.get(paid)?.canceled ? this.cancel(record.id, true) : undefined;
+			paid && paidScopes.get(paid)?.submissionsStopped ? this.cancel(record.id, true) : undefined;
 		if (meta.quotedEstimate && (req.method !== 'POST' || req.path !== '/estimate-skeleton'))
 			throw new Error('Quoted joint checks can only estimate a skeleton.');
 		const projectPurchase = meta.tag === 'studio-state' || meta.tag === 'studio-item-variations';
@@ -2806,9 +2817,14 @@ export class Queue {
 
 	// ---- user actions ----
 	async cancelQueuedPaidScope(scope: string, signal?: AbortSignal) {
-		if (!paidScopes.get(scope)?.canceled) return;
+		const approval = paidScopes.get(scope);
+		if (!approval?.submissionsStopped) return;
+		const late = approval.postCount > 0;
 		const records = [...this.recs.values()].filter(
-			(record) => record.activityScope === scope && !this.persisting.has(record.id)
+			(record) =>
+				record.activityScope === scope &&
+				!this.persisting.has(record.id) &&
+				(!late || (record.method === 'POST' && record.submittedAt == null && !record.jobs.length))
 		);
 		await Promise.all(
 			records.map(async (record) => {
@@ -2827,8 +2843,16 @@ export class Queue {
 				}
 				// A scheduler write can still be replacing the durable pre-POST marker.
 				// Confirm cancellation only after the ledger can survive a reload.
-				if (this.recs.get(record.id)?.state === 'submitting' || this.unsaved(record.id))
-					await this.settled(record.id, signal);
+				if (this.recs.get(record.id)?.state === 'submitting' || this.unsaved(record.id)) {
+					const stored = await this.waitForStoredRecord(
+						record.id,
+						(current) => current.state !== 'submitting' || current.submittedAt != null,
+						signal
+					);
+					// The scheduler may have returned a pre-POST record to the queue while paused.
+					if (queuedWithoutJobs(stored) && stored.submittedAt == null)
+						await this.cancel(record.id, true);
+				}
 			})
 		);
 	}
