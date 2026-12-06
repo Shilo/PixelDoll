@@ -87,7 +87,8 @@ const catalogByTransport = {
 				needsSession.has(tool.name)
 					? {
 							...tool,
-							description: `${tool.description} PixelDoll asks the user to approve each paid tool call.`
+							// WebMCP has no request_budget: each paid call asks for its own approval.
+							description: `${tool.description.replace('then request_budget, ', '')} PixelDoll asks the user to approve each paid tool call.`
 						}
 					: tool
 			)

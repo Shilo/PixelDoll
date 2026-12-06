@@ -265,7 +265,7 @@ test('WebMCP Try On descriptions tell callers to expect individual approval prom
 		expect(tool.description).toContain('asks the user to approve each paid tool call');
 		expect(tool.description).not.toContain('budget');
 		for (const transport of ['desktop', 'assistant'] as const)
-			expect(assertToolSupported(transport, name).description).toContain('user-approved');
+			expect(assertToolSupported(transport, name).description).toContain('request_budget');
 	}
 });
 

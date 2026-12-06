@@ -15,6 +15,7 @@ import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { itemRoute } from '../../src/studio/itemRoute.ts';
 import { estimate, moveEstimate } from '../../src/studio/movePricing.ts';
 import * as characterLink from '../../src/studio/pixelLabCharacterLink.ts';
+import * as creationSettings from '../../src/studio/creationSettings.ts';
 import type { CreateSpec, MoveSpec } from '../../src/studio/create.ts';
 import * as itemFitLabels from '../../src/studio/itemFitLabels.ts';
 import {
@@ -24,6 +25,7 @@ import {
 	movePlan
 } from '../../src/studio/automation/paid/plans.ts';
 import type { Receipt } from '../../src/studio/automation/paid/ledger.ts';
+import { planQuote } from '../../src/studio/automation/paid/quote.ts';
 import { setupRigPlan } from '../../src/studio/automation/paid/setupPlan.ts';
 import * as setup from '../../src/studio/setup.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -72,6 +74,10 @@ const characterId = 'rig-fixture';
 const activityId = 'paid:fixture';
 const signal = new AbortController().signal;
 const setTarget = vi.fn(async (_id: string) => {});
+const quoteOf = async (planned: Awaited<ReturnType<typeof movePlan>>) => {
+	if (!('plan' in planned)) throw new Error('Expected a priced plan.');
+	return planQuote(planned.plan);
+};
 const launch = (kind: Receipt['kind']) => ({
 	revision: 9,
 	setTarget,
@@ -149,11 +155,13 @@ test('rig setup quotes the exact saved artwork and refuses changed inputs or sto
 	const price = quoted.plan.price;
 	expect(price).toMatchObject({ reconnect: true, framesForMeasurement: 0 });
 	expect(fixture.startSetup).not.toHaveBeenCalled();
-	const request = { ...args, requestId: crypto.randomUUID(), expectedQuote: price.quote };
+	const quote = await quoteOf(quoted);
+	const request = { ...args, requestId: crypto.randomUUID(), expectedQuote: quote };
 	record.manifest.rig.pivot.x++;
-	await expect(setupRigPlan(request, signal)).rejects.toMatchObject({ code: 'not_ready' });
+	expect(await quoteOf(await setupRigPlan(request, signal))).not.toBe(quote);
 	record.manifest.rig.pivot.x--;
 	const admitted = await setupRigPlan(request, signal);
+	expect(await quoteOf(admitted)).toBe(quote);
 	if ('blocked' in admitted) throw new Error('Expected a setup plan.');
 	await admitted.plan.start(launch('setup'));
 	expect(fixture.startSetup).toHaveBeenCalledExactlyOnceWith(
@@ -194,12 +202,12 @@ test('stopped Move work blocks quotes and late admissions without starting a gen
 });
 
 test('character automation quotes the current V3 standing draw and forwards its activity scope', async () => {
-	const result = await characterPlan(
-		{ details: 'A green knight', name: 'Knight', acceptWarnings: true },
-		signal
-	);
+	const args = { details: 'A green knight', name: 'Knight', acceptWarnings: true };
+	const result = await characterPlan(args, signal);
 	expect(result).toHaveProperty('plan');
 	if (!('plan' in result)) return;
+	// The fresh seed and character id belong to the run, not the quote.
+	expect(await quoteOf(result)).toBe(await quoteOf(await characterPlan(args, signal)));
 	expect(result.plan.purpose).toMatchObject({
 		key: 'desktop.generationPurpose.character',
 		vars: { character: 'Knight' }
@@ -281,9 +289,11 @@ test.each(['extra file', 'oversized PNG'])(
 
 test('item automation passes the current standing quote and its credential revision to Studio', async () => {
 	fixture.startItem.mockResolvedValue('hood');
-	const result = await itemPlan({ characterId, slot: 'head', prompt: 'A brown hood' });
+	const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+	const result = await itemPlan(args);
 	expect(result).toHaveProperty('plan');
 	if (!('plan' in result)) return;
+	expect(await quoteOf(result)).toBe(await quoteOf(await itemPlan(args)));
 	await result.plan.start(launch('item'));
 	const [[input, consent]] = fixture.startItem.mock.calls;
 	expect(result.plan.purpose).toMatchObject({
@@ -379,6 +389,17 @@ test('move automation stages a body review and retains the priced starting views
 	});
 });
 
+test('a standing-source Move quote changes when the Move model default changes', async () => {
+	const args = { characterId, prompt: 'Jump forward in place', acceptWarnings: true };
+	const before = await movePlan({ ...args, dryRun: true }, signal);
+	const defaults = creationSettings.openingCreationSettings('moves');
+	const model = defaults.model === 'pixminimax' ? 'skeleton-v3' : 'pixminimax';
+	vi.spyOn(creationSettings, 'openingCreationSettings').mockReturnValue({ ...defaults, model });
+	const after = await movePlan(args, signal);
+	expect(after).toMatchObject({ plan: { price: { model } } });
+	expect(await quoteOf(after)).not.toBe(await quoteOf(before));
+});
+
 test('a chosen Move source needs a matching quote and remains pinned through admission', async () => {
 	const args = {
 		characterId,
@@ -387,21 +408,21 @@ test('a chosen Move source needs a matching quote and remains pinned through adm
 		startFrom: { clip: 'walk', cell: 1 },
 		acceptWarnings: true
 	};
-	await expect(movePlan(args, signal)).rejects.toMatchObject({ code: 'invalid' });
 	const dryRun = await movePlan({ ...args, dryRun: true }, signal);
 	if (!('plan' in dryRun)) throw new Error('Expected a quote for the saved starting cell.');
 	expect(dryRun.plan.price.startFrom).toEqual(args.startFrom);
-	const expectedQuote = dryRun.plan.price.quote;
+	const expectedQuote = await quoteOf(dryRun);
 	expect(expectedQuote).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
-	await expect(
-		movePlan({ ...args, startFrom: { clip: 'walk', cell: 0 }, expectedQuote }, signal)
-	).rejects.toMatchObject({ code: 'busy' });
+	expect(
+		await quoteOf(await movePlan({ ...args, startFrom: { clip: 'walk', cell: 0 } }, signal))
+	).not.toBe(expectedQuote);
 	await expect(
 		movePlan({ ...args, startFrom: { clip: DEFAULT_MOVE, cell: 0 }, dryRun: true }, signal)
 	).rejects.toMatchObject({ code: 'invalid', message: expect.stringContaining('Omit startFrom') });
 
 	const result = await movePlan({ ...args, expectedQuote }, signal);
 	if (!('plan' in result)) throw new Error('Expected the quoted Move plan.');
+	expect(await quoteOf(result)).toBe(expectedQuote);
 	await result.plan.start(launch('move'));
 	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({
 		startFrom: {
@@ -432,11 +453,9 @@ test('a saved source quote includes missing joint checks and rejects changed joi
 	if (!('plan' in fit)) throw new Error('Expected a quote for the fitted source.');
 	expect(fit.plan.price.startingJointChecks).toEqual([]);
 	delete walk.sources;
-	await expect(
-		movePlan({ ...args, expectedQuote: fit.plan.price.quote }, signal)
-	).rejects.toMatchObject({ code: 'busy' });
 	const unfitted = await movePlan({ ...args, dryRun: true }, signal);
 	if (!('plan' in unfitted)) throw new Error('Expected a quote with a joint check.');
+	expect(await quoteOf(unfitted)).not.toBe(await quoteOf(fit));
 	expect(unfitted.plan.price.startingJointChecks).toEqual(['south']);
 	await unfitted.plan.start(launch('move'));
 	const spec = fixture.startMove.mock.calls[0][1] as MoveSpec;
@@ -537,34 +556,29 @@ test('equipment quotes bind remaining saved pose batches and pass the reviewed S
 	const quoted = await equipmentPlan(dryRun);
 	if ('blocked' in quoted) throw new Error('Expected an equipment quote.');
 	const price = quoted.plan.price;
+	const quote = await quoteOf(quoted);
 	expect(price).toMatchObject({
-		quote: expect.stringMatching(/^[0-9a-f]{64}$/),
 		directions: ['south'],
 		generations: 3,
 		methods: ['skeleton'],
 		warnings: []
 	});
-	await expect(equipmentPlan(dryRun)).resolves.toMatchObject({ plan: { price } });
-	await expect(equipmentPlan({ ...args, expectedQuote: price.quote })).rejects.toMatchObject({
+	expect(await quoteOf(await equipmentPlan(dryRun))).toBe(quote);
+	await expect(equipmentPlan({ ...args, expectedQuote: quote })).rejects.toMatchObject({
 		code: 'invalid',
 		message: expect.stringContaining('requestId')
 	});
-	const requestId = crypto.randomUUID();
-	await expect(equipmentPlan({ ...args, requestId })).rejects.toMatchObject({
-		code: 'invalid',
-		message: expect.stringContaining('expectedQuote')
-	});
-	const request = { ...args, requestId, expectedQuote: price.quote };
+	const request = { ...args, requestId: crypto.randomUUID(), expectedQuote: quote };
 	hat.coverage = coverage.slice(0, -1);
-	await expect(equipmentPlan(dryRun)).resolves.toMatchObject({
-		plan: { price: { generations: 6 } }
-	});
-	await expect(equipmentPlan(request)).rejects.toMatchObject({ code: 'busy' });
+	const fewer = await equipmentPlan(request);
+	expect(fewer).toMatchObject({ plan: { price: { generations: 6 } } });
+	expect(await quoteOf(fewer)).not.toBe(quote);
 	expect(fixture.startMove).not.toHaveBeenCalled();
 	hat.coverage = coverage;
 
 	const result = await equipmentPlan(request);
 	if ('blocked' in result) throw new Error('Expected the approved equipment plan.');
+	expect(await quoteOf(result)).toBe(quote);
 	hat.coverage = coverage.slice(0, -1);
 	await expect(result.plan.start(launch('equipment'))).rejects.toMatchObject({
 		reason: 'move_changed'
@@ -607,12 +621,16 @@ test('equipment quotes bind remaining saved pose batches and pass the reviewed S
 		if ('blocked' in reviewed) throw new Error('Expected a complete dry run price.');
 		const warnedPrice = reviewed.plan.price;
 		expect(warnedPrice.warnings).toEqual(['Pose needs review.']);
-		expect(warnedPrice.quote).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
-		const startWithWarning = { ...request, expectedQuote: warnedPrice.quote };
-		await expect(equipmentPlan(startWithWarning)).resolves.toEqual({ blocked: warnedPrice });
+		expect(reviewed).toMatchObject({ unacceptedWarnings: true });
+		const startWithWarning = { ...request, expectedQuote: await quoteOf(reviewed) };
+		await expect(equipmentPlan(startWithWarning)).resolves.toMatchObject({
+			unacceptedWarnings: true,
+			plan: { price: warnedPrice }
+		});
 		await expect(
 			equipmentPlan({ ...startWithWarning, acceptWarnings: true })
 		).resolves.toMatchObject({
+			unacceptedWarnings: false,
 			plan: { price: warnedPrice }
 		});
 	} finally {

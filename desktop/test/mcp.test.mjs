@@ -1868,6 +1868,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(quote.dryRun && quote.maxGenerations > 0);
 	assert.equal(quote.modelGuidance.choice.id, 'v3');
 	assert.match(quote.modelGuidance.approval, /budget/);
+	assert.equal(data(await runTool(b, 'create_character', create)).status, 'quote_required');
+	create.expectedQuote = quote.quote;
 	const generations = Math.ceil(quote.maxGenerations);
 	const lostClient = await f.connect('Isolated budget requester');
 	const purpose = 'Close the fixture companion before approving';
@@ -2001,13 +2003,16 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(Array.isArray(equipmentQuote.warnings));
 	if (equipmentQuote.warnings.length)
 		t.diagnostic(`Equipment quote pose warnings: ${equipmentQuote.warnings.join('; ')}`);
-	errorMatching(await runTool(b, 'pose_equipment', {
+	const staleEquipment = data(await runTool(b, 'pose_equipment', {
 		...equipmentArgs, requestId: randomUUID(), expectedQuote: '0'.repeat(64)
-	}), /fresh dry run/i);
+	}));
+	assert.equal(staleEquipment.status, 'quote_changed');
+	assert.equal(staleEquipment.quote, equipmentQuote.quote);
 	assert.equal(cdp.mocks.successCalls.length + cdp.mocks.unexpected.length, beforeEquipmentQuote);
 	t.diagnostic('MCP quoted missing equipment coverage and refused a mismatched quote without a provider request.');
 
 	const success = { ...create, name: 'Hidden test character', requestId: crypto.randomUUID() };
+	success.expectedQuote = data(await runTool(b, 'create_character', { ...success, dryRun: true })).quote;
 	await answerBudget(b, cdp, { generations, purpose: 'Approve the hidden fixture generation' }, true);
 	await until('the native budget approval window to be visible', windowVisible);
 	assert.equal(await f.studioWindow(paidOwner.ProcessId, true), true, 'Close the visible Studio window.');

@@ -8,6 +8,7 @@ import {
 } from '../../src/studio/automation/paid/approval.ts';
 import {
 	paidActivity,
+	paidBudget,
 	paidTools,
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
@@ -108,8 +109,16 @@ const offer = { name: 'Hood', gens: 4, frames: 8, tier: 1, signature: 'sig-1' };
 
 const signal = () => new AbortController().signal;
 const args = { characterId, slot: 'head', prompt: 'A brown hood' };
-const tryOn = (extra = {}, requestId = 'try-on-1') =>
-	paidTools.create_item_variations({ requestId, ...args, ...extra }, signal(), 'client-a');
+/** Starts with the quote of a matching dry run unless the call is a dry run or names its own quote. */
+async function tryOn(extra: Record<string, unknown> = {}, requestId = 'try-on-1') {
+	const input: Record<string, unknown> = { requestId, ...args, ...extra };
+	if (input.dryRun !== true && !('expectedQuote' in input)) {
+		const dry = { ...input, dryRun: true };
+		const { data } = await paidTools.create_item_variations(dry, signal(), 'client-a');
+		input.expectedQuote = (data as { quote: string }).quote;
+	}
+	return paidTools.create_item_variations(input, signal(), 'client-a');
+}
 let visible: Approval | null;
 let unsubscribe: () => void;
 
@@ -312,7 +321,16 @@ test('one-time Try On approvals name the preview or exact candidate and the reso
 	vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
 	vi.stubGlobal('sessionStorage', { getItem: () => '1' });
 	const session = 'webmcp:tab-fixture';
-	const preview = paidTools.create_item_variations({ ...args, name: 'Hood' }, signal(), session);
+	const named = { ...args, name: 'Hood' };
+	const previewQuote = (
+		(await paidTools.create_item_variations({ ...named, dryRun: true }, signal(), session))
+			.data as { quote: string }
+	).quote;
+	const preview = paidTools.create_item_variations(
+		{ ...named, expectedQuote: previewQuote },
+		signal(),
+		session
+	);
 	await vi.waitFor(() =>
 		expect(visible).toMatchObject({
 			singleUse: true,
@@ -362,7 +380,15 @@ test('a finish dry run quotes the look and reports the quote to approve', async 
 
 test('a finish needs the exact quote and a paid preview, and a free look is refused', async () => {
 	await approve();
-	await expect(finishTool({ expectedQuote: 'old' }, 'f-a')).rejects.toMatchObject({ code: 'busy' });
+	const dry = (await finishTool({ dryRun: true })).data as { quote: string };
+	await expect(finishTool({}, 'f-missing')).resolves.toMatchObject({
+		data: { started: false, status: 'quote_required', nextAction: /dryRun/ }
+	});
+	await expect(finishTool({ expectedQuote: 'old' }, 'f-a')).resolves.toMatchObject({
+		data: { started: false, status: 'quote_changed', quote: dry.quote, nextAction: /new quote/ }
+	});
+	expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 });
+	expect(fixture.records.size).toBe(0);
 	fixture.finishQuote.mockResolvedValue({ ...offer, gens: 0 });
 	await expect(finishTool({ dryRun: true })).rejects.toThrow(/accept_try_on_candidate/);
 	fixture.batches = [{ id: 'batch-1', candidates: [{ id: 'cand-1', phase: 'complete' }] }];

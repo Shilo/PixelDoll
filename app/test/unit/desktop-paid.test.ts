@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { authorizePaidScope, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { keptMoveReceiptKey } from '../../src/lib/store/project.ts';
 import { message } from '../../src/lib/message.ts';
@@ -46,6 +46,8 @@ const fixture = vi.hoisted(() => ({
 	scopeCanceled: false,
 	remainingStopped: false,
 	admit: vi.fn(),
+	/** Stands in for a Studio default, such as the Move model, that the next plan resolves. */
+	model: 'skeleton-v3',
 	start: vi.fn(
 		async (_options?: {
 			setTarget(id: string): Promise<void>;
@@ -150,7 +152,7 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 			tier: 0,
 			...(kind === 'equipment'
 				? { moveId: 'walk', targetId: 'hat', price: { generations: 1, directions: ['south'] } }
-				: { price: { generations: 1 } }),
+				: { price: { generations: 1, ...(kind === 'move' && { model: fixture.model }) } }),
 			start: fixture.start,
 			...(kind === 'move' || kind === 'equipment' ? { admit: fixture.admit } : {})
 		}
@@ -164,8 +166,18 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 });
 
 const signal = () => new AbortController().signal;
-const start = (session: string, requestId = 'fixture-1', extra = {}) =>
-	paidTools.create_character({ requestId, details: 'A green knight', ...extra }, signal(), session);
+type PaidTool = Exclude<keyof typeof paidTools, 'request_budget'>;
+/** Returns the arguments with the quote their dry run reports, as a client would start them. */
+async function quoted<T extends Record<string, unknown>>(tool: PaidTool, args: T) {
+	const { data } = await paidTools[tool]({ ...args, dryRun: true }, signal(), 'quote-reader');
+	return { ...args, expectedQuote: (data as { quote: string }).quote };
+}
+const start = async (session: string, requestId = 'fixture-1', extra = {}) =>
+	paidTools.create_character(
+		await quoted('create_character', { requestId, details: 'A green knight', ...extra }),
+		signal(),
+		session
+	);
 let visible: Approval | null;
 let unsubscribe: () => void;
 
@@ -190,6 +202,7 @@ beforeEach(() => {
 	fixture.beforeUpdate = undefined;
 	fixture.onCommit = undefined;
 	fixture.revision = 0;
+	fixture.model = 'skeleton-v3';
 	const top = new EventTarget();
 	Object.assign(top, { top });
 	vi.stubGlobal('window', top);
@@ -217,7 +230,10 @@ test('in-app chats cannot spend each other’s budget and can replay across reco
 		await first.call('request_budget', { generations: 5, purpose: 'Draw a knight' });
 		expect(visible).not.toBeNull();
 		expect(answerApproval(visible!.id, true)).toBe(true);
-		const input = { details: 'A green knight', requestId: crypto.randomUUID() };
+		const input = await quoted('create_character', {
+			details: 'A green knight',
+			requestId: crypto.randomUUID()
+		});
 		await expect(second.call('create_character', input)).rejects.toMatchObject({ code: 'budget' });
 		const { data } = await first.call('create_character', input);
 		first.close();
@@ -237,7 +253,10 @@ test('in-app chats cannot spend each other’s budget and can replay across reco
 });
 
 test('rig setup recovers the saved activity without running a new setup', async () => {
-	const input = { characterId: 'rig-fixture', requestId: crypto.randomUUID() };
+	const input = await quoted('setup_character_rig', {
+		characterId: 'rig-fixture',
+		requestId: crypto.randomUUID()
+	});
 	await expect(paidTools.setup_character_rig(input, signal(), 'client-a')).rejects.toMatchObject({
 		code: 'budget'
 	});
@@ -259,7 +278,7 @@ test('rig setup recovers the saved activity without running a new setup', async 
 
 test('late rig setup admission reports the blocker on its unpaid receipt', async () => {
 	const requestId = crypto.randomUUID();
-	const input = { characterId: 'rig-fixture', requestId };
+	const input = await quoted('setup_character_rig', { characterId: 'rig-fixture', requestId });
 	const approval = await request('client-a', 1);
 	expect(answerApproval(approval, true)).toBe(true);
 	fixture.postInvoked = false;
@@ -309,7 +328,7 @@ test('a Move that stops during browser approval refuses before claiming a paid r
 	vi.stubGlobal('sessionStorage', { getItem: () => '1' });
 	const session = 'webmcp:stopped-move';
 	const result = paidTools.add_move(
-		{ requestId: 'move-approval', action: 'walk' },
+		await quoted('add_move', { requestId: 'move-approval', action: 'walk' }),
 		signal(),
 		session
 	);
@@ -344,7 +363,7 @@ test.each([
 		vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
 		vi.stubGlobal('sessionStorage', { getItem: () => '1' });
 		const session = 'webmcp:late-move-refusal';
-		const args = { requestId: 'late-move-refusal', action: 'walk' };
+		const args = await quoted('add_move', { requestId: 'late-move-refusal', action: 'walk' });
 		fixture.postInvoked = false;
 		fixture.start.mockRejectedValueOnce(error);
 		const result = paidTools.add_move(args, signal(), session);
@@ -925,7 +944,7 @@ describe('desktop paid tools', () => {
 
 	test('failed Move admission refunds the desktop budget and keeps its request ID available', async () => {
 		await approve('client-a', 5);
-		const args = { requestId: 'blocked-move', action: 'walk' };
+		const args = await quoted('add_move', { requestId: 'blocked-move', action: 'walk' });
 		fixture.admit.mockImplementationOnce(() => {
 			throw new MoveAdmissionError('move_review');
 		});
@@ -980,6 +999,67 @@ describe('desktop paid tools', () => {
 			expect((await paidActivity('client-a')).agentWork[0]).toMatchObject({ answer: 'canceled' })
 		);
 		await expect(start('client-a')).rejects.toThrow(/request_budget/);
+	});
+
+	test.each([
+		'create_character',
+		'create_item',
+		'create_item_variations',
+		'add_move',
+		'pose_equipment',
+		'setup_character_rig',
+		'finish_item_variation'
+	] as const)('%s refuses a paid start without a reviewed quote', async (tool) => {
+		await approve();
+		const result = await paidTools[tool](
+			{ characterId: 'rig-fixture', requestId: crypto.randomUUID() },
+			signal(),
+			'client-a'
+		);
+		expect(result.data).toMatchObject({
+			started: false,
+			status: 'quote_required',
+			nextAction: expect.stringContaining('dryRun, then request_budget')
+		});
+		expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 });
+		expect(fixture.records.size).toBe(0);
+		expect(fixture.start).not.toHaveBeenCalled();
+	});
+
+	test('a changed default after the dry run returns a fresh quote without reserving or sending', async () => {
+		await approve();
+		vi.mocked(authorizePaidScope).mockClear();
+		const args = await quoted('add_move', { requestId: crypto.randomUUID(), action: 'walk' });
+		fixture.model = 'pixminimax';
+		const { data } = await paidTools.add_move(args, signal(), 'client-a');
+		expect(data).toMatchObject({
+			started: false,
+			status: 'quote_changed',
+			model: 'pixminimax',
+			maxGenerations: 2,
+			quote: expect.stringMatching(/^[0-9a-f]{64}$/),
+			nextAction: expect.stringContaining('expectedQuote')
+		});
+		expect((data as { quote: string }).quote).not.toBe(args.expectedQuote);
+		expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 });
+		expect(fixture.records.size).toBe(0);
+		expect(authorizePaidScope).not.toHaveBeenCalled();
+		expect(fixture.start).not.toHaveBeenCalled();
+		const fresh = { ...args, expectedQuote: (data as { quote: string }).quote };
+		await expect(paidTools.add_move(fresh, signal(), 'client-a')).resolves.toMatchObject({
+			data: { started: true }
+		});
+	});
+
+	test('an exact replay returns its receipt after the defaults change', async () => {
+		await approve();
+		const args = await quoted('add_move', { requestId: crypto.randomUUID(), action: 'walk' });
+		const { data } = await paidTools.add_move(args, signal(), 'client-a');
+		fixture.model = 'pixminimax';
+		await expect(paidTools.add_move(args, signal(), 'client-a')).resolves.toMatchObject({
+			data: { repeated: true, activityId: (data as { activityId: string }).activityId }
+		});
+		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 
 	test('admission records a durable receipt and debits the maximum before dispatch', async () => {
@@ -1078,7 +1158,11 @@ describe('desktop paid tools', () => {
 				phase: 'review'
 			});
 		});
-		const first = await paidTools.create_item({ requestId: 'hat' }, signal(), 'client-a');
+		const first = await paidTools.create_item(
+			await quoted('create_item', { requestId: 'hat' }),
+			signal(),
+			'client-a'
+		);
 		const { activityId } = first.data as { activityId: string };
 		fixture.jobs = [
 			{
@@ -1104,7 +1188,7 @@ describe('desktop paid tools', () => {
 		let finish!: () => void;
 		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
 		const { data } = await paidTools.pose_equipment(
-			{ itemId: 'hat', moveId: 'walk' },
+			await quoted('pose_equipment', { itemId: 'hat', moveId: 'walk' }),
 			signal(),
 			'client-a'
 		);
@@ -1152,7 +1236,7 @@ describe('desktop paid tools', () => {
 		let finish!: () => void;
 		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
 		const { data } = await paidTools.pose_equipment(
-			{ itemId: 'hat', moveId: 'walk' },
+			await quoted('pose_equipment', { itemId: 'hat', moveId: 'walk' }),
 			signal(),
 			'client-a'
 		);
