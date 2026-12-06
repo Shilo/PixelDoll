@@ -73,12 +73,20 @@ test('only the Settings picker grants read access and canceling keeps the existi
 
 test('a pending import cannot save after the grant was removed or replaced', async () => {
 	await chooseAgentFolder();
-	const zip = await read();
+	const previewCall = new AbortController();
+	const zip = await readAgentZip(file.name, previewCall.signal);
+	previewCall.abort();
+	const saveCall = new AbortController();
 	const save = vi.fn();
 	await revokeAgentFolder();
-	await expect(zip.commit(save)).rejects.toMatchObject({ code: 'needs_user' });
+	await expect(zip.commit(save, saveCall.signal)).rejects.toMatchObject({ code: 'needs_user' });
+	expect(lock).toHaveBeenLastCalledWith(
+		expect.any(String),
+		{ signal: saveCall.signal },
+		expect.any(Function)
+	);
 	await chooseAgentFolder();
-	await expect(zip.commit(save)).rejects.toMatchObject({ code: 'needs_user' });
+	await expect(zip.commit(save, saveCall.signal)).rejects.toMatchObject({ code: 'needs_user' });
 	expect(save).not.toHaveBeenCalled();
 });
 
@@ -164,9 +172,12 @@ test('revocation can finish while the native save-time filesystem check is stall
 				if (revoked) throw 'import_folder_expired';
 		}
 	});
-	const zip = await read();
+	const previewCall = new AbortController();
+	const zip = await readAgentZip(file.name, previewCall.signal);
+	previewCall.abort();
+	const saveCall = new AbortController();
 	const save = vi.fn();
-	const committing = zip.commit(save);
+	const committing = zip.commit(save, saveCall.signal);
 	expect(invoke).toHaveBeenLastCalledWith('desktop_check_import_grant', {
 		grantId: 'original-grant',
 		checkFolder: true
@@ -179,6 +190,11 @@ test('revocation can finish while the native save-time filesystem check is stall
 		code: 'needs_user',
 		message: 'Ask the user to choose the folder in Settings > AI apps.'
 	});
+	expect(lock).toHaveBeenLastCalledWith(
+		expect.any(String),
+		{ signal: saveCall.signal },
+		expect.any(Function)
+	);
 	expect(save).not.toHaveBeenCalled();
 });
 

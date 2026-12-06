@@ -90,7 +90,9 @@ For a folder import, pass a fresh UUID v4 as `requestId` with `fileName` and `ar
 
 For shared wardrobe items, page through `list_shared_items`, call `preview_shared_item`, and check the worn result with `render_frames`. Use `keep_shared_item` for the same candidate, with the fit acknowledgment if needed. For generated Try On looks, price the preview with `create_item_variations`, inspect the results, then price and finish the chosen candidate with `finish_item_variation`. Use `accept_try_on_candidate` to keep a completed result without another charge.
 
-To restore a library backup, select its ZIP through `preview_library_backup` and review the proposed additions. Give `restore_library_backup` the returned plan ID within five minutes in the same client session. It only adds characters. Where the save picker is supported, `export_library_backup` saves a private backup ZIP.
+To restore a library backup, call `preview_library_backup` and review the proposed additions. If the tool lists `fileName`, pass the name of a backup ZIP directly in the **Approved folder**. The preview includes `archiveSha256` for the bytes it reviewed. Omit `fileName` to choose the ZIP in the picker.
+
+Give `restore_library_backup` the returned plan ID within five minutes in the same client session. It adds characters from the preview without overwriting existing characters. If you remove, replace, or lose access to the approved folder before saving, reconnect or choose the folder and preview again. Where the save picker is supported, `export_library_backup` saves a private backup ZIP.
 
 For paid work, connect PixelLab in PixelDoll. Ask for a `dryRun` estimate, then have the AI app call `request_budget` with the proposed generations and purpose. Review the reason and cap in PixelDoll on the host. The AI app can check the approval with `get_activity`. When it starts approved work, keep the returned `activityId` and use `get_activity` to follow the job and receipt. PixelLab account charges are separate from your AI app subscription.
 

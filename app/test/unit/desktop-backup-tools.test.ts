@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { sha256 } from '../../src/lib/image/hash.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { exportBackup, readRestoreSource } from '../../src/lib/store/backup.ts';
 import { installWorkspaceCopy } from '../../src/lib/store/db.ts';
@@ -8,10 +9,12 @@ import {
 	previewLibraryBackup,
 	restoreLibraryBackup
 } from '../../src/studio/automation/backupTools.ts';
+import { AgentError, checkAbort } from '../../src/studio/automation/contract.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 const mocks = vi.hoisted(() => ({
 	isDesktop: vi.fn(() => true),
+	readAgentZip: vi.fn<typeof import('../../src/desktop/agentFolder.ts').readAgentZip>(),
 	pick: vi.fn<(signal: AbortSignal) => Promise<File | null>>(),
 	prepareWorkspaceExport: vi.fn(async () => {}),
 	refreshRestoredLibrary: vi.fn(async () => {}),
@@ -24,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 	blobs: new Map<string, Blob>()
 }));
 vi.mock('../../src/desktop/native.ts', () => ({ isDesktop: mocks.isDesktop }));
+vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip: mocks.readAgentZip }));
 vi.mock('../../src/desktop/localImportPicker.ts', () => ({ pickLocalBackupZip: mocks.pick }));
 vi.mock('../../src/desktop/artifactSave.ts', () => ({
 	saveArtifact: mocks.saveArtifact,
@@ -111,6 +115,7 @@ async function preview(file: File) {
 beforeEach(() => {
 	vi.restoreAllMocks();
 	vi.clearAllMocks();
+	mocks.readAgentZip.mockReset();
 	mocks.projects.clear();
 	mocks.blobs.clear();
 });
@@ -166,6 +171,61 @@ test('rejects stale, expired and superseded plans without writing or reusing the
 	expect(mocks.projects.size).toBe(0);
 	expect(mocks.blobs.size).toBe(0);
 	expect(mocks.refreshRestoredLibrary).not.toHaveBeenCalled();
+});
+
+test('a named backup restores its preview snapshot under the current grant and restore signal', async () => {
+	const file = await backupFile();
+	const previewCall = new AbortController();
+	const grantError = new AgentError(
+		'Ask the user to reconnect or choose the folder in Settings > AI apps.',
+		'needs_user'
+	);
+	const checkGrant = vi.fn((commitSignal: AbortSignal) => checkAbort(commitSignal));
+	mocks.readAgentZip.mockResolvedValue({
+		file,
+		commit: async (save, commitSignal = previewCall.signal) => {
+			checkGrant(commitSignal);
+			return save();
+		}
+	});
+	const previewNamed = async () => {
+		const { data } = await previewLibraryBackup(
+			{ fileName: file.name },
+			previewCall.signal,
+			session
+		);
+		return data as { planId: string; archiveSha256: string };
+	};
+	const first = await previewNamed();
+	expect(first.archiveSha256).toBe(await sha256(await file.arrayBuffer()));
+	expect(first).toMatchObject({
+		counts: { add: 1 },
+		entries: [{ id: character.id, action: 'add' }]
+	});
+	expect(mocks.readAgentZip).toHaveBeenLastCalledWith(file.name, previewCall.signal);
+	expect(mocks.pick).not.toHaveBeenCalled();
+	await expect(restore(first.planId, 'session-b')).rejects.toMatchObject({ code: 'not_found' });
+	await expect(restore(` ${first.planId}`)).rejects.toMatchObject({ code: 'not_found' });
+	expect(checkGrant).not.toHaveBeenCalled();
+
+	checkGrant.mockImplementationOnce(() => {
+		throw grantError;
+	});
+	await expect(restore(first.planId)).rejects.toBe(grantError);
+	expect(mocks.beforeTransaction).not.toHaveBeenCalled();
+	expect(mocks.projects.size).toBe(0);
+	expect(mocks.blobs.size).toBe(0);
+	await expect(restore(first.planId)).rejects.toMatchObject({ code: 'not_found' });
+
+	const second = await previewNamed();
+	previewCall.abort();
+	const restoreSignal = signal();
+	await expect(restore(second.planId, session, restoreSignal)).resolves.toMatchObject({
+		data: { addedCount: 1, added: [{ from: character.id, id: character.id }] }
+	});
+	expect(checkGrant).toHaveBeenLastCalledWith(restoreSignal);
+	expect(mocks.readAgentZip).toHaveBeenCalledTimes(2);
+	await expect(restore(second.planId)).rejects.toMatchObject({ code: 'not_found' });
 });
 
 test('cancellation at the write boundary leaves characters and artwork unwritten', async () => {

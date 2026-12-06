@@ -185,6 +185,12 @@ test('read-only native folder discovery does not advertise browser folder publis
 			?.inputSchema.properties;
 	expect(referenceSchema(true)).toHaveProperty('referenceZip');
 	expect(referenceSchema(false)).not.toHaveProperty('referenceZip');
+	const backupPreview = (nativeImport: boolean) =>
+		listTools('desktop', false, false, nativeImport).find(
+			({ name }) => name === 'preview_library_backup'
+		)?.inputSchema.properties;
+	expect(backupPreview(true)).toHaveProperty('fileName');
+	expect(backupPreview(false)).toEqual({});
 	for (const transport of ['assistant', 'webmcp'] as const)
 		expect(
 			assertToolSupported(transport, 'create_character').inputSchema.properties

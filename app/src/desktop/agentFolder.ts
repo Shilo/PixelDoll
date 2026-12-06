@@ -25,6 +25,13 @@ interface NativeFolderStatus {
 	ready: boolean;
 }
 
+export type AgentZipCommit = <T>(save: () => Promise<T>, signal?: AbortSignal) => Promise<T>;
+
+interface AgentZip {
+	file: File;
+	commit: AgentZipCommit;
+}
+
 async function nativeStatus() {
 	try {
 		return await invoke<NativeFolderStatus | null>('desktop_import_folder_status');
@@ -109,7 +116,7 @@ async function currentGrant(expected?: string) {
 	return grant;
 }
 
-export async function readAgentZip(name: string, signal: AbortSignal) {
+export async function readAgentZip(name: string, signal: AbortSignal): Promise<AgentZip> {
 	try {
 		if (!/\.zip$/i.test(name) || pathParts(name).length !== 1) throw new Error();
 	} catch {
@@ -138,16 +145,16 @@ export async function readAgentZip(name: string, signal: AbortSignal) {
 	return {
 		file,
 		// Serialize the library commit against owner changes to the approved folder.
-		commit: <T>(save: () => Promise<T>) =>
-			navigator.locks.request(LOCK, { signal }, async () => {
+		commit: (save, commitSignal = signal) =>
+			navigator.locks.request(LOCK, { signal: commitSignal }, async () => {
 				await currentGrant(id);
-				checkAbort(signal);
+				checkAbort(commitSignal);
 				return save();
 			})
 	};
 }
 
-async function readNativeZip(name: string, signal: AbortSignal) {
+async function readNativeZip(name: string, signal: AbortSignal): Promise<AgentZip> {
 	const folder = await nativeStatus();
 	checkAbort(signal);
 	if (!folder?.ready) throw folderNeeded(true);
@@ -184,13 +191,14 @@ async function readNativeZip(name: string, signal: AbortSignal) {
 		const file = new File([contents], name);
 		return {
 			file,
-			commit: async <T>(save: () => Promise<T>) => {
+			commit: async (save, commitSignal = signal) => {
 				// Filesystem checks may stall. Only the grant check and save need to exclude revocation.
+				checkAbort(commitSignal);
 				await verifyNativeGrant(grantId, true);
-				checkAbort(signal);
-				return navigator.locks.request(LOCK, { signal }, async () => {
+				checkAbort(commitSignal);
+				return navigator.locks.request(LOCK, { signal: commitSignal }, async () => {
 					await verifyNativeGrant(grantId, false);
-					checkAbort(signal);
+					checkAbort(commitSignal);
 					return save();
 				});
 			}

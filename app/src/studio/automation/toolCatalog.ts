@@ -124,6 +124,12 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean) {
 							description: `${tool.description} Use referenceZip to draw from a PNG in the approved folder.`
 						}
 					: withoutReferenceZip(tool);
+			if (tool.name === 'preview_library_backup' && !canUseIntakeFolder(nativeImport))
+				return {
+					...tool,
+					description: `${tool.description} Ask the user to select the ZIP in the picker.`,
+					inputSchema: { ...tool.inputSchema, properties: {} }
+				};
 			if (tool.name !== 'export_character' || (save && folder && replay)) return tool;
 			if (!save && !folder) return withoutNativeDelivery(tool);
 			const base = save ? tool : withoutNativeDelivery(tool);

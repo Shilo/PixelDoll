@@ -2118,10 +2118,17 @@
 	{
 		"name": "preview_library_backup",
 		"title": "Preview a library backup restore",
-		"description": "Desktop only. Ask the user to select a backup ZIP. Preview changes without restoring. The returned planId lasts five minutes in this session.",
+		"description": "Desktop only. Preview a backup ZIP without restoring. The returned planId lasts five minutes in this session.",
 		"inputSchema": {
 			"type": "object",
-			"properties": {},
+			"properties": {
+				"fileName": {
+					"type": "string",
+					"minLength": 5,
+					"maxLength": 255,
+					"description": "Name of a backup ZIP directly inside the Approved folder in Settings > AI apps. Returns archiveSha256. Omit to use the picker."
+				}
+			},
 			"additionalProperties": false
 		},
 		"annotations": {

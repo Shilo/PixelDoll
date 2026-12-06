@@ -1,7 +1,9 @@
 import { t } from 'svelte-whisper';
+import type { AgentZipCommit } from '../../desktop/agentFolder.ts';
 import { isDesktop } from '../../desktop/native.ts';
 import { app } from '../../lib/app.svelte.ts';
 import { keyForms, sanitize, scrubText } from '../../lib/debug/sanitize.ts';
+import { sha256 } from '../../lib/image/hash.ts';
 import { LocalizedError } from '../../lib/message.ts';
 import { readSavedKey } from '../../lib/shared-auth.ts';
 import {
@@ -25,6 +27,7 @@ interface PendingRestore {
 	expiresAt: number;
 	timer: ReturnType<typeof setTimeout>;
 	plan: RestorePlan;
+	commit?: AgentZipCommit;
 }
 const pending = new Map<string, PendingRestore>();
 const keys = () => [app.key, readSavedKey()];
@@ -70,7 +73,7 @@ function resultList(rows: readonly unknown[], forms: readonly string[]): Json[] 
 	return shown;
 }
 
-export const previewLibraryBackup: ToolHandler = async (_args, signal, session) => {
+export const previewLibraryBackup: ToolHandler = async (args, signal, session) => {
 	const owner = desktopSession(session);
 	if (!pending.has(owner) && pending.size >= MAX_PENDING_PLANS)
 		throw new AgentError(
@@ -78,8 +81,13 @@ export const previewLibraryBackup: ToolHandler = async (_args, signal, session) 
 			'busy'
 		);
 	await ready(signal);
-	const { pickLocalBackupZip } = await import('../../desktop/localImportPicker.ts');
-	const file = await pickLocalBackupZip(signal);
+	const folderZip =
+		typeof args.fileName === 'string'
+			? await (await import('../../desktop/agentFolder.ts')).readAgentZip(args.fileName, signal)
+			: undefined;
+	const file =
+		folderZip?.file ??
+		(await (await import('../../desktop/localImportPicker.ts')).pickLocalBackupZip(signal));
 	checkAbort(signal);
 	if (!file) throw new AgentError('The backup selection was canceled in PixelDoll.', 'canceled');
 	if (file.size > MAX_ZIP_BYTES)
@@ -88,6 +96,8 @@ export const previewLibraryBackup: ToolHandler = async (_args, signal, session) 
 			'librarySettings.tooLarge'
 		);
 	const bytes = new Uint8Array(await file.arrayBuffer());
+	checkAbort(signal);
+	const archiveSha256 = folderZip && (await sha256(bytes));
 	checkAbort(signal);
 	const source = await readRestoreSource(bytes, keys());
 	const archivedRecords = (source.archives ?? []).reduce((sum, { count }) => sum + count, 0);
@@ -121,11 +131,13 @@ export const previewLibraryBackup: ToolHandler = async (_args, signal, session) 
 		id: planId,
 		expiresAt,
 		plan,
+		commit: folderZip?.commit,
 		timer: setTimeout(() => forget(owner), PLAN_TTL_MS)
 	});
 	return {
 		data: {
 			planId,
+			...(archiveSha256 && { archiveSha256 }),
 			expiresAt,
 			counts,
 			archivedRecords,
@@ -152,15 +164,19 @@ export const restoreLibraryBackup: ToolHandler = async (args, signal, session) =
 		checkAbort(signal);
 		if (Date.now() >= reviewed.expiresAt) throw missingPlan();
 	};
-	beforeWrite();
-	let result;
-	try {
-		result = await restoreCharacters(reviewed.plan, {
+	const save = () => {
+		beforeWrite();
+		return restoreCharacters(reviewed.plan, {
 			keepArchived: false,
 			keys: keys(),
 			copyName: (name) => t('librarySettings.restoredName', { name }),
 			beforeWrite
 		});
+	};
+	let result;
+	try {
+		if (reviewed.commit) beforeWrite();
+		result = reviewed.commit ? await reviewed.commit(save, signal) : await save();
 	} catch (error) {
 		if (error instanceof RestoreChangedError)
 			throw new AgentError(
