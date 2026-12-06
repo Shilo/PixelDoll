@@ -102,6 +102,8 @@ For paid work, connect PixelLab in PixelDoll. Ask for a `dryRun` estimate, then 
 
 A desktop budget belongs to the requesting AI app's MCP connection. If the app uses one connection for several chats, those chats share the budget. MCP gives PixelDoll no trusted chat identity within that connection.
 
+For `pose_equipment`, call with `dryRun: true` to review Studio's offer for the saved item and Move. The estimate uses current saved coverage and excludes verified batches Studio can keep. Review the directions, methods, minimum tier, and warnings. For a new paid start, use the same inputs with the returned `expectedQuote`, a fresh UUID v4 `requestId`, and spending approval. If the quote is stale, run a fresh dry run and review the new offer. Use `get_activity` to follow the receipt.
+
 Have the client generate a random v4 UUID for `requestId` before any paid start and retain it with the exact tool arguments. If it loses its connection, it can call `get_activity` with the original activity ID, or repeat that exact request and UUID to recover the retained receipt. A paid request already sent can finish or charge. If neither recovery identifier is available, check **Activity** in PixelDoll before asking for new work. Follow-up requests with a different ID can start new paid work and need a current budget.
 
 Use `cancel_operation` with the Activity ID from the same connection. Before the first provider request, a confirmed cancellation returns `canceled: true` and `providerRequestSent: false`. If the operation already relied on cached provider work and has sent no request of its own, `cancel_operation` refuses the stop. Once a request has started, `remainingSubmissionsStopped: true` and `providerRequestSent: true` confirm a saved stop of further submissions. Submitted jobs can still finish and charge, and their results remain available. A manual budget keeps its debit after submission. Automatic approval settles against known usage and uses the operation's estimate when usage is uncertain.
@@ -116,7 +118,9 @@ The same connection can review a settled `pose_equipment` receipt in the `stoppe
 
 The connection that started a stopped Move or equipment run can call `dismiss_stopped_move` with its `characterId` and `activityId` once its jobs have settled. Dismissal keeps saved results and the paid receipt. It refuses while a repair decision or another queued Move is waiting. Repeat the same dismissal on that connection to recover a confirmed result.
 
-When `requestId` is omitted, PixelDoll deduplicates identical arguments across connections. Review the original receipt in **Activity**, then supply a new random v4 UUID if you intend to buy the same work again.
+After dismissing a stopped equipment run, a new `pose_equipment` start creates a separate purchase using a fresh quote of the saved state, a fresh request ID, and current spending approval. Review the earlier receipt before approving it. Earlier uncertain charges can still apply, and PixelLab can charge the new request for work whose results were never saved or could not be verified. An exact replay with the original arguments and ID returns the earlier receipt.
+
+For tools that accept an omitted `requestId`, PixelDoll deduplicates identical arguments across connections. Review the original receipt in **Activity**, then supply a new random v4 UUID if you intend to buy the same work again.
 
 If PixelDoll reports a damaged receipt, check **Activity** for the original job and charge before asking for new work. PixelDoll retains the request key to prevent duplicate submission and keeps queue records when it cannot reconcile their charges.
 

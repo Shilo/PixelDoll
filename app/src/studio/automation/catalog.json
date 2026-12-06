@@ -1488,7 +1488,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for one saved item on a saved body move using the Studio equipment offer. Use dryRun for the estimate and get_activity to follow the start.",
+		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer. Run dryRun to review the priced coverage, minimum tier, and warnings. Start with expectedQuote, a fresh UUID v4 requestId, and spending approval. Follow the receipt with get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1508,13 +1508,20 @@
 					"description": "Saved move id from inspect_character.",
 					"maxLength": 60
 				},
+				"expectedQuote": {
+					"type": "string",
+					"description": "Required for a new start. Use the quote returned by the dry run for these inputs.",
+					"minLength": 64,
+					"maxLength": 64
+				},
 				"requestId": {
 					"type": "string",
-					"description": "Use a cryptographically generated v4 UUID and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
+					"description": "A fresh UUID v4 is required for a new paid start. Repeat the exact original arguments and ID to recover the receipt without resubmitting.",
 					"maxLength": 100
 				},
 				"dryRun": {
-					"type": "boolean"
+					"type": "boolean",
+					"description": "Return the current quote, cost, and warnings without starting PixelLab work."
 				}
 			},
 			"required": ["itemId", "moveId", "characterId"],

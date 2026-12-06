@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { readAgentZip } from '../../src/desktop/agentFolder.ts';
-import { sha256 } from '../../src/lib/image/hash.ts';
+import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { readReference } from '../../src/lib/image/reference.ts';
+import { itemPoseBatches } from '../../src/lib/items/items.ts';
 import * as db from '../../src/lib/store/db.ts';
 import * as projects from '../../src/lib/store/project.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
@@ -10,8 +11,8 @@ import type { Project } from '../../src/lib/store/manifest.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
+import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { itemRoute } from '../../src/studio/itemRoute.ts';
-import { clipItemOffer } from '../../src/studio/itemGeneration.ts';
 import { estimate, moveEstimate } from '../../src/studio/movePricing.ts';
 import * as characterLink from '../../src/studio/pixelLabCharacterLink.ts';
 import type { CreateSpec, MoveSpec } from '../../src/studio/create.ts';
@@ -58,7 +59,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 }));
 vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({ promptSuggestions: () => [] }));
 vi.mock('../../src/studio/settingsDefaults.svelte.ts', () => ({
-	currentItemDrawing: () => 'anchor'
+	currentItemDrawing: () => 'skeleton'
 }));
 
 const characterId = 'rig-fixture';
@@ -446,25 +447,126 @@ test('an explicit pose redraw does not default to an incompatible prior skeleton
 	expect(redraw.plan.price.model).toBe('pixminimax');
 });
 
-test('equipment automation runs the current missing-frame offer with review intact', async () => {
-	const result = await equipmentPlan({ characterId, itemId: 'hat', moveId: 'walk' });
-	expect(result).toHaveProperty('plan');
-	if (!('plan' in result)) return;
-	const quote = clipItemOffer(fixture.record!.manifest, 'hat', 'walk', 'anchor');
+test('equipment quotes bind remaining saved pose batches and pass the reviewed Standing to startMove', async () => {
+	const rec = fixture.record!;
+	const { rig, items } = rec.manifest;
+	const [body, hat] = items;
+	const walk = rig.animations[1];
+	const rest = rig.rest!.south!;
+	walk.cells = 18;
+	walk.frames = Array.from({ length: walk.cells }, (_, cell) => ({ cell, ms: 100 }));
+	walk.sources!.south!.keypoints = walk.frames.map(() => rest.keypoints);
+	body.layers[0].cells!.walk.south = walk.frames.map(() => rest.image);
+
+	const standing = readStandingInput(rec, 'south');
+	if (standing.status !== 'ready') throw new Error('Expected measured Standing.');
+	const revisionId = 'revised-standing';
+	rec.standingRevisions = {
+		south: {
+			version: 1,
+			id: revisionId,
+			parentId: null,
+			target: { projectId: characterId, direction: 'south' },
+			image: standing.stamp.image,
+			measurement: standing.stamp.measurement,
+			before: [],
+			after: [{ label: 'NECK', x: 0.5, y: 0.55 }]
+		}
+	};
+	const [saved, remaining] = itemPoseBatches(
+		rec.manifest,
+		hat,
+		walk.id,
+		walk.cells,
+		['south'],
+		undefined,
+		rec
+	);
+	const artwork = hat.dressed!.south!;
+	hat.layers[0].cells!.walk = {
+		south: walk.frames.map(({ cell }) => (cell < saved.cells.length ? artwork : null))
+	};
+	const coverage = [...hat.coverage!, ...saved.cells];
+	hat.coverage = coverage;
+	hat.provenance = [
+		{
+			endpoint: '/animate-with-skeleton-v3',
+			params: {},
+			seed: 42,
+			requestHash: artwork,
+			createdAt: '',
+			produced: saved.cells,
+			itemPoseInputs: saved.inputs
+		}
+	];
+	hat.qa = {
+		status: 'pass',
+		minKeyKept: 1,
+		maxKeyOutside: 0,
+		minAreaRatio: 1,
+		maxAreaCV: 0,
+		maxPaletteDist: 0,
+		clipPx: 0,
+		rerolls: 0,
+		clips: {},
+		cells: Object.fromEntries(
+			saved.cells.map((key) => [key, { route: 'posed' as const, provenance: 0, area: 1 }])
+		)
+	};
+
+	const args = { characterId, itemId: 'hat', moveId: 'walk' };
+	const dryRun = { ...args, dryRun: true };
+	const quoted = await equipmentPlan(dryRun);
+	if ('blocked' in quoted) throw new Error('Expected an equipment quote.');
+	const price = quoted.plan.price;
+	expect(price).toMatchObject({
+		quote: expect.stringMatching(/^[0-9a-f]{64}$/),
+		directions: ['south'],
+		generations: 3,
+		methods: ['skeleton'],
+		warnings: []
+	});
+	await expect(equipmentPlan(dryRun)).resolves.toMatchObject({ plan: { price } });
+	await expect(equipmentPlan({ ...args, expectedQuote: price.quote })).rejects.toMatchObject({
+		code: 'invalid',
+		message: expect.stringContaining('requestId')
+	});
+	const requestId = crypto.randomUUID();
+	await expect(equipmentPlan({ ...args, requestId })).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringContaining('expectedQuote')
+	});
+	const request = { ...args, requestId, expectedQuote: price.quote };
+	hat.coverage = coverage.slice(0, -1);
+	await expect(equipmentPlan(dryRun)).resolves.toMatchObject({
+		plan: { price: { generations: 6 } }
+	});
+	await expect(equipmentPlan(request)).rejects.toMatchObject({ code: 'not_ready' });
+	expect(fixture.startMove).not.toHaveBeenCalled();
+	hat.coverage = coverage;
+
+	const result = await equipmentPlan(request);
+	if ('blocked' in result) throw new Error('Expected the approved equipment plan.');
 	expect(result.plan.purpose).toMatchObject({
 		key: 'desktop.generationPurpose.equipment',
 		vars: { character: 'Fixture', item: 'hat', slot: { key: 'studioSlots.labels.head' } }
 	});
-	expect(result.plan.maximum).toBe(quote!.gens);
 	await result.plan.start(launch('equipment'));
-	expect(fixture.startMove).toHaveBeenCalledWith(
+	expect(fixture.startMove).toHaveBeenCalledExactlyOnceWith(
 		characterId,
 		expect.objectContaining({
 			id: 'walk',
 			activityScope: activityId,
 			itemsOnly: true,
 			dirs: ['south'],
-			itemReview: quote!.specs[0].itemReview
+			seed: expect.any(Number),
+			itemFitStanding: {
+				hat: expect.objectContaining({ facings: { south: { ...standing.stamp, revisionId } } })
+			},
+			itemReview: expect.objectContaining({
+				gens: 3,
+				batches: [stableStringify([hat.id, 'pose', remaining.cells, rig.cell])]
+			})
 		}),
 		false,
 		expect.any(Function)

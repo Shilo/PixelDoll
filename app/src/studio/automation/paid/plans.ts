@@ -1,5 +1,6 @@
 import { app } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
+import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { pngSize } from '../../../lib/image/png.ts';
 import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
@@ -42,7 +43,7 @@ import {
 	openingCreationSettings,
 	resolveMoveFramePreference
 } from '../../creationSettings.ts';
-import { clipItemOffer } from '../../itemGeneration.ts';
+import { quotedItemOffer } from '../../itemFitLabels.ts';
 import { reviewItemStanding } from '../../../lib/items/run.ts';
 import { itemRoute, newItemSpec, standingCoverage, type NewItemInput } from '../../itemRoute.ts';
 import { moveFrameCounts, moveTemplatePrompt, templateLoops } from '../../moveAnimationOptions.ts';
@@ -88,6 +89,7 @@ import {
 	AgentError,
 	checkAbort,
 	MoveAdmissionError,
+	UUID_V4,
 	WorkAdmissionError,
 	type Json
 } from '../contract.ts';
@@ -556,31 +558,47 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 export async function equipmentPlan(args: Args): Promise<Planned> {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	requireMoveWorkAvailable();
+	const dryRun = args.dryRun === true;
+	if (!dryRun && !UUID_V4.test(text(args.requestId)))
+		throw new AgentError(
+			'Use a new UUID v4 requestId to pose equipment. Repeat the same ID to recover its receipt.'
+		);
 	const { manifest } = rec;
 	const itemId = text(args.itemId);
 	const moveId = text(args.moveId);
 	const item = extendable(manifest, itemId);
-	const seed = freshSeed();
-	const offer = clipItemOffer(manifest, itemId, moveId, currentItemDrawing(), {
-		seed,
+	// The offer uses its fixed planning seed. A fresh seed belongs to the admitted run.
+	const offer = quotedItemOffer(manifest, itemId, moveId, currentItemDrawing(), {
 		images: project.images,
-		redo: setupRedoMoves(rec)
+		redo: setupRedoMoves(rec),
+		record: rec
 	});
-	if (!item || offer?.gens == null || !offer.specs.length)
+	const staleQuote = () =>
+		new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'not_ready');
+	if (!item || offer?.gens == null || !offer.specs.length || offer.gens <= 0) {
+		if (!dryRun) throw staleQuote();
 		throw new AgentError(
-			'There are no priced missing frames to pose for this item and move.',
+			offer?.error
+				? displayNestedMessage(offer.error)
+				: 'There are no priced missing frames to pose for this item and move.',
 			'unsupported'
 		);
+	}
 	const directions = offer.specs.flatMap((spec) => spec.dirs ?? []);
-	const minimumTier = Math.max(...offer.specs.map((spec) => moveMinimumTier(manifest, spec)));
+	const minimumTier = Math.max(...offer.specs.map((spec) => moveMinimumTier(manifest, spec, rec)));
 	const price = {
+		characterId,
 		itemId,
 		moveId,
 		directions,
 		generations: offer.gens,
 		minimumTier,
+		methods: offer.methods,
 		warnings: offer.poseIssues
 	};
+	const quote = await sha256(stableStringify({ price, specs: offer.specs }));
+	requireMoveWorkAvailable();
+	if (!dryRun && args.expectedQuote !== quote) throw staleQuote();
 	if (offer.poseIssues.length) return { blocked: price };
 	return {
 		plan: {
@@ -597,15 +615,16 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 			}),
 			maximum: offer.gens,
 			tier: minimumTier,
-			price,
+			price: { ...price, quote },
 			admit: requireMoveWorkAvailable,
 			async start({ receipt }) {
+				const seed = freshSeed();
 				for (const spec of offer.specs) {
 					requireMoveWorkAvailable();
 					if (pendingMoves(characterId).some((move) => move.id === moveId)) throw changed();
 					await startMove(
 						characterId,
-						{ ...spec, activityScope: receipt.activityId },
+						{ ...spec, seed, activityScope: receipt.activityId },
 						false,
 						requireMoveWorkAvailable
 					);
