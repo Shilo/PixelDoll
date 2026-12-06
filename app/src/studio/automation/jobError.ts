@@ -17,12 +17,12 @@ export function jobError(error: unknown): string | null {
 	if (/\b(?:content policy|policy violation|moderation|safety filter)\b/i.test(text))
 		return 'policy: PixelLab rejected the content. Review the prompt and inputs.';
 	if (/\b(?:no usable frames|quality checks?|misregistered)\b/i.test(text))
-		return 'quality: Review the draft and its frame checks in the Studio.';
+		return 'quality: The frames failed quality checks. Show the user what was made (inspect_item or render_frames) and ask before any new paid try.';
 	if (/\b(?:timed? ?out|timeout|network|offline|failed to fetch|unknown outcome)\b/i.test(text))
 		return 'connection: Check PixelDoll Activity for the outcome before starting work again.';
 	if (/\b(?:rate limit|capacity|too many requests|429)\b/i.test(text))
 		return 'capacity: Check the PixelLab queue in Activity.';
 	if (/\b(?:validation|invalid input|unprocessable|422)\b/i.test(text))
-		return 'input: Review the generation settings in the Studio.';
+		return 'input: PixelLab rejected the generation settings. Check the arguments and price it again with a free dry run.';
 	return 'generation: See PixelDoll Activity for details before starting work again.';
 }

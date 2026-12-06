@@ -5,6 +5,7 @@ import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { readReference } from '../../src/lib/image/reference.ts';
 import { itemPoseBatches } from '../../src/lib/items/items.ts';
 import * as db from '../../src/lib/store/db.ts';
+import * as dress from '../../src/lib/dress/dress.ts';
 import * as projects from '../../src/lib/store/project.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
@@ -286,6 +287,26 @@ test.each(['extra file', 'oversized PNG'])(
 		expect(readReference).not.toHaveBeenCalled();
 	}
 );
+
+test('posing an item that already covers a move says so and steers away from other paid tools', async () => {
+	const offer = vi.spyOn(itemFitLabels, 'quotedItemOffer').mockReturnValue(null);
+	const missing = vi.spyOn(dress, 'missingDirections').mockReturnValue([]);
+	const args = { characterId, itemId: 'hat', moveId: 'walk', dryRun: true };
+	try {
+		await expect(equipmentPlan(args)).rejects.toMatchObject({
+			code: 'unsupported',
+			message: expect.stringMatching(
+				/already has frames for every direction of walk.*Do not use add_move or create_item.*fix individual frames in Studio/
+			)
+		});
+		// Frames still missing but no offer: the generic refusal, never a claim of full coverage.
+		missing.mockReturnValue(['south']);
+		await expect(equipmentPlan(args)).rejects.toThrow(/no priced missing frames/);
+	} finally {
+		offer.mockRestore();
+		missing.mockRestore();
+	}
+});
 
 test('item automation passes the current standing quote and its credential revision to Studio', async () => {
 	fixture.startItem.mockResolvedValue('hood');

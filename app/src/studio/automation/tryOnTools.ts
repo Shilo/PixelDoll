@@ -11,7 +11,13 @@ import {
 } from '../itemVariations.svelte.ts';
 import { doc, openingProjectId, store } from '../state.svelte.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
+import {
+	AgentError,
+	checkAbort,
+	noOpenCharacter,
+	type Json,
+	type ToolHandler
+} from './contract.ts';
 import { planEvidence } from './evidence.ts';
 
 type Batch = ReturnType<typeof itemVariationBatches>[number];
@@ -36,7 +42,7 @@ function openEditable(characterId: unknown) {
 			`"${id}" is not the open character ("${doc.id}"). Call open_character first, so the user sees the looks.`,
 			'invalid'
 		);
-	if (doc.error || !store.project) throw new AgentError('No character is open.', 'not_ready');
+	if (doc.error || !store.project) throw noOpenCharacter();
 	return id;
 }
 

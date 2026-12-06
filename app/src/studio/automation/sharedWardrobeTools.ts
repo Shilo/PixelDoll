@@ -2,7 +2,13 @@
 // free copy (exact, re-fit or worn as drawn) or refused when only a new item could make it fit. Nothing here generates,
 // repairs or edits an item, so no call can spend PixelLab credits.
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
+import {
+	AgentError,
+	checkAbort,
+	noOpenCharacter,
+	type Json,
+	type ToolHandler
+} from './contract.ts';
 import type { SharedItem } from '../../lib/equipment/shared.ts';
 import {
 	doc,
@@ -68,8 +74,7 @@ async function activePreviewIds() {
  *  meanwhile never sees the agent's preview or copy land there. */
 function editing(guard: unknown): string {
 	const id = doc.id;
-	if (!id || !store.project)
-		throw new AgentError('No character is open. Call open_character first.', 'not_ready');
+	if (!id || !store.project) throw noOpenCharacter();
 	if (guard !== id || openingProjectId())
 		throw new AgentError(
 			`"${String(guard)}" is not the open character ("${id}"). Call open_character first, so the user sees what changes.`,
@@ -82,8 +87,7 @@ function editing(guard: unknown): string {
  */
 function reading(guard: unknown): string {
 	const id = doc.id;
-	if (!id || !store.project)
-		throw new AgentError('No character is open. Call open_character first.', 'not_ready');
+	if (!id || !store.project) throw noOpenCharacter();
 	if (guard !== undefined && guard !== id)
 		throw new AgentError(
 			`"${String(guard)}" is not the open character ("${id}"). Call open_character first.`,

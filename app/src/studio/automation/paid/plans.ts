@@ -4,6 +4,7 @@ import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { pngSize } from '../../../lib/image/png.ts';
 import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
+import { missingDirections } from '../../../lib/dress/dress.ts';
 import { DEFAULT_MOVE } from '../../../lib/rig/rig.ts';
 import { setupRedoMoves } from '../../../lib/rig/setup.ts';
 import {
@@ -766,7 +767,12 @@ async function prepareEquipmentQuote(args: Args) {
 		throw new AgentError(
 			offer?.error
 				? displayNestedMessage(offer.error)
-				: 'There are no priced missing frames to pose for this item and move.',
+				: item &&
+					  manifest.rig.animations.some(({ id }) => id === moveId) &&
+					  !missingDirections(manifest, item, moveId).length
+					? // Complete coverage: posing again would not change how it looks, and other paid tools would make new artwork.
+						`"${item.name}" already has frames for every direction of ${moveId}, so there is nothing to pose. Do not use add_move or create_item to change how it looks. Tell the user they can fix individual frames in Studio.`
+					: 'There are no priced missing frames to pose for this item and move.',
 			'unsupported'
 		);
 	}

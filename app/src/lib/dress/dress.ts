@@ -327,6 +327,13 @@ export function hasCompleteCells(m: Manifest, it: Item, anim: string, dir: Direc
 		return false;
 	return it.id === m.rig.baseItem ? hasCells(m, it, anim, dir) : covers(it, anim, dir, src, count);
 }
+/** The directions of a move whose frames an item does not fully cover yet. */
+export function missingDirections(m: Manifest, it: Item, anim: string): DirectionName[] {
+	const clip = m.rig.animations.find((a) => a.id === anim);
+	return (clip?.directions ?? m.rig.directions.map(({ id }) => id)).filter(
+		(dir) => !hasCompleteCells(m, it, anim, dir)
+	);
+}
 /** Every cell of the clip is in the item's coverage (a mirrored direction follows its source). */
 const covers = (
 	it: Item,

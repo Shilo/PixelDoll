@@ -23,7 +23,7 @@ import {
 	itemFollowJoint,
 	type FollowMode
 } from '../../lib/compose/follow.ts';
-import { SWATCHES, hasCompleteCells, recolor, variantRampOf } from '../../lib/dress/dress.ts';
+import { SWATCHES, missingDirections, recolor, variantRampOf } from '../../lib/dress/dress.ts';
 import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
 import { clipKind, playbackClips } from '../../lib/runtime/timeline.js';
@@ -96,6 +96,7 @@ import {
 import { DefectDigest } from './defects.ts';
 import {
 	AgentError,
+	noOpenCharacter,
 	checkAbort,
 	isEditableCharacter,
 	planOutfit,
@@ -124,7 +125,7 @@ async function look(characterId: unknown, signal: AbortSignal): Promise<Look> {
 	await ready(signal);
 	const id = typeof characterId === 'string' && characterId ? characterId : doc.id;
 	if (id === doc.id) {
-		if (!view.project) throw new AgentError('No character is open.', 'not_ready');
+		if (!view.project) throw noOpenCharacter();
 		return {
 			id,
 			open: true,
@@ -157,7 +158,7 @@ async function renderReview(
 	if (args.outfit !== undefined)
 		throw new AgentError('A move review shows the body alone: leave outfit out.');
 	const id = typeof args.characterId === 'string' && args.characterId ? args.characterId : doc.id;
-	if (!id) throw new AgentError('No character is open.', 'not_ready');
+	if (!id) throw noOpenCharacter();
 	const { project, record } = await readSavedCharacter(id);
 	const candidate = reviewFor(record, String(args.move));
 	const p = await withReview(project, candidate),
@@ -192,7 +193,7 @@ function editing(guard: unknown): { id: string; project: Project } {
 			`"${guard}" is not the open character ("${id}"). Call open_character first, so the user sees what changes.`,
 			'invalid'
 		);
-	if (doc.error || !store.project) throw new AgentError('No character is open.', 'not_ready');
+	if (doc.error || !store.project) throw noOpenCharacter();
 	return { id, project: store.project };
 }
 
@@ -600,9 +601,7 @@ export async function missingCoverage(characterId: string): Promise<Record<strin
 		if (!worn.has(item.id)) continue;
 		if (item.baseHash !== m.rig.baseHash) continue;
 		for (const clip of m.rig.animations) {
-			const directions = (clip.directions ?? m.rig.directions.map(({ id }) => id)).filter(
-				(direction) => !hasCompleteCells(m, item, clip.id, direction)
-			);
+			const directions = missingDirections(m, item, clip.id);
 			if (directions.length)
 				gaps.push({ itemId: item.id, item: item.name, moveId: clip.id, directions });
 		}
@@ -1086,7 +1085,9 @@ export const freeTools: Record<string, ToolHandler> = {
 				!Object.hasOwn(mat.variants, v) &&
 				(v in mat.variants || (swatch in SWATCHES && !Object.hasOwn(SWATCHES, swatch)));
 			if (inherited || !Array.isArray(variantRampOf(mat, v)))
-				throw new AgentError('Use a listed variant or swatch, #rrggbb, or tint:<swatch|#rrggbb>.');
+				throw new AgentError(
+					`No color "${v}". Use one of this material's variants (${Object.keys(mat.variants).join(', ') || 'none'}), a swatch (${Object.keys(SWATCHES).join(', ')}), any #rrggbb, or tint: followed by a swatch or #rrggbb to keep the shading.`
+				);
 		}
 		setVariant(mat.id, v ?? null);
 		return { data: { material: mat.id, variant: v ?? null, ...(await saved()) } };

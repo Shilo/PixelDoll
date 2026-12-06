@@ -2,6 +2,7 @@
 // picks a folder, asks for access, approves a replacement or keeps a file: those stay with the user in Settings.
 import {
 	AgentError,
+	noOpenCharacter,
 	checkAbort,
 	type Json,
 	type ToolHandler,
@@ -162,7 +163,7 @@ async function openCharacter(args: Record<string, unknown>, signal: AbortSignal)
 			`"${String(id)}" is not the open character ("${doc.id}"). Call open_character first, so the user sees what is published.`,
 			'invalid'
 		);
-	if (doc.error || !store.project) throw new AgentError('No character is open.', 'not_ready');
+	if (doc.error || !store.project) throw noOpenCharacter();
 	return id;
 }
 

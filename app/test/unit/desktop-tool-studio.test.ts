@@ -876,6 +876,27 @@ test('overview reports the current budget without reading generation receipts', 
 	expect(paidActivity).not.toHaveBeenCalled();
 });
 
+test('teaching errors name the call that opens a character and the colors that exist', async () => {
+	const signal = new AbortController().signal;
+	view.project = null;
+	await expect(callTool('render_frames', {}, signal)).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringMatching(/open_character with an id from list_characters/)
+	});
+	const project = await openDemoFixture();
+	const owner = project.manifest.items.find(({ id }) => id !== project.manifest.rig.baseItem)!;
+	project.manifest.materials.push({
+		id: 'cape_1',
+		label: 'Cloth',
+		ramp: ['#202020', '#404040'],
+		variants: { dusk: ['#101030', '#303060'] },
+		owner: owner.id
+	});
+	await expect(
+		callTool('set_color', { characterId: doc.id, material: 'cape_1', variant: 'red' }, signal)
+	).rejects.toThrow(/No color "red".*variants \(dusk\).*a swatch \(crimson, ember.*#rrggbb/);
+});
+
 test('takes off shared preview artwork without adding an undo step', async () => {
 	const project = await openDemoFixture();
 	const slot = project.manifest.slots.find(({ class: kind }) => kind !== 'base')!.id;

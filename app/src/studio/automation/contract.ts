@@ -175,6 +175,13 @@ export const readOnlyDemo = () =>
 		'unsupported'
 	);
 
+/** Names the call that opens one, since an agent cannot open a character any other way. */
+export const noOpenCharacter = () =>
+	new AgentError(
+		'No character is open. Call open_character with an id from list_characters; read-only tools such as render_frames also accept characterId.',
+		'not_ready'
+	);
+
 /** A refusal naming every valid slot, so the caller can retry without guessing. */
 export function unknownSlot(slot: string, slots: readonly string[]) {
 	return new AgentError(`No slot "${slot}". Slots: ${slots.join(', ')}.`, 'not_found');
