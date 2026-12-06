@@ -615,10 +615,11 @@ export async function missingCoverage(characterId: string): Promise<Record<strin
 		: {};
 }
 
+const findDraft = (args: Record<string, unknown>) =>
+	gens.find((g) => g.draft.rigId === args.characterId && g.draft.spec.id === args.draftId);
+
 export function draftOn(args: Record<string, unknown>) {
-	const draft = gens.find(
-		(g) => g.draft.rigId === args.characterId && g.draft.spec.id === args.draftId
-	);
+	const draft = findDraft(args);
 	if (!draft)
 		throw new AgentError(
 			`No draft "${String(args.draftId)}" on that character. If it was saved, use inspect_item with itemId; otherwise call get_activity.`,
@@ -820,7 +821,14 @@ export const freeTools: Record<string, ToolHandler> = {
 			throw new AgentError('Give one saved itemId or one draftId.');
 		if (args.draftId && !args.characterId) throw new AgentError('Give characterId with draftId.');
 		const itemId = args.draftId ?? args.itemId;
-		const draft = args.draftId ? draftOn(args) : undefined;
+		let draft = args.draftId ? findDraft(args) : undefined;
+		let c: Awaited<ReturnType<typeof look>> | undefined;
+		// A draft that saved meanwhile (a clean draft saves itself) is shown as the saved item it became.
+		if (args.draftId && (!draft || draft.draft.acceptedAt)) {
+			c = await look(args.characterId, signal);
+			if (c.project.manifest.items.some(({ id }) => id === itemId)) draft = undefined;
+			else draft = draftOn(args);
+		}
 		// A draft's frames are its own preview project: nothing to open or read.
 		if (draft?.phase === 'review' && !store.results[draft.draft.spec.id])
 			await readGenReview(draft);
@@ -834,7 +842,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				`Draft "${draft.draft.spec.id}" has no frames yet (phase ${draft.phase}).`,
 				'not_found'
 			);
-		const c = preview ? null : await look(args.characterId, signal);
+		c ??= preview ? undefined : await look(args.characterId, signal);
 		const p = preview ?? c!.project,
 			m = p.manifest;
 		const it = m.items.find((x) => x.id === itemId);

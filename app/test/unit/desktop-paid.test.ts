@@ -1564,6 +1564,34 @@ describe('desktop paid tools', () => {
 		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
 	});
 
+	test('an item draft in review reads as running until its run ends, and its hint matches the outcome', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(async (options) => {
+			await options!.setTarget('hat-draft');
+			fixture.gens.push({
+				draft: { rigId: 'rig-fixture', spec: { id: 'hat-draft' } },
+				phase: 'review'
+			});
+			// A clean draft may still save itself before the run ends.
+			await new Promise<void>((resolve) => (finish = resolve));
+		});
+		const { data } = await paidTools.create_item(
+			await quoted('create_item', { requestId: crypto.randomUUID() }),
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		const receipt = async () => (await paidActivity('client-a', [activityId])).agentWork[1];
+		await vi.waitFor(() => expect(fixture.gens).toHaveLength(1));
+		expect(await receipt()).toMatchObject({ outcome: 'running' });
+		finish();
+		await vi.waitFor(async () => expect(await receipt()).toMatchObject({ outcome: 'review' }));
+		await expect(requireDraftOwner(activityId, 'client-b')).rejects.toMatchObject({
+			message: expect.not.stringContaining('still running')
+		});
+	});
+
 	test('complete equipment coverage needs provenance from the paid activity to count as saved', async () => {
 		await approve();
 		let finish!: () => void;

@@ -1489,6 +1489,18 @@ test('a reconnected app sees an earlier connection’s generating draft and is t
 	}
 });
 
+test('inspecting a draft that saved meanwhile shows the saved item it became', async () => {
+	await openDemoFixture();
+	vi.spyOn(evidence, 'encodeSheet').mockResolvedValue('cG5n');
+	const { signal } = new AbortController();
+	const args = { characterId: doc.id, move: 'walk', directions: ['south'], frames: [0] };
+	const { data } = await callTool('inspect_item', { ...args, draftId: 'sword_steel' }, signal);
+	expect(data).toMatchObject({ id: 'sword_steel', status: 'accepted' });
+	await expect(
+		callTool('inspect_item', { ...args, draftId: 'never-made' }, signal)
+	).rejects.toMatchObject({ code: 'not_found', message: expect.stringContaining('No draft') });
+});
+
 test('a coverage read failure after a finished export is reported beside it, not as an error', async () => {
 	exportSource.mockRejectedValue(new Error('unreadable'));
 	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

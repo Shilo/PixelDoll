@@ -533,6 +533,10 @@ async function observed(
 	)
 		outcome = 'canceled';
 	else if (draft?.canceled) outcome = jobs.some(live) ? 'running' : 'canceled';
+	// A clean draft saves itself after its review phase begins: until its run ends, review would offer a draftId that
+	// is about to become a saved item, so the work still reads as running.
+	else if (kind === 'item' && draft?.phase === 'review' && active.has(activityId) && !finishedHere)
+		outcome = 'running';
 	else if (
 		draft?.phase === 'review' ||
 		(moving.spec?.activityScope === activityId && moving.repairReview)
@@ -1075,7 +1079,10 @@ function controlHint(receipt: StoredReceipt) {
 	if (receipt.outcome === 'unknown' && controllable(receipt)) return UNKNOWN_EARLIER;
 	if (controllable(receipt))
 		return 'If this AI app started this work before reconnecting, call request_operation_control with its activityId and characterId to manage it from this connection.';
-	return inProgress(receipt) ? FOLLOW_UNTIL_STOPPED : NOT_CONTROLLABLE;
+	// The hint follows the reported outcome: work shown as review is never described as still running.
+	return inProgress(receipt) && receipt.outcome !== 'review'
+		? FOLLOW_UNTIL_STOPPED
+		: NOT_CONTROLLABLE;
 }
 
 async function operation(activityId: unknown) {
