@@ -1348,6 +1348,11 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			}));
 			assert.equal(selection.saved, true);
 			assert.equal(selection.candidates[0].clip, idleClip.id);
+			const seat = data(await runTool(b, 'set_mount_seat', {
+				characterId: direct.characterId, facing: 'south', x: 3, y: -2
+			}));
+			assert.equal(seat.saved, true);
+			assert.deepEqual(seat.offset, { x: 3, y: -2 });
 		} finally {
 			if (previousCharacter) data(await runTool(b, 'open_character', { characterId: previousCharacter }));
 		}
@@ -1365,6 +1370,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert(saved.names.has('godot/Paperdoll.tscn'));
 		assert.equal(saved.manifest.export.roles.idle[0].clip, idleClip.exportId);
 		assert(saved.manifest.export.roles.idle[0].directions.length > 0);
+		assert.deepEqual(saved.manifest.rig.mountSeatOffsets.south, { x: 3, y: -2 });
 		const keptItems = saved.manifest.items.filter(({ id, variantOf }) => id !== saved.manifest.rig.baseItem && !variantOf);
 		assert.deepEqual(keptItems.map(({ name }) => name), [selected.name]);
 		assert(keptItems[0].layers.some(({ sheets }) =>

@@ -52,6 +52,8 @@ Use `trash_outfit` with the open `characterId` and a saved `outfitId` from `insp
 
 Use `set_play_role` with the open character, a Play mode action, and a saved Move or State ID. Pass an empty `clipId` to restore Automatic for that action. Check `saved` in the result. The `playRoles` section of `inspect_character` shows the same playable candidates and facings that feed engine exports. Candidates with `derivedFrom` are generated fallbacks. Use a saved ID from `moves` when selecting a clip.
 
+Read `mountSeatOffsets` in `inspect_character` for the saved seat adjustment in each facing. Use `set_mount_seat` with whole-pixel offsets for the open character. Positive values move the seat right and down. Set `x` and `y` to zero to restore Automatic.
+
 For saved rig readiness, read `inspect_character.rigSetup`. `hasMeasuredRig` means Studio recognizes sufficient saved poses to reconnect the rig without measuring it again. `hasRegistration` reports whether a registration is saved. `standingReference` identifies the default standing clip when Studio can resolve one, and `rigReferences` lists candidate clips for directions that lack saved standing originals. `moves[].unposedDirections` marks views Studio saved without poses for later repair. Bundled demos return `rigSetup: null`.
 
 For paid rig setup, open the saved character and call `setup_character_rig` with `dryRun: true`. When Studio needs a standing reference, choose `standingClipId` from `inspect_character` section `rigReferences`. Supply `appearance` if there is no usable saved description. Review the quote and its warnings, obtain spending approval, then start with the same inputs plus `expectedQuote` and a fresh UUID v4 `requestId`. Follow the receipt with `get_activity`. After a lost response, repeat the exact request and ID to recover the receipt. A stopped setup can be reviewed in Studio, where resuming it requires fresh approval.
@@ -107,7 +109,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Dress and recolor | `set_outfit`, `set_color`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
 | Approve and follow work | `request_budget`, `get_activity`, `cancel_operation` |
 | Generate | `prepare_character_reference`, `create_character`, `setup_character_rig`, `create_item`, `add_move`, `pose_equipment` |
-| Play mode | `set_play_role` |
+| Play mode | `set_play_role`, `set_mount_seat` |
 | Organize and recover saved work | `edit_identity`, `list_trash`, `trash_character`, `trash_wardrobe_item`, `trash_clip`, `trash_outfit`, `restore_character_from_trash`, `restore_asset_from_trash` |
 | Review | `accept_draft`, `discard_draft`, `cancel_draft`, `accept_move`, `discard_move` |
 | Import and link | `inspect_local_character_zip`, `import_local_character`, `list_pixellab_characters`, `import_pixellab_character`, `link_pixellab_character` |

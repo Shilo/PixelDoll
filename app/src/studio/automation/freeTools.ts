@@ -25,6 +25,11 @@ import { generationDetails } from '../../lib/store/generation.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import { parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
 import {
+	MAX_MOUNT_SEAT_OFFSET,
+	mountSeatOffset,
+	validMountSeatOffset
+} from '../../lib/rig/riderSeat.ts';
+import {
 	rigReady,
 	setupRedoMoves,
 	setupStandingChoices,
@@ -46,6 +51,7 @@ import {
 	redo,
 	refreshProjects,
 	saveIdentity,
+	saveMountSeatOffsets,
 	savePreset,
 	setVariant,
 	sharedPreviews,
@@ -651,6 +657,10 @@ export const freeTools: Record<string, ToolHandler> = {
 			frame: m.rig.cell,
 			view: m.rig.view ?? null,
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
+			mountSeatOffsets: m.rig.directions.map(({ id }) => ({
+				facing: id,
+				...mountSeatOffset(m.rig, id)
+			})),
 			swatches: Object.keys(SWATCHES),
 			addMove: moveAvailability,
 			rigSetup: references
@@ -958,6 +968,39 @@ export const freeTools: Record<string, ToolHandler> = {
 				warning: persisted ? null : 'The choice applies in this tab. The browser could not save it.'
 			}
 		};
+	},
+	async set_mount_seat(args, signal) {
+		await ready(signal);
+		const { id, project } = editing(args.characterId);
+		const rig = project.manifest.rig;
+		const facing = rig.directions.find(({ id }) => id === args.facing)?.id;
+		if (!facing) throw new AgentError('Choose a facing from inspect_character.', 'not_found');
+		const after = { x: Number(args.x), y: Number(args.y) };
+		if (!validMountSeatOffset(after))
+			throw new AgentError(
+				`Use whole-pixel offsets between -${MAX_MOUNT_SEAT_OFFSET} and ${MAX_MOUNT_SEAT_OFFSET}.`
+			);
+		try {
+			const offsets = await saveMountSeatOffsets(
+				id,
+				[{ facing, before: mountSeatOffset(rig, facing), after }],
+				() => checkAbort(signal)
+			);
+			const offset = mountSeatOffset({ mountSeatOffsets: offsets }, facing);
+			return {
+				data: {
+					characterId: id,
+					facing,
+					offset: { ...offset },
+					automatic: offset.x === 0 && offset.y === 0,
+					saved: true
+				}
+			};
+		} catch (error) {
+			if (error instanceof LocalizedError && error.translation.key === 'settings.seatChanged')
+				throw new AgentError('The saved seat changed. Inspect the character and retry.', 'busy');
+			throw error;
+		}
 	},
 	async apply_outfit(args, signal) {
 		await ready(signal);

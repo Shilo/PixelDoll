@@ -4039,7 +4039,8 @@ async function refreshSaved(projectId: string, request: number) {
 /** Save all changed facings together, leaving any untouched facings from other tabs alone. */
 export async function saveMountSeatOffsets(
 	id: string,
-	changes: readonly { facing: DirectionName; before: MountSeatOffset; after: MountSeatOffset }[]
+	changes: readonly { facing: DirectionName; before: MountSeatOffset; after: MountSeatOffset }[],
+	checkWrite?: () => void
 ) {
 	const request = openRequest;
 	const changed = new LocalizedError(
@@ -4048,6 +4049,7 @@ export async function saveMountSeatOffsets(
 	);
 	if (doc.id !== id || opening) throw changed;
 	function updateOffsets(current: MountSeatOffsets | undefined) {
+		checkWrite?.();
 		if (doc.id !== id || request !== openRequest) throw changed;
 		const offsets = { ...current };
 		for (const { facing, before, after } of changes) {
@@ -4102,12 +4104,17 @@ export async function saveMountSeatOffsets(
 		store.projects = store.projects.map((ref) =>
 			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
 		);
-		return;
+		return saved.mountSeatOffsets;
 	}
 	const record = await db
 		.update<StoredProject>('projects', id, (record) => {
 			if (doc.id !== id || request !== openRequest || record?.origin !== 'studio') throw changed;
 			const { rig } = record.manifest;
+			if (
+				checkWrite &&
+				changes.some(({ facing }) => !rig.directions.some(({ id }) => id === facing))
+			)
+				throw changed;
 			const offsets = updateOffsets(rig.mountSeatOffsets);
 			if (offsets) rig.mountSeatOffsets = offsets;
 			else delete rig.mountSeatOffsets;
@@ -4124,6 +4131,7 @@ export async function saveMountSeatOffsets(
 	} catch (error) {
 		toast(errorMessage(error), { tone: 'danger', error });
 	}
+	return record.manifest.rig.mountSeatOffsets;
 }
 /** Free, explicit correction of one saved item view; keep the open outfit and inspector selection. */
 export async function matchItemPalette(

@@ -57,6 +57,7 @@ const removeProject = vi.hoisted(() => vi.fn());
 const trashWardrobeSelection = vi.hoisted(() => vi.fn());
 const removeOutfit = vi.hoisted(() => vi.fn());
 const readCharacterForExport = vi.hoisted(() => vi.fn());
+const saveMountSeatOffsets = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -109,6 +110,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	removeProject,
 	trashWardrobeSelection,
 	saveIdentity,
+	saveMountSeatOffsets,
 	savePreset,
 	sharedPreviews: { slots: {} },
 	store: {
@@ -289,6 +291,36 @@ test('Play role editing saves one valid clip, rejects missing clips, and restore
 		data: { clipId: null, saved: true }
 	});
 	expect(livePreferences.read().roles[characterId]).toBeUndefined();
+});
+
+test('mount seat edits target one facing and carry cancellation to the write', async () => {
+	const project = await openDemoFixture();
+	const characterId = 'rig-other';
+	doc.id = characterId;
+	project.manifest.rig.mountSeatOffsets = { south: { x: 2, y: -1 } };
+	const args = { characterId, facing: 'south', x: 0, y: 0 };
+	const controller = new AbortController();
+	saveMountSeatOffsets.mockImplementationOnce(async (_id, _changes, check) => {
+		controller.abort();
+		check();
+	});
+	await expect(callTool('set_mount_seat', args, controller.signal)).rejects.toMatchObject({
+		code: 'canceled'
+	});
+	saveMountSeatOffsets.mockImplementationOnce(async (_id, _changes, check) => {
+		check();
+		return undefined;
+	});
+	await expect(
+		callTool('set_mount_seat', args, new AbortController().signal)
+	).resolves.toMatchObject({
+		data: { characterId, facing: 'south', offset: { x: 0, y: 0 }, automatic: true, saved: true }
+	});
+	expect(saveMountSeatOffsets).toHaveBeenLastCalledWith(
+		characterId,
+		[{ facing: 'south', before: { x: 2, y: -1 }, after: { x: 0, y: 0 } }],
+		expect.any(Function)
+	);
 });
 
 test('identity edits select one saved target and preserve the transaction guard', async () => {
