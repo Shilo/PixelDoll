@@ -502,13 +502,22 @@ describe('desktop paid tools', () => {
 			admit();
 			fixture.jobs = [
 				{
+					id: 'move-job',
+					label: 'Move fixture',
 					activityScope: args.activityId,
 					method: 'POST',
+					endpoint: '/animate-with-skeleton-v3',
+					params: {},
+					inputs: [],
 					state: 'done',
+					attempts: 1,
+					nextAt: 0,
+					createdAt: 0,
 					gens: 1,
+					usd: 0,
 					requestHash: 'b'.repeat(64),
 					jobs: []
-				} as JobRec
+				}
 			];
 			fixture.records.set(args.characterId, {
 				moveRecovery: {
