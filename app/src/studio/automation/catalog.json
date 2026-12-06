@@ -982,7 +982,7 @@
 	{
 		"name": "request_budget",
 		"title": "Request a generation budget",
-		"description": "Request approval for PixelLab generations for this AI connection. The user's auto-approval policy can allow it immediately. Otherwise PixelDoll prompts for up to five minutes. Follow the returned activityId in get_activity. After two refusals, ask the user before requesting again.",
+		"description": "Request approval for PixelLab generations for this AI connection. The user's auto-approval policy can allow it immediately. Otherwise PixelDoll prompts for up to five minutes. Follow the returned activityId in get_activity. After one refusal, ask the user before requesting again; after two refusals or timeouts, this connection cannot request spending until the user reconnects this AI app.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["generations", "purpose"],
@@ -1517,7 +1517,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
+		"description": "Paid. Fill missing frames for one saved item on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. A fix with outcome review waits: review_item_fix, then decide_item_fix.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2386,7 +2386,7 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. Then review_state, and accept_state or discard_state.",
+		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. Then review_state, and accept_state or discard_state. Worn items stay hidden on the new State until the user fits its joints from Moves in Studio.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2541,6 +2541,85 @@
 				}
 			},
 			"required": ["characterId", "stateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "review_item_fix",
+		"title": "Review an item fix",
+		"description": "Show an item fix from pose_equipment that ended in review: each frame as it is now beside the fixed one, with findings, failed views and the candidateId decide_item_fix needs. Free and read-only.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "characterId of the fix in get_activity.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"activityId": {
+					"type": "string",
+					"description": "activityId of the fix in get_activity.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"scale": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 16
+				}
+			},
+			"required": ["characterId", "activityId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "decide_item_fix",
+		"title": "Keep or discard an item fix",
+		"description": "Decide an item fix you reviewed with review_item_fix: keep saves the fixed frames, discard keeps the current ones. Free: no new PixelLab charge; discarded generations stay spent.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"activityId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "candidateId from review_item_fix.",
+					"minLength": 64,
+					"maxLength": 64
+				},
+				"decision": {
+					"type": "string",
+					"enum": ["keep", "discard"]
+				},
+				"keepFailedViews": {
+					"type": "boolean",
+					"description": "With keep: also save the views that failed a check (failedViews). Only after the user agrees."
+				}
+			},
+			"required": ["characterId", "activityId", "candidateId", "decision"],
 			"additionalProperties": false
 		},
 		"annotations": {

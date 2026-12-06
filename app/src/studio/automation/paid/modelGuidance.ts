@@ -62,7 +62,7 @@ export function itemFixChoice(fix: ItemFix) {
 				label: english('itemPane.redrawFeature'),
 				bestFor: english('itemPane.redrawHelp'),
 				tradeoff:
-					'Needs Tier 1 or higher, and the result always waits for the user to compare and keep it in Studio.'
+					'Needs Tier 1 or higher, and the result always waits for review: review_item_fix, then decide_item_fix after the user agrees.'
 			}
 		: {
 				id: fix,
@@ -70,7 +70,7 @@ export function itemFixChoice(fix: ItemFix) {
 				label: english('itemPane.repairFeature'),
 				bestFor: english('itemPane.repairHelp'),
 				tradeoff:
-					'Cannot change the design, so a wrong shape or grip stays. A repair with visual issues waits for the user to review it in Studio.'
+					'Cannot change the design, so a wrong shape or grip stays. A repair with visual issues waits for review: review_item_fix, then decide_item_fix.'
 			};
 }
 

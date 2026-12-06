@@ -197,7 +197,7 @@ test('stopped Move work blocks quotes and late admissions without starting a gen
 	fixture.moveWorkBlock.mockReturnValue('move_review');
 	await expect(movePlan(args, signal)).rejects.toMatchObject({
 		code: 'needs_user',
-		message: expect.stringContaining('pending Move repair review')
+		message: expect.stringContaining('review_item_fix, then decide_item_fix')
 	});
 	expect(fixture.startMove).not.toHaveBeenCalled();
 });

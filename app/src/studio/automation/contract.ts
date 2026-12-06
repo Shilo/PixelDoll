@@ -85,7 +85,8 @@ export const SENT_CHARGE_NOTE =
 export const MOVE_ADMISSION_ACTION = {
 	stopped_work:
 		'Ask the user to resume or dismiss the stopped Move in Studio. If this AI app started it before reconnecting, request_operation_control can let this connection manage it.',
-	move_review: 'Ask the user to resolve the pending Move repair review in Studio.',
+	move_review:
+		'An item fix waits for review. If this AI app started it, use review_item_fix, then decide_item_fix; otherwise ask the user to decide it in Studio.',
 	busy: 'Wait for Studio’s Move to finish before pricing new work.'
 } as const;
 
@@ -179,6 +180,13 @@ export const readOnlyDemo = () =>
 export const noOpenCharacter = () =>
 	new AgentError(
 		'No character is open. Call open_character with an id from list_characters; read-only tools such as render_frames also accept characterId.',
+		'not_ready'
+	);
+
+/** Studio works on States of the open character only, so the refusal names the call that opens this one. */
+export const notOpenCharacter = (id: string) =>
+	new AgentError(
+		`"${id}" is not the open character. Call open_character with this characterId first, so the user sees the State.`,
 		'not_ready'
 	);
 

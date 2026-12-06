@@ -478,3 +478,68 @@ test('a paid State leads to its review, its decision and the saved State, or fre
 		})
 	]);
 });
+
+test('a discarded State offers a fresh dry run instead of another discard', () => {
+	const discarded = receipt({
+		kind: 'state',
+		outcome: 'discarded',
+		targetId: 'angry',
+		price: { stateId: 'angry' }
+	});
+	expect(nextSteps('get_activity', {}, { matched: [discarded] }, all)).toEqual([
+		expect.objectContaining({
+			tool: 'create_state',
+			args: { characterId: 'rig-1', dryRun: true }
+		})
+	]);
+});
+
+test('an item fix in review leads to review_item_fix, then decide_item_fix, then the move', () => {
+	const fix = receipt({ kind: 'equipment', outcome: 'review', moveId: 'walk' });
+	expect(nextSteps('get_activity', {}, { matched: [fix] }, all)).toEqual([
+		expect.objectContaining({
+			tool: 'review_item_fix',
+			args: { characterId: 'rig-1', activityId: 'paid:1' },
+			why: expect.stringContaining('decide_item_fix')
+		})
+	]);
+	const other = { ...(fix as object), ownedByThisConnection: false } as Json;
+	expect(tools(nextSteps('get_activity', {}, { matched: [other] }, all))).toEqual([]);
+	const reviewed = {
+		characterId: 'rig-1',
+		activityId: 'paid:1',
+		moveId: 'walk',
+		candidateId: 'c'.repeat(64),
+		keepNeedsFailedViews: true
+	};
+	expect(nextSteps('review_item_fix', reviewed, reviewed, all)).toEqual([
+		{
+			tool: 'decide_item_fix',
+			why: expect.stringContaining('keepFailedViews'),
+			args: {
+				characterId: 'rig-1',
+				activityId: 'paid:1',
+				candidateId: 'c'.repeat(64),
+				decision: 'keep'
+			}
+		}
+	]);
+	expect(
+		nextSteps('decide_item_fix', reviewed, { characterId: 'rig-1', moveId: 'walk' }, all)
+	).toEqual([
+		expect.objectContaining({ tool: 'render_frames', args: { characterId: 'rig-1', move: 'walk' } })
+	]);
+});
+
+test('a recolor leads to seeing the look, then saving it', () => {
+	const steps = nextSteps(
+		'set_color',
+		{ characterId: 'rig-1', material: 'cape', variant: 'crimson' },
+		{ material: 'cape', variant: 'crimson' },
+		all
+	);
+	expect(steps).toEqual([
+		expect.objectContaining({ tool: 'render_frames', args: { characterId: 'rig-1' } }),
+		expect.objectContaining({ tool: 'save_outfit', args: { characterId: 'rig-1' } })
+	]);
+});

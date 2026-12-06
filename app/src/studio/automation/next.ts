@@ -289,6 +289,12 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 			why: 'The State has no usable views. Tell the user, and ask before pricing it again; discarding frees its name.',
 			args: { characterId, stateId }
 		};
+	if (entry.outcome === 'discarded')
+		return {
+			tool: 'create_state',
+			why: 'The State was discarded. Only if the user wants another try, price it again (free dry run), adding the same name and prompt as before; a new start needs a new requestId.',
+			args: { characterId, dryRun: true }
+		};
 }
 
 /** One step per settled receipt: what the user reviews or sees next. */
@@ -325,6 +331,18 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 				tool: 'render_frames',
 				why: `Review the new move, then accept_move or discard_move with its candidateId. ${REVIEW_ART}`,
 				args: { characterId, review: true, ...(move ? { move } : {}) }
+			});
+		else if (
+			outcome === 'review' &&
+			entry.kind === 'equipment' &&
+			characterId &&
+			str(entry.activityId) &&
+			entry.ownedByThisConnection !== false
+		)
+			steps.push({
+				tool: 'review_item_fix',
+				why: `The item fix waits for a decision. Compare each frame now and fixed, then decide_item_fix keep or discard with its candidateId. ${REVIEW_ART}`,
+				args: { characterId, activityId: entry.activityId! }
 			});
 		else if (outcome === 'review' && entry.kind === 'variation' && characterId)
 			steps.push({
@@ -512,6 +530,30 @@ export function nextSteps(
 		];
 	else if (tool === 'accept_state' && characterId && str(data.stateId))
 		steps = [show(characterId, { move: data.stateId })];
+	else if (tool === 'review_item_fix' && str(data.candidateId) && characterId)
+		steps = [
+			{
+				tool: 'decide_item_fix',
+				why: `Keep the fix if the fixed frames look right; otherwise decision discard keeps the current frames.${data.keepNeedsFailedViews === true ? ' No view passed the checks: keep needs keepFailedViews true, only after the user agrees.' : ''} ${REVIEW_ART}`,
+				args: {
+					characterId,
+					activityId: data.activityId as Json,
+					candidateId: data.candidateId,
+					decision: 'keep'
+				}
+			}
+		];
+	else if (tool === 'decide_item_fix' && characterId)
+		steps = [show(characterId, str(data.moveId) ? { move: data.moveId! } : {})];
+	else if (tool === 'set_color' && characterId)
+		steps = [
+			show(characterId),
+			{
+				tool: 'save_outfit',
+				why: 'Keep the recolored look as a named outfit if the user wants it. Add name: what the user called it, or a short description of the look.',
+				args: { characterId }
+			}
+		];
 	else if (tool === 'accept_move' && characterId)
 		steps = movePoses(characterId, input, data, delivery);
 	else if ((tool === 'set_outfit' || tool === 'apply_outfit') && characterId)

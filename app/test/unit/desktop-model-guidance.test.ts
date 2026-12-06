@@ -55,7 +55,7 @@ test('every dry run says it submits nothing, names remote checks and lists Studi
 	// Each dry run lists only the Studio-only work its kind could be mistaken for.
 	expect(modelGuidance('character', {}, false, {})).not.toHaveProperty('studioOnly');
 	expect(modelGuidance('equipment', {}, false, {}).studioOnly).toEqual([
-		expect.stringContaining('pixels of individual frames')
+		expect.stringContaining('Hand-editing individual frame pixels')
 	]);
 	expect(modelGuidance('setup', {}, false, {})).not.toHaveProperty('studioOnly');
 	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation', 'state'];

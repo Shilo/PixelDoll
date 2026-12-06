@@ -482,7 +482,14 @@ async function observed(
 	const directions = (receipt.price.directions ?? []) as DirectionName[];
 	const state =
 		kind === 'state'
-			? stateOutcome(rec, activityId, receipt.targetId, jobs, active.has(activityId))
+			? stateOutcome(
+					rec,
+					activityId,
+					receipt.targetId,
+					jobs,
+					active.has(activityId),
+					receipt.outcome
+				)
 			: undefined;
 	let outcome: Outcome = receipt.outcome;
 	if (state) outcome = state;

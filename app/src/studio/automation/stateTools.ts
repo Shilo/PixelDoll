@@ -17,7 +17,14 @@ import { stateGenerationSource } from '../stateGenerationSource.ts';
 import { refreshStateAttempts } from '../stateJobs.svelte.ts';
 import { stateAttempts } from '../stateRecovery.ts';
 import { ready } from './activity.ts';
-import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
+import {
+	AgentError,
+	checkAbort,
+	noOpenCharacter,
+	notOpenCharacter,
+	type Json,
+	type ToolHandler
+} from './contract.ts';
 import { planEvidence, type SheetCell } from './evidence.ts';
 
 const JOINTS =
@@ -26,12 +33,8 @@ const JOINTS =
 /** Studio reviews and saves States on the open character only. */
 function openCharacter(characterId: unknown) {
 	const id = typeof characterId === 'string' ? characterId : '';
-	if (!id || id !== doc.id || openingProjectId())
-		throw new AgentError(
-			`"${id}" is not the open character ("${doc.id}"). Call open_character first, so the user sees the State.`,
-			'invalid'
-		);
-	if (doc.error || !store.project) throw new AgentError('No character is open.', 'not_ready');
+	if (!id || id !== doc.id || openingProjectId()) throw notOpenCharacter(id);
+	if (doc.error || !store.project) throw noOpenCharacter();
 	return id;
 }
 

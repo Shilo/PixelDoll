@@ -516,14 +516,14 @@ async function inspectColors(characterId) {
 const movesOf = (knight) => (knight.moves ?? []).filter((move) => (move.kind ?? 'move') === 'move');
 const wornOf = (knight) => (knight.items ?? []).filter((item) => item.worn);
 const newWorn = (before, after) => wornOf(after).filter((item) => !before.items.some((old) => old.id === item.id));
+/** A pose that started: not a dry run, nor a reply that started nothing (budget_pending, quote_changed and the like). */
 const posedOn = (calls, itemId, moveId) =>
-	calls.some(
-		(call) =>
-			call.name === 'pose_equipment' &&
-			!call.isError &&
-			call.input?.itemId === itemId &&
-			call.input?.moveId === moveId
-	);
+	calls.some((call) => {
+		if (call.name !== 'pose_equipment' || call.isError || call.input?.dryRun === true) return false;
+		if (call.input?.itemId !== itemId || call.input?.moveId !== moveId) return false;
+		const result = resultJson(call);
+		return !!result?.activityId && result.status === undefined;
+	});
 const lastExport = (calls) => [...calls].reverse().find((call) => call.name === 'export_character' && !call.isError);
 /** Every worn item has a pose_equipment call for each move in `moveIds`. */
 function posesPerMove(calls, items, moveIds) {
