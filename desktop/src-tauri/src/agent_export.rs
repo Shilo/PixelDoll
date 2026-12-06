@@ -456,17 +456,11 @@ fn write_export(
         };
         fs::create_dir_all(path.parent().ok_or(UNAVAILABLE)?).map_err(|_| UNAVAILABLE)?;
         // The approval is locked during staging, but the folder can move outside PixelDoll.
-        let rechecked = saved
-            .receipt
-            .backup
-            .as_ref()
-            .map(|_| grant.reopen().map_err(|_| EXPIRED))
-            .transpose()?;
-        let target = rechecked.as_ref().unwrap_or(dir);
+        let target = grant.reopen().map_err(|_| EXPIRED)?;
         // Persist before publishing so a crash after publication cannot lead to a second file.
         store_record(path, &saved)?;
         let final_name = &saved.receipt.delivery.filename;
-        if let Err(error) = dir.hard_link(staged, target, final_name) {
+        if let Err(error) = dir.hard_link(staged, &target, final_name) {
             let missing = target
                 .symlink_metadata(final_name)
                 .is_err_and(|failure| failure.kind() == io::ErrorKind::NotFound);
@@ -826,6 +820,39 @@ mod tests {
         dir.remove_file(&occupied).unwrap();
         assert_eq!(publish().unwrap().delivery.filename, occupied);
         assert_eq!(dir.entries().unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_open_handle_does_not_publish_after_the_approved_directory_is_replaced() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("exports");
+        fs::create_dir(&folder).unwrap();
+        let grant = Grant::choose(&folder).unwrap();
+        let dir = grant.reopen().unwrap();
+        fs::rename(&folder, root.path().join("previous")).unwrap();
+        fs::create_dir(&folder).unwrap();
+        let request = ExportRequest {
+            id: Uuid::new_v4(),
+            fingerprint: "a".repeat(64),
+        };
+        let path = request
+            .receipt_path(Destination::Export, &root.path().join("grant.json"))
+            .unwrap();
+        assert!(matches!(
+            write_export(
+                &dir,
+                "look.zip",
+                b"PK\x03\x04example",
+                (false, false),
+                None,
+                Some((&path, &request, &grant)),
+            ),
+            Err(EXPIRED)
+        ));
+        assert!(!path.exists());
+        assert_eq!(dir.entries().unwrap().count(), 0);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
     }
 
     #[test]
