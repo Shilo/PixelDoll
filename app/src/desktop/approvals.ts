@@ -1,5 +1,9 @@
 import { mount, unmount } from 'svelte';
-import { answerApproval, subscribeApproval } from '../studio/automation/paid/approval.ts';
+import {
+	answerApproval,
+	failApproval,
+	subscribeApproval
+} from '../studio/automation/paid/approval.ts';
 
 const readers = new Map<symbol, (() => Promise<unknown>) | undefined>();
 let stopApprovals: (() => void) | undefined;
@@ -42,9 +46,9 @@ function mountApprovals() {
 					}
 				});
 				await [...readers.values()].find(Boolean)?.();
-			} catch {
-				answerApproval(approval.id, false);
-				console.error('PixelDoll could not open the approval dialog.');
+			} catch (error) {
+				failApproval(approval.id);
+				console.error('PixelDoll could not open the approval dialog.', error);
 			}
 		})();
 	});

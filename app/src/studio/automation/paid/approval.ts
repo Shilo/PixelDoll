@@ -14,10 +14,18 @@ export interface Approval {
 }
 
 type Listener = (approval: Approval | null) => void;
-export type ApprovalAnswer = 'allowed' | 'denied' | 'timeout' | 'canceled';
+/** 'unavailable': PixelDoll could not show the prompt, so the user never refused. */
+export type ApprovalAnswer = 'allowed' | 'denied' | 'timeout' | 'canceled' | 'unavailable';
+export const APPROVAL_UNAVAILABLE =
+	'PixelDoll could not show the approval prompt. Ask the user to open PixelDoll, then try again.';
 const listeners = new Set<Listener>();
 let pending:
-	{ approval: Approval; answer: (approved: boolean, dailyLimit?: number) => void } | undefined;
+	| {
+			approval: Approval;
+			answer: (approved: boolean, dailyLimit?: number) => void;
+			fail: () => void;
+	  }
+	| undefined;
 
 function publish() {
 	for (const listener of listeners) {
@@ -38,6 +46,13 @@ export function subscribeApproval(listener: Listener): () => void {
 export function answerApproval(id: string, approved: boolean, dailyLimit?: number): boolean {
 	if (pending?.approval.id !== id) return false;
 	pending.answer(approved === true, dailyLimit);
+	return true;
+}
+
+/** The prompt could not be shown: closes it without recording a user refusal. */
+export function failApproval(id: string): boolean {
+	if (pending?.approval.id !== id) return false;
+	pending.fail();
 	return true;
 }
 
@@ -75,6 +90,9 @@ export function askApproval(
 		signal.addEventListener('abort', cancel, { once: true });
 		pending = {
 			approval,
+			fail() {
+				if (!answering) settle('unavailable');
+			},
 			answer(approved, dailyLimit) {
 				if (answering || settled) return;
 				if (performance.now() >= deadline) {

@@ -6,6 +6,7 @@ import { message } from '../../src/lib/message.ts';
 import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
 import {
 	AgentError,
+	errorData,
 	MoveAdmissionError,
 	SENT_CHARGE_NOTE,
 	UUID_V4,
@@ -14,6 +15,7 @@ import {
 import {
 	answerApproval,
 	askApproval,
+	failApproval,
 	subscribeApproval,
 	type Approval
 } from '../../src/studio/automation/paid/approval.ts';
@@ -225,6 +227,31 @@ async function request(session: string, generations: number) {
 	expect(visible).toMatchObject({ purpose: 'Draw a knight', generations, clientLabel: 'AI app' });
 	return visible!.id;
 }
+
+test('an approval prompt that cannot be shown reports not_ready and is not a refusal', async () => {
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const id = await request('client-a', 2);
+		expect(failApproval(id)).toBe(true);
+		await vi.waitFor(async () =>
+			expect((await paidBudget('client-a')).request).toMatchObject({
+				answer: 'unavailable',
+				error: { code: 'not_ready' }
+			})
+		);
+	}
+	// Three failures still leave the two-refusal limit untouched.
+	const id = await request('client-a', 2);
+	expect(answerApproval(id, true)).toBe(true);
+	await vi.waitFor(async () =>
+		expect((await paidBudget('client-a')).request).toMatchObject({ answer: 'allowed' })
+	);
+});
+
+test('unexpected tool failures log the error class and a key-scrubbed message', () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+	expect(errorData(new TypeError('x is undefined'))).toMatchObject({ code: 'failed' });
+	expect(log).toHaveBeenCalledWith(expect.stringContaining('TypeError: x is undefined'));
+});
 
 test('in-app chats cannot spend each other’s budget and can replay across reconnection without a new start', async () => {
 	const first = openStudioAssistant();

@@ -4,6 +4,8 @@ import type { Manifest } from '../../lib/store/manifest.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
 import { LocalizedError } from '../../lib/message.ts';
 import { jobError } from './jobError.ts';
+import { debugKeys } from '../../lib/debug/log.ts';
+import { keyForms, scrubText } from '../../lib/debug/sanitize.ts';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -115,7 +117,8 @@ export class MoveAdmissionError extends WorkAdmissionError {
 	}
 }
 
-/** Unexpected errors can contain request details. Log that the call failed without copying the error. */
+/** Unexpected errors can contain request details: log only the error class and its key-scrubbed message, never the agent's
+ *  arguments, and answer the agent with FAILED. */
 export const FAILED =
 	'PixelDoll could not finish this call. Nothing paid was resent; check get_activity before trying again.';
 export function errorData(e: unknown): { error: string; code: AgentError['code'] | 'failed' } {
@@ -126,7 +129,15 @@ export function errorData(e: unknown): { error: string; code: AgentError['code']
 			e.translation.key === 'create.errors.requestStoppedResume';
 		return { error: providerText ? (jobError(e) ?? FAILED) : e.message, code: 'failed' };
 	}
-	console.error('PixelDoll agent tool failed');
+	let detail = typeof e;
+	try {
+		detail = e instanceof Error ? `${e.name}: ${e.message}` : `${typeof e}: ${String(e)}`;
+	} catch {
+		// An object without a string form still logs its type.
+	}
+	console.error(
+		`PixelDoll agent tool failed. ${scrubText(detail.slice(0, 500), keyForms(debugKeys()))}`
+	);
 	return { error: FAILED, code: 'failed' };
 }
 

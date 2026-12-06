@@ -48,7 +48,7 @@ import {
 	type ToolHandler,
 	type ToolResult
 } from '../contract.ts';
-import { askApproval, type ApprovalAnswer } from './approval.ts';
+import { APPROVAL_UNAVAILABLE, askApproval, type ApprovalAnswer } from './approval.ts';
 import {
 	claimReceipt,
 	Grant,
@@ -77,6 +77,8 @@ type Args = Record<string, unknown>;
 type Request = {
 	activityId: string;
 	answer: ApprovalAnswer | 'pending' | 'failed';
+	/** Set when the prompt never reached the user; not a refusal. */
+	error?: { code: 'not_ready'; message: string };
 	generations: number;
 	approxUsd?: number;
 	usdBasis: ReturnType<typeof accountUsd>['usdBasis'];
@@ -287,6 +289,8 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 		void decision
 			.then((answer) => {
 				request.answer = committed || valid() || answer === 'timeout' ? answer : 'canceled';
+				if (request.answer === 'unavailable')
+					request.error = { code: 'not_ready', message: APPROVAL_UNAVAILABLE };
 				if (request.answer === 'allowed') {
 					if (nativeSession && !pendingSpending) markSpendingAuditIncomplete();
 					if (valid()) activate();
@@ -885,6 +889,7 @@ function handler(
 				signal
 			);
 			checkAbort(signal);
+			if (answer === 'unavailable') throw new AgentError(APPROVAL_UNAVAILABLE, 'not_ready');
 			if (answer !== 'allowed')
 				throw new AgentError('PixelDoll did not approve this generation.', 'canceled');
 			preflight(plan.tier);
@@ -1171,6 +1176,7 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 			throw new AgentError('The control prompt could not open. Check PixelDoll.', 'needs_user');
 		}
 		if (answer === 'canceled') checkAbort(signal);
+		if (answer === 'unavailable') throw new AgentError(APPROVAL_UNAVAILABLE, 'not_ready');
 		if (answer === 'denied' || answer === 'timeout') scope.controlRefusals++;
 		if (answer !== 'allowed')
 			throw new AgentError(
