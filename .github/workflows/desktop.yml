@@ -3,7 +3,7 @@ name: Desktop verification
 on:
   push:
     branches: ["**"]
-    paths: [desktop/**, .github/workflows/desktop.yml]
+    paths: [desktop/**, app/src/studio/automation/instructions.md, .github/workflows/desktop.yml]
   pull_request:
     # Shared Studio code runs in the packaged webview, so verify app changes at the PR boundary.
     paths: [app/**, desktop/**, .github/workflows/desktop.yml]

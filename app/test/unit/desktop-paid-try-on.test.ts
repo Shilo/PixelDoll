@@ -274,7 +274,9 @@ test('references, base slots and unsupported counts are refused before any price
 	await expect(tryOn({ dryRun: true, reference: 'x' })).rejects.toMatchObject({
 		code: 'unsupported'
 	});
-	await expect(tryOn({ dryRun: true, slot: 'body' })).rejects.toThrow(/wardrobe category/);
+	await expect(tryOn({ dryRun: true, slot: 'body' })).rejects.toThrow(
+		/No slot "body"\. Slots: .*head/
+	);
 	await expect(tryOn({ dryRun: true, count: 1.5 })).rejects.toThrow(/whole number/);
 	await expect(tryOn({ dryRun: true, model: 'legacy' })).rejects.toThrow(/supported Try On model/);
 	fixture.quote.mockReturnValue(null);

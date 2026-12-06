@@ -7,7 +7,11 @@ import {
 import { EXPORT_ENGINES } from '../../src/lib/store/manifest.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import catalog from '../../src/studio/automation/catalog.json';
-import { assertToolSupported, listTools } from '../../src/studio/automation/toolCatalog.ts';
+import {
+	assertToolSupported,
+	listTools,
+	unavailableTools
+} from '../../src/studio/automation/toolCatalog.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
 const { exportCharacter, exportToPicker, requestBudget } = vi.hoisted(() => ({
@@ -114,6 +118,44 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 			}
 		}
 	}
+});
+
+test('only tools that can reach PixelLab are marked open world', () => {
+	expect(
+		catalog.filter(({ annotations }) => annotations.openWorldHint).map(({ name }) => name)
+	).toEqual([
+		'create_character',
+		'setup_character_rig',
+		'create_item',
+		'cancel_draft',
+		'add_move',
+		'pose_equipment',
+		'list_pixellab_characters',
+		'import_pixellab_character',
+		'link_pixellab_character',
+		'create_item_variations',
+		'finish_item_variation'
+	]);
+});
+
+test('the overview explains which tools a connection lacks', () => {
+	expect(unavailableTools('webmcp')).toEqual(
+		expect.arrayContaining([
+			{ why: 'Needs PixelDoll Desktop.', tools: expect.arrayContaining(['share_media']) },
+			{
+				why: expect.stringContaining('approve each paid call'),
+				tools: expect.arrayContaining(['request_budget'])
+			}
+		])
+	);
+	expect(unavailableTools('browser')).toEqual(
+		expect.arrayContaining([
+			{
+				why: expect.stringContaining('connected AI app'),
+				tools: expect.arrayContaining(['create_item'])
+			}
+		])
+	);
 });
 
 test('character ZIP export advertises every Studio engine', () => {

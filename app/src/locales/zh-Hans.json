@@ -4338,8 +4338,8 @@
 		"removePicture": "移除图片后才能使用此模型。"
 	},
 	"aiApps": {
-		"tip": "连接 AI 应用，为角色换装、预览或导出。",
-		"browserTip": "在此标签页中使用兼容的浏览器助手处理你的角色。",
+		"tip": "连接 AI 应用，为角色换装、预览或导出。然后免费试试第一条请求：**用 PixelDoll 给我看我的角色的背面。**",
+		"browserTip": "在此标签页中使用兼容的浏览器助手处理你的角色。然后免费试试第一条请求：**用 PixelDoll 给我看我的角色的背面。**",
 		"openSettings": "打开 AI 应用",
 		"browserTools": "在此浏览器标签页使用 AI",
 		"browserConsent": "已连接的助手可以读取和编辑此图库。请只批准你在此标签页中确认过的请求费用。",
@@ -4353,7 +4353,7 @@
 			"other": "此标签页向这个浏览器中的 AI 提供 {count} 个 PixelDoll 工具。工作时请保持打开。"
 		},
 		"firstPrompt": "在你的 AI 应用中试用",
-		"prompt": "用 PixelDoll 列出我的角色，并给我看演示角色的预览。",
+		"prompt": "用 PixelDoll 给我看我的角色的背面。",
 		"help": "已连接的 AI 应用可以读取和编辑你的角色库，并可能把预览发送给其 AI 服务提供商。PixelLab 生成会使用你的额度，并需要你在 PixelDoll 中批准。"
 	},
 	"desktop": {

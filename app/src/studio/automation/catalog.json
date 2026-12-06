@@ -2,7 +2,7 @@
 	{
 		"name": "pixeldoll_overview",
 		"title": "PixelDoll overview",
-		"description": "Start here for tool workflows, connection state, the open character, and the current spending budget. Use get_activity for running work and pending reviews.",
+		"description": "Start here. Returns the workflow guide, short recipes (create, dress, animate, review, capture, export), the open character, connection, budget and the tools missing on this connection with the reason. Use get_activity for running work and pending reviews.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {},
@@ -19,7 +19,7 @@
 	{
 		"name": "list_characters",
 		"title": "List characters",
-		"description": "Browse the local library with size and direction facts. The demo appears first, then saved characters newest first. Continue with nextCursor until it is null.",
+		"description": "Browse the local library with size and direction facts. The demo appears first and is read-only (editable false): use copy_demo_character to edit a copy. Saved characters follow, newest first. Continue with nextCursor until it is null.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -48,7 +48,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Rig setup facts (rigSetup), Play role choices (playRoles), saved mount seat offsets (mountSeatOffsets), directions, move availability (addMove), moves, slots, items with quality and cost, colors, swatches, outfits, drafts and move reviews of any character, without opening it. The open character also includes the next Undo and Redo step IDs in history. Read rigReferences for available standing references and moves[].unposedDirections for views saved without poses. For each incomplete list, pagination gives the section name and nextOffset. Request that section and offset until nextOffset is null. With images true, also get evidence of the current outfit in every direction with a detached-pixel digest. Use render_frames to choose directions and frames.",
+		"description": "Move ids (moveIds) and directions that render_frames can show, rig setup facts (rigSetup), Play role choices (playRoles), saved mount seat offsets (mountSeatOffsets), directions, move availability (addMove), moves, slots, items with quality and cost, colors, swatches, outfits, drafts and move reviews of any character, without opening it. The open character also includes the next Undo and Redo step IDs in history. Read rigReferences for available standing references and moves[].unposedDirections for views saved without poses. For each incomplete list, pagination gives the section name and nextOffset. Request that section and offset until nextOffset is null. With images true, also get evidence of the current outfit in every direction with a detached-pixel digest. Use render_frames to choose directions and frames.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -187,10 +187,9 @@
 	{
 		"name": "render_frames",
 		"title": "Render frames",
-		"description": "Any outfit on any move of any character, without opening it: a labeled sheet of composed frames and a detached-pixel digest. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for what the character wears now. With review true, see the unsaved move's body frames, checks and candidateId for accept_move or discard_move.",
+		"description": "Show any outfit on any move and direction of any character, without opening it: a labeled sheet of composed frames and a detached-pixel digest. Omit move for the standing pose (or the first move) and directions for all of them. Front is south, back is north, left is west and right is east. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for what the character wears now. With review true, see the unsaved move's body frames, checks and candidateId for accept_move or discard_move.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["move"],
 			"properties": {
 				"characterId": {
 					"type": "string",
@@ -199,15 +198,24 @@
 				},
 				"move": {
 					"type": "string",
-					"description": "Move id.",
+					"description": "Move id from inspect_character moveIds. Omit for the standing pose (\"default\"), or the first move if the character has none.",
 					"maxLength": 200
 				},
 				"directions": {
 					"type": "array",
+					"description": "Directions to show (default all the character has). Front is south, back is north, left is west, right is east.",
 					"items": {
 						"type": "string",
-						"description": "Direction id",
-						"maxLength": 20
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
 					},
 					"maxItems": 8
 				},
@@ -399,7 +407,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": true
+			"openWorldHint": false
 		}
 	},
 	{
@@ -424,7 +432,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": true
+			"openWorldHint": false
 		}
 	},
 	{
@@ -446,7 +454,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": true
+			"openWorldHint": false
 		}
 	},
 	{
@@ -497,7 +505,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": false,
 			"destructiveHint": false,
-			"openWorldHint": true
+			"openWorldHint": false
 		}
 	},
 	{
@@ -696,7 +704,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": true
+			"openWorldHint": false
 		}
 	},
 	{
@@ -820,7 +828,7 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": true
+			"openWorldHint": false
 		}
 	},
 	{

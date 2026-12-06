@@ -27,6 +27,8 @@ use crate::{
 
 const MAX_STDIO_LINE: usize = 128 * 1024;
 const CALLS_PER_SESSION: usize = 8;
+/// Shared with Studio's pixeldoll_overview guide, so clients that read server instructions get the same workflow.
+const INSTRUCTIONS: &str = include_str!("../../../app/src/studio/automation/instructions.md");
 
 struct PixelDoll {
     session: ipc::Session,
@@ -48,13 +50,15 @@ impl PixelDoll {
 
 impl ServerHandler for PixelDoll {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
-            Implementation::new(
-                "pixeldoll",
-                option_env!("PIXELDOLL_DESKTOP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(
+                Implementation::new(
+                    "pixeldoll",
+                    option_env!("PIXELDOLL_DESKTOP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
+                )
+                .with_title("PixelDoll"),
             )
-            .with_title("PixelDoll"),
-        )
+            .with_instructions(INSTRUCTIONS.trim())
     }
 
     async fn list_tools(
@@ -197,7 +201,9 @@ mod tests {
                     .serve_with_lifecycle(AsyncRwTransport::new_client(read, write), lifecycle)
                     .await
                     .unwrap();
-                assert_eq!(client.peer_info().unwrap().protocol_version, version);
+                let peer = client.peer_info().unwrap();
+                assert_eq!(peer.protocol_version, version);
+                assert_eq!(peer.instructions.as_deref(), Some(INSTRUCTIONS.trim()));
                 let list = client.list_tools(None).await.unwrap();
                 assert_eq!(list.tools[0].name, "live_fixture");
                 assert_eq!(
@@ -218,6 +224,13 @@ mod tests {
             .await
             .unwrap();
         }
+    }
+
+    #[test]
+    fn instructions_stay_concise() {
+        let instructions = INSTRUCTIONS.trim();
+        assert!(instructions.len() < 2048, "{} bytes", instructions.len());
+        assert!(instructions.contains("pixeldoll_overview"));
     }
 
     #[tokio::test]

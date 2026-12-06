@@ -13,7 +13,6 @@ import {
 } from '../../../lib/store/project.ts';
 import * as db from '../../../lib/store/db.ts';
 import { unzip } from '../../../lib/store/zip.ts';
-import { requireSlot } from '../../../lib/items/slots.ts';
 import { message, PreflightWarning, type Message } from '../../../lib/message.ts';
 import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
 import { moveLooks } from '../../appearanceDescription.ts';
@@ -94,7 +93,7 @@ import {
 	type ModelSelectionInput
 } from './modelGuidance.ts';
 import { MODEL_NAMES } from '../../modelPickerOptions.ts';
-import { slotLabelMessage } from '../../slots.ts';
+import { categories, slotLabelMessage } from '../../slots.ts';
 import {
 	doc,
 	flushSave,
@@ -108,7 +107,10 @@ import {
 import {
 	AgentError,
 	checkAbort,
+	isEditableCharacter,
 	MoveAdmissionError,
+	readOnlyDemo,
+	requireSlotIn,
 	UUID_V4,
 	WorkAdmissionError,
 	type Json
@@ -261,8 +263,8 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 
 export async function characterTarget(args: Args) {
 	const id = text(args.characterId);
-	if (!id || id.startsWith('fixture:'))
-		throw new AgentError('Choose a saved, editable character.', 'not_found');
+	if (!id) throw new AgentError('Choose a saved, editable character.', 'not_found');
+	if (!isEditableCharacter(id)) throw readOnlyDemo();
 	await flushSave();
 	return { id, ...(await loadProject(id)) };
 }
@@ -278,8 +280,11 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		name: text(args.name) || nameFrom(prompt),
 		prompt
 	};
-	if (requireSlot(manifest, input.slot).class === 'base')
-		throw new AgentError('Choose a wardrobe category for the item.');
+	// A new item is drawn for a Wardrobe slot, never the base body.
+	requireSlotIn(
+		input.slot,
+		categories(manifest).map(({ key }) => key)
+	);
 	let quote = itemRoute.plan(manifest.rig, ctx, input);
 	if (quote.jointViews.length) {
 		// Direct edit is itself priced. Measuring new standing joints needs a separate Studio review.

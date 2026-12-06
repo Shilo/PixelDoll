@@ -4455,8 +4455,8 @@
 		"removePicture": "Remove the picture to use this model."
 	},
 	"aiApps": {
-		"tip": "Connect an AI app to dress, preview, or export your characters.",
-		"browserTip": "Let a compatible browser assistant work with your characters in this tab.",
+		"tip": "Connect an AI app to dress, preview, or export your characters. Then try a free first request: **Use PixelDoll to show me the back of my character.**",
+		"browserTip": "Let a compatible browser assistant work with your characters in this tab. Then try a free first request: **Use PixelDoll to show me the back of my character.**",
 		"openSettings": "Open AI apps",
 		"browserTools": "Use AI with this browser tab",
 		"browserConsent": "Connected assistants can read and edit this library. Only approve spending for requests you recognize in this tab.",
@@ -4471,7 +4471,7 @@
 			"other": "This tab offers {count} PixelDoll tools to AI in this browser. Keep it open while you work."
 		},
 		"firstPrompt": "Try in your AI app",
-		"prompt": "Use PixelDoll to list my characters and show me a preview of the demo.",
+		"prompt": "Use PixelDoll to show me the back of my character.",
 		"help": "Connected AI apps can read and edit your library and may send previews to their AI provider. PixelLab generations use your credits and wait for your approval in PixelDoll."
 	},
 	"desktop": {

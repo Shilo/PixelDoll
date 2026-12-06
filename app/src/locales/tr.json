@@ -4452,8 +4452,8 @@
 		"removePicture": "Bu modeli kullanmak için görseli kaldırın."
 	},
 	"aiApps": {
-		"tip": "Karakterlerini giydirmek, önizlemek veya dışa aktarmak için bir yapay zekâ uygulaması bağla.",
-		"browserTip": "Bu sekmede karakterlerinle çalışmak için uyumlu bir tarayıcı asistanı kullan.",
+		"tip": "Karakterlerini giydirmek, önizlemek veya dışa aktarmak için bir yapay zekâ uygulaması bağla. Ardından ücretsiz bir ilk istek dene: **PixelDoll ile karakterimi arkadan göster.**",
+		"browserTip": "Bu sekmede karakterlerinle çalışmak için uyumlu bir tarayıcı asistanı kullan. Ardından ücretsiz bir ilk istek dene: **PixelDoll ile karakterimi arkadan göster.**",
 		"openSettings": "Yapay zekâ uygulamalarını aç",
 		"browserTools": "Bu tarayıcı sekmesinde yapay zekâyı kullan",
 		"browserConsent": "Bağlı asistanlar bu kitaplığı okuyabilir ve düzenleyebilir. Yalnızca bu sekmede tanıdığınız isteklerin harcamalarını onaylayın.",
@@ -4468,7 +4468,7 @@
 			"other": "Bu sekme, bu tarayıcıdaki yapay zekâya {count} PixelDoll aracı sunuyor. Çalışırken açık tutun."
 		},
 		"firstPrompt": "Yapay zekâ uygulamanızda deneyin",
-		"prompt": "PixelDoll ile karakterlerimi listele ve demonun önizlemesini göster.",
+		"prompt": "PixelDoll ile karakterimi arkadan göster.",
 		"help": "Bağlı yapay zekâ uygulamaları kitaplığınızı okuyup düzenleyebilir ve önizlemeleri yapay zekâ sağlayıcılarına gönderebilir. PixelLab üretimleri kredilerinizi kullanır ve PixelDoll’da onayınızı bekler."
 	},
 	"desktop": {
