@@ -1195,9 +1195,11 @@ export const freeTools: Record<string, ToolHandler> = {
 			}
 		};
 	},
-	async make_frame_room(args, signal) {
+	async make_frame_room(args, signal, session) {
 		await ready(signal);
 		const { id } = editingSaved(args.characterId);
+		const draft = gens.find((g) => g.draft.rigId === id && !g.draft.acceptedAt);
+		if (draft) throw await frameDraftBlock(draft, session);
 		checkAbort(signal);
 		const before = store.project?.manifest.rig.cell.w ?? null;
 		try {
@@ -1625,3 +1627,39 @@ export const freeTools: Record<string, ToolHandler> = {
 		};
 	}
 };
+
+/** The item draft that holds the frame, named with the free step that clears it (Studio's own refusal names neither). */
+async function frameDraftBlock(gen: (typeof gens)[number], session?: string) {
+	const draftId = gen.draft.spec.id;
+	const scope = gen.draft.activityScope;
+	const blocks = (name?: string) =>
+		`The item draft ${name ? `${JSON.stringify(name)} ` : ''}(draftId ${draftId}) must be kept or dismissed before the frame changes.`;
+	if (scope?.startsWith('paid:')) {
+		const { requireDraftOwner } = await import('./paid/index.ts');
+		try {
+			await requireDraftOwner(scope, session);
+		} catch (error) {
+			// Another connection's draft: its ids and the control step, never what that connection asked for.
+			if (error instanceof AgentError)
+				return new AgentError(`${blocks()} ${error.message}`, error.code, error.next);
+			throw error;
+		}
+	}
+	const named = blocks(gen.input.name);
+	if (gen.phase === 'running')
+		return new AgentError(
+			`${named} It is still running: follow it with get_activity, or stop it with cancel_draft, then run make_frame_room again.`,
+			'busy'
+		);
+	return new AgentError(
+		`${named} Show it with inspect_item draftId ${draftId}, then accept_draft or discard_draft with its candidateId, then run make_frame_room again.`,
+		'not_ready',
+		[
+			{
+				tool: 'inspect_item',
+				why: 'Review the draft that holds the frame, then keep or discard it.',
+				args: { characterId: gen.draft.rigId, draftId }
+			}
+		]
+	);
+}

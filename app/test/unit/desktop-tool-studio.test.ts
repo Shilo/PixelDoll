@@ -518,6 +518,25 @@ test("make_frame_room runs Studio's free Make room and reports a character that 
 	await expect(callTool('make_frame_room', { characterId }, signal)).rejects.toThrow('Too big.');
 });
 
+test('make_frame_room names the item draft that holds the frame and the step that clears it', async () => {
+	await openDemoFixture();
+	const characterId = (doc.id = 'rig-other');
+	const signal = new AbortController().signal;
+	gens.push({
+		draft: { rigId: characterId, spec: { id: 'bow-draft', slot: 'off_hand' } },
+		input: { name: 'Longbow', slot: 'off_hand', prompt: 'a longbow' },
+		phase: 'review'
+	});
+	await expect(callTool('make_frame_room', { characterId }, signal)).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringMatching(
+			/"Longbow" \(draftId bow-draft\).*inspect_item draftId bow-draft.*accept_draft or discard_draft/
+		),
+		next: [{ tool: 'inspect_item', args: { characterId, draftId: 'bow-draft' } }]
+	});
+	expect(makeRoomFor).not.toHaveBeenCalled();
+});
+
 test('layer order binds a step to the inspected outfit, clip and facing', async () => {
 	const { manifest } = await openDemoFixture();
 	const characterId = (doc.id = 'rig-other');

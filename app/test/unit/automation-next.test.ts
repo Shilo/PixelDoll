@@ -582,6 +582,17 @@ test('a character without a measured rig prices setup before held items and posi
 	).toContain('setup_character_rig');
 });
 
+test('asks for acceptWarnings only on tools whose start takes it', () => {
+	const dryRun = { dryRun: true, maxGenerations: 4, quote: 'q', requestId: 'r', warnings: ['w'] };
+	const why = (tool: string) =>
+		nextSteps(tool, { characterId: 'rig-1', dryRun: true }, dryRun, all).find(
+			(step) => step.tool === tool
+		)!.why;
+	expect(why('create_item')).toContain('add acceptWarnings true');
+	expect(why('setup_character_rig')).not.toContain('add acceptWarnings');
+	expect(why('setup_character_rig')).toContain('takes no acceptWarnings');
+});
+
 test('a kept move prices posing its first item, names the rest and ends with export', () => {
 	const input = { characterId: 'rig-1', moveId: 'slash', candidateId: 'c' };
 	const steps = nextSteps(

@@ -5,7 +5,7 @@ import { pngSize } from '../../../lib/image/png.ts';
 import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../../lib/rig/rig.ts';
-import { setupRedoMoves } from '../../../lib/rig/setup.ts';
+import { rigReady, setupRedoMoves } from '../../../lib/rig/setup.ts';
 import {
 	loadProject,
 	ProjectNotFoundError,
@@ -87,7 +87,7 @@ import {
 	savedReplacementSource,
 	type MoveSourceSelection
 } from '../../moveSource.ts';
-import { itemNameFrom, moveName, nameFrom } from '../../model.ts';
+import { itemNameFrom, moveName, nameFrom, namesOffHandItem } from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
@@ -124,7 +124,7 @@ import {
 	WorkAdmissionError,
 	type Json
 } from '../contract.ts';
-import { coverageGaps } from '../coverageGaps.ts';
+import { coverageGaps, remakeReason } from '../coverageGaps.ts';
 import type { Kind, Receipt } from './ledger.ts';
 
 type Args = Record<string, unknown>;
@@ -360,6 +360,9 @@ async function rigSetupGens(saved: Awaited<ReturnType<typeof loadProject>>) {
 const heldWithoutRig = (generations: number | null) =>
 	`This held item would be drawn without measured hand positions, because the character's rig is not set up, so it would likely fail its grip checks. Run setup_character_rig first (${generations === null ? 'its dry run gives the price' : `about ${generations} generations`}), then price this item again.`;
 
+const OFF_HAND_ITEM =
+	'A bow or shield is held in the off hand (the left hand), but this slot is checked against the right hand, so it would likely fail its grip checks. Unless the user asked for the right hand, price it again with slot off_hand.';
+
 export async function itemPlan(args: Args): Promise<Planned> {
 	const { id, ...ctx } = await characterTarget(args);
 	if (doc.id !== id) throw changed();
@@ -377,11 +380,13 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		categories(manifest).map(({ key }) => key)
 	);
 	let quote = itemRoute.plan(manifest.rig, ctx, input);
-	let rigSetup: { tool: 'setup_character_rig'; generations: number | null } | undefined;
+	// A held item drawn without measured hand positions fails its grip checks, so it waits for the rig instead. A brand-new
+	// character has no joints at all and is planned as a direct edit from the start, so its rig is checked directly.
+	const rigSetup =
+		handSide(manifest, input.slot) && (quote.jointViews.length > 0 || !rigReady(ctx.rec, false))
+			? { tool: 'setup_character_rig' as const, generations: await rigSetupGens(ctx) }
+			: undefined;
 	if (quote.jointViews.length) {
-		// A held item drawn without measured hand positions fails its grip checks, so it waits for the rig instead.
-		if (handSide(manifest, input.slot))
-			rigSetup = { tool: 'setup_character_rig', generations: await rigSetupGens(ctx) };
 		// Direct edit is itself priced. Measuring new standing joints needs a separate Studio review.
 		input.method = 'anchor';
 		quote = itemRoute.plan(manifest.rig, ctx, input);
@@ -389,6 +394,10 @@ export async function itemPlan(args: Args): Promise<Planned> {
 	const { gens, minimumTier, calls, cells, minutes, method, model } = quote;
 	const poseIssues = [
 		...(rigSetup ? [heldWithoutRig(rigSetup.generations)] : []),
+		// Studio's New item hint: its grip checks expect the slot's own hand.
+		...(handSide(manifest, input.slot) === 'right' && namesOffHandItem(prompt)
+			? [OFF_HAND_ITEM]
+			: []),
 		...quote.poseIssues
 	];
 	const { anims, dirs, clipDirs, standing } = standingCoverage(ctx);
@@ -940,11 +949,15 @@ function itemFixOffer(
 		itemFixSpec(manifest, itemId, moveId, direction, fix)
 	);
 	const missing = directions.filter((_, index) => !specs[index]);
+	const item = manifest.items.find(({ id }) => id === itemId);
 	if (missing.length)
 		return {
 			specs: [],
 			gens: null,
-			error: `There is no ${fix} for this item on ${moveId} facing ${missing.join(', ')}. A fix needs the item's saved design and a posed body Move in that direction; an item without a saved design is made again with Redraw item in Studio.`,
+			error:
+				item && !extendable(manifest, itemId)
+					? remakeReason(item, moveId)
+					: `There is no ${fix} for this item on ${moveId} facing ${missing.join(', ')}. A fix needs a posed body Move in that direction: check inspect_character.`,
 			poseIssues: [],
 			methods: [],
 			unposed: []
@@ -961,8 +974,7 @@ function unposedReason(manifest: Manifest, itemId: string, moveId: string) {
 	// Complete coverage: posing again would not change how it looks, and other paid tools would make new artwork.
 	if (!gaps.size)
 		return `"${item.name}" already has frames for every direction of ${moveId}. To fix how it looks, dry run pose_equipment again with fix "repair" (keeps the design) or "redraw" (a new attempt) and the facings in directions. Do not use add_move or create_item for this.`;
-	if (gaps.has('remake'))
-		return `"${item.name}" has no saved design to pose from (a copied or older item), so it cannot be posed onto new moves. To have it on ${moveId}, make it again with create_item in slot ${item.slot} from its saved prompt, then pose the new item.`;
+	if (gaps.has('remake')) return remakeReason(item, moveId);
 	const bodyMissing = gaps.get('bodyMissing');
 	if (bodyMissing)
 		return `The body has no ${moveId} frames facing ${bodyMissing.join(', ')}, so "${item.name}" cannot be posed there. Redraw those facings with add_move redraw ${moveId} and directions, then pose it.`;

@@ -63,7 +63,13 @@ export function draftSummary(g: Gen, jobs: JobRec[], includeScope = false) {
 		outcome: draftOutcome(g),
 		percent: genProgress(g, jobs).pct,
 		status: g.status,
-		error: jobError(g.error),
+		// The failing call's endpoint names the step the draft's own error leaves out.
+		error: jobError(
+			g.error,
+			g.draft.calls
+				?.map(({ recId }) => jobs.find((job) => job.id === recId))
+				.find((job) => job?.error)?.endpoint
+		),
 		worn: doc.id === g.draft.rigId && doc.drafts[g.draft.spec.slot] === g.draft.spec.id,
 		qaWarnings: result?.qa?.warnings ?? [],
 		failedCalls: result?.qa ? [...result.qa.failCalls.values()].flat() : []

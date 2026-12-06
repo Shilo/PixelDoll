@@ -429,7 +429,12 @@ test('a held item on an unrigged character waits for rig setup instead of drawin
 		jointViews: input.method ? [] : ([{ hash: 'joints' }] as never)
 	}));
 	try {
-		const held = await itemPlan({ characterId, slot: 'main_hand', prompt: 'a bow', dryRun: true });
+		const held = await itemPlan({
+			characterId,
+			slot: 'main_hand',
+			prompt: 'a sword',
+			dryRun: true
+		});
 		if (!('plan' in held)) throw new Error('Expected a priced item plan.');
 		expect(held.plan.price).toMatchObject({
 			warnings: [expect.stringMatching(/setup_character_rig first \(about 0\.75 generations\)/)],
@@ -444,6 +449,54 @@ test('a held item on an unrigged character waits for rig setup instead of drawin
 	} finally {
 		plan.mockRestore();
 	}
+});
+
+test('a held item on a brand-new character with no joints at all still waits for rig setup', async () => {
+	fixture.project!.manifest.slots.push({
+		id: 'off_hand',
+		class: 'held',
+		anchor: 'hand_l',
+		z: 140
+	} as never);
+	// Never measured: no standing joints anywhere.
+	fixture.record!.manifest.rig.rest = {};
+	vi.spyOn(setup, 'savedSetupPlan').mockResolvedValue({} as never);
+	vi.spyOn(setup, 'setupGens').mockResolvedValue(0.75);
+	const original = itemRoute.plan.bind(itemRoute);
+	// No rig to pose with: the direct edit is planned at once, so there are no standing joint views to measure.
+	const plan = vi.spyOn(itemRoute, 'plan').mockImplementation((rig, ctx, input) => ({
+		...original(rig, ctx, { ...input, method: 'anchor' }),
+		jointViews: []
+	}));
+	try {
+		const held = await itemPlan({ characterId, slot: 'off_hand', prompt: 'a bow', dryRun: true });
+		if (!('plan' in held)) throw new Error('Expected a priced item plan.');
+		expect(held.plan.price).toMatchObject({
+			rigSetupFirst: { tool: 'setup_character_rig', generations: 0.75 }
+		});
+		expect(held).toMatchObject({ unacceptedWarnings: true });
+	} finally {
+		plan.mockRestore();
+	}
+});
+
+test('a bow priced for the right hand is a warning that names off_hand, as Studio hints', async () => {
+	fixture.project!.manifest.slots.push({
+		id: 'main_hand',
+		class: 'held',
+		anchor: 'hand_r',
+		z: 140
+	} as never);
+	vi.spyOn(setup, 'savedSetupPlan').mockResolvedValue({} as never);
+	vi.spyOn(setup, 'setupGens').mockResolvedValue(0.75);
+	const bow = await itemPlan({ characterId, slot: 'main_hand', prompt: 'a wooden longbow' });
+	if (!('plan' in bow)) throw new Error('Expected a priced item plan.');
+	expect(bow.plan.price.warnings).toContainEqual(expect.stringMatching(/slot off_hand/));
+	const sword = await itemPlan({ characterId, slot: 'main_hand', prompt: 'a steel sword' });
+	if (!('plan' in sword)) throw new Error('Expected a priced item plan.');
+	expect(sword.plan.price.warnings ?? []).not.toContainEqual(
+		expect.stringMatching(/slot off_hand/)
+	);
 });
 
 test('an unnamed item is named after its description, not the last word or slot', async () => {
@@ -595,6 +648,17 @@ test('an item with nothing to pose says whether to remake it or redraw the body 
 		});
 		await expect(
 			equipmentPlan({ characterId, itemId: 'scarf', moveId: 'walk', dryRun: true })
+		).rejects.toThrow(/"Wool scarf" has no saved design to pose from.*create_item in slot head/);
+		// A fix of the same item gives the same remedy, not a Studio-only one.
+		await expect(
+			equipmentPlan({
+				characterId,
+				itemId: 'scarf',
+				moveId: 'walk',
+				fix: 'repair',
+				directions: ['south'],
+				dryRun: true
+			})
 		).rejects.toThrow(/"Wool scarf" has no saved design to pose from.*create_item in slot head/);
 		delete manifest.items[0].layers[0].cells!.walk;
 		await expect(
