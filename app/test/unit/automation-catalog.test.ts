@@ -149,7 +149,12 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 	}
 	const exported = listTools('desktop').find(({ name }) => name === 'export_character')!;
 	expect(exported.inputSchema.properties?.delivery?.enum).toEqual(['download']);
-	expect(exported.description).toBe('Download an editable PixelDoll or engine-specific ZIP.');
+	expect(exported.description).toBe(
+		'Download a character or saved outfit ZIP with optional contents.'
+	);
+	expect(exported.inputSchema.properties?.options?.properties?.includeEditable?.type).toBe(
+		'boolean'
+	);
 	expect(exported.annotations).not.toHaveProperty('desktop');
 	expect(
 		listTools('desktop', true).find(({ name }) => name === 'export_character')!.inputSchema
