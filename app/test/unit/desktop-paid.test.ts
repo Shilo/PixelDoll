@@ -2202,6 +2202,40 @@ describe('desktop paid tools', () => {
 		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 2.5 });
 	});
 
+	test('a settled operation with requests still running at PixelLab says its charge is not final', async () => {
+		await approve('client-a', 5);
+		let activityId = '';
+		fixture.start.mockImplementationOnce(async (options) => {
+			activityId = options!.receipt!.activityId;
+			// A failed Move (here a frame overflow) leaves its late job running at PixelLab.
+			fixture.moving.spec = { id: 'attack', activityScope: activityId };
+			Object.assign(fixture.moving, { error: 'frame' });
+			fixture.jobs = [
+				{
+					id: 'late-motion',
+					method: 'POST',
+					state: 'running',
+					submittedAt: 1,
+					gens: 0,
+					usd: 0,
+					activityScope: activityId
+				} as JobRec
+			];
+			throw new Error('Mock generation failed');
+		});
+		await start('client-a', 'fixture-5');
+		const receipt = async () =>
+			(await paidActivity('client-a')).agentWork.find(
+				(row) => (row as { requestId?: string }).requestId === 'fixture-5'
+			);
+		await vi.waitFor(async () =>
+			expect(await receipt()).toMatchObject({ outcome: 'failed', chargePending: true })
+		);
+		fixture.jobs = [{ ...fixture.jobs[0], state: 'done', usd: 0.03 }];
+		expect(await receipt()).not.toHaveProperty('chargePending');
+		Object.assign(fixture.moving, { error: undefined });
+	});
+
 	test('a partial refund keeps the charge rounded up to hundredths', () => {
 		const grant = new Grant(4, 3);
 		grant.activate();
