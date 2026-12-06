@@ -1166,4 +1166,10 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 		},
 		moveAdmission: { nextAction: expect.stringMatching(/resolve the pending repair/i) }
 	});
+	stoppedMoveDetails.mockReturnValue({ hasPendingJobs: null, mayHaveUnknownCharge: null });
+	const unknown = await callTool('get_activity', {}, new AbortController().signal, 'first');
+	expect(unknown.data).toMatchObject({
+		stillRunning: false,
+		move: { hasPendingJobs: null, nextAction: expect.stringMatching(/check studio activity/i) }
+	});
 });

@@ -74,7 +74,6 @@ const isEntry = (value: Json): value is ActivityEntry =>
 const active = (entry: ActivityEntry) =>
 	entry.running === true ||
 	entry.hasPendingJobs === true ||
-	entry.hasPendingJobs === null ||
 	entry.answer === 'pending' ||
 	[entry.outcome, entry.state].some(
 		(state) =>
