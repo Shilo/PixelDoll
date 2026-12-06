@@ -156,6 +156,16 @@ function sourceUsable(
 	return !!resolveMoveSource(probe, { clip: stateId, cell: 0 }, [direction])?.views[direction];
 }
 
+/** Whether a drawn facing's saved joints were measured on the art it shows now. */
+export function facingFitted(
+	clip: Manifest['rig']['animations'][number],
+	direction: DirectionName,
+	hash: Sha256
+) {
+	const saved = clip.sources?.[direction];
+	return saved?.reference === hash && hasAll(saved.measured?.[0]);
+}
+
 /** Offline: the exact drawn facings of a saved generated State and whether each still needs joints. */
 export async function stateJointFitTarget(
 	project: Project,
@@ -182,8 +192,7 @@ export async function stateJointFitTarget(
 			(await cellHash(image)) !== hash
 		)
 			return;
-		const saved = clip.sources?.[direction];
-		if (saved?.reference === hash && hasAll(saved.measured?.[0])) target.fitted.push(direction);
+		if (facingFitted(clip, direction, hash)) target.fitted.push(direction);
 		else target.views.push({ direction, hash, image });
 	}
 	return target;
@@ -291,14 +300,19 @@ export async function quoteStateJointFit(
 /** Paid: runs the approved checks only and returns a review. Writes nothing to the project. */
 export function measureStateJoints(
 	quote: StateJointFitQuote,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	/** The Activity scope the checks run under: an AI app's paid start passes its own, so its approval fences them. */
+	activityScope?: string
 ): Promise<StateJointFitReview> {
-	return withPaidStateOwnership(() => withFitLock(quote.projectId, () => measure(quote, signal)));
+	return withPaidStateOwnership(() =>
+		withFitLock(quote.projectId, () => measure(quote, signal, activityScope))
+	);
 }
 
 async function measure(
 	quote: StateJointFitQuote,
-	caller?: AbortSignal
+	caller?: AbortSignal,
+	activityScope?: string
 ): Promise<StateJointFitReview> {
 	caller?.throwIfAborted();
 	const { projectId, stateId, keyRevision, attempt } = quote;
@@ -347,7 +361,7 @@ async function measure(
 		}
 	});
 	try {
-		const scope = scopeOf(projectId, stateId);
+		const scope = activityScope ?? scopeOf(projectId, stateId);
 		// Each facing settles on its own, so one failed check does not discard the paid measurements beside it.
 		const results = await Promise.allSettled(
 			target.views.map(({ direction, image }, index) =>

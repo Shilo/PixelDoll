@@ -4,6 +4,7 @@ import { approxUsd } from '../../../lib/pixellab/plans.ts';
 import { englishMessage } from '../../../lib/report/english.ts';
 import { ITEM_FIT_ROUTES } from '../../itemFitRoutes.ts';
 import { ITEM_FIXES, type ItemFix } from '../../itemFix.ts';
+import { EST } from '../../movePricing.ts';
 import {
 	MODEL_NAMES,
 	pickerOption,
@@ -94,7 +95,9 @@ const workflows = {
 	variationFinish:
 		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_candidate.',
 	state:
-		'Draw a new State (a one-frame pose or expression) by editing a saved frame. capture_state is different: it copies an existing frame for free. The result waits for review: review_state, then accept_state or discard_state.'
+		'Draw a new State (a one-frame pose or expression) by editing a saved frame. capture_state is different: it copies an existing frame for free. The result waits for review: review_state, then accept_state or discard_state.',
+	stateFit:
+		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.'
 } satisfies Record<Kind, string>;
 
 /** Approximate USD beside a generation count, with its basis. An unknown plan gets no number. */
@@ -317,7 +320,23 @@ export function modelGuidance(
 				...base,
 				...(typeof price.model === 'string' && { choice: modelChoice('state', price.model) }),
 				joints:
-					'Studio measures a new State’s joints when it is saved, so worn items follow it. That is a separate paid step AI apps cannot buy yet: until the user fits its joints from Moves in Studio, worn items without frames for this State stay hidden on it.'
+					'Studio measures a new State’s joints when it is saved, so worn items follow it. This price leaves that out: after accept_state, price it with fit_state_joints. Until its joints are measured, worn items without frames for this State stay hidden on it.'
+			};
+		case 'stateFit':
+			return {
+				...base,
+				routes: [
+					{
+						model: 'Estimate Skeleton',
+						bestFor:
+							'Measures the body joints on each drawn facing of the State, the same check Studio runs when it saves a State.'
+					}
+				],
+				purpose:
+					'Worn items that follow a joint (set_item_follow) and have no frames for this State then show on it, moved with its joints so they line up with the body.',
+				cost: `${EST} generations per facing that needs a check. Checks that already finished are reused at no charge; a stopped check is never resent, and its facing stays without joints.`,
+				alternative:
+					'Skip it: nothing is charged, and worn items without frames for this State stay hidden on it until its joints are measured (here later, or from Moves in Studio). Items with their own frames on the State are not affected.'
 			};
 		case 'variationFinish':
 			return {

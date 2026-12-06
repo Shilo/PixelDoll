@@ -190,7 +190,7 @@ test('a dry run prices every State model with the picker copy and explains the d
 				resolvedModels: ['Pro'],
 				default: { source: 'stateSettings', reason: expect.stringMatching(/Settings for States/) }
 			},
-			joints: expect.stringMatching(/separate paid step/),
+			joints: expect.stringMatching(/after accept_state, price it with fit_state_joints/),
 			dryRun: { submitsGeneration: false, remoteVerification: expect.any(String) },
 			options: [
 				expect.objectContaining({

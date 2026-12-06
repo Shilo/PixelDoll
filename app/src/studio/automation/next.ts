@@ -33,7 +33,8 @@ const PAID_BY_KIND: Record<string, string> = {
 	equipment: 'pose_equipment',
 	variation: 'create_item_variations',
 	variationFinish: 'finish_item_variation',
-	state: 'create_state'
+	state: 'create_state',
+	stateFit: 'fit_state_joints'
 };
 /** What a public receipt cannot supply for a new dry run of its kind: the original request's other inputs. */
 const RETRY_NEEDS: Record<string, string> = {
@@ -43,7 +44,8 @@ const RETRY_NEEDS: Record<string, string> = {
 	move: 'the same action or prompt (and any options) as before',
 	variation: 'the same slot and prompt as before',
 	variationFinish: 'the same batchId and candidateId as before',
-	state: 'the same name and prompt as before (discard_state the failed one first)'
+	state: 'the same name and prompt as before (discard_state the failed one first)',
+	stateFit: 'the same stateId as before'
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
 const ITEM_ARGS =
@@ -291,6 +293,28 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 		};
 }
 
+/** A paid joint fit's steps: see the State with the outfit, then pose items that should have their own frames there. */
+function stateFitSteps(entry: Data, characterId: string): NextStep[] | undefined {
+	const stateId = str(entry.stateId);
+	if (!stateId) return undefined;
+	if (entry.outcome === 'saved')
+		return [
+			show(characterId, { move: stateId }),
+			{
+				tool: 'pose_equipment',
+				why: 'Only if a worn item is still missing or misplaced on this State in render_frames: price its own frames here, adding its itemId. Paid; skip when every item looks right.',
+				args: { characterId, moveId: stateId, dryRun: true }
+			}
+		];
+	if (entry.outcome === 'failed')
+		return [
+			{
+				...show(characterId, { move: stateId }),
+				why: `No joints could be saved for this State, so worn items without frames for it stay hidden on it. Tell the user; do not resend the fit. ${SEE_ART}`
+			}
+		];
+}
+
 /** One step per settled receipt: what the user reviews or sees next. */
 function activity(data: Data, has: (tool: string) => boolean, delivery?: string): NextStep[] {
 	const work = (
@@ -320,6 +344,8 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if (entry.ownedByThisConnection === false && LIVE.has(String(outcome))) continue;
 		else if (entry.kind === 'state' && characterId && stateStep(entry, characterId))
 			steps.push(stateStep(entry, characterId)!);
+		else if (entry.kind === 'stateFit' && characterId && stateFitSteps(entry, characterId))
+			steps.push(...stateFitSteps(entry, characterId)!);
 		else if (outcome === 'review' && entry.kind === 'move' && characterId)
 			steps.push({
 				tool: 'render_frames',
@@ -511,7 +537,18 @@ export function nextSteps(
 			}
 		];
 	else if (tool === 'accept_state' && characterId && str(data.stateId))
-		steps = [show(characterId, { move: data.stateId })];
+		steps = [
+			...(data.jointFitNeeded === true
+				? [
+						{
+							tool: 'fit_state_joints',
+							why: 'Price measuring this State’s joints, so worn items without frames for it show on it. Paid; tell the user the price, or skip it and those items stay hidden on this State.',
+							args: { characterId, stateId: data.stateId!, dryRun: true }
+						}
+					]
+				: []),
+			show(characterId, { move: data.stateId })
+		];
 	else if (tool === 'accept_move' && characterId)
 		steps = movePoses(characterId, input, data, delivery);
 	else if ((tool === 'set_outfit' || tool === 'apply_outfit') && characterId)

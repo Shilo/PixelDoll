@@ -4571,7 +4571,8 @@
 			"redrawEquipment": "Redesenhar “{item}” ({slot}) na animação “{move}” de “{character}”",
 			"variation": "Pré-visualizar variações de “{item}” no espaço {slot} de “{character}”",
 			"finishVariation": "Finalizar a opção experimentada “{candidate}” no espaço {slot} de “{character}”",
-			"state": "Gerar o estado “{state}” de “{character}”"
+			"state": "Gerar o estado “{state}” de “{character}”",
+			"stateFit": "Medir as articulações do estado “{state}” de “{character}”"
 		},
 		"approve": "Aprovar {gens}",
 		"generations": {

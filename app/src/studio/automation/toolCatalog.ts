@@ -43,7 +43,8 @@ const needsSession = new Set([
 	'setup_character_rig',
 	'create_item_variations',
 	'finish_item_variation',
-	'create_state'
+	'create_state',
+	'fit_state_joints'
 ]);
 
 function withoutReferenceZip(tool: CatalogTool): CatalogTool {

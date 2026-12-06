@@ -4566,7 +4566,8 @@
 			"redrawEquipment": "Redraw “{item}” ({slot}) on the “{move}” move for “{character}”",
 			"variation": "Preview variations of “{item}” in {slot} for “{character}”",
 			"finishVariation": "Finish the try-on look “{candidate}” in {slot} for “{character}”",
-			"state": "Generate the “{state}” State for “{character}”"
+			"state": "Generate the “{state}” State for “{character}”",
+			"stateFit": "Measure joints of the “{state}” State for “{character}”"
 		},
 		"approve": "Approve {gens}",
 		"generations": {
