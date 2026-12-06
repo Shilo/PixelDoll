@@ -24,6 +24,13 @@ import { projectItemExportIds, savedCharacterExportId } from '../../lib/store/id
 import { generationDetails } from '../../lib/store/generation.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import {
+	rigReady,
+	setupRedoMoves,
+	setupStandingChoices,
+	unposedView
+} from '../../lib/rig/setup.ts';
+import type { StoredProject } from '../../lib/store/project.ts';
+import {
 	DEMO,
 	applyPreset,
 	commit,
@@ -76,6 +83,8 @@ interface Look {
 	id: string;
 	open: boolean;
 	project: Project;
+	source: Project;
+	record?: StoredProject;
 	outfit: Preset['items'];
 	variants: Preset['variants'];
 }
@@ -88,6 +97,7 @@ async function look(characterId: unknown, signal: AbortSignal): Promise<Look> {
 			id,
 			open: true,
 			project: view.project,
+			source: store.project ?? view.project,
 			outfit: { ...view.items },
 			variants: { ...doc.variants }
 		};
@@ -100,6 +110,8 @@ async function look(characterId: unknown, signal: AbortSignal): Promise<Look> {
 		id,
 		open: false,
 		project: recolor(read.project, saved.variants),
+		source: read.project,
+		record: read.record,
 		outfit: settleHands(m, saved.items).items,
 		variants: { ...saved.variants }
 	};
@@ -553,7 +565,12 @@ export const freeTools: Record<string, ToolHandler> = {
 			p = c.project,
 			m = p.manifest;
 		const jobs = queue.snapshot().jobs;
-		const { addMove, moveReviews } = await moveFacts(c.id, p);
+		const { addMove, moveReviews, record } = await moveFacts(c.id, c.source, c.record);
+		checkAbort(signal);
+		const hasMeasuredRig = rigReady(record, false);
+		const hasRegistration = Boolean(record?.character?.id);
+		const references = record ? setupStandingChoices(c.source) : undefined;
+		const unposed = setupRedoMoves(record);
 		const moveAvailability: Json = addMove.canAdd
 			? { canAdd: true }
 			: { canAdd: false, code: addMove.code, reason: addMove.reason };
@@ -568,7 +585,15 @@ export const freeTools: Record<string, ToolHandler> = {
 			frames: a.cells,
 			loop: a.loop,
 			loopIntent: a.moveLoop ?? null,
-			playback: a.frames
+			playback: a.frames,
+			unposedDirections: m.rig.directions
+				.filter(({ id, mirrorOf }) => !mirrorOf && unposedView(unposed, a, id))
+				.map(({ id }) => id)
+		}));
+		sections.add('rigReferences', references?.choices ?? [], (clip) => ({
+			clipId: clip.id,
+			name: clip.name ?? clip.id,
+			kind: clipKind(clip)
 		}));
 		sections.add('categories', categories(m), (cat) => ({
 			slot: cat.key,
@@ -605,6 +630,18 @@ export const freeTools: Record<string, ToolHandler> = {
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
 			swatches: Object.keys(SWATCHES),
 			addMove: moveAvailability,
+			rigSetup: {
+				inspected: Boolean(record),
+				hasMeasuredRig,
+				hasRegistration,
+				standingReference: references
+					? {
+							canonicalClipId: references.canonical?.id ?? null,
+							missingStandingOriginals: references.needsReference,
+							availableChoices: references.choices.length
+						}
+					: null
+			},
 			...sections.result()
 		};
 		if (args.images !== true) return { data };

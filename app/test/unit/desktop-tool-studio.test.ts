@@ -52,6 +52,7 @@ const restoreDeletedAsset = vi.hoisted(() => vi.fn());
 const removeProject = vi.hoisted(() => vi.fn());
 const trashWardrobeSelection = vi.hoisted(() => vi.fn());
 const removeOutfit = vi.hoisted(() => vi.fn());
+const readCharacterForExport = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -92,7 +93,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	openProject,
 	paidStudioReady: () => true,
 	prepareWorkspaceExport: save,
-	readCharacterForExport: () => ({ project: view.project }),
+	readCharacterForExport,
 	reconcileWornPreview,
 	refreshProjects: vi.fn(async () => true),
 	redo,
@@ -126,6 +127,7 @@ beforeEach(() => {
 	doc.undo = [];
 	doc.redo = [];
 	vi.resetAllMocks();
+	readCharacterForExport.mockImplementation(() => ({ project: view.project }));
 	moveWorkBlock.mockReturnValue(undefined);
 	moving.spec = null;
 	openProject.mockImplementation(async (id: string) => {
@@ -145,6 +147,45 @@ async function openDemoFixture() {
 	view.items = { body: project.manifest.rig.baseItem };
 	return project;
 }
+
+test('character inspection shows saved rig setup facts and reusable standing sources without opening it', async () => {
+	const project = await openDemoFixture();
+	const characterId = 'rig-other';
+	readCharacterForExport.mockReturnValue({
+		project,
+		record: {
+			id: characterId,
+			manifest: project.manifest,
+			rigQa: { redo: ['walk/south'] },
+			character: { id: 'provider-registration-id' }
+		}
+	});
+	const { signal } = new AbortController();
+	const inspected = await callTool('inspect_character', { characterId }, signal);
+	expect(inspected.data).toMatchObject({
+		id: characterId,
+		open: false,
+		rigSetup: {
+			inspected: true,
+			hasMeasuredRig: false,
+			hasRegistration: true,
+			standingReference: { missingStandingOriginals: true }
+		},
+		moves: expect.arrayContaining([
+			expect.objectContaining({ id: 'walk', unposedDirections: ['south'] })
+		])
+	});
+	const references = await callTool(
+		'inspect_character',
+		{ characterId, section: 'rigReferences' },
+		signal
+	);
+	expect(references.data).toMatchObject({
+		rigReferences: expect.arrayContaining([expect.objectContaining({ clipId: 'walk' })])
+	});
+	expect(JSON.stringify(inspected.data)).not.toContain('provider-registration-id');
+	expect(openProject).not.toHaveBeenCalled();
+});
 
 test('identity edits select one saved target and preserve the transaction guard', async () => {
 	await openDemoFixture();
