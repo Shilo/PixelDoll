@@ -108,6 +108,7 @@ import {
 	flushSave,
 	paidItemCompletion,
 	moveWorkBlock,
+	moving,
 	pendingMoves,
 	startCreate,
 	startItem,
@@ -445,15 +446,21 @@ export async function itemPlan(args: Args): Promise<Planned> {
 	};
 }
 
+/** Studio runs one move flow at a time (one `moving` record with its progress, review and queue), so a start waits for
+ *  it. Pricing reads saved data only and never takes this check: a quote that the running flow changes is caught at
+ *  start (quote_changed). */
 function requireMoveWorkAvailable(changedWhileSaving = false) {
 	const reason = moveWorkBlock();
-	if (reason) throw new MoveAdmissionError(reason);
+	if (reason)
+		throw new MoveAdmissionError(
+			reason,
+			reason === 'busy' ? (moving.spec?.activityScope ?? undefined) : undefined
+		);
 	if (changedWhileSaving) throw new WorkAdmissionError('move_changed', 'not_ready');
 }
 
 export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const { id: characterId, rec, project } = await characterTarget(args);
-	requireMoveWorkAvailable();
 	const manifest = rec.manifest;
 	const action = text(args.action);
 	const redraw = text(args.redraw);
@@ -971,7 +978,6 @@ function unposedReason(manifest: Manifest, itemId: string, moveId: string) {
 
 async function prepareEquipmentQuote(args: Args) {
 	const { id: characterId, rec, project } = await characterTarget(args);
-	requireMoveWorkAvailable();
 	const { manifest } = rec;
 	const itemId = text(args.itemId);
 	const moveId = text(args.moveId);
@@ -1016,7 +1022,6 @@ async function prepareEquipmentQuote(args: Args) {
 	const offerHash = await sha256(
 		stableStringify({ price, specs: offer.specs, unposed: offer.unposed })
 	);
-	requireMoveWorkAvailable();
 	return {
 		manifest,
 		item,
@@ -1058,7 +1063,6 @@ async function itemFixOptions(args: Args, chosen: ItemFix) {
 }
 
 export async function equipmentPlan(args: Args): Promise<Planned> {
-	requireMoveWorkAvailable();
 	const dryRun = args.dryRun === true;
 	if (!dryRun && !UUID_V4.test(text(args.requestId)))
 		throw new AgentError(

@@ -90,7 +90,7 @@ export const MOVE_ADMISSION_ACTION = {
 		'Ask the user to resume or dismiss the stopped Move in Studio. If this AI app started it before reconnecting, request_operation_control can let this connection manage it.',
 	move_review:
 		'An item fix waits for review. If this AI app started it, use review_item_fix, then decide_item_fix; otherwise ask the user to decide it in Studio.',
-	busy: 'Wait for Studio’s Move to finish before pricing new work.'
+	busy: 'Studio runs one move or pose at a time and one is running now; start this after it settles. Dry runs still price meanwhile.'
 } as const;
 
 export type MoveAdmissionReason = keyof typeof MOVE_ADMISSION_ACTION;
@@ -109,15 +109,33 @@ export type WorkAdmissionReason = keyof typeof WORK_ADMISSION_ACTION;
 export class WorkAdmissionError extends AgentError {
 	constructor(
 		readonly reason: WorkAdmissionReason,
-		code: AgentError['code']
+		code: AgentError['code'],
+		detail = ' Check get_activity.',
+		next?: NextStep[]
 	) {
-		super(`${WORK_ADMISSION_ACTION[reason]} Check get_activity.`, code);
+		super(`${WORK_ADMISSION_ACTION[reason]}${detail}`, code, next);
 	}
 }
 
 export class MoveAdmissionError extends WorkAdmissionError {
-	constructor(reason: MoveAdmissionReason) {
-		super(reason, reason === 'move_review' ? 'needs_user' : reason);
+	/** `running`: the activity id of the move or pose that holds Studio's move flow, named so the agent waits on it. */
+	constructor(reason: MoveAdmissionReason, running?: string) {
+		super(
+			reason,
+			reason === 'move_review' ? 'needs_user' : reason,
+			running
+				? ` Nothing started for this call. Wait for ${running} with get_activity, then start this again.`
+				: undefined,
+			running
+				? [
+						{
+							tool: 'get_activity',
+							why: 'Wait for the running move or pose to settle, then start this again.',
+							args: { ids: [running], waitSeconds: 50 }
+						}
+					]
+				: undefined
+		);
 	}
 }
 
