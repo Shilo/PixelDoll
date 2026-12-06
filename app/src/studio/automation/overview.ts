@@ -30,15 +30,15 @@ const TIPS: [tool: string, tip: string][] = [
 ];
 
 export function recipes(has: (tool: string) => boolean) {
-	const start = `dryRun true${has('request_budget') ? ' -> request_budget' : ''} -> same call with expectedQuote and a new UUID v4 requestId -> get_activity`;
+	const start = `dryRun true${has('request_budget') ? ' -> request_budget' : ''} -> same call with expectedQuote and a newly generated UUID v4 requestId -> get_activity`;
 	return {
 		create: `create_character ${start} -> open_character`,
-		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} -> inspect_item draftId -> accept_draft candidateId -> set_outfit wear`,
+		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} -> inspect_item draftId -> accept_draft candidateId (it is now worn) -> pose_equipment for each other move (paid, same steps) -> export`,
 		animate: `add_move ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each worn item on the new move (paid, same steps)`,
 		review:
-			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction',
-		capture: `render_frames characterId, optional move (omit for the standing pose) and directions. ${DIRECTION_WORDS}`,
-		export: `export_character characterId and engine: ${EXPORT_ENGINES.join(', ')}`
+			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
+		capture: `render_frames characterId, optional move (omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
+		export: `export_character characterId and engine: ${EXPORT_ENGINES.join(', ')}. Use delivery folder when listed, or picker. Only delivery verified is complete; for started, tell the user to check their downloads`
 	};
 }
 

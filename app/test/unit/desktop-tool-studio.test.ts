@@ -1299,10 +1299,13 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 		reason: 'size_limit',
 		imageIndex: 2,
 		nextImageIndex: null,
-		retry: { tool: 'inspect_item', arguments: { ...args, scale: expect.any(Number) } }
+		retry: {
+			tool: 'inspect_item',
+			arguments: { ...args, imageIndex: 2, scale: expect.any(Number) }
+		}
 	});
 	expect(status.retry.arguments.scale).toBeLessThan(large.images![0].scale);
-	expect(status.retry.arguments).not.toHaveProperty('imageIndex');
+	expect(status.note).not.toMatch(/renumber/);
 	await expect(callTool('inspect_item', { ...args, imageIndex: 3 }, signal)).rejects.toThrow(
 		'imageIndex'
 	);

@@ -14,7 +14,13 @@ const isData = (value: unknown): value is Data =>
 const str = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
 
 export const DIRECTION_WORDS = 'Front is south, back is north, left is west and right is east.';
-const FRESH_ID = '<new UUID v4>';
+// A placeholder id would be copied verbatim and collide across paid tools, so the start leaves requestId to the model.
+const FRESH_ID =
+	'Add requestId: generate a new random UUID v4 for this start only. To recover this same start, repeat that id.';
+const SEE_ART =
+	'Describe only art you received: imageDelivery.status delivered, or the delivered page when partial.';
+const REVIEW_ART =
+	'Check imageDelivery.status: review only when delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before deciding.';
 /** Paid tools by receipt kind. */
 const PAID_BY_KIND: Record<string, string> = {
 	character: 'create_character',
@@ -25,13 +31,22 @@ const PAID_BY_KIND: Record<string, string> = {
 	variation: 'create_item_variations',
 	variationFinish: 'finish_item_variation'
 };
+/** What a public receipt cannot supply for a new dry run of its kind: the original request's other inputs. */
+const RETRY_NEEDS: Record<string, string> = {
+	character: 'the same details (and name or directions, if used) as before',
+	item: 'the same slot and prompt as before',
+	equipment: 'the same itemId as before',
+	move: 'the same action or prompt (and any options) as before',
+	variation: 'the same slot and prompt as before',
+	variationFinish: 'the same batchId and candidateId as before'
+};
 const PAID = new Set(Object.values(PAID_BY_KIND));
 const MAX_STEPS = 4;
 
 function show(characterId: string | undefined, extra: Data = {}): NextStep {
 	return {
 		tool: 'render_frames',
-		why: `See the result as a PNG. Omit move for the standing pose. ${DIRECTION_WORDS}`,
+		why: `See the result as a PNG (free, read-only). Omit move for the standing pose, or the first move when there is none. ${DIRECTION_WORDS} ${SEE_ART}`,
 		args: { ...(characterId ? { characterId } : {}), ...extra }
 	};
 }
@@ -39,7 +54,7 @@ function show(characterId: string | undefined, extra: Data = {}): NextStep {
 function exportStep(characterId: string): NextStep {
 	return {
 		tool: 'export_character',
-		why: 'Export per-layer spritesheets for a game engine.',
+		why: 'Export per-layer spritesheets for a game engine. Use delivery folder when listed, or picker. Only delivery "verified" is complete; for "started", tell the user to check their downloads.',
 		args: { characterId, engine: 'godot' }
 	};
 }
@@ -58,13 +73,14 @@ function characters(data: Data): NextStep[] {
 					: 'Open an editable character before editing it.',
 			args: { characterId: editable.id }
 		});
+	// Viewing needs no copy: render_frames reads the demo as it is.
+	const shown = str(editable?.id) ?? str(list[0]?.id);
+	if (shown) steps.push(show(shown, { directions: ['north'] }));
 	if (list.some((c) => c.demo === true))
 		steps.push({
 			tool: 'copy_demo_character',
-			why: 'The demo is read-only. Copy it to get an editable character.'
+			why: 'Only to edit: the demo is read-only, so copy it for an editable character.'
 		});
-	const shown = str(editable?.id) ?? str(list[0]?.id);
-	if (shown) steps.push(show(shown, { directions: ['north'] }));
 	return steps;
 }
 
@@ -73,11 +89,11 @@ function character(data: Data): NextStep[] {
 	if (!id) return [];
 	if (data.editable === false)
 		return [
+			show(id),
 			{
 				tool: 'copy_demo_character',
-				why: 'This character is read-only. Copy it, then open the copy to edit.'
-			},
-			show(id)
+				why: 'Only to edit: this character is read-only. Copy it, then open the copy.'
+			}
 		];
 	if (data.open !== true)
 		return [
@@ -114,9 +130,52 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 				args: { ids: [activityId], waitSeconds: 30 }
 			}
 		];
-	if (data.dryRun !== true || typeof data.maxGenerations !== 'number') return [];
-	const { dryRun: _dryRun, ...start } = input;
+	// acceptWarnings stays out of args: only the user's review of the warnings may add it.
+	const {
+		dryRun: _dryRun,
+		requestId,
+		expectedQuote: _quote,
+		acceptWarnings: _accept,
+		...start
+	} = input;
 	const quote = str(data.quote);
+	const warned =
+		Array.isArray(data.warnings) && data.warnings.length
+			? ' Review the warnings with the user first; only after they agree, add acceptWarnings true.'
+			: '';
+	if (data.status === 'quote_required')
+		return [
+			{
+				tool,
+				why: 'Paid work starts only from a quote. Price it with this dry run first.',
+				args: { ...start, dryRun: true }
+			}
+		];
+	// Nothing started, so an id the caller already chose is still unused and safe to repeat.
+	const id = str(requestId);
+	const retry = {
+		...start,
+		...(quote ? { expectedQuote: quote } : {}),
+		...(id ? { requestId: id } : {})
+	};
+	const fresh = id ? '' : ` ${FRESH_ID}`;
+	if (data.status === 'quote_changed' && quote)
+		return [
+			{
+				tool,
+				why: `The price or plan changed and nothing started. Tell the user the new maxGenerations, then start with the new quote.${warned}${fresh}`,
+				args: retry
+			}
+		];
+	if (data.status === 'warnings_required')
+		return [
+			{
+				tool,
+				why: `Nothing started. Review the warnings with the user; only after they agree, start again with acceptWarnings true and the same expectedQuote.${fresh}`,
+				args: retry
+			}
+		];
+	if (data.dryRun !== true || typeof data.maxGenerations !== 'number') return [];
 	return [
 		...(has('request_budget')
 			? [
@@ -129,54 +188,96 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			: []),
 		{
 			tool,
-			why: 'Start it with the same arguments. Use a new requestId once; to recover, repeat that same id.',
-			args: { ...start, ...(quote ? { expectedQuote: quote } : {}), requestId: FRESH_ID }
+			why: `Start it with the same arguments and the quote.${warned} ${FRESH_ID}`,
+			args: { ...start, ...(quote ? { expectedQuote: quote } : {}) }
 		}
 	];
 }
 
+/** A paid tool's dry run for failed or canceled work: what the receipt knows, and what the original request must add. */
+function reprice(entry: Data, retry: string): NextStep {
+	const kind = String(entry.kind);
+	const characterId = str(entry.characterId);
+	const args: Data = {
+		...(kind !== 'character' && characterId ? { characterId } : {}),
+		...(kind === 'equipment' && str(entry.moveId) ? { moveId: entry.moveId! } : {}),
+		dryRun: true
+	};
+	const needs = RETRY_NEEDS[kind];
+	return {
+		tool: retry,
+		why: `This work did not finish. Price it again${needs ? `, adding ${needs}` : ''}; a new start needs a new requestId.`,
+		args
+	};
+}
+
 /** One step per settled receipt: what the user reviews or sees next. */
-function activity(data: Data): NextStep[] {
+function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 	const work = (
 		Array.isArray(data.matched) ? data.matched : ((data.agentWork as Json[]) ?? [])
 	).filter(isData);
 	const steps: NextStep[] = [];
 	for (const entry of work) {
 		const characterId = str(entry.characterId);
-		const target = str(entry.targetId);
+		// Paid receipts name an item draft draftId; Studio draft summaries (itemDrafts) carry it as id with a slot.
+		const draftId =
+			entry.kind === 'item' ? str(entry.draftId) : 'slot' in entry ? str(entry.id) : undefined;
+		const move = str(entry.moveId) ?? str(entry.move);
 		const outcome = entry.outcome;
 		const retry = PAID_BY_KIND[String(entry.kind)];
-		if (outcome === 'review' && entry.kind === 'move' && characterId)
+		if (entry.ownedByThisConnection === false && str(entry.activityId) && characterId) {
+			if (['stopped', 'unknown', 'running', 'queued', 'review'].includes(String(outcome)))
+				steps.push({
+					tool: 'request_operation_control',
+					why: 'An earlier connection started this. If this AI app started it, ask the user to let this connection manage it.',
+					args: { activityId: entry.activityId!, characterId }
+				});
+		} else if (outcome === 'review' && entry.kind === 'move' && characterId)
 			steps.push({
 				tool: 'render_frames',
-				why: 'Review the new move, then accept_move or discard_move with its candidateId.',
-				args: { characterId, review: true }
+				why: `Review the new move, then accept_move or discard_move with its candidateId. ${REVIEW_ART}`,
+				args: { characterId, review: true, ...(move ? { move } : {}) }
 			});
-		else if (outcome === 'review' && characterId && target)
+		else if (outcome === 'review' && entry.kind === 'variation' && characterId)
+			steps.push({
+				tool: 'list_try_on_candidates',
+				why: `Compare the looks (inspect_try_on_candidate with batchId ${str(entry.batchId) ?? 'from this list'}), then accept_try_on_candidate for a completed look or price finish_item_variation for a preview.`,
+				args: { characterId }
+			});
+		else if (outcome === 'review' && entry.kind === 'variationFinish' && characterId)
+			steps.push({
+				tool: 'list_try_on_candidates',
+				why: 'The look is finished. Inspect it with inspect_try_on_candidate, then accept_try_on_candidate.',
+				args: { characterId }
+			});
+		else if (outcome === 'review' && characterId && draftId)
 			steps.push({
 				tool: 'inspect_item',
-				why: 'Review the draft, then accept_draft or discard_draft with its candidateId.',
-				args: { characterId, draftId: target }
+				why: `Review the draft, then accept_draft or discard_draft with its candidateId. ${REVIEW_ART}`,
+				args: { characterId, draftId }
 			});
-		else if (outcome === 'created' && entry.kind === 'character' && (target ?? characterId))
+		else if (outcome === 'created' && entry.kind === 'character' && characterId)
 			steps.push({
 				tool: 'open_character',
 				why: 'Open the new character to dress it.',
-				args: { characterId: (target ?? characterId)! }
+				args: { characterId }
 			});
 		else if (outcome === 'saved' && characterId)
-			steps.push(show(characterId, str(entry.moveId) ? { move: entry.moveId } : {}));
-		else if ((outcome === 'failed' || outcome === 'canceled') && retry && characterId)
-			steps.push({
-				tool: retry,
-				why: 'This work did not finish. Price it again before a new start with a new requestId.',
-				args: { characterId, dryRun: true }
-			});
+			steps.push(show(characterId, move ? { move } : {}));
+		else if ((outcome === 'failed' || outcome === 'canceled') && retry)
+			steps.push(reprice(entry, retry));
 	}
-	if (work.some((entry) => entry.outcome === 'unknown' || entry.outcome === 'stopped'))
+	const stopped = work.filter(
+		(entry) => entry.outcome === 'unknown' || entry.outcome === 'stopped'
+	);
+	if (
+		stopped.some(
+			(entry) => entry.ownedByThisConnection !== false || !has('request_operation_control')
+		)
+	)
 		steps.unshift({
 			tool: 'get_activity',
-			why: 'An outcome is not settled. Never resend that paid call; ask the user to check Activity in Studio.'
+			why: 'An outcome is not settled. Never resend that paid call; follow its nextAction or stopAction, or ask the user to check Activity in Studio.'
 		});
 	else if (data.stillRunning === true)
 		steps.unshift({
@@ -199,7 +300,7 @@ export function nextSteps(
 	if (tool === 'list_characters') steps = characters(data);
 	else if (tool === 'inspect_character') steps = character(data);
 	else if (PAID.has(tool)) steps = paid(tool, input, data, has);
-	else if (tool === 'get_activity') steps = activity(data);
+	else if (tool === 'get_activity') steps = activity(data, has);
 	else if (tool === 'copy_demo_character' && characterId)
 		steps = [
 			{
@@ -220,18 +321,30 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_draft',
-				why: 'Keep the draft if the frames look right; otherwise discard_draft.',
+				why: `Keep the draft if the frames look right; otherwise discard_draft. ${REVIEW_ART}`,
 				args: { characterId, draftId: input.draftId as Json, candidateId: data.candidateId }
 			}
 		];
+	// A saved draft is already worn on its open character, so set_outfit is not needed here.
 	else if (tool === 'accept_draft' && characterId)
 		steps = [
 			show(characterId),
 			{
+				tool: 'create_item',
+				why: 'Add the next piece of the look to another slot. Starting it is paid.',
+				args: { characterId, slot: '<slot>', prompt: '<what to wear>', dryRun: true }
+			},
+			{
 				tool: 'pose_equipment',
-				why: 'Fit the item to another move. Price it with dryRun first.',
-				args: { characterId, itemId: '<item id>', moveId: '<move id>', dryRun: true }
-			}
+				why: 'Before export, fit the item to each other move it should appear on (moveIds from inspect_character). Paid.',
+				args: {
+					characterId,
+					itemId: str(data.itemId) ?? '<item id>',
+					moveId: '<move id>',
+					dryRun: true
+				}
+			},
+			exportStep(characterId)
 		];
 	else if (tool === 'accept_move' && characterId)
 		steps = [

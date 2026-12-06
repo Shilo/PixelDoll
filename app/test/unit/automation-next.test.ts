@@ -1,9 +1,22 @@
 import { expect, test } from 'vitest';
 import type { Json } from '../../src/studio/automation/contract.ts';
 import { nextSteps, withNext } from '../../src/studio/automation/next.ts';
+import { receiptView, type Receipt } from '../../src/studio/automation/paid/ledger.ts';
 
 const all = () => true;
 const tools = (steps: { tool: string }[]) => steps.map(({ tool }) => tool);
+/** What get_activity reports for a paid receipt. */
+const receipt = (fields: Partial<Receipt> & Pick<Receipt, 'kind' | 'outcome'>) =>
+	receiptView({
+		fingerprint: 'f',
+		activityId: 'paid:1',
+		characterId: 'rig-1',
+		name: 'work',
+		startedAt: '2026-12-01T00:00:00.000Z',
+		started: true,
+		price: { maxGenerations: 2 },
+		...fields
+	}) as unknown as Json;
 
 test('points a demo-only library to an editable copy and the back view', () => {
 	const steps = nextSteps(
@@ -13,18 +26,18 @@ test('points a demo-only library to an editable copy and the back view', () => {
 		all
 	);
 	expect(steps).toEqual([
-		expect.objectContaining({ tool: 'copy_demo_character' }),
 		expect.objectContaining({
 			tool: 'render_frames',
 			args: { characterId: 'fixture:s2', directions: ['north'] }
-		})
+		}),
+		expect.objectContaining({ tool: 'copy_demo_character' })
 	]);
 });
 
 test('sends a read-only character to copy and an unopened one to open', () => {
 	expect(
 		tools(nextSteps('inspect_character', {}, { id: 'fixture:s2', editable: false }, all))
-	).toEqual(['copy_demo_character', 'render_frames']);
+	).toEqual(['render_frames', 'copy_demo_character']);
 	expect(
 		nextSteps('inspect_character', {}, { id: 'rig-1', editable: true, open: false }, all)[0]
 	).toEqual(expect.objectContaining({ tool: 'open_character', args: { characterId: 'rig-1' } }));
@@ -34,7 +47,13 @@ test('sends a read-only character to copy and an unopened one to open', () => {
 });
 
 test('a dry run leads to a budget and a quoted start, only where the budget tool exists', () => {
-	const input = { characterId: 'rig-1', slot: 'head', prompt: 'fur hat', dryRun: true };
+	const input = {
+		characterId: 'rig-1',
+		slot: 'head',
+		prompt: 'fur hat',
+		dryRun: true,
+		requestId: 'old-id'
+	};
 	const data = { started: false, dryRun: true, maxGenerations: 3, quote: 'q1' };
 	const desktop = nextSteps('create_item', input, data, all);
 	expect(desktop).toEqual([
@@ -48,9 +67,9 @@ test('a dry run leads to a budget and a quoted start, only where the budget tool
 				characterId: 'rig-1',
 				slot: 'head',
 				prompt: 'fur hat',
-				expectedQuote: 'q1',
-				requestId: '<new UUID v4>'
-			}
+				expectedQuote: 'q1'
+			},
+			why: expect.stringContaining('new random UUID v4')
 		})
 	]);
 	const webmcp = nextSteps('create_item', input, data, (tool) => tool !== 'request_budget');
@@ -61,35 +80,143 @@ test('a dry run leads to a budget and a quoted start, only where the budget tool
 	]);
 });
 
+test('typed refusals lead to a dry run, the new quote or the user reviewing warnings', () => {
+	const input = { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', expectedQuote: 'q1' };
+	expect(
+		nextSteps('pose_equipment', input, { started: false, status: 'quote_required' }, all)
+	).toEqual([
+		expect.objectContaining({
+			tool: 'pose_equipment',
+			args: { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', dryRun: true }
+		})
+	]);
+	const changed = { started: false, status: 'quote_changed', maxGenerations: 4, quote: 'q2' };
+	expect(nextSteps('pose_equipment', { ...input, requestId: 'r1' }, changed, all)).toEqual([
+		expect.objectContaining({
+			args: {
+				characterId: 'rig-1',
+				itemId: 'cape',
+				moveId: 'walk',
+				expectedQuote: 'q2',
+				requestId: 'r1'
+			}
+		})
+	]);
+	const warned = { started: false, status: 'warnings_required', warnings: ['w'], quote: 'q1' };
+	const [step] = nextSteps('pose_equipment', input, warned, all);
+	expect(step.args).not.toHaveProperty('acceptWarnings');
+	expect(step.why).toMatch(/only after they agree, start again with acceptWarnings true/);
+});
+
 test('activity outcomes lead to review, the new character or recovery without resending', () => {
 	const data: Json = {
 		stillRunning: false,
 		matched: [
-			{ kind: 'item', outcome: 'review', characterId: 'rig-1', targetId: 'draft-1' },
-			{ kind: 'move', outcome: 'review', characterId: 'rig-1' },
-			{ kind: 'character', outcome: 'created', characterId: '', targetId: 'rig-2' }
+			receipt({ kind: 'item', outcome: 'review', targetId: 'draft-1' }),
+			receipt({ kind: 'move', outcome: 'review', moveId: 'jump' }),
+			receipt({ kind: 'character', outcome: 'created', characterId: 'rig-2' }),
+			receipt({ kind: 'variation', outcome: 'review', targetId: 'batch-1' })
 		]
 	};
 	expect(nextSteps('get_activity', { ids: ['a'] }, data, all)).toEqual([
 		expect.objectContaining({
 			tool: 'inspect_item',
-			args: { characterId: 'rig-1', draftId: 'draft-1' }
+			args: { characterId: 'rig-1', draftId: 'draft-1' },
+			why: expect.stringContaining('imageDelivery.status')
 		}),
 		expect.objectContaining({
 			tool: 'render_frames',
-			args: { characterId: 'rig-1', review: true }
+			args: { characterId: 'rig-1', review: true, move: 'jump' }
 		}),
-		expect.objectContaining({ tool: 'open_character', args: { characterId: 'rig-2' } })
+		expect.objectContaining({ tool: 'open_character', args: { characterId: 'rig-2' } }),
+		expect.objectContaining({
+			tool: 'list_try_on_candidates',
+			args: { characterId: 'rig-1' },
+			why: expect.stringContaining('batch-1')
+		})
+	]);
+	const draft = { id: 'draft-2', characterId: 'rig-1', slot: 'head', outcome: 'review' };
+	expect(nextSteps('get_activity', {}, { agentWork: [], matched: [draft] }, all)).toEqual([
+		expect.objectContaining({
+			tool: 'inspect_item',
+			args: { characterId: 'rig-1', draftId: 'draft-2' }
+		})
 	]);
 	const unknown = nextSteps(
 		'get_activity',
 		{},
-		{ agentWork: [{ kind: 'item', outcome: 'unknown', characterId: 'rig-1' }] },
+		{ agentWork: [receipt({ kind: 'item', outcome: 'unknown' })] },
 		all
 	);
 	expect(unknown).toEqual([
 		expect.objectContaining({ tool: 'get_activity', why: expect.stringContaining('Never resend') })
 	]);
+});
+
+test('failed work is priced again with what its receipt knows, and stopped foreign work asks for control', () => {
+	const failed = nextSteps(
+		'get_activity',
+		{},
+		{
+			agentWork: [
+				receipt({ kind: 'equipment', outcome: 'failed', targetId: 'cape', moveId: 'walk' }),
+				receipt({ kind: 'item', outcome: 'canceled', targetId: 'draft-1' }),
+				receipt({ kind: 'character', outcome: 'failed' })
+			]
+		},
+		all
+	);
+	expect(failed).toEqual([
+		expect.objectContaining({
+			tool: 'pose_equipment',
+			args: { characterId: 'rig-1', moveId: 'walk', dryRun: true },
+			why: expect.stringContaining('itemId')
+		}),
+		expect.objectContaining({
+			tool: 'create_item',
+			args: { characterId: 'rig-1', dryRun: true },
+			why: expect.stringContaining('slot and prompt')
+		}),
+		expect.objectContaining({
+			tool: 'create_character',
+			args: { dryRun: true },
+			why: expect.stringContaining('details')
+		})
+	]);
+	const foreign = {
+		agentWork: [
+			{
+				...(receipt({ kind: 'move', outcome: 'stopped', moveId: 'jump' }) as object),
+				ownedByThisConnection: false
+			}
+		] as Json[]
+	};
+	expect(nextSteps('get_activity', {}, foreign, all)).toEqual([
+		expect.objectContaining({
+			tool: 'request_operation_control',
+			args: { activityId: 'paid:1', characterId: 'rig-1' }
+		})
+	]);
+	expect(
+		tools(nextSteps('get_activity', {}, foreign, (tool) => tool !== 'request_operation_control'))
+	).toEqual(['get_activity']);
+});
+
+test('a saved draft leads to the next piece, posing and export without set_outfit', () => {
+	const steps = nextSteps(
+		'accept_draft',
+		{ characterId: 'rig-1', draftId: 'd', candidateId: 'c' },
+		{ saved: true, itemId: 'hat', characterId: 'rig-1' },
+		all
+	);
+	expect(tools(steps)).toEqual([
+		'render_frames',
+		'create_item',
+		'pose_equipment',
+		'export_character'
+	]);
+	expect(steps[2].args).toMatchObject({ itemId: 'hat' });
+	expect(steps[3].why).toContain('verified');
 });
 
 test('next is added once and never replaces a result of its own', () => {
