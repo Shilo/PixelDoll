@@ -546,7 +546,7 @@
 	{
 		"name": "set_color",
 		"title": "Set color",
-		"description": "Recolor a material of the open character by exact palette ramp: a variant it stores, a swatch name, \"#rrggbb\", \"tint:<swatch or #rrggbb>\" (shading kept, hue replaced), or omit variant to restore the material default. One undo step.",
+		"description": "Recolor a material of the open character by exact palette ramp: a variant it stores, a swatch name, \"#rrggbb\" (the material's new average tone, shading kept; compare it with its color in inspect_character colors), \"tint:<swatch or #rrggbb>\" (shading kept, hue replaced), or omit variant to restore the material default. One undo step.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["material", "characterId"],

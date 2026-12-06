@@ -23,7 +23,14 @@ import {
 	itemFollowJoint,
 	type FollowMode
 } from '../../lib/compose/follow.ts';
-import { SWATCHES, missingDirections, recolor, variantRampOf } from '../../lib/dress/dress.ts';
+import {
+	SWATCHES,
+	missingDirections,
+	recolor,
+	shownRamp,
+	variantRampOf
+} from '../../lib/dress/dress.ts';
+import { rampColor, rampDistance } from '../../lib/dress/palette.ts';
 import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
 import { clipKind, playbackClips } from '../../lib/runtime/timeline.js';
@@ -248,6 +255,9 @@ function checkHistoryStep(stack: typeof doc.undo, expected: unknown) {
 			'busy'
 		);
 }
+/** Mean OKLab step change below which a recolor reads as no change (about twice the just-noticeable difference). */
+const BARELY_VISIBLE = 0.04;
+
 /** After an edit: whether the dress state is saved (a failed save was shown to the person). */
 const saved = async () => {
 	try {
@@ -758,7 +768,9 @@ export const freeTools: Record<string, ToolHandler> = {
 			owner: mat.owner,
 			ownerName: m.items.find(({ id }) => id === mat.owner)?.name ?? null,
 			variants: Object.keys(mat.variants),
-			current: c.variants[mat.id] ?? null
+			current: c.variants[mat.id] ?? null,
+			// What a "#rrggbb" set_color is measured against: picking a color near it barely changes the material.
+			color: rampColor(shownRamp(m, c.variants, mat))
 		}));
 		sections.add('outfits', m.presets, (o) => ({ id: o.id, name: o.name }));
 		sections.add(
@@ -1094,8 +1106,21 @@ export const freeTools: Record<string, ToolHandler> = {
 					`No color "${v}". Use one of this material's variants (${Object.keys(mat.variants).join(', ') || 'none'}), a swatch (${Object.keys(SWATCHES).join(', ')}), any #rrggbb, or tint: followed by a swatch or #rrggbb to keep the shading.`
 				);
 		}
+		const m = project.manifest,
+			before = shownRamp(m, doc.variants, mat);
 		setVariant(mat.id, v ?? null);
-		return { data: { material: mat.id, variant: v ?? null, ...(await saved()) } };
+		const after = shownRamp(m, doc.variants, mat);
+		return {
+			data: {
+				material: mat.id,
+				variant: v ?? null,
+				color: rampColor(after),
+				...(rampDistance(before, after) < BARELY_VISIBLE && {
+					note: `Barely visible: the material already shows about ${rampColor(before)}. A #rrggbb sets the material's average tone and keeps its shading, so pick a clearly lighter, darker or different color, a swatch, or tint:.`
+				}),
+				...(await saved())
+			}
+		};
 	},
 	async set_play_role(args, signal) {
 		await ready(signal);

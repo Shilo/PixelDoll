@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mcpResult } from '../../src/desktop/mcp-result.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { deriveMaterials } from '../../src/lib/dress/dress.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
@@ -24,7 +25,7 @@ const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, do
 			rev: 0,
 			loading: false,
 			error: '',
-			variants: {},
+			variants: {} as Record<string, string>,
 			items: {} as Record<string, string>,
 			drafts: {} as Record<string, string>,
 			undo: [] as { label: Message }[],
@@ -139,6 +140,10 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	saveMountSeatOffsets,
 	savePreset,
 	setFollow,
+	setVariant: (id: string, name: string | null) => {
+		if (name == null) delete doc.variants[id];
+		else doc.variants[id] = name;
+	},
 	sharedPreviews: { slots: {} },
 	store: {
 		get project() {
@@ -916,6 +921,34 @@ test('colors name the item they color and items list their materials', async () 
 	expect((items.data as { items: { id: string; materials: string[] }[] }).items).toContainEqual(
 		expect.objectContaining({ id: owner.id, materials: ['cape_1'] })
 	);
+});
+
+test('a #rrggbb recolor near the color a material already shows says the change is barely visible', async () => {
+	const signal = new AbortController().signal;
+	const project = await openDemoFixture();
+	deriveMaterials(project);
+	doc.variants = {};
+	const colors = await callTool('inspect_character', { section: 'colors' }, signal);
+	const cape = (colors.data as { colors: { material: string; color: string }[] }).colors.find(
+		({ material }) => material === 'cape_red_1'
+	)!;
+	// The live run's pick: a dark red that is the cape's own average tone, so the render looked unchanged.
+	const near = await callTool(
+		'set_color',
+		{ characterId: doc.id, material: 'cape_red_1', variant: '#6e1218' },
+		signal
+	);
+	expect(near.data).toMatchObject({
+		variant: '#6e1218',
+		note: expect.stringMatching(new RegExp(`Barely visible.*${cape.color}.*tint:`))
+	});
+	const darker = await callTool(
+		'set_color',
+		{ characterId: doc.id, material: 'cape_red_1', variant: '#3a0508' },
+		signal
+	);
+	expect(darker.data).not.toHaveProperty('note');
+	doc.variants = {};
 });
 
 test('takes off shared preview artwork without adding an undo step', async () => {

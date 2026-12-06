@@ -236,6 +236,10 @@ export function variantRampOf(mat: Material, name: string): Hex[] | undefined {
 	return pick && (tint ? tintRamp : variantRamp)(mat.ramp, pick);
 }
 
+/** The ramp a material shows under these selections (its own when none applies). */
+export const shownRamp = (m: Manifest, variants: Preset['variants'], mat: Material): Hex[] =>
+	variantRampOf(mat, variantOf(m, variants, mat.id) ?? '') ?? mat.ramp;
+
 /** Store every ramp the given selections resolve to in mat.variants (so the manifest carries them for export). */
 export function storeVariants(m: Manifest, ...selections: Preset['variants'][]) {
 	for (const v of selections)
