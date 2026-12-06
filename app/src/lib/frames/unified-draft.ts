@@ -2,6 +2,7 @@ import { sha256, stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import * as db from '../store/db.ts';
 import type { StoredProject } from '../store/project.ts';
+import type { UnifiedJointDraft } from './unified-joints.ts';
 import type { UnifiedRasterEdit } from './unified-save.ts';
 
 interface DraftSnapshot {
@@ -19,6 +20,8 @@ interface StoredDraft {
 		pieces: { id: string; w: number; h: number; rgba: Blob }[];
 	})[];
 	joints: DraftSnapshot['joints'];
+	preview?: Blob;
+	previewSize?: { width: number; height: number };
 }
 
 interface Receipt {
@@ -34,6 +37,23 @@ interface DraftBucket {
 }
 
 type DraftRef = Pick<StoredDraft, 'session' | 'revision'>;
+
+function editedJointLabel(joints: DraftSnapshot['joints']): string | undefined {
+	const labels = new Set<string>();
+	for (const value of Object.values(joints)) {
+		const entry = value as UnifiedJointDraft | undefined;
+		const edits =
+			entry?.kind === 'standing'
+				? entry.draft?.correction?.edits
+				: entry?.kind === 'animation'
+					? entry.draft?.edits
+					: undefined;
+		if (Array.isArray(edits)) {
+			for (const edit of edits) if (typeof edit?.label === 'string') labels.add(edit.label);
+		}
+	}
+	return labels.size === 1 ? labels.values().next().value : undefined;
+}
 
 const maxDraftBytes = 64 * 1024 * 1024;
 const maxDrafts = 8;
@@ -116,11 +136,21 @@ export function unifiedDraftStore(projectId: string) {
 			const { drafts } = bucketOf(key, await db.get<DraftBucket>('projects', key));
 			return drafts
 				.sort((a, b) => b.updatedAt - a.updatedAt)
-				.map(({ session, revision, updatedAt, binding: saved }) => ({
+				.map(({ session, revision, updatedAt, binding: saved, edits, joints, preview }) => ({
 					session,
 					revision,
 					updatedAt,
-					stale: saved !== binding
+					stale: saved !== binding,
+					hasPreview: !!preview,
+					hasArtwork: edits.length > 0,
+					hasJoints: Object.keys(joints).length > 0,
+					jointLabel: editedJointLabel(joints),
+					artworkClip: edits.every(({ clip }) => clip === edits[0]?.clip)
+						? edits[0]?.clip
+						: undefined,
+					artworkFacing: edits.every(({ facing }) => facing === edits[0]?.facing)
+						? edits[0]?.facing
+						: undefined
 				}));
 		},
 		async write(binding: string, snapshot: DraftSnapshot, expected?: DraftRef): Promise<DraftRef> {
@@ -146,6 +176,26 @@ export function unifiedDraftStore(projectId: string) {
 				return replace(bucket, draft);
 			});
 			return { session: draft.session, revision: draft.revision };
+		},
+		async cachePreview(
+			entry: DraftRef,
+			{ png: preview, width, height }: { png: Blob; width: number; height: number }
+		) {
+			if (preview.size > 96 * 1024 || preview.type !== 'image/png') return;
+			await update((bucket) => {
+				const draft = find(bucket, entry);
+				return {
+					...bucket,
+					drafts: bucket.drafts.map((record) =>
+						record === draft ? { ...draft, preview, previewSize: { width, height } } : record
+					)
+				};
+			});
+		},
+		async preview(entry: DraftRef) {
+			const draft = find(bucketOf(key, await db.get('projects', key)), entry, false);
+			if (!draft.preview) return null;
+			return draft.previewSize ? { png: draft.preview, ...draft.previewSize } : draft.preview;
 		},
 		async resume(binding: string, expected: DraftRef) {
 			const draft = find(bucketOf(key, await db.get('projects', key)), expected, false);

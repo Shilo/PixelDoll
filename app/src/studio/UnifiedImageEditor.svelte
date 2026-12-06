@@ -7,10 +7,11 @@
 		type HostChromeControl,
 		type ViewportInteraction,
 		type HostEditorState,
-		type OverlayRenderContext
+		type OverlayRenderContext,
+		type RecoveryProvider
 	} from 'pixiful';
 	import { tick, untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'svelte-whisper';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { downloadFilename } from '../lib/export/download-filename.ts';
 	import { encodePngBytes } from '../lib/image/pngraw.ts';
@@ -78,12 +79,39 @@
 	let nudge: (dx: number, dy: number) => void;
 	let recover: (ref: Recovery) => Promise<void>;
 	let discard: (ref: Recovery) => Promise<void>;
+	let readRecoveryPreview:
+		((ref: Recovery) => ReturnType<NonNullable<RecoveryProvider['preview']>>) | undefined;
 	let downloadFrame: (() => Promise<void>) | undefined;
 	let prepareClose: (() => boolean | Promise<boolean>) | undefined;
 	let checkingClose = false;
 	type Recovery = Awaited<ReturnType<ReturnType<typeof unifiedDraftStore>['list']>>[number];
 	let recoveries = $state.raw<Recovery[]>([]);
-	let discarding = $state.raw<Recovery>();
+	const recoveryEntries = $derived.by(() => {
+		return recoveries.map((entry) => {
+			const summary =
+				entry.hasArtwork && entry.hasJoints
+					? t('imageEditor.unified.recoveryArtworkAndJoints')
+					: entry.hasArtwork
+						? t('imageEditor.unified.recoveryArtwork')
+						: entry.hasJoints
+							? t('imageEditor.unified.recoveryJoints')
+							: undefined;
+			const joint = entry.jointLabel && jointNames[entry.jointLabel];
+			const facing = entry.artworkFacing && displayDirection(entry.artworkFacing);
+			const artwork = contexts.find(
+				(candidate) =>
+					candidate.clip === entry.artworkClip && candidate.facing === entry.artworkFacing
+			)?.name;
+			return {
+				id: entry.revision,
+				title: '',
+				savedAt: entry.updatedAt,
+				hasPreview: entry.hasPreview,
+				details: [summary, joint, artwork ?? facing].filter(Boolean).join(' · '),
+				unavailable: entry.stale ? t('imageEditor.unified.recoveryStale') : undefined
+			};
+		});
+	});
 	let confirmExit = $state(false);
 	let editorController = $state.raw<HostEditorController>();
 	let jointInteraction = $state.raw<ViewportInteraction>();
@@ -134,11 +162,11 @@
 	});
 
 	async function requestClose() {
-		if (busy || discarding || confirmExit || checkingClose) return;
+		if (busy || confirmExit || checkingClose) return;
 		checkingClose = true;
 		try {
 			if (await prepareClose?.()) confirmExit = true;
-			else if (!busy && !discarding) close();
+			else if (!busy) close();
 		} finally {
 			checkingClose = false;
 		}
@@ -373,6 +401,12 @@
 		}
 	}
 
+	function getRecovery(id: string): Recovery {
+		const entry = recoveries.find(({ revision }) => revision === id);
+		if (!entry) throw new Error(t('imageEditor.unified.draftConflict'));
+		return entry;
+	}
+
 	function mountEditor(container: HTMLDivElement) {
 		const target = untrack(() => intent);
 		const Editor = definePixelEditor('pixiful-editor');
@@ -385,34 +419,48 @@
 			closeLabel: untrack(() => t('common.close')),
 			theme: untrack(() => ui.theme),
 			projectDownload: false,
-			documentMenuItems: () => [
-				...(downloadFrame && !loading && !error
-					? [{ label: t('imageEditor.unified.downloadFrame'), disabled: busy, run: downloadFrame }]
-					: []),
-				...recoveries.flatMap((entry) => {
-					const when = new Date(entry.updatedAt).toLocaleString();
-					const remove = {
-						label: t(
-							entry.stale ? 'imageEditor.unified.discardStale' : 'imageEditor.unified.discardDraft',
-							{ when }
-						),
-						disabled: busy,
-						run: () => {
-							discarding = entry;
-						}
-					};
-					return entry.stale
-						? [remove]
-						: [
-								{
-									label: t('imageEditor.unified.recover', { when }),
-									disabled: busy || dirty,
-									run: () => recover(entry)
-								},
-								remove
-							];
-				})
-			]
+			recovery: {
+				list: () => (loading || error ? [] : recoveryEntries),
+				locale: () => getLocale(),
+				preview: async (id, signal) => {
+					signal.throwIfAborted();
+					return (await readRecoveryPreview?.(getRecovery(id))) ?? null;
+				},
+				blocked: () =>
+					busy
+						? t('imageEditor.unified.recoveryBusy')
+						: dirty
+							? t('imageEditor.unified.recoveryBlocked')
+							: undefined,
+				discardBlocked: () => (busy ? t('imageEditor.unified.recoveryBusy') : undefined),
+				description: () => t('imageEditor.unified.recoveryDraft', { name }),
+				recover: (id) => recover(getRecovery(id)),
+				discard: (id) => discard(getRecovery(id)),
+				labels: {
+					title: t('imageEditor.unified.recoverWork'),
+					recover: t('imageEditor.unified.recoveryAction'),
+					cancel: t('common.cancel'),
+					discard: `${t('common.discard')}…`,
+					discardTitle: t('common.discardChangesTitle'),
+					confirmDiscard: t('common.discard'),
+					discardWarning: t('imageEditor.unified.discardDraftBody'),
+					empty: t('imageEditor.unified.recoveryEmpty'),
+					preview: t('imageEditor.unified.recoveryPreview'),
+					previewUnavailable: t('imageEditor.unified.recoveryPreviewUnavailable'),
+					changed: t('imageEditor.unified.draftConflict')
+				}
+			} satisfies RecoveryProvider,
+			documentMenuItems: () =>
+				downloadFrame && !loading && !error
+					? [
+							{
+								label: t('imageEditor.unified.downloadFrame'),
+								icon: 'download',
+								disabled: busy,
+								run: downloadFrame
+							}
+						]
+					: []
 		};
 		container.append(host);
 		const listeners = new AbortController();
@@ -752,6 +800,51 @@
 				};
 			}
 
+			async function captureRecoveryPreview(edits: ReturnType<typeof readChanges>['edits']) {
+				const before = controller.getState();
+				const addresses = bound.restoredAddresses(edits);
+				const frameId =
+					addresses.find((address) => address.frameId === before.displayFrameId)?.frameId ??
+					addresses[0]?.frameId;
+				if (!frameId || hasLiveWork(before)) return;
+				const frame = before.frames.findIndex(({ id }) => id === frameId);
+				if (frame < 0) return;
+				const png = await host.exportImage({ frame });
+				if (
+					!active ||
+					!controller.sameState(before.token, controller.getState().token) ||
+					hasLiveWork(controller.getState())
+				)
+					return;
+				const scale = Math.min(1, 192 / Math.max(before.width, before.height));
+				const size = { width: before.width, height: before.height };
+				if (scale === 1) return { png, ...size };
+				const bitmap = await createImageBitmap(png);
+				try {
+					const canvas = new OffscreenCanvas(
+						Math.max(1, Math.round(bitmap.width * scale)),
+						Math.max(1, Math.round(bitmap.height * scale))
+					);
+					const context = canvas.getContext('2d');
+					if (!context) return;
+					context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+					return { png: await canvas.convertToBlob({ type: 'image/png' }), ...size };
+				} finally {
+					bitmap.close();
+				}
+			}
+
+			async function writeRecovery(changes: ReturnType<typeof readChanges>, previewMatches = true) {
+				const preview =
+					previewMatches && changes.edits.length
+						? captureRecoveryPreview(changes.edits).catch(() => undefined)
+						: undefined;
+				const draft = await drafts.write(binding, changes, ref);
+				// Thumbnail encoding and quota failures must never delay or prevent draft protection.
+				void preview?.then((image) => image && drafts.cachePreview(draft, image)).catch(() => {});
+				return draft;
+			}
+
 			function updateDirty({ edits, joints }: ReturnType<typeof readChanges>) {
 				dirty = !!checkpoint || edits.length > 0 || Object.keys(joints).length > 0;
 				bodyChanged = edits.some(({ itemId }) => itemId === bodyId);
@@ -783,7 +876,7 @@
 								if (ref) await drafts.clear(ref);
 								ref = draftVersion = undefined;
 							} else if (changes) {
-								ref = await drafts.write(binding, changes, ref);
+								ref = await writeRecovery(changes);
 								draftVersion = version;
 								const recoverable = await drafts.recoverable(ref, binding);
 								if (active && version === editVersion) draftSaved = recoverable;
@@ -796,7 +889,7 @@
 			}
 
 			discard = async (entry) => {
-				if (busy) return;
+				if (busy || !active) throw new Error(t('imageEditor.unified.recoveryBusy'));
 				busy = true;
 				try {
 					await drafts.discard(entry);
@@ -804,14 +897,13 @@
 					await refreshRecoveries();
 					if (active && dirty && !draftSaved) autosave();
 				} catch (failure) {
-					await reportDraftError(failure);
+					await refreshRecoveries().catch(() => {});
+					throw new Error(displayMessage(errorMessage(failure)));
 				} finally {
-					if (active) {
-						discarding = undefined;
-						busy = false;
-					}
+					if (active) busy = false;
 				}
 			};
+			readRecoveryPreview = (entry) => drafts.preview(entry);
 
 			function hasLiveWork({ target }: HostEditorState) {
 				if (activePointers.size) return true;
@@ -848,20 +940,20 @@
 			};
 
 			recover = async (entry) => {
-				if (busy || dirty || entry.stale || !active) return;
+				if (busy || !active) throw new Error(t('imageEditor.unified.recoveryBusy'));
+				if (entry.stale) throw new Error(t('imageEditor.unified.draftConflict'));
 				const before = controller.getState();
-				if (hasLiveWork(before)) return;
-				host.inert = true;
+				if (dirty || hasLiveWork(before)) throw new Error(t('imageEditor.unified.recoveryBlocked'));
 				busy = restoring = true;
 				feedback = '';
 				try {
 					await pending;
-					if (!active) return;
+					if (!active) throw new DOMException('Editor closed', 'AbortError');
 					const restored = await drafts.resume(binding, entry);
 					const recoverable = active && (await drafts.recoverable(restored.ref, binding));
-					if (!active) return;
+					if (!active) throw new DOMException('Editor closed', 'AbortError');
 					const current = controller.getState();
-					// A native commit can arrive while reading storage, even with user input disabled.
+					// Recheck the canvas in case a native commit arrived while reading storage.
 					if (
 						!recoverable ||
 						dirty ||
@@ -891,13 +983,12 @@
 					reconcileDirty();
 					draftSaved = dirty;
 				} catch (failure) {
-					await reportDraftError(failure);
+					await refreshRecoveries().catch(() => {});
+					throw new Error(displayMessage(errorMessage(failure)));
 				} finally {
 					if (active) {
-						host.inert = false;
 						busy = restoring = false;
 						if (!draftSaved) autosave();
-						host.focus();
 					}
 				}
 			};
@@ -946,7 +1037,10 @@
 					)
 						throw unavailable();
 					if (!checkpoint && (edits.length || Object.keys(jointDrafts).length)) {
-						ref = await drafts.write(binding, { edits, joints: jointDrafts }, ref);
+						ref = await writeRecovery(
+							{ edits, joints: jointDrafts },
+							c.sameState(captured.token, c.getState().token)
+						);
 						draftVersion = version;
 						publication = crypto.randomUUID();
 						checkpoint = drafts.checkpoint(ref, publication);
@@ -1155,18 +1249,6 @@
 		onconfirm={close}
 	>
 		<p>{t('common.discardChangesBody')}</p>
-	</ConfirmDialog>
-{/if}
-
-{#if discarding}
-	<ConfirmDialog
-		title={t('common.discardChangesTitle')}
-		action={t('common.discard')}
-		{busy}
-		oncancel={() => (discarding = undefined)}
-		onconfirm={() => discarding && void discard(discarding)}
-	>
-		<p>{t('imageEditor.unified.discardDraftBody')}</p>
 	</ConfirmDialog>
 {/if}
 

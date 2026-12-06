@@ -17131,21 +17131,24 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await documentMenu.click();
 	const [frameDownload] = await Promise.all([
 		page.waitForEvent('download'),
-		editor.getByRole('menuitem', { name: 'Download current frame PNG' }).click()
+		editor.getByRole('menuitem', { name: 'Download current frame as PNG' }).click()
 	]);
 	expect(frameDownload.suggestedFilename()).toBe('Adventurer copy - Walk - East - 1.png');
 	const framePng = await decodePngBytes(readFileSync((await frameDownload.path())!));
 	expect(framePng.data.some((value, i) => i % 4 === 3 && value !== 0)).toBe(true);
 	await documentMenu.click();
+	await editor.getByRole('menuitem', { name: 'Recover work…' }).click();
+	const recovery = editor.getByRole('dialog', { name: 'Recover work' });
+	const stale = recovery.getByRole('radio', { name: /Out of date/ }).first();
+	await stale.check();
+	await expect(recovery.getByRole('button', { name: 'Recover', exact: true })).toBeDisabled();
+	await recovery.getByRole('button', { name: 'Discard…', exact: true }).click();
 	await editor
-		.getByText(/^Discard out-of-date draft/)
-		.first()
+		.getByRole('dialog', { name: 'Discard changes?' })
+		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?' })
-		.getByRole('button', { name: 'Discard' })
-		.click();
-	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+	await recovery.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(recovery).toBeHidden();
 	const walkSwordHashes = (dx: number) =>
 		editor.evaluate(async (node, dx) => {
 			const { translate } = (await import(
@@ -17345,6 +17348,29 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await canvas.press('Control+Shift+z');
 	await expect.poll(async () => (await editorStatus()).undo).toBe('Adjust joint');
 	await expect(save).toHaveAccessibleDescription(draftSaved);
+	// Recoverable artwork stores a bounded preview for the same persisted revision.
+	await expect
+		.poll(() =>
+			page.evaluate(async (id) => {
+				const db = (await import(
+					'/src/lib/store/db.ts' as string
+				)) as typeof import('../../src/lib/store/db.ts');
+				const bucket = await db.get<{ drafts: { preview?: Blob; edits: unknown[] }[] }>(
+					'projects',
+					'dress-unified-frame-editor:' + id
+				);
+				const preview = bucket?.drafts.find(
+					(draft) => draft.edits.length && draft.preview
+				)?.preview;
+				if (!preview) return;
+				const bytes = new DataView(await preview.arrayBuffer());
+				return {
+					type: preview.type,
+					bounded: Math.max(bytes.getUint32(16), bytes.getUint32(20)) <= 192
+				};
+			}, fixture.id)
+		)
+		.toEqual({ type: 'image/png', bounded: true });
 
 	// Native compact chrome leaves the save control reachable at both phone sizes. Use Chromium
 	// touch input so the platform owns real pointer capture during pinch and cancellation.
