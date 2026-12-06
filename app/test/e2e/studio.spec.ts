@@ -1304,6 +1304,15 @@ test('Library deletes local work only after confirmation and offers a backup fir
 	expect(await saved()).toEqual(original);
 	await other.close();
 	await third.close();
+	// Chromium can finish closing a page before releasing its shared storage lock.
+	await expect
+		.poll(() =>
+			page.evaluate(async () => {
+				const { held } = await navigator.locks.query();
+				return held?.filter(({ name }) => name === 'pixeldoll-storage').length;
+			})
+		)
+		.toBe(1);
 	await deleteButton.press('Enter');
 	await expect(confirmDelete).toBeFocused();
 	const reloaded = page.waitForEvent('load');
