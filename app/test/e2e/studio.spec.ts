@@ -16989,6 +16989,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	);
 	const opener = details.getByRole('button', { name: 'Adjust alignment', exact: true });
 	await expect(opener).toHaveText('Adjust alignment');
+	const documentTimeOrigin = await page.evaluate(() => performance.timeOrigin);
 	await opener.press('Enter');
 	const dialog = page.getByRole('dialog', { name: /^Image editor/ });
 	const editor = dialog.locator('pixiful-editor');
@@ -17037,6 +17038,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 			});
 	};
 	await expect(facingLabel()).toHaveText('East');
+	expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentTimeOrigin);
 	await expectFullscreen();
 	await expect(close).toBeInViewport();
 	for (const control of [close, artwork, facing])

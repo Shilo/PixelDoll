@@ -253,6 +253,8 @@ export default defineConfig(({ command, mode }) => {
 		},
 		base: './', // ponytail: relative base so GitHub Pages subpath just works
 		envDir: false, // never load .env files: nothing reaches import.meta.env, in any mode
+		// Pixiful ships native ESM. Late discovery of the editor entry would reload the dev tab using its version leaf.
+		optimizeDeps: { exclude: ['pixiful', 'pixiful/version'] },
 		plugins: [
 			svelte(),
 			devTools(),
