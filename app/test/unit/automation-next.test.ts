@@ -256,6 +256,14 @@ test('a dry run of a request that already started follows it instead of starting
 			args: { ids: ['paid:1'], waitSeconds: 25 }
 		}
 	]);
+	const finished = nextSteps(
+		'create_item',
+		{ characterId: 'rig-1', slot: 'head', prompt: 'hat', dryRun: true },
+		{ dryRun: true, existingActivityId: 'paid:1', pendingReceipt: { outcome: 'saved' } },
+		all
+	);
+	expect(finished[0].why).toContain('another copy');
+	expect(finished[0].why).not.toContain('do not start');
 });
 
 test('running work from an earlier connection is waited for, never taken over or restarted', () => {

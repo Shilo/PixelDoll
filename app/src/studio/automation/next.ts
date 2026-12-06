@@ -1,6 +1,6 @@
 // The usual next tools after a result, with the ids to pass, so a small model can follow a workflow without guessing.
 // Pure: reads only the tool name, its arguments and its result data.
-import type { Json, ToolResult } from './contract.ts';
+import { ALREADY_FINISHED, finishedOutcome, type Json, type ToolResult } from './contract.ts';
 
 export interface NextStep {
 	tool: string;
@@ -198,14 +198,18 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		];
 	// The same request already started (a lost reply, then a new dry run): follow it, never buy it again.
 	const existing = str(data.existingActivityId);
-	if (existing && data.dryRun === true)
+	if (existing && data.dryRun === true) {
+		const finished = isData(data.pendingReceipt) && finishedOutcome(data.pendingReceipt.outcome);
 		return [
 			{
 				tool: 'get_activity',
-				why: 'This exact request already started. Follow it here; do not start it again.',
+				why: finished
+					? ALREADY_FINISHED
+					: 'This exact request already started. Follow it here; do not start it again.',
 				args: { ids: [existing], waitSeconds: WAIT_SECONDS }
 			}
 		];
+	}
 	if (data.dryRun !== true || typeof data.maxGenerations !== 'number') return [];
 	return [
 		...(has('request_budget')

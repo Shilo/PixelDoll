@@ -39,7 +39,9 @@ import { jobError } from '../jobError.ts';
 import {
 	AgentError,
 	checkAbort,
+	ALREADY_FINISHED,
 	cleanClientName,
+	finishedOutcome,
 	SENT_CHARGE_NOTE,
 	WORK_ADMISSION_ACTION,
 	WorkAdmissionError,
@@ -729,10 +731,18 @@ async function startedEarlier(fingerprint: string, owner: string) {
 			!(recent && ['created', 'saved', 'review', 'stopped'].includes(current.outcome))
 		)
 			continue;
+		const pendingReceipt = { outcome: current.outcome, startedAt: current.startedAt };
+		if (finishedOutcome(current.outcome))
+			return {
+				existingActivityId: current.activityId,
+				pendingReceipt,
+				requestId: crypto.randomUUID(),
+				nextAction: ALREADY_FINISHED
+			};
 		const replays = !!row.requestId && (row.owner === owner || row.replayByRequestId === true);
 		return {
 			existingActivityId: current.activityId,
-			pendingReceipt: { outcome: current.outcome, startedAt: current.startedAt },
+			pendingReceipt,
 			...(replays && { requestId: row.requestId }),
 			nextAction: ALREADY_STARTED
 		};

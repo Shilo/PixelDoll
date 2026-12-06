@@ -304,6 +304,19 @@ test('rig setup recovers the saved activity without running a new setup', async 
 		});
 	});
 	expect(fixture.start).toHaveBeenCalledOnce();
+	// Finished work is not restarted by replay: another copy needs the fresh id the dry run offers.
+	const { data: again } = await paidTools.setup_character_rig(
+		{ characterId: 'rig-fixture', dryRun: true },
+		signal(),
+		'client-a'
+	);
+	expect(again).toMatchObject({
+		existingActivityId: activityId,
+		pendingReceipt: { outcome: 'saved' },
+		requestId: expect.stringMatching(UUID_V4),
+		nextAction: expect.stringContaining('another copy')
+	});
+	expect((again as { requestId: string }).requestId).not.toBe(input.requestId);
 });
 
 test('late rig setup admission reports the blocker on its unpaid receipt', async () => {
