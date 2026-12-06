@@ -1,28 +1,150 @@
 import { expect, test, vi } from 'vitest';
 import { mcpResult } from '../../src/desktop/mcp-result.ts';
 import { encodeSheet, type Evidence } from '../../src/studio/automation/evidence.ts';
+import { imageDelivery, smallerRequest } from '../../src/studio/automation/imageDelivery.ts';
 
 vi.mock('../../src/studio/automation/evidence.ts', () => ({ encodeSheet: vi.fn() }));
 
-test('reports an image encoding failure separately from a size-based omission', async () => {
-	const image: Evidence = {
+const image: Evidence = {
+	label: 'Preview',
+	width: 1,
+	height: 1,
+	scale: 1,
+	page: {
 		label: 'Preview',
-		width: 1,
-		height: 1,
-		scale: 1,
-		page: {
-			label: 'Preview',
-			kind: 'frames',
-			axes: { rows: 'frame', columns: 'direction' },
-			rows: [],
-			columns: [],
-			crop: { x: 0, y: 0, w: 1, h: 1 },
-			scale: 1
-		}
-	};
+		kind: 'frames',
+		axes: { rows: 'frame', columns: 'direction' },
+		rows: [],
+		columns: [],
+		crop: { x: 0, y: 0, w: 1, h: 1 },
+		scale: 1
+	}
+};
+
+test('reports an image encoding failure separately from a size-based omission', async () => {
 	vi.mocked(encodeSheet).mockRejectedValueOnce(new Error('Internal encoder details'));
-	const result = await mcpResult({ data: { characterId: 'rig-demo' }, images: [image] });
+	const result = await mcpResult(
+		{ data: { characterId: 'rig-demo' }, images: [image] },
+		{ name: 'render_frames', arguments: { move: 'walk' } }
+	);
 	expect(result.isError).toBe(true);
 	expect(JSON.stringify(result)).toContain('imageEncodingFailed');
 	expect(JSON.stringify(result)).not.toContain('Internal encoder details');
+});
+
+/** A Move review sheet: rows are directions, columns are frames, as render_frames draws them. */
+const review = (scale: number, directions: string[], frames: number[]): Evidence => ({
+	label: 'Hero: walk review',
+	width: 1,
+	height: 1,
+	scale,
+	page: {
+		label: 'Hero: walk review',
+		kind: 'frames',
+		axes: { rows: 'direction', columns: 'frame' },
+		rows: directions.map((label) => ({ label, cells: [] })),
+		columns: frames.map(String),
+		crop: { x: 0, y: 0, w: 1, h: 1 },
+		scale
+	}
+});
+const reviewRequest = {
+	name: 'render_frames',
+	arguments: { characterId: 'rig-hero', move: 'walk', review: true, imageIndex: 0 }
+};
+
+test('names a smaller request for the same review: scale first, then frames, then directions', () => {
+	const target = { characterId: 'rig-hero', move: 'walk', review: true };
+	const all = ['south', 'east', 'north', 'west'];
+	expect(smallerRequest(reviewRequest, review(4, all, [0, 1, 2, 3]), 0.25)).toEqual({
+		tool: 'render_frames',
+		arguments: { ...target, scale: 2 }
+	});
+	expect(smallerRequest(reviewRequest, review(1, all, [0, 1, 2, 3, 4, 5]), 0.5)).toEqual({
+		tool: 'render_frames',
+		arguments: { ...target, frames: [0, 1, 2] }
+	});
+	expect(smallerRequest(reviewRequest, review(1, all, [3]), 0.1)).toEqual({
+		tool: 'render_frames',
+		arguments: { ...target, directions: ['south'] }
+	});
+	expect(smallerRequest(reviewRequest, review(1, ['south'], [3]), 0.1)).toBeNull();
+	// review_stopped_move takes neither scale nor frames: it pages with frameOffset instead.
+	expect(
+		smallerRequest({ name: 'review_stopped_move', arguments: {} }, review(4, all, [0, 1]), 0.1)
+	).toBeNull();
+});
+
+test('reports delivered, partial and omitted sheets with paging and text-only transports', () => {
+	const sheets = [review(2, ['south'], [0, 1]), review(2, ['east'], [0, 1])];
+	const data = { evidence: [{}, {}, {}] };
+	const request = { name: 'render_frames', arguments: { move: 'walk' } };
+	expect(
+		imageDelivery({ request, data, images: sheets, delivered: 1, reason: 'one_image_per_response' })
+	).toMatchObject({
+		status: 'partial',
+		delivered: 1,
+		produced: 2,
+		pageCount: 3,
+		imageIndex: 0,
+		nextImageIndex: 1,
+		reason: 'one_image_per_response',
+		retry: null
+	});
+	expect(
+		imageDelivery({
+			request: { ...request, arguments: { move: 'walk', imageIndex: 2 } },
+			data,
+			images: sheets.slice(0, 1),
+			delivered: 1
+		})
+	).toMatchObject({ status: 'delivered', imageIndex: 2, nextImageIndex: null, reason: null });
+	const webmcp = imageDelivery({
+		request,
+		data,
+		images: sheets,
+		delivered: 0,
+		reason: 'text_only_transport'
+	});
+	expect(webmcp).toMatchObject({
+		status: 'omitted',
+		delivered: 0,
+		nextImageIndex: null,
+		retry: null
+	});
+	expect(webmcp.note).toMatch(/text only/);
+	expect(
+		imageDelivery({
+			request,
+			data,
+			images: sheets,
+			delivered: 0,
+			reason: 'size_limit',
+			fraction: 0.3
+		})
+	).toMatchObject({
+		status: 'omitted',
+		reason: 'size_limit',
+		retry: { tool: 'render_frames', arguments: { move: 'walk', scale: 1 } }
+	});
+});
+
+test('a sheet too large for the response is omitted in the primary result with a smaller request', async () => {
+	vi.mocked(encodeSheet).mockResolvedValueOnce('a'.repeat(200 * 1024));
+	const result = await mcpResult(
+		{ data: { characterId: 'rig-hero', evidence: [{}] }, images: [review(4, ['south'], [0, 1])] },
+		reviewRequest
+	);
+	expect(result.isError).toBeUndefined();
+	expect(result.content).toHaveLength(1);
+	const primary = JSON.parse((result.content[0] as { text: string }).text);
+	expect(primary).toMatchObject({
+		characterId: 'rig-hero',
+		imageDelivery: {
+			status: 'omitted',
+			delivered: 0,
+			reason: 'size_limit',
+			retry: { tool: 'render_frames', arguments: { move: 'walk', review: true, scale: 2 } }
+		}
+	});
 });

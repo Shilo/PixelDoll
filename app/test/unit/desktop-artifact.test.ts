@@ -136,7 +136,9 @@ test('folder delivery binds the chosen grant to the verified ZIP write without a
 		characterId: 'saved',
 		engine: 'godot',
 		hasNotes: true,
-		...receipt
+		...receipt,
+		delivery: 'verified',
+		package: 'normal'
 	});
 });
 
@@ -188,7 +190,10 @@ test('folder export recovers the original ZIP result without rebuilding the char
 		result: 'recovery_saved',
 		engine: 'godot',
 		characterId: 'saved',
-		requestId: id
+		requestId: id,
+		delivery: 'verified',
+		package: 'recovery',
+		packageNote: expect.stringContaining('recovered artwork only')
 	});
 });
 
@@ -263,7 +268,9 @@ test('ZIP reports the picked filename only after the staged write closes', async
 			engine: 'godot',
 			filename: 'user-selected',
 			sizeBytes: 4,
-			hasNotes: true
+			hasNotes: true,
+			delivery: 'verified',
+			package: 'normal'
 		}
 	});
 	expect(write).toHaveBeenCalledWith(archive.bytes);
@@ -339,7 +346,9 @@ test('scoped ZIPs validate stored IDs and use the requested character snapshot f
 			result: 'saved',
 			characterId,
 			[key]: id,
-			filename: 'user-selected'
+			filename: 'user-selected',
+			delivery: 'verified',
+			package: 'normal'
 		});
 	}
 });
@@ -353,7 +362,11 @@ test('recovery is reported as artwork only and a failed close discards staged by
 	await vi.waitFor(() => expect(prompt).toBeDefined());
 	expect(prompt).toHaveProperty('recovery', true);
 	chooseFile();
-	expect((await recovery).data).toMatchObject({ result: 'recovery_saved' });
+	expect((await recovery).data).toMatchObject({
+		result: 'recovery_saved',
+		delivery: 'verified',
+		package: 'recovery'
+	});
 
 	close.mockRejectedValue(new DOMException('private path', 'NotAllowedError'));
 	prompt = undefined;

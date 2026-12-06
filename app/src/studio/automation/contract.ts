@@ -77,7 +77,8 @@ export class AgentError extends Error {
 }
 
 export const MOVE_ADMISSION_ACTION = {
-	stopped_work: 'Ask the user to resume or dismiss the stopped Move in Studio.',
+	stopped_work:
+		'Ask the user to resume or dismiss the stopped Move in Studio. If this AI app started it before reconnecting, request_operation_control can let this connection manage it.',
 	move_review: 'Ask the user to resolve the pending Move repair review in Studio.',
 	busy: 'Wait for Studio’s Move to finish before pricing new work.'
 } as const;

@@ -39,7 +39,7 @@
 	);
 
 	onMount(() => {
-		void refreshBalance();
+		if (!approval.control) void refreshBalance();
 	});
 	function respond(approved: boolean) {
 		if (answered || (approved && blocked)) return;
@@ -49,51 +49,65 @@
 </script>
 
 <ConfirmDialog
-	title={t(approval.singleUse ? 'desktop.approveRequestTitle' : 'desktop.approveTitle')}
-	action={t('desktop.approve', { gens })}
+	title={t(
+		approval.control
+			? 'desktop.controlTitle'
+			: approval.singleUse
+				? 'desktop.approveRequestTitle'
+				: 'desktop.approveTitle'
+	)}
+	action={approval.control ? t('desktop.controlAllow') : t('desktop.approve', { gens })}
 	cancel={t('common.cancel')}
 	{blocked}
 	onconfirm={() => respond(true)}
 	oncancel={() => respond(false)}
 >
-	<div class="approval-details">
-		<p>{t('desktop.requestFrom', { app })}</p>
-		<p class="purpose">
-			{#if !approval.singleUse}<strong>{t('desktop.purposeProvided')}</strong>{/if}
-			<bdi>{displayNestedMessage(approval.purpose)}</bdi>
-		</p>
-		{#if !approval.singleUse}<p>{t('desktop.budgetScope', { app })}</p>{/if}
-		{#if approval.usd !== undefined}
-			<p>
-				{t('desktop.usdEstimate', {
-					usd: formatNumber(approval.usd, {
-						style: 'currency',
-						currency: 'USD',
-						maximumFractionDigits: 2
-					})
-				})}
-			</p>
-		{/if}
-		<div class="spending">
-			<PixelLabUsage detailed />
-			{#if approvedToday > 0}
-				<p>{t('desktop.approvedForAiToday', { gens: formatNumber(approvedToday) })}</p>
-			{/if}
-			{#if approval.autoApproval?.blocked}
-				<p>{t('desktop.autoApprovalBlocked')}</p>
-			{/if}
-			{#if canOptIn}
-				<div class="auto-approval">
-					<label class="bu-check">
-						<input type="checkbox" bind:checked={optIn} aria-describedby="{id}-scope" />
-						<strong>{t('desktop.autoApproveFuture')}</strong>
-					</label>
-					<p id="{id}-scope" class="bu-small">{t('desktop.autoApproveScope')}</p>
-					{#if optIn}<DailyLimitField bind:value={limitInput} />{/if}
-				</div>
-			{/if}
+	{#if approval.control}
+		<div class="approval-details">
+			<p>{t('desktop.requestFrom', { app })}</p>
+			<p class="purpose"><bdi>{displayNestedMessage(approval.purpose)}</bdi></p>
+			<p>{t('desktop.controlScope', { app })}</p>
 		</div>
-	</div>
+	{:else}
+		<div class="approval-details">
+			<p>{t('desktop.requestFrom', { app })}</p>
+			<p class="purpose">
+				{#if !approval.singleUse}<strong>{t('desktop.purposeProvided')}</strong>{/if}
+				<bdi>{displayNestedMessage(approval.purpose)}</bdi>
+			</p>
+			{#if !approval.singleUse}<p>{t('desktop.budgetScope', { app })}</p>{/if}
+			{#if approval.usd !== undefined}
+				<p>
+					{t('desktop.usdEstimate', {
+						usd: formatNumber(approval.usd, {
+							style: 'currency',
+							currency: 'USD',
+							maximumFractionDigits: 2
+						})
+					})}
+				</p>
+			{/if}
+			<div class="spending">
+				<PixelLabUsage detailed />
+				{#if approvedToday > 0}
+					<p>{t('desktop.approvedForAiToday', { gens: formatNumber(approvedToday) })}</p>
+				{/if}
+				{#if approval.autoApproval?.blocked}
+					<p>{t('desktop.autoApprovalBlocked')}</p>
+				{/if}
+				{#if canOptIn}
+					<div class="auto-approval">
+						<label class="bu-check">
+							<input type="checkbox" bind:checked={optIn} aria-describedby="{id}-scope" />
+							<strong>{t('desktop.autoApproveFuture')}</strong>
+						</label>
+						<p id="{id}-scope" class="bu-small">{t('desktop.autoApproveScope')}</p>
+						{#if optIn}<DailyLimitField bind:value={limitInput} />{/if}
+					</div>
+				{/if}
+			</div>
+		</div>
+	{/if}
 	{#snippet actionButton(label, disabled, activate)}
 		<button type="button" class="bu-btn" data-variant="primary" {disabled} onclick={activate}>
 			{label}

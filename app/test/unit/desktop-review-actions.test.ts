@@ -48,6 +48,8 @@ const candidate = {
 } as unknown as MoveCandidate;
 
 const signal = () => new AbortController().signal;
+// Every decision states that a matching candidateId proves its checks, never a visual review.
+const basis = expect.objectContaining({ candidateMatched: true, visualReview: 'not_confirmed' });
 
 beforeEach(() => {
 	vi.resetAllMocks();
@@ -75,7 +77,7 @@ test('accepts only the unsaved review draft on the explicitly named character', 
 	expect(studio.acceptGen).not.toHaveBeenCalled();
 	studio.acceptGen.mockResolvedValue(true);
 	await expect(reviewActions.accept_draft(args, signal())).resolves.toEqual({
-		data: { saved: true, itemId: 'draft-one', characterId: 'rig-one' }
+		data: { saved: true, itemId: 'draft-one', characterId: 'rig-one', basis }
 	});
 	expect(studio.acceptGen).toHaveBeenCalledWith(gen, false, undefined, true, {
 		draft: gen.draft,
@@ -201,7 +203,7 @@ test('discard propagates Studio concurrency refusal and refreshes only a success
 	await expect(reviewActions.discard_move(args, signal())).rejects.toMatchObject({ code: 'busy' });
 	expect(studio.refreshMoveReviews).not.toHaveBeenCalled();
 	await expect(reviewActions.discard_move(args, signal())).resolves.toEqual({
-		data: { ...args, outcome: 'discarded' }
+		data: { ...args, basis, outcome: 'discarded' }
 	});
 	expect(studio.saveReviewedMove).toHaveBeenLastCalledWith('rig-one', candidate, false);
 	expect(studio.refreshMoveReviews).toHaveBeenCalledWith('rig-one');
@@ -225,7 +227,7 @@ test('accepting a move quotes equipment without interrupting a character switch'
 	studio.loadProject.mockResolvedValue({ rec: { manifest }, project: { images } });
 	studio.clipItemOffer.mockImplementation((_m, item) => (item === 'hat' ? { specs: [{}] } : null));
 	await expect(reviewActions.accept_move(args, signal())).resolves.toEqual({
-		data: { ...args, outcome: 'saved', equipmentToPose: ['hat'] }
+		data: { ...args, basis, outcome: 'saved', equipmentToPose: ['hat'] }
 	});
 	expect(studio.saveReviewedMove).toHaveBeenCalledWith('rig-one', candidate, true);
 	expect(studio.openProject).not.toHaveBeenCalled();
