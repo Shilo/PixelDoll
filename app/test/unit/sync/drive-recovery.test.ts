@@ -551,4 +551,7 @@ it('recovers both revisions from divergent copies of one device heads file', asy
 	node.parents = parents;
 	node.name = 'unrelated.json';
 	expect(await open().get(alias.path)).toBeNull();
+	fake.nodes.delete(id);
+	fake.trash(fake.nodes.get(parents[0]!)!.parents[0]!);
+	await expect(reader.get(alias.path)).rejects.toBeInstanceOf(RootMissingError);
 });

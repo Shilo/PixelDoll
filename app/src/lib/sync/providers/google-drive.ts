@@ -483,8 +483,11 @@ export class GoogleDrive implements Provider {
 			this.files.delete(path);
 		}
 		const { dir, name } = split(path);
-		if (dir.startsWith('devices/') && isSyncFile(dir) && /^[\w-]+$/.test(name))
-			return this.downloadAlternateHead(dir, name);
+		if (dir.startsWith('devices/') && isSyncFile(dir) && /^[\w-]+$/.test(name)) {
+			const bytes = await this.downloadAlternateHead(dir, name);
+			if (!bytes) await this.checkRoot();
+			return bytes;
+		}
 		const match = pick(await this.lookup(path), path);
 		if (!match) return null;
 		const bytes = await this.download(match.id);
