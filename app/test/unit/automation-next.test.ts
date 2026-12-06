@@ -258,9 +258,11 @@ test('a review another connection owns points to control, and control leads to t
 
 test('a saved item poses on the moves it lacks with real ids, then more pieces, then export', () => {
 	const missingCoverage = [
-		{ itemId: 'hat', moveId: 'walk', directions: ['south'] },
-		{ itemId: 'cape', moveId: 'walk', directions: ['south'] },
-		{ itemId: 'hat', moveId: 'attack', directions: ['east'] }
+		{ itemId: 'hat', moveId: 'walk', directions: ['south'], fixable: 'pose' },
+		{ itemId: 'cape', moveId: 'walk', directions: ['south'], fixable: 'pose' },
+		{ itemId: 'hat', moveId: 'attack', directions: ['east'], fixable: 'pose' },
+		// The body has no jump frames facing north: posing cannot fill it, so it is not a pose step.
+		{ itemId: 'hat', moveId: 'jump', directions: ['north'], fixable: 'bodyMissing' }
 	];
 	const steps = nextSteps(
 		'accept_draft',
@@ -379,16 +381,28 @@ test('a saved item is inspected by itemId, since no draft is left to accept', ()
 		expect.objectContaining({
 			tool: 'inspect_item',
 			args: { characterId: 'rig-1', itemId: 'winter_trousers' },
-			why: expect.stringContaining('worn automatically')
+			why: expect.stringContaining('worn if its slot was empty')
 		})
 	]);
 });
 
 test('an export with missing item frames prices posing them; Desktop exports name their verified delivery', () => {
 	const missingCoverage = [
-		{ itemId: 'cloak', item: 'Winter cloak', moveId: 'walk', directions: ['south'] },
-		{ itemId: 'cloak', item: 'Winter cloak', moveId: 'jump', directions: ['north'] },
-		{ itemId: 'hat', item: 'Hat', moveId: 'walk', directions: ['east'] }
+		{
+			itemId: 'cloak',
+			item: 'Winter cloak',
+			moveId: 'walk',
+			directions: ['south'],
+			fixable: 'pose'
+		},
+		{
+			itemId: 'cloak',
+			item: 'Winter cloak',
+			moveId: 'jump',
+			directions: ['north'],
+			fixable: 'pose'
+		},
+		{ itemId: 'hat', item: 'Hat', moveId: 'walk', directions: ['east'], fixable: 'pose' }
 	];
 	const steps = nextSteps(
 		'export_character',
@@ -401,7 +415,7 @@ test('an export with missing item frames prices posing them; Desktop exports nam
 		{ characterId: 'rig-1', itemId: 'cloak', moveId: 'jump', dryRun: true }
 	]);
 	// The third gap is not a step, but the agent learns it exists.
-	expect(steps[0].why).toContain('1 more gap is in missingCoverage');
+	expect(steps[1].why).toContain('1 more gap is in missingCoverage');
 	expect(nextSteps('export_character', {}, { result: 'saved', characterId: 'rig-1' }, all)).toEqual(
 		[]
 	);
@@ -418,6 +432,115 @@ test('an export with missing item frames prices posing them; Desktop exports nam
 	)?.why;
 	expect(why).toMatch(/godot.*unity/);
 	expect(why).toContain('the user named');
+});
+
+test('an export gap names the tool that can fill it: pose, remake or the body move', () => {
+	const missingCoverage: Json[] = [
+		{
+			itemId: 'cape_red',
+			item: 'Red cape',
+			moveId: 'punch',
+			directions: ['south'],
+			fixable: 'remake',
+			slot: 'back',
+			prompt: 'a red cape'
+		},
+		{
+			itemId: 'cape_red',
+			item: 'Red cape',
+			moveId: 'punch',
+			directions: ['east'],
+			fixable: 'bodyMissing'
+		},
+		{ itemId: 'hood', item: 'Hood', moveId: 'punch', directions: ['east'], fixable: 'bodyMissing' }
+	];
+	const steps = nextSteps(
+		'export_character',
+		{},
+		{ result: 'saved', characterId: 'rig-1', missingCoverage },
+		all
+	);
+	expect(tools(steps)).toEqual(['create_item', 'add_move']);
+	expect(steps[0]).toMatchObject({
+		args: {
+			characterId: 'rig-1',
+			slot: 'back',
+			prompt: 'a red cape',
+			name: 'Red cape',
+			dryRun: true
+		},
+		why: expect.stringContaining('no saved design')
+	});
+	// One body gap per move, however many items it hides.
+	expect(steps[1]).toMatchObject({
+		args: { characterId: 'rig-1', redraw: 'punch', dryRun: true },
+		why: expect.stringContaining('The body itself has no punch frames facing east')
+	});
+});
+
+test('a saved item that is not worn is put on before its moves are posed', () => {
+	const steps = nextSteps(
+		'inspect_item',
+		{ characterId: 'rig-1', itemId: 'hood_2' },
+		{ id: 'hood_2', characterId: 'rig-1', worn: false },
+		all
+	);
+	expect(steps[1]).toEqual(
+		expect.objectContaining({
+			tool: 'set_outfit',
+			args: { characterId: 'rig-1', wear: ['hood_2'] }
+		})
+	);
+	expect(
+		tools(
+			nextSteps(
+				'inspect_item',
+				{ characterId: 'rig-1', itemId: 'hood' },
+				{ id: 'hood', characterId: 'rig-1', worn: true },
+				all
+			)
+		)
+	).not.toContain('set_outfit');
+});
+
+test('a character without a measured rig prices setup before held items and posing', () => {
+	const setup = expect.objectContaining({
+		tool: 'setup_character_rig',
+		args: { characterId: 'rig-1', dryRun: true }
+	});
+	const open = { id: 'rig-1', editable: true, open: true };
+	expect(
+		nextSteps('inspect_character', {}, { ...open, rigSetup: { hasMeasuredRig: false } }, all)[0]
+	).toEqual(setup);
+	expect(
+		tools(nextSteps('inspect_character', {}, { ...open, rigSetup: { hasMeasuredRig: true } }, all))
+	).not.toContain('setup_character_rig');
+	// A held item's dry run that needs the rig names setup first, before the start.
+	const dryRun = {
+		dryRun: true,
+		maxGenerations: 4,
+		quote: 'q',
+		requestId: 'r',
+		warnings: ['held'],
+		rigSetupFirst: { tool: 'setup_character_rig', generations: 0.75 }
+	};
+	const steps = nextSteps(
+		'create_item',
+		{ characterId: 'rig-1', slot: 'main_hand', prompt: 'a bow', dryRun: true },
+		dryRun,
+		all
+	);
+	expect(steps[0]).toEqual(setup);
+	expect(tools(steps)).toContain('create_item');
+	// The new character's step says why setup comes next.
+	expect(
+		nextSteps(
+			'get_activity',
+			{},
+			{ agentWork: [receipt({ kind: 'character', outcome: 'created' })] },
+			all
+		)[0].why
+	).toContain('setup_character_rig');
 });
 
 test('a kept move prices posing its first item, names the rest and ends with export', () => {

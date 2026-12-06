@@ -769,6 +769,9 @@ const startView = async (
 });
 
 const RECENT_START_MS = 30 * 60_000;
+// Agents ended turns with work at 13%: the start is not the result.
+const KEEP_FOLLOWING =
+	'Started, not finished. Keep calling get_activity with this activityId until its outcome settles (created, saved, review, failed, canceled or stopped). Do not end your turn or tell the user it is done while it runs.';
 const ALREADY_STARTED =
 	'This exact request already started. Follow get_activity with existingActivityId instead of starting again; if you start it anyway, use this requestId so it replays.';
 
@@ -1131,7 +1134,11 @@ function handler(
 			console.error('PixelDoll paid work stopped. Check its activity receipt.')
 		);
 		return {
-			data: { ...publicReceipt(receipt), budget: budgetView(scope || undefined) }
+			data: {
+				...publicReceipt(receipt),
+				budget: budgetView(scope || undefined),
+				nextAction: KEEP_FOLLOWING
+			}
 		};
 	};
 }

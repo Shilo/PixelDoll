@@ -436,6 +436,31 @@
 		}
 	},
 	{
+		"name": "make_frame_room",
+		"title": "Make room in the frame",
+		"description": "Free, no generations. Studio's Make room for the open saved character: enlarges the frame or moves the art so moves have room below the feet, saved as one step that undo reverts. Use it when an add_move dry run warns that the move may step past the frame, then price the move again. changed false means it already has room.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "set_item_follow",
 		"title": "Set how an item follows its joint",
 		"description": "Set how an accepted, fitted Wardrobe item on the open saved character fills missing frames. Read follow in inspect_character.items or inspect_item. A null follow means the item has no editable follow rule. Category uses the category default. Off hides the item in views with missing frames, move follows the joint's position, and turn also follows its angle. Choosing the category default clears the override.",
@@ -1420,7 +1445,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the move in prompt. Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Then use render_frames with review true before accept_move or discard_move with its candidateId.",
+		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the body motion in prompt (\"draws back the right arm\", not the bow). Use pose_equipment separately to fit gear onto a saved Move. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Then use render_frames with review true before accept_move or discard_move with its candidateId.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1437,7 +1462,7 @@
 				},
 				"prompt": {
 					"type": "string",
-					"description": "What the move does. Alone: a described new move, named from its first words. With action or redraw: replaces the template or saved text.",
+					"description": "What the body does: describe the body motion only and never name worn or held items (a sword, a bow), which would be painted into the body; pose them with pose_equipment. Alone: a described new move, named from its first words. With action or redraw: replaces the template or saved text.",
 					"maxLength": 500
 				},
 				"redraw": {
