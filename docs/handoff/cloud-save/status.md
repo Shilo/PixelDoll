@@ -7,7 +7,7 @@ Updated 2026-12-05. Release verification is on `test/cloud-sync-multidevice`.
 Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
 PixelDoll 2.1.12 enables Google Drive and GitHub on the public site. Dropbox remains disabled while its production application awaits approval. The app uses the verified Google OAuth branding, and both enabled providers passed authenticated smoke tests on the deployed site.
 
-The [owner checklist](owner-checklist.md) tracks the completed rollout and remaining provider checks. Safari and installed iOS are deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
+The [owner checklist](owner-checklist.md) tracks the completed rollout and remaining provider checks. Physical verification on Safari and installed iOS is deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
 ## Production candidate verification on 2026-12-05
 

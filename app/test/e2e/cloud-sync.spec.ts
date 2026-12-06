@@ -593,6 +593,46 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 	await context.close();
 });
 
+test('a phone sign-in that returns to another storage context offers a safe retry', async ({
+	browser
+}) => {
+	const context = await device(browser, new DropboxFake());
+	try {
+		let exchanges = 0;
+		context.on('request', (request) => {
+			if (
+				request.url() === 'https://api.dropboxapi.com/oauth2/token' &&
+				new URLSearchParams(request.postData() ?? '').get('grant_type') === 'authorization_code'
+			)
+				exchanges++;
+		});
+		const page = await context.newPage();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await openStudio(page, '/?code=fake-code&state=from-another-profile');
+		await page.waitForURL((url) => !url.searchParams.has('state') && !url.searchParams.has('code'));
+		const notice = page.locator('.toast');
+		await expect(notice).toContainText(
+			'Sign-in couldn’t finish here. Start again in the browser tab or Home Screen app where you want to connect.'
+		);
+		await notice.getByRole('button', { name: 'Cloud Sync', exact: true }).click();
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
+		expect(exchanges).toBe(0);
+
+		await connectStoredDropbox(page);
+		await openStudio(page, '/?code=fake-code&state=already-connected');
+		await expect(notice).toContainText(
+			'Sign-in couldn’t finish here. Start again in the browser tab or Home Screen app where you want to connect.'
+		);
+		await notice.getByRole('button', { name: 'Cloud Sync', exact: true }).click();
+		await expect(settings.getByText('player@example.com', { exact: true })).toBeVisible();
+		await expect(settings.getByText('Saved to the cloud', { exact: false })).toBeVisible();
+		expect(exchanges).toBe(0);
+	} finally {
+		await context.close();
+	}
+});
+
 test('Google Drive connects and restores the saved character on another device', async ({
 	browser
 }) => {
@@ -897,6 +937,8 @@ test('GitHub team library shares a character between two teammates', async ({ br
 });
 
 test('Export commits a prepared format to a GitHub destination', async ({ browser }) => {
+	// Both exports use the real adapter's one-second spacing between GitHub writes.
+	test.setTimeout(150_000);
 	const github = new GitHubFake();
 	const repo = github.addRepo({
 		owner: 'game-team',

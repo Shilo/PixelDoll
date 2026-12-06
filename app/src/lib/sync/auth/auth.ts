@@ -1,6 +1,7 @@
 // A full-page redirect with PKCE covers OAuth sign-in. Google and GitHub use the D34 token endpoint,
 // which holds their client secrets. Dropbox issues refresh tokens to PKCE clients directly.
 // Only GitHub stores its expiring access token alongside the refresh token, because rotation invalidates both.
+import { LocalizedError } from '../../message.ts';
 import { SYNC_CONFIG, redirectUri } from '../config.ts';
 import type { IndexedSyncStore } from '../core/store.ts';
 import { browserTransport, type Transport } from '../providers/http.ts';
@@ -157,7 +158,10 @@ export async function completeSignIn(
 	if (!state) return undefined;
 	const pending = await kv.take<Pending>(`pending:${state}`);
 	if (!pending)
-		throw new SyncError('failed', 'This sign-in was already finished or was not started here.');
+		throw new LocalizedError(
+			'This sign-in was already finished or was not started here.',
+			'cloudSync.signInContextMissing'
+		);
 	const scope = signInScope(pending.provider);
 	const isCurrent = async () => (await kv.get<string>(latest(scope))) === state;
 	if (!(await isCurrent())) throw new SyncError('failed', SUPERSEDED);

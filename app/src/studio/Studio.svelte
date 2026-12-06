@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ownTabTitle, trackTabGuidance } from './tabGuidance.svelte.ts';
 	import { message } from '../lib/message.ts';
+	import { studioHooks } from '../lib/sync/connection.ts';
 	import { t } from 'svelte-whisper';
 	import './studio.css';
 	import './share.css';
@@ -150,6 +151,15 @@
 				reviewFailedCreate,
 				loadGens
 			};
+		const previousSignInContextMissing = studioHooks.signInContextMissing;
+		studioHooks.signInContextMissing = () => {
+			toast(message('cloudSync.signInContextMissing'), {
+				tone: 'warning',
+				duration: 0,
+				actionLabel: message('cloudSync.title'),
+				action: () => openSettings('cloud', 'cloud-sync')
+			});
+		};
 		const off = initUi();
 		const stopTabGuidance = trackTabGuidance();
 		const stopTrail = installTrail();
@@ -227,6 +237,7 @@
 		return () => {
 			stopReleaseNews?.();
 			stopTabGuidance?.();
+			studioHooks.signInContextMissing = previousSignInContextMissing;
 			off();
 			stopTrail();
 			delete document.documentElement.dataset.app;

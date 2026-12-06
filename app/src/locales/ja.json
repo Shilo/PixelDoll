@@ -4427,6 +4427,7 @@
 		"notConfigured": "このバージョンの PixelDoll では、クラウドへのサインインがまだ設定されていません。",
 		"canceled": "サインインがキャンセルされました",
 		"noDriveAccess": "PixelDoll が Google Drive にファイルを保存するには許可が必要です。もう一度接続し、その許可にチェックを入れたままにしてください。",
+		"signInContextMissing": "ここではログインを完了できませんでした。接続したいブラウザーのタブかホーム画面のアプリで、もう一度ログインしてください。",
 		"locksRequired": "Cloud Sync には Web Locks に対応したブラウザーが必要です。作業内容はこの端末に残ります。",
 		"attention": "クラウド同期の確認が必要です",
 		"status": {

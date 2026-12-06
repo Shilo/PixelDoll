@@ -19,7 +19,7 @@ import { SimProvider } from './providers/sim.ts';
 import { SyncError, type Provider } from './providers/types.ts';
 import { SyncSchedule } from './schedule.ts';
 import { readDownloadedFolder } from './downloaded-folder.ts';
-import { LocalizedError } from '../message.ts';
+import { errorKey, LocalizedError } from '../message.ts';
 import { libraryCharacterExportIds, projectWrites, readCharacters } from '../store/db.ts';
 import { addedCharacterExportId } from '../store/identity.ts';
 import type { StoredProject } from '../store/project.ts';
@@ -469,6 +469,10 @@ async function finishSignIn() {
 		}
 		channel?.postMessage({ connected: true });
 	} catch (error) {
+		if (errorKey(error) === 'cloudSync.signInContextMissing') {
+			studioHooks.signInContextMissing();
+			return;
+		}
 		publish(
 			{ status: 'failed', error: error instanceof Error ? error.message : String(error) },
 			false

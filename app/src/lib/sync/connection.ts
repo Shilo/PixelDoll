@@ -72,5 +72,6 @@ export const studioHooks = {
 	applied: (_ids: string[]) => {},
 	restoredLocalDeletions: (_names: string[]) => {},
 	attention: (_needed: boolean) => {},
-	connected: () => {}
+	connected: () => {},
+	signInContextMissing: () => {}
 };

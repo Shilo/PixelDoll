@@ -187,7 +187,7 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Verify the provider-enabled candidate in an isolated Windows desktop shell using the real WebView2 runtime and Tauri bridge. Regular export opened. All three provider connection buttons and Commit to GitHub were absent. The installed user's application and library stayed untouched.
 - [x] Run the full browser suite against the provider-enabled candidate with the dependency revision that deployment CI resolves. All 546 Chromium cases passed across the full run and focused reruns, as did 13 Firefox and mixed-browser Cloud Sync cases. [Test results](status.md#production-candidate-verification-on-2026-12-05)
 - [x] Verify the installed Windows PixelDoll 0.1.0 app in an isolated WebView2 profile. Its bundled app opened local Export and hid cloud provider sign-in and GitHub publishing. The installed app stayed on its bundled origin.
-- Safari and installed iOS qualification is deferred indefinitely because no Mac or iOS device is available. [Later card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330218841)
+- Safari and installed iOS are support targets. Physical-device verification remains open because no Mac or iOS device is available. [Later card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330218841)
 - [x] Obtain owner sign-off and roll out Google Drive and GitHub. Obtain Dropbox approval before adding it to the public configuration.
 
 #### Multi-device release test matrix
@@ -217,6 +217,12 @@ guard. The standalone artwork probe passed after reload in a persistent profile,
 Dropbox multi-device and generation flows still timed out, including a browser artwork read error. Drive initial
 sign-in succeeded, but the character upload progress test still timed out. Chromium completed the same Drive round
 trip.
+
+The Safari sign-in recovery regression passes on Chromium and Windows WebKit at phone width. A callback arriving
+without its pending sign-in shows retry guidance, sends no authorization-code request, and leaves an existing
+connection able to sync. The normal phone sign-in and GitHub export also passed on Windows WebKit. The deployed
+source exhibited artwork read errors in the Windows WebKit comparison. Physical Apple device verification is
+tracked separately.
 
 In the live T3 Dropbox pilot, unequipping an item on a phone-width tab persisted and appeared on desktop after reload.
 The desktop wardrobe already open in the same profile kept its original preview until reload. The item was re-equipped

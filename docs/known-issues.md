@@ -41,9 +41,12 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 Cloud Sync is visible to everyone and offers recovery from a downloaded copy. Connection options appear as the owner
 registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner-checklist.md).
 
-- **iPhone Home Screen sign-in is unproven.** The sign-in is a full-page redirect. Reports up to 2026 say it can land in
-  Safari instead of the installed app. If it does, connect from Safari, or from the app after the owner's phone test
-  settles a fallback.
+- **Safari and installed web apps have separate libraries and sign-ins.** Start and finish Cloud Sync in the same
+  browser or installed app. If a provider returns you to Safari instead of the Home Screen app, retry inside the
+  Home Screen app or use Cloud Sync in Safari. [Apple web app behavior](https://developer.apple.com/videos/play/wwdc2023/10120/?time=884)
+- **Safari can clear local website data after seven days of browser use without a visit that interacts with the site.**
+  Reconnect to recover work that reached your cloud library. Home Screen web apps are exempt from this time limit.
+  [WebKit tracking prevention](https://webkit.org/tracking-prevention/#intelligent-tracking-prevention-itp)
 - **Merges preserve complete versions.** Independent items and outfits can merge. Two changes to the same item keep one
   live and the other in a conflict note. When a merge would separate a move from its body frames or an equipped look from
   its artwork, Cloud Sync keeps both character versions for review.
