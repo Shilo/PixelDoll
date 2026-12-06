@@ -811,7 +811,7 @@ export async function saveIdleCharacter(
 	if (original.bodyFitting && action !== 'restore')
 		throw new LocalizedError(
 			'This change would invalidate the saved body fitting review.',
-			'frameEditor.fittingChangeBlocked'
+			'imageEditor.fittingChangeBlocked'
 		);
 	const { id } = original;
 	const version = stableStringify(original);

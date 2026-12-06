@@ -39,7 +39,7 @@
 		data-variant="quiet"
 		data-trail="demo.editCopy"
 		role={menuItem ? 'menuitem' : undefined}
-		disabled={busy}
+		disabled={busy || (doc.id === id && doc.loading)}
 		onclick={editCopy}
 	>
 		<Copy size={18} aria-hidden="true" /><span class="row-name">{t('demoCopyRow.editACopy')}</span>

@@ -999,7 +999,7 @@
 	const generating = $derived(pendingMoveIds.length > 0);
 	// One status, most urgent first: fit, review, running work, missing artwork, then the settled states.
 	const status = $derived.by((): { label: string; tone: Tone } | null => {
-		if (fittingScopes.length) return { label: t('frameEditor.fitting.pending'), tone: 'warn' };
+		if (fittingScopes.length) return { label: t('imageEditor.fitting.pending'), tone: 'warn' };
 		if (displayedHealth === 'unfitted')
 			return { label: displayMessage(HEALTH_LABEL.unfitted), tone: 'warn' };
 		if (displayedHealth === 'look')
@@ -1661,8 +1661,8 @@
 								<div class="tool-list">
 									<ToolRow
 										icon={Grid2x2}
-										label={t('frameEditor.fitting.review')}
-										detail={t('frameEditor.fitting.detail')}
+										label={t('imageEditor.fitting.review')}
+										detail={t('imageEditor.fitting.detail')}
 										aside={t('common.free')}
 										opens
 										trail="itemPane.reviewFitting"
@@ -1800,7 +1800,7 @@
 								{#if unifiedItemIntent}
 									<ToolRow
 										icon={Pencil}
-										label={t('frameEditor.unified.openItem')}
+										label={t('imageEditor.unified.openItem')}
 										aside=""
 										opens
 										trail="itemPane.unifiedItem"
@@ -1808,7 +1808,7 @@
 									/>
 									<ToolRow
 										icon={Frame}
-										label={t('frameEditor.unified.alignItem')}
+										label={t('imageEditor.unified.alignItem')}
 										aside=""
 										opens
 										trail="itemPane.unifiedAlignment"

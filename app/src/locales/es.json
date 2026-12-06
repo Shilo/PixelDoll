@@ -3474,9 +3474,9 @@
 		"noArtworkResized": "No queda arte visible tras cambiar el tamaño. Elige otra imagen.",
 		"noArtwork": "Esta imagen no tiene arte visible. Elige otro archivo."
 	},
-	"frameEditor": {
+	"imageEditor": {
 		"unified": {
-			"title": "Pixiful",
+			"title": "Editor de imágenes",
 			"enlarge": "Ampliar",
 			"edit": "Editar",
 			"openBody": "Editar fotogramas del cuerpo",
@@ -3488,7 +3488,6 @@
 			"standing": "Referencia de pose de pie",
 			"context": "Animación",
 			"direction": "Dirección",
-			"range": "Fotogramas de la animación",
 			"rangeStart": "Primer fotograma de reproducción",
 			"rangeEnd": "Último fotograma de reproducción",
 			"rangeSingle": "Fotograma actual",
@@ -3506,7 +3505,7 @@
 			"jointHelp": "Corrige la posición medida de las articulaciones en este fotograma.",
 			"draftConflict": "El borrador guardado en el editor ha cambiado.",
 			"draftLimit": "Esta edición es demasiado grande para recuperarla automáticamente.",
-			"projectLimit": "Este personaje es demasiado grande para abrirlo en Pixiful.",
+			"projectLimit": "Este personaje es demasiado grande para el editor de imágenes.",
 			"unavailable": "Este dibujo no está disponible para editarlo.",
 			"loading": "Abriendo el dibujo del personaje…",
 			"recover": "Recuperar borrador de {when}",
@@ -3514,12 +3513,15 @@
 			"discardDraft": "Descartar borrador del {when}",
 			"discardDraftBody": "Se eliminará el borrador seleccionado.",
 			"effect": "Los cambios en el cuerpo pueden ocultar el equipo hasta revisar el ajuste.",
-			"titleFor": "Pixiful · {name}",
+			"titleFor": "Editor de imágenes · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Parte trasera",
 			"frontPiece": "Parte delantera",
-			"palette": "Elige un color del dibujo seleccionado.",
-			"jointConflict": "Antes de guardar, deshaz el cambio en el dibujo o la corrección de la articulación del fotograma afectado."
+			"jointConflict": "Antes de guardar, deshaz el cambio en el dibujo o la corrección de la articulación del fotograma afectado.",
+			"moveLayerRange": "Mover fotogramas de la capa",
+			"moveSelectionScope": "Los píxeles seleccionados se mueven en el fotograma actual.",
+			"downloadFrame": "Descargar el fotograma actual en PNG",
+			"sessionSettings": "Los cambios de paleta y de visualización de las capas duran esta sesión."
 		},
 		"fitting": {
 			"pending": "Ajuste pendiente de revisión",
@@ -3832,7 +3834,8 @@
 		"increase": "Aumentar {name}",
 		"moves": "Animaciones",
 		"items": "Objetos",
-		"states": "Estados",
+		"states": "Estados adicionales",
+		"standingIncluded": "La pose de pie está incluida con el personaje.",
 		"directionCount": {
 			"one": "{n} dirección · {drawn} dibujadas",
 			"other": "{n} direcciones · {drawn} dibujadas"
@@ -3844,6 +3847,19 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Detalles",
+		"billingCycles": {
+			"shortCount": {
+				"one": "{n} mes de facturación",
+				"other": "{n} meses de facturación"
+			},
+			"count": {
+				"one": "Cabe en {n} mes de facturación",
+				"other": "Cabe en {n} meses de facturación"
+			},
+			"basis": "Quedan {remaining} con {allowance}.",
+			"paidOnly": "Elige un plan de pago para saber cuántos meses necesitarás.",
+			"noWork": "No hacen falta generaciones"
+		},
 		"breakdownNote": "Cada parte de abajo muestra su precio completo desde cero, con reintentos incluidos. El total de arriba es lo gastado más lo que falta, así que las partes pueden sumar más.",
 		"setup": "Ilustraciones del personaje",
 		"setupRecorded": "Gasto de configuración registrado",
@@ -4553,8 +4569,34 @@
 		"vsCodeLocalLabel": "VS Code (entorno local)"
 	},
 	"github": {
+		"walkChanged": "La animación de caminar seleccionada ya no está disponible. Revisa la exportación actualizada.",
+		"intro": "Publica exportaciones en tus repositorios o comparte una biblioteca de equipo con tus compañeros.",
+		"signedIn": "Sesión iniciada como {login}",
+		"exportReady": "Ahora Exportar puede publicar personajes en tus repositorios.",
+		"openCharacter": "Abre un personaje para exportarlo.",
+		"openExport": "Abrir Exportar",
+		"setUpLibrary": "Configurar biblioteca de equipo",
+		"setUpHint": "Una biblioteca de equipo mantiene los personajes sincronizados con todas las personas que tienen acceso a un repositorio privado. Mientras está conectada, los cambios se suben y descargan automáticamente.",
+		"privateRepository": "Repositorio privado",
+		"folderHint": "La biblioteca se queda en esta carpeta. Para usar otra carpeta más adelante, desconéctala y vuelve a configurarla.",
+		"invalidFolder": "Usa letras, números, puntos, guiones y guiones bajos, con una barra entre carpetas.",
+		"joinLibrary": "Unirte a la biblioteca de equipo",
+		"createLibrary": "Crear biblioteca de equipo",
+		"joinHint": {
+			"one": "Esta carpeta tiene una biblioteca de equipo. {count} personaje de este dispositivo se sincronizará con ella.",
+			"other": "Esta carpeta tiene una biblioteca de equipo. {count} personajes de este dispositivo se sincronizarán con ella."
+		},
+		"createHint": {
+			"one": "Esta carpeta aún no tiene una biblioteca de equipo. Al crearla se sube {count} personaje de este dispositivo.",
+			"other": "Esta carpeta aún no tiene una biblioteca de equipo. Al crearla se suben {count} personajes de este dispositivo."
+		},
+		"noLibrary": "Esta carpeta no tiene una biblioteca de equipo y solo puedes leer este repositorio. Pide a alguien con acceso de escritura que la configure.",
+		"folderOccupied": "Esta carpeta ya tiene otros archivos. Elige una carpeta nueva o vacía.",
+		"folderNested": "Esta carpeta está dentro de otra biblioteca de equipo. Elige otra carpeta.",
+		"folderChanged": "La carpeta cambió. Revísala de nuevo.",
+		"outsideLibrary": "Esta carpeta se superpone con una biblioteca de equipo. Elige otra carpeta.",
+		"signInExportHint": "Inicia sesión en GitHub para publicar esta exportación. Después volverás aquí y no se publicará nada hasta que lo confirmes.",
 		"rebuildHint": "Sube los personajes de este dispositivo a {repository}. Esto actualiza la biblioteca compartida. Es posible que algunas versiones anteriores no estén disponibles.",
-		"connectExportHint": "Conecta GitHub en Ajustes y luego vuelve a Exportar.",
 		"disconnectLibraryHint": "Desconecta la biblioteca actual antes de unirte a una biblioteca de equipo.",
 		"signOut": "Cerrar sesión en GitHub",
 		"repositoryPermission": "PixelDoll puede leer y cambiar archivos en este repositorio.",
@@ -4563,23 +4605,67 @@
 		"teamLibrary": "Biblioteca de equipo en GitHub",
 		"teamDescription": "Comparte una biblioteca con tu equipo en un repositorio privado de GitHub.",
 		"noPrivateRepositories": "No hay repositorios privados accesibles.",
-		"shareLibrary": "Los personajes de este dispositivo pueden subirse al repositorio. Todas las personas con acceso pueden verlos.",
 		"readOnly": "Solo lectura en GitHub",
 		"readOnlyHint": "El dispositivo descarga la biblioteca del equipo. Los cambios locales se quedan aquí.",
-		"readOnlyConflicts": "Un miembro del equipo con permiso de escritura puede resolver los conflictos.",
+		"readOnlyConflicts": "Este dispositivo tiene versiones en conflicto y no puede publicar cambios.",
 		"readOnlySynced": "Biblioteca del equipo comprobada",
 		"readOnlyOffline": "Sin conexión. La biblioteca del equipo se actualizará cuando vuelvas a conectarte.",
 		"readOnlyFailed": "No se pudo descargar la biblioteca del equipo.",
-		"connectLibrary": "Conectar biblioteca de equipo",
 		"commit": "Publicar commit en GitHub",
+		"defaultMessage": "Exportar {character} para {format}",
+		"commitMessage": "Mensaje del commit",
+		"commitTo": "Hacer commit en {branch}",
+		"pullRequestInto": "Abrir pull request hacia {branch}",
+		"added": {
+			"one": "{count} archivo añadido",
+			"other": "{count} archivos añadidos"
+		},
+		"replaced": {
+			"one": "{count} archivo reemplazado",
+			"other": "{count} archivos reemplazados"
+		},
+		"removed": {
+			"one": "{count} archivo eliminado",
+			"other": "{count} archivos eliminados"
+		},
+		"unchangedFiles": {
+			"one": "{count} sin cambios",
+			"other": "{count} sin cambios"
+		},
+		"removedFiles": {
+			"one": "Ver {count} archivo que se elimina",
+			"other": "Ver los {count} archivos que se eliminan"
+		},
+		"keptFiles": {
+			"one": "Ver {count} archivo que no cambia",
+			"other": "Ver los {count} archivos que no cambian"
+		},
+		"replaceTheirs": {
+			"one": "Reemplazar {count} archivo que PixelDoll no escribió aquí o que cambió desde entonces",
+			"other": "Reemplazar {count} archivos que PixelDoll no escribió aquí o que cambiaron desde entonces"
+		},
+		"otherExport": "Esta carpeta tiene la exportación de otro personaje. Elige otra carpeta, salvo que sea una exportación anterior de este personaje.",
+		"useFolder": "Usar {folder}",
+		"blocked": "Algo en esta carpeta bloquea estos archivos, como una carpeta, un enlace o un nombre que solo cambia en mayúsculas y minúsculas. Elige otra carpeta.",
+		"phaseReviewing": "Leyendo {branch}…",
+		"phaseChecking": "Comprobando {branch}…",
+		"phaseUploading": "Subiendo archivos: {done} de {total}",
+		"phaseCommitting": "Haciendo commit en {branch}…",
+		"phasePullRequest": "Abriendo un pull request hacia {branch}…",
+		"branchMoved": "{branch} cambió desde tu revisión. Estos son sus cambios ahora. Confirma de nuevo para continuar.",
+		"reviewBranchLeft": "Quedó una rama de revisión sin usar en GitHub:",
+		"uncertain": "GitHub no confirmó si se guardó esta exportación. Vuelve a comprobar antes de intentarlo otra vez.",
+		"checkAgain": "Comprobar de nuevo",
+		"checkOnGitHub": "Comprobar en GitHub",
+		"committed": "Commit hecho en {branch}.",
+		"pullRequestOpened": "Pull request abierto hacia {branch}.",
+		"upToDate": "{folder} ya coincide con esta exportación. No se hizo ningún commit.",
+		"viewFolder": "Ver carpeta",
+		"exportFolderHint": "Un solo commit añade y actualiza los archivos de esta exportación. Tus otros archivos de la carpeta se conservan.",
 		"viewPullRequest": "Ver solicitud de cambios",
 		"viewCommit": "Ver commit",
-		"openPullRequest": "Abrir solicitud de cambios",
 		"reviewDestination": "Revisar destino",
 		"destination": "Destino",
-		"published": "Exportación publicada en GitHub.",
-		"unchanged": "La exportación ya está actualizada.",
-		"replaceFolder": "Esta exportación reemplazará todos los archivos de esta carpeta.",
 		"publicRepository": "El repositorio es público. Cualquiera puede ver los archivos exportados.",
 		"internalRepository": "Todos los miembros de esta empresa de GitHub pueden ver los archivos exportados.",
 		"protected": "Esta rama requiere revisión. PixelDoll abrirá una solicitud de cambios.",
@@ -4595,6 +4681,8 @@
 		"working": "Conectando con GitHub…"
 	},
 	"cloudSync": {
+		"downloaded": "Objetos descargados en esta sincronización: {count}",
+		"uploaded": "Archivos subidos en esta sincronización: {count}",
 		"restoredLocalDeletion": "Se restauró {name} desde la nube. Solo se había eliminado en este dispositivo.",
 		"rebuildHint": "Sube los personajes de este dispositivo. Es posible que algunas versiones anteriores no estén disponibles.",
 		"title": "Sincronización en la nube",
@@ -4604,6 +4692,9 @@
 		"notConfigured": "Esta versión de PixelDoll aún no tiene configurado el inicio de sesión en la nube.",
 		"canceled": "Inicio de sesión cancelado",
 		"noDriveAccess": "PixelDoll necesita permiso para guardar sus archivos en tu Google Drive. Vuelve a conectar y deja ese permiso marcado.",
+		"dropboxSignInFailed": "No se pudo completar el inicio de sesión en Dropbox. Inténtalo más tarde.",
+		"signInContextMissing": "No se pudo completar el inicio de sesión aquí. Vuelve a iniciarlo en la pestaña o en la app de la pantalla de inicio que quieras conectar.",
+		"locksRequired": "Cloud Sync necesita un navegador compatible con Web Locks. Tu trabajo se queda en este dispositivo.",
 		"attention": "La sincronización en la nube necesita tu atención",
 		"status": {
 			"local": "Guardado en este dispositivo",

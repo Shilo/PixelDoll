@@ -346,7 +346,7 @@
 							<button
 								class="bu-action tile"
 								type="button"
-								aria-label={t('frameEditor.open', frameName(row.dir, c))}
+								aria-label={t('imageEditor.open', frameName(row.dir, c))}
 								onclick={(event) => launchUnifiedEditor(intent, event.currentTarget)}
 							>
 								<Sprite img={tile} {k} limit={tileLimit} checker label="" />

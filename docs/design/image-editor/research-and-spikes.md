@@ -1,4 +1,4 @@
-# Frame Editor: research, arguments and spike agenda
+# Image Editor: research, arguments and spike agenda
 
 Date: 2026-10-23. Planning/research only. This document distinguishes documentation evidence, source inspection, design conclusions and experiments that have not run.
 

@@ -16,6 +16,7 @@
 		retrySync,
 		restoreVersion,
 		start,
+		SYNC_LOCKS_REQUIRED,
 		syncNow,
 		versions,
 		type CloudState
@@ -39,6 +40,7 @@
 	import {
 		Cloud,
 		ExternalLink,
+		LoaderCircle,
 		LogOut,
 		RefreshCw,
 		TriangleAlert,
@@ -77,7 +79,8 @@
 		[NOT_CONFIGURED]: 'cloudSync.notConfigured',
 		[CANCELED]: 'cloudSync.canceled',
 		[SUPERSEDED]: 'connectSheet.connectionChanged',
-		[NO_DRIVE_ACCESS]: 'cloudSync.noDriveAccess'
+		[NO_DRIVE_ACCESS]: 'cloudSync.noDriveAccess',
+		[SYNC_LOCKS_REQUIRED]: 'cloudSync.locksRequired'
 	};
 
 	const googleAvailable = !!(SYNC_CONFIG.googleClientId && SYNC_CONFIG.tokenEndpoint);
@@ -85,6 +88,7 @@
 	const githubAvailable = !!(SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint);
 	const provider = $derived($cloudSync.provider);
 	const readOnly = $derived(provider === 'github' && $cloudSync.readOnly);
+	const locksRequired = $derived($cloudSync.error === SYNC_LOCKS_REQUIRED);
 	let busy = $state(false);
 	let ready = $state(false);
 	let connectingTeam = $state(false);
@@ -375,6 +379,11 @@
 </script>
 
 <div class="cloud-sync" aria-busy={busy}>
+	{#if $cloudSync.dropboxSignInFailed}
+		<p class="notice warn small" role="alert">
+			<TriangleAlert size={14} aria-hidden="true" />{t('cloudSync.dropboxSignInFailed')}
+		</p>
+	{/if}
 	{#if problem}<p class="notice bad small action-problem" role="alert" bind:this={problemNotice}>
 			<TriangleAlert size={14} aria-hidden="true" />{problem}
 		</p>{/if}
@@ -412,6 +421,9 @@
 					</p>{/if}
 				{#if provider === 'github' && $cloudSync.repository}
 					<p class="bu-muted settings-description email"><bdi>{$cloudSync.repository}</bdi></p>
+					{#if $cloudSync.folder}<p class="bu-muted settings-description email">
+							<bdi>{$cloudSync.folder}/</bdi>
+						</p>{/if}
 				{/if}
 			</div>
 			{#if readOnly}
@@ -423,8 +435,29 @@
 					class={['settings-description', { attention: $cloudSync.status !== 'synced' }]}
 					aria-live="polite"
 				>
+					{#if $cloudSync.status === 'syncing'}
+						<span class="sync-spinner" role="progressbar" aria-label={statusText}>
+							<LoaderCircle size={14} aria-hidden="true" />
+						</span>
+					{/if}
 					{statusText}
 				</p>
+			{/if}
+			{#if $cloudSync.status === 'syncing'}
+				{#if $cloudSync.downloaded}
+					<p class="bu-muted settings-description">
+						{t('cloudSync.downloaded', {
+							count: new Intl.NumberFormat(getLocale()).format($cloudSync.downloaded)
+						})}
+					</p>
+				{/if}
+				{#if $cloudSync.uploaded}
+					<p class="bu-muted settings-description">
+						{t('cloudSync.uploaded', {
+							count: new Intl.NumberFormat(getLocale()).format($cloudSync.uploaded)
+						})}
+					</p>
+				{/if}
 			{/if}
 			{#if $cloudSync.status === 'failed'}
 				{#if $cloudSync.error}<p class="bu-muted settings-description">
@@ -433,9 +466,11 @@
 							><br />{/if}
 						{signInError($cloudSync.error)}
 					</p>{/if}
-				<SettingsItemButton disabled={busy} onclick={() => run(retrySync)}>
-					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
-				</SettingsItemButton>
+				{#if !locksRequired}
+					<SettingsItemButton disabled={busy} onclick={() => run(retrySync)}>
+						<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
+					</SettingsItemButton>
+				{/if}
 			{:else if $cloudSync.status === 'reconnect'}
 				<SettingsItemButton disabled={busy} onclick={() => connectTo(provider)}>
 					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.reconnect')}
@@ -525,7 +560,7 @@
 			</section>
 		{/if}
 
-		{#if !readOnly}
+		{#if !readOnly && !locksRequired}
 			<hr class="bu-separator" />
 			<section class="cloud-task" aria-labelledby="{statusId}-restore">
 				<h4 class="settings-label" id="{statusId}-restore">{t('cloudSync.restore.title')}</h4>
@@ -564,7 +599,7 @@
 		{/if}
 	{/if}
 
-	{#if ready && githubAvailable && provider !== 'github'}
+	{#if ready && githubAvailable && provider !== 'github' && navigator.locks}
 		<hr class="bu-separator" />
 		<GitHubTeamSettings
 			disabled={busy}
@@ -622,7 +657,7 @@
 			</a>
 		</section>
 	{/if}
-	{#if provider && provider !== 'github'}
+	{#if provider && provider !== 'github' && !locksRequired}
 		<hr class="bu-separator" />
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.delete.description')}</p>
@@ -749,6 +784,16 @@
 	.conflict-character {
 		display: grid;
 		gap: 8px;
+	}
+	.sync-spinner {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-inline-end: 4px;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.sync-spinner {
+			animation: spin 1.2s linear infinite;
+		}
 	}
 	.cloud-sync hr {
 		margin-block: 0;

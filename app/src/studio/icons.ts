@@ -59,6 +59,7 @@ export { default as Trash } from '@lucide/svelte/icons/trash';
 export { default as Trash2 } from '@lucide/svelte/icons/trash-2';
 export { default as RefreshCw } from '@lucide/svelte/icons/refresh-cw';
 export { default as ExternalLink } from '@lucide/svelte/icons/external-link';
+export { default as Users } from '@lucide/svelte/icons/users';
 export { default as PersonStanding } from '@lucide/svelte/icons/person-standing';
 export { default as House } from '@lucide/svelte/icons/house';
 export { default as Ellipsis } from '@lucide/svelte/icons/ellipsis';

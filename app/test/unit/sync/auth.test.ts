@@ -397,7 +397,9 @@ test('an unknown state is refused without a request', async () => {
 	const { transport, calls } = fakeTransport();
 	await expect(
 		completeSignIn(callback('forged'), memoryKV(), CONFIG, transport, REDIRECT)
-	).rejects.toBeInstanceOf(SyncError);
+	).rejects.toMatchObject({
+		translation: { key: 'cloudSync.signInContextMissing' }
+	});
 	expect(calls).toHaveLength(0);
 });
 

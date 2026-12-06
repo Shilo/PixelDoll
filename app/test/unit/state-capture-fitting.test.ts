@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { planBodyEdit } from '../../src/lib/frames/body-edit.ts';
 import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { LocalizedError } from '../../src/lib/message.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { baseHashOf, storedCellHashes } from '../../src/lib/rig/rig.ts';
 import { validateBodyFitting } from '../../src/lib/store/body-fitting-archive.ts';
@@ -39,7 +40,7 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 	updateCharacter: vi.fn()
 }));
 
-const refused = { translation: { key: 'frameEditor.fittingChangeBlocked' } };
+const refused = { translation: { key: 'imageEditor.fittingChangeBlocked' } };
 const skeleton = { NOSE: { x: 16, y: 20, z: 0 } };
 let project: Project;
 let record: StoredProject;
@@ -137,6 +138,17 @@ test('MCP captures a State from a saved frame and cancels before the library wri
 	await expect(callTool('capture_state', args, controller.signal)).rejects.toMatchObject({
 		code: 'canceled'
 	});
+	expect(record.manifest.rig.animations.some(({ id }) => id === 'salute')).toBe(false);
+
+	beforeCommit = () => {
+		throw new LocalizedError(
+			'Saved body fitting would change.',
+			'imageEditor.fittingChangeBlocked'
+		);
+	};
+	await expect(callTool('capture_state', args, new AbortController().signal)).rejects.toMatchObject(
+		{ code: 'needs_user', message: expect.stringContaining('Review its fitting in Studio') }
+	);
 	expect(record.manifest.rig.animations.some(({ id }) => id === 'salute')).toBe(false);
 
 	beforeCommit = () => {};

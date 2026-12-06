@@ -5506,10 +5506,6 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	});
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
 		localStorage.setItem('pixeldoll.visited', '1');
 	});
 	await openStudio(page, '/#/');
@@ -14993,7 +14989,7 @@ for (const kind of ['outfit', 'move'] as const) {
 test('a character moved to the Trash from the selection list hands focus to the row that took its place', async ({
 	page
 }) => {
-	await editableCopy(page);
+	await editableCopy(page, undefined, ['cloud-sync']);
 	await page.getByRole('button', { name: 'Characters', exact: true }).click();
 	const rows = page.locator('.character-rows');
 	const copy = rows.locator('.character-entry').filter({ hasText: /copy/ });
@@ -15527,7 +15523,7 @@ test('item details names what hides an item and shows it again', async ({ page }
 		.getByRole('button', { name: 'More options for Red cape facing South', exact: true })
 		.click();
 	await cape.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	await expect
 		.poll(() =>
 			editor.evaluate(async (node) => {
@@ -15570,7 +15566,7 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	const outfitMenu = details.getByRole('menu', { name: /^Open .+ in the outfit full size$/ });
 	await expect(outfitMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
 	await outfitMenu.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	const expectHatAndOutfit = () =>
 		expect
 			.poll(() =>
@@ -16674,7 +16670,7 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 			return false;
 		});
 	await expect.poll(hasPaddedPixel).toBe(true);
-	const host = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	const host = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	await viewer.getByRole('button', { name: 'Edit', exact: true }).click();
 	await expect(host.getByRole('combobox', { name: 'Facing' })).toBeVisible();
 	expect(
@@ -16764,7 +16760,9 @@ test('enlarged previews keep padded artwork and can edit an accepted empty item 
 	await expect.poll(readTarget).toEqual(west);
 });
 
-test('a saved character opens Pixiful on mobile without Developer mode', async ({ page }) => {
+test('a saved character opens the image editor on mobile without Developer mode', async ({
+	page
+}) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await editableCopy(page);
 	await equipmentMode(page, 'Moves');
@@ -16777,7 +16775,7 @@ test('a saved character opens Pixiful on mobile without Developer mode', async (
 	const editBody = details.getByRole('button', { name: 'Edit body frames', exact: true });
 	await expect(editBody).toHaveText('Edit body frames');
 	await editBody.click();
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	const editor = page.getByRole('dialog', { name: /^Image editor/ });
 	await expect(
 		editor.locator('pixiful-editor').getByRole('combobox', { name: 'Facing' })
 	).toBeVisible();
@@ -16898,7 +16896,7 @@ test('a saved character opens Pixiful on mobile without Developer mode', async (
 	await expect(bar.getByText('Frame 2 of 8', { exact: true })).toBeVisible();
 });
 
-test('Fix frames opens the selected source cell in Pixiful', async ({ page }, info) => {
+test('Fix frames opens the selected source cell in the image editor', async ({ page }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 	});
@@ -16945,7 +16943,7 @@ test('Fix frames opens the selected source cell in Pixiful', async ({ page }, in
 	const opener = frames.getByRole('button', { name: /^Edit east frame 4$/i });
 	await opener.click();
 
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	const editor = page.getByRole('dialog', { name: /^Image editor/ });
 	const host = editor.locator('pixiful-editor');
 	await expect(host.getByRole('combobox', { name: 'Facing' }).locator('option:checked')).toHaveText(
 		'East'
@@ -17067,7 +17065,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const opener = details.getByRole('button', { name: 'Adjust alignment', exact: true });
 	await expect(opener).toHaveText('Adjust alignment');
 	await opener.press('Enter');
-	const dialog = page.getByRole('dialog', { name: /Pixiful/ });
+	const dialog = page.getByRole('dialog', { name: /^Image editor/ });
 	const editor = dialog.locator('pixiful-editor');
 	const canvas = editor.getByRole('application');
 	const artwork = editor.getByRole('combobox', { name: 'Animation' });
@@ -17077,7 +17075,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	const options = editor
 		.getByRole('button', { name: /^(Tool )?Options$/i })
 		.filter({ visible: true });
-	const moveScope = editor.getByRole('combobox', { name: 'Move frames' });
+	const moveScope = editor.getByRole('combobox', { name: 'Move layer frames' });
 	const chooseJoint = editor.getByRole('combobox', { name: 'Choose a joint' });
 	const nudgeRight = editor.getByRole('button', { name: 'Right', exact: true });
 	const save = editor.getByRole('button', { name: 'Save', exact: true });
@@ -17147,7 +17145,16 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await expect.poll(async () => (await editorStatus()).layer).toBe('Body');
 	await artwork.selectOption({ label: 'Walk' });
 	await expect.poll(async () => (await editorStatus()).layer).toBe(swordLayer);
-	await editor.getByRole('button', { name: /^Document: Adventurer/ }).click();
+	const documentMenu = editor.getByRole('button', { name: /^(Document|Main menu): Adventurer/ });
+	await documentMenu.click();
+	const [frameDownload] = await Promise.all([
+		page.waitForEvent('download'),
+		editor.getByRole('menuitem', { name: 'Download current frame PNG' }).click()
+	]);
+	expect(frameDownload.suggestedFilename()).toBe('Adventurer copy - Walk - East - 1.png');
+	const framePng = await decodePngBytes(readFileSync((await frameDownload.path())!));
+	expect(framePng.data.some((value, i) => i % 4 === 3 && value !== 0)).toBe(true);
+	await documentMenu.click();
 	await editor
 		.getByText(/^Discard out-of-date draft/)
 		.first()
@@ -17215,10 +17222,11 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await canvas.press('Space');
 	await showOptions(moveScope);
 	await expect(moveScope).toHaveValue('all');
-	await editor
-		.getByRole('button', { name: 'More options', exact: true })
-		.filter({ visible: true })
-		.click();
+	// Pixiful renamed the options trigger while keeping the same details popover.
+	const toolOptions = editor
+		.getByRole('button', { name: /^(?:Tool options|More options)$/ })
+		.filter({ visible: true });
+	await toolOptions.click();
 	await expect(
 		editor.getByText(fixture.walk.cells + ' source frames', { exact: true })
 	).toBeVisible();
@@ -17248,10 +17256,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await showOptions(moveScope);
 	await expect(moveScope).toHaveValue('range');
 	await expect(editor.getByRole('combobox', { name: 'Last playback frame' })).toHaveValue('2');
-	await editor
-		.getByRole('button', { name: 'More options', exact: true })
-		.filter({ visible: true })
-		.click();
+	await toolOptions.click();
 	await expect(editor.getByText('3 source frames', { exact: true })).toBeVisible();
 	await canvas.press('Escape');
 	await canvas.press('ArrowLeft');
@@ -17310,12 +17315,18 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await editor.evaluate((node) =>
 		(node as import('pixiful').PixelEditorElement).setColor('#01fe02')
 	);
-	await page.mouse.move(point.x, point.y);
-	await page.mouse.down();
-	await expect(editor.locator('.notice')).toHaveText('Pick a color from the selected artwork.');
-	const rejectedSequence = (await editorStatus()).sequence;
-	await page.mouse.up();
-	expect((await editorStatus()).sequence).toBe(rejectedSequence);
+	await expect(editor.getByRole('button', { name: 'Fill', exact: true })).toBeVisible();
+	await expect(editor.getByRole('button', { name: 'Shapes', exact: true })).toBeVisible();
+	await expect(editor.getByRole('button', { name: 'Select', exact: true })).toBeVisible();
+	await editor.getByRole('button', { name: /^Colou?rs:/ }).click();
+	await expect(editor.getByRole('textbox', { name: /^Hex colou?r$/ })).toBeVisible();
+	await expect(
+		editor.getByRole('button', { name: /^Add this colou?r to the palette$/ })
+	).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.mouse.click(point.x, point.y);
+	await expect.poll(async () => (await editorStatus()).undo).toMatch(/Draw|Pencil/i);
+	await canvas.press('Control+z');
 
 	await eraser.click();
 	await page.mouse.click(point.x, point.y);

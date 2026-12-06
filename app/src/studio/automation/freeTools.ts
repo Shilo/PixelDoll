@@ -1423,7 +1423,7 @@ export const freeTools: Record<string, ToolHandler> = {
 						);
 					case 'detailsSheet.notSaved':
 						throw new AgentError('The character is no longer saved.', 'not_found');
-					case 'frameEditor.fittingChangeBlocked':
+					case 'imageEditor.fittingChangeBlocked':
 						throw new AgentError(
 							'This frame could not be captured with the current body fitting. Review its fitting in Studio.',
 							'needs_user'

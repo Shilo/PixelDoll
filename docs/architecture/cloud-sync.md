@@ -25,7 +25,7 @@ an in-flight flush and the next leader's sync. If a browser suspends a tab durin
 waits for the state lock until the suspended work resumes or the browser releases it. An already-open disconnected tab
 starts its sync client when another tab connects. A remote deletion waits while a local tab still has that character
 open, including in the background. After a tab releases the view lock, an unload snapshot also defers the deletion
-until it is recovered and saved. Browsers without Web Locks keep remote deletions deferred.
+until it is recovered and saved. Browsers without Web Locks pause Cloud Sync and keep local editing available.
 
 ## Remote layout
 
@@ -41,26 +41,53 @@ Drive and Dropbox write artwork, items, revisions, then heads. A damaged current
 while other characters continue syncing. A complete successor can publish when older artwork is missing. Recovery from
 a cloud rollback republishes cached dependencies before updating heads. Before applying a merge, the engine saves
 the proposed revision and the changes it was built from so it can resume if the tab closes between database writes.
+When publishing edits, the engine repairs missing cached revision ancestors and item objects, and recreates missing
+artwork indexes from archives it verifies. Drive and Dropbox read the item inventory and the edited revision graph
+before publication. Idle sync keeps its normal request budget.
 Personal cloud deletion targets Cloud Sync files in the destination. Dropbox validates a file ID and revision at deletion.
 Dropbox checks content hashes after ambiguous overwrites and pauses through the provider's throttle window. Drive reuses a
-pre-generated ID for resumable creates and verifies ambiguous completions against the exact file. It stops writing if a
-pinned sync root loses canonical selection once duplicate first-time folders become visible.
+pre-generated ID for resumable creates and verifies ambiguous completions against the exact file. When delayed Drive
+listings expose more than one sync folder, it reads all visible copies. Reconciliation reads divergent copies of a
+device's heads so both revision histories remain reachable. New files use a single folder and existing device heads
+are updated in place. Alternate folders stay on Drive because they can still hold referenced history and artwork.
 
 Version restore checkpoints the displaced revision and its verified artwork until publication. A cloud revival restores
 local Trash receipts and drafts in the workspace transaction. Draft saves update touched IDs, and an outfit save only
 changes hide rules edited in the current view. OAuth callbacks must still match the latest attempt for their destination
 slot when their credentials are saved.
 
-A GitHub team library uses these same paths under `pixeldoll-sync/` on an initialized private repository's default
-branch. A sync reads one branch snapshot. It publishes the complete batch with a single fast-forward GraphQL ref
+A GitHub team library uses these same paths under a folder chosen during setup on an initialized private repository's
+default branch. The default folder is `pixeldoll-sync/`, which also applies to connections saved before folder selection.
+The folder stays fixed while connected and forms part of the sync destination identity.
+A sync reads one branch snapshot. It publishes the complete batch with a single fast-forward GraphQL ref
 update conditioned on the exact parent commit. The blobs, trees, and commit are built through REST. The provider
 checks that the repository is still private and the default branch is unchanged before publishing. Team readers pull a local
 copy, and publishing requires write access and a branch that accepts direct commits. GitHub history retains earlier
 library commits after removal. The Export window independently publishes a selected asset subtree or opens a pull
-request from a separate branch. GitHub receives the game export without the editable project and source cells. Both flows call GitHub from the browser with the GitHub App user grant.
+request from a separate branch. It previews changes at the reviewed snapshot and refuses any destination that would
+overwrite part or all of a team library. GitHub receives the game export without the editable project and source cells.
+An export never removes the user's files. It commits `.pixeldoll-export.json` beside its files, recording the character
+(a digest of its storage ID, never an account) and each file's blob hash. The next export of that character removes only
+files that record lists and that are unchanged since. Writes follow the Project folder rule (`planPublish`): a file is
+replaced only when it holds what that export wrote, or bytes the user approved replacing in the review. Unlike a Project
+folder, whose record stays outside the folder so nothing in it can forge it, a repository has no private place every
+device and teammate reads. A forged record can at most get files it names replaced or removed while they still hold the
+bytes it lists, in a commit the user reviews. A folder without a record is adopted on its first export, and nothing in it is removed. For a
+folder whose record names another character, the review warns and offers
+`pixeldoll/<export id>_<4 hex of this character's digest>/<format>` (or the custom folder with that suffix). Taking the
+folder over, as after a re-import gave the character a new storage ID, needs approval of its record and differing
+files, and removes nothing of its. Links, submodules, folders and names that differ
+only in letter case block the paths they are in the way of.
+Both flows call GitHub from the browser with the GitHub App user grant.
 A revision is applied only after every cell it needs is available and verified (pack SHA-256, then each cell's pixel hash).
 When a conflict involves a deletion, the live edit stays available and the deletion is offered as the other choice. Item
 conflict actions build their resolution inside the sync lock and use the library's write check to preserve later edits.
+Character Export IDs sync as written. Two characters can share one, for example after creating or renaming characters on
+two devices at once, as Rename and Import also allow. Export says so and offers Rename. Nothing renames a character
+automatically: devices with different library views would choose differently, and a game may already use either ID.
+Keep both keeps the copy's Export ID unless another saved character holds it, and otherwise picks a free one. Two
+devices choosing Keep both on the same conflict at once can pick different IDs, which shows up as a conflict on the
+copy.
 
 ## What syncs
 

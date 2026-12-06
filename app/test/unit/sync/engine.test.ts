@@ -33,6 +33,30 @@ const edit = (device: Device, change: (c: Character) => void) => {
 const item = (c: Character, id: string) => c.manifest.items.find((i) => i.id === id)!;
 
 describe('sync engine', () => {
+	it('reports completed uploads without counting a failed write or carrying progress into the retry', async () => {
+		const remote = new SimProvider();
+		const device = new Device(remote);
+		const uploaded = vi.fn();
+		const engine = new Engine(device.store, remote, device.library, {
+			onTransfer: (direction, count) => {
+				if (direction === 'uploaded') uploaded(count);
+			}
+		});
+		device.library.save(C, await character(device, 'Knight'));
+		const put = remote.put.bind(remote);
+		const writes = vi.spyOn(remote, 'put').mockImplementation(async (path, bytes) => {
+			if (path.startsWith('packs/')) throw new Error('Upload interrupted');
+			return put(path, bytes);
+		});
+		expect(await engine.sync()).toBe('failed');
+		expect(uploaded.mock.calls).toEqual([[1]]);
+		writes.mockRestore();
+		uploaded.mockClear();
+		expect(await engine.sync()).toBe('synced');
+		expect(uploaded.mock.calls[0]).toEqual([1]);
+		expect(uploaded.mock.calls.at(-1)?.[0]).toBe(uploaded.mock.calls.length);
+	});
+
 	it('does not save an old device snapshot when reading the current one fails', async () => {
 		const { desktop } = await pair();
 		const put = vi.spyOn(desktop.store, 'put');
@@ -49,6 +73,40 @@ describe('sync engine', () => {
 		expect(phone.library.get(C)).toEqual(desktop.library.get(C));
 		for (const hash of desktop.library.refs(desktop.library.get(C)))
 			expect(phone.library.blobs.get(hash)).toEqual(desktop.library.blobs.get(hash));
+	});
+
+	it('restores items in order while bounding parallel downloads', async () => {
+		const remote = new SimProvider();
+		const writer = new Device(remote);
+		const reader = new Device(remote);
+		const body = await character(
+			writer,
+			'Knight',
+			Array.from({ length: 15 }, (_, index) => `item-${index}`)
+		);
+		writer.library.save(C, body);
+		expect(await writer.sync()).toBe('synced');
+		const get = remote.get.bind(remote);
+		let active = 0;
+		let peak = 0;
+		vi.spyOn(remote, 'get').mockImplementation(async (path) => {
+			if (!path.startsWith('objects/')) return get(path);
+			peak = Math.max(peak, ++active);
+			try {
+				await new Promise<void>((resolve) => setTimeout(resolve, 0));
+				return await get(path);
+			} finally {
+				active--;
+			}
+		});
+		const onTransfer = vi.fn();
+		const engine = new Engine(reader.store, remote, reader.library, { onTransfer });
+		expect(await engine.sync()).toBe('synced');
+		expect(reader.library.get(C)).toEqual(body);
+		expect(peak).toBe(6);
+		expect(onTransfer.mock.calls.filter(([direction]) => direction === 'downloaded')).toEqual(
+			body.manifest.items.map((_, index) => ['downloaded', index + 1])
+		);
 	});
 
 	it.each([false, true])(
@@ -290,6 +348,20 @@ describe('sync engine', () => {
 		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
 		expect(fresh.library.blobs.has(art.slice(7))).toBe(true);
 		expect(await fresh.engine.history(C)).toHaveLength(3);
+	});
+
+	it('repairs an unreadable heads file owned by this device', async () => {
+		const { remote, desktop } = await pair();
+		const { device } = (await desktop.store.get<{ device: string }>('kv', 'state:first'))!;
+		const path = `devices/${device}.json`;
+		await remote.put(path, new TextEncoder().encode('{unreadable'));
+
+		expect(await desktop.sync()).toBe('synced');
+		const repaired = JSON.parse(new TextDecoder().decode((await remote.get(path))!));
+		expect(repaired).toMatchObject({ device, heads: { [C]: expect.any(String) } });
+		const fresh = new Device(remote);
+		expect(await fresh.sync()).toBe('synced');
+		expect(fresh.library.get(C)).toEqual(desktop.library.get(C));
 	});
 
 	it.each(['replacement', 'deletion'])(
@@ -733,12 +805,39 @@ describe('sync engine', () => {
 
 	it('what a character wears syncs without conflicts', async () => {
 		const { desktop, phone } = await pair();
-		edit(desktop, (c) => (c.dress = { head: 'helmet' }));
-		edit(phone, (c) => (c.dress = { head: 'none' }));
+		edit(desktop, (c) => (c.dress = { current: { items: { head: 'helmet' } } }));
+		edit(phone, (c) => (c.dress = { current: { items: { head: 'none' } } }));
 		await desktop.sync();
 		expect(await phone.sync()).toBe('synced');
 		expect(await desktop.sync()).toBe('synced');
 		expect(desktop.library.get(C).dress).toEqual(phone.library.get(C).dress);
+	});
+
+	it('preserves independent concurrent edits to a previously synced outfit', async () => {
+		const { desktop, phone } = await pair();
+		edit(desktop, (c) => (c.dress = { current: { items: { head: 'helmet' } } }));
+		edit(phone, (c) => (c.dress = { current: { variants: { boots: 'blue' } } }));
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		expect(await desktop.sync()).toBe('synced');
+		const expected = { current: { items: { head: 'helmet' }, variants: { boots: 'blue' } } };
+		expect(desktop.library.get(C).dress).toEqual(expected);
+		expect(phone.library.get(C).dress).toEqual(expected);
+	});
+
+	it('keeps a current outfit edit when another device removes its dress state', async () => {
+		const { desktop, phone } = await pair();
+		edit(desktop, (c) => (c.dress = { current: { items: { head: 'helmet' } } }));
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		edit(desktop, (c) => delete c.dress);
+		const updated = { current: { items: { head: 'hood' } } };
+		edit(phone, (c) => (c.dress = updated));
+		expect(await desktop.sync()).toBe('synced');
+		expect(await phone.sync()).toBe('synced');
+		expect(await desktop.sync()).toBe('synced');
+		expect(desktop.library.get(C).dress).toEqual(updated);
+		expect(phone.library.get(C).dress).toEqual(updated);
 	});
 
 	it.each(['missing', 'corrupt'])(

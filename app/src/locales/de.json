@@ -3474,9 +3474,9 @@
 		"noArtworkResized": "Nach der Größenänderung ist keine sichtbare Grafik übrig. Wähle ein anderes Bild.",
 		"noArtwork": "Dieses Bild enthält keine sichtbare Grafik. Wähle eine andere Datei."
 	},
-	"frameEditor": {
+	"imageEditor": {
 		"unified": {
-			"title": "Pixiful",
+			"title": "Bildeditor",
 			"enlarge": "Vergrößern",
 			"edit": "Bearbeiten",
 			"openBody": "Körperframes bearbeiten",
@@ -3488,7 +3488,6 @@
 			"standing": "Standreferenz",
 			"context": "Animation",
 			"direction": "Blickrichtung",
-			"range": "Animationsframes",
 			"rangeStart": "Erster Frame der Wiedergabe",
 			"rangeEnd": "Letzter Frame der Wiedergabe",
 			"rangeSingle": "Aktueller Frame",
@@ -3506,7 +3505,7 @@
 			"jointHelp": "Korrigiere die gemessenen Gelenkpositionen in diesem Frame.",
 			"draftConflict": "Der gespeicherte Editorentwurf wurde geändert.",
 			"draftLimit": "Diese Bearbeitung ist zu umfangreich für die automatische Wiederherstellung.",
-			"projectLimit": "Dieser Charakter ist zu groß für Pixiful.",
+			"projectLimit": "Diese Figur ist zu groß für den Bildeditor.",
 			"unavailable": "Diese Grafik kann nicht bearbeitet werden.",
 			"loading": "Charaktergrafik wird geöffnet…",
 			"recover": "Entwurf vom {when} wiederherstellen",
@@ -3514,12 +3513,15 @@
 			"discardDraft": "Entwurf vom {when} verwerfen",
 			"discardDraftBody": "Der ausgewählte Entwurf wird gelöscht.",
 			"effect": "Körperänderungen können Ausrüstung bis zur Passformprüfung ausblenden.",
-			"titleFor": "Pixiful · {name}",
+			"titleFor": "Bildeditor · {name}",
 			"piece": "{name} · {piece}",
 			"backPiece": "Hinterer Teil",
 			"frontPiece": "Vorderer Teil",
-			"palette": "Wähle eine Farbe aus der ausgewählten Grafik.",
-			"jointConflict": "Mache vor dem Speichern die Grafikänderung oder die Gelenkkorrektur im betroffenen Frame rückgängig."
+			"jointConflict": "Mache vor dem Speichern die Grafikänderung oder die Gelenkkorrektur im betroffenen Frame rückgängig.",
+			"moveLayerRange": "Ebenenbilder verschieben",
+			"moveSelectionScope": "Ausgewählte Pixel werden im aktuellen Bild verschoben.",
+			"downloadFrame": "Aktuelles Bild als PNG herunterladen",
+			"sessionSettings": "Änderungen an Palette und Ebenenansicht gelten für diese Editorsitzung."
 		},
 		"fitting": {
 			"pending": "Passform prüfen",
@@ -3832,7 +3834,8 @@
 		"increase": "{name} erhöhen",
 		"moves": "Animationen",
 		"items": "Gegenstände",
-		"states": "Zustände",
+		"states": "Zusätzliche Zustände",
+		"standingIncluded": "Die Standpose ist im Charakter enthalten.",
 		"directionCount": {
 			"one": "{n} Blickrichtung · {drawn} gezeichnet",
 			"other": "{n} Blickrichtungen · {drawn} gezeichnet"
@@ -3844,6 +3847,19 @@
 			"saving": "{tip} −{saving}"
 		},
 		"details": "Details",
+		"billingCycles": {
+			"shortCount": {
+				"one": "{n} Abrechnungsmonat",
+				"other": "{n} Abrechnungsmonate"
+			},
+			"count": {
+				"one": "Passt in {n} Abrechnungsmonat",
+				"other": "Passt in {n} Abrechnungsmonate"
+			},
+			"basis": "Noch {remaining} bei {allowance}.",
+			"paidOnly": "Wähle einen kostenpflichtigen Tarif, um zu sehen, wie viele Monate du brauchst.",
+			"noWork": "Keine Generierungen nötig"
+		},
 		"breakdownNote": "Jeder Teil unten zeigt seinen vollen Preis von Grund auf, Wiederholungen eingeschlossen. Die Summe oben ist das Ausgegebene plus das, was noch fehlt, daher können die Teile zusammen mehr ergeben.",
 		"setup": "Figurenbilder",
 		"setupRecorded": "Erfasste Einrichtungskosten",
@@ -4553,8 +4569,34 @@
 		"vsCodeLocalLabel": "VS Code (lokale Umgebung)"
 	},
 	"github": {
+		"walkChanged": "Die gewählte Laufanimation ist nicht mehr verfügbar. Prüfe den aktualisierten Export.",
+		"intro": "Committe Exporte in deine Repositorys oder teile eine Teambibliothek mit deinem Team.",
+		"signedIn": "Angemeldet als {login}",
+		"exportReady": "Exportieren kann jetzt Figuren in deine Repositorys committen.",
+		"openCharacter": "Öffne eine Figur, um sie zu exportieren.",
+		"openExport": "Exportieren öffnen",
+		"setUpLibrary": "Teambibliothek einrichten",
+		"setUpHint": "Eine Teambibliothek hält Figuren für alle synchron, die Zugriff auf ein privates Repository haben. Solange sie verbunden ist, werden Änderungen automatisch hoch- und heruntergeladen.",
+		"privateRepository": "Privates Repository",
+		"folderHint": "Die Bibliothek bleibt in diesem Ordner. Für einen anderen Ordner trennst du sie später und richtest sie neu ein.",
+		"invalidFolder": "Verwende Buchstaben, Ziffern, Punkte, Bindestriche und Unterstriche, mit einem Schrägstrich zwischen Ordnern.",
+		"joinLibrary": "Teambibliothek beitreten",
+		"createLibrary": "Teambibliothek erstellen",
+		"joinHint": {
+			"one": "In diesem Ordner gibt es eine Teambibliothek. {count} Figur auf diesem Gerät wird mit ihr synchronisiert.",
+			"other": "In diesem Ordner gibt es eine Teambibliothek. {count} Figuren auf diesem Gerät werden mit ihr synchronisiert."
+		},
+		"createHint": {
+			"one": "In diesem Ordner gibt es noch keine Teambibliothek. Beim Erstellen wird {count} Figur von diesem Gerät hochgeladen.",
+			"other": "In diesem Ordner gibt es noch keine Teambibliothek. Beim Erstellen werden {count} Figuren von diesem Gerät hochgeladen."
+		},
+		"noLibrary": "In diesem Ordner gibt es keine Teambibliothek, und du kannst dieses Repository nur lesen. Bitte jemanden mit Schreibzugriff, sie einzurichten.",
+		"folderOccupied": "Dieser Ordner enthält schon andere Dateien. Wähle einen neuen oder leeren Ordner.",
+		"folderNested": "Dieser Ordner liegt in einer anderen Teambibliothek. Wähle einen anderen Ordner.",
+		"folderChanged": "Der Ordner hat sich geändert. Prüfe ihn erneut.",
+		"outsideLibrary": "Dieser Ordner überschneidet sich mit einer Teambibliothek. Wähle einen anderen Ordner.",
+		"signInExportHint": "Melde dich bei GitHub an, um diesen Export zu committen. Danach kommst du hierher zurück, und nichts wird committet, bevor du bestätigst.",
 		"rebuildHint": "Lade die Charaktere auf diesem Gerät nach {repository} hoch. Dadurch wird die gemeinsame Bibliothek aktualisiert. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
-		"connectExportHint": "Verbinde GitHub in den Einstellungen und kehre dann zum Export zurück.",
 		"disconnectLibraryHint": "Trenne die aktuelle Bibliothek, bevor du einer Team-Bibliothek beitrittst.",
 		"signOut": "Von GitHub abmelden",
 		"repositoryPermission": "PixelDoll kann Dateien in diesem Repository lesen und ändern.",
@@ -4563,23 +4605,67 @@
 		"teamLibrary": "GitHub-Teambibliothek",
 		"teamDescription": "Teile eine Bibliothek mit deinem Team in einem privaten GitHub-Repository.",
 		"noPrivateRepositories": "Keine zugänglichen privaten Repositorys gefunden.",
-		"shareLibrary": "Die Figuren auf diesem Gerät können in dieses Repository hochgeladen werden. Alle mit Zugriff können sie sehen.",
 		"readOnly": "Schreibgeschützt auf GitHub",
 		"readOnlyHint": "Dieses Gerät lädt die Teambibliothek herunter. Lokale Änderungen bleiben hier.",
-		"readOnlyConflicts": "Ein Teammitglied mit Schreibzugriff kann die Konflikte lösen.",
+		"readOnlyConflicts": "Auf diesem Gerät gibt es widersprüchliche Versionen. Es kann keine Änderungen veröffentlichen.",
 		"readOnlySynced": "Teambibliothek geprüft",
 		"readOnlyOffline": "Offline. Die Team-Bibliothek wird aktualisiert, sobald du wieder online bist.",
 		"readOnlyFailed": "Die Team-Bibliothek konnte nicht heruntergeladen werden.",
-		"connectLibrary": "Teambibliothek verbinden",
 		"commit": "Auf GitHub committen",
+		"defaultMessage": "{character} für {format} exportieren",
+		"commitMessage": "Commit-Nachricht",
+		"commitTo": "Nach {branch} committen",
+		"pullRequestInto": "Pull Request für {branch} öffnen",
+		"added": {
+			"one": "{count} Datei hinzugefügt",
+			"other": "{count} Dateien hinzugefügt"
+		},
+		"replaced": {
+			"one": "{count} Datei ersetzt",
+			"other": "{count} Dateien ersetzt"
+		},
+		"removed": {
+			"one": "{count} Datei entfernt",
+			"other": "{count} Dateien entfernt"
+		},
+		"unchangedFiles": {
+			"one": "{count} unverändert",
+			"other": "{count} unverändert"
+		},
+		"removedFiles": {
+			"one": "Die {count} Datei anzeigen, die entfernt wird",
+			"other": "Die {count} Dateien anzeigen, die entfernt werden"
+		},
+		"keptFiles": {
+			"one": "Die {count} Datei anzeigen, die unverändert bleibt",
+			"other": "Die {count} Dateien anzeigen, die unverändert bleiben"
+		},
+		"replaceTheirs": {
+			"one": "{count} Datei ersetzen, die nicht von PixelDoll stammt oder seitdem geändert wurde",
+			"other": "{count} Dateien ersetzen, die nicht von PixelDoll stammen oder seitdem geändert wurden"
+		},
+		"otherExport": "Dieser Ordner enthält den Export einer anderen Figur. Wähle einen anderen Ordner, außer es ist ein früherer Export dieser Figur.",
+		"useFolder": "{folder} verwenden",
+		"blocked": "Etwas in diesem Ordner steht diesen Dateien im Weg, etwa ein Ordner, ein Link oder ein Name, der sich nur in Groß- und Kleinschreibung unterscheidet. Wähle einen anderen Ordner.",
+		"phaseReviewing": "{branch} wird gelesen…",
+		"phaseChecking": "{branch} wird geprüft…",
+		"phaseUploading": "Dateien werden hochgeladen: {done} von {total}",
+		"phaseCommitting": "Commit nach {branch}…",
+		"phasePullRequest": "Pull Request für {branch} wird geöffnet…",
+		"branchMoved": "{branch} hat sich seit deiner Prüfung geändert. Das sind jetzt die Änderungen. Bestätige erneut, um fortzufahren.",
+		"reviewBranchLeft": "Ein ungenutzter Review-Branch ist auf GitHub verblieben:",
+		"uncertain": "GitHub hat nicht bestätigt, ob dieser Export gespeichert wurde. Prüfe erneut, bevor du es noch einmal versuchst.",
+		"checkAgain": "Erneut prüfen",
+		"checkOnGitHub": "Auf GitHub prüfen",
+		"committed": "Nach {branch} committet.",
+		"pullRequestOpened": "Pull Request für {branch} geöffnet.",
+		"upToDate": "{folder} entspricht bereits diesem Export. Es wurde nichts committet.",
+		"viewFolder": "Ordner ansehen",
+		"exportFolderHint": "Ein Commit fügt die Dateien dieses Exports hinzu und aktualisiert sie. Deine anderen Dateien im Ordner bleiben erhalten.",
 		"viewPullRequest": "Pull Request ansehen",
 		"viewCommit": "Commit ansehen",
-		"openPullRequest": "Pull Request öffnen",
 		"reviewDestination": "Ziel prüfen",
 		"destination": "Ziel",
-		"published": "Export auf GitHub veröffentlicht.",
-		"unchanged": "Dieser Export ist bereits aktuell.",
-		"replaceFolder": "Dieser Export ersetzt alle Dateien in diesem Ordner.",
 		"publicRepository": "Dieses Repository ist öffentlich. Alle können die exportierten Dateien sehen.",
 		"internalRepository": "Alle Mitglieder dieses GitHub-Unternehmens können die exportierten Dateien sehen.",
 		"protected": "Dieser Branch erfordert eine Prüfung. PixelDoll öffnet einen Pull Request.",
@@ -4595,6 +4681,8 @@
 		"working": "GitHub wird geladen…"
 	},
 	"cloudSync": {
+		"downloaded": "Bei dieser Synchronisierung heruntergeladene Ausrüstung: {count}",
+		"uploaded": "Bei dieser Synchronisierung hochgeladene Dateien: {count}",
 		"restoredLocalDeletion": "{name} wurde aus der Cloud wiederhergestellt. Die Figur wurde nur auf diesem Gerät gelöscht.",
 		"rebuildHint": "Lade die Charaktere auf diesem Gerät hoch. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
 		"title": "Cloud-Synchronisierung",
@@ -4604,6 +4692,9 @@
 		"notConfigured": "In dieser Version von PixelDoll ist die Cloud-Anmeldung noch nicht eingerichtet.",
 		"canceled": "Anmeldung abgebrochen",
 		"noDriveAccess": "PixelDoll braucht die Berechtigung, seine Dateien in deinem Google Drive abzulegen. Verbinde erneut und lass diese Berechtigung aktiviert.",
+		"dropboxSignInFailed": "Die Dropbox-Anmeldung konnte nicht abgeschlossen werden. Versuche es später erneut.",
+		"signInContextMissing": "Die Anmeldung konnte hier nicht abgeschlossen werden. Starte sie erneut im Browser-Tab oder in der Home-Bildschirm-App, die du verbinden möchtest.",
+		"locksRequired": "Cloud Sync benötigt einen Browser mit Web Locks. Deine Arbeit bleibt auf diesem Gerät.",
 		"attention": "Cloud-Synchronisierung braucht deine Aufmerksamkeit",
 		"status": {
 			"local": "Auf diesem Gerät gespeichert",

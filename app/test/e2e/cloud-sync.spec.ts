@@ -3,28 +3,61 @@
 // Merge rules and failure cases are unit-tested (test/unit/sync); this covers the wiring and the Settings controls.
 import {
 	expect,
+	firefox,
 	test,
 	type Browser,
 	type BrowserContext,
 	type Locator,
-	type Page
+	type Page,
+	type Route
 } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { zip } from '../../src/lib/store/zip.ts';
 import { GitHubFake } from '../unit/sync/fakes/github-fake.ts';
 import { DriveFake } from '../unit/sync/fakes/drive-fake.ts';
 import { DropboxFake } from '../unit/sync/fakes/dropbox-fake.ts';
+import { CharacterApi } from '../fixtures/character-api.ts';
 import { TIP_IDS } from '../../src/studio/tips/ids.ts';
-import { openStudio } from './immersive-helpers.ts';
+import { openAccount, openStudio } from './immersive-helpers.ts';
 
 const baseURL = `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}`;
+
+function isolatedContext(browser: Browser) {
+	const options = { baseURL, viewport: { width: 1440, height: 900 } };
+	// Ephemeral WebKit on Windows can refuse IndexedDB Blob writes. Each persistent launch gets a separate temp profile.
+	return browser.browserType().name() === 'webkit'
+		? browser.browserType().launchPersistentContext('', options)
+		: browser.newContext(options);
+}
+
+function oauthReturn(route: Route, callback: URL) {
+	// Playwright's WebKit routing cannot fulfill a navigation with a redirect response.
+	const url = JSON.stringify(callback.href).replaceAll('<', '\\u003c');
+	return route.fulfill({
+		contentType: 'text/html',
+		body: `<!doctype html><script>location.replace(${url})</script>`
+	});
+}
 
 async function device(
 	browser: Browser,
 	cloud: DropboxFake,
 	{ github, drive }: { github?: GitHubFake; drive?: DriveFake } = {}
 ) {
-	const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
+	const context = await isolatedContext(browser);
+	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
+	if (drive && browser.browserType().name() === 'webkit') {
+		// WebKit's Playwright interceptor omits file-backed Blob bodies. Give it the same bytes in memory.
+		await context.addInitScript(() => {
+			const fetchRequest = globalThis.fetch.bind(globalThis);
+			globalThis.fetch = async (input, init) =>
+				typeof input === 'string' &&
+				input.startsWith('https://www.googleapis.com/upload/drive/v3/files') &&
+				init?.body instanceof Blob
+					? fetchRequest(input, { ...init, body: await init.body.arrayBuffer() })
+					: fetchRequest(input, init);
+		});
+	}
 	await context.addInitScript(
 		({ withGitHub, withDrive }) => {
 			localStorage.setItem('pixeldoll.agentKey', 'off');
@@ -72,7 +105,7 @@ async function device(
 			const back = new URL(asked.searchParams.get('redirect_uri')!);
 			back.searchParams.set('code', 'fake-drive-code');
 			back.searchParams.set('state', asked.searchParams.get('state')!);
-			return route.fulfill({ status: 302, headers: { location: back.href } });
+			return oauthReturn(route, back);
 		});
 		await context.route('**/_fake-sync-token/*', (route) => {
 			const claims = Buffer.from(
@@ -108,7 +141,7 @@ async function device(
 			const back = new URL(asked.searchParams.get('redirect_uri')!);
 			back.searchParams.set('code', 'fake-github-code');
 			back.searchParams.set('state', asked.searchParams.get('state')!);
-			return route.fulfill({ status: 302, headers: { location: back.href } });
+			return oauthReturn(route, back);
 		});
 		await context.route('**/_fake-sync-token/github/**', (route) =>
 			route.fulfill({
@@ -142,6 +175,11 @@ async function device(
 async function connected(context: BrowserContext) {
 	const page = await context.newPage();
 	await openStudio(page, '/');
+	await connectStoredDropbox(page);
+	return page;
+}
+
+async function connectStoredDropbox(page: Page) {
 	await page.evaluate(async () => {
 		const storePath = '/src/lib/sync/core/store.ts';
 		const { IndexedSyncStore } = await import(storePath);
@@ -154,7 +192,6 @@ async function connected(context: BrowserContext) {
 		localStorage.setItem('pixeldoll.cloudSync', '1');
 	});
 	await openStudio(page, '/');
-	return page;
 }
 
 async function showCharacters(page: Page) {
@@ -182,16 +219,93 @@ async function renameCharacter(page: Page, previous: string, next: string) {
 	await expect(characterActions(page, next)).toBeVisible();
 }
 
+/** Use real demo artwork but model an independently generated character with a different record ID. */
+async function seedIndependentCharacter(page: Page, name: string) {
+	await copyDemo(page);
+	await renameCharacter(page, 'Adventurer copy', name);
+	await page.evaluate(async (name) => {
+		const dbPath = '/src/lib/store/db.ts';
+		const standingPath = '/src/lib/store/standing-archive.ts';
+		const db = await import(dbPath);
+		const { rebindCharacterStandingRevisions } = await import(standingPath);
+		const record = (await db.all('projects')).find(
+			(value: { manifest?: { name?: string } }) => value?.manifest?.name === name
+		);
+		if (!record) throw new Error('Missing independent character fixture');
+		const original = record.id;
+		record.id = `rig-${crypto.randomUUID()}`;
+		rebindCharacterStandingRevisions(record, record.id);
+		await db.put('projects', record.id, record);
+		await db.del('projects', original);
+	}, name);
+	await openStudio(page, '/');
+}
+
 const uploaded = (cloud: DropboxFake) =>
 	[...cloud.files.keys()].some((path) => path.startsWith('/devices/'));
 
 async function openCloudSync(page: Page) {
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
+	await page
+		.getByRole('button', { name: /^Settings…(?: Cloud Sync needs your attention)?$/ })
+		.click();
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 	await settings.getByRole('button', { name: 'Cloud Sync' }).click();
 	return settings;
 }
+
+test('the browser can persist an artwork blob in IndexedDB', async ({ browser }) => {
+	const context = await isolatedContext(browser);
+	try {
+		await context.route('**/_cloud-sync-storage-probe', (route) =>
+			route.fulfill({ contentType: 'text/html', body: '<!doctype html>' })
+		);
+		const page = await context.newPage();
+		await page.goto('/_cloud-sync-storage-probe');
+		await page.evaluate(async () => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const open = indexedDB.open('cloud-sync-storage-probe');
+				open.onupgradeneeded = () => open.result.createObjectStore('artwork');
+				open.onsuccess = () => resolve(open.result);
+				open.onerror = () => reject(open.error);
+			});
+			try {
+				await new Promise<void>((resolve, reject) => {
+					const tx = db.transaction('artwork', 'readwrite');
+					tx.oncomplete = () => resolve();
+					tx.onabort = () => reject(tx.error);
+					const bytes = new Uint8Array(256 * 1024);
+					bytes.set([9, 18, 27], bytes.length - 3);
+					tx.objectStore('artwork').put(new Blob([bytes], { type: 'image/png' }), 'fixture');
+				});
+			} finally {
+				db.close();
+			}
+		});
+		await page.reload();
+		const actual = await page.evaluate(async () => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const open = indexedDB.open('cloud-sync-storage-probe');
+				open.onsuccess = () => resolve(open.result);
+				open.onerror = () => reject(open.error);
+			});
+			try {
+				const blob = await new Promise<Blob>((resolve, reject) => {
+					const read = db.transaction('artwork').objectStore('artwork').get('fixture');
+					read.onsuccess = () => resolve(read.result as Blob);
+					read.onerror = () => reject(read.error);
+				});
+				const bytes = new Uint8Array(await blob.arrayBuffer());
+				return { type: blob.type, size: bytes.length, tail: Array.from(bytes.slice(-3)) };
+			} finally {
+				db.close();
+			}
+		});
+		expect(actual).toEqual({ type: 'image/png', size: 256 * 1024, tail: [9, 18, 27] });
+	} finally {
+		await context.close();
+	}
+});
 
 test('a character saved on one device appears on another, and an edit there comes back', async ({
 	browser
@@ -202,14 +316,30 @@ test('a character saved on one device appears on another, and an edit there come
 	await renameCharacter(desktop, 'Adventurer copy', 'Synced hero');
 	await expect.poll(() => cloudText(cloud).includes('Synced hero'), { timeout: 30_000 }).toBe(true);
 
-	const phone = await connected(await device(browser, cloud));
-	await renameCharacter(phone, 'Synced hero', 'Renamed on the phone');
+	const phone = await (await device(browser, cloud)).newPage();
+	await phone.setViewportSize({ width: 390, height: 844 });
+	await openStudio(phone, '/');
+	await seedIndependentCharacter(phone, 'Existing phone character');
+	await connectStoredDropbox(phone);
+	await showCharacters(phone);
+	await expect(characterActions(phone, 'Existing phone character')).toBeVisible();
+	await expect(characterActions(phone, 'Synced hero')).toBeVisible({ timeout: 30_000 });
+	await phone.context().setOffline(true);
+	try {
+		await renameCharacter(phone, 'Synced hero', 'Renamed on the phone');
+		expect(cloudText(cloud)).not.toContain('Renamed on the phone');
+	} finally {
+		await phone.context().setOffline(false);
+	}
 	await expect
 		.poll(() => cloudText(cloud).includes('Renamed on the phone'), { timeout: 30_000 })
 		.toBe(true);
 	await openStudio(desktop, '/');
 	await showCharacters(desktop);
 	await expect(characterActions(desktop, 'Renamed on the phone')).toBeVisible({ timeout: 30_000 });
+	await expect(characterActions(desktop, 'Existing phone character')).toBeVisible({
+		timeout: 30_000
+	});
 	await phone.context().close();
 
 	const archive = await zip(
@@ -218,19 +348,34 @@ test('a character saved on one device appears on another, and an edit there come
 			data: file.bytes
 		}))
 	);
-	const history = await openCloudSync(desktop);
+	await desktop.context().close();
+	const restored = await connected(await device(browser, cloud));
+	const history = await openCloudSync(restored);
 	await history
 		.getByLabel('Character', { exact: true })
 		.selectOption({ label: 'Renamed on the phone' });
+	// Settings can cover or unmount the character list. Verify the restored data in IndexedDB.
+	expect(
+		await restored.evaluate(async () => {
+			const dbPath = '/src/lib/store/db.ts';
+			const { all } = await import(dbPath);
+			return (await all('projects')).some(
+				(record: { manifest?: { name?: string; items?: unknown[] } }) =>
+					record.manifest?.name === 'Renamed on the phone' &&
+					(record.manifest.items?.length ?? 0) > 0
+			);
+		})
+	).toBe(true);
 	await history.getByRole('button', { name: 'Restore…', exact: true }).first().click();
-	await desktop
+	await restored
 		.getByRole('alertdialog', { name: /Restore the version from/ })
 		.getByRole('button', { name: 'Restore', exact: true })
 		.click();
 	await expect(history.getByText('Version restored.', { exact: true })).toBeVisible();
 	await history.getByRole('button', { name: 'Close', exact: true }).click();
-	await expect(characterActions(desktop, 'Synced hero')).toBeVisible();
-	await desktop.context().close();
+	await showCharacters(restored);
+	await expect(characterActions(restored, 'Synced hero')).toBeVisible();
+	await restored.context().close();
 
 	const recovered = await (await device(browser, cloud)).newPage();
 	await openStudio(recovered, '/');
@@ -244,27 +389,158 @@ test('a character saved on one device appears on another, and an edit there come
 		mimeType: 'application/zip',
 		buffer: Buffer.from(archive)
 	});
-	await expect(recovery.getByText('Added 1 character.', { exact: true })).toBeVisible();
+	await expect(recovery.getByText('Added 2 characters.', { exact: true })).toBeVisible();
 	await recovery.getByRole('button', { name: 'Close', exact: true }).click();
 	await showCharacters(recovered);
 	await expect(characterActions(recovered, 'Renamed on the phone')).toBeVisible();
+	await expect(characterActions(recovered, 'Existing phone character')).toBeVisible();
 	await recovered.context().close();
 });
 
-test('Cloud Sync settings: sign-in round trip, status and disconnect', async ({ browser }) => {
+test('joining with an independently edited copy of the same character can keep both versions', async ({
+	browser
+}) => {
+	const cloud = new DropboxFake();
+	const desktop = await connected(await device(browser, cloud));
+	await copyDemo(desktop);
+	await renameCharacter(desktop, 'Adventurer copy', 'Desktop original');
+	await expect
+		.poll(() => cloudText(cloud).includes('Desktop original'), { timeout: 30_000 })
+		.toBe(true);
+
+	const phone = await (await device(browser, cloud)).newPage();
+	await phone.setViewportSize({ width: 390, height: 844 });
+	await openStudio(phone, '/');
+	// The built-in demo copy gets the same record ID in each browser.
+	await copyDemo(phone);
+	await renameCharacter(phone, 'Adventurer copy', 'Phone original');
+	await connectStoredDropbox(phone);
+	const attention = phone
+		.getByRole('banner')
+		.getByText('Cloud Sync needs your attention', { exact: true });
+	await expect(attention).toBeAttached({
+		timeout: 30_000
+	});
+	const settings = await openCloudSync(phone);
+	await expect(settings.getByText('The whole character', { exact: true })).toBeVisible({
+		timeout: 30_000
+	});
+	await settings.getByRole('button', { name: 'Keep both', exact: true }).click();
+	await expect(settings.getByText('The whole character', { exact: true })).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	await showCharacters(phone);
+	await expect(characterActions(phone, 'Desktop original')).toBeVisible();
+	await expect(characterActions(phone, 'Phone original')).toBeVisible();
+	await openStudio(desktop, '/');
+	await showCharacters(desktop);
+	await expect(characterActions(desktop, 'Desktop original')).toBeVisible({ timeout: 30_000 });
+	await expect(characterActions(desktop, 'Phone original')).toBeVisible({ timeout: 30_000 });
+	await phone.context().close();
+	await desktop.context().close();
+});
+
+test('phone generation reaches an already-open desktop without losing the desktop edit', async ({
+	browser
+}, testInfo) => {
+	test.setTimeout(120_000);
+	const cloud = new DropboxFake();
+	const desktopContext = await device(browser, cloud);
+	const separateBrowser =
+		testInfo.project.name === 'chromium-to-firefox' ? await firefox.launch() : undefined;
+	const phoneContext = await device(separateBrowser ?? browser, cloud);
+	await desktopContext.addInitScript(fakeVisibility);
+	let release!: () => void;
+	let started!: () => void;
+	const drawing = new Promise<void>((resolve) => (release = resolve));
+	const requestStarted = new Promise<void>((resolve) => (started = resolve));
+	const api = new CharacterApi();
+	await phoneContext.route('https://*.pixellab.ai/**', async (route) => {
+		const request = route.request();
+		if (new URL(request.url()).pathname === '/v2/create-character-v3') {
+			started();
+			await drawing;
+		}
+		const response = await api.handle(request.method(), request.url(), request.postDataJSON());
+		await route.fulfill({
+			status: response.status,
+			headers: Object.fromEntries(response.headers),
+			body: Buffer.from(await response.arrayBuffer())
+		});
+	});
+	try {
+		const desktop = await connected(desktopContext);
+		await copyDemo(desktop);
+		await expect
+			.poll(() => cloudText(cloud).includes('Adventurer copy'), { timeout: 30_000 })
+			.toBe(true);
+		const phone = await phoneContext.newPage();
+		await phone.setViewportSize({ width: 390, height: 844 });
+		await openStudio(phone, '/');
+		await connectStoredDropbox(phone);
+		await showCharacters(phone);
+		await expect(characterActions(phone, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
+		await openAccount(phone);
+		const connect = phone.getByRole('dialog', { name: 'Connect PixelLab' });
+		await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('test-fixture');
+		await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+		await expect(connect).toBeHidden();
+		await phone.getByRole('button', { name: 'Add character', exact: true }).click();
+		await phone.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		const sheet = phone.getByRole('dialog', { name: 'New character', exact: true });
+		await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Generated on the phone');
+		await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
+		await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
+		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+		await requestStarted;
+		await renameCharacter(desktop, 'Adventurer copy', 'Edited during generation');
+		await expect
+			.poll(() => cloudText(cloud).includes('Edited during generation'), { timeout: 30_000 })
+			.toBe(true);
+		release();
+		await sheet
+			.getByRole('button', { name: 'Open character', exact: true })
+			.click({ timeout: 60_000 });
+		await expect
+			.poll(() => cloudText(cloud).includes('Generated on the phone'), { timeout: 30_000 })
+			.toBe(true);
+		// Returning to the still-open desktop is a pull trigger, independent of the idle poll interval.
+		await setVisibility(desktop, 'hidden');
+		await setVisibility(desktop, 'visible');
+		await expect(characterActions(desktop, 'Generated on the phone')).toBeVisible({
+			timeout: 30_000
+		});
+		await expect(characterActions(desktop, 'Edited during generation')).toBeVisible();
+		await showCharacters(phone);
+		await expect(characterActions(phone, 'Edited during generation')).toBeVisible({
+			timeout: 30_000
+		});
+		expect(api.calls.filter(({ path }) => path === '/v2/create-character-v3')).toHaveLength(1);
+	} finally {
+		release();
+		await Promise.all([desktopContext.close(), phoneContext.close()]);
+		await separateBrowser?.close();
+	}
+});
+
+test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect', async ({
+	browser
+}) => {
 	const cloud = new DropboxFake();
 	const context = await device(browser, cloud);
-	// Dropbox's sign-in page: send the browser straight back with a code, as after Allow.
+	let allowDropbox = false;
+	// Return a refusal first, then an authorization code on the user's retry.
 	await context.route('https://www.dropbox.com/oauth2/authorize**', (route) => {
 		const asked = new URL(route.request().url());
 		expect(asked.searchParams.get('code_challenge_method')).toBe('S256');
 		expect(asked.searchParams.get('token_access_type')).toBe('offline');
 		const back = new URL(asked.searchParams.get('redirect_uri')!);
-		back.searchParams.set('code', 'fake-code');
+		if (allowDropbox) back.searchParams.set('code', 'fake-code');
+		else back.searchParams.set('error', 'temporarily_unavailable');
 		back.searchParams.set('state', asked.searchParams.get('state')!);
-		return route.fulfill({ status: 302, headers: { location: back.href } });
+		return oauthReturn(route, back);
 	});
 	const page = await context.newPage();
+	await page.setViewportSize({ width: 390, height: 844 });
 	await openStudio(page, '/');
 	// Two IndexedDB connections trying to consume the same persisted sign-in can only read it once.
 	const takes = await page.evaluate(async () => {
@@ -279,6 +555,16 @@ test('Cloud Sync settings: sign-in round trip, status and disconnect', async ({ 
 	expect(takes.filter(Boolean)).toEqual([{ provider: 'dropbox' }]);
 	let settings = await openCloudSync(page);
 	await settings.getByRole('button', { name: 'Connect Dropbox' }).click();
+	await expect(settings.getByRole('alert')).toContainText(
+		'Dropbox sign-in didn’t finish. Try again later.'
+	);
+	await expect(settings.getByText('Saved on this device')).toBeVisible();
+	await page.waitForURL((url) => !url.searchParams.has('error') && !url.searchParams.has('state'));
+	allowDropbox = true;
+	await Promise.all([
+		page.waitForResponse('https://api.dropboxapi.com/oauth2/token'),
+		settings.getByRole('button', { name: 'Connect Dropbox' }).click()
+	]);
 	await page.waitForURL((url) => !url.searchParams.has('code'));
 	settings = await openCloudSync(page);
 	await expect(settings.getByText('someone@example.com')).toBeVisible();
@@ -316,6 +602,46 @@ test('Cloud Sync settings: sign-in round trip, status and disconnect', async ({ 
 	await context.close();
 });
 
+test('a phone sign-in that returns to another storage context offers a safe retry', async ({
+	browser
+}) => {
+	const context = await device(browser, new DropboxFake());
+	try {
+		let exchanges = 0;
+		context.on('request', (request) => {
+			if (
+				request.url() === 'https://api.dropboxapi.com/oauth2/token' &&
+				new URLSearchParams(request.postData() ?? '').get('grant_type') === 'authorization_code'
+			)
+				exchanges++;
+		});
+		const page = await context.newPage();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await openStudio(page, '/?code=fake-code&state=from-another-profile');
+		await page.waitForURL((url) => !url.searchParams.has('state') && !url.searchParams.has('code'));
+		const notice = page.locator('.toast');
+		await expect(notice).toContainText(
+			'Sign-in couldn’t finish here. Start again in the browser tab or Home Screen app where you want to connect.'
+		);
+		await notice.getByRole('button', { name: 'Cloud Sync', exact: true }).click();
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
+		expect(exchanges).toBe(0);
+
+		await connectStoredDropbox(page);
+		await openStudio(page, '/?code=fake-code&state=already-connected');
+		await expect(notice).toContainText(
+			'Sign-in couldn’t finish here. Start again in the browser tab or Home Screen app where you want to connect.'
+		);
+		await notice.getByRole('button', { name: 'Cloud Sync', exact: true }).click();
+		await expect(settings.getByText('player@example.com', { exact: true })).toBeVisible();
+		await expect(settings.getByText('Saved to the cloud', { exact: false })).toBeVisible();
+		expect(exchanges).toBe(0);
+	} finally {
+		await context.close();
+	}
+});
+
 test('Google Drive connects and restores the saved character on another device', async ({
 	browser
 }) => {
@@ -332,8 +658,27 @@ test('Google Drive connects and restores the saved character on another device',
 	await signIn(first);
 	let settings = await openCloudSync(first);
 	await expect(settings.getByText('drive@example.com')).toBeVisible();
+	await expect(settings.getByText('Saved to the cloud')).toBeVisible({ timeout: 30_000 });
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
+	let uploads = 0;
+	let release!: () => void;
+	const hold = new Promise<void>((resolve) => (release = resolve));
+	await first
+		.context()
+		.route('https://www.googleapis.com/upload/drive/v3/files**', async (route) => {
+			if (route.request().method() === 'POST' && ++uploads === 2) await hold;
+			await route.fallback();
+		});
 	await copyDemo(first);
+	try {
+		settings = await openCloudSync(first);
+		await expect(settings.getByRole('progressbar')).toBeVisible();
+		await expect(settings.getByText('Files uploaded this sync: 1', { exact: true })).toBeVisible();
+	} finally {
+		release();
+	}
+	await expect(settings.getByRole('progressbar')).toBeHidden({ timeout: 30_000 });
+	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect
 		.poll(
 			() =>
@@ -347,13 +692,44 @@ test('Google Drive connects and restores the saved character on another device',
 		)
 		.toBe(true);
 
-	const second = await (await device(browser, new DropboxFake(), { drive })).newPage();
-	await signIn(second);
-	settings = await openCloudSync(second);
-	await expect(settings.getByText('drive@example.com')).toBeVisible();
+	const secondContext = await device(browser, new DropboxFake(), { drive });
+	let downloads = 0;
+	let releaseDownloads!: () => void;
+	const holdDownloads = new Promise<void>((resolve) => (releaseDownloads = resolve));
+	await secondContext.route('https://www.googleapis.com/drive/v3/files/**', async (route) => {
+		const url = new URL(route.request().url());
+		const file = drive.nodes.get(url.pathname.split('/').at(-1) ?? '');
+		if (
+			url.searchParams.get('alt') === 'media' &&
+			file?.parents.some((parent) => drive.nodes.get(parent)?.name === 'objects') &&
+			++downloads > 1
+		)
+			await holdDownloads;
+		await route.fallback();
+	});
+	const second = await secondContext.newPage();
+	try {
+		await openStudio(second, '/');
+		await seedIndependentCharacter(second, 'Existing Drive device character');
+		await signIn(second);
+		settings = await openCloudSync(second);
+		await expect(settings.getByText('drive@example.com')).toBeVisible();
+		await expect(settings.getByRole('progressbar')).toBeVisible();
+		await expect(
+			settings.getByText('Items downloaded this sync: 1', { exact: true })
+		).toBeVisible();
+	} finally {
+		releaseDownloads();
+	}
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await showCharacters(second);
 	await expect(characterActions(second, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
+	await expect(characterActions(second, 'Existing Drive device character')).toBeVisible();
+	await openStudio(first, '/');
+	await showCharacters(first);
+	await expect(characterActions(first, 'Existing Drive device character')).toBeVisible({
+		timeout: 30_000
+	});
 	await first.context().close();
 	await second.context().close();
 });
@@ -404,6 +780,57 @@ test('Cloud Sync tip waits for an own character and also reaches an existing lib
 	await expect(tip).toHaveCount(0);
 });
 
+test('tabs without Web Locks keep local work and pause automatic publication', async ({
+	browser
+}) => {
+	const cloud = new DropboxFake();
+	const context = await device(browser, cloud);
+	await context.addInitScript(() =>
+		Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined })
+	);
+	try {
+		const first = await connected(context);
+		await copyDemo(first);
+		await renameCharacter(first, 'Adventurer copy', 'Local work without Web Locks');
+		const second = await context.newPage();
+		await openStudio(second, '/');
+		await showCharacters(second);
+		await expect(characterActions(second, 'Local work without Web Locks')).toBeVisible();
+		await Promise.all(
+			[first, second].map((tab) =>
+				tab.evaluate(async () => {
+					const path = '/src/lib/sync/client.ts';
+					await (await import(path)).retrySync();
+				})
+			)
+		);
+		for (const tab of [first, second]) {
+			await showCharacters(tab);
+			const settings = await openCloudSync(tab);
+			await expect(
+				settings.getByText(
+					'Cloud Sync needs a browser that supports Web Locks. Your work stays on this device.'
+				)
+			).toBeVisible();
+			await expect(settings.getByRole('button', { name: 'Delete cloud copy…' })).toHaveCount(0);
+			await expect(settings.getByRole('button', { name: 'Disconnect this device' })).toBeVisible();
+			await expect(
+				settings.getByRole('button', { name: 'Import a downloaded copy' })
+			).toBeVisible();
+		}
+		const settings = second.getByRole('dialog', { name: 'Settings', exact: true });
+		await settings.getByRole('button', { name: 'Disconnect this device' }).click();
+		const connect = settings.getByRole('button', { name: 'Connect Dropbox' });
+		await connect.click();
+		await expect(settings.getByRole('alert')).toContainText(
+			'Cloud Sync needs a browser that supports Web Locks.'
+		);
+		expect(cloud.files.size).toBe(0);
+	} finally {
+		await context.close();
+	}
+});
+
 async function githubSignIn(page: Page, button: Locator) {
 	await Promise.all([
 		page.waitForResponse(
@@ -430,22 +857,45 @@ test('GitHub team library shares a character between two teammates', async ({ br
 		private: true,
 		files: { 'README.md': 'keep' }
 	});
-	const initialHead = repo.branches.get('main')!.sha;
 	const page = await (await device(browser, new DropboxFake(), { github })).newPage();
 	await openStudio(page, '/');
 	await copyDemo(page);
 	let settings = await openCloudSync(page);
 	await githubSignIn(page, settings.getByRole('button', { name: 'Connect GitHub', exact: true }));
 	settings = await openCloudSync(page);
-	await settings
-		.getByLabel('Repository', { exact: true })
+	await expect(settings.getByText('Signed in as test-collaborator')).toBeVisible();
+	const setUp = async (target: Page, settings: Locator, action: string) => {
+		await settings.getByRole('button', { name: 'Set up team library…' }).click();
+		const dialog = target.getByRole('dialog', { name: 'Set up team library', exact: true });
+		await dialog
+			.getByLabel('Private repository', { exact: true })
+			.selectOption({ label: 'game-team/library' });
+		const folder = dialog.getByLabel('Folder', { exact: true });
+		await expect(folder).toHaveValue('pixeldoll-sync/');
+		await folder.fill('art/team/');
+		await dialog.getByRole('button', { name: 'Review destination' }).click();
+		await expect(dialog.getByText('game-team/library')).toBeVisible();
+		await expect(dialog.getByText('art/team/', { exact: true })).toBeVisible();
+		await dialog.getByRole('button', { name: action, exact: true }).click();
+		await expect(dialog).toHaveCount(0);
+	};
+	// The folder holds other files: no library is created there.
+	github.commitFiles(repo, 'main', { 'art/team/notes.txt': 'keep' });
+	await settings.getByRole('button', { name: 'Set up team library…' }).click();
+	const occupied = page.getByRole('dialog', { name: 'Set up team library', exact: true });
+	await occupied
+		.getByLabel('Private repository', { exact: true })
 		.selectOption({ label: 'game-team/library' });
-	await settings.getByRole('button', { name: 'Connect team library…' }).click();
-	const confirm = page.getByRole('alertdialog', { name: 'Connect team library', exact: true });
-	await expect(confirm.getByText('game-team/library')).toBeVisible();
-	await confirm.getByRole('button', { name: 'Connect team library', exact: true }).click();
-	await expect.poll(() => repo.branches.get('main')?.sha, { timeout: 60000 }).not.toBe(initialHead);
-	const removed = github.commitFiles(repo, 'main', { 'pixeldoll-sync': null });
+	await occupied.getByLabel('Folder', { exact: true }).fill('art/team');
+	await occupied.getByRole('button', { name: 'Review destination' }).click();
+	await expect(occupied.getByText('This folder already has other files.')).toBeVisible();
+	await occupied.getByRole('button', { name: 'Close', exact: true }).click();
+	github.commitFiles(repo, 'main', { 'art/team/notes.txt': null });
+	const emptyHead = repo.branches.get('main')!.sha;
+	await setUp(page, settings, 'Create team library');
+	await expect(settings.getByText('art/team/', { exact: true })).toBeVisible();
+	await expect.poll(() => repo.branches.get('main')?.sha, { timeout: 60000 }).not.toBe(emptyHead);
+	const removed = github.commitFiles(repo, 'main', { 'art/team': null });
 	await page.evaluate(() => window.dispatchEvent(new Event('online')));
 	await expect(
 		settings.getByText('The team library is missing from this repository.')
@@ -463,20 +913,14 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	repo.canPush = false;
 	const teammate = await (await device(browser, new DropboxFake(), { github })).newPage();
 	await openStudio(teammate, '/');
+	await seedIndependentCharacter(teammate, 'Reader local character');
 	settings = await openCloudSync(teammate);
 	await githubSignIn(
 		teammate,
 		settings.getByRole('button', { name: 'Connect GitHub', exact: true })
 	);
 	settings = await openCloudSync(teammate);
-	await settings
-		.getByLabel('Repository', { exact: true })
-		.selectOption({ label: 'game-team/library' });
-	await settings.getByRole('button', { name: 'Connect team library…' }).click();
-	await teammate
-		.getByRole('alertdialog')
-		.getByRole('button', { name: 'Connect team library', exact: true })
-		.click();
+	await setUp(teammate, settings, 'Join team library');
 	await expect(settings.getByText('Read-only on GitHub', { exact: true })).toBeVisible();
 	await expect(settings.getByText('Team library checked', { exact: true })).toBeVisible({
 		timeout: 30_000
@@ -487,11 +931,23 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await showCharacters(teammate);
 	await expect(characterActions(teammate, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
+	await expect(characterActions(teammate, 'Reader local character')).toBeVisible();
 	expect(repo.branches.get('main')?.sha).toBe(published);
+	const missing = github.commitFiles(repo, 'main', { 'art/team': null });
+	settings = await openCloudSync(teammate);
+	await teammate.evaluate(() => window.dispatchEvent(new Event('online')));
+	await expect(
+		settings.getByText('The team library is missing from this repository.')
+	).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Rebuild cloud copy…' })).toHaveCount(0);
+	await expect(settings.getByRole('button', { name: 'Disconnect this device' })).toBeVisible();
+	expect(repo.branches.get('main')?.sha).toBe(missing);
 	await teammate.context().close();
 });
 
 test('Export commits a prepared format to a GitHub destination', async ({ browser }) => {
+	// Both exports use the real adapter's one-second spacing between GitHub writes.
+	test.setTimeout(150_000);
 	const github = new GitHubFake();
 	const repo = github.addRepo({
 		owner: 'game-team',
@@ -502,8 +958,6 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	});
 	const page = await (await device(browser, new DropboxFake(), { github })).newPage();
 	await openStudio(page, '/');
-	const settings = await openCloudSync(page);
-	await githubSignIn(page, settings.getByRole('button', { name: 'Connect GitHub', exact: true }));
 	if (await page.locator('.customize-action').isVisible())
 		await page.locator('.customize-action').click();
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
@@ -512,15 +966,50 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await sheet.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
 	await sheet.getByRole('button', { name: 'Commit to GitHub', exact: true }).click();
 	const publish = page.getByRole('dialog', { name: 'Commit to GitHub', exact: true });
+	// Signing in from Export comes back to Export with its choices, and commits nothing until confirmed.
+	const otherTab = await page.context().newPage();
+	await openStudio(otherTab, '/');
+	await page.route('https://github.com/login/oauth/authorize**', async (route) => {
+		await otherTab.bringToFront();
+		await otherTab.evaluate(async () => {
+			const path = '/src/lib/store/export-settings.ts';
+			await (await import(path)).saveExportSetting({ engine: 'generic' });
+		});
+		await page.bringToFront();
+		await route.fallback();
+	});
+	await page.bringToFront();
+	await githubSignIn(page, publish.getByRole('button', { name: 'Connect GitHub', exact: true }));
+	await otherTab.close();
+	await expect(sheet.getByRole('checkbox', { name: 'Include PixelDoll project' })).toBeChecked();
+	await expect(sheet.getByRole('radio', { name: 'RPG Maker', exact: true })).toBeChecked();
 	await publish.getByLabel('Repository', { exact: true }).selectOption({ label: 'game-team/game' });
+	expect(repo.commits.size).toBe(1);
+	const folder = await publish.getByLabel('Folder', { exact: true }).inputValue();
 	await publish.getByRole('button', { name: 'Review destination' }).click();
 	await expect(publish.getByText('game-team/game', { exact: true })).toBeVisible();
-	await publish.getByRole('button', { name: 'Commit to GitHub', exact: true }).click();
+	await expect(publish.getByText(/files added$/)).toBeVisible();
+	await expect(publish.getByLabel('Commit message')).toHaveValue(/^Export .+ for RPG Maker$/);
+	// The folder changes after the review: nothing commits until the fresh review is confirmed again.
+	github.commitFiles(repo, 'main', { [`${folder}/late.txt`]: 'late' });
+	const commit = publish.getByRole('button', { name: 'Commit to main', exact: true });
+	await commit.click();
+	await expect(
+		publish.getByText('main changed since your review.', { exact: false })
+	).toBeVisible();
+	// A file the export did not write stays.
+	await publish.getByText('Show the 1 file this leaves as is').click();
+	await expect(publish.getByText('late.txt', { exact: true })).toBeVisible();
+	expect(repo.commits.size).toBe(2);
+	await commit.click();
 	await expect(publish.getByRole('link', { name: 'View commit' })).toBeVisible({ timeout: 45000 });
-	await expect.poll(() => repo.commits.size).toBe(2);
+	await expect(publish.getByRole('link', { name: 'View folder' })).toBeVisible();
+	await expect.poll(() => repo.commits.size).toBe(3);
+	await publish.getByRole('button', { name: 'Done', exact: true }).click();
+	await expect(publish).toBeHidden();
 	const uploaded = github.requests.flatMap(({ method, path, body }) =>
 		method === 'POST' && path.endsWith('/git/trees')
-			? (body as { tree: { path: string; sha: string }[] }).tree
+			? (body as { tree: ({ path: string } & ({ sha: string } | { content: string }))[] }).tree
 			: []
 	);
 	expect(uploaded.some(({ path }) => path.endsWith('.png'))).toBe(true);
@@ -528,9 +1017,66 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 		false
 	);
 	const readme = uploaded.find(({ path }) => path === 'README.txt');
-	const guide = readme && repo.blobs.get(readme.sha)?.toString();
+	const guide =
+		readme && ('content' in readme ? readme.content : repo.blobs.get(readme.sha)?.toString());
 	expect(guide).toContain('Package contents');
 	expect(guide).not.toContain('.pixeldoll/project.json');
+
+	await sheet.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
+	await sheet.getByRole('button', { name: 'Commit to GitHub', exact: true }).click();
+	await publish.getByLabel('Repository', { exact: true }).selectOption({ label: 'game-team/game' });
+	await expect(publish.getByLabel('Folder', { exact: true })).toHaveValue(
+		'pixeldoll/adventurer/generic'
+	);
+	// Another character's export holds the folder: the review offers this character's own folder instead.
+	github.commitFiles(repo, 'main', {
+		'pixeldoll/adventurer/generic/.pixeldoll-export.json': JSON.stringify({
+			schema: 'pixeldoll-export/1',
+			character: 'another-character',
+			format: 'generic',
+			files: {}
+		}),
+		'pixeldoll/adventurer/generic/README.txt': 'theirs'
+	});
+	await publish.getByRole('button', { name: 'Review destination' }).click();
+	await expect(publish.getByText('This folder holds another character’s export.')).toBeVisible();
+	const commitLayered = publish.getByRole('button', { name: 'Commit to main', exact: true });
+	await expect(commitLayered).toBeDisabled();
+	await publish
+		.getByRole('button', { name: /^Use pixeldoll\/adventurer_[0-9a-f]{4}\/generic$/ })
+		.click();
+	await expect(publish.getByText(/^pixeldoll\/adventurer_[0-9a-f]{4}\/generic\/$/)).toBeVisible();
+	// A file the user put where the export writes is replaced only after they agree.
+	const ownFolder = (await publish.getByText(/^pixeldoll\/adventurer_/).textContent())!.slice(
+		0,
+		-1
+	);
+	github.commitFiles(repo, 'main', { [`${ownFolder}/README.txt`]: 'mine' });
+	await publish.getByRole('button', { name: 'Back to Destination', exact: true }).click();
+	await publish.getByRole('button', { name: 'Review destination' }).click();
+	const replace = publish.getByRole('checkbox', { name: /^Replace 1 file that PixelDoll/ });
+	await expect(commitLayered).toBeDisabled();
+	await replace.check();
+	await expect(commitLayered).toBeEnabled();
+	const requestStart = github.requests.length;
+	await commitLayered.click();
+	// The real GitHub adapter spaces writes one second apart. The layered fixture took
+	// almost 45 seconds just to update the branch when the full suite ran in parallel.
+	await expect(publish.getByRole('link', { name: 'View commit' })).toBeVisible({ timeout: 60_000 });
+	const layered = github.requests
+		.slice(requestStart)
+		.flatMap(({ method, path, body }) =>
+			method === 'POST' && path.endsWith('/git/trees')
+				? (body as { tree: ({ path: string } & ({ sha: string } | { content: string }))[] }).tree
+				: []
+		);
+	const paths = layered.map(({ path }) => path);
+	expect(paths).toEqual(expect.arrayContaining(['README.txt', 'AGENTS.md', 'CLAUDE.md']));
+	expect(paths.some((path) => path.startsWith('layers/'))).toBe(true);
+	expect(paths.some((path) => /^(sprites|\.pixeldoll)(\/|$)/.test(path))).toBe(false);
+	const manifest = layered.find(({ path }) => path === 'manifest.json')!;
+	const json = 'content' in manifest ? manifest.content : repo.blobs.get(manifest.sha)!.toString();
+	expect(JSON.parse(json).export.layout).toBe('pixeldoll-sheets/4');
 	await page.context().close();
 });
 
@@ -695,6 +1241,14 @@ test('remote deletion waits for a follower character view and preserves its pend
 
 		const tombstones = () => [...cloudText(cloud).matchAll(/"deleted":true/g)].length;
 		const removeRemotely = async (count: number) => {
+			await expect
+				.poll(() =>
+					remote.evaluate(async ({ path, id }) => !!(await import(path)).deletionBlocked(id), {
+						path: studioPath,
+						id
+					})
+				)
+				.toBe(false);
 			await remote.evaluate(async ({ path, id }) => (await import(path)).removeProject(id), {
 				path: studioPath,
 				id

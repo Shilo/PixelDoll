@@ -359,11 +359,11 @@
 			(st.fitting || !!st.look) && {
 				kind: 'check',
 				label: formatList(
-					[st.fitting ? t('frameEditor.fitting.pending') : '', st.look].filter(Boolean)
+					[st.fitting ? t('imageEditor.fitting.pending') : '', st.look].filter(Boolean)
 				),
 				text: [
-					st.fitting ? t('wardrobe.statusNote', { status: t('frameEditor.fitting.pending') }) : '',
-					st.fitting ? t('frameEditor.fitting.detail') : '',
+					st.fitting ? t('wardrobe.statusNote', { status: t('imageEditor.fitting.pending') }) : '',
+					st.fitting ? t('imageEditor.fitting.detail') : '',
 					st.look ? t('wardrobe.statusNote', { status: st.look }) : ''
 				]
 					.filter(Boolean)

@@ -28,3 +28,23 @@ it.each([false, true])(
 		]).toEqual(desktop ? ['', '', ''] : ['google', 'dropbox', 'github']);
 	}
 );
+
+it('uses the same Dropbox app in fresh browsers, pilot browsers and OAuth returns', async () => {
+	vi.stubEnv('DEV', false);
+	vi.stubGlobal('localStorage', {
+		getItem: vi.fn(() => {
+			throw new DOMException('Storage unavailable', 'SecurityError');
+		})
+	});
+	const configured = async (path: string) => {
+		vi.resetModules();
+		vi.stubGlobal('location', new URL(path, 'https://pixeldoll.app'));
+		const { SYNC_CONFIG } = await import('../../../src/lib/sync/config.ts');
+		return SYNC_CONFIG.dropboxAppKey;
+	};
+	expect(await configured('/')).toBe('ax0fxged57howsr');
+	expect(await configured('/?dropboxPilot=1')).toBe('ax0fxged57howsr');
+	expect(await configured('/?code=example&state=example')).toBe('ax0fxged57howsr');
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+	expect(await configured('/')).toBe('');
+});

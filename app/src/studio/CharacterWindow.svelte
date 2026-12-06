@@ -444,7 +444,7 @@
 								{#if frameIntent}
 									<ToolRow
 										icon={Pencil}
-										label={t('frameEditor.unified.openBody')}
+										label={t('imageEditor.unified.openBody')}
 										aside=""
 										opens
 										trail="characterWindow.unifiedBody"
@@ -454,7 +454,7 @@
 								{#if animationJointIntent}
 									<ToolRow
 										icon={PersonStanding}
-										label={t('frameEditor.unified.editJoints')}
+										label={t('imageEditor.unified.editJoints')}
 										detail={frameDetail(animationJointIntent)}
 										aside=""
 										opens
@@ -489,8 +489,8 @@
 									{/if}
 									<ToolRow
 										icon={PersonStanding}
-										label={t('frameEditor.standing.edit')}
-										detail={t('frameEditor.standing.context', {
+										label={t('imageEditor.standing.edit')}
+										detail={t('imageEditor.standing.context', {
 											dir: displayDirection(standingChoice.source)
 										})}
 										aside=""

@@ -1,6 +1,7 @@
 // A full-page redirect with PKCE covers OAuth sign-in. Google and GitHub use the D34 token endpoint,
 // which holds their client secrets. Dropbox issues refresh tokens to PKCE clients directly.
 // Only GitHub stores its expiring access token alongside the refresh token, because rotation invalidates both.
+import { errorText, LocalizedError } from '../../message.ts';
 import { SYNC_CONFIG, redirectUri } from '../config.ts';
 import type { IndexedSyncStore } from '../core/store.ts';
 import { browserTransport, type Transport } from '../providers/http.ts';
@@ -70,6 +71,13 @@ export const CANCELED = 'canceled';
 export const SUPERSEDED = 'superseded';
 /** The user unticked the Google Drive permission on Google's consent screen. */
 export const NO_DRIVE_ACCESS = 'no-drive-access';
+
+/** Remembers which provider a completed callback failed for without changing an existing connection. */
+export class DropboxSignInError extends SyncError {
+	constructor(error: unknown) {
+		super(error instanceof SyncError ? error.code : 'failed', errorText(error), { cause: error });
+	}
+}
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DROPBOX_TOKEN = 'https://api.dropboxapi.com/oauth2/token';
@@ -157,7 +165,10 @@ export async function completeSignIn(
 	if (!state) return undefined;
 	const pending = await kv.take<Pending>(`pending:${state}`);
 	if (!pending)
-		throw new SyncError('failed', 'This sign-in was already finished or was not started here.');
+		throw new LocalizedError(
+			'This sign-in was already finished or was not started here.',
+			'cloudSync.signInContextMissing'
+		);
 	const scope = signInScope(pending.provider);
 	const isCurrent = async () => (await kv.get<string>(latest(scope))) === state;
 	if (!(await isCurrent())) throw new SyncError('failed', SUPERSEDED);
@@ -171,7 +182,10 @@ export async function completeSignIn(
 		async () => {
 			if (!(await isCurrent())) throw new SyncError('failed', SUPERSEDED);
 			await invalidateSignIn(scope, kv);
-			if ('error' in result) throw result.error;
+			if ('error' in result) {
+				if (pending.provider === 'dropbox') throw new DropboxSignInError(result.error);
+				throw result.error;
+			}
 			await kv.save(result.credentials);
 			return result.credentials;
 		},

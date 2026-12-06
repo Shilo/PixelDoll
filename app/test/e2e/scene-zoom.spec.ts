@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { openPlaybackPicker, playbackPicker } from './immersive-helpers.ts';
+import { openPlaybackPicker, playbackPicker, skipTips } from './immersive-helpers.ts';
 
 // The zoom camera is easiest to seed and inspect against the dev server, as the other immersive specs do.
 // The production preview strips the state module this spec imports to build several library characters.
@@ -102,6 +102,7 @@ async function shot(page: Page, info: TestInfo, name: string) {
 
 /** Seed several library characters from the stored fixture once per test, never once per viewport. */
 async function seedCharacters(page: Page, copies = 2) {
+	await skipTips(page);
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 30_000 });
 	const ids = await page.evaluate(async (count) => {

@@ -3,6 +3,7 @@
 import {
 	authKV,
 	completeSignIn,
+	DropboxSignInError,
 	invalidateSignIn,
 	signInUrl,
 	stripCallback,
@@ -19,23 +20,38 @@ import { SimProvider } from './providers/sim.ts';
 import { SyncError, type Provider } from './providers/types.ts';
 import { SyncSchedule } from './schedule.ts';
 import { readDownloadedFolder } from './downloaded-folder.ts';
-import { LocalizedError } from '../message.ts';
-import { projectWrites } from '../store/db.ts';
+import { errorKey, LocalizedError } from '../message.ts';
+import { libraryCharacterExportIds, projectWrites, readCharacters } from '../store/db.ts';
+import { addedCharacterExportId } from '../store/identity.ts';
 import type { StoredProject } from '../store/project.ts';
 import { rebindCharacterStandingRevisions } from '../store/standing-archive.ts';
 import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks } from './connection.ts';
+import { folderOf, parseTeamFolder, TEAM_FOLDER, type TeamConnection } from './team-folder.ts';
+
+export const SYNC_LOCKS_REQUIRED =
+	'Cloud Sync needs a browser that supports Web Locks. Your work stays on this device.';
+
+function requireSyncLocks() {
+	if (!navigator.locks) throw new LocalizedError(SYNC_LOCKS_REQUIRED, 'cloudSync.locksRequired');
+}
 
 export interface CloudState {
 	provider?: OAuthProvider;
 	email?: string;
 	repository?: string;
+	/** The team library's folder in its repository. */
+	folder?: string;
 	readOnly?: boolean;
 	/** 'local': not connected. */
 	status: Status | 'local';
 	/** What went wrong, for 'failed' (provider text) and sign-in errors. */
 	error?: string;
+	/** A failed Dropbox return can be shown beside an already-active provider. */
+	dropboxSignInFailed?: boolean;
 	failedRecord?: string;
 	syncedAt?: number;
+	uploaded?: number;
+	downloaded?: number;
 	conflicts: number;
 }
 
@@ -88,9 +104,16 @@ const ATTENTION = new Set<CloudState['status']>([
 function publish(next: Partial<CloudState>, broadcast = true) {
 	state = { ...state, ...next };
 	if (next.status && !next.failedRecord) delete state.failedRecord;
+	if (next.status !== undefined && next.status !== 'syncing') {
+		delete state.uploaded;
+		delete state.downloaded;
+	}
 	studioHooks.attention(!!state.provider && (ATTENTION.has(state.status) || state.conflicts > 0));
 	for (const listener of listeners) listener(state);
-	if (broadcast) channel?.postMessage({ state });
+	if (broadcast) {
+		const { dropboxSignInFailed: _dropboxSignInFailed, ...sharedState } = state;
+		channel?.postMessage({ state: sharedState });
+	}
 }
 
 let engine: Engine | undefined;
@@ -105,13 +128,6 @@ const restoredLocalDeletions = new Map<string, string>();
 let nextPoll = Infinity;
 let syncing: Promise<unknown> | undefined;
 
-interface TeamConnection {
-	provider: 'github';
-	accountId: string;
-	repo: GitHubRepository;
-	writes: boolean;
-}
-
 type Connection = Credentials | TeamConnection;
 let active: Connection | undefined;
 const credentials = () => store.get<Connection>('kv', 'credentials');
@@ -123,6 +139,7 @@ function sameConnection(a: Connection | undefined, b: Connection | undefined) {
 		? b.provider === 'github' &&
 				a.repo.id === b.repo.id &&
 				a.repo.defaultBranch === b.repo.defaultBranch &&
+				folderOf(a) === folderOf(b) &&
 				a.writes === b.writes
 		: b.provider !== 'github' && a.refreshToken === b.refreshToken;
 }
@@ -148,7 +165,10 @@ async function providerFor(c: Connection): Promise<Provider> {
 		const session = await githubSession();
 		if (!session || session.accountId !== c.accountId)
 			throw new SyncError('reconnect', 'Connect the GitHub account for this team library again.');
-		return new GitHubProvider(new GitHubApi(session.token), c.repo, { writes: c.writes });
+		return new GitHubProvider(new GitHubApi(session.token), c.repo, {
+			writes: c.writes,
+			folder: folderOf(c)
+		});
 	}
 	const token = tokenSource(c);
 	return c.provider === 'google' ? new GoogleDrive(token) : new Dropbox(token);
@@ -188,7 +208,7 @@ export function syncNow(): Promise<unknown> {
 		const current = engine;
 		const hadWrites = timing.takeWrites();
 		const before = applied;
-		publish({ status: 'syncing' });
+		publish({ status: 'syncing', uploaded: 0, downloaded: 0 });
 		const status = await current.sync();
 		const complete = status === 'synced' || status === 'conflict';
 		nextPoll = Date.now() + timing.nextPoll(hadWrites || applied !== before || !complete);
@@ -240,7 +260,8 @@ let leadership: AbortController | undefined;
 let releaseLeader: (() => void) | undefined;
 
 function lead() {
-	if (leadership || !engine || !visible()) return;
+	const locks = navigator.locks;
+	if (leadership || !engine || !visible() || !locks) return;
 	const controller = (leadership = new AbortController());
 	const wait = async () => {
 		if (controller.signal.aborted || !visible() || !engine) return;
@@ -249,9 +270,7 @@ function lead() {
 		void syncNow();
 		await new Promise<void>((resolve) => (releaseLeader = resolve));
 	};
-	const request = navigator.locks
-		? navigator.locks.request('pixeldoll-sync', { signal: controller.signal }, wait)
-		: wait();
+	const request = locks.request('pixeldoll-sync', { signal: controller.signal }, wait);
 	void request
 		.catch((error: unknown) => {
 			if (
@@ -275,11 +294,13 @@ function leaveLeader(flush: boolean) {
 	releaseLeader?.();
 }
 
-let started = false;
-/** Called once per page: finishes a sign-in that just returned, then syncs if connected. */
-export async function start() {
-	if (started) return;
-	started = true;
+let starting: Promise<void> | undefined;
+/** Finishes a sign-in that just returned, then syncs if connected. Runs once per page; every caller waits for it. */
+export function start() {
+	return (starting ??= begin());
+}
+
+async function begin() {
 	// Listen first: a tab that is not connected still follows another tab that connects.
 	channel?.addEventListener('message', ({ data }) => {
 		if (data?.state && !leader) publish(data.state, false);
@@ -375,8 +396,10 @@ async function connectEngine(saved: Connection) {
 	engine = provider = undefined;
 	active = saved;
 	const team = saved.provider === 'github' ? saved : undefined;
+	// The default folder keeps the identity it had before folders were configurable, and with it this device's sync state.
 	const account = team
-		? `github:${team.repo.id}:${team.repo.defaultBranch}`
+		? `github:${team.repo.id}:${team.repo.defaultBranch}` +
+			(folderOf(team) === TEAM_FOLDER ? '' : ':' + folderOf(team))
 		: `${saved.provider}:${saved.accountId}`;
 	hint(true);
 	studioHooks.connected();
@@ -384,6 +407,7 @@ async function connectEngine(saved: Connection) {
 		{
 			provider: saved.provider,
 			repository: team ? `${team.repo.owner}/${team.repo.name}` : undefined,
+			folder: team && folderOf(team),
 			readOnly: team ? !team.writes : undefined,
 			email: saved.provider === 'github' ? undefined : saved.email,
 			error: undefined,
@@ -393,9 +417,18 @@ async function connectEngine(saved: Connection) {
 		},
 		false
 	);
+	if (!navigator.locks) {
+		// Without an origin-wide lock, two tabs can publish different heads for this device ID.
+		publish({ status: 'failed', error: SYNC_LOCKS_REQUIRED }, false);
+		return;
+	}
 	try {
 		provider = await providerFor(saved);
-		engine = new Engine(store, provider, library, { account, writes: team?.writes });
+		engine = new Engine(store, provider, library, {
+			account,
+			writes: team?.writes,
+			onTransfer: (direction, files) => publish({ [direction]: files })
+		});
 		await refreshConflicts();
 	} catch (error) {
 		engine = provider = undefined;
@@ -419,6 +452,7 @@ async function reload() {
 				provider: undefined,
 				email: undefined,
 				repository: undefined,
+				folder: undefined,
 				readOnly: undefined,
 				status: 'local',
 				conflicts: 0
@@ -441,6 +475,15 @@ async function finishSignIn() {
 		}
 		channel?.postMessage({ connected: true });
 	} catch (error) {
+		if (error instanceof DropboxSignInError) {
+			publish({ dropboxSignInFailed: true }, false);
+			studioHooks.dropboxSignInFailed();
+			return;
+		}
+		if (errorKey(error) === 'cloudSync.signInContextMissing') {
+			studioHooks.signInContextMissing();
+			return;
+		}
 		publish(
 			{ status: 'failed', error: error instanceof Error ? error.message : String(error) },
 			false
@@ -451,23 +494,49 @@ async function finishSignIn() {
 // ---- actions ----
 
 export async function connect(kind: OAuthProvider) {
-	location.assign(await signInUrl(kind, auth));
+	// GitHub sign-in is also used by Export and keeps its own grant-lock check.
+	if (kind !== 'github') requireSyncLocks();
+	const url = await signInUrl(kind, auth);
+	if (state.dropboxSignInFailed) publish({ dropboxSignInFailed: false }, false);
+	location.assign(url);
 }
 
-export async function connectTeamLibrary(repo: GitHubRepository, writes: boolean) {
+/** Connect to the team library in `folder`, as the user reviewed it: `join` an existing library or `create` a new one.
+ *  The folder is read again first, so a library never starts in a folder that changed since the review. */
+export async function connectTeamLibrary(
+	repo: GitHubRepository,
+	writes: boolean,
+	folder: string,
+	expected: 'join' | 'create'
+) {
+	requireSyncLocks();
 	await serial(async () => {
-		if (!repo.private || (writes && !repo.canPush))
+		if (!repo.private || (writes && !repo.canPush) || (expected === 'create' && !writes))
 			throw new SyncError('failed', 'Choose a private GitHub repository with the required access.');
+		if (parseTeamFolder(folder) !== folder)
+			throw new SyncError('failed', `Invalid team library folder "${folder}".`);
 		if (await credentials()) throw new SyncError('failed', 'Disconnect the current library first.');
-		const { githubSession, withGitHubGrantLock } = await import('./github-connection.ts');
+		const [{ githubSession, withGitHubGrantLock }, { GitHubApi }, { inspectTeamFolder }] =
+			await Promise.all([
+				import('./github-connection.ts'),
+				import('./providers/github-api.ts'),
+				import('./providers/github.ts')
+			]);
+		// Outside the grant lock: reading GitHub can refresh the token, which takes that lock.
+		const reader = await githubSession();
+		if (!reader) throw new SyncError('reconnect', 'Connect GitHub again.');
+		if ((await inspectTeamFolder(new GitHubApi(reader.token), repo, folder)) !== expected)
+			throw new LocalizedError('The folder changed. Review it again.', 'github.folderChanged');
 		const saved = await withGitHubGrantLock(async () => {
 			const session = await githubSession();
-			if (!session) throw new SyncError('reconnect', 'Connect GitHub again.');
+			if (session?.accountId !== reader.accountId)
+				throw new SyncError('reconnect', 'Connect GitHub again.');
 			const connection: TeamConnection = {
 				provider: 'github',
-				accountId: session.accountId,
+				accountId: reader.accountId,
 				repo,
-				writes
+				writes,
+				folder
 			};
 			await invalidateSignIn('github', auth);
 			await withPersonalSignInLock(async () => {
@@ -496,6 +565,7 @@ async function forget() {
 		provider: undefined,
 		email: undefined,
 		repository: undefined,
+		folder: undefined,
 		readOnly: undefined,
 		status: 'local',
 		error: undefined,
@@ -575,15 +645,24 @@ export const resolve = (
 		})
 		.finally(notifyApplied);
 
-/** Keep the character on this device and save the other version under its own Library ID. */
-export const keepBothCharacters = (record: string, note: ConflictNote) =>
-	resolve(record, note, {
+/** Keep the character on this device and save the other version under its own Library ID. Like any character added to
+ *  the library, the copy keeps its Export ID unless another saved character holds it, and then gets a free one. */
+export async function keepBothCharacters(record: string, note: ConflictNote) {
+	// Read before the sync lock: a pull finishing in between can still bring in the same ID, a duplicate Export shows.
+	const taken = libraryCharacterExportIds((await readCharacters([])).records.values());
+	return resolve(record, note, {
 		copy(body, id): StoredProject {
 			const copy = { ...(body as StoredProject), id };
 			rebindCharacterStandingRevisions(copy, id);
+			const { name, exportId } = copy.manifest;
+			copy.manifest = {
+				...copy.manifest,
+				exportId: addedCharacterExportId(id, name, exportId, taken)
+			};
 			return copy;
 		}
 	});
+}
 
 export const versions = (record: string) =>
 	serial(async () => (engine ? engine.history(record) : []));

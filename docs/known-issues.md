@@ -36,7 +36,11 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 - **GitHub repository visibility applies immediately.** PixelDoll checks it before publishing, and GitHub checks the
   expected branch head atomically. A GitHub administrator can change repository visibility independently.
 - **Remote deletions wait for open character views.** Switch away from the character in all local tabs to let the
-  next sync apply a remote deletion. Browsers without Web Locks keep these deletions deferred.
+  next sync apply a remote deletion.
+- **Cloud Sync requires Web Locks.** Browsers without them keep changes on this device. You can still edit locally,
+  import a downloaded copy, and disconnect the device. Use a browser with Web Locks for automatic sync.
+- **Publishing checks for missing cloud history and item files.** PixelDoll repairs missing files it still has locally
+  before publishing. Idle sync does not audit every cloud file, and older history needs a surviving copy to recover.
 - **GitHub sync may take several minutes for large first uploads.** The browser stages the batch and sends each distinct
   changed blob through GitHub's rate-limited API. Git history keeps old snapshots. To start a smaller history, use a
   fresh private repository and keep the original available as long as collaborators need it.
@@ -44,9 +48,12 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 Cloud Sync is visible to everyone and offers recovery from a downloaded copy. Connection options appear as the owner
 registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner-checklist.md).
 
-- **iPhone Home Screen sign-in is unproven.** The sign-in is a full-page redirect. Reports up to 2026 say it can land in
-  Safari instead of the installed app. If it does, connect from Safari, or from the app after the owner's phone test
-  settles a fallback.
+- **Safari and installed web apps have separate libraries and sign-ins.** Start and finish Cloud Sync in the same
+  browser or installed app. If a provider returns you to Safari instead of the Home Screen app, retry inside the
+  Home Screen app or use Cloud Sync in Safari. [Apple web app behavior](https://developer.apple.com/videos/play/wwdc2023/10120/?time=884)
+- **Safari can clear local website data after seven days of browser use without a visit that interacts with the site.**
+  Reconnect to recover work that reached your cloud library. Home Screen web apps are exempt from this time limit.
+  [WebKit tracking prevention](https://webkit.org/tracking-prevention/#intelligent-tracking-prevention-itp)
 - **Merges preserve complete versions.** Independent items and outfits can merge. Two changes to the same item keep one
   live and the other in a conflict note. When a merge would separate a move from its body frames or an equipped look from
   its artwork, Cloud Sync keeps both character versions for review.
@@ -64,7 +71,7 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **A missing Google Drive folder** pauses a device that has published to that destination. Confirm Rebuild to republish
   the copies and history still available on the device. Writers can also rebuild a missing GitHub team library after confirming its repository.
 - **Two first-time Drive connections can create separate folders** if Drive has yet to show each device the other's folder.
-  Let one device finish setup first. If Cloud Sync flags separate folders, download both before reconnecting.
+  Once Drive listings catch up, PixelDoll reads both folders. Keep both folders because either can hold artwork or history.
 - **If the Google sign-in helper is down or over its free daily limit,** Google Drive sync pauses with Reconnect-style
   status after real failures; local work and Dropbox are unaffected.
 - **Losing the Google OAuth client** (suspension or recreation) leaves the files in Drive but invisible to a new client
@@ -341,6 +348,12 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Project folder: an older tab stops instead of downgrading.** Once a newer PixelDoll tab has updated a folder's shared
   runtime, older tabs pause that folder with a Reload message. Separate browser profiles do not share PixelDoll's records,
   so another profile sees the runtime as files it did not write and asks before replacing them.
+- **GitHub export: files from exports before its record stay.** A folder exported before PixelDoll recorded its files
+  (`.pixeldoll-export.json`) is adopted at the paths the next export writes. Files only an older export wrote, such as a
+  deleted move's sheets or the old `sprites/` layout, are listed as left as is and stay until you delete them, because
+  nothing proves PixelDoll wrote them. The same goes for any file the record does not list.
+- **GitHub export: a file and a folder swapping places stops the export.** If a new export writes a folder where its last
+  one wrote a file (or the reverse), the review lists the path as in the way. Delete it on GitHub, then export again.
 - **Aseprite repeat metadata.** Play animation once exports tag repeat `1`; looping exports repeat `0`, which loops in the editor. Aseprite interprets `0` as unspecified for its own later export, so users must choose repetition there when exporting again. See [Aseprite tag repeats](https://www.aseprite.org/api/tag#tagrepeats).
 
 ## Imports

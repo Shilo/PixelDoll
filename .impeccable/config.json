@@ -75,6 +75,15 @@
         ],
         "createdAt": "2026-11-30T11:50:45.565Z",
         "reason": "agent: TypeScript generics like Promise<Img> parsed as img tags; no HTML in this file"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "app/src/lib/compose/follow.ts"
+        ],
+        "createdAt": "2026-12-04T12:58:01.125Z",
+        "reason": "agent: follow.ts is a TypeScript module with no <img> tags; the match is the Img image type"
       }
     ]
   }

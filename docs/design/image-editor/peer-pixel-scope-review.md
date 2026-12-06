@@ -1,4 +1,4 @@
-# Peer review: one embedded PixelDoll frame editor
+# Peer review: one embedded PixelDoll image editor
 
 Date: 2026-10-23. Author: Evaluate pixel editing scope peer. Status: proposal for agreement; planning only.
 

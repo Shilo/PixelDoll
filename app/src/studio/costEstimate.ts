@@ -140,6 +140,7 @@ export interface CostInputs {
 	directions: RigDirection[];
 	moves: number;
 	items: number;
+	/** States beyond the Standing artwork included in character creation. */
 	states: number;
 	retries: number;
 	/** Frame count by move index, where it differs from the move's own. */
@@ -1020,6 +1021,11 @@ export const projectedUsd = (
 	rate: Rate,
 	price: 'low' | 'list' = 'list'
 ) => spentUsd(spent, rate) + usdOf(toGo, rate, price);
+
+/** Full monthly allowances needed, at the same generation precision shown in Details. */
+export const billingCyclesNeeded = (toGo: number, rate: Rate) =>
+	Math.ceil(Math.round(toGo * 100) / (rate.generations * 100));
+
 /** A first-attempt price of the work the character already has; what it really cost, retries included, is in Spent. */
 export const currentGens = (r: Pick<CostResult, 'total' | 'toGo' | 'attempts'>) =>
 	(r.total - r.toGo) / r.attempts;

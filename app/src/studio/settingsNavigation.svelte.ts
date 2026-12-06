@@ -149,7 +149,11 @@ export function closeSettingsCost(): boolean {
 	return true;
 }
 
+let exportReturn: SettingsSection = 'export';
+
+/** Export for the open character, returning to the Settings page that opened it when it closes. */
 export function openSettingsExport() {
+	exportReturn = settingsNavigation.section ?? 'export';
 	ui.settingsOverlay = false;
 	settingsNavigation.exportOpen = true;
 	ui.sheet = 'export';
@@ -159,7 +163,7 @@ export function closeSettingsExport(): boolean {
 	if (ui.sheet !== 'export' || !settingsNavigation.exportOpen) return false;
 	settingsNavigation.exportOpen = false;
 	settingsNavigation.fromExport = false;
-	settingsNavigation.section = 'export';
+	settingsNavigation.section = exportReturn;
 	ui.sheet = 'settings';
 	return true;
 }

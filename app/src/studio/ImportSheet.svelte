@@ -48,6 +48,7 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { firstUnifiedBodyFrame, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
 	import {
+		characterExportIdHolder,
 		ui,
 		doc,
 		store,
@@ -639,10 +640,7 @@
 			customize();
 			ui.sheet = null;
 			const alias = store.projects.find((entry) => entry.id === projectId)?.exportId;
-			if (
-				alias &&
-				store.projects.some((entry) => entry.id !== projectId && entry.exportId === alias)
-			)
+			if (characterExportIdHolder(projectId, alias))
 				toast(message('renameSheet.characterIdConflict'), { tone: 'warning', report: false });
 			else
 				toast(
@@ -663,7 +661,7 @@
 				const target =
 					project && firstUnifiedBodyFrame(project, project.manifest.rig.directions, preferred);
 				if (target) launchUnifiedEditor({ ...target, projectId, tool: 'pencil' });
-				else toast(message('frameEditor.unified.unavailable'), { tone: 'warning' });
+				else toast(message('imageEditor.unified.unavailable'), { tone: 'warning' });
 			}
 		} catch (e) {
 			if (alive) fail(e);
@@ -1157,7 +1155,7 @@
 				aria-haspopup="dialog"
 				disabled={!previewValid || busy || !name.trim() || !!directionError}
 				data-trail="import.saveAndEdit"
-				onclick={() => save(true)}>{t('frameEditor.unified.importAndEdit')}</button
+				onclick={() => save(true)}>{t('imageEditor.unified.importAndEdit')}</button
 			>
 		{/if}
 		<button
