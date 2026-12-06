@@ -24,6 +24,7 @@ const studio = vi.hoisted(() => ({
 	openingProjectId: vi.fn(() => ''),
 	openSettings: vi.fn(),
 	buildExport: vi.fn(),
+	readExportSettings: vi.fn(async () => ({})),
 	getLink: vi.fn(),
 	allLinks: vi.fn(),
 	allDestinations: async () => [],
@@ -61,7 +62,9 @@ vi.mock('../../src/studio/experience/liveViews.ts', () => ({
 	exportPlayRoles: vi.fn()
 }));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.buildExport }));
-vi.mock('../../src/lib/store/export-settings.ts', () => ({ readExportSettings: async () => ({}) }));
+vi.mock('../../src/lib/store/export-settings.ts', () => ({
+	readExportSettings: studio.readExportSettings
+}));
 vi.mock('../../src/lib/project-folder/support.ts', () => ({
 	folderSupport: async () => support.value
 }));
@@ -293,20 +296,24 @@ it('previews the same folder plan as publish, bound to saved edits and the exact
 		return publishExport(project, options);
 	});
 	await expect(call(tool)).rejects.toMatchObject({ code: 'not_ready' });
+	studio.characterEditRevision.mockReturnValue(0);
 	studio.buildExport.mockImplementationOnce(async (project, options) => {
 		studio.currentLiveRoleChoices.mockReturnValue({ idle: 'walk' });
 		return publishExport(project, options);
 	});
 	await expect(call(tool)).rejects.toMatchObject({ code: 'not_ready' });
 	studio.currentLiveRoleChoices.mockReturnValue(undefined);
+	studio.readExportSettings.mockResolvedValueOnce({}).mockResolvedValueOnce({ fps: 30 });
+	await expect(call(tool)).rejects.toMatchObject({ code: 'not_ready' });
 	const controller = new AbortController();
+	const retimeAfterAbort = vi.fn();
 	studio.buildExport.mockImplementationOnce(async (project, options) => {
 		controller.abort();
-		return publishExport(project, options);
+		const built = await publishExport(project, options);
+		return { ...built, retime: retimeAfterAbort.mockImplementation(built.retime) };
 	});
-	const builds = studio.buildExport.mock.calls.length;
 	await expect(call(tool, request, controller.signal)).rejects.toMatchObject({ code: 'canceled' });
-	expect(studio.buildExport).toHaveBeenCalledTimes(builds + 1);
+	expect(retimeAfterAbort).not.toHaveBeenCalled();
 
 	const found = await sha256('owner sprite');
 	const expectedConflicts = [
@@ -350,6 +357,8 @@ it('previews the same folder plan as publish, bound to saved edits and the exact
 	await expect(call(tool)).rejects.toMatchObject({ code: 'not_found' });
 	links.set('hero', hero.link);
 	hero.queryPermission.mockResolvedValueOnce('prompt');
+	await expect(call(tool)).resolves.toMatchObject({ data: { result: 'reconnect' } });
+	hero.queryPermission.mockResolvedValueOnce('granted').mockResolvedValueOnce('prompt');
 	await expect(call(tool)).resolves.toMatchObject({ data: { result: 'reconnect' } });
 	expect(api.projectFolder.status).toBe(status);
 	expect(hero.disk.text(sprite)).toBe('owner sprite');
