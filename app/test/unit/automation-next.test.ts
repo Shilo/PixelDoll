@@ -323,6 +323,8 @@ test('an export with missing item frames prices posing them; Desktop exports nam
 		{ characterId: 'rig-1', itemId: 'cloak', moveId: 'walk', dryRun: true },
 		{ characterId: 'rig-1', itemId: 'cloak', moveId: 'jump', dryRun: true }
 	]);
+	// The third gap is not a step, but the agent learns it exists.
+	expect(steps[0].why).toContain('1 more gap is in missingCoverage');
 	expect(nextSteps('export_character', {}, { result: 'saved', characterId: 'rig-1' }, all)).toEqual(
 		[]
 	);
@@ -331,12 +333,89 @@ test('an export with missing item frames prices posing them; Desktop exports nam
 		nextSteps('inspect_character', {}, open, all, delivery).find(
 			({ tool }) => tool === 'export_character'
 		)?.args;
-	expect(exportArgs('folder')).toEqual({
+	// The engine is the user's choice: the step lists the engines instead of picking one.
+	expect(exportArgs('folder')).toEqual({ characterId: 'rig-1', delivery: 'folder' });
+	expect(exportArgs()).toEqual({ characterId: 'rig-1' });
+	const why = nextSteps('inspect_character', {}, open, all).find(
+		({ tool }) => tool === 'export_character'
+	)?.why;
+	expect(why).toMatch(/godot.*unity/);
+	expect(why).toContain('the user named');
+});
+
+test('a kept move prices posing its first item, names the rest and ends with export', () => {
+	const input = { characterId: 'rig-1', moveId: 'slash', candidateId: 'c' };
+	const steps = nextSteps(
+		'accept_move',
+		input,
+		{ characterId: 'rig-1', moveId: 'slash', outcome: 'saved', equipmentToPose: ['sword', 'cape'] },
+		all
+	);
+	expect(tools(steps)).toEqual(['pose_equipment', 'export_character']);
+	expect(steps[0].args).toEqual({
 		characterId: 'rig-1',
-		engine: 'godot',
-		delivery: 'folder'
+		itemId: 'sword',
+		moveId: 'slash',
+		dryRun: true
 	});
-	expect(exportArgs()).toEqual({ characterId: 'rig-1', engine: 'godot' });
+	expect(steps[0].why).toContain('sword, cape');
+	const none = { characterId: 'rig-1', moveId: 'slash', equipmentToPose: [] };
+	expect(tools(nextSteps('accept_move', input, none, all))).toEqual(['export_character']);
+	const unread = { characterId: 'rig-1', moveId: 'slash', equipmentToPose: null };
+	const [pose] = nextSteps('accept_move', input, unread, all);
+	expect(pose.args).not.toHaveProperty('itemId');
+	expect(pose.why).toContain('inspect_character');
+});
+
+test('posed equipment is shown and then exported', () => {
+	const saved = receipt({ kind: 'equipment', outcome: 'saved', moveId: 'walk', targetId: 'cape' });
+	expect(tools(nextSteps('get_activity', {}, { agentWork: [saved, saved] }, all))).toEqual([
+		'render_frames',
+		'render_frames',
+		'export_character'
+	]);
+});
+
+test('no next step passes a placeholder value an agent would copy', () => {
+	const placeholders = (value: unknown): string[] =>
+		typeof value === 'string'
+			? /^<.*>$/.test(value)
+				? [value]
+				: []
+			: value && typeof value === 'object'
+				? Object.values(value).flatMap(placeholders)
+				: [];
+	const open = { id: 'rig-1', editable: true, open: true };
+	const cases: [string, Record<string, Json>, Json][] = [
+		['inspect_character', {}, open],
+		['accept_draft', { characterId: 'rig-1', draftId: 'd' }, { characterId: 'rig-1' }],
+		['accept_move', { characterId: 'rig-1', moveId: 'walk' }, { characterId: 'rig-1' }],
+		['set_outfit', { characterId: 'rig-1' }, { characterId: 'rig-1' }],
+		['apply_outfit', { characterId: 'rig-1' }, { characterId: 'rig-1' }],
+		[
+			'create_item',
+			{ characterId: 'rig-1', slot: 'head', prompt: 'hat', dryRun: true },
+			{ started: false, dryRun: true, maxGenerations: 3, quote: 'q1' }
+		],
+		[
+			'get_activity',
+			{},
+			{
+				agentWork: [
+					receipt({ kind: 'item', outcome: 'failed' }),
+					receipt({ kind: 'equipment', outcome: 'saved' })
+				]
+			} as unknown as Json
+		]
+	];
+	for (const [tool, input, data] of cases) {
+		const steps = nextSteps(tool, input, data, all, 'folder');
+		expect(steps.length, tool).toBeGreaterThan(0);
+		expect(
+			steps.flatMap(({ args }) => placeholders(args)),
+			tool
+		).toEqual([]);
+	}
 });
 
 test('next is added once and never replaces a result of its own', () => {

@@ -1,5 +1,6 @@
 // The usual next tools after a result, with the ids to pass, so a small model can follow a workflow without guessing.
 // Pure: reads only the tool name, its arguments and its result data.
+import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
 import { ALREADY_FINISHED, finishedOutcome, type Json, type ToolResult } from './contract.ts';
 
 export interface NextStep {
@@ -43,6 +44,8 @@ const RETRY_NEEDS: Record<string, string> = {
 	variationFinish: 'the same batchId and candidateId as before'
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
+const ITEM_ARGS =
+	"Add slot (a slot id from inspect_character categories) and prompt (the user's description, with colors).";
 const MAX_STEPS = 4;
 /** The longest wait per get_activity call that common MCP clients finish before their own tool timeout. */
 export const WAIT_SECONDS = 25;
@@ -56,23 +59,31 @@ function show(characterId: string | undefined, extra: Data = {}): NextStep {
 	};
 }
 
+// The engine is the user's choice, so the step names the options instead of picking one.
 function exportStep(characterId: string, delivery?: string): NextStep {
 	return {
 		tool: 'export_character',
-		why: 'Export per-layer spritesheets for a game engine. Use delivery folder when listed, or picker; download is the last resort. Only delivery "verified" is complete; for "started", tell the user to check their downloads.',
-		args: { characterId, engine: 'godot', ...(delivery ? { delivery } : {}) }
+		why: `Export per-layer spritesheets. Add engine: the one the user named (${EXPORT_ENGINES.join(', ')}); omit it for generic PNG and JSON. Use delivery folder when listed, or picker; download is the last resort. Only delivery "verified" is complete; for "started", tell the user to check their downloads.`,
+		args: { characterId, ...(delivery ? { delivery } : {}) }
 	};
 }
+
+const SHOWN_GAPS = 2;
 
 /** Paid dry runs for the item moves an export left without frames, at most two so the list stays readable. */
 function exported(data: Data, characterId: string | undefined): NextStep[] {
 	const gaps = Array.isArray(data.missingCoverage) ? data.missingCoverage.filter(isData) : [];
-	return gaps.slice(0, 2).flatMap((gap) =>
+	const more = gaps.length - SHOWN_GAPS;
+	const rest =
+		more > 0
+			? ` ${more} more ${more === 1 ? 'gap is' : 'gaps are'} in missingCoverage${data.missingCoverageTruncated === true ? ' (truncated: export again after posing to see the rest)' : ''}; price each the same way.`
+			: '';
+	return gaps.slice(0, SHOWN_GAPS).flatMap((gap) =>
 		characterId && str(gap.itemId) && str(gap.moveId)
 			? [
 					{
 						tool: 'pose_equipment',
-						why: `The export has no ${str(gap.item) ?? 'item'} frames for ${gap.moveId} facing ${Array.isArray(gap.directions) ? gap.directions.join(', ') : 'some directions'}. This dry run returns the price; quote it to the user and never estimate it. Fit it (paid), then export again.`,
+						why: `The export has no ${str(gap.item) ?? 'item'} frames for ${gap.moveId} facing ${Array.isArray(gap.directions) ? gap.directions.join(', ') : 'some directions'}. This dry run returns the price; quote it to the user and never estimate it. Fit it (paid), then export again.${rest}`,
 						args: { characterId, itemId: gap.itemId!, moveId: gap.moveId!, dryRun: true }
 					}
 				]
@@ -129,8 +140,8 @@ function character(data: Data, delivery?: string): NextStep[] {
 		show(id),
 		{
 			tool: 'create_item',
-			why: 'Dress it: price a new item for a slot from categories. Starting it is paid.',
-			args: { characterId: id, slot: '<slot>', prompt: '<what to wear>', dryRun: true }
+			why: `Dress it: price a new item. ${ITEM_ARGS} Starting it is paid.`,
+			args: { characterId: id, dryRun: true }
 		},
 		{
 			tool: 'add_move',
@@ -216,8 +227,8 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			? [
 					{
 						tool: 'request_budget',
-						why: 'Ask the user to approve the spend before starting.',
-						args: { generations: data.maxGenerations, purpose: `<what ${tool} makes>` }
+						why: 'Ask the user to approve the spend before starting. Add purpose: one short sentence for the user on what this makes.',
+						args: { generations: data.maxGenerations }
 					}
 				]
 			: []),
@@ -251,7 +262,7 @@ function reprice(entry: Data, retry: string): NextStep {
 }
 
 /** One step per settled receipt: what the user reviews or sees next. */
-function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
+function activity(data: Data, has: (tool: string) => boolean, delivery?: string): NextStep[] {
 	const work = (
 		Array.isArray(data.matched) ? data.matched : ((data.agentWork as Json[]) ?? [])
 	).filter(isData);
@@ -318,6 +329,14 @@ function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 		else if ((outcome === 'failed' || outcome === 'canceled') && retry)
 			steps.push(reprice(entry, retry));
 	}
+	// Posed equipment finishes a move's look, so the export that ships it comes after seeing it.
+	const posed = work.find(
+		(entry) =>
+			entry.kind === 'equipment' &&
+			entry.outcome === 'saved' &&
+			entry.ownedByThisConnection !== false
+	);
+	if (str(posed?.characterId)) steps.push(exportStep(posed!.characterId as string, delivery));
 	const stopped = work.filter(
 		(entry) => entry.outcome === 'unknown' || entry.outcome === 'stopped'
 	);
@@ -359,6 +378,31 @@ function activity(data: Data, has: (tool: string) => boolean): NextStep[] {
 	return steps;
 }
 
+/** After a kept move: price posing the first item, name every other one, then export. One paid step at a time. */
+function movePoses(characterId: string, input: Data, data: Data, delivery?: string): NextStep[] {
+	const moveId = str(data.moveId) ?? str(input.moveId);
+	const items = Array.isArray(data.equipmentToPose)
+		? data.equipmentToPose.flatMap((id) => str(id) ?? [])
+		: null;
+	if (items && !items.length) return [exportStep(characterId, delivery)];
+	const [first, ...rest] = items ?? [];
+	return [
+		{
+			tool: 'pose_equipment',
+			why: items
+				? `Pose every item on the new move, one dry run at a time: ${items.join(', ')}. Price ${first} now${rest.length ? `, then each next one in turn (same call with its itemId)` : ''}. Quote each price to the user. Paid.`
+				: 'Pose each worn item on the new move: add itemId, one worn item id from inspect_character items per dry run. Paid.',
+			args: {
+				characterId,
+				...(first ? { itemId: first } : {}),
+				...(moveId ? { moveId } : {}),
+				dryRun: true
+			}
+		},
+		exportStep(characterId, delivery)
+	];
+}
+
 export function nextSteps(
 	tool: string,
 	input: Data,
@@ -373,7 +417,7 @@ export function nextSteps(
 	else if (tool === 'inspect_character') steps = character(data, delivery);
 	else if (tool === 'export_character') steps = exported(data, characterId);
 	else if (PAID.has(tool)) steps = paid(tool, input, data, has);
-	else if (tool === 'get_activity') steps = activity(data, has);
+	else if (tool === 'get_activity') steps = activity(data, has, delivery);
 	else if (tool === 'copy_demo_character' && characterId)
 		steps = [
 			{
@@ -404,36 +448,29 @@ export function nextSteps(
 			show(characterId),
 			{
 				tool: 'create_item',
-				why: 'Add the next piece of the look to another slot. Starting it is paid.',
-				args: { characterId, slot: '<slot>', prompt: '<what to wear>', dryRun: true }
+				why: `Add the next piece of the look to another slot. ${ITEM_ARGS} Starting it is paid.`,
+				args: { characterId, dryRun: true }
 			},
 			{
 				tool: 'pose_equipment',
-				why: 'Before export, fit the item to each other move it should appear on (moveIds from inspect_character). Paid.',
+				why: 'Before export, fit the item to each other move it should appear on: add moveId, one move id from inspect_character moves per dry run. Paid.',
 				args: {
 					characterId,
-					itemId: str(data.itemId) ?? '<item id>',
-					moveId: '<move id>',
+					...(str(data.itemId) ? { itemId: data.itemId! } : {}),
 					dryRun: true
 				}
 			},
 			exportStep(characterId, delivery)
 		];
 	else if (tool === 'accept_move' && characterId)
-		steps = [
-			{
-				tool: 'pose_equipment',
-				why: 'Pose each worn item on the new move. Price it with dryRun first.',
-				args: { characterId, itemId: '<worn item id>', moveId: input.moveId as Json, dryRun: true }
-			}
-		];
+		steps = movePoses(characterId, input, data, delivery);
 	else if ((tool === 'set_outfit' || tool === 'apply_outfit') && characterId)
 		steps = [
 			show(characterId),
 			{
 				tool: 'save_outfit',
-				why: 'Keep this look as a named outfit.',
-				args: { characterId, name: '<outfit name>' }
+				why: 'Keep this look as a named outfit. Add name: what the user called it, or a short description of the look.',
+				args: { characterId }
 			},
 			exportStep(characterId, delivery)
 		];
