@@ -1830,7 +1830,7 @@
 	{
 		"name": "plan_project_folder_publish",
 		"title": "Preview linked project folder publish",
-		"description": "Preview the saved character export in its linked project folder without writing. Pass the exact linkedAt from get_project_folder. A plan without conflicts returns a short-lived planId for this session.",
+		"description": "Preview the saved character export in its linked project folder without writing. Pass the exact linkedAt from get_project_folder. On Desktop MCP and in the Studio assistant, a plan without conflicts returns a short-lived planId for this session. Other connections receive the preview only.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

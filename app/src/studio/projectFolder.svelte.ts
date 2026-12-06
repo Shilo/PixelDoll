@@ -646,7 +646,7 @@ async function publish(link: FolderLink, request: Request) {
 		return setStatus(id, status, link.linkedAt);
 	};
 	await exclusive(link, async () => {
-		const stopBound = (kind: 'stale_plan' | 'superseded' | 'reconnect' | 'idle') => {
+		const stopBound = (kind: 'stale_plan' | 'superseded' | 'idle') => {
 			request.observe?.({ kind: request.signal?.aborted ? 'idle' : kind });
 			if (loadedFor === id && projectFolder.status.kind === 'publishing') report({ kind: 'idle' });
 			return null;
@@ -862,8 +862,12 @@ async function publish(link: FolderLink, request: Request) {
 							stableStringify(await readExportSettings()) !== stableStringify(settings)
 						)
 							return stopBound('stale_plan');
-						if ((await permission(latest)) !== 'granted') return stopBound('reconnect');
+						const access = await permission(latest);
 						if (request.signal?.aborted) return stopBound('idle');
+						if (access !== 'granted') {
+							lostAccess(latest, request.manual, request.observe);
+							return null;
+						}
 						return boundCurrent() ? planned : stopBound('stale_plan');
 					}
 				: undefined,
@@ -879,8 +883,10 @@ async function publish(link: FolderLink, request: Request) {
 						return false;
 					}
 					if (oldRuntimeKeeps) await setKept(runtime.key, [], false);
+					if (request.signal?.aborted) return false;
 					if (writesRuntime) await raiseFloor(runtime.key, runtime.revision);
-					return true;
+					// Proceed success commits the disk phase, beginning with its pending ownership records.
+					return !request.signal?.aborted;
 				}
 				const latest = await stillLinked(link);
 				lastCheckFailed = latest === 'unknown';
@@ -890,6 +896,10 @@ async function publish(link: FolderLink, request: Request) {
 				return go && !request.signal?.aborted;
 			}
 		});
+		if (bound && outcome.kind === 'unchanged') {
+			if (request.signal?.aborted || !boundCurrent()) return stopBound('stale_plan');
+			if (oldRuntimeKeeps) await setKept(runtime.key, [], false);
+		}
 		// A kept runtime file the user had lost and approved restoring is no longer kept once it really holds PixelDoll's
 		// bytes again (whatever happened to the rest of the publish), so later runtime updates reach it.
 		let unkept = 0;
@@ -913,7 +923,7 @@ async function publish(link: FolderLink, request: Request) {
 		const offered =
 			outcome.kind === 'stopped' ||
 			outcome.kind === 'failed' ||
-			(bound && outcome.kind !== 'published')
+			(bound && outcome.kind === 'blocked')
 				? []
 				: (outcome.matching ?? []).filter((m) => !isSharedPath(m.path));
 		if (first && offered.length) {
@@ -945,10 +955,6 @@ async function publish(link: FolderLink, request: Request) {
 			case 'published':
 			case 'unchanged':
 				{
-					if (bound && outcome.kind === 'unchanged') {
-						if (request.signal?.aborted || !boundCurrent()) return stopBound('stale_plan');
-						return finished({ kind: 'done', kept: outcome.kept, already: true });
-					}
 					request.observe?.({
 						kind: 'done',
 						kept: outcome.kept - unkept,

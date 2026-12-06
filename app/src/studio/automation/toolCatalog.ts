@@ -27,7 +27,8 @@ const sessionControls = new Set([
 	'dismiss_stopped_move',
 	'review_stopped_move',
 	'keep_stopped_move',
-	'request_budget'
+	'request_budget',
+	'publish_project_folder'
 ]);
 
 const folderPublishTools = new Set(['publish_project_folder', 'plan_project_folder_publish']);
@@ -75,9 +76,7 @@ function index(tools: CatalogTool[]) {
 const desktop = catalog as CatalogTool[];
 const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(withoutNativeDelivery);
 // Browser and WebMCP callers have no trusted conversation ID. WebMCP asks inside each paid call.
-const browser = index(
-	assistant.filter(({ name }) => !needsSession.has(name) && !folderPublishTools.has(name))
-);
+const browser = index(assistant.filter(({ name }) => !needsSession.has(name)));
 const webmcpDescriptions: Partial<Record<string, string>> = {
 	create_item_variations: 'Price and generate Try On wardrobe previews. Use dryRun first.',
 	finish_item_variation:
@@ -88,7 +87,7 @@ const catalogByTransport = {
 	assistant: index(assistant),
 	webmcp: index(
 		assistant
-			.filter(({ name }) => !sessionControls.has(name) && !folderPublishTools.has(name))
+			.filter(({ name }) => !sessionControls.has(name))
 			.map((tool) =>
 				needsSession.has(tool.name)
 					? {

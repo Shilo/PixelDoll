@@ -141,9 +141,12 @@ test('publish and plan discovery require folder support while folder status rema
 	).not.toHaveProperty('requestId');
 	for (const transport of transports) {
 		for (const name of folderPublishTools) {
-			const session = transport === 'desktop' || transport === 'assistant';
-			expect(listTools(transport).some((tool) => tool.name === name)).toBe(session);
-			if (session) expect(assertToolSupported(transport, name, input(name)).name).toBe(name);
+			const available =
+				name === 'plan_project_folder_publish' ||
+				transport === 'desktop' ||
+				transport === 'assistant';
+			expect(listTools(transport).some((tool) => tool.name === name)).toBe(available);
+			if (available) expect(assertToolSupported(transport, name, input(name)).name).toBe(name);
 			else expect(() => assertToolSupported(transport, name, input(name))).toThrow('unavailable');
 		}
 	}

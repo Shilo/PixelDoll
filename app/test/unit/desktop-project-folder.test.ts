@@ -257,6 +257,28 @@ it('only acts on the open character it is named for, and on the link it was show
 	expect(hero.disk.text(sprite)).toBeNull();
 });
 
+it.each([undefined, 'webmcp:browser'])(
+	'reviews a folder without publish authority for session %s',
+	async (session) => {
+		const { hero, review } = await agentStudio();
+		const { folderTools } = await import('../../src/studio/automation/folderTools.ts');
+		const request = await review();
+		const signal = new AbortController().signal;
+		const { data } = await folderTools[preview](request, signal, session);
+		expect(data).toMatchObject({
+			result: 'ready',
+			counts: { create: 1 },
+			files: [{ path: 'hero/sprite.png', kind: 'create' }]
+		});
+		expect(data).not.toHaveProperty('planId');
+		await expect(folderTools[publish](request, signal, session)).rejects.toMatchObject({
+			code: 'unsupported'
+		});
+		expect(hero.create).not.toHaveBeenCalled();
+		expect(studio.updateLink).not.toHaveBeenCalled();
+	}
+);
+
 it('reports what it wrote, then that nothing changed', async () => {
 	const { call, hero, review } = await agentStudio();
 	studio.buildExport.mockImplementation(async (_, { look, exportedAt }) => ({
@@ -275,9 +297,48 @@ it('reports what it wrote, then that nothing changed', async () => {
 	expect(hero.disk.text(sprite)).toBe('hero');
 	expect(hero.disk.text('manifest.json')).toBe(JSON.stringify({ export: { exportedAt: time } }));
 	expect(studio.prepareWorkspaceExport).not.toHaveBeenCalled();
+	studio.updateLink.mockClear();
+	hero.write.mockClear();
 	await expect(call(publish, await review())).resolves.toMatchObject({
 		data: { result: 'unchanged', written: 0 }
 	});
+	expect(studio.updateLink).toHaveBeenCalledWith('hero', hero.link.linkedAt, {
+		exportedAt: time,
+		publishedAt: expect.any(String),
+		inputs: expect.any(String),
+		files: {
+			'hero/sprite.png': await sha256('hero'),
+			'hero/manifest.json': await sha256(JSON.stringify({ export: { exportedAt: time } }))
+		}
+	});
+	expect(hero.write).not.toHaveBeenCalled();
+});
+
+it('offers matching character files to the owner and releases old runtime keeps on an unchanged publish', async () => {
+	const { api, call, hero, records, review } = await agentStudio('godot');
+	const { runtimeRevision } = await import('../../src/lib/export/export.ts');
+	const revision = runtimeRevision('godot')!;
+	const key = runtimeKey(hero.link.destinationId, 'godot');
+	studio.readFloor.mockResolvedValue(revision - 1);
+	studio.buildExport.mockResolvedValue({
+		...exported('hero'),
+		bundle: { engine: 'godot', revision, files: files({ 'runtime.gd': 'runtime' }) }
+	});
+	records.set(key, { written: {}, kept: ['runtime.gd'] });
+	hero.disk.set(sprite, 'hero');
+	hero.disk.set('runtime.gd', 'runtime');
+
+	await expect(call(publish, await review())).resolves.toMatchObject({
+		data: { result: 'unchanged', kept: 0, written: 0 }
+	});
+	expect(studio.setKept).toHaveBeenCalledWith(key, [], false);
+	expect(api.projectFolder.offer).toEqual({
+		linkedAt: hero.link.linkedAt,
+		files: [{ path: 'hero/sprite.png', kind: 'foreign', found: await sha256('hero') }]
+	});
+	expect(studio.raiseFloor).not.toHaveBeenCalled();
+	expect(studio.recordWritten).not.toHaveBeenCalled();
+	expect(hero.create).not.toHaveBeenCalled();
 });
 
 it('previews the same folder plan as publish, bound to saved edits and the exact link', async () => {
@@ -426,15 +487,15 @@ it('leaves a file the user changed, reporting its hash and path but not its cont
 });
 
 it('asks the user to reconnect instead of asking the browser for access', async () => {
-	const { call, hero, review } = await agentStudio();
+	const { api, call, hero, review } = await agentStudio();
 	const request = await review();
 	hero.queryPermission.mockResolvedValueOnce('granted').mockResolvedValueOnce('prompt');
 	await expect(call(publish, request)).resolves.toMatchObject({
 		data: { result: 'reconnect' }
 	});
-	expect(
-		(hero.link.handle as unknown as { requestPermission: () => void }).requestPermission
-	).not.toHaveBeenCalled();
+	expect(api.projectFolder.status).toEqual({ kind: 'reconnect' });
+	expect(hero.requestPermission).not.toHaveBeenCalled();
+	expect(hero.create).not.toHaveBeenCalled();
 	expect(hero.disk.text(sprite)).toBeNull();
 });
 
@@ -482,6 +543,27 @@ it('stops before the first write when the call is canceled', async () => {
 	expect(hero.disk.text(sprite)).toBeNull();
 	expect(studio.updateLink).not.toHaveBeenCalled();
 	expect(studio.recordWritten).not.toHaveBeenCalled();
+});
+
+it('stops before starting disk writes when canceled during runtime bookkeeping', async () => {
+	const { call, hero, review } = await agentStudio('godot');
+	const { runtimeRevision } = await import('../../src/lib/export/export.ts');
+	const revision = runtimeRevision('godot')!;
+	studio.buildExport.mockResolvedValue({
+		...exported('hero'),
+		bundle: { engine: 'godot', revision, files: files({ 'runtime.gd': 'runtime' }) }
+	});
+	const request = await review();
+	const controller = new AbortController();
+	studio.raiseFloor.mockImplementationOnce(async () => controller.abort());
+
+	await expect(call(publish, request, controller.signal)).rejects.toMatchObject({
+		code: 'canceled'
+	});
+	expect(studio.raiseFloor).toHaveBeenCalled();
+	expect(studio.recordWritten).not.toHaveBeenCalled();
+	expect(studio.updateLink).not.toHaveBeenCalled();
+	expect(hero.create).not.toHaveBeenCalled();
 });
 
 it('reports a link the user replaced meanwhile instead of publishing into it', async () => {

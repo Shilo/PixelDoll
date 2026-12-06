@@ -20,6 +20,7 @@ import {
 	type FolderPublishBinding,
 	type PublishObservation
 } from '../projectFolder.svelte.ts';
+import { isBrowserToolSession } from '../../lib/renderer.ts';
 import type { FolderLink } from '../../lib/project-folder/links.ts';
 import type { Plan, PlanAction, PlanKind } from '../../lib/project-folder/plan.ts';
 
@@ -30,12 +31,6 @@ const PLAN_TTL_MS = 5 * 60_000;
 const MAX_PLANS = 32;
 const plans = new Map<string, FolderPublishBinding & { session: string; expiresAt: number }>();
 const REPLAN = 'Call plan_project_folder_publish again in this session before publishing.';
-
-function requireSession(session: string | undefined) {
-	if (!session)
-		throw new AgentError('Project folder publishing requires an agent session.', 'unsupported');
-	return session;
-}
 
 function issuePlan(binding: FolderPublishBinding, session: string) {
 	const now = performance.now();
@@ -245,7 +240,6 @@ export const folderTools: Record<string, ToolHandler> = {
 	},
 
 	async plan_project_folder_publish(args, signal, session): Promise<ToolResult> {
-		const owner = requireSession(session);
 		const characterId = await openCharacter(args, signal);
 		const linkedAt = args.linkedAt as string;
 		const end = await previewFolderPublish(characterId, linkedAt, signal);
@@ -257,7 +251,9 @@ export const folderTools: Record<string, ToolHandler> = {
 					data: {
 						...base,
 						...summarizePlan(end.plan),
-						...(end.plan.conflicts.length === 0 && { planId: issuePlan(end.binding, owner) })
+						...(session &&
+							!isBrowserToolSession(session) &&
+							end.plan.conflicts.length === 0 && { planId: issuePlan(end.binding, session) })
 					}
 				};
 			case 'unsupported':
@@ -301,14 +297,15 @@ export const folderTools: Record<string, ToolHandler> = {
 	},
 
 	async publish_project_folder(args, signal, session): Promise<ToolResult> {
-		const owner = requireSession(session);
+		if (!session || isBrowserToolSession(session))
+			throw new AgentError('Project folder publishing requires an agent session.', 'unsupported');
 		const id = await openCharacter(args, signal);
 		checkAbort(signal);
 		const planId = args.planId as string;
 		const reviewed = plans.get(planId);
 		if (
 			!reviewed ||
-			reviewed.session !== owner ||
+			reviewed.session !== session ||
 			reviewed.link.characterId !== id ||
 			reviewed.link.linkedAt !== args.linkedAt ||
 			performance.now() >= reviewed.expiresAt
@@ -318,7 +315,7 @@ export const folderTools: Record<string, ToolHandler> = {
 		if ((await checkFolderSupport()) !== 'supported')
 			return { data: { characterId: id, result: 'unsupported', next: folderUnavailable } };
 		const end = await publishObserved(reviewed, signal);
-		// Canceled before the first write: nothing changed. After one, what happened is reported as it was.
+		// A stop before committing the file writes reports cancellation. Once committed, report the actual outcome.
 		if (signal.aborted && (!end || end.kind === 'idle')) checkAbort(signal);
 		if (!end) return { data: { characterId: id, result: 'unsupported' } };
 		const base = { characterId: id, link: shown(reviewed.link) };
