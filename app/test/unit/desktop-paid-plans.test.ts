@@ -421,6 +421,11 @@ test('item automation passes the current standing quote and its credential revis
 		model: input.model
 	});
 	expect(result.plan.price.clipDirections).toEqual({ [DEFAULT_MOVE]: ['south'] });
+	// Posing on saved Moves is not in this price, so the quote says so before the user approves it.
+	expect(result.plan.price.posingNotIncluded).toMatchObject({
+		moves: ['walk'],
+		note: expect.stringContaining('pose_equipment')
+	});
 	expect(consent).toMatchObject({ projectId: characterId, keyRevision: 9, paidScope: activityId });
 	expect(setTarget).toHaveBeenCalledWith('hood');
 });

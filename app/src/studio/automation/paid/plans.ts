@@ -5,6 +5,7 @@ import { pngSize } from '../../../lib/image/png.ts';
 import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../../lib/rig/rig.ts';
+import { clipKind } from '../../../lib/runtime/timeline.js';
 import { rigReady, setupRedoMoves } from '../../../lib/rig/setup.ts';
 import {
 	loadProject,
@@ -402,6 +403,10 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		...quote.poseIssues
 	];
 	const { anims, dirs, clipDirs, standing } = standingCoverage(ctx);
+	// The item's frames on saved Moves are separate paid work, so the user approving this price learns it is not all.
+	const otherMoves = manifest.rig.animations.flatMap((clip) =>
+		clipKind(clip) === 'move' && !anims.includes(clip.id) ? [clip.id] : []
+	);
 	const price = {
 		calls,
 		frames: cells,
@@ -414,7 +419,13 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		directions: dirs,
 		clipDirections: Object.fromEntries(anims.map((clip) => [clip, clipDirs?.[clip] ?? dirs])),
 		...(poseIssues.length > 0 && { warnings: poseIssues }),
-		...(rigSetup && { rigSetupFirst: rigSetup })
+		...(rigSetup && { rigSetupFirst: rigSetup }),
+		...(otherMoves.length > 0 && {
+			posingNotIncluded: {
+				moves: otherMoves,
+				note: 'This price draws the item only on the standing pose. On these saved Moves it stays hidden (or follows a joint approximately) until pose_equipment fits it there: paid, priced with its dry run once the item is saved. When the request needs the item on them, such as an export of the finished character, tell the user posing comes next and costs more, then pose before exporting.'
+			}
+		})
 	};
 	const modelFitRoutes = quote.fitRoutes;
 	input.method = method;
