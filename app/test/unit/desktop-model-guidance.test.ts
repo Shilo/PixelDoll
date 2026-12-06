@@ -9,6 +9,7 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({ app: { balance: undefined } }));
 
 test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 	{ kind: 'character', price: {}, models: ['V3'] },
+	{ kind: 'character', price: { model: 'pro-flash' }, models: ['Pro Flash'] },
 	{ kind: 'setup', price: {}, models: ['V3', 'Estimate Skeleton'] },
 	{ kind: 'setup', price: { reconnect: true, framesForMeasurement: 0 }, models: ['V3'] },
 	{ kind: 'item', price: { model: 'pro' }, models: ['Pro', 'Skeleton V3', 'Inpaint V3'] },
@@ -18,6 +19,8 @@ test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 		price: { methods: ['skeleton', 'grid', 'sheet'] },
 		models: ['Skeleton V3', 'Inpaint V3', 'Pro']
 	},
+	{ kind: 'equipment', price: { fix: 'repair', methods: ['masked'] }, models: ['Inpaint V3'] },
+	{ kind: 'equipment', price: { fix: 'redraw', methods: ['masked'] }, models: ['Pro'] },
 	{
 		kind: 'variation',
 		price: { model: 'automatic', endpoint: '/inpaint-v3' },
@@ -50,9 +53,7 @@ test('the instructions name everything that is only in Studio', () => {
 
 test('every dry run says it submits nothing, names remote checks and lists Studio-only work', () => {
 	// Each dry run lists only the Studio-only work its kind could be mistaken for.
-	expect(modelGuidance('character', {}, false, {}).studioOnly).toEqual([
-		expect.stringContaining('models other than V3')
-	]);
+	expect(modelGuidance('character', {}, false, {})).not.toHaveProperty('studioOnly');
 	expect(modelGuidance('equipment', {}, false, {}).studioOnly).toEqual([
 		expect.stringContaining('pixels of individual frames')
 	]);

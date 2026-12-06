@@ -13,11 +13,6 @@ export const STUDIO_ONLY: readonly { name: string; text: string; kinds: readonly
 		text: 'Generating new State artwork (a new expression or pose) is only in Studio. capture_state only copies an existing frame.',
 		kinds: []
 	},
-	{
-		name: 'character models other than V3',
-		text: 'Character drawing models other than V3 are only in Studio.',
-		kinds: ['character']
-	},
 	{ name: 'Play', text: 'Playing the character in Play is only in Studio.', kinds: [] },
 	{
 		name: 'Cloud Sync and settings',

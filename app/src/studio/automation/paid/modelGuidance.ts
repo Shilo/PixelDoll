@@ -3,6 +3,7 @@ import { app } from '../../../lib/app.svelte.ts';
 import { approxUsd } from '../../../lib/pixellab/plans.ts';
 import { englishMessage } from '../../../lib/report/english.ts';
 import { ITEM_FIT_ROUTES } from '../../itemFitRoutes.ts';
+import { ITEM_FIXES, type ItemFix } from '../../itemFix.ts';
 import {
 	MODEL_NAMES,
 	pickerOption,
@@ -52,6 +53,27 @@ function fitGuidance(methods: Json | undefined) {
 	});
 }
 
+/** Studio's Repair and Redraw choices for frames an item already has, in the catalog's language. */
+export function itemFixChoice(fix: ItemFix) {
+	return fix === 'redraw'
+		? {
+				id: fix,
+				model: MODEL_NAMES.pro,
+				label: english('itemPane.redrawFeature'),
+				bestFor: english('itemPane.redrawHelp'),
+				tradeoff:
+					'Needs Tier 1 or higher, and the result always waits for the user to compare and keep it in Studio.'
+			}
+		: {
+				id: fix,
+				model: MODEL_NAMES.inpaintV3,
+				label: english('itemPane.repairFeature'),
+				bestFor: english('itemPane.repairHelp'),
+				tradeoff:
+					'Cannot change the design, so a wrong shape or grip stays. A repair with visual issues waits for the user to review it in Studio.'
+			};
+}
+
 const variantModels: Record<string, ModelName> = {
 	'/edit-animation-v2': 'pro',
 	'/edit-image-pro-flash': 'proFlash',
@@ -60,13 +82,13 @@ const variantModels: Record<string, ModelName> = {
 
 const workflows = {
 	character:
-		'Create a new base body. This tool uses Character V3 for consistent views; other character drawing models are available in Studio.',
+		'Create a new base body. Omit model for V3, the default for consistent views; Pro, Pro Flash and Standard are priced alternatives that end in the same V3 registration.',
 	setup:
 		'Register the existing standing artwork and measure missing joints for future pose-guided work. Use create_character when you need new body artwork.',
 	item: 'Draw a new wardrobe item on Standing and compatible one-frame clips. PixelDoll selects the route for this character and item. Use pose_equipment to fill its frames on an existing Move.',
 	move: 'Animate or redraw the body. Omit model to use the saved Move route or Studio default when compatible. Pose wardrobe items separately.',
 	equipment:
-		'Fit a saved item to an existing body Move. Studio selects eligible routes for missing coverage and retains verified batches.',
+		'Fit a saved item to an existing body Move. Studio selects eligible routes for missing coverage and retains verified batches. To fix frames that already exist, pass fix (repair or redraw) and the facings in directions.',
 	variation:
 		'Generate Try On previews before fitting a whole item. Use automatic for multiple looks; review and select one before finishing.',
 	variationFinish:
@@ -88,14 +110,17 @@ export function usdFields(generations: number, key: 'approxUsd' | 'approxMaxUsd'
 }
 
 /** Where a resolved model came from, so an agent can tell a user preference from a route PixelDoll picked. */
-export type DefaultSource = 'explicit' | 'settings' | 'retained' | 'sourceFallback' | 'automatic';
+export type DefaultSource =
+	'explicit' | 'settings' | 'retained' | 'sourceFallback' | 'automatic' | 'characterDefault';
 const defaultReasons: Record<DefaultSource, string> = {
 	explicit: 'The request chose this model.',
 	settings: 'The default from Studio Settings for Moves (Skeleton V3 unless the user changed it).',
 	retained: 'Keeps the route this saved Move already uses in these directions.',
 	sourceFallback:
 		'The first model that fits the saved starting pose, its motion and the kept frame count.',
-	automatic: 'The Try On default. Automatic picks the route that can draw the requested count.'
+	automatic: 'The Try On default. Automatic picks the route that can draw the requested count.',
+	characterDefault:
+		'V3 is the default: it keeps the character looking the same from every angle, which moves, items and the skeleton rig rely on.'
 };
 
 export type ModelSelectionInput = {
@@ -209,7 +234,10 @@ export function modelGuidance(
 	};
 	switch (kind) {
 		case 'character':
-			return { ...base, choice: modelChoice('character', 'v3') };
+			return {
+				...base,
+				choice: modelChoice('character', typeof price.model === 'string' ? price.model : 'v3')
+			};
 		case 'setup':
 			return {
 				...base,
@@ -251,7 +279,12 @@ export function modelGuidance(
 					'Estimate Skeleton measures output joints and, where needed, joints in the starting artwork.'
 			};
 		case 'equipment':
-			return { ...base, routes: fitGuidance(price.methods) };
+			return {
+				...base,
+				routes: ITEM_FIXES.some((fix) => fix === price.fix)
+					? [itemFixChoice(price.fix as ItemFix)]
+					: fitGuidance(price.methods)
+			};
 		case 'variation': {
 			const resolved =
 				typeof price.endpoint === 'string' ? variantModels[price.endpoint] : undefined;

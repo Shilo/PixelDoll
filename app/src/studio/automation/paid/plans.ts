@@ -13,6 +13,7 @@ import {
 	type StoredProject
 } from '../../../lib/store/project.ts';
 import * as db from '../../../lib/store/db.ts';
+import type { Manifest } from '../../../lib/store/manifest.ts';
 import { unzip } from '../../../lib/store/zip.ts';
 import { message, PreflightWarning, type Message } from '../../../lib/message.ts';
 import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
@@ -23,7 +24,9 @@ import {
 	draftErrors,
 	facingOf,
 	freshSeed,
+	MODEL_IDS,
 	newCharacterDraft,
+	type CharacterModel,
 	setPreset,
 	styleOf,
 	TRAITS,
@@ -35,6 +38,7 @@ import {
 import { clipNameId } from '../../clipName.ts';
 import {
 	bodyMoveIssue,
+	itemMoveOffer,
 	moveMinimumTier,
 	movePreflightWarnings,
 	partialMoveFrameIssue,
@@ -48,6 +52,7 @@ import {
 	resolveMoveFramePreference
 } from '../../creationSettings.ts';
 import { quotedItemOffer } from '../../itemFitLabels.ts';
+import { ITEM_FIXES, itemFixSpec, type ItemFix } from '../../itemFix.ts';
 import { reviewItemStanding } from '../../../lib/items/run.ts';
 import { itemRoute, newItemSpec, standingCoverage, type NewItemInput } from '../../itemRoute.ts';
 import {
@@ -86,6 +91,7 @@ import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
 import { currentItemDrawing } from '../../settingsDefaults.svelte.ts';
 import {
+	itemFixChoice,
 	modelChoice,
 	modelSelection,
 	retryArgs,
@@ -186,9 +192,19 @@ async function characterReferenceFromZip(input: unknown, frame: number, signal: 
 	return reference;
 }
 
+const CHARACTER_STEPS: Record<CharacterModel, string> = {
+	v3: 'Draws the standing views and registers them as a V3 character.',
+	pro: 'Draws the standing views.',
+	'pro-flash': 'Draws the standing views.',
+	standard: 'Draws all eight standing views in standard mode.'
+};
+
 export async function characterPlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const details = text(args.details);
 	if (!details) throw new AgentError('Describe the character first.');
+	if (args.model !== undefined && !MODEL_IDS.some((id) => id === args.model))
+		throw new AgentError(`Choose a character model: ${MODEL_IDS.join(', ')}.`);
+	const model = MODEL_IDS.find((id) => id === args.model) ?? 'v3';
 	const draft = newCharacterDraft();
 	setPreset(draft, String(args.directions ?? 'eight'));
 	if (typeof args.bodySize === 'number') draft.body = args.bodySize;
@@ -207,30 +223,82 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 	if (args.referenceZip !== undefined) {
 		draft.reference = await characterReferenceFromZip(args.referenceZip, frame, signal);
 	}
-	const issues = draftErrors(draft);
-	const warnings = warningsOf(issues.filter((issue) => issue instanceof PreflightWarning));
-	const errors = issues
-		.filter((issue) => !(issue instanceof PreflightWarning))
-		.map((issue) => issue.message);
-	const spec: CreateSpec = {
-		name: text(args.name) || nameFrom(details),
-		description: draft.prompt,
-		exactPrompt: true,
-		size: draft.body ?? 0,
-		frame,
-		view: draft.view,
-		directions: facingOf(draft),
-		seed: freshSeed(),
-		acceptedWarnings: warnings.map(({ id }) => id),
-		...styleOf(draft)
-	};
 	const reference = draft.reference;
-	if (reference) {
-		const { base64, width, height } = reference;
-		spec.reference = { base64, width, height };
-	}
-	const quote = estimate(spec);
+	// Prices and checks one drawing model for this exact character, as Studio's New character form would submit it.
+	const evaluate = (option: CharacterModel) => {
+		const issues = draftErrors({ ...draft, model: option });
+		const warnings = warningsOf(issues.filter((issue) => issue instanceof PreflightWarning));
+		const errors = issues
+			.filter((issue) => !(issue instanceof PreflightWarning))
+			.map((issue) => issue.message);
+		const spec: CreateSpec = {
+			name: text(args.name) || nameFrom(details),
+			description: draft.prompt,
+			exactPrompt: true,
+			size: draft.body ?? 0,
+			frame,
+			view: draft.view,
+			directions: facingOf(draft),
+			seed: freshSeed(),
+			acceptedWarnings: warnings.map(({ id }) => id),
+			...styleOf({ model: option })
+		};
+		if (reference) {
+			const { base64, width, height } = reference;
+			spec.reference = { base64, width, height };
+		}
+		return { option, spec, warnings, errors, quote: estimate(spec) };
+	};
+	const chosen = evaluate(model);
+	const { spec, warnings, errors, quote } = chosen;
+	const evaluated =
+		args.dryRun === true || errors.length
+			? MODEL_IDS.map((option) => (option === model ? chosen : evaluate(option)))
+			: [];
+	const modelOptions = evaluated.length
+		? evaluated.map(({ option, errors, quote }) => ({
+				...modelChoice('character', option),
+				default: option === 'v3',
+				eligible: !errors.length,
+				...(errors.length
+					? { ineligibleReason: errors.join(' ') }
+					: { generations: quote.maxGens, retry: retryArgs(args, { model: option }) })
+			}))
+		: undefined;
+	const nearest = errors.length
+		? [...evaluated]
+				.sort((a, b) => Number(b.option === 'v3') - Number(a.option === 'v3'))
+				.find((entry) => !entry.errors.length)
+		: undefined;
+	const correction: ModelSelectionInput['correction'] = nearest && {
+		text: `Retry as a dry run with ${modelChoice('character', nearest.option).model}.`,
+		model: nearest.option,
+		retry: retryArgs(args, { model: nearest.option })
+	};
+	const selection = modelSelection({
+		eligible: !errors.length,
+		steps: [
+			{ model: modelChoice('character', model).model, role: CHARACTER_STEPS[model] },
+			...(model === 'v3'
+				? []
+				: [
+						{
+							model: MODEL_NAMES.v3,
+							role: 'Registers the drawn views as a V3 character, so moves and items work the same way.'
+						}
+					])
+		],
+		defaultSource: args.model === undefined ? 'characterDefault' : 'explicit',
+		fit: {
+			job: `a ${spec.size} px body in ${spec.directions.length} directions${reference ? ' from a reference' : ''}`,
+			bodySize: spec.size,
+			directions: spec.directions.length,
+			reference: !!reference
+		},
+		...(errors.length > 0 && { reason: errors.join(' '), correction })
+	});
 	const price = {
+		model,
 		generations: quote.gens,
 		maxGenerations: quote.maxGens,
 		minutes: quote.minutes,
@@ -242,10 +310,13 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 			}
 		}),
 		warnings,
-		errors
+		errors,
+		...(correction && { correction })
 	};
-	if (errors.length) return { blocked: price };
+	if (errors.length) return { blocked: price, modelOptions, modelSelection: selection };
 	return {
+		modelOptions,
+		modelSelection: selection,
 		unacceptedWarnings: warnings.length > 0 && args.acceptWarnings !== true,
 		plan: {
 			kind: 'character',
@@ -752,20 +823,76 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	};
 }
 
+/** The fix an equipment request asks for, if any. Mirrored facings are fixed through the drawn view they mirror, as in
+ *  Studio, so `directions` here are always drawn views. */
+function itemFixRequest(args: Args, manifest: Manifest) {
+	if (args.fix === undefined) {
+		if (args.directions !== undefined)
+			throw new AgentError(
+				'directions choose the facings to fix. Add fix "repair" or "redraw", or omit directions to fill missing frames.'
+			);
+		return undefined;
+	}
+	const fix = ITEM_FIXES.find((option) => option === args.fix);
+	if (!fix) throw new AgentError('Choose fix "repair" or "redraw".');
+	const facings = manifest.rig.directions;
+	const requested = Array.isArray(args.directions) ? args.directions : [];
+	if (!requested.length || requested.some((id) => !facings.some((facing) => facing.id === id)))
+		throw new AgentError(
+			`Name the facings to fix in directions: ${facings.map(({ id }) => id).join(', ')}.`
+		);
+	const drawn = new Set(
+		requested.map((id) => facings.find((facing) => facing.id === id)!.mirrorOf ?? id)
+	);
+	return { fix, directions: genDirs(manifest).filter((id) => drawn.has(id)) };
+}
+
+/** Studio's per-view Repair or Redraw of frames the item already has, priced together for every chosen view. */
+function itemFixOffer(
+	manifest: Manifest,
+	itemId: string,
+	moveId: string,
+	{ fix, directions }: NonNullable<ReturnType<typeof itemFixRequest>>,
+	redo: readonly string[],
+	record: StoredProject
+) {
+	const specs = directions.map((direction) =>
+		itemFixSpec(manifest, itemId, moveId, direction, fix)
+	);
+	const missing = directions.filter((_, index) => !specs[index]);
+	if (missing.length)
+		return {
+			specs: [],
+			gens: null,
+			error: `There is no ${fix} for this item on ${moveId} facing ${missing.join(', ')}. A fix needs the item's saved design and a posed body Move in that direction; an item without a saved design is made again with Redraw item in Studio.`,
+			poseIssues: [],
+			methods: [],
+			unposed: []
+		};
+	return itemMoveOffer(manifest, specs as MoveSpec[], redo, record);
+}
+
 async function prepareEquipmentQuote(args: Args) {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	requireMoveWorkAvailable();
 	const { manifest } = rec;
 	const itemId = text(args.itemId);
 	const moveId = text(args.moveId);
-	const item = extendable(manifest, itemId);
+	const request = itemFixRequest(args, manifest);
+	const item = request
+		? manifest.items.find((entry) => entry.id === itemId)
+		: extendable(manifest, itemId);
+	const redo = setupRedoMoves(rec);
 	// The offer uses its fixed planning seed. A fresh seed belongs to the admitted run.
-	const offer = quotedItemOffer(manifest, itemId, moveId, currentItemDrawing(), {
-		images: project.images,
-		redo: setupRedoMoves(rec),
-		record: rec
-	});
+	const offer = request
+		? itemFixOffer(manifest, itemId, moveId, request, redo, rec)
+		: quotedItemOffer(manifest, itemId, moveId, currentItemDrawing(), {
+				images: project.images,
+				redo,
+				record: rec
+			});
 	if (!item || offer?.gens == null || !offer.specs.length || offer.gens <= 0) {
+		const move = manifest.rig.animations.find(({ id }) => id === moveId);
 		throw new AgentError(
 			offer?.error
 				? displayNestedMessage(offer.error)
@@ -773,7 +900,7 @@ async function prepareEquipmentQuote(args: Args) {
 					  manifest.rig.animations.some(({ id }) => id === moveId) &&
 					  !missingDirections(manifest, item, moveId).length
 					? // Complete coverage: posing again would not change how it looks, and other paid tools would make new artwork.
-						`"${item.name}" already has frames for every direction of ${moveId}, so there is nothing to pose. Do not use add_move or create_item to change how it looks. Tell the user they can fix individual frames in Studio.`
+						`"${item.name}" already has frames for every direction of ${moveId}. To fix how it looks, dry run pose_equipment again with fix "repair" (keeps the design) or "redraw" (a new attempt) and the facings in directions. Do not use add_move or create_item for this.`
 					: 'There are no priced missing frames to pose for this item and move.',
 			'unsupported'
 		);
@@ -784,6 +911,13 @@ async function prepareEquipmentQuote(args: Args) {
 		characterId,
 		itemId,
 		moveId,
+		...(request && {
+			fix: request.fix,
+			// Every facing the fix changes: the drawn views and the facings mirrored from them.
+			facings: manifest.rig.directions
+				.filter(({ id, mirrorOf }) => directions.includes(mirrorOf ?? id))
+				.map(({ id }) => id)
+		}),
 		directions,
 		generations: offer.gens,
 		minimumTier,
@@ -804,6 +938,37 @@ async function prepareEquipmentQuote(args: Args) {
 	};
 }
 
+/** Both fixes priced for the same item, move and facings, so an agent can compare them or retry with the other one. */
+async function itemFixOptions(args: Args, chosen: ItemFix) {
+	return Promise.all(
+		ITEM_FIXES.map(async (fix) => {
+			const result = await prepareEquipmentQuote({ ...args, fix }).then(
+				({ price }) => ({ price }),
+				(error: unknown) => {
+					if (error instanceof AgentError && error.code === 'unsupported') return { error };
+					throw error;
+				}
+			);
+			return {
+				fix,
+				...result,
+				option: {
+					...itemFixChoice(fix),
+					default: fix === 'repair',
+					eligible: 'price' in result,
+					...('price' in result
+						? {
+								generations: Math.ceil(result.price.generations),
+								minimumTier: result.price.minimumTier,
+								...(fix !== chosen && { retry: retryArgs(args, { fix }) })
+							}
+						: { ineligibleReason: result.error.message })
+				}
+			};
+		})
+	);
+}
+
 export async function equipmentPlan(args: Args): Promise<Planned> {
 	requireMoveWorkAvailable();
 	const dryRun = args.dryRun === true;
@@ -811,7 +976,67 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 		throw new AgentError(
 			'Use a new UUID v4 requestId to pose equipment. Repeat the same ID to recover its receipt.'
 		);
-	const { manifest, item, specs, offerHash, price } = await prepareEquipmentQuote(args);
+	const fix = ITEM_FIXES.find((option) => option === args.fix);
+	if (!fix) return equipmentPlanned(args, await prepareEquipmentQuote(args));
+	// A fix shows both choices priced in a dry run, and an ineligible one answers with the other as a correction.
+	const prepared = await prepareEquipmentQuote(args).catch((error: unknown) => {
+		if (error instanceof AgentError && error.code === 'unsupported') return error;
+		throw error;
+	});
+	if (!dryRun && !(prepared instanceof AgentError)) return equipmentPlanned(args, prepared);
+	const options = await itemFixOptions(args, fix);
+	const modelOptions = options.map(({ option }) => option);
+	const steps = (chosen: ItemFix) => [
+		{
+			model: itemFixChoice(chosen).model,
+			role:
+				chosen === 'redraw'
+					? 'Draws the item again on the chosen views, for you to compare before keeping it.'
+					: 'Repaints only the item area on the chosen views, keeping its design.'
+		}
+	];
+	const fit = {
+		job: `${fix} of ${text(args.itemId)} on ${text(args.moveId)}`,
+		fix,
+		directions: (args.directions ?? []) as Json
+	};
+	if (prepared instanceof AgentError) {
+		const other = options.find((entry) => entry.fix !== fix && 'price' in entry);
+		if (!other) throw prepared;
+		const correction = {
+			text: `Retry as a dry run with fix "${other.fix}".`,
+			fix: other.fix,
+			retry: retryArgs(args, { fix: other.fix })
+		};
+		return {
+			blocked: { fix, eligible: false, reason: prepared.message, correction },
+			modelOptions,
+			modelSelection: modelSelection({
+				eligible: false,
+				steps: steps(fix),
+				defaultSource: 'explicit',
+				fit,
+				reason: prepared.message,
+				correction
+			})
+		};
+	}
+	return {
+		...equipmentPlanned(args, prepared),
+		modelOptions,
+		modelSelection: modelSelection({
+			eligible: true,
+			steps: steps(fix),
+			defaultSource: 'explicit',
+			fit
+		})
+	};
+}
+
+function equipmentPlanned(
+	args: Args,
+	{ manifest, item, specs, offerHash, price }: Awaited<ReturnType<typeof prepareEquipmentQuote>>
+): Planned {
 	const { characterId, moveId, itemId } = price;
 	return {
 		unacceptedWarnings: price.warnings.length > 0 && args.acceptWarnings !== true,
@@ -821,12 +1046,19 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 			moveId,
 			targetId: itemId,
 			name: moveId,
-			purpose: message('desktop.generationPurpose.equipment', {
-				character: manifest.name,
-				item: item.name,
-				slot: slotLabelMessage(manifest, item.slot),
-				move: moveName(moveId, manifest.rig.animations)
-			}),
+			purpose: message(
+				price.fix === 'redraw'
+					? 'desktop.generationPurpose.redrawEquipment'
+					: price.fix === 'repair'
+						? 'desktop.generationPurpose.repairEquipment'
+						: 'desktop.generationPurpose.equipment',
+				{
+					character: manifest.name,
+					item: item.name,
+					slot: slotLabelMessage(manifest, item.slot),
+					move: moveName(moveId, manifest.rig.animations)
+				}
+			),
 			maximum: price.generations,
 			tier: price.minimumTier,
 			price,

@@ -38,7 +38,7 @@ const PAID_BY_KIND: Record<string, string> = {
 const RETRY_NEEDS: Record<string, string> = {
 	character: 'the same details (and name or directions, if used) as before',
 	item: 'the same slot and prompt as before',
-	equipment: 'the same itemId as before',
+	equipment: 'the same itemId (and fix and directions, if used) as before',
 	move: 'the same action or prompt (and any options) as before',
 	variation: 'the same slot and prompt as before',
 	variationFinish: 'the same batchId and candidateId as before'

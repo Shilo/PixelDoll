@@ -224,6 +224,64 @@ test('character automation quotes the current V3 standing draw and forwards its 
 	});
 });
 
+test('a character model choice changes the price and quote, and the dry run prices every model', async () => {
+	const args = { details: 'A green knight', name: 'Knight', acceptWarnings: true, dryRun: true };
+	const v3 = await characterPlan(args, signal);
+	const pro = await characterPlan({ ...args, model: 'pro' }, signal);
+	if (!('plan' in v3) || !('plan' in pro)) throw new Error('Expected priced character plans.');
+	expect(v3.plan.price.model).toBe('v3');
+	expect(pro.plan.price.model).toBe('pro');
+	expect(pro.plan.maximum).not.toBe(v3.plan.maximum);
+	expect(await quoteOf(pro)).not.toBe(await quoteOf(v3));
+	expect(v3.modelSelection).toMatchObject({
+		eligible: true,
+		resolvedModels: ['V3'],
+		default: { source: 'characterDefault', reason: expect.stringContaining('every angle') }
+	});
+	expect(pro.modelSelection).toMatchObject({
+		resolvedModels: ['Pro', 'V3'],
+		default: { source: 'explicit' }
+	});
+	const options = v3.modelOptions as { id: string; generations: number }[];
+	expect(options.map(({ id }) => id)).toEqual(['v3', 'pro', 'pro-flash', 'standard']);
+	expect(options[0]).toMatchObject({
+		label: 'Consistent character views',
+		recommended: true,
+		default: true,
+		eligible: true,
+		generations: v3.plan.maximum
+	});
+	expect(options[1]).toMatchObject({
+		generations: pro.plan.maximum,
+		retry: { ...args, model: 'pro' }
+	});
+	await pro.plan.start(launch('character'));
+	expect(fixture.startCreate).toHaveBeenCalledWith(expect.objectContaining({ model: 'pro' }));
+	await expect(characterPlan({ ...args, model: 'v4' }, signal)).rejects.toThrow(
+		'Choose a character model: v3, pro, pro-flash, standard.'
+	);
+});
+
+test('a character model that cannot draw the body answers with a priced correction', async () => {
+	const args = { details: 'A green knight', bodySize: 160, model: 'standard', dryRun: true };
+	const result = await characterPlan(args, signal);
+	if (!('blocked' in result)) throw new Error('Expected Standard to refuse a 160 px body.');
+	const retry = { details: 'A green knight', bodySize: 160, model: 'v3', dryRun: true };
+	expect(result.blocked).toMatchObject({
+		model: 'standard',
+		errors: [expect.stringContaining('Standard')],
+		correction: { model: 'v3', retry }
+	});
+	expect(result.modelSelection).toMatchObject({ eligible: false, correction: { retry } });
+	expect(result.modelOptions).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: 'standard', eligible: false }),
+			expect.objectContaining({ id: 'v3', eligible: true })
+		])
+	);
+	expect(await characterPlan(retry, signal)).toHaveProperty('plan');
+});
+
 test('character planning binds approved reference input to its ZIP checksum', async () => {
 	const png = await encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray([20, 40, 80, 255]) });
 	const archive = await zip([{ name: 'reference.png', data: png }]);
@@ -296,7 +354,7 @@ test('posing an item that already covers a move says so and steers away from oth
 		await expect(equipmentPlan(args)).rejects.toMatchObject({
 			code: 'unsupported',
 			message: expect.stringMatching(
-				/already has frames for every direction of walk.*Do not use add_move or create_item.*fix individual frames in Studio/
+				/already has frames for every direction of walk.*fix "repair".*"redraw".*directions.*Do not use add_move or create_item/
 			)
 		});
 		// Frames still missing but no offer: the generic refusal, never a claim of full coverage.
@@ -788,4 +846,97 @@ test('equipment quotes bind remaining saved pose batches and pass the reviewed S
 	} finally {
 		offerWithWarnings.mockRestore();
 	}
+});
+
+test("pose_equipment repairs or redraws saved item frames with Studio's per-view fix", async () => {
+	const args = { characterId, itemId: 'hat', moveId: 'walk', directions: ['south'], dryRun: true };
+	const repair = await equipmentPlan({ ...args, fix: 'repair' });
+	const redraw = await equipmentPlan({ ...args, fix: 'redraw' });
+	if (!('plan' in repair) || !('plan' in redraw)) throw new Error('Expected priced fixes.');
+	expect(repair.plan.price).toMatchObject({
+		fix: 'repair',
+		directions: ['south'],
+		facings: ['south']
+	});
+	expect(redraw.plan.price).toMatchObject({ fix: 'redraw', generations: 10, minimumTier: 1 });
+	// At this size both fixes cost the same; the quote still tells them apart.
+	expect(await quoteOf(redraw)).not.toBe(await quoteOf(repair));
+	expect(redraw.plan.purpose).toMatchObject({ key: 'desktop.generationPurpose.redrawEquipment' });
+	expect(redraw.modelOptions).toEqual([
+		expect.objectContaining({
+			id: 'repair',
+			model: 'Inpaint V3',
+			eligible: true,
+			generations: Math.ceil(repair.plan.price.generations as number),
+			retry: { ...args, fix: 'repair' }
+		}),
+		expect.objectContaining({ id: 'redraw', model: 'Pro', eligible: true, generations: 10 })
+	]);
+
+	const start = { ...args, dryRun: false, requestId: crypto.randomUUID() };
+	const approved = await equipmentPlan({ ...start, fix: 'redraw' });
+	if (!('plan' in approved)) throw new Error('Expected the approved redraw.');
+	expect(await quoteOf(approved)).toBe(await quoteOf(redraw));
+	await approved.plan.start(launch('equipment'));
+	expect(fixture.startMove).toHaveBeenCalledExactlyOnceWith(
+		characterId,
+		expect.objectContaining({
+			id: 'walk',
+			items: ['hat'],
+			dirs: ['south'],
+			itemMethod: 'grid',
+			redrawItem: true,
+			itemsOnly: true,
+			activityScope: activityId
+		}),
+		false,
+		expect.any(Function)
+	);
+
+	await expect(equipmentPlan({ ...args, fix: 'repair', directions: ['east'] })).rejects.toThrow(
+		'Name the facings to fix in directions: south.'
+	);
+	await expect(equipmentPlan({ ...args, fix: 'mend' })).rejects.toThrow('Choose fix');
+	await expect(equipmentPlan(args)).rejects.toThrow('Add fix "repair" or "redraw"');
+});
+
+test('an ineligible item fix answers with the other fix as a correction', async () => {
+	// Redraw sends one sheet per view; 64 frames of a 64 px item exceed its largest request, so only Repair fits.
+	const walk = fixture.record!.manifest.rig.animations[1];
+	const points = walk.sources!.south!.keypoints![0];
+	walk.cells = 64;
+	walk.frames = Array.from({ length: 64 }, (_, cell) => ({ cell, ms: 100 }));
+	walk.sources!.south!.keypoints = walk.frames.map(() => points);
+	const args = {
+		characterId,
+		itemId: 'hat',
+		moveId: 'walk',
+		fix: 'redraw',
+		directions: ['south'],
+		dryRun: true
+	};
+	const result = await equipmentPlan(args);
+	if (!('blocked' in result)) throw new Error('Expected the redraw to be ineligible.');
+	const retry = { ...args, fix: 'repair' };
+	expect(result.blocked).toMatchObject({
+		fix: 'redraw',
+		eligible: false,
+		reason: expect.stringContaining('redrawTooLarge'),
+		correction: { fix: 'repair', retry }
+	});
+	expect(result.modelSelection).toMatchObject({ eligible: false, correction: { retry } });
+	expect(await equipmentPlan(retry)).toHaveProperty('plan');
+});
+
+test('complete coverage points pose_equipment to the fix arguments', async () => {
+	const hat = fixture.record!.manifest.items[1];
+	const cells = [0, 1, 2].map((cell) => `walk/south/${cell}` as const);
+	hat.layers[0].cells!.walk = { south: cells.map(() => hat.dressed!.south!) };
+	hat.coverage = [...(hat.coverage ?? []), ...cells];
+	await expect(
+		equipmentPlan({ characterId, itemId: 'hat', moveId: 'walk', dryRun: true })
+	).rejects.toMatchObject({
+		code: 'unsupported',
+		message: expect.stringContaining('with fix "repair"')
+	});
 });
