@@ -333,6 +333,26 @@ test('item automation passes the current standing quote and its credential revis
 	expect(setTarget).toHaveBeenCalledWith('hood');
 });
 
+test('item pose issues are priced warnings to review, as in Studio, not a refusal', async () => {
+	const original = itemRoute.plan.bind(itemRoute);
+	const plan = vi.spyOn(itemRoute, 'plan').mockImplementation((...input) => ({
+		...original(...input),
+		poseIssues: ['Pose needs review.']
+	}));
+	try {
+		const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+		const dryRun = await itemPlan({ ...args, dryRun: true });
+		if (!('plan' in dryRun)) throw new Error('Expected a priced item plan.');
+		expect(dryRun.plan.price.warnings).toEqual(['Pose needs review.']);
+		expect(dryRun).toMatchObject({ unacceptedWarnings: true });
+		await expect(itemPlan({ ...args, acceptWarnings: true })).resolves.toMatchObject({
+			unacceptedWarnings: false
+		});
+	} finally {
+		plan.mockRestore();
+	}
+});
+
 test('an unnamed item is named after its description, not the last word or slot', async () => {
 	const result = await itemPlan({
 		characterId,

@@ -304,15 +304,17 @@ export async function itemPlan(args: Args): Promise<Planned> {
 		model,
 		standingClip: standing!,
 		directions: dirs,
-		clipDirections: Object.fromEntries(anims.map((clip) => [clip, clipDirs?.[clip] ?? dirs]))
+		clipDirections: Object.fromEntries(anims.map((clip) => [clip, clipDirs?.[clip] ?? dirs])),
+		...(poseIssues.length > 0 && { warnings: poseIssues })
 	};
 	const modelFitRoutes = quote.fitRoutes;
-	if (poseIssues.length) return { blocked: { ...price, warnings: poseIssues }, modelFitRoutes };
 	input.method = method;
 	input.model = model;
 	const standingInputs = reviewItemStanding(ctx.rec, { ...newItemSpec(ctx, input), method });
 	return {
 		modelFitRoutes,
+		// Studio shows pose issues as a notice and still draws, so they need the user's review, not a refusal.
+		unacceptedWarnings: poseIssues.length > 0 && args.acceptWarnings !== true,
 		plan: {
 			kind: 'item',
 			characterId: id,

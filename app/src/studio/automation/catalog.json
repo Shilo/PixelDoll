@@ -1176,7 +1176,7 @@
 	{
 		"name": "create_item",
 		"title": "Create item",
-		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. The dry run returns the plan, price, quote, coverage by clip and direction, and modelGuidance to explain the selected route and tradeoffs. Use pose_equipment for other moves. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Activity reports the draft id and outcome.",
+		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. The dry run returns the plan, price, quote, coverage by clip and direction, pose warnings, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Use pose_equipment for other moves. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Activity reports the draft id and outcome.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["slot", "prompt", "characterId"],
@@ -1201,6 +1201,10 @@
 					"type": "string",
 					"description": "Item name (default: from the prompt).",
 					"maxLength": 80
+				},
+				"acceptWarnings": {
+					"type": "boolean",
+					"description": "Confirm that you reviewed and accept the pose warnings in this item quote."
 				},
 				"expectedQuote": {
 					"type": "string",
