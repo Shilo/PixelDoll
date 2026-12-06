@@ -12,7 +12,11 @@ PixelDoll Desktop adds a local MCP connection so an AI app can work with the Stu
 
 Keep Tauri and GitHub Releases. Tauri packages the native shell and MCP companion and preserves the current application identifiers and Windows upgrade hooks. Delay broader Linux packages until the installed companion has a stable path and can reach the user's GUI from an actual MCP host. AppImage is portable, but registering a companion from a temporary mount would leave a broken path after exit. Defer Windows ARM, Linux ARM, and stores. Apple Silicon and Intel can be built independently, which also avoids forwarding Tauri's universal target to the companion's Cargo build.
 
-macOS qualification and publication are deferred indefinitely. The protected signing workflow stages each platform independently. After scope and signing approval, a Windows candidate can proceed on its own. Add macOS installer and updater links only after qualification resumes and the platform passes.
+macOS device qualification and publication are deferred indefinitely. Keep Apple Silicon and Intel build support. The protected signing workflow stages each platform independently. Windows and Linux can proceed independently when each passes its release checks. Add macOS installer and updater links only after qualification resumes and the platform passes.
+
+The desktop verification workflow builds an isolated amd64 Debian package on Ubuntu, checks that it contains both executables, and runs Linux native tests. Public Linux qualification still requires a production `.deb` on a clean graphical host and a supported MCP client. [Desktop verification workflow](../../.github/workflows/desktop.yml)
+
+On iPhone and iPad, PixelDoll uses Safari and the Home Screen web app. A remote assistant can use desktop MCP through a separate supported host. Device testing for Safari, the Home Screen app, and remote workflows is deferred indefinitely. [Apple device qualification task](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330703239)
 
 ## One release coordinator
 
