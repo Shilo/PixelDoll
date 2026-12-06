@@ -41,6 +41,10 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		animate: `add_move ${start} -> render_frames review true -> accept_move candidateId -> pose_equipment for each item in equipmentToPose, one at a time (paid, same steps) -> export`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
+		...(has('set_color') && {
+			recolor:
+				'inspect_character section colors (owner is the item or body each material colors; items list their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:) -> render_frames to show it -> save_outfit to keep the look'
+		}),
 		capture: `render_frames characterId, optional move (omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
 		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads`
 	};

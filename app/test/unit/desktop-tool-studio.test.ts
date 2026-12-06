@@ -868,7 +868,10 @@ test('overview reports the current budget without reading generation receipts', 
 		guide: expect.stringContaining('copy_demo_character'),
 		openCharacter: { id: doc.id, editable: false },
 		budget: { active: true, remaining: 2 },
-		recipes: { dress: expect.stringContaining('request_budget') },
+		recipes: {
+			dress: expect.stringContaining('request_budget'),
+			recolor: expect.stringMatching(/colors.*set_color.*save_outfit/)
+		},
 		studioOnly: studioOnlyFor(),
 		next: [{ tool: 'list_characters' }]
 	});
@@ -895,6 +898,24 @@ test('teaching errors name the call that opens a character and the colors that e
 	await expect(
 		callTool('set_color', { characterId: doc.id, material: 'cape_1', variant: 'red' }, signal)
 	).rejects.toThrow(/No color "red".*variants \(dusk\).*a swatch \(crimson, ember.*#rrggbb/);
+});
+
+test('colors name the item they color and items list their materials', async () => {
+	const signal = new AbortController().signal;
+	const project = await openDemoFixture();
+	const owner = project.manifest.items.find(({ id }) => id !== project.manifest.rig.baseItem)!;
+	owner.materials = ['cape_1'];
+	project.manifest.materials = [
+		{ id: 'cape_1', label: 'Cloth', ramp: ['#202020'], variants: {}, owner: owner.id }
+	];
+	const colors = await callTool('inspect_character', { section: 'colors' }, signal);
+	expect(colors.data).toMatchObject({
+		colors: [{ material: 'cape_1', owner: owner.id, ownerName: owner.name }]
+	});
+	const items = await callTool('inspect_character', { section: 'items' }, signal);
+	expect((items.data as { items: { id: string; materials: string[] }[] }).items).toContainEqual(
+		expect.objectContaining({ id: owner.id, materials: ['cape_1'] })
+	);
 });
 
 test('takes off shared preview artwork without adding an undo step', async () => {

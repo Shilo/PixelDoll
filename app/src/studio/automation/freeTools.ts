@@ -496,6 +496,8 @@ function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
 		twoHanded: itemHandedness(m, it),
 		follow: itemFollow(m, it),
 		moves: Object.keys(it.layers[0]?.cells ?? {}),
+		// Material ids for set_color, so recoloring an item needs no guess from the colors section.
+		materials: it.materials,
 		qaStatus: it.qa?.status ?? null,
 		cost: { generations: cost.generations, usd: cost.usd, unknownCalls: cost.unknown ?? 0 }
 	};
@@ -752,6 +754,9 @@ export const freeTools: Record<string, ToolHandler> = {
 		sections.add('colors', m.materials, (mat) => ({
 			material: mat.id,
 			label: mat.label,
+			// The body or wardrobe item this material colors, so "make the cape red" finds the cape's materials.
+			owner: mat.owner,
+			ownerName: m.items.find(({ id }) => id === mat.owner)?.name ?? null,
 			variants: Object.keys(mat.variants),
 			current: c.variants[mat.id] ?? null
 		}));
