@@ -66,6 +66,7 @@ const { moveWorkBlock, moving } = vi.hoisted(() => ({
 		queued: [],
 		spec: null as { id: string; activityScope?: string } | null,
 		projectId: '',
+		error: '',
 		done: false
 	}
 }));
@@ -141,6 +142,7 @@ beforeEach(() => {
 	readCharacterForExport.mockImplementation(() => ({ project: view.project }));
 	moveWorkBlock.mockReturnValue(undefined);
 	moving.spec = null;
+	moving.error = '';
 	openProject.mockImplementation(async (id: string) => {
 		doc.id = id;
 	});
@@ -1132,6 +1134,7 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 	moveWorkBlock.mockReturnValue('stopped_work');
 	moving.spec = { id: 'walk', activityScope: 'paid:walk' };
 	moving.projectId = 'rig-other';
+	moving.error = 'Saved partial work before stopping';
 	stoppedMoveDetails.mockReturnValue({
 		partialResultSaved: true,
 		hasPendingJobs: true,
