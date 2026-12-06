@@ -11,6 +11,7 @@ import * as trash from '../../src/lib/store/recently-deleted.ts';
 import { CONNECTED_HINT } from '../../src/lib/sync/connection.ts';
 import { LocalizedError, type Message } from '../../src/lib/message.ts';
 import * as evidence from '../../src/studio/automation/evidence.ts';
+import { livePreferences, LIVE_KEY } from '../../src/studio/experience/liveSettings.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
 const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
@@ -72,6 +73,9 @@ const { downloadOutfit, exportSource, paidBudget } = vi.hoisted(() => ({
 	paidBudget: vi.fn()
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
+vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
+	experience: { liveRoles: {}, liveLayering: {} }
+}));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({
 	downloadCharacterZip: download,
@@ -233,6 +237,40 @@ test('rig readiness comes from the saved rig even when the prepared body referen
 	await expect(callTool('inspect_character', {}, signal)).resolves.toMatchObject({
 		data: { rigSetup: null, rigReferences: [] }
 	});
+});
+
+test('Play role editing saves one valid clip, rejects missing clips, and restores Automatic', async () => {
+	const project = await openDemoFixture();
+	const characterId = 'rig-other';
+	doc.id = characterId;
+	vi.spyOn(db, 'get').mockResolvedValue({ id: characterId, manifest: project.manifest });
+	const storage = new Map<string, string>();
+	vi.stubGlobal('localStorage', {
+		getItem: (key: string) => storage.get(key) ?? null,
+		setItem: (key: string, value: string) => storage.set(key, value)
+	});
+	const signal = new AbortController().signal;
+	const role = 'attack';
+	const clipId = 'cross-punch';
+	const args = { characterId, role };
+	await expect(
+		callTool('set_play_role', { ...args, clipId: 'missing' }, signal)
+	).rejects.toMatchObject({
+		code: 'not_found'
+	});
+	expect(storage.has(LIVE_KEY)).toBe(false);
+	await expect(callTool('set_play_role', { ...args, clipId }, signal)).resolves.toMatchObject({
+		data: { clipId, saved: true, fallbackClipIds: expect.arrayContaining([clipId]) }
+	});
+	expect(livePreferences.read().roles[characterId]?.attack).toBe(clipId);
+	const inspected = await callTool('inspect_character', { characterId }, signal);
+	expect(inspected.data).toMatchObject({
+		playRoles: expect.arrayContaining([expect.objectContaining({ role, clipId })])
+	});
+	await expect(callTool('set_play_role', { ...args, clipId: '' }, signal)).resolves.toMatchObject({
+		data: { clipId: null, saved: true }
+	});
+	expect(livePreferences.read().roles[characterId]).toBeUndefined();
 });
 
 test('identity edits select one saved target and preserve the transaction guard', async () => {

@@ -48,7 +48,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Rig setup facts (rigSetup), directions, move availability (addMove), moves, slots, items with quality and cost, colors, swatches, outfits, drafts and move reviews of any character, without opening it. Read rigReferences for available standing references and moves[].unposedDirections for views saved without poses. For each incomplete list, pagination gives the section name and nextOffset. Request that section and offset until nextOffset is null. With images true, also get evidence of the current outfit in every direction with a detached-pixel digest. Use render_frames to choose directions and frames.",
+		"description": "Rig setup facts (rigSetup), Play role choices (playRoles), directions, move availability (addMove), moves, slots, items with quality and cost, colors, swatches, outfits, drafts and move reviews of any character, without opening it. Read rigReferences for available standing references and moves[].unposedDirections for views saved without poses. For each incomplete list, pagination gives the section name and nextOffset. Request that section and offset until nextOffset is null. With images true, also get evidence of the current outfit in every direction with a detached-pixel digest. Use render_frames to choose directions and frames.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -362,6 +362,41 @@
 		"annotations": {
 			"readOnlyHint": false,
 			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "set_play_role",
+		"title": "Set a Play mode role",
+		"description": "Choose the saved Move or State a Play mode action uses for the open character. Pass an empty clipId for Automatic. Returns the applied choice, fallback candidates, and whether it was saved. These settings also feed engine exports on this device.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "role", "clipId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Open character ID from inspect_character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"role": {
+					"type": "string",
+					"description": "Play mode action to change.",
+					"enum": ["idle", "walk", "run", "jump", "attack", "attackUp", "attackDown"]
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Saved Move or State ID from inspect_character. Use an empty string for Automatic.",
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
 			"openWorldHint": false

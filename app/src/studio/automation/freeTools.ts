@@ -76,6 +76,7 @@ import {
 import { reviewFor, reviewOf, withReview, moveFacts } from './reviews.ts';
 import { draftSummary, ready } from './activity.ts';
 import { draftCandidateId } from './draftReview.ts';
+import { chosenClip, LIVE_ROLES, type LiveRole } from '../experience/liveRoles.ts';
 /** A character as the Studio shows it: the open one live (with its worn drafts), any other read from its save with its
  *  saved outfit and colors, without opening it. */
 interface Look {
@@ -563,7 +564,8 @@ export const freeTools: Record<string, ToolHandler> = {
 			m = p.manifest;
 		const jobs = queue.snapshot().jobs;
 		// The prepared display project may have split body layers. Rig readiness needs the raw saved record.
-		const { addMove, moveReviews, record } = await moveFacts(c.id, p);
+		const [{ addMove, moveReviews, record }, { currentLiveClips, currentLiveRoleChoices }] =
+			await Promise.all([moveFacts(c.id, p), import('../experience/liveViews.ts')]);
 		checkAbort(signal);
 		const hasMeasuredRig = rigReady(record, false);
 		const hasRegistration = Boolean(record?.character?.id);
@@ -576,6 +578,8 @@ export const freeTools: Record<string, ToolHandler> = {
 		const sections = characterSections(args);
 		const itemExportIds = projectItemExportIds(m.items, m.rig.baseItem);
 		const clipExportIds = new Map(playbackClips(m.rig.animations).map(({ key, id }) => [key, id]));
+		const roleChoices = currentLiveRoleChoices(c.id);
+		const roleClips = currentLiveClips(c.id, m.rig.animations);
 		sections.add('moves', m.rig.animations, (a) => ({
 			id: a.id,
 			name: a.name ?? a.id,
@@ -629,6 +633,11 @@ export const freeTools: Record<string, ToolHandler> = {
 			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
 			swatches: Object.keys(SWATCHES),
 			addMove: moveAvailability,
+			playRoles: LIVE_ROLES.map((role) => ({
+				role,
+				clipId: chosenClip(m.rig.animations, roleChoices, role) ?? null,
+				fallbackClipIds: roleClips[role]
+			})),
 			rigSetup: references
 				? {
 						hasMeasuredRig,
@@ -912,6 +921,28 @@ export const freeTools: Record<string, ToolHandler> = {
 		}
 		setVariant(mat.id, v ?? null);
 		return { data: { material: mat.id, variant: v ?? null, ...(await saved()) } };
+	},
+	async set_play_role(args, signal) {
+		await ready(signal);
+		const { chooseLiveRole, currentLiveClips } = await import('../experience/liveViews.ts');
+		const { id, project } = editing(args.characterId);
+		const role = args.role as LiveRole;
+		const clipId = String(args.clipId);
+		const animations = project.manifest.rig.animations;
+		if (clipId && !animations.some(({ id }) => id === clipId))
+			throw new AgentError('Choose a saved Move or State from inspect_character.', 'not_found');
+		checkAbort(signal);
+		const persisted = chooseLiveRole(id, role, clipId);
+		return {
+			data: {
+				characterId: id,
+				role,
+				clipId: clipId || null,
+				fallbackClipIds: currentLiveClips(id, animations)[role],
+				saved: persisted,
+				warning: persisted ? null : 'The choice applies in this tab. The browser could not save it.'
+			}
+		};
 	},
 	async apply_outfit(args, signal) {
 		await ready(signal);

@@ -1833,6 +1833,17 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(await statePng(), savedStatePng, 'Restoring the State recovers its artwork.');
 	t.diagnostic('MCP protected Standing and recovered a trashed State by its recovery ID.');
 
+	const play = { characterId, role: 'idle' };
+	const chosen = data(await runTool(observer, 'set_play_role', { ...play, clipId: capture.stateId }));
+	assert.equal(chosen.saved, true);
+	assert.equal(chosen.fallbackClipIds[0], capture.stateId);
+	const savedRole = data(await runTool(observer, 'inspect_character', { characterId }));
+	assert.equal(savedRole.playRoles.find(({ role }) => role === play.role)?.clipId, capture.stateId);
+	const automatic = data(await runTool(observer, 'set_play_role', { ...play, clipId: '' }));
+	assert.equal(automatic.saved, true);
+	assert.equal(automatic.clipId, null);
+	t.diagnostic('MCP saved a Play role using a captured State and restored Automatic.');
+
 	const trashed = data(await runTool(observer, 'trash_character', { characterId }));
 	assert.equal(trashed.movedToTrash, true);
 	assert.equal(trashed.characterId, characterId);
