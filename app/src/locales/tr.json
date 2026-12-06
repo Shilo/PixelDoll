@@ -4537,7 +4537,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Bulut Eşitleme, karakterlerinizin bir kopyasını bulut hesabınızda saklar.",
+			"body": "Bulut Eşitleme, karakterlerinizi yedekler ve tüm cihazlarınızda güncel tutar.",
 			"setup": "Ayarla",
 			"later": "Şimdi değil",
 			"stop": "Bir daha hatırlatma",

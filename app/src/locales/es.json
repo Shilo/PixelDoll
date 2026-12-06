@@ -4537,7 +4537,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "La sincronización en la nube guarda una copia de tus personajes en tu cuenta.",
+			"body": "La sincronización en la nube hace una copia de seguridad de tus personajes y los mantiene al día en todos tus dispositivos.",
 			"setup": "Configurar",
 			"later": "Ahora no",
 			"stop": "No volver a recordarme",

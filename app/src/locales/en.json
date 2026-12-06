@@ -4540,7 +4540,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Cloud Sync keeps a copy of your characters in your cloud account.",
+			"body": "Cloud Sync backs up your characters and keeps them up to date across devices.",
 			"setup": "Set up",
 			"later": "Not now",
 			"stop": "Don’t remind me",

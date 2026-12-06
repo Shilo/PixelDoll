@@ -4537,7 +4537,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "La synchronisation cloud conserve une copie de vos personnages dans votre compte cloud.",
+			"body": "La synchronisation cloud sauvegarde vos personnages et les garde à jour sur tous vos appareils.",
 			"setup": "Configurer",
 			"later": "Plus tard",
 			"stop": "Ne plus me le rappeler",

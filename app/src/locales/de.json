@@ -4537,7 +4537,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Die Cloud-Synchronisierung speichert eine Kopie deiner Figuren in deinem Cloud-Konto.",
+			"body": "Die Cloud-Synchronisierung sichert deine Figuren und hält sie auf allen Geräten auf dem neuesten Stand.",
 			"setup": "Einrichten",
 			"later": "Nicht jetzt",
 			"stop": "Nicht mehr erinnern",

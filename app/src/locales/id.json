@@ -4414,7 +4414,7 @@
 	},
 	"cloudSync": {
 		"reminder": {
-			"body": "Sinkronisasi Cloud menyimpan salinan karakter Anda di akun cloud Anda.",
+			"body": "Sinkronisasi Cloud mencadangkan karakter Anda dan menjaganya tetap terkini di semua perangkat Anda.",
 			"setup": "Siapkan",
 			"later": "Nanti",
 			"stop": "Jangan ingatkan lagi",

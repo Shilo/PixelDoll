@@ -753,6 +753,9 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await page.reload();
 		await expect(page.getByRole('button', { name: 'Characters', exact: true })).toBeVisible();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
+		await expect(notice.getByRole('status')).toHaveText(
+			'Cloud Sync backs up your characters and keeps them up to date across devices.'
+		);
 
 		for (const viewport of [
 			{ width: 320, height: 568 },
