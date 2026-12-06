@@ -19,8 +19,23 @@ test('local frame, joint and character-change failures name their step and the t
 		{ step: 'motion', failure: 'overflow', recordId: 'r1' }
 	);
 	expect(jobError(overflow)).toMatch(
-		/^frame: Failing step motion\. The motion does not fit the 64 px frame\..*review_stopped_move.*add_move/
+		/^frame: Failing step motion\. The motion does not fit the 64 px frame\..*review_stopped_move.*make_frame_room.*model v3/
 	);
+	expect(jobError(overflow)).not.toContain('in Studio');
+	// A skeleton render that overflows is not a motion-source problem, so another model is not offered.
+	const render = new PaidStepError('x', 'create.errors.animationExceedsPxFrame', undefined, {
+		step: 'render',
+		failure: 'overflow',
+		recordId: 'r2'
+	});
+	expect(jobError(render)).toMatch(/make_frame_room/);
+	expect(jobError(render)).not.toContain('model v3');
+	const view = new PaidStepError('x', 'create.errors.viewDoesFitPx', undefined, {
+		step: 'draw',
+		failure: 'overflow',
+		recordId: 'r3'
+	});
+	expect(jobError(view)).toMatch(/create_character .*bodySize/);
 	// A persisted draft error is a message, not an Error: its English template still decides the class.
 	expect(
 		jobError({ key: 'create.errors.motionExceedsPxFrame', vars: { size: 80 } } as Message)
@@ -38,6 +53,23 @@ test('local frame, joint and character-change failures name their step and the t
 	).toMatch(/^changed: .*inspect_character.*dryRun/);
 	expect(jobError(new Error('mystery'), '/animate-with-skeleton')).toBe(
 		'generation: Failing step /animate-with-skeleton. See PixelDoll Activity for details before starting work again.'
+	);
+});
+
+test('a PixelLab failure names its step, status and the gap-only retry, without provider text', () => {
+	const http = jobError(
+		'POST /animate-with-skeleton-v3 -> 502: upstream sk-secret https://x',
+		'/animate-with-skeleton-v3'
+	);
+	expect(http).toMatch(
+		/^provider: Failing step \/animate-with-skeleton-v3\. PixelLab failed the request \(HTTP 502\)\..*dryRun.*only what is still missing/
+	);
+	expect(http).not.toMatch(/secret|https|upstream/);
+	expect(jobError('internal error (PixelLab code 7)')).toMatch(
+		/^provider: PixelLab reported the job failed \(code 7\)/
+	);
+	expect(jobError('job not found (auto-deleted before results were saved)')).toMatch(
+		/^provider: .*may have been charged/
 	);
 });
 

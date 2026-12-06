@@ -9,11 +9,22 @@ const STEP = /^[a-z0-9/_-]{1,48}$/i;
 
 /** The reason a local check stopped, decided from the error's structured fields first, then its English text. */
 function localClass(error: unknown, text: string): string | null {
-	const failure = error instanceof PaidStepError ? error.paid.failure : undefined;
+	const paid = error instanceof PaidStepError ? error.paid : undefined;
 	const size = /does not fit the (\d{1,4}) px frame/i.exec(text)?.[1];
-	if (failure === 'overflow' || size)
-		return `frame: The motion does not fit the ${size ? `${size} px ` : ''}frame. Its paid frames were kept: see them with review_stopped_move, then dismiss_stopped_move. Ask the user to make room in Studio, or describe a smaller motion and price add_move again with dryRun.`;
-	if (failure === 'joints' || /\bjoint checks?\b/i.test(text))
+	if (paid?.failure === 'overflow' || size) {
+		const frame = `${size ? `${size} px ` : ''}frame`;
+		// A drawn character view: make_frame_room only adjusts a saved character, so it is drawn again instead.
+		if (paid?.step === 'draw' || paid?.step === 'facing-angle')
+			return `frame: The character does not fit the ${frame}. Nothing was saved. Price create_character again with dryRun and a smaller bodySize.`;
+		// The motion source (the skeleton-v3 or pixminimax draw) left the frame. A v3 move is drawn whole in the frame, so
+		// it fits where room below the feet does not help: a move that turns or steps sideways.
+		const model =
+			paid?.step === 'motion'
+				? ' If room was already made, or the move turns or steps sideways, price add_move with model v3 instead (short moves).'
+				: '';
+		return `frame: The motion does not fit the ${frame}. review_stopped_move shows any frames that were kept, then dismiss_stopped_move. Run make_frame_room (free) and price add_move again with dryRun.${model} Or describe a smaller motion.`;
+	}
+	if (paid?.failure === 'joints' || /\bjoint checks?\b/i.test(text))
 		return 'joints: Joint checks did not finish or returned invalid joints, so these frames could not be posed. Check get_activity until no job is pending, then review_stopped_move, and ask before any new paid try.';
 	if (/\b(?:character|body)\b[^.]*\bchanged\b/i.test(text))
 		return 'changed: The character changed while this ran (another tab, setup_character_rig or an edit), so nothing was saved. Call inspect_character, then price the work again with dryRun.';
@@ -55,5 +66,27 @@ function reasonOf(error: unknown, text: string): string {
 		return 'capacity: Check the PixelLab queue in Activity.';
 	if (/\b(?:validation|invalid input|unprocessable|422)\b/i.test(text))
 		return 'input: PixelLab rejected the generation settings. Check the arguments and price it again with a free dry run.';
-	return 'generation: See PixelDoll Activity for details before starting work again.';
+	return (
+		providerClass(text) ??
+		'generation: See PixelDoll Activity for details before starting work again.'
+	);
+}
+
+const RETRY_GAPS =
+	'Check get_activity for its charge. Only with the user’s OK, price the same work again with dryRun: it prices only what is still missing.';
+
+/** PixelLab's own failures, from the queue's wording: an HTTP status (`POST /path -> 500: …`) or a failed job
+ *  (`… (PixelLab code 3)`). Only the numbers are published, never the provider's text. */
+function providerClass(text: string): string | null {
+	if (/failed to start any animation jobs/i.test(text))
+		return 'capacity: PixelLab was too busy to start the job, so nothing ran. Check the PixelLab queue in Activity.';
+	const status = /\s->\s(5\d\d)\b/.exec(text)?.[1];
+	if (status) return `provider: PixelLab failed the request (HTTP ${status}). ${RETRY_GAPS}`;
+	const code = /\(PixelLab code (\d{1,6})\)/.exec(text)?.[1];
+	if (code) return `provider: PixelLab reported the job failed (code ${code}). ${RETRY_GAPS}`;
+	if (/\bjob not found\b/i.test(text))
+		return `provider: PixelLab deleted the job before its result was saved; it may have been charged. ${RETRY_GAPS}`;
+	if (/\b(?:malformed result|result download failed)\b/i.test(text))
+		return `provider: PixelLab finished, but its result could not be read; it may have been charged. ${RETRY_GAPS}`;
+	return null;
 }

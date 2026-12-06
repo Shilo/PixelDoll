@@ -1219,7 +1219,7 @@
 				},
 				"slot": {
 					"type": "string",
-					"description": "Category slot id from inspect_character categories.",
+					"description": "Category slot id from inspect_character categories. Held items: main_hand is the right hand (sword, axe, staff); off_hand is the left hand (bow, shield, lantern). A two-handed item goes in the hand that grips it: a great sword in main_hand, a bow in off_hand.",
 					"maxLength": 60
 				},
 				"prompt": {

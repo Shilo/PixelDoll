@@ -1,6 +1,8 @@
 // The usual next tools after a result, with the ids to pass, so a small model can follow a workflow without guessing.
 // Pure: reads only the tool name, its arguments and its result data.
 import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
+import catalog from './catalog.json';
+import { remakeReason } from './coverageGaps.ts';
 import { ALREADY_FINISHED, finishedOutcome, type Json, type ToolResult } from './contract.ts';
 
 export interface NextStep {
@@ -47,6 +49,13 @@ const RETRY_NEEDS: Record<string, string> = {
 	state: 'the same name and prompt as before (discard_state the failed one first)'
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
+/** Tools whose start refuses unreviewed warnings. Elsewhere (setup_character_rig) warnings are notes and the input
+ *  schema rejects acceptWarnings. */
+const ACCEPTS_WARNINGS = new Set(
+	catalog.flatMap(({ name, inputSchema }) =>
+		'acceptWarnings' in (inputSchema.properties ?? {}) ? [name] : []
+	)
+);
 const ITEM_ARGS =
 	"Add slot (a slot id from inspect_character categories) and prompt (the user's description, with colors).";
 const MAX_STEPS = 4;
@@ -117,7 +126,7 @@ function exported(data: Data, characterId: string | undefined): NextStep[] {
 		else if (gap.fixable === 'remake')
 			steps.set(`remake:${itemId}`, {
 				tool: 'create_item',
-				why: `${name} has no saved design to pose from (a copied or older item), so pose_equipment cannot fill ${moveId} facing ${facing}. Only if the user wants it on every move: make it again from its saved prompt (paid), wear the new one with set_outfit if it is not worn, then pose it on each move.`,
+				why: `${remakeReason({ name, slot: str(gap.slot) }, moveId)} Missing facings: ${facing}.`,
 				args: {
 					characterId,
 					...(str(gap.slot) ? { slot: gap.slot! } : {}),
@@ -274,10 +283,11 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		...start
 	} = input;
 	const quote = str(data.quote);
-	const warned =
-		Array.isArray(data.warnings) && data.warnings.length
+	const warned = !(Array.isArray(data.warnings) && data.warnings.length)
+		? ''
+		: ACCEPTS_WARNINGS.has(tool)
 			? ' Review the warnings with the user first; only after they agree, add acceptWarnings true.'
-			: '';
+			: ' Tell the user the warnings first; they are notes, so the start takes no acceptWarnings.';
 	const budgetId = str(data.budgetActivityId);
 	if (data.status === 'budget_pending' && budgetId)
 		return [
