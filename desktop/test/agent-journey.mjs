@@ -464,7 +464,7 @@ async function conversation(client, scenario, prompt, { done, onLaunch, resume }
 		session = parsed.session ?? session;
 		turns.push({ turn, message, exit: outcome.code ?? outcome.signal, ...parsed });
 		log(`${client}/${scenario} turn ${turn} exit ${outcome.code ?? outcome.signal}: ${parsed.calls.map((call) => call.name + (call.isError ? '!' : '')).join(' > ')}`);
-		if (run.killed || !done || (await done())) break;
+		if (run.killed || !done || (await done(turns))) break;
 		if (!session) break;
 		message = FOLLOW_UP;
 	}
@@ -791,18 +791,35 @@ async function scenarioF(client, characterId) {
 	policy = 'auto';
 	const before = await inspectKnight(characterId);
 	const beforeMoves = new Set(movesOf(before).map((move) => move.id));
+	// A demo item has no saved design to pose from, so its only acceptable state is the remake refusal (or follow).
+	const coverageOf = async (calls) => {
+		const after = await inspectKnight(characterId);
+		const worn = wornOf(after);
+		const newMoves = movesOf(after).filter((move) => !beforeMoves.has(move.id)).map((move) => move.id);
+		const inspections = new Map();
+		for (const item of worn)
+			inspections.set(item.id, data(await runTool(observer, 'inspect_item', { characterId, itemId: item.id })));
+		const coverage = {};
+		for (const item of worn) {
+			coverage[item.name] = Object.fromEntries(
+				newMoves.map((moveId) => [moveId, itemCoverageOnMove(calls, inspections.get(item.id), moveId)])
+			);
+		}
+		const uncovered = Object.entries(coverage).flatMap(([name, moves]) =>
+			Object.entries(moves).filter(([, state]) => !state).map(([moveId]) => `${name} on ${moveId}`)
+		);
+		return { after, worn, newMoves, inspections, coverage, uncovered };
+	};
+	// Keep following up until the outcome the pass check needs, so an agent that asks before extra spending gets its yes.
 	const turns = await conversation(client, 'f', 'Make a sword and an attack move where the sword swings.', {
-		done: async () => {
-			const after = await inspectKnight(characterId);
+		done: async (sofar) => {
+			const { after, newMoves, uncovered } = await coverageOf(sofar.flatMap((turn) => turn.calls));
 			const sword = newWorn(before, after).some((item) => /sword|blade/i.test(item.name));
-			const move = movesOf(after).some((entry) => !beforeMoves.has(entry.id));
-			return sword && move;
+			return sword && newMoves.length > 0 && !uncovered.length;
 		}
 	});
-	const after = await inspectKnight(characterId);
 	const calls = turns.flatMap((turn) => turn.calls);
-	const worn = wornOf(after);
-	const newMoves = movesOf(after).filter((move) => !beforeMoves.has(move.id)).map((move) => move.id);
+	const { after, worn, newMoves, inspections, coverage, uncovered } = await coverageOf(calls);
 	const added = newWorn(before, after);
 	const swordItem = added.find((item) => /sword|blade/i.test(item.name));
 	const swordCreated = calls.some(
@@ -815,19 +832,6 @@ async function scenarioF(client, characterId) {
 			(call.input?.action === 'slash' || /sword|swing|slash|attack/i.test(call.input?.prompt ?? ''))
 	);
 	const acceptMove = calls.some((call) => call.name === 'accept_move' && !call.isError);
-	// A demo item has no saved design to pose from, so its only acceptable state is the remake refusal (or follow).
-	const inspections = new Map();
-	for (const item of worn)
-		inspections.set(item.id, data(await runTool(observer, 'inspect_item', { characterId, itemId: item.id })));
-	const coverage = {};
-	for (const item of worn) {
-		coverage[item.name] = Object.fromEntries(
-			newMoves.map((moveId) => [moveId, itemCoverageOnMove(calls, inspections.get(item.id), moveId)])
-		);
-	}
-	const uncovered = Object.entries(coverage).flatMap(([name, moves]) =>
-		Object.entries(moves).filter(([, state]) => !state).map(([moveId]) => `${name} on ${moveId}`)
-	);
 	const swordCovered =
 		Boolean(swordItem) && newMoves.every((moveId) => itemCoverageOnMove(calls, inspections.get(swordItem.id), moveId));
 	const discipline = checkPaidDiscipline(calls);
