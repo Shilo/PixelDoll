@@ -448,6 +448,20 @@ export class GoogleDrive implements Provider {
 		);
 	}
 
+	private async downloadAlternateHead(path: string, id: string) {
+		// An alternate head can still exist after a lagging listing drops its cache entry.
+		const response = await this.request(`${FILES}/${id}?fields=name,parents,trashed,mimeType`);
+		if (response.status === 404) {
+			await response.body?.cancel();
+			return null;
+		}
+		const file = (await (await expectOk(response, 'Reading Google Drive')).json()) as DriveFile;
+		if (file.trashed || file.name !== split(path).name || file.mimeType === FOLDER) return null;
+		const folders = await this.folder('devices', false);
+		if (!folders.some((folder) => file.parents?.includes(folder.id))) return null;
+		return this.download(id);
+	}
+
 	async get(path: string) {
 		if (!this.files.has(path) && path.startsWith('objects/') && isSyncFile(path)) {
 			// Parallel reads share the scan. The lookup below covers items absent from its results.
@@ -468,6 +482,9 @@ export class GoogleDrive implements Provider {
 			if (bytes) return bytes;
 			this.files.delete(path);
 		}
+		const { dir, name } = split(path);
+		if (dir.startsWith('devices/') && isSyncFile(dir) && /^[\w-]+$/.test(name))
+			return this.downloadAlternateHead(dir, name);
 		const match = pick(await this.lookup(path), path);
 		if (!match) return null;
 		const bytes = await this.download(match.id);
