@@ -3782,7 +3782,7 @@ export function placedOutfitFrames(itemId: string, animId = ui.anim): Img[][] {
 		cropped.slice(index * dirs.length, (index + 1) * dirs.length)
 	);
 }
-type Crossing = { draw: Draw; back: boolean; frame: number };
+type Crossing = { draw: Draw; back: boolean; frame: number; facing: DirectionName };
 /** The item's front layer among the other layers of the shown move, judged in every facing a step would change (all of
  *  them, or only `dir`) and every cell: the real composite (per-cell depths, body cuts and tucking count) with the item
  *  placed in each gap between the other layers. A layer counts when the gaps on its two sides draw differently, so steps
@@ -3869,7 +3869,8 @@ function buildLayerStack(
 		return {
 			draw,
 			back: draw.layer.role === 'bg',
-			frame: anim.frames.findIndex((frame) => frame.cell === views[v].cell)
+			frame: anim.frames.findIndex((frame) => frame.cell === views[v].cell),
+			facing: views[v].facing
 		};
 	};
 	const overlapping = others.map((_, k) => firstChange(k) >= 0);
@@ -3932,7 +3933,8 @@ export function itemLayerNeighbors(
 			name: crossing.draw.item.name,
 			slot: crossing.draw.item.slot,
 			back: crossing.back,
-			frame: crossing.frame
+			frame: crossing.frame,
+			facing: crossing.facing
 		};
 	return { behind: named(place?.behind), ahead: named(place?.ahead) };
 }

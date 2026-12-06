@@ -62,7 +62,8 @@ const saveMountSeatOffsets = vi.hoisted(() => vi.fn());
 const stoppedMoveDetails = vi.hoisted(() => vi.fn());
 const historyBusy = vi.hoisted(() => vi.fn(() => false));
 const toggleTwoHanded = vi.hoisted(() => vi.fn());
-const { itemLayerNeighbors, itemLayerPosition, moveLayer } = vi.hoisted(() => ({
+const { itemHiders, itemLayerNeighbors, itemLayerPosition, moveLayer } = vi.hoisted(() => ({
+	itemHiders: vi.fn(() => [] as unknown[]),
 	itemLayerNeighbors: vi.fn(),
 	itemLayerPosition: vi.fn(),
 	moveLayer: vi.fn()
@@ -105,6 +106,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc,
 	genProgress: () => ({ pct: 100 }),
 	historyBusy,
+	itemHiders,
 	itemLayerNeighbors,
 	itemLayerPosition,
 	moveLayer,
@@ -422,7 +424,7 @@ test('layer order binds a step to the inspected outfit, clip and facing', async 
 	const args = { characterId, itemId: item.id, clipId: 'walk', facing: 'south', onlyFacing: true };
 	itemLayerPosition.mockReturnValue({ position: 2, count: 3 });
 	itemLayerNeighbors.mockReturnValue({
-		behind: { itemId: 'hair', name: 'Hair', slot: 'hair', back: false, frame: 0 }
+		behind: { itemId: 'hair', name: 'Hair', slot: 'hair', back: false, frame: 0, facing: 'south' }
 	});
 	const signal = new AbortController().signal;
 	const preview = () => callTool('adjust_item_layer_order', args, signal);
@@ -441,6 +443,12 @@ test('layer order binds a step to the inspected outfit, clip and facing', async 
 	});
 	const { revision } = first.data as { revision: string };
 	expect(revision).toMatch(/^[a-f0-9]{64}$/);
+	await expect(
+		callTool('adjust_item_layer_order', { ...args, step: 'backward' }, signal)
+	).rejects.toMatchObject({
+		code: 'invalid',
+		message: expect.stringContaining('expectedRevision')
+	});
 	await expect(edit(revision, 'east')).rejects.toMatchObject({ code: 'not_ready' });
 	doc.rev++;
 	await expect(edit(revision)).rejects.toMatchObject({ code: 'not_ready' });
@@ -449,9 +457,22 @@ test('layer order binds a step to the inspected outfit, clip and facing', async 
 	moveLayer.mockReturnValueOnce(0);
 	const fresh = (await preview()).data as { revision: string };
 	await expect(edit(fresh.revision)).resolves.toMatchObject({
-		data: { ...args, step: 'backward', playbackFrame: 0, changed: true, saved: true }
+		data: {
+			...args,
+			step: 'backward',
+			playbackFrame: 0,
+			playbackFacing: 'south',
+			changed: true,
+			saved: true
+		}
 	});
 	expect(moveLayer).toHaveBeenCalledWith(item.id, -1, true, 'walk', 'south', expect.any(Array));
+	doc.items[item.slot] = item.id;
+	itemHiders.mockReturnValueOnce([{ id: 'hood' }]);
+	await expect(preview()).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringContaining('hidden by the current outfit')
+	});
 });
 
 test('identity edits select one saved target and preserve the transaction guard', async () => {

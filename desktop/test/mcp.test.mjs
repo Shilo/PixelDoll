@@ -1145,6 +1145,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const stepped = data(await runTool(b, 'adjust_item_layer_order', shift));
 	assert.equal(stepped.saved, true);
 	assert.equal(stepped.changed, true);
+	assert.equal(stepped.playbackFacing, layerArgs.facing);
 	errorMatching(await runTool(b, 'adjust_item_layer_order', shift), /layer order changed/i);
 	const shiftedOrder = data(await runTool(a, 'adjust_item_layer_order', layerArgs));
 	assert.equal(shiftedOrder.position, order.position + (step === 'backward' ? -1 : 1));

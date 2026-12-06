@@ -46,6 +46,7 @@ import {
 	doc,
 	historyBusy,
 	gens,
+	itemHiders,
 	itemLayerNeighbors,
 	itemLayerPosition,
 	moveLayer,
@@ -1114,15 +1115,24 @@ export const freeTools: Record<string, ToolHandler> = {
 			);
 		if (editing(id).project !== project || doc.rev !== revision) throw stale();
 		const { step } = args;
+		if (step !== undefined && step !== 'forward' && step !== 'backward')
+			throw new AgentError('Choose a forward or backward layer step.');
+		if (step && typeof args.expectedRevision !== 'string')
+			throw new AgentError('Pass expectedRevision from an inspection with the same context.');
 		if (step && args.expectedRevision !== orderRevision) throw stale();
+		if (doc.items[item.slot] === item.id && !doc.drafts[item.slot] && itemHiders(item.slot).length)
+			throw new AgentError(
+				'The item is hidden by the current outfit. Show it before changing its layer order.',
+				'not_ready'
+			);
 		const position = itemLayerPosition(item.id, clip.id, facing, onlyFacing);
 		if (!position)
 			throw new AgentError(
 				'The item has no foreground layer to order in this clip and facing.',
 				'not_ready'
 			);
+		const { ahead, behind } = itemLayerNeighbors(item.id, clip.id, facing, onlyFacing);
 		if (!step) {
-			const { ahead, behind } = itemLayerNeighbors(item.id, clip.id, facing, onlyFacing);
 			const neighbor = (value: typeof ahead) =>
 				value ? { ...value, name: value.name.slice(0, 160) } : null;
 			return {
@@ -1135,6 +1145,9 @@ export const freeTools: Record<string, ToolHandler> = {
 				}
 			};
 		}
+		const crossing = step === 'forward' ? ahead : behind;
+		if (!crossing)
+			throw new AgentError('There is no overlapping layer in that direction.', 'not_ready');
 		const delta = step === 'forward' ? 1 : -1;
 		const playbackFrame = moveLayer(
 			item.id,
@@ -1155,6 +1168,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				...context,
 				step,
 				playbackFrame,
+				playbackFacing: crossing.facing,
 				changed: true,
 				saved:
 					persistence.saved &&
