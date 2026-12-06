@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import {
 	accountTier,
+	approxUsd,
 	PLAN_JOB_LIMITS,
 	localizedPlanRestriction,
 	planMayExplain,
@@ -9,6 +10,7 @@ import {
 	tierDecision,
 	workflowTier
 } from '../../src/lib/pixellab/plans.ts';
+import { editGens } from '../../src/lib/items/items.ts';
 import { planCapacity } from '../../src/lib/pixellab/capacity.ts';
 import { Queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Balance } from '../../src/lib/pixellab/routes.ts';
@@ -423,4 +425,20 @@ test('a failed request gets the plan hint only when the account may be below the
 	expect(
 		planMayExplain(balance('Free'), { ...grouped, endpoint: '/animate-with-skeleton-v3' })
 	).toBe(false);
+});
+
+test('approximate USD follows the charge basis and never guesses an unknown plan', () => {
+	// A 92 px item's dress call is one Edit animation (canvas through 128 px), billed $0.08 in USD credits.
+	const dress = editGens({ w: 92, h: 92 });
+	const credits: Balance = {
+		credits: { type: 'usd', usd: 5 },
+		subscription: { type: 'generations', status: 'none', plan: null, generations: 0, total: 0 }
+	};
+	const creditQuote = approxUsd(dress, credits);
+	expect(creditQuote?.basis).toBe('credits');
+	expect(creditQuote!.usd).toBeGreaterThanOrEqual(0.08);
+	// A subscription keeps its plan value: Tier 3 is $50 for 10,000 generations.
+	expect(approxUsd(dress, balance('Tier 3'))).toEqual({ usd: 0.05, basis: 'plan' });
+	expect(approxUsd(dress, balance('Enterprise', 'enterprise'))).toBeNull();
+	expect(approxUsd(dress, null)).toBeNull();
 });

@@ -1,6 +1,6 @@
 import type { WhisperKey } from 'svelte-whisper';
 import { app } from '../../../lib/app.svelte.ts';
-import { accountTier, planRate, usdOf } from '../../../lib/pixellab/plans.ts';
+import { approxUsd } from '../../../lib/pixellab/plans.ts';
 import { englishMessage } from '../../../lib/report/english.ts';
 import { ITEM_FIT_ROUTES } from '../../itemFitRoutes.ts';
 import {
@@ -72,8 +72,19 @@ const workflows = {
 		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_candidate.'
 } satisfies Record<Kind, string>;
 
-export const rateUsd = (generations: number) =>
-	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
+/** Approximate USD beside a generation count, with its basis. An unknown plan gets no number. */
+export function accountUsd(generations: number) {
+	const quote = approxUsd(generations, app.balance);
+	return quote
+		? { usd: quote.usd, usdBasis: quote.basis }
+		: { usd: undefined, usdBasis: 'unknown' as const };
+}
+
+/** The account's approximate USD as JSON fields under `key`, omitting the number when the plan is unknown. */
+export function usdFields(generations: number, key: 'approxUsd' | 'approxMaxUsd') {
+	const { usd, usdBasis } = accountUsd(generations);
+	return { ...(usd !== undefined && { [key]: usd }), usdBasis };
+}
 
 /** Where a resolved model came from, so an agent can tell a user preference from a route PixelDoll picked. */
 export type DefaultSource = 'explicit' | 'settings' | 'retained' | 'sourceFallback' | 'automatic';
@@ -166,9 +177,8 @@ function pricedOptions(options: Json) {
 		option && typeof option === 'object' && !Array.isArray(option)
 			? {
 					...option,
-					...(typeof option.generations === 'number' && {
-						approxMaxUsd: rateUsd(option.generations)
-					})
+					...(typeof option.generations === 'number' &&
+						usdFields(option.generations, 'approxMaxUsd'))
 				}
 			: option
 	);

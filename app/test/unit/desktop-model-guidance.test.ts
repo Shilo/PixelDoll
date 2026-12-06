@@ -64,7 +64,8 @@ test('every dry run says it submits nothing, names remote checks and lists Studi
 	});
 	expect(linked.dryRun.text).toMatch(/no generation.*free GET/);
 	expect(linked.options).toEqual([
-		{ id: 'v3', generations: 4, approxMaxUsd: expect.any(Number) },
+		// No balance means an unknown plan: no guessed USD.
+		{ id: 'v3', generations: 4, usdBasis: 'unknown' },
 		{ id: 'pixminimax', eligible: false }
 	]);
 });

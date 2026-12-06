@@ -1,7 +1,7 @@
 import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';
-import { accountTier, tierDecision } from '../../../lib/pixellab/plans.ts';
+import { tierDecision } from '../../../lib/pixellab/plans.ts';
 import {
 	authorizePaidScope,
 	live,
@@ -61,7 +61,7 @@ import {
 	type StoredReceipt
 } from './ledger.ts';
 import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
-import { modelGuidance, rateUsd } from './modelGuidance.ts';
+import { accountUsd, modelGuidance, usdFields } from './modelGuidance.ts';
 import { planQuote } from './quote.ts';
 
 import {
@@ -78,7 +78,8 @@ type Request = {
 	activityId: string;
 	answer: ApprovalAnswer | 'pending' | 'failed';
 	generations: number;
-	approxUsd: number;
+	approxUsd?: number;
+	usdBasis: ReturnType<typeof accountUsd>['usdBasis'];
 };
 type Session = {
 	grant?: Grant;
@@ -170,11 +171,13 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			'Enter a budget from 0.01 to 500 generations, with up to two decimal places.'
 		);
 	}
+	const { usd, usdBasis } = accountUsd(generations);
 	const request: Request = {
 		activityId: crypto.randomUUID(),
 		answer: 'pending',
 		generations,
-		approxUsd: rateUsd(generations)
+		...(usd !== undefined && { approxUsd: usd }),
+		usdBasis
 	};
 	const controller = new AbortController();
 	const stopWatching = queue.subscribe(({ role }) => {
@@ -242,7 +245,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				id: request.activityId,
 				purpose,
 				generations,
-				usd: accountTier(app.balance) == null ? undefined : request.approxUsd,
+				usd: request.approxUsd,
 				clientLabel,
 				...(pendingSpending && {
 					autoApproval: {
@@ -790,7 +793,7 @@ function handler(
 		const price = {
 			...plan.price,
 			maxGenerations: plan.maximum,
-			approxMaxUsd: rateUsd(plan.maximum),
+			...usdFields(plan.maximum, 'approxMaxUsd'),
 			quote
 		};
 		// A fresh server-made id for this start, so small models never invent sequential ones. Starts still accept any v4 id.
@@ -837,7 +840,7 @@ function handler(
 					id: crypto.randomUUID(),
 					purpose: plan.purpose,
 					generations: maximum,
-					usd: rateUsd(maximum),
+					usd: accountUsd(maximum).usd,
 					clientLabel: 'AI app',
 					singleUse: true
 				},

@@ -41,6 +41,29 @@ export const usdOf = (gens: number, rate: Rate, price: 'low' | 'list' = 'list') 
 export const spentUsd = (spent: { generations: number; usd: number }, rate: Rate) =>
 	usdOf(spent.generations, rate) + spent.usd;
 
+/** USD credits are billed per endpoint from PixelLab's catalog, not at a subscription's value per generation. This
+ *  is the highest USD per generation among the dated catalog prices for routes PixelDoll calls (a 64 px V3 draw,
+ *  $0.041 for 2 generations; Edit animation through 128 px is $0.008), so a credit quote never falls below the charge.
+ *  Sources: docs/research/2026-11-22-cost-calculator/cost-model.md and docs/pixellab-plans.md. */
+export const CREDIT_USD_PER_GENERATION = 0.0205;
+
+/** No subscription generations left but USD credits remain, so PixelLab charges the credits. */
+export const paysWithCredits = (balance: Balance | null | undefined) =>
+	!!balance?.subscription &&
+	balance.subscription.generations <= 0 &&
+	(balance.credits?.usd ?? 0) > 0;
+
+/** Approximate USD for generations on this account, labeled with its price basis. The two bases are never mixed.
+ *  An account whose plan is unknown gets no USD figure rather than a guessed plan rate. */
+export function approxUsd(
+	gens: number,
+	balance: Balance | null | undefined
+): { usd: number; basis: 'plan' | 'credits' } | null {
+	if (paysWithCredits(balance)) return { usd: gens * CREDIT_USD_PER_GENERATION, basis: 'credits' };
+	const tier = accountTier(balance ?? null);
+	return tier === null ? null : { usd: usdOf(gens, planRate(tier)), basis: 'plan' };
+}
+
 export const INPAINT_TIER_ONE_SIDE = 256;
 
 /** Local tier 0 means Free/Trial; it is not an API enum. Unknown/enterprise stays unknown. */

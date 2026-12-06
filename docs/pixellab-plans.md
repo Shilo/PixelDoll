@@ -20,6 +20,14 @@ Maintain endpoint restrictions and account concurrency in [`app/src/lib/pixellab
 
 `PLAN_PRICES` holds the published monthly prices and generation allowances the cost estimate divides to get USD per generation. The owner confirmed them on 2026-11-22 from the [PixelLab pricing page](https://www.pixellab.ai/); `/balance` reports neither. Free / Trial costs $0 (40 fast generations, then 5 slower ones a day, storing up to 20), so it has no rate; it, unknown and unnumbered accounts are estimated at Tier 1 rates. Accounts can report a different monthly total in `/balance`; the estimate still uses the published plan. USD credits are endpoint-specific and are added as PixelLab reported them.
 
+Approximate USD before spending (MCP dry runs, `request_budget` and paid approvals) comes from `approxUsd` and carries `usdBasis`, because the two bases are never mixed:
+
+- `credits`: the account has no subscription generations left and a positive USD credit balance (`paysWithCredits`). PixelLab then bills catalog USD per endpoint, so the figure uses `CREDIT_USD_PER_GENERATION`, $0.0205: the highest USD per generation among the dated catalog prices for routes PixelDoll calls (a 64 px V3 draw, $0.041 for 2 generations). It stays at or above the charge for cheaper routes such as Edit animation through 128 px ($0.08 per call, 10 generations). Prices: [cost model](research/2026-11-22-cost-calculator/cost-model.md#dollars-and-account-data).
+- `plan`: a known tier's subscription value per generation, as above.
+- `unknown`: an unrecognized or unnumbered plan, or no balance yet. No USD figure is shown rather than a guessed plan rate.
+
+Generation counts, budgets and quotes do not depend on the USD figure; the quote hash excludes it.
+
 | Tier | List price | Lowest discounted price | Generations per month | USD per generation |
 | ---- | ---------: | ----------------------: | --------------------: | -----------------: |
 | 1    |        $12 |                      $9 |                 2,000 | $0.0045 to $0.0060 |
