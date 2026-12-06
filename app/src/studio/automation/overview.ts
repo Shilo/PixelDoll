@@ -34,6 +34,10 @@ const TIPS: [tool: string, tip: string][] = [
 	[
 		'create_state',
 		'create_state draws a new pose or expression as a State (paid), then review_state and accept_state.'
+	],
+	[
+		'fit_state_joints',
+		'After accept_state, fit_state_joints measures the State’s joints (paid), as Studio does on save, so worn items without frames for it show on it.'
 	]
 ];
 
@@ -46,6 +50,9 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		fix: `render_frames the move to find the facing -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: ask the user to compare and keep it in Studio. Never use add_move redraw or create_item to fix one item`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
+		...(has('create_state') && {
+			state: `create_state ${start} until outcome review -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and worn items without frames for the State stay hidden on it) -> render_frames move stateId`
+		}),
 		...(has('set_color') && {
 			recolor:
 				'inspect_character section colors (owner is the item or body each material colors; items list their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:) -> render_frames to show it -> save_outfit to keep the look'

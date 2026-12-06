@@ -14,6 +14,7 @@ import {
 	type StateReview
 } from '../stateGeneration.ts';
 import { stateGenerationSource } from '../stateGenerationSource.ts';
+import { stateJointFitTarget } from '../stateJointFit.ts';
 import { refreshStateAttempts } from '../stateJobs.svelte.ts';
 import { stateAttempts } from '../stateRecovery.ts';
 import { ready } from './activity.ts';
@@ -21,7 +22,19 @@ import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.
 import { planEvidence, type SheetCell } from './evidence.ts';
 
 const JOINTS =
-	'Joints are not measured for a State an AI app made: worn items without frames for it stay hidden on it until the user fits its joints from Moves in Studio.';
+	'Saving does not measure joints for a State an AI app made. After accept_state, fit_state_joints buys that measurement (paid); until then, worn items without frames for it stay hidden on it.';
+
+/** Whether the saved State still has drawn facings without joints, so fit_state_joints has work. Null when unreadable. */
+async function jointFitNeeded(characterId: string, stateId: string) {
+	try {
+		const { project } = await loadProject(characterId);
+		return !!(await stateJointFitTarget(project, stateId))?.views.length;
+	} catch (error) {
+		// The State is already saved: a failed read must not make the save look like it failed.
+		console.error('PixelDoll could not check whether a saved State needs a joint fit', error);
+		return null;
+	}
+}
 
 /** Studio reviews and saves States on the open character only. */
 function openCharacter(characterId: unknown) {
@@ -157,6 +170,7 @@ const accept_state: ToolHandler = async (args, signal, session) => {
 			characterId,
 			stateId,
 			dropped: review.missing,
+			jointFitNeeded: await jointFitNeeded(characterId, stateId),
 			joints: JOINTS
 		}
 	};

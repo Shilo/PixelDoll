@@ -4448,7 +4448,8 @@
 			"redrawEquipment": "「{character}」のモーション「{move}」で「{item}」（{slot}）を描き直す",
 			"variation": "「{character}」の装備スロット「{slot}」用に「{item}」のバリエーションを試着",
 			"finishVariation": "「{character}」の装備スロット「{slot}」で試着した「{candidate}」を仕上げる",
-			"state": "「{character}」のステート「{state}」を生成"
+			"state": "「{character}」のステート「{state}」を生成",
+			"stateFit": "「{character}」のステート「{state}」の関節を計測"
 		},
 		"approve": "{gens}を承認",
 		"generations": {

@@ -53,7 +53,8 @@ test('generation tool discovery advertises dry-run model guidance on each transp
 		'pose_equipment',
 		'create_item_variations',
 		'finish_item_variation',
-		'create_state'
+		'create_state',
+		'fit_state_joints'
 	];
 	for (const transport of ['desktop', 'assistant', 'webmcp'] as const) {
 		const tools = listTools(transport);
@@ -137,7 +138,8 @@ test('only tools that can reach PixelLab are marked open world', () => {
 		'link_pixellab_character',
 		'create_item_variations',
 		'finish_item_variation',
-		'create_state'
+		'create_state',
+		'fit_state_joints'
 	]);
 });
 

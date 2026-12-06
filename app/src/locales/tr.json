@@ -4563,7 +4563,8 @@
 			"redrawEquipment": "“{character}” karakterinin “{move}” animasyonunda “{item}” eşyasını ({slot}) yeniden çiz",
 			"variation": "“{character}” karakterinin {slot} yuvasında “{item}” çeşitlerini önizle",
 			"finishVariation": "“{character}” karakterinin {slot} yuvasında denenen “{candidate}” görünümünü tamamla",
-			"state": "“{character}” için “{state}” durumunu oluştur"
+			"state": "“{character}” için “{state}” durumunu oluştur",
+			"stateFit": "“{character}” için “{state}” durumunun eklemlerini ölç"
 		},
 		"approve": "{gens} onayla",
 		"generations": {

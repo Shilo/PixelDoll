@@ -2386,7 +2386,7 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. Then review_state, and accept_state or discard_state.",
+		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. Then review_state, and accept_state or discard_state. Its price leaves out the joint measurement Studio adds on save: after accept_state, price it with fit_state_joints.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2490,7 +2490,7 @@
 	{
 		"name": "accept_state",
 		"title": "Save a reviewed State",
-		"description": "Save the State you reviewed with review_state. Free: no new PixelLab charge.",
+		"description": "Save the State you reviewed with review_state. Free: no new PixelLab charge. It does not measure the State's joints: when jointFitNeeded is true, price that with fit_state_joints, or worn items without frames for the State stay hidden on it.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2549,6 +2549,52 @@
 			"untrustedContentHint": false,
 			"destructiveHint": true,
 			"openWorldHint": false
+		}
+	},
+	{
+		"name": "fit_state_joints",
+		"title": "Measure a State's joints",
+		"description": "Paid. Measure the joints of a saved State that create_state or Studio drew, as Studio does when it saves one, so worn items without frames for that State show on it and line up with the body. Estimate Skeleton checks each drawn facing that lacks joints; the joints are saved when the checks finish, with nothing to review. A State that needs no fit returns nothingToMeasure and spends nothing. modelGuidance explains the model, the cost and skipping it. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is saved.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"stateId": {
+					"type": "string",
+					"description": "Saved State id, as listed by inspect_character or returned by accept_state.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"dryRun": {
+					"type": "boolean"
+				},
+				"expectedQuote": {
+					"type": "string",
+					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
+					"minLength": 64,
+					"maxLength": 64
+				},
+				"requestId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "Cryptographically random UUID v4, such as the requestId the dry run returned. Reuse the exact arguments and ID to recover the receipt."
+				}
+			},
+			"required": ["characterId", "stateId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": true
 		}
 	},
 	{

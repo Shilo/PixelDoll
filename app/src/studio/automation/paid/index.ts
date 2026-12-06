@@ -66,7 +66,7 @@ import {
 import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
 import { accountUsd, modelGuidance, usdFields } from './modelGuidance.ts';
 import { planQuote } from './quote.ts';
-import { stateOutcome } from './stateOutcome.ts';
+import { stateFitOutcome, stateOutcome } from './stateOutcome.ts';
 
 import {
 	AutomaticGrant,
@@ -483,7 +483,9 @@ async function observed(
 	const state =
 		kind === 'state'
 			? stateOutcome(rec, activityId, receipt.targetId, jobs, active.has(activityId))
-			: undefined;
+			: kind === 'stateFit'
+				? stateFitOutcome(rec, receipt.targetId, directions, jobs, active.has(activityId))
+				: undefined;
 	let outcome: Outcome = receipt.outcome;
 	if (state) outcome = state;
 	else if (kind === 'character' && m) outcome = 'created';
@@ -1581,5 +1583,8 @@ export const paidTools = {
 	finish_item_variation: handler('variationFinish', async (args) =>
 		(await import('./variationPlans.ts')).finishPlan(args)
 	),
-	create_state: handler('state', async (args) => (await import('./statePlans.ts')).statePlan(args))
+	create_state: handler('state', async (args) => (await import('./statePlans.ts')).statePlan(args)),
+	fit_state_joints: handler('stateFit', async (args) =>
+		(await import('./stateFitPlan.ts')).stateFitPlan(args)
+	)
 } satisfies Record<string, ToolHandler>;
