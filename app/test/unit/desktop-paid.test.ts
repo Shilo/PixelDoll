@@ -1138,7 +1138,7 @@ describe('desktop paid tools', () => {
 		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
 	});
 
-test('stopped equipment review reports saved coverage and retained POST attribution without changing work', async () => {
+	test('stopped equipment review reports saved coverage and retained POST attribution without changing work', async () => {
 		await approve();
 		let finish!: () => void;
 		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
