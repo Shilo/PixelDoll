@@ -1225,12 +1225,18 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual((await f.appProcesses()).map(({ ProcessId }) => ProcessId), [owner.ProcessId]);
 	t.diagnostic('Two clients shared one Studio and received the demo PNG.');
 
-	assert.equal(names.has('publish_project_folder'), await cdp.evaluate(`
+	const folderPublishing = await cdp.evaluate(`
 		isSecureContext && self === top && typeof showDirectoryPicker === 'function' &&
 		typeof globalThis.FileSystemHandle?.prototype.queryPermission === 'function' &&
 		typeof globalThis.FileSystemHandle?.prototype.requestPermission === 'function' &&
 		Boolean(navigator.locks)
-	`), 'Project folder publishing requires a usable directory picker.');
+	`);
+	for (const name of ['publish_project_folder', 'plan_project_folder_publish'])
+		assert.equal(
+			names.has(name),
+			folderPublishing,
+			'Project folder publishing requires a usable directory picker.'
+		);
 	// Capture the requested archive before WebView2 can open its save UI.
 	await cdp.evaluate(`(() => {
 		const originalUrl = URL.createObjectURL;

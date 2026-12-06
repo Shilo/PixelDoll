@@ -1,4 +1,4 @@
-// An agent's view of, and one safe action on, the project folder the user linked for the open character. The agent never
+// An agent's inspection, preview and publish of the project folder the user linked for the open character. The agent never
 // picks a folder, asks for access, approves a replacement or keeps a file: those stay with the user in Settings.
 import {
 	AgentError,
@@ -13,16 +13,17 @@ import {
 	checkFolderSupport,
 	folderPath,
 	loadFolderLink,
+	previewFolderPublish,
 	projectFolder,
 	publishObserved,
 	runtimePath,
 	type PublishObservation
 } from '../projectFolder.svelte.ts';
 import type { FolderLink } from '../../lib/project-folder/links.ts';
-import type { PlanAction } from '../../lib/project-folder/plan.ts';
+import type { Plan, PlanAction, PlanKind } from '../../lib/project-folder/plan.ts';
 
 const WHERE = 'Settings, Export, Project folder';
-const MAX_CONFLICTS = 50;
+const MAX_FILES = 50;
 const HASH = /^[0-9a-f]{64}$/;
 
 /** Text from the user's disk (a folder or file name) is data: cut to length and stripped of control characters. */
@@ -39,8 +40,8 @@ const foundOf = (found: string | undefined) =>
 function conflictsOf(conflicts: readonly PlanAction[]): Json {
 	return {
 		total: conflicts.length,
-		truncated: conflicts.length > MAX_CONFLICTS,
-		files: conflicts.slice(0, MAX_CONFLICTS).map((c) => ({
+		truncated: conflicts.length > MAX_FILES,
+		files: conflicts.slice(0, MAX_FILES).map((c) => ({
 			path: plain(c.path, 300),
 			reason: c.reason ?? null,
 			found: foundOf(c.found)
@@ -50,7 +51,42 @@ function conflictsOf(conflicts: readonly PlanAction[]): Json {
 
 const REVIEW = `The user decides in ${WHERE}; PixelDoll never replaces these files for an agent.`;
 
-/** What a folder state means for the agent, with what to do next. Shared by both tools. */
+function summarizePlan(plan: Plan): Record<string, Json> {
+	const counts: Record<PlanKind, number> = {
+		create: 0,
+		unchanged: 0,
+		foreign: 0,
+		update: 0,
+		restore: 0,
+		conflict: 0,
+		kept: 0
+	};
+	for (const action of plan.actions) counts[action.kind]++;
+	const files = [
+		...plan.conflicts,
+		...plan.writes,
+		...plan.actions.filter(
+			({ kind }) => kind === 'unchanged' || kind === 'foreign' || kind === 'kept'
+		)
+	]
+		.slice(0, MAX_FILES)
+		.map(({ path, kind, found, reason }) => ({
+			path: plain(path, 300),
+			kind,
+			...(reason && { reason, found: foundOf(found) })
+		}));
+	const conflict = plan.conflicts.length > 0;
+	return {
+		result: conflict ? 'conflict' : plan.writes.length ? 'ready' : 'unchanged',
+		total: plan.actions.length,
+		counts,
+		truncated: plan.actions.length > MAX_FILES,
+		files,
+		...(conflict && { next: REVIEW })
+	};
+}
+
+/** What a folder state means for the agent, with what to do next. */
 function describe(end: PublishObservation): Record<string, Json> {
 	switch (end.kind) {
 		case 'done':
@@ -177,6 +213,50 @@ export const folderTools: Record<string, ToolHandler> = {
 				)
 			}
 		};
+	},
+
+	async plan_project_folder_publish(args, signal): Promise<ToolResult> {
+		const characterId = await openCharacter(args, signal);
+		const linkedAt = args.linkedAt as string;
+		const end = await previewFolderPublish(characterId, linkedAt, signal);
+		checkAbort(signal);
+		const base = { characterId, linkedAt };
+		switch (end.kind) {
+			case 'planned':
+				return { data: { ...base, ...summarizePlan(end.plan) } };
+			case 'unsupported':
+				return { data: { characterId, result: 'unsupported', next: folderUnavailable } };
+			case 'not_linked':
+				return {
+					data: {
+						characterId,
+						result: 'not_linked',
+						next: `The user links a game folder in ${WHERE}; an agent cannot.`
+					}
+				};
+			case 'character_changed':
+				throw new AgentError(
+					'The open character changed. Call get_project_folder again.',
+					'invalid'
+				);
+			case 'superseded':
+				throw new AgentError(
+					'The folder link changed. Call get_project_folder again.',
+					'not_found'
+				);
+			case 'unsaved':
+				return {
+					data: {
+						...base,
+						result: 'unsaved',
+						next: 'Wait for Studio to save the current edits, then preview the publish again.'
+					}
+				};
+			default: {
+				const { state, ...detail } = describe(end);
+				return { data: { ...base, result: state, ...detail } };
+			}
+		}
 	},
 
 	async publish_project_folder(args, signal): Promise<ToolResult> {

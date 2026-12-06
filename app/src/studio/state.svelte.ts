@@ -2003,6 +2003,8 @@ export async function prepareWorkspaceExport() {
 		);
 }
 
+export const hasUnsavedCharacterEdits = () => !!pendingSave || edits !== savedEdits;
+
 export async function refreshRestoredLibrary() {
 	identityChannel?.postMessage({ libraryRestored: true });
 	await refreshProjects();
@@ -2897,7 +2899,7 @@ export function notifyLibraryChanged(projectId?: string) {
 
 /** Cloud Sync writes a character only while it is not open here with edits still waiting to be saved, and then this tab
  *  and the others re-read it like a restore from another tab. */
-studioHooks.mayWrite = (id) => doc.id !== id || (!pendingSave && edits === savedEdits);
+studioHooks.mayWrite = (id) => doc.id !== id || !hasUnsavedCharacterEdits();
 studioHooks.applied = (ids) => {
 	identityChannel?.postMessage({ libraryChanged: true, projectIds: ids });
 	libraryChangedHere(ids.includes(doc.id) ? doc.id : undefined);

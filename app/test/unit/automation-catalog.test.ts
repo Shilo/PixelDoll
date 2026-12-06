@@ -37,6 +37,7 @@ const intakeCatalog = catalog.map((tool) =>
 		? { ...tool, description: expect.stringContaining('Use referenceZip') }
 		: tool
 );
+const folderPublishTools = ['publish_project_folder', 'plan_project_folder_publish'];
 
 test('preserves desktop metadata and restricts discovery by connection', () => {
 	vi.stubGlobal('window', {
@@ -46,7 +47,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 	});
 	vi.stubGlobal('navigator', { locks: {} });
 	expect(listTools('desktop', true, true, true)).toEqual(
-		intakeCatalog.filter(({ name }) => name !== 'publish_project_folder')
+		intakeCatalog.filter(({ name }) => !folderPublishTools.includes(name))
 	);
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
 		const tools = listTools(transport);
@@ -99,22 +100,28 @@ test('character ZIP export advertises every Studio engine', () => {
 	expect(tool.inputSchema.properties?.engine?.enum).toEqual(EXPORT_ENGINES);
 });
 
-test('publishing discovery requires folder support while folder status remains visible', () => {
+test('publish and plan discovery require folder support while folder status remains visible', () => {
 	const transports = ['desktop', 'assistant', 'webmcp', 'browser'] as const;
-	const publish = 'publish_project_folder';
 	const inspect = 'get_project_folder';
-	const args = { characterId: 'hero', linkedAt: '2026-12-03T00:00:00Z' };
+	const args = {
+		characterId: 'hero',
+		linkedAt: '2026-12-03T00:00:00.000Z 6f0bcb7a-0fda-4a87-91d6-a4cc2e86e0e8'
+	};
 	for (const transport of transports) {
 		const names = listTools(transport).map(({ name }) => name);
 		expect(names).toContain(inspect);
-		expect(names).not.toContain(publish);
-		if (transport !== 'desktop')
-			expect(() => assertToolSupported(transport, publish, args)).toThrow('unavailable');
+		for (const name of folderPublishTools) {
+			expect(names).not.toContain(name);
+			if (transport !== 'desktop')
+				expect(() => assertToolSupported(transport, name, args)).toThrow('unavailable');
+		}
 	}
-	expect(assertToolSupported('desktop', publish, args).name).toBe(publish);
+	for (const name of folderPublishTools)
+		expect(assertToolSupported('desktop', name, args).name).toBe(name);
 	vi.stubGlobal('isSecureContext', true);
 	vi.stubGlobal('showDirectoryPicker', vi.fn());
-	expect(listTools('webmcp').map(({ name }) => name)).not.toContain(publish);
+	for (const name of folderPublishTools)
+		expect(listTools('webmcp').map((tool) => tool.name)).not.toContain(name);
 	vi.stubGlobal('FileSystemHandle', {
 		prototype: { queryPermission: vi.fn(), requestPermission: vi.fn() }
 	});
@@ -130,9 +137,14 @@ test('publishing discovery requires folder support while folder status remains v
 			.properties
 	).not.toHaveProperty('requestId');
 	for (const transport of transports) {
-		expect(listTools(transport).map(({ name }) => name)).toContain(publish);
-		expect(assertToolSupported(transport, publish, args).name).toBe(publish);
+		for (const name of folderPublishTools) {
+			expect(listTools(transport).map((tool) => tool.name)).toContain(name);
+			expect(assertToolSupported(transport, name, args).name).toBe(name);
+		}
 	}
+	expect(
+		assertToolSupported('desktop', 'plan_project_folder_publish', args).annotations
+	).toMatchObject({ readOnlyHint: true, consequentialHint: false });
 });
 
 test('desktop discovery hides picker-only tools and keeps the download route without a save picker', () => {
@@ -178,7 +190,7 @@ test('read-only native folder discovery does not advertise browser folder publis
 	vi.stubGlobal('navigator', { locks: {} });
 	const desktop = listTools('desktop', false, false, true).map(({ name }) => name);
 	expect(desktop).toContain('inspect_local_character_zip');
-	expect(desktop).not.toContain('publish_project_folder');
+	for (const name of folderPublishTools) expect(desktop).not.toContain(name);
 	expect(listTools('desktop').map(({ name }) => name)).not.toContain('inspect_local_character_zip');
 	const referenceSchema = (nativeImport: boolean) =>
 		listTools('desktop', false, false, nativeImport).find(({ name }) => name === 'create_character')

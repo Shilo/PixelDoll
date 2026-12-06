@@ -1817,6 +1817,35 @@
 		}
 	},
 	{
+		"name": "plan_project_folder_publish",
+		"title": "Preview linked project folder publish",
+		"description": "Compare the open character’s saved export with the linked project folder and report planned file changes and conflicts without writing. Pass the exact linkedAt value from get_project_folder.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"linkedAt": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 64
+				}
+			},
+			"required": ["characterId", "linkedAt"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "publish_project_folder",
 		"title": "Publish to linked project folder",
 		"description": "Publish the open character to the folder already linked by the user. Pass the linkedAt value from get_project_folder. If files conflict, ask the user to review in PixelDoll.",
@@ -1831,7 +1860,7 @@
 				"linkedAt": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 60
+					"maxLength": 64
 				}
 			},
 			"required": ["characterId", "linkedAt"],

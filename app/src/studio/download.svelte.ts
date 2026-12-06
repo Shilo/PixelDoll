@@ -87,9 +87,10 @@ export type DownloadSource = {
 
 export async function exportSource(
 	projectId: string,
-	includePreview = false
+	includePreview = false,
+	savedOnly = false
 ): Promise<DownloadSource> {
-	if (projectId === doc.id && store.project && !doc.loading) {
+	if (!savedOnly && projectId === doc.id && store.project && !doc.loading) {
 		const live = store.project;
 		const { project, look } = includePreview
 			? lookWithSharedPreviews(live)
@@ -102,6 +103,7 @@ export async function exportSource(
 		};
 	}
 	const r = await readCharacterForExport(projectId);
+	if (savedOnly && r.dressUnread) throw new Error('Could not read the saved outfit');
 	const outfit = r.current ?? r.project.manifest.presets[0];
 	return {
 		id: projectId,

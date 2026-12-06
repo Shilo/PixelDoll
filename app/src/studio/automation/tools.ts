@@ -110,10 +110,10 @@ async function dispatchTool(
 			clientName
 		);
 	}
-	if (name === 'publish_project_folder') {
+	if (name === 'publish_project_folder' || name === 'plan_project_folder_publish') {
 		const { folderTools } = await import('./folderTools.ts');
 		checkAbort(signal);
-		return folderTools.publish_project_folder(input, signal, session, clientName);
+		return folderTools[name](input, signal, session, clientName);
 	}
 	if (name === 'preview_library_backup' || name === 'export_library_backup') {
 		const { previewLibraryBackup, exportLibraryBackup } = await import('./backupTools.ts');

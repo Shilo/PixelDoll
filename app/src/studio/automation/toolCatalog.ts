@@ -106,7 +106,9 @@ function canUseIntakeFolder(nativeImport: boolean) {
 
 function canDiscover(name: string, nativeImport = false) {
 	if (name === 'inspect_local_character_zip') return canUseIntakeFolder(nativeImport);
-	return name !== 'publish_project_folder' || supportsFolderPublishing();
+	if (name === 'publish_project_folder' || name === 'plan_project_folder_publish')
+		return supportsFolderPublishing();
+	return true;
 }
 
 // These tools return only after the user confirms a save destination, so they need the picker.

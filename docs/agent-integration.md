@@ -70,7 +70,11 @@ Ask `export_character` for an editable PNG + JSON ZIP, or pass an `engine` such 
 
 Pass `options` to choose the contents of one ZIP. Set `includeEditable: false` to omit the editable PixelDoll project, `dressedCharacterSheets: true` to include composited looks, or `mirroredFrames: true` to pack a separate sheet row for each mirrored facing. Omit `mirroredFrames` to use Settings > Export. Set `directionStrips: true` for horizontal strips in PNG + JSON exports. When you specify `engine: "generic"` and omit `directionStrips`, the export uses Settings > Export. Omit both fields for PNG + JSON without strips. RPG Maker packages use their own facing layout and omit the separate dressed sheets. These choices leave Studio preferences intact. Include the same options when recovering a folder export by request ID. A `recovery_saved` or `recovery_started` result contains source artwork for recovery.
 
-On desktop with a supported save picker, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes. For a game folder that the user already linked in Studio, call `get_project_folder` and pass its `linkedAt` value to `publish_project_folder` when that tool is listed. If files changed on disk, resolve the conflict in Studio.
+On desktop with a supported save picker, pass `delivery: "picker"` to confirm a ZIP save to a file the user selects. `share_media` uses the same save flow for a transparent PNG or animated GIF. A confirmed save reports the filename and byte count after the file write closes.
+
+For a game folder the user already linked in Studio, call `get_project_folder` for the open character. Pass the same `characterId` and exact `linkedAt` to `plan_project_folder_publish` when listed. The read-only preview compares the saved export with the folder and returns counts by file action and up to 50 relative paths, with conflicts first. `unsaved` means Studio still has edits to save. `reconnect` means the owner needs to grant access again in Studio.
+
+Use `publish_project_folder` with the same inputs when the user wants to publish. It checks the disk again, and new changes can pause the publish. A preview grants no approval. The user reviews conflicts in **Settings > Export > Project folder**.
 
 When `export_character` lists `delivery: "folder"`, the owner can choose an **Export folder** in **Settings > AI apps**. Folder delivery writes and reads back a ZIP of up to 64 MiB, then returns the filename, byte count, and SHA-256. If the name is already in use, PixelDoll adds a number and returns the name it used. The folder's filesystem must support hard links for publishing without overwrites. Removing access prevents exports that have yet to start writing.
 
@@ -136,7 +140,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | Transfer items, Moves, and States | `export_item`, `export_move`, `import_assets_from_zip` |
 | Share wardrobe items | `list_shared_items`, `preview_shared_item`, `keep_shared_item` |
 | Generate and review Try On looks | `create_item_variations`, `list_try_on_candidates`, `inspect_try_on_candidate`, `finish_item_variation`, `accept_try_on_candidate` |
-| Save or publish | `export_character`, `share_media`, `get_project_folder`, `publish_project_folder` |
+| Save or publish | `export_character`, `share_media`, `get_project_folder`, `plan_project_folder_publish`, `publish_project_folder` |
 | Back up and restore | `export_library_backup`, `preview_library_backup`, `restore_library_backup` |
 
 | Workflow | Integration needed |

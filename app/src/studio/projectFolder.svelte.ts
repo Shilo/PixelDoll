@@ -34,12 +34,20 @@ import {
 	type Destination,
 	type FolderLink
 } from '../lib/project-folder/links.ts';
-import { DELETED, NOT_A_FILE, type PlanAction } from '../lib/project-folder/plan.ts';
 import {
+	DELETED,
+	NOT_A_FILE,
+	type FolderRecord,
+	type Plan,
+	type PlanAction
+} from '../lib/project-folder/plan.ts';
+import {
+	failureReason,
 	hashAt,
 	hashFiles,
 	inSync,
 	matchesRecord,
+	planFolderFiles,
 	publishFiles,
 	sha256,
 	type FailureReason,
@@ -53,11 +61,12 @@ import { editableData } from './download.svelte.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { characterZipId, exportSource } from './download.svelte.ts';
 import { exportActionLayering } from './exportLayering.ts';
-import { exportPlayRoles } from './experience/liveViews.ts';
+import { exportPlayRoles, hasUnsavedLiveChoices } from './experience/liveViews.ts';
 import { openSettings } from './settingsNavigation.svelte.ts';
 import {
 	dismissToast,
 	doc,
+	hasUnsavedCharacterEdits,
 	openingProjectId,
 	openProject,
 	prepareWorkspaceExport,
@@ -268,10 +277,11 @@ export async function loadFolderLink(characterId: string) {
 
 /** Everything an export reads from the character, taken in one step: the open character once its edits are saved (a
  *  failed save throws), any other as last saved. Null when the character is gone from the library. */
-async function snapshot(id: string) {
-	if (doc.id === id) await prepareWorkspaceExport();
-	else if (!store.projects.some((p) => p.id === id)) return null;
-	const { project, look, record, missingImages } = await exportSource(id);
+async function snapshot(id: string, savedOnly = false) {
+	if (doc.id === id) {
+		if (!savedOnly) await prepareWorkspaceExport();
+	} else if (!store.projects.some((p) => p.id === id)) return null;
+	const { project, look, record, missingImages } = await exportSource(id, false, savedOnly);
 	// A saved character whose artwork cannot all be read would publish a broken export over a working one.
 	if (missingImages) return null;
 	const manifest = structuredClone(project.manifest);
@@ -313,6 +323,11 @@ const fingerprint = (
 
 /** The export code, loaded on first publish: the Studio starts without it, as Download does. */
 const exportModule = () => lazy(() => import('../lib/export/export.ts'));
+
+const sharedRuntime = async (link: FolderLink) => ({
+	key: runtimeKey(link.destinationId, link.engine),
+	revision: (await exportModule()).runtimeRevision(link.engine) ?? 0
+});
 
 /** The export's files in the folder layout, every path relative to the picked folder: the shared runtime first (so
  *  nothing naming it lands before it), then the character's files. Null when no export can be built. `at` gives the
@@ -498,6 +513,9 @@ async function runtimeOnDisk(
 /** The character's export manifest, relative to the picked folder. */
 const manifestOf = (link: FolderLink) => under(link.subfolder, 'manifest.json');
 
+/** A link is still on its first check until a publish completes or the matching-files offer is made. */
+const firstCheck = (link: FolderLink) => !link.files && link.offered === undefined;
+
 /** The time and bytes of an export manifest already in the folder, if it reads as one. */
 async function sameEarlierExport(target: FolderTarget, path: string) {
 	try {
@@ -508,6 +526,30 @@ async function sameEarlierExport(target: FolderTarget, path: string) {
 	} catch {
 		return null; // not an export manifest (or unreadable): build as usual
 	}
+}
+
+/** Reuse a time only if it reproduces the manifest on disk. Retiming reuses the encoded images. */
+async function filesAtPublishTime(
+	target: FolderTarget,
+	record: FolderRecord,
+	link: FolderLink,
+	now: string,
+	build: () => Promise<BuiltFiles | null>
+) {
+	const manifestPath = manifestOf(link);
+	const there = record.kept.includes(manifestPath)
+		? null
+		: await sameEarlierExport(target, manifestPath);
+	const built = await build();
+	if (there && built)
+		for (const earlier of new Set([link.exportedAt, there.exportedAt])) {
+			if (!earlier) continue;
+			const attempt = await built.at(earlier);
+			const manifest = attempt?.find((f) => f.name === manifestPath);
+			if (manifest && (await sha256(manifest.data)) === there.hash)
+				return { files: attempt, exportedAt: earlier };
+		}
+	return { files: (await built?.at(now)) ?? null, exportedAt: now };
 }
 
 /** Whether a publish for this link is already waiting that will run: a click's always does, an automatic one only while
@@ -598,12 +640,7 @@ async function publish(link: FolderLink, request: Request) {
 		// runtime than one another tab began installing stops, since it would put older runtime files back or decide about
 		// files it has never seen. The floor rises just before a runtime write (once nothing pauses the publish), so an
 		// update stopped part way can never be taken back by an older tab either.
-		const runtime = hasRuntime(link.engine)
-			? {
-					key: runtimeKey(link.destinationId, link.engine),
-					revision: (await exportModule()).runtimeRevision(link.engine) ?? 0
-				}
-			: null;
+		const runtime = hasRuntime(link.engine) ? await sharedRuntime(link) : null;
 		if (runtime) {
 			const floor = await readFloor(runtime.key);
 			if (floor > runtime.revision) return reportOutdated(link, request.manual, request.observe);
@@ -625,7 +662,7 @@ async function publish(link: FolderLink, request: Request) {
 		// Until a publish has completed and the matching-files offer was answered, this is still the folder's first check:
 		// a first attempt that failed (a locked file, say) offers on the retry instead.
 		// Read from the stored link, never from where the request came from, so an answer given in another tab stands.
-		const first = !link.files && link.offered === undefined;
+		const first = firstCheck(link);
 		/** Stores what this publish learned on its link, unless the link changed meanwhile. */
 		const remember = async (patch: Parameters<typeof updateLink>[2]) => {
 			try {
@@ -676,30 +713,13 @@ async function publish(link: FolderLink, request: Request) {
 			}
 		}
 		const now = new Date().toISOString();
-		// The manifest already in the folder decides the time: when a build with the last time, or the time that manifest
-		// itself records (such as this character's own earlier export), reproduces it byte for byte, that build is used,
-		// so only files that really differ are written and the manifest never pauses over its time alone. Otherwise the
-		// export gets a new time.
-		// A manifest the user keeps is never written, so it is not read either.
-		const there = record.kept.includes(MANIFEST) ? null : await sameEarlierExport(target, MANIFEST);
-		let exportedAt = now;
-		let files: FolderFile[] | null = null;
-		// One build serves the whole publish: another time only rewrites the text that carries it, never the images.
-		// Built with a known time (the link's last, else now), so the export's own checks run on it; the folder manifest's
-		// time is only tried afterwards, as another candidate.
-		const built = same ?? (await buildFiles(link, input, settings, link.exportedAt ?? now));
-		if (there && built)
-			for (const earlier of new Set([link.exportedAt, there.exportedAt])) {
-				if (!earlier) continue;
-				const attempt = await built.at(earlier);
-				const manifest = attempt?.find((f) => f.name === MANIFEST);
-				if (manifest && (await sha256(manifest.data)) === there.hash) {
-					files = attempt;
-					exportedAt = earlier;
-					break;
-				}
-			}
-		files ??= (await built?.at(now)) ?? null;
+		const { files, exportedAt } = await filesAtPublishTime(
+			target,
+			record,
+			link,
+			now,
+			async () => same ?? (await buildFiles(link, input, settings, link.exportedAt ?? now))
+		);
 		if (!files) return report({ kind: 'unavailable' });
 		// Building takes a moment: recheck that the link was not stopped or replaced meanwhile.
 		readAt = changesOf(id);
@@ -982,6 +1002,98 @@ export async function publishObserved(
 		}
 	});
 	return end;
+}
+
+type FolderPublishPreview =
+	| { kind: 'planned'; plan: Plan }
+	| { kind: 'unsupported' }
+	| { kind: 'not_linked' }
+	| { kind: 'character_changed' }
+	| { kind: 'unsaved' }
+	| Extract<
+			PublishObservation,
+			{
+				kind:
+					'superseded' | 'idle' | 'reconnect' | 'missing' | 'outdated' | 'unavailable' | 'failed';
+			}
+	  >;
+
+/** A disk plan for the current saved character. It takes the same lock as publish and link replacement. */
+export async function previewFolderPublish(
+	id: string,
+	linkedAt: string,
+	signal: AbortSignal
+): Promise<FolderPublishPreview> {
+	const interrupted = () => {
+		if (signal.aborted) return { kind: 'idle' } as const;
+		if (doc.id !== id || openingProjectId()) return { kind: 'character_changed' } as const;
+		if (doc.error || !store.project) return { kind: 'unavailable' } as const;
+		if (hasUnsavedCharacterEdits() || hasUnsavedLiveChoices(id))
+			return { kind: 'unsaved' } as const;
+	};
+	try {
+		if (workspaceCopy || (await folderSupport()) !== 'supported') return { kind: 'unsupported' };
+		const expected = await getLink(id);
+		if (!expected) return { kind: 'not_linked' };
+		if (expected.linkedAt !== linkedAt) return { kind: 'superseded' };
+		return await exclusive(expected, async (): Promise<FolderPublishPreview> => {
+			const before = interrupted();
+			if (before) return before;
+			const link = await stillLinked(expected);
+			if (link === 'unknown') return { kind: 'failed', reason: 'unknown' };
+			if (!link) return { kind: 'superseded' };
+			if ((await permission(link)) !== 'granted') return { kind: 'reconnect' };
+			const beforeSnapshot = interrupted();
+			if (beforeSnapshot) return beforeSnapshot;
+			const settings = await readExportSettings();
+			const input = await snapshot(id, true).catch((error: unknown) => {
+				console.warn('Could not read the saved character for the project folder plan', error);
+				return null;
+			});
+			if (!input) return { kind: 'unavailable' };
+			const runtime = hasRuntime(link.engine) ? await sharedRuntime(link) : null;
+			const floor = runtime ? await readFloor(runtime.key) : 0;
+			if (runtime && floor > runtime.revision) return { kind: 'outdated' };
+			const target = directoryTarget(link.handle);
+			const record = await readRecords(scopesOf(link));
+			// Publish releases keeps from an older runtime revision. Preview that same record in memory only.
+			if (runtime && floor < runtime.revision)
+				record.kept = record.kept.filter((path) => !isSharedPath(path));
+			const required = runtime ? isSharedPath : undefined;
+			const same =
+				link.exportedAt && !firstCheck(link)
+					? await buildFiles(link, input, settings, link.exportedAt)
+					: null;
+			const next = same && (await hashFiles(same.files));
+			let files =
+				same && next && (await inSync(target, record, next, required)) ? same.files : null;
+			if (!files) {
+				const now = new Date().toISOString();
+				({ files } = await filesAtPublishTime(
+					target,
+					record,
+					link,
+					now,
+					async () => same ?? (await buildFiles(link, input, settings, link.exportedAt ?? now))
+				));
+			}
+			if (!files) return { kind: 'unavailable' };
+			const beforePlan = interrupted();
+			if (beforePlan) return beforePlan;
+			const { plan } = await planFolderFiles(target, files, { record, required });
+			const latest = await stillLinked(link);
+			if (latest === 'unknown') return { kind: 'failed', reason: 'unknown' };
+			if (!latest) return { kind: 'superseded' };
+			return interrupted() ?? { kind: 'planned', plan };
+		});
+	} catch (error) {
+		console.warn('Could not plan the project folder publish', error);
+		if (newerStorage(error)) return { kind: 'outdated' };
+		const reason = failureReason(error);
+		if (reason === 'permission') return { kind: 'reconnect' };
+		if (reason === 'missing') return { kind: 'missing' };
+		return { kind: 'failed', reason };
+	}
 }
 
 /** Keep mine: PixelDoll stops writing these files of the link `linkedAt` names, and publishes the rest. */

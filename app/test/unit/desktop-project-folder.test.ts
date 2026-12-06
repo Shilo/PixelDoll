@@ -3,6 +3,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { FolderLink } from '../../src/lib/project-folder/links.ts';
 import type { FolderRecord } from '../../src/lib/project-folder/plan.ts';
+import { runtimeKey } from '../../src/lib/project-folder/layout.ts';
+import { sha256 } from '../../src/lib/image/hash.ts';
 import { domError, files, memoryFolder } from './project-folder-memory.ts';
 
 const studio = vi.hoisted(() => ({
@@ -13,6 +15,7 @@ const studio = vi.hoisted(() => ({
 	},
 	ui: { toast: null as unknown },
 	toast: vi.fn(),
+	hasUnsavedCharacterEdits: vi.fn(() => false),
 	prepareWorkspaceExport: vi.fn(),
 	readCharacterForExport: vi.fn(),
 	openProject: vi.fn(),
@@ -22,11 +25,14 @@ const studio = vi.hoisted(() => ({
 	getLink: vi.fn(),
 	allLinks: vi.fn(),
 	allDestinations: async () => [],
-	addDestination: async () => {},
+	addDestination: vi.fn(),
 	updateLink: vi.fn(),
 	replaceLink: vi.fn(),
 	deleteLink: vi.fn(),
 	deleteRecord: vi.fn(),
+	readFloor: vi.fn(async () => 0),
+	raiseFloor: vi.fn(),
+	setKept: vi.fn(),
 	readRecord: vi.fn(),
 	recordWritten: vi.fn()
 }));
@@ -70,14 +76,18 @@ beforeEach(() => {
 	studio.toast.mockReturnValue(true);
 });
 
-function destination(characterId: string) {
+function destination(characterId: string, engine: FolderLink['engine']) {
 	const disk = memoryFolder();
 	const queryPermission = vi.fn<() => Promise<PermissionState>>(async () => 'granted');
+	const requestPermission = vi.fn(async () => 'granted');
+	const write = vi.fn();
+	const create = vi.fn();
 	const directory = {
 		async *keys() {
 			yield* disk.files.keys();
 		},
 		async getFileHandle(path: string, options?: FileSystemGetFileOptions) {
+			if (options?.create) create(path);
 			if (!disk.files.has(path)) {
 				if (!options?.create) throw domError('NotFoundError');
 				disk.set(path, '');
@@ -89,6 +99,7 @@ function destination(characterId: string) {
 					return new File([new Uint8Array(bytes)], path, { lastModified: 1 });
 				},
 				async createWritable() {
+					write(path);
 					let staged = new Uint8Array();
 					return {
 						async write(bytes: Uint8Array) {
@@ -107,29 +118,32 @@ function destination(characterId: string) {
 		name: `${characterId}\u0007 game`,
 		keys: directory.keys,
 		queryPermission,
-		requestPermission: vi.fn(async () => 'granted'),
+		requestPermission,
 		isSameEntry: async (other: unknown) => other === handle,
-		getDirectoryHandle: async () => directory
+		getDirectoryHandle: async (path: string, options?: FileSystemGetDirectoryOptions) => {
+			if (options?.create) create(path);
+			return directory;
+		}
 	} as unknown as FileSystemDirectoryHandle;
 	const link: FolderLink = {
 		characterId,
 		handle,
 		subfolder: characterId,
 		destinationId: 'game',
-		engine: 'generic',
+		engine,
 		auto: false,
 		linkedAt: `link-${characterId}`
 	};
-	return { disk, link, queryPermission };
+	return { disk, link, queryPermission, requestPermission, write, create };
 }
 
-async function agentStudio() {
+async function agentStudio(engine: FolderLink['engine'] = 'generic') {
 	const identity = <T>(value: T) => value;
 	vi.stubGlobal('$state', Object.assign(identity, { raw: identity, snapshot: structuredClone }));
 	vi.stubGlobal('navigator', {
 		locks: { request: (_name: string, work: () => Promise<unknown>) => work() }
 	});
-	const hero = destination('hero');
+	const hero = destination('hero', engine);
 	const links = new Map<string, FolderLink>([['hero', hero.link]]);
 	const records = new Map<string, { written: Record<string, string>; kept: string[] }>();
 	const record = (key: string) => records.get(key) ?? { written: {}, kept: [] };
@@ -171,7 +185,7 @@ async function agentStudio() {
 		args: Record<string, unknown> = { characterId: 'hero', linkedAt: hero.link.linkedAt },
 		signal?: AbortSignal
 	) => folderTools[name](args, signal ?? new AbortController().signal);
-	return { api, call, hero, links };
+	return { api, call, hero, links, records };
 }
 
 it('reports the open character’s link without handing the agent any path or grant', async () => {
@@ -228,6 +242,110 @@ it('reports what it wrote, then that nothing changed', async () => {
 	expect(hero.disk.text(sprite)).toBe('hero');
 	await expect(call('publish_project_folder')).resolves.toMatchObject({
 		data: { result: 'unchanged', written: 0 }
+	});
+});
+
+it('previews the same folder plan as publish, bound to saved edits and the exact link', async () => {
+	const { api, call, hero, links, records } = await agentStudio('godot');
+	const { runtimeRevision } = await import('../../src/lib/export/export.ts');
+	const revision = runtimeRevision('godot')!;
+	const tool = 'plan_project_folder_publish';
+	const prior = '2026-01-01T00:00:00.000Z';
+	const manifest = (exportedAt: string) => JSON.stringify({ export: { exportedAt } });
+	const entries = (look: string, time: string) =>
+		files({ [sprite]: look, 'manifest.json': manifest(time), 'new.png': 'new' });
+	const publishExport = async (
+		_: unknown,
+		{ look, exportedAt }: { look: { items: { hat: string } }; exportedAt: string }
+	) => ({
+		kind: 'requested',
+		entries: entries(look.items.hat, exportedAt),
+		retime: (time: string) => entries(look.items.hat, time),
+		bundle: { engine: 'godot', revision, files: files({ 'runtime.gd': 'runtime' }) }
+	});
+	studio.buildExport.mockImplementation(publishExport);
+	studio.readFloor.mockResolvedValue(revision);
+	records.set(runtimeKey(hero.link.destinationId, 'godot'), {
+		written: {},
+		kept: ['runtime.gd']
+	});
+	hero.disk.set('manifest.json', manifest(prior));
+	hero.disk.set(sprite, 'owner sprite');
+	const status = api.projectFolder.status;
+	const request = { characterId: 'hero', linkedAt: hero.link.linkedAt };
+
+	studio.hasUnsavedCharacterEdits.mockReturnValueOnce(true);
+	await expect(call(tool)).resolves.toMatchObject({ data: { result: 'unsaved' } });
+	expect(studio.buildExport).not.toHaveBeenCalled();
+	await expect(call(tool, { ...request, linkedAt: 'older-link' })).rejects.toMatchObject({
+		code: 'not_found'
+	});
+
+	const found = await sha256('owner sprite');
+	const expectedConflicts = [
+		{ path: 'pixeldoll-godot/runtime.gd', reason: 'deleted', found: 'deleted' },
+		{ path: 'hero/sprite.png', reason: 'not-ours', found }
+	];
+	await expect(call(tool)).resolves.toEqual({
+		data: {
+			...request,
+			result: 'conflict',
+			total: 4,
+			truncated: false,
+			counts: { create: 1, unchanged: 0, foreign: 1, update: 0, restore: 0, conflict: 2, kept: 0 },
+			files: [
+				...expectedConflicts.map((file) => ({ ...file, kind: 'conflict' })),
+				{ path: 'hero/new.png', kind: 'create' },
+				{ path: 'hero/manifest.json', kind: 'foreign' }
+			],
+			next: expect.stringContaining('Project folder')
+		}
+	});
+	expect(studio.readCharacterForExport).toHaveBeenCalledWith('hero');
+	expect(studio.buildExport).toHaveBeenCalledWith(
+		expect.anything(),
+		expect.objectContaining({
+			look: { items: { hat: 'hero' }, variants: {} }
+		})
+	);
+
+	studio.readFloor.mockResolvedValueOnce(revision - 1);
+	await expect(call(tool)).resolves.toMatchObject({
+		data: {
+			counts: { create: 2, conflict: 1 },
+			files: expect.arrayContaining([{ path: 'pixeldoll-godot/runtime.gd', kind: 'create' }])
+		}
+	});
+	studio.buildExport.mockImplementationOnce(async (project, options) => {
+		links.set('hero', { ...hero.link, linkedAt: 'replacement' });
+		return publishExport(project, options);
+	});
+	await expect(call(tool)).rejects.toMatchObject({ code: 'not_found' });
+	links.set('hero', hero.link);
+	hero.queryPermission.mockResolvedValueOnce('prompt');
+	await expect(call(tool)).resolves.toMatchObject({ data: { result: 'reconnect' } });
+	expect(api.projectFolder.status).toBe(status);
+	expect(hero.disk.text(sprite)).toBe('owner sprite');
+	expect(hero.disk.text('manifest.json')).toBe(manifest(prior));
+	for (const untouched of [
+		hero.create,
+		hero.write,
+		hero.requestPermission,
+		studio.prepareWorkspaceExport,
+		studio.toast,
+		studio.updateLink,
+		studio.replaceLink,
+		studio.deleteLink,
+		studio.addDestination,
+		studio.recordWritten,
+		studio.deleteRecord,
+		studio.setKept,
+		studio.raiseFloor
+	])
+		expect(untouched).not.toHaveBeenCalled();
+
+	await expect(call('publish_project_folder')).resolves.toMatchObject({
+		data: { result: 'conflict', conflicts: { total: 2, files: expectedConflicts } }
 	});
 });
 
