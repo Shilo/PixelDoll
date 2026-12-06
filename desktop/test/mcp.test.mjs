@@ -1339,8 +1339,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
 		const previousCharacter = data(await runTool(b, 'list_characters')).open;
 		const exportedLook = data(await runTool(b, 'inspect_character', { characterId: direct.characterId }));
-		const idleClip = exportedLook.moves.find(({ id }) => id === 'default');
-		assert(idleClip, 'The editable fixture contains Standing.');
+		const idleClip = exportedLook.moves.find(({ id }) => id === 'cross-punch');
+		assert(idleClip, 'The fixture contains Cross punch as an explicit alternative to Automatic.');
 		try {
 			data(await runTool(b, 'open_character', { characterId: direct.characterId }));
 			const selection = data(await runTool(b, 'set_play_role', {
