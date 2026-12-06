@@ -1621,7 +1621,7 @@
 	{
 		"name": "accept_move",
 		"title": "Accept move review",
-		"description": "Save the move review you looked at (render_frames review true) to its character. equipmentToPose lists items the Studio can pose on the new move, also available through pose_equipment. A matching candidateId confirms the candidate and PixelDoll's automated checks, not that you saw the art: report a visual review only if render_frames reported imageDelivery.status delivered.",
+		"description": "Save the move review you looked at (render_frames review true) to its character. equipmentToPose lists items the Studio can pose on the new move, also available through pose_equipment. followsAutomatically items already show there by joint follow (approximate frames); hiddenUntilPosed items stay hidden there until posed or made again. A matching candidateId confirms the candidate and PixelDoll's automated checks, not that you saw the art: report a visual review only if render_frames reported imageDelivery.status delivered.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

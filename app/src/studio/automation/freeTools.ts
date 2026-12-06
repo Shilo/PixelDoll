@@ -19,7 +19,9 @@ import {
 import {
 	followDefault,
 	followMode,
+	followInfo,
 	followOverride,
+	followView,
 	itemFollowJoint,
 	type FollowMode
 } from '../../lib/compose/follow.ts';
@@ -370,7 +372,7 @@ function frameSheet(p: Project, o: RenderOptions) {
 	const pivot = { x: frame.x, y: frame.y };
 	const specs: SheetSpec[] = o.views.map(({ label, kind, only, outfit }, index) => {
 		const rows = o.dirs.map((dir) => {
-			const coverage = coverageOf(m, { only, outfit }, anim.id, dir);
+			const coverage = coverageOf(m, { only, outfit }, anim.id, dir, followInfo(p));
 			return {
 				label: dir,
 				cells: cells.map((cell): SheetCell => {
@@ -588,6 +590,9 @@ const STILL_GENERATING = (id: string) =>
 	`Draft "${id}" is still generating. Wait with get_activity waitSeconds 25; do not cancel or restart it.`;
 
 const COVERAGE_LIMIT = 20;
+/** Followed facings are covered, as the export's notes say: the user sees the item there. */
+const FOLLOWED_NOTE =
+	'followedCoverage is covered: the item follows its joint there with its Standing art (approximate frames), in Studio and every export. It is not missing; pose_equipment only replaces those with drawn frames if the user wants them.';
 
 /** Follow is free but draws nothing, so an agent reads what it can fill before relying on it as a fix. */
 const FOLLOW_REQUIREMENT =
@@ -602,38 +607,54 @@ export async function missingCoverage(
 	/** Only this item's gaps: where a just-saved item still needs pose_equipment. */
 	itemId?: string
 ): Promise<Record<string, Json>> {
-	let m, worn;
+	let m, shown, worn;
 	try {
 		const source = await exportSource(characterId);
 		m = source.project.manifest;
+		shown = followView(source.project).manifest;
 		worn = new Set(Object.values(source.look.items));
 	} catch (error) {
 		console.warn('PixelDoll could not list the frames the export left out.', error);
 		return { coverageUnavailable: true };
 	}
-	const gaps: Json[] = [];
+	const gaps: Json[] = [],
+		followed: Json[] = [];
 	for (const item of [...m.items].reverse()) {
 		if (item.id === m.rig.baseItem || item.variantOf || item.status !== 'accepted') continue;
 		if (!worn.has(item.id) || (itemId && item.id !== itemId)) continue;
 		if (item.baseHash !== m.rig.baseHash) continue;
 		for (const clip of m.rig.animations) {
-			for (const [fixable, directions] of coverageGaps(m, item, clip.id))
-				gaps.push({
-					itemId: item.id,
-					item: item.name,
-					moveId: clip.id,
-					directions,
-					fixable,
-					...(fixable === 'remake' && { slot: item.slot, prompt: item.prompt })
-				});
+			for (const [fixable, directions] of coverageGaps(m, item, clip.id, shown))
+				if (fixable === 'followed')
+					followed.push({
+						itemId: item.id,
+						item: item.name,
+						moveId: clip.id,
+						directions,
+						via: 'follow'
+					});
+				else
+					gaps.push({
+						itemId: item.id,
+						item: item.name,
+						moveId: clip.id,
+						directions,
+						fixable,
+						...(fixable === 'remake' && { slot: item.slot, prompt: item.prompt })
+					});
 		}
 	}
-	return gaps.length
-		? {
-				missingCoverage: gaps.slice(0, COVERAGE_LIMIT),
-				...(gaps.length > COVERAGE_LIMIT && { missingCoverageTruncated: true })
-			}
-		: {};
+	return {
+		...(gaps.length && {
+			missingCoverage: gaps.slice(0, COVERAGE_LIMIT),
+			...(gaps.length > COVERAGE_LIMIT && { missingCoverageTruncated: true })
+		}),
+		...(followed.length && {
+			followedCoverage: followed.slice(0, COVERAGE_LIMIT),
+			...(followed.length > COVERAGE_LIMIT && { followedCoverageTruncated: true }),
+			followNote: FOLLOWED_NOTE
+		})
+	};
 }
 
 const findDraft = (args: Record<string, unknown>) =>
@@ -826,7 +847,8 @@ export const freeTools: Record<string, ToolHandler> = {
 		if (args.images !== true) return { data };
 		checkAbort(signal);
 		const move = moveOf(p, args.move);
-		const { images, evidence, defects } = frameSheet(p, {
+		// Drawn as Play mode and every export show the character: joint follow fills item gaps.
+		const { images, evidence, defects } = frameSheet(followView(p), {
 			move: move.id,
 			dirs: dirsOf(p, undefined),
 			scale: Number(args.scale ?? 4),
@@ -982,7 +1004,8 @@ export const freeTools: Record<string, ToolHandler> = {
 			}
 		}
 		const move = moveOf(p, args.move);
-		const { images, evidence, defects } = frameSheet(p, {
+		// Drawn as Play mode and every export show the character: joint follow fills item gaps.
+		const { images, evidence, defects } = frameSheet(followView(p), {
 			move: move.id,
 			dirs: dirsOf(p, args.directions),
 			frames: args.frames as number[] | undefined,

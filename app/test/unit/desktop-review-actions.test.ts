@@ -45,6 +45,15 @@ vi.mock('../../src/studio/automation/freeTools.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../src/studio/automation/freeTools.ts')>()),
 	missingCoverage: studio.missingCoverage
 }));
+// Follow-aware gaps have their own tests (automation-coverage-gaps); here hat lacks frames and cape follows its joint.
+vi.mock('../../src/lib/compose/follow.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../src/lib/compose/follow.ts')>()),
+	followView: (project: unknown) => project
+}));
+vi.mock('../../src/studio/automation/coverageGaps.ts', () => ({
+	coverageGaps: (_m: unknown, item: { id: string }) =>
+		new Map([[item.id === 'cape' ? 'followed' : 'pose', ['south']]])
+}));
 vi.mock('../../src/studio/itemGeneration.ts', () => ({ clipItemOffer: studio.clipItemOffer }));
 vi.mock('../../src/studio/settingsDefaults.svelte.ts', () => ({
 	currentItemDrawing: () => 'sheet'
@@ -293,13 +302,20 @@ test('accepting a move quotes equipment without interrupting a character switch'
 	});
 	const manifest = {
 		rig: { baseItem: 'body' },
-		items: [{ id: 'body' }, { id: 'hat' }, { id: 'cape' }]
+		items: [{ id: 'body' }, { id: 'hat', status: 'accepted' }, { id: 'cape', status: 'accepted' }]
 	};
 	const images = new Map();
 	studio.loadProject.mockResolvedValue({ rec: { manifest }, project: { images } });
 	studio.clipItemOffer.mockImplementation((_m, item) => (item === 'hat' ? { specs: [{}] } : null));
 	await expect(reviewActions.accept_move(args, signal())).resolves.toEqual({
-		data: { ...args, basis, outcome: 'saved', equipmentToPose: ['hat'] }
+		data: {
+			...args,
+			basis,
+			outcome: 'saved',
+			equipmentToPose: ['hat'],
+			followsAutomatically: ['cape'],
+			hiddenUntilPosed: ['hat']
+		}
 	});
 	expect(studio.saveReviewedMove).toHaveBeenCalledWith('rig-one', candidate, true);
 	expect(studio.openProject).not.toHaveBeenCalled();
