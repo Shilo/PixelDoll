@@ -50,7 +50,13 @@ import {
 import { quotedItemOffer } from '../../itemFitLabels.ts';
 import { reviewItemStanding } from '../../../lib/items/run.ts';
 import { itemRoute, newItemSpec, standingCoverage, type NewItemInput } from '../../itemRoute.ts';
-import { moveFrameCounts, moveTemplatePrompt, templateLoops } from '../../moveAnimationOptions.ts';
+import {
+	defaultMoveFrameCount,
+	moveFrameCounts,
+	moveTemplatePrompt,
+	templateLoops,
+	type MoveAnimationModel
+} from '../../moveAnimationOptions.ts';
 import {
 	dirsToCheckStart,
 	estimate,
@@ -79,7 +85,15 @@ import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
 import { currentItemDrawing } from '../../settingsDefaults.svelte.ts';
-import { modelChoice, type ModelGuidanceInputs } from './modelGuidance.ts';
+import {
+	modelChoice,
+	modelSelection,
+	retryArgs,
+	type DefaultSource,
+	type ModelGuidanceInputs,
+	type ModelSelectionInput
+} from './modelGuidance.ts';
+import { MODEL_NAMES } from '../../modelPickerOptions.ts';
 import { slotLabelMessage } from '../../slots.ts';
 import {
 	doc,
@@ -409,8 +423,11 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		const route = moveModels.find((option) => option === prior?.sources?.[dir]?.route);
 		return route ? [route] : [];
 	});
+	if (args.model !== undefined && !moveModels.some((option) => option === args.model))
+		throw new AgentError(`Choose a Move model: ${moveModels.join(', ')}.`);
 	const explicitModel = moveModels.find((option) => option === args.model);
 	let defaultModel = priorModels[0] ?? preferences.model;
+	let defaultSource: DefaultSource = priorModels.length ? 'retained' : 'settings';
 	if (selectedSource && prior) {
 		const targetFrames =
 			keptFrames ?? moveFrames(manifest, { action: motionAction, frames: prior.cells });
@@ -420,72 +437,222 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 					redrawModelFitsSource(option, true, motionAction) &&
 					moveFrameCounts(option, manifest.rig.cell.w).includes(targetFrames)
 			) ?? 'pixminimax';
+		defaultSource = priorModels.includes(defaultModel) ? 'retained' : 'sourceFallback';
 	}
 	const model = explicitModel ?? defaultModel;
-	const linked =
-		model === 'skeleton-v3' &&
+	const linkedFor = (option: MoveAnimationModel) =>
+		option === 'skeleton-v3' &&
 		!startFrom &&
 		manifest.rig.sideFacingAngle !== 22.5 &&
 		(!isAuthoredAction(motionAction) || Object.hasOwn(MOVE_TEMPLATES, motionAction))
 			? rec.character
 			: undefined;
+	const linked = linkedFor(model);
 	if (linked?.id && (!app.key || app.keyRejected))
 		throw new AgentError(
 			'Connect PixelLab in Studio to check the saved character skeleton.',
 			'needs_user'
 		);
 	const access = linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined;
-	const motionSource = access?.source ?? 'standalone';
-	const counts = moveFrameCounts(model, manifest.rig.cell.w);
-	const frames =
-		args.frames ??
+	const remoteVerification = access
+		? 'It read the linked PixelLab character with free GET requests to verify which directions can use its template.'
+		: undefined;
+	const canvas = manifest.rig.cell.w;
+	const requestedFrames = args.frames;
+	if (
+		requestedFrames !== undefined &&
+		(typeof requestedFrames !== 'number' || !Number.isInteger(requestedFrames))
+	)
+		throw new AgentError('Choose a whole number of frames.');
+	const preferredFrames = (option: MoveAnimationModel) =>
+		!prior && !builtIn ? resolveMoveFramePreference(option, preferences.frames, canvas) : undefined;
+	// Another model keeps the request's frame count where it can, otherwise its nearest supported count.
+	const alternativeFrames = (option: MoveAnimationModel) =>
 		keptFrames ??
-		(!prior && !builtIn
-			? resolveMoveFramePreference(model, preferences.frames, manifest.rig.cell.w)
-			: undefined);
-	if (
-		frames !== undefined &&
-		(typeof frames !== 'number' ||
-			!counts.includes(frames) ||
-			(keptFrames !== undefined && frames !== keptFrames))
-	)
-		throw new AgentError(`Choose a supported frame count: ${keptFrames ?? counts.join(', ')}.`);
-	const spec: MoveSpec = {
-		id,
-		action: motionAction,
-		text: description,
-		frames: prior?.cells ?? 8,
-		animation: {
-			model,
-			loop: looping,
-			...(typeof frames === 'number' ? { frameCount: frames } : {})
-		},
-		motionSource,
-		startFrom,
-		items: [],
-		replace: !!redraw,
-		dirs,
-		approvedDirs: dirs,
-		approvedStartImages: moveStartImages(manifest, { startFrom }, dirs),
-		reviewBeforePublish: true,
-		poseStyle: 'visible-side-v1',
-		seed: freshSeed()
+		(requestedFrames === undefined
+			? preferredFrames(option)
+			: defaultMoveFrameCount(option, canvas, requestedFrames));
+	const chosenFrames = requestedFrames ?? keptFrames ?? preferredFrames(model);
+	// Prices and checks one model for this exact job, as Studio would submit it.
+	const evaluate = (option: MoveAnimationModel, frames: number | undefined) => {
+		// Only the resolved model's linked access was verified; any other model is priced standalone.
+		const optionAccess = option === model ? access : undefined;
+		const spec: MoveSpec = {
+			id,
+			action: motionAction,
+			text: description,
+			frames: prior?.cells ?? 8,
+			animation: {
+				model: option,
+				loop: looping,
+				...(frames !== undefined ? { frameCount: frames } : {})
+			},
+			motionSource: optionAccess?.source ?? 'standalone',
+			startFrom,
+			items: [],
+			replace: !!redraw,
+			dirs,
+			approvedDirs: dirs,
+			approvedStartImages: moveStartImages(manifest, { startFrom }, dirs),
+			reviewBeforePublish: true,
+			poseStyle: 'visible-side-v1',
+			seed: freshSeed()
+		};
+		if (
+			moveTemplate(spec) &&
+			((spec.replace && retainedTemplateRoutes(manifest, id, dirs).includes(null)) ||
+				(optionAccess &&
+					dirs.some((direction) => !optionAccess.templateDirections.includes(direction))))
+		)
+			delete spec.action;
+		spec.appearance = moveLooks(rec, spec);
+		spec.approvedStartChecks = dirsToCheckStart(manifest, spec);
+		if (spec.motionSource === 'standalone' && spec.approvedStartChecks.length)
+			spec.animation!.frameCount = moveFrames(manifest, spec);
+		const counts = moveFrameCounts(option, canvas);
+		const name = modelChoice('move', option).model;
+		const supported = counts.length
+			? `${name} supports ${counts.join(', ')} frames on this ${canvas} px canvas.`
+			: `${name} cannot animate this ${canvas} px canvas.`;
+		const issue =
+			frames !== undefined && keptFrames !== undefined && frames !== keptFrames
+				? new AgentError(
+						`A partial redraw keeps the saved ${keptFrames} frames. Omit frames or pass ${keptFrames}.`
+					)
+				: frames !== undefined && !counts.includes(frames)
+					? new AgentError(
+							keptFrames === undefined
+								? supported
+								: `${name} cannot keep this Move's ${keptFrames} frames in a partial redraw. ${supported}`
+						)
+					: (bodyMoveIssue(manifest, spec) ??
+						partialMoveTemplateIssue(manifest, spec, dirs) ??
+						partialMoveFrameIssue(manifest, spec, dirs.length));
+		return { option, frames, spec, issue, quote: issue ? undefined : moveEstimate(manifest, spec) };
 	};
-	if (
-		moveTemplate(spec) &&
-		((spec.replace && retainedTemplateRoutes(manifest, id, dirs).includes(null)) ||
-			(access && dirs.some((direction) => !access.templateDirections.includes(direction))))
-	)
-		delete spec.action;
-	spec.appearance = moveLooks(rec, spec);
-	spec.approvedStartChecks = dirsToCheckStart(manifest, spec);
-	if (motionSource === 'standalone' && spec.approvedStartChecks.length)
-		spec.animation!.frameCount = moveFrames(manifest, spec);
-	const issue =
-		bodyMoveIssue(manifest, spec) ??
-		partialMoveTemplateIssue(manifest, spec, dirs) ??
-		partialMoveFrameIssue(manifest, spec, dirs.length);
-	if (issue) throw issue;
+	const chosen = evaluate(model, chosenFrames);
+	const spec = chosen.spec;
+	const evaluated =
+		args.dryRun === true || chosen.issue
+			? moveModels.map((option) =>
+					option === model ? chosen : evaluate(option, alternativeFrames(option))
+				)
+			: [];
+	const retryWith = (option: MoveAnimationModel, frames: number | undefined) =>
+		retryArgs(args, { model: option, ...(frames !== undefined && { frames }) });
+	let correction: ModelSelectionInput['correction'];
+	if (chosen.issue) {
+		// Nearest first: the same model at its closest frame count, then a model that keeps the requested frames.
+		const sameModel =
+			keptFrames === undefined && requestedFrames !== undefined
+				? evaluate(model, defaultMoveFrameCount(model, canvas, requestedFrames))
+				: undefined;
+		const byDefault = (a: { option: string }, b: { option: string }) =>
+			Number(b.option === defaultModel) - Number(a.option === defaultModel);
+		const others = evaluated.filter(({ option }) => option !== model).sort(byDefault);
+		const nearest = [
+			sameModel,
+			...others.filter(({ frames }) => frames === chosenFrames),
+			...others
+		].find((entry) => entry && !entry.issue);
+		if (!nearest) throw chosen.issue;
+		const name = modelChoice('move', nearest.option).model;
+		correction = {
+			text: `Retry as a dry run with ${name}${nearest.frames !== undefined ? ` at ${nearest.frames} frames` : ''}.`,
+			model: nearest.option,
+			...(nearest.frames !== undefined && { frames: nearest.frames }),
+			retry: retryWith(nearest.option, nearest.frames)
+		};
+	}
+	const modelOptions =
+		args.dryRun === true || chosen.issue
+			? evaluated.map(({ option, frames, issue, quote, spec: optionSpec }) => {
+					const frameCounts = moveFrameCounts(option, canvas).filter(
+						(count) => keptFrames === undefined || count === keptFrames
+					);
+					return {
+						...modelChoice('move', option),
+						default: option === defaultModel,
+						frameCounts,
+						eligible: !issue,
+						...(issue
+							? { ineligibleReason: issue.message }
+							: {
+									frames: quote!.frames,
+									generations: Math.ceil(quote!.gens),
+									minimumTier: moveMinimumTier(manifest, optionSpec),
+									retry: retryWith(option, frames)
+								}),
+						...(startFrom &&
+							!redrawModelFitsSource(option, true, motionAction) && {
+								sourceNote:
+									'Studio does not pick this model by default for described motion from a saved starting pose.'
+							}),
+						...(option !== model &&
+							linkedFor(option)?.id && {
+								verification:
+									'Priced as standalone motion. A dry run with this model verifies the linked PixelLab character.'
+							})
+					};
+				})
+			: undefined;
+	const steps = (motion: 'pixminimax' | 'skeleton-v3' | undefined) => [
+		...(spec.approvedStartChecks?.length
+			? [{ model: 'Estimate Skeleton', role: 'Measures joints in the starting artwork.' }]
+			: []),
+		...(motion === 'pixminimax'
+			? [
+					{ model: MODEL_NAMES.pixminimax, role: 'Generates source motion from the description.' },
+					{ model: MODEL_NAMES.skeletonV3, role: 'Renders the body on the measured motion.' }
+				]
+			: [
+					{
+						model: modelChoice('move', model).model,
+						role:
+							motion === 'skeleton-v3'
+								? 'Animates the PixelLab template on the linked character.'
+								: model === 'skeleton-v3' && fixedPoses(spec)
+									? 'Renders the body on PixelDoll’s authored poses.'
+									: 'Animates the body.'
+					}
+				]),
+		{ model: 'Estimate Skeleton', role: 'Measures output joints.' }
+	];
+	const fit = {
+		job: `${chosen.quote?.frames ?? chosenFrames ?? 'default'} frames in ${dirs.length} ${dirs.length === 1 ? 'direction' : 'directions'} from ${selectedSource ? `${selectedSource.clip} cell ${selectedSource.cell}` : startFrom ? 'the saved Move’s starting pose' : 'Standing'}, ${builtIn ? `built-in ${motionAction} motion` : 'described motion'}`,
+		source: selectedSource
+			? { clip: selectedSource.clip, cell: selectedSource.cell }
+			: startFrom
+				? 'savedMove'
+				: 'standing',
+		action: motionAction ?? null,
+		motion: builtIn ? 'builtIn' : 'described',
+		frames: chosen.quote?.frames ?? chosenFrames ?? null,
+		directions: dirs,
+		canvas
+	};
+	if (chosen.issue)
+		return {
+			blocked: {
+				moveId: id,
+				model,
+				...(chosenFrames !== undefined && { frames: chosenFrames }),
+				directions: dirs,
+				eligible: false,
+				reason: chosen.issue.message,
+				correction: correction!
+			},
+			modelOptions,
+			modelSelection: modelSelection({
+				eligible: false,
+				steps: steps(undefined),
+				defaultSource: explicitModel ? 'explicit' : defaultSource,
+				fit,
+				reason: chosen.issue.message,
+				correction
+			}),
+			remoteVerification
+		};
 	if (
 		dirs.some((dir) => {
 			const view = moveReferenceView(manifest, spec, dir);
@@ -496,7 +663,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		throw new AgentError('The character is missing usable starting frames.', 'needs_user');
 	const warnings = warningsOf(movePreflightWarnings(project, spec));
 	spec.acceptedWarnings = warnings.map(({ id }) => id);
-	const quote = moveEstimate(manifest, spec);
+	const quote = chosen.quote!;
 	const maximum = Math.ceil(quote.gens);
 	const minimumTier = moveMinimumTier(manifest, spec);
 	const version = moveRigVersion(rec);
@@ -509,22 +676,9 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		minimumTier,
 		warnings
 	};
-	const modelOptions =
-		args.dryRun === true
-			? moveModels.map((option) => {
-					const frameCounts = moveFrameCounts(option, manifest.rig.cell.w).filter(
-						(count) => keptFrames === undefined || count === keptFrames
-					);
-					return {
-						...modelChoice('move', option),
-						default: option === defaultModel,
-						frameCounts
-					};
-				})
-			: undefined;
 	if (selectedSource) {
 		price.startFrom = { clip: selectedSource.clip, cell: selectedSource.cell };
-		price.startingJointChecks = spec.approvedStartChecks;
+		price.startingJointChecks = spec.approvedStartChecks ?? [];
 	}
 	const moveMotionModel =
 		model === 'skeleton-v3' && !fixedPoses(spec)
@@ -532,9 +686,19 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 				? ('skeleton-v3' as const)
 				: ('pixminimax' as const)
 			: undefined;
-	return {
+	const guidance = {
 		modelOptions,
 		moveMotionModel,
+		modelSelection: modelSelection({
+			eligible: true,
+			steps: steps(moveMotionModel),
+			defaultSource: explicitModel ? 'explicit' : defaultSource,
+			fit
+		}),
+		remoteVerification
+	};
+	return {
+		...guidance,
 		unacceptedWarnings: warnings.length > 0 && args.acceptWarnings !== true,
 		plan: {
 			kind: 'move',

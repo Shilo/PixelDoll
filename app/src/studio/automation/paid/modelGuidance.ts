@@ -1,4 +1,6 @@
 import type { WhisperKey } from 'svelte-whisper';
+import { app } from '../../../lib/app.svelte.ts';
+import { accountTier, planRate, usdOf } from '../../../lib/pixellab/plans.ts';
 import { englishMessage } from '../../../lib/report/english.ts';
 import { ITEM_FIT_ROUTES } from '../../itemFitRoutes.ts';
 import {
@@ -70,10 +72,106 @@ const workflows = {
 		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_candidate.'
 } satisfies Record<Kind, string>;
 
+export const rateUsd = (generations: number) =>
+	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
+
+/** Where a resolved model came from, so an agent can tell a user preference from a route PixelDoll picked. */
+export type DefaultSource = 'explicit' | 'settings' | 'retained' | 'sourceFallback' | 'automatic';
+const defaultReasons: Record<DefaultSource, string> = {
+	explicit: 'The request chose this model.',
+	settings: 'The default from Studio Settings for Moves (Skeleton V3 unless the user changed it).',
+	retained: 'Keeps the route this saved Move already uses in these directions.',
+	sourceFallback:
+		'The first model that fits the saved starting pose, its motion and the kept frame count.',
+	automatic: 'The Try On default. Automatic picks the route that can draw the requested count.'
+};
+
+export type ModelSelectionInput = {
+	eligible: boolean;
+	/** Each model that runs, in order, with its role in this job. */
+	steps: { model: string; role: string }[];
+	defaultSource: DefaultSource;
+	/** The job facts the choice was checked against, plus `job`, a short phrase for the summary. */
+	fit: { job: string } & { [key: string]: Json };
+	reason?: string;
+	/** The nearest eligible choice and the exact arguments to retry with. */
+	correction?: { text: string; retry: { [key: string]: Json } } & { [key: string]: Json };
+};
+
+/** The resolved choice in machine-readable form, with one sentence for people. */
+export function modelSelection({
+	eligible,
+	steps,
+	defaultSource,
+	fit,
+	reason,
+	correction
+}: ModelSelectionInput) {
+	const models = [...new Set(steps.map(({ model }) => model))];
+	return {
+		eligible,
+		resolvedModels: models,
+		steps,
+		default: { source: defaultSource, reason: defaultReasons[defaultSource] },
+		fit,
+		...(reason !== undefined && { ineligibleReason: reason }),
+		...(correction && { correction }),
+		summary: eligible
+			? `${models.join(' + ')} for ${fit.job}. ${defaultReasons[defaultSource]}`
+			: `${reason ?? 'This choice does not fit the job.'} ${correction?.text ?? ''}`.trim()
+	};
+}
+
+/** The request's own arguments with a corrected choice, as a dry run to price before any paid start. */
+export function retryArgs(args: Record<string, unknown>, changes: Record<string, Json>) {
+	const { dryRun: _dryRun, requestId: _requestId, expectedQuote: _quote, ...rest } = args;
+	return { ...(rest as Record<string, Json>), ...changes, dryRun: true };
+}
+
+/** The route a Try On endpoint resolves to, as selection steps. */
+export function variationSteps(endpoint: string | undefined) {
+	const resolved = endpoint === undefined ? undefined : variantModels[endpoint];
+	return resolved
+		? [
+				{
+					model: MODEL_NAMES[resolved],
+					role:
+						resolved === 'inpaintV3'
+							? 'Draws several preview looks together on one grid.'
+							: 'Draws the preview look on the standing view.'
+				}
+			]
+		: [];
+}
+
 export interface ModelGuidanceInputs {
 	modelOptions?: Json;
 	modelFitRoutes?: Json;
 	moveMotionModel?: 'pixminimax' | 'skeleton-v3';
+	modelSelection?: ReturnType<typeof modelSelection>;
+	/** Set when the dry run read PixelLab (free GET requests) to verify linked artwork. */
+	remoteVerification?: string;
+}
+
+const STUDIO_ONLY = [
+	'Character drawing models other than V3 are not available via MCP yet. Use Studio.',
+	'Paid State generation is not available via MCP yet. Use Studio.',
+	'Frame editing is not available via MCP yet. Use Studio.'
+];
+
+// Options carry generations; add the account's approximate price beside each one.
+function pricedOptions(options: Json) {
+	if (!Array.isArray(options)) return options;
+	return options.map((option) =>
+		option && typeof option === 'object' && !Array.isArray(option)
+			? {
+					...option,
+					...(typeof option.generations === 'number' && {
+						approxMaxUsd: rateUsd(option.generations)
+					})
+				}
+			: option
+	);
 }
 
 /** Display context only. Keep it out of the price, quote hash and receipt. */
@@ -81,14 +179,27 @@ export function modelGuidance(
 	kind: Kind,
 	price: Record<string, Json>,
 	perCallApproval: boolean,
-	{ modelOptions, modelFitRoutes, moveMotionModel }: ModelGuidanceInputs
+	{
+		modelOptions,
+		modelFitRoutes,
+		moveMotionModel,
+		modelSelection: selection,
+		remoteVerification
+	}: ModelGuidanceInputs
 ) {
 	const base = {
 		intent: workflows[kind],
 		approval: perCallApproval
 			? 'Approve each paid call in PixelDoll.'
 			: 'Approve a budget in PixelDoll before starting paid work.',
-		...(modelOptions !== undefined && { options: modelOptions })
+		dryRun: {
+			submitsGeneration: false,
+			remoteVerification: remoteVerification ?? null,
+			text: `This dry run submitted no generation and spent no credits.${remoteVerification ? ` ${remoteVerification}` : ''}`
+		},
+		studioOnly: STUDIO_ONLY,
+		...(selection && { selection }),
+		...(modelOptions !== undefined && { options: pricedOptions(modelOptions) })
 	};
 	switch (kind) {
 		case 'character':

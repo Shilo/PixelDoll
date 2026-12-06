@@ -484,6 +484,101 @@ test('an explicit pose redraw does not default to an incompatible prior skeleton
 	expect(redraw.plan.price.model).toBe('pixminimax');
 });
 
+test('an incompatible Move model and frame count returns a typed correction instead of throwing', async () => {
+	const args = {
+		characterId,
+		prompt: 'Jump forward in place',
+		model: 'pixminimax',
+		frames: 6,
+		acceptWarnings: true
+	};
+	const retry = { ...args, frames: 4, dryRun: true };
+	const dryRun = await movePlan({ ...args, dryRun: true }, signal);
+	if (!('blocked' in dryRun)) throw new Error('Expected an ineligible dry run.');
+	expect(dryRun.blocked).toMatchObject({
+		eligible: false,
+		model: 'pixminimax',
+		frames: 6,
+		reason: expect.stringContaining('PixMiniMax supports 4, 8'),
+		correction: { model: 'pixminimax', frames: 4, retry }
+	});
+	expect(dryRun.modelSelection).toMatchObject({
+		eligible: false,
+		default: { source: 'explicit' },
+		correction: { retry }
+	});
+	expect(dryRun.modelOptions).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: 'pixminimax', eligible: false }),
+			expect.objectContaining({
+				id: 'skeleton-v3',
+				eligible: true,
+				frames: 6,
+				generations: expect.any(Number),
+				retry: { ...args, model: 'skeleton-v3', dryRun: true }
+			}),
+			expect.objectContaining({ id: 'v3', eligible: true, frames: 6 })
+		])
+	);
+	const start = await movePlan({ ...args, requestId: crypto.randomUUID() }, signal);
+	expect(start).toMatchObject({ blocked: { eligible: false, correction: { retry } } });
+	expect(fixture.startMove).not.toHaveBeenCalled();
+});
+
+test('Move guidance names the steps, the job it fits and where the default came from', async () => {
+	const args = { characterId, prompt: 'Jump forward in place', acceptWarnings: true, dryRun: true };
+	const fresh = await movePlan(args, signal);
+	if (!('plan' in fresh)) throw new Error('Expected a quote for a new Move.');
+	expect(fresh.remoteVerification).toBeUndefined();
+	expect(fresh.modelSelection).toMatchObject({
+		eligible: true,
+		resolvedModels: ['PixMiniMax', 'Skeleton V3', 'Estimate Skeleton'],
+		default: { source: 'settings' },
+		fit: { source: 'standing', motion: 'described', directions: ['south'], canvas: 64 },
+		summary: expect.stringMatching(/^PixMiniMax \+ Skeleton V3 \+ Estimate Skeleton for \d+ frames/)
+	});
+	const prices = fresh.modelOptions as { id: string; generations?: number }[];
+	expect(prices.find(({ id }) => id === 'skeleton-v3')?.generations).toBe(fresh.plan.maximum);
+
+	const walk = fixture.record!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	walk.sources!.south!.route = 'v3';
+	const retained = await movePlan({ redraw: 'walk', ...args, frames: 4 }, signal);
+	expect(retained.modelSelection).toMatchObject({ default: { source: 'retained' } });
+	expect('plan' in retained && retained.plan.price.model).toBe('v3');
+
+	walk.sources!.south!.route = 'skeleton-v3';
+	const fallback = await movePlan(
+		{ redraw: 'walk', ...args, startFrom: { clip: 'walk', cell: 1 } },
+		signal
+	);
+	expect(fallback.modelSelection).toMatchObject({ default: { source: 'sourceFallback' } });
+	expect(fallback.modelOptions).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: 'skeleton-v3', sourceNote: expect.any(String) })
+		])
+	);
+});
+
+test('a linked Skeleton V3 dry run discloses its free PixelLab verification', async () => {
+	fixture.app.key = 'offline-test-key';
+	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
+	vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'managed',
+		templateDirections: ['south']
+	});
+	const args = { characterId, action: 'run', acceptWarnings: true, dryRun: true };
+	const linked = await movePlan({ ...args, model: 'skeleton-v3' }, signal);
+	expect(linked.remoteVerification).toContain('free GET');
+	const local = await movePlan({ ...args, model: 'pixminimax' }, signal);
+	expect(local.remoteVerification).toBeUndefined();
+	expect(characterLink.managedMoveAccess).toHaveBeenCalledOnce();
+	expect(local.modelOptions).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: 'skeleton-v3', verification: expect.any(String) })
+		])
+	);
+});
+
 test('equipment quotes bind remaining saved pose batches and pass the reviewed Standing to startMove', async () => {
 	const rec = fixture.record!;
 	const { rig, items } = rec.manifest;

@@ -11,9 +11,9 @@ import {
 	itemVariationQuote,
 	startItemVariations
 } from '../../itemVariations.svelte.ts';
-import { standingItemModels } from '../../../lib/items/items.ts';
+import { standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
 import { AgentError } from '../contract.ts';
-import { modelChoice } from './modelGuidance.ts';
+import { modelChoice, modelSelection, retryArgs, variationSteps } from './modelGuidance.ts';
 import { changed, characterTarget, text, type Planned } from './plans.ts';
 
 type Args = Record<string, unknown>;
@@ -52,19 +52,84 @@ export async function variationPlan(args: Args): Promise<Planned> {
 	const chosen = standingItemModels.find((option) => option === model);
 	if (!chosen) throw new AgentError('Choose a supported Try On model.');
 	const quote = itemVariationQuote(slot, count, false, chosen);
+	const dryRun = args.dryRun === true;
+	const evaluated =
+		dryRun || !quote
+			? standingItemModels.map((option) => {
+					const trial = option === chosen ? quote : itemVariationQuote(slot, count, false, option);
+					const counts = [...((trial ?? itemVariationQuote(slot, 1, false, option))?.counts ?? [])];
+					return { option, trial, counts };
+				})
+			: [];
+	const unsupported = (option: StandingItemModel, counts: number[]) => {
+		const name = modelChoice('itemStanding', option).model;
+		return counts.length
+			? `${name} cannot draw ${count} ${count === 1 ? 'look' : 'looks'} for this category. It supports ${counts.join(', ')}.`
+			: `${name} cannot preview this category.`;
+	};
+	const fit = {
+		job: `${count} Try On ${count === 1 ? 'look' : 'looks'} in the ${slot} category`,
+		slot,
+		count
+	};
+	const defaultSource = args.model === undefined ? 'automatic' : 'explicit';
+	const modelOptions = dryRun
+		? evaluated.map(({ option, trial, counts }) => ({
+				...modelChoice('itemStanding', option),
+				default: option === 'automatic',
+				counts,
+				eligible: !!trial,
+				...(trial
+					? {
+							generations: trial.gens,
+							minimumTier: trial.tier,
+							retry: retryArgs(args, { model: option, count })
+						}
+					: { ineligibleReason: unsupported(option, counts) })
+			}))
+		: undefined;
 	if (!quote) {
-		const available =
-			args.dryRun === true
-				? standingItemModels.flatMap((option) => {
-						const counts = itemVariationQuote(slot, 1, false, option)?.counts;
-						return counts?.length ? [`${option}: ${counts.join(', ')}`] : [];
-					})
-				: [];
-		throw new AgentError(
-			'This category cannot be previewed with that count or model.' +
-				(available.length ? ` Available models and look counts: ${available.join(' / ')}.` : ''),
-			'unsupported'
+		const nearestCount = (counts: number[]) =>
+			counts.reduce((best, next) =>
+				Math.abs(next - count) < Math.abs(best - count) ? next : best
+			);
+		// Nearest first: another model that draws this count, then the closest count each model can draw.
+		const nearest =
+			evaluated.find(({ trial }) => trial) ??
+			[
+				...evaluated.filter(({ option }) => option === chosen),
+				...evaluated.filter(({ option }) => option !== chosen)
+			]
+				.filter(({ counts }) => counts.length)
+				.map(({ option, counts }) => ({ option, count: nearestCount(counts) }))[0];
+		if (!nearest)
+			throw new AgentError(
+				'This category cannot be previewed with that count or model.',
+				'unsupported'
+			);
+		const correctedCount = 'count' in nearest ? nearest.count : count;
+		const reason = unsupported(
+			chosen,
+			evaluated.find(({ option }) => option === chosen)?.counts ?? []
 		);
+		const correction = {
+			text: `Retry as a dry run with ${modelChoice('itemStanding', nearest.option).model} for ${correctedCount} ${correctedCount === 1 ? 'look' : 'looks'}.`,
+			model: nearest.option,
+			count: correctedCount,
+			retry: retryArgs(args, { model: nearest.option, count: correctedCount })
+		};
+		return {
+			blocked: { slot, count, model: chosen, eligible: false, reason, correction },
+			modelOptions,
+			modelSelection: modelSelection({
+				eligible: false,
+				steps: [],
+				defaultSource,
+				fit,
+				reason,
+				correction
+			})
+		};
 	}
 	const name = text(args.name) || nameFrom(prompt);
 	const batchId = crypto.randomUUID();
@@ -78,18 +143,12 @@ export async function variationPlan(args: Args): Promise<Planned> {
 		minimumTier: quote.tier
 	};
 	return {
-		...(args.dryRun === true && {
-			modelOptions: standingItemModels.map((option) => {
-				const trial = option === chosen ? quote : itemVariationQuote(slot, count, false, option);
-				const supported = trial ?? itemVariationQuote(slot, 1, false, option);
-				return {
-					...modelChoice('itemStanding', option),
-					default: option === 'automatic',
-					counts: [...(supported?.counts ?? [])],
-					fitsRequestedCount: !!trial,
-					...(trial && { generations: trial.gens, minimumTier: trial.tier })
-				};
-			})
+		modelOptions,
+		modelSelection: modelSelection({
+			eligible: true,
+			steps: variationSteps(quote.endpoint),
+			defaultSource,
+			fit
 		}),
 		plan: {
 			kind: 'variation',

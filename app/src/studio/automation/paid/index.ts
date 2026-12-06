@@ -1,7 +1,7 @@
 import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';
-import { accountTier, planRate, tierDecision, usdOf } from '../../../lib/pixellab/plans.ts';
+import { accountTier, tierDecision } from '../../../lib/pixellab/plans.ts';
 import {
 	authorizePaidScope,
 	live,
@@ -60,7 +60,7 @@ import {
 	type StoredReceipt
 } from './ledger.ts';
 import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
-import { modelGuidance } from './modelGuidance.ts';
+import { modelGuidance, rateUsd } from './modelGuidance.ts';
 import { planQuote } from './quote.ts';
 
 import {
@@ -91,8 +91,6 @@ const active = new Set<string>();
 const RECEIPTS = 'studio-paid-receipts';
 const paidStart = (singleUse: boolean) =>
 	`dryRun, then ${singleUse ? '' : 'request_budget, then '}start with expectedQuote and a fresh UUID v4 requestId, then get_activity.`;
-const rateUsd = (generations: number) =>
-	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
 
 export function revokePaidSession(id: string) {
 	const session = sessions.get(id);
