@@ -1435,7 +1435,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			const savedLook = data(await runTool(b, 'save_outfit', {
 				characterId: direct.characterId, name: 'Recovery look'
 			}));
-			const outfitTarget = { characterId: direct.characterId, outfitId: savedLook.outfitId };
+			const outfitRow = (await readWardrobe()).outfits.find(({ name }) => name === 'Recovery look');
+			assert.equal(outfitRow?.id, savedLook.outfitId);
+			const outfitTarget = { characterId: direct.characterId, outfitId: outfitRow.id };
 			const trashedLook = data(await runTool(b, 'trash_outfit', outfitTarget));
 			assert.equal(trashedLook.outfitId, savedLook.outfitId);
 			assert.equal(trashedLook.movedToTrash, true);

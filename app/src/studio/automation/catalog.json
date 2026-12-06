@@ -525,7 +525,7 @@
 	{
 		"name": "trash_outfit",
 		"title": "Move a saved outfit to Trash",
-		"description": "Move one saved outfit on the open character to local Trash and return its recovery ID. The current look and regular Wardrobe items stay equipped or available. Requires room in Trash and a library with Cloud Sync disconnected.",
+		"description": "Move one saved outfit on the open character to local Trash and return its recovery ID. The current look and regular Wardrobe items stay available. Artwork used only by this saved outfit is archived with it. Requires room in Trash and a library with Cloud Sync disconnected.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "outfitId"],

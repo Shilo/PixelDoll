@@ -100,17 +100,17 @@ export async function removeOutfit(id: string, checkWrite?: db.CharacterRemovalG
 			},
 			[],
 			(previous, trash) => {
-				checkWrite?.(previous, trash);
-				if (checkWrite && !studioHooks.mayWrite(projectId))
-					throw new LocalizedError(
-						'The character changed. Wait for its edits to save before retrying.',
-						'history.changed'
-					);
 				if (!previous?.manifest)
 					throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
 				const preset = previous.manifest.presets.find((entry) => entry.id === id);
 				// Already gone (another tab): nothing is archived, so nothing else may be written or pruned either.
 				if (!preset) throw gone();
+				checkWrite?.(previous, trash);
+				if (checkWrite && !studioHooks.mayWrite(projectId))
+					throw new LocalizedError(
+						'The character changed. Wait for its edits to save before retrying.',
+						'bulkEdit.changed'
+					);
 				name = preset.name;
 				const entry = deletedEntry({
 					kind: 'outfit',

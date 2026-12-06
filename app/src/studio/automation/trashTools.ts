@@ -287,7 +287,7 @@ const trash_outfit: ToolHandler = async (args, signal) => {
 					);
 				case 'detailsSheet.notSaved':
 					throw new AgentError(error.message, 'not_found');
-				case 'history.changed':
+				case 'bulkEdit.changed':
 					throw new AgentError(error.message, 'busy');
 			}
 		}

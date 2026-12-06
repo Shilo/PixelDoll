@@ -439,6 +439,20 @@ test('outfit Trash checks the open character before writing and returns its reco
 	});
 });
 
+test.each([
+	['savedActions.outfitGone', 'not_found', 'list_trash'],
+	['detailsSheet.notSaved', 'not_found', 'Saved work changed.'],
+	['bulkEdit.changed', 'busy', 'Saved work changed.']
+] as const)('outfit Trash maps %s to %s', async (key, code, guidance) => {
+	const args = { characterId: 'rig-outfit', outfitId: 'look' };
+	doc.id = args.characterId;
+	removeOutfit.mockRejectedValueOnce(new LocalizedError('Saved work changed.', key));
+	await expect(callTool('trash_outfit', args, new AbortController().signal)).rejects.toMatchObject({
+		code,
+		message: expect.stringContaining(guidance)
+	});
+});
+
 test('overview reports the current budget without reading generation receipts', async () => {
 	await openDemoFixture();
 	vi.stubGlobal('__APP_VERSION__', '1.0.0');
