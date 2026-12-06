@@ -24,18 +24,24 @@ export async function reviewStoppedMove(
 	args: Record<string, unknown>,
 	signal: AbortSignal
 ): Promise<ToolResult> {
+	if (args.frameOffset !== undefined && args.direction === undefined)
+		throw new AgentError('Choose a direction when using frameOffset.');
 	const { activityId, characterId, moveId } = receipt;
 	const spec = moving.spec;
 	const snapshot = JSON.stringify(spec);
 	const requireCurrent = () => {
 		checkAbort(signal);
+		if (!paidStudioReady())
+			throw new AgentError(
+				'Studio is not ready to review the stopped Move. Check get_activity.',
+				'not_ready'
+			);
 		if (
 			!spec ||
 			spec.activityScope !== activityId ||
 			spec.id !== moveId ||
 			moving.projectId !== characterId ||
 			moving.spec !== spec ||
-			!paidStudioReady() ||
 			!stoppedMove() ||
 			moveInProgress() ||
 			JSON.stringify(moving.spec) !== snapshot
@@ -51,21 +57,28 @@ export async function reviewStoppedMove(
 			);
 		return details;
 	};
+	const checkStagedReview = async () => {
+		const record = await db.get<StoredProject>('projects', characterId);
+		requireCurrent();
+		if (!record) throw new AgentError('The saved character is unavailable.', 'not_found');
+		const staged = moveId && record.moveReviews?.[moveId];
+		if (staged)
+			throw new AgentError(
+				staged.spec?.activityScope === activityId
+					? 'Review the staged Move with render_frames, then accept_move or discard_move.'
+					: 'A separate review is pending for this Move. Resolve it in Studio first.',
+				'not_ready'
+			);
+	};
 	requireCurrent();
-	const record = await db.get<StoredProject>('projects', characterId);
-	requireCurrent();
-	if (!record) throw new AgentError('The saved character is unavailable.', 'not_found');
-	if (moveId && record?.moveReviews?.[moveId])
-		throw new AgentError(
-			'Review the staged Move with render_frames, then accept_move or discard_move.',
-			'not_ready'
-		);
+	await checkStagedReview();
 	const { reviewMoveRecovery } = await import('../../create.ts');
 	requireCurrent();
 	const { keep, recovery, colorRepair, unavailable } = await reviewMoveRecovery(
 		characterId,
 		JSON.parse(snapshot) as MoveSpec
 	);
+	await checkStagedReview();
 	const details = requireCurrent();
 	const summary = {
 		characterId,
@@ -77,6 +90,7 @@ export async function reviewStoppedMove(
 		jointChecks: recovery ? { count: recovery.checks, generations: recovery.gens } : null,
 		colorRepairAvailable: !!colorRepair,
 		unavailable: unavailable?.slice(0, 1200) ?? null,
+		reviewId: keep?.qaHash ?? null,
 		cachedBody: keep
 			? keep.directions.map(({ dir, frames, warnings }) => ({
 					direction: dir,
@@ -99,7 +113,7 @@ export async function reviewStoppedMove(
 		w: Math.max(...frames.map(({ w }) => w)),
 		h: Math.max(...frames.map(({ h }) => h))
 	};
-	const pages = planEvidence(
+	const [{ meta, spec: page }] = planEvidence(
 		[
 			{
 				label: 'Cached Move body',
@@ -112,17 +126,17 @@ export async function reviewStoppedMove(
 		frame,
 		3
 	);
+	const nextOffset = offset + page.columns.length;
 	return {
 		data: {
 			...summary,
 			preview: {
 				direction: direction.dir,
 				frameOffset: offset,
-				nextFrameOffset:
-					offset + frames.length < direction.frames.length ? offset + frames.length : null,
-				evidence: pages.map(({ meta }) => meta)
+				nextFrameOffset: nextOffset < direction.frames.length ? nextOffset : null,
+				evidence: [meta]
 			}
 		},
-		images: pages.map(({ meta, spec: page }) => ({ ...meta, page }))
+		images: [{ label: meta.label, width: meta.width, height: meta.height, scale: meta.scale, page }]
 	};
 }

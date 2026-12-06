@@ -489,6 +489,7 @@ describe('desktop paid tools', () => {
 		fixture.moving.spec = spec;
 		const cell = { w: 1, h: 1, data: new Uint8ClampedArray([16, 52, 70, 255]) };
 		const keep = {
+			qaHash: 'a'.repeat(64),
 			directions: [{ dir: 'south', frames: Array(10).fill(cell), warnings: ['Foot drift'] }]
 		};
 		fixture.reviewMoveRecovery.mockResolvedValue({ keep });
@@ -510,6 +511,25 @@ describe('desktop paid tools', () => {
 		);
 		expect(last.images?.[0]?.page.columns).toEqual(['8', '9']);
 		expect(last.data).toMatchObject({ preview: { frameOffset: 8, nextFrameOffset: null } });
+		const wide = { w: 200, h: 200, data: new Uint8ClampedArray(200 * 200 * 4).fill(255) };
+		fixture.reviewMoveRecovery.mockResolvedValueOnce({
+			keep: { ...keep, directions: [{ dir: 'south', frames: Array(10).fill(wide), warnings: [] }] }
+		});
+		const large = await paidTools.review_stopped_move(args, signal(), 'client-a');
+		expect(large.images).toHaveLength(1);
+		const shown = large.images![0].page.columns.length;
+		expect(shown).toBeLessThan(8);
+		expect(large.data).toMatchObject({
+			reviewId: keep.qaHash,
+			preview: { nextFrameOffset: shown }
+		});
+		await expect(
+			paidTools.review_stopped_move(
+				{ ...args, direction: undefined, frameOffset: 3 },
+				signal(),
+				'client-a'
+			)
+		).rejects.toMatchObject({ code: 'invalid' });
 		fixture.reviewMoveRecovery.mockImplementationOnce(async () => {
 			fixture.moving.spec = { ...spec, id: 'run' };
 			return { keep };
