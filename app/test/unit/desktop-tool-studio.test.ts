@@ -58,6 +58,7 @@ const trashWardrobeSelection = vi.hoisted(() => vi.fn());
 const removeOutfit = vi.hoisted(() => vi.fn());
 const readCharacterForExport = vi.hoisted(() => vi.fn());
 const saveMountSeatOffsets = vi.hoisted(() => vi.fn());
+const stoppedMoveDetails = vi.hoisted(() => vi.fn());
 const reconcileWornPreview = vi.hoisted(() => vi.fn());
 const { moveWorkBlock, moving } = vi.hoisted(() => ({
 	moveWorkBlock: vi.fn<() => 'stopped_work' | 'busy' | undefined>(),
@@ -97,6 +98,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	gens,
 	moving,
 	moveWorkBlock,
+	stoppedMoveDetails,
 	openingProjectId: () => '',
 	openProject,
 	paidStudioReady: () => true,
@@ -1122,5 +1124,32 @@ test.each(['stopped_work', 'busy'] as const)(
 			moveAdmission: { code: block, nextAction: expect.any(String) }
 		});
 		expect(JSON.stringify(result.data)).not.toMatch(/private-move|rig-private|paid:other/);
+		expect(stoppedMoveDetails).not.toHaveBeenCalled();
 	}
 );
+
+test('Activity reports partial stopped work and preserves receipt charge uncertainty', async () => {
+	moveWorkBlock.mockReturnValue('stopped_work');
+	moving.spec = { id: 'walk', activityScope: 'paid:walk' };
+	moving.projectId = 'rig-other';
+	stoppedMoveDetails.mockReturnValue({
+		partialResultSaved: true,
+		hasPendingJobs: true,
+		repairReviewPending: false,
+		mayHaveUnknownCharge: false
+	});
+	paidActivity.mockResolvedValue({
+		agentWork: [{ activityId: 'paid:walk', mayHaveUnknownCharge: true }],
+		budget: null
+	});
+	const result = await callTool('get_activity', {}, new AbortController().signal, 'first');
+	expect(result.data).toMatchObject({
+		move: {
+			outcome: 'stopped',
+			partialResultSaved: true,
+			hasPendingJobs: true,
+			mayHaveUnknownCharge: true,
+			nextAction: expect.stringMatching(/wait for these jobs/i)
+		}
+	});
+});

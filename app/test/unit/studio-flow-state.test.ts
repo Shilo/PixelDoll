@@ -927,6 +927,28 @@ const recoverySpec = {
 	poseStyle: 'visible-side-v1' as const
 };
 
+test('stopped Move details distinguish saved partial results and related provider jobs', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { LocalizedError } = await import('../../src/lib/message.ts');
+	const activityScope = 'paid:stopped';
+	Object.assign(s.moving, {
+		spec: { ...recoverySpec, activityScope },
+		error: new LocalizedError('Saved working views', 'create.errors.partialPoseSaved')
+	});
+	const lost = { id: 'lost', method: 'POST', state: 'lost', activityScope } as JobRec;
+	const unrelated = { id: 'other', state: 'running', activityScope: 'paid:other' } as JobRec;
+	expect(s.stoppedMoveDetails([lost, unrelated])).toEqual({
+		partialResultSaved: true,
+		repairReviewPending: false,
+		hasPendingJobs: false,
+		mayHaveUnknownCharge: true
+	});
+	expect(s.stoppedMoveDetails([{ ...lost, state: 'running' }])).toMatchObject({
+		hasPendingJobs: true,
+		mayHaveUnknownCharge: false
+	});
+});
+
 test('a fresh attempt of a failed move waits while one of its requests is still at PixelLab', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const failed = { ...recoverySpec, activityScope: 'move:2438:attempt' };

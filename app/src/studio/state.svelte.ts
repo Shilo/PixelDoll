@@ -5898,6 +5898,27 @@ export function startupResumed() {
 /** Stopped item drafts, moves, setups and new characters: each waits for the user and blocks related edits. */
 /** A failed move or item job that holds the queue (it counts as stopped work once). */
 export const stoppedMove = () => !!heldMove() && !!moving.error && !moveRunning;
+const savedPartialMove = (error: unknown) =>
+	error instanceof LocalizedError &&
+	(error.translation.key === 'create.errors.partialPoseSaved' ||
+		error.translation.key === 'create.errors.partialSavedRetry');
+
+export function stoppedMoveDetails(jobs: readonly JobRec[]) {
+	const scope = moving.spec?.activityScope;
+	const recIds = moving.progress?.recIds;
+	const related = jobs.filter((job) =>
+		scope ? job.activityScope === scope : recIds?.includes(job.id)
+	);
+	return {
+		partialResultSaved: savedPartialMove(moving.error),
+		repairReviewPending: !!moving.repairReview,
+		hasPendingJobs: related.some(live),
+		mayHaveUnknownCharge: related.some(
+			(job) => job.method === 'POST' && (job.costUnknown || job.state === 'lost')
+		)
+	};
+}
+
 export const moveInProgress = () => moveRunning || moveReviewPublishing;
 export const moveWorkBlock = () =>
 	stoppedMove()
@@ -8012,13 +8033,7 @@ export async function startMove(
 				if (announce && !(e instanceof LoadError) && !isGenerationCancellation(e))
 					playAudioCue('failure');
 			}
-			if (
-				current() &&
-				spec.itemPoseApproval &&
-				e instanceof LocalizedError &&
-				(e.translation.key === 'create.errors.partialPoseSaved' ||
-					e.translation.key === 'create.errors.partialSavedRetry')
-			) {
+			if (current() && spec.itemPoseApproval && savedPartialMove(e)) {
 				if (viewing(projectId)) await openProject(projectId, { quiet: true });
 				else await syncStoredProject(projectId);
 			}

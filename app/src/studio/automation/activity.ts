@@ -8,6 +8,7 @@ import {
 	openingProjectId,
 	paidStudioReady,
 	moveWorkBlock,
+	stoppedMoveDetails,
 	store,
 	type Gen
 } from '../state.svelte.ts';
@@ -72,6 +73,7 @@ const isEntry = (value: Json): value is ActivityEntry =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 const active = (entry: ActivityEntry) =>
 	entry.running === true ||
+	entry.hasPendingJobs === true ||
 	entry.answer === 'pending' ||
 	[entry.outcome, entry.state].some(
 		(state) =>
@@ -86,6 +88,7 @@ const revision = (entries: ActivityEntry[]) =>
 				state,
 				outcome,
 				running,
+				hasPendingJobs,
 				answer,
 				error,
 				reportedGenerations,
@@ -102,6 +105,7 @@ const revision = (entries: ActivityEntry[]) =>
 				state,
 				outcome,
 				running,
+				hasPendingJobs,
 				answer,
 				error,
 				reportedGenerations,
@@ -183,15 +187,26 @@ async function activity(ids: string[], session?: string) {
 			? moveEntry(moving.projectId, moving.spec)
 			: null;
 	const moveBlock = moveWorkBlock();
+	const stopped =
+		current && moveBlock === 'stopped_work' ? stoppedMoveDetails(snapshot.jobs) : undefined;
+	const receipt =
+		stopped && workEntries.find(({ activityId }) => activityId === current?.activityId);
 	const move =
 		current && matches(current.id, current.activityId)
 			? {
 					...current,
 					running: !moving.done && !moving.error,
 					done: moving.done,
-					...(moveBlock === 'stopped_work' && {
+					...(stopped && {
 						outcome: 'stopped',
-						nextAction: MOVE_ADMISSION_ACTION.stopped_work
+						...stopped,
+						mayHaveUnknownCharge:
+							stopped.mayHaveUnknownCharge || receipt?.mayHaveUnknownCharge === true,
+						nextAction: stopped.hasPendingJobs
+							? 'Wait for these jobs to settle and check get_activity again.'
+							: stopped.repairReviewPending
+								? 'Ask the user to resolve the pending repair review in Studio.'
+								: MOVE_ADMISSION_ACTION.stopped_work
 					}),
 					step: moving.progress?.step ?? null,
 					error: jobError(moving.error)
