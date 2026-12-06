@@ -174,6 +174,31 @@ function availableMountSeat(rig: Rig, facing: DirectionName) {
 	const offset = mountSeatOffset(rig, facing);
 	if (offset.x || offset.y || rig.directions.some(({ id }) => id === facing)) return offset;
 }
+
+const historyIds = new WeakMap<typeof doc.undo, string>();
+
+function historyStepId(stack: typeof doc.undo) {
+	if (!stack.length) return null;
+	let id = historyIds.get(stack);
+	if (!id) {
+		id = crypto.randomUUID();
+		historyIds.set(stack, id);
+	}
+	return id;
+}
+
+function historyStep(stack: typeof doc.undo) {
+	const next = stack.at(-1);
+	return next ? { stepId: historyStepId(stack), label: displayMessage(next.label) } : null;
+}
+
+function checkHistoryStep(stack: typeof doc.undo, expected: unknown) {
+	if (expected !== undefined && expected !== historyStepId(stack))
+		throw new AgentError(
+			'The next history step changed. Inspect the open character again.',
+			'not_ready'
+		);
+}
 /** After an edit: whether the dress state is saved (a failed save was shown to the person). */
 const saved = async () => {
 	try {
@@ -658,6 +683,10 @@ export const freeTools: Record<string, ToolHandler> = {
 			name: m.name,
 			exportId: savedCharacterExportId(c.id, m.name, m.exportId),
 			open: c.open,
+			history:
+				c.open && doc.id === c.id && !openingProjectId()
+					? { undo: historyStep(doc.undo), redo: historyStep(doc.redo) }
+					: null,
 			editable: !c.id.startsWith('fixture:'),
 			frame: m.rig.cell,
 			view: m.rig.view ?? null,
@@ -1156,6 +1185,7 @@ export const freeTools: Record<string, ToolHandler> = {
 	async undo(args, signal) {
 		await ready(signal);
 		editing(args.characterId);
+		checkHistoryStep(doc.undo, args.expectedStepId);
 		const step = doc.undo.at(-1);
 		if (!step) throw new AgentError('Nothing to undo.');
 		let applied = false;
@@ -1179,6 +1209,7 @@ export const freeTools: Record<string, ToolHandler> = {
 	async redo(args, signal) {
 		await ready(signal);
 		editing(args.characterId);
+		checkHistoryStep(doc.redo, args.expectedStepId);
 		const step = doc.redo.at(-1);
 		if (!step) throw new AgentError('Nothing to redo.');
 		let applied = false;

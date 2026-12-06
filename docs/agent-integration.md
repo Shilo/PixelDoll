@@ -38,6 +38,8 @@ To start a Move from a saved pose, pass `startFrom` with the source `clip` ID an
 
 Use `edit_identity` to change a saved name or Export ID on the open character. Pass `itemId` for an item, or `clipId` for a Move or State. With both omitted, the edit applies to the character. The result reports the effective name and Export ID. An edit with `changed: false` adds no undo step. Check `warnings` for character Export IDs already used in the library.
 
+Inspect the open character and read `history.undo` or `history.redo` for the next step and its label. Pass that `stepId` as `expectedStepId` to `undo` or `redo` so a newer edit cannot change what the call applies. If the step changed or the renderer reloaded, inspect the history again before retrying.
+
 Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entries. For an entry with kind `character`, pass its Trash entry ID as `trashId` to `restore_character_from_trash`. Use the returned `characterId` to open the restored character. If the reply is lost and the entry disappears from Trash, check `list_characters`. When the previous ID was occupied, the restored copy has a new name and ID.
 
 Use `trash_character` with a saved character ID to move that character and its drafts to Trash. Save the returned `trashId` for restoration. When Cloud Sync is connected, use Studio to move the character to Trash and review the synced deletion there. If local Trash is full, restore an entry before trying again.

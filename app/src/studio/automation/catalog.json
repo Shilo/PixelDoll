@@ -48,7 +48,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Rig setup facts (rigSetup), Play role choices (playRoles), saved mount seat offsets (mountSeatOffsets), directions, move availability (addMove), moves, slots, items with quality and cost, colors, swatches, outfits, drafts and move reviews of any character, without opening it. Read rigReferences for available standing references and moves[].unposedDirections for views saved without poses. For each incomplete list, pagination gives the section name and nextOffset. Request that section and offset until nextOffset is null. With images true, also get evidence of the current outfit in every direction with a detached-pixel digest. Use render_frames to choose directions and frames.",
+		"description": "Rig setup facts (rigSetup), Play role choices (playRoles), saved mount seat offsets (mountSeatOffsets), directions, move availability (addMove), moves, slots, items with quality and cost, colors, swatches, outfits, drafts and move reviews of any character, without opening it. The open character also includes the next Undo and Redo step IDs in history. Read rigReferences for available standing references and moves[].unposedDirections for views saved without poses. For each incomplete list, pagination gives the section name and nextOffset. Request that section and offset until nextOffset is null. With images true, also get evidence of the current outfit in every direction with a detached-pixel digest. Use render_frames to choose directions and frames.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -831,7 +831,7 @@
 	{
 		"name": "undo",
 		"title": "Undo",
-		"description": "Undo the latest change in the open character’s Studio history (the user’s or an agent’s), like the Undo button.",
+		"description": "Undo the next step in the open character's shared Studio history. Use expectedStepId from inspect_character to require the step you inspected.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -839,6 +839,12 @@
 					"type": "string",
 					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
 					"maxLength": 200,
+					"minLength": 1
+				},
+				"expectedStepId": {
+					"type": "string",
+					"description": "The stepId from inspect_character.history.undo. Omit to undo the latest step.",
+					"maxLength": 100,
 					"minLength": 1
 				}
 			},
@@ -856,7 +862,7 @@
 	{
 		"name": "redo",
 		"title": "Redo",
-		"description": "Redo the latest undone change of the open character, like the Redo button.",
+		"description": "Redo the next step in the open character's shared Studio history. Use expectedStepId from inspect_character to require the step you inspected.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -864,6 +870,12 @@
 					"type": "string",
 					"description": "The open character id, as a guard: the call is refused if the user opened another character meanwhile. Use open_character to switch.",
 					"maxLength": 200,
+					"minLength": 1
+				},
+				"expectedStepId": {
+					"type": "string",
+					"description": "The stepId from inspect_character.history.redo. Omit to redo the latest undone step.",
+					"maxLength": 100,
 					"minLength": 1
 				}
 			},

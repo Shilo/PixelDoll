@@ -791,6 +791,45 @@ test('keeps the newly selected hand item when previewing a conflicting outfit', 
 	expect(doc.drafts.off_hand).toBe(shield.id);
 });
 
+test.each(['undo', 'redo'] as const)(
+	'%s refuses stale IDs even after the same step returns',
+	async (tool) => {
+		await openDemoFixture();
+		const characterId = doc.id;
+		const signal = new AbortController().signal;
+		const step = { label: { key: 'renameSheet.titleRenameItem' } as Message };
+		doc[tool] = [step];
+		const nextId = async () => {
+			const result = await callTool('inspect_character', { characterId }, signal);
+			const { history } = result.data as { history: Record<typeof tool, { stepId: string }> };
+			return history[tool].stepId;
+		};
+		const prior = await nextId();
+		expect(await nextId()).toBe(prior);
+		const invoke = tool === 'undo' ? undo : redo;
+		const expectStale = () =>
+			expect(callTool(tool, { characterId, expectedStepId: prior }, signal)).rejects.toMatchObject({
+				code: 'not_ready'
+			});
+
+		doc[tool] = [...doc[tool], { label: step.label }];
+		await expectStale();
+		doc[tool] = [step];
+		await expectStale();
+		expect(invoke).not.toHaveBeenCalled();
+
+		invoke.mockImplementationOnce(async (applied) => applied?.());
+		const current = await nextId();
+		expect(current).not.toBe(prior);
+		await expect(
+			callTool(tool, { characterId, expectedStepId: current }, signal)
+		).resolves.toMatchObject({
+			data: { saved: true }
+		});
+		expect(invoke).toHaveBeenCalledOnce();
+	}
+);
+
 test('exports a named saved outfit without applying it to the active character', async () => {
 	const project = await openDemoFixture();
 	const outfit = project.manifest.presets[0];
