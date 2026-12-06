@@ -64,9 +64,10 @@
 	import {
 		followDefault,
 		followInfo,
-		followJoint,
 		followMode,
+		followOverride,
 		followView,
+		itemFollowJoint,
 		type FollowMode
 	} from '../lib/compose/follow.ts';
 	import { extendable } from './movePricing.ts';
@@ -479,21 +480,12 @@
 	// ---------- moves without frames: follow the slot's joint (joint-follow.md) ----------
 	// Read through `m`: a slot's settings are edited in place, so the slot object alone would not change.
 	const slotOf = () => (m && it ? m.slots.find((s) => s.id === it.slot) : undefined);
-	const joint = $derived(m && followJoint(slotOf()));
+	const joint = $derived(m && it ? itemFollowJoint(m, it) : undefined);
 	const followByDefault = $derived(m ? followDefault(slotOf()) : 'off');
 	const following = $derived(m && it ? followMode(m, it) : 'off');
 	/** Read through `m`: a commit edits the item in place, so `it` alone would not change. */
 	const followChosen = $derived(m && it ? it.follow !== undefined : false);
-	/** The body, a copy worn as drawn for another body and a slot without a joint have nothing to follow. */
-	const followable = $derived(
-		!!m &&
-			!!it &&
-			!!joint &&
-			it.id !== m.rig.baseItem &&
-			!it.unfitted &&
-			!it.variantOf &&
-			it.baseHash === m.rig.baseHash
-	);
+	const followable = $derived(!!joint);
 	/** The part whose angle a turned item takes: the forearm or lower leg for hands and feet, else the head or body. */
 	const bone = $derived(
 		joint?.startsWith('hand')
@@ -504,9 +496,8 @@
 					? 'head'
 					: 'body'
 	);
-	/** Stores a choice only where it differs from the category's default, so the default can change under it. */
 	const chooseFollow = (mode: FollowMode) =>
-		it && setFollow(it.id, mode === followByDefault ? undefined : mode);
+		it && setFollow(it.id, followOverride(mode, followByDefault));
 	const followed = $derived(
 		store.project && it && followable ? followInfo(followView(store.project)).get(it.id) : undefined
 	);

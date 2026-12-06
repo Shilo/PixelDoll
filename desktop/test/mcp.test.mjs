@@ -1096,7 +1096,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		'list_shared_items', 'preview_shared_item', 'keep_shared_item', 'list_try_on_candidates',
 		'inspect_try_on_candidate', 'create_item_variations', 'finish_item_variation',
 		'accept_try_on_candidate', 'preview_library_backup', 'restore_library_backup', 'export_library_backup',
-		'export_item', 'export_move', 'import_assets_from_zip'
+		'export_item', 'export_move', 'import_assets_from_zip', 'set_item_follow'
 	]) {
 		assert(names.has(name), `Missing MCP tool ${name}.`);
 	}
@@ -1179,12 +1179,52 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	data(await runTool(b, 'set_item_handedness', { ...hands, twoHanded: held.twoHanded }));
 	data(await runTool(b, 'apply_outfit', { characterId, outfitId: outfit.outfitId }));
 	t.diagnostic('MCP changed a held item and kept the same history step when the setting was repeated.');
+	const beforeFollow = data(await runTool(a, 'inspect_character', { characterId }));
+	const initialFollow = beforeFollow.items.find(({ id }) => id === held.id).follow;
+	assert.deepEqual(initialFollow, { mode: 'turn', categoryDefault: 'turn', joint: 'hand_r', override: null });
+	const followArgs = { characterId, itemId: held.id, mode: 'off' };
+	const followed = data(await runTool(b, 'set_item_follow', followArgs));
+	const hidden = { ...initialFollow, mode: 'off', override: 'off' };
+	assert.deepEqual(followed.follow, hidden);
+	assert.equal(followed.changed, true);
+	assert.equal(followed.saved, true);
+	const afterFollow = data(await runTool(a, 'inspect_character', { characterId }));
+	assert.deepEqual(afterFollow.items.find(({ id }) => id === held.id).follow, hidden);
+	const itemInspection = data(await runTool(a, 'inspect_item', {
+		characterId, itemId: held.id, move: 'walk', directions: ['south'], frames: [0], scale: 1
+	}));
+	assert.deepEqual(itemInspection.follow, hidden);
+	cdp = await f.attach();
+	assert.equal(await cdp.evaluate(`new Promise((resolve, reject) => {
+		const opened = indexedDB.open('pixeldoll');
+		opened.onerror = () => reject(opened.error);
+		opened.onsuccess = () => {
+			const db = opened.result;
+			const tx = db.transaction('projects');
+			const record = tx.objectStore('projects').get(${JSON.stringify(characterId)});
+			tx.onabort = () => { db.close(); reject(tx.error ?? new Error('Could not read stored follow setting')); };
+			tx.oncomplete = () => {
+				db.close();
+				resolve(record.result?.manifest.items.find(({ id }) => id === ${JSON.stringify(held.id)})?.follow ?? null);
+			};
+		};
+	})`), 'off', 'The copied item follow override is stored in the library.');
+	const sameFollow = data(await runTool(b, 'set_item_follow', followArgs));
+	assert.equal(sameFollow.changed, false);
+	assert.equal(sameFollow.saved, true);
+	const unchangedFollow = data(await runTool(a, 'inspect_character', { characterId }));
+	const followStep = afterFollow.history.undo.stepId;
+	assert.equal(unchangedFollow.history.undo.stepId, followStep);
+	errorMatching(await runTool(b, 'undo', { characterId, expectedStepId: beforeFollow.history.undo.stepId }), /next history step changed/i);
+	assert.equal(data(await runTool(b, 'undo', { characterId, expectedStepId: followStep })).saved, true);
+	const undoneFollow = data(await runTool(a, 'inspect_character', { characterId }));
+	assert.deepEqual(undoneFollow.items.find(({ id }) => id === held.id).follow, initialFollow);
+	t.diagnostic('MCP saved the follow override, kept history on repeat, and restored the category default with guarded Undo.');
 	await a.close();
 	assert.equal(data(await runTool(b, 'inspect_character', { characterId })).editable, true);
 	assert.deepEqual((await f.appProcesses()).map(({ ProcessId }) => ProcessId), [owner.ProcessId]);
 	t.diagnostic('Two clients shared one Studio and received the demo PNG.');
 
-	cdp = await f.attach();
 	assert.equal(names.has('publish_project_folder'), await cdp.evaluate(`
 		isSecureContext && self === top && typeof showDirectoryPicker === 'function' &&
 		typeof globalThis.FileSystemHandle?.prototype.queryPermission === 'function' &&

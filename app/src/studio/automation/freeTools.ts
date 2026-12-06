@@ -18,6 +18,13 @@ import {
 	rigFrame,
 	type Frame
 } from '../../lib/compose/compose.ts';
+import {
+	followDefault,
+	followMode,
+	followOverride,
+	itemFollowJoint,
+	type FollowMode
+} from '../../lib/compose/follow.ts';
 import { SWATCHES, recolor, variantRampOf } from '../../lib/dress/dress.ts';
 import { outfitOnlyItem } from '../../lib/equipment/outfit-items.ts';
 import { validEquipment } from '../../lib/runtime/paperdoll.js';
@@ -25,6 +32,8 @@ import { clipKind, playbackClips } from '../../lib/runtime/timeline.js';
 import type { Engine, Item, Preset, Project, RoleCandidate } from '../../lib/store/manifest.ts';
 import { projectItemExportIds, savedCharacterExportId } from '../../lib/store/identity.ts';
 import { generationDetails } from '../../lib/store/generation.ts';
+import { get } from '../../lib/store/db.ts';
+import type { StoredProject } from '../../lib/store/project.ts';
 import { DEFAULT_MOVE, DIRECTIONS, type DirectionName, type Rig } from '../../lib/rig/rig.ts';
 import { parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
 import {
@@ -61,6 +70,7 @@ import {
 	saveIdentity,
 	saveMountSeatOffsets,
 	savePreset,
+	setFollow,
 	setVariant,
 	sharedPreviews,
 	store,
@@ -446,6 +456,18 @@ const wardrobeItem = (manifest: Project['manifest'], item: Item) =>
 const itemHandedness = (manifest: Project['manifest'], item: Item) =>
 	wardrobeItem(manifest, item) && handSide(manifest, item.slot) ? twoHanded(manifest, item) : null;
 
+function itemFollow(manifest: Project['manifest'], item: Item | undefined) {
+	if (!item || item.status !== 'accepted' || outfitOnlyItem(item)) return null;
+	const joint = itemFollowJoint(manifest, item);
+	if (!joint) return null;
+	return {
+		mode: followMode(manifest, item),
+		categoryDefault: followDefault(manifest.slots.find(({ id }) => id === item.slot)),
+		joint,
+		override: item.follow ?? null
+	};
+}
+
 function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
 	const m = p.manifest,
 		cost = generationDetails(m, it).cost;
@@ -457,6 +479,7 @@ function itemSummary(p: Project, it: Item, outfit: Preset['items']) {
 		health: healthOf(m, it),
 		worn: (outfit[it.slot] ?? null) === it.id,
 		twoHanded: itemHandedness(m, it),
+		follow: itemFollow(m, it),
 		moves: Object.keys(it.layers[0]?.cells ?? {}),
 		qaStatus: it.qa?.status ?? null,
 		cost: { generations: cost.generations, usd: cost.usd, unknownCalls: cost.unknown ?? 0 }
@@ -1075,6 +1098,56 @@ export const freeTools: Record<string, ToolHandler> = {
 					? unequipped.filter(({ slot, itemId }) => view.items[slot] !== itemId)
 					: unequipped,
 				saved: persistence.saved && actual === requested
+			}
+		};
+	},
+	async set_item_follow(args, signal) {
+		await ready(signal);
+		const { id, project } = editing(args.characterId);
+		if (id.startsWith('fixture:'))
+			throw new AgentError(
+				'Copy the demo or open a saved, editable character first.',
+				'unsupported'
+			);
+		const { manifest } = project;
+		const item = manifest.items.find(({ id }) => id === args.itemId);
+		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
+		const previous = itemFollow(manifest, item);
+		if (!previous)
+			throw new AgentError(
+				'Choose an accepted Wardrobe item fitted to this body in a category with a follow joint.',
+				'unsupported'
+			);
+		checkAbort(signal);
+		const mode = args.mode as FollowMode | 'category';
+		const override = followOverride(mode, previous.categoryDefault);
+		const changed = item.follow !== override;
+		if (changed) setFollow(item.id, override);
+		const persistence = await saved();
+		const stillOpen = () => doc.id === id && !openingProjectId();
+		const stored =
+			persistence.saved && stillOpen() ? await get<StoredProject>('projects', id) : undefined;
+		const current = stillOpen() ? store.project?.manifest : undefined;
+		const setting = (m: Project['manifest'] | undefined) =>
+			m
+				? itemFollow(
+						m,
+						m.items.find(({ id }) => id === item.id)
+					)
+				: null;
+		const follow = setting(current);
+		const persisted = setting(stored?.manifest);
+		return {
+			data: {
+				characterId: id,
+				itemId: item.id,
+				follow,
+				changed,
+				saved:
+					!!follow &&
+					follow.override === (override ?? null) &&
+					(mode === 'category' || follow.mode === mode) &&
+					stableStringify(follow) === stableStringify(persisted)
 			}
 		};
 	},

@@ -428,6 +428,28 @@
 		}
 	},
 	{
+		"name": "set_item_follow",
+		"title": "Set how an item follows its joint",
+		"description": "Set how an accepted, fitted Wardrobe item on the open saved character fills missing frames. Read follow in inspect_character.items or inspect_item. Category uses the category default. Off hides missing coverage, move follows the joint's position, and turn also follows its angle. Choosing the category default clears the override.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "itemId", "mode"],
+			"properties": {
+				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"itemId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"mode": { "type": "string", "enum": ["category", "off", "move", "turn"] }
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
 		"name": "set_mount_seat",
 		"title": "Adjust a mount seat",
 		"description": "Save the open character's test-mount seat offset for one facing. Mirrored facings have separate offsets. Engine exports include these whole-pixel adjustments. Set x and y to zero to restore Automatic for that facing.",

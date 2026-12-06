@@ -62,6 +62,7 @@ const saveMountSeatOffsets = vi.hoisted(() => vi.fn());
 const stoppedMoveDetails = vi.hoisted(() => vi.fn());
 const historyBusy = vi.hoisted(() => vi.fn(() => false));
 const toggleTwoHanded = vi.hoisted(() => vi.fn());
+const setFollow = vi.hoisted(() => vi.fn());
 const { itemHiders, itemLayerNeighbors, itemLayerPosition, moveLayer } = vi.hoisted(() => ({
 	itemHiders: vi.fn(() => [] as unknown[]),
 	itemLayerNeighbors: vi.fn(),
@@ -129,6 +130,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	saveIdentity,
 	saveMountSeatOffsets,
 	savePreset,
+	setFollow,
 	sharedPreviews: { slots: {} },
 	store: {
 		get project() {
@@ -414,6 +416,52 @@ test('setting handedness refuses non-held items and reports the saved outfit cha
 	});
 	await expect(callTool('set_item_handedness', args, signal)).resolves.toMatchObject({
 		data: { twoHanded: null, changed: true, saved: false, unequipped: [] }
+	});
+});
+
+test('item follow checks eligibility and confirms the normalized override on the open save', async () => {
+	const { manifest } = await openDemoFixture();
+	const characterId = (doc.id = 'rig-other');
+	const held = manifest.items.find(({ slot }) => slot === 'main_hand')!;
+	const signal = new AbortController().signal;
+	const args = { characterId, itemId: held.id, mode: 'off' };
+	const record = { manifest: structuredClone(manifest) };
+	vi.spyOn(db, 'get').mockResolvedValue(record);
+	held.unfitted = [];
+	await expect(callTool('set_item_follow', args, signal)).rejects.toMatchObject({
+		code: 'unsupported'
+	});
+	expect(setFollow).not.toHaveBeenCalled();
+	delete held.unfitted;
+	setFollow.mockImplementation((_, override: typeof held.follow) => {
+		if (override) held.follow = override;
+		else delete held.follow;
+	});
+	await expect(callTool('set_item_follow', args, signal)).resolves.toMatchObject({
+		data: {
+			follow: { mode: 'off', categoryDefault: 'turn', joint: 'hand_r', override: 'off' },
+			changed: true,
+			saved: false
+		}
+	});
+	const stored = record.manifest.items.find(({ id }) => id === held.id)!;
+	stored.follow = 'off';
+	await expect(callTool('set_item_follow', args, signal)).resolves.toMatchObject({
+		data: { changed: false, saved: true }
+	});
+	expect(setFollow).toHaveBeenCalledTimes(1);
+	save.mockImplementationOnce(async () => delete stored.follow);
+	await expect(
+		callTool('set_item_follow', { ...args, mode: 'turn' }, signal)
+	).resolves.toMatchObject({
+		data: { follow: { mode: 'turn', override: null }, changed: true, saved: true }
+	});
+	expect(setFollow).toHaveBeenLastCalledWith(held.id, undefined);
+	save.mockImplementationOnce(async () => {
+		doc.id = 'rig-newly-open';
+	});
+	await expect(callTool('set_item_follow', args, signal)).resolves.toMatchObject({
+		data: { follow: null, changed: true, saved: false }
 	});
 });
 

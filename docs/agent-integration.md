@@ -42,6 +42,8 @@ Inspect the open character and read `history.undo` or `history.redo` for the nex
 
 Use `set_item_handedness` to set `twoHanded` on a saved held Wardrobe item. Copy the demo first if you want to edit its items. The result reports the confirmed setting, whether it was saved, and items unequipped from the visible outfit. If another character opens before confirmation, the setting is returned as `null`. Repeating the same setting adds no history step. Read `twoHanded` under `inspect_character.items` for the current setting.
 
+Use `set_item_follow` with the open saved character's `characterId`, an accepted and fitted Wardrobe `itemId`, and a `mode`. Use `category` to inherit the category's behavior, `off` to hide the item where coverage is missing, `move` to follow its joint position, or `turn` to also follow the joint's angle. Choosing the category default also clears the override. Read `follow` in `inspect_character.items` and `inspect_item` for the effective `mode`, `categoryDefault`, `joint`, and `override`. A `null` override means the item inherits its category. The edit reports `changed` and confirms `saved` against the stored setting. If the character switches before confirmation, `follow` is `null`. Repeating the same setting adds no history step.
+
 Call `adjust_item_layer_order` with a saved item, clip and facing to see the overlapping layers that Studio can move it past. Repeat the same context with `step: "forward"` or `step: "backward"` and the returned `revision` as `expectedRevision`. The edit applies to the item's category. Pass `onlyFacing: true` when the edit should apply only in the selected facing. The result names the playback frame and facing where the change is visible. For an edit across all facings, that facing can differ from the one you requested. Use the open character's history to undo it.
 
 Use `list_trash` to find a recoverable entry. Follow `nextOffset` for more entries. For an entry with kind `character`, pass its Trash entry ID as `trashId` to `restore_character_from_trash`. Use the returned `characterId` to open the restored character. If the reply is lost and the entry disappears from Trash, check `list_characters`. When the previous ID was occupied, the restored copy has a new name and ID.
@@ -120,7 +122,7 @@ The desktop library lives in IndexedDB in its own webview profile. The optional 
 | --- | --- |
 | Discover and inspect | `pixeldoll_overview`, `list_characters`, `inspect_character`, `inspect_item`, `render_frames` |
 | Open or copy | `open_character`, `copy_demo_character` |
-| Dress and recolor | `set_outfit`, `set_color`, `set_item_handedness`, `adjust_item_layer_order`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
+| Dress and recolor | `set_outfit`, `set_color`, `set_item_handedness`, `set_item_follow`, `adjust_item_layer_order`, `apply_outfit`, `save_outfit`, `undo`, `redo` |
 | Approve and follow work | `request_budget`, `get_activity`, `cancel_operation`, `review_stopped_move`, `keep_stopped_move`, `dismiss_stopped_move` |
 | Generate | `prepare_character_reference`, `create_character`, `setup_character_rig`, `create_item`, `add_move`, `pose_equipment` |
 | Play mode | `set_play_role`, `set_mount_seat` |
