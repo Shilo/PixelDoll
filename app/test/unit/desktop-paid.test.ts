@@ -910,6 +910,11 @@ describe('desktop paid tools', () => {
 		});
 		expect(fixture.cancelScope).toHaveBeenCalledOnce();
 		expect(fixture.cancelQueuedScope).toHaveBeenCalledTimes(2);
+		expect(fixture.cancelQueuedScope).toHaveBeenLastCalledWith(
+			activityId,
+			'remaining',
+			expect.any(AbortSignal)
+		);
 		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 

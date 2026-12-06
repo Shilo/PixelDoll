@@ -543,7 +543,12 @@ export function authorizePaidScope(
 		reused: false
 	};
 	paidScopes.set(scope, approval);
-	return () => {
+	return (): {
+		postInvoked: boolean;
+		postCount: number;
+		canceledBeforeSubmit?: true;
+		remainingSubmissionsStopped?: true;
+	} => {
 		if (paidScopes.get(scope) === approval) paidScopes.delete(scope);
 		return {
 			postInvoked: approval.postCount > 0,

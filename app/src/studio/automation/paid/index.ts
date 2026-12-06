@@ -874,12 +874,18 @@ function handler(
 					const records = requireReceiptRecords(await readReceipts());
 					current = requireReceipt(records[key]);
 					if (current.activityId !== receipt.activityId) throw damagedReceipt();
-					if (remainingSubmissionsStopped || canceledBeforeSubmit)
-						current = await confirmOperationStop(
-							key,
-							current,
-							remainingSubmissionsStopped ? 'remaining' : 'canceled'
-						);
+					if (remainingSubmissionsStopped || canceledBeforeSubmit) {
+						try {
+							current = await confirmOperationStop(
+								key,
+								current,
+								remainingSubmissionsStopped ? 'remaining' : 'canceled',
+								AbortSignal.timeout(10_000)
+							);
+						} catch {
+							console.warn('PixelDoll could not confirm the saved operation stop at completion.');
+						}
+					}
 				} finally {
 					active.delete(receipt.activityId);
 				}
@@ -930,6 +936,11 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 		throw new AgentError(
 			'This operation is already using existing provider work. Check get_activity for its outcome.',
 			'not_ready'
+		);
+	if (result === 'inactive' && active.has(receipt.activityId))
+		throw new AgentError(
+			'PixelDoll is settling this operation. Check get_activity and retry.',
+			'busy'
 		);
 	if (result === 'inactive')
 		throw new AgentError(
