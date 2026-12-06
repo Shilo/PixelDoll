@@ -617,7 +617,7 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 	const { characterId, moveId, itemId, quote } = price;
 	if (!dryRun && args.expectedQuote !== quote)
 		throw new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'busy');
-	if (price.warnings.length && args.acceptWarnings !== true) return { blocked: price };
+	if (!dryRun && price.warnings.length && args.acceptWarnings !== true) return { blocked: price };
 	return {
 		plan: {
 			kind: 'equipment',

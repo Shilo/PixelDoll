@@ -592,15 +592,16 @@ test('equipment quotes bind remaining saved pose batches and pass the reviewed S
 		});
 	try {
 		const reviewed = await equipmentPlan(dryRun);
-		if (!('blocked' in reviewed)) throw new Error('Expected an offer with a pose warning.');
-		expect(reviewed.blocked.warnings).toEqual(['Pose needs review.']);
-		expect(reviewed.blocked.quote).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
-		const startWithWarning = { ...request, expectedQuote: reviewed.blocked.quote };
-		await expect(equipmentPlan(startWithWarning)).resolves.toEqual(reviewed);
+		if ('blocked' in reviewed) throw new Error('Expected a complete dry run price.');
+		const warnedPrice = reviewed.plan.price;
+		expect(warnedPrice.warnings).toEqual(['Pose needs review.']);
+		expect(warnedPrice.quote).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
+		const startWithWarning = { ...request, expectedQuote: warnedPrice.quote };
+		await expect(equipmentPlan(startWithWarning)).resolves.toEqual({ blocked: warnedPrice });
 		await expect(
 			equipmentPlan({ ...startWithWarning, acceptWarnings: true })
 		).resolves.toMatchObject({
-			plan: { price: reviewed.blocked }
+			plan: { price: warnedPrice }
 		});
 	} finally {
 		offerWithWarnings.mockRestore();
