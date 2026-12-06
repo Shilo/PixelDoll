@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { connect as netConnect } from 'node:net';
-import { extname, isAbsolute, join, relative } from 'node:path';
+import { basename, extname, isAbsolute, join, relative } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseEnv, promisify } from 'node:util';
@@ -1001,8 +1001,8 @@ async function scenarioZ(client) {
 	const godot = [];
 	for (const file of zips) {
 		const inventory = await readZipInventory(file);
-		godot.push({ file: file.split(/[\/]/).at(-1), scenes: [...inventory.names].filter((name) => name.endsWith('.tscn')) });
-		await cp(file, join(results, `${client}-z-${file.split(/[\/]/).at(-1)}`));
+		godot.push({ file: basename(file), scenes: [...inventory.names].filter((name) => name.endsWith('.tscn')) });
+		await cp(file, join(results, `${client}-z-${basename(file)}`));
 	}
 	const exported = lastExport(calls);
 	const exportResult = exported ? resultJson(exported) : null;
