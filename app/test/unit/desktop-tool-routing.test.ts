@@ -4,16 +4,22 @@ import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import { listTools } from '../../src/studio/automation/toolCatalog.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
-const { handlers, activity, paidHandler } = vi.hoisted(() => ({
+const { handlers, activity, paidHandler, exportToDestination } = vi.hoisted(() => ({
 	handlers: {
+		export_character: vi.fn(),
 		open_character: vi.fn(),
 		save_outfit: vi.fn(),
 		set_outfit: vi.fn()
 	},
 	activity: vi.fn(),
-	paidHandler: vi.fn()
+	paidHandler: vi.fn(),
+	exportToDestination: vi.fn()
 }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({ freeTools: handlers }));
+vi.mock('../../src/studio/automation/artifactTools.ts', () => ({
+	exportCharacterToDestination: exportToDestination,
+	saveShareMedia: vi.fn()
+}));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ getActivity: activity }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 	paidTools: { create_item: paidHandler }
@@ -49,6 +55,27 @@ test('waits for Desktop edits before updating and leaves read-only calls cancela
 	expect(desktopStudioWorkPending()).toBe(false);
 	reading.resolve({ data: 'activity' });
 	await read;
+});
+
+test('an export without a delivery saves to the approved folder only when this connection has one', async () => {
+	const { signal } = new AbortController();
+	exportToDestination.mockResolvedValue({ data: 'folder' });
+	handlers.export_character.mockResolvedValue({ data: 'download' });
+	const args = { characterId: 'saved', engine: 'unity' };
+	await callTool('export_character', args, signal, undefined, undefined, 'desktop', true);
+	expect(exportToDestination.mock.calls[0][0]).toEqual({ ...args, delivery: 'folder' });
+	await callTool('export_character', args, signal, undefined, undefined, 'desktop', false);
+	expect(handlers.export_character.mock.calls[0][0]).toEqual(args);
+	await callTool(
+		'export_character',
+		{ ...args, delivery: 'download' },
+		signal,
+		undefined,
+		undefined,
+		'desktop',
+		true
+	);
+	expect(handlers.export_character.mock.calls[1][0]).toEqual({ ...args, delivery: 'download' });
 });
 
 test('discovers the shared catalog and reports registrations without loading a handler', async () => {

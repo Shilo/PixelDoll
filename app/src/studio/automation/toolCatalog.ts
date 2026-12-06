@@ -169,7 +169,7 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean, b
 						? tool.description
 						: save
 							? 'Export a character or saved outfit ZIP. Use picker for a confirmed desktop save; download is the last resort.'
-							: 'Export a character or saved outfit ZIP. Use folder to verify a new ZIP in the approved export folder; download is the last resort.',
+							: 'Export a character or saved outfit ZIP. Omit delivery to save and verify a new ZIP in the approved export folder; download is the last resort.',
 				inputSchema: {
 					...base.inputSchema,
 					properties: {

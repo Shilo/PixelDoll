@@ -51,7 +51,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 				'inspect_character section colors (owner is the item or body each material colors; items list their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:) -> render_frames to show it -> save_outfit to keep the look'
 		}),
 		capture: `render_frames characterId, optional move (omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
-		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads`
+		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery === 'folder' ? '. Omit delivery to save to the approved folder; use picker only when the user asks to choose a location' : `${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker`}; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads`
 	};
 }
 

@@ -134,6 +134,9 @@ async function dispatchTool(
 				throw new AgentError('RPG Maker uses its own facing layout. Omit mirroredFrames.');
 		}
 	}
+	// The approved folder is the verified save that needs no OS dialog, so it is what an omitted delivery means.
+	if (name === 'export_character' && input.delivery === undefined && delivery === 'folder')
+		input.delivery = 'folder';
 	if (name === 'get_activity') {
 		const { getActivity } = await import('./activity.ts');
 		return getActivity(input, signal, session);
