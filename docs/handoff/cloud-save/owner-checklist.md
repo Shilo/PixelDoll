@@ -167,7 +167,10 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Verify a live Dropbox save from a second phone-width tab appears in the already-open Studio tab, with both tabs sharing one browser profile. Restored the pilot character's original name afterward.
 - [x] Recover split Google Drive folders in the provider simulator. Fresh and reloaded devices recover characters, artwork and prior versions across roots. Divergent copies of one device's heads are both read, and a published deletion stays deleted.
 - [x] Confirm Release A is on main with providers disabled and that the live home page links to the privacy policy.
-- [ ] Confirm production provider approval and configuration, then verify OAuth, refresh, and provider API requests from the deployed web origin. The public Cloud Sync settings still show no sign-in configuration. Keep the localhost pilot overrides out of the release.
+- [x] Release Google Drive and GitHub on the public site in PixelDoll 2.1.12. Keep Dropbox disabled while its production review is pending. [Build and Pages deployment](https://github.com/Shilo/PixelDoll/actions/runs/47596598497)
+- [x] Verify the deployed site shows Google Drive and GitHub sign-in and omits Dropbox. Browser requests to all four token routes reached the service and returned uncached errors for intentionally missing grants.
+- [x] Verify deployed Google Drive sign-in and cold restore in a clean Edge profile. All five saved characters appeared alongside the demo. The existing profile refreshed its grant after updating. A reversible rename and its reversal synced from the clean profile to the existing profile. Both profiles held the same library and showed ten items on the pilot character.
+- [x] Verify deployed GitHub sign-in as the pilot writer, join the private pilot team library, and recover the saved character with six items. A PNG + JSON export added 60 files on a disposable branch. The exported manifest reported `pixeldoll-sheets/4`, and the pilot default branch stayed unchanged. [Export commit](https://github.com/Shilo/pixeldoll-cloud-sync-test/commit/149a06456be37fd0fbf308e091b1e2572c3e3667)
   - After each provider callback, verify the account, cloud status, and at least one expected character with its items in a clean test profile. Confirm the character is still present after reopening the profile. Check IndexedDB directly if Settings covers the character list.
 - [x] Publish the Google OAuth app. The live Audience page shows External and In production. The Verification Center says scope verification is not required because the app requests no sensitive or restricted scopes.
 - [x] Finish Google branding verification. Published the verified branding and confirmed the console says it is being shown to users.
@@ -183,9 +186,9 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Merge main through `bb48d27ae` into the local release candidate. Type, localization, formatting, 4,739 unit tests, and all 56 Cloud Sync and Export Picker browser tests passed on Node 24.22.1.
 - [x] Verify the provider-enabled candidate in an isolated Windows desktop shell using the real WebView2 runtime and Tauri bridge. Regular export opened. All three provider connection buttons and Commit to GitHub were absent. The installed user's application and library stayed untouched.
 - [x] Run the full browser suite against the provider-enabled candidate with the dependency revision that deployment CI resolves. All 546 Chromium cases passed across the full run and focused reruns, as did 13 Firefox and mixed-browser Cloud Sync cases. [Test results](status.md#production-candidate-verification-on-2026-12-05)
-- [ ] Confirm the installed desktop app against the public provider-enabled build after deployment.
+- [x] Verify the installed Windows PixelDoll 0.1.0 app in an isolated WebView2 profile. Its bundled app opened local Export and hid cloud provider sign-in and GitHub publishing. The installed app stayed on its bundled origin.
 - Safari and installed iOS qualification is deferred indefinitely because no Mac or iOS device is available. [Later card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330218841)
-- [ ] Obtain owner sign-off and merge/deploy the final release.
+- [x] Obtain owner sign-off and roll out Google Drive and GitHub. Obtain Dropbox approval before adding it to the public configuration.
 
 #### Multi-device release test matrix
 

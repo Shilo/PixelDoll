@@ -5,9 +5,9 @@ Updated 2026-12-05. Release verification is on `test/cloud-sync-multidevice`.
 ## Current phase
 
 Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
-The public build still has provider sign-in disabled. Google OAuth is in production with verified branding, and Dropbox is awaiting production review. The approved pilot accounts passed live provider tests and the three exact production redirects using a locally served release candidate. The candidate also passed the desktop guard in a real isolated Windows WebView2 shell.
+PixelDoll 2.1.12 enables Google Drive and GitHub on the public site. Dropbox remains disabled while its production application awaits approval. The app uses the verified Google OAuth branding, and both enabled providers passed authenticated smoke tests on the deployed site.
 
-The [owner checklist](owner-checklist.md) tracks deployment, public-site and installed-desktop smoke tests, and release sign-off. Safari and installed iOS are deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
+The [owner checklist](owner-checklist.md) tracks the completed rollout and remaining provider checks. Safari and installed iOS are deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
 
 ## Production candidate verification on 2026-12-05
 
@@ -152,13 +152,12 @@ The completed cards cover [name](https://github.com/users/Shilo/projects/7/views
 
 ## Live verification
 
-Spare-account sign-in and recovery, GitHub branch routing, and the deployed Worker results are in the [owner checklist](owner-checklist.md). The public build and installed desktop app still need a smoke test after rollout.
+Spare-account sign-in and recovery, GitHub branch routing, and the deployed Worker results are in the [owner checklist](owner-checklist.md). The Google Drive and GitHub public-site checks and the bundled Windows installation checks are complete.
 
 ## Remaining release steps
 
-1. Finish qualifying the release candidate and obtain owner sign-off.
-2. Confirm Dropbox production approval before including it in the unrestricted rollout.
-3. Deploy the approved provider configuration and verify sign-in, refresh, restore, and the desktop guard on the public build.
+1. Confirm Dropbox production approval before including it in the unrestricted rollout.
+2. Deploy Dropbox configuration and verify sign-in, refresh, and two-profile restore on the live site.
 
 ## Open disagreements
 
