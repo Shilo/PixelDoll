@@ -115,6 +115,7 @@
 	}
 	.dismiss-choice {
 		grid-column: 1 / -1;
+		max-inline-size: calc(100% - 44px - var(--bu-space-1));
 		justify-self: start;
 		text-align: start;
 	}

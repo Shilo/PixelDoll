@@ -237,7 +237,7 @@
 				tone="info"
 				ondismiss={() => dismissCloudReminder(false)}
 			>
-				<span class="reminder-message" role="status">{t('cloudSync.reminder.body')}</span>
+				<span role="status">{t('cloudSync.reminder.body')}</span>
 				<BackupNoticeActions
 					canSetUp
 					bind:pending={backingUp}
@@ -255,14 +255,6 @@
 	.cloud-reminder-controls-only :global(button) {
 		pointer-events: auto;
 	}
-	.reminder-message {
-		display: block;
-		padding-inline-end: 44px;
-	}
-	.toast :global(.cloud-reminder > .bu-notice-dismiss) {
-		min-inline-size: 44px;
-		min-block-size: 44px;
-	}
 	.toast:has(:global(.backup-notice-actions)) {
 		inline-size: min(var(--bu-toast-max, 420px), var(--bu-toast-room));
 	}
@@ -274,6 +266,13 @@
 		inset-block-start: var(--bu-space-1);
 		inset-inline-end: var(--bu-space-1);
 		margin: 0;
+	}
+	/* Keep the reminder's dismissals together and clear of the scene zoom controls above. */
+	.toast :global(.bu-toast.cloud-reminder > .bu-notice-dismiss) {
+		inset-block: auto var(--bu-space-3);
+		inset-inline-end: var(--bu-space-3);
+		min-inline-size: 44px;
+		min-block-size: 44px;
 	}
 	.toast :global(.bu-toast:has(.backup-notice-actions) > .bu-notice-content > strong) {
 		padding-inline-end: var(--bu-control);
