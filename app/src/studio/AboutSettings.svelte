@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import AffiliationNotice from './AffiliationNotice.svelte';
+	import { pixifulVersion } from 'pixiful';
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
 	import { message } from '../lib/message.ts';
@@ -36,6 +37,7 @@
 
 	const hasCommit = /^[a-f0-9]{7,40}$/i.test(__APP_COMMIT__);
 	const commitUrl = `${repository}/commit/${__APP_COMMIT__}`;
+	const pixiful = `Pixiful ${pixifulVersion}`;
 	const id = $props.id();
 	const externalHint = `${id}-external`;
 	const statusId = `${id}-update-status`;
@@ -82,6 +84,7 @@
 					desktopBuild ? t('desktop.studioVersion', { version: __APP_VERSION__ }) : version,
 					desktopBuild ? t('desktop.desktopVersion', { version: desktopBuild.version }) : undefined,
 					mode,
+					pixiful,
 					repository,
 					hasCommit ? commitUrl : undefined
 				]
@@ -95,20 +98,35 @@
 	}
 </script>
 
-<div class="about-details" data-setting="about" tabindex="-1">
-	<div class="build-summary">
-		<strong>PixelDoll</strong>
-		{#if desktopBuild}
-			<span class="bu-muted">{t('desktop.desktopVersion', { version: desktopBuild.version })}</span>
-			<span class="bu-muted">{t('desktop.studioVersion', { version: __APP_VERSION__ })}</span>
-		{:else}
-			<span class="bu-muted">{version}</span>
-		{/if}
-		{#if mode}<span class="bu-muted">{mode}</span>{/if}
+<div class="about-details">
+	<div class="about-header">
+		<div class="build-summary">
+			<strong>PixelDoll</strong>
+			{#if desktopBuild}
+				<span class="bu-muted"
+					>{t('desktop.desktopVersion', { version: desktopBuild.version })}</span
+				>
+				<span class="bu-muted">{t('desktop.studioVersion', { version: __APP_VERSION__ })}</span>
+			{:else}
+				<span class="bu-muted">{version}</span>
+			{/if}
+			{#if mode}<span class="bu-muted">{mode}</span>{/if}
+			<span class="bu-muted">{pixiful}</span>
+		</div>
+		<button
+			type="button"
+			class="bu-action btn plain icon"
+			data-variant="quiet"
+			aria-label={t('versionRow.copyDetails')}
+			title={t('versionRow.copyDetails')}
+			onclick={copyDetails}
+		>
+			<Copy size={18} aria-hidden="true" />
+		</button>
 	</div>
 	<p class="settings-description about-description">{t('versionRow.description')}</p>
 	<AffiliationNotice />
-	<div class="about-actions">
+	<div class="about-actions" data-setting="about" tabindex="-1">
 		{#if desktopBuild && (!desktopBuild.testIsolation || desktopBuild.nativeUpdater)}
 			{#await import('../desktop/ui/DesktopUpdate.svelte') then { default: DesktopUpdate }}
 				<DesktopUpdate build={desktopBuild} />
@@ -170,17 +188,25 @@
 			</SettingsItemButton>
 		{/if}
 		<span id={externalHint} hidden>{t('noticeLink.opensInANewTab')}</span>
-		<SettingsItemButton onclick={copyDetails}>
-			<Copy size={18} aria-hidden="true" />{t('versionRow.copyDetails')}
-		</SettingsItemButton>
 	</div>
 </div>
 
 <style>
+	.about-header {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: start;
+		gap: 8px;
+		margin-block-end: 12px;
+	}
+	.about-header > .btn {
+		inline-size: 44px;
+		block-size: 44px;
+	}
 	.build-summary {
 		display: grid;
 		gap: 4px;
-		margin-block-end: 12px;
+		overflow-wrap: anywhere;
 	}
 	.about-actions {
 		display: grid;

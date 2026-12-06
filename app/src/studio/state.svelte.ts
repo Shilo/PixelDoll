@@ -81,6 +81,7 @@ import * as db from '../lib/store/db.ts';
 import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 import type { ExactFittingReceipt } from '../lib/frames/body-fit-record.ts';
 import type { BodySaveChange } from '../lib/frames/body-save.ts';
+import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 import {
 	deletedEntry,
 	lineageOf,
@@ -378,6 +379,7 @@ const sizeNow = (): Size => {
 };
 
 let panel = $state<SheetId>(null);
+let imageEditorIntent = $state.raw<UnifiedEditorIntent>();
 export const createPresentation = $state({ id: '' });
 /** A sheet opened over New character (from More, Connect, Activity...) steps Back to it; its X leaves both. The
  *  creator keeps its draft in formDrafts and the attempt it was presenting. */
@@ -418,6 +420,12 @@ export const ui = $state({
 	} | null,
 	redrawMove: '',
 	moveFormOpen: false,
+	get imageEditorIntent() {
+		return imageEditorIntent;
+	},
+	set imageEditorIntent(intent: UnifiedEditorIntent | undefined) {
+		imageEditorIntent = intent;
+	},
 	get sheet(): SheetId {
 		return panel;
 	},
@@ -2716,6 +2724,7 @@ function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined |
 	// Standalone About has no editable form. Export and a suspended creator still own their work.
 	if (
 		ui.sheetBusy ||
+		ui.imageEditorIntent ||
 		ui.settingsOverlay ||
 		ui.releaseOverlay ||
 		(ui.sheet && !(allowAbout?.() && ui.sheet === 'settings' && !canReturnToCreator()))

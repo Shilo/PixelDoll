@@ -668,20 +668,28 @@ test('Settings About opens a page with build details and copies them', async ({ 
 	expect((await aboutLabel.boundingBox())?.x).toBe(labelX);
 	await expect(settings.getByText('Pre-release', { exact: true })).toBeVisible();
 	const version = await settings.getByText(/^Version \d+\.\d+\.\d+$/).innerText();
+	const summary = settings.locator('.about-header');
+	const editorVersion = await summary.getByText(/^Pixiful \d+\.\d+\.\d+$/).innerText();
 	const repository = 'https://github.com/Shilo/PixelDoll';
 	const source = settings.getByRole('button', { name: 'Open source Shilo/PixelDoll', exact: true });
 	await expect(settings.getByText('Powered by PixelLab.', { exact: true })).toBeVisible();
 	await expect(settings.getByText(/^Dress up your 2D game characters/)).toBeVisible();
 	const commit = settings.getByRole('button', { name: /^View commit [a-f0-9]{7}$/i });
-	const copy = settings.getByRole('button', { name: 'Copy details', exact: true });
+	const copy = summary.getByRole('button', { name: 'Copy details', exact: true });
 	const panelWidth = await settings.locator('.settings-panel').evaluate((panel) => {
 		const style = getComputedStyle(panel);
 		return panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
 	});
-	for (const action of [source, commit, copy]) {
+	for (const action of [source, commit]) {
 		await expect(action).toHaveCSS('border-top-style', 'solid');
 		expect((await action.boundingBox())?.width).toBeCloseTo(panelWidth, 0);
 	}
+	await expect(copy.locator('svg.lucide-copy')).toBeVisible();
+	const copyBounds = (await copy.boundingBox())!;
+	const summaryBounds = (await summary.boundingBox())!;
+	expect(copyBounds.width).toBe(44);
+	expect(copyBounds.height).toBe(44);
+	expect(copyBounds.x + copyBounds.width).toBeCloseTo(summaryBounds.x + summaryBounds.width, 0);
 	const opened = await page.evaluateHandle(() => {
 		const calls: string[][] = [];
 		window.open = (...args) => {
@@ -708,9 +716,17 @@ test('Settings About opens a page with build details and copies them', async ({ 
 			page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'))
 		)
 		.toBe(
-			['PixelDoll', version, 'Pre-release', repository, `${repository}/commit/${hash}`].join('\n')
+			[
+				'PixelDoll',
+				version,
+				'Pre-release',
+				editorVersion,
+				repository,
+				`${repository}/commit/${hash}`
+			].join('\n')
 		);
 	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(copy).toBeInViewport();
 	await expect(source).toBeInViewport();
 	await settings.getByRole('button', { name: 'Back to Settings', exact: true }).click();
 	await expect(about).toBeVisible();
@@ -17155,24 +17171,31 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await artwork.selectOption({ label: 'Walk' });
 	await expect.poll(async () => (await editorStatus()).layer).toBe(swordLayer);
 	const documentMenu = editor.getByRole('button', { name: /^(Document|Main menu): Adventurer/ });
+	await expect(documentMenu.locator('.recovery-badge')).toBeHidden();
+	await expect(editor.getByRole('button', { name: 'View drafts' })).toHaveCount(0);
 	await documentMenu.click();
 	const [frameDownload] = await Promise.all([
 		page.waitForEvent('download'),
-		editor.getByRole('menuitem', { name: 'Download current frame PNG' }).click()
+		editor.getByRole('menuitem', { name: 'Download current frame as PNG' }).click()
 	]);
 	expect(frameDownload.suggestedFilename()).toBe('Adventurer copy - Walk - East - 1.png');
 	const framePng = await decodePngBytes(readFileSync((await frameDownload.path())!));
 	expect(framePng.data.some((value, i) => i % 4 === 3 && value !== 0)).toBe(true);
 	await documentMenu.click();
+	const recoveryRow = editor.getByRole('menuitem', { name: 'Recover work…' });
+	await expect(recoveryRow.locator('.recovery-badge')).toHaveCount(0);
+	await recoveryRow.click();
+	const recovery = editor.getByRole('dialog', { name: 'Recover work' });
+	const stale = recovery.getByRole('radio', { name: /Out of date/ }).first();
+	await stale.check();
+	await expect(recovery.getByRole('button', { name: 'Recover', exact: true })).toBeDisabled();
+	await recovery.getByRole('button', { name: 'Discard…', exact: true }).click();
 	await editor
-		.getByText(/^Discard out-of-date draft/)
-		.first()
+		.getByRole('dialog', { name: 'Discard changes?' })
+		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?' })
-		.getByRole('button', { name: 'Discard' })
-		.click();
-	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+	await recovery.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(recovery).toBeHidden();
 	const walkSwordHashes = (dx: number) =>
 		editor.evaluate(async (node, dx) => {
 			const { translate } = (await import(
@@ -17372,6 +17395,29 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await canvas.press('Control+Shift+z');
 	await expect.poll(async () => (await editorStatus()).undo).toBe('Adjust joint');
 	await expect(save).toHaveAccessibleDescription(draftSaved);
+	// Recoverable artwork stores a bounded preview for the same persisted revision.
+	await expect
+		.poll(() =>
+			page.evaluate(async (id) => {
+				const db = (await import(
+					'/src/lib/store/db.ts' as string
+				)) as typeof import('../../src/lib/store/db.ts');
+				const bucket = await db.get<{ drafts: { preview?: Blob; edits: unknown[] }[] }>(
+					'projects',
+					'dress-unified-frame-editor:' + id
+				);
+				const preview = bucket?.drafts.find(
+					(draft) => draft.edits.length && draft.preview
+				)?.preview;
+				if (!preview) return;
+				const bytes = new DataView(await preview.arrayBuffer());
+				return {
+					type: preview.type,
+					bounded: Math.max(bytes.getUint32(16), bytes.getUint32(20)) <= 192
+				};
+			}, fixture.id)
+		)
+		.toEqual({ type: 'image/png', bounded: true });
 
 	// Native compact chrome leaves the save control reachable at both phone sizes. Use Chromium
 	// touch input so the platform owns real pointer capture during pinch and cancellation.

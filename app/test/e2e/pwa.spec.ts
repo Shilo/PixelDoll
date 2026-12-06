@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
+import { pixifulVersion } from 'pixiful';
 import { enterStudio, equipmentMode } from './immersive-helpers.ts';
 import { pwaServer, testRelease, type TestRelease } from './pwa-test-server.ts';
 
@@ -643,16 +644,45 @@ async function openAbout(page: Page) {
 	return settings;
 }
 
+const cachedPixifulVersion = `${pixifulVersion}-cached`;
+const releaseWithCachedPixiful = (label: string, version: string) =>
+	testRelease(label, version, (files) => {
+		// Give the installed and staged bundles different editor identities without rebuilding the fixture.
+		for (const [path, bytes] of files) {
+			if (!path.startsWith('assets/') || !path.endsWith('.js')) continue;
+			const code = bytes.toString();
+			if (code.includes(pixifulVersion))
+				files.set(path, Buffer.from(code.replaceAll(pixifulVersion, cachedPixifulVersion)));
+		}
+	});
+
 test('one About button checks, retries, tracks a staged update and reloads the verified build', async ({
 	page
 }) => {
-	const a = await testRelease('about-a', '8.8.1'),
+	const a = await releaseWithCachedPixiful('about-a', '8.8.1'),
 		b = await testRelease('about-b', '8.8.2');
 	const server = await pwaServer(a);
 	try {
 		await openInstalled(page, server.url, a);
 		const settings = await openAbout(page);
 		const panel = settings.locator('[data-setting="about"]');
+		const summary = settings.locator('.about-header');
+		const pixiful = summary.getByText(/^Pixiful /);
+		const editorVersion = `Pixiful ${cachedPixifulVersion}`;
+		await expect(pixiful).toHaveText(editorVersion);
+		const copy = summary.getByRole('button', { name: 'Copy details', exact: true });
+		await expect(copy.locator('svg.lucide-copy')).toBeVisible();
+		await expect(copy).toHaveText('');
+		await expect(settings.getByRole('button', { name: 'Copy details', exact: true })).toHaveCount(
+			1
+		);
+		await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+			origin: new URL(server.url).origin
+		});
+		await copy.click();
+		await expect
+			.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+			.toContain(editorVersion);
 		const action = panel.getByRole('button').first();
 		const leadingIcon = (name: string) => action.locator(`:scope > svg.lucide-${name}:first-child`);
 		const notice = page.locator('.bu-toast').filter({ hasText: 'Update to v8.8.2' });
@@ -663,7 +693,7 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		await search.fill('check for updates');
 		await settings.getByRole('button', { name: 'About About', exact: true }).click();
 		await expect(action).toBeFocused();
-		await expect(panel.getByRole('button')).toHaveCount(5);
+		await expect(panel.getByRole('button')).toHaveCount(4);
 		await expect(panel.getByRole('button').nth(1)).toHaveAccessibleName(/^What's new/);
 		await expect(panel.getByRole('button').nth(2)).toHaveAccessibleName(/^Open source/);
 
@@ -690,6 +720,7 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		await expect(action).toHaveAccessibleDescription('Getting version 8.8.2 ready…');
 		await expect(notice).toHaveCount(0);
 		await expectLoadedBuild(page, a);
+		await expect(pixiful).toHaveText(editorVersion);
 		download.release();
 		await expect(action).toHaveAccessibleName('Update to v8.8.2');
 		await expect(leadingIcon('download')).toBeVisible();
@@ -728,7 +759,8 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		await expect.poll(() => controllerBuild(page)).toBe(b.release.build);
 		await openAbout(page);
 		await expect(action).toHaveAccessibleDescription("You're up to date.");
-		await expect(panel.getByText('Version 8.8.2', { exact: true })).toBeVisible();
+		await expect(summary.getByText('Version 8.8.2', { exact: true })).toBeVisible();
+		await expect(pixiful).toHaveText(`Pixiful ${pixifulVersion}`);
 		await expect(notice).toHaveCount(0);
 		await page.evaluate(() => localStorage.setItem('pixeldoll.theme', 'light'));
 		await page.setViewportSize({ width: 390, height: 844 });
@@ -736,9 +768,111 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		await openAbout(page);
 		await expect(action).toHaveAccessibleDescription("You're up to date.");
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+		await expect(copy).toBeInViewport();
+		await expect(pixiful).toHaveText(`Pixiful ${pixifulVersion}`);
 		await expect(action).toBeInViewport();
 		await expect(leadingIcon('refresh-cw')).toBeVisible();
 	} finally {
+		await server.close();
+	}
+});
+
+test('a PixelDoll update keeps another tab’s cached Pixiful editor and artwork open', async ({
+	page,
+	context
+}) => {
+	const installed = await releaseWithCachedPixiful('editor-cached', '9.9.1');
+	const updated = await testRelease('editor-updated', '9.9.2');
+	const server = await pwaServer(installed);
+	const openEditor = async () => {
+		await enterStudio(page);
+		await equipmentMode(page, 'Moves');
+		await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+		const details = page.locator('dialog[open]').filter({
+			has: page.getByRole('heading', { name: 'Walk', exact: true })
+		});
+		await details.getByRole('heading', { name: 'Frames & quality', exact: true }).click();
+		await details.getByRole('button', { name: 'Edit body frames', exact: true }).click();
+		const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
+		await expect(editor.getByRole('application')).toBeVisible();
+		return editor;
+	};
+	const openEditorHelp = async (editor: Locator) => {
+		await editor.locator('.doc-btn').click();
+		await editor.getByRole('menuitem', { name: 'Help', exact: true }).click();
+		return editor.getByRole('menu', { name: 'Help', exact: true }).locator('.menu-note');
+	};
+	const other = await context.newPage();
+	try {
+		await openInstalled(page, server.url, installed);
+		await enterStudio(page);
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+		await expect(page.locator('h1')).toHaveText('Adventurer copy');
+
+		await context.setOffline(true);
+		await page.reload();
+		const editor = await openEditor();
+		const edit = await editor.evaluate(async (node) => {
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
+			const { target, sessionId } = controller.getState();
+			const cel = controller.readCel(target);
+			const byte = cel?.data.findIndex((value, index) => index % 4 === 3 && value !== 0) ?? -1;
+			if (!cel || byte < 0) throw new Error('Expected a painted pixel in the editable body cel.');
+			const pixel = byte >> 2;
+			const result = controller.execute({
+				type: 'write',
+				cels: [
+					{
+						...target,
+						x: cel.x + (pixel % cel.width),
+						y: cel.y + Math.floor(pixel / cel.width),
+						width: 1,
+						height: 1,
+						data: new Uint8Array(4)
+					}
+				]
+			});
+			return { sessionId, byte, result };
+		});
+		expect(edit.result).toMatchObject({ ok: true, changed: true });
+		const help = await openEditorHelp(editor);
+		await expect(help).toHaveText(`Pixiful ${cachedPixifulVersion}`);
+		await context.setOffline(false);
+
+		await other.goto(server.url);
+		await expectLoadedBuild(other, installed);
+		const settings = await openAbout(other);
+		server.deploy(updated);
+		await settings.getByRole('button', { name: 'Check for updates', exact: true }).press('Enter');
+		await settings.getByRole('button', { name: 'Update to v9.9.2', exact: true }).click();
+		await expectLoadedBuild(other, updated);
+		await expectLoadedBuild(page, installed);
+		await expect(help).toHaveText(`Pixiful ${cachedPixifulVersion}`);
+		const afterUpdate = await editor.evaluate(async (node, byte) => {
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
+			const { sessionId, dirty, target } = controller.getState();
+			return {
+				sessionId,
+				dirty,
+				alpha: controller.readCel(target)?.data[byte],
+				undo: controller.undo()
+			};
+		}, edit.byte);
+		expect(afterUpdate).toMatchObject({
+			sessionId: edit.sessionId,
+			dirty: true,
+			alpha: 0,
+			undo: { ok: true, changed: true }
+		});
+
+		await page.reload();
+		await expectLoadedBuild(page, updated);
+		await expect(await openEditorHelp(await openEditor())).toHaveText(`Pixiful ${pixifulVersion}`);
+	} finally {
+		await context.setOffline(false);
+		await other.close();
 		await server.close();
 	}
 });

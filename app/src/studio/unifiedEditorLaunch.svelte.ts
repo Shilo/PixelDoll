@@ -13,7 +13,7 @@ import type { DirectionName, Item, Preset, Project, RigDirection } from '../lib/
 import type { StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
-import { bodyEditorEnabled, doc, store } from './state.svelte.ts';
+import { bodyEditorEnabled, doc, store, ui } from './state.svelte.ts';
 
 export function canLaunchUnifiedEditor({
 	projectId,
@@ -29,10 +29,9 @@ export function canLaunchUnifiedEditor({
 	);
 }
 
-let activeIntent = $state.raw<UnifiedEditorIntent>();
 export const unifiedEditorLaunch = {
 	get intent() {
-		return activeIntent;
+		return ui.imageEditorIntent;
 	}
 };
 let returnContext:
@@ -47,19 +46,19 @@ export function launchUnifiedEditor(
 	trigger?: HTMLElement,
 	onReturn?: () => void
 ) {
-	if (!canLaunchUnifiedEditor(intent) || activeIntent) return false;
+	if (!canLaunchUnifiedEditor(intent) || ui.imageEditorIntent) return false;
 	returnContext = { trigger: trigger ?? openingTrigger(), onReturn };
-	activeIntent = intent;
+	ui.imageEditorIntent = intent;
 	return true;
 }
 
 export function closeUnifiedEditor() {
 	const context = returnContext;
 	returnContext = undefined;
-	activeIntent = undefined;
+	ui.imageEditorIntent = undefined;
 	void tick().then(() => {
 		context?.onReturn?.();
-		if (context && !activeIntent) restoreTrigger(context.trigger);
+		if (context && !ui.imageEditorIntent) restoreTrigger(context.trigger);
 	});
 }
 
