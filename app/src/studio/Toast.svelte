@@ -158,6 +158,18 @@
 	const showCloudReminder = $derived(
 		cloudReminder && !ui.toast && !updateNotice.visible && !hidden && place.height >= 84
 	);
+	let cloudReminderScrolls = $state(false);
+	$effect(() => {
+		const region = host;
+		const notice = showCloudReminder && region?.querySelector('.cloud-reminder');
+		if (!region || !notice) return;
+		const measure = () => (cloudReminderScrolls = region.scrollHeight > region.clientHeight);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(region);
+		observer.observe(notice);
+		return () => observer.disconnect();
+	});
 	onDestroy(() => {
 		resumeToast('pointer');
 		resumeToast('focus');
@@ -174,7 +186,8 @@
 	<div
 		class="toast bu-toast-region"
 		class:toast-controls-only={typeof ui.toast === 'function' && !showUpdate}
-		class:cloud-reminder-controls-only={showCloudReminder}
+		class:cloud-reminder-region={showCloudReminder}
+		class:cloud-reminder-controls-only={showCloudReminder && !cloudReminderScrolls}
 		data-placement="top"
 		style:--bu-toast-top="{place.top}px"
 		style:--bu-toast-center="{place.center}px"
@@ -248,10 +261,12 @@
 {/if}
 
 <style>
-	.cloud-reminder-controls-only {
+	.cloud-reminder-controls-only,
+	:global(.studio-app:has(.scene-zoom)) .cloud-reminder-region {
 		pointer-events: none;
 	}
-	.cloud-reminder-controls-only :global(button) {
+	.cloud-reminder-controls-only :global(button),
+	:global(.studio-app:has(.scene-zoom)) .cloud-reminder-region :global(button) {
 		pointer-events: auto;
 	}
 	.toast:has(:global(.backup-notice-actions)) {

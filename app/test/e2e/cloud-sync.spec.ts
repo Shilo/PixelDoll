@@ -859,6 +859,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 			await page.setViewportSize(viewport);
 			for (const name of ['Cloud Sync', 'Download backup', 'Don’t remind', 'Remind me later']) {
 				const action = notice.getByRole('button', { name, exact: true });
+				await expect(action).toBeInViewport({ ratio: 1 });
 				await action.click({ trial: true });
 			}
 			const alignment = await notice.locator('.backup-notice-actions').evaluate((row) => {
@@ -891,6 +892,13 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 				await (await import(path)).selectLanguage(id);
 			}, locale);
 		await selectLocale('es');
+		const region = page.locator('.bu-toast-region').filter({ has: notice });
+		await expect
+			.poll(() => region.evaluate((el) => el.scrollHeight - el.clientHeight))
+			.toBeGreaterThan(0);
+		await region.hover({ position: { x: 24, y: 24 } });
+		await page.mouse.wheel(0, 200);
+		await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 		for (const name of [
 			'Sincronización en la nube',
 			'Descargar copia',

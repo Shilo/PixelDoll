@@ -44,11 +44,7 @@ Welcome page and the unmerged hint-card attempt on `t3/quickstart-onboarding` (c
 
 The existing Studio toast region offers Cloud Sync when there is at least one saved, user-owned character and an
 available provider. It covers both Characters and Customize Preview, including a reload that restores the open
-character. Ordinary toasts and open dialogs take priority. The reminder has no timeout. Opening Cloud Sync settings
-keeps the reminder eligible. After a sign-in return, the app waits for the next launch before offering setup again.
-**Not now** defers it until the next launch after 24 hours, and **Don’t remind me** can be reversed in
-**Settings → Cloud Sync**. The bundled demo alone never triggers a reminder. When the translated text exceeds the
-space above the stage controls, the toast scrolls so its actions stay reachable.
+character. Ordinary toasts and open dialogs take priority. The reminder has no timeout. Its primary **Cloud Sync** action opens Settings and hides the reminder for the current tab until the next launch. **Download backup** saves a ZIP and leaves the reminder open. The close button snoozes the reminder for 24 hours and until the next launch. **Don’t remind** can be reversed in **Settings → Cloud Sync**. The bundled demo alone never triggers a reminder. When the available stage space is short, the reminder scrolls so its actions stay reachable.
 
 ## How it is built
 

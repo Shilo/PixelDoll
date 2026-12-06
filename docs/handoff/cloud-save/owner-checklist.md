@@ -199,7 +199,14 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 - [x] Rerun the current Chromium, Firefox and mixed-browser Cloud Sync matrix after rollout. All 27 cases passed with provider fixtures.
 - [x] Repeat the live Drive resumable upload from the deployed origin with the spare test profile. Edge read the upload session `Location` and the 308 probe `Range`, resumed a 6 MiB file, and verified the downloaded SHA-256 digest. The synthetic file was moved to Trash.
 - Safari and installed iOS are support targets. Physical-device verification remains open because no Mac or iOS device is available. [Later card](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330218841)
-- [x] Obtain owner sign-off and roll out Google Drive and GitHub. Obtain Dropbox approval before adding it to the public configuration.
+- [x] Obtain owner sign-off and roll out Google Drive and GitHub. Show Dropbox using development access while production approval is pending.
+
+#### Remaining production qualification
+
+- [ ] Verify the deployed Google Drive recovery UI in Edge. Recover a deleted character and a deleted item or State in a disposable account, then verify the result and artwork on a second profile.
+- [ ] Clear site data in a disposable profile and restore both the current library and a prior version from the public site. Check the character count and artwork, and confirm the restore reaches another profile.
+- [ ] Repeat Dropbox sign-in, sync, and recovery with a fresh eligible account after production approval.
+- [ ] Test the installed Android web app’s sign-in return and sync with desktop. Repeat on Safari and installed iOS when hardware is available. Keep the Windows WebKit artwork failures separate from Apple hardware qualification.
 
 #### Multi-device release test matrix
 
@@ -282,8 +289,6 @@ Each prints a sign-in URL: open it in a private window, sign in with the spare a
 
 ## Before the final release
 
-- Finish initializing a disposable Drive destination on one device before connecting the second. In a separate disposable destination, try simultaneous first sync. If Drive creates separate folders, leave both intact and verify recovery after they appear in listings.
-- Confirm that the installed PixelDoll desktop app keeps provider sign-in and GitHub publishing unavailable after the browser pilot values are configured. The phone test above uses the browser or installed web app.
-- Clear site data in a disposable browser profile. Reconnect from the empty Characters library and verify the restored library and version history. Test a missing GitHub library as both a writer and a reader. The writer confirms the named repository before rebuilding. The reader can retry or disconnect.
-- Keep Google Drive on the Standard Tier and check the project's quota dashboard. Google lists Standard Tier as free and gives April 1, 2027 as the Scaled Tier billing start date. [Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
+- [x] Verify simultaneous first sync in disposable Drive destinations, Windows desktop gating, and missing GitHub library behavior for writers and readers. See the pilot results above.
+- [ ] Keep Google Drive on the Standard Tier and check the project's quota dashboard. Google lists Standard Tier as free and gives April 1, 2027 as the Scaled Tier billing start date. [Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
 - [x] Verify a resumable Drive upload over 5 MiB from the deployed origin in the disposable Drive account. Confirm the browser reads the session `Location` and resume `Range` headers and recovers the exact bytes. [Drive resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads#resume-upload)
