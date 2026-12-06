@@ -118,11 +118,17 @@ export interface Plan {
 	maximum: number;
 	tier: number;
 	price: Record<string, Json>;
+	/** Inputs that decide the paid work beyond its price. The quote hashes them with the price. */
+	binding: unknown;
 	admit?: () => void;
 	start: (start: Start) => Promise<void>;
 }
 
-export type Planned = ({ plan: Plan } | { blocked: Record<string, Json> }) & ModelGuidanceInputs;
+/** unacceptedWarnings: the plan is priced but needs acceptWarnings before it can start. */
+export type Planned = (
+	{ plan: Plan; unacceptedWarnings?: boolean } | { blocked: Record<string, Json> }
+) &
+	ModelGuidanceInputs;
 export const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const warningsOf = (warnings: PreflightWarning[]) =>
 	warnings.map((warning) => ({ id: warning.id, text: warning.message }));
@@ -221,8 +227,9 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 		warnings,
 		errors
 	};
-	if (errors.length || (warnings.length && args.acceptWarnings !== true)) return { blocked: price };
+	if (errors.length) return { blocked: price };
 	return {
+		unacceptedWarnings: warnings.length > 0 && args.acceptWarnings !== true,
 		plan: {
 			kind: 'character',
 			name: spec.name,
@@ -231,6 +238,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 			maximum: quote.maxGens,
 			tier: 0,
 			price,
+			binding: { ...spec, seed: null },
 			start: ({ receipt }) =>
 				startCreate({ ...spec, projectId: receipt.characterId, activityScope: receipt.activityId })
 		}
@@ -297,6 +305,7 @@ export async function itemPlan(args: Args): Promise<Planned> {
 			maximum: gens,
 			tier: minimumTier,
 			price,
+			binding: { characterId: id, input, rig: manifest.rig, standingInputs },
 			async start({ receipt, revision, setTarget }) {
 				const draft = await startItem(input, {
 					projectId: id,
@@ -516,24 +525,6 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	if (selectedSource) {
 		price.startFrom = { clip: selectedSource.clip, cell: selectedSource.cell };
 		price.startingJointChecks = spec.approvedStartChecks;
-		const approval = await sha256(
-			stableStringify({
-				characterId,
-				version,
-				startFrom,
-				description,
-				motionAction: spec.action,
-				animation: spec.animation,
-				startChecks: spec.approvedStartChecks,
-				appearance: spec.appearance,
-				price
-			})
-		);
-		if (args.dryRun !== true && !args.expectedQuote)
-			throw new AgentError('Run a dry run and pass its quote as expectedQuote.');
-		if (args.dryRun !== true && args.expectedQuote !== approval)
-			throw new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'busy');
-		price.quote = approval;
 	}
 	const moveMotionModel =
 		model === 'skeleton-v3' && !fixedPoses(spec)
@@ -541,11 +532,10 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 				? ('skeleton-v3' as const)
 				: ('pixminimax' as const)
 			: undefined;
-	if (warnings.length && args.acceptWarnings !== true)
-		return { blocked: price, modelOptions, moveMotionModel };
 	return {
 		modelOptions,
 		moveMotionModel,
+		unacceptedWarnings: warnings.length > 0 && args.acceptWarnings !== true,
 		plan: {
 			kind: 'move',
 			characterId,
@@ -558,6 +548,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			maximum,
 			tier: minimumTier,
 			price,
+			binding: { characterId, version, spec: { ...spec, seed: null } },
 			admit: requireMoveWorkAvailable,
 			async start({ receipt }) {
 				const now = await db.get<StoredProject>('projects', characterId);
@@ -618,7 +609,8 @@ async function prepareEquipmentQuote(args: Args) {
 		methods: offer.methods,
 		warnings: offer.poseIssues
 	};
-	const quote = await sha256(
+	// Binds the offered batches; the seeds are fresh per run.
+	const offerHash = await sha256(
 		stableStringify({ price, specs: offer.specs, unposed: offer.unposed })
 	);
 	requireMoveWorkAvailable();
@@ -626,7 +618,8 @@ async function prepareEquipmentQuote(args: Args) {
 		manifest,
 		item,
 		specs: offer.specs,
-		price: { ...price, unposed: offer.unposed.map(displayNestedMessage), quote }
+		offerHash,
+		price: { ...price, unposed: offer.unposed.map(displayNestedMessage) }
 	};
 }
 
@@ -637,14 +630,10 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 		throw new AgentError(
 			'Use a new UUID v4 requestId to pose equipment. Repeat the same ID to recover its receipt.'
 		);
-	if (!dryRun && !args.expectedQuote)
-		throw new AgentError('Run a dry run and pass its quote as expectedQuote.');
-	const { manifest, item, specs, price } = await prepareEquipmentQuote(args);
-	const { characterId, moveId, itemId, quote } = price;
-	if (!dryRun && args.expectedQuote !== quote)
-		throw new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'busy');
-	if (!dryRun && price.warnings.length && args.acceptWarnings !== true) return { blocked: price };
+	const { manifest, item, specs, offerHash, price } = await prepareEquipmentQuote(args);
+	const { characterId, moveId, itemId } = price;
 	return {
+		unacceptedWarnings: price.warnings.length > 0 && args.acceptWarnings !== true,
 		plan: {
 			kind: 'equipment',
 			characterId,
@@ -660,6 +649,7 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 			maximum: price.generations,
 			tier: price.minimumTier,
 			price,
+			binding: offerHash,
 			admit: requireMoveWorkAvailable,
 			async start({ receipt }) {
 				const current = await prepareEquipmentQuote(args).catch((error: unknown) => {
@@ -670,7 +660,7 @@ export async function equipmentPlan(args: Args): Promise<Planned> {
 						throw new WorkAdmissionError('move_changed', 'busy');
 					throw error;
 				});
-				if (current.price.quote !== quote) throw new WorkAdmissionError('move_changed', 'busy');
+				if (current.offerHash !== offerHash) throw new WorkAdmissionError('move_changed', 'busy');
 				for (const spec of specs) {
 					requireMoveWorkAvailable();
 					if (pendingMoves(characterId).some((move) => move.id === moveId)) throw changed();

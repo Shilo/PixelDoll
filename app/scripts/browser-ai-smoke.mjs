@@ -102,7 +102,8 @@ try {
 		assert.match(quote.data.modelGuidance.approval, /each paid call/);
 		const requested = page.webmcp.callTool('create_character', {
 			details: 'A green knight with short dark hair',
-			acceptWarnings: true
+			acceptWarnings: true,
+			expectedQuote: quote.data.quote
 		});
 		const dialog = page.getByRole('alertdialog', { name: 'Approve this PixelLab request?' });
 		await dialog.getByRole('button', { name: /^Approve/ }).waitFor();

@@ -61,6 +61,7 @@ import {
 } from './ledger.ts';
 import { characterPlan, equipmentPlan, itemPlan, movePlan, type Planned } from './plans.ts';
 import { modelGuidance } from './modelGuidance.ts';
+import { planQuote } from './quote.ts';
 
 import {
 	AutomaticGrant,
@@ -88,6 +89,8 @@ type Session = {
 const sessions = new Map<string, Session>();
 const active = new Set<string>();
 const RECEIPTS = 'studio-paid-receipts';
+const paidStart = (singleUse: boolean) =>
+	`dryRun, then ${singleUse ? '' : 'request_budget, then '}start with expectedQuote and a fresh UUID v4 requestId, then get_activity.`;
 const rateUsd = (generations: number) =>
 	usdOf(generations, planRate(accountTier(app.balance) ?? 1));
 
@@ -691,7 +694,7 @@ function handler(
 	kind: Receipt['kind'],
 	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned
 ): ToolHandler {
-	return async (args, signal, session) => {
+	return async (args, signal, session): Promise<ToolResult> => {
 		checkAbort(signal);
 		const id = session;
 		const singleUse = isBrowserToolSession(id);
@@ -710,6 +713,14 @@ function handler(
 				verifyReplay(earlier, owner, fingerprint);
 				return startView(key, earlier, scope);
 			}
+			if (typeof args.expectedQuote !== 'string' || !args.expectedQuote)
+				return {
+					data: {
+						started: false,
+						status: 'quote_required',
+						nextAction: `Paid work starts only from a reviewed quote: ${paidStart(singleUse)}`
+					}
+				};
 		}
 		if (!paidStudioReady())
 			throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
@@ -728,13 +739,16 @@ function handler(
 				}
 			};
 		const { plan } = result;
+		if (!Number.isFinite(plan.maximum) || plan.maximum <= 0)
+			throw new AgentError('A maximum generation estimate is unavailable for this work.', 'budget');
+		const quote = await planQuote(plan);
+		checkAbort(signal);
 		const price = {
 			...plan.price,
 			maxGenerations: plan.maximum,
-			approxMaxUsd: rateUsd(plan.maximum)
+			approxMaxUsd: rateUsd(plan.maximum),
+			quote
 		};
-		if (!Number.isFinite(plan.maximum) || plan.maximum <= 0)
-			throw new AgentError('A maximum generation estimate is unavailable for this work.', 'budget');
 		if (dryRun)
 			return {
 				data: {
@@ -744,6 +758,18 @@ function handler(
 					modelGuidance: modelGuidance(kind, plan.price, singleUse, result)
 				}
 			};
+		// Compare before preflight, approval or reservation: a stale quote must not touch the budget.
+		if (args.expectedQuote !== quote)
+			return {
+				data: {
+					started: false,
+					status: 'quote_changed',
+					...price,
+					nextAction:
+						'The plan or price changed since the dry run. Review the new quote, then start again with it as expectedQuote.'
+				}
+			};
+		if (result.unacceptedWarnings) return { data: { started: false, ...price } };
 		preflight(plan.tier);
 		let grant = scope?.grant;
 		if (singleUse) {

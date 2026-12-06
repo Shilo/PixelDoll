@@ -1,4 +1,3 @@
-import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';
 import { loadProject } from '../../../lib/store/project.ts';
 import { characterLooks } from '../../appearanceDescription.ts';
@@ -59,12 +58,7 @@ export async function setupRigPlan(
 		throw error;
 	}
 	const [inputs, approvedArtwork] = await Promise.all([setupInputs(prepared), setupArtwork(rec)]);
-	const quote = await sha256(
-		stableStringify({ characterId, approvedArtwork, inputs, looks, maximum })
-	);
 	admit();
-	if (args.dryRun !== true && args.expectedQuote !== quote)
-		throw new AgentError('Run a fresh dry run and pass its quote as expectedQuote.', 'not_ready');
 	return {
 		plan: {
 			kind: 'setup',
@@ -74,7 +68,6 @@ export async function setupRigPlan(
 			maximum,
 			tier: 0,
 			price: {
-				quote,
 				characterId,
 				standingClipId: prepared.restAnim,
 				reconnect: prepared.reconnect,
@@ -82,6 +75,7 @@ export async function setupRigPlan(
 				framesForMeasurement: prepared.frames.size,
 				warnings: prepared.warnings
 			},
+			binding: { characterId, approvedArtwork, inputs, looks },
 			admit,
 			start: async ({ receipt }) => {
 				admit();

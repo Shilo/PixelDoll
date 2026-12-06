@@ -1,5 +1,4 @@
 import { requireSlot } from '../../../lib/items/slots.ts';
-import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { live, queue } from '../../../lib/pixellab/queue.ts';
 import { message } from '../../../lib/message.ts';
 import { nameFrom } from '../../model.ts';
@@ -105,6 +104,7 @@ export async function variationPlan(args: Args): Promise<Planned> {
 			maximum: quote.gens,
 			tier: quote.tier,
 			price,
+			binding: { characterId, name, slot, prompt, count, quote },
 			async start({ receipt }) {
 				// The receipt already identifies the batch if the renderer exits during admission.
 				const started = await startItemVariations(
@@ -145,9 +145,6 @@ export async function finishPlan(args: Args): Promise<Planned> {
 		throw new AgentError('The finish cost is not available yet. Check get_activity.', 'busy');
 	if (offer.gens <= 0)
 		throw new AgentError('This look is free to keep. Use accept_try_on_candidate.', 'unsupported');
-	const dryRun = args.dryRun === true;
-	const quote = await sha256(stableStringify({ characterId, batchId, candidateId, offer }));
-	if (!dryRun && args.expectedQuote !== quote) throw changed();
 	return {
 		plan: {
 			kind: 'variationFinish',
@@ -164,11 +161,11 @@ export async function finishPlan(args: Args): Promise<Planned> {
 			price: {
 				batchId,
 				candidateId,
-				quote,
 				generations: offer.gens,
 				frames: offer.frames,
 				minimumTier: offer.tier
 			},
+			binding: { characterId, batchId, candidateId, offer },
 			async start({ receipt }) {
 				const finished = await finishItemVariation(batchId, candidateId, offer, undefined, {
 					activityScope: receipt.activityId,
