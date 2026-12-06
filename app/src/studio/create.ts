@@ -45,7 +45,13 @@ import type { ImageReference } from '../lib/image/reference.ts';
 import { sha256, stableStringify } from '../lib/image/hash.ts';
 import { encodePngBytes } from '../lib/image/pngraw.ts';
 import * as db from '../lib/store/db.ts';
-import { loadProject, readStoredImage, type StoredProject } from '../lib/store/project.ts';
+import {
+	keptMoveReceiptKey,
+	loadProject,
+	readStoredImage,
+	type KeptMoveReceipt,
+	type StoredProject
+} from '../lib/store/project.ts';
 import { sameClipName, withClipWriteLock } from './clipName.ts';
 import { stateAttempts } from './stateRecovery.ts';
 import {
@@ -6307,7 +6313,7 @@ async function addBodyClip(
 	};
 	// R6 P1-5: `fresh` was read before ~30 cell writes; graft only what this clip changed onto the CURRENT record in one
 	// transaction, so an item accepted or an outfit autosaved meanwhile survives.
-	await db.update<StoredProject>('projects', projectId, (cur) => {
+	const saveBody = (cur: StoredProject | undefined) => {
 		if (!cur) throw new Error(`project ${projectId} vanished`);
 		if (moveRigVersion(cur) !== version || sourceChanged(cur))
 			throw new LocalizedError(
@@ -6336,15 +6342,23 @@ async function addBodyClip(
 				id: intent.id,
 				originalRigVersion: intent.rigVersion,
 				bodyRigVersion: moveRigVersion(cur),
-				specHash: receiptSpecHash!,
-				...(keep &&
-					spec.activityScope?.startsWith('paid:') && {
-						kept: { activityId: spec.activityScope, moveId: spec.id, reviewId: keep.qaHash }
-					})
+				specHash: receiptSpecHash!
 			};
 		cur.savedAt = new Date().toISOString();
 		return cur;
-	});
+	};
+	const kept =
+		keep && spec.activityScope?.startsWith('paid:')
+			? {
+					key: keptMoveReceiptKey(spec.activityScope),
+					record: {
+						characterId: projectId,
+						moveId: spec.id,
+						reviewId: keep.qaHash
+					} satisfies KeptMoveReceipt
+				}
+			: undefined;
+	await db.update('projects', projectId, saveBody, [], kept && (() => kept));
 }
 
 const changedMoveCandidate = () =>

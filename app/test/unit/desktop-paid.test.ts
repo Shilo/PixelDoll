@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
+import { keptMoveReceiptKey } from '../../src/lib/store/project.ts';
 import { message } from '../../src/lib/message.ts';
 import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
 import {
@@ -519,10 +520,11 @@ describe('desktop paid tools', () => {
 					jobs: []
 				}
 			];
-			fixture.records.set(args.characterId, {
-				moveRecovery: {
-					kept: { activityId: args.activityId, moveId: spec.id, reviewId: args.reviewId }
-				}
+			fixture.records.delete(args.characterId);
+			fixture.records.set(keptMoveReceiptKey(args.activityId), {
+				characterId: args.characterId,
+				moveId: spec.id,
+				reviewId: args.reviewId
 			});
 		});
 		await expect(paidTools.keep_stopped_move(args, signal(), 'client-a')).resolves.toMatchObject({

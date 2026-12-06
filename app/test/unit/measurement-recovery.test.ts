@@ -400,10 +400,22 @@ async function fixture(
 	});
 	vi.spyOn(db, 'get').mockImplementation(async () => structuredClone(saved));
 	vi.spyOn(db, 'getBlob').mockImplementation(async (h) => blobs.get(h));
+	const publishedReceipts = new Map<string, unknown>();
 	const put = vi.spyOn(db, 'put').mockResolvedValue(undefined),
-		update = vi.spyOn(db, 'update').mockImplementation(async (_s, _id, fn) => {
-			saved = fn(structuredClone(saved)) as projects.StoredProject;
-		});
+		update = vi
+			.spyOn(db, 'update')
+			.mockImplementation(async (_s, _id, fn, ...options: unknown[]) => {
+				const previous = structuredClone(saved);
+				const preserve = options[1] as
+					| ((
+							previous: projects.StoredProject,
+							related: unknown[]
+					  ) => { key: string; record: unknown } | undefined)
+					| undefined;
+				const archived = preserve?.(previous, []);
+				saved = fn(previous) as projects.StoredProject;
+				if (archived) publishedReceipts.set(archived.key, archived.record);
+			});
 	return {
 		spec,
 		q,
@@ -418,6 +430,7 @@ async function fixture(
 		enqueue,
 		put,
 		update,
+		publishedReceipts,
 		bad: () => {
 			bad = true;
 		},
@@ -2309,8 +2322,8 @@ test('a managed walk whose paid motion sent back a standing that is not ours res
 	}
 	expect(access).not.toHaveBeenCalled();
 	expect(warned.enqueue).not.toHaveBeenCalled();
-	expect(warned.saved().moveRecovery?.kept).toEqual({
-		activityId: activityScope,
+	expect(warned.publishedReceipts.get(projects.keptMoveReceiptKey(activityScope))).toEqual({
+		characterId: 'rig-recover',
 		moveId: warned.spec.id,
 		reviewId: recovery.keep!.qaHash
 	});

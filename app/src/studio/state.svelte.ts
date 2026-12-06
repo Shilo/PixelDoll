@@ -7569,13 +7569,15 @@ function storeMove(record = moveRecord) {
 export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 	if (hmrReloading || !specs.length) return;
 	if (reportEditRecovery()) return;
-	if (queue.role === 'follower') {
+	const ownsQueue = () => {
+		if (queue.role !== 'follower') return true;
 		toast(ownerGuidance(displayMessage(message('state.manageMovesInOtherTab'))), {
 			tone: 'warning',
 			report: false
 		});
-		return;
-	}
+		return false;
+	};
+	if (!ownsQueue()) return;
 	await duringCharacterEdit(async () => {
 		if (specs.some((spec) => !spec.itemsOnly && spec.appearance === undefined)) {
 			const rec = await db.get<StoredProject>('projects', projectId);
@@ -7589,6 +7591,7 @@ export async function queueMoves(projectId: string, specs: MoveSpec[]) {
 		if (moveDismissal) await moveDismissal.catch(() => {}); // the dismissal caller handles its write error
 		// A cached recovery must finish before an independently requested Move enters the paid queue.
 		while (cachedMoveRun) await cachedMoveRun;
+		if (hmrReloading || !ownsQueue()) return;
 		const added = specs.map((spec) => {
 			const entry = $state<QueuedMove>({ projectId, spec });
 			localQueuedMoves.add(entry);

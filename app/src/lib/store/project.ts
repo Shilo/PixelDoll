@@ -21,6 +21,13 @@ import { stableStringify } from '../image/hash.ts';
 import { retainItemMoves } from '../rig/moves.ts';
 import { RECENTLY_DELETED_PREFIX } from './recently-deleted.ts';
 
+export const keptMoveReceiptKey = (activityId: string) => `studio-kept-move:${activityId}`;
+export interface KeptMoveReceipt {
+	characterId: string;
+	moveId: string;
+	reviewId: string;
+}
+
 export interface StoredProject {
 	id: string;
 	savedAt: string;
@@ -48,7 +55,6 @@ export interface StoredProject {
 		originalRigVersion: string;
 		bodyRigVersion: string;
 		specHash: string;
-		kept?: { activityId: string; moveId: string; reviewId: string };
 	}; // internal atomic body-publication receipt; never exported
 	manifest: Manifest;
 	skeletons?: Record<string, Skeleton>; // cell key -> keypoints (mirrored cells flipped)

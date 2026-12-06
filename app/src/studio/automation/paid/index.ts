@@ -17,7 +17,11 @@ import {
 	isDesktop
 } from '../../../lib/renderer.ts';
 import * as db from '../../../lib/store/db.ts';
-import type { StoredProject } from '../../../lib/store/project.ts';
+import {
+	keptMoveReceiptKey,
+	type KeptMoveReceipt,
+	type StoredProject
+} from '../../../lib/store/project.ts';
 import { shopCandidateKey } from '../../../lib/store/shop-batches.ts';
 import { hasCompleteCells } from '../../../lib/dress/dress.ts';
 import type { DirectionName } from '../../../lib/store/manifest.ts';
@@ -27,8 +31,10 @@ import {
 	gens,
 	moving,
 	paidStudioReady,
-	settingUp
+	settingUp,
+	stoppedMove
 } from '../../state.svelte.ts';
+import { jobError } from '../jobError.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -363,10 +369,16 @@ async function observed(receipt: StoredReceipt, finishedHere: boolean, jobs: rea
 	};
 	if (terminal(receipt.outcome) && !discardedVariation(receipt)) return { ...receipt, ...charge };
 	const { characterId, activityId, kind, moveId } = receipt;
+	if (kind === 'move') {
+		const kept = await db.get<KeptMoveReceipt>('projects', keptMoveReceiptKey(activityId));
+		if (
+			kept?.characterId === characterId &&
+			kept.moveId === moveId &&
+			/^[a-f0-9]{64}$/.test(kept.reviewId)
+		)
+			return { ...receipt, ...charge, outcome: 'saved' as const, keptReviewId: kept.reviewId };
+	}
 	const rec = await db.get<StoredProject>('projects', characterId);
-	const kept = rec?.moveRecovery?.kept;
-	if (kind === 'move' && kept?.activityId === activityId && kept.moveId === moveId)
-		return { ...receipt, ...charge, outcome: 'saved' as const, keptReviewId: kept.reviewId };
 	const m = rec?.manifest;
 	const draft =
 		kind === 'item'
@@ -981,10 +993,12 @@ export const paidTools = {
 		if (!/^[a-f0-9]{64}$/.test(reviewId))
 			throw new AgentError('Pass reviewId from review_stopped_move.');
 		const latest = requireReceipt(await refreshReceipt(key, receipt));
+		const stillStopped = () => moving.spec?.activityScope === receipt.activityId && stoppedMove();
 		if (latest.outcome === 'saved')
 			return {
 				data: {
 					...publicReceipt(latest),
+					stoppedWorkPending: stillStopped(),
 					...(latest.keptReviewId === reviewId
 						? { result: 'saved', repeated: true }
 						: { result: 'already_saved' })
@@ -1002,7 +1016,8 @@ export const paidTools = {
 		const result = requireReceipt(await refreshReceipt(key, latest));
 		if (result.outcome !== 'saved')
 			throw new AgentError(
-				'PixelDoll could not confirm the saved body. Check get_activity and review the cached frames again.',
+				(stillStopped() && jobError(moving.error)) ||
+					'PixelDoll could not confirm the saved body. Check get_activity and review the cached frames again.',
 				'not_ready'
 			);
 		return {
