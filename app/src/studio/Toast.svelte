@@ -294,11 +294,14 @@
 		text-align: center;
 	}
 	.cloud-reminder-actions > button :global(svg) {
+		flex: none;
 		inline-size: 14px;
 		block-size: 14px;
 	}
 	.cloud-reminder-actions > button:first-child {
 		justify-content: start;
+		gap: var(--bu-space-2);
+		line-height: var(--bu-line-height);
 		text-align: start;
 	}
 	.cloud-reminder-actions > button:last-child {

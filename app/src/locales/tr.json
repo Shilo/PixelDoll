@@ -4538,7 +4538,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Bulut Eşitleme, karakterlerinizi yedekler ve tüm cihazlarınızda güncel tutar.",
-			"setup": "Ayarla",
+			"setup": "Bulut Eşitlemeyi ayarla",
 			"later": "Şimdi değil",
 			"stop": "Bir daha hatırlatma",
 			"enable": "Bulut Eşitleme hatırlatıcılarını yeniden göster"

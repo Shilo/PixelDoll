@@ -4538,7 +4538,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "La synchronisation cloud sauvegarde vos personnages et les garde à jour sur tous vos appareils.",
-			"setup": "Configurer",
+			"setup": "Configurer la synchronisation cloud",
 			"later": "Plus tard",
 			"stop": "Ne plus me le rappeler",
 			"enable": "Réafficher les rappels de synchronisation cloud"

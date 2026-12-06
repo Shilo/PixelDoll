@@ -4415,7 +4415,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Sinkronisasi Cloud mencadangkan karakter Anda dan menjaganya tetap terkini di semua perangkat Anda.",
-			"setup": "Siapkan",
+			"setup": "Siapkan Sinkronisasi Cloud",
 			"later": "Nanti",
 			"stop": "Jangan ingatkan lagi",
 			"enable": "Tampilkan lagi pengingat Sinkronisasi Cloud"

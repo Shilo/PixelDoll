@@ -4538,7 +4538,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Die Cloud-Synchronisierung sichert deine Figuren und hält sie auf allen Geräten auf dem neuesten Stand.",
-			"setup": "Einrichten",
+			"setup": "Cloud-Synchronisierung einrichten",
 			"later": "Nicht jetzt",
 			"stop": "Nicht mehr erinnern",
 			"enable": "Erinnerungen zur Cloud-Synchronisierung wieder anzeigen"

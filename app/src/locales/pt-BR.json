@@ -4546,7 +4546,7 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "A sincronização na nuvem faz backup dos seus personagens e os mantém atualizados em todos os seus dispositivos.",
-			"setup": "Configurar",
+			"setup": "Configurar sincronização na nuvem",
 			"later": "Agora não",
 			"stop": "Não me lembre novamente",
 			"enable": "Mostrar lembretes de sincronização novamente"

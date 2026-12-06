@@ -783,7 +783,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 			{ width: 568, height: 320 }
 		]) {
 			await page.setViewportSize(viewport);
-			for (const name of ['Set up', 'Not now', 'Don’t remind me']) {
+			for (const name of ['Set up Cloud Sync', 'Not now', 'Don’t remind me']) {
 				const action = notice.getByRole('button', { name, exact: true });
 				await expect(action).toBeInViewport({ ratio: 1 });
 				await action.click({ trial: true });
@@ -800,11 +800,31 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 				};
 			});
 			expect(Math.max(...Object.values(alignment)), JSON.stringify(alignment)).toBeLessThan(1);
+			const setupLabel = await notice
+				.getByRole('button', { name: 'Set up Cloud Sync', exact: true })
+				.evaluate((button) => {
+					const icon = button.querySelector('svg')!.getBoundingClientRect();
+					const label = button.querySelector('span')!;
+					const box = label.getBoundingClientRect();
+					const range = document.createRange();
+					range.selectNodeContents(label);
+					const lines = Array.from(range.getClientRects());
+					return {
+						count: lines.length,
+						gap: box.left - icon.right,
+						centerOffset: Math.abs((box.top + box.bottom - icon.top - icon.bottom) / 2),
+						lineStartOffset: Math.max(...lines.map((line) => Math.abs(line.left - box.left)))
+					};
+				});
+			expect(setupLabel.gap).toBeGreaterThanOrEqual(7);
+			expect(setupLabel.centerOffset).toBeLessThan(1);
+			expect(setupLabel.lineStartOffset).toBeLessThan(1);
+			if (viewport.width === 320) expect(setupLabel.count).toBeGreaterThan(1);
 			const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
 			await playback.getByRole('button', { name: /^Move:/ }).click({ trial: true });
 		}
 
-		await notice.getByRole('button', { name: 'Set up', exact: true }).click();
+		await notice.getByRole('button', { name: 'Set up Cloud Sync', exact: true }).click();
 		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
 		await expect(notice).toHaveCount(0);
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();
