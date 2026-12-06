@@ -9,9 +9,6 @@ import { missingMoves } from '../model.ts';
 import { gearTipCandidates } from '../savedClipItemGeneration.ts';
 import { tips, type TipId } from './tips.svelte.ts';
 import { coveredByLayer, fullyVisible } from './visibility.ts';
-import { cloudSyncUsed } from '../cloudSyncAttention.svelte.ts';
-import { SYNC_CONFIG } from '../../lib/sync/config.ts';
-import { openSettings } from '../settingsNavigation.svelte.ts';
 
 export type Side = 'bottom' | 'top' | 'left' | 'right';
 
@@ -174,25 +171,6 @@ export const catalog: TipSpec[] = [
 		after: ['customize'],
 		doneWhen: () => own().length > 0,
 		doneOn: '.selection-create, .new-character-row'
-	},
-	{
-		id: 'cloud-sync',
-		title: 'tips.cloudSyncTitle',
-		body: () => 'tips.cloudSyncBody',
-		anchor: () => first('.experience-header [popovertarget="experience-options"]'),
-		onePerVisit: true,
-		when: () =>
-			experience.screen === 'characters' &&
-			import.meta.env.MODE !== 'agent' &&
-			import.meta.env.MODE !== 'test' &&
-			!!(
-				SYNC_CONFIG.dropboxAppKey ||
-				((SYNC_CONFIG.googleClientId || SYNC_CONFIG.githubClientId) && SYNC_CONFIG.tokenEndpoint)
-			) &&
-			own().length > 0 &&
-			!cloudSyncUsed(),
-		doneWhen: cloudSyncUsed,
-		action: { label: 'tips.cloudSyncAction', run: () => openSettings('cloud', 'cloud-sync') }
 	},
 	{
 		id: 'pixellab',

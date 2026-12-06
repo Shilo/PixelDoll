@@ -4274,9 +4274,6 @@
 		"cantDrawOnMoves": "Ainda não pode ser desenhado nos movimentos"
 	},
 	"tips": {
-		"cloudSyncTitle": "Faça backup dos seus personagens",
-		"cloudSyncBody": "Seus personagens ficam salvos neste navegador. A sincronização na nuvem ajuda a recuperá-los se os dados do site forem apagados.",
-		"cloudSyncAction": "Configurar sincronização na nuvem",
 		"customizeTitle": "Vista a demo",
 		"customizeBody": "Experimente equipamentos ou exporte o **personagem de demo** para o seu jogo. Não precisa de chave do PixelLab.",
 		"gearTitle": "Experimente equipamentos",
@@ -4692,6 +4689,13 @@
 		"working": "Processando no GitHub…"
 	},
 	"cloudSync": {
+		"reminder": {
+			"body": "A sincronização na nuvem faz backup dos seus personagens e os mantém atualizados em todos os seus dispositivos.",
+			"setup": "Configurar sincronização na nuvem",
+			"later": "Agora não",
+			"stop": "Não me lembre novamente",
+			"enable": "Mostrar lembretes de sincronização novamente"
+		},
 		"downloaded": "Itens baixados nesta sincronização: {count}",
 		"uploaded": "Arquivos enviados nesta sincronização: {count}",
 		"restoredLocalDeletion": "{name} foi restaurado da nuvem. A exclusão aconteceu apenas neste dispositivo.",

@@ -4266,9 +4266,6 @@
 		"cantDrawOnMoves": "Ne peut pas encore être dessiné sur les mouvements"
 	},
 	"tips": {
-		"cloudSyncTitle": "Sauvegardez vos personnages",
-		"cloudSyncBody": "Vos personnages sont enregistrés dans ce navigateur. La synchronisation cloud permet de les récupérer si les données du site sont effacées.",
-		"cloudSyncAction": "Configurer la synchronisation cloud",
 		"customizeTitle": "Habillez la démo",
 		"customizeBody": "Essayez de l’équipement ou exportez le **personnage de démo** pour votre jeu. Aucune clé PixelLab requise.",
 		"gearTitle": "Essayez de l’équipement",
@@ -4684,6 +4681,13 @@
 		"working": "Opération GitHub en cours…"
 	},
 	"cloudSync": {
+		"reminder": {
+			"body": "La synchronisation cloud sauvegarde vos personnages et les garde à jour sur tous vos appareils.",
+			"setup": "Configurer la synchronisation cloud",
+			"later": "Plus tard",
+			"stop": "Ne plus me le rappeler",
+			"enable": "Réafficher les rappels de synchronisation cloud"
+		},
 		"downloaded": "Objets téléchargés pendant cette synchronisation : {count}",
 		"uploaded": "Fichiers envoyés pendant cette synchronisation : {count}",
 		"restoredLocalDeletion": "{name} a été restauré depuis le cloud. Ce personnage avait été supprimé sur cet appareil uniquement.",

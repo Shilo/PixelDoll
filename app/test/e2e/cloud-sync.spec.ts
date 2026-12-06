@@ -17,7 +17,6 @@ import { GitHubFake } from '../unit/sync/fakes/github-fake.ts';
 import { DriveFake } from '../unit/sync/fakes/drive-fake.ts';
 import { DropboxFake } from '../unit/sync/fakes/dropbox-fake.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
-import { TIP_IDS } from '../../src/studio/tips/ids.ts';
 import { openAccount, openStudio } from './immersive-helpers.ts';
 
 const baseURL = `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}`;
@@ -617,23 +616,20 @@ test('a phone sign-in that returns to another storage context offers a safe retr
 		});
 		const page = await context.newPage();
 		await page.setViewportSize({ width: 390, height: 844 });
-		await openStudio(page, '/?code=fake-code&state=from-another-profile');
+		await page.goto('/?code=fake-code&state=from-another-profile');
 		await page.waitForURL((url) => !url.searchParams.has('state') && !url.searchParams.has('code'));
-		const notice = page.locator('.toast');
-		await expect(notice).toContainText(
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		const recovery = settings.getByText(
 			'Sign-in couldn’t finish here. Start again in the browser tab or Home Screen app where you want to connect.'
 		);
-		await notice.getByRole('button', { name: 'Cloud Sync', exact: true }).click();
-		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(recovery).toBeVisible();
 		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
 		expect(exchanges).toBe(0);
+		await settings.getByRole('button', { name: 'Close', exact: true }).click();
 
 		await connectStoredDropbox(page);
-		await openStudio(page, '/?code=fake-code&state=already-connected');
-		await expect(notice).toContainText(
-			'Sign-in couldn’t finish here. Start again in the browser tab or Home Screen app where you want to connect.'
-		);
-		await notice.getByRole('button', { name: 'Cloud Sync', exact: true }).click();
+		await page.goto('/?code=fake-code&state=already-connected');
+		await expect(recovery).toBeVisible();
 		await expect(settings.getByText('player@example.com', { exact: true })).toBeVisible();
 		await expect(settings.getByText('Saved to the cloud', { exact: false })).toBeVisible();
 		expect(exchanges).toBe(0);
@@ -734,50 +730,156 @@ test('Google Drive connects and restores the saved character on another device',
 	await second.context().close();
 });
 
-test('Cloud Sync tip waits for an own character and also reaches an existing library', async ({
+test('one Cloud Sync setup toast follows a saved character into restored Customize', async ({
 	browser
 }) => {
 	const context = await device(browser, new DropboxFake());
-	await context.addInitScript(
-		(ids) => {
-			if (!localStorage.getItem('pixeldoll.tips'))
-				localStorage.setItem('pixeldoll.tips', JSON.stringify(ids));
-		},
-		TIP_IDS.filter((id) => id !== 'cloud-sync')
-	);
-	const page = await context.newPage();
-	await openStudio(page, '/');
-	await page.getByRole('button', { name: 'Characters', exact: true }).click();
-	await page.setViewportSize({ width: 390, height: 844 });
-	const tip = page.getByRole('region', { name: 'Back up your characters' });
-	await expect(tip).toHaveCount(0);
-	const recovery = page
-		.getByRole('complementary', { name: 'Your characters' })
-		.getByRole('button', { name: 'Cloud Sync…', exact: true });
-	await recovery.click();
-	const recoverySettings = page.getByRole('dialog', { name: 'Settings', exact: true });
-	await expect(recoverySettings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
-	await recoverySettings.getByRole('button', { name: 'Close', exact: true }).click();
+	try {
+		const page = await context.newPage();
+		await page.setViewportSize({ width: 320, height: 568 });
+		await openStudio(page, '/');
+		const notice = page.locator('.cloud-reminder');
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(notice).toHaveCount(0);
 
-	await copyDemo(page);
-	await expect(recovery).toHaveCount(0);
-	await expect(tip).toBeVisible();
-	await page.reload();
-	await expect(tip).toBeVisible();
-	const more = page.getByRole('button', { name: 'More options', exact: true });
-	await more.focus();
-	await page.keyboard.press('Tab');
-	const setup = tip.getByRole('button', { name: 'Set up Cloud Sync' });
-	await expect(setup).toBeFocused();
-	await setup.press('Enter');
-	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-	await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
-	await settings.getByRole('button', { name: 'Close', exact: true }).click();
-	await expect(more).toBeFocused();
-	await expect(tip).toHaveCount(0);
-	await page.reload();
-	await expect(more).toBeVisible();
-	await expect(tip).toHaveCount(0);
+		await showCharacters(page);
+		const library = page.getByRole('complementary', { name: 'Your characters' });
+		await expect(library.getByRole('button', { name: 'Cloud Sync…', exact: true })).toHaveCount(0);
+		await openCloudSync(page);
+		await expect(settings.getByRole('button', { name: 'Import a downloaded copy' })).toBeVisible();
+		await settings.getByRole('button', { name: 'Close', exact: true }).click();
+
+		await copyDemo(page);
+		const copyFeedback = page
+			.locator('.studio-toast')
+			.filter({ hasText: 'Opened your editable copy' });
+		await expect(copyFeedback).toBeVisible();
+		await expect(notice).toHaveCount(0);
+		await copyFeedback.getByRole('button', { name: 'Dismiss notification' }).click();
+		await expect(notice).toBeVisible();
+		await expect(page.locator('[data-tip="cloud-sync"]')).toHaveCount(0);
+		await page.locator('.customize-action').click();
+		await page.reload();
+		await expect(page.getByRole('button', { name: 'Characters', exact: true })).toBeVisible();
+		await expect(notice).toBeVisible({ timeout: 15_000 });
+		const reminderMessage = notice.getByRole('status');
+		await expect(reminderMessage).toHaveText(
+			'Cloud Sync backs up your characters and keeps them up to date across devices.'
+		);
+		const messageBox = await reminderMessage.boundingBox();
+		if (!messageBox) throw new Error('The Cloud Sync reminder message has no visible bounds.');
+		await page.mouse.click(
+			messageBox.x + messageBox.width / 2,
+			messageBox.y + messageBox.height / 2
+		);
+		await expect(notice).toBeVisible();
+		await expect(settings).toHaveCount(0);
+		await page.clock.install();
+		await page.clock.fastForward(30_000);
+		await expect(notice).toBeVisible();
+
+		for (const viewport of [
+			{ width: 320, height: 568 },
+			{ width: 568, height: 320 }
+		]) {
+			await page.setViewportSize(viewport);
+			for (const name of ['Set up Cloud Sync', 'Not now', 'Don’t remind me']) {
+				const action = notice.getByRole('button', { name, exact: true });
+				await expect(action).toBeInViewport({ ratio: 1 });
+				await action.click({ trial: true });
+			}
+			await expect
+				.poll(() => reminderMessage.evaluate((el) => getComputedStyle(el).pointerEvents))
+				.toBe('none');
+			const alignment = await notice.locator('.cloud-reminder-actions').evaluate((row) => {
+				const { left, width, right, top } = row.getBoundingClientRect();
+				const indicator = row.closest('.cloud-reminder')!.querySelector(':scope > svg')!;
+				const [setup, later, stop] = Array.from(row.querySelectorAll('button'), (button) =>
+					button.getBoundingClientRect()
+				);
+				return {
+					setup: Math.abs(setup.left - left),
+					later: Math.abs(later.left + later.width / 2 - (left + width / 2)),
+					stop: Math.abs(stop.right - right),
+					indicatorOverlap: Math.max(0, indicator.getBoundingClientRect().bottom - top)
+				};
+			});
+			expect(Math.max(...Object.values(alignment)), JSON.stringify(alignment)).toBeLessThan(1);
+			const setupLabel = await notice
+				.getByRole('button', { name: 'Set up Cloud Sync', exact: true })
+				.evaluate((button) => {
+					const icon = button.querySelector('svg')!.getBoundingClientRect();
+					const label = button.querySelector('span')!;
+					const box = label.getBoundingClientRect();
+					const range = document.createRange();
+					range.selectNodeContents(label);
+					const lines = Array.from(range.getClientRects()).filter((line) => line.width > 0);
+					const text = label.firstChild!;
+					const cloudStart = text.textContent!.indexOf('Cloud');
+					range.setStart(text, 0);
+					range.setEnd(text, 'Set up'.length);
+					const firstLineBottom = range.getBoundingClientRect().bottom;
+					range.setStart(text, cloudStart);
+					range.setEnd(text, cloudStart + 'Cloud'.length);
+					return {
+						gap: box.left - icon.right,
+						centerOffset: Math.abs((box.top + box.bottom - icon.top - icon.bottom) / 2),
+						cloudStartsBelowSetup: range.getBoundingClientRect().top >= firstLineBottom,
+						lineStartOffset: Math.max(...lines.map((line) => Math.abs(line.left - box.left)))
+					};
+				});
+			expect(setupLabel.gap).toBeGreaterThanOrEqual(7);
+			expect(setupLabel.centerOffset).toBeLessThan(1);
+			expect(setupLabel.lineStartOffset).toBeLessThan(1);
+			expect(setupLabel.cloudStartsBelowSetup).toBe(true);
+			const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
+			await playback.getByRole('button', { name: /^Move:/ }).click({ trial: true });
+		}
+
+		// A longer translation can exceed the stage's toast height on a small screen.
+		await page.setViewportSize({ width: 320, height: 500 });
+		const selectLocale = (locale: string) =>
+			page.evaluate(async (id) => {
+				const path = '/src/lib/i18n.ts';
+				await (await import(path)).selectLanguage(id);
+			}, locale);
+		await selectLocale('es');
+		const longLabel = notice.getByRole('button', {
+			name: 'Configurar sincronización en la nube'
+		});
+		await expect(longLabel).toBeVisible();
+		const region = page.locator('.bu-toast-region').filter({ has: notice });
+		await expect
+			.poll(() => region.evaluate((el) => el.scrollHeight - el.clientHeight))
+			.toBeGreaterThan(0);
+		await region.hover({ position: { x: 24, y: 24 } });
+		await page.mouse.wheel(0, 200);
+		await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+		await expect(longLabel).toBeInViewport({ ratio: 1 });
+		await selectLocale('en');
+		await page.setViewportSize({ width: 320, height: 568 });
+
+		await notice.getByRole('button', { name: 'Set up Cloud Sync', exact: true }).click();
+		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
+		await expect(notice).toHaveCount(0);
+		await settings.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(notice).toBeVisible();
+
+		await notice.getByRole('button', { name: 'Not now', exact: true }).click();
+		await page.reload();
+		await expect(notice).toHaveCount(0);
+		await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
+		await page.reload();
+		await expect(notice).toBeVisible({ timeout: 15_000 });
+		await notice.getByRole('button', { name: 'Don’t remind me', exact: true }).click();
+		await page.reload();
+		await openCloudSync(page);
+		await settings.getByRole('button', { name: 'Show Cloud Sync reminders again' }).click();
+		await settings.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(notice).toBeVisible({ timeout: 15_000 });
+	} finally {
+		await context.close();
+	}
 });
 
 test('tabs without Web Locks keep local work and pause automatic publication', async ({

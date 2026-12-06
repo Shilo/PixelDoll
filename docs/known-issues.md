@@ -64,8 +64,10 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Old revisions and artwork are never pruned in v1.** Each change adds about 15 KB per changed item. Retention is built
   only if real libraries need it.
 - **Import a downloaded copy adds only characters this device lacks,** and reads ZIPs up to 64 MB and 5,000 files each.
-- **Version history requires an online connection and a character in the local library.** Recover locally deleted characters
-  from Recently deleted, or import a downloaded copy that still contains the character.
+- **Cloud history cannot be browsed for a character that is missing from the local library.** The cloud file history
+  can retain the last uploaded character and artwork after a synced deletion. A clean device honors that deletion and
+  does not recreate its local Trash entry. Recover from Recently deleted on a device that still has the entry, or restore
+  a separate Library backup made before the deletion.
 - **Personal cloud copy deletion uses PixelDoll's reserved paths.** Keep unrelated files outside the marker path and the
   generated sync filenames under `devices/`, `revs/`, `objects/` and `packs/` in that folder.
 - **A missing Google Drive folder** pauses a device that has published to that destination. Confirm Rebuild to republish

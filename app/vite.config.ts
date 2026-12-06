@@ -242,9 +242,9 @@ function cloudCopy(): Plugin {
 		const { cloudSync, github, ...base } = JSON.parse(
 			json
 		) as typeof import('./src/locales/en.json');
-		const { title, attention, signInContextMissing, ...details } = cloudSync;
+		const { title, attention, signInContextMissing, reminder, ...details } = cloudSync;
 		return {
-			base: { ...base, cloudSync: { title, attention, signInContextMissing } },
+			base: { ...base, cloudSync: { title, attention, signInContextMissing, reminder } },
 			details: { cloudSync: details, github }
 		};
 	}

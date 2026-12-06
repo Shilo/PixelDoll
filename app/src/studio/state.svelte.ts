@@ -2906,9 +2906,6 @@ studioHooks.applied = (ids) => {
 	libraryChangedHere(ids.includes(doc.id) ? doc.id : undefined);
 	refreshSyncedDrafts(ids);
 };
-studioHooks.restoredLocalDeletions = (names) => {
-	toast(names.map((name) => message('cloudSync.restoredLocalDeletion', { name })));
-};
 
 /** Read Recently deleted again, oldest entries past the cap or the 30 days removed. */
 export async function refreshRecentlyDeleted(): Promise<void> {

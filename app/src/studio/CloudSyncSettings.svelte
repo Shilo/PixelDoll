@@ -23,6 +23,12 @@
 	} from '../lib/sync/client.ts';
 	import { CANCELED, NO_DRIVE_ACCESS, NOT_CONFIGURED, SUPERSEDED } from '../lib/sync/auth/auth.ts';
 	import { SYNC_CONFIG } from '../lib/sync/config.ts';
+	import {
+		clearCloudSignInRecovery,
+		cloudRestoredLocalDeletions,
+		cloudSignInRecovery
+	} from './cloudSyncAttention.svelte.ts';
+	import { cloudSyncReminderOff, enableCloudSyncReminders } from './cloudSyncReminder.svelte.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { displayMove } from './displayMove.ts';
 	import { formatList } from './displayDirectionProblem.ts';
@@ -214,7 +220,11 @@
 		}
 	}
 
-	const connectTo = (kind: Provider) => run(() => connect(kind));
+	const connectTo = (kind: Provider) =>
+		run(() => {
+			clearCloudSignInRecovery();
+			return connect(kind);
+		});
 
 	function describe(note: ConflictNote) {
 		const [root, list] = note.path;
@@ -379,11 +389,17 @@
 </script>
 
 <div class="cloud-sync" aria-busy={busy}>
-	{#if $cloudSync.dropboxSignInFailed}
+	{#if cloudSignInRecovery() || $cloudSync.dropboxSignInFailed}
 		<p class="notice warn small" role="alert">
-			<TriangleAlert size={14} aria-hidden="true" />{t('cloudSync.dropboxSignInFailed')}
+			<TriangleAlert size={14} aria-hidden="true" />
+			{t(
+				cloudSignInRecovery() ? 'cloudSync.signInContextMissing' : 'cloudSync.dropboxSignInFailed'
+			)}
 		</p>
 	{/if}
+	{#each cloudRestoredLocalDeletions() as name, index (index)}
+		<p class="bu-muted settings-description">{t('cloudSync.restoredLocalDeletion', { name })}</p>
+	{/each}
 	{#if problem}<p class="notice bad small action-problem" role="alert" bind:this={problemNotice}>
 			<TriangleAlert size={14} aria-hidden="true" />{problem}
 		</p>{/if}
@@ -411,6 +427,11 @@
 			{#if $cloudSync.error}<p class="notice warn small" role="alert">
 					<TriangleAlert size={14} aria-hidden="true" />{signInError($cloudSync.error)}
 				</p>{/if}
+			{#if cloudSyncReminderOff()}
+				<SettingsItemButton onclick={enableCloudSyncReminders}>
+					{t('cloudSync.reminder.enable')}
+				</SettingsItemButton>
+			{/if}
 		</section>
 	{:else}
 		<section class="cloud-task" aria-labelledby={statusId}>

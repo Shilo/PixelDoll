@@ -4152,9 +4152,6 @@
 		"cantDrawOnMoves": "まだ動きに描けません"
 	},
 	"tips": {
-		"cloudSyncTitle": "キャラクターをバックアップ",
-		"cloudSyncBody": "キャラクターはこのブラウザーに保存されています。サイトデータが消去されても、クラウド同期があれば復元できます。",
-		"cloudSyncAction": "クラウド同期を設定",
 		"customizeTitle": "デモを着せ替える",
 		"customizeBody": "装備を試着したり、**デモキャラクター**をゲーム用にエクスポートしたりできます。PixelLabのキーは不要です。",
 		"gearTitle": "装備を試着",
@@ -4559,6 +4556,13 @@
 		"working": "GitHub で処理中…"
 	},
 	"cloudSync": {
+		"reminder": {
+			"body": "クラウド同期はキャラクターをバックアップし、複数のデバイスで最新の状態に保ちます。",
+			"setup": "クラウド同期を設定",
+			"later": "今はしない",
+			"stop": "今後表示しない",
+			"enable": "クラウド同期のリマインダーを再表示"
+		},
 		"downloaded": "今回の同期でダウンロードしたアイテム: {count}",
 		"uploaded": "今回の同期でアップロードしたファイル: {count}",
 		"restoredLocalDeletion": "クラウドから{name}を復元しました。このキャラクターはこの端末でのみ削除されていました。",

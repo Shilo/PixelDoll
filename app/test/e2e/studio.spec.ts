@@ -14998,7 +14998,7 @@ for (const kind of ['outfit', 'move'] as const) {
 test('a character moved to the Trash from the selection list hands focus to the row that took its place', async ({
 	page
 }) => {
-	await editableCopy(page, undefined, ['cloud-sync']);
+	await editableCopy(page);
 	await page.getByRole('button', { name: 'Characters', exact: true }).click();
 	const rows = page.locator('.character-rows');
 	const copy = rows.locator('.character-entry').filter({ hasText: /copy/ });
