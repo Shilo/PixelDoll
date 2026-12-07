@@ -285,7 +285,9 @@ const moveOf = (p: Project, id: unknown) => {
 		throw new AgentError(
 			`No Move or State "${String(id)}". Clips: ${moves
 				.map((m) => (m.id === DEFAULT_MOVE ? `${m.id} (standing pose)` : m.id))
-				.join(', ')}. Use add_move for a new one.`,
+				.join(
+					', '
+				)}. Use add_move for a new one; a State still waiting for review is not a clip yet: review_state shows it.`,
 			'not_found'
 		);
 	return move;
