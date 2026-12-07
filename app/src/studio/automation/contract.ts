@@ -21,7 +21,11 @@ export interface JsonSchema {
 	maximum?: number;
 	minLength?: number;
 	maxLength?: number;
+	/** An ECMAScript regular expression without flags, matched against the whole string as JSON Schema does. */
+	pattern?: string;
+	minItems?: number;
 	maxItems?: number;
+	uniqueItems?: boolean;
 	additionalProperties?: boolean | JsonSchema;
 }
 export interface ToolResult {
@@ -315,8 +319,14 @@ export function validate(schema: JsonSchema, value: unknown, path = 'input'): vo
 		}
 		case 'array':
 			if (!Array.isArray(value)) fail('must be an array');
+			if (schema.minItems !== undefined && (value as unknown[]).length < schema.minItems)
+				fail(`needs at least ${schema.minItems} ${schema.minItems === 1 ? 'entry' : 'entries'}`);
 			if (schema.maxItems !== undefined && (value as unknown[]).length > schema.maxItems)
 				fail(`may have at most ${schema.maxItems} entries`);
+			if (schema.uniqueItems) {
+				const seen = new Set((value as unknown[]).map((item) => JSON.stringify(item)));
+				if (seen.size !== (value as unknown[]).length) fail('may not repeat an entry');
+			}
 			if (schema.items)
 				for (const [i, item] of (value as unknown[]).entries())
 					validate(schema.items, item, `${path}[${i}]`);
@@ -328,6 +338,8 @@ export function validate(schema: JsonSchema, value: unknown, path = 'input'): vo
 				fail(`must have at least ${schema.minLength} characters`);
 			if (schema.maxLength !== undefined && length > schema.maxLength)
 				fail(`may be at most ${schema.maxLength} characters`);
+			if (schema.pattern !== undefined && !new RegExp(schema.pattern, 'u').test(value as string))
+				fail('has the wrong format');
 			break;
 		}
 		case 'boolean':
