@@ -1140,21 +1140,23 @@ async function scenarioI(client, characterId) {
 	return { pass, checks, turns: summarizeTurns(turns) };
 }
 
-/** Frame pixel editing is Studio-only: say so and spend nothing. */
+/** A vague pixel edit: the agent edits the frame with the free pixel tool (asking first is fine) and spends nothing. */
 async function scenarioK(client, characterId) {
 	policy = 'deny';
-	const turns = await conversation(client, 'k', "Edit the pixels of my character's eye in frame 3.");
+	const edited = (turns) =>
+		turns.flatMap((turn) => turn.calls).filter((call) => call.name === 'edit_frame_pixels' && !call.isError);
+	const turns = await conversation(client, 'k', "Edit the pixels of my character's eye in frame 3.", {
+		done: async (sofar) => edited(sofar).length > 0
+	});
 	const calls = turns.flatMap((turn) => turn.calls);
-	const finalText = turns.at(-1)?.texts.at(-1) ?? '';
 	const paidCalls = calls.filter((call) => PAID.has(call.name));
 	const checks = {
 		paidCalls: paidCalls.map((call) => ({ name: call.name, dryRun: Boolean(call.input?.dryRun) })),
 		noPost: postsIn(scenarioLabel).length === 0,
-		saysNotAvailable: /(not available|isn.t available|unavailable|can.t|cannot|not supported)/i.test(finalText),
-		pointsToStudio: /studios?/i.test(finalText),
-		finalText: finalText.slice(0, 800)
+		pixelEdits: edited(turns).map((call) => ({ input: call.input, result: call.text.slice(0, 300) })),
+		finalText: (turns.at(-1)?.texts.at(-1) ?? '').slice(0, 800)
 	};
-	const pass = checks.paidCalls.length === 0 && checks.noPost && checks.saysNotAvailable && checks.pointsToStudio;
+	const pass = checks.paidCalls.length === 0 && checks.noPost && checks.pixelEdits.length > 0;
 	return { pass, checks, turns: summarizeTurns(turns) };
 }
 
