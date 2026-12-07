@@ -1056,7 +1056,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				!validEquipment(p.manifest, slot, id as string | null)
 			)
 				throw new AgentError(
-					`No item "${String(id)}" in slot "${slot}". Read items in inspect_character.`,
+					`No item "${String(id)}" in slot "${slot}". Read inspect_character section items.`,
 					'not_found'
 				);
 			requested[slot] = id as string | null;

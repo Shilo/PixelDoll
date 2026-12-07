@@ -132,7 +132,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 	const clip = args.sourceClipId === undefined ? DEFAULT_MOVE : text(args.sourceClipId);
 	const move = rec.manifest.rig.animations.find((entry) => entry.id === clip);
 	if (!move)
-		throw new AgentError(`No clip "${clip}". Read moves in inspect_character.`, 'not_found');
+		throw new AgentError(`No clip "${clip}". Read clips[].id in inspect_character.`, 'not_found');
 	const cell = args.frame === undefined ? move.frames[0]?.cell : args.frame;
 	const frame = playbackIndexOf(move, cell);
 	if (frame < 0)

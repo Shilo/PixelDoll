@@ -1129,7 +1129,7 @@
 				},
 				"itemIds": {
 					"type": "array",
-					"description": "Saved Wardrobe item IDs from inspect_character.",
+					"description": "Saved Wardrobe item IDs from inspect_character section items.",
 					"items": {
 						"type": "string",
 						"minLength": 1,

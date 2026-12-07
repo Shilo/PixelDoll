@@ -16,15 +16,16 @@ const record = (entry) =>
   appendFileSync(log, JSON.stringify({ processKey, pid: process.pid, ...entry }) + "\n");
 const lines = (input, output, observe) => {
   createInterface({ input, crlfDelay: Infinity }).on("line", (line) => {
+    // Forward every line unchanged so the client still sees a server stdout bug; only observation skips it.
+    output.write(line + "\n");
     if (!line.trim()) return;
     let message;
     try {
       message = JSON.parse(line);
     } catch {
-      process.stderr.write("PixelDoll journey proxy ignored a non-JSON line.\n");
+      process.stderr.write("PixelDoll journey proxy saw a non-JSON line.\n");
       return;
     }
-    output.write(line + "\n");
     if (message && typeof message === "object") observe(message);
   });
 };

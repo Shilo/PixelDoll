@@ -427,7 +427,8 @@ export const getActivity: ToolHandler = async (args, signal, session) => {
 					...entries.filter((entry) => entry.outcome === 'not_found')
 				]
 			}),
-			stillRunning: busy(),
+			// The work this lookup follows: a plain lookup reports only this connection's own work.
+			stillRunning: waiting(),
 			changed
 		} as Json
 	};

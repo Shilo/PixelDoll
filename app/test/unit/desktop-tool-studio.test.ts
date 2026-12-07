@@ -1741,6 +1741,38 @@ test('shows shared drafts without disclosing their paid receipt lookup identifie
 	expect(JSON.stringify(data)).not.toContain('paid:private');
 });
 
+test('an Activity wait on ids with an explicit wait ignores progress and wakes when the work settles', async () => {
+	await openDemoFixture();
+	const activityId = 'paid:waited-item';
+	const receipt = { activityId, kind: 'item', outcome: 'running', percent: 10 };
+	paidActivity.mockImplementation(async () => ({ agentWork: [receipt], budget: null }));
+	vi.useFakeTimers();
+	try {
+		const pending = callTool(
+			'get_activity',
+			{ ids: [activityId], waitSeconds: 5 },
+			new AbortController().signal,
+			'first'
+		);
+		const finished = vi.fn();
+		void pending.then(finished);
+		await vi.advanceTimersByTimeAsync(0);
+		receipt.percent = 80;
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(finished).not.toHaveBeenCalled();
+		receipt.outcome = 'saved';
+		await vi.advanceTimersByTimeAsync(1_000);
+		const { data } = await pending;
+		expect(data).toMatchObject({
+			changed: true,
+			stillRunning: false,
+			activities: [{ activityId, outcome: 'saved' }]
+		});
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
 test('activity waits through progress and returns one concise entry when work settles', async () => {
 	await openDemoFixture();
 	const activityId = 'paid:compact-item';
@@ -1898,19 +1930,9 @@ test('a plain Activity lookup returns immediately during unrelated Studio work',
 		const finished = vi.fn();
 		const lookup = callTool('get_activity', {}, signal, 'first').then(finished);
 		await vi.advanceTimersByTimeAsync(0);
+		// Unrelated Studio work is neither waited for nor suggested as the next wait.
 		expect(finished).toHaveBeenCalledExactlyOnceWith({
-			data: {
-				activities: [],
-				stillRunning: true,
-				changed: false,
-				next: [
-					{
-						tool: 'get_activity',
-						why: 'Work is still running. Wait for it here.',
-						args: { waitSeconds: 25 }
-					}
-				]
-			}
+			data: { activities: [], stillRunning: false, changed: false }
 		});
 		await lookup;
 	} finally {

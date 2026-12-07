@@ -590,7 +590,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 		const clip = animations.find((a) => a.id === clipId);
 		if (mode === 'preview' && !clip)
 			throw new AgentError(
-				`No Move or State "${clipId}". inspect_character lists clipIds.`,
+				`No Move or State "${clipId}". Read clips[].id in inspect_character.`,
 				'not_found'
 			);
 		const direction = (args.direction as DirectionName | undefined) ?? ui.dir;
