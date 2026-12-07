@@ -164,6 +164,8 @@ async function activity(ids: string[], session?: string) {
 		scope && ids.includes(target) ? [scope] : []
 	);
 	const { agentWork, budget } = await paidActivity(session, [...new Set([...ids, ...scopes])], ids);
+	const { interactionsFor } = await import('./interactions.ts');
+	const interactions = interactionsFor(session);
 	const workEntries = agentWork.filter(isEntry);
 	const owned = new Set(
 		workEntries
@@ -315,6 +317,7 @@ async function activity(ids: string[], session?: string) {
 		},
 		agentWork: work,
 		budget,
+		interactions,
 		itemDrafts,
 		characterCreations,
 		move,
@@ -338,6 +341,7 @@ function matching(
 ): ActivityEntry[] {
 	const entries = [
 		...state.agentWork,
+		...state.interactions,
 		...state.itemDrafts,
 		...state.characterCreations,
 		...(state.move ? [state.move] : []),

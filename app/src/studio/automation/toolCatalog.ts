@@ -47,6 +47,14 @@ const needsSession = new Set([
 	'fit_state_joints'
 ]);
 
+/** Whether a call can wait for the user (a save picker or an in-app prompt), by the same timeout class the desktop
+ *  broker reads, on every transport. */
+export function waitsForUser(name: string, input: Record<string, unknown>) {
+	const timeout = (catalog as CatalogTool[]).find((tool) => tool.name === name)?.annotations.desktop
+		?.timeout;
+	return timeout === 'interactive' || (timeout === 'pickerDelivery' && input.delivery === 'picker');
+}
+
 function withoutReferenceZip(tool: CatalogTool): CatalogTool {
 	const { referenceZip: _referenceZip, ...properties } = tool.inputSchema.properties ?? {};
 	return { ...tool, inputSchema: { ...tool.inputSchema, properties } };

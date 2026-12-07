@@ -14,6 +14,11 @@ import {
 	preferredExportDelivery,
 	unavailableTools
 } from '../../src/studio/automation/toolCatalog.ts';
+import {
+	cancelInteractions,
+	INTERACTION_GRACE_MS,
+	interactionsFor
+} from '../../src/studio/automation/interactions.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
 const { exportCharacter, exportToPicker, requestBudget } = vi.hoisted(() => ({
@@ -414,8 +419,71 @@ test('desktop picker and assistant budget calls still reach their handlers', asy
 	await expect(
 		callTool('request_budget', budget, signal, 'chat', 'Assistant', 'assistant')
 	).resolves.toEqual({ data: 'approval requested' });
-	expect(exportToPicker).toHaveBeenCalledWith(delivery, signal, 'native', 'MCP');
+	// A call that can wait for the user runs under its own signal, which the call's cancel aborts while it is open.
+	expect(exportToPicker).toHaveBeenCalledWith(delivery, expect.any(AbortSignal), 'native', 'MCP');
 	expect(requestBudget).toHaveBeenCalledWith(budget, signal, 'chat', 'Assistant');
+});
+
+test('a call still waiting for the user returns an activityId and reports its outcome later', async () => {
+	vi.useFakeTimers();
+	try {
+		const answers: ((result: Promise<unknown>) => void)[] = [];
+		exportToPicker.mockImplementation(
+			() => new Promise((resolve) => answers.push((result) => resolve(result)))
+		);
+		const start = async () => {
+			const call = callTool(
+				'export_character',
+				{ delivery: 'picker' },
+				new AbortController().signal,
+				'native',
+				'MCP',
+				'desktop'
+			);
+			await vi.advanceTimersByTimeAsync(INTERACTION_GRACE_MS);
+			return (await call).data as { activityId: string };
+		};
+		const saved = await start();
+		expect(saved).toMatchObject({
+			tool: 'export_character',
+			outcome: 'pending',
+			next: [{ tool: 'get_activity', args: { ids: [saved.activityId] } }]
+		});
+		expect(interactionsFor('native')).toEqual([
+			{
+				kind: 'interaction',
+				activityId: saved.activityId,
+				tool: 'export_character',
+				outcome: 'pending'
+			}
+		]);
+		expect(interactionsFor('other')).toEqual([]);
+		answers[0](Promise.resolve({ data: { delivery: 'verified' } }));
+		await vi.waitFor(() =>
+			expect(interactionsFor('native')[0]).toMatchObject({
+				outcome: 'done',
+				result: { delivery: 'verified' }
+			})
+		);
+
+		const declined = await start();
+		answers[1](Promise.reject(new AgentError('The user canceled the save.', 'needs_user')));
+		await vi.waitFor(() =>
+			expect(interactionsFor('native')[1]).toMatchObject({
+				activityId: declined.activityId,
+				outcome: 'failed',
+				error: { code: 'needs_user', error: 'The user canceled the save.' }
+			})
+		);
+
+		await start();
+		const signal = exportToPicker.mock.calls[2][1] as AbortSignal;
+		cancelInteractions((session) => session === 'native');
+		expect(signal.aborted).toBe(true);
+		expect(interactionsFor('native')).toEqual([]);
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 test('every requestId shares one UUID v4 schema that the handlers check the same way', () => {

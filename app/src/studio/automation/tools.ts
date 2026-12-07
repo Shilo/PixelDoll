@@ -15,6 +15,7 @@ import {
 	assertToolSupported,
 	isListed,
 	preferredExportDelivery,
+	waitsForUser,
 	type ToolTransport
 } from './toolCatalog.ts';
 
@@ -87,37 +88,42 @@ export async function callTool(
 	const input = structuredClone(raw) as Record<string, unknown>;
 	validate(tool.inputSchema, input);
 	const has = (tool: string) => isListed(transport, tool);
-	// Read-only tools may finish or receive a retryable error during a page reload.
-	const finish =
-		isDesktop() && tool.annotations.readOnlyHint !== true ? beginDesktopStudioWork() : undefined;
-	try {
-		const delivery = preferredExportDelivery(transport, exportFolder);
-		const result = await dispatchTool(
-			name,
-			input,
-			signal,
-			session,
-			clientName,
-			transport,
-			delivery
-		);
-		return withNext(
-			result,
-			nextSteps(name, input as Record<string, Json>, result.data, has, delivery)
-		);
-	} catch (error) {
-		// Every refusal leaves with a way forward: its own next step, or the default for its code.
-		const refusal = toAgentError(error);
-		if (!refusal) throw error;
-		if (!refusal.next?.length && !refusal.stopAction) {
-			const { next, stopAction } = errorNext(name, input as Record<string, Json>, refusal, has);
-			if (next.length) refusal.next = next;
-			refusal.stopAction = stopAction;
+	const run = async (signal: AbortSignal) => {
+		// Read-only tools may finish or receive a retryable error during a page reload.
+		const finish =
+			isDesktop() && tool.annotations.readOnlyHint !== true ? beginDesktopStudioWork() : undefined;
+		try {
+			const delivery = preferredExportDelivery(transport, exportFolder);
+			const result = await dispatchTool(
+				name,
+				input,
+				signal,
+				session,
+				clientName,
+				transport,
+				delivery
+			);
+			return withNext(
+				result,
+				nextSteps(name, input as Record<string, Json>, result.data, has, delivery)
+			);
+		} catch (error) {
+			// Every refusal leaves with a way forward: its own next step, or the default for its code.
+			const refusal = toAgentError(error);
+			if (!refusal) throw error;
+			if (!refusal.next?.length && !refusal.stopAction) {
+				const { next, stopAction } = errorNext(name, input as Record<string, Json>, refusal, has);
+				if (next.length) refusal.next = next;
+				refusal.stopAction = stopAction;
+			}
+			throw refusal;
+		} finally {
+			finish?.();
 		}
-		throw refusal;
-	} finally {
-		finish?.();
-	}
+	};
+	if (!waitsForUser(name, input)) return run(signal);
+	const { deferInteraction } = await import('./interactions.ts');
+	return deferInteraction(name, session, signal, run);
 }
 
 async function dispatchTool(

@@ -1481,7 +1481,7 @@
 	{
 		"name": "export_character",
 		"title": "Export character",
-		"description": "Export a character or saved outfit ZIP with optional contents. In the desktop app, omit delivery to save to the approved export folder; use picker only when the user asks to choose a location. download is the last resort because PixelDoll cannot verify it. Results report delivery: \"verified\" for a confirmed picker or folder write with filename and sizeBytes, or \"started\" when a browser download only began. Treat only verified as complete; for started, tell the user to check their downloads. package \"recovery\" means recovered artwork only.",
+		"description": "Export a character or saved outfit ZIP with optional contents. In the desktop app, omit delivery to save to the approved export folder; use picker only when the user asks to choose a location. download is the last resort because PixelDoll cannot verify it. Results report delivery: \"verified\" for a confirmed picker or folder write with filename and sizeBytes, or \"started\" when a browser download only began. Treat only verified as complete; for started, tell the user to check their downloads. package \"recovery\" means recovered artwork only. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1967,7 +1967,7 @@
 	{
 		"name": "import_local_character",
 		"title": "Import character from a ZIP",
-		"description": "Desktop only. Import a character ZIP as a new character and return its library ID. Omit fileName to use the picker. With an approved folder, inspect the ZIP first to choose Wardrobe items, the standing State, extra poses, and Move sources. This uses no generations. Call only once per intended copy.",
+		"description": "Desktop only. Import a character ZIP as a new character and return its library ID. Omit fileName to use the picker. With an approved folder, inspect the ZIP first to choose Wardrobe items, the standing State, extra poses, and Move sources. This uses no generations. Call only once per intended copy. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2144,7 +2144,7 @@
 	{
 		"name": "share_media",
 		"title": "Save Share artwork",
-		"description": "Desktop only. Save a PNG or animated GIF from the open character to a file the user chooses. The result confirms a committed save. Treat it as complete only when delivery is \"verified\".",
+		"description": "Desktop only. Save a PNG or animated GIF from the open character to a file the user chooses. The result confirms a committed save. Treat it as complete only when delivery is \"verified\". A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2460,7 +2460,7 @@
 	{
 		"name": "preview_library_backup",
 		"title": "Preview a library backup restore",
-		"description": "Desktop only. Preview a backup ZIP without restoring. The returned planId lasts five minutes in this session.",
+		"description": "Desktop only. Preview a backup ZIP without restoring. The returned planId lasts five minutes in this session. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2512,7 +2512,7 @@
 	{
 		"name": "export_library_backup",
 		"title": "Save a library backup",
-		"description": "Desktop only. Save a private library backup ZIP. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the confirmed save picker where supported. Treat it as complete only when delivery is \"verified\".",
+		"description": "Desktop only. Save a private library backup ZIP. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the confirmed save picker where supported. Treat it as complete only when delivery is \"verified\". A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2943,7 +2943,7 @@
 	{
 		"name": "export_item",
 		"title": "Save an editable item ZIP",
-		"description": "Desktop only. Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it. Treat the export as complete only when delivery is \"verified\"; package \"recovery\" means recovered artwork only.",
+		"description": "Desktop only. Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it. Treat the export as complete only when delivery is \"verified\"; package \"recovery\" means recovered artwork only. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2978,7 +2978,7 @@
 	{
 		"name": "export_move",
 		"title": "Save an editable Move or State ZIP",
-		"description": "Desktop only. Save one stored Move or State as an editable ZIP. PixelDoll asks where to save it. Treat the export as complete only when delivery is \"verified\"; package \"recovery\" means recovered artwork only.",
+		"description": "Desktop only. Save one stored Move or State as an editable ZIP. PixelDoll asks where to save it. Treat the export as complete only when delivery is \"verified\"; package \"recovery\" means recovered artwork only. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3013,7 +3013,7 @@
 	{
 		"name": "import_assets_from_zip",
 		"title": "Open ZIP import review",
-		"description": "Desktop only. Ask the user to choose a ZIP and open Studio's review for items, Moves, or States on the open character. Studio handles fit, selections, and any paid work.",
+		"description": "Desktop only. Ask the user to choose a ZIP and open Studio's review for items, Moves, or States on the open character. Studio handles fit, selections, and any paid work. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3104,7 +3104,7 @@
 	{
 		"name": "request_operation_control",
 		"title": "Request control of earlier work",
-		"description": "After reconnecting, ask the user in PixelDoll to let this connection manage one paid operation an earlier connection started that stopped, failed, is unknown or waits in review. Refused while it is queued or running: follow it with get_activity until it stops. Use its activityId and characterId from get_activity or the refusal's next. Waits for the user's answer. On approval, cancel_operation, the stopped Move tools and the review tools (accept_draft, discard_draft, review_state, accept_state, discard_state, review_item_fix, decide_item_fix) accept it from this connection. Grants no budget, sends no provider requests, and keeps the receipt's charge history. Keeping cached frames is free; buying the unfinished work needs request_budget and a new start.",
+		"description": "After reconnecting, ask the user in PixelDoll to let this connection manage one paid operation an earlier connection started that stopped, failed, is unknown or waits in review. Refused while it is queued or running: follow it with get_activity until it stops. Use its activityId and characterId from get_activity or the refusal's next. Waits for the user's answer. On approval, cancel_operation, the stopped Move tools and the review tools (accept_draft, discard_draft, review_state, accept_state, discard_state, review_item_fix, decide_item_fix) accept it from this connection. Grants no budget, sends no provider requests, and keeps the receipt's charge history. Keeping cached frames is free; buying the unfinished work needs request_budget and a new start. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

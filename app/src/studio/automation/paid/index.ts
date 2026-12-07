@@ -39,6 +39,7 @@ import {
 } from '../../state.svelte.ts';
 import { jobError } from '../jobError.ts';
 import { WAIT_SECONDS, type NextStep } from '../next.ts';
+import { cancelInteractions } from '../interactions.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -108,6 +109,7 @@ const paidStart = (singleUse: boolean) =>
 	`dryRun, then ${singleUse ? '' : 'request_budget, then '}start with expectedQuote and the dry run's requestId, then get_activity.`;
 
 export function revokePaidSession(id: string) {
+	cancelInteractions((session) => session === id);
 	const session = sessions.get(id);
 	sessions.delete(id);
 	session?.pending?.abort();
@@ -115,6 +117,7 @@ export function revokePaidSession(id: string) {
 }
 
 export function revokeAllPaidSessions() {
+	cancelInteractions((session) => !isAssistantSession(session));
 	for (const id of sessions.keys()) if (!isAssistantSession(id)) revokePaidSession(id);
 }
 
