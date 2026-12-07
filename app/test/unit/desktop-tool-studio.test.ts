@@ -24,6 +24,7 @@ import catalog from '../../src/studio/automation/catalog.json';
 import instructions from '../../src/studio/automation/instructions.md?raw';
 import nextSource from '../../src/studio/automation/next.ts?raw';
 import interactionsSource from '../../src/studio/automation/interactions.ts?raw';
+import { INTERACTION_GRACE_MS } from '../../src/studio/automation/interactions.ts';
 import { recipes, TIPS } from '../../src/studio/automation/overview.ts';
 
 const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
@@ -115,7 +116,8 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 }));
 const paidTools = vi.hoisted(() => ({
 	cancel_operation: vi.fn(),
-	request_operation_control: vi.fn()
+	request_operation_control: vi.fn(),
+	resolve_stopped_move: vi.fn()
 }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 	paidActivity,
@@ -2336,4 +2338,38 @@ test('a decision on work an earlier connection started asks for control itself, 
 		callTool('cancel_operation', { activityId: 'paid:earlier' }, signal, 'client-b', 'Agent B')
 	).rejects.toThrow('The user declined.');
 	expect(paidTools.cancel_operation).toHaveBeenCalledTimes(3);
+});
+
+test('a standard-timeout decision whose control prompt waits returns a pending reply instead of holding the call', async () => {
+	const args = { activityId: 'paid:earlier', characterId: doc.id };
+	const control = { tool: 'request_operation_control', why: 'Ask.', args };
+	paidTools.resolve_stopped_move
+		.mockRejectedValueOnce(new AgentError('No matching operation.', 'not_found', [control]))
+		.mockResolvedValueOnce({ data: { resolved: true } });
+	let grant!: () => void;
+	paidTools.request_operation_control.mockReturnValueOnce(
+		new Promise((resolve) => (grant = () => resolve({ data: { control: 'granted' } })))
+	);
+	vi.useFakeTimers();
+	try {
+		const reply = callTool(
+			'resolve_stopped_move',
+			{ ...args, action: 'dismiss' },
+			new AbortController().signal,
+			'client-b',
+			'Agent B'
+		);
+		await vi.advanceTimersByTimeAsync(INTERACTION_GRACE_MS);
+		await expect(reply).resolves.toMatchObject({
+			data: {
+				tool: 'resolve_stopped_move',
+				outcome: 'pending',
+				next: [{ tool: 'get_activity' }]
+			}
+		});
+		grant();
+		await vi.waitFor(() => expect(paidTools.resolve_stopped_move).toHaveBeenCalledTimes(2));
+	} finally {
+		vi.useRealTimers();
+	}
 });

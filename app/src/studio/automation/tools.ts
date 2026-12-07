@@ -223,16 +223,23 @@ export async function callTool(
 				!has('request_operation_control')
 			)
 				throw error;
-			await dispatchTool(
-				'request_operation_control',
-				control.args ?? {},
-				signal,
-				session,
-				clientName,
-				transport,
-				delivery
-			);
-			return once(signal);
+			const decide = async (signal: AbortSignal) => {
+				await dispatchTool(
+					'request_operation_control',
+					control.args ?? {},
+					signal,
+					session,
+					clientName,
+					transport,
+					delivery
+				);
+				return once(signal);
+			};
+			// A decision call has the standard timeout, shorter than the prompt: unanswered after the grace period, it
+			// returns a pending reply that get_activity follows, as an interactive call does.
+			if (waitsForUser(name, input)) return decide(signal);
+			const { deferInteraction } = await import('./interactions.ts');
+			return deferInteraction(name, session, signal, decide);
 		}
 	};
 	if (!waitsForUser(name, input)) return run(signal);
