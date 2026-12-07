@@ -140,10 +140,16 @@ fn decode_result(value: serde_json::Value) -> Result<CallToolResult, BridgeError
     Ok(result)
 }
 
-/// A broker refusal in the JSON shape of Studio's tool errors, so an agent parses one format.
+/// A broker refusal in the JSON shape of Studio's tool errors, so an agent parses one format. A struct keeps Studio's
+/// field order (`error`, then `code`); a `json!` map would sort the keys.
 fn coded_error(error: &str, code: &str) -> CallToolResult {
+    #[derive(serde::Serialize)]
+    struct Coded<'a> {
+        error: &'a str,
+        code: &'a str,
+    }
     CallToolResult::error(vec![ContentBlock::text(
-        serde_json::json!({ "error": error, "code": code }).to_string(),
+        serde_json::to_string(&Coded { error, code }).expect("a string pair serializes"),
     )])
 }
 
