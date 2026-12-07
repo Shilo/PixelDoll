@@ -24,20 +24,20 @@ interface Confirmation {
 
 const open = new Map<string, Confirmation>();
 /** Other ids an agent may know the question by, such as the activityId of the call that waits for it. */
-const aliases = new Map<string, string>();
+const aliases = new Map<string, { id: string; result?: Promise<ToolResult> }>();
 
 /** Registers a question the AI app may confirm in chat. Returns the function that closes it. */
 export function openConfirmation(confirmation: Confirmation): () => void {
 	open.set(confirmation.id, confirmation);
 	return () => {
 		open.delete(confirmation.id);
-		for (const [alias, id] of aliases) if (id === confirmation.id) aliases.delete(alias);
+		for (const [alias, target] of aliases) if (target.id === confirmation.id) aliases.delete(alias);
 	};
 }
 
 /** Lets confirm_request find question `id` by `alias` too. */
-export function aliasConfirmation(id: string, alias: string) {
-	if (open.has(id)) aliases.set(alias, id);
+export function aliasConfirmation(id: string, alias: string, result?: Promise<ToolResult>) {
+	if (open.has(id)) aliases.set(alias, { id, result });
 }
 
 const notOpen = () =>
@@ -55,7 +55,8 @@ export async function confirmRequest(
 	const allow = input.answer === 'allow';
 	const reply = typeof input.userReply === 'string' ? input.userReply.trim() : '';
 	if (!reply) throw new AgentError("Pass the user's own words as userReply.");
-	const confirmation = open.get(aliases.get(activityId) ?? activityId);
+	const alias = aliases.get(activityId);
+	const confirmation = open.get(alias?.id ?? activityId);
 	if (!confirmation || confirmation.session !== (session ?? '')) throw notOpen();
 	// Read again for this call, so turning chat confirmation off takes effect at once.
 	const preferences = await preferencesOf(signal);
@@ -69,6 +70,23 @@ export async function confirmRequest(
 	}
 	if (performance.now() >= confirmation.deadline || !confirmation.answer(allow, reply))
 		throw notOpen();
+	if (alias?.result) {
+		// A paid start can return its receipt as soon as the approval is recorded. Enhance may still be at PixelLab.
+		const { INTERACTION_GRACE_MS } = await import('./interactions.ts');
+		let stopTimer = () => {};
+		try {
+			const result = await Promise.race([
+				alias.result,
+				new Promise<undefined>((resolve) => {
+					const timer = setTimeout(resolve, INTERACTION_GRACE_MS);
+					stopTimer = () => clearTimeout(timer);
+				})
+			]);
+			if (result) return result;
+		} finally {
+			stopTimer();
+		}
+	}
 	// Loaded here, so the approval prompt that registers questions keeps no dependency on the tool catalog.
 	const { WAIT_SECONDS } = await import('./next.ts');
 	return {

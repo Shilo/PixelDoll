@@ -3,6 +3,8 @@ import { authorizePaidScope, type JobRec } from '../../src/lib/pixellab/queue.ts
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { keptMoveReceiptKey } from '../../src/lib/store/project.ts';
 import { message } from '../../src/lib/message.ts';
+import { APPROVE_FIELD, bindContext } from '../../src/studio/automation/callContext.ts';
+import { confirmRequest } from '../../src/studio/automation/confirmRequest.ts';
 import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
 import {
 	AgentError,
@@ -69,6 +71,7 @@ const fixture = vi.hoisted(() => ({
 	admit: vi.fn(),
 	/** Stands in for a Studio default, such as the Move model, that the next plan resolves. */
 	model: 'skeleton-v3',
+	warnings: false,
 	start: vi.fn(
 		async (_options?: {
 			setTarget(id: string): Promise<void>;
@@ -87,6 +90,13 @@ const fixture = vi.hoisted(() => ({
 		choiceRun: vi.fn(async () => {})
 	},
 	listeners: new Set<(snapshot: { role: string }) => void>()
+}));
+vi.mock('../../src/studio/automation/paid/hostForms.ts', () => ({
+	approvalForm: () => ({
+		mode: 'form',
+		message: 'Approve spending',
+		requestedSchema: { type: 'object', required: ['approve'], properties: {} }
+	})
 }));
 vi.mock('../../src/desktop/approvals.ts', () => ({ installApprovals: () => () => {} }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({ freeTools: {} }));
@@ -197,26 +207,35 @@ vi.mock('../../src/studio/automation/paid/setupPlan.ts', () => ({
 	})
 }));
 vi.mock('../../src/studio/automation/paid/plans.ts', () => {
-	const plan = (kind: string) => () => ({
-		plan: {
-			kind,
-			characterId: 'rig-fixture',
-			name: 'Fixture',
-			purpose: message('desktop.generationPurpose.character', { character: 'Fixture' }),
-			maximum: 2,
-			tier: 0,
-			...(kind === 'equipment'
-				? { moveId: 'walk', targetId: 'hat', price: { generations: 1, directions: ['south'] } }
-				: { price: { generations: 1, ...(kind === 'move' && { model: fixture.model }) } }),
-			start: fixture.start,
-			...(kind === 'move' || kind === 'equipment'
-				? {
-						admit: fixture.admit,
-						moveSpecs: (activityScope: string) => [{ id: 'walk', activityScope }]
-					}
-				: {})
-		}
-	});
+	const plan =
+		(kind: string) =>
+		(args: Record<string, unknown> = {}) => ({
+			...(fixture.warnings && { unacceptedWarnings: args.acceptWarnings !== true }),
+			plan: {
+				kind,
+				characterId: 'rig-fixture',
+				name: 'Fixture',
+				purpose: message('desktop.generationPurpose.character', { character: 'Fixture' }),
+				maximum: 2,
+				tier: 0,
+				...(kind === 'equipment'
+					? { moveId: 'walk', targetId: 'hat', price: { generations: 1, directions: ['south'] } }
+					: {
+							price: {
+								generations: 1,
+								...(fixture.warnings && { warnings: ['Fit warning'] }),
+								...(kind === 'move' && { model: fixture.model })
+							}
+						}),
+				start: fixture.start,
+				...(kind === 'move' || kind === 'equipment'
+					? {
+							admit: fixture.admit,
+							moveSpecs: (activityScope: string) => [{ id: 'walk', activityScope }]
+						}
+					: {})
+			}
+		});
 	return {
 		characterPlan: plan('character'),
 		itemPlan: plan('item'),
@@ -315,6 +334,7 @@ beforeEach(() => {
 	fixture.onCommit = undefined;
 	fixture.revision = 0;
 	fixture.model = 'skeleton-v3';
+	fixture.warnings = false;
 	const top = new EventTarget();
 	Object.assign(top, { top });
 	vi.stubGlobal('window', top);
@@ -403,7 +423,15 @@ test('in-app chats cannot spend each other’s budget and can replay across reco
 			details: 'A green knight',
 			requestId: crypto.randomUUID()
 		});
-		await expect(second.call('create_character', input)).rejects.toMatchObject({ code: 'budget' });
+		const other = await second.call('create_character', {
+			...input,
+			details: 'Another knight',
+			expectedQuote: undefined,
+			requestId: crypto.randomUUID()
+		});
+		expect(other.data).toMatchObject({ outcome: 'waiting_approval', started: false });
+		expect(visible?.generations).toBe(2);
+		expect(answerApproval(visible!.id, false)).toBe(true);
 		const { data } = await first.call('create_character', input);
 		first.close();
 		expect(() => first.call('create_character', input)).toThrow(/canceled/);
@@ -426,8 +454,10 @@ test('rig setup recovers the saved activity without running a new setup', async 
 		characterId: 'rig-fixture',
 		requestId: crypto.randomUUID()
 	});
-	await expect(paidTools.setup_character_rig(input, signal(), 'client-a')).rejects.toMatchObject({
-		code: 'budget'
+	await expect(
+		paidTools.setup_character_rig({ ...input, maxGenerations: 0.1 }, signal(), 'client-a')
+	).resolves.toMatchObject({
+		data: { status: 'price_above_cap' }
 	});
 	expect(fixture.start).not.toHaveBeenCalled();
 	const approval = await request('client-a', 1);
@@ -497,7 +527,7 @@ test('two WebMCP calls from the same tab cannot share a generation approval', as
 	expect(answerApproval(visible!.id, true)).toBe(true);
 	expect(await first).toMatchObject({ data: { started: true, budget: { active: false } } });
 	expect(fixture.start).toHaveBeenCalledOnce();
-	const next = start(session, fixtureId(22));
+	const next = start(session, fixtureId(22), { details: 'A different knight' });
 	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
 	allowed = false;
 	expect(answerApproval(visible!.id, true)).toBe(true);
@@ -749,8 +779,10 @@ describe('desktop paid tools', () => {
 			expectedQuote: (priced as { quote: string }).quote,
 			requestId: (priced as { requestId: string }).requestId
 		};
-		await expect(paidTools.choose_paid_option(input, signal(), 'client-a')).rejects.toMatchObject({
-			code: 'budget'
+		await expect(
+			paidTools.choose_paid_option({ ...input, maxGenerations: 1 }, signal(), 'client-a')
+		).resolves.toMatchObject({
+			data: { status: 'price_above_cap' }
 		});
 		expect(fixture.review.choiceRun).not.toHaveBeenCalled();
 		await approve('client-a', 3);
@@ -1312,7 +1344,8 @@ describe('desktop paid tools', () => {
 					signal(),
 					'client-b'
 				)
-			).rejects.toMatchObject({ code: 'budget' });
+			).resolves.toMatchObject({ data: { started: false, outcome: 'waiting_approval' } });
+			expect(answerApproval(visible!.id, false)).toBe(true);
 			expect(fixture.start).toHaveBeenCalledOnce();
 		} finally {
 			fail(new Error('The test ended.'));
@@ -1590,7 +1623,7 @@ describe('desktop paid tools', () => {
 		expect(await start('client-a')).toMatchObject({
 			data: { started: false, status: 'budget_pending', budgetActivityId: id }
 		});
-		await expect(start('client-b')).rejects.toThrow(/request_budget/);
+		await expect(start('client-b')).rejects.toMatchObject({ code: 'busy' });
 		expect(answerApproval('wrong-id', true)).toBe(false);
 		expect(answerApproval(id, false)).toBe(true);
 		await vi.waitFor(async () =>
@@ -1696,32 +1729,259 @@ describe('desktop paid tools', () => {
 		await vi.waitFor(async () =>
 			expect((await paidActivity('client-a')).agentWork[0]).toMatchObject({ answer: 'canceled' })
 		);
-		await expect(start('client-a')).rejects.toThrow(/request_budget/);
+		await expect(start('client-a')).resolves.toMatchObject({
+			data: { started: false, outcome: 'waiting_approval' }
+		});
 	});
 
-	test.each([
-		'create_character',
-		'create_item',
-		'create_try_on_looks',
-		'add_move',
-		'pose_equipment',
-		'setup_character_rig',
-		'finish_try_on_look'
-	] as const)('%s refuses a paid start without a reviewed quote', async (tool) => {
+	test('starts directly within budget and records price, cap, approval and requester', async () => {
 		await approve();
-		const result = await paidTools[tool](
-			{ characterId: 'rig-fixture', requestId: crypto.randomUUID() },
-			signal(),
-			'client-a'
-		);
-		expect(result.data).toMatchObject({
-			started: false,
-			status: 'quote_required',
-			nextAction: expect.stringContaining('dryRun, then request_budget')
+		const args = { details: 'A green knight', requestId: fixtureId(401), maxGenerations: 2 };
+		const first = await paidTools.create_character(args, signal(), 'client-a', 'Fixture AI');
+		expect(first.data).toMatchObject({
+			started: true,
+			priced: 'cap',
+			cap: 2,
+			maxGenerations: 2,
+			bought: expect.stringContaining('Fixture'),
+			approvalId: expect.any(String),
+			clientName: 'Fixture AI',
+			budget: { remaining: 3 }
 		});
-		expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 });
-		expect(fixture.records.size).toBe(0);
+		const activityId = (first.data as { activityId: string }).activityId;
+		await expect(
+			paidTools.create_character({ ...args, maxGenerations: 1 }, signal(), 'client-a')
+		).resolves.toMatchObject({ data: { activityId, repeated: true, cap: 2 } });
+		expect(fixture.start).toHaveBeenCalledOnce();
+	});
+
+	test('an uncovered start requests one named approval and resumes without another tool call', async () => {
+		const args = { details: 'A green knight', requestId: fixtureId(402), budgetGenerations: 5 };
+		const first = await paidTools.create_character(args, signal(), 'client-a', 'Fixture AI');
+		const { activityId } = first.data as { activityId: string };
+		expect(first.data).toMatchObject({
+			outcome: 'waiting_approval',
+			started: false,
+			maxGenerations: 2
+		});
+		const approval = visible!;
+		expect(approval).toMatchObject({
+			generations: 5,
+			clientLabel: 'Fixture AI',
+			purpose: expect.objectContaining({
+				key: 'desktop.generationPurpose.withEstimate',
+				vars: expect.objectContaining({
+					work: message('desktop.generationPurpose.character', { character: 'Fixture' })
+				})
+			})
+		});
+		await expect(paidTools.create_character(args, signal(), 'client-a')).resolves.toMatchObject({
+			data: { activityId, outcome: 'waiting_approval' }
+		});
+		expect(visible?.id).toBe(approval.id);
 		expect(fixture.start).not.toHaveBeenCalled();
+		expect(answerApproval(approval.id, true)).toBe(true);
+		await vi.waitFor(() => expect(fixture.start).toHaveBeenCalledOnce());
+		expect((await paidActivity('client-a', [activityId])).agentWork).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ activityId, started: true, approvalId: approval.id })
+			])
+		);
+	});
+
+	test.each(['denied', 'timeout'] as const)(
+		'a %s inline approval sends nothing and suppresses another automatic prompt',
+		async (answer) => {
+			const args = { details: 'A green knight', requestId: fixtureId(403) };
+			const waiting = await paidTools.create_character(args, signal(), 'client-a');
+			const { activityId } = waiting.data as { activityId: string };
+			expect(visible).not.toBeNull();
+			if (answer === 'denied') answerApproval(visible!.id, false);
+			else {
+				// The real approval timer uses this same answer path after its deadline.
+				const now = performance.now();
+				const clock = vi.spyOn(performance, 'now').mockReturnValue(now + 301_000);
+				try {
+					answerApproval(visible!.id, true);
+				} finally {
+					clock.mockRestore();
+				}
+			}
+			const approvalAnswer = answer;
+			await vi.waitFor(async () =>
+				expect((await paidActivity('client-a', [activityId])).agentWork).toEqual(
+					expect.arrayContaining([
+						expect.objectContaining({ activityId, outcome: 'canceled', approvalAnswer })
+					])
+				)
+			);
+			await expect(
+				paidTools.create_character({ ...args, requestId: fixtureId(404) }, signal(), 'client-a')
+			).rejects.toMatchObject({ code: 'budget' });
+			expect(visible).toBeNull();
+			expect(fixture.start).not.toHaveBeenCalled();
+		}
+	);
+
+	test('a dismissed native form records a refusal and does not start or raise again', async () => {
+		const invoke = vi.fn(async (command: string) =>
+			command === 'desktop_build'
+				? { rendererGeneration: 1 }
+				: command === 'desktop_session_active'
+					? true
+					: { automatic: false, hostLimit: 20, hostUsedToday: 0 }
+		);
+		Object.assign(window, { __TAURI__: { core: { invoke } } });
+		vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
+		const caller = signal();
+		const raise = vi.fn();
+		bindContext(caller, { transport: 'desktop', session: 'client-a', modes: ['form'], raise });
+		const args = { details: 'A green knight', requestId: fixtureId(409) };
+		const start = paidTools.create_character(args, caller, 'client-a');
+		await vi.waitFor(() => expect(raise).toHaveBeenCalledOnce());
+		raise.mock.calls[0][0].answer({ [APPROVE_FIELD]: { action: 'cancel' } }, 'form');
+		await expect(start).resolves.toMatchObject({
+			data: { outcome: 'canceled', approvalAnswer: 'dismissed' }
+		});
+		await expect(
+			paidTools.create_character({ ...args, requestId: fixtureId(410) }, signal(), 'client-a')
+		).rejects.toMatchObject({ code: 'budget' });
+		expect(fixture.start).not.toHaveBeenCalled();
+		expect(visible).toBeNull();
+	});
+
+	test('chat approval returns the same start receipt after native recording', async () => {
+		const invoke = vi.fn(async (command: string) =>
+			command === 'desktop_build'
+				? { rendererGeneration: 1 }
+				: command === 'desktop_session_active'
+					? true
+					: { automatic: false, hostLimit: 20, hostUsedToday: 0 }
+		);
+		Object.assign(window, { __TAURI__: { core: { invoke } } });
+		vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
+		const caller = signal();
+		bindContext(caller, {
+			transport: 'desktop',
+			session: 'client-a',
+			client: 'Fixture AI',
+			modes: [],
+			preferences: async () => ({
+				answerInAiApp: false,
+				confirmInChat: true,
+				notify: false,
+				chat: { requestLimit: 10, limit: 30, usedToday: 0, irreversible: 'never' }
+			})
+		});
+		const args = { details: 'A green knight', requestId: fixtureId(411) };
+		const first = await paidTools.create_character(args, caller, 'client-a');
+		const { activityId } = first.data as { activityId: string };
+		expect(first.data).toMatchObject({
+			outcome: 'needs_confirmation',
+			started: false,
+			ask: expect.any(String)
+		});
+		expect(fixture.start).not.toHaveBeenCalled();
+		await expect(
+			confirmRequest({ activityId, answer: 'allow', userReply: 'Yes' }, caller, 'client-a')
+		).resolves.toMatchObject({
+			data: { activityId, started: true, approvalId: expect.any(String) }
+		});
+		expect(fixture.start).toHaveBeenCalledOnce();
+	});
+
+	test.each([false, true])(
+		'canceling a waiting start preserves only a separately requested session budget (%s)',
+		async (keepBudget) => {
+			const wait = await paidTools.create_character(
+				{
+					details: 'A green knight',
+					requestId: fixtureId(412),
+					...(keepBudget && { budgetGenerations: 5 })
+				},
+				signal(),
+				'client-a'
+			);
+			const { activityId } = wait.data as { activityId: string };
+			const approvalId = visible!.id;
+			await expect(
+				paidTools.cancel_operation({ activityId }, signal(), 'client-a')
+			).resolves.toMatchObject({
+				data: { canceled: true, providerRequestSent: false }
+			});
+			expect(answerApproval(approvalId, true)).toBe(keepBudget);
+			await vi.waitFor(async () => {
+				expect(await carriedFrom('client-a')).toBe(keepBudget ? 5 : 0);
+				expect((await paidActivity('client-a', [activityId])).agentWork).toContainEqual(
+					expect.objectContaining({ activityId, outcome: 'canceled' })
+				);
+			});
+			expect(fixture.start).not.toHaveBeenCalled();
+		}
+	);
+
+	test('price caps, explicit choices and warnings refuse before spending', async () => {
+		await approve();
+		const args = { action: 'walk', requestId: fixtureId(405) };
+		const run = (extra: Record<string, unknown>) =>
+			paidTools.add_move({ ...args, ...extra }, signal(), 'client-a');
+		await expect(run({ maxGenerations: 1 })).resolves.toMatchObject({
+			data: { status: 'price_above_cap', maxGenerations: 2 }
+		});
+		await expect(run({ model: 'pixminimax' })).resolves.toMatchObject({
+			data: { status: 'choice_changed', model: 'skeleton-v3' }
+		});
+		fixture.warnings = true;
+		const warning = await run({ acceptWarnings: true });
+		expect(warning.data).toMatchObject({ status: 'warnings_required', warnings: ['Fit warning'] });
+		expect(fixture.start).not.toHaveBeenCalled();
+		expect(await carriedFrom('client-a')).toBe(5);
+		await expect(
+			run({ expectedQuote: (warning.data as { quote: string }).quote, acceptWarnings: true })
+		).resolves.toMatchObject({ data: { started: true } });
+	});
+
+	test('changes to the plan while approval is pending leave the budget untouched', async () => {
+		const args = { action: 'walk', requestId: fixtureId(406) };
+		const first = await paidTools.add_move(args, signal(), 'client-a');
+		const { activityId } = first.data as { activityId: string };
+		fixture.model = 'pixminimax';
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a', [activityId])).agentWork).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ activityId, outcome: 'quote_changed', started: false })
+				])
+			)
+		);
+		expect(fixture.start).not.toHaveBeenCalled();
+		expect(await carriedFrom('client-a')).toBe(2);
+	});
+
+	test('an identical in-flight start with a new id cannot spend either connection’s budget', async () => {
+		await approve('client-a');
+		await approve('client-b');
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				})
+		);
+		const args = { details: 'A green knight', requestId: fixtureId(407) };
+		const first = await paidTools.create_character(args, signal(), 'client-a');
+		try {
+			const { activityId } = first.data as { activityId: string };
+			await expect(
+				paidTools.create_character({ ...args, requestId: fixtureId(408) }, signal(), 'client-b')
+			).resolves.toMatchObject({
+				data: { started: false, status: 'already_started', existingActivityId: activityId }
+			});
+			expect(await carriedFrom('client-b')).toBe(5);
+			expect(fixture.start).toHaveBeenCalledOnce();
+		} finally {
+			finish();
+		}
 	});
 
 	test('a changed default after the dry run returns a fresh quote without reserving or sending', async () => {
@@ -1825,14 +2085,21 @@ describe('desktop paid tools', () => {
 		expect(results.map((result) => result.data)).toContainEqual(
 			expect.objectContaining({ repeated: true })
 		);
-		await start('client-a', fixtureId(2));
-		await expect(start('client-a', fixtureId(3))).rejects.toThrow(
-			/needs up to 2 generations\. The budget has 0 left, short by 2\. Request a budget .* adds to what is left/
-		);
+		await expect(
+			start('client-a', fixtureId(2), { details: 'A blue knight' })
+		).resolves.toMatchObject({
+			data: { started: true, budget: { remaining: 0 } }
+		});
+		await expect(
+			start('client-a', fixtureId(3), { details: 'A red knight' })
+		).resolves.toMatchObject({
+			data: { started: false, outcome: 'waiting_approval', maxGenerations: 2 }
+		});
 		expect(fixture.start).toHaveBeenCalledTimes(2);
+		expect(answerApproval(visible!.id, false)).toBe(true);
 	});
 
-	test('a paid start needs a UUID v4 requestId and never matches another start by its arguments', async () => {
+	test('a paid start needs a UUID v4 requestId and a confirmed quote to repeat settled work', async () => {
 		await approve();
 		for (const requestId of [undefined, 'fixture-1'])
 			await expect(start('client-a', fixtureId(1), { requestId })).rejects.toMatchObject({
@@ -1841,7 +2108,20 @@ describe('desktop paid tools', () => {
 			});
 		expect(fixture.start).not.toHaveBeenCalled();
 		await start('client-a', fixtureId(1));
-		// The same arguments under a new id are new work, so the approved budget pays for a second start.
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a')).agentWork).toContainEqual(
+				expect.objectContaining({ requestId: fixtureId(1), outcome: 'stopped' })
+			)
+		);
+		await expect(
+			paidTools.create_character(
+				{ details: 'A green knight', requestId: fixtureId(2) },
+				signal(),
+				'client-a'
+			)
+		).resolves.toMatchObject({
+			data: { started: false, status: 'already_finished' }
+		});
 		await expect(start('client-a', fixtureId(2))).resolves.toMatchObject({
 			data: { requestId: fixtureId(2), started: true }
 		});
@@ -2574,7 +2854,7 @@ describe('desktop paid tools', () => {
 	])('isolates a paid receipt with %s and preserves its claim and jobs', async (_name, damage) => {
 		await approve();
 		const { data: damaged } = await start('client-a', fixtureId(23));
-		const { data: valid } = await start('client-a', fixtureId(24));
+		const { data: valid } = await start('client-a', fixtureId(24), { details: 'A blue knight' });
 		const { activityId: damagedId } = damaged as { activityId: string };
 		const { activityId: validId } = valid as { activityId: string };
 		await vi.waitFor(async () =>
@@ -2659,10 +2939,12 @@ describe('desktop paid tools', () => {
 		await approve();
 		clock.mockReturnValue(approvedAt + GRANT_DURATION_MS);
 		expect((await paidActivity('client-a')).budget).toMatchObject({ active: false, remaining: 0 });
-		// Expiry is named as such, so the agent requests the remaining work instead of a bigger budget.
-		await expect(start('client-a')).rejects.toThrow(
-			/budget expired \(budgets last 15 minutes\).*needs up to 2 generations.*remaining work/
-		);
+		// The expired budget cannot pay. The start asks only for its own replacement spending.
+		await expect(start('client-a')).resolves.toMatchObject({
+			data: { outcome: 'waiting_approval', started: false }
+		});
+		expect(visible?.generations).toBe(2);
+		expect(answerApproval(visible!.id, false)).toBe(true);
 		expect(fixture.start).not.toHaveBeenCalled();
 	});
 
@@ -2674,7 +2956,7 @@ describe('desktop paid tools', () => {
 			expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 5 });
 		});
 		fixture.postInvoked = true;
-		await start('client-a', fixtureId(2));
+		await start('client-a', fixtureId(2), { details: 'A blue knight' });
 		await vi.waitFor(async () => {
 			const { agentWork, budget } = await paidActivity('client-a');
 			expect(agentWork).toContainEqual(
@@ -2718,7 +3000,7 @@ describe('desktop paid tools', () => {
 			fixture.jobs = [failedPost(options!.receipt!.activityId, 0)];
 			throw new Error('Mock generation failed');
 		});
-		await start('client-a', fixtureId(4));
+		await start('client-a', fixtureId(4), { details: 'A blue knight' });
 		await vi.waitFor(async () =>
 			expect((await paidActivity('client-a')).agentWork).toContainEqual(
 				expect.objectContaining({ requestId: fixtureId(4), outcome: 'stopped' })
@@ -2830,7 +3112,12 @@ describe('paid moves queued behind running move work', () => {
 		const { data } = await queuedMove();
 		const { activityId } = data;
 		await expect(fixture.queued!.turn()).resolves.toBe(true);
-		expect(authorizePaidScope).toHaveBeenCalledWith(activityId, expect.any(Function), undefined);
+		expect(authorizePaidScope).toHaveBeenCalledWith(
+			activityId,
+			expect.any(Function),
+			undefined,
+			expect.objectContaining({ maximum: 2 })
+		);
 		expect(await receipt(activityId)).toMatchObject({ started: true, outcome: 'running' });
 		// Studio runs its Moves; plan.start is the direct path and is not used.
 		expect(fixture.start).not.toHaveBeenCalled();
@@ -2919,7 +3206,7 @@ describe('paid moves queued behind running move work', () => {
 		expect(await receipt(activityId)).toMatchObject({
 			outcome: 'quote_changed',
 			started: false,
-			nextAction: expect.stringContaining('Price it again')
+			nextAction: expect.stringContaining('Review the updated estimate with dryRun')
 		});
 	});
 

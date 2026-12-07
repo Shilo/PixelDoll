@@ -181,6 +181,15 @@ function index(tools: CatalogTool[]) {
 	return new Map(tools.map((tool) => [tool.name, tool]));
 }
 
+function browserPaidTool(tool: CatalogTool): CatalogTool {
+	const { budgetGenerations: _budget, ...properties } = tool.inputSchema.properties ?? {};
+	return {
+		...tool,
+		description: `${tool.description} PixelDoll asks the user to approve each paid tool call.`,
+		inputSchema: { ...tool.inputSchema, properties }
+	};
+}
+
 const desktop = catalog as CatalogTool[];
 const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(withoutNativeDelivery);
 // Browser and WebMCP callers have no trusted conversation ID. WebMCP asks inside each paid call.
@@ -192,15 +201,7 @@ const catalogByTransport = {
 	webmcp: index(
 		assistant
 			.filter(({ name }) => !sessionControls.has(name))
-			.map((tool) =>
-				needsSession.has(tool.name)
-					? {
-							...tool,
-							// WebMCP has no request_budget: each paid call asks for its own approval.
-							description: `${tool.description.replace('then request_budget, ', '')} PixelDoll asks the user to approve each paid tool call.`
-						}
-					: tool
-			)
+			.map((tool) => (needsSession.has(tool.name) ? browserPaidTool(tool) : tool))
 	),
 	browser
 } satisfies Record<ToolTransport, Map<string, CatalogTool>>;

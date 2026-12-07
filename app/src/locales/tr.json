@@ -4590,6 +4590,7 @@
 		"purposeProvided": "İstekte bulunanın belirttiği amaç",
 		"clearActivityPurpose": "Bu cihazdaki Etkinlik’ten tamamlanan işleri görselleriyle birlikte temizle. Maliyet kayıtları silinir; süren işler ve taslakların hâlâ kullandığı işler kalır.",
 		"generationPurpose": {
+			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "“{character}” için iskeleti kur",
 			"character": "“{character}” karakterini oluştur",
 			"item": "“{character}” için {slot} yuvasına “{item}” eşyasını oluştur",

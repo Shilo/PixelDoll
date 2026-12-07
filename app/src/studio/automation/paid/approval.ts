@@ -185,6 +185,14 @@ async function outsideAiApp(
 	};
 }
 
+export function requireApprovalSlot() {
+	if (pending)
+		throw new AgentError(
+			'Another approval prompt is open in PixelDoll. Wait for it to close.',
+			'busy'
+		);
+}
+
 /** `record(dailyLimit, host, chat)`: `host` names the AI app's answered question when the user approved there; `chat`
  *  carries the reply when the AI app confirmed in chat. */
 export function askApproval(
@@ -193,11 +201,7 @@ export function askApproval(
 	record?: (dailyLimit?: number, host?: string, chat?: ChatReply) => Promise<ApprovalAnswer | void>,
 	cancelRecord?: () => void
 ): Promise<ApprovalAnswer> {
-	if (pending)
-		throw new AgentError(
-			'Another approval prompt is open in PixelDoll. Wait for it to close.',
-			'busy'
-		);
+	requireApprovalSlot();
 	if (signal.aborted) return Promise.resolve('canceled');
 	if (!listeners.size) throw new Error('Open PixelDoll to answer this request.');
 	const context = contextOf(signal);
@@ -271,6 +275,7 @@ export function askApproval(
 		// A call with no way to ask outside the window shows the window prompt at once, exactly as before.
 		if (!context?.preferences && (approval.windowOnly || !mayAskInAiApp(signal))) {
 			publish();
+			report({ answer: 'window' });
 			return;
 		}
 		const toWindow = (refused?: string) => {

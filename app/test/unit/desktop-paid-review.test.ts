@@ -108,7 +108,7 @@ test('a free way on reuses the attempt under its own scope and refuses a paid op
 		next: [
 			{
 				tool: 'choose_paid_option',
-				args: { activityId: 'paid:create', optionId: 'retry', dryRun: true }
+				args: { activityId: 'paid:create', optionId: 'retry', maxGenerations: 4 }
 			}
 		]
 	});

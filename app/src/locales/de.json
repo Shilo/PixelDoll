@@ -4590,6 +4590,7 @@
 		"purposeProvided": "Vom Anfragenden angegebener Zweck",
 		"clearActivityPurpose": "Abgeschlossene Aufträge mit ihren Bildern aus der Aktivität auf diesem Gerät entfernen. Ihre Kostennachweise werden gelöscht; laufende Arbeit und Aufträge, die Entwürfe noch nutzen, bleiben erhalten.",
 		"generationPurpose": {
+			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "Rig für „{character}“ einrichten",
 			"character": "Figur „{character}“ erstellen",
 			"item": "„{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",

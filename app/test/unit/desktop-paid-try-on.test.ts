@@ -314,9 +314,12 @@ test('base slots and unsupported counts are refused before any price is offered'
 });
 
 test('starting needs an approved grant and does not send without one', async () => {
-	await expect(tryOn()).rejects.toThrow(/request_budget/);
+	await expect(tryOn()).resolves.toMatchObject({
+		data: { started: false, outcome: 'waiting_approval' }
+	});
 	expect(fixture.startVariations).not.toHaveBeenCalled();
-	expect(fixture.records.size).toBe(0);
+	expect(fixture.records.size).toBe(1);
+	expect(answerApproval(visible!.id, false)).toBe(true);
 });
 
 test.each([false, true])('keeps Try On receipts (trashed first: %s)', async (trashed) => {
@@ -334,7 +337,12 @@ test.each([false, true])('keeps Try On receipts (trashed first: %s)', async (tra
 	const result = await tryOn();
 	expect(result.data).toMatchObject({ started: true, kind: 'variation', maxGenerations: 3 });
 	expect(scope).toMatch(/^paid:/);
-	expect(fixture.authorize).toHaveBeenCalledWith(scope, expect.any(Function), undefined);
+	expect(fixture.authorize).toHaveBeenCalledWith(
+		scope,
+		expect.any(Function),
+		undefined,
+		expect.objectContaining({ clientName: 'AI app', maximum: expect.any(Number) })
+	);
 	const [, quote, , , automation] = fixture.startVariations.mock.calls[0];
 	expect(quote).toBe(quoted);
 	expect(automation).toEqual({
@@ -467,11 +475,13 @@ test('a finish dry run quotes the look and reports the quote to approve', async 
 	expect(fixture.finish).not.toHaveBeenCalled();
 });
 
-test('a finish needs the exact quote and a paid preview, and a free look is refused', async () => {
+test('a finish enforces a supplied cap and quote, and a free look is refused', async () => {
 	await approve();
 	const dry = (await finishTool({ dryRun: true })).data as { quote: string };
-	await expect(finishTool({}, '00000000-0000-4000-8000-000000000103')).resolves.toMatchObject({
-		data: { started: false, status: 'quote_required', nextAction: /dryRun/ }
+	await expect(
+		finishTool({ maxGenerations: 3 }, '00000000-0000-4000-8000-000000000103')
+	).resolves.toMatchObject({
+		data: { started: false, status: 'price_above_cap', maxGenerations: 4 }
 	});
 	await expect(
 		finishTool({ expectedQuote: 'old' }, '00000000-0000-4000-8000-000000000104')

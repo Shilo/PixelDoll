@@ -4598,6 +4598,7 @@
 		"purposeProvided": "Finalidade informada pelo solicitante",
 		"clearActivityPurpose": "Limpar da Atividade neste dispositivo as tarefas encerradas, com suas imagens. Os registros de custo delas são excluídos; o trabalho em andamento e as tarefas que rascunhos ainda usam ficam.",
 		"generationPurpose": {
+			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "Configurar o rig de “{character}”",
 			"character": "Criar o personagem “{character}”",
 			"item": "Criar “{item}” no espaço {slot} de “{character}”",

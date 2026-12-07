@@ -4475,6 +4475,7 @@
 		"purposeProvided": "リクエスト元が提示した目的",
 		"clearActivityPurpose": "このデバイスのアクティビティから完了したジョブとその画像を消去します。費用の記録も削除されます。実行中の作業と下書きがまだ使っているジョブは残ります。",
 		"generationPurpose": {
+			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "「{character}」のリグをセットアップ",
 			"character": "キャラクター「{character}」を作成",
 			"item": "「{character}」の装備スロット「{slot}」用に「{item}」を作成",

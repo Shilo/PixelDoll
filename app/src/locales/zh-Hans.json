@@ -4475,6 +4475,7 @@
 		"purposeProvided": "请求方提供的用途",
 		"clearActivityPurpose": "清除此设备上“活动”中已完成的任务及其图片。它们的费用记录会被删除；正在运行的工作和草稿仍在使用的任务会保留。",
 		"generationPurpose": {
+			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "为“{character}”设置骨骼",
 			"character": "创建角色“{character}”",
 			"item": "为“{character}”的{slot}装备栏创建“{item}”",

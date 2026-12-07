@@ -1,6 +1,6 @@
 import { app, getKeyRevision } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
-import { LocalizedError, message } from '../../../lib/message.ts';
+import { LocalizedError, message, type Message } from '../../../lib/message.ts';
 import {
 	CREDIT_USD_PER_GENERATION,
 	paysWithCredits,
@@ -45,9 +45,11 @@ import {
 	stoppedSetup,
 	type PaidMoveWork
 } from '../../state.svelte.ts';
+import { PRESETS } from '../../characterConfig.ts';
 import { jobError } from '../jobError.ts';
 import { PAID_BY_KIND, WAIT_SECONDS, type NextStep } from '../next.ts';
 import { cancelInteractions, confirmationReply, routeAdvice } from '../interactions.ts';
+import { aliasConfirmation } from '../confirmRequest.ts';
 import {
 	AgentError,
 	NotConnectedError,
@@ -69,9 +71,10 @@ import {
 	APPROVAL_UNAVAILABLE,
 	askApproval,
 	confirmIrreversible,
+	requireApprovalSlot,
 	type ApprovalAnswer
 } from './approval.ts';
-import { aiAppRoute, bindContext, contextOf, derive, type Route } from '../callContext.ts';
+import { bindContext, contextOf, derive, type Route } from '../callContext.ts';
 import {
 	claimReceipt,
 	Grant,
@@ -124,15 +127,16 @@ type Session = {
 	automatic?: AutomaticGrant;
 	request?: Request;
 	pending?: AbortController;
+	pendingActivityId?: string;
+	inlineStart?: string;
 	refusals: number;
+	inlineRefused?: boolean;
 	/** Declined or unanswered control prompts, so one connection cannot ask the user forever. */
 	controlRefusals: number;
 };
 const sessions = new Map<string, Session>();
 const active = new Set<string>();
 const RECEIPTS = 'studio-paid-receipts';
-const paidStart = (singleUse: boolean) =>
-	`dryRun, then ${singleUse ? '' : 'request_budget, then '}start with expectedQuote and the dry run's requestId, then get_activity.`;
 
 export function revokePaidSession(id: string) {
 	cancelInteractions((session) => session === id);
@@ -160,7 +164,7 @@ const BUDGET_NEXT: Partial<Record<Request['answer'], string>> = {
 	pending:
 		'Wait for the answer with get_activity and this activityId. Start nothing until it is allowed.',
 	allowed:
-		'Start the priced call as its dry run said. This budget also covers later starts until it runs out or expires; a later request adds to what is left.',
+		'The approved budget covers later starts until it runs out or expires. A later request adds to what is left.',
 	denied:
 		'The user declined. Stop, tell them what was not made, and ask before requesting spending again.',
 	timeout: 'The user did not answer in time. Ask whether to request this budget again.',
@@ -200,7 +204,36 @@ function preflight(minimumTier: number) {
 		throw new AgentError(`This requires PixelLab Tier ${minimumTier} or higher.`, 'needs_user');
 }
 
-const ask: ToolHandler = async (args, signal, session, clientName) => {
+function approvalPurpose({
+	purpose,
+	maximum,
+	checks
+}: Pick<InlineBudget, 'purpose' | 'maximum' | 'checks'>) {
+	const { usd } = accountUsd(maximum, checks);
+	return message('desktop.generationPurpose.withEstimate', {
+		work: purpose,
+		cost: message('moves.estimate', { gens: maximum }),
+		usd:
+			usd === undefined
+				? ''
+				: message('desktop.usdEstimate', { usd: `$${usd.toFixed(usd > 0 && usd < 0.01 ? 4 : 2)}` })
+	});
+}
+
+type InlineBudget = {
+	purpose: Message;
+	maximum: number;
+	checks: number;
+	approved(grant: Grant | undefined, answer: Request['answer']): void;
+};
+
+async function requestBudget(
+	args: Args,
+	signal: AbortSignal,
+	session?: string,
+	clientName?: string,
+	inline?: InlineBudget
+): Promise<ToolResult> {
 	const id = session;
 	if (!id) throw new AgentError('Reconnect this AI app before requesting spending.', 'not_ready');
 	if (isBrowserToolSession(id))
@@ -217,9 +250,14 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			'The user declined or did not answer two budget requests, so this AI app connection cannot request spending again. Tell the user what was not made; spending can be requested again after they reconnect this AI app to PixelDoll.',
 			'needs_user'
 		);
-	if (scope.pending) throw new AgentError('A spending approval is already pending.', 'busy');
+	if (scope.pending || (!inline && scope.inlineStart))
+		throw new AgentError('A spending approval is already pending.', 'busy');
 	const generations = Number(args.generations);
-	const purpose = typeof args.purpose === 'string' ? args.purpose.trim() : '';
+	const purpose = inline
+		? approvalPurpose(inline)
+		: typeof args.purpose === 'string'
+			? args.purpose.trim()
+			: '';
 	if (!purpose) throw new AgentError('Explain what the generations will be used for.');
 	let grant: Grant;
 	try {
@@ -266,6 +304,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			controller.abort();
 	});
 	scope.pending = controller;
+	scope.pendingActivityId = request.activityId;
 	const approvalSignal = derive(signal, controller.signal);
 	// Where the prompt went, so the reply can tell the agent where the user answers.
 	const caller = contextOf(approvalSignal);
@@ -276,7 +315,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			...caller,
 			routed: (route) => {
 				caller.routed?.(route);
-				reportRoute(route);
+				if (route.answer !== 'ai_app') reportRoute(route);
 			}
 		});
 	const valid = () =>
@@ -288,12 +327,13 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 	const finish = () => {
 		stopWatching();
 		scope.pending = undefined;
+		scope.pendingActivityId = undefined;
 		// Allowed: the held part moved into the new budget, which replaced the old one. Otherwise it returns to it.
 		release?.();
 	};
 	const activate = (automatic?: SpendingRequest) => {
 		scope.automatic?.close();
-		grant.activate();
+		grant.activate(request.activityId);
 		scope.grant = grant;
 		scope.automatic = automatic && new AutomaticGrant(automatic, grant);
 		// A start admitted meanwhile still holds its reservation on the old budget, so its share is not spendable twice.
@@ -334,6 +374,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 				void cleanup.catch(() => console.warn('PixelDoll could not release an unused approval.'));
 			}
 			finish();
+			inline?.approved(request.answer === 'allowed' ? grant : undefined, request.answer);
 			return { data: { ...requestView(request), budget: budgetView(scope) } };
 		}
 		const pendingSpending = spending;
@@ -343,7 +384,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 			? pendingSpending.result.hostLimit - pendingSpending.result.hostUsedToday
 			: 0;
 		const windowOnly = total > hostRoom;
-		const host = windowOnly ? undefined : await aiAppRoute(approvalSignal);
+
 		const decision = askApproval(
 			{
 				id: request.activityId,
@@ -424,15 +465,21 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 					if (nativeSession && !pendingSpending) markSpendingAuditIncomplete();
 					if (valid()) activate();
 				} else cancelPending();
-				if (request.answer === 'denied' || request.answer === 'timeout') scope.refusals++;
+				if (
+					request.answer === 'denied' ||
+					request.answer === 'timeout' ||
+					(inline && request.answer === 'dismissed')
+				)
+					scope.refusals++;
+				if (['denied', 'timeout', 'dismissed'].includes(request.answer)) scope.inlineRefused = true;
 			})
-			.finally(finish);
+			.finally(finish)
+			.then(() => inline?.approved(scope.grant === grant ? grant : undefined, request.answer));
 		// Asked in the AI app, the call stays open until the user answers there, so it returns the decision itself.
 		const route =
-			host || !caller?.preferences
-				? undefined
-				: await Promise.race([routed, decided.then(() => undefined)]);
-		if (host) await decided;
+			caller?.preferences || caller?.raise
+				? await Promise.race([routed, decided.then(() => undefined)])
+				: undefined;
 		const view = { ...requestView(request), budget: budgetView(scope) };
 		if (route?.answer === 'chat')
 			return { data: confirmationReply(request.activityId, route, view as Record<string, Json>) };
@@ -451,7 +498,10 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 		if (error instanceof AgentError) throw error;
 		throw new AgentError('A spending prompt could not open. Check PixelDoll.', 'needs_user');
 	}
-};
+}
+
+const ask: ToolHandler = (args, signal, session, clientName) =>
+	requestBudget(args, signal, session, clientName);
 
 const readReceipts = () => db.get<unknown>('projects', RECEIPTS);
 const damagedReceipt = () =>
@@ -769,18 +819,25 @@ const chargePending = (receipt: StoredReceipt) =>
 
 function publicReceipt(receipt: StoredReceipt) {
 	const { owner: _owner, replayByRequestId: _replayByRequestId, ...safe } = receipt;
+	const answer = receipt.approvalAnswer as Request['answer'] | undefined;
 	return {
 		...receiptView(safe),
 		...(receipt.stopReason && { stopAction: WORK_ADMISSION_ACTION[receipt.stopReason] }),
 		...(chargePending(receipt) && { chargePending: true, chargeNote: CHARGE_PENDING_NOTE }),
 		...stoppedSetupView(receipt),
 		...queuedView(receipt),
+		...(receipt.outcome === 'waiting_approval' && {
+			nextAction: 'Wait for spending approval. The start runs by itself if approved.'
+		}),
+		...(answer && {
+			nextAction: BUDGET_NEXT[answer] ?? 'Nothing was sent. Check PixelDoll before trying again.'
+		}),
 		...(receipt.outcome === 'quote_changed' && { nextAction: QUOTE_CHANGED_AT_TURN })
 	};
 }
 
 const QUOTE_CHANGED_AT_TURN =
-	'The work ahead changed this character before this queued start ran, so its quote no longer held. Nothing was sent or charged, and its budget was released. Price it again with a dry run and tell the user the new price.';
+	'The plan changed before it could start. Nothing was sent or charged. Review the updated estimate with dryRun.';
 const QUEUE_HELD =
 	'The Move ahead stopped and holds the queue, as in Studio. Resolve it first: review_paid_attempt for its ways on, or resolve_stopped_move action dismiss, which also cancels the Moves this connection queued behind it for that character. Or cancel_operation this start to release its budget.';
 
@@ -904,8 +961,14 @@ export async function paidActivity(
 			return mayBeEarlier(current) ? earlierView(current) : undefined;
 		})
 	);
+	const enhancements = activityIds.some((id) => id.startsWith('enhance:'))
+		? Object.values(await readEnhanceReceipts())
+				.filter((row) => row.owner === owner && activityIds.includes(row.activityId))
+				.map((row) => enhanceView(currentEnhance(row), scope, {}).data)
+		: [];
 	return {
 		agentWork: [
+			...enhancements,
 			...(scope?.request ? [{ kind: 'budget', ...requestView(scope.request) }] : []),
 			...receipts.filter((row) => row !== undefined)
 		],
@@ -967,6 +1030,220 @@ const RECENT_START_MS = 30 * 60_000;
 // Agents ended turns with work at 13%: the start is not the result.
 const KEEP_FOLLOWING =
 	'Started, not finished. Keep calling get_activity with this activityId until its outcome settles (created, saved, review, failed, canceled or stopped). Do not end your turn or tell the user it is done while it runs.';
+const waitingApprovals = new Map<
+	string,
+	{
+		owner: string;
+		cancel(): void;
+		done: Promise<ToolResult>;
+		reply?: ToolResult;
+	}
+>();
+
+function startRefusal(status: string, price: Record<string, Json>, nextAction: string) {
+	return { data: { started: false, status, ...price, nextAction } };
+}
+
+function priceRefusal(args: Args, price: Record<string, Json>, maximum: number, scope?: Session) {
+	if (args.expectedQuote !== undefined && args.expectedQuote !== price.quote)
+		return startRefusal(
+			'quote_changed',
+			{ ...price, budget: budgetView(scope) },
+			'The plan or price changed. Review the new quote before starting with it as expectedQuote.'
+		);
+	if (args.maxGenerations !== undefined) {
+		const cap = args.maxGenerations;
+		if (typeof cap !== 'number' || !Number.isFinite(cap) || cap < 0)
+			throw new AgentError('maxGenerations must be a finite nonnegative number.');
+		if (maximum > cap)
+			return startRefusal(
+				'price_above_cap',
+				{ ...price, budget: budgetView(scope) },
+				'Show the new estimate before choosing a higher cap or using expectedQuote.'
+			);
+	}
+}
+
+function hasCoverage(scope: Session | undefined, maximum: number) {
+	const budget = budgetView(scope);
+	return budget.active && budget.remaining >= maximum;
+}
+
+function newBudgetAmount(args: Args, scope: Session | undefined, maximum: number) {
+	if (scope?.refusals && scope.refusals >= 2)
+		throw new AgentError(
+			'Two spending requests were declined or unanswered. Reconnect this AI app to request spending again.',
+			'needs_user'
+		);
+	if (scope?.inlineRefused && args.budgetGenerations === undefined) {
+		const refusal = new AgentError(
+			'An earlier approval was declined, closed or unanswered. Ask the user before using request_budget or choosing a new budget.',
+			'budget'
+		);
+		refusal.stopAction =
+			'Ask the user first. If they agree, use request_budget or pass budgetGenerations explicitly.';
+		throw refusal;
+	}
+	const rounded = Math.ceil(maximum * 100 - 1e-9) / 100;
+	if (rounded > MAX_GENERATIONS)
+		throw new AgentError('This work exceeds the maximum spending approval.', 'budget');
+	requireApprovalSlot();
+	if (args.budgetGenerations !== undefined) {
+		const amount = args.budgetGenerations;
+		if (
+			typeof amount !== 'number' ||
+			!Number.isFinite(amount) ||
+			amount < rounded ||
+			amount > MAX_GENERATIONS ||
+			Math.abs(Math.round(amount * 100) - amount * 100) > 1e-9
+		)
+			throw new AgentError(
+				`Enter budgetGenerations from ${rounded} to ${MAX_GENERATIONS}, with up to two decimal places.`
+			);
+		return Math.round((amount - budgetView(scope).remaining) * 100) / 100;
+	}
+	return Math.round((rounded - budgetView(scope).remaining) * 100) / 100;
+}
+
+function pendingBudget(scope?: Session): ToolResult | undefined {
+	const id = scope?.inlineStart ?? scope?.pendingActivityId;
+	if (!id) return;
+	return {
+		data: {
+			started: false,
+			status: 'budget_pending',
+			budgetActivityId: id,
+			nextAction: scope?.inlineStart
+				? 'Follow the existing start until its spending approval settles.'
+				: 'Wait for this approval with get_activity before starting other work.'
+		}
+	};
+}
+
+/** Owns the waiting start until the prompt resolves, including after a pending reply leaves the MCP call. */
+async function waitForStart(options: {
+	id: string;
+	owner: string;
+	scope: Session;
+	claim(): Promise<ToolResult | undefined>;
+	activityId: string;
+	clientName?: string;
+	signal: AbortSignal;
+	generations: number;
+	keepBudget: boolean;
+	plan: Pick<Plan, 'purpose' | 'maximum' | 'checks'>;
+	view: () => Record<string, Json>;
+	resume: (
+		signal: AbortSignal,
+		grant: Grant | undefined,
+		answer: Request['answer']
+	) => Promise<ToolResult>;
+}) {
+	const {
+		id,
+		scope,
+		claim,
+		activityId,
+		clientName,
+		signal,
+		generations,
+		keepBudget,
+		plan,
+		view,
+		resume
+	} = options;
+	scope.inlineStart = activityId;
+	const clear = () => {
+		if (scope.inlineStart === activityId) scope.inlineStart = undefined;
+	};
+	active.add(activityId);
+	try {
+		const earlier = await claim();
+		if (earlier) {
+			clear();
+			active.delete(activityId);
+			return earlier;
+		}
+	} catch (error) {
+		clear();
+		active.delete(activityId);
+		throw error;
+	}
+	const controller = new AbortController();
+	const approval = new AbortController();
+	const context = contextOf(signal);
+	if (context) bindContext(approval.signal, context);
+	const stop = () => {
+		controller.abort();
+		approval.abort();
+	};
+	if (signal.aborted || sessions.get(id) !== scope) stop();
+	signal.addEventListener('abort', stop, { once: true });
+	let decide!: InlineBudget['approved'];
+	const decision = new Promise<{ grant: Grant | undefined; answer: Request['answer'] }>(
+		(resolve) => {
+			decide = (grant, answer) => resolve({ grant, answer });
+		}
+	);
+	const asked = requestBudget({ generations }, approval.signal, id, clientName, {
+		purpose: plan.purpose,
+		maximum: plan.maximum,
+		checks: plan.checks,
+		approved: decide
+	});
+	const done = Promise.all([asked, decision])
+		.then(
+			([, { grant, answer }]) => resume(controller.signal, grant, answer),
+			async (error: unknown) => {
+				await resume(controller.signal, undefined, 'failed');
+				throw error;
+			}
+		)
+		.finally(() => {
+			clear();
+			waitingApprovals.delete(activityId);
+		});
+	const waiting = {
+		owner: options.owner,
+		cancel() {
+			controller.abort();
+			if (!keepBudget) approval.abort();
+		},
+		done,
+		reply: undefined as ToolResult | undefined
+	};
+	waitingApprovals.set(activityId, waiting);
+	// Pending calls report their stored outcomes in Activity. Keep a failure visible if completion itself fails.
+	void done.catch((error: unknown) =>
+		console.warn('PixelDoll could not complete the waiting paid start.', error)
+	);
+	try {
+		const { data } = await asked;
+		if (!isReceiptRecord(data) || data.answer !== 'pending') return await done;
+		const fields = view();
+		if (data.outcome === 'needs_confirmation' && typeof data.activityId === 'string') {
+			aliasConfirmation(data.activityId, activityId, done);
+			waiting.reply = { data: { ...fields, ...data, activityId } as Json };
+		} else {
+			waiting.reply = {
+				data: {
+					...fields,
+					outcome: 'waiting_approval',
+					...(data.askedIn === 'notification' && { askedIn: 'notification' }),
+					...(typeof data.stopAction === 'string' && { stopAction: data.stopAction }),
+					nextAction:
+						data.askedIn === 'notification'
+							? 'Ask the user to answer the PixelDoll notification, then follow this activity.'
+							: 'Ask the user to answer in PixelDoll, then follow this activity. It starts by itself if approved.'
+				}
+			};
+		}
+		return waiting.reply;
+	} finally {
+		signal.removeEventListener('abort', stop);
+	}
+}
+
 const ALREADY_STARTED =
 	'This exact request already started. Follow get_activity with existingActivityId instead of starting again; if you start it anyway, use this requestId so it replays.';
 
@@ -979,14 +1256,15 @@ async function startedEarlier(fingerprint: string, owner: string) {
 	for (const row of rows) {
 		const current = await observed(row, false, scopeJobs(row.activityId));
 		const recent = Date.now() - Date.parse(current.startedAt) < RECENT_START_MS;
+		const unresolved =
+			inProgress(current) || current.outcome === 'unknown' || chargePending(current);
 		if (
-			!inProgress(current) &&
-			current.outcome !== 'unknown' &&
+			!unresolved &&
 			!(recent && ['created', 'saved', 'review', 'stopped'].includes(current.outcome))
 		)
 			continue;
 		const pendingReceipt = { outcome: current.outcome, startedAt: current.startedAt };
-		if (finishedOutcome(current.outcome))
+		if (!unresolved)
 			return {
 				existingActivityId: current.activityId,
 				pendingReceipt,
@@ -1070,9 +1348,10 @@ async function spendingGrant(
 		const maximum = Math.ceil(plan.maximum * 100 - 1e-9) / 100;
 		if (maximum > MAX_GENERATIONS)
 			throw new AgentError('This generation exceeds the approval maximum.', 'budget');
+		const approvalId = crypto.randomUUID();
 		const answer = await askApproval(
 			{
-				id: crypto.randomUUID(),
+				id: approvalId,
 				purpose: plan.purpose,
 				generations: maximum,
 				usd: accountUsd(maximum, plan.checks).usd,
@@ -1087,7 +1366,7 @@ async function spendingGrant(
 			throw new AgentError('PixelDoll did not approve this generation.', 'canceled');
 		preflight(plan.tier);
 		grant = new Grant(revision, maximum);
-		grant.activate();
+		grant.activate(approvalId);
 	}
 	// Only an activated grant is kept, so an inactive one has run past its time.
 	if (grant && !grant.active && !singleUse)
@@ -1123,6 +1402,61 @@ const sessionVerifier = (id: string | undefined, automatic?: AutomaticGrant) =>
 			(() => invoke<boolean>('desktop_session_active', { session: id }).catch(() => false)))
 		: undefined;
 
+function choiceMismatch(args: Args, plan: Plan) {
+	const { directions, frames, model } = plan.price;
+	const requested =
+		typeof args.directions === 'string'
+			? PRESETS.find(({ id }) => id === args.directions)?.selected
+			: (args.facings ?? args.directions);
+	return (
+		(typeof args.model === 'string' &&
+			args.model !== 'automatic' &&
+			model !== undefined &&
+			args.model !== model) ||
+		(typeof args.frames === 'number' && frames !== undefined && args.frames !== frames) ||
+		(typeof requested === 'number' && typeof directions === 'number' && requested !== directions) ||
+		(Array.isArray(requested) &&
+			requested.length > 0 &&
+			Array.isArray(directions) &&
+			(requested.some((direction) => !directions.includes(direction)) ||
+				directions.some((direction) => !requested.includes(direction))))
+	);
+}
+
+function pricingAudit(args: Args, bought: string, clientName?: string) {
+	return {
+		bought,
+		clientName: cleanClientName(clientName) ?? 'AI app',
+		priced:
+			typeof args.expectedQuote === 'string'
+				? 'quote'
+				: typeof args.maxGenerations === 'number'
+					? 'cap'
+					: 'current',
+		...(typeof args.maxGenerations === 'number' && { cap: args.maxGenerations })
+	};
+}
+
+function purchaseSummary(plan: Plan) {
+	const { model, directions, frames } = plan.price;
+	const target =
+		plan.purpose.vars && 'character' in plan.purpose.vars ? plan.purpose.vars.character : undefined;
+	return [
+		plan.name.trim(),
+		typeof target === 'string' && target !== plan.name && target,
+
+		typeof model === 'string' && model,
+		typeof directions === 'number'
+			? `${directions} directions`
+			: Array.isArray(directions) && directions.join(', '),
+		typeof frames === 'number' && `${frames} frames`
+	]
+		.filter(Boolean)
+		.join(' · ')
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
 function handler(
 	kind: Receipt['kind'],
 	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned,
@@ -1132,13 +1466,20 @@ function handler(
 ): ToolHandler {
 	const tool = choiceTool ?? PAID_BY_KIND[kind];
 	const guidance = !choiceTool;
-	return async (args, signal, session): Promise<ToolResult> => {
+	return async (args, signal, session, clientName): Promise<ToolResult> => {
 		checkAbort(signal);
 		const id = session;
 		const singleUse = isBrowserToolSession(id);
-		const scope = id && !singleUse ? sessions.get(id) : undefined;
+		const scope = id && !singleUse ? (args.dryRun ? sessions.get(id) : sessionFor(id)) : undefined;
 		// The quote only guards the start, so a re-priced retry of the same request still replays its receipt.
-		const { dryRun, requestId: rawId, expectedQuote: _quote, ...input } = args;
+		const {
+			dryRun,
+			requestId: rawId,
+			expectedQuote: _quote,
+			maxGenerations: _cap,
+			budgetGenerations: _budget,
+			...input
+		} = args;
 		const requestId = typeof rawId === 'string' ? rawId.toLowerCase() : '';
 		const fingerprint = await sha256(stableStringify({ kind, input }));
 		const key = `id:${await sha256(requestId)}`;
@@ -1146,28 +1487,24 @@ function handler(
 		if (!dryRun) {
 			if (!UUID_V4.test(requestId))
 				throw new AgentError(
-					"A paid start needs requestId: the UUID v4 its dry run returned. Repeat the same id only to recover this start's lost reply."
+					"A paid start needs requestId: a fresh UUID v4 you generate or received from dryRun. Repeat the same id only to recover this start's lost reply."
 				);
 			if (!id) throw new AgentError('Reconnect this AI app to start work.', 'not_ready');
 			const records = requireReceiptRecords(await readReceipts());
 			if (Object.hasOwn(records, key)) {
 				const earlier = requireReceipt(records[key]);
 				verifyReplay(earlier, owner, fingerprint, tool, input);
-				return startView(key, earlier, scope);
+				return (
+					(earlier.outcome === 'waiting_approval' &&
+						waitingApprovals.get(earlier.activityId)?.reply) ||
+					startView(key, earlier, scope)
+				);
 			}
-			if (typeof args.expectedQuote !== 'string' || !args.expectedQuote)
-				return {
-					data: {
-						started: false,
-						status: 'quote_required',
-						nextAction: `Paid work starts only from a reviewed quote: ${paidStart(singleUse)}`
-					}
-				};
 		}
 		if (!paidStudioReady())
 			throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
 		// A client that lost a start reply and prices the same request again must follow that start, not buy it twice.
-		const pending = dryRun ? await startedEarlier(fingerprint, owner) : undefined;
+		const pending = await startedEarlier(fingerprint, owner);
 		checkAbort(signal);
 		const revision = getKeyRevision();
 		const result = await prepare(args, signal);
@@ -1212,63 +1549,57 @@ function handler(
 				}
 			};
 		}
-		// Compare before preflight, approval or reservation: a stale quote must not touch the budget.
-		if (args.expectedQuote !== quote)
-			return {
-				data: {
-					started: false,
-					status: 'quote_changed',
-					...price,
-					nextAction:
-						'The plan or price changed since the dry run. Review the new quote, then start again with it as expectedQuote.'
-				}
-			};
-		if (result.unacceptedWarnings)
-			return {
-				data: {
-					started: false,
-					status: 'warnings_required',
-					...price,
-					nextAction:
-						'Review the warnings with the user, then start again with acceptWarnings true and the same expectedQuote.'
-				}
-			};
-		// Spending under an older grant while the user is asked for a new one would show a prompt for money already spent.
-		if (scope?.pending && scope.request?.answer === 'pending')
-			return {
-				data: {
-					started: false,
-					status: 'budget_pending',
-					budgetActivityId: scope.request.activityId,
-					nextAction:
-						'A budget request is waiting for the user. Wait for its answer with get_activity, then start with the same arguments.'
-				}
-			};
-		preflight(plan.tier);
-		const grant = await spendingGrant(scope, singleUse, plan, revision, signal);
-		const automatic = scope?.automatic;
-		/** The grant this start's reservation is held on: a queued start moves onto the budget that replaces it. */
-		let bound = grant;
-		let closeScope: ReturnType<typeof authorizePaidScope> | undefined;
-		// Work already sending keeps the budget it reserved on when a newer one replaces it (request_budget while it runs);
-		// a start that has not begun must be on the current budget. Revoking the session stops both.
-		const authorized = () =>
-			singleUse
-				? isBrowserAutomation()
-				: sessions.get(id!) === scope && (scope?.grant === bound || closeScope !== undefined);
-		if (!authorized() || getKeyRevision() !== revision)
-			throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
-		let refund = reserveOrRefuse(grant, plan.maximum);
-		const finishAutomatic = automatic?.begin();
-		if (automatic && !finishAutomatic) {
-			refund();
-			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
+		const refused = priceRefusal(args, price, plan.maximum, scope);
+		if (refused) return refused;
+		if (choiceMismatch(args, plan))
+			return startRefusal(
+				'choice_changed',
+				price,
+				'Review the current model, directions and frames before choosing work again.'
+			);
+		if (
+			result.unacceptedWarnings ||
+			('unacceptedWarnings' in result &&
+				args.expectedQuote === undefined &&
+				Array.isArray(plan.price.warnings) &&
+				plan.price.warnings.length)
+		)
+			return startRefusal(
+				'warnings_required',
+				price,
+				'Review the warnings with the user, then start with acceptWarnings true and this quote as expectedQuote.'
+			);
+		if (pending?.requestId === requestId) {
+			const earlier = requireReceiptRecords(await readReceipts())[key];
+			if (earlier !== undefined) {
+				const row = requireReceipt(earlier);
+				verifyReplay(row, owner, fingerprint, tool, input);
+				return waitingApprovals.get(row.activityId)?.reply ?? startView(key, row, scope);
+			}
 		}
+		if (pending && (pending.nextAction !== ALREADY_FINISHED || args.expectedQuote === undefined))
+			return {
+				data: {
+					...price,
+					started: false,
+					status: pending.nextAction === ALREADY_FINISHED ? 'already_finished' : 'already_started',
+					...pending
+				}
+			};
+		const asking = pendingBudget(scope);
+		if (asking) return asking;
+		preflight(plan.tier);
+		const verifyConnection = sessionVerifier(id);
+		if ((verifyConnection && !(await verifyConnection())) || revision !== getKeyRevision())
+			throw new AgentError('The connection or PixelLab key changed before starting.', 'canceled');
 		const receipt: StoredReceipt = {
 			owner,
 			fingerprint,
 			kind,
-			price,
+			price: {
+				...price,
+				...pricingAudit(args, purchaseSummary(plan), clientName ?? contextOf(signal)?.client)
+			},
 			activityId: `paid:${crypto.randomUUID()}`,
 			requestId,
 			replayByRequestId: true,
@@ -1280,193 +1611,344 @@ function handler(
 			started: false,
 			outcome: 'queued'
 		};
-		active.add(receipt.activityId);
-		let queueBehind = false;
-		let claimed: StoredReceipt;
-		try {
+		const claim = async (admit?: () => void) => {
+			let duplicate: StoredReceipt | undefined;
 			const rows = await db.update<Record<string, unknown>>('projects', RECEIPTS, (current) => {
 				const records = requireReceiptRecords(current);
-				if (!Object.hasOwn(records, key)) queueBehind = admitOrQueue(plan);
+				if (Object.hasOwn(records, key)) return records;
+				duplicate = Object.values(records).find(
+					(row): row is StoredReceipt =>
+						isStoredReceipt(row) && row.fingerprint === fingerprint && active.has(row.activityId)
+				);
+				if (duplicate) return records;
+				admit?.();
 				return claimReceipt(records, key, receipt);
 			});
-			claimed = requireReceipt(rows[key]);
-		} catch (error) {
-			active.delete(receipt.activityId);
-			refund();
-			finishAutomatic?.();
-			throw error;
-		}
-		if (claimed.activityId !== receipt.activityId) {
-			active.delete(receipt.activityId);
-			refund();
-			finishAutomatic?.();
+			if (duplicate)
+				return {
+					data: {
+						...price,
+						started: false,
+						status: 'already_started',
+						existingActivityId: duplicate.activityId,
+						nextAction: ALREADY_STARTED
+					}
+				};
+			const claimed = requireReceipt(rows[key]);
+			if (claimed.activityId === receipt.activityId) return;
 			verifyReplay(claimed, owner, fingerprint, tool, input);
-			return startView(key, claimed, scope || undefined);
-		}
-		const approved = () =>
-			authorized() &&
-			bound.active &&
-			!signal.aborted &&
-			getKeyRevision() === revision &&
-			!!app.key &&
-			app.key === queue.key &&
-			!app.keyRejected &&
-			queue.role !== 'follower';
-		const verify = sessionVerifier(id, automatic);
-		let released = false;
-		const release = () => {
-			if (released) return;
-			released = true;
-			active.delete(receipt.activityId);
-			refund();
-			finishAutomatic?.();
+			return startView(key, claimed, scope);
 		};
-		/** Ends a start that sent nothing: its whole reservation returns. */
-		const unstarted = async (patch: Partial<Receipt>) => {
-			try {
-				return requireReceipt(await saveReceipt(key, receipt, patch));
-			} finally {
-				release();
-			}
+		const afterApproval = async (resumeSignal: AbortSignal) => {
+			checkAbort(resumeSignal);
+			preflight(plan.tier);
+			const next = await prepare(args, resumeSignal);
+			if (
+				'blocked' in next ||
+				next.unacceptedWarnings ||
+				choiceMismatch(args, next.plan) ||
+				(await planQuote(next.plan)) !== quote
+			)
+				return;
+			return next.plan;
 		};
-		const canceledView = (canceled: StoredReceipt) => ({
-			data: { ...publicReceipt(canceled), budget: budgetView(scope || undefined) }
-		});
-		/** The settled operation keeps only what it was charged; an unknown or unfinished charge keeps the maximum. */
-		const settle = async () => {
-			const { postCount, canceledBeforeSubmit, remainingSubmissionsStopped } = closeScope!();
-			const jobs = queue.snapshot().jobs.filter((job) => job.activityScope === receipt.activityId);
-			const charged = chargedForOperation(plan.maximum, postCount, jobs);
-			refund(charged);
-			let current: StoredReceipt;
-			try {
-				finishAutomatic?.(charged);
-				const records = requireReceiptRecords(await readReceipts());
-				current = requireReceipt(records[key]);
-				if (current.activityId !== receipt.activityId) throw damagedReceipt();
-				if (remainingSubmissionsStopped || canceledBeforeSubmit) {
-					try {
-						current = await confirmOperationStop(
-							key,
-							current,
-							remainingSubmissionsStopped ? 'remaining' : 'canceled',
-							AbortSignal.timeout(10_000)
-						);
-					} catch {
-						console.warn('PixelDoll could not confirm the saved operation stop at completion.');
-					}
-				}
-			} finally {
-				active.delete(receipt.activityId);
-			}
-			requireReceipt(await refreshReceipt(key, current, true));
-		};
-		if (queueBehind)
-			return queueStart({
-				activityId: receipt.activityId,
+		if (scope?.automatic && hasCoverage(scope, plan.maximum)) await scope.automatic.verify();
+		if (!singleUse && !hasCoverage(scope, plan.maximum)) {
+			const waiting = pendingBudget(scope);
+			if (waiting) return waiting;
+			const generations = newBudgetAmount(args, scope, plan.maximum);
+			receipt.outcome = 'waiting_approval';
+			return waitForStart({
+				id: id!,
+				scope: scope!,
+				claim,
 				owner,
-				characterId: plan.characterId,
-				specs: plan.moveSpecs!(receipt.activityId),
-				maximum: plan.maximum,
-				grant: () => bound,
-				approved,
-				refused: () => (bound.active ? UNSENT : BUDGET_EXPIRED),
-				rebind: (next) => {
-					if (released) return 'ended';
-					if (closeScope) return 'started';
-					const moved = next.reserve(plan.maximum);
-					// Unreachable while the new budget includes this reservation; the old binding then ends it unsent.
-					if (!moved) return 'ended';
-					refund();
-					refund = moved;
-					bound = next;
-					return 'moved';
-				},
-				unstarted,
-				settle,
-				view: canceledView,
-				/** Admits the queued start at the front of the queue: its quote must still hold, as at a new start. */
-				admit: async () => {
-					const again = await Promise.resolve(prepare(args, signal)).catch(() => undefined);
-					if (
-						!again ||
-						!('plan' in again) ||
-						again.unacceptedWarnings ||
-						(await planQuote(again.plan)) !== quote
-					)
-						return { outcome: 'quote_changed' } as const;
-					try {
-						plan.admit?.();
-					} catch (error) {
-						if (!(error instanceof WorkAdmissionError)) throw error;
-						return { ...UNSENT, stopReason: error.reason };
-					}
-					if (!approved()) return bound.active ? UNSENT : BUDGET_EXPIRED;
-					requireReceipt(await saveReceipt(key, receipt, { started: true, outcome: 'running' }));
-					receipt.started = true;
-					receipt.outcome = 'running';
-					return undefined;
-				},
-				authorize: () => {
-					closeScope = authorizePaidScope(receipt.activityId, approved, verify);
-				},
-				done: () =>
-					({
-						data: {
-							...publicReceipt(receipt),
-							budget: budgetView(scope || undefined),
-							nextAction: QUEUED_FOLLOW
+				activityId: receipt.activityId,
+				generations,
+				keepBudget:
+					typeof args.budgetGenerations === 'number' && args.budgetGenerations > plan.maximum,
+				clientName: clientName ?? contextOf(signal)?.client,
+				signal,
+				plan,
+				view: () => ({ ...publicReceipt(receipt), budget: budgetView(scope) }),
+				resume: async (resumeSignal, grant, answer) => {
+					const end = async (patch: Partial<Receipt>) => {
+						try {
+							return {
+								data: {
+									...publicReceipt(requireReceipt(await saveReceipt(key, receipt, patch))),
+									budget: budgetView(scope)
+								}
+							};
+						} finally {
+							active.delete(receipt.activityId);
 						}
-					}) satisfies ToolResult
-			});
-		try {
-			if (approved()) {
-				requireReceipt(await saveReceipt(key, receipt, { started: true }));
-				receipt.started = true;
-			}
-			if (!receipt.started || !approved())
-				return canceledView(await unstarted({ outcome: 'canceled', started: false }));
-			closeScope = authorizePaidScope(receipt.activityId, approved, verify);
-		} catch (error) {
-			release();
-			throw error;
-		}
-		const complete = async () => {
-			try {
-				await plan.start({
-					receipt,
-					revision,
-					setTarget: async (targetId) => {
-						receipt.targetId = targetId;
-						requireReceipt(await saveReceipt(key, receipt, { targetId }));
+					};
+					try {
+						if (!grant || resumeSignal.aborted)
+							return await end({
+								outcome: 'canceled',
+								canceledBeforeSubmit: true,
+								approvalAnswer: resumeSignal.aborted ? 'canceled' : answer
+							});
+						const repriced = await afterApproval(resumeSignal);
+						if (!repriced) return await end({ outcome: 'quote_changed' });
+						scope!.inlineStart = undefined;
+						return await launch(repriced, resumeSignal, grant, true);
+					} catch (error) {
+						await end({
+							outcome: 'canceled',
+							canceledBeforeSubmit: true,
+							approvalAnswer: resumeSignal.aborted ? 'canceled' : 'failed'
+						});
+						throw error;
 					}
-				});
-			} catch (error) {
-				if (error instanceof WorkAdmissionError)
-					requireReceipt(await saveReceipt(key, receipt, { stopReason: error.reason }));
-				else {
-					// A fit that saved nothing keeps why per facing, so the agent can tell the user instead of resending it.
-					if (
-						receipt.kind === 'stateFit' &&
-						error instanceof (await import('../../stateJointFit.ts')).StateJointsUnusable
-					)
-						requireReceipt(await saveReceipt(key, receipt, { facingGates: error.gates }));
-					throw error;
 				}
-			} finally {
-				await settle();
+			});
+		}
+		const grant = await spendingGrant(scope, singleUse, plan, revision, signal);
+		if (singleUse) {
+			const repriced = await afterApproval(signal);
+			if (!repriced)
+				return startRefusal(
+					'quote_changed',
+					price,
+					'The plan changed while awaiting approval. Nothing was sent.'
+				);
+			return launch(repriced, signal, grant);
+		}
+		return launch(plan, signal, grant);
+
+		async function launch(
+			plan: Plan,
+			signal: AbortSignal,
+			grant: Grant,
+			waiting = false
+		): Promise<ToolResult> {
+			const automatic = scope?.automatic;
+			/** The grant this start's reservation is held on: a queued start moves onto the budget that replaces it. */
+			let bound = grant;
+			let closeScope: ReturnType<typeof authorizePaidScope> | undefined;
+			// Work already sending keeps the budget it reserved on when a newer one replaces it (request_budget while it runs);
+			// a start that has not begun must be on the current budget. Revoking the session stops both.
+			const authorized = () =>
+				singleUse
+					? isBrowserAutomation()
+					: sessions.get(id!) === scope && (scope?.grant === bound || closeScope !== undefined);
+			if (!authorized() || getKeyRevision() !== revision)
+				throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
+			let refund = reserveOrRefuse(grant, plan.maximum);
+			const finishAutomatic = automatic?.begin();
+			if (automatic && !finishAutomatic) {
+				refund();
+				throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
 			}
-		};
-		void complete().catch(() =>
-			console.error('PixelDoll paid work stopped. Check its activity receipt.')
-		);
-		return {
-			data: {
-				...publicReceipt(receipt),
-				budget: budgetView(scope || undefined),
-				nextAction: KEEP_FOLLOWING
+			receipt.price = {
+				...receipt.price,
+				...(grant.approvalId && { approvalId: grant.approvalId })
+			};
+			receipt.outcome = 'queued';
+			active.add(receipt.activityId);
+			let queueBehind = false;
+			try {
+				const admit = () => {
+					queueBehind = admitOrQueue(plan);
+				};
+				const earlier = waiting ? undefined : await claim(admit);
+				if (earlier) {
+					active.delete(receipt.activityId);
+					refund();
+					finishAutomatic?.();
+					return earlier;
+				}
+				if (waiting) {
+					admit();
+					requireReceipt(
+						await saveReceipt(key, receipt, { outcome: 'queued', price: receipt.price })
+					);
+				}
+			} catch (error) {
+				active.delete(receipt.activityId);
+				refund();
+				finishAutomatic?.();
+				throw error;
 			}
-		};
+			const approved = () =>
+				authorized() &&
+				bound.active &&
+				!signal.aborted &&
+				getKeyRevision() === revision &&
+				!!app.key &&
+				app.key === queue.key &&
+				!app.keyRejected &&
+				queue.role !== 'follower';
+			const verify = sessionVerifier(id, automatic);
+			const estimate = { clientName: String(receipt.price.clientName), maximum: plan.maximum };
+			let released = false;
+			const release = () => {
+				if (released) return;
+				released = true;
+				active.delete(receipt.activityId);
+				refund();
+				finishAutomatic?.();
+			};
+			/** Ends a start that sent nothing: its whole reservation returns. */
+			const unstarted = async (patch: Partial<Receipt>) => {
+				try {
+					return requireReceipt(await saveReceipt(key, receipt, patch));
+				} finally {
+					release();
+				}
+			};
+			const canceledView = (canceled: StoredReceipt) => ({
+				data: { ...publicReceipt(canceled), budget: budgetView(scope) }
+			});
+			/** The settled operation keeps only what it was charged; an unknown or unfinished charge keeps the maximum. */
+			const settle = async () => {
+				const { postCount, canceledBeforeSubmit, remainingSubmissionsStopped } = closeScope!();
+				const jobs = queue
+					.snapshot()
+					.jobs.filter((job) => job.activityScope === receipt.activityId);
+				const charged = chargedForOperation(plan.maximum, postCount, jobs);
+				refund(charged);
+				let current: StoredReceipt;
+				try {
+					finishAutomatic?.(charged);
+					const records = requireReceiptRecords(await readReceipts());
+					current = requireReceipt(records[key]);
+					if (current.activityId !== receipt.activityId) throw damagedReceipt();
+					if (remainingSubmissionsStopped || canceledBeforeSubmit) {
+						try {
+							current = await confirmOperationStop(
+								key,
+								current,
+								remainingSubmissionsStopped ? 'remaining' : 'canceled',
+								AbortSignal.timeout(10_000)
+							);
+						} catch {
+							console.warn('PixelDoll could not confirm the saved operation stop at completion.');
+						}
+					}
+				} finally {
+					active.delete(receipt.activityId);
+				}
+				requireReceipt(await refreshReceipt(key, current, true));
+			};
+			if (queueBehind)
+				return queueStart({
+					activityId: receipt.activityId,
+					owner,
+					characterId: plan.characterId,
+					specs: plan.moveSpecs!(receipt.activityId),
+					maximum: plan.maximum,
+					grant: () => bound,
+					approved,
+					refused: () => (bound.active ? UNSENT : BUDGET_EXPIRED),
+					rebind: (next) => {
+						if (released) return 'ended';
+						if (closeScope) return 'started';
+						const moved = next.reserve(plan.maximum);
+						// Unreachable while the new budget includes this reservation; the old binding then ends it unsent.
+						if (!moved) return 'ended';
+						refund();
+						refund = moved;
+						bound = next;
+						return 'moved';
+					},
+					unstarted,
+					settle,
+					view: canceledView,
+					/** Admits the queued start at the front of the queue: its quote must still hold, as at a new start. */
+					admit: async () => {
+						const again = await Promise.resolve(prepare(args, signal)).catch(() => undefined);
+						if (
+							!again ||
+							!('plan' in again) ||
+							again.unacceptedWarnings ||
+							(await planQuote(again.plan)) !== quote
+						)
+							return { outcome: 'quote_changed' } as const;
+						try {
+							plan.admit?.();
+						} catch (error) {
+							if (!(error instanceof WorkAdmissionError)) throw error;
+							return { ...UNSENT, stopReason: error.reason };
+						}
+						if (!approved()) return bound.active ? UNSENT : BUDGET_EXPIRED;
+						if (bound.approvalId)
+							receipt.price = { ...receipt.price, approvalId: bound.approvalId };
+						requireReceipt(
+							await saveReceipt(key, receipt, {
+								started: true,
+								outcome: 'running',
+								price: receipt.price
+							})
+						);
+						receipt.started = true;
+						receipt.outcome = 'running';
+						return undefined;
+					},
+					authorize: () => {
+						closeScope = authorizePaidScope(receipt.activityId, approved, verify, estimate);
+					},
+					done: () =>
+						({
+							data: {
+								...publicReceipt(receipt),
+								budget: budgetView(scope),
+								nextAction: QUEUED_FOLLOW
+							}
+						}) satisfies ToolResult
+				});
+			try {
+				if (approved()) {
+					requireReceipt(await saveReceipt(key, receipt, { started: true }));
+					receipt.started = true;
+				}
+				if (!receipt.started || !approved())
+					return canceledView(await unstarted({ outcome: 'canceled', started: false }));
+				closeScope = authorizePaidScope(receipt.activityId, approved, verify, estimate);
+			} catch (error) {
+				release();
+				throw error;
+			}
+			const complete = async () => {
+				try {
+					await plan.start({
+						receipt,
+						revision,
+						setTarget: async (targetId) => {
+							receipt.targetId = targetId;
+							requireReceipt(await saveReceipt(key, receipt, { targetId }));
+						}
+					});
+				} catch (error) {
+					if (error instanceof WorkAdmissionError)
+						requireReceipt(await saveReceipt(key, receipt, { stopReason: error.reason }));
+					else {
+						// A fit that saved nothing keeps why per facing, so the agent can tell the user instead of resending it.
+						if (
+							receipt.kind === 'stateFit' &&
+							error instanceof (await import('../../stateJointFit.ts')).StateJointsUnusable
+						)
+							requireReceipt(await saveReceipt(key, receipt, { facingGates: error.gates }));
+						throw error;
+					}
+				} finally {
+					await settle();
+				}
+			};
+			void complete().catch(() =>
+				console.error('PixelDoll paid work stopped. Check its activity receipt.')
+			);
+			return {
+				data: {
+					...publicReceipt(receipt),
+					budget: budgetView(scope),
+					nextAction: KEEP_FOLLOWING
+				}
+			};
+		}
 	};
 }
 
@@ -1605,7 +2087,10 @@ const controllable = (receipt: StoredReceipt) =>
 		// A review only needs a free decision: the reconnected app may make it once the user approves.
 		receipt.outcome === 'review');
 const inProgress = (receipt: StoredReceipt) =>
-	active.has(receipt.activityId) || receipt.outcome === 'queued' || receipt.outcome === 'running';
+	active.has(receipt.activityId) ||
+	receipt.outcome === 'waiting_approval' ||
+	receipt.outcome === 'queued' ||
+	receipt.outcome === 'running';
 const FOLLOW_UNTIL_STOPPED =
 	'This operation is still running. Follow it with get_activity until it stops.';
 /** Work that is neither running nor stopped has ended, so no connection can take it over. */
@@ -1862,6 +2347,26 @@ async function cancelOthersWork(
 
 const cancelOperation: ToolHandler = async (args, signal, session, clientName) => {
 	if (!session) throw new AgentError('Reconnect this AI app to cancel its work.', 'not_ready');
+	if (typeof args.activityId === 'string' && args.activityId.startsWith('enhance:')) {
+		const approval = waitingApprovals.get(args.activityId);
+		if (
+			approval?.owner === (await sha256(session)) &&
+			sessions.get(session)?.inlineStart === args.activityId
+		) {
+			approval.cancel();
+			const saved = Object.entries(await readEnhanceReceipts()).find(
+				([, row]) => row.activityId === args.activityId
+			);
+			if (saved)
+				await saveEnhanceReceipt(saved[0], {
+					...saved[1],
+					outcome: 'canceled',
+					approvalAnswer: 'canceled'
+				});
+			active.delete(args.activityId);
+			return { data: { activityId: args.activityId, canceled: true, providerRequestSent: false } };
+		}
+	}
 	let owned;
 	try {
 		owned = await ownedOperation(args.activityId, session);
@@ -1885,6 +2390,23 @@ const cancelOperation: ToolHandler = async (args, signal, session, clientName) =
 	if (queue.role === 'follower')
 		throw new AgentError('Another PixelDoll tab runs generation jobs. Use that window.', 'busy');
 	// A start still waiting in the queue leaves it: nothing was sent and its whole budget returns.
+	const approval = waitingApprovals.get(receipt.activityId);
+	if (
+		approval &&
+		sessions.get(session)?.inlineStart === receipt.activityId &&
+		receipt.outcome === 'waiting_approval'
+	) {
+		approval.cancel();
+		requireReceipt(
+			await saveReceipt(key, receipt, {
+				outcome: 'canceled',
+				canceledBeforeSubmit: true,
+				approvalAnswer: 'canceled'
+			})
+		);
+		active.delete(receipt.activityId);
+		return { data: { activityId: receipt.activityId, canceled: true, providerRequestSent: false } };
+	}
 	const waiting = queuedStarts.get(receipt.activityId);
 	if (waiting) {
 		const ended = await waiting.cancel();
@@ -2341,7 +2863,14 @@ const ENHANCE_RECEIPTS = 'studio-enhance-receipts';
 /** Keep rewritten text available for a day and retain the request ID to prevent another submission. */
 const ENHANCE_TEXT_MS = 24 * 60 * 60_000;
 const ENHANCE_LOST_MS = 150_000;
-type EnhanceOutcome = 'running' | 'enhanced' | 'expired' | 'canceled' | EnhanceFailure['outcome'];
+type EnhanceOutcome =
+	| 'waiting_approval'
+	| 'quote_changed'
+	| 'running'
+	| 'enhanced'
+	| 'expired'
+	| 'canceled'
+	| EnhanceFailure['outcome'];
 type EnhanceReceipt = {
 	owner: string;
 	fingerprint: string;
@@ -2351,10 +2880,14 @@ type EnhanceReceipt = {
 	kind: EnhanceKind;
 	inputLimit: number;
 	usedFor: { tool: string; field: string };
+	price?: Record<string, Json>;
+	approvalAnswer?: Request['answer'];
 	enhancedText?: string;
 	reason?: string;
 };
 const ENHANCE_NEXT: Record<EnhanceOutcome, string> = {
+	waiting_approval: 'Wait for spending approval. Enhance runs by itself if approved.',
+	quote_changed: QUOTE_CHANGED_AT_TURN,
 	running:
 		'This exact call is still waiting for PixelLab. Repeat it with the same requestId shortly; never start it with a new one.',
 	enhanced:
@@ -2381,14 +2914,35 @@ function expireEnhanceText(row: EnhanceReceipt, now: number): EnhanceReceipt {
 }
 
 /** Returns the row already stored under `key` when `claim` is set. */
+function currentEnhance(row: EnhanceReceipt) {
+	const now = Date.now();
+	if (row.outcome === 'running' && now - Date.parse(row.at) > ENHANCE_LOST_MS)
+		return { ...row, outcome: 'unknown' } as const;
+	if (
+		row.outcome === 'waiting_approval' &&
+		!waitingApprovals.has(row.activityId) &&
+		!active.has(row.activityId)
+	)
+		return { ...row, outcome: 'canceled' } as const;
+	return expireEnhanceText(row, now);
+}
+
+function unresolvedEnhance(row: EnhanceReceipt) {
+	return ['running', 'unknown', 'waiting_approval'].includes(currentEnhance(row).outcome);
+}
+
 async function saveEnhanceReceipt(key: string, row: EnhanceReceipt, claim = false) {
 	let earlier: EnhanceReceipt | undefined;
 	await db.update<Record<string, unknown>>('projects', ENHANCE_RECEIPTS, (value = {}) => {
 		if (!isReceiptRecord(value)) throw damagedReceipt();
 		const rows = value as Record<string, EnhanceReceipt>;
-		if (claim && Object.hasOwn(rows, key)) {
-			earlier = rows[key];
-			return rows;
+		if (claim) {
+			earlier =
+				rows[key] ??
+				Object.values(rows).find(
+					(other) => other.fingerprint === row.fingerprint && unresolvedEnhance(other)
+				);
+			if (earlier) return rows;
 		}
 		const now = Date.now();
 		return {
@@ -2407,7 +2961,9 @@ const enhanceView = (
 	extra: Record<string, Json>
 ): ToolResult => ({
 	data: {
+		...row.price,
 		activityId: row.activityId,
+		started: !['waiting_approval', 'canceled', 'quote_changed'].includes(row.outcome),
 		outcome: row.outcome,
 		kind: row.kind,
 		inputLimit: row.inputLimit,
@@ -2415,20 +2971,33 @@ const enhanceView = (
 		...(row.enhancedText !== undefined && { enhancedText: row.enhancedText }),
 		...(row.reason && { reason: row.reason }),
 		...extra,
-		...(scope && { budget: budgetView(scope) }),
-		nextAction: ENHANCE_NEXT[row.outcome]
+		budget: budgetView(scope),
+		...(row.approvalAnswer && { approvalAnswer: row.approvalAnswer }),
+		nextAction: (row.approvalAnswer && BUDGET_NEXT[row.approvalAnswer]) ?? ENHANCE_NEXT[row.outcome]
 	}
 });
 
 /** Studio's Enhance button for an AI app: one foreground call that returns improved text and never starts generation.
- *  Paid like any start (dry run quote, budget, expectedQuote, requestId), but answered in the same call, so a lost reply
+ *  Paid like any start (a budget and requestId), but answered in the same call, so a lost reply
  *  is recovered by repeating the start with its requestId, which returns the saved answer instead of sending again. */
-const enhancePromptTool: ToolHandler = async (args, signal, session): Promise<ToolResult> => {
+const enhancePromptTool: ToolHandler = async (
+	args,
+	signal,
+	session,
+	clientName
+): Promise<ToolResult> => {
 	checkAbort(signal);
 	const id = session;
 	const singleUse = isBrowserToolSession(id);
-	const scope = id && !singleUse ? sessions.get(id) : undefined;
-	const { dryRun, requestId: rawId, expectedQuote, ...input } = args;
+	const scope = id && !singleUse ? (args.dryRun ? sessions.get(id) : sessionFor(id)) : undefined;
+	const {
+		dryRun,
+		requestId: rawId,
+		expectedQuote: _quote,
+		maxGenerations: _cap,
+		budgetGenerations: _budget,
+		...input
+	} = args;
 	const requestId = typeof rawId === 'string' ? rawId.toLowerCase() : '';
 	const fingerprint = await sha256(stableStringify({ tool: 'enhance_prompt', input }));
 	const owner = id ? await sha256(id) : '';
@@ -2439,17 +3008,15 @@ const enhancePromptTool: ToolHandler = async (args, signal, session): Promise<To
 				'This requestId belongs to another call. Use a new requestId from a new dry run for new work.',
 				'invalid'
 			);
-		// A call still marked running after its two-minute timeout ended without a saved answer (the page closed).
-		const now = Date.now();
-		const lost = row.outcome === 'running' && now - Date.parse(row.at) > ENHANCE_LOST_MS;
-		return enhanceView(lost ? { ...row, outcome: 'unknown' } : expireEnhanceText(row, now), scope, {
-			repeated: true
-		});
+		return (
+			waitingApprovals.get(row.activityId)?.reply ??
+			enhanceView(currentEnhance(row), scope, { repeated: true })
+		);
 	};
 	if (!dryRun) {
 		if (!UUID_V4.test(requestId))
 			throw new AgentError(
-				"A paid start needs requestId: the UUID v4 its dry run returned. Repeat the same id only to recover this start's lost reply."
+				"A paid start needs requestId: a fresh UUID v4 you generate or received from dryRun. Repeat the same id only to recover this start's lost reply."
 			);
 		if (!id) throw new AgentError('Reconnect this AI app to start work.', 'not_ready');
 		const earlier = (await readEnhanceReceipts())[key];
@@ -2459,28 +3026,25 @@ const enhancePromptTool: ToolHandler = async (args, signal, session): Promise<To
 				'Enhancing through an AI app is unavailable in Agent mode.',
 				'unsupported'
 			);
-		if (typeof expectedQuote !== 'string' || !expectedQuote)
-			return {
-				data: {
-					started: false,
-					status: 'quote_required',
-					nextAction: `Run dryRun${singleUse ? '' : ', then request_budget'}. Start with expectedQuote and the requestId from the dry run.`
-				}
-			};
 	}
 	if (!paidStudioReady())
 		throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
 	const revision = getKeyRevision();
 	const [{ enhancePlan, enhanceFailure, ENHANCE_TARGET, enhanceInputLimit }, enhancer] =
 		await Promise.all([import('./enhancePlan.ts'), import('../../promptEnhance.ts')]);
-	const plan = await enhancePlan(input, signal);
-	const request = await enhancer.encodedRequest(plan.spec, plan.text);
-	checkAbort(signal);
-	const maximum =
-		plan.kind === 'character' && !paysWithCredits(app.balance) ? 0.05 : ENHANCE_CREDIT_EQUIVALENT;
-	const quote = await sha256(
-		stableStringify({ kind: 'enhance', path: request.path, body: request.body, maximum })
-	);
+	const prepare = async (signal: AbortSignal) => {
+		const plan = await enhancePlan(input, signal);
+		const request = await enhancer.encodedRequest(plan.spec, plan.text);
+		const maximum =
+			plan.kind === 'character' && !paysWithCredits(app.balance) ? 0.05 : ENHANCE_CREDIT_EQUIVALENT;
+		const quote = await sha256(
+			stableStringify({ kind: 'enhance', path: request.path, body: request.body, maximum })
+		);
+		checkAbort(signal);
+		return { plan, request, maximum, quote };
+	};
+	const initial = await prepare(signal);
+	const { plan, request, maximum, quote } = initial;
 	const price = {
 		kind: plan.kind,
 		endpoint: request.path,
@@ -2504,54 +3068,32 @@ const enhancePromptTool: ToolHandler = async (args, signal, session): Promise<To
 			}
 		};
 	}
-	if (expectedQuote !== quote)
-		return {
-			data: {
-				started: false,
-				status: 'quote_changed',
-				...price,
-				nextAction:
-					'The text, settings or frames changed since the dry run. Review the new quote, then start again with it as expectedQuote.'
-			}
-		};
-	if (scope?.pending && scope.request?.answer === 'pending')
-		return {
-			data: {
-				started: false,
-				status: 'budget_pending',
-				budgetActivityId: scope.request.activityId,
-				nextAction:
-					'A budget request is waiting for the user. Wait for its answer with get_activity, then start with the same arguments.'
-			}
-		};
-	preflight(0);
-	const purpose = message('desktop.generationPurpose.enhance');
-	const grant = await spendingGrant(
-		scope,
-		singleUse,
-		{ purpose, maximum, checks: 0, tier: 0 },
-		revision,
-		signal
+	const refused = priceRefusal(args, price, maximum, scope);
+	if (refused) return refused;
+	const asking = pendingBudget(scope);
+	if (asking) return asking;
+	const duplicate = (earlier: EnhanceReceipt) => ({
+		data: {
+			...price,
+			started: false,
+			status: 'already_started',
+			existingActivityId: earlier.activityId,
+			nextAction:
+				earlier.owner === owner
+					? 'Follow the existing activity. Recover a lost reply with its original requestId.'
+					: 'Follow the existing work before requesting this enhancement again.'
+		}
+	});
+	const existing = Object.values(await readEnhanceReceipts()).find(
+		(row) => row.fingerprint === fingerprint && unresolvedEnhance(row)
 	);
-	const automatic = scope?.automatic;
-	const verify = sessionVerifier(id, automatic);
-	const authorized = () =>
-		(singleUse ? isBrowserAutomation() : sessions.get(id!) === scope && scope?.grant === grant) &&
-		grant.active &&
-		!signal.aborted &&
-		getKeyRevision() === revision &&
-		!!app.key &&
-		!app.keyRejected &&
-		app.key === queue.key &&
-		queue.role !== 'follower';
-	if (!authorized())
-		throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
-	const refund = reserveOrRefuse(grant, maximum);
-	const finishAutomatic = automatic?.begin();
-	if (automatic && !finishAutomatic) {
-		refund();
-		throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
-	}
+	if (existing) return duplicate(existing);
+	preflight(0);
+	const verifyConnection = sessionVerifier(id);
+	if ((verifyConnection && !(await verifyConnection())) || revision !== getKeyRevision())
+		throw new AgentError('The connection or PixelLab key changed before starting.', 'canceled');
+	const purpose = message('desktop.generationPurpose.enhance');
+	const cost = { purpose, maximum, checks: 0, tier: 0 };
 	const row: EnhanceReceipt = {
 		owner,
 		fingerprint,
@@ -2560,57 +3102,150 @@ const enhancePromptTool: ToolHandler = async (args, signal, session): Promise<To
 		outcome: 'running',
 		kind: price.kind,
 		inputLimit: price.inputLimit,
-		usedFor: price.usedFor
-	};
-	// Recorded before sending, so a repeated start replays this one instead of paying again.
-	let earlier: EnhanceReceipt | undefined;
-	try {
-		earlier = await saveEnhanceReceipt(key, row, true);
-	} catch (error) {
-		refund();
-		finishAutomatic?.();
-		throw error;
-	}
-	if (earlier) {
-		refund();
-		finishAutomatic?.();
-		return replay(earlier);
-	}
-	let charged = maximum;
-	try {
-		if ((verify && !(await verify())) || !authorized()) {
-			row.outcome = 'canceled';
-			charged = 0;
-		} else {
-			const enhanced = await enhancer.submitEnhancement(
-				app.key,
-				plan.spec.kind,
-				request,
-				plan.outputLimit,
-				signal,
-				{ scope: row.activityId, label: plan.label }
-			);
-			const accepted = plan.accept(enhanced);
-			if (typeof accepted === 'string') {
-				row.outcome = 'enhanced';
-				row.enhancedText = accepted;
-			} else {
-				row.outcome = 'rejected';
-				row.reason = accepted.rejected;
-			}
+		usedFor: price.usedFor,
+		price: {
+			...price,
+			...pricingAudit(args, plan.label, clientName ?? contextOf(signal)?.client)
 		}
-	} catch (error) {
-		const failure = enhanceFailure(error, request.path);
-		row.outcome = failure.outcome;
-		row.reason = failure.reason;
-		if (failure.outcome === 'failed') charged = 0;
-	} finally {
-		// What PixelLab charged is in Studio's Activity; the budget keeps the quoted amount unless the call was refused.
-		refund(charged);
-		finishAutomatic?.(charged);
+	};
+	const claim = async () => {
+		const earlier = await saveEnhanceReceipt(key, row, true);
+		if (earlier) return (await readEnhanceReceipts())[key] ? replay(earlier) : duplicate(earlier);
+	};
+	const afterApproval = async (signal: AbortSignal) => {
+		preflight(0);
+		return (await prepare(signal)).quote === quote;
+	};
+	if (scope?.automatic && hasCoverage(scope, maximum)) await scope.automatic.verify();
+	if (!singleUse && !hasCoverage(scope, maximum)) {
+		const waiting = pendingBudget(scope);
+		if (waiting) return waiting;
+		const generations = newBudgetAmount(args, scope, maximum);
+		row.outcome = 'waiting_approval';
+		return waitForStart({
+			id: id!,
+			scope: scope!,
+			claim,
+			owner,
+			activityId: row.activityId,
+			generations,
+			keepBudget: typeof args.budgetGenerations === 'number' && args.budgetGenerations > maximum,
+			clientName: clientName ?? contextOf(signal)?.client,
+			signal,
+			plan: cost,
+			view: () => enhanceView(row, scope, {}).data as Record<string, Json>,
+			resume: async (resumeSignal, grant, answer) => {
+				try {
+					if (!grant || resumeSignal.aborted) {
+						row.outcome = 'canceled';
+						row.approvalAnswer = resumeSignal.aborted ? 'canceled' : answer;
+					} else if (!(await afterApproval(resumeSignal))) row.outcome = 'quote_changed';
+					else {
+						scope!.inlineStart = undefined;
+						return await launch(resumeSignal, grant, true);
+					}
+					await saveEnhanceReceipt(key, row);
+					return enhanceView(row, scope, {});
+				} catch (error) {
+					if (row.outcome === 'waiting_approval') {
+						row.outcome = 'canceled';
+						row.approvalAnswer = resumeSignal.aborted ? 'canceled' : 'failed';
+						await saveEnhanceReceipt(key, row);
+					}
+					throw error;
+				} finally {
+					active.delete(row.activityId);
+				}
+			}
+		});
 	}
-	await saveEnhanceReceipt(key, row);
-	return enhanceView(row, scope, {});
+	const grant = await spendingGrant(scope, singleUse, cost, revision, signal);
+	if (singleUse && !(await afterApproval(signal)))
+		return startRefusal(
+			'quote_changed',
+			price,
+			'The plan changed while awaiting approval. Nothing was sent.'
+		);
+	return launch(signal, grant);
+
+	async function launch(signal: AbortSignal, grant: Grant, waiting = false): Promise<ToolResult> {
+		const { jobLabel } = await import('../../activityLabels.ts');
+		const label = jobLabel({
+			label: plan.label,
+			paidEstimate: { clientName: String(row.price?.clientName), maximum }
+		});
+		const automatic = scope?.automatic;
+		const verify = sessionVerifier(id, automatic);
+		const authorized = () =>
+			(singleUse ? isBrowserAutomation() : sessions.get(id!) === scope && scope?.grant === grant) &&
+			grant.active &&
+			!signal.aborted &&
+			getKeyRevision() === revision &&
+			!!app.key &&
+			!app.keyRejected &&
+			app.key === queue.key &&
+			queue.role !== 'follower';
+		if (!authorized())
+			throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
+		const refund = reserveOrRefuse(grant, maximum);
+		const finishAutomatic = automatic?.begin();
+		if (automatic && !finishAutomatic) {
+			refund();
+			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
+		}
+		// Record the start before sending, so a repeated request recovers the answer instead of buying work again.
+		try {
+			row.outcome = 'running';
+			row.at = new Date().toISOString();
+			if (grant.approvalId) row.price = { ...row.price, approvalId: grant.approvalId };
+			const earlier = waiting ? undefined : await claim();
+			if (earlier) {
+				refund();
+				finishAutomatic?.();
+				return earlier;
+			}
+			if (waiting) await saveEnhanceReceipt(key, row);
+		} catch (error) {
+			refund();
+			finishAutomatic?.();
+			throw error;
+		}
+		let charged = maximum;
+		try {
+			if ((verify && !(await verify())) || !authorized()) {
+				row.outcome = 'canceled';
+				charged = 0;
+			} else {
+				const enhanced = await enhancer.submitEnhancement(
+					app.key,
+					plan.spec.kind,
+					request,
+					plan.outputLimit,
+					signal,
+					{ scope: row.activityId, label }
+				);
+				const accepted = plan.accept(enhanced);
+				if (typeof accepted === 'string') {
+					row.outcome = 'enhanced';
+					row.enhancedText = accepted;
+				} else {
+					row.outcome = 'rejected';
+					row.reason = accepted.rejected;
+				}
+			}
+		} catch (error) {
+			const failure = enhanceFailure(error, request.path);
+			row.outcome = failure.outcome;
+			row.reason = failure.reason;
+			if (failure.outcome === 'failed') charged = 0;
+		} finally {
+			// What PixelLab charged is in Studio's Activity; the budget keeps the quoted amount unless the call was refused.
+			refund(charged);
+			finishAutomatic?.(charged);
+		}
+		await saveEnhanceReceipt(key, row);
+		return enhanceView(row, scope, {});
+	}
 };
 
 export const paidTools = {
@@ -2643,7 +3278,7 @@ export const paidTools = {
 			receipt.kind,
 			(choice) => review.paidChoicePlan(receipt, choice),
 			'choose_paid_option'
-		)(input, signal, session);
+		)(input, signal, session, clientName);
 	},
 	async delete_failed_character(args, signal, session) {
 		const receipt = await reviewedOperation(args, session);
@@ -2671,10 +3306,16 @@ export const paidTools = {
 	create_state: handler('state', async (args, signal) =>
 		(await import('./statePlans.ts')).statePlan(args, signal)
 	),
-	async continue_state(args, signal, session) {
+	async continue_state(args, signal, session, clientName?: string) {
 		const plans = await import('./statePlans.ts');
-		await plans.requireStateOwner(args, session);
-		return handler('state', plans.continueStatePlan, 'continue_state')(args, signal, session);
+		return handler(
+			'state',
+			async (input) => {
+				await plans.requireStateOwner(input, session);
+				return plans.continueStatePlan(input);
+			},
+			'continue_state'
+		)(args, signal, session, clientName);
 	},
 	fit_state_joints: handler('stateFit', async (args) =>
 		(await import('./stateFitPlan.ts')).stateFitPlan(args)

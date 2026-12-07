@@ -286,8 +286,8 @@ test('the quote binds the State and its checks, and a changed one returns quote_
 	expect(data).toMatchObject({ started: false, status: 'quote_changed', maxGenerations: 0.3 });
 	expect((data as { quote: string }).quote).not.toBe(first.quote);
 	expect(fixture.measure).not.toHaveBeenCalled();
-	const missing = await fit({ expectedQuote: undefined });
-	expect(missing.data).toMatchObject({ started: false, status: 'quote_required' });
+	const fresh = await fit({ expectedQuote: undefined });
+	expect(fresh.data).toMatchObject({ started: true, maxGenerations: 0.3 });
 });
 
 test('a start measures and saves under its receipt, a repeat replays it, and the outcome is saved', async () => {
@@ -311,7 +311,12 @@ test('a start measures and saves under its receipt, a repeat replays it, and the
 		activityId
 	);
 	expect(fixture.save).toHaveBeenCalledWith({ views: [{ direction: 'south' }] });
-	expect(fixture.authorize).toHaveBeenCalledWith(activityId, expect.any(Function), undefined);
+	expect(fixture.authorize).toHaveBeenCalledWith(
+		activityId,
+		expect.any(Function),
+		undefined,
+		expect.objectContaining({ clientName: 'AI app', maximum: expect.any(Number) })
+	);
 
 	const again = await fit();
 	expect(again.data).toMatchObject({ activityId, repeated: true });
@@ -416,7 +421,7 @@ test('maps the saved State and the fit jobs to the receipt outcome', () => {
 	expect(stateFitOutcome(record('hash-0'), 'angry', ['east'], [], false)).toBeUndefined();
 });
 
-test('next prices the fit after accept_new_state, then shows the State, saves finished checks or retries', () => {
+test('next starts the fit after accept_new_state, then shows the State, saves finished checks or retries', () => {
 	const all = () => true;
 	const saved = { saved: true, characterId, stateId: 'angry' };
 	expect(
@@ -424,7 +429,7 @@ test('next prices the fit after accept_new_state, then shows the State, saves fi
 			({ tool, args }) => [tool, args]
 		)
 	).toEqual([
-		['fit_state_joints', { characterId, stateId: 'angry', dryRun: true }],
+		['fit_state_joints', { characterId, stateId: 'angry' }],
 		['render_frames', { characterId, clipId: 'angry' }]
 	]);
 	expect(

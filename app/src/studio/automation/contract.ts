@@ -175,7 +175,7 @@ export class MoveAdmissionError extends WorkAdmissionError {
 /** A dry run of a request that already finished: repeating it on purpose is a new copy, so the dry run offers a fresh
  *  requestId. Running, stopped, review or unknown work is followed instead, never started again. */
 export const ALREADY_FINISHED =
-	"This exact request already finished. Check it with get_activity existingActivityId. If the user wants another copy, start with a new random requestId (the dry run's requestId field).";
+	'This exact request already finished. Check it with get_activity existingActivityId. If the user wants another copy, use a fresh requestId and the current expectedQuote.';
 export const finishedOutcome = (outcome: unknown) => outcome === 'created' || outcome === 'saved';
 
 /** Unexpected errors can contain request details: log only the error class and its key-scrubbed message, never the agent's

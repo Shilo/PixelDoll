@@ -79,7 +79,13 @@ export function draftSummary(g: Gen, jobs: JobRec[], includeScope = false) {
 type ActivityEntry = Record<string, Json>;
 const isEntry = (value: Json): value is ActivityEntry =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
-const LIVE_OUTCOMES = new Set<Json>(['pending', 'queued', 'submitting', 'running']);
+const LIVE_OUTCOMES = new Set<Json>([
+	'pending',
+	'waiting_approval',
+	'queued',
+	'submitting',
+	'running'
+]);
 const active = (entry: ActivityEntry) =>
 	entry.running === true ||
 	entry.hasPendingJobs === true ||

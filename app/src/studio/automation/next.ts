@@ -72,7 +72,7 @@ export function waitSeconds(...minutes: unknown[]) {
 	);
 	return Math.min(MAX_WAIT_SECONDS, Math.max(WAIT_SECONDS, Math.round((longest * 60) / 8)));
 }
-const LIVE = new Set(['running', 'queued', 'submitting']);
+const LIVE = new Set(['waiting_approval', 'running', 'queued', 'submitting']);
 /** Reviews whose decision tools accept only the connection that owns the paid work. */
 const OWNED_REVIEWS = new Set(['item', 'state', 'equipment', 'appearance']);
 /** Free wardrobe edits whose result shows in a render. */
@@ -119,11 +119,11 @@ function exportStep(characterId: string, delivery?: string, when = ''): NextStep
 const SHOWN_GAPS = 2;
 const AFTER_ALL =
 	'Only when every piece and move the user asked for is made and every item is posed on each move: ';
-const MORE_ITEMS = `Only if the user's request names another piece not made yet: price it in its own slot. ${ITEM_ARGS} Starting it is paid.`;
+const MORE_ITEMS = `Only if the user's request names another piece not made yet: start it in its own slot. ${ITEM_ARGS} Paid. ${FRESH_ID}`;
 export const NEW_CHARACTER: NextStep = {
 	tool: 'create_character',
-	why: 'Only when the user asks for a new character: price one with details (free dry run). Otherwise work on an existing character.',
-	args: { dryRun: true }
+	why: `Only when the user asks for a new character: pass its details to start. Paid. ${FRESH_ID}`,
+	args: {}
 };
 
 /** The next step for each export gap by how it can be filled, at most two so the list stays readable. Only a `pose` gap is
@@ -254,8 +254,8 @@ function characters(data: Data): NextStep[] {
 /** Held items and posing items on moves need measured hands and joints, which a new character does not have yet. */
 const setupStep = (characterId: string): NextStep => ({
 	tool: 'setup_character_rig',
-	why: 'Its rig is not set up yet. Price measuring it (paid) before a held item (weapon, shield, bow) or posing items on moves: without it a held item fails its grip checks and items cannot be posed.',
-	args: { characterId, dryRun: true }
+	why: `Measure its rig (paid) before creating a held item or posing items on moves. ${FRESH_ID}`,
+	args: { characterId }
 });
 
 function character(data: Data, delivery?: string): NextStep[] {
@@ -283,13 +283,13 @@ function character(data: Data, delivery?: string): NextStep[] {
 		rig ? setupStep(id) : show(id),
 		{
 			tool: 'create_item',
-			why: `Dress it: price a new item. ${ITEM_ARGS} Starting it is paid.`,
-			args: { characterId: id, dryRun: true }
+			why: `Dress it with a new item. ${ITEM_ARGS} Paid. ${FRESH_ID}`,
+			args: { characterId: id }
 		},
 		{
 			tool: 'add_move',
-			why: 'Animate it: price a new body move. Starting it is paid.',
-			args: { characterId: id, dryRun: true }
+			why: `Animate it with a new body Move. Paid. ${FRESH_ID}`,
+			args: { characterId: id }
 		},
 		exportStep(id, delivery, 'When dressing and posing are complete: ')
 	];
@@ -322,12 +322,12 @@ function itemSteps(
 			? [
 					{
 						tool: 'pose_equipment',
-						why: `This item has no frames yet on ${moves.join(', ')}. Price ${moves[0]} now${moves.length > 1 ? ', then each next move in turn (same call with its moveId)' : ''}. Quote each price to the user. Paid.`,
-						args: { characterId, itemId, moveId: moves[0], dryRun: true }
+						why: `This item has no frames yet on ${moves.join(', ')}. Pose it on ${moves[0]}${moves.length > 1 ? ', then each remaining move' : ''}. Paid. ${FRESH_ID}`,
+						args: { characterId, itemId, moveId: moves[0] }
 					}
 				]
 			: []),
-		{ tool: 'create_item', why: MORE_ITEMS, args: { characterId, dryRun: true } },
+		{ tool: 'create_item', why: MORE_ITEMS, args: { characterId } },
 		exportStep(characterId, delivery, AFTER_ALL)
 	];
 }
@@ -356,11 +356,10 @@ function enhanced(input: Data, data: Data): NextStep[] {
 	return [
 		{
 			tool,
-			why: 'Show the enhanced text to the user. If they want to use it, price the generation. Add any other arguments the tool needs.',
+			why: 'Show the enhanced text to the user. If they want to use it, start the generation with a fresh requestId and any other required arguments.',
 			args: {
 				...creationArgs,
-				[field]: text,
-				dryRun: true
+				[field]: text
 			}
 		}
 	];
@@ -381,6 +380,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		dryRun: _dryRun,
 		requestId,
 		expectedQuote: _quote,
+		maxGenerations: _cap,
 		acceptWarnings: _accept,
 		...start
 	} = input;
@@ -399,14 +399,6 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 				args: { ids: [budgetId], waitSeconds: WAIT_SECONDS }
 			}
 		];
-	if (data.status === 'quote_required')
-		return [
-			{
-				tool,
-				why: 'Paid work starts only from a quote. Price it with this dry run first.',
-				args: { ...start, dryRun: true }
-			}
-		];
 	// Nothing started, so an id the caller already chose is still unused and safe to repeat.
 	const id = str(requestId);
 	const retry = {
@@ -415,7 +407,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		...(id ? { requestId: id } : {})
 	};
 	const fresh = id ? '' : ` ${FRESH_ID}`;
-	if (data.status === 'quote_changed' && quote)
+	if ((data.status === 'quote_changed' || data.status === 'price_above_cap') && quote)
 		return [
 			{
 				tool,
@@ -433,8 +425,10 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		];
 	// The same request already started (a lost reply, then a new dry run): follow it, never buy it again.
 	const existing = str(data.existingActivityId);
-	if (existing && data.dryRun === true) {
-		const finished = isData(data.pendingReceipt) && finishedOutcome(data.pendingReceipt.outcome);
+	if (existing) {
+		const finished =
+			data.status === 'already_finished' ||
+			(isData(data.pendingReceipt) && finishedOutcome(data.pendingReceipt.outcome));
 		return [
 			{
 				tool: 'get_activity',
@@ -466,28 +460,15 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			];
 	}
 	if (data.dryRun !== true || typeof data.maxGenerations !== 'number') return [];
-	// A budget the user already approved covers this start: asking again would only add a prompt.
-	const budget = isData(data.budget) ? data.budget : undefined;
-	const left =
-		budget?.active === true && typeof budget.remaining === 'number' ? budget.remaining : 0;
-	const covered = left >= data.maxGenerations;
 	return [
 		...(isData(data.rigSetupFirst) && characterId ? [setupStep(characterId)] : []),
-		...(has('request_budget') && !covered
-			? [
-					{
-						tool: 'request_budget',
-						why: 'Ask the user to approve the spend before starting. Add purpose: one short sentence for the user on what this makes.',
-						args: { generations: data.maxGenerations }
-					}
-				]
-			: []),
 		{
 			tool,
-			why: `${covered ? `The approved budget covers it (${left} generations left): tell the user the price and start it without request_budget. ` : ''}Start it with the same arguments and the quote.${warned}${str(data.requestId) ? '' : ' ' + FRESH_ID}`,
+			why: `Start with this requestId. PixelDoll asks if approval is needed. Report the price from the receipt.${warned}${str(data.requestId) ? '' : ' ' + FRESH_ID}`,
 			args: {
 				...start,
-				...(quote ? { expectedQuote: quote } : {}),
+				maxGenerations: data.maxGenerations,
+				...(quote && warned && ACCEPTS_WARNINGS.has(tool) && { expectedQuote: quote }),
 				...(str(data.requestId) ? { requestId: data.requestId! } : {})
 			}
 		}
@@ -635,12 +616,13 @@ function paidOptions(data: Data): NextStep[] {
 			tool: 'choose_paid_option',
 			why:
 				option.paid === true
-					? `Paid, up to ${String(option.generations)} generations: price it with this dry run and tell the user before starting.`
+					? `Paid, up to ${String(option.generations)} generations: Ask the user before starting this retry. ${FRESH_ID}`
 					: 'Free: reuses what was already paid. Only after the user picks it.',
 			args: {
 				activityId,
 				optionId: option.id as Json,
-				...(option.paid === true && { dryRun: true })
+				...(option.paid === true &&
+					typeof option.generations === 'number' && { maxGenerations: option.generations })
 			}
 		})),
 		...(data.kind === 'character'
@@ -853,13 +835,12 @@ function movePoses(characterId: string, input: Data, data: Data, delivery?: stri
 		{
 			tool: 'pose_equipment',
 			why: items
-				? `Pose the items on the new move in one start: ${items.join(', ')}. Quote the dry run's price to the user. Paid.`
-				: 'Pose the worn items on the new move: itemIds from inspect_character with section items, in one dry run. Paid.',
+				? `Pose the items on the new move in one start: ${items.join(', ')}. Paid. ${FRESH_ID}`
+				: `Pose the worn items on the new move in one start. Get itemIds from inspect_character section items. Paid. ${FRESH_ID}`,
 			args: {
 				characterId,
 				...(items?.length === 1 ? { itemId: items[0] } : items ? { itemIds: items } : {}),
-				...(moveId ? { moveId } : {}),
-				dryRun: true
+				...(moveId ? { moveId } : {})
 			}
 		},
 		exportStep(characterId, delivery, AFTER_ALL)
@@ -1045,7 +1026,7 @@ export function nextSteps(
 	else if (tool === 'export_character') steps = exported(data, characterId);
 	else if (PAID.has(tool)) steps = paid(tool, input, data, has);
 	else if (tool === 'enhance_prompt')
-		steps = typeof data.outcome === 'string' ? enhanced(input, data) : paid(tool, input, data, has);
+		steps = data.outcome === 'enhanced' ? enhanced(input, data) : paid(tool, input, data, has);
 	else if (tool === 'get_activity') {
 		steps = activity(data, has, delivery).map((step) =>
 			step.tool === 'get_activity' &&
@@ -1112,8 +1093,8 @@ export function nextSteps(
 				? [
 						{
 							tool: 'fit_state_joints',
-							why: 'Price measuring this State’s joints, so worn items that follow a joint and have no frames for it show on it (an item whose follow mode is off needs pose_equipment instead). Paid; tell the user the price, or skip it and those items stay hidden on this State.',
-							args: { characterId, stateId: data.stateId!, dryRun: true }
+							why: `Measure this State’s joints so worn items can follow them. Items with follow off need pose_equipment. Paid. ${FRESH_ID}`,
+							args: { characterId, stateId: data.stateId! }
 						}
 					]
 				: []),
@@ -1219,7 +1200,7 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'request_budget',
-				why: 'Ask the user once for the whole plan. Add purpose: one sentence naming the plan. Then price each part with its dry run.',
+				why: 'Ask the user once for the whole plan. Add purpose: one sentence naming the plan. Then start each part with a fresh requestId.',
 				args: { generations: Math.max(0.01, Number(data.generations.total)) }
 			},
 			NEW_CHARACTER

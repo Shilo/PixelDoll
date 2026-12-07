@@ -145,19 +145,15 @@ test('a dry run quotes the enhancer and its limits without calling PixelLab', as
 	expect((other as { quote: string }).quote).not.toBe((data as { quote: string }).quote);
 });
 
-test('a start needs a reviewed quote and an approved budget, and refuses a changed request', async () => {
-	await expect(enhance({ ...base, requestId: crypto.randomUUID() })).resolves.toMatchObject({
-		data: { started: false, status: 'quote_required' }
-	});
+test('Enhance rejects an invalid ID, a low cap and a changed quote without spending', async () => {
 	await expect(enhance({ ...base, requestId: 'not-a-uuid', expectedQuote: 'x' })).rejects.toThrow(
 		/requestId/
 	);
 	const start = await quoted();
-	await expect(enhance(start)).rejects.toMatchObject({ code: 'budget' });
-	await approve(0.09);
-	await expect(enhance(start)).rejects.toMatchObject({
-		code: 'budget',
-		message: expect.stringMatching(/short by 0\.01/)
+	await expect(
+		enhance({ ...base, requestId: crypto.randomUUID(), maxGenerations: 0.09 })
+	).resolves.toMatchObject({
+		data: { started: false, status: 'price_above_cap', maxGenerations: 0.1 }
 	});
 	await approve();
 	await expect(enhance({ ...start, text: 'bronze helmet' })).resolves.toMatchObject({
@@ -166,10 +162,32 @@ test('a start needs a reviewed quote and an approved budget, and refuses a chang
 	expect(fixture.api).not.toHaveBeenCalled();
 });
 
+test('Enhance asks for the shortfall and saves its answer after approval', async () => {
+	await approve(0.09);
+	const input = { ...base, requestId: crypto.randomUUID() };
+	const { data } = await enhance(input);
+	const { activityId } = data as { activityId: string };
+	expect(data).toMatchObject({ outcome: 'waiting_approval', maxGenerations: 0.1 });
+	expect(visible).toMatchObject({ generations: 0.1, carried: 0.09 });
+	expect(fixture.api).not.toHaveBeenCalled();
+	expect(answerApproval(visible!.id, true)).toBe(true);
+	await vi.waitFor(async () => {
+		expect((await paidActivity('client-a', [activityId])).agentWork).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					activityId,
+					outcome: 'enhanced',
+					enhancedText: expect.any(String)
+				})
+			])
+		);
+	});
+	expect(fixture.api).toHaveBeenCalledOnce();
+});
+
 test('a start returns the enhanced text in the same call, spends the quote and records Studio’s Activity label', async () => {
 	await approve();
-	const start = await quoted();
-	const { data } = await enhance(start);
+	const { data } = await enhance({ ...base, requestId: crypto.randomUUID() });
 	expect(data).toMatchObject({
 		outcome: 'enhanced',
 		enhancedText: 'A dented iron helmet with rivets',
@@ -183,7 +201,10 @@ test('a start returns the enhanced text in the same call, spends the quote and r
 		'/enhance-pixen-prompt',
 		expect.objectContaining({ description: 'iron helmet' }),
 		expect.any(AbortSignal),
-		{ activityScope: (data as { activityId: string }).activityId, label: 'Enhance item prompt' }
+		{
+			activityScope: (data as { activityId: string }).activityId,
+			label: expect.stringContaining('Enhance item prompt')
+		}
 	);
 });
 
@@ -243,7 +264,9 @@ test('an unanswered call keeps its charge and is never resent; a refused one is 
 	});
 	expect(fixture.api).toHaveBeenCalledTimes(1);
 	fixture.api.mockRejectedValueOnce(new ApiError(402, 'credits', 'no credits', {}));
-	await expect(enhance(await quoted())).resolves.toMatchObject({ data: { outcome: 'failed' } });
+	await expect(enhance(await quoted({ ...base, text: 'a red hat' }))).resolves.toMatchObject({
+		data: { outcome: 'failed' }
+	});
 	expect(await remaining()).toBe(0.9);
 });
 
