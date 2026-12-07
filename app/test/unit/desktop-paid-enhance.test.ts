@@ -203,7 +203,9 @@ test('a start returns the enhanced text in the same call, spends the quote and r
 		expect.any(AbortSignal),
 		{
 			activityScope: (data as { activityId: string }).activityId,
-			label: expect.stringContaining('Enhance item prompt')
+			label: 'Enhance item prompt',
+			title: expect.objectContaining({ key: 'desktop.generationPurpose.enhance' }),
+			paidEstimate: { clientName: 'AI app', maximum: 0.1 }
 		}
 	);
 });
@@ -268,6 +270,21 @@ test('an unanswered call keeps its charge and is never resent; a refused one is 
 		data: { outcome: 'failed' }
 	});
 	expect(await remaining()).toBe(0.9);
+});
+
+test('a lost Enhance can be repeated with a reviewed quote and a new ID', async () => {
+	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+	await approve();
+	fixture.api.mockRejectedValueOnce(new ApiError(0, 'retry', 'network error'));
+	const lost = await quoted();
+	await expect(enhance(lost)).resolves.toMatchObject({ data: { outcome: 'unknown' } });
+	await expect(
+		enhance({ ...base, requestId: crypto.randomUUID(), maxGenerations: 0.1 })
+	).resolves.toMatchObject({ data: { status: 'already_started' } });
+	await expect(enhance({ ...lost, requestId: crypto.randomUUID() })).resolves.toMatchObject({
+		data: { outcome: 'enhanced' }
+	});
+	expect(fixture.api).toHaveBeenCalledTimes(2);
 });
 
 test('a disconnected account can get a quote and cannot submit it', async () => {

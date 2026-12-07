@@ -1,5 +1,6 @@
 // Which PixelLab enhancer each prompt uses, and how its request and answer are shaped. PromptField runs it; this
 // module stays free of the DOM so every request and the static-pose trimming are unit tested.
+import type { ActivityContext } from '../lib/pixellab/activity.ts';
 import type { Img } from '../lib/image/png.ts';
 import { api, ApiError } from '../lib/pixellab/client.ts';
 import {
@@ -147,15 +148,16 @@ export async function submitEnhancement(
 	request: ReturnType<typeof enhanceRequest>,
 	maxOutput: number,
 	signal: AbortSignal,
-	activity: { scope: string; label: string }
+	activity: Pick<ActivityContext, 'title' | 'paidEstimate'> & { scope: string; label: string }
 ): Promise<string> {
+	const { scope, ...display } = activity;
 	const result = await api<EnhancedCharacterV3Prompt>(
 		key,
 		request.method,
 		request.path,
 		request.body,
 		AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
-		{ activityScope: activity.scope, label: activity.label }
+		{ activityScope: scope, ...display }
 	);
 	const raw = typeof result?.enhanced_prompt === 'string' ? result.enhanced_prompt.trim() : '';
 	if (!raw) throw new EnhanceTooLong();

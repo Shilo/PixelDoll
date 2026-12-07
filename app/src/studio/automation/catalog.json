@@ -4010,7 +4010,7 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. Optional dryRun (quoteDetail full for modelGuidance) and tradeoffs. Start with requestId. Follow get_activity until the outcome is review. A large or 8-direction character may need several requests under one quote. A run that stops early ends stopped with stoppedState: continue_state prices the rest. Then review_new_state, and accept_new_state or delete_new_state. Its price leaves out the joint measurement Studio adds on save: after accept_new_state, price it with fit_state_joints. Warnings are notes. ",
+		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. Optional dryRun (quoteDetail full for modelGuidance and tradeoffs). Start with requestId. Follow get_activity until the outcome is review. A large or 8-direction character may need several requests under one quote. A run that stops early ends stopped with stoppedState: continue_state prices the rest. Then review_new_state, and accept_new_state or delete_new_state. Its price leaves out the joint measurement Studio adds on save: after accept_new_state, price it with fit_state_joints. Warnings are notes.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4101,7 +4101,7 @@
 	{
 		"name": "continue_state",
 		"title": "Finish a stopped State",
-		"description": "Paid. Buy the views a State from create_state never sent after its run stopped (outcome stopped, stoppedState.remainingViews), as Studio's Generate remaining does. Views that came back are kept, and a request that stopped or failed is never resent. Needs the PixelLab account that started it. Start with requestId. Follow get_activity until the outcome is review. ",
+		"description": "Paid. Buy the views a State from create_state never sent after its run stopped (outcome stopped, stoppedState.remainingViews), as Studio's Generate remaining does. Views that came back are kept, and a request that stopped or failed is never resent. Needs the PixelLab account that started it. Start with requestId. Follow get_activity until the outcome is review.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

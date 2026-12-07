@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { authorizePaidScope, type JobRec } from '../../src/lib/pixellab/queue.ts';
-import { sha256 } from '../../src/lib/image/hash.ts';
+import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
 import { keptMoveReceiptKey } from '../../src/lib/store/project.ts';
 import { message } from '../../src/lib/message.ts';
 import { APPROVE_FIELD, bindContext } from '../../src/studio/automation/callContext.ts';
 import { confirmRequest } from '../../src/studio/automation/confirmRequest.ts';
+import { presentResult } from '../../src/studio/automation/presentResult.ts';
 import { openStudioAssistant } from '../../src/studio/automation/assistant.ts';
 import {
 	AgentError,
@@ -1755,6 +1756,138 @@ describe('desktop paid tools', () => {
 		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 
+	test('a stored waiting approval without a live prompt settles and allows a fresh start', async () => {
+		const input = { details: 'A green knight' };
+		const row: StoredReceipt = {
+			owner: await sha256('client-a'),
+			fingerprint: await sha256(stableStringify({ kind: 'character', input })),
+			kind: 'character',
+			name: 'Fixture',
+			characterId: 'rig-fixture',
+			activityId: 'paid:orphan',
+			requestId: fixtureId(418),
+			startedAt: new Date().toISOString(),
+			started: false,
+			outcome: 'waiting_approval',
+			price: {}
+		};
+		fixture.records.set('studio-paid-receipts', { orphan: row });
+		expect((await paidActivity('client-b')).agentWork).toEqual([]);
+		expect((await paidActivity('client-a', [row.activityId])).agentWork).toContainEqual(
+			expect.objectContaining({ outcome: 'canceled', canceledBeforeSubmit: true })
+		);
+		await expect(
+			paidTools.cancel_operation({ activityId: row.activityId }, signal(), 'client-a')
+		).resolves.toMatchObject({ data: { canceled: true, providerRequestSent: false } });
+		expect(fixture.records.get('studio-paid-receipts')).toMatchObject({
+			orphan: { outcome: 'canceled', canceledBeforeSubmit: true }
+		});
+		await expect(
+			paidTools.create_character(
+				{ ...input, maxGenerations: 2, requestId: fixtureId(419) },
+				signal(),
+				'client-a'
+			)
+		).resolves.toMatchObject({ data: { outcome: 'waiting_approval' } });
+		answerApproval(visible!.id, false);
+	});
+
+	test('an admission failure after approval keeps its reason in the Activity row and receipt', async () => {
+		const args = { action: 'walk', requestId: fixtureId(420), maxGenerations: 2 };
+		const { data } = await paidTools.add_move(args, signal(), 'client-a');
+		const { activityId } = data as { activityId: string };
+		const blocked = new MoveAdmissionError('move_review');
+		fixture.admit.mockImplementationOnce(() => {
+			throw blocked;
+		});
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		const expected = {
+			activityId,
+			outcome: 'canceled',
+			canceledBeforeSubmit: true,
+			approvalAnswer: 'allowed',
+			stopReason: 'move_review',
+			error: blocked.message
+		};
+		await vi.waitFor(async () => {
+			const { agentWork } = await paidActivity('client-a', [activityId]);
+			expect(
+				presentResult('get_activity', {}, undefined, { data: { activities: agentWork } }).data
+			).toMatchObject({ activities: expect.arrayContaining([expect.objectContaining(expected)]) });
+		});
+		await expect(paidTools.add_move(args, signal(), 'client-a')).resolves.toMatchObject({
+			data: expected
+		});
+		expect(await carriedFrom('client-a')).toBe(2);
+		expect(fixture.start).not.toHaveBeenCalled();
+	});
+
+	test('an approval handler failure settles the waiting start and allows another start', async () => {
+		const args = { action: 'walk', requestId: fixtureId(421), maxGenerations: 2 };
+		await paidTools.add_move(args, signal(), 'client-a');
+		vi.spyOn(Grant.prototype, 'activate').mockImplementationOnce(() => {
+			throw new Error('Unable to activate the grant.');
+		});
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await vi.waitFor(async () =>
+			expect(await paidTools.add_move(args, signal(), 'client-a')).toMatchObject({
+				data: { outcome: 'canceled', approvalAnswer: 'allowed', error: expect.any(String) }
+			})
+		);
+		await expect(
+			paidTools.add_move({ ...args, requestId: fixtureId(422) }, signal(), 'client-a')
+		).resolves.toMatchObject({ data: { outcome: 'waiting_approval' } });
+		answerApproval(visible!.id, false);
+	});
+
+	test('a client timeout suppresses another automatic spending prompt', async () => {
+		const args = { action: 'walk', requestId: fixtureId(423), maxGenerations: 2 };
+		const controller = new AbortController();
+		const invoke = vi.fn(async (command: string) =>
+			command === 'desktop_build'
+				? { rendererGeneration: 1 }
+				: command === 'desktop_session_active'
+					? true
+					: { automatic: false, hostLimit: 20, hostUsedToday: 0 }
+		);
+		Object.assign(window, { __TAURI__: { core: { invoke } } });
+		vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
+		const raise = vi.fn();
+		bindContext(controller.signal, {
+			transport: 'desktop',
+			session: 'client-a',
+			modes: ['form'],
+			raise
+		});
+		const started = paidTools.add_move(args, controller.signal, 'client-a');
+		await vi.waitFor(() => expect(raise).toHaveBeenCalledOnce());
+		controller.abort();
+		await started;
+		await expect(
+			paidTools.add_move({ ...args, requestId: fixtureId(424) }, signal(), 'client-a')
+		).rejects.toMatchObject({ code: 'budget' });
+		expect(visible).toBeNull();
+	});
+
+	test('an inline approval covers the start after a competing reservation reduces the old balance', async () => {
+		let oldGrant!: Grant;
+		const activate = Grant.prototype.activate;
+		vi.spyOn(Grant.prototype, 'activate').mockImplementationOnce(function (this: Grant, id) {
+			oldGrant = this;
+			activate.call(this, id);
+		});
+		await approve('client-a', 1);
+		fixture.beforeUpdate = () => {
+			fixture.beforeUpdate = undefined;
+			expect(oldGrant.reserve(0.5)).toBeTypeOf('function');
+		};
+		const args = { action: 'walk', requestId: fixtureId(428), maxGenerations: 2 };
+		await paidTools.add_move(args, signal(), 'client-a');
+		expect(visible).toMatchObject({ generations: 2, carried: 0.5 });
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await vi.waitFor(() => expect(fixture.start).toHaveBeenCalledOnce());
+	});
+
 	test('an uncovered start requests one named approval and resumes without another tool call', async () => {
 		const args = { details: 'A green knight', requestId: fixtureId(402), budgetGenerations: 5 };
 		const first = await paidTools.create_character(args, signal(), 'client-a', 'Fixture AI');
@@ -1782,11 +1915,26 @@ describe('desktop paid tools', () => {
 		expect(fixture.start).not.toHaveBeenCalled();
 		expect(answerApproval(approval.id, true)).toBe(true);
 		await vi.waitFor(() => expect(fixture.start).toHaveBeenCalledOnce());
-		expect((await paidActivity('client-a', [activityId])).agentWork).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({ activityId, started: true, approvalId: approval.id })
-			])
+		const activity = {
+			data: { activities: (await paidActivity('client-a', [activityId])).agentWork }
+		};
+		const full = presentResult('get_activity', { detail: 'full' }, undefined, activity);
+		expect((full.data as typeof activity.data).activities).toContainEqual(
+			expect.objectContaining({
+				activityId,
+				started: true,
+				approvalId: approval.id,
+				clientName: 'Fixture AI'
+			})
 		);
+		const concise = presentResult('get_activity', {}, undefined, activity)
+			.data as typeof activity.data;
+		const row = concise.activities.find(
+			(entry) => (entry as { activityId?: string }).activityId === activityId
+		);
+		expect(row).toMatchObject({ activityId, maxGenerations: 2 });
+		expect(row).not.toHaveProperty('approvalId');
+		expect(row).not.toHaveProperty('clientName');
 	});
 
 	test.each(['denied', 'timeout'] as const)(
@@ -1909,6 +2057,16 @@ describe('desktop paid tools', () => {
 			).resolves.toMatchObject({
 				data: { canceled: true, providerRequestSent: false }
 			});
+			if (keepBudget)
+				await expect(
+					paidTools.create_character(
+						{ details: 'A blue knight', requestId: fixtureId(425) },
+						signal(),
+						'client-a'
+					)
+				).resolves.toMatchObject({
+					data: { status: 'budget_pending', budgetActivityId: approvalId }
+				});
 			expect(answerApproval(approvalId, true)).toBe(keepBudget);
 			await vi.waitFor(async () => {
 				expect(await carriedFrom('client-a')).toBe(keepBudget ? 5 : 0);
@@ -1979,6 +2137,13 @@ describe('desktop paid tools', () => {
 			});
 			expect(await carriedFrom('client-b')).toBe(5);
 			expect(fixture.start).toHaveBeenCalledOnce();
+			const reviewed = await quoted('create_character', { ...args, requestId: fixtureId(426) });
+			await expect(
+				paidTools.create_character(reviewed, signal(), 'client-b')
+			).resolves.toMatchObject({
+				data: { started: true }
+			});
+			expect(fixture.start).toHaveBeenCalledTimes(2);
 		} finally {
 			finish();
 		}
@@ -3082,6 +3247,26 @@ describe('paid moves queued behind running move work', () => {
 		(await paidActivity(session, [activityId])).agentWork.find(
 			(row) => (row as { activityId?: string }).activityId === activityId
 		);
+
+	test('a Move approved inline can queue behind the active Move', async () => {
+		fixture.admit.mockImplementation(busy);
+		const args = { action: 'walk', requestId: fixtureId(427), maxGenerations: 2 };
+		const { data } = await paidTools.add_move(args, signal(), 'client-a');
+		const { activityId } = data as { activityId: string };
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await vi.waitFor(async () =>
+			expect(await receipt(activityId)).toMatchObject({
+				outcome: 'queued',
+				started: false,
+				queuePosition: 1
+			})
+		);
+		expect(await carriedFrom('client-a')).toBe(0);
+		fixture.admit.mockReset();
+		await expect(fixture.queued!.turn()).resolves.toBe(true);
+		expect(await receipt(activityId)).toMatchObject({ outcome: 'running', started: true });
+		fixture.queued!.settled();
+	});
 
 	test('a start while another move runs is queued with its budget held, and its requestId replays the queued receipt', async () => {
 		const { input, data } = await queuedMove();

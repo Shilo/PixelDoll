@@ -103,6 +103,7 @@ export interface Receipt {
 	started: boolean;
 	outcome: Outcome;
 	stopReason?: WorkAdmissionReason;
+	error?: string;
 	canceledBeforeSubmit?: true;
 	remainingSubmissionsStopped?: true;
 	dismissedStoppedMove?: true;
@@ -181,6 +182,7 @@ export function isStoredReceipt(value: unknown): value is StoredReceipt {
 		optionalString(value.requestId) &&
 		optionalString(value.targetId) &&
 		optionalString(value.moveId) &&
+		optionalString(value.error) &&
 		(value.stopReason === undefined ||
 			(typeof value.stopReason === 'string' &&
 				Object.hasOwn(WORK_ADMISSION_ACTION, value.stopReason))) &&

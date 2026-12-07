@@ -52,7 +52,8 @@ import {
 	requestCost,
 	restoreActivityRequest,
 	usageOf,
-	type ActivityContext
+	type ActivityContext,
+	type PaidEstimate
 } from './activity.ts';
 
 import { workspaceCopy } from '../store/workspace-mode.ts';
@@ -101,8 +102,6 @@ export interface SubmitCredential {
 	readonly salt: string;
 	readonly digest: string;
 }
-
-export type PaidEstimate = { clientName: string; maximum: number };
 
 export interface JobRec {
 	id: string;

@@ -83,6 +83,14 @@ test('price and warning refusals return a revised quote for review', () => {
 			}
 		})
 	]);
+	expect(
+		nextSteps(
+			'pose_equipment',
+			{ ...input, maxGenerations: 3 },
+			{ ...changed, status: 'price_above_cap' },
+			all
+		)[0]?.why
+	).toContain('only if the user agrees to the higher price');
 	const warned = { started: false, status: 'warnings_required', warnings: ['w'], quote: 'q1' };
 	const [step] = nextSteps('pose_equipment', input, warned, all);
 	expect(step.args).not.toHaveProperty('acceptWarnings');

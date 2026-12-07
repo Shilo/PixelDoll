@@ -411,8 +411,19 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 		return [
 			{
 				tool,
-				why: `The price or plan changed and nothing started. Tell the user the new maxGenerations, then start with the new quote.${warned}${fresh}`,
+				why:
+					data.status === 'price_above_cap'
+						? `Nothing started. Show the new maxGenerations. Start with this quote only if the user agrees to the higher price.${warned}${fresh}`
+						: `The plan changed and nothing started. Review the new quote before starting.${warned}${fresh}`,
 				args: retry
+			}
+		];
+	if (data.status === 'choice_changed')
+		return [
+			{
+				tool,
+				why: 'Nothing started. Preview the available model, directions and frames before choosing again.',
+				args: { ...start, dryRun: true }
 			}
 		];
 	if (data.status === 'warnings_required')
