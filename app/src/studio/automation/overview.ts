@@ -5,7 +5,7 @@ import { app } from '../../lib/app.svelte.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
 import { accountTier } from '../../lib/pixellab/plans.ts';
 import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
-import { doc, view } from '../state.svelte.ts';
+import { doc, store, view } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { answersFor } from './callContext.ts';
 import { AgentError, isEditableCharacter, type ToolResult } from './contract.ts';
@@ -65,7 +65,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 			appearance: `edit_appearance (choice underwear for a paper-doll base, or custom with prompt; itemId for an item) ${start} until outcome review -> review_appearance_edit -> accept_or_delete_appearance_edit keep candidateId (acceptPartial true when complete is false): a new character, or item to wear with wear_items`
 		}),
 		...(has('review_paid_attempt') && {
-			recover: `outcome failed or stopped -> review_paid_attempt -> choose_paid_option optionId: free options and download run at once; a paid one runs ${start}. A stopped Move: review_stopped_move -> resolve_stopped_move keep, reuse_saved_frames or dismiss${has('resume_queue') ? '. Queue paused (get_activity queue.paused): resume_queue' : ''}`
+			recover: `outcome failed or stopped -> review_paid_attempt -> choose_paid_option optionId: free options and download run at once; a paid one runs ${start}. A stopped Move: review_stopped_move -> resolve_stopped_move keep, reuse_saved_frames or dismiss${has('resume_queue') ? '. Queue paused (get_activity paused): resume_queue' : ''}`
 		}),
 		...(has('set_color') && {
 			recolor:
@@ -113,6 +113,31 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 	};
 }
 
+const RECIPE_INDEX: Record<keyof ReturnType<typeof recipes>, string> = {
+	create: 'Make a character and set up its rig.',
+	budget: 'Price work and request spending approval.',
+	dress: 'Make, wear and pose equipment.',
+	animate: 'Add a Move and fit the worn outfit.',
+	fix: 'Repair equipment frames on a Move.',
+	review: 'Inspect delivered art before deciding.',
+	state: 'Draw a State and measure its joints.',
+	appearance: 'Redraw a character or item.',
+	recover: 'Review or recover stopped paid work.',
+	recolor: 'Change colors on a character or item.',
+	trash: 'Move assets to Trash or recover them.',
+	organize: 'Organize the library and wardrobe.',
+	settings: 'Read or change preferences and account access.',
+	sync: 'Connect Cloud Sync and recover revisions.',
+	github: 'Connect a team library and publish to GitHub.',
+	folder: 'Connect and publish to a project folder.',
+	play: 'Choose roles and preview gameplay.',
+	pixels: 'Edit pixels, joints, frames and directions.',
+	import: 'Bring in characters, items, Moves or States.',
+	backup: 'Export, preview or restore library backups.',
+	capture: 'Render saved character frames.',
+	export: 'Deliver spritesheets and other artifacts.'
+};
+
 export async function overview(
 	signal: AbortSignal,
 	session: string | undefined,
@@ -123,13 +148,16 @@ export async function overview(
 	await ready(signal);
 	const has = (tool: string) => isListed(transport, tool);
 	const available = recipes(has, delivery);
-	const topics = [...Object.keys(available), 'guide', 'tips'];
+	const topics = [...Object.keys(available), 'guide', 'tips', 'unavailable'];
+	if (topic === 'unavailable') return { data: { unavailableTools: unavailableTools(transport) } };
 	if (topic === 'guide') return { data: { guide: GUIDE } };
 	if (topic === 'tips')
 		return { data: { tips: TIPS.filter(([tool]) => has(tool)).map(([, tip]) => tip) } };
 	if (topic !== undefined) {
-		if (Object.hasOwn(available, topic))
-			return { data: { topic, recipe: available[topic as keyof typeof available] } };
+		const recipe = Object.hasOwn(available, topic)
+			? available[topic as keyof typeof available]
+			: undefined;
+		if (recipe !== undefined) return { data: { topic, recipe } };
 		throw new AgentError(`Choose a topic: ${topics.join(', ')}.`, 'invalid');
 	}
 	const connected = !!app.key && !app.keyRejected;
@@ -173,7 +201,10 @@ export async function overview(
 			budget: await (await import('./paid/index.ts')).paidBudget(session),
 			tabRole: queue.role,
 			topics,
-			unavailableTools: unavailableTools(transport),
+			characters: store.projects.length,
+			recipes: Object.fromEntries(
+				Object.keys(available).map((key) => [key, RECIPE_INDEX[key as keyof typeof RECIPE_INDEX]])
+			),
 			studioOnly: studioOnlyFor(),
 			next: next.filter((step) => has(step.tool)) as unknown as ToolResult['data']
 		}

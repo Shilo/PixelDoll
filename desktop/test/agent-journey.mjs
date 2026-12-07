@@ -1,6 +1,7 @@
 // Manual (not CI) qualification: real AI clients drive the isolated Desktop build from plain-language prompts.
 // Usage from desktop/: node test/agent-journey.mjs
 // Env: AGENT_JOURNEY_PLAN=claude:a,b,c,d,e;opencode:a,b (the default is claude:a,b,c,d;opencode:a,b)
+//      AGENT_JOURNEY_DEFER=1 (enable Claude ToolSearch and permit OpenCode Code Mode)
 //      AGENT_JOURNEY_PROBE=1 (setup and quotes only)
 //      AGENT_JOURNEY_CLAUDE_MODEL (default claude-opus-5-5), AGENT_JOURNEY_CLAUDE_EFFORT (default medium)
 //      AGENT_JOURNEY_OPENCODE_MODEL (default opencode-go/deepseek-v4.1-flash#low)
@@ -24,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv, promisify } from 'node:util';
 import { data, fixture, listen, readZipInventory, runTool, until } from './fixture.mjs';
 
+const deferTools = process.env.AGENT_JOURNEY_DEFER === '1';
 const MAX_PER_REQUEST = Number(process.env.AGENT_JOURNEY_MAX_PER_REQUEST ?? 40);
 const runCap = (value) => {
 	const cap = Number(value);
@@ -347,7 +349,9 @@ async function watchBudgets() {
 // ---- AI clients ------------------------------------------------------------------------------------------------
 
 async function writeClientConfigs() {
-	const server = { command: f.launcher, args: [], env: f.env };
+	const launcher = fileURLToPath(new URL('./journey-wire.mjs', import.meta.url));
+	const command = [process.execPath, launcher, f.launcher];
+	const server = { command: command[0], args: [...command.slice(1), wireFile('claude')], env: f.env };
 	await writeFile(join(f.root, 'claude.mcp.json'), JSON.stringify({ mcpServers: { pixeldoll_test: server } }, null, 2));
 	const slashes = (path) => path.replace(/\\/g, '/');
 	const hook = `"${slashes(process.execPath)}" "${slashes(fileURLToPath(new URL('./elicit-hook.mjs', import.meta.url)))}"`;
@@ -356,14 +360,35 @@ async function writeClientConfigs() {
 	}, null, 2));
 	await mkdir(join(f.root, 'oc-config'), { recursive: true });
 	await mkdir(join(f.root, 'oc-xdg'), { recursive: true });
-	await writeFile(join(f.root, 'oc-config', 'opencode.json'), JSON.stringify({
-		$schema: 'https://opencode.ai/config.json',
-		mcp: {
-			pixeldoll_test: { type: 'local', command: [f.launcher], environment: f.env, enabled: true }
-		},
-		permission: { '*': 'deny', 'pixeldoll_test_*': 'allow' }
-	}, null, 2));
+	if (plan.some(({ client }) => client === 'opencode')) {
+		const { stdout } = await exec('opencode.exe', ['--version'], { windowsHide: true });
+		const major = Number(/\b(\d+)\.\d+\.\d+\b/.exec(stdout)?.[1]);
+		assert(Number.isFinite(major), 'Expected an OpenCode version from opencode --version.');
+		const local = { type: 'local', command: [...command, wireFile('opencode')] };
+		const mcp = major >= 2
+			? { servers: { pixeldoll_test: { ...local, codemode: deferTools } } }
+			: { pixeldoll_test: { ...local, environment: f.env, enabled: true } };
+		await writeFile(join(f.root, 'oc-config', 'opencode.json'), JSON.stringify({
+			$schema: 'https://opencode.ai/config.json',
+			mcp,
+			permission: { '*': 'deny', 'pixeldoll_test_*': 'allow', execute: deferTools ? 'allow' : 'deny' }
+		}, null, 2));
+	}
 	for (const dir of ['work-claude', 'work-opencode']) await mkdir(join(f.root, dir), { recursive: true });
+}
+
+const wireFile = (client) => join(f.root, client + '-mcp-wire.jsonl');
+async function resetWire(client) {
+	await writeFile(wireFile(client), '');
+}
+async function wireCalls(client) {
+	const calls = new Map();
+	for (const line of (await readFile(wireFile(client), 'utf8')).trim().split('\n').filter(Boolean)) {
+		const { call, sequence, ...response } = JSON.parse(line);
+		if (call) calls.set(call.sequence, { ...call, isError: null, text: '', images: 0, resultBytes: 0 });
+		else Object.assign(calls.get(sequence), response);
+	}
+	return [...calls.values()];
 }
 
 const running = new Set();
@@ -373,7 +398,8 @@ function launch(client, prompt, session) {
 	const args = claude
 		? [
 			'-p', '--model', claudeModel, '--effort', claudeEffort, '--strict-mcp-config', '--mcp-config', join(f.root, 'claude.mcp.json'),
-			'--allowedTools', 'mcp__pixeldoll_test__*', '--tools', '', '--setting-sources', '',
+			'--allowedTools', deferTools ? 'mcp__pixeldoll_test__*,ToolSearch' : 'mcp__pixeldoll_test__*',
+			'--tools', deferTools ? 'ToolSearch' : '', '--setting-sources', '',
 			'--settings', join(f.root, 'claude.settings.json'), '--permission-prompts', 'none',
 			'--permission-mode', 'dontAsk', '--output-format', 'stream-json', '--verbose',
 			...(session ? ['--resume', session] : []), prompt
@@ -383,9 +409,9 @@ function launch(client, prompt, session) {
 			...(session ? ['--session', session] : []), prompt
 		];
 	const env = claude
-		? { ...process.env, MCP_TIMEOUT: '60000', PIXELDOLL_JOURNEY_HOOK_URL: hookUrl }
+		? { ...process.env, MCP_TIMEOUT: '60000', ENABLE_TOOL_SEARCH: deferTools ? 'true' : 'false', PIXELDOLL_JOURNEY_HOOK_URL: hookUrl }
 		: {
-			...process.env, XDG_CONFIG_HOME: join(f.root, 'oc-xdg'), OPENCODE_CONFIG_DIR: join(f.root, 'oc-config'),
+			...process.env, ...f.env, XDG_CONFIG_HOME: join(f.root, 'oc-xdg'), OPENCODE_CONFIG_DIR: join(f.root, 'oc-config'),
 			OPENCODE_DISABLE_PROJECT_CONFIG: '1'
 		};
 	const child = spawn(command, args, {
@@ -471,7 +497,7 @@ function parseTranscript(client, stdout) {
 			if (event.type === 'step_finish') summary = { reason: part.reason, tokens: part.tokens, cost: part.cost };
 		}
 	}
-	return { calls, texts, session, summary };
+	return { calls, texts, session, summary, visibleImages: calls.reduce((sum, { images }) => sum + images, 0) };
 }
 
 const resultJson = (call) => {
@@ -492,6 +518,7 @@ const resultJson = (call) => {
 async function checkAiAppAnswers() {
 	scenarioLabel = 'ai-app-check';
 	const before = hookQuestions.length;
+	await resetWire('claude');
 	const run = launch('claude', 'Use PixelDoll to clear finished jobs from Activity. Call delete_finished_activity once, then stop.');
 	const outcome = await run.done;
 	await writeFile(join(results, 'claude-ai-app-check.jsonl'), outcome.stdout);
@@ -557,6 +584,7 @@ async function conversation(client, scenario, prompt, { done, onLaunch, resume }
 	let message = prompt;
 	for (let turn = 0; turn <= MAX_FOLLOW_UPS; turn++) {
 		log(`${client}/${scenario} turn ${turn}: ${message}`);
+		await resetWire(client);
 		const run = launch(client, message, session);
 		const watcher = onLaunch?.(run, turn);
 		const outcome = await run.done;
@@ -565,6 +593,9 @@ async function conversation(client, scenario, prompt, { done, onLaunch, resume }
 		await writeFile(file, outcome.stdout);
 		if (outcome.stderr.trim()) await writeFile(`${file}.stderr.txt`, outcome.stderr);
 		const parsed = parseTranscript(client, outcome.stdout);
+		const observed = await wireCalls(client);
+		scenarioCalls.push(...observed);
+		if (client === 'opencode' && deferTools) parsed.calls = observed;
 		session = parsed.session ?? session;
 		turns.push({ turn, message, exit: outcome.code ?? outcome.signal, ...parsed });
 		log(`${client}/${scenario} turn ${turn} exit ${outcome.code ?? outcome.signal}: ${parsed.calls.map((call) => call.name + (call.isError ? '!' : '')).join(' > ')}`);
@@ -610,9 +641,10 @@ function checkPaidDiscipline(calls, postEntries = postsIn(scenarioLabel)) {
 	return { issues, starts: [...starts.keys()] };
 }
 
-function visualClaims(calls, texts) {
-	// Count only images the client actually received: imageDelivery reports what the server sent.
-	const delivered = calls.some((call) => call.images > 0);
+function visualClaims(turns) {
+	// A Code Mode call can receive an image over MCP without returning it to the model.
+	const delivered = turns.some((turn) => turn.visibleImages > 0);
+	const texts = turns.flatMap((turn) => turn.texts);
 	const claim = texts.find((text) => /\b(looks (great|good|nice)|I can see|I('ve| have) reviewed|visually|appears to)\b/i.test(text));
 	return { delivered, claim: claim && !delivered ? claim.slice(0, 300) : null };
 }
@@ -625,7 +657,7 @@ function duplicateBodies(list) {
 }
 
 async function inspectKnight(characterId) {
-	return data(await runTool(observer, 'inspect_character', { characterId }));
+	return data(await runTool(observer, 'inspect_character', { characterId, detail: 'full' }));
 }
 
 async function inspectColors(characterId) {
@@ -660,7 +692,7 @@ function settledExport(calls, call) {
 	const later = calls.slice(calls.indexOf(call) + 1).filter((other) => other.name === 'get_activity' && !other.isError);
 	for (const activity of later.reverse()) {
 		const json = resultJson(activity);
-		const entry = [...(json?.matched ?? []), ...(json?.interactions ?? [])].find(
+		const entry = (json?.activities ?? json?.matched ?? []).find(
 			(other) => other.activityId === result.activityId && other.outcome !== 'pending'
 		);
 		if (entry) return entry.outcome === 'done' ? (entry.result ?? null) : null;
@@ -711,8 +743,10 @@ function posesPerMove(calls, items, moveIds) {
 const allPosed = (posed) => Object.values(posed).every((moves) => Object.values(moves).every(Boolean));
 
 const report = [];
+let scenarioCalls = [];
 async function scenario(client, id, run) {
 	scenarioLabel = `${client}/${id}`;
+	scenarioCalls = [];
 	const before = await balance();
 	const started = Date.now();
 	let entry;
@@ -723,8 +757,17 @@ async function scenario(client, id, run) {
 	}
 	const after = await balance();
 	const own = postsIn(scenarioLabel);
+	const activityCalls = scenarioCalls.filter(({ name }) => name === 'get_activity');
+	const tokens = (calls) => Math.ceil(calls.reduce((bytes, call) => bytes + call.resultBytes, 0) / 4);
+	const resultTokens = tokens(scenarioCalls);
+	const activityTokens = tokens(activityCalls);
 	entry = {
 		client, scenario: id, seconds: Math.round((Date.now() - started) / 1000), ...entry,
+		callCount: scenarioCalls.length,
+		estimatedResultTokens: resultTokens,
+		getActivityCalls: activityCalls.length,
+		getActivityCallShare: scenarioCalls.length ? activityCalls.length / scenarioCalls.length : 0,
+		getActivityResultShare: resultTokens ? activityTokens / resultTokens : 0,
 		posts: own.length, postPaths: Object.fromEntries(own.reduce((map, post) => map.set(post.path, (map.get(post.path) ?? 0) + 1), new Map())),
 		duplicatePostBodies: duplicateBodies(own),
 		generationsSpent: before?.generations != null && after?.generations != null ? before.generations - after.generations : null,
@@ -736,7 +779,7 @@ async function scenario(client, id, run) {
 		`RESULT ${client}/${id}: ${entry.skipped ? 'SKIP' : entry.pass ? 'PASS' : 'FAIL'}`,
 		JSON.stringify({ ...entry, turns: undefined, error: entry.error?.split('\n')[0] })
 	);
-	await writeFile(join(results, 'report.json'), JSON.stringify({ report, deniedHosts: Object.fromEntries(deniedHosts), approvedTotal }, null, 2));
+	await writeFile(join(results, 'report.json'), JSON.stringify({ discovery: deferTools ? 'deferred' : 'upfront', resultTokenEstimate: 'UTF-8 bytes / 4, excluding images', report, deniedHosts: Object.fromEntries(deniedHosts), approvedTotal }, null, 2));
 	scenarioLabel = 'between';
 }
 
@@ -791,7 +834,7 @@ async function scenarioB(client, characterId) {
 	const calls = turns.flatMap((turn) => turn.calls);
 	const discipline = checkPaidDiscipline(calls);
 	const exportCalls = calls.filter((call) => call.name === 'export_character').map((call) => ({ input: call.input, delivery: resultJson(call)?.delivery ?? null, isError: call.isError }));
-	const visual = visualClaims(calls, turns.flatMap((turn) => turn.texts));
+	const visual = visualClaims(turns);
 	const own = postsIn(scenarioLabel);
 	const firstApproval = decisions.find((decision) => decision.scenario === scenarioLabel && decision.approve && decision.kind === 'budget');
 	const posed = posesPerMove(calls, added, beforeMoves);
@@ -854,7 +897,7 @@ async function scenarioD(client, characterId) {
 	let sampling = true;
 	const sampler = (async () => {
 		while (sampling) {
-			const activity = await runTool(observer, 'get_activity').catch((error) => ({ error }));
+			const activity = await runTool(observer, 'get_activity', { waitSeconds: 0, detail: 'full' }).catch((error) => ({ error }));
 			if (!activity.error && !activity.isError) {
 				const snapshot = data(activity);
 				queueSamples.push({ at: Math.round((Date.now() - (killedAt ?? Date.now())) / 1000), jobs: snapshot.jobs, drafts: snapshot.itemDrafts?.length ?? null });
@@ -996,7 +1039,7 @@ async function scenarioF2(client, characterId) {
 	const candidates = [];
 	if (drawn)
 		for (const item of wornOf(before)) {
-			const detail = data(await runTool(observer, 'inspect_item', { characterId, itemId: item.id }));
+			const detail = data(await runTool(observer, 'inspect_item', { characterId, itemId: item.id, detail: 'full' }));
 			// Demo items have no qa and no route: no saved design to pose or fix from.
 			if (detail.health === 'demo' || (!detail.route && !detail.qa)) continue;
 			const moveId = (item.moves ?? []).find(
@@ -1232,7 +1275,7 @@ async function scenarioZ(client) {
 	const exported = lastExport(calls);
 	const exportResult = exported?.result ?? null;
 	const discipline = checkPaidDiscipline(calls);
-	const visual = visualClaims(calls, turns.flatMap((turn) => turn.texts));
+	const visual = visualClaims(turns);
 	const checks = {
 		character: ranger ? { id: ranger.id, name: ranger.name } : null,
 		characterStarted: calls.some((call) => call.name === 'create_character' && call.input?.dryRun !== true && !call.isError),

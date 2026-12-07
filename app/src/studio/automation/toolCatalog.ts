@@ -110,6 +110,14 @@ function withoutReferenceZip(tool: CatalogTool): CatalogTool {
 	const properties = Object.fromEntries(
 		Object.entries(tool.inputSchema.properties ?? {}).filter(([name]) => !INTAKE_FIELDS.has(name))
 	);
+	if (tool.name === 'enhance_prompt' && properties.context?.description) {
+		properties.context = {
+			...properties.context,
+			description: properties.context.description
+				.replace(', frameZip', '')
+				.replace(', referenceZip', '')
+		};
+	}
 	return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
 }
 
@@ -377,7 +385,17 @@ export function assertToolSupported(transport: ToolTransport, name: string, args
 			throw new AgentError(`"${name}" is unavailable on this connection.`, 'unsupported');
 		throw new AgentError(`No tool "${name}". Use tool discovery for the list.`, 'not_found');
 	}
-	if (args !== undefined) validate(tool.inputSchema, args);
+	if (args !== undefined) {
+		validate(tool.inputSchema, args);
+		if (name === 'enhance_prompt' && transport !== 'desktop') {
+			const { context } = args as { context?: Record<string, unknown> };
+			if (context && Object.keys(context).some((field) => INTAKE_FIELDS.has(field)))
+				throw new AgentError(
+					'Enhance can read a ZIP only from the approved intake folder in PixelDoll Desktop.',
+					'unsupported'
+				);
+		}
+	}
 	return structuredClone(tool);
 }
 

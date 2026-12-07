@@ -79,54 +79,30 @@ export function draftSummary(g: Gen, jobs: JobRec[], includeScope = false) {
 type ActivityEntry = Record<string, Json>;
 const isEntry = (value: Json): value is ActivityEntry =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
+const LIVE_OUTCOMES = new Set<Json>(['pending', 'queued', 'submitting', 'running']);
 const active = (entry: ActivityEntry) =>
 	entry.running === true ||
 	entry.hasPendingJobs === true ||
+	entry.chargePending === true ||
 	entry.answer === 'pending' ||
-	[entry.outcome, entry.state].some(
-		(state) =>
-			state === 'pending' || state === 'queued' || state === 'submitting' || state === 'running'
-	);
-const revision = (entries: ActivityEntry[]) =>
+	[entry.outcome, entry.state].some((state) => state !== undefined && LIVE_OUTCOMES.has(state));
+const outcomeRevision = (entries: ActivityEntry[]) =>
 	JSON.stringify(
-		entries.map(
-			({
-				id,
-				activityId,
-				state,
-				outcome,
-				running,
-				hasPendingJobs,
-				answer,
-				error,
-				reportedGenerations,
-				mayHaveUnknownCharge,
-				generations,
-				usd,
-				costUnknown,
-				targetId,
-				percent,
-				step
-			}) => [
-				id,
-				activityId,
-				state,
-				outcome,
-				running,
-				hasPendingJobs,
-				answer,
-				error,
-				reportedGenerations,
-				mayHaveUnknownCharge,
-				generations,
-				usd,
-				costUnknown,
-				targetId,
-				percent,
-				step
-			]
-		)
+		entries.map((entry) => [
+			entry.activityId ?? entry.id,
+			LIVE_OUTCOMES.has(entry.outcome ?? entry.state ?? null)
+				? 'pending'
+				: (entry.outcome ?? entry.state),
+			entry.answer,
+			entry.error,
+			entry.nextAction,
+			entry.stopAction,
+			entry.chargePending,
+			entry.hasPendingJobs
+		])
 	);
+
+export const MAX_ACTIVITY_WAIT_SECONDS = 50;
 
 const ACTIVITY_LIMIT = 30;
 /** Another connection's queue jobs that show unasked: live ones, and lost ones whose charge is unknown. */
@@ -271,7 +247,8 @@ async function activity(ids: string[], session?: string) {
 		current && matches(current.id, current.activityId)
 			? {
 					...current,
-					running: !moving.done && !moving.error,
+					running: moveRunning,
+					outcome: moveRunning ? 'running' : moving.error ? 'failed' : 'done',
 					done: moving.done,
 					...(stopped && {
 						outcome: 'stopped',
@@ -375,7 +352,44 @@ function matching(
 	});
 }
 
+/** Keep work and its Studio status together. Individual provider calls are detail, except
+ * when explicitly requested by job ID or when there is no parent activity to follow. */
+function activityEntries(state: Awaited<ReturnType<typeof activity>>, ids: string[]) {
+	const rows = [
+		...state.agentWork,
+		...state.interactions,
+		...state.itemDrafts.map((draft) => ({ kind: 'item', draftId: draft.id, ...draft })),
+		...state.characterCreations.map((creation) => ({ kind: 'character', ...creation })),
+		...(state.move ? [{ kind: 'move', ...state.move }] : []),
+		...state.queuedMoves.map((move) => ({ kind: 'move', ...move }))
+	];
+	const entries = new Map<Json, ActivityEntry>();
+	for (const row of rows) {
+		const entry: ActivityEntry = row;
+		const key = entry.activityId ?? entry.id;
+		entries.set(key, { ...entry, ...entries.get(key) });
+	}
+	for (const job of state.queue) {
+		const explicit = ids.includes(job.id);
+		const key = explicit ? job.id : (job.activityId ?? job.id);
+		if (entries.has(key)) continue;
+		if (explicit || ids.includes(String(key)) || (!ids.length && SHOWN_EARLIER_JOB.has(job.state)))
+			entries.set(key, { ...job, kind: 'job' });
+	}
+	return [...entries.values()].filter(
+		(entry) =>
+			!ids.length ||
+			[entry.id, entry.activityId, entry.targetId].some(
+				(id) => typeof id === 'string' && ids.includes(id)
+			)
+	);
+}
+
 export const getActivity: ToolHandler = async (args, signal, session) => {
+	const until =
+		Date.now() +
+		1000 *
+			Math.min(MAX_ACTIVITY_WAIT_SECONDS, Number(args.waitSeconds ?? MAX_ACTIVITY_WAIT_SECONDS));
 	await ready(signal);
 	const ids = (args.ids as string[] | undefined) ?? [];
 	let state = await activity(ids, session);
@@ -383,10 +397,11 @@ export const getActivity: ToolHandler = async (args, signal, session) => {
 	// Unlisted queue work (such as a Studio retry) still counts, so stillRunning agrees with jobs.
 	const busy = () =>
 		entries.some(active) || (!ids.length && state.jobs.running + state.jobs.pending > 0);
-	const current = () => revision(entries) + (ids.length ? '' : JSON.stringify(state.jobs));
+	const current = () =>
+		outcomeRevision(activityEntries(state, ids)) +
+		JSON.stringify([state.paused, state.moveAdmission]);
 	const initial = current();
 	let changed = false;
-	const until = Date.now() + 1000 * Number(args.waitSeconds ?? 0);
 	while (!changed && busy() && Date.now() < until) {
 		await pollDelay(Math.min(1000, until - Date.now()), signal);
 		checkAbort(signal);
@@ -399,6 +414,7 @@ export const getActivity: ToolHandler = async (args, signal, session) => {
 		data: {
 			...state,
 			...(ids.length ? { matched: entries } : {}),
+			...(args.detail !== 'full' && { activities: activityEntries(state, ids) }),
 			stillRunning: busy(),
 			changed
 		} as Json

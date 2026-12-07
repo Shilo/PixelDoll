@@ -1,6 +1,5 @@
 // The usual next tools after a result, with the ids to pass, so a small model can follow a workflow without guessing.
 // Pure: reads only the tool name, its arguments and its result data.
-import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
 import catalog from './catalog.json';
 import { remakeReason } from './coverageGaps.ts';
 import {
@@ -27,12 +26,6 @@ export const DIRECTION_WORDS = 'Front is south, back is north, left is west and 
 // A placeholder id would be copied verbatim and collide across paid tools, so the start leaves requestId to the model.
 const FRESH_ID =
 	'Add requestId: generate a new random UUID v4 for this start only. To recover this same start, repeat that id.';
-const DRY_RUN_ID =
-	'requestId is the new id this dry run made for this start: use it once. If the start reply is lost, repeat the start with this same requestId; never re-price to recover.';
-const SEE_ART =
-	'Describe only art you received: imageDelivery.status delivered, or the delivered page when partial.';
-const REVIEW_ART =
-	'Check imageDelivery.status: review only when delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before deciding.';
 /** Paid tools by receipt kind. */
 export const PAID_BY_KIND: Record<string, string> = {
 	character: 'create_character',
@@ -68,10 +61,7 @@ const ACCEPTS_WARNINGS = new Set(
 const ITEM_ARGS =
 	"Add slot (a slot id from inspect_character categories) and prompt (the user's description, with colors).";
 const MAX_STEPS = 4;
-/** The default wait per get_activity call. */
 export const WAIT_SECONDS = 25;
-/** Common MCP clients end a tool call at 60 s (the MCP SDK's default request timeout, Cursor), so a hint stays below it
- *  although the catalog allows 110 s, which only fits the broker's own 120 s deadline. */
 const MAX_WAIT_SECONDS = 50;
 
 /** About eight checks over the expected run time: longer work needs fewer polls, and a change still returns at once. */
@@ -112,7 +102,7 @@ const FRAME_EDITS = new Set([
 function show(characterId: string | undefined, extra: Data = {}): NextStep {
 	return {
 		tool: 'render_frames',
-		why: `See the result as a PNG (free, read-only). Omit clipId for the standing pose, or the first move when there is none. ${DIRECTION_WORDS} ${SEE_ART}`,
+		why: 'Preview the result.',
 		args: { ...(characterId ? { characterId } : {}), ...extra }
 	};
 }
@@ -121,7 +111,7 @@ function show(characterId: string | undefined, extra: Data = {}): NextStep {
 function exportStep(characterId: string, delivery?: string, when = ''): NextStep {
 	return {
 		tool: 'export_character',
-		why: `${when}Export per-layer spritesheets. Add engine: the one the user named (${EXPORT_ENGINES.join(', ')}); omit it for generic PNG and JSON. Use delivery folder when listed, or picker; download is the last resort. Only delivery "verified" is complete; for "started", tell the user to check their downloads.`,
+		why: `${when}Export per-layer spritesheets for the requested engine.`,
 		args: { characterId, ...(delivery ? { delivery } : {}) }
 	};
 }
@@ -301,7 +291,7 @@ function character(data: Data, delivery?: string): NextStep[] {
 			why: 'Animate it: price a new body move. Starting it is paid.',
 			args: { characterId: id, dryRun: true }
 		},
-		exportStep(id, delivery, AFTER_ALL)
+		exportStep(id, delivery, 'When dressing and posing are complete: ')
 	];
 }
 
@@ -483,7 +473,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			: []),
 		{
 			tool,
-			why: `${covered ? `The approved budget covers it (${left} generations left): tell the user the price and start it without request_budget. ` : ''}Start it with the same arguments and the quote.${warned} ${str(data.requestId) ? DRY_RUN_ID : FRESH_ID}`,
+			why: `${covered ? `The approved budget covers it (${left} generations left): tell the user the price and start it without request_budget. ` : ''}Start it with the same arguments and the quote.${warned}${str(data.requestId) ? '' : ' ' + FRESH_ID}`,
 			args: {
 				...start,
 				...(quote ? { expectedQuote: quote } : {}),
@@ -519,7 +509,7 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 	if (entry.outcome === 'review')
 		return {
 			tool: 'review_new_state',
-			why: `Review the new State beside its source, then accept_new_state with its candidateId, or delete_new_state. ${REVIEW_ART}`,
+			why: `Review the new State beside its source, then accept_new_state with its candidateId, or delete_new_state.`,
 			args: { characterId, stateId }
 		};
 	if (entry.outcome === 'saved') return show(characterId, { clipId: stateId });
@@ -551,7 +541,7 @@ function appearanceStep(entry: Data, characterId: string): NextStep | undefined 
 	if (entry.outcome === 'review')
 		return {
 			tool: 'review_appearance_edit',
-			why: `Review the edit beside the original, then accept_or_delete_appearance_edit keep with its candidateId, or delete. ${REVIEW_ART}`,
+			why: `Review the edit beside the original, then accept_or_delete_appearance_edit keep with its candidateId, or delete.`,
 			args: target
 		};
 	if (entry.outcome === 'failed')
@@ -576,7 +566,7 @@ function stateFitSteps(entry: Data, characterId: string): NextStep[] | undefined
 		return [
 			{
 				...show(characterId, { clipId: stateId }),
-				why: `See the State with the outfit. Worn items that follow a joint show on it; an item whose follow mode is off, or that looks misplaced, needs its own frames: pose_equipment with its itemId (inspect_character items) and moveId ${stateId}, paid. ${SEE_ART}`
+				why: `See the State with the outfit. Worn items that follow a joint show on it; an item whose follow mode is off, or that looks misplaced, needs its own frames: pose_equipment with its itemId (inspect_character items) and moveId ${stateId}, paid.`
 			}
 		];
 	if (entry.outcome === 'stopped')
@@ -596,7 +586,7 @@ function stateFitSteps(entry: Data, characterId: string): NextStep[] | undefined
 		return [
 			{
 				...show(characterId, { clipId: stateId }),
-				why: `No usable joints were measured for this State${gates ? ` (${gates})` : ''}, so items without frames for it stay hidden on it. Tell the user why; do not resend the fit. To show an item on it, pose_equipment with its itemId and moveId ${stateId} gives it its own frames (paid). ${SEE_ART}`
+				why: `No usable joints were measured for this State${gates ? ` (${gates})` : ''}, so items without frames for it stay hidden on it. Tell the user why; do not resend the fit. To show an item on it, pose_equipment with its itemId and moveId ${stateId} gives it its own frames (paid).`
 			}
 		];
 	}
@@ -656,9 +646,7 @@ function paidOptions(data: Data): NextStep[] {
 
 /** One step per settled receipt: what the user reviews or sees next. */
 function activity(data: Data, has: (tool: string) => boolean, delivery?: string): NextStep[] {
-	const work = (
-		Array.isArray(data.matched) ? data.matched : ((data.agentWork as Json[]) ?? [])
-	).filter(isData);
+	const work = ((data.activities ?? data.matched ?? data.agentWork ?? []) as Json[]).filter(isData);
 	const steps: NextStep[] = [];
 	const moveStopped = isData(data.moveAdmission) && data.moveAdmission.code === 'stopped_work';
 	let clearing = false;
@@ -694,7 +682,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if (outcome === 'review' && entry.kind === 'move' && characterId)
 			steps.push({
 				tool: 'render_frames',
-				why: `Review the new move, then accept_new_move or delete_new_move with its candidateId. ${REVIEW_ART}`,
+				why: `Review the new move, then accept_new_move or delete_new_move with its candidateId.`,
 				args: { characterId, review: true, ...(move ? { clipId: move } : {}) }
 			});
 		else if (
@@ -706,7 +694,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		)
 			steps.push({
 				tool: 'review_item_fix',
-				why: `The item fix waits for a decision. Compare each frame now and fixed, then accept_or_delete_item_fix keep or delete with its candidateId. ${REVIEW_ART}`,
+				why: `The item fix waits for a decision. Compare each frame now and fixed, then accept_or_delete_item_fix keep or delete with its candidateId.`,
 				args: { characterId, activityId: entry.activityId! }
 			});
 		else if (outcome === 'review' && entry.kind === 'variation' && characterId)
@@ -724,7 +712,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if (outcome === 'review' && characterId && draftId)
 			steps.push({
 				tool: 'inspect_item',
-				why: `Review the draft, then accept_draft or delete_draft with its candidateId. ${REVIEW_ART}`,
+				why: `Review the draft, then accept_draft or delete_draft with its candidateId.`,
 				args: { characterId, draftId }
 			});
 		else if (outcome === 'created' && entry.kind === 'character' && characterId)
@@ -736,7 +724,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if (outcome === 'saved' && characterId && entry.kind === 'item' && str(entry.itemId))
 			steps.push({
 				tool: 'inspect_item',
-				why: `The item passed checks and was saved, so there is no draft to accept. It is worn if its slot was empty or held the item it replaces; inspect_item shows worn, and its next steps put it on if not and name the moves to pose it on. ${SEE_ART}`,
+				why: `The item passed checks and was saved, so there is no draft to accept. It is worn if its slot was empty or held the item it replaces; inspect_item shows worn, and its next steps put it on if not and name the moves to pose it on.`,
 				args: { characterId, itemId: entry.itemId! }
 			});
 		else if (outcome === 'saved' && characterId)
@@ -1047,8 +1035,16 @@ export function nextSteps(
 	else if (PAID.has(tool)) steps = paid(tool, input, data, has);
 	else if (tool === 'enhance_prompt')
 		steps = typeof data.outcome === 'string' ? enhanced(input, data) : paid(tool, input, data, has);
-	else if (tool === 'get_activity') steps = activity(data, has, delivery);
-	else if (tool === 'request_operation_control' && data.outcome === 'review')
+	else if (tool === 'get_activity') {
+		steps = activity(data, has, delivery).map((step) =>
+			step.tool === 'get_activity' &&
+			step.args?.waitSeconds !== undefined &&
+			input.ids &&
+			!step.args.ids
+				? { ...step, args: { ...step.args, ids: input.ids } }
+				: step
+		);
+	} else if (tool === 'request_operation_control' && data.outcome === 'review')
 		steps = activity({ agentWork: [data] }, has, delivery);
 	else if (tool === 'request_budget' && data.answer === 'pending' && str(data.activityId))
 		steps = [
@@ -1081,7 +1077,7 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_draft',
-				why: `Keep the draft if the frames look right; otherwise delete_draft. ${REVIEW_ART}`,
+				why: `Keep the draft if the frames look right; otherwise delete_draft.`,
 				args: { characterId, draftId: input.draftId as Json, candidateId: data.candidateId }
 			}
 		];
@@ -1095,7 +1091,7 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_new_state',
-				why: `Save the State if it looks right; otherwise delete_new_state. ${REVIEW_ART}`,
+				why: `Save the State if it looks right; otherwise delete_new_state.`,
 				args: { characterId, stateId: data.stateId as Json, candidateId: data.candidateId }
 			}
 		];
@@ -1116,7 +1112,7 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_or_delete_appearance_edit',
-				why: `Keep the copy if every facing looks right; otherwise choose delete. ${REVIEW_ART}`,
+				why: `Keep the copy if every facing looks right; otherwise choose delete.`,
 				args: {
 					characterId,
 					...(str(input.itemId) ? { itemId: input.itemId! } : {}),
@@ -1146,7 +1142,7 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_or_delete_item_fix',
-				why: `Keep the fix if the fixed frames look right; otherwise decision delete keeps the current frames.${data.keepNeedsFailedViews === true ? ' No view passed the checks: keep needs keepFailedViews true, only after the user agrees.' : ''} ${REVIEW_ART}`,
+				why: `Keep the fix if the fixed frames look right; otherwise decision delete keeps the current frames.${data.keepNeedsFailedViews === true ? ' No view passed the checks: keep needs keepFailedViews true, only after the user agrees.' : ''}`,
 				args: {
 					characterId,
 					activityId: data.activityId as Json,

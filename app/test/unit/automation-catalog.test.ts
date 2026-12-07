@@ -61,6 +61,34 @@ const folderPublishTools = [
 	'manage_project_folder'
 ];
 
+test('keeps the one-page catalog and server instructions within their context budgets', () => {
+	const bytes = new TextEncoder().encode(JSON.stringify(catalog)).length;
+	expect(catalog).toHaveLength(136);
+	expect(bytes).toBeLessThanOrEqual(165_000);
+	expect(Math.ceil(bytes / 4)).toBeLessThanOrEqual(41_250);
+	expect(new TextEncoder().encode(instructions).length).toBeLessThanOrEqual(2_048);
+	const first = instructions.slice(0, 512);
+	for (const rule of [
+		'dryRun',
+		'request_budget',
+		'expectedQuote',
+		'requestId',
+		'never resend',
+		'only after the user agrees'
+	])
+		expect(first).toContain(rule);
+	const enhance = catalog.find(({ name }) => name === 'enhance_prompt')!;
+	expect(Object.keys(enhance.inputSchema.properties!)).toEqual([
+		'kind',
+		'text',
+		'context',
+		'dryRun',
+		'expectedQuote',
+		'requestId',
+		'quoteDetail'
+	]);
+});
+
 test('generation tool discovery advertises dry-run model guidance on each transport', () => {
 	const generationNames = [
 		'create_character',

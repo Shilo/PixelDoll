@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import instructions from '../../src/studio/automation/instructions.md?raw';
+import catalog from '../../src/studio/automation/catalog.json';
 import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
 import { errorNext, nextSteps, withNext } from '../../src/studio/automation/next.ts';
 import { receiptView, type Receipt } from '../../src/studio/automation/paid/ledger.ts';
@@ -138,7 +140,7 @@ test('activity outcomes lead to review, the new character or recovery without re
 		expect.objectContaining({
 			tool: 'inspect_item',
 			args: { characterId: 'rig-1', draftId: 'draft-1' },
-			why: expect.stringContaining('imageDelivery.status')
+			why: expect.stringContaining('candidateId')
 		}),
 		expect.objectContaining({
 			tool: 'render_frames',
@@ -401,7 +403,8 @@ test('a saved item poses on the moves it lacks with real ids, then more pieces, 
 	});
 	expect(steps[2].why).toMatch(/^Only if the user's request names another piece/);
 	expect(steps[3].why).toMatch(/^Only when every piece .* is posed/);
-	expect(steps[3].why).toContain('verified');
+	expect(instructions).toContain('Only delivery verified is complete');
+	expect(instructions).toContain('Accept only if imageDelivery.status is delivered');
 	// An item saved by itself continues the same way from inspect_item, with no draft to accept.
 	expect(
 		nextSteps(
@@ -429,7 +432,7 @@ test('a dry run passes on its own requestId for the start', () => {
 	expect(start).toMatchObject({
 		tool: 'pose_equipment',
 		args: { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', expectedQuote: 'q1', requestId },
-		why: expect.stringContaining('this dry run made')
+		why: expect.stringContaining('same arguments and the quote')
 	});
 });
 
@@ -549,8 +552,10 @@ test('an export with missing item frames prices posing them; Desktop exports nam
 	const why = nextSteps('inspect_character', {}, open, all).find(
 		({ tool }) => tool === 'export_character'
 	)?.why;
-	expect(why).toMatch(/godot.*unity/);
-	expect(why).toContain('the user named');
+	expect(why).toContain('requested engine');
+	expect(
+		catalog.find(({ name }) => name === 'export_character')?.inputSchema.properties?.engine?.enum
+	).toEqual(expect.arrayContaining(['godot', 'unity']));
 });
 
 test('an export gap names the tool that can fill it: pose, remake or the body move', () => {

@@ -34,7 +34,14 @@ import {
 	type EnhanceSpec
 } from '../../promptEnhance.ts';
 import { stateGenerationSource } from '../../stateGenerationSource.ts';
-import { AgentError, playbackIndexOf, requireSlotIn } from '../contract.ts';
+import {
+	AgentError,
+	playbackIndexOf,
+	requireSlotIn,
+	validate,
+	type JsonSchema
+} from '../contract.ts';
+import contextFields from './enhanceContext.json';
 import { categories, slotDef } from '../../slots.ts';
 import { characterDraft, characterTarget, moveFrameZip, referenceFromZip, text } from './plans.ts';
 import { displayMessage } from '../../../lib/i18n.ts';
@@ -120,14 +127,15 @@ function facing(args: Args, drawn: readonly DirectionName[]) {
 	return found;
 }
 
-export async function enhancePlan(args: Args, signal: AbortSignal): Promise<EnhancePlan> {
-	const kind = ENHANCE_KINDS.find((option) => option === args.kind);
+export async function enhancePlan(input: Args, signal: AbortSignal): Promise<EnhancePlan> {
+	const kind = ENHANCE_KINDS.find((option) => option === input.kind);
 	if (!kind) throw new AgentError(`Choose kind: ${ENHANCE_KINDS.join(', ')}.`);
-	for (const field of Object.keys(args)) {
-		if (field !== 'kind' && field !== 'prompt' && !KIND_FIELDS[kind].includes(field))
-			throw new AgentError(`${field} does not apply to kind ${kind}.`);
-	}
-	const prompt = text(args.prompt);
+	const properties = Object.fromEntries(
+		KIND_FIELDS[kind].map((field) => [field, contextFields[field as keyof typeof contextFields]])
+	) as Record<string, JsonSchema>;
+	const args = (input.context ?? {}) as Args;
+	validate({ type: 'object', properties, additionalProperties: false }, args, 'context');
+	const prompt = text(input.text);
 	if (!prompt) throw new AgentError('Write the prompt to enhance first.');
 	const base = { kind, outputLimit: OUTPUT_LIMIT[kind], label: ACTIVITY_LABEL[kind] };
 	if (kind === 'character') {

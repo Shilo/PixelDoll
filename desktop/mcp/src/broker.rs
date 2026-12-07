@@ -649,7 +649,16 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
             return Err(BridgeError::InvalidMessage);
         }
         // PixelDoll routing and UI hints stay internal. Hosted metadata cannot claim extension privileges.
-        tool.meta = None;
+        tool.meta = match tool.name.as_ref() {
+            // Entry point, target discovery, status and visual verification cover most sessions.
+            "pixeldoll_overview" | "list_characters" | "inspect_character" | "get_activity"
+            | "render_frames" => {
+                let mut meta = rmcp::model::MetaObject::new();
+                meta.0.insert("anthropic/alwaysLoad".into(), Value::Bool(true));
+                Some(meta)
+            }
+            _ => None,
+        };
         tool.icons = None;
         if policy.chat_confirm {
             chat_only.insert(tool.name.to_string());
@@ -1826,7 +1835,15 @@ mod tests {
             "/../../app/src/studio/automation/catalog.json"
         ))
         .unwrap();
-        catalog_packet(RENDERER_ABI, serde_json::from_str(&baseline).unwrap()).unwrap();
+        let catalog = catalog_packet(RENDERER_ABI, serde_json::from_str(&baseline).unwrap()).unwrap();
+        let packet: Response = serde_json::from_slice(&catalog.packet).unwrap();
+        let Response::Catalog(tools) = packet else { panic!("expected catalog") };
+        let names: HashSet<_> = tools.iter().filter_map(|tool| {
+            (tool.meta.as_ref()?.0.get("anthropic/alwaysLoad") == Some(&Value::Bool(true)))
+                .then_some(tool.name.as_ref())
+        }).collect();
+        assert_eq!(names, HashSet::from(["pixeldoll_overview", "list_characters",
+            "inspect_character", "get_activity", "render_frames"]));
         assert!(matches!(
             catalog_packet(
                 RENDERER_ABI,

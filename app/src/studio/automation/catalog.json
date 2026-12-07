@@ -2,14 +2,14 @@
 	{
 		"name": "pixeldoll_overview",
 		"title": "PixelDoll overview",
-		"description": "Start here for Studio status, workflow topics and unavailable capabilities. Ask for one topic to read its recipe. Use get_activity for running work and pending reviews.",
+		"description": "Read Studio status and the workflow index. Pass a topic for its full recipe, or guide for shared rules.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
 				"topic": {
 					"type": "string",
 					"maxLength": 40,
-					"description": "A recipe topic from the index, guide for the shared rules, or tips for extra workflow notes."
+					"description": "A recipe from the index, guide for shared rules, tips for workflow notes, or unavailable for omitted tools."
 				}
 			},
 			"additionalProperties": false
@@ -54,7 +54,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Inspect any character without opening it. Find IDs for Moves and States (clipIds), available directions, rig setup and standing references, Play roles, mount seat offsets, Move readiness (addMove), Wardrobe slots and item checks and costs, colors, swatches, outfits, drafts and move reviews. moves[].unposedDirections lists views with artwork but no poses. The open character also includes Undo and Redo step IDs in history. For an incomplete list, use pagination to request its section and nextOffset until nextOffset is null. images true shows the worn outfit from every direction and flags detached pixels. Use render_frames to choose directions and frames.",
+		"description": "Read a character summary. Pass section for paged detail or detail full for all sections. Set images true to render the character.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -107,6 +107,11 @@
 					"minimum": 1,
 					"maximum": 16,
 					"description": "Pixel enlargement, default 4. Reduced or paginated to fit 1568 px sheets."
+				},
+				"detail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full result."
 				}
 			},
 			"additionalProperties": false
@@ -189,6 +194,11 @@
 					"type": "integer",
 					"minimum": 0,
 					"description": "Return only the PNG at this zero-based index in evidence. Keep the same move, directions, frames, scale and source when selecting another page. Omit to request all sheets from browser adapters or the first sheet from MCP."
+				},
+				"detail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full result."
 				}
 			},
 			"additionalProperties": false
@@ -277,6 +287,11 @@
 				"mounted": {
 					"type": "boolean",
 					"description": "Show each direction on the test mount in the riding pose, as Play draws its first step."
+				},
+				"detail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full result."
 				}
 			},
 			"additionalProperties": false
@@ -415,7 +430,7 @@
 	{
 		"name": "get_activity",
 		"title": "Get activity",
-		"description": "Get recent generation work and budget, or pass ids for specific starts and their queue charges. Omit waitSeconds for an immediate snapshot. Set it to wait for a change or idle: use the waitSeconds that next suggests (25 to 50, longer for longer work), or 25. Waits over 50 can make your client time out. Call again to keep waiting.",
+		"description": "Read work, approvals and review outcomes. Pass ids to focus on specific work; waitSeconds waits for an outcome. Full detail includes queue jobs, quotes and session totals.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -431,9 +446,14 @@
 				},
 				"waitSeconds": {
 					"type": "integer",
-					"description": "Seconds to wait for a change before answering (default 0). Use the value next suggests.",
+					"description": "Wait this long for an outcome (default 50). Use 0 for a snapshot.",
 					"minimum": 0,
-					"maximum": 110
+					"maximum": 50
+				},
+				"detail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full result."
 				}
 			},
 			"additionalProperties": false
@@ -1442,6 +1462,11 @@
 					"description": "One sentence the user sees: what the generations are for.",
 					"maxLength": 300,
 					"minLength": 1
+				},
+				"detail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full result."
 				}
 			},
 			"additionalProperties": false
@@ -1460,7 +1485,7 @@
 	{
 		"name": "create_character",
 		"title": "Create character",
-		"description": "Paid. Draw and register a new base body. The default model is v3 for consistent views, Moves, items and rigging. Alternatives are pro, pro-flash and standard. The dry run returns the estimate, validation, quote and modelGuidance with every model priced. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Use trash_character on a saved result. Generations stay spent.",
+		"description": "Paid. Draw and register a new base body. The default model is v3 for consistent views, Moves, items and rigging. Alternatives are pro, pro-flash and standard. Use quoteDetail full for modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Use trash_character on a saved result. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["details"],
@@ -1592,6 +1617,11 @@
 				},
 				"dryRun": {
 					"type": "boolean"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"additionalProperties": false
@@ -1607,223 +1637,29 @@
 	{
 		"name": "enhance_prompt",
 		"title": "Enhance a prompt",
-		"description": "Paid. Studio Enhance rewrites a character, item, Move or State prompt without generating art. Returns enhancedText and inputLimit. Run dryRun, then request_budget, then start with expectedQuote and requestId. Show the user the rewrite before using it.",
+		"description": "Enhance the same text as Studio for a character, item, Move or State. Price with dryRun before starting.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["kind", "prompt"],
+			"required": ["kind", "text"],
 			"properties": {
 				"kind": {
 					"type": "string",
 					"enum": ["character", "item", "move", "state"],
 					"description": "Use the corresponding creation tool for field details."
 				},
-				"prompt": {
+				"text": {
 					"type": "string",
-					"description": "Character and item: up to 2000 characters including traits. Move and State: 500.",
+					"description": "Text to enhance.",
 					"minLength": 1,
 					"maxLength": 2000
 				},
-				"characterId": {
-					"type": "string",
-					"description": "Item, Move, State: editable character.",
-					"minLength": 1,
-					"maxLength": 200
-				},
-				"slot": {
-					"type": "string",
-					"description": "Item: category ID from inspect_character.",
-					"maxLength": 60
-				},
-				"direction": {
-					"type": "string",
-					"enum": [
-						"south",
-						"south-east",
-						"east",
-						"north-east",
-						"north",
-						"north-west",
-						"west",
-						"south-west"
-					],
-					"description": "Move, State: source facing. Default: first drawn facing."
-				},
-				"directions": {
-					"type": "string",
-					"enum": ["eight", "four", "diagonal", "side", "unique"],
-					"description": "Character: facing preset. Default: eight."
-				},
-				"facings": {
-					"type": "array",
-					"description": "Character: custom facing set.",
-					"items": {
-						"type": "string",
-						"enum": [
-							"south",
-							"south-east",
-							"east",
-							"north-east",
-							"north",
-							"north-west",
-							"west",
-							"south-west"
-						]
-					},
-					"minItems": 1,
-					"maxItems": 8,
-					"uniqueItems": true
-				},
-				"mirrors": {
+				"context": {
 					"type": "object",
-					"description": "Character: map mirrored facings to their sources.",
-					"additionalProperties": {
-						"type": "string",
-						"enum": [
-							"south",
-							"south-east",
-							"east",
-							"north-east",
-							"north",
-							"north-west",
-							"west",
-							"south-west"
-						]
-					}
+					"additionalProperties": true,
+					"description": "Use creation-tool field names. character: directions, facings, mirrors, camera, bodySize, underwear, traits, model, outline, detail. item: characterId, slot. move: characterId, direction, model, startFrom, endFrom, frameZip, frames, loop. state: characterId, direction, sourceClipId, frame, referenceZip."
 				},
-				"camera": {
-					"type": "string",
-					"enum": ["low top-down", "high top-down", "side"],
-					"description": "Character: defaults to the facing preset."
-				},
-				"bodySize": {
-					"type": "integer",
-					"minimum": 32,
-					"maximum": 256,
-					"description": "Character: body height in px, multiple of four. Default: 64. Model limits apply."
-				},
-				"underwear": {
-					"type": "boolean",
-					"description": "Character: defaults to true."
-				},
-				"traits": {
-					"type": "object",
-					"description": "Character: kind, build, proportions and skin, as in create_character.",
-					"additionalProperties": {
-						"type": "string",
-						"maxLength": 40
-					}
-				},
-				"model": {
-					"type": "string",
-					"enum": ["v3", "pro", "pro-flash", "standard", "pixminimax", "skeleton-v3"],
-					"description": "Character: v3, pro, pro-flash, standard. Move: pixminimax, skeleton-v3, v3. Studio defaults apply."
-				},
-				"outline": {
-					"type": "string",
-					"enum": ["single color outline", "selective outline", "lineless"],
-					"description": "Character: v3 or standard."
-				},
-				"detail": {
-					"type": "string",
-					"enum": ["low detail", "highly detailed"],
-					"description": "Character: v3 or standard."
-				},
-				"startFrom": {
-					"type": "object",
-					"description": "Move: saved start frame. Default: Standing.",
-					"required": ["clip", "cell"],
-					"properties": {
-						"clip": {
-							"type": "string",
-							"description": "Saved Move or State ID.",
-							"minLength": 1,
-							"maxLength": 200
-						},
-						"cell": {
-							"type": "integer",
-							"minimum": 0,
-							"description": "Saved cell, not playback index."
-						}
-					},
-					"additionalProperties": false
-				},
-				"endFrom": {
-					"type": "object",
-					"description": "Move: saved end frame for pixminimax or v3. Defaults to start for loops.",
-					"required": ["clip", "cell"],
-					"properties": {
-						"clip": {
-							"type": "string",
-							"description": "Saved Move or State ID.",
-							"minLength": 1,
-							"maxLength": 200
-						},
-						"cell": {
-							"type": "integer",
-							"description": "Saved cell number from inspect_character.",
-							"minimum": 0
-						}
-					},
-					"additionalProperties": false
-				},
-				"frameZip": {
-					"type": "object",
-					"description": "Move: approved intake ZIP with start/<direction>.png and end/<direction>.png. Match canvas size. End frames need pixminimax or v3.",
-					"required": ["fileName", "archiveSha256"],
-					"properties": {
-						"fileName": {
-							"type": "string",
-							"description": "ZIP in the approved intake folder.",
-							"maxLength": 255
-						},
-						"archiveSha256": {
-							"type": "string",
-							"description": "Lowercase SHA-256.",
-							"minLength": 64,
-							"maxLength": 64
-						}
-					},
-					"additionalProperties": false
-				},
-				"frames": {
-					"type": "integer",
-					"minimum": 1,
-					"maximum": 40,
-					"description": "Move: frame count. Dry run lists model limits."
-				},
-				"loop": {
-					"type": "boolean",
-					"description": "Move: default false."
-				},
-				"sourceClipId": {
-					"type": "string",
-					"description": "State: source Move or State. Default: Standing.",
-					"minLength": 1,
-					"maxLength": 200
-				},
-				"frame": {
-					"type": "integer",
-					"description": "State: saved cell. Default: first playback frame’s cell.",
-					"minimum": 0
-				},
-				"referenceZip": {
-					"type": "object",
-					"description": "State: approved intake ZIP with only reference.png (up to 8 MB).",
-					"required": ["fileName", "archiveSha256"],
-					"properties": {
-						"fileName": {
-							"type": "string",
-							"description": "ZIP in the approved intake folder.",
-							"maxLength": 255
-						},
-						"archiveSha256": {
-							"type": "string",
-							"description": "Lowercase SHA-256.",
-							"minLength": 64,
-							"maxLength": 64
-						}
-					},
-					"additionalProperties": false
+				"dryRun": {
+					"type": "boolean"
 				},
 				"expectedQuote": {
 					"type": "string",
@@ -1836,8 +1672,10 @@
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
-				"dryRun": {
-					"type": "boolean"
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"additionalProperties": false
@@ -1853,7 +1691,7 @@
 	{
 		"name": "setup_character_rig",
 		"title": "Set up a saved character rig",
-		"description": "Paid. Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block. There is no acceptWarnings. Studio Undo does not revert registration or measurements. Generations stay spent.",
+		"description": "Paid. Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Use quoteDetail full for modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block. There is no acceptWarnings. Studio Undo does not revert registration or measurements. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -1890,6 +1728,11 @@
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"additionalProperties": false
@@ -1936,7 +1779,7 @@
 	{
 		"name": "create_item",
 		"title": "Create item",
-		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. The dry run returns the plan, price, quote, coverage by clip and direction, pose warnings, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Use pose_equipment for other moves. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Activity reports the draft id and outcome. Use cancel_draft to stop it or delete_draft to delete it once stopped. Generations stay spent.",
+		"description": "Paid. Generate an equipment layer for the open editable character's standing pose and any compatible one-frame clips. Use quoteDetail full for coverage and modelGuidance. If there are warnings, pass acceptWarnings after reviewing them. Use pose_equipment for other moves. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Activity reports the draft id and outcome. Use cancel_draft to stop it or delete_draft to delete it once stopped. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["slot", "prompt", "characterId"],
@@ -2018,6 +1861,11 @@
 				},
 				"dryRun": {
 					"type": "boolean"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"additionalProperties": false
@@ -2240,7 +2088,7 @@
 	{
 		"name": "add_move",
 		"title": "Add move",
-		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the body motion in prompt (\"draws back the right arm\", not the bow). itemIds prices fitting those items after review. pose_equipment fits them. Check inspect_character addMove for readiness. A new Move covers all drawn directions. The dry run returns price, warnings, quote and modelGuidance: resolved models, fit, and priced alternatives. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the dry run's requestId. Follow get_activity, including when the start queues behind active Move work. Use render_frames with review true for the candidateId, then accept_new_move or delete_new_move. Use trash_move_or_state for a saved Move. Generations stay spent.",
+		"description": "Paid. Add a body Move from a template or description, or redraw selected directions of a saved Move. You can describe a weapon action even without a saved weapon: action templates cover only idle, walk, run, slash (a melee swing), hurt, death and cast, so for anything else, such as shooting a bow or throwing, omit action and describe the body motion in prompt (\"draws back the right arm\", not the bow). itemIds prices fitting those items after review. pose_equipment fits them. Check inspect_character addMove for readiness. A new Move covers all drawn directions. Use quoteDetail full for modelGuidance. An incompatible model or frames returns eligible false with a correction to retry. Run dryRun, then request_budget, then start with expectedQuote and the dry run's requestId. Follow get_activity, including when the start queues behind active Move work. Use render_frames with review true for the candidateId, then accept_new_move or delete_new_move. Use trash_move_or_state for a saved Move. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2395,6 +2243,11 @@
 				},
 				"dryRun": {
 					"type": "boolean"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"additionalProperties": false,
@@ -2411,7 +2264,7 @@
 	{
 		"name": "pose_equipment",
 		"title": "Pose equipment",
-		"description": "Paid. Fill missing frames for saved items on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. The dry run returns priced coverage, minimum tier, warnings, quote, and modelGuidance to explain the selected route and tradeoffs. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. A start while another move or pose runs queues behind it (outcome queued). A fix with outcome review waits: review_item_fix, then accept_or_delete_item_fix. Use cancel_operation to stop unsent requests. Saved fitting changes are outside Studio Undo.",
+		"description": "Paid. Fill missing frames for saved items on a saved body Move using the Studio equipment offer, or fix frames it already has with fix and directions: a repair or redraw of the whole item layer on those facings, never a hand edit of single pixels or of the body. Use quoteDetail full for coverage and modelGuidance. If there are warnings, pass acceptWarnings after reviewing them. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. A start while another move or pose runs queues behind it (outcome queued). A fix with outcome review waits: review_item_fix, then accept_or_delete_item_fix. Use cancel_operation to stop unsent requests. Saved fitting changes are outside Studio Undo.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2485,6 +2338,11 @@
 				"dryRun": {
 					"type": "boolean",
 					"description": "Return the current quote, cost, and warnings without starting PixelLab work."
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"required": ["moveId", "characterId"],
@@ -3796,7 +3654,7 @@
 	{
 		"name": "create_try_on_looks",
 		"title": "Create Try On looks",
-		"description": "Paid. Price and generate Try On wardrobe previews. The dry run's modelGuidance gives the resolved route and priced alternatives, and an incompatible model or count returns eligible false with a correction to retry. Use automatic for multiple looks, then inspect and choose one candidate to finish. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block. There is no acceptWarnings. Use trash_wardrobe_item to move looks to Trash. Generations stay spent.",
+		"description": "Paid. Price and generate Try On wardrobe previews. Use quoteDetail full for modelGuidance. An incompatible model or count returns eligible false with a correction. Use automatic for multiple looks, then inspect and choose one candidate to finish. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block. There is no acceptWarnings. Use trash_wardrobe_item to move looks to Trash. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3865,6 +3723,11 @@
 				},
 				"dryRun": {
 					"type": "boolean"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"required": ["characterId", "slot", "prompt"],
@@ -4011,7 +3874,7 @@
 	{
 		"name": "finish_try_on_look",
 		"title": "Finish a Try On look",
-		"description": "Paid. Fit the selected Try On preview to its remaining standing views. Use accept_try_on_look for a completed look. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block. There is no acceptWarnings. Use trash_wardrobe_item to move the look to Trash. Generations stay spent.",
+		"description": "Paid. Fit the selected Try On preview to its remaining standing views. Use accept_try_on_look for a completed look. Use quoteDetail full for modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block. There is no acceptWarnings. Use trash_wardrobe_item to move the look to Trash. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4045,6 +3908,11 @@
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"required": ["characterId", "batchId", "candidateId"],
@@ -4124,7 +3992,7 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. A large or 8-direction character may need several requests under one quote. A run that stops early ends stopped with stoppedState: continue_state prices the rest. Then review_new_state, and accept_new_state or delete_new_state. Its price leaves out the joint measurement Studio adds on save: after accept_new_state, price it with fit_state_joints. Its warnings are notes and never block. There is no acceptWarnings. Use delete_new_state on an unsaved State. Generations stay spent.",
+		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. Use quoteDetail full for modelGuidance and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. A large or 8-direction character may need several requests under one quote. A run that stops early ends stopped with stoppedState: continue_state prices the rest. Then review_new_state, and accept_new_state or delete_new_state. Its price leaves out the joint measurement Studio adds on save: after accept_new_state, price it with fit_state_joints. Its warnings are notes and never block. There is no acceptWarnings. Use delete_new_state on an unsaved State. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4192,6 +4060,11 @@
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"required": ["characterId", "name"],
@@ -4236,6 +4109,11 @@
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"required": ["characterId", "stateId"],
@@ -4445,7 +4323,7 @@
 	{
 		"name": "fit_state_joints",
 		"title": "Measure a State's joints",
-		"description": "Paid. Measure missing joints on each drawn facing of a saved State so items with joint follow can line up there. Items with follow off need pose_equipment. If no facings need measurement, returns nothingToMeasure. When earlier paid measurements are already finished, even dryRun saves them, with saved true and no new charge. Otherwise run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until saved. modelGuidance explains the model, cost, and the option to skip. The measurements save without a review. Use edit_rig_joints to adjust them. Warnings are informational.",
+		"description": "Paid. Measure missing joints on each drawn facing of a saved State so items with joint follow can line up there. Items with follow off need pose_equipment. If no facings need measurement, returns nothingToMeasure. When earlier paid measurements are already finished, even dryRun saves them, with saved true and no new charge. Otherwise run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until saved. Use quoteDetail full for modelGuidance. The measurements save without a review. Use edit_rig_joints to adjust them. Warnings are informational.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4473,6 +4351,11 @@
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"required": ["characterId", "stateId"],
@@ -4489,7 +4372,7 @@
 	{
 		"name": "edit_appearance",
 		"title": "Edit the body or an item as a copy",
-		"description": "Paid. Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. dryRun prices each model in modelGuidance.options. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until review. A large edit may take several requests under one quote. Then review_appearance_edit and accept_or_delete_appearance_edit. Use accept_or_delete_appearance_edit with delete to permanently delete the unsaved edit. Generations stay spent.",
+		"description": "Paid. Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. Use dryRun to price and quoteDetail full for modelGuidance. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until review. A large edit may take several requests under one quote. Then review_appearance_edit and accept_or_delete_appearance_edit. Use accept_or_delete_appearance_edit with delete to permanently delete the unsaved edit. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4557,6 +4440,11 @@
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"required": ["characterId"],
@@ -5422,6 +5310,11 @@
 					"type": "string",
 					"enum": ["download", "picker"],
 					"description": "download option only (default download)."
+				},
+				"quoteDetail": {
+					"type": "string",
+					"enum": ["full"],
+					"description": "Include the full dry-run quote."
 				}
 			},
 			"required": ["activityId", "optionId"],

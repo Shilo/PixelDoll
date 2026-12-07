@@ -211,7 +211,7 @@ test('character inspection shows saved rig setup facts and reusable standing sou
 		character: { id: 'provider-registration-id' }
 	});
 	const { signal } = new AbortController();
-	const inspected = await callTool('inspect_character', { characterId }, signal);
+	const inspected = await callTool('inspect_character', { characterId, detail: 'full' }, signal);
 	expect(inspected.data).toMatchObject({
 		id: characterId,
 		open: false,
@@ -270,7 +270,7 @@ test('rig readiness comes from the saved rig even when the prepared body referen
 	});
 	vi.spyOn(db, 'get').mockResolvedValue({ id: characterId, manifest });
 	const signal = new AbortController().signal;
-	const inspected = await callTool('inspect_character', { characterId }, signal);
+	const inspected = await callTool('inspect_character', { characterId, detail: 'full' }, signal);
 	expect(inspected.data).toMatchObject({
 		rigSetup: {
 			hasMeasuredRig: true,
@@ -279,7 +279,7 @@ test('rig readiness comes from the saved rig even when the prepared body referen
 		},
 		rigReferences: []
 	});
-	await expect(callTool('inspect_character', {}, signal)).resolves.toMatchObject({
+	await expect(callTool('inspect_character', { detail: 'full' }, signal)).resolves.toMatchObject({
 		data: { rigSetup: null, rigReferences: [] }
 	});
 });
@@ -348,7 +348,7 @@ test('mount seat edits target one facing and carry cancellation to the write', a
 	vi.spyOn(db, 'get').mockResolvedValue({ id: characterId, manifest: project.manifest });
 	const inspected = await callTool(
 		'inspect_character',
-		{ characterId },
+		{ characterId, detail: 'full' },
 		new AbortController().signal
 	);
 	expect(inspected.data).toMatchObject({
@@ -943,6 +943,7 @@ test('overview reports the current budget without reading generation receipts', 
 		openCharacter: { id: doc.id, editable: false },
 		budget: { active: true, remaining: 2 },
 		topics: expect.arrayContaining(['dress', 'recolor', 'guide']),
+		recipes: { dress: 'Make, wear and pose equipment.' },
 		studioOnly: studioOnlyFor(),
 		next: [{ tool: 'list_characters' }, { tool: 'create_character', args: { dryRun: true } }]
 	});
@@ -1191,7 +1192,7 @@ test.each(['undo', 'redo'] as const)(
 		const step = { label: { key: 'renameSheet.titleRenameItem' } as Message };
 		doc[tool] = [step];
 		const nextId = async () => {
-			const result = await callTool('inspect_character', { characterId }, signal);
+			const result = await callTool('inspect_character', { characterId, detail: 'full' }, signal);
 			const { history } = result.data as { history: Record<typeof tool, { stepId: string }> };
 			return history[tool].stepId;
 		};
@@ -1335,7 +1336,7 @@ test('lists a large library page by page and reports an invalidated cursor', asy
 test('pages a large wardrobe within the MCP cap and keeps image indices independent', async () => {
 	const { manifest } = await openDemoFixture();
 	const { signal } = new AbortController();
-	const original = await callTool('inspect_character', {}, signal);
+	const original = await callTool('inspect_character', { detail: 'full' }, signal);
 	type ItemSummary = { id: string; name: string; slot: string; exportId: string };
 	type Inspection = {
 		items: ItemSummary[];
@@ -1361,7 +1362,7 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 		Buffer.byteLength(JSON.stringify({ content: [{ type: 'text', text: unlimited }] }))
 	).toBeGreaterThan(100 * 1024);
 
-	const first = await callTool('inspect_character', {}, signal);
+	const first = await callTool('inspect_character', { detail: 'full' }, signal);
 	const items: ItemSummary[] = [...read(first).items];
 	let nextOffset = read(first).pagination!.items.nextOffset;
 	expect(nextOffset).toBe(items.length);
@@ -1606,7 +1607,14 @@ test('a saved item names only its own missing moves, so its next step poses it w
 	});
 	const { data } = await callTool(
 		'inspect_item',
-		{ characterId: doc.id, itemId: item.id, clipId: 'walk', directions: ['south'], frames: [0] },
+		{
+			detail: 'full',
+			characterId: doc.id,
+			itemId: item.id,
+			clipId: 'walk',
+			directions: ['south'],
+			frames: [0]
+		},
 		new AbortController().signal
 	);
 	const gaps = (data as { missingCoverage: { itemId: string; moveId: string }[] }).missingCoverage;
@@ -1708,12 +1716,82 @@ test('shows shared drafts without disclosing their paid receipt lookup identifie
 	});
 	const { data } = await callTool(
 		'inspect_character',
-		{ characterId: doc.id },
+		{ characterId: doc.id, detail: 'full' },
 		new AbortController().signal,
 		'second'
 	);
 	expect(data).toMatchObject({ drafts: [{ id: 'hat-draft', name: 'Hat' }] });
 	expect(JSON.stringify(data)).not.toContain('paid:private');
+});
+
+test('activity waits through progress and returns one concise entry when work settles', async () => {
+	await openDemoFixture();
+	const activityId = 'paid:compact-item';
+	const receipt = {
+		activityId,
+		kind: 'item',
+		outcome: 'queued',
+		percent: 10,
+		quote: 'long quote',
+		draftId: 'hat'
+	};
+	paidActivity.mockImplementation(async () => ({ agentWork: [receipt], budget: null }));
+	vi.useFakeTimers();
+	try {
+		const args = { ids: [activityId], waitSeconds: 5 };
+		const pending = callTool('get_activity', args, new AbortController().signal, 'first');
+		const finished = vi.fn();
+		void pending.then(finished);
+		await vi.advanceTimersByTimeAsync(0);
+		receipt.outcome = 'running';
+		receipt.percent = 80;
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(finished).not.toHaveBeenCalled();
+		receipt.outcome = 'saved';
+		await vi.advanceTimersByTimeAsync(1_000);
+		const { data } = await pending;
+		expect(data).toMatchObject({
+			changed: true,
+			stillRunning: false,
+			activities: [
+				{
+					activityId,
+					kind: 'item',
+					outcome: 'saved'
+				}
+			]
+		});
+		expect(data).not.toHaveProperty('queue');
+		expect(data).not.toHaveProperty('matched');
+		expect(JSON.stringify(data)).not.toContain('long quote');
+		const full = await callTool(
+			'get_activity',
+			{ ...args, detail: 'full' },
+			new AbortController().signal,
+			'first'
+		);
+		expect(full.data).toMatchObject({ agentWork: [{ activityId, quote: 'long quote' }] });
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test('character summary points to detailed sections without embedding their rows', async () => {
+	await openDemoFixture();
+	const signal = new AbortController().signal;
+	const { data } = await callTool('inspect_character', {}, signal);
+	expect(data).toMatchObject({
+		id: doc.id,
+		sections: { categories: expect.any(Number) },
+		clips: expect.any(Array)
+	});
+	expect(data).not.toHaveProperty('categories');
+	expect(data).not.toHaveProperty('mountSeatOffsets');
+	await expect(
+		callTool('inspect_character', { section: 'categories' }, signal)
+	).resolves.toMatchObject({
+		data: { categories: expect.arrayContaining([expect.objectContaining({ slot: 'head' })]) }
+	});
 });
 
 test('a reconnected app sees an earlier connection’s generating draft and is told to wait for it', async () => {
@@ -1725,7 +1803,12 @@ test('a reconnected app sees an earlier connection’s generating draft and is t
 		phase: 'running' as 'review'
 	});
 	const { signal } = new AbortController();
-	const { data } = await callTool('get_activity', {}, signal, 'second');
+	const { data } = await callTool(
+		'get_activity',
+		{ detail: 'full', waitSeconds: 0 },
+		signal,
+		'second'
+	);
 	expect(data).toMatchObject({
 		itemDrafts: [{ id: 'hood', outcome: 'running', ownedByThisConnection: false }],
 		stillRunning: true
@@ -1802,22 +1885,47 @@ test('shows another connection’s paid queue jobs only while they run, marked a
 	const { signal } = new AbortController();
 	try {
 		const args = { ids: [job.id] };
-		const result = await callTool('get_activity', args, signal, 'first');
+		const result = await callTool(
+			'get_activity',
+			{ ...args, detail: 'full', waitSeconds: 0 },
+			signal,
+			'first'
+		);
 		expect(result.data).toMatchObject({ matched: [{ id: job.id }], stillRunning: true });
 		expect(paidActivity).toHaveBeenCalledWith('first', [job.id, job.activityScope], [job.id]);
 		// A reconnected app must wait for running work it may have started, not buy it again.
-		expect((await callTool('get_activity', args, signal, 'second')).data).toMatchObject({
+		expect(
+			(
+				await callTool(
+					'get_activity',
+					{ ...args, detail: 'full', waitSeconds: 0 },
+					signal,
+					'second'
+				)
+			).data
+		).toMatchObject({
 			matched: [{ id: job.id, ownedByThisConnection: false }],
 			stillRunning: true,
 			next: [{ tool: 'get_activity', why: expect.stringContaining('do not cancel or restart') }]
 		});
 		// A lost job may have been charged, so it stays visible after it stops running.
 		job.state = 'lost';
-		expect((await callTool('get_activity', args, signal, 'second')).data).toMatchObject({
+		expect(
+			(
+				await callTool(
+					'get_activity',
+					{ ...args, detail: 'full', waitSeconds: 0 },
+					signal,
+					'second'
+				)
+			).data
+		).toMatchObject({
 			matched: [{ id: job.id, state: 'lost', ownedByThisConnection: false }]
 		});
 		job.state = 'done';
-		await expect(callTool('get_activity', args, signal, 'second')).rejects.toMatchObject({
+		await expect(
+			callTool('get_activity', { ...args, detail: 'full', waitSeconds: 0 }, signal, 'second')
+		).rejects.toMatchObject({
 			code: 'not_found'
 		});
 	} finally {
@@ -1830,7 +1938,12 @@ test('Activity marks a different session’s running Move as not owned', async (
 	moving.spec = { id: 'running-move', activityScope: 'paid:other' };
 	moving.projectId = 'rig-other';
 	paidActivity.mockResolvedValue({ agentWork: [], budget: null });
-	const result = await callTool('get_activity', {}, new AbortController().signal, 'other');
+	const result = await callTool(
+		'get_activity',
+		{ detail: 'full', waitSeconds: 0 },
+		new AbortController().signal,
+		'other'
+	);
 	expect(result.data).toMatchObject({
 		move: { move: 'running-move', running: true, ownedByThisConnection: false },
 		stillRunning: true
@@ -1844,7 +1957,12 @@ test.each(['stopped_work'] as const)(
 		moving.spec = { id: 'private-move', activityScope: 'paid:other' };
 		moving.projectId = 'rig-private';
 		paidActivity.mockResolvedValue({ agentWork: [], budget: null });
-		const result = await callTool('get_activity', {}, new AbortController().signal, 'other');
+		const result = await callTool(
+			'get_activity',
+			{ detail: 'full', waitSeconds: 0 },
+			new AbortController().signal,
+			'other'
+		);
 		expect(result.data).toMatchObject({
 			move: null,
 			moveAdmission: { code: block, nextAction: expect.any(String) }
@@ -1869,7 +1987,12 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 		agentWork: [{ activityId: 'paid:walk', mayHaveUnknownCharge: true }],
 		budget: null
 	});
-	const result = await callTool('get_activity', {}, new AbortController().signal, 'first');
+	const result = await callTool(
+		'get_activity',
+		{ detail: 'full', waitSeconds: 0 },
+		new AbortController().signal,
+		'first'
+	);
 	expect(result.data).toMatchObject({
 		move: {
 			outcome: 'stopped',
@@ -1889,7 +2012,12 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 		hasPendingJobs: false,
 		repairReviewPending: true
 	});
-	const review = await callTool('get_activity', {}, new AbortController().signal, 'first');
+	const review = await callTool(
+		'get_activity',
+		{ detail: 'full', waitSeconds: 0 },
+		new AbortController().signal,
+		'first'
+	);
 	expect(review.data).toMatchObject({
 		move: {
 			repairReviewPending: true,
@@ -1900,7 +2028,12 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 		}
 	});
 	stoppedMoveDetails.mockReturnValue({ hasPendingJobs: null, mayHaveUnknownCharge: null });
-	const unknown = await callTool('get_activity', {}, new AbortController().signal, 'first');
+	const unknown = await callTool(
+		'get_activity',
+		{ detail: 'full', waitSeconds: 0 },
+		new AbortController().signal,
+		'first'
+	);
 	expect(unknown.data).toMatchObject({
 		stillRunning: false,
 		move: {
@@ -1910,7 +2043,12 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 	});
 	moving.queued = [{ projectId: 'rig-other', spec: { id: 'run' } }];
 	stoppedMoveDetails.mockReturnValue({ hasPendingJobs: false });
-	const queued = await callTool('get_activity', {}, new AbortController().signal, 'first');
+	const queued = await callTool(
+		'get_activity',
+		{ detail: 'full', waitSeconds: 0 },
+		new AbortController().signal,
+		'first'
+	);
 	expect(queued.data).toMatchObject({
 		moveAdmission: { nextAction: expect.stringMatching(/ask the user.*moves waiting/i) }
 	});
