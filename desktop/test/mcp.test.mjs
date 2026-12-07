@@ -961,7 +961,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		}), /choose an export folder/i);
 		await cdp.evaluate("document.querySelector('dialog.settings-sheet[open]')?.requestClose()");
 		const prior = data(await runTool(b, 'list_characters')).open;
-		const wardrobeTarget = { characterId: direct.characterId, itemId: selected.id };
+		const wardrobeTarget = { characterId: direct.characterId, itemIds: [selected.id] };
 		assert.notEqual(prior, direct.characterId, 'ZIP import leaves another character open.');
 		errorMatching(await runTool(b, 'trash_wardrobe_item', wardrobeTarget), /open the selected character/i);
 		try {
@@ -986,7 +986,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			t.diagnostic('MCP rejected a stale history step and applied the inspected Undo and Redo steps.');
 			const trashedItem = data(await runTool(b, 'trash_wardrobe_item', wardrobeTarget));
 			assert.equal(trashedItem.movedToTrash, true);
-			assert.equal(trashedItem.itemId, selected.id);
+			assert.deepEqual(trashedItem.itemIds, [selected.id]);
 			const trash = data(await runTool(b, 'list_trash'));
 			assert(trash.entries.some(({ id, characterId }) => id === trashedItem.trashId && characterId === direct.characterId));
 			const withoutItem = await readWardrobe();
