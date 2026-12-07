@@ -27,7 +27,6 @@ import { SyncSchedule } from './schedule.ts';
 import { readDownloadedFolder } from './downloaded-folder.ts';
 import { errorKey, errorText, LocalizedError } from '../message.ts';
 import { isDesktop } from '../renderer.ts';
-import { desktopSignInSupported } from '../../desktop/native.ts';
 import { libraryCharacterExportIds, projectWrites, readCharacters } from '../store/db.ts';
 import { addedCharacterExportId } from '../store/identity.ts';
 import type { StoredProject } from '../store/project.ts';
@@ -572,7 +571,8 @@ async function completeCallback(url: URL): Promise<boolean> {
 
 /** An older Desktop shell cannot take a sign-in back from the browser, so starting one would strand the user there. */
 async function requireDesktopSignIn() {
-	if (isDesktop() && !(await desktopSignInSupported()))
+	// The shell bridge is a Desktop-only chunk; the web build must not import it statically.
+	if (isDesktop() && !(await (await import('../../desktop/native.ts')).desktopSignInSupported()))
 		throw new LocalizedError(
 			'Update PixelDoll Desktop to connect Cloud Sync.',
 			'cloudSync.desktopUpdateNeeded'
