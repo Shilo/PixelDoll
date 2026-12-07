@@ -1,7 +1,6 @@
 // Free frame, pixel and rig editing: Adjust frame, Directions, Fix frames (PNG round trip), the image editor's pixels,
 // Move and Joints tools, and the body-fit review. Each tool calls the Studio function its control uses, so every change is
 // one step that undo reverses. A write names the revision its read returned and is refused when the frames changed since.
-import { approvedExportFolder, writeExportZip } from '../../desktop/agentExport.ts';
 import { downloadFilename } from '../../lib/export/download-filename.ts';
 import { layerFrame } from '../../lib/compose/compose.ts';
 import { fromHex, toHex } from '../../lib/dress/palette.ts';
@@ -67,7 +66,7 @@ import {
 } from '../state.svelte.ts';
 import { canLaunchUnifiedEditor } from '../unifiedEditorLaunch.svelte.ts';
 import { ready } from './activity.ts';
-import { confirmedZip, zipPicker } from './artifactTools.ts';
+import { confirmedZip, destination } from './artifactTools.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -76,7 +75,7 @@ import {
 	type ToolHandler,
 	type ToolResult
 } from './contract.ts';
-import { deliveryOf, plain } from './delivery.ts';
+import { deliveryOf } from './delivery.ts';
 import { planEvidence } from './evidence.ts';
 import { editingSaved, historyStep } from './freeTools.ts';
 
@@ -380,20 +379,6 @@ const shifted = (image: Img, dx: number, dy: number) => {
 	return { image: out, cut };
 };
 
-/** Where an exported ZIP goes: the approved export folder, or the save picker. */
-async function zipWriter(
-	delivery: unknown,
-	signal: AbortSignal,
-	clientName?: string
-): Promise<{ write: Parameters<typeof confirmedZip>[0]; scope: { folder?: string } }> {
-	if (delivery !== 'folder') return { write: zipPicker(signal, clientName), scope: {} };
-	const grant = await approvedExportFolder();
-	return {
-		write: ({ filename, bytes }) => writeExportZip(grant.id, filename, bytes, signal),
-		scope: { folder: plain(grant.name, 200) }
-	};
-}
-
 const sortedDirections = (views: RigDirection[]) =>
 	DIRECTIONS.flatMap((id) => views.filter((view) => view.id === id));
 
@@ -559,10 +544,15 @@ export const frameTools: Record<string, ToolHandler> = {
 				`No earlier directions "${String(args.versionId)}". Saved: ${versions.map(({ savedAt }) => savedAt).join(', ') || 'none'}.`,
 				'not_found'
 			);
-		const writer = await zipWriter(args.delivery, signal, clientName);
+		const writer = await destination(
+			args,
+			{ characterId: id, versionId: version.savedAt },
+			signal,
+			clientName
+		);
 		checkAbort(signal);
 		return confirmedZip(
-			writer.write,
+			writer,
 			{ characterId: id, versionId: version.savedAt, ...writer.scope },
 			signal,
 			(deliver) => downloadDirectionVersion(rec, version, { signal, deliver })
@@ -574,13 +564,19 @@ export const frameTools: Record<string, ToolHandler> = {
 		const { id, rec, project } = await stored(args.characterId, signal);
 		const item = layerItem(rec.manifest, args.itemId),
 			clip = clipOf(rec.manifest, args.clipId);
-		const writer = await zipWriter(args.delivery, signal, clientName);
+		const writer = await destination(
+			args,
+			{ characterId: id, itemId: item.id, clipId: clip.id },
+			signal,
+			clientName
+		);
 		const { files, names } = await frameFiles(project, item, clip.id);
 		const bytes = await zip(files);
 		checkAbort(signal);
 		const saved = await writer.write({
 			filename: downloadFilename(names, '.zip'),
 			bytes,
+			kind: 'zip',
 			recovery: false,
 			hasNotes: false
 		});

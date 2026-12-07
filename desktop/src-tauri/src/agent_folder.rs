@@ -93,6 +93,11 @@ pub(crate) fn store_record(path: &Path, value: &impl Serialize) -> io::Result<()
 }
 
 pub(crate) fn zip_name(name: &str) -> bool {
+    safe_name(name, ".zip")
+}
+
+/// A plain file name directly in an approved folder, ending in `extension` (lowercase), never a device or a path.
+pub(crate) fn safe_name(name: &str, extension: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let stem = lower.split('.').next().unwrap_or_default().trim_end();
     let device = matches!(stem, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
@@ -106,7 +111,7 @@ pub(crate) fn zip_name(name: &str) -> bool {
         });
     name.len() <= 255
         && !stem.is_empty()
-        && lower.ends_with(".zip")
+        && lower.ends_with(extension)
         && !device
         && !name.chars().any(|c| {
             c.is_control()

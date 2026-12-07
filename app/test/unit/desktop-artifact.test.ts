@@ -6,8 +6,8 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import {
 	exportCharacterToDestination,
-	exportItemToPicker,
-	exportMoveToPicker,
+	exportItemToDestination,
+	exportMoveToDestination,
 	saveShareMedia
 } from '../../src/studio/automation/artifactTools.ts';
 
@@ -336,17 +336,17 @@ test('scoped ZIPs validate stored IDs and use the requested character snapshot f
 	const signal = new AbortController().signal;
 	const characterId = 'different-saved-character';
 	await expect(
-		exportItemToPicker({ characterId, itemId: project.manifest.rig.baseItem }, signal)
+		exportItemToDestination({ characterId, itemId: project.manifest.rig.baseItem }, signal)
 	).rejects.toMatchObject({ code: 'not_found' });
 	await expect(
-		exportMoveToPicker({ characterId, clipId: 'unknown' }, signal)
+		exportMoveToDestination({ characterId, clipId: 'unknown' }, signal)
 	).rejects.toMatchObject({ code: 'not_found' });
 	expect(mount).not.toHaveBeenCalled();
 
 	const cases = [
-		{ run: exportItemToPicker, key: 'itemId', id: item.id, build: downloadItem },
-		{ run: exportMoveToPicker, key: 'clipId', id: 'walk', build: downloadMove },
-		{ run: exportMoveToPicker, key: 'clipId', id: 'fixture-state', build: downloadMove }
+		{ run: exportItemToDestination, key: 'itemId', id: item.id, build: downloadItem },
+		{ run: exportMoveToDestination, key: 'clipId', id: 'walk', build: downloadMove },
+		{ run: exportMoveToDestination, key: 'clipId', id: 'fixture-state', build: downloadMove }
 	];
 	for (const { run, key, id, build } of cases) {
 		prompt = undefined;
@@ -480,4 +480,104 @@ test('an open picker rejects another request and times out before the broker dea
 	await expired;
 	expect(open).toHaveBeenCalledOnce();
 	expect(unmount).toHaveBeenCalledOnce();
+});
+
+test('item and Move ZIPs save to the approved folder and recover by requestId without rebuilding', async () => {
+	const project = structuredClone(view.project!);
+	exportSource.mockResolvedValue({ project });
+	downloadMove.mockImplementation(async (_id, { deliver }) => {
+		await deliver({ ...archive, hasNotes: false, recovery: false });
+		return 'saved';
+	});
+	const receipt = { filename: 'walk.zip', sizeBytes: 4, sha256: 'b'.repeat(64) };
+	const requestId = 'abc12345-67ab-4def-8012-123456789abc';
+	const request = { characterId: 'saved', clipId: 'walk', delivery: 'folder', requestId };
+	const features = { rendererFeatures: ['agent-export-folder', 'agent-export-replay'] };
+	const grant = { id: 'chosen-grant', name: 'Exports', ready: true };
+	invoke
+		.mockResolvedValueOnce(features)
+		.mockResolvedValueOnce(grant)
+		.mockResolvedValueOnce(null)
+		.mockResolvedValueOnce(receipt);
+	const signal = new AbortController().signal;
+	expect((await exportMoveToDestination(request, signal)).data).toEqual({
+		result: 'saved',
+		characterId: 'saved',
+		clipId: 'walk',
+		requestId,
+		folder: 'Exports',
+		hasNotes: false,
+		...receipt,
+		delivery: 'verified',
+		package: 'normal'
+	});
+	expect(mount).not.toHaveBeenCalled();
+	const [, , { headers }] = invoke.mock.lastCall!;
+	expect(headers).toMatchObject({
+		'x-pixeldoll-grant': 'chosen-grant',
+		'x-pixeldoll-request': requestId,
+		'x-pixeldoll-recovery': '0'
+	});
+	const fingerprint = headers['x-pixeldoll-fingerprint'];
+
+	// The same id and arguments recover the saved ZIP; the fingerprint names the tool, so an item export cannot match it.
+	downloadMove.mockClear();
+	invoke
+		.mockResolvedValueOnce(features)
+		.mockResolvedValueOnce(grant)
+		.mockResolvedValueOnce({ ...receipt, recovery: false, hasNotes: false, replayed: true });
+	expect((await exportMoveToDestination(request, signal)).data).toMatchObject({
+		result: 'saved',
+		replayed: true,
+		filename: 'walk.zip'
+	});
+	expect(invoke).toHaveBeenLastCalledWith('desktop_recover_export_zip', {
+		grantId: 'chosen-grant',
+		request: { id: requestId, fingerprint }
+	});
+	expect(downloadMove).not.toHaveBeenCalled();
+	invoke.mockResolvedValueOnce(features).mockResolvedValueOnce(grant).mockResolvedValueOnce(null);
+	await exportItemToDestination(
+		{ characterId: 'saved', itemId: 'walk', delivery: 'folder', requestId },
+		signal
+	).catch(() => {});
+	expect(invoke.mock.calls.at(-1)![1].request.fingerprint).not.toBe(fingerprint);
+
+	await expect(
+		exportItemToDestination({ characterId: 'saved', itemId: 'x', requestId }, signal)
+	).rejects.toMatchObject({ code: 'invalid' });
+});
+
+test('share saves a PNG sheet of every Move in every direction to the approved folder', async () => {
+	const receipt = { filename: 'sheet.png', sizeBytes: 8, sha256: 'c'.repeat(64) };
+	invoke
+		.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder', 'agent-export-media'] })
+		.mockResolvedValueOnce({ id: 'chosen-grant', name: 'Exports', ready: true })
+		.mockResolvedValueOnce(receipt);
+	const result = await saveShareMedia(
+		{ format: 'png', clipId: 'all-moves', direction: 'all', delivery: 'folder' },
+		new AbortController().signal
+	);
+	expect(result.data).toMatchObject({
+		result: 'saved',
+		clipId: 'all-moves',
+		direction: 'all',
+		folder: 'Exports',
+		...receipt,
+		delivery: 'verified'
+	});
+	const [command, bytes, { headers }] = invoke.mock.lastCall!;
+	expect(command).toBe('desktop_write_export_zip');
+	expect(Array.from((bytes as Uint8Array).slice(0, 4))).toEqual([137, 80, 78, 71]);
+	expect(decodeURIComponent(headers['x-pixeldoll-filename'])).toMatch(
+		/share\.allMoves.*stage\.allDirections.*\.png$/
+	);
+	expect(mount).not.toHaveBeenCalled();
+
+	// A desktop that cannot save images to the folder refuses before anything is drawn.
+	invoke.mockReset();
+	invoke.mockResolvedValueOnce({ rendererFeatures: ['agent-export-folder'] });
+	await expect(
+		saveShareMedia({ format: 'png', delivery: 'folder' }, new AbortController().signal)
+	).rejects.toMatchObject({ code: 'unsupported', message: expect.stringMatching(/picker/) });
 });

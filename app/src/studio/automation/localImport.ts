@@ -11,17 +11,7 @@ import {
 import type { Manifest } from '../../lib/store/manifest.ts';
 import { get, ZIP_IMPORT_RECEIPT_PREFIX } from '../../lib/store/db.ts';
 import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
-import {
-	doc,
-	isDemo,
-	openImport,
-	openingProjectId,
-	refreshProjects,
-	store,
-	toast,
-	ui,
-	type ImportKind
-} from '../state.svelte.ts';
+import { refreshProjects, toast } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import {
 	AgentError,
@@ -31,6 +21,8 @@ import {
 	type ToolHandler,
 	type ToolResult
 } from './contract.ts';
+import { describeDirections, withDirections } from './importDirections.ts';
+import type { DirectionName } from '../../lib/rig/rig.ts';
 
 async function readZip(file: File, signal: AbortSignal) {
 	if (!/\.zip$/i.test(file.name))
@@ -96,6 +88,7 @@ export const inspectLocalCharacterZip: ToolHandler = async (args, signal): Promi
 				name: imported.project.manifest.name.slice(0, 160),
 				standingStateId: imported.stateId ?? null,
 				states: describeStates(imported.states ?? []),
+				...describeDirections(imported.project.manifest.rig.directions),
 				...itemPage(imported.project.manifest, args.itemOffset as number | undefined),
 				...describeWarnings(imported.warnings)
 			}
@@ -193,15 +186,20 @@ async function importCharacter(
 	const selection = args.selection as
 		{ standingStateId: string; moveStateIds: string[]; poseStateIds: string[] } | undefined;
 	const itemIds = args.itemIds as string[] | undefined;
+	const directions = args.directions as DirectionName[] | undefined;
+	const mirrored = args.mirrored as DirectionName[] | undefined;
 	const archiveSha256 = args.archiveSha256 as string | undefined;
 	const requestId = (args.requestId as string | undefined)?.toLowerCase();
 	if (requestId !== undefined && (!UUID_V4.test(requestId) || !archiveSha256 || !args.fileName))
 		throw new AgentError(
 			'A replayable ZIP import requires a UUID v4 requestId, fileName and archiveSha256.'
 		);
-	if ((selection || itemIds || archiveSha256 !== undefined) && typeof args.fileName !== 'string')
+	if (
+		(selection || itemIds || directions || mirrored || archiveSha256 !== undefined) &&
+		typeof args.fileName !== 'string'
+	)
 		throw new AgentError('These options require a ZIP in the approved folder.');
-	if ((selection || itemIds) && archiveSha256 === undefined)
+	if ((selection || itemIds || directions || mirrored) && archiveSha256 === undefined)
 		throw new AgentError('Pass the archiveSha256 returned by inspect_local_character_zip.');
 	if (archiveSha256 !== undefined && !/^[0-9a-f]{64}$/i.test(archiveSha256))
 		throw new AgentError('archiveSha256 must be a 64-character hexadecimal checksum.');
@@ -216,7 +214,9 @@ async function importCharacter(
 							fileName: args.fileName,
 							archiveSha256: archiveSha256?.toLowerCase(),
 							selection,
-							itemIds
+							itemIds,
+							directions,
+							mirrored
 						})
 					)
 				};
@@ -275,6 +275,9 @@ async function importCharacter(
 				);
 			imported = scoped;
 		}
+		const chosen = await withDirections(imported, directions, mirrored);
+		checkAbort(signal);
+		imported = chosen.imported;
 		if (folderZip) {
 			const clips = imported.project.manifest.rig.animations;
 			review = {
@@ -285,6 +288,8 @@ async function importCharacter(
 					kind: kind ?? 'move'
 				})),
 				clipCount: clips.length,
+				...describeDirections(imported.project.manifest.rig.directions),
+				...(chosen.leftOutClips.length && { leftOutClips: chosen.leftOutClips }),
 				...itemPage(imported.project.manifest),
 				...describeWarnings(imported.warnings)
 			};
@@ -341,41 +346,3 @@ async function importCharacter(
 		}
 	};
 }
-
-function importTarget(characterId: string) {
-	const project = store.project;
-	if (
-		!characterId ||
-		doc.id !== characterId ||
-		openingProjectId() ||
-		doc.loading ||
-		doc.error ||
-		!project ||
-		isDemo()
-	)
-		throw new AgentError(
-			'Call open_character with the requested saved, editable character before importing.',
-			'not_ready'
-		);
-	if (ui.sheet)
-		throw new AgentError('Close the open Studio sheet before requesting an import review.', 'busy');
-	return project.manifest.name;
-}
-
-export const importToReview: ToolHandler = async (args, signal) => {
-	if (!isDesktop())
-		throw new AgentError('Local ZIP import requires the PixelDoll desktop app.', 'unsupported');
-	const characterId = args.characterId as string;
-	const kind = args.kind as ImportKind;
-	await ready(signal);
-	const { pickLocalReviewZip } = await import('../../desktop/localImportPicker.ts');
-	checkAbort(signal);
-	const file = await pickLocalReviewZip(signal, kind, importTarget(characterId));
-	checkAbort(signal);
-	if (!file) throw new AgentError('The ZIP selection was canceled in PixelDoll.', 'canceled');
-
-	// The picker can stay open while Studio changes. Recheck before handing it the selected file.
-	importTarget(characterId);
-	openImport(kind, [file]);
-	return { data: { result: 'review', characterId, kind } };
-};

@@ -9,13 +9,14 @@ import { sameGeometry } from '../lib/equipment/compatibility.ts';
 import type { Img } from '../lib/image/png.ts';
 import { sameBodyOnFrame, type MoveRecord } from '../lib/rig/moveImport.ts';
 import type { Item } from '../lib/store/manifest.ts';
+import type { ImportedCharacter } from '../lib/store/import.ts';
 import { formatList } from './displayDirectionProblem.ts';
 import { fileDrop } from './fileDrop.ts';
 import { readZipFiles } from './zipImport.ts';
 import { doc, flushSave, importItems, toast, ui } from './state.svelte.ts';
 
 /** The ZIP as read: its character and decoded images. */
-interface ZipCharacter {
+export interface ZipCharacter {
 	id: string;
 	record: MoveRecord;
 	images: ReadonlyMap<string, Img>;
@@ -24,7 +25,7 @@ interface ZipCharacter {
 /** The character as saved now, and the ZIP as it is offered to it: lined up with its frame when it is the same body drawn
  *  on another frame size (PixelLab frames a character to fit its largest move, its equipment on the standing frame), so
  *  its items copy exactly. */
-async function offered(projectId: string, zip: ZipCharacter) {
+export async function offered(projectId: string, zip: ZipCharacter) {
 	await flushSave();
 	const { rec, project } = await loadProject(projectId);
 	const target = { record: rec, images: project.images };
@@ -38,6 +39,43 @@ async function offered(projectId: string, zip: ZipCharacter) {
 		images: lined.images
 	};
 	return { rec, project, source };
+}
+
+/** A read ZIP as an item source. */
+export function zipCharacter(imported: ImportedCharacter): ZipCharacter {
+	const m = imported.project.manifest;
+	return {
+		id: `zip:${m.exportId ?? m.name}`,
+		record: { ...imported.extra, manifest: m },
+		images: imported.project.images
+	};
+}
+
+/** The ZIP's items as this character, saved now, is offered them: best fit first, and those it already has. */
+export async function listZipItems(projectId: string, zip: ZipCharacter) {
+	const { rec, project, source } = await offered(projectId, zip);
+	const m = source.manifest;
+	const listed = await listShared(projectId, rec.manifest, project.images, [source], {
+		saved: false
+	});
+	const own = new Set(
+		rec.manifest.items.filter((it) => it.status === 'accepted').map((it) => itemKey(it, projectId))
+	);
+	const present = m.items.filter(
+		(item) =>
+			item.status === 'accepted' &&
+			item.id !== m.rig.baseItem &&
+			item.slot !== 'body' &&
+			!item.variantOf &&
+			own.has(itemKey(item, source.id))
+	);
+	return {
+		source,
+		entries: listed.items,
+		present,
+		skipped: listed.skipped,
+		own: rec.manifest.items.filter((it) => it.slot !== 'body' && !it.variantOf)
+	};
 }
 
 export class ItemImporter {
@@ -81,13 +119,7 @@ export class ItemImporter {
 		this.busy = true;
 		try {
 			const projectId = doc.id;
-			const imported = await readZipFiles(files);
-			const m = imported.project.manifest;
-			await this.list(projectId, {
-				id: `zip:${m.exportId ?? m.name}`,
-				record: { ...imported.extra, manifest: m },
-				images: imported.project.images
-			});
+			await this.list(projectId, zipCharacter(await readZipFiles(files)));
 		} catch (e) {
 			if (!this.gone) this.fail(e);
 		} finally {
@@ -96,35 +128,9 @@ export class ItemImporter {
 	}
 	/** Lists the ZIP's items against the character as saved now, choosing every free item. */
 	private async list(projectId: string, zip: ZipCharacter) {
-		const { rec, project, source } = await offered(projectId, zip);
+		const listed = await listZipItems(projectId, zip);
 		if (this.gone) return;
-		const m = source.manifest;
-		const listed = await listShared(projectId, rec.manifest, project.images, [source], {
-			saved: false
-		});
-		if (this.gone) return;
-		const own = new Set(
-			rec.manifest.items
-				.filter((it) => it.status === 'accepted')
-				.map((it) => itemKey(it, projectId))
-		);
-		const present = m.items.filter(
-			(item) =>
-				item.status === 'accepted' &&
-				item.id !== m.rig.baseItem &&
-				item.slot !== 'body' &&
-				!item.variantOf &&
-				own.has(itemKey(item, source.id))
-		);
-		this.review = {
-			projectId,
-			zip,
-			source,
-			entries: listed.items,
-			present,
-			skipped: listed.skipped,
-			own: rec.manifest.items.filter((it) => it.slot !== 'body' && !it.variantOf)
-		};
+		this.review = { projectId, zip, ...listed };
 		this.chosen = this.free.map((entry) => entry.item.id);
 	}
 	toggle(id: string, on: boolean) {

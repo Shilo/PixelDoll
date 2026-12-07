@@ -21,6 +21,7 @@ import { errorTranslation, message, type Message } from '../lib/message.ts';
 import type { DownloadAction, DownloadStep } from '../lib/report/report.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import { exportPlayRoles } from './experience/liveViews.ts';
+import { exportActionLayering } from './exportLayering.ts';
 
 /** The saved record's rig data, so the ZIP imports back as an editable character (the demo has none). `build` names the app
  *  that wrote the file, for diagnosing a report; an import never reads it. */
@@ -136,6 +137,12 @@ export type CharacterZipOptions = {
 	directionStrips?: boolean;
 	mirroredFrames?: boolean;
 	dressedCharacterSheets?: boolean;
+	/** Playback names (lowercase) that play once in this ZIP instead of Settings > Export. */
+	playOnce?: string[];
+	/** Cut the moving-attack fragments from the live view, as the Export sheet's Action layers. */
+	actionLayers?: boolean;
+	/** The walk Move an RPG Maker sheet steps through, instead of the first eligible one. */
+	rpgMakerWalk?: string;
 };
 
 async function zipOf(
@@ -154,7 +161,10 @@ async function zipOf(
 	mark('builder');
 	const { buildExport } = await loadExportBuild();
 	mark('settings');
-	const settings = await readExportSettings();
+	const saved = await readExportSettings();
+	const settings = zipOptions?.playOnce
+		? { ...saved, playOnce: [...new Set(zipOptions.playOnce)].sort() }
+		: saved;
 	mark('build');
 	const r = await buildExport(project, {
 		engine: engine ?? 'generic',
@@ -167,6 +177,12 @@ async function zipOf(
 		projectData: editableData(record),
 		readFrameArtwork: record && readStoredImage,
 		roles: exportPlayRoles(id, project),
+		rpgWalk: zipOptions?.rpgMakerWalk,
+		actionLayering: exportActionLayering(
+			id,
+			project.manifest.rig.animations,
+			!!zipOptions?.actionLayers
+		),
 		scope
 	});
 	return {

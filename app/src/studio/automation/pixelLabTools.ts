@@ -25,6 +25,8 @@ import {
 	type ToolResult
 } from './contract.ts';
 import { listed } from './freeTools.ts';
+import { describeDirections, withDirections } from './importDirections.ts';
+import type { DirectionName } from '../../lib/rig/rig.ts';
 
 const PAGE = 20; // listCharacters always asks PixelLab for 20
 const NO_POST = 'GET only: nothing was generated or charged.';
@@ -133,9 +135,14 @@ export const pixelLabTools: Record<string, ToolHandler> = {
 			throw e;
 		}
 		checkAbort(signal);
-		const imported = await readCharacterZip(bytes, id, 'all', { exclude: [] });
+		const read = await readCharacterZip(bytes, id, 'all', { exclude: [] });
 		// As the library import: the character comes from PixelLab, so its standing art needs no recheck.
-		if (imported.extra.character) delete imported.extra.character.verifyStanding;
+		if (read.extra.character) delete read.extra.character.verifyStanding;
+		const { imported, leftOutClips } = await withDirections(
+			read,
+			args.directions as DirectionName[] | undefined,
+			args.mirrored as DirectionName[] | undefined
+		);
 		const name =
 			typeof args.name === 'string' && args.name.trim()
 				? args.name
@@ -151,7 +158,8 @@ export const pixelLabTools: Record<string, ToolHandler> = {
 			libraryRefreshed,
 			name: name.trim(),
 			opened: false,
-			directions: m.rig.directions.map((d) => d.id),
+			...describeDirections(m.rig.directions),
+			...(leftOutClips.length && { leftOutClips }),
 			moves: m.rig.animations.filter((a) => clipKind(a) === 'move').length,
 			items: m.items.filter((item) => item.slot !== 'body').length,
 			warnings: imported.warnings.slice(0, 5).map((w) => clip(w, 300))

@@ -6,8 +6,11 @@ import { keyForms, sanitize, scrubText } from '../../lib/debug/sanitize.ts';
 import { sha256 } from '../../lib/image/hash.ts';
 import { LocalizedError } from '../../lib/message.ts';
 import { readSavedKey } from '../../lib/shared-auth.ts';
+import { inspectIncompatible } from '../../lib/store/incompatible-archive.ts';
 import {
+	downloadArchivedBackup,
 	exportBackup,
+	listArchiveDownloads,
 	planRestore,
 	readRestoreSource,
 	restoreCharacters,
@@ -113,7 +116,6 @@ export const previewLibraryBackup: ToolHandler = async (args, signal, session) =
 	checkAbort(signal);
 	const source = await readRestoreSource(bytes, keys());
 	const archivedRecords = (source.archives ?? []).reduce((sum, { count }) => sum + count, 0);
-	delete source.archives;
 	checkAbort(signal);
 	const plan = await planRestore(source);
 	checkAbort(signal);
@@ -171,6 +173,9 @@ export const restoreLibraryBackup: ToolHandler = async (args, signal, session) =
 	checkAbort(signal);
 	const reviewed = pending.get(owner);
 	if (!reviewed || args.planId !== reviewed.id) throw missingPlan();
+	const keepArchived = args.keepArchived === true;
+	if (keepArchived && !reviewed.plan.source.archives?.length)
+		throw new AgentError('This backup holds no archived data. Omit keepArchived.', 'invalid');
 	forget(owner);
 	const beforeWrite = () => {
 		checkAbort(signal);
@@ -179,7 +184,7 @@ export const restoreLibraryBackup: ToolHandler = async (args, signal, session) =
 	const save = () => {
 		beforeWrite();
 		return restoreCharacters(reviewed.plan, {
-			keepArchived: false,
+			keepArchived,
 			keys: keys(),
 			copyName: (name) => t('librarySettings.restoredName', { name }),
 			beforeWrite
@@ -214,6 +219,9 @@ export const restoreLibraryBackup: ToolHandler = async (args, signal, session) =
 		data: {
 			added,
 			addedCount: result.added.length,
+			...(keepArchived && {
+				archivedKept: reviewed.plan.source.archives!.reduce((sum, { count }) => sum + count, 0)
+			}),
 			detailsTruncated: added.length < result.added.length
 		}
 	};
@@ -235,19 +243,73 @@ async function buildLibraryBackup(signal: AbortSignal) {
 	};
 }
 
+/** Archived data packs in the order Settings > Library lists them: this device's, then the retained ones. */
+async function archivedPacks() {
+	const { localCount, retainedIds } = await listArchiveDownloads();
+	return [...(localCount ? [undefined] : []), ...retainedIds];
+}
+
+/** How many archived data packs a full backup's result can point the agent to. */
+async function packCount(): Promise<Record<string, Json>> {
+	const count = (await archivedPacks()).length;
+	return count ? { archivedPacks: count } : {};
+}
+
+/** Archived data pack `number` (1-based), as Settings > Library > Download archived data saves it. */
+async function buildArchivedPack(number: number, signal: AbortSignal) {
+	await ready(signal);
+	const packs = await archivedPacks();
+	checkAbort(signal);
+	if (number > packs.length)
+		throw new AgentError(
+			packs.length
+				? `There are ${packs.length} archived data packs. Choose archive 1 to ${packs.length}.`
+				: 'This library holds no archived data.',
+			'not_found'
+		);
+	const id = packs[number - 1];
+	const credentials = keys();
+	const bytes = await downloadArchivedBackup(credentials, id);
+	checkAbort(signal);
+	if (!bytes)
+		throw new AgentError('The archived data changed. Try again to see what is left.', 'not_ready');
+	const { counts, missing } = await inspectIncompatible(bytes, credentials);
+	checkAbort(signal);
+	// Studio numbers only the retained packs after this device's own.
+	const shown = id === undefined ? undefined : packs[0] === undefined ? number - 1 : number;
+	const date = new Date().toISOString().slice(0, 10);
+	return {
+		artifact: {
+			bytes,
+			filename: `pixeldoll-${date}${shown ? `-${shown}` : ''}.archived.zip`,
+			kind: 'zip' as const
+		},
+		characters: counts.total,
+		hasOmissions: missing.length > 0,
+		credentials
+	};
+}
+
 export const exportLibraryBackup: ToolHandler = async (args, signal, session, clientName) => {
 	desktopSession(session);
 	const requestId = args.requestId as string | undefined;
+	const archive = args.archive as number | undefined;
+	const build = () =>
+		archive === undefined ? buildLibraryBackup(signal) : buildArchivedPack(archive, signal);
 	if (args.delivery === 'folder') {
 		if (!requestId || !UUID_V4.test(requestId))
 			throw new AgentError('Folder delivery requires a UUID v4 requestId.', 'invalid');
 		const { approvedBackupFolder, recoverBackupZip, writeBackupZip } =
 			await import('../../desktop/agentExport.ts');
-		const grant = await approvedBackupFolder();
+		const grant = await approvedBackupFolder(archive !== undefined);
 		const request = {
 			id: requestId.toLowerCase(),
 			// Bind to the tool and delivery arguments, independent of the library snapshot.
-			fingerprint: await sha256('export_library_backup:folder:v1')
+			fingerprint: await sha256(
+				archive === undefined
+					? 'export_library_backup:folder:v1'
+					: `export_library_backup:archive:${archive}:v1`
+			)
 		};
 		checkAbort(signal);
 		const recovered = await recoverBackupZip(grant.id, request);
@@ -256,7 +318,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 		let credentials: string[] = [];
 		if (recovered) saved = recovered;
 		else {
-			const backup = await buildLibraryBackup(signal);
+			const backup = await build();
 			credentials = backup.credentials;
 			saved = await writeBackupZip(
 				grant.id,
@@ -275,6 +337,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 				...saved,
 				filename: scrubText(saved.filename, forms),
 				folder: plain(grant.name, 200),
+				...(archive === undefined && (await packCount())),
 				...deliveryOf('verified')
 			}
 		};
@@ -283,7 +346,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 		throw new AgentError('A requestId requires folder delivery.', 'invalid');
 	const { saveArtifact, savePicker } = await import('../../desktop/artifactSave.ts');
 	const picker = savePicker();
-	const { artifact, characters, hasOmissions, credentials } = await buildLibraryBackup(signal);
+	const { artifact, characters, hasOmissions, credentials } = await build();
 	const saved = await saveArtifact(picker, artifact, signal, clientName);
 	return {
 		data: {
@@ -292,6 +355,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 			sizeBytes: saved.sizeBytes,
 			characters,
 			hasOmissions,
+			...(archive === undefined && (await packCount())),
 			...deliveryOf('verified')
 		}
 	};

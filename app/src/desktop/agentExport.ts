@@ -41,10 +41,14 @@ interface BackupSummary {
 	hasOmissions: boolean;
 }
 
-export const approvedExportFolder = (replay = false) => approvedZipFolder('export', replay);
-export const approvedBackupFolder = () => approvedZipFolder('backup', false);
+/** `media`: the file is a PNG or GIF, which only newer desktop builds accept in the export folder. */
+export const approvedExportFolder = (replay = false, media = false) =>
+	approvedZipFolder('export', replay, media ? 'agent-export-media' : undefined);
+/** `archive`: an archived-data ZIP, which only newer desktop builds accept in the backup folder. */
+export const approvedBackupFolder = (archive = false) =>
+	approvedZipFolder('backup', false, archive ? 'agent-backup-archive' : undefined);
 
-async function approvedZipFolder(destination: Destination, replay: boolean) {
+async function approvedZipFolder(destination: Destination, replay: boolean, feature?: string) {
 	if (workspaceCopy)
 		throw new AgentError(
 			`Approved ${destination} folders are unavailable in workspace copies.`,
@@ -59,6 +63,11 @@ async function approvedZipFolder(destination: Destination, replay: boolean) {
 	if (replay && !build.rendererFeatures.includes('agent-export-replay'))
 		throw new AgentError(
 			'Update PixelDoll Desktop to recover ZIP exports by requestId.',
+			'unsupported'
+		);
+	if (feature && !build.rendererFeatures.includes(feature))
+		throw new AgentError(
+			`Update PixelDoll Desktop to save this file to the approved ${destination} folder, or use the picker.`,
 			'unsupported'
 		);
 	const status = await zipFolderStatus(destination);

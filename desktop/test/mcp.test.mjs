@@ -500,7 +500,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		'list_shared_items', 'preview_shared_item', 'keep_shared_item', 'list_try_on_candidates',
 		'inspect_try_on_candidate', 'create_item_variations', 'finish_item_variation',
 		'accept_try_on_candidate', 'preview_library_backup', 'restore_library_backup', 'export_library_backup',
-		'export_item', 'export_move', 'import_assets_from_zip', 'set_item_follow'
+		'export_item', 'export_move', 'set_item_follow'
 	]) {
 		assert(names.has(name), `Missing MCP tool ${name}.`);
 	}

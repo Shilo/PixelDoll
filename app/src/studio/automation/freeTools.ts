@@ -1774,7 +1774,13 @@ export const freeTools: Record<string, ToolHandler> = {
 		checkAbort(signal);
 		const engine = args.engine as Engine | undefined;
 		const outfitId = args.outfitId as string | undefined;
-		const options = args.options as CharacterZipOptions | undefined;
+		const { zipOptionsFor } = await import('./exportOptions.ts');
+		const options = await zipOptionsFor(
+			id,
+			engine,
+			args.options as CharacterZipOptions | undefined
+		);
+		checkAbort(signal);
 		const status = outfitId
 			? await downloadOutfitZip(outfitId, {
 					source: await savedOutfitSource(id, outfitId, signal),

@@ -1743,6 +1743,27 @@
 						"dressedCharacterSheets": {
 							"type": "boolean",
 							"description": "Add composited outfit sheets alongside the separate layers. Defaults to false. Omit for RPG Maker packages."
+						},
+						"playOnce": {
+							"type": "array",
+							"maxItems": 100,
+							"uniqueItems": true,
+							"items": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 200
+							},
+							"description": "Move or State ids that play once; others loop. Default: Settings > Export."
+						},
+						"actionLayers": {
+							"type": "boolean",
+							"description": "Add moving-attack body sheets (engines with a PixelDoll runtime)."
+						},
+						"rpgMakerWalk": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200,
+							"description": "RPG Maker walk Move to step through. Default: the first walk."
 						}
 					},
 					"additionalProperties": false
@@ -2119,6 +2140,46 @@
 					"description": "Character name (default: its PixelLab name).",
 					"minLength": 1,
 					"maxLength": 60
+				},
+				"directions": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 8,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
+					},
+					"description": "Import only these directions, as Studio’s Directions choice. Omit for all."
+				},
+				"mirrored": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 8,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
+					},
+					"description": "Of directions, those drawn as mirrors of their partner."
 				}
 			},
 			"required": ["pixelLabId"],
@@ -2170,7 +2231,7 @@
 	{
 		"name": "inspect_local_character_zip",
 		"title": "Inspect a character ZIP",
-		"description": "Read the checksum, Wardrobe items, and State compatibility in a ZIP from the approved desktop folder without importing it. Compatibility is relative to the returned standingStateId. Inspect again with another standingStateId to consider that choice. Use the checksum with import_local_character.",
+		"description": "Read the checksum, directions, Wardrobe items, and State compatibility in a ZIP from the approved desktop folder without importing it. Compatibility is relative to the returned standingStateId. Inspect again with another standingStateId to consider that choice. Use the checksum with import_local_character.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["fileName"],
@@ -2273,6 +2334,46 @@
 						}
 					},
 					"additionalProperties": false
+				},
+				"directions": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 8,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
+					},
+					"description": "Import only these directions, as Studio’s Directions choice. Omit for all."
+				},
+				"mirrored": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 8,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
+					},
+					"description": "Of directions, those drawn as mirrors of their partner."
 				}
 			},
 			"additionalProperties": false
@@ -2384,7 +2485,7 @@
 	{
 		"name": "share_media",
 		"title": "Save Share artwork",
-		"description": "Desktop only. Save a PNG or animated GIF from the open character to a file the user chooses. The result confirms a committed save. Treat it as complete only when delivery is \"verified\". A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
+		"description": "Desktop only. Save a PNG or animated GIF of the open character. Only delivery \"verified\" is complete. A picker call waiting over 2 seconds returns an activityId for get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2401,12 +2502,12 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "A Move or State id from inspect_character clipIds. Default: the first move for a GIF, the standing pose for a PNG.",
+					"description": "A Move or State id from inspect_character clipIds, or all, all-moves or all-states for a sheet of them. Default: the first move for a GIF, the standing pose for a PNG.",
 					"maxLength": 200
 				},
 				"direction": {
 					"type": "string",
-					"description": "Direction to show (default: the one shown now).",
+					"description": "Direction to show, or all (default: the one shown now).",
 					"enum": [
 						"south",
 						"south-east",
@@ -2415,13 +2516,26 @@
 						"north",
 						"north-west",
 						"west",
-						"south-west"
+						"south-west",
+						"all"
 					]
 				},
 				"scale": {
 					"type": "integer",
 					"description": "Whole-pixel enlargement (default 1).",
 					"enum": [1, 2, 3, 4, 6, 8, 10]
+				},
+				"delivery": {
+					"type": "string",
+					"enum": ["folder", "picker"],
+					"description": "Omit for the approved export folder when listed, else the picker."
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Fresh UUID v4 for folder delivery; repeat the same arguments and id to recover a lost reply.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				}
 			},
 			"required": ["format"],
@@ -2429,7 +2543,7 @@
 		},
 		"annotations": {
 			"desktop": {
-				"timeout": "interactive",
+				"timeout": "pickerDelivery",
 				"clientName": true
 			},
 			"readOnlyHint": false,
@@ -2755,6 +2869,10 @@
 					"description": "planId from preview_library_backup.",
 					"minLength": 1,
 					"maxLength": 200
+				},
+				"keepArchived": {
+					"type": "boolean",
+					"description": "Also keep the backup’s archived data (archivedRecords) on this device."
 				}
 			},
 			"required": ["planId"],
@@ -2786,6 +2904,12 @@
 					"minLength": 36,
 					"maxLength": 36,
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				},
+				"archive": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 100,
+					"description": "Save archived data pack N (archivedPacks in a backup result) instead of the full backup."
 				}
 			},
 			"additionalProperties": false
@@ -3416,7 +3540,7 @@
 	{
 		"name": "export_item",
 		"title": "Save an editable item ZIP",
-		"description": "Desktop only. Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it. Treat the export as complete only when delivery is \"verified\"; package \"recovery\" means recovered artwork only. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
+		"description": "Desktop only. Save one stored item as a ZIP another character can import. Only delivery \"verified\" is complete. A picker call waiting over 2 seconds returns an activityId for get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3431,6 +3555,18 @@
 					"description": "Saved item id from inspect_character.",
 					"minLength": 1,
 					"maxLength": 200
+				},
+				"delivery": {
+					"type": "string",
+					"enum": ["folder", "picker"],
+					"description": "Omit for the approved export folder when listed, else the picker."
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Fresh UUID v4 for folder delivery; repeat the same arguments and id to recover a lost reply.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				}
 			},
 			"required": ["characterId", "itemId"],
@@ -3438,7 +3574,7 @@
 		},
 		"annotations": {
 			"desktop": {
-				"timeout": "interactive",
+				"timeout": "pickerDelivery",
 				"clientName": true
 			},
 			"readOnlyHint": false,
@@ -3451,7 +3587,7 @@
 	{
 		"name": "export_move",
 		"title": "Save an editable Move or State ZIP",
-		"description": "Desktop only. Save one stored Move or State as an editable ZIP. PixelDoll asks where to save it. Treat the export as complete only when delivery is \"verified\"; package \"recovery\" means recovered artwork only. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
+		"description": "Desktop only. Save one stored Move or State as an editable ZIP. Only delivery \"verified\" is complete. A picker call waiting over 2 seconds returns an activityId for get_activity.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3466,6 +3602,18 @@
 					"description": "A Move or State id from inspect_character clipIds.",
 					"minLength": 1,
 					"maxLength": 200
+				},
+				"delivery": {
+					"type": "string",
+					"enum": ["folder", "picker"],
+					"description": "Omit for the approved export folder when listed, else the picker."
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Fresh UUID v4 for folder delivery; repeat the same arguments and id to recover a lost reply.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				}
 			},
 			"required": ["characterId", "clipId"],
@@ -3473,7 +3621,7 @@
 		},
 		"annotations": {
 			"desktop": {
-				"timeout": "interactive",
+				"timeout": "pickerDelivery",
 				"clientName": true
 			},
 			"readOnlyHint": false,
@@ -3484,11 +3632,12 @@
 		}
 	},
 	{
-		"name": "import_assets_from_zip",
-		"title": "Open ZIP import review",
-		"description": "Desktop only. Ask the user to choose a ZIP and open Studio's review for items, Moves, or States on the open character. Studio handles fit, selections, and any paid work. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
+		"name": "plan_import",
+		"title": "Plan a ZIP import",
+		"description": "Desktop only. Read a character or outfit ZIP from the approved folder and list the items, or the Moves and States, the open character can take, with how each imports. Free and changes nothing. Pass archiveSha256 to apply_import.",
 		"inputSchema": {
 			"type": "object",
+			"required": ["characterId", "fileName", "kind"],
 			"properties": {
 				"characterId": {
 					"type": "string",
@@ -3496,19 +3645,75 @@
 					"minLength": 1,
 					"maxLength": 200
 				},
+				"fileName": {
+					"type": "string",
+					"minLength": 5,
+					"maxLength": 255,
+					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+				},
 				"kind": {
 					"type": "string",
-					"description": "What the ZIP holds: items, moves or states.",
-					"enum": ["items", "moves", "states"]
+					"enum": ["items", "moves"],
+					"description": "items for Wardrobe items or an outfit; moves for Moves and States."
 				}
 			},
-			"required": ["characterId", "kind"],
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": {
-				"timeout": "interactive"
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "apply_import",
+		"title": "Import from a planned ZIP",
+		"description": "Desktop only. Import the chosen importable ids from plan_import into the open character, free. Items are worn after import. Each call adds copies, so call once per choice.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "fileName", "archiveSha256", "kind", "ids"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"fileName": {
+					"type": "string",
+					"minLength": 5,
+					"maxLength": 255,
+					"description": "Name of a ZIP directly inside the folder chosen in Settings > AI apps."
+				},
+				"archiveSha256": {
+					"type": "string",
+					"minLength": 64,
+					"maxLength": 64,
+					"description": "The checksum plan_import returned."
+				},
+				"kind": {
+					"type": "string",
+					"enum": ["items", "moves"],
+					"description": "items for Wardrobe items or an outfit; moves for Moves and States."
+				},
+				"ids": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 200,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"description": "Item or clip ids from plan_import with importable true."
+				}
 			},
+			"additionalProperties": false
+		},
+		"annotations": {
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,

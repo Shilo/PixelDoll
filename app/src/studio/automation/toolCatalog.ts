@@ -13,7 +13,8 @@ type CatalogTool = ToolMetadata & {
 const desktopOnly = new Set([
 	'import_local_character',
 	'inspect_local_character_zip',
-	'import_assets_from_zip',
+	'plan_import',
+	'apply_import',
 	'share_media',
 	'preview_library_backup',
 	'restore_library_backup',
@@ -37,6 +38,13 @@ const sessionControls = new Set([
 ]);
 
 const folderPublishTools = new Set(['publish_project_folder', 'plan_project_folder_publish']);
+/** Tools that read a ZIP from the approved intake folder. */
+const intakeTools = new Set([
+	'inspect_local_character_zip',
+	'plan_import',
+	'apply_import',
+	'replace_frames'
+]);
 
 const needsSession = new Set([
 	...sessionControls,
@@ -138,14 +146,37 @@ function canUseIntakeFolder(nativeImport: boolean) {
 }
 
 function canDiscover(name: string, nativeImport = false) {
-	if (name === 'inspect_local_character_zip' || name === 'replace_frames')
-		return canUseIntakeFolder(nativeImport);
+	if (intakeTools.has(name)) return canUseIntakeFolder(nativeImport);
 	if (folderPublishTools.has(name)) return supportsFolderPublishing();
 	return true;
 }
 
-// These tools return only after the user confirms a save destination, so they need the picker.
-const pickerOnly = new Set(['share_media', 'export_item', 'export_move']);
+// These tools save only through the approved export folder or the picker, so they need one of them.
+const savedFiles = new Set(['share_media', 'export_item', 'export_move']);
+
+/** A saved-file tool offering only the deliveries this connection has, and requestId only with folder replay. */
+function withDeliveries(
+	tool: CatalogTool,
+	save: boolean,
+	folder: boolean,
+	replay: boolean
+): CatalogTool {
+	const { requestId, delivery, ...properties } = tool.inputSchema.properties ?? {};
+	return {
+		...tool,
+		inputSchema: {
+			...tool.inputSchema,
+			properties: {
+				...properties,
+				...(folder && replay && requestId && { requestId }),
+				delivery: {
+					...delivery,
+					enum: [...(folder ? ['folder'] : []), ...(save ? ['picker'] : [])]
+				}
+			}
+		}
+	};
+}
 
 /** The verified delivery next steps and recipes name. exportFolder is whether this call's connection was listed
  *  folder delivery, which the caller passes so no connection's catalog changes another's advice. */
@@ -160,9 +191,12 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean, b
 		.filter(
 			({ name }) =>
 				canDiscover(name, nativeImport) &&
-				(save || (!pickerOnly.has(name) && (name !== 'export_library_backup' || backup)))
+				(save ||
+					((folder || !savedFiles.has(name)) && (name !== 'export_library_backup' || backup)))
 		)
 		.map((tool) => {
+			if (savedFiles.has(tool.name))
+				return save && folder && replay ? tool : withDeliveries(tool, save, folder, replay);
 			if (tool.name === 'create_character')
 				return canUseIntakeFolder(nativeImport)
 					? {
