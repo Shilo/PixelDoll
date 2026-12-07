@@ -57,6 +57,9 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'accept_item_issues':
 		case 'randomize_look':
 			return import('./wardrobeTools.ts').then(({ wardrobeTools }) => wardrobeTools[name]);
+		case 'connect_pixellab':
+		case 'disconnect_pixellab':
+			return import('./accountTools.ts').then(({ accountTools }) => accountTools[name]);
 		case 'get_account_status':
 		case 'estimate_costs':
 		case 'get_preferences':

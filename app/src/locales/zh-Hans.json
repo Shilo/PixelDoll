@@ -444,6 +444,8 @@
 		"demoNoAccount": "试用演示无需账户。",
 		"resumePurchase": "连接后将开始生成「{name}」。",
 		"sentOnlyToApiPixellabAi": "仅发送至 api.pixellab.ai。",
+		"agentAsks": "{app} 请求你连接 PixelLab，它永远看不到你的密钥。理由：{reason}",
+		"agentAsksReplace": "{app} 请求你更换 PixelLab 密钥，它永远看不到密钥。理由：{reason}",
 		"forgetKey": "忘记密钥",
 		"forgetTitle": "忘记 PixelLab 密钥？",
 		"forgetShared": "PixelDoll 将断开连接并从此设备删除密钥。此网站上打开的其他 PixelDoll 标签页和 PixelLab 应用也会断开连接。",
@@ -4438,6 +4440,10 @@
 			"synced": "将 {names} 移到回收站。Cloud Sync 已连接，因此也会从你的其他设备中移除。",
 			"deleteForever": "从此设备的回收站中永久删除“{name}”",
 			"deleteForeverCharacter": "从此设备的回收站中永久删除角色“{name}”及其在回收站中的所有其他内容"
+		},
+		"accountPurpose": {
+			"forget": "忘记此设备上的 PixelLab 密钥。此网站上打开的其他 PixelDoll 标签页和 PixelLab 应用也会断开连接。理由：{reason}",
+			"forgetTab": "断开此标签页的 PixelLab 连接。此设备上记住的密钥仍会保留。理由：{reason}"
 		},
 		"syncPurpose": {
 			"keepThis": "保留此设备上“{what}”的版本。Cloud Sync 会替换你其他设备上的另一版本。",

@@ -451,6 +451,8 @@
 		"demoNoAccount": "Demo için hesap gerekmez.",
 		"resumePurchase": "Bağlandığınızda {name} için üretim başlar.",
 		"sentOnlyToApiPixellabAi": "Yalnızca api.pixellab.ai adresine gönderilir.",
+		"agentAsks": "PixelLab hesabını bağlamanız isteniyor. İsteyen uygulama: {app}. Bu uygulama anahtarınızı hiçbir zaman görmez. Belirtilen neden: {reason}",
+		"agentAsksReplace": "PixelLab anahtarınızı değiştirmeniz isteniyor. İsteyen uygulama: {app}. Bu uygulama anahtarı hiçbir zaman görmez. Belirtilen neden: {reason}",
 		"forgetKey": "Anahtarı unutun",
 		"forgetTitle": "PixelLab anahtarı unutulsun mu?",
 		"forgetShared": "PixelDoll bağlantıyı keser ve anahtarı bu cihazdan kaldırır. Bu sitede açık olan diğer PixelDoll sekmeleri ve PixelLab uygulamaları da bağlantıyı keser.",
@@ -4553,6 +4555,10 @@
 			"synced": "Şunları çöp kutusuna taşıyın: {names}. Cloud Sync bağlı olduğu için diğer cihazlarınızdan da kaldırılır.",
 			"deleteForever": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}”",
 			"deleteForeverCharacter": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}” karakteri ve çöp kutusundaki diğer her şeyi"
+		},
+		"accountPurpose": {
+			"forget": "Bu cihazdaki PixelLab anahtarını unut. Bu sitede açık olan diğer PixelDoll sekmeleri ve PixelLab uygulamaları da bağlantıyı keser. Belirtilen neden: {reason}",
+			"forgetTab": "Bu sekmede PixelLab bağlantısını kes. Bu cihazda hatırlanan anahtar kayıtlı kalır. Belirtilen neden: {reason}"
 		},
 		"syncPurpose": {
 			"keepThis": "“{what}” için bu cihazın sürümünü koru. Cloud Sync diğer cihazlarındaki diğer sürümü değiştirir.",

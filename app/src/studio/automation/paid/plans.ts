@@ -137,6 +137,7 @@ import {
 } from '../../state.svelte.ts';
 import {
 	AgentError,
+	NotConnectedError,
 	checkAbort,
 	isEditableCharacter,
 	MoveAdmissionError,
@@ -774,10 +775,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			: undefined;
 	const linked = linkedFor(model);
 	if (linked?.id && (!app.key || app.keyRejected))
-		throw new AgentError(
-			'Connect PixelLab in Studio to check the saved character skeleton.',
-			'needs_user'
-		);
+		throw new NotConnectedError(' It is needed to check the saved character skeleton.');
 	const access = linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined;
 	const remoteVerification = !access
 		? undefined

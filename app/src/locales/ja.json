@@ -444,6 +444,8 @@
 		"demoNoAccount": "デモにアカウントは不要です。",
 		"resumePurchase": "接続すると「{name}」の生成が始まります。",
 		"sentOnlyToApiPixellabAi": "api.pixellab.aiにのみ送信されます。",
+		"agentAsks": "{app} が PixelLab への接続を求めています。キーが {app} に見えることはありません。理由：{reason}",
+		"agentAsksReplace": "{app} が PixelLab キーの変更を求めています。キーが {app} に見えることはありません。理由：{reason}",
 		"forgetKey": "キーを削除",
 		"forgetTitle": "PixelLab のキーを削除しますか？",
 		"forgetShared": "PixelDoll の接続を解除し、このデバイスからキーを削除します。このサイトで開いている他の PixelDoll タブと PixelLab アプリも接続が解除されます。",
@@ -4438,6 +4440,10 @@
 			"synced": "{names} をゴミ箱に移動します。Cloud Sync が接続されているため、他の端末からも削除されます。",
 			"deleteForever": "この端末のゴミ箱から「{name}」を完全に削除",
 			"deleteForeverCharacter": "この端末のゴミ箱からキャラクター「{name}」と、ゴミ箱にあるその他のものをすべて完全に削除"
+		},
+		"accountPurpose": {
+			"forget": "このデバイスの PixelLab キーを削除します。このサイトで開いている他の PixelDoll タブと PixelLab アプリも接続が解除されます。理由：{reason}",
+			"forgetTab": "このタブの PixelLab 接続を解除します。このデバイスに保存されたキーは残ります。理由：{reason}"
 		},
 		"syncPurpose": {
 			"keepThis": "「{what}」について、この端末のバージョンを残します。Cloud Sync がほかの端末のバージョンを置き換えます。",

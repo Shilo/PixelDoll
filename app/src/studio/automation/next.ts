@@ -6,6 +6,7 @@ import { remakeReason } from './coverageGaps.ts';
 import {
 	ALREADY_FINISHED,
 	finishedOutcome,
+	NotConnectedError,
 	type AgentError,
 	type Json,
 	type ToolResult
@@ -1147,11 +1148,16 @@ export function nextSteps(
 			NEW_CHARACTER
 		];
 	else if (tool === 'get_account_status' && isData(data.pixelLab) && !data.pixelLab.connected)
+		steps = connectSteps(has);
+	else if (tool === 'open_studio' && input.screen === 'pixellab')
 		steps = [
 			{
-				tool: 'open_studio',
-				why: 'Paid work needs PixelLab: open its screen, then ask the user to connect.',
-				args: { screen: 'pixellab' }
+				tool: 'connect_pixellab',
+				why: 'To wait until the user connects or replaces the key, ask with this instead and give a reason. You never see the key.'
+			},
+			{
+				tool: 'disconnect_pixellab',
+				why: 'Only when the user asks to forget the key: they approve it in PixelDoll.'
 			}
 		];
 	else if (tool === 'get_sync_status' || tool === 'manage_sync') steps = syncSteps(data);
@@ -1261,6 +1267,24 @@ function lookup(tool: string, input: Data, message: string): NextStep | undefine
 	};
 }
 
+/** How an agent gets PixelLab connected: ask in PixelDoll and wait, or open the screen and tell the user. */
+function connectSteps(has: (tool: string) => boolean): NextStep[] {
+	return has('connect_pixellab')
+		? [
+				{
+					tool: 'connect_pixellab',
+					why: 'Paid work needs PixelLab. Ask the user to connect it in PixelDoll and give a reason; they enter the key there and you never see it.'
+				}
+			]
+		: [
+				{
+					tool: 'open_studio',
+					why: 'Paid work needs PixelLab: open its screen, then ask the user to connect.',
+					args: { screen: 'pixellab' }
+				}
+			];
+}
+
 /** The default way out of a refusal whose throw site named none, by its code. Only steps that are safe for every
  *  refusal with that code: waiting for busy work, reading what stopped, asking for a budget, or looking up a value that
  *  was not found. invalid, unsupported, canceled and failed name the problem and get no step, so an agent never loops. */
@@ -1297,6 +1321,12 @@ export function errorNext(
 			}
 		];
 	else if (error.code === 'not_found') steps = [lookup(tool, input, error.message) ?? []].flat();
+	else if (error instanceof NotConnectedError) {
+		const next = connectSteps(has).filter((step) => has(step.tool));
+		return next.length
+			? { next }
+			: { next, stopAction: 'Ask the user to connect PixelLab in PixelDoll, then continue.' };
+	}
 	const next = steps.filter((step) => has(step.tool));
 	return error.code === 'needs_user' && !named
 		? { next, stopAction: 'Ask the user to decide this in PixelDoll, then continue.' }

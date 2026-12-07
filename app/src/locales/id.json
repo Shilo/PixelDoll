@@ -444,6 +444,8 @@
 		"demoNoAccount": "Demo tidak memerlukan akun.",
 		"resumePurchase": "Menyambungkan akun akan mulai membuat {name}.",
 		"sentOnlyToApiPixellabAi": "Hanya dikirim ke api.pixellab.ai.",
+		"agentAsks": "{app} meminta Anda menghubungkan PixelLab dan tidak pernah melihat kunci Anda. Alasan: {reason}",
+		"agentAsksReplace": "{app} meminta Anda mengganti kunci PixelLab dan tidak pernah melihatnya. Alasan: {reason}",
 		"forgetKey": "Lupakan kunci",
 		"forgetTitle": "Lupakan kunci PixelLab?",
 		"forgetShared": "PixelDoll memutus koneksi dan menghapus kunci dari perangkat ini. Tab PixelDoll dan aplikasi PixelLab lain yang terbuka di situs ini juga terputus.",
@@ -4438,6 +4440,10 @@
 			"synced": "Pindahkan {names} ke tempat sampah. Cloud Sync terhubung, jadi ini juga dihapus dari perangkat Anda yang lain.",
 			"deleteForever": "Hapus “{name}” dari tempat sampah di perangkat ini secara permanen",
 			"deleteForeverCharacter": "Hapus karakter “{name}” dari tempat sampah di perangkat ini secara permanen, beserta semua bagiannya yang lain di tempat sampah"
+		},
+		"accountPurpose": {
+			"forget": "Lupakan kunci PixelLab di perangkat ini. Tab PixelDoll dan aplikasi PixelLab lain yang terbuka di situs ini juga terputus. Alasan: {reason}",
+			"forgetTab": "Putuskan PixelLab di tab ini. Kunci yang diingat di perangkat ini tetap tersimpan. Alasan: {reason}"
 		},
 		"syncPurpose": {
 			"keepThis": "Simpan versi perangkat ini dari “{what}”. Cloud Sync mengganti versi lainnya di perangkat Anda yang lain.",

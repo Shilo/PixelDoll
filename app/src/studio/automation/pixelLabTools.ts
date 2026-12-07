@@ -19,6 +19,7 @@ import { linkPixelLabCharacter } from '../pixelLabCharacterLink.ts';
 import { ready } from './activity.ts';
 import {
 	AgentError,
+	NotConnectedError,
 	checkAbort,
 	type Json,
 	type ToolHandler,
@@ -68,11 +69,7 @@ export const pixelLabTools: Record<string, ToolHandler> = {
 		await ready(signal);
 		const key = app.key,
 			revision = getKeyRevision();
-		if (!key || app.keyRejected)
-			throw new AgentError(
-				'PixelDoll is not connected to PixelLab. Ask the user to connect their account.',
-				'needs_user'
-			);
+		if (!key || app.keyRejected) throw new NotConnectedError();
 		// PixelLab pages by offset; the cursor carries it as an opaque string like the other list tools.
 		if (args.cursor !== undefined && !/^[1-9]\d*$/.test(String(args.cursor)))
 			throw new AgentError('input.cursor must be the nextCursor of the previous page.');
