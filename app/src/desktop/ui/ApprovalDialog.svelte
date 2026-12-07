@@ -39,7 +39,7 @@
 	);
 
 	onMount(() => {
-		if (!approval.control) void refreshBalance();
+		if (!approval.kind) void refreshBalance();
 	});
 	function respond(approved: boolean) {
 		if (answered || (approved && blocked)) return;
@@ -50,23 +50,29 @@
 
 <ConfirmDialog
 	title={t(
-		approval.control
+		approval.kind === 'control'
 			? 'desktop.controlTitle'
-			: approval.singleUse
-				? 'desktop.approveRequestTitle'
-				: 'desktop.approveTitle'
+			: approval.kind === 'irreversible'
+				? 'desktop.irreversibleTitle'
+				: approval.singleUse
+					? 'desktop.approveRequestTitle'
+					: 'desktop.approveTitle'
 	)}
-	action={approval.control ? t('desktop.controlAllow') : t('desktop.approve', { gens })}
+	action={approval.kind ? t('desktop.controlAllow') : t('desktop.approve', { gens })}
 	cancel={t('common.cancel')}
 	{blocked}
 	onconfirm={() => respond(true)}
 	oncancel={() => respond(false)}
 >
-	{#if approval.control}
+	{#if approval.kind}
 		<div class="approval-details">
 			<p>{t('desktop.requestFrom', { app })}</p>
 			<p class="purpose"><bdi>{displayNestedMessage(approval.purpose)}</bdi></p>
-			<p>{t('desktop.controlScope', { app })}</p>
+			<p>
+				{t(approval.kind === 'control' ? 'desktop.controlScope' : 'desktop.irreversibleScope', {
+					app
+				})}
+			</p>
 		</div>
 	{:else}
 		<div class="approval-details">
@@ -112,7 +118,13 @@
 		</div>
 	{/if}
 	{#snippet actionButton(label, disabled, activate)}
-		<button type="button" class="bu-btn" data-variant="primary" {disabled} onclick={activate}>
+		<button
+			type="button"
+			class="bu-btn"
+			data-variant={approval.kind === 'irreversible' ? 'danger' : 'primary'}
+			{disabled}
+			onclick={activate}
+		>
 			{label}
 		</button>
 	{/snippet}

@@ -4547,6 +4547,8 @@
 		"controlReview": "Pendiente de revisión: «{name}»",
 		"controlScope": "{app} se volvió a conectar y pide revisar, conservar, descartar o detener solo este trabajo. Conservar los fotogramas ya creados es gratis. No se concede presupuesto: cualquier gasto nuevo en PixelLab sigue necesitando tu aprobación.",
 		"controlAllow": "Permitir",
+		"irreversibleTitle": "¿Permitir un cambio que no se puede deshacer?",
+		"irreversibleScope": "{app} pide hacer esto ahora. No se puede deshacer. No gasta generaciones de PixelLab.",
 		"requestFrom": "Solicitud de {app}",
 		"genericRequester": "una aplicación de IA",
 		"artifactSaveTitle": "¿Guardar este archivo?",

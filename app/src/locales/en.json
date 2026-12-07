@@ -4550,6 +4550,8 @@
 		"controlReview": "Waiting for review: “{name}”",
 		"controlScope": "{app} reconnected and asks to review, keep, dismiss or stop only this work. Keeping frames already made is free. No budget is granted: new PixelLab spending still needs your approval.",
 		"controlAllow": "Allow",
+		"irreversibleTitle": "Allow a change that can’t be undone?",
+		"irreversibleScope": "{app} asks to do this now. It can’t be undone. It uses no PixelLab generations.",
 		"requestFrom": "Requested by {app}",
 		"genericRequester": "an AI app",
 		"artifactSaveTitle": "Save this file?",

@@ -4547,6 +4547,8 @@
 		"controlReview": "İnceleme bekliyor: “{name}”",
 		"controlScope": "Yeniden bağlanan uygulama ({app}) yalnızca bu işi incelemek, tutmak, kapatmak veya durdurmak istiyor. Önceden oluşturulmuş kareleri tutmak ücretsizdir. Bütçe verilmez: Yeni PixelLab harcamaları yine onayınızı gerektirir.",
 		"controlAllow": "İzin ver",
+		"irreversibleTitle": "Geri alınamayan bir değişikliğe izin verilsin mi?",
+		"irreversibleScope": "İsteyen uygulama ({app}) bunu şimdi yapmak istiyor. Bu işlem geri alınamaz. PixelLab üretimi harcanmaz.",
 		"requestFrom": "İstekte bulunan uygulama {app}",
 		"genericRequester": "bir yapay zekâ uygulaması",
 		"artifactSaveTitle": "Bu dosya kaydedilsin mi?",

@@ -4432,6 +4432,8 @@
 		"controlReview": "等待审阅：“{name}”",
 		"controlScope": "{app}已重新连接，请求仅对此工作进行查看、保留、关闭或停止。保留已生成的帧免费。不会授予预算：新的 PixelLab 支出仍需你批准。",
 		"controlAllow": "允许",
+		"irreversibleTitle": "允许无法撤销的更改？",
+		"irreversibleScope": "{app}请求立即执行此操作。此操作无法撤销。不会消耗 PixelLab 生成次数。",
 		"requestFrom": "请求来自 {app}",
 		"genericRequester": "AI 应用",
 		"artifactSaveTitle": "保存此文件吗？",

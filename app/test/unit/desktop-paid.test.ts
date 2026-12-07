@@ -15,6 +15,7 @@ import {
 import {
 	answerApproval,
 	askApproval,
+	confirmIrreversible,
 	failApproval,
 	subscribeApproval,
 	type Approval
@@ -274,6 +275,26 @@ test('an approval prompt that cannot be shown reports not_ready and is not a ref
 	await vi.waitFor(async () =>
 		expect((await paidBudget('client-a')).request).toMatchObject({ answer: 'allowed' })
 	);
+});
+
+test('an irreversible action asks once, spends nothing and refuses unless the user allows it', async () => {
+	const ask = (answer?: boolean) => {
+		const pending = confirmIrreversible('Delete “Hat” permanently', 'Agent\nA', signal());
+		const prompt = visible!;
+		expect(prompt).toMatchObject({
+			kind: 'irreversible',
+			generations: 0,
+			purpose: 'Delete “Hat” permanently',
+			clientLabel: 'AgentA'
+		});
+		if (answer === undefined) failApproval(prompt.id);
+		else answerApproval(prompt.id, answer);
+		return pending;
+	};
+	await expect(ask(true)).resolves.toBeUndefined();
+	await expect(ask(false)).rejects.toMatchObject({ code: 'needs_user', message: /declined/ });
+	await expect(ask()).rejects.toMatchObject({ code: 'not_ready' });
+	expect(await paidBudget('client-a')).toMatchObject({ active: false });
 });
 
 test('unexpected tool failures log the error class and a key-scrubbed message', () => {
@@ -833,7 +854,7 @@ describe('desktop paid tools', () => {
 
 		const denied = control();
 		await vi.waitFor(() =>
-			expect(visible).toMatchObject({ control: true, generations: 0, clientLabel: 'Agent B' })
+			expect(visible).toMatchObject({ kind: 'control', generations: 0, clientLabel: 'Agent B' })
 		);
 		await expect(control({}, 'client-c')).rejects.toMatchObject({ code: 'busy' });
 		expect(answerApproval(visible!.id, false)).toBe(true);
@@ -893,7 +914,7 @@ describe('desktop paid tools', () => {
 			next: [{ tool: 'request_operation_control', args }]
 		});
 		const approved = paidTools.request_operation_control(args, signal(), 'client-b', 'Agent B');
-		await vi.waitFor(() => expect(visible).toMatchObject({ control: true, generations: 0 }));
+		await vi.waitFor(() => expect(visible).toMatchObject({ kind: 'control', generations: 0 }));
 		expect(answerApproval(visible!.id, true)).toBe(true);
 		await expect(approved).resolves.toMatchObject({
 			data: {
@@ -943,7 +964,7 @@ describe('desktop paid tools', () => {
 		});
 		for (let refusal = 0; refusal < 2; refusal++) {
 			const asked = paidTools.request_operation_control(args, signal(), 'client-b', 'Agent B');
-			await vi.waitFor(() => expect(visible).toMatchObject({ control: true }));
+			await vi.waitFor(() => expect(visible).toMatchObject({ kind: 'control' }));
 			expect(visible!.purpose).toEqual(message('desktop.controlWork', { name: 'Walk' }));
 			expect(answerApproval(visible!.id, false)).toBe(true);
 			await expect(asked).rejects.toMatchObject({ code: 'needs_user' });
@@ -1010,7 +1031,7 @@ describe('desktop paid tools', () => {
 				signal(),
 				'client-b'
 			);
-			await vi.waitFor(() => expect(visible).toMatchObject({ control: true }));
+			await vi.waitFor(() => expect(visible).toMatchObject({ kind: 'control' }));
 			expect(answerApproval(visible!.id, true)).toBe(true);
 			await expect(claim).resolves.toMatchObject({
 				data: { control: 'granted', activityId, budget: { active: false, remaining: 0 } }
@@ -1821,7 +1842,7 @@ describe('desktop paid tools', () => {
 		// Another connection is refused after two declines; the connection that asks is not.
 		for (let refusals = 0; refusals < 2; refusals++) {
 			const asked = control('client-c');
-			await vi.waitFor(() => expect(visible).toMatchObject({ control: true, generations: 0 }));
+			await vi.waitFor(() => expect(visible).toMatchObject({ kind: 'control', generations: 0 }));
 			expect(visible!.purpose).toEqual(
 				message('desktop.controlReview', { name: receipt().name ?? 'item' })
 			);
@@ -1836,7 +1857,7 @@ describe('desktop paid tools', () => {
 		expect(receipt().owner).toBe(await sha256('client-a'));
 
 		const approved = control();
-		await vi.waitFor(() => expect(visible).toMatchObject({ control: true, generations: 0 }));
+		await vi.waitFor(() => expect(visible).toMatchObject({ kind: 'control', generations: 0 }));
 		expect(answerApproval(visible!.id, true)).toBe(true);
 		await expect(approved).resolves.toMatchObject({
 			data: {

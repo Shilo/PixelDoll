@@ -4432,6 +4432,8 @@
 		"controlReview": "Menunggu peninjauan: “{name}”",
 		"controlScope": "{app} tersambung ulang dan meminta untuk meninjau, menyimpan, mengabaikan, atau menghentikan pekerjaan ini saja. Menyimpan frame yang sudah dibuat gratis. Tidak ada anggaran yang diberikan: pengeluaran PixelLab baru tetap memerlukan persetujuan Anda.",
 		"controlAllow": "Izinkan",
+		"irreversibleTitle": "Izinkan perubahan yang tidak dapat dibatalkan?",
+		"irreversibleScope": "{app} meminta untuk melakukan ini sekarang. Tindakan ini tidak dapat dibatalkan. Tidak ada generasi PixelLab yang dipakai.",
 		"requestFrom": "Diminta oleh {app}",
 		"genericRequester": "aplikasi AI",
 		"artifactSaveTitle": "Simpan file ini?",

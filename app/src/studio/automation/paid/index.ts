@@ -1366,7 +1366,7 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 					),
 					generations: 0,
 					clientLabel: cleanClientName(clientName) ?? 'AI app',
-					control: true
+					kind: 'control'
 				},
 				signal
 			);

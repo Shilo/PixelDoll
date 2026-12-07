@@ -4555,6 +4555,8 @@
 		"controlReview": "Aguardando revisão: “{name}”",
 		"controlScope": "{app} se reconectou e pede para revisar, manter, dispensar ou parar apenas este trabalho. Manter os quadros já criados é grátis. Nenhum orçamento é concedido: novos gastos no PixelLab continuam precisando da sua aprovação.",
 		"controlAllow": "Permitir",
+		"irreversibleTitle": "Permitir uma alteração que não pode ser desfeita?",
+		"irreversibleScope": "{app} pede para fazer isso agora. Não é possível desfazer. Nenhuma geração do PixelLab é usada.",
 		"requestFrom": "Solicitação de {app}",
 		"genericRequester": "um aplicativo de IA",
 		"artifactSaveTitle": "Salvar este arquivo?",

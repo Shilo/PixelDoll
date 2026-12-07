@@ -4432,6 +4432,8 @@
 		"controlReview": "確認待ち：「{name}」",
 		"controlScope": "{app}が再接続し、この作業だけの確認、保存、破棄、停止を求めています。作成済みのフレームの保存は無料です。予算は付与されません。新しい PixelLab の支出には引き続きあなたの承認が必要です。",
 		"controlAllow": "許可",
+		"irreversibleTitle": "元に戻せない変更を許可しますか？",
+		"irreversibleScope": "{app}がこの操作を今すぐ実行することを求めています。元に戻すことはできません。PixelLab の生成は消費しません。",
 		"requestFrom": "リクエスト元：{app}",
 		"genericRequester": "AI アプリ",
 		"artifactSaveTitle": "このファイルを保存しますか？",

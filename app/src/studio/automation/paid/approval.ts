@@ -1,5 +1,5 @@
 import type { Message } from '../../../lib/message.ts';
-import { AgentError } from '../contract.ts';
+import { AgentError, cleanClientName } from '../contract.ts';
 
 export interface Approval {
 	id: string;
@@ -10,8 +10,9 @@ export interface Approval {
 	usd?: number;
 	clientLabel: string;
 	singleUse?: boolean;
-	/** Asks to hand an AI app control of earlier paid work instead of a budget: it spends nothing. */
-	control?: boolean;
+	/** What the user approves instead of a budget, spending nothing: control of earlier paid work, or one action that
+	 *  cannot be undone. */
+	kind?: 'control' | 'irreversible';
 	autoApproval?: { limit: number; enabled: boolean; blocked: boolean; approvedToday?: number };
 }
 
@@ -121,4 +122,38 @@ export function askApproval(
 		};
 		publish();
 	});
+}
+
+/** Asks the user before an AI app does something that cannot be undone. It spends nothing and returns only once the
+ *  user allows it; any other answer is a refusal the agent must not retry on its own. */
+export async function confirmIrreversible(
+	purpose: Message | string,
+	clientName: string | undefined,
+	signal: AbortSignal
+): Promise<void> {
+	let answer: ApprovalAnswer;
+	try {
+		answer = await askApproval(
+			{
+				id: crypto.randomUUID(),
+				purpose,
+				generations: 0,
+				clientLabel: cleanClientName(clientName) ?? 'AI app',
+				kind: 'irreversible'
+			},
+			signal
+		);
+	} catch (error) {
+		if (error instanceof AgentError) throw error;
+		throw new AgentError(APPROVAL_UNAVAILABLE, 'not_ready');
+	}
+	if (answer === 'allowed') return;
+	if (answer === 'canceled') throw new AgentError('The call was canceled.', 'canceled');
+	if (answer === 'unavailable') throw new AgentError(APPROVAL_UNAVAILABLE, 'not_ready');
+	throw new AgentError(
+		answer === 'timeout'
+			? 'The user did not answer in PixelDoll, so nothing changed. Ask the user before trying again.'
+			: 'The user declined, so nothing changed. Ask the user before trying again.',
+		'needs_user'
+	);
 }
