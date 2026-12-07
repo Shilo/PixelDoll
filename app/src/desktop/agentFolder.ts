@@ -8,6 +8,7 @@ import { pathParts } from '../lib/project-folder/target.ts';
 import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { AgentError, checkAbort } from '../studio/automation/contract.ts';
+import { folderRequest } from './agentExport.ts';
 import { desktopChannel, invoke, isDesktop, type DesktopRendererBuild } from './native.ts';
 
 const LOCK = 'pixeldoll-desktop-agent-folder';
@@ -96,7 +97,8 @@ const folderNeeded = (native = false) =>
 		native
 			? 'Ask the user to choose the folder in Settings > AI apps.'
 			: 'Ask the user to reconnect or choose the folder in Settings > AI apps.',
-		'needs_user'
+		'needs_user',
+		[folderRequest('intake')]
 	);
 
 const folderChanged = () =>

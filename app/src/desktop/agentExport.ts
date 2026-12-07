@@ -1,6 +1,14 @@
 import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { AgentError, checkAbort } from '../studio/automation/contract.ts';
+import type { NextStep } from '../studio/automation/next.ts';
+
+/** The step that asks the user for a missing approved folder in PixelDoll. */
+export const folderRequest = (kind: 'export' | 'backup' | 'intake'): NextStep => ({
+	tool: 'request_folder_access',
+	why: 'Ask the user in PixelDoll to choose the folder. Add reason: one sentence on what you will save or read.',
+	args: { kind }
+});
 import { invoke, type DesktopRendererBuild } from './native.ts';
 
 interface FolderStatus {
@@ -76,7 +84,8 @@ async function approvedZipFolder(destination: Destination, replay: boolean, feat
 			destination === 'export'
 				? 'Ask the user to choose an export folder in Settings > AI apps.'
 				: 'Ask the user to choose a backup folder in Settings > AI apps.',
-			'needs_user'
+			'needs_user',
+			[folderRequest(destination)]
 		);
 	// The folder's display name only, never its full path, so the agent can tell the user where the ZIP went.
 	return { id: status.id, name: status.name };

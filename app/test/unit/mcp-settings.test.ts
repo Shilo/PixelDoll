@@ -42,7 +42,28 @@ const s = vi.hoisted(() => ({
 	chooseLiveLayering: vi.fn(() => true),
 	setRidingPose: vi.fn(() => true),
 	playRoles: {} as Record<string, { clip: string; directions: string[] }[]>,
-	jobs: [] as Record<string, unknown>[]
+	jobs: [] as Record<string, unknown>[],
+	selectLanguage: vi.fn(async () => true),
+	panel: { side: 'right', autoHide: true },
+	setPanel: vi.fn(() => true),
+	showTipsAgain: vi.fn(),
+	updateSuggestions: vi.fn((_list: string, update: (list: object) => object) => !!update({})),
+	resetSuggestionLists: vi.fn(() => true),
+	recentProblems: [] as { id: string; at: number; problem: object }[]
+}));
+
+vi.mock('svelte-whisper', () => ({ getLocales: () => ['en', 'de'] }));
+vi.mock('../../src/lib/i18n.ts', async () => {
+	const { readable } = await import('svelte/store');
+	return { languagePreference: readable(undefined), selectLanguage: s.selectLanguage };
+});
+vi.mock('../../src/studio/experience/panelSettings.svelte.ts', () => ({
+	panelSettings: s.panel,
+	setPanelSettings: s.setPanel
+}));
+vi.mock('../../src/studio/tips/tips.svelte.ts', () => ({
+	showTipsAgain: s.showTipsAgain,
+	tipsEnabled: true
 }));
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: s.app, refreshBalance: s.refreshBalance }));
@@ -115,7 +136,8 @@ vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({
 	defaultSuggestions: () => [],
 	promptSuggestions: () => [{ id: 'walk', title: 'Walk', prompt: 'walking' }],
 	resetAllSuggestions: () => true,
-	updateSuggestions: () => true
+	resetSuggestionLists: s.resetSuggestionLists,
+	updateSuggestions: s.updateSuggestions
 }));
 vi.mock('../../src/studio/mountPreview.ts', () => ({ applyRiderPose: vi.fn() }));
 vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
@@ -126,6 +148,7 @@ vi.mock('../../src/studio/report.svelte.ts', () => ({
 	jobProblem: () => ({}),
 	problemReport: () => ({ title: 't', problem: 'p', environment: 'e', details: 'd' })
 }));
+vi.mock('../../src/studio/shownProblems.ts', () => ({ recentProblems: () => s.recentProblems }));
 vi.mock('../../src/studio/wardrobeVisibility.svelte.ts', () => ({
 	demoItemsShown: () => false,
 	setDemoItemsShown: () => true,
@@ -197,7 +220,8 @@ test('every new tool has a catalog entry and a handler', () => {
 		'reset_preferences',
 		'open_studio',
 		'set_view',
-		'get_problem_report'
+		'get_problem_report',
+		'edit_prompt_suggestions'
 	]) {
 		expect(catalog.some((tool) => tool.name === name)).toBe(true);
 		expect(settingsTools[name]).toBeTypeOf('function');
@@ -279,7 +303,7 @@ test('set_preferences refuses keys outside the allowlist and changes nothing', a
 		'developer.mode',
 		'aiApps.autoApprove',
 		'cloud.sync',
-		'general.language'
+		'folders.export'
 	]) {
 		const error = await refusal(
 			call('set_preferences', { values: { 'general.theme': 'light', [key]: 1 } })
@@ -319,11 +343,53 @@ test('set_preferences applies allowed keys through the Studio setters and checks
 	]);
 });
 
-test('reset_preferences resets only the allowlisted parts of a section', async () => {
+test('reset_preferences resets a section as Settings does, and general also panel auto-hide', async () => {
 	const { data } = await call('reset_preferences', { sections: ['general', 'audio'] });
-	expect(s.setTheme).toHaveBeenCalledWith('dark');
-	expect(s.resetSettings).toHaveBeenCalledExactlyOnceWith('audio');
+	expect(s.resetSettings.mock.calls).toEqual([['general'], ['audio']]);
+	expect(s.setPanel).toHaveBeenCalledWith({ autoHide: true });
 	expect(data).toMatchObject({ reset: ['general', 'audio'], failed: [] });
+});
+
+test('set_preferences changes language, panel and tips through the Studio setters', async () => {
+	await call('set_preferences', {
+		values: {
+			'general.language': 'de',
+			'general.panelSide': 'left',
+			'general.panelAutoHide': false,
+			'tips.showAgain': true
+		}
+	});
+	expect(s.selectLanguage).toHaveBeenCalledWith('de');
+	expect(s.setPanel.mock.calls).toEqual([[{ side: 'left' }], [{ autoHide: false }]]);
+	expect(s.showTipsAgain).toHaveBeenCalledOnce();
+	await call('set_preferences', { values: { 'general.language': 'auto' } });
+	expect(s.selectLanguage).toHaveBeenLastCalledWith(undefined);
+	await expect(call('set_preferences', { values: { 'general.language': 'xx' } })).rejects.toThrow(
+		'auto, en, de'
+	);
+});
+
+test('edit_prompt_suggestions edits one list as the Studio editor does', async () => {
+	const { data } = await call('edit_prompt_suggestions', {
+		list: 'move',
+		action: 'move',
+		id: 'walk',
+		position: 0
+	});
+	expect(s.updateSuggestions).toHaveBeenCalledWith('move', expect.any(Function));
+	expect(data).toMatchObject({ list: 'move', suggestions: [{ id: 'walk' }] });
+	await expect(
+		call('edit_prompt_suggestions', { list: 'move', action: 'move', id: 'walk', position: 1 })
+	).rejects.toThrow('below 1');
+	await expect(
+		call('edit_prompt_suggestions', { list: 'move', action: 'remove', id: 'run' })
+	).rejects.toThrow('No suggestion "run"');
+	await call('edit_prompt_suggestions', { list: 'move', action: 'restore' });
+	expect(s.resetSuggestionLists).toHaveBeenCalledWith(['move']);
+	s.updateSuggestions.mockReturnValueOnce(false);
+	await expect(
+		call('edit_prompt_suggestions', { list: 'move', action: 'add', prompt: 'jumping' })
+	).rejects.toThrow('could not save');
 });
 
 test('open_studio opens only setup screens and takes no credentials', async () => {
@@ -375,6 +441,22 @@ test('set_view shows a frame of the open character in Preview', async () => {
 	await call('set_view', { characterId: 'rig-a', clipId: 'walk' });
 	expect(s.setMode).toHaveBeenCalledWith('preview');
 	s.experience.mode = 'preview';
+});
+
+test('get_problem_report lists the problems Studio showed a Report button for', async () => {
+	s.recentProblems = [{ id: 'p-1', at: 0, problem: {} }];
+	const { data } = await call('get_problem_report');
+	expect(data).toMatchObject({
+		issueUrl: expect.stringContaining('/issues/new?template=problem-report.yml'),
+		recent: [{ problemId: 'p-1', title: 't' }]
+	});
+	expect((await call('get_problem_report', { problemId: 'p-1' })).data).toMatchObject({
+		text: expect.stringContaining('p')
+	});
+	await expect(call('get_problem_report', { problemId: 'p-2' })).rejects.toThrow(
+		'No recent problem'
+	);
+	s.recentProblems = [];
 });
 
 test('get_problem_report needs a failed request', async () => {

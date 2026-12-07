@@ -8,7 +8,11 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: []
 	},
 	{
-		text: 'The user grants AI app access and links project folders, and signs in to GitHub in Studio; open_studio shows them where. connect_pixellab and connect_cloud_sync only start a sign-in the user finishes.',
+		text: 'The user grants AI app access and signs in to GitHub in Studio; open_studio shows them where. connect_pixellab and connect_cloud_sync only start a sign-in the user finishes.',
+		kinds: []
+	},
+	{
+		text: 'Deleting all local work (Settings > Library) is only in Studio, on purpose: it permanently removes the whole library on this device.',
 		kinds: []
 	}
 ];

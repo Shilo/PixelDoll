@@ -1,6 +1,6 @@
 import { unmount, type mount } from 'svelte';
 import { AgentError, checkAbort } from '../studio/automation/contract.ts';
-import { invoke } from './native.ts';
+import { invoke, isDesktop } from './native.ts';
 
 // Limit time spent waiting for a choice independently of archive preparation and writing.
 const PICKER_TIMEOUT_MS = 90_000;
@@ -31,9 +31,11 @@ export async function requestFilePicker<T>(
 				PICKER_TIMEOUT_MS
 			);
 			dialog = mountPrompt(resolve, reject);
-			void invoke('desktop_show').catch(() =>
-				reject(new AgentError('PixelDoll could not show the file selection prompt.', 'failed'))
-			);
+			// A browser tab shows the prompt where it is; Desktop brings its window forward first.
+			if (isDesktop())
+				void invoke('desktop_show').catch(() =>
+					reject(new AgentError('PixelDoll could not show the file selection prompt.', 'failed'))
+				);
 		});
 	} finally {
 		clearTimeout(timer);

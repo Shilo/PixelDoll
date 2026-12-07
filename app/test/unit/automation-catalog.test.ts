@@ -44,11 +44,14 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-const intakeCatalog = catalog.map((tool) =>
-	tool.name === 'create_character'
-		? { ...tool, description: expect.stringContaining('Use referenceZip') }
-		: tool
-);
+// Desktop has one window, so it never lists the browser tab handoff.
+const intakeCatalog = catalog
+	.filter(({ name }) => name !== 'request_tab_handoff')
+	.map((tool) =>
+		tool.name === 'create_character'
+			? { ...tool, description: expect.stringContaining('Use referenceZip') }
+			: tool
+	);
 const folderPublishTools = [
 	'publish_project_folder',
 	'plan_project_folder_publish',

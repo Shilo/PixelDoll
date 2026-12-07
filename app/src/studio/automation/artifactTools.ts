@@ -19,6 +19,7 @@ import {
 	downloadMoveZip,
 	downloadOutfitZip,
 	exportSource,
+	originalGenerationsArchive,
 	type CharacterZipOptions
 } from '../download.svelte.ts';
 import { ALL_CLIPS, ALL_MOVES, ALL_STATES } from '../shareClips.ts';
@@ -364,4 +365,26 @@ export const saveShareMedia: ToolHandler = async (args, signal, _session, client
 		},
 		saved
 	);
+};
+
+/** Settings > Library > Download original generations: every raw PixelLab result still kept on this device. */
+export const exportOriginalGenerations: ToolHandler = async (
+	args,
+	signal,
+	_session,
+	clientName
+) => {
+	const to = await destination(args, { tool: 'export_original_generations' }, signal, clientName);
+	const recovered = await to.recover();
+	if (recovered) return savedResult(to.scope, recovered);
+	await ready(signal);
+	const archive = await originalGenerationsArchive();
+	checkAbort(signal);
+	if (!archive)
+		throw new AgentError(
+			'No original images are kept for the saved characters on this device.',
+			'not_found'
+		);
+	const saved = await to.write({ bytes: archive.bytes, filename: archive.filename, kind: 'zip' });
+	return savedResult({ ...to.scope, notIncluded: archive.without }, saved);
 };

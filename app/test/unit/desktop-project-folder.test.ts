@@ -40,6 +40,10 @@ const studio = vi.hoisted(() => ({
 	recordWritten: vi.fn()
 }));
 const support = vi.hoisted(() => ({ value: 'supported' as string }));
+const prompt = vi.hoisted(() => ({
+	ask: vi.fn(async (_prompt: object, pick: () => Promise<unknown>) => pick())
+}));
+vi.mock('../../src/desktop/folderPrompt.ts', () => ({ askForFolder: prompt.ask }));
 
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	...studio,
@@ -48,7 +52,8 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 		variants
 	}),
 	currentLook: () => ({ items: { ...studio.doc.items }, variants: { ...studio.doc.variants } }),
-	dismissToast: () => (studio.ui.toast = null)
+	dismissToast: () => (studio.ui.toast = null),
+	characterName: () => 'hero'
 }));
 vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
 	openSettings: studio.openSettings
@@ -243,6 +248,9 @@ it('reports unsupported when this browser cannot write folders', async () => {
 		data: { result: 'unsupported' }
 	});
 	await expect(call('get_project_folder')).resolves.toMatchObject({ data: { supported: false } });
+	await expect(
+		call('request_project_folder', { characterId: 'hero', action: 'link', reason: 'Publish' })
+	).resolves.toMatchObject({ data: { result: 'unsupported' } });
 });
 
 it('only acts on the open character it is named for, and on the link it was shown', async () => {
@@ -497,6 +505,26 @@ it('asks the user to reconnect instead of asking the browser for access', async 
 	expect(hero.requestPermission).not.toHaveBeenCalled();
 	expect(hero.create).not.toHaveBeenCalled();
 	expect(hero.disk.text(sprite)).toBeNull();
+});
+
+it('reconnects the linked folder only from the click in the PixelDoll prompt', async () => {
+	const args = { characterId: 'hero', action: 'reconnect', reason: 'Publish the new hat' };
+	const { call, hero } = await agentStudio();
+	prompt.ask.mockImplementation(async (_prompt, pick) => pick());
+	hero.queryPermission.mockResolvedValue('prompt');
+	hero.requestPermission.mockImplementation(async () => {
+		hero.queryPermission.mockResolvedValue('granted');
+		return 'granted';
+	});
+	const { data } = await call('request_project_folder', args);
+	expect(prompt.ask).toHaveBeenCalledWith(
+		expect.objectContaining({ subject: 'hero', reason: 'Publish the new hat' }),
+		expect.any(Function),
+		expect.any(AbortSignal),
+		undefined
+	);
+	expect(hero.requestPermission).toHaveBeenCalledOnce();
+	expect(data).toMatchObject({ result: 'reconnected', linked: true, access: 'granted' });
 });
 
 it('runs its own publish after a running one, never merged with it', async () => {

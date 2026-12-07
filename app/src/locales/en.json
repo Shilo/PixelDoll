@@ -4589,6 +4589,7 @@
 		"artifactChooseLocation": "Choose save location",
 		"artifactRecovery": "This ZIP contains recovered artwork only.",
 		"purposeProvided": "Purpose supplied by the requester",
+		"clearActivityPurpose": "Clear finished jobs from Activity on this device, with their images. Their cost records are deleted; running work and jobs that drafts still use stay.",
 		"generationPurpose": {
 			"setup": "Set up the rig for “{character}”",
 			"character": "Create character “{character}”",

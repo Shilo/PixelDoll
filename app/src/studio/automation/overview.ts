@@ -79,7 +79,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, delete), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues'
 		}),
 		...(has('set_preferences') && {
-			settings: `get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, audio, prompt suggestions); reset_preferences undoes them.${has('connect_pixellab') ? ' PixelLab: connect_pixellab asks the user to connect or replace the key in PixelDoll (you never see it); disconnect_pixellab forgets it after their approval.' : ''} AI app access: open_studio, then tell the user`
+			settings: `get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, language, panel, audio, tips); edit_prompt_suggestions; reset_preferences undoes them.${has('connect_pixellab') ? ' PixelLab: connect_pixellab asks the user to connect or replace the key in PixelDoll (you never see it); disconnect_pixellab forgets it after their approval.' : ''} AI app access: open_studio, then tell the user. Updates: get_release_notes -> install_app_update`
 		}),
 		...(has('get_sync_status') && {
 			sync: `get_sync_status (characterId adds its earlier versions)${has('manage_sync') ? ' -> manage_sync sync. Conflicts: resolve_sync_conflict keep this, other or both; earlier version: apply_sync_revision. Deleted in the cloud: list_cloud_recovery -> restore_from_cloud. manage_cloud_copy disconnect, rebuild or delete. Choices that reach other devices need the user to approve them in PixelDoll' : ''}${has('import_cloud_folder') ? '. Downloaded cloud folder ZIPs: import_cloud_folder' : ''}${has('connect_cloud_sync') ? '. Connecting: connect_cloud_sync (the user approves, then signs in in their browser) -> get_activity' : '. Connecting: open_studio cloud'}`
@@ -90,7 +90,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('manage_project_folder') && {
 			folder:
-				'get_project_folder -> plan_project_folder_publish -> publish_project_folder planId. manage_project_folder linkedAt: auto_on or auto_off, keep_conflicts or replace_conflicts, adopt_matching or leave_matching, release_kept, unlink (replace and unlink need the user to approve). Linking or Reconnect: open_studio project-folder'
+				'get_project_folder -> plan_project_folder_publish -> publish_project_folder planId. manage_project_folder linkedAt: auto_on or auto_off, keep_conflicts or replace_conflicts, adopt_matching or leave_matching, release_kept, unlink (replace and unlink need the user to approve). Linking or Reconnect: request_project_folder'
 		}),
 		...(has('set_play_role') && {
 			play: 'set_play_role characterId (alone reads the choices): role with clipId, ridingPose, walkWhileAttacking, waist -> render_frames playRole or mounted true to see it; render_play_sequence mode and steps (walk east, jump, attack) to see it play. set_view shows the user a move, direction, frame or a Play view (mode)'

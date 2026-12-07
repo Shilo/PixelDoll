@@ -25,8 +25,13 @@ const desktopOnly = new Set([
 	'export_direction_version',
 	'export_frames',
 	'replace_frames',
-	'import_cloud_folder'
+	'import_cloud_folder',
+	'export_original_generations',
+	'request_folder_access'
 ]);
+
+/** Desktop has one window, which always runs the generation jobs. */
+const browserOnly = new Set(['request_tab_handoff']);
 
 const sessionControls = new Set([
 	'cancel_operation',
@@ -165,8 +170,9 @@ const desktop = catalog as CatalogTool[];
 const assistant = desktop.filter(({ name }) => !desktopOnly.has(name)).map(withoutNativeDelivery);
 // Browser and WebMCP callers have no trusted conversation ID. WebMCP asks inside each paid call.
 const browser = index(assistant.filter(({ name }) => !needsSession.has(name)));
+const everyTool = index(desktop);
 const catalogByTransport = {
-	desktop: index(desktop),
+	desktop: index(desktop.filter(({ name }) => !browserOnly.has(name))),
 	assistant: index(assistant),
 	webmcp: index(
 		assistant
@@ -205,7 +211,8 @@ const savedFiles = new Set([
 	'export_item',
 	'export_move',
 	'export_frames',
-	'export_direction_version'
+	'export_direction_version',
+	'export_original_generations'
 ]);
 
 /** A saved-file tool offering only the deliveries this connection has, and requestId only with folder replay. */
@@ -250,6 +257,7 @@ function desktopTools(
 	return desktop
 		.filter(
 			({ name }) =>
+				!browserOnly.has(name) &&
 				canDiscover(name, nativeImport) &&
 				// Only a shell that takes the sign-in back from the browser can finish it.
 				(signIn || name !== 'connect_cloud_sync') &&
@@ -346,14 +354,14 @@ export function listTools(
 
 /** Argument names a tool accepts on any transport. */
 export function toolInputProperties(name: string): Set<string> {
-	return new Set(Object.keys(catalogByTransport.desktop.get(name)?.inputSchema.properties ?? {}));
+	return new Set(Object.keys(everyTool.get(name)?.inputSchema.properties ?? {}));
 }
 
 export function assertToolSupported(transport: ToolTransport, name: string, args?: unknown) {
 	const tool = catalogByTransport[transport].get(name);
 	// Existing desktop clients may call this by name. The handler supplies the fallback and next step.
 	if (!tool || (transport !== 'desktop' && !canDiscover(name))) {
-		if (catalogByTransport.desktop.has(name))
+		if (everyTool.has(name))
 			throw new AgentError(`"${name}" is unavailable on this connection.`, 'unsupported');
 		throw new AgentError(`No tool "${name}". Use tool discovery for the list.`, 'not_found');
 	}
@@ -368,6 +376,8 @@ export function isListed(transport: ToolTransport, name: string) {
 
 function missingReason(transport: ToolTransport, name: string) {
 	if (desktopOnly.has(name) && transport !== 'desktop') return 'Needs PixelDoll Desktop.';
+	if (browserOnly.has(name) && transport === 'desktop')
+		return 'Desktop has one window, which always runs the jobs.';
 	if (transport === 'webmcp' && sessionControls.has(name))
 		return 'Not offered here. PixelDoll asks the user to approve each paid call instead.';
 	if (transport === 'browser' && needsSession.has(name))

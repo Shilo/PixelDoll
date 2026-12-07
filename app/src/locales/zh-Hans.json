@@ -4474,6 +4474,7 @@
 		"artifactChooseLocation": "选择保存位置",
 		"artifactRecovery": "此 ZIP 文件只包含恢复的图像。",
 		"purposeProvided": "请求方提供的用途",
+		"clearActivityPurpose": "清除此设备上“活动”中已完成的任务及其图片。它们的费用记录会被删除；正在运行的工作和草稿仍在使用的任务会保留。",
 		"generationPurpose": {
 			"setup": "为“{character}”设置骨骼",
 			"character": "创建角色“{character}”",

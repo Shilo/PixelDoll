@@ -441,6 +441,47 @@
 		}
 	},
 	{
+		"name": "clear_activity",
+		"title": "Clear finished Activity",
+		"description": "Activity's Clear finished: delete finished job records (the cost history) and their images on this device; running work and jobs drafts use stay. Only when the user asks; they approve it in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
+		"name": "request_tab_handoff",
+		"title": "Run jobs in this tab",
+		"description": "When get_account_status tabRole is follower: ask the tab running generation jobs to hand them over, as a paid click here does. Returns role leader; a busy tab hands over after its jobs.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive"
+			}
+		}
+	},
+	{
 		"name": "open_character",
 		"title": "Open character",
 		"description": "Show a character in the Studio. Tools that edit (set_outfit, set_color, outfits, undo, create_item) work on the open character.",
@@ -3122,7 +3163,7 @@
 	{
 		"name": "manage_project_folder",
 		"title": "Manage linked project folder",
-		"description": "For the link from get_project_folder: auto_on or auto_off (publish on save), keep_conflicts, replace_conflicts, adopt_matching or leave_matching (matchingFiles), release_kept, unlink. Replace and unlink need the user's approval. Linking: open_studio project-folder.",
+		"description": "For the link from get_project_folder: auto_on or auto_off (publish on save), keep_conflicts, replace_conflicts, adopt_matching or leave_matching (matchingFiles), release_kept, unlink. Replace and unlink need the user's approval. Linking or Reconnect: request_project_folder.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "linkedAt", "action"],
@@ -3161,6 +3202,80 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
+		"name": "request_project_folder",
+		"title": "Ask the user for a project folder",
+		"description": "Ask the user to link a game folder for the open character (link; uses export.engine) or allow its folder again (reconnect). PixelDoll names you and your reason; the user's click opens the picker. Returns get_project_folder's fields and result linked, reconnected, unchanged or unsupported (no folder access in this browser).",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "action", "reason"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Saved character ID from list_characters.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"action": {
+					"type": "string",
+					"enum": ["link", "reconnect"],
+					"description": "link or reconnect."
+				},
+				"reason": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300,
+					"description": "One sentence PixelDoll shows the user: why you need it."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
+		"name": "request_folder_access",
+		"title": "Ask the user for an AI app folder",
+		"description": "Desktop only. Ask the user to choose the export folder (new files saved there), intake folder (ZIPs and PNGs you read) or backup folder. PixelDoll names you and your reason; the user picks. Returns result granted or not_granted and the folder name.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["kind", "reason"],
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": ["export", "intake", "backup"],
+					"description": "Which folder."
+				},
+				"reason": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 300,
+					"description": "One sentence PixelDoll shows the user: why you need it."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
 			"openWorldHint": false,
 			"desktop": {
 				"timeout": "interactive",
@@ -3610,6 +3725,40 @@
 			"untrustedContentHint": true,
 			"destructiveHint": false,
 			"openWorldHint": false
+		}
+	},
+	{
+		"name": "export_original_generations",
+		"title": "Save original generations",
+		"description": "Desktop only. Save Settings > Library's original generations ZIP: raw PixelLab results for saved characters, with their requests. notIncluded counts ones no longer kept. Complete only when delivery is verified.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"delivery": {
+					"type": "string",
+					"enum": ["folder", "picker"],
+					"description": "Omit for the approved export folder when listed, else the picker."
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Fresh UUID v4 for folder delivery; repeat the same arguments and id to recover a lost reply.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "pickerDelivery",
+				"clientName": true
+			}
 		}
 	},
 	{
@@ -5230,7 +5379,7 @@
 	{
 		"name": "set_preferences",
 		"title": "Set preferences",
-		"description": "Change Studio settings by key from get_preferences, such as {\"moves.model\":\"v3\",\"export.engine\":\"godot\",\"general.theme\":\"light\"}. Also promptSuggestions.add {list, prompt, title?} and promptSuggestions.remove {list, id}. Only when the user asks. Credentials, AI app access, spending, folders, Cloud Sync and Developer mode are refused.",
+		"description": "Change Studio settings by key from get_preferences, such as {\"moves.model\":\"v3\",\"export.engine\":\"godot\",\"general.language\":\"auto\",\"general.panelSide\":\"left\"}. \"tips.showAgain\": true shows the tips again. Only when the user asks. Credentials, AI app access, spending, folders, Cloud Sync and Developer mode are refused.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["values"],
@@ -5292,9 +5441,75 @@
 		}
 	},
 	{
+		"name": "edit_prompt_suggestions",
+		"title": "Edit prompt suggestions",
+		"description": "Studio's prompt suggestions editor for one list (get_preferences promptSuggestions shows them): add, edit (empty restores a built-in text), remove, move to position, restore the list. Only when the user asks.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["list", "action"],
+			"properties": {
+				"list": {
+					"type": "string",
+					"enum": [
+						"character.look",
+						"state.pose",
+						"move",
+						"item.head",
+						"item.hair",
+						"item.arms",
+						"item.legs",
+						"item.feet",
+						"item.back",
+						"item.underwear",
+						"item.waist",
+						"item.neck",
+						"item.shoulders",
+						"item.accessory"
+					],
+					"description": "Which list."
+				},
+				"action": {
+					"type": "string",
+					"enum": ["add", "edit", "remove", "move", "restore"],
+					"description": "What to change."
+				},
+				"id": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "Suggestion id."
+				},
+				"prompt": {
+					"type": "string",
+					"maxLength": 2000,
+					"description": "Suggestion text."
+				},
+				"title": {
+					"type": "string",
+					"maxLength": 80,
+					"description": "Short label."
+				},
+				"position": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 199,
+					"description": "0 is first."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "open_studio",
 		"title": "Open a setup screen",
-		"description": "Open the screen where the user connects PixelLab (pixellab), manages AI app access, spending and folders (ai-apps), connects Cloud Sync (cloud) or links a project folder (project-folder). Only for setup an AI app must never do itself; tell the user what to do there. connect_pixellab asks for PixelLab and waits instead.",
+		"description": "Open the screen where the user connects PixelLab (pixellab), manages AI app access and spending (ai-apps), connects Cloud Sync (cloud) or manages project folders (project-folder). Only for setup an AI app must never do itself; tell the user what to do there. connect_pixellab, connect_cloud_sync, request_project_folder and request_folder_access ask and wait instead.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["screen"],
@@ -5313,6 +5528,58 @@
 			"untrustedContentHint": false,
 			"destructiveHint": false,
 			"openWorldHint": false
+		}
+	},
+	{
+		"name": "get_release_notes",
+		"title": "Get release notes",
+		"description": "What's new in a PixelDoll release (newest when version is omitted), with this app's version, versions to choose from and updateReady (the update install_app_update can install, or null).",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"version": {
+					"type": "string",
+					"pattern": "^\\d+\\.\\d+\\.\\d+$",
+					"maxLength": 20,
+					"description": "Such as 1.4.0."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "install_app_update",
+		"title": "Install an app update",
+		"description": "Only when the user asks. Install the ready update from get_release_notes updateReady: PixelDoll saves and restarts, ending this connection. The user approves it in PixelDoll; refused while work runs.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["version"],
+			"properties": {
+				"version": {
+					"type": "string",
+					"maxLength": 20,
+					"description": "updateReady.version."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	},
 	{
@@ -5450,16 +5717,21 @@
 	{
 		"name": "get_problem_report",
 		"title": "Get a problem report",
-		"description": "The public problem report for a failed PixelLab request, as Studio's Report shows it, with an issue link the user can open.",
+		"description": "The public problem report Studio's Report shows: for a failed PixelLab request (activityId) or a problem Studio showed a Report button for (problemId). With neither, lists recent problems and the general Report a problem link. Only the user files it.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["activityId"],
 			"properties": {
 				"activityId": {
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 200,
 					"description": "A failed request or its activityId from get_activity."
+				},
+				"problemId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "From recent."
 				}
 			},
 			"additionalProperties": false

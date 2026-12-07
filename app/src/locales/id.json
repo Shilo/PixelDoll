@@ -4474,6 +4474,7 @@
 		"artifactChooseLocation": "Pilih lokasi penyimpanan",
 		"artifactRecovery": "ZIP ini hanya berisi gambar yang dipulihkan.",
 		"purposeProvided": "Tujuan yang diberikan oleh pemohon",
+		"clearActivityPurpose": "Hapus pekerjaan yang selesai dari Aktivitas di perangkat ini, beserta gambarnya. Catatan biayanya ikut dihapus; pekerjaan yang berjalan dan pekerjaan yang masih dipakai draf tetap ada.",
 		"generationPurpose": {
 			"setup": "Siapkan rig untuk “{character}”",
 			"character": "Buat karakter “{character}”",
