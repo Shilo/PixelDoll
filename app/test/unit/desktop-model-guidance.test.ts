@@ -48,7 +48,7 @@ test.each<{ kind: Kind; price: Record<string, Json>; models: string[] }>([
 });
 
 test('the instructions point to the overview for everything that is only in Studio', () => {
-	expect(instructions).toMatch(/pixeldoll_overview lists it as studioOnly/);
+	expect(instructions).toMatch(/pixeldoll_overview topic studioOnly lists it/);
 	// The list shrinks as Studio features gain tools; the instructions must still point to it while any remain.
 	expect(STUDIO_ONLY.length).toBeGreaterThan(0);
 });

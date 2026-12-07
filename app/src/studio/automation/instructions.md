@@ -6,5 +6,5 @@ Take IDs from results. Never invent them. Call open_character before editing; co
 render_frames is free, also for the demo. Front = south, back = north, left = west, right = east. Omit clipId for Standing where supported.
 Review drafts with inspect_item and Moves with render_frames review true. Describe only images you can see. Accept only if imageDelivery.status is delivered. If partial, fetch nextImageIndex; if omitted, ask the user to look in Studio. Trash is recoverable. Delete is permanent. Generations stay spent.
 Only delivery verified is complete; for started, tell the user to check downloads.
-Follow next, nextAction and stopAction. Some work is Studio-only; pixeldoll_overview lists it as studioOnly. Tell the user where to do it.
+Follow next, nextAction and stopAction. Some work is Studio-only; pixeldoll_overview topic studioOnly lists it. Tell the user where to do it.
 On needs_confirmation, show ask word for word, then wait for the user to answer.

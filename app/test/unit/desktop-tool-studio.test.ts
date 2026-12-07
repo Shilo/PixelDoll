@@ -946,30 +946,37 @@ test.each([
 	});
 });
 
-test('overview reports the current budget without reading generation receipts', async () => {
+test('overview grounds a session in one call: characters, the open character, work and budget', async () => {
 	await openDemoFixture();
 	vi.stubGlobal('__APP_VERSION__', '1.0.0');
 	paidBudget.mockResolvedValue({ active: true, remaining: 2 });
+	paidActivity.mockResolvedValue({
+		agentWork: [{ kind: 'item', activityId: 'paid:1', outcome: 'running' }],
+		budget: null
+	});
 	const result = await callTool('pixeldoll_overview', {}, new AbortController().signal, 'desktop');
 	expect(result.data).toMatchObject({
 		transport: 'desktop',
-		openCharacter: { id: doc.id, editable: false },
+		openCharacter: { id: doc.id, editable: false, slots: expect.arrayContaining(['head']) },
+		characters: expect.any(Array),
+		work: { running: 1 },
 		budget: { active: true, remaining: 2 },
-		topics: expect.arrayContaining(['dress', 'recolor', 'guide']),
 		recipes: { dress: 'Make, wear and pose equipment.' },
-		studioOnly: studioOnlyFor(),
-		next: [{ tool: 'list_characters' }, { tool: 'create_character', args: {} }]
+		next: [{ tool: 'create_character', args: {} }]
 	});
 	expect(paidBudget).toHaveBeenCalledExactlyOnceWith('desktop');
-	expect(paidActivity).not.toHaveBeenCalled();
-	expect(result.data).toHaveProperty(
-		'guide',
-		expect.stringContaining('Never re-price to recover or resend an unknown outcome.')
-	);
-	expect(result.data).toHaveProperty(
-		'guide',
-		expect.stringContaining('Accept only with imageDelivery.status delivered.')
-	);
+	// Desktop sends the rules as server instructions, and the rest waits behind a topic.
+	for (const key of ['guide', 'topics', 'studioOnly']) expect(result.data).not.toHaveProperty(key);
+	await expect(
+		callTool('pixeldoll_overview', { topic: 'studioOnly' }, new AbortController().signal)
+	).resolves.toEqual({ data: { studioOnly: studioOnlyFor() } });
+	paidActivity.mockRejectedValueOnce(new Error('damaged receipt'));
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+	await expect(
+		callTool('pixeldoll_overview', {}, new AbortController().signal, 'desktop')
+	).resolves.toMatchObject({
+		data: { work: { unavailable: expect.stringContaining('get_activity') } }
+	});
 	const signal = new AbortController().signal;
 	await expect(callTool('pixeldoll_overview', { topic: 'dress' }, signal)).resolves.toMatchObject({
 		data: {
@@ -2257,4 +2264,16 @@ test('every tool is named by a recipe, the instructions or a next step', () => {
 			interactionsSource
 	);
 	expect(catalog.map(({ name }) => name).filter((name) => !named.has(name))).toEqual([]);
+});
+
+test('the overview topic enum names every recipe and nothing else', () => {
+	const topic = catalog.find(({ name }) => name === 'pixeldoll_overview')!.inputSchema.properties
+		?.topic as { enum: string[] };
+	expect(topic.enum).toEqual([
+		...Object.keys(recipes(() => true, 'folder')),
+		'guide',
+		'tips',
+		'unavailable',
+		'studioOnly'
+	]);
 });

@@ -2,14 +2,41 @@
 	{
 		"name": "pixeldoll_overview",
 		"title": "PixelDoll overview",
-		"description": "Read Studio status and the workflow index. Pass a topic for its full recipe, or guide for shared rules.",
+		"description": "Read status: characters, the open character with slot and item ids, work in progress, budget and the recipe index. Pass topic for one recipe.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
 				"topic": {
 					"type": "string",
-					"maxLength": 40,
-					"description": "A recipe from the index, guide for shared rules, tips for workflow notes, or unavailable for omitted tools."
+					"enum": [
+						"create",
+						"budget",
+						"dress",
+						"animate",
+						"fix",
+						"review",
+						"state",
+						"appearance",
+						"recover",
+						"recolor",
+						"trash",
+						"organize",
+						"settings",
+						"sync",
+						"github",
+						"folder",
+						"play",
+						"pixels",
+						"import",
+						"backup",
+						"capture",
+						"export",
+						"guide",
+						"tips",
+						"unavailable",
+						"studioOnly"
+					],
+					"description": "One recipe, guide for shared rules, tips, unavailable for omitted tools, or studioOnly for work only Studio does."
 				}
 			},
 			"additionalProperties": false

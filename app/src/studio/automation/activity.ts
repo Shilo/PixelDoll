@@ -462,3 +462,24 @@ export const getActivity: ToolHandler = async (args, signal, session) => {
 		} as Json
 	};
 };
+
+const WORK_GROUPS: Record<string, 'running' | 'review' | 'approval' | 'stopped'> = {
+	queued: 'running',
+	running: 'running',
+	review: 'review',
+	waiting_approval: 'approval',
+	stopped: 'stopped',
+	unknown: 'stopped'
+};
+
+/** Work in progress in a few counts, so an agent that lost track (a new session or compaction) sees it in the
+ *  overview. Earlier connections' running work counts too: it must be waited for, never bought again. */
+export async function workSummary(session?: string): Promise<Record<string, Json>> {
+	const state = await activity([], session);
+	const counts: Record<string, number> = {};
+	for (const { outcome } of activityEntries(state, [])) {
+		const group = WORK_GROUPS[String(outcome)];
+		if (group) counts[group] = (counts[group] ?? 0) + 1;
+	}
+	return { ...counts, ...(state.paused && { paused: state.paused }) };
+}

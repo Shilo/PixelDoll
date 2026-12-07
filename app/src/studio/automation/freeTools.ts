@@ -552,15 +552,18 @@ export function categorySummary(m: Project['manifest'], cat: Category, outfit: P
 const CONCISE_ITEMS = 30;
 
 /** The slot ids and saved wardrobe items a summary lists; section categories and items hold the details. */
-function conciseWardrobe(m: Project['manifest']): Record<string, Json> {
+export function conciseWardrobe(
+	m: Project['manifest'],
+	limit = CONCISE_ITEMS
+): Record<string, Json> {
 	const cats = categories(m);
 	const hiddenSlots = cats.filter(({ hidden }) => hidden).map(({ key }) => key);
 	const items = m.items.filter((it) => it.id !== m.rig.baseItem && !it.variantOf);
 	return {
 		slots: cats.filter(({ hidden }) => !hidden).map(({ key }) => key),
 		...(hiddenSlots.length && { hiddenSlots }),
-		items: items.slice(0, CONCISE_ITEMS).map(({ id, name, slot }) => ({ id, name, slot })),
-		...(items.length > CONCISE_ITEMS && { itemsTruncated: true })
+		items: items.slice(0, limit).map(({ id, name, slot }) => ({ id, name, slot })),
+		...(items.length > limit && { itemsTruncated: true })
 	};
 }
 

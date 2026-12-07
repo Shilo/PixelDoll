@@ -6,14 +6,17 @@ import { queue } from '../../lib/pixellab/queue.ts';
 import { accountTier } from '../../lib/pixellab/plans.ts';
 import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
 import { doc, store, view } from '../state.svelte.ts';
-import { ready } from './activity.ts';
+import { ready, workSummary } from './activity.ts';
 import { answersFor } from './callContext.ts';
-import { AgentError, isEditableCharacter, type ToolResult } from './contract.ts';
+import { AgentError, isEditableCharacter, type Json, type ToolResult } from './contract.ts';
+import { conciseWardrobe } from './freeTools.ts';
 import { DIRECTION_WORDS, NEW_CHARACTER, type NextStep } from './next.ts';
 import { studioOnlyFor } from './studioOnly.ts';
 import { isListed, unavailableTools, type ToolTransport } from './toolCatalog.ts';
 
 export const GUIDE = instructions.trim();
+const OVERVIEW_CHARACTERS = 10;
+const OVERVIEW_ITEMS = 10;
 
 export const TIPS: [tool: string, tip: string][] = [
 	[
@@ -148,9 +151,10 @@ export async function overview(
 	await ready(signal);
 	const has = (tool: string) => isListed(transport, tool);
 	const available = recipes(has, delivery);
-	const topics = [...Object.keys(available), 'guide', 'tips', 'unavailable'];
+	const topics = [...Object.keys(available), 'guide', 'tips', 'unavailable', 'studioOnly'];
 	if (topic === 'unavailable') return { data: { unavailableTools: unavailableTools(transport) } };
 	if (topic === 'guide') return { data: { guide: GUIDE } };
+	if (topic === 'studioOnly') return { data: { studioOnly: studioOnlyFor() } };
 	if (topic === 'tips')
 		return { data: { tips: TIPS.filter(([tool]) => has(tool)).map(([, tip]) => tip) } };
 	if (topic !== undefined) {
@@ -161,34 +165,42 @@ export async function overview(
 		throw new AgentError(`Choose a topic: ${topics.join(', ')}.`, 'invalid');
 	}
 	const connected = !!app.key && !app.keyRejected;
+	const manifest = doc.id ? view.project?.manifest : undefined;
+	// The open character's ids, so the first write needs no inspect_character call.
 	const open = doc.id
 		? {
 				id: doc.id,
-				name: view.project?.manifest.name ?? '',
-				editable: isEditableCharacter(doc.id)
+				name: manifest?.name ?? '',
+				editable: isEditableCharacter(doc.id),
+				...(manifest && {
+					moves: manifest.rig.animations.map(({ id }) => id),
+					...conciseWardrobe(manifest, OVERVIEW_ITEMS)
+				})
 			}
 		: null;
-	const next: NextStep[] = open?.editable
-		? [
-				{
-					tool: 'inspect_character',
-					why: 'Read slots, items, moves and directions of the open character.',
-					args: { characterId: open.id }
-				},
-				NEW_CHARACTER
-			]
-		: [{ tool: 'list_characters', why: 'Find a character to work on.' }, NEW_CHARACTER];
+	const characters = store.projects.slice(0, OVERVIEW_CHARACTERS).map(({ id, name }) => ({
+		id,
+		name,
+		editable: isEditableCharacter(id)
+	}));
+	const more = store.projects.length > OVERVIEW_CHARACTERS;
+	const next: NextStep[] = more
+		? [{ tool: 'list_characters', why: 'Page the rest of the characters.' }]
+		: open?.editable
+			? []
+			: [NEW_CHARACTER];
+	// Work in progress is a convenience here: a damaged receipt store must not hide the status, so it points to Activity.
+	const work: Record<string, Json> = await workSummary(session).catch((error: unknown) => {
+		console.warn('PixelDoll could not summarize work in progress for the overview.', error);
+		return { unavailable: 'Call get_activity to see work in progress.' };
+	});
 	return {
 		data: {
 			app: 'PixelDoll',
 			version: __APP_VERSION__,
 			transport,
-			...(transport === 'desktop'
-				? {
-						guide:
-							'Describe only visible images. Accept only with imageDelivery.status delivered. If partial, fetch nextImageIndex; if omitted, ask the user to review in Studio. Recover a lost paid start reply with the same start and requestId. Never re-price to recover or resend an unknown outcome. See topic guide for the full rules.'
-					}
-				: { guide: GUIDE }),
+			// Desktop sends the same rules as MCP server instructions, which stay in context.
+			...(transport !== 'desktop' && { guide: GUIDE }),
 			connection: {
 				connected,
 				tier: accountTier(app.balance),
@@ -203,15 +215,17 @@ export async function overview(
 			// Where the user answers this connection's approvals and folder questions, so the agent can tell them.
 			answers: await answersFor(signal),
 			openCharacter: open,
+			characters,
+			...(more && { characterCount: store.projects.length }),
+			...(Object.keys(work).length && { work }),
 			budget: await (await import('./paid/index.ts')).paidBudget(session),
 			tabRole: queue.role,
-			topics,
-			characters: store.projects.length,
 			recipes: Object.fromEntries(
 				Object.keys(available).map((key) => [key, RECIPE_INDEX[key as keyof typeof RECIPE_INDEX]])
 			),
-			studioOnly: studioOnlyFor(),
-			next: next.filter((step) => has(step.tool)) as unknown as ToolResult['data']
+			...(next.some((step) => has(step.tool)) && {
+				next: next.filter((step) => has(step.tool)) as unknown as ToolResult['data']
+			})
 		}
 	};
 }
