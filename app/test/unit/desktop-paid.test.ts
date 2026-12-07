@@ -2291,6 +2291,47 @@ describe('desktop paid tools', () => {
 		}
 	});
 
+	test('a lost start reply, then a dry run and a start under a new requestId, buys nothing twice', async () => {
+		await approve('client-a');
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				})
+		);
+		const args = { details: 'A green knight' };
+		// The start's reply is lost: the agent never sees its activityId.
+		const lost = await paidTools.create_character(
+			{ ...args, requestId: fixtureId(430) },
+			signal(),
+			'client-a'
+		);
+		try {
+			const { activityId } = lost.data as { activityId: string };
+			const { data: dry } = await paidTools.create_character(
+				{ ...args, dryRun: true },
+				signal(),
+				'client-a'
+			);
+			expect(dry).toMatchObject({ existingActivityId: activityId });
+			const quote = (dry as { quote?: string }).quote;
+			const { data: again } = await paidTools.create_character(
+				{ ...args, requestId: fixtureId(431), ...(quote && { expectedQuote: quote }) },
+				signal(),
+				'client-a'
+			);
+			expect(again).toMatchObject({
+				started: false,
+				status: 'already_started',
+				existingActivityId: activityId
+			});
+			expect(fixture.start).toHaveBeenCalledOnce();
+		} finally {
+			finish();
+		}
+	});
+
 	test('a changed default after the dry run returns a fresh quote without reserving or sending', async () => {
 		await approve();
 		vi.mocked(authorizePaidScope).mockClear();

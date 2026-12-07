@@ -1399,7 +1399,8 @@ async function startedEarlier(fingerprint: string, owner: string) {
 				existingActivityId: current.activityId,
 				pendingReceipt,
 				status: 'already_finished',
-				nextAction: ALREADY_FINISHED
+				nextAction: ALREADY_FINISHED,
+				own: row.owner === owner
 			};
 		const replays = !!row.requestId && (row.owner === owner || row.replayByRequestId === true);
 		return {
@@ -1407,7 +1408,8 @@ async function startedEarlier(fingerprint: string, owner: string) {
 			pendingReceipt,
 			...(replays && { requestId: row.requestId }),
 			status: 'already_started',
-			nextAction: ALREADY_STARTED
+			nextAction: ALREADY_STARTED,
+			own: row.owner === owner
 		};
 	}
 	return undefined;
@@ -1640,7 +1642,10 @@ function handler(
 			throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
 		// A client that lost a start reply and prices the same request again must follow that start, not buy it twice.
 		const earlierStart = await startedEarlier(fingerprint, owner);
-		const { status: duplicateStatus, ...pending } = earlierStart ?? {};
+		const { status: duplicateStatus, own, ...pending } = earlierStart ?? { own: false };
+		// This connection's own identical start is still running, so its reply was likely lost: only replaying its
+		// requestId follows it. A quote would let a new requestId buy it again; a second copy waits until it finishes.
+		const ownRunning = duplicateStatus === 'already_started' && own === true;
 		checkAbort(signal);
 		const revision = getKeyRevision();
 		const result = await prepare(args, signal);
@@ -1678,7 +1683,7 @@ function handler(
 				data: {
 					started: false,
 					dryRun: true,
-					...price,
+					...(ownRunning ? estimate : price),
 					...pending,
 					...(duplicateStatus !== 'already_started' && { requestId: crypto.randomUUID() }),
 					...(!singleUse && { budget }),
@@ -1695,7 +1700,7 @@ function handler(
 			}
 		}
 		const reviewed = args.expectedQuote === quote;
-		if (duplicateStatus && !reviewed)
+		if (duplicateStatus && (!reviewed || ownRunning))
 			return { data: { ...estimate, started: false, status: duplicateStatus, ...pending } };
 		const refused = priceRefusal(args, price, plan.maximum, scope);
 		if (refused) return refused;
