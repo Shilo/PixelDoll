@@ -4,10 +4,6 @@ import type { Kind } from './paid/ledger.ts';
 
 export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = [
 	{
-		text: 'Hand edits of frames are only in Studio: individual pixels (for example one eye), frame offsets, joints, and the character’s directions and mirrors. pose_equipment fix repairs or redraws a whole saved item layer on a move; it cannot change the body or single pixels.',
-		kinds: ['item', 'move', 'equipment']
-	},
-	{
 		text: 'Editing the base body’s appearance (for example redrawing it in underwear) is only in Studio.',
 		kinds: ['state']
 	},

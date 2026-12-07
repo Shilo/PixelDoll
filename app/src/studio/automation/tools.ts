@@ -47,6 +47,17 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'accept_item_issues':
 		case 'randomize_look':
 			return import('./wardrobeTools.ts').then(({ wardrobeTools }) => wardrobeTools[name]);
+		case 'adjust_frame':
+		case 'edit_character_directions':
+		case 'export_direction_version':
+		case 'export_frames':
+		case 'replace_frames':
+		case 'restore_frames':
+		case 'read_frame_pixels':
+		case 'edit_frame_pixels':
+		case 'edit_rig_joints':
+		case 'mark_body_fit_compatible':
+			return import('./frameTools.ts').then(({ frameTools }) => frameTools[name]);
 		case 'list_shared_items':
 		case 'preview_shared_item':
 		case 'keep_shared_item':

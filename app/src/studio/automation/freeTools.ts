@@ -247,7 +247,7 @@ function historyStepId(stack: typeof doc.undo) {
 	return id;
 }
 
-function historyStep(stack: typeof doc.undo) {
+export function historyStep(stack: typeof doc.undo) {
 	const next = stack.at(-1);
 	return next ? { stepId: historyStepId(stack), label: displayMessage(next.label) } : null;
 }

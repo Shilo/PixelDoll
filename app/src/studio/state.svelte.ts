@@ -4402,8 +4402,9 @@ export async function matchStateColors(anim: string, name: string, { rethrow = f
 		return false;
 	}
 }
-/** Restore every edited frame of an item, as one history step. */
-export async function restoreFrames(projectId: string, itemId: string) {
+/** Restore every edited frame of an item, as one history step. Returns how many frames it restored; `rethrow` throws a
+ *  failure instead of showing it, for a caller that reports it. */
+export async function restoreFrames(projectId: string, itemId: string, { rethrow = false } = {}) {
 	const request = openRequest;
 	try {
 		await flushSave();
@@ -4417,12 +4418,15 @@ export async function restoreFrames(projectId: string, itemId: string) {
 		);
 		await refreshSaved(projectId, request);
 		if (step) toast(message('fixFrames.restored', { count }), { tone: 'success' });
+		return count;
 	} catch (error) {
+		if (rethrow) throw error;
 		console.error('fix frames', error);
 		toast(errorTranslation(error) ?? message('fixFrames.errors.saveFailed'), {
 			tone: 'danger',
 			error
 		});
+		return 0;
 	}
 }
 

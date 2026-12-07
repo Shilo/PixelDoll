@@ -3963,5 +3963,703 @@
 			"destructiveHint": true,
 			"openWorldHint": false
 		}
+	},
+	{
+		"name": "adjust_frame",
+		"title": "Adjust the frame",
+		"description": "Free; undoable. Studio's Adjust frame: resize the frame, move all art (offsetY, negative is up) or trim spare room. dryRun returns cuts and revision; repeat with expectedRevision, and acceptCrop true only if cuts is not empty and the user agreed.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"size": {
+					"type": "integer",
+					"description": "New square frame size in pixels.",
+					"minimum": 32,
+					"maximum": 256
+				},
+				"offsetY": {
+					"type": "integer",
+					"description": "Pixels to move the art down (negative: up).",
+					"minimum": -256,
+					"maximum": 256
+				},
+				"trim": {
+					"type": "boolean",
+					"description": "Shrink to the tightest frame instead."
+				},
+				"dryRun": {
+					"type": "boolean",
+					"description": "Return the review and revision without saving."
+				},
+				"expectedRevision": {
+					"type": "string",
+					"description": "The revision of your last read or dry run.",
+					"minLength": 1,
+					"maxLength": 64
+				},
+				"acceptCrop": {
+					"type": "boolean",
+					"description": "The user agreed to the cuts."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "edit_character_directions",
+		"title": "Edit directions",
+		"description": "Free; undoable. Studio's Directions: every direction to keep; mirrored ones mirror their partner. dryRun returns removed, nowMirrored, fits (refits for items losing a standing view) and revision; repeat with expectedRevision, chosen fits, and confirmRemoval true if the user agreed to lose drawn art.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "directions"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"directions": {
+					"type": "array",
+					"description": "Every direction to keep.",
+					"minItems": 1,
+					"maxItems": 8,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
+					}
+				},
+				"mirrored": {
+					"type": "array",
+					"description": "Directions to mirror from their partner.",
+					"maxItems": 4,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"enum": [
+							"south",
+							"south-east",
+							"east",
+							"north-east",
+							"north",
+							"north-west",
+							"west",
+							"south-west"
+						]
+					}
+				},
+				"fits": {
+					"type": "array",
+					"description": "Fit ids from the dry run to apply.",
+					"maxItems": 64,
+					"items": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"dryRun": {
+					"type": "boolean",
+					"description": "Return the review and revision without saving."
+				},
+				"expectedRevision": {
+					"type": "string",
+					"description": "The revision of your last read or dry run.",
+					"minLength": 1,
+					"maxLength": 64
+				},
+				"confirmRemoval": {
+					"type": "boolean",
+					"description": "The user agreed to lose that artwork."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "export_direction_version",
+		"title": "Save earlier directions",
+		"description": "Desktop only. Save a character ZIP of directions kept before a change (edit_character_directions earlierVersions).",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "versionId", "delivery"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"versionId": {
+					"type": "string",
+					"description": "An earlierVersions entry.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"delivery": {
+					"type": "string",
+					"description": "Omit for the approved export folder; picker only when the user asks.",
+					"enum": ["folder", "picker"]
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": {
+				"timeout": "pickerDelivery",
+				"clientName": true
+			},
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "export_frames",
+		"title": "Save frames as PNG",
+		"description": "Desktop only. A ZIP of one PNG per layer of an item or the body in one clip (rows directions, columns frames). Edit it keeping sizes and names, put the ZIP in the approved import folder, then replace_frames.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "delivery"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Omit for the body.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Omit for the standing pose.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"delivery": {
+					"type": "string",
+					"description": "Omit for the approved export folder; picker only when the user asks.",
+					"enum": ["folder", "picker"]
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": {
+				"timeout": "pickerDelivery",
+				"clientName": true
+			},
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "replace_frames",
+		"title": "Replace frames from PNG",
+		"description": "Desktop only. Free; undoable. Import an edited export_frames ZIP. dryRun returns changed frames, notes, archiveSha256 and revision; repeat with both.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "fileName"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Omit for the body.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Omit for the standing pose.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"fileName": {
+					"type": "string",
+					"minLength": 5,
+					"maxLength": 255,
+					"description": "ZIP in the approved import folder."
+				},
+				"archiveSha256": {
+					"type": "string",
+					"description": "The checksum the dry run returned.",
+					"minLength": 64,
+					"maxLength": 64
+				},
+				"dryRun": {
+					"type": "boolean",
+					"description": "Return the review and revision without saving."
+				},
+				"expectedRevision": {
+					"type": "string",
+					"description": "The revision of your last read or dry run.",
+					"minLength": 1,
+					"maxLength": 64
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "restore_frames",
+		"title": "Restore original frames",
+		"description": "Free; undoable. Undo every hand edit of the frames of an item or the body.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Omit for the body.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "read_frame_pixels",
+		"title": "Read frame pixels",
+		"description": "One frame layer as rows, one character per pixel from region x, y (default the opaque box); key maps characters to colors, '.' is transparent. Also palette, editable, body joints in px and revision.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "direction"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Omit for the body.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Omit for the standing pose.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"direction": {
+					"type": "string",
+					"description": "Facing.",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					]
+				},
+				"frame": {
+					"type": "integer",
+					"description": "Saved frame (cell) number, as render_frames numbers it.",
+					"minimum": 0,
+					"maximum": 63
+				},
+				"layer": {
+					"type": "string",
+					"description": "main, fg or bg.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"region": {
+					"type": "object",
+					"description": "Area to read (default: the opaque box).",
+					"required": ["x", "y", "w", "h"],
+					"properties": {
+						"x": {
+							"type": "integer",
+							"description": "Left, in pixels.",
+							"minimum": 0
+						},
+						"y": {
+							"type": "integer",
+							"description": "Top, in pixels.",
+							"minimum": 0
+						},
+						"w": {
+							"type": "integer",
+							"description": "Width.",
+							"minimum": 1
+						},
+						"h": {
+							"type": "integer",
+							"description": "Height.",
+							"minimum": 1
+						}
+					},
+					"additionalProperties": false
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "edit_frame_pixels",
+		"title": "Edit frame pixels",
+		"description": "Free; one undo step. Image editor on one frame layer, in layer px: pixels sets rectangles (w, h default 1) to a palette color or transparent; shift moves the layer, also in frames. Then render_frames.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "direction", "expectedRevision"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Omit for the body.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Omit for the standing pose.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"direction": {
+					"type": "string",
+					"description": "Facing.",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					]
+				},
+				"frame": {
+					"type": "integer",
+					"description": "Saved frame (cell) number, as render_frames numbers it.",
+					"minimum": 0,
+					"maximum": 63
+				},
+				"layer": {
+					"type": "string",
+					"description": "main, fg or bg.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"expectedRevision": {
+					"type": "string",
+					"description": "The revision of your last read or dry run.",
+					"minLength": 1,
+					"maxLength": 64
+				},
+				"pixels": {
+					"type": "array",
+					"description": "Rectangles to paint.",
+					"minItems": 1,
+					"maxItems": 256,
+					"items": {
+						"type": "object",
+						"required": ["x", "y", "color"],
+						"properties": {
+							"x": {
+								"type": "integer",
+								"description": "Left, in pixels.",
+								"minimum": 0
+							},
+							"y": {
+								"type": "integer",
+								"description": "Top, in pixels.",
+								"minimum": 0
+							},
+							"w": {
+								"type": "integer",
+								"description": "Width (default 1).",
+								"minimum": 1
+							},
+							"h": {
+								"type": "integer",
+								"description": "Height (default 1).",
+								"minimum": 1
+							},
+							"color": {
+								"type": "string",
+								"description": "#rrggbb or transparent.",
+								"pattern": "^(#[0-9a-fA-F]{6}|transparent)$"
+							}
+						},
+						"additionalProperties": false
+					}
+				},
+				"shift": {
+					"type": "object",
+					"description": "Move the layer by whole pixels.",
+					"required": ["dx", "dy"],
+					"properties": {
+						"dx": {
+							"type": "integer",
+							"description": "Pixels right (negative: left).",
+							"minimum": -64,
+							"maximum": 64
+						},
+						"dy": {
+							"type": "integer",
+							"description": "Pixels down (negative: up).",
+							"minimum": -64,
+							"maximum": 64
+						},
+						"frames": {
+							"type": "array",
+							"description": "More frames of this clip to shift the same way.",
+							"maxItems": 64,
+							"uniqueItems": true,
+							"items": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 63
+							}
+						}
+					},
+					"additionalProperties": false
+				},
+				"allowNewColors": {
+					"type": "boolean",
+					"description": "Only if the user asked for a new color."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "edit_rig_joints",
+		"title": "Move body joints",
+		"description": "Free; one undo step. Joints tool: place body joints of one frame at frame px (see read_frame_pixels joints). Items follow joints.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "direction", "joints", "expectedRevision"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Omit for the standing pose.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"direction": {
+					"type": "string",
+					"description": "Facing.",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					]
+				},
+				"frame": {
+					"type": "integer",
+					"description": "Saved frame (cell) number, as render_frames numbers it.",
+					"minimum": 0,
+					"maximum": 63
+				},
+				"expectedRevision": {
+					"type": "string",
+					"description": "The revision of your last read or dry run.",
+					"minLength": 1,
+					"maxLength": 64
+				},
+				"joints": {
+					"type": "array",
+					"description": "Joints to move, in frame pixels.",
+					"minItems": 1,
+					"maxItems": 18,
+					"items": {
+						"type": "object",
+						"required": ["joint", "x", "y"],
+						"properties": {
+							"joint": {
+								"type": "string",
+								"description": "Joint label.",
+								"minLength": 1,
+								"maxLength": 40
+							},
+							"x": {
+								"type": "number",
+								"description": "Frame x in pixels.",
+								"minimum": 0
+							},
+							"y": {
+								"type": "number",
+								"description": "Frame y in pixels.",
+								"minimum": 0
+							}
+						},
+						"additionalProperties": false
+					}
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "mark_body_fit_compatible",
+		"title": "Confirm a body fit",
+		"description": "Free; undoable. Body fitting review's Compatible: after a body edit, confirm an item still fits a pending frame. dryRun shows it; not_found lists pending frames.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "itemId", "clipId", "direction", "frame"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the open character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item id.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"description": "Move or State id.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"direction": {
+					"type": "string",
+					"description": "Facing.",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					]
+				},
+				"frame": {
+					"type": "integer",
+					"description": "Saved frame (cell) number, as render_frames numbers it.",
+					"minimum": 0,
+					"maximum": 63
+				},
+				"dryRun": {
+					"type": "boolean",
+					"description": "Return the fit preview without saving."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
 	}
 ]
