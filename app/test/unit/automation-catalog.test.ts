@@ -767,3 +767,20 @@ test('a refusal leaves callTool with the default next step for its code, filtere
 		callTool('export_character', { delivery: 'download' }, signal, 'native', 'MCP', 'desktop')
 	).rejects.toMatchObject({ next: own });
 });
+
+test('render_play_sequence offers a GIF only where a verified save can take it', () => {
+	const schema = (tools: ReturnType<typeof listTools>) =>
+		tools.find(({ name }) => name === 'render_play_sequence')!.inputSchema.properties!;
+	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
+		const properties = schema(listTools(transport));
+		expect(properties.output?.enum).toEqual(['frames']);
+		expect(properties).not.toHaveProperty('delivery');
+		expect(properties).not.toHaveProperty('requestId');
+	}
+	// Desktop without a picker or approved folder still renders frames.
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } }, isSecureContext: true });
+	expect(schema(listTools('desktop')).output?.enum).toEqual(['frames']);
+	const folder = schema(listTools('desktop', true));
+	expect(folder.output?.enum).toEqual(['frames', 'gif']);
+	expect(folder.delivery?.enum).toEqual(['folder']);
+});

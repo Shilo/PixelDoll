@@ -4,7 +4,7 @@ import type { Kind } from './paid/ledger.ts';
 
 export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = [
 	{
-		text: 'Controlling the character live in Play is only in Studio. render_frames playRole and mounted show what Play plays.',
+		text: 'Steering the character in real time in Play is only in Studio. render_play_sequence shows any scripted sequence.',
 		kinds: []
 	},
 	{

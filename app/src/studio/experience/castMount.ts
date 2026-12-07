@@ -9,12 +9,13 @@ import { characterFacts } from '../model.ts';
 import { characterBodySize, previewBounds, standingFrame } from './bounds.ts';
 import { splitMountedRider } from './mountLegs.ts';
 import { mountPlacement } from './mountPlacement.ts';
-import { mountedLayers, placeRider } from './mounts.ts';
+import { mountedLayers, placeRider, type MountView } from './mounts.ts';
 import {
 	advancePlayback,
 	buildPresentation,
 	renderPresentation,
-	resolveLive
+	resolveLive,
+	type RenderedPresentation
 } from './presentation.ts';
 import { activeRiderPose, legsKept } from './riderPose.ts';
 import { currentLiveClips } from './liveViews.ts';
@@ -64,32 +65,45 @@ export function mountedRider(
 	const cell = advancePlayback(p, undefined, 0).cell;
 	const result = renderPresentation(assets, items, p, cell);
 	if (!result.image) return null;
-	const legs = legsKept(project.manifest, p.clip) ? 'none' : experience.mountLegs;
-	const rider = splitMountedRider(
-		project,
-		result.image,
-		result.frame,
-		p.clip,
-		p.direction,
-		result.composition,
-		legs
-	);
-	const pose = place.view.frames[0];
-	const at = placeRider(place.ground, place.contact, pose);
-	const l = Math.min(at.mount.x, at.rider.x),
-		t = Math.min(at.mount.y, at.rider.y);
-	const image = makeImg(
-		Math.max(at.mount.x + pose.back.w, at.rider.x + rider.image.w) - l,
-		Math.max(at.mount.y + pose.back.h, at.rider.y + rider.image.h) - t
-	);
-	for (const layer of mountedLayers(pose, at, rider.image, rider.behind))
-		over(image, layer.image, layer.x - l, layer.y - t);
 	return {
-		image,
-		ground: { x: place.ground.x - l, y: place.ground.y - t },
+		...rideImage(project, place, result, result.image, p.clip, p.direction, 0),
 		clip: p.clip,
 		direction: p.direction
 	};
+}
+
+/** The rider drawn as `image` (result's) on the test mount at gait frame `pose`, leg-cut and layered as on stage.
+ *  `ground` is the standing ground in the image. */
+export function rideImage(
+	project: Project,
+	place: { view: MountView; ground: { x: number; y: number }; contact: { x: number; y: number } },
+	result: RenderedPresentation,
+	image: Img,
+	clip: string,
+	direction: DirectionName,
+	pose: number
+) {
+	const legs = legsKept(project.manifest, clip) ? 'none' : experience.mountLegs;
+	const rider = splitMountedRider(
+		project,
+		image,
+		result.frame,
+		clip,
+		direction,
+		result.composition,
+		legs
+	);
+	const frame = place.view.frames[pose];
+	const at = placeRider(place.ground, place.contact, frame);
+	const l = Math.min(at.mount.x, at.rider.x),
+		t = Math.min(at.mount.y, at.rider.y);
+	const out = makeImg(
+		Math.max(at.mount.x + frame.back.w, at.rider.x + rider.image.w) - l,
+		Math.max(at.mount.y + frame.back.h, at.rider.y + rider.image.h) - t
+	);
+	for (const layer of mountedLayers(frame, at, rider.image, rider.behind))
+		over(out, layer.image, layer.x - l, layer.y - t);
+	return { image: out, ground: { x: place.ground.x - l, y: place.ground.y - t } };
 }
 
 /**

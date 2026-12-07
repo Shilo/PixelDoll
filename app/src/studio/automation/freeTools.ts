@@ -137,7 +137,7 @@ interface Look {
 	outfit: Preset['items'];
 	variants: Preset['variants'];
 }
-async function look(characterId: unknown, signal: AbortSignal): Promise<Look> {
+export async function look(characterId: unknown, signal: AbortSignal): Promise<Look> {
 	await ready(signal);
 	const id = typeof characterId === 'string' && characterId ? characterId : doc.id;
 	if (id === doc.id) {

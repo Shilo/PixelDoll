@@ -112,7 +112,7 @@ export async function destination(
 
 type Destination = Awaited<ReturnType<typeof destination>>;
 
-function savedResult(scope: Record<string, Json>, receipt: Saved): ToolResult {
+export function savedResult(scope: Record<string, Json>, receipt: Saved): ToolResult {
 	const { recovery, ...rest } = receipt;
 	return {
 		data: {

@@ -1,12 +1,6 @@
 // The only Cloud Sync code in the startup bundle: decide whether to load the rest (client.ts) at all, and clear Cloud
 // Sync's own data with Delete local work.
-import {
-	DESKTOP_SIGN_IN_EVENT,
-	desktopSignInSupported,
-	invoke,
-	isDesktop,
-	listenDesktop
-} from '../../desktop/native.ts';
+import { isDesktop } from '../renderer.ts';
 
 /** Sync's own IndexedDB database (core/store.ts). */
 export const SYNC_DATABASE = 'pixeldoll-sync';
@@ -35,7 +29,10 @@ export const returnedFromSignIn = signInCallback();
 
 /** Desktop: the shell keeps a sign-in that came back through pixeldoll://oauth until Studio takes it, at startup (the
  *  link launched the app) or when the shell announces it. */
-function followDesktopSignIn() {
+async function followDesktopSignIn() {
+	// Loaded only on Desktop, so the startup bundle and this module's other readers stay free of the shell bridge.
+	const { DESKTOP_SIGN_IN_EVENT, desktopSignInSupported, invoke, listenDesktop } =
+		await import('../../desktop/native.ts');
 	const take = () =>
 		desktopSignInSupported()
 			.then((supported) =>
@@ -53,7 +50,10 @@ function followDesktopSignIn() {
 
 /** Load Cloud Sync after first paint and follow a connection made in another tab. */
 export function startCloudSync() {
-	if (isDesktop()) followDesktopSignIn();
+	if (isDesktop())
+		followDesktopSignIn().catch((error: unknown) =>
+			console.error('Cloud Sync could not follow Desktop sign-ins', error)
+		);
 	if (connectedHint() || returnedFromSignIn) {
 		loadCloudSync();
 		return;

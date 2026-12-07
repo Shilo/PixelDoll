@@ -284,6 +284,129 @@
 		}
 	},
 	{
+		"name": "render_play_sequence",
+		"title": "Render a Play sequence",
+		"description": "Run Play (top-down or side-scroller) through scripted steps as a person holding the controls would, with the character's Play actions, outfit and test mount. Returns labeled frames (rows are steps) or saves a GIF like share_media. Free. steps reports each step's clips, attack layering and hidden items.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "Omit for the open character."
+				},
+				"mode": {
+					"type": "string",
+					"enum": ["topdown", "side"],
+					"description": "Top-down or side-scroller."
+				},
+				"mounted": {
+					"type": "boolean",
+					"description": "Ride the test mount."
+				},
+				"steps": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 32,
+					"description": "At most 20000 ms in total.",
+					"items": {
+						"type": "object",
+						"properties": {
+							"action": {
+								"type": "string",
+								"enum": ["idle", "walk", "run", "jump", "attack", "attackUp", "attackDown"],
+								"description": "Held for durationMs: a held attack repeats, a held jump jumps again on landing. attackUp and attackDown are side only."
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"south",
+									"south-east",
+									"east",
+									"north-east",
+									"north",
+									"north-west",
+									"west",
+									"south-west"
+								],
+								"description": "Travel for walk, run and jump (side: east or west); aim for attack (default: the facing)."
+							},
+							"travel": {
+								"type": "string",
+								"enum": [
+									"south",
+									"south-east",
+									"east",
+									"north-east",
+									"north",
+									"north-west",
+									"west",
+									"south-west"
+								],
+								"description": "Attacks only: walk this way while attacking."
+							},
+							"durationMs": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 5000,
+								"description": "How long the step is held."
+							}
+						},
+						"required": ["action", "durationMs"],
+						"additionalProperties": false
+					}
+				},
+				"fps": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 30,
+					"description": "Frames drawn per second (default 12)."
+				},
+				"output": {
+					"type": "string",
+					"enum": ["frames", "gif"],
+					"description": "Default frames."
+				},
+				"scale": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 10,
+					"description": "Whole-pixel enlargement (default 4 for frames, 2 for gif; gif takes 1, 2, 3, 4, 6, 8 or 10)."
+				},
+				"imageIndex": {
+					"type": "integer",
+					"minimum": 0,
+					"description": "Frames only: return only the sheet at this index in evidence."
+				},
+				"delivery": {
+					"type": "string",
+					"enum": ["folder", "picker"],
+					"description": "gif only. Omit for the approved export folder when listed, else the picker."
+				},
+				"requestId": {
+					"type": "string",
+					"description": "gif only. Fresh UUID v4 for folder delivery; repeat the same arguments and id to recover a lost reply.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				}
+			},
+			"required": ["mode", "steps"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": {
+				"timeout": "pickerDelivery",
+				"clientName": true
+			},
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "get_activity",
 		"title": "Get activity",
 		"description": "Get recent generation work and budget, or pass ids for specific starts and their queue charges. Omit waitSeconds for an immediate snapshot. Set it to wait for a change or idle: use the waitSeconds that next suggests (25 to 50, longer for longer work), or 25. Waits over 50 can make your client time out. Call again to keep waiting.",
@@ -5258,7 +5381,7 @@
 	{
 		"name": "set_view",
 		"title": "Show a view",
-		"description": "Show the open character in Studio Preview: a Move or State, a direction, a frame (paused) or playing. For showing the user; render_frames is for looking yourself.",
+		"description": "Show the open character in Studio: Preview with a Move or State, direction, frame (paused), playing or every direction, or a Play view (top-down or side-scroller) and the zoom. For showing the user; render_frames and render_play_sequence are for looking yourself.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -5297,6 +5420,21 @@
 				"playing": {
 					"type": "boolean",
 					"description": "Play or pause."
+				},
+				"mode": {
+					"type": "string",
+					"enum": ["preview", "topdown", "side"],
+					"description": "Omit to keep the current view (Preview when clipId, frame, playing or allDirections is set). In a Play view direction is the starting facing."
+				},
+				"allDirections": {
+					"type": "boolean",
+					"description": "Preview: every direction side by side."
+				},
+				"zoom": {
+					"type": ["number", "null"],
+					"minimum": 0.25,
+					"maximum": 16,
+					"description": "A multiple of the view's fit, within Studio's zoom bounds; null fits."
 				}
 			},
 			"additionalProperties": false

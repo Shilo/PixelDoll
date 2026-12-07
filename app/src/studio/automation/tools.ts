@@ -33,6 +33,8 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'import_pixellab_character':
 		case 'link_pixellab_character':
 			return import('./pixelLabTools.ts').then(({ pixelLabTools }) => pixelLabTools[name]);
+		case 'render_play_sequence':
+			return import('./playSequence.ts').then(({ renderPlaySequence }) => renderPlaySequence);
 		case 'get_project_folder':
 		case 'manage_project_folder':
 			return import('./folderTools.ts').then(({ folderTools }) => folderTools[name]);
@@ -149,7 +151,9 @@ export async function callTool(
 	const delivery = preferredExportDelivery(transport, exportFolder);
 	// The approved folder is the verified save that needs no OS dialog, so it is what an omitted delivery means; without
 	// one, the files only Desktop saves go through the picker. Decided here, so a picker call is known to wait for the user.
-	if (DELIVERS.has(name) && input.delivery === undefined && transport === 'desktop') {
+	const delivers =
+		DELIVERS.has(name) || (name === 'render_play_sequence' && input.output === 'gif');
+	if (delivers && input.delivery === undefined && transport === 'desktop') {
 		if (delivery === 'folder') input.delivery = 'folder';
 		else if (name !== 'export_character') input.delivery = 'picker';
 	}
