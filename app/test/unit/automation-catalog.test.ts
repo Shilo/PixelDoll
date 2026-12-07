@@ -64,7 +64,7 @@ test('generation tool discovery advertises dry-run model guidance on each transp
 	];
 	for (const transport of ['desktop', 'assistant', 'webmcp'] as const) {
 		const tools = listTools(transport);
-		expect(new TextEncoder().encode(JSON.stringify(tools)).length).toBeLessThan(128 * 1024);
+		expect(new TextEncoder().encode(JSON.stringify(tools)).length).toBeLessThan(256 * 1024);
 		for (const name of generationNames) {
 			const tool = tools.find((candidate) => candidate.name === name);
 			expect(tool?.description).toContain('dryRun');
@@ -564,7 +564,7 @@ test('every id shares one length limit, except the UUID requestId, the exportId 
 	expect(limits.filter(([, limit]) => limit !== 200)).toEqual([]);
 });
 
-test('every tool sets each hint and the catalog keeps room under its 128 KiB cap', () => {
+test('every tool sets each hint and the catalog keeps room under its 256 KiB cap', () => {
 	const hints = [
 		'readOnlyHint',
 		'consequentialHint',
@@ -577,8 +577,8 @@ test('every tool sets each hint and the catalog keeps room under its 128 KiB cap
 			expect(typeof (annotations as Record<string, unknown>)[hint], `${name}.${hint}`).toBe(
 				'boolean'
 			);
-	// Later waves add tools: keep the minified catalog well under the broker's 128 KiB limit.
-	expect(JSON.stringify(catalog).length).toBeLessThan(110_000);
+	// Later waves add tools: keep the minified catalog well under the broker's 256 KiB limit.
+	expect(JSON.stringify(catalog).length).toBeLessThan(200_000);
 });
 
 test('only mutating tools whose repeat changes nothing more are marked idempotent', () => {

@@ -22,7 +22,7 @@ pub(crate) mod platform;
 pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 3\n";
 pub(crate) const REQUEST_LIMIT: usize = 64 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
-pub(crate) const CATALOG_LIMIT: usize = 128 * 1024;
+pub(crate) const CATALOG_LIMIT: usize = 256 * 1024;
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
 pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) const STANDARD_CALL_TIMEOUT: Duration = Duration::from_secs(120);
