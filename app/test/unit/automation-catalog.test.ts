@@ -893,7 +893,7 @@ test('a refusal leaves callTool with the default next step for its code, filtere
 		callTool('export_character', { delivery: 'download' }, signal, 'native', 'MCP', 'desktop')
 	).rejects.toMatchObject({
 		code: 'busy',
-		next: [{ tool: 'get_activity', args: { ids: ['paid:7'], waitSeconds: 25 } }]
+		next: [{ tool: 'get_activity', args: { ids: ['paid:7'], waitSeconds: 110 } }]
 	});
 	const own = [{ tool: 'open_character', why: 'Open it.' }];
 	exportCharacter.mockRejectedValue(new AgentError('Not open.', 'not_ready', own));

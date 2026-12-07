@@ -203,6 +203,19 @@ function summarize(
 		Array.isArray(result.data)
 	)
 		return result;
+	// A wait on known work that saw no change repeats nothing the caller already has.
+	if (
+		name === 'get_activity' &&
+		Array.isArray(input.ids) &&
+		input.ids.length &&
+		input.waitSeconds !== 0 &&
+		data.changed === false &&
+		data.stillRunning === true
+	)
+		return {
+			...result,
+			data: { changed: false, stillRunning: true, nextAction: 'Same call again to keep waiting.' }
+		};
 	if (name === 'get_activity') return { ...result, data: activitySummary(data) };
 	if (name === 'inspect_item') {
 		const rendered = renderSummary(data);

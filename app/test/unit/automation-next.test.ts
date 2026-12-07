@@ -2,7 +2,12 @@ import { expect, test } from 'vitest';
 import instructions from '../../src/studio/automation/instructions.md?raw';
 import catalog from '../../src/studio/automation/catalog.json';
 import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
-import { errorNext, nextSteps, withNext } from '../../src/studio/automation/next.ts';
+import {
+	errorNext,
+	nextSteps,
+	waitCapSeconds,
+	withNext
+} from '../../src/studio/automation/next.ts';
 import { receiptView, type Receipt } from '../../src/studio/automation/paid/ledger.ts';
 
 const all = () => true;
@@ -65,7 +70,7 @@ test('a dry run leads directly to a capped start on desktop and WebMCP', () => {
 	expect(
 		nextSteps('create_item', {}, { activityId: 'paid:1', outcome: 'waiting_approval' }, all)
 	).toEqual([
-		expect.objectContaining({ tool: 'get_activity', args: { ids: ['paid:1'], waitSeconds: 25 } })
+		expect.objectContaining({ tool: 'get_activity', args: { ids: ['paid:1'], waitSeconds: 110 } })
 	]);
 });
 
@@ -474,7 +479,7 @@ test('a dry run of a request that already started follows it instead of starting
 		{
 			tool: 'get_activity',
 			why: expect.stringContaining('already started'),
-			args: { ids: ['paid:1'], waitSeconds: 25 }
+			args: { ids: ['paid:1'], waitSeconds: 110 }
 		}
 	]);
 	const finished = nextSteps(
@@ -503,7 +508,7 @@ test('running work from an earlier connection is waited for, never taken over or
 			tool: 'get_activity',
 			why: expect.stringMatching(/may already be charged.*do not cancel or restart/),
 			// The ids keep its outcome visible after it settles, when unasked listings hide it.
-			args: { ids: ['paid:1'], waitSeconds: 25 }
+			args: { ids: ['paid:1'], waitSeconds: 110 }
 		}
 	]);
 	const draft = { id: 'hood', slot: 'head', outcome: 'running', ownedByThisConnection: false };
@@ -775,21 +780,18 @@ test('no next step passes a placeholder value an agent would copy', () => {
 	}
 });
 
-test('the get_activity wait scales with the expected minutes and stays below client timeouts', () => {
+test('a hint asks for the longest wait, which get_activity holds to what the AI app allows', () => {
 	const wait = (data: Record<string, Json>) =>
 		nextSteps('create_item', {}, { activityId: 'paid:1', outcome: 'queued', ...data }, all)[0].args
 			?.waitSeconds;
-	expect(wait({ minutes: 1 })).toBe(25);
-	expect(wait({ minutes: 4 })).toBe(30);
-	expect(wait({ minutes: 7 })).toBe(50);
-	const running = receipt({
-		kind: 'move',
-		outcome: 'running',
-		price: { maxGenerations: 2, minutes: 4 }
-	});
-	expect(
-		nextSteps('get_activity', {}, { agentWork: [running] as Json[], stillRunning: true }, all)
-	).toEqual([expect.objectContaining({ args: { waitSeconds: 30 } })]);
+	expect(wait({ minutes: 1 })).toBe(110);
+	expect(wait({ minutes: 7 })).toBe(110);
+	// Calls stay under the broker's 120 seconds; Codex and unknown apps may end a call at 60.
+	expect(waitCapSeconds('claude-code')).toBe(110);
+	expect(waitCapSeconds('opencode')).toBe(110);
+	expect(waitCapSeconds('codex-mcp-client')).toBe(50);
+	expect(waitCapSeconds('Claude')).toBe(50);
+	expect(waitCapSeconds(undefined)).toBe(50);
 });
 
 test('next is added once and never replaces a result of its own', () => {
@@ -802,7 +804,7 @@ test('next is added once and never replaces a result of its own', () => {
 test('a pending budget is waited for, both after asking and after a start it blocked', () => {
 	const asked = { activityId: 'b1', answer: 'pending', generations: 5 };
 	expect(nextSteps('request_budget', {}, asked, all)).toEqual([
-		expect.objectContaining({ tool: 'get_activity', args: { ids: ['b1'], waitSeconds: 25 } })
+		expect.objectContaining({ tool: 'get_activity', args: { ids: ['b1'], waitSeconds: 110 } })
 	]);
 	expect(nextSteps('request_budget', {}, { ...asked, answer: 'denied' }, all)).toEqual([]);
 	const blocked = { started: false, status: 'budget_pending', budgetActivityId: 'b1' };
@@ -810,7 +812,7 @@ test('a pending budget is waited for, both after asking and after a start it blo
 		{
 			tool: 'get_activity',
 			why: expect.stringContaining('Nothing started'),
-			args: { ids: ['b1'], waitSeconds: 25 }
+			args: { ids: ['b1'], waitSeconds: 110 }
 		}
 	]);
 });
@@ -955,7 +957,7 @@ test('a refusal without its own step gets the safe default for its code', () => 
 			{
 				tool: 'get_activity',
 				why: expect.any(String),
-				args: { ids: ['paid:9'], waitSeconds: 25 }
+				args: { ids: ['paid:9'], waitSeconds: 110 }
 			}
 		]
 	});

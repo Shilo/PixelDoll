@@ -415,6 +415,27 @@ async function request(session: string, generations: number) {
 	return visible!.id;
 }
 
+test('a named AI app gets the budget answer in the same call, and canceling the call withdraws it', async () => {
+	const ask = (controller = new AbortController()) =>
+		paidTools.request_budget(
+			{ generations: 3, purpose: 'Draw a knight' },
+			controller.signal,
+			'client-a',
+			'claude-code'
+		);
+	const answered = ask();
+	await vi.waitFor(() => expect(visible).toMatchObject({ generations: 3 }));
+	expect(answerApproval(visible!.id, true)).toBe(true);
+	await expect(answered).resolves.toMatchObject({ data: { answer: 'allowed' } });
+	const controller = new AbortController();
+	const left = ask(controller);
+	await vi.waitFor(() => expect(visible?.id).not.toBe(undefined));
+	const id = visible!.id;
+	controller.abort();
+	await expect(left).resolves.toMatchObject({ data: { answer: 'canceled' } });
+	expect(answerApproval(id, true)).toBe(false);
+});
+
 test('an approval prompt that cannot be shown reports not_ready and is not a refusal', async () => {
 	for (let attempt = 0; attempt < 3; attempt++) {
 		const id = await request('client-a', 2);
@@ -656,8 +677,9 @@ test('distinguishes client-reported labels and refuses a competing spending prom
 	vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
 	const ask = (session: string, name?: string) =>
 		paidTools.request_budget({ generations: 2, purpose: 'Draw a knight' }, signal(), session, name);
-	await ask('client-a', ' Fixture A\u202e\n ');
-	expect(visible?.clientLabel).toBe('Fixture A');
+	// A named AI app's call waits for the answer, so each prompt is answered while its call is open.
+	const firstCall = ask('client-a', ' Fixture A\u202e\n ');
+	await vi.waitFor(() => expect(visible?.clientLabel).toBe('Fixture A'));
 	const first = visible!;
 	await expect(ask('client-b', 'Fixture B')).rejects.toMatchObject({ code: 'busy' });
 	await expect(paidActivity('client-b')).resolves.toMatchObject({
@@ -671,18 +693,14 @@ test('distinguishes client-reported labels and refuses a competing spending prom
 	});
 	expect(visible).toEqual(first);
 	expect(answerApproval(first.id, false)).toBe(true);
-	await vi.waitFor(async () =>
-		expect((await paidActivity('client-a')).budget).toMatchObject({ request: { answer: 'denied' } })
-	);
+	await expect(firstCall).resolves.toMatchObject({ data: { answer: 'denied' } });
 	await ask('client-a');
 	expect(visible?.clientLabel).toBe('AI app');
 	expect(answerApproval(visible!.id, false)).toBe(true);
-	await ask('client-b', 'Fixture B');
-	expect(visible?.clientLabel).toBe('Fixture B');
+	const named = ask('client-b', 'Fixture B');
+	await vi.waitFor(() => expect(visible?.clientLabel).toBe('Fixture B'));
 	expect(answerApproval(visible!.id, false)).toBe(true);
-	await vi.waitFor(async () =>
-		expect(await paidBudget('client-b')).toMatchObject({ request: { answer: 'denied' } })
-	);
+	await expect(named).resolves.toMatchObject({ data: { answer: 'denied' } });
 });
 
 test('the current budget remains readable when durable receipt storage is damaged', async () => {

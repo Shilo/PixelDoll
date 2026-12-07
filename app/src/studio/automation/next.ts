@@ -89,17 +89,18 @@ const ACCEPTS_WARNINGS = new Set(
 const ITEM_ARGS =
 	"Add slot (a slot id from inspect_character with section categories) and prompt (the user's description, with colors).";
 const MAX_STEPS = 4;
-export const WAIT_SECONDS = 25;
-const MAX_WAIT_SECONDS = 50;
+/** Codex ends a tool call after 60 seconds by default and an unknown AI app may too, so their waits stay under it. */
+export const MAX_ACTIVITY_WAIT_SECONDS = 50;
+/** AI apps that keep a tool call open for hours wait longer per call, still under the broker's 120 second limit. */
+const LONG_WAIT_SECONDS = 110;
+const LONG_WAIT_CLIENTS = /^(claude-code|opencode)\b/i;
 
-/** About eight checks over the expected run time: longer work needs fewer polls, and a change still returns at once. */
-export function waitSeconds(...minutes: unknown[]) {
-	const longest = Math.max(
-		0,
-		...minutes.filter((m): m is number => typeof m === 'number' && m > 0)
-	);
-	return Math.min(MAX_WAIT_SECONDS, Math.max(WAIT_SECONDS, Math.round((longest * 60) / 8)));
-}
+/** The longest one waiting call may hold for this AI app, so fewer calls re-read the same state. */
+export const waitCapSeconds = (clientName?: string) =>
+	clientName && LONG_WAIT_CLIENTS.test(clientName) ? LONG_WAIT_SECONDS : MAX_ACTIVITY_WAIT_SECONDS;
+
+/** A change returns at once, so a hint asks for the longest wait; get_activity holds it to this AI app's limit. */
+export const WAIT_SECONDS = LONG_WAIT_SECONDS;
 const LIVE = new Set(['waiting_approval', 'running', 'queued', 'submitting']);
 /** Reviews whose decision tools accept only the connection that owns the paid work. */
 const OWNED_REVIEWS = new Set(['item', 'state', 'equipment', 'appearance']);
@@ -404,7 +405,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 			{
 				tool: 'get_activity',
 				why: 'Follow the work. If the outcome is unknown, check here and never resend the paid call.',
-				args: { ids: [activityId], waitSeconds: waitSeconds(data.minutes) }
+				args: { ids: [activityId], waitSeconds: WAIT_SECONDS }
 			}
 		];
 	// acceptWarnings stays out of args: only the user's review of the warnings may add it.
@@ -479,10 +480,7 @@ function paid(tool: string, input: Data, data: Data, has: (tool: string) => bool
 					: 'This exact request already started. Follow it here; do not start it again.',
 				args: {
 					ids: [existing],
-					waitSeconds: waitSeconds(
-						data.minutes,
-						isData(data.pendingReceipt) ? data.pendingReceipt.minutes : undefined
-					)
+					waitSeconds: WAIT_SECONDS
 				}
 			}
 		];
@@ -841,9 +839,6 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 				(entry.running === true || LIVE.has(String(entry.outcome ?? entry.state)))
 		)
 		.flatMap((entry) => str(entry.activityId) ?? str(entry.id) ?? []);
-	const wait = waitSeconds(
-		...work.filter((entry) => LIVE.has(String(entry.outcome))).map((entry) => entry.minutes)
-	);
 	if (
 		stopped.some(
 			(entry) => entry.ownedByThisConnection !== false || !has('request_operation_control')
@@ -858,13 +853,13 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 			tool: 'get_activity',
 			why: 'Work an earlier connection started is still running and may already be charged. Wait for it here; do not cancel or restart it.',
 			// Its ids keep its settled outcome visible here after it stops.
-			args: { ids: [...new Set(earlierRunning)], waitSeconds: wait }
+			args: { ids: [...new Set(earlierRunning)], waitSeconds: WAIT_SECONDS }
 		});
 	else if (data.stillRunning === true)
 		steps.unshift({
 			tool: 'get_activity',
 			why: 'Work is still running. Wait for it here.',
-			args: { waitSeconds: wait }
+			args: { waitSeconds: WAIT_SECONDS }
 		});
 	return steps;
 }

@@ -47,7 +47,7 @@ import {
 } from '../../state.svelte.ts';
 import { PRESETS } from '../../characterConfig.ts';
 import { jobError } from '../jobError.ts';
-import { PAID_BY_KIND, WAIT_SECONDS, type NextStep } from '../next.ts';
+import { PAID_BY_KIND, WAIT_SECONDS, waitCapSeconds, type NextStep } from '../next.ts';
 import { cancelInteractions, confirmationReply, routeAdvice } from '../interactions.ts';
 import { aliasConfirmation } from '../confirmRequest.ts';
 import {
@@ -538,9 +538,18 @@ async function requestBudget(
 			caller?.preferences || caller?.raise
 				? await Promise.race([routed, decided.then(() => undefined)])
 				: undefined;
-		const view = { ...requestView(request), budget: budgetView(scope) };
 		if (route?.answer === 'chat')
-			return { data: confirmationReply(request.activityId, route, view as Record<string, Json>) };
+			return {
+				data: confirmationReply(request.activityId, route, {
+					...requestView(request),
+					budget: budgetView(scope)
+				} as Record<string, Json>)
+			};
+		// Users mostly answer within seconds, so a named AI app's call waits for the answer instead of a get_activity
+		// follow-up, within the time the app keeps a call open. Past it, the prompt stays open for get_activity.
+		if (clientName && !inline) await settles(decided, waitCapSeconds(clientName), signal);
+		const view = { ...requestView(request), budget: budgetView(scope) };
+		if (request.answer !== 'pending') return { data: view };
 		if (route?.answer === 'notification' || route?.answer === 'window')
 			return {
 				data: {
@@ -556,6 +565,24 @@ async function requestBudget(
 		if (error instanceof AgentError) throw error;
 		throw new AgentError('A spending prompt could not open. Check PixelDoll.', 'needs_user');
 	}
+}
+
+/** Waits for `work` up to `seconds`, or until the caller stops waiting; never throws. */
+async function settles(work: Promise<unknown>, seconds: number, signal: AbortSignal) {
+	let stop = () => {};
+	await Promise.race([
+		work,
+		new Promise<void>((resolve) => {
+			const timer = setTimeout(resolve, seconds * 1000);
+			const abort = () => resolve();
+			signal.addEventListener('abort', abort, { once: true });
+			stop = () => {
+				clearTimeout(timer);
+				signal.removeEventListener('abort', abort);
+			};
+		})
+	]);
+	stop();
 }
 
 const ask: ToolHandler = (args, signal, session, clientName) =>

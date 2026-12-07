@@ -21,7 +21,7 @@ import {
 	type ToolHandler
 } from './contract.ts';
 import { jobError } from './jobError.ts';
-import { pausedAction } from './next.ts';
+import { pausedAction, waitCapSeconds } from './next.ts';
 import { draftCandidateId } from './draftReview.ts';
 
 export function pollDelay(ms: number, signal: AbortSignal) {
@@ -109,8 +109,6 @@ const outcomeRevision = (entries: ActivityEntry[]) =>
 			entry.hasPendingJobs
 		])
 	);
-
-export const MAX_ACTIVITY_WAIT_SECONDS = 50;
 
 export async function waitForDecision(
 	waitSeconds: unknown,
@@ -414,11 +412,9 @@ function activityEntries(state: Awaited<ReturnType<typeof activity>>, ids: strin
 	);
 }
 
-export const getActivity: ToolHandler = async (args, signal, session) => {
-	const until =
-		Date.now() +
-		1000 *
-			Math.min(MAX_ACTIVITY_WAIT_SECONDS, Number(args.waitSeconds ?? MAX_ACTIVITY_WAIT_SECONDS));
+export const getActivity: ToolHandler = async (args, signal, session, clientName) => {
+	const cap = waitCapSeconds(clientName);
+	const until = Date.now() + 1000 * Math.min(cap, Number(args.waitSeconds ?? cap));
 	await ready(signal);
 	const ids = (args.ids as string[] | undefined) ?? [];
 	let state = await activity(ids, session);
