@@ -102,6 +102,7 @@ import { DefectDigest } from './defects.ts';
 import {
 	AgentError,
 	noOpenCharacter,
+	notOpenCharacter,
 	checkAbort,
 	isEditableCharacter,
 	pageAfter,
@@ -950,12 +951,24 @@ export const freeTools: Record<string, ToolHandler> = {
 			p = c.project;
 		const overrides = Object.entries((args.outfit ?? {}) as Record<string, unknown>);
 		const requested: Preset['items'] = {};
+		// Draft ids are what set_outfit wears too, so a draft previews here before it is accepted.
+		const draftSlots = new Map(
+			gens
+				.filter((g) => g.draft.rigId === c.id && g.phase !== 'failed')
+				.map((g) => [g.draft.spec.id, g.draft.spec.slot])
+		);
+		const requestedDrafts: Record<string, string> = {};
 		for (const [slot, id] of overrides) {
 			if (!validEquipment(p.manifest, slot, null))
 				throw unknownSlot(
 					slot,
 					p.manifest.slots.map((s) => s.id)
 				);
+			if (typeof id === 'string' && draftSlots.get(id) === slot) {
+				if (!c.open) throw notOpenCharacter(c.id);
+				requestedDrafts[slot] = id;
+				continue;
+			}
 			if (
 				(id !== null && typeof id !== 'string') ||
 				!validEquipment(p.manifest, slot, id as string | null)
@@ -967,10 +980,12 @@ export const freeTools: Record<string, ToolHandler> = {
 			requested[slot] = id as string | null;
 		}
 		let outfit = c.outfit;
+		const overridden = (slot: string) =>
+			Object.hasOwn(requested, slot) || Object.hasOwn(requestedDrafts, slot);
 		if (overrides.length) {
 			const saved = c.open ? doc.items : c.outfit;
 			const savedManifest = (c.open && store.project?.manifest) || p.manifest;
-			const changedHands = overrides.filter(
+			const changedHands = Object.entries(requested).filter(
 				([slot, id]) => id && id !== saved[slot] && handSide(savedManifest, slot)
 			);
 			const keep = changedHands.length === 1 ? changedHands[0][0] : undefined;
@@ -979,7 +994,7 @@ export const freeTools: Record<string, ToolHandler> = {
 				// A draft can hide saved artwork without unequipping it. Apply edits to the saved
 				// outfit first, then resolve the temporary layers that survived those edits.
 				const untouched = (slot: string) =>
-					!Object.hasOwn(requested, slot) && (saved[slot] ?? null) === (outfit[slot] ?? null);
+					!overridden(slot) && (saved[slot] ?? null) === (outfit[slot] ?? null);
 				const previews = Object.fromEntries(
 					Object.entries(sharedPreviews.slots)
 						.filter(([slot]) => untouched(slot))
@@ -991,9 +1006,10 @@ export const freeTools: Record<string, ToolHandler> = {
 					for (const preview of Object.keys(previews))
 						if (!shown[preview]) delete previews[preview];
 				}
-				const drafts = Object.fromEntries(
-					Object.entries(doc.drafts).filter(([slot]) => untouched(slot))
-				);
+				const drafts = {
+					...Object.fromEntries(Object.entries(doc.drafts).filter(([slot]) => untouched(slot))),
+					...requestedDrafts
+				};
 				const previewHand =
 					Object.keys(drafts).find((slot) => handSide(p.manifest, slot)) ??
 					Object.keys(previews)

@@ -16,6 +16,7 @@ import {
 	checkAbort,
 	noOpenCharacter,
 	pageAfter,
+	tryOnLook,
 	type Json,
 	type ToolHandler
 } from './contract.ts';
@@ -154,13 +155,7 @@ const inspect_try_on_candidate: ToolHandler = async (args, signal) => {
 	const characterId = openEditable(args.characterId);
 	const batchId = textOf(args, 'batchId');
 	const candidateId = textOf(args, 'candidateId');
-	const batch = batchesFor(characterId).find((entry) => entry.id === batchId);
-	const candidate = batch?.candidates.find((entry) => entry.id === candidateId);
-	if (!batch || !candidate)
-		throw new AgentError(
-			`No try-on candidate "${candidateId}" in "${batchId}" on this character. Call list_try_on_candidates.`,
-			'not_found'
-		);
+	const { batch, candidate } = tryOnLook(batchesFor(characterId), batchId, candidateId);
 	const finish = await finishReadiness(batch, candidate);
 	checkAbort(signal);
 	const data: Record<string, Json> = {
@@ -221,13 +216,7 @@ const accept_try_on_candidate: ToolHandler = async (args, signal) => {
 	const characterId = openEditable(args.characterId);
 	const batchId = textOf(args, 'batchId');
 	const candidateId = textOf(args, 'candidateId');
-	const batch = batchesFor(characterId).find((entry) => entry.id === batchId);
-	const candidate = batch?.candidates.find((entry) => entry.id === candidateId);
-	if (!batch || !candidate)
-		throw new AgentError(
-			`No try-on candidate "${candidateId}" in "${batchId}" on this character. Call list_try_on_candidates.`,
-			'not_found'
-		);
+	const { batch, candidate } = tryOnLook(batchesFor(characterId), batchId, candidateId);
 	if (candidate.phase !== 'complete')
 		throw new AgentError(
 			'Only a finished look can be kept for free. Finish it first, or check get_activity.',

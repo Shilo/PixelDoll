@@ -13,8 +13,10 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export const UUID_V4_PATTERN =
 	'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$';
 export const UUID_V4 = new RegExp(UUID_V4_PATTERN);
+type JsonType = 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
 export interface JsonSchema {
-	type: 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
+	/** One type, or one type and 'null' for a value that may also be null. */
+	type: JsonType | readonly [JsonType, 'null'];
 	description?: string;
 	properties?: Record<string, JsonSchema>;
 	required?: string[];
@@ -267,6 +269,24 @@ export function pageAfter<T>(
 	return { page, nextCursor: start + limit < list.length ? key(page.at(-1)!) : null };
 }
 
+/** One Try On look by its batch and candidate id. A miss names the ids that exist, since agents often pass a draft or
+ *  activity id here instead. */
+export function tryOnLook<
+	C extends { id: string },
+	B extends { id: string; candidates: readonly C[] }
+>(batches: readonly B[], batchId: string, candidateId: string) {
+	const batch = batches.find((entry) => entry.id === batchId);
+	const candidate = batch?.candidates.find((entry) => entry.id === candidateId);
+	if (batch && candidate) return { batch, candidate };
+	const known = batch
+		? `Its candidateIds: ${batch.candidates.map((entry) => entry.id).join(', ') || 'none'}.`
+		: `Its batchIds: ${batches.map((entry) => entry.id).join(', ') || 'none'}.`;
+	throw new AgentError(
+		`No try-on candidate "${candidateId}" in batch "${batchId}" on this character. ${known} Use the batchId and candidateId that list_try_on_candidates returns, not a draft or activity id.`,
+		'not_found'
+	);
+}
+
 export function checkAbort(signal: AbortSignal) {
 	if (signal.aborted) throw new AgentError('The call was canceled.', 'canceled');
 }
@@ -285,8 +305,6 @@ export function serial() {
 	};
 }
 
-/** What set_outfit changes, all checked before anything is applied: saved items by slot (null takes the slot off) and worn
- *  drafts by slot (null takes the draft off). */
 /** Built-in fixtures such as the demo are read-only. copy_demo_character makes an editable copy. */
 export const isEditableCharacter = (id: string) => !id.startsWith('fixture:');
 export const readOnlyDemo = () =>
@@ -306,7 +324,7 @@ export const noOpenCharacter = () =>
 /** Studio works on States of the open character only, so the refusal names the call that opens this one. */
 export const notOpenCharacter = (id: string) =>
 	new AgentError(
-		`"${id}" is not the open character. Call open_character with this characterId first, so the user sees the State.`,
+		`"${id}" is not the open character. Call open_character with this characterId first, so the user sees the change.`,
 		'not_ready',
 		[{ tool: 'open_character', why: 'Open it, then try again.', args: { characterId: id } }]
 	);
@@ -324,6 +342,9 @@ export interface OutfitChange {
 	items: Record<string, string | null>;
 	drafts: Record<string, string | null>;
 }
+/** What set_outfit changes, all checked before anything is applied: saved items by slot (null takes the slot off) and worn
+ *  drafts by slot (null takes the draft off). Wearing replaces what a slot holds, so a slot that is also taken off is just
+ *  worn: agents swap an item that way. */
 export function planOutfit(o: {
 	manifest: Manifest;
 	drafts: readonly { id: string; slot: string }[];
@@ -334,12 +355,6 @@ export function planOutfit(o: {
 	const change: OutfitChange = { items: {}, drafts: {} },
 		claimed = new Map<string, string>();
 	const baseSlot = m.slots.find((slot) => slot.class === 'base')?.id ?? 'body';
-	const claim = (slot: string, by: string) => {
-		const other = claimed.get(slot);
-		if (other !== undefined && other !== by)
-			throw new AgentError(`"${other}" and "${by}" both use slot "${slot}"; pick one.`);
-		claimed.set(slot, by);
-	};
 	for (const slot of o.takeOff) {
 		if (!validEquipment(m, slot, null))
 			throw unknownSlot(
@@ -347,9 +362,6 @@ export function planOutfit(o: {
 				m.slots.filter(({ id }) => id !== baseSlot).map(({ id }) => id)
 			);
 		if (slot === baseSlot) throw new AgentError('The base body cannot be taken off.');
-		claim(slot, `takeOff ${slot}`);
-		change.items[slot] = null;
-		change.drafts[slot] = null;
 	}
 	for (const id of o.wear) {
 		const draft = o.drafts.find((d) => d.id === id);
@@ -362,13 +374,21 @@ export function planOutfit(o: {
 			!validEquipment(m, slot, draft ? null : id)
 		)
 			throw new AgentError(`No item or draft "${id}" on this character.`, 'not_found');
-		claim(slot, id);
+		const other = claimed.get(slot);
+		if (other !== undefined && other !== id)
+			throw new AgentError(`"${other}" and "${id}" both use slot "${slot}"; wear one.`);
+		claimed.set(slot, id);
 		if (draft) change.drafts[slot] = id;
 		else {
 			change.items[slot] = id;
 			change.drafts[slot] = null;
 		}
 	}
+	for (const slot of o.takeOff)
+		if (!claimed.has(slot)) {
+			change.items[slot] = null;
+			change.drafts[slot] = null;
+		}
 	return change;
 }
 
@@ -377,6 +397,10 @@ export function validate(schema: JsonSchema, value: unknown, path = 'input'): vo
 	const fail = (why: string) => {
 		throw new AgentError(`${path} ${why}`);
 	};
+	if (Array.isArray(schema.type)) {
+		if (value === null) return;
+		return validate({ ...schema, type: schema.type[0] }, value, path);
+	}
 	switch (schema.type) {
 		case 'object': {
 			if (typeof value !== 'object' || value === null || Array.isArray(value))

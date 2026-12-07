@@ -607,6 +607,19 @@ test('a linked move only uses a managed template for verified target directions'
 	});
 });
 
+test('add_move names a new Move from name, and a redraw keeps its name', async () => {
+	const named = await movePlan(
+		{ characterId, prompt: 'Draw and loose an arrow', name: 'Bow shot', acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in named)) throw new Error('Expected a named move quote.');
+	await named.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({ id: 'bow-shot' });
+	await expect(movePlan({ characterId, redraw: 'walk', name: 'Stroll' }, signal)).rejects.toThrow(
+		'edit_identity'
+	);
+});
+
 test('move automation stages a body review and retains the priced starting views', async () => {
 	const result = await movePlan(
 		{

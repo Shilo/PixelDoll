@@ -513,10 +513,16 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	const prompt = text(args.prompt);
 	if ((action && redraw) || (!action && !redraw && !prompt))
 		throw new AgentError('Provide an action, a prompt, or a move to redraw.');
+	const name = text(args.name);
+	if (name && redraw)
+		throw new AgentError('A redraw keeps the Move’s name. Rename it with edit_identity.');
+	// Like the Studio, a described Move is named from its first words unless a name is given.
 	const id =
 		redraw ||
-		action ||
-		clipNameId(prompt.split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(0, 24);
+		(name
+			? clipNameId(name).slice(0, 24)
+			: action ||
+				clipNameId(prompt.split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(0, 24));
 	if (!id) throw new AgentError('Choose a move name with letters or numbers.');
 	const prior = manifest.rig.animations.find((move) => move.id === id);
 	if ((redraw && (!prior || prior.kind === 'state')) || (!redraw && prior))

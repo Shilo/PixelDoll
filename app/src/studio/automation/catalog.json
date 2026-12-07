@@ -239,8 +239,11 @@
 				},
 				"outfit": {
 					"type": "object",
-					"description": "Slot -> item id (or null for nothing). Unlisted slots keep what is worn now.",
-					"additionalProperties": true
+					"description": "Slot -> saved item id, a draft id of the open character, or null for nothing. Unlisted slots keep what is worn now.",
+					"additionalProperties": {
+						"type": ["string", "null"],
+						"maxLength": 200
+					}
 				},
 				"review": {
 					"type": "boolean",
@@ -1200,7 +1203,7 @@
 	{
 		"name": "setup_character_rig",
 		"title": "Set up a saved character rig",
-		"description": "Paid. Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
+		"description": "Paid. Price or start joint measurement and PixelLab registration for the open saved character. A measured rig can register again without replacing its poses. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block; there is no acceptWarnings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -1550,6 +1553,11 @@
 					"type": "string",
 					"description": "What the body does: describe the body motion only and never name worn or held items (a sword, a bow), which would be painted into the body; pose them with pose_equipment. Alone: a described new move, named from its first words. With action or redraw: replaces the template or saved text.",
 					"maxLength": 500
+				},
+				"name": {
+					"type": "string",
+					"description": "New Move name (default: action, or the prompt’s first words). It sets the clipId. Not with redraw.",
+					"maxLength": 80
 				},
 				"redraw": {
 					"type": "string",
@@ -2317,7 +2325,7 @@
 	{
 		"name": "create_item_variations",
 		"title": "Generate Try On previews",
-		"description": "Paid. Price and generate Try On wardrobe previews. The dry run's modelGuidance gives the resolved route and priced alternatives, and an incompatible model or count returns eligible false with a correction to retry. Use automatic for multiple looks, then inspect and choose one candidate to finish. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
+		"description": "Paid. Price and generate Try On wardrobe previews. The dry run's modelGuidance gives the resolved route and priced alternatives, and an incompatible model or count returns eligible false with a correction to retry. Use automatic for multiple looks, then inspect and choose one candidate to finish. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block; there is no acceptWarnings.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2467,7 +2475,7 @@
 	{
 		"name": "finish_item_variation",
 		"title": "Finish a priced Try On candidate",
-		"description": "Paid. Fit the selected Try On preview to its remaining standing views. Use accept_try_on_candidate for a completed look. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity.",
+		"description": "Paid. Fit the selected Try On preview to its remaining standing views. Use accept_try_on_candidate for a completed look. Use modelGuidance in the dry run to explain the selected route and tradeoffs. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity. Its warnings are notes and never block; there is no acceptWarnings.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2551,7 +2559,7 @@
 	{
 		"name": "create_state",
 		"title": "Generate a new State",
-		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. Then review_state, and accept_state or discard_state. Its price leaves out the joint measurement Studio adds on save: after accept_state, price it with fit_state_joints.",
+		"description": "Paid. Draw a new State (a one-frame pose or expression, such as angry or sitting) by editing a saved frame of the open character. Not capture_state, which copies an existing frame for free. The dry run prices every State model in modelGuidance.options with its tradeoffs and explains the default. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is review. Then review_state, and accept_state or discard_state. Its price leaves out the joint measurement Studio adds on save: after accept_state, price it with fit_state_joints. Its warnings are notes and never block; there is no acceptWarnings.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2799,7 +2807,7 @@
 	{
 		"name": "fit_state_joints",
 		"title": "Measure a State's joints",
-		"description": "Paid. Measure the joints of a saved State that create_state or Studio drew, as Studio does when it saves one, so worn items that follow a joint (inspect_character items follow mode not off) and have no frames for that State show on it and line up with the body; an item whose follow is off needs pose_equipment there. Estimate Skeleton checks each drawn facing that lacks joints; the joints are saved when the checks finish, with nothing to review. A State that needs no fit returns nothingToMeasure and spends nothing. When every check left already finished (paid earlier), even a dry run saves their joints at no charge and returns saved true. modelGuidance explains the model, the cost and skipping it. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is saved.",
+		"description": "Paid. Measure the joints of a saved State that create_state or Studio drew, as Studio does when it saves one, so worn items that follow a joint (inspect_character items follow mode not off) and have no frames for that State show on it and line up with the body; an item whose follow is off needs pose_equipment there. Estimate Skeleton checks each drawn facing that lacks joints; the joints are saved when the checks finish, with nothing to review. A State that needs no fit returns nothingToMeasure and spends nothing. When every check left already finished (paid earlier), even a dry run saves their joints at no charge and returns saved true. modelGuidance explains the model, the cost and skipping it. Run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome is saved. Its warnings are notes and never block; there is no acceptWarnings.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {

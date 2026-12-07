@@ -1,8 +1,11 @@
 import { expect, test } from 'vitest';
 import { LocalizedError } from '../../src/lib/message.ts';
+import type { Manifest } from '../../src/lib/store/manifest.ts';
 import {
 	errorData,
+	planOutfit,
 	playbackIndexOf,
+	tryOnLook,
 	validate,
 	type JsonSchema
 } from '../../src/studio/automation/contract.ts';
@@ -25,6 +28,16 @@ test('the validator enforces pattern, minItems and uniqueItems', () => {
 	expect(() => validate(schema, { directions: ['south', 'south'] })).toThrow(
 		'input.directions may not repeat an entry'
 	);
+});
+
+test('a nullable type accepts null and otherwise validates as its first type', () => {
+	const outfit: JsonSchema = {
+		type: 'object',
+		additionalProperties: { type: ['string', 'null'], maxLength: 3 }
+	};
+	expect(() => validate(outfit, { head: 'cap', feet: null })).not.toThrow();
+	expect(() => validate(outfit, { head: 4 })).toThrow('input.head');
+	expect(() => validate(outfit, { head: 'hood' })).toThrow('input.head');
 });
 
 test('a frame is the saved cell render_frames shows, found at its first playback position', () => {
@@ -58,4 +71,37 @@ test('Studio refusals reach agents with the right code and agent wording, others
 		code: 'failed',
 		error: 'Studio text.'
 	});
+});
+
+test('set_outfit wears over a slot that is also taken off, and still refuses two items in one slot', () => {
+	const manifest = {
+		rig: { baseItem: 'base' },
+		slots: [
+			{ id: 'body', class: 'base' },
+			{ id: 'head', class: 'worn' },
+			{ id: 'feet', class: 'worn' }
+		],
+		items: [
+			{ id: 'base', slot: 'body' },
+			{ id: 'cap', slot: 'head' },
+			{ id: 'hood', slot: 'head' },
+			{ id: 'boots', slot: 'feet' }
+		]
+	} as unknown as Manifest;
+	const plan = (wear: string[], takeOff: string[]) =>
+		planOutfit({ manifest, drafts: [{ id: 'draft-hat', slot: 'head' }], wear, takeOff });
+	expect(plan(['hood'], ['head', 'feet'])).toEqual({
+		items: { head: 'hood', feet: null },
+		drafts: { head: null, feet: null }
+	});
+	expect(plan(['draft-hat'], ['head'])).toEqual({ items: {}, drafts: { head: 'draft-hat' } });
+	expect(() => plan(['cap', 'hood'], [])).toThrow('both use slot "head"');
+	expect(() => plan([], ['body'])).toThrow('base body');
+});
+
+test('a missing Try On look names the ids that exist', () => {
+	const batches = [{ id: 'b1', candidates: [{ id: 'c1' }, { id: 'c2' }] }];
+	expect(tryOnLook(batches, 'b1', 'c2').candidate).toBe(batches[0].candidates[1]);
+	expect(() => tryOnLook(batches, 'b1', 'draft_b1_0')).toThrow('Its candidateIds: c1, c2.');
+	expect(() => tryOnLook(batches, 'draft_b1', 'c1')).toThrow('Its batchIds: b1.');
 });

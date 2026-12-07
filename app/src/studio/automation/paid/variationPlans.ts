@@ -11,7 +11,7 @@ import {
 	startItemVariations
 } from '../../itemVariations.svelte.ts';
 import { standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
-import { AgentError, requireSlotIn } from '../contract.ts';
+import { AgentError, requireSlotIn, tryOnLook } from '../contract.ts';
 import { modelChoice, modelSelection, retryArgs, variationSteps } from './modelGuidance.ts';
 import { changed, characterTarget, text, type Planned } from './plans.ts';
 
@@ -189,13 +189,7 @@ export async function finishPlan(args: Args): Promise<Planned> {
 	const batchId = text(args.batchId);
 	const candidateId = text(args.candidateId);
 	if (!batchId || !candidateId) throw new AgentError('Choose the try-on look to finish.');
-	const batch = itemVariationBatches().find((entry) => entry.id === batchId);
-	const candidate = batch?.candidates.find((entry) => entry.id === candidateId);
-	if (!batch || !candidate)
-		throw new AgentError(
-			'That try-on look is not available. Call list_try_on_candidates.',
-			'not_found'
-		);
+	const { batch, candidate } = tryOnLook(itemVariationBatches(), batchId, candidateId);
 	if (candidate.phase !== 'preview')
 		throw new AgentError(
 			'Only a previewed look can be finished with a paid request.',

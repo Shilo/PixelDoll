@@ -1136,6 +1136,29 @@ test('keeps the newly selected hand item when previewing a conflicting outfit', 
 	expect(doc.drafts.off_hand).toBe(shield.id);
 });
 
+test('previews a draft id in the render outfit, as set_outfit wears it, without wearing it', async () => {
+	const project = await openDemoFixture();
+	const hat = project.manifest.items.find(({ slot }) => slot !== 'body' && slot !== 'main_hand')!;
+	const draft = { ...hat, id: 'draft-hat', status: 'draft' as const };
+	project.manifest.items.push(draft);
+	gens.push({ draft: { rigId: doc.id, spec: { id: draft.id, slot: hat.slot } }, phase: 'review' });
+	await expect(
+		callTool(
+			'render_frames',
+			{ clipId: 'walk', outfit: { [hat.slot]: draft.id }, directions: ['south'], frames: [0] },
+			new AbortController().signal
+		)
+	).resolves.toMatchObject({ data: { outfit: { [hat.slot]: draft.id } } });
+	expect(doc.drafts[hat.slot]).toBeUndefined();
+	await expect(
+		callTool(
+			'render_frames',
+			{ outfit: { [hat.slot]: 'draft-elsewhere' } },
+			new AbortController().signal
+		)
+	).rejects.toMatchObject({ code: 'not_found' });
+});
+
 test.each(['undo', 'redo'] as const)(
 	'%s refuses stale IDs even after the same step returns',
 	async (tool) => {
