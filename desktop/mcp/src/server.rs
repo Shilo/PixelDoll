@@ -790,6 +790,30 @@ mod tests {
     }
 
     #[test]
+    fn studio_forms_parse_as_elicitation_requests() {
+        for form in [
+            json!({ "mode": "form", "message": "PixelDoll: Approve?", "requestedSchema": {
+                "type": "object", "required": ["approve"],
+                "properties": { "approve": { "type": "boolean", "title": "Approve 8 gens", "default": false } }
+            } }),
+            json!({ "mode": "form", "message": "PixelDoll: Export folder", "requestedSchema": {
+                "type": "object", "required": ["approve"],
+                "properties": {
+                    "approve": { "type": "boolean", "title": "Allow", "default": false },
+                    "how": { "type": "string", "title": "How?", "oneOf": [
+                        { "const": "dialog", "title": "Open a folder window" },
+                        { "const": "path", "title": "Use the path I type" }
+                    ], "default": "dialog" },
+                    "path": { "type": "string", "title": "Folder path", "maxLength": 1024 }
+                }
+            } }),
+        ] {
+            let parsed: ElicitRequestParams = serde_json::from_value(form.clone()).unwrap();
+            assert_eq!(serde_json::to_value(parsed).unwrap(), form);
+        }
+    }
+
+    #[test]
     fn instructions_stay_concise() {
         let instructions = INSTRUCTIONS.trim();
         assert!(instructions.len() < 2048, "{} bytes", instructions.len());
