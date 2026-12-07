@@ -19,7 +19,11 @@ import {
 } from '../../src/studio/automation/callContext.ts';
 import { confirmRequest } from '../../src/studio/automation/confirmRequest.ts';
 import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
-import { deferInteraction, type Elicit } from '../../src/studio/automation/interactions.ts';
+import {
+	deferInteraction,
+	INTERACTION_GRACE_MS,
+	type Elicit
+} from '../../src/studio/automation/interactions.ts';
 import {
 	answerApproval,
 	askApproval,
@@ -334,6 +338,20 @@ describe('interactions asked in the AI app', () => {
 		const result = await answer(second.continuation, { action: 'cancel', reason: 'unsupported' });
 		expect(textOf(result)).toEqual({ type: 'text', text: JSON.stringify({ via: 'window' }) });
 		expect(accept).not.toHaveBeenCalled();
+	});
+
+	test('an answer that takes longer than the grace period still finishes the call', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			const accept = vi.fn(async () => ({ data: { via: 'AI app' } }));
+			const { reply } = folderCall({ form: async () => form, accept });
+			const { continuation } = asked(await reply);
+			await vi.advanceTimersByTimeAsync(INTERACTION_GRACE_MS + 1);
+			const result = await answer(continuation, { action: 'accept', content: { approve: true } });
+			expect(textOf(result)).toEqual({ type: 'text', text: JSON.stringify({ via: 'AI app' }) });
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	test('a call with nothing to ask runs at once', async () => {

@@ -186,13 +186,10 @@ export async function deferInteraction(
 		(result) => ({ result }),
 		(error: unknown) => ({ error })
 	);
-	let inAiApp = false;
-	const early = await Promise.race([
+	const first = await Promise.race([
 		outcome,
-		asked.then(() => {
-			inAiApp = true;
-			return outcome;
-		}),
+		// Asked in the AI app: it holds the call open until the user answers there, however long that takes.
+		asked.then(() => 'asked' as const),
 		// Confirmed in chat, the agent needs the question at once: it asks the user and answers with confirm_request.
 		inChat.then(() => undefined),
 		new Promise<undefined>((resolve) => {
@@ -201,6 +198,8 @@ export async function deferInteraction(
 		})
 	]);
 	endGrace();
+	const inAiApp = first === 'asked';
+	const early = inAiApp ? await outcome : first;
 	signal.removeEventListener('abort', stop);
 	if (early) {
 		// Answered directly, so get_activity never needs it, unless the AI app asked and may lose the reply.
