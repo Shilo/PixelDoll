@@ -47,14 +47,19 @@ Write findings, not edits, unless a finding is a one-line fix you can prove.
    ([parity record](../architecture/mcp-gaps.md)). The user should only have to act for things only a person may do:
    signing in, entering the PixelLab key, granting AI app access, granting folders, and approving spending or
    irreversible actions. Even those should be answerable inside the AI app, so opening PixelDoll's window is optional.
-2. **Efficiency.** Minimize context rot and cognitive load for the agent: fewer tokens in the tool list, fewer tokens per
+2. **Grounding the client with data.** The server must give the AI client the right data at the right time so it always
+   knows what it is working with and how to proceed: the current state of the user's characters, items, outfits and
+   work in progress, what each tool is for, what just happened and what to do next. An agent should never have to guess,
+   act on stale state, or make extra calls just to find out where it stands. Grounding and efficiency go together: give
+   exactly the data needed, no less and no more.
+3. **Efficiency.** Minimize context rot and cognitive load for the agent: fewer tokens in the tool list, fewer tokens per
    reply, fewer calls per task, fewer polling loops, fewer dead ends and retries.
-3. **Fewer, higher-level tools where it helps.** Combine tools whose split serves no agent, move multi-step chains to the
+4. **Fewer, higher-level tools where it helps.** Combine tools whose split serves no agent, move multi-step chains to the
    server, remove tools with no purpose, but never reduce what an agent can do.
-4. **Industry best practice.** Follow the MCP specification (2026-07-28 current, older revisions still served) and what
+5. **Industry best practice.** Follow the MCP specification (2026-07-28 current, older revisions still served) and what
    current clients actually do with tool lists, server instructions, elicitation, `listChanged`, deferred tool loading
    and tool annotations.
-5. **Safety stays.** Paid PixelLab work is real money: no spending without approval, never charge twice, never auto-resend a
+6. **Safety stays.** Paid PixelLab work is real money: no spending without approval, never charge twice, never auto-resend a
    paid request. Permanent deletion always says "Delete"; recoverable removal says "Move to Trash". Deleting all local work
    stays out of MCP on purpose.
 
