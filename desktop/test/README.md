@@ -22,3 +22,5 @@ The fixture checks the Godot ZIP contents and sends that archive through the des
 The success case sends the Windows close message to the fixture Studio window and checks that it stays hidden at submission, during each poll, and after saving. It holds the first poll while terminating the submitting companion. The mocked Character V3 job then processes and completes on the fourth poll. A separate session checks one submission, all eight result downloads, the saved character, the reported charge, and receipt replay. CDP attaches to the fixture's loopback WebView2 process and fulfills only the declared PixelLab routes. The WebView2 proxy rejects network traffic.
 
 The test uses forced termination for the interrupted call. The OS save picker, tray Quit, real client apps, and macOS/Linux remain outside this suite.
+
+Set AGENT_JOURNEY_DEFER=1 to enable Claude ToolSearch and permit OpenCode Code Mode. The journey report records per-scenario MCP call counts, estimated text result tokens and the shares attributable to get_activity. The estimate uses UTF-8 bytes divided by four and excludes images.

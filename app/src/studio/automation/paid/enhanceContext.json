@@ -1,0 +1,175 @@
+{
+	"characterId": {
+		"type": "string",
+		"minLength": 1,
+		"maxLength": 200
+	},
+	"slot": {
+		"type": "string",
+		"maxLength": 60
+	},
+	"direction": {
+		"type": "string",
+		"enum": [
+			"south",
+			"south-east",
+			"east",
+			"north-east",
+			"north",
+			"north-west",
+			"west",
+			"south-west"
+		]
+	},
+	"directions": {
+		"type": "string",
+		"enum": ["eight", "four", "diagonal", "side", "unique"]
+	},
+	"facings": {
+		"type": "array",
+		"items": {
+			"type": "string",
+			"enum": [
+				"south",
+				"south-east",
+				"east",
+				"north-east",
+				"north",
+				"north-west",
+				"west",
+				"south-west"
+			]
+		},
+		"minItems": 1,
+		"maxItems": 8,
+		"uniqueItems": true
+	},
+	"mirrors": {
+		"type": "object",
+		"additionalProperties": {
+			"type": "string",
+			"enum": [
+				"south",
+				"south-east",
+				"east",
+				"north-east",
+				"north",
+				"north-west",
+				"west",
+				"south-west"
+			]
+		}
+	},
+	"camera": {
+		"type": "string",
+		"enum": ["low top-down", "high top-down", "side"]
+	},
+	"bodySize": {
+		"type": "integer",
+		"minimum": 32,
+		"maximum": 256
+	},
+	"underwear": {
+		"type": "boolean"
+	},
+	"traits": {
+		"type": "object",
+		"additionalProperties": {
+			"type": "string",
+			"maxLength": 40
+		}
+	},
+	"model": {
+		"type": "string",
+		"enum": ["v3", "pro", "pro-flash", "standard", "pixminimax", "skeleton-v3"]
+	},
+	"outline": {
+		"type": "string",
+		"enum": ["single color outline", "selective outline", "lineless"]
+	},
+	"detail": {
+		"type": "string",
+		"enum": ["low detail", "highly detailed"]
+	},
+	"startFrom": {
+		"type": "object",
+		"required": ["clip", "cell"],
+		"properties": {
+			"clip": {
+				"type": "string",
+				"minLength": 1,
+				"maxLength": 200
+			},
+			"cell": {
+				"type": "integer",
+				"minimum": 0
+			}
+		},
+		"additionalProperties": false
+	},
+	"endFrom": {
+		"type": "object",
+		"required": ["clip", "cell"],
+		"properties": {
+			"clip": {
+				"type": "string",
+				"minLength": 1,
+				"maxLength": 200
+			},
+			"cell": {
+				"type": "integer",
+				"minimum": 0
+			}
+		},
+		"additionalProperties": false
+	},
+	"frameZip": {
+		"type": "object",
+		"required": ["fileName", "archiveSha256"],
+		"properties": {
+			"fileName": {
+				"type": "string",
+				"maxLength": 255
+			},
+			"archiveSha256": {
+				"type": "string",
+				"minLength": 64,
+				"maxLength": 64
+			}
+		},
+		"additionalProperties": false
+	},
+	"frames": {
+		"type": "integer",
+		"minimum": 1,
+		"maximum": 40
+	},
+	"loop": {
+		"type": "boolean"
+	},
+	"sourceClipId": {
+		"type": "string",
+		"minLength": 1,
+		"maxLength": 200
+	},
+	"frame": {
+		"type": "integer",
+		"minimum": 0
+	},
+	"referenceZip": {
+		"type": "object",
+		"required": ["fileName", "archiveSha256"],
+		"properties": {
+			"fileName": {
+				"type": "string",
+				"maxLength": 255
+			},
+			"archiveSha256": {
+				"type": "string",
+				"minLength": 64,
+				"maxLength": 64
+			}
+		},
+		"additionalProperties": false
+	}
+}

@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import instructions from '../../src/studio/automation/instructions.md?raw';
+import catalog from '../../src/studio/automation/catalog.json';
 import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
 import { errorNext, nextSteps, withNext } from '../../src/studio/automation/next.ts';
 import { receiptView, type Receipt } from '../../src/studio/automation/paid/ledger.ts';
@@ -124,6 +126,34 @@ test('typed refusals lead to a dry run, the new quote or the user reviewing warn
 	expect(step.why).toMatch(/only after they agree, start again with acceptWarnings true/);
 });
 
+test.each([
+	['create_item', { characterId: 'rig-1', slot: 'head' }, { characterId: 'rig-1', slot: 'head' }],
+	[
+		'add_move',
+		{ characterId: 'rig-1', startFrom: { clip: 'walk', cell: 2 }, direction: 'south' },
+		{ characterId: 'rig-1', startFrom: { clip: 'walk', cell: 2 } }
+	],
+	[
+		'create_state',
+		{ characterId: 'rig-1', sourceClipId: 'walk', frame: 0 },
+		{ characterId: 'rig-1', sourceClipId: 'walk', frame: 0 }
+	]
+] as const)('enhance follows up with %s using the target from context', (tool, context, target) => {
+	const steps = nextSteps(
+		'enhance_prompt',
+		{ context },
+		{ outcome: 'enhanced', enhancedText: 'Rewritten prompt', usedFor: { tool, field: 'prompt' } },
+		all
+	);
+	expect(steps).toEqual([
+		{
+			tool,
+			why: expect.stringContaining('Show the enhanced text to the user.'),
+			args: { ...target, prompt: 'Rewritten prompt', dryRun: true }
+		}
+	]);
+});
+
 test('activity outcomes lead to review, the new character or recovery without resending', () => {
 	const data: Json = {
 		stillRunning: false,
@@ -138,7 +168,7 @@ test('activity outcomes lead to review, the new character or recovery without re
 		expect.objectContaining({
 			tool: 'inspect_item',
 			args: { characterId: 'rig-1', draftId: 'draft-1' },
-			why: expect.stringContaining('imageDelivery.status')
+			why: expect.stringContaining('candidateId')
 		}),
 		expect.objectContaining({
 			tool: 'render_frames',
@@ -401,7 +431,8 @@ test('a saved item poses on the moves it lacks with real ids, then more pieces, 
 	});
 	expect(steps[2].why).toMatch(/^Only if the user's request names another piece/);
 	expect(steps[3].why).toMatch(/^Only when every piece .* is posed/);
-	expect(steps[3].why).toContain('verified');
+	expect(instructions).toContain('Only delivery verified is complete');
+	expect(instructions).toContain('Accept only if imageDelivery.status is delivered');
 	// An item saved by itself continues the same way from inspect_item, with no draft to accept.
 	expect(
 		nextSteps(
@@ -429,7 +460,7 @@ test('a dry run passes on its own requestId for the start', () => {
 	expect(start).toMatchObject({
 		tool: 'pose_equipment',
 		args: { characterId: 'rig-1', itemId: 'cape', moveId: 'walk', expectedQuote: 'q1', requestId },
-		why: expect.stringContaining('this dry run made')
+		why: expect.stringContaining('same arguments and the quote')
 	});
 });
 
@@ -549,8 +580,10 @@ test('an export with missing item frames prices posing them; Desktop exports nam
 	const why = nextSteps('inspect_character', {}, open, all).find(
 		({ tool }) => tool === 'export_character'
 	)?.why;
-	expect(why).toMatch(/godot.*unity/);
-	expect(why).toContain('the user named');
+	expect(why).toContain('requested engine');
+	expect(
+		catalog.find(({ name }) => name === 'export_character')?.inputSchema.properties?.engine?.enum
+	).toEqual(expect.arrayContaining(['godot', 'unity']));
 });
 
 test('an export gap names the tool that can fill it: pose, remake or the body move', () => {
@@ -951,7 +984,11 @@ test('a refusal without its own step gets the safe default for its code', () => 
 	expect(
 		refuse('inspect_item', item, new AgentError('No item "hat" on "rig-1".', 'not_found')).next
 	).toEqual([
-		{ tool: 'inspect_character', why: expect.any(String), args: { characterId: 'rig-1' } }
+		{
+			tool: 'inspect_character',
+			why: expect.any(String),
+			args: { characterId: 'rig-1', section: 'items' }
+		}
 	]);
 	expect(
 		refuse(
@@ -959,7 +996,13 @@ test('a refusal without its own step gets the safe default for its code', () => 
 			{ characterId: 'rig-1', draftId: 'hood' },
 			new AgentError('No draft "hood".', 'not_found')
 		).next
-	).toEqual([{ tool: 'get_activity', why: expect.stringContaining('never derive') }]);
+	).toEqual([
+		{
+			tool: 'get_activity',
+			why: 'Find the draft id in activities[].draftId; never derive one from a name.',
+			args: { waitSeconds: 0 }
+		}
+	]);
 	expect(
 		refuse(
 			'inspect_try_on_look',
@@ -983,7 +1026,7 @@ test('a refusal without its own step gets the safe default for its code', () => 
 		{
 			tool: 'inspect_character',
 			why: expect.stringContaining('item or draft id'),
-			args: { characterId: 'k1' }
+			args: { characterId: 'k1', section: 'items' }
 		}
 	]);
 	expect(
@@ -992,7 +1035,13 @@ test('a refusal without its own step gets the safe default for its code', () => 
 			{ characterId: 'k1', outfit: { head: 'bogus', feet: null } },
 			new AgentError('No item "bogus" in slot "head".', 'not_found')
 		).next
-	).toEqual([{ tool: 'inspect_character', why: expect.any(String), args: { characterId: 'k1' } }]);
+	).toEqual([
+		{
+			tool: 'inspect_character',
+			why: expect.any(String),
+			args: { characterId: 'k1', section: 'items' }
+		}
+	]);
 	// A quoted value no input holds gets no step rather than the character lookup.
 	expect(
 		refuse(

@@ -65,13 +65,13 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 // The per-kind inputs are covered in enhance-plan.test.ts; here one item plan exercises the paid contract.
 vi.mock('../../src/studio/automation/paid/enhancePlan.ts', async (original) => ({
 	...(await original<typeof import('../../src/studio/automation/paid/enhancePlan.ts')>()),
-	enhancePlan: async (args: { kind: 'character' | 'item'; prompt: string }) => ({
+	enhancePlan: async (args: { kind: 'character' | 'item'; text: string }) => ({
 		kind: args.kind,
 		spec:
 			args.kind === 'character'
 				? { kind: 'character', input: { image_size: { width: 64, height: 64 } } }
 				: { kind: 'item', width: 64, height: 64, view: 'low top-down' },
-		text: args.prompt,
+		text: args.text,
 		outputLimit: 600,
 		label: 'Enhance item prompt',
 		accept: (enhanced: string) => enhanced
@@ -79,7 +79,11 @@ vi.mock('../../src/studio/automation/paid/enhancePlan.ts', async (original) => (
 }));
 
 const signal = () => new AbortController().signal;
-const base = { kind: 'item', characterId: 'rig-fixture', slot: 'head', prompt: 'iron helmet' };
+const base = {
+	kind: 'item',
+	text: 'iron helmet',
+	context: { characterId: 'rig-fixture', slot: 'head' }
+};
 const enhance = (args: Record<string, unknown>) =>
 	paidTools.enhance_prompt(args, signal(), 'client-a');
 async function quoted(args: Record<string, unknown> = base) {
@@ -131,13 +135,13 @@ test('a dry run quotes the enhancer and its limits without calling PixelLab', as
 		requestId: expect.any(String)
 	});
 	expect(fixture.api).not.toHaveBeenCalled();
-	await expect(
-		enhance({ kind: 'character', prompt: 'ranger', dryRun: true })
-	).resolves.toMatchObject({
-		data: { endpoint: '/enhance-character-v3-prompt', maxGenerations: 0.05 }
-	});
+	await expect(enhance({ kind: 'character', text: 'ranger', dryRun: true })).resolves.toMatchObject(
+		{
+			data: { endpoint: '/enhance-character-v3-prompt', maxGenerations: 0.05 }
+		}
+	);
 	// Changed text is a changed request, so the quote changes with it.
-	const { data: other } = await enhance({ ...base, prompt: 'bronze helmet', dryRun: true });
+	const { data: other } = await enhance({ ...base, text: 'bronze helmet', dryRun: true });
 	expect((other as { quote: string }).quote).not.toBe((data as { quote: string }).quote);
 });
 
@@ -156,7 +160,7 @@ test('a start needs a reviewed quote and an approved budget, and refuses a chang
 		message: expect.stringMatching(/short by 0\.01/)
 	});
 	await approve();
-	await expect(enhance({ ...start, prompt: 'bronze helmet' })).resolves.toMatchObject({
+	await expect(enhance({ ...start, text: 'bronze helmet' })).resolves.toMatchObject({
 		data: { started: false, status: 'quote_changed' }
 	});
 	expect(fixture.api).not.toHaveBeenCalled();
@@ -199,7 +203,7 @@ test('a lost reply is recovered with the same requestId and never sent again', a
 		(first.data as { activityId: string }).activityId
 	);
 	// The id is bound to its arguments.
-	await expect(enhance({ ...start, prompt: 'bronze helmet' })).rejects.toThrow(/another call/);
+	await expect(enhance({ ...start, text: 'bronze helmet' })).rejects.toThrow(/another call/);
 });
 
 test('overlapping starts with the same requestId submit only once', async () => {

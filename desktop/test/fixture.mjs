@@ -708,7 +708,7 @@ async function settleInteraction(client, name, result) {
 				{ timeout: childTimeout }
 			)
 		);
-		const [entry] = activity.matched;
+		const [entry] = activity.activities;
 		if (entry.outcome === 'pending') continue;
 		return entry.outcome === 'done'
 			? { content: [{ type: 'text', text: JSON.stringify(entry.result) }] }
@@ -754,8 +754,8 @@ export async function resolveBudget(client, cdp, purpose, request, approve) {
 		return true;
 	})()`));
 	const answer = await until('the budget decision in Activity', async () => {
-		const activity = data(await runTool(client, 'get_activity', { ids: [request.activityId] }));
-		const entry = activity.matched[0];
+		const activity = data(await runTool(client, 'get_activity', { ids: [request.activityId], waitSeconds: 0 }));
+		const entry = activity.activities[0];
 		return entry.answer !== 'pending' && entry.answer;
 	});
 	assert.equal(answer, approve ? 'allowed' : 'denied');

@@ -255,7 +255,7 @@ async function answerOutsideTheWindow(t, f, cdp, { create, characterId }) {
 		activityId: confirmation.activityId, answer: 'allow', userReply
 	})).answer, 'allowed');
 	await until('the chat approval to be recorded', async () =>
-		data(await runTool(chat, 'get_activity', { ids: [confirmation.activityId] })).matched[0].answer === 'allowed');
+		data(await runTool(chat, 'get_activity', { ids: [confirmation.activityId], waitSeconds: 0 })).activities[0].answer === 'allowed');
 	const confirmed = (await audit('chat')).at(-1);
 	assert.deepEqual({ client: confirmed.client, maximum: confirmed.maximum, reply: confirmed.reply },
 		{ client: 'Chat fixture app', maximum: small.generations, reply: userReply });
@@ -276,7 +276,7 @@ async function answerOutsideTheWindow(t, f, cdp, { create, characterId }) {
 	assert.match(forever.stopAction, /Deleting forever/);
 	await answerInWindow(cdp, 'from Trash on this device', false);
 	await until('the declined permanent deletion', async () => {
-		const [entry] = data(await runTool(chat, 'get_activity', { ids: [forever.activityId] })).matched;
+		const [entry] = data(await runTool(chat, 'get_activity', { ids: [forever.activityId], waitSeconds: 0 })).activities;
 		return entry.outcome === 'failed' && /declined/.test(entry.error.error);
 	});
 	assert.equal(data(await runTool(chat, 'restore_character_from_trash', { trashId: trashed.trashId })).characterId, characterId);
@@ -422,7 +422,7 @@ test('hosted Studio starts offline, configures AI access and updates within the 
 	const listed = data(await runTool(client, 'list_characters'));
 	const demo = listed.characters.find(({ demo }) => demo);
 	assert(demo, 'The hosted demo must be available through MCP.');
-	const inspected = data(await runTool(client, 'inspect_character', { characterId: demo.id }));
+	const inspected = data(await runTool(client, 'inspect_character', { detail: 'full', characterId: demo.id }));
 	const renderArgs = {
 		characterId: demo.id,
 		clipId: inspected.moves[0].id,
@@ -728,7 +728,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		const apps = await f.appProcesses();
 		return apps.length === 1 && apps;
 	});
-	const inspected = data(await runTool(a, 'inspect_character', { characterId: demo.id }));
+	const inspected = data(await runTool(a, 'inspect_character', { detail: 'full', characterId: demo.id }));
 	const renderArgs = {
 		characterId: demo.id,
 		clipId: inspected.moves[0].id,
@@ -747,7 +747,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const opened = data(await runTool(a, 'open_character', { characterId }));
 	assert.equal(opened.id, characterId);
 	assert.equal(data(await runTool(b, 'list_characters')).open, characterId, 'Both clients see one live Studio.');
-	const copiedWardrobe = data(await runTool(a, 'inspect_character', { characterId }));
+	const copiedWardrobe = data(await runTool(a, 'inspect_character', { detail: 'full', characterId }));
 	const wizardHat = copiedWardrobe.items.find(({ name }) => name === 'Wizard hat');
 	assert(wizardHat, 'The copied demo has the Wizard hat used to test overlapping layers.');
 	const layerArgs = { characterId, itemId: wizardHat.id, clipId: 'default', direction: 'south', onlyDirection: true };
@@ -762,7 +762,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	errorMatching(await runTool(b, 'adjust_item_layer_order', shift), /layer order changed/i);
 	const shiftedOrder = data(await runTool(a, 'adjust_item_layer_order', layerArgs));
 	assert.equal(shiftedOrder.position, order.position + (step === 'backward' ? -1 : 1));
-	const layerUndo = data(await runTool(a, 'inspect_character', { characterId })).history.undo.stepId;
+	const layerUndo = data(await runTool(a, 'inspect_character', { detail: 'full', characterId })).history.undo.stepId;
 	data(await runTool(b, 'undo', { characterId, expectedStepId: layerUndo }));
 	assert.equal(data(await runTool(a, 'adjust_item_layer_order', layerArgs)).position, order.position);
 	t.diagnostic('MCP stepped one overlapping layer, refused a stale revision, and restored the order with Undo.');
@@ -772,7 +772,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const outfit = data(await runTool(b, 'save_outfit', { characterId, name: 'MCP test look' }));
 	assert.equal(outfit.characterId, characterId);
 	assert.equal(outfit.saved, true);
-	const inspectedCopy = data(await runTool(a, 'inspect_character', { characterId }));
+	const inspectedCopy = data(await runTool(a, 'inspect_character', { detail: 'full', characterId }));
 	assert(inspectedCopy.outfits.some(({ id }) => id === outfit.outfitId), 'The other client can read the exact saved outfit.');
 	const held = inspectedCopy.items.find(({ slot, twoHanded }) => slot === 'main_hand' && typeof twoHanded === 'boolean');
 	assert(held, 'The copied demo contains a saved held item.');
@@ -782,17 +782,17 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(handsChanged.saved, true);
 	assert.equal(handsChanged.changed, true);
 	assert.deepEqual(handsChanged.unequipped, []);
-	const afterHands = data(await runTool(a, 'inspect_character', { characterId }));
+	const afterHands = data(await runTool(a, 'inspect_character', { detail: 'full', characterId }));
 	const changedItem = afterHands.items.find(({ id }) => id === held.id);
 	assert.equal(changedItem.twoHanded, hands.twoHanded);
 	assert.equal(changedItem.worn, true);
 	assert.equal(data(await runTool(b, 'set_item_handedness', hands)).changed, false);
-	const sameHands = data(await runTool(a, 'inspect_character', { characterId }));
+	const sameHands = data(await runTool(a, 'inspect_character', { detail: 'full', characterId }));
 	assert.equal(sameHands.history.undo.stepId, afterHands.history.undo.stepId);
 	data(await runTool(b, 'set_item_handedness', { ...hands, twoHanded: held.twoHanded }));
 	data(await runTool(b, 'wear_outfit', { characterId, outfitId: outfit.outfitId }));
 	t.diagnostic('MCP changed a held item and kept the same history step when the setting was repeated.');
-	const beforeFollow = data(await runTool(a, 'inspect_character', { characterId }));
+	const beforeFollow = data(await runTool(a, 'inspect_character', { detail: 'full', characterId }));
 	const initialFollow = beforeFollow.items.find(({ id }) => id === held.id).follow;
 	assert.deepEqual(initialFollow, { mode: 'turn', categoryDefault: 'turn', joint: 'hand_r', override: null });
 	const followArgs = { characterId, itemId: held.id, mode: 'off' };
@@ -801,7 +801,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(followed.follow, hiddenFollow);
 	assert.equal(followed.changed, true);
 	assert.equal(followed.saved, true);
-	const afterFollow = data(await runTool(a, 'inspect_character', { characterId }));
+	const afterFollow = data(await runTool(a, 'inspect_character', { detail: 'full', characterId }));
 	assert.deepEqual(afterFollow.items.find(({ id }) => id === held.id).follow, hiddenFollow);
 	const itemInspection = data(await runTool(a, 'inspect_item', {
 		characterId, itemId: held.id, clipId: 'walk', directions: ['south'], frames: [0], scale: 1
@@ -825,16 +825,16 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const sameFollow = data(await runTool(b, 'set_item_follow', followArgs));
 	assert.equal(sameFollow.changed, false);
 	assert.equal(sameFollow.saved, true);
-	const unchangedFollow = data(await runTool(a, 'inspect_character', { characterId }));
+	const unchangedFollow = data(await runTool(a, 'inspect_character', { detail: 'full', characterId }));
 	const followStep = afterFollow.history.undo.stepId;
 	assert.equal(unchangedFollow.history.undo.stepId, followStep);
 	errorMatching(await runTool(b, 'undo', { characterId, expectedStepId: beforeFollow.history.undo.stepId }), /next history step changed/i);
 	assert.equal(data(await runTool(b, 'undo', { characterId, expectedStepId: followStep })).saved, true);
-	const undoneFollow = data(await runTool(a, 'inspect_character', { characterId }));
+	const undoneFollow = data(await runTool(a, 'inspect_character', { detail: 'full', characterId }));
 	assert.deepEqual(undoneFollow.items.find(({ id }) => id === held.id).follow, initialFollow);
 	t.diagnostic('MCP saved the follow override, kept history on repeat, and restored the category default with guarded Undo.');
 	await a.close();
-	assert.equal(data(await runTool(b, 'inspect_character', { characterId })).editable, true);
+	assert.equal(data(await runTool(b, 'inspect_character', { detail: 'full', characterId })).editable, true);
 	assert.deepEqual((await f.appProcesses()).map(({ ProcessId }) => ProcessId), [owner.ProcessId]);
 	t.diagnostic('Two clients shared one Studio and received the demo PNG.');
 
@@ -1038,7 +1038,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.deepEqual(direct.review.items, [selected], 'The import reports the chosen Wardrobe item.');
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
 		const previousCharacter = data(await runTool(b, 'list_characters')).open;
-		const exportedLook = data(await runTool(b, 'inspect_character', { characterId: direct.characterId }));
+		const exportedLook = data(await runTool(b, 'inspect_character', { detail: 'full', characterId: direct.characterId }));
 		const idleClip = exportedLook.moves.find(({ id }) => id === 'cross-punch');
 		assert(idleClip, 'The fixture contains Cross punch as an explicit alternative to Automatic.');
 		try {
@@ -1053,7 +1053,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			}));
 			assert.equal(seat.saved, true);
 			assert.deepEqual(seat.offset, { x: 3, y: -2 });
-			const adjusted = data(await runTool(b, 'inspect_character', { characterId: direct.characterId }));
+			const adjusted = data(await runTool(b, 'inspect_character', { detail: 'full', characterId: direct.characterId }));
 			assert.deepEqual(adjusted.mountSeatOffsets.find(({ direction }) => direction === 'south'),
 				{ direction: 'south', x: 3, y: -2 });
 		} finally {
@@ -1176,7 +1176,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		try {
 			data(await runTool(b, 'open_character', { characterId: direct.characterId }));
 			data(await runTool(b, 'wear_items', { characterId: direct.characterId, wear: [selected.id] }));
-			const readWardrobe = () => runTool(b, 'inspect_character', { characterId: direct.characterId }).then(data);
+			const readWardrobe = () => runTool(b, 'inspect_character', { detail: 'full', characterId: direct.characterId }).then(data);
 			const beforeTrash = await readWardrobe();
 			const equipped = beforeTrash.categories.find(({ worn }) => worn === selected.id);
 			assert(equipped, 'The imported item is worn before removal.');
@@ -1485,7 +1485,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		requestId: '00000000-0000-4000-8000-0000000000d1',
 		acceptWarnings: true
 	};
-	const quote = data(await runTool(b, 'create_character', { ...create, dryRun: true }));
+	const quote = data(await runTool(b, 'create_character', { quoteDetail: 'full', ...create, dryRun: true }));
 	assert(quote.dryRun && quote.maxGenerations > 0);
 	assert.equal(quote.modelGuidance.choice.id, 'v3');
 	assert.match(quote.modelGuidance.approval, /budget/);
@@ -1518,7 +1518,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(started.activityId);
 	const activityArgs = { ids: [started.activityId] };
 	await until('the ambiguous mock submission to settle', async () => {
-		const activity = data(await runTool(b, 'get_activity', activityArgs));
+		const activity = data(await runTool(b, 'get_activity', { ...activityArgs, detail: 'full', waitSeconds: 0 }));
 		return activity.queue.some(({ state }) => state === 'lost') && activity.matched[0].mayHaveUnknownCharge;
 	});
 	const replay = data(await runTool(b, 'create_character', create));
@@ -1577,7 +1577,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	})`);
 	await cdp.send('Page.reload');
 	await until('the stopped Move to load', async () => {
-		const result = await runTool(b, 'get_activity', {});
+		const result = await runTool(b, 'get_activity', { detail: 'full', waitSeconds: 0 });
 		return !result.isError && data(result).move?.activityId === stoppedMove.activityId;
 	});
 	const providerCalls = cdp.mocks.successCalls.length + cdp.mocks.unexpected.length;
@@ -1592,7 +1592,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.deepEqual(data(await runTool(b, 'resolve_stopped_move', { ...stoppedMove, action: 'dismiss' })), {
 		...stoppedMove, dismissed: true, repeated: true
 	});
-	const afterDismissal = data(await runTool(b, 'get_activity', { ids: [stoppedMove.activityId] }));
+	const afterDismissal = data(await runTool(b, 'get_activity', { ids: [stoppedMove.activityId], detail: 'full', waitSeconds: 0 }));
 	assert.equal(afterDismissal.move, null);
 	assert.equal(afterDismissal.matched[0].mayHaveUnknownCharge, true);
 	assert.equal(await cdp.evaluate(`new Promise((resolve, reject) => {
@@ -1612,7 +1612,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	t.diagnostic('MCP dismissed a reloaded stopped Move and recovered its dismissal without sending another provider request.');
 	const equipmentArgs = { characterId, itemId: wizardHat.id, moveId: 'cross-punch' };
 	const beforeEquipmentQuote = cdp.mocks.successCalls.length + cdp.mocks.unexpected.length;
-	const equipmentQuote = data(await runTool(b, 'pose_equipment', { ...equipmentArgs, dryRun: true }));
+	const equipmentQuote = data(await runTool(b, 'pose_equipment', { quoteDetail: 'full', ...equipmentArgs, dryRun: true }));
 	assert.match(equipmentQuote.quote, /^[0-9a-f]{64}$/);
 	assert.equal(equipmentQuote.dryRun, true);
 	assert.equal(equipmentQuote.started, false);
@@ -1658,7 +1658,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	}
 	const completed = await until('the hidden character generation to complete', async () => {
 		assert.deepEqual(cdp.mocks.unexpected, [], 'Only declared mock routes were requested.');
-		const activity = data(await runTool(observer, 'get_activity', { ids: [hidden.activityId], waitSeconds: 2 }));
+		const activity = data(await runTool(observer, 'get_activity', { ids: [hidden.activityId], waitSeconds: 2, detail: 'full' }));
 		const receipt = activity.matched[0];
 		assert(!['failed', 'canceled', 'stopped', 'unknown'].includes(receipt.outcome), JSON.stringify(activity));
 		return receipt.outcome === 'created' && receipt;
@@ -1760,7 +1760,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		characterId, prompt: 'Leap forward', model: 'v3',
 		startFrom: { clip: capture.stateId, cell: 0 }, acceptWarnings: true
 	};
-	const moveQuote = data(await runTool(observer, 'add_move', { ...moveFromState, dryRun: true }));
+	const moveQuote = data(await runTool(observer, 'add_move', { quoteDetail: 'full', ...moveFromState, dryRun: true }));
 	assert.equal(moveQuote.modelGuidance.choice.id, moveQuote.model);
 	assert(moveQuote.modelGuidance.options.some(({ id, frameCounts }) => id === moveQuote.model && frameCounts.includes(moveQuote.frames)));
 	assert.equal(moveQuote.started, false);
@@ -1774,7 +1774,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	t.diagnostic('MCP captured a saved frame, quoted a Move from it, and refused a mismatched quote.');
 
 	const setupArgs = { characterId, standingClipId: 'default', appearance: 'An armored adventurer' };
-	const setupQuote = data(await runTool(observer, 'setup_character_rig', { ...setupArgs, dryRun: true }));
+	const setupQuote = data(await runTool(observer, 'setup_character_rig', { quoteDetail: 'full', ...setupArgs, dryRun: true }));
 	assert.equal(setupQuote.started, false);
 	assert.equal(setupQuote.standingClipId, 'default');
 	assert(setupQuote.maxGenerations > 0);
@@ -1802,13 +1802,13 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const trashedState = data(await runTool(observer, 'trash_move_or_state', { characterId, clipId: capture.stateId }));
 	assert.equal(trashedState.clipId, capture.stateId);
 	assert.equal(trashedState.movedToTrash, true);
-	const withoutState = data(await runTool(observer, 'inspect_character', { characterId }));
+	const withoutState = data(await runTool(observer, 'inspect_character', { detail: 'full', characterId }));
 	assert(!withoutState.moves.some(({ id }) => id === capture.stateId));
 	const restoredState = data(await runTool(observer, 'restore_asset_from_trash', {
 		characterId, trashId: trashedState.trashId
 	}));
 	assert.equal(restoredState.clipId, capture.stateId);
-	const recoveredState = data(await runTool(observer, 'inspect_character', { characterId }));
+	const recoveredState = data(await runTool(observer, 'inspect_character', { detail: 'full', characterId }));
 	assert(recoveredState.moves.some(({ id, kind }) => id === capture.stateId && kind === 'state'));
 	assert.equal(await statePng(), savedStatePng, 'Restoring the State recovers its artwork.');
 	t.diagnostic('MCP protected Standing and recovered a trashed State by its recovery ID.');
@@ -1818,7 +1818,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(chosen.saved, true);
 	assert.equal(chosen.candidates[0].clip, capture.stateId);
 	assert(chosen.candidates[0].directions.length > 0);
-	const savedRole = data(await runTool(observer, 'inspect_character', { characterId }));
+	const savedRole = data(await runTool(observer, 'inspect_character', { detail: 'full', characterId }));
 	assert.equal(savedRole.playRoles.find(({ role }) => role === play.role)?.clipId, capture.stateId);
 	const automatic = data(await runTool(observer, 'set_play_role', { ...play, clipId: '' }));
 	assert.equal(automatic.saved, true);
@@ -1834,7 +1834,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const recoveredCharacter = data(await runTool(observer, 'restore_character_from_trash', { trashId: trashed.trashId }));
 	assert.equal(recoveredCharacter.characterId, characterId);
 	assert.equal(recoveredCharacter.copied, false);
-	const recoveredLook = data(await runTool(observer, 'inspect_character', { characterId }));
+	const recoveredLook = data(await runTool(observer, 'inspect_character', { detail: 'full', characterId }));
 	assert(recoveredLook.moves.some(({ id }) => id === capture.stateId));
 	assert.equal(cdp.mocks.creates, 2);
 	assert.deepEqual(cdp.mocks.unexpected, []);

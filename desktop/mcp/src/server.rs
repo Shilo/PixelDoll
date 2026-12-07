@@ -2,6 +2,7 @@ use std::{
     collections::BTreeMap,
     io,
     pin::Pin,
+    sync::atomic::{AtomicBool, Ordering},
     task::{Context, Poll},
     time::Duration,
 };
@@ -34,6 +35,7 @@ use crate::{
 
 const MAX_STDIO_LINE: usize = 128 * 1024;
 const CALLS_PER_SESSION: usize = 8;
+const CATALOG_CHECK_INTERVAL: Duration = Duration::from_secs(3);
 /// How long a client that still uses server-initiated requests may keep one of Studio's questions open, matching the
 /// five minutes PixelDoll's own prompt waits.
 const ELICIT_TIMEOUT: Duration = Duration::from_secs(300);
@@ -53,6 +55,7 @@ type FixtureRenderer = std::sync::Arc<
 struct PixelDoll {
     session: ipc::Session,
     calls: Semaphore,
+    watching_catalog: AtomicBool,
     elicit_timeout: Duration,
     #[cfg(test)]
     fixture_catalog: Option<Vec<rmcp::model::Tool>>,
@@ -65,6 +68,7 @@ impl PixelDoll {
         Self {
             session: ipc::Session::new(closed),
             calls: Semaphore::new(CALLS_PER_SESSION),
+            watching_catalog: AtomicBool::new(false),
             elicit_timeout: ELICIT_TIMEOUT,
             #[cfg(test)]
             fixture_catalog: None,
@@ -79,6 +83,43 @@ impl PixelDoll {
             return renderer(call).await;
         }
         self.session.call(call).await
+    }
+
+    fn watch_catalog(
+        &self,
+        tools: &[rmcp::model::Tool],
+        client: Option<String>,
+        peer: rmcp::service::Peer<RoleServer>,
+    ) -> Result<(), BridgeError> {
+        if self.watching_catalog.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let packet = ipc::encode(&ipc::Response::Catalog(tools.to_vec()), ipc::CATALOG_LIMIT)?;
+        if self.watching_catalog.swap(true, Ordering::Relaxed) {
+            return Ok(());
+        }
+        let mut revision = ipc::catalog_revision(&packet);
+        let mut closed = self.session.closed();
+        tokio::spawn(async move {
+            let watch = async {
+                loop {
+                    tokio::time::sleep(CATALOG_CHECK_INTERVAL).await;
+                    if let Some(current) = ipc::live_catalog_revision(client.clone()).await {
+                        if current != revision {
+                            revision = current;
+                            if peer.notify_tool_list_changed().await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            };
+            tokio::select! {
+                _ = closed.changed() => {}
+                _ = watch => {}
+            }
+        });
+        Ok(())
     }
 
     /// Runs one tool call to its end. A question Studio asks goes to the client: as an MRTR `input_required` result on
@@ -288,7 +329,12 @@ fn answers_of(responses: Option<InputResponses>) -> BTreeMap<String, ElicitAnswe
 
 impl ServerHandler for PixelDoll {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_tool_list_changed()
+                .build(),
+        )
             .with_server_info(
                 Implementation::new(
                     "pixeldoll",
@@ -314,11 +360,13 @@ impl ServerHandler for PixelDoll {
         let client = context
             .client_info()
             .map(|client| sanitize_client_name(&client.name));
-        tokio::select! {
+        let tools = tokio::select! {
             biased;
             _ = context.ct.cancelled() => Err(ErrorData::internal_error("Tool discovery was canceled.", None)),
-            result = self.session.list_tools(client) => result.map(ListToolsResult::with_all_items).map_err(list_error),
-        }
+            result = self.session.list_tools(client.clone()) => result.map_err(list_error),
+        }?;
+        self.watch_catalog(&tools, client, context.peer).map_err(list_error)?;
+        Ok(ListToolsResult::with_all_items(tools))
     }
 
     async fn call_tool(

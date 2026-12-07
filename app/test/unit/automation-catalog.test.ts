@@ -61,6 +61,34 @@ const folderPublishTools = [
 	'manage_project_folder'
 ];
 
+test('keeps the one-page catalog and server instructions within their context budgets', () => {
+	const bytes = new TextEncoder().encode(JSON.stringify(catalog)).length;
+	expect(catalog).toHaveLength(136);
+	expect(bytes).toBeLessThanOrEqual(165_000);
+	expect(Math.ceil(bytes / 4)).toBeLessThanOrEqual(41_250);
+	expect(new TextEncoder().encode(instructions).length).toBeLessThanOrEqual(2_048);
+	const first = instructions.slice(0, 512);
+	for (const rule of [
+		'dryRun',
+		'request_budget',
+		'expectedQuote',
+		'requestId',
+		'never resend',
+		'only after the user agrees'
+	])
+		expect(first).toContain(rule);
+	const enhance = catalog.find(({ name }) => name === 'enhance_prompt')!;
+	expect(Object.keys(enhance.inputSchema.properties!)).toEqual([
+		'kind',
+		'text',
+		'context',
+		'dryRun',
+		'expectedQuote',
+		'requestId',
+		'quoteDetail'
+	]);
+});
+
 test('generation tool discovery advertises dry-run model guidance on each transport', () => {
 	const generationNames = [
 		'create_character',
@@ -660,16 +688,22 @@ test('every requestId shares one UUID v4 schema that the handlers check the same
 });
 
 type Schema = Record<string, unknown> & {
+	required?: string[];
 	properties?: Record<string, Schema>;
 	items?: Schema;
 	additionalProperties?: boolean | Schema;
 };
 /** Every property schema in the catalog with its tool and path. */
 const properties = catalog.flatMap(({ name, inputSchema }) => {
-	const found: { path: string; name: string; schema: Schema }[] = [];
+	const found: { path: string; name: string; schema: Schema; required: boolean }[] = [];
 	const walk = (schema: Schema, path: string) => {
 		for (const [key, value] of Object.entries(schema.properties ?? {})) {
-			found.push({ path: `${name}.${path}${key}`, name: key, schema: value });
+			found.push({
+				path: `${name}.${path}${key}`,
+				name: key,
+				schema: value,
+				required: schema.required?.includes(key) === true
+			});
 			walk(value, `${path}${key}.`);
 		}
 		if (schema.items) walk(schema.items, path);
@@ -678,10 +712,17 @@ const properties = catalog.flatMap(({ name, inputSchema }) => {
 	return found;
 });
 
-test('every catalog property is described and uses only keywords the validator checks', () => {
-	expect(properties.filter(({ schema }) => !schema.description).map(({ path }) => path)).toEqual(
-		[]
-	);
+test('every catalog property is described or covered by the shared instructions', () => {
+	const sharedPaidFields = new Set(['dryRun', 'expectedQuote', 'requestId']);
+	const missing = properties.filter(({ name, schema, path, required }) => {
+		if (typeof schema.description === 'string' && schema.description.trim()) return false;
+		if (name === 'characterId' && required) return false;
+		return !sharedPaidFields.has(name) || path.split('.').length !== 2;
+	});
+	expect(missing.map(({ path }) => path)).toEqual([]);
+});
+
+test('catalog schemas use only keywords the validator checks', () => {
 	const checked = new Set([
 		'type',
 		'description',
@@ -722,7 +763,7 @@ test('every id shares one length limit, except the UUID requestId, the exportId 
 	expect(limits.filter(([, limit]) => limit !== 200)).toEqual([]);
 });
 
-test('every tool sets each hint and the catalog keeps room under its 256 KiB cap', () => {
+test('every tool sets each hint', () => {
 	const hints = [
 		'readOnlyHint',
 		'consequentialHint',
@@ -735,9 +776,6 @@ test('every tool sets each hint and the catalog keeps room under its 256 KiB cap
 			expect(typeof (annotations as Record<string, unknown>)[hint], `${name}.${hint}`).toBe(
 				'boolean'
 			);
-	// Later waves add tools: keep the minified catalog well under the broker's 256 KiB limit.
-	expect(new TextEncoder().encode(JSON.stringify(catalog)).byteLength).toBeLessThan(200_000);
-	expect(new TextEncoder().encode(instructions).byteLength).toBeLessThanOrEqual(2048);
 });
 
 test('tool wording matches deletion, approval, and transport contracts', () => {

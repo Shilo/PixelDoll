@@ -32,7 +32,10 @@ export async function setupRigPlan(
 		throw new AgentError('Describe the saved character’s existing appearance with appearance.');
 	const standingClipId = text(args.standingClipId) || undefined;
 	if (standingClipId && !rec.manifest.rig.animations.some(({ id }) => id === standingClipId))
-		throw new AgentError('Choose a saved standing reference from inspect_character.', 'not_found');
+		throw new AgentError(
+			'Choose a saved standing reference from inspect_character with section rigReferences.',
+			'not_found'
+		);
 	let prepared: Awaited<ReturnType<typeof savedSetupPlan>>;
 	let maximum: number;
 	let checks: number;

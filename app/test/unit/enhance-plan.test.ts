@@ -58,8 +58,14 @@ beforeEach(async () => {
 	vi.spyOn(projects, 'loadProject').mockResolvedValue({ rec, project });
 });
 
+const enhanceInput = ({ kind, prompt, ...context }: Record<string, unknown>) => ({
+	kind,
+	text: prompt,
+	context
+});
+
 const request = async (args: Record<string, unknown>) => {
-	const plan = await enhancePlan(args, signal);
+	const plan = await enhancePlan(enhanceInput(args), signal);
 	const enhancedText = await enhancePrompt(
 		'fixture-key',
 		plan.spec,
@@ -182,17 +188,26 @@ test('a State reads the source frame as one still pose', async () => {
 
 test('refuses arguments Studio would not send', async () => {
 	const refused = (args: Record<string, unknown>, message: RegExp) =>
-		expect(enhancePlan(args, signal)).rejects.toThrow(message);
+		expect(enhancePlan(enhanceInput(args), signal)).rejects.toThrow(message);
 	await refused({ kind: 'outfit', prompt: 'x' }, /Choose kind: character, item, move, state/);
 	await refused({ kind: 'item', prompt: '  ', characterId, slot: 'head' }, /prompt to enhance/);
 	await refused({ kind: 'move', prompt: 'x'.repeat(501), characterId }, /at most 500/);
 	await refused({ kind: 'item', prompt: 'helmet', characterId, slot: 'wings' }, /slot/i);
-	await refused({ kind: 'item', prompt: 'helmet', characterId, frame: 0 }, /frame does not apply/);
+	await refused(
+		{ kind: 'item', prompt: 'helmet', characterId, frame: 0 },
+		/^context field "frame" does not apply to kind item\.$/
+	);
 	await refused({ kind: 'move', prompt: 'wave', characterId, direction: 'north' }, /south/);
-	await refused({ kind: 'move', prompt: 'wave', characterId, model: 'pro' }, /Move model/);
+	await refused(
+		{ kind: 'move', prompt: 'wave', characterId, model: 'pro' },
+		/^Choose a Move model: pixminimax, skeleton-v3, v3\.$/
+	);
 	await refused({ kind: 'move', prompt: 'wave', characterId, model: 'v3', frames: 5 }, /frames/);
 	await refused({ kind: 'state', prompt: 'calm', characterId, sourceClipId: 'jump' }, /No clip/);
-	await refused({ kind: 'character', prompt: 'elf', bodySize: 7 }, /body size/);
+	await refused(
+		{ kind: 'character', prompt: 'elf', bodySize: 7 },
+		/^context\.bodySize must be at least 32$/
+	);
 	await refused(
 		{ kind: 'item', prompt: 'helmet', characterId: 'fixture:demo', slot: 'head' },
 		/demo|copy/i

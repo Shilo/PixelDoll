@@ -90,7 +90,7 @@ import {
 import { categories, defaultFrontOrder, drawsAbove, iconOf, type Category } from '../slots.ts';
 import { favoritesPreference } from '../favoritesPreference.ts';
 import { characterLooks } from '../appearanceDescription.ts';
-import { healthOf } from '../model.ts';
+import { healthOf, qaReasons } from '../model.ts';
 import { coverageGaps } from './coverageGaps.ts';
 import {
 	downloadCharacterZip,
@@ -570,6 +570,8 @@ function playCandidates(
 
 function characterSections(args: Record<string, unknown>) {
 	const { section, part } = args;
+	const full = args.detail === 'full';
+	const totals: Record<string, number> = {};
 	const start = Number(args.offset ?? 0);
 	if (section === undefined && (args.offset !== undefined || part !== undefined))
 		throw new AgentError('Give a section when using offset or part.');
@@ -579,7 +581,8 @@ function characterSections(args: Record<string, unknown>) {
 	let entry: Json | undefined;
 	return {
 		add<T>(key: string, rows: T[], summarize: (row: T) => Json) {
-			if (section !== undefined && section !== key) return;
+			totals[key] = rows.length;
+			if (section === undefined ? !full : section !== key) return;
 			const total = rows.length;
 			if (start > total || (part !== undefined && start === total))
 				throw new AgentError('The offset is outside this section. Start again at offset 0.');
@@ -616,7 +619,8 @@ function characterSections(args: Record<string, unknown>) {
 			if (section === key || offset < total)
 				pagination[key] = { total, nextOffset: offset < total ? offset : null };
 		},
-		result() {
+		result(): Record<string, Json> {
+			if (!full && section === undefined) return { sections: totals };
 			if (Object.keys(pagination).length) lists.pagination = pagination;
 			if (entry) lists.entry = entry;
 			return lists;
@@ -762,8 +766,8 @@ export const freeTools: Record<string, ToolHandler> = {
 						name: name.length > 200 ? `${name.slice(0, 200).join('')}…` : p.name,
 						demo: p.demo,
 						editable: isEditableCharacter(p.id),
-						savedAt: p.savedAt,
-						facts: (p.facts ?? null) as Json
+						...(p.savedAt && { savedAt: p.savedAt }),
+						...(p.facts && { facts: { frame: p.facts.frame, counts: p.facts.totals } })
 					};
 				}),
 				nextCursor
@@ -844,40 +848,58 @@ export const freeTools: Record<string, ToolHandler> = {
 			(g) => draftSummary(g, jobs)
 		);
 		sections.add('moveReviews', moveReviews, (review) => review);
-		const data = {
-			id: c.id,
-			name: m.name,
-			exportId: savedCharacterExportId(c.id, m.name, m.exportId),
-			open: c.open,
-			history:
-				c.open && doc.id === c.id && !openingProjectId()
-					? { undo: historyStep(doc.undo), redo: historyStep(doc.redo), busy: historyBusy() }
-					: null,
-			editable: isEditableCharacter(c.id),
-			// The appearance text new Moves describe the body with; edit_identity description changes it.
-			description: record ? (characterLooks(record) ?? null) : null,
-			frame: m.rig.cell,
-			view: m.rig.view ?? null,
-			directions: m.rig.directions.map((d) => ({ id: d.id, mirrorOf: d.mirrorOf ?? null })),
-			// Every view render_frames can show: these move ids in these directions.
-			clipIds: m.rig.animations.map((a) => a.id),
-			mountSeatOffsets: DIRECTIONS.flatMap((direction) => {
-				const offset = availableMountSeat(m.rig, direction);
-				return offset ? [{ direction, ...offset }] : [];
-			}),
-			swatches: Object.keys(SWATCHES),
-			addMove: moveAvailability,
-			rigSetup: references
-				? {
-						hasMeasuredRig,
-						hasRegistration,
+		const full = args.detail === 'full' || args.section !== undefined;
+		const rigSetup: Json = references
+			? {
+					hasMeasuredRig,
+					hasRegistration,
+					...(full && {
 						standingReference: {
 							canonicalClipId: references.canonical?.id ?? null,
 							missingStandingOriginals: references.needsReference,
 							availableChoices: referenceChoices.length
 						}
-					}
-				: null,
+					})
+				}
+			: null;
+		const data: Record<string, Json> = {
+			id: c.id,
+			name: m.name,
+			...(full && { exportId: savedCharacterExportId(c.id, m.name, m.exportId) }),
+			open: c.open,
+			...(full && {
+				history:
+					c.open && doc.id === c.id && !openingProjectId()
+						? { undo: historyStep(doc.undo), redo: historyStep(doc.redo), busy: historyBusy() }
+						: null
+			}),
+			editable: isEditableCharacter(c.id),
+			// The appearance text new Moves describe the body with; edit_identity description changes it.
+			...(full && { description: record ? (characterLooks(record) ?? null) : null }),
+			frame: m.rig.cell,
+			view: m.rig.view ?? null,
+			directions: m.rig.directions.map((d) => ({
+				id: d.id,
+				...(full || d.mirrorOf ? { mirrorOf: d.mirrorOf ?? null } : {})
+			})),
+			// Every view render_frames can show: these move ids in these directions.
+			...(full
+				? { clipIds: m.rig.animations.map((a) => a.id) }
+				: {
+						clips: m.rig.animations.map((a) => ({ id: a.id, frames: a.cells, kind: clipKind(a) })),
+						worn: Object.fromEntries(
+							Object.entries(c.outfit).filter(([slot, item]) => item && slot !== 'body')
+						)
+					}),
+			...(full && {
+				mountSeatOffsets: DIRECTIONS.flatMap((direction) => {
+					const offset = availableMountSeat(m.rig, direction);
+					return offset ? [{ direction, ...offset }] : [];
+				}),
+				swatches: Object.keys(SWATCHES)
+			}),
+			addMove: moveAvailability,
+			rigSetup,
 			...sections.result()
 		};
 		if (args.images !== true) return { data };
@@ -970,8 +992,21 @@ export const freeTools: Record<string, ToolHandler> = {
 					? draftSummary(draft, queue.snapshot().jobs)
 					: itemSummary(p, it, c!.outfit, favoritesPreference(c!.id).read())),
 				prompt: it.prompt ?? null,
-				route: it.route ?? null,
-				qa: qaOf(it) as Json,
+				...(args.detail === 'full' && { route: it.route ?? null }),
+				qa:
+					args.detail === 'full'
+						? (qaOf(it) as Json)
+						: it.qa
+							? {
+									status: it.qa.status,
+									issues: qaReasons(
+										it.qa,
+										!!handSide(m, it.slot),
+										it.route === 'skeleton-pose' && it,
+										m.rig
+									)
+								}
+							: null,
 				designWarnings: it.designWarnings ?? [],
 				frameEdits: it.frameEdits?.length ?? 0,
 				...(candidateId ? { candidateId } : {}),
@@ -1284,7 +1319,11 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
-		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
+		if (!item)
+			throw new AgentError(
+				'Choose a saved item from inspect_character with section items.',
+				'not_found'
+			);
 		if (itemHandedness(manifest, item) === null)
 			throw new AgentError('Handedness can be set for a saved held Wardrobe item.', 'unsupported');
 		checkAbort(signal);
@@ -1344,7 +1383,11 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
-		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
+		if (!item)
+			throw new AgentError(
+				'Choose a saved item from inspect_character with section items.',
+				'not_found'
+			);
 		const previous = itemFollow(manifest, item);
 		if (!previous)
 			throw new AgentError(
@@ -1399,7 +1442,11 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { id, project } = editingSaved(args.characterId);
 		const { manifest } = project;
 		const item = manifest.items.find(({ id }) => id === args.itemId);
-		if (!item) throw new AgentError('Choose a saved item from inspect_character.', 'not_found');
+		if (!item)
+			throw new AgentError(
+				'Choose a saved item from inspect_character with section items.',
+				'not_found'
+			);
 		if (!wardrobeItem(manifest, item))
 			throw new AgentError('Layer order can be adjusted for saved Wardrobe items.', 'unsupported');
 		const clip = manifest.rig.animations.find(({ id }) => id === args.clipId);
@@ -1407,7 +1454,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const slot = manifest.slots.find(({ id }) => id === item.slot);
 		if (!clip || !facing || !slot)
 			throw new AgentError(
-				'Choose an available item, clipId and direction from inspect_character.',
+				'Choose a clip and direction from inspect_character, and an item from section items.',
 				'not_found'
 			);
 		const onlyFacing = args.onlyDirection === true;
@@ -1511,7 +1558,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const before = facing && availableMountSeat(rig, facing);
 		if (!facing || !before)
 			throw new AgentError(
-				'Choose a direction from inspect_character.mountSeatOffsets.',
+				'Choose a direction from mountSeatOffsets in inspect_character with detail full.',
 				'not_found'
 			);
 		const after = { x: Number(args.x), y: Number(args.y) };

@@ -9,6 +9,7 @@ import {
 	type ToolHandler,
 	type ToolResult
 } from './contract.ts';
+import { presentResult } from './presentResult.ts';
 import { errorNext, nextSteps, withNext } from './next.ts';
 import {
 	assertToolSupported,
@@ -164,6 +165,8 @@ export async function callTool(
 	const tool = assertToolSupported(transport, name, raw);
 	const input = structuredClone(raw) as Record<string, unknown>;
 	validate(tool.inputSchema, input);
+	const quoteDetail = tool.inputSchema.properties?.quoteDetail ? input.quoteDetail : 'full';
+	delete input.quoteDetail;
 	const has = (tool: string) => isListed(transport, tool);
 	const delivery = preferredExportDelivery(transport, exportFolder);
 	// The approved folder is the verified save that needs no OS dialog, so it is what an omitted delivery means; without
@@ -190,10 +193,8 @@ export async function callTool(
 				transport,
 				delivery
 			);
-			return withNext(
-				result,
-				nextSteps(name, input as Record<string, Json>, result.data, has, delivery)
-			);
+			const next = nextSteps(name, input as Record<string, Json>, result.data, has, delivery);
+			return presentResult(name, input, quoteDetail, withNext(result, next));
 		} catch (error) {
 			// Every refusal leaves with a way forward: its own next step, or the default for its code.
 			const refusal = toAgentError(error);
@@ -232,7 +233,7 @@ async function dispatchTool(
 ): Promise<ToolResult> {
 	if (name === 'pixeldoll_overview') {
 		const { overview } = await import('./overview.ts');
-		return overview(signal, session, transport, delivery);
+		return overview(signal, session, transport, delivery, input.topic as string | undefined);
 	}
 	if (name === 'get_activity') {
 		const { getActivity } = await import('./activity.ts');

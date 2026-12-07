@@ -19,10 +19,10 @@ pub(crate) mod platform;
 #[path = "ipc/windows.rs"]
 pub(crate) mod platform;
 
-pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 5\n";
+pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 6\n";
 pub(crate) const REQUEST_LIMIT: usize = 64 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
-pub(crate) const CATALOG_LIMIT: usize = 256 * 1024;
+pub(crate) const CATALOG_LIMIT: usize = 1024 * 1024;
 pub(crate) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
 pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) const STANDARD_CALL_TIMEOUT: Duration = Duration::from_secs(120);
@@ -97,6 +97,7 @@ pub(crate) enum Response {
     Error(RemoteError),
     LeaseOpened { token: String },
     Catalog(Vec<Tool>),
+    CatalogRevision(u64),
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -112,6 +113,9 @@ pub(crate) enum Request {
     /// `client`: the AI app's self-reported name, which decides whether chat-only tools are listed.
     ListTools {
         #[serde(default)]
+        client: Option<String>,
+    },
+    CatalogRevision {
         client: Option<String>,
     },
 }
@@ -160,6 +164,10 @@ impl Session {
             lease: Mutex::new(None),
             closed,
         }
+    }
+
+    pub fn closed(&self) -> watch::Receiver<()> {
+        self.closed.clone()
     }
 
     pub async fn call(&self, call: Call) -> Result<serde_json::Value, BridgeError> {
@@ -260,6 +268,32 @@ impl Session {
     }
 }
 
+pub(crate) fn catalog_revision(packet: &[u8]) -> u64 {
+    // FNV-1a keeps the revision stable across Rust versions and processes.
+    packet.iter().fold(0xcbf29ce484222325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+    })
+}
+
+/// Observe an existing broker without starting Studio again if the user closes it.
+pub(crate) async fn live_catalog_revision(client: Option<String>) -> Option<u64> {
+    if !is_enabled().ok()? {
+        return None;
+    }
+    let gui = sibling("pixeldoll").ok()?;
+    let mut stream = open_ready(&gui).await.ok()??;
+    let request = encode(&Request::CatalogRevision { client }, REQUEST_LIMIT).ok()?;
+    let reply = timeout(HANDSHAKE_TIMEOUT, async {
+        write_frame(&mut stream, &request).await?;
+        read_frame(&mut stream, REQUEST_LIMIT).await
+    })
+    .await.ok()?.ok()?;
+    match reply {
+        Response::CatalogRevision(revision) => Some(revision),
+        _ => None,
+    }
+}
+
 async fn list_tools(client: Option<String>) -> Result<Vec<Tool>, BridgeError> {
     if !is_enabled()? {
         return Err(BridgeError::Disabled);
@@ -354,6 +388,31 @@ mod tests {
     use super::*;
     use serde_json::{Value, json};
     use tokio::io::duplex;
+
+    #[test]
+    fn catalog_revision_is_stable_across_the_ipc_round_trip() {
+        assert_eq!(catalog_revision(b"hello"), 0xa430d84680aabd0b);
+        let tool: Tool = serde_json::from_value(json!({
+            "name": "get_activity",
+            "title": "Get activity",
+            "description": "Read work.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"waitSeconds": {"type": "integer", "maximum": 50}}
+            },
+            "annotations": {"readOnlyHint": true},
+            "_meta": {"anthropic/alwaysLoad": true}
+        }))
+        .unwrap();
+        let packet = encode(&Response::Catalog(vec![tool]), CATALOG_LIMIT).unwrap();
+        let decoded: Response = serde_json::from_slice(&packet).unwrap();
+        let reencoded = encode(&decoded, CATALOG_LIMIT).unwrap();
+        assert_eq!(catalog_revision(&packet), catalog_revision(&reencoded));
+        assert_ne!(
+            catalog_revision(&packet),
+            catalog_revision(b"{\"catalog\":[]}")
+        );
+    }
 
     #[tokio::test]
     async fn rejects_oversize_header_without_reading_payload() {
