@@ -12,7 +12,8 @@ import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotoc
 
 export const windows = process.platform === 'win32';
 export const origin = 'http://tauri.localhost';
-export const accessOff = /"text":"Turn on AI access in PixelDoll → Settings → AI apps\."/;
+// Broker refusals carry the same { error, code } JSON as Studio's tool errors.
+export const accessOff = /"text":"\{\\"error\\":\\"Turn on AI access in PixelDoll → Settings → AI apps\.\\",\\"code\\":\\"needs_user\\"\}"/;
 export const balanceUrl = 'https://api.pixellab.ai/v2/balance';
 export const characterUrl = 'https://api.pixellab.ai/v2/create-character-v3';
 export const jobUrl = 'https://api.pixellab.ai/v2/background-jobs/desktop-fixture-job';

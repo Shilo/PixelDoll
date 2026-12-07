@@ -38,7 +38,7 @@ import {
 	stoppedSetup
 } from '../../state.svelte.ts';
 import { jobError } from '../jobError.ts';
-import type { NextStep } from '../next.ts';
+import { WAIT_SECONDS, type NextStep } from '../next.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -1186,7 +1186,9 @@ const inProgress = (receipt: StoredReceipt) =>
 	active.has(receipt.activityId) || receipt.outcome === 'queued' || receipt.outcome === 'running';
 const FOLLOW_UNTIL_STOPPED =
 	'This operation is still running. Follow it with get_activity until it stops.';
-const NOT_CONTROLLABLE = 'This operation has ended or waits in Studio. Check get_activity.';
+/** Work that is neither running nor stopped has ended, so no connection can take it over. */
+const notControllable = (receipt: StoredReceipt) =>
+	`This operation already ended (${receipt.dismissedStoppedMove ? 'dismissed' : receipt.outcome}), so there is nothing to take over. Read its receipt with get_activity.`;
 
 const UNKNOWN_EARLIER =
 	'This work was lost while running, so its outcome is unknown and it may have been charged (mayHaveUnknownCharge). Never restart it; ask the user to check PixelDoll Activity, or request_operation_control if this AI app started it.';
@@ -1213,7 +1215,7 @@ function controlHint(receipt: StoredReceipt) {
 	// The hint follows the reported outcome: work shown as review is never described as still running.
 	return inProgress(receipt) && receipt.outcome !== 'review'
 		? FOLLOW_UNTIL_STOPPED
-		: NOT_CONTROLLABLE;
+		: notControllable(receipt);
 }
 
 async function operation(activityId: unknown) {
@@ -1323,8 +1325,22 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 		}
 	});
 	if (receipt.owner === owner) return granted('already_owned', receipt);
-	if (inProgress(receipt)) throw new AgentError(FOLLOW_UNTIL_STOPPED, 'not_ready');
-	if (!controllable(receipt)) throw new AgentError(NOT_CONTROLLABLE, 'not_ready');
+	if (inProgress(receipt))
+		throw new AgentError(FOLLOW_UNTIL_STOPPED, 'not_ready', [
+			{
+				tool: 'get_activity',
+				why: 'Wait for it to stop, then ask for control again.',
+				args: { ids: [receipt.activityId], waitSeconds: WAIT_SECONDS }
+			}
+		]);
+	if (!controllable(receipt))
+		throw new AgentError(notControllable(receipt), 'not_ready', [
+			{
+				tool: 'get_activity',
+				why: 'Read the ended operation’s receipt.',
+				args: { ids: [receipt.activityId] }
+			}
+		]);
 	const scope = sessionFor(session);
 	if (scope.controlRefusals >= 2)
 		throw new AgentError(

@@ -51,14 +51,16 @@ pub enum BridgeError {
     #[error("PixelDoll did not become ready in time. Open the desktop app and try again.")]
     StartupTimeout,
     #[error(
-        "PixelDoll disconnected during the call. Check Activity for its outcome before retrying."
+        "PixelDoll disconnected during the call. Check its outcome with get_activity before retrying."
     )]
     Disconnected,
     #[error(
-        "PixelDoll is reloading. Try again shortly. For paid work, check Activity before retrying."
+        "PixelDoll is reloading. Try again shortly. For paid work, check get_activity before retrying."
     )]
     Reloading,
-    #[error("PixelDoll did not answer in time. Check Activity for its outcome before retrying.")]
+    #[error(
+        "PixelDoll did not answer in time. Check its outcome with get_activity before retrying."
+    )]
     CallTimeout,
     #[error("PixelDoll is handling too many calls. Try again shortly.")]
     Busy,
@@ -74,6 +76,28 @@ pub enum BridgeError {
     Transport,
     #[error("The PixelDoll MCP protocol could not start.")]
     Protocol,
+}
+
+impl BridgeError {
+    /// The agent error code Studio's tool errors use, so an agent reads one `{ error, code }` shape from both.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Disabled => "needs_user",
+            Self::Incompatible => "unsupported",
+            Self::StartupTimeout => "not_ready",
+            Self::Reloading | Self::Busy => "busy",
+            Self::TooLarge => "invalid",
+            Self::Unauthorized
+            | Self::Launch
+            | Self::Disconnected
+            | Self::CallTimeout
+            | Self::InvalidMessage
+            | Self::UnknownCall
+            | Self::State
+            | Self::Transport
+            | Self::Protocol => "failed",
+        }
+    }
 }
 
 pub fn log_error(error: &BridgeError) {

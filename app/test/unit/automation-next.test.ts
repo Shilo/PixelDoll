@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import type { Json } from '../../src/studio/automation/contract.ts';
-import { nextSteps, withNext } from '../../src/studio/automation/next.ts';
+import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
+import { errorNext, nextSteps, withNext } from '../../src/studio/automation/next.ts';
 import { receiptView, type Receipt } from '../../src/studio/automation/paid/ledger.ts';
 
 const all = () => true;
@@ -857,4 +857,66 @@ test('a recolor leads to seeing the look, then saving it', () => {
 		expect.objectContaining({ tool: 'render_frames', args: { characterId: 'rig-1' } }),
 		expect.objectContaining({ tool: 'save_outfit', args: { characterId: 'rig-1' } })
 	]);
+});
+
+test('a refusal without its own step gets the safe default for its code', () => {
+	const refuse = (tool: string, input: Record<string, Json>, error: AgentError, has = all) =>
+		errorNext(tool, input, error, has);
+	// busy waits on the blocking work; a refusal that names its fix gets no competing step.
+	expect(
+		refuse('accept_move', {}, new AgentError('Blocked.', 'busy', undefined, 'paid:9'))
+	).toEqual({
+		next: [
+			{
+				tool: 'get_activity',
+				why: expect.any(String),
+				args: { ids: ['paid:9'], waitSeconds: 25 }
+			}
+		]
+	});
+	expect(
+		refuse('accept_move', {}, new AgentError('Look at it with render_frames first.', 'busy')).next
+	).toEqual([]);
+	expect(tools(refuse('add_move', {}, new AgentError('Stopped.', 'stopped_work')).next)).toEqual([
+		'get_activity'
+	]);
+	const budget = new AgentError('Short.', 'budget');
+	expect(tools(refuse('add_move', {}, budget).next)).toEqual(['request_budget']);
+	expect(refuse('add_move', {}, budget, (tool) => tool !== 'request_budget').next).toEqual([]);
+	// not_found looks up the input the refusal quotes, scoped to its character.
+	const item = { characterId: 'rig-1', itemId: 'hat' };
+	expect(
+		refuse('inspect_item', item, new AgentError('No item "hat" on "rig-1".', 'not_found')).next
+	).toEqual([
+		{ tool: 'inspect_character', why: expect.any(String), args: { characterId: 'rig-1' } }
+	]);
+	expect(
+		refuse(
+			'inspect_item',
+			{ characterId: 'rig-1', draftId: 'hood' },
+			new AgentError('No draft "hood".', 'not_found')
+		).next
+	).toEqual([{ tool: 'get_activity', why: expect.stringContaining('never derive') }]);
+	expect(
+		refuse(
+			'inspect_try_on_candidate',
+			{ characterId: 'rig-1', batchId: 'b', candidateId: 'draft_b_1' },
+			new AgentError('No look "draft_b_1".', 'not_found')
+		).next
+	).toEqual([
+		{ tool: 'list_try_on_candidates', why: expect.any(String), args: { characterId: 'rig-1' } }
+	]);
+	expect(
+		refuse('open_character', { characterId: 'x' }, new AgentError('No "x".', 'not_found')).next
+	).toEqual([{ tool: 'list_characters', why: expect.any(String) }]);
+	// needs_user tells the agent to stop and ask, unless the refusal names a tool that resolves it.
+	expect(refuse('accept_draft', {}, new AgentError('Decide in PixelDoll.', 'needs_user'))).toEqual({
+		next: [],
+		stopAction: expect.stringContaining('Ask the user')
+	});
+	expect(
+		refuse('accept_draft', {}, new AgentError('Use request_operation_control.', 'needs_user'))
+	).toEqual({ next: [] });
+	for (const code of ['invalid', 'unsupported', 'canceled', 'failed', 'not_ready'] as const)
+		expect(refuse('add_move', {}, new AgentError('No.', code))).toEqual({ next: [] });
 });

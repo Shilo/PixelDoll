@@ -4,12 +4,13 @@ import {
 	AgentError,
 	checkAbort,
 	serial,
+	toAgentError,
 	validate,
 	type Json,
 	type ToolHandler,
 	type ToolResult
 } from './contract.ts';
-import { nextSteps, withNext } from './next.ts';
+import { errorNext, nextSteps, withNext } from './next.ts';
 import {
 	assertToolSupported,
 	isListed,
@@ -85,6 +86,7 @@ export async function callTool(
 	const tool = assertToolSupported(transport, name, raw);
 	const input = structuredClone(raw) as Record<string, unknown>;
 	validate(tool.inputSchema, input);
+	const has = (tool: string) => isListed(transport, tool);
 	// Read-only tools may finish or receive a retryable error during a page reload.
 	const finish =
 		isDesktop() && tool.annotations.readOnlyHint !== true ? beginDesktopStudioWork() : undefined;
@@ -101,14 +103,18 @@ export async function callTool(
 		);
 		return withNext(
 			result,
-			nextSteps(
-				name,
-				input as Record<string, Json>,
-				result.data,
-				(tool) => isListed(transport, tool),
-				delivery
-			)
+			nextSteps(name, input as Record<string, Json>, result.data, has, delivery)
 		);
+	} catch (error) {
+		// Every refusal leaves with a way forward: its own next step, or the default for its code.
+		const refusal = toAgentError(error);
+		if (!refusal) throw error;
+		if (!refusal.next?.length && !refusal.stopAction) {
+			const { next, stopAction } = errorNext(name, input as Record<string, Json>, refusal, has);
+			if (next.length) refusal.next = next;
+			refusal.stopAction = stopAction;
+		}
+		throw refusal;
 	} finally {
 		finish?.();
 	}

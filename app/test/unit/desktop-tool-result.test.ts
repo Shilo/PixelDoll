@@ -28,7 +28,10 @@ test('reports an image encoding failure separately from a size-based omission', 
 		{ name: 'render_frames', arguments: { clipId: 'walk' } }
 	);
 	expect(result.isError).toBe(true);
-	expect(JSON.stringify(result)).toContain('imageEncodingFailed');
+	expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual({
+		code: 'failed',
+		error: expect.stringContaining('could not encode the preview')
+	});
 	expect(JSON.stringify(result)).not.toContain('Internal encoder details');
 });
 
@@ -161,5 +164,17 @@ test('a sheet too large for the response is omitted in the primary result with a
 			reason: 'size_limit',
 			retry: { tool: 'render_frames', arguments: { clipId: 'walk', review: true, scale: 2 } }
 		}
+	});
+});
+
+test('a result over the reply cap is a coded refusal that says how to ask for less', async () => {
+	const result = await mcpResult(
+		{ data: { entries: 'x'.repeat(101 * 1024) } },
+		{ name: 'inspect_character', arguments: {} }
+	);
+	expect(result.isError).toBe(true);
+	expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual({
+		code: 'invalid',
+		error: expect.stringContaining('smaller limit or page')
 	});
 });

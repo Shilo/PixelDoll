@@ -7,7 +7,7 @@ import {
 import { EXPORT_ENGINES } from '../../src/lib/store/manifest.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import catalog from '../../src/studio/automation/catalog.json';
-import { UUID_V4_PATTERN } from '../../src/studio/automation/contract.ts';
+import { AgentError, UUID_V4_PATTERN } from '../../src/studio/automation/contract.ts';
 import {
 	assertToolSupported,
 	listTools,
@@ -431,4 +431,22 @@ test('every requestId shares one UUID v4 schema that the handlers check the same
 			maxLength: 36,
 			pattern: UUID_V4_PATTERN
 		});
+});
+
+test('a refusal leaves callTool with the default next step for its code, filtered by transport', async () => {
+	const signal = new AbortController().signal;
+	exportCharacter.mockRejectedValue(
+		new AgentError('Work blocks this.', 'busy', undefined, 'paid:7')
+	);
+	await expect(
+		callTool('export_character', { delivery: 'download' }, signal, 'native', 'MCP', 'desktop')
+	).rejects.toMatchObject({
+		code: 'busy',
+		next: [{ tool: 'get_activity', args: { ids: ['paid:7'], waitSeconds: 25 } }]
+	});
+	const own = [{ tool: 'open_character', why: 'Open it.' }];
+	exportCharacter.mockRejectedValue(new AgentError('Not open.', 'not_ready', own));
+	await expect(
+		callTool('export_character', { delivery: 'download' }, signal, 'native', 'MCP', 'desktop')
+	).rejects.toMatchObject({ next: own });
 });

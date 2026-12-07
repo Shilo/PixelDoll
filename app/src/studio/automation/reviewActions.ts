@@ -55,10 +55,16 @@ function decideMove(accept: boolean): ToolHandler {
 				'busy'
 			);
 		checkAbort(signal);
-		if (moveReviewBlocked(characterId))
+		const blocked = moveReviewBlocked(characterId);
+		if (blocked)
 			throw (
 				stoppedSetupRefusal(characterId) ??
-				new AgentError('This move review is blocked by other work. Check Activity.', 'busy')
+				new AgentError(
+					blocked === 'state.manageMovesInOtherTab'
+						? 'Another PixelDoll tab runs this character’s jobs. Ask the user to decide this move there.'
+						: 'Generation work on this character must settle before a move review is decided. Wait for it, then decide again.',
+					blocked === 'state.manageMovesInOtherTab' ? 'needs_user' : 'busy'
+				)
 			);
 		try {
 			await saveReviewedMove(characterId, candidate, accept);

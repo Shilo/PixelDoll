@@ -101,9 +101,10 @@ impl ServerHandler for PixelDoll {
         };
         tokio::select! {
             biased;
-            _ = context.ct.cancelled() => Ok(CallToolResult::error(vec![ContentBlock::text(
-                "The call was canceled. Check Activity for its outcome before retrying.",
-            )]).into()),
+            _ = context.ct.cancelled() => Ok(coded_error(
+                "The call was canceled. Check its outcome with get_activity before retrying.",
+                "canceled",
+            ).into()),
             result = self.session.call(call) => Ok(result
                 .and_then(decode_result)
                 .unwrap_or_else(tool_error).into()),
@@ -139,9 +140,20 @@ fn decode_result(value: serde_json::Value) -> Result<CallToolResult, BridgeError
     Ok(result)
 }
 
+/// A broker refusal in the JSON shape of Studio's tool errors, so an agent parses one format.
+fn coded_error(error: &str, code: &str) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(
+        serde_json::json!({ "error": error, "code": code }).to_string(),
+    )])
+}
+
 fn tool_error(error: BridgeError) -> CallToolResult {
     crate::log_error(&error);
-    CallToolResult::error(vec![ContentBlock::text(error.to_string())])
+    bridge_error(&error)
+}
+
+fn bridge_error(error: &BridgeError) -> CallToolResult {
+    coded_error(&error.to_string(), error.code())
 }
 
 pub async fn serve_stdio() -> Result<(), BridgeError> {
@@ -231,6 +243,39 @@ mod tests {
         let instructions = INSTRUCTIONS.trim();
         assert!(instructions.len() < 2048, "{} bytes", instructions.len());
         assert!(instructions.contains("pixeldoll_overview"));
+    }
+
+    #[test]
+    fn broker_refusals_use_the_tool_error_shape_and_codes() {
+        let text = |result: CallToolResult| {
+            assert_eq!(result.is_error, Some(true));
+            let ContentBlock::Text(text) = &result.content[0] else {
+                panic!("text content")
+            };
+            serde_json::from_str::<serde_json::Value>(&text.text).unwrap()
+        };
+        assert_eq!(
+            text(bridge_error(&BridgeError::Busy)),
+            json!({"error": "PixelDoll is handling too many calls. Try again shortly.", "code": "busy"})
+        );
+        assert_eq!(
+            text(bridge_error(&BridgeError::Disabled))["code"],
+            "needs_user"
+        );
+        assert_eq!(
+            text(bridge_error(&BridgeError::CallTimeout))["code"],
+            "failed"
+        );
+        assert!(
+            text(bridge_error(&BridgeError::CallTimeout))["error"]
+                .as_str()
+                .unwrap()
+                .contains("get_activity")
+        );
+        assert_eq!(
+            text(coded_error("Canceled.", "canceled"))["code"],
+            "canceled"
+        );
     }
 
     #[tokio::test]

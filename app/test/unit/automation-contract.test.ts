@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
+import { LocalizedError } from '../../src/lib/message.ts';
 import {
+	errorData,
 	playbackIndexOf,
 	validate,
 	type JsonSchema
@@ -31,4 +33,29 @@ test('a frame is the saved cell render_frames shows, found at its first playback
 	expect(playbackIndexOf(move, 2)).toBe(2);
 	expect(playbackIndexOf(move, 1)).toBe(1);
 	expect(playbackIndexOf(move, 3)).toBe(-1);
+});
+
+test('Studio refusals reach agents with the right code and agent wording, others stay failed', () => {
+	const drafts = new LocalizedError(
+		'Keep or dismiss this character’s item drafts before adjusting the frame.',
+		'adjustFrame.errors.resolveDrafts'
+	);
+	expect(errorData(drafts)).toEqual({
+		code: 'not_ready',
+		error: expect.stringContaining('Accept or discard'),
+		next: [expect.objectContaining({ tool: 'get_activity' })]
+	});
+	const redraw = new LocalizedError(
+		'The kept directions use a different motion. Select all directions to redraw this move.',
+		'moveSheet.templateRedrawAll'
+	);
+	expect(errorData(redraw)).toEqual({
+		code: 'invalid',
+		error: expect.stringContaining('omit directions')
+	});
+	expect(errorData(redraw).error).not.toContain('Select');
+	expect(errorData(new LocalizedError('Studio text.', 'state.manageMovesInOtherTab'))).toEqual({
+		code: 'failed',
+		error: 'Studio text.'
+	});
 });

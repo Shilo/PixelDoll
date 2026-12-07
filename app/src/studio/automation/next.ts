@@ -3,7 +3,13 @@
 import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
 import catalog from './catalog.json';
 import { remakeReason } from './coverageGaps.ts';
-import { ALREADY_FINISHED, finishedOutcome, type Json, type ToolResult } from './contract.ts';
+import {
+	ALREADY_FINISHED,
+	finishedOutcome,
+	type AgentError,
+	type Json,
+	type ToolResult
+} from './contract.ts';
 
 export interface NextStep {
 	tool: string;
@@ -812,6 +818,112 @@ export function nextSteps(
 			exportStep(characterId, delivery)
 		];
 	return steps.filter((step) => has(step.tool)).slice(0, MAX_STEPS);
+}
+
+/** The listing that holds a valid value for an input that was not found. Candidate ids depend on the tool. */
+const DISCOVERY: Record<string, string> = {
+	itemId: 'inspect_character',
+	slot: 'inspect_character',
+	clipId: 'inspect_character',
+	moveId: 'inspect_character',
+	stateId: 'inspect_character',
+	sourceClipId: 'inspect_character',
+	standingClipId: 'inspect_character',
+	outfitId: 'inspect_character',
+	redraw: 'inspect_character',
+	draftId: 'get_activity',
+	activityId: 'get_activity',
+	batchId: 'list_try_on_candidates',
+	trashId: 'list_trash',
+	// Last: most refusals that name another id also name the character it was looked up on.
+	characterId: 'list_characters'
+};
+const CANDIDATES: Record<string, string> = {
+	inspect_try_on_candidate: 'list_try_on_candidates',
+	accept_try_on_candidate: 'list_try_on_candidates',
+	finish_item_variation: 'list_try_on_candidates',
+	preview_shared_item: 'list_shared_items',
+	keep_shared_item: 'list_shared_items'
+};
+const TOOL_NAMES = catalog.map(({ name }) => name).filter((name) => name !== 'get_activity');
+/** A refusal that already names the tool that fixes it needs no generic step that could contradict it. */
+const namesTool = (message: string) => {
+	const words = new Set(message.split(/[^a-z_]+/));
+	return TOOL_NAMES.some((name) => words.has(name));
+};
+
+/** The input a not_found refusal is about: the one whose value it quotes, else the only one that can be looked up. */
+function lookup(tool: string, input: Data, message: string): NextStep | undefined {
+	const keys = Object.keys(DISCOVERY).filter((key) => key in input);
+	if ('candidateId' in input && CANDIDATES[tool]) keys.unshift('candidateId');
+	const ids = keys.flatMap((key) => {
+		const value = str(input[key]);
+		return value
+			? [
+					{
+						key,
+						value,
+						list: CANDIDATES[tool] && key === 'candidateId' ? CANDIDATES[tool] : DISCOVERY[key]
+					}
+				]
+			: [];
+	});
+	const found =
+		ids.find(({ value }) => message.includes(`"${value}"`)) ??
+		(ids.length === 1 ? ids[0] : undefined);
+	if (!found || found.list === tool) return undefined;
+	const characterId = str(input.characterId);
+	const scoped = ['inspect_character', 'list_try_on_candidates', 'list_shared_items'];
+	return {
+		tool: found.list,
+		why:
+			found.key === 'draftId'
+				? 'Find the draft id under itemDrafts or the item receipt; never derive one from a name.'
+				: `Find a valid ${found.key} here; never guess one.`,
+		...(characterId && scoped.includes(found.list) && { args: { characterId } })
+	};
+}
+
+/** The default way out of a refusal whose throw site named none, by its code. Only steps that are safe for every
+ *  refusal with that code: waiting for busy work, reading what stopped, asking for a budget, or looking up a value that
+ *  was not found. invalid, unsupported, canceled and failed name the problem and get no step, so an agent never loops. */
+export function errorNext(
+	tool: string,
+	input: Data,
+	error: AgentError,
+	has: (tool: string) => boolean
+): { next: NextStep[]; stopAction?: string } {
+	const ids = error.activityId ? { ids: [error.activityId] } : {};
+	const named = namesTool(error.message);
+	let steps: NextStep[] = [];
+	if (error.code === 'busy' && tool !== 'get_activity' && !named)
+		steps = [
+			{
+				tool: 'get_activity',
+				why: 'Other work blocks this call. Wait for it to settle here, then make this call again.',
+				args: { ...ids, waitSeconds: WAIT_SECONDS }
+			}
+		];
+	else if (error.code === 'stopped_work')
+		steps = [
+			{
+				tool: 'get_activity',
+				why: 'See the stopped work and follow its nextAction or stopAction.',
+				...(error.activityId && { args: ids })
+			}
+		];
+	else if (error.code === 'budget')
+		steps = [
+			{
+				tool: 'request_budget',
+				why: 'Ask the user to approve a budget: generations is the sum of the dry-run maxGenerations of the starts you plan. Add purpose.'
+			}
+		];
+	else if (error.code === 'not_found') steps = [lookup(tool, input, error.message) ?? []].flat();
+	const next = steps.filter((step) => has(step.tool));
+	return error.code === 'needs_user' && !named
+		? { next, stopAction: 'Ask the user to decide this in PixelDoll, then continue.' }
+		: { next };
 }
 
 /** Adds next to an object result unless the tool already reports its own. */

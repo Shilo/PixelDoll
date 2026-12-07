@@ -66,25 +66,34 @@ export function cleanClientName(name?: string): string | undefined {
 	);
 }
 
+export type AgentErrorCode =
+	| 'invalid'
+	| 'not_found'
+	| 'not_ready'
+	| 'stopped_work'
+	| 'needs_user'
+	| 'budget'
+	| 'busy'
+	| 'canceled'
+	| 'failed'
+	| 'unsupported';
+
 /** A refusal the agent can act on: what was wrong and what to do next. Never carries secrets. */
 export class AgentError extends Error {
+	/** The step that resolves this refusal, such as asking for control of another connection's work. callTool adds a
+	 *  default for the code (errorNext) when the throw site gives none. */
+	next?: NextStep[];
+	/** What to tell the user when no tool resolves it. */
+	stopAction?: string;
 	constructor(
 		message: string,
-		readonly code:
-			| 'invalid'
-			| 'not_found'
-			| 'not_ready'
-			| 'stopped_work'
-			| 'needs_user'
-			| 'budget'
-			| 'busy'
-			| 'canceled'
-			| 'failed'
-			| 'unsupported' = 'invalid',
-		/** The step that resolves this refusal, such as asking for control of another connection's work. */
-		readonly next?: NextStep[]
+		readonly code: AgentErrorCode = 'invalid',
+		next?: NextStep[],
+		/** The work that blocks or stopped this call, so the default next step waits on it. */
+		readonly activityId?: string
 	) {
 		super(message);
+		this.next = next;
 	}
 }
 
@@ -158,24 +167,73 @@ export const finishedOutcome = (outcome: unknown) => outcome === 'created' || ou
 /** Unexpected errors can contain request details: log only the error class and its key-scrubbed message, never the agent's
  *  arguments, and answer the agent with FAILED. */
 export const FAILED =
-	'PixelDoll could not finish this call. Nothing paid was resent; check get_activity before trying again.';
+	'PixelDoll could not finish this call. Nothing paid was resent. Before retrying paid work, check its outcome with get_activity; if that fails too, ask the user to check PixelDoll.';
+
+const PENDING_WORK: NextStep[] = [
+	{
+		tool: 'get_activity',
+		why: 'Lists the pending work and item drafts that block this. Wait for running work, decide each draft, then try again.'
+	}
+];
+/** Studio refusals an agent meets, by translation key: the right code instead of `failed`, and agent text where the
+ *  Studio text names controls an agent does not have. Other keys keep their text and `failed`. */
+const LOCALIZED_AGENT: Record<string, { code: AgentErrorCode; text?: string; next?: NextStep[] }> =
+	{
+		'state.finishBeforeFrameChange': {
+			code: 'not_ready',
+			text: 'Pending generation work on this character blocks frame changes. Let it finish or dismiss it first.',
+			next: PENDING_WORK
+		},
+		'state.finishBeforeFixFrames': {
+			code: 'not_ready',
+			text: 'Pending generation work on this character blocks frame edits. Let it finish first.',
+			next: PENDING_WORK
+		},
+		'adjustFrame.errors.resolveDrafts': {
+			code: 'not_ready',
+			text: 'Accept or discard this character’s item drafts before changing the frame.',
+			next: PENDING_WORK
+		},
+		'fixFrames.errors.resolveDrafts': {
+			code: 'not_ready',
+			text: 'Accept or discard this character’s item drafts before replacing body frames.',
+			next: PENDING_WORK
+		},
+		'moveSheet.templateRedrawAll': {
+			code: 'invalid',
+			text: 'The kept directions use a different motion, so this move can only be redrawn in every direction: omit directions.'
+		},
+		'moveSheet.checkpoint.changed': {
+			code: 'not_ready',
+			text: 'The character or move changed. Inspect it again before continuing.'
+		}
+	};
+
+/** The refusal an agent receives for a thrown error, or undefined for an unexpected one. */
+export function toAgentError(e: unknown): AgentError | undefined {
+	if (e instanceof AgentError) return e;
+	if (!(e instanceof LocalizedError)) return undefined;
+	const { key } = e.translation;
+	if (key === 'create.errors.requestStopped' || key === 'create.errors.requestStoppedResume')
+		return new AgentError(jobError(e) ?? FAILED, 'failed');
+	const known = Object.hasOwn(LOCALIZED_AGENT, key) ? LOCALIZED_AGENT[key] : undefined;
+	return new AgentError(known?.text ?? e.message, known?.code ?? 'failed', known?.next);
+}
+
 export function errorData(e: unknown): {
 	error: string;
-	code: AgentError['code'] | 'failed';
+	code: AgentErrorCode;
 	next?: Json;
+	stopAction?: string;
 } {
-	if (e instanceof AgentError)
+	const agent = toAgentError(e);
+	if (agent)
 		return {
-			error: e.message,
-			code: e.code,
-			...(e.next?.length && { next: e.next as unknown as Json })
+			error: agent.message,
+			code: agent.code,
+			...(agent.next?.length && { next: agent.next as unknown as Json }),
+			...(agent.stopAction && { stopAction: agent.stopAction })
 		};
-	if (e instanceof LocalizedError) {
-		const providerText =
-			e.translation.key === 'create.errors.requestStopped' ||
-			e.translation.key === 'create.errors.requestStoppedResume';
-		return { error: providerText ? (jobError(e) ?? FAILED) : e.message, code: 'failed' };
-	}
 	let detail: string = typeof e;
 	try {
 		detail = e instanceof Error ? `${e.name}: ${e.message}` : `${typeof e}: ${String(e)}`;
@@ -241,14 +299,16 @@ export const readOnlyDemo = () =>
 export const noOpenCharacter = () =>
 	new AgentError(
 		'No character is open. Call open_character with an id from list_characters; read-only tools such as render_frames also accept characterId.',
-		'not_ready'
+		'not_ready',
+		[{ tool: 'list_characters', why: 'Find the character to open with open_character.' }]
 	);
 
 /** Studio works on States of the open character only, so the refusal names the call that opens this one. */
 export const notOpenCharacter = (id: string) =>
 	new AgentError(
 		`"${id}" is not the open character. Call open_character with this characterId first, so the user sees the State.`,
-		'not_ready'
+		'not_ready',
+		[{ tool: 'open_character', why: 'Open it, then try again.', args: { characterId: id } }]
 	);
 
 /** A refusal naming every valid slot, so the caller can retry without guessing. */
