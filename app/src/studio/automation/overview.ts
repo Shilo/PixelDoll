@@ -50,8 +50,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 	return {
 		create: `create_character ${start} -> open_character${has('setup_character_rig') ? ` -> setup_character_rig ${start}, before any held item (weapon, shield, bow) or posing items on moves` : ''}`,
 		...(has('request_budget') && {
-			budget:
-				'Price each part you plan with its free dry run, then you may request_budget once for their sum, within what the user allows. A dry run the approved budget covers starts without another request; a new request adds to what is left'
+			budget: `${has('estimate_costs') ? 'Before any character exists, estimate_costs prices the whole plan. ' : ''}Price each part you plan with its free dry run, then you may request_budget once for their sum, within what the user allows. A dry run the approved budget covers starts without another request; a new request adds to what is left`
 		}),
 		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles, once per piece the user named. A held item needs a set-up rig (inspect_character rigSetup.hasMeasuredRig). Outcome saved: it passed checks and is saved, and worn if its slot was empty (inspect_item itemId shows worn; otherwise set_outfit). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
 		animate: `add_move (action is a template: idle, walk, run, slash for a melee swing, hurt, death or cast; for anything else, such as shooting a bow, omit action and describe it in prompt; describe body motion only, never worn or held items, or they are painted into the body) ${start} (itemIds adds the price of fitting those items after review, for one budget) -> render_frames review true -> accept_move candidateId -> pose_equipment itemIds equipmentToPose, all in one start (paid, same steps) -> export`,
@@ -75,6 +74,13 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		...(has('edit_item') && {
 			organize:
 				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, delete), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues'
+		}),
+		...(has('set_preferences') && {
+			settings:
+				'get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, audio, prompt suggestions); reset_preferences undoes them. Connecting PixelLab and AI app access: open_studio, then tell the user'
+		}),
+		...(has('set_play_role') && {
+			play: 'set_play_role characterId (alone reads the choices): role with clipId, ridingPose, walkWhileAttacking, waist -> render_frames playRole or mounted true to see it. set_view shows the user a move, direction or frame in Preview'
 		}),
 		capture: `render_frames characterId, optional clipId (a Move or State; omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
 		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery === 'folder' ? '. Omit delivery to save to the approved folder; use picker only when the user asks to choose a location' : `${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker`}; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads`

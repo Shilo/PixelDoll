@@ -982,6 +982,15 @@ export const freeTools: Record<string, ToolHandler> = {
 		};
 	},
 	async render_frames(args, signal) {
+		if (
+			(args.playRole !== undefined || args.mounted === true) &&
+			(args.review === true || args.clipId !== undefined)
+		)
+			throw new AgentError(
+				'playRole and mounted choose the clip Play uses: omit clipId and review.'
+			);
+		if (args.mounted === true && (args.playRole !== undefined || args.frames !== undefined))
+			throw new AgentError('mounted shows the first step on the mount: omit playRole and frames.');
 		if (args.review === true) return renderReview(args, signal);
 		const c = await look(args.characterId, signal),
 			p = c.project;
@@ -1054,20 +1063,33 @@ export const freeTools: Record<string, ToolHandler> = {
 				outfit = settleHands(p.manifest, { ...outfit, ...previews, ...drafts }, previewHand).items;
 			}
 		}
-		const move = moveOf(p, args.clipId);
+		const dirs = dirsOf(p, args.directions);
+		const scale = Number(args.scale ?? 4),
+			imageIndex = args.imageIndex as number | undefined;
+		const playTools = await import('./playTools.ts');
+		if (args.mounted === true)
+			return playTools.renderMounted(c.id, p, outfit, dirs, scale, imageIndex);
+		// A Play action's clip may be made from another clip's frames, as Play and exports make it.
+		const play =
+			args.playRole === undefined
+				? undefined
+				: playTools.playClip(c.id, p, args.playRole as LiveRole, dirs);
+		const shown = play?.project ?? p;
+		const move = moveOf(shown, play?.clip ?? args.clipId);
 		// Drawn as Play mode and every export show the character: joint follow fills item gaps.
-		const { images, evidence, defects } = frameSheet(followView(p), {
+		const { images, evidence, defects } = frameSheet(followView(shown), {
 			move: move.id,
-			dirs: dirsOf(p, args.directions),
+			dirs: play?.dirs ?? dirs,
 			frames: args.frames as number[] | undefined,
-			scale: Number(args.scale ?? 4),
-			imageIndex: args.imageIndex as number | undefined,
+			scale,
+			imageIndex,
 			views: [{ label: `${p.manifest.name}: ${move.id}`, kind: 'frames', outfit }]
 		});
 		return {
 			data: {
 				characterId: c.id,
-				clipId: move.id,
+				clipId: play?.clipId ?? move.id,
+				...(play && { play: play.facts }),
 				playback: move.frames,
 				loop: move.loop,
 				loopIntent: move.moveLoop ?? null,
@@ -1250,25 +1272,10 @@ export const freeTools: Record<string, ToolHandler> = {
 	},
 	async set_play_role(args, signal) {
 		await ready(signal);
-		const { chooseLiveRole, exportPlayRoles } = await import('../experience/liveViews.ts');
 		const { id, project } = editing(args.characterId);
-		const role = args.role as LiveRole;
-		const clipId = String(args.clipId);
-		const animations = project.manifest.rig.animations;
-		if (clipId && !animations.some(({ id }) => id === clipId))
-			throw new AgentError('Choose a saved Move or State from inspect_character.', 'not_found');
+		const { setPlayRole } = await import('./playTools.ts');
 		checkAbort(signal);
-		const persisted = chooseLiveRole(id, role, clipId);
-		return {
-			data: {
-				characterId: id,
-				role,
-				clipId: clipId || null,
-				candidates: playCandidates(exportPlayRoles(id, project), role),
-				saved: persisted,
-				warning: persisted ? null : 'The choice applies in this tab. The browser could not save it.'
-			}
-		};
+		return { data: setPlayRole(id, project, args) };
 	},
 	async set_item_handedness(args, signal) {
 		await ready(signal);

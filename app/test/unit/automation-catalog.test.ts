@@ -692,6 +692,7 @@ test('only mutating tools whose repeat changes nothing more are marked idempoten
 		'discard_failed_create',
 		'edit_identity',
 		'open_character',
+		'reset_preferences',
 		'resolve_stopped_move',
 		'resume_queue',
 		'set_item_follow',

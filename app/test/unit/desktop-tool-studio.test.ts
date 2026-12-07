@@ -92,7 +92,7 @@ const { downloadOutfit, exportSource, paidBudget } = vi.hoisted(() => ({
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
-	experience: { liveRoles: {}, liveLayering: {} }
+	experience: { liveRoles: {}, liveLayering: {}, ridingPoses: {} }
 }));
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
 vi.mock('../../src/studio/download.svelte.ts', () => ({
