@@ -7,6 +7,36 @@ You are asked to review, challenge and propose concrete changes. Be adversarial:
 reply and every step an agent must take. The coordinating agent will challenge your findings, then implement the valid ones.
 Write findings, not edits, unless a finding is a one-line fix you can prove.
 
+## 0. Ground rules for this review
+
+- **Challenge everything.** Nothing in this branch, this handoff or the earlier reviews is settled. That includes the tool
+  count, the tool boundaries, the always-loaded set, the server instructions, the overview tool, reply shapes, the paid
+  contract's ergonomics and Phases 4 and 5. If the current design is the best option, say why with evidence; if not, say
+  what is better.
+- **Prove it live when needed.** Live AI client runs and paid PixelLab generations are approved for this review when
+  only they can settle a question; section 7 has the rules.
+- **Search online and research first, and cite it.** Finding current best practice is the most important part of this review. Before
+  judging the design, research and cite (with links and dates):
+  - MCP server design best practice: tool granularity, naming, descriptions, input schemas, output size, structured
+    content, annotations, errors, pagination, `listChanged`, server instructions, resources and prompts.
+  - **Grounding the agent:** how a server makes sure the client always has the context it needs to use the tools
+    correctly (what the tools are for, which to call first, the current state, what to do next), across a long session
+    and after the client compacts or drops context.
+  - **Progressive discovery** of both tools and instructions: deferred or searchable tool loading, always-loaded tools,
+    tool groups or toolsets, dynamic tool lists, a small router tool that reveals the rest, instructions delivered in
+    tool results or next-step hints instead of up front, and how each major client (Claude Code, Claude Desktop, Codex,
+    Cursor, VS Code, OpenCode) handles them today.
+  - **Context rot and cognitive load:** published evidence on how tool count, description length and reply size affect
+    tool choice accuracy and task success, and at what point a large tool list starts to hurt.
+  - Comparable large servers (for example GitHub, Playwright, Figma, Linear, Sentry, Cloudflare and Anthropic's own
+    guidance on writing tools for agents) and what they learned.
+  Weigh sources by quality and recency; say where the evidence is thin or conflicting.
+- **The tension to resolve.** The server used to have about 150 tools, which felt like too many; it now has 136. The owner
+  still wants complete, fully autonomous coverage, with none of the downsides of a large tool list: no context bloat, no
+  confusion about which tool to use, no loss of grounding, no extra calls. Find the design that gets full autonomy with no
+  real downside, whether that is fewer tools, smarter discovery, better grounding, or a mix. Cutting capability is not an
+  acceptable answer.
+
 ## 1. What the owner wants (binding goals)
 
 1. **Full autonomy.** An AI app (Claude Code, Codex, Cursor, VS Code, OpenCode, Claude Desktop, in-browser agents) must be
@@ -130,6 +160,12 @@ Answer each with evidence (file and line, measured bytes or tokens, or a cited s
 8. **Errors and recovery.** Are refusals short, coded and actionable (one next step)? Any error that sends agents in
    circles?
 9. **Phases 4 and 5.** Go or no-go, with a better alternative if you see one.
+10. **Grounding over a long session.** Does the agent always know how to use the server: on first connect, after 50
+    calls, after the client compacts its context, after `listChanged`, and in a client that loads tools lazily? Check what
+    the server instructions, `pixeldoll_overview`, tool descriptions and next-step hints each carry, whether they repeat
+    each other, and whether anything vital is reachable only from a document the agent may never load.
+11. **Progressive discovery.** Is the right amount revealed at the right time, for tools and for instructions alike?
+    Propose the best design for clients that defer tool loading and for clients that load everything up front.
 
 ## 7. How to verify claims cheaply
 
@@ -137,17 +173,35 @@ Answer each with evidence (file and line, measured bytes or tokens, or a cited s
 - Unit tests: from `app/`, `npm test -- <filter>` (Node at `%LOCALAPPDATA%\PixelDoll\toolchains\node-v24.22.1-win-x64`).
 - Transcripts of live runs (real tool calls and replies) are in `desktop/target/agent-journey/<timestamp>/` on the owner's
   machine; the review folder quotes many of them.
-- Do not run paid PixelLab work, live journeys or the Desktop end-to-end tests without the owner's approval; they cost
-  real credits or occupy the shared machine. Never print or commit a PixelLab key or `.env`. Never read PixelLab's own
-  source code; use only public docs and real API responses.
+- **Live tests and paid PixelLab generations are approved for this review when a claim needs them.** Prefer evidence
+  from code, measurements and stored transcripts first; when only a live run can settle a question (real call counts,
+  reply sizes, whether an agent stays grounded, whether a paid chain works end to end), run it. Rules:
+  - Live AI client runs use Haiku (`claude-haiku-5-5`) or DeepSeek 4.1 Flash Low through OpenCode, never GPT or Codex.
+    Harness: from `desktop/`, `AGENT_JOURNEY_CLAUDE_MODEL=claude-haiku-5-5 AGENT_JOURNEY_MAX_PER_REQUEST=<n>
+    AGENT_JOURNEY_MAX_TOTAL=<n> AGENT_JOURNEY_PLAN='claude:<scenario ids>' node test/agent-journey.mjs`; add
+    `AGENT_JOURNEY_DEFER=1` to test deferred tool loading. Scenario ids: a, b, c, d, e, f, f2, g, h, i, k, l, m, z.
+  - Caps are in generations. Set the smallest caps that answer the question, state the spend in the report, and never
+    resend a paid request automatically.
+  - Manual checks in the app use `npm run dev:agent` (port 5199, localhost only), which connects with the agent key from
+    the repo-root `.env` by itself. Check `GET /balance` before and after.
+  - The machine is shared: before any browser run, `powershell -NoProfile -File
+    C:\Programming_Files\claude\claude-freeze-fix\tools\test-budget.ps1` prints the allowed workers (0 means wait). Run
+    live journeys, `npm run test:mcp` and end-to-end tests one at a time, never together.
+  - Desktop end to end (from `desktop/`, after `npm run build:isolated` and `cd ../app && npm run build:pages`): see
+    `docs/architecture/desktop-mcp.md` and AGENTS.md "Commands" and "Testing".
+- Never print, log, screenshot or commit a PixelLab key or `.env`. Never read PixelLab's own source code; use only public
+  docs and real API responses.
 
 ## 8. What to return
 
 One Markdown report with:
 
 1. A short verdict: are we following best practice, and what are the three biggest remaining wins?
-2. A findings table: id, area, finding, evidence, impact (tokens, calls or risk), proposed change, confidence.
-3. A per-tool table for all 136 tools: keep, merge into X, make an option of Y, move server side, or remove, with one line
+2. A research summary: the best practices you found, each with its source link and date, and how PixelDoll measures up
+   against each one.
+3. A findings table: id, area, finding, evidence, impact (tokens, calls or risk), proposed change, confidence.
+4. A per-tool table for all 136 tools: keep, merge into X, make an option of Y, move server side, or remove, with one line
    of reasoning.
-4. A go or no-go on Phases 4 and 5, with any redesign.
-5. Anything in this handoff you believe is wrong.
+5. Your recommended discovery and grounding design (what loads up front, what is revealed when, and where each piece of
+   guidance lives), and a go or no-go on Phases 4 and 5 in light of it.
+6. Anything in this handoff you believe is wrong.
