@@ -31,7 +31,7 @@ import {
 import { planEvidence, type SheetCell } from './evidence.ts';
 
 const JOINTS =
-	'Saving does not measure joints for a State an AI app made. After accept_state, fit_state_joints buys that measurement (paid); until then, worn items that follow a joint and have no frames for it stay hidden on it. An item whose follow mode is off needs pose_equipment on the State.';
+	'Saving does not measure joints for a State an AI app made. After accept_new_state, fit_state_joints buys that measurement (paid); until then, worn items that follow a joint and have no frames for it stay hidden on it. An item whose follow mode is off needs pose_equipment on the State.';
 
 /** Whether the saved State still has drawn facings without joints, so fit_state_joints has work. Null when unreadable. */
 async function jointFitNeeded(characterId: string, stateId: string) {
@@ -99,7 +99,7 @@ async function candidateIdOf(review: StateReview) {
 	return sha256(stableStringify({ token: review.token, views, missing: review.missing }));
 }
 
-const review_state: ToolHandler = async (args, signal, session) => {
+const review_new_state: ToolHandler = async (args, signal, session) => {
 	await ready(signal);
 	const { characterId, stateId, attempt } = await ownAttempt(args, session);
 	const review = await reviewOf(characterId, attempt);
@@ -134,12 +134,12 @@ const review_state: ToolHandler = async (args, signal, session) => {
 		unfetched: review.unfetched,
 		canceled: review.canceled,
 		unmade: review.unmade,
-		// accept_state needs withoutViews true to give those up.
+		// accept_new_state needs withoutViews true to give those up.
 		savesWithoutViews: savesWithoutViews(review),
 		// The run stopped before these were sent: continue_state buys them (paid), as Studio's Generate remaining does.
 		...(review.unmade.length && {
 			nextAction:
-				'The run stopped before every view was sent. Tell the user: continue_state prices the views in unmade (paid), or accept_state withoutViews true saves without them.'
+				'The run stopped before every view was sent. Tell the user: continue_state prices the views in unmade (paid), or accept_new_state withoutViews true saves without them.'
 		}),
 		// Moved back onto the source's ground line, as Studio's review shows them.
 		regrounded: Object.keys(review.ungrounded),
@@ -174,12 +174,15 @@ const review_state: ToolHandler = async (args, signal, session) => {
 	};
 };
 
-const accept_state: ToolHandler = async (args, signal, session) => {
+const accept_new_state: ToolHandler = async (args, signal, session) => {
 	await ready(signal);
 	const { characterId, stateId, attempt } = await ownAttempt(args, session);
 	const review = await reviewOf(characterId, attempt);
 	if ((await candidateIdOf(review)) !== args.candidateId)
-		throw new AgentError('This State changed. Look at it again with review_state first.', 'busy');
+		throw new AgentError(
+			'This State changed. Look at it again with review_new_state first.',
+			'busy'
+		);
 	if (savesWithoutViews(review) && args.withoutViews !== true)
 		throw new AgentError(
 			`Saving now gives up views that could still come back (${[...review.unfetched, ...review.canceled, ...review.unmade].join(', ')}). Pass withoutViews true to save without them${review.unmade.length ? ', or buy the unsent ones first with continue_state' : ''}.`,
@@ -205,7 +208,7 @@ const accept_state: ToolHandler = async (args, signal, session) => {
 	};
 };
 
-const discard_state: ToolHandler = async (args, signal, session) => {
+const delete_new_state: ToolHandler = async (args, signal, session) => {
 	await ready(signal);
 	const { characterId, stateId, attempt } = await ownAttempt(args, session);
 	checkAbort(signal);
@@ -221,7 +224,7 @@ const discard_state: ToolHandler = async (args, signal, session) => {
 };
 
 export const stateTools: Record<string, ToolHandler> = {
-	review_state,
-	accept_state,
-	discard_state
+	review_new_state,
+	accept_new_state,
+	delete_new_state
 };

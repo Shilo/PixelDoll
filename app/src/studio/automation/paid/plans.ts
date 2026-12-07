@@ -1112,7 +1112,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		price.itemsAfterReview = {
 			itemIds,
 			generations: +(fit?.gens ?? 0).toFixed(2),
-			note: 'Not in this start. After accept_move, pose_equipment with these itemIds fits them in one start, priced by its dry run. Request one budget for both.'
+			note: 'Not in this start. After accept_new_move, pose_equipment with these itemIds fits them in one start, priced by its dry run. Request one budget for both.'
 		};
 	}
 	if (selectedSource) {

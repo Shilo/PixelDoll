@@ -7,12 +7,14 @@ import {
 import { EXPORT_ENGINES } from '../../src/lib/store/manifest.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import catalog from '../../src/studio/automation/catalog.json';
+import instructions from '../../src/studio/automation/instructions.md?raw';
 import { AgentError, UUID_V4_PATTERN } from '../../src/studio/automation/contract.ts';
 import {
 	assertToolSupported,
 	listTools,
 	preferredExportDelivery,
-	unavailableTools
+	unavailableTools,
+	waitsForUser
 } from '../../src/studio/automation/toolCatalog.ts';
 import {
 	cancelInteractions,
@@ -66,8 +68,8 @@ test('generation tool discovery advertises dry-run model guidance on each transp
 		'create_item',
 		'add_move',
 		'pose_equipment',
-		'create_item_variations',
-		'finish_item_variation',
+		'create_try_on_looks',
+		'finish_try_on_look',
 		'create_state',
 		'fit_state_joints',
 		'edit_appearance'
@@ -99,7 +101,7 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
 		const tools = listTools(transport);
 		const names = tools.map(({ name }) => name);
-		expect(names).toEqual(expect.arrayContaining(['render_frames', 'set_outfit']));
+		expect(names).toEqual(expect.arrayContaining(['render_frames', 'wear_items']));
 		expect(names.includes('cancel_operation')).toBe(transport === 'assistant');
 		for (const native of [
 			'import_local_character',
@@ -128,8 +130,8 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 			'create_item',
 			'add_move',
 			'pose_equipment',
-			'create_item_variations',
-			'finish_item_variation'
+			'create_try_on_looks',
+			'finish_try_on_look'
 		]) {
 			expect(names.includes(paid)).toBe(
 				transport === 'assistant' || (transport === 'webmcp' && paid !== 'request_budget')
@@ -157,8 +159,8 @@ test('only tools that can reach PixelLab are marked open world', () => {
 		'list_pixellab_characters',
 		'import_pixellab_character',
 		'link_pixellab_character',
-		'create_item_variations',
-		'finish_item_variation',
+		'create_try_on_looks',
+		'finish_try_on_look',
 		'create_state',
 		'continue_state',
 		'fit_state_joints',
@@ -265,7 +267,7 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 	const exported = listTools('desktop').find(({ name }) => name === 'export_character')!;
 	expect(exported.inputSchema.properties?.delivery?.enum).toEqual(['download']);
 	expect(exported.description).toBe(
-		'Download a character or saved outfit ZIP with optional contents.'
+		'Download a character or saved outfit ZIP with optional contents. Manage the saved file at its destination.'
 	);
 	expect(exported.inputSchema.properties?.options?.properties?.includeEditable?.type).toBe(
 		'boolean'
@@ -400,7 +402,7 @@ test('only the backup-folder feature exposes private folder delivery', () => {
 });
 
 test('WebMCP Try On descriptions tell callers to expect individual approval prompts', () => {
-	for (const name of ['create_item_variations', 'finish_item_variation']) {
+	for (const name of ['create_try_on_looks', 'finish_try_on_look']) {
 		const tool = assertToolSupported('webmcp', name);
 		expect(tool.description).toContain('asks the user to approve each paid tool call');
 		expect(tool.description).not.toContain('budget');
@@ -734,7 +736,46 @@ test('every tool sets each hint and the catalog keeps room under its 256 KiB cap
 				'boolean'
 			);
 	// Later waves add tools: keep the minified catalog well under the broker's 256 KiB limit.
-	expect(JSON.stringify(catalog).length).toBeLessThan(200_000);
+	expect(new TextEncoder().encode(JSON.stringify(catalog)).byteLength).toBeLessThan(200_000);
+	expect(new TextEncoder().encode(instructions).byteLength).toBeLessThanOrEqual(2048);
+});
+
+test('tool wording matches deletion, approval, and transport contracts', () => {
+	const desktopOnly = new Set(
+		unavailableTools('assistant').find(({ why }) => why === 'Needs PixelDoll Desktop.')?.tools
+	);
+	expect(desktopOnly.size).toBeGreaterThan(0);
+	for (const name of [
+		'set_preferences',
+		'reset_preferences_or_delete_suggestions',
+		'edit_or_delete_prompt_suggestions',
+		'set_view',
+		'open_studio',
+		'copy_demo_character',
+		'prepare_character_reference',
+		'manage_sync'
+	])
+		expect(catalog.find((tool) => tool.name === name)?.annotations.readOnlyHint, name).toBe(false);
+
+	for (const { name, title, description, annotations } of catalog) {
+		expect(annotations.destructiveHint, name).toBe(name.split('_').includes('delete'));
+		if (annotations.destructiveHint) {
+			expect(title, name).toMatch(/\bdelete\b/i);
+			expect(description, name).toMatch(/\bpermanently deletes?\b/i);
+			expect(description, name).not.toMatch(/\bmove\b[^.]*\bto Trash\b/i);
+		}
+		if (name.startsWith('trash_') || name === 'edit_slot') {
+			expect(annotations.destructiveHint, name).toBe(false);
+			expect(title, name).toMatch(/\bmove\b.*\bto Trash\b/i);
+			expect(description, name).toMatch(/\bmove\b[^.]*\bto Trash\b/i);
+			expect(title + description, name).not.toMatch(/\bdelet(?:e|es|ed|ion)\b/i);
+		}
+		// Tab handoff waits for another tab to finish its jobs without prompting the user.
+		if (waitsForUser(name, { delivery: 'picker' }) && name !== 'request_tab_handoff')
+			expect(description, name).toMatch(/\buser approval\b/i);
+		if (desktopOnly.has(name)) expect(description, name).toMatch(/^Desktop only\./);
+		if (annotations.readOnlyHint) expect(annotations.untrustedContentHint, name).toBe(true);
+	}
 });
 
 test('only mutating tools whose repeat changes nothing more are marked idempotent', () => {
@@ -745,10 +786,11 @@ test('only mutating tools whose repeat changes nothing more are marked idempoten
 	// Not set_color (each call adds an undo step) or the exports and imports that replay only with a requestId.
 	expect(idempotent.map(({ name }) => name).sort()).toEqual([
 		'cancel_operation',
-		'discard_failed_create',
+		'copy_demo_character',
+		'delete_failed_character',
 		'edit_identity',
 		'open_character',
-		'reset_preferences',
+		'reset_preferences_or_delete_suggestions',
 		'resolve_stopped_move',
 		'resume_queue',
 		'set_item_follow',
@@ -780,7 +822,11 @@ test('render_play_sequence offers a GIF only where a verified save can take it',
 	const schema = (tools: ReturnType<typeof listTools>) =>
 		tools.find(({ name }) => name === 'render_play_sequence')!.inputSchema.properties!;
 	for (const transport of ['assistant', 'webmcp', 'browser'] as const) {
-		const properties = schema(listTools(transport));
+		const tools = listTools(transport);
+		const properties = schema(tools);
+		expect(
+			tools.find(({ name }) => name === 'render_play_sequence')?.annotations.readOnlyHint
+		).toBe(true);
 		expect(properties.output?.enum).toEqual(['frames']);
 		expect(properties).not.toHaveProperty('delivery');
 		expect(properties).not.toHaveProperty('requestId');

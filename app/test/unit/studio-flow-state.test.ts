@@ -381,7 +381,7 @@ test('a failed review write leaves the paid candidate available and a cache-only
 		spec: { itemReview, reuseItemFrames: true },
 		error: expect.stringContaining('without another charge')
 	});
-	// It reports the saved decision, so an AI app's decide_item_fix can tell the user.
+	// It reports the saved decision, so an AI app's accept_or_delete_item_fix can tell the user.
 	expect(await state.resolveRepairReview(false)).toBe(true);
 	expect(state.moving.done).toBe(true);
 	expect(mocks.move).toHaveBeenCalledOnce();

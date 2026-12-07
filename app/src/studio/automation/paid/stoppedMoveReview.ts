@@ -57,7 +57,7 @@ function stoppedMoveSource(receipt: ReviewReceipt, signal: AbortSignal) {
 		if (staged)
 			throw new AgentError(
 				staged.spec?.activityScope === activityId
-					? 'Review the staged Move with render_frames, then accept_move or discard_move.'
+					? 'Review the staged Move with render_frames, then accept_new_move or delete_new_move.'
 					: 'A separate review is pending for this Move. Resolve it in Studio first.',
 				'not_ready'
 			);

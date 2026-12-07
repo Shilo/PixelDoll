@@ -9,7 +9,7 @@ The Windows preview ships a Tauri 2 shell and a sibling `pixeldoll-mcp.exe` in a
 3. The broker uses an authenticated lease to track each active companion and routes bounded requests by session. On Windows it uses a logon-scoped named pipe, rejects remote connections, and checks the peer executable path. OS checks protect the GUI-to-companion link. The connection setting grants access to local clients that can run the companion under the same logon.
 4. Studio validates arguments and runs the TypeScript handlers against the existing library and job queue. Activity polling can run alongside serialized Studio operations. Results include JSON with an `imageDelivery` status and, when it fits, an MCP PNG content block. Larger outputs belong in Studio's export workflow.
 
-With ABI 2, the hosted catalog declares which tools need the AI app's display name and which need an interactive timeout. The broker keeps those annotations private and applies deadlines within its fixed limits.
+With ABI 2, the hosted catalog declares which tools need the AI app's display name and which need an interactive timeout. The broker keeps those annotations private and applies deadlines within its fixed limits. Public descriptions name the conditions for user approval. See the [tool contract conventions](../agent-integration.md#tool-contract-conventions) for public annotations and wording.
 
 The desktop library and remembered PixelLab key use the `https://pixeldoll.app` origin in the desktop webview profile. That profile is separate from the browser or installed PWA. PixelLab calls go directly from Studio to PixelLab.
 

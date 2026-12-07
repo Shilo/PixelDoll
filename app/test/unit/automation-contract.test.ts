@@ -83,7 +83,7 @@ test('Studio refusals reach agents with the right code and agent wording, others
 	});
 });
 
-test('set_outfit wears over a slot that is also taken off, and still refuses two items in one slot', () => {
+test('wear_items wears over a slot that is also taken off, and still refuses two items in one slot', () => {
 	const manifest = {
 		rig: { baseItem: 'base' },
 		slots: [

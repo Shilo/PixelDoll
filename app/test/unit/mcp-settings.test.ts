@@ -217,11 +217,11 @@ test('every new tool has a catalog entry and a handler', () => {
 		'estimate_costs',
 		'get_preferences',
 		'set_preferences',
-		'reset_preferences',
+		'reset_preferences_or_delete_suggestions',
 		'open_studio',
 		'set_view',
 		'get_problem_report',
-		'edit_prompt_suggestions'
+		'edit_or_delete_prompt_suggestions'
 	]) {
 		expect(catalog.some((tool) => tool.name === name)).toBe(true);
 		expect(settingsTools[name]).toBeTypeOf('function');
@@ -343,8 +343,10 @@ test('set_preferences applies allowed keys through the Studio setters and checks
 	]);
 });
 
-test('reset_preferences resets a section as Settings does, and general also panel auto-hide', async () => {
-	const { data } = await call('reset_preferences', { sections: ['general', 'audio'] });
+test('reset_preferences_or_delete_suggestions resets a section as Settings does, and general also panel auto-hide', async () => {
+	const { data } = await call('reset_preferences_or_delete_suggestions', {
+		sections: ['general', 'audio']
+	});
 	expect(s.resetSettings.mock.calls).toEqual([['general'], ['audio']]);
 	expect(s.setPanel).toHaveBeenCalledWith({ autoHide: true });
 	expect(data).toMatchObject({ reset: ['general', 'audio'], failed: [] });
@@ -369,8 +371,8 @@ test('set_preferences changes language, panel and tips through the Studio setter
 	);
 });
 
-test('edit_prompt_suggestions edits one list as the Studio editor does', async () => {
-	const { data } = await call('edit_prompt_suggestions', {
+test('edit_or_delete_prompt_suggestions edits one list as the Studio editor does', async () => {
+	const { data } = await call('edit_or_delete_prompt_suggestions', {
 		list: 'move',
 		action: 'move',
 		id: 'walk',
@@ -379,16 +381,21 @@ test('edit_prompt_suggestions edits one list as the Studio editor does', async (
 	expect(s.updateSuggestions).toHaveBeenCalledWith('move', expect.any(Function));
 	expect(data).toMatchObject({ list: 'move', suggestions: [{ id: 'walk' }] });
 	await expect(
-		call('edit_prompt_suggestions', { list: 'move', action: 'move', id: 'walk', position: 1 })
+		call('edit_or_delete_prompt_suggestions', {
+			list: 'move',
+			action: 'move',
+			id: 'walk',
+			position: 1
+		})
 	).rejects.toThrow('below 1');
 	await expect(
-		call('edit_prompt_suggestions', { list: 'move', action: 'remove', id: 'run' })
+		call('edit_or_delete_prompt_suggestions', { list: 'move', action: 'delete', id: 'run' })
 	).rejects.toThrow('No suggestion "run"');
-	await call('edit_prompt_suggestions', { list: 'move', action: 'restore' });
+	await call('edit_or_delete_prompt_suggestions', { list: 'move', action: 'restore' });
 	expect(s.resetSuggestionLists).toHaveBeenCalledWith(['move']);
 	s.updateSuggestions.mockReturnValueOnce(false);
 	await expect(
-		call('edit_prompt_suggestions', { list: 'move', action: 'add', prompt: 'jumping' })
+		call('edit_or_delete_prompt_suggestions', { list: 'move', action: 'add', prompt: 'jumping' })
 	).rejects.toThrow('could not save');
 });
 

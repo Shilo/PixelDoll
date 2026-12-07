@@ -175,7 +175,7 @@ const NEEDS: Record<string, string[]> = {
 	show: ['slot'],
 	hide: ['slot'],
 	move: ['slot', 'position'],
-	delete: ['slot']
+	trash: ['slot']
 };
 
 export const wardrobeTools: Record<string, ToolHandler> = {
@@ -300,7 +300,7 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 					moveSlot(key!, Number(args.position));
 					break;
 				}
-				case 'delete': {
+				case 'trash': {
 					custom();
 					const owned = m.items.filter((it) => it.slot === key).length;
 					if (Number(args.itemCount ?? 0) !== owned)
@@ -322,7 +322,7 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 					if (owned) requireSyncApproved(approved);
 					const reason = await deleteSlot(key!, owned);
 					if (reason) throw new AgentError(displayMessage(reason), 'not_ready');
-					return { data: { characterId: id, slot: key!, deleted: true, itemsToTrash: owned } };
+					return { data: { characterId: id, slot: key!, movedToTrash: true, itemsToTrash: owned } };
 				}
 			}
 		} catch (error) {

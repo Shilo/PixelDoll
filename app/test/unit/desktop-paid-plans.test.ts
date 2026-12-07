@@ -240,7 +240,7 @@ test('busy or stopped Move work still prices but blocks admission without starti
 	expect(() => quoted.plan.admit?.()).toThrow(
 		expect.objectContaining({
 			code: 'needs_user',
-			message: expect.stringContaining('review_item_fix, then decide_item_fix')
+			message: expect.stringContaining('review_item_fix, then accept_or_delete_item_fix')
 		})
 	);
 	expect(fixture.startMove).not.toHaveBeenCalled();

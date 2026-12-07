@@ -365,7 +365,7 @@ test('review and keep are bound to the reviewed views and to the connection that
 	};
 	fixture.load.mockResolvedValue({ source, attempt });
 
-	const seen = await appearanceTools.review_appearance(args, signal(), 'client-a');
+	const seen = await appearanceTools.review_appearance_edit(args, signal(), 'client-a');
 	expect(seen.data).toMatchObject({
 		characterId,
 		savesAs: 'new character',
@@ -377,35 +377,35 @@ test('review and keep are bound to the reviewed views and to the connection that
 		candidateId: expect.stringMatching(/^[0-9a-f]{64}$/),
 		evidence: [expect.objectContaining({ rows: 3 })]
 	});
-	await expect(appearanceTools.review_appearance(args, signal(), 'client-b')).rejects.toMatchObject(
-		{
-			message: expect.stringMatching(/another connection started/)
-		}
-	);
+	await expect(
+		appearanceTools.review_appearance_edit(args, signal(), 'client-b')
+	).rejects.toMatchObject({
+		message: expect.stringMatching(/another connection started/)
+	});
 	const { candidateId } = seen.data as { candidateId: string };
 
 	// Views that changed since the review cannot be kept with its candidateId.
 	fixture.read.mockResolvedValue(review(['other']));
 	await expect(
-		appearanceTools.decide_appearance(
+		appearanceTools.accept_or_delete_appearance_edit(
 			{ ...args, decision: 'keep', candidateId },
 			signal(),
 			'client-a'
 		)
-	).rejects.toThrow(/review_appearance first/);
+	).rejects.toThrow(/review_appearance_edit first/);
 	expect(fixture.save).not.toHaveBeenCalled();
 
 	// An incomplete edit keeps the original art in the undrawn directions only when the agent accepts that.
 	fixture.read.mockResolvedValue(review());
 	await expect(
-		appearanceTools.decide_appearance(
+		appearanceTools.accept_or_delete_appearance_edit(
 			{ ...args, decision: 'keep', candidateId },
 			signal(),
 			'client-a'
 		)
 	).rejects.toMatchObject({ code: 'invalid', message: expect.stringMatching(/acceptPartial/) });
 	expect(fixture.save).not.toHaveBeenCalled();
-	const kept = await appearanceTools.decide_appearance(
+	const kept = await appearanceTools.accept_or_delete_appearance_edit(
 		{ ...args, decision: 'keep', candidateId, acceptPartial: true },
 		signal(),
 		'client-a'
@@ -417,8 +417,8 @@ test('review and keep are bound to the reviewed views and to the connection that
 		sourceCharacterId: characterId
 	});
 
-	const discarded = await appearanceTools.decide_appearance(
-		{ ...args, decision: 'discard' },
+	const discarded = await appearanceTools.accept_or_delete_appearance_edit(
+		{ ...args, decision: 'delete' },
 		signal(),
 		'client-a'
 	);

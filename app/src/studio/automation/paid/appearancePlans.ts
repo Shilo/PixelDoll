@@ -86,7 +86,7 @@ async function price(
 		const plan = await quoteAppearance(source, model, reference);
 		if (!plan) return { model, reason: `${name} cannot edit these views at their current size.` };
 		// One approval reserves every request. An edit that stops early can still be kept, with the original art in the
-		// directions it did not draw (decide_appearance acceptPartial), as in Studio.
+		// directions it did not draw (accept_or_delete_appearance_edit acceptPartial), as in Studio.
 		return { model, plan };
 	} catch (error) {
 		if (!(error instanceof LocalizedError)) throw error;
@@ -100,7 +100,7 @@ export async function appearancePlan(args: Args, signal: AbortSignal): Promise<P
 	const { source, attempt } = await load(args);
 	if (attempt)
 		throw new AgentError(
-			'An edited copy already waits for review here. Use review_appearance, then decide_appearance.',
+			'An edited copy already waits for review here. Use review_appearance_edit, then accept_or_delete_appearance_edit.',
 			'busy'
 		);
 	if (!source)
@@ -311,7 +311,7 @@ const candidateIdOf = (attempt: AppearanceAttempt, views: { direction: string; h
 		})
 	);
 
-const review_appearance: ToolHandler = async (args, signal, session) => {
+const review_appearance_edit: ToolHandler = async (args, signal, session) => {
 	await ready(signal);
 	const { source, attempt } = await ownAttempt(args, session);
 	const review = await reviewOf(attempt, source);
@@ -340,7 +340,8 @@ const review_appearance: ToolHandler = async (args, signal, session) => {
 		return {
 			data: {
 				...data,
-				nextAction: 'No usable view came back. Tell the user, then decide_appearance discard.'
+				nextAction:
+					'No usable view came back. Tell the user, then accept_or_delete_appearance_edit delete.'
 			}
 		};
 	data.candidateId = await candidateIdOf(attempt, review.views);
@@ -381,11 +382,11 @@ const review_appearance: ToolHandler = async (args, signal, session) => {
 	};
 };
 
-const decide_appearance: ToolHandler = async (args, signal, session) => {
+const accept_or_delete_appearance_edit: ToolHandler = async (args, signal, session) => {
 	await ready(signal);
 	const { source, attempt } = await ownAttempt(args, session);
 	const { projectId: characterId, itemId } = attempt.target;
-	if (args.decision === 'discard') {
+	if (args.decision === 'delete') {
 		checkAbort(signal);
 		await discardAppearance(attempt).catch(agentError);
 		return { data: { characterId, ...(itemId && { itemId }), outcome: 'discarded' } };
@@ -393,12 +394,12 @@ const decide_appearance: ToolHandler = async (args, signal, session) => {
 	const review = await reviewOf(attempt, source);
 	if (!review.views.length || (await candidateIdOf(attempt, review.views)) !== args.candidateId)
 		throw new AgentError(
-			'This edit changed or has no views to keep. Look at it again with review_appearance first.',
+			'This edit changed or has no views to keep. Look at it again with review_appearance_edit first.',
 			'busy'
 		);
 	if (!review.complete && args.acceptPartial !== true)
 		throw new AgentError(
-			'This edit is incomplete: the directions it did not draw keep the original art (review_appearance keptOriginalDirections). Tell the user, then keep it with acceptPartial true, or discard it.',
+			'This edit is incomplete: the directions it did not draw keep the original art (review_appearance_edit keptOriginalDirections). Tell the user, then keep it with acceptPartial true, or delete it.',
 			'invalid'
 		);
 	checkAbort(signal);
@@ -417,6 +418,6 @@ const decide_appearance: ToolHandler = async (args, signal, session) => {
 };
 
 export const appearanceTools: Record<string, ToolHandler> = {
-	review_appearance,
-	decide_appearance
+	review_appearance_edit,
+	accept_or_delete_appearance_edit
 };

@@ -146,7 +146,7 @@ test('activity outcomes lead to review, the new character or recovery without re
 		}),
 		expect.objectContaining({ tool: 'open_character', args: { characterId: 'rig-2' } }),
 		expect.objectContaining({
-			tool: 'list_try_on_candidates',
+			tool: 'list_try_on_looks',
 			args: { characterId: 'rig-1' },
 			why: expect.stringContaining('batch-1')
 		})
@@ -246,7 +246,7 @@ test('a failed paid creation or item leads to its paid review, whose options are
 			tool: 'choose_paid_option',
 			args: { activityId: 'paid:1', optionId: 'retry', dryRun: true }
 		}),
-		expect.objectContaining({ tool: 'discard_failed_create', args: { activityId: 'paid:1' } })
+		expect.objectContaining({ tool: 'delete_failed_character', args: { activityId: 'paid:1' } })
 	]);
 	// A paid option's dry run leads on like any paid start; a download has nothing to follow.
 	const priced = nextSteps(
@@ -606,7 +606,7 @@ test('a saved item that is not worn is put on before its moves are posed', () =>
 	);
 	expect(steps[1]).toEqual(
 		expect.objectContaining({
-			tool: 'set_outfit',
+			tool: 'wear_items',
 			args: { characterId: 'rig-1', wear: ['hood_2'] }
 		})
 	);
@@ -619,7 +619,7 @@ test('a saved item that is not worn is put on before its moves are posed', () =>
 				all
 			)
 		)
-	).not.toContain('set_outfit');
+	).not.toContain('wear_items');
 });
 
 test('a character without a measured rig prices setup before held items and posing', () => {
@@ -676,7 +676,7 @@ test('asks for acceptWarnings only on tools whose start takes it', () => {
 test('a kept move prices posing all its items in one start and ends with export', () => {
 	const input = { characterId: 'rig-1', moveId: 'slash', candidateId: 'c' };
 	const steps = nextSteps(
-		'accept_move',
+		'accept_new_move',
 		input,
 		{ characterId: 'rig-1', moveId: 'slash', outcome: 'saved', equipmentToPose: ['sword', 'cape'] },
 		all
@@ -690,11 +690,11 @@ test('a kept move prices posing all its items in one start and ends with export'
 	});
 	expect(steps[0].why).toContain('sword, cape');
 	const one = { ...input, equipmentToPose: ['sword'] };
-	expect(nextSteps('accept_move', input, one, all)[0].args).toMatchObject({ itemId: 'sword' });
+	expect(nextSteps('accept_new_move', input, one, all)[0].args).toMatchObject({ itemId: 'sword' });
 	const none = { characterId: 'rig-1', moveId: 'slash', equipmentToPose: [] };
-	expect(tools(nextSteps('accept_move', input, none, all))).toEqual(['export_character']);
+	expect(tools(nextSteps('accept_new_move', input, none, all))).toEqual(['export_character']);
 	const unread = { characterId: 'rig-1', moveId: 'slash', equipmentToPose: null };
-	const [pose] = nextSteps('accept_move', input, unread, all);
+	const [pose] = nextSteps('accept_new_move', input, unread, all);
 	expect(pose.args).not.toHaveProperty('itemId');
 	expect(pose.args).not.toHaveProperty('itemIds');
 	expect(pose.why).toContain('inspect_character');
@@ -724,9 +724,9 @@ test('no next step passes a placeholder value an agent would copy', () => {
 	const cases: [string, Record<string, Json>, Json][] = [
 		['inspect_character', {}, open],
 		['accept_draft', { characterId: 'rig-1', draftId: 'd' }, { characterId: 'rig-1' }],
-		['accept_move', { characterId: 'rig-1', moveId: 'walk' }, { characterId: 'rig-1' }],
-		['set_outfit', { characterId: 'rig-1' }, { characterId: 'rig-1' }],
-		['apply_outfit', { characterId: 'rig-1' }, { characterId: 'rig-1' }],
+		['accept_new_move', { characterId: 'rig-1', moveId: 'walk' }, { characterId: 'rig-1' }],
+		['wear_items', { characterId: 'rig-1' }, { characterId: 'rig-1' }],
+		['wear_outfit', { characterId: 'rig-1' }, { characterId: 'rig-1' }],
 		[
 			'create_item',
 			{ characterId: 'rig-1', slot: 'head', prompt: 'hat', dryRun: true },
@@ -800,9 +800,9 @@ test('a paid State leads to its review, its decision and the saved State, or fre
 		nextSteps('get_activity', {}, { matched: [state(outcome)] }, all);
 	expect(steps('review')).toEqual([
 		expect.objectContaining({
-			tool: 'review_state',
+			tool: 'review_new_state',
 			args: { characterId: 'rig-1', stateId: 'angry' },
-			why: expect.stringContaining('accept_state')
+			why: expect.stringContaining('accept_new_state')
 		})
 	]);
 	expect(steps('saved')).toEqual([
@@ -811,14 +811,14 @@ test('a paid State leads to its review, its decision and the saved State, or fre
 			args: { characterId: 'rig-1', clipId: 'angry' }
 		})
 	]);
-	expect(tools(steps('failed'))).toEqual(['discard_state']);
+	expect(tools(steps('failed'))).toEqual(['delete_new_state']);
 	const reviewed = { characterId: 'rig-1', stateId: 'angry', candidateId: 'c'.repeat(64) };
-	expect(nextSteps('review_state', reviewed, reviewed, all)).toEqual([
-		expect.objectContaining({ tool: 'accept_state', args: reviewed })
+	expect(nextSteps('review_new_state', reviewed, reviewed, all)).toEqual([
+		expect.objectContaining({ tool: 'accept_new_state', args: reviewed })
 	]);
 	expect(
 		nextSteps(
-			'accept_state',
+			'accept_new_state',
 			reviewed,
 			{ saved: true, characterId: 'rig-1', stateId: 'angry' },
 			all
@@ -846,13 +846,13 @@ test('a discarded State offers a fresh dry run instead of another discard', () =
 	]);
 });
 
-test('an item fix in review leads to review_item_fix, then decide_item_fix, then the move', () => {
+test('an item fix in review leads to review_item_fix, then accept_or_delete_item_fix, then the move', () => {
 	const fix = receipt({ kind: 'equipment', outcome: 'review', moveId: 'walk' });
 	expect(nextSteps('get_activity', {}, { matched: [fix] }, all)).toEqual([
 		expect.objectContaining({
 			tool: 'review_item_fix',
 			args: { characterId: 'rig-1', activityId: 'paid:1' },
-			why: expect.stringContaining('decide_item_fix')
+			why: expect.stringContaining('accept_or_delete_item_fix')
 		})
 	]);
 	// Another connection's fix is decided here only after the user approves control.
@@ -869,7 +869,7 @@ test('an item fix in review leads to review_item_fix, then decide_item_fix, then
 	};
 	expect(nextSteps('review_item_fix', reviewed, reviewed, all)).toEqual([
 		{
-			tool: 'decide_item_fix',
+			tool: 'accept_or_delete_item_fix',
 			why: expect.stringContaining('keepFailedViews'),
 			args: {
 				characterId: 'rig-1',
@@ -880,7 +880,7 @@ test('an item fix in review leads to review_item_fix, then decide_item_fix, then
 		}
 	]);
 	expect(
-		nextSteps('decide_item_fix', reviewed, { characterId: 'rig-1', moveId: 'walk' }, all)
+		nextSteps('accept_or_delete_item_fix', reviewed, { characterId: 'rig-1', moveId: 'walk' }, all)
 	).toEqual([
 		expect.objectContaining({
 			tool: 'render_frames',
@@ -894,7 +894,7 @@ test('an item fix in review leads to review_item_fix, then decide_item_fix, then
 		moveId: 'walk',
 		outcome: 'discarded'
 	};
-	expect(nextSteps('decide_item_fix', reviewed, discarded, all)).toEqual([
+	expect(nextSteps('accept_or_delete_item_fix', reviewed, discarded, all)).toEqual([
 		expect.objectContaining({ tool: 'render_frames' }),
 		{
 			tool: 'pose_equipment',
@@ -926,7 +926,7 @@ test('a refusal without its own step gets the safe default for its code', () => 
 	) => errorNext(tool, input, error, has);
 	// busy waits on the blocking work; a refusal that names its fix gets no competing step.
 	expect(
-		refuse('accept_move', {}, new AgentError('Blocked.', 'busy', undefined, 'paid:9'))
+		refuse('accept_new_move', {}, new AgentError('Blocked.', 'busy', undefined, 'paid:9'))
 	).toEqual({
 		next: [
 			{
@@ -937,7 +937,8 @@ test('a refusal without its own step gets the safe default for its code', () => 
 		]
 	});
 	expect(
-		refuse('accept_move', {}, new AgentError('Look at it with render_frames first.', 'busy')).next
+		refuse('accept_new_move', {}, new AgentError('Look at it with render_frames first.', 'busy'))
+			.next
 	).toEqual([]);
 	expect(tools(refuse('add_move', {}, new AgentError('Stopped.', 'stopped_work')).next)).toEqual([
 		'get_activity'
@@ -961,12 +962,12 @@ test('a refusal without its own step gets the safe default for its code', () => 
 	).toEqual([{ tool: 'get_activity', why: expect.stringContaining('never derive') }]);
 	expect(
 		refuse(
-			'inspect_try_on_candidate',
+			'inspect_try_on_look',
 			{ characterId: 'rig-1', batchId: 'b', candidateId: 'draft_b_1' },
 			new AgentError('No look "draft_b_1".', 'not_found')
 		).next
 	).toEqual([
-		{ tool: 'list_try_on_candidates', why: expect.any(String), args: { characterId: 'rig-1' } }
+		{ tool: 'list_try_on_looks', why: expect.any(String), args: { characterId: 'rig-1' } }
 	]);
 	expect(
 		refuse('open_character', { characterId: 'x' }, new AgentError('No "x".', 'not_found')).next
@@ -974,7 +975,7 @@ test('a refusal without its own step gets the safe default for its code', () => 
 	// An item, slot or outfit id the refusal quotes is looked up, never the character it was on.
 	expect(
 		refuse(
-			'set_outfit',
+			'wear_items',
 			{ characterId: 'k1', wear: ['hat', 'bogus'] },
 			new AgentError('No item or draft "bogus" on this character.', 'not_found')
 		).next
@@ -1040,29 +1041,34 @@ test('an edited copy is reviewed, a failed one discarded to free its source, and
 		nextSteps('get_activity', { ids: ['paid:1'] }, { matched: [edit(outcome, price)] }, all);
 	expect(after('review', { itemId: 'shirt' })).toEqual([
 		expect.objectContaining({
-			tool: 'review_appearance',
+			tool: 'review_appearance_edit',
 			args: { characterId: 'rig-1', itemId: 'shirt' }
 		})
 	]);
 	expect(after('failed')).toEqual([
 		expect.objectContaining({
-			tool: 'decide_appearance',
-			args: { characterId: 'rig-1', decision: 'discard' }
+			tool: 'accept_or_delete_appearance_edit',
+			args: { characterId: 'rig-1', decision: 'delete' }
 		})
 	]);
 	expect(
-		nextSteps('review_appearance', { characterId: 'rig-1' }, { candidateId: 'c'.repeat(64) }, all)
+		nextSteps(
+			'review_appearance_edit',
+			{ characterId: 'rig-1' },
+			{ candidateId: 'c'.repeat(64) },
+			all
+		)
 	).toEqual([
 		expect.objectContaining({
-			tool: 'decide_appearance',
+			tool: 'accept_or_delete_appearance_edit',
 			args: { characterId: 'rig-1', decision: 'keep', candidateId: 'c'.repeat(64) }
 		})
 	]);
 	const kept = (data: Json) =>
-		tools(nextSteps('decide_appearance', { characterId: 'rig-1' }, data, all));
+		tools(nextSteps('accept_or_delete_appearance_edit', { characterId: 'rig-1' }, data, all));
 	expect(kept({ outcome: 'saved', characterId: 'rig-copy' })).toEqual(['open_character']);
 	expect(kept({ outcome: 'saved', characterId: 'rig-1', itemId: 'copy' })).toEqual([
-		'set_outfit',
+		'wear_items',
 		'render_frames'
 	]);
 });

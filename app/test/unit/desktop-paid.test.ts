@@ -708,7 +708,7 @@ describe('desktop paid tools', () => {
 		for (const tool of [
 			'review_paid_attempt',
 			'choose_paid_option',
-			'discard_failed_create'
+			'delete_failed_character'
 		] as const)
 			await expect(
 				paidTools[tool]({ activityId, optionId: 'keep' }, signal(), 'client-b')
@@ -1702,11 +1702,11 @@ describe('desktop paid tools', () => {
 	test.each([
 		'create_character',
 		'create_item',
-		'create_item_variations',
+		'create_try_on_looks',
 		'add_move',
 		'pose_equipment',
 		'setup_character_rig',
-		'finish_item_variation'
+		'finish_try_on_look'
 	] as const)('%s refuses a paid start without a reviewed quote', async (tool) => {
 		await approve();
 		const result = await paidTools[tool](
@@ -2166,7 +2166,7 @@ describe('desktop paid tools', () => {
 			}
 		});
 		expect(receipt().owner).toBe(await sha256('client-b'));
-		// accept_draft and discard_draft check this owner: the new connection decides, the old one no longer can.
+		// accept_draft and delete_draft check this owner: the new connection decides, the old one no longer can.
 		await expect(requireDraftOwner(activityId, 'client-b')).resolves.toMatchObject({
 			reportedGenerations: expect.any(Number)
 		});

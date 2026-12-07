@@ -223,7 +223,7 @@ test('a dry run prices every State model with the picker copy and explains the d
 				resolvedModels: ['Pro'],
 				default: { source: 'stateSettings', reason: expect.stringMatching(/Settings for States/) }
 			},
-			joints: expect.stringMatching(/after accept_state, price it with fit_state_joints/),
+			joints: expect.stringMatching(/after accept_new_state, price it with fit_state_joints/),
 			dryRun: { submitsGeneration: false, remoteVerification: expect.any(String) },
 			options: [
 				expect.objectContaining({
@@ -595,7 +595,7 @@ test('maps the saved attempt and its job to the receipt outcome', () => {
 	// Discarded, or another connection's attempt: the shared rules decide.
 	expect(stateOutcome(record(false), scope, 'angry', [], false)).toBeUndefined();
 	expect(stateOutcome(record(true), 'paid:2', 'other', job('done'), false)).toBeUndefined();
-	// A failed attempt that is gone was discarded, so get_activity stops recommending discard_state.
+	// A failed attempt that is gone was discarded, so get_activity stops recommending delete_new_state.
 	expect(stateOutcome(record(false), scope, 'angry', [], false, 'failed')).toBe('discarded');
 	expect(stateOutcome(record(false), scope, 'angry', [], true, 'failed')).toBeUndefined();
 	expect(stateOutcome(null, scope, 'angry', [], false, 'failed')).toBeUndefined();

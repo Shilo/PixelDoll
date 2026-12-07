@@ -196,7 +196,7 @@ const trash_wardrobe_item: ToolHandler = async (args, signal, _session, clientNa
 		const { candidate } = tryOnLook(itemVariationBatches(), batchId, candidateId);
 		if (!candidate.discardable || itemVariationSaving(candidateId))
 			throw new AgentError(
-				`The look "${candidateId}" is being kept or finished. Check get_activity, then list_try_on_candidates.`,
+				`The look "${candidateId}" is being kept or finished. Check get_activity, then list_try_on_looks.`,
 				'busy'
 			);
 		looks.set(batchId, [...(looks.get(batchId) ?? []), candidateId]);
@@ -255,14 +255,14 @@ const trash_wardrobe_item: ToolHandler = async (args, signal, _session, clientNa
 				error.translation.key === 'itemRoute.errors.variantChanged')
 		)
 			throw new AgentError(
-				'Check that the items and looks are still on the open character and that their generation work is settled. Use inspect_character, list_try_on_candidates and get_activity.',
+				'Check that the items and looks are still on the open character and that their generation work is settled. Use inspect_character, list_try_on_looks and get_activity.',
 				'not_ready'
 			);
 		rethrowTrashRemoval(error);
 	}
 };
 
-const trash_clip: ToolHandler = async (args, signal, _session, clientName) => {
+const trash_move_or_state: ToolHandler = async (args, signal, _session, clientName) => {
 	const characterId = String(args.characterId);
 	const clipId = String(args.clipId);
 	if (!characterId.startsWith('rig-'))
@@ -320,7 +320,7 @@ const trash_clip: ToolHandler = async (args, signal, _session, clientName) => {
 					);
 				case 'moveRemoval.resolveDrafts':
 					throw new AgentError(
-						`${error.message} Use accept_draft or discard_draft for drafts available to this connection.`,
+						`${error.message} Use accept_draft or delete_draft for drafts available to this connection.`,
 						'not_ready'
 					);
 			}
@@ -509,7 +509,7 @@ export const trashTools = {
 	trash_character,
 	restore_asset_from_trash,
 	trash_wardrobe_item,
-	trash_clip,
+	trash_move_or_state,
 	trash_outfit,
 	delete_trash_entry
 };

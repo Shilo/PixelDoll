@@ -117,7 +117,7 @@ export const MOVE_ADMISSION_ACTION = {
 	stopped_work:
 		'Ask the user to resume or dismiss the stopped Move in Studio. If this AI app started it before reconnecting, request_operation_control can let this connection manage it.',
 	move_review:
-		'An item fix waits for review. If this AI app started it, use review_item_fix, then decide_item_fix; otherwise ask the user to decide it in Studio.',
+		'An item fix waits for review. If this AI app started it, use review_item_fix, then accept_or_delete_item_fix; otherwise ask the user to decide it in Studio.',
 	busy: 'Studio runs one move or pose at a time and one is running now; start this after it settles. A paid add_move or pose_equipment start queues behind it instead. Dry runs still price meanwhile.'
 } as const;
 
@@ -297,7 +297,7 @@ export function tryOnLook<B extends { id: string; candidates: readonly { id: str
 		? `Its candidateIds: ${batch.candidates.map((entry) => entry.id).join(', ') || 'none'}.`
 		: `Its batchIds: ${batches.map((entry) => entry.id).join(', ') || 'none'}.`;
 	throw new AgentError(
-		`No try-on candidate "${candidateId}" in batch "${batchId}" on this character. ${known} Use the batchId and candidateId that list_try_on_candidates returns, not a draft or activity id.`,
+		`No try-on candidate "${candidateId}" in batch "${batchId}" on this character. ${known} Use the batchId and candidateId that list_try_on_looks returns, not a draft or activity id.`,
 		'not_found'
 	);
 }
@@ -357,7 +357,7 @@ export interface OutfitChange {
 	items: Record<string, string | null>;
 	drafts: Record<string, string | null>;
 }
-/** What set_outfit changes, all checked before anything is applied: saved items by slot (null takes the slot off) and worn
+/** What wear_items changes, all checked before anything is applied: saved items by slot (null takes the slot off) and worn
  *  drafts by slot (null takes the draft off). Wearing replaces what a slot holds, so a slot that is also taken off is just
  *  worn: agents swap an item that way. */
 export function planOutfit(o: {

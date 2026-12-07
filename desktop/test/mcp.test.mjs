@@ -159,11 +159,11 @@ async function answerOutsideTheWindow(t, f, cdp, { create, characterId }) {
 
 	const modern = await f.connectModern('MRTR fixture app', { elicitation: { form: {}, url: {} } });
 	assert.equal(data(await modern.callTool('pixeldoll_overview')).answers, 'ai_app');
-	let asked = approvalQuestion(await modern.callTool('clear_activity'));
+	let asked = approvalQuestion(await modern.callTool('delete_finished_activity'));
 	assert.match(asked.params.message, /Clear finished jobs/);
 	// A user takes a while to answer: past the grace in which a call that waits for the user may still reply directly.
 	await delay(slowAnswer);
-	assert.equal(data(await modern.callTool('clear_activity', {}, answering(asked, true))).result, 'cleared');
+	assert.equal(data(await modern.callTool('delete_finished_activity', {}, answering(asked, true))).result, 'cleared');
 	const before = providerCalls();
 	const declined = { generations: 1, purpose: 'Decline in the MRTR AI app' };
 	asked = approvalQuestion(await modern.callTool('request_budget', declined));
@@ -205,7 +205,7 @@ async function answerOutsideTheWindow(t, f, cdp, { create, characterId }) {
 	reply = () => ({ action: 'decline' });
 	const legacyDeclined = { generations: 1, purpose: 'Decline in the legacy AI app' };
 	assert.equal(data(await runTool(legacy, 'request_budget', legacyDeclined)).answer, 'denied');
-	errorMatching(await runTool(legacy, 'clear_activity'), /declined/);
+	errorMatching(await runTool(legacy, 'delete_finished_activity'), /declined/);
 	assert.match(legacyAsks.at(-1).message, /Clear finished jobs/);
 	const withdrawn = Promise.withResolvers();
 	reply = (_params, { signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => {
@@ -287,7 +287,7 @@ async function answerOutsideTheWindow(t, f, cdp, { create, characterId }) {
 		await delay(slowAnswer);
 		return accept(params);
 	};
-	assert.equal(data(await runTool(legacy, 'clear_activity')).result, 'cleared');
+	assert.equal(data(await runTool(legacy, 'delete_finished_activity')).result, 'cleared');
 	t.diagnostic('The legacy client approved clearing Activity in its own UI after a slow answer, without a withdrawal.');
 }
 
@@ -706,9 +706,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		'list_characters', 'inspect_character', 'render_frames', 'copy_demo_character', 'request_budget',
 		'import_local_character', 'list_pixellab_characters', 'import_pixellab_character',
 		'link_pixellab_character', 'get_project_folder', 'share_media',
-		'list_shared_items', 'preview_shared_item', 'keep_shared_item', 'list_try_on_candidates',
-		'inspect_try_on_candidate', 'create_item_variations', 'finish_item_variation',
-		'accept_try_on_candidate', 'preview_library_backup', 'restore_library_backup', 'export_library_backup',
+		'list_shared_items', 'preview_shared_item', 'keep_shared_item', 'list_try_on_looks',
+		'inspect_try_on_look', 'create_try_on_looks', 'finish_try_on_look',
+		'accept_try_on_look', 'preview_library_backup', 'restore_library_backup', 'export_library_backup',
 		'export_item', 'export_move', 'set_item_follow'
 	]) {
 		assert(names.has(name), `Missing MCP tool ${name}.`);
@@ -766,7 +766,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	data(await runTool(b, 'undo', { characterId, expectedStepId: layerUndo }));
 	assert.equal(data(await runTool(a, 'adjust_item_layer_order', layerArgs)).position, order.position);
 	t.diagnostic('MCP stepped one overlapping layer, refused a stale revision, and restored the order with Undo.');
-	const changed = data(await runTool(b, 'set_outfit', { characterId, takeOff: ['head'] }));
+	const changed = data(await runTool(b, 'wear_items', { characterId, takeOff: ['head'] }));
 	assert.equal(changed.changed, true);
 	assert.equal(changed.saved, true);
 	const outfit = data(await runTool(b, 'save_outfit', { characterId, name: 'MCP test look' }));
@@ -776,7 +776,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(inspectedCopy.outfits.some(({ id }) => id === outfit.outfitId), 'The other client can read the exact saved outfit.');
 	const held = inspectedCopy.items.find(({ slot, twoHanded }) => slot === 'main_hand' && typeof twoHanded === 'boolean');
 	assert(held, 'The copied demo contains a saved held item.');
-	data(await runTool(b, 'set_outfit', { characterId, wear: [held.id] }));
+	data(await runTool(b, 'wear_items', { characterId, wear: [held.id] }));
 	const hands = { characterId, itemId: held.id, twoHanded: !held.twoHanded };
 	const handsChanged = data(await runTool(b, 'set_item_handedness', hands));
 	assert.equal(handsChanged.saved, true);
@@ -790,7 +790,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const sameHands = data(await runTool(a, 'inspect_character', { characterId }));
 	assert.equal(sameHands.history.undo.stepId, afterHands.history.undo.stepId);
 	data(await runTool(b, 'set_item_handedness', { ...hands, twoHanded: held.twoHanded }));
-	data(await runTool(b, 'apply_outfit', { characterId, outfitId: outfit.outfitId }));
+	data(await runTool(b, 'wear_outfit', { characterId, outfitId: outfit.outfitId }));
 	t.diagnostic('MCP changed a held item and kept the same history step when the setting was repeated.');
 	const beforeFollow = data(await runTool(a, 'inspect_character', { characterId }));
 	const initialFollow = beforeFollow.items.find(({ id }) => id === held.id).follow;
@@ -1175,15 +1175,15 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		errorMatching(await runTool(b, 'trash_wardrobe_item', wardrobeTarget), /open the selected character/i);
 		try {
 			data(await runTool(b, 'open_character', { characterId: direct.characterId }));
-			data(await runTool(b, 'set_outfit', { characterId: direct.characterId, wear: [selected.id] }));
+			data(await runTool(b, 'wear_items', { characterId: direct.characterId, wear: [selected.id] }));
 			const readWardrobe = () => runTool(b, 'inspect_character', { characterId: direct.characterId }).then(data);
 			const beforeTrash = await readWardrobe();
 			const equipped = beforeTrash.categories.find(({ worn }) => worn === selected.id);
 			assert(equipped, 'The imported item is worn before removal.');
 			const target = { characterId: direct.characterId };
-			data(await runTool(b, 'set_outfit', { ...target, takeOff: [equipped.slot] }));
+			data(await runTool(b, 'wear_items', { ...target, takeOff: [equipped.slot] }));
 			const previousUndo = (await readWardrobe()).history.undo.stepId;
-			data(await runTool(b, 'set_outfit', { ...target, wear: [selected.id] }));
+			data(await runTool(b, 'wear_items', { ...target, wear: [selected.id] }));
 			errorMatching(await runTool(b, 'undo', { ...target, expectedStepId: previousUndo }), /next history step changed/i);
 			const newer = await readWardrobe();
 			assert.equal(newer.categories.find(({ slot }) => slot === equipped.slot)?.worn, selected.id);
@@ -1798,8 +1798,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		return png.data;
 	};
 	const savedStatePng = await statePng();
-	errorMatching(await runTool(observer, 'trash_clip', { characterId, clipId: 'default' }), /standing views/i);
-	const trashedState = data(await runTool(observer, 'trash_clip', { characterId, clipId: capture.stateId }));
+	errorMatching(await runTool(observer, 'trash_move_or_state', { characterId, clipId: 'default' }), /standing views/i);
+	const trashedState = data(await runTool(observer, 'trash_move_or_state', { characterId, clipId: capture.stateId }));
 	assert.equal(trashedState.clipId, capture.stateId);
 	assert.equal(trashedState.movedToTrash, true);
 	const withoutState = data(await runTool(observer, 'inspect_character', { characterId }));

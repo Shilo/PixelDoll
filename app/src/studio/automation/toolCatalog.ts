@@ -39,7 +39,7 @@ const sessionControls = new Set([
 	'resolve_stopped_move',
 	'review_stopped_move',
 	'review_paid_attempt',
-	'discard_failed_create',
+	'delete_failed_character',
 	'request_operation_control',
 	'request_budget',
 	'publish_project_folder'
@@ -64,7 +64,7 @@ const syncTools = new Set([
 	'manage_sync',
 	'resolve_sync_conflict',
 	'apply_sync_revision',
-	'manage_cloud_copy',
+	'manage_or_delete_cloud_copy',
 	'list_cloud_recovery',
 	'restore_from_cloud'
 ]);
@@ -79,8 +79,8 @@ const needsSession = new Set([
 	'add_move',
 	'pose_equipment',
 	'setup_character_rig',
-	'create_item_variations',
-	'finish_item_variation',
+	'create_try_on_looks',
+	'finish_try_on_look',
 	'create_state',
 	'continue_state',
 	'fit_state_joints',
@@ -134,6 +134,9 @@ function framesOnly(tool: CatalogTool): CatalogTool {
 	} = tool.inputSchema.properties ?? {};
 	return {
 		...tool,
+		description:
+			'Render a scripted top-down or side-scroller Play sequence as labeled frames. steps reports the clips, attack layering and hidden items for each row. Free and read-only.',
+		annotations: { ...tool.annotations, readOnlyHint: true },
 		inputSchema: {
 			...tool.inputSchema,
 			properties: { ...properties, output: { ...properties.output, enum: ['frames'] } }
@@ -153,7 +156,8 @@ function withoutNativeDelivery({ annotations, ...tool }: CatalogTool): CatalogTo
 	const { requestId: _requestId, ...properties } = tool.inputSchema.properties ?? {};
 	return {
 		...tool,
-		description: 'Download a character or saved outfit ZIP with optional contents.',
+		description:
+			'Download a character or saved outfit ZIP with optional contents. Manage the saved file at its destination.',
 		inputSchema: {
 			...tool.inputSchema,
 			properties: {
@@ -300,7 +304,7 @@ function desktopTools(
 					return {
 						...tool,
 						description:
-							'Desktop only. Ask the user where to save a private library backup ZIP and report the completed write.',
+							'Desktop only. Save a private library backup ZIP. Requires user approval in the save dialog. Manage the saved file at its destination.',
 						inputSchema: { ...tool.inputSchema, properties: {} }
 					};
 				return save
@@ -320,8 +324,8 @@ function desktopTools(
 					save && folder
 						? tool.description
 						: save
-							? 'Export a character or saved outfit ZIP. Use picker for a confirmed desktop save; download is the last resort.'
-							: 'Export a character or saved outfit ZIP. Omit delivery to save and verify a new ZIP in the approved export folder; download is the last resort.',
+							? 'Export a character or saved outfit ZIP. Picker delivery requires user approval in the save dialog. Manage the saved file at its destination.'
+							: 'Export a character or saved outfit ZIP. Omit delivery to save and verify a new ZIP in the approved export folder. Manage the saved file at its destination.',
 				inputSchema: {
 					...base.inputSchema,
 					properties: {

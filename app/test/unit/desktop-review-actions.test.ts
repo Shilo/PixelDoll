@@ -123,7 +123,7 @@ test('accepts only the unsaved review draft on the explicitly named character', 
 	await expect(reviewActions.accept_draft(args, signal())).rejects.toMatchObject({
 		code: 'not_ready'
 	});
-	await expect(reviewActions.discard_draft(args, signal())).rejects.toMatchObject({
+	await expect(reviewActions.delete_draft(args, signal())).rejects.toMatchObject({
 		code: 'invalid'
 	});
 	expect(studio.acceptGen).toHaveBeenCalledOnce();
@@ -133,7 +133,7 @@ test('accepts only the unsaved review draft on the explicitly named character', 
 test('running drafts go through Studio cancellation before they can be discarded', async () => {
 	const gen = studio.gens[0];
 	gen.phase = 'running';
-	await expect(reviewActions.discard_draft(draftArgs, signal())).rejects.toMatchObject({
+	await expect(reviewActions.delete_draft(draftArgs, signal())).rejects.toMatchObject({
 		code: 'busy'
 	});
 	expect(studio.discardGen).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ test('running drafts go through Studio cancellation before they can be discarded
 		throw new Error('save failed');
 	});
 	await expect(reviewActions.cancel_draft(draftArgs, signal())).rejects.toThrow('save failed');
-	await expect(reviewActions.discard_draft(draftArgs, signal())).rejects.toMatchObject({
+	await expect(reviewActions.delete_draft(draftArgs, signal())).rejects.toMatchObject({
 		code: 'busy'
 	});
 	studio.cancelGen.mockImplementation(async () => {
@@ -162,7 +162,7 @@ test('running drafts go through Studio cancellation before they can be discarded
 	});
 	studio.discardGen.mockResolvedValue(true);
 	gen.draft.calls = [];
-	await expect(reviewActions.discard_draft(draftArgs, signal())).resolves.toEqual({
+	await expect(reviewActions.delete_draft(draftArgs, signal())).resolves.toEqual({
 		data: { discarded: true }
 	});
 	expect(studio.discardGen).toHaveBeenCalledWith(gen, { draft: gen.draft, phase: 'failed' });
@@ -193,7 +193,7 @@ test('another connection’s paid draft is refused, while its owner’s cancel r
 		'not_ready'
 	);
 	studio.requireDraftOwner.mockRejectedValue(refusal);
-	for (const action of ['cancel_draft', 'accept_draft', 'discard_draft'] as const)
+	for (const action of ['cancel_draft', 'accept_draft', 'delete_draft'] as const)
 		await expect(reviewActions[action](draftArgs, signal(), 'second')).rejects.toBe(refusal);
 	expect(studio.requireDraftOwner).toHaveBeenCalledWith('paid:one', 'second');
 	expect(studio.cancelGen).not.toHaveBeenCalled();
@@ -223,25 +223,25 @@ test('neither draft decision acts on stale review artwork', async () => {
 	expect(await draftCandidateId(gen)).toBe(args.candidateId);
 	gen.draft.calls[0].recId = 'second';
 	await expect(reviewActions.accept_draft(args, signal())).rejects.toMatchObject({ code: 'busy' });
-	await expect(reviewActions.discard_draft(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	await expect(reviewActions.delete_draft(args, signal())).rejects.toMatchObject({ code: 'busy' });
 	await expect(reviewActions.accept_draft(draftArgs, signal())).rejects.toMatchObject({
 		code: 'busy'
 	});
-	await expect(reviewActions.discard_draft(draftArgs, signal())).rejects.toMatchObject({
+	await expect(reviewActions.delete_draft(draftArgs, signal())).rejects.toMatchObject({
 		code: 'busy'
 	});
 	expect(studio.acceptGen).not.toHaveBeenCalled();
 	expect(studio.discardGen).not.toHaveBeenCalled();
 	const current = { ...draftArgs, candidateId: await draftCandidateId(gen) };
-	await expect(reviewActions.discard_draft(current, signal())).resolves.toEqual({
+	await expect(reviewActions.delete_draft(current, signal())).resolves.toEqual({
 		data: { discarded: true }
 	});
 });
 
-test.each(['accept_move', 'discard_move'] as const)(
+test.each(['accept_new_move', 'delete_new_move'] as const)(
 	'%s reports its saved decision when Studio cannot refresh',
 	async (tool) => {
-		const accept = tool === 'accept_move';
+		const accept = tool === 'accept_new_move';
 		studio.loadProject.mockResolvedValue({ rec: { manifest: { items: [] } }, project: {} });
 		(accept ? studio.openProject : studio.refreshMoveReviews).mockRejectedValueOnce(
 			new Error('read failed after commit')
@@ -266,7 +266,7 @@ test('a move decision held by a stopped rig setup names the dismissal that frees
 	};
 	studio.moveReviewBlocked.mockReturnValue('directionsSheet.waitForGeneration');
 	studio.stoppedSetup.mockReturnValue({ projectId: 'rig-one', activityScope: 'paid:setup' });
-	for (const tool of ['accept_move', 'discard_move'] as const)
+	for (const tool of ['accept_new_move', 'delete_new_move'] as const)
 		await expect(reviewActions[tool](args, signal())).rejects.toMatchObject({
 			code: 'stopped_work',
 			message: expect.stringContaining('resolve_stopped_move action dismiss'),
@@ -279,7 +279,9 @@ test('a move decision held by a stopped rig setup names the dismissal that frees
 		});
 	// Another character's stopped setup does not hold this one: the generic refusal stays.
 	studio.stoppedSetup.mockReturnValue({ projectId: 'rig-two', activityScope: 'paid:setup' });
-	await expect(reviewActions.accept_move(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	await expect(reviewActions.accept_new_move(args, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
 	expect(studio.saveReviewedMove).not.toHaveBeenCalled();
 });
 
@@ -292,8 +294,12 @@ test('both move decisions refuse changed artwork even when the seed and activity
 	studio.get.mockResolvedValue({
 		moveReviews: { wave: { ...candidate, cells: { south: ['sha256:different'] } } }
 	});
-	await expect(reviewActions.accept_move(args, signal())).rejects.toMatchObject({ code: 'busy' });
-	await expect(reviewActions.discard_move(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	await expect(reviewActions.accept_new_move(args, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
+	await expect(reviewActions.delete_new_move(args, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
 	expect(studio.get).toHaveBeenCalledWith('projects', args.characterId);
 	expect(studio.saveReviewedMove).not.toHaveBeenCalled();
 });
@@ -307,9 +313,11 @@ test('discard propagates Studio concurrency refusal and refreshes only a success
 	studio.saveReviewedMove.mockRejectedValueOnce(
 		new LocalizedError('Review changed', 'moveSheet.checkpoint.changed')
 	);
-	await expect(reviewActions.discard_move(args, signal())).rejects.toMatchObject({ code: 'busy' });
+	await expect(reviewActions.delete_new_move(args, signal())).rejects.toMatchObject({
+		code: 'busy'
+	});
 	expect(studio.refreshMoveReviews).not.toHaveBeenCalled();
-	await expect(reviewActions.discard_move(args, signal())).resolves.toEqual({
+	await expect(reviewActions.delete_new_move(args, signal())).resolves.toEqual({
 		data: { ...args, basis, outcome: 'discarded' }
 	});
 	expect(studio.saveReviewedMove).toHaveBeenLastCalledWith('rig-one', candidate, false);
@@ -333,7 +341,7 @@ test('accepting a move quotes equipment without interrupting a character switch'
 	const images = new Map();
 	studio.loadProject.mockResolvedValue({ rec: { manifest }, project: { images } });
 	studio.clipItemOffer.mockImplementation((_m, item) => (item === 'hat' ? { specs: [{}] } : null));
-	await expect(reviewActions.accept_move(args, signal())).resolves.toEqual({
+	await expect(reviewActions.accept_new_move(args, signal())).resolves.toEqual({
 		data: {
 			...args,
 			basis,

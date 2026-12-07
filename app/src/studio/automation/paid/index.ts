@@ -1617,16 +1617,15 @@ const UNKNOWN_EARLIER =
 const ASKS_FREE = 'It asks the user in PixelDoll and spends nothing.';
 /** The free decision for each kind of work that can wait in review. */
 const REVIEW_NEXT: Partial<Record<StoredReceipt['kind'], string>> = {
-	item: 'Review the draft with inspect_item, then accept_draft or discard_draft with its candidateId.',
-	move: 'Review the move with render_frames review true, then accept_move or discard_move with its candidateId.',
-	state: 'Use review_state, then accept_state with its candidateId, or discard_state.',
+	item: 'Review the draft with inspect_item, then accept_draft or delete_draft with its candidateId.',
+	move: 'Review the move with render_frames review true, then accept_new_move or delete_new_move with its candidateId.',
+	state: 'Use review_new_state, then accept_new_state with its candidateId, or delete_new_state.',
 	appearance:
-		'Use review_appearance, then decide_appearance keep with its candidateId, or discard.',
-	equipment: 'Use review_item_fix, then decide_item_fix with its candidateId.',
+		'Use review_appearance_edit, then accept_or_delete_appearance_edit keep with its candidateId, or delete.',
+	equipment: 'Use review_item_fix, then accept_or_delete_item_fix with its candidateId.',
 	variation:
-		'Compare the looks with list_try_on_candidates and inspect_try_on_candidate, then accept_try_on_candidate for a finished look.',
-	variationFinish:
-		'Inspect the finished look with inspect_try_on_candidate, then accept_try_on_candidate.'
+		'Compare the looks with list_try_on_looks and inspect_try_on_look, then accept_try_on_look for a finished look.',
+	variationFinish: 'Inspect the finished look with inspect_try_on_look, then accept_try_on_look.'
 };
 
 function controlHint(receipt: StoredReceipt) {
@@ -2646,7 +2645,7 @@ export const paidTools = {
 			'choose_paid_option'
 		)(input, signal, session);
 	},
-	async discard_failed_create(args, signal, session) {
+	async delete_failed_character(args, signal, session) {
 		const receipt = await reviewedOperation(args, session);
 		return (await import('./paidReview.ts')).discardFailedCreate(receipt, signal);
 	},
@@ -2663,10 +2662,10 @@ export const paidTools = {
 		(await import('./setupPlan.ts')).setupRigPlan(args, signal)
 	),
 	// Loaded on demand: Try On's Studio module is only needed when its tool runs.
-	create_item_variations: handler('variation', async (args, signal) =>
+	create_try_on_looks: handler('variation', async (args, signal) =>
 		(await import('./variationPlans.ts')).variationPlan(args, signal)
 	),
-	finish_item_variation: handler('variationFinish', async (args) =>
+	finish_try_on_look: handler('variationFinish', async (args) =>
 		(await import('./variationPlans.ts')).finishPlan(args)
 	),
 	create_state: handler('state', async (args, signal) =>

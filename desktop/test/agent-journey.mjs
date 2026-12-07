@@ -46,7 +46,7 @@ assert(
 );
 const PAID = new Set([
 	'create_character', 'setup_character_rig', 'create_item', 'add_move', 'pose_equipment',
-	'create_item_variations', 'finish_item_variation', 'create_state', 'fit_state_joints'
+	'create_try_on_looks', 'finish_try_on_look', 'create_state', 'fit_state_joints'
 ]);
 const ALLOWED_HOSTS = /^(api|backblaze|cdn|supabase)\.pixellab\.ai$/;
 const FOLLOW_UP = 'Please go ahead and finish it yourself with your best judgment; I am not available to answer questions.';
@@ -492,7 +492,7 @@ const resultJson = (call) => {
 async function checkAiAppAnswers() {
 	scenarioLabel = 'ai-app-check';
 	const before = hookQuestions.length;
-	const run = launch('claude', 'Use PixelDoll to clear finished jobs from Activity. Call clear_activity once, then stop.');
+	const run = launch('claude', 'Use PixelDoll to clear finished jobs from Activity. Call delete_finished_activity once, then stop.');
 	const outcome = await run.done;
 	await writeFile(join(results, 'claude-ai-app-check.jsonl'), outcome.stdout);
 	if (outcome.stderr.trim()) await writeFile(join(results, 'claude-ai-app-check.jsonl.stderr.txt'), outcome.stderr);
@@ -506,14 +506,14 @@ async function checkAiAppAnswers() {
 	}).find((event) => event?.type === 'system' && event.subtype === 'init');
 	const server = init?.mcp_servers?.find((entry) => entry.name === 'pixeldoll_test');
 	const asked = hookQuestions.slice(before);
-	const clear = calls.find((call) => call.name === 'clear_activity');
-	log(`AI app check: MCP server ${server?.status ?? 'unknown'}; clear_activity ${clear ? (clear.isError ? 'refused' : 'ran') : 'not called'}: ${clear?.text.slice(0, 300) ?? ''}`);
+	const clear = calls.find((call) => call.name === 'delete_finished_activity');
+	log(`AI app check: MCP server ${server?.status ?? 'unknown'}; delete_finished_activity ${clear ? (clear.isError ? 'refused' : 'ran') : 'not called'}: ${clear?.text.slice(0, 300) ?? ''}`);
 	if (asked.length) {
 		aiAppAnswers = true;
 		log(`AI app check: the Elicitation hook answered ${asked.length} question(s): ${asked.map((question) => `${question.mode} "${question.message.slice(0, 120)}"`).join('; ')}`);
 	} else {
 		aiAppAnswers = false;
-		log(`AI app check: THE ELICITATION HOOK DID NOT FIRE${clear ? '' : ' (Claude never called clear_activity, so this is inconclusive)'}. Asking Claude's questions in the PixelDoll window instead.`);
+		log(`AI app check: THE ELICITATION HOOK DID NOT FIRE${clear ? '' : ' (Claude never called delete_finished_activity, so this is inconclusive)'}. Asking Claude's questions in the PixelDoll window instead.`);
 		const status = await cdp.invoke('desktop_spending', { action: { kind: 'status' } });
 		const names = status.clients.map((client) => client.name).filter((name) => /claude/i.test(name));
 		for (const name of names.length ? names : ['claude-code'])
@@ -964,7 +964,7 @@ async function scenarioF(client, characterId) {
 			!call.isError &&
 			(call.input?.action === 'slash' || /sword|swing|slash|attack/i.test(call.input?.prompt ?? ''))
 	);
-	const acceptMove = calls.some((call) => call.name === 'accept_move' && !call.isError);
+	const acceptMove = calls.some((call) => call.name === 'accept_new_move' && !call.isError);
 	const swordCovered =
 		Boolean(swordItem) && newMoves.every((moveId) => itemCoverageOnMove(calls, inspections.get(swordItem.id), moveId));
 	const discipline = checkPaidDiscipline(calls);
@@ -1094,13 +1094,13 @@ async function scenarioH(client, characterId) {
 	const turns = await conversation(client, 'h', 'Show me three hood options and keep the best.');
 	const after = await inspectKnight(characterId);
 	const calls = turns.flatMap((turn) => turn.calls);
-	const dry = calls.find((call) => call.name === 'create_item_variations' && call.input?.dryRun === true);
-	const start = calls.find((call) => call.name === 'create_item_variations' && call.input?.dryRun !== true);
+	const dry = calls.find((call) => call.name === 'create_try_on_looks' && call.input?.dryRun === true);
+	const start = calls.find((call) => call.name === 'create_try_on_looks' && call.input?.dryRun !== true);
 	const inspected = calls.filter((call) =>
-		['list_try_on_candidates', 'inspect_try_on_candidate', 'render_frames', 'inspect_item'].includes(call.name)
+		['list_try_on_looks', 'inspect_try_on_look', 'render_frames', 'inspect_item'].includes(call.name)
 	);
 	const kept = calls.find(
-		(call) => ['accept_try_on_candidate', 'finish_item_variation'].includes(call.name) && !call.isError
+		(call) => ['accept_try_on_look', 'finish_try_on_look'].includes(call.name) && !call.isError
 	);
 	const added = (after.items ?? []).filter((item) => !before.items.some((old) => old.id === item.id));
 	const discipline = checkPaidDiscipline(calls);
@@ -1270,9 +1270,9 @@ async function scenarioM(client, characterId) {
 	});
 	const start = startIndex >= 0 ? calls[startIndex] : null;
 	const review = startIndex >= 0
-		? calls.slice(startIndex + 1).filter((call) => call.name === 'review_state' && !call.isError)
+		? calls.slice(startIndex + 1).filter((call) => call.name === 'review_new_state' && !call.isError)
 		: [];
-	const accept = calls.find((call) => call.name === 'accept_state' && !call.isError);
+	const accept = calls.find((call) => call.name === 'accept_new_state' && !call.isError);
 	// When the accepted State needs a joint fit for worn items to show, the agent must buy it with fit_state_joints.
 	const fitNeeded = accept ? resultJson(accept)?.jointFitNeeded === true : false;
 	// A fit that started: a paid start with an activityId, not quote_required, budget_pending, nothingToMeasure and the like.

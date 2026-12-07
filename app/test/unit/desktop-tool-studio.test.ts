@@ -530,7 +530,7 @@ test('make_frame_room names the item draft that holds the frame and the step tha
 	await expect(callTool('make_frame_room', { characterId }, signal)).rejects.toMatchObject({
 		code: 'not_ready',
 		message: expect.stringMatching(
-			/"Longbow" \(draftId bow-draft\).*inspect_item draftId bow-draft.*accept_draft or discard_draft/
+			/"Longbow" \(draftId bow-draft\).*inspect_item draftId bow-draft.*accept_draft or delete_draft/
 		),
 		next: [{ tool: 'inspect_item', args: { characterId, draftId: 'bow-draft' } }]
 	});
@@ -1032,7 +1032,7 @@ test('takes off shared preview artwork without adding an undo step', async () =>
 	const slot = project.manifest.slots.find(({ class: kind }) => kind !== 'base')!.id;
 	view.items[slot] = 'shared-preview';
 	await expect(
-		callTool('set_outfit', { characterId: doc.id, takeOff: [slot] }, new AbortController().signal)
+		callTool('wear_items', { characterId: doc.id, takeOff: [slot] }, new AbortController().signal)
 	).resolves.toMatchObject({
 		data: { changed: true, changes: [{ slot, from: 'shared-preview', to: null }] }
 	});
@@ -1054,7 +1054,7 @@ test('reports the reconciled outfit when saving drops a concurrently removed ite
 	});
 
 	await expect(
-		callTool('set_outfit', { characterId: doc.id, wear: [item.id] }, new AbortController().signal)
+		callTool('wear_items', { characterId: doc.id, wear: [item.id] }, new AbortController().signal)
 	).resolves.toEqual({
 		data: {
 			worn: base,
@@ -1111,14 +1111,14 @@ test('renders real demo frames and checks that another client cannot edit the wr
 
 	const slot = project.manifest.slots.find(({ class: kind }) => kind !== 'base')!.id;
 	gens.push({ draft: { rigId: doc.id, spec: { id: 'draft-one', slot } }, phase: 'review' });
-	await callTool('set_outfit', { characterId: doc.id, wear: ['draft-one'] }, signal, 'first');
+	await callTool('wear_items', { characterId: doc.id, wear: ['draft-one'] }, signal, 'first');
 	expect(doc.drafts).toEqual({ [slot]: 'draft-one' });
 	expect(commit).not.toHaveBeenCalled();
 	gens.length = 0;
 
 	await callTool('open_character', { characterId: 'rig-other' }, signal, 'second');
 	await expect(
-		callTool('set_outfit', { characterId: 'fixture:s2' }, signal, 'first')
+		callTool('wear_items', { characterId: 'fixture:s2' }, signal, 'first')
 	).rejects.toThrow('is not the open character');
 	expect(openProject).toHaveBeenCalledOnce();
 });
@@ -1155,7 +1155,7 @@ test('keeps the newly selected hand item when previewing a conflicting outfit', 
 	expect(doc.drafts.off_hand).toBe(shield.id);
 });
 
-test('previews a draft id in the render outfit, as set_outfit wears it, without wearing it', async () => {
+test('previews a draft id in the render outfit, as wear_items wears it, without wearing it', async () => {
 	const project = await openDemoFixture();
 	const hat = project.manifest.items.find(({ slot }) => slot !== 'body' && slot !== 'main_hand')!;
 	const draft = { ...hat, id: 'draft-hat', status: 'draft' as const };
@@ -1686,7 +1686,7 @@ test('keeps an already-saved selection visible by applying Studio hand preview r
 		view.items.main_hand = item.id;
 	});
 	await expect(
-		callTool('set_outfit', { characterId: doc.id, wear: [item.id] }, new AbortController().signal)
+		callTool('wear_items', { characterId: doc.id, wear: [item.id] }, new AbortController().signal)
 	).resolves.toMatchObject({ data: { changed: true, worn: { main_hand: item.id } } });
 	expect(commit).not.toHaveBeenCalled();
 });
@@ -1889,9 +1889,11 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 	expect(review.data).toMatchObject({
 		move: {
 			repairReviewPending: true,
-			nextAction: expect.stringMatching(/review_item_fix, then decide_item_fix/)
+			nextAction: expect.stringMatching(/review_item_fix, then accept_or_delete_item_fix/)
 		},
-		moveAdmission: { nextAction: expect.stringMatching(/review_item_fix, then decide_item_fix/) }
+		moveAdmission: {
+			nextAction: expect.stringMatching(/review_item_fix, then accept_or_delete_item_fix/)
+		}
 	});
 	stoppedMoveDetails.mockReturnValue({ hasPendingJobs: null, mayHaveUnknownCharge: null });
 	const unknown = await callTool('get_activity', {}, new AbortController().signal, 'first');

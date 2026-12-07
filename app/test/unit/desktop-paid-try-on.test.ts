@@ -123,10 +123,10 @@ async function tryOn(
 	const input: Record<string, unknown> = { requestId, ...args, ...extra };
 	if (input.dryRun !== true && !('expectedQuote' in input)) {
 		const dry = { ...input, dryRun: true };
-		const { data } = await paidTools.create_item_variations(dry, signal(), 'client-a');
+		const { data } = await paidTools.create_try_on_looks(dry, signal(), 'client-a');
 		input.expectedQuote = (data as { quote: string }).quote;
 	}
-	return paidTools.create_item_variations(input, signal(), 'client-a');
+	return paidTools.create_try_on_looks(input, signal(), 'client-a');
 }
 let visible: Approval | null;
 let unsubscribe: () => void;
@@ -403,7 +403,7 @@ test('a replayed request returns its receipt and cannot buy again', async () => 
 
 const finishArgs = { characterId, batchId: 'batch-1', candidateId: 'cand-1' };
 const finishTool = (extra = {}, requestId = '00000000-0000-4000-8000-000000000102') =>
-	paidTools.finish_item_variation({ requestId, ...finishArgs, ...extra }, signal(), 'client-a');
+	paidTools.finish_try_on_look({ requestId, ...finishArgs, ...extra }, signal(), 'client-a');
 
 test('one-time Try On approvals name the preview or exact candidate and the resolved slot', async () => {
 	vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
@@ -411,10 +411,11 @@ test('one-time Try On approvals name the preview or exact candidate and the reso
 	const session = 'webmcp:tab-fixture';
 	const named = { ...args, name: 'Hood' };
 	const previewQuote = (
-		(await paidTools.create_item_variations({ ...named, dryRun: true }, signal(), session))
-			.data as { quote: string }
+		(await paidTools.create_try_on_looks({ ...named, dryRun: true }, signal(), session)).data as {
+			quote: string;
+		}
 	).quote;
-	const preview = paidTools.create_item_variations(
+	const preview = paidTools.create_try_on_looks(
 		{ ...named, expectedQuote: previewQuote, requestId: crypto.randomUUID() },
 		signal(),
 		session
@@ -433,7 +434,7 @@ test('one-time Try On approvals name the preview or exact candidate and the reso
 	await expect(preview).rejects.toMatchObject({ code: 'canceled' });
 
 	const dry = (await finishTool({ dryRun: true })).data as { quote: string };
-	const finish = paidTools.finish_item_variation(
+	const finish = paidTools.finish_try_on_look(
 		{ ...finishArgs, expectedQuote: dry.quote, requestId: crypto.randomUUID() },
 		signal(),
 		session
@@ -480,7 +481,7 @@ test('a finish needs the exact quote and a paid preview, and a free look is refu
 	expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 });
 	expect(fixture.records.size).toBe(0);
 	fixture.finishQuote.mockResolvedValue({ ...offer, gens: 0 });
-	await expect(finishTool({ dryRun: true })).rejects.toThrow(/accept_try_on_candidate/);
+	await expect(finishTool({ dryRun: true })).rejects.toThrow(/accept_try_on_look/);
 	fixture.batches = [{ id: 'batch-1', candidates: [{ id: 'cand-1', phase: 'complete' }] }];
 	await expect(finishTool({ dryRun: true })).rejects.toMatchObject({ code: 'unsupported' });
 	expect(fixture.finish).not.toHaveBeenCalled();
