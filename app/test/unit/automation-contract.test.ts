@@ -94,7 +94,12 @@ test('set_outfit wears over a slot that is also taken off, and still refuses two
 		items: { head: 'hood', feet: null },
 		drafts: { head: null, feet: null }
 	});
-	expect(plan(['draft-hat'], ['head'])).toEqual({ items: {}, drafts: { head: 'draft-hat' } });
+	// A draft only previews over its slot, so the saved item taken off there still comes off.
+	expect(plan(['draft-hat'], ['head'])).toEqual({
+		items: { head: null },
+		drafts: { head: 'draft-hat' }
+	});
+	expect(plan(['draft-hat'], [])).toEqual({ items: {}, drafts: { head: 'draft-hat' } });
 	expect(() => plan(['cap', 'hood'], [])).toThrow('both use slot "head"');
 	expect(() => plan([], ['body'])).toThrow('base body');
 });

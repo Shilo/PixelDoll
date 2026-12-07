@@ -389,11 +389,13 @@ export function planOutfit(o: {
 			change.drafts[slot] = null;
 		}
 	}
-	for (const slot of o.takeOff)
-		if (!claimed.has(slot)) {
-			change.items[slot] = null;
-			change.drafts[slot] = null;
-		}
+	for (const slot of o.takeOff) {
+		// A saved item worn into the slot replaces what it held. A draft only previews over it, so the item the agent
+		// takes off must still come off, or it shows again when the draft is discarded.
+		if (claimed.has(slot) && !change.drafts[slot]) continue;
+		change.items[slot] = null;
+		if (!claimed.has(slot)) change.drafts[slot] = null;
+	}
 	return change;
 }
 
