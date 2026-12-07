@@ -411,6 +411,9 @@ export async function paidChoicePlan(receipt: StoredReceipt, args: Args): Promis
 	if (!choice.paid)
 		throw new AgentError('This option is free: omit dryRun and requestId to run it.');
 	const review = attempt.review;
+	// A Move or equipment continuation saves into the receipt's own target and items, which its outcome is read from.
+	const continued = receipt.kind === 'move' || receipt.kind === 'equipment';
+	const targetId = choice.targetId ?? (continued ? receipt.targetId : undefined);
 	return {
 		plan: {
 			kind: receipt.kind,
@@ -420,7 +423,7 @@ export async function paidChoicePlan(receipt: StoredReceipt, args: Args): Promis
 				name: choice.name,
 				option: text(choice.label)
 			}),
-			...(choice.targetId && { targetId: choice.targetId }),
+			...(targetId && { targetId }),
 			...(receipt.moveId && { moveId: receipt.moveId }),
 			maximum: choice.generations,
 			checks: 0,
@@ -429,7 +432,8 @@ export async function paidChoicePlan(receipt: StoredReceipt, args: Args): Promis
 				optionId: choice.id,
 				fromActivityId: receipt.activityId,
 				generations: choice.generations,
-				...(receipt.price.directions !== undefined && { directions: receipt.price.directions })
+				...(receipt.price.directions !== undefined && { directions: receipt.price.directions }),
+				...(continued && receipt.price.items !== undefined && { items: receipt.price.items })
 			},
 			binding: {
 				activityId: receipt.activityId,

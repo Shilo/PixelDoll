@@ -222,11 +222,23 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 	// What is left of the active budget carries into the new one, so asking again never drops money the user approved.
 	// It is held out of the current budget while the user decides, so the total they see is never also spent meanwhile.
 	const left = budgetView(scope);
+	// Starts waiting in Studio's Move queue under the current budget keep their reservations: they move into the new one.
+	const waiting = left.active
+		? [...queuedStarts.values()].filter((start) => start.grant() === scope.grant)
+		: [];
+	const reservedForQueue =
+		waiting.reduce((sum, start) => sum + Math.ceil(start.maximum * 100 - 1e-9), 0) / 100;
+	if (generations + reservedForQueue > MAX_GENERATIONS)
+		throw new AgentError(
+			`Request at most ${Math.floor((MAX_GENERATIONS - reservedForQueue) * 100) / 100} generations: ${reservedForQueue} stay reserved for starts queued under the current budget, and a budget holds at most ${MAX_GENERATIONS}.`
+		);
 	const held = left.active
-		? Math.floor(Math.min(left.remaining, MAX_GENERATIONS - generations) * 100 + 1e-6) / 100
+		? Math.floor(
+				Math.min(left.remaining, MAX_GENERATIONS - generations - reservedForQueue) * 100 + 1e-6
+			) / 100
 		: 0;
 	const release = held > 0 ? scope.grant?.reserve(held) : undefined;
-	const carried = release ? held : 0;
+	const carried = Math.round(((release ? held : 0) + reservedForQueue) * 100) / 100;
 	const total = Math.round((generations + carried) * 100) / 100;
 	if (carried) grant = new Grant(grant.revision, total);
 	const { usd, usdBasis } = accountUsd(total);
@@ -262,6 +274,9 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 		grant.activate();
 		scope.grant = grant;
 		scope.automatic = automatic && new AutomaticGrant(automatic, grant);
+		// A start admitted meanwhile still holds its reservation on the old budget, so its share is not spendable twice.
+		for (const start of waiting)
+			if (start.rebind(grant) === 'started') grant.reserve(start.maximum);
 	};
 	const clientLabel = cleanClientName(clientName) ?? 'AI app';
 	const nativeSession = isDesktop() && !isAssistantSession(id);
@@ -908,13 +923,13 @@ function verifyReplay(
 	row: StoredReceipt,
 	owner: string,
 	fingerprint: string,
-	kind: Receipt['kind'],
+	tool: string,
 	input: Args
 ) {
 	// Repeating the start with this id can never succeed, so the way forward is a new id from a new dry run.
 	const fresh: NextStep[] = [
 		{
-			tool: PAID_BY_KIND[kind],
+			tool,
 			why: 'This requestId belongs to another start. Price this work again and start with the new requestId the dry run returns.',
 			args: { ...(input as Record<string, Json>), dryRun: true }
 		}
@@ -958,9 +973,12 @@ async function confirmOperationStop(
 function handler(
 	kind: Receipt['kind'],
 	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned,
-	/** False for a recovery choice of earlier work: model guidance describes new work. */
-	guidance = true
+	/** The calling tool when it is not the kind's own start tool: a recovery choice of earlier work, which gets no model
+	 *  guidance since that describes new work. */
+	choiceTool?: string
 ): ToolHandler {
+	const tool = choiceTool ?? PAID_BY_KIND[kind];
+	const guidance = !choiceTool;
 	return async (args, signal, session): Promise<ToolResult> => {
 		checkAbort(signal);
 		const id = session;
@@ -981,7 +999,7 @@ function handler(
 			const records = requireReceiptRecords(await readReceipts());
 			if (Object.hasOwn(records, key)) {
 				const earlier = requireReceipt(records[key]);
-				verifyReplay(earlier, owner, fingerprint, kind, input);
+				verifyReplay(earlier, owner, fingerprint, tool, input);
 				return startView(key, earlier, scope);
 			}
 			if (typeof args.expectedQuote !== 'string' || !args.expectedQuote)
@@ -1112,17 +1130,20 @@ function handler(
 		if (automatic && !(await automatic.verify()))
 			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
 		checkAbort(signal);
+		/** The grant this start's reservation is held on: a queued start moves onto the budget that replaces it. */
+		let bound = grant;
 		const authorized = () =>
-			singleUse ? isBrowserAutomation() : sessions.get(id!) === scope && scope?.grant === grant;
+			singleUse ? isBrowserAutomation() : sessions.get(id!) === scope && scope?.grant === bound;
 		if (!authorized() || getKeyRevision() !== revision)
 			throw new AgentError('The spending budget changed. Request a new budget.', 'budget');
 		const left = grant.view().remaining;
-		const refund = grant.reserve(plan.maximum);
-		if (!refund)
+		const reserved = grant.reserve(plan.maximum);
+		if (!reserved)
 			throw new AgentError(
 				`${needs} The budget has ${left} left, short by ${Math.round((plan.maximum - left) * 100) / 100}. Request a budget for this and the remaining work; it adds to what is left. Nothing started.`,
 				'budget'
 			);
+		let refund = reserved;
 		const finishAutomatic = automatic?.begin();
 		if (automatic && !finishAutomatic) {
 			refund();
@@ -1164,12 +1185,12 @@ function handler(
 			active.delete(receipt.activityId);
 			refund();
 			finishAutomatic?.();
-			verifyReplay(claimed, owner, fingerprint, kind, input);
+			verifyReplay(claimed, owner, fingerprint, tool, input);
 			return startView(key, claimed, scope || undefined);
 		}
 		const approved = () =>
 			authorized() &&
-			grant.active &&
+			bound.active &&
 			!signal.aborted &&
 			getKeyRevision() === revision &&
 			!!app.key &&
@@ -1236,7 +1257,21 @@ function handler(
 				owner,
 				characterId: plan.characterId,
 				specs: plan.moveSpecs!(receipt.activityId),
+				maximum: plan.maximum,
+				grant: () => bound,
 				approved,
+				refused: () => (bound.active ? UNSENT : BUDGET_EXPIRED),
+				rebind: (next) => {
+					if (released) return 'ended';
+					if (closeScope) return 'started';
+					const moved = next.reserve(plan.maximum);
+					// Unreachable while the new budget includes this reservation; the old binding then ends it unsent.
+					if (!moved) return 'ended';
+					refund();
+					refund = moved;
+					bound = next;
+					return 'moved';
+				},
 				unstarted,
 				settle,
 				view: canceledView,
@@ -1256,7 +1291,7 @@ function handler(
 						if (!(error instanceof WorkAdmissionError)) throw error;
 						return { ...UNSENT, stopReason: error.reason };
 					}
-					if (!approved()) return UNSENT;
+					if (!approved()) return bound.active ? UNSENT : BUDGET_EXPIRED;
 					requireReceipt(await saveReceipt(key, receipt, { started: true, outcome: 'running' }));
 					receipt.started = true;
 					receipt.outcome = 'running';
@@ -1339,13 +1374,26 @@ function admitOrQueue(plan: Plan) {
 }
 
 const UNSENT = { outcome: 'canceled', canceledBeforeSubmit: true } as const;
+/** A queued start whose budget expired before its turn: nothing was sent. */
+const BUDGET_EXPIRED = { ...UNSENT, stopReason: 'budget_expired' } as const;
 const QUEUED_FOLLOW =
-	'Queued behind the move or pose running now; it starts by itself when that settles, in queuePosition order. Its budget stays reserved, and nothing is charged until it starts. Keep calling get_activity with this activityId until its outcome settles; cancel_operation takes it out of the queue and releases its budget.';
+	'Queued behind the move or pose running now; it starts by itself when that settles, in queuePosition order. Its budget stays reserved (a new request_budget carries it), and nothing is charged until it starts. If the budget expires before its turn, it ends canceled with nothing sent: request a budget and start it again. Keep calling get_activity with this activityId until its outcome settles; cancel_operation takes it out of the queue and releases its budget.';
 
-/** Paid starts waiting in Studio's Move queue, by activityId: cancel_operation and a dismissal take them out. */
+/** What became of a queued start when a new budget replaced the one it waits under. */
+type Rebound = 'moved' | 'started' | 'ended';
+
+/** Paid starts waiting in Studio's Move queue, by activityId: cancel_operation and a dismissal take them out, and a new
+ *  budget moves their reservations onto itself. */
 const queuedStarts = new Map<
 	string,
-	{ owner: string; characterId: string; cancel: () => Promise<StoredReceipt | undefined> }
+	{
+		owner: string;
+		characterId: string;
+		maximum: number;
+		grant: () => Grant;
+		rebind: (next: Grant) => Rebound;
+		cancel: () => Promise<StoredReceipt | undefined>;
+	}
 >();
 
 /** Queues a paid move or pose start behind running move work. Its budget stays reserved and nothing is sent until its turn,
@@ -1355,7 +1403,12 @@ async function queueStart(start: {
 	owner: string;
 	characterId: string;
 	specs: MoveSpec[];
+	maximum: number;
+	grant: () => Grant;
 	approved: () => boolean;
+	/** Why an unapproved start ends: an expired budget says so, so the agent requests one and starts again. */
+	refused: () => Partial<Receipt>;
+	rebind: (next: Grant) => Rebound;
 	unstarted: (patch: Partial<Receipt>) => Promise<StoredReceipt>;
 	settle: () => Promise<void>;
 	view: (receipt: StoredReceipt) => ToolResult;
@@ -1388,10 +1441,10 @@ async function queueStart(start: {
 		async turn() {
 			try {
 				if (ending) return false;
-				const stop = canceling || !start.approved() ? UNSENT : await start.admit();
+				const stop = canceling ? UNSENT : !start.approved() ? start.refused() : await start.admit();
 				if (ending) return false;
 				if (stop || canceling || !start.approved()) {
-					await end(stop ?? UNSENT);
+					await end(stop ?? (canceling ? UNSENT : start.refused()));
 					return false;
 				}
 				start.authorize();
@@ -1412,6 +1465,9 @@ async function queueStart(start: {
 	queuedStarts.set(activityId, {
 		owner: start.owner,
 		characterId: start.characterId,
+		maximum: start.maximum,
+		grant: start.grant,
+		rebind: start.rebind,
 		async cancel() {
 			canceling = true;
 			// At its turn the check sees canceling and ends it; while it waits, it leaves the queue now.
@@ -1751,6 +1807,9 @@ const cancelOperation: ToolHandler = async (args, signal, session, clientName) =
 			'This operation no longer has active work to cancel. Check get_activity.',
 			'not_ready'
 		);
+	// An admitted start whose Moves wait behind other work sent nothing: they leave the queue now, or they would start
+	// later, fail every request and hold the queue.
+	if (result === 'canceled') await cancelQueuedPaidMoves(receipt.activityId);
 	const late = result === 'remaining';
 	let canceled: StoredReceipt;
 	try {
@@ -2137,11 +2196,11 @@ export const paidTools = {
 		if (args.dryRun === undefined && args.requestId === undefined)
 			return review.runFreeChoice(receipt, args, signal);
 		const { delivery: _delivery, ...input } = args;
-		return handler(receipt.kind, (choice) => review.paidChoicePlan(receipt, choice), false)(
-			input,
-			signal,
-			session
-		);
+		return handler(
+			receipt.kind,
+			(choice) => review.paidChoicePlan(receipt, choice),
+			'choose_paid_option'
+		)(input, signal, session);
 	},
 	async discard_failed_create(args, signal, session) {
 		const receipt = await reviewedOperation(args, session);

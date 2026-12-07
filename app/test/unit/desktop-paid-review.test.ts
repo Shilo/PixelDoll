@@ -11,7 +11,10 @@ const fixture = vi.hoisted(() => ({
 	}[],
 	review: vi.fn(),
 	startCreate: vi.fn(async (_spec: Record<string, unknown>, _present: boolean, _id: string) => {}),
-	discardCreate: vi.fn(async (_id: string) => true)
+	discardCreate: vi.fn(async (_id: string) => true),
+	moving: {} as Record<string, unknown>,
+	moveResults: vi.fn(),
+	moveRecovery: vi.fn()
 }));
 vi.mock('../../src/lib/i18n.ts', () => ({
 	displayNestedMessage: (value: string | { key: string }) =>
@@ -23,8 +26,8 @@ vi.mock('../../src/studio/create.ts', () => ({
 	createMinimumTier: () => 1,
 	moveStartChanged: () => false,
 	reviewCreateResults: fixture.review,
-	reviewMoveRecovery: vi.fn(),
-	reviewMoveResults: vi.fn()
+	reviewMoveRecovery: fixture.moveRecovery,
+	reviewMoveResults: fixture.moveResults
 }));
 vi.mock('../../src/studio/draftPaidReview.ts', () => ({ draftPaidReview: vi.fn() }));
 vi.mock('../../src/studio/itemRoute.ts', () => ({ itemRoute: {} }));
@@ -35,7 +38,9 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	discardCreate: fixture.discardCreate,
 	createRetrySpec: (spec: Record<string, unknown>) => ({ ...spec, seed: 99 }),
 	gens: [],
-	moving: {},
+	moving: fixture.moving,
+	moveInProgress: () => false,
+	continueStoppedMove: vi.fn(),
 	store: { results: {} }
 }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
@@ -164,5 +169,43 @@ test('discarding a failed creation replays once it is gone and refuses running o
 	fixture.creates.length = 0;
 	await expect(review.discardFailedCreate(receipt, signal())).resolves.toEqual({
 		data: { activityId: 'paid:create', discarded: true, repeated: true }
+	});
+});
+
+test('a continued equipment run keeps its receipt’s target and items, which its saved outcome is read from', async () => {
+	const fit = { ...receipt, activityId: 'paid:fit', kind: 'equipment', moveId: 'walk' };
+	Object.assign(fixture.moving, {
+		spec: { id: 'walk', activityScope: fit.activityId },
+		projectId: fit.characterId,
+		error: 'Stopped',
+		done: false
+	});
+	fixture.moveResults.mockResolvedValue({
+		spent: 1,
+		views: [],
+		recordIds: [],
+		options: [
+			{ id: 'continue', label: message('common.save'), spec: { id: 'walk' }, gens: 2, paid: true }
+		]
+	});
+	fixture.moveRecovery.mockResolvedValue({});
+	const items = [
+		{ itemId: 'hat', directions: ['south'] },
+		{ itemId: 'cape', directions: ['south'] }
+	];
+	const planned = await review.paidChoicePlan(
+		{
+			...fit,
+			targetId: 'hat',
+			price: { directions: ['south'], items }
+		} as unknown as StoredReceipt,
+		{ optionId: 'continue' }
+	);
+	if (!('plan' in planned)) throw new Error('Expected a plan.');
+	expect(planned.plan).toMatchObject({
+		kind: 'equipment',
+		targetId: 'hat',
+		moveId: 'walk',
+		price: { optionId: 'continue', fromActivityId: 'paid:fit', directions: ['south'], items }
 	});
 });

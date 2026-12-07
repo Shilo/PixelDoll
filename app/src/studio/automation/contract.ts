@@ -124,7 +124,9 @@ export const WORK_ADMISSION_ACTION = {
 		'Wait for the rig setup to finish before starting a Move or pose: it re-measures the rig they are drawn on.',
 	setup_stopped:
 		'A stopped rig setup holds its character. If this AI app started it, resolve_stopped_move action dismiss with its activityId and characterId clears it (request_operation_control first if an earlier connection started it); then price setup_character_rig again. Otherwise ask the user to retry or dismiss it in Studio.',
-	setup_target_changed: 'Open the selected character with open_character, then retry.'
+	setup_target_changed: 'Open the selected character with open_character, then retry.',
+	budget_expired:
+		'The budget expired while this start waited in the queue, so nothing was sent or charged. Call request_budget, then price it again with a dry run and start it with the new requestId.'
 } as const;
 
 export type WorkAdmissionReason = keyof typeof WORK_ADMISSION_ACTION;
