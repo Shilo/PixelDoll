@@ -161,6 +161,45 @@ test('opens the selected backup for preview and adds a copy using only the exact
 	await expect(restore(reviewed.planId)).rejects.toMatchObject({ code: 'not_found' });
 });
 
+test('restore keeps archived data only on request, and an archived pack saves on its own', async () => {
+	const archived = {
+		...character,
+		id: 'rig-older',
+		manifest: { ...manifest, format: 'pixeldoll/2' }
+	} as unknown as StoredProject;
+	const plain = await preview(await backupFile());
+	await expect(
+		restoreLibraryBackup({ planId: plain.planId, keepArchived: true }, signal(), session)
+	).rejects.toMatchObject({ code: 'invalid' });
+
+	// This test library is a workspace copy, which refuses to keep archives: that refusal shows the choice reached the
+	// library write, which keeps nothing else from the plan either.
+	const reviewed = await preview(await backupFile([character, archived]));
+	await expect(
+		restoreLibraryBackup({ planId: reviewed.planId, keepArchived: true }, signal(), session)
+	).rejects.toThrow(/Cannot retain archives/);
+	expect(mocks.projects.size).toBe(0);
+
+	mocks.projects.clear();
+	mocks.projects.set(archived.id, archived);
+	const saved = await exportLibraryBackup({ archive: 1 }, signal(), session, 'Agent');
+	expect(mocks.saveArtifact).toHaveBeenLastCalledWith(
+		expect.anything(),
+		expect.objectContaining({
+			filename: expect.stringMatching(/^pixeldoll-[\d-]+\.archived\.zip$/)
+		}),
+		expect.anything(),
+		'Agent'
+	);
+	expect(saved.data).toMatchObject({ result: 'saved', characters: 1, delivery: 'verified' });
+	await expect(exportLibraryBackup({ archive: 2 }, signal(), session)).rejects.toMatchObject({
+		code: 'not_found',
+		message: expect.stringMatching(/1 archived data pack/)
+	});
+	const full = await exportLibraryBackup({}, signal(), session);
+	expect(full.data).toMatchObject({ archivedPacks: 1 });
+});
+
 test('rejects stale, expired and superseded plans without writing or reusing them', async () => {
 	const file = await backupFile();
 	const first = await preview(file);

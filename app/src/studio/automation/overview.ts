@@ -76,8 +76,16 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 			organize:
 				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, delete), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues'
 		}),
+		...(has('plan_import') && {
+			import:
+				'Character ZIP: inspect_local_character_zip -> import_local_character archiveSha256 (directions and mirrored choose views). Items, an outfit, Moves or States into the open character: plan_import kind items or moves -> apply_import importable ids (free). PixelLab: import_pixellab_character (directions, mirrored)'
+		}),
+		...(has('export_library_backup') && {
+			backup:
+				'export_library_backup (archive N saves archived data pack N); preview_library_backup -> restore_library_backup planId (keepArchived keeps archived data)'
+		}),
 		capture: `render_frames characterId, optional clipId (a Move or State; omit for the standing pose, or the first move when there is none) and directions. Free and read-only, also for the demo. ${DIRECTION_WORDS}`,
-		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery === 'folder' ? '. Omit delivery to save to the approved folder; use picker only when the user asks to choose a location' : `${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker`}; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads`
+		export: `export_character characterId, engine (${EXPORT_ENGINES.join(', ')})${delivery === 'folder' ? '. Omit delivery to save to the approved folder; use picker only when the user asks to choose a location' : `${delivery ? ` and delivery ${delivery}` : ''}. Use delivery folder when listed, or picker`}; download is the last resort. Only delivery verified is complete; for started, tell the user to check their downloads. options playOnce, actionLayers and rpgMakerWalk match Studio's Export choices. export_item, export_move and share_media (clipId all, direction all for sheets) save the same way`
 	};
 }
 

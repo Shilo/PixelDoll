@@ -92,7 +92,8 @@ test('preserves desktop metadata and restricts discovery by connection', () => {
 		for (const native of [
 			'import_local_character',
 			'inspect_local_character_zip',
-			'import_assets_from_zip',
+			'plan_import',
+			'apply_import',
 			'share_media',
 			'preview_library_backup',
 			'restore_library_backup',
@@ -257,6 +258,14 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 		listTools('desktop', true).find(({ name }) => name === 'export_character')!.inputSchema
 			.properties?.delivery?.enum
 	).toEqual(['download', 'folder']);
+	// Without a picker, the file tools save only to the approved folder, recovering by requestId only with replay.
+	for (const name of ['share_media', 'export_item', 'export_move']) {
+		const schema = (replay: boolean) =>
+			listTools('desktop', true, replay).find((tool) => tool.name === name)!.inputSchema.properties;
+		expect(schema(false)?.delivery?.enum).toEqual(['folder']);
+		expect(schema(false)).not.toHaveProperty('requestId');
+		expect(schema(true)).toHaveProperty('requestId');
+	}
 	// Next steps and recipes name the verified delivery the calling connection was offered, never a download.
 	expect(preferredExportDelivery('desktop', true)).toBe('folder');
 	// Listing another connection's catalog without folder delivery changes no other connection's advice.
@@ -272,6 +281,13 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 		expect.arrayContaining(['share_media', 'export_item', 'export_move', 'export_library_backup'])
 	);
 	expect(
+		listTools('desktop').find(({ name }) => name === 'share_media')!.inputSchema.properties
+	).toMatchObject({ delivery: { enum: ['picker'] } });
+	expect(
+		listTools('desktop', true, true).find(({ name }) => name === 'export_move')!.inputSchema
+			.properties?.delivery?.enum
+	).toEqual(['folder', 'picker']);
+	expect(
 		listTools('desktop').find(({ name }) => name === 'export_character')!.inputSchema.properties
 			?.delivery?.enum
 	).toEqual(['download', 'picker']);
@@ -282,9 +298,13 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 test('read-only native folder discovery does not advertise browser folder publishing', () => {
 	vi.stubGlobal('navigator', { locks: {} });
 	const desktop = listTools('desktop', false, false, true).map(({ name }) => name);
-	expect(desktop).toContain('inspect_local_character_zip');
+	expect(desktop).toEqual(
+		expect.arrayContaining(['inspect_local_character_zip', 'plan_import', 'apply_import'])
+	);
 	for (const name of folderPublishTools) expect(desktop).not.toContain(name);
-	expect(listTools('desktop').map(({ name }) => name)).not.toContain('inspect_local_character_zip');
+	expect(listTools('desktop').map(({ name }) => name)).not.toEqual(
+		expect.arrayContaining(['inspect_local_character_zip', 'plan_import'])
+	);
 	for (const tool of ['create_character', 'create_state']) {
 		const referenceSchema = (nativeImport: boolean) =>
 			listTools('desktop', false, false, nativeImport).find(({ name }) => name === tool)

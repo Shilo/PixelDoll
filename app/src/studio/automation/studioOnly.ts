@@ -20,8 +20,8 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: ['move']
 	},
 	{
-		text: 'Importing an outfit ZIP, choosing directions and mirrors during import, export options (play once, action layers, RPG Maker walk) and archived backups are only in Studio.',
-		kinds: []
+		text: 'Redrawing this character in another body’s imported Move (plan_import action motion, paid) is only in Studio.',
+		kinds: ['move']
 	},
 	{
 		text: 'Simulating the character in Play and its riding pose are only in Studio. set_play_role and set_mount_seat only choose what Play uses.',

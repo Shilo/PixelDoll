@@ -122,6 +122,28 @@ export const NEW_CHARACTER: NextStep = {
 /** The next step for each export gap by how it can be filled, at most two so the list stays readable. Only a `pose` gap is
  *  fillable by pose_equipment: a `remake` item has no saved design to pose from, and a `bodyMissing` gap is a facing the
  *  move itself was never drawn in. */
+/** apply_import with every row plan_import marked importable; the user may choose fewer. */
+function importSteps(input: Data, data: Data): NextStep[] {
+	const rows = [
+		...(Array.isArray(data.items) ? data.items : []),
+		...(Array.isArray(data.clips) ? data.clips : [])
+	].filter((row): row is Data => isData(row) && row.importable === true && !!str(row.id));
+	if (!rows.length || str(data.blocked)) return [];
+	return [
+		{
+			tool: 'apply_import',
+			why: 'Import the rows the user wants (free). This passes every importable one; drop any they did not ask for.',
+			args: {
+				characterId: input.characterId as Json,
+				fileName: input.fileName as Json,
+				archiveSha256: data.archiveSha256 as Json,
+				kind: data.kind as Json,
+				ids: rows.map((row) => row.id as Json)
+			}
+		}
+	];
+}
+
 function exported(data: Data, characterId: string | undefined): NextStep[] {
 	if (!characterId) return [];
 	const gaps = Array.isArray(data.missingCoverage) ? data.missingCoverage.filter(isData) : [];
@@ -887,6 +909,13 @@ export function nextSteps(
 						}
 					]
 				: [])
+		];
+	else if (tool === 'plan_import' && characterId) steps = importSteps(input, data);
+	else if (tool === 'apply_import' && characterId)
+		steps = [
+			data.kind === 'moves' && Array.isArray(data.added) && isData(data.added[0])
+				? show(characterId, { clipId: data.added[0].clipId as Json })
+				: show(characterId)
 		];
 	else if (tool === 'set_color' && characterId)
 		steps = [

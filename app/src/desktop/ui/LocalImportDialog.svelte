@@ -1,23 +1,17 @@
 <script lang="ts">
 	import { t } from 'svelte-whisper';
 	import ConfirmDialog from '../../studio/ConfirmDialog.svelte';
-	import type { ImportKind } from '../../studio/state.svelte.ts';
 
 	let {
 		answer,
-		kind,
-		targetName
+		kind
 	}: {
 		answer: (file: File | null) => void;
-		kind: 'character' | 'backup' | ImportKind;
-		targetName?: string;
+		kind: 'character' | 'backup';
 	} = $props();
 	const titles = {
 		backup: 'librarySettings.review',
-		character: 'import.importCharacter',
-		items: 'itemImport.title',
-		moves: 'moveImport.importMoves',
-		states: 'moveImport.importStates'
+		character: 'import.importCharacter'
 	} as const;
 	const action = $derived(t(kind === 'backup' ? 'openWorkspace.chooseZip' : 'import.chooseZip'));
 	let input: HTMLInputElement;
@@ -32,11 +26,9 @@
 	<p>{t('desktop.requestFrom', { app: t('desktop.genericRequester') })}</p>
 	{#if kind === 'backup'}
 		<p>{t('librarySettings.restoreHint')}</p>
-	{:else if kind === 'character'}
+	{:else}
 		<p>{t('import.dropNote')}</p>
 		<p>{t('import.note')}</p>
-	{:else}
-		<p>{targetName}</p>
 	{/if}
 	<input
 		bind:this={input}

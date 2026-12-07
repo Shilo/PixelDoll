@@ -4,7 +4,7 @@ import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import { listTools } from '../../src/studio/automation/toolCatalog.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
-const { handlers, activity, paidHandler, exportToDestination } = vi.hoisted(() => ({
+const { handlers, activity, paidHandler, exportToDestination, exportMove } = vi.hoisted(() => ({
 	handlers: {
 		export_character: vi.fn(),
 		open_character: vi.fn(),
@@ -13,11 +13,13 @@ const { handlers, activity, paidHandler, exportToDestination } = vi.hoisted(() =
 	},
 	activity: vi.fn(),
 	paidHandler: vi.fn(),
-	exportToDestination: vi.fn()
+	exportToDestination: vi.fn(),
+	exportMove: vi.fn()
 }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({ freeTools: handlers }));
 vi.mock('../../src/studio/automation/artifactTools.ts', () => ({
 	exportCharacterToDestination: exportToDestination,
+	exportMoveToDestination: exportMove,
 	saveShareMedia: vi.fn()
 }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ getActivity: activity }));
@@ -76,6 +78,17 @@ test('an export without a delivery saves to the approved folder only when this c
 		true
 	);
 	expect(handlers.export_character.mock.calls[1][0]).toEqual({ ...args, delivery: 'download' });
+});
+
+test('an item, Move or Share save without a delivery uses the folder when listed, else the picker', async () => {
+	const { signal } = new AbortController();
+	exportMove.mockResolvedValue({ data: { result: 'saved' } });
+	const args = { characterId: 'saved', clipId: 'walk' };
+	await callTool('export_move', args, signal, 'session', undefined, 'desktop', true);
+	expect(exportMove.mock.calls[0][0]).toEqual({ ...args, delivery: 'folder' });
+	// A picker call is known to wait for the user, so it answers through the pending-interaction path.
+	await callTool('export_move', args, signal, 'session', undefined, 'desktop', false);
+	expect(exportMove.mock.calls[1][0]).toEqual({ ...args, delivery: 'picker' });
 });
 
 test('discovers the shared catalog and reports registrations without loading a handler', async () => {

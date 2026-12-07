@@ -1,5 +1,4 @@
 import { beginDesktopStudioWork, isDesktop } from '../../lib/renderer.ts';
-import type { CharacterZipOptions } from '../download.svelte.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -22,6 +21,9 @@ import {
 export type { Json, ToolResult } from './contract.ts';
 
 const line = serial();
+
+/** Tools that save a file through the approved export folder or the picker. */
+const SAVED_FILES = new Set(['export_character', 'export_item', 'export_move', 'share_media']);
 
 function extraTool(name: string): Promise<ToolHandler> | undefined {
 	switch (name) {
@@ -76,6 +78,9 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 			return import('./localImport.ts').then(
 				({ inspectLocalCharacterZip }) => inspectLocalCharacterZip
 			);
+		case 'plan_import':
+		case 'apply_import':
+			return import('./assetImport.ts').then(({ assetImportTools }) => assetImportTools[name]);
 	}
 }
 
@@ -96,12 +101,18 @@ export async function callTool(
 	const input = structuredClone(raw) as Record<string, unknown>;
 	validate(tool.inputSchema, input);
 	const has = (tool: string) => isListed(transport, tool);
+	const delivery = preferredExportDelivery(transport, exportFolder);
+	// The approved folder is the verified save that needs no OS dialog, so it is what an omitted delivery means; without
+	// one, the files only Desktop saves go through the picker. Decided here, so a picker call is known to wait for the user.
+	if (SAVED_FILES.has(name) && input.delivery === undefined && transport === 'desktop') {
+		if (delivery === 'folder') input.delivery = 'folder';
+		else if (name !== 'export_character') input.delivery = 'picker';
+	}
 	const run = async (signal: AbortSignal) => {
 		// Read-only tools may finish or receive a retryable error during a page reload.
 		const finish =
 			isDesktop() && tool.annotations.readOnlyHint !== true ? beginDesktopStudioWork() : undefined;
 		try {
-			const delivery = preferredExportDelivery(transport, exportFolder);
 			const result = await dispatchTool(
 				name,
 				input,
@@ -147,34 +158,14 @@ async function dispatchTool(
 		const { overview } = await import('./overview.ts');
 		return overview(signal, session, transport, delivery);
 	}
-	if (name === 'export_character') {
-		const options = input.options as CharacterZipOptions | undefined;
-		const engine = input.engine ?? 'generic';
-		if (options?.directionStrips && engine !== 'generic')
-			throw new AgentError('Direction strips require the generic PNG + JSON format.');
-		if (engine === 'rpg-maker' || engine === 'rpg-maker-xp') {
-			if (options?.dressedCharacterSheets)
-				throw new AgentError('RPG Maker packages do not include dressed outfit sheets.');
-			if (options?.mirroredFrames !== undefined)
-				throw new AgentError('RPG Maker uses its own facing layout. Omit mirroredFrames.');
-		}
-	}
-	// The approved folder is the verified save that needs no OS dialog, so it is what an omitted delivery means.
-	if (name === 'export_character' && input.delivery === undefined && delivery === 'folder')
-		input.delivery = 'folder';
 	if (name === 'get_activity') {
 		const { getActivity } = await import('./activity.ts');
 		return getActivity(input, signal, session);
 	}
-	if (name === 'import_local_character' || name === 'import_assets_from_zip') {
-		const { importLocalCharacter, importToReview } = await import('./localImport.ts');
+	if (name === 'import_local_character') {
+		const { importLocalCharacter } = await import('./localImport.ts');
 		checkAbort(signal);
-		return (name === 'import_local_character' ? importLocalCharacter : importToReview)(
-			input,
-			signal,
-			session,
-			clientName
-		);
+		return importLocalCharacter(input, signal, session, clientName);
 	}
 	if (name === 'publish_project_folder' || name === 'plan_project_folder_publish') {
 		const { folderTools } = await import('./folderTools.ts');
@@ -192,28 +183,23 @@ async function dispatchTool(
 		);
 	}
 	if (
-		name === 'share_media' ||
-		(name === 'export_character' &&
-			(input.delivery === 'picker' || input.delivery === 'folder' || input.requestId !== undefined))
+		SAVED_FILES.has(name) &&
+		(name !== 'export_character' ||
+			input.delivery === 'picker' ||
+			input.delivery === 'folder' ||
+			input.requestId !== undefined)
 	) {
-		const { exportCharacterToDestination, saveShareMedia } = await import('./artifactTools.ts');
+		const artifacts = await import('./artifactTools.ts');
 		checkAbort(signal);
-		return (name === 'share_media' ? saveShareMedia : exportCharacterToDestination)(
-			input,
-			signal,
-			session,
-			clientName
-		);
-	}
-	if (name === 'export_item' || name === 'export_move') {
-		const { exportItemToPicker, exportMoveToPicker } = await import('./artifactTools.ts');
-		checkAbort(signal);
-		return (name === 'export_item' ? exportItemToPicker : exportMoveToPicker)(
-			input,
-			signal,
-			session,
-			clientName
-		);
+		const handler =
+			name === 'export_item'
+				? artifacts.exportItemToDestination
+				: name === 'export_move'
+					? artifacts.exportMoveToDestination
+					: name === 'share_media'
+						? artifacts.saveShareMedia
+						: artifacts.exportCharacterToDestination;
+		return handler(input, signal, session, clientName);
 	}
 	const resolve = async () => {
 		const extra = await extraTool(name);

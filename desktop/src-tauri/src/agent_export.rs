@@ -1,4 +1,4 @@
-use crate::agent_folder::{self, FolderStatus, Grant, zip_name};
+use crate::agent_folder::{self, FolderStatus, Grant};
 use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::fs::{Dir, OpenOptions};
 use serde::{Deserialize, Serialize};
@@ -285,12 +285,33 @@ fn check_publish_support(dir: &Dir) -> Result<(), &'static str> {
     published.map_err(|_| UNSUPPORTED_FS)
 }
 
+/// The suffix a saved name keeps when it is made unique, for the files approved folders accept: ZIP packages, and the PNG
+/// and GIF images Share saves.
+fn package_kind(filename: &str) -> Option<&'static str> {
+    const KINDS: [&str; 6] = [
+        ".backup.zip",
+        ".archived.zip",
+        ".pixeldoll.zip",
+        ".zip",
+        ".png",
+        ".gif",
+    ];
+    let lower = filename.to_ascii_lowercase();
+    let kind = KINDS.into_iter().find(|kind| lower.ends_with(kind))?;
+    agent_folder::safe_name(filename, &kind[kind.rfind('.')?..]).then_some(kind)
+}
+
+/// Whether `bytes` start as a file of `kind` does.
+fn has_signature(kind: &str, bytes: &[u8]) -> bool {
+    match kind {
+        ".png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        ".gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+        _ => bytes.starts_with(b"PK\x03\x04"),
+    }
+}
+
 fn publish_new(dir: &Dir, staged: &str, filename: &str) -> Result<String, &'static str> {
-    let extension = if filename.ends_with(".pixeldoll.zip") {
-        ".pixeldoll.zip"
-    } else {
-        ".zip"
-    };
+    let extension = package_kind(filename).ok_or("invalid_export_zip")?;
     let stem = &filename[..filename.len() - extension.len()];
     for index in 1..=1000 {
         let name = if index == 1 {
@@ -318,7 +339,9 @@ fn stage_zip<T>(
     bytes: &[u8],
     publish: impl FnOnce(&str, Delivery) -> Result<T, &'static str>,
 ) -> Result<T, &'static str> {
-    if !zip_name(filename) || bytes.len() > MAX_PACKAGE || !bytes.starts_with(b"PK\x03\x04") {
+    if !package_kind(filename).is_some_and(|kind| has_signature(kind, bytes))
+        || bytes.len() > MAX_PACKAGE
+    {
         return Err("invalid_export_zip");
     }
     let staged = format!(".pixeldoll-{}.tmp", Uuid::new_v4());
@@ -374,7 +397,7 @@ fn recover_export(
     }
     let mut receipt = saved.receipt;
     let delivery = &receipt.delivery;
-    if !zip_name(&delivery.filename) || delivery.size_bytes > MAX_PACKAGE as u64 {
+    if package_kind(&delivery.filename).is_none() || delivery.size_bytes > MAX_PACKAGE as u64 {
         return Err(UNAVAILABLE);
     }
     let metadata = dir.symlink_metadata(&delivery.filename).map_err(|error| {
@@ -428,13 +451,7 @@ fn write_export(
             });
         };
         // Keep one name for this request, even if Studio loses the reply after the link succeeds.
-        let extension = if backup.is_some() {
-            ".backup.zip"
-        } else if filename.ends_with(".pixeldoll.zip") {
-            ".pixeldoll.zip"
-        } else {
-            ".zip"
-        };
+        let extension = package_kind(filename).ok_or("invalid_export_zip")?;
         let stem = &filename[..filename.len() - extension.len()];
         let suffix = format!(" ({}){extension}", request.id);
         let mut end = stem.len().min(255 - suffix.len());
@@ -577,9 +594,9 @@ async fn write_zip(
     .decode_utf8()
     .map_err(|_| "invalid_export_zip")?
     .into_owned();
-    if !zip_name(&filename) {
+    let Some(kind) = package_kind(&filename) else {
         return Err("invalid_export_zip");
-    }
+    };
     let replay = match (
         header("x-pixeldoll-request"),
         header("x-pixeldoll-fingerprint"),
@@ -596,7 +613,7 @@ async fn write_zip(
         header("x-pixeldoll-notes") == Some("1"),
     );
     let backup = if matches!(destination, Destination::Backup) {
-        if replay.is_none() || !filename.ends_with(".backup.zip") {
+        if replay.is_none() || !matches!(kind, ".backup.zip" | ".archived.zip") {
             return Err("invalid_export_zip");
         }
         Some(BackupSummary {
@@ -888,10 +905,37 @@ mod tests {
             write_zip(&dir, "../outside.zip", original),
             Err("invalid_export_zip")
         ));
-        assert!(!zip_name("COM¹.zip"));
+        assert!(!agent_folder::zip_name("COM¹.zip"));
         assert_eq!(dir.read(&delivery.filename).unwrap(), original);
         assert_eq!(dir.read(&another.filename).unwrap(), b"PK\x03\x04another");
         assert_eq!(dir.entries().unwrap().count(), 2);
+    }
+
+    #[test]
+    fn saves_share_images_and_archived_data_only_with_their_signatures() {
+        let folder = tempfile::tempdir().unwrap();
+        let grant = Grant::choose(folder.path()).unwrap();
+        let dir = grant.reopen().unwrap();
+        let png = b"\x89PNG\r\n\x1a\nimage";
+        let first = write_zip(&dir, "Knight walk.png", png).unwrap();
+        let second = write_zip(&dir, &first.filename, png).unwrap();
+        assert_eq!(second.filename, "Knight walk (2).png");
+        assert!(write_zip(&dir, "Knight walk.gif", b"GIF89aframes").is_ok());
+        assert!(matches!(
+            write_zip(&dir, "Knight walk.gif", png),
+            Err("invalid_export_zip")
+        ));
+        assert!(matches!(
+            write_zip(&dir, "Knight walk.webp", png),
+            Err("invalid_export_zip")
+        ));
+        assert_eq!(
+            package_kind("pixeldoll-2026-12-06.archived.zip"),
+            Some(".archived.zip")
+        );
+        let archived = write_zip(&dir, "pixeldoll.archived.zip", b"PK\x03\x04data").unwrap();
+        let again = write_zip(&dir, &archived.filename, b"PK\x03\x04data").unwrap();
+        assert_eq!(again.filename, "pixeldoll (2).archived.zip");
     }
 
     #[test]

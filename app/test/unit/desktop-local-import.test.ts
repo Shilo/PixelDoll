@@ -7,40 +7,23 @@ import type { StoredProject } from '../../src/lib/store/project.ts';
 import { MAX_ZIP_BYTES, zip as packZip } from '../../src/lib/store/zip.ts';
 import {
 	importLocalCharacter,
-	importToReview,
 	inspectLocalCharacterZip
 } from '../../src/studio/automation/localImport.ts';
 import { archive, archiveZip, cell } from './import-fixtures.ts';
 
-const { isDesktop, pickFile, pickReviewFile, refreshProjects, toast, onEncode, doc, openImport } =
-	vi.hoisted(() => ({
-		isDesktop: vi.fn(() => true),
-		pickFile: vi.fn<(signal: AbortSignal) => Promise<File | null>>(),
-		pickReviewFile: vi.fn(),
-		refreshProjects: vi.fn(async () => true),
-		toast: vi.fn(),
-		onEncode: vi.fn(),
-		doc: { id: 'saved', loading: false, error: '' },
-		openImport: vi.fn()
-	}));
+const { isDesktop, pickFile, refreshProjects, toast, onEncode } = vi.hoisted(() => ({
+	isDesktop: vi.fn(() => true),
+	pickFile: vi.fn<(signal: AbortSignal) => Promise<File | null>>(),
+	refreshProjects: vi.fn(async () => true),
+	toast: vi.fn(),
+	onEncode: vi.fn()
+}));
 const readAgentZip = vi.hoisted(() => vi.fn());
 vi.mock('../../src/desktop/native.ts', () => ({ isDesktop }));
 vi.mock('../../src/desktop/agentFolder.ts', () => ({ readAgentZip }));
-vi.mock('../../src/desktop/localImportPicker.ts', () => ({
-	pickLocalCharacterZip: pickFile,
-	pickLocalReviewZip: pickReviewFile
-}));
+vi.mock('../../src/desktop/localImportPicker.ts', () => ({ pickLocalCharacterZip: pickFile }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
-vi.mock('../../src/studio/state.svelte.ts', () => ({
-	doc,
-	isDemo: () => false,
-	openImport,
-	openingProjectId: () => '',
-	refreshProjects,
-	store: { project: { manifest: { name: 'Open character' } } },
-	toast,
-	ui: { sheet: null }
-}));
+vi.mock('../../src/studio/state.svelte.ts', () => ({ refreshProjects, toast }));
 vi.mock('../../src/lib/store/workspace-mode.ts', () => ({ workspaceCopy: true }));
 vi.mock('../../src/lib/image/pngraw.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../../src/lib/image/pngraw.ts')>();
@@ -65,7 +48,6 @@ beforeEach(() => {
 	readAgentZip.mockReset();
 	projects.clear();
 	blobs.clear();
-	doc.id = 'saved';
 });
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -350,34 +332,39 @@ test('cancellation while encoding the save prevents writes and a library refresh
 	expect(refreshProjects).not.toHaveBeenCalled();
 });
 
-test('opens ZIP review only for the character named before and after file selection', async () => {
-	const controller = new AbortController();
-	const { signal } = controller;
-	const file = zip();
-	const read = vi.spyOn(file, 'arrayBuffer');
-	const request = { characterId: 'saved', kind: 'items' };
+test('imports only the chosen directions, drawing a mirrored one from its partner', async () => {
+	const { signal } = new AbortController();
+	const folder = () => ({ file: zip(), commit: (save: () => Promise<string>) => save() });
+	readAgentZip.mockResolvedValueOnce(folder());
+	const inspected = await inspectLocalCharacterZip({ fileName: 'character.zip' }, signal);
+	expect(inspected.data).toMatchObject({ directions: ['south', 'east', 'west'], mirrored: [] });
+	const archiveSha256 = (inspected.data as { archiveSha256: string }).archiveSha256;
+	const request = { fileName: 'character.zip', archiveSha256 };
 
-	await expect(importToReview({ ...request, characterId: 'other' }, signal)).rejects.toMatchObject({
-		code: 'not_ready'
-	});
-	expect(pickReviewFile).not.toHaveBeenCalled();
-
-	pickReviewFile.mockImplementationOnce(async () => {
-		doc.id = 'other';
-		return file;
-	});
-	await expect(importToReview(request, signal)).rejects.toMatchObject({ code: 'not_ready' });
-	expect(openImport).not.toHaveBeenCalled();
-
-	doc.id = 'saved';
-	for (const kind of ['items', 'moves', 'states']) {
-		pickReviewFile.mockResolvedValueOnce(file);
-		const result = await importToReview({ characterId: 'saved', kind }, signal);
-		expect(pickReviewFile).toHaveBeenLastCalledWith(signal, kind, 'Open character');
-		expect(openImport).toHaveBeenLastCalledWith(kind, [file]);
-		expect(result.data).toEqual({ result: 'review', characterId: 'saved', kind });
+	for (const [choice, code] of [
+		[{ directions: ['south', 'north'] }, 'not_found'],
+		[{ directions: ['south', 'west'], mirrored: ['west'] }, 'invalid'],
+		[{ mirrored: ['west'] }, 'invalid']
+	] as const) {
+		readAgentZip.mockResolvedValueOnce(folder());
+		await expect(importLocalCharacter({ ...request, ...choice }, signal)).rejects.toMatchObject({
+			code
+		});
 	}
-	expect(read).not.toHaveBeenCalled();
 	expect(projects.size).toBe(0);
-	expect(blobs.size).toBe(0);
+
+	readAgentZip.mockResolvedValueOnce(folder());
+	const result = await importLocalCharacter(
+		{ ...request, directions: ['south', 'east', 'west'], mirrored: ['west'] },
+		signal
+	);
+	expect(result.data).toMatchObject({
+		review: { directions: ['south', 'east', 'west'], mirrored: ['west'] }
+	});
+	const saved = projects.get((result.data as { characterId: string }).characterId)!;
+	expect(saved.manifest.rig.directions).toEqual([
+		{ id: 'south' },
+		{ id: 'east' },
+		{ id: 'west', mirrorOf: 'east' }
+	]);
 });
