@@ -461,5 +461,20 @@ Its reported checks: `npm run check` exit 0, 5,536 unit tests passed, 35 Rust te
 Rule: ask for approval only when an action spends, cannot be taken back, or reaches other people.
 
 - (a) Deleting an unsaved result stays without approval. Only the connection that made it can, and it must name the candidate it reviewed. One sentence of guidance is added: delete when the user asked or the result clearly fails the request.
-- (b) `apply_sync_revision` is recoverable: `engine.restore` saves the displaced version as a revision first (`engine.ts:636-651`, verified). The approval goes for a personal Cloud Sync. I asked to keep it for a team library, where it changes other people's version; awaiting the coordinating session's answer.
+- (b) `apply_sync_revision` is recoverable: `engine.restore` saves the displaced version as a revision first (`engine.ts:636-651`, verified). The approval goes for a personal Cloud Sync. A team library keeps an approval, since it changes other people's version (adopted in `4d2632433`).
 - (c) Move to Trash with a personal Cloud Sync no longer asks; with a team library it still does, with wording that does not say "cannot be undone".
+
+K33 is settled and implemented in batch 2. Approvals that leave a way back now use their own prompt ("Allow this change? It can be undone.") and may be confirmed in chat where the owner allows that.
+
+### Batch 2 (`e003f6573..a83364ef0`): K6, K9, K10, K11, K15, K16, K17, K18, K28, K30, K33 and the batch 1 findings
+
+Its reported checks: `npm run check` exit 0; 5,555 unit tests passed, with one to five failures per full run in unrelated files that passed when rerun alone (reported as load flakes); 35 Rust tests passed; no end-to-end, `test:mcp` or live run on this build yet. Read: the source diff of the paid, approval, consent, reply and hint code and the new tests.
+
+- K28 turned out to be a real double spend, found by the coordinating session while writing the test I asked for: after a lost reply, a dry run returned a quote, and a start with that quote under a new requestId bought the work again. Fixed for the same connection in `6c1922398`. I asked to extend it to any connection, because a lost reply usually comes with a reconnect, which is a new owner.
+- C1 (important): the quiet prompt after two unanswered requests also skips the form and chat in the AI app, so a returning user can answer only in the PixelDoll window. Asked to silence only the notification and focus.
+- C2 (to verify): the control approval now raised inside decision tools runs in calls limited to 120 seconds, while the prompt lasts 5 minutes; the unit test mocks that path.
+- C3: `request_budget` still describes the old lockout for timeouts.
+- C4: an empty list can drop its only meaningful key after default stripping (`list_cloud_recovery`, `list_characters`).
+- C5, C6: live checks for the 110 second wait margin and topic-first overview calls.
+- C7: the Phase 3 baseline run was worse than run 18:06 (11 of 13 passing, 282 calls); asked for the cause before comparing later builds against it.
+- Accepted deviations: no progress notifications yet; default stripping by "drop empty and null, keep a short list" instead of an allowlist; an aborted call withdraws its prompt.
