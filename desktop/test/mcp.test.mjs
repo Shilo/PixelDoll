@@ -1119,7 +1119,7 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(quote.generations, Math.ceil((width * height * 8) / 65536));
 		errorMatching(await runTool(b, 'create_character', {
 			...referenceQuote, referenceZip: { ...referenceQuote.referenceZip, archiveSha256: '0'.repeat(64) }
-		}), /reference ZIP changed/i);
+		}), /The ZIP changed/i);
 		const nativeInput = { fileName: nativeName };
 		const nativeInspection = data(await runTool(b, 'inspect_local_character_zip', nativeInput));
 		assert.equal(nativeInspection.archiveSha256, createHash('sha256').update(Buffer.from(archiveBytes, 'base64')).digest('hex'));
@@ -1631,6 +1631,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 
 	await cdp.invoke('desktop_show');
 	await cdp.evaluate(`localStorage.setItem('pixeldoll.tips', '["customize","new-character"]')`);
+	// Desktop offers Cloud Sync sign-in, and its reminder takes the Characters tip slot before AI apps.
+	await cdp.evaluate(`localStorage.setItem('pixeldoll.cloudSyncReminder', 'off')`);
 	const reloadCharactersForTip = async () => {
 		const previous = (await cdp.invoke('desktop_build')).rendererGeneration;
 		await cdp.send('Page.reload');
