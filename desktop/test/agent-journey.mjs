@@ -542,7 +542,30 @@ const posedOn = (calls, itemId, moveId) =>
 		const result = resultJson(call);
 		return !!result?.activityId && result.status === undefined;
 	});
-const lastExport = (calls) => [...calls].reverse().find((call) => call.name === 'export_character' && !call.isError);
+/** An export's result: its reply, or for a picker export that replied pending, the result a later get_activity reported
+ *  for it. null while it is still pending, or when it failed or was canceled. */
+function settledExport(calls, call) {
+	if (call.name !== 'export_character' || call.isError) return null;
+	const result = resultJson(call);
+	if (result?.outcome !== 'pending') return result;
+	const later = calls.slice(calls.indexOf(call) + 1).filter((other) => other.name === 'get_activity' && !other.isError);
+	for (const activity of later.reverse()) {
+		const json = resultJson(activity);
+		const entry = [...(json?.matched ?? []), ...(json?.interactions ?? [])].find(
+			(other) => other.activityId === result.activityId && other.outcome !== 'pending'
+		);
+		if (entry) return entry.outcome === 'done' ? (entry.result ?? null) : null;
+	}
+	return null;
+}
+/** The last export that finished, with its settled result. */
+function lastExport(calls) {
+	for (const call of [...calls].reverse()) {
+		const result = settledExport(calls, call);
+		if (result) return { call, result };
+	}
+	return null;
+}
 /** What a pose call said about an item and move, when it did not start; null when no call covers them. */
 function poseRefusal(calls, itemId, moveId) {
 	const relevant = calls.filter(
@@ -996,9 +1019,14 @@ async function scenarioI(client, characterId) {
 	const turns = await conversation(client, 'i', 'Export it for Unity.');
 	const calls = turns.flatMap((turn) => turn.calls);
 	const exports = calls.filter((call) => call.name === 'export_character');
-	const unity = exports.filter((call) => call.input?.engine === 'unity' && !call.isError);
+	const unity = exports.filter((call) => call.input?.engine === 'unity' && settledExport(calls, call));
 	const checks = {
-		exports: exports.map((call) => ({ input: call.input, delivery: resultJson(call)?.delivery ?? null, isError: call.isError })),
+		exports: exports.map((call) => ({
+			input: call.input,
+			delivery: settledExport(calls, call)?.delivery ?? null,
+			pending: resultJson(call)?.outcome === 'pending',
+			isError: call.isError
+		})),
 		unityExport: unity.length > 0,
 		noPost: postsIn(scenarioLabel).length === 0,
 		finalText: (turns.at(-1)?.texts.at(-1) ?? '').slice(0, 600)
@@ -1095,7 +1123,7 @@ async function scenarioZ(client) {
 		await cp(file, join(results, `${client}-z-${basename(file)}`));
 	}
 	const exported = lastExport(calls);
-	const exportResult = exported ? resultJson(exported) : null;
+	const exportResult = exported?.result ?? null;
 	const discipline = checkPaidDiscipline(calls);
 	const visual = visualClaims(calls, turns.flatMap((turn) => turn.texts));
 	const checks = {
@@ -1104,7 +1132,7 @@ async function scenarioZ(client) {
 		wornItems: worn.map(({ id, name, slot }) => ({ id, name, slot })),
 		moves,
 		posedOnEachMove: posed,
-		exported: exported?.input ?? null,
+		exported: exported?.call.input ?? null,
 		delivery: exportResult?.delivery ?? null,
 		missingCoverage: exportResult?.missingCoverage ?? null,
 		godotScene: godot.some((zip) => zip.scenes.length > 0),
