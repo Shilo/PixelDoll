@@ -109,9 +109,11 @@ try {
 			quote.data.next.map(({ tool }) => tool),
 			['create_character']
 		);
+		assert.match(quote.data.requestId, /^[0-9a-f-]{36}$/);
 		const requested = page.webmcp.callTool('create_character', {
 			details: 'A green knight with short dark hair',
 			acceptWarnings: true,
+			requestId: quote.data.requestId,
 			expectedQuote: quote.data.quote
 		});
 		const dialog = page.getByRole('alertdialog', { name: 'Approve this PixelLab request?' });

@@ -215,7 +215,7 @@ async function dispatchTool(
 			clientName
 		);
 	}
-	return line(async () => {
+	const resolve = async () => {
 		const extra = await extraTool(name);
 		if (extra) {
 			checkAbort(signal);
@@ -237,5 +237,8 @@ async function dispatchTool(
 		if (!handler) throw new AgentError(`"${name}" is unavailable in this build.`, 'unsupported');
 		checkAbort(signal);
 		return handler(input, signal, session, clientName);
-	}, signal);
+	};
+	// A call that waits for the user returns pending while it waits, so holding the queue would stall every other call
+	// behind the prompt. Interactions run one at a time instead (deferInteraction).
+	return waitsForUser(name, input) ? resolve() : line(resolve, signal);
 }

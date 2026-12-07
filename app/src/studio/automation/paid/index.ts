@@ -38,7 +38,7 @@ import {
 	stoppedSetup
 } from '../../state.svelte.ts';
 import { jobError } from '../jobError.ts';
-import { WAIT_SECONDS, type NextStep } from '../next.ts';
+import { PAID_BY_KIND, WAIT_SECONDS, type NextStep } from '../next.ts';
 import { cancelInteractions } from '../interactions.ts';
 import {
 	AgentError,
@@ -856,16 +856,33 @@ async function startedEarlier(fingerprint: string, owner: string) {
 	return undefined;
 }
 
-function verifyReplay(row: StoredReceipt, owner: string, fingerprint: string) {
+function verifyReplay(
+	row: StoredReceipt,
+	owner: string,
+	fingerprint: string,
+	kind: Receipt['kind'],
+	input: Args
+) {
+	// Repeating the start with this id can never succeed, so the way forward is a new id from a new dry run.
+	const fresh: NextStep[] = [
+		{
+			tool: PAID_BY_KIND[kind],
+			why: 'This requestId belongs to another start. Price this work again and start with the new requestId the dry run returns.',
+			args: { ...(input as Record<string, Json>), dryRun: true }
+		}
+	];
 	// A newly admitted random request ID can act as a receipt capability across connections.
 	if (row.owner !== owner && !(row.replayByRequestId && row.fingerprint === fingerprint))
 		throw new AgentError(
-			'This request already has a receipt. Call get_activity for it before buying again. For intentional new work, use a new random v4 UUID as requestId.',
-			'busy'
+			'This requestId already has a receipt from another connection, so this start cannot use it. For new work, use a new requestId from a new dry run.',
+			'busy',
+			fresh
 		);
 	if (row.fingerprint !== fingerprint)
 		throw new AgentError(
-			'This requestId is bound to different arguments. Use a new ID for new work.'
+			'This requestId is bound to different arguments. Use a new requestId from a new dry run for new work.',
+			'invalid',
+			fresh
 		);
 }
 
@@ -914,7 +931,7 @@ function handler(
 			const records = requireReceiptRecords(await readReceipts());
 			if (Object.hasOwn(records, key)) {
 				const earlier = requireReceipt(records[key]);
-				verifyReplay(earlier, owner, fingerprint);
+				verifyReplay(earlier, owner, fingerprint, kind, input);
 				return startView(key, earlier, scope);
 			}
 			if (typeof args.expectedQuote !== 'string' || !args.expectedQuote)
@@ -1094,7 +1111,7 @@ function handler(
 			active.delete(receipt.activityId);
 			refund();
 			finishAutomatic?.();
-			verifyReplay(claimed, owner, fingerprint);
+			verifyReplay(claimed, owner, fingerprint, kind, input);
 			return startView(key, claimed, scope || undefined);
 		}
 		const approved = () =>
