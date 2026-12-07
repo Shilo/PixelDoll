@@ -39,14 +39,10 @@ export interface Approval {
 }
 
 type Listener = (approval: Approval | null) => void;
-/** 'unavailable': PixelDoll could not show the prompt, so the user never refused. 'dismissed': the user closed the AI
- *  app's prompt without choosing, which is no refusal either. */
-export type ApprovalAnswer =
-	'allowed' | 'denied' | 'timeout' | 'canceled' | 'unavailable' | 'dismissed';
+/** 'unavailable': PixelDoll could not show the prompt, so the user never refused. */
+export type ApprovalAnswer = 'allowed' | 'denied' | 'timeout' | 'canceled' | 'unavailable';
 export const APPROVAL_UNAVAILABLE =
 	'PixelDoll could not show the approval prompt. Ask the user to open PixelDoll, then try again.';
-export const APPROVAL_DISMISSED =
-	'The user closed the prompt without answering, so nothing changed. Ask the user before asking again.';
 const listeners = new Set<Listener>();
 /** In-app assistant chats showing their approvals as cards, with how many cards each has mounted. */
 const inlineChats = new Map<string, number>();
@@ -117,12 +113,12 @@ function hostAnswer(
 	answer: ElicitAnswer | undefined,
 	continuation: string,
 	prompt: NonNullable<typeof pending>,
-	settle: (result: ApprovalAnswer) => void,
-	toWindow: () => void
+	toWindow: () => void,
+	elsewhere: () => void
 ) {
 	if (!answer || (answer.action === 'cancel' && answer.reason === 'unsupported')) toWindow();
-	else if (answer.action === 'cancel')
-		settle(answer.reason === 'timeout' ? 'timeout' : 'dismissed');
+	// Closed or timed out in the AI app (headless clients cancel every form): the user never chose, so ask elsewhere.
+	else if (answer.action === 'cancel') elsewhere();
 	else if (answer.action === 'decline') prompt.answer(false);
 	else prompt.answer(answer.content?.[APPROVE_FIELD] === true, undefined, continuation);
 }
@@ -284,23 +280,8 @@ export function askApproval(
 			publish();
 			report({ answer: 'window', ...(refused && { refused }) });
 		};
-		// The forms load lazily, so the window route keeps no dependency on the localized form text.
-		void (async () => {
-			const host = approval.windowOnly ? undefined : await aiAppRoute(signal);
-			const forms = await import('./hostForms.ts');
-			if (!open()) return;
-			if (host?.raise) {
-				approval.silent = true;
-				publish();
-				report({ answer: 'ai_app' });
-				host.raise({
-					requests: { [APPROVE_FIELD]: forms.approvalForm(approval) },
-					answer: (answers, continuation) =>
-						hostAnswer(answers[APPROVE_FIELD], continuation, prompt, settle, () => toWindow()),
-					closed
-				});
-				return;
-			}
+		/** Asks in chat, a notification or the window, as this AI app's owner allows. */
+		const askOutside = async (forms: typeof import('./hostForms.ts')) => {
 			const route = await outsideAiApp(approval, signal, context);
 			if (!open()) return;
 			// Asked elsewhere, the window still shows the prompt as a second place to answer, without taking focus.
@@ -355,6 +336,38 @@ export function askApproval(
 				);
 				toWindow(route.refused);
 			}
+		};
+		// The forms load lazily, so the window route keeps no dependency on the localized form text.
+		void (async () => {
+			const host = approval.windowOnly ? undefined : await aiAppRoute(signal);
+			const forms = await import('./hostForms.ts');
+			if (!open()) return;
+			if (host?.raise) {
+				approval.silent = true;
+				publish();
+				report({ answer: 'ai_app' });
+				host.raise({
+					requests: { [APPROVE_FIELD]: forms.approvalForm(approval) },
+					answer: (answers, continuation) =>
+						hostAnswer(
+							answers[APPROVE_FIELD],
+							continuation,
+							prompt,
+							toWindow,
+							() =>
+								void askOutside(forms).catch((error: unknown) => {
+									console.error(
+										'PixelDoll could not ask outside the AI app; asking in its window.',
+										error
+									);
+									toWindow();
+								})
+						),
+					closed
+				});
+				return;
+			}
+			await askOutside(forms);
 		})().catch((error: unknown) => {
 			console.error('PixelDoll could not ask in the AI app; asking in its window.', error);
 			toWindow();
@@ -394,7 +407,6 @@ export async function confirmIrreversible(
 	if (answer === 'allowed') return;
 	if (answer === 'canceled') throw new AgentError('The call was canceled.', 'canceled');
 	if (answer === 'unavailable') throw new AgentError(APPROVAL_UNAVAILABLE, 'not_ready');
-	if (answer === 'dismissed') throw new AgentError(APPROVAL_DISMISSED, 'needs_user');
 	throw new AgentError(
 		answer === 'timeout'
 			? 'The user did not answer in PixelDoll, so nothing changed. Ask the user before trying again.'

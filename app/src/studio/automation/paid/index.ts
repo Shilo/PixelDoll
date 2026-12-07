@@ -67,7 +67,6 @@ import {
 	type ToolResult
 } from '../contract.ts';
 import {
-	APPROVAL_DISMISSED,
 	APPROVAL_UNAVAILABLE,
 	askApproval,
 	confirmIrreversible,
@@ -138,7 +137,7 @@ type Session = {
 	inlineStart?: string;
 	refusals: number;
 	inlineRefused?: boolean;
-	/** Declined or unanswered control prompts, so one connection cannot ask the user forever. */
+	/** Declined control prompts, so one connection cannot ask the user forever. */
 	controlRefusals: number;
 };
 const sessions = new Map<string, Session>();
@@ -192,9 +191,8 @@ const BUDGET_NEXT: Partial<Record<Request['answer'], string>> = {
 		'The approved budget covers later starts until it runs out or expires. A later request adds to what is left.',
 	denied:
 		'The user declined. Stop, tell them what was not made, and ask before requesting spending again.',
-	timeout: 'The user did not answer in time. Ask whether to request this budget again.',
-	dismissed:
-		'The user closed the prompt without answering. Ask whether to request this budget again.'
+	timeout:
+		'The user did not answer in time. This is not a refusal: request it again when the user is back, or ask them in chat.'
 };
 
 /** A budget request with what the agent does next, so a denial reads as a stop and not as a retry. */
@@ -250,7 +248,6 @@ type InlineBudget = {
 	maximum: number;
 	checks: number;
 	target: number;
-	unanswered(): boolean;
 	approved(grant: Grant | undefined, answer: Request['answer'], error?: unknown): void;
 };
 
@@ -274,7 +271,7 @@ async function requestBudget(
 	// Only a new connection resets this, so the error names that instead of a retry that cannot work.
 	if (scope.refusals >= 2)
 		throw new AgentError(
-			'The user declined or did not answer two budget requests, so this AI app connection cannot request spending again. Tell the user what was not made; spending can be requested again after they reconnect this AI app to PixelDoll.',
+			'The user declined two budget requests, so this AI app connection cannot request spending again. Tell the user what was not made; spending can be requested again after they reconnect this AI app to PixelDoll.',
 			'needs_user'
 		);
 	if (scope.pending || (!inline && scope.inlineStart))
@@ -521,16 +518,11 @@ async function requestBudget(
 					if (nativeSession && !pendingSpending) markSpendingAuditIncomplete();
 					if (valid()) activate();
 				} else cancelPending();
-				const unanswered = request.answer === 'canceled' && inline?.unanswered();
-				if (
-					request.answer === 'denied' ||
-					request.answer === 'timeout' ||
-					(inline && request.answer === 'dismissed') ||
-					unanswered
-				)
+				// Only the user's own no counts: an unanswered or closed prompt never locks an unattended agent out.
+				if (request.answer === 'denied') {
 					scope.refusals++;
-				if (['denied', 'timeout', 'dismissed'].includes(request.answer) || unanswered)
 					scope.inlineRefused = true;
+				}
 			})
 			.catch(failDecision)
 			.finally(finishDecision);
@@ -1197,12 +1189,12 @@ function hasCoverage(scope: Session | undefined, maximum: number) {
 function newBudgetTarget(args: Args, scope: Session | undefined, maximum: number) {
 	if (scope?.refusals && scope.refusals >= 2)
 		throw new AgentError(
-			'Two spending requests were declined or unanswered. Reconnect this AI app to request spending again.',
+			'The user declined two spending requests. Reconnect this AI app to request spending again.',
 			'needs_user'
 		);
 	if (scope?.inlineRefused && args.budgetGenerations === undefined) {
 		const refusal = new AgentError(
-			'An earlier approval was declined, closed or unanswered. Ask the user before using request_budget or choosing a new budget.',
+			'The user declined an earlier approval. Ask the user before using request_budget or choosing a new budget.',
 			'budget'
 		);
 		refusal.stopAction =
@@ -1315,7 +1307,6 @@ async function waitForStart(options: {
 	});
 	const asked = requestBudget({}, approval.signal, id, clientName, {
 		target,
-		unanswered: () => signal.aborted,
 		purpose: plan.purpose,
 		maximum: plan.maximum,
 		checks: plan.checks,
@@ -2597,14 +2588,12 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 		}
 		if (answer === 'canceled') checkAbort(signal);
 		if (answer === 'unavailable') throw new AgentError(APPROVAL_UNAVAILABLE, 'not_ready');
-		if (answer === 'denied' || answer === 'timeout') scope.controlRefusals++;
+		if (answer === 'denied') scope.controlRefusals++;
 		if (answer !== 'allowed')
 			throw new AgentError(
 				answer === 'denied'
 					? 'The user declined. The operation stays with the connection that started it; ask the user to manage it in Studio.'
-					: answer === 'dismissed'
-						? APPROVAL_DISMISSED
-						: 'The user did not answer in time. Ask before requesting control again.',
+					: 'The user did not answer in time. Ask before requesting control again.',
 				answer === 'canceled' ? 'canceled' : 'needs_user'
 			);
 		const changed = new AgentError(

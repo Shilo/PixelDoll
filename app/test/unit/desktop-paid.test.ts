@@ -1768,6 +1768,23 @@ describe('desktop paid tools', () => {
 		).rejects.toMatchObject({ code: 'needs_user', message: expect.stringMatching(/reconnect/) });
 	});
 
+	test('unanswered budget requests never lock the connection out', async () => {
+		for (let i = 0; i < 3; i++) {
+			const id = await request('client-a', 5);
+			// The real approval timer uses this same answer path after its deadline.
+			const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 301_000);
+			try {
+				expect(answerApproval(id, true)).toBe(true);
+			} finally {
+				clock.mockRestore();
+			}
+			await vi.waitFor(async () =>
+				expect((await paidBudget('client-a')).request).toMatchObject({ answer: 'timeout' })
+			);
+		}
+		await request('client-a', 5);
+	});
+
 	test('canceling the native call closes its pending approval and prevents a late grant', async () => {
 		const controller = new AbortController();
 		await paidTools.request_budget(
@@ -1892,7 +1909,7 @@ describe('desktop paid tools', () => {
 		answerApproval(visible!.id, false);
 	});
 
-	test('a client timeout suppresses another automatic spending prompt', async () => {
+	test('a client timeout is no refusal, so the next start asks again', async () => {
 		const args = { action: 'walk', requestId: fixtureId(423), maxGenerations: 2 };
 		const controller = new AbortController();
 		const invoke = vi.fn(async (command: string) =>
@@ -1917,8 +1934,8 @@ describe('desktop paid tools', () => {
 		await started;
 		await expect(
 			paidTools.add_move({ ...args, requestId: fixtureId(424) }, signal(), 'client-a')
-		).rejects.toMatchObject({ code: 'budget' });
-		expect(visible).toBeNull();
+		).resolves.toMatchObject({ data: { outcome: 'waiting_approval' } });
+		answerApproval(visible!.id, false);
 	});
 
 	test('an inline approval covers the start after a competing reservation reduces the old balance', async () => {
@@ -1990,7 +2007,7 @@ describe('desktop paid tools', () => {
 	});
 
 	test.each(['denied', 'timeout'] as const)(
-		'a %s inline approval sends nothing and suppresses another automatic prompt',
+		'a %s inline approval sends nothing; only a denial suppresses another automatic prompt',
 		async (answer) => {
 			const args = { details: 'A green knight', requestId: fixtureId(403) };
 			const waiting = await paidTools.create_character(args, signal(), 'client-a');
@@ -2015,15 +2032,24 @@ describe('desktop paid tools', () => {
 					])
 				)
 			);
-			await expect(
-				paidTools.create_character({ ...args, requestId: fixtureId(404) }, signal(), 'client-a')
-			).rejects.toMatchObject({ code: 'budget' });
-			expect(visible).toBeNull();
+			const again = paidTools.create_character(
+				{ ...args, requestId: fixtureId(404) },
+				signal(),
+				'client-a'
+			);
+			if (answer === 'denied') {
+				await expect(again).rejects.toMatchObject({ code: 'budget' });
+				expect(visible).toBeNull();
+			} else {
+				// An unanswered prompt is no refusal, so an unattended agent may ask again.
+				await expect(again).resolves.toMatchObject({ data: { started: false } });
+				expect(visible).not.toBeNull();
+			}
 			expect(fixture.start).not.toHaveBeenCalled();
 		}
 	);
 
-	test('a dismissed native form records a refusal and does not start or raise again', async () => {
+	test('a native form closed without an answer moves the approval to the window and is no refusal', async () => {
 		const invoke = vi.fn(async (command: string) =>
 			command === 'desktop_build'
 				? { rendererGeneration: 1 }
@@ -2040,14 +2066,10 @@ describe('desktop paid tools', () => {
 		const start = paidTools.create_character(args, caller, 'client-a');
 		await vi.waitFor(() => expect(raise).toHaveBeenCalledOnce());
 		raise.mock.calls[0][0].answer({ [APPROVE_FIELD]: { action: 'cancel' } }, 'form');
-		await expect(start).resolves.toMatchObject({
-			data: { outcome: 'canceled', approvalAnswer: 'dismissed' }
-		});
-		await expect(
-			paidTools.create_character({ ...args, requestId: fixtureId(410) }, signal(), 'client-a')
-		).rejects.toMatchObject({ code: 'budget' });
+		await vi.waitFor(() => expect(visible).toMatchObject({ silent: false }));
+		await expect(start).resolves.toMatchObject({ data: { started: false } });
 		expect(fixture.start).not.toHaveBeenCalled();
-		expect(visible).toBeNull();
+		expect(raise).toHaveBeenCalledOnce();
 	});
 
 	test('chat approval returns the same start receipt after native recording', async () => {

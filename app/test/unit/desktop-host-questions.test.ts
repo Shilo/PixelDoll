@@ -188,9 +188,7 @@ describe('questions answered in the AI app', () => {
 	test.each([
 		[{ action: 'accept', content: { approve: false } }, 'denied'],
 		[{ action: 'accept', content: {} }, 'denied'],
-		[{ action: 'decline' }, 'denied'],
-		[{ action: 'cancel' }, 'dismissed'],
-		[{ action: 'cancel', reason: 'timeout' }, 'timeout']
+		[{ action: 'decline' }, 'denied']
 	] as [ElicitAnswer, string][])('the answer %j settles as %s', async (answer, outcome) => {
 		const { reply, record } = budgetCall();
 		const { continuation } = asked(await reply);
@@ -198,10 +196,14 @@ describe('questions answered in the AI app', () => {
 		expect(record).not.toHaveBeenCalled();
 	});
 
-	test('an AI app that could not ask hands the question to the window', async () => {
+	test.each([
+		{ action: 'cancel', reason: 'unsupported' },
+		{ action: 'cancel' },
+		{ action: 'cancel', reason: 'timeout' }
+	] as ElicitAnswer[])('an AI app answer %j hands the question to the window', async (answer) => {
 		const { reply, record } = budgetCall();
 		const { continuation } = asked(await reply);
-		const result = resume(continuation, { action: 'cancel', reason: 'unsupported' });
+		const result = resume(continuation, answer);
 		await vi.waitFor(() => expect(visible).toMatchObject({ id: 'approval', silent: false }));
 		expect(answerApproval('approval', true)).toBe(true);
 		expect(textOf(await result)).toEqual({ type: 'text', text: 'allowed' });
