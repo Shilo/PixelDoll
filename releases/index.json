@@ -1,6 +1,24 @@
 {
 	"releases": [
 		{
+			"version": "2.0.71",
+			"date": "2026-12-04",
+			"features": 146,
+			"banner": true,
+			"headline": {
+				"en": "Smarter gear, wider imports, simpler exports",
+				"de": "Smartere Ausrüstung, breitere Importe, einfachere Exporte",
+				"es": "Equipo más inteligente, importaciones más amplias, exportaciones más sencillas",
+				"fr": "Équipement plus malin, imports élargis, exports simplifiés",
+				"id": "Gear yang lebih pintar, impor yang lebih luas, ekspor yang lebih sederhana",
+				"ja": "装備の賢い追従、広がるインポート、シンプルなエクスポート",
+				"ko": "더 똑똑한 장비, 넓은 가져오기, 간단한 내보내기",
+				"pt-BR": "Equipamentos mais inteligentes, importações mais amplas, exportações mais simples",
+				"tr": "Daha akıllı ekipman, daha geniş içe aktarma, daha basit dışa aktarma",
+				"zh-Hans": "更智能的装备、更广的导入、更简单的导出"
+			}
+		},
+		{
 			"version": "1.4.42",
 			"date": "2026-11-27",
 			"features": 179,
