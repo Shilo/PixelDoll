@@ -24,6 +24,8 @@ const line = serial();
 
 /** Tools that save a file through the approved export folder or the picker. */
 const SAVED_FILES = new Set(['export_character', 'export_item', 'export_move', 'share_media']);
+/** Every tool whose omitted delivery means the approved folder, else the picker. */
+const DELIVERS = new Set([...SAVED_FILES, 'export_frames', 'export_direction_version']);
 
 function extraTool(name: string): Promise<ToolHandler> | undefined {
 	switch (name) {
@@ -135,7 +137,7 @@ export async function callTool(
 	const delivery = preferredExportDelivery(transport, exportFolder);
 	// The approved folder is the verified save that needs no OS dialog, so it is what an omitted delivery means; without
 	// one, the files only Desktop saves go through the picker. Decided here, so a picker call is known to wait for the user.
-	if (SAVED_FILES.has(name) && input.delivery === undefined && transport === 'desktop') {
+	if (DELIVERS.has(name) && input.delivery === undefined && transport === 'desktop') {
 		if (delivery === 'folder') input.delivery = 'folder';
 		else if (name !== 'export_character') input.delivery = 'picker';
 	}

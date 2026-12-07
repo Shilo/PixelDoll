@@ -291,6 +291,12 @@ test('desktop discovery hides picker-only tools and keeps the download route wit
 	expect(
 		listTools('desktop').find(({ name }) => name === 'share_media')!.inputSchema.properties
 	).toMatchObject({ delivery: { enum: ['picker'] } });
+	// Frame ZIPs save the same way: without an approved folder only the picker is offered.
+	for (const name of ['export_frames', 'export_direction_version'])
+		expect(
+			listTools('desktop').find((tool) => tool.name === name)!.inputSchema.properties?.delivery
+				?.enum
+		).toEqual(['picker']);
 	expect(
 		listTools('desktop', true, true).find(({ name }) => name === 'export_move')!.inputSchema
 			.properties?.delivery?.enum

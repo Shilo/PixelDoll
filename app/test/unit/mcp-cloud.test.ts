@@ -32,7 +32,7 @@ const s = vi.hoisted(() => ({
 		offer: null as null | { linkedAt: string; files: unknown[] }
 	},
 	setAuto: vi.fn(async () => {}),
-	unlink: vi.fn(async () => {}),
+	unlink: vi.fn(async (_linkedAt?: string) => true),
 	keepFiles: vi.fn(async () => {}),
 	publish: vi.fn(async () => {}),
 	adopt: vi.fn(async () => {}),
@@ -406,7 +406,10 @@ test('manage_project_folder replaces conflicts and unlinks only after the user a
 	await call('replace_conflicts');
 	expect(s.publish).toHaveBeenCalledWith(new Map([['knight/walk.png', hex('e')]]), 'L1');
 	await call('unlink');
-	expect(s.unlink).toHaveBeenCalledOnce();
+	expect(s.unlink).toHaveBeenCalledExactlyOnceWith('L1');
+	// Another character's link open by the time the user approves is left alone.
+	s.unlink.mockResolvedValueOnce(false);
+	expect((await call('unlink')).data).toMatchObject({ result: 'link_changed' });
 
 	// A folder where a file belongs cannot be replaced, so nothing is asked.
 	s.folder.status = {
@@ -415,7 +418,7 @@ test('manage_project_folder replaces conflicts and unlinks only after the user a
 		conflicts: [{ kind: 'conflict', path: 'knight', reason: 'folder', found: 'not-a-file' }]
 	};
 	await expect(call('replace_conflicts')).rejects.toMatchObject({ code: 'needs_user' });
-	expect(allowed.shown).toHaveLength(2);
+	expect(allowed.shown).toHaveLength(3);
 });
 
 test('Cloud Sync changes are listed only where Cloud Sync can be connected', async () => {

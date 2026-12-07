@@ -68,6 +68,18 @@ const studio = vi.hoisted(() => {
 	};
 });
 const { doc, view, fns } = studio;
+const sync = vi.hoisted(() => ({
+	connected: false,
+	confirm: vi.fn(async (..._args: unknown[]) => {})
+}));
+vi.mock('../../src/lib/sync/connection.ts', async (original) => ({
+	...(await original<object>()),
+	connectedHint: () => sync.connected
+}));
+vi.mock('../../src/studio/automation/paid/approval.ts', async (original) => ({
+	...(await original<object>()),
+	confirmIrreversible: sync.confirm
+}));
 const queueRole = vi.hoisted(() => ({ role: 'leader' as string }));
 const itemRun = vi.hoisted(() => ({
 	itemPaletteRepairPlan: vi.fn(),
@@ -277,6 +289,19 @@ test('edit_slot runs Studio’s category actions and turns its quiet refusals in
 	m.items.push({ ...itemOf('cape_red'), id: 'charm', slot: 'trinket' });
 	await expect(slot({ action: 'delete', slot: 'trinket' })).rejects.toThrow('itemCount 1');
 	expect(fns.deleteSlot).not.toHaveBeenCalled();
+	// Under Cloud Sync its items leave every device, so the user approves it in PixelDoll first.
+	sync.connected = true;
+	sync.confirm.mockRejectedValueOnce(Object.assign(new Error('Declined'), { code: 'needs_user' }));
+	await expect(slot({ action: 'delete', slot: 'trinket', itemCount: 1 })).rejects.toMatchObject({
+		code: 'needs_user'
+	});
+	expect(sync.confirm).toHaveBeenCalledWith(
+		{ key: 'desktop.trashPurpose.synced', vars: { names: `“${itemOf('cape_red').name}”` } },
+		undefined,
+		expect.any(AbortSignal)
+	);
+	expect(fns.deleteSlot).not.toHaveBeenCalled();
+	sync.connected = false;
 	fns.deleteSlot.mockResolvedValueOnce('');
 	await expect(slot({ action: 'delete', slot: 'trinket', itemCount: 1 })).resolves.toMatchObject({
 		data: { deleted: true, itemsToTrash: 1 }

@@ -4193,7 +4193,11 @@
 			"consequentialHint": true,
 			"untrustedContentHint": false,
 			"destructiveHint": true,
-			"openWorldHint": false
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	},
 	{

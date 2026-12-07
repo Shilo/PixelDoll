@@ -160,7 +160,13 @@ function canDiscover(name: string, nativeImport = false) {
 }
 
 // These tools save only through the approved export folder or the picker, so they need one of them.
-const savedFiles = new Set(['share_media', 'export_item', 'export_move']);
+const savedFiles = new Set([
+	'share_media',
+	'export_item',
+	'export_move',
+	'export_frames',
+	'export_direction_version'
+]);
 
 /** A saved-file tool offering only the deliveries this connection has, and requestId only with folder replay. */
 function withDeliveries(

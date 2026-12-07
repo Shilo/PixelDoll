@@ -393,7 +393,15 @@ export const folderTools: Record<string, ToolHandler> = {
 					signal
 				);
 				checkAbort(signal);
-				await unlinkProjectFolder();
+				// The approval named this link: if another character or link is open by now, leave it alone.
+				if (!(await unlinkProjectFolder(linkedAt)))
+					return {
+						data: {
+							characterId: id,
+							result: 'link_changed',
+							next: 'The folder link changed while the user decided. Call get_project_folder.'
+						}
+					};
 				break;
 			case 'keep_conflicts': {
 				const kept = conflicts.filter(keepable).map((c) => c.path);

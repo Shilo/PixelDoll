@@ -1548,10 +1548,11 @@ export async function setFolderAutoPublish(auto: boolean) {
 	if (auto) scheduleFolderPublish();
 }
 
-/** Stops publishing; files already in the folder stay. */
-export async function unlinkProjectFolder() {
-	const link = projectFolder.link;
-	if (!link) return;
+/** Stops publishing; files already in the folder stay. With `linkedAt`, only that link goes: false when the open link is
+ *  another one by then (another character opened, or the link replaced). */
+export async function unlinkProjectFolder(linkedAt?: string) {
+	const link = current(linkedAt);
+	if (!link) return false;
 	clearTimeout(timers.get(link.linkedAt)?.timer);
 	timers.delete(link.linkedAt);
 	let removed: boolean;
@@ -1569,14 +1570,18 @@ export async function unlinkProjectFolder() {
 			link.characterId,
 			newerStorage(error) ? { kind: 'outdated' } : { kind: 'failed', reason: 'unknown' }
 		);
-		return;
+		return true;
 	}
 	// Another tab had already replaced or stopped this link: show what is stored now rather than claim it was unlinked.
-	if (!removed) return superseded(link.characterId, changesOf(link.characterId), link.linkedAt);
+	if (!removed) {
+		await superseded(link.characterId, changesOf(link.characterId), link.linkedAt);
+		return true;
+	}
 	noteLinkChange(link.characterId);
 	showLink(link.characterId, null);
 	if (loadedFor === link.characterId) projectFolder.offer = null;
 	problems.delete(link.characterId);
 	clearNotice(link.characterId);
 	setStatus(link.characterId, { kind: 'idle' });
+	return true;
 }

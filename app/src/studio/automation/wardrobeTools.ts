@@ -243,7 +243,7 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 			}
 		};
 	},
-	async edit_slot(args, signal): Promise<ToolResult> {
+	async edit_slot(args, signal, _session, clientName): Promise<ToolResult> {
 		await ready(signal);
 		const { id, project } = editingSaved(args.characterId);
 		const m = project.manifest,
@@ -309,6 +309,17 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 								? `This category holds ${owned} saved items, which go to Trash with it. Confirm with itemCount ${owned} only if the user agreed.`
 								: 'This category holds no saved items: omit itemCount or pass 0.'
 						);
+					// Its items go to Trash, so under Cloud Sync the user approves it as trash_wardrobe_item does.
+					const { approveSyncedRemoval, requireSyncApproved } = await import('./syncedRemoval.ts');
+					const approved = owned
+						? await approveSyncedRemoval(
+								m.items.filter((it) => it.slot === key).map((it) => it.name),
+								clientName,
+								signal
+							)
+						: false;
+					checkAbort(signal);
+					if (owned) requireSyncApproved(approved);
 					const reason = await deleteSlot(key!, owned);
 					if (reason) throw new AgentError(displayMessage(reason), 'not_ready');
 					return { data: { characterId: id, slot: key!, deleted: true, itemsToTrash: owned } };

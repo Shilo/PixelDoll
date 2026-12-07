@@ -6,7 +6,6 @@ import {
 	readDeleted,
 	RECENTLY_DELETED_PREFIX
 } from '../../lib/store/recently-deleted.ts';
-import { connectedHint } from '../../lib/sync/connection.ts';
 import { removeMove } from '../moveActions.svelte.ts';
 import { removeOutfit } from '../outfitActions.svelte.ts';
 import {
@@ -29,6 +28,7 @@ import {
 	type ToolResult
 } from './contract.ts';
 import { confirmIrreversible } from './paid/approval.ts';
+import { approveSyncedRemoval, requireSyncApproved } from './syncedRemoval.ts';
 
 const list_trash: ToolHandler = async (args, signal) => {
 	await ready(signal);
@@ -100,29 +100,9 @@ const restore_character_from_trash: ToolHandler = async (args, signal) => {
 	}
 };
 
-/** While Cloud Sync is connected a removal also reaches the user's other devices (a character's writes a cloud deletion),
- *  so the user approves it in PixelDoll first, naming exactly what goes. Returns whether they did. */
-async function approveSyncedRemoval(
-	names: readonly string[],
-	clientName: string | undefined,
-	signal: AbortSignal
-) {
-	if (!connectedHint()) return false;
-	await confirmIrreversible(
-		message('desktop.trashPurpose.synced', { names: names.map((name) => `“${name}”`).join(', ') }),
-		clientName,
-		signal
-	);
-	return true;
-}
-
 /** Checked at the write, against the records it changes. */
 function requireTrashRoom(records: readonly unknown[], approved: boolean) {
-	if (connectedHint() && !approved)
-		throw new AgentError(
-			'Cloud Sync connected during this call, so nothing changed. Make the same call again: PixelDoll asks the user to approve it.',
-			'not_ready'
-		);
+	requireSyncApproved(approved);
 	if (!hasTrashRoom(records))
 		throw new AgentError(
 			`Trash is full (${MAX_ENTRIES} entries), so nothing changed. Ask the user which entry to delete forever with delete_trash_entry (they approve it in PixelDoll) or to restore, then try again.`,
