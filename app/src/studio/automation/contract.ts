@@ -123,7 +123,7 @@ export const WORK_ADMISSION_ACTION = {
 	move_setup_running:
 		'Wait for the rig setup to finish before starting a Move or pose: it re-measures the rig they are drawn on.',
 	setup_stopped:
-		'A stopped rig setup holds its character. If this AI app started it, dismiss_stopped_move with its activityId and characterId clears it (request_operation_control first if an earlier connection started it); then price setup_character_rig again. Otherwise ask the user to retry or dismiss it in Studio.',
+		'A stopped rig setup holds its character. If this AI app started it, resolve_stopped_move action dismiss with its activityId and characterId clears it (request_operation_control first if an earlier connection started it); then price setup_character_rig again. Otherwise ask the user to retry or dismiss it in Studio.',
 	setup_target_changed: 'Open the selected character with open_character, then retry.'
 } as const;
 

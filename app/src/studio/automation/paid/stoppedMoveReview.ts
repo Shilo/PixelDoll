@@ -1,11 +1,12 @@
 import * as db from '../../../lib/store/db.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
-import type { MoveSpec } from '../../create.ts';
+import { savedItemFramesUsable, type MoveSpec } from '../../create.ts';
 import {
 	keepMoveBody,
 	moveInProgress,
 	moving,
 	paidStudioReady,
+	startMove,
 	stoppedMove,
 	stoppedMoveDetails
 } from '../../state.svelte.ts';
@@ -13,6 +14,7 @@ import { queue } from '../../../lib/pixellab/queue.ts';
 import { AgentError, checkAbort, MOVE_ADMISSION_ACTION, type ToolResult } from '../contract.ts';
 import { planEvidence } from '../evidence.ts';
 import type { StoredReceipt } from './ledger.ts';
+import { settlesSoon } from './paidReview.ts';
 
 type ReviewReceipt = Pick<
 	StoredReceipt,
@@ -100,8 +102,8 @@ export async function reviewStoppedMove(
 			: null,
 		nextAction:
 			keep && !moving.queued.length
-				? 'Review the cached frames, then pass reviewId to keep_stopped_move to save the body.'
-				: 'Check Studio for the remaining recovery options.'
+				? 'Review the cached frames, then resolve_stopped_move action keep with reviewId saves the body. For the other ways on, use review_paid_attempt.'
+				: 'See the ways on with review_paid_attempt, or resolve_stopped_move action dismiss.'
 	};
 	if (!keep || args.direction === undefined) return { data: summary };
 	const direction = keep.directions.find(({ dir }) => dir === args.direction);
@@ -161,4 +163,42 @@ export async function keepStoppedMove(
 	await checkStagedReview();
 	admit();
 	await keepMoveBody(receipt.characterId, spec, { qaHash: reviewId }, admit);
+}
+
+/** Use saved frames: finishes a stopped equipment run from the frames it already bought, with no new request. */
+export async function reuseSavedItemFrames(receipt: ReviewReceipt, signal: AbortSignal) {
+	const { activityId, characterId } = receipt;
+	const spec = moving.spec;
+	if (
+		!spec ||
+		spec.activityScope !== activityId ||
+		moving.projectId !== characterId ||
+		!stoppedMove() ||
+		moveInProgress()
+	)
+		throw new AgentError('The stopped run changed. Check get_activity again.', 'not_ready');
+	if (queue.role === 'follower')
+		throw new AgentError('Use the PixelDoll tab that runs generation jobs.', 'busy');
+	if (!savedItemFramesUsable(spec, moving.error, queue.snapshot().jobs))
+		throw new AgentError(
+			'This run has no saved frames to finish from. See its other options with review_paid_attempt.',
+			'not_ready'
+		);
+	checkAbort(signal);
+	const finished = await settlesSoon(
+		startMove(characterId, {
+			...(JSON.parse(JSON.stringify(spec)) as MoveSpec),
+			reuseItemFrames: true
+		})
+	);
+	return {
+		data: {
+			characterId,
+			activityId,
+			started: true,
+			...(finished && { finished: true }),
+			nextAction:
+				'This reuses frames already paid for and sends no request. Follow get_activity with this activityId until its outcome settles.'
+		}
+	};
 }

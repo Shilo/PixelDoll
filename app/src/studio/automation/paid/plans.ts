@@ -6,7 +6,11 @@ import { encodePngBytes } from '../../../lib/image/pngraw.ts';
 import { referenceKey } from '../../../lib/image/chroma.ts';
 import { SWATCHES } from '../../../lib/dress/dress.ts';
 import { padOf, standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
-import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
+import {
+	readReference,
+	REFERENCE_MAX_MB,
+	type ReferenceSize
+} from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../../lib/rig/rig.ts';
 import { clipKind } from '../../../lib/runtime/timeline.js';
@@ -180,8 +184,13 @@ const warningsOf = (warnings: PreflightWarning[]) =>
 export const changed = () =>
 	new AgentError('The character or price changed. Review a new dry run.', 'busy');
 
-/** The one reference.png of an approved intake ZIP, checked against its checksum and size before it is decoded. */
-export async function referenceZipFile(input: unknown, signal: AbortSignal) {
+/** The one reference.png of an approved intake ZIP, checked against its checksum and size before it is decoded. `limit`:
+ *  the largest PNG side the model takes, when it has one. */
+export async function referenceZipFile(
+	input: unknown,
+	limit: number | undefined,
+	signal: AbortSignal
+) {
 	const { fileName, archiveSha256 } = input as { fileName: string; archiveSha256: string };
 	if (!/^[0-9a-f]{64}$/.test(archiveSha256))
 		throw new AgentError('archiveSha256 must be a 64-character lowercase hexadecimal checksum.');
@@ -202,16 +211,21 @@ export async function referenceZipFile(input: unknown, signal: AbortSignal) {
 	if (png.byteLength > REFERENCE_MAX_MB * 1024 * 1024)
 		throw new AgentError(`Use a reference PNG no larger than ${REFERENCE_MAX_MB} MB.`);
 	const dimensions = pngSize(png);
-	const limit = characterReference.v3.max;
-	if (!dimensions?.w || !dimensions.h || Math.max(dimensions.w, dimensions.h) > limit)
+	if (!dimensions?.w || !dimensions.h) throw new AgentError('reference.png is not a valid PNG.');
+	if (limit !== undefined && Math.max(dimensions.w, dimensions.h) > limit)
 		throw new AgentError(`Use a valid reference PNG no larger than ${limit} × ${limit} px.`);
 	checkAbort(signal);
 	return new File([png as Uint8Array<ArrayBuffer>], 'reference.png', { type: 'image/png' });
 }
 
-async function characterReferenceFromZip(input: unknown, frame: number, signal: AbortSignal) {
-	const file = await referenceZipFile(input, signal);
-	const reference = await readReference(file, { width: frame, height: frame }, false);
+/** reference.png from a ZIP in the approved intake folder, fitted to `fit` as Studio's reference picker does. */
+export async function referenceFromZip(
+	input: unknown,
+	fit: ReferenceSize,
+	limit: number | undefined,
+	signal: AbortSignal
+) {
+	const reference = await readReference(await referenceZipFile(input, limit, signal), fit, false);
 	checkAbort(signal);
 	return reference;
 }
@@ -261,7 +275,12 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 	writeDetails(draft, details);
 	const frame = draft.auto ? autoFrame(draft.body ?? 0) : (draft.frame ?? 0);
 	if (args.referenceZip !== undefined) {
-		draft.reference = await characterReferenceFromZip(args.referenceZip, frame, signal);
+		draft.reference = await referenceFromZip(
+			args.referenceZip,
+			{ width: frame, height: frame },
+			characterReference.v3.max,
+			signal
+		);
 	}
 	const reference = draft.reference;
 	// Prices and checks one drawing model for this exact character, as Studio's New character form would submit it.
@@ -481,7 +500,7 @@ export async function itemPlan(
 		throw new AgentError('Use either referenceZip or referenceItem, not both.');
 	const referenceFile =
 		args.referenceZip !== undefined
-			? await referenceZipFile(args.referenceZip, signal)
+			? await referenceZipFile(args.referenceZip, characterReference.v3.max, signal)
 			: args.referenceItem !== undefined
 				? await itemReferenceFile(ctx.project, args.referenceItem)
 				: undefined;

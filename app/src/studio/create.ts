@@ -241,6 +241,7 @@ import {
 import { cellImg } from '../lib/compose/compose.ts';
 import {
 	blockingIssues,
+	errorKey,
 	errorMessage,
 	errorText,
 	errorTranslation,
@@ -5469,6 +5470,43 @@ const resumeSpec = (spec: MoveSpec, change: Partial<MoveSpec> = {}): MoveSpec =>
 	attempt: salt(),
 	...change
 });
+/** A failed equipment run whose paid frames finished can be completed from them (Use saved frames), for free. */
+export function savedItemFramesUsable(
+	spec: MoveSpec | null | undefined,
+	error: unknown,
+	jobs: readonly JobRec[]
+) {
+	if (!spec?.itemsOnly || spec.replace) return false;
+	if (spec.itemMethod !== 'grid' && spec.itemMethod !== 'sheet')
+		return (
+			!spec.itemReview &&
+			(errorKey(error) === 'itemRoute.errors.itemMoveSaveConflict' ||
+				errorKey(error) === 'itemRoute.errors.itemMoveSaveConflictAlso')
+		);
+	const sheetRedraw = !!spec.redrawItem || spec.itemMethod === 'sheet';
+	return (
+		!!spec.itemReview &&
+		!(
+			[
+				'itemRoute.errors.invalidItemGridSheet',
+				'itemRoute.errors.invalidItemGridLayout',
+				'itemRoute.errors.savedFramesUnavailable',
+				'itemRoute.errors.itemSheetChanged',
+				'itemRoute.errors.itemSheetNoView'
+			] as const
+		).some((key) => key === errorKey(error)) &&
+		jobs.some(
+			(job) =>
+				job.activityScope === spec.activityScope &&
+				job.endpoint === (sheetRedraw ? '/edit-images-v2' : '/inpaint-v3') &&
+				job.state === 'done'
+		)
+	);
+}
+/** A stop whose start pose no longer matches: only the free ways on stay, since a paid one would draw from the old start. */
+export const moveStartChanged = (error: unknown) =>
+	errorKey(error) === 'moveSheet.referencePoseInvalid' ||
+	errorKey(error) === 'moveSheet.startFrom.changed';
 /** API-free review of a stopped body move: every view replayed from the request cache in one pass, showing what each bought
  * and why it stopped, with each way on priced from the cache (0 when nothing is left to buy). Undefined when its body is
  * already saved or this is equipment-only work. */

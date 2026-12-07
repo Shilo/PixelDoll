@@ -4439,6 +4439,7 @@
 			"deleteForever": "Hapus “{name}” dari tempat sampah di perangkat ini secara permanen",
 			"deleteForeverCharacter": "Hapus karakter “{name}” dari tempat sampah di perangkat ini secara permanen, beserta semua bagiannya yang lain di tempat sampah"
 		},
+		"cancelWork": "Batalkan “{work}” di Aktivitas. Permintaan yang sudah terkirim tetap dapat dikenai biaya.",
 		"requestFrom": "Diminta oleh {app}",
 		"genericRequester": "aplikasi AI",
 		"artifactSaveTitle": "Simpan file ini?",
@@ -4458,7 +4459,8 @@
 			"variation": "Pratinjau variasi “{item}” di slot {slot} untuk “{character}”",
 			"finishVariation": "Selesaikan hasil uji pakai “{candidate}” di slot {slot} untuk “{character}”",
 			"state": "Buat keadaan “{state}” untuk “{character}”",
-			"stateFit": "Ukur sendi keadaan “{state}” untuk “{character}”"
+			"stateFit": "Ukur sendi keadaan “{state}” untuk “{character}”",
+			"paidOption": "{option} untuk “{name}”"
 		},
 		"approve": "Setujui {gens}",
 		"generations": {

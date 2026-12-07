@@ -54,7 +54,12 @@ import {
 	type ToolHandler,
 	type ToolResult
 } from '../contract.ts';
-import { APPROVAL_UNAVAILABLE, askApproval, type ApprovalAnswer } from './approval.ts';
+import {
+	APPROVAL_UNAVAILABLE,
+	askApproval,
+	confirmIrreversible,
+	type ApprovalAnswer
+} from './approval.ts';
 import {
 	claimReceipt,
 	Grant,
@@ -909,7 +914,9 @@ async function confirmOperationStop(
 
 function handler(
 	kind: Receipt['kind'],
-	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned
+	prepare: (args: Args, signal: AbortSignal) => Promise<Planned> | Planned,
+	/** False for a recovery choice of earlier work: model guidance describes new work. */
+	guidance = true
 ): ToolHandler {
 	return async (args, signal, session): Promise<ToolResult> => {
 		checkAbort(signal);
@@ -959,7 +966,9 @@ function handler(
 					...(dryRun === true && {
 						dryRun: true,
 						...pending,
-						modelGuidance: modelGuidance(kind, result.blocked, singleUse, result)
+						...(guidance && {
+							modelGuidance: modelGuidance(kind, result.blocked, singleUse, result)
+						})
 					})
 				}
 			};
@@ -985,7 +994,7 @@ function handler(
 					...price,
 					...(pending ?? { requestId: crypto.randomUUID() }),
 					...(!singleUse && { budget }),
-					modelGuidance: modelGuidance(kind, plan.price, singleUse, result)
+					...(guidance && { modelGuidance: modelGuidance(kind, plan.price, singleUse, result) })
 				}
 			};
 		}
@@ -1364,7 +1373,7 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 				current.outcome === 'review'
 					? `${REVIEW_NEXT[current.kind] ?? 'Check get_activity for this review.'} Deciding is free; new paid work needs request_budget.`
 					: current.kind === 'move' || current.kind === 'equipment'
-						? 'Use review_stopped_move, then keep_stopped_move to save cached frames with no new charge, or dismiss_stopped_move. Use cancel_operation for remaining requests. Buying the unfinished work is a new paid start that needs request_budget and a new requestId.'
+						? 'Use review_stopped_move, then resolve_stopped_move to keep cached frames with no new charge or dismiss the run, or review_paid_attempt for its priced ways on. Use cancel_operation for remaining requests. Buying more is a paid start that needs request_budget and a new requestId.'
 						: current.kind === 'setup'
 							? `${WORK_ADMISSION_ACTION.setup_stopped} New paid work needs request_budget.`
 							: 'Use get_activity and cancel_operation for this work. New paid work needs request_budget.'
@@ -1451,9 +1460,46 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 	}
 };
 
-const cancelOperation: ToolHandler = async (args, signal, session) => {
+/** Work this connection does not own (another connection's, or Studio's) stops only after the user confirms it, the same
+ *  way Activity's Cancel stops it: queued requests are never sent, and sent ones may still charge. */
+async function cancelOthersWork(
+	id: unknown,
+	refusal: unknown,
+	signal: AbortSignal,
+	clientName?: string
+) {
+	const jobs = queue
+		.snapshot()
+		.jobs.filter((job) => live(job) && (job.id === id || job.activityScope === id));
+	if (!jobs.length) throw refusal;
+	checkAbort(signal);
+	await confirmIrreversible(
+		message('desktop.cancelWork', { work: jobs[0].label }),
+		clientName,
+		signal
+	);
+	const sent = jobs.some((job) => job.state !== 'queued' || job.submittedAt !== undefined);
+	await Promise.all(jobs.map((job) => queue.cancel(job.id)));
+	return {
+		data: {
+			activityId: String(id),
+			canceled: jobs.length,
+			providerRequestSent: sent,
+			...(sent && { charge: SENT_CHARGE_NOTE })
+		}
+	};
+}
+
+const cancelOperation: ToolHandler = async (args, signal, session, clientName) => {
 	if (!session) throw new AgentError('Reconnect this AI app to cancel its work.', 'not_ready');
-	const [key, receipt] = await ownedOperation(args.activityId, session);
+	let owned;
+	try {
+		owned = await ownedOperation(args.activityId, session);
+	} catch (error) {
+		if (!(error instanceof AgentError) || error.code !== 'not_found') throw error;
+		return cancelOthersWork(args.activityId, error, signal, clientName);
+	}
+	const [key, receipt] = owned;
 	checkAbort(signal);
 	const stopped = {
 		data: {
@@ -1502,6 +1548,22 @@ const cancelOperation: ToolHandler = async (args, signal, session) => {
 	return late
 		? stopped
 		: { data: { activityId: receipt.activityId, canceled: true, providerRequestSent: false } };
+};
+
+/** Activity's Resume: sends the queued requests the pause held back, which were approved when they were queued. */
+const resumeQueue: ToolHandler = async (_args, signal): Promise<ToolResult> => {
+	checkAbort(signal);
+	const { paused } = queue.snapshot();
+	if (!paused) return { data: { resumed: false, paused: null } };
+	if (paused === 'auth')
+		throw new AgentError(
+			'PixelLab rejected the saved key. Ask the user to reconnect in PixelDoll; the queue resumes then.',
+			'needs_user'
+		);
+	if (queue.role === 'follower')
+		throw new AgentError('Another PixelDoll tab runs generation jobs. Use that window.', 'busy');
+	queue.resume();
+	return { data: { resumed: true, was: paused } };
 };
 
 const dismissStoppedOperation: ToolHandler = async (args, signal, session) => {
@@ -1736,54 +1798,111 @@ async function reviewStoppedEquipment(
 	};
 }
 
+const keepStoppedBody: ToolHandler = async (args, signal, session) => {
+	const [key, receipt] = await ownedMove(args, signal, session);
+	const reviewId = String(args.reviewId ?? '');
+	if (!/^[a-f0-9]{64}$/.test(reviewId))
+		throw new AgentError('Pass reviewId from review_stopped_move.');
+	const latest = requireReceipt(await refreshReceipt(key, receipt));
+	const stillStopped = () => moving.spec?.activityScope === receipt.activityId && stoppedMove();
+	if (latest.outcome === 'saved')
+		return {
+			data: {
+				...publicReceipt(latest),
+				stoppedWorkPending: stillStopped(),
+				...(latest.keptReviewId === reviewId
+					? { result: 'saved', repeated: true }
+					: { result: 'already_saved' })
+			}
+		};
+	if (terminal(latest.outcome))
+		throw new AgentError('This operation has ended. Check get_activity.', 'not_ready');
+	const { keepStoppedMove } = await import('./stoppedMoveReview.ts');
+	try {
+		await keepStoppedMove(latest, reviewId, signal);
+	} catch (error) {
+		if (error instanceof LocalizedError) throw new AgentError(error.message, 'not_ready');
+		throw error;
+	}
+	const result = requireReceipt(await refreshReceipt(key, latest));
+	if (result.outcome !== 'saved')
+		throw new AgentError(
+			(stillStopped() && jobError(moving.error)) ||
+				'PixelDoll could not confirm the saved body. Check get_activity and review the cached frames again.',
+			'not_ready'
+		);
+	return {
+		data: {
+			...publicReceipt(result),
+			result: result.keptReviewId === reviewId ? 'saved' : 'already_saved'
+		}
+	};
+};
+
+/** Finishes a stopped equipment run from the frames it already paid for, as Studio's Use saved frames does. */
+const reuseSavedFrames: ToolHandler = async (args, signal, session) => {
+	const [, receipt] = await ownedMove(args, signal, session, true);
+	const { reuseSavedItemFrames } = await import('./stoppedMoveReview.ts');
+	return reuseSavedItemFrames(receipt, signal);
+};
+
+const STOPPED_MOVE_ACTIONS: Record<string, ToolHandler> = {
+	keep: keepStoppedBody,
+	dismiss: dismissStoppedOperation,
+	reuse_saved_frames: reuseSavedFrames
+};
+
+/** This connection's settled paid work with a paid review. */
+async function reviewedOperation(args: Args, session?: string) {
+	if (!session) throw new AgentError('Reconnect this AI app to manage its work.', 'not_ready');
+	const [key, stored] = await ownedOperation(args.activityId, session);
+	const receipt = requireReceipt(await refreshReceipt(key, stored));
+	if (active.has(receipt.activityId) || inProgress(receipt))
+		throw new AgentError(FOLLOW_UNTIL_STOPPED, 'not_ready', [
+			{
+				tool: 'get_activity',
+				why: 'Wait for it to stop, then review it.',
+				args: { ids: [receipt.activityId], waitSeconds: WAIT_SECONDS }
+			}
+		]);
+	return receipt;
+}
+
 export const paidTools = {
 	cancel_operation: cancelOperation,
-	dismiss_stopped_move: dismissStoppedOperation,
+	resume_queue: resumeQueue,
 	async review_stopped_move(args, signal, session) {
 		const [, receipt] = await ownedMove(args, signal, session, true);
 		if (receipt.kind === 'equipment') return reviewStoppedEquipment(receipt, args, signal);
 		const { reviewStoppedMove } = await import('./stoppedMoveReview.ts');
 		return reviewStoppedMove(receipt, args, signal);
 	},
-	async keep_stopped_move(args, signal, session) {
-		const [key, receipt] = await ownedMove(args, signal, session);
-		const reviewId = String(args.reviewId ?? '');
-		if (!/^[a-f0-9]{64}$/.test(reviewId))
-			throw new AgentError('Pass reviewId from review_stopped_move.');
-		const latest = requireReceipt(await refreshReceipt(key, receipt));
-		const stillStopped = () => moving.spec?.activityScope === receipt.activityId && stoppedMove();
-		if (latest.outcome === 'saved')
-			return {
-				data: {
-					...publicReceipt(latest),
-					stoppedWorkPending: stillStopped(),
-					...(latest.keptReviewId === reviewId
-						? { result: 'saved', repeated: true }
-						: { result: 'already_saved' })
-				}
-			};
-		if (terminal(latest.outcome))
-			throw new AgentError('This operation has ended. Check get_activity.', 'not_ready');
-		const { keepStoppedMove } = await import('./stoppedMoveReview.ts');
-		try {
-			await keepStoppedMove(latest, reviewId, signal);
-		} catch (error) {
-			if (error instanceof LocalizedError) throw new AgentError(error.message, 'not_ready');
-			throw error;
-		}
-		const result = requireReceipt(await refreshReceipt(key, latest));
-		if (result.outcome !== 'saved')
-			throw new AgentError(
-				(stillStopped() && jobError(moving.error)) ||
-					'PixelDoll could not confirm the saved body. Check get_activity and review the cached frames again.',
-				'not_ready'
-			);
-		return {
-			data: {
-				...publicReceipt(result),
-				result: result.keptReviewId === reviewId ? 'saved' : 'already_saved'
-			}
-		};
+	async resolve_stopped_move(args, signal, session) {
+		const run = STOPPED_MOVE_ACTIONS[String(args.action)];
+		if (!run) throw new AgentError('Choose action keep, dismiss or reuse_saved_frames.');
+		return run(args, signal, session);
+	},
+	async review_paid_attempt(args, signal, session) {
+		const receipt = await reviewedOperation(args, session);
+		return (await import('./paidReview.ts')).reviewPaidAttempt(receipt, signal);
+	},
+	async choose_paid_option(args, signal, session, clientName?: string) {
+		const receipt = await reviewedOperation(args, session);
+		const review = await import('./paidReview.ts');
+		if (args.optionId === 'download')
+			return review.downloadPaidChoice(receipt, args, signal, clientName);
+		if (args.dryRun === undefined && args.requestId === undefined)
+			return review.runFreeChoice(receipt, args, signal);
+		const { delivery: _delivery, ...input } = args;
+		return handler(receipt.kind, (choice) => review.paidChoicePlan(receipt, choice), false)(
+			input,
+			signal,
+			session
+		);
+	},
+	async discard_failed_create(args, signal, session) {
+		const receipt = await reviewedOperation(args, session);
+		return (await import('./paidReview.ts')).discardFailedCreate(receipt, signal);
 	},
 	request_budget: ask,
 	request_operation_control: requestOperationControl,
@@ -1801,7 +1920,9 @@ export const paidTools = {
 	finish_item_variation: handler('variationFinish', async (args) =>
 		(await import('./variationPlans.ts')).finishPlan(args)
 	),
-	create_state: handler('state', async (args) => (await import('./statePlans.ts')).statePlan(args)),
+	create_state: handler('state', async (args, signal) =>
+		(await import('./statePlans.ts')).statePlan(args, signal)
+	),
 	fit_state_joints: handler('stateFit', async (args) =>
 		(await import('./stateFitPlan.ts')).stateFitPlan(args)
 	)

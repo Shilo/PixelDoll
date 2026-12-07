@@ -12,6 +12,7 @@ import {
 } from '../../itemVariations.svelte.ts';
 import { standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
 import { readReference } from '../../../lib/image/reference.ts';
+import { characterReference } from '../../characterConfig.ts';
 import { AgentError, checkAbort, requireSlotIn, tryOnLook } from '../contract.ts';
 import { modelChoice, modelSelection, retryArgs, variationSteps } from './modelGuidance.ts';
 import { changed, characterTarget, referenceZipFile, text, type Planned } from './plans.ts';
@@ -51,7 +52,7 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 		const sized = itemVariationQuote(slot, 1, true);
 		if (!sized)
 			throw new AgentError('This category cannot be previewed with a reference.', 'unsupported');
-		const file = await referenceZipFile(args.referenceZip, signal);
+		const file = await referenceZipFile(args.referenceZip, characterReference.v3.max, signal);
 		const { base64, width, height } = await readReference(
 			file,
 			{ width: sized.size.w, height: sized.size.h },

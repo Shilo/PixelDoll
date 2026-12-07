@@ -7,9 +7,11 @@ import { loadProject, type StoredProject } from '../../lib/store/project.ts';
 import { get } from '../../lib/store/db.ts';
 import { doc, openingProjectId, store } from '../state.svelte.ts';
 import {
+	asDrawn,
 	discardState,
 	pendingState,
 	saveState,
+	savesWithoutViews,
 	type StateAttempt,
 	type StateReview
 } from '../stateGeneration.ts';
@@ -128,6 +130,12 @@ const review_state: ToolHandler = async (args, signal, session) => {
 		},
 		// Saving drops these facings and their mirrors; a missing facing is never bought again here.
 		missing: review.missing,
+		// Of missing: downloads that failed (Try again in Studio may bring them back) and batches canceled or never sent.
+		unfetched: review.unfetched,
+		canceled: review.canceled,
+		unmade: review.unmade,
+		// accept_state needs withoutViews true to give those up.
+		savesWithoutViews: savesWithoutViews(review),
 		// Moved back onto the source's ground line, as Studio's review shows them.
 		regrounded: Object.keys(review.ungrounded),
 		sourceChanged: source?.version !== review.sourceVersion,
@@ -167,9 +175,14 @@ const accept_state: ToolHandler = async (args, signal, session) => {
 	const review = await reviewOf(characterId, attempt);
 	if ((await candidateIdOf(review)) !== args.candidateId)
 		throw new AgentError('This State changed. Look at it again with review_state first.', 'busy');
+	if (savesWithoutViews(review) && args.withoutViews !== true)
+		throw new AgentError(
+			`Saving now gives up views that could still come back (${[...review.unfetched, ...review.canceled, ...review.unmade].join(', ')}). Pass withoutViews true to save without them.`,
+			'invalid'
+		);
 	checkAbort(signal);
 	try {
-		await saveState(review);
+		await saveState(args.grounded === false ? asDrawn(review) : review);
 	} catch (error) {
 		if (error instanceof LocalizedError) throw new AgentError(error.message, 'busy');
 		throw error;
@@ -180,6 +193,7 @@ const accept_state: ToolHandler = async (args, signal, session) => {
 			characterId,
 			stateId,
 			dropped: review.missing,
+			grounded: args.grounded !== false,
 			jointFitNeeded: await jointFitNeeded(characterId, stateId),
 			joints: JOINTS
 		}

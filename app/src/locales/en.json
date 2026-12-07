@@ -4557,6 +4557,7 @@
 			"deleteForever": "Delete “{name}” from Trash on this device",
 			"deleteForeverCharacter": "Delete the character “{name}” from Trash on this device, with everything else of it in Trash"
 		},
+		"cancelWork": "Cancel “{work}” in Activity. Requests already sent may still charge.",
 		"requestFrom": "Requested by {app}",
 		"genericRequester": "an AI app",
 		"artifactSaveTitle": "Save this file?",
@@ -4576,7 +4577,8 @@
 			"variation": "Preview variations of “{item}” in {slot} for “{character}”",
 			"finishVariation": "Finish the try-on look “{candidate}” in {slot} for “{character}”",
 			"state": "Generate the “{state}” State for “{character}”",
-			"stateFit": "Measure joints of the “{state}” State for “{character}”"
+			"stateFit": "Measure joints of the “{state}” State for “{character}”",
+			"paidOption": "{option} for “{name}”"
 		},
 		"approve": "Approve {gens}",
 		"generations": {

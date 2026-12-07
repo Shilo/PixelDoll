@@ -498,16 +498,45 @@ function clearStoppedMove(data: Data, work: Data[], has: (tool: string) => boole
 	);
 	const blocks =
 		'A stopped Move blocks every new Move, so pricing it again is refused until it is cleared.';
-	if (activityId && characterId && owned && has('dismiss_stopped_move'))
+	if (activityId && characterId && owned && has('review_paid_attempt'))
 		return {
-			tool: 'review_stopped_move',
-			why: `${blocks} See what it kept, then keep_stopped_move with its reviewId, or dismiss_stopped_move. Dismissing works while late jobs still run: they keep running and stay in get_activity. Then price the work again.`,
-			args: { activityId, characterId }
+			tool: 'review_paid_attempt',
+			why: `${blocks} See what it bought and every way on (choose_paid_option), or review_stopped_move for cached frames to keep, then resolve_stopped_move keep or dismiss. Dismissing works while late jobs still run: they keep running and stay in get_activity.`,
+			args: { activityId }
 		};
 	return {
 		tool: 'get_activity',
 		why: `${blocks} ${str(move.nextAction) ?? str(admission.nextAction) ?? 'Ask the user to dismiss it in Studio.'}`
 	};
+}
+
+/** The ways on a paid review offers: free ones run as they are, paid ones are priced first. */
+function paidOptions(data: Data): NextStep[] {
+	const activityId = data.activityId as string;
+	const options = (Array.isArray(data.options) ? data.options : []).filter(isData);
+	return [
+		...options.map((option) => ({
+			tool: 'choose_paid_option',
+			why:
+				option.paid === true
+					? `Paid, up to ${String(option.generations)} generations: price it with this dry run and tell the user before starting.`
+					: 'Free: reuses what was already paid. Only after the user picks it.',
+			args: {
+				activityId,
+				optionId: option.id as Json,
+				...(option.paid === true && { dryRun: true })
+			}
+		})),
+		...(data.kind === 'character'
+			? [
+					{
+						tool: 'discard_failed_create',
+						why: 'Only if the user gives up on it: its paid receipt stays in get_activity.',
+						args: { activityId }
+					}
+				]
+			: [])
+	];
 }
 
 /** One step per settled receipt: what the user reviews or sees next. */
@@ -607,13 +636,25 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 			entry.holdsCharacter === true &&
 			characterId &&
 			str(entry.activityId) &&
-			has('dismiss_stopped_move')
+			has('resolve_stopped_move')
 		)
 			// Setup refuses a new price while the stopped one holds the character, so clear it first.
 			steps.push({
-				tool: 'dismiss_stopped_move',
+				tool: 'resolve_stopped_move',
 				why: `The rig setup stopped${str(entry.error) ? ` (${entry.error})` : ''} and holds this character: its move reviews and a new setup are refused until it is cleared. Dismissing keeps the receipt and spends nothing; then price setup_character_rig again.`,
-				args: { activityId: entry.activityId!, characterId }
+				args: { activityId: entry.activityId!, characterId, action: 'dismiss' }
+			});
+		else if (
+			outcome === 'failed' &&
+			(entry.kind === 'character' || entry.kind === 'item') &&
+			str(entry.activityId) &&
+			entry.ownedByThisConnection !== false &&
+			has('review_paid_attempt')
+		)
+			steps.push({
+				tool: 'review_paid_attempt',
+				why: 'This paid work failed. See what it bought and its ways on: free reuse of finished results, a priced retry, or a download of the paid results. Tell the user before choosing.',
+				args: { activityId: entry.activityId! }
 			});
 		else if ((outcome === 'failed' || outcome === 'canceled') && retry)
 			steps.push(reprice(entry, retry));
@@ -797,6 +838,9 @@ export function nextSteps(
 	// A saved draft is already worn on its open character, so set_outfit is not needed here.
 	else if (tool === 'accept_draft' && characterId)
 		steps = itemSteps(characterId, str(data.itemId), data, delivery);
+	else if (tool === 'review_paid_attempt' && str(data.activityId)) steps = paidOptions(data);
+	else if (tool === 'choose_paid_option' && input.optionId !== 'download')
+		steps = paid(tool, input, data, has);
 	else if (tool === 'review_state' && str(data.candidateId) && characterId)
 		steps = [
 			{

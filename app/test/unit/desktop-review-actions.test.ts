@@ -269,9 +269,12 @@ test('a move decision held by a stopped rig setup names the dismissal that frees
 	for (const tool of ['accept_move', 'discard_move'] as const)
 		await expect(reviewActions[tool](args, signal())).rejects.toMatchObject({
 			code: 'stopped_work',
-			message: expect.stringContaining('dismiss_stopped_move'),
+			message: expect.stringContaining('resolve_stopped_move action dismiss'),
 			next: [
-				{ tool: 'dismiss_stopped_move', args: { activityId: 'paid:setup', characterId: 'rig-one' } }
+				{
+					tool: 'resolve_stopped_move',
+					args: { activityId: 'paid:setup', characterId: 'rig-one', action: 'dismiss' }
+				}
 			]
 		});
 	// Another character's stopped setup does not hold this one: the generic refusal stays.

@@ -4554,6 +4554,7 @@
 			"deleteForever": "„{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen",
 			"deleteForeverCharacter": "Figur „{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen, mit allem anderen davon im Papierkorb"
 		},
+		"cancelWork": "„{work}“ in der Aktivität abbrechen. Bereits gesendete Anfragen können trotzdem berechnet werden.",
 		"requestFrom": "Anfragende App: {app}",
 		"genericRequester": "eine KI-App",
 		"artifactSaveTitle": "Diese Datei speichern?",
@@ -4573,7 +4574,8 @@
 			"variation": "Vorschau der Varianten von „{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",
 			"finishVariation": "Anprobe „{candidate}“ für „{character}“ im Ausrüstungsplatz {slot} fertigstellen",
 			"state": "Zustand „{state}“ für „{character}“ erstellen",
-			"stateFit": "Gelenke von Zustand „{state}“ für „{character}“ messen"
+			"stateFit": "Gelenke von Zustand „{state}“ für „{character}“ messen",
+			"paidOption": "{option} für „{name}“"
 		},
 		"approve": "{gens} genehmigen",
 		"generations": {

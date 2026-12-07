@@ -14,9 +14,9 @@ export function stoppedSetupRefusal(characterId?: string) {
 		activityId
 			? [
 					{
-						tool: 'dismiss_stopped_move',
+						tool: 'resolve_stopped_move',
 						why: 'Clear the stopped rig setup that holds this character. It keeps the receipt and spends nothing.',
-						args: { activityId, characterId: spec.projectId }
+						args: { activityId, characterId: spec.projectId, action: 'dismiss' }
 					}
 				]
 			: undefined

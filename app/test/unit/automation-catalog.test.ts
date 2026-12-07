@@ -146,7 +146,9 @@ test('only tools that can reach PixelLab are marked open world', () => {
 		'create_item_variations',
 		'finish_item_variation',
 		'create_state',
-		'fit_state_joints'
+		'fit_state_joints',
+		'resume_queue',
+		'choose_paid_option'
 	]);
 });
 
@@ -283,11 +285,13 @@ test('read-only native folder discovery does not advertise browser folder publis
 	expect(desktop).toContain('inspect_local_character_zip');
 	for (const name of folderPublishTools) expect(desktop).not.toContain(name);
 	expect(listTools('desktop').map(({ name }) => name)).not.toContain('inspect_local_character_zip');
-	const referenceSchema = (nativeImport: boolean) =>
-		listTools('desktop', false, false, nativeImport).find(({ name }) => name === 'create_character')
-			?.inputSchema.properties;
-	expect(referenceSchema(true)).toHaveProperty('referenceZip');
-	expect(referenceSchema(false)).not.toHaveProperty('referenceZip');
+	for (const tool of ['create_character', 'create_state']) {
+		const referenceSchema = (nativeImport: boolean) =>
+			listTools('desktop', false, false, nativeImport).find(({ name }) => name === tool)
+				?.inputSchema.properties;
+		expect(referenceSchema(true)).toHaveProperty('referenceZip');
+		expect(referenceSchema(false)).not.toHaveProperty('referenceZip');
+	}
 	const backupPreview = (nativeImport: boolean) =>
 		listTools('desktop', false, false, nativeImport).find(
 			({ name }) => name === 'preview_library_backup'
@@ -295,9 +299,27 @@ test('read-only native folder discovery does not advertise browser folder publis
 	expect(backupPreview(true)).toHaveProperty('fileName');
 	expect(backupPreview(false)).toEqual({});
 	for (const transport of ['assistant', 'webmcp'] as const)
-		expect(
-			assertToolSupported(transport, 'create_character').inputSchema.properties
-		).not.toHaveProperty('referenceZip');
+		for (const tool of ['create_character', 'create_state'])
+			expect(assertToolSupported(transport, tool).inputSchema.properties).not.toHaveProperty(
+				'referenceZip'
+			);
+});
+
+test('paid results save through the picker only where the desktop can confirm a save', () => {
+	const delivery = () =>
+		listTools('desktop', false, false, false).find(({ name }) => name === 'choose_paid_option')
+			?.inputSchema.properties?.delivery;
+	expect(
+		assertToolSupported('assistant', 'choose_paid_option').inputSchema.properties?.delivery
+	).toMatchObject({ enum: ['download'] });
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } }, isSecureContext: true });
+	expect(delivery()).toMatchObject({ enum: ['download'] });
+	vi.stubGlobal('window', {
+		__TAURI__: { core: { invoke: vi.fn() } },
+		isSecureContext: true,
+		showSaveFilePicker: vi.fn()
+	});
+	expect(delivery()).toMatchObject({ enum: ['download', 'picker'] });
 });
 
 test('only the backup-folder feature exposes private folder delivery', () => {
@@ -667,9 +689,11 @@ test('only mutating tools whose repeat changes nothing more are marked idempoten
 	// Not set_color (each call adds an undo step) or the exports and imports that replay only with a requestId.
 	expect(idempotent.map(({ name }) => name).sort()).toEqual([
 		'cancel_operation',
-		'dismiss_stopped_move',
+		'discard_failed_create',
 		'edit_identity',
 		'open_character',
+		'resolve_stopped_move',
+		'resume_queue',
 		'set_item_follow',
 		'set_item_handedness',
 		'set_mount_seat',

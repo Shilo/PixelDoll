@@ -68,6 +68,16 @@ const fixture = vi.hoisted(() => ({
 		}) => {}
 	),
 	state: { key: 'fake-credential', keyRejected: false, balance: null },
+	paused: null as string | null,
+	queueCancel: vi.fn(async (_id: string) => {}),
+	resume: vi.fn(),
+	review: {
+		reviewPaidAttempt: vi.fn(),
+		runFreeChoice: vi.fn(),
+		downloadPaidChoice: vi.fn(),
+		discardFailedCreate: vi.fn(),
+		choiceRun: vi.fn(async () => {})
+	},
 	listeners: new Set<(snapshot: { role: string }) => void>()
 }));
 vi.mock('../../src/desktop/approvals.ts', () => ({ installApprovals: () => () => {} }));
@@ -90,7 +100,9 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 		key: fixture.state.key,
 		cancelQueuedPaidScope: fixture.cancelQueuedScope,
 		role: 'leader',
-		snapshot: () => ({ jobs: fixture.jobs }),
+		snapshot: () => ({ jobs: fixture.jobs, paused: fixture.paused }),
+		cancel: fixture.queueCancel,
+		resume: fixture.resume,
 		subscribe: (listener: (snapshot: { role: string }) => void) => {
 			fixture.listeners.add(listener);
 			return () => fixture.listeners.delete(listener);
@@ -142,6 +154,24 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	settingUp: {}
 }));
 vi.mock('../../src/studio/create.ts', () => ({ reviewMoveRecovery: fixture.reviewMoveRecovery }));
+vi.mock('../../src/studio/automation/paid/paidReview.ts', () => ({
+	...fixture.review,
+	settlesSoon: async (work: Promise<unknown>) => (await work, true),
+	paidChoicePlan: (receipt: StoredReceipt, args: Record<string, unknown>) => ({
+		plan: {
+			kind: receipt.kind,
+			characterId: receipt.characterId,
+			name: 'Walk',
+			purpose: message('desktop.generationPurpose.paidOption', { name: 'Walk', option: 'Retry' }),
+			moveId: receipt.moveId,
+			maximum: 3,
+			tier: 0,
+			price: { optionId: args.optionId, fromActivityId: receipt.activityId, generations: 3 },
+			binding: { activityId: receipt.activityId, optionId: args.optionId },
+			start: fixture.review.choiceRun
+		}
+	})
+}));
 vi.mock('../../src/studio/automation/paid/setupPlan.ts', () => ({
 	setupRigPlan: () => ({
 		plan: {
@@ -235,6 +265,10 @@ beforeEach(() => {
 	fixture.remainingStopped = false;
 	fixture.records.clear();
 	fixture.jobs = [];
+	fixture.paused = null;
+	fixture.queueCancel.mockClear();
+	fixture.resume.mockClear();
+	for (const mock of Object.values(fixture.review)) mock.mockReset();
 	fixture.gens.length = 0;
 	fixture.failedWrite = false;
 	fixture.postInvoked = true;
@@ -604,6 +638,139 @@ async function approve(session = 'client-a', generations = 5) {
 }
 
 describe('desktop paid tools', () => {
+	/** A stopped Move the first connection started, with its paid review ways on. */
+	async function stoppedAttempt() {
+		const row = {
+			characterId: 'rig-fixture',
+			activityId: 'paid:stopped-move',
+			owner: await sha256('client-a'),
+			fingerprint: 'exact-start',
+			kind: 'move',
+			moveId: 'walk',
+			name: 'Walk',
+			startedAt: '2026-12-05T05:00:00Z',
+			started: true,
+			outcome: 'unknown',
+			price: {},
+			mayHaveUnknownCharge: true
+		};
+		fixture.records.set('studio-paid-receipts', { walk: row });
+		fixture.records.set(row.characterId, { moveReviews: {} });
+		fixture.moving.projectId = row.characterId;
+		fixture.moving.spec = { id: row.moveId, activityScope: row.activityId };
+		return { activityId: row.activityId };
+	}
+
+	test('reviews and runs paid-attempt options only for the owning connection', async () => {
+		const { activityId } = await stoppedAttempt();
+		fixture.review.reviewPaidAttempt.mockResolvedValue({ data: { activityId, options: [] } });
+		fixture.review.runFreeChoice.mockResolvedValue({ data: { started: true } });
+		fixture.review.downloadPaidChoice.mockResolvedValue({ data: { status: 'started' } });
+		for (const tool of [
+			'review_paid_attempt',
+			'choose_paid_option',
+			'discard_failed_create'
+		] as const)
+			await expect(
+				paidTools[tool]({ activityId, optionId: 'keep' }, signal(), 'client-b')
+			).rejects.toMatchObject({ code: 'not_found' });
+		expect(fixture.review.reviewPaidAttempt).not.toHaveBeenCalled();
+		await expect(
+			paidTools.review_paid_attempt({ activityId }, signal(), 'client-a')
+		).resolves.toMatchObject({ data: { activityId } });
+		// A free option and the download run at once, with no dry run, budget or new receipt.
+		await paidTools.choose_paid_option({ activityId, optionId: 'keep' }, signal(), 'client-a');
+		expect(fixture.review.runFreeChoice).toHaveBeenCalledOnce();
+		await paidTools.choose_paid_option(
+			{ activityId, optionId: 'download', delivery: 'download' },
+			signal(),
+			'client-a'
+		);
+		expect(fixture.review.downloadPaidChoice).toHaveBeenCalledWith(
+			expect.objectContaining({ activityId }),
+			expect.objectContaining({ delivery: 'download' }),
+			expect.any(AbortSignal),
+			undefined
+		);
+		expect(fixture.review.choiceRun).not.toHaveBeenCalled();
+		expect(fixture.start).not.toHaveBeenCalled();
+	});
+
+	test('a paid recovery option is a new priced start that replays instead of buying twice', async () => {
+		const { activityId } = await stoppedAttempt();
+		const choice = { activityId, optionId: 'reroll' };
+		const { data: priced } = await paidTools.choose_paid_option(
+			{ ...choice, dryRun: true },
+			signal(),
+			'client-a'
+		);
+		expect(priced).toMatchObject({ maxGenerations: 3, quote: expect.any(String) });
+		const input = {
+			...choice,
+			expectedQuote: (priced as { quote: string }).quote,
+			requestId: (priced as { requestId: string }).requestId
+		};
+		await expect(paidTools.choose_paid_option(input, signal(), 'client-a')).rejects.toMatchObject({
+			code: 'budget'
+		});
+		expect(fixture.review.choiceRun).not.toHaveBeenCalled();
+		await approve('client-a', 3);
+		const { data: started } = await paidTools.choose_paid_option(input, signal(), 'client-a');
+		const next = (started as { activityId: string }).activityId;
+		expect(next).not.toBe(activityId);
+		await vi.waitFor(() => expect(fixture.review.choiceRun).toHaveBeenCalledOnce());
+		await expect(paidTools.choose_paid_option(input, signal(), 'client-a')).resolves.toMatchObject({
+			data: { activityId: next, repeated: true }
+		});
+		expect(fixture.review.choiceRun).toHaveBeenCalledOnce();
+		expect(fixture.review.runFreeChoice).not.toHaveBeenCalled();
+	});
+
+	test('cancels another connection’s or Studio’s live work only after the user confirms it', async () => {
+		const job = (id: string, state: JobRec['state']) =>
+			({ id, label: 'Walk move', activityScope: 'studio-walk', state }) as JobRec;
+		fixture.jobs = [job('q1', 'queued'), job('q2', 'running'), job('q3', 'done')];
+		const cancel = () =>
+			paidTools.cancel_operation({ activityId: 'studio-walk' }, signal(), 'client-a', 'Agent');
+		const declined = cancel();
+		await vi.waitFor(() => expect(visible).toMatchObject({ kind: 'irreversible' }));
+		answerApproval(visible!.id, false);
+		await expect(declined).rejects.toMatchObject({ code: 'needs_user' });
+		expect(fixture.queueCancel).not.toHaveBeenCalled();
+		const allowed = cancel();
+		await vi.waitFor(() => expect(visible).toMatchObject({ kind: 'irreversible' }));
+		answerApproval(visible!.id, true);
+		await expect(allowed).resolves.toEqual({
+			data: {
+				activityId: 'studio-walk',
+				canceled: 2,
+				providerRequestSent: true,
+				charge: SENT_CHARGE_NOTE
+			}
+		});
+		expect(fixture.queueCancel.mock.calls.map(([id]) => id)).toEqual(['q1', 'q2']);
+		// Nothing live under that id: the ordinary refusal, with no prompt.
+		fixture.jobs = [job('q3', 'done')];
+		visible = null;
+		await expect(cancel()).rejects.toMatchObject({ code: 'not_found' });
+		expect(visible).toBeNull();
+	});
+
+	test('resumes a paused queue except for a rejected key', async () => {
+		await expect(paidTools.resume_queue({}, signal())).resolves.toEqual({
+			data: { resumed: false, paused: null }
+		});
+		fixture.paused = 'auth';
+		await expect(paidTools.resume_queue({}, signal())).rejects.toMatchObject({
+			code: 'needs_user'
+		});
+		fixture.paused = 'credits';
+		await expect(paidTools.resume_queue({}, signal())).resolves.toEqual({
+			data: { resumed: true, was: 'credits' }
+		});
+		expect(fixture.resume).toHaveBeenCalledOnce();
+	});
+
 	test('keeps a reviewed stopped Move only when its body is saved and reuses the saved result', async () => {
 		const receiptStore = 'studio-paid-receipts';
 		const args = {
@@ -630,11 +797,15 @@ describe('desktop paid tools', () => {
 		const spec = { id: row.moveId, activityScope: args.activityId };
 		fixture.moving.projectId = args.characterId;
 		fixture.moving.spec = spec;
-		await expect(paidTools.keep_stopped_move(args, signal(), 'client-b')).rejects.toMatchObject({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'keep' }, signal(), 'client-b')
+		).rejects.toMatchObject({
 			code: 'not_found'
 		});
 		expect(fixture.keepMoveBody).not.toHaveBeenCalled();
-		await expect(paidTools.keep_stopped_move(args, signal(), 'client-a')).rejects.toMatchObject({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'keep' }, signal(), 'client-a')
+		).rejects.toMatchObject({
 			code: 'not_ready',
 			message: expect.stringContaining('could not confirm')
 		});
@@ -666,7 +837,9 @@ describe('desktop paid tools', () => {
 				reviewId: args.reviewId
 			});
 		});
-		await expect(paidTools.keep_stopped_move(args, signal(), 'client-a')).resolves.toMatchObject({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'keep' }, signal(), 'client-a')
+		).resolves.toMatchObject({
 			data: {
 				result: 'saved',
 				outcome: 'saved',
@@ -681,11 +854,17 @@ describe('desktop paid tools', () => {
 			expect.any(Function)
 		);
 		fixture.keepMoveBody.mockClear();
-		await expect(paidTools.keep_stopped_move(args, signal(), 'client-a')).resolves.toMatchObject({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'keep' }, signal(), 'client-a')
+		).resolves.toMatchObject({
 			data: { result: 'saved', outcome: 'saved', repeated: true }
 		});
 		await expect(
-			paidTools.keep_stopped_move({ ...args, reviewId: 'e'.repeat(64) }, signal(), 'client-a')
+			paidTools.resolve_stopped_move(
+				{ ...args, action: 'keep', reviewId: 'e'.repeat(64) },
+				signal(),
+				'client-a'
+			)
 		).resolves.toMatchObject({ data: { result: 'already_saved', keptReviewId: args.reviewId } });
 		expect(fixture.keepMoveBody).not.toHaveBeenCalled();
 		expect(fixture.start).not.toHaveBeenCalled();
@@ -795,11 +974,15 @@ describe('desktop paid tools', () => {
 			return true;
 		});
 
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).rejects.toMatchObject({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-b')
+		).rejects.toMatchObject({
 			code: 'not_found'
 		});
 		expect(fixture.dismissStoppedMove).not.toHaveBeenCalled();
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-a')).rejects.toMatchObject({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-a')
+		).rejects.toMatchObject({
 			code: 'not_ready'
 		});
 		expect(fixture.records.get(flowKey)).toEqual({ status: 'running' });
@@ -809,13 +992,15 @@ describe('desktop paid tools', () => {
 		const controller = new AbortController();
 		fixture.beforeUpdate = () => controller.abort();
 		await expect(
-			paidTools.dismiss_stopped_move(args, controller.signal, 'client-a')
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, controller.signal, 'client-a')
 		).rejects.toMatchObject({ code: 'canceled' });
 		expect(fixture.records.get(flowKey)).toEqual({ status: 'failed' });
 		expect(fixture.records.get(receiptStore)).toEqual({ walk: row });
 
 		fixture.beforeUpdate = undefined;
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-a')).resolves.toEqual({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-a')
+		).resolves.toEqual({
 			data: { ...args, dismissed: true }
 		});
 		expect(fixture.records.has(flowKey)).toBe(false);
@@ -825,7 +1010,9 @@ describe('desktop paid tools', () => {
 		const laterMove = { status: 'running', projectId: 'rig-other' };
 		fixture.records.set(flowKey, laterMove);
 		fixture.dismissStoppedMove.mockClear();
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-a')).resolves.toEqual({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-a')
+		).resolves.toEqual({
 			data: { ...args, dismissed: true, repeated: true }
 		});
 		expect(fixture.dismissStoppedMove).not.toHaveBeenCalled();
@@ -863,7 +1050,9 @@ describe('desktop paid tools', () => {
 			code: 'not_found'
 		});
 		expect(visible).toBeNull();
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).rejects.toMatchObject({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-b')
+		).rejects.toMatchObject({
 			code: 'not_found',
 			message: expect.stringContaining('request_operation_control')
 		});
@@ -894,11 +1083,15 @@ describe('desktop paid tools', () => {
 		await expect(control()).resolves.toMatchObject({ data: { control: 'already_owned' } });
 		expect(visible).toBeNull();
 
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-a')).rejects.toMatchObject({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-a')
+		).rejects.toMatchObject({
 			code: 'not_found'
 		});
 		fixture.dismissStoppedMove.mockResolvedValueOnce(true);
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).resolves.toEqual({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-b')
+		).resolves.toEqual({
 			data: { ...args, dismissed: true }
 		});
 		expect(fixture.start).not.toHaveBeenCalled();
@@ -925,7 +1118,9 @@ describe('desktop paid tools', () => {
 		fixture.stoppedSetup = { projectId: args.characterId, activityScope: args.activityId };
 		fixture.dismissStoppedSetup.mockResolvedValue(true);
 
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).rejects.toMatchObject({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-b')
+		).rejects.toMatchObject({
 			code: 'not_found',
 			next: [{ tool: 'request_operation_control', args }]
 		});
@@ -936,25 +1131,27 @@ describe('desktop paid tools', () => {
 			data: {
 				control: 'granted',
 				holdsCharacter: true,
-				nextAction: expect.stringContaining('dismiss_stopped_move')
+				nextAction: expect.stringContaining('resolve_stopped_move action dismiss')
 			}
 		});
 
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).resolves.toMatchObject(
-			{
-				data: {
-					...args,
-					dismissed: true,
-					nextAction: expect.stringContaining('setup_character_rig')
-				}
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-b')
+		).resolves.toMatchObject({
+			data: {
+				...args,
+				dismissed: true,
+				nextAction: expect.stringContaining('setup_character_rig')
 			}
-		);
+		});
 		expect(fixture.dismissStoppedSetup).toHaveBeenCalledWith(args.characterId, args.activityId);
 		expect(fixture.records.get(receiptStore)).toMatchObject({
 			setup: { owner: await sha256('client-b'), dismissedStoppedMove: true }
 		});
 		fixture.dismissStoppedSetup.mockClear();
-		await expect(paidTools.dismiss_stopped_move(args, signal(), 'client-b')).resolves.toEqual({
+		await expect(
+			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-b')
+		).resolves.toEqual({
 			data: { ...args, dismissed: true, repeated: true }
 		});
 		expect(fixture.dismissStoppedSetup).not.toHaveBeenCalled();
@@ -1191,8 +1388,13 @@ describe('desktop paid tools', () => {
 				}
 			};
 			try {
-				await expect(cancel('client-b')).rejects.toMatchObject({ code: 'not_found' });
+				// Another connection's live work stops only if the user confirms it; declined, nothing changes.
+				const refused = cancel('client-b');
+				await vi.waitFor(() => expect(visible).toMatchObject({ kind: 'irreversible' }));
+				answerApproval(visible!.id, false);
+				await expect(refused).rejects.toMatchObject({ code: 'needs_user' });
 				expect(fixture.cancelScope).not.toHaveBeenCalled();
+				expect(fixture.queueCancel).not.toHaveBeenCalled();
 				fixture.cancelQueuedScope.mockRejectedValueOnce(new Error('Queue save failed'));
 				await expect(cancel()).rejects.toMatchObject({ code: 'busy' });
 				expect((await start('client-a')).data).not.toHaveProperty('remainingSubmissionsStopped');
@@ -2116,7 +2318,11 @@ describe('desktop paid tools', () => {
 		fixture.jobs = [worked, replaced, unattributed, get, other, lost];
 		await expect(review({}, 'client-b')).rejects.toMatchObject({ code: 'not_found' });
 		await expect(
-			paidTools.keep_stopped_move({ ...args, reviewId: 'a'.repeat(64) }, signal(), 'client-a')
+			paidTools.resolve_stopped_move(
+				{ ...args, action: 'keep', reviewId: 'a'.repeat(64) },
+				signal(),
+				'client-a'
+			)
 		).rejects.toMatchObject({ code: 'not_found' });
 		await expect(review({ direction: 'east' })).rejects.toMatchObject({ code: 'not_found' });
 		await expect(review({ direction: 'south', frameOffset: 0 })).rejects.toMatchObject({

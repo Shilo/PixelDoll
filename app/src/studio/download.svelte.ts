@@ -469,6 +469,18 @@ export async function downloadOriginalGenerations() {
 	}
 }
 
+/** The ZIP downloadPaidResults saves; AI apps save the same file through the save picker. */
+export async function paidResultsArchive(recordIds: readonly string[], label: string) {
+	const [{ paidResultsZip }, { zip }, { queue }, db] = await Promise.all([
+		lazy(() => import('../lib/pixellab/paid-results.ts')),
+		lazy(() => import('../lib/store/zip.ts')),
+		lazy(() => import('../lib/pixellab/queue.ts')),
+		lazy(() => import('../lib/store/db.ts'))
+	]);
+	const records = queue.snapshot().jobs.filter((r) => recordIds.includes(r.id));
+	const entries = await paidResultsZip(records, (sha) => db.getBlob(sha));
+	return { bytes: await zip(entries), filename: downloadFilename([label], '-paid-results.zip') };
+}
 /** The raw results of paid requests a flow could not finish with, as PixelLab returned them, with their sanitized requests. */
 export async function downloadPaidResults(recordIds: readonly string[], label: string) {
 	const key = `paid:${recordIds.join(',')}`;
@@ -476,15 +488,8 @@ export async function downloadPaidResults(recordIds: readonly string[], label: s
 	pending.add(key);
 	toast(message('download.preparing', { label }), { pending: true });
 	try {
-		const [{ paidResultsZip }, { zip }, { queue }, db] = await Promise.all([
-			lazy(() => import('../lib/pixellab/paid-results.ts')),
-			lazy(() => import('../lib/store/zip.ts')),
-			lazy(() => import('../lib/pixellab/queue.ts')),
-			lazy(() => import('../lib/store/db.ts'))
-		]);
-		const records = queue.snapshot().jobs.filter((r) => recordIds.includes(r.id));
-		const entries = await paidResultsZip(records, (sha) => db.getBlob(sha));
-		saveZip(await zip(entries), downloadFilename([label], '-paid-results.zip'));
+		const { bytes, filename } = await paidResultsArchive(recordIds, label);
+		saveZip(bytes, filename);
 		toast(message('download.paidStarted'));
 	} catch (e) {
 		downloadFailed('paid', label, e);

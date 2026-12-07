@@ -4554,6 +4554,7 @@
 			"deleteForever": "Supprimer « {name} » de la corbeille de cet appareil",
 			"deleteForeverCharacter": "Supprimer le personnage « {name} » de la corbeille de cet appareil, avec tout le reste de ce personnage dans la corbeille"
 		},
+		"cancelWork": "Annuler « {work} » dans l’activité. Les requêtes déjà envoyées peuvent quand même être facturées.",
 		"requestFrom": "Demande envoyée par {app}",
 		"genericRequester": "une application d’IA",
 		"artifactSaveTitle": "Enregistrer ce fichier ?",
@@ -4573,7 +4574,8 @@
 			"variation": "Prévisualiser les variantes de « {item} » dans l’emplacement {slot} de « {character} »",
 			"finishVariation": "Finaliser l’essai « {candidate} » dans l’emplacement {slot} de « {character} »",
 			"state": "Générer l’état « {state} » de « {character} »",
-			"stateFit": "Mesurer les articulations de l’état « {state} » de « {character} »"
+			"stateFit": "Mesurer les articulations de l’état « {state} » de « {character} »",
+			"paidOption": "{option} pour « {name} »"
 		},
 		"approve": "Autoriser {gens}",
 		"generations": {

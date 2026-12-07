@@ -4562,6 +4562,7 @@
 			"deleteForever": "Excluir “{name}” da lixeira deste dispositivo",
 			"deleteForeverCharacter": "Excluir o personagem “{name}” da lixeira deste dispositivo, com todo o resto dele na lixeira"
 		},
+		"cancelWork": "Cancelar “{work}” em Atividade. Solicitações já enviadas ainda podem ser cobradas.",
 		"requestFrom": "Solicitação de {app}",
 		"genericRequester": "um aplicativo de IA",
 		"artifactSaveTitle": "Salvar este arquivo?",
@@ -4581,7 +4582,8 @@
 			"variation": "Pré-visualizar variações de “{item}” no espaço {slot} de “{character}”",
 			"finishVariation": "Finalizar a opção experimentada “{candidate}” no espaço {slot} de “{character}”",
 			"state": "Gerar o estado “{state}” de “{character}”",
-			"stateFit": "Medir as articulações do estado “{state}” de “{character}”"
+			"stateFit": "Medir as articulações do estado “{state}” de “{character}”",
+			"paidOption": "{option} para “{name}”"
 		},
 		"approve": "Aprovar {gens}",
 		"generations": {

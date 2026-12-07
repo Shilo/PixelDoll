@@ -2917,9 +2917,27 @@
 				},
 				"prompt": {
 					"type": "string",
-					"description": "The pose or expression to draw, in plain words. Pixen takes up to 500 characters.",
-					"minLength": 1,
+					"description": "The pose or expression to draw, in plain words. Pixen takes up to 500 characters. Optional with referenceZip.",
 					"maxLength": 2000
+				},
+				"referenceZip": {
+					"type": "object",
+					"description": "Optional pose reference (not for Pixen; Pro Flash then ignores the prompt). Place a ZIP containing only reference.png (up to 8 MB) in the desktop approved intake folder. Use the same lowercase archive checksum in the dry run and paid start.",
+					"required": ["fileName", "archiveSha256"],
+					"properties": {
+						"fileName": {
+							"type": "string",
+							"description": "ZIP file name in the approved intake folder.",
+							"maxLength": 255
+						},
+						"archiveSha256": {
+							"type": "string",
+							"description": "Lowercase SHA-256 of the ZIP.",
+							"minLength": 64,
+							"maxLength": 64
+						}
+					},
+					"additionalProperties": false
 				},
 				"model": {
 					"type": "string",
@@ -2955,7 +2973,7 @@
 					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				}
 			},
-			"required": ["characterId", "name", "prompt"],
+			"required": ["characterId", "name"],
 			"additionalProperties": false
 		},
 		"annotations": {
@@ -3027,6 +3045,14 @@
 					"description": "candidateId from review_state.",
 					"minLength": 64,
 					"maxLength": 200
+				},
+				"withoutViews": {
+					"type": "boolean",
+					"description": "Required when review_state reports savesWithoutViews: save without the facings that could still come back."
+				},
+				"grounded": {
+					"type": "boolean",
+					"description": "Default true. False keeps PixelLab's placement for regrounded facings, e.g. for a jump."
 				}
 			},
 			"required": ["characterId", "stateId", "candidateId"],
@@ -3308,13 +3334,13 @@
 	{
 		"name": "cancel_operation",
 		"title": "Stop paid submissions",
-		"description": "Use the Activity ID to stop unsent paid requests from this connection's operation. After a provider request starts, remainingSubmissionsStopped confirms the saved stop while submitted jobs, results, and charges remain in get_activity. If the operation already used cached provider work and has sent no request of its own, this tool refuses the stop. Repeating a confirmed stop returns the same result. Use get_activity to check pending work and charges.",
+		"description": "Use the Activity ID to stop unsent paid requests from this connection's operation. After a provider request starts, remainingSubmissionsStopped confirms the saved stop while submitted jobs, results, and charges remain in get_activity. If the operation already used cached provider work and has sent no request of its own, this tool refuses the stop. Repeating a confirmed stop returns the same result. Work another connection or Studio started stops only after the user confirms it in PixelDoll; requests already sent may still charge. Use get_activity to check pending work and charges.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
 				"activityId": {
 					"type": "string",
-					"description": "activityId from get_activity or the start.",
+					"description": "activityId or queue id from get_activity or the start.",
 					"minLength": 1,
 					"maxLength": 200
 				}
@@ -3323,41 +3349,13 @@
 			"additionalProperties": false
 		},
 		"annotations": {
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
-			"destructiveHint": true,
-			"idempotentHint": true,
-			"openWorldHint": false
-		}
-	},
-	{
-		"name": "dismiss_stopped_move",
-		"title": "Dismiss stopped Move or setup work",
-		"description": "Dismiss a stopped Move, equipment run or rig setup started by this connection. A stopped rig setup holds its character (move reviews and new setups are refused) until it is dismissed; then price setup_character_rig again. Use its activityId and characterId from get_activity. Keeps saved results and the paid receipt. Works while late jobs still run: they keep running and their receipts stay in get_activity. Requires no repair review or queued Moves. Repeating a confirmed dismissal returns its result. This action sends no provider requests.",
-		"inputSchema": {
-			"type": "object",
-			"properties": {
-				"activityId": {
-					"type": "string",
-					"description": "activityId from get_activity or the start.",
-					"minLength": 1,
-					"maxLength": 200
-				},
-				"characterId": {
-					"type": "string",
-					"description": "Character id from get_activity.",
-					"minLength": 1,
-					"maxLength": 200
-				}
-			},
-			"required": ["activityId", "characterId"],
-			"additionalProperties": false
-		},
-		"annotations": {
-			"readOnlyHint": false,
-			"consequentialHint": true,
-			"untrustedContentHint": false,
 			"destructiveHint": true,
 			"idempotentHint": true,
 			"openWorldHint": false
@@ -3446,43 +3444,6 @@
 			"consequentialHint": false,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": false
-		}
-	},
-	{
-		"name": "keep_stopped_move",
-		"title": "Save cached Move body",
-		"description": "Save eligible cached body frames from a stopped Move owned by this connection. Review the frames first, then pass their reviewId. Replacing a body clears fitted equipment on the affected facings. This action sends no provider requests. If the operation already saved a body, the result reports already_saved.",
-		"inputSchema": {
-			"type": "object",
-			"properties": {
-				"activityId": {
-					"type": "string",
-					"description": "activityId from get_activity or the start.",
-					"minLength": 1,
-					"maxLength": 200
-				},
-				"characterId": {
-					"type": "string",
-					"description": "Character id from get_activity.",
-					"minLength": 1,
-					"maxLength": 200
-				},
-				"reviewId": {
-					"type": "string",
-					"description": "reviewId from review_stopped_move.",
-					"minLength": 64,
-					"maxLength": 200
-				}
-			},
-			"required": ["activityId", "characterId", "reviewId"],
-			"additionalProperties": false
-		},
-		"annotations": {
-			"readOnlyHint": false,
-			"consequentialHint": true,
-			"untrustedContentHint": true,
-			"destructiveHint": true,
 			"openWorldHint": false
 		}
 	},
@@ -3831,6 +3792,175 @@
 			"consequentialHint": true,
 			"untrustedContentHint": false,
 			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "resume_queue",
+		"title": "Resume the queue",
+		"description": "Resume a paused generation queue, as Activity's Resume does, when get_activity reports it paused for credits, offline or storage. Queued requests it held back are sent; they were approved when queued. A rejected key needs the user to reconnect. Resuming an unpaused queue returns resumed false.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"idempotentHint": true,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "resolve_stopped_move",
+		"title": "Resolve stopped Move work",
+		"description": "Free ways on for a stopped Move, equipment run or rig setup started by this connection; none sends a provider request. keep saves the cached body frames you reviewed with review_stopped_move (pass its reviewId); replacing a body clears fitted equipment on the affected facings. reuse_saved_frames continues a stopped equipment run from the item frames it already saved. dismiss closes the run and keeps saved results and the paid receipt; a stopped rig setup holds its character until dismissed. Requires no repair review or queued Moves. Repeating a confirmed action returns its result. Paid ways on are in review_paid_attempt.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"activityId": {
+					"type": "string",
+					"description": "activityId from get_activity or the start.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"characterId": {
+					"type": "string",
+					"description": "Character id from get_activity.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"action": {
+					"type": "string",
+					"enum": ["keep", "reuse_saved_frames", "dismiss"],
+					"description": "What to do, as the tool description explains."
+				},
+				"reviewId": {
+					"type": "string",
+					"description": "keep only: reviewId from review_stopped_move.",
+					"minLength": 64,
+					"maxLength": 200
+				}
+			},
+			"required": ["activityId", "characterId", "action"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"idempotentHint": true,
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "review_paid_attempt",
+		"title": "Review a paid attempt",
+		"description": "Review a failed or stopped character, item, Move or equipment start by this connection, as Studio shows it: what was paid, the views with evidence images, and the ways on. Each option lists its generations and whether it is paid. Free options and download run with choose_paid_option directly; paid ones are priced through it. Sends no provider requests.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"activityId": {
+					"type": "string",
+					"description": "activityId from get_activity or the start.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["activityId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "choose_paid_option",
+		"title": "Choose a paid attempt option",
+		"description": "Run an option from review_paid_attempt. A free option (generations 0) or download runs at once and reuses what was already paid. A paid option (a retry or re-roll) is a new paid start: run dryRun, then request_budget, then start with expectedQuote and the requestId the dry run returned, then get_activity until the outcome settles. download saves the paid results as PixelLab returned them in a ZIP; use picker only when the user asks to choose a location.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"activityId": {
+					"type": "string",
+					"description": "activityId from get_activity or the start.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"optionId": {
+					"type": "string",
+					"description": "Option id from review_paid_attempt.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"dryRun": {
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+				},
+				"expectedQuote": {
+					"type": "string",
+					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
+					"minLength": 64,
+					"maxLength": 64
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				},
+				"delivery": {
+					"type": "string",
+					"enum": ["download", "picker"],
+					"description": "download option only (default download)."
+				}
+			},
+			"required": ["activityId", "optionId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"desktop": {
+				"timeout": "pickerDelivery",
+				"clientName": true
+			},
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "discard_failed_create",
+		"title": "Discard a failed character",
+		"description": "Discard a failed character creation started by this connection, as Studio's Discard does. Its paid receipt stays in get_activity. Sends no provider requests; repeating it returns repeated true.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"activityId": {
+					"type": "string",
+					"description": "activityId from get_activity or the start.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"required": ["activityId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"idempotentHint": true,
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
 			"openWorldHint": false
 		}
 	}

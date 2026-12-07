@@ -189,23 +189,81 @@ test('a stopped Move points to clearing it instead of a re-price that admission 
 	const steps = nextSteps('get_activity', {}, stoppedWork(true) as Json, all);
 	expect(tools(steps)).not.toContain('add_move');
 	expect(tools(steps)).not.toContain('pose_equipment');
-	expect(steps.filter(({ tool }) => tool === 'review_stopped_move')).toEqual([
+	expect(steps.filter(({ tool }) => tool === 'review_paid_attempt')).toEqual([
 		expect.objectContaining({
-			args: { activityId: 'paid:1', characterId: 'rig-1' },
-			why: expect.stringMatching(/keep_stopped_move.*dismiss_stopped_move.*late jobs/)
+			args: { activityId: 'paid:1' },
+			why: expect.stringMatching(
+				/choose_paid_option.*resolve_stopped_move keep or dismiss.*late jobs/
+			)
 		})
 	]);
-	// Without the dismiss tool, the admission's own action is the way out.
+	// Without the review tool, the admission's own action is the way out.
 	const studio = nextSteps(
 		'get_activity',
 		{},
 		stoppedWork(true) as Json,
-		(tool) => tool !== 'dismiss_stopped_move'
+		(tool) => tool !== 'review_paid_attempt'
 	);
 	expect(studio).toContainEqual(
 		expect.objectContaining({ tool: 'get_activity', why: expect.stringContaining('Ask the user.') })
 	);
 	expect(tools(studio)).not.toContain('add_move');
+});
+
+test('a failed paid creation or item leads to its paid review, whose options are priced or run free', () => {
+	for (const kind of ['character', 'item'] as const)
+		expect(
+			nextSteps('get_activity', {}, { agentWork: [receipt({ kind, outcome: 'failed' })] }, all)[0]
+		).toMatchObject({ tool: 'review_paid_attempt', args: { activityId: 'paid:1' } });
+	// Without the review tool, the receipt is priced again as before.
+	expect(
+		tools(
+			nextSteps(
+				'get_activity',
+				{},
+				{ agentWork: [receipt({ kind: 'character', outcome: 'failed' })] },
+				(tool) => tool !== 'review_paid_attempt'
+			)
+		)
+	).toContain('create_character');
+	const options = [
+		{ id: 'finish', generations: 0, paid: false },
+		{ id: 'retry', generations: 4, paid: true }
+	];
+	expect(
+		nextSteps(
+			'review_paid_attempt',
+			{ activityId: 'paid:1' },
+			{ activityId: 'paid:1', kind: 'character', options },
+			all
+		)
+	).toEqual([
+		expect.objectContaining({
+			tool: 'choose_paid_option',
+			args: { activityId: 'paid:1', optionId: 'finish' }
+		}),
+		expect.objectContaining({
+			tool: 'choose_paid_option',
+			args: { activityId: 'paid:1', optionId: 'retry', dryRun: true }
+		}),
+		expect.objectContaining({ tool: 'discard_failed_create', args: { activityId: 'paid:1' } })
+	]);
+	// A paid option's dry run leads on like any paid start; a download has nothing to follow.
+	const priced = nextSteps(
+		'choose_paid_option',
+		{ activityId: 'paid:1', optionId: 'retry', dryRun: true },
+		{ started: false, dryRun: true, maxGenerations: 3, quote: 'q'.repeat(64), requestId: 'r' },
+		all
+	);
+	expect(tools(priced)).toContain('request_budget');
+	expect(
+		nextSteps(
+			'choose_paid_option',
+			{ activityId: 'paid:1', optionId: 'download' },
+			{ activityId: 'paid:1', delivery: 'started' },
+			all
+		)
+	).toEqual([]);
 });
 
 test('a failed setup that still holds its character points to dismissing it, not a refused re-price', () => {
@@ -218,8 +276,8 @@ test('a failed setup that still holds its character points to dismissing it, not
 	expect(tools(steps)).not.toContain('setup_character_rig');
 	expect(steps).toContainEqual(
 		expect.objectContaining({
-			tool: 'dismiss_stopped_move',
-			args: { activityId: 'paid:1', characterId: 'rig-1' },
+			tool: 'resolve_stopped_move',
+			args: { activityId: 'paid:1', characterId: 'rig-1', action: 'dismiss' },
 			why: expect.stringContaining('18 valid joints')
 		})
 	);
@@ -257,11 +315,8 @@ test('failed work is priced again with what its receipt knows, and stopped forei
 			args: { characterId: 'rig-1', dryRun: true },
 			why: expect.stringContaining('slot and prompt')
 		}),
-		expect.objectContaining({
-			tool: 'create_character',
-			args: { dryRun: true },
-			why: expect.stringContaining('details')
-		})
+		// A failed creation has a paid review first: its results may be reused for free.
+		expect.objectContaining({ tool: 'review_paid_attempt', args: { activityId: 'paid:1' } })
 	]);
 	const foreign = {
 		agentWork: [

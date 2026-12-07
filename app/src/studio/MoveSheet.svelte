@@ -84,6 +84,8 @@
 		reservedMove,
 		reviewMoveRecovery,
 		reviewMoveResults,
+		moveStartChanged,
+		savedItemFramesUsable,
 		movePreflightWarnings,
 		moveStartUploads,
 		skeletonMoveReview,
@@ -125,12 +127,12 @@
 		queueMoves,
 		keepMoveBody,
 		matchMoveBodyColors,
+		continueStoppedMove,
 		retryMoveMeasurements,
 		resolveRepairReview,
 		dismissMove,
 		frameEditsBlocked,
 		duringCharacterEdit,
-		adjustCharacter,
 		makeRoomFor,
 		toast,
 		openProject,
@@ -1054,31 +1056,7 @@
 	const redrawing = $derived(sheetRedraw || maskedRedraw);
 	// Only a failed attempt has saved frames to recover; a finished or accepted one is already saved.
 	const savedItemFrames = $derived(
-		!!moving.error &&
-			!moving.done &&
-			!!moving.spec &&
-			!!moving.spec.itemsOnly &&
-			!moving.spec.replace &&
-			(moving.spec.itemMethod === 'grid' || moving.spec.itemMethod === 'sheet'
-				? !!moving.spec.itemReview &&
-					!(
-						[
-							'itemRoute.errors.invalidItemGridSheet',
-							'itemRoute.errors.invalidItemGridLayout',
-							'itemRoute.errors.savedFramesUnavailable',
-							'itemRoute.errors.itemSheetChanged',
-							'itemRoute.errors.itemSheetNoView'
-						] as const
-					).some((key) => key === errorKey(moving.error)) &&
-					$queue.jobs.some(
-						(job) =>
-							job.activityScope === moving.spec?.activityScope &&
-							job.endpoint === (sheetRedraw ? '/edit-images-v2' : '/inpaint-v3') &&
-							job.state === 'done'
-					)
-				: !moving.spec.itemReview &&
-					(errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflict' ||
-						errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflictAlso'))
+		!!moving.error && !moving.done && savedItemFramesUsable(moving.spec, moving.error, $queue.jobs)
 	);
 	const repriceItemRetry = (spec: MoveSpec) =>
 		spec.itemsOnly && (!spec.itemMethod || spec.itemMethod === 'grid');
@@ -1240,10 +1218,7 @@
 	const hasFrameRecovery = $derived(
 		!!(savedItemFrames && !recoveryAccess.error) || !!(recovery || colorRepair || keep)
 	);
-	const changeStart = $derived(
-		errorKey(moving.error) === 'moveSheet.referencePoseInvalid' ||
-			errorKey(moving.error) === 'moveSheet.startFrom.changed'
-	);
+	const changeStart = $derived(moveStartChanged(moving.error));
 	const visiblePaidReview = $derived(
 		paid && changeStart ? { ...paid, options: paid.options.filter((option) => !option.paid) } : paid
 	);
@@ -1364,24 +1339,10 @@
 		const go = () => {
 			if (!stillStopped()) return reopen();
 			ui.sheet = 'move';
-			void (async () => {
-				if (change) {
-					try {
-						await adjustCharacter(projectId, change, {
-							stoppedMove: true,
-							quiet: true,
-							expect: reviewed,
-							continuing: spec
-						});
-					} catch (error) {
-						// Changed since this review (another tab): the planned change and its price no longer apply.
-						showChangedRecovery(error);
-						return;
-					}
-					if (!stillStopped()) return reopen();
-				}
-				await startMove(projectId, spec);
-			})();
+			// A change since this review (another tab) means the planned frame change and its price no longer apply.
+			void continueStoppedMove(projectId, spec, stillStopped, change, reviewed).catch((error) =>
+				errorKey(error) === 'moveSheet.checkpoint.changed' ? reopen() : showChangedRecovery(error)
+			);
 		};
 		if (option.paid) withKey(go, 0, generationPurchase(jobName(spec), option.gens));
 		else go();

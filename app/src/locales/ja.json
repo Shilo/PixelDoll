@@ -4439,6 +4439,7 @@
 			"deleteForever": "この端末のゴミ箱から「{name}」を完全に削除",
 			"deleteForeverCharacter": "この端末のゴミ箱からキャラクター「{name}」と、ゴミ箱にあるその他のものをすべて完全に削除"
 		},
+		"cancelWork": "アクティビティの「{work}」をキャンセルします。送信済みのリクエストは課金されることがあります。",
 		"requestFrom": "リクエスト元：{app}",
 		"genericRequester": "AI アプリ",
 		"artifactSaveTitle": "このファイルを保存しますか？",
@@ -4458,7 +4459,8 @@
 			"variation": "「{character}」の装備スロット「{slot}」用に「{item}」のバリエーションを試着",
 			"finishVariation": "「{character}」の装備スロット「{slot}」で試着した「{candidate}」を仕上げる",
 			"state": "「{character}」のステート「{state}」を生成",
-			"stateFit": "「{character}」のステート「{state}」の関節を計測"
+			"stateFit": "「{character}」のステート「{state}」の関節を計測",
+			"paidOption": "「{name}」の{option}"
 		},
 		"approve": "{gens}を承認",
 		"generations": {
