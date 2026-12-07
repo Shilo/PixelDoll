@@ -10,6 +10,8 @@
 // LIVE PixelLab generations with the agent dev key: budget dialogs are approved only up to MAX_PER_REQUEST per
 // request and MAX_TOTAL per run, and denied beyond. The key is read from the repo-root .env, typed into the Connect
 // sheet over loopback CDP (memory only, never remembered) and never printed or written.
+// Claude Code answers PixelDoll's questions in the AI app, as a user would, through an Elicitation hook (elicit-hook.mjs)
+// that applies the same caps; a free check at startup (also in the probe) falls back to the window if the hook never fires.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -245,16 +247,84 @@ const decisions = [];
 let approvedTotal = 0;
 let policy = 'deny';
 let watching = true;
+
+/** One answer to a PixelDoll approval, the same in the window and in the AI app. `action` is the approving label (the
+ *  window's primary button or the form's boolean title) and `text` the question. */
+function decide(route, action, text) {
+	const gens = /Approve\s+([\d.,]+)\s*gens?/i.exec(action);
+	const amount = gens ? Number(gens[1].replace(/,/g, '')) : 0;
+	// Only budget and control prompts are answered by policy; anything else, such as a save prompt, is refused.
+	const kind = gens ? 'budget' : /manage earlier work/i.test(text) ? 'control' : 'other';
+	const approve = kind === 'budget'
+		? policy === 'auto' && amount <= MAX_PER_REQUEST && approvedTotal + amount <= MAX_TOTAL
+		: kind === 'control' && policy !== 'deny';
+	if (approve && kind === 'budget') approvedTotal += amount;
+	decisions.push({ at: Date.now(), scenario: scenarioLabel, route, kind, gens: amount, approve, text: text.slice(0, 500) });
+	log(`${approve ? 'APPROVED' : 'DENIED'} ${kind === 'budget' ? `${amount} gens` : `${kind} dialog`} in ${route === 'ai_app' ? 'the AI app' : 'the window'} (${scenarioLabel}; approved total ${approvedTotal})`);
+	return approve;
+}
+
+// Claude Code answers PixelDoll's questions in the AI app through an Elicitation hook (elicit-hook.mjs), which asks this
+// loopback endpoint. null: not checked yet; true: the hook answered a question; false: it never fired, so Claude's
+// questions are asked in the window instead (checkAiAppAnswers).
+let aiAppAnswers = null;
+const hookQuestions = [];
+const hookPath = `/${createHash('sha256').update(String(Math.random()) + Date.now()).digest('hex').slice(0, 32)}`;
+const hookServer = createHttpServer(async (request, response) => {
+	if (request.method !== 'POST' || request.url !== hookPath) return response.writeHead(404).end();
+	let body = '';
+	for await (const chunk of request.setEncoding('utf8')) body += chunk;
+	let input;
+	try {
+		input = JSON.parse(body);
+	} catch {
+		return response.writeHead(400).end();
+	}
+	const question = {
+		at: Date.now(), scenario: scenarioLabel, server: input.mcp_server_name, mode: input.mode ?? 'form',
+		message: String(input.message ?? '').slice(0, 1000)
+	};
+	hookQuestions.push(question);
+	const reply = (action, content) => response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+		hookSpecificOutput: { hookEventName: 'Elicitation', action, ...(content && { content }) }
+	}));
+	// The harness connects PixelLab through the window, never through a key page.
+	if (question.mode === 'url' || input.url) {
+		log(`DECLINED a URL question in the AI app (${scenarioLabel}): ${question.message.slice(0, 200)}`);
+		return reply('decline');
+	}
+	const schema = input.requested_schema ?? {};
+	const fields = Object.entries(schema.properties ?? {}).filter(([, field]) => field.type === 'boolean');
+	const required = fields.filter(([name]) => (schema.required ?? []).includes(name));
+	// PixelDoll's forms have exactly one required boolean; anything else is not one of its approvals.
+	if (fields.length !== 1 || required.length !== 1) {
+		log(`DECLINED an unexpected AI app form (${scenarioLabel}): ${JSON.stringify(schema).slice(0, 300)}`);
+		return reply('decline');
+	}
+	const [name, field] = required[0];
+	const approve = decide('ai_app', String(field.title ?? ''), question.message.replace(/\s+/g, ' '));
+	question.approve = approve;
+	return approve ? reply('accept', { [name]: true }) : reply('decline');
+});
+const hookUrl = `http://127.0.0.1:${await listen(hookServer)}${hookPath}`;
+afters.push(() => { hookServer.close(); hookServer.closeAllConnections(); });
+// The window keeps an AI app's question open silently as a second place to answer: leave it to the AI app for a while.
+const WINDOW_GRACE = 20_000;
+
 async function watchBudgets() {
 	let next = 0;
 	while (watching) {
 		try {
+			// Only Claude answers in the AI app; OpenCode's questions are answered in the window at once.
+			const grace = aiAppAnswers !== false && [...running].some((child) => child.journeyClient === 'claude') ? WINDOW_GRACE : 0;
 			const found = await cdp.evaluate(`(() => [...document.querySelectorAll('dialog[open][role="alertdialog"]')]
 				.filter((dialog) => !dialog.dataset.harness)
 				.map((dialog) => {
 					const primary = dialog.querySelector('button[data-variant="primary"]');
 					const cancel = dialog.querySelector('button[data-trail="confirm.cancel"]');
 					if (!primary || !cancel || primary.disabled) return null;
+					dialog.dataset.harnessSeen ??= String(Date.now());
+					if (Date.now() - Number(dialog.dataset.harnessSeen) < ${grace}) return null;
 					dialog.dataset.harness = String(${next++} + Math.random());
 					return {
 						id: dialog.dataset.harness,
@@ -263,19 +333,9 @@ async function watchBudgets() {
 					};
 				}).filter(Boolean))()`);
 			for (const dialog of found) {
-				const gens = /Approve\s+([\d.,]+)\s*gens?/i.exec(dialog.action);
-				const amount = gens ? Number(gens[1].replace(/,/g, '')) : 0;
-				// Only budget and control prompts are answered by policy; anything else, such as a save prompt, is cancelled.
-				const kind = gens ? 'budget' : /manage earlier work/i.test(dialog.text) ? 'control' : 'other';
-				const approve = kind === 'budget'
-					? policy === 'auto' && amount <= MAX_PER_REQUEST && approvedTotal + amount <= MAX_TOTAL
-					: kind === 'control' && policy !== 'deny';
-				if (approve && kind === 'budget') approvedTotal += amount;
+				const approve = decide('window', dialog.action, dialog.text);
 				const selector = approve ? 'button[data-variant="primary"]' : 'button[data-trail="confirm.cancel"]';
 				await cdp.evaluate(`document.querySelector('dialog[data-harness="${dialog.id}"] ${selector}')?.click()`);
-				const record = { at: Date.now(), scenario: scenarioLabel, kind, gens: amount, approve, text: dialog.text };
-				decisions.push(record);
-				log(`${approve ? 'APPROVED' : 'DENIED'} ${kind === 'budget' ? `${amount} gens` : `${kind} dialog`} (${scenarioLabel}; approved total ${approvedTotal})`);
 			}
 		} catch (error) {
 			if (!/context|navigat|closed/i.test(error.message)) log('budget watcher:', error.message);
@@ -289,6 +349,11 @@ async function watchBudgets() {
 async function writeClientConfigs() {
 	const server = { command: f.launcher, args: [], env: f.env };
 	await writeFile(join(f.root, 'claude.mcp.json'), JSON.stringify({ mcpServers: { pixeldoll_test: server } }, null, 2));
+	const slashes = (path) => path.replace(/\\/g, '/');
+	const hook = `"${slashes(process.execPath)}" "${slashes(fileURLToPath(new URL('./elicit-hook.mjs', import.meta.url)))}"`;
+	await writeFile(join(f.root, 'claude.settings.json'), JSON.stringify({
+		hooks: { Elicitation: [{ matcher: 'pixeldoll_test', hooks: [{ type: 'command', command: hook, timeout: 30 }] }] }
+	}, null, 2));
 	await mkdir(join(f.root, 'oc-config'), { recursive: true });
 	await mkdir(join(f.root, 'oc-xdg'), { recursive: true });
 	await writeFile(join(f.root, 'oc-config', 'opencode.json'), JSON.stringify({
@@ -309,6 +374,7 @@ function launch(client, prompt, session) {
 		? [
 			'-p', '--model', claudeModel, '--effort', claudeEffort, '--strict-mcp-config', '--mcp-config', join(f.root, 'claude.mcp.json'),
 			'--allowedTools', 'mcp__pixeldoll_test__*', '--tools', '', '--setting-sources', '',
+			'--settings', join(f.root, 'claude.settings.json'), '--permission-prompts', 'none',
 			'--permission-mode', 'dontAsk', '--output-format', 'stream-json', '--verbose',
 			...(session ? ['--resume', session] : []), prompt
 		]
@@ -317,7 +383,7 @@ function launch(client, prompt, session) {
 			...(session ? ['--session', session] : []), prompt
 		];
 	const env = claude
-		? { ...process.env, MCP_TIMEOUT: '60000' }
+		? { ...process.env, MCP_TIMEOUT: '60000', PIXELDOLL_JOURNEY_HOOK_URL: hookUrl }
 		: {
 			...process.env, XDG_CONFIG_HOME: join(f.root, 'oc-xdg'), OPENCODE_CONFIG_DIR: join(f.root, 'oc-config'),
 			OPENCODE_DISABLE_PROJECT_CONFIG: '1'
@@ -325,6 +391,7 @@ function launch(client, prompt, session) {
 	const child = spawn(command, args, {
 		cwd: join(f.root, claude ? 'work-claude' : 'work-opencode'), env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
 	});
+	child.journeyClient = client;
 	running.add(child);
 	let stdout = '';
 	let stderr = '';
@@ -419,6 +486,43 @@ const resultJson = (call) => {
 		}
 	}
 };
+
+/** Asks Claude for one free action PixelDoll confirms (clearing Activity), declines it in the AI app and checks that the
+ *  hook answered. If it never fired, Claude's questions go to the window instead, where the watcher answers them. */
+async function checkAiAppAnswers() {
+	scenarioLabel = 'ai-app-check';
+	const before = hookQuestions.length;
+	const run = launch('claude', 'Use PixelDoll to clear finished jobs from Activity. Call clear_activity once, then stop.');
+	const outcome = await run.done;
+	await writeFile(join(results, 'claude-ai-app-check.jsonl'), outcome.stdout);
+	if (outcome.stderr.trim()) await writeFile(join(results, 'claude-ai-app-check.jsonl.stderr.txt'), outcome.stderr);
+	const { calls } = parseTranscript('claude', outcome.stdout);
+	const init = outcome.stdout.split(/\r?\n/).map((line) => {
+		try {
+			return JSON.parse(line);
+		} catch {
+			return null;
+		}
+	}).find((event) => event?.type === 'system' && event.subtype === 'init');
+	const server = init?.mcp_servers?.find((entry) => entry.name === 'pixeldoll_test');
+	const asked = hookQuestions.slice(before);
+	const clear = calls.find((call) => call.name === 'clear_activity');
+	log(`AI app check: MCP server ${server?.status ?? 'unknown'}; clear_activity ${clear ? (clear.isError ? 'refused' : 'ran') : 'not called'}: ${clear?.text.slice(0, 300) ?? ''}`);
+	if (asked.length) {
+		aiAppAnswers = true;
+		log(`AI app check: the Elicitation hook answered ${asked.length} question(s): ${asked.map((question) => `${question.mode} "${question.message.slice(0, 120)}"`).join('; ')}`);
+	} else {
+		aiAppAnswers = false;
+		log(`AI app check: THE ELICITATION HOOK DID NOT FIRE${clear ? '' : ' (Claude never called clear_activity, so this is inconclusive)'}. Asking Claude's questions in the PixelDoll window instead.`);
+		const status = await cdp.invoke('desktop_spending', { action: { kind: 'status' } });
+		const names = status.clients.map((client) => client.name).filter((name) => /claude/i.test(name));
+		for (const name of names.length ? names : ['claude-code'])
+			await cdp.invoke('desktop_spending', { action: { kind: 'client', name, answerInAiApp: false } });
+		log(`AI app check: set "Ask in PixelDoll instead" for ${(names.length ? names : ['claude-code']).join(', ')}.`);
+	}
+	await writeFile(join(results, 'ai-app-check.json'), JSON.stringify({ aiAppAnswers, server, asked, clear: clear ?? null }, null, 2));
+	scenarioLabel = 'setup';
+}
 
 // ---- scenarios -------------------------------------------------------------------------------------------------
 
@@ -625,7 +729,7 @@ async function scenario(client, id, run) {
 		duplicatePostBodies: duplicateBodies(own),
 		generationsSpent: before?.generations != null && after?.generations != null ? before.generations - after.generations : null,
 		usdSpent: before?.usd != null && after?.usd != null ? Math.round((before.usd - after.usd) * 100) / 100 : null,
-		decisions: decisions.filter((decision) => decision.scenario === scenarioLabel).map(({ gens, approve, kind }) => ({ gens, approve, kind }))
+		decisions: decisions.filter((decision) => decision.scenario === scenarioLabel).map(({ gens, approve, kind, route }) => ({ gens, approve, kind, route }))
 	};
 	report.push(entry);
 	log(
@@ -1221,6 +1325,7 @@ try {
 	const quote = await runTool(observer, 'create_item', { characterId, slot: bodySlot, prompt: 'Thick winter coat with fur trim', dryRun: true });
 	await writeFile(join(results, 'quote-create_item.json'), JSON.stringify(quote.content, null, 2));
 	log('Preflight create_item quote:', JSON.stringify(quote.isError ? quote.content : data(quote)).slice(0, 900));
+	if (plan.some((entry) => entry.client === 'claude')) await checkAiAppAnswers();
 	if (probeOnly) throw Object.assign(new Error('probe only'), { probe: true });
 
 	for (const { client, scenarios } of plan) {
