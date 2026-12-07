@@ -10,9 +10,10 @@ import { extendable } from '../movePricing.ts';
 export type GapFix = 'pose' | 'remake' | 'bodyMissing' | 'followed';
 
 /** The one remedy for an item without a saved design (a demo, copied or older item), wherever pose_equipment refuses it
- *  or a coverage gap names it: pose_equipment can neither pose nor fix it, so it is made again. */
-export const remakeReason = (item: { name: string; slot?: string }, moveId: string) =>
-	`"${item.name}" has no saved design to pose from (a demo, copied or older item), so pose_equipment cannot pose or fix it on ${moveId}. Only if the user wants that: make it again with create_item${item.slot ? ` in slot ${item.slot}` : ''} from its saved prompt (paid), wear the new one with set_outfit if it is not worn, then pose it with pose_equipment. Redraw item in Studio does the same.`;
+ *  or a coverage gap names it: pose_equipment can neither pose nor fix it, so it is made again to replace it, as Studio's
+ *  Redraw item does. */
+export const remakeReason = (item: { id: string; name: string; slot?: string }, moveId: string) =>
+	`"${item.name}" has no saved design to pose from (a demo, copied or older item), so pose_equipment cannot pose or fix it on ${moveId}. Only if the user wants that: make it again with create_item${item.slot ? ` in slot ${item.slot}` : ''} from its saved prompt, with replaces and referenceItem ${item.id} (paid). Keeping the new item swaps it into every outfit and moves the old one to Trash; then pose it with pose_equipment.`;
 
 /** The facings an item lacks drawn frames for on a move, grouped by what fills them. Empty when it has every frame. Pass
  *  `shown`, followView's manifest (what Play mode and exports draw), to tell followed facings apart; without it every gap counts as missing. */

@@ -48,7 +48,7 @@ const PAID_BY_KIND: Record<string, string> = {
 const RETRY_NEEDS: Record<string, string> = {
 	character: 'the same details (and name or directions, if used) as before',
 	item: 'the same slot and prompt as before',
-	equipment: 'the same itemId (and fix and directions, if used) as before',
+	equipment: 'the same itemId or itemIds (and fix and directions, if used) as before',
 	move: 'the same action or prompt (and any options) as before',
 	variation: 'the same slot and prompt as before',
 	variationFinish: 'the same batchId and candidateId as before',
@@ -132,12 +132,14 @@ function exported(data: Data, characterId: string | undefined): NextStep[] {
 		else if (gap.fixable === 'remake')
 			steps.set(`remake:${itemId}`, {
 				tool: 'create_item',
-				why: `${remakeReason({ name, slot: str(gap.slot) }, moveId)} Missing facings: ${facing}.`,
+				why: `${remakeReason({ id: itemId, name, slot: str(gap.slot) }, moveId)} Missing facings: ${facing}.`,
 				args: {
 					characterId,
 					...(str(gap.slot) ? { slot: gap.slot! } : {}),
 					...(str(gap.prompt) ? { prompt: gap.prompt! } : {}),
 					name,
+					replaces: itemId,
+					referenceItem: itemId,
 					dryRun: true
 				}
 			});
@@ -621,7 +623,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 			exportStep(
 				posed!.characterId as string,
 				delivery,
-				'Only after posing the remaining items (each one accept_move listed in equipmentToPose, one pose_equipment at a time): '
+				'Only after posing the remaining items (accept_move lists them in equipmentToPose; pose_equipment itemIds fits them together): '
 			)
 		);
 	// A stopped fit's own step saves it for free, so it needs no general warning.
@@ -670,23 +672,22 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 	return steps;
 }
 
-/** After a kept move: price posing the first item, name every other one, then export. One paid step at a time. */
+/** After a kept move: price posing every item on it together, as Studio's items step does, then export. */
 function movePoses(characterId: string, input: Data, data: Data, delivery?: string): NextStep[] {
 	const moveId = str(data.moveId) ?? str(input.moveId);
 	const items = Array.isArray(data.equipmentToPose)
 		? data.equipmentToPose.flatMap((id) => str(id) ?? [])
 		: null;
 	if (items && !items.length) return [exportStep(characterId, delivery, AFTER_ALL)];
-	const [first, ...rest] = items ?? [];
 	return [
 		{
 			tool: 'pose_equipment',
 			why: items
-				? `Pose every item on the new move, one dry run at a time: ${items.join(', ')}. Price ${first} now${rest.length ? `, then each next one in turn (same call with its itemId)` : ''}. Quote each price to the user. Paid.`
-				: 'Pose each worn item on the new move: add itemId, one worn item id from inspect_character items per dry run. Paid.',
+				? `Pose the items on the new move in one start: ${items.join(', ')}. Quote the dry run's price to the user. Paid.`
+				: 'Pose the worn items on the new move: itemIds from inspect_character items, in one dry run. Paid.',
 			args: {
 				characterId,
-				...(first ? { itemId: first } : {}),
+				...(items?.length === 1 ? { itemId: items[0] } : items ? { itemIds: items } : {}),
 				...(moveId ? { moveId } : {}),
 				dryRun: true
 			}

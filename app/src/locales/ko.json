@@ -4447,6 +4447,7 @@
 			"addMove": "캐릭터 ‘{character}’에 ‘{move}’ 동작 추가하기",
 			"redrawMove": "캐릭터 ‘{character}’의 ‘{move}’ 동작 다시 그리기",
 			"equipment": "캐릭터 ‘{character}’의 ‘{move}’ 동작에 ‘{item}’({slot}) 맞추기",
+			"equipmentItems": "캐릭터 ‘{character}’의 ‘{move}’ 동작에 {items} 맞추기",
 			"repairEquipment": "캐릭터 ‘{character}’의 ‘{move}’ 동작에서 ‘{item}’({slot}) 복구하기",
 			"redrawEquipment": "캐릭터 ‘{character}’의 ‘{move}’ 동작에서 ‘{item}’({slot}) 다시 그리기",
 			"variation": "캐릭터 ‘{character}’의 {slot} 슬롯에 넣을 ‘{item}’ 변형 미리 보기",

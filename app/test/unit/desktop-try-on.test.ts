@@ -9,6 +9,9 @@ const h = vi.hoisted(() => ({
 	batches: [] as unknown[],
 	quote: vi.fn(),
 	accept: vi.fn(),
+	keep: vi.fn(),
+	fits: vi.fn(),
+	saveFit: vi.fn(),
 	poses: vi.fn(() => [] as string[])
 }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
@@ -26,6 +29,10 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
 	acceptItemVariation: h.accept,
+	keepItemVariations: h.keep,
+	directionFits: h.fits,
+	currentDirectionFit: (fit: { stale?: boolean }) => !fit.stale,
+	saveDirectionFit: h.saveFit,
 	itemVariationBatches: () => h.batches,
 	itemVariationFinishQuote: h.quote,
 	itemVariationReviewPoses: h.poses
@@ -61,6 +68,9 @@ const batch = (id: string, candidates: unknown[], status = 'ready', extra = {}) 
 beforeEach(() => {
 	h.quote.mockReset();
 	h.accept.mockReset().mockResolvedValue(true);
+	h.keep.mockReset();
+	h.fits.mockReset().mockResolvedValue([]);
+	h.saveFit.mockReset().mockResolvedValue(undefined);
 	h.poses.mockReset().mockReturnValue([]);
 	h.doc.id = 'rig-one';
 	h.doc.error = '';
@@ -272,4 +282,68 @@ test('keeps a finished look with the Studio save and refuses an unfinished one',
 		note: expect.stringContaining('saved item id')
 	});
 	expect(h.accept).toHaveBeenCalledExactlyOnceWith('batch-a', 'draft_a_0', expect.any(Function));
+});
+
+test('keeps several finished looks with the Studio bulk Keep and names the ones it could not keep', async () => {
+	h.batches = [
+		batch('batch-a', [candidate('draft_a_0', 'complete'), candidate('draft_a_1', 'complete')])
+	];
+	const input = { characterId: 'rig-one', batchId: 'batch-a' };
+	h.keep.mockResolvedValue({
+		kept: ['draft_a_0'],
+		failures: [new Error('The selection changed.')]
+	});
+	const result = await tryOnTools.accept_try_on_candidate(
+		{ ...input, candidateIds: ['draft_a_0', 'draft_a_1'] },
+		signal()
+	);
+	expect(h.keep).toHaveBeenCalledExactlyOnceWith(
+		new Map([
+			['draft_a_0', 'batch-a'],
+			['draft_a_1', 'batch-a']
+		])
+	);
+	expect(result.data).toMatchObject({
+		accepted: true,
+		itemIds: ['draft_a_0'],
+		notKept: ['draft_a_1'],
+		error: 'The selection changed.'
+	});
+	await expect(
+		tryOnTools.accept_try_on_candidate(
+			{ ...input, candidateId: 'draft_a_0', candidateIds: ['draft_a_1'] },
+			signal()
+		)
+	).rejects.toMatchObject({ code: 'invalid' });
+	h.batches = [
+		batch('batch-a', [candidate('draft_a_0', 'complete'), candidate('draft_a_1', 'preview')])
+	];
+	await expect(
+		tryOnTools.accept_try_on_candidate(
+			{ ...input, candidateIds: ['draft_a_0', 'draft_a_1'] },
+			signal()
+		)
+	).rejects.toMatchObject({ code: 'unsupported' });
+	expect(h.keep).toHaveBeenCalledOnce();
+});
+
+test('keeps a look drawn in the original pose on the chosen direction fit', async () => {
+	h.batches = [
+		batch('batch-a', [candidate('draft_a_0', 'stopped')], 'ready', { originalPose: true })
+	];
+	const east = { direction: 'east' };
+	h.fits.mockResolvedValue([{ direction: 'south', stale: true }, east]);
+	const input = { characterId: 'rig-one', batchId: 'batch-a', candidateId: 'draft_a_0' };
+	const inspected = await tryOnTools.inspect_try_on_candidate(input, signal());
+	expect(inspected.data).toMatchObject({ directionFits: ['east'] });
+	await expect(
+		tryOnTools.accept_try_on_candidate({ ...input, directionFit: 'south' }, signal())
+	).rejects.toThrow('Choose a directionFit: east.');
+	const result = await tryOnTools.accept_try_on_candidate(
+		{ ...input, directionFit: 'east' },
+		signal()
+	);
+	expect(h.saveFit).toHaveBeenCalledExactlyOnceWith(east);
+	expect(h.accept).not.toHaveBeenCalled();
+	expect(result.data).toMatchObject({ accepted: true, itemId: 'draft_a_0' });
 });

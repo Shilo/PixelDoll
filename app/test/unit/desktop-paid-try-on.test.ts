@@ -25,6 +25,8 @@ const fixture = vi.hoisted(() => ({
 	batches: [] as unknown[],
 	postInvoked: true,
 	authorize: vi.fn(),
+	referenceFile: vi.fn(),
+	readReference: vi.fn(),
 	characterId: 'rig-fixture'
 }));
 const { characterId } = fixture;
@@ -36,7 +38,8 @@ const quoted = {
 	key: 'rest/south/0',
 	count: 1,
 	counts: [1, 4],
-	version: 'v1'
+	version: 'v1',
+	size: { w: 48, h: 40 }
 };
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({
@@ -77,6 +80,7 @@ vi.mock('../../src/lib/items/slots.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../src/lib/items/slots.ts')>()),
 	requireSlot: (_: unknown, slot: string) => ({ class: slot === 'body' ? 'base' : 'wear' })
 }));
+vi.mock('../../src/lib/image/reference.ts', () => ({ readReference: fixture.readReference }));
 vi.mock('../../src/studio/model.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../src/studio/model.ts')>()),
 	itemNameFrom: (text: string) => text.slice(0, 8)
@@ -98,6 +102,7 @@ vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 		equipmentPlan: stub,
 		text: (value: unknown) => (typeof value === 'string' ? value.trim() : ''),
 		changed: () => new AgentError('The character or price changed. Review a new dry run.', 'busy'),
+		referenceZipFile: fixture.referenceFile,
 		characterTarget: async (args: { characterId?: string }) => ({
 			id: args.characterId,
 			rec: { manifest: { name: 'Ranger', slots: [{ id: 'head', label: 'Hats' }] } }
@@ -272,10 +277,28 @@ test('a count no model can draw suggests the nearest count the chosen model supp
 	});
 });
 
-test('references, base slots and unsupported counts are refused before any price is offered', async () => {
-	await expect(tryOn({ dryRun: true, reference: 'x' })).rejects.toMatchObject({
-		code: 'unsupported'
+test('a reference ZIP is sized to the look, priced with a reference and bound into the quote', async () => {
+	const file = new File([], 'reference.png', { type: 'image/png' });
+	fixture.referenceFile.mockResolvedValue(file);
+	fixture.readReference.mockResolvedValue({ base64: 'png', width: 30, height: 40 });
+	const referenceZip = { fileName: 'hood.zip', archiveSha256: 'a'.repeat(64) };
+	const plain = await tryOn({ dryRun: true });
+	const result = await tryOn({ dryRun: true, referenceZip });
+	expect(fixture.referenceFile).toHaveBeenCalledWith(referenceZip, expect.any(AbortSignal));
+	expect(fixture.readReference).toHaveBeenCalledWith(file, { width: 48, height: 40 }, false);
+	expect(fixture.quote).toHaveBeenCalledWith('head', 1, true, 'automatic');
+	expect(result.data).toMatchObject({ reference: { width: 30, height: 40 } });
+	expect((result.data as { quote: string }).quote).not.toBe(
+		(plain.data as { quote: string }).quote
+	);
+	await approve();
+	await tryOn({ referenceZip });
+	expect(fixture.startVariations.mock.calls[0][0]).toMatchObject({
+		reference: { base64: 'png', width: 30, height: 40 }
 	});
+});
+
+test('base slots and unsupported counts are refused before any price is offered', async () => {
 	await expect(tryOn({ dryRun: true, slot: 'body' })).rejects.toThrow(
 		/No slot "body"\. Slots: .*head/
 	);

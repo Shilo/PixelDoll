@@ -5,9 +5,13 @@
 import { LocalizedError } from '../../lib/message.ts';
 import {
 	acceptItemVariation,
+	currentDirectionFit,
+	directionFits,
 	itemVariationBatches,
 	itemVariationFinishQuote,
-	itemVariationReviewPoses
+	itemVariationReviewPoses,
+	keepItemVariations,
+	saveDirectionFit
 } from '../itemVariations.svelte.ts';
 import { doc, openingProjectId, store } from '../state.svelte.ts';
 import { ready } from './activity.ts';
@@ -79,7 +83,7 @@ async function finishReadiness(batch: Batch, candidate: Candidate): Promise<Fini
 		return {
 			ready: false,
 			reason: batch.originalPose
-				? 'This look was drawn in the original pose; review and save its direction fit in the Studio.'
+				? 'This look was drawn in the original pose: keep it free with accept_try_on_candidate directionFit, a facing from inspect_try_on_candidate directionFits.'
 				: 'This look has no complete source frame to finish.'
 		};
 	try {
@@ -171,6 +175,9 @@ const inspect_try_on_candidate: ToolHandler = async (args, signal) => {
 		warning: candidate.warning,
 		discardable: candidate.discardable,
 		poses: itemVariationReviewPoses(candidate.id),
+		...(batch.originalPose && {
+			directionFits: (await fitsFor(batch, candidate)).map(({ direction }) => direction)
+		}),
 		finish
 	};
 	const image = candidate.image;
@@ -210,21 +217,73 @@ const inspect_try_on_candidate: ToolHandler = async (args, signal) => {
 	}
 };
 
-/** Keeps a finished look, with the Studio's own save. Nothing is sent or billed: a look that still needs a finish is refused. */
+/** The fits Studio offers for a look drawn in the original pose: one per authored facing it can be saved on. */
+async function fitsFor(batch: Batch, candidate: Candidate) {
+	return batch.originalPose
+		? (await directionFits(batch.id, candidate.id)).filter(currentDirectionFit)
+		: [];
+}
+
+/** Keeps finished looks, with the Studio's own save. Nothing is sent or billed: a look that still needs a finish is refused.
+ *  A look drawn in the original pose is kept on the facing chosen with directionFit, as Studio saves it. */
 const accept_try_on_candidate: ToolHandler = async (args, signal) => {
 	await ready(signal);
 	const characterId = openEditable(args.characterId);
 	const batchId = textOf(args, 'batchId');
-	const candidateId = textOf(args, 'candidateId');
-	const { batch, candidate } = tryOnLook(batchesFor(characterId), batchId, candidateId);
-	if (candidate.phase !== 'complete')
+	const many = Array.isArray(args.candidateIds);
+	if (many === (args.candidateId !== undefined))
+		throw new AgentError('Choose candidateId or candidateIds.', 'invalid');
+	const candidateIds = many ? (args.candidateIds as string[]) : [textOf(args, 'candidateId')];
+	const batches = batchesFor(characterId);
+	const looks = candidateIds.map((id) => tryOnLook(batches, batchId, id));
+	const direction = args.directionFit;
+	if (direction !== undefined) {
+		if (many) throw new AgentError('directionFit keeps one candidateId.', 'invalid');
+		const [{ batch, candidate }] = looks;
+		const fits = await fitsFor(batch, candidate);
+		const fit = fits.find((fit) => fit.direction === direction);
+		if (!fit)
+			throw new AgentError(
+				fits.length
+					? `Choose a directionFit: ${fits.map((fit) => fit.direction).join(', ')}.`
+					: 'This look has no direction fit to save.',
+				'unsupported'
+			);
+		checkAbort(signal);
+		openEditable(characterId);
+		try {
+			await saveDirectionFit(fit);
+		} catch (error) {
+			if (error instanceof LocalizedError) throw new AgentError(error.message, 'busy');
+			throw error;
+		}
+		return { data: kept(characterId, batchId, candidateIds) };
+	}
+	if (looks.some(({ candidate }) => candidate.phase !== 'complete'))
 		throw new AgentError(
-			'Only a finished look can be kept for free. Finish it first, or check get_activity.',
+			'Only a finished look can be kept for free. Finish it first, keep one drawn in the original pose with directionFit, or check get_activity.',
 			'unsupported'
 		);
 	checkAbort(signal);
+	if (many) {
+		// Studio's bulk Keep: each look is priced again from storage and refused if it would cost anything.
+		const { kept: saved, failures } = await keepItemVariations(
+			new Map(candidateIds.map((id) => [id, batchId]))
+		);
+		return {
+			data: {
+				...kept(characterId, batchId, saved, true),
+				...(failures.length && {
+					notKept: candidateIds.filter((id) => !saved.includes(id)),
+					error: failures
+						.map((failure) => (failure instanceof Error ? failure.message : String(failure)))
+						.join(' ')
+				})
+			}
+		};
+	}
 	try {
-		const saved = await acceptItemVariation(batchId, candidateId, () => {
+		const saved = await acceptItemVariation(batchId, candidateIds[0], () => {
 			checkAbort(signal);
 			openEditable(characterId);
 		});
@@ -234,18 +293,17 @@ const accept_try_on_candidate: ToolHandler = async (args, signal) => {
 		if (error instanceof LocalizedError) throw new AgentError(error.message, 'busy');
 		throw error;
 	}
-	// The kept item keeps the candidate's id, which looks like a draft id: name it as the item id tools take.
-	return {
-		data: {
-			accepted: true,
-			characterId,
-			batchId,
-			candidateId,
-			itemId: candidateId,
-			note: 'itemId is the saved item id (it keeps the candidate id). Use it as itemId in set_outfit, inspect_item and pose_equipment; it is not a draft or outfit id.'
-		}
-	};
+	return { data: kept(characterId, batchId, candidateIds) };
 };
+
+// The kept item keeps the candidate's id, which looks like a draft id: name it as the item id tools take.
+const kept = (characterId: string, batchId: string, candidateIds: string[], many = false) => ({
+	accepted: candidateIds.length > 0,
+	characterId,
+	batchId,
+	...(many ? { itemIds: candidateIds } : { candidateId: candidateIds[0], itemId: candidateIds[0] }),
+	note: 'Each saved item id is its candidate id. Use it as itemId in set_outfit, inspect_item and pose_equipment; it is not a draft or outfit id.'
+});
 
 /** List and inspect wardrobe looks waiting to be tried on, and keep a finished one. */
 export const tryOnTools: Record<string, ToolHandler> = {

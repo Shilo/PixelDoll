@@ -4447,6 +4447,7 @@
 			"addMove": "「{character}」にモーション「{move}」を追加",
 			"redrawMove": "「{character}」のモーション「{move}」を描き直す",
 			"equipment": "「{character}」のモーション「{move}」に「{item}」（{slot}）を合わせる",
+			"equipmentItems": "「{character}」のモーション「{move}」に{items}を合わせる",
 			"repairEquipment": "「{character}」のモーション「{move}」で「{item}」（{slot}）を修復",
 			"redrawEquipment": "「{character}」のモーション「{move}」で「{item}」（{slot}）を描き直す",
 			"variation": "「{character}」の装備スロット「{slot}」用に「{item}」のバリエーションを試着",

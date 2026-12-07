@@ -11,9 +11,10 @@ import {
 	startItemVariations
 } from '../../itemVariations.svelte.ts';
 import { standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
-import { AgentError, requireSlotIn, tryOnLook } from '../contract.ts';
+import { readReference } from '../../../lib/image/reference.ts';
+import { AgentError, checkAbort, requireSlotIn, tryOnLook } from '../contract.ts';
 import { modelChoice, modelSelection, retryArgs, variationSteps } from './modelGuidance.ts';
-import { changed, characterTarget, text, type Planned } from './plans.ts';
+import { changed, characterTarget, referenceZipFile, text, type Planned } from './plans.ts';
 
 type Args = Record<string, unknown>;
 
@@ -33,12 +34,10 @@ function settled(scope: string) {
 }
 
 /** Stage one of Try On: one priced preview request. Finishing a candidate is a separate, separately approved stage. */
-export async function variationPlan(args: Args): Promise<Planned> {
+export async function variationPlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const { id: characterId, rec } = await characterTarget(args);
 	// Studio's quote and admission read the open character, so any other target must be opened by the user.
 	if (doc.id !== characterId || openingProjectId()) throw changed();
-	if (args.reference !== undefined)
-		throw new AgentError('Reference images are not available to AI apps.', 'unsupported');
 	const slot = text(args.slot);
 	const prompt = text(args.prompt);
 	if (!prompt) throw new AgentError('Describe the item first.');
@@ -46,19 +45,38 @@ export async function variationPlan(args: Args): Promise<Planned> {
 		slot,
 		categories(rec.manifest).map(({ key }) => key)
 	);
+	// Studio's Try On form sizes a picked reference to the look's canvas.
+	let reference: { base64: string; width: number; height: number } | undefined;
+	if (args.referenceZip !== undefined) {
+		const sized = itemVariationQuote(slot, 1, true);
+		if (!sized)
+			throw new AgentError('This category cannot be previewed with a reference.', 'unsupported');
+		const file = await referenceZipFile(args.referenceZip, signal);
+		const { base64, width, height } = await readReference(
+			file,
+			{ width: sized.size.w, height: sized.size.h },
+			false
+		);
+		checkAbort(signal);
+		reference = { base64, width, height };
+	}
+	const hasReference = !!reference;
 	const count = args.count === undefined ? 1 : args.count;
 	if (typeof count !== 'number' || !Number.isInteger(count))
 		throw new AgentError('Choose a whole number of variations.');
 	const model = args.model === undefined ? 'automatic' : args.model;
 	const chosen = standingItemModels.find((option) => option === model);
 	if (!chosen) throw new AgentError('Choose a supported Try On model.');
-	const quote = itemVariationQuote(slot, count, false, chosen);
+	const quote = itemVariationQuote(slot, count, hasReference, chosen);
 	const dryRun = args.dryRun === true;
 	const evaluated =
 		dryRun || !quote
 			? standingItemModels.map((option) => {
-					const trial = option === chosen ? quote : itemVariationQuote(slot, count, false, option);
-					const counts = [...((trial ?? itemVariationQuote(slot, 1, false, option))?.counts ?? [])];
+					const trial =
+						option === chosen ? quote : itemVariationQuote(slot, count, hasReference, option);
+					const counts = [
+						...((trial ?? itemVariationQuote(slot, 1, hasReference, option))?.counts ?? [])
+					];
 					return { option, trial, counts };
 				})
 			: [];
@@ -141,7 +159,8 @@ export async function variationPlan(args: Args): Promise<Planned> {
 		endpoint: quote.endpoint,
 		frame: quote.key,
 		generations: quote.gens,
-		minimumTier: quote.tier
+		minimumTier: quote.tier,
+		...(reference && { reference: { width: reference.width, height: reference.height } })
 	};
 	return {
 		modelOptions,
@@ -165,11 +184,11 @@ export async function variationPlan(args: Args): Promise<Planned> {
 			checks: 0,
 			tier: quote.tier,
 			price,
-			binding: { characterId, name, slot, prompt, count, quote },
+			binding: { characterId, name, slot, prompt, count, quote, reference },
 			async start({ receipt }) {
 				// The receipt already identifies the batch if the renderer exits during admission.
 				const started = await startItemVariations(
-					{ name, slot, prompt, count, model: quote.model },
+					{ name, slot, prompt, count, model: quote.model, reference },
 					quote,
 					undefined,
 					undefined,

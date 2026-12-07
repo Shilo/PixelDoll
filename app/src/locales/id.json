@@ -4447,6 +4447,7 @@
 			"addMove": "Tambahkan animasi “{move}” ke “{character}”",
 			"redrawMove": "Gambar ulang animasi “{move}” untuk “{character}”",
 			"equipment": "Sesuaikan “{item}” ({slot}) dengan animasi “{move}” untuk “{character}”",
+			"equipmentItems": "Sesuaikan {items} dengan animasi “{move}” untuk “{character}”",
 			"repairEquipment": "Perbaiki “{item}” ({slot}) di animasi “{move}” untuk “{character}”",
 			"redrawEquipment": "Gambar ulang “{item}” ({slot}) di animasi “{move}” untuk “{character}”",
 			"variation": "Pratinjau variasi “{item}” di slot {slot} untuk “{character}”",

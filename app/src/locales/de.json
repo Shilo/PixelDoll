@@ -4562,6 +4562,7 @@
 			"addMove": "Animation „{move}“ zu „{character}“ hinzufügen",
 			"redrawMove": "Animation „{move}“ für „{character}“ neu zeichnen",
 			"equipment": "„{item}“ ({slot}) an die Animation „{move}“ von „{character}“ anpassen",
+			"equipmentItems": "{items} an die Animation „{move}“ von „{character}“ anpassen",
 			"repairEquipment": "„{item}“ ({slot}) in der Animation „{move}“ von „{character}“ reparieren",
 			"redrawEquipment": "„{item}“ ({slot}) in der Animation „{move}“ von „{character}“ neu zeichnen",
 			"variation": "Vorschau der Varianten von „{item}“ für „{character}“ im Ausrüstungsplatz {slot} erstellen",

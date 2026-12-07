@@ -4562,6 +4562,7 @@
 			"addMove": "Añadir la animación «{move}» a «{character}»",
 			"redrawMove": "Redibujar la animación «{move}» de «{character}»",
 			"equipment": "Ajustar «{item}» ({slot}) a la animación «{move}» de «{character}»",
+			"equipmentItems": "Ajustar {items} a la animación «{move}» de «{character}»",
 			"repairEquipment": "Reparar «{item}» ({slot}) en la animación «{move}» de «{character}»",
 			"redrawEquipment": "Redibujar «{item}» ({slot}) en la animación «{move}» de «{character}»",
 			"variation": "Previsualizar variantes de «{item}» en la ranura {slot} para «{character}»",

@@ -618,7 +618,7 @@ test('asks for acceptWarnings only on tools whose start takes it', () => {
 	expect(why('setup_character_rig')).toContain('takes no acceptWarnings');
 });
 
-test('a kept move prices posing its first item, names the rest and ends with export', () => {
+test('a kept move prices posing all its items in one start and ends with export', () => {
 	const input = { characterId: 'rig-1', moveId: 'slash', candidateId: 'c' };
 	const steps = nextSteps(
 		'accept_move',
@@ -629,16 +629,19 @@ test('a kept move prices posing its first item, names the rest and ends with exp
 	expect(tools(steps)).toEqual(['pose_equipment', 'export_character']);
 	expect(steps[0].args).toEqual({
 		characterId: 'rig-1',
-		itemId: 'sword',
+		itemIds: ['sword', 'cape'],
 		moveId: 'slash',
 		dryRun: true
 	});
 	expect(steps[0].why).toContain('sword, cape');
+	const one = { ...input, equipmentToPose: ['sword'] };
+	expect(nextSteps('accept_move', input, one, all)[0].args).toMatchObject({ itemId: 'sword' });
 	const none = { characterId: 'rig-1', moveId: 'slash', equipmentToPose: [] };
 	expect(tools(nextSteps('accept_move', input, none, all))).toEqual(['export_character']);
 	const unread = { characterId: 'rig-1', moveId: 'slash', equipmentToPose: null };
 	const [pose] = nextSteps('accept_move', input, unread, all);
 	expect(pose.args).not.toHaveProperty('itemId');
+	expect(pose.args).not.toHaveProperty('itemIds');
 	expect(pose.why).toContain('inspect_character');
 });
 

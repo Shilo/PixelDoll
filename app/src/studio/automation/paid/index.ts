@@ -515,6 +515,32 @@ async function observed(
 			: kind === 'stateFit'
 				? stateFitOutcome(rec, receipt.targetId, directions, jobs, active.has(activityId))
 				: undefined;
+	// Each fitted item is saved once every priced facing has its frames from this activity's requests.
+	const fitted = (receipt.price.items as { itemId: string; directions: DirectionName[] }[]) ?? [
+		{ itemId: targetId, directions }
+	];
+	const equipment =
+		kind === 'equipment' && m && moveId
+			? fitted.map(({ itemId, directions }) => {
+					const fit = m.items.find(({ id }) => id === itemId);
+					return {
+						itemId,
+						saved:
+							!!fit &&
+							directions.length > 0 &&
+							directions.every(
+								(dir) =>
+									hasCompleteCells(m, fit, moveId, dir) &&
+									fit.provenance.some(
+										(p) =>
+											!p.replaced &&
+											p.produced.some((cell) => cell.startsWith(`${moveId}/${dir}/`)) &&
+											recorded(p)
+									)
+							)
+					};
+				})
+			: undefined;
 	let outcome: Outcome = receipt.outcome;
 	if (state) outcome = state;
 	else if (kind === 'character' && m) outcome = 'created';
@@ -535,24 +561,7 @@ async function observed(
 		)
 	)
 		outcome = 'saved';
-	else if (
-		kind === 'equipment' &&
-		m &&
-		item &&
-		moveId &&
-		directions.length &&
-		directions.every(
-			(dir) =>
-				hasCompleteCells(m, item, moveId, dir) &&
-				item.provenance.some(
-					(p) =>
-						!p.replaced &&
-						p.produced.some((cell) => cell.startsWith(`${moveId}/${dir}/`)) &&
-						recorded(p)
-				)
-		)
-	)
-		outcome = 'saved';
+	else if (kind === 'equipment' && equipment?.every(({ saved }) => saved)) outcome = 'saved';
 	else if (jobs.some((job) => job.state === 'lost')) outcome = 'unknown';
 	else if (
 		kind === 'variation' &&
@@ -609,7 +618,20 @@ async function observed(
 		outcome = jobs.length ? 'running' : outcome;
 	else if (outcome === 'review') outcome = 'discarded';
 	else if (finishedHere || outcome === 'queued' || outcome === 'running') outcome = 'stopped';
-	return { ...receipt, targetId, outcome, ...charge };
+	return {
+		...receipt,
+		targetId,
+		outcome,
+		...charge,
+		// Several items fitted in one start: what became of each, so a stopped run names the items still to fit.
+		...(equipment &&
+			fitted.length > 1 && {
+				itemOutcomes: equipment.map(({ itemId, saved }) => ({
+					itemId,
+					outcome: saved ? ('saved' as const) : outcome
+				}))
+			})
+	};
 }
 
 /** A settled operation can still have requests running at PixelLab (a stopped Move leaves its late jobs running): their
@@ -658,13 +680,17 @@ async function refreshReceipt(
 			updated.mayHaveUnknownCharge !== receipt.mayHaveUnknownCharge)
 	) {
 		const { outcome, targetId, keptReviewId, reportedGenerations, mayHaveUnknownCharge } = updated;
-		return saveReceipt(key, receipt, {
+		const saved = await saveReceipt(key, receipt, {
 			outcome,
 			targetId,
 			...(keptReviewId && { keptReviewId }),
 			reportedGenerations,
 			mayHaveUnknownCharge
 		});
+		// Per-item outcomes are read from the saved artwork each time, never stored.
+		return saved && 'itemOutcomes' in updated
+			? { ...saved, itemOutcomes: updated.itemOutcomes }
+			: saved;
 	}
 	return updated;
 }
@@ -1752,8 +1778,8 @@ export const paidTools = {
 		(await import('./setupPlan.ts')).setupRigPlan(args, signal)
 	),
 	// Loaded on demand: Try On's Studio module is only needed when its tool runs.
-	create_item_variations: handler('variation', async (args) =>
-		(await import('./variationPlans.ts')).variationPlan(args)
+	create_item_variations: handler('variation', async (args, signal) =>
+		(await import('./variationPlans.ts')).variationPlan(args, signal)
 	),
 	finish_item_variation: handler('variationFinish', async (args) =>
 		(await import('./variationPlans.ts')).finishPlan(args)

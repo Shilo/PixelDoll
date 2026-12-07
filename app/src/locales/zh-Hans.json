@@ -4447,6 +4447,7 @@
 			"addMove": "为“{character}”添加“{move}”动作",
 			"redrawMove": "重绘“{character}”的“{move}”动作",
 			"equipment": "将“{item}”（{slot}）适配到“{character}”的“{move}”动作",
+			"equipmentItems": "将{items}适配到“{character}”的“{move}”动作",
 			"repairEquipment": "修复“{character}”的“{move}”动作中的“{item}”（{slot}）",
 			"redrawEquipment": "重绘“{character}”的“{move}”动作中的“{item}”（{slot}）",
 			"variation": "在“{character}”的{slot}装备栏中预览“{item}”的变体",

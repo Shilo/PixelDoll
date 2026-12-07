@@ -176,7 +176,23 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 		characterPlan: plan('character'),
 		itemPlan: plan('item'),
 		movePlan: plan('move'),
-		equipmentPlan: plan('equipment')
+		// Several itemIds share one receipt that prices each item in price.items.
+		equipmentPlan: (args: { itemIds?: string[] }) => {
+			const planned = plan('equipment')();
+			if (!args.itemIds) return planned;
+			const single = { ...planned.plan, targetId: undefined };
+			const items = args.itemIds.map((itemId) => ({
+				itemId,
+				directions: ['south'],
+				generations: 1
+			}));
+			return {
+				plan: {
+					...single,
+					price: { generations: 2, directions: ['south'], itemIds: args.itemIds, items }
+				}
+			};
+		}
 	};
 });
 
@@ -1929,6 +1945,64 @@ describe('desktop paid tools', () => {
 		await vi.waitFor(async () => expect(await receipt()).toMatchObject({ outcome: 'stopped' }));
 		provenance.jobId = 'scope-job';
 		expect(await receipt()).toMatchObject({ outcome: 'saved', reportedGenerations: 1 });
+	});
+
+	test('equipment fitted for several items reports each item outcome and is saved once all are', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const { data } = await paidTools.pose_equipment(
+			await quoted('pose_equipment', { itemIds: ['hat', 'cape'], moveId: 'walk' }),
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		const fitted = (id: string, jobId: string) => ({
+			id,
+			coverage: ['walk/south/0'],
+			layers: [{ cells: { walk: { south: ['sha256:art'] } } }],
+			provenance: [{ requestHash: 'sha256:fixture-hash', jobId, produced: ['walk/south/0'] }]
+		});
+		const hat = fitted('hat', 'later-job');
+		fixture.records.set('rig-fixture', {
+			manifest: {
+				rig: {
+					baseItem: 'body',
+					directions: [{ id: 'south' }],
+					animations: [{ id: 'walk', cells: 1 }]
+				},
+				items: [hat, fitted('cape', 'scope-job')]
+			}
+		});
+		fixture.jobs = [
+			{
+				activityScope: activityId,
+				requestHash: 'fixture-hash',
+				method: 'POST',
+				state: 'done',
+				jobs: [{ id: 'scope-job' }],
+				gens: 1
+			} as JobRec
+		];
+		finish();
+		const receipt = async () => (await paidActivity('client-a', [activityId])).agentWork[1];
+		await vi.waitFor(async () =>
+			expect(await receipt()).toMatchObject({
+				outcome: 'stopped',
+				itemOutcomes: [
+					{ itemId: 'hat', outcome: 'stopped' },
+					{ itemId: 'cape', outcome: 'saved' }
+				]
+			})
+		);
+		hat.provenance[0].jobId = 'scope-job';
+		expect(await receipt()).toMatchObject({
+			outcome: 'saved',
+			itemOutcomes: [
+				{ itemId: 'hat', outcome: 'saved' },
+				{ itemId: 'cape', outcome: 'saved' }
+			]
+		});
 	});
 
 	test('a decided item fix keeps its outcome, even when a keep saved only the views that passed', async () => {

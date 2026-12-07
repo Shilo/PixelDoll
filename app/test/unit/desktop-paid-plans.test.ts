@@ -1190,3 +1190,216 @@ test('complete coverage points pose_equipment to the fix arguments', async () =>
 		message: expect.stringContaining('with fix "repair"')
 	});
 });
+
+test('create_character takes custom facings, camera, frame and seed, and each one changes the quote', async () => {
+	const args = { details: 'A green knight', acceptWarnings: true, dryRun: true };
+	const base = await quoteOf(await characterPlan(args, signal));
+	const options = {
+		facings: ['south', 'east', 'west'],
+		mirrors: { west: 'east' },
+		camera: 'high top-down',
+		frameSize: 96,
+		seed: 7
+	};
+	for (const [key, value] of Object.entries(options)) {
+		const one = key === 'mirrors' ? { facings: options.facings, mirrors: value } : { [key]: value };
+		expect(await quoteOf(await characterPlan({ ...args, ...one }, signal)), key).not.toBe(base);
+	}
+	const result = await characterPlan({ ...args, ...options }, signal);
+	if (!('plan' in result)) throw new Error('Expected a priced character.');
+	expect(result.plan.price).toMatchObject({ frame: 96, camera: 'high top-down' });
+	// A chosen seed is part of the request, so the same seed quotes the same and another seed does not.
+	expect(await quoteOf(await characterPlan({ ...args, ...options }, signal))).toBe(
+		await quoteOf(result)
+	);
+	expect(await quoteOf(await characterPlan({ ...args, ...options, seed: 8 }, signal))).not.toBe(
+		await quoteOf(result)
+	);
+	await result.plan.start(launch('character'));
+	expect(fixture.startCreate.mock.calls[0][0]).toMatchObject({
+		frame: 96,
+		view: 'high top-down',
+		seed: 7,
+		directions: expect.arrayContaining([
+			{ id: 'south' },
+			{ id: 'east' },
+			{ id: 'west', mirrorOf: 'east' }
+		])
+	});
+	await expect(characterPlan({ ...args, ...options, directions: 'four' }, signal)).rejects.toThrow(
+		'either directions'
+	);
+	await expect(characterPlan({ ...args, mirrors: { west: 'east' } }, signal)).rejects.toThrow(
+		'mirrors needs facings'
+	);
+	await expect(
+		characterPlan({ ...args, facings: ['east'], mirrors: { west: 'east' } }, signal)
+	).rejects.toThrow('mirrors key');
+	// An invalid mirror pair is Studio's own validation error, not a price.
+	const invalid = await characterPlan(
+		{ ...args, facings: ['south', 'east'], mirrors: { south: 'east' } },
+		signal
+	);
+	expect(invalid).toMatchObject({ blocked: { errors: [expect.stringContaining('mirror')] } });
+});
+
+test('create_item takes a color hint and a model like the New item form, each bound into the quote', async () => {
+	fixture.startItem.mockResolvedValue('hood');
+	const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+	const plain = await itemPlan(args);
+	const [swatch] = Object.keys(dress.SWATCHES);
+	const colored = await itemPlan({ ...args, color: swatch });
+	if (!('plan' in plain) || !('plan' in colored)) throw new Error('Expected priced items.');
+	expect(colored.plan.price.color).toBe(swatch);
+	expect(await quoteOf(colored)).not.toBe(await quoteOf(plain));
+	await colored.plan.start(launch('item'));
+	expect(fixture.startItem.mock.calls[0][0].prompt).toBe(`A brown hood, ${swatch} colored`);
+	await expect(itemPlan({ ...args, color: 'plaid' })).rejects.toThrow('Choose a color hint');
+
+	const pro = await itemPlan({ ...args, model: 'pro' });
+	if (!('plan' in pro)) throw new Error('Expected a priced Pro item.');
+	expect(pro.plan.price.model).toBe('pro');
+	expect(await quoteOf(pro)).not.toBe(await quoteOf(plain));
+	await expect(itemPlan({ ...args, model: 'v3' })).rejects.toThrow('Choose an item model');
+	// Without a model, Studio's Settings default decides, and a changed default changes the quote.
+	const defaults = creationSettings.openingCreationSettings('items');
+	vi.spyOn(creationSettings, 'openingCreationSettings').mockReturnValue({
+		...defaults,
+		model: 'pro'
+	});
+	expect(await quoteOf(await itemPlan(args))).toBe(await quoteOf(pro));
+});
+
+test('create_item reads a reference from an intake ZIP or a saved item and binds it into the quote', async () => {
+	fixture.startItem.mockResolvedValue('hood');
+	const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+	const plain = await quoteOf(await itemPlan(args));
+	const keyCollisions = { green: 9, magenta: 0, blue: 3, azure: 4 };
+	vi.mocked(readReference).mockResolvedValue({
+		base64: 'png',
+		width: 20,
+		height: 30,
+		name: 'reference.png',
+		previewBox: '0 0 20 30',
+		keyCollisions
+	});
+	const fromItem = await itemPlan({ ...args, referenceItem: 'hat' });
+	if (!('plan' in fromItem)) throw new Error('Expected a priced item.');
+	const [[file, max, inspectColors]] = vi.mocked(readReference).mock.calls;
+	expect(file.type).toBe('image/png');
+	expect(max.width).toBeGreaterThanOrEqual(64);
+	expect(inspectColors).toBe(true);
+	expect(fromItem.plan.price.reference).toEqual({ source: 'hat', width: 20, height: 30 });
+	expect(await quoteOf(fromItem)).not.toBe(plain);
+	await fromItem.plan.start(launch('item'));
+	expect(fixture.startItem.mock.calls[0][0]).toMatchObject({
+		reference: { base64: 'png', width: 20, height: 30 },
+		key: 'magenta'
+	});
+
+	const png = await encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray([20, 40, 80, 255]) });
+	const archive = await zip([{ name: 'reference.png', data: png }]);
+	vi.mocked(readAgentZip).mockResolvedValue({
+		file: new File([archive as Uint8Array<ArrayBuffer>], 'hood.zip'),
+		commit: (save) => save()
+	});
+	const referenceZip = { fileName: 'hood.zip', archiveSha256: await sha256(archive) };
+	const fromZip = await itemPlan({ ...args, referenceZip });
+	if (!('plan' in fromZip)) throw new Error('Expected a priced item.');
+	expect(fromZip.plan.price.reference).toMatchObject({ source: 'zip' });
+	await expect(itemPlan({ ...args, referenceZip, referenceItem: 'hat' })).rejects.toThrow(
+		'either referenceZip or referenceItem'
+	);
+	await expect(itemPlan({ ...args, referenceItem: 'cloak' })).rejects.toMatchObject({
+		code: 'not_found'
+	});
+});
+
+test('create_item replaces a saved item in its slot, as Studio redraws it, and binds that into the quote', async () => {
+	fixture.startItem.mockResolvedValue('hood');
+	const args = { characterId, slot: 'head', prompt: 'A brown hood' };
+	const plain = await quoteOf(await itemPlan(args));
+	const result = await itemPlan({ ...args, replaces: 'hat' });
+	if (!('plan' in result)) throw new Error('Expected a priced replacement.');
+	expect(result.plan.price.replaces).toBe('hat');
+	expect(await quoteOf(result)).not.toBe(plain);
+	await result.plan.start(launch('item'));
+	// acceptGen repoints outfits to the kept item and trashes the old one from input.supersedes.
+	expect(fixture.startItem.mock.calls[0][0]).toMatchObject({ supersedes: 'hat', slot: 'head' });
+	await expect(itemPlan({ ...args, replaces: 'base' })).rejects.toMatchObject({
+		code: 'not_found'
+	});
+	fixture.project!.manifest.slots.push({ id: 'neck', class: 'rigid', anchor: 'head', z: 131 });
+	await expect(itemPlan({ ...args, slot: 'neck', replaces: 'hat' })).rejects.toThrow(
+		'same slot: head'
+	);
+});
+
+test('add_move itemIds prices fitting those items after review without buying them in the move', async () => {
+	const args = { characterId, prompt: 'Jump forward in place', acceptWarnings: true, dryRun: true };
+	const plain = await movePlan(args, signal);
+	const result = await movePlan({ ...args, itemIds: ['hat'] }, signal);
+	if (!('plan' in plain) || !('plan' in result)) throw new Error('Expected priced moves.');
+	expect(result.plan.price.itemsAfterReview).toMatchObject({
+		itemIds: ['hat'],
+		generations: expect.any(Number),
+		note: expect.stringContaining('pose_equipment')
+	});
+	// Studio reviews a move body-only first: this start buys only the body.
+	expect(result.plan.maximum).toBe(plain.plan.maximum);
+	expect(await quoteOf(result)).not.toBe(await quoteOf(plain));
+	await result.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({ items: [] });
+	await expect(movePlan({ ...args, itemIds: ['cloak'] }, signal)).rejects.toMatchObject({
+		code: 'not_found'
+	});
+});
+
+test('pose_equipment itemIds fits several items on one move in one start and prices each one', async () => {
+	const { manifest } = fixture.record!;
+	manifest.items.push({ ...structuredClone(manifest.items[1]), id: 'cape', name: 'Cape' });
+	const single = await equipmentPlan({ characterId, itemId: 'hat', moveId: 'walk', dryRun: true });
+	if (!('plan' in single)) throw new Error('Expected a priced fit.');
+	const args = { characterId, itemIds: ['hat', 'cape'], moveId: 'walk', dryRun: true };
+	const result = await equipmentPlan(args);
+	if (!('plan' in result)) throw new Error('Expected a priced batch.');
+	const { price } = result.plan;
+	expect(price).toMatchObject({
+		itemIds: ['hat', 'cape'],
+		items: [
+			{ itemId: 'hat', directions: ['south'] },
+			{ itemId: 'cape', directions: ['south'] }
+		]
+	});
+	expect(price).not.toHaveProperty('itemId');
+	expect(result.plan.targetId).toBeUndefined();
+	const items = price.items as { generations: number }[];
+	expect(price.generations).toBeCloseTo(items[0].generations + items[1].generations);
+	expect(price.generations).toBeCloseTo(2 * (single.plan.price.generations as number));
+	expect(result.plan.purpose).toMatchObject({
+		key: 'desktop.generationPurpose.equipmentItems',
+		vars: { items: 'hat, Cape' }
+	});
+	expect(await quoteOf(result)).not.toBe(await quoteOf(single));
+	const reversed = await equipmentPlan({ ...args, itemIds: ['cape', 'hat'] });
+	expect(await quoteOf(reversed)).not.toBe(await quoteOf(result));
+
+	await result.plan.start(launch('equipment'));
+	expect(fixture.startMove.mock.calls.map(([, spec]) => spec.items)).toEqual([['hat'], ['cape']]);
+
+	await expect(equipmentPlan({ ...args, itemId: 'hat' })).rejects.toThrow(
+		'either itemId or itemIds'
+	);
+	await expect(equipmentPlan({ ...args, fix: 'repair', directions: ['south'] })).rejects.toThrow(
+		'A fix takes one itemId'
+	);
+	manifest.items.push({
+		...structuredClone(manifest.items[1]),
+		id: 'scarf',
+		name: 'Wool scarf',
+		route: undefined
+	});
+	await expect(equipmentPlan({ ...args, itemIds: ['hat', 'scarf'] })).rejects.toThrow(
+		/^Wool scarf: "Wool scarf" has no saved design/
+	);
+});
