@@ -173,7 +173,7 @@ import {
 import { live, queue, queueOwnershipYield, type JobRec } from '../lib/pixellab/queue.ts';
 import { itemJobs } from './itemJobs.ts';
 import { mirroredMove, type ElsewhereMove } from './elsewhereMove.ts';
-import { appearanceBatchScope } from '../lib/pixellab/activity.ts';
+import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 import { appearanceReviewHold } from './appearanceSource.ts';
 import { attemptBatchScope, stateAttempts } from './stateRecovery.ts';
 import {
@@ -6966,7 +6966,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 	const appearanceScopes = new Set(
 		projects.flatMap((value) =>
 			Object.values((value as Partial<StoredProject> | undefined)?.appearanceEdits ?? {}).flatMap(
-				(attempt) => attempt.plan.batches.map((_, index) => appearanceBatchScope(attempt.id, index))
+				(attempt) => attempt.plan.batches.map((_, index) => appearanceAttemptScope(attempt, index))
 			)
 		)
 	);

@@ -519,7 +519,11 @@ async function observed(
 				)
 			: kind === 'stateFit'
 				? stateFitOutcome(rec, receipt.targetId, directions, jobs, active.has(activityId))
-				: undefined;
+				: kind === 'appearance'
+					? await (
+							await import('./appearancePlans.ts')
+						).appearanceOutcome(rec, activityId, receipt.targetId, jobs, active.has(activityId))
+					: undefined;
 	// Each fitted item is saved once every priced facing has its frames from this activity's requests.
 	const fitted = (receipt.price.items as { itemId: string; directions: DirectionName[] }[]) ?? [
 		{ itemId: targetId, directions }
@@ -1253,6 +1257,8 @@ const REVIEW_NEXT: Partial<Record<StoredReceipt['kind'], string>> = {
 	item: 'Review the draft with inspect_item, then accept_draft or discard_draft with its candidateId.',
 	move: 'Review the move with render_frames review true, then accept_move or discard_move with its candidateId.',
 	state: 'Use review_state, then accept_state with its candidateId, or discard_state.',
+	appearance:
+		'Use review_appearance, then decide_appearance keep with its candidateId, or discard.',
 	equipment: 'Use review_item_fix, then decide_item_fix with its candidateId.',
 	variation:
 		'Compare the looks with list_try_on_candidates and inspect_try_on_candidate, then accept_try_on_candidate for a finished look.',
@@ -1925,5 +1931,8 @@ export const paidTools = {
 	),
 	fit_state_joints: handler('stateFit', async (args) =>
 		(await import('./stateFitPlan.ts')).stateFitPlan(args)
+	),
+	edit_appearance: handler('appearance', async (args, signal) =>
+		(await import('./appearancePlans.ts')).appearancePlan(args, signal)
 	)
 } satisfies Record<string, ToolHandler>;

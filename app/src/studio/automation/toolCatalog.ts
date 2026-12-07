@@ -46,6 +46,7 @@ const needsSession = new Set([
 	'finish_item_variation',
 	'create_state',
 	'fit_state_joints',
+	'edit_appearance',
 	'choose_paid_option'
 ]);
 
@@ -56,6 +57,9 @@ export function waitsForUser(name: string, input: Record<string, unknown>) {
 		?.timeout;
 	return timeout === 'interactive' || (timeout === 'pickerDelivery' && input.delivery === 'picker');
 }
+
+/** Tools that read referenceZip from the desktop's approved intake folder. */
+const REFERENCE_TOOLS = new Set(['create_character', 'create_state', 'edit_appearance']);
 
 function withoutReferenceZip(tool: CatalogTool): CatalogTool {
 	const { referenceZip: _referenceZip, ...properties } = tool.inputSchema.properties ?? {};
@@ -76,7 +80,7 @@ function withoutPicker(tool: CatalogTool): CatalogTool {
 
 function withoutNativeDelivery({ annotations, ...tool }: CatalogTool): CatalogTool {
 	const { desktop: _desktop, ...publicAnnotations } = annotations;
-	if (tool.name === 'create_character' || tool.name === 'create_state')
+	if (REFERENCE_TOOLS.has(tool.name))
 		return withoutReferenceZip({ ...tool, annotations: publicAnnotations });
 	if (tool.name === 'choose_paid_option')
 		return withoutPicker({ ...tool, annotations: publicAnnotations });
@@ -162,7 +166,7 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean, b
 							description: `${tool.description} Use referenceZip to draw from a PNG in the approved folder.`
 						}
 					: withoutReferenceZip(tool);
-			if (tool.name === 'create_state')
+			if (REFERENCE_TOOLS.has(tool.name))
 				return canUseIntakeFolder(nativeImport) ? tool : withoutReferenceZip(tool);
 			if (tool.name === 'choose_paid_option') return save ? tool : withoutPicker(tool);
 			if (tool.name === 'preview_library_backup' && !canUseIntakeFolder(nativeImport))

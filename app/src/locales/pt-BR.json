@@ -4583,6 +4583,7 @@
 			"finishVariation": "Finalizar a opção experimentada “{candidate}” no espaço {slot} de “{character}”",
 			"state": "Gerar o estado “{state}” de “{character}”",
 			"stateFit": "Medir as articulações do estado “{state}” de “{character}”",
+			"appearance": "Criar uma cópia editada de “{name}” para “{character}”",
 			"paidOption": "{option} para “{name}”"
 		},
 		"approve": "Aprovar {gens}",

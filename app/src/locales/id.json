@@ -4460,6 +4460,7 @@
 			"finishVariation": "Selesaikan hasil uji pakai “{candidate}” di slot {slot} untuk “{character}”",
 			"state": "Buat keadaan “{state}” untuk “{character}”",
 			"stateFit": "Ukur sendi keadaan “{state}” untuk “{character}”",
+			"appearance": "Buat salinan “{name}” yang diedit untuk “{character}”",
 			"paidOption": "{option} untuk “{name}”"
 		},
 		"approve": "Setujui {gens}",

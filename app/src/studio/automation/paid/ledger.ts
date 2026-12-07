@@ -71,7 +71,8 @@ export type Kind =
 	| 'variationFinish'
 	| 'setup'
 	| 'state'
-	| 'stateFit';
+	| 'stateFit'
+	| 'appearance';
 export type Outcome =
 	| 'queued'
 	| 'running'
@@ -127,7 +128,8 @@ const kinds: readonly Kind[] = [
 	'variationFinish',
 	'setup',
 	'state',
-	'stateFit'
+	'stateFit',
+	'appearance'
 ];
 const outcomes: readonly Outcome[] = [
 	'queued',

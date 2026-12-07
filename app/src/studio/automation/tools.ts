@@ -61,6 +61,11 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'accept_state':
 		case 'discard_state':
 			return import('./stateTools.ts').then(({ stateTools }) => stateTools[name]);
+		case 'review_appearance':
+		case 'decide_appearance':
+			return import('./paid/appearancePlans.ts').then(
+				({ appearanceTools }) => appearanceTools[name]
+			);
 		case 'review_item_fix':
 		case 'decide_item_fix':
 			return import('./itemFixReview.ts').then(

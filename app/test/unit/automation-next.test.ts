@@ -1032,3 +1032,37 @@ test('free wardrobe edits point to a render of the result, then the follow-up th
 		})
 	]);
 });
+
+test('an edited copy is reviewed, a failed one discarded to free its source, and a kept one opened or worn', () => {
+	const edit = (outcome: Receipt['outcome'], price = {}) =>
+		receipt({ kind: 'appearance', outcome, price: { maxGenerations: 2, ...price } });
+	const after = (outcome: Receipt['outcome'], price = {}) =>
+		nextSteps('get_activity', { ids: ['paid:1'] }, { matched: [edit(outcome, price)] }, all);
+	expect(after('review', { itemId: 'shirt' })).toEqual([
+		expect.objectContaining({
+			tool: 'review_appearance',
+			args: { characterId: 'rig-1', itemId: 'shirt' }
+		})
+	]);
+	expect(after('failed')).toEqual([
+		expect.objectContaining({
+			tool: 'decide_appearance',
+			args: { characterId: 'rig-1', decision: 'discard' }
+		})
+	]);
+	expect(
+		nextSteps('review_appearance', { characterId: 'rig-1' }, { candidateId: 'c'.repeat(64) }, all)
+	).toEqual([
+		expect.objectContaining({
+			tool: 'decide_appearance',
+			args: { characterId: 'rig-1', decision: 'keep', candidateId: 'c'.repeat(64) }
+		})
+	]);
+	const kept = (data: Json) =>
+		tools(nextSteps('decide_appearance', { characterId: 'rig-1' }, data, all));
+	expect(kept({ outcome: 'saved', characterId: 'rig-copy' })).toEqual(['open_character']);
+	expect(kept({ outcome: 'saved', characterId: 'rig-1', itemId: 'copy' })).toEqual([
+		'set_outfit',
+		'render_frames'
+	]);
+});

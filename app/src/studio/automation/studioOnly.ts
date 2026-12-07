@@ -8,12 +8,8 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: ['item', 'move', 'equipment']
 	},
 	{
-		text: 'Editing the base body’s appearance (for example redrawing it in underwear) is only in Studio.',
-		kinds: ['state']
-	},
-	{
-		text: 'States made in several requests are only in Studio.',
-		kinds: ['state']
+		text: 'States and edited copies made in several requests are only in Studio.',
+		kinds: ['state', 'appearance']
 	},
 	{
 		text: 'Queueing a paid Move behind running work is only in Studio.',

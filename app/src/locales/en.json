@@ -4578,6 +4578,7 @@
 			"finishVariation": "Finish the try-on look “{candidate}” in {slot} for “{character}”",
 			"state": "Generate the “{state}” State for “{character}”",
 			"stateFit": "Measure joints of the “{state}” State for “{character}”",
+			"appearance": "Make an edited copy of “{name}” for “{character}”",
 			"paidOption": "{option} for “{name}”"
 		},
 		"approve": "Approve {gens}",

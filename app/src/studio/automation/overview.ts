@@ -61,6 +61,9 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		...(has('create_state') && {
 			state: `create_state ${start} until outcome review -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames clipId stateId`
 		}),
+		...(has('edit_appearance') && {
+			appearance: `edit_appearance (choice underwear for a paper-doll base, or custom with prompt; itemId for an item) ${start} until outcome review -> review_appearance -> decide_appearance keep candidateId: a new character, or item to wear with set_outfit`
+		}),
 		...(has('review_paid_attempt') && {
 			recover: `outcome failed or stopped -> review_paid_attempt -> choose_paid_option optionId: free options and download run at once; a paid one runs ${start}. A stopped Move: review_stopped_move -> resolve_stopped_move keep, reuse_saved_frames or dismiss${has('resume_queue') ? '. Queue paused (get_activity queue.paused): resume_queue' : ''}`
 		}),

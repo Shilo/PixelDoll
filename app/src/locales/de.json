@@ -4575,6 +4575,7 @@
 			"finishVariation": "Anprobe „{candidate}“ für „{character}“ im Ausrüstungsplatz {slot} fertigstellen",
 			"state": "Zustand „{state}“ für „{character}“ erstellen",
 			"stateFit": "Gelenke von Zustand „{state}“ für „{character}“ messen",
+			"appearance": "Bearbeitete Kopie von „{name}“ für „{character}“ erstellen",
 			"paidOption": "{option} für „{name}“"
 		},
 		"approve": "{gens} genehmigen",

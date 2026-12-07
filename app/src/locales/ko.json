@@ -4460,6 +4460,7 @@
 			"finishVariation": "캐릭터 ‘{character}’의 {slot} 슬롯에서 입어 본 ‘{candidate}’ 완성하기",
 			"state": "캐릭터 ‘{character}’의 ‘{state}’ 상태 만들기",
 			"stateFit": "캐릭터 ‘{character}’의 ‘{state}’ 상태 관절 측정",
+			"appearance": "캐릭터 ‘{character}’의 ‘{name}’ 편집된 복사본 만들기",
 			"paidOption": "‘{name}’ {option}"
 		},
 		"approve": "{gens} 승인",

@@ -3229,6 +3229,167 @@
 		}
 	},
 	{
+		"name": "edit_appearance",
+		"title": "Edit the body or an item as a copy",
+		"description": "Paid. Redraw the base body (such as in underwear, for paper dolling) or a saved item as a new copy. dryRun prices each model in modelGuidance.options; then request_budget, start with expectedQuote and the dry run's requestId, and get_activity until review. Then review_appearance and decide_appearance.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item to edit instead of the body.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"choice": {
+					"type": "string",
+					"enum": ["underwear", "bare", "custom"],
+					"description": "Default underwear for the body, custom for an item. custom needs prompt."
+				},
+				"prompt": {
+					"type": "string",
+					"description": "With custom: what should change.",
+					"maxLength": 2000
+				},
+				"referenceZip": {
+					"type": "object",
+					"description": "Optional, custom with Pro only: a ZIP of only reference.png (up to 8 MB) in the approved intake folder; same checksum in the dry run and start.",
+					"required": ["fileName", "archiveSha256"],
+					"properties": {
+						"fileName": {
+							"type": "string",
+							"description": "ZIP file name in the approved intake folder.",
+							"maxLength": 255
+						},
+						"archiveSha256": {
+							"type": "string",
+							"description": "Lowercase SHA-256 of the ZIP.",
+							"minLength": 64,
+							"maxLength": 64
+						}
+					},
+					"additionalProperties": false
+				},
+				"model": {
+					"type": "string",
+					"enum": ["pro", "pro-flash", "pixen"],
+					"description": "Default pro."
+				},
+				"dryRun": {
+					"type": "boolean",
+					"description": "Return the quote, maximum cost and warnings without starting PixelLab work."
+				},
+				"expectedQuote": {
+					"type": "string",
+					"description": "Required for a paid start: the quote from a dry run with the same inputs. A changed plan returns status quote_changed with a new quote.",
+					"minLength": 64,
+					"maxLength": 64
+				},
+				"requestId": {
+					"type": "string",
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+				}
+			},
+			"required": ["characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": true
+		}
+	},
+	{
+		"name": "review_appearance",
+		"title": "Review an edited copy",
+		"description": "Show an edit from edit_appearance beside the original, per direction, with the candidateId decide_appearance needs. Free and read-only.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item to edit instead of the body.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"scale": {
+					"type": "integer",
+					"description": "Whole-pixel enlargement of the image (default 4).",
+					"minimum": 1,
+					"maximum": 16
+				}
+			},
+			"required": ["characterId"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "decide_appearance",
+		"title": "Keep or discard an edited copy",
+		"description": "keep saves the reviewed edit as a new character (body) or item; discard deletes it. Free; generations stay spent.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "ID of the character.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"description": "Saved item to edit instead of the body.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"decision": {
+					"type": "string",
+					"description": "keep saves the copy; discard deletes it.",
+					"enum": ["keep", "discard"]
+				},
+				"candidateId": {
+					"type": "string",
+					"description": "For keep: candidateId from review_appearance.",
+					"minLength": 64,
+					"maxLength": 200
+				}
+			},
+			"required": ["characterId", "decision"],
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
 		"name": "export_item",
 		"title": "Save an editable item ZIP",
 		"description": "Desktop only. Save one stored item as a ZIP that can be imported into another character. PixelDoll asks where to save it. Treat the export as complete only when delivery is \"verified\"; package \"recovery\" means recovered artwork only. A call still waiting for the user after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
