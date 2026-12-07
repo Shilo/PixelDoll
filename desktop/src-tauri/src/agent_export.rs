@@ -205,33 +205,46 @@ async fn folder_status(
         .map_err(|_| UNAVAILABLE)
 }
 
+/// `path`: a folder the user typed in their AI app instead of choosing one in the OS dialog.
 #[tauri::command]
-pub async fn desktop_choose_export_folder(window: WebviewWindow) -> Result<(), &'static str> {
-    choose_folder(window, Destination::Export).await
+pub async fn desktop_choose_export_folder(
+    window: WebviewWindow,
+    path: Option<String>,
+) -> Result<(), &'static str> {
+    choose_folder(window, Destination::Export, path).await
 }
 
 #[tauri::command]
-pub async fn desktop_choose_backup_folder(window: WebviewWindow) -> Result<(), &'static str> {
-    choose_folder(window, Destination::Backup).await
+pub async fn desktop_choose_backup_folder(
+    window: WebviewWindow,
+    path: Option<String>,
+) -> Result<(), &'static str> {
+    choose_folder(window, Destination::Backup, path).await
 }
 
 async fn choose_folder(
     window: WebviewWindow,
     destination: Destination,
+    typed: Option<String>,
 ) -> Result<(), &'static str> {
     let revision = folder_work(&window, destination, |_, revision| Ok(*revision)).await?;
-    let (send, receive) = tokio::sync::oneshot::channel();
-    window
-        .dialog()
-        .file()
-        .set_parent(&window)
-        .pick_folder(move |chosen| {
-            let _ = send.send(chosen);
-        });
-    let Some(path) = receive.await.map_err(|_| UNAVAILABLE)? else {
-        return Ok(());
+    let path = match typed {
+        Some(typed) => agent_folder::resolve_typed(window.app_handle(), typed).await?,
+        None => {
+            let (send, receive) = tokio::sync::oneshot::channel();
+            window
+                .dialog()
+                .file()
+                .set_parent(&window)
+                .pick_folder(move |chosen| {
+                    let _ = send.send(chosen);
+                });
+            let Some(path) = receive.await.map_err(|_| UNAVAILABLE)? else {
+                return Ok(());
+            };
+            path.into_path().map_err(|_| UNAVAILABLE)?
+        }
     };
-    let path = path.into_path().map_err(|_| UNAVAILABLE)?;
     folder_work(&window, destination, move |app, current| {
         if *current != revision {
             return Err(EXPIRED);
