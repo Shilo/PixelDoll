@@ -4549,7 +4549,16 @@
 		"vsCodeLocalLabel": "VS Code(로컬 실행 환경)",
 		"signInTitle": "AI 앱이 로그인을 시작하도록 허용할까요?",
 		"signInScope": "{app}이(가) 로그인 페이지를 열려고 합니다. 계정은 그 페이지에서 직접 선택하며, {app}은(는) 비밀번호나 로그인 정보를 볼 수 없습니다.",
-		"signInAllow": "계속"
+		"signInAllow": "계속",
+		"keyPage": {
+			"message": "{app}에서 PixelLab 계정 연결을 요청해요. 이 컴퓨터에서 열리는 PixelDoll 페이지에 키를 붙여 넣으세요. {app}에서는 키를 볼 수 없어요.",
+			"messageReplace": "{app}에서 PixelLab 키 교체를 요청해요. 이 컴퓨터에서 열리는 PixelDoll 페이지에 새 키를 붙여 넣으세요. {app}에서는 키를 볼 수 없어요.",
+			"connected": "PixelLab이 연결되었어요. 이 탭을 닫고 {app}(으)로 돌아가세요.",
+			"busy": "PixelDoll에서 유료 작업이 시작되어 키를 교체하지 않았어요. 작업이 끝나면 다시 시도하세요.",
+			"locked": "시도 횟수가 너무 많아요. {app}에 다시 시작해 달라고 요청하세요.",
+			"undelivered": "PixelDoll에서 키를 받지 못했어요. PixelDoll이 실행 중인지 확인한 후 다시 시도하세요.",
+			"ended": "이 요청은 종료되었어요. {app}에 다시 시작해 달라고 요청하세요."
+		}
 	},
 	"github": {
 		"walkChanged": "선택한 걷기 애니메이션을 더 이상 사용할 수 없습니다. 업데이트된 내보내기를 확인하세요.",

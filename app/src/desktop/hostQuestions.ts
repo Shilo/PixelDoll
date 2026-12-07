@@ -9,7 +9,8 @@ import {
 	type ElicitAnswer,
 	type ElicitMode,
 	type FormQuestion,
-	type Question
+	type Question,
+	type UrlQuestion
 } from '../studio/automation/callContext.ts';
 import { AgentError } from '../studio/automation/contract.ts';
 import { mcpError, type McpResult } from './mcp-result.ts';
@@ -28,7 +29,13 @@ export interface HostCall {
 }
 
 export type Reply =
-	McpResult | { inputRequired: { continuation: string; requests: Record<string, FormQuestion> } };
+	| McpResult
+	| {
+			inputRequired: {
+				continuation: string;
+				requests: Record<string, FormQuestion | UrlQuestion>;
+			};
+	  };
 
 /** How long a settled call stays answerable, so an answer that arrives just after its prompt closed still gets the
  *  outcome instead of an error. */
@@ -129,7 +136,7 @@ export function answerCall(
 		entry.question.answer(resume.answers, resume.continuation);
 		return drive(entry.execution, cancel);
 	}
-	const asks = !!input?.modes.includes('form');
+	const asks = !!input?.modes.length;
 	const execution = new Execution(
 		call.session,
 		fingerprint(call.name, call.arguments),

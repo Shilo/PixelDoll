@@ -29,10 +29,19 @@ export interface FormQuestion {
 	};
 }
 
+/** A page the AI app opens for the user after asking them (MCP URL mode). PixelDoll opens only the Desktop shell's
+ *  own one-time pages on 127.0.0.1, so a secret the user types there never passes through the AI app. */
+export interface UrlQuestion {
+	mode: 'url';
+	message: string;
+	url: string;
+	elicitationId: string;
+}
+
 /** Questions a helper asks in the AI app, and how to apply the answers. `continuation` names the round the AI app
  *  answered, which native spending checks with the broker before counting a host approval. */
 export interface Question {
-	requests: Record<string, FormQuestion>;
+	requests: Record<string, FormQuestion | UrlQuestion>;
 	answer(answers: Record<string, ElicitAnswer>, continuation: string): void;
 }
 
@@ -67,17 +76,20 @@ export function derive(parent: AbortSignal, ...others: AbortSignal[]): AbortSign
 	return signal;
 }
 
-/** Whether this call could ask in the AI app at all, before its owner's preference is read. */
-export function mayAskInAiApp(signal: AbortSignal): boolean {
+/** Whether this call could ask in the AI app at all (in `mode`), before its owner's preference is read. */
+export function mayAskInAiApp(signal: AbortSignal, mode: ElicitMode = 'form'): boolean {
 	const context = contextOf(signal);
-	return !!context?.raise && context.modes.includes('form');
+	return !!context?.raise && context.modes.includes(mode);
 }
 
-/** The context to ask through when this call's question goes to the AI app: it can show forms and its owner did not
- *  choose to answer in PixelDoll. Decided once per call, so every helper in it routes the same way. */
-export function aiAppRoute(signal: AbortSignal): Promise<CallContext | undefined> {
+/** The context to ask through when this call's question goes to the AI app: it can ask in `mode` and its owner did
+ *  not choose to answer in PixelDoll. The owner's choice is read once per call, so every helper in it agrees. */
+export function aiAppRoute(
+	signal: AbortSignal,
+	mode: ElicitMode = 'form'
+): Promise<CallContext | undefined> {
 	const context = contextOf(signal);
-	if (!context || !mayAskInAiApp(signal)) return Promise.resolve(undefined);
+	if (!context || !mayAskInAiApp(signal, mode)) return Promise.resolve(undefined);
 	const key = context.answersInAiApp ?? context;
 	let route = routes.get(key);
 	if (!route) {

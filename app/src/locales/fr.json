@@ -4665,7 +4665,16 @@
 		"vsCodeLocalLabel": "VS Code (environnement local)",
 		"signInTitle": "Laisser une app d’IA lancer une connexion ?",
 		"signInScope": "{app} demande à ouvrir la page de connexion. Vous y choisissez le compte, et {app} ne voit jamais votre mot de passe ni votre connexion.",
-		"signInAllow": "Continuer"
+		"signInAllow": "Continuer",
+		"keyPage": {
+			"message": "{app} vous demande de connecter votre compte PixelLab. Collez votre clé sur la page PixelDoll qui s’ouvre sur cet ordinateur. {app} ne la voit pas.",
+			"messageReplace": "{app} vous demande de remplacer votre clé PixelLab. Collez la nouvelle clé sur la page PixelDoll qui s’ouvre sur cet ordinateur. {app} ne la voit pas.",
+			"connected": "PixelLab est connecté. Vous pouvez fermer cet onglet et revenir à {app}.",
+			"busy": "Un travail payant a commencé dans PixelDoll, la clé n’a donc pas été remplacée. Réessayez quand il sera terminé.",
+			"locked": "Trop de tentatives. Demandez à {app} de recommencer.",
+			"undelivered": "PixelDoll n’a pas reçu la clé. Vérifiez que PixelDoll est ouvert, puis réessayez.",
+			"ended": "Cette demande est terminée. Demandez à {app} de recommencer."
+		}
 	},
 	"github": {
 		"walkChanged": "L’animation de marche sélectionnée n’est plus disponible. Vérifiez l’export mis à jour.",

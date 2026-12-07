@@ -130,7 +130,7 @@ describe('questions answered in the AI app', () => {
 		const { reply, record } = budgetCall();
 		const question = asked(await reply);
 		const form = question.requests.approve;
-		expect(form.mode).toBe('form');
+		if (form.mode !== 'form') throw new Error(`Expected a form, got ${form.mode}`);
 		expect(form.message.startsWith('PixelDoll: ')).toBe(true);
 		expect(form.message).toContain('Draw a knight');
 		expect(form.requestedSchema.required).toEqual(['approve']);

@@ -4665,7 +4665,16 @@
 		"vsCodeLocalLabel": "VS Code (yerel ortam)",
 		"signInTitle": "Bir yapay zekâ uygulaması oturum açmayı başlatsın mı?",
 		"signInScope": "{app} oturum açma sayfasını açmak istiyor. Hesabı orada sen seçersin ve {app} şifreni ya da oturumunu asla görmez.",
-		"signInAllow": "Devam et"
+		"signInAllow": "Devam et",
+		"keyPage": {
+			"message": "{app}, PixelLab hesabınızı bağlamanızı istiyor. Anahtarınızı bu bilgisayarda açılan PixelDoll sayfasına yapıştırın. {app} anahtarı görmez.",
+			"messageReplace": "{app}, PixelLab anahtarınızı değiştirmenizi istiyor. Yeni anahtarı bu bilgisayarda açılan PixelDoll sayfasına yapıştırın. {app} anahtarı görmez.",
+			"connected": "PixelLab bağlandı. Bu sekmeyi kapatıp {app} uygulamasına dönebilirsiniz.",
+			"busy": "PixelDoll’da ücretli bir iş başladığı için anahtar değiştirilmedi. İş bittiğinde tekrar deneyin.",
+			"locked": "Çok fazla deneme. {app} uygulamasından yeniden başlamasını isteyin.",
+			"undelivered": "PixelDoll anahtarı almadı. PixelDoll’un çalıştığından emin olun ve tekrar deneyin.",
+			"ended": "Bu istek sona erdi. {app} uygulamasından yeniden başlamasını isteyin."
+		}
 	},
 	"github": {
 		"walkChanged": "Seçilen yürüme animasyonu artık kullanılamıyor. Güncellenen dışa aktarımı inceleyin.",

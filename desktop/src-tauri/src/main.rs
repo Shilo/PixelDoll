@@ -5,6 +5,7 @@ mod agent_folder;
 mod agent_import;
 mod commands;
 mod i18n;
+mod loopback;
 mod native_update;
 mod oauth_link;
 mod spending;
@@ -99,6 +100,10 @@ fn main() {
             commands::desktop_show,
             desktop_take_ai_apps_request,
             oauth_link::desktop_take_oauth_callback,
+            loopback::desktop_key_ticket,
+            loopback::desktop_key_result,
+            loopback::desktop_signin_ticket,
+            loopback::desktop_ticket_close,
             commands::desktop_clients,
             commands::desktop_enabled,
             commands::desktop_session_active,
@@ -155,6 +160,11 @@ fn main() {
             let broker_available = desktop.broker_available();
             app.manage(desktop);
             app.manage(AiAppsRequest::default());
+            let (delivery, language) = (app.handle().clone(), app.handle().clone());
+            app.manage(loopback::Loopback::new(
+                move |handoff| loopback::deliver(&delivery, handoff),
+                move || i18n::current(&language),
+            ));
             let window = create_window(app, live.as_ref())?;
             let links = app.handle().clone();
             app.deep_link()
@@ -440,6 +450,16 @@ fn is_studio_origin(url: &Url, live: Option<&Url>) -> bool {
         } else {
             origin == ("tauri", Some("localhost"))
         }
+}
+
+/// Whether the main webview shows the hosted Studio, the only page that may receive a PixelLab key from the shell.
+fn main_is_live_studio(app: &AppHandle) -> bool {
+    let Ok(Some(live)) = live_studio_url() else {
+        return false;
+    };
+    app.get_webview_window(MAIN)
+        .and_then(|window| window.url().ok())
+        .is_some_and(|url| is_hosted_studio(&url, &live))
 }
 
 // Studio owns every path on its exact origin, so in-app navigation and service

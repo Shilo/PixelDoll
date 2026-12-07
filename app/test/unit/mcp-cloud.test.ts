@@ -2,6 +2,11 @@
 // and the user's approval before anything that reaches other devices or overwrites the user's files.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ConflictNote } from '../../src/lib/sync/core/engine.ts';
+import {
+	bindContext,
+	type ElicitAnswer,
+	type Question
+} from '../../src/studio/automation/callContext.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
 import {
 	answerApproval,
@@ -23,6 +28,16 @@ const s = vi.hoisted(() => ({
 	reloadBlocker: undefined as Error | undefined,
 	signIn: { connected: true } as Record<string, unknown>,
 	connect: vi.fn(async (_provider: string) => {}),
+	signInLink: vi.fn(
+		async (_provider: string) =>
+			'https://accounts.google.com/o/oauth2/v2/auth?state=d.abcdefghijklmnop'
+	),
+	invoke: vi.fn(async (command: string, _args?: unknown): Promise<unknown> => {
+		if (command === 'desktop_signin_ticket')
+			return { url: `http://127.0.0.1:49152/s/${'c'.repeat(64)}`, ticket: 'c'.repeat(64) };
+		if (command === 'desktop_ticket_close') return undefined;
+		throw new Error('PixelDoll desktop is unavailable.');
+	}),
 	clearRecovery: vi.fn(),
 	syncNow: vi.fn(async () => {}),
 	retrySync: vi.fn(async () => {}),
@@ -48,7 +63,9 @@ const s = vi.hoisted(() => ({
 
 vi.mock('svelte-whisper', () => ({ t: (key: string) => key }));
 vi.mock('../../src/lib/i18n.ts', () => ({
-	displayDate: (at: number) => new Date(at).toISOString().slice(0, 10)
+	displayDate: (at: number) => new Date(at).toISOString().slice(0, 10),
+	displayNestedMessage: (value: string | { key: string }) =>
+		typeof value === 'string' ? value : value.key
 }));
 vi.mock('../../src/lib/sync/config.ts', () => ({
 	syncConfigured: () => s.configured,
@@ -62,7 +79,8 @@ vi.mock('../../src/lib/renderer.ts', async (original) => ({
 }));
 vi.mock('../../src/desktop/native.ts', async (original) => ({
 	...(await original<typeof import('../../src/desktop/native.ts')>()),
-	desktopSignInSupported: async () => s.desktopSignIn
+	desktopSignInSupported: async () => s.desktopSignIn,
+	invoke: s.invoke
 }));
 vi.mock('../../src/studio/cloudSyncAttention.svelte.ts', () => ({
 	clearCloudSignInRecovery: s.clearRecovery
@@ -81,6 +99,7 @@ vi.mock('../../src/lib/sync/client.ts', () => ({
 	keepBothCharacters: s.keepBothCharacters,
 	restoreVersion: s.restoreVersion,
 	connect: s.connect,
+	signInLink: s.signInLink,
 	nextSignIn: async () => s.signIn,
 	syncNow: s.syncNow,
 	retrySync: s.retrySync,
@@ -328,6 +347,60 @@ test('connect_cloud_sync on Desktop waits for the sign-in to come back', async (
 	s.connect.mockRejectedValueOnce(new Error('This browser cannot share one sync across tabs.'));
 	await expect(call()).rejects.toThrow('cannot share one sync');
 	expect(s.connect).toHaveBeenCalledTimes(4);
+});
+
+test('connect_cloud_sync on Desktop opens the sign-in launcher in an AI app that opens URLs', async () => {
+	s.desktop = true;
+	s.state = { status: 'local', conflicts: 0 };
+	const windowPrompts = prompts(true);
+	stopPrompts = windowPrompts.stop;
+	const call = (answer: ElicitAnswer) => {
+		const controller = new AbortController();
+		const asked: Question[] = [];
+		bindContext(controller.signal, {
+			transport: 'desktop',
+			modes: ['form', 'url'],
+			raise(question) {
+				asked.push(question);
+				question.answer({ open: answer }, 'continuation');
+			},
+			answersInAiApp: async () => true
+		});
+		const result = cloudTools.connect_cloud_sync(
+			{ provider: 'google', reason: 'Sync' },
+			controller.signal,
+			's',
+			'Claude'
+		);
+		return { result, asked };
+	};
+	const opened = call({ action: 'accept' });
+	expect((await opened.result).data).toEqual({ provider: 'google', outcome: 'connected' });
+	const question = opened.asked[0].requests.open;
+	expect(question).toMatchObject({
+		mode: 'url',
+		url: `http://127.0.0.1:49152/s/${'c'.repeat(64)}`
+	});
+	expect(question.message).toContain('desktop.signInTitle');
+	expect(question.message).toContain('desktop.syncPurpose.connect');
+	expect(s.invoke).toHaveBeenCalledWith('desktop_signin_ticket', {
+		url: 'https://accounts.google.com/o/oauth2/v2/auth?state=d.abcdefghijklmnop'
+	});
+	expect(s.invoke).toHaveBeenCalledWith('desktop_ticket_close', { ticket: 'c'.repeat(64) });
+	// The AI app's question is the approval: no window prompt, and the system browser is not opened directly.
+	expect(windowPrompts.shown).toHaveLength(0);
+	expect(s.connect).not.toHaveBeenCalled();
+
+	await expect(call({ action: 'decline' }).result).rejects.toMatchObject({ code: 'needs_user' });
+	expect(s.connect).not.toHaveBeenCalled();
+
+	// An AI app that could not open it leaves the sign-in to PixelDoll's window.
+	expect((await call({ action: 'cancel', reason: 'unsupported' }).result).data).toEqual({
+		provider: 'google',
+		outcome: 'connected'
+	});
+	expect(windowPrompts.shown).toHaveLength(1);
+	expect(s.connect).toHaveBeenCalledOnce();
 });
 
 test('manage_sync runs Studio sync, Retry after a failure, and sets the reminder', async () => {

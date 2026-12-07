@@ -39,8 +39,15 @@ async function respond(
 	call: Call,
 	signal: AbortSignal,
 	exportFolder: boolean,
-	elicitation: boolean
+	elicitation: boolean,
+	pages: boolean
 ) {
+	// A shell without the one-time pages on 127.0.0.1 has nothing an AI app could open for the user.
+	if (!pages && call.input)
+		call = {
+			...call,
+			input: { ...call.input, modes: call.input.modes.filter((mode) => mode !== 'url') }
+		};
 	const [{ mcpResult, mcpError }, { answerCall }] = await Promise.all([
 		import('./mcp-result.ts'),
 		import('./hostQuestions.ts')
@@ -339,7 +346,13 @@ export function startDesktop() {
 			}
 			const request = new AbortController();
 			active.set(call.id, request);
-			void respond(call, request.signal, renderer.agentExportFolder, renderer.agentElicitation)
+			void respond(
+				call,
+				request.signal,
+				renderer.agentExportFolder,
+				renderer.agentElicitation,
+				renderer.agentKeyPage
+			)
 				.catch(() => console.warn('PixelDoll could not reply to the MCP client.'))
 				.finally(() => active.delete(call.id));
 		}

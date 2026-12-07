@@ -4665,7 +4665,16 @@
 		"vsCodeLocalLabel": "VS Code (lokale Umgebung)",
 		"signInTitle": "Einer KI-App eine Anmeldung starten lassen?",
 		"signInScope": "{app} möchte die Anmeldeseite öffnen. Dort wählst du das Konto, und {app} sieht weder dein Passwort noch deine Anmeldung.",
-		"signInAllow": "Weiter"
+		"signInAllow": "Weiter",
+		"keyPage": {
+			"message": "{app} bittet dich, dein PixelLab-Konto zu verbinden. Füge deinen Schlüssel auf der PixelDoll-Seite ein, die sich auf diesem Computer öffnet. {app} sieht ihn nicht.",
+			"messageReplace": "{app} bittet dich, deinen PixelLab-Schlüssel zu ersetzen. Füge den neuen Schlüssel auf der PixelDoll-Seite ein, die sich auf diesem Computer öffnet. {app} sieht ihn nicht.",
+			"connected": "PixelLab ist verbunden. Du kannst diesen Tab schließen und zu {app} zurückkehren.",
+			"busy": "In PixelDoll hat kostenpflichtige Arbeit begonnen, daher wurde der Schlüssel nicht ersetzt. Versuche es erneut, wenn sie fertig ist.",
+			"locked": "Zu viele Versuche. Bitte {app}, neu zu beginnen.",
+			"undelivered": "PixelDoll hat den Schlüssel nicht erhalten. Stelle sicher, dass PixelDoll läuft, und versuche es erneut.",
+			"ended": "Diese Anfrage ist beendet. Bitte {app}, neu zu beginnen."
+		}
 	},
 	"github": {
 		"walkChanged": "Die gewählte Laufanimation ist nicht mehr verfügbar. Prüfe den aktualisierten Export.",

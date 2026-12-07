@@ -2751,7 +2751,7 @@
 	{
 		"name": "connect_cloud_sync",
 		"title": "Start Cloud Sync sign-in",
-		"description": "Ask the user to connect Cloud Sync with google or dropbox (get_sync_status canConnect). They approve in PixelDoll, then pick the account and sign in in their browser; you never see it. Desktop returns an activityId: get_activity reports connected, or a decline or failure. In a browser tab the sign-in reloads the page and ends calls in flight, so it is refused while work is busy; call get_sync_status after the reload.",
+		"description": "Ask the user to connect Cloud Sync with google or dropbox (get_sync_status canConnect). They approve in PixelDoll (on Desktop, an AI app that opens URLs asks and opens the sign-in itself), then pick the account and sign in in their browser; you never see it. Desktop returns an activityId: get_activity reports connected, or a decline or failure. In a browser tab the sign-in reloads the page and ends calls in flight, so it is refused while work is busy; call get_sync_status after the reload.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["provider", "reason"],
@@ -5585,7 +5585,7 @@
 	{
 		"name": "connect_pixellab",
 		"title": "Ask the user to connect PixelLab",
-		"description": "Open PixelDoll's own PixelLab key form, naming this AI app and reason, and wait. The user enters the key there; it never reaches the AI app. Returns connected, tier and remembered (the user's choice). connect when connected returns the status without asking. replace is refused while paid work is queued or running. A call still waiting after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
+		"description": "Open PixelDoll's own PixelLab key form, naming this AI app and reason, and wait. On Desktop, an AI app that opens URLs shows a one-time PixelDoll page on this computer instead. The user enters the key there; it never reaches the AI app. Returns connected, tier and remembered (the user's choice). connect when connected returns the status without asking. replace is refused while paid work is queued or running. A call still waiting after 2 seconds returns outcome pending and an activityId; get_activity reports its result.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["reason"],

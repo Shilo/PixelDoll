@@ -3019,6 +3019,7 @@ dependencies = [
  "cap-fs-ext",
  "cap-std",
  "chrono",
+ "getrandom 0.3.4",
  "libc",
  "objc2",
  "objc2-foundation",
@@ -3043,6 +3044,7 @@ dependencies = [
  "uuid",
  "webkit2gtk",
  "webview2-com",
+ "zeroize",
 ]
 
 [[package]]

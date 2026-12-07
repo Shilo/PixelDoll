@@ -1,9 +1,12 @@
 // Connecting, replacing and forgetting the PixelLab key for an AI app. The user types the key in PixelDoll's own Connect
-// sheet and answers there; the agent only asks and learns whether PixelDoll is connected, the tier and whether the user
-// chose to remember the key. No key, or any part of one, is ever an argument or a result.
+// sheet, or on Desktop on PixelDoll's one-time page on this computer that the AI app opens (desktop/hostPages.ts); the
+// agent only asks and learns whether PixelDoll is connected, the tier and whether the user chose to remember the key.
+// No key, or any part of one, is ever an argument, a question, or a result.
 import { tick } from 'svelte';
-import { app, forgetKey, getKeyRevision } from '../../lib/app.svelte.ts';
+import type { KeyOutcome } from '../../desktop/hostPages.ts';
+import { app, forgetKey, getKeyRevision, replaceKey } from '../../lib/app.svelte.ts';
 import { message } from '../../lib/message.ts';
+import { ApiError } from '../../lib/pixellab/client.ts';
 import { accountTier } from '../../lib/pixellab/plans.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
 import { isDesktop } from '../../lib/renderer.ts';
@@ -12,6 +15,7 @@ import { showAgentConnect } from '../agentConnect.svelte.ts';
 import { openSettingsAccount } from '../settingsNavigation.svelte.ts';
 import { clearPendingConnection, generationPending, moving, ui } from '../state.svelte.ts';
 import { ready } from './activity.ts';
+import type { CallContext } from './callContext.ts';
 import { AgentError, checkAbort, cleanClientName, type ToolHandler } from './contract.ts';
 import { WAIT_SECONDS } from './next.ts';
 import { confirmIrreversible } from './paid/approval.ts';
@@ -101,6 +105,101 @@ async function waitForConnect(
 	}
 }
 
+const REPLACE_BUSY = 'a new key would charge that work to the new PixelLab account';
+const TOO_LATE =
+	'The user did not connect PixelLab in time, so nothing changed. Ask the user before trying again.';
+
+/** Checks a key from the Desktop key page with the free balance read and installs it only if PixelLab accepts it,
+ *  exactly as Connect does. A replacement is refused once paid work started while the user typed. */
+async function useKeyFromPage(
+	key: string,
+	remember: boolean,
+	replace: boolean,
+	revision: number,
+	signal: AbortSignal
+): Promise<KeyOutcome> {
+	if (replace)
+		try {
+			refuseWhilePaidWork(REPLACE_BUSY);
+		} catch {
+			return 'busy';
+		}
+	try {
+		const installed = await replaceKey(
+			key,
+			remember,
+			() => !signal.aborted && getKeyRevision() === revision,
+			{ label: 'Connect PixelLab', background: false }
+		);
+		return installed ? 'connected' : 'changed';
+	} catch (error) {
+		return error instanceof ApiError && error.kind === 'auth' ? 'rejected' : 'unverified';
+	}
+}
+
+/** Desktop, with an AI app that opens URLs: the user pastes the key on PixelDoll's one-time page on this computer,
+ *  which the AI app opens without PixelDoll's window. False when the AI app could not open it, so Connect asks. */
+async function connectOnPage(
+	context: CallContext,
+	request: { app: string; reason: string; replace: boolean },
+	revision: number,
+	signal: AbortSignal
+): Promise<boolean> {
+	const pages = await import('../../desktop/hostPages.ts');
+	const reason = request.reason.slice(0, MAX_PAGE_REASON);
+	const page = await pages.openKeyPage(
+		request.app,
+		reason,
+		request.replace,
+		workspaceCopy ? null : request.replace && app.remembered
+	);
+	let connected = () => {};
+	let fail = (_error: AgentError) => {};
+	const done = new Promise<void>((resolve, reject) => {
+		connected = resolve;
+		fail = reject;
+	});
+	const timer = setTimeout(() => fail(new AgentError(TOO_LATE, 'needs_user')), CONNECT_WAIT_MS);
+	const abort = () => fail(new AgentError('The call was canceled.', 'canceled'));
+	signal.addEventListener('abort', abort, { once: true });
+	let stop = () => {};
+	try {
+		stop = await pages.onKey(page.ticket, (key, remember) => {
+			void useKeyFromPage(key, remember, request.replace, revision, signal).then(
+				async (outcome) => {
+					// Another place connected first: the request is met, though not with this key.
+					const met = outcome === 'connected' || (!request.replace && isConnected());
+					await pages.reportKey(page.ticket, outcome).catch((error: unknown) => {
+						console.warn('PixelDoll could not tell the key page the outcome.', error);
+					});
+					if (met) connected();
+				}
+			);
+		});
+		const opened = pages.askToOpen(
+			context,
+			pages.keyPageMessage(request.app, reason, request.replace),
+			page.url,
+			signal
+		);
+		// A refusal that arrives after the key connected changes nothing.
+		opened.catch(() => {});
+		const first = await Promise.race([done.then(() => 'connected' as const), opened]);
+		if (first === 'window') return false;
+		await done;
+		return true;
+	} finally {
+		clearTimeout(timer);
+		signal.removeEventListener('abort', abort);
+		done.catch(() => {});
+		stop();
+		pages.closePage(page.ticket);
+	}
+}
+
+/** The AI app's reason as the key page quotes it. */
+const MAX_PAGE_REASON = 200;
+
 export const accountTools: Record<string, ToolHandler> = {
 	async connect_pixellab(args, signal, _session, clientName) {
 		await ready(signal);
@@ -109,10 +208,15 @@ export const accountTools: Record<string, ToolHandler> = {
 		if (!replace && isConnected()) return { data: { ...status(), alreadyConnected: true } };
 		const reason = String(args.reason ?? '').trim();
 		if (!reason) throw new AgentError('Give the user a reason to connect PixelLab.');
-		if (replace)
-			refuseWhilePaidWork('a new key would charge that work to the new PixelLab account');
+		if (replace) refuseWhilePaidWork(REPLACE_BUSY);
 		const revision = getKeyRevision();
-		await waitForConnect({ app: cleanClientName(clientName) ?? 'AI app', reason, replace }, signal);
+		const request = { app: cleanClientName(clientName) ?? 'AI app', reason, replace };
+		const context = isDesktop()
+			? await import('../../desktop/hostPages.ts').then(({ pageRoute }) => pageRoute(signal))
+			: undefined;
+		if (context && (await connectOnPage(context, request, revision, signal)))
+			return { data: status() };
+		await waitForConnect(request, signal);
 		if (!isConnected() || (replace && getKeyRevision() === revision))
 			throw new AgentError(
 				replace

@@ -4673,7 +4673,16 @@
 		"vsCodeLocalLabel": "VS Code (ambiente local)",
 		"signInTitle": "Permitir que um app de IA inicie um login?",
 		"signInScope": "{app} pede para abrir a página de login. Você escolhe a conta lá, e {app} nunca vê sua senha nem seu login.",
-		"signInAllow": "Continuar"
+		"signInAllow": "Continuar",
+		"keyPage": {
+			"message": "{app} pede que você conecte sua conta PixelLab. Cole sua chave na página do PixelDoll que abre neste computador. {app} não a vê.",
+			"messageReplace": "{app} pede que você substitua sua chave PixelLab. Cole a nova chave na página do PixelDoll que abre neste computador. {app} não a vê.",
+			"connected": "O PixelLab está conectado. Você pode fechar esta aba e voltar para {app}.",
+			"busy": "Um trabalho pago começou no PixelDoll, então a chave não foi substituída. Tente novamente quando ele terminar.",
+			"locked": "Tentativas demais. Peça para {app} começar de novo.",
+			"undelivered": "O PixelDoll não recebeu a chave. Verifique se o PixelDoll está aberto e tente novamente.",
+			"ended": "Esta solicitação terminou. Peça para {app} começar de novo."
+		}
 	},
 	"github": {
 		"walkChanged": "A animação de caminhada selecionada não está mais disponível. Revise a exportação atualizada.",

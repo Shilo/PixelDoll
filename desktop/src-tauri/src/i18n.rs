@@ -42,6 +42,7 @@ pub enum Text {
     CloseUnconfirmed,
     ProfileInUse,
     ProfileUnavailable,
+    LinkEnded,
 }
 
 impl Text {
@@ -160,11 +161,30 @@ impl Text {
                 "PixelDoll kitaplık profilini açamadı.",
                 "PixelDoll 无法打开其库配置文件。",
             ],
+            Text::LinkEnded => [
+                "This PixelDoll link has expired or was already used. Ask your AI app to start again.",
+                "Dieser PixelDoll-Link ist abgelaufen oder wurde bereits verwendet. Bitte deine KI-App, neu zu beginnen.",
+                "Este enlace de PixelDoll caducó o ya se usó. Pide a tu aplicación de IA que empiece de nuevo.",
+                "Ce lien PixelDoll a expiré ou a déjà été utilisé. Demandez à votre application d’IA de recommencer.",
+                "Tautan PixelDoll ini sudah kedaluwarsa atau sudah digunakan. Minta aplikasi AI Anda untuk memulai lagi.",
+                "このPixelDollのリンクは期限切れか、すでに使用されています。AIアプリにもう一度始めるよう依頼してください。",
+                "이 PixelDoll 링크는 만료되었거나 이미 사용되었어요. AI 앱에 다시 시작해 달라고 요청하세요.",
+                "Este link do PixelDoll expirou ou já foi usado. Peça ao seu app de IA para começar de novo.",
+                "Bu PixelDoll bağlantısının süresi doldu veya zaten kullanıldı. Yapay zekâ uygulamanızdan yeniden başlamasını isteyin.",
+                "此 PixelDoll 链接已过期或已被使用。请让你的 AI 应用重新开始。",
+            ],
         }
     }
 }
 
 impl Locale {
+    /// The locale's tag, as Studio's locale files name it.
+    pub fn tag(self) -> &'static str {
+        [
+            "en", "de", "es", "fr", "id", "ja", "ko", "pt-BR", "tr", "zh-Hans",
+        ][self as usize]
+    }
+
     pub fn text(self, text: Text) -> &'static str {
         text.table()[self as usize]
     }

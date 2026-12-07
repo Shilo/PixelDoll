@@ -95,7 +95,10 @@ export async function checkDesktopRendererAbi() {
 		agentBackupFolder: build.rendererFeatures?.includes('agent-backup-folder') === true,
 		signIn: build.rendererFeatures?.includes(DESKTOP_SIGN_IN) === true,
 		/** The shell's companion and broker ask questions in the AI app (IPC revision 4). */
-		agentElicitation: build.rendererFeatures?.includes('agent-elicitation') === true
+		agentElicitation: build.rendererFeatures?.includes('agent-elicitation') === true,
+		/** The shell serves one-time pages on 127.0.0.1 that an AI app opens for the user: the PixelLab key page and
+		 *  the Cloud Sync sign-in launcher. */
+		agentKeyPage: build.rendererFeatures?.includes('agent-key-page') === true
 	};
 }
 

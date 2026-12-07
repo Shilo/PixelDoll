@@ -579,13 +579,18 @@ async function requireDesktopSignIn() {
 		);
 }
 
-export async function connect(kind: OAuthProvider) {
+/** Starts a sign-in and returns the provider's consent page address, for the caller to open. */
+export async function signInLink(kind: OAuthProvider) {
 	// GitHub sign-in is also used by Export and keeps its own grant-lock check.
 	if (kind !== 'github') requireSyncLocks();
 	await requireDesktopSignIn();
 	const url = await signInUrl(kind, auth);
 	if (state.dropboxSignInFailed) publish({ dropboxSignInFailed: false }, false);
-	location.assign(url);
+	return url;
+}
+
+export async function connect(kind: OAuthProvider) {
+	location.assign(await signInLink(kind));
 }
 
 /** Connect to the team library in `folder`, as the user reviewed it: `join` an existing library or `create` a new one.

@@ -4549,7 +4549,16 @@
 		"vsCodeLocalLabel": "VS Code（本地运行环境）",
 		"signInTitle": "允许 AI 应用开始登录？",
 		"signInScope": "{app} 请求打开登录页面。你在那里选择账号，{app} 不会看到你的密码或登录信息。",
-		"signInAllow": "继续"
+		"signInAllow": "继续",
+		"keyPage": {
+			"message": "{app} 请求你连接 PixelLab 账户。请将密钥粘贴到在这台电脑上打开的 PixelDoll 页面中。{app} 看不到它。",
+			"messageReplace": "{app} 请求你替换 PixelLab 密钥。请将新密钥粘贴到在这台电脑上打开的 PixelDoll 页面中。{app} 看不到它。",
+			"connected": "PixelLab 已连接。你可以关闭此标签页并返回 {app}。",
+			"busy": "PixelDoll 中已开始付费任务，因此未替换密钥。请在任务完成后重试。",
+			"locked": "尝试次数过多。请让 {app} 重新开始。",
+			"undelivered": "PixelDoll 未收到密钥。请确认 PixelDoll 正在运行，然后重试。",
+			"ended": "此请求已结束。请让 {app} 重新开始。"
+		}
 	},
 	"github": {
 		"walkChanged": "所选的行走动画已不可用。请检查更新后的导出内容。",

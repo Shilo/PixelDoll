@@ -4665,7 +4665,16 @@
 		"vsCodeLocalLabel": "VS Code (Local harness)",
 		"signInTitle": "Let an AI app start a sign-in?",
 		"signInScope": "{app} asks to open the sign-in page. You choose the account there, and {app} never sees your password or sign-in.",
-		"signInAllow": "Continue"
+		"signInAllow": "Continue",
+		"keyPage": {
+			"message": "{app} asks you to connect your PixelLab account. Paste your key on the PixelDoll page that opens on this computer. {app} doesn’t see it.",
+			"messageReplace": "{app} asks you to replace your PixelLab key. Paste the new key on the PixelDoll page that opens on this computer. {app} doesn’t see it.",
+			"connected": "PixelLab is connected. You can close this tab and return to {app}.",
+			"busy": "Paid work started in PixelDoll, so the key was not replaced. Try again when it finishes.",
+			"locked": "Too many tries. Ask {app} to start again.",
+			"undelivered": "PixelDoll didn’t receive the key. Make sure PixelDoll is running, then try again.",
+			"ended": "This request has ended. Ask {app} to start again."
+		}
 	},
 	"github": {
 		"walkChanged": "The selected walk animation is no longer available. Review the updated export.",

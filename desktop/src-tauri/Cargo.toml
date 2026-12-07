@@ -13,6 +13,7 @@ test-isolation = ["pixeldoll-mcp/test-isolation"]
 cap-fs-ext = "=4.0.3"
 cap-std = "=4.0.3"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+getrandom = "=0.3.4"
 open = "5"
 percent-encoding = "2"
 pixeldoll-mcp = { path = "../mcp" }
@@ -30,6 +31,7 @@ tauri-plugin-updater = "=2.14.1"
 tempfile = "3"
 tokio = { version = "1", features = ["sync", "time"] }
 uuid = { version = "1", features = ["serde", "v4"] }
+zeroize = "=1.9.2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "=0.39.1"
