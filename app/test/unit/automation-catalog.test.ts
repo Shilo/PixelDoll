@@ -21,10 +21,11 @@ import {
 } from '../../src/studio/automation/interactions.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
-const { exportCharacter, exportToPicker, requestBudget } = vi.hoisted(() => ({
+const { exportCharacter, exportToPicker, requestBudget, requestControl } = vi.hoisted(() => ({
 	exportCharacter: vi.fn(),
 	exportToPicker: vi.fn(),
-	requestBudget: vi.fn()
+	requestBudget: vi.fn(),
+	requestControl: vi.fn()
 }));
 
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({
@@ -35,7 +36,7 @@ vi.mock('../../src/studio/automation/artifactTools.ts', () => ({
 	saveShareMedia: vi.fn()
 }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
-	paidTools: { request_budget: requestBudget }
+	paidTools: { request_budget: requestBudget, request_operation_control: requestControl }
 }));
 
 afterEach(() => {
@@ -482,6 +483,83 @@ test('a call still waiting for the user returns an activityId and reports its ou
 		expect(signal.aborted).toBe(true);
 		expect(interactionsFor('native')).toEqual([]);
 	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test('a pending interaction frees the tool queue and refuses a second prompt until it settles', async () => {
+	vi.useFakeTimers();
+	try {
+		let answer: (result: unknown) => void = () => {};
+		requestControl.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+		exportToPicker.mockResolvedValue({ data: { delivery: 'verified' } });
+		exportCharacter.mockResolvedValue({ data: 'download requested' });
+		const signal = new AbortController().signal;
+		const control = { activityId: 'a1', characterId: 'k1' };
+		const asking = callTool('request_operation_control', control, signal, 'native', 'MCP');
+		await vi.advanceTimersByTimeAsync(INTERACTION_GRACE_MS);
+		const pending = (await asking).data as { activityId: string; outcome: string };
+		expect(pending.outcome).toBe('pending');
+
+		// A queued call no longer waits behind the open prompt.
+		await expect(
+			callTool('export_character', { delivery: 'download' }, signal, 'native', 'MCP')
+		).resolves.toMatchObject({ data: 'download requested' });
+
+		// A second prompt from this connection names the first; another connection is told to ask the user.
+		const same = await callTool(
+			'export_character',
+			{ delivery: 'picker' },
+			signal,
+			'native',
+			'MCP'
+		).catch((error: unknown) => error);
+		expect(same).toBeInstanceOf(AgentError);
+		expect(same).toMatchObject({
+			code: 'busy',
+			message: expect.stringContaining(pending.activityId),
+			next: [{ tool: 'get_activity', args: { ids: [pending.activityId] } }]
+		});
+		const other = await callTool(
+			'request_operation_control',
+			control,
+			signal,
+			'other',
+			'MCP'
+		).catch((error: unknown) => error);
+		expect(other).toMatchObject({ code: 'busy', stopAction: expect.any(String) });
+		expect(exportToPicker).not.toHaveBeenCalled();
+		expect(requestControl).toHaveBeenCalledTimes(1);
+
+		// The answer still reaches get_activity, and the next prompt may open.
+		answer({ data: { control: 'granted' } });
+		await vi.waitFor(() =>
+			expect(interactionsFor('native')).toEqual([
+				expect.objectContaining({
+					activityId: pending.activityId,
+					outcome: 'done',
+					result: { control: 'granted' }
+				})
+			])
+		);
+		await expect(
+			callTool('export_character', { delivery: 'picker' }, signal, 'native', 'MCP')
+		).resolves.toEqual({ data: { delivery: 'verified' } });
+
+		// Ending the connection closes a waiting prompt and frees the slot.
+		requestControl.mockImplementation(() => new Promise(() => {}));
+		const again = callTool('request_operation_control', control, signal, 'native', 'MCP');
+		await vi.advanceTimersByTimeAsync(INTERACTION_GRACE_MS);
+		await again;
+		const promptSignal = requestControl.mock.calls[1][1] as AbortSignal;
+		cancelInteractions((session) => session === 'native');
+		expect(promptSignal.aborted).toBe(true);
+		requestControl.mockResolvedValue({ data: { control: 'granted' } });
+		await expect(
+			callTool('request_operation_control', control, signal, 'other', 'MCP')
+		).resolves.toMatchObject({ data: { control: 'granted' } });
+	} finally {
+		cancelInteractions(() => true);
 		vi.useRealTimers();
 	}
 });
