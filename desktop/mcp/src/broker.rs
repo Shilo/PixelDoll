@@ -85,6 +85,39 @@ pub struct CallInput {
     /// call when the question closes elsewhere (PixelDoll's window or a notification), so the companion can withdraw it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch: Option<String>,
+    /// The companion sends its launch argument; the broker replaces it with the profile this AI app lists, so Studio
+    /// shapes its hints for the tools the app can see.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<Profile>,
+}
+
+/// Which tools a connection lists: every tool, or the Compact set with proxies that reach the rest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Profile {
+    #[default]
+    Full,
+    Compact,
+}
+
+impl Profile {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "full" => Some(Self::Full),
+            "compact" => Some(Self::Compact),
+            _ => None,
+        }
+    }
+}
+
+/// The profile for an AI app without a launch argument or Settings choice: Compact only where loading every tool up
+/// front is known to fail or cost the most (VS Code's 128-tool cap, Windsurf's 100).
+fn auto_profile(client: &str) -> Option<Profile> {
+    let name = client.to_ascii_lowercase();
+    ["visual studio code", "vscode", "windsurf"]
+        .iter()
+        .any(|known| name.contains(known))
+        .then_some(Profile::Compact)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +172,31 @@ struct State {
     continuations: HashMap<String, Continuation>,
     /// AI apps, by sanitized self-reported name, whose owner lets them confirm requests in chat.
     chat_clients: HashSet<String>,
+    /// The profile the owner chose for an AI app in Settings, by sanitized self-reported name.
+    profiles: HashMap<String, Profile>,
+}
+
+impl State {
+    /// The Settings choice first, then the launch argument, then the known-client fallback, then Full.
+    fn profile(&self, client: Option<&str>, launch: Option<Profile>) -> Profile {
+        let name = client.map(sanitize_client_name);
+        name.as_ref()
+            .and_then(|name| self.profiles.get(name).copied())
+            .or(launch)
+            .or_else(|| name.as_deref().and_then(auto_profile))
+            .unwrap_or_default()
+    }
+
+    /// The packet index for this AI app: its profile and whether it sees chat-only tools.
+    fn view(&self, client: Option<&str>, launch: Option<Profile>) -> usize {
+        let chat =
+            client.is_some_and(|name| self.chat_clients.contains(&sanitize_client_name(name)));
+        view_index(self.profile(client, launch), chat)
+    }
+}
+
+fn view_index(profile: Profile, chat: bool) -> usize {
+    (profile == Profile::Compact) as usize * 2 + chat as usize
 }
 
 /// A question Studio asked through an AI app, so native spending can require that the app really answered it.
@@ -525,6 +583,16 @@ impl Broker {
         }
     }
 
+    /// Sets the profile the owner chose per AI app; an app left on Auto is absent.
+    pub fn set_profiles(&self, profiles: impl IntoIterator<Item = (String, Profile)>) {
+        if let Ok(mut state) = self.state.lock() {
+            state.profiles = profiles
+                .into_iter()
+                .map(|(name, profile)| (sanitize_client_name(&name), profile))
+                .collect();
+        }
+    }
+
     /// Whether the AI app connected as `session` answered Studio's question `continuation` with accept. Each answer
     /// attests one host approval only, so a renderer cannot reuse it for a second grant.
     pub fn take_host_answer(&self, session: &str, continuation: &str) -> bool {
@@ -577,11 +645,9 @@ fn record_continuation(state: &mut State, session: String, continuation: &str) {
 #[derive(PartialEq, Eq)]
 struct RendererCatalog {
     abi: u32,
-    packet: Vec<u8>,
-    /// The packet with the tools only AI apps that confirm in chat see.
-    chat_packet: Vec<u8>,
-    revision: u64,
-    chat_revision: u64,
+    /// By `view_index`: Full, Full with the chat-only tools, Compact, Compact with the chat-only tools.
+    packets: [Vec<u8>; 4],
+    revisions: [u64; 4],
     policies: HashMap<String, ToolPolicy>,
 }
 
@@ -592,7 +658,34 @@ pub(crate) struct ToolPolicy {
     pub(crate) client_name: bool,
     /// Listed only for AI apps whose owner lets them confirm requests in chat.
     chat_confirm: bool,
+    list: Listing,
 }
+
+/// The profiles that list a tool. A proxy is listed only where its targets are not.
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Listing {
+    #[default]
+    Full,
+    Compact,
+    Both,
+    #[serde(other)]
+    Unknown,
+}
+
+impl Listing {
+    fn lists(self, profile: Profile) -> bool {
+        matches!(
+            (self, profile),
+            (Self::Both, _)
+                | (Self::Full | Self::Unknown, Profile::Full)
+                | (Self::Compact, Profile::Compact)
+        )
+    }
+}
+
+/// The Compact proxies, which call the tool named in their `tool` argument.
+const PROXIES: [&str; 3] = ["pixeldoll_read", "pixeldoll_change", "pixeldoll_delete"];
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -630,7 +723,6 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
         return Err(BridgeError::InvalidMessage);
     }
     let mut tools = Vec::with_capacity(definitions.len());
-    let mut chat_only = HashSet::new();
     let mut policies = HashMap::new();
     for definition in definitions {
         let policy: ToolPolicy = definition["annotations"]
@@ -654,26 +746,36 @@ fn catalog_packet(abi: u32, value: Value) -> Result<RendererCatalog, BridgeError
             "pixeldoll_overview" | "list_characters" | "inspect_character" | "get_activity"
             | "render_frames" => {
                 let mut meta = rmcp::model::MetaObject::new();
-                meta.0.insert("anthropic/alwaysLoad".into(), Value::Bool(true));
+                meta.0
+                    .insert("anthropic/alwaysLoad".into(), Value::Bool(true));
                 Some(meta)
             }
             _ => None,
         };
         tool.icons = None;
-        if policy.chat_confirm {
-            chat_only.insert(tool.name.to_string());
-        }
         tools.push(tool);
     }
-    let chat_packet = ipc::encode(&Response::Catalog(tools.clone()), CATALOG_LIMIT)?;
-    tools.retain(|tool| !chat_only.contains(tool.name.as_ref()));
-    let packet = ipc::encode(&Response::Catalog(tools), CATALOG_LIMIT)?;
+    let mut packets: [Vec<u8>; 4] = Default::default();
+    for profile in [Profile::Full, Profile::Compact] {
+        for chat in [false, true] {
+            let listed: Vec<Tool> = tools
+                .iter()
+                .filter(|tool| {
+                    let policy = policies[tool.name.as_ref()];
+                    policy.list.lists(profile) && (chat || !policy.chat_confirm)
+                })
+                .cloned()
+                .collect();
+            packets[view_index(profile, chat)] =
+                ipc::encode(&Response::Catalog(listed), CATALOG_LIMIT)?;
+        }
+    }
     Ok(RendererCatalog {
         abi,
-        revision: ipc::catalog_revision(&packet),
-        chat_revision: ipc::catalog_revision(&chat_packet),
-        packet,
-        chat_packet,
+        revisions: packets
+            .each_ref()
+            .map(|packet| ipc::catalog_revision(packet)),
+        packets,
         policies,
     })
 }
@@ -710,6 +812,10 @@ fn mark_delivered(
     let Ok(mut state) = state.lock() else {
         return false;
     };
+    let profile = state.profile(
+        call.reported_client_name.as_deref(),
+        call.input.as_ref().and_then(|input| input.profile),
+    );
     let State {
         pending,
         sessions,
@@ -737,11 +843,14 @@ fn mark_delivered(
     let Some(lease) = sessions.get_mut(&reply.session) else {
         return false;
     };
-    let policy = catalog
-        .policies
-        .get(&call.name)
-        .copied()
-        .unwrap_or_default();
+    // A proxy waits and names the client as the tool it calls would.
+    let proxy = PROXIES.contains(&call.name.as_str());
+    let target = if proxy {
+        call.arguments["tool"].as_str().unwrap_or_default()
+    } else {
+        call.name.as_str()
+    };
+    let policy = catalog.policies.get(target).copied().unwrap_or_default();
     if let Some(watched) = call.watches() {
         // A watch follows an open question this broker delivered to the same AI app, and answers nothing.
         if call.resumes().is_some()
@@ -775,6 +884,7 @@ fn mark_delivered(
     }
     let reported = call.reported_client_name.take();
     if let Some(input) = &mut call.input {
+        input.profile = Some(profile);
         input.client = reported
             .as_deref()
             .map(sanitize_client_name)
@@ -790,7 +900,11 @@ fn mark_delivered(
         let deadline = if call.resumes().is_some() || call.watches().is_some() {
             MAX_CALL_TIMEOUT
         } else {
-            policy.deadline(&call.arguments)
+            policy.deadline(if proxy {
+                &call.arguments["arguments"]
+            } else {
+                &call.arguments
+            })
         };
         let _ = timeout.send(deadline);
     }
@@ -878,15 +992,13 @@ async fn handle_peer(
                 Err(error) => Err(error),
             }
         }
-        Ok(Ok(Request::CatalogRevision { client })) => {
-            check_enabled(is_enabled)
-                .and_then(|()| current_catalog_revision(&state, client.as_deref()))
-                .and_then(|revision| {
-                    ipc::encode(&Response::CatalogRevision(revision), REQUEST_LIMIT)
-                        .map_err(|_| RemoteError::InvalidMessage)
-                })
-        }
-        Ok(Ok(Request::ListTools { client })) => {
+        Ok(Ok(Request::CatalogRevision { client, profile })) => check_enabled(is_enabled)
+            .and_then(|()| current_catalog_revision(&state, client.as_deref(), profile))
+            .and_then(|revision| {
+                ipc::encode(&Response::CatalogRevision(revision), REQUEST_LIMIT)
+                    .map_err(|_| RemoteError::InvalidMessage)
+            }),
+        Ok(Ok(Request::ListTools { client, profile })) => {
             let Ok(_slot) = call_slots.try_acquire() else {
                 send_reply(&mut stream, Err(RemoteError::Busy)).await;
                 return;
@@ -901,7 +1013,7 @@ async fn handle_peer(
                 biased;
                 _ = revoked.changed() => Err(RemoteError::Disabled),
                 _ = stream.read_u8() => return,
-                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state, client.as_deref())) => {
+                result = timeout(STARTUP_TIMEOUT, ready_catalog(&state, client.as_deref(), profile)) => {
                     result.unwrap_or(Err(RemoteError::StartupTimeout))
                 }
             };
@@ -925,25 +1037,26 @@ async fn handle_peer(
     send_reply(&mut stream, response).await;
 }
 
-fn current_catalog_revision(state: &Shared, client: Option<&str>) -> Result<u64, RemoteError> {
+fn current_catalog_revision(
+    state: &Shared,
+    client: Option<&str>,
+    launch: Option<Profile>,
+) -> Result<u64, RemoteError> {
     let state = state.lock().map_err(|_| RemoteError::State)?;
     let current = state.renderer.0.borrow();
     if current.reload_from.is_some() || !current.is_ready() {
         return Err(RemoteError::Disconnected);
     }
     let catalog = current.catalog.as_ref().ok_or(RemoteError::Disconnected)?;
-    let chat =
-        client.is_some_and(|name| state.chat_clients.contains(&sanitize_client_name(name)));
-    Ok(if chat { catalog.chat_revision } else { catalog.revision })
+    Ok(catalog.revisions[state.view(client, launch)])
 }
 
-/// The current catalog for the AI app named `client`, with the chat-only tools when its owner lets it confirm in chat.
-async fn ready_catalog(state: &Shared, client: Option<&str>) -> Reply {
-    let (mut renderer, chat) = {
+/// The current catalog for the AI app named `client`: its profile's tools, with the chat-only tools when its owner lets
+/// it confirm in chat.
+async fn ready_catalog(state: &Shared, client: Option<&str>, launch: Option<Profile>) -> Reply {
+    let (mut renderer, view) = {
         let state = state.lock().map_err(|_| RemoteError::State)?;
-        let chat =
-            client.is_some_and(|name| state.chat_clients.contains(&sanitize_client_name(name)));
-        (state.renderer.0.subscribe(), chat)
+        (state.renderer.0.subscribe(), state.view(client, launch))
     };
     let ready = renderer
         .wait_for(|current| current.reload_from.is_some() || current.is_ready())
@@ -955,13 +1068,7 @@ async fn ready_catalog(state: &Shared, client: Option<&str>) -> Reply {
     ready
         .catalog
         .as_ref()
-        .map(|catalog| {
-            if chat {
-                catalog.chat_packet.clone()
-            } else {
-                catalog.packet.clone()
-            }
-        })
+        .map(|catalog| catalog.packets[view].clone())
         .ok_or(RemoteError::Disconnected)
 }
 
@@ -1361,6 +1468,7 @@ mod tests {
                 .into(),
             }),
             watch: None,
+            profile: None,
         };
         let watch = |continuation: &str| CallInput {
             watch: Some(continuation.into()),
@@ -1484,7 +1592,7 @@ mod tests {
         let listed = |client: Option<&'static str>| {
             let state = broker.state.clone();
             async move {
-                let packet = ready_catalog(&state, client).await.unwrap();
+                let packet = ready_catalog(&state, client, None).await.unwrap();
                 let Ok(Response::Catalog(tools)) = serde_json::from_slice(&packet) else {
                     panic!("catalog")
                 };
@@ -1496,14 +1604,14 @@ mod tests {
         };
         assert_eq!(listed(None).await, ["pixeldoll_overview"]);
         assert_eq!(listed(Some("Claude")).await, ["pixeldoll_overview"]);
-        let revision = current_catalog_revision(&broker.state, Some("Claude")).unwrap();
+        let revision = current_catalog_revision(&broker.state, Some("Claude"), None).unwrap();
         broker.set_chat_clients(["Claude".to_owned()]);
         assert_ne!(
-            current_catalog_revision(&broker.state, Some("Claude")).unwrap(),
+            current_catalog_revision(&broker.state, Some("Claude"), None).unwrap(),
             revision
         );
         assert_eq!(
-            current_catalog_revision(&broker.state, Some("Other")).unwrap(),
+            current_catalog_revision(&broker.state, Some("Other"), None).unwrap(),
             revision
         );
         assert_eq!(
@@ -1525,9 +1633,128 @@ mod tests {
             )
             .unwrap();
         assert_ne!(
-            current_catalog_revision(&broker.state, Some("Claude")).unwrap(),
+            current_catalog_revision(&broker.state, Some("Claude"), None).unwrap(),
             revision
         );
+    }
+
+    #[test]
+    fn each_profile_lists_its_tools_and_never_a_proxy_beside_its_targets() {
+        let catalog = catalog_packet(
+            RENDERER_ABI,
+            json!([
+                { "name": "pixeldoll_overview", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": "both" } } },
+                { "name": "edit_slot", "inputSchema": { "type": "object" } },
+                { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "list": "compact" } } },
+                { "name": "confirm_request", "inputSchema": { "type": "object" },
+                  "annotations": { "desktop": { "chatConfirm": true, "list": "both" } } }
+            ]),
+        )
+        .unwrap();
+        let names = |profile, chat| {
+            let Ok(Response::Catalog(tools)) =
+                serde_json::from_slice(&catalog.packets[view_index(profile, chat)])
+            else {
+                panic!("catalog")
+            };
+            tools
+                .into_iter()
+                .map(|tool| tool.name.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(Profile::Full, false),
+            ["pixeldoll_overview", "edit_slot"]
+        );
+        assert_eq!(
+            names(Profile::Full, true),
+            ["pixeldoll_overview", "edit_slot", "confirm_request"]
+        );
+        assert_eq!(
+            names(Profile::Compact, false),
+            ["pixeldoll_overview", "pixeldoll_change"]
+        );
+        assert_eq!(
+            names(Profile::Compact, true),
+            ["pixeldoll_overview", "pixeldoll_change", "confirm_request"]
+        );
+    }
+
+    #[test]
+    fn the_settings_choice_beats_the_launch_argument_which_beats_the_client_name() {
+        let mut state = State::default();
+        assert_eq!(state.profile(Some("Claude Code"), None), Profile::Full);
+        assert_eq!(state.profile(None, None), Profile::Full);
+        assert_eq!(
+            state.profile(Some("Visual Studio Code"), None),
+            Profile::Compact
+        );
+        assert_eq!(
+            state.profile(Some("Visual Studio Code"), Some(Profile::Full)),
+            Profile::Full
+        );
+        assert_eq!(
+            state.profile(Some("opencode"), Some(Profile::Compact)),
+            Profile::Compact
+        );
+        state.profiles.insert("opencode".into(), Profile::Full);
+        assert_eq!(
+            state.profile(Some("opencode"), Some(Profile::Compact)),
+            Profile::Full
+        );
+    }
+
+    #[tokio::test]
+    async fn a_proxy_waits_and_names_the_client_as_its_target_would() {
+        let (broker, peers) = test_broker();
+        broker
+            .renderer_ready(
+                0,
+                RENDERER_ABI,
+                Some(json!([
+                    { "name": "export_item", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "timeout": "pickerDelivery", "clientName": true } } },
+                    { "name": "pixeldoll_change", "inputSchema": { "type": "object" },
+                      "annotations": { "desktop": { "list": "compact" } } }
+                ])),
+            )
+            .unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let (lease, _stream, _task) = peers.open(&session).await;
+        for (arguments, expected) in [
+            (json!({ "delivery": "picker" }), MAX_CALL_TIMEOUT),
+            (json!({ "delivery": "folder" }), STANDARD_CALL_TIMEOUT),
+        ] {
+            let mut call = test_call(session.clone());
+            call.name = "pixeldoll_change".into();
+            call.arguments = json!({ "tool": "export_item", "arguments": arguments });
+            call.reported_client_name = Some("Fixture".into());
+            call.input = Some(CallInput {
+                modes: Vec::new(),
+                client: None,
+                resume: None,
+                watch: None,
+                profile: Some(Profile::Compact),
+            });
+            let (sender, _receiver) = oneshot::channel();
+            let (timeout, deadline) = oneshot::channel();
+            let _pending = PendingCall::insert(
+                broker.state.clone(),
+                &call,
+                &lease,
+                0,
+                sender,
+                Some(timeout),
+                peers.outgoing.cancellations.clone(),
+            )
+            .unwrap_or_else(|error| panic!("{error:?}"));
+            assert!(mark_delivered(&broker.state, &mut call, 0, 0));
+            assert_eq!(deadline.await.unwrap(), expected);
+            assert_eq!(call.client_name.as_deref(), Some("Fixture"));
+            assert_eq!(call.input.unwrap().profile, Some(Profile::Compact));
+        }
     }
 
     #[tokio::test]
@@ -1570,7 +1797,7 @@ mod tests {
             Err(RemoteError::Reloading)
         ));
         assert!(matches!(
-            ready_catalog(&broker.state, None).await,
+            ready_catalog(&broker.state, None, None).await,
             Err(RemoteError::Reloading)
         ));
         broker.fence_reload(0, false).unwrap();
@@ -1603,7 +1830,7 @@ mod tests {
             Err(BridgeError::Disconnected)
         ));
         assert!(matches!(
-            ready_catalog(&broker.state, None).await,
+            ready_catalog(&broker.state, None, None).await,
             Err(RemoteError::Reloading)
         ));
         let call = test_call(session);
@@ -1633,7 +1860,7 @@ mod tests {
         let (broker, _) = test_broker();
         broker.fence_reload(0, true).unwrap();
         assert!(matches!(
-            ready_catalog(&broker.state, None).await,
+            ready_catalog(&broker.state, None, None).await,
             Err(RemoteError::Reloading)
         ));
         tokio::time::advance(Duration::from_secs(46)).await;
@@ -1695,7 +1922,13 @@ mod tests {
         timeout(Duration::from_secs(5), async {
             let (broker, peers) = test_broker();
             let (mut disabled, task) = peers
-                .request_with_access(Request::ListTools { client: None }, false)
+                .request_with_access(
+                    Request::ListTools {
+                        client: None,
+                        profile: None,
+                    },
+                    false,
+                )
                 .await;
             assert!(matches!(
                 ipc::read_frame(&mut disabled, CATALOG_LIMIT).await.unwrap(),
@@ -1706,7 +1939,12 @@ mod tests {
 
             for (generation, name) in [(0, "first"), (1, "second")] {
                 broker.renderer_loading(generation);
-                let (mut cold, task) = peers.request(Request::ListTools { client: None }).await;
+                let (mut cold, task) = peers
+                    .request(Request::ListTools {
+                        client: None,
+                        profile: None,
+                    })
+                    .await;
                 assert!(
                     timeout(Duration::from_millis(30), cold.read_u8())
                         .await
@@ -1771,7 +2009,7 @@ mod tests {
         let (broker, peers) = test_broker();
         let catalog = json!([{"name": "overview", "inputSchema": {"type": "object"}}]);
         let cx = &mut Context::from_waker(Waker::noop());
-        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None, None));
         broker
             .renderer_ready(0, RENDERER_ABI, Some(catalog.clone()))
             .unwrap();
@@ -1782,7 +2020,7 @@ mod tests {
             assert!(poll.as_mut().poll(cx).is_pending());
             assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
         }
-        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None, None));
         assert!(matches!(discovery.as_mut().poll(cx), Poll::Ready(Ok(_))));
         broker
             .state
@@ -1791,7 +2029,7 @@ mod tests {
             .renderer
             .0
             .send_modify(|renderer| renderer.last_poll = Some(Instant::now() - POLL_GRACE));
-        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None, None));
         assert!(discovery.as_mut().poll(cx).is_pending());
 
         broker
@@ -1820,7 +2058,7 @@ mod tests {
             std::pin::pin!(broker.next(0)).poll(cx),
             Poll::Ready(None)
         ));
-        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None));
+        let mut discovery = std::pin::pin!(ready_catalog(&broker.state, None, None));
         assert!(discovery.as_mut().poll(cx).is_pending());
         let mut current_poll = std::pin::pin!(broker.next(1));
         assert!(matches!(
@@ -1836,15 +2074,29 @@ mod tests {
             "/../../app/src/studio/automation/catalog.json"
         ))
         .unwrap();
-        let catalog = catalog_packet(RENDERER_ABI, serde_json::from_str(&baseline).unwrap()).unwrap();
-        let packet: Response = serde_json::from_slice(&catalog.packet).unwrap();
-        let Response::Catalog(tools) = packet else { panic!("expected catalog") };
-        let names: HashSet<_> = tools.iter().filter_map(|tool| {
-            (tool.meta.as_ref()?.0.get("anthropic/alwaysLoad") == Some(&Value::Bool(true)))
-                .then_some(tool.name.as_ref())
-        }).collect();
-        assert_eq!(names, HashSet::from(["pixeldoll_overview", "list_characters",
-            "inspect_character", "get_activity", "render_frames"]));
+        let catalog =
+            catalog_packet(RENDERER_ABI, serde_json::from_str(&baseline).unwrap()).unwrap();
+        let packet: Response = serde_json::from_slice(&catalog.packets[0]).unwrap();
+        let Response::Catalog(tools) = packet else {
+            panic!("expected catalog")
+        };
+        let names: HashSet<_> = tools
+            .iter()
+            .filter_map(|tool| {
+                (tool.meta.as_ref()?.0.get("anthropic/alwaysLoad") == Some(&Value::Bool(true)))
+                    .then_some(tool.name.as_ref())
+            })
+            .collect();
+        assert_eq!(
+            names,
+            HashSet::from([
+                "pixeldoll_overview",
+                "list_characters",
+                "inspect_character",
+                "get_activity",
+                "render_frames"
+            ])
+        );
         assert!(matches!(
             catalog_packet(
                 RENDERER_ABI,
@@ -1953,7 +2205,7 @@ mod tests {
         }
 
         let registered = catalog_packet(RENDERER_ABI, definitions).unwrap();
-        let discovery: Value = serde_json::from_slice(&registered.packet).unwrap();
+        let discovery: Value = serde_json::from_slice(&registered.packets[0]).unwrap();
         let advertised = &discovery["catalog"][0];
         assert_eq!(advertised["name"], "hosted_tool");
         assert!(advertised.get("_meta").is_none());
@@ -1966,10 +2218,8 @@ mod tests {
         state.renderer.0.send_replace(RendererState {
             catalog: Some(RendererCatalog {
                 abi: RENDERER_ABI,
-                packet: Vec::new(),
-                chat_packet: Vec::new(),
-                revision: 0,
-                chat_revision: 0,
+                packets: Default::default(),
+                revisions: [0; 4],
                 policies: HashMap::new(),
             }),
             ..RendererState::default()

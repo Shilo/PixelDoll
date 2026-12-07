@@ -6,7 +6,7 @@ mod stdio;
 
 use std::{io, path::PathBuf};
 
-pub use broker::{Broker, Call};
+pub use broker::{Broker, Call, Profile};
 pub use server::serve_stdio;
 pub use state::{is_enabled, set_enabled, state_directory};
 

@@ -41,16 +41,21 @@ impl Format {
     }
 
     fn value(self, launcher: &str) -> Value {
+        // These clients load every tool up front (VS Code caps a request at 128), so they list the Compact profile.
+        let compact = ["--profile", "compact"];
         match self {
-            Self::Claude | Self::VsCodeLegacy => {
-                json!({"type":"stdio","command":launcher,"args":[]})
-            }
+            Self::Claude => json!({"type":"stdio","command":launcher,"args":[]}),
+            Self::VsCodeLegacy => json!({"type":"stdio","command":launcher,"args":compact}),
             Self::VsCodeNative => {
-                json!({"type":"stdio","command":launcher,"args":[],"tools":["*"]})
+                json!({"type":"stdio","command":launcher,"args":compact,"tools":["*"]})
             }
-            Self::OpenCodeV1 => json!({"type":"local","command":[launcher],"enabled":true}),
-            // Direct tools carry PNG content to the provider.
-            Self::OpenCodeV2 => json!({"type":"local","command":[launcher],"codemode":false}),
+            Self::OpenCodeV1 => {
+                json!({"type":"local","command":[launcher, compact[0], compact[1]],"enabled":true})
+            }
+            // Direct tools carry PNG content to the provider, so OpenCode loads them up front.
+            Self::OpenCodeV2 => {
+                json!({"type":"local","command":[launcher, compact[0], compact[1]],"codemode":false})
+            }
             Self::Zed => json!({"command":launcher,"args":[],"env":{}}),
             _ => json!({"command":launcher,"args":[]}),
         }

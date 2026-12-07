@@ -9,7 +9,11 @@ use tokio::{
     time::{Instant, sleep, timeout},
 };
 
-use crate::{BridgeError, broker::Call, is_enabled, sibling};
+use crate::{
+    BridgeError,
+    broker::{Call, Profile},
+    is_enabled, sibling,
+};
 use rmcp::model::Tool;
 
 #[cfg(unix)]
@@ -19,7 +23,7 @@ pub(crate) mod platform;
 #[path = "ipc/windows.rs"]
 pub(crate) mod platform;
 
-pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 6\n";
+pub(crate) const GREETING: &[u8] = b"PixelDoll MCP IPC 7\n";
 pub(crate) const REQUEST_LIMIT: usize = 64 * 1024;
 pub(crate) const REPLY_LIMIT: usize = 2 * 1024 * 1024;
 pub(crate) const CATALOG_LIMIT: usize = 1024 * 1024;
@@ -110,13 +114,18 @@ pub(crate) enum Request {
     OpenSession {
         session: String,
     },
-    /// `client`: the AI app's self-reported name, which decides whether chat-only tools are listed.
+    /// `client`: the AI app's self-reported name, which decides whether chat-only tools are listed. `profile`: the
+    /// companion's launch argument, which a Settings choice for that app overrides.
     ListTools {
         #[serde(default)]
         client: Option<String>,
+        #[serde(default)]
+        profile: Option<Profile>,
     },
     CatalogRevision {
         client: Option<String>,
+        #[serde(default)]
+        profile: Option<Profile>,
     },
 }
 
@@ -179,12 +188,16 @@ impl Session {
         }
     }
 
-    pub async fn list_tools(&self, client: Option<String>) -> Result<Vec<Tool>, BridgeError> {
+    pub async fn list_tools(
+        &self,
+        client: Option<String>,
+        profile: Option<Profile>,
+    ) -> Result<Vec<Tool>, BridgeError> {
         let mut closed = self.closed.clone();
         tokio::select! {
             biased;
             _ = closed.changed() => Err(BridgeError::Disconnected),
-            result = timeout(STARTUP_TIMEOUT, list_tools(client)) => {
+            result = timeout(STARTUP_TIMEOUT, list_tools(client, profile)) => {
                 result.map_err(|_| BridgeError::StartupTimeout)?
             }
         }
@@ -276,31 +289,39 @@ pub(crate) fn catalog_revision(packet: &[u8]) -> u64 {
 }
 
 /// Observe an existing broker without starting Studio again if the user closes it.
-pub(crate) async fn live_catalog_revision(client: Option<String>) -> Option<u64> {
+pub(crate) async fn live_catalog_revision(
+    client: Option<String>,
+    profile: Option<Profile>,
+) -> Option<u64> {
     if !is_enabled().ok()? {
         return None;
     }
     let gui = sibling("pixeldoll").ok()?;
     let mut stream = open_ready(&gui).await.ok()??;
-    let request = encode(&Request::CatalogRevision { client }, REQUEST_LIMIT).ok()?;
+    let request = encode(&Request::CatalogRevision { client, profile }, REQUEST_LIMIT).ok()?;
     let reply = timeout(HANDSHAKE_TIMEOUT, async {
         write_frame(&mut stream, &request).await?;
         read_frame(&mut stream, REQUEST_LIMIT).await
     })
-    .await.ok()?.ok()?;
+    .await
+    .ok()?
+    .ok()?;
     match reply {
         Response::CatalogRevision(revision) => Some(revision),
         _ => None,
     }
 }
 
-async fn list_tools(client: Option<String>) -> Result<Vec<Tool>, BridgeError> {
+async fn list_tools(
+    client: Option<String>,
+    profile: Option<Profile>,
+) -> Result<Vec<Tool>, BridgeError> {
     if !is_enabled()? {
         return Err(BridgeError::Disabled);
     }
     let gui = sibling("pixeldoll").map_err(|_| BridgeError::Launch)?;
     let mut stream = connect(&gui).await?;
-    let request = encode(&Request::ListTools { client }, REQUEST_LIMIT)?;
+    let request = encode(&Request::ListTools { client, profile }, REQUEST_LIMIT)?;
     write_frame(&mut stream, &request).await?;
     match read_frame(&mut stream, CATALOG_LIMIT).await? {
         Response::Catalog(tools) => Ok(tools),

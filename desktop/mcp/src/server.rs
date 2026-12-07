@@ -27,7 +27,8 @@ use tokio::{
 use crate::{
     BridgeError,
     broker::{
-        Call, CallInput, ElicitAction, ElicitAnswer, ElicitMode, Resume, sanitize_client_name,
+        Call, CallInput, ElicitAction, ElicitAnswer, ElicitMode, Profile, Resume,
+        sanitize_client_name,
     },
     ipc,
     stdio::Stdio,
@@ -65,6 +66,9 @@ type FixtureRenderer = std::sync::Arc<
 
 struct PixelDoll {
     session: ipc::Session,
+    /// From the launch argument (`--profile compact`), which the install snippet writes for clients that load every
+    /// tool up front. The owner's Settings choice for the app overrides it in the broker.
+    profile: Option<Profile>,
     calls: Semaphore,
     watching_catalog: AtomicBool,
     elicit_timeout: Duration,
@@ -75,9 +79,10 @@ struct PixelDoll {
 }
 
 impl PixelDoll {
-    fn new(closed: watch::Receiver<()>) -> Self {
+    fn new(closed: watch::Receiver<()>, profile: Option<Profile>) -> Self {
         Self {
             session: ipc::Session::new(closed),
+            profile,
             calls: Semaphore::new(CALLS_PER_SESSION),
             watching_catalog: AtomicBool::new(false),
             elicit_timeout: ELICIT_TIMEOUT,
@@ -111,11 +116,13 @@ impl PixelDoll {
         }
         let mut revision = ipc::catalog_revision(&packet);
         let mut closed = self.session.closed();
+        let profile = self.profile;
         tokio::spawn(async move {
             let watch = async {
                 loop {
                     tokio::time::sleep(CATALOG_CHECK_INTERVAL).await;
-                    if let Some(current) = ipc::live_catalog_revision(client.clone()).await {
+                    if let Some(current) = ipc::live_catalog_revision(client.clone(), profile).await
+                    {
                         if current != revision {
                             revision = current;
                             if peer.notify_tool_list_changed().await.is_err() {
@@ -184,6 +191,7 @@ impl PixelDoll {
                     client: None,
                     resume: None,
                     watch: Some(continuation.clone()),
+                    profile: self.profile,
                 }),
                 ..call.clone()
             });
@@ -256,6 +264,7 @@ impl PixelDoll {
                     answers,
                 }),
                 watch: None,
+                profile: self.profile,
             });
             // The watch stays open until Studio has the answers, so its end never reads as a cancellation. If the
             // question closed elsewhere at the same moment, the watch carries Studio's reply instead.
@@ -374,7 +383,7 @@ impl ServerHandler for PixelDoll {
         let tools = tokio::select! {
             biased;
             _ = context.ct.cancelled() => Err(ErrorData::internal_error("Tool discovery was canceled.", None)),
-            result = self.session.list_tools(client.clone()) => result.map_err(list_error),
+            result = self.session.list_tools(client.clone(), self.profile) => result.map_err(list_error),
         }?;
         self.watch_catalog(&tools, client, context.peer)
             .map_err(list_error)?;
@@ -418,6 +427,7 @@ impl ServerHandler for PixelDoll {
                 client: None,
                 resume,
                 watch: None,
+                profile: self.profile,
             }),
             ..call
         };
@@ -570,9 +580,9 @@ fn bridge_error(error: &BridgeError) -> CallToolResult {
     coded_error(&error.to_string(), error.code())
 }
 
-pub async fn serve_stdio() -> Result<(), BridgeError> {
+pub async fn serve_stdio(profile: Option<Profile>) -> Result<(), BridgeError> {
     let (stdin, stdout) = rmcp::transport::io::stdio();
-    serve(stdin, stdout).await
+    serve(stdin, stdout, profile).await
 }
 
 #[cfg(test)]
@@ -599,7 +609,7 @@ mod tests {
                 let (client, server) = duplex(MAX_STDIO_LINE);
                 let (read, write) = split(server);
                 let (_close, closed) = watch::channel(());
-                let mut handler = PixelDoll::new(closed);
+                let mut handler = PixelDoll::new(closed, None);
                 let tools = serde_json::from_value(json!([{
                     "name": "live_fixture",
                     "inputSchema": {"type": "object", "properties": {"facing": {"type": "string"}}}
@@ -824,7 +834,7 @@ mod tests {
         let (client, server) = duplex(MAX_STDIO_LINE);
         let (read, write) = split(server);
         let (close, closed) = watch::channel(());
-        let mut handler = PixelDoll::new(closed);
+        let mut handler = PixelDoll::new(closed, None);
         handler.fixture_renderer = Some(fixture_studio(asker.elsewhere, asker.log.clone()));
         handler.elicit_timeout = std::time::Duration::from_millis(50);
         let server = tokio::spawn(async move {
@@ -1113,6 +1123,7 @@ mod tests {
             client: None,
             resume: None,
             watch: None,
+            profile: None,
         };
         let url_only = CallInput {
             modes: vec![ElicitMode::Url],
@@ -1155,6 +1166,7 @@ mod tests {
             client: None,
             resume: None,
             watch: None,
+            profile: None,
         };
         let form_only = CallInput {
             modes: vec![ElicitMode::Form],
@@ -1303,6 +1315,7 @@ mod tests {
 async fn serve(
     input: impl AsyncRead + Send + Unpin + 'static,
     output: impl AsyncWrite + Send + Unpin + 'static,
+    profile: Option<Profile>,
 ) -> Result<(), BridgeError> {
     let (close, closed) = watch::channel(());
     let input = SessionInput {
@@ -1311,7 +1324,7 @@ async fn serve(
     };
     let transport =
         AsyncRwTransport::new_server(input, output).with_max_line_length(MAX_STDIO_LINE);
-    let server = PixelDoll::new(closed);
+    let server = PixelDoll::new(closed, profile);
     let service = server
         .serve(Stdio::new(transport))
         .await

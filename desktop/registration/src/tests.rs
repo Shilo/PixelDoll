@@ -515,6 +515,27 @@ fn ambiguous_profiles_offer_dialect_specific_copy_setup() {
         snippet("vscode-legacy")["servers"]["pixeldoll"]["type"],
         "stdio"
     );
+    // Clients that load every tool up front list the Compact profile.
+    let compact = serde_json::json!(["--profile", "compact"]);
+    assert_eq!(
+        snippet("vscode-native")["mcpServers"]["pixeldoll"]["args"],
+        compact
+    );
+    assert_eq!(
+        snippet("vscode-legacy")["servers"]["pixeldoll"]["args"],
+        compact
+    );
+    for (id, entry) in [
+        ("opencode-v1", &snippet("opencode-v1")["mcp"]["pixeldoll"]),
+        ("opencode-v2", &opencode_v2["mcp"]["servers"]["pixeldoll"]),
+    ] {
+        let command = entry["command"].as_array().unwrap();
+        assert_eq!(command[1..], compact.as_array().unwrap()[..], "{id}");
+    }
+    assert_eq!(
+        snippet("cursor")["mcpServers"]["pixeldoll"]["args"],
+        serde_json::json!([])
+    );
     assert_eq!(read(&claude_1), "{}");
     assert_eq!(read(&claude_2), "{}");
 }
