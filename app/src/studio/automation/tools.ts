@@ -211,9 +211,13 @@ export async function callTool(
 	if (!waitsForUser(name, input)) return run(signal);
 	const { deferInteraction } = await import('./interactions.ts');
 	const elicit =
-		name === 'request_folder_access' && transport === 'desktop'
-			? (await import('./appTools.ts')).folderAccessQuestion(input, clientName)
-			: undefined;
+		transport !== 'desktop'
+			? undefined
+			: name === 'request_folder_access'
+				? (await import('./appTools.ts')).folderAccessQuestion(input, clientName)
+				: name === 'request_project_folder'
+					? (await import('./folderTools.ts')).projectFolderQuestion(input, session, clientName)
+					: undefined;
 	return deferInteraction(name, session, signal, run, elicit);
 }
 

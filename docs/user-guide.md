@@ -643,6 +643,10 @@ Then open **Project folder → Choose folder…** and grant access to your game'
 With **Update automatically** on, saved changes publish there as you work. Follow any engine-specific steps shown
 under **Project folder** to bring those updates into your game.
 
+In PixelDoll Desktop on Windows, **Choose folder…** opens the system folder window. Desktop remembers that folder
+across restarts, so it never asks you to Reconnect. An AI app can also ask you to link one: answer in the AI app by
+opening the folder window or typing the folder's full path.
+
 If files change outside PixelDoll, open **Review** to see which files need attention before publishing. Download a ZIP
 on browsers without folder access.
 
