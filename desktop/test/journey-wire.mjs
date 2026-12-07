@@ -4,8 +4,8 @@ import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 // Observe calls below the client, including tools invoked inside Code Mode.
-const [executable, log] = process.argv.slice(2);
-const child = spawn(executable, [], {
+const [executable, log, ...args] = process.argv.slice(2);
+const child = spawn(executable, args, {
   stdio: ["pipe", "pipe", "inherit"],
   windowsHide: true,
 });

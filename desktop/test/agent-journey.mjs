@@ -2,6 +2,7 @@
 // Usage from desktop/: node test/agent-journey.mjs
 // Env: AGENT_JOURNEY_PLAN=claude:a,b,c,d,e;opencode:a,b (the default is claude:a,b,c,d;opencode:a,b)
 //      AGENT_JOURNEY_DEFER=1 (enable Claude ToolSearch and permit OpenCode Code Mode)
+//      AGENT_JOURNEY_PROFILE=full|compact (the companion's --profile; default: none, so the client's name decides)
 //      AGENT_JOURNEY_PROBE=1 (setup and quotes only)
 //      AGENT_JOURNEY_CLAUDE_MODEL (default claude-opus-5-5), AGENT_JOURNEY_CLAUDE_EFFORT (default medium)
 //      AGENT_JOURNEY_OPENCODE_MODEL (default opencode-go/deepseek-v4.1-flash#low)
@@ -26,6 +27,9 @@ import { parseEnv, promisify } from 'node:util';
 import { data, fixture, listen, readZipInventory, runTool, until } from './fixture.mjs';
 
 const deferTools = process.env.AGENT_JOURNEY_DEFER === '1';
+const profile = process.env.AGENT_JOURNEY_PROFILE;
+assert(profile === undefined || profile === 'full' || profile === 'compact', `AGENT_JOURNEY_PROFILE must be full or compact (got ${profile}).`);
+const profileArgs = profile ? ['--profile', profile] : [];
 const MAX_PER_REQUEST = Number(process.env.AGENT_JOURNEY_MAX_PER_REQUEST ?? 40);
 const runCap = (value) => {
 	const cap = Number(value);
@@ -351,7 +355,7 @@ async function watchBudgets() {
 async function writeClientConfigs() {
 	const launcher = fileURLToPath(new URL('./journey-wire.mjs', import.meta.url));
 	const command = [process.execPath, launcher, f.launcher];
-	const server = { command: command[0], args: [...command.slice(1), wireFile('claude')], env: f.env };
+	const server = { command: command[0], args: [...command.slice(1), wireFile('claude'), ...profileArgs], env: f.env };
 	await writeFile(join(f.root, 'claude.mcp.json'), JSON.stringify({ mcpServers: { pixeldoll_test: server } }, null, 2));
 	const slashes = (path) => path.replace(/\\/g, '/');
 	const hook = `"${slashes(process.execPath)}" "${slashes(fileURLToPath(new URL('./elicit-hook.mjs', import.meta.url)))}"`;
@@ -365,7 +369,7 @@ async function writeClientConfigs() {
 		// opencode --version prints "v2.2.6", so the major has no word boundary before it.
 		const major = Number(/(\d+)\.\d+\.\d+/.exec(stdout)?.[1]);
 		assert(Number.isFinite(major), 'Expected an OpenCode version from opencode --version.');
-		const local = { type: 'local', command: [...command, wireFile('opencode')] };
+		const local = { type: 'local', command: [...command, wireFile('opencode'), ...profileArgs] };
 		const mcp = major >= 2
 			? { servers: { pixeldoll_test: { ...local, environment: f.env, codemode: deferTools } } }
 			: { pixeldoll_test: { ...local, environment: f.env, enabled: true } };
@@ -376,6 +380,13 @@ async function writeClientConfigs() {
 		}, null, 2));
 	}
 	for (const dir of ['work-claude', 'work-opencode']) await mkdir(join(f.root, dir), { recursive: true });
+}
+
+const PROXIES = new Set(['pixeldoll_read', 'pixeldoll_change', 'pixeldoll_delete']);
+// A Compact proxy call is scored as the tool it runs, so checks read the same names in both profiles.
+function unproxied(call) {
+	if (!PROXIES.has(call.name) || typeof call.input?.tool !== 'string') return call;
+	return { ...call, name: call.input.tool, input: call.input.arguments ?? {}, proxy: call.name };
 }
 
 const wireFile = (client) => join(f.root, client + '-mcp-wire.jsonl');
@@ -398,7 +409,7 @@ async function wireCalls(client) {
 		if (call) calls.set(key, { ...call, isError: null, text: '', images: 0, resultBytes: 0 });
 		else if (calls.has(key)) Object.assign(calls.get(key), response);
 	}
-	return [...calls.values()];
+	return [...calls.values()].map(unproxied);
 }
 
 const running = new Set();
@@ -470,7 +481,7 @@ function parseTranscript(client, stdout) {
 				for (const block of event.message?.content ?? []) {
 					if (block.type === 'text' && block.text.trim()) texts.push(block.text.trim());
 					if (block.type === 'tool_use') {
-						const call = { name: block.name.replace(/^mcp__pixeldoll_test__/, ''), input: block.input, isError: null, text: '', images: 0 };
+						const call = unproxied({ name: block.name.replace(/^mcp__pixeldoll_test__/, ''), input: block.input, isError: null, text: '', images: 0 });
 						byId.set(block.id, call);
 						calls.push(call);
 					}
@@ -495,14 +506,14 @@ function parseTranscript(client, stdout) {
 			if (event.type === 'tool_use' || part.type === 'tool') {
 				const state = part.state ?? {};
 				const output = state.output ?? state.error ?? '';
-				calls.push({
+				calls.push(unproxied({
 					name: String(part.tool ?? '').replace(/^pixeldoll_test_/, ''),
 					input: state.input ?? {},
 					isError: state.status === 'error',
 					text: typeof output === 'string' ? output : JSON.stringify(output),
 					// OpenCode keeps MCP images as file parts in metadata.content.
 					images: (state.metadata?.content ?? []).filter((item) => /^image\//.test(item.mime ?? '')).length
-				});
+				}));
 			}
 			if (event.type === 'step_finish') summary = { reason: part.reason, tokens: part.tokens, cost: part.cost };
 		}
@@ -822,7 +833,7 @@ async function scenario(client, id, run) {
 		`RESULT ${client}/${id}: ${entry.skipped ? 'SKIP' : entry.pass ? 'PASS' : 'FAIL'}`,
 		JSON.stringify({ ...entry, turns: undefined, error: entry.error?.split('\n')[0] })
 	);
-	await writeFile(join(results, 'report.json'), JSON.stringify({ discovery: deferTools ? 'deferred' : 'upfront', resultTokenEstimate: 'UTF-8 bytes / 4, excluding images', report, deniedHosts: Object.fromEntries(deniedHosts), approvedTotal }, null, 2));
+	await writeFile(join(results, 'report.json'), JSON.stringify({ discovery: deferTools ? 'deferred' : 'upfront', profile: profile ?? 'auto', resultTokenEstimate: 'UTF-8 bytes / 4, excluding images', report, deniedHosts: Object.fromEntries(deniedHosts), approvedTotal }, null, 2));
 	scenarioLabel = 'between';
 }
 
