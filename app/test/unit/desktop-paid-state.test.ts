@@ -207,6 +207,18 @@ test('a State for a character that is not open names open_character, not a chang
 	expect(fixture.prepare).not.toHaveBeenCalled();
 });
 
+test('the owner approval names joint fitting after the State is kept', async () => {
+	await create({ requestId: crypto.randomUUID() });
+	expect(visible?.purpose).toMatchObject({
+		vars: {
+			work: {
+				key: 'desktop.generationPurpose.chained',
+				vars: { parts: [{ key: 'desktop.generationPurpose.jointsAfterKeep' }] }
+			}
+		}
+	});
+	expect(visible?.generations).toBe(20.3);
+});
 test('a dry run prices every State model with the picker copy and explains the default', async () => {
 	const { data } = await create({ dryRun: true });
 	expect(data).toMatchObject({

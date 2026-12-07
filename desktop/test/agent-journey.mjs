@@ -705,23 +705,17 @@ const posesItem = (call, itemId, moveId) =>
 	call.name === 'pose_equipment' &&
 	((call.input?.moveId === moveId &&
 		(call.input?.itemId === itemId || (call.input?.itemIds ?? []).includes(itemId))) ||
+		(resultJson(call)?.moveId === moveId && (resultJson(call)?.itemIds ?? []).includes(itemId)) ||
 		[...(resultJson(call)?.priced ?? []), ...(resultJson(call)?.skipped ?? [])].some(
 			(pair) => pair.itemId === itemId && pair.moveId === moveId
 		));
 const posedOn = (calls, itemId, moveId) =>
 	calls.some((call) => {
-		if (call.name === 'accept_new_move' && !call.isError) {
+		if (['accept_draft', 'accept_new_move'].includes(call.name) && !call.isError) {
 			const fit = resultJson(call)?.fitting;
-			return !!fit?.activityId && (fit.priced ?? []).some((pair) => pair.itemId === itemId && pair.moveId === moveId);
-		}
-		if (call.name === 'create_item' && call.input?.dryRun !== true && !call.isError) {
-			const start = resultJson(call);
-			return !!start?.activityId && !!start.poseOn?.[moveId] &&
-				calls.some((other) => other.name === 'get_activity' && !other.isError &&
-					(resultJson(other)?.activities ?? resultJson(other)?.matched ?? []).some(
-						(entry) => entry.activityId === start.activityId && [entry.itemId, entry.draftId].includes(itemId)
-					)
-				);
+			return !!fit?.activityId && (fit.priced ?? fit.items ?? []).some(
+				(pair) => pair.itemId === itemId && (pair.moveId ?? fit.moveId) === moveId
+			);
 		}
 		if (!posesItem(call, itemId, moveId)) return false;
 		if (call.input?.dryRun === true) return NOTHING_TO_POSE.test(call.text ?? '');

@@ -8,7 +8,7 @@ const fixture = vi.hoisted(() => {
 		$state: Object.assign(identity, { raw: identity, snapshot: identity }),
 		$derived: Object.assign(identity, { by: () => undefined })
 	});
-	return { review: null as unknown, save: vi.fn(async (_review: unknown) => {}) };
+	return { review: null as unknown, save: vi.fn(async (_review: unknown) => {}), fitting: vi.fn() };
 });
 const characterId = 'rig-state';
 const attempt = { id: 'angry', token: 'attempt', scope: 'paid:state' };
@@ -40,7 +40,7 @@ vi.mock('../../src/studio/automation/activity.ts', async (original) => ({
 }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 	requireDraftOwner: async () => {},
-	startReviewedFit: async () => undefined
+	startReviewedFit: fixture.fitting
 }));
 vi.mock('../../src/studio/stateGeneration.ts', async (original) => ({
 	...(await original<typeof import('../../src/studio/stateGeneration.ts')>()),
@@ -81,7 +81,10 @@ const accept = async (extra: Record<string, unknown> = {}) =>
 		'client'
 	);
 
-beforeEach(() => fixture.save.mockClear());
+beforeEach(() => {
+	fixture.save.mockClear();
+	fixture.fitting.mockReset();
+});
 
 test('saving gives up views that could still come back only with withoutViews', async () => {
 	fixture.review = review({ unfetched: ['east'] });
@@ -105,4 +108,22 @@ test('grounded false saves the facings as PixelLab placed them', async () => {
 	expect(fixture.save.mock.lastCall?.[0]).toMatchObject({ views: [{ image: grounded }] });
 	await expect(accept({ grounded: false })).resolves.toMatchObject({ data: { grounded: false } });
 	expect(fixture.save.mock.lastCall?.[0]).toMatchObject({ views: [{ image: drawn }] });
+});
+
+test('keeping a State starts the approved joint fit after the State saves', async () => {
+	fixture.review = review();
+	const fitting = { started: true, activityId: 'paid:joints' };
+	fixture.fitting.mockResolvedValueOnce(fitting);
+	await expect(accept()).resolves.toMatchObject({ data: { saved: true, fitting } });
+	expect(fixture.fitting).toHaveBeenCalledWith(
+		attempt.scope,
+		'stateFit',
+		{ characterId, stateId: attempt.id },
+		expect.anything(),
+		'client',
+		undefined
+	);
+	expect(fixture.save.mock.invocationCallOrder[0]).toBeLessThan(
+		fixture.fitting.mock.invocationCallOrder[0]
+	);
 });

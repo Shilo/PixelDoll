@@ -1451,6 +1451,13 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 	expect(JSON.parse(parts.join(''))).toEqual({ ...expected.at(-1), name: last.name });
 });
 
+test('the dress recipe accepts only items that stop in review', async () => {
+	const { recipes } = await import('../../src/studio/automation/overview.ts');
+	expect(recipes(() => true).dress).toMatch(
+		/If review, inspect_item then accept_draft; if saved, it is already kept/
+	);
+});
+
 test('can return the worn and source sheets by evidence index within the MCP image cap', async () => {
 	const project = await openDemoFixture();
 	const item = project.manifest.items.find(({ id }) => id === 'sword_steel')!;
@@ -1480,7 +1487,6 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 	});
 	expect(encode).toHaveBeenCalledExactlyOnceWith(
 		all.images![0].page,
-		1,
 		all.images!.slice(1).map(({ page }) => page)
 	);
 
@@ -1502,12 +1508,12 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 				expect.objectContaining({ type: 'image' })
 			]
 		});
-		expect(encode).toHaveBeenCalledExactlyOnceWith(result.images![0].page);
+		expect(encode).toHaveBeenCalledExactlyOnceWith(result.images![0].page, []);
 	}
 
 	encode.mockResolvedValue('a'.repeat(100 * 1024));
 	const large = await callTool('inspect_item', { ...args, imageIndex: 2 }, signal);
-	// The tool still succeeds, but the primary result says no PNG arrived and names a smaller request for the same target.
+	// This single frame and facing was tried at source scale, so there is no smaller request for this target.
 	const omitted = await mcpResult(large, {
 		name: 'inspect_item',
 		arguments: { ...args, imageIndex: 2 }
@@ -1521,12 +1527,9 @@ test('can return the worn and source sheets by evidence index within the MCP ima
 		reason: 'size_limit',
 		imageIndex: 2,
 		nextImageIndex: null,
-		retry: {
-			tool: 'inspect_item',
-			arguments: { ...args, imageIndex: 2, scale: expect.any(Number) }
-		}
+		retry: null
 	});
-	expect(status.retry.arguments.scale).toBeLessThan(large.images![0].scale);
+	expect(encode).toHaveBeenLastCalledWith(expect.objectContaining({ scale: 1 }), []);
 	expect(status.note).not.toMatch(/renumber/);
 	await expect(callTool('inspect_item', { ...args, imageIndex: 3 }, signal)).rejects.toThrow(
 		'imageIndex'

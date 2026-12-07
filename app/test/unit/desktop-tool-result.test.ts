@@ -61,11 +61,11 @@ test('shrinks a large frame sheet in the same reply without changing the request
 	vi.mocked(encodeSheet).mockClear();
 	vi.mocked(encodeSheet).mockResolvedValueOnce('A'.repeat(120_000)).mockResolvedValueOnce('png');
 	const result = await mcpResult({ data: { evidence: [{}] }, images: [sheet] }, reviewRequest);
-	expect(encodeSheet).toHaveBeenNthCalledWith(2, sheet.page, expect.any(Number), []);
-	expect(vi.mocked(encodeSheet).mock.calls[1][1]).toBeLessThan(1);
+	expect(encodeSheet).toHaveBeenNthCalledWith(2, { ...sheet.page, scale: 3 }, []);
 	expect(result.content[1]).toMatchObject({ type: 'image', data: 'png' });
 	expect(JSON.parse((result.content[0] as { text: string }).text).imageDelivery).toMatchObject({
 		status: 'delivered',
+		effectiveScales: [3],
 		imageIndex: 0,
 		nextImageIndex: null
 	});
@@ -78,7 +78,7 @@ test('delivers both item views in one PNG', async () => {
 		{ data: { evidence: [{}, {}] }, images: [image, worn] },
 		{ name: 'inspect_item', arguments: {} }
 	);
-	expect(encodeSheet).toHaveBeenLastCalledWith(image.page, 1, [worn.page]);
+	expect(encodeSheet).toHaveBeenLastCalledWith(image.page, [worn.page]);
 	expect(response.content[1]).toMatchObject({ data: 'combined' });
 	expect(JSON.parse((response.content[0] as { text: string }).text).imageDelivery).toMatchObject({
 		status: 'delivered',
@@ -178,11 +178,19 @@ test('reports delivered, partial and omitted sheets with paging and text-only tr
 });
 
 test('a sheet still too large after shrinking is omitted in the primary result with a smaller request', async () => {
-	vi.mocked(encodeSheet).mockResolvedValue('a'.repeat(200 * 1024));
+	vi.mocked(encodeSheet).mockClear();
+	vi.mocked(encodeSheet)
+		.mockResolvedValueOnce('a'.repeat(200 * 1024))
+		.mockResolvedValueOnce('a'.repeat(120 * 1024))
+		.mockResolvedValueOnce('a'.repeat(110 * 1024));
 	const result = await mcpResult(
-		{ data: { characterId: 'rig-hero', evidence: [{}] }, images: [review(4, ['south'], [0, 1])] },
+		{
+			data: { characterId: 'rig-hero', evidence: [{}] },
+			images: [review(4, ['south'], [0, 1, 2, 3, 4])]
+		},
 		reviewRequest
 	);
+	expect(vi.mocked(encodeSheet).mock.calls.map(([page]) => page.scale)).toEqual([4, 2, 1]);
 	vi.mocked(encodeSheet).mockReset();
 	expect(result.isError).toBeUndefined();
 	expect(result.content).toHaveLength(1);
@@ -193,7 +201,7 @@ test('a sheet still too large after shrinking is omitted in the primary result w
 			status: 'omitted',
 			delivered: 0,
 			reason: 'size_limit',
-			retry: { tool: 'render_frames', arguments: { clipId: 'walk', review: true, scale: 2 } }
+			retry: { tool: 'render_frames', arguments: { clipId: 'walk', review: true, frames: [0, 1] } }
 		}
 	});
 });

@@ -1110,3 +1110,24 @@ test('an edited copy is reviewed, a failed one discarded to free its source, and
 		'render_frames'
 	]);
 });
+
+test('an approved item fit is followed after keep', () => {
+	expect(
+		nextSteps(
+			'accept_draft',
+			{},
+			{
+				characterId: 'rig-1',
+				itemId: 'hat',
+				saved: true,
+				fitting: { started: true, activityId: 'paid:fit' }
+			},
+			all
+		)
+	).toEqual([
+		expect.objectContaining({
+			tool: 'get_activity',
+			args: { ids: ['paid:fit'], waitSeconds: expect.any(Number) }
+		})
+	]);
+});

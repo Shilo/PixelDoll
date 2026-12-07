@@ -10,7 +10,8 @@ import { stoppedSetupRefusal } from './setupStopped.ts';
 
 export async function setupRigPlan(
 	args: Record<string, unknown>,
-	signal: AbortSignal
+	signal: AbortSignal,
+	prerequisite = false
 ): Promise<Planned> {
 	const characterId = String(args.characterId);
 	if (!characterId.startsWith('rig-'))
@@ -28,6 +29,14 @@ export async function setupRigPlan(
 	const saved = await loadProject(characterId, signal);
 	const { rec } = saved;
 	const looks = text(args.appearance) || characterLooks(rec);
+	const setupInput = (reason: string) => ({
+		blocked: {
+			characterId,
+			reason,
+			nextAction: 'Run setup_character_rig with the required input, then price create_item again.'
+		}
+	});
+	if (!looks && prerequisite) return setupInput('Rig setup needs an appearance description.');
 	if (!looks)
 		throw new AgentError('Describe the saved character’s existing appearance with appearance.');
 	const standingClipId = text(args.standingClipId) || undefined;
@@ -47,6 +56,8 @@ export async function setupRigPlan(
 		if (error instanceof LocalizedError) {
 			switch (error.translation.key) {
 				case 'setup.errors.chooseReference':
+					if (prerequisite)
+						return setupInput('Rig setup needs a standingClipId from inspect_character.');
 					throw new AgentError(
 						'Choose standingClipId from the rigReferences section of inspect_character.',
 						'not_ready'

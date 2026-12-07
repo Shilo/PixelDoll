@@ -4475,6 +4475,12 @@
 		"purposeProvided": "Tujuan yang diberikan oleh pemohon",
 		"clearActivityPurpose": "Hapus pekerjaan yang selesai dari Aktivitas di perangkat ini, beserta gambarnya. Catatan biayanya ikut dihapus; pekerjaan yang berjalan dan pekerjaan yang masih dipakai draf tetap ada.",
 		"generationPurpose": {
+			"chained": "{work}, termasuk {parts}",
+			"rigFirst": "menyiapkan rig terlebih dahulu",
+			"movesAfterKeep": "menyesuaikan dengan {moves} setelah disimpan",
+			"itemsAfterKeep": "menyesuaikan {items} setelah disimpan",
+			"jointsAfterKeep": "menyesuaikan sendi setelah disimpan",
+			"equipmentMoves": "Sesuaikan {items} dengan {moves} untuk {character}",
 			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "Siapkan rig untuk “{character}”",
 			"character": "Buat karakter “{character}”",

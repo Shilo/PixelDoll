@@ -4475,6 +4475,12 @@
 		"purposeProvided": "请求方提供的用途",
 		"clearActivityPurpose": "清除此设备上“活动”中已完成的任务及其图片。它们的费用记录会被删除；正在运行的工作和草稿仍在使用的任务会保留。",
 		"generationPurpose": {
+			"chained": "{work}，包括{parts}",
+			"rigFirst": "先设置绑定",
+			"movesAfterKeep": "保留后适配{moves}",
+			"itemsAfterKeep": "保留后适配{items}",
+			"jointsAfterKeep": "保留后适配关节",
+			"equipmentMoves": "为{character}将{items}适配到{moves}",
 			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "为“{character}”设置骨骼",
 			"character": "创建角色“{character}”",

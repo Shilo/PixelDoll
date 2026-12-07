@@ -104,20 +104,20 @@ function decideMove(accept: boolean): ToolHandler {
 		if (!accept) return { data: { ...target, outcome: 'discarded' } };
 
 		const saved = { ...target, outcome: 'saved' };
+		const fitting =
+			session && candidate.spec.activityScope?.startsWith('paid:')
+				? await (
+						await import('./paid/index.ts')
+					).startReviewedFit(
+						candidate.spec.activityScope,
+						'equipment',
+						{ characterId, moveId },
+						signal,
+						session,
+						clientName
+					)
+				: undefined;
 		try {
-			const fitting =
-				session && candidate.spec.activityScope?.startsWith('paid:')
-					? await (
-							await import('./paid/index.ts')
-						).startReviewedFit(
-							candidate.spec.activityScope,
-							'equipment',
-							{ characterId, moveId },
-							signal,
-							session,
-							clientName
-						)
-					: undefined;
 			const { rec, project } = await loadProject(characterId);
 			const { manifest } = rec;
 			const drawing = currentItemDrawing();
@@ -159,6 +159,7 @@ function decideMove(accept: boolean): ToolHandler {
 			return {
 				data: {
 					...saved,
+					...(fitting && { fitting }),
 					equipmentToPose: null,
 					equipmentError: 'Equipment offers could not be read. Try again shortly.'
 				}
@@ -187,7 +188,7 @@ async function ownDraft(args: Record<string, unknown>, session?: string) {
 }
 
 export const reviewActions: Record<string, ToolHandler> = {
-	async accept_draft(args, signal, session) {
+	async accept_draft(args, signal, session, clientName) {
 		await ready(signal);
 		const { gen } = await ownDraft(args, session);
 		await waitForDecision(args.waitSeconds, signal, () => gen.phase === 'running' && !gen.canceled);
@@ -200,16 +201,33 @@ export const reviewActions: Record<string, ToolHandler> = {
 				'The draft could not be saved. Call get_activity, then try again.',
 				'busy'
 			);
-		return {
-			data: {
-				saved: true,
-				itemId: gen.draft.spec.id,
-				characterId: gen.draft.rigId,
-				basis: DECISION_BASIS,
-				// The moves the saved item still lacks, so the next steps pose it with real ids.
-				...(await missingCoverage(gen.draft.rigId, gen.draft.spec.id))
-			}
+		const { activityScope, spec, rigId } = gen.draft;
+		const fitting =
+			activityScope?.startsWith('paid:') && session
+				? await (
+						await import('./paid/index.ts')
+					).startReviewedFit(
+						activityScope,
+						'equipment',
+						{ characterId: rigId, itemId: spec.id },
+						signal,
+						session,
+						clientName
+					)
+				: undefined;
+		const saved = {
+			saved: true,
+			itemId: spec.id,
+			characterId: rigId,
+			basis: DECISION_BASIS,
+			...(fitting && { fitting })
 		};
+		try {
+			return { data: { ...saved, ...(await missingCoverage(rigId, spec.id)) } };
+		} catch {
+			console.error('PixelDoll could not read equipment coverage after saving an item');
+			return { data: { ...saved, equipmentError: 'Equipment coverage could not be read.' } };
+		}
 	},
 	async delete_draft(args, signal, session) {
 		await ready(signal);

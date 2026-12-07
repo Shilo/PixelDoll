@@ -1032,7 +1032,22 @@ export function nextSteps(
 	if (!isData(data)) return [];
 	const characterId = str(data.characterId) ?? str(input.characterId);
 	let steps: NextStep[] = [];
-	if (tool === 'list_characters') steps = characters(data);
+	const fittingRetry =
+		tool === 'pose_equipment' && input.afterReview
+			? data.retry
+			: (tool === 'accept_draft' || tool === 'accept_new_move') && isData(data.fitting)
+				? data.fitting.retry
+				: undefined;
+	if (isData(fittingRetry))
+		steps = [
+			{
+				tool: 'pose_equipment',
+				why: 'Retry under the original approval. If there are warnings, review them with the user and add acceptWarnings true only if they agree.',
+				args: fittingRetry
+			}
+		];
+	else if (tool === 'pose_equipment' && input.afterReview && !data.activityId) steps = [];
+	else if (tool === 'list_characters') steps = characters(data);
 	else if (tool === 'inspect_character') steps = character(data, delivery);
 	else if (tool === 'export_character') steps = exported(data, characterId);
 	else if (PAID.has(tool)) steps = paid(tool, input, data, has);
@@ -1084,6 +1099,19 @@ export function nextSteps(
 				args: { characterId, draftId: input.draftId as Json, candidateId: data.candidateId }
 			}
 		];
+	else if (
+		(tool === 'accept_draft' || tool === 'accept_new_move' || tool === 'accept_new_state') &&
+		isData(data.fitting) &&
+		(data.fitting.started === true || data.fitting.outcome === 'queued') &&
+		str(data.fitting.activityId)
+	)
+		steps = [
+			{
+				tool: 'get_activity',
+				why: 'Follow the approved fitting until it settles.',
+				args: { ids: [data.fitting.activityId!], waitSeconds: WAIT_SECONDS }
+			}
+		];
 	// A saved draft is already worn on its open character, so wear_items is not needed here.
 	else if (tool === 'accept_draft' && characterId)
 		steps = itemSteps(characterId, str(data.itemId), data, delivery);
@@ -1096,19 +1124,6 @@ export function nextSteps(
 				tool: 'accept_new_state',
 				why: `Save the State if it looks right; otherwise delete_new_state.`,
 				args: { characterId, stateId: data.stateId as Json, candidateId: data.candidateId }
-			}
-		];
-	else if (
-		(tool === 'accept_new_move' || tool === 'accept_new_state') &&
-		isData(data.fitting) &&
-		(data.fitting.started === true || data.fitting.outcome === 'queued') &&
-		str(data.fitting.activityId)
-	)
-		steps = [
-			{
-				tool: 'get_activity',
-				why: 'Follow the approved fitting until it settles.',
-				args: { ids: [data.fitting.activityId!], waitSeconds: WAIT_SECONDS }
 			}
 		];
 	else if (tool === 'accept_new_state' && characterId && str(data.stateId))

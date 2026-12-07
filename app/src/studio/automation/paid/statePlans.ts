@@ -27,6 +27,7 @@ import { continueStateRun, generateState } from '../../stateJobs.svelte.ts';
 import { stateAttempts } from '../../stateRecovery.ts';
 import { AgentError, notOpenCharacter, playbackIndexOf, type Json } from '../contract.ts';
 import { modelChoice, modelSelection, retryArgs } from './modelGuidance.ts';
+import { chainedPurpose } from './quote.ts';
 import { stoppedStateViews } from './stateOutcome.ts';
 import { changed, characterTarget, referenceFromZip, text, type Planned } from './plans.ts';
 
@@ -232,10 +233,13 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 			kind: 'state',
 			characterId,
 			name: id,
-			purpose: message('desktop.generationPurpose.state', {
-				character: rec.manifest.name,
-				state: id
-			}),
+			purpose: chainedPurpose(
+				message('desktop.generationPurpose.state', {
+					character: rec.manifest.name,
+					state: id
+				}),
+				...(fitChecks ? [message('desktop.generationPurpose.jointsAfterKeep')] : [])
+			),
 			targetId: id,
 			maximum,
 			// Measuring the drawn facings and fitting worn items' joints are joint checks only.

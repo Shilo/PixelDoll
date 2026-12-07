@@ -4590,6 +4590,12 @@
 		"purposeProvided": "Finalidad indicada por quien hizo la solicitud",
 		"clearActivityPurpose": "Borrar de Actividad en este dispositivo las tareas terminadas, con sus imágenes. Se eliminan sus registros de coste; el trabajo en curso y las tareas que aún usan los borradores se conservan.",
 		"generationPurpose": {
+			"chained": "{work}, incluido lo siguiente: {parts}",
+			"rigFirst": "preparar primero el rig",
+			"movesAfterKeep": "ajustar a {moves} al guardar",
+			"itemsAfterKeep": "ajustar {items} al guardar",
+			"jointsAfterKeep": "ajustar las articulaciones al guardar",
+			"equipmentMoves": "Ajustar {items} a {moves} para {character}",
 			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "Configurar el rig de «{character}»",
 			"character": "Crear el personaje «{character}»",

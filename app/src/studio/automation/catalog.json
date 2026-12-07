@@ -127,7 +127,7 @@
 	{
 		"name": "inspect_item",
 		"title": "Inspect item or draft",
-		"description": "Inspect a saved item or draft, with quality checks, cost and previews. MCP combines item-alone and worn views in one PNG by default; source adds the stored dressed views. Use imageIndex for an individual sheet. defects lists detached pixels in uncropped frame coordinates.",
+		"description": "Inspect a saved item or draft, with quality checks, cost and previews. MCP combines item-alone and worn views in one PNG by default; source adds the stored dressed views. Use imageIndex for one sheet. defects lists detached pixels in uncropped frame coordinates.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -1785,22 +1785,22 @@
 	{
 		"name": "create_item",
 		"title": "Create item",
-		"description": "Paid. Draw an item on Standing, and fit compatible saved Moves in the same draft and quote. poseOn defaults to all Moves; pass an array of Move IDs or [] for Standing only. Needed rig setup is included. Follow get_activity and review the draft before keeping it. Use requestId for starts. dryRun with quoteDetail full includes modelGuidance.",
+		"description": "Paid. Draw Standing. poseOn adds fitting after accept_draft to the same quote. Includes needed rig setup. Follow get_activity. Use requestId for starts. dryRun with quoteDetail full includes modelGuidance.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["slot", "prompt", "characterId"],
 			"properties": {
 				"poseOn": {
-					"type": "array",
-					"description": "Moves to fit, or [] for Standing only.",
-					"items": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 200,
-						"description": "Saved Move ID."
-					},
-					"maxItems": 100,
-					"uniqueItems": true
+					"description": "Move IDs or all. Omit for Standing only.",
+					"anyOf": [
+						{ "type": "string", "enum": ["all"] },
+						{
+							"type": "array",
+							"items": { "type": "string", "minLength": 1, "maxLength": 200 },
+							"maxItems": 100,
+							"uniqueItems": true
+						}
+					]
 				},
 				"characterId": {
 					"type": "string",
@@ -2300,6 +2300,11 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"afterReview": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "Retry an approved fit using fitting.retry from a keep."
+				},
 				"characterId": {
 					"type": "string",
 					"maxLength": 200,
@@ -4873,6 +4878,11 @@
 					"minLength": 1,
 					"maxLength": 200
 				},
+				"moveId": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "Move in an equipment batch."
+				},
 				"itemId": {
 					"type": "string",
 					"description": "Equipment only: one item the run posed.",
@@ -5321,14 +5331,33 @@
 	{
 		"name": "review_paid_attempt",
 		"title": "Review a paid attempt",
-		"description": "Review stopped or failed paid work and its recovery options, including cached Move frames. Pass direction and frameOffset to page cached body art. Use choose_paid_option for an offered option. This review is free.",
+		"description": "Free. Review stopped paid work and recovery options for choose_paid_option. Page cached body art with direction and frameOffset, or filter equipment coverage.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
 				"direction": {
 					"type": "string",
-					"maxLength": 20,
-					"description": "Facing of the cached body frames to inspect."
+					"description": "Cached or priced facing.",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					]
+				},
+				"itemId": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "One item's coverage by facing."
+				},
+				"moveId": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "Move in an equipment batch."
 				},
 				"frameOffset": {
 					"type": "integer",

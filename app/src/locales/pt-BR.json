@@ -4598,6 +4598,12 @@
 		"purposeProvided": "Finalidade informada pelo solicitante",
 		"clearActivityPurpose": "Limpar da Atividade neste dispositivo as tarefas encerradas, com suas imagens. Os registros de custo delas são excluídos; o trabalho em andamento e as tarefas que rascunhos ainda usam ficam.",
 		"generationPurpose": {
+			"chained": "{work}, incluindo {parts}",
+			"rigFirst": "configuração prévia do rig",
+			"movesAfterKeep": "ajuste a {moves} após salvar",
+			"itemsAfterKeep": "ajuste de {items} após salvar",
+			"jointsAfterKeep": "ajuste das articulações após salvar",
+			"equipmentMoves": "Ajustar {items} a {moves} para {character}",
 			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "Configurar o rig de “{character}”",
 			"character": "Criar o personagem “{character}”",

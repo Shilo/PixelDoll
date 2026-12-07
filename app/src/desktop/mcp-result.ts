@@ -34,11 +34,23 @@ export async function mcpResult(result: ToolResult, request: DeliveryRequest): P
 		const response: McpResult = { content: [text(result.data)] };
 		return fits(response) ? response : tooLarge();
 	}
-	const describe = (delivered: number, reason: ImageOmission, fraction?: number) =>
+	const describe = (
+		delivered: number,
+		reason: ImageOmission,
+		fraction?: number,
+		retryAtSourceScale = false
+	) =>
 		text(
 			withImageDelivery(
 				result.data,
-				imageDelivery({ request, data: result.data, images, delivered, reason, fraction })
+				imageDelivery({
+					request,
+					data: result.data,
+					images: retryAtSourceScale ? images.map((image) => ({ ...image, scale: 1 })) : images,
+					delivered,
+					reason,
+					fraction
+				})
 			)
 		);
 	// Checked before encoding: a status that cannot fit makes the PNG irrelevant.
@@ -49,32 +61,43 @@ export async function mcpResult(result: ToolResult, request: DeliveryRequest): P
 	const shrink = combine || request.name === 'render_frames' || request.name === 'inspect_item';
 	const pages = combine ? images.slice(1).map(({ page }) => page) : [];
 	const delivered = combine ? images.length : 1;
-	const preview = (data: string, fraction = 1): McpResult => ({
+	const preview = (data: string, maxScale?: number): McpResult => ({
 		content: [
-			fraction === 1
+			maxScale === undefined
 				? describe(delivered, 'one_image_per_response')
 				: text(
 						withImageDelivery(result.data, {
 							...imageDelivery({ request, data: result.data, images, delivered }),
-							scaleFraction: fraction
+							effectiveScales: [images[0].page, ...pages].map(({ scale }) =>
+								Math.min(scale, maxScale)
+							)
 						})
 					),
 			{ type: 'image', mimeType: 'image/png', data }
 		]
 	});
+	const original = images[0].page;
+	let fraction: number;
 	try {
-		data = combine
-			? await encodeSheet(images[0].page, 1, pages)
-			: await encodeSheet(images[0].page);
-		let response = preview(data);
+		data = await encodeSheet(original, pages);
+		const response = preview(data);
 		if (fits(response)) return response;
+		const room = Math.max(0, MAX_RESULT_BYTES - (size(response) - data.length));
+		fraction = room / data.length;
 		if (shrink) {
-			const room = Math.max(1, MAX_RESULT_BYTES - (size(response) - data.length));
-			let fraction = Math.min(0.9, Math.sqrt(room / data.length) * 0.9);
-			for (let attempt = 0; attempt < 7; attempt++, fraction *= 0.65) {
-				data = await encodeSheet(images[0].page, fraction, pages);
-				response = preview(data, fraction);
-				if (fits(response)) return response;
+			const max = Math.max(original.scale, ...pages.map(({ scale }) => scale));
+			// Repaint at whole multiples of a source pixel so even isolated pixels stay visible.
+			for (
+				let scale = Math.min(max - 1, Math.max(1, Math.floor(max * Math.sqrt(fraction))));
+				scale >= 1;
+				scale--
+			) {
+				const atScale = (page: typeof original) => ({
+					...page,
+					scale: Math.min(page.scale, scale)
+				});
+				const smaller = preview(await encodeSheet(atScale(original), pages.map(atScale)), scale);
+				if (fits(smaller)) return smaller;
 			}
 		}
 	} catch {
@@ -86,9 +109,7 @@ export async function mcpResult(result: ToolResult, request: DeliveryRequest): P
 			)
 		);
 	}
-	// What the PNG may use once the rest of the response is counted.
-	const room = MAX_RESULT_BYTES - (size(preview(data)) - data.length);
-	return { content: [describe(0, 'size_limit', Math.max(0, room) / data.length)] };
+	return { content: [describe(0, 'size_limit', fraction, shrink)] };
 }
 
 export const mcpError = (error: unknown): McpResult => ({

@@ -59,6 +59,8 @@ const fixture = vi.hoisted(() => ({
 	stoppedSetup: null as { projectId: string; activityScope: string } | null,
 	reviewMoveRecovery: vi.fn(),
 	keepMoveBody: vi.fn(),
+	reuseEquipment: vi.fn(),
+	savedItemFramesUsable: vi.fn(),
 	moving: {
 		projectId: '',
 		spec: null as { id: string; activityScope: string } | null,
@@ -173,9 +175,13 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	cancelQueuedPaidMoves: fixture.cancelQueuedPaidMoves,
 	stoppedSetup: () => fixture.stoppedSetup,
 	keepMoveBody: fixture.keepMoveBody,
+	startMove: fixture.reuseEquipment,
 	settingUp: {}
 }));
-vi.mock('../../src/studio/create.ts', () => ({ reviewMoveRecovery: fixture.reviewMoveRecovery }));
+vi.mock('../../src/studio/create.ts', () => ({
+	reviewMoveRecovery: fixture.reviewMoveRecovery,
+	savedItemFramesUsable: fixture.savedItemFramesUsable
+}));
 vi.mock('../../src/studio/automation/paid/paidReview.ts', () => ({
 	...fixture.review,
 	settlesSoon: async (work: Promise<unknown>) => (await work, true),
@@ -221,14 +227,25 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 				maximum: 2 + Number(args.fitAllowance ?? 0),
 				tier: 0,
 				...(kind === 'equipment'
-					? { moveId: 'walk', targetId: 'hat', price: { generations: 1, directions: ['south'] } }
+					? {
+							moveId: 'walk',
+							targetId: 'hat',
+							price: {
+								generations: 1,
+								directions: ['south'],
+								...(fixture.warnings && { warnings: ['Fit warning'] })
+							}
+						}
 					: {
 							price: {
 								generations: 1,
 								...(fixture.warnings && { warnings: ['Fit warning'] }),
 								...(kind === 'move' && { model: fixture.model }),
 								...(typeof args.fitAllowance === 'number' && {
-									itemsAfterReview: { itemIds: ['hat'], generations: args.fitAllowance }
+									itemsAfterReview: {
+										...(kind === 'item' ? { moveIds: ['walk', 'run'] } : { itemIds: ['hat'] }),
+										generations: args.fitAllowance
+									}
 								})
 							}
 						}),
@@ -247,8 +264,24 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 		itemPlan: plan('item'),
 		movePlan: plan('move'),
 		// Several itemIds share one receipt that prices each item in price.items.
-		equipmentPlan: (args: { itemIds?: string[] }) => {
-			const planned = plan('equipment')();
+		equipmentPlan: (args: { itemIds?: string[]; itemId?: string; moveIds?: string[] }) => {
+			const planned = plan('equipment')(args);
+			if (args.moveIds)
+				return {
+					...planned,
+					plan: {
+						...planned.plan,
+						price: {
+							...planned.plan.price,
+							skipped: [],
+							items: args.moveIds.map((moveId) => ({
+								moveId,
+								itemId: args.itemId,
+								directions: ['south']
+							}))
+						}
+					}
+				};
 			if (!args.itemIds) return planned;
 			const single = { ...planned.plan, targetId: undefined };
 			const items = args.itemIds.map((itemId) => ({
@@ -257,9 +290,16 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 				generations: 1
 			}));
 			return {
+				...planned,
 				plan: {
 					...single,
-					price: { generations: 2, directions: ['south'], itemIds: args.itemIds, items }
+					price: {
+						...single.price,
+						generations: 2,
+						directions: ['south'],
+						itemIds: args.itemIds,
+						items
+					}
 				}
 			};
 		}
@@ -299,6 +339,8 @@ beforeEach(() => {
 	fixture.stoppedSetup = null;
 	fixture.reviewMoveRecovery.mockReset();
 	fixture.keepMoveBody.mockReset();
+	fixture.reuseEquipment.mockReset();
+	fixture.savedItemFramesUsable.mockReset();
 	fixture.moving.projectId = '';
 	fixture.moving.spec = null;
 	fixture.moving.queued = [];
@@ -928,7 +970,7 @@ describe('desktop paid tools', () => {
 			});
 		});
 		await expect(
-			paidTools.resolve_stopped_move({ ...args, action: 'keep' }, signal(), 'client-a')
+			paidTools.choose_paid_option({ ...args, optionId: 'keep_cached_body' }, signal(), 'client-a')
 		).resolves.toMatchObject({
 			data: {
 				result: 'saved',
@@ -1089,7 +1131,11 @@ describe('desktop paid tools', () => {
 
 		fixture.beforeUpdate = undefined;
 		await expect(
-			paidTools.resolve_stopped_move({ ...args, action: 'dismiss' }, signal(), 'client-a')
+			paidTools.choose_paid_option(
+				{ activityId: args.activityId, optionId: 'dismiss_stopped_work' },
+				signal(),
+				'client-a'
+			)
 		).resolves.toEqual({
 			data: { ...args, dismissed: true }
 		});
@@ -3515,3 +3561,193 @@ describe('paid moves queued behind running move work', () => {
 		expect(await paidBudget('client-a')).toMatchObject({ remaining: 4 });
 	});
 });
+
+test('review_paid_attempt reads priced item and Move pairs after another Move becomes current', async () => {
+	const activityId = 'paid:earlier-fit';
+	const characterId = 'rig-fixture';
+	const items = [
+		{ itemId: 'hat', moveId: 'walk', directions: ['south'] },
+		{ itemId: 'hat', moveId: 'run', directions: ['north'] }
+	];
+	fixture.moving.spec = { activityScope: 'paid:later-fit', id: 'slash' };
+	fixture.records.set('studio-paid-receipts', {
+		fit: {
+			activityId,
+			characterId,
+			owner: await sha256('client-a'),
+			fingerprint: 'fit',
+			kind: 'equipment',
+			name: 'walk, run',
+			startedAt: '2026-12-05T05:00:00Z',
+			started: true,
+			outcome: 'stopped',
+			price: { items, skipped: [], directions: ['south', 'north'] }
+		}
+	});
+	fixture.review.reviewPaidAttempt.mockResolvedValue({ data: { options: [] } });
+	await expect(
+		paidTools.review_paid_attempt({ activityId }, signal(), 'client-a')
+	).resolves.toMatchObject({
+		data: { moveId: null, items }
+	});
+	await expect(
+		paidTools.review_paid_attempt(
+			{
+				activityId,
+				itemId: 'hat',
+				moveId: 'run',
+				direction: 'north'
+			},
+			signal(),
+			'client-a'
+		)
+	).resolves.toMatchObject({
+		data: { moveId: 'run', itemId: 'hat', savedCoverage: [{ direction: 'north' }] }
+	});
+});
+
+test('reuse_saved_equipment resumes a stopped fit using its saved frames', async () => {
+	const activityId = 'paid:stopped-fit';
+	const characterId = 'rig-fixture';
+	const spec = { id: 'walk', activityScope: activityId };
+	fixture.records.set('studio-paid-receipts', {
+		fit: {
+			activityId,
+			characterId,
+			owner: await sha256('client-a'),
+			fingerprint: 'fit',
+			kind: 'equipment',
+			name: 'walk',
+			startedAt: '2026-12-05T05:00:00Z',
+			started: true,
+			outcome: 'stopped',
+			moveId: 'walk',
+			targetId: 'hat',
+			price: { directions: ['south'] }
+		}
+	});
+	fixture.moving.projectId = characterId;
+	fixture.moving.spec = spec;
+	fixture.savedItemFramesUsable.mockReturnValue(true);
+	fixture.reuseEquipment.mockResolvedValue(undefined);
+	fixture.review.reviewPaidAttempt.mockResolvedValue({ data: { options: [] } });
+	await expect(
+		paidTools.review_paid_attempt({ activityId }, signal(), 'client-a')
+	).resolves.toMatchObject({
+		data: {
+			options: expect.arrayContaining([
+				{
+					id: 'reuse_saved_equipment',
+					label: 'Use saved equipment frames',
+					paid: false,
+					generations: 0
+				}
+			])
+		}
+	});
+	await expect(
+		paidTools.choose_paid_option(
+			{ activityId, optionId: 'reuse_saved_equipment' },
+			signal(),
+			'client-a'
+		)
+	).resolves.toMatchObject({
+		data: { activityId, started: true }
+	});
+	expect(fixture.reuseEquipment).toHaveBeenCalledWith(characterId, {
+		...spec,
+		reuseItemFrames: true
+	});
+	expect(fixture.start).not.toHaveBeenCalled();
+});
+
+test.each([false, true])(
+	'a kept item retains its approved fit on warnings (budget replaced: %s)',
+	async (replaceBudget) => {
+		await approve();
+		const characterId = 'rig-fixture';
+		const itemId = 'hood';
+		fixture.start.mockImplementationOnce(async (start) => {
+			await start!.setTarget(itemId);
+			fixture.jobs.push({
+				id: 'standing',
+				activityScope: start!.receipt!.activityId,
+				label: 'Standing design',
+				method: 'POST',
+				endpoint: '/edit-animation-v2',
+				params: {},
+				inputs: [],
+				requestHash: 'design',
+				attempts: 1,
+				nextAt: 0,
+				createdAt: 1,
+				state: 'done',
+				submittedAt: 1,
+				gens: 2,
+				usd: 0,
+				jobs: []
+			});
+		});
+		const { data } = await paidTools.create_item(
+			{ fitAllowance: 3, requestId: crypto.randomUUID() },
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		expect(fixture.start).toHaveBeenCalledOnce();
+		fixture.warnings = true;
+		const kept = await startReviewedFit(
+			activityId,
+			'equipment',
+			{ characterId, itemId },
+			signal(),
+			'client-a'
+		);
+		expect(kept).toMatchObject({
+			started: false,
+			warnings: ['Fit warning'],
+			status: 'warnings_required',
+			retry: {
+				characterId,
+				afterReview: activityId,
+				requestId: expect.any(String),
+				expectedQuote: expect.any(String)
+			}
+		});
+		const retry = (kept as { retry: Record<string, unknown> }).retry;
+		expect(retry).not.toHaveProperty('acceptWarnings');
+		expect(fixture.start).toHaveBeenCalledOnce();
+		if (replaceBudget) {
+			await approve();
+			await expect(
+				paidTools.pose_equipment({ ...retry, acceptWarnings: true }, signal(), 'client-a')
+			).rejects.toMatchObject({
+				code: 'not_ready'
+			});
+			expect(fixture.start).toHaveBeenCalledOnce();
+		} else {
+			await expect(
+				paidTools.pose_equipment(
+					{ ...retry, itemId: 'other', acceptWarnings: true },
+					signal(),
+					'client-a'
+				)
+			).resolves.toMatchObject({
+				data: {
+					started: true,
+					maxGenerations: 2,
+					priced: [
+						{ moveId: 'walk', itemId },
+						{ moveId: 'run', itemId }
+					]
+				}
+			});
+			await expect(
+				paidTools.pose_equipment({ ...retry, acceptWarnings: true }, signal(), 'client-a')
+			).resolves.toMatchObject({
+				data: { activityId: expect.any(String) }
+			});
+			expect(fixture.start).toHaveBeenCalledTimes(2);
+		}
+	}
+);

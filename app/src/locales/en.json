@@ -4590,6 +4590,12 @@
 		"purposeProvided": "Purpose supplied by the requester",
 		"clearActivityPurpose": "Clear finished jobs from Activity on this device, with their images. Their cost records are deleted; running work and jobs that drafts still use stay.",
 		"generationPurpose": {
+			"chained": "{work}, including {parts}",
+			"rigFirst": "rig setup first",
+			"movesAfterKeep": "fitting on {moves} after keep",
+			"itemsAfterKeep": "fitting {items} after keep",
+			"jointsAfterKeep": "joint fitting after keep",
+			"equipmentMoves": "Fit {items} on {moves} for {character}",
 			"withEstimate": "{work} · {cost} {usd}",
 			"setup": "Set up the rig for “{character}”",
 			"character": "Create character “{character}”",
