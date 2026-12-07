@@ -4559,7 +4559,9 @@
 			"keepOther": "Die Version des anderen Geräts von „{what}“ behalten. Die Version dieses Geräts wird ersetzt.",
 			"keepDeletion": "Das Löschen von „{what}“ übernehmen. Es wird von all deinen Geräten entfernt.",
 			"keepBoth": "Beide Versionen von „{what}“ behalten, die andere als Kopie. Cloud Sync überträgt das auf deine anderen Geräte.",
-			"restore": "„{character}“ auf die Version vom {date} zurücksetzen. Cloud Sync überträgt sie auf deine anderen Geräte."
+			"restore": "„{character}“ auf die Version vom {date} zurücksetzen. Cloud Sync überträgt sie auf deine anderen Geräte.",
+			"connect": "Cloud Sync mit {provider} verbinden. Dein Browser öffnet die Anmeldeseite.",
+			"connectReload": "Cloud Sync mit {provider} verbinden. Dieser Tab wechselt zur Anmeldeseite und lädt neu, wenn du zurückkommst."
 		},
 		"folderPurpose": {
 			"unlink": "Nicht mehr in den Projektordner {folder} veröffentlichen. Vorhandene Dateien bleiben; zum erneuten Verknüpfen musst du den Ordner auswählen.",
@@ -4628,7 +4630,10 @@
 		"t3ClaudeLabel": "T3 Code (Claude-Anbieter)",
 		"t3CodexLabel": "T3 Code (Codex-Anbieter)",
 		"vsCodeCopilotLabel": "VS Code (Copilot-Umgebung)",
-		"vsCodeLocalLabel": "VS Code (lokale Umgebung)"
+		"vsCodeLocalLabel": "VS Code (lokale Umgebung)",
+		"signInTitle": "Einer KI-App eine Anmeldung starten lassen?",
+		"signInScope": "{app} möchte die Anmeldeseite öffnen. Dort wählst du das Konto, und {app} sieht weder dein Passwort noch deine Anmeldung.",
+		"signInAllow": "Weiter"
 	},
 	"github": {
 		"walkChanged": "Die gewählte Laufanimation ist nicht mehr verfügbar. Prüfe den aktualisierten Export.",
@@ -4829,6 +4834,9 @@
 			},
 			"none": "Keine neuen Figuren gefunden.",
 			"invalid": "Diese Dateien sind kein heruntergeladener PixelDoll-Ordner."
-		}
+		},
+		"desktopUpdateNeeded": "Aktualisiere PixelDoll Desktop, um Cloud Sync zu verbinden.",
+		"returnToDesktop": "Du bist angemeldet. Kehre zu PixelDoll Desktop zurück, um Cloud Sync fertig zu verbinden.",
+		"openDesktop": "PixelDoll öffnen"
 	}
 }

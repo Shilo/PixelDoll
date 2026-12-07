@@ -4559,7 +4559,9 @@
 			"keepOther": "Garder la version de l’autre appareil de « {what} ». La version de cet appareil est remplacée.",
 			"keepDeletion": "Garder la suppression de « {what} ». L’élément est retiré de tous vos appareils.",
 			"keepBoth": "Garder les deux versions de « {what} », l’autre en copie. Cloud Sync l’envoie à vos autres appareils.",
-			"restore": "Restaurer « {character} » à sa version du {date}. Cloud Sync l’envoie à vos autres appareils."
+			"restore": "Restaurer « {character} » à sa version du {date}. Cloud Sync l’envoie à vos autres appareils.",
+			"connect": "Connecter Cloud Sync à {provider}. Votre navigateur ouvre sa page de connexion.",
+			"connectReload": "Connecter Cloud Sync à {provider}. Cet onglet ouvre sa page de connexion et se recharge à votre retour."
 		},
 		"folderPurpose": {
 			"unlink": "Arrêter de publier dans le dossier de projet {folder}. Les fichiers déjà présents restent ; pour le relier à nouveau, vous devrez choisir le dossier.",
@@ -4628,7 +4630,10 @@
 		"t3ClaudeLabel": "T3 Code (fournisseur Claude)",
 		"t3CodexLabel": "T3 Code (fournisseur Codex)",
 		"vsCodeCopilotLabel": "VS Code (environnement Copilot)",
-		"vsCodeLocalLabel": "VS Code (environnement local)"
+		"vsCodeLocalLabel": "VS Code (environnement local)",
+		"signInTitle": "Laisser une app d’IA lancer une connexion ?",
+		"signInScope": "{app} demande à ouvrir la page de connexion. Vous y choisissez le compte, et {app} ne voit jamais votre mot de passe ni votre connexion.",
+		"signInAllow": "Continuer"
 	},
 	"github": {
 		"walkChanged": "L’animation de marche sélectionnée n’est plus disponible. Vérifiez l’export mis à jour.",
@@ -4829,6 +4834,9 @@
 			},
 			"none": "Aucun nouveau personnage trouvé.",
 			"invalid": "Ces fichiers ne sont pas un dossier PixelDoll téléchargé."
-		}
+		},
+		"desktopUpdateNeeded": "Mettez à jour PixelDoll Desktop pour connecter Cloud Sync.",
+		"returnToDesktop": "Vous êtes connecté. Revenez dans PixelDoll Desktop pour terminer la connexion de Cloud Sync.",
+		"openDesktop": "Ouvrir PixelDoll"
 	}
 }

@@ -1,7 +1,7 @@
 // Public sign-in settings for Cloud Sync. Client IDs and app keys are public by design (they appear in every sign-in
 // URL); the Google client secret lives only in the token endpoint (services/sync-token). Empty values mean the owner has
 // not registered that provider yet: its Connect button explains that instead of starting a sign-in.
-// The desktop shell opens sign-in in another browser profile, outside the initiating profile's storage.
+// Desktop opens sign-in in the system browser, which hands the callback back through pixeldoll://oauth (auth.ts).
 const nativeShell =
 	typeof window !== 'undefined' &&
 	typeof (window as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core
@@ -39,8 +39,5 @@ if (typeof import.meta.env !== 'undefined' && import.meta.env.DEV)
 		// Storage blocked or malformed: the defaults stay.
 	}
 
-if (nativeShell) {
-	SYNC_CONFIG.googleClientId = '';
-	SYNC_CONFIG.dropboxAppKey = '';
-	SYNC_CONFIG.githubClientId = '';
-}
+// GitHub sign-in on Desktop also serves Export and team library setup, whose return paths still expect a page reload.
+if (nativeShell) SYNC_CONFIG.githubClientId = '';

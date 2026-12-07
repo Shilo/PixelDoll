@@ -4444,7 +4444,9 @@
 			"keepOther": "Simpan versi perangkat lain dari “{what}”. Versi perangkat ini diganti.",
 			"keepDeletion": "Pertahankan penghapusan “{what}”. Ini dihapus dari semua perangkat Anda.",
 			"keepBoth": "Simpan kedua versi “{what}”, yang lain sebagai salinan. Cloud Sync mengirimkannya ke perangkat Anda yang lain.",
-			"restore": "Pulihkan “{character}” ke versinya dari {date}. Cloud Sync mengirimkannya ke perangkat Anda yang lain."
+			"restore": "Pulihkan “{character}” ke versinya dari {date}. Cloud Sync mengirimkannya ke perangkat Anda yang lain.",
+			"connect": "Hubungkan Cloud Sync dengan {provider}. Browser kamu membuka halaman masuknya.",
+			"connectReload": "Hubungkan Cloud Sync dengan {provider}. Tab ini membuka halaman masuknya dan dimuat ulang saat kamu kembali."
 		},
 		"folderPurpose": {
 			"unlink": "Berhenti menerbitkan ke folder proyek {folder}. File yang sudah ada tetap; untuk menautkannya lagi, Anda perlu memilih folder.",
@@ -4512,7 +4514,10 @@
 		"t3ClaudeLabel": "T3 Code (penyedia Claude)",
 		"t3CodexLabel": "T3 Code (penyedia Codex)",
 		"vsCodeCopilotLabel": "VS Code (lingkungan Copilot)",
-		"vsCodeLocalLabel": "VS Code (lingkungan lokal)"
+		"vsCodeLocalLabel": "VS Code (lingkungan lokal)",
+		"signInTitle": "Izinkan aplikasi AI memulai proses masuk?",
+		"signInScope": "{app} meminta untuk membuka halaman masuk. Kamu memilih akunnya di sana, dan {app} tidak pernah melihat kata sandi atau sesi masukmu.",
+		"signInAllow": "Lanjutkan"
 	},
 	"github": {
 		"walkChanged": "Animasi berjalan yang dipilih tidak lagi tersedia. Tinjau ekspor yang diperbarui.",
@@ -4703,6 +4708,9 @@
 			},
 			"none": "Tidak ada karakter baru yang ditemukan.",
 			"invalid": "File ini bukan folder PixelDoll yang diunduh."
-		}
+		},
+		"desktopUpdateNeeded": "Perbarui PixelDoll Desktop untuk menghubungkan Cloud Sync.",
+		"returnToDesktop": "Kamu sudah masuk. Kembali ke PixelDoll Desktop untuk menyelesaikan koneksi Cloud Sync.",
+		"openDesktop": "Buka PixelDoll"
 	}
 }

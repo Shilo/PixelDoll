@@ -817,11 +817,25 @@ function movePoses(characterId: string, input: Data, data: Data, delivery?: stri
 function syncSteps(data: Data): NextStep[] {
 	const open: NextStep = {
 		tool: 'open_studio',
-		why: 'Only the user connects or signs in to Cloud Sync: open its screen and tell them.',
+		why: 'Show the user Cloud Sync, where they connect or sign in again themselves.',
 		args: { screen: 'cloud' }
 	};
-	if (data.available === true && data.connected === false) return [open];
-	if (data.state === 'reconnect') return [open];
+	const providers = Array.isArray(data.canConnect) ? data.canConnect.filter(str) : [];
+	const signIn: NextStep[] = providers.length
+		? [
+				{
+					tool: 'connect_cloud_sync',
+					why:
+						data.state === 'reconnect'
+							? 'Only if the user wants it: start their sign-in again. They finish it in their browser.'
+							: `Only if the user wants Cloud Sync: ask which provider (${providers.join(' or ')}), then start their sign-in. They pick the account in their browser.`,
+					...(data.state === 'reconnect' &&
+						str(data.provider) && { args: { provider: data.provider! } })
+				}
+			]
+		: [];
+	if (data.available === true && data.connected === false) return [...signIn, open];
+	if (data.state === 'reconnect') return [...signIn, open];
 	if (data.state === 'syncing')
 		return [{ tool: 'get_sync_status', why: 'Cloud Sync is still running: check it again.' }];
 	const conflicts = Array.isArray(data.conflicts) ? data.conflicts : [];

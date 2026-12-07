@@ -10,9 +10,9 @@ export interface Approval {
 	usd?: number;
 	clientLabel: string;
 	singleUse?: boolean;
-	/** What the user approves instead of a budget, spending nothing: control of earlier paid work, or one action that
-	 *  cannot be undone. */
-	kind?: 'control' | 'irreversible';
+	/** What the user approves instead of a budget, spending nothing: control of earlier paid work, one action that
+	 *  cannot be undone, or a sign-in the user finishes in their browser. */
+	kind?: 'control' | 'irreversible' | 'signIn';
 	autoApproval?: { limit: number; enabled: boolean; blocked: boolean; approvedToday?: number };
 }
 
@@ -124,12 +124,13 @@ export function askApproval(
 	});
 }
 
-/** Asks the user before an AI app does something that cannot be undone. It spends nothing and returns only once the
+/** Asks the user before an AI app does something that cannot be undone, or (signIn) starts a sign-in the user finishes. It spends nothing and returns only once the
  *  user allows it; any other answer is a refusal the agent must not retry on its own. */
 export async function confirmIrreversible(
 	purpose: Message | string,
 	clientName: string | undefined,
-	signal: AbortSignal
+	signal: AbortSignal,
+	kind: 'irreversible' | 'signIn' = 'irreversible'
 ): Promise<void> {
 	let answer: ApprovalAnswer;
 	try {
@@ -139,7 +140,7 @@ export async function confirmIrreversible(
 				purpose,
 				generations: 0,
 				clientLabel: cleanClientName(clientName) ?? 'AI app',
-				kind: 'irreversible'
+				kind
 			},
 			signal
 		);

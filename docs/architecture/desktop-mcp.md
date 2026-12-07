@@ -11,9 +11,20 @@ The Windows preview ships a Tauri 2 shell and a sibling `pixeldoll-mcp.exe` in a
 
 With ABI 2, the hosted catalog declares which tools need the AI app's display name and which need an interactive timeout. The broker keeps those annotations private and applies deadlines within its fixed limits.
 
-The desktop library and remembered PixelLab key use the `https://pixeldoll.app` origin in the desktop webview profile. That profile is separate from the browser or installed PWA. PixelLab calls go directly from Studio to PixelLab. Future Cloud Sync sign-in must open the system browser.
+The desktop library and remembered PixelLab key use the `https://pixeldoll.app` origin in the desktop webview profile. That profile is separate from the browser or installed PWA. PixelLab calls go directly from Studio to PixelLab.
 
-The production main webview grants `https://pixeldoll.app/*` access to the broker and renderer lifecycle (`desktop_build`, `desktop_next`, `desktop_reply`, `desktop_session_active`, `desktop_prepare_reload`, `desktop_close_listener`, `desktop_close_response`), Studio navigation (`desktop_show`, `desktop_take_ai_apps_request`), desktop AI settings (`desktop_enabled`, `desktop_set_enabled`, `desktop_clients`, `desktop_register_client`, `desktop_setup`, `desktop_spending`), native updates (`desktop_native_update`, `desktop_authorize_update_restart`, `desktop_restart_to_update`), locale selection (`desktop_set_locale`), and event listen and unlisten. Native navigation allows the exact HTTPS origin and the bundled local recovery page. The renderer and shell select a shared ABI (currently ABI 2), and the broker binds each catalog to the page generation. The shell advertises optional features separately. Additive features keep existing call envelopes valid. Unsupported shell versions can still run Studio and see a desktop update notice in AI apps.
+### Cloud Sync sign-in
+
+Provider sign-in opens in the system browser (RFC 8252 section 8.12). Desktop marks its sign-in `state` with `d.`. The provider returns to `https://pixeldoll.app/` in that browser, which lacks the PKCE verifier, so the page hands `state` and `code` (or `error`) to `pixeldoll://oauth` and never exchanges the code. The shell receives the link through `tauri-plugin-deep-link`. `tauri-plugin-single-instance` with its `deep-link` feature forwards a second launch to the running app, and a cold launch reads the link with `get_current`. Rust accepts only `pixeldoll://oauth` with a `d.` state and exactly one of `code` or `error`, keeps the last one, and emits `pixeldoll-oauth-callback` to the main webview. Studio takes it with `desktop_take_oauth_callback` and calls `completeSignIn` with the unchanged redirect `https://pixeldoll.app/`, so the D34 token endpoint and provider registrations stay as they are. A code without this profile's pending verifier for its state fails. Shells advertise the `oauth-deep-link` renderer feature; without it Studio refuses to start a sign-in and asks the user to update. The GitHub sign-in (team library and Export) stays off on Desktop because its return paths still expect a page reload.
+
+Scheme registration per installer:
+
+- **Windows (NSIS).** `plugins.deep-link.desktop.schemes` in `tauri.conf.json` feeds the `deep_link_protocols` block of `windows/installer.nsi`, which writes and removes `HKCU\Software\Classes\pixeldoll`.
+- **macOS (app, dmg).** The bundler adds `CFBundleURLTypes` from the same setting; macOS delivers links to the bundled app through the deep-link open event, never to a development run. Not yet verified on a signed build.
+- **Linux (deb).** The bundler adds `MimeType=x-scheme-handler/pixeldoll` to the `.desktop` file; `update-desktop-database` must run after install. Not yet verified.
+- **Isolated test build.** It does not bundle, so it registers no scheme.
+
+The production main webview grants `https://pixeldoll.app/*` access to the broker and renderer lifecycle (`desktop_build`, `desktop_next`, `desktop_reply`, `desktop_session_active`, `desktop_prepare_reload`, `desktop_close_listener`, `desktop_close_response`), Studio navigation (`desktop_show`, `desktop_take_ai_apps_request`), Cloud Sync sign-in handoff (`desktop_take_oauth_callback`), desktop AI settings (`desktop_enabled`, `desktop_set_enabled`, `desktop_clients`, `desktop_register_client`, `desktop_setup`, `desktop_spending`), native updates (`desktop_native_update`, `desktop_authorize_update_restart`, `desktop_restart_to_update`), locale selection (`desktop_set_locale`), and event listen and unlisten. Native navigation allows the exact HTTPS origin and the bundled local recovery page. The renderer and shell select a shared ABI (currently ABI 2), and the broker binds each catalog to the page generation. The shell advertises optional features separately. Additive features keep existing call envelopes valid. Unsupported shell versions can still run Studio and see a desktop update notice in AI apps.
 
 Studio applies website releases through the PWA page reload. The broker fences new calls before the final save check. Calls already running can reply until navigation begins. During the gap, discovery and interrupted calls receive a retryable reload error. Paid calls may already have submitted work, so the error directs clients to Activity before retrying. The new page registers its catalog with the same shell and active MCP sessions.
 
@@ -49,11 +60,11 @@ The lockfile pins the dependency tree, and CI checks the Pages build and tests t
 
 ## Build modes
 
-| Mode | Output and entry points |
-| --- | --- |
+| Mode        | Output and entry points                                                                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Default web | One Pages build serves desktop, browser, and PWA. Desktop detects the native bridge before loading its optional chunks, which stay out of ordinary browser startup and precache. |
-| `desktop` | `desktop/dist-isolated/`, an offline renderer for the native test harness. |
-| `webmcp` | `desktop/dist-webmcp/`, an optional browser build with WebMCP and `window.pixeldoll` adapters for the same Studio operations. |
+| `desktop`   | `desktop/dist-isolated/`, an offline renderer for the native test harness.                                                                                                       |
+| `webmcp`    | `desktop/dist-webmcp/`, an optional browser build with WebMCP and `window.pixeldoll` adapters for the same Studio operations.                                                    |
 
 ### Build the Windows installer
 

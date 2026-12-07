@@ -51,7 +51,12 @@ const intakeTools = new Set([
 	'replace_frames'
 ]);
 /** Cloud Sync changes, listed only where Cloud Sync can be connected. get_sync_status says why it cannot. */
-const syncTools = new Set(['manage_sync', 'resolve_sync_conflict', 'apply_sync_revision']);
+const syncTools = new Set([
+	'connect_cloud_sync',
+	'manage_sync',
+	'resolve_sync_conflict',
+	'apply_sync_revision'
+]);
 
 const needsSession = new Set([
 	...sessionControls,
@@ -199,12 +204,20 @@ export function preferredExportDelivery(transport: ToolTransport, exportFolder =
 	return exportFolder && !workspaceCopy ? 'folder' : supportsArtifactSave() ? 'picker' : undefined;
 }
 
-function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean, backup: boolean) {
+function desktopTools(
+	folder: boolean,
+	replay: boolean,
+	nativeImport: boolean,
+	backup: boolean,
+	signIn: boolean
+) {
 	const save = supportsArtifactSave();
 	return desktop
 		.filter(
 			({ name }) =>
 				canDiscover(name, nativeImport) &&
+				// Only a shell that takes the sign-in back from the browser can finish it.
+				(signIn || name !== 'connect_cloud_sync') &&
 				(save ||
 					((folder || !savedFiles.has(name)) && (name !== 'export_library_backup' || backup)))
 		)
@@ -274,7 +287,8 @@ export function listTools(
 	agentExportFolder = false,
 	agentExportReplay = false,
 	agentImportFolder = false,
-	agentBackupFolder = false
+	agentBackupFolder = false,
+	desktopSignIn = false
 ) {
 	return structuredClone(
 		transport === 'desktop'
@@ -282,7 +296,8 @@ export function listTools(
 					agentExportFolder && !workspaceCopy,
 					agentExportReplay,
 					agentImportFolder,
-					agentBackupFolder && !workspaceCopy
+					agentBackupFolder && !workspaceCopy,
+					desktopSignIn
 				)
 			: [...catalogByTransport[transport].values()].filter(({ name }) => canDiscover(name))
 	);

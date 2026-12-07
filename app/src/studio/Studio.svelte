@@ -154,6 +154,17 @@
 			showCloudSignInRecovery();
 			openSettings('cloud', 'cloud-sync');
 		};
+		const previousReturnToDesktop = studioHooks.returnToDesktop;
+		studioHooks.returnToDesktop = (link) => {
+			// The browser asks before opening the app, so the notice keeps the way back if the user dismisses that.
+			const open = () => location.assign(link);
+			toast(message('cloudSync.returnToDesktop'), {
+				duration: 0,
+				action: open,
+				actionLabel: message('cloudSync.openDesktop')
+			});
+			open();
+		};
 		const previousDropboxSignInFailed = studioHooks.dropboxSignInFailed;
 		studioHooks.dropboxSignInFailed = () => openSettings('cloud', 'cloud-sync');
 		const off = initUi();
@@ -224,6 +235,7 @@
 			stopTabGuidance?.();
 			studioHooks.signInContextMissing = previousSignInContextMissing;
 			studioHooks.dropboxSignInFailed = previousDropboxSignInFailed;
+			studioHooks.returnToDesktop = previousReturnToDesktop;
 			off();
 			stopTrail();
 			delete document.documentElement.dataset.app;

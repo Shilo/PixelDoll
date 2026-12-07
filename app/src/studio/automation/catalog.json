@@ -2485,7 +2485,7 @@
 	{
 		"name": "get_sync_status",
 		"title": "Get Cloud Sync status",
-		"description": "Cloud Sync connection, state, last sync, uploads waiting, cloud full, open conflicts, the team library and GitHub sign-in. With characterId, also its earlier versions. Never tokens or emails.",
+		"description": "Cloud Sync connection, state, last sync, uploads waiting, cloud full, open conflicts, the team library, GitHub sign-in and canConnect providers. With characterId, also its earlier versions. Never tokens or emails.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2507,9 +2507,43 @@
 		}
 	},
 	{
+		"name": "connect_cloud_sync",
+		"title": "Start Cloud Sync sign-in",
+		"description": "Ask the user to connect Cloud Sync with google or dropbox (get_sync_status canConnect). They approve in PixelDoll, then pick the account and sign in in their browser; you never see it. Desktop returns an activityId: get_activity reports connected, or a decline or failure. In a browser tab the sign-in reloads the page and ends calls in flight, so it is refused while work is busy; call get_sync_status after the reload.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["provider", "reason"],
+			"properties": {
+				"provider": {
+					"type": "string",
+					"enum": ["google", "dropbox"],
+					"description": "google (Google Drive) or dropbox."
+				},
+				"reason": {
+					"type": "string",
+					"description": "In a few words, why the user asked for this.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
 		"name": "manage_sync",
 		"title": "Sync now or set reminders",
-		"description": "sync runs the same sync as Settings (Retry after a failure). reminders_on or reminders_off sets the reminder to set up Cloud Sync. Connecting stays with the user: open_studio cloud.",
+		"description": "sync runs the same sync as Settings (Retry after a failure). reminders_on or reminders_off sets the reminder to set up Cloud Sync. Connecting: connect_cloud_sync.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["action"],

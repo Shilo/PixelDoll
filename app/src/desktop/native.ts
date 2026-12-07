@@ -92,9 +92,20 @@ export async function checkDesktopRendererAbi() {
 		agentImportFolder: build.rendererFeatures?.includes('agent-import-folder') === true,
 		agentExportFolder: build.rendererFeatures?.includes('agent-export-folder') === true,
 		agentExportReplay: build.rendererFeatures?.includes('agent-export-replay') === true,
-		agentBackupFolder: build.rendererFeatures?.includes('agent-backup-folder') === true
+		agentBackupFolder: build.rendererFeatures?.includes('agent-backup-folder') === true,
+		signIn: build.rendererFeatures?.includes(DESKTOP_SIGN_IN) === true
 	};
 }
+
+/** Whether the shell takes Cloud Sync sign-ins back from the system browser through pixeldoll://oauth. */
+export async function desktopSignInSupported() {
+	const build = await invoke<DesktopRendererBuild>('desktop_build');
+	return build.rendererFeatures?.includes(DESKTOP_SIGN_IN) === true;
+}
+
+/** The shell feature and event for a Cloud Sync sign-in that came back through pixeldoll://oauth. */
+export const DESKTOP_SIGN_IN = 'oauth-deep-link';
+export const DESKTOP_SIGN_IN_EVENT = 'pixeldoll-oauth-callback';
 
 export function listenDesktop<T>(event: string, handle: (payload: T) => void) {
 	const bridge = runtime()?.event;

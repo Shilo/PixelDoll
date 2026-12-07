@@ -11,6 +11,7 @@ fn main() {
         "desktop_reply",
         "desktop_show",
         "desktop_take_ai_apps_request",
+        "desktop_take_oauth_callback",
         "desktop_clients",
         "desktop_enabled",
         "desktop_session_active",
