@@ -47,6 +47,15 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'accept_item_issues':
 		case 'randomize_look':
 			return import('./wardrobeTools.ts').then(({ wardrobeTools }) => wardrobeTools[name]);
+		case 'get_account_status':
+		case 'estimate_costs':
+		case 'get_preferences':
+		case 'set_preferences':
+		case 'reset_preferences':
+		case 'open_studio':
+		case 'set_view':
+		case 'get_problem_report':
+			return import('./settingsTools.ts').then(({ settingsTools }) => settingsTools[name]);
 		case 'list_shared_items':
 		case 'preview_shared_item':
 		case 'keep_shared_item':

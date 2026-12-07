@@ -28,9 +28,9 @@
 	} from '../lib/markdown/discord.ts';
 	import ModelPicker from './ModelPicker.svelte';
 	import { characterPrices, choiceLabel, modelName, pickerOption } from './modelPickers.ts';
-	import { currentCreationSettings, currentItemDrawing } from './settingsDefaults.svelte.ts';
+	import { costDefaults, currentCreationSettings } from './settingsDefaults.svelte.ts';
 	import { closeSettingsCost, settingsNavigation } from './settingsNavigation.svelte.ts';
-	import { characterDraftWithDefaults, openingCreationSettings } from './creationSettings.ts';
+	import { characterDraftWithDefaults } from './creationSettings.ts';
 	import {
 		autoFrame,
 		BODY_STEP,
@@ -67,12 +67,6 @@
 	const WEST: DirectionName[] = ['north-west', 'west', 'south-west'];
 	const nameOf = (projectId: string) =>
 		store.projects.find((p) => p.id === projectId)?.name ?? t('common.character');
-	const defaults = () => ({
-		moveModel: currentCreationSettings('moves').values.model,
-		itemDrawing: currentItemDrawing(),
-		itemModel: openingCreationSettings('items').model,
-		stateModel: currentCreationSettings('states').values.model
-	});
 
 	// ---------- characters ----------
 	// Opened from a character menu, or from Settings for the open character.
@@ -93,12 +87,13 @@
 				characterOf(
 					rec.id,
 					rec.id === doc.id && store.project ? store.project.manifest : rec.manifest,
-					defaults(),
+					costDefaults(),
 					!!rec.character?.id
 				)
 			);
 			rosterLoaded = true;
-			opened = roster.find((c) => c.id === id) ?? characterOf(id, await manifestOf(id), defaults());
+			opened =
+				roster.find((c) => c.id === id) ?? characterOf(id, await manifestOf(id), costDefaults());
 		} catch (e) {
 			error = e;
 		}
@@ -130,7 +125,7 @@
 				model: plan.model,
 				directions: facingOf(creation)
 			},
-			defaults()
+			costDefaults()
 		)
 	);
 	let scope = $state<'character' | 'all' | 'new'>('character');

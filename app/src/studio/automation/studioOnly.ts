@@ -20,11 +20,11 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: []
 	},
 	{
-		text: 'Simulating the character in Play and its riding pose are only in Studio. set_play_role and set_mount_seat only choose what Play uses.',
+		text: 'Controlling the character live in Play is only in Studio. render_frames playRole and mounted show what Play plays.',
 		kinds: []
 	},
 	{
-		text: 'Cloud Sync, account and credential setup, settings, project folder linking and conflict decisions are only in Studio.',
+		text: 'Cloud Sync, project folder linking and conflict decisions are only in Studio. The user connects PixelLab and grants AI app access; open_studio shows them where.',
 		kinds: []
 	}
 ];

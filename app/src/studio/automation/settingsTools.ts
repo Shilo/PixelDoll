@@ -1,0 +1,529 @@
+// Account status, cost planning, preferences, setup screens, Preview and problem reports for AI apps. Every tool is free. Preferences
+// are a fixed allowlist of the Studio settings an agent may change: never the PixelLab key, AI app access, spending,
+// folders, Cloud Sync or Developer mode, so an agent cannot widen its own authority. They live outside Studio history:
+// set them back or use reset_preferences.
+import { get as readStore } from 'svelte/store';
+import { app, refreshBalance } from '../../lib/app.svelte.ts';
+import { accountTier, approxUsd, paysWithCredits } from '../../lib/pixellab/plans.ts';
+import { queue } from '../../lib/pixellab/queue.ts';
+import { pwa } from '../../lib/pwa.ts';
+import { isDesktop } from '../../lib/renderer.ts';
+import { EXPORT_ENGINES } from '../../lib/store/manifest.ts';
+import type { DirectionName } from '../../lib/rig/rig.ts';
+import {
+	readExportSettings,
+	saveExportSetting,
+	type ExportSettingChange,
+	type ExportSettings
+} from '../../lib/store/export-settings.ts';
+import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
+import { audioPreferences, changeAudioPreferences } from '../audio.svelte.ts';
+import type { AudioPreferences } from '../audioPreferences.ts';
+import { autoFrame, facingOf, setPreset, type CharacterModel } from '../characterConfig.ts';
+import { characterCost, newCharacter, seedInputs } from '../costEstimate.ts';
+import {
+	characterDraftWithDefaults,
+	saveCreationSettings,
+	type CreationSection,
+	type CreationSettings
+} from '../creationSettings.ts';
+import {
+	costDefaults,
+	currentCreationSettings,
+	noteCreationSettings,
+	noteExportSettings
+} from '../settingsDefaults.svelte.ts';
+import { resetSettings, type ResetScope } from '../resetSettings.ts';
+import { promptSuggestionDefaults, type SuggestionListKey } from '../promptSuggestionDefaults.ts';
+import { addSuggestion, deleteSuggestion } from '../promptSuggestions.ts';
+import {
+	defaultSuggestions,
+	promptSuggestions,
+	resetAllSuggestions,
+	updateSuggestions
+} from '../promptSuggestions.svelte.ts';
+import { applyRiderPose } from '../mountPreview.ts';
+import { openSettings, openSettingsAccount } from '../settingsNavigation.svelte.ts';
+import { jobProblem, problemReport } from '../report.svelte.ts';
+import { reportText, reportUrl } from '../../lib/report/report.ts';
+import { doc, isDemo, refreshShared, setTheme, showFrame, store, ui } from '../state.svelte.ts';
+import {
+	demoItemsShown,
+	setDemoItemsShown,
+	setSharedItemsHiddenForAll,
+	setSharedItemsHiddenForCharacter,
+	sharedItemsHiddenForAll,
+	sharedItemsHiddenForCharacter
+} from '../wardrobeVisibility.svelte.ts';
+import type { MountLegMode } from '../experience/mountLegs.ts';
+import { setMountLegs, setShowMount } from '../experience/riderPose.ts';
+import { customize, experience } from '../experience/state.svelte.ts';
+import { ready } from './activity.ts';
+import {
+	AgentError,
+	checkAbort,
+	notOpenCharacter,
+	type Json,
+	type ToolHandler
+} from './contract.ts';
+
+// ---------- preferences ----------
+
+type Value = Json;
+interface Preference {
+	read(): Value | Promise<Value>;
+	/** False when the browser could not save it. */
+	write(value: Value): boolean | Promise<boolean>;
+}
+
+const oneOf = (key: string, value: Value, choices: readonly (string | number)[]) => {
+	if (!choices.includes(value as string | number))
+		throw new AgentError(`${key} must be one of: ${choices.join(', ')}.`);
+	return value;
+};
+const flag = (key: string, value: Value) => {
+	if (typeof value !== 'boolean') throw new AgentError(`${key} must be true or false.`);
+	return value;
+};
+
+function creation<Section extends CreationSection>(section: Section, field: string): Preference {
+	return {
+		read: () =>
+			(currentCreationSettings(section).values as unknown as Record<string, Value>)[field],
+		write(value) {
+			// The Studio's own check of the whole section, so a body and frame that do not fit together are refused.
+			if (
+				!saveCreationSettings(localStorage, section, {
+					[field]: value
+				} as Partial<CreationSettings[Section]>)
+			)
+				throw new AgentError(
+					`${section}.${field} cannot be ${JSON.stringify(value)} with the other ${section} settings. get_preferences shows them.`
+				);
+			noteCreationSettings();
+			return true;
+		}
+	};
+}
+
+async function exportSetting(change: ExportSettingChange) {
+	noteExportSettings(await saveExportSetting(change));
+	return true;
+}
+const exported = (key: string, field: Exclude<keyof ExportSettings, 'playOnce'>): Preference => ({
+	read: async () => (await readExportSettings())[field] ?? false,
+	write: (value) =>
+		exportSetting({
+			[field]: field === 'engine' ? oneOf(key, value, EXPORT_ENGINES) : flag(key, value)
+		} as ExportSettingChange)
+});
+
+const audio = (key: string, field: keyof AudioPreferences): Preference => ({
+	read: () => audioPreferences()[field],
+	write(value) {
+		if (typeof audioPreferences()[field] === 'boolean') flag(key, value);
+		else if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > 100)
+			throw new AgentError(`${key} must be a whole number from 0 to 100.`);
+		return changeAudioPreferences({ [field]: value });
+	}
+});
+
+function openCharacterId() {
+	if (!doc.id) throw new AgentError('No character is open.', 'not_ready');
+	return doc.id;
+}
+
+/** Every key an agent may read or change. */
+const PREFERENCES: Record<string, Preference> = {
+	'characters.model': creation('characters', 'model'),
+	'characters.bodySize': creation('characters', 'body'),
+	'characters.frameSize': creation('characters', 'frame'),
+	'characters.directions': creation('characters', 'directions'),
+	'characters.clothing': creation('characters', 'clothing'),
+	'moves.model': creation('moves', 'model'),
+	'moves.frames': creation('moves', 'frames'),
+	'moves.itemDrawing': creation('moves', 'itemDrawing'),
+	'states.model': creation('states', 'model'),
+	'items.model': creation('items', 'model'),
+	'export.engine': exported('export.engine', 'engine'),
+	'export.dressedCharacterSheets': exported(
+		'export.dressedCharacterSheets',
+		'dressedCharacterSheets'
+	),
+	'export.directionStrips': exported('export.directionStrips', 'directionStrips'),
+	'export.mirroredFrames': exported('export.mirroredFrames', 'mirroredFrames'),
+	'export.actionLayers': exported('export.actionLayers', 'actionLayers'),
+	'export.playOnce': {
+		read: async () => (await readExportSettings()).playOnce,
+		async write(value) {
+			if (!Array.isArray(value) || value.some((name) => typeof name !== 'string'))
+				throw new AgentError('export.playOnce must be a list of move export names.');
+			const wanted = new Set(value as string[]);
+			const { playOnce } = await readExportSettings();
+			for (const animation of new Set([...playOnce, ...wanted]))
+				if (playOnce.includes(animation) !== wanted.has(animation))
+					await exportSetting({ animation, playOnce: wanted.has(animation) });
+			return true;
+		}
+	},
+	'wardrobe.hideShared': {
+		read: sharedItemsHiddenForAll,
+		write: (value) => setSharedItemsHiddenForAll(flag('wardrobe.hideShared', value))
+	},
+	'wardrobe.hideSharedHere': {
+		read: () => (doc.id ? sharedItemsHiddenForCharacter(doc.id) : null),
+		write: (value) =>
+			setSharedItemsHiddenForCharacter(openCharacterId(), flag('wardrobe.hideSharedHere', value))
+	},
+	'wardrobe.showDemoItems': {
+		read: demoItemsShown,
+		async write(value) {
+			const saved = setDemoItemsShown(flag('wardrobe.showDemoItems', value));
+			if (store.project && !isDemo()) await refreshShared();
+			return saved;
+		}
+	},
+	'mount.show': {
+		read: () => experience.testMount,
+		write(value) {
+			const saved = setShowMount(flag('mount.show', value));
+			applyRiderPose();
+			return saved;
+		}
+	},
+	'mount.legs': {
+		read: () => experience.mountLegs,
+		write: (value) =>
+			setMountLegs(oneOf('mount.legs', value, ['none', 'far', 'both']) as MountLegMode)
+	},
+	'general.theme': {
+		read: () => ui.theme,
+		write: (value) => setTheme(oneOf('general.theme', value, ['dark', 'light']) as 'dark')
+	},
+	'audio.muted': audio('audio.muted', 'muted'),
+	'audio.musicMuted': audio('audio.musicMuted', 'musicMuted'),
+	'audio.music': audio('audio.music', 'music'),
+	'audio.effectsMuted': audio('audio.effectsMuted', 'effectsMuted'),
+	'audio.effects': audio('audio.effects', 'effects')
+};
+
+const SUGGESTION_LISTS = Object.keys(promptSuggestionDefaults) as SuggestionListKey[];
+
+/** promptSuggestions.add {list, prompt, title?} or promptSuggestions.remove {list, id}: the Studio editor's own edits. */
+function editSuggestions(key: string, value: Value) {
+	const entry = (value ?? {}) as Record<string, Value>;
+	const list = oneOf(`${key} list`, entry.list, SUGGESTION_LISTS) as SuggestionListKey;
+	if (key === 'promptSuggestions.add') {
+		const prompt = typeof entry.prompt === 'string' ? entry.prompt.trim() : '';
+		if (!prompt || prompt.length > 2000)
+			throw new AgentError('promptSuggestions.add needs a prompt of up to 2000 characters.');
+		const title = typeof entry.title === 'string' ? entry.title.slice(0, 80) : '';
+		return updateSuggestions(list, (current) =>
+			addSuggestion(current, { id: `u_${crypto.randomUUID()}`, title, prompt })
+		);
+	}
+	const id = entry.id;
+	if (typeof id !== 'string' || !promptSuggestions(list).some((entry) => entry.id === id))
+		throw new AgentError(`No suggestion "${String(id)}" in ${list}. get_preferences shows them.`);
+	return updateSuggestions(list, (current) =>
+		deleteSuggestion(current, defaultSuggestions(list), id)
+	);
+}
+
+const SUGGESTION_EDITS = ['promptSuggestions.add', 'promptSuggestions.remove'];
+
+function writable() {
+	if (workspaceCopy)
+		throw new AgentError('This is a workspace copy: its settings are not saved.', 'unsupported');
+}
+
+async function readPreferences(keys: string[]) {
+	const values: Record<string, Value> = {};
+	const unreadable: Record<string, string> = {};
+	for (const key of keys)
+		try {
+			values[key] = await PREFERENCES[key].read();
+		} catch (error) {
+			unreadable[key] = error instanceof Error ? error.message : String(error);
+		}
+	return { values, ...(Object.keys(unreadable).length && { unreadable }) };
+}
+
+// ---------- account and cost ----------
+
+async function desktopAccess(): Promise<Json> {
+	const [{ spendingStatus }, { agentFolderStatus }, { zipFolderStatus }] = await Promise.all([
+		import('../../desktop/spending.ts'),
+		import('../../desktop/agentFolder.ts'),
+		import('../../desktop/agentExport.ts')
+	]);
+	const [spending, intake, exports, backups] = await Promise.allSettled([
+		spendingStatus(),
+		agentFolderStatus(),
+		zipFolderStatus('export'),
+		zipFolderStatus('backup')
+	]);
+	// Only whether access is granted: never folder names or paths.
+	const folder = (result: PromiseSettledResult<{ ready: boolean } | null>) =>
+		result.status === 'fulfilled' ? !!result.value?.ready : null;
+	return {
+		autoApprove:
+			spending.status === 'fulfilled'
+				? {
+						on: spending.value.enabled,
+						dailyLimit: spending.value.limit,
+						usedToday: spending.value.usedToday
+					}
+				: null,
+		intakeFolder: folder(intake),
+		exportFolder: folder(exports),
+		backupFolder: folder(backups),
+		note: 'null: PixelDoll could not read it. Only the user changes these, in Settings > AI apps.'
+	};
+}
+
+/** Whatever a PixelLab error says, the key never leaves in it. */
+const withoutKey = (text: string) => (app.key ? text.split(app.key).join('[key]') : text);
+
+export const settingsTools: Record<string, ToolHandler> = {
+	async get_account_status(args, signal, session) {
+		await ready(signal);
+		if (args.refresh === true) await refreshBalance();
+		checkAbort(signal);
+		const balance = app.balance;
+		const connected = !!app.key && !app.keyRejected;
+		const { paidBudget } = await import('./paid/index.ts');
+		return {
+			data: {
+				pixelLab: {
+					connected,
+					keyRejected: app.keyRejected,
+					tier: accountTier(balance),
+					plan: balance?.subscription?.plan ?? null,
+					generations: balance?.subscription
+						? {
+								remaining: balance.subscription.generations,
+								total: balance.subscription.total
+							}
+						: null,
+					creditsUsd: balance?.credits?.usd ?? null,
+					paysWithCredits: paysWithCredits(balance),
+					checkedAt: app.balanceAt ? new Date(app.balanceAt).toISOString() : null,
+					error: app.balanceError ? withoutKey(app.balanceError) : null
+				},
+				aiApp: {
+					budget: await paidBudget(session),
+					tabRole: queue.role,
+					...(isDesktop() && { desktop: await desktopAccess() })
+				},
+				app: {
+					version: __APP_VERSION__,
+					desktop: isDesktop(),
+					updateAvailable: readStore(pwa).available?.version ?? null
+				}
+			}
+		};
+	},
+	async estimate_costs(args) {
+		const settings = currentCreationSettings('characters').values;
+		const draft = characterDraftWithDefaults(settings);
+		const model = (args.model as CharacterModel | undefined) ?? draft.model ?? 'v3';
+		const body = (args.bodySize as number | undefined) ?? draft.body ?? 64;
+		if (args.directions !== undefined) setPreset(draft, String(args.directions));
+		const character = newCharacter(
+			{
+				model,
+				body,
+				frame: args.bodySize === undefined && draft.frame ? draft.frame : autoFrame(body),
+				directions: facingOf(draft)
+			},
+			costDefaults()
+		);
+		const count = (key: string, fallback = 0) => (args[key] as number | undefined) ?? fallback;
+		const inputs = {
+			...seedInputs(character),
+			characters: count('characters', 1),
+			moves: count('moves'),
+			items: count('items'),
+			states: count('states'),
+			retries: count('retries', 1)
+		};
+		const result = characterCost(character, inputs, accountTier(app.balance) === 1);
+		const each = result.toGo;
+		const total = each * inputs.characters;
+		return {
+			data: {
+				plan: {
+					model,
+					bodySize: body,
+					directions: character.manifest.rig.directions.map((d) => d.id),
+					characters: inputs.characters,
+					moves: inputs.moves,
+					items: inputs.items,
+					states: inputs.states,
+					retries: inputs.retries
+				},
+				generations: {
+					character: result.setup.toGo,
+					moves: result.moves.toGo,
+					items: result.items.toGo,
+					states: result.states.toGo,
+					perCharacter: each,
+					total
+				},
+				approxUsd: approxUsd(total, app.balance),
+				note: 'A planning estimate with retries, in generations. Each start is bound by its own dry run quote, which is usually lower.'
+			}
+		};
+	},
+	async get_preferences(args) {
+		if (args.section === 'promptSuggestions')
+			return {
+				data: {
+					promptSuggestions: Object.fromEntries(
+						SUGGESTION_LISTS.map((list) => [
+							list,
+							promptSuggestions(list).map(({ id, title, prompt }) => ({ id, title, prompt }))
+						])
+					)
+				}
+			};
+		const keys = Object.keys(PREFERENCES).filter(
+			(key) => args.section === undefined || key.startsWith(`${args.section}.`)
+		);
+		return { data: await readPreferences(keys) };
+	},
+	async set_preferences(args, signal) {
+		await ready(signal);
+		writable();
+		const changes = Object.entries(args.values as Record<string, Value>);
+		if (!changes.length) throw new AgentError('Give at least one preference in values.');
+		const unknown = changes
+			.map(([key]) => key)
+			.filter((key) => !Object.hasOwn(PREFERENCES, key) && !SUGGESTION_EDITS.includes(key));
+		if (unknown.length)
+			throw new AgentError(
+				`Not a preference an AI app may change: ${unknown.join(', ')}. get_preferences lists them; credentials, AI app access, spending, folders, Cloud Sync and Developer mode stay with the user.`,
+				'unsupported'
+			);
+		const unsaved: string[] = [];
+		for (const [key, value] of changes) {
+			checkAbort(signal);
+			const saved = SUGGESTION_EDITS.includes(key)
+				? editSuggestions(key, value)
+				: await PREFERENCES[key].write(value);
+			if (!saved) unsaved.push(key);
+		}
+		return {
+			data: {
+				...(await readPreferences(
+					changes.map(([key]) => key).filter((key) => Object.hasOwn(PREFERENCES, key))
+				)),
+				notSaved: unsaved,
+				note: unsaved.length
+					? 'These apply in this tab only: the browser could not save them.'
+					: 'Saved on this device. Undo does not reverse preferences: set them back or reset_preferences.'
+			}
+		};
+	},
+	async reset_preferences(args, signal) {
+		await ready(signal);
+		writable();
+		const failed: string[] = [];
+		for (const section of args.sections as string[]) {
+			checkAbort(signal);
+			// General resets only the theme here: language and panel side are not an AI app's to change.
+			if (section === 'general') {
+				if (!setTheme('dark')) failed.push(section);
+			} else if (section === 'promptSuggestions') {
+				if (!resetAllSuggestions()) failed.push(section);
+			} else if ((await resetSettings(section as ResetScope)).length) failed.push(section);
+		}
+		return {
+			data: {
+				reset: (args.sections as string[]).filter((section) => !failed.includes(section)),
+				failed,
+				note: 'Creation sections also reset their prompt suggestions, as in Settings. Work, backups and the key are kept.'
+			}
+		};
+	},
+	async open_studio(args, signal) {
+		await ready(signal);
+		if (args.screen === 'ai-apps') {
+			if (workspaceCopy)
+				throw new AgentError('A workspace copy has no AI apps settings.', 'unsupported');
+			openSettings('ai-apps');
+		} else openSettingsAccount();
+		return {
+			data: {
+				opened: args.screen as string,
+				note: 'Tell the user what to do there. PixelDoll never takes a key or a permission from an AI app.'
+			}
+		};
+	},
+	async set_view(args, signal) {
+		await ready(signal);
+		const id = String(args.characterId);
+		if (id !== doc.id || !store.project) throw notOpenCharacter(id);
+		const { animations, directions } = store.project.manifest.rig;
+		const clipId = (args.clipId as string | undefined) ?? ui.anim;
+		const clip = animations.find((a) => a.id === clipId);
+		if (!clip)
+			throw new AgentError(
+				`No Move or State "${clipId}". inspect_character lists clipIds.`,
+				'not_found'
+			);
+		const direction = (args.direction as DirectionName | undefined) ?? ui.dir;
+		if (!directions.some((d) => d.id === direction))
+			throw new AgentError(
+				`No direction "${direction}". This character has: ${directions.map((d) => d.id).join(', ')}.`,
+				'not_found'
+			);
+		checkAbort(signal);
+		if (experience.screen !== 'studio' || experience.mode !== 'preview') customize();
+		if (args.frame !== undefined) {
+			const cell = args.frame as number;
+			if (!clip.frames.some((f) => f.cell === cell))
+				throw new AgentError(`Frame ${cell} is not in ${clip.id} (0 to ${clip.cells - 1}).`);
+			showFrame(clip.id, direction, cell);
+		} else {
+			if (clip.id !== ui.anim) ui.frame = 0;
+			ui.anim = clip.id;
+			ui.dir = direction;
+			ui.all = false;
+			if (args.playing !== undefined) ui.playing = args.playing as boolean;
+		}
+		return {
+			data: {
+				characterId: id,
+				clipId: ui.anim,
+				direction: ui.dir,
+				playing: ui.playing
+			}
+		};
+	},
+	async get_problem_report(args, signal) {
+		await ready(signal);
+		const id = String(args.activityId);
+		const record = queue
+			.snapshot()
+			.jobs.find(
+				(job) =>
+					(job.id === id || job.activityScope === id) &&
+					(job.state === 'failed' || job.state === 'lost')
+			);
+		if (!record)
+			throw new AgentError(
+				`No failed PixelLab request for "${id}". get_activity lists failed work.`,
+				'not_found'
+			);
+		const report = problemReport(jobProblem(record));
+		return {
+			data: {
+				text: reportText(report),
+				issueUrl: reportUrl(report),
+				note: 'Safe to share: it holds no key, prompts or artwork. Only the user files the issue.'
+			}
+		};
+	}
+};

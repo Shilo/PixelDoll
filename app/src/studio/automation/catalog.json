@@ -198,7 +198,7 @@
 	{
 		"name": "render_frames",
 		"title": "Render frames",
-		"description": "Show any outfit on any move and direction of any character, without opening it: a labeled sheet of composed frames and a detached-pixel digest. Omit move for the standing pose (or the first move) and directions for all of them. Front is south, back is north, left is west and right is east. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for what the character wears now. With review true, see the unsaved move's body frames, checks and candidateId for accept_move or discard_move.",
+		"description": "Show any outfit on any move and direction of any character, without opening it: a labeled sheet of composed frames and a detached-pixel digest. Omit move for the standing pose (or the first move) and directions for all of them. Front is south, back is north, left is west and right is east. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for what the character wears now. With review true, see the unsaved move's body frames, checks and candidateId for accept_move or discard_move. playRole shows the clip a Play action plays (instead of clipId); mounted true shows the rider on the test mount.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -262,6 +262,15 @@
 					"minimum": 1,
 					"maximum": 16,
 					"description": "Whole-pixel enlargement of each frame in the sheet data (default 4). Lowered to keep each sheet within 1568 px, and to keep every sheet of the call on one page when it can stay 2 or more; otherwise sheets split into pages. The panel may show a sheet smaller to fit the window; the browser supplies the displayed scale in its result."
+				},
+				"playRole": {
+					"type": "string",
+					"enum": ["idle", "walk", "run", "jump", "attack", "attackUp", "attackDown"],
+					"description": "Show what this Play action plays, with play.byDirection naming each facing's clip."
+				},
+				"mounted": {
+					"type": "boolean",
+					"description": "Show each direction on the test mount in the riding pose, as Play draws its first step."
 				}
 			},
 			"additionalProperties": false
@@ -615,10 +624,10 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose the saved Move or State a Play mode action uses for the open character. Pass an empty clipId for Automatic. Returns the applied choice, playable candidates by facing, and whether it was saved. These settings also feed engine exports on this device.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (role with clipId; empty clipId for Automatic), the Riding pose, and attack layering. With none, returns the current choices. These also feed engine exports on this device.",
 		"inputSchema": {
 			"type": "object",
-			"required": ["characterId", "role", "clipId"],
+			"required": ["characterId"],
 			"properties": {
 				"characterId": {
 					"type": "string",
@@ -628,13 +637,28 @@
 				},
 				"role": {
 					"type": "string",
-					"description": "Play mode action to change.",
+					"description": "Play action to change, with clipId.",
 					"enum": ["idle", "walk", "run", "jump", "attack", "attackUp", "attackDown"]
 				},
 				"clipId": {
 					"type": "string",
 					"description": "Saved Move or State ID from inspect_character. Use an empty string for Automatic.",
 					"maxLength": 200
+				},
+				"ridingPose": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "A Move or State from ridingPoseChoices the character holds on the mount; empty for Automatic (Ride, Riding, Idle)."
+				},
+				"walkWhileAttacking": {
+					"type": "boolean",
+					"description": "Legs keep walking under a moving attack (default true)."
+				},
+				"waist": {
+					"type": "integer",
+					"minimum": -4,
+					"maximum": 4,
+					"description": "Waist line for walkWhileAttacking, in px (negative raises; 0 is Automatic)."
 				}
 			},
 			"additionalProperties": false
@@ -4122,6 +4146,292 @@
 			"consequentialHint": true,
 			"untrustedContentHint": false,
 			"destructiveHint": true,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "get_account_status",
+		"title": "Get account status",
+		"description": "PixelLab connection, plan tier, generations and credits left; this AI app's budget and, on Desktop, which access the user granted (never paths); app version and update. Never includes the key.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"refresh": {
+					"type": "boolean",
+					"description": "Check the balance with PixelLab first (free)."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "estimate_costs",
+		"title": "Estimate a plan",
+		"description": "Price a whole plan before any character exists, so you can request_budget once: new characters with moves, items posed on every move, and States. Defaults come from the user's creation settings. Free; no side effects.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characters": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 100,
+					"description": "Characters like this (default 1)."
+				},
+				"model": {
+					"type": "string",
+					"enum": ["v3", "pro", "pro-flash", "standard"],
+					"description": "Character model."
+				},
+				"bodySize": {
+					"type": "integer",
+					"enum": [48, 64, 96, 128],
+					"description": "Body height in px."
+				},
+				"directions": {
+					"type": "string",
+					"enum": ["eight", "four", "diagonal", "side", "unique"],
+					"description": "Directions preset."
+				},
+				"moves": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 100,
+					"description": "Moves per character."
+				},
+				"items": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 100,
+					"description": "Items per character, each posed on every move."
+				},
+				"states": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 100,
+					"description": "States per character."
+				},
+				"retries": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 5,
+					"description": "Retries to allow for each part (default 1)."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "get_preferences",
+		"title": "Get preferences",
+		"description": "Read the Studio settings an AI app may change. section filters them; promptSuggestions lists the suggestion lists.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"section": {
+					"type": "string",
+					"enum": [
+						"characters",
+						"moves",
+						"states",
+						"items",
+						"export",
+						"wardrobe",
+						"mount",
+						"general",
+						"audio",
+						"promptSuggestions"
+					],
+					"description": "Only this section."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "set_preferences",
+		"title": "Set preferences",
+		"description": "Change Studio settings by key from get_preferences, such as {\"moves.model\":\"v3\",\"export.engine\":\"godot\",\"general.theme\":\"light\"}. Also promptSuggestions.add {list, prompt, title?} and promptSuggestions.remove {list, id}. Only when the user asks. Credentials, AI app access, spending, folders, Cloud Sync and Developer mode are refused.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["values"],
+			"properties": {
+				"values": {
+					"type": "object",
+					"description": "Key -> new value."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "reset_preferences",
+		"title": "Reset preferences",
+		"description": "Reset sections to their defaults, as Settings does. Keeps work, backups and the key. Only when the user asks.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["sections"],
+			"properties": {
+				"sections": {
+					"type": "array",
+					"minItems": 1,
+					"uniqueItems": true,
+					"items": {
+						"type": "string",
+						"enum": [
+							"characters",
+							"moves",
+							"states",
+							"items",
+							"export",
+							"wardrobe",
+							"mount",
+							"general",
+							"audio",
+							"promptSuggestions"
+						]
+					},
+					"description": "Sections to reset."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false,
+			"idempotentHint": true
+		}
+	},
+	{
+		"name": "open_studio",
+		"title": "Open a setup screen",
+		"description": "Open the screen where the user connects PixelLab (pixellab) or manages AI app access, spending and folders (ai-apps). Only for setup an AI app must never do itself; tell the user what to do there.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["screen"],
+			"properties": {
+				"screen": {
+					"type": "string",
+					"enum": ["pixellab", "ai-apps"],
+					"description": "pixellab or ai-apps."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "set_view",
+		"title": "Show a view",
+		"description": "Show the open character in Studio Preview: a Move or State, a direction, a frame (paused) or playing. For showing the user; render_frames is for looking yourself.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "The open character."
+				},
+				"clipId": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "A Move or State id (default: the one shown)."
+				},
+				"direction": {
+					"type": "string",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					],
+					"description": "Default: the one shown."
+				},
+				"frame": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 63,
+					"description": "A frame as render_frames numbers it; pauses there."
+				},
+				"playing": {
+					"type": "boolean",
+					"description": "Play or pause."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "get_problem_report",
+		"title": "Get a problem report",
+		"description": "The public problem report for a failed PixelLab request, as Studio's Report shows it, with an issue link the user can open.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["activityId"],
+			"properties": {
+				"activityId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200,
+					"description": "A failed request or its activityId from get_activity."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": false,
+			"destructiveHint": false,
 			"openWorldHint": false
 		}
 	}

@@ -978,6 +978,29 @@ export function nextSteps(
 					]
 				: [])
 		];
+	else if (tool === 'estimate_costs' && isData(data.generations))
+		steps = [
+			{
+				tool: 'request_budget',
+				why: 'Ask the user once for the whole plan. Add purpose: one sentence naming the plan. Then price each part with its dry run.',
+				args: { generations: Math.max(0.01, Number(data.generations.total)) }
+			},
+			NEW_CHARACTER
+		];
+	else if (tool === 'get_account_status' && isData(data.pixelLab) && !data.pixelLab.connected)
+		steps = [
+			{
+				tool: 'open_studio',
+				why: 'Paid work needs PixelLab: open its screen, then ask the user to connect.',
+				args: { screen: 'pixellab' }
+			}
+		];
+	else if (tool === 'set_play_role' && characterId)
+		steps = [
+			str(input.role)
+				? show(characterId, { playRole: input.role! })
+				: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
+		];
 	else if ((tool === 'set_outfit' || tool === 'apply_outfit') && characterId)
 		steps = [
 			show(characterId),
