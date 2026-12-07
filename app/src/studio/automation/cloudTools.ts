@@ -464,7 +464,7 @@ const sameTarget = (a: CloudState, b: CloudState) =>
 
 const localCharacters = () => store.projects.filter((entry) => !entry.demo && !entry.dev);
 
-const manage_cloud_copy: ToolHandler = async (args, signal, _session, clientName) => {
+const manage_or_delete_cloud_copy: ToolHandler = async (args, signal, _session, clientName) => {
 	if (!syncConfigured())
 		throw new AgentError('Cloud Sync is not available in this app.', 'unsupported');
 	const { sync, state } = await client(signal);
@@ -688,7 +688,7 @@ export const cloudTools: Record<string, ToolHandler> = {
 	manage_sync,
 	resolve_sync_conflict,
 	apply_sync_revision,
-	manage_cloud_copy,
+	manage_or_delete_cloud_copy,
 	list_cloud_recovery,
 	restore_from_cloud,
 	import_cloud_folder

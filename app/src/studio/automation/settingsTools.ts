@@ -1,7 +1,7 @@
 // Account status, cost planning, preferences, setup screens, Preview and problem reports for AI apps. Every tool is free. Preferences
 // are a fixed allowlist of the Studio settings an agent may change: never the PixelLab key, AI app access, spending,
 // folders, Cloud Sync or Developer mode, so an agent cannot widen its own authority. They live outside Studio history:
-// set them back or use reset_preferences.
+// set them back or use reset_preferences_or_delete_suggestions.
 import { get as readStore } from 'svelte/store';
 import { getLocales } from 'svelte-whisper';
 import { languagePreference, selectLanguage } from '../../lib/i18n.ts';
@@ -461,12 +461,12 @@ export const settingsTools: Record<string, ToolHandler> = {
 				notSaved: unsaved,
 				note: unsaved.length
 					? 'These apply in this tab only: the browser could not save them.'
-					: 'Saved on this device. Undo does not reverse preferences: set them back or reset_preferences.'
+					: 'Saved on this device. Undo does not reverse preferences: set them back or reset_preferences_or_delete_suggestions.'
 			}
 		};
 	},
 	/** The Studio suggestions editor's own edits, on one list. */
-	async edit_prompt_suggestions(args, signal) {
+	async edit_or_delete_prompt_suggestions(args, signal) {
 		await ready(signal);
 		writable();
 		const list = args.list as SuggestionListKey;
@@ -506,7 +506,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 				});
 				break;
 			}
-			case 'remove': {
+			case 'delete': {
 				const id = suggestionIn(list, args.id);
 				saved = updateSuggestions(list, (current) => deleteSuggestion(current, defaults, id));
 				break;
@@ -533,7 +533,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 			);
 		return { data: { list, suggestions: suggestionsOf(list) } };
 	},
-	async reset_preferences(args, signal) {
+	async reset_preferences_or_delete_suggestions(args, signal) {
 		await ready(signal);
 		writable();
 		const failed: string[] = [];

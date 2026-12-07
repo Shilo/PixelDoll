@@ -48,7 +48,7 @@ export async function stateFitPlan(args: Args): Promise<Planned> {
 	);
 	if (!clip)
 		throw new AgentError(
-			`No saved State "${stateId}". Read moves in inspect_character; a State from create_state needs accept_state first.`,
+			`No saved State "${stateId}". Read moves in inspect_character; a State from create_state needs accept_new_state first.`,
 			'not_found'
 		);
 	if (!isGeneratedState(clip))

@@ -416,11 +416,11 @@ test('maps the saved State and the fit jobs to the receipt outcome', () => {
 	expect(stateFitOutcome(record('hash-0'), 'angry', ['east'], [], false)).toBeUndefined();
 });
 
-test('next prices the fit after accept_state, then shows the State, saves finished checks or retries', () => {
+test('next prices the fit after accept_new_state, then shows the State, saves finished checks or retries', () => {
 	const all = () => true;
 	const saved = { saved: true, characterId, stateId: 'angry' };
 	expect(
-		nextSteps('accept_state', args, { ...saved, jointFitNeeded: true }, all).map(
+		nextSteps('accept_new_state', args, { ...saved, jointFitNeeded: true }, all).map(
 			({ tool, args }) => [tool, args]
 		)
 	).toEqual([
@@ -428,7 +428,7 @@ test('next prices the fit after accept_state, then shows the State, saves finish
 		['render_frames', { characterId, clipId: 'angry' }]
 	]);
 	expect(
-		nextSteps('accept_state', args, { ...saved, jointFitNeeded: false }, all).map(
+		nextSteps('accept_new_state', args, { ...saved, jointFitNeeded: false }, all).map(
 			({ tool }) => tool
 		)
 	).toEqual(['render_frames']);

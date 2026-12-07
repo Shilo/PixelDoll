@@ -219,7 +219,7 @@ export async function finishPlan(args: Args): Promise<Planned> {
 	if (!offer)
 		throw new AgentError('The finish cost is not available yet. Check get_activity.', 'busy');
 	if (offer.gens <= 0)
-		throw new AgentError('This look is free to keep. Use accept_try_on_candidate.', 'unsupported');
+		throw new AgentError('This look is free to keep. Use accept_try_on_look.', 'unsupported');
 	return {
 		plan: {
 			kind: 'variationFinish',

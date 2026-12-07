@@ -168,7 +168,7 @@ test('with Cloud Sync connected, Trash asks the user first and names that other 
 	stops = [];
 	watch(false);
 	await expect(
-		trashTools.trash_clip({ characterId: 'rig-a', clipId: 'walk' }, signal())
+		trashTools.trash_move_or_state({ characterId: 'rig-a', clipId: 'walk' }, signal())
 	).rejects.toMatchObject({ code: 'needs_user' });
 	await expect(
 		trashTools.trash_outfit({ characterId: 'rig-a', outfitId: 'look' }, signal())
@@ -184,7 +184,7 @@ test('without Cloud Sync, Trash asks nothing, and a connection made during the c
 		return { id: 'recently-deleted:walk', name: 'Walk' };
 	});
 	await expect(
-		trashTools.trash_clip({ characterId: 'rig-a', clipId: 'walk' }, signal())
+		trashTools.trash_move_or_state({ characterId: 'rig-a', clipId: 'walk' }, signal())
 	).resolves.toMatchObject({ data: { clipId: 'walk', movedToTrash: true } });
 	expect(shown).toHaveLength(0);
 	s.removeOutfit.mockImplementationOnce(async (_id, check) => {
@@ -330,7 +330,7 @@ test('Trash results name how to undo them and where to look', () => {
 	).toEqual([expect.objectContaining({ tool: 'restore_character_from_trash' })]);
 	expect(
 		nextSteps('restore_asset_from_trash', {}, { characterId: 'rig-a', kind: 'shop-draft' }, has)
-	).toEqual([expect.objectContaining({ tool: 'list_try_on_candidates' })]);
+	).toEqual([expect.objectContaining({ tool: 'list_try_on_looks' })]);
 	expect(nextSteps('delete_trash_entry', {}, { deletedForever: true }, has)).toEqual([
 		expect.objectContaining({ tool: 'list_trash' })
 	]);

@@ -287,12 +287,12 @@ test('edit_slot runs Studio’s category actions and turns its quiet refusals in
 	);
 
 	m.items.push({ ...itemOf('cape_red'), id: 'charm', slot: 'trinket' });
-	await expect(slot({ action: 'delete', slot: 'trinket' })).rejects.toThrow('itemCount 1');
+	await expect(slot({ action: 'trash', slot: 'trinket' })).rejects.toThrow('itemCount 1');
 	expect(fns.deleteSlot).not.toHaveBeenCalled();
 	// Under Cloud Sync its items leave every device, so the user approves it in PixelDoll first.
 	sync.connected = true;
 	sync.confirm.mockRejectedValueOnce(Object.assign(new Error('Declined'), { code: 'needs_user' }));
-	await expect(slot({ action: 'delete', slot: 'trinket', itemCount: 1 })).rejects.toMatchObject({
+	await expect(slot({ action: 'trash', slot: 'trinket', itemCount: 1 })).rejects.toMatchObject({
 		code: 'needs_user'
 	});
 	expect(sync.confirm).toHaveBeenCalledWith(
@@ -303,8 +303,8 @@ test('edit_slot runs Studio’s category actions and turns its quiet refusals in
 	expect(fns.deleteSlot).not.toHaveBeenCalled();
 	sync.connected = false;
 	fns.deleteSlot.mockResolvedValueOnce('');
-	await expect(slot({ action: 'delete', slot: 'trinket', itemCount: 1 })).resolves.toMatchObject({
-		data: { deleted: true, itemsToTrash: 1 }
+	await expect(slot({ action: 'trash', slot: 'trinket', itemCount: 1 })).resolves.toMatchObject({
+		data: { movedToTrash: true, itemsToTrash: 1 }
 	});
 	expect(fns.deleteSlot).toHaveBeenCalledWith('trinket', 1);
 });

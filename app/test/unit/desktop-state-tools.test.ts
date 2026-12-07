@@ -60,7 +60,7 @@ function review(missing: Record<string, string[]> = {}) {
 	};
 }
 async function candidateId() {
-	const { data } = await stateTools.review_state(
+	const { data } = await stateTools.review_new_state(
 		{ characterId, stateId: attempt.id },
 		signal(),
 		'client'
@@ -68,7 +68,7 @@ async function candidateId() {
 	return (data as { candidateId: string }).candidateId;
 }
 const accept = async (extra: Record<string, unknown> = {}) =>
-	stateTools.accept_state(
+	stateTools.accept_new_state(
 		{ characterId, stateId: attempt.id, candidateId: await candidateId(), ...extra },
 		signal(),
 		'client'
@@ -78,7 +78,7 @@ beforeEach(() => fixture.save.mockClear());
 
 test('saving gives up views that could still come back only with withoutViews', async () => {
 	fixture.review = review({ unfetched: ['east'] });
-	const { data } = await stateTools.review_state(
+	const { data } = await stateTools.review_new_state(
 		{ characterId, stateId: attempt.id },
 		signal(),
 		'client'

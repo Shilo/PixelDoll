@@ -1,7 +1,7 @@
 // Try-on tools for the wardrobe's item-draft looks. They report what the Studio already shows as previews, the exact
 // ids that finish or discard actions need, and the price each finish would start. Listing and inspecting never save, discard or
 // send a request, and never trigger the Studio refresh that publishes and saves finished looks: those views are read as they
-// are. Only accept_try_on_candidate changes anything: it keeps an already finished look with the Studio's own free save.
+// are. Only accept_try_on_look changes anything: it keeps an already finished look with the Studio's own free save.
 import { LocalizedError } from '../../lib/message.ts';
 import {
 	acceptItemVariation,
@@ -83,7 +83,7 @@ async function finishReadiness(batch: Batch, candidate: Candidate): Promise<Fini
 		return {
 			ready: false,
 			reason: batch.originalPose
-				? 'This look was drawn in the original pose: keep it free with accept_try_on_candidate directionFit, a facing from inspect_try_on_candidate directionFits.'
+				? 'This look was drawn in the original pose: keep it free with accept_try_on_look directionFit, a facing from inspect_try_on_look directionFits.'
 				: 'This look has no complete source frame to finish.'
 		};
 	try {
@@ -120,7 +120,7 @@ const summary = (batch: Batch, candidate: Candidate, finish: FinishReadiness) =>
 	finish
 });
 
-const list_try_on_candidates: ToolHandler = async (args, signal) => {
+const list_try_on_looks: ToolHandler = async (args, signal) => {
 	await ready(signal);
 	const characterId = openEditable(args.characterId);
 	const batches = batchesFor(characterId);
@@ -154,7 +154,7 @@ const list_try_on_candidates: ToolHandler = async (args, signal) => {
 	};
 };
 
-const inspect_try_on_candidate: ToolHandler = async (args, signal) => {
+const inspect_try_on_look: ToolHandler = async (args, signal) => {
 	await ready(signal);
 	const characterId = openEditable(args.characterId);
 	const batchId = textOf(args, 'batchId');
@@ -226,7 +226,7 @@ async function fitsFor(batch: Batch, candidate: Candidate) {
 
 /** Keeps finished looks, with the Studio's own save. Nothing is sent or billed: a look that still needs a finish is refused.
  *  A look drawn in the original pose is kept on the facing chosen with directionFit, as Studio saves it. */
-const accept_try_on_candidate: ToolHandler = async (args, signal) => {
+const accept_try_on_look: ToolHandler = async (args, signal) => {
 	await ready(signal);
 	const characterId = openEditable(args.characterId);
 	const batchId = textOf(args, 'batchId');
@@ -302,12 +302,12 @@ const kept = (characterId: string, batchId: string, candidateIds: string[], many
 	characterId,
 	batchId,
 	...(many ? { itemIds: candidateIds } : { candidateId: candidateIds[0], itemId: candidateIds[0] }),
-	note: 'Each saved item id is its candidate id. Use it as itemId in set_outfit, inspect_item and pose_equipment; it is not a draft or outfit id.'
+	note: 'Each saved item id is its candidate id. Use it as itemId in wear_items, inspect_item and pose_equipment; it is not a draft or outfit id.'
 });
 
 /** List and inspect wardrobe looks waiting to be tried on, and keep a finished one. */
 export const tryOnTools: Record<string, ToolHandler> = {
-	list_try_on_candidates,
-	inspect_try_on_candidate,
-	accept_try_on_candidate
+	list_try_on_looks,
+	inspect_try_on_look,
+	accept_try_on_look
 };

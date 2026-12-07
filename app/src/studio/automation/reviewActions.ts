@@ -183,7 +183,7 @@ export const reviewActions: Record<string, ToolHandler> = {
 			}
 		};
 	},
-	async discard_draft(args, signal, session) {
+	async delete_draft(args, signal, session) {
 		await ready(signal);
 		const { gen } = await ownDraft(args, session);
 		if (gen.draft.acceptedAt)
@@ -234,6 +234,6 @@ export const reviewActions: Record<string, ToolHandler> = {
 			}
 		};
 	},
-	accept_move: decideMove(true),
-	discard_move: decideMove(false)
+	accept_new_move: decideMove(true),
+	delete_new_move: decideMove(false)
 };

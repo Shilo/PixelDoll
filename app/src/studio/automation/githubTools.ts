@@ -103,7 +103,7 @@ const connect_team_library: ToolHandler = async (args, signal, _session, clientN
 	const { sync, state } = await client(signal);
 	if (state.provider)
 		throw new AgentError(
-			'A cloud library is connected. To change it, run manage_cloud_copy action disconnect first.',
+			'A cloud library is connected. To change it, run manage_or_delete_cloud_copy action disconnect first.',
 			'not_ready'
 		);
 	const folder = parseTeamFolder((args.folder as string | undefined) ?? TEAM_FOLDER);

@@ -9,7 +9,7 @@ const { handlers, activity, paidHandler, exportToDestination, exportMove } = vi.
 		export_character: vi.fn(),
 		open_character: vi.fn(),
 		save_outfit: vi.fn(),
-		set_outfit: vi.fn()
+		wear_items: vi.fn()
 	},
 	activity: vi.fn(),
 	paidHandler: vi.fn(),
@@ -46,11 +46,11 @@ test('waits for Desktop edits before updating and leaves read-only calls cancela
 	const reading = deferred<{ data: string }>();
 	const writing = deferred<{ data: string }>();
 	activity.mockReturnValue(reading.promise);
-	handlers.set_outfit.mockReturnValue(writing.promise);
+	handlers.wear_items.mockReturnValue(writing.promise);
 	const { signal } = new AbortController();
 	const read = callTool('get_activity', {}, signal, 'reader');
 	expect(desktopStudioWorkPending()).toBe(false);
-	const write = callTool('set_outfit', { characterId: 'fixture', wear: ['hat'] }, signal);
+	const write = callTool('wear_items', { characterId: 'fixture', wear: ['hat'] }, signal);
 	expect(desktopStudioWorkPending()).toBe(true);
 	writing.resolve({ data: 'saved' });
 	await expect(write).resolves.toEqual({ data: 'saved' });
@@ -125,7 +125,7 @@ test('discovers the shared catalog and reports registrations without loading a h
 
 test('validates explicit character guards and snapshots arguments before queueing calls across clients', async () => {
 	const { signal } = new AbortController();
-	await expect(callTool('set_outfit', { wear: ['hat'] }, signal)).rejects.toThrow(
+	await expect(callTool('wear_items', { wear: ['hat'] }, signal)).rejects.toThrow(
 		'needs "characterId"'
 	);
 	await expect(callTool('open_character', null, signal)).rejects.toThrow('must be an object');
@@ -142,24 +142,24 @@ test('validates explicit character guards and snapshots arguments before queuein
 		started.resolve();
 		return finish.promise;
 	});
-	handlers.set_outfit.mockResolvedValue({ data: 'outfit' });
+	handlers.wear_items.mockResolvedValue({ data: 'outfit' });
 	activity.mockResolvedValue({ data: 'activity' });
 	const opening = callTool('open_character', { characterId: 'one' }, signal, 'first');
 	await started.promise;
 	const mutable = { characterId: 'one', wear: ['hat'] };
-	const editing = callTool('set_outfit', mutable, signal, 'second');
+	const editing = callTool('wear_items', mutable, signal, 'second');
 	mutable.wear[0] = 'boots';
 	try {
 		await expect(callTool('get_activity', {}, signal, 'second')).resolves.toEqual({
 			data: 'activity'
 		});
-		expect(handlers.set_outfit).not.toHaveBeenCalled();
+		expect(handlers.wear_items).not.toHaveBeenCalled();
 	} finally {
 		finish.resolve({ data: 'opened' });
 	}
 	await expect(opening).resolves.toEqual({ data: 'opened' });
 	await expect(editing).resolves.toEqual({ data: 'outfit' });
-	expect(handlers.set_outfit).toHaveBeenCalledWith(
+	expect(handlers.wear_items).toHaveBeenCalledWith(
 		{ characterId: 'one', wear: ['hat'] },
 		signal,
 		'second',

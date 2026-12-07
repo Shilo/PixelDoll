@@ -287,7 +287,7 @@ const moveOf = (p: Project, id: unknown) => {
 				.map((m) => (m.id === DEFAULT_MOVE ? `${m.id} (standing pose)` : m.id))
 				.join(
 					', '
-				)}. Use add_move for a new one; a State still waiting for review is not a clip yet: review_state shows it.`,
+				)}. Use add_move for a new one; a State still waiting for review is not a clip yet: review_new_state shows it.`,
 			'not_found'
 		);
 	return move;
@@ -998,7 +998,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			p = c.project;
 		const overrides = Object.entries((args.outfit ?? {}) as Record<string, unknown>);
 		const requested: Preset['items'] = {};
-		// Draft ids are what set_outfit wears too, so a draft previews here before it is accepted.
+		// Draft ids are what wear_items wears too, so a draft previews here before it is accepted.
 		const draftSlots = new Map(
 			gens
 				.filter((g) => g.draft.rigId === c.id && g.phase !== 'failed')
@@ -1136,7 +1136,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			}
 		};
 	},
-	async set_outfit(args, signal) {
+	async wear_items(args, signal) {
 		await ready(signal);
 		const { id, project } = editing(args.characterId),
 			m = project.manifest;
@@ -1544,7 +1544,7 @@ export const freeTools: Record<string, ToolHandler> = {
 			throw error;
 		}
 	},
-	async apply_outfit(args, signal) {
+	async wear_outfit(args, signal) {
 		await ready(signal);
 		const { id, project } = editing(args.characterId);
 		const outfit = project.manifest.presets.find((o) => o.id === args.outfitId);
@@ -1835,12 +1835,12 @@ async function frameDraftBlock(gen: (typeof gens)[number], session?: string) {
 			'busy'
 		);
 	return new AgentError(
-		`${named} Show it with inspect_item draftId ${draftId}, then accept_draft or discard_draft with its candidateId, then run make_frame_room again.`,
+		`${named} Show it with inspect_item draftId ${draftId}, then accept_draft or delete_draft with its candidateId, then run make_frame_room again.`,
 		'not_ready',
 		[
 			{
 				tool: 'inspect_item',
-				why: 'Review the draft that holds the frame, then keep or discard it.',
+				why: 'Review the draft that holds the frame, then keep or delete it.',
 				args: { characterId: gen.draft.rigId, draftId }
 			}
 		]

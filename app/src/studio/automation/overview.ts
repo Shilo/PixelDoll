@@ -17,8 +17,8 @@ export const GUIDE = instructions.trim();
 
 const TIPS: [tool: string, tip: string][] = [
 	[
-		'create_item_variations',
-		'For looks to compare, use create_item_variations, then finish_item_variation for the chosen preview. accept_try_on_candidate keeps finished looks (candidateIds for several) or one drawn in the original pose (directionFit). set_outfit cannot wear a Try On look; inspect_try_on_candidate shows it.'
+		'create_try_on_looks',
+		'For looks to compare, use create_try_on_looks, then finish_try_on_look for the chosen preview. accept_try_on_look keeps finished looks (candidateIds for several) or one drawn in the original pose (directionFit). wear_items cannot wear a Try On look; inspect_try_on_look shows it.'
 	],
 	[
 		'setup_character_rig',
@@ -34,7 +34,7 @@ const TIPS: [tool: string, tip: string][] = [
 	],
 	[
 		'create_state',
-		'create_state draws a new pose or expression as a State (paid), then review_state and accept_state.'
+		'create_state draws a new pose or expression as a State (paid), then review_new_state and accept_new_state.'
 	],
 	[
 		'request_operation_control',
@@ -42,7 +42,7 @@ const TIPS: [tool: string, tip: string][] = [
 	],
 	[
 		'fit_state_joints',
-		'After accept_state, fit_state_joints measures the State’s joints (paid), as Studio does on save, so worn items that follow a joint and have no frames for it show on it.'
+		'After accept_new_state, fit_state_joints measures the State’s joints (paid), as Studio does on save, so worn items that follow a joint and have no frames for it show on it.'
 	]
 ];
 
@@ -53,16 +53,16 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		...(has('request_budget') && {
 			budget: `${has('estimate_costs') ? 'Before any character exists, estimate_costs prices the whole plan. ' : ''}Price each part you plan with its free dry run, then you may request_budget once for their sum, within what the user allows. A dry run the approved budget covers starts without another request; a new request adds to what is left`
 		}),
-		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles, once per piece the user named. A held item needs a set-up rig (inspect_character rigSetup.hasMeasuredRig). Outcome saved: it passed checks and is saved, and worn if its slot was empty (inspect_item itemId shows worn; otherwise set_outfit). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
-		animate: `add_move (action is a template: idle, walk, run, slash for a melee swing, hurt, death or cast; for anything else, such as shooting a bow, omit action and describe it in prompt; describe body motion only, never worn or held items, or they are painted into the body) ${start} (itemIds adds the price of fitting those items after review, for one budget) -> render_frames review true -> accept_move candidateId -> pose_equipment itemIds equipmentToPose, all in one start (paid, same steps) -> export. A move or pose started while another runs queues behind it (outcome queued, queuePosition) and starts by itself`,
-		fix: `render_frames the move to find the direction -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: review_item_fix -> decide_item_fix keep or discard with its candidateId. Only whole item layers, never single pixels or the body${has('edit_frame_pixels') ? ' (those are free: the pixels recipe)' : ''}. Never use add_move redraw or create_item to fix one item, except one pose_equipment cannot pose: create_item replaces and referenceItem its id makes it again in its place`,
+		dress: `open_character -> inspect_character section categories (slots) -> create_item ${start} until it settles, once per piece the user named. A held item needs a set-up rig (inspect_character rigSetup.hasMeasuredRig). Outcome saved: it passed checks and is saved, and worn if its slot was empty (inspect_item itemId shows worn; otherwise wear_items). Only outcome review: inspect_item draftId -> accept_draft candidateId. Then pose_equipment for each other move (paid, same steps) -> export`,
+		animate: `add_move (action is a template: idle, walk, run, slash for a melee swing, hurt, death or cast; for anything else, such as shooting a bow, omit action and describe it in prompt; describe body motion only, never worn or held items, or they are painted into the body) ${start} (itemIds adds the price of fitting those items after review, for one budget) -> render_frames review true -> accept_new_move candidateId -> pose_equipment itemIds equipmentToPose, all in one start (paid, same steps) -> export. A move or pose started while another runs queues behind it (outcome queued, queuePosition) and starts by itself`,
+		fix: `render_frames the move to find the direction -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: review_item_fix -> accept_or_delete_item_fix keep or delete with its candidateId. Only whole item layers, never single pixels or the body${has('edit_frame_pixels') ? ' (those are free: the pixels recipe)' : ''}. Never use add_move redraw or create_item to fix one item, except one pose_equipment cannot pose: create_item replaces and referenceItem its id makes it again in its place`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
 		...(has('create_state') && {
-			state: `create_state ${start} until outcome review (outcome stopped with stoppedState: continue_state ${start} buys the remainingViews, or accept_state withoutViews true) -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames clipId stateId`
+			state: `create_state ${start} until outcome review (outcome stopped with stoppedState: continue_state ${start} buys the remainingViews, or accept_new_state withoutViews true) -> review_new_state -> accept_new_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames clipId stateId`
 		}),
 		...(has('edit_appearance') && {
-			appearance: `edit_appearance (choice underwear for a paper-doll base, or custom with prompt; itemId for an item) ${start} until outcome review -> review_appearance -> decide_appearance keep candidateId (acceptPartial true when complete is false): a new character, or item to wear with set_outfit`
+			appearance: `edit_appearance (choice underwear for a paper-doll base, or custom with prompt; itemId for an item) ${start} until outcome review -> review_appearance_edit -> accept_or_delete_appearance_edit keep candidateId (acceptPartial true when complete is false): a new character, or item to wear with wear_items`
 		}),
 		...(has('review_paid_attempt') && {
 			recover: `outcome failed or stopped -> review_paid_attempt -> choose_paid_option optionId: free options and download run at once; a paid one runs ${start}. A stopped Move: review_stopped_move -> resolve_stopped_move keep, reuse_saved_frames or dismiss${has('resume_queue') ? '. Queue paused (get_activity queue.paused): resume_queue' : ''}`
@@ -73,17 +73,17 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('delete_trash_entry') && {
 			trash:
-				'trash_wardrobe_item (itemIds and tryOn looks from list_try_on_candidates in one entry), trash_clip, trash_outfit or trash_character -> list_trash -> restore_asset_from_trash or restore_character_from_trash. Only when the user asks to free Trash or delete for good: delete_trash_entry. With Cloud Sync connected, trashing also leaves other devices, so the user approves it in PixelDoll; delete_trash_entry always asks'
+				'trash_wardrobe_item (itemIds and tryOn looks from list_try_on_looks in one entry), trash_move_or_state, trash_outfit or trash_character -> list_trash -> restore_asset_from_trash or restore_character_from_trash. Only when the user asks to free Trash or delete for good: delete_trash_entry. With Cloud Sync connected, trashing also leaves other devices, so the user approves it in PixelDoll; delete_trash_entry always asks'
 		}),
 		...(has('edit_item') && {
 			organize:
-				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, delete), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues'
+				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, trash), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues'
 		}),
 		...(has('set_preferences') && {
-			settings: `get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, language, panel, audio, tips); edit_prompt_suggestions; reset_preferences undoes them.${has('connect_pixellab') ? ' PixelLab: connect_pixellab asks the user to connect or replace the key in PixelDoll (you never see it); disconnect_pixellab forgets it after their approval.' : ''} AI app access: open_studio, then tell the user. Updates: get_release_notes -> install_app_update`
+			settings: `get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, language, panel, audio, tips); edit_or_delete_prompt_suggestions; reset_preferences_or_delete_suggestions restores defaults.${has('connect_pixellab') ? ' PixelLab: connect_pixellab asks the user to connect or replace the key in PixelDoll (you never see it); disconnect_pixellab forgets it after their approval.' : ''} AI app access: open_studio, then tell the user. Updates: get_release_notes -> install_app_update`
 		}),
 		...(has('get_sync_status') && {
-			sync: `get_sync_status (characterId adds its earlier versions)${has('manage_sync') ? ' -> manage_sync sync. Conflicts: resolve_sync_conflict keep this, other or both; earlier version: apply_sync_revision. Deleted in the cloud: list_cloud_recovery -> restore_from_cloud. manage_cloud_copy disconnect, rebuild or delete. Choices that reach other devices need the user to approve them in PixelDoll' : ''}${has('import_cloud_folder') ? '. Downloaded cloud folder ZIPs: import_cloud_folder' : ''}${has('connect_cloud_sync') ? '. Connecting: connect_cloud_sync (the user approves, then signs in in their browser) -> get_activity' : '. Connecting: open_studio cloud'}`
+			sync: `get_sync_status (characterId adds its earlier versions)${has('manage_sync') ? ' -> manage_sync sync. Conflicts: resolve_sync_conflict keep this, other or both; earlier version: apply_sync_revision. Deleted in the cloud: list_cloud_recovery -> restore_from_cloud. manage_or_delete_cloud_copy disconnect, rebuild or delete. Choices that reach other devices need the user to approve them in PixelDoll' : ''}${has('import_cloud_folder') ? '. Downloaded cloud folder ZIPs: import_cloud_folder' : ''}${has('connect_cloud_sync') ? '. Connecting: connect_cloud_sync (the user approves, then signs in in their browser) -> get_activity' : '. Connecting: open_studio cloud'}`
 		}),
 		...(has('list_github_repositories') && {
 			github:

@@ -40,8 +40,8 @@ export const PAID_BY_KIND: Record<string, string> = {
 	item: 'create_item',
 	move: 'add_move',
 	equipment: 'pose_equipment',
-	variation: 'create_item_variations',
-	variationFinish: 'finish_item_variation',
+	variation: 'create_try_on_looks',
+	variationFinish: 'finish_try_on_look',
 	state: 'create_state',
 	stateFit: 'fit_state_joints',
 	appearance: 'edit_appearance'
@@ -54,7 +54,7 @@ const RETRY_NEEDS: Record<string, string> = {
 	move: 'the same action or prompt (and any options) as before',
 	variation: 'the same slot and prompt as before',
 	variationFinish: 'the same batchId and candidateId as before',
-	state: 'the same name and prompt as before (discard_state the failed one first)',
+	state: 'the same name and prompt as before (delete_new_state the failed one first)',
 	appearance: 'the same choice and prompt (if used) as before'
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
@@ -322,7 +322,7 @@ function itemSteps(
 		...(itemId && data.worn === false
 			? [
 					{
-						tool: 'set_outfit',
+						tool: 'wear_items',
 						why: 'The item is saved but not worn (its slot held another item). Put it on if the user asked for it on the character; its moves to pose show after it is worn.',
 						args: { characterId, wear: [itemId] }
 					}
@@ -495,8 +495,8 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 	if (!stateId) return undefined;
 	if (entry.outcome === 'review')
 		return {
-			tool: 'review_state',
-			why: `Review the new State beside its source, then accept_state with its candidateId, or discard_state. ${REVIEW_ART}`,
+			tool: 'review_new_state',
+			why: `Review the new State beside its source, then accept_new_state with its candidateId, or delete_new_state. ${REVIEW_ART}`,
 			args: { characterId, stateId }
 		};
 	if (entry.outcome === 'saved') return show(characterId, { clipId: stateId });
@@ -504,20 +504,20 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 		const { keptViews, remainingViews } = entry.stoppedState;
 		return {
 			tool: 'continue_state',
-			why: `The State stopped before ${Array.isArray(remainingViews) ? remainingViews.join(', ') : 'some views'} were sent; ${Array.isArray(keptViews) && keptViews.length ? `${keptViews.join(', ')} came back` : 'no view came back'}. Tell the user, then price the rest with this dry run (paid to start), or review_state and accept_state withoutViews true to save what came back, or discard_state.`,
+			why: `The State stopped before ${Array.isArray(remainingViews) ? remainingViews.join(', ') : 'some views'} were sent; ${Array.isArray(keptViews) && keptViews.length ? `${keptViews.join(', ')} came back` : 'no view came back'}. Tell the user, then price the rest with this dry run (paid to start), or review_new_state and accept_new_state withoutViews true to save what came back, or delete_new_state.`,
 			args: { characterId, stateId, dryRun: true }
 		};
 	}
 	if (entry.outcome === 'failed')
 		return {
-			tool: 'discard_state',
-			why: 'The State has no usable views. Tell the user, and ask before pricing it again; discarding frees its name.',
+			tool: 'delete_new_state',
+			why: 'The State has no usable views. Tell the user, and ask before pricing it again; deleting it frees its name.',
 			args: { characterId, stateId }
 		};
 	if (entry.outcome === 'discarded')
 		return {
 			tool: 'create_state',
-			why: 'The State was discarded. Only if the user wants another try, price it again (free dry run), adding the same name and prompt as before; a new start needs a new requestId.',
+			why: 'The unsaved State was deleted. Only if the user wants another try, price it again (free dry run), adding the same name and prompt as before; a new start needs a new requestId.',
 			args: { characterId, dryRun: true }
 		};
 }
@@ -527,15 +527,15 @@ function appearanceStep(entry: Data, characterId: string): NextStep | undefined 
 	const target = { characterId, ...(str(entry.itemId) ? { itemId: entry.itemId! } : {}) };
 	if (entry.outcome === 'review')
 		return {
-			tool: 'review_appearance',
-			why: `Review the edit beside the original, then decide_appearance keep with its candidateId, or discard. ${REVIEW_ART}`,
+			tool: 'review_appearance_edit',
+			why: `Review the edit beside the original, then accept_or_delete_appearance_edit keep with its candidateId, or delete. ${REVIEW_ART}`,
 			args: target
 		};
 	if (entry.outcome === 'failed')
 		return {
-			tool: 'decide_appearance',
-			why: 'No usable view came back. Tell the user; discarding frees the source for other edits.',
-			args: { ...target, decision: 'discard' }
+			tool: 'accept_or_delete_appearance_edit',
+			why: 'No usable view came back. Tell the user; deleting the unsaved edit frees the source for other edits.',
+			args: { ...target, decision: 'delete' }
 		};
 	if (entry.outcome === 'saved' && !str(entry.itemId))
 		return {
@@ -622,7 +622,7 @@ function paidOptions(data: Data): NextStep[] {
 		...(data.kind === 'character'
 			? [
 					{
-						tool: 'discard_failed_create',
+						tool: 'delete_failed_character',
 						why: 'Only if the user gives up on it: its paid receipt stays in get_activity.',
 						args: { activityId }
 					}
@@ -671,7 +671,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if (outcome === 'review' && entry.kind === 'move' && characterId)
 			steps.push({
 				tool: 'render_frames',
-				why: `Review the new move, then accept_move or discard_move with its candidateId. ${REVIEW_ART}`,
+				why: `Review the new move, then accept_new_move or delete_new_move with its candidateId. ${REVIEW_ART}`,
 				args: { characterId, review: true, ...(move ? { clipId: move } : {}) }
 			});
 		else if (
@@ -683,25 +683,25 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		)
 			steps.push({
 				tool: 'review_item_fix',
-				why: `The item fix waits for a decision. Compare each frame now and fixed, then decide_item_fix keep or discard with its candidateId. ${REVIEW_ART}`,
+				why: `The item fix waits for a decision. Compare each frame now and fixed, then accept_or_delete_item_fix keep or delete with its candidateId. ${REVIEW_ART}`,
 				args: { characterId, activityId: entry.activityId! }
 			});
 		else if (outcome === 'review' && entry.kind === 'variation' && characterId)
 			steps.push({
-				tool: 'list_try_on_candidates',
-				why: `Compare the looks (inspect_try_on_candidate with batchId ${str(entry.batchId) ?? 'from this list'}), then accept_try_on_candidate for a completed look or price finish_item_variation for a preview.`,
+				tool: 'list_try_on_looks',
+				why: `Compare the looks (inspect_try_on_look with batchId ${str(entry.batchId) ?? 'from this list'}), then accept_try_on_look for a completed look or price finish_try_on_look for a preview.`,
 				args: { characterId }
 			});
 		else if (outcome === 'review' && entry.kind === 'variationFinish' && characterId)
 			steps.push({
-				tool: 'list_try_on_candidates',
-				why: 'The look is finished. Inspect it with inspect_try_on_candidate, then accept_try_on_candidate.',
+				tool: 'list_try_on_looks',
+				why: 'The look is finished. Inspect it with inspect_try_on_look, then accept_try_on_look.',
 				args: { characterId }
 			});
 		else if (outcome === 'review' && characterId && draftId)
 			steps.push({
 				tool: 'inspect_item',
-				why: `Review the draft, then accept_draft or discard_draft with its candidateId. ${REVIEW_ART}`,
+				why: `Review the draft, then accept_draft or delete_draft with its candidateId. ${REVIEW_ART}`,
 				args: { characterId, draftId }
 			});
 		else if (outcome === 'created' && entry.kind === 'character' && characterId)
@@ -770,7 +770,7 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 			exportStep(
 				posed!.characterId as string,
 				delivery,
-				'Only after posing the remaining items (accept_move lists them in equipmentToPose; pose_equipment itemIds fits them together): '
+				'Only after posing the remaining items (accept_new_move lists them in equipmentToPose; pose_equipment itemIds fits them together): '
 			)
 		);
 	// A stopped fit's own step saves it for free, so it needs no general warning.
@@ -893,7 +893,7 @@ function trashSteps(tool: string, data: Data, characterId: string | undefined): 
 		return [
 			String(data.kind).startsWith('shop-')
 				? {
-						tool: 'list_try_on_candidates',
+						tool: 'list_try_on_looks',
 						why: 'See the restored Try On looks.',
 						args: { characterId }
 					}
@@ -1056,25 +1056,25 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_draft',
-				why: `Keep the draft if the frames look right; otherwise discard_draft. ${REVIEW_ART}`,
+				why: `Keep the draft if the frames look right; otherwise delete_draft. ${REVIEW_ART}`,
 				args: { characterId, draftId: input.draftId as Json, candidateId: data.candidateId }
 			}
 		];
-	// A saved draft is already worn on its open character, so set_outfit is not needed here.
+	// A saved draft is already worn on its open character, so wear_items is not needed here.
 	else if (tool === 'accept_draft' && characterId)
 		steps = itemSteps(characterId, str(data.itemId), data, delivery);
 	else if (tool === 'review_paid_attempt' && str(data.activityId)) steps = paidOptions(data);
 	else if (tool === 'choose_paid_option' && input.optionId !== 'download')
 		steps = paid(tool, input, data, has);
-	else if (tool === 'review_state' && str(data.candidateId) && characterId)
+	else if (tool === 'review_new_state' && str(data.candidateId) && characterId)
 		steps = [
 			{
-				tool: 'accept_state',
-				why: `Save the State if it looks right; otherwise discard_state. ${REVIEW_ART}`,
+				tool: 'accept_new_state',
+				why: `Save the State if it looks right; otherwise delete_new_state. ${REVIEW_ART}`,
 				args: { characterId, stateId: data.stateId as Json, candidateId: data.candidateId }
 			}
 		];
-	else if (tool === 'accept_state' && characterId && str(data.stateId))
+	else if (tool === 'accept_new_state' && characterId && str(data.stateId))
 		steps = [
 			...(data.jointFitNeeded === true
 				? [
@@ -1087,11 +1087,11 @@ export function nextSteps(
 				: []),
 			show(characterId, { clipId: data.stateId })
 		];
-	else if (tool === 'review_appearance' && str(data.candidateId) && characterId)
+	else if (tool === 'review_appearance_edit' && str(data.candidateId) && characterId)
 		steps = [
 			{
-				tool: 'decide_appearance',
-				why: `Keep the copy if every facing looks right; otherwise discard. ${REVIEW_ART}`,
+				tool: 'accept_or_delete_appearance_edit',
+				why: `Keep the copy if every facing looks right; otherwise choose delete. ${REVIEW_ART}`,
 				args: {
 					characterId,
 					...(str(input.itemId) ? { itemId: input.itemId! } : {}),
@@ -1100,11 +1100,11 @@ export function nextSteps(
 				}
 			}
 		];
-	else if (tool === 'decide_appearance' && data.outcome === 'saved' && characterId)
+	else if (tool === 'accept_or_delete_appearance_edit' && data.outcome === 'saved' && characterId)
 		steps = str(data.itemId)
 			? [
 					{
-						tool: 'set_outfit',
+						tool: 'wear_items',
 						why: 'Wear the new copy if the user wants it on the character.',
 						args: { characterId, wear: [data.itemId!] }
 					},
@@ -1120,8 +1120,8 @@ export function nextSteps(
 	else if (tool === 'review_item_fix' && str(data.candidateId) && characterId)
 		steps = [
 			{
-				tool: 'decide_item_fix',
-				why: `Keep the fix if the fixed frames look right; otherwise decision discard keeps the current frames.${data.keepNeedsFailedViews === true ? ' No view passed the checks: keep needs keepFailedViews true, only after the user agrees.' : ''} ${REVIEW_ART}`,
+				tool: 'accept_or_delete_item_fix',
+				why: `Keep the fix if the fixed frames look right; otherwise decision delete keeps the current frames.${data.keepNeedsFailedViews === true ? ' No view passed the checks: keep needs keepFailedViews true, only after the user agrees.' : ''} ${REVIEW_ART}`,
 				args: {
 					characterId,
 					activityId: data.activityId as Json,
@@ -1130,7 +1130,7 @@ export function nextSteps(
 				}
 			}
 		];
-	else if (tool === 'decide_item_fix' && characterId)
+	else if (tool === 'accept_or_delete_item_fix' && characterId)
 		steps = [
 			show(characterId, str(data.moveId) ? { clipId: data.moveId! } : {}),
 			...(data.outcome === 'discarded' && str(data.itemId) && str(data.moveId)
@@ -1159,7 +1159,7 @@ export function nextSteps(
 				args: { characterId }
 			}
 		];
-	else if (tool === 'accept_move' && characterId)
+	else if (tool === 'accept_new_move' && characterId)
 		steps = movePoses(characterId, input, data, delivery);
 	else if (WARDROBE_EDITS.has(tool) && characterId)
 		steps = [
@@ -1208,7 +1208,7 @@ export function nextSteps(
 	else if (
 		tool === 'get_sync_status' ||
 		tool === 'manage_sync' ||
-		tool === 'manage_cloud_copy' ||
+		tool === 'manage_or_delete_cloud_copy' ||
 		tool === 'connect_team_library'
 	)
 		steps = syncSteps(data);
@@ -1244,7 +1244,7 @@ export function nextSteps(
 				: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
 		];
 	else if (FRAME_EDITS.has(tool) && characterId) steps = frameSteps(tool, input, data, characterId);
-	else if ((tool === 'set_outfit' || tool === 'apply_outfit') && characterId)
+	else if ((tool === 'wear_items' || tool === 'wear_outfit') && characterId)
 		steps = [
 			show(characterId),
 			{
@@ -1274,7 +1274,7 @@ const DISCOVERY: Record<string, string> = {
 	outfit: 'inspect_character',
 	draftId: 'get_activity',
 	activityId: 'get_activity',
-	batchId: 'list_try_on_candidates',
+	batchId: 'list_try_on_looks',
 	trashId: 'list_trash',
 	// Last: most refusals that name another id also name the character it was looked up on.
 	characterId: 'list_characters'
@@ -1286,9 +1286,9 @@ const LOOKED_UP: Record<string, string> = {
 	outfit: 'item id for that slot'
 };
 const CANDIDATES: Record<string, string> = {
-	inspect_try_on_candidate: 'list_try_on_candidates',
-	accept_try_on_candidate: 'list_try_on_candidates',
-	finish_item_variation: 'list_try_on_candidates',
+	inspect_try_on_look: 'list_try_on_looks',
+	accept_try_on_look: 'list_try_on_looks',
+	finish_try_on_look: 'list_try_on_looks',
 	preview_shared_item: 'list_shared_items',
 	keep_shared_item: 'list_shared_items'
 };
@@ -1324,7 +1324,7 @@ function lookup(tool: string, input: Data, message: string): NextStep | undefine
 		(!/"[^"]+"/.test(message) && ids.length === 1 ? ids[0] : undefined);
 	if (!found || found.list === tool) return undefined;
 	const characterId = str(input.characterId);
-	const scoped = ['inspect_character', 'list_try_on_candidates', 'list_shared_items'];
+	const scoped = ['inspect_character', 'list_try_on_looks', 'list_shared_items'];
 	return {
 		tool: found.list,
 		why:

@@ -113,7 +113,7 @@ async function price(
 }
 
 /** A new State drawn from a saved frame in one or more requests under one quote, reviewed before it is saved
- *  (review_state, accept_state). */
+ *  (review_new_state, accept_new_state). */
 export async function statePlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	// Studio prices and admits States against the open character only.
@@ -304,7 +304,7 @@ function continuationRefusal(error: LocalizedError) {
 	if (key === 'stateGeneration.changed') return changed();
 	if (key === 'stateGeneration.unfinished')
 		return new AgentError(
-			'This State has no unsent views to buy, or a request is still running. Follow get_activity; when it settles, review_state or discard_state it.',
+			'This State has no unsent views to buy, or a request is still running. Follow get_activity; when it settles, review_new_state or delete_new_state it.',
 			'not_ready'
 		);
 	return new AgentError(error.message, 'unsupported');

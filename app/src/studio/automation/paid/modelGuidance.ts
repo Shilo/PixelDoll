@@ -63,7 +63,7 @@ export function itemFixChoice(fix: ItemFix) {
 				label: english('itemPane.redrawFeature'),
 				bestFor: english('itemPane.redrawHelp'),
 				tradeoff:
-					'Needs Tier 1 or higher, and the result always waits for review: review_item_fix, then decide_item_fix after the user agrees.'
+					'Needs Tier 1 or higher, and the result always waits for review: review_item_fix, then accept_or_delete_item_fix after the user agrees.'
 			}
 		: {
 				id: fix,
@@ -71,7 +71,7 @@ export function itemFixChoice(fix: ItemFix) {
 				label: english('itemPane.repairFeature'),
 				bestFor: english('itemPane.repairHelp'),
 				tradeoff:
-					'Cannot change the design, so a wrong shape or grip stays. A repair with visual issues waits for review: review_item_fix, then decide_item_fix.'
+					'Cannot change the design, so a wrong shape or grip stays. A repair with visual issues waits for review: review_item_fix, then accept_or_delete_item_fix.'
 			};
 }
 
@@ -93,11 +93,11 @@ const workflows = {
 	variation:
 		'Generate Try On previews before fitting a whole item. Use automatic for multiple looks; review and select one before finishing.',
 	variationFinish:
-		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_candidate.',
+		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_look.',
 	state:
-		'Draw a new State (a one-frame pose or expression) by editing a saved frame. capture_state is different: it copies an existing frame for free. The result waits for review: review_state, then accept_state or discard_state.',
+		'Draw a new State (a one-frame pose or expression) by editing a saved frame. capture_state is different: it copies an existing frame for free. The result waits for review: review_new_state, then accept_new_state or delete_new_state.',
 	appearance:
-		'Redraw the body (such as in underwear, for paper dolling) or a saved item as a new copy; the original stays. The result waits for review: review_appearance, then decide_appearance.',
+		'Redraw the body (such as in underwear, for paper dolling) or a saved item as a new copy; the original stays. The result waits for review: review_appearance_edit, then accept_or_delete_appearance_edit.',
 	stateFit:
 		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items that follow a joint show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.'
 } satisfies Record<Kind, string>;
@@ -328,7 +328,7 @@ export function modelGuidance(
 				...base,
 				...(typeof price.model === 'string' && { choice: modelChoice('state', price.model) }),
 				joints:
-					'Studio measures a new State’s joints when it is saved, so worn items follow it. This price leaves that out: after accept_state, price it with fit_state_joints. Until its joints are measured, worn items that follow a joint and have no frames for this State stay hidden on it.'
+					'Studio measures a new State’s joints when it is saved, so worn items follow it. This price leaves that out: after accept_new_state, price it with fit_state_joints. Until its joints are measured, worn items that follow a joint and have no frames for this State stay hidden on it.'
 			};
 		case 'stateFit':
 			return {

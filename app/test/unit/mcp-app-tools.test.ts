@@ -66,12 +66,12 @@ afterEach(() => {
 	s.listeners.clear();
 });
 
-test('clear_activity clears only after the user approves, and only in the tab that runs the jobs', async () => {
+test('delete_finished_activity clears only after the user approves, and only in the tab that runs the jobs', async () => {
 	s.queue.role = 'follower';
-	await expect(call('clear_activity')).rejects.toMatchObject({ code: 'busy' });
+	await expect(call('delete_finished_activity')).rejects.toMatchObject({ code: 'busy' });
 	expect(s.confirm).not.toHaveBeenCalled();
 	s.queue.role = 'leader';
-	const { data } = await call('clear_activity');
+	const { data } = await call('delete_finished_activity');
 	expect(s.confirm).toHaveBeenCalledWith(
 		{ key: 'desktop.clearActivityPurpose' },
 		'Claude',
@@ -80,7 +80,7 @@ test('clear_activity clears only after the user approves, and only in the tab th
 	expect(s.cleanUp).toHaveBeenCalledAfter(s.confirm);
 	expect(data).toMatchObject({ result: 'cleared', jobs: 3, images: 2 });
 	s.confirm.mockRejectedValueOnce(new Error('declined'));
-	await expect(call('clear_activity')).rejects.toThrow('declined');
+	await expect(call('delete_finished_activity')).rejects.toThrow('declined');
 	expect(s.cleanUp).toHaveBeenCalledOnce();
 });
 

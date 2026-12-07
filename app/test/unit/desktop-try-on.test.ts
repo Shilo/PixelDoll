@@ -97,10 +97,7 @@ test('pages try-on candidates and reports each phase and its priced finish', asy
 		signature: 's'
 	});
 
-	const first = await tryOnTools.list_try_on_candidates(
-		{ characterId: 'rig-one', limit: 2 },
-		signal()
-	);
+	const first = await tryOnTools.list_try_on_looks({ characterId: 'rig-one', limit: 2 }, signal());
 	expect(first.data).toMatchObject({
 		characterId: 'rig-one',
 		total: 4,
@@ -126,7 +123,7 @@ test('pages try-on candidates and reports each phase and its priced finish', asy
 	});
 	expect(h.quote).toHaveBeenCalledExactlyOnceWith('batch-a', 'draft_a_0');
 
-	const second = await tryOnTools.list_try_on_candidates(
+	const second = await tryOnTools.list_try_on_looks(
 		{ characterId: 'rig-one', cursor: 'draft_a_1', limit: 2 },
 		signal()
 	);
@@ -150,7 +147,7 @@ test('pages try-on candidates and reports each phase and its priced finish', asy
 test('reports a finish quote failure as unavailable instead of failing the list', async () => {
 	h.batches = [batch('batch-a', [candidate('draft_a_0', 'preview')])];
 	h.quote.mockRejectedValue(new Error('unexpected request detail'));
-	const result = await tryOnTools.list_try_on_candidates({ characterId: 'rig-one' }, signal());
+	const result = await tryOnTools.list_try_on_looks({ characterId: 'rig-one' }, signal());
 	expect(
 		(result.data as { candidates: { finish: { ready: boolean; reason: string } }[] }).candidates[0]
 			.finish
@@ -162,15 +159,15 @@ test('reports a finish quote failure as unavailable instead of failing the list'
 
 test('only reads the character open in the Studio and not a fixture', async () => {
 	await expect(
-		tryOnTools.list_try_on_candidates({ characterId: 'rig-two' }, signal())
+		tryOnTools.list_try_on_looks({ characterId: 'rig-two' }, signal())
 	).rejects.toMatchObject({ code: 'invalid' });
 	await expect(
-		tryOnTools.list_try_on_candidates({ characterId: 'fixture:s2' }, signal())
+		tryOnTools.list_try_on_looks({ characterId: 'fixture:s2' }, signal())
 	).rejects.toMatchObject({ code: 'unsupported' });
 	h.doc.id = 'rig-two';
 	h.opening = 'rig-one';
 	await expect(
-		tryOnTools.list_try_on_candidates({ characterId: 'rig-two' }, signal())
+		tryOnTools.list_try_on_looks({ characterId: 'rig-two' }, signal())
 	).rejects.toMatchObject({ code: 'invalid' });
 	expect(h.quote).not.toHaveBeenCalled();
 });
@@ -178,10 +175,10 @@ test('only reads the character open in the Studio and not a fixture', async () =
 test('reports a saved try-on list that the Studio has not published yet', async () => {
 	h.exportRecord = { id: 'rig-one', itemVariations: { 'batch-a': {} } };
 	await expect(
-		tryOnTools.list_try_on_candidates({ characterId: 'rig-one' }, signal())
+		tryOnTools.list_try_on_looks({ characterId: 'rig-one' }, signal())
 	).rejects.toMatchObject({ code: 'not_ready' });
 	await expect(
-		tryOnTools.inspect_try_on_candidate(
+		tryOnTools.inspect_try_on_look(
 			{ characterId: 'rig-one', batchId: 'batch-a', candidateId: 'draft_a_0' },
 			signal()
 		)
@@ -191,7 +188,7 @@ test('reports a saved try-on list that the Studio has not published yet', async 
 test('refuses a cursor whose candidate disappeared', async () => {
 	h.batches = [batch('batch-a', [candidate('draft_a_0', 'preview')])];
 	await expect(
-		tryOnTools.list_try_on_candidates({ characterId: 'rig-one', cursor: 'gone' }, signal())
+		tryOnTools.list_try_on_looks({ characterId: 'rig-one', cursor: 'gone' }, signal())
 	).rejects.toThrow('Start again');
 });
 
@@ -200,7 +197,7 @@ test('inspects a finished look with its review poses and tile evidence', async (
 		batch('batch-a', [candidate('draft_a_0', 'complete')], 'ready', { originalPose: true })
 	];
 	h.poses.mockReturnValue(['default/south/0']);
-	const result = await tryOnTools.inspect_try_on_candidate(
+	const result = await tryOnTools.inspect_try_on_look(
 		{ characterId: 'rig-one', batchId: 'batch-a', candidateId: 'draft_a_0' },
 		signal()
 	);
@@ -234,7 +231,7 @@ test('inspects a preview with its finish price and no artwork when the tile is m
 		tier: 1,
 		signature: 's'
 	});
-	const result = await tryOnTools.inspect_try_on_candidate(
+	const result = await tryOnTools.inspect_try_on_look(
 		{ characterId: 'rig-one', batchId: 'batch-a', candidateId: 'draft_a_0' },
 		signal()
 	);
@@ -248,13 +245,13 @@ test('inspects a preview with its finish price and no artwork when the tile is m
 test('refuses an unknown try-on candidate', async () => {
 	h.batches = [batch('batch-a', [candidate('draft_a_0', 'preview')])];
 	await expect(
-		tryOnTools.inspect_try_on_candidate(
+		tryOnTools.inspect_try_on_look(
 			{ characterId: 'rig-one', batchId: 'batch-a', candidateId: 'draft_a_1' },
 			signal()
 		)
 	).rejects.toMatchObject({ code: 'not_found' });
 	await expect(
-		tryOnTools.inspect_try_on_candidate(
+		tryOnTools.inspect_try_on_look(
 			{ characterId: 'rig-one', batchId: 'other', candidateId: 'draft_a_0' },
 			signal()
 		)
@@ -267,10 +264,10 @@ test('keeps a finished look with the Studio save and refuses an unfinished one',
 	];
 	const input = { characterId: 'rig-one', batchId: 'batch-a' };
 	await expect(
-		tryOnTools.accept_try_on_candidate({ ...input, candidateId: 'draft_a_1' }, signal())
+		tryOnTools.accept_try_on_look({ ...input, candidateId: 'draft_a_1' }, signal())
 	).rejects.toMatchObject({ code: 'unsupported' });
 	expect(h.accept).not.toHaveBeenCalled();
-	const result = await tryOnTools.accept_try_on_candidate(
+	const result = await tryOnTools.accept_try_on_look(
 		{ ...input, candidateId: 'draft_a_0' },
 		signal()
 	);
@@ -293,7 +290,7 @@ test('keeps several finished looks with the Studio bulk Keep and names the ones 
 		kept: ['draft_a_0'],
 		failures: [new Error('The selection changed.')]
 	});
-	const result = await tryOnTools.accept_try_on_candidate(
+	const result = await tryOnTools.accept_try_on_look(
 		{ ...input, candidateIds: ['draft_a_0', 'draft_a_1'] },
 		signal()
 	);
@@ -310,7 +307,7 @@ test('keeps several finished looks with the Studio bulk Keep and names the ones 
 		error: 'The selection changed.'
 	});
 	await expect(
-		tryOnTools.accept_try_on_candidate(
+		tryOnTools.accept_try_on_look(
 			{ ...input, candidateId: 'draft_a_0', candidateIds: ['draft_a_1'] },
 			signal()
 		)
@@ -319,10 +316,7 @@ test('keeps several finished looks with the Studio bulk Keep and names the ones 
 		batch('batch-a', [candidate('draft_a_0', 'complete'), candidate('draft_a_1', 'preview')])
 	];
 	await expect(
-		tryOnTools.accept_try_on_candidate(
-			{ ...input, candidateIds: ['draft_a_0', 'draft_a_1'] },
-			signal()
-		)
+		tryOnTools.accept_try_on_look({ ...input, candidateIds: ['draft_a_0', 'draft_a_1'] }, signal())
 	).rejects.toMatchObject({ code: 'unsupported' });
 	expect(h.keep).toHaveBeenCalledOnce();
 });
@@ -334,15 +328,12 @@ test('keeps a look drawn in the original pose on the chosen direction fit', asyn
 	const east = { direction: 'east' };
 	h.fits.mockResolvedValue([{ direction: 'south', stale: true }, east]);
 	const input = { characterId: 'rig-one', batchId: 'batch-a', candidateId: 'draft_a_0' };
-	const inspected = await tryOnTools.inspect_try_on_candidate(input, signal());
+	const inspected = await tryOnTools.inspect_try_on_look(input, signal());
 	expect(inspected.data).toMatchObject({ directionFits: ['east'] });
 	await expect(
-		tryOnTools.accept_try_on_candidate({ ...input, directionFit: 'south' }, signal())
+		tryOnTools.accept_try_on_look({ ...input, directionFit: 'south' }, signal())
 	).rejects.toThrow('Choose a directionFit: east.');
-	const result = await tryOnTools.accept_try_on_candidate(
-		{ ...input, directionFit: 'east' },
-		signal()
-	);
+	const result = await tryOnTools.accept_try_on_look({ ...input, directionFit: 'east' }, signal());
 	expect(h.saveFit).toHaveBeenCalledExactlyOnceWith(east);
 	expect(h.accept).not.toHaveBeenCalled();
 	expect(result.data).toMatchObject({ accepted: true, itemId: 'draft_a_0' });

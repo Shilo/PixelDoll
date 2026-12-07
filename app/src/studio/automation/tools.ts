@@ -53,7 +53,7 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'manage_sync':
 		case 'resolve_sync_conflict':
 		case 'apply_sync_revision':
-		case 'manage_cloud_copy':
+		case 'manage_or_delete_cloud_copy':
 		case 'list_cloud_recovery':
 		case 'restore_from_cloud':
 		case 'import_cloud_folder':
@@ -67,7 +67,7 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'restore_asset_from_trash':
 		case 'trash_character':
 		case 'trash_wardrobe_item':
-		case 'trash_clip':
+		case 'trash_move_or_state':
 		case 'trash_outfit':
 		case 'delete_trash_entry':
 			return import('./trashTools.ts').then(({ trashTools }) => trashTools[name]);
@@ -85,15 +85,15 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 		case 'estimate_costs':
 		case 'get_preferences':
 		case 'set_preferences':
-		case 'reset_preferences':
+		case 'reset_preferences_or_delete_suggestions':
 		case 'open_studio':
 		case 'set_view':
 		case 'get_problem_report':
-		case 'edit_prompt_suggestions':
+		case 'edit_or_delete_prompt_suggestions':
 			return import('./settingsTools.ts').then(({ settingsTools }) => settingsTools[name]);
 		case 'request_folder_access':
 		case 'request_tab_handoff':
-		case 'clear_activity':
+		case 'delete_finished_activity':
 		case 'get_release_notes':
 		case 'install_app_update':
 			return import('./appTools.ts').then(({ appTools }) => appTools[name]);
@@ -114,21 +114,21 @@ function extraTool(name: string): Promise<ToolHandler> | undefined {
 			return import('./sharedWardrobeTools.ts').then(
 				({ sharedWardrobeTools }) => sharedWardrobeTools[name]
 			);
-		case 'list_try_on_candidates':
-		case 'inspect_try_on_candidate':
-		case 'accept_try_on_candidate':
+		case 'list_try_on_looks':
+		case 'inspect_try_on_look':
+		case 'accept_try_on_look':
 			return import('./tryOnTools.ts').then(({ tryOnTools }) => tryOnTools[name]);
-		case 'review_state':
-		case 'accept_state':
-		case 'discard_state':
+		case 'review_new_state':
+		case 'accept_new_state':
+		case 'delete_new_state':
 			return import('./stateTools.ts').then(({ stateTools }) => stateTools[name]);
-		case 'review_appearance':
-		case 'decide_appearance':
+		case 'review_appearance_edit':
+		case 'accept_or_delete_appearance_edit':
 			return import('./paid/appearancePlans.ts').then(
 				({ appearanceTools }) => appearanceTools[name]
 			);
 		case 'review_item_fix':
-		case 'decide_item_fix':
+		case 'accept_or_delete_item_fix':
 			return import('./itemFixReview.ts').then(
 				({ itemFixReviewTools }) => itemFixReviewTools[name]
 			);

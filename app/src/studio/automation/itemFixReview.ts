@@ -114,7 +114,7 @@ const review_item_fix: ToolHandler = async (args, signal, session) => {
 	};
 };
 
-const decide_item_fix: ToolHandler = async (args, signal, session) => {
+const accept_or_delete_item_fix: ToolHandler = async (args, signal, session) => {
 	await ready(signal);
 	const { activityId, characterId, spec, review } = await ownFix(args, session);
 	if ((await fixCandidateId(activityId, review)) !== args.candidateId)
@@ -128,7 +128,7 @@ const decide_item_fix: ToolHandler = async (args, signal, session) => {
 		);
 	if (keep && !moving.repairApplied && review.failed?.length && !review.passClip && !keepFailed)
 		throw new AgentError(
-			`No view passed the checks (${review.failed.join(', ')}). Keep it only if the user agrees, with keepFailedViews true; otherwise discard it.`
+			`No view passed the checks (${review.failed.join(', ')}). Keep it only if the user agrees, with keepFailedViews true; otherwise delete it.`
 		);
 	if (queue.role === 'follower')
 		throw new AgentError('Decide it in the PixelDoll tab that runs the jobs.', 'needs_user');
@@ -162,4 +162,7 @@ const decide_item_fix: ToolHandler = async (args, signal, session) => {
 	};
 };
 
-export const itemFixReviewTools: Record<string, ToolHandler> = { review_item_fix, decide_item_fix };
+export const itemFixReviewTools: Record<string, ToolHandler> = {
+	review_item_fix,
+	accept_or_delete_item_fix
+};

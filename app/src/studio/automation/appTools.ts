@@ -278,7 +278,7 @@ export const appTools: Record<string, ToolHandler> = {
 		return { data: { role: 'leader' } };
 	},
 
-	async clear_activity(_args, signal, _session, clientName) {
+	async delete_finished_activity(_args, signal, _session, clientName) {
 		await ready(signal);
 		if (queue.role === 'follower')
 			throw new AgentError(

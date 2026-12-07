@@ -155,10 +155,10 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-test('manage_cloud_copy disconnects only after the user approves a prompt naming the cloud copy', async () => {
+test('manage_or_delete_cloud_copy disconnects only after the user approves a prompt naming the cloud copy', async () => {
 	const declined = prompts(false);
 	await expect(
-		cloudTools.manage_cloud_copy({ action: 'disconnect' }, signal(), 's', 'Agent')
+		cloudTools.manage_or_delete_cloud_copy({ action: 'disconnect' }, signal(), 's', 'Agent')
 	).rejects.toMatchObject({ code: 'needs_user' });
 	expect(s.disconnect).not.toHaveBeenCalled();
 	expect(declined[0]).toMatchObject({
@@ -171,38 +171,42 @@ test('manage_cloud_copy disconnects only after the user approves a prompt naming
 	});
 	stopPrompts();
 	prompts(true);
-	const { data } = await cloudTools.manage_cloud_copy({ action: 'disconnect' }, signal());
+	const { data } = await cloudTools.manage_or_delete_cloud_copy({ action: 'disconnect' }, signal());
 	expect(s.disconnect).toHaveBeenCalledOnce();
 	expect(JSON.stringify(data)).not.toContain(EMAIL);
 });
 
-test('manage_cloud_copy refuses when the connection changed while the user was asked', async () => {
+test('manage_or_delete_cloud_copy refuses when the connection changed while the user was asked', async () => {
 	prompts(true, () => {
 		s.state = { ...s.state, email: `${String(s.state.email)}.changed` };
 	});
 	for (const action of ['disconnect', 'delete'])
-		await expect(cloudTools.manage_cloud_copy({ action }, signal())).rejects.toMatchObject({
+		await expect(
+			cloudTools.manage_or_delete_cloud_copy({ action }, signal())
+		).rejects.toMatchObject({
 			code: 'not_ready'
 		});
 	expect(s.disconnect).not.toHaveBeenCalled();
 	expect(s.remove).not.toHaveBeenCalled();
 });
 
-test('manage_cloud_copy deletes and rebuilds only where Settings offers them', async () => {
+test('manage_or_delete_cloud_copy deletes and rebuilds only where Settings offers them', async () => {
 	prompts(true);
-	await expect(cloudTools.manage_cloud_copy({ action: 'rebuild' }, signal())).rejects.toMatchObject(
-		{ code: 'not_ready' }
-	);
+	await expect(
+		cloudTools.manage_or_delete_cloud_copy({ action: 'rebuild' }, signal())
+	).rejects.toMatchObject({ code: 'not_ready' });
 	s.state = { ...s.state, status: 'missing' };
-	await cloudTools.manage_cloud_copy({ action: 'rebuild' }, signal());
+	await cloudTools.manage_or_delete_cloud_copy({ action: 'rebuild' }, signal());
 	expect(s.rebuild).toHaveBeenCalledOnce();
-	await cloudTools.manage_cloud_copy({ action: 'delete' }, signal());
+	await cloudTools.manage_or_delete_cloud_copy({ action: 'delete' }, signal());
 	// Bound to the connection open when it was asked for, as in Settings.
 	expect(s.prepareCloudDeletion.mock.invocationCallOrder[0]).toBeLessThan(
 		s.remove.mock.invocationCallOrder[0]
 	);
 	s.state = { provider: 'github', repository: 'team/art', folder: 'lib', status: 'synced' };
-	await expect(cloudTools.manage_cloud_copy({ action: 'delete' }, signal())).rejects.toMatchObject({
+	await expect(
+		cloudTools.manage_or_delete_cloud_copy({ action: 'delete' }, signal())
+	).rejects.toMatchObject({
 		code: 'unsupported'
 	});
 	expect(s.remove).toHaveBeenCalledOnce();
@@ -363,7 +367,7 @@ test('publish_github asks before replacing others files and refuses a branch tha
 test('cloud copy and GitHub tools are listed only where they can work', async () => {
 	const { listTools } = await import('../../src/studio/automation/toolCatalog.ts');
 	const names = () => listTools('assistant').map(({ name }) => name);
-	const cloud = ['manage_cloud_copy', 'list_cloud_recovery', 'restore_from_cloud'];
+	const cloud = ['manage_or_delete_cloud_copy', 'list_cloud_recovery', 'restore_from_cloud'];
 	const github = ['list_github_repositories', 'connect_team_library', 'publish_github'];
 	expect(names()).toEqual(expect.arrayContaining([...cloud, ...github]));
 	expect(names()).not.toContain('import_cloud_folder');

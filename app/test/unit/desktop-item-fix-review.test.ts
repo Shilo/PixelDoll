@@ -75,7 +75,11 @@ test('shows each current frame beside its fix with the candidateId that binds a 
 test('keeps or discards only the reviewed fix, through Studio’s own review', async () => {
 	const candidateId = await fixCandidateId('paid:fix', review() as never);
 	const decide = (extra: Record<string, unknown>) =>
-		itemFixReviewTools.decide_item_fix({ ...args, candidateId, ...extra }, signal(), 'client-a');
+		itemFixReviewTools.accept_or_delete_item_fix(
+			{ ...args, candidateId, ...extra },
+			signal(),
+			'client-a'
+		);
 	studio.resolveRepairReview.mockResolvedValue(true);
 	await expect(decide({ decision: 'keep' })).resolves.toMatchObject({
 		data: { itemId: 'helmet', moveId: 'walk', outcome: 'saved' }
@@ -85,7 +89,7 @@ test('keeps or discards only the reviewed fix, through Studio’s own review', a
 	expect(studio.recordFixDecision).toHaveBeenLastCalledWith('paid:fix', 'saved');
 	// Studio then starts Moves the user queued behind the review; the result says so.
 	studio.moving.queued = [{}, {}];
-	const discarded = await decide({ decision: 'discard' });
+	const discarded = await decide({ decision: 'delete' });
 	expect(discarded.data).toMatchObject({
 		outcome: 'discarded',
 		resumedQueuedMoves: 2,
@@ -105,7 +109,7 @@ test('keeping a fix with no passing view needs keepFailedViews', async () => {
 	const reviewed = studio.moving.repairReview as ReturnType<typeof review>;
 	const candidateId = await fixCandidateId('paid:fix', reviewed as never);
 	const keep = (keepFailedViews?: boolean) =>
-		itemFixReviewTools.decide_item_fix(
+		itemFixReviewTools.accept_or_delete_item_fix(
 			{ ...args, candidateId, decision: 'keep', keepFailedViews },
 			signal(),
 			'client-a'
@@ -138,7 +142,7 @@ test('refuses a fix Studio started, another connection’s fix, and a decision S
 	studio.resolveRepairReview.mockResolvedValue(false);
 	const candidateId = await fixCandidateId('paid:fix', review() as never);
 	await expect(
-		itemFixReviewTools.decide_item_fix(
+		itemFixReviewTools.accept_or_delete_item_fix(
 			{ ...args, candidateId, decision: 'keep' },
 			signal(),
 			'client-a'
