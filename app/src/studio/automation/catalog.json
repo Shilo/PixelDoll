@@ -384,15 +384,34 @@
 			"type": "object",
 			"required": ["characterId", "itemId", "clipId", "facing"],
 			"properties": {
-				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"itemId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"clipId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"facing": { "type": "string", "minLength": 1, "maxLength": 20 },
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"clipId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"facing": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 20
+				},
 				"onlyFacing": {
 					"type": "boolean",
 					"description": "True for this facing. Defaults to all facings."
 				},
-				"step": { "type": "string", "enum": ["forward", "backward"] },
+				"step": {
+					"type": "string",
+					"enum": ["forward", "backward"]
+				},
 				"expectedRevision": {
 					"type": "string",
 					"minLength": 64,
@@ -418,8 +437,16 @@
 			"type": "object",
 			"required": ["characterId", "itemId", "twoHanded"],
 			"properties": {
-				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"itemId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
 				"twoHanded": {
 					"type": "boolean",
 					"description": "True for two-handed. False for one-handed."
@@ -468,9 +495,20 @@
 			"type": "object",
 			"required": ["characterId", "itemId", "mode"],
 			"properties": {
-				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"itemId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"mode": { "type": "string", "enum": ["category", "off", "move", "turn"] }
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"itemId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"mode": {
+					"type": "string",
+					"enum": ["category", "off", "move", "turn"]
+				}
 			},
 			"additionalProperties": false
 		},
@@ -670,8 +708,15 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
-				"offset": { "type": "integer", "minimum": 0 },
-				"limit": { "type": "integer", "minimum": 1, "maximum": 25 }
+				"offset": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"limit": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 25
+				}
 			},
 			"additionalProperties": false
 		},
@@ -930,7 +975,11 @@
 					"description": "Zero-based index into inspect_character's playback array. The corresponding playback entry's cell is the number to use with render_frames.",
 					"minimum": 0
 				},
-				"name": { "type": "string", "minLength": 1, "maxLength": 80 }
+				"name": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 80
+				}
 			},
 			"additionalProperties": false
 		},
@@ -1027,7 +1076,9 @@
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "clientName": true },
+			"desktop": {
+				"clientName": true
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": false,
@@ -1073,8 +1124,15 @@
 					"description": "Optional front-facing reference. Place a ZIP containing only reference.png (up to 256 × 256 px and 8 MB) in the desktop approved intake folder. PixelDoll fits the image to the character frame (80 px at the default body size). Use the same lowercase archive checksum in the dry run and paid start.",
 					"required": ["fileName", "archiveSha256"],
 					"properties": {
-						"fileName": { "type": "string", "maxLength": 255 },
-						"archiveSha256": { "type": "string", "minLength": 64, "maxLength": 64 }
+						"fileName": {
+							"type": "string",
+							"maxLength": 255
+						},
+						"archiveSha256": {
+							"type": "string",
+							"minLength": 64,
+							"maxLength": 64
+						}
 					},
 					"additionalProperties": false
 				},
@@ -1102,8 +1160,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Use the requestId the dry run returned (or your own random UUID v4) and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
-					"maxLength": 100
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
 					"type": "boolean"
@@ -1157,9 +1217,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Required UUID v4 for a paid start: use the requestId the dry run returned. Replay the same arguments and ID to recover its receipt without resubmitting.",
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
 					"minLength": 36,
-					"maxLength": 36
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				}
 			},
 			"additionalProperties": false
@@ -1244,8 +1305,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Use the requestId the dry run returned (or your own random UUID v4) and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
-					"maxLength": 100
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
 					"type": "boolean"
@@ -1377,8 +1440,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "UUID v4 for exact retry recovery. Requires folder delivery and an explicit characterId. Repeat the same arguments and ID after a lost response to recover the original verified file.",
-					"maxLength": 36
+					"description": "Fresh UUID v4 for folder delivery with an explicit characterId. Repeat the same arguments and id to recover a lost reply.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"characterId": {
 					"type": "string",
@@ -1434,7 +1499,10 @@
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "timeout": "pickerDelivery", "clientName": true },
+			"desktop": {
+				"timeout": "pickerDelivery",
+				"clientName": true
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -1475,7 +1543,11 @@
 					"description": "Use body artwork from a saved State or Move as the starting pose. Omit startFrom to use Standing.",
 					"required": ["clip", "cell"],
 					"properties": {
-						"clip": { "type": "string", "minLength": 1, "maxLength": 200 },
+						"clip": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
 						"cell": {
 							"type": "integer",
 							"minimum": 0,
@@ -1521,8 +1593,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "Use the requestId the dry run returned (or your own random UUID v4) and keep it with the original arguments. Repeating both recovers the retained receipt across reconnections without another charge.",
-					"maxLength": 100
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
 					"type": "boolean"
@@ -1599,8 +1673,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"description": "A fresh UUID v4 is required for a new paid start: use the requestId the dry run returned. Repeat the exact original arguments and ID to recover the receipt without resubmitting.",
-					"maxLength": 100
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
 					"type": "boolean",
@@ -1835,14 +1911,19 @@
 				},
 				"requestId": {
 					"type": "string",
+					"description": "Fresh UUID v4 for one intended copy; needs fileName and archiveSha256. Repeat the same arguments and id to recover a lost reply.",
 					"minLength": 36,
 					"maxLength": 36,
-					"description": "A fresh UUID v4 for one intended copy. Requires fileName and archiveSha256. Repeat with the same options to recover the saved character ID and import review."
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"itemIds": {
 					"type": "array",
 					"maxItems": 500,
-					"items": { "type": "string", "minLength": 1, "maxLength": 200 },
+					"items": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
 					"description": "Keep these Wardrobe item IDs. Omit to keep all items or pass an empty array to keep only the body."
 				},
 				"selection": {
@@ -1858,13 +1939,21 @@
 						"moveStateIds": {
 							"type": "array",
 							"maxItems": 100,
-							"items": { "type": "string", "minLength": 1, "maxLength": 128 },
+							"items": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 128
+							},
 							"description": "Import Moves from these State IDs. Include the standing State ID to import its own Moves. An empty array imports no Moves."
 						},
 						"poseStateIds": {
 							"type": "array",
 							"maxItems": 100,
-							"items": { "type": "string", "minLength": 1, "maxLength": 128 },
+							"items": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 128
+							},
 							"description": "Import the standing artwork from these additional State IDs as poses."
 						}
 					},
@@ -1874,7 +1963,9 @@
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "timeout": "interactive" },
+			"desktop": {
+				"timeout": "interactive"
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -2002,7 +2093,10 @@
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "timeout": "interactive", "clientName": true },
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -2227,9 +2321,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"minLength": 1,
-					"maxLength": 200,
-					"description": "Cryptographically random UUID v4, such as the requestId the dry run returned. Reuse the same ID and arguments to recover the original receipt."
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				},
 				"dryRun": {
 					"type": "boolean"
@@ -2263,7 +2358,9 @@
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "timeout": "interactive" },
+			"desktop": {
+				"timeout": "interactive"
+			},
 			"readOnlyHint": true,
 			"consequentialHint": false,
 			"untrustedContentHint": true,
@@ -2309,15 +2406,19 @@
 				},
 				"requestId": {
 					"type": "string",
+					"description": "Fresh UUID v4, required for folder delivery. Repeat it to recover a lost reply; use a new one for a new backup.",
 					"minLength": 36,
 					"maxLength": 36,
-					"description": "UUID v4 required for folder delivery. Use a fresh ID for a new backup."
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				}
 			},
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "timeout": "interactive", "clientName": true },
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -2358,9 +2459,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"minLength": 1,
-					"maxLength": 200,
-					"description": "Cryptographically random UUID v4, such as the requestId the dry run returned. Reuse the exact arguments and ID to recover the receipt."
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				}
 			},
 			"required": ["characterId", "batchId", "candidateId"],
@@ -2460,9 +2562,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"minLength": 1,
-					"maxLength": 200,
-					"description": "Cryptographically random UUID v4, such as the requestId the dry run returned. Reuse the exact arguments and ID to recover the receipt."
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				}
 			},
 			"required": ["characterId", "name", "prompt"],
@@ -2685,9 +2788,10 @@
 				},
 				"requestId": {
 					"type": "string",
-					"minLength": 1,
-					"maxLength": 200,
-					"description": "Cryptographically random UUID v4, such as the requestId the dry run returned. Reuse the exact arguments and ID to recover the receipt."
+					"description": "Required to start: the requestId the dry run returned, used for this start only. Repeat the same arguments and id only to recover a lost start reply; never for new work.",
+					"minLength": 36,
+					"maxLength": 36,
+					"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 				}
 			},
 			"required": ["characterId", "stateId"],
@@ -2723,7 +2827,10 @@
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "timeout": "interactive", "clientName": true },
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -2753,7 +2860,10 @@
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "timeout": "interactive", "clientName": true },
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -2782,7 +2892,9 @@
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "timeout": "interactive" },
+			"desktop": {
+				"timeout": "interactive"
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": true,
@@ -2821,8 +2933,16 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
-				"activityId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 }
+				"activityId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
 			},
 			"required": ["activityId", "characterId"],
 			"additionalProperties": false
@@ -2842,14 +2962,25 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
-				"activityId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 }
+				"activityId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				}
 			},
 			"required": ["activityId", "characterId"],
 			"additionalProperties": false
 		},
 		"annotations": {
-			"desktop": { "timeout": "interactive", "clientName": true },
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			},
 			"readOnlyHint": false,
 			"consequentialHint": true,
 			"untrustedContentHint": false,
@@ -2864,8 +2995,16 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
-				"activityId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
+				"activityId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
 				"direction": {
 					"type": "string",
 					"description": "Facing from cachedBody for body previews, or a facing priced on the equipment receipt to filter its coverage.",
@@ -2905,9 +3044,21 @@
 		"inputSchema": {
 			"type": "object",
 			"properties": {
-				"activityId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"characterId": { "type": "string", "minLength": 1, "maxLength": 200 },
-				"reviewId": { "type": "string", "minLength": 64, "maxLength": 64 }
+				"activityId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"characterId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"reviewId": {
+					"type": "string",
+					"minLength": 64,
+					"maxLength": 64
+				}
 			},
 			"required": ["activityId", "characterId", "reviewId"],
 			"additionalProperties": false

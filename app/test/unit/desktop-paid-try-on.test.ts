@@ -110,7 +110,10 @@ const offer = { name: 'Hood', gens: 4, frames: 8, tier: 1, signature: 'sig-1' };
 const signal = () => new AbortController().signal;
 const args = { characterId, slot: 'head', prompt: 'A brown hood' };
 /** Starts with the quote of a matching dry run unless the call is a dry run or names its own quote. */
-async function tryOn(extra: Record<string, unknown> = {}, requestId = 'try-on-1') {
+async function tryOn(
+	extra: Record<string, unknown> = {},
+	requestId = '00000000-0000-4000-8000-000000000101'
+) {
 	const input: Record<string, unknown> = { requestId, ...args, ...extra };
 	if (input.dryRun !== true && !('expectedQuote' in input)) {
 		const dry = { ...input, dryRun: true };
@@ -246,7 +249,7 @@ test('a multi-look dry run only prices models that can draw the requested count'
 	// A real start with the same choice refuses before any approval or send, with the same correction.
 	const start = await tryOn(
 		{ model: 'pro', count: 4, expectedQuote: 'f'.repeat(64) },
-		'try-on-wrong'
+		'00000000-0000-4000-8000-000000000105'
 	);
 	expect(start.data).toMatchObject({ started: false, eligible: false, correction });
 	expect(fixture.startVariations).not.toHaveBeenCalled();
@@ -371,7 +374,7 @@ test('a replayed request returns its receipt and cannot buy again', async () => 
 });
 
 const finishArgs = { characterId, batchId: 'batch-1', candidateId: 'cand-1' };
-const finishTool = (extra = {}, requestId = 'finish-1') =>
+const finishTool = (extra = {}, requestId = '00000000-0000-4000-8000-000000000102') =>
 	paidTools.finish_item_variation({ requestId, ...finishArgs, ...extra }, signal(), 'client-a');
 
 test('one-time Try On approvals name the preview or exact candidate and the resolved slot', async () => {
@@ -384,7 +387,7 @@ test('one-time Try On approvals name the preview or exact candidate and the reso
 			.data as { quote: string }
 	).quote;
 	const preview = paidTools.create_item_variations(
-		{ ...named, expectedQuote: previewQuote },
+		{ ...named, expectedQuote: previewQuote, requestId: crypto.randomUUID() },
 		signal(),
 		session
 	);
@@ -403,7 +406,7 @@ test('one-time Try On approvals name the preview or exact candidate and the reso
 
 	const dry = (await finishTool({ dryRun: true })).data as { quote: string };
 	const finish = paidTools.finish_item_variation(
-		{ ...finishArgs, expectedQuote: dry.quote },
+		{ ...finishArgs, expectedQuote: dry.quote, requestId: crypto.randomUUID() },
 		signal(),
 		session
 	);
@@ -438,10 +441,12 @@ test('a finish dry run quotes the look and reports the quote to approve', async 
 test('a finish needs the exact quote and a paid preview, and a free look is refused', async () => {
 	await approve();
 	const dry = (await finishTool({ dryRun: true })).data as { quote: string };
-	await expect(finishTool({}, 'f-missing')).resolves.toMatchObject({
+	await expect(finishTool({}, '00000000-0000-4000-8000-000000000103')).resolves.toMatchObject({
 		data: { started: false, status: 'quote_required', nextAction: /dryRun/ }
 	});
-	await expect(finishTool({ expectedQuote: 'old' }, 'f-a')).resolves.toMatchObject({
+	await expect(
+		finishTool({ expectedQuote: 'old' }, '00000000-0000-4000-8000-000000000104')
+	).resolves.toMatchObject({
 		data: { started: false, status: 'quote_changed', quote: dry.quote, nextAction: /new quote/ }
 	});
 	expect(await paidBudget('client-a')).toMatchObject({ remaining: 5 });

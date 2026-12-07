@@ -9,7 +9,10 @@ import { keyForms, scrubText } from '../../lib/debug/sanitize.ts';
 import type { NextStep } from './next.ts';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** The catalog's requestId `pattern`, so the schema and the handlers accept the same ids. */
+export const UUID_V4_PATTERN =
+	'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$';
+export const UUID_V4 = new RegExp(UUID_V4_PATTERN);
 export interface JsonSchema {
 	type: 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
 	description?: string;

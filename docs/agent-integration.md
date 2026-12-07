@@ -130,7 +130,7 @@ The connection that started a stopped Move or equipment run can call `dismiss_st
 
 After dismissing a stopped equipment run, a new `pose_equipment` start creates a separate purchase using a fresh quote of the saved state, a fresh request ID, and current spending approval. Review the earlier receipt before approving it. Earlier uncertain charges can still apply, and PixelLab can charge the new request for work whose results were never saved or could not be verified. An exact replay with the original arguments and ID returns the earlier receipt.
 
-For tools that accept an omitted `requestId`, PixelDoll deduplicates identical arguments across connections. Review the original receipt in **Activity**, then supply a new random v4 UUID if you intend to buy the same work again.
+Every paid start requires a UUID v4 `requestId`; a start without one is refused before any spend. PixelDoll matches a start only by that ID, never by its arguments, so the same arguments with a new ID are new work.
 
 If PixelDoll reports a damaged receipt, check **Activity** for the original job and charge before asking for new work. PixelDoll retains the request key to prevent duplicate submission and keeps queue records when it cannot reconcile their charges.
 

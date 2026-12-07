@@ -4,7 +4,7 @@ import { characterLooks } from '../../appearanceDescription.ts';
 import { freshSeed } from '../../characterConfig.ts';
 import { savedSetupPlan, setupArtwork, setupInputs, setupQuote } from '../../setup.ts';
 import { doc, openingProjectId, setupWorkBlock, startSetup } from '../../state.svelte.ts';
-import { AgentError, checkAbort, UUID_V4, WorkAdmissionError } from '../contract.ts';
+import { AgentError, checkAbort, WorkAdmissionError } from '../contract.ts';
 import { text, type Planned } from './plans.ts';
 import { stoppedSetupRefusal } from './setupStopped.ts';
 
@@ -25,10 +25,6 @@ export async function setupRigPlan(
 		if (block) throw new WorkAdmissionError('setup_running', 'busy');
 	};
 	admit();
-	if (args.dryRun !== true && !UUID_V4.test(text(args.requestId)))
-		throw new AgentError(
-			'Use a new UUID v4 requestId to start setup. Repeat the same ID to recover its receipt.'
-		);
 	const saved = await loadProject(characterId, signal);
 	const { rec } = saved;
 	const looks = text(args.appearance) || characterLooks(rec);

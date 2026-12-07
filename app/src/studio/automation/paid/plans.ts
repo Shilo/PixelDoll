@@ -125,7 +125,6 @@ import {
 	MoveAdmissionError,
 	readOnlyDemo,
 	requireSlotIn,
-	UUID_V4,
 	WorkAdmissionError,
 	type Json
 } from '../contract.ts';
@@ -1114,10 +1113,6 @@ async function itemFixOptions(args: Args, chosen: ItemFix) {
 
 export async function equipmentPlan(args: Args): Promise<Planned> {
 	const dryRun = args.dryRun === true;
-	if (!dryRun && !UUID_V4.test(text(args.requestId)))
-		throw new AgentError(
-			'Use a new UUID v4 requestId to pose equipment. Repeat the same ID to recover its receipt.'
-		);
 	const fix = ITEM_FIXES.find((option) => option === args.fix);
 	if (!fix) return equipmentPlanned(args, await prepareEquipmentQuote(args));
 	// A fix shows both choices priced in a dry run, and an ineligible one answers with the other as a correction.

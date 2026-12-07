@@ -1015,10 +1015,6 @@ test('equipment quotes bind remaining saved pose batches and pass the reviewed S
 		warnings: []
 	});
 	expect(await quoteOf(await equipmentPlan(dryRun))).toBe(quote);
-	await expect(equipmentPlan({ ...args, expectedQuote: quote })).rejects.toMatchObject({
-		code: 'invalid',
-		message: expect.stringContaining('requestId')
-	});
 	const request = { ...args, requestId: crypto.randomUUID(), expectedQuote: quote };
 	hat.coverage = coverage.slice(0, -1);
 	const fewer = await equipmentPlan(request);

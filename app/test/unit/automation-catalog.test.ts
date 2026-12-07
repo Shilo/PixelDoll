@@ -7,6 +7,7 @@ import {
 import { EXPORT_ENGINES } from '../../src/lib/store/manifest.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import catalog from '../../src/studio/automation/catalog.json';
+import { UUID_V4_PATTERN } from '../../src/studio/automation/contract.ts';
 import {
 	assertToolSupported,
 	listTools,
@@ -415,4 +416,19 @@ test('desktop picker and assistant budget calls still reach their handlers', asy
 	).resolves.toEqual({ data: 'approval requested' });
 	expect(exportToPicker).toHaveBeenCalledWith(delivery, signal, 'native', 'MCP');
 	expect(requestBudget).toHaveBeenCalledWith(budget, signal, 'chat', 'Assistant');
+});
+
+test('every requestId shares one UUID v4 schema that the handlers check the same way', () => {
+	const ids = catalog.flatMap(({ inputSchema }) => {
+		const id = (inputSchema.properties as Record<string, Record<string, unknown>>).requestId;
+		return id ? [id] : [];
+	});
+	expect(ids.length).toBeGreaterThan(9);
+	for (const id of ids)
+		expect(id).toMatchObject({
+			type: 'string',
+			minLength: 36,
+			maxLength: 36,
+			pattern: UUID_V4_PATTERN
+		});
 });

@@ -184,9 +184,15 @@ type PaidTool = Exclude<keyof typeof paidTools, 'request_budget'>;
 /** Returns the arguments with the quote their dry run reports, as a client would start them. */
 async function quoted<T extends Record<string, unknown>>(tool: PaidTool, args: T) {
 	const { data } = await paidTools[tool]({ ...args, dryRun: true }, signal(), 'quote-reader');
-	return { ...args, expectedQuote: (data as { quote: string }).quote };
+	return {
+		requestId: crypto.randomUUID(),
+		...args,
+		expectedQuote: (data as { quote: string }).quote
+	};
 }
-const start = async (session: string, requestId = 'fixture-1', extra = {}) =>
+/** A fixed UUID v4 per number, so a test can name the request it repeats. */
+const fixtureId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const start = async (session: string, requestId = fixtureId(1), extra = {}) =>
 	paidTools.create_character(
 		await quoted('create_character', { requestId, details: 'A green knight', ...extra }),
 		signal(),
@@ -369,7 +375,7 @@ test('two WebMCP calls from the same tab cannot share a generation approval', as
 	let allowed = true;
 	vi.stubGlobal('sessionStorage', { getItem: () => (allowed ? '1' : null) });
 	const session = 'webmcp:tab-fixture';
-	const first = start(session, 'first');
+	const first = start(session, fixtureId(21));
 	await vi.waitFor(() =>
 		expect(visible).toMatchObject({
 			singleUse: true,
@@ -377,11 +383,11 @@ test('two WebMCP calls from the same tab cannot share a generation approval', as
 			purpose: message('desktop.generationPurpose.character', { character: 'Fixture' })
 		})
 	);
-	await expect(start(session, 'second')).rejects.toMatchObject({ code: 'busy' });
+	await expect(start(session, fixtureId(22))).rejects.toMatchObject({ code: 'busy' });
 	expect(answerApproval(visible!.id, true)).toBe(true);
 	expect(await first).toMatchObject({ data: { started: true, budget: { active: false } } });
 	expect(fixture.start).toHaveBeenCalledOnce();
-	const next = start(session, 'second');
+	const next = start(session, fixtureId(22));
 	await vi.waitFor(() => expect(visible).toMatchObject({ singleUse: true }));
 	allowed = false;
 	expect(answerApproval(visible!.id, true)).toBe(true);
@@ -394,7 +400,7 @@ test('a Move that stops during browser approval refuses before claiming a paid r
 	vi.stubGlobal('sessionStorage', { getItem: () => '1' });
 	const session = 'webmcp:stopped-move';
 	const result = paidTools.add_move(
-		await quoted('add_move', { requestId: 'move-approval', action: 'walk' }),
+		await quoted('add_move', { requestId: fixtureId(11), action: 'walk' }),
 		signal(),
 		session
 	);
@@ -429,7 +435,7 @@ test.each([
 		vi.stubGlobal('document', { modelContext: { registerTool: vi.fn() } });
 		vi.stubGlobal('sessionStorage', { getItem: () => '1' });
 		const session = 'webmcp:late-move-refusal';
-		const args = await quoted('add_move', { requestId: 'late-move-refusal', action: 'walk' });
+		const args = await quoted('add_move', { requestId: fixtureId(12), action: 'walk' });
 		fixture.postInvoked = false;
 		fixture.start.mockRejectedValueOnce(error);
 		const result = paidTools.add_move(args, signal(), session);
@@ -1260,7 +1266,7 @@ describe('desktop paid tools', () => {
 
 	test('failed Move admission refunds the desktop budget and keeps its request ID available', async () => {
 		await approve('client-a', 5);
-		const args = await quoted('add_move', { requestId: 'blocked-move', action: 'walk' });
+		const args = await quoted('add_move', { requestId: fixtureId(13), action: 'walk' });
 		fixture.admit.mockImplementationOnce(() => {
 			throw new MoveAdmissionError('move_review');
 		});
@@ -1277,14 +1283,14 @@ describe('desktop paid tools', () => {
 	});
 
 	test('dry run, unrelated session and a pending or denied budget cannot dispatch', async () => {
-		expect(await start('client-a', 'fixture-1', { dryRun: true })).toMatchObject({
+		expect(await start('client-a', fixtureId(1), { dryRun: true })).toMatchObject({
 			data: {
 				started: false,
 				maxGenerations: 2,
 				modelGuidance: { choice: { id: 'v3' }, approval: expect.stringContaining('budget') }
 			}
 		});
-		expect(await start('webmcp:fixture', 'fixture-1', { dryRun: true })).toMatchObject({
+		expect(await start('webmcp:fixture', fixtureId(1), { dryRun: true })).toMatchObject({
 			data: { modelGuidance: { approval: expect.stringContaining('each paid call') } }
 		});
 		expect(visible).toBeNull();
@@ -1477,25 +1483,30 @@ describe('desktop paid tools', () => {
 		// A retry re-priced after a default change carries a new quote but is still the same request.
 		expect(
 			await paidTools.create_character(
-				{ requestId: 'fixture-1', details: 'A green knight', expectedQuote: 'e'.repeat(64) },
+				{ requestId: fixtureId(1), details: 'A green knight', expectedQuote: 'e'.repeat(64) },
 				signal(),
 				'client-a'
 			)
 		).toMatchObject({ data: { repeated: true, activityId } });
-		await expect(start('client-a', 'fixture-1', { details: 'A blue knight' })).rejects.toThrow(
+		await expect(start('client-a', fixtureId(1), { details: 'A blue knight' })).rejects.toThrow(
 			/bound to different/
 		);
 		await approve('client-b');
-		await expect(start('client-b')).rejects.toThrow(/already has a receipt/);
+		// The same random id and arguments recover the receipt on another connection without buying again.
+		expect(await start('client-b')).toMatchObject({ data: { repeated: true, activityId } });
 		expect((await paidActivity('client-b')).agentWork).toHaveLength(1);
 		expect((await paidActivity('client-b', [activityId])).agentWork).toHaveLength(1);
-		expect((await paidActivity('client-b', [activityId], ['fixture-1'])).agentWork).toHaveLength(1);
+		expect((await paidActivity('client-b', [activityId], [fixtureId(1)])).agentWork).toHaveLength(
+			1
+		);
 		const presented = (await paidActivity('client-b', [activityId], [activityId])).agentWork;
 		expect(presented).toContainEqual(
 			expect.objectContaining({ activityId, kind: 'character', ownedByThisConnection: false })
 		);
 		// A presented activityId reports the outcome, never the replay id or what was asked for.
-		expect(JSON.stringify(presented)).not.toMatch(/fixture-1|requestId|Fixture|quote/);
+		expect(JSON.stringify(presented)).not.toMatch(
+			new RegExp(`${fixtureId(1)}|requestId|Fixture|quote`)
+		);
 		expect((await paidActivity('client-b')).budget).toMatchObject({ remaining: 5 });
 		expect(fixture.start).toHaveBeenCalledTimes(1);
 	});
@@ -1506,28 +1517,25 @@ describe('desktop paid tools', () => {
 		expect(results.map((result) => result.data)).toContainEqual(
 			expect.objectContaining({ repeated: true })
 		);
-		await start('client-a', 'fixture-2');
-		await expect(start('client-a', 'fixture-3')).rejects.toThrow(
+		await start('client-a', fixtureId(2));
+		await expect(start('client-a', fixtureId(3))).rejects.toThrow(
 			/needs up to 2 generations\. The budget has 0 left, short by 2\. Request a budget .* adds to what is left/
 		);
 		expect(fixture.start).toHaveBeenCalledTimes(2);
 	});
 
-	test('omitting a request ID still deduplicates matching arguments across connections', async () => {
+	test('a paid start needs a UUID v4 requestId and never matches another start by its arguments', async () => {
 		await approve();
-		await start('client-a', 'unused', { requestId: undefined });
-		await expect(start('client-a', 'unused', { requestId: undefined })).resolves.toMatchObject({
-			data: { repeated: true, nextAction: expect.stringContaining('new random v4 UUID') }
-		});
-		revokePaidSession('client-a');
-		await approve('client-b');
-		await expect(start('client-b', 'unused', { requestId: undefined })).rejects.toThrow(
-			/already has a receipt.*intentional new work.*requestId/
-		);
-		expect(fixture.start).toHaveBeenCalledTimes(1);
-		const requestId = crypto.randomUUID();
-		await expect(start('client-b', requestId)).resolves.toMatchObject({
-			data: { requestId, started: true }
+		for (const requestId of [undefined, 'fixture-1'])
+			await expect(start('client-a', fixtureId(1), { requestId })).rejects.toMatchObject({
+				code: 'invalid',
+				message: expect.stringContaining('UUID v4')
+			});
+		expect(fixture.start).not.toHaveBeenCalled();
+		await start('client-a', fixtureId(1));
+		// The same arguments under a new id are new work, so the approved budget pays for a second start.
+		await expect(start('client-a', fixtureId(2))).resolves.toMatchObject({
+			data: { requestId: fixtureId(2), started: true }
 		});
 		expect(fixture.start).toHaveBeenCalledTimes(2);
 	});
@@ -1565,7 +1573,7 @@ describe('desktop paid tools', () => {
 			/already has a receipt/
 		);
 		expect((await paidActivity('client-b')).agentWork).toEqual([]);
-		expect(await start('client-b', ` ${requestId} `)).toMatchObject({
+		expect(await start('client-b', requestId.toUpperCase())).toMatchObject({
 			data: {
 				repeated: true,
 				activityId: (data as { activityId: string }).activityId,
@@ -1696,7 +1704,7 @@ describe('desktop paid tools', () => {
 			});
 		});
 		const first = await paidTools.create_item(
-			await quoted('create_item', { requestId: 'hat' }),
+			await quoted('create_item', { requestId: fixtureId(14) }),
 			signal(),
 			'client-a'
 		);
@@ -2110,8 +2118,8 @@ describe('desktop paid tools', () => {
 		['undefined receipt', () => undefined]
 	])('isolates a paid receipt with %s and preserves its claim and jobs', async (_name, damage) => {
 		await approve();
-		const { data: damaged } = await start('client-a', 'damaged');
-		const { data: valid } = await start('client-a', 'valid');
+		const { data: damaged } = await start('client-a', fixtureId(23));
+		const { data: valid } = await start('client-a', fixtureId(24));
 		const { activityId: damagedId } = damaged as { activityId: string };
 		const { activityId: validId } = valid as { activityId: string };
 		await vi.waitFor(async () =>
@@ -2145,7 +2153,7 @@ describe('desktop paid tools', () => {
 
 		await approve();
 		const { remaining } = await paidBudget('client-a');
-		await expect(start('client-a', 'damaged')).rejects.toThrow(/damaged receipt/i);
+		await expect(start('client-a', fixtureId(23))).rejects.toThrow(/damaged receipt/i);
 		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining });
 		expect(fixture.start).toHaveBeenCalledTimes(2);
 	});
@@ -2211,11 +2219,11 @@ describe('desktop paid tools', () => {
 			expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 5 });
 		});
 		fixture.postInvoked = true;
-		await start('client-a', 'fixture-2');
+		await start('client-a', fixtureId(2));
 		await vi.waitFor(async () => {
 			const { agentWork, budget } = await paidActivity('client-a');
 			expect(agentWork).toContainEqual(
-				expect.objectContaining({ requestId: 'fixture-2', outcome: 'stopped' })
+				expect.objectContaining({ requestId: fixtureId(2), outcome: 'stopped' })
 			);
 			expect(budget).toMatchObject({ remaining: 3 });
 		});
@@ -2246,7 +2254,7 @@ describe('desktop paid tools', () => {
 			fixture.jobs = [failedPost(options!.receipt!.activityId, 0.5)];
 			throw new Error('Mock generation failed');
 		});
-		await start('client-a', 'fixture-3');
+		await start('client-a', fixtureId(3));
 		await vi.waitFor(async () =>
 			expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 4.5 })
 		);
@@ -2255,10 +2263,10 @@ describe('desktop paid tools', () => {
 			fixture.jobs = [failedPost(options!.receipt!.activityId, 0)];
 			throw new Error('Mock generation failed');
 		});
-		await start('client-a', 'fixture-4');
+		await start('client-a', fixtureId(4));
 		await vi.waitFor(async () =>
 			expect((await paidActivity('client-a')).agentWork).toContainEqual(
-				expect.objectContaining({ requestId: 'fixture-4', outcome: 'stopped' })
+				expect.objectContaining({ requestId: fixtureId(4), outcome: 'stopped' })
 			)
 		);
 		expect((await paidActivity('client-a')).budget).toMatchObject({ remaining: 2.5 });
@@ -2285,10 +2293,10 @@ describe('desktop paid tools', () => {
 			];
 			throw new Error('Mock generation failed');
 		});
-		await start('client-a', 'fixture-5');
+		await start('client-a', fixtureId(5));
 		const receipt = async () =>
 			(await paidActivity('client-a')).agentWork.find(
-				(row) => (row as { requestId?: string }).requestId === 'fixture-5'
+				(row) => (row as { requestId?: string }).requestId === fixtureId(5)
 			);
 		await vi.waitFor(async () =>
 			expect(await receipt()).toMatchObject({ outcome: 'failed', chargePending: true })

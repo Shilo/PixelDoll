@@ -782,13 +782,7 @@ const startView = async (
 	data: {
 		...publicReceipt(requireReceipt(await refreshReceipt(key, row))),
 		budget: budgetView(scope),
-		repeated: true,
-		...(!row.requestId
-			? {
-					nextAction:
-						'This is the earlier receipt. For intentional new work, use a new random v4 UUID as requestId.'
-				}
-			: {})
+		repeated: true
 	}
 });
 
@@ -878,12 +872,15 @@ function handler(
 		const scope = id && !singleUse ? sessions.get(id) : undefined;
 		// The quote only guards the start, so a re-priced retry of the same request still replays its receipt.
 		const { dryRun, requestId: rawId, expectedQuote: _quote, ...input } = args;
-		const requestId = typeof rawId === 'string' ? rawId.trim() : '';
+		const requestId = typeof rawId === 'string' ? rawId.toLowerCase() : '';
 		const fingerprint = await sha256(stableStringify({ kind, input }));
-		// An omitted id still deduplicates the same arguments across timeouts and process restarts.
-		const key = requestId ? `id:${await sha256(requestId)}` : `auto:${fingerprint}`;
+		const key = `id:${await sha256(requestId)}`;
 		const owner = id ? await sha256(id) : '';
 		if (!dryRun) {
+			if (!UUID_V4.test(requestId))
+				throw new AgentError(
+					"A paid start needs requestId: the UUID v4 its dry run returned. Repeat the same id only to recover this start's lost reply."
+				);
 			if (!id) throw new AgentError('Reconnect this AI app to start work.', 'not_ready');
 			const records = requireReceiptRecords(await readReceipts());
 			if (Object.hasOwn(records, key)) {
@@ -1039,8 +1036,8 @@ function handler(
 			kind,
 			price,
 			activityId: `paid:${crypto.randomUUID()}`,
-			...(requestId ? { requestId } : {}),
-			...(UUID_V4.test(requestId) ? { replayByRequestId: true } : {}),
+			requestId,
+			replayByRequestId: true,
 			characterId: plan.characterId,
 			name: plan.name,
 			targetId: plan.targetId,
