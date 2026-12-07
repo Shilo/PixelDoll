@@ -1,10 +1,22 @@
-// PixelLab library tools for agents. They only read: GET /characters (account) and the public character ZIP (no
-// credentials), never a POST, so nothing here can spend credits. Results carry no token, prompt or remote URL.
+// PixelLab library tools for agents. They only read: GET /characters and each State's equipment export (account), and
+// the public character ZIP (no credentials), never a POST, so nothing here can spend credits. Results carry no token,
+// prompt or remote URL.
 import { app, getKeyRevision } from '../../lib/app.svelte.ts';
 import { ApiError } from '../../lib/pixellab/client.ts';
-import { characterId, downloadCharacter, listCharacters } from '../../lib/pixellab/library.ts';
+import {
+	characterId,
+	downloadCharacter,
+	downloadEquipment,
+	listCharacters
+} from '../../lib/pixellab/library.ts';
 import { clipKind } from '../../lib/runtime/timeline.js';
-import { readCharacterZip, saveImportedCharacter } from '../../lib/store/import.ts';
+import {
+	CharacterImportError,
+	saveImportedCharacter,
+	type CharacterImportState
+} from '../../lib/store/import.ts';
+import { readEquippedCharacter } from '../../lib/store/pixelLabEquipment.ts';
+import { errorText } from '../../lib/message.ts';
 import {
 	doc,
 	duringCharacterEdit,
@@ -62,6 +74,20 @@ function failure(e: unknown, what: string): never {
 				);
 	throw e;
 }
+
+/** The ZIP's States, for standingStateId, moveStateIds and poseStateIds. */
+const statesOf = (states: readonly CharacterImportState[] = [], standing?: string) =>
+	states.slice(0, 50).map((state) => ({
+		id: state.id,
+		name: clip(state.name, 100),
+		...(state.id === standing && { standing: true }),
+		moves: state.animations,
+		...(state.poseCompatible !== undefined && { poseCompatible: state.poseCompatible }),
+		...(state.movesCompatible !== undefined && { movesCompatible: state.movesCompatible })
+	}));
+
+const stateIds = (value: unknown, field: string) =>
+	value === undefined ? undefined : (value as unknown[]).map((id) => pixelLabId(id, field));
 
 export const pixelLabTools: Record<string, ToolHandler> = {
 	async list_pixellab_characters(args, signal) {
@@ -135,11 +161,73 @@ export const pixelLabTools: Record<string, ToolHandler> = {
 			throw e;
 		}
 		checkAbort(signal);
-		const read = await readCharacterZip(bytes, id, 'all', { exclude: [] });
+		// As Studio's PixelLab import: the character's own State stands unless another is chosen, every State's compatible
+		// moves and poses come in by default, and each State the import takes brings its items when PixelLab is connected.
+		const standing =
+			args.standingStateId === undefined ? id : pixelLabId(args.standingStateId, 'standingStateId');
+		const moveIds = stateIds(args.moveStateIds, 'moveStateIds'),
+			poseIds = stateIds(args.poseStateIds, 'poseStateIds');
+		const same = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase();
+		const takes = (state: string) =>
+			same(state)(standing) ||
+			!moveIds ||
+			moveIds.some(same(state)) ||
+			!poseIds ||
+			poseIds.some(same(state));
+		const key = app.key,
+			revision = getKeyRevision(),
+			connected = !!key && !app.keyRejected;
+		let read;
+		try {
+			read = await readEquippedCharacter(
+				bytes,
+				standing,
+				moveIds ?? 'all',
+				poseIds ?? { exclude: [] },
+				connected ? (state) => downloadEquipment(key, state, signal) : undefined,
+				takes,
+				{ aborted: () => signal.aborted }
+			);
+		} catch (e) {
+			checkAbort(signal);
+			if (e instanceof CharacterImportError)
+				throw new AgentError(
+					`${e.message} States: ${JSON.stringify(statesOf(e.states, e.stateId))}`,
+					'invalid'
+				);
+			throw e;
+		}
+		checkAbort(signal);
+		// Another account's items must never come in with this one's import.
+		if (connected && (getKeyRevision() !== revision || app.key !== key))
+			throw new AgentError(
+				'The PixelLab connection changed during the call. Nothing was imported; call again.',
+				'not_ready'
+			);
+		const { result, failure, failures, others } = read;
 		// As the library import: the character comes from PixelLab, so its standing art needs no recheck.
-		if (read.extra.character) delete read.extra.character.verifyStanding;
+		if (result.extra.character) delete result.extra.character.verifyStanding;
+		const missed = [...failures.keys()].filter(takes);
+		const equipment: Json = !connected
+			? {
+					included: false,
+					reason: 'Ask the user to connect PixelLab in PixelDoll to bring its items.'
+				}
+			: failure && !others
+				? { included: false, reason: errorText(failure).slice(0, 320) }
+				: others || missed.length
+					? {
+							included: true,
+							leftOutStates: others
+								? 'every State but the standing one'
+								: missed.map(
+										(state) => result.states?.find((entry) => same(entry.id)(state))?.name ?? state
+									),
+							reason: errorText(failure ?? failures.get(missed[0])).slice(0, 320)
+						}
+					: { included: true };
 		const { imported, leftOutClips } = await withDirections(
-			read,
+			result,
 			args.directions as DirectionName[] | undefined,
 			args.mirrored as DirectionName[] | undefined
 		);
@@ -147,24 +235,24 @@ export const pixelLabTools: Record<string, ToolHandler> = {
 			typeof args.name === 'string' && args.name.trim()
 				? args.name
 				: imported.project.manifest.name.slice(0, 60);
-		checkAbort(signal);
-		// Always a new character: saveImportedCharacter never overwrites a saved one.
-		const savedId = await saveImportedCharacter(imported, name, () => checkAbort(signal));
-		const libraryRefreshed = await refreshProjects();
 		const m = imported.project.manifest;
-		const data: Json = {
+		const summary: Record<string, Json> = {
 			request: NO_POST,
-			characterId: savedId,
-			libraryRefreshed,
 			name: name.trim(),
-			opened: false,
+			states: statesOf(result.states, result.stateId),
+			equipment,
 			...describeDirections(m.rig.directions),
 			...(leftOutClips.length && { leftOutClips }),
 			moves: m.rig.animations.filter((a) => clipKind(a) === 'move').length,
 			items: m.items.filter((item) => item.slot !== 'body').length,
 			warnings: imported.warnings.slice(0, 5).map((w) => clip(w, 300))
 		};
-		return { data };
+		if (args.dryRun === true) return { data: { ...summary, saved: false } };
+		checkAbort(signal);
+		// Always a new character: saveImportedCharacter never overwrites a saved one.
+		const savedId = await saveImportedCharacter(imported, name, () => checkAbort(signal));
+		const libraryRefreshed = await refreshProjects();
+		return { data: { characterId: savedId, libraryRefreshed, opened: false, ...summary } };
 	},
 
 	async link_pixellab_character(args, signal): Promise<ToolResult> {

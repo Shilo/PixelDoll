@@ -47,6 +47,7 @@ import {
 	writeTrait
 } from '../../characterConfig.ts';
 import { clipNameId } from '../../clipName.ts';
+import { importedMotionOffer } from '../../importedMotion.ts';
 import {
 	bodyMoveIssue,
 	itemMoveOffer,
@@ -70,6 +71,7 @@ import { itemRoute, newItemSpec, standingCoverage, type NewItemInput } from '../
 import {
 	defaultMoveFrameCount,
 	moveFrameCounts,
+	type MoveFrameReferences,
 	moveTemplatePrompt,
 	templateLoops,
 	type MoveAnimationModel
@@ -186,13 +188,8 @@ const warningsOf = (warnings: PreflightWarning[]) =>
 export const changed = () =>
 	new AgentError('The character or price changed. Review a new dry run.', 'busy');
 
-/** The one reference.png of an approved intake ZIP, checked against its checksum and size before it is decoded. `limit`:
- *  the largest PNG side the model takes, when it has one. */
-export async function referenceZipFile(
-	input: unknown,
-	limit: number | undefined,
-	signal: AbortSignal
-) {
+/** The files of an approved intake ZIP, checked against its checksum before it is unzipped. */
+async function intakeZipEntries(input: unknown, signal: AbortSignal) {
 	const { fileName, archiveSha256 } = input as { fileName: string; archiveSha256: string };
 	if (!/^[0-9a-f]{64}$/.test(archiveSha256))
 		throw new AgentError('archiveSha256 must be a 64-character lowercase hexadecimal checksum.');
@@ -201,12 +198,19 @@ export async function referenceZipFile(
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	checkAbort(signal);
 	if ((await sha256(bytes)) !== archiveSha256)
-		throw new AgentError(
-			'The reference ZIP changed. Check the file and its checksum.',
-			'not_ready'
-		);
+		throw new AgentError('The ZIP changed. Check the file and its checksum.', 'not_ready');
 	checkAbort(signal);
-	const entries = await unzip(bytes);
+	return unzip(bytes);
+}
+
+/** The one reference.png of an approved intake ZIP, checked against its checksum and size before it is decoded. `limit`:
+ *  the largest PNG side the model takes, when it has one. */
+export async function referenceZipFile(
+	input: unknown,
+	limit: number | undefined,
+	signal: AbortSignal
+) {
+	const entries = await intakeZipEntries(input, signal);
 	const png = entries.get('reference.png');
 	if (entries.size !== 1 || !png)
 		throw new AgentError('The ZIP must contain one file named reference.png at its root.');
@@ -218,6 +222,45 @@ export async function referenceZipFile(
 		throw new AgentError(`Use a valid reference PNG no larger than ${limit} × ${limit} px.`);
 	checkAbort(signal);
 	return new File([png as Uint8Array<ArrayBuffer>], 'reference.png', { type: 'image/png' });
+}
+
+/** add_move frameZip: Studio's start and end frames "from device", as start/<direction>.png and end/<direction>.png in
+ *  an approved intake ZIP. Each is checked as Studio checks a picked frame: a PNG of the exact frame size with visible art
+ *  and transparency. */
+export async function moveFrameZip(
+	input: unknown,
+	manifest: Manifest,
+	dirs: readonly DirectionName[],
+	signal: AbortSignal
+): Promise<MoveFrameReferences> {
+	const entries = await intakeZipEntries(input, signal);
+	const frames: MoveFrameReferences = {};
+	for (const [path, png] of entries) {
+		const [, kind, direction] = /^(start|end)\/([a-z-]+)\.png$/.exec(path) ?? [];
+		const dir = dirs.find((candidate) => candidate === direction);
+		if (!kind || !dir)
+			throw new AgentError(
+				`${path}: name each frame start/<direction>.png or end/<direction>.png for a direction this Move draws (${dirs.join(', ')}).`
+			);
+		let picked;
+		try {
+			picked = await readReference(
+				new File([png as Uint8Array<ArrayBuffer>], path, { type: 'image/png' }),
+				{ width: manifest.rig.cell.w, height: manifest.rig.cell.h },
+				false,
+				true
+			);
+		} catch (error) {
+			if (!(error instanceof LocalizedError)) throw error;
+			throw new AgentError(`${path}: ${error.message}`);
+		}
+		checkAbort(signal);
+		const { width, height, base64 } = picked;
+		frames[dir] = { ...frames[dir], [kind]: { width, height, base64 } };
+	}
+	if (!Object.keys(frames).length)
+		throw new AgentError('The frame ZIP has no start/<direction>.png or end/<direction>.png.');
+	return frames;
 }
 
 /** reference.png from a ZIP in the approved intake folder, fitted to `fit` as Studio's reference picker does. */
@@ -731,6 +774,12 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			'Choose a saved source clip and an available cell from inspect_character.'
 		);
 	}
+	const frameImages =
+		args.frameZip === undefined
+			? undefined
+			: await moveFrameZip(args.frameZip, manifest, dirs, signal);
+	const startImages = Object.values(frameImages ?? {}).some((frames) => frames?.start);
+	const endImages = Object.values(frameImages ?? {}).some((frames) => frames?.end);
 	const preferences = openingCreationSettings('moves');
 	const looping =
 		typeof args.loop === 'boolean'
@@ -768,6 +817,7 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	const linkedFor = (option: MoveAnimationModel) =>
 		option === 'skeleton-v3' &&
 		!startFrom &&
+		!startImages &&
 		manifest.rig.sideFacingAngle !== 22.5 &&
 		(!isAuthoredAction(motionAction) || Object.hasOwn(MOVE_TEMPLATES, motionAction))
 			? rec.character
@@ -812,7 +862,16 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			animation: {
 				model: option,
 				loop: looping,
-				...(frames !== undefined ? { frameCount: frames } : {})
+				...(frames !== undefined ? { frameCount: frames } : {}),
+				// As Studio's form: Skeleton V3 takes no end frame (end frames make it ineligible below).
+				...(frameImages && {
+					references: Object.fromEntries(
+						Object.entries(frameImages).map(([dir, { start, end } = {}]) => [
+							dir,
+							{ ...(start && { start }), ...(end && option !== 'skeleton-v3' && { end }) }
+						])
+					)
+				})
 			},
 			motionSource: optionAccess?.source ?? 'standalone',
 			startFrom,
@@ -842,19 +901,23 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			? `${name} supports ${counts.join(', ')} frames on this ${canvas} px canvas.`
 			: `${name} cannot animate this ${canvas} px canvas.`;
 		const issue =
-			frames !== undefined && keptFrames !== undefined && frames !== keptFrames
+			endImages && option === 'skeleton-v3'
 				? new AgentError(
-						`A partial redraw keeps the saved ${keptFrames} frames. Omit frames or pass ${keptFrames}.`
+						`${name} takes no end frame. Choose pixminimax or v3, or leave end frames out of frameZip.`
 					)
-				: frames !== undefined && !counts.includes(frames)
+				: frames !== undefined && keptFrames !== undefined && frames !== keptFrames
 					? new AgentError(
-							keptFrames === undefined
-								? supported
-								: `${name} cannot keep this Move's ${keptFrames} frames in a partial redraw. ${supported}`
+							`A partial redraw keeps the saved ${keptFrames} frames. Omit frames or pass ${keptFrames}.`
 						)
-					: (bodyMoveIssue(manifest, spec) ??
-						partialMoveTemplateIssue(manifest, spec, dirs) ??
-						partialMoveFrameIssue(manifest, spec, dirs.length));
+					: frames !== undefined && !counts.includes(frames)
+						? new AgentError(
+								keptFrames === undefined
+									? supported
+									: `${name} cannot keep this Move's ${keptFrames} frames in a partial redraw. ${supported}`
+							)
+						: (bodyMoveIssue(manifest, spec) ??
+							partialMoveTemplateIssue(manifest, spec, dirs) ??
+							partialMoveFrameIssue(manifest, spec, dirs.length));
 		return { option, frames, spec, issue, quote: issue ? undefined : moveEstimate(manifest, spec) };
 	};
 	const chosen = evaluate(model, chosenFrames);
@@ -992,12 +1055,18 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		throw new AgentError('The character is missing usable starting frames.', 'needs_user');
 	const preflight = movePreflightWarnings(project, spec);
 	spec.acceptedWarnings = preflight.map(({ id }) => id);
+	if (startImages && model === 'skeleton-v3')
+		preflight.push(
+			new PreflightWarning(
+				'custom-start',
+				'Generating adds a paid pose check per custom start. The move may jump from this frame, and equipment may not line up.',
+				'moveSheet.customStartWarning'
+			)
+		);
 	const stranded = redraw ? strandedItems(manifest, id, dirs) : [];
 	const named = prompt ? itemsNamedIn(manifest, prompt) : [];
 	const warnings = [
-		...warningsOf(preflight).map((warning) =>
-			warning.id === 'frame-room-move' ? { ...warning, text: frameRoomText(warning.text) } : warning
-		),
+		...moveWarnings(preflight),
 		...(named.length
 			? [
 					{
@@ -1018,7 +1087,6 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	const quote = chosen.quote!;
 	const maximum = Math.ceil(quote.gens);
 	const minimumTier = moveMinimumTier(manifest, spec);
-	const version = moveRigVersion(rec);
 	const price: Record<string, Json> = {
 		moveId: id,
 		model,
@@ -1047,6 +1115,12 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 		price.startFrom = { clip: selectedSource.clip, cell: selectedSource.cell };
 		price.startingJointChecks = spec.approvedStartChecks ?? [];
 	}
+	const references = Object.entries(spec.animation?.references ?? {});
+	if (references.length)
+		price.frameImages = {
+			start: references.flatMap(([dir, frames]) => (frames?.start ? [dir] : [])),
+			end: references.flatMap(([dir, frames]) => (frames?.end ? [dir] : []))
+		};
 	const moveMotionModel =
 		model === 'skeleton-v3' && !fixedPoses(spec)
 			? moveTemplate(spec)
@@ -1067,11 +1141,10 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 	return {
 		...guidance,
 		unacceptedWarnings: warnings.length > 0 && args.acceptWarnings !== true,
-		plan: {
-			kind: 'move',
+		plan: bodyMovePlan({
 			characterId,
-			moveId: id,
-			name: id,
+			rec,
+			spec,
 			purpose: message(
 				redraw ? 'desktop.generationPurpose.redrawMove' : 'desktop.generationPurpose.addMove',
 				{ character: manifest.name, move: moveName(id, manifest.rig.animations) }
@@ -1080,32 +1153,143 @@ export async function movePlan(args: Args, signal: AbortSignal): Promise<Planned
 			checks: quote.checks,
 			tier: minimumTier,
 			price,
-			binding: { characterId, version, spec: { ...spec, seed: null } },
-			admit: requireMoveWorkAvailable,
-			moveSpecs: (activityScope) => [{ ...spec, activityScope }],
-			async start({ receipt }) {
-				const now = await db.get<StoredProject>('projects', characterId);
-				requireMoveWorkAvailable();
-				if (
-					!now ||
-					moveRigVersion(now) !== version ||
-					now.character?.verifyStanding !== rec.character?.verifyStanding ||
-					(selectedSource &&
-						startFrom &&
-						!moveSourceMatches(now.manifest, startFrom, dirs, now.bodyFitting)) ||
-					moveLooks(now) !== moveLooks(rec) ||
-					Object.hasOwn(now.moveReviews ?? {}, id) ||
-					pendingMoves(characterId).some((move) => move.id === id)
-				)
-					throw changed();
-				await startMove(
-					characterId,
-					{ ...spec, activityScope: receipt.activityId },
-					false,
-					requireMoveWorkAvailable
-				);
-			}
+			sourceChanged: (now) =>
+				!!selectedSource &&
+				!!startFrom &&
+				!moveSourceMatches(now.manifest, startFrom, dirs, now.bodyFitting)
+		})
+	};
+}
+
+/** A body Move's paid start, as Studio's Add a move queues it: rechecked against the saved character first. */
+function bodyMovePlan({
+	characterId,
+	rec,
+	spec,
+	sourceChanged,
+	...priced
+}: Pick<Plan, 'characterId' | 'purpose' | 'maximum' | 'checks' | 'tier' | 'price'> & {
+	rec: StoredProject;
+	spec: MoveSpec;
+	sourceChanged?: (now: StoredProject) => boolean;
+}): Plan {
+	const id = spec.id;
+	const version = moveRigVersion(rec);
+	return {
+		...priced,
+		kind: 'move',
+		characterId,
+		moveId: id,
+		name: id,
+		binding: { characterId, version, spec: { ...spec, seed: null } },
+		admit: requireMoveWorkAvailable,
+		moveSpecs: (activityScope) => [{ ...spec, activityScope }],
+		async start({ receipt }) {
+			const now = await db.get<StoredProject>('projects', characterId);
+			requireMoveWorkAvailable();
+			if (
+				!now ||
+				moveRigVersion(now) !== version ||
+				now.character?.verifyStanding !== rec.character?.verifyStanding ||
+				sourceChanged?.(now) ||
+				moveLooks(now) !== moveLooks(rec) ||
+				Object.hasOwn(now.moveReviews ?? {}, id) ||
+				pendingMoves(characterId).some((move) => move.id === id)
+			)
+				throw changed();
+			await startMove(
+				characterId,
+				{ ...spec, activityScope: receipt.activityId },
+				false,
+				requireMoveWorkAvailable
+			);
 		}
+	};
+}
+
+/** add_move importedMotion: Import's "Use motion", the ordinary Add a move request built from another body's imported
+ *  poses (importedMotion.ts). Desktop only: it reads the ZIP plan_import planned from the approved intake folder. */
+export async function importedMotionPlan(args: Args, signal: AbortSignal): Promise<Planned> {
+	const mixed = [
+		'action',
+		'prompt',
+		'redraw',
+		'name',
+		'startFrom',
+		'directions',
+		'loop',
+		'model',
+		'frames',
+		'itemIds',
+		'frameZip'
+	].filter((field) => args[field] !== undefined);
+	if (mixed.length)
+		throw new AgentError(
+			`importedMotion takes the imported Move's poses, name and loop; omit ${mixed.join(', ')}.`
+		);
+	const { isDesktop } = await import('../../../desktop/native.ts');
+	if (!isDesktop())
+		throw new AgentError('importedMotion requires the PixelDoll desktop app.', 'unsupported');
+	const { id: characterId, project } = await characterTarget(args);
+	const motion = args.importedMotion as { fileName: string; archiveSha256: string; clipId: string };
+	if (!/^[0-9a-f]{64}$/.test(motion.archiveSha256))
+		throw new AgentError('archiveSha256 must be a 64-character lowercase hexadecimal checksum.');
+	const { importedMotionRow } = await import('../assetImport.ts');
+	const { rec, row, clips } = await importedMotionRow({ characterId, ...motion }, signal);
+	const manifest = rec.manifest;
+	const offer = importedMotionOffer(manifest, row, clips, project);
+	if (!offer) throw new AgentError('This Move has no poses to redraw.', 'invalid');
+	if (offer.missing)
+		throw new AgentError(
+			`The character has no starting view facing ${offer.missing.join(', ')}. Draw those directions first.`,
+			'invalid'
+		);
+	const { spec, warnings } = offer;
+	const moveId = spec.id;
+	const maximum = Math.ceil(offer.gens);
+	const fit = {
+		job: `${offer.frames} frames in ${spec.approvedDirs!.length} directions on the imported ${row.id} poses`,
+		source: 'importedMotion',
+		frames: offer.frames,
+		directions: spec.approvedDirs!,
+		canvas: manifest.rig.cell.w
+	};
+	return {
+		modelSelection: modelSelection({
+			eligible: true,
+			steps: [
+				...(spec.approvedStartChecks?.length
+					? [{ model: 'Estimate Skeleton', role: 'Measures joints in the starting artwork.' }]
+					: []),
+				{ model: MODEL_NAMES.skeletonV3, role: 'Renders the body on the imported poses.' },
+				{ model: 'Estimate Skeleton', role: 'Measures output joints.' }
+			],
+			defaultSource: 'importedMotion',
+			fit
+		}),
+		unacceptedWarnings: warnings.length > 0 && args.acceptWarnings !== true,
+		plan: bodyMovePlan({
+			characterId,
+			rec,
+			spec,
+			purpose: message('desktop.generationPurpose.addMove', {
+				character: manifest.name,
+				move: row.targetName ?? moveId
+			}),
+			maximum,
+			checks: offer.checks,
+			tier: offer.tier,
+			price: {
+				moveId,
+				model: 'skeleton-v3',
+				frames: offer.frames,
+				directions: spec.approvedDirs!,
+				generations: maximum,
+				minimumTier: offer.tier,
+				warnings: moveWarnings(warnings),
+				importedMotion: { fileName: motion.fileName, clipId: row.id }
+			}
+		})
 	};
 }
 
@@ -1135,6 +1319,10 @@ function itemsNamedIn(manifest: Manifest, prompt: string) {
 /** Studio's frame-room warning names its Make room button; an AI app has the same free change as a tool. */
 const frameRoomText = (text: string) =>
 	`${text} Make room with make_frame_room (free, no generations, undoable), then price this move again.`;
+const moveWarnings = (warnings: PreflightWarning[]) =>
+	warningsOf(warnings).map((warning) =>
+		warning.id === 'frame-room-move' ? { ...warning, text: frameRoomText(warning.text) } : warning
+	);
 
 /** The fix an equipment request asks for, if any. Mirrored facings are fixed through the drawn view they mirror, as in
  *  Studio, so `directions` here are always drawn views. */

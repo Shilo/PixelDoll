@@ -126,7 +126,8 @@ export type DefaultSource =
 	| 'sourceFallback'
 	| 'automatic'
 	| 'characterDefault'
-	| 'appearance';
+	| 'appearance'
+	| 'importedMotion';
 const defaultReasons: Record<DefaultSource, string> = {
 	explicit: 'The request chose this model.',
 	settings: 'The default from Studio Settings for Moves (Skeleton V3 unless the user changed it).',
@@ -139,7 +140,8 @@ const defaultReasons: Record<DefaultSource, string> = {
 	characterDefault:
 		'V3 is the default: it keeps the character looking the same from every angle, which moves, items and the skeleton rig rely on.',
 	appearance:
-		'Studio’s default for edited copies: Pro, the only model that also takes a reference image.'
+		'Studio’s default for edited copies: Pro, the only model that also takes a reference image.',
+	importedMotion: 'Studio’s Use motion draws the body on the imported poses with Skeleton V3.'
 };
 
 export type ModelSelectionInput = {

@@ -8,10 +8,6 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: ['state', 'appearance']
 	},
 	{
-		text: 'Redrawing this character in another body’s imported Move (plan_import action motion, paid) is only in Studio.',
-		kinds: ['move']
-	},
-	{
 		text: 'Controlling the character live in Play is only in Studio. render_frames playRole and mounted show what Play plays.',
 		kinds: []
 	},

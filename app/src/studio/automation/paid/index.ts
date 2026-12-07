@@ -81,6 +81,7 @@ import {
 	characterPlan,
 	equipmentPlan,
 	itemPlan,
+	importedMotionPlan,
 	movePlan,
 	type Plan,
 	type Planned
@@ -1998,7 +1999,15 @@ async function reviewStoppedEquipment(
 	const priced = [...new Set(receipt.price.directions as DirectionName[])];
 	if (args.direction !== undefined && !priced.some((dir) => dir === args.direction))
 		throw new AgentError('Choose a facing priced by this equipment run.', 'not_found');
-	const directions = priced.filter((dir) => args.direction === undefined || dir === args.direction);
+	// Several items posed in one start: each with the facings priced for it.
+	const fitted = (receipt.price.items as
+		{ itemId: string; directions: DirectionName[] }[] | undefined) ?? [
+		{ itemId: targetId ?? '', directions: priced }
+	];
+	const chosen =
+		args.itemId === undefined ? undefined : fitted.find(({ itemId }) => itemId === args.itemId);
+	if (args.itemId !== undefined && !chosen)
+		throw new AgentError('Choose an itemId this equipment run posed.', 'not_found');
 	const record = await db.get<StoredProject>('projects', characterId);
 	checkAbort(signal);
 	const jobs = queue.snapshot().jobs.filter((job) => job.activityScope === activityId);
@@ -2014,89 +2023,134 @@ async function reviewStoppedEquipment(
 		throw new AgentError('No stopped equipment run is ready. Check get_activity.', 'not_ready');
 	const submitted = jobs.filter((job) => job.method === 'POST');
 	const manifest = record?.manifest;
-	const item =
-		manifest &&
-		manifest.items.find((item) => item.id === targetId && item.id !== manifest.rig.baseItem);
 	const completedPosts = submitted.filter((job) => job.state === 'done');
-	const withSavedItemProvenance = completedPosts.filter((job) =>
-		item?.provenance.some((source) => provenanceRecorded([job], source))
-	).length;
 	const clip = manifest?.rig.animations.find((clip) => clip.id === moveId);
-	const unavailable =
-		!targetId || !moveId
-			? 'The receipt does not identify an item and Move.'
-			: !manifest
-				? 'The saved character is unavailable.'
-				: !item
-					? 'The saved item is unavailable.'
-					: !clip
-						? 'The saved Move is unavailable.'
-						: null;
-	const edited = manifest && item && clip ? editedFrames(manifest, item, clip.id) : undefined;
+	/** One posed item's saved frames on the run's Move, by facing. */
+	const itemReview = (itemId: string, itemDirections: readonly DirectionName[]) => {
+		const item =
+			manifest &&
+			manifest.items.find((item) => item.id === itemId && item.id !== manifest.rig.baseItem);
+		const withSavedItemProvenance = completedPosts.filter((job) =>
+			item?.provenance.some((source) => provenanceRecorded([job], source))
+		).length;
+		const unavailable =
+			!itemId || !moveId
+				? 'The receipt does not identify an item and Move.'
+				: !manifest
+					? 'The saved character is unavailable.'
+					: !item
+						? 'The saved item is unavailable.'
+						: !clip
+							? 'The saved Move is unavailable.'
+							: null;
+		const edited = manifest && item && clip ? editedFrames(manifest, item, clip.id) : undefined;
+		const directions = itemDirections.filter(
+			(dir) => args.direction === undefined || dir === args.direction
+		);
+		const savedCoverage = directions.map((direction) => {
+			const facing = manifest?.rig.directions.find(({ id }) => id === direction);
+			if (!manifest || !item || !clip || !facing) return { direction, coverage: null };
+			const { id, cells } = clip;
+			const complete = hasCompleteCells(manifest, item, id, direction);
+			const missing = new Set(complete ? [] : missingFrames(manifest, item, id, direction));
+			const storedCells = item.layers.reduce(
+				(count, { cells: layers }) => {
+					const rows = layers?.[id];
+					const row = rows?.[direction] ?? (facing.mirrorOf && rows?.[facing.mirrorOf]);
+					return Math.min(count, row?.length ?? 0);
+				},
+				item.layers.length ? cells : 0
+			);
+			let verified = 0;
+			for (let frame = 0; frame < cells; frame++) {
+				if (frame >= storedCells) missing.add(frame);
+				const key: CellKey = `${id}/${direction}/${frame}`;
+				if (missing.has(frame) || edited?.has(`${direction}/${frame}`)) continue;
+				// Regeneration appends provenance. The per-frame QA link selects the current source.
+				const index = item.qa?.cells[key]?.provenance;
+				const source = index === undefined ? undefined : item.provenance[index];
+				if (
+					source &&
+					!source.replaced &&
+					source.produced.includes(key) &&
+					provenanceRecorded(submitted, source)
+				)
+					verified++;
+			}
+			return {
+				direction,
+				coverage: {
+					frameCount: cells,
+					complete,
+					...(!complete && !missing.size && { inconsistentLayerRows: true }),
+					verifiedFrames: verified,
+					unverifiedSavedFrames: cells - missing.size - verified,
+					missingFrames: missing.size
+				}
+			};
+		});
+		return { unavailable, withSavedItemProvenance, savedCoverage };
+	};
+	const common = {
+		characterId,
+		activityId,
+		moveId: moveId ?? null,
+		outcome,
+		reportedGenerations:
+			submitted.length || receipt.reportedGenerations !== undefined
+				? (current.reportedGenerations ?? null)
+				: null,
+		mayHaveUnknownCharge:
+			submitted.length || receipt.mayHaveUnknownCharge !== undefined
+				? (current.mayHaveUnknownCharge ?? null)
+				: null
+	};
+	const provenanceNote =
+		'Counts cover retained POST records in this activity, including matches to replaced item sources. Use them only to compare those records with saved item provenance. Pixel coverage, output validity, recoverability, exact price, and spending approval require separate evidence. Counts can change with cleanup, and original cached results may disappear after dismissal.';
+	if (!chosen && fitted.length > 1) {
+		const items = fitted.map(({ itemId, directions }) => {
+			const { unavailable, withSavedItemProvenance, savedCoverage } = itemReview(
+				itemId,
+				directions
+			);
+			const total = (field: 'verifiedFrames' | 'unverifiedSavedFrames' | 'missingFrames') =>
+				savedCoverage.reduce((sum, { coverage }) => sum + (coverage?.[field] ?? 0), 0);
+			return {
+				itemId,
+				unavailable,
+				directions: savedCoverage.map(({ direction }) => direction),
+				complete: savedCoverage.every(({ coverage }) => coverage?.complete),
+				verifiedFrames: total('verifiedFrames'),
+				unverifiedSavedFrames: total('unverifiedSavedFrames'),
+				missingFrames: total('missingFrames'),
+				postsWithSavedItemProvenance: withSavedItemProvenance
+			};
+		});
+		return {
+			data: {
+				...common,
+				retainedCompletedPosts: completedPosts.length,
+				items,
+				note: provenanceNote,
+				nextAction:
+					'Pass itemId for one item’s coverage by facing. Use inspect_item or render_frames to see the saved artwork.'
+			}
+		};
+	}
+	const { itemId, directions } = chosen ?? fitted[0];
+	const { unavailable, withSavedItemProvenance, savedCoverage } = itemReview(itemId, directions);
 	return {
 		data: {
-			characterId,
-			activityId,
-			itemId: targetId ?? null,
-			moveId: moveId ?? null,
-			outcome,
-			reportedGenerations:
-				submitted.length || receipt.reportedGenerations !== undefined
-					? (current.reportedGenerations ?? null)
-					: null,
-			mayHaveUnknownCharge:
-				submitted.length || receipt.mayHaveUnknownCharge !== undefined
-					? (current.mayHaveUnknownCharge ?? null)
-					: null,
+			...common,
+			itemId: itemId || null,
 			unavailable,
 			retainedCompletedPosts: {
 				total: completedPosts.length,
 				withSavedItemProvenance,
 				withoutMatchingSavedItemProvenance: completedPosts.length - withSavedItemProvenance,
-				note: 'Counts cover retained POST records in this activity, including matches to replaced item sources. Use them only to compare those records with saved item provenance. Pixel coverage, output validity, recoverability, exact price, and spending approval require separate evidence. Counts can change with cleanup, and original cached results may disappear after dismissal.'
+				note: provenanceNote
 			},
-			savedCoverage: directions.map((direction) => {
-				const facing = manifest?.rig.directions.find(({ id }) => id === direction);
-				if (!manifest || !item || !clip || !facing) return { direction, coverage: null };
-				const { id, cells } = clip;
-				const complete = hasCompleteCells(manifest, item, id, direction);
-				const missing = new Set(complete ? [] : missingFrames(manifest, item, id, direction));
-				const storedCells = item.layers.reduce(
-					(count, { cells: layers }) => {
-						const rows = layers?.[id];
-						const row = rows?.[direction] ?? (facing.mirrorOf && rows?.[facing.mirrorOf]);
-						return Math.min(count, row?.length ?? 0);
-					},
-					item.layers.length ? cells : 0
-				);
-				let verified = 0;
-				for (let frame = 0; frame < cells; frame++) {
-					if (frame >= storedCells) missing.add(frame);
-					const key: CellKey = `${id}/${direction}/${frame}`;
-					if (missing.has(frame) || edited?.has(`${direction}/${frame}`)) continue;
-					// Regeneration appends provenance. The per-frame QA link selects the current source.
-					const index = item.qa?.cells[key]?.provenance;
-					const source = index === undefined ? undefined : item.provenance[index];
-					if (
-						source &&
-						!source.replaced &&
-						source.produced.includes(key) &&
-						provenanceRecorded(submitted, source)
-					)
-						verified++;
-				}
-				return {
-					direction,
-					coverage: {
-						frameCount: cells,
-						complete,
-						...(!complete && !missing.size && { inconsistentLayerRows: true }),
-						verifiedFrames: verified,
-						unverifiedSavedFrames: cells - missing.size - verified,
-						missingFrames: missing.size
-					}
-				};
-			}),
+			savedCoverage,
 			nextAction: unavailable
 				? 'Check the saved character and item in Studio. Use get_activity for this run.'
 				: 'Use inspect_item for this item and Move, or render_frames to see the saved outfit. Saved frames with unverified origin may include work from this run.'
@@ -2214,7 +2268,9 @@ export const paidTools = {
 	request_operation_control: requestOperationControl,
 	create_character: handler('character', characterPlan),
 	create_item: handler('item', itemPlan),
-	add_move: handler('move', movePlan),
+	add_move: handler('move', (args, signal) =>
+		args.importedMotion === undefined ? movePlan(args, signal) : importedMotionPlan(args, signal)
+	),
 	pose_equipment: handler('equipment', equipmentPlan),
 	setup_character_rig: handler('setup', async (args, signal) =>
 		(await import('./setupPlan.ts')).setupRigPlan(args, signal)

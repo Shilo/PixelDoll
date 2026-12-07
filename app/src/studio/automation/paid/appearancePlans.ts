@@ -44,7 +44,8 @@ const REFERENCE_FIT = { width: 512, height: 512 };
 
 const target = (args: Args): AppearanceTarget => ({
 	projectId: text(args.characterId),
-	...(text(args.itemId) && { itemId: text(args.itemId) })
+	...(text(args.itemId) && { itemId: text(args.itemId) }),
+	...(text(args.sourceClipId) && { clip: text(args.sourceClipId) })
 });
 
 /** Studio's refusals as agent errors: none of them depends on the model. */
@@ -111,6 +112,14 @@ export async function appearancePlan(args: Args, signal: AbortSignal): Promise<P
 			'This has no artwork Studio can edit: choose the body or a saved, accepted item drawn for this body.',
 			'unsupported'
 		);
+	const sourceClipId = text(args.sourceClipId);
+	if (sourceClipId && source.clip !== sourceClipId)
+		throw rec.manifest.rig.animations.some(({ id }) => id === sourceClipId)
+			? new AgentError(
+					`${sourceClipId} has no ${source.item ? 'frames of this item' : 'body view in every drawn direction'} to edit. Choose another Move or State, or omit sourceClipId.`,
+					'invalid'
+				)
+			: new AgentError(`No Move or State "${sourceClipId}" on this character.`, 'not_found');
 	const item = !!source.item;
 	const choice = CHOICES.find(
 		(option) => option === (args.choice ?? (item ? 'custom' : 'underwear'))

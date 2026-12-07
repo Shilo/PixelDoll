@@ -2466,6 +2466,82 @@ describe('desktop paid tools', () => {
 		expect(fixture.cancelQueuedScope).not.toHaveBeenCalled();
 	});
 
+	test('stopped equipment review reports each posed item, and one item by itemId', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const { data } = await paidTools.pose_equipment(
+			await quoted('pose_equipment', { itemIds: ['hat', 'cape'], moveId: 'walk' }),
+			signal(),
+			'client-a'
+		);
+		const { activityId } = data as { activityId: string };
+		const args = { characterId: 'rig-fixture', activityId };
+		finish();
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a', [activityId])).agentWork).toContainEqual(
+				expect.objectContaining({ activityId, outcome: 'stopped' })
+			)
+		);
+		fixture.records.set('rig-fixture', {
+			manifest: {
+				rig: {
+					baseItem: 'body',
+					directions: [{ id: 'south' }],
+					animations: [{ id: 'walk', cells: 2 }]
+				},
+				items: [
+					{
+						id: 'hat',
+						coverage: ['walk/south/0', 'walk/south/1'],
+						layers: [{ cells: { walk: { south: [null, null] } } }],
+						qa: { cells: { 'walk/south/0': { provenance: 0 } } },
+						provenance: [
+							{ requestHash: 'sha256:fixture-hash', jobId: 'scope-job', produced: ['walk/south/0'] }
+						]
+					},
+					{ id: 'cape', coverage: [], layers: [{ cells: {} }], provenance: [] }
+				]
+			}
+		});
+		fixture.jobs = [
+			{
+				activityScope: activityId,
+				requestHash: 'fixture-hash',
+				method: 'POST',
+				state: 'done',
+				jobs: [{ id: 'scope-job' }],
+				gens: 1
+			} as JobRec
+		];
+		const review = (extra = {}) =>
+			paidTools.review_stopped_move({ ...args, ...extra }, signal(), 'client-a');
+		const { data: all } = await review();
+		expect(all).toMatchObject({
+			moveId: 'walk',
+			retainedCompletedPosts: 1,
+			items: [
+				{
+					itemId: 'hat',
+					complete: true,
+					verifiedFrames: 1,
+					unverifiedSavedFrames: 1,
+					missingFrames: 0,
+					postsWithSavedItemProvenance: 1
+				},
+				{ itemId: 'cape', complete: false, verifiedFrames: 0, missingFrames: 2 }
+			]
+		});
+		expect(all).not.toHaveProperty('savedCoverage');
+		const { data: cape } = await review({ itemId: 'cape' });
+		expect(cape).toMatchObject({
+			itemId: 'cape',
+			retainedCompletedPosts: { total: 1, withSavedItemProvenance: 0 },
+			savedCoverage: [{ direction: 'south', coverage: { complete: false, missingFrames: 2 } }]
+		});
+		await expect(review({ itemId: 'boots' })).rejects.toMatchObject({ code: 'not_found' });
+	});
+
 	test('cleanup preserves known usage and an uncertain charge after the jobs are gone', async () => {
 		await approve();
 		fixture.records.set('rig-fixture', { manifest: { rig: { baseItem: 'body' }, items: [] } });

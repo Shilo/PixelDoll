@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
 	revision: 1,
 	listCharacters: vi.fn(),
 	downloadCharacter: vi.fn(),
+	downloadEquipment: vi.fn(),
 	readCharacterZip: vi.fn(),
 	saveImportedCharacter: vi.fn(),
 	linkPixelLabCharacter: vi.fn(),
@@ -29,9 +30,11 @@ vi.mock('../../src/lib/pixellab/client.ts', () => ({
 vi.mock('../../src/lib/pixellab/library.ts', async () => ({
 	...(await vi.importActual<object>('../../src/lib/pixellab/library.ts')),
 	listCharacters: h.listCharacters,
-	downloadCharacter: h.downloadCharacter
+	downloadCharacter: h.downloadCharacter,
+	downloadEquipment: h.downloadEquipment
 }));
 vi.mock('../../src/lib/store/import.ts', () => ({
+	CharacterImportError: class extends Error {},
 	readCharacterZip: h.readCharacterZip,
 	saveImportedCharacter: h.saveImportedCharacter
 }));
@@ -129,9 +132,13 @@ test('import accepts only IDs or pixellab.ai links and saves a new character', a
 		signal()
 	);
 	expect(h.downloadCharacter).toHaveBeenCalledWith(ID, expect.any(AbortSignal));
-	expect(h.readCharacterZip).toHaveBeenCalledWith(expect.any(Uint8Array), ID, 'all', {
-		exclude: []
-	});
+	expect(h.readCharacterZip).toHaveBeenCalledWith(
+		expect.any(Uint8Array),
+		ID,
+		'all',
+		{ exclude: [] },
+		expect.any(Function)
+	);
 	const saved = h.saveImportedCharacter.mock.calls[0][0];
 	expect(saved.extra.character).toEqual({ id: ID });
 	expect(data).toMatchObject({ characterId: 'rig-new', opened: false, items: 1 });
@@ -189,4 +196,101 @@ test('link of the open character reloads it and an unchanged link makes no reque
 		pixelLabTools.link_pixellab_character({ characterId: 'rig-a', pixelLabId: ID }, signal())
 	).resolves.toMatchObject({ data: { unchanged: true } });
 	expect(h.linkPixelLabCharacter).not.toHaveBeenCalled();
+});
+
+const THIRD = '323e4567-e89b-42d3-a456-426614174000';
+const states = [
+	{ id: ID, name: 'Hero', animations: 2 },
+	{ id: OTHER, name: 'Armored', animations: 1, poseCompatible: true },
+	{ id: THIRD, name: 'Caped', animations: 0, poseCompatible: true }
+];
+/** A PixelLab ZIP read that layers the equipment of every State it lists, as readCharacterZip does. */
+function pixelLabRead() {
+	h.downloadCharacter.mockResolvedValue(new Uint8Array([1]));
+	h.readCharacterZip.mockImplementation(
+		async (
+			_bytes: Uint8Array,
+			stateId: string,
+			_moves: unknown,
+			_poses: unknown,
+			equipment?: (ids: string[]) => Promise<Map<string, Uint8Array>>
+		) => {
+			const found = equipment ? await equipment([ID, OTHER, THIRD]) : new Map();
+			return {
+				project: {
+					manifest: {
+						name: 'Hero',
+						rig: { directions: [{ id: 'south' }], animations: [] },
+						items: [{ slot: 'body' }, ...[...found.keys()].map(() => ({ slot: 'hair' }))]
+					}
+				},
+				extra: { character: { id: ID } },
+				warnings: [],
+				states,
+				stateId
+			};
+		}
+	);
+}
+
+test('import takes State choices and brings only the chosen States’ items; a dry run saves nothing', async () => {
+	pixelLabRead();
+	h.downloadEquipment.mockResolvedValue(new Uint8Array([2]));
+	const { data } = await pixelLabTools.import_pixellab_character(
+		{
+			pixelLabId: ID,
+			standingStateId: OTHER,
+			moveStateIds: [OTHER],
+			poseStateIds: [],
+			dryRun: true
+		},
+		signal()
+	);
+	expect(h.readCharacterZip).toHaveBeenCalledWith(
+		expect.any(Uint8Array),
+		OTHER,
+		[OTHER],
+		[],
+		expect.any(Function)
+	);
+	// Only the standing State is taken, so only its equipment is downloaded, with the account's key.
+	expect(h.downloadEquipment).toHaveBeenCalledTimes(1);
+	expect(h.downloadEquipment).toHaveBeenCalledWith('secret-token', OTHER, expect.any(AbortSignal));
+	expect(h.saveImportedCharacter).not.toHaveBeenCalled();
+	expect(data).toMatchObject({
+		saved: false,
+		items: 1,
+		equipment: { included: true },
+		states: [{ id: ID }, { id: OTHER, standing: true }, { id: THIRD }]
+	});
+	expect(JSON.stringify(data)).not.toContain('secret-token');
+});
+
+test('import reports States whose items were left out, and asks to connect for items', async () => {
+	pixelLabRead();
+	h.downloadEquipment.mockImplementation(async (_key: string, id: string) => {
+		if (id === THIRD) throw new Error('equipment download failed');
+		return new Uint8Array([2]);
+	});
+	h.saveImportedCharacter.mockResolvedValue('rig-new');
+	const { data } = await pixelLabTools.import_pixellab_character({ pixelLabId: ID }, signal());
+	expect(h.downloadEquipment).toHaveBeenCalledTimes(3);
+	expect(data).toMatchObject({
+		characterId: 'rig-new',
+		items: 2,
+		equipment: {
+			included: true,
+			leftOutStates: ['Caped'],
+			reason: expect.stringContaining('equipment download failed')
+		}
+	});
+
+	h.app.key = '';
+	h.downloadEquipment.mockClear();
+	const { data: offline } = await pixelLabTools.import_pixellab_character(
+		{ pixelLabId: ID, dryRun: true },
+		signal()
+	);
+	expect(h.downloadEquipment).not.toHaveBeenCalled();
+	expect(offline).toMatchObject({ items: 0, equipment: { included: false } });
 });
