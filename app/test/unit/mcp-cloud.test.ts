@@ -52,6 +52,7 @@ vi.mock('../../src/lib/i18n.ts', () => ({
 }));
 vi.mock('../../src/lib/sync/config.ts', () => ({
 	syncConfigured: () => s.configured,
+	githubConfigured: () => s.configured,
 	SYNC_CONFIG: { googleClientId: 'g', dropboxAppKey: '', githubClientId: '', tokenEndpoint: 't' },
 	redirectUri: () => 'https://pixeldoll.app/'
 }));

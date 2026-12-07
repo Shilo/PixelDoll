@@ -4452,7 +4452,16 @@
 			"keepBoth": "「{what}」の両方のバージョンを残し、もう一方をコピーにします。Cloud Sync がほかの端末に送ります。",
 			"restore": "「{character}」を {date} のバージョンに復元します。Cloud Sync がほかの端末に送ります。",
 			"connect": "Cloud Sync を {provider} に接続します。ブラウザーでサインインページが開きます。",
-			"connectReload": "Cloud Sync を {provider} に接続します。このタブはサインインページに移動し、戻ると再読み込みされます。"
+			"connectReload": "Cloud Sync を {provider} に接続します。このタブはサインインページに移動し、戻ると再読み込みされます。",
+			"disconnect": "このデバイスで {destination} の Cloud Sync を停止します。クラウドのコピーと他のデバイスはそのままです。再接続にはサインインが必要です。",
+			"rebuild": "見つからない {destination} のクラウドのコピーを、このデバイスのキャラクターから作り直します。以前のバージョンの一部は使えなくなる場合があります。",
+			"deleteCloud": "{destination} のクラウドのコピー全体を、以前のバージョンと削除したキャラクターも含めて削除し、接続を解除します。このデバイスの作業は残ります。",
+			"joinLibrary": "このデバイスを {destination} のチームライブラリに接続します。そのキャラクターがこのデバイスと同期されます。",
+			"createLibrary": "{destination} にチームライブラリを作成し、このデバイスのキャラクターをアップロードします。",
+			"githubCommit": "「{character}」の {format} エクスポートを {repository} のブランチ {branch}、フォルダー {folder} にコミットします。",
+			"githubPullRequest": "「{character}」の {format} エクスポートをフォルダー {folder} に入れて、{repository} のブランチ {branch} へのプルリクエストを作成します。",
+			"githubCommitReplacing": "「{character}」の {format} エクスポートを {repository} のブランチ {branch}、フォルダー {folder} にコミットします。PixelDoll が書き込んでいないファイルのうち置き換えるもの: {count}。",
+			"githubPullRequestReplacing": "「{character}」の {format} エクスポートをフォルダー {folder} に入れて、{repository} のブランチ {branch} へのプルリクエストを作成します。PixelDoll が書き込んでいないファイルのうち置き換えるもの: {count}。"
 		},
 		"folderPurpose": {
 			"unlink": "プロジェクトフォルダー {folder} への公開をやめます。すでにあるファイルは残ります。もう一度リンクするにはフォルダーを選ぶ必要があります。",

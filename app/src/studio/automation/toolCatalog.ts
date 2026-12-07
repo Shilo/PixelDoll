@@ -1,5 +1,5 @@
 import { supportsFolderPublishing } from '../../lib/project-folder/support.ts';
-import { syncConfigured } from '../../lib/sync/config.ts';
+import { githubConfigured, syncConfigured } from '../../lib/sync/config.ts';
 import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 import { supportsArtifactSave } from '../../desktop/artifactSaveSupport.ts';
 import catalog from './catalog.json';
@@ -24,7 +24,8 @@ const desktopOnly = new Set([
 	'export_move',
 	'export_direction_version',
 	'export_frames',
-	'replace_frames'
+	'replace_frames',
+	'import_cloud_folder'
 ]);
 
 const sessionControls = new Set([
@@ -48,15 +49,21 @@ const intakeTools = new Set([
 	'inspect_local_character_zip',
 	'plan_import',
 	'apply_import',
-	'replace_frames'
+	'replace_frames',
+	'import_cloud_folder'
 ]);
 /** Cloud Sync changes, listed only where Cloud Sync can be connected. get_sync_status says why it cannot. */
 const syncTools = new Set([
 	'connect_cloud_sync',
 	'manage_sync',
 	'resolve_sync_conflict',
-	'apply_sync_revision'
+	'apply_sync_revision',
+	'manage_cloud_copy',
+	'list_cloud_recovery',
+	'restore_from_cloud'
 ]);
+/** GitHub tools, listed only where the user can sign in to GitHub. */
+const githubTools = new Set(['list_github_repositories', 'connect_team_library', 'publish_github']);
 
 const needsSession = new Set([
 	...sessionControls,
@@ -161,6 +168,7 @@ function canDiscover(name: string, nativeImport = false) {
 	if (intakeTools.has(name)) return canUseIntakeFolder(nativeImport);
 	if (folderPublishTools.has(name)) return supportsFolderPublishing();
 	if (syncTools.has(name)) return syncConfigured();
+	if (githubTools.has(name)) return githubConfigured();
 	return true;
 }
 
@@ -333,6 +341,7 @@ function missingReason(transport: ToolTransport, name: string) {
 		return 'Paid work needs a connected AI app (PixelDoll Desktop or WebMCP).';
 	if (folderPublishTools.has(name)) return 'This browser cannot write to a project folder.';
 	if (syncTools.has(name)) return 'Cloud Sync cannot be connected in this app.';
+	if (githubTools.has(name)) return 'GitHub sign-in is not available in this app.';
 	return 'Off in the current PixelDoll settings or this browser.';
 }
 

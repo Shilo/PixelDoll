@@ -1174,7 +1174,30 @@ export function nextSteps(
 				why: 'Only when the user asks to forget the key: they approve it in PixelDoll.'
 			}
 		];
-	else if (tool === 'get_sync_status' || tool === 'manage_sync') steps = syncSteps(data);
+	else if (
+		tool === 'get_sync_status' ||
+		tool === 'manage_sync' ||
+		tool === 'manage_cloud_copy' ||
+		tool === 'connect_team_library'
+	)
+		steps = syncSteps(data);
+	else if (
+		tool === 'restore_from_cloud' &&
+		(data.restored === 'item' || data.restored === 'state') &&
+		str(data.record)
+	)
+		steps = [
+			{
+				tool: 'inspect_character',
+				why: 'See the restored part.',
+				args: { characterId: data.record! }
+			}
+		];
+	else if (
+		tool === 'restore_from_cloud' ||
+		(tool === 'import_cloud_folder' && Number(data.added) > 0)
+	)
+		steps = [{ tool: 'list_characters', why: 'Find the characters brought back from the cloud.' }];
 	else if (tool === 'manage_project_folder' && characterId && data.linked)
 		steps = [
 			{

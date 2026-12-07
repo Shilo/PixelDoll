@@ -4575,7 +4575,16 @@
 			"keepBoth": "Manter as duas versões de “{what}”, a outra como cópia. O Cloud Sync envia isso aos seus outros dispositivos.",
 			"restore": "Restaurar “{character}” para a versão de {date}. O Cloud Sync a envia aos seus outros dispositivos.",
 			"connect": "Conectar o Cloud Sync ao {provider}. Seu navegador abre a página de login.",
-			"connectReload": "Conectar o Cloud Sync ao {provider}. Esta aba vai para a página de login e recarrega quando você voltar."
+			"connectReload": "Conectar o Cloud Sync ao {provider}. Esta aba vai para a página de login e recarrega quando você voltar.",
+			"disconnect": "Parar o Cloud Sync neste dispositivo para {destination}. A cópia na nuvem e seus outros dispositivos continuam; para conectar de novo, você precisa entrar.",
+			"rebuild": "Recriar a cópia na nuvem ausente em {destination} com os personagens deste dispositivo. Algumas versões anteriores podem ficar indisponíveis.",
+			"deleteCloud": "Excluir toda a cópia na nuvem em {destination}, com suas versões anteriores e personagens excluídos, e desconectar. Seu trabalho neste dispositivo continua.",
+			"joinLibrary": "Conectar este dispositivo à biblioteca da equipe em {destination}. Os personagens dela sincronizam com este dispositivo.",
+			"createLibrary": "Criar uma biblioteca da equipe em {destination} e enviar para ela os personagens deste dispositivo.",
+			"githubCommit": "Fazer commit da exportação {format} de “{character}” em {repository}, branch {branch}, pasta {folder}.",
+			"githubPullRequest": "Abrir um pull request em {repository}, branch {branch}, com a exportação {format} de “{character}” na pasta {folder}.",
+			"githubCommitReplacing": "Fazer commit da exportação {format} de “{character}” em {repository}, branch {branch}, pasta {folder}. Arquivos que o PixelDoll não gravou e que serão substituídos: {count}.",
+			"githubPullRequestReplacing": "Abrir um pull request em {repository}, branch {branch}, com a exportação {format} de “{character}” na pasta {folder}. Arquivos que o PixelDoll não gravou e que serão substituídos: {count}."
 		},
 		"folderPurpose": {
 			"unlink": "Parar de publicar na pasta do projeto {folder}. Os arquivos que já estão lá ficam; para vincular de novo, você precisa escolher a pasta.",

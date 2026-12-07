@@ -4452,7 +4452,16 @@
 			"keepBoth": "保留“{what}”的两个版本，另一个作为副本。Cloud Sync 会将其发送到你的其他设备。",
 			"restore": "将“{character}”恢复到 {date} 的版本。Cloud Sync 会将其发送到你的其他设备。",
 			"connect": "将 Cloud Sync 连接到 {provider}。浏览器会打开其登录页面。",
-			"connectReload": "将 Cloud Sync 连接到 {provider}。此标签页会前往登录页面，并在你返回时重新加载。"
+			"connectReload": "将 Cloud Sync 连接到 {provider}。此标签页会前往登录页面，并在你返回时重新加载。",
+			"disconnect": "在此设备上停止 {destination} 的云同步。云端副本和你的其他设备保持不变；重新连接需要你登录。",
+			"rebuild": "用此设备上的角色重建 {destination} 中缺失的云端副本。部分早期版本可能无法使用。",
+			"deleteCloud": "删除 {destination} 中的整个云端副本，包括早期版本和已删除的角色，并断开连接。此设备上的作品会保留。",
+			"joinLibrary": "将此设备连接到 {destination} 中的团队角色库。其中的角色会与此设备同步。",
+			"createLibrary": "在 {destination} 中创建团队角色库，并将此设备上的角色上传到其中。",
+			"githubCommit": "将“{character}”的 {format} 导出提交到 {repository} 的 {branch} 分支，文件夹 {folder}。",
+			"githubPullRequest": "以“{character}”的 {format} 导出（文件夹 {folder}）向 {repository} 的 {branch} 分支发起拉取请求。",
+			"githubCommitReplacing": "将“{character}”的 {format} 导出提交到 {repository} 的 {branch} 分支，文件夹 {folder}。将被替换的非 PixelDoll 写入的文件：{count} 个。",
+			"githubPullRequestReplacing": "以“{character}”的 {format} 导出（文件夹 {folder}）向 {repository} 的 {branch} 分支发起拉取请求。将被替换的非 PixelDoll 写入的文件：{count} 个。"
 		},
 		"folderPurpose": {
 			"unlink": "停止发布到项目文件夹 {folder}。已有的文件会保留；再次关联需要你选择该文件夹。",

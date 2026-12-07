@@ -29,6 +29,24 @@ export async function inspectTeamFolder(api: GitHubApi, repo: GitHubRepository, 
 	return api.teamFolderState(repo, branch.treeSha, folder);
 }
 
+/** What setting up a team library in `folder` would do: join or create one (with whether this account can write), or
+ *  why it cannot. Settings' review and the AI app tool both ask this. */
+export async function reviewTeamFolder(
+	api: GitHubApi,
+	repo: GitHubRepository,
+	folder: string
+): Promise<
+	{ kind: 'occupied' | 'nested' | 'noLibrary' } | { kind: 'join' | 'create'; writes: boolean }
+> {
+	const [{ branch }, kind] = await Promise.all([
+		api.getBranch(repo, repo.defaultBranch),
+		inspectTeamFolder(api, repo, folder)
+	]);
+	const writes = repo.canPush && !branch.protected;
+	if (kind === 'create' && !writes) return { kind: 'noLibrary' };
+	return kind === 'occupied' || kind === 'nested' ? { kind } : { kind, writes };
+}
+
 export class GitHubProvider implements Provider {
 	readonly kind = 'github';
 	private head?: GitHubBranch;
