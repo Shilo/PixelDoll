@@ -32,6 +32,8 @@ Evidence tags: **[S1]–[S4]** live spikes, **[M1]–[M5]** mockup reports, **[R
 
 ## 2. Allowed models [D8, S4]
 
+Superseded by PLAN.md D35: any PixelLab endpoint may now be called. The table records the original core pipeline.
+
 | Purpose | Allowed | Banned |
 |---|---|---|
 | Create characters | `create-character-v3` (default), `create-character-pro` (closer prompt adherence, 32–168 px), `create-character-pro-flash` (chibi styles only) | 4/8-direction standard routes |
