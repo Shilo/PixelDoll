@@ -33,7 +33,7 @@ const SEE_ART =
 const REVIEW_ART =
 	'Check imageDelivery.status: review only when delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before deciding.';
 /** Paid tools by receipt kind. */
-const PAID_BY_KIND: Record<string, string> = {
+export const PAID_BY_KIND: Record<string, string> = {
 	character: 'create_character',
 	setup: 'setup_character_rig',
 	item: 'create_item',

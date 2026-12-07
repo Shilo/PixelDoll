@@ -1590,9 +1590,18 @@ describe('desktop paid tools', () => {
 		const requestId = crypto.randomUUID();
 		const { data } = await start('client-a', requestId);
 		revokePaidSession('client-a');
-		await expect(start('client-b', requestId, { details: 'A blue knight' })).rejects.toThrow(
-			/already has a receipt/
-		);
+		// Repeating it can never succeed, so the step prices the work for a new requestId.
+		await expect(start('client-b', requestId, { details: 'A blue knight' })).rejects.toMatchObject({
+			code: 'busy',
+			message: expect.stringMatching(/already has a receipt/),
+			next: [
+				{
+					tool: 'create_character',
+					why: expect.stringContaining('new requestId'),
+					args: expect.objectContaining({ details: 'A blue knight', dryRun: true })
+				}
+			]
+		});
 		expect((await paidActivity('client-b')).agentWork).toEqual([]);
 		expect(await start('client-b', requestId.toUpperCase())).toMatchObject({
 			data: {
