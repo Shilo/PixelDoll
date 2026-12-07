@@ -9,7 +9,7 @@ reply and every step an agent must take. Send your report straight to the coordi
 turn until each one is settled, then it implements the valid ones.
 Write findings, not edits, unless a finding is a one-line fix you can prove.
 
-## 0. Ground rules for this review
+## 0. How to approach this review
 
 - **Challenge everything.** Nothing in this branch, this handoff or the earlier reviews is settled. That includes the tool
   count, the tool boundaries, the always-loaded set, the server instructions, the overview tool, reply shapes, the paid
@@ -21,9 +21,10 @@ Write findings, not edits, unless a finding is a one-line fix you can prove.
   judging the design, research and cite (with links and dates):
   - MCP server design best practice: tool granularity, naming, descriptions, input schemas, output size, structured
     content, annotations, errors, pagination, `listChanged`, server instructions, resources and prompts.
-  - **Grounding the agent:** how a server makes sure the client always has the context it needs to use the tools
-    correctly (what the tools are for, which to call first, the current state, what to do next), across a long session
-    and after the client compacts or drops context.
+  - **Grounding the agent** (in the AI sense: supplying it with the data and context it needs, not rules): how a server
+    feeds the client the facts it needs to use the tools correctly (what the tools are for, which to call first, the
+    current state of the user's characters, items and work in progress, what to do next), across a long session and after
+    the client compacts or drops context, without flooding it.
   - **Progressive discovery** of both tools and instructions: deferred or searchable tool loading, always-loaded tools,
     tool groups or toolsets, dynamic tool lists, a small router tool that reveals the rest, instructions delivered in
     tool results or next-step hints instead of up front, and how each major client (Claude Code, Claude Desktop, Codex,
@@ -162,7 +163,8 @@ Answer each with evidence (file and line, measured bytes or tokens, or a cited s
 8. **Errors and recovery.** Are refusals short, coded and actionable (one next step)? Any error that sends agents in
    circles?
 9. **Phases 4 and 5.** Go or no-go, with a better alternative if you see one.
-10. **Grounding over a long session.** Does the agent always know how to use the server: on first connect, after 50
+10. **Grounding (context and data) over a long session.** Does the agent always have the context and state data it
+    needs to use the server well: on first connect, after 50
     calls, after the client compacts its context, after `listChanged`, and in a client that loads tools lazily? Check what
     the server instructions, `pixeldoll_overview`, tool descriptions and next-step hints each carry, whether they repeat
     each other, and whether anything vital is reachable only from a document the agent may never load.
