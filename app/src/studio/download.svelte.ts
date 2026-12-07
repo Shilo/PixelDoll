@@ -47,28 +47,37 @@ export function saveFile(bytes: Uint8Array, filename: string, type: string) {
 export const saveZip = (bytes: Uint8Array, filename: string) =>
 	saveFile(bytes, filename, 'application/zip');
 
-/** Fix frames: the open character's frames of one item (or the body) and move, as stored (original colors): one PNG, or a
- *  ZIP of one PNG per layer whose names say the layer. */
+/** Fix frames' files: one item's (or the body's) frames in one move of project `p`, as stored (original colors), one PNG
+ *  per layer whose name says the layer, and the names a ZIP of them is called by. */
+export async function frameFiles(p: Project, item: Manifest['items'][number], anim: string) {
+	const [{ frameSheets, layerSuffix }, { encodePngBytes }] = await Promise.all([
+		lazy(() => import('../lib/frames/fix.ts')),
+		lazy(() => import('../lib/image/pngraw.ts'))
+	]);
+	const m = p.manifest;
+	const names = [m.name, item.name, displayMove(anim, m.rig.animations)];
+	const files = await Promise.all(
+		frameSheets(p, item.id, anim).map(async ({ layerId, image }) => ({
+			name: downloadFilename(names, `${layerSuffix(item, layerId)}.png`),
+			data: await encodePngBytes(image)
+		}))
+	);
+	return { files, names };
+}
+
+/** Fix frames: the open character's frames of one item (or the body) and move: one PNG, or a ZIP of one PNG per layer. */
 export async function downloadFrames(itemId: string, anim: string) {
 	const p = store.project,
 		m = p?.manifest,
 		item = m?.items.find((i) => i.id === itemId);
 	if (!p || !m || !item) return;
 	try {
-		const [{ frameSheets, layerSuffix }, { encodePngBytes }, { zip }] = await Promise.all([
-			lazy(() => import('../lib/frames/fix.ts')),
-			lazy(() => import('../lib/image/pngraw.ts')),
-			lazy(() => import('../lib/store/zip.ts'))
-		]);
-		const names = [m.name, item.name, displayMove(anim, m.rig.animations)];
-		const files = await Promise.all(
-			frameSheets(p, itemId, anim).map(async ({ layerId, image }) => ({
-				name: downloadFilename(names, `${layerSuffix(item, layerId)}.png`),
-				data: await encodePngBytes(image)
-			}))
-		);
+		const { files, names } = await frameFiles(p, item, anim);
 		if (files.length === 1) saveFile(files[0].data, files[0].name, 'image/png');
-		else saveZip(await zip(files), downloadFilename(names, '.zip'));
+		else {
+			const { zip } = await lazy(() => import('../lib/store/zip.ts'));
+			saveZip(await zip(files), downloadFilename(names, '.zip'));
+		}
 	} catch (e) {
 		downloadFailed('frames', item.name, e);
 	}
@@ -295,7 +304,8 @@ export function downloadCharacterZip(
 
 export function downloadDirectionVersion(
 	record: StoredProject,
-	previous: NonNullable<StoredProject['directionVersions']>[number]
+	previous: NonNullable<StoredProject['directionVersions']>[number],
+	confirmed?: Pick<ScopedZipDelivery, 'signal' | 'deliver'>
 ) {
 	return download(
 		'character',
@@ -321,7 +331,9 @@ export function downloadDirectionVersion(
 				)),
 				names: [project.manifest.name, 'earlier-directions']
 			};
-		}
+		},
+		confirmed?.signal,
+		confirmed?.deliver
 	);
 }
 
