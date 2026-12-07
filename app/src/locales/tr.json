@@ -4575,6 +4575,7 @@
 			"finishVariation": "“{character}” karakterinin {slot} yuvasında denenen “{candidate}” görünümünü tamamla",
 			"state": "“{character}” için “{state}” durumunu oluştur",
 			"stateFit": "“{character}” için “{state}” durumunun eklemlerini ölç",
+			"appearance": "“{character}” için “{name}” öğesinin düzenlenmiş kopyasını oluştur",
 			"paidOption": "“{name}” için {option}"
 		},
 		"approve": "{gens} onayla",

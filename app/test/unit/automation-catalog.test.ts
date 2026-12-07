@@ -61,7 +61,8 @@ test('generation tool discovery advertises dry-run model guidance on each transp
 		'create_item_variations',
 		'finish_item_variation',
 		'create_state',
-		'fit_state_joints'
+		'fit_state_joints',
+		'edit_appearance'
 	];
 	for (const transport of ['desktop', 'assistant', 'webmcp'] as const) {
 		const tools = listTools(transport);
@@ -147,6 +148,7 @@ test('only tools that can reach PixelLab are marked open world', () => {
 		'finish_item_variation',
 		'create_state',
 		'fit_state_joints',
+		'edit_appearance',
 		'resume_queue',
 		'choose_paid_option'
 	]);
@@ -285,7 +287,7 @@ test('read-only native folder discovery does not advertise browser folder publis
 	expect(desktop).toContain('inspect_local_character_zip');
 	for (const name of folderPublishTools) expect(desktop).not.toContain(name);
 	expect(listTools('desktop').map(({ name }) => name)).not.toContain('inspect_local_character_zip');
-	for (const tool of ['create_character', 'create_state']) {
+	for (const tool of ['create_character', 'create_state', 'edit_appearance']) {
 		const referenceSchema = (nativeImport: boolean) =>
 			listTools('desktop', false, false, nativeImport).find(({ name }) => name === tool)
 				?.inputSchema.properties;
@@ -299,7 +301,7 @@ test('read-only native folder discovery does not advertise browser folder publis
 	expect(backupPreview(true)).toHaveProperty('fileName');
 	expect(backupPreview(false)).toEqual({});
 	for (const transport of ['assistant', 'webmcp'] as const)
-		for (const tool of ['create_character', 'create_state'])
+		for (const tool of ['create_character', 'create_state', 'edit_appearance'])
 			expect(assertToolSupported(transport, tool).inputSchema.properties).not.toHaveProperty(
 				'referenceZip'
 			);

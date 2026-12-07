@@ -12,7 +12,10 @@ export interface ActivityContext {
 }
 
 export const stateBatchScope = (token: string, index: number) => `state:${token}:${index}`;
-export const appearanceBatchScope = (id: string, index: number) => `appearance:${id}:${index}`;
+const appearanceBatchScope = (id: string, index: number) => `appearance:${id}:${index}`;
+/** An appearance batch's Activity scope: the paid activity for an attempt an AI app bought, or the attempt's own. */
+export const appearanceAttemptScope = (attempt: { id: string; scope?: string }, index: number) =>
+	attempt.scope ?? appearanceBatchScope(attempt.id, index);
 
 export interface ApiCost {
 	generations: number | null;

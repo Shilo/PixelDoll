@@ -84,6 +84,18 @@ export function appearancePrompt(choice: AppearanceChoice, custom: string, item:
 	return `${change} Apply the same change to all supplied views. Preserve each view's facing, pose, scale, canvas, and placement.${item ? ' Draw only the equipment on a transparent background.' : ''}`;
 }
 
+/** The short description saved with the copy, as Studio's review shows it. */
+export const appearanceCaption = (choice: AppearanceChoice, custom: string) =>
+	choice === 'custom'
+		? custom.trim()
+		: choice === 'underwear'
+			? 'Plain white underwear'
+			: 'Bare paper-doll base';
+
+/** The longest custom edit the model takes once the shared instructions are added. */
+export const appearancePromptLimit = (model: string, item: boolean) =>
+	(model === 'pixen' ? 500 : 2000) - appearancePrompt('custom', 'x', item).length + 1;
+
 export async function appearanceSource(
 	project: Project,
 	target: AppearanceTarget

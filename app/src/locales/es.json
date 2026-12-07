@@ -4575,6 +4575,7 @@
 			"finishVariation": "Finalizar la prueba de «{candidate}» en la ranura {slot} para «{character}»",
 			"state": "Generar el estado «{state}» de «{character}»",
 			"stateFit": "Medir las articulaciones del estado «{state}» de «{character}»",
+			"appearance": "Crear una copia editada de «{name}» para «{character}»",
 			"paidOption": "{option} para «{name}»"
 		},
 		"approve": "Aprobar {gens}",

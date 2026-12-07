@@ -4460,6 +4460,7 @@
 			"finishVariation": "「{character}」の装備スロット「{slot}」で試着した「{candidate}」を仕上げる",
 			"state": "「{character}」のステート「{state}」を生成",
 			"stateFit": "「{character}」のステート「{state}」の関節を計測",
+			"appearance": "「{character}」の「{name}」の編集コピーを作成",
 			"paidOption": "「{name}」の{option}"
 		},
 		"approve": "{gens}を承認",

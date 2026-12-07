@@ -42,7 +42,8 @@ export const PAID_BY_KIND: Record<string, string> = {
 	variation: 'create_item_variations',
 	variationFinish: 'finish_item_variation',
 	state: 'create_state',
-	stateFit: 'fit_state_joints'
+	stateFit: 'fit_state_joints',
+	appearance: 'edit_appearance'
 };
 /** What a public receipt cannot supply for a new dry run of its kind: the original request's other inputs. */
 const RETRY_NEEDS: Record<string, string> = {
@@ -52,7 +53,8 @@ const RETRY_NEEDS: Record<string, string> = {
 	move: 'the same action or prompt (and any options) as before',
 	variation: 'the same slot and prompt as before',
 	variationFinish: 'the same batchId and candidateId as before',
-	state: 'the same name and prompt as before (discard_state the failed one first)'
+	state: 'the same name and prompt as before (discard_state the failed one first)',
+	appearance: 'the same choice and prompt (if used) as before'
 };
 const PAID = new Set(Object.values(PAID_BY_KIND));
 /** Tools whose start refuses unreviewed warnings. Elsewhere (setup_character_rig) warnings are notes and the input
@@ -81,7 +83,7 @@ export function waitSeconds(...minutes: unknown[]) {
 }
 const LIVE = new Set(['running', 'queued', 'submitting']);
 /** Reviews whose decision tools accept only the connection that owns the paid work. */
-const OWNED_REVIEWS = new Set(['item', 'state', 'equipment']);
+const OWNED_REVIEWS = new Set(['item', 'state', 'equipment', 'appearance']);
 /** Free wardrobe edits whose result shows in a render. */
 const WARDROBE_EDITS = new Set([
 	'edit_item',
@@ -417,6 +419,7 @@ function reprice(entry: Data, retry: string): NextStep {
 		...(kind !== 'character' && characterId ? { characterId } : {}),
 		...(kind === 'equipment' && str(entry.moveId) ? { moveId: entry.moveId! } : {}),
 		...(kind === 'stateFit' && str(entry.stateId) ? { stateId: entry.stateId! } : {}),
+		...(kind === 'appearance' && str(entry.itemId) ? { itemId: entry.itemId! } : {}),
 		dryRun: true
 	};
 	const needs = RETRY_NEEDS[kind];
@@ -449,6 +452,28 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 			tool: 'create_state',
 			why: 'The State was discarded. Only if the user wants another try, price it again (free dry run), adding the same name and prompt as before; a new start needs a new requestId.',
 			args: { characterId, dryRun: true }
+		};
+}
+
+/** A paid edited copy's step: review it, clear a failed one (it holds its source), or find the saved copy. */
+function appearanceStep(entry: Data, characterId: string): NextStep | undefined {
+	const target = { characterId, ...(str(entry.itemId) ? { itemId: entry.itemId! } : {}) };
+	if (entry.outcome === 'review')
+		return {
+			tool: 'review_appearance',
+			why: `Review the edit beside the original, then decide_appearance keep with its candidateId, or discard. ${REVIEW_ART}`,
+			args: target
+		};
+	if (entry.outcome === 'failed')
+		return {
+			tool: 'decide_appearance',
+			why: 'No usable view came back. Tell the user; discarding frees the source for other edits.',
+			args: { ...target, decision: 'discard' }
+		};
+	if (entry.outcome === 'saved' && !str(entry.itemId))
+		return {
+			tool: 'list_characters',
+			why: 'The copy is a new character named "(edited)". Open it to dress it.'
 		};
 }
 
@@ -572,6 +597,8 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		else if (entry.ownedByThisConnection === false && LIVE.has(String(outcome))) continue;
 		else if (entry.kind === 'state' && characterId && stateStep(entry, characterId))
 			steps.push(stateStep(entry, characterId)!);
+		else if (entry.kind === 'appearance' && characterId && appearanceStep(entry, characterId))
+			steps.push(appearanceStep(entry, characterId)!);
 		else if (entry.kind === 'stateFit' && characterId && stateFitSteps(entry, characterId))
 			steps.push(...stateFitSteps(entry, characterId)!);
 		else if (outcome === 'review' && entry.kind === 'move' && characterId)
@@ -862,6 +889,36 @@ export function nextSteps(
 				: []),
 			show(characterId, { clipId: data.stateId })
 		];
+	else if (tool === 'review_appearance' && str(data.candidateId) && characterId)
+		steps = [
+			{
+				tool: 'decide_appearance',
+				why: `Keep the copy if every facing looks right; otherwise discard. ${REVIEW_ART}`,
+				args: {
+					characterId,
+					...(str(input.itemId) ? { itemId: input.itemId! } : {}),
+					decision: 'keep',
+					candidateId: data.candidateId
+				}
+			}
+		];
+	else if (tool === 'decide_appearance' && data.outcome === 'saved' && characterId)
+		steps = str(data.itemId)
+			? [
+					{
+						tool: 'set_outfit',
+						why: 'Wear the new copy if the user wants it on the character.',
+						args: { characterId, wear: [data.itemId!] }
+					},
+					show(characterId)
+				]
+			: [
+					{
+						tool: 'open_character',
+						why: 'Open the new character. It has Standing views only: add moves, set up its rig and fit items next.',
+						args: { characterId }
+					}
+				];
 	else if (tool === 'review_item_fix' && str(data.candidateId) && characterId)
 		steps = [
 			{

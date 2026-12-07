@@ -96,6 +96,8 @@ const workflows = {
 		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_candidate.',
 	state:
 		'Draw a new State (a one-frame pose or expression) by editing a saved frame. capture_state is different: it copies an existing frame for free. The result waits for review: review_state, then accept_state or discard_state.',
+	appearance:
+		'Redraw the body (such as in underwear, for paper dolling) or a saved item as a new copy; the original stays. The result waits for review: review_appearance, then decide_appearance.',
 	stateFit:
 		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items that follow a joint show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.'
 } satisfies Record<Kind, string>;
@@ -123,7 +125,8 @@ export type DefaultSource =
 	| 'retained'
 	| 'sourceFallback'
 	| 'automatic'
-	| 'characterDefault';
+	| 'characterDefault'
+	| 'appearance';
 const defaultReasons: Record<DefaultSource, string> = {
 	explicit: 'The request chose this model.',
 	settings: 'The default from Studio Settings for Moves (Skeleton V3 unless the user changed it).',
@@ -134,7 +137,9 @@ const defaultReasons: Record<DefaultSource, string> = {
 		'The first model that fits the saved starting pose, its motion and the kept frame count.',
 	automatic: 'The Try On default. Automatic picks the route that can draw the requested count.',
 	characterDefault:
-		'V3 is the default: it keeps the character looking the same from every angle, which moves, items and the skeleton rig rely on.'
+		'V3 is the default: it keeps the character looking the same from every angle, which moves, items and the skeleton rig rely on.',
+	appearance:
+		'Studio’s default for edited copies: Pro, the only model that also takes a reference image.'
 };
 
 export type ModelSelectionInput = {
@@ -338,6 +343,12 @@ export function modelGuidance(
 				cost: `${EST} generations per facing that needs a check. Checks that already finished are reused at no charge; a stopped check is never resent, and its facing stays without joints.`,
 				alternative:
 					'Skip it: nothing is charged, and worn items without frames for this State stay hidden on it until its joints are measured (here later, or from Moves in Studio). Items with their own frames on the State are not affected.'
+			};
+		case 'appearance':
+			return {
+				...base,
+				...(typeof price.model === 'string' && { choice: modelChoice('look', price.model) }),
+				copy: 'Keeping it saves a new character (from the body) or item. A new character starts with Standing views only: add moves, set up its rig and fit items after.'
 			};
 		case 'variationFinish':
 			return {
