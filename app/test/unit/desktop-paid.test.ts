@@ -763,6 +763,18 @@ describe('desktop paid tools', () => {
 		});
 		expect(fixture.review.choiceRun).toHaveBeenCalledOnce();
 		expect(fixture.review.runFreeChoice).not.toHaveBeenCalled();
+		// Its requestId with another option is refused, and the way forward prices that option with this tool again.
+		await expect(
+			paidTools.choose_paid_option({ ...input, optionId: 'retry-checks' }, signal(), 'client-a')
+		).rejects.toMatchObject({
+			code: 'invalid',
+			next: [
+				{
+					tool: 'choose_paid_option',
+					args: { activityId, optionId: 'retry-checks', dryRun: true }
+				}
+			]
+		});
 	});
 
 	test('cancels another connection’s or Studio’s live work only after the user confirms it', async () => {
@@ -2735,6 +2747,44 @@ describe('paid moves queued behind running move work', () => {
 		);
 	});
 
+	test('a new budget carries a queued start’s reservation, and the start runs under it at its turn', async () => {
+		const { data } = await queuedMove();
+		await paidTools.request_budget(
+			{ generations: 3, purpose: 'Draw a knight' },
+			signal(),
+			'client-a'
+		);
+		// What is left (2) and the queued start's reservation (2) both carry into the new budget.
+		expect(visible).toMatchObject({ generations: 7, carried: 4 });
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await vi.waitFor(async () =>
+			expect(await paidBudget('client-a')).toMatchObject({ approved: 7, remaining: 5 })
+		);
+		await expect(fixture.queued!.turn()).resolves.toBe(true);
+		expect(await receipt(data.activityId)).toMatchObject({ started: true, outcome: 'running' });
+		fixture.postInvoked = false;
+		fixture.queued!.settled();
+		await vi.waitFor(async () =>
+			expect(await paidBudget('client-a')).toMatchObject({ remaining: 7 })
+		);
+	});
+
+	test('a queued start whose budget expired before its turn ends unsent and says to request one', async () => {
+		const clock = vi.spyOn(Date, 'now');
+		const queuedAt = Date.now();
+		clock.mockReturnValue(queuedAt);
+		const { data } = await queuedMove();
+		expect(data.nextAction).toContain('expires before its turn');
+		clock.mockReturnValue(queuedAt + GRANT_DURATION_MS);
+		await expect(fixture.queued!.turn()).resolves.toBe(false);
+		expect(await receipt(data.activityId)).toMatchObject({
+			outcome: 'canceled',
+			started: false,
+			stopReason: 'budget_expired',
+			stopAction: expect.stringContaining('request_budget')
+		});
+	});
+
 	test('canceling a queued start takes it out of the queue, charges nothing and releases its budget', async () => {
 		const { data } = await queuedMove();
 		const { activityId } = data;
@@ -2749,6 +2799,18 @@ describe('paid moves queued behind running move work', () => {
 			canceledBeforeSubmit: true,
 			started: false
 		});
+	});
+
+	test('canceling an admitted start whose Moves have not run takes them out of the queue', async () => {
+		const { data } = await queuedMove();
+		await expect(fixture.queued!.turn()).resolves.toBe(true);
+		fixture.cancelScope.mockReturnValue('canceled');
+		fixture.cancelQueuedPaidMoves.mockClear();
+		await expect(
+			paidTools.cancel_operation({ activityId: data.activityId }, signal(), 'client-a')
+		).resolves.toMatchObject({ data: { activityId: data.activityId, canceled: true } });
+		expect(fixture.cancelQueuedPaidMoves).toHaveBeenCalledWith(data.activityId);
+		expect(fixture.moving.queued).toEqual([]);
 	});
 
 	test('a queued start whose quote no longer holds at its turn ends quote_changed and sends nothing', async () => {

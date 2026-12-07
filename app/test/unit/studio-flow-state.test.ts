@@ -3856,6 +3856,58 @@ describe('move queue', () => {
 			expect(mocks.move).toHaveBeenCalledOnce();
 		});
 
+		test('between Moves the stored record never runs a waiting paid Move after a reload', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			mocks.move.mockResolvedValueOnce(done);
+			const checked = pending<boolean>(),
+				settled = vi.fn();
+			const turn = vi.fn(() => checked.promise);
+			await s.queueMoves('project', [paid('walk')], { turn, settled });
+			await s.queueMoves('project', [{ ...walk, id: 'run' }]);
+			finish();
+			await vi.waitFor(() => expect(turn).toHaveBeenCalledOnce());
+			// A reload now starts the user's own Move; the paid one is dropped with its approval.
+			expect(records.get('studio-move')).toMatchObject({
+				spec: { id: 'run' },
+				status: 'running',
+				queued: [{ spec: { id: 'walk', activityScope: 'paid:a' } }]
+			});
+			checked.resolve(false);
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+			expect(mocks.move.mock.calls[1][1]).toMatchObject({ id: 'run' });
+		});
+
+		test('an admitted start whose Moves wait behind other work is canceled before they run', async () => {
+			const { s, first, finish } = await behindIdle();
+			const other = pending<typeof done>();
+			mocks.move.mockReturnValueOnce(other.promise);
+			const settled = vi.fn();
+			let run: Promise<boolean> | undefined;
+			await s.queueMoves('project', [paid('walk')], {
+				// Other work starts while the AI app checks its quote, so its admitted Move waits at the front.
+				turn: async () => {
+					run = s.queueMoves('project', [{ ...walk, id: 'run' }]);
+					await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(2));
+					return true;
+				},
+				settled
+			});
+			finish();
+			// Out of the queue during its turn, then back at the front once admitted.
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(2));
+			await vi.waitFor(() =>
+				expect(s.moving.queued).toEqual([{ projectId: 'project', spec: paid('walk') }])
+			);
+			await expect(s.cancelQueuedPaidMoves('paid:a')).resolves.toBe(true);
+			expect(settled).toHaveBeenCalledOnce();
+			expect(s.moving.queued).toEqual([]);
+			other.resolve(done);
+			await run;
+			await first;
+			expect(mocks.move).toHaveBeenCalledTimes(2);
+		});
+
 		test('a reload drops them unstarted: their spending approval ended with the page', async () => {
 			const records = storage();
 			const kept = [{ projectId: 'project', spec: { ...walk, id: 'run' } }];
