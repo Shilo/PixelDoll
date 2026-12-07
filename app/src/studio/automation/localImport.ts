@@ -354,7 +354,7 @@ function importTarget(characterId: string) {
 		isDemo()
 	)
 		throw new AgentError(
-			'Open the requested editable character in Studio before importing.',
+			'Call open_character with the requested saved, editable character before importing.',
 			'not_ready'
 		);
 	if (ui.sheet)

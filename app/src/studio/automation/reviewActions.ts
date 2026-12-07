@@ -133,7 +133,7 @@ function decideMove(accept: boolean): ToolHandler {
 				data: {
 					...saved,
 					equipmentToPose: null,
-					equipmentError: 'Equipment offers could not be read. Check the Studio.'
+					equipmentError: 'Equipment offers could not be read. Try again shortly.'
 				}
 			};
 		}
@@ -168,7 +168,10 @@ export const reviewActions: Record<string, ToolHandler> = {
 		const expected = await verifyDraftDecision(gen, args.candidateId);
 		checkAbort(signal);
 		if (!(await acceptGen(gen, false, undefined, true, expected)))
-			throw new AgentError('The draft could not be saved. Check the Studio.', 'busy');
+			throw new AgentError(
+				'The draft could not be saved. Call get_activity, then try again.',
+				'busy'
+			);
 		return {
 			data: {
 				saved: true,

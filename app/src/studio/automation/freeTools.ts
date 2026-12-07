@@ -686,7 +686,7 @@ async function readSavedCharacter(id: string) {
 	const result = await readCharacterForExport(id);
 	if (result.missingImages || result.dressUnread)
 		throw new AgentError(
-			'Saved artwork or outfit could not be read. Check the Studio.',
+			'Saved artwork or outfit could not be read. Try again shortly.',
 			'not_ready'
 		);
 	return result;
@@ -1050,7 +1050,10 @@ export const freeTools: Record<string, ToolHandler> = {
 		if (doc.id !== id) await openProject(id);
 		await ready(signal);
 		if (doc.id !== id || doc.error)
-			throw new AgentError(`Character "${id}" could not be opened. Check the Studio.`, 'not_ready');
+			throw new AgentError(
+				`Character "${id}" could not be opened. Try again shortly.`,
+				'not_ready'
+			);
 		return { data: { id, name: store.project?.manifest.name ?? '' } };
 	},
 	async copy_demo_character(_args, signal) {
@@ -1484,7 +1487,10 @@ export const freeTools: Record<string, ToolHandler> = {
 			destination = { outfitId, characterId };
 		});
 		if (!applied || !destination)
-			throw new AgentError('PixelDoll could not save the outfit. Check the Studio.', 'failed');
+			throw new AgentError(
+				'PixelDoll could not save the outfit. Call inspect_character, then try again.',
+				'failed'
+			);
 		return { data: { ...destination, ...(await saved()) } };
 	},
 	async edit_identity(args, signal) {
@@ -1568,7 +1574,7 @@ export const freeTools: Record<string, ToolHandler> = {
 						throw new AgentError('The character is no longer saved.', 'not_found');
 					case 'imageEditor.fittingChangeBlocked':
 						throw new AgentError(
-							'This frame could not be captured with the current body fitting. Review its fitting in Studio.',
+							'This frame could not be captured with the current body fitting. Ask the user to review its fitting in PixelDoll.',
 							'needs_user'
 						);
 				}
@@ -1597,7 +1603,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		});
 		if (!applied || doc.id !== args.characterId)
 			throw new AgentError(
-				'PixelDoll could not report a confirmed undo. Check the Studio.',
+				'PixelDoll could not report a confirmed undo. Call inspect_character before undoing again.',
 				'failed'
 			);
 		return {
@@ -1621,7 +1627,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		});
 		if (!applied || doc.id !== args.characterId)
 			throw new AgentError(
-				'PixelDoll could not report a confirmed redo. Check the Studio.',
+				'PixelDoll could not report a confirmed redo. Call inspect_character before redoing again.',
 				'failed'
 			);
 		return {

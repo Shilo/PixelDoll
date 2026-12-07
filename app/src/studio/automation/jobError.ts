@@ -61,14 +61,13 @@ function reasonOf(error: unknown, text: string): string {
 	if (/\b(?:no usable frames|quality checks?|misregistered)\b/i.test(text))
 		return 'quality: The frames failed quality checks. Show the user what was made (inspect_item or render_frames) and ask before any new paid try.';
 	if (/\b(?:timed? ?out|timeout|network|offline|failed to fetch|unknown outcome)\b/i.test(text))
-		return 'connection: Check PixelDoll Activity for the outcome before starting work again.';
+		return 'connection: Call get_activity for the outcome before starting work again.';
 	if (/\b(?:rate limit|capacity|too many requests|429)\b/i.test(text))
-		return 'capacity: Check the PixelLab queue in Activity.';
+		return 'capacity: Call get_activity for the PixelLab queue.';
 	if (/\b(?:validation|invalid input|unprocessable|422)\b/i.test(text))
 		return 'input: PixelLab rejected the generation settings. Check the arguments and price it again with a free dry run.';
 	return (
-		providerClass(text) ??
-		'generation: See PixelDoll Activity for details before starting work again.'
+		providerClass(text) ?? 'generation: Call get_activity for details before starting work again.'
 	);
 }
 
@@ -79,7 +78,7 @@ const RETRY_GAPS =
  *  (`… (PixelLab code 3)`). Only the numbers are published, never the provider's text. */
 function providerClass(text: string): string | null {
 	if (/failed to start any animation jobs/i.test(text))
-		return 'capacity: PixelLab was too busy to start the job, so nothing ran. Check the PixelLab queue in Activity.';
+		return 'capacity: PixelLab was too busy to start the job, so nothing ran. Call get_activity for the PixelLab queue.';
 	const status = /\s->\s(5\d\d)\b/.exec(text)?.[1];
 	if (status) return `provider: PixelLab failed the request (HTTP ${status}). ${RETRY_GAPS}`;
 	const code = /\(PixelLab code (\d{1,6})\)/.exec(text)?.[1];

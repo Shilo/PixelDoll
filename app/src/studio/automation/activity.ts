@@ -236,18 +236,21 @@ async function activity(ids: string[], session?: string) {
 	if (stopped?.repairReviewPending) {
 		recoveryAction = MOVE_ADMISSION_ACTION.move_review;
 	} else if (stopped?.hasPendingJobs && (snapshot.paused || snapshot.role === 'follower')) {
-		recoveryAction = 'Check the queue in the Studio tab managing generation before retrying.';
+		recoveryAction =
+			'Ask the user to check the queue in the PixelDoll tab that runs generation before retrying.';
 	} else if (stopped?.hasPendingJobs === null) {
-		recoveryAction = 'Check Studio Activity for pending requests before retrying this Move.';
+		recoveryAction =
+			'Whether requests are still pending is unknown. Wait, then call get_activity again before retrying this Move.';
 	} else if (stopped && moving.queued.length) {
 		recoveryAction =
-			'Use Studio to recover or dismiss this Move and review the Moves waiting behind it.';
+			'Ask the user to recover or dismiss this Move in PixelDoll and review the Moves waiting behind it.';
 	} else if (stopped && snapshot.role === 'follower') {
-		recoveryAction = 'Check the Studio tab managing generation to recover or dismiss this Move.';
+		recoveryAction =
+			'Ask the user to recover or dismiss this Move in the PixelDoll tab that runs generation.';
 	} else if (stopped && receipt && !isBrowserToolSession(session)) {
 		recoveryAction = stopped.hasPendingJobs
 			? 'Some jobs are still running. Use review_stopped_move, then keep_stopped_move or dismiss_stopped_move now: late jobs keep running and their receipts stay in get_activity.'
-			: 'Use dismiss_stopped_move for a run this connection started, or recover it in Studio.';
+			: 'Use dismiss_stopped_move for a run this connection started, or ask the user to recover it in PixelDoll.';
 	} else if (stopped?.hasPendingJobs) {
 		recoveryAction =
 			'Wait for these jobs to settle and check get_activity again, or ask the user to dismiss this Move in Studio.';

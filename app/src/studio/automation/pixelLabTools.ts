@@ -171,7 +171,7 @@ export const pixelLabTools: Record<string, ToolHandler> = {
 		await listed(id);
 		const read = await readCharacterForExport(id);
 		if (read.missingImages)
-			throw new AgentError('Saved artwork could not be read. Check the Studio.', 'not_ready');
+			throw new AgentError('Saved artwork could not be read. Try again shortly.', 'not_ready');
 		checkAbort(signal);
 		const expectedId = read.record?.character?.id || undefined;
 		if (expectedId?.toLowerCase() === wanted.toLowerCase())

@@ -52,7 +52,7 @@ test('local frame, joint and character-change failures name their step and the t
 		jobError(new Error('This character changed in another tab while the move was generating.'))
 	).toMatch(/^changed: .*inspect_character.*dryRun/);
 	expect(jobError(new Error('mystery'), '/animate-with-skeleton')).toBe(
-		'generation: Failing step /animate-with-skeleton. See PixelDoll Activity for details before starting work again.'
+		'generation: Failing step /animate-with-skeleton. Call get_activity for details before starting work again.'
 	);
 });
 

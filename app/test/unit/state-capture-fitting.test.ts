@@ -131,8 +131,9 @@ const capture = (position = 0) =>
 
 test('MCP captures a State from a saved frame and cancels before the library write', async () => {
 	const walk = record.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	// Reversed playback shows cell 1 first: frame names the cell, not the playback position.
 	walk.frames.reverse();
-	const args = { characterId: record.id, sourceClipId: 'walk', frame: 0, name: 'Salute' };
+	const args = { characterId: record.id, sourceClipId: 'walk', frame: 1, name: 'Salute' };
 	const controller = new AbortController();
 	beforeCommit = () => controller.abort();
 	await expect(callTool('capture_state', args, controller.signal)).rejects.toMatchObject({
@@ -147,7 +148,7 @@ test('MCP captures a State from a saved frame and cancels before the library wri
 		);
 	};
 	await expect(callTool('capture_state', args, new AbortController().signal)).rejects.toMatchObject(
-		{ code: 'needs_user', message: expect.stringContaining('Review its fitting in Studio') }
+		{ code: 'needs_user', message: expect.stringContaining('review its fitting in PixelDoll') }
 	);
 	expect(record.manifest.rig.animations.some(({ id }) => id === 'salute')).toBe(false);
 
@@ -157,8 +158,7 @@ test('MCP captures a State from a saved frame and cancels before the library wri
 		characterId: record.id,
 		stateId: 'salute',
 		sourceClipId: 'walk',
-		frame: 0,
-		cell: 1,
+		frame: 1,
 		saved: true
 	});
 	const cells = record.manifest.items[0].layers[0].cells!;

@@ -350,7 +350,7 @@ const ask: ToolHandler = async (args, signal, session, clientName) => {
 const readReceipts = () => db.get<unknown>('projects', RECEIPTS);
 const damagedReceipt = () =>
 	new AgentError(
-		'PixelDoll found a damaged receipt. Check Activity for submitted jobs before requesting this work again.',
+		'PixelDoll found a damaged receipt. Call get_activity for submitted jobs before requesting this work again.',
 		'needs_user'
 	);
 
@@ -831,7 +831,7 @@ function verifyReplay(row: StoredReceipt, owner: string, fingerprint: string) {
 	// A newly admitted random request ID can act as a receipt capability across connections.
 	if (row.owner !== owner && !(row.replayByRequestId && row.fingerprint === fingerprint))
 		throw new AgentError(
-			'This request already has a receipt. Review it in PixelDoll Activity before buying again. For intentional new work, use a new random v4 UUID as requestId.',
+			'This request already has a receipt. Call get_activity for it before buying again. For intentional new work, use a new random v4 UUID as requestId.',
 			'busy'
 		);
 	if (row.fingerprint !== fingerprint)

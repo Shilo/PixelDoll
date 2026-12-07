@@ -236,7 +236,7 @@ export const sharedWardrobeTools: Record<string, ToolHandler> = {
 		const active = sharedPreviews.slots[entry.item.slot];
 		if (!active || (await sharedCandidateId(active.entry)) !== candidateId)
 			throw new AgentError(
-				`The preview of "${entry.item.name}" did not apply. Check the Studio, then try again.`,
+				`The preview of "${entry.item.name}" did not apply. Call preview_shared_item again.`,
 				'failed'
 			);
 		return {

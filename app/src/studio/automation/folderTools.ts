@@ -135,7 +135,7 @@ function describe(end: PublishObservation): Record<string, Json> {
 		case 'unavailable':
 			return {
 				state: 'unavailable',
-				next: 'The character is not saved or its artwork cannot be read yet. Check the Studio.'
+				next: 'The character is not saved or its artwork cannot be read yet. Try again shortly.'
 			};
 		case 'failed':
 			return { state: 'failed', reason: end.reason };

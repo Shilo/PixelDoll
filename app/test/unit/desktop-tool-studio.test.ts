@@ -1874,12 +1874,15 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 	const unknown = await callTool('get_activity', {}, new AbortController().signal, 'first');
 	expect(unknown.data).toMatchObject({
 		stillRunning: false,
-		move: { hasPendingJobs: null, nextAction: expect.stringMatching(/check studio activity/i) }
+		move: {
+			hasPendingJobs: null,
+			nextAction: expect.stringMatching(/pending is unknown.*get_activity again/i)
+		}
 	});
 	moving.queued = [{ projectId: 'rig-other', spec: { id: 'run' } }];
 	stoppedMoveDetails.mockReturnValue({ hasPendingJobs: false });
 	const queued = await callTool('get_activity', {}, new AbortController().signal, 'first');
 	expect(queued.data).toMatchObject({
-		moveAdmission: { nextAction: expect.stringMatching(/use studio.*moves waiting/i) }
+		moveAdmission: { nextAction: expect.stringMatching(/ask the user.*moves waiting/i) }
 	});
 });

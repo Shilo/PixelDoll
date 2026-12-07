@@ -28,6 +28,7 @@ import { ready } from './activity.ts';
 import {
 	AgentError,
 	checkAbort,
+	notOpenCharacter,
 	UUID_V4,
 	type Json,
 	type ToolHandler,
@@ -212,10 +213,7 @@ export const saveShareMedia: ToolHandler = async (args, signal, _session, client
 	await ready(signal);
 	const { id: characterId, loading } = doc;
 	if (args.characterId && args.characterId !== characterId)
-		throw new AgentError(
-			'Open this character in Studio before requesting Share artwork.',
-			'not_ready'
-		);
+		throw notOpenCharacter(String(args.characterId));
 	const project = view.project;
 	if (!characterId || !project || loading)
 		throw new AgentError('No character artwork is open.', 'not_ready');
