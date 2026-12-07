@@ -4562,6 +4562,17 @@
 			"deleteForever": "Excluir “{name}” da lixeira deste dispositivo",
 			"deleteForeverCharacter": "Excluir o personagem “{name}” da lixeira deste dispositivo, com todo o resto dele na lixeira"
 		},
+		"syncPurpose": {
+			"keepThis": "Manter a versão deste dispositivo de “{what}”. O Cloud Sync substitui a outra versão nos seus outros dispositivos.",
+			"keepOther": "Manter a versão do outro dispositivo de “{what}”. A versão deste dispositivo é substituída.",
+			"keepDeletion": "Manter a exclusão de “{what}”. Isso é removido de todos os seus dispositivos.",
+			"keepBoth": "Manter as duas versões de “{what}”, a outra como cópia. O Cloud Sync envia isso aos seus outros dispositivos.",
+			"restore": "Restaurar “{character}” para a versão de {date}. O Cloud Sync a envia aos seus outros dispositivos."
+		},
+		"folderPurpose": {
+			"unlink": "Parar de publicar na pasta do projeto {folder}. Os arquivos que já estão lá ficam; para vincular de novo, você precisa escolher a pasta.",
+			"replace": "Substituir {count} arquivos alterados na pasta do projeto {folder}. O conteúdo atual deles é perdido."
+		},
 		"cancelWork": "Cancelar “{work}” em Atividade. Solicitações já enviadas ainda podem ser cobradas.",
 		"requestFrom": "Solicitação de {app}",
 		"genericRequester": "um aplicativo de IA",

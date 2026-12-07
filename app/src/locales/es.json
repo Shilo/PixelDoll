@@ -4554,6 +4554,17 @@
 			"deleteForever": "Eliminar «{name}» de la papelera de este dispositivo",
 			"deleteForeverCharacter": "Eliminar el personaje «{name}» de la papelera de este dispositivo, con todo lo demás suyo que está en la papelera"
 		},
+		"syncPurpose": {
+			"keepThis": "Conservar la versión de este dispositivo de «{what}». Cloud Sync reemplaza la otra versión en tus otros dispositivos.",
+			"keepOther": "Conservar la versión del otro dispositivo de «{what}». Se reemplaza la versión de este dispositivo.",
+			"keepDeletion": "Mantener la eliminación de «{what}». Se quita de todos tus dispositivos.",
+			"keepBoth": "Conservar ambas versiones de «{what}», la otra como copia. Cloud Sync lo envía a tus otros dispositivos.",
+			"restore": "Restaurar «{character}» a su versión del {date}. Cloud Sync la envía a tus otros dispositivos."
+		},
+		"folderPurpose": {
+			"unlink": "Dejar de publicar en la carpeta del proyecto {folder}. Los archivos que ya están se quedan; para vincularla de nuevo tendrás que elegir la carpeta.",
+			"replace": "Reemplazar {count} archivos modificados en la carpeta del proyecto {folder}. Se pierde lo que contienen ahora."
+		},
 		"cancelWork": "Cancelar «{work}» en Actividad. Las solicitudes ya enviadas pueden cobrarse igualmente.",
 		"requestFrom": "Solicitud de {app}",
 		"genericRequester": "una aplicación de IA",

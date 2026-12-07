@@ -49,7 +49,11 @@ const intakeCatalog = catalog.map((tool) =>
 		? { ...tool, description: expect.stringContaining('Use referenceZip') }
 		: tool
 );
-const folderPublishTools = ['publish_project_folder', 'plan_project_folder_publish'];
+const folderPublishTools = [
+	'publish_project_folder',
+	'plan_project_folder_publish',
+	'manage_project_folder'
+];
 
 test('generation tool discovery advertises dry-run model guidance on each transport', () => {
 	const generationNames = [
@@ -188,7 +192,11 @@ test('publish and plan discovery require folder support while folder status rema
 		linkedAt: '2026-12-03T00:00:00.000Z 6f0bcb7a-0fda-4a87-91d6-a4cc2e86e0e8'
 	};
 	const input = (name: string) =>
-		name === 'publish_project_folder' ? { ...args, planId: 'abc' } : args;
+		name === 'publish_project_folder'
+			? { ...args, planId: 'abc' }
+			: name === 'manage_project_folder'
+				? { ...args, action: 'auto_on' }
+				: args;
 	for (const transport of transports) {
 		const names = listTools(transport).map(({ name }) => name);
 		expect(names).toContain(inspect);
@@ -222,9 +230,7 @@ test('publish and plan discovery require folder support while folder status rema
 	for (const transport of transports) {
 		for (const name of folderPublishTools) {
 			const available =
-				name === 'plan_project_folder_publish' ||
-				transport === 'desktop' ||
-				transport === 'assistant';
+				name !== 'publish_project_folder' || transport === 'desktop' || transport === 'assistant';
 			expect(listTools(transport).some((tool) => tool.name === name)).toBe(available);
 			if (available) expect(assertToolSupported(transport, name, input(name)).name).toBe(name);
 			else expect(() => assertToolSupported(transport, name, input(name))).toThrow('unavailable');

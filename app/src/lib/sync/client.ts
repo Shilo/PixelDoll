@@ -237,6 +237,9 @@ export function syncNow(): Promise<unknown> {
 		}));
 }
 
+/** Whether saved changes wait for the next upload. Only the syncing tab knows: others answer null. */
+export const waitingToUpload = () => (leader && engine ? timing.dirty : null);
+
 /** Retry can also recover a connection that failed before its engine was initialized. */
 export async function retrySync() {
 	if (!engine) await serial(reload);

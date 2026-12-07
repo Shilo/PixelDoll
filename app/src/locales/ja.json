@@ -4439,6 +4439,17 @@
 			"deleteForever": "この端末のゴミ箱から「{name}」を完全に削除",
 			"deleteForeverCharacter": "この端末のゴミ箱からキャラクター「{name}」と、ゴミ箱にあるその他のものをすべて完全に削除"
 		},
+		"syncPurpose": {
+			"keepThis": "「{what}」について、この端末のバージョンを残します。Cloud Sync がほかの端末のバージョンを置き換えます。",
+			"keepOther": "「{what}」について、ほかの端末のバージョンを残します。この端末のバージョンは置き換えられます。",
+			"keepDeletion": "「{what}」の削除を確定します。すべての端末から削除されます。",
+			"keepBoth": "「{what}」の両方のバージョンを残し、もう一方をコピーにします。Cloud Sync がほかの端末に送ります。",
+			"restore": "「{character}」を {date} のバージョンに復元します。Cloud Sync がほかの端末に送ります。"
+		},
+		"folderPurpose": {
+			"unlink": "プロジェクトフォルダー {folder} への公開をやめます。すでにあるファイルは残ります。もう一度リンクするにはフォルダーを選ぶ必要があります。",
+			"replace": "プロジェクトフォルダー {folder} 内の変更された {count} 個のファイルを置き換えます。今の内容は失われます。"
+		},
 		"cancelWork": "アクティビティの「{work}」をキャンセルします。送信済みのリクエストは課金されることがあります。",
 		"requestFrom": "リクエスト元：{app}",
 		"genericRequester": "AI アプリ",

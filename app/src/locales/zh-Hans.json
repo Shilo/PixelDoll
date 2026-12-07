@@ -4439,6 +4439,17 @@
 			"deleteForever": "从此设备的回收站中永久删除“{name}”",
 			"deleteForeverCharacter": "从此设备的回收站中永久删除角色“{name}”及其在回收站中的所有其他内容"
 		},
+		"syncPurpose": {
+			"keepThis": "保留此设备上“{what}”的版本。Cloud Sync 会替换你其他设备上的另一版本。",
+			"keepOther": "保留另一设备上“{what}”的版本。此设备上的版本会被替换。",
+			"keepDeletion": "保留对“{what}”的删除。它会从你的所有设备中移除。",
+			"keepBoth": "保留“{what}”的两个版本，另一个作为副本。Cloud Sync 会将其发送到你的其他设备。",
+			"restore": "将“{character}”恢复到 {date} 的版本。Cloud Sync 会将其发送到你的其他设备。"
+		},
+		"folderPurpose": {
+			"unlink": "停止发布到项目文件夹 {folder}。已有的文件会保留；再次关联需要你选择该文件夹。",
+			"replace": "替换项目文件夹 {folder} 中 {count} 个已更改的文件。它们当前的内容会丢失。"
+		},
 		"cancelWork": "在“活动”中取消“{work}”。已发送的请求仍可能产生费用。",
 		"requestFrom": "请求来自 {app}",
 		"genericRequester": "AI 应用",

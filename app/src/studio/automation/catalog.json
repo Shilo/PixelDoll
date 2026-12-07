@@ -2392,7 +2392,7 @@
 	{
 		"name": "get_project_folder",
 		"title": "Inspect linked project folder",
-		"description": "Get the open character’s existing folder link and its publish status. Link folders and grant access in PixelDoll.",
+		"description": "Get the open character’s existing folder link and its publish status. Only the user links folders and grants access.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2448,7 +2448,7 @@
 	{
 		"name": "publish_project_folder",
 		"title": "Publish to linked project folder",
-		"description": "Publish the exact saved export previewed by plan_project_folder_publish. Pass its planId with the same characterId and linkedAt. Preview again if the plan is stale. Only the user can approve file conflicts in Studio.",
+		"description": "Publish the exact saved export previewed by plan_project_folder_publish. Pass its planId with the same characterId and linkedAt. Preview again if the plan is stale. Conflicts: manage_project_folder.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -2480,6 +2480,178 @@
 			"untrustedContentHint": true,
 			"destructiveHint": false,
 			"openWorldHint": false
+		}
+	},
+	{
+		"name": "get_sync_status",
+		"title": "Get Cloud Sync status",
+		"description": "Cloud Sync connection, state, last sync, uploads waiting, cloud full, open conflicts, the team library and GitHub sign-in. With characterId, also its earlier versions. Never tokens or emails.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Saved character ID: also list its earlier cloud versions.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": true,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "manage_sync",
+		"title": "Sync now or set reminders",
+		"description": "sync runs the same sync as Settings (Retry after a failure). reminders_on or reminders_off sets the reminder to set up Cloud Sync. Connecting stays with the user: open_studio cloud.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["action"],
+			"properties": {
+				"action": {
+					"type": "string",
+					"enum": ["sync", "reminders_on", "reminders_off"],
+					"description": "sync, reminders_on or reminders_off."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": false,
+			"untrustedContentHint": true,
+			"destructiveHint": false,
+			"openWorldHint": false
+		}
+	},
+	{
+		"name": "resolve_sync_conflict",
+		"title": "Settle a Cloud Sync conflict",
+		"description": "Keep this device's version, the other (may be a deletion) or both (when keepBoth) for one get_sync_status conflict. It reaches other devices, so the user approves it in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "conflictId", "keep"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "characterId of the conflict.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"conflictId": {
+					"type": "string",
+					"description": "conflictId from get_sync_status.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"keep": {
+					"type": "string",
+					"enum": ["this", "other", "both"],
+					"description": "this, other or both."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
+		"name": "apply_sync_revision",
+		"title": "Restore a cloud version",
+		"description": "Restore a character to an earlier cloud version from get_sync_status characterId. It reaches other devices, so the user approves it in PixelDoll.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "revisionId"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Saved character ID from list_characters.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"revisionId": {
+					"type": "string",
+					"description": "revisionId from get_sync_status revisions.",
+					"minLength": 1,
+					"maxLength": 200
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
+		}
+	},
+	{
+		"name": "manage_project_folder",
+		"title": "Manage linked project folder",
+		"description": "For the link from get_project_folder: auto_on or auto_off (publish on save), keep_conflicts, replace_conflicts, adopt_matching or leave_matching (matchingFiles), release_kept, unlink. Replace and unlink need the user's approval. Linking: open_studio project-folder.",
+		"inputSchema": {
+			"type": "object",
+			"required": ["characterId", "linkedAt", "action"],
+			"properties": {
+				"characterId": {
+					"type": "string",
+					"description": "Saved character ID from list_characters.",
+					"minLength": 1,
+					"maxLength": 200
+				},
+				"linkedAt": {
+					"type": "string",
+					"description": "linkedAt from get_project_folder.",
+					"minLength": 1,
+					"maxLength": 64
+				},
+				"action": {
+					"type": "string",
+					"enum": [
+						"auto_on",
+						"auto_off",
+						"keep_conflicts",
+						"replace_conflicts",
+						"adopt_matching",
+						"leave_matching",
+						"release_kept",
+						"unlink"
+					],
+					"description": "What to change."
+				}
+			},
+			"additionalProperties": false
+		},
+		"annotations": {
+			"readOnlyHint": false,
+			"consequentialHint": true,
+			"untrustedContentHint": true,
+			"destructiveHint": true,
+			"openWorldHint": false,
+			"desktop": {
+				"timeout": "interactive",
+				"clientName": true
+			}
 		}
 	},
 	{
@@ -4540,15 +4712,15 @@
 	{
 		"name": "open_studio",
 		"title": "Open a setup screen",
-		"description": "Open the screen where the user connects PixelLab (pixellab) or manages AI app access, spending and folders (ai-apps). Only for setup an AI app must never do itself; tell the user what to do there.",
+		"description": "Open the screen where the user connects PixelLab (pixellab), manages AI app access, spending and folders (ai-apps), connects Cloud Sync (cloud) or links a project folder (project-folder). Only for setup an AI app must never do itself; tell the user what to do there.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["screen"],
 			"properties": {
 				"screen": {
 					"type": "string",
-					"enum": ["pixellab", "ai-apps"],
-					"description": "pixellab or ai-apps."
+					"enum": ["pixellab", "ai-apps", "cloud", "project-folder"],
+					"description": "pixellab, ai-apps, cloud or project-folder."
 				}
 			},
 			"additionalProperties": false

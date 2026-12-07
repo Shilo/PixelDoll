@@ -453,7 +453,9 @@ export const settingsTools: Record<string, ToolHandler> = {
 			if (workspaceCopy)
 				throw new AgentError('A workspace copy has no AI apps settings.', 'unsupported');
 			openSettings('ai-apps');
-		} else openSettingsAccount();
+		} else if (args.screen === 'cloud') openSettings('cloud');
+		else if (args.screen === 'project-folder') openSettings('export', 'project-folder');
+		else openSettingsAccount();
 		return {
 			data: {
 				opened: args.screen as string,

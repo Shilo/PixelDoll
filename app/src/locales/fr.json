@@ -4554,6 +4554,17 @@
 			"deleteForever": "Supprimer « {name} » de la corbeille de cet appareil",
 			"deleteForeverCharacter": "Supprimer le personnage « {name} » de la corbeille de cet appareil, avec tout le reste de ce personnage dans la corbeille"
 		},
+		"syncPurpose": {
+			"keepThis": "Garder la version de cet appareil de « {what} ». Cloud Sync remplace l’autre version sur vos autres appareils.",
+			"keepOther": "Garder la version de l’autre appareil de « {what} ». La version de cet appareil est remplacée.",
+			"keepDeletion": "Garder la suppression de « {what} ». L’élément est retiré de tous vos appareils.",
+			"keepBoth": "Garder les deux versions de « {what} », l’autre en copie. Cloud Sync l’envoie à vos autres appareils.",
+			"restore": "Restaurer « {character} » à sa version du {date}. Cloud Sync l’envoie à vos autres appareils."
+		},
+		"folderPurpose": {
+			"unlink": "Arrêter de publier dans le dossier de projet {folder}. Les fichiers déjà présents restent ; pour le relier à nouveau, vous devrez choisir le dossier.",
+			"replace": "Remplacer {count} fichiers modifiés dans le dossier de projet {folder}. Leur contenu actuel est perdu."
+		},
 		"cancelWork": "Annuler « {work} » dans l’activité. Les requêtes déjà envoyées peuvent quand même être facturées.",
 		"requestFrom": "Demande envoyée par {app}",
 		"genericRequester": "une application d’IA",

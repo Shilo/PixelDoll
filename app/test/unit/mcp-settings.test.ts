@@ -319,6 +319,10 @@ test('open_studio opens only setup screens and takes no credentials', async () =
 	expect(s.openSettingsAccount).toHaveBeenCalledOnce();
 	await call('open_studio', { screen: 'ai-apps' });
 	expect(s.openSettings).toHaveBeenCalledWith('ai-apps');
+	await call('open_studio', { screen: 'cloud' });
+	expect(s.openSettings).toHaveBeenCalledWith('cloud');
+	await call('open_studio', { screen: 'project-folder' });
+	expect(s.openSettings).toHaveBeenCalledWith('export', 'project-folder');
 	const schema = catalog.find((tool) => tool.name === 'open_studio')!.inputSchema;
 	expect(Object.keys(schema.properties)).toEqual(['screen']);
 });

@@ -20,7 +20,7 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: []
 	},
 	{
-		text: 'Cloud Sync, project folder linking and conflict decisions are only in Studio. The user connects PixelLab and grants AI app access; open_studio shows them where.',
+		text: 'The user connects PixelLab and Cloud Sync, grants AI app access and links project folders; open_studio shows them where. Disconnecting, rebuilding or deleting the cloud copy is only in Studio.',
 		kinds: []
 	}
 ];

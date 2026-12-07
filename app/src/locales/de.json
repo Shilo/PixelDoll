@@ -4554,6 +4554,17 @@
 			"deleteForever": "„{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen",
 			"deleteForeverCharacter": "Figur „{name}“ auf diesem Gerät endgültig aus dem Papierkorb löschen, mit allem anderen davon im Papierkorb"
 		},
+		"syncPurpose": {
+			"keepThis": "Die Version dieses Geräts von „{what}“ behalten. Cloud Sync ersetzt die andere Version auf deinen anderen Geräten.",
+			"keepOther": "Die Version des anderen Geräts von „{what}“ behalten. Die Version dieses Geräts wird ersetzt.",
+			"keepDeletion": "Das Löschen von „{what}“ übernehmen. Es wird von all deinen Geräten entfernt.",
+			"keepBoth": "Beide Versionen von „{what}“ behalten, die andere als Kopie. Cloud Sync überträgt das auf deine anderen Geräte.",
+			"restore": "„{character}“ auf die Version vom {date} zurücksetzen. Cloud Sync überträgt sie auf deine anderen Geräte."
+		},
+		"folderPurpose": {
+			"unlink": "Nicht mehr in den Projektordner {folder} veröffentlichen. Vorhandene Dateien bleiben; zum erneuten Verknüpfen musst du den Ordner auswählen.",
+			"replace": "{count} geänderte Dateien im Projektordner {folder} ersetzen. Ihr aktueller Inhalt geht verloren."
+		},
 		"cancelWork": "„{work}“ in der Aktivität abbrechen. Bereits gesendete Anfragen können trotzdem berechnet werden.",
 		"requestFrom": "Anfragende App: {app}",
 		"genericRequester": "eine KI-App",

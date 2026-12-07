@@ -1,4 +1,5 @@
 import { supportsFolderPublishing } from '../../lib/project-folder/support.ts';
+import { syncConfigured } from '../../lib/sync/config.ts';
 import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 import { supportsArtifactSave } from '../../desktop/artifactSaveSupport.ts';
 import catalog from './catalog.json';
@@ -37,7 +38,11 @@ const sessionControls = new Set([
 	'publish_project_folder'
 ]);
 
-const folderPublishTools = new Set(['publish_project_folder', 'plan_project_folder_publish']);
+const folderPublishTools = new Set([
+	'publish_project_folder',
+	'plan_project_folder_publish',
+	'manage_project_folder'
+]);
 /** Tools that read a ZIP from the approved intake folder. */
 const intakeTools = new Set([
 	'inspect_local_character_zip',
@@ -45,6 +50,8 @@ const intakeTools = new Set([
 	'apply_import',
 	'replace_frames'
 ]);
+/** Cloud Sync changes, listed only where Cloud Sync can be connected. get_sync_status says why it cannot. */
+const syncTools = new Set(['manage_sync', 'resolve_sync_conflict', 'apply_sync_revision']);
 
 const needsSession = new Set([
 	...sessionControls,
@@ -148,6 +155,7 @@ function canUseIntakeFolder(nativeImport: boolean) {
 function canDiscover(name: string, nativeImport = false) {
 	if (intakeTools.has(name)) return canUseIntakeFolder(nativeImport);
 	if (folderPublishTools.has(name)) return supportsFolderPublishing();
+	if (syncTools.has(name)) return syncConfigured();
 	return true;
 }
 
@@ -303,6 +311,7 @@ function missingReason(transport: ToolTransport, name: string) {
 	if (transport === 'browser' && needsSession.has(name))
 		return 'Paid work needs a connected AI app (PixelDoll Desktop or WebMCP).';
 	if (folderPublishTools.has(name)) return 'This browser cannot write to a project folder.';
+	if (syncTools.has(name)) return 'Cloud Sync cannot be connected in this app.';
 	return 'Off in the current PixelDoll settings or this browser.';
 }
 
