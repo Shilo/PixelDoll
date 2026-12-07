@@ -210,7 +210,10 @@ function checkPwa() {
 		)
 			bad.push(`${worker}: expected exactly one verified optional chunk per non-English locale`);
 		const audio = inventory.filter(
-			(file) => file.optional === true && !Object.hasOwn(file, 'locale')
+			(file) =>
+				file.optional === true &&
+				!Object.hasOwn(file, 'locale') &&
+				!Object.hasOwn(file, 'imageEditor')
 		);
 		const music = audio.find((file) => studioMusicAsset.test(file.path));
 		const playback = audio.find((file) => /^assets\/[^/]+\.js$/.test(file.path));
@@ -218,6 +221,19 @@ function checkPwa() {
 			bad.push(
 				`${worker}: expected verified optional playback JavaScript and content-hashed music`
 			);
+		const editor = inventory.filter((file) => Object.hasOwn(file, 'imageEditor'));
+		if (
+			editor.filter((file) => /^assets\/UnifiedImageEditor-[^/]+\.js$/.test(file.path)).length !==
+				1 ||
+			editor.some(
+				(file) =>
+					file.imageEditor !== true ||
+					file.optional !== true ||
+					!file.path.startsWith('assets/') ||
+					!validHash(file)
+			)
+		)
+			bad.push(`${worker}: expected verified optional files for one image editor entry`);
 		const html = join(dist, 'index.html');
 		const resources = [
 			...readFileSync(html, 'utf8').matchAll(/\b(?:src|href)=["']([^"']+)["']/g)
@@ -227,6 +243,8 @@ function checkPwa() {
 			(playback && resources.includes(playback.path))
 		)
 			bad.push(`${html}: optional audio is referenced by the app shell`);
+		if (editor.some((file) => resources.includes(file.path)))
+			bad.push(`${html}: an optional editor file is referenced by the app shell`);
 	} catch {
 		bad.push(`${join(dist, 'sw.js')}: missing or malformed offline inventory`);
 	}

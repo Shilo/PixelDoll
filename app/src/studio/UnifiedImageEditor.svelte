@@ -5,6 +5,7 @@
 		type HostEditorController,
 		type HostChrome,
 		type HostChromeControl,
+		type HostImageDownload,
 		type ViewportInteraction,
 		type HostEditorState,
 		type OverlayRenderContext,
@@ -12,6 +13,7 @@
 	} from 'pixiful';
 	import { tick, untrack } from 'svelte';
 	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { appBuildDetails } from '../lib/app-build.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { downloadFilename } from '../lib/export/download-filename.ts';
 	import { encodePngBytes } from '../lib/image/pngraw.ts';
@@ -38,7 +40,6 @@
 		type UnifiedEditorIntent
 	} from '../lib/frames/unified-projection.ts';
 	import { publishUnifiedFrameEdit } from '../lib/frames/unified-save.ts';
-	import { saveFile } from './download.svelte.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import {
@@ -81,7 +82,6 @@
 	let discard: (ref: Recovery) => Promise<void>;
 	let readRecoveryPreview:
 		((ref: Recovery) => ReturnType<NonNullable<RecoveryProvider['preview']>>) | undefined;
-	let downloadFrame: (() => Promise<void>) | undefined;
 	let prepareClose: (() => boolean | Promise<boolean>) | undefined;
 	let checkingClose = false;
 	type Recovery = Awaited<ReturnType<ReturnType<typeof unifiedDraftStore>['list']>>[number];
@@ -413,14 +413,25 @@
 		const target = untrack(() => intent);
 		const Editor = definePixelEditor('pixiful-editor');
 		const host = new Editor();
+		let prepareFrame: ((signal: AbortSignal) => Promise<HostImageDownload>) | undefined;
 		host.inert = true;
 		host.setAttribute('safe-area', '');
 		host.options = {
 			chrome: 'full',
+			hostBuildDetails: [appBuildDetails],
 			onClose: requestClose,
 			closeLabel: untrack(() => t('common.close')),
 			theme: untrack(() => ui.theme),
 			projectDownload: false,
+			imageDownload: {
+				prepare: (signal) => {
+					signal.throwIfAborted();
+					if (busy) throw new Error(t('imageEditor.unified.recoveryBusy'));
+					if (!prepareFrame || loading || error)
+						throw new Error(t('imageEditor.unified.unavailable'));
+					return prepareFrame(signal);
+				}
+			},
 			recovery: {
 				list: () => (loading || error ? [] : recoveryEntries),
 				acknowledge: acknowledgeRecoveries,
@@ -455,18 +466,7 @@
 					dismiss: t('imageEditor.unified.recoveryDismissNotice'),
 					changed: t('imageEditor.unified.draftConflict')
 				}
-			} satisfies RecoveryProvider,
-			documentMenuItems: () =>
-				downloadFrame && !loading && !error
-					? [
-							{
-								label: t('imageEditor.unified.downloadFrame'),
-								icon: 'download',
-								disabled: busy,
-								run: downloadFrame
-							}
-						]
-					: []
+			} satisfies RecoveryProvider
 		};
 		container.append(host);
 		const listeners = new AbortController();
@@ -768,39 +768,32 @@
 						next
 				);
 
-			downloadFrame = async () => {
-				if (!active || busy || !context) return;
-				try {
-					const state = controller.getState();
-					const display = bound.display(context, readDisplayCel, () => state.layers);
-					const label = context.standing
-						? t('imageEditor.unified.standing')
-						: displayMove(context.clip, baseline.manifest.rig.animations);
-					const filename = downloadFilename(
-						[
-							name,
-							label,
-							displayDirection(context.facing),
-							String((state.displayOccurrence ?? state.activeOccurrence ?? 0) + 1)
-						],
-						'.png'
-					);
-					let bytes: Uint8Array;
-					if (display) {
-						const { width, height, data } = display.render(state.displayFrameId);
-						bytes = await encodePngBytes({
-							w: width,
-							h: height,
-							data: new Uint8ClampedArray(data)
-						});
-					} else {
-						const frame = state.frames.findIndex(({ id }) => id === state.displayFrameId);
-						bytes = new Uint8Array(await (await host.exportImage({ frame })).arrayBuffer());
-					}
-					if (active) saveFile(bytes, filename, 'image/png');
-				} catch (failure) {
-					if (active) feedback = displayMessage(errorMessage(failure));
+			prepareFrame = async (signal) => {
+				if (!active || !context) throw new Error(t('imageEditor.unified.unavailable'));
+				const state = controller.getState();
+				const display = bound.display(context, readDisplayCel, () => state.layers);
+				const artwork = context.standing
+					? t('imageEditor.unified.standing')
+					: displayMove(context.clip, baseline.manifest.rig.animations);
+				const facing = displayDirection(context.facing);
+				const number = (state.displayOccurrence ?? state.activeOccurrence ?? 0) + 1;
+				const filename = downloadFilename([name, artwork, facing, String(number)], '.png');
+				const label = t('moveSheet.review.currentFrame', { number });
+				let blob: Blob;
+				if (display) {
+					const { width, height, data } = display.render(state.displayFrameId);
+					const bytes = await encodePngBytes({
+						w: width,
+						h: height,
+						data: new Uint8ClampedArray(data)
+					});
+					blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/png' });
+				} else {
+					const frame = state.frames.findIndex(({ id }) => id === state.displayFrameId);
+					blob = await host.exportImage({ frame, signal });
 				}
+				signal.throwIfAborted();
+				return { blob, filename, label };
 			};
 
 			function install(p: typeof projection, occurrence: number, nextSource = source) {

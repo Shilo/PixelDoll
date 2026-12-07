@@ -203,10 +203,13 @@ Use [Developer settings → GitHub Apps → New GitHub App](https://github.com/s
 
 #### Remaining production qualification
 
-- [ ] Verify the deployed Google Drive recovery UI in Edge. Recover a deleted character and a deleted item or State in a disposable account, then verify the result and artwork on a second profile.
-- [ ] Clear site data in a disposable profile and restore both the current library and a prior version from the public site. Check the character count and artwork, and confirm the restore reaches another profile.
-- [ ] Repeat Dropbox sign-in, sync, and recovery with a fresh eligible account after production approval.
-- [ ] Test the installed Android web app’s sign-in return and sync with desktop. Repeat on Safari and installed iOS when hardware is available. Keep the Windows WebKit artwork failures separate from Apple hardware qualification.
+- [x] Verify the deployed Google Drive recovery UI in Edge. Recovered a deleted item and whole character in the spare Drive account. Both profiles decoded identical pixels from all 62 verified item artwork blobs.
+- [x] Clear PixelDoll site data in a disposable Edge profile. Sign in and restore all five live Drive pilot characters. Recover an earlier version of the deleted test character and verify its ten equipment items and artwork on the other profile.
+- [ ] Repeat Dropbox sign-in, sync, and recovery with a fresh account after production approval. The App Console still showed “Awaiting review pending app eligibility” on December 6, 2026.
+- [x] Test Dropbox sign-in return and bidirectional sync between the installed web app on the Android 36 emulator and Edge on desktop.
+- [x] Verify Google Drive sign-in, clean restore, and a deleted-character recovery between the installed Android emulator app and desktop Edge. Publication resumed after reloading Android.
+- [x] Verify GitHub sign-in on the installed Android emulator app. The two-factor retry returned to PixelDoll, and the export picker listed the private pilot repository and loaded its main branch. Physical Android hardware has not been tested.
+- [ ] Qualify Safari and installed iOS when Apple hardware is available. This check is deferred. Windows and Linux WebKit are tracked separately.
 
 #### Multi-device release test matrix
 
@@ -290,5 +293,5 @@ Each prints a sign-in URL: open it in a private window, sign in with the spare a
 ## Before the final release
 
 - [x] Verify simultaneous first sync in disposable Drive destinations, Windows desktop gating, and missing GitHub library behavior for writers and readers. See the pilot results above.
-- [ ] Keep Google Drive on the Standard Tier and check the project's quota dashboard. Google lists Standard Tier as free and gives April 1, 2027 as the Scaled Tier billing start date. [Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
+- [x] Confirm Google Drive Standard Tier and inspect the project quota dashboard. Keep the project on Standard Tier. Google lists Standard Tier as free and gives April 1, 2027 as the Scaled Tier billing start date. [Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
 - [x] Verify a resumable Drive upload over 5 MiB from the deployed origin in the disposable Drive account. Confirm the browser reads the session `Location` and resume `Range` headers and recovers the exact bytes. [Drive resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads#resume-upload)

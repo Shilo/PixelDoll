@@ -3550,7 +3550,6 @@
 			"jointConflict": "Kaydetmeden önce ilgili karedeki çizim değişikliğini veya eklem düzeltmesini geri alın.",
 			"moveLayerRange": "Katman karelerini taşı",
 			"moveSelectionScope": "Seçili pikseller geçerli karede taşınır.",
-			"downloadFrame": "Geçerli kareyi PNG olarak indir",
 			"sessionSettings": "Palet ve katman görünümü değişiklikleri bu düzenleyici oturumu boyunca geçerlidir."
 		},
 		"fitting": {

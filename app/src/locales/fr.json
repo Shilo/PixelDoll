@@ -3550,7 +3550,6 @@
 			"jointConflict": "Avant d’enregistrer, annulez la modification du dessin ou la correction de l’articulation sur l’image concernée.",
 			"moveLayerRange": "Déplacer les images du calque",
 			"moveSelectionScope": "Les pixels sélectionnés sont déplacés sur l’image actuelle.",
-			"downloadFrame": "Télécharger l’image actuelle en PNG",
 			"sessionSettings": "Les changements de palette et d’affichage des calques durent le temps de cette session."
 		},
 		"fitting": {

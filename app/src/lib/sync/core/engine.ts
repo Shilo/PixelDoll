@@ -26,6 +26,19 @@ import {
 export const FORMAT = 'pixeldoll-sync/1';
 const MARKER = 'pixeldoll-sync.json';
 const PACK_LIMIT = 4 << 20;
+const ART_READ_BATCH = 4;
+
+// Keep decoded pixels bounded and wait for the whole batch before any failure leaves the sync.
+async function* artworkReads<T>(hashes: string[], read: (hash: string) => Promise<T>) {
+	for (let offset = 0; offset < hashes.length; offset += ART_READ_BATCH) {
+		const batch = hashes.slice(offset, offset + ART_READ_BATCH);
+		const results = await Promise.allSettled(
+			batch.map(async (hash) => [hash, await read(hash)] as const)
+		);
+		for (const result of results) if (result.status === 'rejected') throw result.reason;
+		for (const result of results) if (result.status === 'fulfilled') yield result.value;
+	}
+}
 
 export interface ConflictNote extends Conflict {
 	aRev: string;
@@ -211,7 +224,7 @@ export class Engine {
 	/** Revision graphs listed during this sync. */
 	private dag = new Map<string, Map<string, { depth: number; parents: string[]; path: string }>>();
 	/** Packs downloaded during this sync. */
-	private art = new Map<string, Map<string, Uint8Array>>();
+	private art = new Map<string, Promise<Map<string, Uint8Array>>>();
 	private remoteObjects = new Set<string>();
 	private failures = new Map<string, string>();
 	private uploaded = 0;
@@ -386,27 +399,27 @@ export class Engine {
 		for (const rev of local.values()) if (rev.record === record) ids.add(rev.id);
 		const out: Version[] = [];
 		const verified = new Map<string, boolean>();
-		let index: Map<string, string[]> | undefined;
+		let index: Promise<Map<string, string[]>> | undefined;
+		const verify = async (hash: string) => {
+			if ((await this.verifiedLocalArt(hash)) || (await this.verifiedStagedArt(hash))) return true;
+			index ??= this.loadPacks().then(() => this.packIndex());
+			return !!(await this.packedArt(hash, (await index).get(hash)));
+		};
 		for (const id of ids) {
 			const rev = await this.rev(record, id).catch((error: unknown) => {
 				if (error instanceof SyncError && error.code === 'update') return undefined;
 				throw error;
 			});
 			if (!rev || (!rev.deleted && this.library.check(rev.body) !== 'ok')) continue;
+			const hashes = [...new Set(rev.deleted ? [] : this.library.refs(rev.body))];
+			if (hashes.some((hash) => verified.get(hash) === false)) continue;
 			let restorable = true;
-			for (const hash of rev.deleted ? [] : this.library.refs(rev.body)) {
-				if (!verified.has(hash)) {
-					if ((await this.verifiedLocalArt(hash)) || (await this.verifiedStagedArt(hash)))
-						verified.set(hash, true);
-					else {
-						if (!index) {
-							await this.loadPacks();
-							index = this.packIndex();
-						}
-						verified.set(hash, !!(await this.packedArt(hash, index.get(hash))));
-					}
-				}
-				if (!verified.get(hash)) {
+			for await (const [hash, valid] of artworkReads(
+				hashes.filter((hash) => !verified.has(hash)),
+				verify
+			)) {
+				verified.set(hash, valid);
+				if (!valid) {
 					restorable = false;
 					break;
 				}
@@ -1340,21 +1353,25 @@ export class Engine {
 	): Promise<Map<string, Uint8Array> | undefined> {
 		const out = new Map<string, Uint8Array>();
 		const missing: string[] = [];
-		for (const hash of new Set(hashes)) {
-			const local = await this.verifiedLocalArt(hash);
+		for await (const [hash, { local, staged }] of artworkReads(
+			[...new Set(hashes)],
+			async (hash) => {
+				const local = await this.verifiedLocalArt(hash);
+				const staged = local ? undefined : await this.verifiedStagedArt(hash);
+				return { local, staged };
+			}
+		)) {
 			if (local) {
 				if (includeLocal) out.set(hash, local);
-				continue;
-			}
-			const staged = await this.verifiedStagedArt(hash);
-			if (staged) out.set(hash, staged);
+			} else if (staged) out.set(hash, staged);
 			else missing.push(hash);
 		}
 		if (!missing.length) return out;
 		await this.loadPacks();
 		const index = this.packIndex();
-		for (const hash of missing) {
-			const data = await this.packedArt(hash, index.get(hash));
+		for await (const [hash, data] of artworkReads(missing, (hash) =>
+			this.packedArt(hash, index.get(hash))
+		)) {
 			if (!data) return undefined;
 			out.set(hash, data);
 		}
@@ -1413,22 +1430,30 @@ export class Engine {
 		return index;
 	}
 
+	private async readPack(pack: string) {
+		const files = new Map<string, Uint8Array>();
+		const bytes = await this.remote.get(`packs/${pack}.zip`);
+		if (bytes && (await sha256(bytes)) === pack) {
+			try {
+				for (const [name, data] of await unzip(bytes)) files.set(name.replace(/\.png$/, ''), data);
+			} catch {
+				// The ZIP itself is unreadable. Try any other pack that carries the same artwork.
+			}
+		}
+		return files;
+	}
+
 	private async packedArt(hash: string, packs: string[] = []) {
 		for (const pack of packs) {
-			let files = this.art.get(pack);
-			if (!files) {
-				files = new Map();
-				const bytes = await this.remote.get(`packs/${pack}.zip`);
-				if (bytes && (await sha256(bytes)) === pack) {
-					try {
-						for (const [name, data] of await unzip(bytes))
-							files.set(name.replace(/\.png$/, ''), data);
-					} catch {
-						// The ZIP itself is unreadable. Try any other pack that carries the same artwork.
-					}
-				}
-				this.art.set(pack, files);
+			let reading = this.art.get(pack);
+			if (!reading) {
+				reading = this.readPack(pack);
+				this.art.set(pack, reading);
 			}
+			const files = await reading.catch((error: unknown) => {
+				if (this.art.get(pack) === reading) this.art.delete(pack);
+				throw error;
+			});
 			const data = files.get(hash);
 			if (data && (await this.library.verify(hash, data))) return data;
 		}
@@ -1664,24 +1689,34 @@ export class Engine {
 			batch = [];
 			size = 0;
 		};
-		for (const hash of new Set([...required, ...optional])) {
-			const packs = index.get(hash);
-			if (packs && (!required.has(hash) || (await this.packedArt(hash, packs)))) {
+		for await (const [hash, result] of artworkReads(
+			[...new Set([...required, ...optional])],
+			async (hash) => {
+				const packs = index.get(hash);
+				if (packs && (!required.has(hash) || (await this.packedArt(hash, packs))))
+					return { remote: true };
+				return {
+					data: (await this.verifiedLocalArt(hash)) ?? (await this.verifiedStagedArt(hash))
+				};
+			}
+		)) {
+			if (result.remote) {
 				available.add(hash);
 				continue;
 			}
-			const data = (await this.verifiedLocalArt(hash)) ?? (await this.verifiedStagedArt(hash));
-			if (!data) continue;
-			batch.push({ name: `${hash}.png`, data });
+			if (!result.data) continue;
+			batch.push({ name: `${hash}.png`, data: result.data });
 			available.add(hash);
-			size += data.length;
+			size += result.data.length;
 			if (size >= PACK_LIMIT) await flush();
 		}
 		await flush();
 		// A cached index can locate artwork even when that index is gone from the provider.
 		// Rebuild it from the verified archive so a fresh device can find the same artwork.
-		for (const [pack, files] of this.art) {
-			if (listed.has(pack) || !files.size) continue;
+		for (const [pack, reading] of this.art) {
+			if (listed.has(pack)) continue;
+			const files = await reading;
+			if (!files.size) continue;
 			const hashes = [...files.keys()].filter((hash) => hex.test(hash));
 			if (hashes.length) {
 				await this.put(`packs/${pack}.json.gz`, await packJson(hashes), upload);

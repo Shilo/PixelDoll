@@ -3550,7 +3550,6 @@
 			"jointConflict": "Antes de guardar, deshaz el cambio en el dibujo o la corrección de la articulación del fotograma afectado.",
 			"moveLayerRange": "Mover fotogramas de la capa",
 			"moveSelectionScope": "Los píxeles seleccionados se mueven en el fotograma actual.",
-			"downloadFrame": "Descargar el fotograma actual en PNG",
 			"sessionSettings": "Los cambios de paleta y de visualización de las capas duran esta sesión."
 		},
 		"fitting": {

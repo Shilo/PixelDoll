@@ -1,9 +1,10 @@
 <script lang="ts">
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import AffiliationNotice from './AffiliationNotice.svelte';
-	import { pixifulVersion } from 'pixiful';
+	import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 	import { onMount } from 'svelte';
 	import { t } from 'svelte-whisper';
+	import { appBuildDetails, appCommitUrl, appName, appVersion } from '../lib/app-build.ts';
 	import { message } from '../lib/message.ts';
 	import { repository } from '../lib/repository.ts';
 	import {
@@ -34,13 +35,11 @@
 			.catch(() => console.warn('PixelDoll desktop version is unavailable.'));
 	});
 
-	const hasCommit = /^[a-f0-9]{7,40}$/i.test(__APP_COMMIT__);
-	const commitUrl = `${repository}/commit/${__APP_COMMIT__}`;
 	const pixiful = `Pixiful ${pixifulVersion}`;
 	const id = $props.id();
 	const externalHint = `${id}-external`;
 	const statusId = `${id}-update-status`;
-	const version = $derived(t('toolbar.version', { version: __APP_VERSION__ }));
+	const version = $derived(t('toolbar.version', { version: appVersion }));
 	const mode = $derived(import.meta.env.DEV ? t('versionRow.development') : undefined);
 	const ready = $derived($pwa.ready ? $pwa.available : null);
 	const checking = $derived($pwa.checking && !ready);
@@ -74,13 +73,9 @@
 		try {
 			await navigator.clipboard.writeText(
 				[
-					'PixelDoll',
-					desktopBuild ? t('desktop.studioVersion', { version: __APP_VERSION__ }) : version,
+					appBuildDetails,
 					desktopBuild ? t('desktop.desktopVersion', { version: desktopBuild.version }) : undefined,
-					mode,
-					pixiful,
-					repository,
-					hasCommit ? commitUrl : undefined
+					pixifulVersionDetails
 				]
 					.filter(Boolean)
 					.join('\n')
@@ -95,12 +90,12 @@
 <div class="about-details">
 	<div class="about-header">
 		<div class="build-summary">
-			<strong>PixelDoll</strong>
+			<strong>{appName}</strong>
 			{#if desktopBuild}
 				<span class="bu-muted"
 					>{t('desktop.desktopVersion', { version: desktopBuild.version })}</span
 				>
-				<span class="bu-muted">{t('desktop.studioVersion', { version: __APP_VERSION__ })}</span>
+				<span class="bu-muted">{t('desktop.studioVersion', { version: appVersion })}</span>
 			{:else}
 				<span class="bu-muted">{version}</span>
 			{/if}
@@ -143,7 +138,11 @@
 				{/if}
 				<span class="update-label">
 					<span id={statusId + '-action'}>{updateAction}</span>
-					{#if updateStatus}<span id={statusId} class="bu-muted bu-small">{updateStatus}</span>{/if}
+					<span
+						id={statusId}
+						class="bu-muted bu-small"
+						aria-hidden={updateStatus ? undefined : 'true'}>{updateStatus || '\u00a0'}</span
+					>
 				</span>
 			</SettingsItemButton>
 			<span class="sr" role="status"
@@ -170,10 +169,10 @@
 			<span class="bu-muted">{new URL(repository).pathname.slice(1)}</span>
 			<ExternalLink size={16} aria-hidden="true" />
 		</SettingsItemButton>
-		{#if hasCommit}
+		{#if appCommitUrl}
 			<SettingsItemButton
 				aria-describedby={externalHint}
-				onclick={() => window.open(commitUrl, '_blank', 'noopener,noreferrer')}
+				onclick={() => window.open(appCommitUrl, '_blank', 'noopener,noreferrer')}
 			>
 				<GitCommitHorizontal size={18} aria-hidden="true" />
 				<span class="row-name">{t('versionRow.viewCommit')}</span>

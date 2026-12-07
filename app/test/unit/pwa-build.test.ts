@@ -85,7 +85,8 @@ function worker(
 	workerBytes = bytes,
 	locksSupported = true,
 	locales = new Map<string, string>(),
-	optional = new Set<string>()
+	optional = new Set<string>(),
+	imageEditor = new Set<string>()
 ) {
 	if (!sharedLocks.has(cacheData)) {
 		const tails = new Map<string, Promise<unknown>>();
@@ -153,7 +154,8 @@ function worker(
 		path,
 		hash: createHash('sha256').update(body).digest('hex'),
 		locale: locales.get(path),
-		optional: locales.has(path) || optional.has(path) || undefined
+		imageEditor: imageEditor.has(path) || undefined,
+		optional: locales.has(path) || optional.has(path) || imageEditor.has(path) || undefined
 	}));
 	runInNewContext(
 		`const RELEASE=${JSON.stringify(workerRelease)};const FILES=${JSON.stringify(inventory)};\n${workerSource}`,
@@ -453,6 +455,60 @@ describe('PWA worker release safety', () => {
 		expect(await app.message({ type: 'ACTIVATE', build: release.build })).toMatchObject({
 			ready: true
 		});
+	});
+
+	it('records actual editor use, retries failed optional bytes, and warms later releases only after that use', async () => {
+		const path = 'assets/UnifiedImageEditor-cached.js';
+		const data = new Map<string, Map<string, Response>>();
+		const legacy = worker(data, release, new Map([...bytes, [path, 'legacy editor']]));
+		await legacy.event('install');
+		await legacy.event('activate');
+		const next = { ...release, build: 'build-c' };
+		const editorPath = 'assets/UnifiedImageEditor-next.js';
+		const editorUrl = scope + editorPath;
+		const nextApp = worker(
+			data,
+			next,
+			new Map([...bytes, [editorPath, 'new editor']]),
+			true,
+			undefined,
+			undefined,
+			new Set([editorPath])
+		);
+		await nextApp.event('install');
+		expect(nextApp.fetched.map(({ url }) => url)).not.toContain(editorUrl);
+		const source = { id: 'client', url: scope };
+		await nextApp.message({ type: 'CACHE_IMAGE_EDITOR', build: release.build }, source);
+		await nextApp.message(
+			{ type: 'CACHE_IMAGE_EDITOR', build: next.build },
+			{ ...source, url: 'https://other.test/' }
+		);
+		expect(nextApp.fetched.map(({ url }) => url)).not.toContain(editorUrl);
+		await nextApp.event('activate');
+
+		const request = { type: 'CACHE_IMAGE_EDITOR', build: next.build };
+		nextApp.interceptNetwork(async () => new Response('invalid editor'));
+		expect(await nextApp.message(request, source)).toHaveProperty('error');
+		const cache = await nextApp.caches.open(prefix + next.build);
+		expect(await cache.match(editorUrl)).toBeUndefined();
+		nextApp.interceptNetwork(undefined);
+		expect(await nextApp.message(request, source)).toEqual({ ready: true });
+		expect(await (await cache.match(editorUrl))?.text()).toBe('new editor');
+
+		const after = { ...release, build: 'build-d' };
+		const afterPath = 'assets/UnifiedImageEditor-after.js';
+		const afterApp = worker(
+			data,
+			after,
+			new Map([...bytes, [afterPath, 'updated editor']]),
+			true,
+			undefined,
+			undefined,
+			new Set([afterPath])
+		);
+		await afterApp.event('install');
+		const afterCache = await afterApp.caches.open(prefix + after.build);
+		expect(await (await afterCache.match(scope + afterPath))?.text()).toBe('updated editor');
 	});
 
 	it('serves cached release notes on a server error but keeps a missing translation missing', async () => {

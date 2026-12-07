@@ -23,7 +23,11 @@
 	} from './state.svelte.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { displayMove } from './displayMove.ts';
-	import { unifiedCompositeFrameIntent } from './unifiedEditorLaunch.svelte.ts';
+	import {
+		standingPreviewIntent,
+		unifiedCompositeFrameIntent
+	} from './unifiedEditorLaunch.svelte.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import {
 		ChevronDown,
@@ -203,7 +207,11 @@
 						{ project: preview, items, savedItems },
 						{ projectId, clip, facing, occurrence, tool: 'pencil' },
 						record
-					)
+					) ??
+						// Standing body pixels are read-only, so a body-only Standing preview offers its joints.
+						(clip === DEFAULT_MOVE
+							? standingPreviewIntent(project, projectId, facing, record)
+							: undefined)
 				);
 			return cache.get(key);
 		};
@@ -433,6 +441,7 @@
 				label: t('wardrobe.moreOptionsForName', { name: title }),
 				enlarge: () => enlarge(facing, shown, clip),
 				intent,
+				facing,
 				pause: pausePreview
 			});
 		}}

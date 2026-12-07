@@ -1,4 +1,5 @@
 import { tick } from 'svelte';
+import { t } from 'svelte-whisper';
 import { dollPixels, equipped, hiddenSlots } from '../lib/runtime/paperdoll.js';
 import { mirrorFollowsSource } from '../lib/frames/mirror-ownership.ts';
 import { bodyEditorFrame } from '../lib/frames/body-editor.ts';
@@ -8,10 +9,13 @@ import {
 	withCarriedEditorArtwork
 } from '../lib/frames/editor.ts';
 import { animationJointBaseline } from '../lib/frames/unified-joints.ts';
+import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+import { prepareStandingRevision } from '../lib/rig/standing-revision.ts';
 import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 import type { DirectionName, Item, Preset, Project, RigDirection } from '../lib/store/manifest.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+import { displayDirection } from './displayDirection.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 import { bodyEditorEnabled, doc, store, ui } from './state.svelte.ts';
 
@@ -60,6 +64,77 @@ export function closeUnifiedEditor() {
 		context?.onReturn?.();
 		if (context && !ui.imageEditorIntent) restoreTrigger(context.trigger);
 	});
+}
+
+/** Facings whose standing joints can be edited. Standing pixels are the rest image, which the editor shows read-only. */
+export function standingJointTargets(
+	project: Project | null | undefined,
+	projectId: string,
+	record?: StoredProject | null
+) {
+	const itemId = project?.manifest.rig.baseItem;
+	const base = project?.manifest.items.find(({ id }) => id === itemId);
+	if (
+		!project ||
+		!base?.layers.length ||
+		!projectId.startsWith('rig-') ||
+		!canLaunchUnifiedEditor({ projectId, itemId: base.id, tool: 'joints' })
+	)
+		return [];
+	const { rig } = project.manifest;
+	return rig.directions.flatMap(({ id: facing, mirrorOf }) => {
+		const source = mirrorOf ?? facing;
+		const image = rig.rest?.[source]?.image;
+		const artwork = image && project.images.get(image);
+		if (!image || !artwork || artwork.w !== rig.cell.w || artwork.h !== rig.cell.h) return [];
+		const baseline = prepareStandingRevision({
+			rig,
+			image,
+			target: { projectId, direction: source },
+			current: record?.id === projectId ? record.standingRevisions?.[source] : undefined
+		});
+		return baseline ? [{ facing, source }] : [];
+	});
+}
+
+export function standingJointIntent(
+	projectId: string,
+	itemId: string,
+	facing: DirectionName
+): UnifiedEditorIntent {
+	return {
+		projectId,
+		itemId,
+		clip: DEFAULT_MOVE,
+		facing,
+		occurrence: 0,
+		source: { facing, cell: 0 },
+		standing: true,
+		tool: 'joints'
+	};
+}
+
+/** Names what Edit opens, so a standing preview does not promise pixel editing. A mirrored facing's standing joints
+ *  are edited on the facing it mirrors, which the label names. */
+export function editActionLabel(intent: UnifiedEditorIntent, shown?: string) {
+	if (!intent.standing) return t('imageEditor.unified.edit');
+	const label = t('imageEditor.standing.edit');
+	return shown && shown !== intent.facing ? `${label} · ${displayDirection(intent.facing)}` : label;
+}
+
+/** A Standing preview opens that facing's standing joints when they can be edited. */
+export function standingPreviewIntent(
+	project: Project | null | undefined,
+	projectId: string,
+	facing: string,
+	record?: StoredProject | null
+) {
+	const target = standingJointTargets(project, projectId, record).find(
+		(candidate) => candidate.facing === facing
+	);
+	return target && project
+		? standingJointIntent(projectId, project.manifest.rig.baseItem, target.source)
+		: undefined;
 }
 
 /** A contextual starting point when the invoking surface has no editable frame selected. */

@@ -14,9 +14,9 @@
 	import ImageViewer from './ImageViewer.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import type { MoveRef } from './model.ts';
-	import { Pause, Pencil, Play } from './icons.ts';
+	import { Pause, Pencil, PersonStanding, Play } from './icons.ts';
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
-	import { launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
+	import { editActionLabel, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
 
 	let {
 		title,
@@ -234,7 +234,12 @@
 				disabled={!editIntent}
 				title={editIntent ? undefined : t('imageEditor.unified.unavailable')}
 				onclick={(event) => openEditor(editIntent, event.currentTarget)}
-				><Pencil size={16} aria-hidden="true" />{t('imageEditor.unified.edit')}</button
+				>{#if editIntent?.standing}<PersonStanding size={16} aria-hidden="true" />{:else}<Pencil
+						size={16}
+						aria-hidden="true"
+					/>{/if}{editIntent
+					? editActionLabel(editIntent, current?.id)
+					: t('imageEditor.unified.edit')}</button
 			>
 		</div>
 	{/if}

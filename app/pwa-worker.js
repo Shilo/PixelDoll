@@ -8,6 +8,8 @@ const META = `pixeldoll-meta:${SCOPE}`;
 const RELEASE_NOTES = `pixeldoll-release-notes:${SCOPE}`;
 const ACTIVE = new URL('.pwa-meta/active', SCOPE).href;
 const LANGUAGE = new URL('.pwa-meta/language', SCOPE).href;
+const EDITOR_REQUESTED = new URL('.pwa-meta/image-editor', SCOPE).href;
+const EDITOR_COMPLETE = new URL('.pwa-meta/image-editor-complete', SCOPE).href;
 const PENDING = new URL('.pwa-meta/pending/', SCOPE).href;
 const METADATA_LOCK = `pixeldoll-cache-metadata:${SCOPE}`;
 const FILE_URLS = FILES.map((file) => ({ ...file, url: new URL(file.path, SCOPE).href }));
@@ -21,6 +23,7 @@ const DESKTOP_URLS = (typeof DESKTOP_FILES === 'undefined' ? [] : DESKTOP_FILES)
 	...file,
 	url: new URL(file.path, SCOPE).href
 }));
+const IMAGE_EDITOR_FILES = FILE_URLS.filter((file) => file.optional && file.imageEditor);
 const optionalDownloads = new Map();
 const INDEX = new URL(`index.html?pd-build=${encodeURIComponent(RELEASE.build)}`, SCOPE).href;
 
@@ -91,6 +94,7 @@ async function retireUnusedReleases() {
 			if (
 				request.url !== ACTIVE &&
 				request.url !== LANGUAGE &&
+				request.url !== EDITOR_REQUESTED &&
 				!request.url.startsWith(PENDING) &&
 				!live.has(request.url)
 			)
@@ -132,7 +136,7 @@ async function verified(response, file) {
 	return () => new Response(bytes, { status, statusText, headers });
 }
 
-async function currentResponse(file, repair = true) {
+async function currentResponse(file, repair = true, signal) {
 	const cache = await caches.open(CACHE);
 	const stored = await verified(await cache.match(file.url), file);
 	if (stored) return stored();
@@ -142,15 +146,15 @@ async function currentResponse(file, repair = true) {
 	if (!optionalDownloads.has(file.url)) {
 		optionalDownloads.set(
 			file.url,
-			loadOptional(file, cache).finally(() => optionalDownloads.delete(file.url))
+			loadOptional(file, cache, signal).finally(() => optionalDownloads.delete(file.url))
 		);
 	}
 	return (await optionalDownloads.get(file.url))();
 }
 
-async function loadOptional(file, cache) {
+async function loadOptional(file, cache, signal) {
 	const stored = await retainedFile(file, await caches.keys());
-	if (!stored) return download(file, cache);
+	if (!stored) return download(file, cache, signal);
 	await saveDownload(file, cache, stored);
 	return stored;
 }
@@ -295,6 +299,26 @@ async function prepareLanguage(cache) {
 	}
 }
 
+async function cacheImageEditor(signal) {
+	const results = await Promise.allSettled(
+		IMAGE_EDITOR_FILES.map((file) => currentResponse(file, true, signal))
+	);
+	const failure = results.find((result) => result.status === 'rejected');
+	if (failure) throw failure.reason;
+	if (!IMAGE_EDITOR_FILES.length) return;
+	// Record only a complete set of stored, verified bytes. Optional cache writes can fail without failing fetches.
+	await Promise.all(IMAGE_EDITOR_FILES.map((file) => currentResponse(file, false)));
+	await (
+		await caches.open(CACHE)
+	).put(EDITOR_COMPLETE, new Response(JSON.stringify(IMAGE_EDITOR_FILES.map((file) => file.url))));
+}
+
+async function prepareImageEditor() {
+	if (!IMAGE_EDITOR_FILES.length || !(await caches.keys()).includes(META)) return;
+	if (await (await caches.open(META)).match(EDITOR_REQUESTED))
+		await cacheImageEditor(AbortSignal.timeout(8_000));
+}
+
 self.addEventListener('install', (event) => {
 	event.waitUntil(
 		(async () => {
@@ -345,11 +369,14 @@ self.addEventListener('install', (event) => {
 			} finally {
 				deadline.clear();
 			}
-			try {
-				await prepareLanguage(cache);
-			} catch (error) {
-				console.warn('PixelDoll could not prepare a language for offline use:', error);
-			}
+			await Promise.all([
+				prepareLanguage(cache).catch((error) => {
+					console.warn('PixelDoll could not prepare a language for offline use:', error);
+				}),
+				prepareImageEditor().catch((error) => {
+					console.warn('PixelDoll could not prepare the image editor for offline use:', error);
+				})
+			]);
 			// Updates wait for an explicit action. Automatically activating can interrupt a paid request or an unsaved form.
 		})()
 	);
@@ -371,6 +398,22 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
 	const message = event.data;
+	if (message?.type === 'CACHE_IMAGE_EDITOR') {
+		if (message.build !== RELEASE.build || !event.source?.url?.startsWith(SCOPE)) return;
+		const port = event.ports[0];
+		event.waitUntil(
+			(async () => {
+				const meta = await caches.open(META);
+				if (!(await meta.match(EDITOR_REQUESTED))) await meta.put(EDITOR_REQUESTED, new Response());
+				await cacheImageEditor();
+				port?.postMessage({ ready: true });
+			})().catch((error) => {
+				port?.postMessage({ error: 'The image editor could not be cached. Reconnect and reload.' });
+				console.warn('PixelDoll could not cache the image editor for offline use:', error);
+			})
+		);
+		return;
+	}
 	if (message?.type === 'CACHE_LOCALE') {
 		const file = LOCALES.get(message.locale);
 		if (

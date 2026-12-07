@@ -32,23 +32,32 @@ concurrency:
 
 jobs:
   pixiful:
-    name: Resolve latest Pixiful release
+    name: Resolve Pixiful main
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
-      commit: ${{ steps.release.outputs.commit }}
-      version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.source.outputs.commit }}
+      version: ${{ steps.source.outputs.version }}
     steps:
-      - id: release
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: app/scripts/pixiful-version.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+      - id: source
         run: |
           set -euo pipefail
-          tags=$(git ls-remote --exit-code --tags --refs --sort=-version:refname https://github.com/Shilo/pixiful.git 'v*')
-          release=$(awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ && !found { print; found = 1 }' <<< "$tags")
-          read -r commit ref <<< "$release"
+          head=$(git ls-remote --exit-code --heads https://github.com/Shilo/pixiful.git refs/heads/main)
+          read -r commit ref <<< "$head"
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          echo "Resolved ${ref#refs/tags/} at $commit"
+          [[ "$ref" == refs/heads/main ]]
+          version=$(node app/scripts/pixiful-version.ts resolve "$commit")
+          echo "Resolved Pixiful ${version} at $commit"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "version=${ref#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
     needs: pixiful
@@ -71,18 +80,8 @@ jobs:
       - name: Install dependencies
         env:
           PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
-        run: |
-          npm install --package-lock-only -E "git+https://github.com/Shilo/pixiful.git#$PIXIFUL_COMMIT"
-          npm ci
-      - name: Verify bundled Pixiful version
-        env:
-          PIXIFUL_VERSION: ${{ needs.pixiful.outputs.version }}
-        run: |
-          node --input-type=module -e '
-            import { pixifulVersion } from "pixiful";
-            import assert from "node:assert/strict";
-            assert.equal(pixifulVersion, process.env.PIXIFUL_VERSION);
-          '
+          PIXIFUL_RELEASE_VERSION: ${{ needs.pixiful.outputs.version }}
+        run: npm run pixiful:install # installs PIXIFUL_COMMIT; the committed lock keeps following main
       - run: npm run check
       - run: npm test
       - run: npm run build:pages
@@ -180,9 +179,8 @@ jobs:
       - name: Install dependencies
         env:
           PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
-        run: |
-          npm install --package-lock-only -E "git+https://github.com/Shilo/pixiful.git#$PIXIFUL_COMMIT"
-          npm ci
+          PIXIFUL_RELEASE_VERSION: ${{ needs.pixiful.outputs.version }}
+        run: npm run pixiful:install # installs PIXIFUL_COMMIT; the committed lock keeps following main
       # Fails before any test runs unless every test has exactly one shard and Playwright selects exactly this one's tests.
       # The total comes from the matrix, so removing a shard entry reassigns its tests instead of dropping them.
       - name: e2e-shard

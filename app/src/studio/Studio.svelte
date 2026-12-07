@@ -81,6 +81,9 @@
 	import { studioPwaAvailable } from '../lib/renderer.ts';
 	import { offerReleaseNews, releaseNews, startReleaseNews } from './releaseNews.svelte.ts';
 	import TipsHost from './tips/TipsHost.svelte';
+	import { cacheImageEditorForOffline, prepareImageEditorImport } from '../lib/pwa.ts';
+
+	let imageEditorLoaded = false;
 
 	// On-demand parts, out of the startup bundle.
 	const parts = {
@@ -110,9 +113,17 @@
 		adjustFrame: () => import('./AdjustFrameSheet.svelte'),
 		cost: () => import('./CostSheet.svelte'),
 		workspace: () => import('./WorkspaceSheet.svelte'),
-		projectFolder: () => import('./ProjectFolderAuto.svelte'),
-		unifiedEditor: () => import('./UnifiedImageEditor.svelte')
+		projectFolder: () => import('./ProjectFolderAuto.svelte')
 	};
+
+	// Studio prefetches the sheets above. The editor waits for an edit request.
+	async function loadImageEditor() {
+		if (!imageEditorLoaded) await prepareImageEditorImport();
+		const editor = await import('./UnifiedImageEditor.svelte');
+		imageEditorLoaded = true;
+		cacheImageEditorForOffline();
+		return editor;
+	}
 
 	$effect(() => {
 		if (ui.sheet === 'gen' && (!genOf(ui.selected) || genOf(ui.selected)?.phase === 'running'))
@@ -648,7 +659,7 @@
 	{/if}
 	{#if unifiedEditorLaunch.intent}
 		<Lazy
-			load={parts.unifiedEditor}
+			load={loadImageEditor}
 			sheet={false}
 			intent={unifiedEditorLaunch.intent}
 			close={closeUnifiedEditor}

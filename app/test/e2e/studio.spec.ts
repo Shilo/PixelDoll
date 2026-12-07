@@ -24,6 +24,7 @@ import {
 	type Page,
 	type TestInfo
 } from '@playwright/test';
+import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 import { modelPicker } from './model-picker.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -661,7 +662,8 @@ test('Settings About opens a page with build details and copies them', async ({ 
 	await expect(settings.getByText('Pre-release', { exact: true })).toHaveCount(0);
 	const version = await settings.getByText(/^Version \d+\.\d+\.\d+$/).innerText();
 	const summary = settings.locator('.about-header');
-	const editorVersion = await summary.getByText(/^Pixiful \d+\.\d+\.\d+$/).innerText();
+	const editorVersion = `Pixiful ${pixifulVersion}`;
+	await expect(summary.getByText(editorVersion, { exact: true })).toBeVisible();
 	const repository = 'https://github.com/Shilo/PixelDoll';
 	const source = settings.getByRole('button', { name: 'Open source Shilo/PixelDoll', exact: true });
 	await expect(settings.getByText('Powered by PixelLab.', { exact: true })).toBeVisible();
@@ -708,7 +710,10 @@ test('Settings About opens a page with build details and copies them', async ({ 
 			page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'))
 		)
 		.toBe(
-			['PixelDoll', version, editorVersion, repository, `${repository}/commit/${hash}`].join('\n')
+			[
+				`PixelDoll ${version.replace(/^Version /, '')} (${repository}/commit/${hash})`,
+				pixifulVersionDetails
+			].join('\n')
 		);
 	await page.setViewportSize({ width: 320, height: 568 });
 	await expect(copy).toBeInViewport();
@@ -15547,6 +15552,13 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	await expectHatAndOutfit();
 	await editor.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(hat).toBeFocused();
+	// The hat covers Walk only facing south and east: saved art there stays editable, a missing view only opens.
+	await details.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
+	await expect(hat).toHaveAttribute('aria-haspopup', 'menu');
+	await expect(
+		details.getByRole('button', { name: 'Open North (missing)', exact: true })
+	).toHaveAttribute('aria-haspopup', 'dialog');
+	await details.getByRole('combobox', { name: 'Move', exact: true }).selectOption('default');
 	const forward = details.getByRole('button', { name: 'Bring forward', exact: true });
 	const backward = details.getByRole('button', { name: 'Send backward', exact: true });
 	// The hat is not worn; it is placed as if worn, so Backward works among the worn layers.
@@ -16784,6 +16796,20 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await inspectStage(page);
 	const inspection = page.locator('dialog.inspection-sheet');
 	const bar = inspection.getByRole('toolbar', { name: 'Preview controls' });
+	// Worn equipment keeps its Edit on Standing, where only the body's pixels are read-only.
+	await bar.getByRole('combobox', { name: 'Move', exact: true }).selectOption('default');
+	const standingSouth = inspection.getByRole('button', {
+		name: 'More options for Standing facing South',
+		exact: true
+	});
+	await standingSouth.click();
+	const standingMenu = inspection.getByRole('menu', {
+		name: 'More options for Standing facing South',
+		exact: true
+	});
+	await expect(standingMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit']);
+	await page.keyboard.press('Escape');
+	await expect(standingSouth).toBeFocused();
 	await bar.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
 	await bar.getByRole('button', { name: 'Next frame', exact: true }).click();
 	await bar.getByRole('button', { name: 'All directions', exact: true }).click();
@@ -17011,6 +17037,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	);
 	const opener = details.getByRole('button', { name: 'Adjust alignment', exact: true });
 	await expect(opener).toHaveText('Adjust alignment');
+	const documentTimeOrigin = await page.evaluate(() => performance.timeOrigin);
 	await opener.press('Enter');
 	const dialog = page.getByRole('dialog', { name: /^Image editor/ });
 	const editor = dialog.locator('pixiful-editor');
@@ -17059,6 +17086,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 			});
 	};
 	await expect(facingLabel()).toHaveText('East');
+	expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentTimeOrigin);
 	await expectFullscreen();
 	await expect(close).toBeInViewport();
 	for (const control of [close, artwork, facing])
@@ -17076,6 +17104,7 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 				layer: s.layers.find(({ id }) => id === s.target.layerId)?.name,
 				writable: c.readCel(s.target)?.writable ?? false,
 				sequence: s.sequence,
+				dirty: s.dirty,
 				undo: s.undoLabel
 			};
 		});
@@ -17096,14 +17125,9 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await expect(documentMenu.locator('.recovery-badge')).toBeHidden();
 	await expect(editor.getByRole('button', { name: 'View drafts' })).toHaveCount(0);
 	await documentMenu.click();
-	const [frameDownload] = await Promise.all([
-		page.waitForEvent('download'),
-		editor.getByRole('menuitem', { name: 'Download current frame as PNG' }).click()
-	]);
-	expect(frameDownload.suggestedFilename()).toBe('Adventurer copy - Walk - East - 1.png');
-	const framePng = await decodePngBytes(readFileSync((await frameDownload.path())!));
-	expect(framePng.data.some((value, i) => i % 4 === 3 && value !== 0)).toBe(true);
-	await documentMenu.click();
+	await expect(editor.getByRole('menuitem', { name: 'Download current frame as PNG' })).toHaveCount(
+		0
+	);
 	const recoveryRow = editor.getByRole('menuitem', { name: 'Recover work…' });
 	await expect(recoveryRow.locator('.recovery-badge')).toHaveCount(0);
 	await recoveryRow.click();
@@ -17194,10 +17218,59 @@ test('unified Studio editor publishes range Move, body pixels and a measured joi
 	await facing.selectOption({ label: 'West' });
 	await expect(editor.getByRole('button', { name: 'Edit East artwork' })).toHaveCount(0);
 	await expect(editor.getByRole('button', { name: 'Onion skin' })).toHaveCount(0);
+	const originalFrame = await editor.evaluate(async (node) => {
+		const host = node as import('pixiful').PixelEditorElement;
+		const { blob } = await host.options.imageDownload!.prepare(new AbortController().signal);
+		return Array.from(new Uint8Array(await blob.arrayBuffer()));
+	});
 	await showOptions(moveScope);
 	await moveScope.selectOption('all');
 	await canvas.press('ArrowRight');
 	expect(await walkSwordHashes(0)).toEqual(onceLeft);
+	const beforeExport = await editorStatus();
+	expect(beforeExport.dirty).toBe(true);
+	await page.evaluate(() => {
+		// The app allows blob image URLs but its CSP blocks fetching them.
+		const original = URL.createObjectURL;
+		const blobs = new Map<string, Blob>();
+		URL.createObjectURL = (data) => {
+			const url = original(data);
+			if (data instanceof Blob) blobs.set(url, data);
+			return url;
+		};
+		Reflect.set(window, 'readFramePreview', async (url: string) => {
+			URL.createObjectURL = original;
+			const blob = blobs.get(url);
+			if (!blob) throw new Error('Expected a blob URL for the frame preview.');
+			return Array.from(new Uint8Array(await blob.arrayBuffer()));
+		});
+	});
+	await expect(editor.getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+	const exportViewport = page.viewportSize()!;
+	await page.setViewportSize({ width: 320, height: 390 });
+	await documentMenu.click();
+	await editor.getByRole('menuitem', { name: 'Export…', exact: true }).click();
+	const frameExport = editor.getByRole('dialog', { name: 'Export', exact: true });
+	await expect(frameExport.getByText('Current frame 1', { exact: true })).toBeVisible();
+	const preview = frameExport.getByRole('img', { name: 'Image to download' });
+	await expect(preview).toBeVisible();
+	const previewBytes = await preview.evaluate((image: HTMLImageElement): Promise<number[]> =>
+		Reflect.get(window, 'readFramePreview')(image.src)
+	);
+	const filename = frameExport.getByRole('textbox', { name: 'File name' });
+	const download = frameExport.getByRole('button', { name: 'Download', exact: true });
+	await expect(filename).toHaveValue('Adventurer copy - Walk - West - 1');
+	await expect(filename).toBeInViewport({ ratio: 1 });
+	await expect(download).toBeInViewport({ ratio: 1 });
+	await filename.fill('edited walk');
+	const [frameDownload] = await Promise.all([page.waitForEvent('download'), download.click()]);
+	expect(frameDownload.suggestedFilename()).toBe('edited walk.png');
+	const downloaded = readFileSync((await frameDownload.path())!);
+	expect(downloaded.equals(Buffer.from(previewBytes))).toBe(true);
+	expect(downloaded.equals(Buffer.from(originalFrame))).toBe(false);
+	await expect(frameExport).toBeHidden();
+	expect(await editorStatus()).toEqual(beforeExport);
+	await page.setViewportSize(exportViewport);
 	await facing.selectOption({ label: 'East' });
 	await canvas.press('Control+z');
 	expect(await walkSwordHashes(0)).toEqual(originalSwordHashes);

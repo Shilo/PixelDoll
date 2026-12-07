@@ -313,7 +313,11 @@ test('a character saved on one device appears on another, and an edit there come
 	const desktop = await connected(await device(browser, cloud));
 	await copyDemo(desktop);
 	await renameCharacter(desktop, 'Adventurer copy', 'Synced hero');
-	await expect.poll(() => cloudText(cloud).includes('Synced hero'), { timeout: 30_000 }).toBe(true);
+	await expect
+		.poll(() => cloudText(cloud, { publishedOnly: true }).includes('Synced hero'), {
+			timeout: 30_000
+		})
+		.toBe(true);
 
 	const phone = await (await device(browser, cloud)).newPage();
 	await phone.setViewportSize({ width: 390, height: 844 });
@@ -331,7 +335,9 @@ test('a character saved on one device appears on another, and an edit there come
 		await phone.context().setOffline(false);
 	}
 	await expect
-		.poll(() => cloudText(cloud).includes('Renamed on the phone'), { timeout: 30_000 })
+		.poll(() => cloudText(cloud, { publishedOnly: true }).includes('Renamed on the phone'), {
+			timeout: 30_000
+		})
 		.toBe(true);
 	await openStudio(desktop, '/');
 	await showCharacters(desktop);
@@ -381,7 +387,9 @@ test('a character saved on one device appears on another, and an edit there come
 		.getByRole('button', { name: 'Move to Trash', exact: true })
 		.click();
 	await expect
-		.poll(() => cloudText(cloud).includes('"deleted":true'), { timeout: 30_000 })
+		.poll(() => cloudText(cloud, { publishedOnly: true }).includes('"deleted":true'), {
+			timeout: 30_000
+		})
 		.toBe(true);
 	await restored.context().close();
 
@@ -677,7 +685,8 @@ test('a phone sign-in that returns to another storage context offers a safe retr
 test('Google Drive syncs a character and recovers it from Trash on a clean device', async ({
 	browser
 }) => {
-	test.setTimeout(150_000);
+	// Three isolated profiles navigate through sign-in and sync in sequence.
+	test.setTimeout(210_000);
 	const drive = new DriveFake();
 	async function signIn(page: Page) {
 		await openStudio(page, '/');
@@ -833,8 +842,15 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(notice).toBeVisible();
 		await expect(page.locator('[data-tip="cloud-sync"]')).toHaveCount(0);
 		await page.locator('.customize-action').click();
-		await page.reload();
-		await expect(page.getByRole('button', { name: 'Characters', exact: true })).toBeVisible();
+		const exportButton = page.getByRole('button', { name: 'Export', exact: true });
+		await expect(exportButton).toBeEnabled();
+		const reloadCustomize = async () => {
+			await page.reload();
+			await expect(page.getByRole('button', { name: 'Characters', exact: true })).toBeVisible();
+			// A cold restore decodes the saved character before the reminder can appear.
+			await expect(exportButton).toBeEnabled({ timeout: 30_000 });
+		};
+		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		const reminderMessage = notice.getByRole('status');
 		await expect(reminderMessage).toHaveText(
@@ -920,17 +936,18 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(notice).toHaveCount(0);
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(notice).toHaveCount(0);
-		await page.reload();
+		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 
 		await notice.getByRole('button', { name: 'Remind me later', exact: true }).click();
-		await page.reload();
+		await reloadCustomize();
 		await expect(notice).toHaveCount(0);
 		await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
-		await page.reload();
+		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 		await notice.getByRole('button', { name: 'Don’t remind', exact: true }).click();
-		await page.reload();
+		await reloadCustomize();
+		await expect(notice).toHaveCount(0);
 		await openCloudSync(page);
 		await settings.getByRole('button', { name: 'Show Cloud Sync reminders again' }).click();
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();
@@ -1055,6 +1072,13 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	await setUp(page, settings, 'Create team library');
 	await expect(settings.getByText('art/team/', { exact: true })).toBeVisible();
 	await expect.poll(() => repo.branches.get('main')?.sha, { timeout: 60000 }).not.toBe(emptyHead);
+	// The fake branch can advance before the app finishes its current sync.
+	const finishCurrentSync = (target: Page) =>
+		target.evaluate(async () => {
+			const path = '/src/lib/sync/client.ts';
+			await (await import(path)).syncNow();
+		});
+	await finishCurrentSync(page);
 	const removed = github.commitFiles(repo, 'main', { 'art/team': null });
 	await page.evaluate(() => window.dispatchEvent(new Event('online')));
 	await expect(
@@ -1093,6 +1117,7 @@ test('GitHub team library shares a character between two teammates', async ({ br
 	await expect(characterActions(teammate, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
 	await expect(characterActions(teammate, 'Reader local character')).toBeVisible();
 	expect(repo.branches.get('main')?.sha).toBe(published);
+	await finishCurrentSync(teammate);
 	const missing = github.commitFiles(repo, 'main', { 'art/team': null });
 	settings = await openCloudSync(teammate);
 	await teammate.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -1281,10 +1306,25 @@ function countRequests(page: Page) {
 	return counter;
 }
 
-/** The fake folder's files as text: revisions are gzipped JSON, the format marker is plain JSON. */
-function cloudText(cloud: DropboxFake) {
-	return [...cloud.files]
-		.filter(([path]) => path.startsWith('/revs/') && path.endsWith('.json.gz'))
+/** Read the fake cloud's revisions. Other devices can only pull a new revision after its head is published. */
+function cloudText(cloud: DropboxFake, { publishedOnly = false } = {}) {
+	const files = [...cloud.files];
+	const heads = new Set<string>();
+	if (publishedOnly) {
+		for (const [path, file] of files) {
+			if (!path.startsWith('/devices/') || !path.endsWith('.json')) continue;
+			const data = JSON.parse(Buffer.from(file.bytes).toString('utf8')) as {
+				heads: Record<string, string>;
+			};
+			for (const head of Object.values(data.heads)) heads.add(head);
+		}
+	}
+	return files
+		.filter(([path]) => {
+			if (!path.startsWith('/revs/') || !path.endsWith('.json.gz')) return false;
+			const rev = path.split('/').at(-1)!.split('.')[1];
+			return !publishedOnly || heads.has(rev);
+		})
 		.map(([, file]) => gunzipSync(file.bytes).toString('utf8'))
 		.join('\n');
 }

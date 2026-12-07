@@ -64,6 +64,7 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 ## Commands
 
 - Run all from app/. Add dependencies with npm install -E and commit the lockfile.
+- Pixiful always tracks main: keep `#main` in package.json and package-lock.json, never a commit, tag or version; npm run pixiful:install installs current main.
 - When app tools need missing or stale dependencies, run npm ci without asking. Do not interrupt an active install, server, or test using that checkout’s dependencies.
 - Format only files you changed (npx prettier --write <files>); npm run check fails on unformatted files.
 - Unit tests: npm test [-- <file filter>] [-t "<name>"]

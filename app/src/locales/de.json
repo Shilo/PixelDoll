@@ -3550,7 +3550,6 @@
 			"jointConflict": "Mache vor dem Speichern die Grafikänderung oder die Gelenkkorrektur im betroffenen Frame rückgängig.",
 			"moveLayerRange": "Ebenenbilder verschieben",
 			"moveSelectionScope": "Ausgewählte Pixel werden im aktuellen Bild verschoben.",
-			"downloadFrame": "Aktuelles Bild als PNG herunterladen",
 			"sessionSettings": "Änderungen an Palette und Ebenenansicht gelten für diese Editorsitzung."
 		},
 		"fitting": {
