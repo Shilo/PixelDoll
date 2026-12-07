@@ -1,3 +1,4 @@
+import type { ImageReference } from '../../../lib/image/reference.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';
 import { EST } from '../../../lib/pixellab/plans.ts';
 import { DEFAULT_MOVE } from '../../../lib/rig/rig.ts';
@@ -9,13 +10,16 @@ import {
 import { MODEL_NAMES, pickerOption } from '../../modelPickerOptions.ts';
 import { stateId } from '../../moveActions.svelte.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
-import { prepareState, type PreparedState } from '../../stateGeneration.ts';
+import { prepareState, stateModelInput, type PreparedState } from '../../stateGeneration.ts';
 import type { StateGenerationModel } from '../../stateGenerationPlan.ts';
 import { stateGenerationSource, type StateSourceFrame } from '../../stateGenerationSource.ts';
 import { generateState } from '../../stateJobs.svelte.ts';
 import { AgentError, notOpenCharacter, playbackIndexOf, type Json } from '../contract.ts';
 import { modelChoice, modelSelection, retryArgs } from './modelGuidance.ts';
-import { changed, characterTarget, text, type Planned } from './plans.ts';
+import { changed, characterTarget, referenceFromZip, text, type Planned } from './plans.ts';
+
+/** Studio's State reference picker fits images within this size. */
+const REFERENCE_FIT = { width: 512, height: 512 };
 
 type Args = Record<string, unknown>;
 
@@ -64,19 +68,23 @@ async function price(
 	source: StateSourceFrame,
 	id: string,
 	prompt: string,
-	model: StateGenerationModel
+	model: StateGenerationModel,
+	reference?: ImageReference
 ): Promise<Priced> {
 	const name = modelName(model);
 	if (model === 'pixen' && Array.from(prompt).length > PIXEN_LIMIT)
 		return { model, reason: `${name} takes up to ${PIXEN_LIMIT} characters of instructions.` };
+	const input = stateModelInput(model, prompt, reference);
+	if (!input.description && !input.reference)
+		return { model, reason: `${name} takes no reference image: describe the State.` };
 	try {
 		const prepared = await prepareState(
 			characterId,
 			source,
 			id,
-			prompt,
+			input.description,
 			model,
-			undefined,
+			input.reference,
 			false,
 			false
 		);
@@ -98,13 +106,18 @@ async function price(
 }
 
 /** A new State drawn from a saved frame: one priced request, reviewed before it is saved (review_state, accept_state). */
-export async function statePlan(args: Args): Promise<Planned> {
+export async function statePlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const { id: characterId, rec, project } = await characterTarget(args);
 	// Studio prices and admits States against the open character only.
 	if (openingProjectId()) throw changed();
 	if (doc.id !== characterId) throw notOpenCharacter(characterId);
 	const prompt = text(args.prompt);
-	if (!prompt) throw new AgentError('Describe the State: the pose or expression to draw.');
+	const reference =
+		args.referenceZip === undefined
+			? undefined
+			: await referenceFromZip(args.referenceZip, REFERENCE_FIT, undefined, signal);
+	if (!prompt && !reference)
+		throw new AgentError('Describe the State: the pose or expression to draw.');
 	const name = text(args.name);
 	const id = stateId(name);
 	if (!id) throw new AgentError('Choose a State name.');
@@ -136,12 +149,12 @@ export async function statePlan(args: Args): Promise<Planned> {
 	const dryRun = args.dryRun === true;
 	// A dry run prices every model so the agent can explain the alternatives. A start prices the one it buys, and the others
 	// only when that one cannot draw this State, to offer the same correction as the dry run.
-	const choice = await price(characterId, source, id, prompt, chosen);
+	const choice = await price(characterId, source, id, prompt, chosen, reference);
 	const priced: Priced[] = [];
 	for (const model of stateModels)
 		if (model === chosen) priced.push(choice);
 		else if (dryRun || !('prepared' in choice))
-			priced.push(await price(characterId, source, id, prompt, model));
+			priced.push(await price(characterId, source, id, prompt, model, reference));
 	const modelOptions = dryRun
 		? priced.map((entry) => ({
 				...modelChoice('state', entry.model),
@@ -230,7 +243,8 @@ export async function statePlan(args: Args): Promise<Planned> {
 				minGenerations: cost.minGenerations,
 				generations: cost.maxGenerations,
 				priceKind: cost.kind,
-				jointsMeasured: false
+				jointsMeasured: false,
+				...(reference && { reference: true })
 			},
 			binding: {
 				characterId,

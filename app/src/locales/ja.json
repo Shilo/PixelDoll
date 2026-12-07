@@ -4434,6 +4434,7 @@
 		"controlAllow": "許可",
 		"irreversibleTitle": "元に戻せない変更を許可しますか？",
 		"irreversibleScope": "{app}がこの操作を今すぐ実行することを求めています。元に戻すことはできません。PixelLab の生成は消費しません。",
+		"cancelWork": "アクティビティの「{work}」をキャンセルします。送信済みのリクエストは課金されることがあります。",
 		"requestFrom": "リクエスト元：{app}",
 		"genericRequester": "AI アプリ",
 		"artifactSaveTitle": "このファイルを保存しますか？",
@@ -4452,7 +4453,8 @@
 			"variation": "「{character}」の装備スロット「{slot}」用に「{item}」のバリエーションを試着",
 			"finishVariation": "「{character}」の装備スロット「{slot}」で試着した「{candidate}」を仕上げる",
 			"state": "「{character}」のステート「{state}」を生成",
-			"stateFit": "「{character}」のステート「{state}」の関節を計測"
+			"stateFit": "「{character}」のステート「{state}」の関節を計測",
+			"paidOption": "「{name}」の{option}"
 		},
 		"approve": "{gens}を承認",
 		"generations": {

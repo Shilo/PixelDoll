@@ -4549,6 +4549,7 @@
 		"controlAllow": "Permitir",
 		"irreversibleTitle": "¿Permitir un cambio que no se puede deshacer?",
 		"irreversibleScope": "{app} pide hacer esto ahora. No se puede deshacer. No gasta generaciones de PixelLab.",
+		"cancelWork": "Cancelar «{work}» en Actividad. Las solicitudes ya enviadas pueden cobrarse igualmente.",
 		"requestFrom": "Solicitud de {app}",
 		"genericRequester": "una aplicación de IA",
 		"artifactSaveTitle": "¿Guardar este archivo?",
@@ -4567,7 +4568,8 @@
 			"variation": "Previsualizar variantes de «{item}» en la ranura {slot} para «{character}»",
 			"finishVariation": "Finalizar la prueba de «{candidate}» en la ranura {slot} para «{character}»",
 			"state": "Generar el estado «{state}» de «{character}»",
-			"stateFit": "Medir las articulaciones del estado «{state}» de «{character}»"
+			"stateFit": "Medir las articulaciones del estado «{state}» de «{character}»",
+			"paidOption": "{option} para «{name}»"
 		},
 		"approve": "Aprobar {gens}",
 		"generations": {

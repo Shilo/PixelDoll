@@ -189,8 +189,8 @@ test('rig setup quotes the exact saved artwork and refuses changed inputs or sto
 		code: 'stopped_work',
 		next: [
 			{
-				tool: 'dismiss_stopped_move',
-				args: { activityId: 'paid:stopped-setup', characterId: 'rig-stopped' }
+				tool: 'resolve_stopped_move',
+				args: { activityId: 'paid:stopped-setup', characterId: 'rig-stopped', action: 'dismiss' }
 			}
 		]
 	});
@@ -261,7 +261,7 @@ test('an unfinished rig setup blocks a Move start before it is charged, naming t
 	expect(() => quoted.plan.admit?.()).toThrow(
 		expect.objectContaining({
 			code: 'stopped_work',
-			next: [expect.objectContaining({ tool: 'dismiss_stopped_move' })]
+			next: [expect.objectContaining({ tool: 'resolve_stopped_move' })]
 		})
 	);
 	await expect(quoted.plan.start(launch('move'))).rejects.toMatchObject({ code: 'stopped_work' });

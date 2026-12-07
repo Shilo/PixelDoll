@@ -4549,6 +4549,7 @@
 		"controlAllow": "Autoriser",
 		"irreversibleTitle": "Autoriser une modification irréversible ?",
 		"irreversibleScope": "{app} demande à effectuer cette action maintenant. Elle est irréversible. Elle ne consomme aucune génération PixelLab.",
+		"cancelWork": "Annuler « {work} » dans l’activité. Les requêtes déjà envoyées peuvent quand même être facturées.",
 		"requestFrom": "Demande envoyée par {app}",
 		"genericRequester": "une application d’IA",
 		"artifactSaveTitle": "Enregistrer ce fichier ?",
@@ -4567,7 +4568,8 @@
 			"variation": "Prévisualiser les variantes de « {item} » dans l’emplacement {slot} de « {character} »",
 			"finishVariation": "Finaliser l’essai « {candidate} » dans l’emplacement {slot} de « {character} »",
 			"state": "Générer l’état « {state} » de « {character} »",
-			"stateFit": "Mesurer les articulations de l’état « {state} » de « {character} »"
+			"stateFit": "Mesurer les articulations de l’état « {state} » de « {character} »",
+			"paidOption": "{option} pour « {name} »"
 		},
 		"approve": "Autoriser {gens}",
 		"generations": {

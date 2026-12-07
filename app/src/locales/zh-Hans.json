@@ -4434,6 +4434,7 @@
 		"controlAllow": "允许",
 		"irreversibleTitle": "允许无法撤销的更改？",
 		"irreversibleScope": "{app}请求立即执行此操作。此操作无法撤销。不会消耗 PixelLab 生成次数。",
+		"cancelWork": "在“活动”中取消“{work}”。已发送的请求仍可能产生费用。",
 		"requestFrom": "请求来自 {app}",
 		"genericRequester": "AI 应用",
 		"artifactSaveTitle": "保存此文件吗？",
@@ -4452,7 +4453,8 @@
 			"variation": "在“{character}”的{slot}装备栏中预览“{item}”的变体",
 			"finishVariation": "完成“{character}”在{slot}装备栏中试穿的“{candidate}”",
 			"state": "为“{character}”生成“{state}”状态",
-			"stateFit": "测量“{character}”的“{state}”状态的关节"
+			"stateFit": "测量“{character}”的“{state}”状态的关节",
+			"paidOption": "“{name}”：{option}"
 		},
 		"approve": "批准 {gens}",
 		"generations": {

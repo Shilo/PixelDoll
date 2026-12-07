@@ -24,9 +24,10 @@ const desktopOnly = new Set([
 
 const sessionControls = new Set([
 	'cancel_operation',
-	'dismiss_stopped_move',
+	'resolve_stopped_move',
 	'review_stopped_move',
-	'keep_stopped_move',
+	'review_paid_attempt',
+	'discard_failed_create',
 	'request_operation_control',
 	'request_budget',
 	'publish_project_folder'
@@ -44,7 +45,8 @@ const needsSession = new Set([
 	'create_item_variations',
 	'finish_item_variation',
 	'create_state',
-	'fit_state_joints'
+	'fit_state_joints',
+	'choose_paid_option'
 ]);
 
 /** Whether a call can wait for the user (a save picker or an in-app prompt), by the same timeout class the desktop
@@ -60,10 +62,24 @@ function withoutReferenceZip(tool: CatalogTool): CatalogTool {
 	return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
 }
 
+/** A paid attempt's results download through the browser where no confirmed save picker exists. */
+function withoutPicker(tool: CatalogTool): CatalogTool {
+	const properties = tool.inputSchema.properties ?? {};
+	return {
+		...tool,
+		inputSchema: {
+			...tool.inputSchema,
+			properties: { ...properties, delivery: { ...properties.delivery, enum: ['download'] } }
+		}
+	};
+}
+
 function withoutNativeDelivery({ annotations, ...tool }: CatalogTool): CatalogTool {
 	const { desktop: _desktop, ...publicAnnotations } = annotations;
-	if (tool.name === 'create_character')
+	if (tool.name === 'create_character' || tool.name === 'create_state')
 		return withoutReferenceZip({ ...tool, annotations: publicAnnotations });
+	if (tool.name === 'choose_paid_option')
+		return withoutPicker({ ...tool, annotations: publicAnnotations });
 	if (tool.name !== 'export_character') return { ...tool, annotations: publicAnnotations };
 	const { requestId: _requestId, ...properties } = tool.inputSchema.properties ?? {};
 	return {
@@ -146,6 +162,9 @@ function desktopTools(folder: boolean, replay: boolean, nativeImport: boolean, b
 							description: `${tool.description} Use referenceZip to draw from a PNG in the approved folder.`
 						}
 					: withoutReferenceZip(tool);
+			if (tool.name === 'create_state')
+				return canUseIntakeFolder(nativeImport) ? tool : withoutReferenceZip(tool);
+			if (tool.name === 'choose_paid_option') return save ? tool : withoutPicker(tool);
 			if (tool.name === 'preview_library_backup' && !canUseIntakeFolder(nativeImport))
 				return {
 					...tool,

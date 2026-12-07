@@ -61,6 +61,9 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		...(has('create_state') && {
 			state: `create_state ${start} until outcome review -> review_state -> accept_state candidateId -> if jointFitNeeded, fit_state_joints ${start} (skip it and items without frames for the State stay hidden on it; an item whose follow mode is off needs pose_equipment) -> render_frames clipId stateId`
 		}),
+		...(has('review_paid_attempt') && {
+			recover: `outcome failed or stopped -> review_paid_attempt -> choose_paid_option optionId: free options and download run at once; a paid one runs ${start}. A stopped Move: review_stopped_move -> resolve_stopped_move keep, reuse_saved_frames or dismiss${has('resume_queue') ? '. Queue paused (get_activity queue.paused): resume_queue' : ''}`
+		}),
 		...(has('set_color') && {
 			recolor:
 				'inspect_character section colors (owner is the item or body each material colors; items list their materials) -> set_color material and variant (a variant, swatch, #rrggbb or tint:; for a shade like dark red, a #rrggbb darker than its color) -> render_frames to show it -> save_outfit to keep the look'

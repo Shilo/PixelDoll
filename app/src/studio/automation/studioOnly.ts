@@ -16,8 +16,8 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: ['item', 'move', 'state', 'variation']
 	},
 	{
-		text: 'Reviewing a failed or partial paid attempt to retry it or choose an option, resuming a paused queue, and queueing a paid Move behind running work are only in Studio.',
-		kinds: ['move', 'equipment', 'state']
+		text: 'Queueing a paid Move behind running work is only in Studio.',
+		kinds: ['move']
 	},
 	{
 		text: 'Wardrobe organization is only in Studio: item layer rules, moving an item to another slot, favorites, categories, matching colors and random looks.',

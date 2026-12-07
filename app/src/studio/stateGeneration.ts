@@ -163,6 +163,21 @@ export interface StateReview {
 	measureJoints?: ApprovedMeasuring;
 }
 
+/** The review with each regrounded facing placed as PixelLab drew it, e.g. for a jump. */
+export function asDrawn(review: StateReview): StateReview {
+	return {
+		...review,
+		views: review.views.map((view) => ({
+			...view,
+			image: review.ungrounded[view.direction] ?? view.image
+		}))
+	};
+}
+
+/** Whether saving now gives up views that could still be fetched or made. */
+export const savesWithoutViews = (review: StateReview) =>
+	review.unfetched.length > 0 || review.canceled.length > 0 || review.unmade.length > 0;
+
 type StateErrorKey =
 	Extract<Message['key'], `stateGeneration.${string}`> extends `stateGeneration.${infer Key}`
 		? Key

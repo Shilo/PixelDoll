@@ -4549,6 +4549,7 @@
 		"controlAllow": "İzin ver",
 		"irreversibleTitle": "Geri alınamayan bir değişikliğe izin verilsin mi?",
 		"irreversibleScope": "İsteyen uygulama ({app}) bunu şimdi yapmak istiyor. Bu işlem geri alınamaz. PixelLab üretimi harcanmaz.",
+		"cancelWork": "Etkinlik’te “{work}” işini iptal et. Zaten gönderilen istekler yine de ücretlendirilebilir.",
 		"requestFrom": "İstekte bulunan uygulama {app}",
 		"genericRequester": "bir yapay zekâ uygulaması",
 		"artifactSaveTitle": "Bu dosya kaydedilsin mi?",
@@ -4567,7 +4568,8 @@
 			"variation": "“{character}” karakterinin {slot} yuvasında “{item}” çeşitlerini önizle",
 			"finishVariation": "“{character}” karakterinin {slot} yuvasında denenen “{candidate}” görünümünü tamamla",
 			"state": "“{character}” için “{state}” durumunu oluştur",
-			"stateFit": "“{character}” için “{state}” durumunun eklemlerini ölç"
+			"stateFit": "“{character}” için “{state}” durumunun eklemlerini ölç",
+			"paidOption": "“{name}” için {option}"
 		},
 		"approve": "{gens} onayla",
 		"generations": {

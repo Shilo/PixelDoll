@@ -4434,6 +4434,7 @@
 		"controlAllow": "허용",
 		"irreversibleTitle": "되돌릴 수 없는 변경을 허용할까요?",
 		"irreversibleScope": "{app} 앱이 지금 이 작업을 하도록 요청해요. 되돌릴 수 없어요. PixelLab 생성은 사용하지 않아요.",
+		"cancelWork": "활동에서 ‘{work}’ 취소. 이미 보낸 요청은 과금될 수 있어요.",
 		"requestFrom": "요청 앱 {app}",
 		"genericRequester": "AI 앱",
 		"artifactSaveTitle": "이 파일을 저장할까요?",
@@ -4452,7 +4453,8 @@
 			"variation": "캐릭터 ‘{character}’의 {slot} 슬롯에 넣을 ‘{item}’ 변형 미리 보기",
 			"finishVariation": "캐릭터 ‘{character}’의 {slot} 슬롯에서 입어 본 ‘{candidate}’ 완성하기",
 			"state": "캐릭터 ‘{character}’의 ‘{state}’ 상태 만들기",
-			"stateFit": "캐릭터 ‘{character}’의 ‘{state}’ 상태 관절 측정"
+			"stateFit": "캐릭터 ‘{character}’의 ‘{state}’ 상태 관절 측정",
+			"paidOption": "‘{name}’ {option}"
 		},
 		"approve": "{gens} 승인",
 		"generations": {

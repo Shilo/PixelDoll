@@ -19,6 +19,7 @@ const fixture = vi.hoisted(() => ({
 	app: { key: 'fake-credential', keyRejected: false, balance: null },
 	prepare: vi.fn(),
 	generate: vi.fn(),
+	referenceFromZip: vi.fn(),
 	authorize: vi.fn(),
 	defaultModel: 'pro',
 	characterId: 'rig-fixture'
@@ -66,7 +67,14 @@ vi.mock('../../src/studio/creationSettings.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../src/studio/creationSettings.ts')>()),
 	openingCreationSettings: () => ({ model: fixture.defaultModel })
 }));
-vi.mock('../../src/studio/stateGeneration.ts', () => ({ prepareState: fixture.prepare }));
+vi.mock('../../src/studio/stateGeneration.ts', () => ({
+	prepareState: fixture.prepare,
+	// Studio's rule (stateModelInput): Pro Flash with a reference drops the prompt and Pixen takes no reference.
+	stateModelInput: (model: string, description: string, reference?: unknown) => ({
+		description: model === 'pro-flash' && reference ? '' : description.trim(),
+		reference: model === 'pixen' ? undefined : reference
+	})
+}));
 vi.mock('../../src/studio/stateJobs.svelte.ts', () => ({ generateState: fixture.generate }));
 vi.mock('../../src/studio/stateGenerationSource.ts', () => ({
 	stateGenerationSource: () => ({
@@ -85,6 +93,7 @@ vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 		equipmentPlan: stub,
 		text: (value: unknown) => (typeof value === 'string' ? value.trim() : ''),
 		changed: () => new AgentError('The character or price changed. Review a new dry run.', 'busy'),
+		referenceFromZip: fixture.referenceFromZip,
 		characterTarget: async (args: { characterId?: string }) => ({
 			id: args.characterId,
 			rec: {
@@ -263,6 +272,45 @@ test('a model that needs several requests is refused with a correction, before a
 	const start = await create({ model: 'pixen', expectedQuote: 'f'.repeat(64) });
 	expect(start.data).toMatchObject({ started: false, eligible: false });
 	expect(fixture.generate).not.toHaveBeenCalled();
+});
+
+test('a reference ZIP is sent as Studio sends it and makes the prompt optional, except for Pixen', async () => {
+	const reference = { base64: 'cG5n', width: 32, height: 32 };
+	fixture.referenceFromZip.mockReset().mockResolvedValue(reference);
+	const referenceZip = { fileName: 'pose.zip', archiveSha256: 'a'.repeat(64) };
+	const { data } = await create({ dryRun: true, prompt: '', referenceZip });
+	expect(fixture.referenceFromZip).toHaveBeenCalledWith(
+		referenceZip,
+		{ width: 512, height: 512 },
+		undefined,
+		expect.any(AbortSignal)
+	);
+	expect(fixture.prepare).toHaveBeenCalledWith(
+		characterId,
+		expect.anything(),
+		'angry',
+		'',
+		'pro',
+		reference,
+		false,
+		false
+	);
+	expect(fixture.prepare).not.toHaveBeenCalledWith(
+		...Array(4).fill(expect.anything()),
+		'pixen',
+		...Array(3).fill(expect.anything())
+	);
+	expect(data).toMatchObject({
+		modelGuidance: {
+			options: expect.arrayContaining([
+				expect.objectContaining({
+					eligible: false,
+					ineligibleReason: expect.stringMatching(/no reference image/)
+				})
+			])
+		}
+	});
+	await expect(create({ dryRun: true, prompt: '' })).rejects.toThrow(/Describe the State/);
 });
 
 test('the quote binds the model and the plan, and a changed plan returns quote_changed', async () => {

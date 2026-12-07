@@ -2,7 +2,11 @@ import { app } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { pngSize } from '../../../lib/image/png.ts';
-import { readReference, REFERENCE_MAX_MB } from '../../../lib/image/reference.ts';
+import {
+	readReference,
+	REFERENCE_MAX_MB,
+	type ReferenceSize
+} from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../../lib/rig/rig.ts';
 import { clipKind } from '../../../lib/runtime/timeline.js';
@@ -167,7 +171,14 @@ const warningsOf = (warnings: PreflightWarning[]) =>
 export const changed = () =>
 	new AgentError('The character or price changed. Review a new dry run.', 'busy');
 
-async function characterReferenceFromZip(input: unknown, frame: number, signal: AbortSignal) {
+/** reference.png from a ZIP in the approved intake folder, fitted to `fit` as Studio's reference picker does. `limit`: the
+ *  largest PNG side the model takes, when it has one. */
+export async function referenceFromZip(
+	input: unknown,
+	fit: ReferenceSize,
+	limit: number | undefined,
+	signal: AbortSignal
+) {
 	const { fileName, archiveSha256 } = input as { fileName: string; archiveSha256: string };
 	if (!/^[0-9a-f]{64}$/.test(archiveSha256))
 		throw new AgentError('archiveSha256 must be a 64-character lowercase hexadecimal checksum.');
@@ -188,13 +199,13 @@ async function characterReferenceFromZip(input: unknown, frame: number, signal: 
 	if (png.byteLength > REFERENCE_MAX_MB * 1024 * 1024)
 		throw new AgentError(`Use a reference PNG no larger than ${REFERENCE_MAX_MB} MB.`);
 	const dimensions = pngSize(png);
-	const limit = characterReference.v3.max;
-	if (!dimensions?.w || !dimensions.h || Math.max(dimensions.w, dimensions.h) > limit)
+	if (!dimensions?.w || !dimensions.h) throw new AgentError('reference.png is not a valid PNG.');
+	if (limit !== undefined && Math.max(dimensions.w, dimensions.h) > limit)
 		throw new AgentError(`Use a valid reference PNG no larger than ${limit} × ${limit} px.`);
 	checkAbort(signal);
 	const reference = await readReference(
 		new File([png as Uint8Array<ArrayBuffer>], 'reference.png', { type: 'image/png' }),
-		{ width: frame, height: frame },
+		fit,
 		false
 	);
 	checkAbort(signal);
@@ -230,7 +241,12 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 	writeDetails(draft, details);
 	const frame = autoFrame(draft.body ?? 0);
 	if (args.referenceZip !== undefined) {
-		draft.reference = await characterReferenceFromZip(args.referenceZip, frame, signal);
+		draft.reference = await referenceFromZip(
+			args.referenceZip,
+			{ width: frame, height: frame },
+			characterReference.v3.max,
+			signal
+		);
 	}
 	const reference = draft.reference;
 	// Prices and checks one drawing model for this exact character, as Studio's New character form would submit it.

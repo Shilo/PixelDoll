@@ -4557,6 +4557,7 @@
 		"controlAllow": "Permitir",
 		"irreversibleTitle": "Permitir uma alteração que não pode ser desfeita?",
 		"irreversibleScope": "{app} pede para fazer isso agora. Não é possível desfazer. Nenhuma geração do PixelLab é usada.",
+		"cancelWork": "Cancelar “{work}” em Atividade. Solicitações já enviadas ainda podem ser cobradas.",
 		"requestFrom": "Solicitação de {app}",
 		"genericRequester": "um aplicativo de IA",
 		"artifactSaveTitle": "Salvar este arquivo?",
@@ -4575,7 +4576,8 @@
 			"variation": "Pré-visualizar variações de “{item}” no espaço {slot} de “{character}”",
 			"finishVariation": "Finalizar a opção experimentada “{candidate}” no espaço {slot} de “{character}”",
 			"state": "Gerar o estado “{state}” de “{character}”",
-			"stateFit": "Medir as articulações do estado “{state}” de “{character}”"
+			"stateFit": "Medir as articulações do estado “{state}” de “{character}”",
+			"paidOption": "{option} para “{name}”"
 		},
 		"approve": "Aprovar {gens}",
 		"generations": {

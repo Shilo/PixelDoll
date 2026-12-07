@@ -251,8 +251,8 @@ async function activity(ids: string[], session?: string) {
 			'Ask the user to recover or dismiss this Move in the PixelDoll tab that runs generation.';
 	} else if (stopped && receipt && !isBrowserToolSession(session)) {
 		recoveryAction = stopped.hasPendingJobs
-			? 'Some jobs are still running. Use review_stopped_move, then keep_stopped_move or dismiss_stopped_move now: late jobs keep running and their receipts stay in get_activity.'
-			: 'Use dismiss_stopped_move for a run this connection started, or ask the user to recover it in PixelDoll.';
+			? 'Some jobs are still running. Use review_stopped_move and review_paid_attempt, then resolve_stopped_move or choose_paid_option now: late jobs keep running and their receipts stay in get_activity.'
+			: 'Use review_paid_attempt for a run this connection started, or resolve_stopped_move action dismiss; otherwise ask the user to recover it in PixelDoll.';
 	} else if (stopped?.hasPendingJobs) {
 		recoveryAction =
 			'Wait for these jobs to settle and check get_activity again, or ask the user to dismiss this Move in Studio.';

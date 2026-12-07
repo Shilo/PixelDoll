@@ -1853,9 +1853,13 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 			partialResultSaved: true,
 			hasPendingJobs: true,
 			mayHaveUnknownCharge: true,
-			nextAction: expect.stringMatching(/review_stopped_move.*dismiss_stopped_move now/)
+			nextAction: expect.stringMatching(
+				/review_stopped_move.*resolve_stopped_move or choose_paid_option now/
+			)
 		},
-		moveAdmission: { nextAction: expect.stringMatching(/dismiss_stopped_move now/) }
+		moveAdmission: {
+			nextAction: expect.stringMatching(/resolve_stopped_move or choose_paid_option now/)
+		}
 	});
 	stoppedMoveDetails.mockReturnValue({
 		partialResultSaved: true,

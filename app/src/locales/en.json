@@ -4552,6 +4552,7 @@
 		"controlAllow": "Allow",
 		"irreversibleTitle": "Allow a change that can’t be undone?",
 		"irreversibleScope": "{app} asks to do this now. It can’t be undone. It uses no PixelLab generations.",
+		"cancelWork": "Cancel “{work}” in Activity. Requests already sent may still charge.",
 		"requestFrom": "Requested by {app}",
 		"genericRequester": "an AI app",
 		"artifactSaveTitle": "Save this file?",
@@ -4570,7 +4571,8 @@
 			"variation": "Preview variations of “{item}” in {slot} for “{character}”",
 			"finishVariation": "Finish the try-on look “{candidate}” in {slot} for “{character}”",
 			"state": "Generate the “{state}” State for “{character}”",
-			"stateFit": "Measure joints of the “{state}” State for “{character}”"
+			"stateFit": "Measure joints of the “{state}” State for “{character}”",
+			"paidOption": "{option} for “{name}”"
 		},
 		"approve": "Approve {gens}",
 		"generations": {
