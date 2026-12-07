@@ -3028,7 +3028,7 @@ async function restoreDeletedEntry(
 			await refreshShopAfterTrash(out.projectId);
 			await refreshRecentlyDeleted();
 			toast(message('recentlyDeleted.restored', { name: out.name }), { tone: 'success' });
-			return true;
+			return { kind: entry.kind, characterId: out.projectId, name: out.name };
 		}
 		if (entry.kind === 'outfit') {
 			const out = await restoreOutfitEntry(id, checkAsset);
@@ -3095,16 +3095,14 @@ async function restoreDeletedEntry(
 				}),
 				{ tone: 'success' }
 			);
-			return entry.kind === 'items'
-				? {
-						kind: entry.kind,
-						characterId: out.projectId,
-						name: out.name,
-						itemsRestored: out.items,
-						outfitsUpdated: out.outfits,
-						skipped: out.skipped
-					}
-				: true;
+			return {
+				kind: entry.kind,
+				characterId: out.projectId,
+				name: out.name,
+				itemsRestored: out.items,
+				outfitsUpdated: out.outfits,
+				skipped: out.skipped
+			};
 		}
 		const out = await restoreCharacter(id, {
 			copyName: (name) => displayMessage(message('librarySettings.restoredName', { name })),
@@ -3160,7 +3158,7 @@ export async function restoreDeletedCharacter(id: string, checkWrite: () => void
 		},
 		{ kind: 'character', check: checkWrite }
 	);
-	if (!restored || restored === true || !('id' in restored))
+	if (!restored || !('id' in restored))
 		throw new Error('Character restore returned no saved result.');
 	dropTrashSteps([id]);
 	return restored;
@@ -3177,7 +3175,7 @@ export async function restoreDeletedAsset(
 		},
 		{ kind: 'asset', check }
 	);
-	if (!restored || restored === true || !('kind' in restored))
+	if (!restored || !('kind' in restored))
 		throw new Error('Asset restore returned no saved result.');
 	dropTrashSteps([id]);
 	return restored;

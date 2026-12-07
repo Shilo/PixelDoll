@@ -4557,6 +4557,11 @@
 		"controlAllow": "Permitir",
 		"irreversibleTitle": "Permitir uma alteração que não pode ser desfeita?",
 		"irreversibleScope": "{app} pede para fazer isso agora. Não é possível desfazer. Nenhuma geração do PixelLab é usada.",
+		"trashPurpose": {
+			"synced": "Mover {names} para a lixeira. O Cloud Sync está conectado, então isso também é removido dos seus outros dispositivos.",
+			"deleteForever": "Excluir “{name}” da lixeira deste dispositivo",
+			"deleteForeverCharacter": "Excluir o personagem “{name}” da lixeira deste dispositivo, com todo o resto dele na lixeira"
+		},
 		"requestFrom": "Solicitação de {app}",
 		"genericRequester": "um aplicativo de IA",
 		"artifactSaveTitle": "Salvar este arquivo?",

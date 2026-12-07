@@ -702,7 +702,8 @@ test('Trash discovery returns only summaries and character restore returns the s
 			name: 'Adventurer copy',
 			copied: true,
 			draftsRestored: 1,
-			saved: true
+			saved: true,
+			next: [expect.objectContaining({ tool: 'open_character', args: { characterId: 'rig-new' } })]
 		}
 	});
 	expect(restoreDeletedCharacter).toHaveBeenCalledExactlyOnceWith(entry.id, expect.any(Function));
@@ -830,7 +831,13 @@ test('moving a character to Trash protects existing entries and returns a recove
 		return entry;
 	});
 	await expect(callTool('trash_character', { characterId: record.id }, signal)).resolves.toEqual({
-		data: { characterId: record.id, trashId: entry.id, name: entry.name, movedToTrash: true }
+		data: {
+			characterId: record.id,
+			trashId: entry.id,
+			name: entry.name,
+			movedToTrash: true,
+			next: [expect.objectContaining({ tool: 'restore_character_from_trash' })]
+		}
 	});
 	removeProject.mockImplementationOnce(async (_id, checkWrite) => {
 		vi.stubGlobal('localStorage', {
@@ -842,8 +849,8 @@ test('moving a character to Trash protects existing entries and returns a recove
 	await expect(
 		callTool('trash_character', { characterId: record.id }, signal)
 	).rejects.toMatchObject({
-		code: 'needs_user',
-		message: expect.stringContaining('Cloud Sync')
+		code: 'not_ready',
+		message: expect.stringContaining('Cloud Sync connected during this call')
 	});
 });
 
@@ -855,7 +862,7 @@ test('Wardrobe Trash checks the open target at the write and returns the saved r
 		id: characterId,
 		manifest: { ...manifest, items: [item] }
 	};
-	const args = { characterId, itemId: item.id };
+	const args = { characterId, itemIds: [item.id] };
 	const signal = new AbortController().signal;
 	doc.id = characterId;
 	trashWardrobeSelection.mockImplementationOnce(async (_ids, _looks, check) => {
@@ -873,7 +880,13 @@ test('Wardrobe Trash checks the open target at the write and returns the saved r
 		return { id: trashId, name: item.name };
 	});
 	await expect(callTool('trash_wardrobe_item', args, signal)).resolves.toEqual({
-		data: { ...args, trashId, name: item.name, movedToTrash: true }
+		data: {
+			...args,
+			trashId,
+			name: item.name,
+			movedToTrash: true,
+			next: [expect.objectContaining({ tool: 'restore_asset_from_trash' })]
+		}
 	});
 });
 
@@ -896,7 +909,13 @@ test('outfit Trash checks the open character before writing and returns its reco
 		return { id: trashId, name: 'Saved look' };
 	});
 	await expect(callTool('trash_outfit', args, signal)).resolves.toEqual({
-		data: { ...args, trashId, name: 'Saved look', movedToTrash: true }
+		data: {
+			...args,
+			trashId,
+			name: 'Saved look',
+			movedToTrash: true,
+			next: [expect.objectContaining({ tool: 'restore_asset_from_trash' })]
+		}
 	});
 });
 

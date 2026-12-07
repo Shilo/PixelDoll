@@ -4549,6 +4549,11 @@
 		"controlAllow": "İzin ver",
 		"irreversibleTitle": "Geri alınamayan bir değişikliğe izin verilsin mi?",
 		"irreversibleScope": "İsteyen uygulama ({app}) bunu şimdi yapmak istiyor. Bu işlem geri alınamaz. PixelLab üretimi harcanmaz.",
+		"trashPurpose": {
+			"synced": "Şunları çöp kutusuna taşıyın: {names}. Cloud Sync bağlı olduğu için diğer cihazlarınızdan da kaldırılır.",
+			"deleteForever": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}”",
+			"deleteForeverCharacter": "Bu cihazdaki çöp kutusundan kalıcı olarak silin: “{name}” karakteri ve çöp kutusundaki diğer her şeyi"
+		},
 		"requestFrom": "İstekte bulunan uygulama {app}",
 		"genericRequester": "bir yapay zekâ uygulaması",
 		"artifactSaveTitle": "Bu dosya kaydedilsin mi?",

@@ -4434,6 +4434,11 @@
 		"controlAllow": "Izinkan",
 		"irreversibleTitle": "Izinkan perubahan yang tidak dapat dibatalkan?",
 		"irreversibleScope": "{app} meminta untuk melakukan ini sekarang. Tindakan ini tidak dapat dibatalkan. Tidak ada generasi PixelLab yang dipakai.",
+		"trashPurpose": {
+			"synced": "Pindahkan {names} ke tempat sampah. Cloud Sync terhubung, jadi ini juga dihapus dari perangkat Anda yang lain.",
+			"deleteForever": "Hapus “{name}” dari tempat sampah di perangkat ini secara permanen",
+			"deleteForeverCharacter": "Hapus karakter “{name}” dari tempat sampah di perangkat ini secara permanen, beserta semua bagiannya yang lain di tempat sampah"
+		},
 		"requestFrom": "Diminta oleh {app}",
 		"genericRequester": "aplikasi AI",
 		"artifactSaveTitle": "Simpan file ini?",
